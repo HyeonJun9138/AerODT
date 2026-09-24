@@ -10,9 +10,10 @@ const KIND={source_cancelled:'수집 중단',source_request:'외부 자료 요�
 export function renderFatos(view){
   const rows=view.report.fatos||[];
   const label=p=>`${view.portName(p.vertiport)} · ${p.fato}`;
-  view.content.append(view.card('FATO별 진입 대기','출발 또는 접근 경로 허가를 기다린 누적 기체 시간입니다. 공중 대기와 중복될 수 있습니다.',
+  view.content.append(view.card('FATO별 진입 대기','여러 편의 대기를 더한 기체·분입니다. 한 편의 연속 대기나 점유 시간이 아니며 공중 대기와 중복될 수 있습니다.',
     rankingChart(view.doc,[...rows].sort((a,b)=>b.terminal_wait_s-a.terminal_wait_s),{
-      label,metric:p=>p.terminal_wait_s,format:minutes,limit:12,onPick:p=>view.drill({vertiport:p.vertiport,fato:p.fato})})),
+      label,metric:p=>p.terminal_wait_s,format:n=>`${value(n/60,1)} 기체·분`,limit:12,onPick:p=>view.drill({vertiport:p.vertiport,fato:p.fato})}),
+      view.button('편별 평균·최대 대기와 원인 확인',()=>view.open('diagnostics'))),
     view.card('공용·다중 FATO 운항 결과','이륙은 native 이륙 개시, 착륙은 접지 이벤트 기준입니다. 과거 기록에 없는 실제 이륙은 추정하지 않습니다.',
       view.table(['버티포트 / FATO','용도','계획 출발 / 도착','배정 출발 / 도착','관측 이륙 / 착륙','진입 대기','경로 보호 시간'],rows.map(p=>[
         view.button(label(p),()=>view.drill({vertiport:p.vertiport,fato:p.fato}),{class:'oa-text-button'}),ROLE[p.role]||p.role,

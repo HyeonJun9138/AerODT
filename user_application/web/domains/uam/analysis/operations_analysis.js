@@ -1,10 +1,11 @@
 import {renderFatos,renderFlows,loadFlows} from './operations_flows.js';
+import {OperationsDiagnostics} from './operations_diagnostics.js';
 import {buildElement as el} from '../../../dom_builder.js';
 import {hourlyChart,rankingChart,value,minutes,percent,clock} from './operations_charts.js';
 
 const BASE='/api/simulation/analysis';
 const STATES={completed:'착륙 완료',active:'운항 중',scheduled:'예정',overdue:'출발 미이행',cancelled:'취소',failed:'비행 오류'};
-const TABS=[['overview','전체 평가'],['ports','버티포트'],['fleet','비행체'],['sorties','소티 상세'],['fatos','FATO 운영'],['flows','판단·입출력']];
+const TABS=[['overview','전체 평가'],['ports','버티포트'],['fleet','비행체'],['sorties','소티 상세'],['fatos','FATO 운영'],['flows','판단·입출력'],['diagnostics','병목 진단'],['plan_fit','계획 적합성']];
 const EVENT_NAMES={battery_low:'배터리 잔량 낮음 (기록만)',battery_critical:'배터리 임계 잔량 (기록만)',battery_depleted:'배터리 소진 (가상 비행 유지)',battery_flight_start:'출발 배터리',battery_flight_end:'도착 배터리',battery_sample:'에너지 표본',charging_connected:'충전기 연결',charging_disconnected:'충전기 분리',charging_complete:'충전 완료',charging_unavailable:'충전기 없음',psu_decision:'PSU 판단',takeoff:'이륙 개시',off_block:'주기장 출발',touchdown:'착륙',in_block:'주기장 도착',hold:'공중 대기',hold_released:'대기 해제',cancelled:'취소',pilot_failed:'비행 오류',arrival_request:'접근 요청',traffic_advisory:'교통 안내'};
 const EMPTY_FILTERS=()=>({vertiport:'',aircraft:'',status:'',query:'',fato:'',decision_reason:'',hour:-1,hold_hour:-1,delay_bin:-1,page:1});
 
@@ -13,6 +14,7 @@ export class OperationsAnalysis {
     this.doc=document;this.get=getJSON;this.isSideVisible=isSideVisible;this.onOpen=onOpen;this.onAircraft=onAircraft;
     this.recording='current';this.records=[];this.report=null;this.filters=EMPTY_FILTERS();this.tab='overview';this.version=0;this.request=0;
     this.recordsRequest=0;this.inspectRequest=0;
+    this.diagnostics=new OperationsDiagnostics({view:this});
     this.timer=setInterval(()=>{if(this.visible())void this.refresh();},pollMs);this.timer?.unref?.();
   }
   e(tag,props,...children){return el(this.doc,tag,props,...children);}
@@ -42,6 +44,7 @@ export class OperationsAnalysis {
   choose(id){
     if(id===this.recording)return;
     this.recording=id;this.version++;this.request++;this.report=null;this.selected=null;this.sortieData=null;
+    this.diagnostics.choose(id);
     this.filters=EMPTY_FILTERS();this.signature=null;this.error='';this.paintSelectors();this.paintSide();this.paintMain();void this.refresh();
   }
   render(body){
@@ -57,11 +60,12 @@ export class OperationsAnalysis {
       const data=await this.get(`${BASE}?${this.query()}`);
       if(this.destroyed||version!==this.version||recording!==this.recording)return;
       const reset=this.report?.meta?.scenario_id&&this.report.meta.scenario_id!==data.meta?.scenario_id;
-      if(reset){this.filters=EMPTY_FILTERS();this.selected=null;this.sortieData=null;this.request++;}
+      if(reset){this.filters=EMPTY_FILTERS();this.selected=null;this.sortieData=null;this.request++;this.diagnostics.choose();}
       const changed=JSON.stringify(data)!==this.signature,hadError=Boolean(this.error);this.signature=JSON.stringify(data);this.report=data;this.error='';
       if(changed||hadError)this.paintSide();this.paintStatus();
       if(changed||this.mainError){this.mainError=false;this.paintMain();}
       if(this.window&&this.tab==='sorties')await this.loadSorties();
+      if(this.window&&['diagnostics','plan_fit'].includes(this.tab))await this.diagnostics.refresh();
       if(this.window&&this.tab==='flows'&&!this.flowBefore&&!this.flowHost?.querySelector('details[open]'))await loadFlows(this);
     }catch(error){
       if(version===this.version){this.error=/404/.test(error?.message||'')?
@@ -108,6 +112,7 @@ export class OperationsAnalysis {
     this.restoreFocus(this.sideContent,focused);
   }
   open(tab='overview'){
+    if(this.tab!==tab)this.diagnostics.deactivate();
     if(this.tab!==tab&&this.content)this.content.scrollTop=0;
     this.tab=tab;this.onOpen();
     if(!this.window){
@@ -118,7 +123,7 @@ export class OperationsAnalysis {
       this.window.append(this.e('header',{class:'oa-window-head'},
         this.e('div',{},this.e('span',{class:'oa-eyebrow',text:'OPERATIONS INTELLIGENCE'}),this.e('h2',{text:'운항정보 분석'})),
         this.button('×',()=>this.close(),{'aria-label':'운항 분석 상세 닫기',class:'oa-close'})),
-        this.e('div',{class:'oa-toolbar'},this.mainSelect,this.button('새로고침',()=>{void this.loadRecords();void this.refresh();}),
+        this.e('div',{class:'oa-toolbar'},this.mainSelect,this.button('새로고침',()=>{void this.loadRecords();void this.refresh();void this.diagnostics.refresh(true);}),
           this.e('a',{class:'oa-export',href:`${BASE}/export?${this.query()}`,text:'CSV 내려받기'})),
         this.statusNode,this.errorNode,this.tabs,this.content);
       this.doc.body.append(this.window);
@@ -128,8 +133,8 @@ export class OperationsAnalysis {
     if(tab==='sorties')void this.loadSorties();
     if(tab==='flows')void loadFlows(this);
   }
-  close(){this.window?.remove();this.window=null;this.flowHost=null;this.request++;this.mainSelect=null;this.content=null;this.selected=null;this.side?.querySelector('.oa-primary')?.focus?.();}
-  destroy(){this.destroyed=true;this.version++;clearInterval(this.timer);this.close();this.side=null;}
+  close(){this.diagnostics.deactivate();this.window?.remove();this.window=null;this.flowHost=null;this.request++;this.mainSelect=null;this.content=null;this.selected=null;this.side?.querySelector('.oa-primary')?.focus?.();}
+  destroy(){this.destroyed=true;this.version++;clearInterval(this.timer);this.close();this.diagnostics.destroy();this.side=null;}
   paintStatus(){if(!this.window)return;this.statusNode.textContent=this.caption();this.errorNode.textContent=this.error||'';this.errorNode.hidden=!this.error;}
   paintTabs(){
     if(this.paintedTabs===this.tabs&&this.paintedTab===this.tab)return;
@@ -146,6 +151,7 @@ export class OperationsAnalysis {
     if(!this.window)return;
     this.paintTabs();this.paintStatus();
     this.window.querySelector('.oa-export').setAttribute('href',`${BASE}/export?${this.query()}`);
+    if(['diagnostics','plan_fit'].includes(this.tab)){this.diagnostics.activate(this.tab);return;}
     if(!this.report?.available&&this.tab==='flows'){this.content.replaceChildren();renderFlows(this);return;}
     if(!this.report?.available){this.content.replaceChildren(this.note(this.error||'비행계획이 없거나 분석 정보를 불러오는 중입니다.'));return;}
     if(this.tab==='sorties'){

@@ -23,7 +23,7 @@ function make(api){
 test('summary, archive picker, chart drill-down and sortie events use the API contract',async()=>{
   const {view,body,calls,focus}=make();try{
     await settle();assert.match(body.textContent,/착륙 완료/);assert.equal(view.sideSelect.children.length,4);
-    view.open('overview');await settle();assert.equal(view.tabs.children.length,6);assert.match(view.content.textContent,/시간대별 계획/);
+    view.open('overview');await settle();assert.equal(view.tabs.children.length,8);assert.match(view.content.textContent,/시간대별 계획/);
     view.content.querySelector('.oa-hour-pick').click();await settle();
     assert.equal(view.tab,'sorties');assert.equal(view.filters.hour,0);assert.ok(calls.some(url=>url.includes('hour=0')));
     view.rowsNode.querySelector('.oa-text-button').click();await settle();assert.match(view.inspector.textContent,/주기장 출발/);

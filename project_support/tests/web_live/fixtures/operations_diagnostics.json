@@ -1,0 +1,447 @@
+{
+  "summary": {
+    "schema_version": 1,
+    "available": true,
+    "meta": {
+      "scenario_id": "day-1",
+      "date": "2026-09-11",
+      "observed_s": 5000,
+      "start_s": 2900,
+      "planned_end_s": 11000,
+      "state": "playing",
+      "engine": "native",
+      "analysis_version": 1,
+      "minimum_sample_sorties": 5,
+      "snapshot_id": "08122d3fdd9276152a0e7775",
+      "selected_sorties": 8
+    },
+    "quality": {
+      "counts": {
+        "duplicate": 1
+      },
+      "issues": [
+        {
+          "code": "duplicate",
+          "flight_ids": []
+        }
+      ],
+      "affected_flights": [],
+      "legacy": false,
+      "evidence_scope": "recorded_instructions_not_physical_occupancy"
+    },
+    "facilities": {
+      "V1": "강남",
+      "V2": "천호"
+    },
+    "planning_context": null,
+    "wait_summary": {
+      "total_s": 500,
+      "completed_s": 200.0,
+      "ongoing_s": 300.0,
+      "affected_sorties": 2,
+      "affected_aircraft": 1,
+      "ongoing_sorties": 1,
+      "observed": {
+        "count": 2,
+        "mean_s": 250.0,
+        "p50_s": 250.0,
+        "p80_s": 280.0,
+        "p95_s": 295.0,
+        "max_s": 300
+      },
+      "completed": {
+        "count": 1,
+        "mean_s": 200.0,
+        "p50_s": 200.0,
+        "p80_s": 200.0,
+        "p95_s": 200.0,
+        "max_s": 200
+      }
+    },
+    "cause_rows": [
+      {
+        "code": "unknown",
+        "total_s": 500.0
+      }
+    ],
+    "fato_rows": [],
+    "plan_fit": {
+      "groups": [
+        {
+          "origin": "V1",
+          "destination": "V2",
+          "seats": 4,
+          "sorties": 8,
+          "metrics": {
+            "off_block_to_touchdown": {
+              "actual": {
+                "count": 2,
+                "mean_s": 875.0,
+                "p50_s": 875.0,
+                "p80_s": 1010.0,
+                "p95_s": 1077.5,
+                "max_s": 1100
+              },
+              "delta": {
+                "count": 2,
+                "mean_s": 75.0,
+                "p50_s": 75.0,
+                "p80_s": 210.0,
+                "p95_s": 277.5,
+                "max_s": 300
+              },
+              "planned": {
+                "count": 2,
+                "mean_s": 800.0,
+                "p50_s": 800.0,
+                "p80_s": 800.0,
+                "p95_s": 800.0,
+                "max_s": 800
+              },
+              "ongoing_sorties": 1,
+              "missing_sorties": 5
+            },
+            "touchdown_to_in_block": {
+              "actual": {
+                "count": 1,
+                "mean_s": 100.0,
+                "p50_s": 100.0,
+                "p80_s": 100.0,
+                "p95_s": 100.0,
+                "max_s": 100
+              },
+              "delta": {
+                "count": 0,
+                "mean_s": null,
+                "p50_s": null,
+                "p80_s": null,
+                "p95_s": null,
+                "max_s": null
+              },
+              "planned": {
+                "count": 0,
+                "mean_s": null,
+                "p50_s": null,
+                "p80_s": null,
+                "p95_s": null,
+                "max_s": null
+              },
+              "ongoing_sorties": 1,
+              "missing_sorties": 6
+            },
+            "block": {
+              "actual": {
+                "count": 1,
+                "mean_s": 1200.0,
+                "p50_s": 1200.0,
+                "p80_s": 1200.0,
+                "p95_s": 1200.0,
+                "max_s": 1200
+              },
+              "delta": {
+                "count": 0,
+                "mean_s": null,
+                "p50_s": null,
+                "p80_s": null,
+                "p95_s": null,
+                "max_s": null
+              },
+              "planned": {
+                "count": 0,
+                "mean_s": null,
+                "p50_s": null,
+                "p80_s": null,
+                "p95_s": null,
+                "max_s": null
+              },
+              "ongoing_sorties": 2,
+              "missing_sorties": 5
+            }
+          },
+          "excluded_from_calibration_sorties": 4,
+          "calibration_verified": false,
+          "sample_flight_ids": [
+            "F0",
+            "F1",
+            "F2",
+            "F3",
+            "F4",
+            "F5",
+            "F6",
+            "F7"
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "previous_flight_id": "F0",
+          "flight_id": "F2",
+          "planned_margin_s": null,
+          "arrival_overlap_lower_bound_s": 1000,
+          "actual_turnaround_ready_s": null,
+          "previous_in_block_s": 4200,
+          "note": "이전 도착으로 소진된 여유의 하한이며 실제 충전·승하차 완료 시각이 아닙니다."
+        },
+        {
+          "previous_flight_id": "F1",
+          "flight_id": "F3",
+          "planned_margin_s": null,
+          "arrival_overlap_lower_bound_s": null,
+          "actual_turnaround_ready_s": null,
+          "previous_in_block_s": null,
+          "note": "이전 도착으로 소진된 여유의 하한이며 실제 충전·승하차 완료 시각이 아닙니다."
+        },
+        {
+          "previous_flight_id": "F2",
+          "flight_id": "F4",
+          "planned_margin_s": null,
+          "arrival_overlap_lower_bound_s": null,
+          "actual_turnaround_ready_s": null,
+          "previous_in_block_s": null,
+          "note": "이전 도착으로 소진된 여유의 하한이며 실제 충전·승하차 완료 시각이 아닙니다."
+        },
+        {
+          "previous_flight_id": "F3",
+          "flight_id": "F5",
+          "planned_margin_s": null,
+          "arrival_overlap_lower_bound_s": null,
+          "actual_turnaround_ready_s": null,
+          "previous_in_block_s": null,
+          "note": "이전 도착으로 소진된 여유의 하한이며 실제 충전·승하차 완료 시각이 아닙니다."
+        },
+        {
+          "previous_flight_id": "F4",
+          "flight_id": "F6",
+          "planned_margin_s": null,
+          "arrival_overlap_lower_bound_s": null,
+          "actual_turnaround_ready_s": null,
+          "previous_in_block_s": null,
+          "note": "이전 도착으로 소진된 여유의 하한이며 실제 충전·승하차 완료 시각이 아닙니다."
+        },
+        {
+          "previous_flight_id": "F5",
+          "flight_id": "F7",
+          "planned_margin_s": null,
+          "arrival_overlap_lower_bound_s": 0,
+          "actual_turnaround_ready_s": null,
+          "previous_in_block_s": 4900,
+          "note": "이전 도착으로 소진된 여유의 하한이며 실제 충전·승하차 완료 시각이 아닙니다."
+        }
+      ],
+      "coverage": {
+        "selected_sorties": 8,
+        "minimum_sample_sorties": 5,
+        "excluded_sorties": 4
+      },
+      "provisional": true,
+      "row_counts": {
+        "groups": 1,
+        "connections": 6
+      }
+    },
+    "findings": [
+      {
+        "id": "8927777f388c1a23a06f9018",
+        "code": "connection_margin_exhausted",
+        "evidence_level": "observed",
+        "title": "반복편 연결 여유 소진",
+        "detail": "이전 편이 다음 편의 예정 출발 이후에 주기장에 도착했습니다. 실제 준비 완료는 더 늦을 수 있습니다.",
+        "flight_ids": [
+          "F2"
+        ],
+        "affected_sorties": 1,
+        "evidence": [],
+        "effect_estimate": null,
+        "limitations": "기록된 사실과 원인 가설을 구분합니다. 시설 용량·개선 효과는 비교 실행 전 미확정입니다.",
+        "next_check": "이전 편 소요시간과 충전·승하차 여유를 재검토하세요."
+      },
+      {
+        "id": "f07a13b189616f12b6a6135b",
+        "code": "facility_evidence_missing",
+        "evidence_level": "insufficient",
+        "title": "시설 증설 효과는 추가 자료 필요",
+        "detail": "대기 합계만으로 FATO·주기장·충전기 포화나 신규 버티포트 필요성을 확정할 수 없습니다.",
+        "flight_ids": [],
+        "affected_sorties": 0,
+        "evidence": [],
+        "effect_estimate": null,
+        "limitations": "기록된 사실과 원인 가설을 구분합니다. 시설 용량·개선 효과는 비교 실행 전 미확정입니다.",
+        "next_check": "실점유 시계열과 같은 수요 조건의 시설 변경 실험이 필요합니다."
+      },
+      {
+        "id": "53dfb276580bdb60379086e1",
+        "code": "blocking_validity_missing",
+        "evidence_level": "insufficient",
+        "title": "상호 차단은 별도 확인 필요",
+        "detail": "과거 차단 ID만으로 현재 위치와 차단 유효시간을 알 수 없어 교착을 확정하지 않습니다.",
+        "flight_ids": [],
+        "affected_sorties": 0,
+        "evidence": [],
+        "effect_estimate": null,
+        "limitations": "기록된 사실과 원인 가설을 구분합니다. 시설 용량·개선 효과는 비교 실행 전 미확정입니다.",
+        "next_check": "동시 관측 위치와 차단 시작·해제 자료를 대조하세요."
+      },
+      {
+        "id": "2e7ead39366eec70a2c9fafe",
+        "code": "incomplete_observation",
+        "evidence_level": "insufficient",
+        "title": "미완료·품질 제한 표본 포함",
+        "detail": "완료편 통계만으로 느린 미완료편의 영향을 판단하지 마세요.",
+        "flight_ids": [],
+        "affected_sorties": 0,
+        "evidence": [],
+        "effect_estimate": null,
+        "limitations": "기록된 사실과 원인 가설을 구분합니다. 시설 용량·개선 효과는 비교 실행 전 미확정입니다.",
+        "next_check": "진행 중 하한과 제외 표본을 함께 확인하세요."
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "pages": 1,
+      "page_size": 25,
+      "total": 4
+    }
+  },
+  "detail": {
+    "schema_version": 1,
+    "meta": {
+      "scenario_id": "day-1",
+      "date": "2026-09-11",
+      "observed_s": 5000,
+      "start_s": 2900,
+      "planned_end_s": 11000,
+      "state": "playing",
+      "engine": "native",
+      "analysis_version": 1,
+      "minimum_sample_sorties": 5,
+      "snapshot_id": "08122d3fdd9276152a0e7775"
+    },
+    "row": {
+      "plan": {
+        "flight_id": "F0",
+        "aircraft_id": "A0",
+        "origin": "V1",
+        "destination": "V2",
+        "seats": 4,
+        "passengers": 3,
+        "off_block_s": 3000,
+        "touchdown_s": 3800
+      },
+      "waits": {
+        "flight_id": "F0",
+        "aircraft_id": "A0",
+        "origin": "V1",
+        "destination": "V2",
+        "intervals": [
+          {
+            "start_s": 3500,
+            "end_s": 3520,
+            "domain": "departure_ground",
+            "causes": [
+              "unknown"
+            ],
+            "attribution": "recorded",
+            "end_kind": "transition",
+            "evidence": [
+              {
+                "kind": "hold",
+                "time_s": 3500,
+                "flight_id": "F0"
+              }
+            ]
+          },
+          {
+            "start_s": 3520,
+            "end_s": 3700,
+            "domain": "departure_ground",
+            "causes": [
+              "unknown"
+            ],
+            "attribution": "recorded",
+            "end_kind": "released",
+            "evidence": [
+              {
+                "kind": "hold",
+                "time_s": 3520,
+                "flight_id": "F0"
+              }
+            ]
+          }
+        ],
+        "total_s": 200,
+        "completed_s": 200.0,
+        "ongoing_s": 0.0,
+        "legacy_terminal": [],
+        "quality": [],
+        "evidence_uncertain": false
+      },
+      "fit": {
+        "flight_id": "F0",
+        "aircraft_id": "A0",
+        "origin": "V1",
+        "destination": "V2",
+        "seats": 4,
+        "metrics": {
+          "off_block_to_touchdown": {
+            "planned_s": 800,
+            "actual_s": 1100,
+            "delta_s": 300,
+            "elapsed_lower_bound_s": null,
+            "status": "completed"
+          },
+          "touchdown_to_in_block": {
+            "planned_s": null,
+            "actual_s": 100,
+            "delta_s": null,
+            "elapsed_lower_bound_s": null,
+            "status": "completed"
+          },
+          "block": {
+            "planned_s": null,
+            "actual_s": 1200,
+            "delta_s": null,
+            "elapsed_lower_bound_s": null,
+            "status": "completed"
+          }
+        },
+        "connection": null,
+        "exclusions": [
+          "recorded_wait"
+        ],
+        "departure_delay_s": 0,
+        "quality": {
+          "condition_verified": false,
+          "note": "경로·정책 조건 일치와 정상 소요는 별도 검증 필요"
+        },
+        "evidence": [
+          {
+            "kind": "off_block",
+            "time_s": 3000
+          },
+          {
+            "kind": "touchdown",
+            "time_s": 4100
+          },
+          {
+            "kind": "in_block",
+            "time_s": 4200
+          }
+        ]
+      }
+    },
+    "quality": {
+      "counts": {
+        "duplicate": 1
+      },
+      "issues": [
+        {
+          "code": "duplicate",
+          "flight_ids": []
+        }
+      ],
+      "affected_flights": [],
+      "legacy": false,
+      "evidence_scope": "recorded_instructions_not_physical_occupancy"
+    }
+  }
+}
