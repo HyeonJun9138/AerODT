@@ -9,7 +9,9 @@ SCHEMA_VERSION = 1
 ON_TIME_SECONDS = 300
 PLAN_FIELDS = ('flight_id', 'aircraft_id', 'seats', 'passengers', 'origin', 'destination',
                'origin_name', 'destination_name', 'off_block_s', 'touchdown_s', 'in_block_s',
-               'departure_stand', 'arrival_stand', 'departure_fato', 'arrival_fato', 'status')
+               'departure_stand', 'arrival_stand', 'departure_fato', 'arrival_fato', 'status',
+               'lift_off_s', 'handoff_s', 'turnaround_s', 'block_seconds', 'airborne_seconds',
+               'planned_departure_wait_s', 'planned_arrival_wait_s', 'demand_hour')
 
 
 def capture(engine, schedule, scenario_id, name='', state='finished', events=None):
@@ -21,6 +23,7 @@ def capture(engine, schedule, scenario_id, name='', state='finished', events=Non
         'planned_end_s': engine.closes_s, 'engine': 'native' if engine.pilots else 'rehearsal',
         'problem_count': schedule.get('problem_count', 0), 'legacy': False},
         'plans': [{key: row.get(key) for key in PLAN_FIELDS} for row in schedule['flights']],
+        'planning_context': copy.deepcopy(schedule.get('generation_summary')),
         'events': copy.deepcopy(engine.events if events is None else events),
         'energy_models': copy.deepcopy({str(a.seat_class): a.energy.profile
                           for a in engine.aircraft.values() if hasattr(a, 'energy')}),
