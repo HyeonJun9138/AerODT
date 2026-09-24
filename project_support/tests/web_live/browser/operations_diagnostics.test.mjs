@@ -51,3 +51,26 @@ test('finding text is literal, no executable HTML; hidden document does not poll
   assert.match(view.content.textContent,/<img/);assert.equal(view.content.querySelector('img'),null);
   doc.hidden=true;const count=calls.length;await view.diagnostics.refresh();assert.equal(calls.length,count);view.destroy();
 });
+test('first-open filter options are filled after the initial summary arrives without replacing form',async()=>{
+  const {view}=make();view.report=null;view.open('diagnostics');
+  const form=view.content.querySelector('.oa-diagnostic-filter');await settle();
+  assert.equal(view.content.querySelector('.oa-diagnostic-filter'),form);
+  assert.ok(form.querySelector('[name=origin]').children.length>1);
+  form.querySelector('[name=origin]').value='V1';view.paintMain();
+  assert.equal(form.querySelector('[name=origin]').value,'V1');view.destroy();
+});
+test('filter change supersedes pending old request and never paints it under new conditions',async()=>{
+  let resolve;let first=true;
+  const {view,calls}=make(url=>{if(first){first=false;return new Promise(r=>resolve=r);}return {...structuredClone(fixture.summary),meta:{...fixture.summary.meta,selected_sorties:2}};});
+  view.open('diagnostics');await settle();
+  const form=view.content.querySelector('.oa-diagnostic-filter');form.querySelector('[name=origin]').value='V1';form.submit();await settle();
+  assert.ok(calls.some(u=>u.includes('origin=V1')));
+  resolve(fixture.summary);await settle();
+  assert.equal(view.diagnostics.data.meta.selected_sorties,2);view.destroy();
+});
+test('failed new filter is labelled as previous results rather than new filter results',async()=>{
+  let fail=false;const {view}=make(()=>{if(fail)throw Error('offline');return structuredClone(fixture.summary);});
+  view.open('diagnostics');await settle();fail=true;
+  const form=view.content.querySelector('.oa-diagnostic-filter');form.querySelector('[name=origin]').value='V1';form.submit();await settle();
+  assert.match(view.content.textContent,/이전 조회 조건/);view.destroy();
+});

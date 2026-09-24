@@ -1,7 +1,8 @@
 """Evidence-linked retrospective diagnostics, never authority to change a plan."""
 import hashlib
 import json
-from user_application.uam_mission.operations_waits import prepare_facts, analyze_waits, summarize_waits
+from collections import defaultdict
+from user_application.uam_mission.operations_waits import prepare_facts, analyze_waits, summarize_waits, statistics
 from user_application.uam_mission.operations_plan_fit import analyze_plan_fit, summarize_plan_fit
 
 
@@ -65,13 +66,19 @@ def _findings(result, rows, plan_fit):
         add('connection_margin_exhausted', 'observed', '반복편 연결 여유 소진',
             '이전 편이 다음 편의 예정 출발 이후에 주기장에 도착했습니다. 실제 준비 완료는 더 늦을 수 있습니다.',
             [r['plan']['flight_id'] for r in connections], [], '이전 편 소요시간과 충전·승하차 여유를 재검토하세요.')
+    grouped = defaultdict(list)
+    for r in rows:
+        grouped[(r['plan']['origin'],r['plan']['destination'],r['plan'].get('seats'))].append(r)
     for g in plan_fit['groups']:
-        stat = g['metrics']['off_block_to_touchdown']['delta']
+        candidates = [r for r in grouped[(g['origin'],g['destination'],g['seats'])]
+                      if not set(r['fit']['exclusions']) & {'manual','not_native','failed_or_cancelled','record_quality','milestone_order','fato_reassigned'}
+                      and r['fit']['metrics']['off_block_to_touchdown']['delta_s'] is not None]
+        stat = statistics(r['fit']['metrics']['off_block_to_touchdown']['delta_s'] for r in candidates)
         if stat['count'] >= 5 and stat['p50_s'] > 0:
             add('observed_duration_overrun', 'hypothesis', '계획 소요시간 재검토 후보',
-                f"{g['origin']} → {g['destination']}: 완료 {stat['count']}편의 소요 초과 중앙값 {stat['p50_s']}초. 혼잡을 포함한 관측입니다.",
-                [r['plan']['flight_id'] for r in rows if (r['plan']['origin'],r['plan']['destination'],r['plan'].get('seats')) ==
-                 (g['origin'],g['destination'],g['seats'])], [], '정상 소요 재측정 후 계획 보정 후보를 비교하세요. 자동 적용하지 않습니다.')
+                f"{g['origin']} → {g['destination']}: 비교 가능한 자동 완료 {stat['count']}편의 소요 초과 중앙값 {stat['p50_s']}초. 혼잡을 포함한 관측입니다.",
+                [r['plan']['flight_id'] for r in candidates], [e for r in candidates for e in r['fit']['evidence']],
+                '정상 소요 재측정 후 계획 보정 후보를 비교하세요. 자동 적용하지 않습니다.')
     if rows:
         add('facility_evidence_missing', 'insufficient', '시설 증설 효과는 추가 자료 필요',
             '대기 합계만으로 FATO·주기장·충전기 포화나 신규 버티포트 필요성을 확정할 수 없습니다.', [], [],
@@ -79,7 +86,7 @@ def _findings(result, rows, plan_fit):
         add('blocking_validity_missing', 'insufficient', '상호 차단은 별도 확인 필요',
             '과거 차단 ID만으로 현재 위치와 차단 유효시간을 알 수 없어 교착을 확정하지 않습니다.', [], [],
             '동시 관측 위치와 차단 시작·해제 자료를 대조하세요.')
-    if plan_fit['provisional'] or result['quality']['affected_flights']:
+    if plan_fit['provisional'] or result['quality']['affected_flights'] or plan_fit['coverage']['quality_limited_sorties']:
         add('incomplete_observation', 'insufficient', '미완료·품질 제한 표본 포함',
             '완료편 통계만으로 느린 미완료편의 영향을 판단하지 마세요.', [], [], '진행 중 하한과 제외 표본을 함께 확인하세요.')
     return found

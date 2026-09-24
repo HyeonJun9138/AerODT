@@ -48,3 +48,10 @@ def test_insufficient_completed_sample_does_not_make_a_calibration_recommendatio
     data = source([event('off_block', 1), event('touchdown', 90)], [plan(touchdown_s=50)])
     findings = select_diagnostics(build(data))['findings']
     assert not any(f['code']=='observed_duration_overrun' for f in findings)
+
+
+def test_manual_only_overruns_are_not_automatic_planning_candidates():
+    plans=[plan(f'F{i}',f'A{i}',touchdown_s=50) for i in range(5)]
+    events=[event(kind,at,p['flight_id'],source='manual_observation') for p in plans for kind,at in [('off_block',1),('touchdown',90)]]
+    findings=select_diagnostics(build(source(events,plans)))['findings']
+    assert not any(f['code']=='observed_duration_overrun' for f in findings)

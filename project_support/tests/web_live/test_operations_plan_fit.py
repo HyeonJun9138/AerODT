@@ -54,3 +54,25 @@ def test_failed_and_manual_samples_not_suggested_as_calibration():
     assert 'failed_or_cancelled' in run(data)['F']['exclusions']
     data = source([event('off_block', 1, manual=True), event('touchdown', 90)])
     assert 'manual' in run(data)['F']['exclusions']
+
+
+def test_native_manual_observation_contract_excludes_calibration():
+    data=source([event('off_block',1),event('takeoff',10,source='manual_observation'),event('touchdown',90)])
+    assert 'manual' in run(data)['F']['exclusions']
+
+
+def test_reversed_milestones_are_quality_error_not_ongoing_flight():
+    row=run(source([event('touchdown',20),event('off_block',30)]))['F']
+    assert 'milestone_order' in row['exclusions']
+    assert row['quality']['milestone_order_invalid']
+    assert all(m['elapsed_lower_bound_s'] is None for m in row['metrics'].values())
+
+
+def test_future_unstarted_flight_is_scheduled_not_missing_telemetry():
+    row=run(source([], [plan(off_block_s=200,touchdown_s=800,in_block_s=900)],100))['F']
+    assert row['metrics']['block']['status']=='scheduled'
+
+
+def test_changed_fato_is_separate_from_normal_calibration():
+    row=run(source([event('off_block',10),event('touchdown',90,fato='F2')], [plan(arrival_fato='F1')]))['F']
+    assert 'fato_reassigned' in row['exclusions']

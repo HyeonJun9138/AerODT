@@ -60,7 +60,7 @@
     },
     "cause_rows": [
       {
-        "code": "unknown",
+        "code": "airborne_hold",
         "total_s": 500.0
       }
     ],
@@ -99,7 +99,8 @@
                 "max_s": 800
               },
               "ongoing_sorties": 1,
-              "missing_sorties": 5
+              "scheduled_sorties": 1,
+              "missing_sorties": 4
             },
             "touchdown_to_in_block": {
               "actual": {
@@ -127,7 +128,8 @@
                 "max_s": null
               },
               "ongoing_sorties": 1,
-              "missing_sorties": 6
+              "scheduled_sorties": 1,
+              "missing_sorties": 5
             },
             "block": {
               "actual": {
@@ -155,7 +157,8 @@
                 "max_s": null
               },
               "ongoing_sorties": 2,
-              "missing_sorties": 5
+              "scheduled_sorties": 1,
+              "missing_sorties": 4
             }
           },
           "excluded_from_calibration_sorties": 4,
@@ -231,6 +234,7 @@
       "coverage": {
         "selected_sorties": 8,
         "minimum_sample_sorties": 5,
+        "quality_limited_sorties": 0,
         "excluded_sorties": 4
       },
       "provisional": true,
@@ -338,7 +342,7 @@
             "end_s": 3520,
             "domain": "departure_ground",
             "causes": [
-              "unknown"
+              "airborne_hold"
             ],
             "attribution": "recorded",
             "end_kind": "transition",
@@ -355,7 +359,7 @@
             "end_s": 3700,
             "domain": "departure_ground",
             "causes": [
-              "unknown"
+              "airborne_hold"
             ],
             "attribution": "recorded",
             "end_kind": "released",
@@ -411,20 +415,24 @@
         "departure_delay_s": 0,
         "quality": {
           "condition_verified": false,
+          "milestone_order_invalid": false,
           "note": "경로·정책 조건 일치와 정상 소요는 별도 검증 필요"
         },
         "evidence": [
           {
             "kind": "off_block",
-            "time_s": 3000
+            "time_s": 3000,
+            "flight_id": "F0"
           },
           {
             "kind": "touchdown",
-            "time_s": 4100
+            "time_s": 4100,
+            "flight_id": "F0"
           },
           {
             "kind": "in_block",
-            "time_s": 4200
+            "time_s": 4200,
+            "flight_id": "F0"
           }
         ]
       }

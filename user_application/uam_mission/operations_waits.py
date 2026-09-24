@@ -1,5 +1,6 @@
 """Read-only instruction intervals; these are not pad occupancy or causal loss."""
 from collections import Counter, defaultdict
+import hashlib
 import json
 import math
 
@@ -35,13 +36,16 @@ def prepare_facts(source, report):
         if not isinstance(e, dict):
             issue('invalid_event'); continue
         flight = e.get('flight_id')
+        if (not isinstance(flight, str) or not isinstance(e.get('kind'), str) or not e['kind'] or
+                any(e.get(k) is not None and not isinstance(e[k], str) for k in ('node','outcome','action'))):
+            issue('invalid_event', [flight] if isinstance(flight, str) else []); continue
         if not finite_time(e.get('time_s')):
             issue('invalid_time', [flight] if flight else []); continue
         if e['time_s'] > now:
             continue
         if flight not in plans:
             issue('unknown_flight'); continue
-        signature = json.dumps(e, sort_keys=True, ensure_ascii=False)
+        signature = hashlib.sha256(json.dumps(e, sort_keys=True, ensure_ascii=False).encode('utf-8')).digest()
         if signature in seen:
             issue('duplicate'); continue
         seen.add(signature)
@@ -59,19 +63,25 @@ def prepare_facts(source, report):
         candidates.append((index, e))
     ambiguous = set()
     groups = defaultdict(list)
+    def transition(e):
+        kind = e['kind']
+        if kind == 'psu_decision': return e.get('node', ''), e.get('outcome')
+        if kind in ('hold', 'hold_released'): return 'airborne_hold', kind
+        if kind == 'ground_decision': return 'ground', e.get('action')
+        return None, None
     for _, e in candidates:
-        if e.get('event_sequence') not in conflicts and e['kind'] == 'psu_decision':
-            groups[(e['flight_id'], e['time_s'], e.get('node'))].append(e)
+        channel, state = transition(e)
+        if e.get('event_sequence') not in conflicts and channel is not None:
+            groups[(e['flight_id'], e['time_s'], channel)].append((e, state))
     for key, rows in groups.items():
-        if len({r.get('outcome') for r in rows}) > 1 and any(r.get('event_sequence') is None for r in rows):
+        if len({state for _,state in rows}) > 1 and any(e.get('event_sequence') is None for e,_ in rows):
             ambiguous.add(key); issue('ambiguous_order', [key[0]])
     for index, e in candidates:
-        if e.get('event_sequence') in conflicts or (e['kind'] == 'psu_decision' and
-                (e['flight_id'], e['time_s'], e.get('node')) in ambiguous):
+        if e.get('event_sequence') in conflicts or (e['flight_id'], e['time_s'], transition(e)[0]) in ambiguous:
             continue
         events[e['flight_id']].append(e)
     for rows in events.values():
-        rows.sort(key=lambda e: (e['time_s'], e.get('event_sequence', 0)))
+        rows.sort(key=lambda e: (e['time_s'], e.get('event_sequence') or 0))
     return dict(meta=dict(source['meta']), plans=plans, events=events,
                 rows={r['flight_id']: r for r in report.get('sorties', ())},
                 quality=dict(counts=dict(counts), issues=issues, affected_flights=sorted(affected),
@@ -105,6 +115,7 @@ def causes(event):
     if event['kind'] == 'ground_decision': return ['ground_conflict']
     if node.startswith('slot_'): return ['slot_sequence']
     if node.startswith('terminal_'): return ['terminal_protection']
+    if event['kind'] == 'hold': return ['airborne_hold']
     return ['unknown']
 
 
@@ -132,7 +143,7 @@ def analyze_waits(facts):
         events = facts['events'][flight]
         opened, intervals, local_issues = {}, [], []
         phase, last, stopped = 'predeparture', 0, False
-        def emit(end):
+        def segment(end):
             nonlocal last
             if end > last and opened:
                 entries = list(opened.values())
@@ -142,8 +153,21 @@ def analyze_waits(facts):
                     attribution=attribution, end_kind='transition',
                     evidence=[evidence(r['event']) for r in entries]))
             last = end
+        def emit(end):
+            # Rehearsal/older records can encode a finite hold in one event.
+            while opened:
+                expiry = min((r['expires_at'] for r in opened.values() if r.get('expires_at') is not None), default=None)
+                if expiry is None or expiry > end: break
+                segment(expiry)
+                for key in [k for k,r in opened.items() if r.get('expires_at') == expiry]: opened.pop(key)
+                if intervals and intervals[-1]['end_s'] == expiry: intervals[-1]['end_kind'] = 'recorded_duration'
+            segment(end)
         for e in events:
             at, kind = e['time_s'], e['kind']
+            if kind not in ('cancelled','pilot_failed','in_block','off_block','takeoff','touchdown',
+                            'psu_decision','hold','hold_released','ground_decision'):
+                continue
+            if kind == 'psu_decision' and e.get('node') == 'allocate': continue
             emit(at)
             if stopped: continue
             if kind in ('cancelled', 'pilot_failed', 'in_block'):
@@ -173,7 +197,9 @@ def analyze_waits(facts):
                 if key not in opened and kind == 'psu_decision':
                     for old in opened.values():
                         if old['event']['kind'] == 'psu_decision': old['uncertain'] = True
-                opened[key] = dict(event=e, causes=causes(e), uncertain=False)
+                duration = e.get('seconds') if kind == 'hold' else None
+                opened[key] = dict(event=e, causes=causes(e), uncertain=False,
+                    expires_at=at+duration if finite_time(duration) else None)
             elif release:
                 if key not in opened:
                     # A grant may be the first event: not evidence of missing waiting.

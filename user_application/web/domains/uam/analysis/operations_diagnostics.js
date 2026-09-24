@@ -16,16 +16,30 @@ export class OperationsDiagnostics {
   choose(){this.generation++;this.pending=false;this.data=null;this.detail=null;this.selected=null;this.filters=blank();this.page=1;this.error='';this.host=null;}
   destroy(){this.deactivate();this.destroyed=true;this.data=null;}
   query(extra={}){return this.view.query({...Object.fromEntries(Object.entries(this.filters).filter(([,v])=>v!=='')),...extra});}
+  options(name){
+    const v=this.view;
+    return name==='aircraft'?(v.report?.aircraft||[]).map(a=>[a.id,a.id]):name==='seats'?[[4,'4인승'],[6,'6인승'],[8,'8인승']]:
+      (v.report?.vertiports||[]).map(p=>[p.id,p.name]);
+  }
+  fillOptions(){
+    const v=this.view;
+    for(const name of Object.keys(this.filters)){
+      const select=this.form.querySelector(`[name=${name}]`),options=this.options(name),signature=JSON.stringify(options);
+      if(select.optionSignature===signature)continue;
+      const selected=select.value;
+      select.replaceChildren(v.e('option',{value:'',text:'전체'}),...options.map(([id,text])=>v.e('option',{value:id,text})));
+      select.value=selected;select.optionSignature=signature;
+    }
+  }
   mount(){
     if(!this.active())return;
     const v=this.view;
-    if(this.host&&v.content.querySelector('.oa-diagnostic-filter')===this.form){this.paint();return;}
+    if(this.host&&v.content.querySelector('.oa-diagnostic-filter')===this.form){this.fillOptions();this.paint();return;}
     const fields=[['버티포트','vertiport'],['비행체','aircraft'],['출발지','origin'],['도착지','destination'],['인승','seats']];
     this.form=v.e('form',{class:'oa-filter-form oa-diagnostic-filter',onsubmit:e=>{e.preventDefault();
       for(const [,name] of fields)this.filters[name]=this.form.querySelector(`[name=${name}]`).value.trim();
       this.page=1;void this.refresh(true);}},...fields.map(([label,name])=>{
-        const options=name==='aircraft'?(v.report?.aircraft||[]).map(a=>[a.id,a.id]):name==='seats'?[[4,'4인승'],[6,'6인승'],[8,'8인승']]:
-          (v.report?.vertiports||[]).map(p=>[p.id,p.name]);
+        const options=this.options(name);
         const select=v.e('select',{name,'aria-label':label},v.e('option',{value:'',text:'전체'}),...options.map(([id,text])=>v.e('option',{value:id,text})));
         select.value=this.filters[name];return v.e('label',{class:'oa-filter-label'},v.e('span',{text:label}),select);
       }),v.e('button',{type:'submit',text:'조건 적용'}),v.button('조건 초기화',()=>{this.filters=blank();this.page=1;this.host=null;this.mount();void this.refresh(true);}));
@@ -33,14 +47,15 @@ export class OperationsDiagnostics {
     v.content.replaceChildren(this.form,this.host,this.inspector);this.paint();
   }
   async refresh(force=false){
-    if(!this.active()||this.pending||(!force&&this.selected))return;
+    if(!this.active()||(!force&&(this.pending||this.selected)))return;
     if(!force&&this.data&&Date.now()-this.updated<5000)return;
     if(force){this.selected=null;this.detail=null;this.inspector.hidden=true;}
-    this.pending=true;const ticket=++this.generation,recording=this.view.recording;
+    this.pending=true;const ticket=++this.generation,recording=this.view.recording,filters={...this.filters};
+    this.paint();
     try{
       const data=await this.view.get(`${BASE}?${this.query({page:this.page})}`);
       if(!this.active()||ticket!==this.generation||recording!==this.view.recording)return;
-      this.data=data;this.page=data.pagination?.page||1;this.updated=Date.now();this.error='';this.paint();
+      this.data=data;this.displayedFilters=filters;this.page=data.pagination?.page||1;this.updated=Date.now();this.error='';this.paint();
     }catch{if(this.active()&&ticket===this.generation){this.error='진단 조회 실패. 마지막 수신값을 유지합니다. 다시 불러오세요.';this.paint();}}
     finally{if(ticket===this.generation)this.pending=false;}
   }
@@ -50,6 +65,7 @@ export class OperationsDiagnostics {
     this.host.replaceChildren();
     if(this.error)this.host.append(v.e('p',{class:'oa-error',role:'status',text:this.error}));
     if(!d?.available){this.host.append(v.note(d?'선택된 운항 기록이 없습니다.':'진단 자료를 불러오는 중입니다.'),v.button('진단 다시 불러오기',()=>void this.refresh(true)));return;}
+    if(JSON.stringify(this.filters)!==JSON.stringify(this.displayedFilters))this.host.append(v.note('이전 조회 조건의 결과입니다. 새 조건의 응답이 도착하면 바뀝니다.'));
     this.host.append(v.note(`${clock(d.meta.observed_s)} 기준 · ${value(d.meta.selected_sorties)}편 · ${d.meta.source_kind||'simulation'} · 스냅샷 ${d.meta.snapshot_id}`),
       v.e('div',{class:'oa-toolbar'},v.button('진단 새로고침',()=>void this.refresh(true)),
         v.button('JSON 내려받기',()=>void this.download())));
@@ -104,7 +120,8 @@ export class OperationsDiagnostics {
     if(!this.active()||!this.data?.available)return;
     const ticket=this.generation;
     try{
-      const data=await this.view.get(`${BASE}/export?${this.query({snapshot_id:this.data.meta.snapshot_id})}`);
+      const query=this.view.query({...Object.fromEntries(Object.entries(this.displayedFilters||{}).filter(([,v])=>v!=='')),snapshot_id:this.data.meta.snapshot_id});
+      const data=await this.view.get(`${BASE}/export?${query}`);
       if(!this.active()||ticket!==this.generation)return;
       const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
       const a=this.view.e('a',{href:url,download:'operations-diagnostics.json'});a.click();URL.revokeObjectURL(url);

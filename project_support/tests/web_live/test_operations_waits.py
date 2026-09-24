@@ -70,3 +70,30 @@ def test_empty_statistics_are_unknown_not_zero_and_charge_connection_is_not_wait
     summary = summarize_waits([row])['wait_summary']
     assert summary['observed']['mean_s'] is None
     assert summary['total_s'] == 0
+
+
+def test_finite_legacy_hold_expires_without_a_release_event():
+    row=run(source([event('hold',10,seconds=5),event('touchdown',90)]))['F']
+    assert row['total_s']==5
+    assert row['ongoing_s']==0
+    assert row['intervals'][0]['end_s']==15
+
+
+@pytest.mark.parametrize('events', [
+    [event('hold',10),event('hold_released',10)],
+    [event('ground_decision',10,action='ground_hold'),event('ground_decision',10,action='ground_taxi')],
+])
+def test_unsequenced_same_tick_transition_has_no_arbitrary_array_order(events):
+    results=[]
+    for rows in (events,list(reversed(events))):
+        data=source(rows);facts=prepare_facts(data,build_report(data))
+        assert facts['quality']['counts']['ambiguous_order']==1
+        results.append(analyze_waits(facts)['F']['total_s'])
+    assert results==[0,0]
+
+
+def test_unrelated_dense_telemetry_does_not_split_wait_intervals():
+    events=[event('hold',10)]+[event('battery_sample',11+i/100) for i in range(1000)]+[event('hold_released',50)]
+    row=run(source(events))['F']
+    assert row['total_s']==40
+    assert len(row['intervals'])==1
