@@ -72,7 +72,7 @@ class OperatingReports:
     def __init__(self,context,simulation_records,physical_records):
         self.context=context
         self.simulation=OperationsReports(context.scenario,simulation_records)
-        self.physical=OperationsReports(context.physical,physical_records)
+        self.physical=OperationsReports(context.physical,physical_records,source_kind='physical')
 
     def target(self,recording):
         if recording=='current':return (self.physical if self.context.physical.selected else self.simulation),'current'
@@ -93,3 +93,9 @@ class OperatingReports:
         report,key=self.target(recording);return report.sortie(flight_id,key)
     def export(self,recording='current'):
         report,key=self.target(recording);return report.export(key)
+    def diagnostics(self,recording='current',**filters):
+        report,key=self.target(recording);return report.diagnostics(key,**filters)
+    def diagnostics_sortie(self,flight_id,recording='current',snapshot_id=''):
+        report,key=self.target(recording);return report.diagnostics_sortie(flight_id,key,snapshot_id)
+    def diagnostics_export(self,recording='current',snapshot_id='',**filters):
+        report,key=self.target(recording);return report.diagnostics_export(key,snapshot_id,**filters)
