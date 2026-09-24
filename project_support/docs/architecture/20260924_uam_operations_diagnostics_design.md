@@ -1,9 +1,9 @@
 # UAM 운항 진단과 계획 적합성 분석 상세설계
 
 - 작성일: 2026-09-24
-- 상태: 사용자 상세설계 검토 대기. 제품 코드와 실행 서버는 변경하지 않았다.
+- 상태: 2026-09-24 사용자 상세설계 승인. 제품 코드와 실행 서버는 변경하지 않았다.
 - 범위: 사용자가 동의한 1차 범위인 원인별 대기 분석, 병목 진단, 계획 대비 실제 소요시간 분석을 기존 UAM 운항 분석 GUI에 연결한다.
-- 다음 단계: 이 문서 승인 후 구현 계획을 작성하고 구현 및 검증한다.
+- 다음 단계: `project_support/docs/plans/20260924_uam_operations_diagnostics_implementation.md` 검토와 실행 방식 선택 후 구현 및 검증한다.
 
 ## 1. 목적과 완료의 의미
 
@@ -167,6 +167,7 @@
 - `user_application/uam_mission/operations_plan_fit.py`: 같은 정의의 계획/실제 구간 및 반복편 여유.
 - `user_application/uam_mission/operations_diagnostics.py`: 파생 집계 조립, 근거 수준, 진단 카드.
 - 기존 `operations_reports.py`: 불변 분석 결과 캐시와 조회 조립만 담당.
+- 기존 `user_application/apps/web_dashboard/operating_context.py`의 `OperatingReports`: 실제 앱에서 Simulation/Physical/저장 기록별 조회를 기존 `target`으로 위임한다. 상세 계획 점검에서 확인한 연결 지점이며 새 판단 책임을 추가하지 않는다.
 - `communication/web/domains/uam/analysis_routes.py`: GET 검증과 wire 응답만 담당.
 - `user_application/web/domains/uam/analysis/operations_diagnostics.js`, `operations_plan_fit.js`: GUI 표시 및 근거 조회. 계산 결과를 브라우저에서 재해석하지 않음.
 
