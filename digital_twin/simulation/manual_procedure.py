@@ -181,6 +181,14 @@ def observe(engine, a, flight, was_airborne, now):
         engine._record(now,'touchdown',flight,source='manual_observation')
 
 
+def arrival_terminal_route(engine, aircraft, *, final):
+    route=engine._arrival_authority_route(aircraft.route)
+    if final:
+        return route
+    remaining=engine._compute_remaining_native(aircraft,include_queue=False)
+    return engine._arrival_entry_route(aircraft,remaining) or route
+
+
 def arrival_wait(engine, a, flight, now, *, final=False):
     """Shared request/display guard. Touchdown ETA is never a wait-until clock."""
     c=a.clearance
@@ -219,12 +227,13 @@ def arrival_wait(engine, a, flight, now, *, final=False):
         return a.instruction.get('reason') or '선행 기체 분리 대기'
     prepared=dict(flight,arrival_fato=c.fato,
                   arrival_stand=c.stand or c.planned_stand or flight.get('arrival_stand'))
-    blockers=engine._terminal.blockers(prepared,engine._arrival_authority_route(a.route),'arrival')
+    blockers=engine._terminal.blockers(prepared,arrival_terminal_route(engine,a,final=final),'arrival')
     if blockers:
         return '접근 경로 점유 · '+', '.join(str(b.get('flight_id','미확인')) for b in blockers)
-    capacity=engine._arrival_departure_capacity(c.vertiport,c.fato,flight['flight_id'],now)
-    if not capacity.granted:
-        return capacity.reason+' · 접근 또는 최종 하강 대기'
+    if final and c.final_authorized_s is None:
+        capacity=engine._arrival_departure_capacity(c.vertiport,c.fato,flight['flight_id'],now)
+        if not capacity.granted:
+            return capacity.reason+' · 최종 하강 대기'
     if not c.deferred_stand and not engine.psu._stands.free(c.vertiport,c.stand,flight['flight_id']):
         return f'도착 {c.stand} 점유 또는 예약 충돌 · 최종 하강 금지'
     if engine.ground_control and not c.deferred_stand:
@@ -291,7 +300,7 @@ def act(engine, a, flight, kind, now):
                 headway_s=rules['approach_headway_s'],capacity=rules['approach_capacity']):
             return {'state':'hold','reason':c.reason or '선행 접근 순번 대기'}
         engine._terminal.acquire(dict(flight,arrival_fato=c.fato,arrival_stand=c.stand),
-                                 engine._arrival_authority_route(a.route),'arrival')
+                                 arrival_terminal_route(engine,a,final=False),'arrival')
         c.state=psu.GRANTED
         a.external['approach_cleared_s']=now
         return {'state':'granted','reason':'접근 허가 · 도착 경로로 접근하세요 · 최종 하강은 별도 착륙 허가 필요'}
@@ -304,7 +313,8 @@ def act(engine, a, flight, kind, now):
         prepared = dict(flight,arrival_fato=c.fato,
                         arrival_stand=c.stand or c.planned_stand or flight.get('arrival_stand'))
         engine._terminal.acquire(prepared,engine._arrival_authority_route(a.route),'arrival')
-        engine._active_pads[(c.vertiport,c.fato)] = flight['flight_id']
+        if not engine._commit_final_arrival(a,(c.vertiport,c.fato),now):
+            return {'state':'hold','reason':'최종 FATO 점유 재확인 필요'}
         c.state=psu.GRANTED
         c.reason='최종 착륙 허가'
         ext['landing_cleared_s'] = now

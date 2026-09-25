@@ -685,13 +685,19 @@ def request(engine, aircraft_id, kind, **detail):
     elif kind=='hold':
         aircraft.external.pop('landing_cleared_s',None)
         aircraft.external.pop('approach_cleared_s',None)
-        if aircraft.airborne and aircraft.clearance:
-            aircraft.clearance.approach_started_s=None
-            engine._terminal.release(flight['flight_id'],'arrival')
-            for pad,owner in list(engine._active_pads.items()):
-                if pad[0]==flight['destination'] and owner==flight['flight_id']:
-                    engine._active_pads.pop(pad)
-        answer=request_hold(engine,aircraft_id)
+        if (aircraft.airborne and aircraft.clearance
+                and aircraft.clearance.final_authorized_s is not None):
+            reason='최종 FATO 독점 유지 · 현 위치 안전 대기'
+            aircraft.instruction=dict(aircraft.instruction,clearance='hold',clearance_reason=reason)
+            answer={'state':'holding','reason':reason}
+        else:
+            if aircraft.airborne and aircraft.clearance:
+                aircraft.clearance.approach_started_s=None
+                engine._terminal.release(flight['flight_id'],'arrival')
+                for pad,owner in list(engine._active_pads.items()):
+                    if pad[0]==flight['destination'] and owner==flight['flight_id']:
+                        engine._active_pads.pop(pad)
+            answer=request_hold(engine,aircraft_id)
     else:answer=manual_procedure.act(engine,aircraft,flight,kind,when)
     result=manual_procedure.exchange(engine,aircraft,flight,kind,answer,when,pilot_message)
     if supplied_id:

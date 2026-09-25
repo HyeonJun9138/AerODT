@@ -21,6 +21,21 @@ def test_arrival_first_can_reserve_prefix_without_owning_departure_volume():
     finally:e.close()
 
 
+def test_initial_prefix_does_not_claim_fato_until_final_grant():
+    engine,arrival,_=entry_fixture()
+    try:
+        arrival.clearance.approach_started_s=engine.time_s
+        facts=dict(vertiport=arrival.flight['destination'],
+                   adjacent_fatos=(arrival.flight['arrival_fato'],),
+                   needed_by_s=max(arrival.clearance.eta_s or 0,
+                                   arrival.clearance.cleared_s)+1)
+        assert not engine.psu.committed_arrival_conflict(**facts)
+        assert engine.psu.commit_final_arrival(arrival.flight['flight_id'],engine.time_s)
+        assert engine.psu.committed_arrival_conflict(**facts)
+    finally:
+        engine.close()
+
+
 @pytest.mark.parametrize('remaining,fits',[(500,True),(167,False),(100,False)])
 def test_gap_includes_taxi_takeoff_climb_and_safety_margin(remaining,fits):
     route=Route('out',[Phase(s,s,[(0,0,0),(0,0,0)],t,1)

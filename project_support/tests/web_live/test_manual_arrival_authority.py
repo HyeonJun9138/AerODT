@@ -174,16 +174,52 @@ def test_approach_request_is_available_over_existing_http_endpoint():
     assert answer['procedure']['next']['kind']=='landing'
 
 
-def test_manual_approach_and_landing_share_the_departure_capacity_guard():
+def test_manual_initial_approach_does_not_claim_departure_capacity_but_landing_does():
     e,a=airborne();predict(e,a)
     blocked=SimpleNamespace(granted=False,reason='이륙 FATO 보호 대기 · 1/2개만 유지')
-    granted=SimpleNamespace(granted=True,reason='이륙 FATO 2/2개 보호')
     e._arrival_departure_capacity=lambda *args:blocked
     answer=manual.request(e,'A1','approach')
-    assert answer['state']=='hold' and '이륙 FATO 보호' in answer['reason']
-    e._arrival_departure_capacity=lambda *args:granted
-    assert manual.request(e,'A1','approach')['state']=='granted'
+    assert answer['state']=='granted'
+    assert a.clearance.final_authorized_s is None
     p=procedure.pad_point(e,a.flight,'arrival');place(e,a,(p[0],p[1],p[2]+15),True)
-    e._arrival_departure_capacity=lambda *args:blocked
     answer=manual.request(e,'A1','landing')
     assert answer['state']=='hold' and '이륙 FATO 보호' in answer['reason']
+
+
+def test_manual_initial_approach_uses_entry_prefix_not_final_terminal_volume():
+    e,a=airborne();predict(e,a)
+    remaining=e._compute_remaining_native(a,include_queue=False)
+    prefix=e._arrival_entry_route(a,remaining)
+    assert prefix is not None
+    assert manual.request(e,'A1','approach')['state']=='granted'
+    claim=e._terminal.claims[(a.flight['flight_id'],'arrival')]
+    assert claim['route'].key==prefix.key
+    assert a.clearance.final_authorized_s is None
+
+
+def test_landing_recheck_keeps_final_authority_despite_later_capacity_change():
+    e,a=airborne();predict(e,a)
+    assert manual.request(e,'A1','approach')['state']=='granted'
+    p=procedure.pad_point(e,a.flight,'arrival');place(e,a,(p[0],p[1],p[2]+15),True)
+    assert manual.request(e,'A1','landing')['state']=='granted'
+    when=a.clearance.final_authorized_s
+    assert when==e.time_s
+    e._arrival_departure_capacity=lambda *args:SimpleNamespace(
+        granted=False,reason='이륙 FATO 보호 대기')
+    assert manual.request(e,'A1','landing')['state']=='granted'
+    assert a.clearance.final_authorized_s==when
+    assert e._active_pad_owner((a.clearance.vertiport,a.clearance.fato))==a.flight['flight_id']
+
+
+def test_manual_hold_does_not_abandon_final_fato_exclusivity():
+    e,a=airborne();predict(e,a)
+    assert manual.request(e,'A1','approach')['state']=='granted'
+    p=procedure.pad_point(e,a.flight,'arrival');place(e,a,(p[0],p[1],p[2]+15),True)
+    assert manual.request(e,'A1','landing')['state']=='granted'
+    when=a.clearance.final_authorized_s
+    answer=manual.request(e,'A1','hold')
+    assert answer['state'] in ('accepted','holding','granted')
+    assert a.clearance.final_authorized_s==when
+    assert e._active_pad_owner((a.clearance.vertiport,a.clearance.fato))==a.flight['flight_id']
+    assert manual.request(e,'A1','landing')['state']=='granted'
+    assert a.clearance.final_authorized_s==when
