@@ -168,9 +168,32 @@ def test_scenario_counts_committed_landings_before_consuming_departure_capacity(
             c=engine.psu.request_arrival(flight_id=flight_id,vertiport='VP2',fato=fato,
                 stand='G1',earliest_s=engine.time_s,now_s=engine.time_s,defer_stand=True)
             c.approach_started_s=engine.time_s
+            assert engine.psu.commit_final_arrival(flight_id,engine.time_s)
         second=engine._arrival_departure_capacity('VP2','F3','A3',engine.time_s)
         assert not second.granted
         assert second.available_before==2 and second.available_after==1
+    finally:
+        engine.close()
+
+
+def test_initial_approaches_do_not_block_empty_shared_fatos():
+    engine, _ = multi_engine()
+    try:
+        for index,pad in enumerate(engine._layout('VP2')['fatos']):
+            pad['role']='both'
+            pad['center_m']=[index*100.,0.]
+        engine._pending_departure_ids=lambda *_:('D',)
+        for flight_id,fato in [('L1','F1'),('L2','F2')]:
+            c=engine.psu.request_arrival(flight_id=flight_id,vertiport='VP2',fato=fato,
+                stand='G1',earliest_s=engine.time_s,now_s=engine.time_s,defer_stand=True)
+            c.approach_started_s=engine.time_s
+            c.approach_mode='full'
+        initial=engine._arrival_departure_capacity('VP2','F3','L3',engine.time_s)
+        assert initial.granted and initial.available_before==4
+        for flight_id in ('L1','L2'):
+            assert engine.psu.commit_final_arrival(flight_id,engine.time_s)
+        assert not engine._arrival_departure_capacity('VP2','F3','L3',engine.time_s).granted
+        assert engine._arrival_departure_capacity('VP2','F1','L1',engine.time_s).granted
     finally:
         engine.close()
 
@@ -198,6 +221,8 @@ def test_automatic_arrival_prediction_holds_before_consuming_departure_capacity(
             earliest_s=engine.time_s+60,now_s=engine.time_s,defer_stand=True)
         engine._arrival_departure_capacity=lambda *args:SimpleNamespace(
             granted=False,reason='이륙 FATO 보호 대기 · 1/2개만 유지')
+        aircraft.clearance.approach_started_s=engine.time_s
+        assert aircraft.clearance.final_authorized_s is None
         engine._refresh_predictions(engine.time_s)
         assert aircraft.clearance.approach_s is None
         assert aircraft.clearance.state==psu.HOLDING
