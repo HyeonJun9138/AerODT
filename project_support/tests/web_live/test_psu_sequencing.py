@@ -18,6 +18,38 @@ def arrive(service, flight, at, *, vertiport="VP001", fato="F2", stand="G1", now
                                    earliest_s=at, now_s=now if now is not None else at - 180)
 
 
+def test_final_arrival_commit_is_idempotent_and_not_revived_after_release():
+    service = sequencer()
+    clearance = arrive(service, 'A', 1000)
+    assert clearance.as_dict()['final_authorized_s'] is None
+    assert service.commit_final_arrival('A', 1001)
+    assert service.commit_final_arrival('A', 1500)
+    assert clearance.final_authorized_s == 1001
+    service.complete('A', psu.ARRIVAL, 1600)
+    assert not service.commit_final_arrival('A', 1700)
+
+
+def test_already_committed_arrival_does_not_consume_departure_quota_twice():
+    service = sequencer()
+    facts = dict(takeoff_fatos=('F1', 'F2', 'F3', 'F4'),
+                 currently_blocked_fatos=('F1', 'F2'),
+                 candidate_blocked_fatos=('F3',), pending_departures=('D',),
+                 reserve_ratio=.5)
+    assert not service.protect_departure_capacity(**facts).granted
+    assert service.protect_departure_capacity(
+        **facts, candidate_already_committed=True).granted
+
+
+def test_initial_approach_does_not_own_departure_priority_until_final_commit():
+    service = sequencer()
+    clearance = arrive(service, 'IN', 1000, vertiport='VP1', fato='F1')
+    clearance.approach_started_s, clearance.eta_s = 900, 1000
+    facts = dict(vertiport='VP1', adjacent_fatos=('F1',), needed_by_s=1010)
+    assert not service.committed_arrival_conflict(**facts)
+    assert service.commit_final_arrival('IN', 950)
+    assert service.committed_arrival_conflict(**facts)
+
+
 def test_one_pad_takes_one_landing_at_a_time_and_the_second_waits():
     service = sequencer()
     first = arrive(service, "A", 1000)

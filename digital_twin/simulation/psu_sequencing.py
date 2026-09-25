@@ -416,7 +416,8 @@ class Clearance:
 
     __slots__ = ("flight_id", "vertiport", "fato", "stand", "kind", "sequence", "state",
                  "requested_s", "wanted_s", "cleared_s", "hold_s", "reason", "released_s",
-                 "eta_s", "approach_s", "approach_started_s", "prediction_s", "revision", "used_s",
+                 "eta_s", "approach_s", "approach_started_s", "final_authorized_s",
+                 "prediction_s", "revision", "used_s",
                  "eat_s", "eat_revision", "eat_revised_s", "eat_moved_s",
                  "planned_stand", "gate_revision", "gate_reason",
                  "gate_release_aircraft_id", "gate_available_s", "landing_staging", "approach_mode", "holding_assignment",
@@ -528,7 +529,8 @@ class PsuSequencer:
                                    unavailable_fatos=(), currently_blocked_fatos=(),
                                    candidate_blocked_fatos=(), pending_departures=(),
                                    reserve_ratio=.5, enabled=True,
-                                   simultaneous_departure_capacity=None):
+                                   simultaneous_departure_capacity=None,
+                                   candidate_already_committed=False):
         """Keep a configured share of takeoff-capable FATOs usable.
 
         The rule is active only while a departure is due inside the caller's
@@ -556,10 +558,13 @@ class PsuSequencer:
         if simultaneous_departure_capacity is not None:
             configured = min(configured, max(0, int(simultaneous_departure_capacity)))
         before = tuple(fato for fato in takeoff if fato not in unavailable and fato not in existing)
-        after = tuple(fato for fato in before if fato not in candidate)
+        after = before if candidate_already_committed else tuple(
+            fato for fato in before if fato not in candidate)
         required = min(configured, len(before))
-        blocked = tuple(fato for fato in before if fato in candidate)
-        if simultaneous_departure_capacity == 0 and existing & candidate & set(takeoff):
+        blocked = () if candidate_already_committed else tuple(
+            fato for fato in before if fato in candidate)
+        if (not candidate_already_committed and simultaneous_departure_capacity == 0
+                and existing & candidate & set(takeoff)):
             return ArrivalCapacityDecision(HOLDING,
                 '해당 FATO 선행 운항 종료 대기 · 순차 이착륙',
                 required, len(before), len(after), pending, blocked)
@@ -709,7 +714,7 @@ class PsuSequencer:
         """Whether a committed arrival has priority over a proposed departure."""
         adjacent = set(adjacent_fatos)
         return any(clearance.vertiport == vertiport and clearance.fato in adjacent
-                   and clearance.approach_started_s is not None
+                   and clearance.final_authorized_s is not None
                    and (clearance.eta_s if clearance.eta_s is not None
                         else clearance.cleared_s) <= needed_by_s
                    for clearance in self.clearances(kind=ARRIVAL, active_only=True))
@@ -1046,6 +1051,16 @@ class PsuSequencer:
             return False
         c.approach_started_s = float(now_s)
         c.reason = '접근 허가 · 최종 패드 재확인'
+        return True
+
+    def commit_final_arrival(self, flight_id, now_s):
+        """Retain one final landing grant until observed FATO release."""
+        clearance = self.clearance(flight_id, ARRIVAL)
+        if (clearance is None or clearance.released_s is not None
+                or clearance.state == REFUSED):
+            return False
+        if clearance.final_authorized_s is None:
+            clearance.final_authorized_s = float(now_s)
         return True
 
     # ---- what happened -----------------------------------------------------
