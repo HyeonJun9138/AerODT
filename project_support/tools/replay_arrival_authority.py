@@ -104,7 +104,7 @@ def make_engine(schedule, files, policy, *, workers):
 
 def advance_audited(engine, until_s, *, progress_every_s=300):
     """Step the isolated engine; preserve only bounded audit output, not all telemetry."""
-    events, pair_breaches = [], 0
+    events, pair_breaches, minimum_sampled_horizontal = [], 0, None
     first_final, last_touchdown, last_release = None, None, None
     last_sequence = 0
     previous_pads = dict(engine._active_pad_items())
@@ -133,13 +133,18 @@ def advance_audited(engine, until_s, *, progress_every_s=300):
         if engine.events:
             last_sequence = engine.events[-1]["event_sequence"]
         if int(engine.time_s) % 10 == 0:
-            pair_breaches += sample_airborne_pair_separation(engine.aircraft.values())["breaches"]
+            pair = sample_airborne_pair_separation(engine.aircraft.values())
+            pair_breaches += pair["breaches"]
+            if pair["minimum_horizontal_m"] is not None:
+                minimum_sampled_horizontal = (pair["minimum_horizontal_m"] if minimum_sampled_horizontal is None
+                                               else min(minimum_sampled_horizontal, pair["minimum_horizontal_m"]))
         if engine.time_s >= next_progress:
             print(f"replay {engine.time_s:.1f}s {engine.summary()['flights_completed']} completed", flush=True)
             next_progress += progress_every_s
     return {"time_s": round(engine.time_s, 1), "summary": engine.summary(),
             "first_final_s": first_final, "vp015_last_touchdown": last_touchdown,
             "vp015_last_fato_release": last_release, "sampled_pair_breaches": pair_breaches,
+            "minimum_sampled_horizontal_m": minimum_sampled_horizontal,
             "events": events}
 
 
@@ -158,11 +163,18 @@ def main():
     schedule = reconstruct_snapshot(snapshot, files["vertiports"]["vertiports"])
     engine = make_engine(schedule, files, policy, workers=args.workers)
     try:
-        result = advance_audited(engine, args.until_s)
-        result.update({"source_scenario_id": ORIGINAL_SCENARIO_ID, "snapshot_sha256": digest,
-                       "policy_id": policy_id, "schedule_id": schedule["schedule_id"]})
-        output_path.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        print(f"wrote {output_path}", flush=True)
+        try:
+            result = advance_audited(engine, args.until_s)
+            result["audit_passed"] = True
+        except BaseException as error:
+            result = {"audit_passed": False, "error": f"{type(error).__name__}: {error}",
+                      "time_s": round(engine.time_s, 1), "summary": engine.summary()}
+            raise
+        finally:
+            result.update({"source_scenario_id": ORIGINAL_SCENARIO_ID, "snapshot_sha256": digest,
+                           "policy_id": policy_id, "schedule_id": schedule["schedule_id"]})
+            output_path.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            print(f"wrote {output_path}", flush=True)
     finally:
         engine.close()
 
