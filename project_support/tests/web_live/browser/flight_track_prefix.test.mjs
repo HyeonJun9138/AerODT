@@ -35,7 +35,7 @@ test('a longer answer with the same beginning converts only what was added',()=>
  assert.notEqual(second,first,'a new array each time');
 });
 
-test('a changed point, a changed reference or a thinned track is converted afresh',()=>{
+test('a changed point or surface reference converts the affected prefix afresh',()=>{
  const f=fixture();
  const references={origin:{vertiport_id:'VP1',altitude_m:12}};
  f.layer.positions(rows(100),references);
@@ -46,11 +46,58 @@ test('a changed point, a changed reference or a thinned track is converted afres
  assert.ok(Math.abs(again[40].alt-(341+.012))<1e-9,'the edited point was converted afresh: '+again[40].alt);
  f.layer.positions(rows(100),{origin:{vertiport_id:'VP1',altitude_m:13}});
  assert.equal(f.converted.length,260,'another reference is another conversion of every point');
+});
+
+test('a thinned track keeps sampled prefix until its stride changes',()=>{
  const thin=fixture({maximumPoints:50});
- thin.layer.positions(rows(120),null);
- const before=thin.converted.length;
- thin.layer.positions(rows(120),null);
- assert.equal(thin.converted.length,before*2,'a thinned track is not kept: its indices move with its length');
+ const first=thin.layer.positions(rows(120),null);
+ assert.equal(first.length,41,'forty every-third samples plus the true endpoint');
+ assert.equal(thin.converted.length,41);
+ const longer=thin.layer.positions(rows(125),null);
+ assert.equal(longer.length,43,'two more samples and the new endpoint');
+ assert.equal(thin.converted.length,44,'only two new sampled points and the endpoint were converted');
+ assert.equal(longer[0],first[0]);
+ assert.equal(longer[39],first[39]);
+ assert.equal(longer.at(-1).lon,rows(125).at(-1)[0]);
+ thin.layer.positions(rows(151),null);
+ assert.equal(thin.converted.length,83,'a new sampling stride rebuilds all 38 samples and the endpoint');
+});
+
+test('a changed sampled point invalidates the thinned suffix even when rows are reused',()=>{
+ const f=fixture({maximumPoints:50});
+ const track=rows(120);
+ const first=f.layer.positions(track,null);
+ track[6][2]+=7;
+ const changed=f.layer.positions(track,null);
+ assert.equal(changed[0],first[0]);
+ assert.equal(changed[1],first[1]);
+ assert.notEqual(changed[2],first[2]);
+ assert.equal(changed[2].alt,first[2].alt+7);
+ assert.equal(f.converted.length,80,'38 affected samples and the live endpoint were rebuilt');
+});
+
+test('a long replay answer converts only new sampled points, not the old 900-point shape',()=>{
+ const f=fixture();
+ f.layer.positions(rows(3000),null);
+ assert.equal(f.converted.length,751);
+ const next=f.layer.positions(rows(3020),null);
+ assert.equal(f.converted.length,757,'five new sampled points and the current endpoint');
+ assert.equal(next.at(-1).lon,rows(3020).at(-1)[0]);
+});
+
+test('deselecting a long track releases its converted coordinate cache',()=>{
+ const f=fixture();
+ f.layer.positions(rows(3000),null);
+ assert.equal(f.layer.converted.world.length,750);
+ f.layer.clear();
+ assert.equal(f.layer.converted,null);
+});
+
+test('switching selection does not retain the previous aircraft cache while loading',async()=>{
+ const f=fixture();
+ f.layer.positions(rows(3000),null);
+ await f.layer.show({entity_id:'scenario:UAM2',kind:'uam'});
+ assert.equal(f.layer.converted,null);
 });
 
 test('an invalid row still fails the whole answer, whatever was kept',()=>{

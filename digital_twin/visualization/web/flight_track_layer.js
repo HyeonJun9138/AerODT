@@ -63,32 +63,35 @@ export class FlightTrackLayer {
       }
       return this.C.Cartesian3.fromDegrees(longitude, latitude, displayAltitude);
     };
-    // The twin answers with the whole track every few seconds, and all but
-    // its last few points are the ones it answered with last time. A point
-    // converted under the same surface references is the same Cartesian, so
-    // the converted prefix is kept and only what follows it is made: nine
-    // hundred conversions, each with a surface correction per reference near
-    // a deck, were a few milliseconds in the frame each answer landed in.
-    const signature = step === 1 ? JSON.stringify(surfaces) : null;
-    const kept = signature !== null && this.converted?.signature === signature ? this.converted : null;
+    // The twin answers with the whole track each time. Sampled indices remain
+    // stable while the thinning stride and deck references are unchanged, so
+    // reuse their converted prefix and convert only new sampled points.
+    const signature = JSON.stringify(surfaces);
+    const kept = this.converted?.signature === signature && this.converted.step === step ? this.converted : null;
+    const sampledRaw = [];
+    const sampleCount = Math.ceil(points.length / step);
     let reused = 0;
     if (kept) {
-      const limit = Math.min(kept.raw.length, points.length);
+      const limit = Math.min(kept.raw.length, sampleCount);
       while (reused < limit) {
-        const a = kept.raw[reused], b = points[reused];
+        const a = kept.raw[reused], b = points[reused * step];
         if (!Array.isArray(b) || b.length < 3 || a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2]) break;
         reused++;
       }
-      for (let index = 0; index < reused; index++) result.push(kept.world[index]);
+      for (let index = 0; index < reused; index++) {
+        result.push(kept.world[index]);
+        sampledRaw.push(kept.raw[index]);
+      }
     }
-    for (let index = reused; index < points.length; index += step) {
-      const point = points[index];
+    for (let sample = reused; sample < sampleCount; sample++) {
+      const point = points[sample * step];
       if (!Array.isArray(point) || point.length < 3) return null;
       const [longitude, latitude, altitude] = point;
       if (![longitude, latitude, altitude].every(Number.isFinite)) return null;
       result.push(world(point));
+      sampledRaw.push([longitude, latitude, altitude]);
     }
-    this.converted = signature === null ? null : {signature, raw: points.slice(0, result.length), world: result.slice()};
+    this.converted = {signature, step, raw: sampledRaw, world: result.slice()};
     // The last point is the aircraft's own: keep it whatever the thinning did.
     const last = points[points.length - 1];
     if (step > 1 && Array.isArray(last) && last.slice(0, 3).every(Number.isFinite)) {
@@ -182,7 +185,7 @@ export class FlightTrackLayer {
     const id = entity?.entity_id ?? null;
     if (id === null || !this.supports(entity)) {this.clear(); return;}
     if(id===this.entityId && this.pending)return;
-    if (id !== this.entityId) {this.remove(); this.track = null; this.fetchedAt = -Infinity;this.retryAt=0;this.failures=0;}
+    if (id !== this.entityId) {this.remove(); this.track = null; this.converted = null; this.fetchedAt = -Infinity;this.retryAt=0;this.failures=0;}
     this.entityId = id;
     if (!force && (this.now()<this.retryAt || this.now() - this.fetchedAt < REFRESH_MS)) return;
     const token = ++this.token;
@@ -232,7 +235,7 @@ export class FlightTrackLayer {
   clear() {
     this.token++; this.entityId = null; this.track = null; this.fetchedAt = -Infinity;
     this.pending=null;this.retryAt=0;this.failures=0;
-    this.drawn = null; this.tip = null;
+    this.drawn = null; this.tip = null; this.converted = null;
     this.displayedCount = 0; this.historyAt = -Infinity; this.timelineValid = true;
     this.remove(); this.onSummary(null);
   }
