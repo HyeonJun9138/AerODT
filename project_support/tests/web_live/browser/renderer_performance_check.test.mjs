@@ -44,6 +44,13 @@ test('building-provider override is opt-in and constrained to real browser provi
   assert.throws(()=>rendererOptions([...args,'--building-provider','unknown']),/Unknown building provider/);
 });
 
+test('renderer benchmark can explicitly enable buildings in its isolated page',()=>{
+  const args=['--variants','modified'];
+  assert.equal(rendererOptions(args).buildings,'retain');
+  assert.equal(rendererOptions([...args,'--buildings','on']).buildings,'on');
+  assert.throws(()=>rendererOptions([...args,'--buildings','all']),/Buildings must be/);
+});
+
 test('renderer benchmark can request a deterministic list of authored fixture aircraft',()=>{
   const args=['--variants','modified'];
   assert.deepEqual(rendererOptions(args).fixtureAssets,null);

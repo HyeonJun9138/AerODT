@@ -73,7 +73,7 @@ function options(argv){
   if(!out.counts.length||out.counts.some(n=>!Number.isInteger(n)||n<1||n>1000))throw new Error('Counts must be integers from 1 through 1,000');
   if(out.variants.some(v=>!['original','modified'].includes(v)))throw new Error('Variants must be original and/or modified');
   if(out.variants.includes('original')&&!out.baselineRoot)throw new Error('Pass --baseline-root with the captured original source tree; the live server is not an immutable baseline');
-  if(!['retain','off'].includes(out.buildings))throw new Error('Buildings must be retain or off');
+  if(!['retain','off','on'].includes(out.buildings))throw new Error('Buildings must be retain, off, or on');
   if(out.buildingProvider!==null&&!['osm','vworld','vworld_3d','vworld_hybrid'].includes(out.buildingProvider))throw new Error('Unknown building provider');
   for(const key of ['warmupMs','sampleMs','startupMs'])if(!Number.isFinite(out[key])||out[key]<1000||out[key]>120000)throw new Error(`${key} must be between 1,000 and 120,000`);
   if(!Number.isFinite(out.settleMs)||out.settleMs<0||out.settleMs>120000)throw new Error('settleMs must be between 0 and 120,000');
@@ -367,7 +367,7 @@ function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProv
   const buildingSettings=fixture?.buildingSettings??{enabled:g.buildingsEnabled,provider:g.buildingProvider,appearance:structuredClone(g.buildingAppearance)};
   g.setBuildingsProvider(buildingProvider??buildingSettings.provider);
   g.setBuildingAppearance({...buildingSettings.appearance,...profile.buildings});
-  g.setBuildingsEnabled(buildings==='off'?false:buildingSettings.enabled);
+  g.setBuildingsEnabled(buildings==='off'?false:buildings==='on'?true:buildingSettings.enabled);
   g.setEntityDisplay('uam',{all:true,models:true,labels:true});
   // Terrain, imagery, routes and vertiports remain. Building settings are copied
   // from the first original page unless an explicit isolated run disables them.
@@ -671,7 +671,9 @@ async function run(options){
     sourceBinding:'Both original and modified /visualization/*.js and /static/*.js/css are fulfilled from separate local source roots; the tracking worker receives a socket-blocking test prelude; other modules come from the server.',
     limitations:['One local browser/page runs sequentially; browser/driver caches may favor later trials despite identical bounded warmup.',
       'Playwright request routing disables browser HTTP cache. Asset network timings are cold-cache measurements through the local relay, not ordinary browser cache performance.',
-      options.buildings==='off'?'Building layers are explicitly disabled in both variants; terrain, imagery, routes and vertiports remain.':'Building settings are retained from the initial original page; terrain, imagery, routes and vertiports remain.',
+      options.buildings==='off'?'Building layers are explicitly disabled in both variants; terrain, imagery, routes and vertiports remain.':
+        options.buildings==='on'?'Building layers are explicitly enabled in both isolated variants; terrain, imagery, routes and vertiports remain.':
+          'Building settings are retained from the initial original page; terrain, imagery, routes and vertiports remain.',
       'CPU timings are synchronous inclusive method-entry timings; nested methods must not be summed and asynchronous preparation is reflected in readiness and render intervals.',
       'Synthetic paths are visual fixtures, not simulated flights. Timings include local read-only relay latency and browser scheduling.',
       'Model and terrain budgets are counts, not an exact GPU byte limit. No other GPU workload should run alongside this benchmark.'],trials:[]};
@@ -841,6 +843,6 @@ export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalid
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off|on --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}
