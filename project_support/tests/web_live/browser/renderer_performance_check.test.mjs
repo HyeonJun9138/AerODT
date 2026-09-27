@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -167,4 +167,26 @@ test('renderer probe closes every browser WebSocket before it can connect to the
  const trial={network:{blockedWebSockets:0}},calls=[];
  blockRendererWebSocket({close(){calls.push('close');},connectToServer(){calls.push('connect');}},trial);
  assert.deepEqual(calls,['close']);assert.equal(trial.network.blockedWebSockets,1);
+});
+
+test('tracking worker prelude never instantiates a server WebSocket',async()=>{
+ let nativeConnections=0,opened=false;
+ const context={WebSocket:class {constructor(){nativeConnections++;}},queueMicrotask};
+ runInNewContext(rendererTrackingWorkerPrelude(),context);
+ const socket=new context.WebSocket('ws://127.0.0.1/ws/live');socket.onopen=()=>{opened=true;};
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(nativeConnections,0);assert.equal(opened,true);assert.equal(socket.readyState,1);
+ socket.close();assert.equal(socket.readyState,3);
+});
+
+test('visual capture requires nonempty WebM content and a phase offset',async()=>{
+ const directory=await mkdtemp(path.join(os.tmpdir(),'renderer-video-'));
+ const file=path.join(directory,'trial.webm');
+ try{
+   await writeFile(file,Buffer.alloc(0));await assert.rejects(verifyRendererVideoFile(file));
+   await writeFile(file,Buffer.alloc(2048));await assert.rejects(verifyRendererVideoFile(file));
+   await writeFile(file,Buffer.concat([Buffer.from([0x1a,0x45,0xdf,0xa3]),Buffer.alloc(2044)]));
+   assert.equal((await verifyRendererVideoFile(file)).bytes,2048);
+   assert.equal(rendererVideoOffsetMs('2026-09-27T00:00:00.000Z','2026-09-27T00:00:03.250Z'),3250);
+ }finally{await rm(directory,{recursive:true,force:true});}
 });

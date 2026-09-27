@@ -10,7 +10,7 @@
  * disposable browser page. Do not run beside other GPU measurements.
  * This measures the LOCAL headless Edge renderer, not the remote desktop FPS.
  */
-import {access,readFile,writeFile,mkdir,rename} from 'node:fs/promises';
+import {access,readFile,writeFile,mkdir,rename,open,stat} from 'node:fs/promises';
 import {constants as fsConstants} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -78,6 +78,29 @@ function rendererCaptureMode(options){
 function blockRendererWebSocket(route,trial){
   if(trial)trial.network.blockedWebSockets++;
   route.close();
+}
+function rendererTrackingWorkerPrelude(){
+  // A worker's sockets bypass Playwright page/context routeWebSocket. Keep the
+  // tracking worker alive without opening its otherwise read-only live stream.
+  return `globalThis.WebSocket=class RendererBenchmarkSocket {
+    constructor(){this.readyState=0;queueMicrotask(()=>{if(this.readyState===0){this.readyState=1;this.onopen?.();}});}
+    close(){if(this.readyState===3)return;this.readyState=3;this.onclose?.();}
+  };\n`;
+}
+function rendererVideoOffsetMs(startedAt,phaseStartedAt){
+  const offset=Date.parse(phaseStartedAt)-Date.parse(startedAt);
+  if(!Number.isFinite(offset)||offset<0)throw new Error('Invalid video phase timestamp');
+  return offset;
+}
+async function verifyRendererVideoFile(file){
+  const info=await stat(file);
+  if(!info.isFile()||info.size<1024)throw new Error('Visual capture file is empty or truncated');
+  const handle=await open(file,'r');
+  try{
+    const header=Buffer.alloc(4);await handle.read(header,0,4,0);
+    if(!header.equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))throw new Error('Visual capture is not a WebM container');
+  }finally{await handle.close();}
+  return {bytes:info.size};
 }
 
 async function readRendererProfile(filePath){
@@ -522,7 +545,7 @@ async function run(options){
     startupGate:'Loading veil hidden in leaving phase, ENTRY.fly started and finished without abort, and no scene transition before fixture installation; overview pose checked after warmup and on every sampled frame.',
     sourceMethod:'Existing scenario entities when available, otherwise authored UAM flight-model catalog entries; explicitly synthetic local ECEF trajectories injected at 10 Hz with a new display epoch',
     backendWritesSent:0,host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model??null,logicalCpus:os.cpus().length},
-    sourceBinding:'Both original and modified /visualization/*.js and /static/*.js/css are fulfilled from separate local source roots; the remote server only supplies unchanged HTML, data, assets and other support modules.',
+    sourceBinding:'Both original and modified /visualization/*.js and /static/*.js/css are fulfilled from separate local source roots; the tracking worker receives a socket-blocking test prelude; other modules come from the server.',
     limitations:['One local browser/page runs sequentially; browser/driver caches may favor later trials despite identical bounded warmup.',
       'Playwright request routing disables browser HTTP cache. Asset network timings are cold-cache measurements through the local relay, not ordinary browser cache performance.',
       options.buildings==='off'?'Building layers are explicitly disabled in both variants; terrain, imagery, routes and vertiports remain.':'Building settings are retained from the initial original page; terrain, imagery, routes and vertiports remain.',
@@ -539,6 +562,7 @@ async function run(options){
     await context.addInitScript(()=>{try{localStorage.removeItem('aerodt.performance.v1');}catch{}});
     await context.routeWebSocket('**/*',route=>blockRendererWebSocket(route,current));
     const page=await context.newPage();video=options.visualCapture?page.video():null;page.setDefaultTimeout(options.startupMs);
+    if(options.visualCapture)result.videoStartedAt=new Date().toISOString();
     const profiler=options.cpuProfile?await context.newCDPSession(page):null;
     if(profiler){await profiler.send('Profiler.enable');await profiler.send('Profiler.setSamplingInterval',{interval:1000});}
     page.on('pageerror',error=>{if(current&&current.pageErrors.length<20)current.pageErrors.push({name:error.name,message:safeMessage(error.message),
@@ -551,6 +575,12 @@ async function run(options){
         await route.fulfill({status:204,body:''});return;
       }
       if(current)current.network.readRequests++;
+      if(url.origin===new URL(options.url).origin&&url.pathname==='/communication/tracking_worker.js'){
+        const response=await route.fetch(),body=await response.text();
+        if(current)current.network.shimmedTrackingWorkers++;
+        await route.fulfill({response,body:rendererTrackingWorkerPrelude()+body,headers:{...response.headers(),'cache-control':'no-store'}});
+        return;
+      }
       if(url.origin===new URL(options.url).origin&&/\.(js|css)$/.test(url.pathname)){
         const sourceRoot=variant==='modified'?options.root:options.baselineRoot;
         let mount=null,relative=null;
@@ -575,7 +605,7 @@ async function run(options){
     });
     for(const count of options.counts)for(variant of options.variants){
       await page.goto('about:blank');
-      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0},sourceModules:{},missingSourceModules:[],phases:[]};
+      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0,shimmedTrackingWorkers:0},sourceModules:{},missingSourceModules:[],phases:[]};
       result.trials.push(current);console.log(JSON.stringify({event:'start',variant,count}));
       try{
         await page.goto(options.url,{waitUntil:'domcontentloaded',timeout:options.startupMs});
@@ -612,7 +642,9 @@ async function run(options){
           await page.evaluate(({name,index})=>rendererBenchmark.begin(name,index),{name,index});
           if(profiler)await profiler.send('Profiler.start');
           await page.waitForTimeout(options.sampleMs);
-          const phase=await page.evaluate(()=>rendererBenchmark.finish());phase.startedAt=phaseStartedAt;current.phases.push(phase);
+          const phase=await page.evaluate(()=>rendererBenchmark.finish());phase.startedAt=phaseStartedAt;
+          if(options.visualCapture)phase.videoOffsetMs=rendererVideoOffsetMs(result.videoStartedAt,phaseStartedAt);
+          current.phases.push(phase);
           if(profiler){
             const {profile}=await profiler.send('Profiler.stop');
             phase.cpuProfile=path.join(path.dirname(options.output),`${path.basename(options.output,'.json')}-${variant}-${count}-${name}.cpuprofile`);
@@ -646,9 +678,10 @@ async function run(options){
     if(options.visualCapture){
       try{
         if(!video)throw new Error('No browser video was created');
-        result.visualCaptureVideo=await video.path();
-        await access(result.visualCaptureVideo,fsConstants.R_OK);
+        const candidate=await video.path(),verified=await verifyRendererVideoFile(candidate);
+        result.visualCaptureVideo=candidate;result.visualCaptureBytes=verified.bytes;
       }catch(error){
+        delete result.visualCaptureVideo;
         result.visualCaptureFailure=safeMessage(error.message);
         for(const trial of result.trials)if(trial.completed)markRendererFailure(trial,'measurement',new Error(`Visual capture unavailable: ${error.message}`));
       }
@@ -659,7 +692,7 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
