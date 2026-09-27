@@ -74,6 +74,7 @@ export class FlightLayer {
     this.assets = assets; this.onWarning = onWarning;this.turnaround=new ManualTurnaround(C,viewer,{assets,warning:onWarning});
     this.plan = null; this.owned = []; this.vehicle = null; this.visible = true;
     this.model = null; this.modelLoading = false; this.modelFailed = false;
+    this.modelLoadGeneration = 0;
     this.models = viewer.scene.primitives.add(new C.PrimitiveCollection());
     this.sample = null;
     // The propellers, once a model that has them is loaded, and the real
@@ -103,6 +104,10 @@ export class FlightLayer {
     return entity;
   }
   clear() {
+    // A prior plan's asynchronous model may still resolve after this reset.
+    // Give the next plan its own load slot without letting that result attach.
+    this.modelLoadGeneration++;
+    this.modelLoading = false;
     this.turnaround?.clear();
     this.surfaces=null;this.surfaceSpec=null;
     this.passengers?.destroy(); this.passengers=null;
@@ -145,11 +150,14 @@ export class FlightLayer {
     if (!asset?.uri || this.model || this.modelLoading || this.modelFailed || !this.sample) return;
     this.modelLoading = true;
     const loadingPlan = this.plan;
+    const loadingGeneration = this.modelLoadGeneration;
     try {
       const model = await loadVisualModel(this.C, asset, {aerodtFlight: {kind: 'vehicle', plan: this.plan?.vehicle?.id}},
         this.matrixFor(this.sample),undefined,
         visualModelScale(this.assets(this.plan?.aircraft?.asset_id),{flight:true}));
-      if (!this.plan || this.plan !== loadingPlan) {model.destroy(); return;}
+      if (!this.plan || this.plan !== loadingPlan || this.modelLoadGeneration !== loadingGeneration) {
+        model.destroy(); return;
+      }
       model.show = this.visible&&this.display?.aircraft!==false;
       this.model = this.models.add(model);
       void this.loadLabelExtent(asset,model);
@@ -161,15 +169,18 @@ export class FlightLayer {
       // The point stays under it, small, so a distant flight is still visible.
       if (this.vehicle) this.vehicle.marker.point.pixelSize = VEHICLE_PIXELS - 8;
       model.errorEvent.addEventListener(() => {
+        if (this.model !== model || this.modelLoadGeneration !== loadingGeneration) return;
         this.modelFailed = true;
         if (this.vehicle) this.vehicle.marker.point.pixelSize = VEHICLE_PIXELS;
         this.onWarning('비행체 3D 모델 오류. 위치 점으로 표시합니다.');
       });
     } catch {
-      if (this.plan !== loadingPlan) return;
+      if (this.plan !== loadingPlan || this.modelLoadGeneration !== loadingGeneration) return;
       this.modelFailed = true;
       this.onWarning('비행체 3D 모델을 불러오지 못했습니다. 위치 점으로 표시합니다.');
-    } finally {this.modelLoading = false;}
+    } finally {
+      if (this.modelLoadGeneration === loadingGeneration) this.modelLoading = false;
+    }
   }
   // The plan to draw, or null to take it off the map. Returns how many legs
   // were drawn, so the caller can say so.

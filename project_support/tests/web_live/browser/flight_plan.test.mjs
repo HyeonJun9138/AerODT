@@ -537,6 +537,43 @@ test('flight model selection is separate from the library and rejects stale mode
   assert.equal(destroyed,1);assert.equal(layer.model,null);assert.equal(layer.modelFailed,false);
 });
 
+test('switching plans starts the new 3D model before the old load settles', async () => {
+  const requests=[];
+  const cesium={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:options=>new Promise(resolve=>{
+    requests.push({url:options.url,resolve});
+  })}};
+  const assets=id=>({uri:`/${id}-library.glb`,flight_visual:{uri:`/${id}-flight.glb`}});
+  const layer=new FlightLayer(cesium,{entities:new Entities(),scene:{primitives:new Primitives()}},{assets});
+  const first={...PLAN,aircraft:{asset_id:'joby_s4'}};
+  const second={...PLAN,aircraft:{asset_id:'kp2a'}};
+  layer.show(first);
+  layer.sample=sampleFlight(PLAN,0);
+  const loadingFirst=layer.loadModel();
+  assert.equal(requests.length,1);
+
+  layer.show(second);
+  layer.sample=sampleFlight(PLAN,0);
+  const loadingSecond=layer.loadModel();
+  assert.deepEqual(requests.map(request=>request.url),['/joby_s4-flight.glb','/kp2a-flight.glb'],
+    'a paused second plan cannot wait for the old download or its timeout');
+
+  let staleDestroyed=0;
+  requests[0].resolve({destroy:()=>{staleDestroyed++;}});
+  await loadingFirst;
+  assert.equal(staleDestroyed,1);
+  assert.equal(layer.modelLoading,true,'the old completion must not release the new load guard');
+  const retry=layer.loadModel();
+  assert.equal(requests.length,2,'the second model must not be downloaded twice');
+  await retry;
+
+  const secondModel={ready:true,errorEvent:{addEventListener:()=>{}},destroy:()=>{}};
+  requests[1].resolve(secondModel);
+  await loadingSecond;
+  assert.equal(layer.model,secondModel);
+  assert.equal(layer.modelLoading,false);
+  assert.equal(layer.modelFailed,false);
+});
+
 test('reopening the panel during generation keeps its guard and releases the new button', async () => {
   const h=harness();let finish;h.panel.api.fly=()=>new Promise(resolve=>{finish=resolve;});
   await h.panel.render(h.body);await h.panel.prepare();const pending=h.panel.build();h.panel.deactivate();await h.panel.render(h.body);
