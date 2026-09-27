@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {rendererOptions,rendererStartupReady,enterRendererUam} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -75,11 +75,29 @@ test('an open choice takes precedence over an otherwise ready renderer',async()=
  assert.deepEqual(calls,['uam','wait','wait']);
 });
 
-test('renderer benchmark identifies choice-close and entry timeouts separately',async()=>{
+test('a stalled UAM setup is an entry failure even while its choice dialog remains open',async()=>{
  const blocked=entryPage({closeOnClick:false});
- await assert.rejects(enterRendererUam(blocked.page,{timeoutMs:1000}),error=>error.stage==='domain_choice');
+ await assert.rejects(enterRendererUam(blocked.page,{timeoutMs:1000}),error=>error.stage==='entry');
  const entry=entryPage({readyOnClick:false});
  await assert.rejects(enterRendererUam(entry.page,{timeoutMs:1000}),error=>error.stage==='entry');
+});
+
+test('renderer phase validity reports each reason in a stable order',()=>{
+ const valid={frames:5,frame:{samples:4},invalidCameraFrames:0,hiddenFrames:0};
+ assert.deepEqual(invalidRendererPhase(valid),[]);
+ assert.deepEqual(invalidRendererPhase({...valid,frames:0,frame:{samples:0},invalidCameraFrames:2,hiddenFrames:1}),
+   ['no_frames','no_intervals','unstable_camera','hidden_page']);
+ assert.deepEqual(invalidRendererPhase({...valid,frames:1,frame:{samples:0}}),['no_intervals']);
+});
+
+test('renderer failure preserves the stage and invalidates a trial',()=>{
+ for(const stage of ['domain_choice','entry']){
+   const trial={stage,completed:true};
+   markRendererFailure(trial,stage,new Error('cannot enter'));
+   assert.equal(trial.completed,false);
+   assert.equal(trial.failure.stage,stage);
+   assert.equal(trial.failure.message,'cannot enter');
+ }
 });
 
 

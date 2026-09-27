@@ -81,6 +81,19 @@ function safeUrl(value){
 function safeMessage(message){
   return String(message).replace(/https?:\/\/[^\s'"<>]+/g,safeUrl).split('\n')[0].slice(0,280);
 }
+function invalidRendererPhase(phase){
+  const reasons=[];
+  if(!phase.frames)reasons.push('no_frames');
+  if(!phase.frame?.samples)reasons.push('no_intervals');
+  if(phase.invalidCameraFrames>0)reasons.push('unstable_camera');
+  if(phase.hiddenFrames>0)reasons.push('hidden_page');
+  return reasons;
+}
+function markRendererFailure(trial,stage,error){
+  trial.stage=stage;
+  trial.completed=false;
+  trial.failure={stage,name:error.name??'Error',message:safeMessage(error.message??error)};
+}
 async function save(output,result){
   await mkdir(path.dirname(output),{recursive:true});
   const temporary=`${output}.tmp`;
@@ -110,11 +123,12 @@ async function enterRendererUam(page,{timeoutMs=60000}={}){
     if(choice.open){
       if(!choice.buttonPresent||choice.buttonDisabled)throw fail('domain_choice','UAM button is missing or disabled');
       if(choice.phase==='ready'){
+        try{await page.click('[data-domain-choice="uam"]');}
+        catch(error){throw fail('domain_choice',`UAM button could not be selected: ${error.message}`);}
         try{
-          await page.click('[data-domain-choice="uam"]');
           await page.waitForFunction(()=>!document.getElementById('welcome')?.open,null,{timeout:Math.max(1,deadline-Date.now())});
-        }catch(error){throw fail('domain_choice',`UAM selection did not close: ${error.message}`);}
-        try{await page.waitForFunction(rendererStartupReady,null,{timeout:Math.max(1,deadline-Date.now())});}
+          await page.waitForFunction(rendererStartupReady,null,{timeout:Math.max(1,deadline-Date.now())});
+        }
         catch(error){throw fail('entry',`UAM entry did not complete: ${error.message}`);}
         return {selected:true,waitMs:Date.now()-started};
       }
@@ -262,10 +276,11 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
   wrap(g.vworldBuildings,'update','buildings.selection');
   inject();const injectionTimer=setInterval(inject,100);
   const summarize=values=>{
-    if(!values.length)return {samples:0,meanMs:null,p50Ms:null,p95Ms:null,maxMs:null};
+    if(!values.length)return {samples:0,meanMs:null,p50Ms:null,p95Ms:null,p99Ms:null,maxMs:null};
     const sorted=[...values].sort((a,b)=>a-b);
     return {samples:sorted.length,meanMs:sorted.reduce((sum,n)=>sum+n,0)/sorted.length,
-      p50Ms:sorted[Math.floor(sorted.length*.5)],p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1)};
+      p50Ms:sorted[Math.floor(sorted.length*.5)],p95Ms:sorted[Math.ceil(sorted.length*.95)-1],
+      p99Ms:sorted[Math.ceil(sorted.length*.99)-1],maxMs:sorted.at(-1)};
   };
   function counts(){
     const out={items:scene.items.size,visible:0,requestedModels:0,residentModels:0,readyModels:0,shownModels:0,pendingModels:0,preparingModels:0,
@@ -335,6 +350,7 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
     const began=performance.now(),now=began;
     if(phase.previous!==null)phase.intervals.push(now-phase.previous);
     phase.previous=now;phase.frames++;
+    if(document.hidden)phase.hiddenFrames++;
     const sample=counts();phase.last=sample;
     for(const [key,value] of Object.entries(sample))phase.max[key]=Math.max(phase.max[key]??0,value);
     if(sample.invalidFallbacks)phase.framesWithInvalidFallback++;
@@ -379,7 +395,7 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
       if(phase)throw new Error('Finish the previous measurement phase first');
       if(name==='overview'){assertOverview();setOverview();}
       phase={name,start:performance.now(),previous:null,frames:0,intervals:[],cpu:{},max:{},last:null,observations:[],
-        scales:new Set(),probeCpuMs:0,movingFrames:0,framesWithInvalidFallback:0,framesWithInvalidPositions:0,
+        scales:new Set(),probeCpuMs:0,movingFrames:0,hiddenFrames:0,framesWithInvalidFallback:0,framesWithInvalidPositions:0,
         cameraStart:cameraPose(),cameraEnd:null,invalidCameraFrames:0,
         cameraRange:{minHeightM:Infinity,maxHeightM:-Infinity,minCentreDistanceM:Infinity,maxCentreDistanceM:-Infinity,maxOverviewDriftM:0},
         selectedId:index===null?null:identities[index%count],firstSelectedReadyMs:null,approachSettledMs:null};
@@ -397,6 +413,7 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
         schedulingGapsOver250Ms:value.intervals.filter(n=>n>=250).length},cpu,max:value.max,last:value.last,
         selectedId:value.selectedId,firstSelectedReadyMs:value.firstSelectedReadyMs,approachSettledMs:value.approachSettledMs,
         cameraStart:value.cameraStart,cameraEnd:value.cameraEnd,cameraRange:value.cameraRange,invalidCameraFrames:value.invalidCameraFrames,
+        hiddenFrames:value.hiddenFrames,
         framesWithInvalidFallback:value.framesWithInvalidFallback,framesWithInvalidPositions:value.framesWithInvalidPositions,
         movingFrames:value.movingFrames,resolutionScales:[...value.scales],probeCpuMs:value.probeCpuMs,observations:value.observations,
         renderingQuality:renderingQuality()};
@@ -475,11 +492,13 @@ async function run(options){
     });
     for(const count of options.counts)for(variant of options.variants){
       await page.goto('about:blank');
-      current={variant,count,startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[]},sourceModules:{},missingSourceModules:[],phases:[]};
+      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[]},sourceModules:{},missingSourceModules:[],phases:[]};
       result.trials.push(current);console.log(JSON.stringify({event:'start',variant,count}));
       try{
         await page.goto(options.url,{waitUntil:'domcontentloaded',timeout:options.startupMs});
+        current.stage='domain_choice';
         current.domainChoice=await enterRendererUam(page,{timeoutMs:options.startupMs});
+        current.stage='entry';
         current.startup=await page.evaluate(()=>{
           const g=aerodtDiagnostics.globe,loading=document.getElementById('loading');
           return {loadingHidden:loading.hidden,loadingPhase:loading.dataset.phase,entryStarted:Boolean(g.entryAbort),
@@ -490,11 +509,13 @@ async function run(options){
         await page.waitForTimeout(250);
         const installed=await page.evaluate(installBrowserProbe,{count,fixture,buildings:options.buildings,buildingProvider:options.buildingProvider});
         fixture??=installed.fixture;current.environment=installed.info;
+        current.stage='warmup';
         console.log(JSON.stringify({event:'warmup',variant,count,milliseconds:options.warmupMs}));
         await page.waitForTimeout(options.warmupMs);
         current.afterWarmup=await page.evaluate(()=>rendererBenchmark.counts());
         current.cameraAfterWarmup=await page.evaluate(()=>rendererBenchmark.assertOverview());
         const phases=[['overview',null],['close_a',0],['switch_b',Math.floor(count*.6)],['revisit_a',0]];
+        current.stage='measurement';
         for(const [name,index] of phases){
           await page.evaluate(({name,index})=>rendererBenchmark.begin(name,index),{name,index});
           if(profiler)await profiler.send('Profiler.start');
@@ -511,14 +532,15 @@ async function run(options){
             shownModels:phase.max.shownModels,invalidFallbackFrames:phase.framesWithInvalidFallback,
             cameraHeightM:phase.cameraEnd?.heightM,cameraCentreDistanceM:phase.cameraEnd?.centreDistanceM,invalidCameraFrames:phase.invalidCameraFrames}));
           await save(options.output,result);
-          if(phase.invalidCameraFrames||!phase.frames)throw new Error(`Invalid camera or no rendered frames in ${name}`);
+          phase.invalidReasons=invalidRendererPhase(phase);
+          if(phase.invalidReasons.length)throw new Error(`Invalid renderer phase ${name}: ${phase.invalidReasons.join(', ')}`);
         }
-        current.completed=true;
+        current.stage='completed';current.completed=true;
         await page.evaluate(()=>rendererBenchmark.dispose());
         // Settings persist in this context. Do not change the baseline's
         // preferences before the modified renderer has been measured.
         if(options.uiSmoke&&variant==='modified')current.uiSmoke=await settingsSmoke(page,options.output);
-      }catch(error){current.completed=false;current.failure={name:error.name,message:safeMessage(error.message)};console.log(JSON.stringify({event:'trial-failed',variant,count,...current.failure}));}
+      }catch(error){markRendererFailure(current,error.stage??current.stage,error);console.log(JSON.stringify({event:'trial-failed',variant,count,...current.failure}));}
       await save(options.output,result);
     }
     await context.close();
@@ -529,7 +551,7 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
