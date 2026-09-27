@@ -69,6 +69,8 @@
   },
   "flight_visual": {
     "path": "turnaround_model.glb",
+    "display_extent_m": 10.987743,
+    "measured_extent_m": 10.987743,
     "sha256": "33b62f9c52c97b7d69d020c74ae46be730e84e824cf2a69bf741be01241d3e08",
     "source_sha256": "f7e36ef23425ab2aae808a2f19883b8d52a5c8b46fb7d92deb3449431f04333a",
     "rotors": {

@@ -124,14 +124,25 @@ def rig_height(asset_id):
     return rig_extent(asset_id, axis=1)
 
 
-def rig_extent(asset_id, axis=None):
+def test_x57_flight_lod_uses_the_scaled_rig_extent_not_the_unscaled_library_asset():
+    assets = {asset["asset_id"]: asset for asset in catalog()["assets"]}
+    x57 = assets["x_57"]
+    flight = x57["flight_visual"]
+    actual = rig_extent("x_57", filename="turnaround_model.glb")
+    assert 8 < actual < 20
+    assert abs(flight["measured_m"] - actual) < .02
+    assert abs(flight["size_m"] - actual) < .02
+    assert x57["size_m"] > flight["size_m"] * 20, "the original library model is still in source inches"
+
+
+def rig_extent(asset_id, axis=None, filename="flight_model.glb"):
     """The longest side of that airframe's flight rig, from the file itself.
 
     `axis` picks one instead: 0 is the body length, 1 the height, 2 the span,
     which is how the rigs are authored (forward +X, up +Y).
     """
     import itertools
-    path = ASSETS / "aircraft/civilian" / asset_id / "flight_model.glb"
+    path = ASSETS / "aircraft/civilian" / asset_id / filename
     body = path.read_bytes()
     document = json.loads(body[20:20 + struct.unpack_from("<I", body, 12)[0]])
     nodes, meshes, accessors = document["nodes"], document["meshes"], document["accessors"]
