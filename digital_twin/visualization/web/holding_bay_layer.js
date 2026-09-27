@@ -12,12 +12,18 @@
 
 const AMBER = [1, .82, .4];
 const GREEN = [.56, .89, .78];
+const samePoint = (a,b) => a===null&&b===null ||
+  Array.isArray(a)&&Array.isArray(b)&&a.length===3&&a.every((value,index)=>value===b[index]);
 
 export class HoldingBayLayer {
   constructor(C, viewer, {read, aircraft}) {
     Object.assign(this, {C, viewer, read, aircraft});
     this.entities = [];
     this.slot = null;
+    this.fix = null;
+    this.rejoin = null;
+    this.bayPosition = null;
+    this.parts = {};
     this.disposed = false;
   }
 
@@ -40,6 +46,10 @@ export class HoldingBayLayer {
     for (const entity of this.entities) this.viewer.entities.remove(entity);
     this.entities = [];
     this.slot = null;
+    this.fix = null;
+    this.rejoin = null;
+    this.bayPosition = null;
+    this.parts = {};
   }
 
   // `hold` is what the service is saying: {slot, fix:[lat,lon,alt], rejoin:[...]}.
@@ -52,56 +62,73 @@ export class HoldingBayLayer {
       if (this.slot !== null) this.clear();
       return;
     }
-    if (hold.slot === this.slot) return;
-    this.clear();
-    this.slot = hold.slot;
+    const rejoin = Array.isArray(hold.rejoin) && hold.rejoin.length >= 3 &&
+      hold.rejoin.slice(0,3).every(Number.isFinite) ? hold.rejoin : null;
+    const first = hold.slot !== this.slot;
+    if (!first && samePoint(this.fix,fix) && samePoint(this.rejoin,rejoin)) return;
     const C = this.C, add = options => {
       const entity = this.viewer.entities.add(options);
       this.entities.push(entity);
       return entity;
     };
-    const bay = this.position(fix);
+    const remove = entity => {
+      if (!entity) return;
+      this.viewer.entities.remove(entity);
+      this.entities = this.entities.filter(item => item !== entity);
+    };
+    if (first) {this.clear();this.slot = hold.slot;}
+    this.fix = fix.slice(0,3);
+    this.rejoin = rejoin?.slice(0,3) ?? null;
+    this.bayPosition = this.position(fix);
+    const bay = this.bayPosition;
+    const ground = this.position([fix[0],fix[1],0]);
     const name = String(hold.slot).split('/').pop();
 
     // A post from the ground to the bay: a point in the sky is impossible to
     // judge the height of, and impossible to find at all from above.
-    add({polyline: {positions: [this.position([fix[0], fix[1], 0]), bay],
-      width: 2, material: new C.PolylineDashMaterialProperty({
-        color: this.colour(AMBER, .55), dashLength: 12})}});
+    if (first) this.parts.post=add({polyline: {positions: [ground,bay],width: 2,
+      material: new C.PolylineDashMaterialProperty({color: this.colour(AMBER, .55), dashLength: 12})}});
+    else this.parts.post.polyline.positions=[ground,bay];
     // The deck-level footprint, so it can be found by looking down.
-    add({position: this.position([fix[0], fix[1], 0]),
+    if (first) this.parts.footprint=add({position: ground,
       ellipse: {semiMajorAxis: 28, semiMinorAxis: 28, height: 0,
         material: this.colour(AMBER, .1), outline: true, outlineColor: this.colour(AMBER, .7)}});
+    else this.parts.footprint.position=ground;
     // The bay itself, named, at the height it is held at.
-    add({position: bay,
+    if (first) this.parts.bay=add({position: bay,
       point: {pixelSize: 11, color: this.colour(AMBER, .95),
         outlineColor: C.Color.BLACK.withAlpha(.6), outlineWidth: 2},
       label: {text: `대기점 ${name}\n${Math.round(fix[2])} m`, font: '600 13px sans-serif',
         fillColor: this.colour(AMBER), outlineColor: C.Color.BLACK, outlineWidth: 3,
         style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -22),
         verticalOrigin: C.VerticalOrigin.BOTTOM}});
+    else {this.parts.bay.position=bay;this.parts.bay.label.text=`대기점 ${name}\n${Math.round(fix[2])} m`;}
 
     // The way there from wherever the aircraft is now, redrawn each frame.
-    add({polyline: {width: 2, material: this.colour(AMBER, .8),
+    if (first) this.parts.lead=add({polyline: {width: 2, material: this.colour(AMBER, .8),
       positions: new C.CallbackProperty(() => {
         const from = this.here();
-        return from ? [from, bay] : [];
+        return from ? [from, this.bayPosition] : [];
       }, false)}});
 
-    const rejoin = hold.rejoin;
-    if (Array.isArray(rejoin) && rejoin.length >= 3 && rejoin.every(Number.isFinite)) {
+    if (rejoin) {
       // And where it goes when the slot comes round, so the wait has an exit
       // on screen rather than only in the text.
       const point = this.position(rejoin);
-      add({position: point,
-        point: {pixelSize: 8, color: this.colour(GREEN, .9),
-          outlineColor: C.Color.BLACK.withAlpha(.6), outlineWidth: 2},
+      if (this.parts.rejoinPoint) this.parts.rejoinPoint.position=point;
+      else this.parts.rejoinPoint=add({position: point,
+        point: {pixelSize: 8, color: this.colour(GREEN, .9),outlineColor: C.Color.BLACK.withAlpha(.6), outlineWidth: 2},
         label: {text: '접근 재개', font: '600 12px sans-serif', fillColor: this.colour(GREEN),
           outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE,
           pixelOffset: new C.Cartesian2(0, -18), verticalOrigin: C.VerticalOrigin.BOTTOM}});
-      add({polyline: {positions: [bay, point], width: 2,
+      if (this.parts.rejoinLine) this.parts.rejoinLine.polyline.positions=[bay,point];
+      else this.parts.rejoinLine=add({polyline: {positions: [bay,point],width: 2,
         material: new C.PolylineDashMaterialProperty({color: this.colour(GREEN, .6), dashLength: 10})}});
+    } else if(this.parts.rejoinPoint) {
+      remove(this.parts.rejoinPoint);remove(this.parts.rejoinLine);
+      this.parts.rejoinPoint=null;this.parts.rejoinLine=null;
     }
+    this.viewer.scene?.requestRender?.();
   }
 
   destroy() {
