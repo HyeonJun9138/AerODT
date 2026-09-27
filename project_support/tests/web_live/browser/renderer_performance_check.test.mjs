@@ -4,7 +4,24 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+
+test('draw-command trace counts Cesium passes without retaining a global wrapper',()=>{
+ class DrawCommand{constructor(pass,owner){this.pass=pass;this.owner=owner;}execute(){return 'drawn';}}
+ const original=DrawCommand.prototype.execute;
+ const trace=createDrawCommandTrace({DrawCommand,Pass:{OPAQUE:7,CESIUM_3D_TILE:8}});
+ assert.ok(trace);
+ trace.begin();
+ assert.equal(new DrawCommand(7,{id:'renderer-bench-400-1'}).execute(),'drawn');
+ new DrawCommand(8,{}).execute();
+ const result=trace.finish();
+ assert.equal(result.byPass.OPAQUE,1);
+ assert.equal(result.byPass.CESIUM_3D_TILE,1);
+ assert.equal(result.byOwner['OPAQUE|Object|fixture-uam'],1);
+ trace.release();
+ assert.equal(DrawCommand.prototype.execute,original);
+ assert.equal(rendererCaptureMode(rendererOptions(['--variants','modified','--draw-command-trace'])).performanceComparable,false);
+});
 
 test('renderer benchmark records optional parallel shader counters without assuming the extension exists',()=>{
  const stats={started:3,completed:2,deferredDraws:7,longestMs:42};
@@ -224,8 +241,8 @@ test('visual capture is opt-in and excludes its frame timings from performance c
  const captured=rendererOptions(['--variants','modified','--visual-capture']);
  assert.equal(ordinary.visualCapture,false);
  assert.equal(captured.visualCapture,true);
- assert.deepEqual(rendererCaptureMode(ordinary),{visualCapture:false,modelTransferTrace:false,fallbackTrace:false,performanceComparable:true});
- assert.deepEqual(rendererCaptureMode(captured),{visualCapture:true,modelTransferTrace:false,fallbackTrace:false,performanceComparable:false});
+ assert.deepEqual(rendererCaptureMode(ordinary),{visualCapture:false,modelTransferTrace:false,fallbackTrace:false,drawCommandTrace:false,performanceComparable:true});
+ assert.deepEqual(rendererCaptureMode(captured),{visualCapture:true,modelTransferTrace:false,fallbackTrace:false,drawCommandTrace:false,performanceComparable:false});
 });
 
 test('model transfer trace is opt-in and cannot be used for FPS comparison',()=>{

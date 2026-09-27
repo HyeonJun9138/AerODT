@@ -28,7 +28,8 @@ function options(argv){
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
     counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,settleMs:0,
     startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
-    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,flightSwitchSmoke:false,fixtureAssets:null,viewport:{width:1600,height:900},
+    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,flightSwitchSmoke:false,drawCommandTrace:false,
+    fixtureAssets:null,viewport:{width:1600,height:900},
     modelOverrideRequest:null,modelOverrideFile:null};
   const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','settle-ms','startup-ms','playwright','viewport','profile-file','fixture-assets','model-override-request','model-override-file']);
   for(let i=0;i<argv.length;i++){
@@ -40,6 +41,7 @@ function options(argv){
     if(arg==='--model-transfer-trace'){out.modelTransferTrace=true;continue;}
     if(arg==='--fallback-trace'){out.fallbackTrace=true;continue;}
     if(arg==='--flight-switch-smoke'){out.flightSwitchSmoke=true;continue;}
+    if(arg==='--draw-command-trace'){out.drawCommandTrace=true;continue;}
     if(arg==='--headed'){out.headless=false;continue;}
     if(arg==='--help'||arg==='-h'){out.help=true;continue;}
     const key=arg.startsWith('--')?arg.slice(2):'';
@@ -95,7 +97,34 @@ function options(argv){
 
 function rendererCaptureMode(options){
   return {visualCapture:Boolean(options.visualCapture),modelTransferTrace:Boolean(options.modelTransferTrace),fallbackTrace:Boolean(options.fallbackTrace),
-    performanceComparable:!options.flightSwitchSmoke&&!options.visualCapture&&!options.modelTransferTrace&&!options.fallbackTrace};
+    drawCommandTrace:Boolean(options.drawCommandTrace),
+    performanceComparable:!options.flightSwitchSmoke&&!options.drawCommandTrace&&!options.visualCapture&&!options.modelTransferTrace&&!options.fallbackTrace};
+}
+
+// Diagnostic only: classify Cesium DrawCommand.execute invocations, without touching the
+// source geometry or using private frame-state collections. A trace adds
+// per-command CPU work, so its frame timings are not an FPS comparison. The
+// parallel shader linker may defer some invocations before a GPU draw.
+function createDrawCommandTrace(C){
+  const proto=C?.DrawCommand?.prototype;
+  if(typeof proto?.execute!=='function')return null;
+  const passNames=Object.fromEntries(Object.entries(C.Pass??{}).map(([name,value])=>[value,name]));
+  const original=proto.execute;
+  let active=null;
+  const replacement=function(...args){
+    if(active){
+      const pass=passNames[this.pass]??String(this.pass),owner=this.owner,id=owner?.id;
+      const type=owner?.constructor?.name??'none';
+      const category=typeof id==='string'&&id.startsWith('renderer-bench-')?'fixture-uam':typeof id;
+      const key=`${pass}|${type}|${category}`;
+      active.byPass[pass]=(active.byPass[pass]??0)+1;
+      active.byOwner[key]=(active.byOwner[key]??0)+1;
+    }
+    return original.apply(this,args);
+  };
+  proto.execute=replacement;
+  return {begin(){active={byPass:{},byOwner:{}};},finish(){const result=active;active=null;return result;},
+    release(){active=null;if(proto.execute===replacement)proto.execute=original;}};
 }
 // Serialized as an init script for the isolated browser. No application source
 // depends on this recorder; it only observes completed attachment transitions.
@@ -387,7 +416,7 @@ async function flightSwitchSmoke(page){
 
 // Serialized into the inspected page by Playwright. No network calls belong in
 // this function: only application display methods and Cesium's local renderer.
-function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProvider,profile,modelTransferTrace,fallbackTrace}){
+function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProvider,profile,modelTransferTrace,fallbackTrace,drawCommandTrace}){
   const diagnostics=globalThis.aerodtDiagnostics,C=globalThis.Cesium,g=diagnostics.globe;
   const scene=g.entityScene,v=g.viewer;
   diagnostics.client.setPaused(true);
@@ -429,6 +458,8 @@ function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProv
   if(modelTransferTrace&&!modelTransfers)throw new Error('Model transfer recorder was not installed');
   const fallbackRecorder=fallbackTrace?globalThis.rendererFallbackRecorder?.():null;
   if(fallbackTrace&&!fallbackRecorder)throw new Error('Fallback recorder was not installed');
+  const drawCommands=drawCommandTrace?globalThis.rendererDrawCommandTrace?.(C):null;
+  if(drawCommandTrace&&!drawCommands)throw new Error('Cesium DrawCommand is unavailable');
   const onVisibility=()=>{if(phase&&document.hidden)phase.hiddenDuringMeasurement=true;};
   document.addEventListener('visibilitychange',onVisibility);
   const columns=Math.ceil(Math.sqrt(count)),spacing=55;
@@ -635,6 +666,7 @@ function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProv
         selectedId:index===null?null:identities[index%count],firstSelectedReadyMs:null,approachSettledMs:null};
       modelTransfers?.begin(phase.start);
       fallbackRecorder?.begin(phase.start);
+      drawCommands?.begin();
       if(phase.selectedId){
         if(skipFocus){
           if(g.selected!==phase.selectedId)throw new Error('Settled selection changed before measurement');
@@ -647,6 +679,7 @@ function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProv
       const value=phase;value.hiddenDuringMeasurement||=document.hidden;phase=null;const elapsedMs=performance.now()-value.start;
       const transferResult=modelTransfers?.finish();
       const fallbackEvents=fallbackRecorder?.finish();
+      const drawCommandResult=drawCommands?.finish();
       const frame=summarize(value.intervals),cpu={};
       for(const [key,bucket] of Object.entries(value.cpu))cpu[key]={...summarize(bucket.samplesMs),calls:bucket.calls,totalMs:bucket.totalMs,
         maxMs:bucket.maxMs,msPerRenderedFrame:bucket.totalMs/Math.max(1,value.frames),msPerWallSecond:bucket.totalMs/(elapsedMs/1000)};
@@ -660,9 +693,9 @@ function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProv
         framesWithInvalidFallback:value.framesWithInvalidFallback,framesWithInvalidPositions:value.framesWithInvalidPositions,
         movingFrames:value.movingFrames,resolutionScales:[...value.scales],probeCpuMs:value.probeCpuMs,observations:value.observations,
         renderingQuality:renderingQuality(),...(modelTransfers?{modelTransfers:transferResult}:{}),
-        ...(fallbackTrace?{fallbackEvents}:{})};
+        ...(fallbackTrace?{fallbackEvents}:{}),...(drawCommandTrace?{drawCommands:drawCommandResult}:{})};
     },
-    dispose(){globalThis.rendererBenchmarkYaw?.stop();disposed=true;clearInterval(injectionTimer);removePostRender();document.removeEventListener('visibilitychange',onVisibility);for(const restore of restores.reverse())restore();phase=null;}
+    dispose(){globalThis.rendererBenchmarkYaw?.stop();disposed=true;clearInterval(injectionTimer);removePostRender();document.removeEventListener('visibilitychange',onVisibility);drawCommands?.release();for(const restore of restores.reverse())restore();phase=null;}
   };
   globalThis.rendererBenchmark=api;
   return {fixture:api.fixture,info:api.info};
@@ -742,6 +775,7 @@ async function run(options){
     await context.addInitScript(()=>{try{localStorage.removeItem('aerodt.performance.v1');}catch{}});
     if(options.modelTransferTrace)await context.addInitScript({content:`globalThis.rendererModelTransferRecorder=${createModelTransferRecorder.toString()};`});
     if(options.fallbackTrace)await context.addInitScript({content:`globalThis.rendererFallbackRecorder=${createFallbackRecorder.toString()};`});
+    if(options.drawCommandTrace)await context.addInitScript({content:`globalThis.rendererDrawCommandTrace=${createDrawCommandTrace.toString()};`});
     await context.routeWebSocket('**/*',route=>blockRendererWebSocket(route,current));
     const page=await context.newPage();video=options.visualCapture?page.video():null;page.setDefaultTimeout(options.startupMs);
     if(options.visualCapture)result.videoStartedAt=new Date().toISOString();
@@ -820,7 +854,7 @@ async function run(options){
         }
         const installed=await page.evaluate(installBrowserProbe,{count,fixture,fixtureAssets:options.fixtureAssets,buildings:options.buildings,
           buildingProvider:options.buildingProvider,profile:requestedProfile,modelTransferTrace:options.modelTransferTrace,
-          fallbackTrace:options.fallbackTrace});
+          fallbackTrace:options.fallbackTrace,drawCommandTrace:options.drawCommandTrace});
         fixture??=installed.fixture;current.environment={...installed.info,requestedProfile,
           appliedProfile:{performance:installed.info.profile,buildings:{quality:installed.info.buildingAppearance.quality,
             distance:installed.info.buildingAppearance.distance},targetFrameRate:installed.info.viewerTargetFrameRate}};
@@ -903,10 +937,10 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off|on --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --flight-switch-smoke --cpu-profile --visual-capture --model-transfer-trace');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off|on --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --flight-switch-smoke --draw-command-trace --cpu-profile --visual-capture --model-transfer-trace');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}
