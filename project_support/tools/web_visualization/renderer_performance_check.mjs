@@ -26,10 +26,11 @@ const SAFE_METHODS=new Set(['GET','HEAD','OPTIONS']);
 function options(argv){
   const out={url:'http://127.0.0.1:18766/?diagnostics',root:ROOT,baselineRoot:null,browser:DEFAULT_BROWSER,
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
-    counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,
+    counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,settleMs:0,
     startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
-    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,fixtureAssets:null,viewport:{width:1600,height:900}};
-  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport','profile-file','fixture-assets']);
+    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,fixtureAssets:null,viewport:{width:1600,height:900},
+    modelOverrideRequest:null,modelOverrideFile:null};
+  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','settle-ms','startup-ms','playwright','viewport','profile-file','fixture-assets','model-override-request','model-override-file']);
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
     if(arg==='--dry-run'){out.dryRun=true;continue;}
@@ -52,6 +53,8 @@ function options(argv){
       out.fixtureAssets=ids;
     }
     else if(key==='baseline-root')out.baselineRoot=value;
+    else if(key==='model-override-request')out.modelOverrideRequest=value;
+    else if(key==='model-override-file')out.modelOverrideFile=value;
     else if(key==='building-provider')out.buildingProvider=value;
     else if(key==='profile-file')out.profileFile=value;
     else if(key==='viewport'){
@@ -73,10 +76,19 @@ function options(argv){
   if(!['retain','off'].includes(out.buildings))throw new Error('Buildings must be retain or off');
   if(out.buildingProvider!==null&&!['osm','vworld','vworld_3d','vworld_hybrid'].includes(out.buildingProvider))throw new Error('Unknown building provider');
   for(const key of ['warmupMs','sampleMs','startupMs'])if(!Number.isFinite(out[key])||out[key]<1000||out[key]>120000)throw new Error(`${key} must be between 1,000 and 120,000`);
+  if(!Number.isFinite(out.settleMs)||out.settleMs<0||out.settleMs>120000)throw new Error('settleMs must be between 0 and 120,000');
   for(const key of ['root','output','browser'])out[key]=path.resolve(out[key]);
   if(out.baselineRoot)out.baselineRoot=path.resolve(out.baselineRoot);
   if(out.profileFile){if(!path.isAbsolute(out.profileFile))throw new Error('Profile file must be an absolute path');out.profileFile=path.resolve(out.profileFile);}
   if(out.baselineRoot===out.root)throw new Error('The original and modified source roots must be different');
+  if(Boolean(out.modelOverrideRequest)!==Boolean(out.modelOverrideFile))throw new Error('Both model override request and file are required');
+  if(out.modelOverrideRequest&&!/^\/visual-assets\/[a-zA-Z0-9_/-]+\.glb$/.test(out.modelOverrideRequest))
+    throw new Error('Model override request must be a safe /visual-assets/*.glb path');
+  if(out.modelOverrideFile){
+    if(!path.isAbsolute(out.modelOverrideFile)||path.extname(out.modelOverrideFile).toLowerCase()!=='.glb')
+      throw new Error('Model override file must be an absolute GLB path');
+    out.modelOverrideFile=path.resolve(out.modelOverrideFile);
+  }
   return out;
 }
 
@@ -557,7 +569,12 @@ function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProv
       buildingsEnabled:g.buildingsEnabled,buildingProvider:g.buildingProvider,buildingAppearance:g.buildingAppearance,
       terrainSource:g.activeTerrainSource??null,visibility:document.visibilityState,initialCamera:cameraPose()},
     counts,cameraPose,assertOverview,resetOverview:setOverview,
-    begin(name,index=null){
+    prime(index){
+      const id=identities[index%count];
+      g.select(id,{focus:true});
+      return id;
+    },
+    begin(name,index=null,{skipFocus=false}={}){
       if(phase)throw new Error('Finish the previous measurement phase first');
       if(name==='overview'){assertOverview();setOverview();}
       phase={name,start:performance.now(),previous:null,frames:0,intervals:[],cpu:{},max:{},last:null,observations:[],
@@ -568,7 +585,11 @@ function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProv
         selectedId:index===null?null:identities[index%count],firstSelectedReadyMs:null,approachSettledMs:null};
       modelTransfers?.begin(phase.start);
       fallbackRecorder?.begin(phase.start);
-      if(phase.selectedId)g.select(phase.selectedId,{focus:true});
+      if(phase.selectedId){
+        if(skipFocus){
+          if(g.selected!==phase.selectedId)throw new Error('Settled selection changed before measurement');
+        }else g.select(phase.selectedId,{focus:true});
+      }
       return {name,selectedId:phase.selectedId};
     },
     finish(){
@@ -627,18 +648,22 @@ async function run(options){
   await access(options.browser,fsConstants.R_OK);
   await access(path.join(options.root,'digital_twin/visualization/web/globe.js'),fsConstants.R_OK);
   if(options.variants.includes('original'))await access(path.join(options.baselineRoot,'digital_twin/visualization/web/globe.js'),fsConstants.R_OK);
+  const modelOverride=options.modelOverrideFile?await readFile(options.modelOverrideFile):null;
+  const modelOverrideSha256=modelOverride?createHash('sha256').update(modelOverride).digest('hex'):null;
   if(options.dryRun){
     console.log(JSON.stringify({dryRun:true,browserExists:true,playwrightImported:true,stagedSourceExists:true,baselineSourceExists:options.variants.includes('original'),
       variants:options.variants,counts:options.counts,endpoint:safeUrl(options.url),headless:options.headless,
+      modelOverride:options.modelOverrideRequest?{request:options.modelOverrideRequest,sha256:modelOverrideSha256,bytes:modelOverride.length}:null,
       viewport:options.viewport,buildings:options.buildings,buildingProvider:options.buildingProvider,profile:requestedProfile,
       ...rendererCaptureMode(options),
-      estimatedSamplingSeconds:options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*4)/1000}));
+      estimatedSamplingSeconds:options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*5+options.settleMs*3)/1000}));
     return;
   }
   const result={schemaVersion:2,createdAt:new Date().toISOString(),scope:'LOCAL isolated Edge renderer with browser-only synthetic display trajectories; NOT remote desktop FPS or authoritative flight validation',
     ...rendererCaptureMode(options),
     server:safeUrl(options.url),headless:options.headless,viewport:options.viewport,counts:options.counts,variants:options.variants,
-    warmupMs:options.warmupMs,sampleMs:options.sampleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
+    warmupMs:options.warmupMs,sampleMs:options.sampleMs,settleMs:options.settleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
+    modelOverride:options.modelOverrideRequest?{request:options.modelOverrideRequest,sha256:modelOverrideSha256,bytes:modelOverride.length,scope:'modified-only'}:null,
     requestedProfile,
     startupGate:'Loading veil hidden in leaving phase, ENTRY.fly started and finished without abort, and no scene transition before fixture installation; overview pose checked after warmup and on every sampled frame.',
     sourceMethod:'Existing scenario entities when available, otherwise authored UAM flight-model catalog entries; explicitly synthetic local ECEF trajectories injected at 10 Hz with a new display epoch',
@@ -677,6 +702,10 @@ async function run(options){
         await route.fulfill({status:204,body:''});return;
       }
       if(current)current.network.readRequests++;
+      if(variant==='modified'&&modelOverride&&url.origin===new URL(options.url).origin&&url.pathname===options.modelOverrideRequest){
+        if(current)current.network.overriddenModelRequests=(current.network.overriddenModelRequests??0)+1;
+        await route.fulfill({status:200,contentType:'model/gltf-binary',body:modelOverride,headers:{'cache-control':'no-store'}});return;
+      }
       if(url.origin===new URL(options.url).origin&&url.pathname==='/communication/tracking_worker.js'){
         const response=await route.fetch(),body=await response.text();
         if(current)current.network.shimmedTrackingWorkers++;
@@ -743,11 +772,21 @@ async function run(options){
         current.stage='measurement';
         for(const [name,index] of phases){
           if(name==='yaw_city')await page.evaluate(startRendererYaw);
+          let settleCounts=null;
+          if(index!==null&&options.settleMs){
+            await page.evaluate(index=>rendererBenchmark.prime(index),index);
+            await page.waitForTimeout(options.settleMs);
+            settleCounts=await page.evaluate(()=>rendererBenchmark.counts());
+            console.log(JSON.stringify({event:'settle',variant,count,name,milliseconds:options.settleMs,
+              shownModels:settleCounts.shownModels,pendingModels:settleCounts.pendingModels,preparingModels:settleCounts.preparingModels}));
+          }
           const phaseStartedAt=new Date().toISOString();
-          await page.evaluate(({name,index})=>rendererBenchmark.begin(name,index),{name,index});
+          await page.evaluate(({name,index,skipFocus})=>rendererBenchmark.begin(name,index,{skipFocus}),
+            {name,index,skipFocus:index!==null&&options.settleMs>0});
           if(profiler)await profiler.send('Profiler.start');
           await page.waitForTimeout(options.sampleMs);
           const phase=await page.evaluate(()=>rendererBenchmark.finish());phase.startedAt=phaseStartedAt;
+          phase.settleCounts=settleCounts;
           phase.shaderCompile=await page.evaluate(rendererShaderCompileStats);
           if(options.visualCapture)phase.videoOffsetMs=rendererVideoOffsetMs(result.videoStartedAt,phaseStartedAt);
           current.phases.push(phase);
@@ -802,6 +841,6 @@ export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalid
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}

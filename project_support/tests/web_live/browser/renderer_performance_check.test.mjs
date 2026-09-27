@@ -53,6 +53,27 @@ test('renderer benchmark can request a deterministic list of authored fixture ai
     assert.throws(()=>rendererOptions([...args,'--fixture-assets',invalid]),/fixture assets|Unknown\/incomplete option/i);
 });
 
+test('a local GLB override applies only to the modified benchmark trial',()=>{
+ const request='/visual-assets/aircraft/civilian/kp2a/flight_kp2a_refined_model.glb';
+ const file=path.resolve('data/workspace/visual_assets/static_batch/kp2a_batched.glb');
+ const args=['--variants','original,modified','--baseline-root',path.resolve('data/workspace/visualization_checks/original'),
+  '--model-override-request',request,'--model-override-file',file];
+ const parsed=rendererOptions(args);
+ assert.equal(parsed.modelOverrideRequest,request);
+ assert.equal(parsed.modelOverrideFile,file);
+ for(const bad of ['https://example.com/model.glb','/visual-assets/../secret.glb','/other/model.glb'])
+  assert.throws(()=>rendererOptions([...args.slice(0,-4),'--model-override-request',bad,'--model-override-file',file]),/override/i);
+ assert.throws(()=>rendererOptions(['--variants','modified','--model-override-request',request]),/override/i);
+});
+
+test('optional close-camera settling is explicit and bounded',()=>{
+ const args=['--variants','modified'];
+ assert.equal(rendererOptions(args).settleMs,0);
+ assert.equal(rendererOptions([...args,'--settle-ms','15000']).settleMs,15000);
+ for(const value of ['-1','120001','oops'])
+  assert.throws(()=>rendererOptions([...args,'--settle-ms',value]),/settleMs/);
+});
+
 function entryPage({appearAfter=0,button=true,disabled=false,ready=false,closeOnClick=true,readyOnClick=true}={}){
  const calls=[];let inspections=0;
  const dialog={open:false,dataset:{phase:'ready'},querySelector:selector=>{
