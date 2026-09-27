@@ -805,6 +805,19 @@ export class EntityScene {
     this.modelsMoving=moving;
     const v=this.viewer,camera=v.camera;
     const began=performance.now();
+    const pending=this.lodScan;
+    if(incremental && pending && pending.selectedId===selectedId && pending.tracking===tracking){
+      const mapMode=Boolean(this.C.SceneMode) && v.scene.mode===this.C.SceneMode.SCENE2D;
+      const height=mapMode?camera.frustum.right-camera.frustum.left:Math.max(0,camera.positionCartographic.height);
+      const tanHalf=mapMode?(camera.frustum.top-camera.frustum.bottom)/(2*Math.max(1,height)):Math.tan(camera.frustum.fovy/2);
+      // Pose can change between chunks, but a large change in zoom or optics
+      // must not mix candidates computed with different range and pixel bands.
+      // Keep the last committed scene visible until a fresh scan completes.
+      if(mapMode!==pending.mapMode || v.canvas.clientWidth!==pending.width ||
+        v.canvas.clientHeight!==pending.screenHeight ||
+        Math.abs(height-pending.cameraHeight)>Math.max(10,pending.cameraHeight*.2) ||
+        Math.abs(tanHalf-pending.tanHalf)>Math.max(1e-6,pending.tanHalf*.2))this.lodScan=null;
+    }
     if(!incremental || !this.lodScan || this.lodScan.selectedId!==selectedId || this.lodScan.tracking!==tracking){
       const view=this.captureView(camera),width=v.canvas.clientWidth,screenHeight=v.canvas.clientHeight;
       const height=view.map?view.mapWidth:Math.max(0,camera.positionCartographic.height);
@@ -813,7 +826,7 @@ export class EntityScene {
       const tanHalf=view.map?view.mapHeight/(2*Math.max(1,view.mapWidth)):Math.tan(camera.frustum.fovy/2);
       Object.assign(view,{width,height:screenHeight,tanHalf,aspect:width/Math.max(1,screenHeight)});
       this.pointInterval=height>2000000?100:50;this.candidates.length=0;
-      this.lodScan={iterator:this.items.values(),selectedId,tracking,view,width,screenHeight,fov:view.map?2*Math.atan(tanHalf):camera.frustum.fovy,cameraHeight:height,
+      this.lodScan={iterator:this.items.values(),selectedId,tracking,view,width,screenHeight,mapMode:view.map,tanHalf,fov:view.map?2*Math.atan(tanHalf):camera.frustum.fovy,cameraHeight:height,
         ranges:{aircraft:categoryRange('aircraft',height),satellite:categoryRange('satellite',height),
           uam:categoryRange('uam',height),drone:categoryRange('uam',height),bird:categoryRange('uam',height)},
         symbols:{aircraft:drawsSymbol('aircraft',height),satellite:drawsSymbol('satellite',height),

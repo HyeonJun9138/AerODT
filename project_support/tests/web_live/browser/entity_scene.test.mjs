@@ -819,6 +819,37 @@ test('each incremental scan chunk re-reads the camera pose',()=>{
  assert.equal(scene.view.z,5,'later chunks judge objects against where the camera is now');
 });
 
+test('a large zoom change restarts an incomplete LOD scan instead of committing mixed scales',()=>{
+ const entities=Array.from({length:9000},(_,i)=>({...entity,entity_id:String(i),kind:'uam',position_ecef_m:[0,0,1000]}));
+ const {scene,camera}=lodHarness(entities,20000);
+ scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ const oldScan=scene.lodScan;
+ assert.ok(oldScan,'first chunk is unfinished');
+ camera.positionCartographic.height=500000;
+ scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ assert.notEqual(scene.lodScan,oldScan,'the unfinished old-scale candidates must be discarded');
+ assert.equal(scene.lodScan.cameraHeight,500000);
+ while(scene.lodScan)scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ const incremental=scene.frameItems.map(item=>item.entity.entity_id);
+ scene.updateLod(null,performance.now(),{incremental:false});
+ assert.deepEqual(incremental,scene.frameItems.map(item=>item.entity.entity_id),'incremental result matches a one-frame scan at the final zoom');
+ scene.destroy();
+});
+
+test('small camera changes retain scan progress, but a large FOV change does not',()=>{
+ const entities=Array.from({length:5000},(_,i)=>({...entity,entity_id:String(i),position_ecef_m:[0,0,1000]}));
+ const {scene,camera}=lodHarness(entities,20000);
+ scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ const first=scene.lodScan;
+ camera.positionCartographic.height=21000;
+ scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ assert.equal(scene.lodScan,first,'small zoom changes do not starve an incremental scan');
+ camera.frustum.fovy=Math.PI/4;
+ scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ assert.notEqual(scene.lodScan,first,'a changed projection cannot reuse old pixel-size candidates');
+ scene.destroy();
+});
+
 // Near labels must remain readable when the selected model fills the screen.
 test('selected model labels stay close, update on zoom and reset after model failure',()=>{
  const {scene,camera}=lodHarness([{...entity,position_ecef_m:[0,0,1000]}],20000);
