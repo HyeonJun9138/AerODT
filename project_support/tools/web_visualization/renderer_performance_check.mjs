@@ -28,8 +28,8 @@ function options(argv){
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
     counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,
     startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
-    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,viewport:{width:1600,height:900}};
-  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport','profile-file']);
+    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,fixtureAssets:null,viewport:{width:1600,height:900}};
+  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport','profile-file','fixture-assets']);
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
     if(arg==='--dry-run'){out.dryRun=true;continue;}
@@ -45,6 +45,12 @@ function options(argv){
     const value=argv[++i];
     if(key==='counts')out.counts=value.split(',').map(Number);
     else if(key==='variants')out.variants=value.split(',');
+    else if(key==='fixture-assets'){
+      const ids=value.split(',');
+      if(ids.some(id=>!/^[-a-zA-Z0-9_]+$/.test(id))||new Set(ids).size!==ids.length)
+        throw new Error('Invalid fixture assets');
+      out.fixtureAssets=ids;
+    }
     else if(key==='baseline-root')out.baselineRoot=value;
     else if(key==='building-provider')out.buildingProvider=value;
     else if(key==='profile-file')out.profileFile=value;
@@ -312,15 +318,19 @@ async function settingsSmoke(page,output){
 
 // Serialized into the inspected page by Playwright. No network calls belong in
 // this function: only application display methods and Cesium's local renderer.
-function installBrowserProbe({count,fixture,buildings,buildingProvider,profile,modelTransferTrace,fallbackTrace}){
+function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProvider,profile,modelTransferTrace,fallbackTrace}){
   const diagnostics=globalThis.aerodtDiagnostics,C=globalThis.Cesium,g=diagnostics.globe;
   const scene=g.entityScene,v=g.viewer;
   diagnostics.client.setPaused(true);
   if(globalThis.rendererBenchmark)globalThis.rendererBenchmark.dispose();
   const available=[...scene.items.values()].filter(item=>item.entity.kind==='uam'&&item.entity.source==='scenario'&&scene.assets.has(item.entity.visual_asset_id));
-  let templates=fixture?.templates??available.slice(0,100).map(item=>structuredClone(item.entity));
-  let fixtureKind=fixture?.fixtureKind??'captured-existing-scenario';
-  if(!templates.length){
+  let templates=fixture?.templates??(fixtureAssets?.map(id=>{
+    const asset=scene.assets.get(id);
+    if(!asset?.flight_visual?.uri)throw new Error(`Fixture asset has no flight model: ${id}`);
+    return {kind:'uam',source:'scenario',provenance:'fixture',quality:'valid',visual_asset_id:asset.asset_id};
+  })??available.slice(0,100).map(item=>structuredClone(item.entity)));
+  let fixtureKind=fixture?.fixtureKind??(fixtureAssets?'catalog-explicit-synthetic-uam':'captured-existing-scenario');
+  if(!templates.length&&!fixtureAssets){
     // An idle server must stay idle. If no scenario is displayed, reuse real
     // authored UAM flight-model catalog entries without preparing a backend day.
     let assets=['projectairsim_airtaxi','joby_s4','kp2a','evtol','x_57'].map(id=>scene.assets.get(id)).filter(asset=>asset?.flight_visual?.uri);
@@ -703,7 +713,7 @@ async function run(options){
         await page.evaluate(()=>globalThis.aerodtDiagnostics.client.setPaused(true));
         // Let already-posted worker messages drain before the local epoch is installed.
         await page.waitForTimeout(250);
-        const installed=await page.evaluate(installBrowserProbe,{count,fixture,buildings:options.buildings,
+        const installed=await page.evaluate(installBrowserProbe,{count,fixture,fixtureAssets:options.fixtureAssets,buildings:options.buildings,
           buildingProvider:options.buildingProvider,profile:requestedProfile,modelTransferTrace:options.modelTransferTrace,
           fallbackTrace:options.fallbackTrace});
         fixture??=installed.fixture;current.environment={...installed.info,requestedProfile,
@@ -780,6 +790,6 @@ export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalid
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}

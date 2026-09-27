@@ -35,6 +35,15 @@ test('building-provider override is opt-in and constrained to real browser provi
   assert.throws(()=>rendererOptions([...args,'--building-provider','unknown']),/Unknown building provider/);
 });
 
+test('renderer benchmark can request a deterministic list of authored fixture aircraft',()=>{
+  const args=['--variants','modified'];
+  assert.deepEqual(rendererOptions(args).fixtureAssets,null);
+  assert.deepEqual(rendererOptions([...args,'--fixture-assets','joby_s4,kp2a,amvlab_evtol']).fixtureAssets,
+    ['joby_s4','kp2a','amvlab_evtol']);
+  for(const invalid of ['',',joby_s4','joby_s4,joby_s4','../asset','joby_s4,'])
+    assert.throws(()=>rendererOptions([...args,'--fixture-assets',invalid]),/fixture assets|Unknown\/incomplete option/i);
+});
+
 function entryPage({appearAfter=0,button=true,disabled=false,ready=false,closeOnClick=true,readyOnClick=true}={}){
  const calls=[];let inspections=0;
  const dialog={open:false,dataset:{phase:'ready'},querySelector:selector=>{
