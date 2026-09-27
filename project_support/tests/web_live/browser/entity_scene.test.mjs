@@ -346,6 +346,36 @@ test('incremental LOD scans are bounded per frame and do not resurrect removed e
  assert.equal(scene.lodScan,null);assert.equal(scene.frameItems.length,0);assert.equal(scene.items.size,0);
 });
 
+test('an incomplete LOD scan does not advertise a model before its display is committed',()=>{
+ const entities=Array.from({length:5000},(_,i)=>({...entity,entity_id:String(i),position_ecef_m:[i*50,0,500]}));
+ const {scene}=lodHarness(entities,500);
+ const item=scene.items.get('0');
+ assert.equal(item.lod,'hidden');
+ scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ assert.ok(scene.lodScan,'the first scan chunk has not committed');
+ assert.equal(item.lod,'hidden','unfinished candidate work must not change the displayed LOD');
+ assert.equal(item.point.show,false);
+ while(scene.lodScan)scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ assert.notEqual(item.lod,'hidden');
+ assert.ok(item.point.show||item.billboard?.show||item.model?.show);
+});
+
+test('an incomplete LOD scan retains the old glyph until the new model choice commits',()=>{
+ const entities=Array.from({length:5000},(_,i)=>({...entity,entity_id:String(i),position_ecef_m:[i*50,0,500]}));
+ const {scene}=lodHarness(entities,500);
+ const item=scene.items.get('0');
+ scene.billboardFor=value=>value.billboard??={show:false};
+ item.lod='billboard';scene.applyVisibility(item);
+ assert.equal(item.billboard.show,true);
+ scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ assert.ok(scene.lodScan);
+ assert.equal(item.lod,'billboard');
+ assert.equal(item.billboard.show,true);
+ while(scene.lodScan)scene.updateLod(null,performance.now(),{incremental:true,budgetMs:0});
+ assert.equal(item.lod,'model');
+ assert.ok(item.billboard.show||item.point.show||item.model?.show);
+});
+
 test('selected subpixel model keeps a readable selection point without inflating geometry',()=>{
  const {scene}=lodHarness([entity]);const item=scene.items.get('a');item.model={};item.lod='model';item.pixels=.5;
  scene.applyVisibility(item,true);assert.equal(item.model.show,true);assert.equal(item.point.show,true);assert.equal(item.point.pixelSize,6);

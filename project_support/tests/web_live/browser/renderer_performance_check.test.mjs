@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -159,8 +159,8 @@ test('visual capture is opt-in and excludes its frame timings from performance c
  const captured=rendererOptions(['--variants','modified','--visual-capture']);
  assert.equal(ordinary.visualCapture,false);
  assert.equal(captured.visualCapture,true);
- assert.deepEqual(rendererCaptureMode(ordinary),{visualCapture:false,modelTransferTrace:false,performanceComparable:true});
- assert.deepEqual(rendererCaptureMode(captured),{visualCapture:true,modelTransferTrace:false,performanceComparable:false});
+ assert.deepEqual(rendererCaptureMode(ordinary),{visualCapture:false,modelTransferTrace:false,fallbackTrace:false,performanceComparable:true});
+ assert.deepEqual(rendererCaptureMode(captured),{visualCapture:true,modelTransferTrace:false,fallbackTrace:false,performanceComparable:false});
 });
 
 test('model transfer trace is opt-in and cannot be used for FPS comparison',()=>{
@@ -170,6 +170,32 @@ test('model transfer trace is opt-in and cannot be used for FPS comparison',()=>
  assert.equal(traced.modelTransferTrace,true);
  assert.equal(rendererCaptureMode(ordinary).performanceComparable,true);
  assert.equal(rendererCaptureMode(traced).performanceComparable,false);
+});
+
+test('fallback trace is opt-in and cannot be used for FPS comparison',()=>{
+ const ordinary=rendererOptions(['--variants','modified']);
+ const traced=rendererOptions(['--variants','modified','--fallback-trace']);
+ assert.equal(ordinary.fallbackTrace,false);
+ assert.equal(traced.fallbackTrace,true);
+ assert.equal(rendererCaptureMode(ordinary).performanceComparable,true);
+ assert.equal(rendererCaptureMode(traced).performanceComparable,false);
+});
+
+test('fallback recorder captures a blank committed item and bounds event count',()=>{
+ const item={entity:{entity_id:'UAM1',kind:'uam'},lod:'model',previousLod:'hidden',selected:false,
+   model:{ready:true,show:false},modelAttached:false,modelTexturesReady:true,
+   billboard:{show:false},point:{show:false},failed:false,pixels:22};
+ const scene={items:new Map([['UAM1',item]]),layers:{uam:{visible:true}},frameItems:[item],lodScan:null};
+ const recorder=createFallbackRecorder();recorder.begin(100);
+ for(let i=0;i<70;i++)recorder.capture(110+i,scene,1);
+ const events=recorder.finish();
+ assert.equal(events.length,64);
+ assert.deepEqual(events[0],{offsetMs:10,count:1,scanActive:false,items:[{
+   id:'UAM1',kind:'uam',lod:'model',previousLod:'hidden',selected:false,inFrameItems:true,
+   model:true,modelReady:true,modelShown:false,modelAttached:false,modelTexturesReady:true,
+   billboard:true,billboardShown:false,pointShown:false,failed:false,pixels:22
+ }]});
+ assert.equal(recorder.finish(),null);
 });
 
 test('model transfer recorder counts only attached state changes in the render window',()=>{

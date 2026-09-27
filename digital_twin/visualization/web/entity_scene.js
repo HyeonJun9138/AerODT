@@ -834,16 +834,16 @@ export class EntityScene {
       }
       if(!projected){item.projection.x=width/2;item.projection.y=screenHeight/2;item.projection.depth=Math.max(1,item.distance);}
       const size=this.sizeOf(item.assetId,articulatedFlight(item.entity));
-      item.lod=chooseLod({distance:item.distance,previous:item.previousLod,selected:item.selected,sizeM:size,
+      item.candidateLod=chooseLod({distance:item.distance,previous:item.previousLod,selected:item.selected,sizeM:size,
         viewportHeight:screenHeight,fov:scan.fov,symbol:scan.symbols[item.entity.kind]});
-      if(item.lod==='model' && layer.showModels===false)item.lod='billboard';
+      if(item.candidateLod==='model' && layer.showModels===false)item.candidateLod='billboard';
       item.pixels=size*screenHeight/(2*Math.max(1,item.distance)*view.tanHalf);
       this.candidates.push(item);
     }
     this.lodScan=null;
     // Model/selection priorities matter. Do not sort thousands of indistinguishable
     // 3 px points by distance every scan; stable insertion order also limits shimmer.
-    this.candidates.sort((a,b)=>Number(b.selected)-Number(a.selected) || Number(this.pilotOwned(b))-Number(this.pilotOwned(a)) || Number(b.lod==='model')-Number(a.lod==='model') || (a.lod==='model'?b.pixels-a.pixels:0));
+    this.candidates.sort((a,b)=>Number(b.selected)-Number(a.selected) || Number(this.pilotOwned(b))-Number(this.pilotOwned(a)) || Number(b.candidateLod==='model')-Number(a.candidateLod==='model') || (a.candidateLod==='model'?b.pixels-a.pixels:0));
     const cells=this.cells ??= (()=>{const uam=new Set();
       // Shared with uam on purpose: one screen cell, one mark, whichever of the
       // three low-flying kinds got there first.
@@ -857,6 +857,7 @@ export class EntityScene {
     for(const item of this.candidates){
       if(this.items.get(item.entity.entity_id)!==item || !this.layers[item.entity.kind].visible)continue;
       const layer=this.layers[item.entity.kind],p=item.projection;
+      item.lod=item.candidateLod;
       // Past the model budget an aircraft steps down one tier, not all the way
       // to a dot. Before the glyph tier existed this was the cliff that made a
       // crowded sky look like confetti - and worse, it churned: an aircraft
