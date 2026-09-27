@@ -28,7 +28,7 @@ function options(argv){
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
     counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,settleMs:0,
     startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
-    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,fixtureAssets:null,viewport:{width:1600,height:900},
+    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,flightSwitchSmoke:false,fixtureAssets:null,viewport:{width:1600,height:900},
     modelOverrideRequest:null,modelOverrideFile:null};
   const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','settle-ms','startup-ms','playwright','viewport','profile-file','fixture-assets','model-override-request','model-override-file']);
   for(let i=0;i<argv.length;i++){
@@ -39,6 +39,7 @@ function options(argv){
     if(arg==='--visual-capture'){out.visualCapture=true;continue;}
     if(arg==='--model-transfer-trace'){out.modelTransferTrace=true;continue;}
     if(arg==='--fallback-trace'){out.fallbackTrace=true;continue;}
+    if(arg==='--flight-switch-smoke'){out.flightSwitchSmoke=true;continue;}
     if(arg==='--headed'){out.headless=false;continue;}
     if(arg==='--help'||arg==='-h'){out.help=true;continue;}
     const key=arg.startsWith('--')?arg.slice(2):'';
@@ -94,7 +95,7 @@ function options(argv){
 
 function rendererCaptureMode(options){
   return {visualCapture:Boolean(options.visualCapture),modelTransferTrace:Boolean(options.modelTransferTrace),fallbackTrace:Boolean(options.fallbackTrace),
-    performanceComparable:!options.visualCapture&&!options.modelTransferTrace&&!options.fallbackTrace};
+    performanceComparable:!options.flightSwitchSmoke&&!options.visualCapture&&!options.modelTransferTrace&&!options.fallbackTrace};
 }
 // Serialized as an init script for the isolated browser. No application source
 // depends on this recorder; it only observes completed attachment transitions.
@@ -333,6 +334,55 @@ async function settingsSmoke(page,output){
   await save(path.join(path.dirname(output),'renderer_settings_ui_smoke.json'),observations);
   if(!observations.passed)throw new Error('Performance settings UI smoke failed');
   return observations;
+}
+
+// Run against real Cesium models in the disposable page. Only display state is
+// changed; the request router below blocks all backend writes and WebSockets.
+async function flightSwitchSmoke(page){
+  const observation=await page.evaluate(async()=>{
+    const C=globalThis.Cesium,g=globalThis.aerodtDiagnostics?.globe;
+    if(!C?.Model?.fromGltfAsync||!g?.flightLayer)throw new Error('Cesium flight layer unavailable');
+    const ids=['joby_s4','kp2a'];
+    if(ids.some(id=>!g.flightLayer.assets(id)?.flight_visual?.uri))
+      throw new Error('Expected authored flight models are missing');
+    const sample={position:{longitude:126.96,latitude:37.52,altitude_m:350},
+      heading_deg:0,pitch_deg:0,roll_deg:0,time_s:0,stage:'cruise',color:'#7fe0a3'};
+    const plan=(id,name)=>({aircraft:{asset_id:id},vehicle:{id:name},legs:[]});
+    const original=C.Model.fromGltfAsync;
+    let releaseOld,oldModel=null;
+    const oldGate=new Promise(resolve=>{releaseOld=resolve;});
+    const requests=[];
+    C.Model.fromGltfAsync=function(options){
+      const name=options.id?.aerodtFlight?.plan;
+      if(name==='FLIGHT-SWITCH-A'||name==='FLIGHT-SWITCH-B')requests.push(name);
+      const pending=original.call(this,options);
+      if(name!=='FLIGHT-SWITCH-A')return pending;
+      return Promise.resolve(pending).then(async model=>{oldModel=model;await oldGate;return model;});
+    };
+    const waitFor=async(predicate,timeoutMs)=>{
+      const end=Date.now()+timeoutMs;
+      while(Date.now()<end){if(predicate())return true;await new Promise(resolve=>setTimeout(resolve,50));}
+      return Boolean(predicate());
+    };
+    const observed={requests,firstStarted:false,secondStarted:false,secondReady:false,oldDestroyed:false};
+    try{
+      g.showFlightPlan(plan(ids[0],'FLIGHT-SWITCH-A'));g.moveFlight(sample);
+      observed.firstStarted=g.flightLayer.modelLoading&&requests.includes('FLIGHT-SWITCH-A');
+      g.showFlightPlan(plan(ids[1],'FLIGHT-SWITCH-B'));g.moveFlight(sample);
+      observed.secondStarted=g.flightLayer.modelLoading&&requests.includes('FLIGHT-SWITCH-B');
+      if(!observed.secondStarted)return {...observed,passed:false,error:'Second model did not start before the first settled'};
+      observed.secondReady=await waitFor(()=>g.flightLayer.model?.id?.aerodtFlight?.plan==='FLIGHT-SWITCH-B'
+        &&g.flightLayer.model.ready,18000);
+      releaseOld();
+      observed.oldDestroyed=await waitFor(()=>oldModel?.isDestroyed?.(),18000);
+      observed.passed=observed.firstStarted&&observed.secondReady&&observed.oldDestroyed
+        &&g.flightLayer.model?.id?.aerodtFlight?.plan==='FLIGHT-SWITCH-B'&&!g.flightLayer.modelFailed;
+      return observed;
+    }finally{
+      releaseOld();C.Model.fromGltfAsync=original;g.showFlightPlan(null);
+    }
+  });
+  return observation;
 }
 
 // Serialized into the inspected page by Playwright. No network calls belong in
@@ -656,17 +706,22 @@ async function run(options){
       modelOverride:options.modelOverrideRequest?{request:options.modelOverrideRequest,sha256:modelOverrideSha256,bytes:modelOverride.length}:null,
       viewport:options.viewport,buildings:options.buildings,buildingProvider:options.buildingProvider,profile:requestedProfile,
       ...rendererCaptureMode(options),
-      estimatedSamplingSeconds:options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*5+options.settleMs*3)/1000}));
+      estimatedSamplingSeconds:options.flightSwitchSmoke?null:
+        options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*5+options.settleMs*3)/1000}));
     return;
   }
-  const result={schemaVersion:2,createdAt:new Date().toISOString(),scope:'LOCAL isolated Edge renderer with browser-only synthetic display trajectories; NOT remote desktop FPS or authoritative flight validation',
+  const result={schemaVersion:2,createdAt:new Date().toISOString(),scope:options.flightSwitchSmoke
+    ? 'LOCAL isolated Edge Cesium model-switch correctness smoke; NOT remote desktop FPS or authoritative flight validation'
+    : 'LOCAL isolated Edge renderer with browser-only synthetic display trajectories; NOT remote desktop FPS or authoritative flight validation',
     ...rendererCaptureMode(options),
     server:safeUrl(options.url),headless:options.headless,viewport:options.viewport,counts:options.counts,variants:options.variants,
     warmupMs:options.warmupMs,sampleMs:options.sampleMs,settleMs:options.settleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
     modelOverride:options.modelOverrideRequest?{request:options.modelOverrideRequest,sha256:modelOverrideSha256,bytes:modelOverride.length,scope:'modified-only'}:null,
     requestedProfile,
     startupGate:'Loading veil hidden in leaving phase, ENTRY.fly started and finished without abort, and no scene transition before fixture installation; overview pose checked after warmup and on every sampled frame.',
-    sourceMethod:'Existing scenario entities when available, otherwise authored UAM flight-model catalog entries; explicitly synthetic local ECEF trajectories injected at 10 Hz with a new display epoch',
+    sourceMethod:options.flightSwitchSmoke
+      ? 'Two authored flight rigs selected in a browser-only plan; first Cesium model completion held until the second is ready'
+      : 'Existing scenario entities when available, otherwise authored UAM flight-model catalog entries; explicitly synthetic local ECEF trajectories injected at 10 Hz with a new display epoch',
     backendWritesSent:0,host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model??null,logicalCpus:os.cpus().length},
     sourceBinding:'Both original and modified /visualization/*.js and /static/*.js/css are fulfilled from separate local source roots; the tracking worker receives a socket-blocking test prelude; other modules come from the server.',
     limitations:['One local browser/page runs sequentially; browser/driver caches may favor later trials despite identical bounded warmup.',
@@ -754,6 +809,15 @@ async function run(options){
         await page.evaluate(()=>globalThis.aerodtDiagnostics.client.setPaused(true));
         // Let already-posted worker messages drain before the local epoch is installed.
         await page.waitForTimeout(250);
+        if(options.flightSwitchSmoke){
+          current.stage='flight_switch';
+          current.flightSwitch=await flightSwitchSmoke(page);
+          if(!current.flightSwitch.passed)
+            throw new Error(`Real Cesium flight switch failed: ${JSON.stringify(current.flightSwitch)}`);
+          current.stage='completed';current.completed=true;
+          await save(options.output,result);
+          continue;
+        }
         const installed=await page.evaluate(installBrowserProbe,{count,fixture,fixtureAssets:options.fixtureAssets,buildings:options.buildings,
           buildingProvider:options.buildingProvider,profile:requestedProfile,modelTransferTrace:options.modelTransferTrace,
           fallbackTrace:options.fallbackTrace});
@@ -843,6 +907,6 @@ export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalid
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off|on --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off|on --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --flight-switch-smoke --cpu-profile --visual-capture --model-transfer-trace');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}

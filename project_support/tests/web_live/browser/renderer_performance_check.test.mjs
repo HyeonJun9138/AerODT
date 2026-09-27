@@ -51,6 +51,16 @@ test('renderer benchmark can explicitly enable buildings in its isolated page',(
   assert.throws(()=>rendererOptions([...args,'--buildings','all']),/Buildings must be/);
 });
 
+test('real Cesium flight-plan switch smoke is opt-in and does not change benchmark defaults',()=>{
+  const ordinary=rendererOptions(['--variants','modified']);
+  const checked=rendererOptions(['--variants','modified','--flight-switch-smoke']);
+  assert.equal(ordinary.flightSwitchSmoke,false);
+  assert.equal(checked.flightSwitchSmoke,true);
+  assert.deepEqual(checked.variants,['modified']);
+  assert.equal(rendererCaptureMode(checked).performanceComparable,false,
+    'a model-switch correctness smoke does not collect comparable FPS samples');
+});
+
 test('renderer benchmark can request a deterministic list of authored fixture aircraft',()=>{
   const args=['--variants','modified'];
   assert.deepEqual(rendererOptions(args).fixtureAssets,null);
