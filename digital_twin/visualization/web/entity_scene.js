@@ -169,6 +169,7 @@ export class EntityScene {
     }
   }
   releaseModel(item) {
+    this.modelPromotionQueue?.delete(item);
     item.modelRevision=(item.modelRevision??0)+1;
     item.removeModelReady?.();item.removeModelReady=null;
     item.removeModelError?.();item.removeModelError=null;
@@ -275,15 +276,36 @@ export class EntityScene {
     }
     this.needsLod=true;this.lodScan=null;
   }
+  // Keep warm nonselected models outside Cesium's render collection until a
+  // frame can admit them. The existing glyph covers the transition.
+  drainModelPromotions() {
+    if(!this.modelPromotionQueue?.size)return;
+    let promoted=0;
+    for(const item of [...this.modelPromotionQueue]){
+      this.modelPromotionQueue.delete(item);
+      if(this.items.get(item.entity.entity_id)!==item || item.modelAttached!==false || !item.model || item.failed ||
+        item.lod!=='model' || !this.layers[item.entity.kind]?.visible)continue;
+      if(!item.selected && !this.pilotOwned(item) && promoted>=2){this.modelPromotionQueue.add(item);continue;}
+      this.attachModelForFrame(item,true);
+      this.applyVisibility(item,item.selected,true);
+      item.modelAttachmentDirty=false;
+      if(!item.selected && !this.pilotOwned(item))promoted++;
+    }
+  }
   applyVisibility(item,selected=false,deferModelTransfer=false) {
     const visible=this.layers[item.entity.kind].visible && item.lod!=='hidden';
     const modelWanted=visible && this.layers[item.entity.kind].showModels!==false && item.lod==='model' && !!item.model && !item.failed;
     // Parsing a GLB is not GPU readiness. Keep the glyph until Cesium can draw
     // the model, while allowing the model to prepare its asynchronous resources.
-    const modelVisible=modelWanted && item.model.ready!==false;
     if(item.model){item.model.show=modelWanted;item.modelWasReady=item.model.ready!==false;
-      if(!deferModelTransfer)this.attachModelForFrame(item,Boolean(modelWanted || (!item.failed && (item.model.ready===false || item.modelTexturesReady===false))));
+      if(!deferModelTransfer){
+        const attach=Boolean(modelWanted || (!item.failed && (item.model.ready===false || item.modelTexturesReady===false)));
+        if(attach && item.modelAttached===false && item.model.ready!==false && item.modelTexturesReady!==false && !selected && !this.pilotOwned(item)){
+          (this.modelPromotionQueue ??= new Set()).add(item);
+        }else this.attachModelForFrame(item,attach);
+      }
       item.modelAttachmentDirty=deferModelTransfer;}
+    const modelVisible=modelWanted && item.model.ready!==false && item.modelAttached!==false;
     // A model still loading falls back to its glyph rather than to a dot, so an
     // aircraft does not shrink to three pixels while its file arrives. A model
     // that FAILED still falls back to the point: that is what the warning tells
@@ -653,6 +675,7 @@ export class EntityScene {
     ellipsoid.cartographicToCartesian(carto,item.position);
   }
   updatePositions(now) {
+    this.drainModelPromotions();
     if(now-(this.lastCableUpdate??-Infinity)>=250){
       this.lastCableUpdate=now;
       this.chargingCables??=new ChargingCables(this.C,this.viewer,{cabinet:connection=>this.chargerCabinet?.(connection)??null});

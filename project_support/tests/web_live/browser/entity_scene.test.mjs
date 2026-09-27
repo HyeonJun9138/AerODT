@@ -126,6 +126,73 @@ test('model replaces its point; failures restore point; selection alone enlarges
  item.failed=true;scene.applyVisibility(item,false);
  assert.equal(item.model.show,false);assert.equal(item.point.show,true);assert.equal(item.point.pixelSize,3);
 });
+test('warm nonselected models reattach two per frame while glyphs cover the delay',()=>{
+ const scene=new EntityScene(C,{scene:{primitives:new Collection()}},()=>{});
+ scene.replace({sequence:1,state_time:1,entities:Array.from({length:5},(_,i)=>({...entity,entity_id:String(i)}))});
+ scene.billboardFor=item=>item.billboard;
+ const items=[...scene.items.values()];
+ for(const item of items){
+   item.lod='model';item.model={ready:true,show:false};item.modelAttached=false;item.billboard={show:false};
+   scene.applyVisibility(item,false);
+   assert.equal(item.modelAttached,false);
+   assert.equal(item.billboard.show,true);
+   assert.equal(item.point.show,false);
+ }
+ scene.drainModelPromotions();
+ assert.equal(items.filter(item=>item.modelAttached).length,2);
+ assert.equal(items.filter(item=>item.billboard.show).length,3);
+ scene.drainModelPromotions();
+ assert.equal(items.filter(item=>item.modelAttached).length,4);
+ scene.drainModelPromotions();
+ assert.equal(items.filter(item=>item.modelAttached).length,5);
+ assert.equal(items.filter(item=>item.billboard.show).length,0);
+});
+
+test('selected warm model attaches immediately and stale queued objects never reattach',()=>{
+ const scene=new EntityScene(C,{scene:{primitives:new Collection()}},()=>{});
+ scene.replace({sequence:1,state_time:1,entities:[entity,{...entity,entity_id:'b'}]});
+ scene.billboardFor=item=>item.billboard;
+ const a=scene.items.get('a'),b=scene.items.get('b');
+ for(const item of [a,b]){item.lod='model';item.model={ready:true,show:false};item.modelAttached=false;item.billboard={show:false};}
+ scene.applyVisibility(a,false);
+ scene.applyVisibility(b,true);
+ assert.equal(b.modelAttached,true);
+ assert.equal(b.billboard.show,false);
+ a.lod='hidden';scene.drainModelPromotions();
+ assert.equal(a.modelAttached,false);
+ assert.equal(scene.layers.aircraft.models.values.includes(a.model),false);
+});
+
+test('the manually piloted aircraft retains immediate 3D priority without map selection',()=>{
+ const scene=new EntityScene(C,{scene:{primitives:new Collection()}},()=>{});
+ scene.replace({sequence:1,state_time:1,entities:[entity]});
+ const item=scene.items.get('a');item.lod='model';item.model={ready:true,show:false};item.modelAttached=false;
+ scene.manualDisplay={id:'a'};
+ scene.applyVisibility(item,false);
+ assert.equal(item.modelAttached,true);
+ assert.equal(scene.layers.aircraft.models.values.includes(item.model),true);
+});
+
+test('unfinished textures keep their model attached for GPU preparation even while offscreen',()=>{
+ const scene=new EntityScene(C,{scene:{primitives:new Collection()}},()=>{});
+ scene.replace({sequence:1,state_time:1,entities:[entity]});
+ const item=scene.items.get('a');
+ item.lod='hidden';item.model={ready:true,show:false};item.modelAttached=false;item.modelTexturesReady=false;
+ scene.applyVisibility(item,false);
+ assert.equal(item.modelAttached,true);
+ assert.equal(scene.layers.aircraft.models.values.includes(item.model),true);
+});
+
+test('releasing a queued warm model removes its deferred promotion immediately',()=>{
+ const scene=new EntityScene(C,{scene:{primitives:new Collection()}},()=>{});
+ scene.replace({sequence:1,state_time:1,entities:[entity]});
+ const item=scene.items.get('a');
+ item.lod='model';item.model={ready:true,show:false,destroy(){}};item.modelAttached=false;
+ scene.applyVisibility(item,false);
+ assert.equal(scene.modelPromotionQueue.size,1);
+ scene.releaseModel(item);
+ assert.equal(scene.modelPromotionQueue.size,0);
+});
 test('failed photographic imagery uses declared fallback, both failures reject',async()=>{
  const failure=()=>Promise.reject(new Error('offline'));
  const result=await loadImageryProvider(failure,()=>Promise.resolve('natural-earth'));
@@ -431,7 +498,8 @@ test('warm ready models leave the render collection without destruction and retu
  for(let i=0;i<20;i++){
    item.lod='hidden';scene.applyVisibility(item);assert.equal(collection.values.length,0,'offscreen warm cache performs no Cesium model updates');
    assert.deepEqual(scene.modelStats(),{residentModels:1,pendingModels:0,preparingModels:0,attachedModels:0,readyModels:0,warmModels:1});
-   item.lod='model';scene.applyVisibility(item);assert.equal(collection.values.length,1);assert.equal(collection.values[0],model);
+   item.lod='model';scene.applyVisibility(item);assert.equal(collection.values.length,0,'warm model waits for the next promotion budget');
+   scene.drainModelPromotions();assert.equal(collection.values.length,1);assert.equal(collection.values[0],model);
  }
  assert.equal(loads,1);assert.equal(destroys,0);assert.equal(collection.destroyPrimitives,true);
  item.lod='hidden';scene.applyVisibility(item);scene.destroy();assert.equal(destroys,1,'detached resources are still destroyed exactly once');
@@ -838,6 +906,8 @@ test('a model still arriving shows its glyph; one that failed shows the dot it w
   item.model = {show: false};
   scene.applyVisibility(item);
   assert.equal(item.model.show, true);
+  assert.equal(item.billboard.show,true,'glyph persists until the warm model joins the render collection');
+  scene.drainModelPromotions();
   assert.equal(item.billboard.show, false);
   assert.equal(item.point.show, false);
 

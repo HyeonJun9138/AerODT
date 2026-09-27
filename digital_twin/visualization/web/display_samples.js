@@ -347,7 +347,7 @@ export function chooseLod({distance, previous = 'point', visible = true, selecte
   const pixels=sizeM*viewportHeight/(2*Math.max(1,distance)*Math.tan(fov/2));
   // Known-sized models must be big enough on screen, not merely <35 km away.
   const measured=sizeM>0 && viewportHeight>0;
-  if((selected && distance<threshold) || (measured ? pixels>(previous==='model'?4:6) : distance<threshold))return 'model';
+  if((selected && distance<threshold) || (measured ? pixels>(previous==='model'?12:16) : distance<threshold))return 'model';
   // Only something whose size is known gets a glyph. Without a size there is no
   // apparent size to judge, and promoting everything nearby would put a glyph on
   // each of a thousand satellites - which is the smear the point tier exists to

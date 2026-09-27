@@ -18,6 +18,16 @@ test('LOD hysteresis, selection priority and hidden objects', () => {
   assert.equal(chooseLod({distance: 90000, selected: true}), 'model');
   assert.equal(chooseLod({distance: 10, visible: false}), 'hidden');
 });
+test('screen-size model admission keeps distant aircraft as glyphs until 16 px with 12 px hysteresis',()=>{
+  const distanceFor=pixels=>20*900/(2*pixels*Math.tan(Math.PI/6));
+  const lod=(pixels,previous,selected=false)=>chooseLod({distance:distanceFor(pixels),previous,selected,
+    sizeM:20,viewportHeight:900,fov:Math.PI/3});
+  assert.equal(lod(14,'billboard'),'billboard');
+  assert.equal(lod(17,'billboard'),'model');
+  assert.equal(lod(13,'model'),'model');
+  assert.equal(lod(11,'model'),'billboard');
+  assert.equal(lod(1,'billboard',true),'model');
+});
 const entity = (x, quality = 'valid') => ({entity_id:'a',position_ecef_m:[x,0,0],quality,state_time:100+x});
 test('display interpolates only known samples, holds at the newest and removes absent entities', () => {
  const samples = new DisplaySamples();
@@ -87,7 +97,7 @@ test('loading weights report actual completed work and smooth progress never exc
  const shown=smoothProgress(0,80,100);assert.ok(shown>0 && shown<80);assert.ok(smoothProgress(shown,80,100000)<=80);
 });
 test('apparent size promotes large nearby objects while small distant objects remain points',()=>{
- assert.equal(chooseLod({distance:100000,sizeM:1000,viewportHeight:720,fov:Math.PI/3}),'model');
+ assert.equal(chooseLod({distance:100000,sizeM:3000,viewportHeight:720,fov:Math.PI/3}),'model');
  assert.equal(chooseLod({distance:100000,sizeM:1,viewportHeight:720,fov:Math.PI/3}),'point');
 });
 test('default browser reconnect timer preserves its global receiver',()=>{
@@ -107,7 +117,8 @@ test('persistent continuity id prevents smoothing across a skipped discontinuity
 
 test('small vehicles do not promote to models solely because they are within 35 km',()=>{
  assert.equal(chooseLod({distance:30000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'point');
- assert.equal(chooseLod({distance:2000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'model');
+ assert.equal(chooseLod({distance:2000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'billboard');
+ assert.equal(chooseLod({distance:1000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'model');
 });
 test('display sample containers and interpolation buffers are reused without changing old snapshots',()=>{
  const samples=new DisplaySamples();const first=entity(0);

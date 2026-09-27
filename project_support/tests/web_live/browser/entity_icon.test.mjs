@@ -66,11 +66,11 @@ test('the glyph is turned by the heading, and only where a heading means somethi
 test('by apparent size the glyph tier sits between a model and a dot', () => {
   const at = (pixels, previous = 'point') => chooseLod({distance: 10000, previous,
     sizeM: pixels * 2 * 10000 * Math.tan(Math.PI / 6) / 1000, viewportHeight: 1000, fov: Math.PI / 3});
-  assert.equal(at(8), 'model', 'big enough on screen to be worth its own draw call');
+  assert.equal(at(18), 'model', 'big enough on screen to be worth its own draw call');
   assert.equal(at(4), 'billboard', 'too small for a model, large enough that its heading reads');
   assert.equal(at(1), 'point', 'a mark, and nothing more');
   // Each step down asks a little less than the step up did.
-  assert.equal(at(5, 'model'), 'model', 'a model holds on below the promotion size');
+  assert.equal(at(13, 'model'), 'model', 'a model holds on below the promotion size');
   assert.equal(at(BILLBOARD_PIXELS * 0.9, 'billboard'), 'billboard', 'and so does a glyph');
   assert.equal(at(BILLBOARD_PIXELS * 0.9, 'point'), 'point', 'but a dot is not promoted at that size');
   // Without a size there is no apparent size to judge, so this route does not
@@ -94,7 +94,7 @@ test('something too small to measure is still worth a shape, where the view is n
   assert.equal(chooseLod({...aircraft, symbol: false}), 'point');
   assert.equal(chooseLod({...aircraft, symbol: true}), 'billboard');
   // Close enough to be worth a model, it is still a model.
-  assert.equal(chooseLod({distance: 3000, sizeM: 32, viewportHeight: 1000, fov: Math.PI / 3, symbol: true}), 'model');
+  assert.equal(chooseLod({distance: 1500, sizeM: 32, viewportHeight: 1000, fov: Math.PI / 3, symbol: true}), 'model');
   // And nothing is promoted where the kind is not drawn at all.
   assert.equal(chooseLod({distance: 10, visible: false, symbol: true}), 'hidden');
 });
