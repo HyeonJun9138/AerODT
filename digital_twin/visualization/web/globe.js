@@ -78,12 +78,15 @@ async function defaultScenarioPassengers() {
   return response.json();
 }
 
-async function defaultFlightTrack(entityId) {
+export async function defaultFlightTrack(entityId) {
   const path=entityId.startsWith('physical:')?`/api/live/uam/${encodeURIComponent(entityId)}/track`
     :`/api/simulation/scenario/aircraft/${encodeURIComponent(entityId)}/track`;
   const response=await fetch(path,
     {signal:AbortSignal.timeout(8000),cache:'no-store'});
-  if(!response.ok)return null;
+  if(response.status===404)return null;
+  // A transient HTTP failure is not evidence that the already flown path
+  // vanished. FlightTrackLayer retains the last valid line on rejection.
+  if(!response.ok)throw new Error(`Flight track request failed: ${response.status}`);
   const track=await response.json();
   return Array.isArray(track?.points)?track:null;
 }
