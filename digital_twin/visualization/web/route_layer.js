@@ -118,7 +118,7 @@ export class RouteLayer {
     this.groundHeights = groundHeights; this.deckTop = deckTop;
     this.fadeIn = fadeIn;
     this.network = null; this.segments = {...SEGMENT_COLORS};
-    this.owned = []; this.primitive = null; this.placed = new Map();
+    this.owned = []; this.primitive = null; this.previousPrimitive = null; this.placed = new Map();
     // What each drawn thing is, so hover and selection can restyle it in place.
     this.markers = new Map(); this.lines = new Map(); this.fills = new Map(); this.drop = null;
     this.visible = true; this.selected = null; this.hovered = null; this.version = 0;
@@ -143,7 +143,17 @@ export class RouteLayer {
     // been through a frame, so a restyle that came too early is finished after
     // the next render rather than lost.
     this.fillsPending = false;
-    this.onRendered = () => {if (this.fillsPending && this.primitive?.ready) this.restyle();};
+    this.onRendered = () => {
+      if (this.previousPrimitive && this.primitive?.ready) {
+        // Cesium prepares geometry while show=false. Switch after the new
+        // primitive is ready, never after removing the old corridor first.
+        this.primitive.show=this.visible;
+        this.scene.primitives.remove(this.previousPrimitive);
+        this.previousPrimitive=null;
+        this.restyle();
+        this.scene.requestRender?.();
+      } else if (this.fillsPending && this.primitive?.ready) this.restyle();
+    };
     this.scene.postRender?.addEventListener?.(this.onRendered);
   }
   color(css, alpha) {return this.C.Color.fromCssColorString(css).withAlpha(alpha * (this.quiet ? QUIET_ALPHA : 1));}
@@ -274,12 +284,14 @@ export class RouteLayer {
   }
   // Where a node stands, as the map placed it, for the panel's cards and camera.
   position(id) {return this.placed.get(id) ?? null;}
-  clear() {
+  clear({preservePrimitive = false} = {}) {
     this.revision=(this.revision??0)+1;
+    const retained=preservePrimitive ? (this.previousPrimitive ?? this.primitive) : null;
     this.fadeMeshes=[];
     for (const entity of this.owned) this.entities.remove(entity);
     this.owned = []; this.markers = new Map(); this.lines = new Map(); this.fills = new Map(); this.drop = null; this.ghost = []; this.previewEntities = []; this.conflictEntities = []; this.heightPreviewEntities = [];
-    if (this.primitive) {this.scene.primitives.remove(this.primitive); this.primitive = null;}
+    for(const primitive of [this.primitive,this.previousPrimitive])if(primitive&&primitive!==retained)this.scene.primitives.remove(primitive);
+    this.primitive=null;this.previousPrimitive=retained;
   }
   // `revision` counts every change to what is drawn, so a caller can tell an
   // unchanged network from a redrawn one without comparing entities.
@@ -342,7 +354,7 @@ export class RouteLayer {
       scaleByDistance: new C.NearFarScalar(1000, 1, LABEL_FAR_METRES, .5)}, position};
   }
   draw() {
-    this.clear();
+    this.clear({preservePrimitive:Boolean(this.network)});
     if (!this.network) return;
     const C = this.C;
     const links = (this.network.links ?? []).filter(link => this.placed.has(link.from) && this.placed.has(link.to));
@@ -401,8 +413,12 @@ export class RouteLayer {
     if (instances.length) {
       this.primitive = this.scene.primitives.add(new C.Primitive({geometryInstances: instances, asynchronous: false,
         appearance: new C.PerInstanceColorAppearance({flat: true, translucent: true, closed: false})}));
-      this.primitive.show = this.visible;
+      this.primitive.show = this.visible && !this.previousPrimitive;
       this.primitive.aerodtRoute = true;
+      this.scene.requestRender?.();
+    } else if(this.previousPrimitive) {
+      this.scene.primitives.remove(this.previousPrimitive);
+      this.previousPrimitive=null;
     }
     this.restyle();
     this.drawHeightPreview();
@@ -640,7 +656,8 @@ export class RouteLayer {
   setVisible(visible) {
     this.visible = Boolean(visible);
     for (const entity of this.owned) entity.show = this.visible;
-    if (this.primitive) this.primitive.show = this.visible;
+    if (this.primitive) this.primitive.show = this.visible && !this.previousPrimitive;
+    if (this.previousPrimitive) this.previousPrimitive.show = this.visible;
   }
   destroy() {this.clear(); this.network = null; this.scene.postRender?.removeEventListener?.(this.onRendered);}
 }

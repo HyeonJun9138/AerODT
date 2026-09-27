@@ -56,6 +56,55 @@ test('superseded ground resolution does not clear and redraw the arriving networ
  const old=layer.show(network);await layer.show(network);release();await old;
  assert.equal(draws,1);assert.equal(layer.markers.size,nodes.length);
 });
+test('a refreshed corridor keeps the previous geometry until the replacement is ready',async()=>{
+ const {layer,scene}=setup();
+ let renderRequests=0;scene.requestRender=()=>{renderRequests++;};
+ const network={nodes,links:[links[1]]};
+ await layer.show(network);
+ renderRequests=0;
+ const previous=layer.primitive;
+ layer.C={...C,Primitive:class extends Primitive {constructor(options){super(options);this.ready=false;}}};
+ await layer.refresh();
+ const replacement=layer.primitive;
+ assert.notEqual(replacement,previous);
+ assert.equal(scene.primitives.values.includes(previous),true,'the rendered corridor stays in the scene');
+ assert.equal(previous.show,true);
+ assert.equal(replacement.show,false,'the incomplete geometry must not replace it early');
+ assert.equal(renderRequests,1,'a demand-rendered scene must prepare the hidden replacement');
+ layer.onRendered();
+ assert.equal(previous.show,true,'an incomplete replacement cannot produce a blank frame');
+ replacement.ready=true;
+ layer.onRendered();
+ assert.deepEqual(scene.primitives.values,[replacement]);
+ assert.equal(replacement.show,true);
+ assert.equal(renderRequests,2,'the newly revealed corridor needs a visible frame');
+});
+test('a superseded corridor refresh and clear release both old and pending primitives',async()=>{
+ const {layer,scene}=setup();
+ await layer.show({nodes,links:[links[1]]});
+ const previous=layer.primitive;
+ layer.C={...C,Primitive:class extends Primitive {constructor(options){super(options);this.ready=false;}}};
+ await layer.refresh();
+ const firstPending=layer.primitive;
+ await layer.refresh();
+ assert.equal(scene.primitives.values.includes(previous),true);
+ assert.equal(scene.primitives.values.includes(firstPending),false,'superseded GPU geometry is released');
+ layer.setVisible(false);
+ assert.equal(previous.show,false);
+ layer.setVisible(true);
+ assert.equal(previous.show,true);
+ assert.equal(layer.primitive.show,false,'the new incomplete primitive stays hidden');
+ layer.clear();
+ assert.deepEqual(scene.primitives.values,[]);
+});
+test('removing the last corridor does not retain its old geometry',async()=>{
+ const {layer,scene}=setup();
+ await layer.show({nodes,links:[links[1]]});
+ assert.equal(scene.primitives.values.length,1);
+ await layer.show({nodes:[],links:[]});
+ assert.deepEqual(scene.primitives.values,[]);
+ assert.equal(layer.previousPrimitive,null);
+});
 const fatos = [{id: 'fato:vp-1:F1', kind: 'fato', name: '여의도 F1', vertiport: 'vp-1', fato: 'F1', role: 'takeoff', latitude: 37.52, longitude: 126.93, platform_height_m: 2, hover_m: 30}];
 const links = [
   {id: 'rl-1', name: '여의도 F1 → 진입', from: 'fato:vp-1:F1', to: 'rn-a', segment: 'C', width_m: null},
