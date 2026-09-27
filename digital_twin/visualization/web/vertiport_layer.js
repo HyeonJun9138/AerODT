@@ -1009,6 +1009,12 @@ export class VertiportLayer {
     // merely to retrieve one scalar height.
     return record && ground ? ground.top+Math.max(0,Number(record.layout.platform?.height_m)||0) : null;
   }
+  // Only a change to this deck can invalidate a selected aircraft's converted
+  // track. A new placement changes the version; a later terrain sample changes
+  // the top without starting another placement.
+  surfaceVersion(id) {
+    return `${this.versions.get(id) ?? 0}:${this.deckTop(id) ?? 'unplaced'}`;
+  }
   // Where the cabinet a charging connection names stands, for the cable that
   // leaves it: its centre, the height of its cable track (mid-height, in the
   // displayed deck's frame), its footprint side and the heading it is turned

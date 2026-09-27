@@ -800,6 +800,25 @@ test('a pending location disappears immediately on deletion and never becomes a 
   assert.equal(layer.placements.size, 0);
 });
 
+test('a track surface version follows this deck placement and measured height', async () => {
+  const entities = new Entities();
+  let height = 40;
+  const layer = new VertiportLayer(C, viewerWith(entities), layerOptions({
+    groundHeights: async points => points.map(() => height),
+  }));
+  const missing = layer.surfaceVersion(record.id);
+  await layer.show([record]);
+  const first = layer.surfaceVersion(record.id);
+  assert.notEqual(first, missing);
+  assert.ok(first.endsWith(String(layer.deckTop(record.id))));
+  layer.versions.set('another-deck', 1);
+  assert.equal(layer.surfaceVersion(record.id), first, 'another deck cannot invalidate this track');
+  height = 42;
+  await layer.refresh();
+  assert.notEqual(layer.surfaceVersion(record.id), first, 'a later terrain sample changes this deck stamp');
+  layer.destroy();
+});
+
 test('the cabinet a charging connection names is answered where the cabinet model stands, at its cable track height', async () => {
   const entities = new Entities();
   const layer = new VertiportLayer(C, viewerWith(entities), layerOptions({groundHeights: async points => points.map(() => 40)}));

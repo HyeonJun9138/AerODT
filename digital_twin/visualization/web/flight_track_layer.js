@@ -16,9 +16,9 @@ const MAXIMUM_POINTS = 900;
 export class FlightTrackLayer {
   constructor(C, viewer, {load, onSummary = () => {}, maximumPoints = MAXIMUM_POINTS,
       supports = entity => entity?.kind === 'uam', anchor = () => null,
-      surfaceOffset = () => 0,
+      surfaceOffset = () => 0, surfaceRevision = () => 0,
       now = () => globalThis.performance?.now?.() ?? Date.now()} = {}) {
-    Object.assign(this, {C, viewer, load, onSummary, maximumPoints, supports, anchor, surfaceOffset, now});
+    Object.assign(this, {C, viewer, load, onSummary, maximumPoints, supports, anchor, surfaceOffset, surfaceRevision, now});
     this.polylines = viewer.scene.primitives.add(new C.PolylineCollection());
     // A dirty polyline can rebuild its collection's buffers. Keep the moving
     // two-vertex tip separate from the (up to 900 vertex) recorded history.
@@ -64,9 +64,11 @@ export class FlightTrackLayer {
       return this.C.Cartesian3.fromDegrees(longitude, latitude, displayAltitude);
     };
     // The twin answers with the whole track each time. Sampled indices remain
-    // stable while the thinning stride and deck references are unchanged, so
+    // stable while the thinning stride, deck references and measured deck
+    // placement are unchanged, so
     // reuse their converted prefix and convert only new sampled points.
-    const signature = JSON.stringify(surfaces);
+    const surfaceVersion = surfaces.length ? this.surfaceRevision(surfaces) : null;
+    const signature = JSON.stringify([surfaces, surfaceVersion]);
     const kept = this.converted?.signature === signature && this.converted.step === step ? this.converted : null;
     const sampledRaw = [];
     const sampleCount = Math.ceil(points.length / step);
@@ -91,7 +93,8 @@ export class FlightTrackLayer {
       result.push(world(point));
       sampledRaw.push([longitude, latitude, altitude]);
     }
-    this.converted = {signature, step, raw: sampledRaw, world: result.slice()};
+    this.converted = {signature, step, raw: sampledRaw, world: result.slice(),
+      surfaceRevision: surfaceVersion, surfaces};
     // The last point is the aircraft's own: keep it whatever the thinning did.
     const last = points[points.length - 1];
     if (step > 1 && Array.isArray(last) && last.slice(0, 3).every(Number.isFinite)) {
@@ -216,8 +219,10 @@ export class FlightTrackLayer {
     let moved = false;
     if (this.track) {
       const count = this.visibleCount(this.track);
-      if (count !== this.displayedCount &&
-          (count < this.displayedCount || this.now() - this.historyAt >= HISTORY_INTERVAL_MS)) {
+      const deckChanged = Boolean(this.line && this.converted?.surfaces.length &&
+        this.converted.surfaceRevision !== this.surfaceRevision(this.converted.surfaces));
+      if ((count !== this.displayedCount || deckChanged) &&
+          (deckChanged || count < this.displayedCount || this.now() - this.historyAt >= HISTORY_INTERVAL_MS)) {
         moved = true;
         this.onSummary(this.draw(this.track, count) ? this.summaryOf(this.track) : null);
       }

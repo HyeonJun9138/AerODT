@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FlightTrackLayer} from '../../../../digital_twin/visualization/web/flight_track_layer.js';
 
-function fixture({maximumPoints=900}={}){
+function fixture({maximumPoints=900,surfaceRevision=()=>0,surfaceOffset=null,load=async()=>null}={}){
  const converted=[];
  const offsets=[];
  const C={
@@ -16,7 +16,8 @@ function fixture({maximumPoints=900}={}){
   Material:{fromType:()=>({})},
  };
  const viewer={scene:{primitives:{add:p=>p,remove:()=>true},requestRender(){}}};
- const layer=new FlightTrackLayer(C,viewer,{load:async()=>null,maximumPoints,surfaceOffset:(reference,cartographic)=>{offsets.push(reference.vertiport_id);return reference.altitude_m*.001;}});
+ const layer=new FlightTrackLayer(C,viewer,{load,maximumPoints,surfaceRevision,
+  surfaceOffset:surfaceOffset??((reference,cartographic)=>{offsets.push(reference.vertiport_id);return reference.altitude_m*.001;})});
  return {layer,converted,offsets};
 }
 const rows=(n,start=0)=>Array.from({length:n},(_,i)=>[127+(start+i)*1e-4,37.5+(start+i)*1e-4,300+(start+i),start+i]);
@@ -46,6 +47,39 @@ test('a changed point or surface reference converts the affected prefix afresh',
  assert.ok(Math.abs(again[40].alt-(341+.012))<1e-9,'the edited point was converted afresh: '+again[40].alt);
  f.layer.positions(rows(100),{origin:{vertiport_id:'VP1',altitude_m:13}});
  assert.equal(f.converted.length,260,'another reference is another conversion of every point');
+});
+
+test('a resolved deck height change redraws the selected track without a new server answer',async()=>{
+ let revision=0,lift=0;
+ const f=fixture({surfaceRevision:()=>revision,surfaceOffset:()=>lift,
+  load:async()=>({points:rows(4),surface_references:{origin:{vertiport_id:'VP1',altitude_m:12}}})});
+ await f.layer.show({entity_id:'scenario:UAM1',kind:'uam'});
+ const line=f.layer.line,first=line.positions;
+ assert.equal(first[0].alt,300);
+ lift=32;revision++;
+ assert.equal(f.layer.update(),true,'the terrain placement, not a fetch, invalidates the drawn height');
+ assert.equal(f.layer.line,line,'the existing line is updated rather than replaced');
+ assert.notEqual(line.positions,first);
+ assert.equal(line.positions[0].alt,332);
+ assert.equal(f.converted.length,8,'all cached coordinates that used the old deck are corrected');
+ assert.equal(f.layer.update(),false,'an unchanged deck does not dirty the line every frame');
+ assert.equal(f.converted.length,8);
+});
+
+test('a different vertiport settling does not invalidate the selected track',async()=>{
+ let own=0,other=0;
+ const f=fixture({surfaceRevision:references=>references.map(reference=>
+  reference.vertiport_id==='VP1'?own:other).join('|'),
+  load:async()=>({points:rows(4),surface_references:{origin:{vertiport_id:'VP1',altitude_m:12}}})});
+ await f.layer.show({entity_id:'scenario:UAM1',kind:'uam'});
+ const old=f.layer.line.positions;
+ other++;
+ assert.equal(f.layer.update(),false,'unrelated terrain loading must not dirty this line');
+ assert.equal(f.layer.line.positions,old);
+ assert.equal(f.converted.length,4);
+ own++;
+ assert.equal(f.layer.update(),true);
+ assert.equal(f.converted.length,8);
 });
 
 test('a thinned track keeps sampled prefix until its stride changes',()=>{

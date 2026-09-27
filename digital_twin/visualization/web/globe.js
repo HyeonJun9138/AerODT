@@ -227,6 +227,8 @@ export class LiveGlobe {
       // Historical samples use the same display-only deck registration as the
       // aircraft model, so the green line cannot appear below it near a deck.
       surfaceOffset:(reference,position)=>this.vertiportLayer?.surfaceOffset(reference,position)??0,
+      surfaceRevision:references=>references.map(reference=>
+        this.vertiportLayer?.surfaceVersion(reference.vertiport_id)??'unplaced').join('|'),
       // The flown line ends on the aircraft, the way the predicted one starts
       // on it: the twin's track always lags a few seconds, and without this the
       // line stops short and jumps forward each time it is asked again.
