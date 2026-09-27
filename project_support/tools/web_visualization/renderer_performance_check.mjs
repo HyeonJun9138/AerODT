@@ -16,6 +16,8 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import os from 'node:os';
+import {PERFORMANCE_LIMITS,PERFORMANCE_PRESETS,performanceProfile} from '../../../digital_twin/visualization/web/performance_profile.js';
+import {BUILDING_PROFILES,BUILDING_DISTANCES} from '../../../digital_twin/visualization/web/building_streaming.js';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 const DEFAULT_BROWSER='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
@@ -25,8 +27,8 @@ function options(argv){
   const out={url:'http://127.0.0.1:18766/?diagnostics',root:ROOT,baselineRoot:null,browser:DEFAULT_BROWSER,
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
     counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,
-    startupMs:60000,buildings:'retain',buildingProvider:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,viewport:{width:1600,height:900}};
-  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport']);
+    startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,viewport:{width:1600,height:900}};
+  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport','profile-file']);
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
     if(arg==='--dry-run'){out.dryRun=true;continue;}
@@ -41,6 +43,7 @@ function options(argv){
     else if(key==='variants')out.variants=value.split(',');
     else if(key==='baseline-root')out.baselineRoot=value;
     else if(key==='building-provider')out.buildingProvider=value;
+    else if(key==='profile-file')out.profileFile=value;
     else if(key==='viewport'){
       if(!/^\d+x\d+$/.test(value))throw new Error('Viewport must be WIDTHxHEIGHT');
       const [width,height]=value.split('x').map(Number);
@@ -62,8 +65,35 @@ function options(argv){
   for(const key of ['warmupMs','sampleMs','startupMs'])if(!Number.isFinite(out[key])||out[key]<1000||out[key]>120000)throw new Error(`${key} must be between 1,000 and 120,000`);
   for(const key of ['root','output','browser'])out[key]=path.resolve(out[key]);
   if(out.baselineRoot)out.baselineRoot=path.resolve(out.baselineRoot);
+  if(out.profileFile){if(!path.isAbsolute(out.profileFile))throw new Error('Profile file must be an absolute path');out.profileFile=path.resolve(out.profileFile);}
   if(out.baselineRoot===out.root)throw new Error('The original and modified source roots must be different');
   return out;
+}
+
+async function readRendererProfile(filePath){
+  if(!filePath)return {performance:{preset:'balanced'},buildings:null};
+  if(!path.isAbsolute(filePath))throw new Error('Profile file must be an absolute path');
+  let input;
+  try{input=JSON.parse(await readFile(filePath,'utf8'));}
+  catch(error){throw new Error(`Cannot read renderer profile: ${error.message}`);}
+  if(!input||typeof input!=='object'||Array.isArray(input)||!input.performance||!input.buildings)
+    throw new Error('Renderer profile must have performance and buildings objects');
+  const {performance,buildings}=input;
+  if(!performance||typeof performance!=='object'||Array.isArray(performance)||
+    !['custom',...Object.keys(PERFORMANCE_PRESETS)].includes(performance.preset))throw new Error('Invalid performance preset');
+  for(const [key,value] of Object.entries(performance)){
+    if(key==='preset')continue;
+    const limit=PERFORMANCE_LIMITS[key];
+    if(!limit||typeof value!=='number'||!Number.isFinite(value)||value<limit[0]||value>limit[1]||
+      Math.abs((value-limit[0])/limit[2]-Math.round((value-limit[0])/limit[2]))>1e-6)
+      throw new Error(`Invalid performance value: ${key}`);
+  }
+  if(!buildings||typeof buildings!=='object'||Array.isArray(buildings)||
+    !Object.hasOwn(BUILDING_PROFILES,buildings.quality)||
+    !(buildings.distance==='auto'||Object.hasOwn(BUILDING_DISTANCES,buildings.distance))||
+    Object.keys(buildings).some(key=>!['quality','distance'].includes(key)))throw new Error('Invalid building quality or distance');
+  if(Object.keys(input).some(key=>!['performance','buildings'].includes(key)))throw new Error('Unknown renderer profile field');
+  return {performance,buildings};
 }
 
 async function playwright(options){
@@ -86,7 +116,7 @@ function invalidRendererPhase(phase){
   if(!phase.frames)reasons.push('no_frames');
   if(!phase.frame?.samples)reasons.push('no_intervals');
   if(phase.invalidCameraFrames>0)reasons.push('unstable_camera');
-  if(phase.hiddenFrames>0)reasons.push('hidden_page');
+  if(phase.hiddenFrames>0||phase.hiddenDuringMeasurement)reasons.push('hidden_page');
   return reasons;
 }
 function markRendererFailure(trial,stage,error){
@@ -194,7 +224,7 @@ async function settingsSmoke(page,output){
 
 // Serialized into the inspected page by Playwright. No network calls belong in
 // this function: only application display methods and Cesium's local renderer.
-function installBrowserProbe({count,fixture,buildings,buildingProvider}){
+function installBrowserProbe({count,fixture,buildings,buildingProvider,profile}){
   const diagnostics=globalThis.aerodtDiagnostics,C=globalThis.Cesium,g=diagnostics.globe;
   const scene=g.entityScene,v=g.viewer;
   diagnostics.client.setPaused(true);
@@ -218,15 +248,18 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
   scene.ownSource?.('scenario');
   g.stopTracking();g.motion.cancel();v.camera.cancelFlight();
   const buildingSettings=fixture?.buildingSettings??{enabled:g.buildingsEnabled,provider:g.buildingProvider,appearance:structuredClone(g.buildingAppearance)};
-  g.setBuildingsProvider(buildingProvider??buildingSettings.provider);g.setBuildingAppearance(buildingSettings.appearance);
+  g.setBuildingsProvider(buildingProvider??buildingSettings.provider);
+  g.setBuildingAppearance({...buildingSettings.appearance,...profile.buildings});
   g.setBuildingsEnabled(buildings==='off'?false:buildingSettings.enabled);
   g.setEntityDisplay('uam',{all:true,models:true,labels:true});
   // Terrain, imagery, routes and vertiports remain. Building settings are copied
   // from the first original page unless an explicit isolated run disables them.
   g.viewer.camera.cancelFlight();
   const profileApplied=Boolean(g.setPerformanceOptions);
-  if(profileApplied)g.setPerformanceOptions({preset:'balanced'});
+  if(profileApplied)g.setPerformanceOptions(profile.performance);
   const started=performance.now();let sequence=0,phase=null,disposed=false;
+  const onVisibility=()=>{if(phase&&document.hidden)phase.hiddenDuringMeasurement=true;};
+  document.addEventListener('visibilitychange',onVisibility);
   const columns=Math.ceil(Math.sqrt(count)),spacing=55;
   const identities=Array.from({length:count},(_,i)=>`renderer-bench-${count}-${i}`);
   function entitiesAt(t){
@@ -387,7 +420,8 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
     fixture:{templates,centre,buildingSettings,fixtureKind},
     info:{count,fixtureKind,sourceTemplateCount:templates.length,sourceAssets:[...new Set(templates.map(e=>e.visual_asset_id))],
       fixtureEpoch:epoch,centre,profileApplied,profile:g.performanceOptions??null,cesiumVersion:C.VERSION,
-      viewport:{width:v.canvas.clientWidth,height:v.canvas.clientHeight},renderer,vendor,
+      viewport:{width:v.canvas.clientWidth,height:v.canvas.clientHeight},viewerTargetFrameRate:v.targetFrameRate??null,
+      renderer,vendor,
       buildingsEnabled:g.buildingsEnabled,buildingProvider:g.buildingProvider,buildingAppearance:g.buildingAppearance,
       terrainSource:g.activeTerrainSource??null,visibility:document.visibilityState,initialCamera:cameraPose()},
     counts,cameraPose,assertOverview,
@@ -395,7 +429,8 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
       if(phase)throw new Error('Finish the previous measurement phase first');
       if(name==='overview'){assertOverview();setOverview();}
       phase={name,start:performance.now(),previous:null,frames:0,intervals:[],cpu:{},max:{},last:null,observations:[],
-        scales:new Set(),probeCpuMs:0,movingFrames:0,hiddenFrames:0,framesWithInvalidFallback:0,framesWithInvalidPositions:0,
+        scales:new Set(),probeCpuMs:0,movingFrames:0,hiddenFrames:0,hiddenDuringMeasurement:document.hidden,
+        framesWithInvalidFallback:0,framesWithInvalidPositions:0,
         cameraStart:cameraPose(),cameraEnd:null,invalidCameraFrames:0,
         cameraRange:{minHeightM:Infinity,maxHeightM:-Infinity,minCentreDistanceM:Infinity,maxCentreDistanceM:-Infinity,maxOverviewDriftM:0},
         selectedId:index===null?null:identities[index%count],firstSelectedReadyMs:null,approachSettledMs:null};
@@ -404,7 +439,7 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
     },
     finish(){
       if(!phase)return null;
-      const value=phase;phase=null;const elapsedMs=performance.now()-value.start;
+      const value=phase;value.hiddenDuringMeasurement||=document.hidden;phase=null;const elapsedMs=performance.now()-value.start;
       const frame=summarize(value.intervals),cpu={};
       for(const [key,bucket] of Object.entries(value.cpu))cpu[key]={...summarize(bucket.samplesMs),calls:bucket.calls,totalMs:bucket.totalMs,
         maxMs:bucket.maxMs,msPerRenderedFrame:bucket.totalMs/Math.max(1,value.frames),msPerWallSecond:bucket.totalMs/(elapsedMs/1000)};
@@ -413,18 +448,19 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
         schedulingGapsOver250Ms:value.intervals.filter(n=>n>=250).length},cpu,max:value.max,last:value.last,
         selectedId:value.selectedId,firstSelectedReadyMs:value.firstSelectedReadyMs,approachSettledMs:value.approachSettledMs,
         cameraStart:value.cameraStart,cameraEnd:value.cameraEnd,cameraRange:value.cameraRange,invalidCameraFrames:value.invalidCameraFrames,
-        hiddenFrames:value.hiddenFrames,
+        hiddenFrames:value.hiddenFrames,hiddenDuringMeasurement:value.hiddenDuringMeasurement,
         framesWithInvalidFallback:value.framesWithInvalidFallback,framesWithInvalidPositions:value.framesWithInvalidPositions,
         movingFrames:value.movingFrames,resolutionScales:[...value.scales],probeCpuMs:value.probeCpuMs,observations:value.observations,
         renderingQuality:renderingQuality()};
     },
-    dispose(){disposed=true;clearInterval(injectionTimer);removePostRender();for(const restore of restores.reverse())restore();phase=null;}
+    dispose(){disposed=true;clearInterval(injectionTimer);removePostRender();document.removeEventListener('visibilitychange',onVisibility);for(const restore of restores.reverse())restore();phase=null;}
   };
   globalThis.rendererBenchmark=api;
   return {fixture:api.fixture,info:api.info};
 }
 
 async function run(options){
+  const requestedProfile=await readRendererProfile(options.profileFile);
   const {chromium}=await playwright(options);
   await access(options.browser,fsConstants.R_OK);
   await access(path.join(options.root,'digital_twin/visualization/web/globe.js'),fsConstants.R_OK);
@@ -432,13 +468,14 @@ async function run(options){
   if(options.dryRun){
     console.log(JSON.stringify({dryRun:true,browserExists:true,playwrightImported:true,stagedSourceExists:true,baselineSourceExists:options.variants.includes('original'),
       variants:options.variants,counts:options.counts,endpoint:safeUrl(options.url),headless:options.headless,
-      viewport:options.viewport,buildings:options.buildings,buildingProvider:options.buildingProvider,
+      viewport:options.viewport,buildings:options.buildings,buildingProvider:options.buildingProvider,profile:requestedProfile,
       estimatedSamplingSeconds:options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*4)/1000}));
     return;
   }
   const result={schemaVersion:2,createdAt:new Date().toISOString(),scope:'LOCAL isolated Edge renderer with browser-only synthetic display trajectories; NOT remote desktop FPS or authoritative flight validation',
     server:safeUrl(options.url),headless:options.headless,viewport:options.viewport,counts:options.counts,variants:options.variants,
     warmupMs:options.warmupMs,sampleMs:options.sampleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
+    requestedProfile,
     startupGate:'Loading veil hidden in leaving phase, ENTRY.fly started and finished without abort, and no scene transition before fixture installation; overview pose checked after warmup and on every sampled frame.',
     sourceMethod:'Existing scenario entities when available, otherwise authored UAM flight-model catalog entries; explicitly synthetic local ECEF trajectories injected at 10 Hz with a new display epoch',
     backendWritesSent:0,host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model??null,logicalCpus:os.cpus().length},
@@ -507,8 +544,15 @@ async function run(options){
         await page.evaluate(()=>globalThis.aerodtDiagnostics.client.setPaused(true));
         // Let already-posted worker messages drain before the local epoch is installed.
         await page.waitForTimeout(250);
-        const installed=await page.evaluate(installBrowserProbe,{count,fixture,buildings:options.buildings,buildingProvider:options.buildingProvider});
-        fixture??=installed.fixture;current.environment=installed.info;
+        const installed=await page.evaluate(installBrowserProbe,{count,fixture,buildings:options.buildings,
+          buildingProvider:options.buildingProvider,profile:requestedProfile});
+        fixture??=installed.fixture;current.environment={...installed.info,requestedProfile,
+          appliedProfile:{performance:installed.info.profile,buildings:{quality:installed.info.buildingAppearance.quality,
+            distance:installed.info.buildingAppearance.distance},targetFrameRate:installed.info.viewerTargetFrameRate}};
+        const expected=performanceProfile(requestedProfile.performance);
+        if(!installed.info.profileApplied||Object.keys(expected).some(key=>installed.info.profile?.[key]!==expected[key])||
+          (requestedProfile.buildings&&Object.entries(requestedProfile.buildings).some(([key,value])=>installed.info.buildingAppearance?.[key]!==value)))
+          throw new Error('Requested renderer profile was not applied');
         current.stage='warmup';
         console.log(JSON.stringify({event:'warmup',variant,count,milliseconds:options.warmupMs}));
         await page.waitForTimeout(options.warmupMs);
@@ -551,10 +595,10 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}

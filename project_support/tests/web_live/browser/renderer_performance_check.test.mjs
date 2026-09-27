@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -88,6 +91,8 @@ test('renderer phase validity reports each reason in a stable order',()=>{
  assert.deepEqual(invalidRendererPhase({...valid,frames:0,frame:{samples:0},invalidCameraFrames:2,hiddenFrames:1}),
    ['no_frames','no_intervals','unstable_camera','hidden_page']);
  assert.deepEqual(invalidRendererPhase({...valid,frames:1,frame:{samples:0}}),['no_intervals']);
+ assert.deepEqual(invalidRendererPhase({...valid,hiddenDuringMeasurement:true}),['hidden_page'],
+   'a hidden interval without a render callback must not pass');
 });
 
 test('renderer failure preserves the stage and invalidates a trial',()=>{
@@ -108,4 +113,23 @@ test('renderer probe accepts an operator viewport and rejects malformed dimensio
  assert.deepEqual(rendererOptions([...args,'--viewport','3440x1384']).viewport,{width:3440,height:1384});
  for(const size of ['0x900','3440x0','9000x900','3440x1384x2','NaNx900'])
   assert.throws(()=>rendererOptions([...args,'--viewport',size]),/Viewport/);
+});
+
+test('explicit operator profile is validated rather than silently replaced by balanced',async()=>{
+ const directory=await mkdtemp(path.join(os.tmpdir(),'renderer-profile-'));
+ try{
+   const file=path.join(directory,'operator.json');
+   const profile={performance:{preset:'custom',targetFps:30},buildings:{quality:'wide',distance:'metro'}};
+   await writeFile(file,JSON.stringify(profile));
+   assert.equal(rendererOptions(['--variants','modified','--profile-file',file]).profileFile,file);
+   assert.deepEqual(await readRendererProfile(file),profile);
+   assert.equal((await readRendererProfile(null)).performance.preset,'balanced');
+   for(const invalid of ['{',JSON.stringify({...profile,performance:{preset:'custom',targetFps:'30'}}),
+     JSON.stringify({...profile,buildings:{quality:'unknown',distance:'metro'}}),
+     JSON.stringify({...profile,buildings:{quality:'wide',distance:'unknown'}})]){
+     await writeFile(file,invalid);
+     await assert.rejects(readRendererProfile(file));
+   }
+   await assert.rejects(readRendererProfile(path.join(directory,'missing.json')));
+ }finally{await rm(directory,{recursive:true,force:true});}
 });
