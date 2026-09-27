@@ -99,24 +99,30 @@ function rendererStartupReady(){
 
 async function enterRendererUam(page,{timeoutMs=60000}={}){
   const started=Date.now(),deadline=started+timeoutMs;
+  const fail=(stage,message)=>Object.assign(new Error(`${stage}: ${message}`),{stage});
   while(Date.now()<deadline){
-    if(await page.evaluate(rendererStartupReady))return {selected:false,waitMs:Date.now()-started};
     const choice=await page.evaluate(()=>{
       const dialog=document.getElementById('welcome');
       if(!dialog?.open)return {open:false};
       const button=dialog.querySelector('[data-domain-choice="uam"]');
       return {open:true,phase:dialog.dataset.phase,buttonPresent:Boolean(button),buttonDisabled:Boolean(button?.disabled)};
     });
-    if(choice.open&&choice.phase==='ready'){
-      if(!choice.buttonPresent||choice.buttonDisabled)throw new Error('domain.choice: UAM button is missing or disabled');
-      await page.click('[data-domain-choice="uam"]');
-      await page.waitForFunction(()=>!document.getElementById('welcome')?.open,null,{timeout:Math.max(1,deadline-Date.now())});
-      await page.waitForFunction(rendererStartupReady,null,{timeout:Math.max(1,deadline-Date.now())});
-      return {selected:true,waitMs:Date.now()-started};
+    if(choice.open){
+      if(!choice.buttonPresent||choice.buttonDisabled)throw fail('domain_choice','UAM button is missing or disabled');
+      if(choice.phase==='ready'){
+        try{
+          await page.click('[data-domain-choice="uam"]');
+          await page.waitForFunction(()=>!document.getElementById('welcome')?.open,null,{timeout:Math.max(1,deadline-Date.now())});
+        }catch(error){throw fail('domain_choice',`UAM selection did not close: ${error.message}`);}
+        try{await page.waitForFunction(rendererStartupReady,null,{timeout:Math.max(1,deadline-Date.now())});}
+        catch(error){throw fail('entry',`UAM entry did not complete: ${error.message}`);}
+        return {selected:true,waitMs:Date.now()-started};
+      }
     }
+    else if(await page.evaluate(rendererStartupReady))return {selected:false,waitMs:Date.now()-started};
     await new Promise(resolve=>setTimeout(resolve,100));
   }
-  throw new Error('domain.choice: timed out waiting for UAM choice or completed entry');
+  throw fail('domain_choice','timed out waiting for UAM choice or completed entry');
 }
 
 async function settingsSmoke(page,output){

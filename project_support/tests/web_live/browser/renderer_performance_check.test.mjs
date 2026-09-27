@@ -32,7 +32,7 @@ test('building-provider override is opt-in and constrained to real browser provi
   assert.throws(()=>rendererOptions([...args,'--building-provider','unknown']),/Unknown building provider/);
 });
 
-function entryPage({appearAfter=0,button=true,disabled=false,ready=false}={}){
+function entryPage({appearAfter=0,button=true,disabled=false,ready=false,closeOnClick=true,readyOnClick=true}={}){
  const calls=[];let inspections=0;
  const dialog={open:false,dataset:{phase:'ready'},querySelector:selector=>{
    assert.equal(selector,'[data-domain-choice="uam"]');return button?{disabled}:null;
@@ -43,8 +43,8 @@ function entryPage({appearAfter=0,button=true,disabled=false,ready=false}={}){
  const run=fn=>runInNewContext(`(${fn.toString()})()`,{document,aerodtDiagnostics:{client:{},globe}});
  return {calls,dialog,page:{
    evaluate:async fn=>{if(!ready&&inspections++>=appearAfter)dialog.open=true;return run(fn);},
-   click:async selector=>{assert.equal(selector,'[data-domain-choice="uam"]');calls.push('uam');dialog.open=false;loading.hidden=true;ready=true;},
-   waitForFunction:async fn=>{assert.equal(run(fn),true);calls.push('wait');}
+   click:async selector=>{assert.equal(selector,'[data-domain-choice="uam"]');calls.push('uam');dialog.open=!closeOnClick;loading.hidden=readyOnClick;ready=readyOnClick;},
+   waitForFunction:async fn=>{calls.push('wait');if(!run(fn))throw new Error('Timeout');}
  }};
 }
 
@@ -68,6 +68,20 @@ test('renderer benchmark does not click when an earlier screen is already ready'
  assert.equal((await enterRendererUam(page,{timeoutMs:1000})).selected,false);
  assert.deepEqual(calls,[]);
 });
+
+test('an open choice takes precedence over an otherwise ready renderer',async()=>{
+ const {page,dialog,calls}=entryPage({ready:true});dialog.open=true;
+ assert.equal((await enterRendererUam(page,{timeoutMs:1000})).selected,true);
+ assert.deepEqual(calls,['uam','wait','wait']);
+});
+
+test('renderer benchmark identifies choice-close and entry timeouts separately',async()=>{
+ const blocked=entryPage({closeOnClick:false});
+ await assert.rejects(enterRendererUam(blocked.page,{timeoutMs:1000}),error=>error.stage==='domain_choice');
+ const entry=entryPage({readyOnClick:false});
+ await assert.rejects(enterRendererUam(entry.page,{timeoutMs:1000}),error=>error.stage==='entry');
+});
+
 
 test('renderer probe accepts an operator viewport and rejects malformed dimensions',()=>{
  const args=['--variants','modified'];
