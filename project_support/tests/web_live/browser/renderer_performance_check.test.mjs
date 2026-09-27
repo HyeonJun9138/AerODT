@@ -94,6 +94,15 @@ test('a stalled UAM setup is an entry failure even while its choice dialog remai
  await assert.rejects(enterRendererUam(entry.page,{timeoutMs:1000}),error=>error.stage==='entry');
 });
 
+test('a startup script error is reported as startup failure rather than a missing UAM choice',async()=>{
+ const {page}=entryPage({appearAfter:Infinity});
+ await assert.rejects(
+   enterRendererUam(page,{timeoutMs:120,startupErrors:()=>['SyntaxError: module could not parse']}),
+   error=>error.stage==='startup'&&/SyntaxError/.test(error.message));
+ await assert.rejects(enterRendererUam(page,{timeoutMs:120}),error=>error.stage==='domain_choice',
+   'without browser errors the stalled choice keeps its original diagnosis');
+});
+
 test('renderer phase validity reports each reason in a stable order',()=>{
  const valid={frames:5,frame:{samples:4},invalidCameraFrames:0,hiddenFrames:0};
  assert.deepEqual(invalidRendererPhase(valid),[]);

@@ -234,7 +234,7 @@ function rendererStartupReady(){
     &&g.entryActive===false&&!g.transitioning&&!globalThis.document.hidden);
 }
 
-async function enterRendererUam(page,{timeoutMs=60000}={}){
+async function enterRendererUam(page,{timeoutMs=60000,startupErrors=()=>[]}={}){
   const started=Date.now(),deadline=started+timeoutMs;
   const fail=(stage,message)=>Object.assign(new Error(`${stage}: ${message}`),{stage});
   while(Date.now()<deadline){
@@ -260,6 +260,8 @@ async function enterRendererUam(page,{timeoutMs=60000}={}){
     else if(await page.evaluate(rendererStartupReady))return {selected:false,waitMs:Date.now()-started};
     await new Promise(resolve=>setTimeout(resolve,100));
   }
+  const errors=startupErrors();
+  if(errors.length)throw fail('startup',`UAM choice did not appear after a browser error: ${errors[0]}`);
   throw fail('domain_choice','timed out waiting for UAM choice or completed entry');
 }
 
@@ -660,6 +662,8 @@ async function run(options){
     if(profiler){await profiler.send('Profiler.enable');await profiler.send('Profiler.setSamplingInterval',{interval:1000});}
     page.on('pageerror',error=>{if(current&&current.pageErrors.length<20)current.pageErrors.push({name:error.name,message:safeMessage(error.message),
       stack:String(error.stack??'').split('\n').slice(0,12).map(safeMessage)});});
+    page.on('console',message=>{if(current&&message.type()==='error'&&current.consoleErrors.length<20)
+      current.consoleErrors.push(safeMessage(message.text()));});
     page.on('requestfailed',request=>{if(current){current.network.failed++;if(current.network.failurePaths.length<12)current.network.failurePaths.push(safeUrl(request.url()));}});
     await context.route('**/*',async route=>{
       const request=route.request(),method=request.method(),url=new URL(request.url());
@@ -698,12 +702,13 @@ async function run(options){
     });
     for(const count of options.counts)for(variant of options.variants){
       await page.goto('about:blank');
-      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0,shimmedTrackingWorkers:0},sourceModules:{},missingSourceModules:[],phases:[]};
+      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],consoleErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0,shimmedTrackingWorkers:0},sourceModules:{},missingSourceModules:[],phases:[]};
       result.trials.push(current);console.log(JSON.stringify({event:'start',variant,count}));
       try{
         await page.goto(options.url,{waitUntil:'domcontentloaded',timeout:options.startupMs});
         current.stage='domain_choice';
-        current.domainChoice=await enterRendererUam(page,{timeoutMs:options.startupMs});
+        current.domainChoice=await enterRendererUam(page,{timeoutMs:options.startupMs,startupErrors:()=>[
+          ...current.pageErrors.map(error=>error.message),...current.consoleErrors,...current.missingSourceModules.map(path=>`Missing source module ${path}`)]});
         current.stage='entry';
         current.startup=await page.evaluate(()=>{
           const g=aerodtDiagnostics.globe,loading=document.getElementById('loading');
