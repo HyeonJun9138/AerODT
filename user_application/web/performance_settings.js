@@ -48,8 +48,9 @@ export function performanceSettings({document,storage,profile,limits,apply=()=>{
   update();
   return {row,select,frameSelect,controls,status,get value(){return {...value};},attach(next){apply=next;apply({...value});},
     report(stats){
-      const fps=Number(stats?.fps),p95=Number(stats?.p95Ms);
-      status.textContent=Number.isFinite(fps)&&fps>0?`현재 ${Math.round(fps)} FPS · 지연 95% ${Math.round(p95||0)} ms`+
+      const fps=Number(stats?.fps);
+      const p95=typeof stats?.p95Ms==='number'&&Number.isFinite(stats.p95Ms)&&stats.p95Ms>=0?`${Math.round(stats.p95Ms)} ms`:'—';
+      status.textContent=Number.isFinite(fps)&&fps>0?`현재 ${Math.round(fps)} FPS · 프레임 간격 p95 ${p95}`+
         (Number.isFinite(stats.models)?` · 상세 모델 ${stats.models}개`:'')+
         (Number.isFinite(stats?.environment?.range)?` · 건물 반경 ${(stats.environment.range/1000).toFixed(1)} km`:''):'프레임 측정 대기';
     }};

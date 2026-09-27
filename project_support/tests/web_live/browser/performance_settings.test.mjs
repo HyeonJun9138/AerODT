@@ -41,6 +41,17 @@ test('blocked or malformed storage does not prevent controls or metrics',()=>{
   ui.report({fps:59.5,p95Ms:21.2,models:12});assert.match(ui.status.textContent,/60 FPS/);assert.match(ui.status.textContent,/12개/);
   const malformed=performanceSettings({...args,storage:{getItem:()=>'{not json'}});assert.equal(malformed.value.preset,'balanced');
 });
+test('performance readout calls p95 a frame interval and never invents a missing measurement',()=>{
+  const ui=performanceSettings({...args,storage:{getItem:()=>null,setItem(){}}});
+  ui.report({fps:60,p95Ms:24});
+  assert.match(ui.status.textContent,/프레임 간격 p95 24 ms/);
+  assert.doesNotMatch(ui.status.textContent,/지연 95%/);
+  ui.report({fps:60});
+  assert.match(ui.status.textContent,/프레임 간격 p95 —/);
+  assert.doesNotMatch(ui.status.textContent,/0 ms/);
+  ui.report({fps:60,p95Ms:NaN});
+  assert.match(ui.status.textContent,/프레임 간격 p95 —/);
+});
 test('globe applies budgets to display layers only and getter diagnostics remain readable',()=>{
   const got={},g=Object.create(LiveGlobe.prototype);
   g.viewer={targetFrameRate:0,scene:{globe:{},fog:{},requestRender(){got.render=true}}};
