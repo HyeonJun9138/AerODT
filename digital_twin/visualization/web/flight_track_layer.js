@@ -134,10 +134,18 @@ export class FlightTrackLayer {
     this.historyAt = this.now();
     const positions = this.positions(track?.points?.slice(0, count), track?.surface_references);
     if (!positions) {this.remove(); return false;}
-    this.drawn = positions;
-    if (this.line) this.line.positions = positions;
-    else this.line = this.polylines.add({positions, width: 2.5, material: this.material()});
-    this.updateTip(true);
+    // The server can return the same history on every poll. Cesium dirties and
+    // re-wraps a Polyline on every positions assignment, even if every point
+    // stayed put. Keep the existing GPU buffer and tip origin in that case.
+    const unchanged = Boolean(this.line && this.drawn?.length === positions.length &&
+      positions.every((point, index) => point === this.drawn[index] ||
+        this.C.Cartesian3.equals?.(point, this.drawn[index])));
+    if (!unchanged) {
+      this.drawn = positions;
+      if (this.line) this.line.positions = positions;
+      else this.line = this.polylines.add({positions, width: 2.5, material: this.material()});
+    }
+    this.updateTip(!unchanged);
     return true;
   }
 

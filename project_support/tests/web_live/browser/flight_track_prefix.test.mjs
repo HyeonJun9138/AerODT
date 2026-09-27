@@ -10,7 +10,8 @@ function fixture({maximumPoints=900,surfaceRevision=()=>0,surfaceOffset=null,loa
  const offsets=[];
  const C={
   PolylineCollection:class{constructor(){this.items=[];}add(p){this.items.push(p);return p;}remove(){return true;}},
-  Cartesian3:{fromDegrees:(lon,lat,alt)=>{const p={lon,lat,alt};converted.push(p);return p;}},
+  Cartesian3:{fromDegrees:(lon,lat,alt)=>{const p={lon,lat,alt};converted.push(p);return p;},
+    equals:(a,b)=>a?.lon===b?.lon&&a?.lat===b?.lat&&a?.alt===b?.alt},
   Cartographic:{fromDegrees:(lon,lat,alt)=>({longitude:lon,latitude:lat,height:alt})},
   Color:{fromCssColorString:()=>({withAlpha(){return {};}}),BLACK:{withAlpha(){return {};}}},
   Material:{fromType:()=>({})},
@@ -34,6 +35,44 @@ test('a longer answer with the same beginning converts only what was added',()=>
  for(let i=0;i<500;i++)assert.equal(second[i],first[i],'the same Cartesian objects as before');
  assert.equal(f.offsets.length,520,'one surface correction per point per reference, as before');
  assert.notEqual(second,first,'a new array each time');
+});
+
+test('an unchanged fetched trail does not rewrite Cesium positions, but a new tail does',async()=>{
+  let points=rows(500);
+  const f=fixture({load:async()=>({points})});
+  const selected={entity_id:'scenario:UAM1',kind:'uam'};
+  await f.layer.show(selected,{force:true});
+  const line=f.layer.line,first=line.positions;
+  let writes=0,current=first;
+  Object.defineProperty(line,'positions',{
+    get:()=>current,
+    set:value=>{writes++;current=value;},
+  });
+  points=rows(500);
+  await f.layer.show(selected,{force:true});
+  assert.equal(writes,0,'an identical server answer must not dirty Cesium Polyline buffers');
+  assert.equal(line.positions,first,'the already drawn history stays in place');
+  points=rows(501);
+  await f.layer.show(selected,{force:true});
+  assert.equal(writes,1,'an actual new point still extends the history');
+  assert.equal(line.positions.length,501);
+  f.layer.destroy();
+});
+
+test('an unchanged thinned trail also retains its Cesium polyline',async()=>{
+  const points=rows(600);
+  const f=fixture({maximumPoints:50,load:async()=>({points})});
+  const selected={entity_id:'scenario:UAM1',kind:'uam'};
+  await f.layer.show(selected,{force:true});
+  const line=f.layer.line,first=line.positions;
+  let writes=0;
+  Object.defineProperty(line,'positions',{
+    get:()=>first,
+    set:()=>{writes++;},
+  });
+  await f.layer.show(selected,{force:true});
+  assert.equal(writes,0,'the separately converted true endpoint is not a visual change');
+  f.layer.destroy();
 });
 
 test('a full 900-point moving trail reuses the overlapping coordinates after its oldest point expires',()=>{
