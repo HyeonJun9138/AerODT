@@ -27,13 +27,15 @@ function options(argv){
   const out={url:'http://127.0.0.1:18766/?diagnostics',root:ROOT,baselineRoot:null,browser:DEFAULT_BROWSER,
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
     counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,
-    startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,viewport:{width:1600,height:900}};
+    startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
+    visualCapture:false,viewport:{width:1600,height:900}};
   const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport','profile-file']);
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
     if(arg==='--dry-run'){out.dryRun=true;continue;}
     if(arg==='--ui-smoke'){out.uiSmoke=true;continue;}
     if(arg==='--cpu-profile'){out.cpuProfile=true;continue;}
+    if(arg==='--visual-capture'){out.visualCapture=true;continue;}
     if(arg==='--headed'){out.headless=false;continue;}
     if(arg==='--help'||arg==='-h'){out.help=true;continue;}
     const key=arg.startsWith('--')?arg.slice(2):'';
@@ -70,6 +72,14 @@ function options(argv){
   return out;
 }
 
+function rendererCaptureMode(options){
+  return {visualCapture:Boolean(options.visualCapture),performanceComparable:!options.visualCapture};
+}
+function blockRendererWebSocket(route,trial){
+  if(trial)trial.network.blockedWebSockets++;
+  route.close();
+}
+
 async function readRendererProfile(filePath){
   if(!filePath)return {performance:{preset:'balanced'},buildings:null};
   if(!path.isAbsolute(filePath))throw new Error('Profile file must be an absolute path');
@@ -84,7 +94,7 @@ async function readRendererProfile(filePath){
   for(const [key,value] of Object.entries(performance)){
     if(key==='preset')continue;
     const limit=PERFORMANCE_LIMITS[key];
-    if(!limit||typeof value!=='number'||!Number.isFinite(value)||value<limit[0]||value>limit[1]||
+    if(!Object.hasOwn(PERFORMANCE_LIMITS,key)||typeof value!=='number'||!Number.isFinite(value)||value<limit[0]||value>limit[1]||
       Math.abs((value-limit[0])/limit[2]-Math.round((value-limit[0])/limit[2]))>1e-6)
       throw new Error(`Invalid performance value: ${key}`);
   }
@@ -396,6 +406,12 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
       if(!g.approach&&g.tracking&&phase.approachSettledMs===null)phase.approachSettledMs=now-phase.start;
     }
     const pose=cameraPose();phase.cameraEnd=pose;
+    if(phase.name==='yaw_city'){
+      const yaw=globalThis.rendererBenchmarkYaw;
+      if(!yaw?.validatePose(pose))phase.invalidCameraFrames++;
+      phase.yawExpectedDeg=yaw?.lastAppliedDegrees??null;
+      phase.yawActualDeg=yaw?Math.atan2(Math.sin(pose.heading-yaw.heading),Math.cos(pose.heading-yaw.heading))*180/Math.PI:null;
+    }
     phase.cameraRange.minHeightM=Math.min(phase.cameraRange.minHeightM,pose.heightM);
     phase.cameraRange.maxHeightM=Math.max(phase.cameraRange.maxHeightM,pose.heightM);
     phase.cameraRange.minCentreDistanceM=Math.min(phase.cameraRange.minCentreDistanceM,pose.centreDistanceM);
@@ -448,6 +464,7 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
         schedulingGapsOver250Ms:value.intervals.filter(n=>n>=250).length},cpu,max:value.max,last:value.last,
         selectedId:value.selectedId,firstSelectedReadyMs:value.firstSelectedReadyMs,approachSettledMs:value.approachSettledMs,
         cameraStart:value.cameraStart,cameraEnd:value.cameraEnd,cameraRange:value.cameraRange,invalidCameraFrames:value.invalidCameraFrames,
+        yawExpectedDeg:value.yawExpectedDeg??null,yawActualDeg:value.yawActualDeg??null,
         hiddenFrames:value.hiddenFrames,hiddenDuringMeasurement:value.hiddenDuringMeasurement,
         framesWithInvalidFallback:value.framesWithInvalidFallback,framesWithInvalidPositions:value.framesWithInvalidPositions,
         movingFrames:value.movingFrames,resolutionScales:[...value.scales],probeCpuMs:value.probeCpuMs,observations:value.observations,
@@ -465,11 +482,21 @@ function startRendererYaw({rateDegPerSecond=20,maxDegrees=180}={}){
   globalThis.rendererBenchmark.resetOverview();
   const camera=v.camera,position=C.Cartesian3.clone(camera.positionWC);
   const heading=camera.heading,pitch=camera.pitch,roll=camera.roll,started=performance.now();
+  const state={heading,lastAppliedDegrees:0,validatePose(pose){
+    const [x,y,z]=pose.positionWC;
+    const positionError=Math.hypot(x-position.x,y-position.y,z-position.z);
+    const expected=heading+C.Math.toRadians(this.lastAppliedDegrees);
+    const headingError=Math.atan2(Math.sin(pose.heading-expected),Math.cos(pose.heading-expected));
+    return positionError<=5&&Math.abs(headingError)<=C.Math.toRadians(2)&&
+      Math.abs(pose.pitch-pitch)<=.001&&Math.abs(pose.roll-roll)<=.001;
+  }};
   const remove=v.scene.preRender.addEventListener(()=>{
     const degrees=Math.min(maxDegrees,Math.max(0,(performance.now()-started)/1000*rateDegPerSecond));
+    state.lastAppliedDegrees=degrees;
     camera.setView({destination:position,orientation:{heading:heading+C.Math.toRadians(degrees),pitch,roll}});
   });
-  globalThis.rendererBenchmarkYaw={stop(){remove();if(globalThis.rendererBenchmarkYaw===this)delete globalThis.rendererBenchmarkYaw;}};
+  state.stop=function(){remove();if(globalThis.rendererBenchmarkYaw===this)delete globalThis.rendererBenchmarkYaw;};
+  globalThis.rendererBenchmarkYaw=state;
   return {rateDegPerSecond,maxDegrees};
 }
 
@@ -483,10 +510,12 @@ async function run(options){
     console.log(JSON.stringify({dryRun:true,browserExists:true,playwrightImported:true,stagedSourceExists:true,baselineSourceExists:options.variants.includes('original'),
       variants:options.variants,counts:options.counts,endpoint:safeUrl(options.url),headless:options.headless,
       viewport:options.viewport,buildings:options.buildings,buildingProvider:options.buildingProvider,profile:requestedProfile,
+      ...rendererCaptureMode(options),
       estimatedSamplingSeconds:options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*4)/1000}));
     return;
   }
   const result={schemaVersion:2,createdAt:new Date().toISOString(),scope:'LOCAL isolated Edge renderer with browser-only synthetic display trajectories; NOT remote desktop FPS or authoritative flight validation',
+    ...rendererCaptureMode(options),
     server:safeUrl(options.url),headless:options.headless,viewport:options.viewport,counts:options.counts,variants:options.variants,
     warmupMs:options.warmupMs,sampleMs:options.sampleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
     requestedProfile,
@@ -501,12 +530,15 @@ async function run(options){
       'Synthetic paths are visual fixtures, not simulated flights. Timings include local read-only relay latency and browser scheduling.',
       'Model and terrain budgets are counts, not an exact GPU byte limit. No other GPU workload should run alongside this benchmark.'],trials:[]};
   const browser=await chromium.launch({executablePath:options.browser,headless:options.headless,args:['--no-first-run','--no-default-browser-check']});
-  let fixture=null,current=null,variant='original';
+  let fixture=null,current=null,variant='original',video=null;
   const bodyCache=new Map();
   try{
-    const context=await browser.newContext({viewport:options.viewport,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
+    if(options.visualCapture)await mkdir(path.dirname(options.output),{recursive:true});
+    const context=await browser.newContext({viewport:options.viewport,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',
+      ...(options.visualCapture?{recordVideo:{dir:path.dirname(options.output),size:options.viewport}}:{})});
     await context.addInitScript(()=>{try{localStorage.removeItem('aerodt.performance.v1');}catch{}});
-    const page=await context.newPage();page.setDefaultTimeout(options.startupMs);
+    await context.routeWebSocket('**/*',route=>blockRendererWebSocket(route,current));
+    const page=await context.newPage();video=options.visualCapture?page.video():null;page.setDefaultTimeout(options.startupMs);
     const profiler=options.cpuProfile?await context.newCDPSession(page):null;
     if(profiler){await profiler.send('Profiler.enable');await profiler.send('Profiler.setSamplingInterval',{interval:1000});}
     page.on('pageerror',error=>{if(current&&current.pageErrors.length<20)current.pageErrors.push({name:error.name,message:safeMessage(error.message),
@@ -543,7 +575,7 @@ async function run(options){
     });
     for(const count of options.counts)for(variant of options.variants){
       await page.goto('about:blank');
-      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[]},sourceModules:{},missingSourceModules:[],phases:[]};
+      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0},sourceModules:{},missingSourceModules:[],phases:[]};
       result.trials.push(current);console.log(JSON.stringify({event:'start',variant,count}));
       try{
         await page.goto(options.url,{waitUntil:'domcontentloaded',timeout:options.startupMs});
@@ -576,16 +608,11 @@ async function run(options){
         current.stage='measurement';
         for(const [name,index] of phases){
           if(name==='yaw_city')await page.evaluate(startRendererYaw);
+          const phaseStartedAt=new Date().toISOString();
           await page.evaluate(({name,index})=>rendererBenchmark.begin(name,index),{name,index});
           if(profiler)await profiler.send('Profiler.start');
           await page.waitForTimeout(options.sampleMs);
-          const phase=await page.evaluate(()=>rendererBenchmark.finish());current.phases.push(phase);
-          if(name==='yaw_city'){
-            phase.yawExpectedDeg=Math.min(180,20*phase.elapsedMs/1000);
-            phase.yawActualDeg=Math.abs(Math.atan2(Math.sin(phase.cameraEnd.heading-phase.cameraStart.heading),
-              Math.cos(phase.cameraEnd.heading-phase.cameraStart.heading)))*180/Math.PI;
-            if(Math.abs(phase.yawActualDeg-phase.yawExpectedDeg)>12)phase.invalidCameraFrames++;
-          }
+          const phase=await page.evaluate(()=>rendererBenchmark.finish());phase.startedAt=phaseStartedAt;current.phases.push(phase);
           if(profiler){
             const {profile}=await profiler.send('Profiler.stop');
             phase.cpuProfile=path.join(path.dirname(options.output),`${path.basename(options.output,'.json')}-${variant}-${count}-${name}.cpuprofile`);
@@ -615,16 +642,27 @@ async function run(options){
     }
     await context.close();
   }finally{
-    await browser.close();result.finishedAt=new Date().toISOString();await save(options.output,result);
+    await browser.close();
+    if(options.visualCapture){
+      try{
+        if(!video)throw new Error('No browser video was created');
+        result.visualCaptureVideo=await video.path();
+        await access(result.visualCaptureVideo,fsConstants.R_OK);
+      }catch(error){
+        result.visualCaptureFailure=safeMessage(error.message);
+        for(const trial of result.trials)if(trial.completed)markRendererFailure(trial,'measurement',new Error(`Visual capture unavailable: ${error.message}`));
+      }
+    }
+    result.finishedAt=new Date().toISOString();await save(options.output,result);
   }
   console.log(JSON.stringify({event:'complete',trials:result.trials.length,passedTrials:result.trials.filter(t=>t.completed).length,output:options.output}));
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}

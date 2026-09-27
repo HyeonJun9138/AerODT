@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -125,6 +125,7 @@ test('explicit operator profile is validated rather than silently replaced by ba
    assert.deepEqual(await readRendererProfile(file),profile);
    assert.equal((await readRendererProfile(null)).performance.preset,'balanced');
    for(const invalid of ['{',JSON.stringify({...profile,performance:{preset:'custom',targetFps:'30'}}),
+     JSON.stringify({...profile,performance:{preset:'custom',targetFps:30,toString:1}}),
      JSON.stringify({...profile,buildings:{quality:'unknown',distance:'metro'}}),
      JSON.stringify({...profile,buildings:{quality:'wide',distance:'unknown'}})]){
      await writeFile(file,invalid);
@@ -145,6 +146,25 @@ test('city yaw follows elapsed time and releases its render listener',()=>{
  assert.equal(mode.rateDegPerSecond,20);assert.equal(mode.maxDegrees,180);assert.equal(resetCount,1);
  for(const [elapsed,degrees] of [[0,0],[1000,20],[9000,180],[12000,180]]){
    now=elapsed;listener();assert.ok(Math.abs(camera.heading-(.2+degrees*Math.PI/180))<1e-9);
+   const pose={positionWC:[1,2,3],heading:camera.heading,pitch:camera.pitch,roll:camera.roll};
+   assert.equal(context.rendererBenchmarkYaw.validatePose(pose),true);
+   assert.equal(context.rendererBenchmarkYaw.validatePose({...pose,positionWC:[20,2,3]}),false);
+   assert.equal(context.rendererBenchmarkYaw.validatePose({...pose,heading:pose.heading-.4}),false);
  }
  context.rendererBenchmarkYaw.stop();assert.equal(removed,true);assert.equal(listener,null);
+});
+
+test('visual capture is opt-in and excludes its frame timings from performance comparison',()=>{
+ const ordinary=rendererOptions(['--variants','modified']);
+ const captured=rendererOptions(['--variants','modified','--visual-capture']);
+ assert.equal(ordinary.visualCapture,false);
+ assert.equal(captured.visualCapture,true);
+ assert.deepEqual(rendererCaptureMode(ordinary),{visualCapture:false,performanceComparable:true});
+ assert.deepEqual(rendererCaptureMode(captured),{visualCapture:true,performanceComparable:false});
+});
+
+test('renderer probe closes every browser WebSocket before it can connect to the server',()=>{
+ const trial={network:{blockedWebSockets:0}},calls=[];
+ blockRendererWebSocket({close(){calls.push('close');},connectToServer(){calls.push('connect');}},trial);
+ assert.deepEqual(calls,['close']);assert.equal(trial.network.blockedWebSockets,1);
 });
