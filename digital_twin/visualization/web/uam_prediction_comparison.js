@@ -128,8 +128,15 @@ export class UamPredictionComparison {
         return this.C.Cartesian3.fromArray([p.x,p.y,p.z].map((v,k)=>{const old=a[k]+(b[k]-a[k])*f;return old+(v-old)*u;}));
       });
     }
-    for(const line of record.current)line.positions=positions;
-    record.label.position=positions.at(-1);
+    // trim() may already have installed this very array. Reassigning it here
+    // marks Cesium's polyline dirty a second time on every rendered frame.
+    for(const line of record.current)if(line.positions!==positions)line.positions=positions;
+    const endpoint=positions.at(-1);
+    const labelAt=record.label.position;
+    // Cesium Label clones Cartesian3 values, so reference identity is not a
+    // reliable indication that its endpoint changed.
+    if(!labelAt||labelAt.x!==endpoint.x||labelAt.y!==endpoint.y||labelAt.z!==endpoint.z)
+      record.label.position=endpoint;
   }
   removeLines(lines) {for(const line of lines??[])this.polylines.remove(line);}
   drop(id) {
