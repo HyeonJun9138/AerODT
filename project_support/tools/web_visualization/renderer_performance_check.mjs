@@ -244,6 +244,18 @@ async function playwright(options){
 function safeUrl(value){
   try{const u=new URL(value);return `${u.origin}${u.pathname}`;}catch{return String(value).split('?')[0];}
 }
+function recordRendererHttpStatus(trial,response){
+  if(!trial)return;
+  const status=response.status();
+  if(status<400)return;
+  const network=trial.network;
+  network.httpErrorResponses=(network.httpErrorResponses??0)+1;
+  const method=response.request().method(),url=safeUrl(response.url());
+  const errors=network.httpErrors??(network.httpErrors=[]);
+  const existing=errors.find(item=>item.status===status&&item.method===method&&item.url===url);
+  if(existing)existing.count++;
+  else if(errors.length<32)errors.push({status,method,url,count:1});
+}
 function safeMessage(message){
   return String(message).replace(/https?:\/\/[^\s'"<>]+/g,safeUrl).split('\n')[0].slice(0,280);
 }
@@ -786,6 +798,7 @@ async function run(options){
     page.on('console',message=>{if(current&&message.type()==='error'&&current.consoleErrors.length<20)
       current.consoleErrors.push(safeMessage(message.text()));});
     page.on('requestfailed',request=>{if(current){current.network.failed++;if(current.network.failurePaths.length<12)current.network.failurePaths.push(safeUrl(request.url()));}});
+    page.on('response',response=>recordRendererHttpStatus(current,response));
     await context.route('**/*',async route=>{
       const request=route.request(),method=request.method(),url=new URL(request.url());
       if(!SAFE_METHODS.has(method)){
@@ -827,7 +840,7 @@ async function run(options){
     });
     for(const count of options.counts)for(variant of options.variants){
       await page.goto('about:blank');
-      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],consoleErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0,shimmedTrackingWorkers:0},sourceModules:{},missingSourceModules:[],phases:[]};
+      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],consoleErrors:[],network:{readRequests:0,failed:0,failurePaths:[],httpErrorResponses:0,httpErrors:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0,shimmedTrackingWorkers:0},sourceModules:{},missingSourceModules:[],phases:[]};
       result.trials.push(current);console.log(JSON.stringify({event:'start',variant,count}));
       try{
         await page.goto(options.url,{waitUntil:'domcontentloaded',timeout:options.startupMs});
@@ -937,7 +950,7 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats,recordRendererHttpStatus};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));

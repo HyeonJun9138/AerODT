@@ -4,7 +4,20 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats,recordRendererHttpStatus} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+
+test('HTTP failures in an isolated renderer trial retain bounded paths without query secrets',()=>{
+ const trial={network:{httpErrorResponses:0,httpErrors:[]}};
+ const response=(status,url,method='GET')=>({status:()=>status,url:()=>url,request:()=>({method:()=>method})});
+ recordRendererHttpStatus(trial,response(200,'http://localhost/okay'));
+ recordRendererHttpStatus(trial,response(404,'http://localhost/tiles/42.glb?token=secret'));
+ recordRendererHttpStatus(trial,response(404,'http://localhost/tiles/42.glb?token=other'));
+ assert.equal(trial.network.httpErrorResponses,2);
+ assert.deepEqual(trial.network.httpErrors,[{status:404,method:'GET',url:'http://localhost/tiles/42.glb',count:2}]);
+ for(let index=0;index<40;index++)recordRendererHttpStatus(trial,response(404,`http://localhost/tiles/${index}.glb`));
+ assert.equal(trial.network.httpErrorResponses,42,'the total still counts responses after the path budget');
+ assert.equal(trial.network.httpErrors.length,32,'only a bounded set of distinct paths is retained');
+});
 
 test('draw-command trace counts Cesium passes without retaining a global wrapper',()=>{
  class DrawCommand{constructor(pass,owner){this.pass=pass;this.owner=owner;}execute(){return 'drawn';}}
