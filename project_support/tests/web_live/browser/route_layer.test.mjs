@@ -381,8 +381,12 @@ test('hover and selection restyle in place: nothing is rebuilt, the selected way
   layer.setVisible(false);
   assert.ok(entities.values.every(e => e.show === false));
   assert.equal(scene.primitives.values[0].show, false);
+  const hiddenEntities=[...entities.values],hiddenPrimitive=layer.primitive,hiddenRevision=layer.revision;
   await layer.refresh();
   assert.equal(scene.primitives.values[0].show, false, 'hidden stays hidden through a refresh');
+  assert.ok(entities.values.every((entity,index)=>entity===hiddenEntities[index]),'hidden unchanged routes avoid entity recreation');
+  assert.equal(layer.primitive,hiddenPrimitive,'hidden unchanged corridor stays resident');
+  assert.equal(layer.revision,hiddenRevision);
   layer.destroy();
   assert.equal(entities.values.length, 0);
   assert.equal(scene.primitives.values.length, 0);

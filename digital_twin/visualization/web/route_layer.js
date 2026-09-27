@@ -235,7 +235,7 @@ export class RouteLayer {
     try {this.draw();} finally {this.preserveAppearance = false;}
   }
   // Terrain or a vertiport moved: remeasure without replaying the arrival fade.
-  refresh() {return this.network ? this.show(this.network,null,{preserveAppearance:this.visible&&this.owned.length>0}) : Promise.resolve();}
+  refresh() {return this.network ? this.show(this.network,null,{preserveAppearance:true}) : Promise.resolve();}
   endpoints() {return [...(this.network?.nodes ?? []), ...(this.network?.fatos ?? [])];}
   async resolve() {
     const version = ++this.version;
