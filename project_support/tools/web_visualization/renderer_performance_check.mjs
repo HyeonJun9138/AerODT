@@ -28,7 +28,7 @@ function options(argv){
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
     counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,
     startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
-    visualCapture:false,viewport:{width:1600,height:900}};
+    visualCapture:false,modelTransferTrace:false,viewport:{width:1600,height:900}};
   const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport','profile-file']);
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
@@ -36,6 +36,7 @@ function options(argv){
     if(arg==='--ui-smoke'){out.uiSmoke=true;continue;}
     if(arg==='--cpu-profile'){out.cpuProfile=true;continue;}
     if(arg==='--visual-capture'){out.visualCapture=true;continue;}
+    if(arg==='--model-transfer-trace'){out.modelTransferTrace=true;continue;}
     if(arg==='--headed'){out.headless=false;continue;}
     if(arg==='--help'||arg==='-h'){out.help=true;continue;}
     const key=arg.startsWith('--')?arg.slice(2):'';
@@ -73,7 +74,34 @@ function options(argv){
 }
 
 function rendererCaptureMode(options){
-  return {visualCapture:Boolean(options.visualCapture),performanceComparable:!options.visualCapture};
+  return {visualCapture:Boolean(options.visualCapture),modelTransferTrace:Boolean(options.modelTransferTrace),
+    performanceComparable:!options.visualCapture&&!options.modelTransferTrace};
+}
+// Serialized as an init script for the isolated browser. No application source
+// depends on this recorder; it only observes completed attachment transitions.
+function createModelTransferRecorder(){
+  let phase=null;
+  return {
+    begin(start){phase={start,promotions:0,demotions:0,pendingPromotions:0,pendingDemotions:0,events:[]};},
+    transfer(before,after){
+      if(!phase||before===after)return;
+      if(after){phase.promotions++;phase.pendingPromotions++;}
+      else{phase.demotions++;phase.pendingDemotions++;}
+    },
+    frame(now,previous,shownModels){
+      if(!phase)return;
+      const gapMs=previous===null?null:now-previous;
+      const promotions=phase.pendingPromotions,demotions=phase.pendingDemotions;
+      if((promotions||demotions||(gapMs!==null&&gapMs>=200))&&phase.events.length<256)
+        phase.events.push({offsetMs:now-phase.start,gapMs,promotions,demotions,shownModels});
+      phase.pendingPromotions=0;phase.pendingDemotions=0;
+    },
+    finish(){
+      if(!phase)return null;
+      const result={promotions:phase.promotions,demotions:phase.demotions,events:phase.events};phase=null;
+      return result;
+    }
+  };
 }
 function blockRendererWebSocket(route,trial){
   if(trial)trial.network.blockedWebSockets++;
@@ -257,7 +285,7 @@ async function settingsSmoke(page,output){
 
 // Serialized into the inspected page by Playwright. No network calls belong in
 // this function: only application display methods and Cesium's local renderer.
-function installBrowserProbe({count,fixture,buildings,buildingProvider,profile}){
+function installBrowserProbe({count,fixture,buildings,buildingProvider,profile,modelTransferTrace}){
   const diagnostics=globalThis.aerodtDiagnostics,C=globalThis.Cesium,g=diagnostics.globe;
   const scene=g.entityScene,v=g.viewer;
   diagnostics.client.setPaused(true);
@@ -291,6 +319,8 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
   const profileApplied=Boolean(g.setPerformanceOptions);
   if(profileApplied)g.setPerformanceOptions(profile.performance);
   const started=performance.now();let sequence=0,phase=null,disposed=false;
+  const modelTransfers=modelTransferTrace?globalThis.rendererModelTransferRecorder?.():null;
+  if(modelTransferTrace&&!modelTransfers)throw new Error('Model transfer recorder was not installed');
   const onVisibility=()=>{if(phase&&document.hidden)phase.hiddenDuringMeasurement=true;};
   document.addEventListener('visibilitychange',onVisibility);
   const columns=Math.ceil(Math.sqrt(count)),spacing=55;
@@ -340,6 +370,18 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
   wrap(g.vertiportLayer,'tickLights','vertiports.lights');wrap(g.vertiportLayer,'show','vertiports.presentation');
   wrap(g.routeGeometryFade,'updateMeshes','routes.meshAppearance');wrap(g.scenarioPassengers,'update','passengers');
   wrap(g.vworldBuildings,'update','buildings.selection');
+  if(modelTransfers){
+    const original=scene.attachModelForFrame;
+    const replacement=function(item,active){
+      const before=Boolean(item?.model&&item.modelAttached!==false);
+      try{return original.call(this,item,active);}finally{
+        const after=Boolean(item?.model&&item.modelAttached!==false);
+        modelTransfers.transfer(before,after);
+      }
+    };
+    scene.attachModelForFrame=replacement;
+    restores.push(()=>{if(scene.attachModelForFrame===replacement)scene.attachModelForFrame=original;});
+  }
   inject();const injectionTimer=setInterval(inject,100);
   const summarize=values=>{
     if(!values.length)return {samples:0,meanMs:null,p50Ms:null,p95Ms:null,p99Ms:null,maxMs:null};
@@ -414,10 +456,12 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
   const removePostRender=v.scene.postRender.addEventListener(()=>{
     if(!phase)return;
     const began=performance.now(),now=began;
-    if(phase.previous!==null)phase.intervals.push(now-phase.previous);
+    const previous=phase.previous;
+    if(previous!==null)phase.intervals.push(now-previous);
     phase.previous=now;phase.frames++;
     if(document.hidden)phase.hiddenFrames++;
     const sample=counts();phase.last=sample;
+    modelTransfers?.frame(now,previous,sample.shownModels);
     for(const [key,value] of Object.entries(sample))phase.max[key]=Math.max(phase.max[key]??0,value);
     if(sample.invalidFallbacks)phase.framesWithInvalidFallback++;
     if(sample.invalidPositions)phase.framesWithInvalidPositions++;
@@ -473,12 +517,14 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
         cameraStart:cameraPose(),cameraEnd:null,invalidCameraFrames:0,
         cameraRange:{minHeightM:Infinity,maxHeightM:-Infinity,minCentreDistanceM:Infinity,maxCentreDistanceM:-Infinity,maxOverviewDriftM:0},
         selectedId:index===null?null:identities[index%count],firstSelectedReadyMs:null,approachSettledMs:null};
+      modelTransfers?.begin(phase.start);
       if(phase.selectedId)g.select(phase.selectedId,{focus:true});
       return {name,selectedId:phase.selectedId};
     },
     finish(){
       if(!phase)return null;
       const value=phase;value.hiddenDuringMeasurement||=document.hidden;phase=null;const elapsedMs=performance.now()-value.start;
+      const transferResult=modelTransfers?.finish();
       const frame=summarize(value.intervals),cpu={};
       for(const [key,bucket] of Object.entries(value.cpu))cpu[key]={...summarize(bucket.samplesMs),calls:bucket.calls,totalMs:bucket.totalMs,
         maxMs:bucket.maxMs,msPerRenderedFrame:bucket.totalMs/Math.max(1,value.frames),msPerWallSecond:bucket.totalMs/(elapsedMs/1000)};
@@ -491,7 +537,7 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
         hiddenFrames:value.hiddenFrames,hiddenDuringMeasurement:value.hiddenDuringMeasurement,
         framesWithInvalidFallback:value.framesWithInvalidFallback,framesWithInvalidPositions:value.framesWithInvalidPositions,
         movingFrames:value.movingFrames,resolutionScales:[...value.scales],probeCpuMs:value.probeCpuMs,observations:value.observations,
-        renderingQuality:renderingQuality()};
+        renderingQuality:renderingQuality(),...(modelTransfers?{modelTransfers:transferResult}:{})};
     },
     dispose(){globalThis.rendererBenchmarkYaw?.stop();disposed=true;clearInterval(injectionTimer);removePostRender();document.removeEventListener('visibilitychange',onVisibility);for(const restore of restores.reverse())restore();phase=null;}
   };
@@ -560,6 +606,7 @@ async function run(options){
     const context=await browser.newContext({viewport:options.viewport,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',
       ...(options.visualCapture?{recordVideo:{dir:path.dirname(options.output),size:options.viewport}}:{})});
     await context.addInitScript(()=>{try{localStorage.removeItem('aerodt.performance.v1');}catch{}});
+    if(options.modelTransferTrace)await context.addInitScript({content:`globalThis.rendererModelTransferRecorder=${createModelTransferRecorder.toString()};`});
     await context.routeWebSocket('**/*',route=>blockRendererWebSocket(route,current));
     const page=await context.newPage();video=options.visualCapture?page.video():null;page.setDefaultTimeout(options.startupMs);
     if(options.visualCapture)result.videoStartedAt=new Date().toISOString();
@@ -621,7 +668,7 @@ async function run(options){
         // Let already-posted worker messages drain before the local epoch is installed.
         await page.waitForTimeout(250);
         const installed=await page.evaluate(installBrowserProbe,{count,fixture,buildings:options.buildings,
-          buildingProvider:options.buildingProvider,profile:requestedProfile});
+          buildingProvider:options.buildingProvider,profile:requestedProfile,modelTransferTrace:options.modelTransferTrace});
         fixture??=installed.fixture;current.environment={...installed.info,requestedProfile,
           appliedProfile:{performance:installed.info.profile,buildings:{quality:installed.info.buildingAppearance.quality,
             distance:installed.info.buildingAppearance.distance},targetFrameRate:installed.info.viewerTargetFrameRate}};
@@ -692,10 +739,10 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile --visual-capture --model-transfer-trace');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}

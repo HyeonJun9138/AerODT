@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -159,8 +159,48 @@ test('visual capture is opt-in and excludes its frame timings from performance c
  const captured=rendererOptions(['--variants','modified','--visual-capture']);
  assert.equal(ordinary.visualCapture,false);
  assert.equal(captured.visualCapture,true);
- assert.deepEqual(rendererCaptureMode(ordinary),{visualCapture:false,performanceComparable:true});
- assert.deepEqual(rendererCaptureMode(captured),{visualCapture:true,performanceComparable:false});
+ assert.deepEqual(rendererCaptureMode(ordinary),{visualCapture:false,modelTransferTrace:false,performanceComparable:true});
+ assert.deepEqual(rendererCaptureMode(captured),{visualCapture:true,modelTransferTrace:false,performanceComparable:false});
+});
+
+test('model transfer trace is opt-in and cannot be used for FPS comparison',()=>{
+ const ordinary=rendererOptions(['--variants','modified']);
+ const traced=rendererOptions(['--variants','modified','--model-transfer-trace']);
+ assert.equal(ordinary.modelTransferTrace,false);
+ assert.equal(traced.modelTransferTrace,true);
+ assert.equal(rendererCaptureMode(ordinary).performanceComparable,true);
+ assert.equal(rendererCaptureMode(traced).performanceComparable,false);
+});
+
+test('model transfer recorder counts only attached state changes in the render window',()=>{
+ const recorder=createModelTransferRecorder();
+ recorder.begin(1000);
+ recorder.transfer(false,false);
+ recorder.transfer(false,true);
+ recorder.transfer(true,true);
+ recorder.frame(1010,null,1);
+ recorder.transfer(true,false);
+ recorder.frame(1210,1010,0);
+ const result=recorder.finish();
+ assert.equal(result.promotions,1);
+ assert.equal(result.demotions,1);
+ assert.deepEqual(result.events,[
+   {offsetMs:10,gapMs:null,promotions:1,demotions:0,shownModels:1},
+   {offsetMs:210,gapMs:200,promotions:0,demotions:1,shownModels:0}
+ ]);
+});
+
+test('model transfer recorder bounds events without losing cumulative counts',()=>{
+ const recorder=createModelTransferRecorder();
+ recorder.begin(0);
+ for(let index=0;index<300;index++){
+   recorder.transfer(false,true);
+   recorder.frame(index*201+1,index===0?null:(index-1)*201+1,5);
+ }
+ const result=recorder.finish();
+ assert.equal(result.promotions,300);
+ assert.equal(result.demotions,0);
+ assert.equal(result.events.length,256);
 });
 
 test('renderer probe closes every browser WebSocket before it can connect to the server',()=>{
