@@ -87,7 +87,7 @@ test('loading weights report actual completed work and smooth progress never exc
  const shown=smoothProgress(0,80,100);assert.ok(shown>0 && shown<80);assert.ok(smoothProgress(shown,80,100000)<=80);
 });
 test('apparent size promotes large nearby objects while small distant objects remain points',()=>{
- assert.equal(chooseLod({distance:30000,sizeM:1000,viewportHeight:720,fov:Math.PI/3}),'model');
+ assert.equal(chooseLod({distance:100000,sizeM:1000,viewportHeight:720,fov:Math.PI/3}),'model');
  assert.equal(chooseLod({distance:100000,sizeM:1,viewportHeight:720,fov:Math.PI/3}),'point');
 });
 test('default browser reconnect timer preserves its global receiver',()=>{
@@ -107,8 +107,7 @@ test('persistent continuity id prevents smoothing across a skipped discontinuity
 
 test('small vehicles do not promote to models solely because they are within 35 km',()=>{
  assert.equal(chooseLod({distance:30000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'point');
- assert.equal(chooseLod({distance:2000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'billboard');
- assert.equal(chooseLod({distance:1000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'model');
+ assert.equal(chooseLod({distance:2000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'model');
 });
 test('display sample containers and interpolation buffers are reused without changing old snapshots',()=>{
  const samples=new DisplaySamples();const first=entity(0);

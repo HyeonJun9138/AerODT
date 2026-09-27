@@ -21,9 +21,10 @@ const articulatedFlight=entity=>entity.source==='scenario' || (entity.kind==='ua
 const HOVER_GLYPH_SCALE = 1.45;
 const SELECTED_GLYPH_SCALE = 1.2;
 
-// How far off a model's name may ignore what is in front of it. Distant small
-// aircraft normally use batched glyphs, while a selected model can stay 3D;
-// past this depth its name is tested like every other name on the map.
+// How far off a model's name may ignore what is in front of it. A model is only
+// drawn while it is more than about six pixels across, which for a ten to
+// fifteen metre aircraft on a normal screen is inside two kilometres or so;
+// past that the name is depth-tested like every other name on the map.
 export const MODEL_LABEL_DEPTH_M = 2500;
 // A UAM name obeys the city: a building in front of the aircraft hides its
 // name as it hides the aircraft, and past this range the name is not drawn at
