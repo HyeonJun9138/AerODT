@@ -280,11 +280,27 @@ export class EntityScene {
   // frame can admit them. The existing glyph covers the transition.
   drainModelPromotions() {
     if(!this.modelPromotionQueue?.size)return;
+    const camera=this.viewer.camera,canvas=this.viewer.canvas;
+    const checkView=camera?.positionWC && Number.isFinite(camera.frustum?.fovy) &&
+      !(this.C.SceneMode && this.viewer.scene.mode===this.C.SceneMode.SCENE2D);
+    const view=checkView?{x:camera.positionWC.x,y:camera.positionWC.y,z:camera.positionWC.z,
+      dx:camera.directionWC.x,dy:camera.directionWC.y,dz:camera.directionWC.z,
+      ux:camera.upWC.x,uy:camera.upWC.y,uz:camera.upWC.z,
+      rx:camera.rightWC.x,ry:camera.rightWC.y,rz:camera.rightWC.z,
+      tanHalf:Math.tan(camera.frustum.fovy/2),aspect:canvas.clientWidth/Math.max(1,canvas.clientHeight),
+      width:canvas.clientWidth,height:canvas.clientHeight}:null;
     let promoted=0;
     for(const item of [...this.modelPromotionQueue]){
       this.modelPromotionQueue.delete(item);
       if(this.items.get(item.entity.entity_id)!==item || item.modelAttached!==false || !item.model || item.failed ||
         item.lod!=='model' || !this.layers[item.entity.kind]?.visible)continue;
+      if(view){
+        const dx=item.position.x-view.x,dy=item.position.y-view.y,dz=item.position.z-view.z;
+        const distance=Math.hypot(dx,dy,dz);
+        if(!projectView(item.position,view,this.promotionProjection??={}) ||
+          chooseLod({distance,previous:'model',sizeM:this.sizeOf(item.assetId,articulatedFlight(item.entity)),
+            viewportHeight:view.height,fov:camera.frustum.fovy})!=='model')continue;
+      }
       if(!item.selected && !this.pilotOwned(item) && promoted>=2){this.modelPromotionQueue.add(item);continue;}
       this.attachModelForFrame(item,true);
       this.applyVisibility(item,item.selected,true);
@@ -836,6 +852,7 @@ export class EntityScene {
     const labelBounds=this.labelBounds ??= [];labelBounds.length=0;this.frameItems.length=0;
     const nearPolicy=nearLabelPolicy(scan.cameraHeight,this.labelBand);
     this.labelBand=nearPolicy?.kind ?? 'off';
+    const queuedGlyphCells=new Set();
     let models=0,labels=0,nearLabels=0,automaticLabels=0;
     for(const item of this.candidates){
       if(this.items.get(item.entity.entity_id)!==item || !this.layers[item.entity.kind].visible)continue;
@@ -846,14 +863,19 @@ export class EntityScene {
       // dropped to a dot on one scan asked for its model back on the next.
       if(item.lod==='model' && !item.selected && models>=this.performance.maxModels)item.lod='billboard';
       const cell=screenCell(p.x,p.y,width);
+      const queuedGlyph=item.lod==='model' && !item.selected && !this.pilotOwned(item) &&
+        !!item.model && item.model.ready!==false && item.modelAttached===false;
+      const queuedCell=queuedGlyph?screenCell(p.x,p.y,width,28):null;
       // Things sharing a screen cell are dropped: a thousand indistinguishable
       // marks in one cell is a smear, not information. A glyph is bigger than a
       // dot and so needs more room before the next one is worth drawing, which
       // is what keeps a crowded sky a scatter of shapes rather than a wall of
       // them. Batching means the ones that are drawn cost nothing extra.
-      const crowded=item.entity.kind==='uam'?cells.uam.has(cell):item.lod==='billboard'?cells[item.entity.kind].has(glyphCell(p.x,p.y,width)):cells[item.entity.kind].has(cell);
-      if(!item.selected && item.lod!=='model' && (crowded || this.frameItems.length>=8000))item.lod='hidden';
+      const crowded=(item.entity.kind==='uam'?cells.uam.has(cell):item.lod==='billboard'?cells[item.entity.kind].has(glyphCell(p.x,p.y,width)):cells[item.entity.kind].has(cell)) ||
+        (queuedGlyph && queuedGlyphCells.has(queuedCell));
+      if(!item.selected && (item.lod!=='model' || queuedGlyph) && (crowded || this.frameItems.length>=8000))item.lod='hidden';
       if(item.lod!=='hidden'){
+        if(queuedGlyph)queuedGlyphCells.add(queuedCell);
         cells[item.entity.kind].add(item.lod==='billboard' && item.entity.kind!=='uam'?glyphCell(p.x,p.y,width):cell);
         this.frameItems.push(item);item.point.position=item.position;
         if(item.lod==='model'){models++;item.lastModelUse=now;if(!item.model || item.failed)this.loadModel(item,item.selected);}

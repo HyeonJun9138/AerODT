@@ -193,6 +193,31 @@ test('releasing a queued warm model removes its deferred promotion immediately',
  scene.releaseModel(item);
  assert.equal(scene.modelPromotionQueue.size,0);
 });
+
+test('camera turn discards a queued model that is no longer in the current view',()=>{
+ const {scene,camera}=lodHarness([{...entity,position_ecef_m:[0,0,500]}],500);
+ const item=scene.items.get('a');
+ item.lod='model';item.model={ready:true,show:false};item.modelAttached=false;item.billboard={show:false};
+ scene.billboardFor=()=>item.billboard;
+ scene.applyVisibility(item,false);
+ assert.equal(scene.modelPromotionQueue.size,1);
+ camera.directionWC={x:0,y:0,z:-1};
+ scene.drainModelPromotions();
+ assert.equal(item.modelAttached,false);
+ assert.equal(scene.modelPromotionQueue.size,0);
+});
+
+test('overlapping queued model glyphs share a screen cell instead of stacking',()=>{
+ const aircraft=[0,1].map(i=>({...entity,entity_id:String(i),kind:'uam',source:'scenario',position_ecef_m:[i*10,0,500]}));
+ const {scene}=lodHarness(aircraft,500);scene.sizeOf=()=>20;
+ scene.billboardFor=item=>item.billboard;
+ for(const item of scene.items.values()){
+   item.model={ready:true,show:false};item.modelAttached=false;item.billboard={show:false};
+ }
+ scene.updateLod(null);
+ assert.equal(scene.frameItems.length,1);
+ assert.equal([...scene.items.values()].filter(item=>item.billboard.show).length,1);
+});
 test('failed photographic imagery uses declared fallback, both failures reject',async()=>{
  const failure=()=>Promise.reject(new Error('offline'));
  const result=await loadImageryProvider(failure,()=>Promise.resolve('natural-earth'));
