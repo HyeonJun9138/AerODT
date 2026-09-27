@@ -205,6 +205,11 @@ function safeUrl(value){
 function safeMessage(message){
   return String(message).replace(/https?:\/\/[^\s'"<>]+/g,safeUrl).split('\n')[0].slice(0,280);
 }
+
+function rendererShaderCompileStats(globe=globalThis.aerodtDiagnostics?.globe){
+  const stats=globe?.parallelCompile?.stats?.();
+  return stats&&typeof stats==='object'?{...stats}:null;
+}
 function invalidRendererPhase(phase){
   const reasons=[];
   if(!phase.frames)reasons.push('no_frames');
@@ -732,6 +737,7 @@ async function run(options){
         console.log(JSON.stringify({event:'warmup',variant,count,milliseconds:options.warmupMs}));
         await page.waitForTimeout(options.warmupMs);
         current.afterWarmup=await page.evaluate(()=>rendererBenchmark.counts());
+        current.afterWarmupShaderCompile=await page.evaluate(rendererShaderCompileStats);
         current.cameraAfterWarmup=await page.evaluate(()=>rendererBenchmark.assertOverview());
         const phases=[['overview',null],['close_a',0],['switch_b',Math.floor(count*.6)],['revisit_a',0],['yaw_city',null]];
         current.stage='measurement';
@@ -742,6 +748,7 @@ async function run(options){
           if(profiler)await profiler.send('Profiler.start');
           await page.waitForTimeout(options.sampleMs);
           const phase=await page.evaluate(()=>rendererBenchmark.finish());phase.startedAt=phaseStartedAt;
+          phase.shaderCompile=await page.evaluate(rendererShaderCompileStats);
           if(options.visualCapture)phase.videoOffsetMs=rendererVideoOffsetMs(result.videoStartedAt,phaseStartedAt);
           current.phases.push(phase);
           if(profiler){
@@ -791,7 +798,7 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));

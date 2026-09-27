@@ -4,7 +4,16 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+
+test('renderer benchmark records optional parallel shader counters without assuming the extension exists',()=>{
+ const stats={started:3,completed:2,deferredDraws:7,longestMs:42};
+ assert.deepEqual(rendererShaderCompileStats({parallelCompile:{stats:()=>stats}}),stats);
+ assert.equal(rendererShaderCompileStats({parallelCompile:null}),null);
+ const browserValue=runInNewContext(`(${rendererShaderCompileStats.toString()})()`,{
+   aerodtDiagnostics:{globe:{parallelCompile:{stats:()=>stats}}}});
+ assert.deepEqual({...browserValue},stats,'the browser-evaluated function reads the current globe without module imports');
+});
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
