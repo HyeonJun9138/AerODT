@@ -28,7 +28,8 @@ export class InfrastructureLabelFade {
           distanceAlpha=labelDistanceAlpha(distance,range.near,range.far);
         }
         let state=this.states.get(label);
-        if(!state){state={shown:false,alpha:null};this.states.set(label,state);}
+        if(!state){state=shown&&entity.aerodtPreserveFade?
+          {shown:true,start:now-fadeMs,duration:fadeMs,alpha:null}:{shown:false,alpha:null};this.states.set(label,state);}
         // The length is fixed when the fade begins, so a label that started
         // appearing on the slow arrival curve is not jerked onto a faster one
         // half way up.

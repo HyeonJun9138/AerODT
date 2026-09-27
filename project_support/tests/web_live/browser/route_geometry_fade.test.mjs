@@ -26,6 +26,19 @@ test('corridor and hub instance bytes fade, respect restyle and zoom limits',()=
  v.camera.positionWC.x=260000;fade.update(layer,v,1200);assert.equal(attributes.color[3],0);
 });
 
+test('replacement route geometry does not restart its fade, but later re-entry still does',()=>{
+ const fade=new RouteGeometryFade(C),point={color:color(1)};
+ const attributes={color:new Uint8Array([255,128,0,100])};
+ const item={id:'hub',position:{x:0},base:[255,128,0,100],applied:[255,128,0,100],preserveFade:true};
+ const layer={visible:true,owned:[{position:{x:0},point,aerodtPreserveFade:true}],
+  primitive:{ready:true,getGeometryInstanceAttributes:()=>attributes},fadeMeshes:[item]};
+ fade.update(layer,viewer,1000);
+ assert.equal(point.color.alpha,1);assert.equal(attributes.color[3],100);
+ layer.visible=false;fade.update(layer,viewer,1100);
+ layer.visible=true;fade.update(layer,viewer,1200);
+ assert.equal(point.color.alpha,0);assert.equal(attributes.color[3],0);
+});
+
 test('a transparent first GPU draw retains original mesh colour after readiness',()=>{
  const fade=new RouteGeometryFade(C),attributes={color:new Uint8Array([255,128,0,0])};
  const layer={visible:true,owned:[],primitive:{ready:false,getGeometryInstanceAttributes:()=>attributes},

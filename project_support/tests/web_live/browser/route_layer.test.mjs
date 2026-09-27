@@ -48,6 +48,22 @@ test('arrival mesh colours are zero in constructor input, before Cesium becomes 
  for(const mesh of layer.fadeMeshes){assert.equal(mesh.applied[3],0);assert.equal(mesh.base[3],Math.round(FILL_ALPHA*255));}
 });
 
+test('refresh keeps a visible route at full opacity without cancelling a new network arrival',async()=>{
+ const {layer}=setup();layer.fadeIn=true;
+ layer.C={...C,ColorGeometryInstanceAttribute:{...C.ColorGeometryInstanceAttribute,
+  fromColor:color=>({value:new Uint8Array([10,20,30,Math.round(color.alpha*255)])})}};
+ const network={nodes,links:[{id:'fade',from:'rn-a',to:'rn-b',segment:'F',width_m:300}]};
+ await layer.show(network);
+ assert.ok(layer.fadeMeshes.every(item=>item.applied[3]===0));
+ await layer.refresh();
+ assert.ok(layer.primitive.geometryInstances.every(item=>item.attributes.color.value[3]===Math.round(FILL_ALPHA*255)));
+ assert.ok(layer.fadeMeshes.every(item=>item.preserveFade===true));
+ assert.ok(layer.owned.filter(item=>item.label||item.point||item.polyline||item.cylinder).every(item=>item.aerodtPreserveFade===true));
+ await layer.show({...network});
+ assert.ok(layer.fadeMeshes.every(item=>item.applied[3]===0),'a different network still arrives with a fade');
+ assert.ok(layer.owned.every(item=>!item.aerodtPreserveFade));
+});
+
 test('superseded ground resolution does not clear and redraw the arriving network',async()=>{
  const {layer}=setup();let release;let calls=0,draws=0;
  layer.groundHeights=async points=>{if(++calls===1)await new Promise(r=>release=r);return points.map(()=>0);};

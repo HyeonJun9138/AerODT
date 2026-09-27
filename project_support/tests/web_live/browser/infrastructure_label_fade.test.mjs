@@ -24,6 +24,15 @@ test('Cesium properties, hidden labels and newly rebuilt entities are respected'
  const next={...e,label:{}};f.update([next],viewer,3000);assert.equal(next.label.translucencyByDistance.nearValue,0);
 });
 
+test('a refreshed label retains full opacity but fades again after being hidden',()=>{
+ const f=new InfrastructureLabelFade(C),e={position:{x:0},aerodtPreserveFade:true,label:{distanceDisplayCondition:{near:0,far:1000}}};
+ f.update([e],viewer,1000);
+ assert.equal(e.label.translucencyByDistance.nearValue,1);
+ f.update([e],viewer,1100,false);
+ f.update([e],viewer,1200,true);
+ assert.equal(e.label.translucencyByDistance.nearValue,0);
+});
+
 test('port marker points reveal with their text rather than popping in ahead of it',()=>{
  const f=new InfrastructureLabelFade(C),e={position:{x:0},point:{},label:{}};
  f.update([e],viewer,0,true,0,2200,true);

@@ -211,7 +211,7 @@ export class RouteLayer {
   }
   clearConflicts() {this.conflicts.clear(); if (this.network) this.restyle();}
   // The map shows exactly this network; `segments` may carry the server's colours.
-  async show(network, segments = null) {
+  async show(network, segments = null, {preserveAppearance = false} = {}) {
     this.network = network;
     if (segments) this.segments = {...SEGMENT_COLORS, ...Object.fromEntries(segments.map(s => [s.id, s.color]))};
     // A link that went takes its report with it; the rest keep theirs.
@@ -219,10 +219,11 @@ export class RouteLayer {
     for (const id of [...this.conflicts.keys()]) if (!ids.has(id)) this.conflicts.delete(id);
     this.problems = new Set((network?.links ?? []).filter(link => link.problem).map(link => link.id));
     if (await this.resolve() === false) return;
-    this.draw();
+    this.preserveAppearance = preserveAppearance;
+    try {this.draw();} finally {this.preserveAppearance = false;}
   }
-  // Terrain or a vertiport moved: every height is measured again.
-  refresh() {return this.network ? this.show(this.network) : Promise.resolve();}
+  // Terrain or a vertiport moved: remeasure without replaying the arrival fade.
+  refresh() {return this.network ? this.show(this.network,null,{preserveAppearance:this.visible&&this.owned.length>0}) : Promise.resolve();}
   endpoints() {return [...(this.network?.nodes ?? []), ...(this.network?.fatos ?? [])];}
   async resolve() {
     const version = ++this.version;
@@ -295,7 +296,9 @@ export class RouteLayer {
   }
   // `revision` counts every change to what is drawn, so a caller can tell an
   // unchanged network from a redrawn one without comparing entities.
-  add(description) {const entity = this.entities.add(description); entity.show = this.visible;if(entity.label)entity.label.show=this.labelsVisible!==false; this.owned.push(entity); this.revision=(this.revision??0)+1; return entity;}
+  add(description) {const entity = this.entities.add(description); entity.show = this.visible;if(entity.label)entity.label.show=this.labelsVisible!==false;
+    if(this.preserveAppearance)entity.aerodtPreserveFade=true;
+    this.owned.push(entity); this.revision=(this.revision??0)+1; return entity;}
   setLabelsVisible(value) {this.labelsWanted = Boolean(value); return this.applyLabels();}
   applyLabels() {
     // Names are the first thing to go when the network is only background:
@@ -324,9 +327,11 @@ export class RouteLayer {
     const C = this.C;
     const color = C.ColorGeometryInstanceAttribute.fromColor(this.color(css, alpha));
     const item = {id,position:C.Cartesian3.fromDegrees(...mid)};
-    // ready becomes true AFTER the first draw. Seed that first draw transparent
-    // rather than waiting one frame to discover and fade a full-colour mesh.
-    if (this.fadeIn) {item.base=Array.from(color.value);color.value[3]=0;item.applied=Array.from(color.value);}
+    // A new arrival starts transparent before Cesium's first draw. A refresh
+    // replaces already visible geometry at its existing full-strength colour.
+    if (this.fadeIn) {item.base=Array.from(color.value);item.preserveFade=Boolean(this.preserveAppearance);
+      if(!item.preserveFade)color.value[3]=0;
+      item.applied=Array.from(color.value);}
     (this.fadeMeshes??=[]).push(item);
     const values = new Float64Array(mesh.positions.length * 3);
     this.world(mesh.positions).forEach((p, i) => {values[3 * i] = p.x; values[3 * i + 1] = p.y; values[3 * i + 2] = p.z;});
