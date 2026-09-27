@@ -296,6 +296,21 @@ function invalidRendererPhase(phase){
   if(phase.hiddenFrames>0||phase.hiddenDuringMeasurement)reasons.push('hidden_page');
   return reasons;
 }
+
+// A focus animation can be stretched by the very frame stalls being measured.
+// Keep those stalls in the raw trial, but do not compare its FPS with a trial
+// that spent the interval at the target camera distance and model count.
+function rendererPhaseComparisonReasons(phase){
+  if(!phase?.selectedId)return [];
+  const reasons=[];
+  if(phase.cameraStart?.approaching && !phase.cameraStart?.tracking)
+    reasons.push('started_during_previous_camera_transition');
+  if(phase.approachSettledMs==null || phase.cameraEnd?.approaching || !phase.cameraEnd?.tracking)
+    reasons.push('camera_transition_incomplete');
+  else if(phase.elapsedMs-phase.approachSettledMs<Math.min(500,phase.elapsedMs*.2))
+    reasons.push('insufficient_settled_interval');
+  return reasons;
+}
 function markRendererFailure(trial,stage,error){
   trial.stage=stage;
   trial.completed=false;
@@ -804,7 +819,8 @@ async function run(options){
           'Building settings are retained from the initial original page; terrain, imagery, routes and vertiports remain.',
       'CPU timings are synchronous inclusive method-entry timings; nested methods must not be summed and asynchronous preparation is reflected in readiness and render intervals.',
       'Synthetic paths are visual fixtures, not simulated flights. Timings include local read-only relay latency and browser scheduling.',
-      'Model and terrain budgets are counts, not an exact GPU byte limit. No other GPU workload should run alongside this benchmark.'],trials:[]};
+      'Model and terrain budgets are counts, not an exact GPU byte limit. No other GPU workload should run alongside this benchmark.',
+      'A phase comparisonEligible flag only checks capture mode and camera completion; source hashes, model counts, tile readiness, network timing and GPU cache state still need matching before claiming a performance gain.'],trials:[]};
   const browser=await chromium.launch({executablePath:options.browser,headless:options.headless,args:['--no-first-run','--no-default-browser-check']});
   let fixture=null,current=null,variant='original',video=null;
   const bodyCache=new Map();
@@ -930,6 +946,8 @@ async function run(options){
           if(options.modelCountStrata){phase.modelFrameStrata=summarizeRendererModelFrames(phase.modelFrameSamples);delete phase.modelFrameSamples;}
           phase.settleCounts=settleCounts;
           phase.shaderCompile=await page.evaluate(rendererShaderCompileStats);
+          phase.comparisonReasons=rendererPhaseComparisonReasons(phase);
+          phase.comparisonEligible=result.performanceComparable&&phase.comparisonReasons.length===0;
           if(options.visualCapture)phase.videoOffsetMs=rendererVideoOffsetMs(result.videoStartedAt,phaseStartedAt);
           current.phases.push(phase);
           if(profiler){
@@ -941,7 +959,9 @@ async function run(options){
           await page.screenshot({path:phase.screenshot});
           console.log(JSON.stringify({event:'phase',variant,count,name,fps:phase.frame.fps,p95Ms:phase.frame.p95Ms,
             ...rendererModelCountLabels(phase),invalidFallbackFrames:phase.framesWithInvalidFallback,
-            cameraHeightM:phase.cameraEnd?.heightM,cameraCentreDistanceM:phase.cameraEnd?.centreDistanceM,invalidCameraFrames:phase.invalidCameraFrames}));
+            cameraHeightM:phase.cameraEnd?.heightM,cameraCentreDistanceM:phase.cameraEnd?.centreDistanceM,
+            comparisonEligible:phase.comparisonEligible,comparisonReasons:phase.comparisonReasons,
+            invalidCameraFrames:phase.invalidCameraFrames}));
           await save(options.output,result);
           phase.invalidReasons=invalidRendererPhase(phase);
           if(phase.invalidReasons.length)throw new Error(`Invalid renderer phase ${name}: ${phase.invalidReasons.join(', ')}`);
@@ -979,7 +999,7 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats,recordRendererHttpStatus,summarizeRendererModelFrames,rendererModelCountLabels};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,rendererPhaseComparisonReasons,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats,recordRendererHttpStatus,summarizeRendererModelFrames,rendererModelCountLabels};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));

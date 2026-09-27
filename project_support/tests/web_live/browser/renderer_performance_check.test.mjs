@@ -214,6 +214,20 @@ test('renderer phase validity reports each reason in a stable order',()=>{
    'a hidden interval without a render callback must not pass');
 });
 
+test('unfinished focus transitions remain recorded but cannot be compared as equal camera scenes',()=>{
+ const compare=rendererBenchmark.rendererPhaseComparisonReasons;
+ const complete={name:'close_a',selectedId:'fixture:UAM1',elapsedMs:7000,
+   cameraStart:{approaching:false,tracking:false},cameraEnd:{approaching:false,tracking:true},approachSettledMs:2500};
+ assert.deepEqual(compare(complete),[]);
+ assert.deepEqual(compare({...complete,approachSettledMs:null,cameraEnd:{approaching:true,tracking:false}}),
+   ['camera_transition_incomplete']);
+ assert.deepEqual(compare({...complete,elapsedMs:2500,approachSettledMs:2400}),
+   ['insufficient_settled_interval']);
+ assert.deepEqual(compare({...complete,cameraStart:{approaching:true,tracking:false}}),
+   ['started_during_previous_camera_transition']);
+ assert.deepEqual(compare({...complete,name:'overview',selectedId:null}),[]);
+});
+
 test('renderer failure preserves the stage and invalidates a trial',()=>{
  for(const stage of ['domain_choice','entry']){
    const trial={stage,completed:true};
