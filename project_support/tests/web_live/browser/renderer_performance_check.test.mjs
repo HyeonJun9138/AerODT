@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {rendererOptions,rendererStartupReady,dismissRendererWelcome} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -32,15 +32,41 @@ test('building-provider override is opt-in and constrained to real browser provi
   assert.throws(()=>rendererOptions([...args,'--building-provider','unknown']),/Unknown building provider/);
 });
 
-test('renderer benchmark dismisses the blurring welcome modal before sampling',async()=>{
- for(const open of [false,true]){
-  const calls=[],dialog={open,dataset:{phase:'ready'}};
-  const run=fn=>runInNewContext(`(${fn.toString()})()`,{document:{getElementById:()=>dialog}});
-  const page={evaluate:async fn=>run(fn),waitForFunction:async fn=>{assert.equal(run(fn),true);calls.push('wait');},
-   click:async selector=>{assert.equal(selector,'#welcome-start');calls.push('click');dialog.open=false;}};
-  await dismissRendererWelcome(page);
-  assert.deepEqual(calls,open?['wait','click','wait']:[]);assert.equal(dialog.open,false);
+function entryPage({appearAfter=0,button=true,disabled=false,ready=false}={}){
+ const calls=[];let inspections=0;
+ const dialog={open:false,dataset:{phase:'ready'},querySelector:selector=>{
+   assert.equal(selector,'[data-domain-choice="uam"]');return button?{disabled}:null;
+ }};
+ const loading={hidden:ready,dataset:{phase:'leaving'}};
+ const globe={entityScene:{assets:new Map([['model',{}]])},entryAbort:new AbortController(),entryActive:false};
+ const document={hidden:false,getElementById:id=>id==='welcome'?dialog:id==='loading'?loading:null};
+ const run=fn=>runInNewContext(`(${fn.toString()})()`,{document,aerodtDiagnostics:{client:{},globe}});
+ return {calls,dialog,page:{
+   evaluate:async fn=>{if(!ready&&inspections++>=appearAfter)dialog.open=true;return run(fn);},
+   click:async selector=>{assert.equal(selector,'[data-domain-choice="uam"]');calls.push('uam');dialog.open=false;loading.hidden=true;ready=true;},
+   waitForFunction:async fn=>{assert.equal(run(fn),true);calls.push('wait');}
+ }};
+}
+
+test('renderer benchmark waits for delayed domain choice and selects UAM once',async()=>{
+ const {page,calls}=entryPage({appearAfter:3});
+ const outcome=await enterRendererUam(page,{timeoutMs:1000});
+ assert.equal(outcome.selected,true);assert.equal(outcome.waitMs>=0,true);
+ assert.deepEqual(calls,['uam','wait','wait']);
+});
+
+test('renderer benchmark rejects an open choice without an enabled UAM button',async()=>{
+ for(const settings of [{button:false},{disabled:true}]){
+   const {page,calls}=entryPage(settings);
+   await assert.rejects(enterRendererUam(page,{timeoutMs:1000}),/domain.choice|UAM/i);
+   assert.deepEqual(calls,[]);
  }
+});
+
+test('renderer benchmark does not click when an earlier screen is already ready',async()=>{
+ const {page,calls}=entryPage({ready:true});
+ assert.equal((await enterRendererUam(page,{timeoutMs:1000})).selected,false);
+ assert.deepEqual(calls,[]);
 });
 
 test('renderer probe accepts an operator viewport and rejects malformed dimensions',()=>{

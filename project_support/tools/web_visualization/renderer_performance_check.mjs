@@ -97,6 +97,28 @@ function rendererStartupReady(){
     &&g.entryActive===false&&!g.transitioning&&!globalThis.document.hidden);
 }
 
+async function enterRendererUam(page,{timeoutMs=60000}={}){
+  const started=Date.now(),deadline=started+timeoutMs;
+  while(Date.now()<deadline){
+    if(await page.evaluate(rendererStartupReady))return {selected:false,waitMs:Date.now()-started};
+    const choice=await page.evaluate(()=>{
+      const dialog=document.getElementById('welcome');
+      if(!dialog?.open)return {open:false};
+      const button=dialog.querySelector('[data-domain-choice="uam"]');
+      return {open:true,phase:dialog.dataset.phase,buttonPresent:Boolean(button),buttonDisabled:Boolean(button?.disabled)};
+    });
+    if(choice.open&&choice.phase==='ready'){
+      if(!choice.buttonPresent||choice.buttonDisabled)throw new Error('domain.choice: UAM button is missing or disabled');
+      await page.click('[data-domain-choice="uam"]');
+      await page.waitForFunction(()=>!document.getElementById('welcome')?.open,null,{timeout:Math.max(1,deadline-Date.now())});
+      await page.waitForFunction(rendererStartupReady,null,{timeout:Math.max(1,deadline-Date.now())});
+      return {selected:true,waitMs:Date.now()-started};
+    }
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw new Error('domain.choice: timed out waiting for UAM choice or completed entry');
+}
+
 async function settingsSmoke(page,output){
   const startedAt=new Date().toISOString(),observations={startedAt};
   await page.locator('#settings').click();
@@ -451,8 +473,7 @@ async function run(options){
       result.trials.push(current);console.log(JSON.stringify({event:'start',variant,count}));
       try{
         await page.goto(options.url,{waitUntil:'domcontentloaded',timeout:options.startupMs});
-        await page.waitForFunction(rendererStartupReady,null,{timeout:options.startupMs});
-        await dismissRendererWelcome(page);
+        current.domainChoice=await enterRendererUam(page,{timeoutMs:options.startupMs});
         current.startup=await page.evaluate(()=>{
           const g=aerodtDiagnostics.globe,loading=document.getElementById('loading');
           return {loadingHidden:loading.hidden,loadingPhase:loading.dataset.phase,entryStarted:Boolean(g.entryAbort),
@@ -502,16 +523,7 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-// The modal applies a full-screen backdrop blur. Measuring through it is not
-// an operator-view benchmark, even though Cesium continues to render behind it.
-async function dismissRendererWelcome(page){
-  if(!await page.evaluate(()=>Boolean(document.getElementById('welcome')?.open)))return;
-  await page.waitForFunction(()=>document.getElementById('welcome')?.dataset.phase==='ready',null,{timeout:30000});
-  await page.click('#welcome-start');
-  await page.waitForFunction(()=>!document.getElementById('welcome')?.open,null,{timeout:10000});
-}
-
-export {options as rendererOptions,rendererStartupReady,dismissRendererWelcome};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
