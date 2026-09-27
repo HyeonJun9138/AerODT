@@ -70,6 +70,7 @@ test('by apparent size the glyph tier sits between a model and a dot', () => {
   assert.equal(at(4), 'billboard', 'too small for a model, large enough that its heading reads');
   assert.equal(at(1), 'point', 'a mark, and nothing more');
   // Each step down asks a little less than the step up did.
+  assert.equal(at(14, 'point'), 'billboard', 'the hysteresis band does not promote a glyph');
   assert.equal(at(14, 'model'), 'model', 'a model holds on below the promotion size');
   assert.equal(at(BILLBOARD_PIXELS * 0.9, 'billboard'), 'billboard', 'and so does a glyph');
   assert.equal(at(BILLBOARD_PIXELS * 0.9, 'point'), 'point', 'but a dot is not promoted at that size');
