@@ -85,6 +85,39 @@ test('missing flown tracks back off and a slow request never overlaps another',a
   layer.clear();clock=90000;layer.update();assert.equal(calls,3);
 });
 
+test('a transient flown-track fetch error keeps the selected history and moving tip until retry',async()=>{
+  let clock=0,calls=0,where={x:1,y:2,z:3};
+  const summaries=[];
+  const layer=new FlightTrackLayer(C,viewer(),{now:()=>clock,anchor:()=>where,
+    onSummary:summary=>summaries.push(summary),load:async()=>{
+      calls++;
+      if(calls===2)throw new Error('temporary connection loss');
+      if(calls===4)return null;
+      return trackOf(calls===1?4:6);
+    }});
+  const selected={entity_id:'scenario:UAM0007',kind:'uam'};
+  await layer.show(selected);
+  const line=layer.line,history=line.positions,summary=summaries.at(-1);
+  clock=3001;await layer.show(selected);
+  assert.equal(calls,2);
+  assert.equal(layer.line,line,'a network error must not remove a visible line');
+  assert.equal(line.positions,history,'history need not be converted again');
+  assert.equal(summaries.at(-1),summary,'the panel keeps its last valid summary');
+  where={x:4,y:5,z:6};clock=6000;
+  assert.equal(layer.update(),true,'the selected aircraft tip still follows the displayed pose');
+  assert.deepEqual(layer.tipLine.positions.at(-1),where);
+  clock=8000;await layer.show(selected);assert.equal(calls,2,'retry backoff is respected');
+  clock=9001;await layer.show(selected);
+  assert.equal(calls,3);
+  assert.equal(layer.line,line,'the recovered answer updates the original polyline');
+  assert.equal(line.positions.length,6);
+  assert.equal(summaries.at(-1).points,6);
+  clock=12002;await layer.show(selected);
+  assert.equal(layer.line,null,'an explicit missing track still clears stale history');
+  assert.equal(summaries.at(-1),null);
+  layer.destroy();
+});
+
 test('the flown line ends on the aircraft instead of where it was a few seconds ago', async () => {
   // The twin is asked for the track every few seconds, so its last point always
   // lags. Without a live end the line stopped short and jumped forward on each

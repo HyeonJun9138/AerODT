@@ -193,13 +193,16 @@ export class FlightTrackLayer {
     if (!force && (this.now()<this.retryAt || this.now() - this.fetchedAt < REFRESH_MS)) return;
     const token = ++this.token;
     this.fetchedAt = this.now();
-    let track = null;
-    try {this.pending=Promise.resolve(this.load(id));track=await this.pending;} catch {track = null;}
+    let track = null, failed = false;
+    try {this.pending=Promise.resolve(this.load(id));track=await this.pending;} catch {failed = true;}
     finally {if(token===this.token)this.pending=null;}
     // A slower earlier answer must not paint over the current selection.
     if (token !== this.token || this.entityId !== id) return;
-    if(track==null){this.failures=Math.min(4,this.failures+1);this.retryAt=this.now()+Math.min(30000,REFRESH_MS*2**this.failures);}
+    if(track==null || failed){this.failures=Math.min(4,this.failures+1);this.retryAt=this.now()+Math.min(30000,REFRESH_MS*2**this.failures);}
     else {this.failures=0;this.retryAt=0;}
+    // A failed refresh says nothing about the last valid path. Retain it and
+    // keep its live tip moving; an explicit empty answer still clears it.
+    if(failed){if(!this.track)this.onSummary(null);return;}
     this.track = track;
     const points = track?.points;
     this.timelineValid = !Array.isArray(points) || points.every((point, index) =>
