@@ -123,6 +123,56 @@ test('the flown line ends on the aircraft instead of where it was a few seconds 
   layer.clear();
 });
 
+test('the flown line never includes samples later than the aircraft display time',async()=>{
+  let clock=0,loads=0;
+  let where={time:105,x:1,y:2,z:3};
+  const summaries=[];
+  const layer=new FlightTrackLayer(C,viewer(),{load:async()=>{loads++;return trackOf(6);},
+    anchor:()=>where,now:()=>clock,onSummary:summary=>summaries.push(summary)});
+  await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});
+  assert.equal(layer.line.positions.length,3,'times 100, 102, 104 are history; 106 onward is future');
+  assert.equal(summaries.at(-1).points,3,'the panel counts only the history shown on the map');
+  assert.equal(layer.line.positions.at(-1).x,Cartesian3.fromDegrees(126.922,0,0).x);
+  assert.deepEqual(layer.tipLine.positions.at(-1),{x:1,y:2,z:3});
+  clock=150;where={time:109,x:4,y:5,z:6};layer.update();
+  assert.equal(layer.line.positions.length,5,'existing answer extends as the displayed time catches up');
+  assert.equal(summaries.at(-1).points,5);
+  assert.equal(loads,1,'display-time extension does not fetch the server again');
+  clock=160;where={time:101,x:7,y:8,z:9};layer.update();
+  assert.equal(layer.line,null,'seeking backward hides even the old history immediately');
+  clock=310;where={time:111,x:10,y:11,z:12};layer.update();
+  assert.equal(layer.line.positions.length,6);
+  assert.equal(layer.tipLine.positions.at(-1).x,10);
+  layer.destroy();
+});
+
+test('bad or reversed sample times cannot expose future history beside a timed aircraft',async()=>{
+  const track=trackOf(6);track.points[3][3]=102;
+  const layer=new FlightTrackLayer(C,viewer(),{load:async()=>track,
+    anchor:()=>({time:105,x:1,y:2,z:3}),now:()=>0});
+  await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});
+  assert.equal(layer.line,null);
+  assert.equal(layer.tipLine,null);
+  layer.destroy();
+});
+
+test('a timed track starts only after its second past sample and does not rebuild each frame',async()=>{
+  let clock=0;
+  const anchor={time:100,x:1,y:2,z:3};
+  const layer=new FlightTrackLayer(C,viewer(),{load:async()=>trackOf(6),
+    anchor:()=>anchor,now:()=>clock});
+  await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});
+  assert.equal(layer.line,null);
+  anchor.time=102;clock=100;assert.equal(layer.update(),true);
+  assert.equal(layer.line.positions.length,2);
+  const history=layer.line.positions;
+  anchor.time=104;clock=150;layer.update();
+  assert.equal(layer.line.positions,history,'history is rebuilt at most every 100 ms');
+  clock=200;layer.update();
+  assert.equal(layer.line.positions.length,3);
+  layer.destroy();
+});
+
 test('the flown track is drawn for a UAM, replaced on the next answer, and cleared on deselect', async () => {
   const view = viewer();
   const summaries = [];
@@ -424,7 +474,7 @@ test('the panel paints a progress bar and marks where the plan said it would be'
 
 test('flown track follows structured display anchors on every frame without refetch', async () => {
   let requests=0;
-  const anchor={displayPosition:[1,2,3],time:100,epoch:1};
+  const anchor={displayPosition:[1,2,3],time:110,epoch:1};
   const layer=new FlightTrackLayer(C,viewer(),{
     load:async()=>{requests++;return trackOf(6);},anchor:()=>anchor,now:()=>0});
   await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});

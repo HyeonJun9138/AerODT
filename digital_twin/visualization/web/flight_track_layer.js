@@ -10,6 +10,7 @@
 // of it and a satellite's pale blue orbit.
 const TRACK_COLOR = '#6fe3a8';
 const REFRESH_MS = 3000;
+const HISTORY_INTERVAL_MS = 100;
 const MAXIMUM_POINTS = 900;
 
 export class FlightTrackLayer {
@@ -25,6 +26,7 @@ export class FlightTrackLayer {
     this.tipLine = null;
     this.line = null; this.entityId = null; this.token = 0; this.fetchedAt = -Infinity;
     this.track = null; this.drawn = null; this.tip = null;
+    this.displayedCount = 0; this.historyAt = -Infinity; this.timelineValid = true;
     this.pending=null;this.retryAt=0;this.failures=0;this.disposed=false;
   }
 
@@ -95,8 +97,26 @@ export class FlightTrackLayer {
     return result.length >= 2 ? result : null;
   }
 
-  draw(track) {
-    const positions = this.positions(track?.points, track?.surface_references);
+  // The answer may be newer than the buffered aircraft pose. A flown line is
+  // history at the display time, not history at the server's latest time.
+  visibleCount(track) {
+    const points = track?.points;
+    if (!Array.isArray(points) || !this.timelineValid) return 0;
+    const time = this.anchor(this.entityId)?.time;
+    if (!Number.isFinite(time)) return points.length;
+    let low = 0, high = points.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (points[middle][3] <= time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  draw(track, count = this.visibleCount(track)) {
+    this.displayedCount = count;
+    this.historyAt = this.now();
+    const positions = this.positions(track?.points?.slice(0, count), track?.surface_references);
     if (!positions) {this.remove(); return false;}
     this.drawn = positions;
     if (this.line) this.line.positions = positions;
@@ -145,14 +165,14 @@ export class FlightTrackLayer {
     if (this.line) this.polylines.remove(this.line);
     if (this.tipLine) this.tipPolylines.remove(this.tipLine);
     this.tipLine = null; this.tip = null;
-    this.line = null;
+    this.line = null; this.drawn = null;
   }
 
-  summaryOf(track) {
+  summaryOf(track, count = this.displayedCount) {
     const points = track?.points;
-    if (!Array.isArray(points) || points.length < 2) return null;
-    return {points: points.length, flightId: track.flight_id ?? null,
-      flying: Boolean(track.flying), seconds: Number(points[points.length - 1][3]) - Number(points[0][3])};
+    if (!Array.isArray(points) || count < 2 || count > points.length) return null;
+    return {points: count, flightId: track.flight_id ?? null,
+      flying: Boolean(track.flying), seconds: Number(points[count - 1][3]) - Number(points[0][3])};
   }
 
   // Called on selection and again on a timer while it stays selected: a track
@@ -175,6 +195,10 @@ export class FlightTrackLayer {
     if(track==null){this.failures=Math.min(4,this.failures+1);this.retryAt=this.now()+Math.min(30000,REFRESH_MS*2**this.failures);}
     else {this.failures=0;this.retryAt=0;}
     this.track = track;
+    const points = track?.points;
+    this.timelineValid = !Array.isArray(points) || points.every((point, index) =>
+      Array.isArray(point) && Number.isFinite(point[3]) &&
+      (index === 0 || point[3] >= points[index - 1][3]));
     if (!this.draw(track)) {this.onSummary(null); return;}
     this.onSummary(this.summaryOf(track));
     this.viewer.scene.requestRender?.();
@@ -187,8 +211,16 @@ export class FlightTrackLayer {
   // while the end of the line follows the aircraft every frame.
   update() {
     let moved = false;
+    if (this.track) {
+      const count = this.visibleCount(this.track);
+      if (count !== this.displayedCount &&
+          (count < this.displayedCount || this.now() - this.historyAt >= HISTORY_INTERVAL_MS)) {
+        moved = true;
+        this.onSummary(this.draw(this.track, count) ? this.summaryOf(this.track) : null);
+      }
+    }
     if (this.line && this.drawn) {
-      moved = this.updateTip();
+      moved = this.updateTip() || moved;
     }
     if (!this.pending && this.entityId && this.now()>=this.retryAt && this.now() - this.fetchedAt >= REFRESH_MS) {
       void this.show({entity_id: this.entityId, kind: 'uam'});
@@ -201,6 +233,7 @@ export class FlightTrackLayer {
     this.token++; this.entityId = null; this.track = null; this.fetchedAt = -Infinity;
     this.pending=null;this.retryAt=0;this.failures=0;
     this.drawn = null; this.tip = null;
+    this.displayedCount = 0; this.historyAt = -Infinity; this.timelineValid = true;
     this.remove(); this.onSummary(null);
   }
 
