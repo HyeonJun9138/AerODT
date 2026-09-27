@@ -6,7 +6,8 @@ const differs=(a,b)=>a[0]!==b[0]||a[1]!==b[1]||a[2]!==b[2]||a[3]!==b[3];
 // Updates presentation attributes only. Never rebuild the network during a fade.
 export class RouteGeometryFade {
   // `started` counts the fades that began (see InfrastructureLabelFade).
-  constructor(C) {this.C=C;this.states=new WeakMap();this.colors=new WeakMap();this.started=0;}
+  constructor(C) {this.C=C;this.states=new WeakMap();this.colors=new WeakMap();this.started=0;
+    this.ignorePreservedGeometry=false;this.ignorePreservedMeshes=false;}
   // Fade everything in again from nothing, without forgetting what colour
   // anything is. The two are separate on purpose: `states` is the clock, and
   // throwing it away restarts the fade, which is what an arrival wants.
@@ -14,7 +15,7 @@ export class RouteGeometryFade {
   // the layer and multiplied by the fade ever since. Throw THAT away while
   // something is faded out and its full strength is recorded as transparent -
   // the fade then multiplies nothing by the curve and it never comes back.
-  restart() {this.states=new WeakMap();}
+  restart() {this.states=new WeakMap();this.ignorePreservedGeometry=true;this.ignorePreservedMeshes=true;}
   alpha(key,position,range,viewer,now,visible,fadeMs=LABEL_FADE_MS,preserveFade=false) {
     const distance=viewer.scene.mode===this.C.SceneMode.SCENE2D?viewer.camera.positionCartographic.height:
       position?this.C.Cartesian3.distance(viewer.camera.positionWC,position):0;
@@ -44,12 +45,15 @@ export class RouteGeometryFade {
       for(const g of [e.point,e.polyline,e.cylinder]){
         if(!g)continue;
         const range=read(g.distanceDisplayCondition,time)??{near:0,far:260000};
-        const alpha=this.alpha(g,position,range,viewer,now,enabled&&layer.visible&&e.show!==false,fadeMs,e.aerodtPreserveFade);
+        const alpha=this.alpha(g,position,range,viewer,now,enabled&&layer.visible&&e.show!==false,fadeMs,
+          e.aerodtPreserveFade&&!e.aerodtRouteGeometryFadeConsumed&&!this.ignorePreservedGeometry);
         this.tint(g,'color',alpha,time);this.tint(g,'outlineColor',alpha,time);
         if(g.material?.color)this.tint(g.material,'color',alpha,time);
       }
+      e.aerodtRouteGeometryFadeConsumed=true;
     }
     if(meshes)this.updateMeshes(layer,viewer,now,fadeMs,enabled);
+    this.ignorePreservedGeometry=false;
   }
   updateMeshes(layer,viewer,now,fadeMs=LABEL_FADE_MS,enabled=true) {
     if(!layer?.primitive?.ready)return;
@@ -58,12 +62,15 @@ export class RouteGeometryFade {
       if(!attributes?.color)continue;
       const current=attributes.color;
       if(!item.base || (item.applied&&differs(current,item.applied)))item.base=Uint8Array.from(current);
-      const alpha=this.alpha(item,item.position,{near:0,far:260000},viewer,now,enabled&&layer.visible,fadeMs,item.preserveFade);
+      const alpha=this.alpha(item,item.position,{near:0,far:260000},viewer,now,enabled&&layer.visible,fadeMs,
+        item.preserveFade&&!this.ignorePreservedMeshes);
+      item.preserveFade=false;
       const opacity=Math.round(item.base[3]*alpha);
       if(current[0]!==item.base[0]||current[1]!==item.base[1]||current[2]!==item.base[2]||current[3]!==opacity){
         const next=Uint8Array.from(item.base);next[3]=opacity;
         attributes.color=next;item.applied=next;
       }else if(!item.applied||differs(current,item.applied))item.applied=Uint8Array.from(current);
     }
+    this.ignorePreservedMeshes=false;
   }
 }

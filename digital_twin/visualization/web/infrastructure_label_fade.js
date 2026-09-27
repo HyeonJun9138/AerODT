@@ -6,11 +6,11 @@ const valueOf=(property,time)=>property?.getValue ? property.getValue(time) : pr
 export class InfrastructureLabelFade {
   // `started` counts the fades that began, so a caller can tell an idle pass
   // from one that has a fade to finish.
-  constructor(C) {this.C=C;this.states=new WeakMap();this.started=0;}
+  constructor(C) {this.C=C;this.states=new WeakMap();this.started=0;this.ignorePreserved=false;}
   // Fade everything in again from nothing. Nothing else is remembered here:
   // opacity is written as translucencyByDistance and the label's own colours
   // are never touched, so there is no full-strength value to lose.
-  restart() {this.states=new WeakMap();}
+  restart() {this.states=new WeakMap();this.ignorePreserved=true;}
   update(entities,viewer,now,enabled=true,scaleFloor=0,fadeMs=LABEL_FADE_MS,includePoints=false) {
     const C=this.C,time=viewer.clock?.currentTime,scene=viewer.scene;
     for(const entity of entities){
@@ -28,7 +28,7 @@ export class InfrastructureLabelFade {
           distanceAlpha=labelDistanceAlpha(distance,range.near,range.far);
         }
         let state=this.states.get(label);
-        if(!state){state=shown&&entity.aerodtPreserveFade?
+        if(!state){state=shown&&entity.aerodtPreserveFade&&!entity.aerodtInfrastructureFadeConsumed&&!this.ignorePreserved?
           {shown:true,start:now-fadeMs,duration:fadeMs,alpha:null}:{shown:false,alpha:null};this.states.set(label,state);}
         // The length is fixed when the fade begins, so a label that started
         // appearing on the slow arrival curve is not jerked onto a faster one
@@ -44,6 +44,8 @@ export class InfrastructureLabelFade {
           state.alpha=alpha;
         }
       }
+      entity.aerodtInfrastructureFadeConsumed=true;
     }
+    this.ignorePreserved=false;
   }
 }

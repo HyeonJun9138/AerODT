@@ -33,6 +33,12 @@ test('a refreshed label retains full opacity but fades again after being hidden'
  assert.equal(e.label.translucencyByDistance.nearValue,0);
 });
 
+test('arrival restart overrides a refreshed label preservation hint',()=>{
+ const f=new InfrastructureLabelFade(C),e={position:{x:0},aerodtPreserveFade:true,label:{distanceDisplayCondition:{near:0,far:1000}}};
+ f.restart();f.update([e],viewer,2000);
+ assert.equal(e.label.translucencyByDistance.nearValue,0);
+});
+
 test('port marker points reveal with their text rather than popping in ahead of it',()=>{
  const f=new InfrastructureLabelFade(C),e={position:{x:0},point:{},label:{}};
  f.update([e],viewer,0,true,0,2200,true);
