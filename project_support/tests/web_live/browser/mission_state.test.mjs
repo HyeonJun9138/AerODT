@@ -15,7 +15,8 @@ const details = await import(new URL('entity_details.js', web).href);
 const selection = readFileSync(new URL('selection_panel.js', web), 'utf8');
 const panelSource = selection.replace("'./entity_details.js'", JSON.stringify(new URL('entity_details.js', web).href))
   .replace("'/visualization/model_preview.js'", JSON.stringify(new URL('../../digital_twin/visualization/web/model_preview.js', web).href))
-  .replace("'/visualization/entity_labels.js'", JSON.stringify(new URL('../../digital_twin/visualization/web/entity_labels.js', web).href));
+  .replace("'/visualization/entity_labels.js'", JSON.stringify(new URL('../../digital_twin/visualization/web/entity_labels.js', web).href))
+  .replace("'./physical_uam_panel.js'", JSON.stringify(new URL('physical_uam_panel.js', web).href));
 const {SelectionPanel} = await import(`data:text/javascript;base64,${Buffer.from(panelSource).toString('base64')}`);
 const html = readFileSync(new URL('index.html', web), 'utf8');
 const app = readFileSync(new URL('app.js', web), 'utf8');
