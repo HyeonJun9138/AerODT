@@ -74,15 +74,25 @@ export class FlightTrackLayer {
     const sampleCount = Math.ceil(points.length / step);
     let reused = 0;
     if (kept) {
-      const limit = Math.min(kept.raw.length, sampleCount);
+      // Scenario history is capped at 900 samples. Once full, each new point
+      // drops an old one; that is an overlapping window, not a new trajectory.
+      // Match the first timestamp only for the unthinned path, where the
+      // remaining samples keep their original one-to-one order.
+      const first = points[0];
+      const shifted = step === 1 && Number.isFinite(first?.[3]) && first[3] !== kept.raw[0]?.[3]
+        ? kept.raw.findIndex((old, index) => index > 0 && old[3] === first[3] &&
+          old[0] === first[0] && old[1] === first[1] && old[2] === first[2])
+        : -1;
+      const offset = shifted > 0 ? shifted : 0;
+      const limit = Math.min(kept.raw.length - offset, sampleCount);
       while (reused < limit) {
-        const a = kept.raw[reused], b = points[reused * step];
+        const a = kept.raw[reused + offset], b = points[reused * step];
         if (!Array.isArray(b) || b.length < 3 || a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2]) break;
         reused++;
       }
       for (let index = 0; index < reused; index++) {
-        result.push(kept.world[index]);
-        sampledRaw.push(kept.raw[index]);
+        result.push(kept.world[index + offset]);
+        sampledRaw.push(kept.raw[index + offset]);
       }
     }
     for (let sample = reused; sample < sampleCount; sample++) {
@@ -91,7 +101,7 @@ export class FlightTrackLayer {
       const [longitude, latitude, altitude] = point;
       if (![longitude, latitude, altitude].every(Number.isFinite)) return null;
       result.push(world(point));
-      sampledRaw.push([longitude, latitude, altitude]);
+      sampledRaw.push([longitude, latitude, altitude, point[3]]);
     }
     this.converted = {signature, step, raw: sampledRaw, world: result.slice(),
       surfaceRevision: surfaceVersion, surfaces};

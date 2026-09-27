@@ -36,6 +36,17 @@ test('a longer answer with the same beginning converts only what was added',()=>
  assert.notEqual(second,first,'a new array each time');
 });
 
+test('a full 900-point moving trail reuses the overlapping coordinates after its oldest point expires',()=>{
+ const f=fixture();
+ const first=f.layer.positions(rows(900),null);
+ assert.equal(f.converted.length,900);
+ const next=f.layer.positions(rows(900,1),null);
+ assert.equal(next.length,900);
+ assert.equal(f.converted.length,901,'only the new tail point needs a world-coordinate conversion');
+ for(let i=0;i<899;i++)assert.equal(next[i],first[i+1],`overlapping point ${i} keeps its world coordinate`);
+ assert.equal(next.at(-1).lon,rows(900,1).at(-1)[0]);
+});
+
 test('a changed point or surface reference converts the affected prefix afresh',()=>{
  const f=fixture();
  const references={origin:{vertiport_id:'VP1',altitude_m:12}};
