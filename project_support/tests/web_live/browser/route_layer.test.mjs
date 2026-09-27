@@ -341,6 +341,33 @@ test('hover and selection restyle in place: nothing is rebuilt, the selected way
   assert.equal(scene.primitives.values.length, 0);
 });
 
+test('hovering route links does not rebuild stable conflict, selection and preview helpers',async()=>{
+  const {layer,entities}=setup();
+  await layer.show({nodes,links});
+  layer.setConflicts({'rl-2':{collisions:1,buildings:[{position:{longitude:126.94,latitude:37.53},
+    top_m:70,height_m:60,path_m:90,clearance_m:-10,name:'검사 건물',collision:true}]}});
+  layer.select('rn-a');
+  layer.previewLink('rn-a','rn-b');
+  const conflicts=[...layer.conflictEntities],preview=[...layer.previewEntities],drop=layer.drop;
+  assert.equal(conflicts.length,2);
+  assert.equal(preview.length,2);
+  assert.ok(drop);
+  let adds=0,removes=0;
+  const add=entities.add.bind(entities),remove=entities.remove.bind(entities);
+  entities.add=value=>{adds++;return add(value);};
+  entities.remove=value=>{removes++;return remove(value);};
+  layer.hover({kind:'link',id:'rl-2'});
+  layer.hover({kind:'node',id:'rn-a'});
+  layer.hover(null);
+  layer.fillsPending=true;
+  layer.onRendered();
+  assert.equal(adds,0,'hover colour changes should not create any Cesium entities');
+  assert.equal(removes,0,'the stable annotation entities should remain in the scene');
+  assert.deepEqual(layer.conflictEntities,conflicts);
+  assert.deepEqual(layer.previewEntities,preview);
+  assert.equal(layer.drop,drop);
+});
+
 // A waypoint is a place in the air, not a dot on a screen. Drawn at a size on
 // the ground it behaves like the map does: zoom out and the network becomes a
 // fine web instead of a heap of blobs.

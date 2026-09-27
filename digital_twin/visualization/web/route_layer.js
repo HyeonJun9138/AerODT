@@ -150,9 +150,9 @@ export class RouteLayer {
         this.primitive.show=this.visible;
         this.scene.primitives.remove(this.previousPrimitive);
         this.previousPrimitive=null;
-        this.restyle();
+        this.restyle({refreshHelpers:false});
         this.scene.requestRender?.();
-      } else if (this.fillsPending && this.primitive?.ready) this.restyle();
+      } else if (this.fillsPending && this.primitive?.ready) this.restyle({refreshHelpers:false});
     };
     this.scene.postRender?.addEventListener?.(this.onRendered);
   }
@@ -468,7 +468,7 @@ export class RouteLayer {
   }
   // The colours of everything, from the hovered and selected ids. Cheap enough
   // to run on every hover change: nothing is rebuilt.
-  restyle() {
+  restyle({refreshHelpers = true} = {}) {
     const C = this.C;
     const scale = this.nodeScale();
     for (const [id, {entity, css}] of this.markers) {
@@ -507,6 +507,10 @@ export class RouteLayer {
     } else if (this.primitive) {
       this.fillsPending = true;
     }
+    // Hover and the first ready corridor frame change marker/line/mesh colours,
+    // not the geometry or text of the stable helper annotations. Recreating
+    // those entities for every pointer crossing causes visible churn and work.
+    if (!refreshHelpers) return;
     this.drawConflicts();
     // The selected waypoint shows its height with a dashed line to the ground.
     this.drawMove();
@@ -655,7 +659,7 @@ export class RouteLayer {
     const same = (hit?.kind ?? null) === (this.hovered?.kind ?? null) && (hit?.id ?? null) === (this.hovered?.id ?? null);
     if (same) return false;
     this.hovered = hit ? {kind: hit.kind, id: hit.id} : null;
-    if (this.network) this.restyle();
+    if (this.network) this.restyle({refreshHelpers:false});
     return true;
   }
   setVisible(visible) {
