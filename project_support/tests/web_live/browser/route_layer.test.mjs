@@ -55,6 +55,7 @@ test('refresh keeps a visible route at full opacity without cancelling a new net
  const network={nodes,links:[{id:'fade',from:'rn-a',to:'rn-b',segment:'F',width_m:300}]};
  await layer.show(network);
  assert.ok(layer.fadeMeshes.every(item=>item.applied[3]===0));
+ layer.groundHeights=async points=>points.map(()=>55);
  await layer.refresh();
  assert.ok(layer.primitive.geometryInstances.every(item=>item.attributes.color.value[3]===Math.round(FILL_ALPHA*255)));
  assert.ok(layer.fadeMeshes.every(item=>item.preserveFade===true));
@@ -102,6 +103,19 @@ test('transient terrain sampling failure keeps the last ground height for unchan
  assert.equal(position('rn-a'),374.8,'a later valid terrain sample replaces the held one');
  assert.deepEqual(climb(),[102,374.8]);
 });
+test('an unchanged terrain refresh keeps route entities and corridor primitive',async()=>{
+ const {layer,entities}=setup({ground:50});
+ await layer.show({nodes,fatos,links});
+ const before=[...entities.values],primitive=layer.primitive,revision=layer.revision;
+ await layer.refresh();
+ assert.deepEqual(entities.values,before,'stable waypoints and links must not blink on a redundant refresh');
+ assert.equal(layer.primitive,primitive,'stable corridor geometry stays resident');
+ assert.equal(layer.revision,revision,'no visual content changed');
+ layer.groundHeights=async points=>points.map(()=>65);
+ await layer.refresh();
+ assert.notEqual(layer.primitive,primitive,'a real height change still rebuilds the route');
+ assert.notEqual(layer.revision,revision);
+});
 test('a refreshed corridor keeps the previous geometry until the replacement is ready',async()=>{
  const {layer,scene}=setup();
  let renderRequests=0;scene.requestRender=()=>{renderRequests++;};
@@ -110,6 +124,7 @@ test('a refreshed corridor keeps the previous geometry until the replacement is 
  renderRequests=0;
  const previous=layer.primitive;
  layer.C={...C,Primitive:class extends Primitive {constructor(options){super(options);this.ready=false;}}};
+ layer.groundHeights=async points=>points.map(()=>55);
  await layer.refresh();
  const replacement=layer.primitive;
  assert.notEqual(replacement,previous);
@@ -130,8 +145,10 @@ test('a superseded corridor refresh and clear release both old and pending primi
  await layer.show({nodes,links:[links[1]]});
  const previous=layer.primitive;
  layer.C={...C,Primitive:class extends Primitive {constructor(options){super(options);this.ready=false;}}};
+ layer.groundHeights=async points=>points.map(()=>55);
  await layer.refresh();
  const firstPending=layer.primitive;
+ layer.groundHeights=async points=>points.map(()=>60);
  await layer.refresh();
  assert.equal(scene.primitives.values.includes(previous),true);
  assert.equal(scene.primitives.values.includes(firstPending),false,'superseded GPU geometry is released');

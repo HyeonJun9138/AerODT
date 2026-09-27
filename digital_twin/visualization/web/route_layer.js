@@ -212,6 +212,7 @@ export class RouteLayer {
   clearConflicts() {this.conflicts.clear(); if (this.network) this.restyle();}
   // The map shows exactly this network; `segments` may carry the server's colours.
   async show(network, segments = null, {preserveAppearance = false} = {}) {
+    const previousNetwork = this.network, previousPlaced = this.placed, previousProblems = this.problems;
     this.network = network;
     if (segments) this.segments = {...SEGMENT_COLORS, ...Object.fromEntries(segments.map(s => [s.id, s.color]))};
     // A link that went takes its report with it; the rest keep theirs.
@@ -219,6 +220,17 @@ export class RouteLayer {
     for (const id of [...this.conflicts.keys()]) if (!ids.has(id)) this.conflicts.delete(id);
     this.problems = new Set((network?.links ?? []).filter(link => link.problem).map(link => link.id));
     if (await this.resolve() === false) return;
+    // A deck/terrain notification need not change any route geometry. Keep
+    // existing Cesium entities and buffers instead of removing and rebuilding
+    // them (including their labels) when the measured endpoints are identical.
+    if (preserveAppearance && previousNetwork === network && previousPlaced.size === this.placed.size &&
+        previousProblems?.size === this.problems.size && [...this.problems].every(id => previousProblems.has(id)) &&
+        [...this.placed].every(([id, place]) => {
+          const before = previousPlaced.get(id);
+          return before && before.node === place.node && before.longitude === place.longitude &&
+            before.latitude === place.latitude && before.ground === place.ground &&
+            before.base === place.base && before.height === place.height;
+        })) return;
     this.preserveAppearance = preserveAppearance;
     try {this.draw();} finally {this.preserveAppearance = false;}
   }
