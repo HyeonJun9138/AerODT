@@ -5,6 +5,30 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats,recordRendererHttpStatus} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import * as rendererBenchmark from '../../../tools/web_visualization/renderer_performance_check.mjs';
+
+test('model-count frame strata are opt-in and distinguish ready frames from loading frames',()=>{
+ const basic=rendererOptions(['--variants','modified']);
+ assert.equal(basic.modelCountStrata,false);
+ const traced=rendererOptions(['--variants','modified','--model-count-strata']);
+ assert.equal(traced.modelCountStrata,true);
+ const groups=rendererBenchmark.summarizeRendererModelFrames([
+   [40,16,0,0],[50,16,0,0],[60,16,0,0],[100,16,1,0],
+   [25,17,0,0],[25,17,0,0],[25,17,0,0],
+ ]);
+ assert.deepEqual(groups.map(group=>[group.shownModels,group.modelPreparation,group.samples]),
+   [[16,'idle',3],[16,'in_progress',1],[17,'idle',3]]);
+ assert.equal(groups[0].meanMs,50);
+ assert.equal(groups[0].p95Ms,60);
+ assert.equal(groups[0].fps,20);
+ assert.equal(groups[1].fps,10);
+ assert.equal(groups[2].fps,40);
+});
+
+test('renderer progress labels peak model count separately from final frame count',()=>{
+ assert.deepEqual(rendererBenchmark.rendererModelCountLabels({max:{shownModels:16},last:{shownModels:14}}),
+   {peakShownModels:16,endShownModels:14});
+});
 
 test('HTTP failures in an isolated renderer trial retain bounded paths without query secrets',()=>{
  const trial={network:{httpErrorResponses:0,httpErrors:[]}};
