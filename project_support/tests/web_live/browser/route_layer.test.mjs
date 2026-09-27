@@ -72,6 +72,36 @@ test('superseded ground resolution does not clear and redraw the arriving networ
  const old=layer.show(network);await layer.show(network);release();await old;
  assert.equal(draws,1);assert.equal(layer.markers.size,nodes.length);
 });
+test('transient terrain sampling failure keeps the last ground height for unchanged route endpoints',async()=>{
+ const {layer,entities}=setup({ground:50});
+ const network={nodes,fatos,links};
+ await layer.show(network);
+ const position=id=>entities.values.find(e=>e.point&&e.aerodtRoute.id===id)?.position.z;
+ const climb=()=>{
+   const path=entities.values.find(e=>e.polyline&&e.aerodtRoute?.id==='rl-1')?.polyline.positions;
+   return [path?.[0]?.z,path?.at(-1)?.z];
+ };
+ assert.equal(position('rn-a'),354.8);
+ assert.equal(position(fatos[0].id),82);
+ assert.deepEqual(climb(),[82,354.8]);
+
+ layer.groundHeights=async()=>{throw Error('terrain temporarily unavailable');};
+ await layer.refresh();
+ assert.equal(position('rn-a'),354.8,'an AGL waypoint must not jump to sea-level datum');
+ assert.equal(position(fatos[0].id),82,'a FATO without a placed deck keeps its ground level');
+ assert.deepEqual(climb(),[82,354.8],'the visible climb line keeps both heights');
+
+ layer.groundHeights=async points=>points.map((_,index)=>index===0?NaN:80);
+ await layer.refresh();
+ assert.equal(position('rn-a'),354.8,'an invalid sample does not replace the one valid for this waypoint');
+ assert.equal(position(fatos[0].id),112,'valid heights in the same response still update');
+ assert.deepEqual(climb(),[112,354.8]);
+
+ layer.groundHeights=async points=>points.map(()=>70);
+ await layer.refresh();
+ assert.equal(position('rn-a'),374.8,'a later valid terrain sample replaces the held one');
+ assert.deepEqual(climb(),[102,374.8]);
+});
 test('a refreshed corridor keeps the previous geometry until the replacement is ready',async()=>{
  const {layer,scene}=setup();
  let renderRequests=0;scene.requestRender=()=>{renderRequests++;};

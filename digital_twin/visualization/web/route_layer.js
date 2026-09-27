@@ -228,12 +228,17 @@ export class RouteLayer {
   async resolve() {
     const version = ++this.version;
     const nodes = this.endpoints();
+    const previous = this.placed ?? new Map();
     let heights = [];
     try {heights = (await this.groundHeights(nodes.map(n => ({longitude: n.longitude, latitude: n.latitude})))) ?? [];} catch {heights = [];}
     if (version !== this.version) return false;
     this.placed = new Map();
     nodes.forEach((node, index) => {
-      const ground = Number.isFinite(heights[index]) ? heights[index] : 0;
+      const prior = previous.get(node.id);
+      const samePlace = Boolean(prior) && prior.node.kind === node.kind && prior.longitude === node.longitude && prior.latitude === node.latitude;
+      // A temporary terrain miss must not send an already placed AGL route
+      // back to sea level. A moved or new endpoint has no reusable sample.
+      const ground = Number.isFinite(heights[index]) ? heights[index] : samePlace && Number.isFinite(prior.ground) ? prior.ground : 0;
       const deck = node.kind === 'fato' ? this.deckTop(node.vertiport) : null;
       const height = nodeHeight(node, ground, deck);
       this.placed.set(node.id, {node, longitude: node.longitude, latitude: node.latitude, height, ground,
