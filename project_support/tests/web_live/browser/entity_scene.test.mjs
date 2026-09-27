@@ -209,7 +209,7 @@ test('camera turn discards a queued model that is no longer in the current view'
 
 test('overlapping queued model glyphs share a screen cell instead of stacking',()=>{
  const aircraft=[0,1].map(i=>({...entity,entity_id:String(i),kind:'uam',source:'scenario',position_ecef_m:[i*10,0,500]}));
- const {scene}=lodHarness(aircraft,500);scene.sizeOf=()=>20;
+ const {scene}=lodHarness(aircraft,500);scene.sizeOf=()=>40;
  scene.billboardFor=item=>item.billboard;
  for(const item of scene.items.values()){
    item.model={ready:true,show:false};item.modelAttached=false;item.billboard={show:false};
@@ -475,6 +475,48 @@ test('a nearby glyph starts preparing its model before the model LOD threshold',
  assert.equal(scene.items.get('a').lod,'billboard');assert.deepEqual(loads,['a']);
  scene.setDisplayOptions('aircraft',{models:false});loads.length=0;scene.updateLod(null,250);
  assert.deepEqual(loads,[],'explicitly disabling 3D disables prefetch too');
+});
+
+test('UAM model LOD waits for 32 px while the manually piloted aircraft keeps 3D priority',()=>{
+ const {scene}=lodHarness([{...entity,kind:'uam',source:'scenario',position_ecef_m:[0,0,1000]}],1000);
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/plane.glb',size_m:50,
+   flight_visual:{uri:'/visual-assets/flight.glb',size_m:50}}]});
+ scene.updateLod(null,0);
+ assert.equal(scene.items.get('a').lod,'billboard','a 25 px unselected UAM does not spend a full 3D draw');
+ const loads=[];scene.loadModel=(item,priority)=>loads.push({id:item.entity.entity_id,priority});
+ scene.manualDisplay={id:'a'};scene.pilotColour=color;scene.performance.maxModels=0;
+ scene.updateLod(null,250);
+ assert.equal(scene.items.get('a').lod,'model','manual flight retains 3D even below the fleet threshold');
+ assert.deepEqual(loads,[{id:'a',priority:true}],'manual model loading must bypass the moving camera budget');
+});
+
+test('larger UAM heading glyphs do not overlap at their actual displayed size',()=>{
+ const aircraft=[0,42,80].map((x,i)=>({...entity,entity_id:String(i),kind:'uam',source:'scenario',position_ecef_m:[x,0,1000]}));
+ const {scene}=lodHarness(aircraft,1000);
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/plane.glb',size_m:50,
+   flight_visual:{uri:'/visual-assets/flight.glb',size_m:50}}]});
+ scene.updateLod(null,0);
+ assert.deepEqual(scene.frameItems.map(item=>item.entity.entity_id),['0','2'],
+   'two 25px glyphs only 21px apart must not stack, but the next at 40px remains visible');
+});
+
+test('a tiny UAM glyph does not preload a hidden model, but a 25 px glyph does',()=>{
+ const {scene}=lodHarness([{...entity,kind:'uam',source:'scenario',position_ecef_m:[0,0,1000]}],1000);
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/plane.glb',size_m:8,
+   flight_visual:{uri:'/visual-assets/flight.glb',size_m:8}}]});
+ const loads=[];scene.loadModel=item=>loads.push(item.entity.entity_id);
+ scene.updateLod(null,0);assert.equal(scene.items.get('a').lod,'billboard');assert.deepEqual(loads,[]);
+ scene.setModelSpans({plane:50});scene.updateLod(null,250);
+ assert.equal(scene.items.get('a').lod,'billboard');assert.deepEqual(loads,['a']);
+});
+
+test('an approaching UAM glyph grows toward the model size without enlarging distant marks',()=>{
+ const scene=new EntityScene(C,{scene:{primitives:new Collection()}},()=>{});
+ scene.replace({sequence:1,state_time:1,entities:[{...entity,kind:'uam'}]});
+ const item=scene.items.get('a');item.billboard={show:false};item.lod='billboard';
+ item.pixels=4;scene.applyVisibility(item);assert.equal(item.billboard.width,18);
+ item.pixels=25;scene.applyVisibility(item);assert.equal(item.billboard.width,25);
+ item.pixels=40;scene.applyVisibility(item);assert.equal(item.billboard.width,28);
 });
 
 test('transient model failure retries after cooldown without repeated retries every frame',async()=>{

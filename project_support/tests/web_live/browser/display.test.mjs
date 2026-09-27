@@ -28,6 +28,16 @@ test('screen-size model admission keeps distant aircraft as glyphs until 16 px w
   assert.equal(lod(11,'model'),'billboard');
   assert.equal(lod(1,'billboard',true),'model');
 });
+test('a UAM-sized override requires 32 px for a new model and retains it to 24 px',()=>{
+  const distanceFor=pixels=>20*900/(2*pixels*Math.tan(Math.PI/6));
+  const lod=(pixels,previous,selected=false)=>chooseLod({distance:distanceFor(pixels),previous,selected,
+    sizeM:20,viewportHeight:900,fov:Math.PI/3,modelEnterPixels:32,modelHoldPixels:24});
+  assert.equal(lod(31,'billboard'),'billboard');
+  assert.equal(lod(33,'billboard'),'model');
+  assert.equal(lod(25,'model'),'model');
+  assert.equal(lod(23,'model'),'billboard');
+  assert.equal(lod(1,'billboard',true),'model');
+});
 const entity = (x, quality = 'valid') => ({entity_id:'a',position_ecef_m:[x,0,0],quality,state_time:100+x});
 test('display interpolates only known samples, holds at the newest and removes absent entities', () => {
  const samples = new DisplaySamples();

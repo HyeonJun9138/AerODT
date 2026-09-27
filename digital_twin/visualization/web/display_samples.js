@@ -341,13 +341,13 @@ export class DisplaySamples {
 // worth a model, near enough that which way it is pointing matters - is drawn
 // as a billboard rather than thrown away to a three-pixel dot.
 export const BILLBOARD_PIXELS = 2.5;
-export function chooseLod({distance, previous = 'point', visible = true, selected = false, sizeM = 0, viewportHeight = 0, fov = Math.PI/3, symbol = false}) {
+export function chooseLod({distance, previous = 'point', visible = true, selected = false, sizeM = 0, viewportHeight = 0, fov = Math.PI/3, symbol = false, modelEnterPixels = 16, modelHoldPixels = 12}) {
   if (!visible) return 'hidden';
   const threshold = selected ? 150000 : previous === 'model' ? 50000 : 35000;
   const pixels=sizeM*viewportHeight/(2*Math.max(1,distance)*Math.tan(fov/2));
   // Known-sized models must be big enough on screen, not merely <35 km away.
   const measured=sizeM>0 && viewportHeight>0;
-  if((selected && distance<threshold) || (measured ? pixels>(previous==='model'?12:16) : distance<threshold))return 'model';
+  if((selected && distance<threshold) || (measured ? pixels>(previous==='model'?modelHoldPixels:modelEnterPixels) : distance<threshold))return 'model';
   // Only something whose size is known gets a glyph. Without a size there is no
   // apparent size to judge, and promoting everything nearby would put a glyph on
   // each of a thousand satellites - which is the smear the point tier exists to

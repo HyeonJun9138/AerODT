@@ -20,9 +20,15 @@ const SELECTED_SILHOUETTE_PX = 2;
 const articulatedFlight=entity=>entity.source==='scenario' || (entity.kind==='uam' && entity.source==='physical_uam');
 const HOVER_GLYPH_SCALE = 1.45;
 const SELECTED_GLYPH_SCALE = 1.2;
+// A scheduled UAM below this screen size reads better as one batched heading
+// glyph than as hundreds of separately drawn, detailed cabin models.
+const UAM_MODEL_ENTER_PX = 32;
+const UAM_MODEL_HOLD_PX = 24;
+const UAM_GLYPH_MAX_PX = 28;
+const uamGlyphPixels=item=>Math.min(UAM_GLYPH_MAX_PX,Math.max(ICON_SIZE_PX,Number.isFinite(item.pixels)?item.pixels:ICON_SIZE_PX));
 
 // How far off a model's name may ignore what is in front of it. A model is only
-// drawn while it is more than about six pixels across, which for a ten to
+// drawn once it occupies enough screen pixels, which for a ten to
 // fifteen metre aircraft on a normal screen is inside two kilometres or so;
 // past that the name is depth-tested like every other name on the map.
 export const MODEL_LABEL_DEPTH_M = 2500;
@@ -298,8 +304,10 @@ export class EntityScene {
         const dx=item.position.x-view.x,dy=item.position.y-view.y,dz=item.position.z-view.z;
         const distance=Math.hypot(dx,dy,dz);
         if(!projectView(item.position,view,this.promotionProjection??={}) ||
-          chooseLod({distance,previous:'model',sizeM:this.sizeOf(item.assetId,articulatedFlight(item.entity)),
-            viewportHeight:view.height,fov:camera.frustum.fovy})!=='model')continue;
+          chooseLod({distance,previous:'model',selected:item.selected||this.pilotOwned(item),
+            sizeM:this.sizeOf(item.assetId,articulatedFlight(item.entity)),viewportHeight:view.height,
+            fov:camera.frustum.fovy,modelEnterPixels:item.entity.kind==='uam'?UAM_MODEL_ENTER_PX:16,
+            modelHoldPixels:item.entity.kind==='uam'?UAM_MODEL_HOLD_PX:12})!=='model')continue;
       }
       if(!item.selected && !this.pilotOwned(item) && promoted>=2){this.modelPromotionQueue.add(item);continue;}
       this.attachModelForFrame(item,true);
@@ -330,7 +338,11 @@ export class EntityScene {
     const wantsGlyph=visible && !modelVisible
       && (item.lod==='billboard' || (item.lod==='model' && !item.failed));
     const glyph=wantsGlyph?this.billboardFor(item):item.billboard;
-    if(glyph){glyph.show=wantsGlyph;glyph.width=glyph.height=item.lod==='model'?28:ICON_SIZE_PX;}
+    if(glyph){
+      glyph.show=wantsGlyph;
+      const size=item.lod==='model'?28:item.entity.kind==='uam'?uamGlyphPixels(item):ICON_SIZE_PX;
+      glyph.width=glyph.height=size;
+    }
     // No glyph could be made: the dot is what is left, exactly as before.
     const glyphVisible=wantsGlyph && Boolean(glyph);
     item.point.show=visible && !glyphVisible && (!modelVisible || (selected && item.pixels<3));
@@ -834,8 +846,10 @@ export class EntityScene {
       }
       if(!projected){item.projection.x=width/2;item.projection.y=screenHeight/2;item.projection.depth=Math.max(1,item.distance);}
       const size=this.sizeOf(item.assetId,articulatedFlight(item.entity));
-      item.candidateLod=chooseLod({distance:item.distance,previous:item.previousLod,selected:item.selected,sizeM:size,
-        viewportHeight:screenHeight,fov:scan.fov,symbol:scan.symbols[item.entity.kind]});
+      item.candidateLod=chooseLod({distance:item.distance,previous:item.previousLod,
+        selected:item.selected||this.pilotOwned(item),sizeM:size,viewportHeight:screenHeight,fov:scan.fov,
+        symbol:scan.symbols[item.entity.kind],modelEnterPixels:item.entity.kind==='uam'?UAM_MODEL_ENTER_PX:16,
+        modelHoldPixels:item.entity.kind==='uam'?UAM_MODEL_HOLD_PX:12});
       if(item.candidateLod==='model' && layer.showModels===false)item.candidateLod='billboard';
       item.pixels=size*screenHeight/(2*Math.max(1,item.distance)*view.tanHalf);
       this.candidates.push(item);
@@ -852,7 +866,7 @@ export class EntityScene {
     const labelBounds=this.labelBounds ??= [];labelBounds.length=0;this.frameItems.length=0;
     const nearPolicy=nearLabelPolicy(scan.cameraHeight,this.labelBand);
     this.labelBand=nearPolicy?.kind ?? 'off';
-    const queuedGlyphCells=new Set();
+    const queuedGlyphCells=new Set(),uamGlyphGrid=new Map();
     let models=0,labels=0,nearLabels=0,automaticLabels=0;
     for(const item of this.candidates){
       if(this.items.get(item.entity.entity_id)!==item || !this.layers[item.entity.kind].visible)continue;
@@ -862,24 +876,40 @@ export class EntityScene {
       // to a dot. Before the glyph tier existed this was the cliff that made a
       // crowded sky look like confetti - and worse, it churned: an aircraft
       // dropped to a dot on one scan asked for its model back on the next.
-      if(item.lod==='model' && !item.selected && models>=this.performance.maxModels)item.lod='billboard';
+      if(item.lod==='model' && !item.selected && !this.pilotOwned(item) && models>=this.performance.maxModels)item.lod='billboard';
       const cell=screenCell(p.x,p.y,width);
       const queuedGlyph=item.lod==='model' && !item.selected && !this.pilotOwned(item) &&
         !!item.model && item.model.ready!==false && item.modelAttached===false;
       const queuedCell=queuedGlyph?screenCell(p.x,p.y,width,28):null;
+      const fallbackGlyph=item.entity.kind==='uam' && !item.failed && (item.lod==='billboard' ||
+        (item.lod==='model' && (!item.model || item.model.ready===false || item.modelAttached===false)));
+      // Keep the established 18px crowded-deck label policy. Only enlarged
+      // glyphs need this extra footprint check; the old 5px point cell remains.
+      const glyphSize=fallbackGlyph && (item.lod==='model' || item.pixels>ICON_SIZE_PX)
+        ?(item.lod==='model'?UAM_GLYPH_MAX_PX:uamGlyphPixels(item)):0;
+      const gx=Math.floor(p.x/UAM_GLYPH_MAX_PX),gy=Math.floor(p.y/UAM_GLYPH_MAX_PX);
+      let glyphCrowded=false;
+      if(glyphSize && !item.selected && !this.pilotOwned(item)){
+        for(let y=gy-1;y<=gy+1 && !glyphCrowded;y++)for(let x=gx-1;x<=gx+1 && !glyphCrowded;x++){
+          for(const other of uamGlyphGrid.get(`${x},${y}`)??[]){
+            if(Math.abs(p.x-other.x)<(glyphSize+other.size)/2 && Math.abs(p.y-other.y)<(glyphSize+other.size)/2){glyphCrowded=true;break;}
+          }
+        }
+      }
       // Things sharing a screen cell are dropped: a thousand indistinguishable
       // marks in one cell is a smear, not information. A glyph is bigger than a
       // dot and so needs more room before the next one is worth drawing, which
       // is what keeps a crowded sky a scatter of shapes rather than a wall of
       // them. Batching means the ones that are drawn cost nothing extra.
-      const crowded=(item.entity.kind==='uam'?cells.uam.has(cell):item.lod==='billboard'?cells[item.entity.kind].has(glyphCell(p.x,p.y,width)):cells[item.entity.kind].has(cell)) ||
+      const crowded=glyphCrowded || (item.entity.kind==='uam'?cells.uam.has(cell):item.lod==='billboard'?cells[item.entity.kind].has(glyphCell(p.x,p.y,width)):cells[item.entity.kind].has(cell)) ||
         (queuedGlyph && queuedGlyphCells.has(queuedCell));
-      if(!item.selected && (item.lod!=='model' || queuedGlyph) && (crowded || this.frameItems.length>=8000))item.lod='hidden';
+      if(!item.selected && !this.pilotOwned(item) && (item.lod!=='model' || fallbackGlyph) && (crowded || this.frameItems.length>=8000))item.lod='hidden';
       if(item.lod!=='hidden'){
         if(queuedGlyph)queuedGlyphCells.add(queuedCell);
+        if(glyphSize){const key=`${gx},${gy}`,bucket=uamGlyphGrid.get(key)??[];bucket.push({x:p.x,y:p.y,size:glyphSize});uamGlyphGrid.set(key,bucket);}
         cells[item.entity.kind].add(item.lod==='billboard' && item.entity.kind!=='uam'?glyphCell(p.x,p.y,width):cell);
         this.frameItems.push(item);item.point.position=item.position;
-        if(item.lod==='model'){models++;item.lastModelUse=now;if(!item.model || item.failed)this.loadModel(item,item.selected);}
+        if(item.lod==='model'){models++;item.lastModelUse=now;if(!item.model || item.failed)this.loadModel(item,item.selected||this.pilotOwned(item));}
       }
       const onScreen=p.x>=0 && p.x<=width && p.y>=0 && p.y<=screenHeight && (view.map || this.occluder.isPointVisible(item.position));
       const uam=item.entity.kind==='uam';
@@ -954,11 +984,12 @@ export class EntityScene {
     // Ready slots must go to the largest approaching glyph, not catalogue order.
     // Otherwise an unrelated distant aircraft can occupy the only moving slot
     // while the deck immediately in front of the camera waits for a full scan.
-    const warm=this.candidates.filter(item=>item.lod==='billboard' && item.pixels>=3 && (!item.model || item.failed)
+    const warm=this.candidates.filter(item=>item.lod==='billboard' && item.pixels>=(item.entity.kind==='uam'?UAM_MODEL_HOLD_PX:3) && (!item.model || item.failed)
       && this.layers[item.entity.kind].showModels!==false).sort((a,b)=>b.pixels-a.pixels||a.distance-b.distance);
-    // Prepare the next close-up before it crosses the six-pixel model threshold.
-    // The same load/GPU budget applies during camera movement, so approaching a
-    // deck does not defer all aircraft until the camera comes to a full stop.
+    // A 3px heading glyph may be kilometres from needing its detailed cabin.
+    // Do not fill the resident GPU budget with those invisible UAM rigs. Keep
+    // the existing earlier prefetch for other categories and start UAM work
+    // just before its 32px model tier; the glyph covers preparation.
     for(const item of warm)this.loadModel(item);
     this.trimModels(now);
     Object.assign(this.stats,{visible:this.frameItems.length,candidates:this.candidates.length,models,labels,nearLabels,automaticLabels,labelBand:this.labelBand},this.modelStats());
