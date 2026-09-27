@@ -424,7 +424,7 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
       renderer,vendor,
       buildingsEnabled:g.buildingsEnabled,buildingProvider:g.buildingProvider,buildingAppearance:g.buildingAppearance,
       terrainSource:g.activeTerrainSource??null,visibility:document.visibilityState,initialCamera:cameraPose()},
-    counts,cameraPose,assertOverview,
+    counts,cameraPose,assertOverview,resetOverview:setOverview,
     begin(name,index=null){
       if(phase)throw new Error('Finish the previous measurement phase first');
       if(name==='overview'){assertOverview();setOverview();}
@@ -453,10 +453,24 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider,profile})
         movingFrames:value.movingFrames,resolutionScales:[...value.scales],probeCpuMs:value.probeCpuMs,observations:value.observations,
         renderingQuality:renderingQuality()};
     },
-    dispose(){disposed=true;clearInterval(injectionTimer);removePostRender();document.removeEventListener('visibilitychange',onVisibility);for(const restore of restores.reverse())restore();phase=null;}
+    dispose(){globalThis.rendererBenchmarkYaw?.stop();disposed=true;clearInterval(injectionTimer);removePostRender();document.removeEventListener('visibilitychange',onVisibility);for(const restore of restores.reverse())restore();phase=null;}
   };
   globalThis.rendererBenchmark=api;
   return {fixture:api.fixture,info:api.info};
+}
+
+function startRendererYaw({rateDegPerSecond=20,maxDegrees=180}={}){
+  const g=globalThis.aerodtDiagnostics.globe,C=globalThis.Cesium,v=g.viewer;
+  globalThis.rendererBenchmarkYaw?.stop();
+  globalThis.rendererBenchmark.resetOverview();
+  const camera=v.camera,position=C.Cartesian3.clone(camera.positionWC);
+  const heading=camera.heading,pitch=camera.pitch,roll=camera.roll,started=performance.now();
+  const remove=v.scene.preRender.addEventListener(()=>{
+    const degrees=Math.min(maxDegrees,Math.max(0,(performance.now()-started)/1000*rateDegPerSecond));
+    camera.setView({destination:position,orientation:{heading:heading+C.Math.toRadians(degrees),pitch,roll}});
+  });
+  globalThis.rendererBenchmarkYaw={stop(){remove();if(globalThis.rendererBenchmarkYaw===this)delete globalThis.rendererBenchmarkYaw;}};
+  return {rateDegPerSecond,maxDegrees};
 }
 
 async function run(options){
@@ -558,13 +572,20 @@ async function run(options){
         await page.waitForTimeout(options.warmupMs);
         current.afterWarmup=await page.evaluate(()=>rendererBenchmark.counts());
         current.cameraAfterWarmup=await page.evaluate(()=>rendererBenchmark.assertOverview());
-        const phases=[['overview',null],['close_a',0],['switch_b',Math.floor(count*.6)],['revisit_a',0]];
+        const phases=[['overview',null],['close_a',0],['switch_b',Math.floor(count*.6)],['revisit_a',0],['yaw_city',null]];
         current.stage='measurement';
         for(const [name,index] of phases){
+          if(name==='yaw_city')await page.evaluate(startRendererYaw);
           await page.evaluate(({name,index})=>rendererBenchmark.begin(name,index),{name,index});
           if(profiler)await profiler.send('Profiler.start');
           await page.waitForTimeout(options.sampleMs);
           const phase=await page.evaluate(()=>rendererBenchmark.finish());current.phases.push(phase);
+          if(name==='yaw_city'){
+            phase.yawExpectedDeg=Math.min(180,20*phase.elapsedMs/1000);
+            phase.yawActualDeg=Math.abs(Math.atan2(Math.sin(phase.cameraEnd.heading-phase.cameraStart.heading),
+              Math.cos(phase.cameraEnd.heading-phase.cameraStart.heading)))*180/Math.PI;
+            if(Math.abs(phase.yawActualDeg-phase.yawExpectedDeg)>12)phase.invalidCameraFrames++;
+          }
           if(profiler){
             const {profile}=await profiler.send('Profiler.stop');
             phase.cpuProfile=path.join(path.dirname(options.output),`${path.basename(options.output,'.json')}-${variant}-${count}-${name}.cpuprofile`);
@@ -578,13 +599,18 @@ async function run(options){
           await save(options.output,result);
           phase.invalidReasons=invalidRendererPhase(phase);
           if(phase.invalidReasons.length)throw new Error(`Invalid renderer phase ${name}: ${phase.invalidReasons.join(', ')}`);
+          if(name==='yaw_city')await page.evaluate(()=>{rendererBenchmarkYaw.stop();rendererBenchmark.resetOverview();});
         }
         current.stage='completed';current.completed=true;
         await page.evaluate(()=>rendererBenchmark.dispose());
         // Settings persist in this context. Do not change the baseline's
         // preferences before the modified renderer has been measured.
         if(options.uiSmoke&&variant==='modified')current.uiSmoke=await settingsSmoke(page,options.output);
-      }catch(error){markRendererFailure(current,error.stage??current.stage,error);console.log(JSON.stringify({event:'trial-failed',variant,count,...current.failure}));}
+      }catch(error){
+        try{await page.evaluate(()=>{globalThis.rendererBenchmarkYaw?.stop();globalThis.rendererBenchmark?.resetOverview();});}catch{}
+        markRendererFailure(current,error.stage??current.stage,error);
+        console.log(JSON.stringify({event:'trial-failed',variant,count,...current.failure}));
+      }
       await save(options.output,result);
     }
     await context.close();
@@ -595,7 +621,7 @@ async function run(options){
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));

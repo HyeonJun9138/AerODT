@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile} from '../../../tools/web_visualization/renderer_performance_check.mjs';
+import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
 const readiness=(loading,globe)=>()=>runInNewContext(`(${rendererStartupReady.toString()})()`,{
   document:{hidden:false,getElementById:()=>loading},aerodtDiagnostics:{client:{},globe}});
@@ -132,4 +132,19 @@ test('explicit operator profile is validated rather than silently replaced by ba
    }
    await assert.rejects(readRendererProfile(path.join(directory,'missing.json')));
  }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test('city yaw follows elapsed time and releases its render listener',()=>{
+ let now=0,listener=null,removed=false,resetCount=0;
+ const camera={positionWC:{x:1,y:2,z:3},heading:.2,pitch:-.65,roll:0,
+   setView({destination,orientation}){assert.deepEqual([destination.x,destination.y,destination.z],[1,2,3]);Object.assign(this,orientation);}};
+ const scene={preRender:{addEventListener(fn){listener=fn;return ()=>{listener=null;removed=true;};}},requestRender(){}};
+ const context={performance:{now:()=>now},Cesium:{Cartesian3:{clone:p=>({...p})},Math:{toRadians:n=>n*Math.PI/180}},
+   aerodtDiagnostics:{globe:{viewer:{camera,scene}}},rendererBenchmark:{resetOverview(){resetCount++;}}};
+ const mode=runInNewContext(`(${startRendererYaw.toString()})()`,context);
+ assert.equal(mode.rateDegPerSecond,20);assert.equal(mode.maxDegrees,180);assert.equal(resetCount,1);
+ for(const [elapsed,degrees] of [[0,0],[1000,20],[9000,180],[12000,180]]){
+   now=elapsed;listener();assert.ok(Math.abs(camera.heading-(.2+degrees*Math.PI/180))<1e-9);
+ }
+ context.rendererBenchmarkYaw.stop();assert.equal(removed,true);assert.equal(listener,null);
 });
