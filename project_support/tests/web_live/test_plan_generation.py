@@ -76,7 +76,7 @@ def test_the_request_the_panel_builds_is_accepted_as_it_is_written():
     assert asked["start_minutes"] == 7 * 60 and asked["end_minutes"] == 10 * 60
     assert asked["seed"] == 42
     assert len(asked["weights"]) == 3 and len(asked["pairs"]) == 3
-    assert asked["planning"]["calibration_id"] == "seoul_uam_20260921"
+    assert asked["planning"]["calibration_id"] == "seoul_uam_native_20260928"
 
 
 def test_planning_parameters_are_validated_and_used_for_phase_floors():
@@ -163,7 +163,7 @@ def test_a_day_is_built_and_reads_back_as_the_day_the_twin_will_fly():
     assert summary["routed_pairs"] + summary["blocked_pairs"] == 6, "both directions of three pairs"
     assert summary["direct_pairs"] == 0, "missing routes must not become invented corridors"
     assert summary["blocked_pairs"] == 5, "this fixture has only one departure/arrival pair"
-    assert summary["planning_parameters"]["calibration_id"] == "seoul_uam_20260921"
+    assert summary["planning_parameters"]["calibration_id"] == "seoul_uam_native_20260928"
     assert summary["turnaround_recovery_seconds"] == 120
     assert "capacity_delayed_flights" in summary and "rotation_flights_mean" in summary
     read = flight_schedule.read_schedule(built["csv"].encode("utf-8"), vertiports=VERTIPORTS,
@@ -230,6 +230,63 @@ def test_the_same_seed_builds_the_same_day():
     assert first["csv"] == again["csv"]
 
 
+def test_next_day_dispatch_uses_actual_fleet_identity_location_and_energy():
+    asked = plan_generation.validate_request(request())
+    stands = {item["id"]: [gate["id"] for gate in item["layout"]["gates"]]
+              for item in VERTIPORTS}
+    fleet = plan_generation._fleet_rows(asked, stands)
+    # Swap equal-size aircraft between real stands; one has too little energy.
+    first = next(item for item in fleet if item["aircraft_id"] == "UAM0001")
+    third = next(item for item in fleet if item["aircraft_id"] == "UAM0003")
+    first["vertiport"], first["stand"] = "VP2", "G1"
+    third["vertiport"], third["stand"] = "VP1", "G1"
+    third["soc_pct"] = 0.0
+    built = plan_generation.generate(asked, vertiports=vertiports, network=network,
+                                     fleet_override=fleet)
+    flown = flight_schedule.read_schedule(built["csv"], vertiports=VERTIPORTS)
+    assert all(flight["aircraft_id"] != "UAM0003" for flight in flown["flights"])
+    assert all(flight["aircraft_id"] != "UAM0001" or flight["origin"] == "VP2"
+               for flight in flown["flights"])
+    assert any(flight["aircraft_id"] == "UAM0002" for flight in flown["flights"])
+
+
+def test_generated_day_replans_a_second_day_with_the_real_dispatcher():
+    from user_application.uam_mission.scenario_session import ScenarioSession
+
+    reverse_links = [*LINKS,
+        {"id": "L4", "from": "fato:VP2:F1", "to": "WP2", "segment": "C"},
+        {"id": "L5", "from": "WP1", "to": "fato:VP1:F2", "segment": "G"}]
+    both = build_network(NODES, reverse_links, VERTIPORTS)
+    asked = plan_generation.validate_request(request())
+    first = plan_generation.generate(asked, vertiports=vertiports, network=lambda: both)
+    wall = [1000.0]
+    session = ScenarioSession(vertiports=vertiports, network=lambda: both, now=lambda: wall[0])
+    session.load(first["csv"], daily_request=asked)
+    original = {}
+    for aircraft in session.engine.aircraft.values():
+        if aircraft.flights:
+            last = session.engine.flights[aircraft.flights[-1]]
+            aircraft.vertiport, aircraft.stand = last["destination"], last["arrival_stand"]
+        aircraft.next_flight = len(aircraft.flights)
+        aircraft.battery_pct = 90
+        original[aircraft.aircraft_id] = (aircraft.vertiport, aircraft.stand, aircraft.battery_pct)
+    session.engine.closes_s = session.engine.time_s + .2
+    session.play()
+    wall[0] += 1
+    session.tick()
+    deadline = time.monotonic() + 5
+    while session.status()["next_day_planning"] and time.monotonic() < deadline:
+        time.sleep(.01)
+    status = session.status()
+    assert status["state"] == "playing" and status["next_day_error"] == ""
+    assert status["date"] == "2026-09-12"
+    assert set(session.engine.aircraft) == set(original)
+    assert {identifier: (aircraft.vertiport, aircraft.stand, aircraft.battery_pct)
+            for identifier, aircraft in session.engine.aircraft.items()} == original
+    assert session.schedule["flights"]
+    session.stop()
+
+
 def test_a_deck_the_twin_does_not_have_is_refused_by_name():
     asked = plan_generation.validate_request(request(vertiports=["VP8", "VP9"],
                                                      pairs=[{"from": "VP8", "to": "VP9"}]))
@@ -277,9 +334,12 @@ def finished(generator, timeout=60.0):
 
 def test_the_job_runs_on_its_own_and_hands_the_finished_day_over():
     applied = []
+    def apply(text, summary, *, request):
+        applied.append((text, summary, request))
+        return {"flights": summary["flights"]}
     generator = plan_generation.PlanGenerator(
         vertiports=vertiports, network=network,
-        apply=lambda text, summary: applied.append((text, summary)) or {"flights": summary["flights"]})
+        apply=apply)
     started = generator.start(request())
     assert started["state"] in ("running", "done"), "a small connected network may finish before start returns"
     state = finished(generator)
@@ -287,6 +347,7 @@ def test_the_job_runs_on_its_own_and_hands_the_finished_day_over():
     assert state["percent"] == 100
     assert state["applied"]["flights"] == state["summary"]["flights"]
     assert len(applied) == 1 and applied[0][0].startswith("scenario_id,")
+    assert applied[0][2]["seed"] == 42
     assert generator.csv() == applied[0][0]
 
 

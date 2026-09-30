@@ -50,7 +50,7 @@ test('the crop keeps the panel aspect centred and the frustum angle gives the cr
 });
 
 test('the extra render waits for room in the frame, and never for longer than the ceiling',()=>{
-  const base={now:1000,last:0,interval:200,frameBudgetMs:33.3};
+  const base={now:300,last:0,interval:200,frameBudgetMs:33.3};
   assert.equal(shouldRenderNow({...base,now:150}),false,'not due yet');
   assert.equal(shouldRenderNow({...base,mainRenderMs:20,costMs:10}),true,'20 + 10 + margin fits 33');
   assert.equal(shouldRenderNow({...base,mainRenderMs:25,costMs:10}),false,'25 + 10 does not');
@@ -61,6 +61,7 @@ test('the extra render waits for room in the frame, and never for longer than th
 
 test('a camera frame renders the map scene from the lens with listeners silenced, then puts everything back',()=>{
   const {globe,sc,camera,panel,calls,drawn}=scene();
+  globe.globeTileRetention={pauseForAuxiliary(){calls.push('tiles:pause');return ()=>calls.push('tiles:resume');}};
   const states=[];
   let now=0;
   const cam=new SharedViewCamera(globe,panel,s=>states.push(s),{cockpit:true,cleanFrame:true,now:()=>now});
@@ -78,6 +79,8 @@ test('a camera frame renders the map scene from the lens with listeners silenced
   assert.deepEqual(calls.filter(c=>c==='initializeFrame'),[],'the map\'s input step is not run a second time');
   const renders=calls.filter(c=>c.startsWith('render:'));
   assert.deepEqual(renders,['render:t1','render:t1'],'the lens render, then the map\'s own, in the same frame');
+  assert.ok(calls.indexOf('tiles:pause')<calls.indexOf('render:t1'));
+  assert.ok(calls.indexOf('tiles:resume')>calls.indexOf('render:t1')&&calls.indexOf('tiles:resume')<calls.indexOf('map:t1'));
   assert.equal(calls.indexOf('render:t1')<calls.indexOf('map:t1'),true);
   // What the lens render ran under was recorded by the first render; the map's
   // own render then overwrote it with the restored pose.
@@ -107,6 +110,22 @@ test('the lens render itself runs from the lens pose with the authored frustum a
   assert.deepEqual({...camera.positionWC},before,'put back before the map draws');
 });
 
+test('the cockpit lens queues nearby facilities before rendering without changing the main camera',()=>{
+  const {globe,sc,camera,panel}=scene();
+  const noted=[];globe.vertiportLayer={noteFacilityLens:(position,at)=>noted.push({position,at})};
+  let now=0;const cam=new SharedViewCamera(globe,panel,()=>{},{now:()=>now});
+  cam.set({enabled:true,mode:'front'});sc.preRenderListener();now=10;
+  cam.update({matrix,profile,entityId:'own',radius:5},now);
+  const before={...camera.positionWC};
+  const render=sc.render;let notedAtLens=false;
+  sc.render=time=>{if(!notedAtLens)notedAtLens=noted.length===1;render(time);};
+  sc.frame('t1');
+  assert.equal(notedAtLens,true,'candidate pose is registered before the extra render');
+  assert.equal(noted.length,1);
+  assert.equal(noted[0].at,10);
+  assert.deepEqual({...camera.positionWC},before,'main map camera is restored');
+});
+
 test('a belly view hides the own airframe for that one image only; a top view keeps it',()=>{
   const {globe,sc,panel}=scene();
   const own={show:true};globe.items.set('own',{model:own});
@@ -129,6 +148,7 @@ test('a belly view hides the own airframe for that one image only; a top view ke
 
 test('a render that throws still restores the camera and the listeners and reports no video',()=>{
   const {globe,sc,camera,panel}=scene();
+  let resumed=false;globe.globeTileRetention={pauseForAuxiliary:()=>()=>{resumed=true;}};
   const states=[];let now=0;
   const cam=new SharedViewCamera(globe,panel,s=>states.push(s),{now:()=>now});
   cam.set({enabled:true,mode:'front'});sc.fail='context lost';sc.preRenderListener();now=5;
@@ -136,9 +156,37 @@ test('a render that throws still restores the camera and the listeners and repor
   cam.update({matrix,profile,entityId:'own'},now);
   assert.throws(()=>sc.frame(),/context lost/,'the map\'s own render in this stub throws too');
   assert.equal(states.at(-1).age,'NO VIDEO');
+  assert.equal(resumed,true,'a failed lens render cannot leave tile retention paused');
   assert.equal(camera.frustum.fov,fov);assert.equal(camera._changed.numberOfListeners,1);
   assert.equal(sc._postRender.numberOfListeners,1);
   assert.equal(cam.frameNumber,0);
+});
+
+test('lens traffic appears only in the lens render and restores on render failure',()=>{
+  const {globe,sc,panel}=scene();
+  const shown=[];let traffic=false;
+  globe.entityScene={showCameraTraffic(){traffic=true;return ()=>{traffic=false;};}};
+  const original=sc.render;sc.render=time=>{shown.push(traffic);original(time);};
+  let now=0;const cam=new SharedViewCamera(globe,panel,()=>{},{now:()=>now});
+  cam.set({enabled:true,mode:'front'});sc.preRenderListener();now=5;
+  cam.update({matrix,profile,entityId:'own'},now);sc.frame();
+  assert.deepEqual(shown,[true,false]);assert.equal(traffic,false);
+  shown.length=0;sc.fail='lens failure';sc.preRenderListener();now=1000;
+  cam.update({matrix,profile,entityId:'own'},now);
+  assert.throws(()=>sc.frame(),/lens failure/);
+  assert.equal(traffic,false,'failed lens render cannot leak traffic into the map');
+});
+
+test('a traffic cleanup error cannot strand the map camera in the lens pose',()=>{
+  const {globe,sc,camera,panel,calls}=scene();
+  globe.entityScene={showCameraTraffic(){return ()=>{throw new Error('cleanup failure');};}};
+  const before={...camera.positionWC};
+  let now=0;const cam=new SharedViewCamera(globe,panel,()=>{},{now:()=>now});
+  cam.set({enabled:true});sc.preRenderListener();now=5;
+  cam.update({matrix,profile,entityId:'own'},now);
+  sc.frame();
+  assert.deepEqual({...camera.positionWC},before);
+  assert.ok(calls.includes('map:t'),'the normal map frame must still render');
 });
 
 test('while frames have no room the image is held, then drawn at the ceiling; off disarms a pending frame',()=>{
@@ -151,7 +199,7 @@ test('while frames have no room the image is held, then drawn at the ceiling; of
   assert.equal(cam.frameNumber,1);
   cam.cost=12;
   // The map now takes 30 of 33 ms: no room, and the interval has passed.
-  for(let t=300;t<1400;t+=100){sc.preRenderListener();now=t+30;cam.update({matrix,profile,entityId:'own'},now);sc.frame();}
+  for(let t=250;t+30<30+MAX_WAIT_MS;t+=40){sc.preRenderListener();now=t+30;cam.update({matrix,profile,entityId:'own'},now);sc.frame();}
   assert.equal(cam.frameNumber,1,'held while nothing fits');
   now=30+MAX_WAIT_MS+1;sc.preRenderListener();now+=30;cam.update({matrix,profile,entityId:'own'},now);
   assert.equal(cam.armed,true,'drawn anyway at the ceiling');

@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from communication.web.export_routes import create_export_router
-from data.simulation.flight_runs import STATE_EXPORT_CHUNK_BYTES
+from data.simulation.flight_runs import FlightRuns, STATE_EXPORT_CHUNK_BYTES
 from user_application.apps.web_dashboard.exports import EXPORT_IDS, Exports, filename, media_type
 
 VERTIPORTS = [{"id": "VP001", "name": "여의도", "latitude": 37.52, "longitude": 126.93, "gates": 4,
@@ -249,6 +249,25 @@ def test_a_long_run_keeps_its_state_parts_separate_inside_the_zip():
         assert package.read("states/part-00001.jsonl") == b'{"t":0}\n'
         assert package.read("states/part-00002.jsonl") == b'{"t":1}\n'
     assert runs.max_bytes == STATE_EXPORT_CHUNK_BYTES
+
+
+def test_persisted_state_parts_round_trip_as_separate_zip_members(tmp_path, monkeypatch):
+    from user_application.apps.web_dashboard import exports as export_module
+    runs = FlightRuns(tmp_path, state_chunk_bytes=50)
+    rows = [{"t": index, "note": "x" * 18} for index in range(5)]
+    manifest = runs.create({"vehicle": {"id": "UAM-1"}}, rows,
+                           {"states": len(rows)}, label="long run")
+    assert manifest["state_storage"]["parts"] > 1
+    assert not (tmp_path / manifest["run_id"] / "states.jsonl").exists()
+    monkeypatch.setattr(export_module, "STATE_EXPORT_CHUNK_BYTES", 50)
+
+    _, _, archive = library(flight_runs=runs).build("flight_run")
+    with zipfile.ZipFile(io.BytesIO(b"".join(archive))) as package:
+        names = [name for name in package.namelist() if name.startswith("states/")]
+        assert len(names) > 1
+        assert all(package.getinfo(name).file_size <= 50 for name in names)
+        recovered = [json.loads(line) for name in names for line in package.read(name).splitlines()]
+        assert recovered == rows
 
 
 def test_an_unknown_or_empty_export_says_so_and_a_broken_store_never_leaks_its_words():

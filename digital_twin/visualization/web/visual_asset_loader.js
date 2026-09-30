@@ -34,9 +34,11 @@ export function visualModelScale(asset, {flight=false, span}={}) {
 // off that image - apparent size to range above all - inherits the error. The
 // two came apart because two callers each chose one of them with its own
 // predicate; there is nothing here for a caller to pick apart.
-export function visualModelChoice(asset,{flight=false,span}={}){
+export function visualModelChoice(asset,{flight=false,span,distant=false}={}){
   const rig=flight?asset?.flight_visual:null;
-  return {uri:rig?.uri??asset?.uri,scale:visualModelScale(asset,{flight,span}),flight:Boolean(rig)};
+  const light=Boolean(rig?.distant_uri&&distant);
+  return {uri:light?rig.distant_uri:rig?.uri??asset?.uri,
+    scale:visualModelScale(asset,{flight,span}),flight:Boolean(rig),...(light?{distant:true}:{})};
 }
 
 export async function loadImageryProvider(primary, fallback, timeoutMs = 8000) {

@@ -68,8 +68,8 @@
     "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
   },
   "flight_visual": {
-    "path": "cabin_section_fitted_model.glb",
-    "sha256": "dda54d228c1e9888914db30b4610ca19e20b45c8a077624b9898ceb25d92131e",
+    "path": "detailed_cabin_model.glb",
+    "sha256": "e0d9a3a46d85661cbc6d44b7df067bed03359ae06035352728267ff3a5fddda0",
     "source_sha256": "fb6e73357e2b5c68d49c42f2726f7a8b985b91e5fe1680cd438d2ccab77191ba",
     "rotors": {
       "axis": "y",
@@ -234,9 +234,9 @@
     },
     "note": "Eight original propellers split from welded mesh; authored cruise -> +90 X for VTOL. AirTaxi-matched display extent; synthetic visual hinges only. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
     "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
-    "validation": "gltf-passed",
+    "validation": "pending",
     "display_extent_m": 15.8,
-    "bytes": 3014060,
+    "bytes": 6330004,
     "measured_extent_m": 7.351877724,
     "seats": 8,
     "size_basis": "8인승 운항용 대표 크기: 길이 11.42 m, 높이 4.373 m, 스팬 15.8 m. GLB 실측 최대 변 7.351877724 m에 균일 배율 2.149111 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 제원이나 실기체 좌석 배치를 뜻하지 않는다. 탑승객 키 1.65~1.85 m를 기준으로 비교; 카메라 거리에 따라 기체를 확대하지 않는다.",
@@ -428,7 +428,7 @@
       "Cabin_passenger_07",
       "Cabin_passenger_08"
     ],
-    "interior_refinement": "premium_cabin_20260917; contoured seats, matte trim, shallow bins, emissive light strips; display-only",
+    "interior_refinement": "detailed_cabin_20260923; PBR upholstery, instrument bezels and batched trim; display-only, not certified",
     "ground_door": {
       "nodes": {
         "right": "Ground_door_left",

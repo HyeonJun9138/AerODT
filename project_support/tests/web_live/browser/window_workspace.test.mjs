@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {WindowWorkspace} from '../../../../user_application/web/window_workspace.js';
 test('unchanged visibility does not mutate observed attributes and schedule itself forever',()=>{
- let writes=0;const content={},tab={setAttribute(){},get hidden(){return false;},set hidden(v){writes++;}};
+ let writes=0;const content={},tab={setAttribute(){},get hidden(){return true;},set hidden(v){writes++;}};
  const e={id:'selection',node:{isConnected:true,parentElement:content},content,tab,shell:{hidden:false},open:true,minimized:false};
  const w=Object.create(WindowWorkspace.prototype);Object.assign(w,{entries:new Map([['selection',e]]),document:{querySelectorAll:()=>[]},visible:()=>true});w.scan();assert.equal(writes,0);
 });
@@ -63,4 +63,11 @@ test('placement choices show screen diagrams and retain labelled snap actions',(
 
 test('reveal restores a minimized window without changing its placement',()=>{
  const {w}=workspaceFixture(),{node,entry}=w.create({kind:'panel'});const rect={...entry.rect};w.minimize(entry);assert.equal(entry.shell.hidden,true);w.reveal(node);assert.equal(entry.minimized,false);assert.equal(entry.shell.hidden,false);assert.deepEqual(entry.rect,rect);
+});
+
+test('the old work-window shelf appears only for a minimized window',()=>{
+ const {w}=workspaceFixture(),{entry}=w.create({kind:'panel',label:'시험'});
+ w.shelf={hidden:false};w.updateShelf();assert.equal(w.shelf.hidden,true);
+ w.minimize(entry);assert.equal(w.shelf.hidden,false);assert.equal(entry.tab.hidden,false);
+ w.reveal(entry.node);assert.equal(w.shelf.hidden,true);assert.equal(entry.tab.hidden,true);
 });

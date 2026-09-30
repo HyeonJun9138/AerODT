@@ -21,8 +21,8 @@
 // is always made, whatever the allowance, so a single tile can never wait
 // forever because it costs more than the budget on its own.
 //
-// Display only: every tile is still loaded, in the same order, at the same
-// detail; only the frame it is finished in moves.
+// Display only: every tile retains its detail. Deferred tiles get FIFO turns
+// so a partially processed head cannot monopolize the allowance indefinitely.
 export const DEFAULT_TILE_PROCESS_BUDGET_MS = 3;
 
 export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_MS, clock = () => performance.now()} = {}) {
@@ -31,14 +31,27 @@ export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_
   if (proto.aerodtTileBudget) return proto.aerodtTileBudget;
   const original = proto.process;
   const allowance = Math.max(0, Number(budgetMs) || 0);
-  const frame = {key: undefined, spent: 0, calls: 0};
+  const frames = new WeakMap(), fallbackContext = {};
   const stats = {processed: 0, deferred: 0, frames: 0};
   proto.process = function (tileset, frameState) {
-    // Two scenes (the map and the airframe camera) count frames separately,
-    // so a change of key is a new frame for whichever scene is asking.
+    // Independent scenes can have identical frame numbers.
+    const context = frameState?.context ?? fallbackContext;
+    let frame = frames.get(context);
+    if (!frame) {frame = {key: undefined, spent: 0, calls: 0, serial: 0, pending: new Map()}; frames.set(context, frame);}
     const key = frameState?.frameNumber ?? frameState;
-    if (key !== frame.key) {frame.key = key; frame.spent = 0; frame.calls = 0; stats.frames++;}
-    if (frame.calls > 0 && frame.spent >= allowance) {stats.deferred++; return undefined;}
+    if (key !== frame.key) {
+      // Drop tiles no longer visited (camera moved or content was evicted).
+      for (const [tile, seen] of frame.pending) if (seen < frame.serial) frame.pending.delete(tile);
+      frame.turn = frame.pending.keys().next().value;
+      frame.key = key; frame.spent = 0; frame.calls = 0; frame.serial++; stats.frames++;
+    }
+    // A partially processed first tile can spend the allowance EVERY frame.
+    // FIFO debt gives later tiles their turn instead of starving forever.
+    if ((frame.calls === 0 && frame.turn && frame.turn !== this) ||
+        (frame.calls > 0 && frame.spent >= allowance)) {
+      frame.pending.set(this, frame.serial); stats.deferred++; return undefined;
+    }
+    frame.pending.delete(this);
     const started = clock();
     try {
       return original.call(this, tileset, frameState);

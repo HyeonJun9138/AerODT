@@ -75,8 +75,6 @@ def test_every_boarding_point_on_the_floor_becomes_a_way_down_to_it():
     terminal, boarding = layout["terminal"], layout["boarding_points"]
     assert len(terminal["cores"]) == len(boarding) > 0
     for core, point in zip(terminal["cores"], boarding):
-        # Carried through rather than re-derived, so a gate renamed upstairs is
-        # the same gate downstairs.
         assert (core["boarding"], core["gate"], core["charger"]) == (point["id"], point["gate"], point.get("charger"))
         assert core["size_m"] == list(point["size_m"])
         assert core["center_m"] == pytest.approx(point["center_m"], abs=1e-3)

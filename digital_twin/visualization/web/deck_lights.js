@@ -13,6 +13,8 @@
 // around full brightness. The beacon is the one that really flashes, because a
 // heliport beacon really does.
 
+import {taxiDisplay} from './taxi_display.js';
+
 export const LIGHT_COLOUR = {
   // Aerodrome colours: green marks where you may touch down and where the
   // centre of a taxi route is; blue marks its edges.
@@ -108,7 +110,8 @@ export function lampsFor(layout) {
   }
   const centre = design.taxiway_centreline;
   const edge = design.taxiway_edge;
-  for (const lane of layout.edges ?? []) {
+  const taxi = taxiDisplay(layout);
+  for (const lane of [...taxi.lines, ...taxi.turns.filter(turn=>!turn.branch)]) {
     const points = lane.points_m ?? [];
     if (points.length < 2) continue;
     if (centre?.spacing_m > 0) for (const point of alongPolyline(points, centre.spacing_m)) add(point, 'centreline');

@@ -55,7 +55,7 @@ export class PlanPanel {
       // that what is left on the empty screen is the aircraft and not the map.
       focusMode: () => {this.setFollowing(true); this.onFocusMode();},
     }});
-    this.options = null; this.plan = null; this.body = null; this.ready = Promise.resolve();
+    this.options = null; this.plan = null; this.body = null; this.ready = Promise.resolve(); this.purpose = null;
     // What the simulation engine produced and the Data Layer kept: the states
     // this panel plays back. It computes nothing about the flight itself.
     this.run = null; this.recorded = null;
@@ -63,6 +63,17 @@ export class PlanPanel {
     this.requestEpoch = 0;
   }
   el(tag, props = {}, ...children) {return buildElement(this.document, tag, props, ...children);}
+
+  // The Simulation top buttons choose single or multi flight. The direct PlanPanel still
+  // keeps its two tabs for legacy callers; selecting a button only changes
+  // the editor and never treats that choice as an execution command.
+  setPurpose(purpose) {
+    if (!['single', 'multi', 'example', 'custom'].includes(purpose)) return false;
+    this.purpose = purpose;
+    this.activeTab = purpose === 'single' ? 'single' : 'multi';
+    if (this.demandPanel) this.demandPanel.viewMode = purpose === 'example' ? 'example' : 'custom';
+    return true;
+  }
 
   render(body) {
     if (this.formSlot?.querySelector('[name=from_vertiport]')) this.draft = this.values();
@@ -84,7 +95,7 @@ export class PlanPanel {
     // page neither works them out nor plays them back.
     this.demandSlot = this.el('div', {id: 'demand-slot'});
     this.multi = this.el('div', {id: 'plan-multi', role: 'tabpanel', 'aria-labelledby': 'plan-tab-multi'},
-      this.el('h3', {class: 'sim-heading', text: '다중 비행 초기 설정'}),
+      ...(this.purpose ? [] : [this.el('h3', {class: 'sim-heading', text: '다중 비행 초기 설정'})]),
       this.demandPanel ? this.demandSlot : this.el('p', {class: 'sim-empty',
         text: '여러 기체의 배차와 동시 비행은 준비 중입니다. 지금은 단일 비행에서 한 편씩 생성해 주세요.'}));
     const tabs = this.el('div', {class: 'plan-tabs', role: 'tablist', 'aria-label': '비행 계획 유형'});
@@ -93,8 +104,10 @@ export class PlanPanel {
       text: i ? (this.demandPanel ? '다중 비행' : '다중 비행 · 준비 중') : '단일 비행',
       onclick: () => this.selectTab(id)}));
     tabs.append(...this.tabs);
-    this.single.append(this.el('p', {class: 'sim-empty', id: 'plan-hint',
-      text: '계획을 저장하고 검토한 뒤 별도로 실행합니다. Autopilot은 자동 비행 기록 재생, Manual은 실시간 수동 조작입니다.'}),
+    if (this.purpose) tabs.hidden = true;
+    const hint = this.purpose ? null : this.el('p', {class: 'sim-empty', id: 'plan-hint',
+      text: '계획을 저장하고 검토한 뒤 별도로 실행합니다. Autopilot은 자동 비행 기록 재생, Manual은 실시간 수동 조작입니다.'});
+    this.single.append(...(hint ? [hint] : []),
       this.formSlot, this.el('div', {class: 'plan-clear-actions'}, this.clearButton, this.clearNote),
       this.reviewSlot, this.error, this.monitorSlot);
     body.append(tabs, this.single, this.multi);

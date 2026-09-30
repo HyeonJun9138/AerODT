@@ -5,7 +5,8 @@ import pytest
 from digital_twin.model_library import flight_schedule
 from project_support.tests.web_live.test_scenario_engine import VERTIPORTS, row, schedule_of
 from project_support.tools.replay_arrival_authority import (
-    assert_unique_final_pad_owners, reconstruct_snapshot)
+    assert_unique_final_pad_owners, reconstruct_snapshot,
+    sample_airborne_pair_separation)
 
 
 def test_reconstruct_uses_original_flight_order_and_initial_placements():
@@ -36,3 +37,15 @@ def test_landed_final_claim_still_counts_until_release():
                                 final_authorized_s=120, used_s=None)
     with pytest.raises(AssertionError, match='Simultaneous'):
         assert_unique_final_pad_owners([landed, following])
+
+
+def test_close_airborne_pairs_are_identified_for_audit():
+    def aircraft(identifier, latitude):
+        return SimpleNamespace(aircraft_id=identifier, airborne=True, failed=False,
+                               flight={'flight_id': identifier}, latitude=latitude,
+                               longitude=126.0, altitude=100.0, phase='landing')
+    sample = sample_airborne_pair_separation(
+        [aircraft('A', 37.0), aircraft('B', 37.0001)])
+    assert sample['breaches'] == 1
+    assert sample['pairs'][0]['aircraft_ids'] == ['A', 'B']
+    assert sample['pairs'][0]['phases'] == ['landing', 'landing']

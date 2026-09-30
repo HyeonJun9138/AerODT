@@ -46,6 +46,20 @@ test('vertiport flight prepares before animation, arrival checks readiness, old 
  options.complete();assert.deepEqual(calls.at(-1),['arrive',7]);host.destinationPreparation.active.token=8;options.cancel();assert.notEqual(calls.at(-1),'cancel');
 });
 
+test('vertiport framing leaves the requested map area visible beside an editor',()=>{
+ let sphere,prepared;
+ class Vector {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}static fromDegrees(x,y,z){return new Vector(x,y,z);}}
+ const host={C:{Cartesian3:Vector,Math:{toRadians:v=>v*Math.PI/180},
+  Transforms:{eastNorthUpToFixedFrame:point=>point},Matrix4:{multiplyByPoint:(origin,offset)=>new Vector(origin.x+offset.x,origin.y+offset.y,origin.z+offset.z)},
+  BoundingSphere:class{constructor(center){this.center=center;}},HeadingPitchRange:class{}},
+  motion:{cancel(){}},stopTracking(){},select(){},destinationPreparation:{start:point=>{prepared=point;}},
+  viewer:{camera:{frustum:{fovy:Math.PI/3,aspectRatio:16/9},flyToBoundingSphere:target=>{sphere=target;}}}};
+ LiveGlobe.prototype.flyToVertiport.call(host,{longitude:127,latitude:37},520,{screenX:.75});
+ assert.equal(prepared.x,127,'tile preparation stays on the actual facility');
+ assert.ok(sphere.center.x<127,'the camera aims left so the facility appears to the right of the editor');
+ assert.equal(sphere.center.y,37);
+});
+
 test('default browser timers are invoked without a class receiver',()=>{
  const oldSet=globalThis.setTimeout,oldClear=globalThis.clearTimeout;
  globalThis.setTimeout=function(){assert.ok(this===undefined||this===globalThis);return 1;};

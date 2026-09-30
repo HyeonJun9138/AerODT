@@ -60,6 +60,30 @@ test('closing resources and returning to all decks clears the old deck and polli
  view.setMode('deck');await Promise.resolve();await Promise.resolve();assert.equal(detail.id,'VP0');
  view.update(snapshot(),{});assert.equal(detail.id,null);assert.equal(detail.timer,null);view.destroy();
 });
+test('selected vertiport shows its full-day schedule with filters and bounded rows',async()=>{
+ const document={...fakeDocument,body:new FakeElement('body')},reads=[];
+ const rows=Array.from({length:65},(_,i)=>({time_s:3600+i*60,time:'01:00',direction:i%2?'arrival':'departure',
+   flight_id:`F${i}`,aircraft_id:`A${i}`,counterpart:'VP2',counterpart_name:'천호',gate:'G1',fato:'F1',status:'scheduled',status_text:'예정'}));
+ const view=new PsuOperations({document,scheduleApi:async id=>{reads.push(id);return {vertiport_id:id,date:'2026-10-10',clock:'01:00',movements:rows};}});
+ view.render(document.body);view.update(snapshot(),{VP0:'여의도'},{deckId:'VP0'});view.setMode('schedule');
+ await Promise.resolve();assert.deepEqual(reads,['VP0']);assert.equal(view.scheduleRows.children.length,40);
+ assert.match(view.scheduleNote.textContent,/계획 65건/);view.scheduleNext.click();assert.equal(view.scheduleRows.children.length,25);
+ view.scheduleFilters.querySelector('[data-filter=arrival]').click();assert.equal(view.scheduleRows.children.length,32);
+ view.scheduleSearchBox.oninput({target:{value:'F1'}});assert.equal(view.scheduleRows.children.length,6);
+ view.setMode('flow');assert.equal(view.scheduleTimer,null);view.destroy();
+});
+test('clicking a PSU port opens its day view before resource detail',async()=>{
+ const document={...fakeDocument,body:new FakeElement('body')},side=new FakeElement('aside');
+ const session={data:{facilities:{},requests:[],history:[],server_time:0},subscribe:()=>()=>{},online:true};
+ const panel=new PsuPanel({document,session,api:{vertiportSchedule:async id=>({vertiport_id:id,movements:[]})}});
+ panel.decks=snapshot();panel.render(side);panel.open();
+ panel.operations.deckList.querySelector('.psu-port-row').click();
+ assert.equal(panel.deckId,'VP6');assert.equal(panel.operations.mode,'schedule');
+ assert.equal(panel.operations.scheduleHost.hidden,false);
+ panel.openDeck('VP6');assert.equal(panel.deckId,'VP6');
+ await Promise.resolve();assert.equal(panel.operations.scheduleData.vertiport_id,'VP6');
+ panel.destroy();
+});
 test('late layout and occupancy responses cannot overwrite a newer deck or restart closed polling',async()=>{
  const layouts={},reads={};const detail=new DeckDetail({document:fakeDocument,api:{vertiport:id=>new Promise(r=>layouts[id]=r),occupancy:id=>new Promise(r=>reads[id]=r)}});
  detail.render(new FakeElement('div'));const a=detail.open('A'),b=detail.open('B');

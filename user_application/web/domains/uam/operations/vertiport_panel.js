@@ -84,7 +84,13 @@ export class VertiportPanel {
   render(body){
     this.side=body;this.drawSide();this.start();this.ready=this.refresh();
   }
-  deactivate(){this.side=null;}
+  renderWorkspace(host){
+    this.deactivate();this.workspaceHost=host;this.side=null;
+    host.replaceChildren(this.el('p',{class:'vp-note',text:'버티포트 운영 상태를 불러오는 중입니다.'}));
+    if(this.record)this.drawConsole();
+    this.start();this.ready=this.refresh();return this.ready;
+  }
+  deactivate(){this.side=null;if(this.workspaceHost){this.close();this.workspaceHost=null;}}
   start(){
     if(!this.timer)this.timer=setInterval(()=>{
       if(this.dead||this.document.hidden||(!this.side?.isConnected&&!this.console))return;
@@ -107,7 +113,7 @@ export class VertiportPanel {
       this.records=(result?.vertiports??[]).filter(r=>r.id&&r.layout);
       this.retries=0;
       if(!this.record)this.selectedId=this.records[0]?.id??null;
-      this.drawSide();if(this.console)this.drawConsole();
+      this.drawSide();if(this.console||this.workspaceHost)this.drawConsole();
     }catch{if(!this.dead&&generation===this.generation){
       // A list that did not arrive is usually a server on its way back up, not
       // a list that does not exist: ask again on a widening clock a few times
@@ -147,7 +153,7 @@ export class VertiportPanel {
   get groundMovements(){return routeMovements(this.live?movementsOf(this.live):null,this.flights,this.now(),this.demo);}
   get routeAnimation(){return routeMotionEnabled(this.document,this.routeMotion);}
   routeLegend(){return groundRouteLegend(this.document,resourcesOf(this.record),this.groundMovements,{demo:!this.live&&this.demo,motion:this.routeAnimation,onMotion:value=>{this.routeMotion=value;this.updateLive();}});}
-  diagram(){return layoutView(this.document,this.record,resourcesOf(this.record),this.flights,this.draft.closures,this.now(),{demo:this.demo,selected:this.draft.selected,states:this.occupancy,movements:this.groundMovements,motion:this.routeAnimation,onSelect:key=>{this.draft.selected=key;this.open();}});}
+  diagram(){return layoutView(this.document,this.record,resourcesOf(this.record),this.flights,this.draft.closures,this.now(),{demo:this.demo,selected:this.draft.selected,states:this.occupancy,movements:this.groundMovements,motion:this.routeAnimation,onSelect:key=>{this.draft.selected=key;if(this.workspaceHost){this.drawResource();this.updateLive();}else this.open();}});}
   counts(){
     const e=this.el.bind(this),resources=resourcesOf(this.record),occupancy=this.occupancy;
     const live=occupancy?occupancyCounts(occupancy,resources):null;
@@ -273,17 +279,20 @@ export class VertiportPanel {
   open(){if(!this.record)return;this.closeInfo();this.onOpen();this.collapsed=false;this.drawConsole();this.start();}
   close(){this.scenarioDeck?.destroy();this.observer?.disconnect();this.console?.remove();this.console=null;this.document.body?.removeAttribute('data-vp-console');this.document.body?.style?.removeProperty?.('--vp-console-height');this.side?.querySelector?.('.stakeholder-launch')?.focus?.();}
   fold(){this.collapsed=!this.collapsed;this.console.setAttribute('data-collapsed',String(this.collapsed));this.consoleBody.hidden=this.collapsed;this.consoleBody.inert=this.collapsed;this.foldButton.setAttribute('aria-expanded',String(!this.collapsed));this.foldButton.setAttribute('aria-label',this.collapsed?'버티포트 컨트롤 펼치기':'버티포트 컨트롤 접기');this.foldButton.focus?.();this.updateLive();this.measure();}
-  measure(){const height=this.console?.getBoundingClientRect?.().height??0;this.document.body?.style?.setProperty?.('--vp-console-height',`${height+10}px`);}
+  measure(){if(this.workspaceHost)return;const height=this.console?.getBoundingClientRect?.().height??0;this.document.body?.style?.setProperty?.('--vp-console-height',`${height+10}px`);}
   drawConsole(){
-    if(!this.record){this.close();return;}
+    if(!this.record){this.close();if(this.workspaceHost)this.workspaceHost.replaceChildren(this.el('p',{class:'vp-note',text:this.error||'버티포트가 없습니다. Simulation에서 먼저 배치해 주세요.'}));return;}
     const e=this.el.bind(this);this.observer?.disconnect();this.console?.remove();
-    this.console=e('section',{class:'vp-console stakeholder-console','aria-label':'버티포트 운영 컨트롤','data-expanded':String(this.expanded),'data-collapsed':String(Boolean(this.collapsed))});this.document.body?.setAttribute('data-vp-console','true');
+    this.console=e('section',{class:'vp-console stakeholder-console','aria-label':'버티포트 운영 컨트롤','data-expanded':String(this.expanded),'data-collapsed':String(Boolean(this.collapsed)),...(this.workspaceHost?{'data-embedded':'true'}:{})});
+    if(!this.workspaceHost)this.document.body?.setAttribute('data-vp-console','true');
     this.consoleClock=e('span',{class:'vp-console-clock'});
     this.foldButton=this.button('',()=>this.fold(),{class:'vp-fold','aria-label':this.collapsed?'버티포트 컨트롤 펼치기':'버티포트 컨트롤 접기','aria-expanded':String(!this.collapsed)});
     this.foldButton.append(this.el('span',{'aria-hidden':'true',class:'vp-chevron'}));
     this.expandButton=this.button(this.expanded?'기본 크기':'넓게 보기',()=>{this.expanded=!this.expanded;this.console.setAttribute('data-expanded',String(this.expanded));this.expandButton.textContent=this.expanded?'기본 크기':'넓게 보기';this.measure();},{class:'stakeholder-size-button','aria-label':'버티포트 화면 크기 전환'});
-    this.console.append(e('header',{class:'vp-console-header stakeholder-console-header'},e('div',{},e('small',{text:'VERTIPORT OPERATIONS'}),e('h2',{text:'버티포트 Control Panel'})),this.consoleClock,this.expandButton,
-      this.foldButton,this.button('×',()=>this.close(),{'aria-label':'버티포트 컨트롤 닫기',class:'vp-close'})));
+    const selector=this.workspaceHost?e('select',{'aria-label':'관리 버티포트',value:this.selectedId,onchange:event=>this.choose(event.target.value)},
+      ...this.records.map(r=>e('option',{value:r.id,...(r.id===this.selectedId?{selected:''}:{}),text:r.name??r.id}))):null;
+    this.console.append(e('header',{class:'vp-console-header stakeholder-console-header'},e('div',{},e('small',{text:'VERTIPORT OPERATIONS'}),e('h2',{text:'버티포트 운영'})),selector,this.consoleClock,this.workspaceHost?null:this.expandButton,
+      this.workspaceHost?null:this.foldButton,this.workspaceHost?null:this.button('×',()=>this.close(),{'aria-label':'버티포트 컨트롤 닫기',class:'vp-close'})));
     this.consoleLayout=e('div');this.timeline=e('div',{class:'vp-timeline'});
     this.resourceDetails=e('div',{class:'vp-resource-details'});this.psu=e('div',{class:'vp-psu'});
     this.consoleBoard=e('div');this.consoleWeather=e('div');this.monitorHost=e('div',{class:'stakeholder-scenario'});
@@ -295,10 +304,10 @@ export class VertiportPanel {
         e('details',{class:'stakeholder-detail-section'},e('summary',{text:'자원 점유 전망 · 예시 일정'}),this.timeline),
         e('details',{class:'stakeholder-detail-section'},e('summary',{text:'시설 보고 · 공유 운영 연습'}),this.roleCard?.node,this.psu)));
     this.consoleBody.hidden=Boolean(this.collapsed);this.consoleBody.inert=Boolean(this.collapsed);
-    this.console.append(this.consoleBody);this.host.append(this.console);
-    this.console.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();if(!this.collapsed)this.fold();else this.close();}};
+    this.console.append(this.consoleBody);if(this.workspaceHost)this.workspaceHost.replaceChildren(this.console);else this.host.append(this.console);
+    this.console.onkeydown=event=>{if(event.key==='Escape'&&!this.workspaceHost){event.stopPropagation();if(!this.collapsed)this.fold();else this.close();}};
     this.drawResource();this.drawPsu();this.updateLive();this.scenarioDeck?.renderSnapshot(this.monitorHost,this.live);
-    const Observer=this.document.defaultView?.ResizeObserver;if(Observer){this.observer=new Observer(()=>this.measure());this.observer.observe(this.console);}this.measure();
+    const Observer=this.document.defaultView?.ResizeObserver;if(Observer&&!this.workspaceHost){this.observer=new Observer(()=>this.measure());this.observer.observe(this.console);}this.measure();
   }
   fillTimeline(){
     if(!this.timeline)return;const e=this.el.bind(this),now=this.now(),start=now-15*MINUTE,span=90*MINUTE;

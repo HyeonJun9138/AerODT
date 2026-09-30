@@ -41,3 +41,11 @@ test('a high view starts from a coarser floor and the floor releases with descen
  assert.equal(detail.observe(0,1000,100),3,'descending does not sharpen at once');
  assert.equal(detail.observe(0,1000,2100),2.5,'it returns at the usual pace');
 });
+
+test('landing reset restores full city detail without carrying a distant backlog',()=>{
+ const detail=new TerrainDetail();
+ detail.observe(300,12000,0);detail.observe(300,12000,600);
+ assert.ok(detail.value>2);
+ assert.equal(detail.reset(),2);
+ assert.equal(detail.observe(0,1000,700),2);
+});

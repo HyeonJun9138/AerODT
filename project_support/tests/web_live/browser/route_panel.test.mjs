@@ -372,16 +372,16 @@ test('the card opens beside the click, inside the viewport, one at a time, tagge
   assert.equal(mount.children.length, 0);
 });
 
-test('the Simulation section offers vertiports, routes and flight plans, and delegates the route tab', async () => {
+test('Env Setting owns vertiport and route tabs separately from Simulation planning', async () => {
   assert.deepEqual(UAM_TABS.map(([id]) => id), ['vertiports', 'routes', 'plans']);
   assert.deepEqual(UAM_TABS.map(([, label]) => label), ['버티포트', '항로', '비행 계획']);
   const {panel: routePanel, events} = harness();
-  const simulation = new SimulationPanel({api: {list: async () => ({vertiports: []})}, document: fakeDocument, routePanel});
+  const simulation = new SimulationPanel({api: {list: async () => ({vertiports: []})}, document: fakeDocument, routePanel, environmentOnly: true});
   const body = new FakeElement('div');
   simulation.render(body);
-  assert.equal(body.querySelectorAll('.sim-tab').length, 3);
-  body.querySelector('#sim-tab-plans').click();
-  assert.match(body.textContent, /비행 계획은 항로 위에/);
+  assert.equal(body.querySelectorAll('.sim-purpose-tab').length, 0);
+  assert.equal(simulation.flow, 'network');
+  assert.equal(body.querySelectorAll('.sim-tab').length, 2);
   body.querySelector('#sim-tab-routes').click();
   await simulation.ready;
   assert.ok(body.querySelector('#route-add'), 'the route editor is rendered into the tab');

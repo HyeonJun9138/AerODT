@@ -14,8 +14,32 @@ PLAN_FIELDS = ('flight_id', 'aircraft_id', 'seats', 'passengers', 'origin', 'des
                'planned_departure_wait_s', 'planned_arrival_wait_s', 'demand_hour')
 
 
+def _own_event(event):
+    """A copy the caller may edit without reaching the ledger it came from.
+
+    Two levels: the record, and the lists or dicts held directly in it
+    (blocked_by, blockers, proposals, energy). Every reader of a capture only
+    reads, so the records inside those lists are shared as they are.
+    """
+    return {key: (_own_list(value) if isinstance(value, list) else dict(value) if isinstance(value, dict) else value)
+            for key, value in event.items()}
+
+
+def _own_list(values):
+    return [dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v for v in values]
+
+
 def capture(engine, schedule, scenario_id, name='', state='finished', events=None):
-    """Copy while the caller holds the session lock; no tick or shared cache."""
+    """Copy while the caller holds the session lock; no tick or shared cache.
+
+    This runs under the day's lock, so what it costs is time the tick cannot
+    have. Deep-copying every event of the day here -- for a report that is
+    read every five seconds while the analysis window is open -- was measured
+    at about a second per capture on a busy afternoon, and the day stood still
+    for each one. The events handed in are the history's own deep copies,
+    appended to and never edited, so a shallow copy of each is all a reader
+    needs.
+    """
     return {'schema_version': 1, 'meta': {
         'scenario_id': scenario_id, 'schedule_id': schedule.get('schedule_id'),
         'name': name or schedule.get('name') or '비행계획', 'date': schedule.get('date', ''),
@@ -24,7 +48,7 @@ def capture(engine, schedule, scenario_id, name='', state='finished', events=Non
         'problem_count': schedule.get('problem_count', 0), 'legacy': False},
         'plans': [{key: row.get(key) for key in PLAN_FIELDS} for row in schedule['flights']],
         'planning_context': copy.deepcopy(schedule.get('generation_summary')),
-        'events': copy.deepcopy(engine.events if events is None else events),
+        'events': [_own_event(event) for event in (engine.events if events is None else events)],
         'energy_models': copy.deepcopy({str(a.seat_class): a.energy.profile
                           for a in engine.aircraft.values() if hasattr(a, 'energy')}),
         'energy_current': {a.energy.flight_id: a.energy.snapshot() for a in engine.aircraft.values()
@@ -218,7 +242,9 @@ def build_report(source):
         duration = sum(max(0, (r['actual_in_block_s'] if r['actual_in_block_s'] is not None else
                               r['actual_arrival_s'] if r['actual_arrival_s'] is not None else now)-r['actual_departure_s'])
                        for r in selected if r['actual_departure_s'] is not None and r['status'] != 'failed')
-        fleet.append(dict(item, id=identifier, operation_s=round(duration, 1)))
+        fleet.append(dict(item, id=identifier, operation_s=round(duration, 1),
+                          hold_sorties=[{'flight_id': r['flight_id'], 'hold_s': r['hold_s']}
+                                        for r in selected if r['hold_s'] > 0]))
     start = number(meta.get('start_s')) or min((r['planned_departure_s'] or 0 for r in rows), default=0)
     end = max(now, number(meta.get('planned_end_s')) or now)
     buckets = {hour: {'hour_s': hour*3600, 'planned_departures': 0, 'actual_departures': 0,

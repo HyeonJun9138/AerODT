@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {ASSUMED_RADPS, FULL_SCALE_RADPS, MAX_STEP_S, RotorSpin, VISIBLE_MAX_RADPS, rateOf, tiltOf,
   visibleRate, FLIGHT_MAX_RADPS, flightSpinOf}
   from '../../../../digital_twin/visualization/web/rotor_spin.js';
+import {linkEndpoints} from '../../../../digital_twin/visualization/web/rotor_linkage.js';
 
 const library = new URL('../../../../digital_twin/model_library/visual_assets/', import.meta.url);
 const asset = name => JSON.parse(readFileSync(new URL(`aircraft/civilian/${name}/asset.json`, library), 'utf8'));
@@ -165,6 +166,8 @@ test('a flown state is turned at its own rotor speed; one without rotors is only
   // The native engine measured it, so that is what is used.
   assert.equal(rateOf({rotor_radps: 412, kind: 'air'}), 412);
   assert.equal(rateOf({rotor_radps: 0, kind: 'air'}), 0, 'a measured zero is a stopped rotor');
+  assert.equal(rateOf({rotor_radps: -20, kind: 'air'}), 0, 'invalid measured negative speed may not invent a spin');
+  assert.equal(rateOf({rotor_radps: 'bad', kind: 'air'}), 0, 'invalid measured speed may not invent a spin');
   // Nothing measured it: airborne means turning, parked means still.
   assert.equal(rateOf({kind: 'air', speed_mps: 40}), ASSUMED_RADPS);
   assert.equal(rateOf({kind: 'vertical', speed_mps: 3}), ASSUMED_RADPS);
@@ -430,6 +433,47 @@ test('other aircraft retain all propeller rotation at fixed-wing tilt', () => {
     spin.advance(1/60,300,Math.PI/2,true);
     spec.nodes.forEach((n,i)=>assert.notDeepEqual(model.getNode(n.name).matrix,before[i],id));
   }
+});
+
+test('KP2A piston ends meet the moving lugs throughout the full tilt range', () => {
+  const rotors=asset('kp2a').flight_visual.rotors;
+  assert.equal(rotors.tilt.links.length, 2);
+  const names=[...rotors.nodes.map(n=>n.name),...rotors.tilt.nodes.map(n=>n.name),
+    ...rotors.tilt.links.flatMap(link=>[link.barrel_node,link.piston_node])];
+  const model=fakeModel(names.map(name=>({name})));
+  const spin=new RotorSpin(C,rotors);spin.attach(model);
+  for(let degree=0;degree<=90;degree++) {
+    spin.advance(0,0,degree*Math.PI/180,false);
+    for(const link of rotors.tilt.links) {
+      const ends=linkEndpoints(link,degree*Math.PI/180);
+      const matrix=model.getNode(link.piston_node).matrix;
+      const tip=[matrix[12]+matrix[4],matrix[13]+matrix[5],matrix[14]+matrix[6]];
+      assert.ok(ends.length>.12);
+      assert.ok(Math.hypot(...ends.moving.map((v,i)=>v-tip[i]))<=.005);
+    }
+  }
+});
+
+test('KP2A visual link responds to tilt but stopped RPM leaves blade phase and blur stopped', () => {
+  const rotors=asset('kp2a').flight_visual.rotors;
+  const nodeNames=[...rotors.nodes.map(n=>n.name),...rotors.tilt.nodes.map(n=>n.name),
+    ...rotors.tilt.links.flatMap(link=>[link.barrel_node,link.piston_node]),
+    ...rotors.nodes.map(n=>n.blur_node).filter(Boolean)];
+  const model=fakeModel(nodeNames.map(name=>({name})));
+  const spin=new RotorSpin(C,rotors);
+  spin.attach(model);
+  const phase=spin.angle;
+  spin.advance(0,0,Math.PI/4,false);
+  assert.equal(spin.angle,phase);
+  assert.equal(model.getNode(rotors.nodes[0].blur_node).show,false);
+  const link=rotors.tilt.links[0];
+  const expected=linkEndpoints(link,Math.PI/4);
+  const piston=model.getNode(link.piston_node).matrix;
+  assert.ok(Math.abs(Math.hypot(piston[4],piston[5],piston[6])-Math.hypot(...expected.moving.map((v,i)=>v-expected.pistonStart[i])))<1e-6);
+  spin.advance(1/60,300,Math.PI/4,true);
+  assert.equal(model.getNode(rotors.nodes[0].blur_node).show,true);
+  spin.advance(1/60,0,Math.PI/4,true);
+  assert.equal(model.getNode(rotors.nodes[0].blur_node).show,false);
 });
 
 test('steady tilt uploads only turning props, not stationary ducts or held lift props',()=>{

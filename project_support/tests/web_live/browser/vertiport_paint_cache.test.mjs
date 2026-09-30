@@ -37,6 +37,7 @@ test('the signature names the design, not the object or the heading it happens t
  const moved={...layout,gates:[{...layout.gates[0],center_m:[-12,-15]},layout.gates[1]]};
  assert.notEqual(apronSignature(moved,'허브'),base);
  assert.notEqual(apronSignature({...layout,platform:{...layout.platform,corner_radius_m:30}},'허브'),base,'the rounded edge is painted');
+ assert.notEqual(apronSignature({...layout,pattern:'radial'},'허브'),base,'a radial taxi ring uses a distinct line width');
  assert.notEqual(apronSignature({...layout,frame:{...layout.frame,latitude:38}},'허브'),undefined);
  assert.equal(apronSignature({...layout,frame:{...layout.frame,latitude:38}},'허브'),base,'where it stands is not what it looks like');
 });

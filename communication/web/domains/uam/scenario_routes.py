@@ -21,6 +21,10 @@ def create_scenario_router(session, *, load_example=None):
     def invalid(error):
         return JSONResponse({"error": "invalid", "message": str(error)}, status_code=422)
 
+    def active(error):
+        return JSONResponse({"error": "simulation_running", "message": str(error)},
+                            status_code=409, headers={"Cache-Control": "no-store"})
+
     def missing():
         return JSONResponse({"error": "not_found", "message": "불러온 비행계획이 없습니다"}, status_code=404)
 
@@ -39,6 +43,8 @@ def create_scenario_router(session, *, load_example=None):
             return invalid("예시 비행계획이 설정되지 않았습니다")
         try:
             return JSONResponse(await asyncio.to_thread(load_example), status_code=201)
+        except PermissionError as error:
+            return active(error)
         except (ValueError, OSError) as error:
             return invalid(error)
 
@@ -52,6 +58,8 @@ def create_scenario_router(session, *, load_example=None):
         name = (request.headers.get("x-aerodt-filename") or "").strip()[:120]
         try:
             return JSONResponse(await asyncio.to_thread(session.load, body, name=name), status_code=201)
+        except PermissionError as error:
+            return active(error)
         except ValueError as error:
             return invalid(error)
 

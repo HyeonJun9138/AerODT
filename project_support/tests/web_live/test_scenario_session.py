@@ -5,6 +5,9 @@ time, what a speed change does to time already flown, and when the day is being
 written down. These tests hold it to that, and hold the wire to serving it.
 """
 import json
+import threading
+import time
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -14,7 +17,7 @@ from communication.web.scenario_routes import create_scenario_router
 from digital_twin.model_library.route_network import network as build_network
 from digital_twin.model_library.vertiport_layout import generate_layout, validate_definition
 from user_application.uam_mission import scenario_session as session_module
-from user_application.uam_mission.scenario_session import ScenarioSession, epoch_of
+from user_application.uam_mission.scenario_session import ScenarioRecorder, ScenarioSession, epoch_of
 
 
 def vertiport(identifier, name, latitude, longitude, **changes):
@@ -96,6 +99,53 @@ def test_failed_final_save_is_retried_on_stop(tmp_path, monkeypatch):
     session.clear()
 
 
+def test_oversized_analysis_keeps_raw_daily_logs_and_allows_finish(tmp_path, monkeypatch):
+    from data.simulation import operations_records
+
+    session, clock = make(tmp_path)
+    session.load(CSV)
+    session.play()
+    clock.tick(65)
+    session.tick()
+    session.recorder.write_analysis(session.analysis_input())
+    monkeypatch.setattr(operations_records, 'MAX_OPERATIONS_BYTES', 1024)
+    session.stop()
+    folder = tmp_path / '2026-10-10' / session.scenario_id
+    assert session.recorder.finalized
+    assert (folder / 'events.jsonl').stat().st_size > 0
+    assert (folder / 'tracks.jsonl').stat().st_size > 0
+    assert (folder / 'flights.csv').is_file()
+    assert json.loads((folder / 'analysis_error.json').read_text(encoding='utf-8'))['status'] == 'size_limit_exceeded'
+    assert not (folder / 'operations.json').exists()
+    assert (folder / 'operations.checkpoint.json').is_file()
+
+
+def test_analysis_size_marker_hides_locked_earlier_checkpoint(tmp_path, monkeypatch):
+    from data.simulation import operations_records
+
+    session, clock = make(tmp_path)
+    session.load(CSV)
+    session.play()
+    clock.tick(65)
+    session.tick()
+    session.recorder.write_analysis(session.analysis_input())
+    original = Path.replace
+
+    def locked(self, target):
+        if 'checkpoint' in Path(target).name:
+            raise PermissionError('reader holds this file')
+        return original(self, target)
+
+    monkeypatch.setattr(Path, 'replace', locked)
+    monkeypatch.setattr(operations_records, 'MAX_OPERATIONS_BYTES', 1024)
+    session.stop()
+    folder = tmp_path / '2026-10-10' / session.scenario_id
+    assert (folder / 'operations.json').is_file()
+    store = operations_records.OperationsRecords(tmp_path)
+    assert store.list()[0]['legacy'] is True
+    assert store.read(session.scenario_id)['meta']['legacy'] is True
+
+
 def test_analysis_cache_key_ignores_clock_but_changes_after_reset():
     session, clock = make()
     session.load(CSV)
@@ -127,6 +177,16 @@ def test_loading_a_day_answers_what_it_contains_and_where_it_starts():
     assert described["schedule"]["visual_policy"] == "single_flight_asset"
 
 
+def test_generated_day_retains_fleet_members_with_no_scheduled_flight():
+    session, _ = make()
+    session.load(CSV, daily_request={"fleet": [
+        {"vertiport": "VP2", "aircraft_by_class": {"seat4": 1}}]})
+    idle = session.engine.aircraft["UAM0001"]
+    assert (idle.vertiport, idle.stand, idle.seats) == ("VP2", "G1", 4)
+    assert idle.finished
+    assert session.status()["daily_repeat"] is True
+
+
 def test_planned_closing_time_does_not_freeze_unfinished_aircraft():
     session, clock = make()
     session.load(CSV)
@@ -141,6 +201,94 @@ def test_planned_closing_time_does_not_freeze_unfinished_aircraft():
     clock.tick(1)
     session.tick()
     assert session.status()["state"] == "finished"
+
+
+def test_next_day_replans_from_actual_stands_and_soc_without_losing_idle_aircraft(monkeypatch, tmp_path):
+    from user_application.uam_mission import plan_generation
+    from data.simulation import operations_records
+
+    session, clock = make(tmp_path)
+    monkeypatch.setattr(operations_records, 'MAX_OPERATIONS_BYTES', 1024)
+    session.load(CSV, daily_request={"fleet": [], "start_minutes": 390})
+    first_id = session.scenario_id
+    session.engine.aircraft["A1"].vertiport = "VP2"
+    session.engine.aircraft["A1"].stand = "G2"
+    session.engine.aircraft["A1"].battery_pct = 37
+    session.engine.aircraft["A2"].vertiport = "VP1"
+    session.engine.aircraft["A2"].stand = "G1"
+    session.engine.aircraft["A2"].battery_pct = 83
+    for aircraft in session.engine.aircraft.values():
+        aircraft.next_flight = len(aircraft.flights)
+    next_csv = CSV.splitlines()[0] + "\n" + (
+        "F4,A2,8,6,VP1,VP2,G1,F1,G3,F2,06:31:00,06:46:00,ready,2026-10-11\n")
+    started, release = threading.Event(), threading.Event()
+
+    def next_plan(request, *, fleet_override, **_kwargs):
+        assert request["scenario_date"] == "2026-10-11"
+        assert {(item["aircraft_id"], item["vertiport"], item["stand"], item["soc_pct"])
+                for item in fleet_override} == {("A1", "VP2", "G2", 37), ("A2", "VP1", "G1", 83)}
+        started.set()
+        assert release.wait(3)
+        return {"csv": next_csv}
+
+    monkeypatch.setattr(plan_generation, "generate", next_plan)
+    session.engine.closes_s = session.engine.time_s + .2
+    session.play()
+    clock.tick(1)
+    session.tick()
+    assert started.wait(2)
+    assert session.status()["next_day_planning"] is True
+    release.set()
+    deadline = time.monotonic() + 3
+    while session.status()["next_day_planning"] and time.monotonic() < deadline:
+        time.sleep(.01)
+    status = session.status()
+    assert status["state"] == "playing" and status["date"] == "2026-10-11"
+    assert status["next_day_error"] == ""
+    assert set(session.engine.aircraft) == {"A1", "A2"}
+    assert (session.engine.aircraft["A1"].vertiport, session.engine.aircraft["A1"].stand,
+            session.engine.aircraft["A1"].battery_pct) == ("VP2", "G2", 37)
+    assert (session.engine.aircraft["A2"].vertiport, session.engine.aircraft["A2"].stand,
+            session.engine.aircraft["A2"].battery_pct) == ("VP1", "G1", 83)
+    assert session.engine.aircraft["A1"].finished
+    session.stop()
+    first = tmp_path / "2026-10-10" / first_id
+    second = tmp_path / "2026-10-11" / session.scenario_id
+    assert (first / "recording.json").is_file()
+    assert (first / "analysis_error.json").is_file()
+    assert (second / "recording.json").is_file()
+    lineage = json.loads((second / "recording.json").read_text(encoding="utf-8"))
+    assert lineage["series_id"] == first_id
+    assert lineage["day_index"] == 2
+    assert lineage["previous_scenario_id"] == first_id
+
+
+def test_stopping_during_next_day_planning_cannot_replace_the_stopped_day(monkeypatch):
+    from user_application.uam_mission import plan_generation
+
+    session, _ = make()
+    session.load(CSV, daily_request={"fleet": [], "start_minutes": 390})
+    original = session.engine
+    started, release = threading.Event(), threading.Event()
+
+    def next_plan(*_args, **_kwargs):
+        started.set()
+        assert release.wait(3)
+        return {"csv": CSV.replace("2026-10-10", "2026-10-11")}
+
+    monkeypatch.setattr(plan_generation, "generate", next_plan)
+    with session._lock:
+        session._start_next_day()
+    assert started.wait(2)
+    session.stop()
+    release.set()
+    deadline = time.monotonic() + 3
+    while any(thread.name == "next-day-planning" and thread.is_alive()
+              for thread in threading.enumerate()) and time.monotonic() < deadline:
+        time.sleep(.01)
+    assert session.status()["state"] == "finished"
+    assert session.engine is original
+    assert session.status()["date"] == "2026-10-10"
 
 
 def test_the_twin_is_not_handed_over_until_the_console_is_opened():
@@ -224,6 +372,23 @@ def test_a_long_gap_is_walked_rather_than_sprinted():
     assert session.engine.time_s - session.engine.opens_s <= session_module.MAX_ADVANCE_S + 3
 
 
+@pytest.mark.parametrize('speed,expected', [(4, .6), (6, .8)])
+def test_overloaded_view_slice_uses_whole_logical_steps(speed, expected):
+    session, clock = make()
+    session.load(CSV)
+    session.open_control()
+    session.set_speed(speed)
+    session.play()
+    start = session.engine.time_s
+    steps = []
+    session.engine._step = lambda now, seconds: steps.append(seconds)
+    clock.tick(5)
+    session.advance_view()
+    assert session.engine.time_s - start == pytest.approx(expected, abs=1e-8)
+    assert len(steps) == round(expected / .2)
+    assert all(step == pytest.approx(.2, abs=1e-8) for step in steps)
+
+
 def test_resetting_puts_the_day_and_the_sequence_back():
     session, clock = make()
     session.load(CSV)
@@ -257,9 +422,9 @@ def test_stopping_writes_what_the_day_produced(tmp_path):
     session.stop()
     assert session.status()["state"] == "finished"
     written = {item["name"] for item in session.recording()["files"]}
-    assert written == {"tracks.jsonl", "events.jsonl", "diagnostics.jsonl",
+    assert written == {"recording.json", "tracks.jsonl", "events.jsonl", "diagnostics.jsonl",
                        "flights.csv", "holds.json", "summary.json"}
-    folder = tmp_path / session.scenario_id
+    folder = tmp_path / "2026-10-10" / session.scenario_id
     # A track row per flying aircraft per second, and nothing for the ones parked.
     rows = [json.loads(line) for line in (folder / "tracks.jsonl").read_text(encoding="utf-8").splitlines()]
     assert rows and all(row["flight_id"] for row in rows)
@@ -276,6 +441,8 @@ def test_stopping_writes_what_the_day_produced(tmp_path):
     assert "hold_seconds" in flights[0] and "landing_sequence" in flights[0]
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     assert summary["schedule"]["flights"] == 3 and summary["result"]["flights_started"] >= 1
+    assert summary["virtual_date"] == "2026-10-10"
+    assert summary["series_id"] == session.scenario_id
     holds = json.loads((folder / "holds.json").read_text(encoding="utf-8"))
     assert "statistics" in holds and isinstance(holds["holds"], list)
     operations = [json.loads(line) for line in
@@ -286,6 +453,53 @@ def test_stopping_writes_what_the_day_produced(tmp_path):
     assert any(item['kind'] == 'route_proposals' and
                item['component'] == 'vertiport_ground_control' for item in diagnostics)
     assert all('component' not in item for item in operations)
+
+
+def test_export_during_play_is_checkpoint_and_later_tracks_remain(tmp_path):
+    session, clock = make(tmp_path)
+    session.load(CSV)
+    session.play()
+    clock.tick(65)
+    session.tick()
+    first = session.export('tracks.jsonl')
+    assert first and not session.recorder.finalized
+    clock.tick(10)
+    session.tick()
+    session.stop()
+    final = (tmp_path / '2026-10-10' / session.scenario_id / 'tracks.jsonl').read_text(encoding='utf-8')
+    assert len(final.splitlines()) > len(first.splitlines())
+    assert session.recorder.finalized
+
+
+def test_reopening_recorder_preserves_previously_written_jsonl(tmp_path):
+    recorder = ScenarioRecorder(tmp_path, 'run', virtual_date='2026-10-10')
+    recorder.event({'kind': 'first', 'flight_id': 'F1'})
+    recorder.close()
+    recorder.event({'kind': 'second', 'flight_id': 'F1'})
+    recorder.close()
+    path = tmp_path / '2026-10-10' / 'run' / 'events.jsonl'
+    assert [json.loads(line)['kind'] for line in path.read_text(encoding='utf-8').splitlines()] == [
+        'first', 'second']
+
+
+def test_auxiliary_proximity_failure_does_not_erase_raw_records(tmp_path, monkeypatch):
+    recorder = ScenarioRecorder(tmp_path, 'run', virtual_date='2026-10-10')
+    recorder._open()
+
+    def fail(*_args):
+        raise RuntimeError('proximity unavailable')
+
+    monkeypatch.setattr(recorder._proximity, 'observe', fail)
+    monkeypatch.setattr(recorder._proximity, 'event', fail)
+    recorder.track(1, [{'aircraft_id': 'A1', 'flight_id': 'F1', 'phase': 'cruise',
+                        'latitude_deg': 37.5, 'longitude_deg': 126.9, 'altitude_m': 300,
+                        'heading_deg': 90, 'speed_mps': 50, 'holding': False}])
+    recorder.event({'kind': 'off_block', 'flight_id': 'F1'})
+    recorder.close()
+    folder = tmp_path / '2026-10-10' / 'run'
+    assert len((folder / 'tracks.jsonl').read_text(encoding='utf-8').splitlines()) == 1
+    assert len((folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()) == 1
+    assert recorder.manifest()['write_errors'] == 2
 
 
 def test_a_deck_says_who_is_on_it_who_is_coming_and_who_is_waiting():
@@ -394,6 +608,78 @@ def client(tmp_path=None):
     return TestClient(app), session, clock
 
 
+def test_active_day_rejects_replacement_without_changing_its_engine():
+    session, _ = make()
+    first = session.load(CSV)
+    engine = session.engine
+    session.open_control()
+    with pytest.raises(PermissionError, match="운항 중"):
+        session.load(CSV)
+    assert session.engine is engine
+    assert session.scenario_id == first["scenario_id"]
+    session.play()
+    session.pause()
+    with pytest.raises(PermissionError, match="운항 중"):
+        session.load(CSV)
+    assert session.engine is engine
+    session.close_control()
+    replaced = session.load(CSV)
+    assert replaced["state"] == "ready"
+    assert session.engine is not engine
+
+
+def test_plan_build_is_discarded_if_another_client_starts_the_day_before_publish(monkeypatch):
+    session, _ = make()
+    first = session.load(CSV)
+    old_engine = session.engine
+    original_engine = session_module.ScenarioEngine
+    created = []
+
+    class TrackedEngine(original_engine):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.released = False
+            created.append(self)
+
+        def close(self):
+            self.released = True
+            super().close()
+
+    monkeypatch.setattr(session_module, "ScenarioEngine", TrackedEngine)
+
+    def progress(phase, *_):
+        if phase == "publish":
+            session.open_control()
+            session.play()
+
+    with pytest.raises(PermissionError, match="운항 중"):
+        session.load(CSV, on_progress=progress)
+    assert len(created) == 1 and created[0].released
+    assert session.engine is old_engine
+    assert session.scenario_id == first["scenario_id"]
+    assert session.state == "playing"
+
+
+def test_scenario_wire_returns_conflict_for_active_direct_and_example_loads():
+    session, _ = make()
+    app = FastAPI()
+    app.include_router(create_scenario_router(session, load_example=lambda: session.load(CSV)))
+    api = TestClient(app)
+    first = api.post("/api/simulation/scenario/example")
+    assert first.status_code == 201
+    scenario_id = first.json()["scenario_id"]
+    assert api.post("/api/simulation/scenario/control", json={"action": "open_control"}).status_code == 200
+    for path, body in (("/api/simulation/scenario/example", {}),
+                       ("/api/simulation/scenario", {"content": CSV.encode("utf-8")})):
+        answer = api.post(path, **body)
+        assert answer.status_code == 409
+        assert answer.json()["error"] == "simulation_running"
+        assert answer.headers["cache-control"] == "no-store"
+        assert api.get("/api/simulation/scenario/status").json()["scenario_id"] == scenario_id
+    api.post("/api/simulation/scenario/control", json={"action": "close_control"})
+    assert api.post("/api/simulation/scenario", content=CSV.encode("utf-8")).status_code == 201
+
+
 def test_the_wire_loads_drives_and_reports_the_day(tmp_path):
     api, session, clock = client(tmp_path)
     assert api.get("/api/simulation/scenario").json()["loaded"] is False
@@ -420,6 +706,9 @@ def test_the_wire_loads_drives_and_reports_the_day(tmp_path):
     assert detail.status_code == 200 and detail.json()["flight"]["flight_id"] == "F1"
     assert api.get("/api/simulation/scenario/aircraft/A1").json()["state"]["aircraft_id"] == "A1"
     assert api.get("/api/simulation/scenario/vertiports/VP1").json()["vertiport_id"] == "VP1"
+    day = session.vertiport_schedule("VP1")
+    assert {row["flight_id"] for row in day["movements"]} == {"F1", "F2", "F3"}
+    assert day["date"] == "2026-10-10"
     # Every deck in one answer. The PSU watches all of them at once and the
     # vertiport operators watch one each; asking for them one at a time would be
     # a request per deck for a single screen, and the two parties could end up

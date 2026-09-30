@@ -17,6 +17,16 @@ def image(content=b"image"):
     return httpx.Response(200, content=content, headers={"content-type": "image/jpeg;charset=UTF-8"})
 
 
+def test_deployment_entry_limit_can_grow_but_still_evicts_by_bytes():
+    client = VWorldClient('key', 'domain', imagery_cache_bytes=4, imagery_cache_entries=3000)
+    for key in range(2100):
+        client._remember_imagery(key, None)
+    assert len(client._imagery) == 2100, 'large hosts are no longer capped at 2048 empty/small entries'
+    for key in range(2100, 2103):
+        client._remember_imagery(key, (b'xx', 'image/png'))
+    assert client.imagery_cache_bytes == 4 and len(client._imagery) == 2
+
+
 def test_imagery_requests_share_fetch_and_revisit_cached_original_bytes():
     calls = []
 

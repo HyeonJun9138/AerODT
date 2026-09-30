@@ -96,10 +96,10 @@ PSU_NODES = [
 PSU_PARAMETERS = [
  {'id':'assume_distinct_fatos_separated','label':'서로 다른 FATO 공중 분리 가정','node':'terminal','kind':'toggle',
   'default':True,'scope':'live',
-  'note':'다음 계획 로드부터 적용. 같은 버티포트의 서로 다른 FATO는 공통 WP가 있어도 공중 경로 전체를 선점해 막지 않습니다. 실제 근접 대응과 각 FATO의 자체 점유 및 지상 검사는 유지합니다. 분리 항로를 생성하거나 안전을 보장하는 설정은 아닙니다.'},
+  'note':'다음 계획 로드부터 적용. 서로 다른 FATO가 공통 WP를 쓰더라도 진입 경로 전체를 선점하지 않습니다. 단, FATO 중심의 수평 간격이 경로 사전 차단 거리보다 좁으면 최종 이착륙 경로의 실제 중첩을 검사합니다. 초기 접근은 출발 시간 창을 허용합니다. 분리 항로를 생성하거나 안전을 보장하는 설정은 아닙니다.'},
  {'id':'assume_mixed_separated','label':'이착륙 우측 분리 가정','node':'terminal','kind':'toggle',
   'default':True,'scope':'live',
-  'note':'다음 비행계획 로드부터 적용. 이륙과 착륙은 비행 측에서 우측으로 분리된다고 가정하여 공중 경로 중첩만으로 사전 차단하지 않습니다. 우측 항로를 생성하는 기능은 아닙니다. 같은 패드 실제 점유, 지상 출구, 동방향 간격과 실제 근접 대응은 유지하는 연구 설정입니다.'},
+  'note':'다음 비행계획 로드부터 적용. 이착륙 경로가 분리된다고 가정하지만, 가까운 FATO의 최종 이착륙 경로가 실제로 중첩되면 사전 차단합니다. 초기 접근의 출발 시간 창은 유지합니다. 우측 항로를 생성하거나 실제 안전을 보장하는 설정은 아닙니다.'},
  {'id':'terminal_separation','label':'교차 경로 사전 차단','node':'terminal','kind':'toggle',
   'default':True,'scope':'live',
   'note':'끄면 다른 FATO의 상승·접근 경로가 겹친다는 이유로는 세우지 않습니다. 패드 점유, 착륙 '

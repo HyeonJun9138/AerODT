@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cameraEnvironment,CameraEnvironment} from '../../../../digital_twin/visualization/web/camera_environment.js';
+import {BUILDING_REACH,cameraEnvironment,CameraEnvironment} from '../../../../digital_twin/visualization/web/camera_environment.js';
 import {cellsFor,VWorldBuildingLayer} from '../../../../digital_twin/visualization/web/vworld_building_layer.js';
 import {EntityScene} from '../../../../digital_twin/visualization/web/entity_scene.js';
 
 test('aircraft inspection bounds the ground region even at high geodetic altitude',()=>{
   const close=cameraEnvironment({following:true,height:10000,range:200});
-  assert.ok(close.range<=1400);assert.ok(close.hazeStrength>.9);
+  assert.ok(close.range<=1400*BUILDING_REACH);assert.ok(close.hazeStrength>.9);
   assert.equal(cameraEnvironment({following:true,height:10000,range:200,fog:0}).range,40000);
-  const low=cameraEnvironment({height:350,range:300,following:true});assert.ok(low.range<1500);
+  const low=cameraEnvironment({height:350,range:300,following:true});assert.ok(low.range<1500*BUILDING_REACH);
   assert.ok(low.range<cameraEnvironment({height:350,range:300}).range);
   const policy=new CameraEnvironment();policy.update({height:10000},0);
   let previous=40000;for(let at=200;at<8000;at+=200){const next=policy.update({following:true,height:350,range:300},at).range;assert.ok(next<=previous);previous=next;}
-  assert.ok(previous<=1500);
+  assert.ok(previous<=1500*BUILDING_REACH);
 });
 
 test('requested footprint cells intersect visible circular coverage, including boundary cells',()=>{

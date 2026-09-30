@@ -33,6 +33,12 @@ def blocks_leg(point,start,end,horizontal,vertical):
     return bool(part and segment_distance(part[0][:2],part[1][:2],p[:2],p[:2])<horizontal)
 
 
+def settled_return(claim, observation):
+    velocity=observation.get('velocity',(0.,0.,0.))
+    return (math.hypot(*velocity[:2])<1 and abs(velocity[2])<.3 and
+            nearby(observation['position'],claim['return_hold'],8.,3.))
+
+
 def paused_return_yields(own, own_observation, other, observation, horizontal, vertical):
     """Only a settled follower yields its future merge to a nearer returner.
 
@@ -44,15 +50,44 @@ def paused_return_yields(own, own_observation, other, observation, horizontal, v
         return False
     if not nearby(own['rejoin'],other['rejoin'],horizontal,vertical):
         return False
-    velocity=observation.get('velocity',(0.,0.,0.))
-    if math.hypot(*velocity[:2])>=1 or abs(velocity[2])>=.3:
-        return False
-    if not nearby(observation['position'],other['return_hold'],8.,3.):
+    if not settled_return(other,observation):
         return False
     def priority(claim, observed):
         return (math.dist((0.,0.,0.),relative(claim['rejoin'],observed['position'])),
                 claim.get('assigned_s',0.),claim['owner'])
     return priority(own,own_observation)<priority(other,observation)
+
+
+def vacates_paused_corridor(own, own_observation, other, observation, position, target, horizontal):
+    """Allow a bounded lateral exit, never passage through a paused merge.
+
+    This relaxes only the uncommanded future leg. The body, fixed stop,
+    residual velocity, other moving claims and reserved bays are still screened
+    by transfer_clear. The returning leader retains its reservation and must
+    recheck the follower's actual commanded exit before resuming.
+    """
+    if (not own or own.get('state') not in ('blocked','moving','holding','assigned','returning') or
+            own_observation is None or not settled_return(other,observation) or
+            not nearby(position,own_observation['position'],8.,3.)):
+        return False
+    delta=relative(position,target)
+    # A metre accommodates the engine's geodesic 180 m detour in this local
+    # flat projection; it is not a relaxation of the separation tests below.
+    if abs(delta[2])>1 or math.hypot(*delta[:2])>max(180.,horizontal*1.5)+1.:
+        return False
+    start=relative(position,observation['position'])[:2]
+    end=relative(position,other['rejoin'])[:2]
+    leg=tuple(end[i]-start[i] for i in range(2))
+    length_squared=sum(v*v for v in leg)
+    if length_squared<1:
+        return False
+    t=max(0.,min(1.,-sum(start[i]*leg[i] for i in range(2))/length_squared))
+    nearest=tuple(start[i]+t*leg[i] for i in range(2))
+    # Distance to a convex segment cannot decrease along a ray whose initial
+    # derivative is nonnegative. This excludes crossing to the opposite side.
+    return (math.hypot(*nearest)<horizontal and
+            sum(nearest[i]*delta[i] for i in range(2))<=0 and
+            segment_distance(delta[:2],delta[:2],start,end)>=horizontal+10)
 
 
 def positions(anchor, inbound, horizontal=120., vertical=45.):
@@ -152,7 +187,9 @@ class HoldingQueue:
         stationary bays reserve their endpoint, not an imaginary moving path.
         Settled followers may yield their unflown merge leg to a nearer return,
         but still protect the observed body, commanded stop and residual speed.
-        Equal full claims otherwise let paused returns lock a shared entry.
+        A yielding follower may also vacate a stopped leader's future corridor
+        laterally, but cannot cross it or take its merge. Equal full claims
+        otherwise let paused returns lock a shared entry.
         """
         delta = relative(position,target)
         # How far the own transfer reaches from its origin, laterally. Any point
@@ -173,15 +210,21 @@ class HoldingQueue:
             claim = self.reservations.get(other['owner'])
             moving = claim and claim['state'] in ('moving','returning')
             paused = moving and claim.get('return_hold') is not None
+            escaping_pause = paused and vacates_paused_corridor(
+                own,own_observation,claim,other,position,target,horizontal)
             observed_end = tuple(p[i]+velocity[i]*lookahead for i in range(3))
             if paused:
                 # Both envelopes are needed while braking/settling: the fixed
                 # stop alone misses overshoot, velocity alone misses return to it.
                 ends = (relative(position,claim['return_hold']), observed_end)
-                if not paused_return_yields(own,own_observation,claim,other,horizontal,vertical):
+                if not (paused_return_yields(own,own_observation,claim,other,horizontal,vertical) or
+                        escaping_pause):
                     ends += (relative(position,claim['rejoin']),)
             elif moving:
-                ends = (relative(position,claim.get('movement_target',claim['rejoin'] if claim['state']=='returning' else claim['target'])),)
+                # A new target does not instantly cancel the observed velocity.
+                # Protect braking/turning motion as well as commanded movement.
+                ends = (relative(position,claim.get('movement_target',claim['rejoin'] if claim['state']=='returning' else claim['target'])),
+                        observed_end)
             else:
                 ends = (observed_end,)
             for end in ends:
@@ -200,7 +243,11 @@ class HoldingQueue:
                 if distance < horizontal and abs(p[2]) < vertical:
                     # Do not cross another aircraft's altitude while escaping an
                     # overlap. A level lateral escape can increase horizontal gap.
-                    if (math.hypot(*velocity[:2])>1 or abs(velocity[2])>.3 or moving or
+                    # 'returning' owns a future merge but may be physically
+                    # stopped. The same checked, bounded lateral exit used
+                    # above must also be allowed to increase an existing close
+                    # gap. Never exempt a moving/braking body or a crossing.
+                    if (math.hypot(*velocity[:2])>1 or abs(velocity[2])>.3 or (moving and not escaping_pause) or
                         closest<distance-.05 or math.dist(delta[:2],p[:2])<horizontal+10 or
                         abs(delta[2])>1):
                         return False

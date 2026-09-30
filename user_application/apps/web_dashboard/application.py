@@ -31,6 +31,7 @@ class RevalidatedStaticFiles(StaticFiles):
         return response
 from communication.web.response_compression import TileAwareGZipMiddleware
 from communication.web.visual_static import BufferedModelFiles
+from user_application.apps.web_dashboard.resource_budget import resource_budgets
 from ai_pnp.domains.uam.uam_prediction import UamPredictionRunner, COMPARISON_ID
 
 from communication.external.aircraft_window import ViewWindow
@@ -47,6 +48,7 @@ from data.ingestion.operational_audit import AuditJournal, AuditRecords
 import uuid
 from digital_twin.contracts.live import CAPABILITIES, SourceStatus
 from digital_twin.model_library import ai_models, uam_prediction_catalog
+from digital_twin.simulation.scenario_engine import FORECAST_PHASES
 from digital_twin.live_twin.domains.aircraft.model_setup import load_definitions
 from digital_twin.live_twin.weather_conditions import read_conditions
 from digital_twin.live_twin.composition.state_synchronization import LiveSynchronizer
@@ -110,6 +112,7 @@ def create_app(config=None, *, sources=None):
     include_physical = sources is None or bool(config and 'physical_uam_url' in config)
     settings = load_config()
     settings.update(config or {})
+    budgets = resource_budgets(settings)
     tick = max(.01, float(settings["tick_seconds"]))
     world = TwinWorld()
     records = SourceRecords(settings.get("cache_directory") or ROOT / "data/workspace/live_ingestion")
@@ -228,6 +231,14 @@ def create_app(config=None, *, sources=None):
     def trajectory(entity_id):
         snapshot = world.snapshot()
         entity = next((item for item in snapshot.entities if item.entity_id == entity_id), None)
+        # An aircraft is forecast from its climb-out to the end of its cruise
+        # and no further (FORECAST_PHASES). Answering with nothing is what this
+        # already does wherever a path cannot be served, and the display knows
+        # the same rule, so it does not ask in these phases either. A source that
+        # reports no phase at all (Physical telemetry) is not second-guessed.
+        phase = getattr(entity, "flight_phase", None) if entity is not None else None
+        if entity is not None and entity.kind == "uam" and phase is not None and phase not in FORECAST_PHASES:
+            return None
         chosen = library.estimation()
         learned_id = chosen.get('uam_prediction_model')
         if (entity is not None and entity.kind=='uam'
@@ -526,7 +537,8 @@ def create_app(config=None, *, sources=None):
         nonlocal wire_json, run_log, operational_audit
         workspace = Path(settings.get('workspace_directory') or ROOT / 'data/workspace')
         run_log = await asyncio.to_thread(RunLogger, workspace, 'web_dashboard',
-            {'sources': [source.id for source in sources], 'fixture': any(source.provenance == 'fixture' for source in sources)})
+            {'sources': [source.id for source in sources], 'fixture': any(source.provenance == 'fixture' for source in sources),
+             'resource_budgets': budgets})
         operational_audit = await asyncio.to_thread(AuditJournal, run_log.run_dir)
         await asyncio.to_thread(run_log.log, 'started', 'Web Live Twin started; source status is authoritative')
         if settings.get('saved_satellites'):
@@ -544,6 +556,24 @@ def create_app(config=None, *, sources=None):
         jobs.append(asyncio.create_task(update()))
         jobs.append(asyncio.create_task(physical_input.run()))
         jobs.append(asyncio.create_task(physical_operations.run()))
+        # V-World precise 3D around every vertiport, fetched ahead of time into
+        # the relay's disk cache (30 days) once the page has had its start.
+        # platform.json: vworld_prefetch_radius_m (0 turns it off), _delay_s.
+        prefetch_radius = float(settings.get('vworld_prefetch_radius_m', 1500) or 0)
+        if prefetch_radius > 0:
+            from communication.external.vworld_prefetch import VWorldPrefetch
+            app.state.vworld_prefetch = VWorldPrefetch(vworld_tiles, codec='bc', radius_m=prefetch_radius)
+
+            async def prefetch_vertiports():
+                await asyncio.sleep(float(settings.get('vworld_prefetch_delay_s', 60)))
+                places = [(record.get('longitude'), record.get('latitude')) for record in vertiport_records.list()
+                          if isinstance(record.get('longitude'), (int, float)) and isinstance(record.get('latitude'), (int, float))]
+                await asyncio.to_thread(run_log.log, 'vworld_prefetch_started', 'V-World 3D prefetch around vertiports',
+                                        data={'places': len(places), 'radius_m': prefetch_radius})
+                status = await app.state.vworld_prefetch.run(places)
+                await asyncio.to_thread(run_log.log, 'vworld_prefetch_finished', 'V-World 3D prefetch around vertiports', data=dict(status))
+
+            jobs.append(asyncio.create_task(prefetch_vertiports()))
         try:
             yield
         finally:
@@ -621,19 +651,34 @@ def create_app(config=None, *, sources=None):
     # V-World relays national imagery tiles and building cells with the key kept here.
     from communication.web.vworld_routes import create_vworld_router
     from communication.external.vworld import VWorldClient
+    from communication.external.vworld_texture_worker import TextureWorkerPool
     from data.ingestion.vworld_tiles import VWorldTileRecords
     vworld_tile_records = VWorldTileRecords(workspace_directory / 'cache/vworld_3d')
+    # Facade texture conversion runs in child processes: it holds the GIL, and
+    # in this process it stalled the event loop and the simulation per tile.
+    vworld_texture_workers = TextureWorkerPool()
     vworld_key = os.environ.get('AERODT_VWORLD_API_KEY')
-    vworld = VWorldClient(vworld_key, settings.get('vworld_domain') or f"http://{settings['host']}:{settings['port']}", tile_records=vworld_tile_records) \
+    tile_options = dict(tile_records=vworld_tile_records, texture_workers=vworld_texture_workers,
+                        tiles_cache_bytes=budgets['tile_cache_bytes'],
+                        imagery_cache_bytes=budgets['imagery_cache_bytes'],
+                        imagery_cache_entries=budgets['imagery_cache_entries'])
+    vworld = VWorldClient(vworld_key, settings.get('vworld_domain') or f"http://{settings['host']}:{settings['port']}",
+                          **tile_options) \
         if settings.get('vworld_enabled') and vworld_key else None
     if vworld is not None:
         cesium_endpoints.append(vworld)
     # Public textured tiles have no key parameter. This does NOT enable WMTS,
     # footprints or airspace without their own configured credential.
-    vworld_tiles = vworld or VWorldClient(None, "", public_tiles_only=True, tile_records=vworld_tile_records)
+    vworld_tiles = vworld or VWorldClient(None, "", public_tiles_only=True, **tile_options)
     if vworld is None:
         cesium_endpoints.append(vworld_tiles)
     app.include_router(create_vworld_router(vworld, tiles_client=vworld_tiles))
+
+    @app.get("/api/visualization/vworld/prefetch", include_in_schema=False)
+    async def vworld_prefetch_status():
+        # Progress of the vertiport prefetch (see lifespan); display data only.
+        prefetch = getattr(app.state, "vworld_prefetch", None)
+        return {"enabled": prefetch is not None, **(dict(prefetch.status) if prefetch else {})}
 
     from communication.web.weather_routes import create_weather_router
     app.include_router(create_weather_router(weather_conditions))
@@ -1056,7 +1101,7 @@ def create_app(config=None, *, sources=None):
 
     def scenario_pilots(policy=None):
         try:
-            return ScenarioPilots(NativePilotLibrary(), workers=settings.get('scenario_physics_workers'),
+            return ScenarioPilots(NativePilotLibrary(), workers=budgets['scenario_physics_workers'],
                                   policy=(policy or {}).get('pilot'))
         except (RuntimeError, OSError) as error:
             raise ValueError(str(error)) from error
@@ -1104,9 +1149,10 @@ def create_app(config=None, *, sources=None):
     from communication.web.domains.uam.plan_generation_routes import create_plan_generation_router
     from user_application.uam_mission.plan_generation import PlanGenerator
 
-    def apply_generated_plan(text, summary, *, on_progress=None):
+    def apply_generated_plan(text, summary, *, on_progress=None, request=None):
         name = f"생성된 비행계획 · {summary.get('flights', 0)}편"
-        return scenario_session.load(text.encode('utf-8'), name=name, on_progress=on_progress)
+        return scenario_session.load(text.encode('utf-8'), name=name, on_progress=on_progress,
+                                     daily_request=request)
 
     plan_generator = PlanGenerator(vertiports=vertiports.list, network=scenario_routes.network,
                                    profile=operating_profile.read, apply=apply_generated_plan)
@@ -1134,12 +1180,17 @@ def create_app(config=None, *, sources=None):
 
     @app.get("/", include_in_schema=False)
     async def index():
-        return FileResponse(ROOT / "user_application/web/index.html")
+        # The page pins matching JS/CSS revisions. Reusing an old HTML document
+        # with fresh modules produces a half-styled, unusable workspace.
+        return FileResponse(ROOT / "user_application/web/index.html",
+                            headers={"Cache-Control": "no-store"})
 
     for route, directory in (("/static", "user_application/web"),
             ("/visualization", "digital_twin/visualization/web"),
             ("/communication", "communication/browser"),
             ("/visual-assets", "digital_twin/model_library/visual_assets")):
         files = BufferedModelFiles if route == '/visual-assets' else RevalidatedStaticFiles
-        app.mount(route, files(directory=ROOT / directory, check_dir=False), name=route[1:])
+        options = dict(cache_bytes=budgets['model_cache_bytes'], file_bytes=budgets['model_file_bytes']) if route == '/visual-assets' else {}
+        app.mount(route, files(directory=ROOT / directory, check_dir=False, **options), name=route[1:])
+    app.state.resource_budgets = budgets
     return app

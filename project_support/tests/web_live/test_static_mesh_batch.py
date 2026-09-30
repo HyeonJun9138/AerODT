@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,55 @@ sys.path.insert(0, str(TOOLS))
 
 from split_rotor_nodes import add_accessor, read_accessor, read_glb, write_glb  # noqa: E402
 from static_mesh_batch import batch_glb, inventory  # noqa: E402
+
+
+def test_published_kp2a_visual_is_the_verified_static_batch():
+    root = Path(__file__).resolve().parents[3]
+    folder = root / "digital_twin/model_library/visual_assets/aircraft/civilian/kp2a"
+    metadata = json.loads((folder / "asset.json").read_text(encoding="utf-8"))
+    flight = metadata["flight_visual"]
+    assert flight["path"] == "flight_kp2a_batched_model.glb"
+    published = folder / flight["path"]
+    assert hashlib.sha256(published.read_bytes()).hexdigest() == flight["sha256"]
+    assert published.stat().st_size == flight["bytes"]
+    source, _ = read_glb(folder / "flight_kp2a_refined_model.glb")
+    result, _ = read_glb(published)
+    assert inventory(source, metadata)["active_primitives"] == 328
+    assert inventory(result, metadata)["active_primitives"] == 210
+
+
+def test_publisher_keeps_refined_source_and_updates_only_flight_file_metadata(tmp_path):
+    from publish_kp2a_batched_visual import publish_batched
+    source, output, metadata_path = (tmp_path / name for name in
+                                     ("refined.glb", "batched.glb", "asset.json"))
+    tiny_glb(source)
+    original = {"title": "KP-2A", "flight_visual": {"path": source.name,
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "bytes": source.stat().st_size, "note": "refined"}}
+    metadata_path.write_text(json.dumps(original), encoding="utf-8")
+    source_before = source.read_bytes()
+    report = publish_batched(source, metadata_path, output,
+                             expected_sha256=original["flight_visual"]["sha256"])
+    published = json.loads(metadata_path.read_text(encoding="utf-8"))
+    assert source.read_bytes() == source_before
+    assert published["title"] == original["title"]
+    assert published["flight_visual"]["path"] == output.name
+    assert published["flight_visual"]["bytes"] == output.stat().st_size
+    assert published["flight_visual"]["sha256"] == hashlib.sha256(output.read_bytes()).hexdigest()
+    assert report["active_after"] < report["active_before"]
+
+
+def test_publisher_rejects_stale_source_without_publishing(tmp_path):
+    from publish_kp2a_batched_visual import publish_batched
+    source, output, metadata_path = (tmp_path / name for name in
+                                     ("refined.glb", "batched.glb", "asset.json"))
+    tiny_glb(source)
+    metadata_path.write_text(json.dumps({"flight_visual": {"path": source.name}}), encoding="utf-8")
+    before = metadata_path.read_bytes()
+    with pytest.raises(ValueError, match="SHA mismatch"):
+        publish_batched(source, metadata_path, output, expected_sha256="0" * 64)
+    assert metadata_path.read_bytes() == before
+    assert not output.exists()
 
 
 def primitive(material=0, **changes):

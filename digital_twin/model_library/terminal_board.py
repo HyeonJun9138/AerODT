@@ -128,6 +128,39 @@ def board(flights, live, vertiport_id, now_s, rows=ROWS, ahead_s=AHEAD_S, behind
             "waiting": waiting_by_gate(shown)}
 
 
+def day_schedule(flights, live, vertiport_id, now_s, outcomes=None):
+    """All planned movements for a deck, including past and future flights.
+
+    Unlike the passenger board this is an on-demand PSU view; it must not
+    truncate to the next ten flights or turn completed flights into late ones.
+    """
+    listed = flights.values() if hasattr(flights, "values") else flights or ()
+    live, outcomes = live or {}, outcomes or {}
+    movements = []
+    for flight in listed:
+        if not isinstance(flight, dict) or not flight.get("flight_id"):
+            continue
+        for departing, place, times in (
+                (True, flight.get("origin"), ("off_block_s", "lift_off_s")),
+                (False, flight.get("destination"), ("in_block_s", "touchdown_s"))):
+            if place != vertiport_id:
+                continue
+            due = _seconds(flight, *times)
+            if due is None:
+                continue
+            row = _row(flight, live.get(flight["flight_id"]), due, now_s, departing)
+            outcome = outcomes.get(flight["flight_id"])
+            if outcome == "cancelled":
+                row.update(status="cancelled", status_text="취소", late_s=0.0)
+            elif outcome == "in_block":
+                row.update(status="departed" if departing else "arrived",
+                           status_text="출발" if departing else "도착", late_s=0.0)
+            movements.append(row)
+    movements.sort(key=lambda row: (row["time_s"], row["flight_id"], row["direction"]))
+    return {"vertiport_id": vertiport_id, "time_s": round(float(now_s), 1),
+            "clock": flight_schedule.clock_text(now_s), "movements": movements}
+
+
 def waiting_by_gate(rows):
     """How many passengers are waiting at each gate, from the board's own rows.
 

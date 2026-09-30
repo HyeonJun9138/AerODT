@@ -13,8 +13,8 @@ from digital_twin.model_library.route_network import network as build_network
 from digital_twin.model_library.vertiport_layout import generate_layout, validate_definition
 from digital_twin.simulation import psu_sequencing
 from digital_twin.simulation.scenario_engine import (HOLD, HOLD_MIN_RADIUS_M, HOLD_PHASES,
-                                                     HOLD_RADIUS_M, PHASE_PARKED, ScenarioEngine,
-                                                     _bearing)
+                                                     HOLD_RADIUS_M, PHASE_PARKED, STEP_SECONDS,
+                                                     ScenarioEngine, _bearing)
 
 
 def vertiport(identifier, name, latitude, longitude, **changes):
@@ -239,6 +239,18 @@ def test_the_clock_only_goes_forwards_and_resetting_is_how_it_goes_back():
     assert state_of(engine, "A1")["phase"] == PHASE_PARKED
     assert engine.summary()["flights_completed"] == 0
     assert engine.psu.statistics()["requests"] == 0
+
+
+def test_a_large_playback_slice_keeps_psu_decisions_at_the_base_resolution():
+    engine = engine_of(row("F1", "A1", "VP1", "VP2", "06:31:00"))
+    steps = []
+    engine._step = lambda now, step: steps.append((now, step))
+
+    engine.advance(engine.time_s + 1.2)
+
+    assert len(steps) >= 6
+    assert math.isclose(sum(step for _, step in steps), 1.2, abs_tol=1e-9)
+    assert max(step for _, step in steps) <= STEP_SECONDS + 1e-9
 
 
 def test_the_summary_counts_what_the_console_reads_out():

@@ -20,6 +20,9 @@ const STATE_LABEL = {idle: '없음', ready: '준비됨', playing: '진행 중', 
 // clock at all. A poll is a second or two; anything beyond a few minutes is two
 // different days being read as one.
 export const MAX_CLOCK_DRIFT_S = 300;
+const SPEED_WINDOW_MIN_MS = 6000;
+const SPEED_WINDOW_MAX_MS = 10000;
+const STATUS_STALE_MS = 3000;
 
 export function clockText(seconds) {
   if (!Number.isFinite(seconds)) return '--:--:--';
@@ -55,7 +58,7 @@ export const FIGURES = [
 export class ScenarioControl {
   constructor({api, document = globalThis.document, mount = null, notify = () => {},
     onCapture = null, onRecord = null, onOpen = () => {}, onClose = () => {}, displayClock = () => null,
-    onFocusMode = () => {}}) {
+    onFocusMode = () => {}, monotonicNow = () => globalThis.performance.now()}) {
     Object.assign(this, {api, document, mount, notify, onCapture, onRecord, onOpen, onClose, onFocusMode});
     this.status = null; this.root = null; this.timer = null; this.busy = false;
     this.recording = false; this.figures = new Map();
@@ -63,6 +66,10 @@ export class ScenarioControl {
     // operator came to watch, and the dashboard can be asked for again.
     this.minimised = false; this.recordingFrom = null;
     this.displayClock=displayClock;this.revision=0;this.refreshing=false;
+    this.monotonicNow=monotonicNow;
+    this.speedSamples=[];this.speedKey=null;this.lastCheckAt=null;this.checkFailed=false;
+    this.speedHidden=false;
+    this.onVisibilityChange=()=>this.paintSpeedObservation();
   }
   el(tag, props = {}, ...children) {return buildElement(this.document, tag, props, ...children);}
   button(id, text, onclick, props = {}) {
@@ -142,11 +149,14 @@ export class ScenarioControl {
     this.timer?.unref?.();
     this.clockTimer=globalThis.setInterval(()=>this.paintClock(),100);
     this.clockTimer?.unref?.();
+    this.document.addEventListener?.('visibilitychange',this.onVisibilityChange);
   }
   stop() {
     if (this.timer) globalThis.clearInterval(this.timer);
     this.timer = null;
     globalThis.clearInterval(this.clockTimer);this.clockTimer=null;
+    this.document.removeEventListener?.('visibilitychange',this.onVisibilityChange);
+    this.resetSpeedObservation();
   }
   get isOpen() {return Boolean(this.root);}
   // The instant the twin is actually at, in milliseconds, while a day is being
@@ -173,6 +183,65 @@ export class ScenarioControl {
     this.clock.textContent=text;
     if(this.miniClock)this.miniClock.textContent=text;
     this.paintRecording();
+    this.paintSpeedObservation();
+  }
+
+  resetSpeedObservation() {this.speedSamples=[];}
+  setSpeedText(element,value) {if(element && element.textContent!==value)element.textContent=value;}
+  hideSpeedObservation() {
+    if(this.speedHidden)return;
+    this.speedHidden=true;
+    this.revision++; // A status request begun before hiding must not cross this boundary.
+    this.resetSpeedObservation();
+    this.setSpeedText(this.speedActual,'—');
+    this.setSpeedText(this.miniSpeedActual,'실효 —');
+    this.setSpeedText(this.speedFreshness,'화면 숨김');
+    this.setSpeedText(this.speedLoad,'판단 보류');
+    if(this.speedLoad?.getAttribute('data-status')!=='normal')
+      this.speedLoad?.setAttribute('data-status','normal');
+  }
+  observeSpeedStatus(status) {
+    const now=this.monotonicNow();
+    this.lastCheckAt=now;this.checkFailed=false;
+    const key=[status?.scenario_id,status?.state,status?.speed].join('|');
+    if(key!==this.speedKey){this.resetSpeedObservation();this.speedKey=key;}
+    if(this.document.hidden || status?.state!=='playing' || !Number.isFinite(status?.time_s)){
+      this.resetSpeedObservation();return;
+    }
+    const previous=this.speedSamples.at(-1);
+    if(previous && (now<=previous.at || status.time_s<previous.time_s))this.resetSpeedObservation();
+    this.speedSamples.push({at:now,time_s:status.time_s});
+    while(this.speedSamples.length>1 && now-this.speedSamples[0].at>SPEED_WINDOW_MAX_MS)
+      this.speedSamples.shift();
+    if(this.speedSamples.length>16)this.speedSamples.splice(0,this.speedSamples.length-16);
+  }
+  paintSpeedObservation() {
+    if(this.document.hidden){this.hideSpeedObservation();return;}
+    this.speedHidden=false;
+    if(!this.speedActual)return;
+    const now=this.monotonicNow();
+    const age=this.lastCheckAt===null?null:Math.max(0,now-this.lastCheckAt);
+    const stale=age===null || age>STATUS_STALE_MS || this.checkFailed || this.document.hidden;
+    const first=this.speedSamples[0],last=this.speedSamples.at(-1);
+    const span=first && last ? last.at-first.at : 0;
+    const actual=!stale && this.status?.state==='playing' && span>=SPEED_WINDOW_MIN_MS
+      ?Math.max(0,(last.time_s-first.time_s)*1000/span):null;
+    const requested=this.requestedSpeed ?? this.status?.speed;
+    this.setSpeedText(this.speedRequested,Number.isFinite(requested)?`×${requested}`:'—');
+    this.setSpeedText(this.speedActual,actual===null?'—':`×${actual.toFixed(1)}`);
+    this.setSpeedText(this.miniSpeedActual,actual===null?'실효 —':`실효 ×${actual.toFixed(1)}`);
+    const freshness=this.checkFailed?'상태 확인 실패 · 연결 확인 필요':
+      !this.status?'상태 없음':
+      age===null?'상태 확인 전':age>STATUS_STALE_MS?`상태 확인 지연 · ${(age/1000).toFixed(1)}초 전`:
+        `상태 확인 경과 ${(age/1000).toFixed(1)}초 전`;
+    this.setSpeedText(this.speedFreshness,freshness);
+    const load=!this.status?'판단 보류':this.status.state!=='playing'?(this.status.state==='paused'?'일시정지':'대기'):
+      stale?'판단 보류':actual===null?'측정 중':actual===0?'진행 정체 · 원인 확인 필요':
+        Number.isFinite(requested) && actual<requested*.8?'목표 미달 · 계산 지연':'목표 범위';
+    this.setSpeedText(this.speedLoad,load);
+    const indicator=actual===0?'stalled':load.startsWith('목표 미달')?'under':'normal';
+    if(this.speedLoad.getAttribute('data-status')!==indicator)
+      this.speedLoad.setAttribute('data-status',indicator);
   }
   // The one thing on the console that is about the screen rather than the day,
   // so it says so plainly: that it is running, and for how long.
@@ -192,13 +261,18 @@ export class ScenarioControl {
   }
 
   async refresh() {
-    if(this.closing || this.refreshing || this.busy || !this.root)return;
+    if(this.closing || this.refreshing || this.busy || !this.root || this.document.hidden)return;
     this.refreshing=true;const revision=this.revision;
     try {
       const status = await this.api.status();
-      if(revision!==this.revision || !this.root)return;
+      if(revision!==this.revision || !this.root || this.document.hidden)return;
       this.status=status;
+      this.observeSpeedStatus(status);
+      if(!status)this.paintSpeedObservation();
     } catch {
+      if(revision===this.revision && this.root && !this.document.hidden){
+        this.checkFailed=true;this.resetSpeedObservation();this.paintSpeedObservation();
+      }
       return; // A missed poll is not worth a message; the next one is a second away.
     } finally {
       this.refreshing=false;
@@ -215,11 +289,13 @@ export class ScenarioControl {
   async send(body, message) {
     if(this.closing)return null;
     this.revision++; // A late pre-command status response must never undo the command.
+    this.resetSpeedObservation();
     const run = async () => {
       if(this.closing)return null;
       this.busy = true;
       try {
         this.status = await this.api.control(body);
+        this.speedKey=[this.status?.scenario_id,this.status?.state,this.status?.speed].join('|');
         if (message) this.notify('ok', message);
         this.paint();
         return this.status;
@@ -306,7 +382,7 @@ export class ScenarioControl {
     this.root?.remove();
     this.figures = new Map();
     const surface = this.el('div', {class: 'sc-surface glass'},
-      this.header(), this.dashboard(), this.transport(),
+      this.header(), this.dashboard(), this.transport(), this.speedReadout(),
       this.engineNote=this.el('p',{class:'sc-engine-note',role:'status'}),
       this.compact());
     this.root = this.el('div', {class: 'scenario-console', id: 'scenario-console'}, surface);
@@ -368,6 +444,7 @@ export class ScenarioControl {
     // The right button is the way back to real time. Without swallowing the
     // menu the browser would open one over the map instead.
     this.miniSpeed.oncontextmenu = event => {event?.preventDefault?.(); void this.setSpeed(SPEEDS[0]); return false;};
+    this.miniSpeedActual=this.el('span',{class:'sc-mini-speed-actual',id:'scenario-mini-speed-actual',text:'실효 —'});
     this.miniRecord = this.button('scenario-mini-record', '⏺', () => this.toggleRecording(),
       {class: 'sc-button sc-icon', title: '녹화'});
     this.miniRecordBadge = this.el('span', {class: 'sc-rec', id: 'scenario-mini-recording', role: 'status'});
@@ -375,7 +452,7 @@ export class ScenarioControl {
     return this.el('div', {class: 'sc-mini', id: 'scenario-mini'},
       this.el('span', {class: 'sc-mini-eyebrow', text: 'SIM'}),
       this.miniClock,
-      this.miniPlay, this.miniPause, this.miniSpeed,
+      this.miniPlay, this.miniPause, this.miniSpeed, this.miniSpeedActual,
       this.button('scenario-mini-capture', '📷', () => this.capture(), {class: 'sc-button sc-icon', title: '캡쳐'}),
       this.button('scenario-mini-focus-mode', '◎', () => this.onFocusMode(),
         {class: 'sc-button sc-icon', title: '시야 집중 모드 — 지도만 남깁니다'}),
@@ -416,6 +493,16 @@ export class ScenarioControl {
         this.button('scenario-capture', '📷 캡쳐', () => this.capture(), {class: 'sc-button sc-icon'}),
         this.recordButton));
   }
+  speedReadout() {
+    this.speedRequested=this.el('strong',{id:'scenario-speed-requested',text:'—'});
+    this.speedActual=this.el('strong',{id:'scenario-speed-actual',text:'—'});
+    this.speedFreshness=this.el('span',{id:'scenario-speed-freshness',text:'상태 확인 전'});
+    this.speedLoad=this.el('span',{id:'scenario-speed-load',text:'대기'});
+    return this.el('div',{class:'sc-speed-readout','aria-label':'시뮬레이션 배속 상태'},
+      this.el('span',{class:'sc-speed-reading'},this.el('span',{text:'요청'}),this.speedRequested),
+      this.el('span',{class:'sc-speed-reading'},this.el('span',{text:'실효'}),this.speedActual),
+      this.speedFreshness,this.speedLoad);
+  }
 
   paint() {
     // The day moves under the assignment panel: flights become due, and one
@@ -425,7 +512,8 @@ export class ScenarioControl {
     if (!this.root || !status) return;
     this.paintClock();
     this.dayLabel.textContent = [status.date, status.name].filter(Boolean).join(' · ');
-    this.stateChip.textContent = STATE_LABEL[status.state] ?? status.state ?? '';
+    this.stateChip.textContent = status.next_day_planning ? '다음 날 계획 중' :
+      (STATE_LABEL[status.state] ?? status.state ?? '');
     this.stateChip.setAttribute('data-state', status.state ?? 'idle');
     this.progressBar.style.width = `${Math.round((status.progress ?? 0) * 100)}%`;
     for (const [, held] of this.figures) {
@@ -435,7 +523,9 @@ export class ScenarioControl {
     const playing = status.state === 'playing';
     this.playButton.textContent = playing ? '▶ 재생 중' : '▶ 재생';
     this.playButton.disabled = playing || status.state === 'finished' || Boolean(status.pilot_failures);
-    this.engineNote.textContent=status.pilot_failures?`물리 비행 오류 ${status.pilot_failures}대 · 일시정지됨. 초기화가 필요합니다.`:
+    this.engineNote.textContent=status.next_day_error?`다음 날 계획 실패: ${status.next_day_error}`:
+      status.next_day_planning?'실제 종료 위치와 배터리 잔량으로 다음 날 계획을 계산하는 중입니다.':
+      status.pilot_failures?`물리 비행 오류 ${status.pilot_failures}대 · 일시정지됨. 초기화가 필요합니다.`:
       (status.flight_engine==='native-fastphysics-simpleflight'?'FastPhysics + SimpleFlight · 기체별 조종사 · 순항 우측 30 m (충돌 보장 아님)':'운동학 연습');
     this.pauseButton.disabled = !playing;
     for (const [speed, button] of this.speedButtons) {

@@ -53,7 +53,11 @@ DEFAULTS = {
                        "short_enabled": True, "mid_enabled": True, "long_enabled": True},
     "terrain": {"enabled": True, "provider": "world_terrain"},
     "buildings": {"enabled": True, "provider": "osm", "quality": "balanced", "opacity": 0.9, "distance": "auto",
-                  "tint": "neutral", "brightness": 1.0},
+                  "tint": "neutral", "brightness": 1.0,
+                  # V-World precise 3D stands at sea-level heights on V-World's
+                  # own DEM; the map's terrain is ellipsoidal and SRTM-based.
+                  # Metres the tileset is raised (Seoul measured 31.8-35.1 m).
+                  "vworld_height_offset": 32},
     # Which imagery draws Korea; the world imagery stays underneath either way.
     "imagery": {"provider": "world_imagery"},
 }
@@ -67,7 +71,7 @@ LIMITS = {
     "uam_prediction": {"seconds": (10, 240)},
     # The old floor was 0.35 because nobody expected less to be wanted. An
     # operator who wants a hint of a city rather than a city is entitled to ask.
-    "buildings": {"opacity": (0.1, 1.0), "brightness": (0.35, 1.6)},
+    "buildings": {"opacity": (0.1, 1.0), "brightness": (0.35, 1.6), "vworld_height_offset": (-50, 100)},
 }
 # The hues the building layers offer. Kept beside the other building choices so
 # the wire describes them; the drawing itself is in building_appearance.js, and
@@ -82,9 +86,9 @@ BUILDING_TINTS = [
     {"id": "ink", "label": "짙은 청색"},
 ]
 BUILDING_QUALITIES = [
-    {"id": "compact", "label": "가볍게 (96 MB)", "note": "표시 거리는 유지하고 원거리 상세도와 타일 캐시를 줄입니다."},
-    {"id": "balanced", "label": "균형 (192 MB)", "note": "가까운 건물은 선명하게, 먼 건물은 낮은 상세도로 표시합니다. 권장 설정입니다."},
-    {"id": "wide", "label": "정밀 (256 MB)", "note": "더 선명한 모델과 큰 타일 캐시를 사용합니다. 표시 거리는 따로 선택합니다."},
+    {"id": "compact", "label": "가볍게 (96~384 MB)", "note": "표시 거리는 유지하고 원거리 상세도와 타일 캐시를 줄입니다. 실사 건물은 384 MB입니다."},
+    {"id": "balanced", "label": "균형 (192~768 MB)", "note": "가까운 건물은 선명하게, 먼 건물도 넓게 표시합니다. 실사 건물은 768 MB입니다."},
+    {"id": "wide", "label": "정밀 (256 MB~1 GB)", "note": "더 선명한 모델과 큰 타일 캐시를 사용합니다. 실사 건물은 1 GB이며 표시 거리는 따로 선택합니다."},
 ]
 BUILDING_DISTANCES = [
     {"id": "auto", "label": "자동 (높이·시야에 맞춤)", "note": "확대하면 8 km, 축소하면 최대 40 km 반경으로 점진적으로 넓어집니다."},
@@ -302,7 +306,10 @@ def describe_library(values=None):
                      "min": LIMITS["buildings"]["opacity"][0], "max": LIMITS["buildings"]["opacity"][1], "step": .05},
                     {"name": "tint", "kind": "choice", "label": "건물 색조", "choices": BUILDING_TINTS},
                     {"name": "brightness", "kind": "number", "label": "건물 밝기", "unit": "0~1",
-                     "min": LIMITS["buildings"]["brightness"][0], "max": LIMITS["buildings"]["brightness"][1], "step": .05}]},
+                     "min": LIMITS["buildings"]["brightness"][0], "max": LIMITS["buildings"]["brightness"][1], "step": .05},
+                    {"name": "vworld_height_offset", "kind": "number", "label": "브이월드 정밀 3D 높이 보정", "unit": "m",
+                     "min": LIMITS["buildings"]["vworld_height_offset"][0],
+                     "max": LIMITS["buildings"]["vworld_height_offset"][1], "step": .5}]},
         {"id": "imagery", "label": "지도 영상", "provider": _provider_label("imagery", values),
          "note": "지구를 덮는 영상입니다. 브이월드 영상은 국내만 덮고 그 밖은 World Imagery가 보입니다.",
          "fields": [{"name": "provider", "kind": "choice", "label": "자료",

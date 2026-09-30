@@ -19,6 +19,10 @@ export class TerrainDetail {
   static floor(height,base=2) {
     return base+Math.max(0,Math.min(1,(height-3000)/7000));
   }
+  reset() {
+    this.error=this.base;this.congestedSince=null;this.idleSince=null;
+    return this.error;
+  }
   // pending: tiles still to load for the current view; height: view altitude.
   observe(pending,height,now) {
     const floor=TerrainDetail.floor(height,this.base);

@@ -1,5 +1,5 @@
 import {loadOsmBuildings} from './building_layer.js';
-import {loadVWorldBuildings} from './building_streaming.js';
+import {loadVWorldBuildings,liftBuildings} from './building_streaming.js';
 import {VWorldBuildingLayer,fetchCell,cellKey} from './vworld_building_layer.js';
 import {releaseWidgetContext} from './webgl_release.js';
 import {retainShaderPrograms} from './shader_retention.js';
@@ -184,10 +184,10 @@ export class AirframeCamera {
     if(source==='footprints'){this.startFootprints();return;}
     const widget=this.widget,C=this.globe.C;
     const load=source==='vworld_3d'?loadVWorldBuildings:loadOsmBuildings;
-    load(C).then(tiles=>{
+    load(C,{scene:widget.scene,lift:this.globe.buildingAppearance?.vworld_height_offset}).then(tiles=>{
       if(widget!==this.widget){tiles.destroy();return;}
       tiles.maximumScreenSpaceError=24;tiles.cacheBytes=64*1024*1024;tiles.maximumCacheOverflowBytes=16*1024*1024;
-      this.widget.scene.primitives.add(tiles);this.tiles=tiles;
+      this.widget.scene.primitives.add(tiles);this.tiles=tiles;this.tilesLifted=source==='vworld_3d';
       this.tileFailure=tiles.tileFailed.addEventListener(()=>{this.buildingError=true;});
     }).catch(()=>{if(widget===this.widget)this.buildingError=true;});
   }
@@ -374,6 +374,8 @@ export class AirframeCamera {
       this.lastPose={frame:this.frameNumber+1,mode,position:pose.position,direction:pose.direction,up:pose.up,at:now};
       w.camera.setView({destination:new C.Cartesian3(...pose.position),orientation:{direction:new C.Cartesian3(...pose.direction),up:new C.Cartesian3(...pose.up)},endTransform:C.Matrix4.IDENTITY});
       this.errorStage='buildings';this.updateFootprints(pose,now);
+      if(this.tiles&&this.tilesLifted){const at=C.Cartographic.fromCartesian(new C.Cartesian3(...pose.position));
+        if(at)liftBuildings(C,this.tiles,this.globe.buildingAppearance?.vworld_height_offset,{longitude:at.longitude*180/Math.PI,latitude:at.latitude*180/Math.PI});}
       // Fixed aspect per consumer; resizing occurs only at adaptive quality changes.
       w.clock.currentTime=C.JulianDate.clone(this.globe.viewer.clock.currentTime,w.clock.currentTime);this.errorStage='entities';this.dataDisplay?.update(w.clock.currentTime);this.errorStage='render';w.render();if(this.renderFault)return;
       this.errorStage='copy';const ctx=this.canvas.getContext('2d');if(!ctx)return;

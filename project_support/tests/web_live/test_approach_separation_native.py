@@ -61,7 +61,10 @@ def test_short_final_eta_yield_moves_and_both_native_flights_finish(step):
             if all(a.completed for a in e.aircraft.values()):break
         assert escaped
         assert len([v for v in e.events if v['kind']=='approach_separation'])<=2
-        assert not any(v['kind']=='approach_separation_stopped' for v in e.events)
+        # The strict leader now keeps vacating the approach. A follower's
+        # optional lateral escape may fail its next-tick recheck and safely stop
+        # once; it must not loop between new separation targets.
+        assert len([v for v in e.events if v['kind']=='approach_separation_stopped'])<=1
         assert sum(a.completed for a in e.aircraft.values())==2,[(a.phase,a.instruction,a.hold) for a in e.aircraft.values()]
         assert minimum>80 and max_move<11*step,(minimum,max_move)
         assert not e._terminal.claims and not e._active_pads

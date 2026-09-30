@@ -21,9 +21,11 @@ test('diagnostics construction is lazy; tab lifecycle stops and discards pending
   view.open('diagnostics');await settle();view.close();resolve(fixture.summary);await settle();
   assert.equal(view.window,null);view.destroy();
 });
-test('eight tabs render bounded diagnostics with explicit units and snapshot detail',async()=>{
+test('cause category exposes bounded diagnostics with explicit units and snapshot detail',async()=>{
   const {view,calls}=make();view.open('diagnostics');await settle();
-  assert.equal(view.tabs.children.length,8);
+  assert.equal(view.tabs.children.length,3);
+  assert.equal(view.subtabs.children.length,3);
+  assert.equal(view.tabs.children[2].getAttribute('aria-selected'),'true');
   assert.match(view.content.textContent,/기체·분/);
   assert.match(view.content.textContent,/평균/);
   assert.match(view.content.textContent,/증설 효과/);

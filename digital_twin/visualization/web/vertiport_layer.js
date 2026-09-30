@@ -1,4 +1,4 @@
-import {facilityGraphic} from './vertiport_facilities.js?v=20260917-realism';
+import {VertiportFacilityDetail} from './vertiport_facility_detail.js';
 // World-space annotations obey depth: aircraft and opaque geometry occlude them.
 // Places generated vertiport layouts on the globe as a raised platform slab
 // with a painted deck on top (markings, taxi lanes and the name, see
@@ -26,6 +26,7 @@ const MARKER_COLOR = '#7fe9f5';
 const NAME_COLOR = '#c9f2fa';
 // The edge a vertiport wears while the pointer is over it.
 const HOVER_COLOR = '#ffffff';
+const SELECTED_COLOR = '#8edbea';
 const PREVIEW_ID = '__preview__';
 // Markings are readable up to here; beyond it only the marker and name remain.
 const NEAR_METRES = 8000;
@@ -92,11 +93,14 @@ export function shellOf(layout) {
   const heading = Number(layout?.frame?.heading_deg) || 0;
   const cached = platform ? shells.get(platform) : null;
   if (cached && cached.heading === heading) return cached.shell;
-  const design = rotateLayout(layout, 0).platform?.corners_m ?? [];
+  const designPlatform = rotateLayout(layout, 0).platform;
+  const design = designPlatform?.corners_m ?? [];
   if (design.length < 3) return null;
-  const bounds = boundsOf(design);
+  const outline = designPlatform?.outline_m?.length >= 3 ? designPlatform.outline_m
+    : roundedOutline(design, cornerRadius(boundsOf(design).max[0] - boundsOf(design).min[0],
+        boundsOf(design).max[1] - boundsOf(design).min[1], platform?.corner_radius_m));
+  const bounds = boundsOf(designPlatform?.outline_m?.length >= 3 ? outline : design);
   const width = bounds.max[0] - bounds.min[0], depth = bounds.max[1] - bounds.min[1];
-  const outline = roundedOutline(design, cornerRadius(width, depth, platform?.corner_radius_m));
   const points = rotatePoints(outline, heading);
   let perimeter = 0;
   for (let index = 0; index < points.length; index++) {
@@ -248,14 +252,19 @@ export function insideFootprint(rings, longitude, latitude) {
 // is not missed.
 export function groundSamplePoints(layout, steps = 4) {
   const corners = layout.platform?.corners_m ?? [];
+  const centre = layout.platform?.outline_center_m, radius = Number(layout.platform?.outline_radius_m);
+  const circular = Array.isArray(centre) && Number.isFinite(radius) && radius > 0;
+  const underDeck = point => !circular || Math.hypot(point[0]-centre[0],point[1]-centre[1]) <= radius + .001;
   const points = [[0, 0]];
   if (corners.length === 4) {
     const [c0, c1, , c3] = corners;
     for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps; j++) {
       const u = i / steps, w = j / steps;
-      points.push([c0[0] + u * (c1[0] - c0[0]) + w * (c3[0] - c0[0]), c0[1] + u * (c1[1] - c0[1]) + w * (c3[1] - c0[1])]);
+      const point=[c0[0] + u * (c1[0] - c0[0]) + w * (c3[0] - c0[0]), c0[1] + u * (c1[1] - c0[1]) + w * (c3[1] - c0[1])];
+      if (underDeck(point)) points.push(point);
     }
   }
+  if (circular) for (let i=0;i<(layout.platform.outline_m?.length??0);i+=8) points.push(layout.platform.outline_m[i]);
   for (const item of [...(layout.fatos ?? []), ...(layout.gates ?? [])]) points.push(item.center_m);
   return points;
 }
@@ -354,7 +363,7 @@ export function deckFurniture(layout) {
     heading: Number(layout?.frame?.heading_deg) || 0,
     barrier: height > 0 && runs.length ? {height, runs} : null,
     boarding: boarding.map(point => ({id: point.id, gate: point.gate,
-      centre: point.center_m, size: point.size_m, height: Number(point.height_m) || 2.8})),
+      centre: point.center_m, size: point.size_m, height: Number(point.height_m) || 2.8, kind: 'core'})),
   };
 }
 
@@ -477,13 +486,14 @@ export class VertiportLayer {
     // emphasis redraws without measuring the terrain again.
     this.dimmed = new Set(); this.grounds = new Map();
     // The vertiport under the pointer, drawn with a bright edge.
-    this.hovered = null;
+    this.hovered = null; this.selected = null;
     // The lamps of every placed deck, in one point collection.
     this.lights = viewer.scene?.primitives && C.PointPrimitiveCollection
       ? new DeckLights(C, viewer.scene) : null;
     // The colonnade, terrace and steps of every placed building.
     this.bases = viewer.scene?.primitives && C.Primitive ? new BaseStructures(C, viewer.scene) : null;
     this.pilotDetail = viewer.scene?.primitives && typeof C.Material === 'function' ? new VertiportPilotDetail(C, viewer.scene, createCanvas) : null;
+    this.facilityDetail = viewer.scene?.primitives ? new VertiportFacilityDetail(C, viewer.scene) : null;
     // The storey under each deck, stood up only while somebody is there to walk it.
     this.terminals = new TerminalShells(C, this.entities);
     // ...and the life in it: the schedule on the wall and the people it puts
@@ -542,7 +552,25 @@ export class VertiportLayer {
     const rest = name.slice('vertiport:'.length);
     const end = rest.indexOf(':');
     const id = end === -1 ? rest : rest.slice(0, end);
-    return id && id !== PREVIEW_ID ? {kind: 'vertiport', id} : null;
+    const target = id === PREVIEW_ID ? this.selected : id;
+    return target ? {kind: 'vertiport', id: target} : null;
+  }
+  // A small GPU pick rectangle includes the marker and the edges of the deck.
+  // Prefer the exact hit; only search neighbours when it missed a facility.
+  pickAt(position, picked, radius = 16) {
+    if (this.visible === false) return null;
+    const direct = this.pick(picked);
+    if (direct) return direct;
+    for (const candidate of this.scene?.drillPick?.(position, 8, radius * 2, radius * 2) ?? []) {
+      const hit = this.pick(candidate); if (hit) return hit;
+    }
+    return null;
+  }
+  setSelected(id = null) {
+    if (this.selected === id) return false;
+    const previous = this.selected; this.selected = id;
+    for (const target of new Set([previous, id, PREVIEW_ID])) if (target) this.applyHighlight(target);
+    return true;
   }
   // Hover changes colours on the entities that are already there, so pointing
   // at a vertiport costs nothing. Returns true when the hover moved.
@@ -551,24 +579,37 @@ export class VertiportLayer {
     if (this.hovered === next) return false;
     const previous = this.hovered;
     this.hovered = next;
-    for (const target of new Set([previous, next])) if (target) this.applyHighlight(target);
+    for (const target of new Set([previous, next, PREVIEW_ID])) if (target) this.applyHighlight(target);
     return true;
   }
   applyHighlight(id) {
     const entities = this.owned.get(id);
     if (!entities) return;
-    const lit = this.hovered === id;
+    const owner = id === PREVIEW_ID ? this.selected : id;
+    const selected = Boolean(owner && this.selected === owner);
+    const lit = Boolean(owner && this.hovered === owner);
+    const accent = selected ? SELECTED_COLOR : lit ? HOVER_COLOR : PLATFORM_EDGE;
     const fade = this.dimmed.has(id) ? DIM_ALPHA : 1;
     for (const entity of entities) {
       const name = typeof entity.id === 'string' ? entity.id : '';
       if (name.endsWith(':platform') && entity.polygon) {
-        entity.polygon.outlineColor = this.color(lit ? HOVER_COLOR : PLATFORM_EDGE, fade);
-        entity.polygon.outlineWidth = lit ? 3 : 1;
+        entity.polygon.outlineColor = this.color(accent, fade);
+        entity.polygon.outlineWidth = selected ? 5 : lit ? 3 : 1;
+      } else if (name.endsWith(':selection-edge') && entity.polyline) {
+        entity.polyline.show = (selected || lit) && !(id === this.selected && this.owned.has(PREVIEW_ID));
+        entity.polyline.material = this.color(accent, 1);
+        entity.polyline.width = selected ? 5 : 3;
       } else if (name.endsWith(':marker') && entity.point) {
-        entity.point.pixelSize = lit ? 12 : 9;
-        entity.point.color = this.color(lit ? HOVER_COLOR : MARKER_COLOR, fade);
+        entity.point.pixelSize = selected ? 16 : lit ? 13 : 9;
+        entity.point.color = this.color(selected ? SELECTED_COLOR : lit ? HOVER_COLOR : MARKER_COLOR, fade);
       } else if (name.endsWith(':name') && entity.label) {
-        entity.label.fillColor = this.color(lit ? HOVER_COLOR : NAME_COLOR, fade);
+        entity.label.fillColor = this.color(selected ? SELECTED_COLOR : lit ? HOVER_COLOR : NAME_COLOR, selected ? 1 : fade);
+        if (this.C.DistanceDisplayCondition) entity.label.distanceDisplayCondition = new this.C.DistanceDisplayCondition(selected ? 0 : NAME_BILLBOARD_FROM, this.detailDistance);
+        if (this.C.NearFarScalar) entity.label.scaleByDistance = new this.C.NearFarScalar(500, 1, NEAR_METRES, selected ? 1 : .35);
+        entity.label.showBackground = selected;
+        const title = this.records.get(id)?.name;
+        if (title) entity.label.text = selected ? `${title} · 편집 중` : title;
+        entity.label.show = this.labelsVisible !== false && !(id === this.selected && this.owned.has(PREVIEW_ID));
       }
     }
   }
@@ -628,6 +669,7 @@ export class VertiportLayer {
     const next = Math.max(1000, Math.min(NEAR_METRES, value));
     if (next === this.detailDistance) return false;
     this.detailDistance = next;
+    this.facilityDetail?.setDetailDistance(next);
     const C = this.C;
     for (const [id, entities] of this.owned) for (const entity of entities) {
       const part = String(entity.id).slice(`vertiport:${id}:`.length);
@@ -709,6 +751,12 @@ export class VertiportLayer {
       descriptions.push({id: prefix + 'platform', polygon: {hierarchy: val(() => new C.PolygonHierarchy(S().world.outline)), height: val(() => S().base),
         extrudedHeight: val(() => S().top), material: this.color(PLATFORM_COLOR, fade), outline: true, outlineColor: this.color(PLATFORM_EDGE, fade), outlineWidth: 1,
         distanceDisplayCondition: within(NEAR_METRES * 4)}});
+      // Polygon outline width is clamped to one pixel on many Windows GPUs.
+      // A polyline gives hover and selection a reliable screen-space border.
+      descriptions.push({id: prefix + 'selection-edge', polyline: {
+        positions: [...state.world.outline, state.world.outline[0]], width: 3,
+        material: this.color(HOVER_COLOR, 1), show: false, arcType: C.ArcType?.NONE,
+        distanceDisplayCondition: within(this.detailDistance)}});
       const facade = this.facade(Number(record.layout.platform?.height_m) || 0);
       if (facade && state.world.cladding.length >= 3) {
         // The wall is clad span by span: windows along the flats, plain
@@ -773,9 +821,13 @@ export class VertiportLayer {
       const positions = localToWorld(C, record.layout.frame, boxes.centres, state.top + boxes.lift);
       record.layout.chargers.forEach((charger, index) => {
         const position = positions[index];
-        descriptions.push({id: `${prefix}charger:${charger.id}`, position,
-          orientation: C.Transforms.headingPitchRollQuaternion(position, new C.HeadingPitchRoll(heading, 0, 0)),
-          model: facilityGraphic(C,'charger',[boxes.side,boxes.side,boxes.height],fade,Math.min(this.detailDistance,3000))});
+        const orientation=C.Transforms.headingPitchRollQuaternion(position,new C.HeadingPitchRoll(heading,0,0));
+        const size=[boxes.side,boxes.side,boxes.height];
+        descriptions.push({id:`${prefix}charger:${charger.id}`,position,orientation,
+          box:{dimensions:new C.Cartesian3(boxes.side*.84,boxes.side*.84,boxes.height*.9),
+            material:this.color('#8aa9b1',.82*fade),outline:true,outlineColor:this.color('#344c56',fade),
+            distanceDisplayCondition:within(Math.min(this.detailDistance,3000))},
+          aerodtFacility:{kind:'charger',size,fade}});
       });
     }
     // The people side: edge protection right round the deck, and the shelter
@@ -803,9 +855,12 @@ export class VertiportLayer {
       }
       for (const point of furniture.boarding) {
         const [position] = localToWorld(C, record.layout.frame, [point.centre], state.top + point.height / 2 + 0.02);
-        descriptions.push({id: `${prefix}boarding:${point.id}`, position,
-          orientation: C.Transforms.headingPitchRollQuaternion(position, new C.HeadingPitchRoll(heading, 0, 0)),
-          model: facilityGraphic(C,'boarding',[point.size[0],point.size[1],point.height],fade,Math.min(this.detailDistance,3000))});
+        const orientation=C.Transforms.headingPitchRollQuaternion(position,new C.HeadingPitchRoll(heading,0,0));
+        descriptions.push({id:`${prefix}boarding:${point.id}`,position,orientation,
+          box:{dimensions:new C.Cartesian3(point.size[0]*.95,point.size[1]*.95,point.height*.78),
+            material:this.color('#a9b9b2',.58*fade),outline:true,outlineColor:this.color('#567171',fade),
+            distanceDisplayCondition:within(Math.min(this.detailDistance,3000))},
+          aerodtFacility:{kind:'boarding',size:[point.size[0],point.size[1],point.height],fade}});
       }
     }
     if (record.name) {
@@ -824,15 +879,21 @@ export class VertiportLayer {
   add(id, descriptions) {
     // `revision` counts every change to what is drawn (see RouteLayer.add).
     this.revision = (this.revision ?? 0) + 1;
+    const facilities=[];
     const created = descriptions.map(description => {
-      const entity = this.entities.add(description);
+      const {aerodtFacility,...drawing}=description;
+      const entity = this.entities.add(drawing);
       entity.show = this.visible;
       if(entity.label)entity.label.show=this.labelsVisible!==false;
+      if(aerodtFacility)facilities.push({id:entity.id,kind:aerodtFacility.kind,position:drawing.position,
+        orientation:drawing.orientation,size:aerodtFacility.size,fade:aerodtFacility.fade,fallback:entity});
       return entity;
     });
     this.owned.set(id, created);
+    this.facilityDetail?.setPort(id,facilities);
     // A vertiport rebuilt while the pointer is on it keeps its bright edge.
-    if (this.hovered === id) this.applyHighlight(id);
+    if (this.hovered === id || this.selected === id || (id === PREVIEW_ID && this.selected)) this.applyHighlight(id);
+    if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   rebuild(id, record, ground) {
     // Batch each phase separately: Cesium's EntityCollection cancels a removal
@@ -1075,6 +1136,7 @@ export class VertiportLayer {
   setVisible(visible) {
     this.visible = Boolean(visible);
     for (const entities of this.owned.values()) for (const entity of entities) entity.show = this.visible;
+    this.facilityDetail?.setVisible(this.visible);
     this.followPreview?.setVisible(this.visible);
     this.lights?.setVisible(this.visible);
     this.bases?.setVisible(this.visible);
@@ -1090,6 +1152,11 @@ export class VertiportLayer {
     this.pilotDetail?.tick();
     return Boolean(this.lights?.tick(seconds));
   }
+  tickFacilityDetail(now,frame) {
+    if(!this.facilityDetail)return;
+    this.facilityDetail.tick({cameraPosition:this.scene?.camera?.positionWC,now,frame});
+  }
+  noteFacilityLens(position,now) {this.facilityDetail?.noteLens(position,now);}
   setLightsEnabled(enabled) {return Boolean(this.lights?.setEnabled(enabled));}
   // Terrain came or went: every platform needs its ground height again.
   refresh() {
@@ -1100,17 +1167,20 @@ export class VertiportLayer {
     if (this.owned.has(id)) this.revision = (this.revision ?? 0) + 1;
     for (const entity of this.owned.get(id) ?? []) this.entities.remove(entity);
     this.owned.delete(id);
+    if(!keepRecord)this.facilityDetail?.clearPort(id);
     this.lights?.clear(id);
     this.bases?.clear(id);
     this.pilotDetail?.clear(id);
     this.terminals?.clear(id);
     if (!keepRecord) {
       if (this.hovered === id) this.hovered = null;
+      if (this.selected === id) this.setSelected(null);
       this.records.delete(id); this.grounds.delete(id); this.versions.set(id, (this.versions.get(id) ?? 0) + 1);
       this.recordSignatures.delete(id); this.placements.delete(id); this.loadingMarkers.delete(id);
       if (id === PREVIEW_ID) this.clearFollow();
     }
+    if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   clear() {for (const id of [...new Set([...this.owned.keys(), ...this.records.keys()])]) this.remove(id);}
-  destroy() {this.clear(); this.lights?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
+  destroy() {this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
 }

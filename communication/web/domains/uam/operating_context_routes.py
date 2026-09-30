@@ -23,6 +23,8 @@ def create_operating_context_router(context):
     async def vertiports():return await answer(context.read,'vertiports')
     @router.get('/vertiports/{identifier}')
     async def deck(identifier:str):return await answer(context.read,'decks',identifier)
+    @router.get('/vertiports/{identifier}/schedule')
+    async def schedule(identifier:str):return await answer(context.read,'schedules',identifier)
     @router.get('/pilots')
     async def pilots():return await answer(context.read,'pilots')
     @router.get('/aircraft/{identifier}')

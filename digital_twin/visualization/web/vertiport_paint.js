@@ -5,9 +5,10 @@
 // the empty strip the layout reserves. Everything is drawn in the server
 // layout's local metres; nothing about the shape is decided here.
 import {cornerRadius, roundedOutline, rotatePoint, rotationOf} from './vertiport_shell.js';
+import {taxiDisplay} from './taxi_display.js';
 
 export const PAINT = {
-  deck: '#999b96', speckleDark: 'rgba(60,64,68,0.028)', speckleLight: 'rgba(255,255,255,0.035)', joint: '#777c7c',
+  deck: '#999b96', speckleDark: 'rgba(60,64,68,0.028)', speckleLight: 'rgba(255,255,255,0.035)', joint: 'rgba(72,79,80,.28)',
   edge: '#e6e8ea', asphalt: '#353b3e', centreline: '#f2c744', stand: '#f2c744', white: '#f4f4f2',
   fatoTint: {takeoff: 'rgba(110,220,150,0.22)', landing: 'rgba(120,190,255,0.22)', both: 'rgba(255,255,255,0.10)'},
   name: '#f7f7f5', charger: '#2b3a44', chargerPanel: '#3d5261', chargerEdge: '#7fe9f5', bolt: '#ffd54a',
@@ -71,7 +72,11 @@ export function rotateLayout(layout, headingDeg) {
   return {
     ...layout,
     frame: {...layout.frame, heading_deg: heading},
-    platform: layout.platform ? {...layout.platform, corners_m: corners} : layout.platform,
+    platform: layout.platform ? {...layout.platform, corners_m: corners,
+      ...(Array.isArray(layout.platform.outline_m) ? {
+        outline_m: layout.platform.outline_m.map(turn),
+        outline_center_m: turn(layout.platform.outline_center_m ?? [0,0]),
+      } : {})} : layout.platform,
     name_area: layout.name_area ? {...layout.name_area, center_m: turn(layout.name_area.center_m)} : layout.name_area,
     fatos: (layout.fatos ?? []).map(item => ({...item, center_m: turn(item.center_m)})),
     gates: (layout.gates ?? []).map(item => ({...item, center_m: turn(item.center_m)})),
@@ -103,8 +108,9 @@ const roundPoints = points => (points ?? []).map(point => Array.isArray(point) ?
 export function apronSignature(layout, name = '') {
   if (!layout?.platform?.corners_m) return null;
   const design = rotateLayout(layout, 0);
-  return JSON.stringify([String(name ?? ''),
+  return JSON.stringify([String(name ?? ''), design.pattern ?? '',
     roundPoints(design.platform?.corners_m), round(design.platform?.corner_radius_m ?? -1),
+    roundPoints(design.platform?.outline_m),
     design.name_area ? [roundPoints([design.name_area.center_m]), design.name_area.along, round(design.name_area.length_m), round(design.name_area.height_m)] : null,
     (design.fatos ?? []).map(f => [f.id, f.role, f.marking, roundPoints([f.center_m]), round(f.radius_m), round(f.tlof_radius_m ?? -1)]),
     (design.gates ?? []).map(g => [g.marking, roundPoints([g.center_m]), round(g.radius_m)]),
@@ -167,7 +173,13 @@ export function paintApron(layout, name, createCanvas, {maxPixels = 2048, maxPix
   const design = rotateLayout(layout, 0);
   const corners = design.platform?.corners_m ?? [];
   if (corners.length < 3) return null;
-  const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+  // A radial deck's corners_m is a north-aligned *bounding square* in world
+  // metres. Rotating it back to the design frame makes a larger diamond; the
+  // actual slab and its UVs use outline_m instead. Painting on the diamond
+  // shrinks every GATE and boarding pad toward the centre, away from the 3D
+  // charger and shelter at their correct layout coordinates.
+  const paintFrame = design.platform?.outline_m?.length >= 3 ? design.platform.outline_m : corners;
+  const xs = paintFrame.map(c => c[0]), ys = paintFrame.map(c => c[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const width = maxX - minX, depth = maxY - minY;
   const ppm = Math.min(Math.max(1, maxPixelsPerMetre), maxPixels / Math.max(width, depth));
@@ -218,25 +230,44 @@ export function paintApron(layout, name, createCanvas, {maxPixels = 2048, maxPix
   // Asphalt aggregate and wheel-polished bands, clipped mathematically to each lane.
   // The aggregate is a tiled pattern stroked along the lane where the canvas can
   // tile; otherwise the dots are placed one by one as before.
-  const grain = dotPattern(ctx, createCanvas, random, {perPixels: Math.max(8, ppm), colours: ['rgba(4,10,13,.065)', 'rgba(204,205,193,.045)'], spread: 1});
-  if (grain) for (const edge of design.edges ?? []) {
-    ctx.beginPath();
-    edge.points_m.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
-    ctx.strokeStyle = grain; ctx.lineWidth = M(Math.max(.2, edge.width_m - .2)); ctx.stroke();
+  const grain = dotPattern(ctx, createCanvas, random, {perPixels: Math.max(18, ppm * 2),
+    colours: ['rgba(4,10,13,.028)', 'rgba(204,205,193,.022)'], spread: 1});
+  if (grain) {
+    // All pieces of a junction with the same width share a single stroke.
+    // Stroking translucent grain once per edge multiplied it at crossings,
+    // producing the dark speckled star visible in the pilot close-up.
+    const widths=new Map();
+    for (const edge of design.edges ?? []) {
+      const width=Math.max(.2,edge.width_m-.2);
+      if (!widths.has(width)) widths.set(width,[]);
+      widths.get(width).push(edge.points_m);
+    }
+    for (const [width,paths] of widths) {
+      ctx.beginPath();
+      for (const points of paths) points.forEach(([x,y],i)=>i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y)));
+      ctx.strokeStyle=grain;ctx.lineWidth=M(width);ctx.stroke();
+    }
   }
   const grainBudget = 80000 / Math.max(1, (design.edges??[]).reduce((n,e)=>n+Math.max(0,e.points_m.length-1),0));
   for(const edge of design.edges??[])for(let k=1;k<edge.points_m.length;k++){
     const a=edge.points_m[k-1],b=edge.points_m[k],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);if(length<.01)continue;
     const count=grain?0:Math.min(grainBudget,Math.ceil(length*edge.width_m*ppm));
     for(let n=0;n<count;n++){const t=random.next().value,o=(random.next().value-.5)*(edge.width_m-.2),x=a[0]+dx*t-dy/length*o,y=a[1]+dy*t+dx/length*o;
-      ctx.fillStyle=random.next().value>.45?'rgba(204,205,193,.045)':'rgba(4,10,13,.065)';ctx.fillRect(X(x),Y(y),1+random.next().value,1+random.next().value);
+      ctx.fillStyle=random.next().value>.45?'rgba(204,205,193,.022)':'rgba(4,10,13,.028)';ctx.fillRect(X(x),Y(y),1+random.next().value,1+random.next().value);
     }
-    for(const offset of [-edge.width_m*.22,edge.width_m*.22]){ctx.beginPath();ctx.moveTo(X(a[0]-dy/length*offset),Y(a[1]+dx/length*offset));ctx.lineTo(X(b[0]-dy/length*offset),Y(b[1]+dx/length*offset));ctx.strokeStyle='rgba(8,12,15,.06)';ctx.lineWidth=M(.65);ctx.stroke();}
+    for(const offset of [-edge.width_m*.22,edge.width_m*.22]){ctx.beginPath();ctx.moveTo(X(a[0]-dy/length*offset),Y(a[1]+dx/length*offset));ctx.lineTo(X(b[0]-dy/length*offset),Y(b[1]+dx/length*offset));ctx.strokeStyle='rgba(8,12,15,.025)';ctx.lineWidth=M(.65);ctx.stroke();}
   }
-  for (const edge of design.edges ?? []) {
+  const displayTaxi = taxiDisplay(design);
+  const centrelineWidth = M(design.pattern === 'radial' ? .42 : .3);
+  for (const edge of displayTaxi.lines) {
     ctx.beginPath();
     edge.points_m.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
-    ctx.strokeStyle = PAINT.centreline; ctx.lineWidth = M(.3); ctx.stroke();
+    ctx.strokeStyle = PAINT.centreline; ctx.lineWidth = centrelineWidth; ctx.stroke();
+  }
+  for (const turn of displayTaxi.turns) {
+    ctx.beginPath();
+    turn.points_m.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
+    ctx.strokeStyle = PAINT.centreline; ctx.lineWidth = centrelineWidth; ctx.stroke();
   }
 
   // Where people come out, painted before the stands so a stand marking that
@@ -271,14 +302,15 @@ export function paintApron(layout, name, createCanvas, {maxPixels = 2048, maxPix
     text(`${fato.id} ${ROLE_LABEL[fato.role] ?? fato.role}`, cx, cy - tlof - 1.2, Math.max(.9, r * .11), PAINT.white, {maxWidthM: r * 1.8, weight: '600'});
   }
 
-  // Service drainage channels stay at the deck boundary, away from stand centres.
-  for(const x of [minX+.7,maxX-.7])for(let y=minY+3;y<maxY-3;y+=5){
+  // A round apron cannot carry rectangular edge drains out in the air.
+  if (!design.platform?.outline_m) for(const x of [minX+.7,maxX-.7])for(let y=minY+3;y<maxY-3;y+=5){
     ctx.fillStyle='#484e4c';ctx.fillRect(X(x)-M(.18),Y(y),M(.36),M(1.4));
     ctx.fillStyle='#93978f';for(let j=0;j<7;j++)ctx.fillRect(X(x)-M(.16),Y(y)+M(j*.2),M(.32),Math.max(.5,M(.05)));
   }
   // Deck perimeter line, following the rounded corners the building is built with.
   ctx.strokeStyle = PAINT.edge; ctx.lineWidth = Math.max(1, M(.15)); ctx.setLineDash([]);
-  const edge = roundedOutline(corners, Math.max(0, cornerRadius(width, depth, design.platform?.corner_radius_m) - .4));
+  const edge = design.platform?.outline_m?.length >= 3 ? design.platform.outline_m
+    : roundedOutline(corners, Math.max(0, cornerRadius(width, depth, design.platform?.corner_radius_m) - .4));
   ctx.beginPath();
   edge.forEach(([x, y], index) => (index ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
   if (edge.length) ctx.lineTo(X(edge[0][0]), Y(edge[0][1]));
@@ -286,7 +318,7 @@ export function paintApron(layout, name, createCanvas, {maxPixels = 2048, maxPix
 
   // The name on the reserved empty strip, as aprons carry the airport's name.
   const area = design.name_area;
-  if (area && name) {
+  if (area && name && !design.platform?.outline_m) {
     const [cx, cy] = area.center_m;
     text(name, cx, cy, area.height_m * .8, PAINT.name, {maxWidthM: area.length_m * .92, angle: area.along === 'y' ? -Math.PI / 2 : 0});
   }

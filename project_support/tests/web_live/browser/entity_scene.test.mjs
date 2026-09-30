@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EntityScene, MODEL_LABEL_DEPTH_M, UAM_LABEL_DEPTH_M, UAM_LABEL_FAR_M, uamLabelRange} from '../../../../digital_twin/visualization/web/entity_scene.js';
-import {loadImageryProvider,loadVisualModel,retryTile} from '../../../../digital_twin/visualization/web/visual_asset_loader.js';
+import {loadImageryProvider,loadVisualModel,retryTile,visualModelChoice} from '../../../../digital_twin/visualization/web/visual_asset_loader.js';
 class Collection {
  values=[]; add(item){this.values.push(item);return item;} remove(item){this.values=this.values.filter(value=>value!==item);}
 }
@@ -10,6 +10,134 @@ const C={PointPrimitiveCollection:Collection,LabelCollection:Collection,Primitiv
  Cartesian3:{fromArray:(value,_offset,result={})=>Object.assign(result,{x:value[0],y:value[1],z:value[2]})},
  Color:{CYAN:color,BLACK:color,WHITE:color,GRAY:{gray:true},fromCssColorString:value=>value}};
 const entity={entity_id:'a',name:'A',kind:'aircraft',quality:'valid',position_ecef_m:[1,2,3],visual_asset_id:'plane'};
+
+test('distant flight visual shares full-rig scale but never replaces a selected craft',()=>{
+ const asset={uri:'/base.glb',flight_visual:{uri:'/full.glb',distant_uri:'/light.glb',size_m:13.2,measured_m:7.35}};
+ assert.deepEqual(visualModelChoice(asset,{flight:true,distant:true}),{uri:'/light.glb',scale:13.2/7.35,flight:true,distant:true});
+ assert.equal(visualModelChoice(asset,{flight:true,distant:false}).uri,'/full.glb');
+ assert.equal(visualModelChoice(asset,{flight:false,distant:true}).uri,'/base.glb');
+});
+
+test('detailed rig budget stays independent of the lightweight 3D fleet budget',async()=>{
+ const loads=[];
+ const engine={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:async option=>{
+   loads.push(option.url);
+   return {url:option.url,ready:true,show:false,destroy(){},
+     errorEvent:{addEventListener(){return()=>{}}}};
+ }}};
+ const scene=new EntityScene(engine,{scene:{primitives:new Collection(),requestRender(){}}});
+ scene.matrix=()=>({});scene.warmAsset=()=>{};
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',
+   flight_visual:{uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb',rotors:{nodes:[]}}}]});
+ scene.replace({sequence:1,state_time:1,entities:['a','b','c'].map(id=>({...entity,entity_id:id,kind:'uam',source:'scenario'}))});
+ scene.setPerformanceOptions({maxModels:3,maxDetailedModels:1,modelLoads:3});
+ const [a,b,c]=['a','b','c'].map(id=>scene.items.get(id));
+ for(const item of [a,b,c]){item.lod='model';item.pixels=80;await scene.loadModel(item);}
+ assert.deepEqual(loads,['/visual-assets/light.glb','/visual-assets/light.glb','/visual-assets/light.glb']);
+ await scene.requestDetailedModel(a);scene.promoteDetailedModels();
+ assert.equal(a.modelVariant,'full');assert.equal(scene.modelStats().detailedModels,1);
+ assert.equal(await scene.requestDetailedModel(b),false,'a second nonpriority full rig must not start');
+ assert.equal(b.modelVariant,'distant');
+ a.lod='hidden';assert.equal(await scene.requestDetailedModel(b),true,'an offscreen full rig yields its slot');
+ scene.promoteDetailedModels();
+ assert.equal(b.modelVariant,'full');assert.equal(a.model,null);
+ c.selected=true;assert.equal(await scene.requestDetailedModel(c),true,'selection must not be trapped behind the fleet cap');
+ scene.promoteDetailedModels();assert.equal(c.modelVariant,'full');
+ assert.equal(b.model,null,'selection reclaims the least important previous full rig');
+ assert.equal(scene.modelStats().detailedResidentModels,1,'selection churn must not grow full-rig residency');
+ scene.destroy();
+});
+
+test('in-flight full loads reserve a detailed slot while another airframe falls back to exterior',async()=>{
+ const loads=[];let finishFull;
+ const engine={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:option=>{
+   loads.push(option.url);
+   const model=()=>({url:option.url,ready:true,show:false,destroy(){},errorEvent:{addEventListener(){return()=>{}}}});
+   return option.url.endsWith('/full.glb')?new Promise(resolve=>{finishFull=()=>resolve(model());}):Promise.resolve(model());
+ }}};
+ const scene=new EntityScene(engine,{scene:{primitives:new Collection(),requestRender(){}}});
+ scene.matrix=()=>({});scene.warmAsset=()=>{};
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',
+   flight_visual:{uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb'}}]});
+ scene.replace({sequence:1,state_time:1,entities:['a','b'].map(id=>({...entity,entity_id:id,kind:'uam',source:'scenario'}))});
+ scene.setPerformanceOptions({maxModels:2,maxDetailedModels:1,modelLoads:3});
+ const a=scene.items.get('a'),b=scene.items.get('b');
+ for(const item of [a,b]){item.lod='model';item.pixels=200;}
+ const first=scene.loadModel(a);await scene.loadModel(b);
+ assert.deepEqual(loads,['/visual-assets/full.glb','/visual-assets/light.glb']);
+ assert.equal(b.modelVariant,'distant');
+ finishFull();await first;assert.equal(a.modelVariant,'full');
+ assert.equal(scene.modelStats().detailedResidentModels,1);scene.destroy();
+});
+
+test('selected KP2A keeps its existing exterior visible until detailed GPU model is ready',async()=>{
+ const models=[],destroyed=[];
+ class OwnedCollection extends Collection {remove(item){super.remove(item);item.destroy?.();}}
+ const engine={...C,PrimitiveCollection:OwnedCollection,Axis:{X:0,Y:1},Model:{fromGltfAsync:async option=>{
+   const model={url:option.url,ready:option.url==='/visual-assets/light.glb',show:false,
+     destroy(){destroyed.push(this.url);},
+     readyEvent:{addEventListener(fn){this.fire=fn;return()=>{};}},
+     texturesReadyEvent:{addEventListener(fn){this.fire=fn;return()=>{};}},
+     errorEvent:{addEventListener(){return()=>{};}}};
+   models.push(model);return model;
+ }}};
+ const scene=new EntityScene(engine,{scene:{primitives:new Collection(),requestRender(){} }});scene.matrix=()=>({});
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',flight_visual:{uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb',size_m:8,rotors:{nodes:[]}}}]});
+ scene.replace({sequence:1,state_time:1,entities:[{...entity,kind:'uam',source:'scenario'}]});
+ const item=scene.items.get('a');item.lod='model';await scene.loadModel(item);
+ assert.equal(item.model.url,'/visual-assets/light.glb');assert.equal(item.modelVariant,'distant');
+ item.selected=true;await scene.requestDetailedModel(item);
+ assert.equal(item.model.url,'/visual-assets/light.glb');assert.equal(item.model.show,true,'old model stays visible while new textures prepare');
+ models[1].ready=true;models[1].texturesReadyEvent.fire();scene.promoteDetailedModels();
+ assert.equal(item.model.url,'/visual-assets/full.glb');assert.equal(item.modelVariant,'full');
+ assert.deepEqual(destroyed,['/visual-assets/light.glb']);scene.destroy();
+});
+
+test('detailed upgrade failure and teardown never remove the visible exterior',async()=>{
+ const destroyed=[];
+ class OwnedCollection extends Collection {remove(model){super.remove(model);model.destroy?.();}}
+ const models=[];
+ const engine={...C,PrimitiveCollection:OwnedCollection,Axis:{X:0,Y:1},Model:{fromGltfAsync:async options=>{
+   const model={url:options.url,ready:options.url.endsWith('light.glb'),show:false,
+     destroy(){destroyed.push(options.url);},errorEvent:{addEventListener(fn){model.fail=fn;return()=>{};}},
+     texturesReadyEvent:{addEventListener(){return()=>{};}}};models.push(model);return model;
+ }}};
+ const scene=new EntityScene(engine,{scene:{primitives:new Collection(),requestRender(){}}});scene.matrix=()=>({});
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',flight_visual:{uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb',rotors:{nodes:[]}}}]});
+ scene.replace({sequence:1,state_time:1,entities:[{...entity,kind:'uam',source:'scenario'}]});
+ const item=scene.items.get('a');item.lod='model';await scene.loadModel(item);
+ await scene.requestDetailedModel(item);models[1].fail();scene.promoteDetailedModels();
+ assert.equal(item.model,models[0]);assert.equal(item.model.show,true);assert.equal(item.failed,false);
+ assert.deepEqual(destroyed,['/visual-assets/full.glb']);
+ item.upgradeRetryAt=0;await scene.requestDetailedModel(item);scene.releaseModel(item);
+ assert.deepEqual(destroyed,['/visual-assets/full.glb','/visual-assets/full.glb','/visual-assets/light.glb']);
+ assert.equal(item.model,null);scene.destroy();
+});
+
+test('camera movement with zero model preparation slots defers nonselected detailed upgrades',async()=>{
+ const scene=Object.create(EntityScene.prototype);
+ const item={modelVariant:'distant',model:{},loading:false,selected:false,
+   entity:{entity_id:'a',kind:'uam',source:'scenario'},assetId:'plane'};
+ scene.performance={modelLoads:2,movingModelLoads:0};scene.modelsMoving=true;
+ scene.pendingModels=0;scene.residentModels=new Set([item]);scene.disposed=false;
+ scene.assets=new Map([['plane',{flight_visual:{uri:'/visual-assets/full.glb'}}]]);
+ scene.scales=new Map();let requested=0;scene.visualOf=()=>{requested++;return {uri:'/visual-assets/full.glb'};};
+ assert.equal(await scene.requestDetailedModel(item),false);
+ assert.equal(requested,0);
+});
+
+test('a detailed model awaiting textures still occupies its GPU preparation slot',()=>{
+ const scene=Object.create(EntityScene.prototype),item={model:{ready:true},failed:false,
+   upgrade:{model:{ready:true},texturesReady:false}};
+ scene.pendingModels=0;scene.residentModels=new Set([item]);
+ assert.equal(scene.preparingModels(),1);
+});
+
+test('normal frames with no detailed upgrade do not rescan resident aircraft',()=>{
+ const scene=Object.create(EntityScene.prototype);
+ scene.residentModels={[Symbol.iterator](){throw Error('per-frame full fleet scan');}};
+ assert.doesNotThrow(()=>scene.promoteDetailedModels(1000));
+});
 
 test('scenario aircraft use the single-flight rig at authored scale, not seat spans',async()=>{
  let options;
@@ -591,10 +719,10 @@ test('warm ready models leave the render collection without destruction and retu
  scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/plane.glb'}]});scene.replace({sequence:1,state_time:1,entities:[entity]});
  const item=scene.items.get('a');item.lod='model';await scene.loadModel(item);
  const collection=scene.layers.aircraft.models;assert.equal(collection.values.length,1);
- assert.deepEqual(scene.modelStats(),{residentModels:1,pendingModels:0,preparingModels:0,attachedModels:1,readyModels:1,warmModels:0});
+  assert.deepEqual(scene.modelStats(),{residentModels:1,pendingModels:0,preparingModels:0,attachedModels:1,readyModels:1,warmModels:0,detailedModels:1,detailedResidentModels:1});
  for(let i=0;i<20;i++){
    item.lod='hidden';scene.applyVisibility(item);assert.equal(collection.values.length,0,'offscreen warm cache performs no Cesium model updates');
-   assert.deepEqual(scene.modelStats(),{residentModels:1,pendingModels:0,preparingModels:0,attachedModels:0,readyModels:0,warmModels:1});
+    assert.deepEqual(scene.modelStats(),{residentModels:1,pendingModels:0,preparingModels:0,attachedModels:0,readyModels:0,warmModels:1,detailedModels:0,detailedResidentModels:1});
    item.lod='model';scene.applyVisibility(item);assert.equal(collection.values.length,0,'warm model waits for the next promotion budget');
    scene.drainModelPromotions();assert.equal(collection.values.length,1);assert.equal(collection.values[0],model);
  }
@@ -1138,6 +1266,22 @@ test('nearby UAM labels use alternative slots instead of dropping the second nam
  scene.updateLod(null);
  assert.equal(scene.stats.labels,2);
  assert.ok(scene.items.get('1').labelSlot>0);
+});
+test('an existing UAM name survives small zoom reversals at the overview boundary',()=>{
+ const uam={...entity,entity_id:'u1',kind:'uam',name:'UAM0001',flight_phase:'cruise',position_ecef_m:[0,0,36000]};
+ const {scene,camera}=lodHarness([uam],390000);
+ scene.updateLod(null,1000);const first=scene.items.get('u1').label;
+ assert.ok(first);
+ camera.positionCartographic.height=410000;scene.updateLod(null,1100);
+ assert.equal(scene.items.get('u1').label,first,'the exit band retains the same Cesium label');
+ camera.positionCartographic.height=390000;scene.updateLod(null,1200);
+ assert.equal(scene.items.get('u1').label,first);
+ camera.positionCartographic.height=430000;scene.updateLod(null,1300);
+ assert.equal(scene.items.get('u1').label,null,'a real zoom-out still releases the name');
+ camera.positionCartographic.height=410000;scene.updateLod(null,1400);
+ assert.equal(scene.items.get('u1').label,null,'re-entry waits for the closer threshold');
+ camera.positionCartographic.height=390000;scene.updateLod(null,1500);
+ assert.ok(scene.items.get('u1').label);
 });
 
 test('LOD automatically retries a retained GPU-failed model without a layer toggle',async()=>{

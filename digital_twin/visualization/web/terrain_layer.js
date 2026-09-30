@@ -112,13 +112,17 @@ export function configureRequestBudget(scheduler,origin=globalThis.location?.ori
   if(!scheduler)return;
   scheduler.maximumRequestsPerServer=18;
   scheduler.maximumRequests=48;
-  // The dashboard relay is HTTP/1.1. Queueing 32 tiles there fills the browser's
-  // six connections ahead of selected GLBs and API responses. Keep two free;
-  // provider HTTP/2 hosts still use Cesium's ordinary per-server concurrency.
+  // The dashboard relay is HTTP/1.1: the browser opens six connections to it.
+  // Queueing 32 tiles there would line up ahead of selected GLBs and API
+  // responses, so tiles get exactly the six. A cold V-World view is bound by
+  // this count times the relay's per-tile latency (measured 2026-09-23: 4 -> 6
+  // cut a cold turn from 16.9 s to 13.2 s); the live stream and manual flight
+  // are WebSockets and do not share these connections, and a GLB or API reply
+  // waits for one tile at most. Provider HTTP/2 hosts keep Cesium's own limit.
   if(origin){
     const url=new URL(origin);
     const key=`${url.hostname}:${url.port||(url.protocol==='https:'?'443':'80')}`;
-    (scheduler.requestsByServer??={})[key]=4;
+    (scheduler.requestsByServer??={})[key]=6;
   }
 }
 

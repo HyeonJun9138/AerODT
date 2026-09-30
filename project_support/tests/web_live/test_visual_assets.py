@@ -1,5 +1,6 @@
 """Static visual packages must remain original, valid and independent of physics."""
 import json
+import hashlib
 import math
 from pathlib import Path
 import struct
@@ -14,6 +15,18 @@ def catalog():
     assert (ASSETS / "catalog.json").is_file(), "visual catalogue not generated"
     from digital_twin.model_library.visual_catalog import read_visual_catalog
     return read_visual_catalog(ASSETS)
+
+
+def test_kp2a_distant_flight_visual_is_published_and_distinct():
+    entry = next(asset for asset in catalog()["assets"] if asset["asset_id"] == "kp2a")
+    flight = entry["flight_visual"]
+    assert flight["distant_uri"].endswith("flight_kp2a_exterior_lod_model.glb")
+    assert flight["distant_uri"] != flight["uri"]
+    model = ASSETS / flight["distant_uri"].removeprefix("/visual-assets/")
+    assert model.is_file()
+    metadata = json.loads((model.parent / "asset.json").read_text(encoding="utf-8"))["flight_visual"]
+    assert hashlib.sha256(model.read_bytes()).hexdigest() == metadata["distant_sha256"]
+    assert model.stat().st_size == metadata["distant_bytes"]
 
 
 def test_catalog_metadata_and_ownership():

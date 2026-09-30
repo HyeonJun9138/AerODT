@@ -1,5 +1,5 @@
 import {buildElement} from '../../../dom_builder.js';
-import {ROLES,MAX_FORECASTS,PHASES,uams,airborne,located,distance,scopeFor,candidates,checkedForecast,matchingForecast,pathFor,predictionEvents} from '../../../prediction_data.js';
+import {ROLES,MAX_FORECASTS,PHASES,uams,airborne,predicted,located,distance,scopeFor,candidates,checkedForecast,matchingForecast,pathFor,predictionEvents} from '../../../prediction_data.js';
 import {predictionMap,altitudeProfile} from '../../../prediction_map.js';
 import {predictionExample} from '../../../prediction_examples.js';
 
@@ -157,7 +157,7 @@ export class PredictionPanel {
     this.layerToggle.setAttribute('aria-pressed',String(this.layers.forecast));
     this.mapTitle.textContent=this.role==='psu'?'Network outlook':`${scope.target?.name??'대상 선택'} · ${this.role==='vertiport'?'3 km 관측권':'Pilot outlook'}`;
     this.mapSubtitle.textContent=this.example?'예시 데이터 · 실제 운항과 독립':this.role==='psu'?`${data.ports.length}개 버티포트 · ${data.network.links?.length??0}개 ${this.contextSource==='physical'?'보고':'저장'} 항로 구간`:'주변 교통과 미래 경로를 같은 평면에서 확인';
-    this.stats.replaceChildren(...[['관측 기체',visible.length],['예측 수신',`${ready.length}/${Math.min(MAX_FORECASTS,entities.filter(airborne).length)}`]].map(([label,value])=>e('div',{},e('strong',{text:String(value)}),e('span',{text:label}))));
+    this.stats.replaceChildren(...[['관측 기체',visible.length],['예측 수신',`${ready.length}/${Math.min(MAX_FORECASTS,entities.filter(predicted).length)}`]].map(([label,value])=>e('div',{},e('strong',{text:String(value)}),e('span',{text:label}))));
     // Only the map and result regions redraw; role controls and inputs retain focus.
     const focused=this.mapHost.contains?.(this.document.activeElement)?this.document.activeElement?.getAttribute('aria-label'):null;
     this.mapHost.replaceChildren(predictionMap(this.document,{entities,ports:data.ports,network:data.network,forecasts,scope,role:this.role,

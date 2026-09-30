@@ -65,6 +65,16 @@ def options(engine, flight):
                 routed = (dict(candidate, _departure_ground_route=ground_route)
                           if ground_route is not None else candidate)
                 route = engine.route(routed)
+                # A route-connected arrival pad can still have no legal PSU bay.
+                # Reject it while the aircraft is on its stand, before a
+                # forecast/clearance freezes the arrival-pad assignment.
+                aircraft = engine.aircraft.get(flight['aircraft_id'])
+                if (engine.pilots and aircraft is not None
+                        and route.descent_index is not None
+                        and not any(engine._queue_candidates(aircraft, flight=routed, route=route))):
+                    rejected.append({'departure_fato': departure, 'arrival_fato': arrival,
+                                     'reason': '도착 FATO의 안전한 접근 대기점이 없습니다'})
+                    continue
                 available.append((routed,route))
         except ValueError as error:
             rejected.append({'departure_fato':departure,'arrival_fato':arrival,'reason':str(error)})

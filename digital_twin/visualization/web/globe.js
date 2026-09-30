@@ -10,9 +10,18 @@ import {TrajectoryLayer} from './trajectory_layer.js';
 import {FlightTrackLayer} from './flight_track_layer.js';
 import {cabinAt,showCabin,showDoors} from './cabin_passengers.js?v=20260917-cabin-passengers';
 import {ScenarioPassengerLayer} from './scenario_passengers.js?v=20260917-cabin-passengers';
-import {VertiportLayer, footprintsOf, overlapsFootprint, texturedAppearance} from './vertiport_layer.js?v=20260921-inset-lights';
+import {VertiportLayer, footprintsOf, overlapsFootprint, texturedAppearance} from './vertiport_layer.js?v=20260930-env-editor-4';
 import {retainShaderPrograms} from './shader_retention.js';
+import {compileShadersInParallel} from './parallel_shader_compile.js';
+import {retainGlobeTiles} from './globe_tile_retention.js';
 import {budgetTileProcessing} from './tile_processing_budget.js';
+import {installClippingMemos} from './clipping_memo.js';
+import {skipUnchangedNodeMatrices} from './unchanged_node_matrices.js';
+import {shareTextureCounts} from './tileset_statistics_copy.js';
+import {skipStaticModelEntities} from './static_model_entities.js';
+import {fetchTilesOffThread} from './offthread_tile_fetch.js';
+import {shapeTileDetail} from './height_aware_detail.js';
+import {BuildingStreamingDiagnostics} from './building_streaming_diagnostics.js';
 import {warmUpShaders, warmUpImage} from './shader_warmup.js';
 import {flightShaderModels} from './visual_asset_loader.js';
 import {RouteLayer,distanceMetres} from './route_layer.js';
@@ -54,7 +63,7 @@ import {BuildingLayer, loadOsmBuildings} from './building_layer.js';
 import {VWorldBuildingLayer, footprintAppearance} from './vworld_building_layer.js?v=20260913-focus-budget';
 import {HybridBuildingCoordinator} from './hybrid_buildings.js';
 import {appearanceOf} from './building_appearance.js';
-import {BuildingTileFocus,BuildingViewCache,loadVWorldBuildings,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,buildingRange} from './building_streaming.js?v=20260913-focus-budget';
+import {BuildingTileFocus,BuildingViewCache,loadVWorldBuildings,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,buildingRange,liftBuildings,vworldHeightOffset,VWORLD_HEIGHT_OFFSET} from './building_streaming.js?v=20260913-focus-budget';
 import {CameraEnvironment} from './camera_environment.js?v=20260913-focus-budget';
 import {VWorldImagery,BASE_SOURCE} from './vworld_imagery.js';
 import {TerrainLayer,loadWorldTerrain,configureTerrainStreaming,configureRequestBudget,motionScreenSpaceError,TERRAIN_SCREEN_SPACE_ERROR} from './terrain_layer.js';
@@ -128,11 +137,26 @@ export class LiveGlobe {
     // pick variant that comes back after its last user went is a cache hit,
     // not a 50-1000 ms Direct3D link wait in the middle of a zoom or an edit.
     this.shaderRetention=retainShaderPrograms(v.scene);
+    // New programs link beside the frame, not inside it (the map and the airframe camera).
+    this.parallelCompile=compileShadersInParallel(C);
+    this.globeTileRetention=retainGlobeTiles(v.scene,this.parallelCompile);
+    v.scene.postRender.addEventListener(()=>this.parallelCompile?.sweep(v.scene.context?._gl));
     // A batch of city tiles is finished one per frame rather than all in the
     // frame it landed: finishing a tile is its GPU upload, its draw commands
     // and its per-feature style, and Cesium OSM Buildings hands over several
     // at once as the camera crosses a city.
     this.tileBudget=budgetTileProcessing(C);
+    // Per-tile clipping tests Cesium otherwise recomputes for every tile, every frame.
+    this.clippingMemo=installClippingMemos(C);
+    // Static models (the vertiport facilities) no longer rebuild their scene
+    // graph every frame, and tilesets no longer copy their texture counts.
+    this.unchangedNodes=skipUnchangedNodeMatrices(C);
+    this.textureCounts=shareTextureCounts(C);
+    this.staticModels=skipStaticModelEntities(C);
+    // V-World tile bodies are received in a worker, not on the main thread.
+    this.offThreadFetch=fetchTilesOffThread(C);
+    // Distant photo tiles are refined by the height of what they hold.
+    this.detailShaping=shapeTileDetail(C);
     this.placeLabels=new PlaceLabels({
       isReady:()=>v.scene.globe.tilesLoaded,
       stableMs:250,
@@ -161,7 +185,7 @@ export class LiveGlobe {
     v.clock.clockStep=C.ClockStep.SYSTEM_CLOCK;
     // One building provider shown at a time; only the shown one reports.
     this.buildingProvider='osm';this.buildingsEnabled=true;
-    this.buildingAppearance={quality:'balanced',opacity:.9,distance:'auto',tint:'neutral',brightness:1};
+    this.buildingAppearance={quality:'balanced',opacity:.9,distance:'auto',tint:'neutral',brightness:1,vworld_height_offset:VWORLD_HEIGHT_OFFSET};
     this.buildings=new BuildingLayer({load:()=>loadOsmBuildings(C),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
       attach:tiles=>{
         tiles.style=buildingStyle(C,appearanceOf(this.buildingAppearance));
@@ -176,11 +200,13 @@ export class LiveGlobe {
       },onStatus:status=>{if(this.buildingProvider==='osm')onBuildings(status,'osm');}});
     this.vworldBuildings=new VWorldBuildingLayer({C,scene:v.scene,groundHeights:points=>this.groundHeights(points),
       onStatus:status=>{if(['vworld','vworld_hybrid'].includes(this.buildingProvider))onBuildings(status,this.buildingProvider);}});
-    this.vworld3d=new BuildingLayer({load:()=>loadVWorldBuildings(C),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
+    this.vworld3d=new BuildingLayer({load:()=>loadVWorldBuildings(C,{scene:v.scene,lift:this.buildingAppearance.vworld_height_offset}),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
       attach:tiles=>{
+        this.buildingStreamingDiagnostics=new BuildingStreamingDiagnostics(tiles,{requestTimings:this.offThreadFetch});
         this.vworld3dFocus=new BuildingTileFocus(C,tiles,{textured:true});
         this.hybridBuildings?.attach(this.vworld3dFocus);
         this.vworld3dFocus.setAppearance(this.buildingAppearance);
+        this.liftVWorldBuildings(this.hybridBuildings?.view);
         this.vworld3dFocus.update(v.camera,{view:this.hybridBuildings?.view??null,targetFps:this.performanceOptions?.targetFps??60});
         v.scene.primitives.add(tiles);
         tiles.tileFailed.addEventListener(()=>{if(this.buildingProvider==='vworld_3d')onBuildings('error','vworld_3d');});
@@ -465,7 +491,8 @@ export class LiveGlobe {
   setBuildingsProvider(provider) {this.buildingProvider=['vworld','vworld_3d','vworld_hybrid'].includes(provider)?provider:'osm';this.applyBuildingProvider();}
   setBuildingAppearance(values={}) {
     this.buildingAppearance={quality:values.quality??'balanced',opacity:values.opacity??.9,distance:values.distance??'auto',
-      tint:values.tint??'neutral',brightness:values.brightness??1};
+      tint:values.tint??'neutral',brightness:values.brightness??1,vworld_height_offset:vworldHeightOffset(values.vworld_height_offset)};
+    this.liftVWorldBuildings();
     this.osmBuildingFocus?.setAppearance(this.buildingAppearance);
     this.vworld3dFocus?.setAppearance(this.buildingAppearance);
     this.vworldBuildings?.setAppearance(this.buildingAppearance);
@@ -474,9 +501,21 @@ export class LiveGlobe {
     this.restyleBuildingTilesets();
     this.viewer.scene.requestRender();
   }
+  // Moves the V-World tileset up by the operator's height correction, anchored
+  // at the given place (the building view) or else under the camera.
+  liftVWorldBuildings(place=null) {
+    const tiles=this.vworld3d?.tileset,p=this.viewer.camera.positionCartographic;
+    const at=place&&Number.isFinite(place.longitude)?place:p&&{longitude:p.longitude*180/Math.PI,latitude:p.latitude*180/Math.PI};
+    if(tiles&&at&&liftBuildings(this.C,tiles,this.buildingAppearance.vworld_height_offset,at))this.viewer.scene.requestRender();
+  }
   restyleBuildingTilesets() {
     const look=appearanceOf(this.buildingAppearance);
-    for(const tiles of [this.osmTiles,this.vworld3d?.tileset])if(tiles)tiles.style=buildingStyle(this.C,look);
+    // The height ramp recolours OSM's untextured blocks. V-World precise 3D is
+    // photographs whose features carry no height: every one fell to the ramp's
+    // darkest blue-grey (x brightness), so the photos were multiplied pale blue.
+    // They keep their own colours; a style handed out earlier is taken back.
+    for(const tiles of [this.osmTiles])if(tiles)tiles.style=buildingStyle(this.C,look);
+    if(this.vworld3d?.tileset?.style)this.vworld3d.tileset.style=undefined;
   }
   applyBuildingProvider() {
     this.buildings.setEnabled(this.buildingsEnabled && this.buildingProvider==='osm');
@@ -943,6 +982,7 @@ export class LiveGlobe {
     this.routeGeometryFade?.restart();
     this.annotationStamp=null;
     this.arrivalFadeUntil=0;
+    this.entryLandingReady=false;
     this.placeLabels?.setSuspended(true);
     this.entryAbort=new AbortController();
     const inputs=this.viewer.scene.screenSpaceCameraController;
@@ -970,11 +1010,24 @@ export class LiveGlobe {
     // would compile their programs in the middle of the visible arrival again.
     return (prepare?first.then(async result=>{
       if(result==='cancel')throw new Error('서울 진입 준비가 취소되었습니다.');
+      // The covered flight lands at the real destination. Wait for its full
+      // detail tiles before the chooser reveals the visible flight.
+      this.entryLandingReady=true;
+      if(this.viewer.scene.globe){
+        this.viewer.scene.globe.maximumScreenSpaceError=TERRAIN_SCREEN_SPACE_ERROR;
+        try {await this.waitForInitialView({signal:this.entryAbort.signal,timeoutMs:12000,stableMs:350});}
+        catch(error){
+          if(this.entryAbort.signal.aborted||this.contextLost||!error?.message?.includes('준비 시간이 초과'))throw error;
+          this.onWarning?.('서울 지도 상세 타일 준비가 지연되어 도착 후에도 선명도가 점차 개선됩니다.');
+        }
+      }
       await beforeReveal();
+      this.entryLandingReady=false;
       return fly();
     }):first)
-      .finally(()=>{this.entryActive=false;inputs.enableInputs=previousInputs;
-        if(this.viewer.scene.globe&&terrainError!==undefined)this.viewer.scene.globe.maximumScreenSpaceError=terrainError;
+      .finally(()=>{this.entryActive=false;this.entryLandingReady=false;inputs.enableInputs=previousInputs;
+        const settledError=this.detail?.reset?.()??terrainError;
+        if(this.viewer.scene.globe&&settledError!==undefined)this.viewer.scene.globe.maximumScreenSpaceError=settledError;
         this.entityScene.fadeLabelsIn?.(performance.now(),ARRIVAL_FADE_MS);
         this.placeLabels?.setSuspended(false,ARRIVAL_FADE_MS);
         for(const [collection,show] of hidden)if(!collection.isDestroyed?.())collection.show=show;
@@ -1074,7 +1127,7 @@ export class LiveGlobe {
   performanceSummary() {
     const models=this.entityScene?.modelStats?.();
     return {...this.timing.summary(),models:models?.readyModels??this.entityScene?.stats?.models??0,modelBudget:models,
-      buildings:this.vworldBuildings?.stats,hybridBuildings:this.hybridBuildings?.stats,environment:this.environmentView,profile:this.performanceOptions};
+      buildings:this.vworldBuildings?.stats,buildingStreaming:this.buildingStreamingDiagnostics?.snapshot(),hybridBuildings:this.hybridBuildings?.stats,environment:this.environmentView,profile:this.performanceOptions};
   }
   // The infrastructure's presentation, brought up to date at `now`. Called every
   // frame, and once by hand at the arrival so that nothing is ever drawn at full
@@ -1135,7 +1188,11 @@ export class LiveGlobe {
       // the cut bought nothing, and each step of the ladder reallocated every
       // framebuffer -- a hitch on the way down and six coming back, per turn.
       holdResolution:Boolean(this.cockpit?.active),
-      enabled:!this.transitioning&&!this.recorder});
+      // The scripted entry is already hiding live layers and using coarse
+      // intermediate terrain. Resizing the WebGL buffer during that flight
+      // both stalls its frames and can leave the first Seoul view at 70%:
+      // a slow resting frame never satisfies the motion budget's restore gate.
+      enabled:!this.transitioning&&!this.recorder&&!this.entryActive});
     const moving=this.renderBudget?.moving===true;
     // The grade the display was given on the first, empty view, checked against
     // the frames it is actually delivering now that there is a city on it.
@@ -1148,7 +1205,7 @@ export class LiveGlobe {
     if(this.entryActive){
       // Do not refine every intermediate terrain level during the globe-to-city
       // flight. Normal adaptive detail resumes once the camera has arrived.
-      if(v.scene?.globe)v.scene.globe.maximumScreenSpaceError=Math.max(this.detail?.value??2,8);
+      if(v.scene?.globe)v.scene.globe.maximumScreenSpaceError=this.entryLandingReady?TERRAIN_SCREEN_SPACE_ERROR:Math.max(this.detail?.value??2,8);
       return;
     }
     // Camera.changed can restyle mesh attributes after the tick. Unlike Entity
@@ -1203,17 +1260,17 @@ export class LiveGlobe {
       const surfacePick=pickThroughAirspace(v.scene,this.hoverPointer,topPick??null)??null;
       // Hover stays on the visible deck under the pointer. The enlarged UAM
       // click target must not steal a nearby facility's hover.
-      const directPort=this.vertiportLayer.pick?.(surfacePick);
+      const directPort=this.vertiportEditor ? this.vertiportLayer.pickAt(this.hoverPointer,surfacePick) : this.vertiportLayer.pick?.(surfacePick);
       const picked=directPort?surfacePick:this.pickInteraction(this.hoverPointer,surfacePick);
-      const id=this.pickEntity(this.hoverPointer,picked,true);this.entityScene.setHovered(id);
-      const flightHit=this.flightLayer?.pick(picked);
+      const id=directPort&&this.vertiportEditor?null:this.pickEntity(this.hoverPointer,picked,true);this.entityScene.setHovered(id);
+      const flightHit=directPort&&this.vertiportEditor?null:this.flightLayer?.pick(picked);
       this.hoverFlight=Boolean(flightHit);
       // With an editor armed the pointer also lights up what it can act on:
       // route waypoints and links, or a vertiport. These precede airspace info.
       const editing=this.routeEditor || this.vertiportEditor;
       const routeHit=this.routeEditor?this.routeLayer.pick(picked):null;
       const portHoverAllowed=Boolean(this.vertiportEditor)||(!this.routeEditor&&!this.demandEditor&&!this.groundPick&&!this.scrap);
-      const vertiportHit=portHoverAllowed&&!id&&!flightHit?this.vertiportLayer.pick?.(picked):null;
+      const vertiportHit=portHoverAllowed&&!id&&!flightHit?(directPort??this.vertiportLayer.pick?.(picked)):null;
       if(this.routeLayer.hover(routeHit))v.scene.requestRender();
       if(this.vertiportLayer.setHovered(vertiportHit?.id ?? null))v.scene.requestRender();
       this.hoverAirspace=!picked && !editing && !this.groundPick?airspaceBoundaryOf(topPick):null;
@@ -1245,6 +1302,9 @@ export class LiveGlobe {
     if(!this.cockpit?.active&&!centred&&this.followedFlightSample)this.followFlight(this.followedFlightSample,{now});
     if(!this.cockpit?.active&&this.motion.active){const range=this.range();v.camera.moveForward(range-this.motion.advance(range));}
     if(!this.cockpit?.active)this.keepAboveGround();
+    // Facility GLBs consume one registration slot per main map frame, never
+    // during the cockpit lens's extra scene.render call.
+    this.vertiportLayer?.tickFacilityDetail?.(now,this.facilityFrame=(this.facilityFrame??0)+1);
     // Terrain detail: the adaptive level, or the approach's coarser middle.
     if(v.scene.globe && this.detail){
       if(now-(this.lastDetail ?? 0)>=200){this.lastDetail=now;this.detail.observe(this.pendingTiles ?? 0,this.viewHeight(),now);}
@@ -1319,6 +1379,7 @@ export class LiveGlobe {
     }
     const buildingView=this.buildingsEnabled&&buildingHeight<BUILDING_FAR_HEIGHT?this.buildingViewCache?.read(v,{...this.buildingAppearance,height,environment},now):null;
     this.hybridBuildings?.update({view:buildingView,distance:this.performanceOptions?.hybridDistance??1500});
+    this.liftVWorldBuildings(buildingView);
     const focusedModel=this.items.get(this.selected);
     const focusPending=now<(this.focusPriorityUntil??0)&&Boolean(focusedModel?.loading||focusedModel?.model?.ready===false);
     this.vworldBuildings?.update(buildingHeight,view,now,buildingView,{moving,focusPending});
@@ -1449,12 +1510,17 @@ export class LiveGlobe {
       if (tileset.aerodtClippedRings === rings.length) continue;
       tileset.aerodtClippedRings = rings.length;
       if (!rings.length) {tileset.clippingPolygons = undefined; continue;}
-      tileset.clippingPolygons = new C.ClippingPolygonCollection({
+      // Kept on every tile, also where no outline is (clipping_memo.js): the
+      // first tile near a deck otherwise links a program of its own in flight
+      // and the GPU stalls 120-160 ms (measured with the wider preset).
+      tileset.clippingPolygons = Object.assign(new C.ClippingPolygonCollection({
         // Inside a deck's outline the tileset is cut away; everywhere else it
         // is untouched.
-        polygons: rings.map(ring => new C.ClippingPolygon({
-          positions: ring.map(point => C.Cartesian3.fromDegrees(point.longitude, point.latitude))})),
-      });
+        // Never edited once built (a changed outline is a new collection), so
+        // each keeps the rectangle it first computes (clipping_memo.js).
+        polygons: rings.map(ring => Object.assign(new C.ClippingPolygon({
+          positions: ring.map(point => C.Cartesian3.fromDegrees(point.longitude, point.latitude))}), {aerodtFrozen: true})),
+      }), {aerodtAlwaysClip: true});
     }
   }
   // A network arriving before the camera has ever moved still needs its scale.
@@ -1817,7 +1883,7 @@ export class LiveGlobe {
   }
   // The vertiport being edited stays on the map, drawn faint, so the preview of
   // what it is becoming is the only solid one.
-  dimVertiport(id) {this.vertiportLayer.setDimmed(id ? [id] : []);this.viewer.scene.requestRender();}
+  dimVertiport(id) {this.vertiportLayer.setSelected(id);this.vertiportLayer.setDimmed(id ? [id] : []);this.viewer.scene.requestRender();}
   // Terrain heights from the most detailed tiles; the ellipsoid when terrain is off or unavailable.
   async groundHeights(points,{strict=false}={}) {
     const C=this.C,provider=this.viewer.terrainProvider;
@@ -1862,7 +1928,7 @@ export class LiveGlobe {
       if(pair){this.demandEditor.onPair(pair);return;}
     }
     if(this.vertiportEditor){
-      const hit=this.vertiportLayer.pick(pickThroughAirspace(this.viewer.scene,position));
+      const hit=this.vertiportLayer.pickAt(position,pickThroughAirspace(this.viewer.scene,position));
       if(hit){this.vertiportEditor.onSelect({id:hit.id,screen:{x:position.x,y:position.y}});return;}
     }
     // A planned aircraft is a thing on the map like any other: clicking it
@@ -1893,7 +1959,7 @@ export class LiveGlobe {
     // Nothing is being placed: the right button opens what the operator is
     // pointing at, so a saved vertiport is edited without arming anything first.
     if(this.vertiportEditor?.onContextMenu){
-      const hit=this.vertiportLayer.pick(pickThroughAirspace(this.viewer.scene,position));
+      const hit=this.vertiportLayer.pickAt(position,pickThroughAirspace(this.viewer.scene,position));
       if(hit){this.vertiportEditor.onContextMenu({id:hit.id,screen:{x:position.x,y:position.y}});return;}
     }
     const flight=this.flightLayer?.pick(this.pickInteraction(position));
@@ -1951,15 +2017,22 @@ export class LiveGlobe {
     if(!this.groundPick)return;
     const {resolve}=this.groundPick;this.groundPick=null;this.viewer.canvas.style.cursor='';resolve(null);
   }
-  flyToVertiport(frame,range=520) {
+  flyToVertiport(frame,range=520,{screenX=.5}={}) {
     const C=this.C;this.motion.cancel();this.stopTracking();this.select(null);
     const centre=C.Cartesian3.fromDegrees(frame.longitude,frame.latitude,frame.altitude_m ?? 0);
+    const heading=C.Math.toRadians(frame.heading_deg ?? 0),frustum=this.viewer.camera.frustum;
+    let cameraCentre=centre;
+    if(screenX!==.5 && Number.isFinite(frustum?.fovy)){
+      const offset=(screenX-.5)*2*range*Math.tan(frustum.fovy/2)*frustum.aspectRatio;
+      cameraCentre=C.Matrix4.multiplyByPoint(C.Transforms.eastNorthUpToFixedFrame(centre),
+        new C.Cartesian3(-offset*Math.cos(heading),offset*Math.sin(heading),0),new C.Cartesian3());
+    }
     if(this.entityScene)this.entityScene.modelsMoving=true;
     const token=this.destinationPreparation?.start(centre);
-    this.viewer.camera.flyToBoundingSphere(new C.BoundingSphere(centre,120),{duration:1.6,
+    this.viewer.camera.flyToBoundingSphere(new C.BoundingSphere(cameraCentre,120),{duration:1.6,
       complete:()=>this.destinationPreparation?.arrive(token),
       cancel:()=>{if(this.destinationPreparation?.active?.token===token)this.destinationPreparation.cancel();},
-      offset:new C.HeadingPitchRange(C.Math.toRadians(frame.heading_deg ?? 0),-1.05,range)});
+      offset:new C.HeadingPitchRange(heading,-1.05,range)});
   }
   // ---- multi-flight setup ------------------------------------------------
   showDemandPairs(pairs,options={}) {const count=this.pairLayer.show(pairs,options);this.viewer.scene.requestRender();return count;}
@@ -2040,6 +2113,8 @@ export class LiveGlobe {
     return true;
   }
   destroy() {
+    this.globeTileRetention?.release();
+    this.buildingStreamingDiagnostics?.destroy();
     this.cockpit?.destroy();
     this.cancelScrap();
     this.destinationPreparation?.cancel();

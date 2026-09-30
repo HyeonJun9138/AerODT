@@ -17,6 +17,9 @@ test('untrusted local preferences are bounded and defaults retain nearby terrain
     for(const bad of ['',' ',null,Infinity,'bad'])assert.equal(performanceProfile({[key]:bad})[key],performanceProfile()[key]);
   }
   assert.equal(layerBudgets({maxModels:160}).entities.maxResidentModels,256);
+  assert.equal(performanceProfile().maxDetailedModels,10);
+  assert.equal(performanceProfile({preset:'quality'}).maxDetailedModels,10);
+  assert.equal(layerBudgets({preset:'fleet'}).entities.maxDetailedModels,10);
   assert.equal(layerBudgets({preset:'quality'}).buildings.builds,1,'downloads never authorize a burst of GPU builds');
   const quality=performanceProfile({preset:'quality'});
   assert.equal(layerBudgets({...quality,preset:'custom',annotationHz:30}).buildings.retainedCells,96);
@@ -35,10 +38,25 @@ test('presets and manual controls persist per browser and attach applies the sav
   ui.select.value='fleet';ui.select.onchange();assert.equal(changes.at(-1).maxModels,24);
   assert.equal(changes.at(-1).terrainError,2);
 });
+test('advanced visual controls are grouped by what they affect without losing an input',()=>{
+  const ui=performanceSettings({...args,storage:{getItem:()=>null,setItem(){}}});
+  const groups=ui.row.querySelectorAll('.performance-control-group');
+  assert.deepEqual(groups.map(group=>group.getAttribute('aria-label')),
+    ['비행체와 버티포트','지도와 건물','움직임과 표시']);
+  const members=[['maxModels','maxDetailedModels','modelLoads','detailDistance'],
+    ['terrainError','terrainCache','buildingFetches','hybridDistance','fog'],
+    ['motionFloor','annotationHz']];
+  members.forEach((keys,index)=>keys.forEach(key=>{
+    assert.equal(ui.controls.get(key).row.parent,groups[index],`${key} must be in its named group`);
+  }));
+  assert.equal(new Set(members.flat()).size,ui.controls.size,'each advanced setting appears once');
+});
 test('blocked or malformed storage does not prevent controls or metrics',()=>{
   const ui=performanceSettings({...args,storage:{getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}}});
   ui.select.value='quality';assert.doesNotThrow(()=>ui.select.onchange());
-  ui.report({fps:59.5,p95Ms:21.2,models:12});assert.match(ui.status.textContent,/60 FPS/);assert.match(ui.status.textContent,/12개/);
+  ui.report({fps:59.5,p95Ms:21.2,models:12,modelBudget:{detailedModels:7},buildingStreaming:{pending:4,processing:0}});assert.match(ui.status.textContent,/60 FPS/);
+  assert.match(ui.status.textContent,/3D 비행체 12대/);assert.match(ui.status.textContent,/상세 모델 7대/);
+  assert.deepEqual(JSON.parse(ui.status.dataset.buildingStreaming),{pending:4,processing:0});
   const malformed=performanceSettings({...args,storage:{getItem:()=>'{not json'}});assert.equal(malformed.value.preset,'balanced');
 });
 test('performance readout calls p95 a frame interval and never invents a missing measurement',()=>{
@@ -60,7 +78,7 @@ test('globe applies budgets to display layers only and getter diagnostics remain
   g.vertiportLayer={setPerformanceOptions:p=>got.port=p};
   g.renderBudget=new CameraRenderBudget();g.detail={};g.timing={summary:()=>({fps:60})};
   g.setPerformanceOptions({preset:'fleet',fog:0,targetFps:45});
-  assert.equal(g.viewer.targetFrameRate,45);assert.equal(got.entity.maxModels,24);
+  assert.equal(g.viewer.targetFrameRate,45);assert.equal(got.entity.maxModels,24);assert.equal(got.entity.maxDetailedModels,10);
   g.setPerformanceOptions({preset:'fleet',fog:0,targetFps:60});
   assert.equal(g.viewer.targetFrameRate,undefined,'no gate at the full cadence: Cesium skips rAF frames that land on the gate');
   g.setPerformanceOptions({preset:'fleet',fog:0,targetFps:45});

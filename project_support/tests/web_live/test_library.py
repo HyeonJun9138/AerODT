@@ -39,7 +39,7 @@ def test_building_distance_migrates_old_settings_without_changing_provider_or_de
     # A setting that did not exist when this file was written arrives at its
     # default, and everything the operator did choose is left exactly as it was.
     assert settings["sources"]["buildings"] == {**old["sources"]["buildings"], "distance": "auto",
-                                                "tint": "neutral", "brightness": 1.0}
+                                                "tint": "neutral", "brightness": 1.0, "vworld_height_offset": 32}
     for distance in ("auto", "near", "city", "metro"):
         settings = validate_settings({"sources": {"buildings": {"distance": distance}}}, base=settings)
         store = SourceSettings(tmp_path / "sources.json")

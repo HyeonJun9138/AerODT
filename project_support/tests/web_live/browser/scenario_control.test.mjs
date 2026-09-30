@@ -22,7 +22,7 @@ const STATUS = {
   problems: 0, recording: {rows: 0, events: 0, scenario_id: 'x-1'},
 };
 
-function harness(overrides = {}) {
+function harness(overrides = {}, options = {}) {
   const sent = [], messages = [];
   let status = {...STATUS};
   const api = {
@@ -40,13 +40,181 @@ function harness(overrides = {}) {
     ...overrides,
   };
   const mount = new FakeElement('body');
-  const control = new ScenarioControl({api, document: fakeDocument, mount,
+  const control = new ScenarioControl({api, document: options.document ?? fakeDocument, mount,
+    monotonicNow: options.monotonicNow,
     notify: (state, message) => messages.push([state, message]),
     onCapture: () => {messages.push(['capture', 'png']); return true;},
     onRecord: (action) => {messages.push(['record', action]); return true;}});
   const settle = async () => {for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));};
   return {control, mount, sent, messages, settle, current: () => status};
 }
+
+test('the speed display separates the request from a measured rate and never invents zero', async () => {
+  let now = 0;
+  let incoming = {...STATUS, state: 'playing', speed: 4};
+  const {control, mount} = harness({status: async () => incoming}, {monotonicNow: () => now});
+  await control.open();
+  assert.equal(mount.querySelector('#scenario-speed-requested').textContent, '×1');
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  await control.play();
+  await control.setSpeed(4);
+  now = 1000; incoming = {...incoming, time_s: 23401}; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  now = 7000; incoming = {...incoming, time_s: 23413}; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-requested').textContent, '×4');
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '×2.0');
+  assert.match(mount.querySelector('#scenario-speed-load').textContent, /목표 미달/);
+  assert.doesNotMatch(mount.querySelector('#scenario-speed-load').textContent, /과부하/);
+  assert.match(mount.querySelector('#scenario-speed-freshness').textContent, /0\.0초 전/);
+  control.destroy();
+});
+
+test('the speed display expires stale data and reports a failed update separately', async () => {
+  let now = 0, disconnected = false;
+  let incoming = {...STATUS, state: 'playing'};
+  const {control, mount} = harness({status: async () => {
+    if (disconnected) throw new Error('offline');
+    return incoming;
+  }}, {monotonicNow: () => now});
+  await control.open(); await control.play();
+  now = 1000; incoming = {...incoming, time_s: 23401}; await control.refresh();
+  now = 7000; incoming = {...incoming, time_s: 23407}; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '×1.0');
+  now = 11000; control.paintClock();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  assert.match(mount.querySelector('#scenario-speed-freshness').textContent, /상태 확인 지연/);
+  disconnected = true; await control.refresh();
+  assert.match(mount.querySelector('#scenario-speed-freshness').textContent, /상태 확인 실패/);
+  control.destroy();
+});
+
+test('pause, reset, speed and scenario changes or backwards samples discard the old speed window', async () => {
+  let now = 0, incoming = {...STATUS, state: 'playing'};
+  const {control, mount} = harness({status: async () => incoming}, {monotonicNow: () => now});
+  await control.open(); await control.play();
+  const sample = async (at, patch) => {now = at; incoming = {...incoming, ...patch}; await control.refresh();};
+  await sample(1000, {time_s: 23401}); await sample(7000, {time_s: 23407});
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '×1.0');
+  await control.pause();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  await control.play(); await sample(8000, {time_s: 23408});
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  await sample(14000, {time_s: 23414});
+  await control.setSpeed(2);
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  await sample(15000, {speed: 2, time_s: 23415}); await sample(21000, {time_s: 23427});
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '×2.0');
+  await sample(22000, {scenario_id: 'x-2', time_s: 23428});
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  await sample(28000, {time_s: 23434});
+  await sample(29000, {time_s: 23433});
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  await control.reset();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  control.destroy();
+});
+
+test('successful but motionless status checks show zero progress rather than a healthy requested speed', async () => {
+  let now = 0;
+  const incoming = {...STATUS, state: 'playing', speed: 4, time_s: 23400};
+  const {control, mount} = harness({status: async () => incoming}, {monotonicNow: () => now});
+  await control.open(); await control.play(); await control.setSpeed(4);
+  now = 1000; await control.refresh();
+  now = 7000; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '×0.0');
+  assert.match(mount.querySelector('#scenario-speed-load').textContent, /진행 정체/);
+  assert.match(mount.querySelector('#scenario-speed-freshness').textContent, /0\.0초 전/);
+  control.destroy();
+});
+
+test('a hidden document discards measured speed and makes no status request', async () => {
+  let now = 0, calls = 0, hidden = false;
+  const document = {...fakeDocument};
+  Object.defineProperty(document, 'hidden', {get: () => hidden});
+  let incoming = {...STATUS, state: 'playing'};
+  const {control, mount} = harness({status: async () => {calls++; return incoming;}},
+    {document, monotonicNow: () => now});
+  await control.open(); await control.play();
+  now = 1000; incoming = {...incoming, time_s: 23401}; await control.refresh();
+  now = 7000; incoming = {...incoming, time_s: 23407}; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '×1.0');
+  hidden = true; now = 8000; control.paintClock(); await control.refresh();
+  assert.equal(calls, 2);
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  assert.match(mount.querySelector('#scenario-speed-freshness').textContent, /화면 숨김/);
+  hidden = false; now = 9000; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  control.destroy();
+});
+
+test('a status request begun before hiding cannot seed a new visible speed window', async () => {
+  let now = 0, hidden = false, release;
+  const listeners = new Map();
+  const document = {...fakeDocument,
+    addEventListener: (name, listener) => listeners.set(name, listener),
+    removeEventListener: name => listeners.delete(name)};
+  Object.defineProperty(document, 'hidden', {get: () => hidden});
+  const incoming = {...STATUS, state: 'playing'};
+  const {control, mount} = harness({status: () => new Promise(resolve => {release = resolve;})},
+    {document, monotonicNow: () => now});
+  await control.open(); await control.play();
+  const oldPoll = control.refresh();
+  now = 1000; hidden = true; listeners.get('visibilitychange')();
+  now = 20000; hidden = false; listeners.get('visibilitychange')();
+  release({...incoming, time_s: 23400}); await oldPoll;
+  now = 26000;
+  const freshPoll = control.refresh();
+  release({...incoming, time_s: 23426}); await freshPoll;
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  assert.equal(control.status.time_s, 23426);
+  control.destroy();
+});
+
+test('unchanged speed readings are not written repeatedly, including while hidden', async () => {
+  let now = 0, hidden = false;
+  const document = {...fakeDocument};
+  Object.defineProperty(document, 'hidden', {get: () => hidden});
+  const {control} = harness({}, {document, monotonicNow: () => now});
+  await control.open();
+  const element = control.speedActual;
+  let value = element.textContent, writes = 0;
+  Object.defineProperty(element, 'textContent', {
+    get: () => value,
+    set: next => {value = next; writes++;},
+  });
+  control.paintClock(); control.paintClock();
+  assert.equal(writes, 0);
+  hidden = true; control.paintClock();
+  const afterHide = writes;
+  control.paintClock(); control.paintClock();
+  assert.equal(writes, afterHide);
+  control.destroy();
+});
+
+test('a rejected pre-command status check cannot report a new disconnection', async () => {
+  let reject;
+  const {control, mount} = harness({status: () => new Promise((_, no) => {reject = no;})});
+  await control.open();
+  const pending = control.refresh();
+  await control.setSpeed(4);
+  reject(new Error('old request failed'));
+  await pending;
+  assert.match(mount.querySelector('#scenario-speed-freshness').textContent, /상태 확인 전/);
+  control.destroy();
+});
+
+test('an empty status reply removes the old measurement instead of leaving a believable speed', async () => {
+  let now = 0, incoming = {...STATUS, state: 'playing'};
+  const {control, mount} = harness({status: async () => incoming}, {monotonicNow: () => now});
+  await control.open(); await control.play();
+  now = 1000; incoming = {...incoming, time_s: 23401}; await control.refresh();
+  now = 7000; incoming = {...incoming, time_s: 23407}; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '×1.0');
+  now = 8000; incoming = null; await control.refresh();
+  assert.equal(mount.querySelector('#scenario-speed-actual').textContent, '—');
+  assert.match(mount.querySelector('#scenario-speed-freshness').textContent, /상태 없음/);
+  control.destroy();
+});
 test('manual assignment fixes both simulation speed controls while play and pause remain available',async()=>{
  const {control,sent}=harness();await control.open();
  control.status={...control.status,manual_aircraft:'UAM0001'};control.paint();
@@ -84,6 +252,20 @@ test('the dashboard reads out what the day is doing', async () => {
   assert.match(held.textContent, /84/);
   const flights = mount.querySelectorAll('.sc-figure').find(node => node.getAttribute('data-id') === 'completed');
   assert.match(flights.textContent, /947/, 'and how many there are altogether');
+  control.stop();
+});
+
+test('the console shows next-day planning and a stopped planning error', async () => {
+  const {control, mount, settle} = harness();
+  await control.open(); await settle();
+  control.status = {...control.status, state: 'playing', next_day_planning: true};
+  control.paint();
+  assert.equal(mount.querySelector('#scenario-state').textContent, '다음 날 계획 중');
+  assert.match(mount.querySelector('.sc-engine-note').textContent, /실제 종료 위치/);
+  control.status = {...control.status, state: 'finished', next_day_planning: false,
+    next_day_error: '배정 가능한 편이 없습니다'};
+  control.paint();
+  assert.match(mount.querySelector('.sc-engine-note').textContent, /다음 날 계획 실패/);
   control.stop();
 });
 
@@ -378,7 +560,7 @@ test('the console is opened from the card once a day is loaded', async () => {
   await panel.loadPlan(file());
   await settle();
   const open = body.querySelector('#demand-plan-open');
-  assert.match(open.textContent, /Control Panel 열기/);
+  assert.match(open.textContent, /운항 모드로 전환/);
   await panel.openControlPanel();
   await settle();
   assert.deepEqual(opened, [DESCRIPTION]);

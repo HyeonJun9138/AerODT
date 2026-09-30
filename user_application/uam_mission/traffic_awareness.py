@@ -43,7 +43,9 @@ def arrival_priority(row):
 
 
 def arriving(row):
-    return row.get('sequence') is not None and row.get('route_phase', row['phase']) in ('descent', 'landing')
+    return row.get('sequence') is not None and (
+        row.get('terminal_arrival_active') or
+        row.get('route_phase', row['phase']) in ('descent', 'landing'))
 
 
 def resumed_approach(row, policy, horizon):
@@ -87,11 +89,26 @@ class TrafficAwareness:
         rows = sorted(observations, key=lambda row: row['aircraft_id'])
         for own in rows:
             conflicts = []
+            ignored_assigned = set()
             old = self.previous.get(own['aircraft_id'], {})
             resume = resumed_approach(own, policy, horizon) if (
                 arriving(own) and own['phase'] == 'hold' and old.get('action') == 'yield') else None
             for other in rows:
                 if other is own:
+                    continue
+                # Once the lower-priority arrival owns a PSU holding assignment,
+                # all of its movement is screened by the queue transfer check.
+                # Keeping that yielding aircraft as a reason for the committed
+                # leader to ``wait_clear`` creates a closed loop: the leader
+                # waits for the follower, while the follower correctly waits
+                # for the leader. Holding-bay candidates and every transfer are
+                # screened against the approach traffic, so the leader may keep
+                # vacating the corridor while the follower remains controlled.
+                if (arriving(own) and arriving(other)
+                        and own.get('destination') == other.get('destination')
+                        and arrival_priority(own) < arrival_priority(other)
+                        and other.get('psu_holding_assigned')):
+                    ignored_assigned.add(other['aircraft_id'])
                     continue
                 # Broad phase also bounds the effect of distant unrelated traffic.
                 if math.hypot(*relative(own, other)[:2]) > horizontal + horizon * (
@@ -114,14 +131,23 @@ class TrafficAwareness:
             if not conflicts:
                 old = self.previous.get(identifier)
                 if old and now_s - old['observed_s'] < release and own['phase'] in ('cruise', 'descent', 'hold'):
-                    result[identifier] = dict(old, action='yield' if old['action']=='yield' else 'recover',
-                                              reason='교통 해소 확인 후 항로 복귀')
+                    assigned_follower_cleared = old.get('traffic_id') in ignored_assigned
+                    restrictive = old['action'] in ('yield', 'wait_clear')
+                    result[identifier] = dict(old,
+                        action=('recover' if assigned_follower_cleared else
+                                old['action'] if restrictive else 'recover'),
+                        reason=('후속기 PSU 대기점 배정 확인 · 접근 재개' if assigned_follower_cleared else
+                                '교통 해소 연속 확인 중 · 현재 대기 유지' if restrictive else
+                                '교통 해소 확인 후 항로 복귀'))
                 continue
-            arrival_conflicts = [item for item in conflicts if arriving(own) and arriving(item[2])]
+            arrival_conflicts = [item for item in conflicts
+                if (arriving(own) and arriving(item[2])
+                    and own.get('destination') == item[2].get('destination'))]
             predecessors = [item for item in arrival_conflicts if arrival_priority(item[2]) < arrival_priority(own)]
-            # A follower leaves the common approach; the leader temporarily
-            # brakes until that separation is observed, rather than following
-            # the follower to another holding position.
+            # A follower leaves or stops clear of the common approach. The
+            # strict leader must keep vacating it: stopping the leader until a
+            # stationary follower moves can produce A waits for B waits for C,
+            # even though every FATO is empty.
             relevant = predecessors or conflicts
             t, h, threat = min(relevant, key=lambda row: (row[0], row[1], row[2]['aircraft_id']))
             command = {'action': 'monitor', 'right_m': 0.0, 'speed_factor': 1.0,
@@ -132,7 +158,7 @@ class TrafficAwareness:
                 if predecessors:
                     command.update(action='yield', reason='PSU 선행편 우선 · 분리 대기 지점 이동')
                 else:
-                    command.update(action='wait_clear', reason='후속기 분리 이동 확인 · 접근 일시 정지')
+                    command.update(action='monitor', reason='후속기 양보 지시 · 선행편 접근 계속')
             elif own['phase'] == 'cruise':
                 offset = min(policy.get('traffic_right_m', 35.0), max(0, own.get('right_room_m', 0)))
                 retained=min(offset,self.previous.get(identifier,{}).get('right_m',0.0))
@@ -209,6 +235,16 @@ class TrafficAwareness:
                 # Following aircraft yields; the leader must keep vacating its path.
                 if p[0]*n+p[1]*e > 0:
                     command.update(action='yield', reason='접근 전방 교통 · 감속 대기')
+            # A conflict can alternate between an ordered arrival and generic
+            # traffic as the other aircraft crosses a phase boundary.  That is
+            # not evidence that the approach is clear.  Keep an established
+            # stop/yield until there has been a full conflict-free interval;
+            # otherwise the pilot receives hold/release commands every second.
+            if (command['action'] == 'monitor'
+                    and old.get('action') in ('yield', 'wait_clear')
+                    and not (arrival_conflicts and not predecessors)):
+                command.update(action=old['action'],
+                    reason='근접 교통 상태 변경 중 · 기존 분리 대기 유지')
             if resume and command['action'] == 'yield':
                 command['reason'] = '접근 재개 경로의 선행 교통 확인 · 분리 대기 유지'
             if not self_hold and command['action'] in ('yield', 'wait_clear'):

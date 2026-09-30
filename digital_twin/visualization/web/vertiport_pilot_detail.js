@@ -10,22 +10,33 @@ function inside(p,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;
 export function pilotSigns(layout){
  const l=rotateLayout(layout,0),corners=l.platform?.corners_m??[],placed=[];
  if(corners.length<3)return placed;
- const bounds=boundsOf(corners),ring=roundedOutline(corners,cornerRadius(bounds.max[0]-bounds.min[0],bounds.max[1]-bounds.min[1],l.platform?.corner_radius_m));
+ const bounds=boundsOf(corners),ring=l.platform?.outline_m?.length>=3?l.platform.outline_m:roundedOutline(corners,cornerRadius(bounds.max[0]-bounds.min[0],bounds.max[1]-bounds.min[1],l.platform?.corner_radius_m));
  const zones=[...(l.fatos??[]).map(f=>({...f,kind:'FATO',clearance:f.safety_radius_m??f.radius_m})),...(l.gates??[]).map(g=>({...g,kind:'GATE',clearance:g.radius_m}))];
  for(const zone of zones){
-  const radius=1.35;
+  const radius=.95;
+  const access=(l.edges??[]).find(e=>e.from===zone.id||e.to===zone.id);
+  const other=access?.from===zone.id?access.points_m?.[1]:access?.points_m?.at(-2);
+  const approach=other?Math.atan2(other[1]-zone.center_m[1],other[0]-zone.center_m[0]):Math.atan2(-zone.center_m[1],-zone.center_m[0]);
   let best=null;
   for(const extra of [1.55,2.5,3.5,5])for(let k=0;k<32;k++){
    const a=k*Math.PI/16,p=[zone.center_m[0]+(zone.clearance+extra)*Math.cos(a),zone.center_m[1]+(zone.clearance+extra)*Math.sin(a)];
    if(!inside(p,ring)||ring.some((v,i)=>segmentDistance(p,v,ring[(i+1)%ring.length])<radius+.5))continue;
    if(zones.some(z=>Math.hypot(p[0]-z.center_m[0],p[1]-z.center_m[1])<z.clearance+radius))continue;
    if((l.edges??[]).some(e=>e.points_m.some((v,i)=>i&&segmentDistance(p,e.points_m[i-1],v)<e.width_m/2+radius+.5)))continue;
+   if((l.terminal?.deck_walkways_m??[]).some(path=>path.some((v,i)=>i&&segmentDistance(p,path[i-1],v)<radius+1.5)))continue;
    if([...(l.chargers??[]),...(l.boarding_points??[])].some(b=>Math.hypot(p[0]-b.center_m[0],p[1]-b.center_m[1])<Math.hypot(...(b.size_m??[3,3]))/2+radius+.5))continue;
    if(placed.some(s=>Math.hypot(p[0]-s.design[0],p[1]-s.design[1])<radius*2+.5))continue;
-   // Prefer facing the central apron, with the least displacement from the asset.
-   const score=extra*10+Math.hypot(...p)*.01;if(!best||score<best.score)best={p,score};
+   // The side of the access lane is legible to an arriving pilot; neither a
+   // random compass bearing nor a nearby unrelated stand is an anchor.
+   const delta=Math.atan2(Math.sin(a-approach),Math.cos(a-approach));
+   const side=Math.abs(Math.abs(delta)-Math.PI/2);
+   const score=side*8+extra*2+Math.hypot(...p)*.001;
+   if(!best||score<best.score)best={p,score};
   }
-  if(best)placed.push({id:String(zone.id??zone.marking),kind:zone.kind,role:zone.role,design:best.p,center:rotatePoint(best.p,rotationOf(Number(layout.frame?.heading_deg)||0)),radius});
+  if(best){const toward=[zone.center_m[0]-best.p[0],zone.center_m[1]-best.p[1]],n=Math.hypot(...toward)||1;
+   placed.push({id:String(zone.id??zone.marking),kind:zone.kind,role:zone.role,design:best.p,
+    center:rotatePoint(best.p,rotationOf(Number(layout.frame?.heading_deg)||0)),
+    normal:rotatePoint(toward.map(v=>v/n),rotationOf(Number(layout.frame?.heading_deg)||0)),radius});}
  }
  return placed;
 }
@@ -37,14 +48,26 @@ function quad(m,points,uv=[[0,0],[1,0],[1,1],[0,1]]){
  points.forEach((p,i)=>{m.positions.push(...p);m.normals.push(...normal.map(x=>x/d));m.st.push(...uv[i]);});m.indices.push(n,n+1,n+2,n,n+2,n+3);
 }
 export function signMesh(signs,heading=0){
- const m=mesh(),turn=rotationOf(heading),columns=Math.max(1,Math.ceil(signs.length/16)),rows=Math.ceil(signs.length/columns);
+ const m=mesh(),columns=Math.max(1,Math.ceil(signs.length/16)),rows=Math.ceil(signs.length/columns);
  signs.forEach((s,index)=>{
-  const points=Array.from({length:3},(_,i)=>{const a=i*Math.PI*2/3;const p=rotatePoint([Math.cos(a)*s.radius,Math.sin(a)*s.radius],turn);return [s.center[0]+p[0],s.center[1]+p[1]];});
+  const normal=s.normal??rotatePoint([0,1],rotationOf(heading)),tangent=[-normal[1],normal[0]],radius=s.radius??.95;
+  // One triangular prism shows the same ID from three approach directions.
+  // Its front side faces the access lane; the position and safety envelope
+  // come unchanged from pilotSigns().
+  const point=(forward,side)=>[s.center[0]+normal[0]*forward+tangent[0]*side,
+    s.center[1]+normal[1]*forward+tangent[1]*side];
+  const vertices=[point(radius*.5,-radius*Math.sqrt(3)/2),
+    point(radius*.5,radius*Math.sqrt(3)/2),point(-radius,0)];
   const row=Math.floor(index/columns),column=index%columns,u0=column/columns,u1=(column+1)/columns,v0=1-(row+1)/rows,v1=1-row/rows;
-  points.forEach((p,i)=>{const q=points[(i+1)%3];quad(m,[[...p,.3],[...q,.3],[...q,1.55],[...p,1.55]],[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);});
+  vertices.forEach((p,i)=>{const q=vertices[(i+1)%3];quad(m,[[...p,.48],[...q,.48],[...q,1.28],[...p,1.28]],[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);});
   const solid=Array.from({length:4},()=>[u0+.002/columns,(v0+v1)/2]);
-  quad(m,[[...points[0],1.55],[...points[1],1.55],[...points[2],1.55],[...points[2],1.55]],solid);
-  for(const p of points){const a=[p[0]-.06,p[1]-.06],b=[p[0]+.06,p[1]-.06],c=[p[0]+.06,p[1]+.06],d=[p[0]-.06,p[1]+.06];const foot=[a,b,c,d];foot.forEach((v,i)=>quad(m,[[...v,0],[...foot[(i+1)%4],0],[...foot[(i+1)%4],.3],[...v,.3]],solid));}
+  const cap=m.positions.length/3;
+  vertices.forEach(p=>{m.positions.push(...p,1.28);m.normals.push(0,0,1);m.st.push(...solid[0]);});
+  m.indices.push(cap,cap+1,cap+2);
+  for(const vertex of vertices){const inset=vertex.map((v,k)=>s.center[k]+(v-s.center[k])*.83);
+   const foot=[[-.055,-.055],[.055,-.055],[.055,.055],[-.055,.055]]
+    .map(([x,y])=>[inset[0]+x,inset[1]+y]);
+   foot.forEach((v,i)=>quad(m,[[...v,0],[...foot[(i+1)%4],0],[...foot[(i+1)%4],.48],[...v,.48]],solid));}
  });return m;
 }
 function signAtlas(signs,createCanvas){
@@ -68,7 +91,7 @@ const PAVEMENT=`czm_material czm_getMaterial(czm_materialInput i){
  vec2 p=i.st*metres*160.0;vec2 cell=floor(p);
  float n=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);
  float visible=1.0-smoothstep(0.3,1.4,max(fwidth(p.x),fwidth(p.y)));
- m.diffuse=base*(1.0+(n-0.5)*0.08*visible);m.alpha=1.0;return m;}`;
+ m.diffuse=base*(1.0+(n-0.5)*0.04*visible);m.alpha=1.0;return m;}`;
 
 export class VertiportPilotDetail {
  constructor(C,scene,createCanvas){Object.assign(this,{C,scene,createCanvas});this.records=new Map();this.ready=new Map();this.failed=new Set();this.visible=true;}

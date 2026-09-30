@@ -40,11 +40,14 @@ def test_bay_keeps_current_cause_and_removes_it_when_returning(engine):
     assert '주기장 확보 대기' in a.instruction['clearance_reason']
     assert 'UAM0003' not in a.instruction['clearance_reason']
     engine._queue_transfer_clear = lambda *args, **kwargs: True
-    # Released at the bay the approach was planned through, the aircraft is
-    # handed back to its pilot there: the approach starts where it is, with
-    # no return to the entry it left the corridor at.
+    # Native guidance resumes at the bay, but its reservation remains until
+    # the observed aircraft reaches the rejoin. A future route is not a
+    # physical clearance of the shared entry.
     queued, target = engine._queue_instruction(a, False, engine.time_s, .1, hold_reason=cause)
     assert not queued and target is None
+    assert 'F' in engine.psu.waiting.reservations
+    a.place(*r['rejoin'])
+    engine._queue_instruction(a, False, engine.time_s + 1, .1, hold_reason=cause)
     assert 'F' not in engine.psu.waiting.reservations and a.hold is None
     assert [e['kind'] for e in engine.events if e['kind'] in ('hold_released', 'holding_rejoin_complete')] == ['hold_released', 'holding_rejoin_complete']
     assert 'UAM0003' not in a.instruction['clearance_reason']

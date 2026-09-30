@@ -12,9 +12,19 @@ export const finite=Number.isFinite;
 export const located=e=>e&&finite(e.latitude_deg??e.latitude)&&finite(e.longitude_deg??e.longitude)&&Math.abs(e.latitude_deg??e.latitude)<=90&&Math.abs(e.longitude_deg??e.longitude)<=180;
 export const latitude=e=>e.latitude_deg??e.latitude;
 export const longitude=e=>e.longitude_deg??e.longitude;
-// Not on the ground and not on the vertical off the pad: a forecast starts
-// with the climb-out.
+// Not on the ground and not on the vertical off the pad. This is where an
+// aircraft is, not whether it is forecast: the map draws it as moving and the
+// view is sized to include it either way.
 export const airborne=e=>!['parked','charge','gate_in','gate_out','takeoff','landed','complete'].includes(e.flight_phase);
+// The phases a forecast is asked for and shown in: the climb-out to the end of
+// the cruise. From the approach down the arrival is sequenced by the service -
+// a holding bay, a pad slot, the descent onto it - and a model's continuation
+// of the present state is not that, so none is requested. The same rule draws
+// the selected aircraft's path on the map (UAM_UNPREDICTED_PHASES in
+// /visualization/trajectory_layer.js); a test holds the two lists together.
+export const UNFORECAST_PHASES=['parked','charge','gate_out','takeoff',
+  'descent','approach','hold_exit','hold','hold_return','landing','gate_in','landed','complete'];
+export const predicted=e=>!UNFORECAST_PHASES.includes(e.flight_phase);
 export const uams=snapshot=>(snapshot?.entities??[]).filter(e=>e.kind==='uam'&&located(e));
 export function distance(a,b){const rad=Math.PI/180,dy=(latitude(b)-latitude(a))*rad,dx=(longitude(b)-longitude(a))*rad;
   const h=Math.sin(dy/2)**2+Math.cos(latitude(a)*rad)*Math.cos(latitude(b)*rad)*Math.sin(dx/2)**2;
@@ -85,7 +95,7 @@ export function scopeFor(role,entities,ports,selected){
     extent:{x:Math.max(3000,...projected.map(p=>Math.abs(p[0])))*1.15,y:Math.max(3000,...projected.map(p=>Math.abs(p[1])))*1.15}};
 }
 export function candidates(entities,role,target,previous=[]){
-  const moving=entities.filter(airborne),previousIds=new Set(previous);
+  const moving=entities.filter(predicted),previousIds=new Set(previous);
   return moving.sort((a,b)=>{
     if(role==='pilot'){if(a.entity_id===target?.entity_id)return -1;if(b.entity_id===target?.entity_id)return 1;}
     if(target)return distance(a,target)-distance(b,target);

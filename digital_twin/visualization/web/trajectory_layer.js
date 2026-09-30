@@ -24,9 +24,20 @@ const PREDICTION_REFRESH_MS=4000;
 const UAM_REFRESH_MS=200;
 const BLEND_MS=300;
 
-// The phases in which a UAM's predicted path is not drawn: on the ground, on
-// the pad, and straight up off it.
-export const UAM_UNPREDICTED_PHASES=new Set(['parked','charge','gate_out','takeoff','gate_in','landed','complete']);
+// The phases in which a UAM's predicted path is not drawn.
+//
+// On the ground, on the pad and straight up off it there is nothing worth
+// drawing: the aircraft is taxiing a painted line or climbing a vertical.
+// From the approach down it is the other way round - there is plenty of
+// motion, but it is an arrival the service is sequencing (a holding bay, a pad
+// slot, the descent onto it), and a model's continuation of the present state
+// is not that arrival. So the forecast runs from the climb-out to the end of
+// the cruise and stops there, which is what the operator asked for.
+//
+// `approach` is not a phase the day's engine publishes (it says `descent`),
+// and is named here for a source that reports its arrival that way.
+export const UAM_UNPREDICTED_PHASES=new Set(['parked','charge','gate_out','takeoff',
+  'descent','approach','hold_exit','hold','hold_return','landing','gate_in','landed','complete']);
 
 export class TrajectoryLayer {
   constructor(C,viewer,{load,onSummary=()=>{},onWarning=()=>{},maximumPoints=1200,

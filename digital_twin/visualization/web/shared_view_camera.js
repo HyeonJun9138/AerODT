@@ -44,8 +44,12 @@ const LABELS={front:'FWD',right:'RGT',rear:'AFT',left:'LFT',down:'DOWN',around:'
 // The lens as authored: the same wide angle the second context drew with.
 export const LENS_FOV_DEG=95;
 // The camera may not be put off for longer than this whatever the frames are
-// doing: past it, a frame is spent on it even if that frame runs long.
-export const MAX_WAIT_MS=1500;
+// doing: past it, a frame is spent on it even if that frame runs long. A lens
+// frame measured 8 ms (15 ms at most) at 3440x1271 over the V-World city,
+// while a slow map (14 FPS) never left room for it, so the old 1.5 s ceiling
+// was the only thing drawing it: about 0.7 fps. 400 ms keeps it at 2.5 fps or
+// better for a few milliseconds on one frame in twelve.
+export const MAX_WAIT_MS=400;
 // Room left in the display interval after the map's own render for the extra
 // one to fit without the frame running over. Frame times are a little noisy,
 // so a small margin is kept.
@@ -163,6 +167,9 @@ export class SharedViewCamera {
     let pose=airframeCameraPose(frame.matrix,frame.profile,mode,frame.radius,normal?[normal.x,normal.y,normal.z]:null);
     if(!pose){this.onStatus({text:'기체 시점 자세를 만들지 못했습니다',age:'WAITING'});return;}
     pose=protectCameraSurface(C,{...pose,mode},frame,scene.globe,scene.globe);
+    // The lens uses this same scene but silences its render events. Queue its
+    // candidate pose now; the map frame will attach any new GLB later.
+    g.vertiportLayer?.noteFacilityLens?.(new C.Cartesian3(...pose.position),now);
     const crop=cropForAspect(width,height,this.canvas.width,this.canvas.height);
     const fov=frustumFovForCrop(LENS_FOV_DEG,width,height,crop);
     const saved={position:C.Cartesian3.clone(camera.positionWC),direction:C.Cartesian3.clone(camera.directionWC),up:C.Cartesian3.clone(camera.upWC),
@@ -173,9 +180,11 @@ export class SharedViewCamera {
     const own=frame.model??g.items?.get(frame.entityId)?.model,hideOwn=mode==='down'&&own&&!own.isDestroyed?.();
     const ownShown=hideOwn?own.show:undefined;
     const silenced=this.silence(scene,camera);
-    let ok=false;
+    const resumeGlobeTiles=g.globeTileRetention?.pauseForAuxiliary?.();
+    let ok=false,restoreTraffic=null;
     try{
       if(hideOwn)own.show=false;
+      restoreTraffic=g.entityScene?.showCameraTraffic?.(pose,frame.entityId,now)??null;
       camera.setView({destination:new C.Cartesian3(...pose.position),orientation:{direction:new C.Cartesian3(...pose.direction),up:new C.Cartesian3(...pose.up)},endTransform:C.Matrix4.IDENTITY});
       camera.frustum.fov=fov;camera.frustum.near=.15;
       // No `initializeFrame` here: that is the map's input step (tweens, the
@@ -189,10 +198,13 @@ export class SharedViewCamera {
       console.warn('[SharedViewCamera]',error);
       this.onStatus({text:'영상 오류 · '+String(error?.message??error),age:'NO VIDEO'});
     }finally{
-      if(hideOwn)own.show=ownShown;
-      camera.frustum.fov=saved.fov;camera.frustum.near=saved.near;
-      camera.setView({destination:saved.position,orientation:{direction:saved.direction,up:saved.up},endTransform:saved.transform});
-      this.restore(scene,camera,silenced);
+      resumeGlobeTiles?.();
+      try{restoreTraffic?.();}catch(error){console.warn('[SharedViewCamera] traffic cleanup',error);}
+      try{
+        if(hideOwn)own.show=ownShown;
+        camera.frustum.fov=saved.fov;camera.frustum.near=saved.near;
+        camera.setView({destination:saved.position,orientation:{direction:saved.direction,up:saved.up},endTransform:saved.transform});
+      }finally{this.restore(scene,camera,silenced);}
     }
     if(!ok)return;
     this.frameNumber++;

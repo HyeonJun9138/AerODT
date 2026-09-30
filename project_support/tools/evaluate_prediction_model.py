@@ -30,6 +30,7 @@ import numpy as np   # noqa: E402
 
 from digital_twin.live_twin import gru_prediction as gru   # noqa: E402
 from digital_twin.model_library import prediction_catalog as catalog   # noqa: E402
+from data.simulation.flight_runs import FlightRuns   # noqa: E402
 
 METRES_PER_DEGREE = 111320.0
 RUNS = ROOT / "data/workspace/simulation/runs"
@@ -46,14 +47,14 @@ def flight_enu(states):
 
 
 def load_run(run_id=None):
-    runs = sorted(RUNS.glob("*/states.jsonl"), key=lambda path: path.stat().st_mtime)
-    if run_id:
-        runs = [path for path in runs if path.parent.name == run_id]
-    if not runs:
+    shelf = FlightRuns(RUNS)
+    runs = shelf.list()
+    selected = (next((item for item in runs if item.get("run_id") == run_id), None)
+                if run_id else (runs[0] if runs else None))
+    if selected is None:
         raise SystemExit(f"no flight run found in {RUNS}")
-    path = runs[-1]
-    states = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return path.parent.name, states
+    identifier = selected["run_id"]
+    return identifier, shelf.states(identifier)
 
 
 def windows(positions, times, speed, count, moving_mps=5.0):

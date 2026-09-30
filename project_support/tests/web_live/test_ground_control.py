@@ -136,6 +136,24 @@ def test_unrelated_routes_and_ports_are_parallel():
     assert all(r.stop_distance_m == 100 for r in result.values())
 
 
+def test_distant_same_port_observation_is_skipped_but_boundary_still_uses_exact_check(monkeypatch):
+    from digital_twin.model_library import ground_routes
+    control = VertiportGroundControl()
+    a = request('A')
+    original = ground_routes.RouteGeometry.occupied_intervals
+    calls = []
+    def counted(self, other, *args, **kwargs):
+        calls.append(other.points)
+        return original(self, other, *args, **kwargs)
+    monkeypatch.setattr(ground_routes.RouteGeometry, 'occupied_intervals', counted)
+    distant = GroundObservation('D', 'V', (10000., 10000.), 7.)
+    assert control.authorize([a], [distant], 0)['A'].stop_distance_m == 100
+    assert not calls
+    near = GroundObservation('N', 'V', (50., 14.), 7.)
+    control.authorize([a], [near], 1)
+    assert calls, 'a point at the collision radius must reach the exact geometry check'
+
+
 def test_arrival_priority_aging_and_order_invariance():
     a = request('A', ((-50., 0.), (50., 0.)))
     b = request('B', ((0., -50.), (0., 50.)), arrival=True)

@@ -258,7 +258,10 @@ test('the scope list offers every saved vertiport and a scrap takes several at o
   // Seven: demand, resources, planning criteria and manual flight.
   assert.equal(root.querySelectorAll('.dm-step').length, 7);
   assert.ok(root.querySelector('#demand-manual-want'));
-  assert.equal(root.querySelector('#demand-scope-table').querySelectorAll('.dm-row').length, 3);
+  // One heading naming the classification, then a row per deck.
+  const scopeTable = root.querySelector('#demand-scope-table');
+  assert.equal(scopeTable.querySelectorAll('.dm-row-group').length, 1);
+  assert.equal(scopeTable.querySelectorAll('.dm-row').length, 4);
   // Arming the scrap hands the map a handler; the map answers with what the
   // rectangle enclosed.
   root.querySelector('#demand-scrap').click();
@@ -433,17 +436,18 @@ test('a deck is given a mix of sizes and the gates hold the total down', async (
   assert.match(root.querySelector('#dm-head-fleet').textContent, /0대/);
 });
 
-test('a generated day hands over the controls without being asked', async () => {
-  // A day was asked for and a day arrived; the next thing anybody does with it
-  // is play it.
+test('a generated day stays available for review until the operator opens the controls', async () => {
   const applied = {schedule: {flights: 128}};
   const {panel, root, calls, ready} = mount({
     generate: async () => {await panel.adoptPlan(applied); return {flights: 128};}});
   await ready;
   root.querySelector('#demand-scope-all').click();
   await panel.generate();
-  assert.deepEqual(calls.controls, [applied], '생성 직후 재생 컨트롤이 열려야 합니다');
-  assert.equal(panel.planBusy, '', 'and the panel is not left saying it is switching over');
+  assert.deepEqual(calls.controls, [], '계획 생성은 공유 운항 모드로 자동 전환하지 않습니다');
+  assert.ok(root.querySelector('#demand-plan-summary'), '생성된 계획은 검토할 수 있습니다');
+  await panel.openControlPanel();
+  assert.deepEqual(calls.controls, [applied], '명시적인 전환 뒤에만 컨트롤이 열립니다');
+  assert.equal(panel.planBusy, '', '전환 상태를 지웁니다');
 });
 
 test('a request that produced no day leaves the setup where it is', async () => {
@@ -573,7 +577,8 @@ test('the map holds the camera still while a scrap is drawn and gives it back af
   assert.match(css, /\.dm-step\{/);
 });
 
-const PLANNING_DEFAULTS = {fato_headway_s: 60, turnaround_recovery_s: 120,
+const PLANNING_DEFAULTS = {fato_headway_s: 60, arrival_entry_headway_s: 150,
+  native_air_allowance_s: 300, turnaround_recovery_s: 120,
   phase_floor_s: {gate_out: 177.5, takeoff: 13.7, climb: 46.1, descent: 45.1, landing: 22.8, gate_in: 160.7},
   phase_mean_s: {gate_out: 146.3}};
 
@@ -585,6 +590,8 @@ test('planning controls load server values, preserve edits and reset only planni
   const input = root.querySelector('#dm-planning-fato_headway_s');
   assert.equal(input.value, '60');
   input.oninput({target: {value: '90'}});
+  assert.equal(root.querySelector('#dm-planning-arrival_entry_headway_s').value, '150');
+  assert.equal(root.querySelector('#dm-planning-native_air_allowance_s').value, '300');
   root.querySelector('#dm-planning-gate_out').oninput({target: {value: '200.5'}});
   assert.equal(panel.state.schedule_planning.fato_headway_s, 90);
   assert.equal(panel.state.schedule_planning.phase_floor_s.gate_out, 200.5);

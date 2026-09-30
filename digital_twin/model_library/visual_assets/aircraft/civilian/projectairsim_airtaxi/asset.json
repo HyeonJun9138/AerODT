@@ -135,10 +135,10 @@
   },
   "flight_visual": {
     "purpose": "visual_only cabin and original AirTaxi rig",
-    "validation": "gltf-passed",
-    "path": "turnaround_model.glb",
-    "sha256": "25766db2fbce62d925454825e9a7210d35f6427a65dd3f4ef8a40cda10a79dc9",
-    "bytes": 10302768,
+    "validation": "pending",
+    "path": "detailed_cabin_model.glb",
+    "sha256": "d36b05bfc59e9334827289a159a3e12257efde31b1099bfbb138b23f28debeb1",
+    "bytes": 13425216,
     "source_sha256": "f952934ade8037dd3df433159d531c829a8d5280ac0721ba1788ded6fbb4a1af",
     "rotors": {
       "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, digital_twin/model_library/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
@@ -189,7 +189,7 @@
       }
     },
     "note": "Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
-    "display_extent_m": 12.0,
+    "display_extent_m": 12,
     "measured_extent_m": 8.123138783,
     "seats": 4,
     "size_basis": "4인승 운항용 대표 크기: 길이 9.766 m, 높이 4.257 m, 스팬 12.0 m. GLB 실측 최대 변 8.123138783 m에 균일 배율 1.477261 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 제원이나 실기체 좌석 배치를 뜻하지 않는다. 탑승객 키 1.65~1.85 m를 기준으로 비교; 카메라 거리에 따라 기체를 확대하지 않는다."
@@ -331,7 +331,7 @@
       "Cabin_passenger_03",
       "Cabin_passenger_04"
     ],
-    "interior_refinement": "premium_cabin_20260917; contoured seats, matte trim, shallow bins, emissive light strips; display-only",
+    "interior_refinement": "detailed_cabin_20260923; PBR upholstery, instrument bezels and batched trim; display-only, not certified",
     "ground_door": {
       "nodes": {
         "right": "Ground_door_left",

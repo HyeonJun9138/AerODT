@@ -4,7 +4,8 @@ import {sliderSetting} from './slider_setting.js';
 const KEY='aerodt.performance.v1';
 const presets=[['balanced','균형 · 권장'],['quality','고화질 · 여유 있는 PC'],['fleet','다수 비행체 · 부드러운 이동'],['custom','사용자 지정']];
 const rows=[
-  ['maxModels','상세 비행체 수',v=>`${v}대`,'가까운 비행체부터 상세 모델로 표시합니다. 선택한 비행체는 우선하며 나머지도 위치와 기호를 계속 표시합니다.'],
+  ['maxModels','3D 비행체 수',v=>`${v}대`,'경량 외관을 포함해 동시에 표시할 3D 비행체 수입니다. 한도를 넘으면 위치와 방향 기호로 표시합니다.'],
+  ['maxDetailedModels','상세 모델 수',v=>`${v}대`,'가까운 기체의 정밀 모델 수를 제한합니다. 선택하거나 직접 조종하는 기체는 우선합니다. 나머지는 제공된 경량 3D 외관을 사용합니다.'],
   ['modelLoads','동시 모델 준비',v=>`${v}개`,'모델을 동시에 준비하는 수. 높이면 처음 로딩이 빨라지지만 순간 부하가 늘 수 있습니다.'],
   ['detailDistance','버티포트 상세 거리',v=>`${v/1000} km`,'이 거리 안에서는 데크 상세를, 밖에서는 단순 건물과 위치 기호를 표시합니다.'],
   ['terrainError','지형 상세 기준',v=>`${v} px`,'작을수록 세밀합니다. 이동 중에는 일시적으로 먼 지형의 상세도를 낮춥니다.'],
@@ -14,6 +15,11 @@ const rows=[
   ['fog','시야 안개 · 건물 범위',v=>v===0?'끔':`${Math.round(v*100)}%`,'가까운 기체를 추적할 때 안개를 강화하고 먼 건물 요청을 줄입니다. 끄면 설정한 건물 최대 거리를 사용합니다.'],
   ['motionFloor','이동 중 최소 해상도',v=>`${Math.round(v*100)}%`,'부하가 클 때만 지도 해상도를 잠시 조절하며 멈추면 원래 해상도로 돌아옵니다. 100%는 항상 선명하게 유지합니다.'],
   ['annotationHz','부가 표시 갱신',v=>`${v}회/초`,'이름과 항로의 투명도 갱신 주기. 비행체의 움직임과 시뮬레이션 속도에는 영향이 없습니다.'],
+];
+const groups=[
+  ['비행체와 버티포트',['maxModels','maxDetailedModels','modelLoads','detailDistance']],
+  ['지도와 건물',['terrainError','terrainCache','buildingFetches','hybridDistance','fog']],
+  ['움직임과 표시',['motionFloor','annotationHz']],
 ];
 export function performanceSettings({document,storage,profile,limits,apply=()=>{}}={}) {
   try{storage??=globalThis.localStorage;}catch{}
@@ -35,8 +41,11 @@ export function performanceSettings({document,storage,profile,limits,apply=()=>{
         value=profile({...value,preset:'custom',[key]:next});select.value='custom';
         if(!live)commit();
       }});
-    controls.set(key,control);detail.append(control.row);
+    controls.set(key,control);
   }
+  for(const [title,keys] of groups)detail.append(el('section',
+    {class:'performance-control-group','aria-label':title},
+    el('h4',{text:title}),...keys.map(key=>controls.get(key).row)));
   frameSelect.onchange=()=>{value=profile({...value,targetFps:frameSelect.value==='30'?30:60});update();commit();};
   select.onchange=()=>{if(select.value==='custom')value={...value,preset:'custom'};
     else value=profile({preset:select.value,targetFps:value.targetFps});update();commit();};
@@ -48,10 +57,12 @@ export function performanceSettings({document,storage,profile,limits,apply=()=>{
   update();
   return {row,select,frameSelect,controls,status,get value(){return {...value};},attach(next){apply=next;apply({...value});},
     report(stats){
+      if(stats?.buildingStreaming)status.dataset.buildingStreaming=JSON.stringify(stats.buildingStreaming);
       const fps=Number(stats?.fps);
       const p95=typeof stats?.p95Ms==='number'&&Number.isFinite(stats.p95Ms)&&stats.p95Ms>=0?`${Math.round(stats.p95Ms)} ms`:'—';
       status.textContent=Number.isFinite(fps)&&fps>0?`현재 ${Math.round(fps)} FPS · 프레임 간격 p95 ${p95}`+
-        (Number.isFinite(stats.models)?` · 상세 모델 ${stats.models}개`:'')+
+        (Number.isFinite(stats.models)?` · 3D 비행체 ${stats.models}대`:'')+
+        (Number.isFinite(stats?.modelBudget?.detailedModels)?` · 상세 모델 ${stats.modelBudget.detailedModels}대`:'')+
         (Number.isFinite(stats?.environment?.range)?` · 건물 반경 ${(stats.environment.range/1000).toFixed(1)} km`:''):'프레임 측정 대기';
     }};
 }

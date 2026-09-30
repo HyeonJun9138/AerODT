@@ -1,4 +1,6 @@
 """Versioned wire adapters for simulation assets. Logic is injected by composition."""
+import asyncio
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -49,7 +51,10 @@ def create_simulation_router(vertiports, edit_state=None):
 
     @router.get("/api/simulation/vertiports")
     async def list_vertiports():
-        return {"schema_version": 1, "vertiports": vertiports.list()}
+        # Every layout is compiled per request. Kept off the event loop: done
+        # on it, a slow compile (4 s per request measured 2026-09-23) stopped
+        # the tiles, the live feed and the manual controls along with it.
+        return {"schema_version": 1, "vertiports": await asyncio.to_thread(vertiports.list)}
 
     # Declared before the "/{identifier}" routes so the literal path wins.
     @router.get("/api/simulation/vertiports/options")
@@ -145,7 +150,8 @@ def create_route_router(routes, place_lookup=None, conflicts=None):
 
     @router.get("/api/simulation/routes")
     async def route_network():
-        return {"schema_version": 1, **routes.network()}
+        # Compiles every vertiport layout too (see list_vertiports).
+        return {"schema_version": 1, **(await asyncio.to_thread(routes.network))}
 
     @router.get("/api/simulation/routes/options")
     async def route_options():

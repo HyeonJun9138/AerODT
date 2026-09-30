@@ -51,7 +51,7 @@ test('hovering brightens the vertiport in place and moving off restores it', () 
   assert.equal(layer.setHovered('vp-1'), false, 'no change is not reported twice');
   assert.equal(platform.polygon.outlineColor.css, '#ffffff');
   assert.equal(platform.polygon.outlineWidth, 3);
-  assert.equal(marker.point.pixelSize, 12);
+  assert.equal(marker.point.pixelSize, 13);
   assert.equal(name.label.fillColor.css, '#ffffff');
   assert.equal(layer.setHovered(null), true);
   assert.equal(platform.polygon.outlineColor.css, '#3b464f');
@@ -68,6 +68,23 @@ test('a vertiport being edited keeps its faint weight while hovered', () => {
   layer.setHovered('vp-1');
   assert.equal(entities[0].polygon.outlineColor.alpha, 0.3, 'the ghost is lit but stays a ghost');
   assert.equal(entities[3].point.color.alpha, 0.3);
+});
+
+test('editor picking includes a 32px target and the edited preview belongs to its saved port', () => {
+  const layer = layerWith(parts()), picks = [];
+  layer.scene.drillPick = (...args) => {picks.push(args); return [{id: 'link:1'}, {id: 'vertiport:vp-1:deck'}];};
+  assert.equal(layer.pickAt({x: 5, y: 8}, null).id, 'vp-1');
+  assert.deepEqual(picks[0], [{x: 5, y: 8}, 8, 32, 32]);
+  assert.equal(layer.pickAt({x: 5, y: 8}, {id: 'vertiport:vp-2:marker'}).id, 'vp-2', 'direct hit wins over a neighbour');
+  assert.equal(picks.length, 1, 'exact hits need no additional GPU pick');
+  layer.setSelected('vp-1');
+  assert.equal(layer.pick({id: 'vertiport:__preview__:deck'}).id, 'vp-1');
+  layer.setHovered(null);
+  assert.equal(layer.owned.get('vp-1')[0].polygon.outlineWidth, 5, 'selection remains after mouse leaves');
+  layer.setSelected(null);
+  assert.equal(layer.pick({id: 'vertiport:__preview__:deck'}), null, 'new drafts are not saved ports');
+  layer.visible = false;
+  assert.equal(layer.pickAt({x: 5, y: 8}, {id: 'vertiport:vp-1:deck'}), null);
 });
 
 const record = {id: 'vp-1', name: '여의도 버티허브', latitude: 37.53, longitude: 126.93, heading_deg: 0,
@@ -87,6 +104,7 @@ function panelHarness({picked = {latitude: 37.6, longitude: 127.1}} = {}) {
     onFocus: item => focused.push(item.id), screenOf: () => ({x: 700, y: 500}),
     pickLocation: options => {picks.push(options); return Promise.resolve(picked);},
     setTimer: () => 1, clearTimer: () => {}});
+  panel.tab = 'vertiports'; panel.flow = 'network';
   // The page wires the tools to the panel the same way.
   Object.assign(placeMenu, {onChange: (name, value) => panel.toolChanged(name, value)});
   panel.records = [record];
@@ -96,9 +114,7 @@ function panelHarness({picked = {latitude: 37.6, longitude: 127.1}} = {}) {
     editor: () => editors[editors.length - 1]};
 }
 
-test('the vertiport tab takes the map: a click on a saved vertiport opens its tools, look and delete included', async () => {
-  // There used to be a card in between whose only real button was 편집: placing
-  // a vertiport and adjusting one read as two features. One click, one card.
+test('left click selects the full editor target without opening compact tools', async () => {
   const {panel, body, card, placeMenu, editor, focused} = panelHarness();
   panel.render(body);
   await panel.ready;
@@ -106,11 +122,16 @@ test('the vertiport tab takes the map: a click on a saved vertiport opens its to
   assert.equal(typeof editor().onContextMenu, 'function');
   editor().onSelect({id: 'vp-1', screen: {x: 400, y: 300}});
   assert.equal(card.isOpen, false, 'no intermediate card');
+  assert.equal(placeMenu.isOpen, false, 'left click only selects');
+  assert.equal(panel.toolsMode, null);
+  assert.equal(panel.editingId, 'vp-1');
+  assert.match(body.querySelector('#vertiport-form-title').textContent, /여의도 버티허브/);
+  editor().onContextMenu({id: 'vp-1', screen: {x: 400, y: 300}});
   assert.equal(placeMenu.isOpen, true, 'the tools open on the vertiport itself');
   assert.equal(panel.toolsMode, 'edit');
   assert.equal(panel.editingId, 'vp-1');
   assert.match(placeMenu.root.querySelector('header').textContent, /수정 · 여의도 버티허브/);
-  assert.match(placeMenu.root.querySelector('.place-note').textContent, /게이트 4/, 'what it is stays readable');
+  assert.match(placeMenu.root.querySelector('.place-note').textContent, /미리보기/, 'draft changes are distinguished from saved edits');
   assert.equal(placeMenu.root.style.left, '410px');
   const look = placeMenu.root.querySelectorAll('button').find(item => item.textContent === '보기');
   assert.ok(look, 'a look at it is in the same card');
@@ -144,6 +165,27 @@ test('the right button opens the height and layout tools beside the pointer', as
   assert.equal(saved[0][1].heading_deg, 45);
 });
 
+test('height sliders, numbers and diagrams share the draft across both editors and repeated picks', async () => {
+  const {panel, body, placeMenu, editor, saved} = panelHarness();
+  panel.render(body); await panel.ready;
+  editor().onContextMenu({id: 'vp-1', screen: {x: 100, y: 100}});
+  const quick = placeMenu.root.querySelector('[name=takeoff_height_m_slider]');
+  quick.value = '75'; quick.oninput();
+  assert.equal(body.querySelector('[name=takeoff_height_m]').value, '75');
+  assert.match(body.querySelector('.vp-height-diagram').getAttribute('aria-label'), /이륙 75 m/);
+  const full = body.querySelector('[name=platform_height_m]');
+  full.value = '12.5'; full.oninput();
+  assert.equal(placeMenu.root.querySelector('[name=platform_height_m_slider]').value, '12.5');
+  editor().onSelect({id: 'vp-1', screen: {x: 140, y: 100}});
+  assert.equal(body.querySelector('[name=takeoff_height_m]').value, '75', 're-picking the preview preserves the draft');
+  assert.equal(placeMenu.root.querySelector('[name=platform_height_m]').value, '12.5');
+  placeMenu.root.querySelectorAll('button').find(button => button.textContent === '전체 편집').click();
+  assert.equal(placeMenu.isOpen, false);
+  assert.equal(panel.editingId, 'vp-1');
+  assert.deepEqual(saved, [], 'view switches and input only preview; they never save');
+  assert.match(body.querySelector('#vertiport-form-title').textContent, /여의도 버티허브/);
+});
+
 test('the tools can pick the vertiport up and put it somewhere else', async () => {
   const {panel, body, placeMenu, editor, picks, saved, settle} = panelHarness();
   panel.render(body);
@@ -165,26 +207,36 @@ test('the tools can pick the vertiport up and put it somewhere else', async () =
   assert.equal(saved[0][1].longitude, 127.1);
 });
 
-test('escape closes the tools and cancelling them leaves the edit behind', async () => {
-  const {panel, body, placeMenu, editor} = panelHarness();
+test('Escape and both close buttons dismiss only the compact view, preserving Env Setting and its draft', async () => {
+  const {panel, body, placeMenu, editor, saved} = panelHarness();
   panel.render(body);
   await panel.ready;
+  for (const close of [() => assert.equal(panel.escape(), true),
+    () => placeMenu.root.querySelector('.place-close').click(),
+    () => placeMenu.root.querySelectorAll('button').find(item => item.textContent === '닫기').click()]) {
+    editor().onContextMenu({id: 'vp-1', screen: {x: 0, y: 0}});
+    panel.toolChanged('platform_height_m', 12.5);
+    const mapEditor = editor();
+    close();
+    assert.equal(placeMenu.isOpen, false);
+    assert.equal(panel.toolsMode, null);
+    assert.equal(panel.body, body, 'Env Setting remains mounted');
+    assert.equal(editor(), mapEditor, 'the map remains in facility edit mode');
+    assert.equal(panel.editingId, 'vp-1', 'the selected facility remains');
+    assert.equal(body.querySelector('[name=platform_height_m]').value, '12.5', 'closing does not discard edits');
+    editor().onSelect({id: 'vp-1', screen: {x: 0, y: 0}});
+    assert.equal(placeMenu.isOpen, false, 'left click after closing cannot reopen the tools');
+  }
   editor().onContextMenu({id: 'vp-1', screen: {x: 0, y: 0}});
-  assert.equal(panel.escape(), true);
-  assert.equal(placeMenu.isOpen, false);
-  assert.equal(panel.editingId, 'vp-1', 'the form still holds the edit');
-  editor().onContextMenu({id: 'vp-1', screen: {x: 0, y: 0}});
-  placeMenu.root.querySelectorAll('button').find(item => item.textContent === '취소').click();
-  assert.equal(placeMenu.isOpen, false);
-  assert.equal(panel.editingId, null, 'cancelling puts the vertiport back');
-  assert.equal(panel.toolsMode, null);
+  assert.equal(placeMenu.root.querySelector('[name=platform_height_m]').value, '12.5', 'right click reopens the same draft');
+  assert.deepEqual(saved, [], 'selection and dismissal never save settings');
 });
 
 test('the tools delete the vertiport they are on, with two presses', async () => {
   const {panel, body, card, placeMenu, editor, removed, settle} = panelHarness();
   panel.render(body);
   await panel.ready;
-  editor().onSelect({id: 'vp-1', screen: {x: 0, y: 0}});
+  editor().onContextMenu({id: 'vp-1', screen: {x: 0, y: 0}});
   assert.equal(placeMenu.isOpen, true);
   assert.equal(card.isOpen, false);
   const remove = placeMenu.root.querySelector('.sim-danger');
@@ -207,7 +259,7 @@ test('other tabs and leaving the section hand the map back', async () => {
   assert.equal(editor(), null, 'the route tab owns the map instead');
   body.querySelector('#sim-tab-vertiports').click();
   assert.ok(editor());
-  editor().onSelect({id: 'vp-1', screen: {x: 0, y: 0}});
+  editor().onContextMenu({id: 'vp-1', screen: {x: 0, y: 0}});
   assert.equal(panel.escape(), true, 'escape closes the card first');
   assert.equal(card.isOpen, false);
   panel.leave();
@@ -220,7 +272,7 @@ test('the form comes first and the saved list opens when it is asked for', async
   const {panel, body} = panelHarness();
   panel.render(body);
   await panel.ready;
-  const order = body.children.map(child => child.attributes.id ?? child.className);
+  const order = body.querySelector('.sim-flow-detail').children.map(child => child.attributes.id ?? child.className);
   assert.ok(order.indexOf('vertiport-form-title') < order.indexOf('vertiport-list-toggle'),
     'the form is above the saved list');
   const toggle = body.querySelector('#vertiport-list-toggle');
@@ -278,6 +330,7 @@ function timedHarness() {
     rotateLayout, drawThumbnail: () => true, onPreview: (item, name) => shown.push([item, name]), onFollow: (item, name, pose) => follows.push([item, name, pose]),
     onFollowMove: () => {}, onVertiportEditor: () => {}, screenOf: () => ({x: 700, y: 500}),
     setTimer: (fn, delay) => {timers.push({fn, delay}); return timers.length;}, clearTimer: id => {if (timers[id - 1]) timers[id - 1].cleared = true;}});
+  panel.tab = 'vertiports'; panel.flow = 'network';
   Object.assign(placeMenu, {onChange: (name, value) => panel.toolChanged(name, value)});
   const pending = () => timers.filter(t => !t.cleared && !t.fired);
   const fire = predicate => {for (const t of pending()) if (predicate(t)) {t.fired = true; t.fn();}};

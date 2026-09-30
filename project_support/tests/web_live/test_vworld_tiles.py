@@ -32,7 +32,7 @@ def test_3d_tiles_preserve_textures_and_relay_only_relative_references():
         result = web.get(path)
         assert result.status_code == 200
         body = result.json()
-        assert body["root"]["content"]["uri"] == "/api/visualization/vworld/3d/Seoul/Jung-gu/$S_1_from_tileset.json?v=5"
+        assert body["root"]["content"]["uri"] == "/api/visualization/vworld/3d/Seoul/Jung-gu/$S_1_from_tileset.json?v=6"
         assert body["root"]["children"][0]["content"]["uri"].endswith("/Seoul/Jung-gu/B_0.b3dm?v=4")
         assert body["root"]["refine"] == "REPLACE", "LOD substitution must not become additive (z-fighting)"
         assert "private-key" not in result.text and "xdworld" not in result.text
@@ -113,7 +113,7 @@ def test_coverage_hint_uses_only_real_mesh_regions_and_preserves_source_metadata
     assert result["children"][0]["extras"]["aerodtCoverageRegion"] == actual
     assert "extras" not in result["children"][1] and "extras" not in result["children"][2]
     assert result["content"]["uri"].endswith("?v=4&texture=overview")
-    assert result["children"][1]["content"]["uri"].endswith("?v=5")
+    assert result["children"][1]["content"]["uri"].endswith("?v=6")
 
 
 @pytest.mark.parametrize("region", [None, [2.21, .65], [2.22, .65, 2.21, .66, 0, 100],
@@ -315,3 +315,95 @@ def test_coverage_metadata_refreshes_saved_json_without_discarding_saved_meshes(
         assert len(seen) == 1 and records.get(f"{TILE_METADATA_VERSION}:tileset.json:full") is not None
         await client.aclose()
     asyncio.run(run())
+
+
+def test_big_documents_are_split_into_parts_that_load_on_demand():
+    from communication.external.vworld import SPLIT_MIN_SUBTREE, split_tileset, _name_parts
+
+    def leaf(i):
+        return {"boundingVolume": {"region": [0, 0, .01, .01, 0, 10]}, "geometricError": 0, "content": {"uri": f"B_4_{i}.b3dm"}}
+    big = {"boundingVolume": {"region": [0, 0, .1, .1, 0, 10]}, "geometricError": 40, "content": {"uri": "B_0.b3dm"},
+           "children": [leaf(i) for i in range(SPLIT_MIN_SUBTREE)]}
+    small = {"boundingVolume": {"region": [0, 0, .1, .1, 0, 10]}, "geometricError": 40, "content": {"uri": "B_0_small.b3dm"},
+             "children": [leaf(900 + i) for i in range(3)]}
+    raw = {"asset": {"version": "0.0"}, "geometricError": 80,
+           "root": {"boundingVolume": {"region": [0, 0, 1, 1, 0, 10]}, "geometricError": 80, "refine": "ADD", "children": [big, small]}}
+    top, parts = split_tileset(raw)
+    assert split_tileset(raw)[1].keys() == parts.keys() == {1}, "numbered the same way every time"
+    cut = top["root"]["children"][0]
+    assert cut["content"]["uri"] == "B_0.b3dm", "the mesh stays where it was"
+    placeholder = cut["children"][0]
+    assert placeholder["geometricError"] == 40 and placeholder["boundingVolume"] == big["boundingVolume"]
+    assert placeholder["refine"] == "ADD", "the inherited refinement travels with the part"
+    assert len(parts[1]["root"]["children"]) == SPLIT_MIN_SUBTREE and parts[1]["root"]["refine"] == "ADD"
+    assert "content" not in parts[1]["root"], "a part root is an index, never a second copy of the mesh"
+    assert top["root"]["children"][1]["children"][0]["content"]["uri"] == "B_4_900.b3dm", "small subtrees stay inline"
+    assert raw["root"]["children"][0]["children"][0]["content"]["uri"] == "B_4_0.b3dm", "the source document is not modified"
+    named = _name_parts(top, "$S_1_from_tileset")
+    assert named["root"]["children"][0]["children"][0]["content"]["uri"] == "$S_1_from_tileset.aerodtpart1.json"
+
+
+def test_the_relay_serves_parts_from_the_document_it_already_split(tmp_path):
+    from communication.external.vworld import SPLIT_MIN_SUBTREE
+    leaves = [{"boundingVolume": {"region": [0, 0, .01, .01, 0, 10]}, "geometricError": 0, "content": {"uri": f"B_4_{i}.b3dm"}}
+              for i in range(SPLIT_MIN_SUBTREE)]
+    document = {"asset": {"version": "0.0"}, "geometricError": 80, "root": {
+        "boundingVolume": {"region": [0, 0, 1, 1, 0, 10]}, "geometricError": 80, "refine": "REPLACE", "children": [
+            {"boundingVolume": {"region": [0, 0, .1, .1, 0, 10]}, "geometricError": 40, "content": {"uri": "B_0.b3dm"}, "children": leaves}]}}
+    seen = []
+
+    def handle(request):
+        seen.append(request.url.path)
+        return httpx.Response(200, json=document)
+    client = VWorldClient(None, "", public_tiles_only=True, transport=httpx.MockTransport(handle))
+    with TestClient(app_with(client)) as web:
+        top = web.get("/api/visualization/vworld/3d/Seoul/$S_1_from_tileset.json").json()
+        reference = top["root"]["children"][0]["children"][0]["content"]["uri"]
+        assert reference == "/api/visualization/vworld/3d/Seoul/$S_1_from_tileset.aerodtpart1.json?v=6"
+        part = web.get(reference).json()
+        assert [child["content"]["uri"].split("?")[0].rsplit("/", 1)[1] for child in part["root"]["children"]][:2] == ["B_4_0.b3dm", "B_4_1.b3dm"]
+        assert part["root"]["geometricError"] >= 4096, "the part's index root never stops refinement"
+        assert all("aerodtCoverageRegion" in child["extras"] for child in part["root"]["children"]), "hybrid coverage still annotated"
+        assert web.get("/api/visualization/vworld/3d/Seoul/$S_1_from_tileset.aerodtpart9.json").status_code >= 400
+    assert seen == ["/TDServer/services/facility_LOD4/Seoul/$S_1_from_tileset.json"], "one download for the document and its parts"
+
+
+def test_every_part_is_saved_with_its_document_so_a_restart_reads_parts_from_disk(tmp_path):
+    from communication.external.vworld import SPLIT_MIN_SUBTREE, TILE_BC_URL_VERSIONS, relay_documents
+    from data.ingestion.vworld_tiles import VWorldTileRecords
+    leaves = [{"boundingVolume": {"region": [0, 0, .01, .01, 0, 10]}, "geometricError": 0, "content": {"uri": f"B_4_{i}.b3dm"}}
+              for i in range(SPLIT_MIN_SUBTREE)]
+    document = {"asset": {"version": "0.0"}, "geometricError": 80, "root": {
+        "boundingVolume": {"region": [0, 0, 1, 1, 0, 10]}, "geometricError": 80, "refine": "REPLACE", "children": [
+            {"boundingVolume": {"region": [0, 0, .1, .1, 0, 10]}, "geometricError": 40, "content": {"uri": "B_0.b3dm"}, "children": leaves}]}}
+    raw = json.dumps(document).encode()
+    records = VWorldTileRecords(tmp_path)
+    downloads = []
+
+    def upstream(request):
+        downloads.append(request.url.path)
+        return httpx.Response(200, content=raw)
+
+    async def first():
+        client = VWorldClient(None, "", public_tiles_only=True, tile_records=records, transport=httpx.MockTransport(upstream))
+        top = json.loads((await client.tiles3d("Seoul/tileset.json", codec="bc"))[0])
+        await client.aclose()
+        return top
+    top = asyncio.run(first())
+    part_uri = top["root"]["children"][0]["children"][0]["content"]["uri"]
+    assert part_uri == f"/api/visualization/vworld/3d/Seoul/tileset.aerodtpart1.json?v={TILE_BC_URL_VERSIONS['json']}&codec=bc"
+
+    def nothing(request):
+        raise AssertionError("a part saved with its document is never downloaded again")
+
+    async def after_restart():
+        client = VWorldClient(None, "", public_tiles_only=True, tile_records=records, transport=httpx.MockTransport(nothing))
+        part = json.loads((await client.tiles3d("Seoul/tileset.aerodtpart1.json", codec="bc"))[0])
+        await client.aclose()
+        return part
+    part = asyncio.run(after_restart())
+    assert len(part["root"]["children"]) == SPLIT_MIN_SUBTREE
+    assert downloads == ["/TDServer/services/facility_LOD4/Seoul/tileset.json"]
+    served = relay_documents(raw, "Seoul/tileset.json", "bc")
+    assert sorted(served) == ["Seoul/tileset.aerodtpart1.json", "Seoul/tileset.json"]
+    assert json.loads(gzip.decompress(served["Seoul/tileset.aerodtpart1.json"])) == part, "what the relay serves, byte for byte"

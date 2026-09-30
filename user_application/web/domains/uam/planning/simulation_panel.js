@@ -5,6 +5,7 @@
 // through callbacks; it keeps only the last fetched list and the server's form
 // options, never a copy of map or twin state.
 import {buildElement} from '../../../dom_builder.js';
+import {VertiportHeightEditor} from './vertiport_height_editor.js?v=20260930-env-editor-4';
 
 export const FATO_ROLES = [['takeoff', '이륙'], ['landing', '착륙'], ['both', '이착륙']];
 // Which edge of the deck a FATO stands off, in the vertiport's own frame: the
@@ -29,7 +30,11 @@ export function presetFor(sides) {
 }
 export const CATEGORIES = [['aircraft', '항공기'], ['satellite', '위성'], ['uam', 'UAM']];
 export const UAM_TABS = [['vertiports', '버티포트'], ['routes', '항로'], ['plans', '비행 계획']];
-const PLANS_HINT = '비행 계획은 항로 위에 출발·도착 버티포트와 시각을 얹는 다음 단계입니다. 먼저 항로 탭에서 지점과 구간을 만드세요.';
+const PLANS_HINT = '비행 계획 도구가 준비되지 않았습니다. Env Setting에서 버티포트와 항로를 먼저 확인해 주세요.';
+const SIMULATION_FLOWS = [
+  ['single', '단일 비행'],
+  ['multi', '다중 비행'],
+];
 const ROLE_LABEL = Object.fromEntries(FATO_ROLES);
 const LIMITS = {gates: [1, 20], fatos: [1, 8], vehicle_d_m: [4, 30], platform_height_m: [0, 60], group: [1, 40]};
 const PREVIEW_NAME = '새 버티포트';
@@ -94,7 +99,7 @@ export function definitionFromForm(values = {}, options = FALLBACK_OPTIONS) {
   const vehicleClass = classes.some(c => c.id === values.vehicle_class) ? values.vehicle_class : (options.defaults?.vehicle_class ?? 'medium');
   const custom = classes.find(c => c.id === vehicleClass)?.d_m == null;
   const vehicleD = custom ? number('vehicle_d_m', '기체 D값', limits.vehicle_d_m) : undefined;
-  const platformHeight = number('platform_height_m', '판 높이', limits.platform_height_m, {required: false, fallback: options.defaults?.platform_height_m ?? 1});
+  const platformHeight = number('platform_height_m', '데크 높이', limits.platform_height_m, {required: false, fallback: options.defaults?.platform_height_m ?? 1});
   const references = (options.ground_references ?? FALLBACK_OPTIONS.ground_references).map(r => r.id);
   const groundReference = references.includes(values.ground_reference) ? values.ground_reference : (options.defaults?.ground_reference ?? 'highest');
   const altitude = groundReference === 'manual' ? number('altitude_m', '기준 고도', [-500, 10000]) : undefined;
@@ -127,7 +132,7 @@ export function describeDimensions(layout) {
   if (!d) return '';
   const metres = v => `${Math.round(v * 10) / 10}`;
   const parts = [`FATO Ø${metres(2 * d.fato_radius_m)} m`, `게이트 Ø${metres(2 * d.gate_radius_m)} m`, `유도로 폭 ${metres(d.taxiway_width_m)} m`];
-  if (size) parts.push(`판 ${metres(size[0])} × ${metres(size[1])} m`);
+  if (size) parts.push(`데크 ${metres(size[0])} × ${metres(size[1])} m`);
   return parts.join(' · ');
 }
 
@@ -149,13 +154,15 @@ export class SimulationPanel {
     onFollow = () => {}, onFollowMove = () => {}, onEditing = () => {}, rotateLayout = null,
     drawThumbnail = null, pickLocation = null, cancelPick = () => {}, document = globalThis.document,
     placeMenu = null, resumePick = () => {}, commitPick = () => {}, routePanel = null, planPanel = null,
-    card = null, domainOnly = null, onVertiportEditor = () => {}, screenOf = () => null,
+    card = null, domainOnly = null, environmentOnly = false, onVertiportEditor = () => {}, onFlowChange = () => {}, screenOf = () => null,
     setTimer = globalThis.setTimeout?.bind(globalThis), clearTimer = globalThis.clearTimeout?.bind(globalThis)}) {
-    Object.assign(this, {api, notify, onShow, onPreview, onFocus, onFollow, onFollowMove, onEditing, rotateLayout, drawThumbnail, pickLocation, cancelPick, document, placeMenu, resumePick, commitPick, routePanel, planPanel, card, onVertiportEditor, screenOf, setTimer, clearTimer});
+    Object.assign(this, {api, notify, onShow, onPreview, onFocus, onFollow, onFollowMove, onEditing, rotateLayout, drawThumbnail, pickLocation, cancelPick, document, placeMenu, resumePick, commitPick, routePanel, planPanel, card, onVertiportEditor, onFlowChange, screenOf, setTimer, clearTimer});
     // The last layout the server produced and the definition it answers, so a
     // heading edit can turn it locally before the server confirms.
-    this.domainOnly=domainOnly;this.lastPreview = null;
-    this.records = []; this.editingId = null; this.category = 'uam'; this.tab = 'vertiports'; this.previewTimer = null; this.body = null;
+    this.domainOnly=domainOnly;this.environmentOnly=environmentOnly;this.lastPreview = null;
+    this.records = []; this.editingId = null; this.category = 'uam';
+    this.tab = environmentOnly ? 'vertiports' : 'plans'; this.flow = environmentOnly ? 'network' : 'single';
+    this.vertiportDraft = null; this.previewTimer = null; this.body = null;
     this.options = FALLBACK_OPTIONS; this.optionsLoaded = false; this.picking = false; this.ready = Promise.resolve();
     // Design edits preview after a short pause; only the newest answer is shown.
     this.previewDelayMs = 60; this.previewSequence = 0;
@@ -179,6 +186,11 @@ export class SimulationPanel {
   // Whatever the current tab holds on the map is let go before another tab,
   // category or section takes the panel: an armed placement, route editing.
   leave() {
+    if (this.tab === 'vertiports' && this.form_ && this.body?.querySelector?.('#vertiport-form') === this.form_) {
+      this.vertiportDraft = {values: this.values(), editingId: this.editingId};
+    }
+    if (this.previewTimer !== null) this.clearTimer?.(this.previewTimer);
+    this.previewTimer = null; this.previewSequence += 1;
     this.editWatching=false;this.editGeneration=(this.editGeneration??0)+1;
     this.clearTimer?.(this.editPoll);this.editPoll=null;this.heightSequence=(this.heightSequence??0)+1;this.api.heightPreview?.(null,null);
     if (this.picking) this.cancelPick();
@@ -187,6 +199,9 @@ export class SimulationPanel {
     this.card?.close({silent: true});
     if (this.toolsMode === 'edit') this.closeTools();
     this.onVertiportEditor(null);
+    this.onPreview(null);
+    this.onEditing(null);
+    this.body = null;
   }
   // Escape closes the card this tab opened on the map, then whatever the route
   // tab has open. False when there was nothing to close.
@@ -197,12 +212,12 @@ export class SimulationPanel {
     if (this.toolsMode === 'edit') {this.closeTools(); return true;}
     return this.routeEscape();
   }
-  // The map answers to this tab while it is on screen: clicking or right
-  // clicking a saved vertiport opens its card where the pointer is.
+  // Left click selects the full editor's target; only right click opens the
+  // compact tools beside the pointer.
   armMap() {
     const active = this.category === 'uam' && this.tab === 'vertiports';
     this.onVertiportEditor(active
-      ? {onSelect: hit => this.openVertiportCard(hit),
+      ? {onSelect: hit => this.selectVertiport(hit),
          onContextMenu: hit => this.openVertiportTools(this.records.find(item => item.id === hit?.id), hit?.screen)}
       : null);
   }
@@ -219,18 +234,18 @@ export class SimulationPanel {
     };
     return button;
   }
-  // A click on a saved vertiport opens the tools on it straight away, with a
-  // look at it and its removal in the same card. There used to be a card in
-  // between whose only real button was 편집, which made placing a vertiport
-  // and adjusting one feel like two different features.
-  openVertiportCard({id, screen} = {}) {
+  selectVertiport({id} = {}) {
     const record = this.records.find(item => item.id === id);
     if (!record) return;
-    this.openVertiportTools(record, screen);
+    this.edit(record);
   }
   // What else the tools offer on a saved vertiport: seeing it, and removing it.
   vertiportActions(record) {
     return [
+      this.el('button', {type: 'button', text: '전체 편집', onclick: () => {
+        this.closeTools(); this.body?.querySelector('#vertiport-form-title')?.scrollIntoView?.({block: 'start'});
+        this.portChoice?.focus?.();
+      }}),
       this.el('button', {type: 'button', class: 'place-look', text: '보기', onclick: () => this.onFocus(record)}),
       this.dangerButton(async () => {this.closeTools(); this.reset(); await this.remove(record);}),
     ];
@@ -244,37 +259,66 @@ export class SimulationPanel {
       if (options?.patterns?.length && options?.vehicle_classes?.length) {this.options = {...FALLBACK_OPTIONS, ...options}; this.optionsLoaded = true;}
     } catch {/* the fallback options stay in force */}
   }
+  // Switching editors never loads a shared plan or starts the simulator.
+  selectFlow(id) {
+    if (this.environmentOnly) return false;
+    if (!SIMULATION_FLOWS.some(([flow]) => flow === id)) return false;
+    if (id === this.flow) return true;
+    const body = this.body;
+    if (body) this.leave();
+    this.flow = id;
+    this.tab = 'plans';
+    this.onFlowChange(id);
+    if (body) this.render(body);
+    return true;
+  }
   render(body) {
     this.body = body;
     body.textContent = '';
+    body.dataset.simulationFlow = 'detail';
     // The map answers to whichever tab is now on screen.
     this.armMap();
-    const categories = this.el('div', {class: 'sim-categories', role: 'group', 'aria-label': '시뮬레이션 분류'});
-    for (const [id, label] of CATEGORIES.filter(([id])=>!this.domainOnly||id===this.domainOnly)) {
-      categories.append(this.el('button', {type: 'button', class: 'sim-category', id: `sim-category-${id}`,
-        'aria-pressed': String(this.category === id), onclick: () => {this.leave(); this.category = id; this.render(body);}}, label));
+    if (!this.domainOnly) {
+      const categories = this.el('div', {class: 'sim-categories', role: 'group', 'aria-label': '시뮬레이션 분류'});
+      for (const [id, label] of CATEGORIES) {
+        categories.append(this.el('button', {type: 'button', class: 'sim-category', id: `sim-category-${id}`,
+          'aria-pressed': String(this.category === id), onclick: () => {this.leave(); this.category = id; this.render(body);}}, label));
+      }
+      body.append(categories);
     }
-    body.append(categories);
     if (this.category !== 'uam') {
       const label = CATEGORIES.find(([id]) => id === this.category)?.[1] ?? this.category;
-      body.append(this.el('p', {class: 'sim-empty', text: `${label} 시뮬레이션 도구는 준비 중입니다. 지금은 UAM 분류에서 버티포트를 만들 수 있습니다.`}));
+      body.append(this.el('p', {class: 'sim-empty', text: `${label} 시뮬레이션 도구는 준비 중입니다. UAM에서 운항 계획을 선택할 수 있습니다.`}));
       this.ready = Promise.resolve();
       return;
     }
-    const tabs = this.el('div', {class: 'sim-tabs', role: 'tablist'});
-    for (const [id, label] of UAM_TABS) {
-      tabs.append(this.el('button', {type: 'button', class: 'sim-tab', role: 'tab', id: `sim-tab-${id}`,
-        'aria-selected': String(this.tab === id), onclick: () => {if (this.tab === id) return; this.leave(); this.tab = id; this.render(body);}}, label));
+    const title = {single: '단일 비행', multi: '다중 비행', network: 'Env Setting'}[this.flow]
+      ?? '운항 계획';
+    const detail = this.el('section', {class: 'sim-flow-detail', 'aria-label': title});
+    if (!this.environmentOnly) {
+      const choices = this.el('div', {class: 'sim-purpose-tabs', role: 'group', 'aria-label': 'Simulation 작업 선택'});
+      for (const [id, label] of SIMULATION_FLOWS) choices.append(this.el('button', {
+        type: 'button', class: 'sim-purpose-tab', id: `sim-flow-${id}`,
+        'aria-pressed': String(this.flow === id), text: label, onclick: () => this.selectFlow(id)}));
+      body.append(choices);
     }
-    body.append(tabs);
+    body.append(detail);
+    if (this.tab !== 'plans') {
+      const tabs = this.el('div', {class: 'sim-tabs', role: 'tablist', 'aria-label': '시설·항로 편집'});
+      for (const [id, label] of UAM_TABS.filter(([id]) => id !== 'plans')) {
+        tabs.append(this.el('button', {type: 'button', class: 'sim-tab', role: 'tab', id: `sim-tab-${id}`,
+          'aria-selected': String(this.tab === id), onclick: () => {if (this.tab === id) return; this.leave(); this.tab = id; this.render(body);}}, label));
+      }
+      detail.append(tabs);
+    }
     if (this.tab === 'routes') {
       if (!this.routePanel) {
-        body.append(this.el('p', {class: 'sim-empty', text: '항로 편집기가 준비되지 않았습니다.'}));
+        detail.append(this.el('p', {class: 'sim-empty', text: '항로 편집기가 준비되지 않았습니다.'}));
         this.ready = Promise.resolve();
         return;
       }
       const slot = this.el('div', {id: 'route-slot'});
-      body.append(slot);
+      detail.append(slot);
       this.routePanel.render(slot);
       this.routePanel.activate();
       this.ready = this.routePanel.ready;
@@ -282,31 +326,52 @@ export class SimulationPanel {
     }
     if (this.tab === 'plans') {
       if (!this.planPanel) {
-        body.append(this.el('p', {class: 'sim-empty', id: 'plans-hint', text: PLANS_HINT}));
+        detail.append(this.el('p', {class: 'sim-empty', id: 'plans-hint', text: PLANS_HINT}));
         this.ready = Promise.resolve();
         return;
       }
       const slot = this.el('div', {id: 'plan-slot'});
-      body.append(slot);
+      detail.append(slot);
+      this.planPanel.setPurpose?.(this.flow);
       this.ready = this.planPanel.render(slot);
       return;
     }
     // The form is what this tab is for, so it comes first; the saved list is a
     // summary under it that opens when the operator asks for it.
-    body.append(this.el('h3', {class: 'sim-heading', id: 'vertiport-form-title', text: '새 버티포트'}));
+    this.portChoice = this.el('select', {'aria-label': '편집할 버티포트', onchange: () => {
+      const record = this.records.find(item => item.id === this.portChoice.value);
+      if (record) this.edit(record); else this.reset();
+    }});
+    this.identityName = this.el('strong', {class: 'vp-editor-name', text: '새 버티포트'});
+    this.identityState = this.el('span', {class: 'vp-editor-state', text: '새로 만들기'});
+    this.locateSelected = this.el('button', {type: 'button', text: '지도에서 보기', hidden: '', onclick: () => {
+      const record = this.records.find(item => item.id === this.editingId); if (record) this.onFocus(record);
+    }});
+    detail.append(this.el('div', {class: 'vp-editor-header', id: 'vertiport-form-title'},
+      this.el('div', {class: 'vp-editor-identity'}, this.el('div', {}, this.identityState, this.identityName), this.locateSelected),
+      this.portChoice));
     const formSlot = this.el('div', {id: 'vertiport-form-slot'});
-    body.append(formSlot);
+    detail.append(formSlot);
     this.listToggle = this.el('button', {type: 'button', class: 'sim-heading sim-toggle', id: 'vertiport-list-toggle',
       'aria-expanded': String(this.listOpen), 'aria-controls': 'vertiport-list',
       onclick: () => {this.listOpen = !this.listOpen; this.renderList();}});
     this.list = this.el('ul', {class: 'sim-list', id: 'vertiport-list'});
-    body.append(this.listToggle, this.list);
+    detail.append(this.listToggle, this.list);
     this.renderList();
     // Options first so the form offers the server's patterns and classes; once
     // they are known the form appears at once, so re-rendering never flickers.
     const mount = () => {
       if (this.body !== body) return;
       formSlot.textContent = ''; formSlot.append(this.form());
+      if (this.vertiportDraft) {
+        this.fill(this.vertiportDraft.values);
+        this.editingId = this.vertiportDraft.editingId;
+        this.cancel.hidden = !this.editingId;
+        if (this.editingId) {
+          this.onEditing(this.editingId);
+          this.syncEditor();
+        }
+      }
       this.editWatching=true;this.editGeneration=(this.editGeneration??0)+1;void this.pollEditState();
       // Coming back to the tab, the shape that was last worked out is drawn at
       // once, so the frame is never empty while the server answers again.
@@ -318,6 +383,11 @@ export class SimulationPanel {
     this.ready = needsOptions ? this.loadOptions().then(mount) : Promise.resolve(mount());
   }
   renderList() {
+    if (this.portChoice) {
+      this.portChoice.replaceChildren(this.el('option', {value: '', text: '＋ 새 버티포트'}),
+        ...this.records.map(record => this.el('option', {value: record.id, text: record.name})));
+      this.portChoice.value = this.editingId ?? '';
+    }
     if (!this.list) return;
     if (this.listToggle) {
       this.listToggle.textContent = `생성된 버티포트 ${this.records.length}`;
@@ -412,11 +482,12 @@ export class SimulationPanel {
       if (manual) altitudeInput.removeAttribute('disabled'); else altitudeInput.setAttribute('disabled', '');
       if (manual && altitudeInput.value === '' && this.ground) altitudeInput.value = String(Math.round(this.ground.max * 10) / 10);
     };
-    form.append(group('기체와 판',
-      row(select('설계 기체', 'vehicle_class', classes, defaults.vehicle_class, applyClass), sizeField),
-      row(field('판 높이 (m)', 'platform_height_m', {type: 'number', step: '0.1', min: String(LIMITS.platform_height_m[0]), max: String(LIMITS.platform_height_m[1]), value: String(defaults.platform_height_m)}),
-        select('판 기준', 'ground_reference', options.ground_references ?? FALLBACK_OPTIONS.ground_references, defaults.ground_reference ?? 'highest', applyReference)),
-      row(altitudeField)));
+    form.append(group('설계 기체', row(select('설계 기체', 'vehicle_class', classes, defaults.vehicle_class, applyClass), sizeField)));
+    this.heights = new VertiportHeightEditor({document: this.document, values: {platform_height_m: defaults.platform_height_m}, limits: options.limits,
+      onChange: () => this.schedulePreview(this.toolPreviewDelayMs)});
+    form.append(group('데크와 이착륙 높이', this.heights.root,
+      this.el('details', {class: 'vp-ground-settings'}, this.el('summary', {text: '기준 지면 설정'}),
+        row(select('기준 지면', 'ground_reference', options.ground_references ?? FALLBACK_OPTIONS.ground_references, defaults.ground_reference ?? 'highest', applyReference), altitudeField))));
 
     this.fatoBox = this.el('div', {class: 'sim-fatos', id: 'fato-roles'});
     // Where the FATOs stand, in one choice; the rows below hold each one's own.
@@ -426,9 +497,6 @@ export class SimulationPanel {
       this.el('label', {class: 'sim-fato-preset'}, this.el('span', {text: 'FATO 배치'}), this.fatoPreset), this.fatoBox));
     form.querySelector('[name=fato_count]').oninput = () => {this.syncFatoRoles(); this.schedulePreview();};
 
-    form.append(group('이착륙 높이 (패드 상면 기준)',
-      row(field('이륙 상승 높이 (m)', 'takeoff_height_m', {type:'number',min:'1',max:'300',step:'1',value:'30'}),
-          field('착륙 진입 높이 (m)', 'landing_height_m', {type:'number',min:'1',max:'300',step:'1',value:'30'}))));
     this.editNotice=this.el('p',{class:'sim-error',role:'status'});
     this.heightReport=this.el('p',{class:'route-note',role:'status',text:'높이 변경 시 연결 경로의 건물 충돌을 검사합니다. 저장 후 다음 계획 생성에 반영됩니다.'});
     form.append(this.editNotice,this.heightReport);
@@ -528,18 +596,21 @@ export class SimulationPanel {
   }
   edit(record) {
     if (!this.form_) return;
+    // Re-picking the preview must keep unsaved slider changes.
+    if (this.editingId === record.id) {this.syncEditor(); return;}
+    this.closeTools(); this.ground = null; this.onPreview(null);
     this.editingId = record.id; this.fill(record); this.cancel.hidden = false;
     // What is on the map now is the old shape; it goes faint so the preview of
     // the edit is the one that reads solid.
     this.onEditing(record.id);
-    this.body.querySelector('#vertiport-form-title').textContent = `버티포트 편집 · ${record.name}`;
     this.schedulePreview(0);
   }
   reset() {
+    this.closeTools();
+    this.vertiportDraft = null;
     this.heightSequence=(this.heightSequence??0)+1;this.api.heightPreview?.(null,null);
     this.editingId = null; this.lastPreview = null; this.form_.reset(); this.cancel.hidden = true; this.error.textContent = '';
     this.onEditing(null);
-    this.body.querySelector('#vertiport-form-title').textContent = '새 버티포트';
     this.form_.querySelector('[name=vehicle_class]').onchange?.();
     this.form_.querySelector('[name=ground_reference]').onchange?.();
     this.ground = null; this.dimensionText = '';
@@ -557,8 +628,7 @@ export class SimulationPanel {
   // The measured ground, repeated on the parked tools so the deck height is
   // raised against a reading rather than a guess.
   showGround() {
-    if (!this.placeMenu?.isOpen || !this.ground || !Number.isFinite(this.ground.min)) return;
-    this.placeMenu.setNote(`지면 ${this.ground.min.toFixed(1)}~${this.ground.max.toFixed(1)} m · 상면 ${this.ground.top.toFixed(1)} m`);
+    this.syncEditor();
   }
   showDimensions() {
     if (!this.dimensions) return;
@@ -613,7 +683,7 @@ export class SimulationPanel {
     const count = this.form_.querySelector('[name=fato_count]')?.value;
     this.placeMenu.open({screen, values: {...this.values(), fato_count: count}, options: this.options,
       limits: {...LIMITS, ...(this.options.limits ?? {})}});
-    this.showGround();
+    this.syncEditor(); this.showGround();
   }
   closeTools() {this.placeMenu?.close(); this.toolsMode = null;}
   // The same tools on a vertiport that is already there: the record goes into
@@ -633,13 +703,14 @@ export class SimulationPanel {
     const count = this.form_.querySelector('[name=fato_count]')?.value;
     this.placeMenu.open({screen: screen ?? this.screenFor(record), values: {...this.values(), fato_count: count},
       options: this.options, limits: {...LIMITS, ...(this.options.limits ?? {})},
-      title: `수정 · ${record.name}`, confirmLabel: '저장', dismissLabel: '취소',
-      note: `${describeVertiport(record)} · 바꾸면 지도에 바로 보이고, 저장해야 남습니다 · Esc 닫기`,
+      title: `수정 · ${record.name}`, confirmLabel: '저장', dismissLabel: '닫기',
+      note: '저장 전에는 미리보기입니다.',
       actions: this.vertiportActions(record),
       onConfirm: () => {this.closeTools(); void this.save();},
-      onDismiss: () => {this.closeTools(); this.reset();},
+      // Closing this view keeps Env Setting, its selection and its draft alive.
+      onDismiss: () => this.closeTools(),
       onRelocate: typeof this.pickLocation === 'function' ? () => void this.relocateVertiport(record) : null});
-    this.showGround();
+    this.syncEditor(); this.showGround();
   }
   // Pick the vertiport up: the map goes back to following the cursor, and when
   // a place is chosen the tools come back there so it can be saved.
@@ -665,7 +736,8 @@ export class SimulationPanel {
     const input = this.form_?.querySelector(`[name=${name}]`);
     if (!input) return;
     input.value = String(value);
-    if (name === 'fato_count') this.syncFatoRoles();
+    if (name === 'fato_count' || name === 'pattern') this.syncFatoRoles();
+    this.syncEditor();
     // A turn is a rigid transform of the last answer, applied on the spot; the
     // server would only say the same and the map would rebuild the same deck
     // again. Only the building check has to look at the turned deck.
@@ -743,9 +815,20 @@ export class SimulationPanel {
   // deck that is no longer there.
   dropHeightConflicts() {this.heightSequence=(this.heightSequence??0)+1;this.api.heightConflicts?.({});}
   schedulePreview(delay = this.previewDelayMs) {
+    this.syncEditor();
     this.dropHeightConflicts();
     if (this.previewTimer !== null) this.clearTimer?.(this.previewTimer);
     this.previewTimer = this.setTimer?.(() => {this.previewTimer = null; void this.preview();}, delay) ?? null;
+  }
+  syncEditor() {
+    if (!this.form_ || !this.fatoBox) return;
+    const values = this.values();
+    if (this.identityName) this.identityName.textContent = this.editingId ? (values.name || '이름 없음') : (values.name || '새 버티포트');
+    if (this.identityState) this.identityState.textContent = this.editingId ? '선택한 버티포트 · 편집 중' : '새로 만들기';
+    if (this.portChoice) this.portChoice.value = this.editingId ?? '';
+    if (this.locateSelected) this.locateSelected.hidden = !this.editingId;
+    this.heights?.sync(values, this.ground);
+    this.placeMenu?.sync?.({...values, fato_count: values.fatos.length}, this.ground, Boolean(this.editLocked));
   }
   async preview() {
     const following = this.picking && this.followPose ? this.followPose : null;
@@ -781,6 +864,7 @@ export class SimulationPanel {
     if(this.editNotice)this.editNotice.textContent=state.message??'';
     for(const field of this.form_?.querySelectorAll('fieldset')??[])field.disabled=this.editLocked;
     const save=this.form_?.querySelector('#vertiport-save');if(save)save.disabled=this.editLocked;
+    this.syncEditor();
     if(this.editLocked){this.api.heightPreview?.(null,null);this.heightSequence=(this.heightSequence??0)+1;}
     return state;
   }

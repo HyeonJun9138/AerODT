@@ -5,7 +5,7 @@ const KEY = 'aerodt.map-display.v1';
 const FIELDS = {
   terrain: ['enabled', 'provider'],
   imagery: ['provider'],
-  buildings: ['enabled', 'provider', 'quality', 'distance', 'opacity', 'tint', 'brightness'],
+  buildings: ['enabled', 'provider', 'quality', 'distance', 'opacity', 'tint', 'brightness', 'vworld_height_offset'],
   clouds: ['enabled', 'product', 'opacity', 'refresh_seconds'],
 };
 const TOGGLES = new Set(['sunlight', 'place-names']);

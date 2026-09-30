@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AERODT — Live Twin</title><link rel="stylesheet" href="/static/styles.css?v=20260917-external">
+<title>AERODT — Live Twin</title><link rel="stylesheet" href="/static/styles.css?v=20260930-place-align-2">
 <link rel="preconnect" href="https://cesium.com">
 <link rel="preconnect" href="https://services.arcgisonline.com" crossorigin>
 <link rel="preload" as="script" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Cesium.js">
@@ -17,7 +17,8 @@
 <link rel="stylesheet" href="/static/physical_uam.css?v=20260911-list-scroll-v2">
 <link rel="stylesheet" href="/static/sensor_calibration.css?v=20260913-known-bias">
 <link rel="stylesheet" href="/static/cockpit_panel.css?v=20260921-repeat-flight">
-<link rel="stylesheet" href="/static/window_workspace.css?v=20260917-bottom-dock-v2">
+<link rel="stylesheet" href="/static/window_workspace.css?v=20260929-uam-gui-repair-1">
+<link rel="stylesheet" href="/static/main_workspace.css?v=20260930-env-editor-4">
 <link rel="stylesheet" href="/static/selection_windows.css?v=20260916-actions">
 <link rel="stylesheet" href="/static/aircraft_dashboard.css?v=20260917-mfd-focus-idle">
 <link rel="stylesheet" href="/static/settings_windows.css?v=20260914-multi">
@@ -35,6 +36,7 @@
   <ul class="rail-nav">
     <li><button id="mode-live" class="rail-button" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="6.4"/><path d="M12 5.6c1.9 2 1.9 10.8 0 12.8m0-12.8c-1.9 2-1.9 10.8 0 12.8M5.8 10h12.4M5.8 14h12.4"/><ellipse cx="12" cy="12" rx="10.3" ry="4.1" transform="rotate(-27 12 12)" opacity=".75"/></svg><span>Live Twinning</span></button></li>
     <li><button id="mode-simulation" class="rail-button" title="Simulation"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3.6" y="4.6" width="16.8" height="14.8" rx="3.2"/><path d="M10.3 9.2 15.2 12l-4.9 2.8z" fill="currentColor" stroke-width="1.2"/></svg><span>Simulation</span></button></li>
+    <li data-domain-only="uam" hidden><button id="mode-environment" class="rail-button" title="Env Setting"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 18.5h17M4.5 15l4-5 3 2 4-6 4 4"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="15.5" cy="6" r="1.2"/></svg><span>Env Setting</span></button></li>
     <li><button id="mode-library" class="rail-button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 5.2h3.1v13.6H4.6zM9.9 5.2H13v13.6H9.9z"/><path d="m15.4 6 3 .8-3.1 12-3-.8z"/></svg><span>Library</span></button></li>
     <li><button id="mode-stakeholders" class="rail-button" title="이해관계자별 화면"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.2" r="3"/><path d="M3.6 19.2c.4-3.4 2.6-5.3 5.4-5.3s5 1.9 5.4 5.3"/><circle cx="16.6" cy="9.4" r="2.4"/><path d="M15.4 13.6c2.7 0 4.6 1.6 5 4.6"/></svg><span>Stakeholders</span></button></li>
     <li><button id="mode-prediction" class="rail-button" aria-expanded="false" aria-label="Prediction"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18M4 14l4-3 4 2"/><path d="m12 13 4-5 4-3" stroke-dasharray="2 3"/><circle cx="8" cy="11" r="2"/><path d="M17 4h4v4"/></svg><span>Prediction</span></button></li>
@@ -172,7 +174,7 @@
 })();
 </script>
 <script type="module" id="app-bootstrap">
-// A failed module download happens before app.js?v=20260921-domain-fade can install its own handler.
+// A failed module download happens before app.js can install its own handler.
 // Keep the already painted loader useful even when its dependency graph fails.
 // A stalled response is different from a failed response: offer retry without
 // declaring failure, so a late successful download can still finish normally.
@@ -183,7 +185,7 @@ const moduleTimer=setTimeout(()=>{
   if(status)status.textContent='연결이 평소보다 오래 걸리고 있습니다. 기다리거나 다시 시도해 주세요.';
   if(retry){retry.hidden=false;retry.onclick=()=>location.reload();}
 },30000);
-import('/static/app.js?v=20260921-domain-fade').then(()=>clearTimeout(moduleTimer),error=>{
+import('/static/app.js?v=20260930-place-actions-1').then(()=>clearTimeout(moduleTimer),error=>{
   clearTimeout(moduleTimer);
   console.error('AeroDT startup failed',error);
   const root=document.getElementById('loading'),status=document.getElementById('loading-step'),retry=document.getElementById('retry');

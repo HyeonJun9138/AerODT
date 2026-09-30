@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fetchTilesOffThread, VWORLD_TILE_PATH} from '../../../../digital_twin/visualization/web/offthread_tile_fetch.js';
+
+// Cesium's side of the contract: Resource._Implementations.loadWithXhr(url,
+// responseType, method, data, headers, deferred, overrideMimeType) settles the
+// deferred and returns something with abort(); RequestErrorEvent carries the
+// status, response and header text of a failed request.
+function cesium() {
+  const xhr = [];
+  class RequestErrorEvent {constructor(statusCode, response, responseHeaders) {Object.assign(this, {statusCode, response, responseHeaders});}}
+  const _Implementations = {
+    loadWithXhr(url, responseType, method, data, headers, deferred) {
+      const request = {url, responseType, deferred, aborted: false, abort() {this.aborted = true;}};
+      xhr.push(request);
+      return request;
+    },
+  };
+  return {C: {Resource: {_Implementations}, RequestErrorEvent}, xhr};
+}
+// A worker stand-in: records what it is sent and answers when told to.
+function fakeWorker() {
+  const worker = {sent: [], postMessage(message) {this.sent.push(message);}};
+  worker.reply = data => worker.onmessage({data});
+  return worker;
+}
+const deferred = () => {
+  const d = {settled: null};
+  d.resolve = value => {d.settled ??= {value};};
+  d.reject = error => {d.settled ??= {error};};
+  return d;
+};
+const TILE = `${VWORLD_TILE_PATH}Seoul/Jung-gu/tileset.json?v=8&codec=bc`;
+
+test('V-World tile GETs go to the worker and settle as XHR would; everything else keeps XHR', () => {
+  const {C, xhr} = cesium(), worker = fakeWorker();
+  const handle = fetchTilesOffThread(C, {createWorker: () => worker, base: 'http://map.test/app'});
+  assert.ok(handle); assert.equal(fetchTilesOffThread(C, {createWorker: () => {throw new Error('twice');}}), handle, 'installed once');
+  const load = C.Resource._Implementations.loadWithXhr;
+  const body = new ArrayBuffer(8), a = deferred(), b = deferred(), c = deferred(), d = deferred(), e = deferred();
+  load(TILE, 'text', 'GET', undefined, {Accept: 'application/json'}, a);
+  load(`${VWORLD_TILE_PATH}Seoul/Jung-gu/x.b3dm`, 'arraybuffer', undefined, undefined, undefined, b);
+  load(`${VWORLD_TILE_PATH}a.b3dm`, 'arraybuffer', 'GET', undefined, undefined, c);
+  load(`${VWORLD_TILE_PATH}b.b3dm`, 'arraybuffer', 'GET', undefined, undefined, d);
+  load('/imagery/1/2/3.jpg', 'blob', 'GET', undefined, undefined, e);         // not a V-World 3D path
+  load(`${VWORLD_TILE_PATH}c.json`, 'json', 'GET', undefined, undefined, deferred()); // a response type left to XHR
+  load(`${VWORLD_TILE_PATH}d.json`, 'text', 'POST', '{}', undefined, deferred());      // not a plain GET
+  assert.equal(worker.sent.length, 4);
+  assert.equal(xhr.length, 3);
+  assert.deepEqual(worker.sent[0], {id: 1, url: `http://map.test${TILE}`, responseType: 'text', headers: {Accept: 'application/json'}});
+  worker.reply({id: 1, status: 200, body: '{"root":{}}', timing: {name: `http://map.test${TILE}`, duration: 12}});
+  worker.reply({id: 2, status: 200, body});
+  worker.reply({id: 3, status: 404, error: true, body: new ArrayBuffer(0), headers: 'content-type: text/plain\r\n'});
+  worker.reply({id: 4, error: true, network: true});
+  assert.deepEqual(a.settled, {value: '{"root":{}}'});
+  assert.equal(b.settled.value, body, 'the transferred body itself');
+  assert.equal(c.settled.error.statusCode, 404);
+  assert.equal(c.settled.error.responseHeaders, 'content-type: text/plain\r\n');
+  assert.ok(d.settled.error instanceof C.RequestErrorEvent && d.settled.error.statusCode === undefined, 'a network failure, as XHR onerror reports it');
+  assert.equal(e.settled, null, 'the XHR request is untouched');
+  assert.deepEqual(handle.timings().map(t => t.duration), [12]);
+  assert.equal(handle.stats().done, 4);
+});
+
+test('a cancelled request stops in the worker and its late answer is ignored', () => {
+  const {C} = cesium(), worker = fakeWorker();
+  fetchTilesOffThread(C, {createWorker: () => worker, base: 'http://map.test/'});
+  const a = deferred();
+  const request = C.Resource._Implementations.loadWithXhr(`${VWORLD_TILE_PATH}x.b3dm`, 'arraybuffer', 'GET', undefined, undefined, a);
+  request.abort();
+  assert.deepEqual(worker.sent.at(-1), {id: 1, abort: true});
+  worker.reply({id: 1, status: 200, body: new ArrayBuffer(4)});
+  assert.equal(a.settled, null, 'the scheduler, not the transport, settles a cancelled request');
+});
+
+test('a failed worker hands waiting and later requests to XHR', () => {
+  const {C, xhr} = cesium(), worker = fakeWorker();
+  const handle = fetchTilesOffThread(C, {createWorker: () => worker, base: 'http://map.test/'});
+  const a = deferred(), b = deferred();
+  const first = C.Resource._Implementations.loadWithXhr(`${VWORLD_TILE_PATH}x.b3dm`, 'arraybuffer', 'GET', undefined, undefined, a);
+  worker.onerror(new Error('worker died'));
+  assert.equal(xhr.length, 1, 'the waiting request went to XHR');
+  xhr[0].deferred.resolve('from xhr');
+  assert.deepEqual(a.settled, {value: 'from xhr'});
+  C.Resource._Implementations.loadWithXhr(`${VWORLD_TILE_PATH}y.b3dm`, 'arraybuffer', 'GET', undefined, undefined, b);
+  assert.equal(xhr.length, 2, 'later requests use XHR');
+  assert.equal(handle.stats().pending, 0);
+  first.abort();
+  assert.equal(xhr[0].aborted, false, 'a settled request is not aborted');
+});
+
+test('release returns loadWithXhr to Cesium', () => {
+  const {C} = cesium(), original = C.Resource._Implementations.loadWithXhr;
+  const handle = fetchTilesOffThread(C, {createWorker: () => fakeWorker(), base: 'http://map.test/'});
+  handle.release();
+  assert.equal(C.Resource._Implementations.loadWithXhr, original);
+  assert.equal(C.Resource._Implementations.aerodtOffThreadFetch, undefined);
+});

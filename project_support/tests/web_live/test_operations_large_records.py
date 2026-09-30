@@ -33,6 +33,25 @@ def test_valid_index_lists_without_reading_the_large_body(tmp_path, monkeypatch)
     assert records.OperationsRecords(tmp_path).list()[0]['flights'] == 8
 
 
+def test_virtual_day_folders_and_old_flat_archives_are_both_readable(tmp_path):
+    daily = tmp_path / '2026-10-10' / 'daily-run'
+    archive = tmp_path / 'old-run'
+    first = source()
+    first['meta']['scenario_id'] = 'daily-run'
+    first['meta']['date'] = '2026-10-10'
+    old = source()
+    old['meta']['scenario_id'] = 'old-run'
+    records.write_operations(daily, first)
+    records.write_operations(archive, old)
+    store = records.OperationsRecords(tmp_path)
+    assert store.path('daily-run') == daily
+    assert store.read('daily-run')['meta']['date'] == '2026-10-10'
+    assert store.read('old-run')['meta']['scenario_id'] == 'old-run'
+    assert {row['id'] for row in store.list()} == {'daily-run', 'old-run'}
+    with pytest.raises(ValueError):
+        store.path('../daily-run')
+
+
 def test_legacy_body_without_index_and_stale_index_fall_back_to_bounded_data(tmp_path):
     data = source()
     path = tmp_path/'day-1'

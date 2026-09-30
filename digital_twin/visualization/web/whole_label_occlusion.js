@@ -1,8 +1,13 @@
 // Depth is sampled after rendering. The label itself is rendered as one overlay,
 // never per-glyph depth-clipped; an obstruction hides the whole label.
+// At city overview scale, terrain/building depth for a tiny aircraft changes
+// between tiles and LODs. Keep those names stable and reserve depth checks for
+// the close view where an obstruction has a useful visual meaning.
+export const LABEL_DEPTH_OVERVIEW_ENTER_M=8000;
+export const LABEL_DEPTH_OVERVIEW_EXIT_M=6000;
 export class WholeLabelOcclusion {
  constructor(C,viewer,items,labels=()=>null){Object.assign(this,{C,viewer,items,labels});this.cursor=null;this.suspended=false;this.pending=null;this.clock=()=>performance.now();
-  this.defer=fn=>globalThis.setTimeout(fn,0);this.deferred=null;this.deferGeneration=0;this.disposed=false;}
+  this.defer=fn=>globalThis.setTimeout(fn,0);this.deferred=null;this.deferGeneration=0;this.disposed=false;this.overview=false;}
  // Asked from the map's postRender, but the sweep itself runs in the next
  // task. A depth read waits for the GPU to finish what has been submitted,
  // and inside postRender that is the whole frame just drawn: measured on an
@@ -28,7 +33,10 @@ export class WholeLabelOcclusion {
  // stops running, so nothing is left hidden by a test that is no longer made.
  release(){
   this.pending=null;
-  for(const item of this.items.values())if(item.labelOccluded){item.labelOccluded=false;item.labelClearCount=0;if(item.label)item.label.show=Boolean(item.label.text);}
+  for(const item of this.items.values()){
+   item.labelBlockedCount=0;item.labelClearCount=0;
+   if(item.labelOccluded){item.labelOccluded=false;if(item.label)item.label.show=Boolean(item.label.text);}
+  }
  }
  update(now=performance.now(),{moving=false}={}){
   const {C,viewer}=this,scene=viewer.scene;
@@ -43,6 +51,14 @@ export class WholeLabelOcclusion {
    return;
   }
   this.suspended=false;
+  const height=viewer.camera?.positionCartographic?.height;
+  if(Number.isFinite(height)){
+   if(height>=LABEL_DEPTH_OVERVIEW_ENTER_M || (this.overview&&height>LABEL_DEPTH_OVERVIEW_EXIT_M)){
+    if(!this.overview){this.overview=true;this.release();}
+    return;
+   }
+   this.overview=false;
+  }
   if(!scene.pickPositionSupported||!scene.pickPosition||!C.SceneTransforms?.worldToWindowCoordinates||(C.SceneMode&&scene.mode===C.SceneMode.SCENE2D)){
    this.release();
    return;
@@ -69,6 +85,10 @@ export class WholeLabelOcclusion {
     let next=this.cursor.next();if(next.done){this.cursor=this.items.entries();next=this.cursor.next();if(next.done)break;}
     const [key,item]=next.value,label=item.label;
     if(!label||!label.text||item.entity.kind!=='uam'||item.lod==='hidden'||!item.labelRect||now-(item.occlusionAt??-Infinity)<150)continue;
+    if(item.selected){
+     item.labelBlockedCount=0;item.labelClearCount=0;item.labelOccluded=false;label.show=true;
+     continue;
+    }
     work=this.pending={key,item,label,index:0,clear:0,view:null};
    }
    const {item,label}=work;
@@ -111,9 +131,18 @@ export class WholeLabelOcclusion {
    }
    if(!blocked&&work.index<points.length)break;
    this.pending=null;item.occlusionAt=now;
-   if(blocked){item.labelOccluded=true;item.labelClearCount=0;}
-   else if(work.clear===points.length){item.labelClearCount=(item.labelClearCount??0)+1;if(item.labelClearCount>=2||!item.labelOccluded)item.labelOccluded=false;}
-   else item.labelClearCount=0;
+   if(blocked){
+    item.labelBlockedCount=(item.labelBlockedCount??0)+1;item.labelClearCount=0;
+    // An initially obstructed name must not float through a building. After
+    // it has been seen clear, require a second obstruction observation so a
+    // single unstable depth pixel cannot make a readable name blink away.
+    if(!item.labelEverClear||item.labelBlockedCount>=2)item.labelOccluded=true;
+   }
+   else if(work.clear===points.length){
+    item.labelEverClear=true;item.labelBlockedCount=0;item.labelClearCount=(item.labelClearCount??0)+1;
+    if(item.labelClearCount>=2||!item.labelOccluded)item.labelOccluded=false;
+   }
+   else {item.labelBlockedCount=0;item.labelClearCount=0;}
    label.show=Boolean(label.text)&&!item.labelOccluded;
   }
  }

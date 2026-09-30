@@ -1,24 +1,31 @@
 import {renderFatos,renderFlows,loadFlows} from './operations_flows.js';
 import {OperationsDiagnostics} from './operations_diagnostics.js';
 import {buildElement as el} from '../../../dom_builder.js';
-import {hourlyChart,rankingChart,value,minutes,percent,clock} from './operations_charts.js';
+import {hourlyChart,rankingChart,holdRankingChart,value,minutes,percent,clock} from './operations_charts.js';
 
 const BASE='/api/simulation/analysis';
 const STATES={completed:'착륙 완료',active:'운항 중',scheduled:'예정',overdue:'출발 미이행',cancelled:'취소',failed:'비행 오류'};
-const TABS=[['overview','전체 평가'],['ports','버티포트'],['fleet','비행체'],['sorties','소티 상세'],['fatos','FATO 운영'],['flows','판단·입출력'],['diagnostics','병목 진단'],['plan_fit','계획 적합성']];
+const GROUPS=[
+  {id:'summary',label:'요약',views:[['overview','전체 평가']]},
+  {id:'performance',label:'운항 실적',views:[['ports','버티포트'],['fleet','비행체'],['sorties','소티 상세'],['fatos','FATO 운영']]},
+  {id:'causes',label:'원인 분석',views:[['flows','판단·입출력'],['diagnostics','병목 진단'],['plan_fit','계획 적합성']]},
+];
+const groupFor=tab=>GROUPS.find(group=>group.views.some(([id])=>id===tab))||GROUPS[0];
 const EVENT_NAMES={battery_low:'배터리 잔량 낮음 (기록만)',battery_critical:'배터리 임계 잔량 (기록만)',battery_depleted:'배터리 소진 (가상 비행 유지)',battery_flight_start:'출발 배터리',battery_flight_end:'도착 배터리',battery_sample:'에너지 표본',charging_connected:'충전기 연결',charging_disconnected:'충전기 분리',charging_complete:'충전 완료',charging_unavailable:'충전기 없음',psu_decision:'PSU 판단',takeoff:'이륙 개시',off_block:'주기장 출발',touchdown:'착륙',in_block:'주기장 도착',hold:'공중 대기',hold_released:'대기 해제',cancelled:'취소',pilot_failed:'비행 오류',arrival_request:'접근 요청',traffic_advisory:'교통 안내'};
 const EMPTY_FILTERS=()=>({vertiport:'',aircraft:'',status:'',query:'',fato:'',decision_reason:'',hour:-1,hold_hour:-1,delay_bin:-1,page:1});
 
 export class OperationsAnalysis {
-  constructor({document=globalThis.document,getJSON,isSideVisible=()=>false,onOpen=()=>{},onAircraft=()=>{},pollMs=5000}){
-    this.doc=document;this.get=getJSON;this.isSideVisible=isSideVisible;this.onOpen=onOpen;this.onAircraft=onAircraft;
+  constructor({document=globalThis.document,getJSON,isSideVisible=()=>false,onOpen=()=>{},onAircraft=()=>{},onLayoutChange=()=>{},pollMs=5000}){
+    this.doc=document;this.get=getJSON;this.isSideVisible=isSideVisible;this.onOpen=onOpen;this.onAircraft=onAircraft;this.onLayoutChange=onLayoutChange;
     this.recording='current';this.records=[];this.report=null;this.filters=EMPTY_FILTERS();this.tab='overview';this.version=0;this.request=0;
     this.recordsRequest=0;this.inspectRequest=0;
+    this.holdBreakdown=new Map();this.holdBreakdownAt=0;this.holdBreakdownLoading=false;
     this.diagnostics=new OperationsDiagnostics({view:this});
-    this.timer=setInterval(()=>{if(this.visible())void this.refresh();},pollMs);this.timer?.unref?.();
+    this.pollMs=pollMs;this.history=[];this.lastViews={performance:'ports',causes:'diagnostics'};
   }
   e(tag,props,...children){return el(this.doc,tag,props,...children);}
-  visible(){return !this.destroyed&&!this.doc.hidden&&(this.window||this.isSideVisible());}
+  visible(){return !this.destroyed&&!this.doc.hidden&&((this.window&&(!this.workspaceHost||this.workspaceActive))||this.isSideVisible());}
+  startPolling(){if(this.timer||this.destroyed)return;this.timer=setInterval(()=>{if(this.visible())void this.refresh();},this.pollMs);this.timer?.unref?.();}
   button(text,onclick,props={}){return this.e('button',{type:'button',text,onclick,'data-focus':text,...props});}
   focusKey(root){const active=this.doc.activeElement;return root?.querySelectorAll('button')&&[...root.querySelectorAll('button')].includes(active)?active.getAttribute('data-focus'):null;}
   restoreFocus(root,key){if(key)[...root.querySelectorAll('button')].find(b=>b.getAttribute('data-focus')===key)?.focus?.({preventScroll:true});}
@@ -44,14 +51,16 @@ export class OperationsAnalysis {
   choose(id){
     if(id===this.recording)return;
     this.recording=id;this.version++;this.request++;this.report=null;this.selected=null;this.sortieData=null;
+    this.holdBreakdown.clear();this.holdBreakdownAt=0;
     this.diagnostics.choose(id);
-    this.filters=EMPTY_FILTERS();this.signature=null;this.error='';this.paintSelectors();this.paintSide();this.paintMain();void this.refresh();
+    this.filters=EMPTY_FILTERS();this.history=[];this.resetNotice='기록이 바뀌어 이전 기록의 필터를 초기화했습니다.';
+    this.signature=null;this.error='';this.paintSelectors();this.paintSide();this.paintMain();void this.refresh();
   }
   render(body){
     this.side=this.e('section',{class:'oa-side'});this.sideSelect=this.selector();
     this.sideContent=this.e('div',{class:'oa-side-content'});
     this.side.append(this.e('label',{class:'oa-label',text:'분석 대상'}),this.sideSelect,this.sideContent);
-    body.replaceChildren(this.side);this.paintSide();void this.loadRecords();void this.refresh();
+    body.replaceChildren(this.side);this.startPolling();this.paintSide();void this.loadRecords();void this.refresh();
   }
   async refresh(){
     if(!this.visible()||this.pending)return;
@@ -60,13 +69,14 @@ export class OperationsAnalysis {
       const data=await this.get(`${BASE}?${this.query()}`);
       if(this.destroyed||version!==this.version||recording!==this.recording)return;
       const reset=this.report?.meta?.scenario_id&&this.report.meta.scenario_id!==data.meta?.scenario_id;
-      if(reset){this.filters=EMPTY_FILTERS();this.selected=null;this.sortieData=null;this.request++;this.diagnostics.choose();}
+      if(reset){this.filters=EMPTY_FILTERS();this.history=[];this.resetNotice='운항 기록이 바뀌어 필터를 초기화했습니다.';this.selected=null;this.sortieData=null;this.request++;this.diagnostics.choose();this.holdBreakdown.clear();this.holdBreakdownAt=0;}
       const changed=JSON.stringify(data)!==this.signature,hadError=Boolean(this.error);this.signature=JSON.stringify(data);this.report=data;this.error='';
       if(changed||hadError)this.paintSide();this.paintStatus();
       if(changed||this.mainError){this.mainError=false;this.paintMain();}
-      if(this.window&&this.tab==='sorties')await this.loadSorties();
-      if(this.window&&['diagnostics','plan_fit'].includes(this.tab))await this.diagnostics.refresh();
-      if(this.window&&this.tab==='flows'&&!this.flowBefore&&!this.flowHost?.querySelector('details[open]'))await loadFlows(this);
+      if(this.visible()&&this.window&&this.tab==='fleet')void this.loadHoldBreakdowns();
+      if(this.visible()&&this.window&&this.tab==='sorties')await this.loadSorties();
+      if(this.visible()&&this.window&&['diagnostics','plan_fit'].includes(this.tab))await this.diagnostics.refresh();
+      if(this.visible()&&this.window&&this.tab==='flows'&&!this.flowBefore&&!this.flowHost?.querySelector('details[open]'))await loadFlows(this);
     }catch(error){
       if(version===this.version){this.error=/404/.test(error?.message||'')?
         (recording==='current'?'분석 기능이 아직 실행 중인 서버에 반영되지 않았습니다. 서버 업데이트 후 다시 열어 주세요.':'선택한 저장 기록을 찾을 수 없습니다. 다른 기록을 선택해 주세요.'):
@@ -111,45 +121,101 @@ export class OperationsAnalysis {
       this.note('혼잡: 출발·도착 지연 5분 초과 또는 도착 대기 발생 비율. 그래프를 누르면 해당 소티가 열립니다.'));
     this.restoreFocus(this.sideContent,focused);
   }
-  open(tab='overview'){
+  mountWorkspace(host){
+    if(!host)return;
+    if(this.window&&!this.workspaceHost)this.close();
+    this.workspaceHost=host;this.workspaceActive=true;
+    if(this.window){host.replaceChildren(this.window);this.activateWorkspace();return this.window;}
+    this.open(this.tab,{preserveHistory:true});
+    void this.loadRecords();
+    return this.window;
+  }
+  activateWorkspace(){
+    if(!this.workspaceHost||this.destroyed)return;
+    this.workspaceActive=true;this.startPolling();this.paintMain();void this.refresh();
+    if(this.tab==='fleet')void this.loadHoldBreakdowns();
+    if(this.tab==='sorties')void this.loadSorties();
+    if(this.tab==='flows')void loadFlows(this);
+  }
+  deactivateWorkspace(){
+    if(!this.workspaceHost||!this.workspaceActive)return;
+    this.workspaceActive=false;this.version++;this.request++;this.inspectRequest++;this.flowRequest=(this.flowRequest||0)+1;
+    this.diagnostics.deactivate();
+  }
+  unmountWorkspace(){if(!this.workspaceHost)return;this.deactivateWorkspace();this.close();}
+  open(tab='overview',{preserveHistory=false}={}){
+    if(!GROUPS.some(group=>group.views.some(([id])=>id===tab)))tab='overview';
+    if(!preserveHistory)this.history=[];
+    this.resetNotice='';
     if(this.tab!==tab)this.diagnostics.deactivate();
     if(this.tab!==tab&&this.content)this.content.scrollTop=0;
-    this.tab=tab;this.onOpen();
+    this.tab=tab;const group=groupFor(tab);if(group.id!=='summary')this.lastViews[group.id]=tab;
+    this.onOpen();this.startPolling();
     if(!this.window){
-      this.window=this.e('section',{class:'oa-window glass','aria-label':'운항정보 분석 상세'});
+      this.window=this.e('section',{class:`oa-window glass${this.workspaceHost?' oa-workspace':''}`,'aria-label':'운항정보 분석'});
       this.mainSelect=this.selector();this.statusNode=this.e('p',{class:'oa-status'});this.errorNode=this.e('p',{class:'oa-error',role:'status'});
       this.tabs=this.e('div',{class:'oa-tabs',role:'tablist','aria-label':'운항 분석 분류'});
+      this.subtabs=this.e('nav',{class:'oa-subtabs','aria-label':'운항 분석 세부 화면'});
+      this.context=this.e('div',{class:'oa-context',role:'status'});
       this.content=this.e('div',{class:'oa-content',role:'tabpanel',id:'oa-tab-content'});
       this.window.append(this.e('header',{class:'oa-window-head'},
         this.e('div',{},this.e('span',{class:'oa-eyebrow',text:'OPERATIONS INTELLIGENCE'}),this.e('h2',{text:'운항정보 분석'})),
-        this.button('×',()=>this.close(),{'aria-label':'운항 분석 상세 닫기',class:'oa-close'})),
+        this.button('×',()=>this.close(),{'aria-label':'운항 분석 상세 닫기',class:'oa-close',...(this.workspaceHost?{hidden:true}:{})})),
         this.e('div',{class:'oa-toolbar'},this.mainSelect,this.button('새로고침',()=>{void this.loadRecords();void this.refresh();void this.diagnostics.refresh(true);}),
           this.e('a',{class:'oa-export',href:`${BASE}/export?${this.query()}`,text:'CSV 내려받기'})),
-        this.statusNode,this.errorNode,this.tabs,this.content);
-      this.doc.body.append(this.window);
-      this.window.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.close();}};
+        this.statusNode,this.errorNode,this.tabs,this.subtabs,this.context,this.content);
+      if(this.workspaceHost)this.workspaceHost.replaceChildren(this.window);
+      else this.doc.body.append(this.window);
+      this.window.onkeydown=event=>{if(event.key==='Escape'&&!this.workspaceHost){event.preventDefault();event.stopPropagation();this.close();}};
     }
     this.paintMain();this.paintStatus();void this.refresh();
-    if(tab==='sorties')void this.loadSorties();
-    if(tab==='flows')void loadFlows(this);
+    if(this.visible()&&tab==='fleet')void this.loadHoldBreakdowns();
+    if(this.visible()&&tab==='sorties')void this.loadSorties();
+    if(this.visible()&&tab==='flows')void loadFlows(this);
   }
-  close(){this.diagnostics.deactivate();this.window?.remove();this.window=null;this.flowHost=null;this.request++;this.mainSelect=null;this.content=null;this.selected=null;this.side?.querySelector('.oa-primary')?.focus?.();}
-  destroy(){this.destroyed=true;this.version++;clearInterval(this.timer);this.close();this.diagnostics.destroy();this.side=null;}
-  paintStatus(){if(!this.window)return;this.statusNode.textContent=this.caption();this.errorNode.textContent=this.error||'';this.errorNode.hidden=!this.error;}
+  close(){this.diagnostics.deactivate();this.window?.remove();this.window=null;this.flowHost=null;this.request++;this.mainSelect=null;this.content=null;this.selected=null;this.workspaceHost=null;this.workspaceActive=false;this.side?.querySelector('.oa-primary')?.focus?.();}
+  destroy(){this.destroyed=true;this.version++;clearInterval(this.timer);this.timer=null;this.close();this.diagnostics.destroy();this.side=null;}
+  paintStatus(){if(!this.window)return;this.statusNode.textContent=this.caption();this.errorNode.textContent=this.error||'';this.errorNode.hidden=!this.error;
+    const empty=String(!this.report?.available);
+    if(this.window.dataset.empty!==empty){this.window.dataset.empty=empty;this.onLayoutChange?.();}
+  }
   paintTabs(){
     if(this.paintedTabs===this.tabs&&this.paintedTab===this.tab)return;
     this.paintedTabs=this.tabs;this.paintedTab=this.tab;
-    this.tabs.replaceChildren(...TABS.map(([id,label],index)=>this.button(label,()=>this.open(id),{
-      role:'tab',id:`oa-tab-${id}`,'aria-selected':String(this.tab===id),'aria-controls':'oa-tab-content',tabindex:this.tab===id?0:-1,
+    const current=groupFor(this.tab);
+    this.tabs.replaceChildren(...GROUPS.map((group,index)=>this.button(group.label,()=>this.open(group.id==='summary'?'overview':this.lastViews[group.id]||group.views[0][0]),{
+      role:'tab',id:`oa-category-${group.id}`,'aria-selected':String(current.id===group.id),'aria-controls':'oa-tab-content',tabindex:current.id===group.id?0:-1,
       onkeydown:event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
-        event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?TABS.length-1:(index+(event.key==='ArrowRight'?1:TABS.length-1))%TABS.length;
-        this.open(TABS[next][0]);this.tabs.children[next]?.focus?.();}}
+        event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?GROUPS.length-1:(index+(event.key==='ArrowRight'?1:GROUPS.length-1))%GROUPS.length;
+        const target=GROUPS[next];this.open(target.id==='summary'?'overview':this.lastViews[target.id]||target.views[0][0]);this.tabs.children[next]?.focus?.();}}
     })));
-    this.content.setAttribute('aria-labelledby',`oa-tab-${this.tab}`);
+    this.subtabs.replaceChildren(...current.views.map(([id,label])=>this.button(label,()=>this.open(id),{
+      class:'oa-subtab','aria-current':this.tab===id?'page':undefined,'data-view':id})));
+    this.subtabs.hidden=current.views.length===1;
+    this.content.setAttribute('aria-labelledby',`oa-category-${current.id}`);
+  }
+  paintContext(){
+    if(!this.context)return;
+    const group=groupFor(this.tab),label=group.views.find(([id])=>id===this.tab)?.[1]||group.label;
+    const trail=this.history.length?[groupFor(this.history.at(-1).tab).label,group.label,label]:[group.label,label];
+    const f=this.filters,facets=[
+      f.vertiport&&`버티포트 ${this.portName(f.vertiport)}`,f.aircraft&&`비행체 ${f.aircraft}`,
+      f.status&&`상태 ${STATES[f.status]||f.status}`,f.query&&`검색 ${f.query}`,f.fato&&`FATO ${f.fato}`,
+      f.decision_reason&&`판단 ${f.decision_reason}`,f.hour>=0&&`${f.hour}시`,f.hold_hour>=0&&`대기 ${f.hold_hour}시`,
+      f.delay_bin>=0&&`지연 ${this.report?.delay_bins?.[f.delay_bin]?.label||f.delay_bin}`,
+    ].filter(Boolean);
+    this.context.replaceChildren(...(this.history.length?[this.button('← 이전 보기',()=>this.back(),{class:'oa-back'})]:[]),
+      this.e('span',{class:'oa-breadcrumb',text:`${trail.join(' › ')}${facets.length?' · '+facets.join(' · '):''}`}));
+    if(this.resetNotice)this.context.append(this.e('span',{class:'oa-reset-notice',text:this.resetNotice}));
+  }
+  back(){
+    const prior=this.history.pop();if(!prior)return;
+    this.filters={...prior.filters};this.selected=prior.selected;this.sortieData=null;this.formKey=null;
+    this.open(prior.tab,{preserveHistory:true});
   }
   paintMain(){
     if(!this.window)return;
-    this.paintTabs();this.paintStatus();
+    this.paintTabs();this.paintContext();this.paintStatus();
     this.window.querySelector('.oa-export').setAttribute('href',`${BASE}/export?${this.query()}`);
     if(['diagnostics','plan_fit'].includes(this.tab)){this.diagnostics.activate(this.tab);return;}
     if(!this.report?.available&&this.tab==='flows'){this.content.replaceChildren();renderFlows(this);return;}
@@ -210,14 +276,51 @@ export class OperationsAnalysis {
   }
   renderFleet(){
     const fleet=[...this.report.aircraft].sort((a,b)=>b.hold_total_s-a.hold_total_s);
-    this.content.append(this.card('기체별 누적 공중 대기시간','상위 15대 · 막대를 누르면 해당 기체의 전체 소티를 확인합니다.',
-      rankingChart(this.doc,fleet,{label:a=>a.id,metric:a=>a.hold_total_s,format:minutes,limit:15,onPick:a=>this.drill({aircraft:a.id})})),
+    this.content.append(this.card('기체별 누적 공중 대기시간','상위 15대 · 막대의 각 구간은 대기 발생 소티의 비율입니다. 구간에 마우스를 올리면 소티·대기시간을, 막대를 누르면 전체 소티를 확인합니다.',
+      holdRankingChart(this.doc,fleet,{segmentsFor:a=>a.hold_sorties??this.holdBreakdown.get(a.id),onPick:a=>this.drill({aircraft:a.id})})),
       this.card('투입 비행체별 평가','공중 대기와 출발 지연을 별도로 표시합니다. 평균 대기는 대기가 발생한 편 기준입니다.',
       this.table(['비행체','계획 / 완료','운항 중','운송 인회','누적 공중 대기','대기 평균 / P95','평균 출발 지연','정시 도착률'],
       fleet.map(a=>[this.button(a.id,()=>this.drill({aircraft:a.id}),{class:'oa-text-button'}),`${a.planned} / ${a.completed}`,value(a.in_progress),
         value(a.transported_passengers),minutes(a.hold_total_s),`${minutes(a.hold.mean_s)} / ${minutes(a.hold.p95_s)}`,minutes(a.departure_delay.mean_s),percent(a.on_time_pct)]))));
   }
-  drill(filters){this.filters={...EMPTY_FILTERS(),...filters};this.selected=null;this.sortieData=null;this.formKey=null;this.open('sorties');}
+  async loadHoldBreakdowns(){
+    // Older running servers omit hold_sorties. Use the existing read-only
+    // aircraft filter until the compact summary is available after restart.
+    if(!this.visible()||!this.window||this.tab!=='fleet'||!this.report?.available||this.holdBreakdownLoading)return;
+    const fleet=[...this.report.aircraft].sort((a,b)=>b.hold_total_s-a.hold_total_s).slice(0,15);
+    const targets=fleet.filter(a=>a.hold_total_s>0&&!Array.isArray(a.hold_sorties));
+    if(!targets.length||Date.now()-this.holdBreakdownAt<30000)return;
+    this.holdBreakdownAt=Date.now();this.holdBreakdownLoading=true;
+    const version=this.version,scenario=this.report.meta.scenario_id,recording=this.recording;
+    const results=new Map(),queue=[...targets];
+    const worker=async()=>{
+      while(queue.length){
+        const aircraft=queue.shift();const segments=[];
+        try{
+          for(let page=1;page<=100;page++){
+            const data=await this.get(`${BASE}/sorties?${this.query({aircraft:aircraft.id,status:'held',page_size:100,page})}`);
+            if(data.meta.scenario_id!==scenario||version!==this.version||recording!==this.recording)return;
+            segments.push(...data.rows.filter(r=>Number.isFinite(r.hold_s)&&r.hold_s>0).map(r=>({flight_id:r.flight_id,hold_s:r.hold_s})));
+            if(page>=data.pages)break;
+          }
+          results.set(aircraft.id,segments);
+        }catch{ /* Keep the last valid breakdown; a later refresh can retry. */ }
+      }
+    };
+    try{
+      await Promise.all(Array.from({length:Math.min(3,targets.length)},()=>worker()));
+      if(this.visible()&&version===this.version&&recording===this.recording&&this.report?.meta.scenario_id===scenario){
+        for(const [id,segments] of results)this.holdBreakdown.set(id,segments);
+        if(this.window&&this.tab==='fleet')this.paintMain();
+      }
+    }finally{this.holdBreakdownLoading=false;}
+  }
+  drill(filters){
+    this.history.push({tab:this.tab,filters:{...this.filters},selected:this.selected});
+    if(this.history.length>8)this.history.shift();
+    this.filters={...EMPTY_FILTERS(),...filters};this.selected=null;this.sortieData=null;this.formKey=null;
+    this.open('sorties',{preserveHistory:true});
+  }
   renderSorties(){
     this.formKey=`${this.recording}/${this.report.meta.scenario_id}`;
     const field=(label,name,options)=>{
@@ -243,11 +346,11 @@ export class OperationsAnalysis {
     this.content.scrollTop=0;
   }
   async loadSorties(){
-    if(!this.window||this.tab!=='sorties'||!this.report?.available)return;
+    if(!this.visible()||!this.window||this.tab!=='sorties'||!this.report?.available)return;
     const request=++this.request,version=this.version,scenario=this.report.meta.scenario_id;
     try{
       const data=await this.get(`${BASE}/sorties?${this.query(this.filters)}`);
-      if(request!==this.request||version!==this.version||!this.window||this.tab!=='sorties')return;
+      if(request!==this.request||version!==this.version||!this.visible()||!this.window||this.tab!=='sorties')return;
       if(data.meta.scenario_id!==scenario){void this.refresh();return;}
       this.sortieData=data;this.filters.page=data.page;this.paintRows();
       if(this.selected)await this.inspect(this.selected,false);
@@ -272,7 +375,7 @@ export class OperationsAnalysis {
     this.selected=id;const request=++this.inspectRequest,version=this.version,scenario=this.report.meta.scenario_id;
     try{
       const data=await this.get(`${BASE}/sorties/${encodeURIComponent(id)}?${this.query()}`);
-      if(request!==this.inspectRequest||version!==this.version||id!==this.selected||!this.window||data.meta.scenario_id!==scenario)return;
+      if(request!==this.inspectRequest||version!==this.version||id!==this.selected||!this.visible()||!this.window||data.meta.scenario_id!==scenario)return;
       const r=data.row;
       this.inspector.replaceChildren(this.heading(`${r.flight_id} · ${r.aircraft_id}`,STATES[r.status]),
         this.note(`${this.portName(r.origin)} → ${this.portName(r.destination)} · 계획 탑승 ${value(r.passengers)}명`),

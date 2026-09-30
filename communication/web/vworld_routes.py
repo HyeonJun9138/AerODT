@@ -72,13 +72,13 @@ def create_vworld_router(client, *, tiles_client=None):
         return JSONResponse({"schema_version": 1, **cell}, headers={"Cache-Control": CELL_CACHE})
 
     @router.get("/api/visualization/vworld/3d/{path:path}", include_in_schema=False)
-    async def tiles3d(request: Request, path: str, texture: str = "full"):
+    async def tiles3d(request: Request, path: str, texture: str = "full", codec: str = "webp"):
         if _cross_origin(request):
             return JSONResponse({"error": "Same-origin access required"}, 403, headers=NO_STORE)
         if tiles_client is None:
             return JSONResponse({"error": "V-World not configured"}, 404, headers=NO_STORE)
         try:
-            payload = await tiles_client.tiles3d_payload(path, texture=texture)
+            payload = await tiles_client.tiles3d_payload(path, texture=texture, codec=codec)
         except ValueError:
             return JSONResponse({"error": "Unknown 3D tile"}, 404, headers=NO_STORE)
         except Exception:

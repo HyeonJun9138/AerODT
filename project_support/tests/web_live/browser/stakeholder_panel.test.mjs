@@ -170,8 +170,8 @@ test('the page carries the badge and the session can give a seat back', () => {
   const sessionSource = readFileSync(new URL('domains/uam/operations/operations_session.js', web), 'utf8');
   assert.match(sessionSource, /async leave\(\)/);
   assert.match(sessionSource, /heldRow/);
-  const routes = readFileSync(new URL('../../../../communication/web/operations_routes.py', import.meta.url), 'utf8');
+  const routes = readFileSync(new URL('../../../../communication/web/domains/uam/operations_routes.py', import.meta.url), 'utf8');
   assert.match(routes, /router\.post\(.\/leave.\)/);
-  const room = readFileSync(new URL('../../../../user_application/apps/web_dashboard/operations_rehearsal.py', import.meta.url), 'utf8');
+  const room = readFileSync(new URL('../../../../user_application/apps/web_dashboard/domains/uam/operations/operations_rehearsal.py', import.meta.url), 'utf8');
   assert.match(room, /def leave\(self, token\)/);
 });

@@ -1,4 +1,4 @@
-@import url("./psu_operations.css?v=20260911-workspace");
+@import url("./psu_operations.css?v=20260929-psu-speed");
 /* Human collaboration views share the existing glass palette, not map state. */
 .ops-workspace,.ops-session{font-size:11px;color:#e9f1f5}.ops-session,.ops-card{border:1px solid #d5e6ed24;border-radius:8px;padding:11px;margin:12px 0;background:#192e3b55}
 .ops-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}.ops-heading strong{font-size:11px}.ops-tag{font-size:9px;white-space:nowrap;color:#acd3df}.ops-note{font-size:10px;line-height:1.65;color:#c0cfd6;margin:7px 0;overflow-wrap:anywhere}.ops-note[data-state=warning]{color:#ffd1a8}

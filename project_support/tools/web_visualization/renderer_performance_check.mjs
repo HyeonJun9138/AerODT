@@ -28,7 +28,7 @@ function options(argv){
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
     counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,settleMs:0,
     startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
-    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,flightSwitchSmoke:false,drawCommandTrace:false,modelCountStrata:false,
+    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,flightSwitchSmoke:false,drawCommandTrace:false,modelCountStrata:false,injectDistantKp2a:false,
     fixtureAssets:null,viewport:{width:1600,height:900},
     modelOverrideRequest:null,modelOverrideFile:null};
   const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','settle-ms','startup-ms','playwright','viewport','profile-file','fixture-assets','model-override-request','model-override-file']);
@@ -38,6 +38,7 @@ function options(argv){
     if(arg==='--ui-smoke'){out.uiSmoke=true;continue;}
     if(arg==='--cpu-profile'){out.cpuProfile=true;continue;}
     if(arg==='--visual-capture'){out.visualCapture=true;continue;}
+    if(arg==='--inject-distant-kp2a'){out.injectDistantKp2a=true;continue;}
     if(arg==='--model-transfer-trace'){out.modelTransferTrace=true;continue;}
     if(arg==='--fallback-trace'){out.fallbackTrace=true;continue;}
     if(arg==='--flight-switch-smoke'){out.flightSwitchSmoke=true;continue;}
@@ -805,6 +806,7 @@ async function run(options){
     modelCountStrata:options.modelCountStrata,
     warmupMs:options.warmupMs,sampleMs:options.sampleMs,settleMs:options.settleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
     modelOverride:options.modelOverrideRequest?{request:options.modelOverrideRequest,sha256:modelOverrideSha256,bytes:modelOverride.length,scope:'modified-only'}:null,
+    injectDistantKp2a:options.injectDistantKp2a,
     requestedProfile,
     startupGate:'Loading veil hidden in leaving phase, ENTRY.fly started and finished without abort, and no scene transition before fixture installation; overview pose checked after warmup and on every sampled frame.',
     sourceMethod:options.flightSwitchSmoke
@@ -850,6 +852,14 @@ async function run(options){
         await route.fulfill({status:204,body:''});return;
       }
       if(current)current.network.readRequests++;
+      if(variant==='modified'&&options.injectDistantKp2a&&url.origin===new URL(options.url).origin&&url.pathname==='/api/visual-assets'){
+        const response=await route.fetch(),catalog=await response.json();
+        const kp2a=catalog.assets?.find(asset=>asset.asset_id==='kp2a');
+        if(!kp2a?.flight_visual)throw Error('KP2A flight visual missing from benchmark catalog');
+        kp2a.flight_visual.distant_uri='/visual-assets/aircraft/civilian/kp2a/flight_kp2a_exterior_lod_model.glb';
+        if(current)current.network.injectedDistantCatalog=true;
+        await route.fulfill({response,body:JSON.stringify(catalog),headers:{...response.headers(),'cache-control':'no-store'}});return;
+      }
       if(variant==='modified'&&modelOverride&&url.origin===new URL(options.url).origin&&url.pathname===options.modelOverrideRequest){
         if(current)current.network.overriddenModelRequests=(current.network.overriddenModelRequests??0)+1;
         await route.fulfill({status:200,contentType:'model/gltf-binary',body:modelOverride,headers:{'cache-control':'no-store'}});return;
@@ -943,6 +953,13 @@ async function run(options){
           if(profiler)await profiler.send('Profiler.start');
           await page.waitForTimeout(options.sampleMs);
           const phase=await page.evaluate(()=>rendererBenchmark.finish());phase.startedAt=phaseStartedAt;
+          if(options.injectDistantKp2a)phase.flightVisuals=await page.evaluate(()=>{
+            const globe=aerodtDiagnostics.globe,items=[...globe.entityScene.items.values()];
+            return {distant:items.filter(item=>item.modelVariant==='distant').length,
+              full:items.filter(item=>item.modelVariant==='full').length,
+              selected:globe.entityScene.items.get(globe.selected)?.modelVariant??null,
+              upgrades:items.filter(item=>item.upgrade).length};
+          });
           if(options.modelCountStrata){phase.modelFrameStrata=summarizeRendererModelFrames(phase.modelFrameSamples);delete phase.modelFrameSamples;}
           phase.settleCounts=settleCounts;
           phase.shaderCompile=await page.evaluate(rendererShaderCompileStats);

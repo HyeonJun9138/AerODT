@@ -7,6 +7,11 @@ import os from 'node:os';
 import {rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats,recordRendererHttpStatus} from '../../../tools/web_visualization/renderer_performance_check.mjs';
 import * as rendererBenchmark from '../../../tools/web_visualization/renderer_performance_check.mjs';
 
+test('isolated distant KP2A catalog injection is explicitly opt-in',()=>{
+ assert.equal(rendererOptions(['--variants','modified']).injectDistantKp2a,false);
+ assert.equal(rendererOptions(['--variants','modified','--inject-distant-kp2a']).injectDistantKp2a,true);
+});
+
 test('model-count frame strata are opt-in and distinguish ready frames from loading frames',()=>{
  const basic=rendererOptions(['--variants','modified']);
  assert.equal(basic.modelCountStrata,false);

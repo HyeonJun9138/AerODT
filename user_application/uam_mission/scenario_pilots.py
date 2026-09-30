@@ -50,7 +50,9 @@ class ScenarioPilots:
         self.tunable = bool(getattr(library, "tunable", False))
         self.flights = {}
         self.awareness = TrafficAwareness()
-        self.workers = max(1, min(8, workers if workers is not None else max(1, (os.cpu_count() or 2)//2)))
+        # Explicit deployment budgets may use larger hosts. Keep the legacy
+        # default for standalone callers; the dashboard supplies its host budget.
+        self.workers = max(1, min(64, int(workers) if workers is not None else min(8, max(1, (os.cpu_count() or 2)//2))))
         self._pool = None
         self._forecast_pool = None
 

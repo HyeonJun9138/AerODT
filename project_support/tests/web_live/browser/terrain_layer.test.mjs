@@ -145,13 +145,13 @@ test('terrain disposal aborts endpoint and does not start provider from its late
   await assert.rejects(loadWorldTerrain(C,{signal:controller.signal}),/cancelled/);
 });
 
-test('the request budget leaves HTTP/1 relay capacity for models and live APIs',()=>{
+test('the request budget gives tiles the HTTP/1 relay six connections and never queues more there',()=>{
   const scheduler={maximumRequestsPerServer:18,maximumRequests:50};
   configureRequestBudget(scheduler);
   assert.equal(scheduler.maximumRequestsPerServer,18);assert.equal(scheduler.maximumRequests,48);
   const wider={maximumRequestsPerServer:64,maximumRequests:200};
   configureRequestBudget(wider,'http://example.test:8766');
-  assert.deepEqual(wider,{maximumRequestsPerServer:18,maximumRequests:48,requestsByServer:{'example.test:8766':4}});
+  assert.deepEqual(wider,{maximumRequestsPerServer:18,maximumRequests:48,requestsByServer:{'example.test:8766':6}});
   configureRequestBudget(undefined);
 });
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WholeLabelOcclusion} from '../../../../digital_twin/visualization/web/whole_label_occlusion.js';
+import {WholeLabelOcclusion,LABEL_DEPTH_OVERVIEW_ENTER_M,LABEL_DEPTH_OVERVIEW_EXIT_M} from '../../../../digital_twin/visualization/web/whole_label_occlusion.js';
 function fixture(n=1){
  const C={Cartesian2:class{constructor(x,y){Object.assign(this,{x,y});}},SceneMode:{SCENE2D:2},SceneTransforms:{worldToWindowCoordinates:()=>({x:100,y:100})}};
  const scene={mode:3,pickPositionSupported:true,pickPosition:()=>({x:0,y:0,z:50})};
@@ -11,6 +11,32 @@ function fixture(n=1){
 test('building hides entire name and two clear observations restore it',()=>{
  const {scene,item,check}=fixture();check.update(0);assert.equal(item.label.show,false);
  scene.pickPosition=()=>undefined;check.update(160);assert.equal(item.label.show,false);check.update(320);assert.equal(item.label.show,true);
+});
+test('a single noisy obstruction does not blink away a previously clear name',()=>{
+ const {scene,item,check}=fixture();
+ scene.pickPosition=()=>undefined;check.update(0);assert.equal(item.label.show,true);
+ scene.pickPosition=()=>({x:0,y:0,z:50});check.update(160);
+ assert.equal(item.label.show,true);
+ scene.pickPosition=()=>undefined;check.update(320);
+ assert.equal(item.label.show,true);
+ scene.pickPosition=()=>({x:0,y:0,z:50});check.update(480);
+ assert.equal(item.label.show,true);
+ check.update(640);assert.equal(item.label.show,false,'persistent obstruction still hides the name');
+});
+test('city overview skips unstable depth until zoomed back into the close band',()=>{
+ const {scene,viewer,item,check}=fixture();let reads=0;
+ scene.pickPosition=()=>{reads++;return {x:0,y:0,z:50};};
+ viewer.camera.positionCartographic={height:LABEL_DEPTH_OVERVIEW_ENTER_M+100};
+ check.update(0);assert.equal(reads,0);assert.equal(item.label.show,true);
+ viewer.camera.positionCartographic.height=LABEL_DEPTH_OVERVIEW_EXIT_M+100;
+ check.update(160);assert.equal(reads,0,'the overview exit band prevents zoom jitter');
+ viewer.camera.positionCartographic.height=LABEL_DEPTH_OVERVIEW_EXIT_M-100;
+ check.update(320);assert.ok(reads>0);assert.equal(item.label.show,false);
+});
+test('the selected name stays visible without depth readbacks',()=>{
+ const {scene,item,check}=fixture();item.selected=true;let reads=0;
+ scene.pickPosition=()=>{reads++;return {x:0,y:0,z:50};};
+ check.update(0);assert.equal(reads,0);assert.equal(item.label.show,true);
 });
 test('corner obstruction hides label even when its center is clear',()=>{
  const {scene,item,check}=fixture();let reads=0;scene.pickPosition=()=>++reads===2?{x:0,y:0,z:40}:undefined;check.update(0);assert.equal(item.label.show,false);

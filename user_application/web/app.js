@@ -5,9 +5,9 @@ import {createAnalysisReader} from './domains/uam/analysis/operations_requests.j
 import {AircraftCameraPanel} from './aircraft_camera_panel.js';
 import {AirframeCamera} from '/visualization/airframe_camera.js';
 import {createPanel} from './panel_instances.js';
-import {installWindowLaunchers} from './window_launchers.js';
+import {installWindowLaunchers} from './window_launchers.js?v=20260930-env-editor-4';
 import {SelectionWindows} from './selection_windows.js';
-import {WindowWorkspace} from './window_workspace.js?v=20260914-workspace';
+import {WindowWorkspace} from './window_workspace.js?v=20260929-uam-gui-repair-1';
 import {ReplayPresentation} from './replay_presentation.js?v=20260917-manual-prediction';
 import {TrajectoryLayer} from '/visualization/trajectory_layer.js';
 import {HoldingBayLayer} from '/visualization/holding_bay_layer.js';
@@ -26,7 +26,7 @@ import {readOperating} from './domains/uam/operations/operating_client.js';
 import {OperatingEnvironment} from './domains/uam/operations/operating_environment.js';
 import {DestinationLoading} from './destination_loading.js';
 import {OperationsFocus} from './domains/uam/operations/operations_focus.js';
-import {LiveGlobe} from '/visualization/globe.js?v=20260921-camera-departure-lights';
+import {LiveGlobe} from '/visualization/globe.js?v=20260930-env-editor-4';
 import {validateSnapshot} from '/communication/tracking_client.js';
 import {WorkerTrackingClient} from '/communication/worker_tracking_client.js?v=20260911-epoch';
 import {ViewReporter,postView} from '/communication/view_report.js';
@@ -42,18 +42,20 @@ import {AircraftDashboard} from './aircraft_dashboard.js?v=20260917-mfd-focus-id
 import {FocusMode} from './focus_mode.js';
 import {NoticeFeed,formatUtcClock} from './hud.js';
 import {WorkPanel} from './work_panel.js';
-import {OperationsAnalysis} from './domains/uam/analysis/operations_analysis.js?v=20260911-ops1';
+import {MainWorkspace} from './main_workspace.js?v=20260930-env-editor-4';
+import {ensureShellStyles} from './stylesheet_coherence.js?v=20260930-place-align-2';
+import {OperationsAnalysis} from './domains/uam/analysis/operations_analysis.js?v=20260929-uam-gui-repair-3';
 import {PredictionPanel} from './domains/uam/prediction/prediction_panel.js?v=20260914-replay-fix';
-import {SimulationPanel} from './domains/uam/planning/simulation_panel.js';
+import {SimulationPanel} from './domains/uam/planning/simulation_panel.js?v=20260930-place-actions-1';
 import {LibraryPanel} from './library_panel.js';
 import {browserDisplaySettings} from './browser_display_settings.js';
 import {LiveTwinningPanel} from './domains/uam/live_twinning/live_twinning_panel.js?v=20260911-light-flow';
-import {StakeholderPanel} from './domains/uam/operations/stakeholder_panel.js?v=20260911-role-workspace';
+import {StakeholderPanel} from './domains/uam/operations/stakeholder_panel.js?v=20260929-uam-work';
 import {AiModelLibrary} from './ai_model_library.js';
-import {VertiportPanel} from './domains/uam/operations/vertiport_panel.js?v=20260913-info-focus';
+import {VertiportPanel} from './domains/uam/operations/vertiport_panel.js?v=20260929-uam-work';
 import {OperationsSession} from './domains/uam/operations/operations_session.js';
 import {RoleBadge} from './domains/uam/operations/role_mode.js';
-import {PsuPanel} from './domains/uam/operations/psu_panel.js?v=20260911-role-workspace';
+import {PsuPanel} from './domains/uam/operations/psu_panel.js?v=20260929-uam-work';
 import {DecisionPanel} from './domains/uam/operations/decision_panel.js';
 import {DeckDetail} from './domains/uam/operations/deck_detail.js?v=20260911-workspace';
 import {IntruderInjector} from './intruder_injection.js?v=20260915-injected';
@@ -63,26 +65,28 @@ import {rotateLayout} from '/visualization/vertiport_paint.js?v=20260917-pilot-d
 import {facadePlan} from '/visualization/vertiport_shell.js';
 import {cladHeight,podiumHeight} from '/visualization/vertiport_base.js?v=20260917-base';
 import {paintThumbnail} from '/visualization/vertiport_thumbnail.js';
-import {PlaceMenu} from './place_menu.js';
+import {PlaceMenu} from './place_menu.js?v=20260930-env-editor-4';
 import {RoutePanel} from './domains/uam/planning/route_panel.js';
-import {PlanPanel} from './domains/uam/planning/plan_panel.js?v=20260917-landing-fix';
-import {DemandPanel} from './domains/uam/planning/demand_panel.js';
-import {ScenarioControl} from './domains/uam/operations/scenario_control.js';
+import {PlanPanel} from './domains/uam/planning/plan_panel.js?v=20260930-env-editor-4';
+import {DemandPanel} from './domains/uam/planning/demand_panel.js?v=20260930-env-editor-4';
+import {ScenarioControl} from './domains/uam/operations/scenario_control.js?v=20260929-psu-speed';
 import {ManualAssignmentPanel} from './domains/uam/cockpit/manual_assignment_panel.js?v=20260917-day-manual';
 import {ScenarioVertiportMonitor} from './domains/uam/operations/scenario_stakeholders.js?v=20260911-role-workspace';
 import {DemandSummary} from './domains/uam/planning/demand_summary.js';
 import {SchedulingProgress} from './domains/uam/planning/scheduling_progress.js';
-import {PilotPanel} from './domains/uam/operations/pilot_panel.js?v=20260911-workspace';
+import {PilotPanel} from './domains/uam/operations/pilot_panel.js?v=20260929-uam-work';
 import {labelSizeSetting} from './label_size.js';
 import {displayQualitySetting} from './display_settings.js';
 import {performanceSettings} from './performance_settings.js?v=20260917-frame-choice';
 import {performanceProfile,PERFORMANCE_LIMITS} from '/visualization/performance_profile.js';
 import {providerSetting} from './provider_settings.js';
 import {sliderSetting} from './slider_setting.js';
+import {numberSetting} from './number_setting.js';
 import {ChangeWatch} from './change_watch.js';
 import {RouteCard} from './domains/uam/planning/route_card.js';
 import {UamDisplayMenu} from './domains/uam/planning/uam_display_menu.js';
 import {UamPredictionControls} from './domains/uam/prediction/uam_prediction_controls.js?v=20260917-external';
+await ensureShellStyles(document);
 const $ = id => document.getElementById(id);
 const notices=new NoticeFeed();
 function notify(channel,status,message) {
@@ -174,6 +178,8 @@ const workPanel=new WorkPanel({root:$('drawer'),title:$('drawer-title'),body:$('
   owner:document.body,buttons:{live:$('mode-live'),simulation:$('mode-simulation'),library:$('mode-library'),stakeholders:$('mode-stakeholders'),analysis:$('mode-analysis')}});
 const windowWorkspace=new WindowWorkspace({document,window,notify:message=>notify('window-layout','warning',message)}).start();
 window.addEventListener('pagehide',()=>windowWorkspace.destroy(),{once:true});
+const mainWorkspace=new MainWorkspace({document,window}).start();
+window.addEventListener('pagehide',()=>mainWorkspace.destroy(),{once:true});
 // The map is created later; the shell only forwards to it once it exists.
 let liveGlobe=null,workWindows=null;
 let activeDomain=null;
@@ -539,7 +545,7 @@ let replayPresentation=null,replayTrajectory=null;
 // the plan and Simulation windows are put away, the flight is picked. Leaving
 // has to put back exactly what it moved and nothing else -- a window the
 // operator had already minimised themselves stays that way.
-let manualStowed=[],manualDashboardWasOpen=false,manualScenarioWasOpen=false,manualFleetActive=false;
+let manualStowed=[],manualWorkspaceTask=null,manualDashboardWasOpen=false,manualScenarioWasOpen=false,manualFleetActive=false;
 // The bay the service reserved for this pilot, drawn on the map. Built once the
 // globe exists, which is after this session object is; a hold that arrives
 // before then is drawn on the next sample, a frame later.
@@ -568,6 +574,8 @@ const manualFlight=new ManualFlightSession({
    manualDashboardWasOpen=aircraftDashboard?.minimised===false;
    manualScenarioWasOpen=Boolean(scenarioControl.isOpen&&!scenarioControl.minimised);
    if(manualScenarioWasOpen)scenarioControl.setMinimised(true);
+   manualWorkspaceTask=mainWorkspace.active?.node??null;
+   if(manualWorkspaceTask)mainWorkspace.minimize();
    manualStowed=[];
    for(const entry of windowWorkspace.entries.values())
      if((entry.node.contains(planPanel.formSlot)||entry.title.textContent==='Simulation')&&!entry.minimized){
@@ -622,6 +630,8 @@ const manualFlight=new ManualFlightSession({
    manualFlight.sample=null;
    for(const node of manualStowed)windowWorkspace.reveal(node);
    manualStowed=[];
+   if(manualWorkspaceTask)mainWorkspace.reveal(manualWorkspaceTask);
+   manualWorkspaceTask=null;
    if(manualDashboardWasOpen)aircraftDashboard?.setMinimised(false);
    manualDashboardWasOpen=false;
    if(manualScenarioWasOpen&&scenarioControl.isOpen)scenarioControl.setMinimised(false);
@@ -673,7 +683,12 @@ let simulationPanel=createPanel(SimulationPanel,{domainOnly:'uam',api:simulation
   screenOf:place=>liveGlobe?.screenOf(place) ?? null,
   onShow:records=>{savedVertiportCount=records.length;uamMenu.setCount(`버티포트 ${records.length.toLocaleString()}곳`);if(operatingEnvironment?.source==='scenario')void liveGlobe?.showVertiports(records);else void operatingEnvironment?.refresh();},
   onPreview:(layout,name)=>void liveGlobe?.previewVertiport(layout,name),
-  onFocus:record=>{if(liveGlobe)liveGlobe.flyToVertiport(record.layout?.frame ?? record);},
+  onFocus:record=>{
+    if(!liveGlobe)return;
+    const panel=mainWorkspace.root;
+    const right=panel&&!panel.hidden?panel.getBoundingClientRect().right:0;
+    liveGlobe.flyToVertiport(record.layout?.frame ?? record,520,{screenX:Math.min(.88,.5+right/(2*window.innerWidth))});
+  },
   drawThumbnail:(layout,name,canvas)=>paintThumbnail(layout,name,canvas),
   onFollow:(layout,name,pose)=>liveGlobe?.followVertiport(layout,name,pose),
   onFollowMove:pose=>liveGlobe?.moveVertiportPreview(pose),rotateLayout,
@@ -744,6 +759,15 @@ const buildingBrightnessRow=sliderSetting({document,id:'building-brightness',lab
     liveGlobe?.setBuildingAppearance({...libraryPanel.values?.buildings,brightness:value});
     return live?true:libraryPanel.setField('buildings','brightness',value);
   }});
+// Typed rather than dragged: the value is read off a comparison with the
+// terrain (metres the V-World precise 3D city sits too low), not a look.
+const buildingLiftRow=numberSetting({document,id:'building-vworld-lift',label:'브이월드 정밀 3D 높이 보정',
+  description:'브이월드 정밀 3D 건물을 올리는 높이(m) — 지형에 묻힌 저층 건물 보정 · 서울 측정 약 32~35 m',
+  unit:'m',min:-50,max:100,step:.5,fallback:32,
+  apply:value=>{
+    liveGlobe?.setBuildingAppearance({...libraryPanel.values?.buildings,vworld_height_offset:value});
+    return libraryPanel.setField('buildings','vworld_height_offset',value);
+  }});
 const libraryPanel=createPanel(LibraryPanel,{api:libraryApi,models:modelLibrary,notify:(status,message)=>notify(`library:${message}`,status,message),
   // The settings rows offer what the server describes, at the stored value.
   onDescribed:(description,values)=>{
@@ -757,6 +781,7 @@ const libraryPanel=createPanel(LibraryPanel,{api:libraryApi,models:modelLibrary,
     buildingDistanceRow.setChoices(buildingFields?.find(field=>field.name==='distance')?.choices??[],values?.buildings?.distance??'auto');
     buildingOpacityRow.setValue(values?.buildings?.opacity??.9);
     buildingBrightnessRow.setValue(values?.buildings?.brightness??1);
+    buildingLiftRow.setValue(values?.buildings?.vworld_height_offset??32);
     buildingTintRow.setChoices(buildingFields?.find(field=>field.name==='tint')?.choices??[],
       values?.buildings?.tint??'neutral');
   },
@@ -853,7 +878,8 @@ const psuPanel=createPanel(PsuPanel,{document,session:operationsSession,deckView
   onDecisions:()=>void decisionPanel.open('psu'),
   onFocus:row=>operationsFocus.aircraft(row.aircraft_id),
   onFocusDeck:id=>void operationsFocus.deck(id),
-  api:{scenarioVertiports:()=>getOperatingJSON('/api/operations/context/vertiports')},
+  api:{scenarioVertiports:()=>getOperatingJSON('/api/operations/context/vertiports'),
+    vertiportSchedule:id=>getOperatingJSON(`/api/operations/context/vertiports/${encodeURIComponent(id)}/schedule`)},
   onOpen:()=>{focusMode.set(false);}});
 // The vertiport screen shows what the replayed day is doing at the deck the
 // operator has selected. That a day is being replayed at all is said by the
@@ -937,7 +963,7 @@ window.addEventListener('pagehide',()=>{vertiportPanel.destroy();psuPanel.destro
 const readAnalysis=createAnalysisReader(getJSON);
 operationsAnalysis=createPanel(OperationsAnalysis,{document,getJSON:readAnalysis,isSideVisible:()=>workPanel.openId==='analysis',
   onOpen:()=>{focusMode.set(false);},
-  onAircraft:id=>{operationsAnalysis.close();operationsFocus.aircraft(id);}});
+  onAircraft:id=>{mainWorkspace.minimize();operationsAnalysis.close();operationsFocus.aircraft(id);}});
 window.addEventListener('pagehide',()=>operationsAnalysis.destroy(),{once:true});
 riskRadar=createPanel(RiskRadar,{document,getJSON,onSettings:openRiskSettings});
 riskSelection=new RiskRadarSelection(riskRadar);
@@ -959,15 +985,20 @@ const SECTIONS={analysis:{label:'운항정보 분석',render:body=>operationsAna
 // Leaving the Simulation section lets go of whatever its tab held on the map.
 // Leaving Stakeholders stops the two watchers it started; nothing polls for a
 // section that is not on screen.
-const launchedWindows=installWindowLaunchers({document,workspace:windowWorkspace,focusMode,
+const launchedWindows=installWindowLaunchers({document,workspace:windowWorkspace,mainWorkspace,focusMode,
  sources:{scenarioControl,predictionPanel,operationsAnalysis,pilotPanel,vertiportPanel,psuPanel,decisionPanel,psuDeckView,demandSummary,aiModelLibrary,riskRadar,
  libraryPanel,livePanel,simulationPanel,routePanel,planPanel,demandPanel,stakeholderPanel},
- onSimulationActive:(simulation,plan)=>{simulationPanel=simulation;if(plan.plan&&planPanel!==plan){planPanel=plan;liveGlobe?.showFlightPlan(plan.plan);}},
+ onSimulationActive:(simulation,plan)=>{simulationPanel=simulation;if(plan?.plan&&planPanel!==plan){planPanel=plan;liveGlobe?.showFlightPlan(plan.plan);}},
  onPlan:(owner,plan)=>{if(plan){planPanel=owner;liveGlobe?.showFlightPlan(plan);}else if(planPanel===owner){liveGlobe?.showFlightPlan(null);replayPresentation?.update(null);}},
  onFollow:(owner,sample,options)=>{if(planPanel!==owner)return;if(sample)liveGlobe?.followFlight(sample,options);else liveGlobe?.releaseFlight();},
  onSample:(plan,sample)=>{if(planPanel!==plan)return;liveGlobe?.moveFlight(sample);replayPresentation?.update({plan:plan.plan,run:plan.run,sample});}});
 workWindows=launchedWindows.work;
-for(const id of ['library','analysis','stakeholders','live','simulation'])$('mode-'+id).onclick=()=>{focusMode.set(false);if(activeDomain==='uam')workWindows.open(id);else if(activeDomain==='satellite')satelliteWorkspace.open(id);};
+for(const id of ['library','analysis','stakeholders','live','simulation'])$('mode-'+id).onclick=()=>{
+  focusMode.set(false);
+  if(activeDomain==='uam')workWindows.open(id);
+  else if(activeDomain==='satellite')satelliteWorkspace.open(id);
+};
+$('mode-environment').onclick=()=>{if(activeDomain!=='uam')return;focusMode.set(false);workWindows.open('environment');};
 $('drawer-close').onclick=()=>workPanel.close();
 window.addEventListener('pagehide',()=>launchedWindows.destroy(),{once:true});
 
@@ -993,7 +1024,7 @@ for(const id of ['sunlight','buildings','terrain','place-names','airspace','clou
 }
 displaySettings.append(providerRows.terrain.row,providerRows.imagery.row,providerRows.buildings.row);
 displaySettings.append(buildingDistanceRow.row,buildingQualityRow.row,buildingOpacityRow.row,
-  buildingTintRow.row,buildingBrightnessRow.row);
+  buildingTintRow.row,buildingBrightnessRow.row,buildingLiftRow.row);
 // How large the map's own names are drawn. It applies to whatever map exists,
 // including one created after the setting was read, because the layers keep the
 // scale and every label they build later uses it.
@@ -1006,7 +1037,7 @@ displaySettings.prepend(performanceControls.row);
 for(const key of ['detailDistance','buildingFetches','hybridDistance','fog'])performanceControls.controls.get(key).row.dataset.domainOnly='uam';
 mapLabelSetting.row.dataset.domainOnly='uam';
 displaySettings.append(mapLabelSetting.row);
-for(const row of [providerRows.buildings.row,buildingDistanceRow.row,buildingQualityRow.row,buildingOpacityRow.row,buildingTintRow.row,buildingBrightnessRow.row])row.dataset.domainOnly='uam';
+for(const row of [providerRows.buildings.row,buildingDistanceRow.row,buildingQualityRow.row,buildingOpacityRow.row,buildingTintRow.row,buildingBrightnessRow.row,buildingLiftRow.row])row.dataset.domainOnly='uam';
 const settingsPanel=$('settings-panel');
 const showSettings=open=>{settingsPanel.hidden=!open;$('settings').setAttribute('aria-expanded',String(open));};
 $('settings').onclick=()=>launchedWindows.openSettings(settingsPanel);

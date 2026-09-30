@@ -51,3 +51,28 @@ button.stakeholder-launch:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:750px){.stakeholder-console,.stakeholder-console[data-expanded=true]{left:10px;max-width:calc(100vw - 20px)}.stakeholder-console[data-collapsed=true]{width:320px}}
 
 .psu-control:has(>.psu-console-content[hidden]) .stakeholder-console-header{height:44px}
+
+/* Stakeholders' primary workspace uses the existing role controllers in place.
+   Detachable consoles above keep their fixed positioning for explicit use. */
+.stakeholder-workspace{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;min-width:0;overflow:hidden}
+:host([data-context-visible=true]) .stakeholder-roles{display:none}
+.stakeholder-roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;flex:none;margin:0}
+.stakeholder-roles>.sim-tab{min-width:0;white-space:normal}
+.stakeholder-workspace-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0;padding:10px 14px;border:1px solid #adc9d126;border-radius:10px;background:#192e3b55}
+.stakeholder-workspace-heading>div{min-width:0}
+.stakeholder-workspace-heading small{font-size:9px;letter-spacing:1.2px;color:#a6cbdc}
+.stakeholder-workspace-heading h3{margin:3px 0;font-size:16px}
+.stakeholder-workspace-heading p{margin:0;color:#bed3dc;font-size:11px;line-height:1.4}
+.stakeholder-workspace-heading>button{flex:none;max-width:180px;margin:0}
+.stakeholder-role-content{flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin}
+.stakeholder-role-content>.stakeholder-console[data-embedded=true],.stakeholder-role-content>.ops-console[data-embedded=true]{box-sizing:border-box;position:relative;inset:auto;width:100%;height:100%;max-width:none;max-height:none;min-width:0;z-index:auto;margin:0;display:flex;flex-direction:column;box-shadow:none;border-color:#adc9d126;background:#192e3b66;backdrop-filter:none}
+.stakeholder-role-content>.stakeholder-console[data-embedded=true]>.pilot-console-body,
+.stakeholder-role-content>.vp-console.stakeholder-console[data-embedded=true]>.vp-console-body{box-sizing:border-box;flex:1;height:auto;max-height:none;min-height:0;overflow:auto}
+.stakeholder-role-content>.ops-console[data-embedded=true]>.psu-console-content{display:flex;flex:1;flex-direction:column;min-height:0;overflow:auto}
+.stakeholder-role-content>.ops-console[data-embedded=true] .psu-live-workspace,
+.stakeholder-role-content>.ops-console[data-embedded=true] .psu-practice{flex:1;min-height:0;overflow:auto}
+.stakeholder-role-content>.ops-console[data-embedded=true] .ops-console-body{max-height:none}
+.stakeholder-role-content .psu-workspace-notice{margin:0;padding:7px 13px;border-bottom:1px solid #adc9d126;background:#213d4870;color:#c9e3e8}
+.stakeholder-role-content .vp-console-header>select{flex:0 1 230px;max-width:230px}
+@media(max-width:760px){.stakeholder-workspace-heading p{display:none}.stakeholder-workspace-heading{padding:8px 10px}.stakeholder-role-content .vp-console-header>select{flex-basis:150px;max-width:150px}}
+@media(max-width:540px){.stakeholder-roles{grid-template-columns:repeat(2,minmax(0,1fr))}.stakeholder-workspace-heading{gap:6px}.stakeholder-workspace-heading>button{max-width:120px}}

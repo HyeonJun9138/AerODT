@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {BuildingTileFocus,BuildingViewCache,BUILDING_PROFILES,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT} from '../../../../digital_twin/visualization/web/building_streaming.js';
+import {BuildingTileFocus,BuildingViewCache,BUILDING_PROFILES,buildingCacheBytes,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT} from '../../../../digital_twin/visualization/web/building_streaming.js';
 import {BuildingLayer} from '../../../../digital_twin/visualization/web/building_layer.js';
 
 function cesium(){
@@ -14,6 +14,7 @@ function cesium(){
     UniformType:{FLOAT:1},CustomShaderTranslucencyMode:{INHERIT:0,TRANSLUCENT:2},ShadowMode:{DISABLED:0},Math:{toDegrees:r=>r*180/Math.PI},
     BoundingSphere:class{constructor(centre,radius){Object.assign(this,{centre,radius});}},Intersect:{OUTSIDE:-1}};
 }
+
 
 test('a camera environment bounds native clipping and haze together, including hybrid mode',()=>{
  const C=cesium(),tiles={},focus=new BuildingTileFocus(C,tiles,{textured:true});
@@ -46,7 +47,7 @@ test('camera-local clipping uses the root transform inverse, not the distant til
  assert.equal(tiles.clippingPlanes.modelMatrix.a.inverseOf,'actual-root-transform');
  assert.deepEqual(tiles.clippingPlanes.modelMatrix.b.origin,{x:C.Math.toDegrees(2.21),y:C.Math.toDegrees(.65),z:0});
  assert.equal(tiles.customShader.uniforms.u_buildingOpacity.value,.83);
- assert.equal(tiles.cacheBytes,96*1024*1024);
+ assert.equal(tiles.cacheBytes,buildingCacheBytes(focus.quality,true));
  camera.positionCartographic.longitude=2.22;focus.update(camera);
  assert.equal(tiles.clippingPlanes.modelMatrix.b.origin.x,C.Math.toDegrees(2.22));
  assert.equal(tiles.style,undefined,'never paint over facade photographs');
@@ -103,12 +104,15 @@ test('coverage thresholds cover each of sixteen samples once and never animate w
 });
 test('textured loader keeps attribution and same-origin URLs, without applying an OSM colour style',async(t)=>{
  let options,url,credits;
- t.mock.method(globalThis,'fetch',async()=>new Response('{"asset":{"version":"0.0"},"root":{}}'));
+ t.mock.method(globalThis,'fetch',async()=>{assert.fail('do not prefetch the root before Cesium');});
  const C={...cesium(),Resource:class{constructor(o){Object.assign(this,o);}},Credit:class{constructor(text,onScreen){Object.assign(this,{text,onScreen});}},
   Cesium3DTileset:{fromUrl:async(resource,o)=>{url=resource.url;credits=resource.credits;options=o;return {};}}};
  await loadVWorldBuildings(C);assert.ok(url.startsWith('/api/visualization/vworld/3d/'));
  assert.match(credits[0].text,/국토교통부.*브이월드/);assert.equal(credits[0].onScreen,true);
  assert.equal(options.style,undefined);
+ assert.equal(options.skipLevelOfDetail,true);
+ assert.equal(options.immediatelyLoadDesiredLevelOfDetail,true,'the wanted level loads directly (measured faster)');
+ assert.equal(options.cacheBytes,768*1024*1024,'photo tiles get four times the plain budget');
 });
 test('unchanged SSE never resets Cesium memory-adjusted LOD (no texture cache thrashing)',()=>{
  const C=cesium();let writes=0,value=10;
@@ -146,6 +150,32 @@ test('memory floor survives adaptive updates; explicit quality changes reset it 
  focus.update(camera,{frameMs:16,now:0});assert.equal(writes,0);
  focus.setAppearance({quality:'compact'});assert.equal(writes,1);assert.equal(value,16);
  focus.setAppearance({quality:'compact',opacity:.55});focus.update(camera,{now:1000});assert.equal(writes,1);
+});
+
+test('textured cache pressure converges instead of repeatedly refining and evicting the same tiles',()=>{
+ const C=cesium();let value=10,floor=10,writes=0;
+ const tiles={get memoryAdjustedScreenSpaceError(){return floor;},get maximumScreenSpaceError(){return value;},
+  set maximumScreenSpaceError(v){writes++;value=v;floor=v;}};
+ const focus=new BuildingTileFocus(C,tiles,{textured:true}),camera={positionCartographic:{longitude:2,latitude:.65}};
+ focus.update(camera,{height:2000,now:0});
+ floor=10.824;focus.update(camera,{height:2000,now:200});
+ assert.equal(value,10.824);assert.equal(writes,1);
+ for(let now=400;now<20000;now+=200){
+  // Cesium's recovery cannot descend below maximumScreenSpaceError.
+  floor=Math.max(floor/1.02,value);focus.update(camera,{height:2000,now});
+ }
+ assert.equal(writes,1);assert.equal(value,10.824);
+ focus.update(camera,{height:500,now:21000});assert.equal(value,10,'a new close-up retries desired detail');
+ floor=11;focus.update(camera,{height:500,now:21200});assert.equal(value,11);
+ focus.setAppearance({quality:'wide'});assert.equal(value,8,'explicit quality clears the held floor');
+});
+
+test('temporary camera motion does not get mistaken for textured memory pressure',()=>{
+ let value=10;
+ const tiles={get memoryAdjustedScreenSpaceError(){return value;},get maximumScreenSpaceError(){return value;},set maximumScreenSpaceError(v){value=v;}};
+ const focus=new BuildingTileFocus(cesium(),tiles,{textured:true}),camera={positionCartographic:{longitude:2,latitude:.65}};
+ focus.update(camera,{height:500,now:0,moving:true});assert.equal(value,16);
+ focus.update(camera,{height:500,now:1000,moving:false});assert.equal(value,10);
 });
 
 test('near-field opacity uses smooth alpha, with an opaque fast path for sharp facade photos',()=>{
@@ -231,7 +261,7 @@ test('ground-space shader and clip box share the same forward focus; height alon
  const shader=focus.shader;
  assert.ok(focus.view.latitude>37.8);assert.equal(shader.uniforms.u_buildingRange.value,40000);
  assert.deepEqual(shader.uniforms.u_buildingFocus.value,tiles.clippingPlanes.modelMatrix.b.origin);
- assert.equal(shader.uniforms.u_buildingAltitudeFade.value,1);assert.equal(tiles.cacheBytes,96*1024*1024);
+ assert.equal(shader.uniforms.u_buildingAltitudeFade.value,1);assert.equal(tiles.cacheBytes,384*1024*1024,'compact photos: 96 x 4 MB');
  assert.match(shader.fragmentShaderText,/positionWC - u_buildingFocus/);
  assert.doesNotMatch(shader.fragmentShaderText,/length\(fsInput.attributes.positionEC\)/);
  focus.setAppearance({distance:'city'});assert.equal(focus.shader,shader,'distance changes uniforms, not GPU programs');
@@ -252,4 +282,78 @@ test('stationary view reuses expensive ground/frustum work but motion, resize an
  viewer.scene.globe.tilesLoaded=true;cache.read(viewer,options,5501);assert.equal(cache.scans,6);
  viewer.terrainProvider={};cache.read(viewer,options,5502);assert.equal(cache.scans,7);
  cache.read(viewer,{...options,distance:'metro'},5503);assert.equal(cache.view.range,40000);
+});
+
+test('a missing textured provider preserves the disabled marker without a second fetch', async () => {
+ const C={...cesium(),Resource:class{},Credit:class{},Cesium3DTileset:{fromUrl:async()=>{throw {statusCode:404};}}};
+ await assert.rejects(loadVWorldBuildings(C),e=>e.disabled===true);
+});
+
+// 2026-09-23: V-World LOD levels differ only in facade texel density, and a BC
+// tile carries one level's worth more texels than a WebP one (x2 was the same
+// look); the operator's preset keeps distant facades sharper at x1.6.
+test('a BC facade tileset refines less than WebP (x1.6); WebP and OSM keep their error',()=>{
+ const make=codec=>{const C=cesium(),tiles={aerodtTextureCodec:codec,tilesLoaded:true},focus=new BuildingTileFocus(C,tiles,{textured:true});
+   focus.update({positionCartographic:{longitude:2,latitude:.6}},{frameMs:16,now:0});return {tiles,focus};};
+ assert.equal(make('bc').tiles.maximumScreenSpaceError,16);
+ assert.equal(make('webp').tiles.maximumScreenSpaceError,10);
+ const osm={aerodtTextureCodec:'bc'};new BuildingTileFocus(cesium(),osm).update({positionCartographic:{longitude:2,latitude:.6}},{frameMs:16,now:0});
+ assert.equal(osm.maximumScreenSpaceError,10,'only textured tilesets');
+ const {tiles,focus}=make('bc');focus.setAppearance({quality:'compact'});assert.equal(tiles.maximumScreenSpaceError,25.6);
+});
+
+test('slow frames while a textured view loads do not coarsen it; a settled slow view still does',()=>{
+ const tiles={aerodtTextureCodec:'bc',tilesLoaded:false},focus=new BuildingTileFocus(cesium(),tiles,{textured:true});
+ const camera={positionCartographic:{longitude:2,latitude:.6}};
+ for(let now=0;now<=20000;now+=500)focus.update(camera,{frameMs:60,now});
+ assert.equal(focus.extraError,0,'loading work is not render pressure');assert.equal(tiles.maximumScreenSpaceError,16);
+ tiles.tilesLoaded=true;
+ for(let now=20500;now<=25500;now+=500)focus.update(camera,{frameMs:60,now});
+ assert.equal(focus.extraError,4);assert.equal(tiles.maximumScreenSpaceError,20);
+});
+
+test('a 32 Hz remote display is judged at its own cadence for BC facades: no ratchet, and added error recovers',()=>{
+ const tiles={tilesLoaded:true,aerodtTextureCodec:'bc'},focus=new BuildingTileFocus(cesium(),tiles,{textured:true}),camera={positionCartographic:{longitude:2,latitude:.6}};
+ // Before the display is known, a sustained 60 ms frame is overload at the 60 FPS target.
+ for(let now=0;now<=4400;now+=200)focus.update(camera,{frameMs:60,now});
+ assert.equal(focus.extraError,4);
+ // The display never shows faster than 31.25 ms: that is its best, and it is "fast".
+ for(let now=4600;now<=17000;now+=200)focus.update(camera,{frameMs:31.25,now});
+ assert.equal(focus.extraError,0,'recovered; a 23 ms threshold would never have been met');
+ // A settled 43 ms view is not overload at 32 Hz (1.5 x 31.25 = 47 ms), so it stays sharp.
+ for(let now=17200;now<=40000;now+=200)focus.update(camera,{frameMs:43,now});
+ assert.equal(focus.extraError,0);assert.equal(tiles.maximumScreenSpaceError,16);
+ for(let now=40200;now<=43000;now+=200)focus.update(camera,{frameMs:55,now});
+ assert.equal(focus.extraError,2,'real overload at that cadence still coarsens');
+});
+
+test('WebP facades and OSM keep the old ratchet exactly (their texture memory cannot take detail back)',()=>{
+ for(const [tiles,options] of [[{tilesLoaded:false,aerodtTextureCodec:'webp'},{textured:true}],[{tilesLoaded:false},{}]]){
+  const focus=new BuildingTileFocus(cesium(),tiles,options),camera={positionCartographic:{longitude:2,latitude:.6}};
+  for(let now=0;now<=4400;now+=200)focus.update(camera,{frameMs:60,now});
+  assert.equal(focus.extraError,4,'loading frames still count');
+  for(let now=4600;now<=17000;now+=200)focus.update(camera,{frameMs:31.25,now});
+  assert.equal(focus.extraError,4,'a 31 ms display frame is not below the 23 ms recovery threshold');
+  assert.equal(focus.displayMs??null,null,'no display cadence is inferred');
+ }
+});
+
+test('a BC view over its memory budget may still coarsen while it loads',()=>{
+ const tiles={tilesLoaded:false,aerodtTextureCodec:'bc',cacheBytes:384*1024*1024,totalMemoryUsageInBytes:500*1024*1024},focus=new BuildingTileFocus(cesium(),tiles,{textured:true});
+ const camera={positionCartographic:{longitude:2,latitude:.6}};
+ for(let now=0;now<=4600;now+=200)focus.update(camera,{frameMs:60,now});
+ assert.ok(tiles.cacheBytes<tiles.totalMemoryUsageInBytes);
+ assert.equal(focus.extraError,4,'the load is the pressure: fewer tiles, as before');
+});
+
+test('photo facades get no extra haze of ours; plain grey blocks keep theirs',()=>{
+ const C=cesium();
+ const photo=new BuildingTileFocus(C,{},{textured:true}).shader.fragmentShaderText;
+ const plain=new BuildingTileFocus(C,{}).shader.fragmentShaderText;
+ assert.ok(!/u_buildingHazeStrength\)/.test(photo)&&!/float haze/.test(photo),'photos are left to Cesium\'s own atmosphere');
+ assert.match(photo,/buildingPhotoShade\(/,'the photo shading stays');
+ assert.match(photo,/smoothstep\(u_buildingRange \* 0\.9, u_buildingRange \* 0\.99/,'photos fade out over a narrow edge of the circle');
+ assert.match(plain,/smoothstep\(u_buildingRange \* 0\.72, u_buildingRange \* 0\.98/,'grey blocks keep the wide edge');
+ assert.match(plain,/float haze = smoothstep\(u_buildingHazeDistance \* 0\.2/);
+ assert.match(plain,/haze \* u_buildingHazeStrength\)/);
 });

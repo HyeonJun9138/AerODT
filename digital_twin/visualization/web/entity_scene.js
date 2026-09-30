@@ -42,11 +42,17 @@ export const MODEL_LABEL_DEPTH_M = 2500;
 export const UAM_LABEL_DEPTH_M = 200;
 export const UAM_LABEL_FAR_M = 4000;
 export function uamLabelRange(cameraHeight){return Math.max(UAM_LABEL_FAR_M,3*(cameraHeight||0));}
+// A name already on screen gets a small exit band. Without it, normal camera
+// easing and aircraft motion repeatedly cross the exact same distance cutoff.
+const UAM_LABEL_HEIGHT_ENTER_M=400000;
+const UAM_LABEL_HEIGHT_EXIT_M=420000;
+const UAM_LABEL_RANGE_EXIT_RATIO=1.12;
+const UAM_LABEL_COLLISION_GRACE_MS=350;
 // The room one glyph needs before the next is worth drawing. A dot's cell is
 // five pixels because a dot is three; a glyph is drawn at ICON_SIZE_PX, so its
 // own footprint is what decides when two of them are one too many.
 const glyphCell = (x, y, width) => screenCell(x, y, width, ICON_SIZE_PX);
-export const ENTITY_PERFORMANCE_DEFAULTS = Object.freeze({maxModels:24,maxResidentModels:48,
+export const ENTITY_PERFORMANCE_DEFAULTS = Object.freeze({maxModels:24,maxDetailedModels:10,maxResidentModels:48,
   modelCacheSeconds:20,modelLoads:2,movingModelLoads:1,rotorMinPixels:12});
 export const MODEL_PREPARATION_TIMEOUT_MS=10000;
 // How long one `prepareFocus` keeps an unready model from being retired for
@@ -54,13 +60,17 @@ export const MODEL_PREPARATION_TIMEOUT_MS=10000;
 // glide of any length, and short enough that an abandoned arrival stops
 // holding the slot within a beat or two of giving up.
 export const MODEL_PREPARATION_HOLD_MS=2000;
+const CAMERA_TRAFFIC_LIMIT=8;
+const CAMERA_TRAFFIC_RANGE_M=4000;
+const CAMERA_TRAFFIC_TAN_HALF=Math.tan(95*Math.PI/360);
+const CAMERA_TRAFFIC_ASPECT=576/360;
 
 export class EntityScene {
   constructor(C,viewer,onWarning=()=>{},{surfaceOffset=()=>0}={}) {
     Object.assign(this,{C,viewer,onWarning,surfaceOffset});this.samples=new DisplaySamples();this.items=new Map();this.assets=new Map();
     this.labelOcclusion=new WholeLabelOcclusion(C,viewer,this.items,()=>this.layers.uam?.labels);
     this.removeLabelOcclusion=viewer.scene?.postRender?.addEventListener(()=>this.labelOcclusion.schedule({moving:()=>this.modelsMoving===true}));
-    this.array=[0,0,0];this.frameItems=[];this.candidates=[];this.residentModels=new Set();this.pendingModels=0;
+    this.array=[0,0,0];this.frameItems=[];this.candidates=[];this.residentModels=new Set();this.pendingModels=0;this.detailedLoadItems=new Set();
     this.lastPointUpdate=-Infinity;this.pointInterval=50;this.disposed=false;this.needsLod=true;
     this.performance={...ENTITY_PERFORMANCE_DEFAULTS};this.modelsMoving=false;
     this.colors={satellite:C.Color.fromCssColorString('#7bddff'),aircraft:C.Color.fromCssColorString('#ffc778'),
@@ -177,6 +187,8 @@ export class EntityScene {
   releaseModel(item) {
     this.modelPromotionQueue?.delete(item);
     item.modelRevision=(item.modelRevision??0)+1;
+    this.discardDetailedUpgrade(item);
+    this.detailedLoadItems?.delete(item);
     item.removeModelReady?.();item.removeModelReady=null;
     item.removeModelError?.();item.removeModelError=null;
     item.removeModelTextures?.();item.removeModelTextures=null;
@@ -186,7 +198,14 @@ export class EntityScene {
     }
     item.rotors?.detach();item.rotors=null;item.rotorsChecked=false;item.spunAt=0;
     item.controlSurfaces=null;item.controlSurfaceSpec=null;item.controlSurfaceSample=null;
-    item.model=null;item.modelAttached=false;item.modelAttachmentDirty=false;this.residentModels.delete(item);
+    item.model=null;item.modelVariant=null;item.modelAttached=false;item.modelAttachmentDirty=false;this.residentModels.delete(item);
+  }
+  discardDetailedUpgrade(item) {
+    const upgrade=item.upgrade;if(!upgrade)return;
+    item.upgrade=null;
+    this.upgradingModels?.delete(item);
+    upgrade.removeReady?.();upgrade.removeError?.();upgrade.removeTextures?.();
+    if(upgrade.model)this.layers[item.entity.kind]?.models.remove(upgrade.model);
   }
   attachModelForFrame(item,active) {
     if(!item.model)return;
@@ -208,7 +227,7 @@ export class EntityScene {
   }
   // Only browser rendering budgets change here; samples and flight clocks do not.
   setPerformanceOptions(options={}) {
-    const bounds={maxModels:[1,160],maxResidentModels:[2,256],modelCacheSeconds:[0,120],
+    const bounds={maxModels:[1,160],maxDetailedModels:[1,20],maxResidentModels:[2,256],modelCacheSeconds:[0,120],
       modelLoads:[1,8],movingModelLoads:[0,4],rotorMinPixels:[0,64]};
     for(const [key,[low,high]] of Object.entries(bounds))if(Number.isFinite(options[key]))
       this.performance[key]=Math.min(high,Math.max(low,key==='modelCacheSeconds'?options[key]:Math.round(options[key])));
@@ -218,7 +237,10 @@ export class EntityScene {
   }
   preparingModels() {
     let count=this.pendingModels;
-    for(const item of this.residentModels)if(item.model?.ready===false && !item.failed)count++;
+    for(const item of this.residentModels){
+      if(item.model?.ready===false && !item.failed)count++;
+      if(item.upgrade?.model && (item.upgrade.model.ready===false || !item.upgrade.texturesReady))count++;
+    }
     return count;
   }
   retirePreparation(now=performance.now()) {
@@ -241,16 +263,43 @@ export class EntityScene {
     }
   }
   modelStats() {
-    let attachedModels=0,readyModels=0,warmModels=0;
+    let attachedModels=0,readyModels=0,warmModels=0,detailedModels=0,detailedResidentModels=0;
     for(const item of this.residentModels){
       if(item.modelAttached!==false)attachedModels++;
+      if(item.modelVariant==='full')detailedResidentModels++;
       if(item.model?.ready!==false && !item.failed){
         if(item.modelAttached===false)warmModels++;
-        else if(item.model?.show)readyModels++;
+        else if(item.model?.show){readyModels++;if(item.modelVariant==='full')detailedModels++;}
       }
     }
     return {residentModels:this.residentModels.size,pendingModels:this.pendingModels,
-      preparingModels:this.preparingModels(),attachedModels,readyModels,warmModels};
+      preparingModels:this.preparingModels(),attachedModels,readyModels,warmModels,detailedModels,detailedResidentModels};
+  }
+  detailedSlotCount() {
+    let count=this.detailedLoadItems?.size??0;
+    for(const item of this.residentModels)if(item.modelVariant==='full'||item.upgrade)count++;
+    return count;
+  }
+  claimDetailedSlot(item,priority=false) {
+    if(item.modelVariant==='full'||item.upgrade||this.detailedLoadItems?.has(item))return true;
+    const max=this.performance.maxDetailedModels??ENTITY_PERFORMANCE_DEFAULTS.maxDetailedModels;
+    if(this.detailedSlotCount()<max)return true;
+    // Invisible full rigs have no frame value. Release one before denying a
+    // nearby aircraft; the visible lightweight exterior remains independent.
+    const stale=[...this.residentModels].filter(other=>other!==item && other.modelVariant==='full' &&
+      other.lod!=='model' && !other.selected && !this.pilotOwned(other) && !this.destinationItems?.has(other));
+    stale.sort((a,b)=>(a.lastModelUse??0)-(b.lastModelUse??0));
+    for(const other of stale){this.releaseModel(other);if(this.detailedSlotCount()<max)return true;}
+    if(!priority)return false;
+    // Selection takes the least legible nonpriority rig rather than growing the
+    // full-rig set every time the operator changes aircraft. Its position/glyph
+    // stays visible and a lightweight exterior may prepare on the next scan.
+    const visible=[...this.residentModels].filter(other=>other!==item && other.modelVariant==='full' &&
+      !other.selected && !this.pilotOwned(other));
+    visible.sort((a,b)=>(a.pixels??0)-(b.pixels??0)||(a.lastModelUse??0)-(b.lastModelUse??0));
+    if(visible.length){this.releaseModel(visible[0]);return this.detailedSlotCount()<max;}
+    // A selected aircraft and a different manually piloted one can coexist.
+    return true;
   }
   trimModels(now,reserve=0) {
     const unused=[];
@@ -402,8 +451,8 @@ export class EntityScene {
   }
   // The file and the scale as one answer. Every view of an item asks here,
   // so no caller can end up drawing one model at the other one's size.
-  visualOf(item){
-    return visualModelChoice(this.assets.get(item.assetId),{flight:articulatedFlight(item.entity),span:this.scales.get(item.assetId)});
+  visualOf(item,{distant=false}={}){
+    return visualModelChoice(this.assets.get(item.assetId),{flight:articulatedFlight(item.entity),span:this.scales.get(item.assetId),distant});
   }
   // Take one source off the map now, rather than waiting for the wire to stop
   // carrying it. Closing the day's console is the operator saying that day is no
@@ -548,7 +597,74 @@ export class EntityScene {
     // The hold goes on before the sweep, or this call retires its own request.
     item.lastModelUse=now;item.modelHeldUntil=now+MODEL_PREPARATION_HOLD_MS;this.retirePreparation(now);
     if(!item.model)void this.loadModel(item,true);
-    return item.loading===true || item.model?.ready===false;
+    else if(item.modelVariant==='distant')void this.requestDetailedModel(item);
+    return item.loading===true || item.model?.ready===false || Boolean(item.upgrade);
+  }
+  // The map's LOD is decided from its own camera. The cockpit lens reuses the
+  // same scene, but must briefly show traffic the map camera culled. Do not
+  // rewrite `lod` or the snapshot: restore every primitive before map render.
+  showCameraTraffic(pose,ownId,now=performance.now()) {
+    const [px,py,pz]=pose.position,forward=pose.direction,up=pose.up;
+    const right=[forward[1]*up[2]-forward[2]*up[1],forward[2]*up[0]-forward[0]*up[2],forward[0]*up[1]-forward[1]*up[0]];
+    const candidates=[];
+    for(const value of this.items.values()){
+      const kind=value.entity?.kind;
+      if((kind!=='uam'&&kind!=='aircraft')||value.entity.entity_id===ownId||!this.layers[kind]?.visible||!value.position)continue;
+      const dx=value.position.x-px,dy=value.position.y-py,dz=value.position.z-pz;
+      const distance=Math.hypot(dx,dy,dz);
+      if(!(distance>0&&distance<=CAMERA_TRAFFIC_RANGE_M))continue;
+      const ahead=dx*forward[0]+dy*forward[1]+dz*forward[2];
+      if(ahead<=0)continue;
+      const across=Math.abs(dx*right[0]+dy*right[1]+dz*right[2]);
+      const above=Math.abs(dx*up[0]+dy*up[1]+dz*up[2]);
+      if(across>ahead*CAMERA_TRAFFIC_TAN_HALF||above>ahead*CAMERA_TRAFFIC_TAN_HALF/CAMERA_TRAFFIC_ASPECT)continue;
+      candidates.push({value,distance});
+    }
+    candidates.sort((a,b)=>a.distance-b.distance);
+    const saved=[];
+    const restore=()=>{
+      let failure=null;
+      for(let i=saved.length-1;i>=0;i--){
+        const {value,pointShow,pointPosition,billboard,billboardShow,billboardPosition,model,modelShow,modelMatrix,attached}=saved[i];
+        try{if(model){model.show=modelShow;model.modelMatrix=modelMatrix;
+          if(value.model===model&&value.modelAttached!==attached)this.attachModelForFrame(value,attached);}}
+        catch(error){failure??=error;}
+        try{if(billboard){billboard.show=billboardShow;billboard.position=billboardPosition;}}
+        catch(error){failure??=error;}
+        try{if(value.point){value.point.show=pointShow;value.point.position=pointPosition;}}
+        catch(error){failure??=error;}
+      }
+      if(failure)throw failure;
+    };
+    let loadRequested=false;
+    try{
+      for(const {value} of candidates.slice(0,CAMERA_TRAFFIC_LIMIT)){
+        const layer=this.layers[value.entity.kind],model=value.model;
+        saved.push({value,pointShow:value.point?.show,pointPosition:value.point?.position,
+          billboard:value.billboard,billboardShow:value.billboard?.show,billboardPosition:value.billboard?.position,
+          model,modelShow:model?.show,
+          modelMatrix:model?.modelMatrix&&this.C?.Matrix4?.clone?.(model.modelMatrix) || model?.modelMatrix,
+          attached:value.modelAttached});
+        value.modelHeldUntil=now+MODEL_PREPARATION_HOLD_MS;
+        const ready=model&&!value.failed&&model.ready!==false&&!model.isDestroyed?.()&&layer.showModels!==false;
+        if(ready){
+          if(value.modelAttached===false)this.attachModelForFrame(value,true);
+          model.modelMatrix=this.matrix(value);model.show=true;value.lastModelUse=now;
+          if(value.billboard)value.billboard.show=false;
+          if(value.point)value.point.show=false;
+        }else if(value.billboard){
+          value.billboard.position=value.position;value.billboard.show=true;
+          if(value.point)value.point.show=false;
+        }else if(value.point){value.point.position=value.position;value.point.show=true;}
+        if(!loadRequested&&!model&&!value.loading&&!value.failed&&layer.showModels!==false&&this.assets.has(value.assetId)){
+          loadRequested=true;void this.loadModel(value,false);
+        }
+        if(!loadRequested&&model&&value.modelVariant==='distant'&&layer.showModels!==false){
+          loadRequested=true;void this.requestDetailedModel(value);
+        }
+      }
+    }catch(error){restore();throw error;}
+    return restore;
   }
   async loadModel(item,priority=false) {
     if(item.failed && (item.modelFailures??0)>0 && (item.modelFailures??0)<3 && performance.now()>=(item.modelRetryAt??Infinity)){
@@ -558,8 +674,7 @@ export class EntityScene {
     // One decision for the file and the size it is drawn at: visual.flight is
     // the same test the merge used to make on its own, and visual.scale is the
     // scale that goes with the file it chose.
-    const visual=this.visualOf(item);
-    const asset=visual.flight?{...base,...base.flight_visual}:base;
+    let visual=this.visualOf(item,{distant:!priority&&!item.selected&&!this.pilotOwned(item)&&!(item.pixels>=160)});
     // Destination preparation reorders the queue; it does not increase GPU
     // concurrency. An explicitly selected single aircraft keeps its own slot.
     if(!priority&&this.destinationItems?.size&&!this.destinationItems.has(item)&&
@@ -571,16 +686,22 @@ export class EntityScene {
       if(stale)this.releaseModel(stale);
     }
     if(!visual.uri || item.model || item.loading || item.failed || this.disposed || this.preparingModels()>=limit)return;
+    if(!visual.distant && !this.claimDetailedSlot(item,priority===true||item.selected||this.pilotOwned(item))){
+      visual=this.visualOf(item,{distant:true});
+      if(!visual.distant)return;
+    }
+    const asset=visual.flight?{...base,...base.flight_visual}:base;
     this.trimModels(performance.now(),1);
     if(this.residentModels.size+this.pendingModels>=this.performance.maxResidentModels)return;
-    item.loading=true;this.pendingModels++;const assetId=item.assetId,revision=item.modelRevision;
+    item.loading=true;this.pendingModels++;if(!visual.distant)this.detailedLoadItems.add(item);
+    const assetId=item.assetId,revision=item.modelRevision;
     try {
       const model=await loadVisualModel(this.C,visual,item.entity.entity_id,this.matrix(item),undefined,visual.scale);
       const layer=this.layers[item.entity.kind];
       if(this.disposed || this.items.get(item.entity.entity_id)!==item || item.assetId!==assetId || item.modelRevision!==revision || !layer.visible || layer.showModels===false){model.destroy();return;}
-      item.rotorSpec=articulatedFlight(item.entity)?asset.rotors:null;
+      item.rotorSpec=articulatedFlight(item.entity)&&!visual.distant?asset.rotors:null;
       item.controlSurfaceSpec=item.rotorSpec?.control_surfaces;
-      item.model=layer.models.add(model);item.modelAttached=true;this.residentModels.add(item);item.lastModelUse=performance.now();
+      item.model=layer.models.add(model);item.modelVariant=visual.distant?'distant':'full';item.modelAttached=true;this.residentModels.add(item);item.lastModelUse=performance.now();
       item.modelPreparedAt=item.lastModelUse;item.modelUnusedSince=null;item.modelPriority=priority===true;
       item.modelTexturesReady=model.ready!==false || !model.texturesReadyEvent;
       this.applyVisibility(item,item.selected);
@@ -600,8 +721,60 @@ export class EntityScene {
       });
       this.viewer.scene.requestRender?.();
     }catch{if(!this.disposed && this.items.get(item.entity.entity_id)===item && item.assetId===assetId && item.modelRevision===revision)this.modelFailed(item);}
-    finally{item.loading=false;this.pendingModels--;this.needsLod=true;
+    finally{item.loading=false;this.pendingModels--;this.detailedLoadItems?.delete(item);this.needsLod=true;
       if(!this.disposed)this.viewer.scene.requestRender?.();}
+  }
+  // Keep the cheap exterior drawn while Cesium fetches and prepares the
+  // selected/close-up rig. Collection changes happen in updatePositions, not
+  // in a Cesium ready/error callback during primitive traversal.
+  async requestDetailedModel(item) {
+    const priority=item.selected||this.pilotOwned(item);
+    const limit=priority?this.performance.modelLoads+1:
+      this.modelsMoving?this.performance.movingModelLoads:this.performance.modelLoads;
+    if(item.modelVariant!=='distant'||!item.model||item.upgrade||item.loading||this.disposed||
+      performance.now()<(item.upgradeRetryAt??0)||this.preparingModels()>=limit)return false;
+    if(!this.claimDetailedSlot(item,priority))return false;
+    const visual=this.visualOf(item);
+    if(!visual.uri || visual.uri===item.model.url)return false;
+    const upgrade={model:null,startedAt:performance.now(),texturesReady:false,error:false};
+    item.upgrade=upgrade;(this.upgradingModels??=new Set()).add(item);this.pendingModels++;
+    try{
+      const model=await loadVisualModel(this.C,visual,item.entity.entity_id,this.matrix(item),undefined,visual.scale);
+      if(this.disposed||item.upgrade!==upgrade||this.items.get(item.entity.entity_id)!==item||item.modelVariant!=='distant'){
+        model.destroy();return false;
+      }
+      model.show=false;
+      upgrade.model=this.layers[item.entity.kind].models.add(model);
+      upgrade.texturesReady=model.ready!==false||!model.texturesReadyEvent;
+      upgrade.removeReady=model.readyEvent?.addEventListener(()=>{if(item.upgrade!==upgrade)return;
+        this.needsLod=true;this.viewer.scene.requestRender?.();});
+      upgrade.removeTextures=model.texturesReadyEvent?.addEventListener(()=>{if(item.upgrade!==upgrade)return;
+        upgrade.texturesReady=true;this.needsLod=true;this.viewer.scene.requestRender?.();});
+      upgrade.removeError=model.errorEvent?.addEventListener(()=>{if(item.upgrade!==upgrade)return;
+        upgrade.error=true;this.needsLod=true;this.viewer.scene.requestRender?.();});
+      this.viewer.scene.requestRender?.();return true;
+    }catch{if(item.upgrade===upgrade){this.discardDetailedUpgrade(item);item.upgradeRetryAt=performance.now()+5000;}return false;}
+    finally{this.pendingModels--;}
+  }
+  promoteDetailedModels(now=performance.now()) {
+    if(!this.upgradingModels?.size)return;
+    for(const item of [...this.upgradingModels]){
+      const upgrade=item.upgrade;if(!upgrade)continue;
+      if(upgrade.error||now-upgrade.startedAt>=MODEL_PREPARATION_TIMEOUT_MS){
+        this.discardDetailedUpgrade(item);item.upgradeRetryAt=now+5000;continue;
+      }
+      if(!upgrade.model||upgrade.model.ready===false||!upgrade.texturesReady)continue;
+      const model=upgrade.model;
+      upgrade.removeReady?.();upgrade.removeError?.();upgrade.removeTextures?.();
+      item.upgrade=null;this.upgradingModels.delete(item);this.releaseModel(item);
+      item.model=model;item.modelVariant='full';item.modelAttached=true;this.residentModels.add(item);
+      item.modelTexturesReady=true;item.modelPreparedAt=now;item.lastModelUse=now;
+      item.rotorSpec=articulatedFlight(item.entity)?this.assets.get(item.assetId)?.flight_visual?.rotors:null;
+      item.controlSurfaceSpec=item.rotorSpec?.control_surfaces;
+      item.removeModelError=model.errorEvent?.addEventListener(()=>{if(item.model!==model)return;
+        this.modelFailed(item);this.applyVisibility(item,item.selected,true);});
+      this.applyVisibility(item,item.selected);
+    }
   }
   modelFailed(item) {
     item.failed=true;item.modelFailures=(item.modelFailures??0)+1;
@@ -703,6 +876,7 @@ export class EntityScene {
     ellipsoid.cartographicToCartesian(carto,item.position);
   }
   updatePositions(now) {
+    this.promoteDetailedModels(now);
     this.drainModelPromotions();
     if(now-(this.lastCableUpdate??-Infinity)>=250){
       this.lastCableUpdate=now;
@@ -870,7 +1044,8 @@ export class EntityScene {
     this.lodScan=null;
     // Model/selection priorities matter. Do not sort thousands of indistinguishable
     // 3 px points by distance every scan; stable insertion order also limits shimmer.
-    this.candidates.sort((a,b)=>Number(b.selected)-Number(a.selected) || Number(this.pilotOwned(b))-Number(this.pilotOwned(a)) || Number(b.candidateLod==='model')-Number(a.candidateLod==='model') || (a.candidateLod==='model'?b.pixels-a.pixels:0));
+    this.candidates.sort((a,b)=>Number(b.selected)-Number(a.selected) || Number(this.pilotOwned(b))-Number(this.pilotOwned(a)) || Number(b.candidateLod==='model')-Number(a.candidateLod==='model') ||
+      (a.candidateLod==='model'?b.pixels-a.pixels:Number(Boolean(b.label))-Number(Boolean(a.label))));
     const cells=this.cells ??= (()=>{const uam=new Set();
       // Shared with uam on purpose: one screen cell, one mark, whichever of the
       // three low-flying kinds got there first.
@@ -922,11 +1097,17 @@ export class EntityScene {
         if(glyphSize){const key=`${gx},${gy}`,bucket=uamGlyphGrid.get(key)??[];bucket.push({x:p.x,y:p.y,size:glyphSize});uamGlyphGrid.set(key,bucket);}
         cells[item.entity.kind].add(item.lod==='billboard' && item.entity.kind!=='uam'?glyphCell(p.x,p.y,width):cell);
         this.frameItems.push(item);item.point.position=item.position;
-        if(item.lod==='model'){models++;item.lastModelUse=now;if(!item.model || item.failed)this.loadModel(item,item.selected||this.pilotOwned(item));}
+        if(item.lod==='model'){
+          models++;item.lastModelUse=now;
+          if(!item.model || item.failed)this.loadModel(item,item.selected||this.pilotOwned(item));
+          else if(item.modelVariant==='distant' && (item.selected||this.pilotOwned(item)||item.pixels>=160))void this.requestDetailedModel(item);
+        }
       }
       const onScreen=p.x>=0 && p.x<=width && p.y>=0 && p.y<=screenHeight && (view.map || this.occluder.isPointVisible(item.position));
       const uam=item.entity.kind==='uam';
-      const automatic=this.pilotOwned(item) || (uam ? labels<120 && scan.cameraHeight<=400000 && item.distance<=Math.min(uamLabelRange(scan.cameraHeight),categoryRange('uam',scan.cameraHeight)) : !scan.tracking && nearPolicy && inLabelBand(item.entity.kind,nearPolicy.kind) && labels<nearPolicy.max && item.distance<=nearPolicy.range);
+      const automatic=this.pilotOwned(item) || (uam ? labels<120 && scan.cameraHeight<=(item.label?UAM_LABEL_HEIGHT_EXIT_M:UAM_LABEL_HEIGHT_ENTER_M) &&
+        item.distance<=Math.min(uamLabelRange(scan.cameraHeight)*(item.label?UAM_LABEL_RANGE_EXIT_RATIO:1),categoryRange('uam',scan.cameraHeight)) :
+        !scan.tracking && nearPolicy && inLabelBand(item.entity.kind,nearPolicy.kind) && labels<nearPolicy.max && item.distance<=nearPolicy.range);
       // Most candidates never get a name. Do not format text and construct
       // collision rectangles for every distant dot on every orbit step.
       const labelsEnabled=this.pilotOwned(item)||layer.showLabels!==false||(item.entity.kind==='uam'&&layer.showStatus!==false);
@@ -971,13 +1152,22 @@ export class EntityScene {
           if(inside&&!collision){box=candidate;offsetX=x;offsetY=y;fits=true;overlaps=false;item.labelSlot=slot;break;}
         }
       }
-      const showLabel=Boolean(text) && labelsEnabled && item.lod!=='hidden' && onScreen && (item.selected || this.pilotOwned(item) || (automatic && fits && !overlaps));
+      const admitted=Boolean(text) && labelsEnabled && item.lod!=='hidden' && onScreen &&
+        (item.selected || this.pilotOwned(item) || (automatic && fits && !overlaps));
+      // A single collision scan must not destroy and recreate a moving UAM
+      // nameplate (which would also restart its entrance fade). Keep its last
+      // accepted slot briefly while the camera or the aircraft settles.
+      if(admitted)item.labelAdmittedAt=now;
+      const collisionGrace=uam && Boolean(item.label) && automatic && onScreen && fits && overlaps &&
+        !admitted && now-(item.labelAdmittedAt??-Infinity)<UAM_LABEL_COLLISION_GRACE_MS;
+      const showLabel=admitted||collisionGrace;
       if(showLabel){
         labels++;if(small)nearLabels++;if(!item.selected)automaticLabels++;labelBounds.push(box);
         if(!item.label){item.label=layer.labels.add({id:item.entity.entity_id,position:item.position,text,
           font:small?'10px sans-serif':'12px sans-serif',fillColor:this.labelColour(item),showBackground:true,
           horizontalOrigin:C.HorizontalOrigin?.LEFT,verticalOrigin:C.VerticalOrigin?.BOTTOM,backgroundPadding:new C.Cartesian2(8,4),
           backgroundColor:C.Color.BLACK.withAlpha(small?.55:.7),pixelOffset:new C.Cartesian2(small?8:10,small?-8:-10)});
+          item.labelEverClear=false;item.labelBlockedCount=0;item.labelClearCount=0;
           this.startLabelFade(item,now);}
         else if(item.labelSmall!==small){item.label.font=small?'10px sans-serif':'12px sans-serif';
           item.label.backgroundColor=C.Color.BLACK.withAlpha((small?.55:.7)*(item.labelAlpha??1));item.label.pixelOffset=new C.Cartesian2(small?8:10,small?-8:-10);}

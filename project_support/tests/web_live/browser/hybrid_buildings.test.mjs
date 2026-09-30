@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HybridBuildingCoordinator,HYBRID_REGION_LIMIT,HYBRID_MASK_GLSL,validCoverageRegion,hybridDistance} from '../../../../digital_twin/visualization/web/hybrid_buildings.js';
+import {HybridBuildingCoordinator,HYBRID_REGION_LIMIT,HYBRID_MASK_GLSL,HYBRID_LEAD,validCoverageRegion,hybridDistance,hybridCenter} from '../../../../digital_twin/visualization/web/hybrid_buildings.js';
 import {BuildingTileFocus} from '../../../../digital_twin/visualization/web/building_streaming.js';
 import {VWorldBuildingLayer} from '../../../../digital_twin/visualization/web/vworld_building_layer.js';
 class Event{
@@ -83,8 +83,13 @@ test('near feather is complementary, horizontal, and distant/uncovered plain bui
   }
   assert.equal(ownership(coordinator,1900,0).plain,true);assert.equal(ownership(coordinator,-1200,0).plain,true);
   assert.match(HYBRID_MASK_GLSL,/dot\(delta, u_hybridEast\)/);assert.match(HYBRID_MASK_GLSL,/dot\(delta, u_hybridNorth\)/);
-  assert.ok(HYBRID_MASK_GLSL.indexOf('amount <= 0.0')<HYBRID_MASK_GLSL.indexOf('hybridInRegion(p,'),'distant fragments never scan region slots');
-  assert.match(HYBRID_MASK_GLSL,/u_hybridControl.y < 1.5\) return 0.0/,'scan ends after the actual count');
+  assert.ok(HYBRID_MASK_GLSL.indexOf('amount <= 0.0')<HYBRID_MASK_GLSL.indexOf('hybridInside(p,'),'distant fragments never scan region slots');
+  // Blocks of 16 guarded by the live count, branch-free inside (fast to
+  // compile on Direct3D); a slot at or past the count contributes nothing.
+  assert.equal((HYBRID_MASK_GLSL.match(/if \(u_hybridControl\.y > \d+\.5\) \{/g)??[]).length,HYBRID_REGION_LIMIT/16);
+  assert.match(HYBRID_MASK_GLSL,/if \(u_hybridControl\.y > 16\.5\) \{/,'a block is skipped when the count does not reach it');
+  assert.match(HYBRID_MASK_GLSL,/hybridInside\(p, u_hybridRegion17\) \* step\(17\.5, u_hybridControl\.y\)/,'scan ends after the actual count');
+  assert.doesNotMatch(HYBRID_MASK_GLSL,/return amount;/,'no early return per slot');
 });
 test('camera teleports invalidate coverage and selection is bounded without stale masks',()=>{
   const {coordinator,scene,tileset}=harness();scene.preRender.raiseEvent();
@@ -101,10 +106,50 @@ test('disable, hidden tileset and destroy always restore plain fallback and rele
   coordinator.setEnabled(false);assert.equal(ownership(coordinator,0,0).plain,true);assert.equal(focus.rangeOverride,null);
   coordinator.setEnabled(true);tileset.show=false;scene.preRender.raiseEvent();tileset.tileVisible.raiseEvent(tile());assert.equal(coordinator.stats.visibleRegions,0);
   coordinator.destroy();assert.equal(tileset.tileVisible.listeners.size,0);assert.equal(scene.preRender.listeners.size,0);
-  assert.equal(footprints.uniforms.u_hybridControl.x,0);assert.equal(focus.shader.uniforms.u_hybridControl.value.x,0);
+  assert.equal(footprints.uniforms.u_hybridControl.x,0);
+  assert.equal(focus.shader.uniforms.u_hybridControl,undefined,'the plain shader carries no mask uniforms at all');
+  assert.doesNotMatch(focus.shader.fragmentShaderText,/hybridPhotoCoverage/);
 });
 test('mask metadata and user distances reject invalid or overly broad coverage',()=>{
   assert.equal(validCoverageRegion(tile().extras.aerodtCoverageRegion),true);
   for(const region of [undefined,[],[1,2,3,4],[0,0,NaN,.1],[0,0,1,1],[.1,0,0,.1]])assert.equal(validCoverageRegion(region),false);
   assert.equal(hybridDistance(NaN),1500);assert.equal(hybridDistance(Infinity),1500);assert.equal(hybridDistance(100),500);assert.equal(hybridDistance(9000),4000);
+});
+
+test('when slots run out the nearest photo tiles keep them and the circle shrinks to what fits',()=>{
+  const {coordinator,tileset,scene}=harness();scene.preRender.raiseEvent();
+  // Cesium visits tiles in its own order: here far ones first.
+  const offsets=Array.from({length:HYBRID_REGION_LIMIT+12},(_,i)=>i*8);
+  const place=metres=>tile(126.98+metres/(111320*Math.cos(37.56*Math.PI/180)),37.56,.00002);
+  for(const metres of [...offsets].reverse())tileset.tileVisible.raiseEvent(place(metres));
+  assert.equal(coordinator.stats.visibleRegions,HYBRID_REGION_LIMIT);assert.equal(coordinator.stats.overflowRegions,12,'each region left out is counted once');
+  const firstLeftOut=offsets[HYBRID_REGION_LIMIT]-.00002*111320*Math.cos(37.56*Math.PI/180);
+  assert.ok(Math.abs(coordinator.stats.photoDistance-firstLeftOut)<1,'shrunk to the nearest region left out');
+  // Every kept slot is nearer than every region left out.
+  const kept=Array.from({length:HYBRID_REGION_LIMIT},(_,i)=>coordinator.values[`u_hybridRegion${i}`].x).sort((a,b)=>a-b);
+  assert.ok(kept.at(-1)<firstLeftOut);
+  // Inside the smaller circle the photos own the ground; beyond it the footprints do.
+  assert.deepEqual(ownership(coordinator,offsets[10],0,.5),{photo:true,plain:false});
+  assert.deepEqual(ownership(coordinator,offsets[HYBRID_REGION_LIMIT+5],0,.01),{photo:false,plain:true});
+  // The next frame starts from the full radius again.
+  scene.preRender.raiseEvent();assert.equal(coordinator.stats.photoDistance,1500);
+});
+test('the photo circle stays around the camera even when the view looks far ahead',()=>{
+  const {coordinator,focus,C}=harness();
+  const camera={longitude:126.98,latitude:37.53},north=3000/111320;
+  const view={longitude:126.98,latitude:37.53+north,cameraLongitude:126.98,cameraLatitude:37.53,range:8000,offset:3000};
+  coordinator.update({view,distance:1500});
+  const center=hybridCenter(view,1500);
+  assert.ok(Math.abs((center.latitude-camera.latitude)*111320-1500*HYBRID_LEAD)<.5,'led by half the radius, not 3 km');
+  assert.deepEqual(coordinator.center,center);assert.deepEqual(focus.centerOverride,center,'tiles are clipped around the same circle');
+  // The ground under the camera is inside the full-photo zone (0.8 R).
+  const cameraGround=C.Cartesian3.fromDegrees(camera.longitude,camera.latitude,0),o=coordinator.values.u_hybridOrigin;
+  assert.ok(Math.hypot(cameraGround.x-o.x,cameraGround.y-o.y,cameraGround.z-o.z)<=1500*.8);
+  // A view already close to the camera is not moved.
+  const near={...view,latitude:37.53+400/111320,offset:400};
+  assert.deepEqual(hybridCenter(near,1500),{longitude:near.longitude,latitude:near.latitude});
+  // The focus draws its clip box at that centre while hybrid is on, and forgets it when off.
+  const cam={positionCartographic:{longitude:camera.longitude*Math.PI/180,latitude:camera.latitude*Math.PI/180,height:600},pitch:-.4,heading:0};
+  focus.update(cam,{view});assert.deepEqual(focus.shader.uniforms.u_buildingFocus.value,C.Cartesian3.fromDegrees(center.longitude,center.latitude,0));
+  coordinator.setEnabled(false);assert.equal(focus.centerOverride,null);assert.equal(focus.rangeOverride,null);
 });

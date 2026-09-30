@@ -62,15 +62,20 @@ test('each network gets a heading that says how much of it is in, and turns it',
   assert.deepEqual(counts, ['1 / 2곳', '0 / 1곳', '0 / 1곳']);
 });
 
-test('one network on its own needs no heading to find its decks', () => {
-  const panel = panelOf([deck('a', '여의도', '수도권'), deck('b', '강남', '수도권')]);
+test('one network on its own still gets its heading', () => {
+  // Hiding it left the only place the classification is named, counted and
+  // switched off the screen, which read as the grouping having been removed.
+  const panel = panelOf([deck('a', '여의도', '수도권'), deck('b', '강남', '수도권')], ['a']);
   const nodes = [];
   panel.scopeStep.call({...panel, table: (id, rows) => {nodes.push(...rows); return null;},
     tools: () => null, button: () => null, el: DemandPanel.prototype.el.bind(panel),
-    scopeGroups: () => panel.scopeGroups(), setGroupScope: () => {},
+    scopeGroups: () => panel.scopeGroups(), setGroupScope: (...a) => panel.setGroupScope(...a),
     toggleScope: () => {}, onFocus: () => {}, scrapping: false});
-  assert.equal(nodes.filter(n => String(n.className ?? '').includes('dm-row-group')).length, 0);
-  assert.equal(nodes.length, 2, 'just the two decks');
+  const heads = nodes.filter(n => String(n.className ?? '').includes('dm-row-group'));
+  assert.equal(heads.length, 1, 'the lone network is still named');
+  assert.equal(heads[0].getAttribute('data-state'), 'some');
+  assert.equal(heads[0].querySelector('small')?.textContent, '1 / 2곳');
+  assert.equal(nodes.length, 3, 'the heading and the two decks');
 });
 
 test('the heading is styled to sit above the rows it names', () => {

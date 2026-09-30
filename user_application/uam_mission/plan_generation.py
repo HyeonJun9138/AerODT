@@ -278,7 +278,7 @@ def build_timings(pairs, records, network, profile, *, on_step=None, all_options
     return timings, notes, blocked
 
 
-def generate(request, *, vertiports, network, profile=None, on_progress=None):
+def generate(request, *, vertiports, network, profile=None, on_progress=None, fleet_override=None):
     """The whole run: demand, routes, dispatch, file.
 
     `on_progress(percent, phase, message)` is called as it goes. Returns the
@@ -297,6 +297,9 @@ def generate(request, *, vertiports, network, profile=None, on_progress=None):
     stands = {str(record["id"]): [str(gate["id"]) for gate in (record.get("layout") or {}).get("gates") or ()]
               for record in records}
     fatos = {str(record["id"]): (record.get("layout") or {}).get("fatos") or [] for record in records}
+    charger_gates = {str(record["id"]): [str(charger["gate"]) for charger in
+                     (record.get("layout") or {}).get("chargers") or () if charger.get("gate")]
+                     for record in records}
     say("demand")
 
     span = PHASE_END["routes"] - PHASE_END["demand"]
@@ -315,7 +318,7 @@ def generate(request, *, vertiports, network, profile=None, on_progress=None):
     demand = allocation["rows"]
     say("routes")
 
-    fleet = _fleet_rows(request, stands)
+    fleet = _fleet_rows(request, stands) if fleet_override is None else list(fleet_override)
     if not fleet:
         raise GenerationError("배치된 기체가 없습니다", "fleet")
 
@@ -333,7 +336,8 @@ def generate(request, *, vertiports, network, profile=None, on_progress=None):
         start_minutes=request["start_minutes"], end_minutes=request["end_minutes"],
         seed=request["seed"], names=names, fatos=fatos,
         scenario_date=request["scenario_date"], on_progress=dispatch_step,
-        planning=request["planning"], manual_preference=request.get("manual_preference"))
+        planning=request["planning"], manual_preference=request.get("manual_preference"),
+        charger_gates=charger_gates, energy_planning=True, arrival_capacity_guard=True)
     say("dispatch")
 
     say("file", PHASE_END["dispatch"] + 3)
@@ -486,12 +490,15 @@ class PlanGenerator:
                     self._state["summary"] = built["summary"]
                 # Opt in without retrying a callback that may already have side effects.
                 try:
-                    parameters = inspect.signature(self._apply).parameters.values()
+                    parameters = tuple(inspect.signature(self._apply).parameters.values())
                     accepts_progress = any(p.name == "on_progress" and p.kind != p.POSITIONAL_ONLY
                         or p.kind == p.VAR_KEYWORD for p in parameters)
                 except (TypeError, ValueError):
-                    accepts_progress = False
+                    accepts_progress, parameters = False, ()
                 kwargs = {"on_progress": self._preparation} if accepts_progress else {}
+                if any(p.name == "request" and p.kind != p.POSITIONAL_ONLY
+                       or p.kind == p.VAR_KEYWORD for p in parameters):
+                    kwargs["request"] = request
                 applied = self._apply(built["csv"], built["summary"], **kwargs)
             except Exception as error:  # noqa: BLE001
                 with self._lock:

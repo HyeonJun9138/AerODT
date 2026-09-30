@@ -6,6 +6,7 @@ import math
 import os
 import re
 import uuid
+from datetime import date
 from pathlib import Path
 
 MAX_BYTES = 32 * 1024 * 1024
@@ -18,16 +19,25 @@ MAX_PLANS = 20000
 MAX_EVENTS = 2000000
 
 
+class OperationsSizeLimitError(ValueError):
+    """The complete analysis document cannot fit the bounded JSON archive."""
+
+
 class OperationsHistory:
     """Retain daily facts as the engine's short inspection ring rolls over."""
     def __init__(self):
         self.events, self.last, self.index = [], None, 0
+        self.flight_outcomes = {}
 
     def observe(self, events):
         start = self.index
         if self.last is not None and (start > len(events) or events[start-1] is not self.last):
             start = next((i+1 for i in range(len(events)-1, -1, -1) if events[i] is self.last), 0)
-        self.events.extend(copy.deepcopy(events[start:]))
+        added = copy.deepcopy(events[start:])
+        self.events.extend(added)
+        for event in added:
+            if event.get('kind') in ('in_block', 'cancelled') and event.get('flight_id'):
+                self.flight_outcomes[event['flight_id']] = event['kind']
         self.index = len(events)
         self.last = events[-1] if events else None
         return self.events
@@ -63,7 +73,7 @@ def _atomic_json(path, source, limit):
                     encoded = chunk[start:start+65536].encode('utf-8')
                     size += len(encoded)
                     if size > limit:
-                        raise ValueError('분석 기록의 허용 크기를 초과했습니다.')
+                        raise OperationsSizeLimitError('분석 기록의 허용 크기를 초과했습니다.')
                     file.write(encoded)
             file.flush()
             os.fsync(file.fileno())
@@ -172,7 +182,25 @@ class OperationsRecords:
         path = (self.directory / identifier).resolve()
         if path.parent != self.directory.resolve():
             raise ValueError('분석 기록 범위가 올바르지 않습니다.')
+        if path.is_dir():
+            return path  # Existing flat archives stay readable.
+        if self.directory.is_dir():
+            for day in self.directory.iterdir():
+                if not self._date_directory(day):
+                    continue
+                nested = (day / identifier).resolve()
+                if nested.parent == day.resolve() and nested.is_dir():
+                    return nested
         return path
+
+    def _date_directory(self, path):
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', path.name):
+            return False
+        try:
+            date.fromisoformat(path.name)
+            return path.is_dir() and path.resolve().parent == self.directory.resolve()
+        except (OSError, ValueError):
+            return False
 
     def list(self):
         if not self.directory.is_dir():
@@ -181,20 +209,27 @@ class OperationsRecords:
         paths = []
         for candidate in self.directory.iterdir():
             try:
-                path = self.path(candidate.name)
-                if path.is_dir():
-                    paths.append((path.stat().st_mtime, path))
+                if self._date_directory(candidate):
+                    children = candidate.iterdir()
+                else:
+                    children = (candidate,)
+                for child in children:
+                    if (re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', child.name)
+                            and child.resolve().parent == child.parent.resolve()
+                            and child.is_dir()):
+                        paths.append((child.stat().st_mtime, child))
             except (OSError, ValueError):
                 continue
         for _, path in sorted(paths, key=lambda item: item[0], reverse=True):
             try:
-                if (path / 'operations.json').is_file():
+                if (path / 'operations.json').is_file() and not (path / 'analysis_error.json').is_file():
                     meta, flights = _metadata(path)
                     results.append(dict(meta, id=path.name, recorded=True, flights=flights))
                 elif (path / 'flights.csv').is_file() and (path / 'summary.json').is_file():
                     summary = _read(path / 'summary.json')
                     schedule = summary.get('schedule', {})
-                    results.append({'id': path.name, 'scenario_id': path.name, 'date': schedule.get('date', ''),
+                    results.append({'id': path.name, 'scenario_id': path.name,
+                        'date': schedule.get('date') or (path.parent.name if path.parent != self.directory else ''),
                         'name': '이전 운항 기록', 'legacy': True, 'recorded': True,
                         'flights': schedule.get('flights'), 'observed_s': summary.get('result', {}).get('time_s')})
             except (OSError, ValueError, KeyError, TypeError):
@@ -205,7 +240,7 @@ class OperationsRecords:
 
     def read(self, identifier):
         path = self.path(identifier)
-        if (path / 'operations.json').is_file():
+        if (path / 'operations.json').is_file() and not (path / 'analysis_error.json').is_file():
             source = _read(path / 'operations.json', max_bytes=MAX_OPERATIONS_BYTES)
             _validate_source(source, identifier)
             source['meta']['recorded'] = True

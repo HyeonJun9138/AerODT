@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {WorkWindows} from '../../../../user_application/web/work_windows.js';
+import {WorkWindows,workPanelStyles} from '../../../../user_application/web/work_windows.js';
 import {FakeElement} from './fake_dom.mjs';
 const fixture=()=>{const entries=[];const document={createElement:t=>new FakeElement(t),querySelectorAll:()=>[]};const workspace={create(o){const node=new FakeElement('section'),entry={...o,node};entries.push(entry);return {node,entry};},raise(){}};return {entries,document,workspace};};
 test('each launch owns a fresh controller and closing a form does not stop its simulation',()=>{
@@ -24,4 +24,13 @@ test('unstyled work content stays invisible until every stylesheet has loaded',(
 test('stylesheet failure never reveals raw simulation controls',()=>{
  const f=fixture();const source=new FakeElement('link');source.setAttribute('href','/failed.css');f.document.querySelectorAll=()=>[source];
  const w=new WorkWindows({...f,factories:{simulation:()=>({render(){}})}}),row=w.open('simulation');row.node.querySelector('link').onerror();assert.equal(row.body.style.visibility,'hidden');assert.match(row.node.textContent,/스타일을 불러오지 못했습니다/);
+});
+
+test('a work panel copies only its own local styles, not Cesium or every page stylesheet',()=>{
+ const links=['/static/styles.css?v=2','/static/main_workspace.css?v=2','/static/live_twinning_panel.css','https://cesium.com/widgets.css'].map(href=>{
+  const link=new FakeElement('link');link.setAttribute('href',href);return link;
+ });
+ const document={baseURI:'http://localhost:8766/',querySelectorAll:()=>links};
+ assert.deepEqual(workPanelStyles(document,'analysis').map(link=>link.getAttribute('href')),['/static/styles.css?v=2']);
+ assert.deepEqual(workPanelStyles(document,'live').map(link=>link.getAttribute('href')),['/static/styles.css?v=2','/static/live_twinning_panel.css']);
 });

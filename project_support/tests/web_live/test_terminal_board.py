@@ -47,6 +47,17 @@ def test_a_flight_far_out_or_long_gone_is_not_on_the_board():
     assert tb.board(gone, {}, "VP1", NOW)["departures"] == []
 
 
+def test_day_schedule_includes_past_and_future_with_completed_outcomes():
+    day = [flight("F9", "VP1", "VP2", NOW + 5 * 3600),
+           flight("F8", "VP2", "VP1", NOW - 5 * 3600)]
+    result = tb.day_schedule(day, {}, "VP1", NOW, {"F8": "in_block"})
+    assert [(row["flight_id"], row["direction"], row["status"])
+            for row in result["movements"]] == [
+                ("F8", "arrival", "arrived"), ("F9", "departure", "scheduled")]
+    assert tb.board(day, {}, "VP1", NOW)["arrivals"] == []
+    assert tb.day_schedule(day, {}, "VP3", NOW)["movements"] == []
+
+
 @pytest.mark.parametrize("state,expected", [
     (None, "scheduled"),
     ({"phase": "parked"}, "scheduled"),

@@ -37,14 +37,31 @@ def _cached_checked_path(path_m):
     return _checked_path(path_m)
 
 
+# Finding a route in that cache still hashes its few hundred points, once per
+# request per logical step -- 7% of a busy tick. A tuple cannot change, so
+# the object is its own key while it lives; the entry keeps it alive, so its
+# id cannot be reused underneath it. Lists still take the checked path.
+_IDENTITY_CHECKED_MAX = 1024
+_identity_checked = {}
+
+
 def _validated_path(path_m):
+    if type(path_m) is tuple:
+        entry = _identity_checked.get(id(path_m))
+        if entry is not None and entry[0] is path_m:
+            return entry[1]
     path = tuple(path_m)
     try:
-        return _cached_checked_path(path)
+        checked = _cached_checked_path(path)
     except TypeError:
         # A path of lists cannot be a cache key. It is still a path, and
         # rejecting it here would be a new rule rather than a faster one.
         return _checked_path(path)
+    if type(path_m) is tuple:
+        if len(_identity_checked) >= _IDENTITY_CHECKED_MAX:
+            _identity_checked.clear()
+        _identity_checked[id(path_m)] = (path_m, checked)
+    return checked
 
 
 @dataclass(frozen=True)

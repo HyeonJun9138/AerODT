@@ -12,22 +12,38 @@ class Controller {
  closeInfo(){this.close();}hide(){this.close();}
  destroy(){this.destroyed++;this.close();}
  render(body){this.body=body;}
+ mountWorkspace(body){this.workspaceHost=body;this.render(body);this.open();}
+ activateWorkspace(){this.workspaceActive=true;}
+ deactivateWorkspace(){this.workspaceActive=false;}
+ unmountWorkspace(){this.workspaceHost=null;this.close();}
  observe(snapshot){this.snapshot=snapshot;}
  setReplay(){}setConfig(){}setTransport(){}setAssets(catalog){this.catalog=catalog;}
  leave(){this.closed++;}deactivate(){this.body=null;}armMap(){}escape(){return false;}
  load(){this.loaded=true;return Promise.resolve();}
  el(tag){return new FakeElement(tag);}
 }
-function fixture(){
+function fixture({mainWorkspace=false}={}){
  const document={body:new FakeElement('body'),createElement:t=>new FakeElement(t),querySelectorAll:()=>[]};
  const entries=new Map(),workspace={create(options){const node=new FakeElement('section');document.body.append(node);const entry={...options,node};entries.set(node,entry);return {node,entry};},manage(node,options){entries.set(node,options);},release(node){entries.delete(node);}};
  const names=['scenarioControl','predictionPanel','operationsAnalysis','pilotPanel','vertiportPanel','psuPanel','decisionPanel','psuDeckView','demandSummary','aiModelLibrary','riskRadar','libraryPanel','livePanel','simulationPanel','routePanel','planPanel','demandPanel','stakeholderPanel'];
  const sources=Object.fromEntries(names.map(name=>[name,createPanel(Controller,{document,api:{generate:async()=>({})}})]));
- const active=[];const installed=installWindowLaunchers({document,workspace,focusMode:{set(){}},sources,onSimulationActive:(...args)=>active.push(args),onSample(){}});return {installed,sources,entries,active};
+ const active=[];const installed=installWindowLaunchers({document,workspace,mainWorkspace:mainWorkspace?{...workspace,isVisible:()=>true}:undefined,focusMode:{set(){}},sources,onSimulationActive:(...args)=>active.push(args),onSample(){}});return {installed,sources,entries,active};
 }
 test('launcher simulation reuses its form and closing it does not stop the plan',()=>{
  const f=fixture(),a=f.installed.work.open('simulation'),b=f.installed.work.open('simulation');assert.equal(a,b);assert.equal(f.installed.work.rows.size,1);
  const plan=a.controller.panel.planPanel;f.entries.get(a.node).onClose();assert.equal(plan.destroyed,0);assert.equal(f.installed.work.rows.size,0);assert.notEqual(f.installed.work.open('simulation'),a);f.installed.destroy();
+});
+
+test('Env Setting opens a separate network editor without a planning controller',()=>{
+ const f=fixture({mainWorkspace:true});
+ const simulation=f.installed.work.open('simulation');
+ const environment=f.installed.work.open('environment');
+ assert.notEqual(simulation,environment);
+ assert.equal(environment.controller.panel.environmentOnly,true);
+ assert.equal(environment.controller.plan,null);
+ assert.equal(environment.node.dataset.simulationFlow,'network');
+ assert.equal(f.installed.work.open('environment'),environment);
+ f.installed.destroy();
 });
 test('launcher repeats reuse same-kind windows while different kinds coexist',()=>{
  const f=fixture();const a=f.sources.predictionPanel.open(),b=f.sources.predictionPanel.open();assert.equal(a,b);assert.equal(a.closed,0);
@@ -36,8 +52,10 @@ test('launcher repeats reuse same-kind windows while different kinds coexist',()
 test('pilot launch fetches settings for the fresh controller',()=>{
  const f=fixture(),pilot=f.sources.pilotPanel.open();assert.equal(pilot.loaded,true);f.installed.destroy();
 });
-test('analysis detail inherits the selected recording from its launching summary',()=>{
- const f=fixture();f.sources.operationsAnalysis.recording='recording-2026';const detail=f.sources.operationsAnalysis.open('sorties');assert.equal(detail.recording,'recording-2026');f.installed.destroy();
+test('analysis uses one workspace controller and keeps its selected recording on return',()=>{
+ const f=fixture({mainWorkspace:true}),first=f.installed.work.open('analysis');first.controller.panel.recording='recording-2026';
+ const again=f.installed.work.open('analysis');assert.equal(again,first);assert.equal(again.controller.panel.recording,'recording-2026');
+ assert.equal(f.installed.work.rows.size,1);assert.equal(f.sources.operationsAnalysis.window,null);f.installed.destroy();
 });
 
 test('each simulation plan routes follow updates through its owner',()=>{

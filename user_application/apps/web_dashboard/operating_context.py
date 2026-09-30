@@ -44,11 +44,15 @@ class OperatingContext:
 
     def read(self,name,identifier=None):
         if self.physical.selected:
+            if name=='schedules':
+                return {'vertiport_id':identifier,'available':False,'source':'physical',
+                        'reason':'Physical 송신원의 하루 운항 계획이 제공되지 않습니다.'}
             value=self.physical.read(name,identifier)
             if name=='vertiports' and value is not None:
                 value['facilities']={p['id']:p.get('name',p['id']) for p in self.physical.facilities}
             return value
-        methods={'vertiports':'vertiport_summary','decks':'vertiport','pilots':'pilot_operations','aircraft':'aircraft','passengers':'passengers','holds':'holds'}
+        methods={'vertiports':'vertiport_summary','decks':'vertiport','schedules':'vertiport_schedule',
+                 'pilots':'pilot_operations','aircraft':'aircraft','passengers':'passengers','holds':'holds'}
         method=getattr(self.scenario,methods[name]);value=method(identifier) if identifier is not None else method()
         if isinstance(value,dict):value=dict(value,source='scenario',source_label='Simulation',read_only=False)
         return value

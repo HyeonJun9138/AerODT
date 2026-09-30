@@ -1,7 +1,6 @@
 /* Common window chrome sits above scene-bound MFDs, below blocking dialogs. */
-body[data-workspace]{--left-offset:var(--rail-width,76px)!important}
 .ww-shell{position:fixed;display:flex;flex-direction:column;box-sizing:border-box;min-width:0;min-height:0;border:1px solid #95b6c14d;border-radius:12px;background:var(--chrome-surface);box-shadow:0 10px 34px #07182459;isolation:isolate;color:#dce9ef;font:12px 'Segoe UI','Malgun Gothic',sans-serif;container-type:inline-size}
-.ww-shell[hidden],.ww-preview[hidden],.ww-tabs button[hidden]{display:none!important}
+.ww-shell[hidden],.ww-preview[hidden],.ww-shelf[hidden],.ww-tabs button[hidden]{display:none!important}
 .ww-shell[data-active=true]{border-color:#a3d6d295;box-shadow:0 14px 40px #06162265,0 0 0 1px #8bccca18}
 .ww-titlebar{height:34px;flex:0 0 34px;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;border-bottom:1px solid #afcbd32b;border-radius:12px 12px 0 0;background:linear-gradient(110deg,#ffffff0c,#ffffff02);cursor:grab;touch-action:none;user-select:none;position:relative;z-index:3}
 .ww-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;outline-offset:2px}
@@ -18,6 +17,8 @@ body[data-workspace]{--left-offset:var(--rail-width,76px)!important}
 .ww-ne,.ww-nw,.ww-se,.ww-sw{width:14px;height:14px}.ww-ne{right:-3px;top:-3px;cursor:nesw-resize}.ww-nw{left:-3px;top:-3px;cursor:nwse-resize}.ww-se{right:-3px;bottom:-3px;cursor:nwse-resize}.ww-sw{left:-3px;bottom:-3px;cursor:nesw-resize}.ww-se:after{content:'';position:absolute;right:4px;bottom:4px;width:6px;height:6px;border-right:1px solid #b7d5dd;border-bottom:1px solid #b7d5dd}
 .ww-preview{position:fixed;z-index:48;box-sizing:border-box;border:2px solid #92e5d9;background:#65d5c324;pointer-events:none;border-radius:12px;display:grid;place-items:center}.ww-preview span{padding:8px 13px;background:#173c4c;border-radius:6px;color:#d3f5ed;font:12px 'Segoe UI',sans-serif}
 .ww-shelf{position:fixed;z-index:45;left:calc(var(--rail-width,76px) + 12px);bottom:12px;max-width:calc(100vw - var(--rail-width,76px) - 220px);display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--chrome-surface);border:1px solid #94b8c94d;border-radius:9px;color:#d5e6eb;font:11px 'Segoe UI','Malgun Gothic',sans-serif;box-shadow:0 5px 18px #00172233}
+body:has(.mw-root[data-mode=side]:not([hidden])) .ww-shelf{left:var(--main-workspace-right);max-width:calc(100vw - var(--main-workspace-right) - 12px)}
+body:has(.mw-root[data-mode=focus]:not([hidden])) .ww-shelf{left:auto;right:12px;max-width:calc(100vw - var(--rail-width) - 24px)}
 .ww-label{font-size:10px;color:#a6c2ce;white-space:nowrap}.ww-tabs{display:flex;gap:4px;overflow:auto;max-width:50vw}.ww-tabs button{max-width:150px;overflow:hidden;text-overflow:ellipsis}.ww-tabs button[aria-pressed=true]{border-color:#8ecfc775;background:#6eccc220}.ww-tabs button[aria-pressed=false]{opacity:.65}
 .ww-dragging,.ww-dragging *{user-select:none!important}.ww-dragging .ww-content{pointer-events:none}
 @container (max-width:760px){.ww-managed.prediction-workspace{display:flex;flex-direction:column;overflow:auto}.ww-managed .pred-header{flex-wrap:wrap;gap:8px;padding:10px 12px}.ww-managed .pred-brand{min-width:0}.ww-managed .pred-brand-icon{display:none}.ww-managed .pred-brand h1{font-size:17px}.ww-managed .pred-perspective,.ww-managed .pred-toolbar{flex-wrap:wrap;gap:7px;padding:8px 12px}.ww-managed .pred-main{display:flex;flex-direction:column;flex:1 0 auto;overflow:visible;min-height:400px}.ww-managed .pred-map-panel{min-height:320px}.ww-managed .pred-map-host{min-height:240px}.ww-managed .pred-feed{overflow:visible}.ww-managed .pred-map-top{padding:10px 12px}.ww-managed .pred-footer{flex-shrink:0}}
@@ -104,3 +105,13 @@ body[data-focus=on] .ww-shell,body[data-focus=on] .ww-shelf,body[data-focus=on] 
 .ww-content>.psu-control.ww-managed .psu-workspace-nav{flex:none}
 .ww-content>.psu-control.ww-managed .psu-live-workspace{flex:1;height:auto;min-height:0;max-height:none;overflow:auto}
 .ww-content>.psu-control.ww-managed .psu-practice{flex:1;height:auto;min-height:0;max-height:none;overflow:auto}
+
+/* The vertiport and pilot consoles follow their window too. Standing on the
+   map they are a strip along the bottom, so their body is a fixed 390px with a
+   viewport cap; in a window that left the body the same 390px however tall the
+   window was, with the rest of it empty. The window gives its height to the
+   body instead, and the body scrolls inside it as it did. */
+.ww-content>.vp-console.ww-managed,.ww-content>.pilot-console.ww-managed{display:flex;flex-direction:column;overflow:hidden}
+.ww-content>.vp-console.ww-managed>.stakeholder-console-header,.ww-content>.pilot-console.ww-managed>.stakeholder-console-header{flex:none}
+.ww-content>.vp-console.stakeholder-console.ww-managed>.vp-console-body,
+.ww-content>.pilot-console.stakeholder-console.ww-managed>.pilot-console-body{flex:1;height:auto;min-height:0;max-height:none;overflow:auto}

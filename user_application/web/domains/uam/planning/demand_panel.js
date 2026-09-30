@@ -12,7 +12,7 @@ import {installDemandPreferences} from './demand_preferences.js';
 import {DEFAULT_WEIGHT, DIRECTIONS, FILL_MODES, SEAT_CHOICES, SEAT_CLASSES, WEIGHT_MAX, WEIGHT_MIN, WEIGHT_STEP,
   allPairs, buildRequest, clampWeight, defaultState, describeDemand, describeHours, describeWeights,
   dailyTrips, fitMix, fleetRows, fleetTotals, initialStateDocument, livePairs, pairCounts,
-  odDemandPlan, operatingTrips, resolveSeed, seatCapacity, togglePair, weightRows} from '../../../demand_setup.js';
+  odDemandPlan, operatingMinutes, operatingTrips, resolveSeed, seatCapacity, togglePair, weightRows} from '../../../demand_setup.js';
 
 const SCRAP_HINT = '지도에서 드래그하면 사각형 안의 버티포트가 모두 선택됩니다. 하나만 누르면 그것만 넣거나 뺍니다.';
 const PAIR_HINT = '목록에서 버티포트를 누르면 그 연결만 지도에 진하게 표시됩니다. 지도의 선을 누르면 그 쌍만 끊거나 다시 잇습니다.';
@@ -57,6 +57,9 @@ export class DemandPanel {
     this.download = download ?? ((name, text) => saveFile(document, name, text));
     installDemandPreferences(this, defaultState(), storage);
     this.records = []; this.root = null; this.open = 'scope'; this.scrapping = false;
+    // Direct callers keep the complete editor; Simulation's purpose picker
+    // selects a focused example or custom view without changing the request.
+    this.viewMode = 'all'; this.advancedOpen = false;
     // Which vertiport's own connections are drawn strongly; null draws them all alike.
     this.focused = null;
     this.result = null; this.ready = Promise.resolve();
@@ -189,6 +192,7 @@ export class DemandPanel {
   goto(id) {
     if (this.open === id) id = null;
     this.open = id;
+    if (['seed', 'planning', 'manual'].includes(id)) this.advancedOpen = true;
     if (id !== 'scope') this.setScrapping(false);
     this.repaint();
   }
@@ -228,8 +232,8 @@ export class DemandPanel {
     // this setup owns the map it drops to background for the whole tab, not
     // only while the pairs are on screen, because the vertiports are being
     // picked out of it in the first step too.
-    this.onQuiet(true);
-    const showing = this.open === 'demand' && this.state.scope.length >= 2;
+    this.onQuiet(this.viewMode !== 'example');
+    const showing = this.viewMode !== 'example' && this.open === 'demand' && this.state.scope.length >= 2;
     this.onDemandEditor(showing ? {onPair: pair => this.cutPair(pair.key)} : null);
     this.onPairs(showing ? allPairs(this.state.scope, this.state) : [], {focus: showing ? this.focused : null});
   }
@@ -272,10 +276,30 @@ export class DemandPanel {
     // one above it: a header still saying 400 seats over a total saying 416 is
     // the panel disagreeing with itself.
     this.summaries = summaries; this.summaryNodes = new Map();
-    STEPS.forEach(([id, title], index) => {
-      const next = STEPS[index + 1]?.[0] ?? null;
-      shell.append(this.step(id, index + 1, title, summaries[id](), bodies[id](), next));
-    });
+    if (this.viewMode === 'example') {
+      root.append(this.planSection({allowLoad: true}));
+      this.error = null;
+      this.status = this.el('p', {class: 'dm-note', role: 'status', id: 'demand-status', text: this.result ?? ''});
+      root.append(this.status);
+      this.paintMap();
+      return;
+    }
+    const guided = this.viewMode === 'custom';
+    const ordered = guided
+      ? ['scope', 'demand', 'hours', 'fleet', 'seed', 'planning', 'manual'].map(id => STEPS.find(step => step[0] === id))
+      : STEPS;
+    const steps = ordered.map(([id, title], index) => this.step(id, index + 1, title,
+      summaries[id](), bodies[id](), ordered[index + 1]?.[0] ?? null));
+    if (guided) {
+      shell.append(this.readinessSection(), ...steps.slice(0, 4));
+      const advanced = this.el('details', {class: 'sim-advanced-settings', id: 'sim-advanced-settings',
+        open: this.advancedOpen ? '' : undefined,
+        ontoggle: event => {this.advancedOpen = event.target.open;}},
+        this.el('summary', {text: '고급 설정 · 시드, 스케줄링 기준, 수동 비행'}),
+        this.el('div', {class: 'sim-advanced-body'}, ...steps.slice(4)));
+      advanced.open = this.advancedOpen;
+      shell.append(advanced);
+    } else shell.append(...steps);
     this.error = this.el('p', {class: 'sim-error', role: 'alert', id: 'demand-error'});
     this.status = this.el('p', {class: 'dm-note', role: 'status', id: 'demand-status', text: this.result ?? ''});
     // The summary comes before the request. Five steps of settings are a lot to
@@ -288,8 +312,29 @@ export class DemandPanel {
     // The file is offered from the summary window instead of here: it is the
     // same document, and it reads better beside the description of what is in
     // it than as a button under a form.
-    root.append(shell, this.error, actions, this.planSection(), this.status);
+    root.append(shell, this.error, actions, this.planSection({allowLoad: !guided}), this.status);
     this.paintMap();
+  }
+
+  readinessSection() {
+    const scope = this.scopeRecords();
+    const connected = livePairs(this.state.scope, this.state).length;
+    const trips = dailyTrips(this.state.demand);
+    const aircraft = fleetTotals(fleetRows(scope, this.state.fleet)).aircraft;
+    const checks = [
+      ['scope', '버티포트 2곳 이상', scope.length >= 2, `${scope.length}곳 선택`],
+      ['demand', '선택한 시설 사이의 연결', connected > 0, `${connected}쌍`],
+      ['demand', '하루 수요', trips > 0, `${count(trips)}명`],
+      ['hours', '운항시간', operatingMinutes(this.state.operating) > 0, describeHours(this.state.operating)],
+      ['fleet', '배치 기체', aircraft > 0, `${aircraft}대`],
+    ];
+    return this.el('section', {class: 'sim-readiness', 'aria-label': '계획 생성 준비 상태'},
+      this.el('strong', {text: '계획 생성 준비'}),
+      this.el('div', {class: 'sim-readiness-list'}, ...checks.map(([step, label, ready, value]) =>
+        this.el('button', {type: 'button', class: 'sim-readiness-item', 'data-ready': String(ready),
+          onclick: () => {this.open = step; this.repaint();}},
+          this.el('span', {text: `${ready ? '✓' : '·'} ${label}`}), this.el('small', {text: value})))),
+      this.el('p', {class: 'dm-note', text: '실제 항로의 연결·건물 충돌은 생성 과정에서 별도로 확인합니다. 문제가 있으면 Env Setting에서 수정하세요.'}));
   }
 
   // ---- a day read from a file --------------------------------------------
@@ -297,11 +342,15 @@ export class DemandPanel {
   // plan and stands the fleet on the decks, which is a picture of the morning
   // before anything has happened. The second hands the twin over to that day,
   // which stops the live traffic being drawn — so it is asked for separately.
-  planSection() {
+  planSection({allowLoad = true} = {}) {
     const section = this.el('div', {class: 'dm-plan', id: 'demand-plan'});
-    section.append(this.el('button', {type: 'button', class: 'dm-save', id: 'demand-plan-load',
-      text: '예시 비행계획 적용', disabled: this.planBusy ? '' : undefined,
-      onclick: () => void this.loadPlan()}));
+    if (allowLoad) {
+      section.append(this.el('p', {class: 'dm-plan-warn',
+        text: '예시 계획을 불러오면 이 서버를 함께 쓰는 사람의 현재 계획을 교체합니다. 실행 중인 운항이 있으면 먼저 종료해야 합니다.'}),
+        this.el('button', {type: 'button', class: 'dm-save', id: 'demand-plan-load',
+          text: '예시 비행계획 적용 · 공유 계획 교체', disabled: this.planBusy ? '' : undefined,
+          onclick: () => void this.loadPlan()}));
+    }
     if (this.planBusy) {
       section.append(this.el('p', {class: 'dm-plan-busy', role: 'status', id: 'demand-plan-busy'},
         this.el('i', {'aria-hidden': 'true'}), this.el('span', {text: this.planBusy})));
@@ -341,7 +390,7 @@ export class DemandPanel {
           text: `주기장이 겹쳐 ${count(this.plan.initial_state.reassigned.length)}대를 빈 자리로 옮겼습니다.`}));
       }
       section.append(this.el('button', {type: 'button', class: 'dm-run', id: 'demand-plan-open',
-        text: 'Control Panel 열기', onclick: () => void this.openControlPanel()}));
+        text: '운항 모드로 전환 · 재생은 별도', onclick: () => void this.openControlPanel()}));
     }
     return section;
   }
@@ -351,6 +400,22 @@ export class DemandPanel {
       this.planError = '비행계획 불러오기가 연결되지 않았습니다.';
       this.repaint();
       return null;
+    }
+    // This read-only check prevents an ordinary stale tab from replacing an
+    // active day. The server still needs an atomic guard for simultaneous IPs.
+    if (typeof this.plans.status === 'function') {
+      try {
+        const status = await this.plans.status();
+        if (status?.control_open || ['playing', 'paused'].includes(status?.state)) {
+          this.planError = '다른 화면에서 운항 중이거나 일시정지 중입니다. 운항을 종료한 뒤 계획을 불러오세요.';
+          this.repaint();
+          return null;
+        }
+      } catch {
+        this.planError = '공유 운항 상태를 확인하지 못해 계획을 교체하지 않았습니다. 연결을 확인해 주세요.';
+        this.repaint();
+        return null;
+      }
     }
     this.plan = null; this.planError = '';
     this.planBusy = '비행을 준비중입니다 · 계획을 읽는 중';
@@ -395,7 +460,7 @@ export class DemandPanel {
   }
   async openControlPanel() {
     if (!this.plan) return null;
-    this.planBusy = '저장 정보 재생으로 전환하는 중입니다';
+    this.planBusy = '공유 운항 모드로 전환하는 중입니다';
     this.repaint();
     try {
       return await this.onControlPanel(this.plan, this.manualRequest());
@@ -417,7 +482,11 @@ export class DemandPanel {
     body.hidden = !open;
     for (const child of children) body.append(child);
     body.append(this.el('button', {type: 'button', class: 'dm-confirm', text: '확인',
-      onclick: () => {this.open = next; this.setScrapping(false); this.repaint();}}));
+      onclick: () => {
+        this.open = next;
+        if (['seed', 'planning', 'manual'].includes(next)) this.advancedOpen = true;
+        this.setScrapping(false); this.repaint();
+      }}));
     return this.el('section', {class: 'dm-step'}, head, body);
   }
   tools(...buttons) {return this.el('div', {class: 'dm-tools'}, ...buttons);}
@@ -444,7 +513,7 @@ export class DemandPanel {
 
   planningSummary() {
     const p = this.state.schedule_planning;
-    return p ? `FATO별 ${p.fato_headway_s}초 · 회복여유 ${p.turnaround_recovery_s}초` : '서버 기본값 확인 필요';
+    return p ? `FATO ${p.fato_headway_s}초 · 진입 ${p.arrival_entry_headway_s ?? '—'}초 · 비행 보정 +${p.native_air_allowance_s ?? '—'}초 · 충전·예비잔량 반영` : '서버 기본값 확인 필요';
   }
   planningStep() {
     const p = this.state.schedule_planning;
@@ -469,8 +538,10 @@ export class DemandPanel {
         this.el('p', {class: 'dm-note', id: `dm-planning-help-${key}`, text: help}));
     };
     rows.push(control('fato_headway_s', '동일 FATO 사용 간격', '같은 패드의 이륙·착륙이 공유하는 간격입니다. 다른 FATO는 동시에 사용할 수 있습니다. 0은 간격 제한을 없앱니다.'));
+    rows.push(control('arrival_entry_headway_s', '공유 도착 진입 간격', '여러 출발지·착륙 FATO가 같은 최종 진입점을 쓰면 함께 예약합니다. 현재 PSU 기준은 150초입니다.'));
+    rows.push(control('native_air_allowance_s', 'native 비행시간 보정', '교통 없는 FastPhysics + SimpleFlight 12편 관측으로 잡은 계획 보정입니다. 항로 순항 거리와 실제 비행 제어는 바꾸지 않습니다.'));
     rows.push(control('turnaround_recovery_s', '다음 운항 전 회복여유', '충전·승객 처리 후 추가하는 시간입니다. 120초 = 2분입니다.'));
-    rows.push(this.el('p', {class: 'dm-note', text: '반복 운항은 도착지에서 이어집니다. 충전시간과 기체별 최소 준비시간 중 긴 시간에 회복여유를 더한 뒤 다음 편을 배정합니다.'}));
+    rows.push(this.el('p', {class: 'dm-note', text: '반복 운항은 도착지에서 이어집니다. 기체별 준비·회복 완료와 주기장 충전 완료 중 늦은 시각에 다음 편을 배정합니다. 대표 에너지 모델의 20% 예비잔량을 남길 수 없는 편은 미수송 수요로 표시됩니다.'}));
     const advanced = this.el('details', {class: 'dm-planning-advanced'}, this.el('summary', {text: '고급 · 단계별 계획시간 하한'}),
       this.el('p', {class: 'dm-note', text: '계산시간이 입력값보다 짧을 때만 하한을 적용합니다. 순항은 항로별 계산값을 유지합니다. 값은 물리 비행 실측이 아닌 현재 모델의 계획 계산에서 얻었습니다.'}));
     for (const [key, label] of [['gate_out','출발 지상이동'],['takeoff','수직 이륙'],['climb','상승·정천이'],['descent','강하·역천이'],['landing','수직 착륙'],['gate_in','도착 지상이동']]) {
@@ -510,16 +581,16 @@ export class DemandPanel {
     for (const [name, members] of groups) {
       const on = members.filter(record => chosen.has(record.id)).length;
       // One header per group, saying how much of it is in and turning the whole
-      // group on or off. Only worth drawing when there is more than one group:
-      // a single-network study should not have to read a heading to find its decks.
-      if (groups.length > 1) {
-        rows.push(this.el('li', {class: 'dm-row dm-row-group', 'data-group': name, 'data-state': on === members.length ? 'all' : on ? 'some' : 'none'},
-          this.el('div', {class: 'dm-row-name'}, this.el('strong', {text: name}),
-            this.el('small', {text: `${on} / ${members.length}곳`})),
-          this.el('button', {type: 'button', class: 'dm-mini', id: `dm-group-${name}`,
-            text: on === members.length ? '이 분류 해제' : '이 분류 선택',
-            onclick: () => this.setGroupScope(members, on !== members.length)})));
-      }
+      // group on or off. Drawn even for a lone group: the heading is the only
+      // place the classification is named, counted and switched, so hiding it
+      // when a study happens to cover one network read as the grouping having
+      // been taken away -- which is how it was reported.
+      rows.push(this.el('li', {class: 'dm-row dm-row-group', 'data-group': name, 'data-state': on === members.length ? 'all' : on ? 'some' : 'none'},
+        this.el('div', {class: 'dm-row-name'}, this.el('strong', {text: name}),
+          this.el('small', {text: `${on} / ${members.length}곳`})),
+        this.el('button', {type: 'button', class: 'dm-mini', id: `dm-group-${name}`,
+          text: on === members.length ? '이 분류 해제' : '이 분류 선택',
+          onclick: () => this.setGroupScope(members, on !== members.length)})));
       for (const record of members) {
         const picked = chosen.has(record.id);
         const box = this.el('input', {type: 'checkbox', id: `dm-scope-${record.id}`, checked: picked ? '' : undefined,
@@ -845,11 +916,8 @@ export class DemandPanel {
       this.notify(blocked || lost ? 'warn' : 'ok', blocked || lost
         ? `연결되지 않은 수요 중 ${count(redistributed)}명은 분산하고 ${count(lost)}명은 이탈 처리했습니다.`
         : '다중 비행 계획을 생성했습니다.');
-      // A day was asked for and a day arrived: the next thing anybody does with
-      // it is play it, so the controls come up rather than waiting to be asked
-      // for. Only when the generator actually handed one over - a request that
-      // was accepted but produced no day leaves the setup panel where it is.
-      if (this.plan) await this.openControlPanel();
+      // The request produced a plan, but taking over the shared twin is a
+      // separate operator action. Keep the summary visible for review.
       return answer;
     } catch (error) {
       // The generator is being written elsewhere; until it answers, the setup

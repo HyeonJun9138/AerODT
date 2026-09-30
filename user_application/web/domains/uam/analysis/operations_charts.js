@@ -52,3 +52,36 @@ export function rankingChart(doc, rows, {label,metric,format=value,onPick,limit=
   if(!shown.length)list.append(el(doc,'p',{class:'oa-note',text:empty}));
   return list;
 }
+
+// Keep the aircraft's total on the common scale while dividing its filled
+// length by each sortie's share of that total. Missing live detail is visible.
+export function holdRankingChart(doc, rows, {segmentsFor,onPick,limit=15}) {
+  const list=el(doc,'div',{class:'oa-rank oa-hold-rank'}),shown=rows.slice(0,limit);
+  const max=Math.max(1,...shown.map(row=>row.hold_total_s||0));
+  for(const row of shown){
+    const total=Math.max(0,row.hold_total_s||0),segments=segmentsFor(row);
+    const fill=el(doc,'i',{class:'oa-rank-fill oa-hold-fill'});
+    fill.style.width=`${Math.min(100,total/max*100)}%`;
+    if(Array.isArray(segments)){
+      const valid=segments.filter(s=>Number.isFinite(s.hold_s)&&s.hold_s>0);
+      const known=valid.reduce((sum,s)=>sum+s.hold_s,0);
+      const scale=Math.max(total,known,1);
+      for(const s of valid){
+        const part=el(doc,'span',{class:'oa-hold-segment',title:`${s.flight_id} · 공중 대기 ${minutes(s.hold_s)} · ${value(s.hold_s/scale*100,1)}%`,
+          'aria-hidden':'true','data-flight-id':s.flight_id});
+        part.style.width=`${s.hold_s/scale*100}%`;
+        fill.append(part);
+      }
+      if(total>known+0.05){
+        const pending=el(doc,'span',{class:'oa-hold-segment oa-hold-pending',title:`최근 공중 대기 ${minutes(total-known)} · 소티별 구간 갱신 중`,'aria-hidden':'true'});
+        pending.style.width=`${(total-known)/scale*100}%`;fill.append(pending);
+      }
+    }
+    const track=el(doc,'span',{class:'oa-rank-track',title:segments===undefined?'소티별 대기시간을 불러오는 중입니다.':undefined},fill);
+    list.append(el(doc,'button',{class:'oa-rank-row',type:'button',onclick:()=>onPick(row),'data-focus':row.id,
+      'aria-label':`${row.id}, 누적 공중 대기 ${minutes(total)}, 대기 발생 ${row.held_sorties||0}소티, 전체 소티 상세 보기`},
+      el(doc,'span',{class:'oa-rank-label',text:row.id}),track,el(doc,'strong',{text:minutes(total)})));
+  }
+  if(!shown.length)list.append(el(doc,'p',{class:'oa-note',text:'표시할 기록이 없습니다.'}));
+  return list;
+}

@@ -412,10 +412,12 @@ export function buildRequest(state, vertiports = []) {
   if (scope.length >= 2 && weights.every(row => row.arrival === 0)) errors.push('도착 수요 비율이 모두 0입니다. 한 곳 이상 올려 주세요.');
   if (state.schedule_planning) {
     const p = state.schedule_planning;
-    const labels = {fato_headway_s: '동일 FATO 사용 간격', turnaround_recovery_s: '다음 운항 전 회복여유',
+    const labels = {fato_headway_s: '동일 FATO 사용 간격', arrival_entry_headway_s: '공유 도착 진입 간격',
+      native_air_allowance_s: 'native 비행시간 보정', turnaround_recovery_s: '다음 운항 전 회복여유',
       gate_out: '출발 지상이동', takeoff: '수직 이륙', climb: '상승·정천이',
       descent: '강하·역천이', landing: '수직 착륙', gate_in: '도착 지상이동'};
     for (const [key, value] of Object.entries({fato_headway_s: p.fato_headway_s,
+      arrival_entry_headway_s: p.arrival_entry_headway_s, native_air_allowance_s: p.native_air_allowance_s,
       turnaround_recovery_s: p.turnaround_recovery_s, ...p.phase_floor_s})) {
       if (value === undefined) continue;
       if (value === null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 3600)

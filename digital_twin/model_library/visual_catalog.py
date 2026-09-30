@@ -73,6 +73,10 @@ def read_visual_catalog(root):
                     'size_m': flight.get('display_extent_m', size)}
                 if flight.get('measured_extent_m'):
                     entry['flight_visual']['measured_m'] = flight['measured_extent_m']
+                if flight.get('distant_path'):
+                    distant_path = safe(path.parent.relative_to(root) / flight['distant_path'])
+                    if distant_path.is_file():
+                        entry['flight_visual']['distant_uri'] = '/visual-assets/' + distant_path.relative_to(root).as_posix()
         cockpit=cockpit_profile(meta.get('cockpit'))
         if cockpit is not None:
             entry['cockpit']=cockpit

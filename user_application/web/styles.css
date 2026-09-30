@@ -1,16 +1,17 @@
 @import url("./destination_loading.css");
-@import url("./operations_analysis.css?v=20260911-ops1");
+@import url("./operations_analysis.css?v=20260929-uam-gui-repair-1");
 @import url("./flight_control_bar.css");
 @import url("./vertiport_panel.css?v=20260913-info");
-@import url("./psu_panel.css?v=20260911-workspace");
+@import url("./psu_panel.css?v=20260929-psu-speed");
 @import url("./decision_panel.css");
 @import url("./scenario_control.css");
 @import url("./demand_summary.css");
 @import url("./scheduling_progress.css");
 @import url("./display_settings.css");
 @import url("./selection_panel.css?v=20260911-stable-readouts");
-@import url("./stakeholder_workspace.css?v=20260911-roles");
-:root{color-scheme:dark;font-family:Inter,"Segoe UI","Malgun Gothic",sans-serif;background:#080e13;color:#e9f1f5;--edge:22px;--top-bar:44px;--top-bar-radius:22px;--rail-width:76px;--drawer-width:calc(330px * var(--display-text-scale,1));--left-offset:var(--rail-width);--panel-glass:linear-gradient(145deg,rgba(107,119,128,.78),rgba(62,75,85,.82));--glass-border:rgba(233,241,245,.22)}
+@import url("./stakeholder_workspace.css?v=20260929-uam-gui-repair-1");
+@import url("./simulation.css?v=20260930-place-align-2");
+:root{color-scheme:dark;font-family:Inter,"Segoe UI","Malgun Gothic",sans-serif;background:#080e13;color:#e9f1f5;--edge:22px;--top-bar:44px;--top-bar-radius:22px;--rail-width:76px;--drawer-width:calc(330px * var(--display-text-scale,1));--left-offset:var(--rail-width);--panel-glass:linear-gradient(145deg,rgba(107,119,128,.78),rgba(62,75,85,.82));--glass-border:rgba(233,241,245,.22);--vp-editor-surface:#2a3e49;--vp-editor-accent:#8edbea;--vp-editor-muted:#c0d7df;--vp-editor-fill:#526d7b}
 *{box-sizing:border-box}body{margin:0;overflow:hidden}#globe{position:fixed;inset:0}
 button,input{font:inherit}button{border:1px solid #95b4c426;background:#697a8959;color:#e9f1f5;border-radius:7px;cursor:pointer;min-height:34px;padding:0 12px;transition:background .2s}button:hover{background:#8c9da878}button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #8edbea;outline-offset:3px}
 .glass{background:var(--panel-glass);border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 #ffffff12,0 4px 16px #16212a12;-webkit-backdrop-filter:blur(var(--display-panel-blur,14px)) saturate(.8);backdrop-filter:blur(var(--display-panel-blur,14px)) saturate(.8);border-radius:12px}
@@ -128,9 +129,9 @@ button,input{font:inherit}button{border:1px solid #95b4c426;background:#697a8959
 
 /* Placement tools: a card on the map where the operator right-clicked, so the
    deck is adjusted at the cursor instead of across the screen in the panel. */
-.place-menu{position:fixed;z-index:8;width:232px;max-height:min(70vh,340px);overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:10px 12px 11px;display:flex;flex-direction:column;gap:9px;font-size:11px;color:#d4e2e9}
+.place-menu{position:fixed;z-index:8;width:300px;max-height:calc(100dvh - 20px);overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:12px;display:flex;flex-direction:column;gap:12px;font-size:11px;color:#d4e2e9}
 .place-menu header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.place-menu header strong{font-size:10px;font-weight:600;letter-spacing:1.2px;color:#cdf3fa}
+.place-menu header strong{font-size:14px;font-weight:600;letter-spacing:0;color:#cdf3fa}
 .place-close{min-height:22px;width:22px;padding:0;font-size:16px;line-height:1;background:transparent;border:0}
 .place-tool{display:flex;flex-direction:column;gap:5px}
 .place-tool-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0;font-size:10px;font-weight:600;letter-spacing:.6px;color:#bed2db}
@@ -210,6 +211,11 @@ button.sim-toggle:hover{color:#e3f1f7}
 .setting-row-range>span{flex:0 0 auto;white-space:nowrap}
 .setting-row-range input[type=range]{flex:1 1 auto;min-width:0;height:20px;margin:0;accent-color:#94cddc;cursor:pointer}
 .setting-row-range .setting-value{flex:0 0 auto;min-width:34px;text-align:right;font-size:10px;font-weight:600;color:#a9c3cd;font-variant-numeric:tabular-nums}
+/* A typed quantity: a short field and its unit at the end of the row. */
+.setting-row-number{gap:8px}
+.setting-row-number>span{flex:1 1 auto;min-width:0}
+.setting-row-number input[type=number]{flex:0 0 74px;width:74px;min-height:26px;padding:0 6px;border:1px solid #95b4c433;border-radius:7px;background:#1f2a3266;color:#eaf3f7;font-size:11px;text-align:right;font-variant-numeric:tabular-nums}
+.setting-row-number .setting-value{flex:0 0 auto;font-size:10px;font-weight:600;color:#a9c3cd}
 /* A layer whose provider is a choice rather than a switch: the select takes
    the width the buttons leave. */
 .setting-row-select>span{white-space:nowrap;flex:none}

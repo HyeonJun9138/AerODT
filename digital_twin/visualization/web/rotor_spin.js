@@ -33,6 +33,8 @@
 // like that: it is the angle the simulation's tilt actuators reached, drawn as
 // it is.
 
+import {RotorLinkage} from './rotor_linkage.js';
+
 // The fastest the blades are drawn turning, in radians of real time a second.
 // Four turns a second: twice the previous visual rate, without using physical
 // rotor RPM directly (which aliases heavily on ordinary displays).
@@ -57,6 +59,7 @@ export const ASSUMED_RADPS = 300;
 // half of one — so a long stall resumes somewhere visibly different rather than
 // landing back exactly where it left off, which looks like nothing happened.
 export const MAX_STEP_S = 1 / 24;
+export const BLUR_ON_RADPS = 90;
 
 export const AXIS_ROTATION = {x: 'fromRotationX', y: 'fromRotationY', z: 'fromRotationZ'};
 const rotationFor = name => AXIS_ROTATION[String(name || '').toLowerCase()] ?? null;
@@ -86,7 +89,7 @@ export function flightSpinOf(sample) {
 // the airframe is taken to be turning them whenever it is off its wheels.
 export function rateOf(sample) {
   const measured = sample?.rotor_radps == null ? NaN : Number(sample.rotor_radps);
-  if (Number.isFinite(measured) && measured >= 0) return measured;
+  if (sample?.rotor_radps != null) return Number.isFinite(measured) ? Math.max(0, measured) : 0;
   if (!sample) return 0;
   if (Number.isFinite(sample.rotor_visual_radps)) return Math.max(0, sample.rotor_visual_radps);
   if (sample.stage === 'charge' || sample.speed_mps === 0) return 0;
@@ -118,6 +121,8 @@ export class RotorSpin {
     this.turn = new C.Matrix3();
     this.hinge = new C.Matrix3();
     this.orientation = new C.Matrix3();
+    this.linkage = new RotorLinkage(C, tilt?.links ?? []);
+    this.blurNodes = [];
   }
 
   get attached() {return this.parts.length > 0;}
@@ -135,6 +140,8 @@ export class RotorSpin {
     const C = this.C;
     this.parts = [];
     this.missing = [];
+    this.blurNodes = [];
+    this.linkage.detach();
     if (!model || typeof model.getNode !== 'function') return 0;
     const wanted = new Map();
     for (const node of this.spinning) wanted.set(node.name, Number(node.turn) < 0 ? -1 : 1);
@@ -161,10 +168,30 @@ export class RotorSpin {
         rotation: new C.Matrix3(), out: new C.Matrix4()});
     }
     if (this.parts.length) this.write();
+    this.linkage.attach(model);
+    for (const spec of this.spinning) {
+      if (!spec.blur_node) continue;
+      const node = model.getNode(spec.blur_node);
+      if (!node) continue;
+      // The GLB carries a near-zero scale so static thumbnails have no disc.
+      // Runtime visibility starts from a proper full-size local identity.
+      const full = new C.Matrix4();
+      for (let i = 0; i < 16; i++) full[i] = i % 5 === 0 ? 1 : 0;
+      node.matrix = full;
+      node.show = false;
+      this.blurNodes.push({node,
+        stopTilt: Number.isFinite(spec.stop_at_tilt_deg) ? spec.stop_at_tilt_deg*Math.PI/180 : Infinity,
+        startTilt: Number.isFinite(spec.start_at_tilt_deg) ? spec.start_at_tilt_deg*Math.PI/180 : -Infinity});
+    }
     return this.parts.length;
   }
 
-  detach() {this.parts = []; this.angle = 0; this.tilt = 0;}
+  detach() {
+    for (const blur of this.blurNodes) blur.node.show = false;
+    this.blurNodes = [];
+    this.linkage.detach();
+    this.parts = []; this.angle = 0; this.tilt = 0;
+  }
 
   // Advance the blades by however much real time has passed, and put the ducts
   // where the aircraft's tilt actuators have them. Returns true when something
@@ -174,9 +201,16 @@ export class RotorSpin {
     const step = Number(seconds);
     const rate = visibleRate(radiansPerSecond, flying);
     const tilt = Number.isFinite(tiltRadians) ? tiltRadians : this.tilt;
+    const blurOn = Number.isFinite(Number(radiansPerSecond))
+      && Number(radiansPerSecond) > BLUR_ON_RADPS && rate > 0;
+    let blurChanged = false;
+    for (const blur of this.blurNodes) {
+      const show = blurOn && tilt < blur.stopTilt && tilt >= blur.startTilt;
+      if (blur.node.show !== show) {blur.node.show = show; blurChanged = true;}
+    }
     const turned = Number.isFinite(step) && step > 0 && rate > 0;
     const tilted = Math.abs(tilt - this.tilt) > 1e-6;
-    if (!turned && !tilted) return false;
+    if (!turned && !tilted) return blurChanged;
     if (turned) {
       // Held inside one turn: an angle that only ever grows loses its precision
       // on a long flight, and a blade at 4,000 radians is a blade that judders.
@@ -190,7 +224,9 @@ export class RotorSpin {
       }
     }
     this.tilt = tilt;
-    return this.write();
+    const moved = this.write();
+    const linked = this.linkage.pose(tilt);
+    return moved || linked || blurChanged;
   }
 
   write() {

@@ -90,9 +90,10 @@ def test_transient_crossing_pauses_return_instead_of_sending_aircraft_back_to_ba
     a.latitude += 1/111320
     assert engine._queue_instruction(a, True, engine.time_s+1, .1, pause_return=True)[1] == position
     engine._queue_transfer_clear = lambda *args, **kwargs: True
-    # Released, the approach starts where the aircraft is: no return to the
-    # entry, and no return to the bay it has already left.
-    assert engine._queue_instruction(a, False, engine.time_s+2, .1)[1] == (a.latitude, a.longitude, a.altitude)
+    # Released, native guidance resumes from the current observed position;
+    # the queue claim remains until the aircraft reaches its real rejoin.
+    assert engine._queue_instruction(a, False, engine.time_s+2, .1) == (False, None)
+    assert 'F1' in engine.psu.waiting.reservations
     assert 'return_hold' not in r
 
 
@@ -130,3 +131,72 @@ def test_intermediate_rejoin_hands_back_to_native_guidance_without_precision_sto
     assert (a.latitude, a.longitude, a.altitude) == pose
     assert a.route is route and a.index == index, 'only native guidance may advance the waypoint'
     assert ('F1' not in engine.psu.waiting.reservations) == released
+
+
+@pytest.mark.parametrize('speed', [0, 8])
+def test_intermediate_rejoin_does_not_release_far_from_the_actual_passage(engine, speed):
+    a, r = returning(engine)
+    r['final_gate'] = False
+    a.latitude, a.longitude, a.altitude = r['rejoin']
+    a.latitude += 70 / 111320
+    a.speed_mps = speed
+    a.telemetry = {'tilt_deg': 0}
+
+    queued, target = engine._queue_instruction(a, False, engine.time_s, .1)
+
+    assert not queued and target is None, 'native pilot continues the published approach'
+    assert 'F1' in engine.psu.waiting.reservations
+
+
+def test_preplanned_bay_cannot_retarget_without_rewriting_native_route(engine):
+    a, r = returning(engine)
+    previous = (r['slot'], r['target'], r['rejoin'])
+    authored = tuple(a.route.phases[a.route.descent_index].points[1])
+    assert authored == previous[1]
+    alternate = (r['target'][0] + 200 / 111320, *r['target'][1:])
+    engine._queue_candidates = lambda *_args, **_kwargs: [('different-bay', alternate)]
+    engine._queue_transfer_clear = lambda *_args, **_kwargs: True
+
+    engine._queue_instruction(a, True, engine.time_s, .1)
+
+    assert (r['slot'], r['target'], r['rejoin']) == previous
+    assert tuple(a.route.phases[a.route.descent_index].points[1]) == r['target']
+
+
+def test_preplanned_bay_is_not_passed_until_native_waypoint_cursor_advances(engine):
+    a, r = returning(engine)
+    a.latitude, a.longitude, a.altitude = r['target']
+    a.telemetry = {'tilt_deg': 0, 'guidance': {'available': True, 'waypoint_index': 0}}
+
+    engine._queue_instruction(a, False, engine.time_s, .1)
+
+    assert not r.get('bay_passed')
+    assert r['movement_target'] == r['target']
+
+
+def test_preplanned_native_bay_is_not_a_future_traffic_lock(engine):
+    a, r = returning(engine)
+    checked = []
+    def transfer(_aircraft, target, **_kwargs):
+        checked.append(target)
+        return target != r['target']
+    engine._queue_transfer_clear = transfer
+
+    assert engine._queue_return_clear(a)
+    assert checked == []
+    r['bay_passed'] = True
+    assert engine._queue_return_clear(a)
+    assert checked == []
+
+
+def test_distant_preplanned_bay_does_not_prelock_the_unflown_transfer(engine):
+    a, r = returning(engine)
+    a.index = max(0, a.route.descent_index - 1)
+    a.latitude = r['target'][0] + .01
+    a.longitude = r['target'][1]
+    a.altitude = r['target'][2] + 270
+    checked = []
+    engine._queue_transfer_clear = lambda *args, **kwargs: checked.append(args) or False
+
+    assert engine._queue_return_clear(a)
+    assert not checked, 'a distant future bay is not an occupied movement today'

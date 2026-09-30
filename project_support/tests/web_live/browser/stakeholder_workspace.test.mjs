@@ -65,3 +65,62 @@ test('leaving the sidebar detaches every summary, without closing the independen
  const panel=new StakeholderPanel({document:documentOf(),pilotPanel:role('pilot'),vertiportPanel:role('vertiport'),psuPanel:role('psu')});
  panel.deactivate();assert.deepEqual(calls.sort(),['pilot','psu','vertiport']);
 });
+
+test('a role opens its detailed workspace directly and selectRole respects the held seat',()=>{
+ const document=documentOf(),body=new FakeElement('div'),session={member:null,subscribe:()=>()=>{}};
+ const mounts=[];
+ const role=id=>({renderWorkspace:host=>{mounts.push(id);host.append(document.createElement('section'));},deactivate:()=>{}});
+ const panel=new StakeholderPanel({document,domainOnly:'uam',hideRoleTabs:true,session,pilotPanel:role('pilot'),
+   vertiportPanel:role('vertiport'),psuPanel:role('psu')});
+ panel.render(body);
+ assert.deepEqual(mounts,['pilot']);
+ assert.equal(body.querySelector('.stakeholder-roles'),null,'context navigation owns the role list');
+ assert.equal(body.querySelector('.stakeholder-launch'),null,'no intermediate Control Panel button');
+ assert.equal(panel.selectRole('psu'),true);
+ assert.deepEqual(mounts,['pilot','psu']);
+ session.member={role:'psu',name:'관제자'};
+ assert.equal(panel.selectRole('vertiport'),false);
+ assert.equal(panel.role,'psu');
+ assert.match(body.querySelector('#stakeholder-locked').textContent,/접속을 해제/);
+ panel.deactivate();
+});
+
+test('pilot mounts one detailed reader in the role workspace, then releases it',async()=>{
+ const document=documentOf(),host=new FakeElement('div');let requests=0;
+ const panel=new PilotPanel({document,api:{read:async()=>profile,operations:async()=>{requests++;return {clock:'07:00:00',state:'playing',aircraft:[flight('A')]};}}});
+ await panel.renderWorkspace(host);await settle();
+ assert.equal(panel.console.parent,host);
+ assert.equal(panel.console.getAttribute('data-embedded'),'true');
+ assert.ok(host.querySelector('#pilot-fields'));
+ assert.equal(host.querySelector('.stakeholder-launch'),null);
+ assert.equal(document.body.getAttribute('data-pilot-console'),null);
+ assert.equal(requests,1,'only the detail reader polls');
+ panel.deactivate();
+ assert.equal(panel.console,null);assert.equal(panel.operations.timer,null);
+ panel.destroy();
+});
+
+test('vertiport and PSU details mount inside the role workspace without floating windows',async()=>{
+ const document=documentOf(),portHost=new FakeElement('div'),psuHost=new FakeElement('div');
+ const port=new VertiportPanel({document,api:{list:async()=>({vertiports:[record]})}});
+ await port.renderWorkspace(portHost);
+ assert.equal(port.console.parent,portHost);
+ assert.equal(port.console.getAttribute('data-embedded'),'true');
+ assert.ok(portHost.querySelector('.vp-board'));
+ assert.ok(portHost.querySelector('select'),'facility selector stays on the detailed surface');
+ assert.equal(portHost.querySelector('.stakeholder-launch'),null);
+ port.deactivate();assert.equal(port.console,null);
+ const session={subscribe:()=>()=>{},start:()=>{},data:{requests:[],facilities:{},history:[]},online:false};
+ const psu=new PsuPanel({document,session});
+ psu.renderWorkspace(psuHost);
+ assert.equal(psu.console.parent,psuHost);
+ assert.equal(psu.console.getAttribute('data-embedded'),'true');
+ assert.ok(psuHost.querySelector('.psu-workspace-tabs'));
+ assert.equal(psuHost.querySelector('.stakeholder-launch'),null);
+ assert.equal(document.body.getAttribute('data-psu-console'),null);
+ psu.setWorkspace('practice');
+ assert.equal(psu.practice.hidden,false);
+ assert.equal(psu.liveHost.hidden,true);
+ psu.deactivate();assert.equal(psu.console,null);
+ port.destroy();psu.destroy();
+});

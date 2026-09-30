@@ -52,6 +52,8 @@ class VertiportGroundControl:
         # A graph does not change between configurations, so neither does
         # this; before it was kept every proposal re-ran the enumeration.
         self._candidate_cache = {}
+        # Static points, geometry and route IDs for the same candidate paths.
+        self._proposal_cache = {}
         # vertiport -> how many times its graph has been configured; part of
         # the review stamp, since a new graph is a new set of paths.
         self._configurations = {}
@@ -64,6 +66,7 @@ class VertiportGroundControl:
         self._maximum_radius.clear()
         self._route_graphs.clear()
         self._candidate_cache.clear()
+        self._proposal_cache.clear()
         self._configurations.clear()
         self._sequence = 0
 
@@ -136,6 +139,8 @@ class VertiportGroundControl:
         self._configurations[str(vertiport_id)] = self._configurations.get(str(vertiport_id), 0) + 1
         self._candidate_cache = {key: paths for key, paths in self._candidate_cache.items()
                                  if key[0] != str(vertiport_id)}
+        self._proposal_cache = {key: candidates for key, candidates in self._proposal_cache.items()
+                                if key[0] != str(vertiport_id)}
 
         endpoints = [str(item['id']) for item in [*((layout or {}).get('gates') or ()),
                                                    *((layout or {}).get('fatos') or ())]
@@ -179,11 +184,21 @@ class VertiportGroundControl:
         if isinstance(limit, bool) or int(limit) < 1:
             raise ValueError('proposal limit must be a positive integer')
         limit = min(configured_limit, int(limit))
-        paths = self._paths(identifier, nodes, edges, str(start_id), str(goal_id), limit)
+        start, goal = str(start_id), str(goal_id)
+        key = (identifier, start, goal, limit)
+        candidates = self._proposal_cache.get(key)
+        if candidates is None:
+            paths = self._paths(identifier, nodes, edges, start, goal, limit)
+            prepared = []
+            for rank, path in enumerate(paths, 1):
+                points = tuple(nodes[node] for node in path)
+                geometry = route_geometry(points)
+                digest = hashlib.sha1('|'.join(path).encode('utf-8')).hexdigest()[:10]
+                prepared.append((rank, path, points, geometry,
+                                 f'ground:{identifier}:{start}:{goal}:{rank}:{digest}'))
+            candidates = self._proposal_cache[key] = tuple(prepared)
         result = []
-        for rank, path in enumerate(paths, 1):
-            points = tuple(nodes[node] for node in path)
-            geometry = route_geometry(points)
+        for rank, path, points, geometry, route_id in candidates:
             stop = geometry.length_m
             blockers = set()
 
@@ -210,11 +225,10 @@ class VertiportGroundControl:
                 restrict(geometry.occupied_intervals(
                     claim.geometry, radius_m + claim.radius_m, 0.0, None,
                     claim.start_m, claim.end_m), claim.aircraft_id)
-            digest = hashlib.sha1('|'.join(path).encode('utf-8')).hexdigest()[:10]
             result.append(GroundRouteProposal(
                 vertiport_id=identifier,
-                route_id=f'ground:{identifier}:{start_id}:{goal_id}:{rank}:{digest}',
-                start_id=str(start_id), goal_id=str(goal_id), node_ids=path,
+                route_id=route_id,
+                start_id=start, goal_id=goal, node_ids=path,
                 path_m=points, distance_m=geometry.length_m, rank=rank,
                 clear_distance_m=max(0.0, stop), blocked_by=tuple(blockers)))
         return tuple(result)
@@ -364,8 +378,16 @@ class VertiportGroundControl:
             for observation in by_port.get(request.vertiport_id, ()):
                 if observation.aircraft_id == identifier:
                     continue
-                obstacle = route_geometry((observation.point_m,))
                 radius = radii[identifier]+radii.get(observation.aircraft_id, observation.radius_m)
+                # The exact point query rejects this box before inspecting any
+                # segments. Do that before constructing a transient geometry or
+                # hashing a per-decision cache key for distant parked aircraft.
+                x, y = observation.point_m
+                lo_x, lo_y, hi_x, hi_y = route.bounds
+                margin = abs(radius)+1.
+                if x < lo_x-margin or x > hi_x+margin or y < lo_y-margin or y > hi_y+margin:
+                    continue
+                obstacle = route_geometry((observation.point_m,))
                 # Query through the margin before applying the shifted stop line;
                 # clipping at an earlier shifted stop would hide a tighter line.
                 restrict(occupied(route, obstacle, radius, start,

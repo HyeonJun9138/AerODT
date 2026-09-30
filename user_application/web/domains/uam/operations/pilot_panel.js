@@ -34,7 +34,22 @@ export class PilotPanel {
     this.ready=this.described?Promise.resolve(this.described):(this.loading??this.load());
     return this.ready;
   }
-  deactivate() {if(this.sideOperations)this.operations.unmount(this.sideOperations);this.sideOperations=null;this.body=null;}
+  // The workspace uses the same detailed controller as the detachable console.
+  // It mounts once in the supplied host, without a compact launcher or a second
+  // operations feed running behind it.
+  renderWorkspace(host) {
+    if(this.console&&!this.workspaceHost)this.close();
+    this.deactivate();
+    this.workspaceHost=host;
+    PilotPanel.prototype.open.call(this,host);
+    this.ready=this.described?Promise.resolve(this.described):(this.loading??this.load());
+    return this.ready;
+  }
+  deactivate() {
+    if(this.sideOperations)this.operations.unmount(this.sideOperations);
+    this.sideOperations=null;this.body=null;
+    if(this.workspaceHost)this.close();
+  }
   destroy() {this.dead=true;this.deactivate();this.close();this.described=null;}
   async load() {
     const pending=(async()=>{
@@ -44,26 +59,30 @@ export class PilotPanel {
       finally{this.loading=null;}
     })();this.loading=pending;return pending;
   }
-  open(){
-    this.onOpen();if(this.console){if(this.collapsed)this.fold();return;}
+  open(host=null){
+    if(!host)this.onOpen();
+    if(this.console){if(this.collapsed)this.fold();return;}
+    this.workspaceHost=host;
     const e=this.el.bind(this);this.collapsed=false;
-    this.console=e('section',{class:'stakeholder-console pilot-console','aria-label':'조종사 운영 컨트롤','data-expanded':String(Boolean(this.expanded))});
+    this.console=e('section',{class:'stakeholder-console pilot-console','aria-label':'조종사 운영 컨트롤','data-expanded':String(Boolean(this.expanded)),...(host?{'data-embedded':'true'}:{})});
     this.consoleClock=e('span',{class:'stakeholder-clock',text:'기체별 실시간 관측'});
     this.expandButton=e('button',{type:'button',class:'stakeholder-size-button','aria-label':'조종사 화면 크기 전환',text:this.expanded?'기본 크기':'넓게 보기',onclick:()=>{this.expanded=!this.expanded;this.console.setAttribute('data-expanded',String(this.expanded));this.expandButton.textContent=this.expanded?'기본 크기':'넓게 보기';}});
     this.foldButton=e('button',{type:'button',class:'ops-icon','aria-label':'조종사 컨트롤 접기','aria-expanded':'true',onclick:()=>this.fold()},e('span',{class:'ops-chevron','aria-hidden':'true'}));
-    const close=e('button',{type:'button',class:'ops-icon',text:'×','aria-label':'조종사 컨트롤 닫기',onclick:()=>this.close()});
-    this.console.append(e('header',{class:'stakeholder-console-header'},e('div',{},e('small',{text:'PILOT OPERATIONS'}),e('h2',{text:'조종사 Control Panel'})),this.consoleClock,e('button',{type:'button',class:'stakeholder-size-button',text:'주변 레이더',onclick:()=>this.onRisk(this.operations.selected)}),this.expandButton,this.foldButton,close));
+    const close=host?null:e('button',{type:'button',class:'ops-icon',text:'×','aria-label':'조종사 컨트롤 닫기',onclick:()=>this.close()});
+    this.console.append(e('header',{class:'stakeholder-console-header'},e('div',{},e('small',{text:'PILOT OPERATIONS'}),e('h2',{text:'조종사 운항'})),this.consoleClock,e('button',{type:'button',class:'stakeholder-size-button',text:'주변 레이더',onclick:()=>this.onRisk(this.operations.selected)}),host?null:this.expandButton,host?null:this.foldButton,close));
     this.detailOperations=e('section',{'aria-label':'기체별 운항 지시'});this.settingsHost=e('section',{class:'pilot-profile'});
     this.consoleBody=e('div',{class:'pilot-console-body'},this.detailOperations,this.settingsHost);
-    this.console.append(this.consoleBody);this.document.body.append(this.console);this.document.body.setAttribute('data-pilot-console','true');
-    this.console.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();if(!this.collapsed)this.fold();else this.close();}};
-    if(this.api.operations)this.operations.mount(this.detailOperations);this.draw();this.foldButton.focus?.();
+    this.console.append(this.consoleBody);(host??this.document.body).append(this.console);
+    if(!host)this.document.body.setAttribute('data-pilot-console','true');
+    this.console.onkeydown=event=>{if(event.key==='Escape'&&!this.workspaceHost){event.stopPropagation();if(!this.collapsed)this.fold();else this.close();}};
+    if(this.api.operations)this.operations.mount(this.detailOperations);this.draw();if(!host)this.foldButton.focus?.();
   }
   fold(){this.collapsed=!this.collapsed;this.consoleBody.hidden=this.collapsed;this.consoleBody.inert=this.collapsed;
     this.console.setAttribute('data-collapsed',String(this.collapsed));this.foldButton.setAttribute('aria-expanded',String(!this.collapsed));
     this.foldButton.setAttribute('aria-label',this.collapsed?'조종사 컨트롤 펼치기':'조종사 컨트롤 접기');}
   close(){if(this.detailOperations)this.operations.unmount(this.detailOperations);this.detailOperations=null;
-    this.console?.remove();this.console=null;this.settingsHost=null;this.document.body.removeAttribute('data-pilot-console');this.launch?.focus?.();}
+    this.console?.remove();this.console=null;this.settingsHost=null;this.workspaceHost=null;
+    this.document.body.removeAttribute('data-pilot-console');this.launch?.focus?.();}
 
   // What is on screen now: the stored value unless the operator has typed over it.
   valueOf(name) {

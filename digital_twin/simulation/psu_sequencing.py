@@ -497,6 +497,10 @@ class PsuSequencer:
         self._numbers = {}
         self._order = itertools.count(1)
         self._clearances = {}
+        # An index of the same permit objects, never a second state copy.
+        # Completed permits remain available for history/headway queries;
+        # current-traffic reads visit only permits that have not completed.
+        self._unreleased_clearances = {}
         self._arrival_stands = {}
         self._log = []
         self.now = float(now)
@@ -803,6 +807,7 @@ class PsuSequencer:
             if choices and chosen is not None:
                 self._stands.reserve(vertiport, chosen, flight_id)
         self._clearances[(flight_id, ARRIVAL)] = clearance
+        self._unreleased_clearances[(flight_id, ARRIVAL)] = clearance
         self._log.append(clearance)
         return clearance
 
@@ -920,6 +925,7 @@ class PsuSequencer:
                               reason="대기 없음" if hold < minimum else "선행 출발 대기", released_s=None)
         pad.hold(cleared, self.tuning.departure_separation_s, flight_id, DEPARTURE)
         self._clearances[(flight_id, DEPARTURE)] = clearance
+        self._unreleased_clearances[(flight_id, DEPARTURE)] = clearance
         self._log.append(clearance)
         return clearance
 
@@ -931,9 +937,8 @@ class PsuSequencer:
         A late predecessor therefore pushes the following slots back, while an
         early release closes the gap without a new request or landing number.
         """
-        active = [c for c in self._clearances.values() if c.kind == ARRIVAL
-                  and c.released_s is None and c.state != REFUSED
-                  and c.flight_id in observations]
+        active = [c for c in self.clearances(kind=ARRIVAL, active_only=True)
+                  if c.flight_id in observations]
         for c in active:
             self.pad(c.vertiport, c.fato).release(c.flight_id)
         # An approach already committed keeps its precedence whatever else is
@@ -1082,6 +1087,7 @@ class PsuSequencer:
             return None
         if clearance.released_s is None:
             clearance.released_s = float(now_s)
+        self._unreleased_clearances.pop((flight_id, kind), None)
         self.pad(clearance.vertiport, clearance.fato).release(flight_id)
         return clearance
 
@@ -1094,18 +1100,21 @@ class PsuSequencer:
     def clearance(self, flight_id, kind=ARRIVAL):
         return self._clearances.get((flight_id, kind))
 
-    def clearances(self, *, kind=None, active_only=False):
+    def clearances(self, *, kind=None, active_only=False, unreleased_only=False):
         """Read-only view for audit and factual timing observations."""
-        values = tuple(self._clearances.values())
+        values = tuple((self._unreleased_clearances if active_only or unreleased_only else self._clearances).values())
         if kind is not None:
             values = tuple(item for item in values if item.kind == kind)
         if active_only:
             values = tuple(item for item in values if item.released_s is None and item.state != REFUSED)
+        elif unreleased_only:
+            values = tuple(item for item in values if item.released_s is None)
         return values
 
     def forget(self, flight_id):
         self._arrival_stands.pop(flight_id,None)
         for kind in (ARRIVAL, DEPARTURE):
+            self._unreleased_clearances.pop((flight_id, kind), None)
             c = self._clearances.pop((flight_id, kind), None)
             if c and c.stand:
                 self._stands.unreserve(c.vertiport, c.stand, flight_id)
@@ -1141,6 +1150,7 @@ class PsuSequencer:
             self._stands = StandTimeline()
         self._numbers.clear()
         self._clearances.clear()
+        self._unreleased_clearances.clear()
         self._arrival_stands.clear()
         self._log.clear()
         self._order = itertools.count(1)

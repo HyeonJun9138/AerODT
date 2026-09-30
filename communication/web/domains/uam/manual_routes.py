@@ -256,6 +256,15 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     body=await asyncio.wait_for(ws.receive_json(),SILENCE_SECONDS)
                 except asyncio.TimeoutError:
                     now=time.monotonic()
+                    if session.ground.locked:
+                        if flown and now-ground_sync_at>=1:
+                            _sync_ground(scenario,flown,session)
+                            ground_sync_at=now
+                        grounded=session.advance_ground(max(0.0,now-last))
+                        if grounded:
+                            sample=grounded
+                            if flown:_share(scenario,flown,sample,None,contact_heights)
+                            if prediction_history is not None:prediction_history.append(session.logger.run_id,sample)
                     if quiet_since is None:quiet_since=last
                     if now-quiet_since>=ABANDON_SECONDS:status='input_timeout';break
                     # Hold the aircraft rather than end the flight, and say so
@@ -270,15 +279,32 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     continue
                 quiet_since=None
                 if body.get('type')=='stop':break
-                now=time.monotonic();elapsed=now-last;last=now
+                now=time.monotonic();elapsed=max(0.0,now-last);last=now
+                ground_active=session.ground.locked
+                if ground_active:
+                    # A parked aircraft's native pose remains held, but people
+                    # and the charger follow server time even if frames or
+                    # pilot controls stop arriving from the browser.
+                    # Controls return before the flight-step sync below, so
+                    # refresh the cached day advisory here as well.
+                    if flown and now-ground_sync_at>=1:
+                        _sync_ground(scenario,flown,session)
+                        ground_sync_at=now
+                    grounded=session.advance_ground(elapsed)
+                    remainder=0
+                    if grounded:
+                        sample=grounded
+                        if flown:_share(scenario,flown,sample,None,contact_heights)
+                        if prediction_history is not None:prediction_history.append(session.logger.run_id,sample)
                 if body.get('type')=='keepalive':
                     # This socket exclusively advances the native runtime. Between
                     # commands its pose is still authoritative, including while
                     # input is paused. Keep PSU observation freshness independent
                     # of pilot input without stepping physics or replaying controls.
                     if flown:
-                        await run_in_threadpool(_share,scenario,flown,sample,None)
-                        await run_in_threadpool(_sync_ground,scenario,flown,session)
+                        if not ground_active:
+                            await run_in_threadpool(_share,scenario,flown,sample,None,contact_heights)
+                            await run_in_threadpool(_sync_ground,scenario,flown,session)
                     await ws.send_json({'type':'alive'});continue
                 if body.get('type')=='resume':
                     paused=False;remainder=0;await ws.send_json({'type':'resumed'});continue
@@ -349,6 +375,8 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                 # Never replay a stale held key after a stall. Client resumes explicitly.
                 if paused or elapsed>2.0:
                     paused=True;remainder=0;await ws.send_json({'type':'paused','reason':'입력 지연으로 일시정지'});continue
+                if ground_active:
+                    await ws.send_json({'type':'state','sequence':seq,'sample':sample});continue
                 # Physics advances by the gap between the client's messages, so the
                 # size of each advance is set by network timing. Applying a whole
                 # gap at once made a turn arrive in lumps: measured, the advance

@@ -54,6 +54,12 @@
 .sc-button:hover:not(:disabled){background:#3a607666;border-color:#9cbcca55}
 .sc-button:disabled{opacity:.45;cursor:default}
 .sc-speed{padding:6px 9px;min-width:38px}
+.sc-speed-readout{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 12px 7px;
+  border-top:1px solid #9cbcca1f;color:#a9c3d4;font-size:10px;font-variant-numeric:tabular-nums}
+.sc-speed-reading{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
+.sc-speed-reading strong{color:#e9f1f5;font-size:12px}
+#scenario-speed-freshness{margin-left:auto}
+#scenario-speed-load[data-status=under],#scenario-speed-load[data-status=stalled]{color:#e5c394}
 .sc-button[aria-pressed=true]{background:#5fd6a42e;border-color:#5fd6a466;color:#bff5dd}
 .sc-icon[aria-pressed=true]{background:#ff6b6b2e;border-color:#ff6b6b66;color:#ffc9c9}
 .sc-close{margin-left:4px}
@@ -68,6 +74,7 @@
 .scenario-console[data-minimised=true] .sc-header,
 .scenario-console[data-minimised=true] .sc-figures,
 .scenario-console[data-minimised=true] .sc-transport,
+.scenario-console[data-minimised=true] .sc-speed-readout,
 .scenario-console[data-minimised=true] .sc-engine-note{display:none}
 .scenario-console[data-minimised=true] .sc-mini{display:flex}
 .sc-mini-eyebrow{font-size:9px;font-weight:700;letter-spacing:1.4px;color:#0b1b24;background:#7be7ff;
@@ -75,6 +82,7 @@
 .sc-mini-clock{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;margin-right:2px}
 .sc-icon{padding:6px 9px;min-width:34px;text-align:center}
 .sc-mini-speed{padding:6px 9px;min-width:42px}
+.sc-mini-speed-actual{color:#c0d7df;font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
 
 /* Recording is of the screen, not of the day, so it is said where it cannot be
    mistaken for one of the day's numbers: its own mark, and how long it has run. */

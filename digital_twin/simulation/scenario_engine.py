@@ -26,11 +26,13 @@ waypoints come from the elevation source if there is one, and from the decks at
 either end if there is not.
 """
 import math
+from bisect import bisect_left
 import hashlib
 import json
 import time
 from collections.abc import MutableMapping
 from copy import deepcopy
+from functools import lru_cache
 
 from digital_twin.contracts.ground_operations import GroundObservation, GroundRequest
 from digital_twin.model_library.ground_routes import route_geometry
@@ -46,6 +48,20 @@ from digital_twin.simulation import scenario_energy, manual_takeover
 
 SCHEMA_VERSION = 1
 
+
+@lru_cache(maxsize=8192)
+def _holding_corridor_blocked(point, first, second, horizontal, vertical, width):
+    """Static candidate/corridor geometry, never a queue or traffic decision.
+
+    Callers resolve terrain heights and read policy before supplying these
+    immutable values. Changed heights, waypoints, ranks and widths get new
+    keys; live reservations and aircraft observations are not retained.
+    """
+    a, b = holding_relative(point, first), holding_relative(point, second)
+    if min(a[2], b[2])-vertical <= 0 <= max(a[2], b[2])+vertical:
+        return terminal_paths.segment_distance((0., 0.), (0., 0.), a[:2], b[:2]) < max(horizontal, width/2+30.)
+    return False
+
 # How often the world is stepped. Fine enough that a 45 m/s cruise moves under
 # ten metres between steps, coarse enough that a whole day is cheap.
 STEP_SECONDS = 0.2
@@ -60,6 +76,15 @@ PHASE_PARKED = "parked"
 HOLD_EXIT, HOLD, HOLD_RETURN = "hold_exit", "hold", "hold_return"
 HOLD_PHASES = (HOLD_EXIT, HOLD, HOLD_RETURN)
 GROUND_PHASES = ("gate_out", "gate_in", "charge", PHASE_PARKED)
+# The phases a forecast of where an aircraft is going is served for: the
+# climb-out to the end of the cruise. On the ground and on the vertical off
+# the pad there is nothing to forecast - the aircraft is taxiing a painted
+# line or climbing straight up. From the approach down there is plenty of
+# motion, but it is an arrival the service is sequencing (a holding bay, a pad
+# slot, the descent onto it), and a model continuing the present state does
+# not describe that arrival, so none is produced. The display draws the same
+# rule (trajectory_layer.js, prediction_data.js) and so does not ask for one.
+FORECAST_PHASES = ("climb", "cruise")
 # Where a holding aircraft goes: a ring around the deck it is waiting for, far
 # enough out to be clear of the corridor, with a floor under the lowest tier.
 HOLD_RADIUS_M = 600.0
@@ -159,7 +184,8 @@ class Phase:
     is a lookup rather than a walk from the start.
     """
 
-    __slots__ = ("stage", "label", "points", "marks", "distance_m", "duration_s", "speed_mps", "detail")
+    __slots__ = ("stage", "label", "points", "marks", "distance_m", "duration_s", "speed_mps", "detail",
+                 "_ground_projection", "_leg_etas")
 
     def __init__(self, stage, label, points, duration_s, speed_mps=0.0, detail=None):
         self.stage, self.label, self.detail = stage, label, detail or {}
@@ -172,6 +198,7 @@ class Phase:
         self.distance_m = total
         self.duration_s = max(0.0, float(duration_s))
         self.speed_mps = float(speed_mps)
+        self._ground_projection = self._leg_etas = None
 
     def at(self, elapsed):
         """(lat, lon, altitude_m, heading_deg) this far into the phase."""
@@ -196,9 +223,10 @@ class Phase:
             first, last = points[0], points[-1]
             altitude = first[2] + (last[2] - first[2]) * fraction
             return first[0], first[1], altitude, None
-        index = 1
-        while index < len(self.marks) - 1 and self.marks[index] < wanted:
-            index += 1
+        # The first mark at or past the wanted distance, or the last segment.
+        # Marks never decrease, so this is the walk it replaces, done in log
+        # time: a taxi phase has a few hundred of them and asks every step.
+        index = bisect_left(self.marks, wanted, 1, len(self.marks) - 1)
         start, end = points[index - 1], points[index]
         span = self.marks[index] - self.marks[index - 1]
         share = 0.0 if span <= 0 else (wanted - self.marks[index - 1]) / span
@@ -209,14 +237,21 @@ class Phase:
                 _bearing((start[0], start[1]), (end[0], end[1])))
 
 
+# How close to the corridor's end, walking the route, counts as "near the
+# queue entry": the pilot asks PSU for a sequence from here at the latest.
+QUEUE_ENTRY_NEAR_M = 1500.0
+
+
 class Route:
     """A flight's geometry, built once and shared by everything that flies it."""
 
     __slots__ = ("key", "phases", "descent_index", "landing_index", "arrival", "departure",
-                 "distance_m", "duration_s", "direct", "boarding", "alighting")
+                 "distance_m", "duration_s", "direct", "boarding", "alighting",
+                 "terminal_scope")
 
     def __init__(self, key, phases, arrival, departure):
         self.key, self.phases, self.arrival, self.departure = key, phases, arrival, departure
+        self.terminal_scope = None
         # The walk to and from the aircraft, as the plan drew it. Geometry and
         # timing both, so the day can replay it without building anything.
         self.boarding = self.alighting = None
@@ -366,6 +401,34 @@ class Aircraft:
             del trail[:len(trail) - TRAIL_POINTS]
 
 
+def _arrival_ahead(clearance, clearances, vertiport, fato):
+    """Return whether an earlier active approach still owns this FATO.
+
+    A clearance transferred to the PSU waiting queue no longer occupies the
+    final approach. Keeping its old ``approach_started_s`` in the order can
+    make a later aircraft on short final wait for the queued aircraft while
+    that queued aircraft cannot move because short final blocks its transfer.
+    The ordering claim becomes active again after the queue releases it on
+    physical rejoin.
+    """
+    own_key = (
+        clearance.approach_started_s if clearance.approach_started_s is not None else float('inf'),
+        clearance.requested_s,
+        clearance.flight_id,
+    )
+    return any(
+        other.kind == psu_sequencing.ARRIVAL
+        and other is not clearance
+        and other.vertiport == vertiport
+        and other.fato == fato
+        and other.released_s is None
+        and other.approach_started_s is not None
+        and not getattr(other, 'holding_assignment', None)
+        and (other.approach_started_s, other.requested_s, other.flight_id) < own_key
+        for other in clearances
+    )
+
+
 class ScenarioEngine:
     """The day, and the clock that walks through it.
 
@@ -376,13 +439,14 @@ class ScenarioEngine:
 
     def __init__(self, schedule, *, vertiports, network, elevation=None, sequencer=None, pilots=None, policy=None,
                  provisional_names=(), profile=None, ground_control=None, on_prepare=None,
-                 vertiport_operators=None):
+                 vertiport_operators=None, initial_soc=None):
         self.pilots = pilots
         self.ground_control = ground_control
         # How fast every flight of the day is flown, as the pilot set it. Read
         # once when the day is set out, so a day does not change speed halfway.
         self._profile = profile() if callable(profile) else profile
         self.schedule = schedule
+        self._initial_soc = dict(initial_soc or {})
         self._vertiports = {record["id"]: record for record in vertiports if record.get("id")}
         self._network = network
         self._provisional_names = tuple(provisional_names)
@@ -480,7 +544,8 @@ class ScenarioEngine:
             aircraft.clearance, aircraft.hold, aircraft.hold_seconds = None, None, 0.0
             aircraft.hold_slot = None
             aircraft.ready_s = self.opens_s
-            aircraft.energy, aircraft.passengers = BatteryState(energy_profile(aircraft.seats)), 0
+            aircraft.energy, aircraft.passengers = BatteryState(
+                energy_profile(aircraft.seats), self._initial_soc.get(aircraft.aircraft_id, 100.0)), 0
             aircraft.trail, aircraft.trail_flight = [], None
             aircraft.unloading, aircraft.departed_s = None, None
             assignment = placements[aircraft.aircraft_id]
@@ -521,6 +586,29 @@ class ScenarioEngine:
                 pad[0], "fato", pad[1], flight_id, now_s=now_s)
         else:
             self._legacy_active_pads[pad] = flight_id
+
+    def _commit_final_arrival(self, aircraft, pad, now):
+        """Finalize one checked arrival without taking another aircraft's FATO."""
+        flight = aircraft.flight
+        clearance = aircraft.clearance
+        if (flight is None or clearance is None or clearance.released_s is not None
+                or self.psu.clearance(flight['flight_id'], psu_sequencing.ARRIVAL) is not clearance):
+            return False
+        if any(port == pad[0] and owner != flight['flight_id']
+               and self._same_fato(port, pad[1], occupied)
+               for (port, occupied), owner in self._active_pad_items()):
+            return False
+        if not self.psu.fato_usable(*pad, flight['flight_id'], now_s=now):
+            return False
+        first = clearance.final_authorized_s is None
+        if not self.psu.commit_final_arrival(flight['flight_id'], now):
+            return False
+        if self._active_pad_owner(pad) != flight['flight_id']:
+            self._observe_pad_occupied(pad, flight['flight_id'], now)
+        if first:
+            self._record(now, 'final_arrival_authorized', flight,
+                         vertiport=pad[0], fato=pad[1])
+        return True
 
     def _release_pad_observation(self, pad, flight_id=None, now_s=None):
         owner = self._active_pad_owner(pad)
@@ -730,6 +818,8 @@ class ScenarioEngine:
                 reserve_ratio=self.policy['psu'].get('departure_fato_reserve_ratio', .5),
                 enabled=self.policy['psu'].get('protect_departure_capacity', True))
 
+        own = self.psu.clearance(flight_id, psu_sequencing.ARRIVAL)
+        committed_self = bool(own and own.final_authorized_s is not None)
         unavailable = set()
         current_landing_pads = set()
         if self.psu.resource_monitor is not None:
@@ -738,9 +828,8 @@ class ScenarioEngine:
                 if resource is None or not resource.usable:
                     unavailable.add(pad)
         for clearance in self.psu.clearances(kind=psu_sequencing.ARRIVAL, active_only=True):
-            if (clearance.flight_id != flight_id and clearance.vertiport == vertiport_id
-                    and (clearance.used_s is not None or clearance.approach_started_s is not None
-                         and clearance.approach_mode != 'initial')):
+            if (clearance.vertiport == vertiport_id
+                    and (clearance.final_authorized_s is not None or clearance.used_s is not None)):
                 current_landing_pads.add(clearance.fato)
         for (port, pad), owner in self._active_pad_items():
             if port != vertiport_id or owner == flight_id:
@@ -769,7 +858,8 @@ class ScenarioEngine:
             simultaneous_departure_capacity=simultaneous,
             pending_departures=pending,
             reserve_ratio=self.policy['psu'].get('departure_fato_reserve_ratio', .5),
-            enabled=self.policy['psu'].get('protect_departure_capacity', True))
+            enabled=self.policy['psu'].get('protect_departure_capacity', True),
+            candidate_already_committed=committed_self)
 
     def _ground_height(self, latitude, longitude, fallback):
         """Metres above the ellipsoid under a point, or the fallback.
@@ -919,8 +1009,13 @@ class ScenarioEngine:
         if to_s <= self.time_s:
             return self
         self.started = True
+        # Playback speed may increase how many logical steps are processed in
+        # one wall-clock update, but it must never make a logical step coarser.
+        # PSU/resource/traffic decisions run inside _step(), so a wider step at
+        # x6/x10 can otherwise miss a release window or oscillate after the
+        # condition has already changed.
         while self.time_s < to_s:
-            step = min(STEP_SECONDS * 5, to_s - self.time_s)
+            step = min(STEP_SECONDS, to_s - self.time_s)
             self.time_s += step
             self._step(self.time_s, step)
         return self
@@ -949,13 +1044,16 @@ class ScenarioEngine:
             if aircraft.external:
                 manual_takeover.advance_request(self, aircraft, now)
         self._native_batch = [] if self.pilots and hasattr(self.pilots, "submit") else None
-        # Submissions waiting to go to the pool as one task, and how many make
-        # one: the airborne count spread over the pool's threads, so every
-        # thread still has a task and no aircraft waits behind more than a few.
+        # Submissions waiting to go to the pool as one task. Size them from
+        # aircraft eligible for native flight, not ground/manual airframes that
+        # never submit. The floor of one still covers a ground-to-air change
+        # during this step without adding an extra scheduling policy.
         self._native_pending = []
         if self._native_batch is not None and hasattr(self.pilots, 'submit_many'):
-            airborne = sum(1 for a in self.aircraft.values() if a.phase != PHASE_PARKED and not a.failed)
-            self._native_chunk = max(1, -(-airborne // max(1, int(getattr(self.pilots, 'workers', 1) or 1))))
+            native = sum(1 for a in self.aircraft.values()
+                if not a.external and not a.failed and a.phase not in GROUND_PHASES
+                and a.route is not None and a.flight is not None)
+            self._native_chunk = max(1, -(-native // max(1, int(getattr(self.pilots, 'workers', 1) or 1))))
         else:
             self._native_chunk = 0
         starting = set()
@@ -1053,7 +1151,7 @@ class ScenarioEngine:
     def _audit_clearances(self, now):
         # Semantic changes only. Numerical ETA revisions remain in the live
         # clearance; they do not masquerade as a new operational decision.
-        for c in self.psu.clearances():
+        for c in self.psu.clearances(unreleased_only=True):
             if c.released_s is not None or c.flight_id not in self.flights:
                 continue
             self._decision(now, self.flights[c.flight_id], 'slot_' + c.kind, c.state, c.reason,
@@ -1380,6 +1478,21 @@ class ScenarioEngine:
         return ((point[0]-frame['latitude'])*scale,
                 (point[1]-frame['longitude'])*scale*math.cos(math.radians(frame['latitude'])))
 
+    def _phase_ground_geometry(self, vertiport, phase):
+        """Reuse static route projection, never occupancy or a taxi authority.
+
+        Phase points and layout frames can be edited in place. An immutable
+        value stamp detects those edits; one entry lives only with this phase.
+        """
+        frame = self._layout(vertiport)['frame']
+        points = tuple(tuple(point) for point in phase.points)
+        key = (frame['latitude'], frame['longitude'], points)
+        cached = phase._ground_projection
+        if cached is None or cached[0] != key:
+            geometry = route_geometry(tuple(self._ground_xy(vertiport, p) for p in points))
+            cached = phase._ground_projection = (key, geometry)
+        return cached[1]
+
     def _ground_observations(self):
         """Where every aircraft is on the ground, kept while nothing has moved.
 
@@ -1696,12 +1809,19 @@ class ScenarioEngine:
             route = aircraft.route
             rules = self.policy['psu']
             predictive = rules['predictive_arrivals']
-            approach_lead = sum(p.duration_s for p in route.phases if p.stage in ('descent', 'landing'))
             before_descent = aircraft.index < (route.descent_index or 0)
-            if clearance and (not before_descent or self._near_queue_entry(aircraft) or aircraft.flight['flight_id'] in self.psu.waiting.reservations or self._remaining_native(aircraft) <= approach_lead + max(120., rules['final_guard_s'])):
+            approach_committed = bool(clearance and not before_descent and
+                clearance.approach_started_s is not None)
+            near_entry = self._near_queue_entry(aircraft)
+            # Receiving an approach sequence several minutes out is not the
+            # same as physically starting approach. Until the aircraft is near
+            # the authored entry it keeps flying the route; committing early
+            # turns the preplanned contingency bay into an active hold and
+            # stacks every delayed arrival on the same remote waypoint.
+            if clearance and (not before_descent or near_entry):
                 remaining = self._remaining_native(aircraft)
                 final = self._at_final_gate(aircraft)
-                egress = not self.ground_control or self._ensure_arrival_gate(aircraft,now,ground_observations,
+                egress = clearance.final_authorized_s is not None or not self.ground_control or self._ensure_arrival_gate(aircraft,now,ground_observations,
                     clear_by_s=now+remaining-rules['prediction_buffer_s'] if predictive and not final else None)
                 route = aircraft.route
                 # A gate change is never a command to move a descending aircraft
@@ -1733,14 +1853,11 @@ class ScenarioEngine:
                 if predictive:
                     # ETA grants entry only. Actual pad occupancy is authoritative
                     # at the final gate, even when a preceding ETA was optimistic.
-                    ahead = any(c.kind == psu_sequencing.ARRIVAL and c is not clearance
-                        and c.vertiport == pad[0] and c.fato == pad[1] and c.released_s is None
-                        and c.approach_started_s is not None and
-                        (c.approach_started_s,c.requested_s,c.flight_id) <
-                        (clearance.approach_started_s if clearance.approach_started_s is not None else float('inf'),
-                         clearance.requested_s,clearance.flight_id)
-                        for c in self.psu.clearances(kind=psu_sequencing.ARRIVAL, active_only=True))
-                    permitted = not (final and (occupied or ahead or not departure_capacity.granted)) and egress and not terminal_blockers and (aircraft.flight['flight_id'] in self.psu.waiting.reservations or aircraft.instruction.get('action') not in ('yield','wait_clear')) and self._queue_return_clear(aircraft) and self.psu.begin_approach(aircraft.flight['flight_id'], now,
+                    ahead = (False if clearance.final_authorized_s is not None else
+                        _arrival_ahead(clearance,
+                            self.psu.clearances(kind=psu_sequencing.ARRIVAL, active_only=True),
+                            pad[0], pad[1]))
+                    permitted = not (final and (occupied or ahead or not departure_capacity.granted)) and egress and not terminal_blockers and aircraft.instruction.get('action') not in ('yield','wait_clear') and self._queue_return_clear(aircraft) and self.psu.begin_approach(aircraft.flight['flight_id'], now,
                         headway_s=rules['approach_headway_s'], capacity=rules['approach_capacity'])
                     waiting = not permitted or (final and (occupied or ahead or not departure_capacity.granted))
                 else:
@@ -1754,15 +1871,19 @@ class ScenarioEngine:
                      or aircraft.speed_mps > 1))
                 if aircraft.flight['flight_id'] in self.psu.waiting.reservations:
                     # The reserved bay has its own checked movement. A pilot's
-                    # warning about the future route must not pin it on-route.
-                    traffic_wait = not self._queue_return_clear(aircraft)
+                    # yield command activates that movement rather than
+                    # pinning the follower on the common entry. The transfer
+                    # itself remains subject to the queue path safety check.
+                    traffic_wait = traffic_wait or not self._queue_return_clear(aircraft)
                     separating = False
                 traffic_wait = traffic_wait or separating
                 waiting = waiting or traffic_wait or bool(terminal_blockers) or not egress
                 if landing_locked:
                     # Vertical contact owns this column. A following bay must
                     # not send the committed landing back into the queue.
-                    waiting = occupied
+                    waiting = occupied or bool(terminal_blockers) or traffic_wait
+                if not waiting and final and not self._commit_final_arrival(aircraft, pad, now):
+                    waiting = occupied = True
                 if not waiting:
                     self._terminal.acquire(aircraft.flight, terminal_route, 'arrival')
                 wait_reason = (clearance.gate_reason if not egress else self._terminal_wait_reason(terminal_blockers) if terminal_blockers else
@@ -1777,8 +1898,6 @@ class ScenarioEngine:
                     departure_capacity_required=departure_capacity.required,
                     departure_capacity_after=departure_capacity.available_after,
                     pending_departures=list(departure_capacity.pending_departures))
-                if not waiting and (final or not predictive):
-                    self._observe_pad_occupied(pad, aircraft.flight['flight_id'], now)
                 # Crossing traffic can temporarily interrupt an already granted
                 # merge. Brake there with the arrival authority retained; commanding
                 # another 480 m trip to the bay caused repeated return/retreat
@@ -1807,7 +1926,7 @@ class ScenarioEngine:
                         entry = (aircraft.latitude, aircraft.longitude, aircraft.altitude)
                         if escape:
                             target, slot = escape, None
-                        elif final or before_descent or aircraft.instruction.get('action') == 'wait_clear' or checked_separation and aircraft.instruction.get('action')=='yield':
+                        elif final or approach_committed or before_descent or aircraft.instruction.get('action') == 'wait_clear' or checked_separation and aircraft.instruction.get('action')=='yield':
                             # No excursion back through a following approach on
                             # short final. Brake at the current altitude/position.
                             target, slot = entry, None
@@ -2228,7 +2347,7 @@ class ScenarioEngine:
             first=min(int(aircraft.telemetry.get('segment_index',0))+1,len(phase.points)-1) if index==aircraft.index else 1
             for point in phase.points[first:]:
                 distance+=flight_plan.haversine_m(current[:2],point[:2]);current=point
-                if distance>1500:return False
+                if distance>QUEUE_ENTRY_NEAR_M:return False
         return True
 
     def _queue_observations(self):
@@ -2267,10 +2386,41 @@ class ScenarioEngine:
         r=self.psu.waiting.reservations.get(aircraft.flight['flight_id'])
         if r is None:return True
         if r['state']=='enroute' and aircraft.index<aircraft.route.descent_index:return False
+        if r.get('planned_route') and r.get('direct') and not r.get('final_gate'):
+            # The native route already owns its bay and rejoin waypoints. Its
+            # unflown leg is future intent, not a present traffic obstruction;
+            # repeated full-leg screening deadlocks parallel arrivals on a
+            # shared approach. Native traffic advisories still use actual
+            # aircraft, and the final FATO/ground checks remain independent.
+            return True
         if self._queue_transfer_clear(aircraft,r['rejoin']):return True
         level=(r['rejoin'][0],r['rejoin'][1],aircraft.altitude)
         return (flight_plan.haversine_m((aircraft.latitude,aircraft.longitude),level[:2])>15 and
                 self._queue_transfer_clear(aircraft,level))
+
+    @staticmethod
+    def _planned_bay_passed(aircraft, reservation):
+        if reservation.get('bay_passed'):
+            return True
+        guidance=aircraft.telemetry.get('guidance') or {}
+        cursor=guidance.get('waypoint_index')
+        route=aircraft.route
+        if isinstance(cursor,(int,float)) and not isinstance(cursor,bool) and math.isfinite(cursor):
+            # FlightPilot emits one native waypoint for every airborne phase
+            # edge. The bay is the first target in the prepared descent phase.
+            bay_index=sum(len(phase.points)-1 for phase in route.phases[:route.descent_index]
+                          if phase.stage not in ('gate_out','gate_in','charge','parked'))
+            passed=int(cursor)>bay_index
+        else:
+            # Only compatibility pilots without a cursor use a settled physical
+            # capture; flying past the bay at speed is not proof of handoff.
+            delta=holding_relative((aircraft.latitude,aircraft.longitude,aircraft.altitude),
+                                   reservation['target'])
+            passed=(math.hypot(*delta[:2])<8 and abs(delta[2])<3 and
+                    aircraft.speed_mps<1 and abs(aircraft.climb_mps)<.5)
+        if passed:
+            reservation['bay_passed']=True
+        return passed
 
     @staticmethod
     def _arrival_authority_route(route):
@@ -2363,11 +2513,11 @@ class ScenarioEngine:
                     if altitude is None:altitude=anchor[2]
                     elif node.get('altitude_reference')=='agl':
                         altitude+=self._ground_height(node['latitude'],node['longitude'],0.)
-                    ends.append(holding_relative(point,(node['latitude'],node['longitude'],altitude)))
-                if min(ends[0][2],ends[1][2])-policy['traffic_vertical_m']<=0<=max(ends[0][2],ends[1][2])+policy['traffic_vertical_m']:
-                    width=max(policy['traffic_horizontal_m'],float(link.get('width_m') or 0)/2+30.)
-                    if terminal_paths.segment_distance((0.,0.),(0.,0.),ends[0][:2],ends[1][:2])<width:
-                        blocked=True;break
+                    ends.append((node['latitude'],node['longitude'],altitude))
+                if _holding_corridor_blocked(tuple(point), ends[0], ends[1],
+                        policy['traffic_horizontal_m'], policy['traffic_vertical_m'],
+                        float(link.get('width_m') or 0)):
+                    blocked=True;break
             if not blocked:
                 yield f"{port}/{fato}/{name}",point
 
@@ -2386,7 +2536,12 @@ class ScenarioEngine:
         owner=aircraft.flight['flight_id']
         queue=self.psu.waiting
         r=queue.reservations.get(owner)
-        if r is not None and waiting:
+        paused_return = (r is not None and pause_return and r['state']=='returning'
+                         and aircraft.clearance.approach_started_s is not None)
+        # A live queue-rank update must not turn a committed, paused return into
+        # a new bay transfer. A published native route already contains its bay;
+        # moving only the reservation would leave that unflown bay unprotected.
+        if r is not None and waiting and not paused_return and not r.get('planned_route'):
             policy=self.policy['pilot'];observations=self._queue_observations()
             def available(point):
                 from digital_twin.simulation.holding_queue import nearby
@@ -2401,12 +2556,18 @@ class ScenarioEngine:
                 self._record(now,'holding_rank_changed',aircraft.flight,sequence=aircraft.clearance.sequence,
                     rank=rank,slot=r['slot'],target=r['target'],previous_slot=previous[0])
         if r and r['state']=='enroute':
-            if aircraft.index<aircraft.route.descent_index:
+            early_yield = (waiting and aircraft.instruction.get('action')
+                           in ('yield', 'wait_clear'))
+            if aircraft.index<aircraft.route.descent_index and not early_yield:
                 aircraft.clearance.holding_assignment=dict(r)
                 aircraft.instruction=dict(aircraft.instruction,clearance='proceed_to_bay',
                     clearance_reason=f"PSU {r['port']} {r['slot'].rsplit('/',1)[-1]} · 지정 접근점으로 비행",
                     holding_slot=r['slot'],holding_target=r['target'],holding_state='enroute')
                 return True,None
+            # A sequenced follower can already conflict while its authored
+            # phase is still labelled cruise.  Activate its preplanned bay
+            # before it reaches the shared approach entry; otherwise two
+            # arrivals can stop on the same point and wait for one another.
             r['state']='holding'
             self._record(now,'hold',aircraft.flight,sequence=aircraft.clearance.sequence,slot=r['slot'])
         # A committed vertical landing must never be redirected to a bay.
@@ -2418,6 +2579,13 @@ class ScenarioEngine:
         if r is None:
             route=aircraft.route
             if route.descent_index is None:return False,None
+            # An approach that PSU has already committed stays on its authored
+            # corridor.  A late traffic or capacity recheck may brake it, but
+            # must not create a fresh 180 m/480 m side trip to a queue bay; that
+            # is the visible "튕김" and can also strand two arrivals waiting on
+            # one another.  Queue bays are assigned before begin_approach.
+            if aircraft.clearance.approach_started_s is not None:
+                return False,None
             phase=route.phases[aircraft.index]
             rejoin=self._queue_anchor(aircraft)
             policy=self.policy['pilot']
@@ -2450,18 +2618,20 @@ class ScenarioEngine:
                      r.get('settled_target',r['target']) if waiting else
                      position if direct else r['rejoin'])
         delta=holding_relative(position,destination)
-        captured=math.hypot(*delta[:2])<8 and abs(delta[2])<3 and aircraft.speed_mps<1 and abs(aircraft.climb_mps)<.5
+        # For a preplanned direct approach ``destination`` is the observed
+        # position only to avoid steering the native pilot away from its route.
+        # It is not a physical rejoin, even when the aircraft is stopped there.
+        capture_delta=(holding_relative(position,r['rejoin']) if direct and not waiting else delta)
+        captured=math.hypot(*capture_delta[:2])<8 and abs(capture_delta[2])<3 and aircraft.speed_mps<1 and abs(aircraft.climb_mps)<.5
         if not waiting and r.get('planned_route') and not r.get('final_gate'):
             # This is an intermediate native approach waypoint, not a landing
             # hover. Hand control back inside its bounded passage envelope;
             # native guidance still owns waypoint advancement and physical pose.
-            phase=aircraft.route.phases[aircraft.route.descent_index]
-            if len(phase.points)>1:
-                passage=min(20.,flight_plan.haversine_m(r['target'][:2],r['rejoin'][:2])*.15,
-                    flight_plan.haversine_m(r['rejoin'][:2],phase.points[2][:2])*.25 if len(phase.points)>2 else 20.)
-                captured = captured or (math.hypot(*delta[:2])<passage and abs(delta[2])<3
-                    and aircraft.speed_mps<=self.policy['pilot']['approach_horizontal_speed_mps']
-                    and abs(aircraft.climb_mps)<.5 and abs(aircraft.telemetry.get('tilt_deg',float('inf')))<1.)
+            passage=min(20.,flight_plan.haversine_m(r['target'][:2],r['rejoin'][:2])*.15)
+            handoff=holding_relative(position,r['rejoin'])
+            captured = captured or (math.hypot(*handoff[:2])<passage and abs(handoff[2])<=12
+                and aircraft.speed_mps<=self.policy['pilot']['approach_horizontal_speed_mps']
+                and abs(aircraft.climb_mps)<.5 and abs(aircraft.telemetry.get('tilt_deg',float('inf')))<1.)
         if waiting and not paused:
             # A holding bay is an area, not a precision landing WP. Once slow
             # inside it, hold a fixed observed point instead of chasing its
@@ -2477,6 +2647,23 @@ class ScenarioEngine:
             aircraft.hold=None
             self._record(now,'hold_released',aircraft.flight,slot=r['slot'])
             self._record(now,'holding_rejoin_complete',aircraft.flight,slot=r['slot'])
+            return False,None
+        near_rejoin=(math.hypot(*holding_relative(position,r['rejoin'])[:2]) <
+                     min(20.,flight_plan.haversine_m(r['target'][:2],r['rejoin'][:2])*.15))
+        if direct and not waiting and not (near_rejoin and
+                aircraft.speed_mps>self.policy['pilot']['approach_horizontal_speed_mps']):
+            # Keep the published bay/return reservation until the *observed*
+            # aircraft crosses the rejoin. Native guidance already contains
+            # the bay, so a second steering target would cut that corner.
+            movement_target=r['rejoin'] if self._planned_bay_passed(aircraft,r) else r['target']
+            r['movement_target']=movement_target
+            if r['state']!='returning':
+                r['state']='returning'
+                r['move_start']=position
+                self._record(now,'holding_movement',aircraft.flight,slot=r['slot'],
+                             state='returning',target=movement_target,
+                             reason='원래 비행 경로의 PSU 대기점·복귀 지점 유지')
+            aircraft.clearance.holding_assignment=dict(r)
             return False,None
         clear=paused or captured or self._queue_transfer_clear(aircraft,destination)
         movement_target=destination
@@ -2682,6 +2869,19 @@ class ScenarioEngine:
             self.policy['pilot']['climb_rate_mps'])
         return max(horizontal/speed, abs(b[2]-a[2])/max(.1, vertical_speed))
 
+    def _phase_leg_etas(self, phase):
+        """Cache individual planned legs, preserving the caller's sum order."""
+        pilot = self.policy['pilot']
+        points = tuple(tuple(point) for point in phase.points)
+        key = (points, phase.stage, phase.speed_mps,
+               pilot['approach_horizontal_speed_mps'], pilot['landing_rate_mps'],
+               pilot['descent_rate_mps'], pilot['climb_rate_mps'])
+        cached = phase._leg_etas
+        if cached is None or cached[0] != key:
+            values = tuple(self._route_leg_eta(a, b, phase) for a, b in zip(points, points[1:]))
+            cached = phase._leg_etas = (key, values)
+        return cached[1]
+
     def _manual_route_projection(self, aircraft):
         """Project a hand-flown pose onto its remaining planned 3-D route."""
         route = aircraft.route
@@ -2761,10 +2961,15 @@ class ScenarioEngine:
             return self._manual_remaining_route_eta(aircraft)
         for index in range(first_index, route.landing_index + 1):
             phase = route.phases[index]
-            segment = int(aircraft.telemetry.get('segment_index', 0)) if index == aircraft.index else 0
-            points = [current, *phase.points[min(segment+1, len(phase.points)-1):]] if index == aircraft.index else phase.points
-            for a, b in zip(points, points[1:]):
-                total += self._route_leg_eta(a,b,phase)
+            values = self._phase_leg_etas(phase)
+            if index == aircraft.index:
+                segment = int(aircraft.telemetry.get('segment_index', 0))
+                tail = phase.points[min(segment+1, len(phase.points)-1):]
+                if tail:
+                    total += self._route_leg_eta(current, tail[0], phase)
+                values = values[len(phase.points)-len(tail):]
+            for value in values:
+                total += value
         return total
 
     def _refresh_predictions(self, now):
@@ -2797,10 +3002,18 @@ class ScenarioEngine:
                         ready = True
                     if not ready:
                         self.psu.release_uncommitted_stand(aircraft.flight['flight_id'])
+                if (aircraft.clearance.approach_started_s is None
+                        and aircraft.instruction.get('action') in ('yield', 'wait_clear')):
+                    # Traffic has ordered this aircraft behind another one.
+                    # Do not book a rolling ETA slot ahead of that leader:
+                    # the follower cannot use it while yielding, and the
+                    # leader otherwise waits behind an unusable reservation.
+                    ready = False
+                    wait_reason = '교통 분리 대기'
                 capacity = self._arrival_departure_capacity(
                     aircraft.clearance.vertiport, aircraft.clearance.fato,
                     aircraft.flight['flight_id'], now)
-                if not capacity.granted and aircraft.clearance.approach_started_s is None:
+                if not capacity.granted and aircraft.clearance.final_authorized_s is None:
                     ready = False
                     wait_reason = capacity.reason
                 assignment = self.psu.waiting.reservations.get(aircraft.flight['flight_id'])
@@ -2825,6 +3038,11 @@ class ScenarioEngine:
             north,east=(b[0]-a[0])*111320,(b[1]-a[1])*111320*math.cos(math.radians(a[0]))
             dn,de=(aircraft.latitude-a[0])*111320,(aircraft.longitude-a[1])*111320*math.cos(math.radians(a[0]))
             right_offset=(-east*dn+north*de)/max(1,math.hypot(north,east))
+            assignment = self.psu.waiting.reservations.get(aircraft.flight['flight_id'])
+            terminal_arrival_active = bool(aircraft.clearance and (
+                aircraft.index >= (aircraft.route.descent_index or aircraft.route.landing_index) or
+                self._near_queue_entry(aircraft) or
+                assignment and assignment.get('state') != 'enroute'))
             traffic.append(dict(aircraft.telemetry, aircraft_id=aircraft.aircraft_id,
                 latitude_deg=aircraft.latitude, longitude_deg=aircraft.longitude, altitude_m=aircraft.altitude,
                 heading_deg=aircraft.heading, speed_mps=aircraft.speed_mps, phase=aircraft.phase,
@@ -2835,7 +3053,9 @@ class ScenarioEngine:
                 arrival_fato=aircraft.route.arrival.get('fato'),
                 sequence=aircraft.clearance.sequence if aircraft.clearance else None,
                 requested_s=aircraft.clearance.requested_s if aircraft.clearance else None,
-                approach_started_s=aircraft.clearance.approach_started_s if aircraft.clearance else None))
+                approach_started_s=aircraft.clearance.approach_started_s if aircraft.clearance else None,
+                terminal_arrival_active=terminal_arrival_active,
+                psu_holding_assigned=bool(assignment)))
         if self.policy['psu']['predictive_arrivals']:
             previous_stands = {a.aircraft_id: a.clearance.stand for a in self.aircraft.values() if a.clearance}
             self.psu.refresh_arrivals(observations, now, buffer_s=self.policy['psu']['prediction_buffer_s'])
@@ -2875,9 +3095,79 @@ class ScenarioEngine:
                           f'kinematic pilot waits {max(1, math.ceil(remaining-lead_s))} s'),
                 'owner':'pilot', 'source':'kinematic-pilot'}
 
+    def _arrival_request_far(self, aircraft):
+        """True only when the pilot's arrival request is provably not due yet.
+
+        _fly_ground and _fly_native put the question to the pilot every
+        logical step, and answering it exactly walks the whole remaining route
+        twice (the queue-entry distance, then the touchdown ETA): about a
+        millisecond per aircraft, paid by every aircraft taxiing out all
+        morning for an answer that stays "not yet" until the last minutes of
+        the flight. Two bounds settle that case without the walk. The
+        great-circle distance to the corridor's end is never more than the
+        route walked to it, so a far end means the walk is not near either.
+        And the ETA from here is never less than the ETA of the phases still
+        wholly ahead, so if the pilot would not ask at that smaller figure it
+        would not ask at the real one. Whenever a bound leaves the answer
+        open -- a hold reserved, a corridor's end within reach, a short flight
+        -- the exact question is put to the pilot as before, so what is
+        decided, and when, does not change.
+        """
+        pilots = self.pilots
+        if not pilots or aircraft.external or not hasattr(pilots, 'arrival_request_decision'):
+            return False
+        route = aircraft.route
+        descent_index = route.descent_index
+        if descent_index is None or aircraft.index >= descent_index:
+            return False
+        reservation = self.psu.waiting.reservations.get(aircraft.flight['flight_id'])
+        if reservation and reservation['state'] != 'enroute':
+            return False
+        # The last point the queue-entry walk visits, if it visits any.
+        phase = route.phases[descent_index-1]
+        if len(phase.points) < (1 if descent_index-1 == aircraft.index else 2):
+            return False
+        straight = flight_plan.haversine_m((aircraft.latitude, aircraft.longitude), phase.points[-1][:2])
+        if straight <= QUEUE_ENTRY_NEAR_M + 1.0:
+            return False
+        ahead = self._phases_ahead_eta(route, aircraft.index+1)
+        if ahead is None:
+            return False
+        decision = pilots.arrival_request_decision(remaining_s=ahead-1.0, phase_index=aircraft.index,
+                                                   descent_index=descent_index, near_entry=False)
+        return not decision['due']
+
+    def _phases_ahead_eta(self, route, first_index):
+        """ETA of the phases first_index..landing, whole, at the pilot's speeds.
+
+        Kept per phase objects and speeds, so a phase replaced for a hold or a
+        changed profile is a different entry. None when no phase is ahead.
+        """
+        if route.landing_index is None or first_index > route.landing_index:
+            return None
+        policy = self.policy['pilot']
+        phases = tuple(route.phases[first_index:route.landing_index+1])
+        key = (phases, policy['approach_horizontal_speed_mps'], policy['landing_rate_mps'],
+               policy['descent_rate_mps'], policy['climb_rate_mps'])
+        cache = getattr(self, '_phases_ahead_cache', None)
+        if cache is None:
+            cache = self._phases_ahead_cache = {}
+        value = cache.get(key)
+        if value is None:
+            if len(cache) >= 1024:
+                cache.clear()
+            value = 0.0
+            for phase in phases:
+                for a, b in zip(phase.points, phase.points[1:]):
+                    value += self._route_leg_eta(a, b, phase)
+            cache[key] = value
+        return value
+
     def _ask_psu(self, aircraft, now):
         """Have the automatic pilot ask PSU after its own trigger fires."""
         if aircraft.clearance is not None or aircraft.route.landing_index is None:
+            return
+        if self._arrival_request_far(aircraft):
             return
         decision = self._pilot_arrival_request_decision(aircraft)
         if not decision['due']:
@@ -3004,7 +3294,9 @@ class ScenarioEngine:
         if aircraft.index < (route.descent_index or 0):
             prefix.insert(0,Phase('descent','approach entry',[current,prefix[0].points[0]],0,aircraft.speed_mps))
         key = (route.key,'entry',guard,current if aircraft.index < (route.descent_index or 0) else None)
-        return Route(key,prefix,route.arrival,route.departure)
+        entry_route = Route(key,prefix,route.arrival,route.departure)
+        entry_route.terminal_scope = 'initial'
+        return entry_route
 
 
     def _arrival_staging_clear(self, aircraft, departure, observations):
@@ -3033,7 +3325,7 @@ class ScenarioEngine:
         taxi = next((p for p in departure.route.phases if p.stage=='gate_out'),None)
         if taxi is None:
             return False
-        if route_geometry(tuple(self._ground_xy(port,p) for p in taxi.points)).occupied_intervals(
+        if self._phase_ground_geometry(port, taxi).occupied_intervals(
                 route_geometry((point,)),self._ground_radius(aircraft)+self._ground_radius(departure)):
             return False
         return not self._terminal.overlap(aircraft.route,'arrival',departure.route,'departure')
@@ -3070,7 +3362,7 @@ class ScenarioEngine:
             candidate = self._arrival_candidate(aircraft,stand)
             if candidate is None:
                 continue
-            geometry = route_geometry(tuple(self._ground_xy(flight['destination'],p) for p in candidate.points))
+            geometry = self._phase_ground_geometry(flight['destination'], candidate)
             radius = self._ground_radius(aircraft)+self._ground_radius(departure)
             # Include the stand's authored radius when proving off-block release.
             gate = next((g for g in self._layout(flight['destination'])['gates'] if g['id']==stand),{})
@@ -3103,7 +3395,7 @@ class ScenarioEngine:
     def _gate_path_blockers(self, aircraft, phase, observations=None, *, now=None, clear_by_s=None, geometry=None):
         port = aircraft.flight['destination']
         if geometry is None:
-            geometry = route_geometry(tuple(self._ground_xy(port,p) for p in phase.points))
+            geometry = self._phase_ground_geometry(port, phase)
         start = 0.0
         if aircraft.phase == 'gate_in' and aircraft.ground and phase is aircraft.route.phases[aircraft.index]:
             total = phase.detail.get('ground_motion',{}).get('distances_m',[1])[-1]

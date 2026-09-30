@@ -1,5 +1,5 @@
-// User/Application: role selection and compact stakeholder summaries.
-// Detailed Control Panels own their own visibility and remain independent of the drawer.
+// User/Application: one role workspace with a contextual role selector.
+// Detailed controllers stay with their role and never duplicate the live feed.
 import {buildElement} from '../../../dom_builder.js';
 import {refusalFor, seatKey} from './role_mode.js';
 
@@ -14,9 +14,9 @@ const PREPARING = '준비 중';
 
 export class StakeholderPanel {
   constructor({document = globalThis.document, onChange = () => {}, vertiportPanel = null, psuPanel = null,
-    session = null, pilotPanel = null, onDecisions = null, domainOnly = null} = {}) {
+    session = null, pilotPanel = null, onDecisions = null, domainOnly = null, hideRoleTabs = false} = {}) {
     Object.assign(this, {document, onChange, vertiportPanel, psuPanel, session, pilotPanel, onDecisions});
-    this.domainOnly=domainOnly; this.domain = 'uam'; this.role = UAM_STAKEHOLDERS[0][0]; this.body = null;
+    this.domainOnly=domainOnly; this.hideRoleTabs=hideRoleTabs; this.domain = 'uam'; this.role = UAM_STAKEHOLDERS[0][0]; this.body = null;
     // While a seat is held this section answers as that party and the others
     // are closed. The seat is watched rather than polled: the shared session
     // refreshes every few seconds and rebuilding the open view that often
@@ -43,8 +43,18 @@ export class StakeholderPanel {
     if (this.locked) this.locked.textContent = this.refusal;
     return this.refusal;
   }
+  selectRole(id) {
+    if(!UAM_STAKEHOLDERS.some(([role])=>role===id))return false;
+    const held=this.held();
+    if(held&&id!==held.role){this.refuse();return false;}
+    if(this.role===id&&this.domain==='uam')return true;
+    this.domain='uam';this.role=id;this.refusal='';this.onChange(this.domain,this.role);
+    if(this.body)this.render(this.body);
+    return true;
+  }
   destroy() {this.unsubscribe();this.deactivate();}
-  // Detach the summary; an independently opened Control Panel stays alive.
+  // Detaching the workspace stops its live readers. A held rehearsal seat is
+  // owned by OperationsSession and retains its heartbeat until explicit leave.
   deactivate() {this.stopScenario();this.vertiportPanel?.deactivate();this.psuPanel?.deactivate();this.body=null;}
   stopScenario() {this.pilotPanel?.deactivate();}
   render(body) {
@@ -53,6 +63,7 @@ export class StakeholderPanel {
     this.body = body;
     this.stopScenario();
     body.textContent = '';
+    body.classList?.add('stakeholder-workspace');
     // Before anything else: whether what follows is the world or a rehearsal.
     const held = this.held();
     // A seat taken in another tab, or before this section was opened, still
@@ -70,7 +81,7 @@ export class StakeholderPanel {
           this.domain = id; this.onChange(this.domain, this.role); this.render(body);
         }}, label));
     }
-    body.append(domains);
+    if(!this.domainOnly)body.append(domains);
     this.locked = this.el('p', {class: 'sim-error stakeholder-locked', id: 'stakeholder-locked', role: 'alert',
       text: this.refusal ?? ''});
     body.append(this.locked);
@@ -79,42 +90,34 @@ export class StakeholderPanel {
       body.append(this.el('p', {class: 'sim-empty', id: 'stakeholder-empty', text: `${label} 이해관계자 화면은 ${PREPARING}입니다. 지금은 UAM에서 조종사·운항사·버티포트·PSU를 고를 수 있습니다.`}));
       return;
     }
-    const tabs = this.el('div', {class: 'sim-tabs', role: 'tablist', 'aria-label': 'UAM 이해관계자'});
+    const tabs = this.el('div', {class: 'sim-tabs stakeholder-roles', role: 'tablist', 'aria-label': 'UAM 이해관계자'});
     for (const [id, label] of UAM_STAKEHOLDERS) {
       const shut = Boolean(held) && id !== held.role;
       tabs.append(this.el('button', {type: 'button', class: 'sim-tab', role: 'tab', id: `stakeholder-tab-${id}`,
         'aria-selected': String(this.role === id), 'aria-disabled': shut ? 'true' : undefined,
         'data-locked': shut ? 'true' : undefined,
-        onclick: () => {
-          if (shut) {this.refuse(); return;}
-          if (this.role === id) return;
-          this.role = id; this.refusal = ''; this.onChange(this.domain, this.role); this.render(body);
-        }}, label));
+        onclick: () => this.selectRole(id)}, label));
     }
-    body.append(tabs);
-    // Every party decides something, and each one's rules are its own. The
-    // button sits above the party's screen rather than inside it so it reads
-    // the same on all four, including the two whose screens are still to come.
-    if (this.onDecisions) {
-      const [, label] = UAM_STAKEHOLDERS.find(([id]) => id === this.role) ?? UAM_STAKEHOLDERS[0];
-      body.append(this.el('button', {type: 'button', class: 'sim-decisions',
-        id: 'stakeholder-decisions', onclick: () => this.onDecisions(this.role)},
-        `${label} 의사결정 로직 열기`));
-    }
+    if(!this.hideRoleTabs)body.append(tabs);
+    const [, label, description] = UAM_STAKEHOLDERS.find(([id]) => id === this.role) ?? UAM_STAKEHOLDERS[0];
+    const heading=this.el('header',{class:'stakeholder-workspace-heading'},
+      this.el('div',{},this.el('small',{text:'UAM STAKEHOLDERS'}),this.el('h3',{text:label}),this.el('p',{text:description})),
+      this.onDecisions?this.el('button',{type:'button',class:'sim-decisions',id:'stakeholder-decisions',onclick:()=>this.onDecisions(this.role)},'의사결정 보기'):null);
+    body.append(heading);
     if(this.role==='psu' && this.psuPanel){
-      const view=this.el('div',{role:'tabpanel','aria-label':'PSU 교통관리'});body.append(view);this.psuPanel.render(view);return;
+      const view=this.el('div',{class:'stakeholder-role-content',role:'tabpanel','aria-label':'PSU 교통관리'});body.append(view);
+      (this.psuPanel.renderWorkspace??this.psuPanel.render).call(this.psuPanel,view);return;
     }
     if(this.role==='pilot' && this.pilotPanel){
-      const view=this.el('div',{role:'tabpanel','aria-label':'조종사'});body.append(view);
-      this.pilotPanel.render(view);return;
+      const view=this.el('div',{class:'stakeholder-role-content',role:'tabpanel','aria-label':'조종사'});body.append(view);
+      (this.pilotPanel.renderWorkspace??this.pilotPanel.render).call(this.pilotPanel,view);return;
     }
     if(this.role==='vertiport' && this.vertiportPanel){
-      const view=this.el('div',{role:'tabpanel','aria-label':'버티포트 운영자'});
+      const view=this.el('div',{class:'stakeholder-role-content',role:'tabpanel','aria-label':'버티포트 운영자'});
       body.append(view);
-      this.vertiportPanel.render(view);
+      (this.vertiportPanel.renderWorkspace??this.vertiportPanel.render).call(this.vertiportPanel,view);
       return;
     }
-    const [, label, description] = UAM_STAKEHOLDERS.find(([id]) => id === this.role) ?? UAM_STAKEHOLDERS[0];
     body.append(this.el('h3', {class: 'sim-heading', id: 'stakeholder-title', text: `${label} 화면`}),
       this.el('p', {class: 'sim-empty', id: 'stakeholder-note', text: description}),
       this.el('p', {class: 'sim-empty stakeholder-preparing', id: 'stakeholder-state', text: `${PREPARING} · 이 자리에 ${label} 전용 화면이 들어옵니다.`}));

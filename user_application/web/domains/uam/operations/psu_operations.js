@@ -53,9 +53,11 @@ export function operationTotals(data) {
 
 // Read-only operational view. Navigation callbacks never issue flight commands.
 export class PsuOperations {
-  constructor({document=globalThis.document,onDeck=()=>{},onFlight=()=>{},deckView=null}={}) {
-    Object.assign(this,{document,onDeck,onFlight,deckView});
+  constructor({document=globalThis.document,onDeck=()=>{},onFlight=()=>{},deckView=null,scheduleApi=null}={}) {
+    Object.assign(this,{document,onDeck,onFlight,deckView,scheduleApi});
     this.mode='flow';this.filter='all';this.search='';this.deckSearch='';this.page=0;this.pageSize=20;
+    this.scheduleFilter='all';this.scheduleSearch='';this.schedulePage=0;this.schedulePageSize=40;
+    this.scheduleRevision=0;this.scheduleId=null;this.scheduleData=null;this.scheduleTimer=null;
   }
   el(tag,props={},...children){return buildElement(this.document,tag,props,...children);}
   button(text,onclick,props={}){return this.el('button',{type:'button',text,onclick,...props});}
@@ -70,6 +72,7 @@ export class PsuOperations {
     this.allDecks=this.button('전체 버티포트',()=>this.onDeck(null),{class:'psu-all-ports'});
     this.scope=e('strong',{text:'전체 버티포트'});
     this.flowTab=this.button('접근 순서',()=>this.setMode('flow'),{role:'tab','aria-selected':'true'});
+    this.scheduleTab=this.button('오늘 일정',()=>this.setMode('schedule'),{role:'tab','aria-selected':'false'});
     this.deckTab=this.button('데크 · 이착륙 예약',()=>this.setMode('deck'),{role:'tab','aria-selected':'false'});
     this.searchBox=e('input',{type:'search',placeholder:'기체 / 비행편 검색','aria-label':'관제 기체 검색',
       oninput:event=>{this.search=event.target.value;this.page=0;this.paintFlights();}});
@@ -91,6 +94,22 @@ export class PsuOperations {
       e('details',{class:'psu-timeline-disclosure'},e('summary',{text:'착륙 슬롯 전망 · 다음 10분'}),this.timeline),
       e('div',{class:'psu-table-scroll'},table,this.empty),
       e('div',{class:'psu-pagination'},this.count,e('div',{},this.prev,this.next)));
+    this.scheduleNote=e('p',{class:'ops-note',role:'status'});
+    this.scheduleSearchBox=e('input',{type:'search',placeholder:'편명 / 기체 / 노선 검색','aria-label':'오늘 일정 검색',
+      oninput:event=>{this.scheduleSearch=event.target.value;this.schedulePage=0;this.paintSchedule();}});
+    this.scheduleFilters=e('div',{class:'psu-status-filters','aria-label':'일정 방향 필터'});
+    for(const [id,label] of [['all','전체'],['departure','출발'],['arrival','도착']])
+      this.scheduleFilters.append(this.button(label,()=>{this.scheduleFilter=id;this.schedulePage=0;this.paintSchedule();},
+        {'data-filter':id,'aria-pressed':String(id===this.scheduleFilter)}));
+    this.scheduleRows=e('tbody');
+    this.scheduleCount=e('span',{class:'ops-note'});
+    this.schedulePrev=this.button('이전',()=>{this.schedulePage--;this.paintSchedule();});
+    this.scheduleNext=this.button('다음',()=>{this.schedulePage++;this.paintSchedule();});
+    this.scheduleHost=e('div',{class:'psu-schedule-view',role:'tabpanel','aria-label':'버티포트 오늘 일정',hidden:true},
+      this.scheduleNote,e('div',{class:'psu-flow-tools'},this.scheduleSearchBox,this.scheduleFilters),
+      e('div',{class:'psu-table-scroll'},e('table',{class:'psu-flight-table psu-day-table'},
+        e('thead',{},e('tr',{},...['계획 시각','구분','편명 / 기체','상대 버티포트','Gate · FATO','상태'].map(text=>e('th',{scope:'col',text})))),this.scheduleRows)),
+      e('div',{class:'psu-pagination'},this.scheduleCount,e('div',{},this.schedulePrev,this.scheduleNext)));
     this.deckHost=e('div',{class:'psu-resource-view',role:'tabpanel','aria-label':'데크와 예약',hidden:true});
     this.deckPlaceholder=e('p',{class:'psu-empty',text:'왼쪽에서 버티포트를 선택하면 지상 배치와 이착륙 예약을 볼 수 있습니다.'});
     this.deckHost.append(this.deckPlaceholder);
@@ -101,7 +120,7 @@ export class PsuOperations {
       e('aside',{class:'psu-port-column'},e('div',{class:'psu-section-label',text:'버티포트 · 대기 우선'}),
         this.portSearch,this.allDecks,this.deckList),
       e('section',{class:'psu-flow-column'},e('div',{class:'psu-scope'},this.scope,
-        e('div',{class:'psu-view-tabs',role:'tablist','aria-label':'관제 정보 보기'},this.flowTab,this.deckTab)),this.flow,this.deckHost),
+        e('div',{class:'psu-view-tabs',role:'tablist','aria-label':'관제 정보 보기'},this.flowTab,this.scheduleTab,this.deckTab)),this.flow,this.scheduleHost,this.deckHost),
       this.inspector));
   }
   update(data,facilities,{deckId=null,error='',receivedAt=0}={}) {
@@ -224,15 +243,58 @@ export class PsuOperations {
       e('p',{class:'ops-note',text:'ETA와 슬롯은 예측입니다. 최종 착륙 표시는 조종사에게 전달된 실제 지시를 따릅니다.'})]);
   }
   setMode(mode){this.mode=mode;this.paintMode();}
+  async readSchedule(){
+    if(!this.deckId||!this.scheduleApi)return;
+    const id=this.deckId,revision=++this.scheduleRevision;
+    try{
+      const data=await this.scheduleApi(id);
+      if(revision!==this.scheduleRevision||id!==this.deckId||this.mode!=='schedule')return;
+      this.scheduleData=data;this.scheduleId=id;this.scheduleError='';
+    }catch(error){
+      if(revision!==this.scheduleRevision||id!==this.deckId||this.mode!=='schedule')return;
+      this.scheduleError=`하루 일정을 불러오지 못했습니다: ${error.message}`;
+    }
+    this.paintSchedule();
+  }
+  paintSchedule(){
+    if(!this.scheduleRows)return;
+    const e=this.el.bind(this),rows=this.scheduleData?.movements??[],query=this.scheduleSearch.trim().toLowerCase();
+    const selected=rows.filter(row=>(this.scheduleFilter==='all'||row.direction===this.scheduleFilter)
+      &&`${row.flight_id} ${row.aircraft_id??''} ${row.counterpart} ${row.counterpart_name}`.toLowerCase().includes(query));
+    this.schedulePage=Math.max(0,Math.min(this.schedulePage,Math.ceil(selected.length/this.schedulePageSize)-1));
+    const page=selected.slice(this.schedulePage*this.schedulePageSize,(this.schedulePage+1)*this.schedulePageSize);
+    for(const button of this.scheduleFilters.children)button.setAttribute('aria-pressed',String(button.getAttribute('data-filter')===this.scheduleFilter));
+    this.scheduleNote.textContent=!this.deckId?'왼쪽에서 버티포트를 선택하면 하루 전체 출발·도착 계획을 볼 수 있습니다.'
+      :(this.scheduleError||this.scheduleData?.available===false)?this.scheduleError||this.scheduleData.reason
+      :this.scheduleData?`${this.name(this.deckId)} · ${this.scheduleData.date??'운항일'} · 계획 ${rows.length}건 · 현재 ${this.scheduleData.clock??'—'} · 상태는 최근 조회 기준`
+      :'하루 일정을 불러오는 중입니다.';
+    this.scheduleRows.replaceChildren(...page.map(row=>e('tr',{'data-past':String(row.time_s<(this.data?.time_s??this.scheduleData?.time_s??0))},
+      e('td',{text:row.time??clock(row.time_s)}),
+      e('td',{text:row.direction==='departure'?'출발':'도착'}),
+      e('td',{},e('strong',{text:row.flight_id}),e('small',{text:row.aircraft_id??'—'})),
+      e('td',{text:row.counterpart_name??row.counterpart}),
+      e('td',{text:`${row.gate??'—'} · ${row.fato??'—'}`}),
+      e('td',{},e('span',{class:'psu-state','data-state':row.status??'scheduled',text:row.status_text??'—'})))));
+    this.scheduleCount.textContent=`${selected.length}건${selected.length?` · ${this.schedulePage*this.schedulePageSize+1}–${this.schedulePage*this.schedulePageSize+page.length} 표시`:''}`;
+    this.schedulePrev.disabled=this.schedulePage===0;this.scheduleNext.disabled=(this.schedulePage+1)*this.schedulePageSize>=selected.length;
+  }
   paintMode() {
-    if(!this.flow)return;const resource=this.mode==='deck';
-    this.flow.hidden=resource;this.deckHost.hidden=!resource;this.inspector.hidden=resource;
-    this.host.setAttribute('data-resource-view',String(resource));
-    this.flowTab.setAttribute('aria-selected',String(!resource));this.deckTab.setAttribute('aria-selected',String(resource));
+    if(!this.flow)return;const resource=this.mode==='deck',schedule=this.mode==='schedule';
+    this.flow.hidden=resource||schedule;this.scheduleHost.hidden=!schedule;this.deckHost.hidden=!resource;this.inspector.hidden=resource||schedule;
+    this.host.setAttribute('data-resource-view',String(resource||schedule));
+    this.flowTab.setAttribute('aria-selected',String(!resource&&!schedule));this.scheduleTab.setAttribute('aria-selected',String(schedule));this.deckTab.setAttribute('aria-selected',String(resource));
+    if(schedule&&this.deckId&&this.scheduleApi){
+      if(this.scheduleId!==this.deckId){this.scheduleId=this.deckId;this.scheduleData=null;this.scheduleError='';void this.readSchedule();}
+      if(!this.scheduleTimer){this.scheduleTimer=globalThis.setInterval(()=>{
+        if(!this.document.hidden&&!this.host?.hidden&&!this.host?.inert)void this.readSchedule();
+      },10000);this.scheduleTimer?.unref?.();}
+    }else{if(this.scheduleTimer)globalThis.clearInterval(this.scheduleTimer);this.scheduleTimer=null;this.scheduleRevision++;this.scheduleId=null;
+      if(!this.deckId){this.scheduleId=null;this.scheduleData=null;}}
+    if(schedule)this.paintSchedule();
     this.deckPlaceholder.hidden=Boolean(this.deckId);
     if(resource&&this.deckId&&this.openedDeck!==this.deckId){this.openedDeck=this.deckId;void this.deckView?.open(this.deckId);}
     else if(resource&&this.deckId)this.deckView?.start();
     else {this.deckView?.stop();if(!this.deckId&&this.openedDeck){this.openedDeck=null;this.deckView?.close({notify:false});}}
   }
-  destroy(){this.deckView?.destroy();this.host=null;}
+  destroy(){if(this.scheduleTimer)globalThis.clearInterval(this.scheduleTimer);this.scheduleTimer=null;this.scheduleRevision++;this.deckView?.destroy();this.host=null;}
 }

@@ -103,6 +103,53 @@ def test_a_step_sizes_its_chunks_from_the_airborne_count_and_the_pool():
     assert engine._native_pending == []
 
 
+def test_ground_external_and_non_submitted_aircraft_do_not_dilute_native_pool_chunks(monkeypatch):
+    engine = object.__new__(scenario_engine.ScenarioEngine)
+    calls, committed = [], []
+
+    class Answer:
+        def __init__(self, aircraft_id): self.aircraft_id = aircraft_id
+        def result(self, timeout=None): return self.aircraft_id
+
+    class Pilots:
+        workers = 4
+        def submit(self, *request): raise AssertionError('the batch path should be used')
+        def submit_many(self, requests):
+            calls.append([request[0] for request in requests])
+            return [Answer(request[0]) for request in requests]
+
+    def aircraft(name, kind):
+        return SimpleNamespace(aircraft_id=name, phase='gate_out' if kind == 'ground' else 'cruise',
+            external={} if kind != 'external' else {'manual': True}, failed=kind == 'failed',
+            route=None if kind == 'no_route' else object(),
+            flight=None if kind == 'no_route' else {'flight_id': name}, kind=kind)
+
+    fleet = ([aircraft(f'n{i}', 'native') for i in range(4)]
+             + [aircraft(f'g{i}', 'ground') for i in range(3)]
+             + [aircraft(f'e{i}', 'external') for i in range(2)]
+             + [aircraft('unassigned', 'no_route'), aircraft('failed', 'failed')])
+    engine.aircraft = {item.aircraft_id: item for item in fleet}
+    engine.pilots = Pilots()
+    engine.psu = SimpleNamespace(resource_monitor=None)
+    engine.vertiport_operators = None
+    engine.ground_control = None
+    engine._refresh_predictions = lambda now: None
+    engine._audit_clearances = lambda now: None
+    engine._observe_native = lambda item, route, target, sample, now: committed.append(sample)
+    def fly(item, now, step, observations):
+        if item.kind == 'native':
+            future = engine._submit_native(item.aircraft_id, step, None)
+            engine._native_batch.append((item, item.route, None, future))
+    engine._fly = fly
+    monkeypatch.setattr(scenario_engine.scenario_energy, 'advance', lambda *args: None)
+    monkeypatch.setattr(scenario_engine.manual_takeover, 'advance_request', lambda *args: None)
+
+    engine._step_observations(1.0, .2)
+
+    assert calls == [['n0'], ['n1'], ['n2'], ['n3']]
+    assert committed == ['n0', 'n1', 'n2', 'n3'], 'answers still commit in fleet order'
+
+
 def test_recorder_writes_on_its_own_thread_in_order_and_counts_at_once(tmp_path, monkeypatch):
     from data.simulation import proximity_records
     order = []

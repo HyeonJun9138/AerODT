@@ -5,6 +5,7 @@ from pathlib import Path
 from digital_twin.model_library import flight_plan, vertiport_layout, route_network
 from digital_twin.model_library.visual_catalog import read_visual_catalog
 from digital_twin.simulation import native_flight_engine as native, flight_simulation as sim
+from data.simulation.flight_runs import FlightRuns
 
 
 def metrics(plan, states):
@@ -33,7 +34,7 @@ def main():
     routes=json.loads((workspace/'routes.json').read_text(encoding='utf-8'))
     plan=flight_plan.build_plan(before['request'],records,route_network.network(routes['nodes'],routes['links'],records))
     after=native.run(plan,root=root)
-    oldstates=[json.loads(s) for s in (old/'states.jsonl').read_text().splitlines()]
+    oldstates=FlightRuns(workspace/'runs').states(args.run_id)
     result={'source_run':args.run_id,'before':metrics(before,oldstates),'after':metrics(after['plan'],after['states'])}
     after['arrival_record']=next(r for r in records if r['id']==plan['arrival']['vertiport'])
     after['assets']=[a for a in read_visual_catalog(root/'digital_twin/model_library/visual_assets')['assets'] if a['asset_id']=='projectairsim_airtaxi']

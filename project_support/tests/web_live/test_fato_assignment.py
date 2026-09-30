@@ -50,6 +50,25 @@ def test_scenario_supplies_candidates_but_psu_selects_the_departure_plan():
         engine.close()
 
 
+def test_unusable_arrival_bay_is_rejected_before_departure_assignment():
+    engine, flight = multi_engine()
+    engine.pilots = SimpleNamespace(cached_entry_estimate=lambda *args: 100.)
+    original_candidates = engine._queue_candidates
+    engine._queue_candidates = lambda aircraft, *, flight, route: (
+        iter(()) if flight['arrival_fato'] == 'F4' else iter((('safe', (37.5, 127., 100.)),)))
+    try:
+        options, rejected = fato_assignment.options(engine, flight)
+        assert options and all(f['arrival_fato'] != 'F4' for f, _ in options)
+        assert any(r['arrival_fato'] == 'F4' and '대기점' in r['reason'] for r in rejected)
+        selected, _ = engine._select_fatos(flight, engine.time_s)
+        assert selected['arrival_fato'] != 'F4'
+        assert engine.flights['F1']['arrival_fato'] == 'F2'
+    finally:
+        engine._queue_candidates = original_candidates
+        engine.pilots = None
+        engine.close()
+
+
 def test_explicit_enroute_path_preserved_and_unconnected_new_endpoint_rejected():
     engine, flight = multi_engine()
     flight['route_path'] = ['fato:VP1:F1','WP1','WP2','fato:VP2:F2']

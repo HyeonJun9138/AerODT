@@ -81,7 +81,7 @@ test('empty right click without tracking does nothing and placement/editor tools
  globe.handleRightClick({x:1,y:2});assert.equal(selections.length,0);
  globe.groundPick={};globe.pickEntity=()=> 'a';globe.handleRightClick({x:1,y:2});assert.equal(selections.length,0);
  globe.groundPick=null;let tools=0;globe.vertiportEditor={onContextMenu:()=>tools++};
- globe.viewer.scene.pick=()=>({id:'port'});globe.vertiportLayer={pick:()=>({id:'port'})};
+ globe.viewer.scene.pick=()=>({id:'port'});globe.vertiportLayer={pickAt:()=>({id:'port'})};
  globe.handleRightClick({x:1,y:2});assert.equal(tools,1);assert.equal(selections.length,0);
 });
 

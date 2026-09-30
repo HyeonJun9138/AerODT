@@ -265,11 +265,13 @@ test('closing puts the polling down and the panel back to the list', async () =>
   assert.equal(closed, 1);
 });
 
-test('the PSU list opens the deck it names, and the same row closes it again', () => {
+test('the PSU list selects a deck schedule and retains the selection on a second click', () => {
   const psu = readFileSync('user_application/web/domains/uam/operations/psu_panel.js', 'utf-8');
   assert.match(psu, /onclick:\(\)=>this\.openDeck\(row\.vertiport_id\)/);
-  assert.match(psu, /const next=this\.deckId===id\?null:id/, 'pressing the same row lets go');
+  assert.match(psu, /const next=id\|\|null/, 'only the explicit network control clears the selection');
   assert.match(psu, /'aria-pressed':String\(this\.deckId===row\.vertiport_id\)/);
+  const launchers = readFileSync('user_application/web/window_launchers.js', 'utf-8');
+  assert.doesNotMatch(launchers, /p\.openDeck=id=>/, 'window setup must preserve PSU schedule selection');
   const app = readFileSync('user_application/web/app.js', 'utf-8');
   assert.match(app, /createPanel\(DeckDetail,\{document,/);
   assert.match(app, /occupancy:operatingApi\.vertiport/);

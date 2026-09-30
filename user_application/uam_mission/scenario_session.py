@@ -35,7 +35,7 @@ import gc
 import logging
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from ai_pnp.domains.uam.uam_features import feature_sample
@@ -44,7 +44,7 @@ from digital_twin.contracts.live import SurfaceReference, TwinEntity, ChargingCo
 from digital_twin.contracts.prediction import PredictionWaypoint, UamPredictionIntent
 from digital_twin.model_library import flight_schedule
 from digital_twin.simulation import psu_sequencing
-from digital_twin.simulation.scenario_engine import ScenarioEngine
+from digital_twin.simulation.scenario_engine import ScenarioEngine, STEP_SECONDS
 from user_application.uam_mission.ground_control import VertiportGroundControl
 from user_application.uam_mission.vertiport_operator import VertiportOperators
 
@@ -80,6 +80,14 @@ RECORD_FLYING_ONLY = True
 MANUAL_ADVICE_INTERVAL_S = 1.0
 
 
+def _virtual_date(date_text):
+    """Canonical simulated day, safe for use as a directory name."""
+    try:
+        return date.fromisoformat(str(date_text)).isoformat()
+    except (TypeError, ValueError):
+        return datetime.now(LOCAL_OFFSET).date().isoformat()
+
+
 def epoch_of(date_text, seconds):
     """The real instant a scenario second falls on, so satellites can be placed.
 
@@ -93,6 +101,23 @@ def epoch_of(date_text, seconds):
         now = datetime.now(LOCAL_OFFSET)
         midnight = datetime(now.year, now.month, now.day, tzinfo=LOCAL_OFFSET)
     return midnight.timestamp() + float(seconds)
+
+
+def _include_idle_aircraft(schedule, inventory):
+    """CSV contains flights only; retain unused airframes on their real stands."""
+    scheduled = {row["aircraft_id"] for row in schedule["aircraft"]}
+    for item in inventory:
+        if item["aircraft_id"] in scheduled:
+            continue
+        cabin = flight_schedule.seat_class(item["seats"])
+        schedule["aircraft"].append({
+            "aircraft_id": item["aircraft_id"], "type_id": cabin["type_id"],
+            "seats": item["seats"], "seat_class": cabin["seats"],
+            "asset_id": cabin["asset_id"], "label": cabin["label"],
+            "home": item["vertiport"], "stand": item["stand"],
+            "first_off_block_s": schedule["window"]["start_s"], "flights": [],
+        })
+        schedule["vertiports"] = sorted(set(schedule["vertiports"]) | {item["vertiport"]})
 
 
 class ScenarioRecorder:
@@ -113,8 +138,14 @@ class ScenarioRecorder:
     # byte for byte as before: one writer, one queue, one order. What is
     # counted (`rows`, `events`) is counted when asked, which is what the
     # status shows; `finish` and `close` wait for the queue to empty.
-    def __init__(self, directory, scenario_id, *, workspace=None, policy=None):
-        self.directory = Path(directory) / scenario_id
+    def __init__(self, directory, scenario_id, *, workspace=None, policy=None,
+                 virtual_date=None, series_id=None, day_index=1, previous_scenario_id=None):
+        self.virtual_date = _virtual_date(virtual_date) if virtual_date is not None else None
+        self.series_id = series_id or scenario_id
+        self.day_index = day_index
+        self.previous_scenario_id = previous_scenario_id
+        self.directory = (Path(directory) / self.virtual_date / scenario_id if self.virtual_date
+                          else Path(directory) / scenario_id)
         self.scenario_id = scenario_id
         self._tracks = None
         self._events = None
@@ -126,18 +157,27 @@ class ScenarioRecorder:
         self._proximity_policy = deepcopy(policy or {})
         self._proximity = None
         self.finalized = False
+        self.write_errors = 0
         self._queue = queue.Queue()
         self._writer = None
 
     def _open(self):
         if self._tracks is None:
             self.directory.mkdir(parents=True, exist_ok=True)
-            self._tracks = (self.directory / "tracks.jsonl").open("w", encoding="utf-8")
-            self._events = (self.directory / "events.jsonl").open("w", encoding="utf-8")
-            self._diagnostics = (self.directory / "diagnostics.jsonl").open("w", encoding="utf-8")
+            # Reopening the same run must never erase its earlier rows.
+            self._tracks = (self.directory / "tracks.jsonl").open("a", encoding="utf-8")
+            self._events = (self.directory / "events.jsonl").open("a", encoding="utf-8")
+            self._diagnostics = (self.directory / "diagnostics.jsonl").open("a", encoding="utf-8")
             self.started_at = time.time()
+            (self.directory / "recording.json").write_text(json.dumps({
+                "schema_version": SCHEMA_VERSION, "scenario_id": self.scenario_id,
+                "virtual_date": self.virtual_date, "series_id": self.series_id,
+                "day_index": self.day_index,
+                "previous_scenario_id": self.previous_scenario_id,
+            }, ensure_ascii=False, indent=1), encoding="utf-8")
             from data.simulation.proximity_records import ProximityRecords
-            self._proximity = ProximityRecords(self._proximity_workspace, self.scenario_id, self._proximity_policy)
+            self._proximity = ProximityRecords(self._proximity_workspace, self.scenario_id,
+                self._proximity_policy, virtual_date=self.virtual_date, series_id=self.series_id)
 
     def _submit(self, work):
         if self._writer is None:
@@ -153,7 +193,9 @@ class ScenarioRecorder:
                     return
                 work()
             except Exception:  # noqa: BLE001 - a record that cannot be written must not stop the day
-                logging.getLogger(__name__).exception('scenario recorder write failed')
+                self.write_errors += 1
+                if self.write_errors == 1:
+                    logging.getLogger(__name__).exception('scenario recorder write failed')
             finally:
                 self._queue.task_done()
 
@@ -169,7 +211,6 @@ class ScenarioRecorder:
         self._submit(lambda: self._write_track(moment, states))
 
     def _write_track(self, moment, states):
-        self._proximity.observe(moment, states)
         for state in states:
             if RECORD_FLYING_ONLY and not state["flight_id"]:
                 continue
@@ -183,6 +224,8 @@ class ScenarioRecorder:
                 "battery_pct": state.get("battery_pct"),
                 "power_kw": (state.get("energy") or {}).get("power_kw"),
             }, ensure_ascii=False) + "\n")
+        # Auxiliary proximity analysis must not make the raw trajectory vanish.
+        self._proximity.observe(moment, states)
 
     def event(self, event):
         self._open()
@@ -192,9 +235,9 @@ class ScenarioRecorder:
         self._submit(lambda: self._write_event(event))
 
     def _write_event(self, event):
-        self._proximity.event(event)
         self._events.write(json.dumps(event, ensure_ascii=False) + "\n")
         self._events.flush()
+        self._proximity.event(event)
 
     def diagnostic(self, diagnostic):
         """Persist developer detail outside the operational event stream."""
@@ -206,7 +249,7 @@ class ScenarioRecorder:
         self._diagnostics.write(json.dumps(diagnostic, ensure_ascii=False) + "\n")
         self._diagnostics.flush()
 
-    def finish(self, engine, schedule, *, analysis=None):
+    def finish(self, engine, schedule, *, analysis=None, final=True):
         """The two files that are read rather than replayed: flights and holds."""
         self._open()
         self._wait()
@@ -264,24 +307,53 @@ class ScenarioRecorder:
         }, ensure_ascii=False, indent=1), encoding="utf-8")
         (self.directory / "summary.json").write_text(json.dumps({
             "schema_version": SCHEMA_VERSION, "scenario_id": self.scenario_id,
+            "virtual_date": self.virtual_date, "series_id": self.series_id,
+            "day_index": self.day_index, "previous_scenario_id": self.previous_scenario_id,
             "schedule": flight_schedule.summary(schedule), "result": engine.summary(),
             "track_rows": self.rows, "events": self.events,
+            "write_errors": self.write_errors,
             "recorded_at": time.time(),
         }, ensure_ascii=False, indent=1), encoding="utf-8")
-        from data.simulation.operations_records import write_operations
         from user_application.uam_mission.operations_analysis import capture
-        write_operations(self.directory, analysis or capture(engine, schedule, self.scenario_id))
-        self.finalized = True  # Only successful durable writes may suppress a retry.
+        self.write_analysis(analysis or capture(engine, schedule, self.scenario_id))
+        self.finalized = final  # In-flight exports are only checkpoints.
         return self.manifest()
+
+    def write_analysis(self, source):
+        from data.simulation.operations_records import OperationsSizeLimitError, write_operations
+        try:
+            write_operations(self.directory, source)
+        except OperationsSizeLimitError:
+            # Keep an earlier checkpoint, but never mistake it for the full day.
+            for name in ('operations.json', 'operations.index.json'):
+                path = self.directory / name
+                if path.exists():
+                    try:
+                        path.replace(self.directory / f'{path.stem}.checkpoint{path.suffix}')
+                    except OSError:
+                        # A concurrent reader may hold the file open on Windows.
+                        # The error marker also makes readers ignore this stale body.
+                        logging.getLogger(__name__).warning('analysis checkpoint could not be renamed: %s', path)
+            (self.directory / 'analysis_error.json').write_text(json.dumps({
+                'schema_version': SCHEMA_VERSION, 'scenario_id': self.scenario_id,
+                'virtual_date': self.virtual_date, 'status': 'size_limit_exceeded',
+                'message': '전체 분석 JSON이 크기 제한을 넘었습니다. 원본 이벤트와 편별 CSV를 보존했습니다.',
+            }, ensure_ascii=False, indent=1), encoding='utf-8')
+            logging.getLogger(__name__).warning('scenario analysis size limit exceeded: %s', self.scenario_id)
+        else:
+            (self.directory / 'analysis_error.json').unlink(missing_ok=True)
 
     def manifest(self):
         files = []
-        for name in ("tracks.jsonl", "events.jsonl", "diagnostics.jsonl",
-                     "flights.csv", "holds.json", "summary.json"):
+        for name in ("recording.json", "tracks.jsonl", "events.jsonl", "diagnostics.jsonl",
+                     "flights.csv", "holds.json", "summary.json", "analysis_error.json"):
             path = self.directory / name
             if path.exists():
                 files.append({"name": name, "bytes": path.stat().st_size})
-        return {"scenario_id": self.scenario_id, "files": files, "rows": self.rows,
+        return {"scenario_id": self.scenario_id, "virtual_date": self.virtual_date,
+                "series_id": self.series_id, "day_index": self.day_index,
+                "previous_scenario_id": self.previous_scenario_id,
+                "files": files, "rows": self.rows, "write_errors": self.write_errors,
                 "proximity": None if self._proximity is None else {
                     "run_id": self._proximity.logger.run_id,
                     "path": (self._proximity.directory/'proximity.json').relative_to(self._proximity_workspace).as_posix(),
@@ -333,6 +405,9 @@ class ScenarioSession(ScenarioObservation):
         self._lock = threading.RLock()
         self._gc_sweep_at = self._gc_full_at = time.monotonic()
         self.schedule = None
+        self._day_date = None
+        self._series_id = None
+        self._day_index = 0
         self.engine = None
         self.recorder = None
         self.state = IDLE
@@ -367,6 +442,10 @@ class ScenarioSession(ScenarioObservation):
         # once per loaded day for the wire view's nearest-endpoint test.
         self._surface_frames = {}
         self._manual_advice_at = -float('inf')
+        self._daily_request = None
+        self._rollover_pending = False
+        self._rollover_error = ""
+        self._transition_generation = 0
 
     def _make_pilots(self, policy):
         """Build the pilots, telling them the rules if they want to be told.
@@ -385,19 +464,37 @@ class ScenarioSession(ScenarioObservation):
 
     def close(self):
         with self._lock:
+            self._transition_generation += 1
+            self._rollover_pending = False
             if self.engine:
                 self.engine.close()
             self._close_recorder()
             self.state = PAUSED if self.engine else IDLE
 
     # ---- loading -----------------------------------------------------------
-    def load(self, text, *, name="", on_progress=None):
+    def _require_plan_replaceable(self):
+        """Reject a new day while another operator is using this shared one.
+
+        Call under ``_lock`` both before the expensive build and at publish:
+        another client may open or play the current day during preparation.
+        """
+        if self.control_open or self.state in (PLAYING, PAUSED) or self._rollover_pending:
+            raise PermissionError("공유 시뮬레이션이 운항 중입니다. 운항을 종료한 뒤 비행계획을 다시 불러오세요.")
+
+    def load(self, text, *, name="", on_progress=None, daily_request=None):
         """Read a flight-plan file and set the day out on the decks."""
         if on_progress:on_progress("initialize", 0, 1)
         with self._lock:
+            self._require_plan_replaceable()
             infrastructure_revision = getattr(self, "_infrastructure_revision", 0)
             records = list(self._vertiports())
         schedule = flight_schedule.read_schedule(text, vertiports=records, name=name)
+        schedule["date"] = _virtual_date(schedule.get("date"))
+        if daily_request is not None:
+            from user_application.uam_mission.plan_generation import _fleet_rows
+            stands = {record["id"]: [gate["id"] for gate in
+                      (record.get("layout") or {}).get("gates") or ()] for record in records}
+            _include_idle_aircraft(schedule, _fleet_rows(daily_request, stands))
         policy = self._policy() if callable(self._policy) else self._policy
         operators = VertiportOperators(records)
         engine = ScenarioEngine(schedule, vertiports=records, network=self._network(),
@@ -408,10 +505,20 @@ class ScenarioSession(ScenarioObservation):
                                 vertiport_operators=operators)
         if on_progress:on_progress("publish", 0, 1)
         with self._lock:
+            try:
+                self._require_plan_replaceable()
+            except PermissionError:
+                engine.close()
+                raise
+            self._transition_generation += 1
+            self._rollover_pending = False
+            self._rollover_error = ""
+            self._daily_request = deepcopy(daily_request) if daily_request is not None else None
             self._close_recorder()
             if self.engine is not None:
                 self.engine.close()
             self.schedule, self.engine = schedule, engine
+            self._day_date = schedule["date"]
             self._surface_frames = {}
             self._infrastructure_dirty = infrastructure_revision != getattr(self, "_infrastructure_revision", 0)
             from data.simulation.operations_records import OperationsHistory
@@ -419,6 +526,8 @@ class ScenarioSession(ScenarioObservation):
             self._reset_prediction_history()
             self.name = name or schedule.get("name") or "비행계획"
             self.scenario_id = f"{schedule['schedule_id']}-{uuid.uuid4().hex[:6]}"
+            self._series_id = self.scenario_id
+            self._day_index = 1
             self.state, self.speed = READY, DEFAULT_SPEED
             self.control_open = False
             self.manual_aircraft, self.manual_previous_speed = None, None
@@ -428,7 +537,9 @@ class ScenarioSession(ScenarioObservation):
             self._recorded_events = 0
             self._recorded_diagnostic_sequence = 0
             self.recorder = ScenarioRecorder(self._directory, self.scenario_id,
-                workspace=self._log_workspace, policy=self.engine.policy) if self._directory else None
+                workspace=self._log_workspace, policy=self.engine.policy,
+                virtual_date=self._day_date, series_id=self._series_id,
+                day_index=self._day_index) if self._directory else None
         self._freeze_day()
         return self.description()
 
@@ -474,10 +585,16 @@ class ScenarioSession(ScenarioObservation):
 
     def clear(self):
         with self._lock:
+            self._transition_generation += 1
+            self._rollover_pending = False
+            self._daily_request = None
             self._close_recorder()
             if self.engine is not None:
                 self.engine.close()
             self.schedule = self.engine = None
+            self._day_date = None
+            self._series_id = None
+            self._day_index = 0
             self._surface_frames = {}
             self._forget_manual()
             self._reset_prediction_history()
@@ -489,10 +606,9 @@ class ScenarioSession(ScenarioObservation):
     def _close_recorder(self):
         if self.recorder is not None:
             if self.engine is not None and self.engine.events and not self.recorder.finalized:
-                from data.simulation.operations_records import write_operations
                 snapshot = self.analysis_input()
                 snapshot['meta']['state'] = 'finished'
-                write_operations(self.recorder.directory, snapshot)
+                self.recorder.write_analysis(snapshot)
             self.recorder.close()
             self.recorder = None
 
@@ -570,6 +686,8 @@ class ScenarioSession(ScenarioObservation):
     def stop(self):
         """End the day here and write what it produced."""
         with self._lock:
+            self._transition_generation += 1
+            self._rollover_pending = False
             if self.engine is None:
                 return self.status()
             if self.state == PLAYING and not self.engine.pilots:
@@ -583,6 +701,9 @@ class ScenarioSession(ScenarioObservation):
     def reset(self):
         """Back to the start of the day, with the sequence forgotten too."""
         with self._lock:
+            self._transition_generation += 1
+            self._rollover_pending = False
+            self._rollover_error = ""
             if self.engine is None:
                 return self.status()
             self._close_recorder()
@@ -597,10 +718,14 @@ class ScenarioSession(ScenarioObservation):
             self._last_record = None
             self._recorded_events = 0
             self._recorded_diagnostic_sequence = 0
+            self.scenario_id = f"{self.schedule['schedule_id']}-{uuid.uuid4().hex[:6]}"
+            self._series_id = self.scenario_id
+            self._day_index = 1
             if self._directory:
-                self.scenario_id = f"{self.schedule['schedule_id']}-{uuid.uuid4().hex[:6]}"
                 self.recorder = ScenarioRecorder(self._directory, self.scenario_id,
-                    workspace=self._log_workspace, policy=self.engine.policy)
+                    workspace=self._log_workspace, policy=self.engine.policy,
+                    virtual_date=self._day_date, series_id=self._series_id,
+                    day_index=self._day_index)
         return self.status()
 
     def set_speed(self, speed):
@@ -635,7 +760,8 @@ class ScenarioSession(ScenarioObservation):
             # refresh. Only the schedule stops when the day is paused.
             self._pump_manual()
             self._collect_garbage_quietly()
-            if self.state != PLAYING or self.engine is None or self._anchor_wall is None:
+            if (self.state != PLAYING or self.engine is None or self._anchor_wall is None
+                    or self._rollover_pending):
                 return False
             elapsed = (self._now() - self._anchor_wall) * self.speed
             target = self._anchor_scenario + elapsed
@@ -658,9 +784,110 @@ class ScenarioSession(ScenarioObservation):
                     and all(a.finished and a.energy.charge_state not in ('connecting', 'charging')
                             for a in self.engine.aircraft.values())):
                 self.state = FINISHED
-                if self.recorder is not None:
+                if self.recorder is not None and not self.recorder.finalized:
                     self.recorder.finish(self.engine, self.schedule, analysis=self.analysis_input())
+                if self._daily_request and not any(a.failed for a in self.engine.aircraft.values()):
+                    self.state = PLAYING
+                    try:
+                        self._start_next_day()
+                    except Exception as error:
+                        logging.getLogger(__name__).exception("next operating day could not start")
+                        self._rollover_pending = False
+                        self._rollover_error = str(error) or error.__class__.__name__
+                        self.state = FINISHED
             return True
+
+    def _start_next_day(self):
+        """Plan the next operating day off-thread from the actual parked fleet."""
+        from user_application.uam_mission.plan_generation import generate
+
+        current = self.engine
+        inventory = tuple({"aircraft_id": aircraft.aircraft_id,
+                           "vertiport": aircraft.vertiport, "stand": aircraft.stand,
+                           "seats": aircraft.seats, "soc_pct": aircraft.battery_pct}
+                          for aircraft in current.aircraft.values())
+        if any(not item["vertiport"] or not item["stand"] for item in inventory):
+            self.state = FINISHED
+            self._rollover_error = "기체의 최종 게이트가 확인되지 않아 다음 날 계획을 만들지 않았습니다"
+            return
+        request = deepcopy(self._daily_request)
+        try:
+            base = datetime.strptime(self._day_date, "%Y-%m-%d").date()
+        except ValueError:
+            base = datetime.now(LOCAL_OFFSET).date()
+        next_date = base + timedelta(days=1)
+        old_epoch = epoch_of(self._day_date, current.time_s)
+        while epoch_of(next_date.isoformat(), request["start_minutes"] * 60) <= old_epoch:
+            next_date += timedelta(days=1)
+        request["scenario_date"] = next_date.isoformat()
+        self._rollover_pending = True
+        self._rollover_error = ""
+        self._transition_generation += 1
+        generation = self._transition_generation
+        current.close()
+
+        def prepare():
+            new_engine = None
+            try:
+                built = generate(request, vertiports=self._vertiports, network=self._network,
+                                 profile=self._profile() if callable(self._profile) else self._profile,
+                                 fleet_override=inventory)
+                if "answer" in built and not built["answer"]["flights"]:
+                    raise ValueError("실제 기체 위치·잔량에서 다음 날 배정 가능한 편이 없습니다")
+                schedule = flight_schedule.read_schedule(built["csv"],
+                                                         vertiports=self._vertiports())
+                _include_idle_aircraft(schedule, inventory)
+                policy = self._policy() if callable(self._policy) else self._policy
+                new_engine = ScenarioEngine(schedule, vertiports=self._vertiports(),
+                    network=self._network(), elevation=self._elevation, profile=self._profile,
+                    policy=policy, pilots=self._make_pilots(policy),
+                    provisional_names=self._provisional_names,
+                    ground_control=VertiportGroundControl(),
+                    vertiport_operators=VertiportOperators(self._vertiports()),
+                    initial_soc={item["aircraft_id"]: item["soc_pct"] for item in inventory})
+                placed = {item["aircraft_id"]: item for item in new_engine.initial_state["placements"]}
+                if (set(placed) != {item["aircraft_id"] for item in inventory}
+                        or any((placed[item["aircraft_id"]]["vertiport_id"],
+                                placed[item["aircraft_id"]]["stand_id"])
+                               != (item["vertiport"], item["stand"]) for item in inventory)):
+                    raise ValueError("다음 날 계획이 실제 기체 위치 또는 게이트를 보존하지 못했습니다")
+                with self._lock:
+                    if generation != self._transition_generation or not self._rollover_pending:
+                        return
+                    self._close_recorder()
+                    previous_scenario_id = self.scenario_id
+                    self.schedule, self.engine = schedule, new_engine
+                    self._day_date = schedule["date"]
+                    self._day_index += 1
+                    self._surface_frames = {}
+                    from data.simulation.operations_records import OperationsHistory
+                    self._operations_history = OperationsHistory()
+                    self._reset_prediction_history()
+                    self.scenario_id = f"{schedule['schedule_id']}-{uuid.uuid4().hex[:6]}"
+                    self.recorder = ScenarioRecorder(self._directory, self.scenario_id,
+                        workspace=self._log_workspace, policy=new_engine.policy,
+                        virtual_date=self._day_date, series_id=self._series_id,
+                        day_index=self._day_index,
+                        previous_scenario_id=previous_scenario_id) if self._directory else None
+                    self._last_record = None
+                    self._recorded_events = self._recorded_diagnostic_sequence = 0
+                    self._rollover_pending = False
+                    if self.state == PLAYING:
+                        self._anchor(new_engine.time_s)
+                    new_engine = None
+                    self._freeze_day()
+            except Exception as error:
+                logging.getLogger(__name__).exception("next operating day planning failed")
+                with self._lock:
+                    if generation == self._transition_generation and self._rollover_pending:
+                        self._rollover_pending = False
+                        self._rollover_error = str(error) or error.__class__.__name__
+                        self.state = FINISHED
+            finally:
+                if new_engine is not None:
+                    new_engine.close()
+
+        threading.Thread(target=prepare, name="next-day-planning", daemon=True).start()
 
     def advance_view(self):
         """One bounded physical slice and its consistent read-only wire view.
@@ -669,8 +896,15 @@ class ScenarioSession(ScenarioObservation):
         this slice, not twelve simulated seconds of every aircraft.
         """
         with self._lock:
-            self.tick(max_advance_s=max(.25, self.speed * .12))
-            rate = self.speed if self.state == PLAYING else 0.0
+            # The overloaded path used to cap x4 at .48 s. The engine then
+            # performed three whole/fractional logical steps (.2/.2/.08) for
+            # only .48 s of progress on every heartbeat. Give those same three
+            # decisions a full .6 s when wall time is behind; tick() still
+            # stops at the wall-clock target and no physics step exceeds .2 s.
+            desired = max(.25, self.speed * .12)
+            slice_limit = math.ceil(desired / STEP_SECONDS) * STEP_SECONDS
+            self.tick(max_advance_s=slice_limit)
+            rate = self.speed if self.state == PLAYING and not self._rollover_pending else 0.0
             return self.epoch_time(), self.entities(), rate
 
     def _record(self):
@@ -708,7 +942,7 @@ class ScenarioSession(ScenarioObservation):
         sky. None when no day is loaded, so the caller keeps the wall clock."""
         if not self.showing:
             return None
-        return epoch_of(self.schedule.get("date"), self.engine.time_s)
+        return epoch_of(self._day_date, self.engine.time_s)
 
     @_serialized
     def entities(self):
@@ -958,7 +1192,10 @@ class ScenarioSession(ScenarioObservation):
             "speeds": list(SPEEDS), "speed": self.speed, "control_open": self.control_open,
             "manual_aircraft": self.manual_aircraft,
             "twin_holder": self.custody.holder,
-            "date": self.schedule.get("date", ""),
+            "date": self._day_date,
+            "daily_repeat": bool(self._daily_request),
+            "next_day_planning": self._rollover_pending,
+            "next_day_error": self._rollover_error,
             "epoch_time": self.epoch_time(),
             "recording": None if self.recorder is None else
                          {"rows": self.recorder.rows, "events": self.recorder.events,
@@ -1248,6 +1485,21 @@ class ScenarioSession(ScenarioObservation):
 
     vertiport = _serialized(ScenarioObservation.vertiport)
 
+    @_serialized
+    def vertiport_schedule(self, vertiport_id):
+        if self.engine is None:
+            return None
+        from digital_twin.model_library import terminal_board
+        live = {}
+        for aircraft in self.engine.aircraft.values():
+            if aircraft.flight is not None:
+                live[aircraft.flight['flight_id']] = self.state_for(aircraft)
+        self._operations_history.observe(self.engine.events)
+        outcomes = self._operations_history.flight_outcomes
+        return dict(terminal_board.day_schedule(self.engine.flights, live, vertiport_id,
+                                                self.engine.time_s, outcomes),
+                    date=self.schedule.get('date', ''))
+
     vertiport_summary = _serialized(ScenarioObservation.vertiport_summary)
 
     pilot_operations = _serialized(ScenarioObservation.pilot_operations)
@@ -1268,7 +1520,9 @@ class ScenarioSession(ScenarioObservation):
         with self._lock:
             if self.state == PLAYING:
                 self.tick()
-            self.recorder.finish(self.engine, self.schedule)
+            if not self.recorder.finalized:
+                self.recorder.finish(self.engine, self.schedule, analysis=self.analysis_input(),
+                                     final=self.state == FINISHED)
         path = self.recorder.directory / name
         if not path.exists():
             return None

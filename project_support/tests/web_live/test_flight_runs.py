@@ -89,6 +89,9 @@ def test_a_run_is_kept_whole_and_read_back_without_re_flying_it(tmp_path):
     run_id = manifest["run_id"]
     assert manifest["label"] == "여의도 → 봉천"
     assert manifest["vehicle"]["passengers"] == 3 and manifest["summary"]["states"] == len(flown["states"])
+    assert manifest["state_storage"]["parts"] >= 1
+    assert manifest["state_storage"]["states"] == len(flown["states"])
+    assert not (tmp_path / run_id / "states.jsonl").exists(), "new runs are never one growing state file"
     listed = runs.list()
     assert [item["run_id"] for item in listed] == [run_id]
     assert runs.get(run_id)["created_at"].endswith("Z")
@@ -123,16 +126,34 @@ def test_a_half_written_run_is_skipped_and_an_id_cannot_reach_outside_the_shelf(
 
 
 def test_state_export_chunks_preserve_jsonl_rows_without_loading_the_full_run(tmp_path):
-    runs = FlightRuns(tmp_path)
+    runs = FlightRuns(tmp_path, state_chunk_bytes=50)
     manifest = runs.create(plan(), [{"t": index, "note": "x" * 18} for index in range(5)], {})
     run_id = manifest["run_id"]
     chunks = list(runs.state_chunks(run_id, max_bytes=50))
-    stored = (tmp_path / run_id / "states.jsonl").read_bytes()
+    paths = sorted((tmp_path / run_id / "states").glob("part-*.jsonl"))
+    stored = b"".join(path.read_bytes() for path in paths)
+    assert manifest["state_storage"]["files"] == [f"states/{path.name}" for path in paths]
+    assert manifest["state_storage"]["parts"] == len(paths) > 1
+    assert all(path.stat().st_size <= 50 for path in paths)
     assert b"".join(chunks) == stored
     assert len(chunks) > 1
     assert all(chunk.endswith(b"\n") for chunk in chunks), "a JSONL row never straddles parts"
     with pytest.raises(ValueError):
         list(runs.state_chunks(run_id, max_bytes=0))
+
+
+def test_legacy_single_state_file_is_still_read_and_exported(tmp_path):
+    runs = FlightRuns(tmp_path)
+    folder = tmp_path / "legacy-run"; folder.mkdir()
+    legacy = [{"t": 0}, {"t": 1}]
+    (folder / "states.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in legacy), encoding="utf-8")
+    (folder / "plan.json").write_text("{}", encoding="utf-8")
+    (folder / "manifest.json").write_text(
+        json.dumps({"run_id": "legacy-run", "created_at": "2026-01-01T00:00:00Z"}), encoding="utf-8")
+    assert runs.states("legacy-run") == legacy
+    assert [json.loads(line) for chunk in runs.state_chunks("legacy-run", max_bytes=20)
+            for line in chunk.splitlines()] == legacy
 
 
 # ---------------------------------------------------------------- the wire

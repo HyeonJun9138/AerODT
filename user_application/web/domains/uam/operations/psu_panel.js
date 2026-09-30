@@ -1,6 +1,6 @@
 import {buildElement} from '../../../dom_builder.js';
 import {roleCard} from './operations_session.js';
-import {PsuOperations,operationTotals,rankedDecks} from './psu_operations.js?v=20260911-workspace';
+import {PsuOperations,operationTotals,rankedDecks} from './psu_operations.js?v=20260929-psu-schedule-3';
 export const REQUEST_NAMES={arrival:'접근 요청',departure:'출발 요청',facility_report:'시설 보고'};
 export const DECISIONS={pending:'검토 대기',hold:'대기 요청',proceed:'진행 응답',resequence:'순서 조정',rejected:'보류 종료',acknowledged:'보고 확인'};
 const terminal=r=>['proceed','rejected','acknowledged'].includes(r.state);
@@ -26,8 +26,8 @@ export class PsuPanel {
   }
   startDecks(){
     if(this.deckTimer)return;
-    void this.readDecks();
-    this.deckTimer=setInterval(()=>{if(!this.document.hidden&&(this.side||this.console))void this.readDecks();},3000);
+    if(this.side||this.workspace==='live')void this.readDecks();
+    this.deckTimer=setInterval(()=>{if(!this.document.hidden&&(this.side||(this.console&&this.workspace==='live')))void this.readDecks();},3000);
     this.deckTimer?.unref?.();
   }
   el(tag,props={},...children){return buildElement(this.document,tag,props,...children);}
@@ -50,7 +50,12 @@ export class PsuPanel {
       e('div',{class:'psu-side-footer'},this.liveNode,this.button('공유 운영 연습',()=>this.open('practice'),{class:'psu-side-link'}),this.practiceCount)));
     this.startDecks();this.update();
   }
-  deactivate(){this.side=null;if(!this.console)this.deckView?.stop();}
+  renderWorkspace(host){
+    if(this.console&&!this.workspaceHost)this.close();
+    this.deactivate();this.workspaceHost=host;
+    PsuPanel.prototype.open.call(this,'live',host);
+  }
+  deactivate(){this.side=null;if(this.workspaceHost){this.close();this.workspaceHost=null;}if(!this.console)this.deckView?.stop();}
   observe(snapshot){this.live={at:snapshot.state_time,count:snapshot.entities.filter(r=>r.kind==='aircraft').length};this.liveReceived=Date.now();if(this.liveNode)this.drawLive();}
   drawLive(){if(!this.liveNode)return;this.liveNode.textContent=this.live?`공유 Live 표본 ${time(this.live.at)} KST · 항공기 ${this.live.count}대${Date.now()-this.liveReceived>15000?' · 수신 지연':''}`:'Live 표본 수신 대기 · 예시 요청과 실제 항적은 별개';}
   drawDecks(){
@@ -71,13 +76,18 @@ export class PsuPanel {
     this.practiceCount.textContent=`미처리 ${this.requests.filter(r=>!terminal(r)).length}건`;
   }
   openDeck(id){
-    if(id)this.onFocusDeck(id);
-    const next=this.deckId===id?null:id;
+    // Selecting an already selected port keeps its schedule open; the explicit
+    // "전체 버티포트" control is the way back to the network view.
+    const next=id||null;
     this.deckId=next;
-    if(this.side&&!this.console)this.open();
-    if(this.operations)this.setWorkspace('live');
+    if(this.side&&!this.console){
+      const panel=this.open();
+      if(panel&&panel!==this){panel.openDeck(next);this.drawDecks();return;}
+    }
+    if(this.operations){this.setWorkspace('live');this.operations.setMode(next?'schedule':'flow');}
     else if(this.deckView&&this.deckHost){if(next)void this.deckView.open(next);else this.deckView.close();}
     this.drawDecks();
+    if(next)this.onFocusDeck(next);
   }
   update(){
     this.role?.update();this.drawLive();this.drawDecks();const e=this.el.bind(this),data=this.session.data,facilities=data?.facilities??{};
@@ -97,8 +107,9 @@ export class PsuPanel {
   row(r){const e=this.el.bind(this),button=this.button('',()=>this.choose(r.id),{class:'ops-request','aria-pressed':String(this.selected===r.id),'data-state':r.state});
     button.append(e('time',{text:time(r.created_at)}),e('strong',{text:r.callsign}),e('span',{text:this.session.data?.facilities[r.facility_id]??r.facility_id}),e('small',{text:DECISIONS[r.state]}));return button;}
   choose(id){this.selected=id;this.detailKey=null;if(!this.console)this.open('practice');else{this.setWorkspace('practice');this.update();}}
-  open(workspace='live'){
-    this.onOpen();this.workspace=workspace;if(this.console){this.collapsed=false;this.setWorkspace(workspace);this.foldState();this.update();return;}
+  open(workspace='live',host=null){
+    if(!host)this.onOpen();this.workspace=workspace;if(this.console){this.collapsed=false;this.setWorkspace(workspace);this.foldState();this.update();return;}
+    this.workspaceHost=host;
     if(!this.selected)this.selected=this.requests.find(r=>!terminal(r))?.id??this.requests[0]?.id;
     const e=this.el.bind(this);this.clock=e('span',{class:'ops-note'});
     this.foldButton=this.button('',()=>{this.collapsed=!this.collapsed;this.foldState();},{class:'ops-icon','aria-label':'PSU 컨트롤 접기','aria-expanded':'true'});
@@ -117,26 +128,30 @@ export class PsuPanel {
     this.role=roleCard(this.document,this.session,'psu');
     this.practice=e('div',{class:'psu-practice',role:'tabpanel','aria-label':'공유 운영 연습'},this.role.node,this.rehearsalGrid);
     this.liveHost=e('div',{class:'psu-live-workspace',role:'tabpanel','aria-label':'실제 운항 관제'});
-    this.operations=new PsuOperations({document:this.document,deckView:this.deckView,onDeck:id=>this.openDeck(id),onFlight:row=>this.onFocus(row)});
+    this.operations=new PsuOperations({document:this.document,deckView:this.deckView,
+      scheduleApi:this.api.vertiportSchedule,onDeck:id=>this.openDeck(id),onFlight:row=>this.onFocus(row)});
     this.operations.render(this.liveHost);
-    this.liveTab=this.button('운항 관제',()=>this.setWorkspace('live'),{role:'tab'});
-    this.practiceTab=this.button('공유 운영 연습',()=>this.setWorkspace('practice'),{role:'tab'});
+    this.liveTab=this.button('운항 관제 · 읽기 전용',()=>this.setWorkspace('live'),{role:'tab'});
+    this.practiceTab=this.button('공유 운영 연습 · 비행 미반영',()=>this.setWorkspace('practice'),{role:'tab'});
+    this.workspaceNotice=e('p',{class:'ops-note psu-workspace-notice',role:'status'});
     this.body=e('div',{class:'psu-console-content'},e('div',{class:'psu-workspace-nav'},
       e('div',{class:'psu-workspace-tabs',role:'tablist','aria-label':'PSU 운영 영역'},this.liveTab,this.practiceTab),
-      this.onDecisions?this.button('의사결정 차트 ↗',()=>this.onDecisions(),{class:'psu-chart-link'}):null),this.liveHost,this.practice);
+      this.onDecisions?this.button('의사결정 차트 ↗',()=>this.onDecisions(),{class:'psu-chart-link'}):null),this.workspaceNotice,this.liveHost,this.practice);
     this.expandButton=this.button('넓게 보기',()=>{this.expanded=!this.expanded;this.console.setAttribute('data-expanded',String(this.expanded));this.expandButton.textContent=this.expanded?'기본 크기':'넓게 보기';this.measure();},{class:'psu-size-button','aria-label':'PSU 화면 크기 전환'});
-    this.console=e('section',{class:'ops-console psu-control','aria-label':'PSU 운영 컨트롤','data-expanded':String(this.expanded)},
-      e('header',{class:'ops-console-header stakeholder-console-header'},e('div',{},e('small',{text:'NETWORK OPERATIONS'}),e('h2',{text:'PSU Control Panel'})),this.clock,this.expandButton,this.foldButton,
-        this.button('×',()=>this.close(),{class:'ops-icon','aria-label':'PSU 컨트롤 닫기'})),this.body);
-    this.console.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();this.collapsed=true;this.foldState();}};
-    this.document.body.append(this.console);this.document.body.setAttribute('data-psu-console','true');this.detailKey=null;this.consoleQueueKey=null;
-    const Observer=this.document.defaultView?.ResizeObserver;if(Observer){this.observer=new Observer(()=>this.measure());this.observer.observe(this.console);}
+    this.console=e('section',{class:'ops-console psu-control','aria-label':'PSU 운영 컨트롤','data-expanded':String(this.expanded),...(host?{'data-embedded':'true'}:{})},
+      e('header',{class:'ops-console-header stakeholder-console-header'},e('div',{},e('small',{text:'NETWORK OPERATIONS'}),e('h2',{text:'PSU 운영'})),this.clock,host?null:this.expandButton,host?null:this.foldButton,
+        host?null:this.button('×',()=>this.close(),{class:'ops-icon','aria-label':'PSU 컨트롤 닫기'})),this.body);
+    this.console.onkeydown=event=>{if(event.key==='Escape'&&!this.workspaceHost){event.stopPropagation();this.collapsed=true;this.foldState();}};
+    (host??this.document.body).append(this.console);if(!host)this.document.body.setAttribute('data-psu-console','true');this.detailKey=null;this.consoleQueueKey=null;
+    const Observer=this.document.defaultView?.ResizeObserver;if(Observer&&!host){this.observer=new Observer(()=>this.measure());this.observer.observe(this.console);}
     this.startDecks();this.setWorkspace(workspace);this.update();this.foldState();
   }
   setWorkspace(workspace){
     this.workspace=workspace;if(!this.console)return;const live=workspace==='live';
     this.liveHost.hidden=!live;this.practice.hidden=live;this.liveHost.inert=!live;this.practice.inert=live;
     this.liveTab.setAttribute('aria-selected',String(live));this.practiceTab.setAttribute('aria-selected',String(!live));
+    this.workspaceNotice.textContent=live?'운항 중인 시설·교통 상태를 조회합니다. 이 화면에서 실제 허가를 전송하지 않습니다.':'같은 서버의 공유 운영 연습입니다. 응답과 시설 보고는 실제 비행에 반영되지 않습니다.';
+    if(live&&Date.now()-this.receivedAt>3000)void this.readDecks();
     if(!live)this.deckView?.stop();this.update();this.measure();
   }
   drawDetail(){
@@ -155,7 +170,7 @@ export class PsuPanel {
     this.detail.append(e('p',{class:'ops-note',role:'status',text:this.session.error||(!this.canAct?'PSU 역할로 입장해야 응답할 수 있습니다.':'다른 운영자의 변경과 충돌하면 최신 요청을 다시 확인합니다.')}));
   }
   foldState(){this.body.hidden=this.collapsed;this.body.inert=this.collapsed;this.foldButton.setAttribute('aria-expanded',String(!this.collapsed));this.foldButton.setAttribute('aria-label',this.collapsed?'PSU 컨트롤 펼치기':'PSU 컨트롤 접기');if(this.collapsed)this.deckView?.stop();else this.update();this.measure();}
-  measure(){this.document.body.style?.setProperty?.('--psu-console-height',`${(this.console?.getBoundingClientRect?.().height??0)+10}px`);}
-  close(){this.observer?.disconnect();this.operations?.destroy();this.operations=null;this.console?.remove();this.console=null;this.role=null;this.document.body.removeAttribute('data-psu-console');this.document.body.style?.removeProperty?.('--psu-console-height');}
+  measure(){if(this.workspaceHost)return;this.document.body.style?.setProperty?.('--psu-console-height',`${(this.console?.getBoundingClientRect?.().height??0)+10}px`);}
+  close(){this.observer?.disconnect();this.operations?.destroy();this.operations=null;this.console?.remove();this.console=null;this.role=null;this.workspaceHost=null;this.document.body.removeAttribute('data-psu-console');this.document.body.style?.removeProperty?.('--psu-console-height');}
   destroy(){this.disposed=true;this.unsubscribe();clearInterval(this.deckTimer);this.deckTimer=null;this.deckView?.destroy();this.close();this.side=null;}
 }

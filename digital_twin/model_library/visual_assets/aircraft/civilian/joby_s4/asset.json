@@ -158,8 +158,8 @@
     "tilt_note": "The six nacelles tilt on the real S4, but this export welded them into the airframe: only the blades were separable. Tilting blades whose nacelles cannot follow would swing them out of their mounts, so no tilt is declared here. Recovering it needs the nacelles exported as their own parts."
   },
   "flight_visual": {
-    "path": "cabin_section_fitted_model.glb",
-    "sha256": "b3c7ada36d3a5076ac19d74390dad7365d833170a1a79f4a874e5b3b9815f87a",
+    "path": "detailed_cabin_model.glb",
+    "sha256": "29e35b76175fe1d2b9d1f5e3392db0f23e1be06fdecd4ba3a4fde6c7617d4f78",
     "source_sha256": "0f73ce4a33c724dd80ee67e40eb8bdb7a1c0907f6b0e53eee470d1e3edd6a682",
     "rotors": {
       "axis": "y",
@@ -353,9 +353,9 @@
     },
     "note": "AirTaxi-matched display extent; -Z nose normalized to +X. Front four tilt forward and rear pair backward; front disc hubs aligned to pod-tip hinges with short connecting necks. Pearl-white body, dark authored windows, wing control surfaces neutralized. Visual geometry only, not engineering joint data. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
     "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
-    "validation": "gltf-passed",
+    "validation": "pending",
     "display_extent_m": 10.8,
-    "bytes": 2131400,
+    "bytes": 4688336,
     "measured_extent_m": 7.351877379,
     "seats": 2,
     "size_basis": "2인승 운항용 대표 크기: 길이 5.837 m, 높이 2.922 m, 스팬 10.8 m. GLB 실측 최대 변 7.351877379 m에 균일 배율 1.469013 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 제원이나 실기체 좌석 배치를 뜻하지 않는다. 탑승객 키 1.65~1.85 m를 기준으로 비교; 카메라 거리에 따라 기체를 확대하지 않는다.",
@@ -475,7 +475,7 @@
       "Cabin_passenger_01",
       "Cabin_passenger_02"
     ],
-    "interior_refinement": "premium_cabin_20260917; contoured seats, matte trim, shallow bins, emissive light strips; display-only",
+    "interior_refinement": "detailed_cabin_20260923; PBR upholstery, instrument bezels and batched trim; display-only, not certified",
     "ground_door": {
       "nodes": {
         "right": "Ground_door_left",

@@ -9,6 +9,7 @@ test('covered preparation does not restore layers before the visible flight',asy
  const original=ENTRY.fly;let calls=0,release;const gate=new Promise(r=>release=r),states=[];
  const layer={visible:true,setVisible(value){this.visible=value;}};
  const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{}},routeLayer:layer,
+  waitForInitialView:async()=>{},
   startArrivalFade(){},onEntry:active=>states.push(active),
   viewer:{camera:{},scene:{screenSpaceCameraController:{enableInputs:true},requestRender(){}}}};
  try{
@@ -20,16 +21,76 @@ test('covered preparation does not restore layers before the visible flight',asy
  }finally{ENTRY.fly=original;}
 });
 
-test('entry uses the approach pixel budget and bounded terrain refinement',()=>{
+test('covered Seoul tiles settle at full detail before the visible flight is released',async()=>{
+ const original=ENTRY.fly;let finishTiles,flights=0,revealed=false;
+ const tiles=new Promise(resolve=>{finishTiles=resolve;});
+ const scene={globe:{maximumScreenSpaceError:8},screenSpaceCameraController:{enableInputs:true},requestRender(){}};
+ const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{}},
+  viewer:{camera:{},scene},detail:{reset:()=>2},startArrivalFade(){},
+  waitForInitialView:async options=>{
+   assert.equal(options.timeoutMs,12000);
+   assert.equal(scene.globe.maximumScreenSpaceError,2);
+   assert.equal(g.entryLandingReady,true);
+   await tiles;
+  }};
+ try{
+  ENTRY.fly=async()=>{flights++;return 'complete';};
+  const flight=LiveGlobe.prototype.entry.call(g,{prepare:true,beforeReveal:()=>{revealed=true;}});
+  await Promise.resolve();await Promise.resolve();
+  assert.equal(flights,1);assert.equal(revealed,false);
+  finishTiles();await flight;
+  assert.equal(flights,2);assert.equal(revealed,true);
+  assert.equal(scene.globe.maximumScreenSpaceError,2);
+  assert.equal(g.entryLandingReady,false);
+ }finally{ENTRY.fly=original;}
+});
+
+test('slow landing tiles allow a warned entry, but a rendering failure stops it',async()=>{
+ const original=ENTRY.fly;
+ try{
+  for(const timeout of [true,false]){
+   let flights=0,warnings=0;
+   const scene={globe:{maximumScreenSpaceError:8},screenSpaceCameraController:{enableInputs:true},requestRender(){}};
+   const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{}},
+    viewer:{camera:{},scene},startArrivalFade(){},onWarning(){warnings++;},
+    waitForInitialView:()=>Promise.reject(new Error(timeout?'초기 지도 준비 시간이 초과되었습니다.':'지구 렌더링에 실패했습니다.'))};
+   ENTRY.fly=async()=>{flights++;return 'complete';};
+   const flight=LiveGlobe.prototype.entry.call(g,{prepare:true});
+   if(timeout)await flight;else await assert.rejects(flight,/렌더링/);
+   assert.equal(flights,timeout?2:1);
+   assert.equal(warnings,timeout?1:0);
+   assert.equal(scene.screenSpaceCameraController.enableInputs,true);
+  }
+ }finally{ENTRY.fly=original;}
+});
+
+test('entry holds the full pixel buffer while bounding intermediate terrain refinement',()=>{
  const camera={positionWC:{x:1,y:2,z:3},directionWC:{x:0,y:0,z:-1},upWC:{x:0,y:1,z:0}};
  const budget=new CameraRenderBudget();budget.configure();
  const globe={entryActive:true,timing:{record(){},recentMs:40},renderBudget:budget,
   detail:{value:2},viewer:{camera,scene:{globe:{maximumScreenSpaceError:2}},resolutionScale:1}};
  LiveGlobe.prototype.frame.call(globe);
- assert.equal(budget.moving,true);assert.equal(globe.viewer.resolutionScale,.85);
+ assert.equal(budget.moving,false);assert.equal(globe.viewer.resolutionScale,1);
  assert.equal(globe.viewer.scene.globe.maximumScreenSpaceError,8);
  globe.detail.value=12;LiveGlobe.prototype.frame.call(globe);
  assert.equal(globe.viewer.scene.globe.maximumScreenSpaceError,12);
+ globe.entryLandingReady=true;LiveGlobe.prototype.frame.call(globe);
+ assert.equal(globe.viewer.scene.globe.maximumScreenSpaceError,2);
+});
+
+test('slow scripted entry frames cannot leave the first city view at a reduced buffer',()=>{
+ const camera={positionWC:{x:1,y:2,z:3},directionWC:{x:0,y:0,z:-1},upWC:{x:0,y:1,z:0}};
+ const budget=new CameraRenderBudget();budget.configure();
+ const globe={entryActive:true,timing:{record(){},recentMs:80},renderBudget:budget,
+  detail:{value:2},viewer:{camera,scene:{globe:{maximumScreenSpaceError:2}},resolutionScale:1}};
+ for(let i=0;i<120;i++){
+  camera.positionWC.x+=1000;
+  LiveGlobe.prototype.frame.call(globe);
+  assert.equal(globe.viewer.resolutionScale,1);
+ }
+ globe.entryActive=false;
+ budget.update(camera,{now:10000,frameMs:80});
+ assert.equal(budget.scale,1,'the first resting frame has the native buffer');
 });
 
 test('entry frames do not start live LOD/model loads, building work, or camera clamps',()=>{

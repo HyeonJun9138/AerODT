@@ -55,7 +55,7 @@ def assert_unique_final_pad_owners(clearances) -> None:
 
 def sample_airborne_pair_separation(aircraft, *, horizontal_m=120, vertical_m=45):
     airborne = [a for a in aircraft if a.airborne and not a.failed and a.flight]
-    breaches, minimum_horizontal = 0, None
+    breaches, minimum_horizontal, pairs = 0, None, []
     for i, left in enumerate(airborne):
         for right in airborne[i + 1:]:
             vertical = abs(left.altitude - right.altitude)
@@ -65,8 +65,15 @@ def sample_airborne_pair_separation(aircraft, *, horizontal_m=120, vertical_m=45
             east = math.radians(right.longitude - left.longitude) * 6371000 * math.cos(math.radians(left.latitude))
             horizontal = math.hypot(north, east)
             minimum_horizontal = horizontal if minimum_horizontal is None else min(minimum_horizontal, horizontal)
-            breaches += horizontal < horizontal_m
-    return {"breaches": breaches, "minimum_horizontal_m": None if minimum_horizontal is None else round(minimum_horizontal, 1)}
+            if horizontal < horizontal_m:
+                breaches += 1
+                pairs.append({"aircraft_ids": [left.aircraft_id, right.aircraft_id],
+                              "flight_ids": [left.flight['flight_id'], right.flight['flight_id']],
+                              "phases": [left.phase, right.phase],
+                              "horizontal_m": round(horizontal, 1),
+                              "vertical_m": round(vertical, 1)})
+    return {"breaches": breaches, "pairs": pairs,
+            "minimum_horizontal_m": None if minimum_horizontal is None else round(minimum_horizontal, 1)}
 
 
 def _read_inputs(snapshot_path: Path):
@@ -104,7 +111,7 @@ def make_engine(schedule, files, policy, *, workers):
 
 def advance_audited(engine, until_s, *, progress_every_s=300):
     """Step the isolated engine; preserve only bounded audit output, not all telemetry."""
-    events, pair_breaches, minimum_sampled_horizontal = [], 0, None
+    events, pair_breaches, minimum_sampled_horizontal, breach_samples = [], 0, None, []
     first_final, last_touchdown, last_release = None, None, None
     last_sequence = 0
     previous_pads = dict(engine._active_pad_items())
@@ -135,6 +142,8 @@ def advance_audited(engine, until_s, *, progress_every_s=300):
         if int(engine.time_s) % 10 == 0:
             pair = sample_airborne_pair_separation(engine.aircraft.values())
             pair_breaches += pair["breaches"]
+            if pair['pairs'] and len(breach_samples) < 200:
+                breach_samples.append({'time_s': round(engine.time_s, 1), 'pairs': pair['pairs']})
             if pair["minimum_horizontal_m"] is not None:
                 minimum_sampled_horizontal = (pair["minimum_horizontal_m"] if minimum_sampled_horizontal is None
                                                else min(minimum_sampled_horizontal, pair["minimum_horizontal_m"]))
@@ -145,6 +154,7 @@ def advance_audited(engine, until_s, *, progress_every_s=300):
             "first_final_s": first_final, "vp015_last_touchdown": last_touchdown,
             "vp015_last_fato_release": last_release, "sampled_pair_breaches": pair_breaches,
             "minimum_sampled_horizontal_m": minimum_sampled_horizontal,
+            "breach_samples": breach_samples,
             "events": events}
 
 

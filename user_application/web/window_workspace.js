@@ -1,7 +1,7 @@
 import {boundsFor,clampRect,snapRect,snapTarget,resizeRect,readLayouts,placeRect,LAYOUT_KEY,SNAP_LABELS} from './window_layout.js';
 import {buildElement} from './dom_builder.js';
 export const WINDOW_TYPES=[
- ['drawer','#drawer','작업 패널',390,620],['selection','#selection','기체 정보',370,580],
+ ['selection','#selection','기체 정보',370,580],
  ['prediction','.prediction-workspace','Prediction',650,570],['analysis','.oa-window','운항 분석',680,570],
  ['pilot','.pilot-console','조종사',540,540],['vertiport','.vp-console','버티포트 운영',610,560],
  ['psu','.psu-control','PSU',640,550],['risk','.risk-radar','주변 교통 레이더',420,450],
@@ -25,14 +25,19 @@ export class WindowWorkspace {
   Object.assign(fill.style,{left:100*(r.x-a.x)/a.width+'%',top:100*(r.y-a.y)/a.height+'%',width:100*r.width/a.width+'%',height:100*r.height/a.height+'%'});
   picture.append(fill);return picture;
  }
- area(){return boundsFor(this.window.innerWidth,this.window.innerHeight,this.document.getElementById('rail')?.getBoundingClientRect().width??76);}
+ area(){
+  const rail=this.document.getElementById('rail')?.getBoundingClientRect().width??76;
+  const main=this.document.getElementById?.('main-workspace');
+  const reserved=main&&!main.hidden&&main.dataset.mode==='side'?main.getBoundingClientRect().right+8:rail;
+  const area=boundsFor(this.window.innerWidth,this.window.innerHeight,rail);
+  if(reserved>rail&&this.window.innerWidth-reserved>=280){area.x=reserved;area.width=this.window.innerWidth-reserved-12;}
+  return area;
+ }
  start(){
   this.document.body.dataset.workspace='ready';
-  this.shelf=this.el('nav',{class:'ww-shelf','aria-label':'열린 창과 배치'});
+  this.shelf=this.el('nav',{class:'ww-shelf','aria-label':'최소화한 창'});
   this.tabs=this.el('div',{class:'ww-tabs'});
-  this.shelf.append(this.el('span',{class:'ww-label',text:'작업창'}),this.tabs,
-   this.el('button',{type:'button',text:'정돈',title:'열린 창을 겹침이 적은 자리로 배치',onclick:()=>this.arrange()}),
-   this.el('button',{type:'button',text:'배치 초기화',onclick:()=>this.reset()}));
+  this.shelf.append(this.tabs);this.shelf.hidden=true;
   this.preview=this.el('div',{class:'ww-preview',hidden:'','aria-hidden':'true'});this.previewLabel=this.el('span');this.preview.append(this.previewLabel);
   this.document.body.append(this.shelf,this.preview);
   this.scan();this.observer=new this.window.MutationObserver(records=>{
@@ -60,15 +65,18 @@ export class WindowWorkspace {
    const title=!e.independent&&e.kind==='drawer'?this.document.getElementById('drawer-title')?.textContent:null;
    if(title&&e.title.textContent!==title){e.title.textContent=title;e.tab.textContent=title;}
    const hidden=!open||e.minimized;if(e.shell.hidden!==hidden)e.shell.hidden=hidden;
-   if(e.tab.hidden!==!open)e.tab.hidden=!open;e.tab.setAttribute('aria-pressed',String(open&&!e.minimized));
+   const showTab=open&&e.minimized;
+   if(e.tab.hidden!==!showTab)e.tab.hidden=!showTab;e.tab.setAttribute('aria-pressed',String(!e.minimized));
   }
+  this.updateShelf();
  }
+ updateShelf(){if(this.shelf)this.shelf.hidden=![...this.entries.values()].some(e=>e.open&&e.minimized);}
  manage(node,{kind='panel',label,width,height,onClose,onActivate}={}){
   const existing=this.nodes.get(node);if(existing){existing.independent=true;if(onClose)existing.onClose=onClose;if(onActivate)existing.onActivate=onActivate;return existing;}
   const spec=WINDOW_TYPES.find(row=>row[0]===kind);
   if(!node.isConnected)this.document.body.append(node);
   const e=this.attach(node,[kind,null,label??spec?.[2]??'작업창',width??spec?.[3]??480,height??spec?.[4]??500],{independent:true,onClose,onActivate});
-  e.open=this.visible(e);e.tab.hidden=!e.open;this.paint(e);if(e.open)this.raise(e);return e;
+  e.open=this.visible(e);e.tab.hidden=true;this.paint(e);if(e.open)this.raise(e);return e;
  }
  create(options={}){const node=this.el('div',{class:'ww-panel'});const entry=this.manage(node,options);return {node,entry};}
  reveal(node){const e=this.nodes.get(node);if(!e)return;e.minimized=false;e.open=true;this.paint(e);this.raise(e);this.save();}
@@ -95,7 +103,8 @@ export class WindowWorkspace {
   }
   this.entries.set(id,e);this.nodes.set(node,e);this.paint(e);return e;
  }
- paint(e){Object.assign(e.shell.style,{left:e.rect.x+'px',top:e.rect.y+'px',width:e.rect.width+'px',height:e.rect.height+'px'});e.shell.dataset.snap=e.snap??'';e.shell.hidden=!e.open||e.minimized;e.tab?.setAttribute('aria-pressed',String(e.open&&!e.minimized));}
+ paint(e){Object.assign(e.shell.style,{left:e.rect.x+'px',top:e.rect.y+'px',width:e.rect.width+'px',height:e.rect.height+'px'});e.shell.dataset.snap=e.snap??'';e.shell.hidden=!e.open||e.minimized;
+  if(e.tab){e.tab.hidden=!e.open||!e.minimized;e.tab.setAttribute('aria-pressed',String(!e.minimized));}this.updateShelf();}
  raise(e){this.order=this.order.filter(x=>x!==e.id);this.order.push(e.id);this.order.forEach((id,i)=>{const row=this.entries.get(id);if(row){row.shell.style.zIndex=String(10+i);row.shell.dataset.active=String(row===e);}});e.onActivate?.(e);}
  close(e){if(e.closing||!this.entries.has(e.id))return;e.closing=true;
   try{if(e.onClose)e.onClose(e);else{const selector=CLOSE_CONTROLS[e.kind],button=selector?e.node.querySelector(selector):null;if(button)button.click();else e.node.hidden=true;}
@@ -120,7 +129,7 @@ export class WindowWorkspace {
  save(){for(const e of this.entries.values())this.layouts[e.id]={...e.rect,snap:e.snap,minimized:e.minimized};try{this.storage?.setItem(LAYOUT_KEY,JSON.stringify({version:1,windows:this.layouts}));}catch{if(!this.storageWarned){this.storageWarned=true;this.notify('창 배치를 저장할 수 없습니다. 현재 화면에서는 계속 사용할 수 있습니다.');}}}
  arrange(){const occupied=[];for(const e of this.entries.values()){if(!e.open||e.minimized)continue;e.snap=null;e.rect=placeRect(e.rect,this.area(),occupied);occupied.push(e.rect);this.paint(e);}this.save();}
  reset(){this.layouts={};const occupied=[];for(const e of this.entries.values()){e.snap=null;e.rect=placeRect({width:e.width,height:e.height},this.area(),occupied);if(e.open&&!e.minimized)occupied.push(e.rect);this.paint(e);}this.save();}
- detach(e){this.entries.delete(e.id);this.nodes.delete(e.node);this.order=this.order.filter(id=>id!==e.id);e.shell.remove();e.tab.remove();}
+ detach(e){this.entries.delete(e.id);this.nodes.delete(e.node);this.order=this.order.filter(id=>id!==e.id);e.shell.remove();e.tab.remove();this.updateShelf();}
  destroy(){this.disposed=true;this.cancelDrag?.();this.observer?.disconnect();this.bodyObserver?.disconnect();this.window.cancelAnimationFrame(this.frame);this.window.removeEventListener('resize',this.resized);this.document.removeEventListener('keydown',this.keys,true);
   for(const e of [...this.entries.values()]){e.node.classList.remove('ww-managed');if(e.modal!==null)e.node.setAttribute('aria-modal',e.modal);if(e.node.isConnected)e.shell.before(e.node);this.detach(e);}this.shelf.remove();this.preview.remove();delete this.document.body.dataset.workspace;
  }

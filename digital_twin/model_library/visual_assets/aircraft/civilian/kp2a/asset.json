@@ -151,8 +151,11 @@
     }
   },
   "flight_visual": {
-    "path": "cabin_section_fitted_model.glb",
-    "sha256": "7c4a762bc6ccfd6994080481d84549a7ded057b29811d7d3671291800cc4dd66",
+    "path": "flight_kp2a_batched_model.glb",
+    "sha256": "9c164cea33e606e2d79be306a74375e6c745c11bf86b73b006d478b93fce124e",
+    "distant_path": "flight_kp2a_exterior_lod_model.glb",
+    "distant_sha256": "1217e2eff7f93fde3a3bf13a5cd72c8346210511ddb3c35c17b819d89d533391",
+    "distant_bytes": 9166948,
     "source_sha256": "86ed3f279648204da03017b02f9907ec45f994052434b5ffe122f6b665814c90",
     "rotors": {
       "axis": "y",
@@ -160,24 +163,28 @@
         {
           "name": "AeroDTExport_kari_kp2a_23_KP2A_PublicParts_PropellerA_CW_L",
           "turn": -1,
-          "declared": "clock-wise (named in the blueprint)"
+          "declared": "clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerA_CW_L_motion_blur"
         },
         {
           "name": "AeroDTExport_kari_kp2a_24_KP2A_PublicParts_PropellerA_CCW_R",
           "turn": 1,
-          "declared": "counter-clock-wise (named in the blueprint)"
+          "declared": "counter-clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerA_CCW_R_motion_blur"
         },
         {
           "name": "AeroDTExport_kari_kp2a_25_KP2A_PublicParts_PropellerB_CCW_L",
           "turn": 1,
           "stop_at_tilt_deg": 85,
-          "declared": "counter-clock-wise (named in the blueprint)"
+          "declared": "counter-clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerB_CCW_L_motion_blur"
         },
         {
           "name": "AeroDTExport_kari_kp2a_26_KP2A_PublicParts_PropellerB_CW_R",
           "turn": -1,
           "stop_at_tilt_deg": 85,
-          "declared": "clock-wise (named in the blueprint)"
+          "declared": "clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerB_CW_R_motion_blur"
         }
       ],
       "tilt": {
@@ -196,6 +203,50 @@
             "axis": "z",
             "sign": -1,
             "offset_deg": 90
+          }
+        ],
+        "links": [
+          {
+            "id": "L",
+            "fixed": [
+              2.015,
+              1.505,
+              -1.829032894990564
+            ],
+            "moving_at_cruise": [
+              2.304,
+              1.599,
+              -1.829032894990564
+            ],
+            "pivot": [
+              2.146937494406025,
+              1.6840374531483953,
+              -1.624032894990564
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "KP2A_L_link_barrel",
+            "piston_node": "KP2A_L_link_piston"
+          },
+          {
+            "id": "R",
+            "fixed": [
+              2.015,
+              1.505,
+              1.8315788173690462
+            ],
+            "moving_at_cruise": [
+              2.304,
+              1.599,
+              1.8315788173690462
+            ],
+            "pivot": [
+              2.146937494406025,
+              1.6840374531483953,
+              1.626578817369046
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "KP2A_R_link_barrel",
+            "piston_node": "KP2A_R_link_piston"
           }
         ]
       },
@@ -260,16 +311,19 @@
         "telemetry": "control_surface_deg: left/right aileron and elevator runtime angles; yaw is visual demand, not a measured rudder actuator. Older samples use attitude proxy."
       }
     },
-    "note": "Front assemblies authored horizontal: +90 deg at VTOL, 0 deg at cruise. Pivot from source TiltServoMain; AirTaxi-matched display extent. Rear rotors remain vertical. Original KADA/VIBUM PNGs retained; enlarged side marks below canopy and two horizontal top rows use the user display layout. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
+    "note": "Front assemblies authored horizontal: +90 deg at VTOL, 0 deg at cruise. Pivot from source TiltServoMain; AirTaxi-matched display extent. Rear rotors remain vertical. Original KADA/VIBUM PNGs retained; enlarged side marks below canopy and two horizontal top rows use the user display layout. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained. KP-2A surface/mechanism/door detail; retained five original blade surfaces and KADA/VIBUM marks. Static meshes are grouped by material and motion boundary for the flight display.",
     "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
-    "validation": "gltf-passed",
+    "validation": "pending",
     "display_extent_m": 13.2,
-    "bytes": 7689976,
+    "bytes": 19186016,
     "measured_extent_m": 7.351877379,
     "seats": 6,
     "size_basis": "6인승 운항용 대표 크기: 길이 10.049 m, 높이 5.348 m, 스팬 13.2 m. GLB 실측 최대 변 7.351877379 m에 균일 배율 1.795460 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 제원이나 실기체 좌석 배치를 뜻하지 않는다. 탑승객 키 1.65~1.85 m를 기준으로 비교; 카메라 거리에 따라 기체를 확대하지 않는다.",
     "control_surface_geometry": "20260917 recut: fixed supports, narrow hinge rails, swept/dihedral axes; existing cabin retained",
-    "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only; original inner plastic liner inset to resolve exterior intersections"
+    "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only; original inner plastic liner inset to resolve exterior intersections",
+    "source_cabin_sha256": "35ba64bc279433e0fdb7e9474211c3b7882bb9bfc6935caba336c852b96008d7",
+    "visual_refinement": "kp2a_20260923; source blades retained; illustrative mechanism/exterior",
+    "inherited_normals_repaired": 2567
   },
   "cockpit": {
     "schema_version": 1,
@@ -432,7 +486,7 @@
       "Cabin_passenger_05",
       "Cabin_passenger_06"
     ],
-    "interior_refinement": "premium_cabin_20260917; contoured seats, matte trim, shallow bins, emissive light strips; display-only",
+    "interior_refinement": "detailed_cabin_20260923; PBR upholstery, instrument bezels and batched trim; display-only, not certified",
     "ground_door": {
       "nodes": {
         "right": "Ground_door_left",

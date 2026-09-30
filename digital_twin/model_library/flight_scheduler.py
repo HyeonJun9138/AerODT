@@ -38,7 +38,8 @@ import io
 import math
 import random
 
-from . import flight_schedule, schedule_planning
+from . import flight_schedule, planning_energy, schedule_planning
+from .uam_energy import charge_step, energy_profile
 
 SCHEMA_VERSION = 1
 
@@ -73,12 +74,15 @@ MINUTES_PER_DAY = 24 * 60
 
 
 class _Aircraft:
-    __slots__ = ("identifier", "seats", "at", "stand", "available_at", "flights")
+    __slots__ = ("identifier", "seats", "at", "stand", "available_at", "flights",
+                 "energy_profile", "arrival_soc", "charge_start_s")
 
-    def __init__(self, identifier, seats, at, stand, available_at):
+    def __init__(self, identifier, seats, at, stand, available_at, initial_soc_pct=100.0):
         self.identifier, self.seats = identifier, int(seats)
         self.at, self.stand = at, stand
         self.available_at, self.flights = float(available_at), 0
+        self.energy_profile = energy_profile(self.seats)
+        self.arrival_soc, self.charge_start_s = max(0.0, min(100.0, float(initial_soc_pct))), math.inf
 
 
 def _window(start_minutes, end_minutes):
@@ -170,7 +174,8 @@ def _fato_picker():
 
 def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=1,
              names=None, fatos=None, scenario_date="", scenario_id="", on_progress=None,
-             planning=None, manual_preference=None):
+             planning=None, manual_preference=None, charger_gates=None,
+             energy_planning=False, arrival_capacity_guard=False):
     """Build the day.
 
     `demand` is `{hour, from, to, passengers}` rows; `fleet` is
@@ -191,6 +196,7 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
     rng = random.Random(int(seed) if seed is not None else 1)
     names = dict(names or {})
     fatos = dict(fatos or {})
+    charger_gates = {str(port): set(gates) for port, gates in (charger_gates or {}).items()}
     planning_values = schedule_planning.validate(planning) if planning is not None else None
     slots = schedule_planning.PlanningSlotBook() if planning_values is not None else None
     start_s, end_s, hours = _window(start_minutes, end_minutes)
@@ -210,7 +216,8 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
                 continue
             stand = spare[0]
         ledger[stand] = math.inf
-        aircraft[identifier] = _Aircraft(identifier, record.get("seats") or 0, deck, stand, start_s)
+        aircraft[identifier] = _Aircraft(identifier, record.get("seats") or 0, deck, stand, start_s,
+                                         record.get("soc_pct", 100.0))
 
     by_hour = {}
     for row in demand or ():
@@ -235,6 +242,10 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
     capacity_wait_total = capacity_wait_max = 0.0
     capacity_delayed_flights = capacity_spill_events = 0
     capacity_wait_started = {}
+    energy_wait_started = {}
+    energy_delayed_flights = energy_spill_events = energy_rejected_options = 0
+    energy_wait_total = energy_scheduled_kwh = 0.0
+    arrival_gate_rejections = closing_rejections = 0
     total_steps = len(hours) + 1
     if on_progress:
         on_progress(0, total_steps)
@@ -266,6 +277,13 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
         flight["turnaround_complete_s"] = flight["in_block_s"] + flight["_turnaround_s"]
         flight["flight_status"] = flight_schedule.READY_STATUS
         carrier = aircraft[flight["aircraft_id"]]
+        if energy_planning:
+            capacity = carrier.energy_profile["capacity_kwh"]
+            carrier.arrival_soc = max(0.0, flight["_departure_soc"]
+                                      - 100.0 * flight["_energy_kwh"] / capacity)
+            carrier.charge_start_s = (flight["in_block_s"]
+                                      + max(carrier.energy_profile["connect_delay_s"],
+                                            carrier.seats * 10.0))
         carrier.at, carrier.stand = deck, stand
         carrier.available_at = flight["turnaround_complete_s"]
         pending.pop(flight["flight_plan_id"], None)
@@ -330,6 +348,31 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
             else:
                 land(flight, when)
 
+    def arrival_stand_known(destination, arrival_ready_s):
+        """Do not promise more inbound aircraft than known vacant stands."""
+        ledger = free_at.get(destination) or {}
+        vacant = sum(ready <= arrival_ready_s for ready in ledger.values())
+        already_inbound = sum(item["destination_vertiport_id"] == destination
+                              for item in pending.values())
+        return vacant > already_inbound
+
+    def closes_with_turnaround(option, departure_s, carrier):
+        block_s = sum(float(option.get(key) or 0) for key in (
+            "gate_out_s", "takeoff_s", "air_s", "landing_s", "gate_in_s"))
+        turnaround_s = float(option.get("turnaround_s") or 0)
+        if planning_values is not None:
+            turnaround_s = (max(turnaround_s,
+                                flight_schedule.seat_class(carrier.seats)["turnaround_seconds"])
+                            + float(planning_values["turnaround_recovery_s"]))
+        return departure_s + block_s + turnaround_s <= end_s + 1e-7
+
+    def soc_at(carrier, when):
+        if (not energy_planning or carrier.charge_start_s == math.inf
+                or carrier.stand not in charger_gates.get(carrier.at, ())):
+            return carrier.arrival_soc
+        return charge_step(carrier.energy_profile, carrier.arrival_soc,
+                           max(0.0, when - carrier.charge_start_s))[0]
+
     for index, (hour, hour_start, hour_end) in enumerate(hours):
         remaining = {origin: dict(destinations)
                      for origin, destinations in (by_hour.get(hour) or {}).items()}
@@ -358,6 +401,7 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
                 continue
             local = set(blocked)
             built = None
+            energy_retry_at = math.inf
             for _attempt in range(MAX_DESTINATION_ATTEMPTS):
                 destination = _choose(available, carrier.seats, local, carrier.at, rng)
                 if destination is None:
@@ -376,9 +420,63 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
                     local.add((carrier.at, destination))
                     blocked.add((carrier.at, destination))
                     continue
+                if arrival_capacity_guard:
+                    # The operating end bounds the last turnaround, not
+                    # merely departure. Reserve time to land, reach a gate,
+                    # unload and complete the planned ground recovery.
+                    in_window = []
+                    for option in choices:
+                        if closes_with_turnaround(option, at, carrier):
+                            in_window.append(option)
+                        else:
+                            closing_rejections += 1
+                    choices = in_window
+                    if not choices:
+                        local.add((carrier.at, destination))
+                        continue
+                    admitted = []
+                    for option in choices:
+                        arrival_ready = at + sum(float(option.get(key) or 0) for key in (
+                            "gate_out_s", "takeoff_s", "air_s"))
+                        if arrival_stand_known(destination, arrival_ready):
+                            admitted.append(option)
+                        else:
+                            arrival_gate_rejections += 1
+                    if not admitted:
+                        local.add((carrier.at, destination))
+                        continue
+                    choices = admitted
+                if energy_planning:
+                    ready_choices = []
+                    current_soc = soc_at(carrier, at)
+                    for option in choices:
+                        reference_s = float(option.get("airborne_reference_s",
+                                                       option.get("air_s") or 0.0))
+                        required = planning_energy.required_soc(carrier.seats, reference_s)
+                        if current_soc + 1e-7 >= required:
+                            ready_choices.append(option)
+                            continue
+                        wait_s = (planning_energy.charge_wait_s(carrier.energy_profile,
+                                    carrier.arrival_soc, required)
+                                  if carrier.stand in charger_gates.get(carrier.at, ())
+                                  else None)
+                        if wait_s is None or carrier.charge_start_s == math.inf:
+                            energy_rejected_options += 1
+                            continue
+                        energy_retry_at = min(energy_retry_at, carrier.charge_start_s + wait_s)
+                    if not ready_choices:
+                        energy_wait_started.setdefault(identifier, at)
+                        local.add((carrier.at, destination))
+                        continue
+                    choices = ready_choices
                 built = (destination, choices)
                 break
             if built is None:
+                if energy_planning and at + 1e-5 < energy_retry_at < hour_end:
+                    heapq.heappush(ready, (energy_retry_at, hour_state["order"], identifier))
+                    hour_state["order"] += 1
+                elif energy_planning and energy_retry_at < math.inf:
+                    energy_spill_events += 1
                 continue
             destination, choices = built
             load = min(int(available[destination]), carrier.seats)
@@ -391,9 +489,14 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
                 candidates = []
                 for option in choices:
                     specs = schedule_planning.event_specs(carrier.at, destination, option, planning_values)
-                    candidates.append((slots.earliest_start(off_block, specs),
-                                       str(option.get("from_fato") or ""),
+                    slotted = slots.earliest_start(off_block, specs)
+                    if arrival_capacity_guard and not closes_with_turnaround(option, slotted, carrier):
+                        closing_rejections += 1
+                        continue
+                    candidates.append((slotted, str(option.get("from_fato") or ""),
                                        str(option.get("to_fato") or ""), option, specs))
+                if not candidates:
+                    continue
                 slotted, _from_fato, _to_fato, legs, slot_specs = min(candidates,
                     key=lambda item: (item[0], item[1], item[2]))
                 if slotted > off_block + 1e-7:
@@ -409,6 +512,16 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
             else:
                 legs = choices[0]
                 capacity_wait = 0.0
+            if energy_planning:
+                departure_soc = soc_at(carrier, off_block)
+                reference_s = float(legs.get("airborne_reference_s", legs.get("air_s") or 0.0))
+                used_kwh = planning_energy.estimate_kwh(carrier.seats, reference_s)
+                if identifier in energy_wait_started:
+                    waited = off_block - energy_wait_started.pop(identifier)
+                    if waited > 1e-5:
+                        energy_delayed_flights += 1
+                        energy_wait_total += waited
+                energy_scheduled_kwh += used_kwh
             counter += 1
             if preferred(carrier):
                 manual_pending = False
@@ -448,7 +561,11 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
                 "flight_status": flight_schedule.UNRESOLVED_STATUS,
                 "_landing_s": float(legs["landing_s"]), "_gate_in_s": float(legs["gate_in_s"]),
                 "_turnaround_s": turnaround,
+                "_eta_arrival_s": arrival_ready,
             }
+            if energy_planning:
+                flight["_departure_soc"] = departure_soc
+                flight["_energy_kwh"] = used_kwh
             flights.append(flight)
             pending[flight["flight_plan_id"]] = flight
             # The stand is the deck's again the moment the aircraft rolls off it,
@@ -464,6 +581,7 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
         # is reconsidered; do not charge that abandoned wait to a different
         # destination or to the next hour's passengers.
         capacity_wait_started.clear()
+        energy_wait_started.clear()
         settle(hour_end)
         unserved += sum(sum(destinations.values()) for destinations in remaining.values())
         if on_progress:
@@ -476,13 +594,16 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
         on_progress(total_steps, total_steps)
 
     for flight in flights:
-        for key in ("_landing_s", "_gate_in_s", "_turnaround_s", "_arrived_s"):
+        for key in ("_landing_s", "_gate_in_s", "_turnaround_s", "_arrived_s",
+                    "_eta_arrival_s", "_departure_soc", "_energy_kwh"):
             flight.pop(key, None)
     carried = sum(flight["passenger_count"] for flight in flights
                    if flight["flight_status"] == flight_schedule.READY_STATUS)
     rotations = [carrier.flights for carrier in aircraft.values()]
     if manual_pending:
         notes.append("수동 우선 배치 조건에 맞는 편을 만들지 못했습니다. 인승·출발지·수요·항로를 확인하세요.")
+    if closing_rejections:
+        notes.append("운영 종료 전 도착·회전 준비를 마칠 수 없는 편은 계획에서 제외했습니다.")
     return {
         "schema_version": SCHEMA_VERSION,
         "scenario_id": str(scenario_id or ""), "scenario_date": str(scenario_date or ""),
@@ -502,9 +623,18 @@ def schedule(*, demand, fleet, stands, timing, start_minutes, end_minutes, seed=
             "capacity_delay_seconds_total": round(capacity_wait_total, 1),
             "capacity_delay_seconds_max": round(capacity_wait_max, 1),
             "capacity_spill_events": capacity_spill_events,
+            "arrival_gate_rejections": arrival_gate_rejections,
             "fato_slot_reservations": slots.reservations["fato"] if slots else 0,
+            "arrival_entry_reservations": slots.reservations["arrival_entry"] if slots else 0,
             "turnaround_recovery_seconds": (planning_values["turnaround_recovery_s"]
                                              if planning_values else 0.0),
+            "energy_planning": bool(energy_planning),
+            "energy_calibration_id": planning_energy.CALIBRATION_ID if energy_planning else None,
+            "energy_scheduled_kwh": round(energy_scheduled_kwh, 1),
+            "energy_delayed_flights": energy_delayed_flights,
+            "energy_wait_seconds_total": round(energy_wait_total, 1),
+            "energy_spill_events": energy_spill_events,
+            "energy_rejected_options": energy_rejected_options,
             "rotation_flights_min": min(rotations) if rotations else 0,
             "rotation_flights_max": max(rotations) if rotations else 0,
             "rotation_flights_mean": round(sum(rotations) / len(rotations), 2) if rotations else 0.0,
