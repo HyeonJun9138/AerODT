@@ -412,9 +412,16 @@ class PracticeDeck:
         self.aircraft.change_wind(self.deck_frame.to_native(*base), profile)
         self.base_wind = base
 
+    def set_wind(self, velocity):
+        self.change_wind(velocity, "steady")
+
     @property
     def wind_ned_mps(self):
         return self.deck_frame.to_site(*self.aircraft.wind_ned_mps)
+
+    @property
+    def local_wind_ned_mps(self):
+        return self.deck_frame.to_site(*self.aircraft.local_wind_ned_mps)
 
     def depart_deck(self):
         self.deck_frame.release(self.aircraft.observe())

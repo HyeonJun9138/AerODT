@@ -3,7 +3,7 @@
 The practice field asks for a velocity, a climb rate and a yaw rate; the VDT controller takes exactly
 those, so nothing is translated into sticks. The airframe, mass and controller are the ones VehicleTwin and
 the DroneSim KP-2 room fly (`resolve_flight("aam", "kp2a", use="single")`, ADR 20261214_kp2a_dynamics_tiers).
-The nacelles stay upright: practice is calm-air vertical flight, as on the FastPhysics aircraft.
+The nacelles stay upright. The plant applies the field wind on its own simulation clock.
 """
 from math import isfinite
 
@@ -24,15 +24,29 @@ def definition_of(binding):
 class VdtPracticeRuntime:
     """observe() and step() in the AAM practice report, from one VDT runtime this object owns."""
 
-    def __init__(self, binding, *, heading_deg):
+    live_wind = True
+
+    def __init__(self, binding, *, heading_deg, wind_ned_mps=(0., 0., 0.), wind_profile="steady"):
         from communication.python.vdt_control import VdtSimpleFlight
         from engine.runtime.vdt_kp2 import Kp2Runtime
         if binding.engine != "vdt_jsbsim":
             raise ValueError("조종 연습 VDT 실행기를 확인하세요.")
         self.binding = binding
-        self.runtime = Kp2Runtime(binding.model, VdtSimpleFlight, heading_deg=heading_deg)
+        self.runtime = Kp2Runtime(binding.model, VdtSimpleFlight, heading_deg=heading_deg,
+                                  wind_ned_mps=wind_ned_mps, wind_profile=wind_profile)
         self.mass_kg = self.runtime.model.mass
         self.origin_s = self.runtime.observe()["time_s"]
+
+    @property
+    def wind_ned_mps(self):
+        return self.runtime.base_wind
+
+    @property
+    def wind_profile(self):
+        return self.runtime.wind_profile
+
+    def change_wind(self, base, profile):
+        self.runtime.change_wind(base, profile)
 
     def close(self):
         if self.runtime is not None:

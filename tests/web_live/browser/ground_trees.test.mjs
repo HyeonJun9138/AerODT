@@ -59,7 +59,16 @@ test('the shader moves each vertex by the picture and hides the provider trees a
   assert.ok(Math.abs(shader.uniforms.u_fitLiftDelta.value + 0.4) < 1e-9, 'a building lifted otherwise comes down by the difference');
   assert.match(shader.vertexShaderText, /vsOutput\.positionMC \+= \(czm_inverseModel \* vec4\(u_fitUp \* shift, 0\.0\)\)\.xyz;/);
   assert.match(shader.fragmentText, /if \(fit\.g < 0\.5\) return false;/);
-  assert.equal(shader.hide, '    if (groundFitHidden(fsInput.attributes.positionWC)) discard;');
+  assert.equal(shader.hide, '    if (groundFitHidden(fsInput.attributes.positionEC)) discard;');
+  assert.match(shader.fragmentText, /textureLod\(u_fit, uv, 0\.0\)/);
+  assert.match(shader.fragmentText, /u_fitEye \+ czm_inverseViewRotation \* positionEC/);
+  const garden = groundFitShader(C, {...fit, place:'gwanghwamun_square', shift_buildings:false}, fit.lift_m);
+  assert.match(garden.vertexShaderText, /-pavingDrop\(d\)/);
+  assert.match(garden.fragmentText, /\+ pavingDrop\(d\)/);
+  C.Cartesian3.subtract = (a,b,result) => Object.assign(result, {x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
+  let eye;
+  garden.updateEye({setUniform(name,v){assert.equal(name,'u_fitEye');eye=v;}},{positionWC:{x:1.05,y:2,z:4}});
+  assert.ok(Math.abs(eye.x-.05)<1e-9 && eye.y===0 && eye.z===1);
   assert.equal(groundFitShader(C, {...fit, shift_buildings: false}, fit.lift_m).vertexShaderText, null, 'a tree-only fit moves no building');
 });
 
@@ -103,6 +112,12 @@ test('the structures modelled for 광화문광장 (감사의 빛 23, 의정부�
   const meta = json(`${root}/gwanghwamun_square/structures.json`);
   assert.equal(listed.version, meta.version);
   const names = meta.items.map(item => item.name);
+  const paving = meta.items.find(item=>item.name==='감사의 정원 바닥');
+  // Level 14 reaches 54.162 m inside the slab, above its corners.
+  assert.ok(paving.top_m > 54.26 && paving.ground_h < 53.8);
+  for (const rib of meta.items.filter(item=>item.kind==='rib')) {
+    assert.ok(rib.ground_h < paving.top_m && paving.top_m - rib.ground_h < .05);
+  }
   assert.equal(names.filter(name => name.startsWith('감사의 빛 23 ')).length, 23);
   assert.ok(names.includes('의정부지 유적전시관'));
   const tileset = json(`${root}/gwanghwamun_square/tileset.json`);

@@ -727,8 +727,7 @@ def test_aam_practice_flies_the_volocity_on_its_python_plant():
 
 
 def test_the_volocity_practice_flies_in_the_fields_wind_and_its_gusts(tmp_path):
-    """The VoloCity alone of the practice aircraft takes the field's wind: speed, direction and gusts, at the start and
-    changed in flight. The others stay in calm air (test_aam_practice_on_the_field_...)."""
+    """VoloCity takes the field wind before departure and in flight."""
     from solutions.aam.flight_simulation.mission.aam_practice import AamPractice, practice_models
 
     model = next(m for m in practice_models(ROOT) if m["id"] == "volocity")
@@ -820,19 +819,50 @@ def test_corrupt_optional_visual_is_skipped_without_losing_other_practice_aircra
         "projectairsim_airtaxi", "kp2a", "amvlab_evtol", "volocity"]
 
 
-def test_aam_practice_on_the_field_uses_the_requested_model_and_blocks_mixed_research_or_wind(tmp_path):
+@pytest.mark.parametrize("model_id", ["kp2a", "projectairsim_airtaxi", "joby_s4", "amvlab_evtol", "volocity"])
+def test_practice_wind_changes_physics_and_reports_gust_separately(model_id):
+    from solutions.aam.flight_simulation.mission.aam_practice import AamPractice, practice_models
+    model = next(m for m in practice_models(ROOT) if m["id"] == model_id)
+    assert model["wind_profiles"] == ["steady", "gust", "veer"]
+
+    def fly(speed):
+        aircraft = AamPractice(model_id, heading_deg=0., root=ROOT)
+        flight = DroneFlight(aircraft, {"range_m": 3000}, model, {"id": "free", "waypoints": []})
+        try:
+            flight.action("takeoff")
+            for _ in range(250):
+                before = flight.step(.04)
+            assert before["live_wind"] and not before["grounded"]
+            flight.action("wind", {"speed_mps": speed, "from_deg": 270, "profile": "gust"})
+            assert flight.snapshot()["time_s"] == before["time_s"]
+            for _ in range(225):
+                peak = flight.step(.04)
+            assert peak["wind_target"]["speed_mps"] == pytest.approx(speed)
+            assert peak["wind"]["ned_mps"] == pytest.approx((0., 1.5 * speed, 0.), abs=1e-6)
+            flight.action("wind", {"speed_mps": 0, "from_deg": 90, "profile": "steady"})
+            assert flight.step(.04)["wind"]["speed_mps"] == 0
+            return peak
+        finally:
+            flight.close()
+
+    still, windy = fly(0), fly(4)
+    assert abs(windy["east_m"] - still["east_m"]) + abs(windy["roll_deg"] - still["roll_deg"]) > .001
+
+
+def test_aam_practice_on_the_field_uses_the_requested_model_and_blocks_mixed_research_or_bad_wind(tmp_path):
     app = FastAPI()
     app.include_router(drone_router(ROOT, tmp_path))
     start = {"type": "start", "model": "joby_s4", "scenario": "free"}
     with TestClient(app) as client:
-        for wrong in ({"urban_trial": "manual"}, {"wind": {"speed_mps": 3}}, {"family": "conventional"}):
+        for wrong in ({"urban_trial": "manual"}, {"wind": {"speed_mps": 16}}, {"family": "conventional"}):
             with client.websocket_connect("/api/v1/drone/flight") as socket:
                 socket.send_json({**start, **wrong})
                 assert socket.receive_json()["type"] == "error"
         with client.websocket_connect("/api/v1/drone/flight") as socket:
-            socket.send_json(start)
+            socket.send_json({**start, "wind": {"speed_mps": 3, "from_deg": 90, "profile": "steady"}})
             opened = socket.receive_json()
             assert opened["type"] == "ready" and opened["state"]["grounded"]
+            assert opened["state"]["live_wind"] and opened["state"]["wind"]["speed_mps"] == pytest.approx(3.)
             assert len(opened["state"]["rotors_rpm"]) == 6
             socket.send_json({"type": "action", "action": "takeoff"})
             for _ in range(15):

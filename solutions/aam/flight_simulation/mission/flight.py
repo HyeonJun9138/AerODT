@@ -18,6 +18,12 @@ BUILDING_CELL_M = 48.
 RETURN_MARGIN_M = 10.
 
 
+def wind_reading(ned):
+    north, east, down = ned
+    return dict(ned_mps=(north, east, down), speed_mps=hypot(north, east),
+                from_deg=degrees(atan2(-east, -north)) % 360 if north or east else 0.)
+
+
 def clamp(value, low, high):
     return max(low, min(high, value))
 
@@ -116,7 +122,7 @@ class DroneFlight:
             self.logger.log(event, event, data=data)
 
     def can_change_wind(self):
-        # AAM practice is calm air, except an aircraft that names the wind profiles it flies in (the VoloCity).
+        # A legacy practice library may still be installed without a live wind input.
         calm = self.profile.get("aam_practice") and not self.profile.get("wind_profiles")
         return (self.allow_live_wind and not calm
                 and self.phase != "collision" and bool(getattr(self.runtime, "live_wind", None)))
@@ -475,11 +481,13 @@ class DroneFlight:
         if self.surroundings is not None or (self.terrain and self.site.get("ground") == "terrain"):
             state["terrain_rise_m"] = self._terrain_rise(state["north_m"], state["east_m"])
         if self.allow_live_wind and hasattr(self.runtime, "wind_ned_mps"):
-            north, east, down = self.runtime.wind_ned_mps
-            state["wind"] = dict(ned_mps=(north, east, down), speed_mps=hypot(north, east),
-                                 from_deg=degrees(atan2(-east, -north)) % 360 if north or east else 0.)
+            base = self.runtime.wind_ned_mps
+            local = getattr(self.runtime, "local_wind_ned_mps", base)
+            state["wind"] = wind_reading(local)
             if hasattr(self.runtime, "wind_profile"):
                 state["wind"]["kind"] = self.runtime.wind_profile
+                if self.profile.get("wind_profiles"):
+                    state["wind_target"] = dict(wind_reading(base), kind=self.runtime.wind_profile)
             state["live_wind"] = self.can_change_wind()
         surfaces = state.get("surfaces_deg")
         if surfaces and self.profile.get("control_surfaces"):

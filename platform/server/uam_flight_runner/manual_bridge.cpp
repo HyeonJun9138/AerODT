@@ -200,6 +200,17 @@ API void* aerodt_manual_create_weather_v1(double yaw, const double* weather, int
 }
 API void* aerodt_manual_create(double yaw){try{if(!std::isfinite(yaw))throw std::invalid_argument("yaw");return new Manual(yaw);}catch(const std::exception&e){failure=e.what();return nullptr;}}
 API int aerodt_manual_step_v2(void*h,const double*in,int steps,double*out){try{if(!h||!in||!out||steps<0||steps>25)throw std::invalid_argument("invalid step");for(int i=0;i<5;i++)if(!std::isfinite(in[i]))throw std::invalid_argument("nonfinite input");if(in[0]<0||in[0]>1||std::abs(in[1])>1||std::abs(in[2])>1||(in[3]!=0&&in[3]!=1)||std::abs(in[4])>1)throw std::invalid_argument("input range");auto&m=*static_cast<Manual*>(h);m.advance(in,steps);m.snapshot(out);return 1;}catch(const std::exception&e){failure=e.what();return 0;}}
+API int aerodt_manual_set_wind_v1(void* handle, double north, double east, double down) {
+  try {
+    if (!handle || !std::isfinite(north) || !std::isfinite(east) || !std::isfinite(down))
+      throw std::invalid_argument("invalid manual wind");
+    static_cast<Manual*>(handle)->vehicle->SetWind({north, east, down});
+    return 1;
+  } catch (const std::exception& e) {
+    failure = e.what();
+    return 0;
+  }
+}
 API int aerodt_manual_surface(void*h,double down){try{
  if(!h||!std::isfinite(down)||std::abs(down)>20000)throw std::invalid_argument("surface");
  static_cast<Manual*>(h)->terrain_down=down;return 1;

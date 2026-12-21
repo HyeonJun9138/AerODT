@@ -1446,8 +1446,25 @@ test('the flight room gives focus back to the visible Controls launcher before o
   }
   assert.deepEqual(sequence,['controls','weather','controls','help']);
   assert.equal(s.cameraPanel.returnFocus,button);
-  assert.equal(s.flightPanel.returnFocus,button);
+  assert.equal(s.flightPanel.returnFocus,s.panel.openFlight);
   s.destroy();
+});
+
+test('a closed flight panel always leaves a local, keyboard accessible yoke in the scene',()=>{
+  for (const family of ['multirotor','conventional','vdt']) for (const touch of [false,true]) {
+    const {s}=studio({family,touch}), p=s.panel;
+    assert.equal(p.openFlight.getAttribute('aria-controls'),s.flightPanel.panel.id);
+    assert.equal(p.openFlight.getAttribute('aria-label'),'조종 창 열기');
+    assert.equal(p.openFlight.hidden,true);
+    s.flightPanel.head.querySelector('.adt-float__close').click();
+    assert.equal(p.openFlight.hidden,false);
+    p.openFlight.click();
+    assert.equal(s.panels.isOpen('flight'),true);
+    assert.equal(p.openFlight.hidden,true);
+    s.flightPanel.toggle.click();
+    assert.equal(p.openFlight.hidden,false);
+    s.destroy();
+  }
 });
 
 test('the steady readout has height, speed and battery and Data owns the other live readings', () => {
@@ -1903,6 +1920,27 @@ test('both flight rooms show wind from the active aircraft and keep the weather 
     assert.equal(s.windSetting().speed_mps,3);
     s.destroy();
   }
+});
+
+test('practice keeps the edited wind distinct from the current gust and accepts server confirmation',()=>{
+  const {s}=studio({practice:true}),p=s.panel,sent=[];
+  const model=s.config.models.find(m=>m.id==='joby_s4');
+  s.selectModel(model.id);
+  assert.equal(p.windControls.hidden,true);
+  model.wind_profiles=['steady','gust','veer'];
+  s.updateSetup();s.paintWind();
+  assert.equal(p.windControls.hidden,false);
+  s.socket={readyState:s.window.WebSocket.OPEN,send:msg=>sent.push(JSON.parse(msg)),close(){}};
+  s.state={live_wind:true,wind:{speed_mps:3,from_deg:270,kind:'steady'}};
+  s.windProfile='gust';s.windFrom=90;p.windEditor.windSpeeds[2].click();
+  p.windEditor.apply.click();
+  assert.deepEqual(sent,[{type:'action',action:'wind',value:{speed_mps:6,from_deg:90,profile:'gust'}}]);
+  s.paintWeather({live_wind:true,wind_target:{speed_mps:6,from_deg:90,kind:'gust'},
+    wind:{speed_mps:9,from_deg:90,kind:'gust'}});
+  assert.equal(s.windPending,null);
+  assert.ok(p.windEditor.apply.disabled);
+  assert.match(p.conditions.textContent,/9\.0/);
+  s.socket=s.state=null;s.destroy();
 });
 
 test('a live wind edit is committed once, and only a server reading changes the air in the scene',()=>{

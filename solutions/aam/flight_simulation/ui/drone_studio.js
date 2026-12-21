@@ -565,17 +565,28 @@ export class DroneStudio {
       dock:'right', open:false, body:this.buildGlass(), flush:true, returnFocus:menus.view.button});
     this.glassPanel.toggle.remove();
     menus.view.body.append(menus.action(this.glassPanel.toggle));
+    p.openFlight = this.iconButton('yoke', this.text('조종 창 열기', 'Open flight controls'), () => {
+      menus.close();
+      P.set('flight', true);
+      this.flightPanel.head.querySelector('.adt-float__close').focus?.({preventScroll:true});
+    });
+    p.openFlight.className += ' drs-open-flight drs-glass';
     this.flightPanel = P.add({id: 'flight', title: this.text('조종', 'Controls'), icon: this.conventional ? 'plane' : 'drone',
-      dock: 'left', open: true, body: p.pilot, flush: true, returnFocus: controls});
+      dock: 'left', open: true, body: p.pilot, flush: true, returnFocus: p.openFlight});
+    p.openFlight.setAttribute('aria-controls', this.flightPanel.panel.id);
+    p.openFlight.hidden = this.flightPanel.open;
+    P.onChange = () => {
+      p.openFlight.hidden = this.flightPanel.open;
+      if (!this.test) this.syncTouch();
+    };
     // Keep the clock and its pause action in view while the controls scroll.
     this.flightPanel.head.querySelector('.adt-float__close').before(p.pause);
     menus.capture.body.prepend(menus.action(this.cameraPanel.toggle));
     this.sightPanel.toggle.remove();
     menus.view.body.append(menus.action(this.sightPanel.toggle));
     p.mapInset = this.buildMinimap();
-    stage.append(p.mapInset, p.conditions, p.flash);
+    stage.append(p.openFlight, p.mapInset, p.conditions, p.flash);
     if (!this.test) {
-      P.onChange = () => this.syncTouch();
       this.paintInputMode();
       if (this.touchMode) P.set('flight',true,{save:false});
     }
@@ -999,7 +1010,7 @@ export class DroneStudio {
 
   paintWeather(state) {
     if(!this.conditions||!this.skyReading)return;
-    // AAM practice is calm air, except an aircraft that names the wind profiles it flies in (the VoloCity).
+    // Older manual libraries may not advertise a wind input.
     const calm=Boolean(this.model?.aam_practice&&!this.model?.wind_profiles);
     const measured=state?.vdt?.wind??state?.wind;
     const source=measured?this.text('기체 위치의 바람','Simulated local wind'):
@@ -1026,7 +1037,7 @@ export class DroneStudio {
     if(!active&&!locked)return;
     const disabled=Boolean(!dirty||this.windPending||locked);
     if(editor.apply.disabled!==disabled)editor.apply.disabled=disabled;
-    const status=calm?this.text('선택 기체의 비행 조건은 무풍으로 고정됩니다.','Wind is disabled for this aircraft.'):
+    const status=calm?this.text('풍향과 풍속을 변경하려면 비행 모델 업데이트가 필요합니다.','Update the flight model to adjust wind speed and direction.'):
       ended?this.text('종료된 비행입니다.','This flight has ended.'):
       locked?(state?this.text('이 연결에서는 바람을 변경할 수 없습니다.','This connection uses a fixed wind.'):
         this.text('기체 연결 중…','Connecting to the aircraft…')):
@@ -1105,7 +1116,7 @@ export class DroneStudio {
     const head = this.el('div', 'drs-row drs-wind-head');
     head.append(this.el('span', null, this.text('바람', 'Wind')), p.wind, p.windNote);
     group.append(head, speeds);
-    // The VDT flights and an AAM practice aircraft that flies in wind (the VoloCity) also choose gusts.
+    // Only plants with time-varying wind can offer gusts.
     if (this.family === 'vdt' || this.config.models?.some(item => item.wind_profiles?.length)) {
       p.windProfile = this.el('select', 'adt-select adt-select--s');
       p.windProfile.id = this.controlId(prefix+'wind-profile');
@@ -1638,8 +1649,8 @@ export class DroneStudio {
     }
     // The group's note; an aircraft with its own (the VoloCity: wind, cruise, a computed battery) shows that instead.
     p.practiceNoteText = this.text(
-      '무풍 조건의 수직 이착륙과 저속 비행, 배터리 잔량은 추정치',
-      'Vertical takeoff, landing and low-speed flight in calm air. Battery charge is estimated.');
+      '수직 이착륙과 저속 비행 연습, 배터리 잔량은 추정치',
+      'Vertical takeoff, landing and low-speed flight. Battery charge is estimated.');
     p.practiceNote = this.el('p', 'drs-practice-note', p.practiceNoteText);
     aircraft.append(groups, p.practiceNote);
   }
@@ -2672,7 +2683,7 @@ export class DroneStudio {
       : this.text('조종석에서 드래그로 둘러보기', 'Drag to look around from the pilot seat'));
     const chosen = this.modelKey(this.modelId, this.model.exterior);
     const group = this.model.electric_design ? 'lab' : practice ? 'aam' : 'drone';
-    // A practice aircraft that flies in wind (the VoloCity) keeps the wind settings and its gust choice.
+    // Keep both editors in sync when the aircraft changes.
     const windy = Boolean(this.model.wind_profiles);
     if (this.family !== 'vdt') {
       for (const q of [p, p.windEditor]) if (q?.windProfile) q.windProfile.hidden = !windy;

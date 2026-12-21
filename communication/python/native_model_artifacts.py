@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 
-def artifact_path(kind, variant, root=None, *, weather=False):
+def artifact_path(kind, variant, root=None, *, weather=False, practice_wind=False):
     if kind not in ('pilot', 'manual', 'flight_runner') or not re.fullmatch(r'[a-z0-9_]+', variant):
         raise ValueError('Invalid native model artifact')
     root = Path(root) if root else Path(__file__).resolve().parents[2]
@@ -15,6 +15,8 @@ def artifact_path(kind, variant, root=None, *, weather=False):
     # Ship weather-capable binaries beside existing handles. A caller's
     # explicit build directory stays authoritative, including for testing.
     bundles = ('vehicle_models/flight_weather_v1', 'vehicle_models', '') if weather else ('vehicle_models', '')
+    if practice_wind and kind == 'manual' and not weather:
+        bundles = ('vehicle_models/practice_wind_v1', *bundles)
     folders = [Path(explicit)] if explicit else [
         root / 'data/workspace/build/aerodt' / preset / 'bin' / suffix
         for preset in ('windows-release', 'linux-release', 'windows-debug', 'linux-debug')

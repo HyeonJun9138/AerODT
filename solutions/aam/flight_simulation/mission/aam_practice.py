@@ -6,6 +6,8 @@ from math import cos, isfinite, pi, radians, sin
 from communication.python.manual_runtime import ManualRuntime
 from communication.python.native_model_artifacts import artifact_path
 from engine.dynamics import resolve_flight
+from engine.dynamics.multirotor.runtime import WIND_PROFILES
+from engine.runtime.vdt_kp2 import wind_at
 from models.visual_catalog import KP2_NAMES
 
 from .aam_practice_multirotor import MultirotorPracticeRuntime, is_python_multirotor
@@ -36,7 +38,7 @@ def _binding(identifier, root):
         return binding, None
     if binding.package.visual_asset_id != identifier:
         raise ValueError("기체와 비행 모델이 일치하지 않습니다.")
-    return binding, artifact_path("manual", binding.package.native_variant, root)
+    return binding, artifact_path("manual", binding.package.native_variant, root, practice_wind=True)
 
 
 def _check_native(binding, path):
@@ -44,6 +46,7 @@ def _check_native(binding, path):
     try:
         probe.step(steps=1)
         binding.check_observation(probe.actuator_observation(), first_tick=True)
+        return probe.live_wind
     finally:
         probe.close()
 
@@ -114,8 +117,7 @@ def practice_models(root):
                                    "axis": [int(axis == letter) for letter in "xyz"]})
             if len({p["node"] for p in propellers}) != len(propellers):
                 continue
-            if not vdt:
-                _check_native(binding, path)
+            windy = vdt or _check_native(binding, path)
         except (ValueError, KeyError, AttributeError, OSError, RuntimeError, TypeError, ZeroDivisionError):
             # Optional aircraft must not break the base six-aircraft simulator.
             continue
@@ -125,8 +127,9 @@ def practice_models(root):
             look.update(_kp2a_looks(folder, visual, look))
         yield {
             "id": identifier, "name": name, "name_en": name_en, "aam_practice": True,
-            "purpose": f"{binding.rotor_count}로터 · 무풍 수직 비행 연습",
-            "purpose_en": f"{binding.rotor_count} rotors · calm-air vertical flight practice",
+            "purpose": f"{binding.rotor_count}로터 · 수직 비행 연습",
+            "purpose_en": f"{binding.rotor_count} rotors · vertical flight practice",
+            **({"wind_profiles": list(WIND_PROFILES)} if windy else {}),
             "mass_kg": definition_of(binding).mass if vdt else binding.package.mass_kg, "dynamics": binding.reference(),
             # A VDT airframe reports the speed its rotors really turn at: the field's sound takes the rotor from it,
             # as the VDT room does (drone_sound_model.js), so KP-2A is the same aircraft to the ear in both.
@@ -153,17 +156,10 @@ class AamPractice:
 
     def __init__(self, identifier, *, heading_deg, root, wind_ned_mps=(0., 0., 0.), wind_profile="steady"):
         self.binding, path = _binding(identifier, root)
-        windy = any(wind_ned_mps) or wind_profile != "steady"
-        if is_python_multirotor(self.binding):
-            # The multirotor plant flies in the field's wind; the other practice aircraft stay in calm air.
-            self.native = MultirotorPracticeRuntime(self.binding, heading_deg=heading_deg, wind_ned_mps=wind_ned_mps,
-                                                    wind_profile=wind_profile)
-            return
-        if windy:
-            raise ValueError("AAM 조종 연습은 무풍 비행장에서만 지원합니다.")
         if path is None:
-            # VDT single-flight dynamics: the plant takes the field's velocity intent directly.
-            self.native = VdtPracticeRuntime(self.binding, heading_deg=heading_deg)
+            runtime = MultirotorPracticeRuntime if is_python_multirotor(self.binding) else VdtPracticeRuntime
+            self.native = runtime(self.binding, heading_deg=heading_deg, wind_ned_mps=wind_ned_mps,
+                                  wind_profile=wind_profile)
             return
         self.native = ManualRuntime(heading_deg, path)
         try:
@@ -171,6 +167,8 @@ class AamPractice:
             # native tick. Start the flight clock at this settled sample.
             self.origin_s = self.native.step(steps=1)[0]
             self.binding.check_observation(self.native.actuator_observation(), first_tick=True)
+            if self.live_wind or any(wind_ned_mps) or wind_profile != "steady":
+                self.change_wind(wind_ned_mps, wind_profile)
         except Exception:
             self.close()
             raise
@@ -178,8 +176,7 @@ class AamPractice:
     def close(self):
         self.native.close()
 
-    # The wind of a practice aircraft that flies in it (DroneFlight asks `live_wind` and `wind_ned_mps`); the others
-    # have none, as before.
+    # Older manual libraries can still fly, without advertising unsupported changes.
     @property
     def live_wind(self):
         return getattr(self.native, "live_wind", None)
@@ -188,23 +185,37 @@ class AamPractice:
     def wind_ned_mps(self):
         if not self.live_wind:
             raise AttributeError("wind_ned_mps")
-        return self.native.wind_ned_mps
+        return self.native.wind_ned_mps if isinstance(self.native, PYTHON_PRACTICE) else self.base_wind
 
     @property
     def wind_profile(self):
         if not self.live_wind:
             raise AttributeError("wind_profile")
-        return self.native.wind_profile
+        return self.native.wind_profile if isinstance(self.native, PYTHON_PRACTICE) else self.profile
+
+    @property
+    def local_wind_ned_mps(self):
+        if isinstance(self.native, VdtPracticeRuntime):
+            return self.native.runtime.wind
+        if isinstance(self.native, MultirotorPracticeRuntime):
+            return self.native.runtime.plant.wind
+        return self.applied_wind
 
     def set_wind(self, velocity):
-        if not self.live_wind:
-            raise ValueError("AAM 조종 연습은 무풍 비행장에서만 지원합니다.")
-        self.native.set_wind(velocity)
+        self.change_wind(velocity, "steady")
 
     def change_wind(self, base, profile):
         if not self.live_wind:
-            raise ValueError("AAM 조종 연습은 무풍 비행장에서만 지원합니다.")
-        self.native.change_wind(base, profile)
+            raise ValueError("설치된 기체 모델이 바람 변경을 지원하지 않습니다.")
+        if profile not in WIND_PROFILES or len(base) != 3 or not all(map(isfinite, base)):
+            raise ValueError("바람 설정을 확인하세요.")
+        if isinstance(self.native, PYTHON_PRACTICE):
+            self.native.change_wind(base, profile)
+            return
+        self.native.set_wind(base)
+        self.base_wind = self.applied_wind = tuple(base)
+        self.profile = profile
+        self.wind_start_s = self.native.step(steps=0)[0]
 
     def observe(self):
         if isinstance(self.native, PYTHON_PRACTICE):
@@ -233,6 +244,11 @@ class AamPractice:
         if not 1 <= ticks <= 25 or abs(ticks * self.binding.step_s - elapsed_s) > 1.e-9:
             raise ValueError("기체의 물리 계산 간격과 일치하지 않습니다.")
         sample = self.native.step(steps=0)
+        if self.live_wind and self.profile != "steady":
+            local = wind_at(self.base_wind, self.profile, sample[0] - self.wind_start_s)
+            if local != self.applied_wind:
+                self.native.set_wind(local)
+                self.applied_wind = local
         heading = radians(sample[7])
         dn, de = north_mps - sample[4], east_mps - sample[5]
         ahead = dn * cos(heading) + de * sin(heading)

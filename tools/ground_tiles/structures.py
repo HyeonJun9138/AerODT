@@ -99,6 +99,32 @@ class Builder:
         m["uv"] += [list(map(float, t)) for t in uv]; m["color"] += [list(colour)] * len(pos)
         m["index"] += [i + n0 for i in idx]; m["n"] += len(pos)
 
+    def paving(self, poly, z0, z1, it):
+        """Rectangular stone courses with two border bands, all sharing edges on one cap."""
+        x0, y0, x1, y1 = poly.bounds
+        if not poly.equals(poly.envelope):
+            raise ValueError("Paving requires an axis-aligned rectangle")
+        spec = it["paving"]
+        stone = it["facade"]
+        tint = np.array(it["tint"])
+        self.prism(poly, z0, z1, stone, tint, cap=False)
+        _, width, height = FACADES[stone]
+
+        def edges(a, b, pitch):
+            band = spec["border_m"]
+            lo, hi = a + band, b - band
+            return [a, a + band * .7, *np.linspace(lo, hi, max(1, round((hi - lo) / pitch)) + 1), b - band * .7, b]
+
+        xs = edges(x0, x1, spec["course_m"] * 1.5)
+        ys = edges(y0, y1, spec["course_m"])
+        for j, (south, north) in enumerate(zip(ys, ys[1:])):
+            for i, (west, east) in enumerate(zip(xs, xs[1:])):
+                ring = min(i, j, len(xs) - i - 2, len(ys) - j - 2)
+                tone = (.70, 1.04)[ring] if ring < 2 else .94 + ((i * 3 + j * 7 + i * j) % 9) * .012
+                corners = [(west, south), (east, south), (east, north), (west, north)]
+                self.add(stone, [(x, z1, -y) for x, y in corners], [(0, 1, 0)] * 4,
+                         [(x / width, y / height) for x, y in corners], [0, 1, 2, 0, 2, 3], (*tint * tone, 1))
+
     def prism(self, poly, z0, z1, facade, tint=(1, 1, 1), cap="roof", bottom=False):
         """Walls of a polygon from z0 to z1 (glTF y up: x east, y up, z south) and its top."""
         _, across, up = FACADES[facade]
@@ -116,6 +142,8 @@ class Builder:
             uv = [(run / across, z0 / up), ((run + L) / across, z0 / up), ((run + L) / across, z1 / up), (run / across, z1 / up)]
             self.add(facade, P, [(nx, 0, -ny)] * 4, uv, [0, 1, 2, 0, 2, 3], colour)
             run += L
+        if cap is False:
+            return
         tris = shapely.constrained_delaunay_triangles(poly)
         top_mat = cap or facade
         _, ta, tu = FACADES[top_mat]
@@ -206,9 +234,13 @@ def main(spec_path, db_folder, out):
     # Everything stands on the lowest drawn ground under it; heights in the tile are ellipsoid metres from the origin's
     # ellipsoid point (the tile's frame), so the ground values go straight in.
     builder = Builder()
+    slab_tops = {}
     for it in items:
         if it["kind"] == "rib":
-            g = float(building_fit.rendered_ground(dem, np.array([lon0 + it["at"][0] / kx]), np.array([lat0 + it["at"][1] / ky]))[0]) - 0.2
+            if "on_slab" in it:
+                g = slab_tops[it["on_slab"]] - .03
+            else:
+                g = float(building_fit.rendered_ground(dem, np.array([lon0 + it["at"][0] / kx]), np.array([lat0 + it["at"][1] / ky]))[0]) - 0.2
             it["ground_h"] = round(g, 2)
             builder.rib(np.array(it["at"]), np.array(it["facing"], float), it["thickness_m"], it["profile"], g, it.get("facade", "granite"),
                         tuple(it.get("tint", (1, 1, 1))))
@@ -221,7 +253,18 @@ def main(spec_path, db_folder, out):
         g = float(np.min(building_fit.rendered_ground(dem, lons, lats))) - 0.2
         it["ground_h"] = round(g, 2)
         z0 = g + it.get("base_m", 0.0)
-        if it["kind"] == "slab":
+        if it.get("paving"):
+            # Terrain peaks inside the footprint can be higher than all four corners.
+            x0, y0, x1, y1 = poly.bounds
+            grid_x, grid_y = np.meshgrid(np.linspace(x0, x1, math.ceil(x1 - x0) + 1),
+                                         np.linspace(y0, y1, math.ceil(y1 - y0) + 1))
+            heights = building_fit.rendered_ground(dem, lon0 + grid_x.ravel() / kx, lat0 + grid_y.ravel() / ky)
+            z1 = float(heights.max()) + it["paving"]["clearance_m"]
+            z0 = min(float(heights.min()) - .2, z1 - it["thickness_m"])
+            slab_tops[it["name"]] = z1
+            it.update(ground_h=round(z0, 2), thickness_m=z1 - z0, top_m=round(z1, 3))
+            builder.paving(poly, z0, z1, it)
+        elif it["kind"] == "slab":
             builder.prism(poly, z0, z0 + it.get("thickness_m", 0.3), it.get("facade", "concrete"), tuple(it.get("tint", (1, 1, 1))), cap=it.get("cap", "concrete"), bottom=True)
         else:
             builder.prism(poly, z0, z0 + it["height_m"], it.get("facade", "concrete"), tuple(it.get("tint", (1, 1, 1))), cap=it.get("cap", "roof"))
@@ -251,7 +294,7 @@ def main(spec_path, db_folder, out):
                         "transform": frame.T.ravel().tolist(), "content": {"uri": "structures.glb"}}}
     (out / "tileset.json").write_text(json.dumps(tileset), encoding="utf-8")
     version = hashlib.sha1((out / "structures.glb").read_bytes()).hexdigest()[:12]
-    meta = {"schema_version": 1, "version": version, "items": [{k: v for k, v in i.items() if k in ("name", "kind", "height_m", "ground_h", "source")} for i in items],
+    meta = {"schema_version": 1, "version": version, "items": [{k: v for k, v in i.items() if k in ("name", "kind", "height_m", "ground_h", "top_m", "source")} for i in items],
             "credit": spec.get("credit", "AeroDT")}
     (out / "structures.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     index_path = out.parent / "index.json"

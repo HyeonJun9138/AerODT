@@ -1,150 +1,158 @@
 {
  "schema_version": 1,
- "version": "1ca7fa30d8c0",
+ "version": "1f0b0c203245",
  "items": [
   {
    "kind": "slab",
    "name": "감사의 정원 바닥",
    "source": "추정: 돌보 둘레 화강석 바닥",
-   "ground_h": 53.65
+   "ground_h": 53.56,
+   "top_m": 54.302
+  },
+  {
+   "kind": "slab",
+   "name": "감사의 정원 북측 보행로",
+   "source": "추정: 기존 보행로와 정원 사이 광장 포장",
+   "ground_h": 53.86,
+   "top_m": 54.271
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 1",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.82
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 2",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.85
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 3",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.88
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 4",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.91
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 5",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.94
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 6",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.93
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 7",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.92
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 8",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.91
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 9",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.91
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 10",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.9
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 11",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.89
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 12",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.88
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 13",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.88
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 14",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 15",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 16",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 17",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 18",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 19",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 20",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 21",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 22",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "rib",
    "name": "감사의 빛 23 23",
    "source": "사진: 서쪽 끝 돌날, 동쪽으로 휘어 내려오는 밑동",
-   "ground_h": 53.87
+   "ground_h": 54.27
   },
   {
    "kind": "box",

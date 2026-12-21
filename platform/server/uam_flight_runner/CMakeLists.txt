@@ -64,8 +64,12 @@ foreach(model conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 endforeach()
 
-# Keep deployed pilots usable while installing the optional station-weather ABI.
-# A component install updates only the three entry points for each supported model.
+# Practice uses manual wind independently of the station-weather package.
+install(TARGETS aerodt_uam_manual_conventional1600 aerodt_uam_manual_joby_tiltrotor aerodt_uam_manual_amvlab_tiltrotor
+  RUNTIME DESTINATION bin/vehicle_models/practice_wind_v1 COMPONENT practice_wind EXCLUDE_FROM_ALL
+  LIBRARY DESTINATION bin/vehicle_models/practice_wind_v1 COMPONENT practice_wind EXCLUDE_FROM_ALL)
+
+# A station-weather component install updates only the three entry points for each supported model.
 foreach(model conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab_tiltrotor kp2a_tiltrotor)
   install(TARGETS
     aerodt_uam_flight_runner_${model}

@@ -635,6 +635,23 @@
 .drs-sight-ring[data-level="lost"] { border-color: color-mix(in srgb, var(--drs-danger) 95%, transparent); }
 
 /* ---- the minimap: where the aircraft is from home, always in the scene's lower right corner */
+.drs-stage .drs-open-flight.adt-btn {
+  position: absolute;
+  inset: var(--adt-space-3) auto auto var(--adt-space-3);
+  z-index: 21;
+  width: 44px;
+  height: 44px;
+  color: var(--drs-accent);
+  background: var(--drs-glass);
+  border: 1px solid var(--drs-border);
+  border-radius: var(--adt-radius-panel);
+}
+.drs-stage .drs-open-flight[hidden] { display: none; }
+.drs-stage .drs-open-flight svg { width: 23px; height: 23px; }
+.drs-stage .drs-open-flight.adt-btn:is(:hover, :focus-visible) {
+  background: var(--drs-glass-solid);
+  border-color: var(--drs-accent);
+}
 .drs-conditions {
   position: absolute;
   top: var(--adt-space-3);
@@ -749,6 +766,17 @@
   .scene-weather .drs-wind-row > :not(.drs-wind-head) { margin-left: 0; }
   .scene-weather .drs-wind-head > span:first-child { flex-basis: auto; }
   .scene-weather .drs-precipitation { grid-template-columns: auto minmax(36px,1fr) 64px auto; }
+}
+/* Keep Apply in reach on landscape phones. Longer weather forms can still scroll. */
+@media (max-height: 480px) {
+  @container scene-look (min-width: 340px) {
+    .scene-weather .drs-wind-row { grid-template-columns: 1.3fr 1fr; padding-top: var(--adt-space-1); }
+    .scene-weather .drs-wind-row > :not(.drs-wind-head) { margin-left: 0; min-width: 0; }
+    .scene-weather .drs-wind-row > * { grid-column: 1 / -1; }
+    .scene-weather .drs-wind-row > .drs-seg-fill:has(+ select:not([hidden])) { grid-column: 1; }
+    .scene-weather .drs-wind-row > .drs-seg-fill + select:not([hidden]) { grid-column: 2; height: var(--adt-control-m); }
+    .scene-weather .drs-actual-wind { order: 1; }
+  }
 }
 .drs-minimap {
   position: absolute;
@@ -1063,6 +1091,8 @@
    own a separate row, even when the minimap or a camera is visible. */
 @container drs (max-width: 680px) {
   .drs-conditions { inset: 8px auto auto 8px; padding: 7px 9px; gap: 2px 7px; max-width: calc(100% - 106px); }
+  .drs-stage .drs-open-flight.adt-btn { top: 8px; left: 8px; }
+  .drs-open-flight:not([hidden]) ~ .drs-conditions { left: 60px; max-width: calc(100% - 158px); }
   .drs-sky-line, .drs-air-line { white-space: normal; gap: 5px; flex-wrap: wrap; }
   .drs-sky-line span + span { padding-left: 5px; }
   .drs-air-line { font-size: var(--adt-text-small); }
@@ -1242,7 +1272,7 @@
   padding: 6px 12px;
   white-space: pre-wrap;
 }
-.drs-studio[data-sticks="true"] .drs-stage .drs-minimap { inset: 12px auto auto 12px; width: clamp(64px, 18cqh, 106px); }
+.drs-studio[data-sticks="true"] .drs-stage .drs-minimap { inset: 12px auto auto 64px; width: clamp(64px, 18cqh, 106px); }
 /* The corners share the space left by the centred clock, even if one is
    switched off. Keep a gap on both sides of the weather button. */
 .drs-studio[data-sticks="true"] .drs-stage .drs-conditions {
@@ -1283,6 +1313,7 @@
   }
   .drs-touch-state { top: 8px; padding-inline: 8px; }
   .drs-studio[data-sticks="true"] .drs-stage .drs-conditions {
+    inset: 8px 8px auto auto;
     max-width: calc(50cqw - var(--drs-status-width) / 2 - 2 * var(--adt-space-2));
   }
   .drs-touch-flight .touch-sticks { bottom: var(--stick-bottom); }
@@ -1296,7 +1327,7 @@
     white-space: normal; word-break: keep-all; line-height: 1.15;
   }
   .drs-touch-actions > .adt-btn:nth-child(odd of :not([hidden])):last-child { grid-column: 1/-1; }
-  .drs-studio[data-sticks="true"] .drs-stage .drs-minimap { inset: 8px 8px auto auto; width: clamp(54px, 16cqw, 68px); }
+  .drs-studio[data-sticks="true"] .drs-stage .drs-minimap { inset: 8px auto auto 60px; width: clamp(50px, 15cqw, 68px); }
   .drs-studio[data-sticks="true"] .drs-stage .adt-dock--bottom { grid-area: auto; inset: auto 0 max(1px,env(safe-area-inset-bottom)); }
   .drs-studio[data-sticks="true"] .drs-metric { padding-inline: 5px; }
   .drs-studio[data-sticks="true"] .drs-metric :is(span, small) { font-size: var(--adt-text-meta); }
@@ -1308,7 +1339,7 @@
   .drs-touch-flight .touch-sticks { bottom: var(--drs-bottom); }
   .drs-touch-actions { display: flex; width: auto; bottom: calc(var(--drs-bottom) + 56px); gap: 4px; }
   .drs-touch-actions > .adt-btn { padding-inline: 8px; min-width: 44px; font-size: var(--adt-text-small); }
-  .drs-studio[data-sticks="true"] .drs-stage .drs-minimap { inset: 8px auto auto 8px; width: 62px; }
+  .drs-studio[data-sticks="true"] .drs-stage .drs-minimap { inset: 8px auto auto 64px; width: 62px; }
   .drs-studio[data-sticks="true"] .drs-stage .drs-conditions { inset: 8px 8px auto auto; padding: 6px 8px; }
   .drs-studio[data-sticks="true"] .drs-stage .adt-dock--bottom { inset: auto min(20cqw,34cqh,140px) max(0px,env(safe-area-inset-bottom)); }
   .drs-studio[data-sticks="true"] .drs-metric { padding-inline: 6px; }
@@ -1349,6 +1380,9 @@
     & .drs-sky-line span + span { border: 0; padding: 0; }
   }
 }
+@container drs (max-width: 359px) {
+  .drs-studio[data-sticks="true"] .drs-stage .drs-minimap { inset: 60px auto auto 8px; }
+}
 @container drs (max-width: 379px) {
   .drs-studio[data-sticks="true"] .drs-stage .drs-conditions {
     grid-template-columns: 22px minmax(0,1fr);
@@ -1372,7 +1406,7 @@
    top left while the left side is free, so the camera's controls stay in reach. */
 @container drs (max-height: 465px) and (min-width: 680.01px) {
   .drs-studio[data-minimap="true"] .drs-stage > .adt-docks[data-left="closed"] > .adt-dock--right { bottom: 0; }
-  .drs-stage > .adt-docks[data-right="open"][data-left="closed"] ~ .drs-minimap { inset: 8px auto auto 8px; width: 62px; }
+  .drs-stage > .adt-docks[data-right="open"][data-left="closed"] ~ .drs-minimap { inset: 8px auto auto 64px; width: 62px; }
 }
 /* Phones (2026-12-16 user request "모바일 버전 화면에도"). The frame's phone sheet shows a dock only while a window
    is open in it (design_system/studio.css): the readouts and the short messages under the field are no windows,

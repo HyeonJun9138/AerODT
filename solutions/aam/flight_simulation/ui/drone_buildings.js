@@ -190,6 +190,11 @@ export class DroneBuildings {
         ].join('\n'),
       });
       tileset.customShader = this.exposure;
+      if (fitted) {
+        const updateEye = () => fitted.updateEye(this.exposure, viewer.camera);
+        updateEye();
+        this.stopFit = viewer.scene.preRender.addEventListener(updateEye);
+      }
       if (freeCity) {
         this.endArrivals = beginBuildingArrivals(C, tileset, () => !this.small);
         this.cityFocus = {tileset, solid: true, distance: 'city', ground: {}, setSkyline: (namsan, lotte) => {
@@ -466,6 +471,7 @@ export class DroneBuildings {
     this.dropSkyline();
     this.endArrivals?.();
     this.removeVisible?.();
+    this.stopFit?.();
     if (this.tileset) {
       this.tileset.customShader = undefined;
       this.viewer.scene.primitives.remove(this.tileset);

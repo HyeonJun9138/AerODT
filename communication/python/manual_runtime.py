@@ -44,6 +44,11 @@ class ManualRuntime:
         lib.aerodt_manual_destroy.argtypes=[C.c_void_p];lib.aerodt_manual_destroy.restype=None
         lib.aerodt_manual_surface.argtypes=[C.c_void_p,C.c_double];lib.aerodt_manual_surface.restype=C.c_int
         lib.aerodt_manual_deck.argtypes=[C.c_void_p,C.POINTER(C.c_double),C.c_int,C.c_double];lib.aerodt_manual_deck.restype=C.c_int
+        self.wind_writer = getattr(lib, 'aerodt_manual_set_wind_v1', None)
+        self.live_wind = self.wind_writer is not None and flight_weather is None
+        if self.wind_writer is not None:
+            self.wind_writer.argtypes = [C.c_void_p, C.c_double, C.c_double, C.c_double]
+            self.wind_writer.restype = C.c_int
         self.guidance_writer=getattr(lib,'aerodt_manual_guidance',None)
         if self.guidance_writer:
             self.guidance_writer.argtypes=[C.c_void_p,C.c_int,C.c_double,C.c_double,C.c_double];self.guidance_writer.restype=C.c_int
@@ -70,6 +75,12 @@ class ManualRuntime:
         else:
             self.handle=lib.aerodt_manual_create(yaw)
         if not self.handle:raise RuntimeError(lib.aerodt_manual_error().decode())
+    def set_wind(self, velocity):
+        if not self.live_wind:
+            raise ValueError('이 비행 모델에서는 풍속을 직접 변경할 수 없습니다.')
+        if not self.wind_writer(self.handle, *velocity):
+            raise ValueError(self.lib.aerodt_manual_error().decode())
+
     def step(self, throttle=0,roll=0,pitch=0,wing=False,steps=12,yaw=0):
         out=(C.c_double*13)();values=(C.c_double*5)(throttle,roll,pitch,float(wing),yaw)
         if not self.handle or not self.lib.aerodt_manual_step_v2(self.handle,values,steps,out):

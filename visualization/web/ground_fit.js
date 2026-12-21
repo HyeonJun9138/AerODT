@@ -26,15 +26,14 @@ export async function loadGroundFit(place, {fetch = globalThis.fetch, signal} = 
     if (!index.ok || !(await index.json())?.places?.[place]) return null;
     const response = await fetch(`${GROUND_FIT_ROOT}/${place}/fit.json`, {cache: 'no-cache', signal});
     const fit = response.ok ? await response.json() : null;
-    return valid(fit) ? {...fit, url: `${GROUND_FIT_ROOT}/${place}/fit.png?v=${encodeURIComponent(fit.version)}`} : null;
+    return valid(fit) ? {...fit, place, url: `${GROUND_FIT_ROOT}/${place}/fit.png?v=${encodeURIComponent(fit.version)}`} : null;
   } catch {
     return null;
   }
 }
 
 const GLSL_PLACE = `
-vec2 groundFitUv(vec3 positionWC) {
-  vec3 d = positionWC - u_fitOrigin;
+vec2 groundFitUv(vec3 d) {
   vec2 uv = vec2(dot(d, u_fitEast), dot(d, u_fitNorth)) / (2.0 * u_fitHalf) + 0.5;
   return vec2(uv.x, mix(uv.y, 1.0 - uv.y, u_fitFlip));
 }
@@ -52,7 +51,7 @@ export function groundFitShader(C, fit, lift, {flip = 0} = {}) {
   const column = i => new C.Cartesian3(frame[i * 4], frame[i * 4 + 1], frame[i * 4 + 2]);
   const uniforms = {
     u_fit: {type: C.UniformType.SAMPLER_2D, value: new C.TextureUniform({url: fit.url})},
-    u_fitOrigin: {type: C.UniformType.VEC3, value: origin},
+    u_fitEye: {type: C.UniformType.VEC3, value: new C.Cartesian3()},
     u_fitEast: {type: C.UniformType.VEC3, value: column(0)},
     u_fitNorth: {type: C.UniformType.VEC3, value: column(1)},
     u_fitUp: {type: C.UniformType.VEC3, value: column(2)},
@@ -62,30 +61,53 @@ export function groundFitShader(C, fit, lift, {flip = 0} = {}) {
     u_fitLiftDelta: {type: C.UniformType.FLOAT, value: Number.isFinite(lift) ? fit.lift_m - lift : 0},
   };
   const {offset, step} = fit.shift, ground = fit.ground;
-  const vertexShaderText = `${GLSL_PLACE}
+  // The two old landscaping meshes either side of the garden sit 3 m above the
+  // field. Only adjust the plaza strip, leaving the surrounding buildings alone.
+  const plaza = fit.place === 'gwanghwamun_square' && fit.shift_buildings === false;
+  const paving = plaza ? `
+float pavingDrop(vec3 d) {
+  vec2 p = vec2(dot(d, u_fitEast), dot(d, u_fitNorth));
+  if (p.x < -42.0 || p.x > -6.0 || p.y < -110.0 || p.y > 60.0) return 0.0;
+  return 3.16 + 0.006 * p.y - u_fitLiftDelta;
+}
+` : '';
+  const vertexShaderText = `${GLSL_PLACE}${paving}
 void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
-  vec3 world = (czm_model * vec4(vsOutput.positionMC, 1.0)).xyz;
-  vec2 uv = groundFitUv(world);
+  vec3 eye = (czm_modelView * vec4(vsOutput.positionMC, 1.0)).xyz;
+  vec3 d = u_fitEye + czm_inverseViewRotation * eye;
+  ${plaza ? 'float shift = -pavingDrop(d);' : `
+  vec2 uv = groundFitUv(d);
   if (!groundFitInside(uv)) return;
   float shift = texture(u_fit, uv).r * ${(255 * step).toFixed(6)} - ${offset.toFixed(4)} + u_fitLiftDelta;
+  `}
   vsOutput.positionMC += (czm_inverseModel * vec4(u_fitUp * shift, 0.0)).xyz;
 }
 `;
   // Height above the ellipsoid near the place: along the origin's vertical, plus the fall of the tangent plane.
-  const fragmentText = `${GLSL_PLACE}
-bool groundFitHidden(vec3 positionWC) {
-  vec2 uv = groundFitUv(positionWC);
+  // ECEF coordinates lose decimetres between adjacent fragments. Subtract the
+  // origin once in double precision, then use interpolated eye-space metres.
+  const fragmentText = `${GLSL_PLACE}${paving}
+bool groundFitHidden(vec3 positionEC) {
+  vec3 d = u_fitEye + czm_inverseViewRotation * positionEC;
+  vec2 uv = groundFitUv(d);
   if (!groundFitInside(uv)) return false;
-  vec4 fit = texture(u_fit, uv);
+  ${plaza ? `// New granite beds replace only the old path in their footprint.
+  vec2 p = vec2(dot(d, u_fitEast), dot(d, u_fitNorth));
+  if (p.x >= -35.5 && p.x <= -8.25 && p.y >= -62.5 && p.y <= 26.5 && dot(d, u_fitUp) < 55.5) return true;` : ''}
+  vec4 fit = textureLod(u_fit, uv, 0.0);
   if (fit.g < 0.5) return false;
-  vec3 d = positionWC - u_fitOrigin;
   float up = dot(d, u_fitUp);
   float across = length(d - u_fitUp * up);
-  float height = up + across * across / 12742000.0;
+  float height = up + across * across / 12742000.0${plaza ? ' + pavingDrop(d)' : ''};
   return height > fit.b * ${(255 * ground.step).toFixed(6)} + ${ground.base.toFixed(4)} + ${fit.tree_above_m.toFixed(4)};
 }
 `;
   // A fit made only to hide the provider's trees (`shift_buildings: false`) leaves every building where the map puts it.
-  return {uniforms, vertexShaderText: fit.shift_buildings === false ? null : vertexShaderText, fragmentText,
-    hide: '    if (groundFitHidden(fsInput.attributes.positionWC)) discard;'};
+  const cameraOffset = new C.Cartesian3();
+  return {uniforms, vertexShaderText: fit.shift_buildings === false && !plaza ? null : vertexShaderText, fragmentText,
+    updateEye(shader, camera) {
+      C.Cartesian3.subtract(camera.positionWC, origin, cameraOffset);
+      shader.setUniform('u_fitEye', cameraOffset);
+    },
+    hide: '    if (groundFitHidden(fsInput.attributes.positionEC)) discard;'};
 }

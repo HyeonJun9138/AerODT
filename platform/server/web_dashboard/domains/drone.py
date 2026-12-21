@@ -139,11 +139,13 @@ def drone_router(root, workspace, *, flights_only=False, elevation_msl=None, han
         home = site["origin"]
         wind = request.get("wind", False)
         wind_velocity = wind_ned(wind)
-        # AAM practice is calm air, except an aircraft that names the wind profiles it flies in (the VoloCity).
+        # An older installed manual library may not support wind.
         profiles = model.get("wind_profiles") if model.get("aam_practice") else None
         wind_profile = wind.get("profile", "steady") if profiles and isinstance(wind, dict) else "steady"
-        if model.get("aam_practice") and (trial or (any(wind_velocity) and not profiles)):
-            raise ValueError("AAM 조종 연습은 무풍 비행장에서만 지원합니다.")
+        if model.get("aam_practice") and trial:
+            raise ValueError("조종 연습 기체에서는 도심 촬영 시험을 선택할 수 없습니다.")
+        if model.get("aam_practice") and any(wind_velocity) and not profiles:
+            raise ValueError("이 기체의 비행 모델을 업데이트한 후 바람을 설정하세요.")
         if profiles and wind_profile not in profiles:
             raise ValueError("바람 변화를 다시 선택하세요.")
         log = RunLogger(workspace, "civil_drone_flight", {
