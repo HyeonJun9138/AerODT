@@ -44,12 +44,32 @@ class RevalidatedStaticFiles(StaticFiles):
     revalidated on load: a heuristically cached importer next to a freshly edited
     dependency fails the whole boot. The ETag keeps a revalidation a 304."""
 
-    def __init__(self, *args, cache_bytes=0, **kwargs):
+    def __init__(self, *args, cache_bytes=0, mounted_directories=None, mounted_files=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.mounted_directories = tuple(
+            (os.path.join(os.path.normpath(prefix), ""), StaticFiles(directory=directory, check_dir=False))
+            for prefix, directory in (mounted_directories or {}).items()
+        )
+        self.mounted_files = {}
+        for public_path, source in (mounted_files or {}).items():
+            source = Path(source)
+            self.mounted_files[os.path.normpath(public_path)] = (
+                StaticFiles(directory=source.parent, check_dir=False), source.name,
+            )
         self.cache_bytes = cache_bytes
         self.cache = OrderedDict()
         self.preparing = {}
         self.bytes = 0
+
+    def lookup_path(self, path):
+        # Keep one cache budget and let StaticFiles enforce containment in each root.
+        if path in self.mounted_files:
+            files, filename = self.mounted_files[path]
+            return files.lookup_path(filename)
+        for prefix, files in self.mounted_directories:
+            if path.startswith(prefix):
+                return files.lookup_path(path[len(prefix):])
+        return super().lookup_path(path)
 
     @staticmethod
     def _read_resource(path, original):

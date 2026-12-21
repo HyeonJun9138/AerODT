@@ -1,15 +1,15 @@
 # Local environments and generated output
 .codeboarding/
-project_support/environment/
+data/workspace/environment/
 data/workspace/*
 !data/workspace/.gitkeep
 !data/workspace/logs/
 data/workspace/logs/*
 !data/workspace/logs/.gitkeep
-project_support/build/
+data/workspace/build/
 out/
-digital_twin/visualization/unreal/**/Binaries/
-digital_twin/visualization/unreal/**/Intermediate/
+visualization/unreal/**/Binaries/
+visualization/unreal/**/Intermediate/
 __pycache__/
 *.py[cod]
 *.log
@@ -28,7 +28,7 @@ project_support/reference/
 projectairsim_client.log
 
 # Unreal hosts and imported content are not part of the Cesium/Web distribution.
-digital_twin/visualization/unreal/
+visualization/unreal/
 
 # Local handoff/evaluation workspaces and archives are reproducible evidence, not source.
 project_support/*_work/
@@ -44,7 +44,7 @@ project_support/**/*.tar.gz
 
 # A service key dropped at the root by hand belongs in the credential store, never in the repository.
 /key.txt
-/user_application/configs/web_dashboard/credentials/
+/configs/web_dashboard/credentials/
 
 # Where deliveries are dropped by hand before anything reads them: model runs,
 # DEM tiles, archives. 763 MB at the time of writing. Whatever the twin actually

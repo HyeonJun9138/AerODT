@@ -1,6 +1,6 @@
 """Validate viewer test tracks, without publishing them into the World."""
 import math
-from digital_twin.contracts.live import TwinEntity
+from engine.contracts.live import TwinEntity
 from foundation.geodesy import from_ecef
 
 

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "module": "prediction",
+  "label": "Prediction",
+  "group": "judgement",
+  "thesis_block": "FPE / 궤적 예측",
+  "summary": "학습 궤적 예측과 주변 교통 위험 예측",
+  "requires": [
+    "aircraft_model",
+    "recording"
+  ],
+  "owns": [
+    "intelligence/prediction/uam",
+    "solutions/aam/integrated_operations/mission/replay_prediction.py",
+    "engine/simulation/uam_route_features.py",
+    "ai_pnp/uam_route_model.py"
+  ],
+  "must_not_import": [
+    "communication.web",
+    "user_application.apps"
+  ],
+  "status": "available"
+}

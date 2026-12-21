@@ -10,7 +10,7 @@ import math
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from digital_twin.simulation import decision_policy
+from engine.simulation import decision_policy
 
 
 def create_decision_router(store, *, on_change=None):

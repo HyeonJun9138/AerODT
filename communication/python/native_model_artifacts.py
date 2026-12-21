@@ -16,7 +16,7 @@ def artifact_path(kind, variant, root=None, *, weather=False):
     # explicit build directory stays authoritative, including for testing.
     bundles = ('vehicle_models/flight_weather_v1', 'vehicle_models', '') if weather else ('vehicle_models', '')
     folders = [Path(explicit)] if explicit else [
-        root / 'project_support/build/aerodt' / preset / 'bin' / suffix
+        root / 'data/workspace/build/aerodt' / preset / 'bin' / suffix
         for preset in ('windows-release', 'linux-release', 'windows-debug', 'linux-debug')
         for suffix in bundles]
     found = next((folder / name for folder in folders if (folder / name).is_file()), None)

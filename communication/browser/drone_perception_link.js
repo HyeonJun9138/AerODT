@@ -102,7 +102,7 @@ export class LinkMeter{
 export const CORRECTIONS_VERSION=2;
 export const REFRESH_S=2;
 const START_AFRESH=1,REMOVAL_BYTES=3;
-// The aircraft's intent (2026-12-12 evening): where its own forecast (user_application/drone_mission/
+// The aircraft's intent (2026-12-12 evening): where its own forecast (solutions/aam/flight_simulation/mission/
 // flight_forecast.py, its response model flown ahead under the command in hand, in the wind) puts it over the next
 // seconds, so that the operator's map draws the aircraft's path from what crosses the link like everything else.
 // Carried by a message (flag 2) when a newer forecast is in hand, at most every `intent_every_s`, as a block after

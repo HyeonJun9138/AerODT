@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "module": "observation_model",
+  "label": "Observation Model",
+  "group": "engine",
+  "thesis_block": "Simulation Models / Observation Model",
+  "summary": "센서, 관측 전달, 역할 입력",
+  "requires": [
+    "aircraft_model",
+    "mission_model",
+    "role_agent_fm"
+  ],
+  "owns": [
+    "engine/simulation/physical_sensors.py",
+    "engine/simulation/physical_sensor_bias.py",
+    "engine/simulation/manual_altitude.py",
+    "solutions/aam/integrated_operations/mission/scenario_observation.py",
+    "solutions/aam/integrated_operations/mission/ground_crew.py",
+    "models/packages/uam_known_bias",
+    "models/packages/physical_uam_sensors",
+    "models/packages/uam_sensor_alignment"
+  ],
+  "must_not_import": [
+    "ai_pnp",
+    "ai_eng",
+    "communication.web"
+  ],
+  "status": "available"
+}

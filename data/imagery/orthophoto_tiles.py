@@ -1,6 +1,6 @@
 """Read-only access to an orthophoto tile package (MBTiles 1.3, WebP, Web Mercator XYZ).
 
-ADR 20261119_orthophoto_imagery. The package is made by project_support/tools/import_orthophoto.py
+ADR 20261119_orthophoto_imagery. The package is made by tools/import_orthophoto.py
 from downloaded orthophoto sheets; this only reads it. Tiles are stored with TMS rows, as the
 MBTiles format says, and asked for here with XYZ rows, as the map asks for them.
 """

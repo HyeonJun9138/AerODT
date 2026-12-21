@@ -5,9 +5,9 @@ from pathlib import Path
 from fastapi import APIRouter,WebSocket,WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 from communication.python.manual_runtime import ManualRuntime
-from user_application.uam_mission.manual_flight import ManualFlight
-from user_application.uam_mission.manual_surfaces import departure_surface
-from user_application.uam_mission import twin_custody
+from solutions.aam.integrated_operations.mission.manual_flight import ManualFlight
+from solutions.aam.integrated_operations.mission.manual_surfaces import departure_surface
+from solutions.aam.integrated_operations.mission import twin_custody
 from foundation.steady_clock import steady_seconds
 
 # How long one read waits before the pilot is treated as quiet, and how long a

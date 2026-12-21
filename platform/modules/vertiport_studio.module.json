@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "module": "vertiport_studio",
+  "label": "VertiSim",
+  "group": "judgement",
+  "thesis_block": "Evaluation / 버티포트 설계",
+  "summary": "손으로 그린 버티포트 배치, 가득 채워 돌린 처리량과 시설 사용료. 연구 파일은 recording의 data/simulation에 둔다",
+  "requires": [
+    "environment_model",
+    "recording",
+    "shell",
+    "visualization"
+  ],
+  "owns": [
+    "models/vertiport_design.py",
+    "engine/simulation/vertiport_capacity.py",
+    "models/terminal_design.py",
+    "engine/simulation/terminal_flow.py",
+    "tests/web_live/test_vertiport_terminal.py",
+    "tests/web_live/test_vertiport_presets.py",
+    "tests/web_live/browser/vertiport_presets.test.mjs",
+    "tests/visual_assets/test_terminal_furniture.py",
+    "models/visual_assets/procedural/terminal_furniture",
+    "solutions/aam/integrated_operations/mission/vertiport_studio.py",
+    "communication/web/domains/uam/vertiport_studio_routes.py",
+    "solutions/aam/integrated_operations/ui/vertiport_studio",
+    "models/visual_assets/aircraft/civilian/projectairsim_airtaxi/model.glb",
+    "models/visual_assets/aircraft/civilian/projectairsim_airtaxi/entry_cabin_model.glb",
+    "models/visual_assets/aircraft/civilian/nasa_lift_cruise/attribution.txt",
+    "models/visual_assets/aircraft/civilian/nasa_lift_cruise/model.glb",
+    "tools/visual_assets/render_vertisim_aircraft.cjs"
+  ],
+  "must_not_import": [
+    "engine.simulation.scenario_engine",
+    "engine.runtime",
+    "user_application.apps"
+  ],
+  "status": "available"
+}

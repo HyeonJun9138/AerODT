@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "module": "isdc_concept",
+  "label": "ISDC Concept Sheet",
+  "group": "presentation",
+  "thesis_block": "SDC 디지털 트윈 / 개념 자료",
+  "summary": "ISDC 위성 노드 구조, DT, 운용 시나리오 자료를 연구 화면에서 연다",
+  "requires": [
+    "shell"
+  ],
+  "owns": [
+    "solutions/satellite/verification/ui/isdc_concept",
+    "tests/web_live/browser/isdc_concept_sheet.test.mjs"
+  ],
+  "must_not_import": [],
+  "status": "available"
+}

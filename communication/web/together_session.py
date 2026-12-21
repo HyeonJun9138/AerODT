@@ -1,4 +1,4 @@
-"""The room socket of 동시 접속 비행 (user_application/vehicle_twin/together.py).
+"""The room socket of 동시 접속 비행 (solutions/aam/aircraft_analysis/vehicle_twin/together.py).
 
 A pilot's seat lasts as long as this socket. The browser sends `join` once (nickname, aircraft), is answered with its
 seat and the gate it starts from, then sends its drawn aircraft's pose (`pose`) and is sent the others' (`peers`)

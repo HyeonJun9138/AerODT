@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "module": "sdc_simulation_models",
+  "label": "SDC Simulation Models",
+  "group": "engine",
+  "thesis_block": "SDC 디지털 트윈 / 시뮬레이션 모델, 실행 구성",
+  "summary": "위성·통신·임무 실행·자원·관측 모델과 운용 기능이 앉는 자리, 다른 팀의 모델이 오기 전까지 쓰는 기준 모사, 그리고 실행 구성의 형식과 검사",
+  "requires": [],
+  "owns": [
+    "engine/contracts/sdc.py",
+    "solutions/satellite/mission_simulation/__init__.py",
+    "solutions/satellite/mission_simulation/orbit.py",
+    "solutions/satellite/mission_simulation/standin_models.py",
+    "solutions/satellite/mission_simulation/standin_functions.py",
+    "solutions/satellite/mission_simulation/configuration.py"
+  ],
+  "must_not_import": [
+    "engine.runtime",
+    "communication",
+    "user_application",
+    "data"
+  ],
+  "status": "available"
+}

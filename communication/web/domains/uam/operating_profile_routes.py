@@ -7,7 +7,7 @@ different days on the same map.
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from digital_twin.model_library import uam_operating_profile
+from models import uam_operating_profile
 
 
 def create_operating_profile_router(settings):

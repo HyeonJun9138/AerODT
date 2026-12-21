@@ -14,7 +14,7 @@ class OperatingProfileSettings:
         self._path = Path(path)
 
     def read(self):
-        from digital_twin.model_library import uam_operating_profile
+        from models import uam_operating_profile
         try:
             content = json.loads(self._path.read_text(encoding="utf-8"))
             return uam_operating_profile.validate(content)
@@ -22,7 +22,7 @@ class OperatingProfileSettings:
             return uam_operating_profile.defaults()
 
     def write(self, profile):
-        from digital_twin.model_library import uam_operating_profile
+        from models import uam_operating_profile
         settled = uam_operating_profile.validate(profile, base=self.read())
         self._path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._path.with_suffix(".tmp")
@@ -31,5 +31,5 @@ class OperatingProfileSettings:
         return settled
 
     def reset(self):
-        from digital_twin.model_library import uam_operating_profile
+        from models import uam_operating_profile
         return self.write(uam_operating_profile.defaults())

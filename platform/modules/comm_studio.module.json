@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "module": "comm_studio",
+  "label": "CommSim",
+  "group": "judgement",
+  "thesis_block": "Evaluation / 통신·감시 설비 배치",
+  "summary": "실제 지형과 건물 자료를 이용한 고도별 지상국 배치 연구",
+  "requires": ["recording", "shell", "visualization"],
+  "owns": [
+    "data/terrain/radio_area.py",
+    "data/terrain/radio_local_sources.py",
+    "communication/external/geospatial",
+    "models/radio_presets.py",
+    "engine/simulation/radio_coverage.py",
+    "engine/simulation/facade_reflection.py",
+    "communication/web/domains/uam/comm_studio_routes.py",
+    "solutions/aam/integrated_operations/mission/comm_studio.py",
+    "platform/server/web_dashboard/comm_map_assets.py",
+    "solutions/aam/integrated_operations/mission/comm_geography.py",
+    "solutions/aam/integrated_operations/mission/radio_area_import.py",
+    "solutions/aam/integrated_operations/ui/planning/geography/korea_cities_20260701.json",
+    "solutions/aam/integrated_operations/ui/comm_studio",
+    "tools/import_radio_area.py"
+  ],
+  "must_not_import": ["engine.runtime", "engine.simulation.scenario_engine", "user_application.apps"],
+  "status": "available"
+}

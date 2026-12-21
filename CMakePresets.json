@@ -6,7 +6,7 @@
       "name": "windows-debug",
       "displayName": "AeroDT Windows Debug",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/project_support/build/aerodt/windows-debug",
+      "binaryDir": "${sourceDir}/data/workspace/build/aerodt/windows-debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "AERODT_BUILD_TESTS": "ON"
@@ -16,7 +16,7 @@
       "name": "windows-release",
       "displayName": "AeroDT Windows Release",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/project_support/build/aerodt/windows-release",
+      "binaryDir": "${sourceDir}/data/workspace/build/aerodt/windows-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "AERODT_BUILD_TESTS": "ON"

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "module": "psu_lab",
+  "label": "PSU 규칙 검증",
+  "group": "roles",
+  "thesis_block": "Role Agents / PSU 규칙 검증",
+  "summary": "PSU 판단을 상황별 규칙으로 쓰고, 충돌마다 그 규칙이 답하는 하루 질점 교통으로 영향을 본다. 연구 파일은 recording의 data/simulation에 둔다",
+  "requires": [
+    "environment_model",
+    "recording",
+    "role_agent_fm",
+    "role_seat",
+    "route_studio",
+    "shell",
+    "vertiport_studio"
+  ],
+  "owns": [
+    "engine/simulation/managed_traffic.py",
+    "solutions/aam/integrated_operations/stakeholders",
+    "solutions/aam/integrated_operations/mission/psu_lab.py",
+    "solutions/aam/integrated_operations/mission/psu_rule_cards.py",
+    "communication/web/domains/uam/psu_lab_routes.py",
+    "solutions/aam/integrated_operations/ui/psu_lab"
+  ],
+  "must_not_import": [
+    "engine.simulation.scenario_engine",
+    "engine.runtime",
+    "user_application.apps"
+  ],
+  "status": "available"
+}

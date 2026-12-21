@@ -7,7 +7,7 @@ for — travels in the request the panel builds.
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from digital_twin.model_library import demand_profile, demand_ratios, schedule_planning
+from models import demand_profile, demand_ratios, schedule_planning
 
 
 def create_demand_router(vertiports):

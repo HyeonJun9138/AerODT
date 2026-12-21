@@ -1,5 +1,5 @@
-"""Compatibility alias for ``ai_pnp.domains.uam.uam_prediction``."""
+"""Compatibility alias for ``intelligence.prediction.uam.uam_prediction``."""
 from importlib import import_module as _import_module
 import sys as _sys
-_implementation = _import_module("ai_pnp.domains.uam.uam_prediction")
+_implementation = _import_module("intelligence.prediction.uam.uam_prediction")
 _sys.modules[__name__] = _implementation

@@ -1,0 +1,439 @@
+{
+  "schema_version": 1,
+  "generator": "tools/visual_assets/build_terminal_furniture.py (aerodt_terminal_furniture_20261123_r1)",
+  "purpose": "visual_only",
+  "conventions": {
+    "units": "metres",
+    "up": "+Y",
+    "front": "+Z (the customer side)",
+    "origin": "middle of the footprint, on the floor (y = 0)",
+    "footprint_m": "[width along x, depth along z]",
+    "points": "[x, z] on the floor in the model's own metres",
+    "heading_deg": "0 faces +Z, 90 faces +X",
+    "queue_dir": "unit [x, z] from the service point along which a queue forms",
+    "pass_dir": "the way people walk through (doors, screening)"
+  },
+  "materials": {
+    "finish": "opaque PBR: vertex colour with baked occlusion; a 32x16 finish texture gives roughness/metalness and the emissive colour of lit signs and screens",
+    "glass": "alphaMode BLEND, double sided"
+  },
+  "kinds": {
+    "entrance": {
+      "file": "entrance.glb",
+      "sha256": "47e1d1d0a14fc8621900a3cb1d08291dc70f8257f463018d3ddcafb26fd1a0ec",
+      "bytes": 92336,
+      "triangles": 1190,
+      "footprint_m": [
+        4.0,
+        0.6
+      ],
+      "height_m": 3.0,
+      "service_m": [
+        0.0,
+        0.45
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": null,
+      "pass_dir": [
+        0.0,
+        -1.0
+      ]
+    },
+    "exit": {
+      "file": "exit.glb",
+      "sha256": "96776f5d6dce729b867dd5fa3a0e9b5fe1a027d2913d23704ebc66c8de7780e8",
+      "bytes": 95472,
+      "triangles": 1227,
+      "footprint_m": [
+        3.0,
+        0.6
+      ],
+      "height_m": 3.0,
+      "service_m": [
+        0.0,
+        0.45
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": null,
+      "pass_dir": [
+        0.0,
+        -1.0
+      ]
+    },
+    "kiosk": {
+      "file": "kiosk.glb",
+      "sha256": "60952d0c4f3f482c4513d11da8e2a3190d789ad688e6197d71e7800f3340928c",
+      "bytes": 42736,
+      "triangles": 474,
+      "footprint_m": [
+        0.6,
+        0.55
+      ],
+      "height_m": 1.601,
+      "service_m": [
+        0.0,
+        0.6
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": null
+    },
+    "id_check": {
+      "file": "id_check.glb",
+      "sha256": "96e317ac0aa9f4a50c80c78cff410c110d75c9c3105abcbfa518288e8e9ae816",
+      "bytes": 83324,
+      "triangles": 1296,
+      "footprint_m": [
+        1.605,
+        0.897
+      ],
+      "height_m": 1.153,
+      "service_m": [
+        -0.428,
+        0.747
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": [
+        -0.428,
+        -0.273
+      ],
+      "lane_m": [
+        0.392,
+        0.597
+      ]
+    },
+    "security_lane": {
+      "file": "security_lane.glb",
+      "sha256": "f340a38633fdb2777ec267e8186aa896ca890a8db2ec0f1c1641ee420b99c417",
+      "bytes": 163256,
+      "triangles": 2290,
+      "footprint_m": [
+        1.535,
+        4.2
+      ],
+      "height_m": 2.2,
+      "service_m": [
+        0.353,
+        0.5
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": [
+        -1.002,
+        -0.25
+      ],
+      "pass_dir": [
+        0.0,
+        -1.0
+      ]
+    },
+    "cafe_counter": {
+      "file": "cafe_counter.glb",
+      "sha256": "565e1ddf86bf0c75967c8b568022a8a0f3ca50a29a4d309517b59d80e06cca78",
+      "bytes": 165128,
+      "triangles": 2414,
+      "footprint_m": [
+        3.2,
+        0.94
+      ],
+      "height_m": 2.4,
+      "service_m": [
+        1.3,
+        0.82
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": [
+        1.3,
+        -0.48
+      ]
+    },
+    "table_set": {
+      "file": "table_set.glb",
+      "sha256": "74ba121732c7b433875819eeafb5f70e8cda1e979c179b1b55ae9681a4933135",
+      "bytes": 78004,
+      "triangles": 1164,
+      "footprint_m": [
+        1.606,
+        1.404
+      ],
+      "height_m": 0.802,
+      "service_m": null,
+      "queue_dir": null,
+      "seats_m": [
+        [
+          0.0,
+          0.481,
+          180.0
+        ],
+        [
+          0.52,
+          -0.419,
+          300.0
+        ],
+        [
+          -0.52,
+          -0.419,
+          60.0
+        ]
+      ],
+      "staff_m": null,
+      "seat_height_m": 0.47
+    },
+    "shop": {
+      "file": "shop.glb",
+      "sha256": "05fe0b6794f73e964c8090c0b6c65f41c53bec5c1141134d5f85a2ab1fda55f7",
+      "bytes": 289260,
+      "triangles": 3780,
+      "footprint_m": [
+        4.006,
+        3.003
+      ],
+      "height_m": 2.6,
+      "service_m": [
+        0.75,
+        0.598
+      ],
+      "queue_dir": [
+        0.0,
+        -1.0
+      ],
+      "seats_m": [],
+      "staff_m": [
+        1.72,
+        0.598
+      ]
+    },
+    "restroom": {
+      "file": "restroom.glb",
+      "sha256": "666fcc79794ce6a71e088a8d7c59f7b91ef583f8dc2a01ac3d493f20aabdb406",
+      "bytes": 108952,
+      "triangles": 1722,
+      "footprint_m": [
+        5.014,
+        4.017
+      ],
+      "height_m": 2.8,
+      "service_m": [
+        0.0,
+        2.298
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": null,
+      "doors_m": [
+        [
+          -1.3,
+          2.198
+        ],
+        [
+          1.3,
+          2.198
+        ]
+      ]
+    },
+    "lounge_seats": {
+      "file": "lounge_seats.glb",
+      "sha256": "4ccb3472ed554f0fa464ad98b38e0e1d2566fae01b8b1a31179a57b414036826",
+      "bytes": 119252,
+      "triangles": 2036,
+      "footprint_m": [
+        3.155,
+        0.66
+      ],
+      "height_m": 0.829,
+      "service_m": null,
+      "queue_dir": null,
+      "seats_m": [
+        [
+          -1.24,
+          0.09,
+          0.0
+        ],
+        [
+          -0.62,
+          0.09,
+          0.0
+        ],
+        [
+          0.0,
+          0.09,
+          0.0
+        ],
+        [
+          0.62,
+          0.09,
+          0.0
+        ],
+        [
+          1.24,
+          0.09,
+          0.0
+        ]
+      ],
+      "staff_m": null,
+      "seat_height_m": 0.46
+    },
+    "sofa": {
+      "file": "sofa.glb",
+      "sha256": "f1d9cf7ff8a0d87741c6a1c894114e9b0049e3a746333a076fad08910245f0f7",
+      "bytes": 64340,
+      "triangles": 1488,
+      "footprint_m": [
+        2.2,
+        0.86
+      ],
+      "height_m": 0.812,
+      "service_m": null,
+      "queue_dir": null,
+      "seats_m": [
+        [
+          -0.6,
+          0.1,
+          0.0
+        ],
+        [
+          0.0,
+          0.1,
+          0.0
+        ],
+        [
+          0.6,
+          0.1,
+          0.0
+        ]
+      ],
+      "staff_m": null,
+      "seat_height_m": 0.47
+    },
+    "gate": {
+      "file": "gate.glb",
+      "sha256": "ab68fb76ad220392efad67cf41c644424854ef7e02799f87b711eb9c9a944c0c",
+      "bytes": 117712,
+      "triangles": 1555,
+      "footprint_m": [
+        3.0,
+        1.09
+      ],
+      "height_m": 2.8,
+      "service_m": [
+        -0.3,
+        0.605
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": [
+        -1.1,
+        -0.215
+      ],
+      "portal_m": [
+        0.55,
+        -0.195
+      ]
+    },
+    "info_board": {
+      "file": "info_board.glb",
+      "sha256": "378191a61a2f66c4cce7d03b3123ba0d6346903a4db8d0ca33a3aaeebe6bc4b9",
+      "bytes": 59900,
+      "triangles": 846,
+      "footprint_m": [
+        2.4,
+        0.4
+      ],
+      "height_m": 2.2,
+      "service_m": [
+        0.0,
+        1.2
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": null
+    },
+    "queue_post": {
+      "file": "queue_post.glb",
+      "sha256": "c29c989b552d6dbcdcee46ffa840f7ed84ac13ac21f6bf49e12792df814106f6",
+      "bytes": 29844,
+      "triangles": 500,
+      "footprint_m": [
+        0.35,
+        0.35
+      ],
+      "height_m": 1.0,
+      "service_m": null,
+      "queue_dir": null,
+      "seats_m": [],
+      "staff_m": null,
+      "belt_end_m": [
+        0.175,
+        0.0
+      ],
+      "belt_height_m": 0.958
+    },
+    "plant": {
+      "file": "plant.glb",
+      "sha256": "cd6efc8a5d056ece16322a9d735cce2d667792d9b13cb5479c27f42827a1cd3e",
+      "bytes": 179492,
+      "triangles": 3758,
+      "footprint_m": [
+        0.824,
+        0.722
+      ],
+      "height_m": 1.294,
+      "service_m": null,
+      "queue_dir": null,
+      "seats_m": [],
+      "staff_m": null
+    },
+    "bin": {
+      "file": "bin.glb",
+      "sha256": "7bf1f29cb2167c5adbd424af4628d84634786241dcf6461362a429941ab03221",
+      "bytes": 22656,
+      "triangles": 320,
+      "footprint_m": [
+        0.5,
+        0.405
+      ],
+      "height_m": 0.9,
+      "service_m": [
+        0.0,
+        0.498
+      ],
+      "queue_dir": [
+        0.0,
+        1.0
+      ],
+      "seats_m": [],
+      "staff_m": null
+    }
+  }
+}

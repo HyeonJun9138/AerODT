@@ -13,7 +13,7 @@ from communication.python.drone_runtime import (
 
 
 _ROOT = Path(__file__).resolve().parents[2]
-_PROFILE = _ROOT / "digital_twin/model_library/packages/vehicles/air/civil_fixed_wing/1.0.0/profiles.json"
+_PROFILE = _ROOT / "models/packages/vehicles/air/civil_fixed_wing/1.0.0/profiles.json"
 _PHASES = ("parked", "ground_roll", "airborne", "landing_roll")
 _INSTRUMENTS = (("imu", _Imu), ("gps", _Gps), ("barometer", _Barometer),
                 ("magnetometer", _Magnetometer), ("rangefinder", _Rangefinder))
@@ -50,7 +50,7 @@ def _library_path():
         name = "libaerodt_drone_conventional_runtime.dylib"
     else:
         name = "libaerodt_drone_conventional_runtime.so"
-    builds = _ROOT / "project_support/build"
+    builds = _ROOT / "data/workspace/build"
     release = "aerodt/windows-release" if os.name == "nt" else "aerodt/linux-release"
     directories = (release, "drone_kp2_runway", "drone_conventional", "drone_sim")
     paths = [builds / directory / "bin" / name for directory in directories]

@@ -1,8 +1,0 @@
-{
-  "package_id": "mumt_uav",
-  "version": "1.0.0",
-  "format": "python_json_profile",
-  "files": ["uav_dynamics_profile.json", "uav_pid_db.json"],
-  "source": "DSS_KU modules/sim/runtime/controllers (v1.7.69)",
-  "notes": "MUMT UAV (aircraft 4-6) point-mass dynamics fitted to the 2026-08-11 Sacheon flight log, and waypoint-guidance gains by playback time scale; read by digital_twin/simulation/mumt/parameters.py."
-}

@@ -1,0 +1,77 @@
+[
+  {
+    "previous": "/static/library/model_gallery/cinema_export.js",
+    "current": "/solutions/cinema/export/cinema_export.js",
+    "file": true
+  },
+  {
+    "previous": "/static/domains/satellite/sdc/orbit_design",
+    "current": "/solutions/satellite/orbit_design/ui",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/flight_lab/design_view.js",
+    "current": "/solutions/aam/aircraft_design/ui/design_view.js",
+    "file": true
+  },
+  {
+    "previous": "/static/domains/flight_lab/designer.js",
+    "current": "/solutions/aam/aircraft_design/ui/designer.js",
+    "file": true
+  },
+  {
+    "previous": "/static/domains/flight_lab/drafting.js",
+    "current": "/solutions/aam/aircraft_design/ui/drafting.js",
+    "file": true
+  },
+  {
+    "previous": "/static/domains/satellite/isdc_concept",
+    "current": "/solutions/satellite/verification/ui/isdc_concept",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/flight_lab/plan.svg",
+    "current": "/solutions/aam/aircraft_design/ui/plan.svg",
+    "file": true
+  },
+  {
+    "previous": "/static/domains/uam/vehicle_vdt",
+    "current": "/solutions/aam/aircraft_analysis/ui/vehicle_vdt",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/satellite/sdc",
+    "current": "/solutions/satellite/verification/ui/sdc",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/satellite/odt",
+    "current": "/solutions/satellite/verification/ui/odt",
+    "file": false
+  },
+  {
+    "previous": "/static/library/model_gallery",
+    "current": "/solutions/cinema/studio/ui",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/flight_lab",
+    "current": "/solutions/aam/aircraft_analysis/ui",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/drone",
+    "current": "/solutions/aam/flight_simulation/ui",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/uam",
+    "current": "/solutions/aam/integrated_operations/ui",
+    "file": false
+  },
+  {
+    "previous": "/static/domains/satellite",
+    "current": "/solutions/satellite/operations/ui",
+    "file": false
+  }
+]

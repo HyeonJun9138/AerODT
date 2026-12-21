@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "module": "role_agent_vp",
+  "label": "VP 버티포트",
+  "group": "roles",
+  "thesis_block": "Role Agents / VP",
+  "summary": "Stand 배정, 지상 경로, 자원 보고",
+  "requires": [
+    "aircraft_model",
+    "environment_model"
+  ],
+  "owns": [
+    "solutions/aam/integrated_operations/mission/ground_control.py",
+    "solutions/aam/integrated_operations/mission/vertiport_operator.py"
+  ],
+  "must_not_import": [
+    "communication.web",
+    "user_application.apps",
+    "engine.simulation.scenario_engine"
+  ],
+  "status": "available"
+}

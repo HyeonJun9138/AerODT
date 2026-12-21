@@ -19,7 +19,7 @@ class _PitchRotor(ctypes.Structure):
 
 @lru_cache(maxsize=1)
 def _library():
-    root = Path(__file__).resolve().parents[2] / "project_support/build"
+    root = Path(__file__).resolve().parents[2] / "data/workspace/build"
     preset = "windows-release" if os.name == "nt" else "linux-release"
     name = (
         "aerodt_vdt_control.dll"

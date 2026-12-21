@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VertiportFacilityDetail} from '../../../visualization/web/vertiport_facility_detail.js';
+
+const point = x => ({x,y:0,z:0});
+class Event {
+  constructor() {this.listeners=new Set();}
+  addEventListener(fn) {this.listeners.add(fn);return ()=>this.listeners.delete(fn);}
+  raise() {for(const fn of [...this.listeners])fn();}
+}
+const C={
+  Cartesian3:{distance:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)},
+  Matrix4:{fromTranslationQuaternionRotationScale:(position,orientation,scale)=>({position,orientation,scale})},
+  DistanceDisplayCondition:class {constructor(near,far){Object.assign(this,{near,far});}},
+  Color:{fromCssColorString:()=>({withAlpha:alpha=>({alpha})})},
+};
+function fixture() {
+  const models=[],attached=[];
+  const scene={primitives:{add(model){attached.push(model);return model;},remove(model){const i=attached.indexOf(model);if(i<0)return false;attached.splice(i,1);model.destroy();return true;}},requestRender(){}};
+  const loadModel=async descriptor=>{const model={id:descriptor.id,ready:false,texturesReady:false,show:true,readyEvent:new Event(),texturesReadyEvent:new Event(),errorEvent:new Event(),destroyed:false,destroy(){this.destroyed=true;},isDestroyed(){return this.destroyed;}};models.push(model);return model;};
+  const detail=new VertiportFacilityDetail(C,scene,{loadModel});
+  const descriptor=(id,x)=>({id:`vertiport:VP001:charger:${id}`,kind:'charger',position:point(x),orientation:{heading:0},size:[2,2,3],fade:1,fallback:{show:true}});
+  return {detail,models,attached,descriptor};
+}
+const flush=async()=>{await Promise.resolve();await Promise.resolve();};
+
+test('cold decks cost one bound check and a lens can still wake their nearest facility',async()=>{
+  const {detail,models,descriptor}=fixture();
+  const ds=Array.from({length:32},(_,i)=>descriptor(String(i),12000+i));
+  detail.setPort('VP001',ds);
+  detail.tick({cameraPosition:point(0),now:1,frame:1});
+  let checks=0;const original=detail.distance.bind(detail);
+  detail.distance=(...args)=>{checks++;return original(...args);};
+  detail.tick({cameraPosition:point(0),now:2,frame:2});
+  assert.equal(checks,1);assert.equal(models.length,0);
+  detail.noteLens(point(12031),3);detail.tick({cameraPosition:point(0),now:3,frame:3});await flush();
+  assert.equal(models[0].id,ds[31].id);
+  detail.tick({cameraPosition:point(0),now:4,frame:4});await flush();
+  detail.tick({cameraPosition:point(0),now:22000,frame:5});
+  assert.ok(models.every(m=>m.destroyed));detail.clearPort('VP001');assert.equal(detail.ports.size,0);
+});
+
+test('only near 3D candidates begin, at most one per main frame, and ready models replace their own fallback',async()=>{
+  const {detail,models,descriptor}=fixture();
+  const near=[descriptor('C1',500),descriptor('C2',600),descriptor('C3',700)],far=descriptor('C4',4000);
+  detail.setPort('VP001',[...near,far]);
+  detail.tick({cameraPosition:point(0),now:0,frame:1});await flush();
+  assert.equal(models.length,1);
+  detail.tick({cameraPosition:point(0),now:1,frame:1});await flush();
+  assert.equal(models.length,1,'same rendered frame cannot start a second GLB');
+  assert.equal(detail.pendingVisible,3,'far port is not required, queued visible models are');
+  detail.tick({cameraPosition:point(0),now:2,frame:2});await flush();
+  assert.equal(models.length,2);
+  assert.equal(far.fallback.show,true);
+  assert.equal(near[0].fallback.show,true,'a returned GLB is not GPU ready yet');
+  models[0].ready=true;models[0].texturesReady=true;models[0].readyEvent.raise();models[0].texturesReadyEvent.raise();
+  detail.tick({cameraPosition:point(0),now:3,frame:3});
+  assert.equal(near[0].fallback.show,false);
+  assert.equal(near[1].fallback.show,true);
+  assert.equal(detail.pendingVisible,2);
+  detail.setVisible(false);assert.equal(detail.pendingVisible,0);
+});
+
+test('lens contributes candidates without starting a GLB inside the lens render',async()=>{
+  const {detail,models,descriptor}=fixture();
+  detail.setPort('VP001',[descriptor('C1',5000)]);
+  detail.noteLens(point(5100),10);
+  assert.equal(models.length,0);
+  detail.tick({cameraPosition:point(0),now:11,frame:1});await flush();
+  assert.equal(models.length,1);
+});
+
+test('simultaneous async completions attach no more than one primitive per main frame',async()=>{
+  const {detail,attached,descriptor}=fixture();
+  const resolves=[];
+  detail.loadModel=()=>new Promise(resolve=>resolves.push(resolve));
+  detail.setPort('VP001',[descriptor('C1',500),descriptor('C2',600)]);
+  detail.tick({cameraPosition:point(0),now:0,frame:1});
+  detail.tick({cameraPosition:point(0),now:1,frame:2});
+  resolves[0]({ready:false,show:false,destroy(){}});
+  resolves[1]({ready:false,show:false,destroy(){}});
+  await flush();
+  assert.equal(attached.length,0,'load completion must not mutate the scene between frames');
+  detail.tick({cameraPosition:point(0),now:2,frame:3});
+  assert.equal(attached.length,1);
+  detail.tick({cameraPosition:point(0),now:3,frame:3});
+  assert.equal(attached.length,1);
+  detail.tick({cameraPosition:point(0),now:4,frame:4});
+  assert.equal(attached.length,2);
+});
+
+test('an already-ready returned model does not hide the fallback before a map render opportunity',async()=>{
+  const {detail,descriptor}=fixture();
+  const d=descriptor('C1',500);
+  detail.loadModel=async()=>({id:d.id,ready:true,show:false,destroy(){},isDestroyed(){return false;}});
+  detail.setPort('VP001',[d]);detail.tick({cameraPosition:point(0),now:0,frame:1});await flush();
+  assert.equal(d.fallback.show,true,'fromGltfAsync returning does not prove a rendered pixel');
+  detail.tick({cameraPosition:point(0),now:1,frame:2});
+  assert.equal(d.fallback.show,true,'the attachment frame still shows the stand-in');
+  detail.tick({cameraPosition:point(0),now:2,frame:3});
+  assert.equal(d.fallback.show,false);
+  detail.setLifeDistance(120);
+  detail.tick({cameraPosition:point(0),now:3,frame:4});
+  assert.equal(d.fallback.show,true,'retained, culled model must not leave an empty stand');
+  detail.tick({cameraPosition:point(490),now:4,frame:5});
+  assert.equal(d.fallback.show,false,'the retained model resumes on approach');
+});
+
+test('changed placement discards stale async completion and keeps the new fallback',async()=>{
+  const {detail,attached,descriptor}=fixture();
+  let resolve;detail.loadModel=()=>new Promise(done=>{resolve=done;});
+  const old=descriptor('C1',500),fresh=descriptor('C1',700);
+  detail.setPort('VP001',[old]);detail.tick({cameraPosition:point(0),now:0,frame:1});
+  detail.setPort('VP001',[fresh]);
+  const stale={destroyed:false,destroy(){this.destroyed=true;}};resolve(stale);await flush();
+  assert.equal(stale.destroyed,true);
+  assert.equal(attached.length,0);
+  assert.equal(fresh.fallback.show,true);
+});
+
+test('distance setting, visibility, removal and error keep fallback without endless retries',async()=>{
+  const {detail,models,attached,descriptor}=fixture();
+  const near=descriptor('C1',1500);
+  detail.setPort('VP001',[near]);detail.setDetailDistance(1000);
+  detail.tick({cameraPosition:point(0),now:0,frame:1});await flush();assert.equal(models.length,0);
+  detail.setDetailDistance(3000);detail.tick({cameraPosition:point(0),now:1,frame:2});await flush();
+  assert.equal(models.length,1);models[0].errorEvent.raise(new Error('unavailable'));
+  detail.tick({cameraPosition:point(0),now:2,frame:3});assert.equal(near.fallback.show,true);
+  detail.tick({cameraPosition:point(0),now:3,frame:4});await flush();assert.equal(models.length,1);
+  detail.setVisible(false);assert.equal(near.fallback.show,false);
+  detail.setVisible(true);assert.equal(near.fallback.show,true);
+  detail.clearPort('VP001');assert.equal(attached.length,0);
+  detail.destroy();
+});
+
+test('a style-only rebuild retains the ready model, rebinds its new fallback, and a retreat evicts it only after grace',async()=>{
+  const {detail,models,attached,descriptor}=fixture();
+  let clock=0;detail.now=()=>clock;
+  const first=descriptor('C1',500);
+  detail.setPort('VP001',[first]);detail.tick({cameraPosition:point(0),now:clock,frame:1});await flush();
+  models[0].ready=true;models[0].texturesReady=true;
+  detail.tick({cameraPosition:point(0),now:++clock,frame:2});
+  detail.tick({cameraPosition:point(0),now:++clock,frame:3});
+  assert.equal(first.fallback.show,false);
+  const styled=descriptor('C1',500);styled.fade=.3;
+  detail.setPort('VP001',[styled]);
+  assert.equal(attached.length,1);
+  assert.equal(detail.records.get(styled.id).model,models[0]);
+  assert.equal(styled.fallback.show,false,'the rebuilt entity must not flash over its resident GLB');
+  assert.equal(models[0].color.alpha,.3);
+  detail.tick({cameraPosition:point(6000),now:clock+19000,frame:3});
+  assert.equal(attached.length,1,'a distant model stays resident briefly to avoid reloading during camera movement');
+  assert.equal(models[0].destroyed,false);
+  detail.tick({cameraPosition:point(6000),now:clock+21000,frame:4});
+  assert.equal(attached.length,0);
+  assert.equal(styled.fallback.show,true,'the stand-in is ready before re-entry');
+  detail.tick({cameraPosition:point(0),now:clock+21001,frame:5});await flush();
+  assert.equal(models.length,2,'a later approach can load it again');
+});
+
+test('charger, shelter and lounge preserve the given footprint, deck and up axis at every distance',async()=>{
+ const engine={...C,Axis:{X:'x',Y:'y'},Cartesian3:class {constructor(...xyz){this.xyz=xyz;}},
+   Model:{fromGltfAsync:async options=>options}};
+ const renderer=new VertiportFacilityDetail(engine,{});
+ const position={x:120,y:37,z:32},orientation={x:0,y:0,z:0,w:1};
+ for(const kind of ['charger','boarding','lounge']){
+   const model=await renderer.load({kind,id:kind,position,orientation,size:[4,7,3]});
+   assert.equal(model.modelMatrix.position,position);
+   assert.equal(model.modelMatrix.orientation,orientation);
+   // glTF's +Y goes to +Z before modelMatrix acts. Keep the deck horizontal
+   // and the bottom on it, even for a lounge deeper than it is tall.
+   const [width,depth,height]=model.modelMatrix.scale.xyz;
+   assert.deepEqual([width,depth,height],[4,7,3]);
+   assert.equal(1.5-.5*height,0);
+   assert.equal(model.forwardAxis,'x');
+   assert.equal(model.minimumPixelSize,0);assert.equal(model.upAxis,'y');
+   assert.equal(model.incrementallyLoadTextures,false);
+   assert.equal(model.show,false);
+ }
+});

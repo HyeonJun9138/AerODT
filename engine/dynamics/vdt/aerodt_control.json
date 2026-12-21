@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "note": "AeroDT's own control law (engine/simulation/control/simple_flight/vdt_controller.py) flying the VDT delivery's plant. `aircraft`: which database of the delivery each AeroDT aircraft flies, as a name prefix (the newest version of that name is taken, so a new delivery is picked up as it comes). `profile`: values of the controller profile (vdt_kp2 profiles.json) that differ on this plant.",
+  "aircraft": {
+    "kp2a_v04": "kp2a_v",
+    "kp2c_v21": "kp2b_v"
+  },
+  "incidence_blend_deg": [18, 34],
+  "surface_motion": {"rate_deg_s": 230, "load_ratio": [0.04, 0.18]},
+  "profile": {
+    "kp2a_v04": {
+      "full_tilt_mps": 48,
+      "conversion_support": {
+        "accel_filter_s": 0.2,
+        "lookahead_s": 0.45,
+        "hold_deficit_mps": 0.25,
+        "wing_incidence_deg": 7.5,
+        "release_speed_ratio": 1.1
+      },
+      "hover_wind_off_nose_limit_deg": 60,
+      "route_turn_accel_mps2": 4.0
+    },
+    "kp2c_v21": {
+      "landing_alignment_wind_mps": 2.5,
+      "rotor_crossflow": {
+        "return_slip_deg": [10, 24],
+        "hover_slip_deg": [26, 51],
+        "flow_mps": [2.5, 5.5],
+        "tilt_fade_deg": [39, 55],
+        "forward_floor_mps": 0.5,
+        "hover_yaw": {"heading_error_deg": [6, 18], "clearance_m": [1.5, 3], "max_tilt_deg": 16},
+        "turn_gain_per_s": 0.8,
+        "rate_limit_radps": 0.7
+      },
+      "ground_wind_trim": {
+        "start_mps": 9,
+        "full_mps": 12,
+        "tail_norm": -0.4,
+        "low_gain": 0.2,
+        "unload_start": 0.7,
+        "unload_full": 0.9,
+        "unloaded_gain": 0.2,
+        "crossload": {
+          "friction_share": [0.58, 0.96],
+          "heading_gain": 4,
+          "yaw_damping_s": 0.12
+        }
+      },
+      "turbulence_flare": {"yaw_assist": null, "rollout": null},
+      "downflow_allowance_mps": null,
+      "strong_wind_departure": {"track_filtered_wind": false},
+      "hover_wind_off_nose_limit_deg": 60
+    }
+  },
+  "profile_notes": {
+    "surface_motion": "VDT simulation assumption for the three direct surface channels. A 40 degree reversal takes at least 0.174 s. In flight bring in travel as dynamic pressure times wing area rises from 4 to 18 percent of weight. Ground steering retains travel. Conversion still uses its slower allocation limit.",
+    "conversion_support": "KP-2A automatic conversion. Pace the nacelles by the filtered vertical speed trend and leave tail authority by limiting the incidence demand of the wing term while the lift rotors unload. Release as the aircraft accelerates through full-tilt airspeed. Simulation tuning only.",
+    "incidence_blend_deg": "AeroDT extrapolation for both VDT aircraft. Keep nominal body-rate derivatives through 18 degrees incidence. By 34 degrees express roll and yaw rates on the same stability axes as their moments. KP-2C uses the same interval for surface authority during reconversion. Uncalibrated outside nominal flight.",
+    "rotor_crossflow": "Simulation tuning for the light VDT airframe. During reverse conversion and final hover turn into strong lateral relative flow. Use the delivered stability-to-body transform and aerodynamic reference arm outside the nominal incidence range. In a tailwind one front hinge can help acquire the automatic hover heading without unloading a diagonal pair. Preserve direct pilot commands and stow before contact.",
+    "ground_wind_trim": "Use KP-2C's preflight nose-down schedule to hold the gear in a strong headwind. After touchdown use symmetric negative ruddervator in updrafts to unload the wing. Blend combined tire demand into lateral demand as full headwind steering takes over.",
+    "turbulence_flare": "For strong turbulent arrivals on unbraked gear ease in an upwind velocity demand during the flare. Continue to measure every offset at the original pad centre.",
+    "strong_wind_landing": "Simulation tuning for KP-2C on the VDT plant. In veering winds above the run-up speed, apply limited front-rotor trim during a downdraft. Remove it before touchdown. The upwind velocity correction accounts for drift on the unbraked gear.",
+    "strong_wind_departure": "For a veering wind stronger than run-up speed, recover drift before the next gust and turn within the KP-2C yaw limit. The same steady hover and altitude gates still apply before conversion.",
+    "ground_roll_gain_qbar_pa": "On KP-2C the gain at low wind is retained up to 35 Pa, then reduced with dynamic pressure to keep the same damping moment per roll rate. At 15 m/s the fixed gain drove the aileron between its stops on the gear. This value is a simulation tuning parameter.",
+    "landing_alignment_wind_mps": "The delivery's plant turns its aerodynamic roll and yaw moments into body axes by the angle of attack, so with the air from behind the aircraft (alpha near 180 deg) they change sign: a wind from the rear quarter yaws the aircraft away from it (KP-2B: -4.4 N m at 6 m/s from 150 deg; the earlier JSBSim model +4.2 N m, into the wind). KP-2C's rotors yaw it by about 1.5 N m, so it lands into any wind from 2.5 m/s.",
+    "hover_wind_off_nose_limit_deg": "Read by the VehicleTwin flight (flight_profile.hover_departure_heading): when the route would put a wind of landing_alignment_wind_mps or more further off the nose than this, the departure hover stays nose into the wind and the conversion starts into it. Behind the beam the delivery's moments turn KP-2C away from the wind (an east wind 97 deg off its route spun it).",
+    "full_tilt_mps": "The delivery's kp2a_v05 carries kp2b_v23's aerodynamic tables unchanged (all 21), so KP-2A's wing reaches CL 0.99 at 12 deg (the JSBSim model's KP-2A table 1.10) and holds 1 g only from 44.9 m/s (42.7). Fully converted from 48 m/s, its approach is 52.8 m/s (1.1 x), which the last bend's guidance still follows in a 9 m/s following wind. At 42 m/s the wing ran out of pitch in the bend, the nacelles stood back up to 32 deg and the aircraft swung 98 m wide of the final leg.",
+    "route_turn_accel_mps2": "Read by the turn-course guidance (drone_mission/vdt_seoul_route._route_turn) and the automatic cruise turn of the control law (vdt_controller), 3.2 without it: the most lateral acceleration a route turn may ask. The last bend is laid out at 3.0 m/s2 for the approach airspeed, and a following wind asks more (9 m/s from the east: 3.7). This plant's KP-2A flies its approach speed exactly and begins braking at the end of the bend, so at 3.2 it entered the final leg 116 m wide of it and passed 1.9 m over a building beside it. 4.0 is about 22 deg of bank at 50 m/s."
+  }
+}

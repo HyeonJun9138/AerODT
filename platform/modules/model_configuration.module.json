@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "module": "model_configuration",
+  "label": "Model Configuration",
+  "group": "engine",
+  "thesis_block": "Model Configuration",
+  "summary": "모델 데이터베이스, 선택, 바인딩",
+  "requires": [
+    "aircraft_model"
+  ],
+  "owns": [
+    "engine/dynamics/__init__.py",
+    "engine/dynamics/README.md",
+    "engine/dynamics/catalog.json",
+    "engine/dynamics/civil.py",
+    "docs/adr/20261213_civil_flight_dynamics.md",
+    "models/vdt_configuration.py",
+    "models/vehicle_flight_models.py",
+    "models/uam_operating_profile.py",
+    "models/compiler",
+    "models/packages/vehicles/air/flight_model_bindings.json"
+  ],
+  "must_not_import": [
+    "user_application",
+    "ai_pnp",
+    "ai_eng",
+    "communication.web",
+    "engine.simulation"
+  ],
+  "status": "available"
+}

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "module": "odt_scenario",
+  "label": "ODT Scenario Viewer",
+  "group": "presentation",
+  "thesis_block": "SDC 디지털 트윈 / 운용 시나리오",
+  "summary": "문서의 운용 시나리오 11종을 실제 지구 위에서 단계별로 재생한다",
+  "requires": [
+    "shell",
+    "visualization"
+  ],
+  "owns": [
+    "solutions/satellite/verification/ui/odt/scenario",
+    "platform/web/language/en/satellite_odt.json",
+    "tests/web_live/browser/odt_fakes.mjs",
+    "tests/web_live/browser/odt_orbit.test.mjs",
+    "tests/web_live/browser/odt_scenario_camera.test.mjs",
+    "tests/web_live/browser/odt_scenario_data.test.mjs",
+    "tests/web_live/browser/odt_scenario_language.test.mjs",
+    "tests/web_live/browser/odt_scenario_model.test.mjs",
+    "tests/web_live/browser/odt_scenario_overlay.test.mjs",
+    "tests/web_live/browser/odt_scenario_stage.test.mjs",
+    "tests/web_live/browser/odt_scenario_studio.test.mjs",
+    "tests/web_live/browser/odt_scenario_wiring.test.mjs"
+  ],
+  "must_not_import": [],
+  "status": "available"
+}

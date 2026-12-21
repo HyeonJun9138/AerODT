@@ -1,0 +1,254 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fakeDocument as doc} from './fake_dom.mjs';
+import {CockpitPanel} from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_panel.js';
+import {fittedCockpit} from '../../../platform/web/flight_instruments.js';
+import {CockpitFascia,annunciation} from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_fascia.js';
+const profile=JSON.parse(readFileSync(new URL('../../../models/visual_assets/aircraft/civilian/kp2a/asset.json',import.meta.url),'utf8')).cockpit;
+
+test('transplanted keys follow the offset NAV station without floating roof switches',()=>{
+ for(const id of ['joby_s4','projectairsim_airtaxi','amvlab_evtol']){
+   const {hardware,panel}=rig();
+   const p=fittedCockpit(JSON.parse(readFileSync(new URL('../../../models/visual_assets/aircraft/civilian/'+id+'/asset.json',import.meta.url),'utf8')).cockpit);
+   hardware.mount(p);panel.setCabin(p);
+   const fascia=hardware.surfaces.find(s=>s.id==='fascia');
+   const nav=p.screens.find(s=>s.id==='nav'),scale=p.cockpit_module.transplant.scale;
+   assert.equal(fascia.center[2],nav.center[2]);
+   assert.equal(fascia.width,.74*scale[2]);
+   assert.equal(fascia.height,.324*scale[1]);
+   assert.equal(panel.overheadButton,null);
+   assert.deepEqual(hardware.surfaces.map(s=>s.id),['fascia','standby','clock']);
+   assert.equal(hardware.keys.nav,undefined,'no switch enlarges a display');
+   const up=panel.headingUp;panel.screens.nav.onclick({});
+   assert.equal(panel.focusScreen,null,'a tap on the glass does not enlarge it');
+   assert.equal(panel.headingUp,!up,'it works the map on that glass');
+ }
+});
+
+function rig(){
+ const panel=new CockpitPanel({document:doc});
+ const ap=doc.createElement('button'), calls=[],lights=[];
+ ap.onclick=()=>calls.push('ap');
+ const hardware=new CockpitFascia(panel,{autopilotButton:ap},s=>lights.push({...s}));
+ panel.hardware=hardware;
+ panel.open();
+ hardware.mount(profile);hardware.paint({});
+ return {hardware,panel,calls,ap,lights};
+}
+test('standby and clock use the physical KP-2 mounts, other airframes retain their own panel',()=>{
+ const {hardware}=rig(), display=hardware.surfaces.find(s=>s.id==='standby');
+ assert.deepEqual(display.center,profile.cockpit_module.standby_display.center);
+ const clock=hardware.surfaces.find(s=>s.id==='clock');
+ const origin=profile.cockpit_module.panel_origin;
+ const tilt=12*Math.PI/180;
+ const [x,y,z]=clock.center.map((n,i)=>n-origin[i]);
+ assert.ok(Math.abs(z-.3375)<1e-7);
+ assert.ok(Math.abs(x*Math.sin(tilt)+y*Math.cos(tilt)-.024)<1e-7);
+ assert.ok(Math.abs(-x*Math.cos(tilt)+y*Math.sin(tilt)-.0012)<1e-7);
+ assert.ok(clock.width<.031-2*.0018 && clock.height<.033-2*.0018);
+ hardware.mount({screens:profile.screens});
+ assert.equal(hardware.surfaces.length,0);
+ assert.equal(display.node.hidden,true);
+});
+test('the standby horizon tracks the same sample, never presents stale attitude as level and the clock seeks',()=>{
+ const {panel,hardware,lights}=rig();
+ const frame={entity:{entity_id:'own',pitch_deg:12,roll_deg:-7,heading_deg:5,orientation_source:'attitude'},
+   mission:{timing:{elapsed_clock:true,now_s:89}}, telemetry:{battery_soc_pct:24}};
+ panel.update(frame,500);
+ assert.equal(hardware.clock.textContent,'00:01:29');
+ assert.equal(hardware.invalid.hidden,true);
+ assert.match(hardware.horizon.style.transform,/rotate\(7deg\)/);
+ assert.equal(lights.at(-1).caution,true);
+ panel.paintMotion('own',{pitch_deg:3,roll_deg:21,heading_deg:20});
+ assert.match(hardware.horizon.style.transform,/rotate\(-21deg\)/);
+ panel.update({...frame,stale:true,mission:{timing:{elapsed_clock:true,now_s:1}}},610);
+ assert.equal(hardware.invalid.hidden,false);
+ assert.equal(hardware.clock.textContent,'00:00:01');
+ hardware.hide();
+ assert.equal(lights.at(-1).inside,false);
+ assert.equal(hardware.root.hidden,true);
+});
+test('an observer cannot issue commands, or use an old enabled button after a handoff',()=>{
+ const {ap,calls,hardware}=rig();
+ ap.disabled=true;
+ hardware.refresh();
+ hardware.keys.ap.click();
+ assert.deepEqual(calls,[]);
+ ap.disabled=false;
+ hardware.refresh();
+ hardware.keys.ap.click();
+ assert.deepEqual(calls,['ap']);
+ ap.hidden=true;
+ hardware.keys.ap.click();
+ assert.deepEqual(calls,['ap']);
+ ap.hidden=false;hardware.hide();hardware.keys.ap.click();
+ assert.deepEqual(calls,['ap']);
+});
+test('rotary panel and screen dimmers are independent, lamp test releases, thresholds use the PFD scale',()=>{
+ const {hardware,lights,panel}=rig();
+ hardware.keys.panel.click();
+ assert.ok(lights.at(-1).brightness<1);
+ hardware.keys.dim.click();
+ assert.ok(+panel.root.style.getPropertyValue('--cockpit-brightness')<1);
+ hardware.lampTest(true);
+ assert.ok(lights.at(-1).warning&&lights.at(-1).caution);
+ hardware.lampTest(false);
+ assert.ok(!lights.at(-1).warning);
+ for(const [battery,warning,caution] of [[14,true,false],[32,false,true],[52,false,false],[null,false,false]]){
+   const a=annunciation({telemetry:{battery_soc_pct:battery}});
+   assert.equal(a.warning,warning);assert.equal(a.caution,caution);
+ }
+});
+
+test('losing the physical panel to a focused MFD releases held lights and showing it restores keys while paused',()=>{
+ const {hardware,lights,panel}=rig();
+ hardware.lampTest(true);
+ panel.setScreenFocus('nav');
+ assert.equal(lights.at(-1).warning,false);
+ assert.equal(hardware.keys.ap.disabled,true);
+ panel.setScreenFocus(null);
+ assert.equal(hardware.keys.ap.disabled,false);
+ panel.setCameraEnabled(true);
+ assert.equal(hardware.keys.cam.getAttribute('aria-pressed'),'true');
+ hardware.keys.dim.click();hardware.hide();
+ assert.equal(panel.root.style.getPropertyValue('--cockpit-brightness'),'1');
+ hardware.mount(profile);
+ assert.equal(panel.root.style.getPropertyValue('--cockpit-brightness'),'0.84');
+});
+
+test('an uninstrumented KP-2 replay still has a stick and lever, with no readout or control permission',async()=>{
+ const {CockpitView}=await import('../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_view.js');
+ const seen=[];
+ const view={camera:{viewpoint:'pilot'},profile,panel:{},manualControls:()=>null,
+  stick3d:{update:o=>seen.push(o)},throttle3d:{update:o=>seen.push(o)}};
+ CockpitView.prototype.updateHardware.call(view);
+ assert.deepEqual(seen.map(s=>s.visible),[true,true]);
+ assert.equal(seen[0].throttle,undefined);
+ assert.equal(seen[1].controls.enabled,false);
+ assert.equal(seen[1].controls.roll,undefined);
+ view.camera.viewpoint='seat_3';
+ CockpitView.prototype.updateHardware.call(view);
+ assert.deepEqual(seen.slice(2).map(s=>s.visible),[false,false]);
+});
+
+test('no bezel switch enlarges a display or opens a console pane, and none sends a flight command',()=>{
+ const {hardware,panel,ap,calls}=rig(),c=hardware.controls;
+ const focused=[];
+ c.weatherAvailable=true;c.setFocused=value=>focused.push(value);
+ hardware.refresh();
+ for(const id of ['nav','pfd','map','hsi','wx','psu','env','back'])assert.equal(hardware.keys[id],undefined,id);
+ const units=panel.units;
+ for(const id of ['hdg','units','cam','epu','batt','tilt'])hardware.keys[id].onclick({});
+ assert.notEqual(panel.units,units,'the units key works the flight display');
+ assert.deepEqual(focused,[]);assert.equal(panel.focusScreen,null);assert.deepEqual(calls,[]);
+ assert.equal(ap.disabled,false);
+ panel.close();
+});
+
+test('the overhead surface follows the roof, switches lamps independently and releases on exit',()=>{
+ const {hardware,panel,calls}=rig();
+ const state={nav:true,strobe:true,taxi:false,ldg:false,defog:true,auto:true};
+ const bank={reflector:true,status:()=>state,toggle:k=>{calls.push(k);state[k]=!state[k];return true;}};
+ hardware.overheadSource=()=>bank;
+ hardware.refresh();
+ const lights=hardware.surfaces.find(s=>s.id==='lights');
+ assert.deepEqual(lights.up,[-1,0,0]);
+ assert.ok(lights.center[1]>1.33);
+ assert.equal(hardware.keys.landing.getAttribute('aria-pressed'),'false');
+ hardware.keys.landing.click();
+ assert.deepEqual(calls,['ldg']);
+ assert.equal(hardware.keys.landing.getAttribute('aria-pressed'),'true');
+ bank.reflector=false;
+ hardware.refresh();
+ hardware.keys.landing.click();assert.deepEqual(calls,['ldg']);
+ assert.equal(hardware.keys.taxi.disabled,true);
+ hardware.keys.defog.click();
+ assert.deepEqual(calls,['ldg','defog']);
+ panel.focusScreen='pfd';
+ hardware.keys.runningLights.click();assert.deepEqual(calls,['ldg','defog']);
+ panel.focusScreen=null;hardware.hide();hardware.keys.runningLights.click();
+ assert.deepEqual(calls,['ldg','defog']);assert.equal(lights.node.hidden,true);
+});
+test('only the KP-2 instrument dock offers its overhead view',()=>{
+ const picked=[];
+ const panel=new CockpitPanel({document:doc,onViewpoint:id=>picked.push(id)});
+ panel.setCabin(profile);
+ panel.overheadButton.click();assert.deepEqual(picked,['overhead']);
+ panel.setCabin({screens:[]});assert.ok(!panel.overheadButton);
+});
+
+test('a standalone replay offers an overhead shortcut only while the aircraft dashboard is absent',()=>{
+ const picked=[];
+ const panel=new CockpitPanel({document:doc,onViewpoint:id=>picked.push(id)});
+ panel.open();panel.setCabin(profile);panel.setDockExpanded(true);
+ assert.equal(panel.standaloneViews.hidden,false);
+ assert.equal(panel.dockHint.hidden,true);
+ const view=[...panel.standaloneViews.children].find(b=>b.getAttribute('data-action')==='view-overhead');
+ assert.ok(view);
+ view.click();
+ assert.deepEqual(picked,['overhead']);
+ assert.equal(panel.dockExpanded,false);
+ panel.viewControls.isConnected=true;
+ panel.setDockExpanded(true);
+ assert.equal(panel.standaloneViews.hidden,true,'integrated dashboard owns the Camera menu');
+ panel.close();
+ panel.setDockExpanded(true);assert.equal(panel.standaloneViews.hidden,true);
+});
+
+test('the selected overhead look is announced on both copies of the view controls',()=>{
+ const panel=new CockpitPanel({document:doc});
+ panel.open();panel.setCabin(profile);
+ panel.setViewpointLabel('overhead');
+ assert.equal(panel.pilotButton.getAttribute('aria-pressed'),'false');
+ assert.equal(panel.overheadButton.getAttribute('aria-pressed'),'true');
+ assert.ok(panel.viewControls.getAttribute('aria-label').includes('천장 패널'));
+ const button=[...panel.standaloneViews.children].find(b=>b.getAttribute('data-action')==='view-overhead');
+ assert.equal(button.getAttribute('aria-pressed'),'true');
+ panel.setViewpointLabel('pilot');
+ assert.equal(button.getAttribute('aria-pressed'),'false');
+ assert.equal(panel.pilotButton.getAttribute('aria-pressed'),'true');
+});
+test('a stationary cockpit does not keep rewriting the playback controls or the translated title',()=>{
+ const panel=new CockpitPanel({document:doc});
+ panel.open();panel.setCabin(profile);
+ panel.setPlayback({enabled:true,time:'05:44',playing:true,canToggle:true});
+ const targets=[panel.dockHint,panel.standaloneViews,panel.playbackGroup,panel.playbackRate];
+ let writes=0;
+ for(const node of targets){
+  let hidden=node.hidden;
+  Object.defineProperty(node,'hidden',{get:()=>hidden,set:v=>{hidden=v;writes++}});
+ }
+ panel.dockTitle.textContent='Cockpit';
+ for(let i=0;i<4;i++){
+  panel.setPlayback({enabled:true,time:'05:44',playing:true,canToggle:true});
+  panel.setDockAvailable(true);
+ }
+ assert.equal(writes,0);
+ assert.equal(panel.dockTitle.textContent,'Cockpit');
+});
+
+test('selectors follow the two knobs, allow fine steps and release keyboard and wheel control on exit',()=>{
+ const {hardware,panel,calls}=rig();
+ const source={reflector:true,status:()=>({}),climate:()=>({fan:1,temperature:23}),
+   adjust:(id,step)=>{calls.push([id,step]);return true;}};
+ hardware.overheadSource=()=>source;hardware.refresh();
+ const patch=hardware.surfaces.find(s=>s.id==='demist');
+ for(const [id,z] of [['fan',.085],['temperature',.115],['defog',.145]]){
+   const button=hardware.keys[id], style=button.style;
+   const centre=(parseFloat(style.left)+parseFloat(style.width)/2)/patch.pixelWidth;
+   assert.ok(Math.abs(patch.center[2]+(centre-.5)*patch.width-z)<1e-6);
+ }
+ const {fan,temperature}=hardware.keys;
+ assert.equal(fan.getAttribute('aria-valuenow'),'1');
+ assert.equal(temperature.getAttribute('aria-valuenow'),'23');
+ fan.click();temperature.onwheel({deltaY:-23});fan.onkeydown({key:'ArrowLeft'});
+ assert.deepEqual(calls,[['fan',undefined],['temperature',1],['fan',-1]]);
+ temperature.onwheel({deltaY:0});fan.onkeydown({key:'Tab'});
+ hardware.controls.focused=true;fan.click();
+ hardware.controls.focused=false;panel.focusScreen='mfd';fan.onwheel({deltaY:45});
+ panel.focusScreen=null;hardware.overheadSource=()=>null;hardware.refresh();
+ assert.equal(temperature.disabled,true);
+ hardware.hide();fan.onwheel({deltaY:100});temperature.click();
+ assert.equal(calls.length,3);
+});

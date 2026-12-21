@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "module": "role_agent_fm",
+  "label": "FM 운항사",
+  "group": "roles",
+  "thesis_block": "Role Agents / FM",
+  "summary": "수요, 스케줄, 기체 배정",
+  "requires": [
+    "aircraft_model",
+    "environment_model",
+    "mission_model",
+    "model_configuration"
+  ],
+  "owns": [
+    "solutions/aam/integrated_operations/ui/planning/schedule_review.js",
+    "models/flight_scheduler.py",
+    "models/network_slots.py",
+    "models/rotation_estimate.py",
+    "models/aam_fleet.py",
+    "docs/adr/20261218_mixed_aam_schedule.md",
+    "docs/adr/20261218_surveyed_charge_dispatch.md",
+    "solutions/aam/integrated_operations/mission/turnaround_planning.py",
+    "docs/adr/20261217_resource_timetable.md",
+    "models/rotation_dispatch.py",
+    "docs/adr/20261213_network_dispatch_psu.md",
+    "tests/web_live/test_rotation_dispatch.py",
+    "models/timetable_capacity.py",
+    "docs/adr/20261213_timetable_capacity.md",
+    "models/schedule_planning.py",
+    "models/flight_schedule.py",
+    "models/demand_profile.py",
+    "models/demand_ratios.py",
+    "models/planning_energy.py",
+    "solutions/aam/integrated_operations/mission/plan_generation.py",
+    "solutions/aam/integrated_operations/mission/flight_planning.py"
+  ],
+  "must_not_import": [
+    "communication.web",
+    "user_application.apps",
+    "engine.simulation.scenario_engine"
+  ],
+  "status": "available"
+}

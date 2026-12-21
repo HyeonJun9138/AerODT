@@ -87,7 +87,7 @@ class RadioAreas:
             {
                 "id": key, "name": name, "name_en": english, "bounds": list(bounds),
                 "available": (self.directory / f"{key}.json").is_file(),
-                "import_command": f"python -m project_support.tools.import_radio_area --area {key}",
+                "import_command": f"python -m tools.import_radio_area --area {key}",
             }
             for key, (name, english, bounds) in AREAS.items()
         ]
@@ -102,7 +102,7 @@ class RadioAreas:
             path = self.directory / f"{area_id}.json"
             if not path.is_file():
                 raise FileNotFoundError(
-                    f"Install {area_id} with python -m project_support.tools.import_radio_area --area {area_id}"
+                    f"Install {area_id} with python -m tools.import_radio_area --area {area_id}"
                 )
             if path.stat().st_size > PACKAGE_LIMIT:
                 raise ValueError("Radio area package exceeds the supported size")

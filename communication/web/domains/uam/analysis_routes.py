@@ -2,7 +2,7 @@
 import asyncio
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse, Response
-from user_application.uam_mission.operations_diagnostics import SnapshotExpired
+from solutions.aam.integrated_operations.mission.operations_diagnostics import SnapshotExpired
 
 
 def create_analysis_router(reports):

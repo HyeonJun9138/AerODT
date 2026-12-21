@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "module": "evaluation",
+  "label": "Evaluation",
+  "group": "judgement",
+  "thesis_block": "Evaluation",
+  "summary": "결과 지표, 진단, 보고",
+  "requires": [
+    "recording"
+  ],
+  "owns": [
+    "solutions/aam/integrated_operations/mission/operations_analysis.py",
+    "solutions/aam/integrated_operations/mission/operations_decisions.py",
+    "solutions/aam/integrated_operations/mission/operations_diagnostics.py",
+    "solutions/aam/integrated_operations/mission/operations_plan_fit.py",
+    "solutions/aam/integrated_operations/mission/operations_reports.py",
+    "solutions/aam/integrated_operations/mission/operations_waits.py",
+    "solutions/aam/integrated_operations/mission/operating_revision.py"
+  ],
+  "must_not_import": [
+    "communication.web",
+    "user_application.apps"
+  ],
+  "status": "available"
+}

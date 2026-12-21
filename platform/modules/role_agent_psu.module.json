@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "module": "role_agent_psu",
+  "label": "PSU 교통관리",
+  "group": "roles",
+  "thesis_block": "Role Agents / PSU",
+  "summary": "출발 슬롯, 도착 순서, 대기, 충돌 해석",
+  "requires": [
+    "environment_model",
+    "mission_model",
+    "role_seat"
+  ],
+  "owns": [
+    "engine/simulation/psu_sequencing.py",
+    "engine/simulation/arrival_sequence.py",
+    "engine/simulation/arrival_allocation.py",
+    "engine/simulation/fato_assignment.py",
+    "engine/simulation/holding_queue.py",
+    "engine/simulation/terminal_reservations.py"
+  ],
+  "must_not_import": [
+    "communication.web",
+    "user_application.apps",
+    "engine.simulation.scenario_engine"
+  ],
+  "status": "available"
+}

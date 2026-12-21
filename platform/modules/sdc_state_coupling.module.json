@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "module": "sdc_state_coupling",
+  "label": "SDC State Coupling",
+  "group": "twin",
+  "thesis_block": "SDC 하이브리드 / 상태 연동, 위성 및 기능별 연동",
+  "summary": "실행 대상(EM, 검증용 PC)과의 회선: 위성의 상황을 보내고 명령을 받는다. 연동 규격과 기준 운용 SW, 동기화 설정 화면",
+  "requires": [
+    "sdc_simulation_models"
+  ],
+  "owns": [
+    "communication/sdc_link.py",
+    "solutions/satellite/verification/ui/sdc/kit",
+    "solutions/satellite/verification/ui/sdc/sync"
+  ],
+  "must_not_import": [
+    "engine.runtime",
+    "user_application",
+    "communication.web"
+  ],
+  "status": "available"
+}

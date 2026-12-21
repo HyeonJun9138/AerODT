@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "package": "kp2a_tiltrotor_uam/0.1.0",
+  "source": {
+    "vdt_model": "kp2a_v04",
+    "reader": "models.vdt_kp2.definition",
+    "files": {
+      "models/packages/vehicles/air/vdt_kp2/1.0.0/aircraft/kp2a_v04/kp2a_v04.xml": "aea9c2f0043016c5ed4b2a96f73f6819a48765150f3772d48ebc8083d14b9621",
+      "models/packages/vehicles/air/vdt_kp2/1.0.0/profiles.json": "aa26fdd2f84bede814067906587439889dd90fdfed94941699198c482b54ed1d",
+      "models/packages/vehicles/air/vdt_kp2/1.0.0/engine/prop_X57CR18.xml": "2580cd79b8f2b821d19b997f7c52b8aec6c125a4aa687cb7af51b27048fbb0fa",
+      "models/packages/vehicles/air/vdt_kp2/1.0.0/engine/motor_EMRAX348.xml": "f08f53ff10c7b985e5ca88d1f2e65068f4e8c1ebfee10255a268288b90683cfe",
+      "models/packages/vehicles/air/vdt_kp2/1.0.0/engine/bat_INR217.xml": "87c688faae90246231b1a0e7386a5a10229161b6fbf8a1bf2a522ea3f6ecbf1c"
+    }
+  },
+  "rules": {
+    "full_tilt_margin": 1.25,
+    "transition_start_stall_ratio": 0.36,
+    "forward_speed_ratio": 1.0909,
+    "wing_turn_margin": 1.1,
+    "lift_fit_deg": [
+      -4.0,
+      null
+    ],
+    "drag_fit_mps": [
+      1.15,
+      68
+    ],
+    "hub_height": "cg",
+    "control_surfaces": "front_tiltrotor_uam/0.2.0"
+  },
+  "values": {
+    "mass_kg": 2192.76,
+    "inertia_kg_m2": [
+      [
+        3056.6078,
+        0.0,
+        -1353.8781
+      ],
+      [
+        0.0,
+        4724.6587,
+        0.0
+      ],
+      [
+        -1353.8781,
+        0.0,
+        4395.0844
+      ]
+    ],
+    "wing_area_m2": 17.6311,
+    "wing_span_m": 10.0,
+    "wing_chord_m": 1.4976,
+    "wing_station_m": 2.5,
+    "lift_slope_per_rad": 3.24133,
+    "alpha_zero_rad": 0.13002,
+    "alpha_stall_rad": 0.33946,
+    "lift_stall_slope_per_rad": -1.49256,
+    "drag_slope_per_rad": 0.11953,
+    "drag_stall_slope_per_rad": 2.05373,
+    "drag_area_m2": {
+      "forward": 0.2496,
+      "aft": 0.9873,
+      "right": 9.5455,
+      "left": 9.5349,
+      "down": 0.0,
+      "up": 0.0
+    },
+    "rotor_diameter_m": 2.288,
+    "rotor_ct": 0.6281,
+    "rotor_cp": 0.4695,
+    "rotor_max_rpm": 1112.54,
+    "rotor_station_m": {
+      "FL": [
+        2.49,
+        -2.25,
+        0.0
+      ],
+      "FR": [
+        2.49,
+        2.25,
+        0.0
+      ],
+      "RL": [
+        -2.49,
+        -2.25,
+        0.0
+      ],
+      "RR": [
+        -2.49,
+        2.25,
+        0.0
+      ]
+    },
+    "tilt_rate_deg_s": 8,
+    "tilt_acceleration_deg_s2": 80,
+    "transition_start_mps": 15.31,
+    "full_tilt_mps": 53.18,
+    "stall_mps": 42.54,
+    "forward_mps": 46.41,
+    "wing_turn_mps": 46.8,
+    "turn_acceleration_mps2": 3.2,
+    "acceleration_mps2": 1.25,
+    "cruise_mps": 59,
+    "climb_mps": 3,
+    "descent_mps": 2
+  },
+  "derived_from": {
+    "mass_kg": "XML mass_balance/emptywt",
+    "inertia_kg_m2": "JSBSim FGMassBalance J after run_ic (body FRD)",
+    "wing_*": "XML metrics wingarea, wingspan, chord; station at a quarter span",
+    "lift_*": "CL(alpha, beta=0): a line through the table maximum, least squares from -4 deg up to it",
+    "drag_*": "level-flight VDT drag from 1.15 x stall to 68 m/s, least squares as a constant (wing incidence drag) plus forward drag area x dynamic pressure",
+    "drag_area_m2": "CD at 180 deg, +-85 deg sideslip and +-90 deg incidence times the wing area, less the wing's own drag",
+    "rotor_*": "prop_X57CR18 CT/CP at J=0 and the hover blade (blade_min); max speed from ElectricDrive.available_rps at full charge",
+    "rotor_station_m": "thruster locations minus the CG, body FRD (Kp2Definition.arms), at the CG height",
+    "tilt_*": "profiles.json tilt_rate_deg_s, nacelle_acceleration_deg_s2",
+    "vdt_elevator_moment_m3_not_applied": "|dCm/d(lrv) + dCm/d(rrv)| at neutral, per rad, x wing area x chord",
+    "vdt_aileron_roll_moment_m3_not_applied": "|dCl/d(ail)| at neutral, per rad, x wing area x span",
+    "speeds": "profiles.json transition_start_mps, full_tilt_mps, cruise_mps, climb_mps, descent_mps, acceleration_limit_mps2, handling.normal.turn_accel_mps2"
+  },
+  "checks": {
+    "cl_max": 1.1003,
+    "cl_max_alpha_deg": 12,
+    "lift_fit_max_error": 0.1365,
+    "hover_rpm": 958.0,
+    "rotor_max_thrust_n": 7249.7,
+    "thrust_to_weight": 1.3485,
+    "vdt_rotor_senses": {
+      "FL": -1,
+      "FR": 1,
+      "RL": 1,
+      "RR": -1
+    },
+    "vdt_full_tilt_mps": 42,
+    "vdt_rotor_station_m": {
+      "FL": [
+        2.49,
+        -2.25,
+        -1.042
+      ],
+      "FR": [
+        2.49,
+        2.25,
+        -1.042
+      ],
+      "RL": [
+        -2.49,
+        -2.25,
+        -1.042
+      ],
+      "RR": [
+        -2.49,
+        2.25,
+        -1.042
+      ]
+    },
+    "vdt_elevator_moment_m3_not_applied": 21.6843,
+    "vdt_aileron_roll_moment_m3_not_applied": 24.2445,
+    "vdt_transition_start_mps": 8,
+    "cruise_drag": [
+      {
+        "speed_mps": 45.0,
+        "vdt_alpha_deg": 7.6,
+        "vdt_drag_n": 1692.2,
+        "model_drag_n": 1102.6,
+        "error": -0.3484
+      },
+      {
+        "speed_mps": 50.0,
+        "vdt_alpha_deg": 4.6,
+        "vdt_drag_n": 1266.2,
+        "model_drag_n": 1175.2,
+        "error": -0.0718
+      },
+      {
+        "speed_mps": 59,
+        "vdt_alpha_deg": 1.8,
+        "vdt_drag_n": 1254.4,
+        "model_drag_n": 1325.2,
+        "error": 0.0564
+      },
+      {
+        "speed_mps": 66.9,
+        "vdt_alpha_deg": 0.4,
+        "vdt_drag_n": 1535.0,
+        "model_drag_n": 1477.3,
+        "error": -0.0376
+      }
+    ]
+  }
+}

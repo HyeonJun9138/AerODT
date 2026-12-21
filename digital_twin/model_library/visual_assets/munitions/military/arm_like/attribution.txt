@@ -1,5 +1,0 @@
-AeroDT procedural model
-
-
-Generated in this repository; a generic look-alike, no third-party geometry or texture.
-Changes: Written by the tool from its constants; running it again writes the same bytes. PBR metallic-roughness materials; the body carries base colour, normal and occlusion-roughness-metallic images painted by the tool.

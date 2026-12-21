@@ -3,7 +3,7 @@
 Reading is open to the dashboard's own pages. Anything that changes the run needs the same
 origin. Naming an execution target makes this server open a connection to another machine,
 so that, and sending to it, are accepted only from this PC itself, as with the operations
-source of the UAM twin. Decisions: project_support/docs/adr/20261119_sdc_verification_twin.md.
+source of the UAM twin. Decisions: docs/adr/20261119_sdc_verification_twin.md.
 """
 import asyncio
 from pathlib import Path
@@ -35,7 +35,7 @@ def _local(request):
 
 def create_sdc_router(session, analyse_design, functions_source: Path, missions=None):
     """`missions`, when given, answers the representative missions document
-    (digital_twin/simulation/sdc/missions.py run_missions)."""
+    (solutions/satellite/mission_simulation/missions.py run_missions)."""
     router = APIRouter()
 
     def refused(error, status=400):

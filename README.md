@@ -1,4 +1,4 @@
-# AeroDT
+# AerODT
 ## 새 PC에서 준비하기
 
 Git LFS를 설치한 뒤 저장소 최상위에서 다음 명령을 실행한다. 아래 명령은 Windows PowerShell 기준이다.
@@ -6,23 +6,27 @@ Git LFS를 설치한 뒤 저장소 최상위에서 다음 명령을 실행한다
 ```powershell
 git lfs install --local
 git lfs pull
-python -m venv project_support/environment/web_venv
-& project_support/environment/web_venv/Scripts/python.exe -m pip install -r user_application/apps/web_dashboard/requirements.txt
+python -m venv data/workspace/environment/web_venv
+& data/workspace/environment/web_venv/Scripts/python.exe -m pip install -r platform/server/web_dashboard/requirements.txt
 ```
 
 회원 DB와 API 키는 서버별로 따로 관리한다. 새로 설치한 서버에서 마스터가 없을 때만 서버 PC에서
-`project_support/environment/web_venv/Scripts/python.exe -m user_application.apps.simulation_host.setup_master`를 실행한다.
+`data/workspace/environment/web_venv/Scripts/python.exe -m user_application.apps.simulation_host.setup_master`를 실행한다.
 이메일과 비밀번호는 터미널 안내에 따라 입력한다. 기존 계정을 바꾸거나 메일을 보내지 않는다.
 
 서버를 연 뒤 로컬 주소에서 마스터로 로그인하고 **관리자 센터 → API 관리**로 이동한다.
-필요한 키를 등록하고 서버를 다시 시작한다. [서비스별 설정](user_application/apps/web_dashboard/README.md#인증-키-관리)을 참고한다.
+필요한 키를 등록하고 서버를 다시 시작한다. [서비스별 설정](platform/server/web_dashboard/README.md#인증-키-관리)을 참고한다.
 소개·시연 동영상, 촬영 기록, 운항 로그, 외부 지도 캐시와 개발 환경은 배포본에서 제외한다.
+
+서버 PC에서는 [운영 자료 분리 안내](docs/adr/20261221_operator_storage.md)에 따라
+회원·비행 기록을 `AeroDT_Data`에, 지도 캐시를 `AeroDT_Cache`에 보관한다.
+코드와 배포용 모델은 프로그램 폴더에서 관리한다. 공동 작업용으로 내려받은 새 폴더에는 기존 회원 정보가 들어 있지 않다.
 
 브라우저 회귀 시험에는 Node.js 24와 다음 개발 의존성이 필요하다. 위에서 Python 가상환경을 준비한 뒤 실행한다.
 
 ```powershell
-npm.cmd install --prefix project_support/environment/visual_assets --ignore-scripts --save-exact three@0.180.0 '@gltf-transform/core@4.3.0' '@gltf-transform/functions@4.3.0'
-node --test project_support/tests/web_live/browser/*.test.mjs
+npm.cmd install --prefix data/workspace/environment/visual_assets --ignore-scripts --save-exact three@0.180.0 '@gltf-transform/core@4.3.0' '@gltf-transform/functions@4.3.0'
+node --test tests/web_live/browser/*.test.mjs
 ```
 
 ### 지도와 모델 자료
@@ -53,7 +57,7 @@ python main.py
 
 프로젝트 안의 전용 Python 환경을 자동 사용하고, 서버가 준비되면 브라우저를 연다. 종료는 `Ctrl+C`.
 위성은 저장된 GP와 CelesTrak을 사용한다. OpenSky 항공기 및 Cesium 3D 건물은 연동 설정에 따라 활성화된다.
-세부 설명은 `user_application/apps/web_dashboard/README.md`.
+세부 설명은 `platform/server/web_dashboard/README.md`.
 
 화면은 입장 → 홈 → 작업공간 순서다. 홈에서 솔루션을 고르면 그 솔루션의 단계가 왼쪽 rail에 놓인다.
 
@@ -71,17 +75,17 @@ python main.py
 ## 구조 개편 (2026-11-18)
 
 플랫폼은 엔진(시뮬레이션 모델, 모델 구성, 런타임, 기록) 위에 용도별 솔루션을 조합하는 구조로
-옮겨 가고 있다. 결정은 `project_support/docs/adr/20261118_uam_platform_restructure.md`,
-모듈과 솔루션 명세는 `user_application/solutions/`, 화면 규칙은
-`user_application/web/design_system/DESIGN.md`에 있다.
+옮겨 가고 있다. 결정은 `docs/adr/20261118_uam_platform_restructure.md`,
+모듈 명세는 `platform/modules/`, 솔루션 명세는 `solutions/<group>/profiles/`, 화면 규칙은
+`platform/web/design_system/DESIGN.md`에 있다.
 
 AeroDT는 항공우주 시스템을 대상으로 하는 디지털 트윈 실행 환경이다. 현재 기준선은 ProjectAirSim에서 검증된 FastPhysics와 SimpleFlight를 이용하는 쿼드 틸트로터 UAM 시뮬레이션이다.
 
 ## 저장소 구조
 
-최상위 소스 폴더는 `foundation`, `communication`, `data`, `digital_twin`,
-`ai_eng`, `ai_pnp`, `user_application`의 일곱 계층으로 제한한다. 문서, 저장소 전체
-시험, 도구, 빌드 산출물과 참조 구현은 `project_support`에 모은다. 실행 데이터는
+최상위 구조와 기존 실행 경로의 대응은 [저장소 구조](docs/architecture/layout.md)에 기록한다.
+`solutions/`는 AAM, Satellite, Cinema의 전용 구현을 보유하며 공용 기술은
+`foundation/`, `engine/`, `models/`, `intelligence/`, `visualization/`, `communication/`, `platform/`에서 관리한다. 실행 데이터는
 Data Layer 아래 `data/workspace`에 저장한다.
 
 ## 개발 및 Agent 작업 규칙
@@ -90,10 +94,10 @@ Data Layer 아래 `data/workspace`에 저장한다.
 [`AGENTS.md`](AGENTS.md)를 읽어야 한다. 이 문서는 계층 의존성, 상태 소유권,
 모델 패키지 위치, FastPhysics 이산 실행 순서, ADR 작성 대상, 로그와 완료 기록
 규칙을 정한다. 코드 경계의 상세 설명은
-[`project_support/docs/architecture/BOUNDARIES.md`](project_support/docs/architecture/BOUNDARIES.md)에 있다.
+[`docs/architecture/BOUNDARIES.md`](docs/architecture/BOUNDARIES.md)에 있다.
 
 웹 GUI 또는 도메인 코드를 변경할 때는 루트 규칙에 더해
-[`user_application/web/AGENTS.md`](user_application/web/AGENTS.md)를 반드시 적용한다.
+[`platform/web/AGENTS.md`](platform/web/AGENTS.md)를 반드시 적용한다.
 특히 다음을 지킨다.
 
 - 공용 셸과 UAM·Satellite 도메인 코드를 분리하고, 다른 도메인의 내부 구현을 직접 import하지 않는다.
@@ -111,7 +115,7 @@ GLB·ONNX·PyTorch 가중치는 Git LFS로 관리한다.
 FastPhysics + SimpleFlight native 구성과 회귀시험은 renderer 없이 빌드한다.
 
 ```powershell
-.\project_support\tools\test_structure.ps1
+.\tools\test_structure.ps1
 ```
 
 실행별 manifest, 단계 event와 sensor sample은 로컬

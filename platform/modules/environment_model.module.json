@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "module": "environment_model",
+  "label": "Environment Model",
+  "group": "engine",
+  "thesis_block": "Simulation Models / Environment Model",
+  "summary": "항로망, 버티포트 시설, 공간장",
+  "requires": [
+    "mission_model",
+    "recording"
+  ],
+  "owns": [
+    "engine/contracts/flight_weather.py",
+    "models/route_network.py",
+    "models/route_conflicts.py",
+    "models/operations_buildings.py",
+    "data/simulation/operations_buildings.zip",
+    "tools/fetch_operations_buildings.py",
+    "tests/integration/test_operations_buildings.py",
+    "models/vertiport_layout.py",
+    "tests/web_live/test_gate_lounge.py",
+    "models/ground_routes.py",
+    "models/terminal_paths.py",
+    "models/terminal_plan.py",
+    "models/scheduled_route.py"
+  ],
+  "must_not_import": [
+    "user_application",
+    "ai_pnp",
+    "ai_eng",
+    "communication.web",
+    "engine.simulation",
+    "engine.simulation.psu_sequencing",
+    "engine.simulation.arrival_allocation",
+    "engine.simulation.fato_assignment",
+    "engine.simulation.holding_queue",
+    "engine.simulation.terminal_reservations",
+    "engine.simulation.manual_takeover",
+    "engine.simulation.manual_procedure",
+    "solutions.aam.integrated_operations.mission"
+  ],
+  "status": "available"
+}

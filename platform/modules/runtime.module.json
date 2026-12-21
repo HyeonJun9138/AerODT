@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "module": "runtime",
+  "label": "Runtime",
+  "group": "engine",
+  "thesis_block": "Simulation Engine",
+  "summary": "시계, World, 기체 tick, 하루 운항 진행. 임무 단계와 자원 장부가 아직 이 안에 있다",
+  "requires": [
+    "aircraft_model",
+    "environment_model",
+    "mission_model",
+    "model_configuration",
+    "observation_model",
+    "role_agent_fm",
+    "role_agent_pic",
+    "role_agent_psu",
+    "role_seat"
+  ],
+  "owns": [
+    "engine/contracts/CMakeLists.txt",
+    "engine/contracts/include",
+    "engine/runtime/include",
+    "engine/runtime/src",
+    "engine/runtime/vdt_kp2.py",
+    "engine/runtime/vdt_deck.py",
+    "engine/simulation/scenario_engine.py",
+    "engine/simulation/rotation_parking.py",
+    "docs/adr/20261216_kada_skid_carrier.md",
+    "solutions/aam/integrated_operations/mission/playback_capacity.py"
+  ],
+  "must_not_import": [
+    "user_application",
+    "ai_pnp",
+    "ai_eng",
+    "communication.web",
+    "engine.simulation.psu_sequencing",
+    "engine.simulation.arrival_allocation",
+    "engine.simulation.fato_assignment",
+    "engine.simulation.holding_queue",
+    "engine.simulation.terminal_reservations",
+    "engine.simulation.manual_takeover",
+    "engine.simulation.manual_procedure",
+    "solutions.aam.integrated_operations.mission"
+  ],
+  "status": "available",
+  "known_violations": [
+    "engine/simulation/scenario_engine.py -> engine.simulation.arrival_allocation",
+    "engine/simulation/scenario_engine.py -> engine.simulation.fato_assignment",
+    "engine/simulation/scenario_engine.py -> engine.simulation.holding_queue",
+    "engine/simulation/scenario_engine.py -> engine.simulation.holding_queue.fato_positions",
+    "engine/simulation/scenario_engine.py -> engine.simulation.holding_queue.nearby",
+    "engine/simulation/scenario_engine.py -> engine.simulation.holding_queue.positions",
+    "engine/simulation/scenario_engine.py -> engine.simulation.holding_queue.relative",
+    "engine/simulation/scenario_engine.py -> engine.simulation.manual_takeover",
+    "engine/simulation/scenario_engine.py -> engine.simulation.psu_sequencing",
+    "engine/simulation/scenario_engine.py -> engine.simulation.terminal_reservations",
+    "engine/simulation/scenario_engine.py -> engine.simulation.terminal_reservations.TerminalReservations"
+  ]
+}

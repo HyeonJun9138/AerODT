@@ -15,7 +15,7 @@ opened by the twin, UTF-8 JSON one object per line in both directions:
 There is no authentication and no encryption: laboratory networks only. This file holds no
 twin state and interprets no command; it carries lines and measures the line.
 The full description handed to the other teams is
-user_application/web/domains/satellite/sdc/kit/sdc_ops_link_v1.md.
+solutions/satellite/verification/ui/sdc/kit/sdc_ops_link_v1.md.
 """
 import asyncio
 import json

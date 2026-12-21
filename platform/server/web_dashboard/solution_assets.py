@@ -1,0 +1,80 @@
+"""Serve solution UI beside the common web shell using one module cache."""
+
+import json
+import os
+from dataclasses import dataclass
+from urllib.parse import quote
+
+from starlette.exceptions import HTTPException
+from starlette.responses import RedirectResponse
+
+from communication.web.visual_static import RevalidatedStaticFiles
+
+
+@dataclass(frozen=True)
+class AssetRoute:
+    previous: str
+    current: str
+    file: bool
+
+    def suffix(self, path, prefix):
+        if self.file:
+            return "" if path == prefix else None
+        if path.startswith(prefix + "/"):
+            return path[len(prefix):]
+        return None
+
+
+class SolutionAssets:
+    def __init__(self, files, routes):
+        self.files = files
+        self.routes = routes
+
+    async def __call__(self, scope, receive, send):
+        path = self.files.get_path(scope)
+        public = "/solutions/" + path.replace("\\", "/")
+        if not any(route.suffix(public, route.current) is not None for route in self.routes):
+            raise HTTPException(404)
+        response = await self.files.get_response(os.path.join("solutions", path), scope)
+        await response(scope, receive, send)
+
+
+class LegacySolutionAssets:
+    """Redirect old files so relative imports use the new module's URL."""
+
+    def __init__(self, files, routes):
+        self.files = files
+        self.routes = routes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):
+            path = "/static/" + self.files.get_path(scope).replace("\\", "/")
+            if path.startswith(("/static/domains/", "/static/library/")):
+                for route in self.routes:
+                    suffix = route.suffix(path, route.previous)
+                    if suffix is not None:
+                        address = quote(route.current + suffix, safe="/")
+                        query = scope["query_string"]
+                        if query:
+                            address += "?" + query.decode("ascii")
+                        response = RedirectResponse(address, headers={"Cache-Control": "no-cache"})
+                        await response(scope, receive, send)
+                        return
+        await self.files(scope, receive, send)
+
+
+def mount_solution_assets(app, root, cache_bytes):
+    web = root / "platform/web"
+    raw_routes = json.loads((web / "solution_asset_paths.json").read_text(encoding="utf-8"))
+    routes = [AssetRoute(**route) for route in raw_routes]
+    # Only solution UI and the named Cinema export module are public. This
+    # excludes profiles, Python models and private server data.
+    directories = {route.current[1:]: root / route.current[1:] for route in routes if not route.file}
+    files = {route.current[1:]: root / route.current[1:] for route in routes if route.file}
+    web_files = RevalidatedStaticFiles(directory=web, check_dir=False, cache_bytes=cache_bytes,
+                                       mounted_directories=directories, mounted_files=files)
+    app.mount("/static", LegacySolutionAssets(web_files, routes), name="static")
+    # CSS assets and worker imports use filesystem-relative paths. Main-realm
+    # imports are normalized to /static by the dashboard import map.
+    app.mount("/platform/web", web_files, name="web_resources")
+    app.mount("/solutions", SolutionAssets(web_files, routes), name="solution_resources")

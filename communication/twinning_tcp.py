@@ -5,7 +5,7 @@ import math
 import re
 import time
 from collections import deque
-from digital_twin.contracts.test_attitude import TestAttitude, AccelerationObservation, GpsObservation
+from engine.contracts.test_attitude import TestAttitude, AccelerationObservation, GpsObservation
 
 MAX_LINE = 4096
 

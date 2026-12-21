@@ -1,7 +1,7 @@
 {
  "note": "Calm-air return to zero commanded velocity. Rows give speed (m/s), distance (m) and time (s). Measured through entry_mps. Higher speeds use earlier increments above the measured entry.",
  "measured": "2026-12-13",
- "tool": "project_support/tools/calibrate_vehicle_twin_braking.py",
+ "tool": "tools/calibrate_vehicle_twin_braking.py",
  "models": {
   "kp2a_v04": {
    "attitude": {

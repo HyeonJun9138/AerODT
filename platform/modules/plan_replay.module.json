@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "module": "plan_replay",
+  "label": "Plan Replay",
+  "group": "judgement",
+  "thesis_block": "Detailed Simulation",
+  "summary": "저장 계획의 6-DoF 일괄 재현",
+  "requires": [
+    "aircraft_model",
+    "environment_model",
+    "mission_model",
+    "model_configuration"
+  ],
+  "owns": [
+    "engine/simulation/native_flight_engine.py",
+    "solutions/aam/integrated_operations/mission/flight_execution.py",
+    "solutions/aam/integrated_operations/mission/vehicle_execution.py"
+  ],
+  "must_not_import": [
+    "communication.web",
+    "user_application.apps"
+  ],
+  "status": "available"
+}

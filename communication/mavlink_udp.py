@@ -11,7 +11,7 @@ import time
 from collections import deque
 
 from communication.mavlink_wire import frames
-from digital_twin.contracts.test_attitude import (AccelerationObservation, GpsObservation, TestAttitude,
+from engine.contracts.test_attitude import (AccelerationObservation, GpsObservation, TestAttitude,
                                                   VehicleObservation)
 
 # One vehicle is one MAVLink system id. The cap matches the JSON adapter's.

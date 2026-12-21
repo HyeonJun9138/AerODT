@@ -1,0 +1,105 @@
+"""KP-2A flies one airframe in two tiers (ADR 20261214_kp2a_dynamics_tiers).
+
+A single flight uses the VDT plant (JSBSim, AeroDT VDT controller). A day of many flights uses the
+FastPhysics package written from the same VDT database by tools/build_kp2a_fleet_package.py.
+"""
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from engine.dynamics import catalog, resolve_flight, uses
+from models import vehicle_flight_models
+from models.vdt_kp2 import definition
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOL = ROOT / "tools/build_kp2a_fleet_package.py"
+PYTHON = sys.executable
+
+
+def test_the_fleet_package_is_the_vdt_database_as_the_tool_writes_it():
+    done = subprocess.run([PYTHON, str(TOOL), "--check"], capture_output=True, text=True, cwd=str(ROOT), timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
+    # JSBSim prints its banner on the same stream; the tool's answer is its one JSON line.
+    answer = next(line.strip() for line in done.stdout.splitlines() if line.strip().startswith('{"stale"'))
+    assert json.loads(answer) == {"stale": []}
+
+
+def test_single_and_fleet_tiers_fly_the_same_airframe_at_the_same_mass():
+    single = resolve_flight("aam", "kp2a", use="single")
+    fleet = resolve_flight("aam", "kp2a", use="fleet")
+    vdt = definition(single.model)
+    assert (single.engine, single.controller, single.model, single.step_s) == ("vdt_jsbsim", "aerodt_vdt", "kp2a_v04", .004)
+    assert (fleet.engine, fleet.model) == ("native_rigid_body", "kp2a_tilt")
+    assert fleet.package.mass_kg == vdt.mass == 2192.76
+    assert (single.rotor_count, single.tilt_count) == (fleet.rotor_count, fleet.tilt_count) == (4, 2)
+    assert vdt.span == 10.0
+    record = json.loads((ROOT / "models/packages/vehicles/air/kp2a_tiltrotor_uam/0.1.0/"
+                         "vdt_extraction.json").read_text(encoding="utf-8"))
+    assert record["values"]["wing_area_m2"] == vdt.area and record["values"]["rotor_diameter_m"] == vdt.diameter
+    # The extract must lift the VDT airframe with the reserve the VDT drive has (power-limited, full charge).
+    assert 1.3 < record["checks"]["thrust_to_weight"] < 1.4
+
+
+def test_every_catalogued_aircraft_resolves_each_use_to_what_is_installed():
+    table = catalog()
+    for asset in table["aircraft"]:
+        resolved = uses(asset)
+        assert set(resolved) == set(table["uses"])
+    assert {use: ref["engine"] for use, ref in uses("kp2a").items()} == {
+        "single": "vdt_jsbsim", "manual": "native_rigid_body", "fleet": "native_rigid_body",
+        "estimate": "native_rigid_body"}
+    assert uses("kp2a_skid") == uses("kp2a")
+    # Aircraft without a VDT database keep their package in every use.
+    for asset in ("projectairsim_airtaxi", "joby_s4", "amvlab_evtol"):
+        assert len({ref["model"] for ref in uses(asset).values()}) == 1
+
+
+def test_a_saved_kp2a_plan_keeps_the_1600_kg_model_it_recorded():
+    old = vehicle_flight_models.model("front_tilt1600")
+    saved = {"aircraft": {"asset_id": "kp2a", "flight_model": old.reference()}}
+    assert vehicle_flight_models.for_plan(saved) is old
+    assert vehicle_flight_models.for_plan({"aircraft": {"asset_id": "kp2a"}}).id == "kp2a_tilt"
+    with pytest.raises(ValueError):
+        vehicle_flight_models.for_plan({"aircraft": {"asset_id": "kp2a",
+                                                     "flight_model": dict(old.reference(), mass_kg=1700.0)}})
+
+
+@pytest.mark.parametrize("departure", [0.0, 52.99])
+def test_the_vdt_runner_speaks_the_single_flight_protocol_and_lands_on_the_point(departure):
+    from engine.simulation import native_flight_engine as engine
+    points = [dict(north_m=0, east_m=0, down_m=-30, speed_mps=2.5, fixed_wing=False, capture_m=1.8),
+              dict(north_m=150, east_m=0, down_m=-30, speed_mps=8, fixed_wing=False, capture_m=8),
+              dict(north_m=150, east_m=0, down_m=0, speed_mps=1.5, fixed_wing=False, capture_m=8)]
+    stdin = engine.render_input(points, emit_s=1.0, timeout_s=400, initial_yaw_deg=departure, landing_yaw_deg=0)
+    done = subprocess.run([PYTHON, "-m", engine.VDT_RUNNER_MODULE], input=stdin, capture_output=True, text=True,
+                          cwd=str(ROOT), timeout=300)
+    rows, ending, problem = engine.parse_output(done.stdout)
+    assert problem is None and ending["reached"] == ending["total"] == 3, done.stdout[-500:]
+    # At the ground/VDT handoff the aircraft must retain the taxiway heading.
+    assert abs(math.remainder(rows[0]["yaw_deg"] - departure, 360)) < .1
+    last = rows[-1]
+    assert last["grounded"] and math.hypot(last["north_m"] - 150, last["east_m"]) < 1.0 and abs(last["down_m"]) < .2
+    observation = next(row["actuator_observation"] for row in rows if "actuator_observation" in row)
+    assert observation["package_id"] == engine.VDT_PACKAGE_ID and observation["mass_kg"] == 2192.76
+    assert max(-row["down_m"] for row in rows) > 29.0
+
+
+def test_aam_practice_flies_kp2a_on_the_vdt_plant_at_its_own_mass_and_span():
+    from solutions.aam.flight_simulation.mission.aam_practice import AamPractice, practice_models
+    entry = next(model for model in practice_models(ROOT) if model["id"] == "kp2a")
+    assert entry["dynamics"]["engine"] == "vdt_jsbsim" and entry["mass_kg"] == 2192.76
+    assert entry["span_m"] == 10.0 and entry["rotor_span_m"] == 10.0
+    practice = AamPractice("kp2a", heading_deg=90.0, root=ROOT)
+    try:
+        report = practice.observe()
+        assert report["grounded"] and report["actuator_observation"]["mass_kg"] == 2192.76
+        for _ in range(200):
+            report = practice.step(0., 0., .8, 0., .04)
+        assert not report["grounded"] and report["altitude_m"] > 3.0
+        assert abs(report["heading_deg"] - 90.0) < 3.0 and report["flight_regime"] == "hover"
+    finally:
+        practice.close()

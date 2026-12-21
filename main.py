@@ -6,11 +6,11 @@ import sys
 
 def main():
     root = Path(__file__).resolve().parent
-    python = root / 'project_support/environment/web_venv/Scripts/python.exe'
+    python = root / 'data/workspace/environment/web_venv/Scripts/python.exe'
     if not python.is_file():
-        python = root / 'project_support/environment/web_venv/bin/python'
+        python = root / 'data/workspace/environment/web_venv/bin/python'
     if not python.is_file():
-        print('GUI Python environment is missing. See user_application/apps/web_dashboard/README.md.')
+        print('GUI Python environment is missing. See platform/server/web_dashboard/README.md.')
         return 1
     try:
         arguments = sys.argv[1:]

@@ -1,5 +1,0 @@
-AeroDT procedural model
-
-
-Generated in this repository; no third-party geometry.
-Changes: Written by the tool from its constants; running it again writes the same bytes. PBR metallic-roughness: the airframe in one 2048-pixel texture atlas (base colour JPEG, metallic-roughness PNG) baked by kf21_finish.py; the glass, cockpit, nozzles and stores untextured.

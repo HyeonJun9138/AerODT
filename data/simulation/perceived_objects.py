@@ -15,7 +15,7 @@ import math
 import threading
 import time
 
-from digital_twin.contracts.live import TwinEntity
+from engine.contracts.live import TwinEntity
 
 KINDS = ('bird', 'drone', 'uam', 'unknown')
 # The visual the map draws for a perceived object of each kind.

@@ -10,7 +10,7 @@ from threading import Lock
 
 
 _ROOT = Path(__file__).resolve().parents[2]
-_PROFILE = (_ROOT / "digital_twin/model_library/packages/vehicles/air/multirotor"
+_PROFILE = (_ROOT / "models/packages/vehicles/air/multirotor"
             / "aerodt_quadrotor/civil_profiles.json")
 _VEC3 = ct.c_double * 3
 _VEC4 = ct.c_double * 4
@@ -156,7 +156,7 @@ def _library_path():
         filename = "libaerodt_drone_runtime.dylib"
     else:
         filename = "libaerodt_drone_runtime.so"
-    build = _ROOT / "project_support/build"
+    build = _ROOT / "data/workspace/build"
     release = "aerodt/windows-release" if os.name == "nt" else "aerodt/linux-release"
     directories = (release, "drone_kp2_airframes", "drone_airframes", "drone_sim")
     paths = [build / directory / "bin" / filename for directory in directories]

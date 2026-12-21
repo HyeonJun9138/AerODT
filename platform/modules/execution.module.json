@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "module": "execution",
+  "label": "Execution",
+  "group": "twin",
+  "thesis_block": "Execution",
+  "summary": "조종 권한과 명령 계약. 채택·지시는 준비 중",
+  "requires": [],
+  "owns": [
+    "solutions/aam/integrated_operations/mission/twin_custody.py",
+    "engine/contracts/pilot_vehicle.py"
+  ],
+  "must_not_import": [
+    "communication.web",
+    "user_application.apps"
+  ],
+  "status": "available"
+}

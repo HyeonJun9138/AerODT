@@ -1,0 +1,475 @@
+{
+  "schema_version": 1,
+  "generator": "tools/visual_assets/build_luggage.py (aerodt_luggage_20261123_r1)",
+  "purpose": "visual_only",
+  "conventions": {
+    "units": "metres",
+    "up": "+Y",
+    "forward": "+Z: the way the carrier walks",
+    "pull": "stands upright; origin on the floor under the middle of the footprint; handle side faces +Z; the page leans it toward +Z (top toward the walker) about the x-parallel axis through wheel_contact_m so that grip_m reaches the hand; at tilt_deg the grip is grip_height_at_tilt_m above the floor",
+    "hand": "origin at the grip; hangs below it (to y = -hang_m); long side along z, broad faces to +/-x",
+    "size_m": "[x, z, y] extent of the model as built (pull: includes the extended handle)",
+    "body_m": "[width, depth, height] of the item itself as sold (pull: shell and wheels; hand: width along z, depth along x)",
+    "grip_m": "[x, y, z] where the hand closes, in the model frame (centre of the grip bar, wrap or handle)",
+    "wheel_contact_m": "[x, y, z] middle of the two +Z wheels where they touch the floor"
+  },
+  "materials": {
+    "finish": "one opaque PBR material: vertex colour with baked occlusion (no floor), a 32x16 finish texture of roughness/metalness cells (the cells of build_terminal_furniture.py)"
+  },
+  "items": {
+    "carrier_cabin_graphite": {
+      "title": "Cabin spinner case, graphite",
+      "file": "carrier_cabin_graphite.glb",
+      "sha256": "93b0505ceb94e8a7aa6a0929653966f8156fb64d950f7a2361b0822dd50d2783",
+      "bytes": 90348,
+      "triangles": 2096,
+      "carry": "pull",
+      "colour": "#3c3f44",
+      "size_m": [
+        0.428,
+        0.232,
+        1.017
+      ],
+      "bounds_m": {
+        "min": [
+          -0.223,
+          0.0,
+          -0.117
+        ],
+        "max": [
+          0.204,
+          1.017,
+          0.115
+        ]
+      },
+      "body_m": [
+        0.4,
+        0.23,
+        0.55
+      ],
+      "grip_m": [
+        0.0,
+        1.0,
+        0.073
+      ],
+      "wheel_contact_m": [
+        0.0,
+        0.0,
+        0.075
+      ],
+      "tilt_deg": 35.0,
+      "grip_height_at_tilt_m": 0.82,
+      "grip_from_wheels_m": 1.0
+    },
+    "carrier_cabin_silver": {
+      "title": "Cabin spinner case, silver",
+      "file": "carrier_cabin_silver.glb",
+      "sha256": "7d760677602d0608730438cebd585d8c36cf41cf1d2e1c14eabaefde7493cbce",
+      "bytes": 90344,
+      "triangles": 2096,
+      "carry": "pull",
+      "colour": "#b8bcbf",
+      "size_m": [
+        0.428,
+        0.232,
+        1.017
+      ],
+      "bounds_m": {
+        "min": [
+          -0.223,
+          0.0,
+          -0.117
+        ],
+        "max": [
+          0.204,
+          1.017,
+          0.115
+        ]
+      },
+      "body_m": [
+        0.4,
+        0.23,
+        0.55
+      ],
+      "grip_m": [
+        0.0,
+        1.0,
+        0.073
+      ],
+      "wheel_contact_m": [
+        0.0,
+        0.0,
+        0.075
+      ],
+      "tilt_deg": 35.0,
+      "grip_height_at_tilt_m": 0.82,
+      "grip_from_wheels_m": 1.0
+    },
+    "carrier_cabin_navy": {
+      "title": "Cabin spinner case, navy",
+      "file": "carrier_cabin_navy.glb",
+      "sha256": "d7fb932bf6b77506359497aed7888d7016d344795797a45de7df83b619805fc7",
+      "bytes": 90340,
+      "triangles": 2096,
+      "carry": "pull",
+      "colour": "#1f2c4a",
+      "size_m": [
+        0.428,
+        0.232,
+        1.017
+      ],
+      "bounds_m": {
+        "min": [
+          -0.223,
+          0.0,
+          -0.117
+        ],
+        "max": [
+          0.204,
+          1.017,
+          0.115
+        ]
+      },
+      "body_m": [
+        0.4,
+        0.23,
+        0.55
+      ],
+      "grip_m": [
+        0.0,
+        1.0,
+        0.073
+      ],
+      "wheel_contact_m": [
+        0.0,
+        0.0,
+        0.075
+      ],
+      "tilt_deg": 35.0,
+      "grip_height_at_tilt_m": 0.82,
+      "grip_from_wheels_m": 1.0
+    },
+    "carrier_cabin_coral": {
+      "title": "Cabin spinner case, coral",
+      "file": "carrier_cabin_coral.glb",
+      "sha256": "e0b900f3599197325663d07f1fc8e963c2a6fd8117a9959eb2059820075f42ac",
+      "bytes": 90344,
+      "triangles": 2096,
+      "carry": "pull",
+      "colour": "#dd735d",
+      "size_m": [
+        0.428,
+        0.232,
+        1.017
+      ],
+      "bounds_m": {
+        "min": [
+          -0.223,
+          0.0,
+          -0.117
+        ],
+        "max": [
+          0.204,
+          1.017,
+          0.115
+        ]
+      },
+      "body_m": [
+        0.4,
+        0.23,
+        0.55
+      ],
+      "grip_m": [
+        0.0,
+        1.0,
+        0.073
+      ],
+      "wheel_contact_m": [
+        0.0,
+        0.0,
+        0.075
+      ],
+      "tilt_deg": 35.0,
+      "grip_height_at_tilt_m": 0.82,
+      "grip_from_wheels_m": 1.0
+    },
+    "carrier_large_burgundy": {
+      "title": "Large spinner case, burgundy",
+      "file": "carrier_large_burgundy.glb",
+      "sha256": "32047a4bf30fa1f7f9dc54fef752f21cd56fec4f1a01a413359bba5535e2fcf3",
+      "bytes": 92540,
+      "triangles": 2168,
+      "carry": "pull",
+      "colour": "#6a2633",
+      "size_m": [
+        0.488,
+        0.281,
+        1.077
+      ],
+      "bounds_m": {
+        "min": [
+          -0.253,
+          0.0,
+          -0.142
+        ],
+        "max": [
+          0.234,
+          1.077,
+          0.14
+        ]
+      },
+      "body_m": [
+        0.46,
+        0.28,
+        0.68
+      ],
+      "grip_m": [
+        0.0,
+        1.06,
+        0.098
+      ],
+      "wheel_contact_m": [
+        0.0,
+        0.0,
+        0.1
+      ],
+      "tilt_deg": 35.0,
+      "grip_height_at_tilt_m": 0.869,
+      "grip_from_wheels_m": 1.06
+    },
+    "carrier_large_sage": {
+      "title": "Large spinner case, sage",
+      "file": "carrier_large_sage.glb",
+      "sha256": "561199261bc6e72541d0ec98372ac2cc5443687a80268aac691a6b3953b26c63",
+      "bytes": 92532,
+      "triangles": 2168,
+      "carry": "pull",
+      "colour": "#7e937f",
+      "size_m": [
+        0.488,
+        0.281,
+        1.077
+      ],
+      "bounds_m": {
+        "min": [
+          -0.253,
+          0.0,
+          -0.142
+        ],
+        "max": [
+          0.234,
+          1.077,
+          0.14
+        ]
+      },
+      "body_m": [
+        0.46,
+        0.28,
+        0.68
+      ],
+      "grip_m": [
+        0.0,
+        1.06,
+        0.098
+      ],
+      "wheel_contact_m": [
+        0.0,
+        0.0,
+        0.1
+      ],
+      "tilt_deg": 35.0,
+      "grip_height_at_tilt_m": 0.869,
+      "grip_from_wheels_m": 1.06
+    },
+    "duffel_navy": {
+      "title": "Weekend duffel, navy",
+      "file": "duffel_navy.glb",
+      "sha256": "bd3da8f2bd0cbc326b6b138ed2b614859bb68257230cc562e1726c8ee38625e7",
+      "bytes": 64324,
+      "triangles": 2060,
+      "carry": "hand",
+      "colour": "#2b3550",
+      "size_m": [
+        0.26,
+        0.5,
+        0.432
+      ],
+      "bounds_m": {
+        "min": [
+          -0.13,
+          -0.415,
+          -0.25
+        ],
+        "max": [
+          0.13,
+          0.018,
+          0.25
+        ]
+      },
+      "body_m": [
+        0.5,
+        0.26,
+        0.28
+      ],
+      "grip_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "long_axis": "z",
+      "hang_m": 0.415
+    },
+    "duffel_olive": {
+      "title": "Weekend duffel, olive",
+      "file": "duffel_olive.glb",
+      "sha256": "efce8c01b56733275531100195acad04f024b6c5eb14c8f1d41ed12fe4f5c924",
+      "bytes": 64324,
+      "triangles": 2060,
+      "carry": "hand",
+      "colour": "#5d6045",
+      "size_m": [
+        0.26,
+        0.5,
+        0.432
+      ],
+      "bounds_m": {
+        "min": [
+          -0.13,
+          -0.415,
+          -0.25
+        ],
+        "max": [
+          0.13,
+          0.018,
+          0.25
+        ]
+      },
+      "body_m": [
+        0.5,
+        0.26,
+        0.28
+      ],
+      "grip_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "long_axis": "z",
+      "hang_m": 0.415
+    },
+    "briefcase": {
+      "title": "Slim leather briefcase, black",
+      "file": "briefcase.glb",
+      "sha256": "56a16d27f6dc588d4d0aefafc09b0fd1d58d2639f61af6d1d395859eeeb88eae",
+      "bytes": 45040,
+      "triangles": 1176,
+      "carry": "hand",
+      "colour": "#1f1d1d",
+      "size_m": [
+        0.121,
+        0.42,
+        0.385
+      ],
+      "bounds_m": {
+        "min": [
+          -0.06,
+          -0.378,
+          -0.21
+        ],
+        "max": [
+          0.06,
+          0.007,
+          0.21
+        ]
+      },
+      "body_m": [
+        0.42,
+        0.11,
+        0.31
+      ],
+      "grip_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "long_axis": "z",
+      "hang_m": 0.378
+    },
+    "shopping_bag_ivory": {
+      "title": "Duty-free paper bag, ivory",
+      "file": "shopping_bag_ivory.glb",
+      "sha256": "eefa90a30adb8edfa30ad1e2588446ddffd83ce5680dc35c5367453375ad3ca5",
+      "bytes": 36796,
+      "triangles": 960,
+      "carry": "hand",
+      "colour": "#ebe5d8",
+      "size_m": [
+        0.145,
+        0.32,
+        0.55
+      ],
+      "bounds_m": {
+        "min": [
+          -0.073,
+          -0.545,
+          -0.16
+        ],
+        "max": [
+          0.073,
+          0.005,
+          0.16
+        ]
+      },
+      "body_m": [
+        0.32,
+        0.12,
+        0.38
+      ],
+      "grip_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "long_axis": "z",
+      "hang_m": 0.545
+    },
+    "shopping_bag_crimson": {
+      "title": "Duty-free paper bag, crimson",
+      "file": "shopping_bag_crimson.glb",
+      "sha256": "476ef3fdf25fdeed981cf37426860929069f441b4ef67f9a97599ab77d14c3bc",
+      "bytes": 36800,
+      "triangles": 960,
+      "carry": "hand",
+      "colour": "#931d2c",
+      "size_m": [
+        0.145,
+        0.32,
+        0.55
+      ],
+      "bounds_m": {
+        "min": [
+          -0.073,
+          -0.545,
+          -0.16
+        ],
+        "max": [
+          0.073,
+          0.005,
+          0.16
+        ]
+      },
+      "body_m": [
+        0.32,
+        0.12,
+        0.38
+      ],
+      "grip_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "long_axis": "z",
+      "hang_m": 0.545
+    }
+  }
+}

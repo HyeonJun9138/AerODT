@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "module": "simulation_host",
+  "label": "Simulation Host",
+  "group": "application",
+  "thesis_block": "Application / isolated presentation",
+  "summary": "로컬 로그인, 회원별 시뮬레이션 실행과 화면 전송, 최근 비행 기록",
+  "requires": ["shell", "runtime", "recording", "drone_sim", "vehicle_vdt", "visualization", "aircraft_model", "flight_lab"],
+  "owns": [
+    "communication/web/research_access.py",
+    "communication/web/simulation_host",
+    "data/settings/members.py",
+    "data/simulation/browser_performance.py",
+    "platform/server/simulation_host",
+    "configs/simulation_host",
+    "platform/web/hosting",
+    "tools/deployment/dashboard",
+    "tools/package_dashboard.py",
+    "tools/server_watch.py",
+    "tests/web_live/test_operator_storage.py",
+    "tests/web_live/test_hosted_runtime.py",
+    "tests/web_live/test_flight_lab.py",
+    "tests/web_live/test_dashboard_signin.py",
+    "tests/web_live/test_session_monitor.py",
+    "tests/web_live/browser/frame_probe.test.mjs",
+    "docs/adr/20261216_session_monitor.md",
+    "docs/adr/20261221_provider_credentials.md",
+    "docs/adr/20261221_operator_storage.md",
+    "tests/web_live/test_private_display.py",
+    "docs/adr/20261216_dashboard_access.md"
+  ],
+  "must_not_import": []
+}

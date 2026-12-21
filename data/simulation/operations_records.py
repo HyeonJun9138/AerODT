@@ -52,11 +52,15 @@ class OperationsHistory:
         return self.events
 
 
+def _summary_index(source):
+    return {'schema_version': 1, 'kind': 'operations_index', 'meta': source['meta'],
+            'flights': len(source['plans']), 'events': len(source['events'])}
+
+
 def write_operations(directory, source):
     path = Path(directory) / 'operations.json'
     _validate_source(source, path.parent.name)
-    index = {'schema_version': 1, 'kind': 'operations_index', 'meta': source['meta'],
-             'flights': len(source['plans']), 'events': len(source['events'])}
+    index = _summary_index(source)
     # Check the small metadata budget before replacing a previous good body.
     if len(json.dumps(index, ensure_ascii=False, allow_nan=False).encode('utf-8')) > MAX_INDEX_BYTES-1024:
         raise ValueError('분석 기록 메타데이터의 허용 크기를 초과했습니다.')
@@ -72,7 +76,8 @@ def _signature(stat):
 
 
 def _atomic_json(path, source, limit):
-    temporary = path.with_name(f'{path.name}.{uuid.uuid4().hex}.pending')
+    # Avoid repeating the target filename in deep Windows session directories.
+    temporary = path.with_name(f'.{uuid.uuid4().hex}.pending')
     try:
         size = 0
         with temporary.open('xb') as file:
@@ -151,7 +156,7 @@ def _validate_source(source, identifier):
         raise ValueError('분석 기록 범위가 올바르지 않습니다.')
 
 
-def _metadata(directory):
+def _metadata(directory, *, refresh=False):
     path = directory/'operations.json'
     signature = _signature(path.stat())
     if signature['bytes'] > MAX_OPERATIONS_BYTES:
@@ -169,6 +174,12 @@ def _metadata(directory):
         pass
     source = _read(path, max_bytes=MAX_OPERATIONS_BYTES)
     _validate_source(source, directory.name)
+    if refresh and _signature(path.stat()) == signature:
+        # A restored body has a new file ID. Never bless old metadata based on
+        # byte count or mtime alone. Only the offline desktop calls this branch.
+        index = _summary_index(source)
+        index['source'] = signature
+        _atomic_json(directory/'operations.index.json', index, MAX_INDEX_BYTES)
     return source['meta'], len(source['plans'])
 
 
@@ -211,11 +222,9 @@ class OperationsRecords:
         except (OSError, ValueError):
             return False
 
-    def list(self):
+    def _sources(self):
         if not self.directory.is_dir():
-            return []
-        results = []
-        paths = []
+            return
         for candidate in self.directory.iterdir():
             try:
                 if self._date_directory(candidate):
@@ -226,16 +235,44 @@ class OperationsRecords:
                     if (re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', child.name)
                             and child.resolve().parent == child.parent.resolve()
                             and child.is_dir()):
-                        paths.append((child.stat().st_mtime, child))
+                        body = child / 'operations.json'
+                        if body.is_file() and not (child / 'analysis_error.json').is_file():
+                            yield body
+                        elif (child / 'flights.csv').is_file() and (child / 'summary.json').is_file():
+                            yield child / 'summary.json'
             except (OSError, ValueError):
                 continue
-        for _, path in sorted(paths, key=lambda item: item[0], reverse=True):
+
+    def refresh_indexes(self):
+        """Rebuild only derived indexes on a private copy before opening the server."""
+        for body in self._sources():
+            if body.name != 'operations.json':
+                continue
             try:
-                if (path / 'operations.json').is_file() and not (path / 'analysis_error.json').is_file():
+                if body.resolve().parent == body.parent.resolve():
+                    _metadata(body.parent, refresh=True)
+            except (OSError, ValueError, KeyError, TypeError):
+                # Indexing is optional. Preserve the bounded read fallback.
+                continue
+
+    def list(self):
+        results = []
+        paths = []
+        for body in self._sources():
+            try:
+                # A copy or an index rebuild changes the directory date. The
+                # original recording's timestamp survives both operations.
+                paths.append((body.stat().st_mtime_ns, body))
+            except OSError:
+                continue
+        for _, body in sorted(paths, key=lambda item: (item[0], item[1].parent.name), reverse=True):
+            path = body.parent
+            try:
+                if body.name == 'operations.json':
                     meta, flights = _metadata(path)
                     results.append(dict(meta, id=path.name, recorded=True, flights=flights))
-                elif (path / 'flights.csv').is_file() and (path / 'summary.json').is_file():
-                    summary = _read(path / 'summary.json')
+                else:
+                    summary = _read(body)
                     schedule = summary.get('schedule', {})
                     results.append({'id': path.name, 'scenario_id': path.name,
                         'date': schedule.get('date') or (path.parent.name if path.parent != self.directory else ''),

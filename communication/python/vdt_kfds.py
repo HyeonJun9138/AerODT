@@ -8,7 +8,7 @@ from importlib.util import find_spec, module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
 
-DIRECTORY = Path(__file__).resolve().parents[2] / "project_support/environment/vdt_kfds"
+DIRECTORY = Path(__file__).resolve().parents[2] / "data/workspace/environment/vdt_kfds"
 
 
 def available():

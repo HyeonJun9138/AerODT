@@ -18,7 +18,7 @@ import dataclasses
 import threading
 import time
 
-# The kinds each dashboard domain draws (user_application/web/domains/domain_catalog.js).
+# The kinds each dashboard domain draws (platform/web/domains/domain_catalog.js).
 SCOPE_KINDS = {
     "uam": frozenset({"uam", "aircraft", "bird", "drone"}),
     "satellite": frozenset({"satellite"}),

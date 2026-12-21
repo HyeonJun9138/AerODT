@@ -4,38 +4,38 @@ import json
 import os
 from pathlib import Path
 
-from digital_twin.contracts.flight_weather import wire_values
-from digital_twin.contracts.pilot_vehicle import PilotVehicleCommand
+from engine.contracts.flight_weather import wire_values
+from engine.contracts.pilot_vehicle import PilotVehicleCommand
 
 class ManualRuntime:
     def __init__(self, yaw=0, path=None, *, flight_weather=None):
         selected_path=path or os.environ.get('AERODT_UAM_MANUAL_LIBRARY')
         root=Path(__file__).resolve().parents[2]
-        path=root/'project_support/build/aerodt/windows-release/bin/vehicle_models/aerodt_uam_manual_conventional1600.dll'
+        path=root/'data/workspace/build/aerodt/windows-release/bin/vehicle_models/aerodt_uam_manual_conventional1600.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_conventional1600.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_conventional1600.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v12.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v12.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v11.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v11.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v10.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v10.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v9.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v9.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v8.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v8.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v7.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v7.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v6.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v6.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v5.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v5.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v4.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v4.dll'
         if not path.is_file():
-            path=root/'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v3.dll'
+            path=root/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v3.dll'
         if not path.is_file():
-            path=next((root/'project_support/build/aerodt/linux-release/bin'/name for name in ('libaerodt_uam_manual_conventional1600.so','libaerodt_uam_manual_v12.so','libaerodt_uam_manual_v11.so','libaerodt_uam_manual_v10.so','libaerodt_uam_manual_v9.so','libaerodt_uam_manual_v8.so','libaerodt_uam_manual_v7.so','libaerodt_uam_manual_v6.so','libaerodt_uam_manual_v5.so','libaerodt_uam_manual_v4.so','libaerodt_uam_manual_v3.so') if (root/'project_support/build/aerodt/linux-release/bin'/name).is_file()),path)
+            path=next((root/'data/workspace/build/aerodt/linux-release/bin'/name for name in ('libaerodt_uam_manual_conventional1600.so','libaerodt_uam_manual_v12.so','libaerodt_uam_manual_v11.so','libaerodt_uam_manual_v10.so','libaerodt_uam_manual_v9.so','libaerodt_uam_manual_v8.so','libaerodt_uam_manual_v7.so','libaerodt_uam_manual_v6.so','libaerodt_uam_manual_v5.so','libaerodt_uam_manual_v4.so','libaerodt_uam_manual_v3.so') if (root/'data/workspace/build/aerodt/linux-release/bin'/name).is_file()),path)
         path=selected_path or path
         self.lib=C.CDLL(str(path));lib=self.lib
         lib.aerodt_manual_error.restype=C.c_char_p

@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from digital_twin.contracts.flight_weather import wire_values
+from engine.contracts.flight_weather import wire_values
 
 
 def _sample_reader(library, symbol, result, *arguments):
@@ -28,11 +28,11 @@ class NativePilotLibrary:
             names = ("aerodt_uam_pilot_conventional1600.dll", "libaerodt_uam_pilot_conventional1600.so",
                      "aerodt_uam_pilot_v9.dll", "libaerodt_uam_pilot_v9.so", "aerodt_uam_pilot_v8.dll", "libaerodt_uam_pilot_v8.so", "aerodt_uam_pilot_v7.dll", "libaerodt_uam_pilot_v7.so", "aerodt_uam_pilot_v6.dll", "libaerodt_uam_pilot_v6.so",
                      "aerodt_uam_pilot.dll", "libaerodt_uam_pilot.so")
-            path = next((root / "project_support/build/aerodt" / preset / "bin" / bundle / name
+            path = next((root / "data/workspace/build/aerodt" / preset / "bin" / bundle / name
                          for preset in ("windows-release", "linux-release", "windows-debug")
                          for bundle in ('vehicle_models', '')
                          for name in names
-                         if (root / "project_support/build/aerodt" / preset / "bin" / bundle / name).is_file()), None)
+                         if (root / "data/workspace/build/aerodt" / preset / "bin" / bundle / name).is_file()), None)
         if path is None:
             raise RuntimeError("다중 비행 물리 엔진을 먼저 빌드하세요: aerodt_uam_pilot")
         self.lib = C.CDLL(str(Path(path).resolve()))
