@@ -2,7 +2,7 @@
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 import json
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
 def read(n):return json.loads((OUT/n).read_text(encoding='utf-8'))
 s=read('summary.json');r=read('replay_data.json');routes=read('routes_observed.json');ports=read('environment.json')['ports'];raw=read('inputs/pilot_status.json')['aircraft']
 def convert(a):return {'aircraft_id':a['aircraft_id'],'flight_id':a['flight_id'],'phase':a['phase'],'lat':a['latitude_deg'],'lon':a['longitude_deg'],'alt':a['altitude_m']}

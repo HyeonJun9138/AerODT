@@ -21,7 +21,7 @@
  },
  "schema": 1,
  "built": "2026-11-19T12:11:05Z",
- "tool": "project_support/tools/visual_assets/build_space_assets.py",
+ "tool": "tools/visual_assets/build_space_assets.py",
  "sources": [
   {
    "file": "hiptyc_2020_8k.exr",

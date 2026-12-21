@@ -25,9 +25,8 @@
     "models/scheduled_route.py"
   ],
   "must_not_import": [
-    "user_application",
-    "ai_pnp",
-    "ai_eng",
+    "server",
+    "intelligence",
     "communication.web",
     "engine.simulation",
     "engine.simulation.psu_sequencing",

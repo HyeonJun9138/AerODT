@@ -51,7 +51,7 @@ class PhotorealProcess:
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
     def describe(self):
-        """The student's learned size, and the sizes a picture may have (ai_pnp photoreal_view.fits): each side within
+        """The student's learned size, and the sizes a picture may have (intelligence photoreal_view.fits): each side within
         `sides`, and no more pixels than a picture of the widest of `widths` at the learned height."""
         manifest = self.manifest()
         ready = bool(manifest) and (self.package / manifest["artifact"]).is_file() and os.path.isfile(self.python)

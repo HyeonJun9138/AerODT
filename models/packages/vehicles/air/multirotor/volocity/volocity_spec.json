@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "name": "Volocopter VoloCity",
+  "id": "volocity",
+  "note": "One set of numbers for every VoloCity branch (3D model, dynamics and controller, simulator connection). Geometry is the 2019 design release; mass and performance are given for both releases, and the simulation uses the 2019 set because it is the only one with an empty and payload split. The rotor layout was fixed by the 3D branch from reference pictures on 2026-12-14 (`rotors`, `rotor_layout_status`); the dynamics package reads it from here (tools/volocity_package.py). The battery figure (third-party 75 kWh) is kept: with the final 10-minute reserve it gives 28.9 km at 900 kg and 22.8 km at 1,000 kg, within the published 20 to 35 km, though it implies a high pack energy density (about 339 Wh/kg on the 221 kg left for the battery); 40 to 55 kWh would match 2019-era packs.",
+  "sources": [
+    {"what": "2024/2025 manufacturer spec sheet: 18 fixed-pitch rotors, 2 seats, MTOM about 1,000 kg, range about 20 km, max airspeed 100 km/h, cruise 90 km/h",
+     "url": "https://www.volocopter.com/cdn/assets/vnrac6vfvrab/3lVLdBP4Wmbv4e8hipNS1V/2adb898d09dbdd784183c26bd8bac960/2025_SpecSheet_VoloCit.pdf"},
+    {"what": "2019 manufacturer spec release: rotor rim diameter including rotors 11.3 m, rim without rotors 9.3 m, single rotor 2.3 m, range 35 km, max airspeed 110 km/h (calculated, not flight tested)",
+     "url": "https://key4biz.it/wp-content/uploads/2021/10/20190819_VoloCity_Specs.pdf"},
+    {"what": "Third-party summaries: empty 700 kg, payload 200 kg, MTOW 900 kg, height 2.5 m, swappable batteries about 75 kWh",
+     "url": "https://evtol.news/aircraft/volocopter-volocity/"},
+    {"what": "Third-party database (height 2.5 m, 18 rotors on an overhead ring, battery swap)",
+     "url": "https://ev.motorwatt.com/ev-database/flying-electric-vehicles/volocity"}
+  ],
+  "seats": {"count": 2, "layout": "side by side, pilot left, one passenger right"},
+  "mass": {
+    "simulation_kg": 900.0,
+    "empty_kg_2019": 700.0,
+    "payload_kg_2019": 200.0,
+    "mtow_kg_2019": 900.0,
+    "mtom_kg_2024": 1000.0
+  },
+  "geometry": {
+    "overall_diameter_including_rotors_m": 11.3,
+    "rim_diameter_without_rotors_m": 9.3,
+    "rotor_diameter_m": 2.3,
+    "height_m": 2.5,
+    "rotor_count": 18,
+    "fixed_pitch": true,
+    "landing_gear": "skids"
+  },
+  "rotor_layout_status": "fixed from reference pictures by the 3D branch (2026-12-14, build_volocity_airframe.py). Six arms leave the hub over the cabin and fork at an inner rotor into two branches out to the outer ring: 12 outer rotors at 4.50 m from the rim centre, at 15 + 30k deg from the nose toward the right (none straight ahead, as the front photos show), and 6 inner rotors at 2.33 m on the arms at +-30, +-90, +-150 deg. The outer radius follows from the published 11.3 m including the 2.3 m rotors (4.50 + 1.15 = 5.65); the inner radius is the one at which every disc clears its neighbours by about 3 cm, as the outer discs do, so all 18 discs lie in one plane on top of the beams (2.43 m above the ground; 2.50 m to the spinner tops, the published height). Directions: ccw/cw seen from above; neighbours on each ring turn opposite ways and so do left/right mirror images, 9 each way. Frame: x forward, y right, z up, metres from the reference point. Radii and heights are drawn, not manufacturer data.",
+  "rotors": [
+    {"id": "R01", "ring": "outer", "azimuth_deg": 15, "x_m": 4.3467, "y_m": 1.1647, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_01"},
+    {"id": "R02", "ring": "outer", "azimuth_deg": 45, "x_m": 3.182, "y_m": 3.182, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_02"},
+    {"id": "R03", "ring": "outer", "azimuth_deg": 75, "x_m": 1.1647, "y_m": 4.3467, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_03"},
+    {"id": "R04", "ring": "outer", "azimuth_deg": 105, "x_m": -1.1647, "y_m": 4.3467, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_04"},
+    {"id": "R05", "ring": "outer", "azimuth_deg": 135, "x_m": -3.182, "y_m": 3.182, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_05"},
+    {"id": "R06", "ring": "outer", "azimuth_deg": 165, "x_m": -4.3467, "y_m": 1.1647, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_06"},
+    {"id": "R07", "ring": "outer", "azimuth_deg": 195, "x_m": -4.3467, "y_m": -1.1647, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_07"},
+    {"id": "R08", "ring": "outer", "azimuth_deg": 225, "x_m": -3.182, "y_m": -3.182, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_08"},
+    {"id": "R09", "ring": "outer", "azimuth_deg": 255, "x_m": -1.1647, "y_m": -4.3467, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_09"},
+    {"id": "R10", "ring": "outer", "azimuth_deg": 285, "x_m": 1.1647, "y_m": -4.3467, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_10"},
+    {"id": "R11", "ring": "outer", "azimuth_deg": 315, "x_m": 3.182, "y_m": -3.182, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_11"},
+    {"id": "R12", "ring": "outer", "azimuth_deg": 345, "x_m": 4.3467, "y_m": -1.1647, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_12"},
+    {"id": "R13", "ring": "inner", "azimuth_deg": 30, "x_m": 2.0178, "y_m": 1.165, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_13"},
+    {"id": "R14", "ring": "inner", "azimuth_deg": 90, "x_m": 0.0, "y_m": 2.33, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_14"},
+    {"id": "R15", "ring": "inner", "azimuth_deg": 150, "x_m": -2.0178, "y_m": 1.165, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_15"},
+    {"id": "R16", "ring": "inner", "azimuth_deg": 210, "x_m": -2.0178, "y_m": -1.165, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_16"},
+    {"id": "R17", "ring": "inner", "azimuth_deg": 270, "x_m": 0.0, "y_m": -2.33, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "cw", "diameter_m": 2.3, "node": "AeroDT_Rotor_17"},
+    {"id": "R18", "ring": "inner", "azimuth_deg": 330, "x_m": 2.0178, "y_m": -1.165, "z_m": 2.43, "reference": "ground below the rotor rim centre (the 3D model's origin)", "spin": "ccw", "diameter_m": 2.3, "node": "AeroDT_Rotor_18"}
+  ],
+  "performance": {
+    "cruise_kmh_2024": 90.0,
+    "max_airspeed_kmh_2024": 100.0,
+    "max_airspeed_kmh_2019": 110.0,
+    "range_km_2024": 20.0,
+    "range_km_2019": 35.0
+  },
+  "power": {
+    "battery_note": "swappable lithium-ion packs; third-party figure about 75 kWh in total; replace with a sourced figure if one is found",
+    "electric_motors": 18
+  }
+}

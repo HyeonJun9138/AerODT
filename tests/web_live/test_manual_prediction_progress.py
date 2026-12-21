@@ -2,10 +2,10 @@ from types import SimpleNamespace as NS
 from dataclasses import replace
 import threading
 import pytest
-from ai_pnp.uam_features import local_position, local_to_ecef
+from intelligence.prediction.uam.uam_features import local_position, local_to_ecef
 from engine.contracts.live import TwinEntity
 from solutions.aam.integrated_operations.mission.scenario_session import ScenarioSession
-from communication.web.manual_routes import _share
+from communication.web.domains.uam.manual_routes import _share
 from engine.simulation import manual_takeover
 
 

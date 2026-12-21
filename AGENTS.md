@@ -63,7 +63,7 @@ ProjectAirSim 원본 비교가 필요하면 ADR에 기록된 기준 커밋을 �
 - `tests`, `docs`, `tools`: 저장소 전체 시험, 문서, 개발 및 배포 도구
 
 빌드, 가상환경, 실행 로그와 생성 자료는 `data/workspace/` 아래에 둔다.
-기존 Windows 예약 작업과 명시된 외부 링크가 사용하는 호환 경로는 `docs/architecture/layout.md`를 따른다.
+Python 소스 루트, Windows 실행 경로 및 브라우저 주소 정책은 `docs/architecture/layout.md`를 따른다.
 
 계층과 별개로 두 축을 더 쓴다.
 

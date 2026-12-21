@@ -8,9 +8,9 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
-const {chromium}=require('../../environment/visual_assets/node_modules/playwright');
+const {chromium}=require('../../data/workspace/environment/visual_assets/node_modules/playwright');
 
-const root=path.resolve(__dirname,'../../..');
+const root=path.resolve(__dirname,'../..');
 const vendor=path.join(root,'data/workspace/environment/visual_assets/node_modules/three');
 
 async function render({views,forward}){
@@ -114,7 +114,7 @@ const VIEWS=[
       await fs.writeFile(path.join(args.out,name+(name==='thumbnail'?'.jpg':name==='practice'?'.webp':'.png')),Buffer.from(data,'base64'));
     const report={sha256:createHash('sha256').update(glb).digest('hex'),...measured,errors,renderer:'three.js in headless Edge (SwiftShader)'};
     if(args.validate==='yes'){
-      const validator=require('../../environment/visual_assets/node_modules/gltf-validator');
+      const validator=require('../../data/workspace/environment/visual_assets/node_modules/gltf-validator');
       const {issues}=await validator.validateBytes(new Uint8Array(glb));
       report.gltf={version:validator.version(),errors:issues.numErrors,warnings:issues.numWarnings};
       if(issues.numErrors) process.exitCode=1;

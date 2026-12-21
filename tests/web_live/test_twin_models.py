@@ -11,7 +11,7 @@ import pytest
 from engine.contracts.live import CAPABILITIES
 from engine.live_twin.twin_models import (FEEDS, MODEL_IDS, ORIGINS, TWIN_MODELS, describe_models,
                                                 describe_origin, model_of, origin_of)
-from user_application.apps.web_dashboard.library_settings import GROUPS, describe_library
+from server.web_dashboard.library_settings import GROUPS, describe_library
 
 
 def test_every_model_the_architecture_draws_is_named():

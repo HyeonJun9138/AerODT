@@ -62,7 +62,7 @@ def test_extrapolated_track_without_an_observation_pose_is_not_a_detection():
 
 
 def test_active_selection_keeps_history_when_world_exceeds_storage_capacity():
-    from ai_pnp.risk_prediction import RiskPredictionRunner
+    from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     from data.simulation.risk_history import RiskHistory
     r=RiskPredictionRunner(model_factory=FixedModel,availability=lambda:True)
     r.history=RiskHistory(max_entities=2)
@@ -155,7 +155,7 @@ class FixedModel:
 
 
 def runner_ready(model=FixedModel):
-    from ai_pnp.risk_prediction import RiskPredictionRunner
+    from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     r=RiskPredictionRunner(model_factory=model,availability=lambda:True)
     for n in range(20):r.observe(snapshot(n*.5))
     return r
@@ -177,7 +177,7 @@ def test_runner_ready_rotates_covariance_and_caches_without_runtime_mutation():
 
 
 def test_northbound_frame_covariance_is_rotated_to_enu():
-    from ai_pnp.risk_prediction import RiskPredictionRunner
+    from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     r=RiskPredictionRunner(model_factory=FixedModel,availability=lambda:True)
     for n in range(20):
         s=snapshot(n*.5,[entity(t=n*.5),entity('a',n*.5,100,n*5)])
@@ -188,7 +188,7 @@ def test_northbound_frame_covariance_is_rotated_to_enu():
 
 
 def test_disabled_missing_model_history_stale_and_epoch_never_fake_predictions():
-    from ai_pnp.risk_prediction import RiskPredictionRunner
+    from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     r=RiskPredictionRunner(availability=lambda:False)
     out=r.predict(snapshot(0),'own');assert out['status']=='unavailable'
     out=r.predict(snapshot(0),'own',enabled=False);assert out['status']=='disabled' and len(out['tracks'])==1
@@ -197,7 +197,7 @@ def test_disabled_missing_model_history_stale_and_epoch_never_fake_predictions()
 
 
 def test_batch_limit_altitude_outside_and_unknown_are_visible():
-    from ai_pnp.risk_prediction import RiskPredictionRunner
+    from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     r=RiskPredictionRunner(model_factory=FixedModel,availability=lambda:True)
     for n in range(20):
         t=n*.5;s=snapshot(t,[entity(t=t)]+[entity(str(i),t,100+i*10,altitude=None if i==19 else 100+i*30) for i in range(20)])
@@ -213,7 +213,7 @@ def test_catalog_and_real_artifact_safe_smoke():
     spec=catalog.describe_model();assert spec['model_id']=='prism_2d_v1'
     assert spec['installed'] and spec['source_run'].endswith('full5x_s6')
     torch=pytest.importorskip('torch')
-    from ai_pnp.prism_model import PrismModel
+    from intelligence.prediction.uam.prism_model import PrismModel
     from models.prism_2d.features import build_features
     model=PrismModel(catalog.DEFAULT_PACKAGE)
     out=model.predict_batch([build_features(episode(),19,0,{'max_agents':10})])[0]
@@ -237,7 +237,7 @@ def test_bad_batch_never_leaves_partial_ready_prediction():
     class BadModel(FixedModel):
         def predict_batch(self,samples):
             out=super().predict_batch(samples);out[-1]['mu'][0,0,0]=math.nan;return out
-    from ai_pnp.risk_prediction import RiskPredictionRunner
+    from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     r=RiskPredictionRunner(model_factory=BadModel,availability=lambda:True)
     for n in range(20):
         t=n*.5;s=snapshot(t,[entity(t=t),entity('a',t,100+t),entity('b',t,200+t)]);r.observe(s)
@@ -267,7 +267,7 @@ def test_ported_network_equals_original_with_actual_weights():
     torch=pytest.importorskip('torch')
     root=Path('D:/PRISM/modelTraining')
     if not root.exists():pytest.skip('optional read-only PRISM source parity')
-    from ai_pnp.prism_model import PrismModel
+    from intelligence.prediction.uam.prism_model import PrismModel
     from models.prism_2d import catalog
     from models.prism_2d.features import build_features
     oldpath=list(sys.path);saved={k:v for k,v in sys.modules.items() if k=='common' or k.startswith('common.')}

@@ -1,7 +1,7 @@
 import pytest
 from data.simulation.manual_prediction_history import ManualPredictionHistory
 from solutions.aam.integrated_operations.mission.replay_prediction import ReplayPrediction
-from ai_pnp.uam_prediction import UamPredictionRunner
+from intelligence.prediction.uam.uam_prediction import UamPredictionRunner
 from models import uam_prediction_catalog as catalog
 
 PLAN={'vehicle':{'id':'MANUAL'},'aircraft':{'asset_id':'kp2a'},'legs':[
@@ -54,7 +54,7 @@ def test_history_is_bounded_isolated_and_removed_on_close():
 def test_existing_prediction_http_endpoint_accepts_manual_run_without_recorded_flight():
  from fastapi import FastAPI
  from fastapi.testclient import TestClient
- from communication.web.run_routes import create_run_router
+ from communication.web.domains.uam.run_routes import create_run_router
  h,runner,p=setup();app=FastAPI();app.include_router(create_run_router(MissingRuns(),p))
  with TestClient(app) as client:
   answer=client.post('/api/simulation/runs/manual/prediction',json={'seconds':35,'epoch':2})
@@ -79,8 +79,8 @@ def test_socket_populates_prediction_history_and_cleans_it_up(monkeypatch,tmp_pa
  import time
  from fastapi import FastAPI
  from fastapi.testclient import TestClient
- from communication.web import manual_routes
- from communication.web.run_routes import create_run_router
+ from communication.web.domains.uam import manual_routes
+ from communication.web.domains.uam.run_routes import create_run_router
  class Runtime:
   def __init__(self,yaw):self.t=0
   def step(self,throttle,roll,pitch,wing,steps,yaw=0):

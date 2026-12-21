@@ -61,7 +61,7 @@ from glb_scene import read_glb, triangles, cast  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = 'tools/visual_assets/build_realistic_cabins.py'
 LIB = ROOT / 'models/visual_assets/aircraft/civilian'
-BACKUP = ROOT / 'project_support/cockpit_work/realistic_cabins_20261123/originals'
+BACKUP = ROOT / 'data/workspace/cockpit_work/realistic_cabins_20261123/originals'
 COCKPIT = ROOT / 'data/workspace/visual_assets/kp2a_cockpit/cockpit_only.glb'
 TRANSPLANT = 'Cockpit_KP2A_transplant'
 VERSION = 'realistic_cabins_20261123'

@@ -1,7 +1,7 @@
 """Bundle analysis data and figures with a verified portable hash manifest."""
 from pathlib import Path
 import json,hashlib,zipfile
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report'
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report'
 def digest(path):
     h=hashlib.sha256()
     with path.open('rb') as f:
@@ -38,7 +38,7 @@ CSV의 flown은 접지이며 GATE 완료와 다르다. 요약 flights_remaining�
 에너지 record_only 결과를 실제 배터리 비행 가능성으로 해석하지 않는다.
 
 재현 시 AeroDT 프로젝트의 data/workspace/documents/20261009_seoul_run_report에 report_data의 구조를 유지하고
-project_support/seoul_run_report에 reproduction_code를 둔다. 기존 동결 입력은 덮어쓰지 않는다.
+docs/reports/seoul_run_report에 reproduction_code를 둔다. 기존 동결 입력은 덮어쓰지 않는다.
 analyze_run.py는 Python과 NumPy, plot_run.py는 Matplotlib가 필요하다.
 verify_run.py의 native 2건은 현재 DLL 및 pytest를 사용하는 별도 도착 허가 보조시험이다.
 Word 재생성에는 기존 울산 참조 DOCX와 qa/template의 보존 계약, bundled python-docx 런타임이 필요하다.

@@ -2,7 +2,7 @@
 // The map lifts the provider's buildings by one figure (building_streaming.js vworldBuildingLift: the geoid plus
 // 3 m), and the bare-earth ground under them disagrees with the provider's own by a metre or two either way: round
 // Gwanghwamun a median 1.9 m of air showed under the walls once the ground was AeroDT's own. A place may carry a
-// small picture (project_support/tools/ground_tiles/building_fit.py) of how far the building standing at each point
+// small picture (tools/ground_tiles/building_fit.py) of how far the building standing at each point
 // has to come down; the buildings' shader moves every vertex by it. The same picture marks where the provider's own
 // tree models stand (they are not drawn there: AeroDT's trees, ground_trees.js, take their place) and the drawn
 // ground's height for that test. Since 2026-12-17 the drone field keeps the V-World buildings where they are: its fit

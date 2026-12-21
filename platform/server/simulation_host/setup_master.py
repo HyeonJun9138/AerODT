@@ -5,9 +5,9 @@ import sys
 
 from data.settings.members import Members
 from data.simulation.storage_layout import operator_workspace
-from user_application.apps.simulation_host.access import email_address
-from user_application.apps.simulation_host.access_forms import PASSWORD_GUIDE
-from user_application.apps.simulation_host.provision import new_credentials, valid_new_password
+from server.simulation_host.access import email_address
+from server.simulation_host.access_forms import PASSWORD_GUIDE
+from server.simulation_host.provision import new_credentials, valid_new_password
 
 
 def main():

@@ -6,7 +6,7 @@ import queue
 import smtplib
 import threading
 
-from user_application.apps.simulation_host.local_gmail import connect_and_save, gmail_settings, settings_path
+from server.simulation_host.local_gmail import connect_and_save, gmail_settings, settings_path
 
 
 def _check(result, path, sender, secret):

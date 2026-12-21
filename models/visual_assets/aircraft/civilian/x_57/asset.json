@@ -250,7 +250,7 @@
     "bytes": 6204960,
     "cabin_people": {
       "version": "cabin_people_20261123",
-      "tool": "project_support/tools/visual_assets/cabin_people.py",
+      "tool": "tools/visual_assets/cabin_people.py",
       "seat_m": 0.153,
       "reach_m": 0.142,
       "passengers": {
@@ -428,7 +428,7 @@
       "purpose": "illustrative side hatch; not certified geometry",
       "ground_footprint": {
         "version": "aircraft_ground_footprint_20261123",
-        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "tool": "tools/visual_assets/aircraft_ground_footprint.py",
         "band_m": [
           0.05,
           2.0

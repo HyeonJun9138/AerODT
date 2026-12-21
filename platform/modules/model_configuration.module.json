@@ -21,9 +21,8 @@
     "models/packages/vehicles/air/flight_model_bindings.json"
   ],
   "must_not_import": [
-    "user_application",
-    "ai_pnp",
-    "ai_eng",
+    "server",
+    "intelligence",
     "communication.web",
     "engine.simulation"
   ],

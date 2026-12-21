@@ -165,7 +165,7 @@ def document_bytes(snapshot, assets):
             [f["vertiport"] + ' / ' + f['fato'], ROLE.get(f['role'], f['role']), f"{f['latitude']:.6f}", f"{f['longitude']:.6f}"]
             for f in fatos[start:start + 24]], [2.2, 1.2, 1.9, 1.9])
     page('출처와 추출 자료')
-    p('AeroDT 저장 시설과 항로 설정, digital_twin/model_library의 vertiport_layout 및 route_network, 실제 Cesium 버티포트 시각화 모듈을 사용했다. 현재 스냅샷의 복사본으로 작성하며 운항 상태를 변경하지 않는다.')
+    p('AeroDT 저장 시설과 항로 설정, models의 vertiport_layout 및 route_network, 실제 Cesium 버티포트 시각화 모듈을 사용했다. 현재 스냅샷의 복사본으로 작성하며 운항 상태를 변경하지 않는다.')
     p(f"추출 시각: {snapshot['created_at']}\n설계 식별 해시: {snapshot['revision']}")
     p(snapshot['boundary_source'].get('attribution', 'SGIS / vuski 행정경계'))
     p(snapshot['boundary_source'].get('url', 'https://github.com/vuski/admdongkor'))

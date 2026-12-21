@@ -10,7 +10,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const options={url:'http://127.0.0.1:18871/',label:'check',seconds:'10',
   output:path.join(root,'data/workspace/visualization_checks/satellite_load'),
   browser:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'};

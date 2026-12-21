@@ -172,7 +172,7 @@ def run_child(args):
     from models.vertiport_layout import generate_layout
     from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
     from solutions.aam.integrated_operations.mission.vehicle_execution import VehiclePilotLibraries
-    from user_application.apps.web_dashboard.timer_resolution import raise_timer_resolution
+    from server.web_dashboard.timer_resolution import raise_timer_resolution
 
     directory = args.run_directory
     started = time.perf_counter()

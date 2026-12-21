@@ -5,9 +5,9 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require('../../environment/visual_assets/node_modules/playwright');
+const {chromium}=require('../../data/workspace/environment/visual_assets/node_modules/playwright');
 
-const root=path.resolve(__dirname,'../../..');
+const root=path.resolve(__dirname,'../..');
 const library=path.join(root,'models/visual_assets/aircraft/civilian');
 const target=path.join(root,'solutions/aam/integrated_operations/ui/vertiport_studio');
 const vendor=path.join(root,'data/workspace/environment/visual_assets/node_modules/three');

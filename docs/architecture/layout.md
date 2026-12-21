@@ -18,7 +18,18 @@
 
 홈의 `#/aam`, `#/satellite`, `#/library/cinema/viewer`는 세 솔루션의 진입점이다. 각 솔루션의 `profiles/`가 실행할 모듈을 지정하고 `platform/modules/`가 모듈 간 의존성과 파일을 관리한다.
 
-Python 실행 계약은 설치에 사용하던 `user_application.apps` 이름을 유지한다. 해당 이름으로 실행해도 구현 파일과 서버 리소스는 `platform/server`에서 읽는다. Python 표준 라이브러리 `platform`은 표준 모듈로 유지한다. 이전 Python 호출에 필요한 호환 파일과 배포 모델에서 경로 및 해시를 고정한 감사 대상은 기존 위치에서 관리한다.
+Python 소스 루트는 저장소 루트와 그 아래의 `platform/` 두 곳이다.
+서버는 `server.web_dashboard` 등으로 가져온다. `platform/__init__.py`를 만들면
+동명의 표준 라이브러리를 가리므로 이 위치에는 패키지 초기화 파일을 두지 않는다.
+
+- 일반 실행은 `python main.py`를 쓴다.
+- 개별 명령은 해당 가상환경에서 `python main.py -m server.simulation_host.setup_master`처럼 실행한다.
+- IDE에서 직접 가져올 때는 위 두 소스 루트를 설정한다. PowerShell에서 저장소 루트의
+  `$env:PYTHONPATH = (Resolve-Path .\platform).Path`로 지정해도 된다.
+- 학습 예약 작업은 학습용 Python에서 `main.py -m server.drone_urban_training`을 실행한다.
+  배포와 시험, 모듈 내보내기도 같은 소스 루트를 사용한다.
+- 코드가 속한 폴더에서 직접 가져온다. 예측 모델의 검증 기록은 [경로와 해시 계약](../adr/20261221_canonical_python_paths.md)을 따른다.
+  옛 웹 주소의 연결은 `platform/web/solution_asset_paths.json`에서 관리한다.
 
 기존 브라우저 작업 주소, 시뮬레이션·자산 식별자와 모델 격납 위치는 제품 계약이다. 소스 파일이 이동해도 기록 형식, 외부 API, C++ 헤더 이름과 빌드 대상 이름은 유지한다.
 

@@ -24,8 +24,8 @@
   "aliases": [],
   "conversion": {
     "operation": "surface_finish",
-    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
-    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "tool": "tools/visual_assets/satellite_finishes.py",
+    "rules": "tools/visual_assets/satellite_finishes.json",
     "source_sha256": "5f4dc16afe9cfabe09dd8d622b1f4f90aee915794b345523a8c1688c59726626",
     "source_conversion": {
       "operation": "none",

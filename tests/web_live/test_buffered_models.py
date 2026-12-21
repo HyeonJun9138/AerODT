@@ -265,7 +265,7 @@ def test_remapped_static_paths_share_revalidation_and_cache_budget(tmp_path):
 
 def test_solution_web_routes_preserve_the_cache_and_legacy_asset_links(tmp_path):
     from fastapi import FastAPI
-    from user_application.apps.web_dashboard.solution_assets import mount_solution_assets
+    from server.web_dashboard.solution_assets import mount_solution_assets
 
     async def run():
         import json
@@ -337,4 +337,36 @@ def test_simultaneous_dashboard_clients_share_compressed_resources_but_revalidat
             newer = await client.get('/entry.js', headers={'If-None-Match':etag})
             assert newer.content == data + b'// edit' and newer.headers['etag'] != etag
             assert files.bytes <= 4096 and not files.preparing
+    asyncio.run(run())
+
+
+def test_retired_web_entries_resolve_to_one_cacheable_solution_file():
+    import json
+    from pathlib import Path
+
+    from fastapi import FastAPI
+    from server.web_dashboard.solution_assets import mount_solution_assets
+
+    root = Path(__file__).resolve().parents[2]
+    web = root / "platform/web"
+    routes = json.loads((web / "solution_asset_paths.json").read_text(encoding="utf-8"))
+    entries = [(Path(name).name, route["current"] + "/" + name)
+               for route in routes for name in route.get("previous_entries", [])]
+    assert entries and len(dict(entries)) == len(entries)
+
+    async def run():
+        app = FastAPI()
+        mount_solution_assets(app, root, 8 * 1024 * 1024)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            for name, target in entries:
+                assert not (web / name).exists()
+                expected = (root / target.lstrip("/")).read_bytes()
+                for prefix in ("/static/", "/platform/web/"):
+                    response = await client.get(prefix + name + "?v=42", follow_redirects=True)
+                    assert [r.status_code for r in response.history] == [307]
+                    assert response.url.path == target and response.url.query == b"v=42"
+                    assert response.status_code == 200 and response.content == expected
+                    cached = await client.get(response.url, headers={"If-None-Match": response.headers["etag"]})
+                    assert cached.status_code == 304 and not cached.content
+
     asyncio.run(run())

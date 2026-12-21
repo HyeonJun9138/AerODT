@@ -47,7 +47,7 @@ def _area(name):
                         ("solutions/aam/flight_simulation/ui/", "drone"), ("solutions/aam/flight_simulation/mission/", "drone"),
                         ("solutions/aam/integrated_operations/ui/", "uam"), ("solutions/aam/integrated_operations/mission/", "uam"),
                         ("platform/web/", "ui"), ("configs/", "settings"),
-                        ("engine/", "engine"), ("digital_twin/", "engine"), ("foundation/", "engine")):
+                        ("engine/", "engine"), ("foundation/", "engine")):
         if name.startswith(prefix):
             return key
     return "host"
@@ -58,7 +58,7 @@ def _build(root):
     groups = {}
     manifest = b"[]"
     folders = ("foundation", "engine", "solutions", "models", "intelligence", "visualization",
-               "communication", "platform", "configs", "user_application", "digital_twin", "ai_pnp",
+               "communication", "platform", "configs",
                "data/python", "data/settings", "data/simulation", "data/include", "data/src",
                "data/ingestion", "data/imagery", "data/reports")
 

@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from user_application.apps.web_dashboard import timer_resolution
+from server.web_dashboard import timer_resolution
 
 
 def test_timer_resolution_is_asked_for_on_windows_and_given_back(monkeypatch):

@@ -56,8 +56,8 @@
   },
   "conversion": {
     "operation": "surface_finish",
-    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
-    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "tool": "tools/visual_assets/satellite_finishes.py",
+    "rules": "tools/visual_assets/satellite_finishes.json",
     "source_sha256": "104f23212d379541990c28b26999db3bcfb2ef0731285f2366219e5438e125e6",
     "source_conversion": {
       "operation": "none",

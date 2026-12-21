@@ -11,9 +11,9 @@ from data.ingestion.physical_packets import PhysicalPackets
 from data.ingestion.uam_sensor_records import UamSensorRecords
 from engine.simulation.decision_policy import validate
 from engine.simulation.scenario_engine import Phase,Route
-from user_application.apps.physical_uam.fleet import PhysicalFleet
-from user_application.apps.physical_uam.fleet_pilots import SensorScenarioPilots
-from user_application.apps.physical_uam.fleet_plan import fleet_clock
+from server.physical_uam.fleet import PhysicalFleet
+from server.physical_uam.fleet_pilots import SensorScenarioPilots
+from server.physical_uam.fleet_plan import fleet_clock
 from tests.web_live.test_scenario_engine import VERTIPORTS,NETWORK,row,schedule_of
 from tests.web_live.test_physical_uam import packet
 from tests.web_live.test_physical_console import saved,FakePilot
@@ -73,7 +73,7 @@ def test_report_history_is_bounded_by_time_even_with_slow_parked_reporting():
 
 
 def test_stop_during_whole_schedule_seek_closes_engine_before_single_mode(saved):
-    from user_application.apps.physical_uam.execution import PhysicalExecution
+    from server.physical_uam.execution import PhysicalExecution
     class Console:
         dem=None
         def env(self,_):return VERTIPORTS,NETWORK
@@ -141,7 +141,7 @@ def test_shared_fleet_runs_ground_psu_and_per_aircraft_sensors_without_touching_
             assert f.engine.summary()['psu']['requests']>0
             assert f.engine.pilots.mode=='native-fastphysics-simpleflight'
             assert any(e['kind']=='psu_decision' for e in f.engine.events)
-            from user_application.apps.physical_uam.operations import capture_frame
+            from server.physical_uam.operations import capture_frame
             from solutions.aam.integrated_operations.mission.operations_analysis import build_report
             capture_frame(f);body=f.operation_records.envelope()
             assert set(body['frame']['aircraft'])=={'A1','A2'}

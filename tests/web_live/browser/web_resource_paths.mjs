@@ -18,7 +18,9 @@ export function browserResourceUrl(reference,base){
 }
 
 export function browserResourceFile(pathname){
-  for(const {previous,current,file} of routes){
+  for(const {previous,current,file,previous_entries=[]} of routes){
+    const entry=previous_entries.find(name=>pathname==='/static/'+name.split('/').at(-1));
+    if(entry)return new URL(current.slice(1)+'/'+entry,root);
     if(file&&pathname===previous)return new URL(current.slice(1),root);
     if(!file&&pathname.startsWith(previous+'/')){
       return new URL(current.slice(1)+pathname.slice(previous.length),root);

@@ -18,7 +18,7 @@ SEOUL = (126.98, 37.56)
 def test_dashboard_prepares_places_from_both_flight_choosers(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from data.simulation.vertiport_records import VertiportRecords
-    from user_application.apps.web_dashboard.application import ROOT, create_app
+    from server.web_dashboard.application import ROOT, create_app
     from solutions.aam.flight_simulation.mission.places import place_summaries
 
     captured, ready = [], threading.Event()

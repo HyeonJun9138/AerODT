@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $history = Join-Path $root "data\development_log\HISTORY.jsonl"
 $record = [ordered]@{
     timestamp = [DateTimeOffset]::Now.ToString("o")

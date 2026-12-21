@@ -27,7 +27,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import os from 'node:os';
 import {rendererStartupReady} from 'renderer_performance_check.mjs';
 
-const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const DEFAULT_BROWSER='C:/Program Files/Google/Chrome/Application/chrome.exe';
 const ALLOWED_POSTS=new Set(['/api/simulation/vertiports/preview','/api/simulation/routes/conflicts']);
 const ALL_PHASES=['idle','wheel','drag','fly','place','edit','route','ticks','camera'];

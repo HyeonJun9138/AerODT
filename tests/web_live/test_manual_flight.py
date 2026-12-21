@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from communication.python.manual_runtime import ManualRuntime
-from communication.web.manual_routes import create_manual_router,validate_command
+from communication.web.domains.uam.manual_routes import create_manual_router,validate_command
 
 class ManualFlightTests(unittest.TestCase):
  def test_native_takeoff_direction_and_both_transitions(self):

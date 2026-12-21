@@ -11,7 +11,7 @@
 <button id="offline">실제 Web Audio 오프라인 검증</button><pre id="result">검증 대기</pre><pre id="state"></pre>
 <script type="module">
 import {SelectedEntityAudio} from '../../visualization/web/selected_entity_audio.js';
-import {EntitySoundControls} from '../../platform/web/entity_sound_controls.js';
+import {EntitySoundControls} from '../../solutions/aam/integrated_operations/ui/audio/entity_sound_controls.js';
 const $=id=>document.getElementById(id),audio=new SelectedEntityAudio();
 const read=()=>$('kind').value==='none'?null:{entity:{entity_id:$('kind').value,kind:$('kind').value,flight_phase:'climb',rotor_radps:+$('rpm').value,tilt_deg:+$('tilt').value,speed_mps:40,visual_asset_id:'joby_s4'},distance:+$('distance').value};
 const controls=new EntitySoundControls({audio,readSample:read,storage:{getItem:()=>null,setItem(){}}});

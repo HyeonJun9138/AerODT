@@ -11,7 +11,7 @@ import torch
 from intelligence.training.drone_urban.vehicle_heading import VEHICLES, upright_crop
 from engine.simulation.campus_street_traffic import CampusStreetTraffic
 from solutions.aam.flight_simulation.mission.campus_observation import campus_courses
-from user_application.apps.web_dashboard.domains.camera_instances import CATEGORIES, MODEL_SHA256
+from server.web_dashboard.domains.camera_instances import CATEGORIES, MODEL_SHA256
 from .__main__ import ROOT, RunLogger, lock, write_json
 from .vehicle_heading import HeadingNet
 

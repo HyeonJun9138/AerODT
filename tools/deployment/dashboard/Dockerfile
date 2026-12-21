@@ -36,7 +36,7 @@ COPY tools/deployment/dashboard/browser_packages.py /browser_packages.py
 RUN python /browser_packages.py install /engine
 
 FROM ${BASE} AS dashboard
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 HOME=/tmp PLAYWRIGHT_BROWSERS_PATH=/opt/chromium \
+ENV PYTHONPATH=/opt/aerodt/platform PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 HOME=/tmp PLAYWRIGHT_BROWSERS_PATH=/opt/chromium \
     OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 WORKDIR /opt/aerodt
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && \
@@ -55,14 +55,11 @@ COPY --from=native /build/bin/ data/workspace/build/aerodt/linux-release/bin/
 COPY LICENSE NOTICE.txt ./
 COPY foundation/ foundation/
 COPY data/ data/
-COPY digital_twin/ digital_twin/
 COPY engine/ engine/
 COPY models/ models/
 COPY visualization/ visualization/
 COPY intelligence/ intelligence/
-COPY ai_pnp/ ai_pnp/
 COPY communication/ communication/
-COPY user_application/ user_application/
 COPY solutions/ solutions/
 COPY platform/modules/ platform/modules/
 COPY platform/server/ platform/server/
@@ -72,4 +69,4 @@ COPY --from=browser /engine/ platform/web/engine/
 COPY --from=browser /browser_packages.py /tmp/browser_packages.py
 RUN python /tmp/browser_packages.py use platform/web && rm /tmp/browser_packages.py
 USER 10001:10001
-ENTRYPOINT ["python", "-m", "user_application.apps.simulation_host"]
+ENTRYPOINT ["python", "-m", "server.simulation_host"]

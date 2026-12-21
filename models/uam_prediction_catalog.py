@@ -105,6 +105,7 @@ def _weights_hash(path, size, modified_ns):
 
 
 def verified(manifest, model_id, root=None):
+    from models.uam_route_implementation import IMPLEMENTATION_FILE, matches_implementation
     proof=(manifest or {}).get('validation') or {}
     try:
         error=float(proof.get('max_absolute_error_m',float('inf')))
@@ -121,11 +122,11 @@ def verified(manifest, model_id, root=None):
         contract_hash=hashlib.sha256(json.dumps(
             {'contract':manifest['contract'],'scalers':manifest.get('scalers')},sort_keys=True,
             separators=(',',':'),ensure_ascii=False,allow_nan=False).encode('utf-8')).hexdigest()
-        implementation=Path(__file__).resolve().parents[1]/'ai_pnp/uam_route_model.py'
+        implementation=Path(__file__).resolve().parents[1]/IMPLEMENTATION_FILE
         code=implementation.stat()
         return (proof.get('weights_sha256')==_weights_hash(str(path),stat.st_size,stat.st_mtime_ns)
                 and proof.get('contract_sha256')==contract_hash
-                and proof.get('implementation_sha256')==_weights_hash(str(implementation),code.st_size,code.st_mtime_ns))
+                and matches_implementation(proof, _weights_hash(str(implementation),code.st_size,code.st_mtime_ns)))
     except (OSError,ValueError,TypeError,AttributeError,KeyError):
         return False
 

@@ -11,11 +11,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from communication.web.domains.drone.urban_routes import add_urban_routes
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 
 
 def test_wide_camera_process_starts_on_rgb_and_recovers_after_a_worker_exit(tmp_path):
-    from user_application.apps.web_dashboard.domains.wide_camera_process import WideCameraProcess
+    from server.web_dashboard.domains.wide_camera_process import WideCameraProcess
 
     worker = WideCameraProcess(tmp_path / 'missing_model', tmp_path / 'missing_parking.onnx')
     assert worker.process is None
@@ -42,7 +42,7 @@ def test_wide_camera_retained_input_survives_slot_reuse_and_preserves_inference_
     from multiprocessing import Pipe
     from multiprocessing.shared_memory import SharedMemory
     from unittest.mock import MagicMock
-    from user_application.apps.web_dashboard.domains import camera_instances, wide_camera_process
+    from server.web_dashboard.domains import camera_instances, wide_camera_process
 
     retained = []
     request = None
@@ -92,7 +92,7 @@ def test_wide_camera_process_keeps_altitude_checkpoint_with_its_exposure(monkeyp
     from multiprocessing import Pipe
     from multiprocessing.shared_memory import SharedMemory
     from unittest.mock import MagicMock
-    from user_application.apps.web_dashboard.domains import camera_instances, wide_camera_process
+    from server.web_dashboard.domains import camera_instances, wide_camera_process
 
     constructed = []
 
@@ -129,7 +129,7 @@ def test_wide_camera_process_keeps_altitude_checkpoint_with_its_exposure(monkeyp
 
 
 def test_wide_traffic_detector_verifies_and_identifies_each_checkpoint(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     stock, raised = b"stock weights", b"roof weights"
     stock_hash = hashlib.sha256(stock).hexdigest()
@@ -157,7 +157,7 @@ def test_wide_traffic_detector_verifies_and_identifies_each_checkpoint(tmp_path,
 
 
 def test_model_that_answers_parked_cars_itself_leaves_the_second_car_detector_out(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     weights = b"weights"
     monkeypatch.setattr(camera_instances, "_wide_traffic_session", lambda raw: raw)
@@ -172,7 +172,7 @@ def test_model_that_answers_parked_cars_itself_leaves_the_second_car_detector_ou
 
 
 def test_high_altitude_checkpoint_on_an_earlier_base_keeps_its_own_registry(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     stock, raised = b"retrained base", b"roof weights on the earlier base"
     stock_hash, raised_hash = (hashlib.sha256(raw).hexdigest() for raw in (stock, raised))
@@ -246,7 +246,7 @@ def test_facing_model_uses_the_matching_lens_and_emits_only_supported_directions
 
 
 def test_objectness_filter_keeps_grid_indices_and_competing_categories():
-    from user_application.apps.web_dashboard.domains.camera_instances import CameraInstances
+    from server.web_dashboard.domains.camera_instances import CameraInstances
 
     detector=CameraInstances.__new__(CameraInstances)
     detector.grid=np.column_stack((np.arange(8),np.ones(8))).astype(np.float32)
@@ -285,7 +285,7 @@ def test_unavailable_or_stale_facing_registration_preserves_the_optical_rows(lab
 
 
 def test_general_detector_facing_uses_its_own_hash_thresholds_and_row_indices(lab,monkeypatch):
-    from user_application.apps.web_dashboard.domains import drone_urban
+    from server.web_dashboard.domains import drone_urban
 
     run='20261204T000000Z-acde0123'
     weights=b'calibrated heading'
@@ -314,7 +314,7 @@ def test_general_detector_facing_uses_its_own_hash_thresholds_and_row_indices(la
 
 def test_vehicle_heading_training_boxes_require_a_unique_same_kind_and_camera():
     pytest.importorskip('torch')
-    from user_application.apps.drone_urban_training.vehicle_heading import matched_detector_crops
+    from server.drone_urban_training.vehicle_heading import matched_detector_crops
 
     box=np.array([.25,.25,.75,.75])
     ref=[(17,12,box),(18,2,box)]
@@ -327,7 +327,7 @@ def test_vehicle_heading_training_boxes_require_a_unique_same_kind_and_camera():
 
 def test_bus_calibration_scores_lateral_centre_in_the_receiver_axes():
     pytest.importorskip("sklearn")
-    from user_application.apps.drone_urban_training.road_user_observation import geometry_errors
+    from server.drone_urban_training.road_user_observation import geometry_errors
 
     rows = [dict(x=[0], base=10, height=2.5, ray=ray, origin=[.1, 0, .2],
                  target=[10, 1.5, 3, 5, *point])
@@ -339,7 +339,7 @@ def test_bus_calibration_scores_lateral_centre_in_the_receiver_axes():
 
 
 def test_bus_occlusion_requires_three_distinct_heights_and_the_named_nearer_bus(monkeypatch):
-    from user_application.apps.drone_urban_training import evaluate_pedestrian_encounters as evaluator
+    from server.drone_urban_training import evaluate_pedestrian_encounters as evaluator
 
     person=dict(north_m=10,east_m=0)
     pose=dict(north_m=0,east_m=0,heading_deg=0,roll_deg=0,pitch_deg=0)
@@ -360,7 +360,7 @@ def test_bus_occlusion_requires_three_distinct_heights_and_the_named_nearer_bus(
 
 
 def test_encounter_scoring_distinguishes_missing_returns_from_preserved_ids():
-    from user_application.apps.drone_urban_training.evaluate_pedestrian_encounters import encounter_events
+    from server.drone_urban_training.evaluate_pedestrian_encounters import encounter_events
 
     def frame(t,visible,track):
         return dict(time_s=t,fully_blocked=not visible,people=[dict(id="p",visible=visible,track=track)])
@@ -378,7 +378,7 @@ def test_encounter_scoring_distinguishes_missing_returns_from_preserved_ids():
 
 
 def test_encounter_pairs_count_transfers_even_when_replacement_is_not_a_direct_swap():
-    from user_application.apps.drone_urban_training.evaluate_pedestrian_encounters import encounter_events
+    from server.drone_urban_training.evaluate_pedestrian_encounters import encounter_events
 
     frames=[dict(separation_m=2,people=[dict(id=p,visible=True,track=t) for p,t in zip(("a","b"),ids)])
             for ids in [(2,3),(None,3),(4,2)]]
@@ -388,7 +388,7 @@ def test_encounter_pairs_count_transfers_even_when_replacement_is_not_a_direct_s
 
 
 def test_detector_support_keeps_class_camera_and_instance_identity():
-    from user_application.apps.drone_urban_training.evaluate_object_tracks import detector_support
+    from server.drone_urban_training.evaluate_object_tracks import detector_support
 
     bounds = [10, 20, 40, 80]
     truth = [dict(id=42, label=12, lens_boxes={1: bounds, 2: bounds}),
@@ -405,7 +405,7 @@ def test_detector_support_keeps_class_camera_and_instance_identity():
 
 def test_bus_proposals_use_weak_regions_and_respect_existing_vehicle_boxes():
     from intelligence.training.drone_urban.bus_proposals import bus_regions, recover_buses
-    from user_application.apps.web_dashboard.domains.camera_instances import attach_bus_proposals
+    from server.web_dashboard.domains.camera_instances import attach_bus_proposals
 
     image=Image.new("RGB",(160,160),(22,145,128))
     output=np.zeros((3,85),np.float32)
@@ -452,7 +452,7 @@ def test_pedestrian_quarter_turns_restore_each_original_pixel_rectangle():
 
 
 def test_horizontal_actor_centre_is_scored_independently_of_the_visible_face():
-    from user_application.apps.drone_urban_training.evaluate_object_tracks import actor_centre_matches
+    from server.drone_urban_training.evaluate_object_tracks import actor_centre_matches
 
     actors = {"bus": dict(east_m=4., north_m=7.)}
     visible = [dict(id=51, p=[1, 0, -7]), dict(id=17, p=[9, 0, -2])]
@@ -465,7 +465,7 @@ def test_horizontal_actor_centre_is_scored_independently_of_the_visible_face():
 
 def test_lamp_supplement_preserves_lens_bounds_and_uses_its_calibrated_range(monkeypatch):
     pytest.importorskip("torch")
-    from user_application.apps.drone_urban_training import lamp_pixels
+    from server.drone_urban_training import lamp_pixels
 
     side = 8
     camera = object.__new__(lamp_pixels.LampPixelCandidate)
@@ -489,7 +489,7 @@ def test_full_lens_bird_peaks_count_instances_once_and_empty_patches_train():
     pytest.importorskip("torchvision")
     pytest.importorskip("cv2")
     from intelligence.training.drone_urban.bird_heatmap import bird_components, bird_loss
-    from user_application.apps.drone_urban_training.campus_bird_heatmap import count_matches
+    from server.drone_urban_training.campus_bird_heatmap import count_matches
 
     scores = np.zeros((32,32),np.float32)
     scores[5,7:9] = [.85,.9]
@@ -510,8 +510,8 @@ def test_native_bird_label_coverage_and_two_stage_optical_inputs():
     pytest.importorskip("torch")
     pytest.importorskip("torchvision")
     pytest.importorskip("cv2")
-    from user_application.apps.drone_urban_training.campus_bird_heatmap import range_grid
-    from user_application.apps.drone_urban_training.bird_patch_classifier import candidate_peaks,refine_rows,patch_at
+    from server.drone_urban_training.campus_bird_heatmap import range_grid
+    from server.drone_urban_training.bird_patch_classifier import candidate_peaks,refine_rows,patch_at
     points=np.array([[.375,.375],[.625,.375]])
     grid=range_grid([(points,7.)],side=32,truth_side=4)
     np.testing.assert_equal(grid[2:4,2:6],np.full((2,4),7.))
@@ -528,9 +528,9 @@ def test_native_bird_label_coverage_and_two_stage_optical_inputs():
 def test_native_visible_bird_size_and_identity_use_the_original_pixel_grid(tmp_path):
     pytest.importorskip("torch")
     from intelligence.training.drone_urban.campus_capture import frame_files,native_bird_instances
-    from user_application.apps.drone_urban_training.evaluate_bird_pixels import lens_score
-    from user_application.apps.drone_urban_training.evaluate_object_tracks import score_native_birds
-    from user_application.apps.drone_urban_training.campus_bird_heatmap import bird_truth
+    from server.drone_urban_training.evaluate_bird_pixels import lens_score
+    from server.drone_urban_training.evaluate_object_tracks import score_native_birds
+    from server.drone_urban_training.campus_bird_heatmap import bird_truth
     stem=tmp_path/"frame";row={"native":True,"native_bird_labels":True}
     depth=int(np.log1p(6)*4094/np.log(129))
     pixels=[n for i in range(12) for n in (1024*2048+1021+i,7,depth)]
@@ -586,7 +586,7 @@ def test_centre_heatmaps_keep_neighbouring_vans_and_clip_to_one_lens():
 
 
 def test_street_observations_require_the_current_completed_lens_and_range_model(lab,monkeypatch):
-    from user_application.apps.web_dashboard.domains import drone_urban
+    from server.web_dashboard.domains import drone_urban
     run="20261204T101010Z-1234abcd"
     folder=lab.directory(run);folder.mkdir(parents=True);lab.registry.mkdir(parents=True)
     raw=b"test weights";sha=hashlib.sha256(raw).hexdigest()
@@ -616,7 +616,7 @@ def lab(tmp_path):
 def test_wide_openvino_preserves_output_order_and_reuses_onnx_after_a_failed_dispatch(monkeypatch):
     import sys
     import onnxruntime as ort
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     weights=b"verified lens model"
     feeds={"tiles":np.zeros((6,1,1,3),np.uint8)}
@@ -658,7 +658,7 @@ def test_wide_openvino_preserves_output_order_and_reuses_onnx_after_a_failed_dis
 
 def test_wide_openvino_compile_failure_uses_the_same_verified_weights(monkeypatch):
     import onnxruntime as ort
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     def unavailable(_):
         raise RuntimeError("CPU plugin disabled")
@@ -677,7 +677,7 @@ def test_wide_openvino_compile_failure_uses_the_same_verified_weights(monkeypatc
 
 def test_wide_directml_uses_verified_weights_and_recovers_to_cpu_once(monkeypatch):
     import onnxruntime as ort
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     weights=b"verified six-lens model"
     feed={"tiles":np.zeros((6,1,1,3),np.uint8)}
@@ -710,7 +710,7 @@ def test_wide_directml_uses_verified_weights_and_recovers_to_cpu_once(monkeypatc
 
 
 def test_wide_directml_compares_cpu_when_the_adapter_consumes_the_capture_period(monkeypatch):
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     ticks=iter([0,.10,1,1.10,2,2.10,3,3.10,4,4.02])
     monkeypatch.setattr(camera_instances,"perf_counter",lambda:next(ticks))
@@ -729,7 +729,7 @@ def test_wide_directml_compares_cpu_when_the_adapter_consumes_the_capture_period
 
 
 def test_wide_directml_does_not_treat_gpu_queue_time_as_adapter_latency(monkeypatch):
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     now=0.0
 
@@ -756,7 +756,7 @@ def test_wide_directml_does_not_treat_gpu_queue_time_as_adapter_latency(monkeypa
 
 def test_wide_traffic_preserves_lens_order_and_distinct_delivery_vans(monkeypatch):
     import threading
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     detector=camera_instances.WideTrafficDetector.__new__(camera_instances.WideTrafficDetector)
     detector.report=dict(side=32,stride=4,thresholds=[.3]*6,labels=[1,2,3,11,12,13],sha256="weights")
@@ -786,7 +786,7 @@ def test_wide_traffic_preserves_lens_order_and_distinct_delivery_vans(monkeypatc
 
 
 def test_high_bus_calibration_requires_a_bus_sized_roof_from_the_altitude_head():
-    from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+    from server.web_dashboard.domains.camera_instances import WideTrafficDetector
 
     detector = WideTrafficDetector.__new__(WideTrafficDetector)
     detector.report = dict(labels=[2, 12], thresholds=[.32, .295], tracking_thresholds=[.227, .212])
@@ -815,7 +815,7 @@ def test_high_bus_calibration_requires_a_bus_sized_roof_from_the_altitude_head()
 def test_high_bus_appearance_confirms_weak_rgb_boxes_without_promoting_rejected_ones(monkeypatch):
     import threading
     from types import SimpleNamespace
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     detector = camera_instances.WideTrafficDetector.__new__(camera_instances.WideTrafficDetector)
     detector.report = dict(side=448, labels=[1, 2, 3, 11, 12], thresholds=[.30] * 5,
@@ -854,7 +854,7 @@ def test_high_bus_appearance_confirms_weak_rgb_boxes_without_promoting_rejected_
 
 def test_wide_rgb_v3_reports_axis_and_an_edge_fragment_at_its_calibrated_range(monkeypatch):
     import threading
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     detector=camera_instances.WideTrafficDetector.__new__(camera_instances.WideTrafficDetector)
     detector.report=dict(side=32,stride=4,thresholds=[.4,.46],tracking_thresholds=[.2,.30],
@@ -882,7 +882,7 @@ def test_wide_rgb_v3_reports_axis_and_an_edge_fragment_at_its_calibrated_range(m
 
 
 def test_rider_appearance_confirms_a_child_without_creating_or_moving_a_box():
-    from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+    from server.web_dashboard.domains.camera_instances import WideTrafficDetector
 
     class Appearance:
         def run(self, outputs, values):
@@ -936,7 +936,7 @@ def test_wide_traffic_endpoint_ties_rgb_to_its_exposure(lab,monkeypatch):
 
 def test_wide_traffic_rgb_tiles_use_the_same_pixel_order_as_the_rgba_atlas(monkeypatch):
     import threading
-    from user_application.apps.web_dashboard.domains import camera_instances
+    from server.web_dashboard.domains import camera_instances
 
     detector=camera_instances.WideTrafficDetector.__new__(camera_instances.WideTrafficDetector)
     detector.report=dict(side=448,stride=4,thresholds=[.3],labels=[2],sha256="weights")
@@ -991,7 +991,7 @@ def test_wide_traffic_accepts_the_four_camera_pipeline_requests_before_backpress
 
 
 def test_perspective_people_return_two_separate_native_outlines_and_discard_a_seam(monkeypatch):
-    from user_application.apps.web_dashboard.domains import fisheye_pedestrians as optics
+    from server.web_dashboard.domains import fisheye_pedestrians as optics
 
     mount = dict(direction_frd=[1,0,0], image_up_frd=[0,0,-1])
     rig = dict(hfov_deg=196, mounts=[mount]*4)
@@ -1016,7 +1016,7 @@ def test_perspective_people_return_two_separate_native_outlines_and_discard_a_se
 
 
 def test_horizon_windows_search_unseeded_directions_and_reject_a_cut_off_outline():
-    from user_application.apps.web_dashboard.domains.fisheye_pedestrians import perspective_people
+    from server.web_dashboard.domains.fisheye_pedestrians import perspective_people
     directions=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0]]
     rig=dict(hfov_deg=196,mounts=[dict(direction_frd=d,image_up_frd=[0,0,-1]) for d in directions])
     calls=[]
@@ -1255,7 +1255,7 @@ def test_forward_car_recheck_requires_two_scales_and_keeps_one_optical_instance(
 
 @pytest.mark.parametrize("additional,camera_ids",[(0,[0,1,2,3]),(2,[0,1,2,3,4,5]),(4,[0,1,6,7,4,5])])
 def test_lens_batch_keeps_anchor_coordinates_and_rechecks_crowded_lens(monkeypatch,additional,camera_ids):
-    from user_application.apps.web_dashboard.domains import camera_instances as ci
+    from server.web_dashboard.domains import camera_instances as ci
     count=len(camera_ids)
     detector=object.__new__(ci.CameraInstances)
     detector.batched=object()
@@ -1284,7 +1284,7 @@ def test_lens_batch_keeps_anchor_coordinates_and_rechecks_crowded_lens(monkeypat
 
 def test_parking_head_leaves_regular_vehicle_detections_intact():
     import numpy as np
-    from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+    from server.web_dashboard.domains.camera_instances import WideTrafficDetector
 
     detector=WideTrafficDetector.__new__(WideTrafficDetector)
     detector.report={"version":3,"labels":[2,12],"thresholds":[.4,.4],"tracking_thresholds":[.2,.2]}
@@ -1306,7 +1306,7 @@ def test_parking_head_leaves_regular_vehicle_detections_intact():
 
 def test_parking_rgb_appearance_recovers_only_validated_lower_scoring_boxes():
     import numpy as np
-    from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+    from server.web_dashboard.domains.camera_instances import WideTrafficDetector
 
     detector=WideTrafficDetector.__new__(WideTrafficDetector)
     detector.report={
@@ -1330,7 +1330,7 @@ def test_parking_rgb_appearance_recovers_only_validated_lower_scoring_boxes():
 
 def test_bus_crop_direction_resolves_the_front_without_moving_the_box_or_axis():
     import numpy as np
-    from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+    from server.web_dashboard.domains.camera_instances import WideTrafficDetector
 
     detector = WideTrafficDetector.__new__(WideTrafficDetector)
     detector.report = {"side":448, "bus_direction":{"minimum_detection":.295, "minimum_direction":.68}}
@@ -1355,7 +1355,7 @@ def test_bus_crop_direction_resolves_the_front_without_moving_the_box_or_axis():
 
 
 def test_bird_appearance_refines_weak_rgb_proposals_and_leaves_road_targets_intact():
-    from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+    from server.web_dashboard.domains.camera_instances import WideTrafficDetector
 
     detector = WideTrafficDetector.__new__(WideTrafficDetector)
     detector.report = {
@@ -1385,7 +1385,7 @@ def test_bird_appearance_refines_weak_rgb_proposals_and_leaves_road_targets_inta
 
 def test_auxiliary_parking_scan_preserves_primary_boxes_and_skips_a_busy_dispatch():
     import threading
-    from user_application.apps.web_dashboard.domains import camera_instances as camera
+    from server.web_dashboard.domains import camera_instances as camera
 
     detector=camera.WideTrafficDetector.__new__(camera.WideTrafficDetector)
     detector.engine=camera._DirectMLWideTraffic(None,b"wide",())
@@ -1451,7 +1451,7 @@ def test_bus_candidate_uses_current_calibrated_car_outline_to_reject_duplicate(l
 
 
 def test_candidate_lenses_keep_their_original_colour_and_batch_slots(monkeypatch):
-    from user_application.apps.web_dashboard.domains import camera_instances as ci
+    from server.web_dashboard.domains import camera_instances as ci
     detector=object.__new__(ci.StreetInstances)
     detector.side=4;detector.channels=[2];detector.engine=object()
     image=np.zeros((8,8,3),np.uint8)
@@ -1506,7 +1506,7 @@ def test_two_paired_receivers_can_wait_for_inference_with_a_bounded_queue(lab,mo
 
 
 def test_road_user_geometry_is_bound_to_both_optical_models_and_completed_validation(lab):
-    from user_application.apps.web_dashboard.domains.camera_instances import MODEL_SHA256
+    from server.web_dashboard.domains.camera_instances import MODEL_SHA256
 
     run="20261204T000000Z-1234abcd"
     folder=lab.directory(run)
@@ -1778,7 +1778,7 @@ def test_campus_batch_and_interval_tiles_use_matching_lens_and_pose(lab,monkeypa
         raw=np.frombuffer(direct.content,np.uint8).reshape(32,16,4)
         np.testing.assert_array_equal(raw[:,:,:3],out)
         assert np.all(raw[:,:,3]==255)
-        from user_application.apps.web_dashboard.domains.camera_instances import MODEL_NAME
+        from server.web_dashboard.domains.camera_instances import MODEL_NAME
         damaged=lab.registry/"pretrained"/MODEL_NAME
         damaged.parent.mkdir(parents=True,exist_ok=True)
         damaged.write_bytes(b"damaged optical weights")
@@ -1808,7 +1808,7 @@ def test_campus_batch_and_interval_tiles_use_matching_lens_and_pose(lab,monkeypa
 
 
 def test_optical_sweep_visits_unseeded_quadrants_with_a_fixed_detection_budget():
-    from user_application.apps.web_dashboard.domains.fisheye_pedestrians import road_strips
+    from server.web_dashboard.domains.fisheye_pedestrians import road_strips
 
     axes = [[1,0,0], [-1,0,0], [0,1,0], [0,-1,0]]
     rig = dict(hfov_deg=196, mounts=[dict(direction_frd=d, image_up_frd=[0,0,-1]) for d in axes])
@@ -1822,7 +1822,7 @@ def test_optical_sweep_visits_unseeded_quadrants_with_a_fixed_detection_budget()
 
 
 def test_canine_zoom_needs_a_classified_native_coat_and_excludes_a_person_or_tile_seam(monkeypatch):
-    from user_application.apps.web_dashboard.domains import camera_dog_windows as zoom
+    from server.web_dashboard.domains import camera_dog_windows as zoom
 
     rig = {"hfov_deg": 196}
     monkeypatch.setattr(zoom, "pavement_candidates",
@@ -1840,7 +1840,7 @@ def test_canine_zoom_needs_a_classified_native_coat_and_excludes_a_person_or_til
 
 
 def test_dog_category_uses_its_own_coco_score_and_winning_class():
-    from user_application.apps.web_dashboard.domains.camera_instances import CameraInstances
+    from server.web_dashboard.domains.camera_instances import CameraInstances
 
     detector=CameraInstances.__new__(CameraInstances)
     detector.grid=np.array([[4,5]], dtype=np.float32)

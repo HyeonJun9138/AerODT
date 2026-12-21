@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from engine.contracts.landing_camera import ContractError, FrameKey, Label, Reason
-from user_application.apps.landing_assist.camera_example import make_example, predict_example
+from server.landing_assist.camera_example import make_example, predict_example
 from solutions.aam.flight_simulation.landing_assist.camera_files import file_sha256, store_array
 from solutions.aam.flight_simulation.landing_assist.camera_inputs import open_inputs
 from solutions.aam.flight_simulation.landing_assist.camera_targets import (

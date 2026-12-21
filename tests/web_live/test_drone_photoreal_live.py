@@ -16,7 +16,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from user_application.apps.web_dashboard.photoreal_process import (
+from server.web_dashboard.photoreal_process import (
     PhotorealProcess, PhotorealUnavailable, add_photoreal_routes)
 
 ROOT = Path(__file__).resolve().parents[2]

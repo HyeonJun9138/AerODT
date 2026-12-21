@@ -5,7 +5,7 @@
     "url": "",
     "revision": "local working copy, 2026-09-09",
     "original_file": "Content/KP2A/KP2A_Blueprint.uasset, the blueprint that composes the vehicle from its fuselage, wing, booms, tilt rotors, gear and lights (UE 5.2 copy; the DTAMFramework copy is saved by UE 5.5)",
-    "note": "KP-2A airframe on skids in the KP-2A digital twin report livery; derived by project_support/tools/visual_assets/build_kp2a_skid_visual.py, KP-2A files unchanged.",
+    "note": "KP-2A airframe on skids in the KP-2A digital twin report livery; derived by tools/visual_assets/build_kp2a_skid_visual.py, KP-2A files unchanged.",
     "derived_from": "kp2a"
   },
   "rights": {
@@ -37,7 +37,7 @@
   },
   "conversion": {
     "operation": "unreal_gltf_export",
-    "tool": "project_support/tools/visual_assets/export_unreal_asset_gltf.py",
+    "tool": "tools/visual_assets/export_unreal_asset_gltf.py",
     "note": "Unreal glTF exporter output, unmodified. Textures written as JPEG quality 85 by the exporter. Exported part by part from the blueprint, each mesh component replaced by an actor at the same world transform with the same material overrides, because exporting the blueprint actor itself writes the node tree without geometry. The body carries MI_CarPaint_White and the canopy MI_Glass_Windshield_Tinted, so the livery is the operator's own rather than a placeholder. Six internal battery components were left out: they are 85% of the source triangles and are never seen from outside. The remaining static meshes were reduced to 30% and exported from that level of detail; materials were baked to 512 px sets. Geometry was reduced to 30% of the source triangle count by the Unreal mesh reducer and exported from that level of detail. Repairs after export, none of which move a vertex: dropped 1 primitives that the reducer emptied; repaired 42 degenerate tangents; removed 4 unreferenced accessors and 4 buffer views.",
     "material_slots": [
       "AircraftLight_Green",
@@ -507,7 +507,7 @@
     },
     "cabin_liner": {
       "version": "kp2a_cabin_liner_20261123",
-      "tool": "project_support/tools/visual_assets/kp2a_cabin_liner.py",
+      "tool": "tools/visual_assets/kp2a_cabin_liner.py",
       "stations": 130,
       "angles": 182,
       "inset": 0.012,
@@ -558,7 +558,7 @@
     },
     "baggage_bay": {
       "version": "kp2a_baggage_bay_20261214",
-      "tool": "project_support/tools/visual_assets/kp2a_baggage_bay.py",
+      "tool": "tools/visual_assets/kp2a_baggage_bay.py",
       "divider": {
         "x": [
           -0.045,
@@ -600,7 +600,7 @@
     },
     "interior_finish": {
       "version": "kp2a_interior_finish_20261123",
-      "tool": "project_support/tools/visual_assets/kp2a_interior_finish.py",
+      "tool": "tools/visual_assets/kp2a_interior_finish.py",
       "materials": [
         "KP2A_cabin_aluminium",
         "KP2A_cabin_bag",
@@ -732,7 +732,7 @@
     },
     "cabin_people": {
       "version": "kp2a_cabin_people_20261214",
-      "tool": "project_support/tools/visual_assets/kp2a_cabin_people.py",
+      "tool": "tools/visual_assets/kp2a_cabin_people.py",
       "seat_top_m": 0.27,
       "reach_m": 0.42,
       "pilot_reach_m": 0.42,
@@ -1490,7 +1490,7 @@
       },
       "ground_footprint": {
         "version": "aircraft_ground_footprint_20261213",
-        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "tool": "tools/visual_assets/aircraft_ground_footprint.py",
         "band_m": [
           0.05,
           2.0
@@ -1589,7 +1589,7 @@
     },
     "cockpit_module": {
       "version": "kp2a_cockpit_20261121",
-      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "tool": "tools/visual_assets/build_kp2a_cockpit.py",
       "design_eye": [
         1.87597,
         1.35316,

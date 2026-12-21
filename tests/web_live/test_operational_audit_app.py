@@ -2,7 +2,7 @@
 import time
 from fastapi.testclient import TestClient
 from data.ingestion.operational_audit import AuditRecords
-from user_application.apps.web_dashboard.application import create_app, SourceBinding
+from server.web_dashboard.application import create_app, SourceBinding
 
 
 def test_ingestion_http_websocket_and_archived_payloads_are_connected(tmp_path):

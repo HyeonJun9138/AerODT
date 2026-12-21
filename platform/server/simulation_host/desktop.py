@@ -19,10 +19,10 @@ from communication.web.simulation_workspace import SLOT_FORMAT
 from communication.web.simulation_host.runtime_routes import install_runtime_routes
 from data.simulation.recent_flight import RecentFlight
 from data.simulation.storage_layout import active_storage
-from user_application.apps.simulation_host.display import Screens
-from user_application.apps.simulation_host.flight_capture import FlightCapture, CONTROL, RUN, STATUS, FLIGHTS
-from user_application.apps.simulation_host.portal import Portal
-from user_application.apps.simulation_host.local_gmail import read_gmail, settings_path
+from server.simulation_host.display import Screens
+from server.simulation_host.flight_capture import FlightCapture, CONTROL, RUN, STATUS, FLIGHTS
+from server.simulation_host.portal import Portal
+from server.simulation_host.local_gmail import read_gmail, settings_path
 
 
 class Desktop:

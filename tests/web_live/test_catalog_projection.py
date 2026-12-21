@@ -59,7 +59,7 @@ def test_projection_refuses_a_thumbnail_path_that_escapes_the_library(tmp_path):
     (directory / 'asset.json').write_text(json.dumps({
         'asset_id': 'sneaky', 'category': 'aircraft/civilian', 'model': {'path': 'model.glb'},
         'rights': {'public_export': True, 'label': 'MIT', 'credit': 'Author'},
-        'display': {}, 'thumbnail': {'path': '../../project_support/secret.jpg'}}))
+        'display': {}, 'thumbnail': {'path': '../../configs/secret.jpg'}}))
     (tmp_path / 'catalog.json').write_text(json.dumps({'schema_version': 1, 'assets': [
         {'asset_id': 'sneaky', 'metadata': 'sneaky/asset.json'}]}))
     with pytest.raises(ValueError):

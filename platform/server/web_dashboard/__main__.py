@@ -1,12 +1,12 @@
-"""Run with python -m user_application.apps.web_dashboard from the repository."""
+"""Run with python main.py -m server.web_dashboard from the repository."""
 import argparse
 import uvicorn
 from communication.web.domains.drone.camera_websocket import CameraWebSocketProtocol
-from user_application.apps.web_dashboard.application import ROOT, create_app, load_config
-from user_application.apps.simulation_host.desktop import local_portal
-from user_application.apps.simulation_host.network_access import add_network_options, serve_dashboard
-from user_application.apps.simulation_host.release import NoticeServer
-from user_application.apps.simulation_host.desktop_storage import check_desktop_port, desktop_paths, desktop_storage
+from server.web_dashboard.application import ROOT, create_app, load_config
+from server.simulation_host.desktop import local_portal
+from server.simulation_host.network_access import add_network_options, serve_dashboard
+from server.simulation_host.release import NoticeServer
+from server.simulation_host.desktop_storage import check_desktop_port, desktop_paths, desktop_storage
 
 
 def main():
@@ -42,15 +42,15 @@ def run_dashboard(args, config):
         config['saved_satellites'] = args.saved_satellites
         config['celestrak_enabled'] = False
     if args.buildings:
-        from user_application.apps.web_dashboard.credentials import configure_cesium
+        from server.web_dashboard.credentials import configure_cesium
         configure_cesium()
         config['buildings_enabled'] = True
     if args.opensky:
-        from user_application.apps.web_dashboard.credentials import configure_opensky
+        from server.web_dashboard.credentials import configure_opensky
         configure_opensky()
         config['opensky_enabled'] = True
     if args.vworld:
-        from user_application.apps.web_dashboard.credentials import configure_vworld
+        from server.web_dashboard.credentials import configure_vworld
         configure_vworld()
         config['vworld_enabled'] = True
     if args.fixture_aircraft:

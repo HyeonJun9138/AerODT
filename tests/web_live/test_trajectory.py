@@ -11,8 +11,8 @@ from sgp4.api import Satrec
 from sgp4.exporter import export_omm
 
 from data.ingestion.source_records import SourceRecords
-from engine.live_twin.state_synchronization import LiveSynchronizer
-from user_application.apps.web_dashboard.application import create_app, SourceBinding
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer
+from server.web_dashboard.application import create_app, SourceBinding
 
 ISS = ('1 25544U 98067A   19343.69339541  .00001764  00000-0  38792-4 0  9991',
        '2 25544  51.6439 211.2001 0007417  17.6667  85.6398 15.50103472202482')
@@ -139,7 +139,7 @@ def test_the_drawn_line_follows_the_orbit_closely_around_the_current_time():
     assert len(points) <= 600
 
     # Against the propagated orbit itself, not just the chord geometry.
-    from engine.live_twin.trajectory import propagate_ecef
+    from engine.live_twin.domains.satellite.trajectory import propagate_ecef
     sat = Satrec.twoline2rv(*ISS)
 
     def distance_to_path(position):

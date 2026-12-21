@@ -1,7 +1,7 @@
 // Validate generated glTF against its untouched source, including inherited defects.
 const fs=require('node:fs'),path=require('node:path');
-const validator=require('../../environment/visual_assets/node_modules/gltf-validator');
-const root=path.resolve(__dirname,'../../..'),library=path.join(root,'models/visual_assets/aircraft/civilian');
+const validator=require('../../data/workspace/environment/visual_assets/node_modules/gltf-validator');
+const root=path.resolve(__dirname,'../..'),library=path.join(root,'models/visual_assets/aircraft/civilian');
 const sources={joby_s4:'cabin_section_fitted_model.glb',kp2a:'cabin_section_fitted_model.glb',amvlab_evtol:'cabin_section_fitted_model.glb',projectairsim_airtaxi:'turnaround_model.glb'};
 const signatures=report=>report.issues.messages.filter(m=>m.severity<=1).map(m=>JSON.stringify([m.code,m.pointer,m.message])).sort();
 (async()=>{

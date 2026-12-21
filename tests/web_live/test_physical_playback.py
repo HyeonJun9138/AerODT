@@ -1,6 +1,6 @@
 from copy import deepcopy
 import math
-from engine.live_twin.uam_sensor_fusion import estimate
+from engine.live_twin.domains.uam.sensor_fusion import estimate
 from tests.web_live.test_uam_alignment import measured
 
 def test_observed_pose_never_contains_the_wall_clock_extrapolation():
@@ -62,7 +62,7 @@ def test_host_pause_preserves_consistent_motion_without_shrinking_outage_limit()
 
 
 def test_borrowed_records_preserve_raw_data_and_return_only_immutable_estimates():
-    from user_application.apps.web_dashboard.physical_input import PhysicalInput
+    from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
     feed=PhysicalInput('',lambda:True,lambda:False,{});feed.active=True
     p=measured(1000,0)['packet'];feed.records.register(p,1000)
     before=feed.records.read();entities=()

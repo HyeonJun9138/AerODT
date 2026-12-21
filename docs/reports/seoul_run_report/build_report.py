@@ -10,7 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from PIL import Image
 
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report'
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report'
 REF=OUT/'qa/template/reference.docx';DEST=OUT/'seoul_operation_evaluation_report_20261009.docx'
 def load(n):return json.loads((OUT/n).read_text(encoding='utf-8'))
 def read(n):
@@ -257,7 +257,7 @@ table(['지표','정의와 해석'],[['출발','off_block 1,786편 GATE 출발 �
 p('미완료편의 경과는 관측된 하한이며 미래 완료시간을 추정하지 않는다. 지연과 대기의 백분위는 편별 관측 분포로, 독립 반복실험의 신뢰구간을 뜻하지 않는다. 반올림 궤적과 원 정밀 근접의 표본 범위도 서로 구분한다.',size=10)
 
 page('부록 3 원시 근거와 재현 정보')
-table(['자료','식별 정보 또는 역할'],[['실행 ID','f7b650d57a75de67-525e41'],['원 실행 기록','simulation/scenarios/f7b650d57a75de67-525e41'],['원 정밀 근접','logs/runs/20260928T160128Z-ae4a0886'],['동결 수집','logs/runs/20261008T202006Z-4fb8d90c'],['보조 검증','logs/runs/20261008T202833Z-39c7bc86'],['분석 코드','project_support/seoul_run_report'],['편별 근거','tables/flights.csv 1,964편'],['잔여 목록','unfinished_flights.csv 18편 unstarted_flights.csv 178편'],['시설과 항로 좌표','vertiport_coordinates.csv design_nodes.csv design_fatos.csv design_links.csv'],['무결성 목록','inputs/manifest.json 파일 크기와 SHA256'],['그림 원본','figures 폴더 PNG 및 SVG']],[1.65,5.35],9)
+table(['자료','식별 정보 또는 역할'],[['실행 ID','f7b650d57a75de67-525e41'],['원 실행 기록','simulation/scenarios/f7b650d57a75de67-525e41'],['원 정밀 근접','logs/runs/20260928T160128Z-ae4a0886'],['동결 수집','logs/runs/20261008T202006Z-4fb8d90c'],['보조 검증','logs/runs/20261008T202833Z-39c7bc86'],['분석 코드','docs/reports/seoul_run_report'],['편별 근거','tables/flights.csv 1,964편'],['잔여 목록','unfinished_flights.csv 18편 unstarted_flights.csv 178편'],['시설과 항로 좌표','vertiport_coordinates.csv design_nodes.csv design_fatos.csv design_links.csv'],['무결성 목록','inputs/manifest.json 파일 크기와 SHA256'],['그림 원본','figures 폴더 PNG 및 SVG']],[1.65,5.35],9)
 p('재현 순서는 보존 입력 확인, analyze_run.py, plot_run.py, verify_run.py, build_report.py이다. 수집 스크립트는 기존 동결 입력을 덮어쓰지 않도록 구성했다. 표본 집계와 사건 판정은 별도 코드에서 다시 계산할 수 있다.')
 p('원 기록의 시계·기체 상태·운항 제어는 변경하지 않았다. 원시 로그는 같은 바이트로 보존하고, 분석용 CSV와 그림은 그 복사본에서 작성했다. 서로 다른 날의 서울 단기시험이나 울산 실적을 이번 관측 결과에 합산하지 않았다.',size=10)
 

@@ -1,5 +1,5 @@
 import pytest
-from user_application.apps.web_dashboard.library_settings import validate_settings,describe_library,SOURCE_GROUPS
+from server.web_dashboard.library_settings import validate_settings,describe_library,SOURCE_GROUPS
 
 def test_risk_settings_are_separate_from_trajectory_and_validate_limits():
     values=validate_settings({})['sources']

@@ -8,7 +8,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const options={url:'http://127.0.0.1:18861/',output:path.join(root,'data/workspace/visualization_checks/domain_lifecycle'),dwell:'20000',
   browser:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'};
 for(let i=2;i<process.argv.length;i+=2){const key=process.argv[i].replace(/^--/,'');if(!(key in options)||!process.argv[i+1])throw new Error(`Unknown or missing argument ${key}`);options[key]=process.argv[i+1];}

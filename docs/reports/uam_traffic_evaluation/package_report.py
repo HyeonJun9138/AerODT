@@ -2,7 +2,7 @@
 from pathlib import Path
 import csv,json,hashlib,zipfile
 from datetime import datetime,timezone
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261007_uam_traffic_evaluation'
 DEST=OUT/'uam_traffic_evaluation_figures_and_data_20261007.zip'
 
@@ -42,7 +42,7 @@ normalized_native_results.json은 같은 사건 기반 출발 지연을 사용�
 ## 재현 환경
 저장소 C:/AeroDT와 Windows용 현재 native 모델 DLL이 필요합니다.
 inputs/manifest.json의 생산 코드와 DLL SHA256을 실행 환경과 대조하십시오.
-스크립트는 원래 project_support/uam_traffic_evaluation 위치와 저장소 구조를 기준으로 작성되어 있습니다.
+스크립트는 원래 docs/reports/uam_traffic_evaluation 위치와 저장소 구조를 기준으로 작성되어 있습니다.
 재실행은 다른 출력 경로를 지정한 복사본에서 하십시오. 현재 출력 폴더에 재수집하여 입력을 덮어쓰지 마십시오.
 예약 계산: Python 표준 라이브러리. 그림: matplotlib/numpy 및 맑은 고딕.
 문서: 번들 Python의 python-docx/Pillow, Word PDF 출력과 패키지 render_docx의 시각 검수.
@@ -78,7 +78,7 @@ def main():
         if p.is_file():add(p,'reproduction/'+p.name)
     prior=ROOT/'data/workspace/documents/20261007_vertiport_capacity'
     for p in (prior/'data').rglob('*.csv'):add(p,'prior_reservation/'+p.relative_to(prior).as_posix())
-    for p in (ROOT/'project_support/vertiport_capacity_study').glob('*.py'):add(p,'prior_reservation/code/'+p.name)
+    for p in (ROOT/'docs/reports/vertiport_capacity_study').glob('*.py'):add(p,'prior_reservation/code/'+p.name)
     add(prior/'sources.json','prior_reservation/sources.json')
     with (OUT/'tables/native_cases.csv').open(encoding='utf-8-sig',newline='') as f:cases=list(csv.DictReader(f))
     for c in cases:

@@ -36,7 +36,7 @@ class RunLogger:
         self._stream = self.events_path.open("a", encoding="utf-8", buffering=1)
         self._write_lock = threading.Lock()
         self._started_at = timestamp
-        self._default_component = f"user_application.{application}"
+        self._default_component = f"server.{application}"
         self._manifest: dict[str, Any] = {
             "schema_version": 1,
             "run_id": self.run_id,

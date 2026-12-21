@@ -12,7 +12,7 @@
   ],
   "must_not_import": [
     "communication.web",
-    "user_application.apps"
+    "server"
   ],
   "status": "available"
 }

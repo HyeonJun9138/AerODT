@@ -25,7 +25,7 @@
   "must_not_import": [
     "engine.simulation.scenario_engine",
     "engine.runtime",
-    "user_application.apps"
+    "server"
   ],
   "status": "available"
 }

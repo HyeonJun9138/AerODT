@@ -356,7 +356,7 @@ def references():
     for sid,title,note,url in refs:
         link(f'[{sid}] {title}',url)
         para=p(note);para.paragraph_format.space_after=Pt(7);para.runs[0].font.size=Pt(9)
-    p('[R1] AeroDT 저장소: project_support/docs/architecture/PSU_PILOT_ICD.md, BOUNDARIES.md 및 test_fato_admission_capacity.py. 2026년 10월 7일 작업 트리를 읽어 현재 운항 경계를 확인했다.')
+    p('[R1] AeroDT 저장소: docs/architecture/PSU_PILOT_ICD.md, BOUNDARIES.md 및 test_fato_admission_capacity.py. 2026년 10월 7일 작업 트리를 읽어 현재 운항 경계를 확인했다.')
     p('문헌 열람일은 2026년 10월 7일이다. 본 보고서의 초 단위 간격·회전시간·배치별 공유 자원은 연구자 설정이며, 문헌에서 그대로 가져온 인증 수치가 아니다.')
 
     page('25 재현 방법과 자원 연결 명세')
@@ -372,9 +372,9 @@ def references():
     p('K=4 기준 표다. K=1에서는 모든 FATO와 주기장을 하나의 연결 군으로 사용한다. K=2의 4갈래·순환형은 두 군으로 묶으며, K=8은 한 FATO 군에 섹터 두 개를 연결한다. 집중 독립형은 모든 섹터가 모든 FATO를 선택할 수 있다. 군과 자원 ID 매핑은 함께 제공한 코드가 정확한 명세다.')
     sub('실행 순서')
     p('저장소 루트에서 아래 세 스크립트를 순서대로 실행한다. Python 환경에는 numpy, matplotlib, python-docx와 Pillow가 필요하다. 파일 경로는 저장소 기준 상대 경로이며, 분석 코드는 운항 Runtime과 분리되어 있다.')
-    for cmd in ['python project_support/vertiport_capacity_study/capacity_model.py',
-                'python project_support/vertiport_capacity_study/plot_study.py',
-                'python project_support/vertiport_capacity_study/build_report.py']:
+    for cmd in ['python docs/reports/vertiport_capacity_study/capacity_model.py',
+                'python docs/reports/vertiport_capacity_study/plot_study.py',
+                'python docs/reports/vertiport_capacity_study/build_report.py']:
         para=p(cmd);para.runs[0].font.name='Consolas';para.runs[0].font.size=Pt(8.5)
     sub('제공 파일')
     p('Word 보고서와 동일 내용의 PDF, PNG·SVG 그림 17개씩, main_runs.csv와 sensitivity_runs.csv의 전체 반복 결과, main_summary.csv, 배치별 예시 방문 일정, experiment.json, model_validation.json, 분석 코드 및 출처 목록을 제공한다. ZIP의 manifest에는 각 파일의 크기와 SHA256 해시가 들어 있다.')

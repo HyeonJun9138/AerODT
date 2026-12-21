@@ -94,7 +94,7 @@ def _service(role, cpus, memory):
         "stop_grace_period": "45s",
         "logging": {"options": {"max-size": "10m", "max-file": "3"}},
         "healthcheck": {
-            "test": ["CMD", "python", "-m", "user_application.apps.simulation_host", "check", role],
+            "test": ["CMD", "python", "-m", "server.simulation_host", "check", role],
             "interval": "20s", "timeout": "6s", "start_period": "45s", "retries": 3,
         },
     }

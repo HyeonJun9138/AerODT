@@ -11,7 +11,7 @@ from PIL import Image
 from split_rotor_nodes import read_glb, write_glb, read_accessor, add_accessor, require_flight_rig_output
 ROOT=Path(__file__).resolve().parents[2]
 LIB=ROOT/'models/visual_assets/aircraft/civilian'
-BACKUP=ROOT/'project_support/cockpit_work/assets/originals'
+BACKUP=ROOT/'data/workspace/cockpit_work/assets/originals'
 # Measured glazing envelope, not whole-aircraft bounds. Dimensions intentionally
 # fitted to these illustrative bodies, not claimed as certified human dimensions.
 LAYOUTS={

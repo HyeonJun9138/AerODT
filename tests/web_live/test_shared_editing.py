@@ -5,9 +5,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from user_application.apps.web_dashboard.application import create_app
-from user_application.apps.web_dashboard import launcher
-from user_application.apps.web_dashboard.launcher import ANY_HOST, build_parser, lan_address, main, prepare_config
+from server.web_dashboard.application import create_app
+from server.web_dashboard import launcher
+from server.web_dashboard.launcher import ANY_HOST, build_parser, lan_address, main, prepare_config
 
 
 def definition(**changes):

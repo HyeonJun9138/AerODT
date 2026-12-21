@@ -7,11 +7,11 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from communication.external.physical_link import validate_link,ssh_arguments
-from communication.web.physical_uam_routes import create_physical_uam_router
+from communication.web.domains.uam.physical_uam_routes import create_physical_uam_router
 from data.settings.physical_source import PhysicalSourceSettings
 from data.simulation.physical_console import PhysicalConsoleFiles
-from user_application.apps.physical_uam.connection import PhysicalConnection
-from user_application.apps.web_dashboard.physical_input import PhysicalInput
+from server.physical_uam.connection import PhysicalConnection
+from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
 
 
 @pytest.fixture
@@ -117,7 +117,7 @@ def test_failed_local_save_restores_the_previous_remote_source(tmp_path,config,m
 
 
 def test_publisher_connection_settings_are_not_public(tmp_path):
-    from communication.web.physical_console_routes import create_console_router
+    from communication.web.domains.uam.physical_console_routes import create_console_router
     async def run():
         app=FastAPI();app.include_router(create_console_router(None,None,tmp_path))
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app,client=('192.0.2.10',1234)),base_url='http://test') as client:
@@ -145,7 +145,7 @@ def test_remote_source_changes_are_local_only_and_persisted(tmp_path):
 
 
 def test_old_inflight_source_response_cannot_enter_new_feed(monkeypatch):
-    import user_application.apps.web_dashboard.physical_input as module
+    import server.web_dashboard.domains.uam.input.physical_input as module
     async def run():
         entered=asyncio.Event();release=asyncio.Event();new=asyncio.Event()
         async def fetch(client,url,**kwargs):

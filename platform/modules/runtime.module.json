@@ -29,9 +29,8 @@
     "solutions/aam/integrated_operations/mission/playback_capacity.py"
   ],
   "must_not_import": [
-    "user_application",
-    "ai_pnp",
-    "ai_eng",
+    "server",
+    "intelligence",
     "communication.web",
     "engine.simulation.psu_sequencing",
     "engine.simulation.arrival_allocation",

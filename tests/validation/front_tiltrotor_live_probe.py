@@ -12,8 +12,8 @@ import uvicorn
 
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
 from data.python.aerodt.data.run_logger import RunLogger
-from user_application.apps.physical_uam.__main__ import create_app
-from user_application.apps.web_dashboard.domains.uam.input.physical_input import PhysicalInput
+from server.physical_uam.__main__ import create_app
+from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
 
 
 async def run(args):

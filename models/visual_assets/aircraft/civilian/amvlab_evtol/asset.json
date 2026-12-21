@@ -535,7 +535,7 @@
     "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only",
     "cabin_people": {
       "version": "cabin_people_20261123",
-      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "tool": "tools/visual_assets/refit_uam_cabins.py",
       "seat_m": 0.356,
       "reach_m": 0.42,
       "passengers": {
@@ -576,7 +576,7 @@
     },
     "realistic_cabin": {
       "version": "realistic_cabins_20261123",
-      "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+      "tool": "tools/visual_assets/build_realistic_cabins.py",
       "source": "detailed_cabin_model.glb",
       "source_sha256": "43ae0b24a9f0a737dead8bf3c785009461b40140bd089c52f9a810690aad52e4",
       "scale_of_kp2a": 0.5938,
@@ -605,7 +605,7 @@
     },
     "exterior_refine": {
       "version": "amvlab_exterior_20261124",
-      "tool": "project_support/tools/visual_assets/refine_amvlab_exterior.py",
+      "tool": "tools/visual_assets/refine_amvlab_exterior.py",
       "rotors": {
         "EVTOL_rotor_1": {
           "radius_units": 1.6388,
@@ -787,7 +787,7 @@
     },
     "cabin_refit": {
       "version": "fleet_cabins_20261214",
-      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "tool": "tools/visual_assets/refit_uam_cabins.py",
       "nodes_added": [],
       "source": "flight_amvlab_evtol_cabin_model.glb",
       "source_sha256": "04d286cef3a30df1830a19488ce46804c6f51824a135c8b1d62ba4e7a0b38da9",
@@ -861,7 +861,7 @@
     "distant_articulated": true,
     "airframe": {
       "version": "amvlab_airframe_20261216",
-      "tool": "project_support/tools/visual_assets/build_amvlab_airframe.py",
+      "tool": "tools/visual_assets/build_amvlab_airframe.py",
       "source": "flight_amvlab_evtol_cabin_model.glb",
       "source_sha256": "ba09c09d39d30f1525e38c723c67c2e24f9e271606f608b7208c2a68f1976747",
       "exterior_triangles": 239345,
@@ -1100,7 +1100,7 @@
       "purpose": "illustrative side hatch; not certified geometry",
       "ground_footprint": {
         "version": "aircraft_ground_footprint_20261123",
-        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "tool": "tools/visual_assets/aircraft_ground_footprint.py",
         "band_m": [
           0.05,
           2.0
@@ -1200,12 +1200,12 @@
     },
     "cockpit_module": {
       "version": "kp2a_cockpit_20261121",
-      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "tool": "tools/visual_assets/build_kp2a_cockpit.py",
       "scale_m_per_unit": 1.79546,
       "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
       "transplant": {
         "version": "realistic_cabins_20261123",
-        "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+        "tool": "tools/visual_assets/build_realistic_cabins.py",
         "scale": [
           0.80172,
           0.80172,
@@ -1326,7 +1326,7 @@
         ],
         "placed_again": {
           "version": "fleet_cabins_20261214",
-          "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+          "tool": "tools/visual_assets/refit_uam_cabins.py",
           "skin": "MeshSkin"
         }
       },

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from communication.external.place_names import PlaceNameLookup, pick_locality
 from data.simulation.route_records import RouteRecords
 from models import route_network as rn
-from user_application.apps.web_dashboard.application import create_app
+from server.web_dashboard.application import create_app
 
 SEOUL = {"latitude": 37.53, "longitude": 126.93}
 

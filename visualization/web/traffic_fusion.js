@@ -39,7 +39,7 @@
 //     and is not drawn until the ground is clear again.
 // Nothing downstream corrects a track again: the map draws what this answers.
 //
-// Measured on recorded flights (ai_eng/drone_urban/traffic_observation_audit.mjs, wide_traffic_v6, 2,212 exposures):
+// Measured on recorded flights (intelligence/training/drone_urban/traffic_observation_audit.mjs, wide_traffic_v6, 2,212 exposures):
 // the usual position error of a car is 0.36 m along its body and 0.16 m across under 10 m, 0.93 and 0.22 m at 20
 // to 30 m, 1.6 and 0.4 m at 30 to 45 m; a bus centre is 1.3 to 1.9 m along and about 0.5 m across; an answer
 // of another vehicle class is 2 to 3 m off. A person is 0.35 m along the ray and 0.29 m across under 10 m and

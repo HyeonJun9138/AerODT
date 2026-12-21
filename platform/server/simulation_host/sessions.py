@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import secrets
 import time
 
-from user_application.apps.simulation_host.provision import password_digest
+from server.simulation_host.provision import password_digest
 
 
 @dataclass

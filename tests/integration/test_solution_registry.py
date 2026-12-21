@@ -10,17 +10,17 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from communication.web.solution_routes import create_solution_router  # noqa: E402
-from user_application.solutions import registry  # noqa: E402
+from solutions import registry  # noqa: E402
 
 
 def test_runtime_catalog_still_requires_actual_code_and_assets(tmp_path):
     declaration = dict(schema_version=1, module="demo", label="Example", owns=[
         "tests/test_demo.py", "docs/manual.md",
-        "tools/build.py", "user_application/example.py", "data/simulation/test.json",
+        "tools/build.py", "platform/server/example.py", "data/simulation/test.json",
     ])
     (tmp_path / "demo.module.json").write_text(json.dumps(declaration), encoding="utf-8")
     runtime = lambda: registry.load_modules(tmp_path, tmp_path, runtime_only=True)["demo"]
-    assert runtime().missing == ("user_application/example.py", "data/simulation/test.json")
+    assert runtime().missing == ("platform/server/example.py", "data/simulation/test.json")
     for name in runtime().missing:
         (tmp_path / name).parent.mkdir(parents=True)
         (tmp_path / name).touch()

@@ -3,7 +3,7 @@ from sgp4.api import Satrec
 from sgp4.exporter import export_omm
 
 from data.ingestion.source_records import SourceRecords
-from engine.live_twin.state_synchronization import LiveSynchronizer
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 from foundation.geodesy import to_ecef, from_ecef
 
 

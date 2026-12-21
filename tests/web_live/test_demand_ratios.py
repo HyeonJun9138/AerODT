@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.demand_routes import create_demand_router
+from communication.web.domains.uam.demand_routes import create_demand_router
 from models import demand_ratios as ratios
 
 PLACES = ["여의도", "잠실", "상암", "용산", "목동", "미아", "봉천", "사당", "성수",

@@ -1,12 +1,12 @@
 // Generate the live camera meshes from the same authored vehicles used for RGB training.
 const path=require('node:path');
 const fs=require('node:fs');
-const modules=path.resolve(__dirname,'../../environment/visual_assets/node_modules');
+const modules=path.resolve(__dirname,'../../data/workspace/environment/visual_assets/node_modules');
 const {NodeIO,Logger}=require(path.join(modules,'@gltf-transform/core'));
 const {ALL_EXTENSIONS}=require(path.join(modules,'@gltf-transform/extensions'));
 const {weld,simplify,join,palette}=require(path.join(modules,'@gltf-transform/functions'));
 const {MeshoptSimplifier}=require(path.join(modules,'meshoptimizer'));
-const root=path.resolve(__dirname,'../../../models/visual_assets');
+const root=path.resolve(__dirname,'../../models/visual_assets');
 const models=['passenger_car','delivery_van','city_bus','drone_hex_pro','drone_utility','street_lamp','street_tree'];
 const triangles=doc=>doc.getRoot().listNodes().reduce((n,node)=>n+(node.getMesh()?.listPrimitives()??[])
   .reduce((s,p)=>s+(p.getIndices()??p.getAttribute('POSITION')).getCount()/3,0),0);

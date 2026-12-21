@@ -17,7 +17,7 @@
   "must_not_import": [
     "engine.runtime",
     "communication",
-    "user_application",
+    "server",
     "data"
   ],
   "status": "available"

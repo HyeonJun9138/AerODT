@@ -8,7 +8,7 @@
 import json
 from pathlib import Path
 
-from engine.live_twin.model_setup import load_definitions, select_model
+from engine.live_twin.domains.aircraft.model_setup import load_definitions, select_model
 from models.visual_catalog import read_visual_catalog
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,7 +76,7 @@ def test_glb_container_and_validator_passed():
 def test_dashboard_serves_the_airtaxi_to_the_globe():
     """카탈로그 API와 정적 경로가 실제로 이 모델을 내보내는지 확인한다."""
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
 
     app = create_app({"celestrak_enabled": False, "opensky_enabled": False}, sources=[])
     with TestClient(app) as client:

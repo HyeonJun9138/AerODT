@@ -26,7 +26,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "platform")]
 
 from data.terrain.local_dem import LocalDem  # noqa: E402
 
@@ -130,7 +130,7 @@ def inside(ring, north, east):
 def fetch_buildings(places):
     """{place id: [{label, height_m, footprint}]} from the V-World register, tallest first."""
     from communication.external.vworld import VWorldClient, cell_of
-    from user_application.apps.web_dashboard.credentials import configure_vworld
+    from server.web_dashboard.credentials import configure_vworld
 
     env = {}
     configure_vworld(environ=env)

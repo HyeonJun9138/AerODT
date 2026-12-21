@@ -8,7 +8,7 @@
   "summary": "규칙 모방과 정책 갱신",
   "requires": [],
   "owns": [
-    "ai_eng/policy_learning"
+    "intelligence/training/policy_learning"
   ],
   "must_not_import": []
 }

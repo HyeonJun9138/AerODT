@@ -7,7 +7,7 @@ from fastapi import FastAPI
 
 from communication.web.domains.uam.physical_uam_routes import create_physical_uam_router, source_address
 from data.settings.physical_source import PhysicalSourceSettings
-from user_application.apps.web_dashboard.domains.uam.input.physical_input import PhysicalInput
+from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
 
 
 def test_an_address_on_this_pc_a_private_network_or_a_vpn_is_accepted():

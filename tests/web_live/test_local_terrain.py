@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from data.terrain.local_dem import LocalDem
 from visualization.local_terrain import LocalTerrainTiles
 from communication.web.local_terrain_routes import create_local_terrain_router
-from user_application.apps.web_dashboard.library_settings import validate_settings, describe_library
+from server.web_dashboard.library_settings import validate_settings, describe_library
 
 
 def package(tmp_path, *, missing=False):
@@ -123,7 +123,7 @@ def test_conditioned_endpoint_is_separate_and_does_not_expose_paths(tmp_path):
 
 
 def test_app_loads_conditioned_package_from_deployment_setting(tmp_path):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     directory=tmp_path/'conditioned';directory.mkdir();package(directory).close()
     app=create_app({'workspace_directory':str(tmp_path/'workspace'),'cache_directory':str(tmp_path/'cache'),
                     'conditioned_dem_directory':str(directory),'local_dem_directory':str(tmp_path/'missing'),
@@ -134,7 +134,7 @@ def test_app_loads_conditioned_package_from_deployment_setting(tmp_path):
 
 
 def test_app_missing_conditioned_package_does_not_break_dashboard(tmp_path):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     app=create_app({'workspace_directory':str(tmp_path),'cache_directory':str(tmp_path/'cache'),
                     'conditioned_dem_directory':str(tmp_path/'missing'),'fixture_mode':True},sources=[])
     with TestClient(app) as client:

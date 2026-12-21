@@ -29,7 +29,7 @@ from solutions import registry  # noqa: E402
 
 LAYERS = {
     "foundation", "communication", "data", "engine", "models", "intelligence", "visualization",
-    "digital_twin", "ai_pnp", "user_application", "solutions", "tools", "tests",
+    "server", "solutions", "tools", "tests",
 }
 SKIP_PARTS = {"__pycache__", "tests", "build"}
 
@@ -44,7 +44,7 @@ def files_under(owned):
     if path.is_file():
         return [path]
     if path.is_dir():
-        # A module may explicitly own a contract suite under project_support/tests.
+        # A module may explicitly own a contract suite under tests.
         return [p for p in sorted(path.rglob("*")) if p.is_file() and not SKIP_PARTS & set(p.relative_to(path).parts)]
     return []
 
@@ -54,8 +54,8 @@ def resolve(dotted):
     parts = dotted.split(".")
     if parts[0] not in LAYERS:
         return None
-    if parts[:2] == ["user_application", "apps"] and len(parts) > 2:
-        parts = ["platform", "server", *parts[2:]]
+    if parts[0] == "server":
+        parts.insert(0, "platform")
     for end in range(len(parts), 0, -1):
         base = ROOT.joinpath(*parts[:end])
         if base.with_suffix(".py").is_file():
@@ -68,16 +68,14 @@ def resolve(dotted):
 def module_parts(path):
     parts = path.relative_to(ROOT).with_suffix("").parts
     if parts[:2] == ("platform", "server"):
-        # Installed Windows launchers use this stable Python package name.
-        return ("user_application", "apps", *parts[2:])
+        return parts[1:]
     return parts
 
 
 def imported(path):
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     package = module_parts(path)[:-1]
-    # Domain aliases keep some audited implementations at their original
-    # paths. Follow literal import_module calls without executing the source.
+    # Follow literal import_module calls without executing the source.
     loaders = {alias.asname or alias.name for node in tree.body
                if isinstance(node, ast.ImportFrom) and node.module == "importlib"
                for alias in node.names if alias.name == "import_module"}
@@ -107,8 +105,6 @@ def closure(seed):
                 queue.append(target)
     # Packages need their __init__.py on the way down.
     for path in list(chosen):
-        if path.is_relative_to(ROOT / "platform/server"):
-            chosen.add(ROOT / "user_application/apps/__init__.py")
         folder = path.parent
         while folder != ROOT and folder.name not in ("",):
             init = folder / "__init__.py"
@@ -138,7 +134,7 @@ def module_names(paths):
 
 
 def check_imports(bundle, names):
-    script = ("import importlib,json,sys\nsys.path.insert(0,sys.argv[1])\nresult={}\n"
+    script = ("import importlib,json,os,sys\nsys.path[:0]=[sys.argv[1],os.path.join(sys.argv[1],'platform')]\nresult={}\n"
               "for name in json.loads(sys.argv[2]):\n"
               "    try:\n        module=importlib.import_module(name)\n"
               "        if name=='engine.dynamics.vdt.loader' and module.MANIFEST.is_file():\n"

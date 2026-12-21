@@ -20,7 +20,7 @@ def frame(**changes):
 
 
 def runner(**kwargs):
-    from ai_pnp.flying_object_detection import FlyingObjectDetector
+    from intelligence.prediction.uam.flying_object_detection import FlyingObjectDetector
     return FlyingObjectDetector(**kwargs)
 
 
@@ -36,7 +36,7 @@ class Tracker:
 
 def test_implementation_exists():
     from pathlib import Path
-    assert Path('ai_pnp/flying_object_detection.py').exists(), '독립 카메라 탐지 구현이 필요합니다.'
+    assert Path('intelligence/prediction/uam/flying_object_detection.py').exists(), '독립 카메라 탐지 구현이 필요합니다.'
 
 
 def test_status_and_validation_do_not_load_model():
@@ -103,7 +103,7 @@ def test_one_active_inference_without_queue():
 
 
 def test_router_status_validation_and_release():
-    from communication.web.camera_detection_routes import create_camera_detection_router
+    from communication.web.domains.uam.camera_detection_routes import create_camera_detection_router
     detector = runner(model_factory=Model, tracker_factory=Tracker)
     app = FastAPI()
     app.include_router(create_camera_detection_router(detector.predict, detector.describe, detector.release))
@@ -134,7 +134,7 @@ def test_release_during_first_inference_does_not_resurrect_session():
 
 
 def test_process_description_and_release_never_start_worker():
-    from user_application.apps.web_dashboard.camera_detection_process import CameraDetectionProcess
+    from server.web_dashboard.camera_detection_process import CameraDetectionProcess
     worker = CameraDetectionProcess()
     assert worker.describe()['loaded'] is False
     worker.release('session-1')
@@ -144,7 +144,7 @@ def test_process_description_and_release_never_start_worker():
 
 def test_real_bytetrack_sessions_do_not_reset_existing_id_counter():
     pytest.importorskip('ultralytics')
-    from ai_pnp.flying_object_detection import ByteTrackSession
+    from intelligence.prediction.uam.flying_object_detection import ByteTrackSession
     one = ByteTrackSession()
     initial = [[10, 10, 40, 40, .9, 1], [100, 100, 130, 130, .9, 1]]
     assert len(one.update(initial)) == 2
@@ -156,8 +156,8 @@ def test_real_bytetrack_sessions_do_not_reset_existing_id_counter():
 
 
 def test_camera_audit_never_persists_jpeg_payload():
-    from communication.web.audit_routes import OperationalAuditMiddleware
-    from communication.web.camera_detection_routes import create_camera_detection_router
+    from communication.web.domains.uam.audit_routes import OperationalAuditMiddleware
+    from communication.web.domains.uam.camera_detection_routes import create_camera_detection_router
     events = []
     detector = runner(model_factory=Model, tracker_factory=Tracker)
     app = FastAPI()
@@ -170,7 +170,7 @@ def test_camera_audit_never_persists_jpeg_payload():
 
 
 def test_release_while_first_frame_decodes_does_not_start_worker(monkeypatch):
-    from user_application.apps.web_dashboard import camera_detection_process as module
+    from server.web_dashboard import camera_detection_process as module
     entered, finish = threading.Event(), threading.Event()
     original = module.validate_frame
     def decoding(body):
@@ -205,7 +205,7 @@ def test_idle_expiry_without_new_frames():
 
 
 def test_cancel_during_worker_start_does_not_send_detection(monkeypatch):
-    from user_application.apps.web_dashboard import camera_detection_process as module
+    from server.web_dashboard import camera_detection_process as module
     entered, finish = threading.Event(), threading.Event()
     worker = module.CameraDetectionProcess()
     sent = []
@@ -227,7 +227,7 @@ def test_cancel_during_worker_start_does_not_send_detection(monkeypatch):
 
 
 def test_cancel_during_decode_releases_existing_worker_session(monkeypatch):
-    from user_application.apps.web_dashboard import camera_detection_process as module
+    from server.web_dashboard import camera_detection_process as module
     entered, finish = threading.Event(), threading.Event()
     worker = module.CameraDetectionProcess()
     class Process:

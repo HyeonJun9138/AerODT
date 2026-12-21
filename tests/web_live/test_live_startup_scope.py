@@ -1,8 +1,8 @@
 """UAM reconnects must not accidentally enable global satellite broadcasting."""
 import time
 from fastapi.testclient import TestClient
-from user_application.apps.web_dashboard.application import create_app
-from engine.live_twin.state_synchronization import LiveSynchronizer
+from server.web_dashboard.application import create_app
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 
 def test_startup_uses_configured_scope_and_then_the_actual_display(monkeypatch,tmp_path):
     initial={'lamin':37.,'lamax':38.,'lomin':126.,'lomax':128.}

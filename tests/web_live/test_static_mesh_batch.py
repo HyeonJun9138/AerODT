@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-TOOLS = (Path(__file__).resolve().parents[2] / 'project_support') / "tools" / "visual_assets"
+TOOLS = Path(__file__).resolve().parents[2] / "tools" / "visual_assets"
 sys.path.insert(0, str(TOOLS))
 
 from split_rotor_nodes import add_accessor, read_accessor, read_glb, write_glb  # noqa: E402

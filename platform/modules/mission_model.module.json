@@ -19,9 +19,8 @@
     "tests/visual_assets/test_aircraft_ground_footprint.py"
   ],
   "must_not_import": [
-    "user_application",
-    "ai_pnp",
-    "ai_eng",
+    "server",
+    "intelligence",
     "communication.web",
     "engine.simulation.scenario_engine",
     "engine.simulation.psu_sequencing",

@@ -14,7 +14,7 @@ python -m venv data/workspace/environment/web_venv
 ```
 
 회원 DB와 API 키는 서버별로 따로 관리한다. 새로 설치한 서버에서 마스터가 없을 때만 서버 PC에서
-`data/workspace/environment/web_venv/Scripts/python.exe -m user_application.apps.simulation_host.setup_master`를 실행한다.
+`data/workspace/environment/web_venv/Scripts/python.exe main.py -m server.simulation_host.setup_master`를 실행한다.
 이메일과 비밀번호는 터미널 안내에 따라 입력한다. 기존 계정을 바꾸거나 메일을 보내지 않는다.
 
 서버를 연 뒤 로컬 주소에서 마스터로 로그인하고 **관리자 센터 → API 관리**로 이동한다.

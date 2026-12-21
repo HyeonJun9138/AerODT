@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.analysis_routes import create_analysis_router
+from communication.web.domains.uam.analysis_routes import create_analysis_router
 from data.simulation.operations_records import OperationsHistory, OperationsRecords, write_operations
 from solutions.aam.integrated_operations.mission.operations_analysis import build_report, select_sorties
 from solutions.aam.integrated_operations.mission.operations_reports import OperationsReports

@@ -1,7 +1,7 @@
 import gzip
 import json
 import pytest
-from user_application.apps.web_dashboard import launcher
+from server.web_dashboard import launcher
 
 
 def test_prepared_runtime_keeps_a_complete_environment(monkeypatch):
@@ -23,7 +23,7 @@ def test_missing_sgp4_delegates_all_options_before_touching_the_server(tmp_path,
     monkeypatch.setattr(launcher, 'configured_host', lambda: pytest.fail('delegation must precede server actions'))
     options = ['--restart', '--no-browser', '--host', '127.0.0.1', '--port', '8767']
     assert launcher.main(options) == 7
-    assert calls == [([str(interpreter), '-m', 'user_application.apps.web_dashboard.launcher', *options], {'cwd': tmp_path})]
+    assert calls == [([str(interpreter), '-m', 'server.web_dashboard.launcher', *options], {'cwd': tmp_path})]
 
 
 @pytest.mark.parametrize('prepared_exists', [False, True])
@@ -43,7 +43,7 @@ def test_missing_dependency_without_a_usable_fallback_fails_without_recursion(tm
 def test_default_launch_polls_celestrak_and_tolerates_missing_credentials(tmp_path,monkeypatch):
     # The loader reads the deployment's own directory first and falls back to the
     # profile, so a test for "no credentials anywhere" has to isolate both.
-    from user_application.apps.web_dashboard import credentials
+    from server.web_dashboard import credentials
     monkeypatch.setattr(credentials,'LOCAL_CREDENTIAL_DIRECTORY',tmp_path/'deployment')
     monkeypatch.setenv('LOCALAPPDATA',str(tmp_path))
     monkeypatch.setenv('USERPROFILE',str(tmp_path))
@@ -88,7 +88,7 @@ def test_already_running_gui_is_not_started_twice(monkeypatch):
 
 def test_drone_reality_view_opens_its_browser_against_the_existing_server(monkeypatch):
     from urllib.parse import parse_qs, urlsplit
-    from user_application.apps.web_dashboard.domains import drone_reality_browser
+    from server.web_dashboard.domains import drone_reality_browser
     requested = []
     monkeypatch.setattr(launcher, 'prepared_runtime', lambda argv: None)
     monkeypatch.setattr(launcher, 'configured_host', lambda: '127.0.0.1')
@@ -97,7 +97,7 @@ def test_drone_reality_view_opens_its_browser_against_the_existing_server(monkey
     monkeypatch.setattr(launcher.webbrowser, 'open', lambda url: pytest.fail('separate drone browser expected'))
     assert launcher.main(['--port', '19142', '--drone-reality-view']) == 0
     assert requested == [[launcher.sys.executable, '-m',
-                          'user_application.apps.web_dashboard.domains.drone_reality_browser',
+                          'server.web_dashboard.domains.drone_reality_browser',
                           'http://127.0.0.1:19142/', str(launcher.ROOT / 'data/workspace')]]
     destination = urlsplit(requested[0][-2] + drone_reality_browser.VIEW)
     assert destination.fragment == '/drone/ai_labs/reality_view'
@@ -168,8 +168,8 @@ def test_local_login_is_default_and_internal_capture_is_explicit():
 def test_direct_dashboard_uses_the_same_explicit_network_settings(tmp_path, monkeypatch, extra, expected):
     from contextlib import closing
     from types import SimpleNamespace
-    from user_application.apps.web_dashboard import __main__ as direct
-    from user_application.apps.simulation_host import network_access
+    from server.web_dashboard import __main__ as direct
+    from server.simulation_host import network_access
 
     path = tmp_path / "data/workspace/settings/network_access.json"
     path.parent.mkdir(parents=True)
@@ -203,7 +203,7 @@ def test_static_modules_always_revalidate():
     """Modules import each other by bare path: a cached importer beside an edited
     dependency fails the boot, so every static file must be revalidated (ETag 304)."""
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     app = create_app({'fixture_mode': True, 'celestrak_enabled': False, 'opensky_enabled': False})
     with TestClient(app) as client:
         for path in ('/visualization/globe.js', '/static/app.js', '/communication/tracking_client.js'):
@@ -217,7 +217,7 @@ def test_aircraft_polling_stays_inside_the_provider_daily_budget():
     """OpenSky bills per request and charges the most for an unbounded area; the
     shipped defaults must not exhaust the day's credits as the 15 s global poll
     did (measured: HTTP 429 with 18,081 s of lockout remaining)."""
-    from user_application.apps.web_dashboard.application import load_config
+    from server.web_dashboard.application import load_config
     config = load_config()
     bounds = config['aircraft_bounds']
     assert set(bounds) == {'lamin', 'lamax', 'lomin', 'lomax'}, 'a bounded request is the cheaper tier'

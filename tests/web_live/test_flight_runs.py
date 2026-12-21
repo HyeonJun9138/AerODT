@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.run_routes import create_run_router
+from communication.web.domains.uam.run_routes import create_run_router
 from data.simulation.flight_runs import FlightRuns
 from models import flight_plan as fp
 from engine.simulation import flight_simulation as engine

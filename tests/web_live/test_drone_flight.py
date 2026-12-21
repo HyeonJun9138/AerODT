@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from communication.python.drone_conventional_runtime import ConventionalDroneRuntime, load_profiles
 from communication.python.drone_runtime import DroneRuntime, load_profiles as load_multirotor_profiles
-from user_application.apps.web_dashboard.domains.drone import drone_router, wind_ned
+from server.web_dashboard.domains.drone import drone_router, wind_ned
 from solutions.aam.flight_simulation.mission.catalog import read_catalog, read_runway_catalog
 from solutions.aam.flight_simulation.mission.conventional_flight import ConventionalFlight
 from solutions.aam.flight_simulation.mission.flight import DroneFlight

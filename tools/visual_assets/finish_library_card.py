@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 
-CARD = (Path(__file__).resolve().parents[2] / 'project_support') / "platform/web/shell/branding/domains/library.webp"
+CARD = Path(__file__).resolve().parents[2] / "platform/web/shell/branding/domains/library.webp"
 
 
 def finish(source: Path, out: Path, width: int) -> dict:

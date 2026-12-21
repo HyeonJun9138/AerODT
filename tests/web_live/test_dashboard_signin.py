@@ -18,15 +18,15 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from communication.web.simulation_host.mail import deliver
-from user_application.apps.simulation_host.account_letters import recovery, welcome
+from server.simulation_host.account_letters import recovery, welcome
 from communication.web.simulation_host.relay import internal_headers
 from data.settings.members import Members
-from user_application.apps.simulation_host import access, account_letters, local_gmail
-from user_application.apps.simulation_host.desktop import local_portal
-from user_application.apps.simulation_host.network_access import preview_address
-from user_application.apps.simulation_host.portal import Portal
-from user_application.apps.simulation_host.provision import configure
-from user_application.apps.simulation_host.sessions import Busy, Logins
+from server.simulation_host import access, account_letters, local_gmail
+from server.simulation_host.desktop import local_portal
+from server.simulation_host.network_access import preview_address
+from server.simulation_host.portal import Portal
+from server.simulation_host.provision import configure
+from server.simulation_host.sessions import Busy, Logins
 
 LOCAL = "http://127.0.0.1:8767"
 SITE = "https://flight.example.test"

@@ -13,8 +13,8 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from communication.web.simulation_workspace import WorkspaceUnavailable
-from user_application.apps.web_dashboard.application import ROOT, create_app
-from user_application.apps.web_dashboard.simulation_workspaces import SimulationWorkspaces
+from server.web_dashboard.application import ROOT, create_app
+from server.web_dashboard.simulation_workspaces import SimulationWorkspaces
 
 
 def tab(slot):

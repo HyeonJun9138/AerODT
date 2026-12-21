@@ -15,11 +15,11 @@ import uvicorn
 import psutil
 from communication.web.domains.drone.camera_websocket import CameraWebSocketProtocol
 from data.ingestion.saved_gp import load_saved_gp
-from user_application.apps.web_dashboard.application import ROOT, create_app, load_config
-from user_application.apps.simulation_host.network_access import add_network_options, serve_dashboard
-from user_application.apps.simulation_host.release import NoticeServer
-from user_application.apps.simulation_host.desktop_storage import check_desktop_port, desktop_paths, desktop_storage
-from user_application.apps.web_dashboard.credentials import configure_airspace, configure_cesium, configure_opensky, configure_vworld
+from server.web_dashboard.application import ROOT, create_app, load_config
+from server.simulation_host.network_access import add_network_options, serve_dashboard
+from server.simulation_host.release import NoticeServer
+from server.simulation_host.desktop_storage import check_desktop_port, desktop_paths, desktop_storage
+from server.web_dashboard.credentials import configure_airspace, configure_cesium, configure_opensky, configure_vworld
 
 
 # Bound to every interface, so the address to hand to somebody else is the one
@@ -117,8 +117,8 @@ def server_status(port, host='127.0.0.1'):
             return 'ready'
     except HTTPError as error:
         if error.code == 503 and error.headers.get("X-AeroDT-Maintenance") == "1":
-            from user_application.apps.web_dashboard.server_restart import listeners, is_our_server
-            from user_application.apps.simulation_host.maintenance import MODULE as standby
+            from server.web_dashboard.server_restart import listeners, is_our_server
+            from server.simulation_host.maintenance import MODULE as standby
             owners = listeners(port, host)
             if owners and all(is_our_server(p, ROOT, standby) for p in owners):
                 return 'free'
@@ -162,7 +162,7 @@ def prepared_runtime(argv):
         print('웹 실행 환경으로 전환합니다: 위성 동기화 의존성 확인', flush=True)
         try:
             return subprocess.call([str(interpreter), '-m',
-                                    'user_application.apps.web_dashboard.launcher', *argv], cwd=ROOT)
+                                    'server.web_dashboard.launcher', *argv], cwd=ROOT)
         except OSError as error:
             print(f'웹 실행 환경을 시작하지 못했습니다: {error}')
             return 1
@@ -195,7 +195,7 @@ def main(argv=None):
     def open_dashboard():
         if args.drone_reality_view:
             subprocess.Popen([sys.executable, '-m',
-                              'user_application.apps.web_dashboard.domains.drone_reality_browser',
+                              'server.web_dashboard.domains.drone_reality_browser',
                               url, str(ROOT / 'data/workspace')], cwd=ROOT,
                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         else:
@@ -203,7 +203,7 @@ def main(argv=None):
 
     if args.restart:
         try:
-            from user_application.apps.web_dashboard.server_restart import restart_existing
+            from server.web_dashboard.server_restart import restart_existing
             restart_existing(ROOT, args.port, host)
         except (ImportError, OSError, RuntimeError, psutil.Error) as error:
             print(f'안전한 재시작을 완료하지 못했습니다: {error}')
@@ -240,11 +240,11 @@ def run_dashboard(args, host, url, open_dashboard):
     # wait here (the GIL's switch interval above all) is otherwise rounded up
     # to Windows' 15.6 ms timer, and the pilot's control step waits on a few
     # of them per message. See timer_resolution.py.
-    from user_application.apps.web_dashboard.timer_resolution import raise_timer_resolution
+    from server.web_dashboard.timer_resolution import raise_timer_resolution
     lower_timer_resolution = raise_timer_resolution()
     app = create_app(prepare_config(ROOT,args.port,host))
     if args.local_login:
-        from user_application.apps.simulation_host.desktop import local_portal
+        from server.simulation_host.desktop import local_portal
         app = local_portal(app, ROOT, args.port)
     server = NoticeServer(uvicorn.Config(app, proxy_headers=False,
         # On Windows an abruptly closed browser can leave wait_closed()
@@ -263,7 +263,7 @@ def run_dashboard(args, host, url, open_dashboard):
     if not args.no_browser:
         threading.Thread(target=open_when_ready,daemon=True).start()
     print(f'AeroDT GUI: {url}  |  종료: Ctrl+C')
-    from user_application.apps.web_dashboard.server_restart import watch_shutdown
+    from server.web_dashboard.server_restart import watch_shutdown
     close_shutdown = watch_shutdown(server, ROOT)
     # Many independent FastAPI route graphs stay live for the whole session.
     # A generation-2 sweep over sixteen graphs paused the shared loop for

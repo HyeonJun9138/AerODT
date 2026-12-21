@@ -18,7 +18,7 @@ def test_routine_records_are_written_but_not_repeated_on_the_console(tmp_path, c
     written = [json.loads(line) for line in logger.events_path.read_text(encoding='utf-8').splitlines()]
     assert [record['event'] for record in written] == ['manual_sample'] * 3
     assert [record['data']['sample'] for record in written] == [0, 1, 2], 'the record keeps everything it kept before'
-    assert written[0]['level'] == 'info' and written[0]['component'] == 'user_application.manual_flight'
+    assert written[0]['level'] == 'info' and written[0]['component'] == 'server.manual_flight'
     assert written[0]['timestamp'] and written[0]['message'] == '수동 비행 상태'
 
 

@@ -12,13 +12,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from data.ingestion.source_records import SourceRecords
-from engine.live_twin import motion
-from engine.live_twin import trajectory as rc
-from engine.live_twin.model_setup import aircraft_model, aircraft_models, estimation_policy, load_definitions
-from engine.live_twin.state_synchronization import LiveSynchronizer
+from engine.live_twin.kinematics import motion
+from engine.live_twin.kinematics import observed_trajectory as rc
+from engine.live_twin.domains.aircraft.model_setup import aircraft_model, aircraft_models, estimation_policy, load_definitions
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 from foundation.geodesy import from_ecef, to_ecef, velocity_ecef
-from user_application.apps.web_dashboard.application import create_app
-from user_application.apps.web_dashboard.library_settings import (DEFAULTS, ESTIMATION_MODELS, LibraryPolicy,
+from server.web_dashboard.application import create_app
+from server.web_dashboard.library_settings import (DEFAULTS, ESTIMATION_MODELS, LibraryPolicy,
                                                                   PREDICTION_MODELS, describe_library,
                                                                   validate_settings)
 
@@ -316,7 +316,7 @@ def test_the_wire_serves_the_prediction_only_while_it_is_switched_on(tmp_path):
     async def fetch():
         return observation(time.time() - 5)
 
-    from user_application.apps.web_dashboard.application import SourceBinding
+    from server.web_dashboard.application import SourceBinding
     binding = SourceBinding("test", "aircraft_v1", fetch, 5)
     config = {"cache_directory": str(tmp_path), "workspace_directory": str(tmp_path), "tick_seconds": 0.05,
               "stream_seconds": 5, "celestrak_enabled": False, "opensky_enabled": False}

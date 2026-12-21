@@ -14,8 +14,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.manual_routes import create_manual_router
-from communication.web.scenario_routes import create_scenario_router
+from communication.web.domains.uam.manual_routes import create_manual_router
+from communication.web.domains.uam.scenario_routes import create_scenario_router
 from tests.web_live.test_manual_day_bridge import ASSIGNMENT, Day, Planning as DayPlanning
 from tests.web_live.test_scenario_session import CSV, make
 from solutions.aam.integrated_operations.mission import twin_custody

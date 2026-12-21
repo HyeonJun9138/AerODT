@@ -13,7 +13,7 @@ class SourceSettings:
         self._path = Path(path)
 
     def read(self):
-        from user_application.apps.web_dashboard.library_settings import validate_settings
+        from server.web_dashboard.library_settings import validate_settings
         try:
             content = json.loads(self._path.read_text(encoding="utf-8"))
             return validate_settings(content)

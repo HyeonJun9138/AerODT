@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 from data.ingestion.physical_packets import PhysicalPackets
-from user_application.apps.physical_uam.console import playback_clock,validate_saved,PhysicalConsole
-from user_application.apps.physical_uam.flight import PhysicalFlight
+from server.physical_uam.console import playback_clock,validate_saved,PhysicalConsole
+from server.physical_uam.flight import PhysicalFlight
 from communication.external.physical_uam import validate_packet
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -60,7 +60,7 @@ class FakePilot:
 def test_seek_pause_resume_keep_measurements_current_and_clear_continuity(monkeypatch,saved):
     model=json.loads((ROOT/'models/packages/physical_uam_sensors/v1/model.json').read_text())
     wall=[datetime(2026,9,11,8,tzinfo=timezone.utc).timestamp()];mono=[100.]
-    import user_application.apps.physical_uam.flight as module
+    import server.physical_uam.flight as module
     monkeypatch.setattr(module.time,'time',lambda:wall[0]);monkeypatch.setattr(module.time,'monotonic',lambda:mono[0])
     async def exercise():
         packets=PhysicalPackets();f=PhysicalFlight(None,packets,model,validate_saved(saved),pilot_factory=FakePilot)
@@ -85,7 +85,7 @@ def test_seek_pause_resume_keep_measurements_current_and_clear_continuity(monkey
 def test_console_preview_cannot_cross_origin(tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from communication.web.physical_console_routes import create_console_router
+    from communication.web.domains.uam.physical_console_routes import create_console_router
     class Console:
         def prepare(self,body):raise AssertionError('must not execute')
     app=FastAPI();app.include_router(create_console_router(Console(),None,tmp_path))

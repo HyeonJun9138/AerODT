@@ -27,7 +27,7 @@
 저장소 루트에서 아래 명령을 실행하면 고유한 실행 폴더에 같은 예제, 예측 두 종류, 계약 시험 결과가 생긴다. 마지막 옵션은 저장소에 설치된 Playwright·Edge로 PNG 원본도 읽는다. Python만 사용하는 환경에서는 `--with-web`을 생략한다.
 
 ```powershell
-python -m user_application.apps.landing_assist.camera_example --with-tests --with-web
+python main.py -m server.landing_assist.camera_example --with-tests --with-web
 python -m pytest -q tests/integration/landing_camera/test_contracts.py
 ```
 

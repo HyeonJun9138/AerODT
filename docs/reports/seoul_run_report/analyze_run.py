@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 import csv, hashlib, json, math
 import numpy as np
 
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report'
 I=OUT/'inputs'; T=OUT/'tables'
 AIR={'climb','cruise','descent','hold','landing'}

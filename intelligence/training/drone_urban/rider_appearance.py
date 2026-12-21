@@ -114,7 +114,7 @@ def train(folders,output,steps,batch,detector_folder=None):
     held=labelled_patches(folders,"test",rng)
     detector_sets=None
     if detector_folder:
-        from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+        from server.web_dashboard.domains.camera_instances import WideTrafficDetector
         detector=WideTrafficDetector(detector_folder)
         detector.rider_engine=None
         detector_sets={split:detector_patches(folders,split,detector) for split in ('train','val','test')}

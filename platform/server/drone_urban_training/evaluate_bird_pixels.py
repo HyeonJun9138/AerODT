@@ -5,10 +5,10 @@ import json
 import numpy as np
 
 from intelligence.training.drone_urban.campus_capture import verify_dataset
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from .__main__ import ROOT,RunLogger,write_json
 from intelligence.training.drone_urban.native_bird_inference import load_bird_candidate
-from user_application.apps.web_dashboard.domains.camera_instances import optical_session
+from server.web_dashboard.domains.camera_instances import optical_session
 from .campus_bird_heatmap import bird_truth
 from .street_instances import dataset_path
 

@@ -10,12 +10,12 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "platform")]
 
 
 def main():
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     fixtures=runpy.run_path(str(ROOT/'tests/web_live/test_scenario_session.py'))
     workspace=ROOT/'data/workspace/uam_prediction_comparison/integration'
     app=create_app({'workspace_directory':str(workspace),'cache_directory':str(workspace)},sources=[])

@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np   # noqa: E402
 
-from engine.live_twin import gru_prediction as gru   # noqa: E402
+from engine.live_twin.domains.aircraft import gru_prediction as gru   # noqa: E402
 from models import prediction_catalog as catalog   # noqa: E402
 from data.simulation.flight_runs import FlightRuns   # noqa: E402
 from data.simulation.storage_layout import operator_workspace   # noqa: E402

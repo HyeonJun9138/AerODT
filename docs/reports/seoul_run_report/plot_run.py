@@ -8,7 +8,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report';FIG=OUT/'figures'
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report';FIG=OUT/'figures'
 def load(n):return json.loads((OUT/n).read_text(encoding='utf-8'))
 def read(n):
     with (OUT/'tables'/n).open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f))

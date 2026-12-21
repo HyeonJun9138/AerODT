@@ -14,7 +14,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.scenario_routes import create_scenario_router
+from communication.web.domains.uam.scenario_routes import create_scenario_router
 from models.route_network import network as build_network
 from models.vertiport_layout import generate_layout, validate_definition
 from solutions.aam.integrated_operations.mission import scenario_session as session_module

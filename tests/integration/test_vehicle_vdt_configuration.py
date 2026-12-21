@@ -15,8 +15,8 @@ from communication.python.vdt_kfds import available
 from communication.web import flight_session
 from models.vdt_configuration import describe_model, materialize, resolve_setup
 from models.vdt_kp2 import Kp2Definition, Table, definition
-from user_application.apps.web_dashboard.domains.uam.kp2_flight import VehicleVdtFlights
-from user_application.apps.web_dashboard.domains.uam.vehicle_vdt import vehicle_vdt_router
+from server.web_dashboard.domains.uam.kp2_flight import VehicleVdtFlights
+from server.web_dashboard.domains.uam.vehicle_vdt import vehicle_vdt_router
 
 ROOT = Path(__file__).resolve().parents[2]
 KFDS = pytest.param("kfds", marks=pytest.mark.skipif(not available(), reason="optional local KFDS binding"))
@@ -368,7 +368,7 @@ def test_vehicle_twin_imports_numeric_grids_and_rejects_mismatched_or_invalid_da
             ready = ws.receive_json()
             assert ready["instruments"]["setup"] == receipt
             edited_path = tmp_path/"logs/runs"/ready["run_id"]/"model_package"/"aircraft"/model/(model+".xml")
-            table = Table(ET.parse(edited_path).find("function[@name='aero/coefficient/CL']/table"))
+            table = Table(ET.parse(edited_path).find("aerodynamics/function[@name='aero/coefficient/CL']/table"))
             assert table(0,0) == pytest.approx(.35)
         for patch in ({"aero":"../model"}, {"model":[]}, {"values":{"mass":-1}}, {"edits":{"CL":{"3,0":1}}},
                       {"edits":{"C_THRUST":{"0,0":0}}}, {"version":True}):
@@ -380,9 +380,9 @@ def test_vehicle_twin_imports_numeric_grids_and_rejects_mismatched_or_invalid_da
             assert ws.receive_json()["type"] == "error"
 
 def test_flight_tools_share_the_dashboard_workspace(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard.application import create_app
-    from user_application.apps.web_dashboard.domains import drone
-    from user_application.apps.web_dashboard.domains.uam import vehicle_vdt
+    from server.web_dashboard.application import create_app
+    from server.web_dashboard.domains import drone
+    from server.web_dashboard.domains.uam import vehicle_vdt
 
     used = {}
 

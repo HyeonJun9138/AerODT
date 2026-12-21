@@ -11,10 +11,10 @@ from starlette.responses import RedirectResponse
 
 from communication.web.simulation_host.mail import deliver
 from communication.web.simulation_workspace import PROFILE, PROFILE_FORMAT
-from user_application.apps.simulation_host.access_forms import Forms, PASSWORD_GUIDE, PRIVATE
-from user_application.apps.simulation_host.account_letters import recovery, welcome
-from user_application.apps.simulation_host.provision import new_credentials, password_digest, valid_new_password
-from user_application.apps.simulation_host.sessions import Busy
+from server.simulation_host.access_forms import Forms, PASSWORD_GUIDE, PRIVATE
+from server.simulation_host.account_letters import recovery, welcome
+from server.simulation_host.provision import new_credentials, password_digest, valid_new_password
+from server.simulation_host.sessions import Busy
 
 
 def email_address(value):

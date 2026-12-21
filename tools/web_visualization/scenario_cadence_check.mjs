@@ -5,7 +5,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {DisplaySamples} from '../../visualization/web/display_samples.js';
-const root=new URL('../../../',import.meta.url);
+const root=new URL('../../',import.meta.url);
 const args=process.argv.slice(2),option=name=>{const i=args.indexOf(name);return i>=0?args[i+1]:null;};
 let Old=null;
 if(option('--baseline')){

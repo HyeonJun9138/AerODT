@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from communication.web.simulation_routes import create_simulation_router
+from communication.web.domains.uam.simulation_routes import create_simulation_router
 
 class Ports:
     calls = 0

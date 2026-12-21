@@ -54,6 +54,6 @@
     "tests/web_live/browser/flight_weather.test.mjs",
     "tests/web_live/browser/flight_profiles.test.mjs"
   ],
-  "must_not_import": ["user_application.apps", "engine.runtime.real_time_twin"],
+  "must_not_import": ["server", "engine.runtime.real_time_twin"],
   "status": "available"
 }

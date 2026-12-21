@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 
 from communication.external.weather_source import OpenMeteoSource, sample_points
 from engine.live_twin.weather_conditions import read_conditions
-from user_application.apps.web_dashboard.application import create_app
-from user_application.apps.web_dashboard.library_settings import DEFAULTS, LIMITS, describe_library, validate_settings
+from server.web_dashboard.application import create_app
+from server.web_dashboard.library_settings import DEFAULTS, LIMITS, describe_library, validate_settings
 
 BOUNDS = {"lamin": 33.0, "lamax": 38.6, "lomin": 126.0, "lomax": 130.0}
 

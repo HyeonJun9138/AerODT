@@ -32,7 +32,7 @@ API/시계 계약: `docs/adr/0062_physical_desktop_console.md`.
 Digital Twin은 전송된 센서와 임무 의도만 받아 현재 상태와 미래 궤적을 계산합니다.
 
 ```powershell
-python -m user_application.apps.physical_uam --flight data/workspace/physical_uam/flight.json
+python main.py -m server.physical_uam --flight data/workspace/physical_uam/flight.json
 ```
 
 기본 주소는 `http://127.0.0.1:8770`입니다. 페이지에서 현재 비행, 센서별 주기/시각,

@@ -12,7 +12,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator, FuncFormatter
 
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261007_uam_traffic_evaluation'
 FIG=OUT/'figures';FIG.mkdir(exist_ok=True)
 plt.rcParams.update({'font.family':'Malgun Gothic','font.size':11,'axes.titlesize':14,'axes.titleweight':'bold',

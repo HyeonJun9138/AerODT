@@ -10,7 +10,7 @@ five and a half frames a second.
 """
 import pytest
 
-from communication.web.manual_routes import CARRY_SECONDS, STEPS_PER_MESSAGE, STEP_SECONDS
+from communication.web.domains.uam.manual_routes import CARRY_SECONDS, STEPS_PER_MESSAGE, STEP_SECONDS
 
 
 def clock_rate(messages_per_second, seconds=20.0):

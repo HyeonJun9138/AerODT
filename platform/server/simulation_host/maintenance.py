@@ -12,9 +12,9 @@ import sys
 import threading
 import time
 
-from user_application.apps.simulation_host.network_access import preview_address
+from server.simulation_host.network_access import preview_address
 
-MODULE = "user_application.apps.simulation_host.maintenance"
+MODULE = "server.simulation_host.maintenance"
 ROOT = Path(__file__).resolve().parents[3]
 WEB = ROOT / "platform/web"
 

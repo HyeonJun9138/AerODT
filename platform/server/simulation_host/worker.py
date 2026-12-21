@@ -9,10 +9,10 @@ import psutil
 
 from communication.web.simulation_host.runtime_routes import install_runtime_routes
 from data.simulation.workspace_seed import seed_simulation_workspace
-from user_application.apps.simulation_host.provision import PROFILES, valid_origin
-from user_application.apps.web_dashboard import credentials
-from user_application.apps.web_dashboard.application import ROOT, create_app
-from user_application.apps.web_dashboard.resource_budget import cgroup_limits
+from server.simulation_host.provision import PROFILES, valid_origin
+from server.web_dashboard import credentials
+from server.web_dashboard.application import ROOT, create_app
+from server.web_dashboard.resource_budget import cgroup_limits
 
 
 def provider_settings(secrets):
@@ -63,7 +63,7 @@ def create_worker(*, profile, origin, idle_seconds, secrets=Path("/run/secrets")
 
 class RenderWorker:
     def __init__(self, app, address):
-        from user_application.apps.simulation_host.display import Screens
+        from server.simulation_host.display import Screens
         self.app = app
         self.screens = Screens(address)
         self.screens.install(app)

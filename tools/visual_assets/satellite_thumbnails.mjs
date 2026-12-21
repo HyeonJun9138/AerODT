@@ -13,7 +13,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(here, '../../..');
+const ROOT = path.resolve(here, '../..');
 const LOOKS = path.join(ROOT, 'solutions/cinema/studio/ui');
 const require = createRequire(path.resolve(here, '../../data/workspace/environment/visual_assets/package.json'));
 const WIDTH = 480, HEIGHT = 340, BACKGROUND = '#121f32', LOOK = 'orbit';

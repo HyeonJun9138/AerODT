@@ -1,5 +1,5 @@
 import asyncio
-from user_application.apps.web_dashboard.fixture_source import AircraftFixture, SatelliteFixture
+from server.web_dashboard.fixture_source import AircraftFixture, SatelliteFixture
 
 
 def test_fixture_clock_and_locations_are_deterministic_and_explicit():
@@ -13,7 +13,7 @@ def test_fixture_clock_and_locations_are_deterministic_and_explicit():
 
 def test_satellite_fixture_is_explicit_and_uses_ingestion_path():
     from data.ingestion.source_records import SourceRecords
-    from engine.live_twin.state_synchronization import LiveSynchronizer
+    from engine.live_twin.composition.state_synchronization import LiveSynchronizer
     source = SatelliteFixture(now=lambda: 1788858053)
     store = SourceRecords()
     store.register('fixture_satellites', asyncio.run(source.fetch()), 1788858053,

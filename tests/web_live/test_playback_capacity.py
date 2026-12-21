@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from solutions.aam.integrated_operations.mission import playback_capacity as capacity_module
+from server.web_dashboard import application
 from solutions.aam.integrated_operations.mission.playback_capacity import (LOWER_AFTER_S, MAX_SLICE_S, RAISE_AFTER_S,
                                                            RETRY_AFTER_S, SETTLE_S, WARMUP_S, WINDOW_S,
                                                            PlaybackCapacity)
@@ -302,7 +302,7 @@ def test_a_day_that_keeps_up_is_flown_in_its_usual_slices(tmp_path, monkeypatch)
 
 
 def test_the_dashboard_heartbeat_reports_its_cost_only_while_the_day_is_shown():
-    source = Path(capacity_module.__file__).resolve().parents[1] / "apps" / "web_dashboard" / "application.py"
+    source = Path(application.__file__)
     text = source.read_text(encoding="utf-8")
     assert ("if scenario_session is not None and scenario_session.showing:\n"
             "                    scenario_session.note_heartbeat(steady_seconds() - started)") in text

@@ -13,8 +13,8 @@ from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.model_selection import LeaveOneGroupOut
 
 from intelligence.training.drone_urban.campus_capture import CLASSES, level_vectors, rays, unpack_truth, verify_dataset
-from user_application.apps.web_dashboard.domains.camera_instances import MODEL_SHA256
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.camera_instances import MODEL_SHA256
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from .__main__ import ROOT, RunLogger, lock, write_json
 
 

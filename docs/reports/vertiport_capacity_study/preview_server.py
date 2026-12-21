@@ -2,11 +2,11 @@
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote,urlsplit
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if urlsplit(self.path).path=='/':
-            source=(ROOT/'project_support/report_environment_work/render_ports.html').read_text(encoding='utf-8')
+            source=(ROOT/'data/workspace/report_environment_work/render_ports.html').read_text(encoding='utf-8')
             source=source.replace('window.ready=true;', '''
 await window.renderPort('VP001');
 const status=document.createElement('div');status.setAttribute('role','status');
@@ -18,7 +18,7 @@ window.ready=true;''')
         super().do_GET()
     def translate_path(self,path):
         route=unquote(urlsplit(path).path)
-        roots={'/viz/':ROOT/'digital_twin/visualization/web','/visual-assets/':ROOT/'digital_twin/model_library/visual_assets','/report/':ROOT/'data/workspace/documents/20261007_operating_environment'}
+        roots={'/viz/':ROOT/'visualization/web','/visual-assets/':ROOT/'models/visual_assets','/report/':ROOT/'data/workspace/documents/20261007_operating_environment'}
         prefix=next((k for k in roots if route.startswith(k)),None)
         if prefix is None:return str(ROOT/'nonexistent')
         dest=(roots[prefix]/route[len(prefix):]).resolve()

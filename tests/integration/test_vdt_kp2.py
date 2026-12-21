@@ -18,7 +18,7 @@ from communication.python.vdt_kfds import available, original_exec
 from models.vdt_kp2 import PACKAGE, PROFILES, definition
 from engine.runtime.vdt_kp2 import FT, SURFACE, SURFACE_LIMIT, Kp2Runtime, wind_at
 from tools.import_vdt_kp2 import import_models
-from user_application.apps.web_dashboard.domains.drone import drone_router
+from server.web_dashboard.domains.drone import drone_router
 from solutions.aam.flight_simulation.mission.vdt_flight import VdtFlight, vdt_catalog, vdt_start_heading
 from solutions.aam.flight_simulation.mission.vdt_seoul_route import route_command
 

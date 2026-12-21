@@ -13,7 +13,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from PIL import Image
 
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261007_uam_traffic_evaluation'
 DEST=OUT/'uam_traffic_evaluation_report_20261007.docx'
 DRAFT='--layout-draft' in sys.argv
@@ -497,7 +497,7 @@ for region in ('seoul','ulsan'):
         table(['간격\n초','조건','시드','G / T','출발\np95 분','최소\n거리 m','근접\n쌍초'],[[r['interval_s'],codes[r['condition']],r['seed'],f"{r['completed']} / {r['touchdowns']}",fmt(num(r,'departure_delay_p95_s')/60),fmt(num(r,'minimum_sampled_3d_m')),r['screen_pair_seconds']] for r in group],[.65,.65,.8,.85,1.25,1.3,1.5],9.3)
 
 page('부록 3 재현 방법과 자료 구성')
-p('보고서의 모든 신규 실험 코드는 project_support/uam_traffic_evaluation에 두었다. 입력 복사본과 SHA256을 먼저 고정했고 각 실행은 data의 RunLogger를 사용했다. 원시 실행 폴더의 manifest와 events.jsonl을 통해 설정과 사건을 추적할 수 있다.')
+p('보고서의 모든 신규 실험 코드는 docs/reports/uam_traffic_evaluation에 두었다. 입력 복사본과 SHA256을 먼저 고정했고 각 실행은 data의 RunLogger를 사용했다. 원시 실행 폴더의 manifest와 events.jsonl을 통해 설정과 사건을 추적할 수 있다.')
 table(['자료','내용'],[
  ['inputs','시설  항로  운용 계획  정책 복사본  해시'],
  ['reservation','1,480회 개별 결과  그룹 연결  모형 자체 검증'],

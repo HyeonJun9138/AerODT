@@ -101,7 +101,7 @@ flowchart TB
 | 소유 위치 | 제안 책임 |
 | --- | --- |
 | `models`, `engine/contracts` | 장착·보정·기체 형상 버전, 불변 영상 메타데이터, 관측·예측·안내 자료형. 기존 네이티브 센서 프레임은 카메라 메타데이터가 있으므로 픽셀 페이로드와 묶는 관계부터 정의한다. [기존 센서 계약](../../../engine/contracts/include/aerodt/engine/contracts/sensor_frame.hpp) |
-| `user_application`, `communication`, `data` | 앱이 선택한 기체의 영상·항법 기록을 동일한 시간축으로 공급하고 전송 어댑터가 영상 바이트를 전달한다. 원본 영상·보정·결과는 run manifest와 연결한다. 정답 접근은 평가기에만 준다. |
+| `platform`, `communication`, `data` | 앱이 선택한 기체의 영상·항법 기록을 동일한 시간축으로 공급하고 전송 어댑터가 영상 바이트를 전달한다. 원본 영상·보정·결과는 run manifest와 연결한다. 정답 접근은 평가기에만 준다. |
 | `intelligence/prediction/uam/landing_assist` | 보정 영상의 인식·깊이·자세, 관측 지도·추적, 예상 경로와 설명 가능한 안내. 기체 형상과 필요한 불변 관측은 앱이 주입한다. 학습 자료와 라벨 정의가 안정되면 훈련 파이프라인을 분리한다. |
 | `visualization`, `platform/web` | 재구성 장면·경로·출처·원본 영상의 동기 표시와 조작. 운항 World는 실제 상태의 소유자로 유지하고 영상 지도의 값은 시각·오차가 있는 추정치로 다룬다. |
 

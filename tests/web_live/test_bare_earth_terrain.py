@@ -18,7 +18,7 @@ from communication.web.local_terrain_routes import create_local_terrain_router
 from data.terrain.local_dem import LocalDem
 from visualization.local_terrain import SIZE, LocalTerrainTiles
 from tools.import_bare_earth_dem import CREDIT, build
-from user_application.apps.web_dashboard.library_settings import describe_library, validate_settings
+from server.web_dashboard.library_settings import describe_library, validate_settings
 
 N = 4  # points per side of a synthetic tile (FABDEM has 3600)
 
@@ -236,7 +236,7 @@ def test_bare_earth_is_a_display_choice_and_world_terrain_stays_the_default():
 
 
 def test_app_loads_the_bare_earth_package_from_its_deployment_setting(tmp_path, sources):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     build(*sources, tmp_path / 'package')
     app = create_app({'workspace_directory': str(tmp_path / 'workspace'), 'cache_directory': str(tmp_path / 'cache'),
                       'bare_earth_dem_directory': str(tmp_path / 'package'), 'fixture_mode': True}, sources=[])

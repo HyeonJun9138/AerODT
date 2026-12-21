@@ -6,7 +6,7 @@ import math
 import pytest
 from communication.external.physical_clock import PhysicalClock
 from communication.external.physical_uam import validate_packet
-from engine.live_twin.uam_sensor_fusion import estimate
+from engine.live_twin.domains.uam.sensor_fusion import estimate
 from tests.web_live.test_uam_alignment import measured
 from tests.web_live.test_parked_twin_lock import acquire
 from tests.web_live.test_ground_sensor_stability import parked

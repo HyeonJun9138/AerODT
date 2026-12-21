@@ -9,7 +9,7 @@ from data.simulation.vertiport_records import VertiportRecords
 from models.vertiport_layout import (FATO_SIDES, PATTERNS, SIDED_PATTERNS, VEHICLE_CLASSES,
                                                          describe_options, dimensions_for, generate_layout, rotate,
                                                          validate_definition)
-from user_application.apps.web_dashboard.application import create_app
+from server.web_dashboard.application import create_app
 
 
 def definition(**changes):

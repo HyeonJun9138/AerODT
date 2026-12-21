@@ -7,7 +7,7 @@ from PIL import Image,ImageDraw
 from pypdf import PdfReader
 from docx import Document
 
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261007_vertiport_capacity'
 QA=OUT/'qa';QA.mkdir(exist_ok=True)
 docx=OUT/'vertiport_capacity_report_20261007.docx'
@@ -32,7 +32,7 @@ for i in range(0,26,2):
     sheet.save(QA/f'pair_{i+1:02d}_{i+2:02d}.png')
 result={'status':'passed','pages':26,'figures':17,'tables':13,'main_runs':len(rows),'sensitivity_runs':len(sens),
         'unique_main_conditions_and_seeds':True,'nonnegative_delays':True,
-        'native_regression':{'command':'python -m pytest project_support/tests/validation/test_final_arrival_authority_native.py project_support/tests/web_live/test_fato_admission_capacity.py -q','passed':3,'reported_seconds':9.43},
+        'native_regression':{'command':'python -m pytest tests/validation/test_final_arrival_authority_native.py tests/web_live/test_fato_admission_capacity.py -q','passed':3,'reported_seconds':9.43},
         'cesium_read_only_smoke':{'source':'existing VP001 model in isolated loopback report renderer','models_ready':16,'models_total':16,'failed':0,'console_errors_or_warnings':0,'not_capacity_validation':True},
         'docx_sha256':hashlib.sha256(docx.read_bytes()).hexdigest(),'pdf_sha256':hashlib.sha256(pdf.read_bytes()).hexdigest(),
         'render_method':'Native Microsoft Word PDF export, packaged render_docx.py rasterization with native PDF adapter at 110 DPI. Bundled Windows runtime has no LibreOffice.',

@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import hashlib, json, shutil, sys, zipfile
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'data/workspace/documents/20261009_seoul_run_report'
 SCENARIO = 'f7b650d57a75de67-525e41'
 sys.path.insert(0, str(ROOT))

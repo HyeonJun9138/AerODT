@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 const [base, directory, widthArg='1280', engine='python', maneuver] = process.argv.slice(2);
 const width = Number(widthArg);
 assert(base && directory && [1280,1920].includes(width) && ['python','kfds'].includes(engine));
-const root = fileURLToPath(new URL('../../../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const {chromium} = createRequire(import.meta.url)(join(root,'data/workspace/environment/visual_assets/node_modules/playwright'));
 const browser = await chromium.launch({channel:process.env.AERODT_BROWSER_CHANNEL || 'msedge', headless:true,
   args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});

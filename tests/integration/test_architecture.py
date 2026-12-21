@@ -44,14 +44,14 @@ def main() -> None:
         "files remain in the retired root legacy directory",
     )
 
-    forbidden_legacy_roots = ("core_sim", "physics", "simserver", "vehicle_apis", "unreal")
+    forbidden_legacy_roots = (
+        "ai_pnp", "ai_eng", "user_application", "digital_twin", "project_support",
+        "core_sim", "physics", "simserver", "vehicle_apis", "unreal",
+    )
     for name in forbidden_legacy_roots:
         require(not (ROOT / name).exists(), f"legacy folder leaked into root: {name}")
 
-    require(
-        not (ROOT / "project_support" / "reference").exists(),
-        "external reference trees must not be vendored in the source repository",
-    )
+    require(not (ROOT / "platform/__init__.py").exists(), "the stdlib platform module must remain visible")
 
     package = (
         ROOT

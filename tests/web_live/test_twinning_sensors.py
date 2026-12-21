@@ -157,7 +157,7 @@ def test_wire_diagnostic_is_loopback_only_and_not_cached():
     from types import SimpleNamespace
     from fastapi import FastAPI
     import httpx
-    from communication.web.twinning_test_routes import create_twinning_test_router
+    from communication.web.domains.uam.twinning_test_routes import create_twinning_test_router
     async def run():
         app=FastAPI()
         app.include_router(create_twinning_test_router(SimpleNamespace(receiver=SimpleNamespace(last_wire='example'))))

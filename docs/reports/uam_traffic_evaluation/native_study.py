@@ -18,16 +18,16 @@ import random
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from data.python.aerodt.data.run_logger import RunLogger
-from digital_twin.model_library.flight_schedule import read_schedule, clock_text
-from digital_twin.simulation.scenario_engine import ScenarioEngine
-from user_application.uam_mission.scenario_pilots import ScenarioPilots
-from user_application.uam_mission.vehicle_execution import VehiclePilotLibraries
-from user_application.uam_mission.vertiport_operator import VertiportOperators
-from user_application.uam_mission.ground_control import VertiportGroundControl
-from project_support.tools.replay_arrival_authority import assert_unique_final_pad_owners
+from models.flight_schedule import read_schedule, clock_text
+from engine.simulation.scenario_engine import ScenarioEngine
+from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
+from solutions.aam.integrated_operations.mission.vehicle_execution import VehiclePilotLibraries
+from solutions.aam.integrated_operations.mission.vertiport_operator import VertiportOperators
+from solutions.aam.integrated_operations.mission.ground_control import VertiportGroundControl
+from tools.replay_arrival_authority import assert_unique_final_pad_owners
 
 OUT = ROOT/'data/workspace/documents/20261007_uam_traffic_evaluation'
 PAIRS = {'seoul': ('VP001', 'VP002'), 'ulsan': ('VP024', 'VP021')}
@@ -79,7 +79,7 @@ def run_case(config):
         policy['psu']['assume_distinct_fatos_separated'] = False
         policy['psu']['assume_mixed_separated'] = False
     policy['pilot'] = deepcopy(policy['pilot'])
-    os.environ['AERODT_NATIVE_MODEL_DIRECTORY'] = str(ROOT/'project_support/build/aerodt/windows-release/bin/vehicle_models')
+    os.environ['AERODT_NATIVE_MODEL_DIRECTORY'] = str(ROOT/'data/workspace/build/aerodt/windows-release/bin/vehicle_models')
     logger = RunLogger(ROOT/'data/workspace', 'uam_native_traffic_study',
         {'case': name, 'config': config, 'schedule_csv': schedule_csv, 'profile': profile,
          'policy': policy, 'input_manifest': str(OUT/'inputs/manifest.json'),

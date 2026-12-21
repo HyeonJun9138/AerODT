@@ -517,9 +517,9 @@ def test_physical_measurements_keep_selected_model_in_live_twin(aircraft,saved):
     import json
     from communication.external.physical_uam import validate_packet
     from data.ingestion.physical_packets import PhysicalPackets
-    from engine.live_twin.uam_sensor_fusion import estimate
-    from user_application.apps.physical_uam.console import validate_saved
-    from user_application.apps.physical_uam.flight import PhysicalFlight
+    from engine.live_twin.domains.uam.sensor_fusion import estimate
+    from server.physical_uam.console import validate_saved
+    from server.physical_uam.flight import PhysicalFlight
     from solutions.aam.integrated_operations.mission.vehicle_execution import VehiclePilotLibraries
     selected=vehicle_flight_models.for_aircraft(aircraft)
     saved.update(visual_asset_id=aircraft,flight_model=selected.reference())

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from user_application.apps.web_dashboard.simulation_workspaces import SimulationWorkspaces
-from user_application.apps.web_dashboard.resource_budget import constrained_capacity, MIB
+from server.web_dashboard.simulation_workspaces import SimulationWorkspaces
+from server.web_dashboard.resource_budget import constrained_capacity, MIB
 
 
 def test_cpu_and_memory_account_for_the_container_limits(tmp_path):

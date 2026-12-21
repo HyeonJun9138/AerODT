@@ -13,10 +13,10 @@ import pytest
 from communication.web.simulation_host.display_input import viewport, point
 from data.simulation.recent_flight import RecentFlight
 from tools.package_dashboard import context_sources, handoff, stage
-from user_application.apps.simulation_host.display import LOG, Screens
-from user_application.apps.simulation_host.flight_capture import FlightCapture, CONTROL, STATUS, RUN, FLIGHTS
-from user_application.apps.simulation_host.provision import configure, verify
-from user_application.apps.simulation_host.worker import RenderWorker
+from server.simulation_host.display import LOG, Screens
+from server.simulation_host.flight_capture import FlightCapture, CONTROL, STATUS, RUN, FLIGHTS
+from server.simulation_host.provision import configure, verify
+from server.simulation_host.worker import RenderWorker
 
 STATE = {"time_s": 1.25, "north_m": 12, "east_m": 41, "velocity_ned_mps": [0, 0.3, -4],
          "model": "private.glb", "serial": "=command", "altitude_m": "+not-a-number"}
@@ -185,7 +185,7 @@ def test_compose_separates_limits_disks_and_secrets_and_never_publishes_workers(
     services = json.loads((tmp_path / "compose.yaml").read_text())["services"]
     assert len(services) == 3 and services[identifier]["gpus"] == "all" and "gpus" not in services["portal"]
     # Research is opt-in, mounted as a worker secret instead of a browser or portal setting.
-    from user_application.apps.simulation_host.research_pin import configure as configure_research
+    from server.simulation_host.research_pin import configure as configure_research
     configure_research(tmp_path / "secrets/research_pin.json", f"{secrets.randbelow(10000):04}")
     settings["graphics"] = "wsl"
     (tmp_path / "deployment.json").write_text(json.dumps(settings))
@@ -217,8 +217,8 @@ def test_stage_excludes_live_secret_and_workspace_even_if_they_are_next_to_confi
         item.write_text("never-stage")
     source_files = {
         "data/settings/valid.py": "public",
-        "user_application/apps/__init__.py": "application import compatibility",
-        "user_application/flight_lab/hangar.py": "public module",
+        "platform/server/__init__.py": "server package",
+        "solutions/aam/aircraft_analysis/hangar.py": "public module",
         "platform/server/simulation_host/release.py": 'BASE = "0.8"',
         "engine/contracts/CMakeLists.txt": "add_library(contracts INTERFACE)",
         "engine/contracts/include/aerodt/engine/contracts/state_snapshot.hpp": "",

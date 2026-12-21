@@ -3,7 +3,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const deps=path.resolve(__dirname,'../../environment/visual_assets/node_modules');
+const deps=path.resolve(__dirname,'../../data/workspace/environment/visual_assets/node_modules');
 const {NodeIO,Logger,getBounds}=require(path.join(deps,'@gltf-transform/core'));
 const {KHRMaterialsClearcoat,KHRMaterialsUnlit}=require(path.join(deps,'@gltf-transform/extensions'));
 const {prune}=require(path.join(deps,'@gltf-transform/functions'));

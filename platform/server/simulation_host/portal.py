@@ -8,17 +8,17 @@ from urllib.parse import parse_qs, urlsplit
 
 from starlette.requests import HTTPConnection, Request
 from starlette.websockets import WebSocket
-from user_application.apps.simulation_host.release import CHANNEL, ServerNotice
+from server.simulation_host.release import CHANNEL, ServerNotice
 from starlette.responses import FileResponse, JSONResponse, Response
 
 from communication.web.simulation_host.relay import DashboardRelay
 from data.settings.members import Members
-from user_application.apps.simulation_host.access import Access
-from user_application.apps.simulation_host.administration import Administration
-from user_application.apps.simulation_host.access_forms import ASSETS, PAGES, PAGESPEC, PRIVATE
-from user_application.apps.simulation_host.provision import SOCKET, check_accounts, valid_origin
-from user_application.apps.simulation_host.sessions import Logins
-from user_application.apps.simulation_host.performance import (
+from server.simulation_host.access import Access
+from server.simulation_host.administration import Administration
+from server.simulation_host.access_forms import ASSETS, PAGES, PAGESPEC, PRIVATE
+from server.simulation_host.provision import SOCKET, check_accounts, valid_origin
+from server.simulation_host.sessions import Logins
+from server.simulation_host.performance import (
     DB_ERRORS, PAGES_BY_PATH, PROBE, REPORT, PerformanceMonitor, peer,
 )
 

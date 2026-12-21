@@ -13,9 +13,10 @@ from data.simulation.electric_designs import ElectricDesigns
 from data.simulation.workspace_seed import seed_simulation_workspace
 from models.packages.electric_lab.design import design, family, geometry, presets, report
 from engine.runtime.electric_lab.motion import ElectricFlight
-from user_application.apps.simulation_host.research_pin import configure
-from user_application.apps.web_dashboard.application import create_app
-from user_application.flight_lab import desain, trials
+from server.simulation_host.research_pin import configure
+from server.web_dashboard.application import create_app
+from solutions.aam.aircraft_design import desain
+from solutions.aam.aircraft_analysis import trials
 
 LAB = "/api/v1/flight-lab/"
 ROOT = Path(__file__).resolve().parents[2]
@@ -265,7 +266,7 @@ def test_only_research_features_require_pin(dashboard):
 
 
 def test_signed_in_owner_survives_a_second_browser_and_isolated_on_logout(tmp_path, dashboard, monkeypatch):
-    from user_application.apps.simulation_host.desktop import local_portal
+    from server.simulation_host.desktop import local_portal
     monkeypatch.delenv("AERODT_MAIL_FILE", raising=False)
     local = "http://127.0.0.1:8767"
     server = local_portal(dashboard, tmp_path, 8767)
@@ -303,7 +304,7 @@ def test_signed_in_owner_survives_a_second_browser_and_isolated_on_logout(tmp_pa
 
 
 def test_flight_lab_from_seoul_preview_to_charge_has_one_pose_and_one_clock(dashboard):
-    from user_application.flight_lab.route import fly
+    from solutions.aam.aircraft_analysis.route import fly
     browser = client(dashboard)
     model = browser.post(LAB+"save", json={"design": ALTO}).json()
     request = dict(visual_asset_id=model["id"], from_vertiport="VP001", to_vertiport="VP002", passengers=2)
@@ -382,7 +383,7 @@ def test_stock_aircraft_mask_and_drive_pivots(asset):
 
 
 def test_tuning_rejects_a_gain_that_only_fixes_one_manoeuvre():
-    from user_application.flight_lab.tuning import guarded
+    from solutions.aam.aircraft_analysis.tuning import guarded
     ok = dict(passed=True, score=1., peak_deg=7., height_rms_m=.3, impact_mps=.3, energy_wh=5.)
     base = [ok]*4
     for failure in ({"passed": False}, {"impact_mps": .66}, {"peak_deg": 16.}, {"height_rms_m": 1.1},
@@ -629,7 +630,7 @@ def test_study_requires_owned_saved_revision_and_exposes_only_own_results(dashbo
 
 
 def test_study_uses_fresh_holdout_cases_and_cannot_buy_a_failed_landing():
-    from user_application.flight_lab.qualification import study, COUNT, HOLDOUT, SEARCH
+    from solutions.aam.aircraft_analysis.qualification import study, COUNT, HOLDOUT, SEARCH
     seen=[]
     def evaluate(d,case,params):
         seen.append((d["response"],case))
@@ -649,7 +650,7 @@ def test_controller_reports_are_addressed_by_membership_only(monkeypatch):
     from types import SimpleNamespace
     from hashlib import blake2s
     from communication.web.simulation_host import mail
-    from user_application.apps.simulation_host.desktop import controller_letter
+    from server.simulation_host.desktop import controller_letter
     sent=[]
     monkeypatch.setattr(mail,"deliver",lambda settings,message:sent.append(message))
     access=SimpleNamespace(members=SimpleNamespace(directory=lambda:[
@@ -664,7 +665,7 @@ def test_controller_reports_are_addressed_by_membership_only(monkeypatch):
 
 
 def test_developer_shelf_is_shared_but_not_a_member_shelf(tmp_path,dashboard,monkeypatch):
-    from user_application.apps.simulation_host.desktop import local_portal
+    from server.simulation_host.desktop import local_portal
     monkeypatch.delenv("AERODT_MAIL_FILE",raising=False)
     origin="http://127.0.0.1:8767"
     portal=local_portal(dashboard,tmp_path,8767)
@@ -683,7 +684,7 @@ def test_developer_shelf_is_shared_but_not_a_member_shelf(tmp_path,dashboard,mon
 
 
 def test_practice_takeoff_reversal_braking_and_landing_share_the_lab_controller():
-    from user_application.flight_lab.pilot_check import check
+    from solutions.aam.aircraft_analysis.pilot_check import check
     for d in (QUAD,next(p["design"] for p in presets() if p["id"]=="kp2a")):
         result=check(d,heading=-65.,wind=(1.2,-2.,.4))
         assert result["passed"] and result["max_mps"]>3

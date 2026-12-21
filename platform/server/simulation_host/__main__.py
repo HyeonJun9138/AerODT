@@ -6,7 +6,7 @@ from pathlib import Path
 import socket
 import sys
 
-from user_application.apps.simulation_host.provision import SOCKET
+from server.simulation_host.provision import SOCKET
 
 WORKER = SOCKET + "/worker.sock"
 
@@ -49,11 +49,11 @@ def main():
     with ExitStack() as stack:
         listeners = None
         if args.role == "portal":
-            from user_application.apps.simulation_host.portal import from_environment
+            from server.simulation_host.portal import from_environment
             options.update(host="0.0.0.0", port=8080, ws_max_size=4096)
             app = from_environment()
         else:
-            from user_application.apps.simulation_host.worker import from_environment
+            from server.simulation_host.worker import from_environment
             path = Path(WORKER)
             if path.is_socket():
                 path.unlink()

@@ -22,7 +22,7 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import os from 'node:os';
 
-const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const DEFAULT_BROWSER='C:/Program Files/Google/Chrome/Application/chrome.exe';
 // Oblique city views like the operator's: ~600 m up, looking 30-35 degrees down.
 export const VIEWS={

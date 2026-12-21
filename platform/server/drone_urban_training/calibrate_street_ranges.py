@@ -11,8 +11,8 @@ from sklearn.ensemble import ExtraTreesRegressor
 from intelligence.training.drone_urban.campus_capture import verify_dataset
 from intelligence.training.drone_urban.street_instance_frames import LABELS, instance_targets
 from intelligence.training.drone_urban.street_range_geometry import body_rays, corrected, features
-from user_application.apps.web_dashboard.domains.camera_instances import StreetInstances
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.camera_instances import StreetInstances
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from .__main__ import ROOT, RunLogger, write_json
 from .road_user_observation import encode, overlap
 

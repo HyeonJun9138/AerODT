@@ -293,7 +293,7 @@ def test_neighbouring_building_training_routes_reserve_entire_target_footprints(
     pytest.importorskip("playwright")
     pytest.importorskip("shapely")
     from intelligence.training.drone_urban.campus_capture import geographic_anchors
-    from user_application.apps.drone_urban_training.capture_building_pairs import building_passes
+    from server.drone_urban_training.capture_building_pairs import building_passes
 
     site, courses = campus_courses(FIELDS)
     course = courses["campus_loop"]
@@ -315,7 +315,7 @@ def test_neighbouring_building_training_routes_reserve_entire_target_footprints(
 def test_photographed_building_score_separates_shared_id_duplicates_and_gap():
     np=pytest.importorskip("numpy")
     pytest.importorskip("shapely")
-    from user_application.apps.drone_urban_training.evaluate_object_tracks import photographed_buildings
+    from server.drone_urban_training.evaluate_object_tracks import photographed_buildings
 
     tags=np.repeat([[1,2]],16,axis=1)
     truth=(np.full_like(tags,2000),np.full_like(tags,5))
@@ -337,7 +337,7 @@ def test_photographed_building_score_separates_shared_id_duplicates_and_gap():
 def test_building_affinity_is_independent_of_track_numbers_world_origin_and_face_order():
     np=pytest.importorskip("numpy")
     pytest.importorskip("sklearn")
-    from user_application.apps.drone_urban_training.building_association import face_pair
+    from server.drone_urban_training.building_association import face_pair
 
     a=dict(start=[-2,0,1],end=[4,0,2],height=6,source="wall_ground",track=15)
     b=dict(start=[4,1,2],end=[4,1,6],height=4,source="wall_parallax",track=31)
@@ -351,7 +351,7 @@ def test_building_affinity_is_independent_of_track_numbers_world_origin_and_face
 
 def test_learned_building_join_requires_all_faces_and_counts_unmatched_predictions():
     pytest.importorskip("sklearn")
-    from user_application.apps.drone_urban_training.building_association import join_tracks, score_frames
+    from server.drone_urban_training.building_association import join_tracks, score_frames
 
     def face(track,z,feature):
         return dict(start=[0,0,z],end=[4,0,z],height=4,source="wall_ground",track=track,feature=feature)
@@ -369,7 +369,7 @@ def test_learned_building_join_requires_all_faces_and_counts_unmatched_predictio
 
 def test_building_display_identity_survives_group_changes_and_a_split_has_unique_ids():
     pytest.importorskip("sklearn")
-    from user_application.apps.drone_urban_training.building_association import continue_ids
+    from server.drone_urban_training.building_association import continue_ids
 
     joined=continue_ids({3:2,2:2},{3:3})
     assert joined=={2:3,3:3}
@@ -380,7 +380,7 @@ def test_building_display_identity_survives_group_changes_and_a_split_has_unique
 def test_facade_appearance_reads_only_the_selected_lens_from_the_rgb_atlas():
     np=pytest.importorskip("numpy")
     pytest.importorskip("sklearn")
-    from user_application.apps.drone_urban_training.building_association import facade_appearance,face_pair
+    from server.drone_urban_training.building_association import facade_appearance,face_pair
 
     rig={"hfov_deg":196,"mounts":[dict(direction_frd=direction,image_up_frd=[0,0,-1],offset_frd_m=[0,0,0])
                                   for direction in ([1,0,0],[0,1,0],[-1,0,0],[0,-1,0])]}
@@ -401,7 +401,7 @@ def test_near_traffic_observations_keep_both_camera_and_subject_in_the_assigned_
     pytest.importorskip("playwright")
     from intelligence.training.drone_urban.campus_capture import geographic_anchors
     from engine.simulation.campus_street_traffic import CampusStreetTraffic
-    from user_application.apps.drone_urban_training.capture_street_objects import street_views
+    from server.drone_urban_training.capture_street_objects import street_views
 
     site, courses = campus_courses(FIELDS)
     course = courses["campus_loop"]
@@ -464,7 +464,7 @@ def test_ground_contact_optical_distance_requires_foreground_and_independent_cal
 def test_real_perspective_photo_preserves_axes_and_excludes_unseen_fisheye_pixels():
     pytest.importorskip("cv2")
     import numpy as np
-    from user_application.apps.drone_urban_training.check_campus_photos import photographic_input
+    from server.drone_urban_training.check_campus_photos import photographic_input
 
     y, x = np.indices((5, 5), dtype=np.uint8)
     labels = 5 * y + x

@@ -22,6 +22,6 @@
     "solutions/aam/integrated_operations/ui/comm_studio",
     "tools/import_radio_area.py"
   ],
-  "must_not_import": ["engine.runtime", "engine.simulation.scenario_engine", "user_application.apps"],
+  "must_not_import": ["engine.runtime", "engine.simulation.scenario_engine", "server"],
   "status": "available"
 }

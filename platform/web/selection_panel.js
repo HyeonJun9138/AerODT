@@ -2,7 +2,7 @@ import {describeEntity,describeFlightReadouts,describeMission,describeMissionOve
 import {ModelPreview} from '/visualization/model_preview.js';
 import {mapEntityName} from '/visualization/entity_labels.js';
 import {displayAssetId} from '/visualization/visual_variants.js';
-import {paintPhysicalSensors} from './physical_uam_panel.js';
+import {paintPhysicalSensors} from '../../solutions/aam/integrated_operations/ui/live_twinning/physical_uam_panel.js';
 import {updateField,updateReadout} from './dom_builder.js';
 
 const PRIMARY_MODEL_WAIT_MS=12000,PREVIEW_RETRY_MS=150;

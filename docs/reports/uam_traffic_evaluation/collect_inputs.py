@@ -5,10 +5,10 @@ import json
 import shutil
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from digital_twin.model_library.vertiport_layout import generate_layout
-from digital_twin.model_library.route_network import network
+from models.vertiport_layout import generate_layout
+from models.route_network import network
 from data.python.aerodt.data.run_logger import RunLogger
 
 OUT = ROOT / 'data/workspace/documents/20261007_uam_traffic_evaluation'
@@ -36,11 +36,11 @@ def main():
     (inputs/'frozen.json').write_text(json.dumps(frozen, ensure_ascii=False, indent=2), encoding='utf-8')
     (inputs/'saved_ulsan_schedule.csv').write_text(saved['schedule_csv'], encoding='utf-8-sig')
     code = []
-    for folder in ('digital_twin/simulation', 'digital_twin/model_library', 'user_application/uam_mission', 'communication/python'):
+    for folder in ('engine/simulation', 'models', 'solutions/aam/integrated_operations/mission', 'communication/python'):
         for p in (ROOT/folder).rglob('*.py'):
             code.append({'path': p.relative_to(ROOT).as_posix(), 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()})
     native = []
-    for p in (ROOT/'project_support/build/aerodt/windows-release/bin/vehicle_models').glob('*'):
+    for p in (ROOT/'data/workspace/build/aerodt/windows-release/bin/vehicle_models').glob('*'):
         if p.suffix in ('.dll', '.exe'):
             native.append({'path': p.relative_to(ROOT).as_posix(), 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()})
     evidence = {'sources': records, 'code': code, 'native': native, 'ports': len(ports),

@@ -14,8 +14,8 @@
     "engine/simulation/decision_policy.py"
   ],
   "must_not_import": [
-    "user_application",
-    "ai_pnp",
+    "server",
+    "intelligence",
     "communication",
     "engine.simulation",
     "models"

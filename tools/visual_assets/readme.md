@@ -39,8 +39,7 @@ POST는 동일 origin에서 현재 asset checksum에 맞는 검수 결과만 작
 선언한 Unreal 메시를 그대로 glTF로 내보낸다. 형상의 출처는 언제나 model package다.
 
 ```powershell
-project_support	oolsuild_seoul_uam_sim.ps1      # /Drone 콘텐츠 플러그인 마운트
-project_support	ools\export_uam_visual_asset.ps1
+# 원본 변환은 외부 보관 환경에서 완료하고 여기서는 GLB 검증부터 시작한다.
 node tools/visual_assets/validate_gltf.cjs
 python tools/visual_assets/preview_server.py --port 8791
 # 전체 검증 버튼을 누른 뒤 Ctrl+C

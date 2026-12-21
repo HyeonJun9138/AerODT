@@ -1,6 +1,6 @@
 from copy import deepcopy
 import math
-from engine.live_twin.uam_sensor_fusion import estimate
+from engine.live_twin.domains.uam.sensor_fusion import estimate
 from tests.web_live.test_uam_alignment import measured
 
 

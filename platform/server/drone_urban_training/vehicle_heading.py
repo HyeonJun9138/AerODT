@@ -14,8 +14,8 @@ from intelligence.training.drone_urban.campus_capture import unpack_truth, verif
 from intelligence.training.drone_urban.vehicle_heading import VEHICLES, upright_crop
 from engine.simulation.campus_street_traffic import CampusStreetTraffic
 from solutions.aam.flight_simulation.mission.campus_observation import campus_courses
-from user_application.apps.web_dashboard.domains.camera_instances import MODEL_SHA256
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.camera_instances import MODEL_SHA256
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from .__main__ import ROOT, RunLogger, write_json
 from .road_user_observation import overlap
 

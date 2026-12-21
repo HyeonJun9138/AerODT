@@ -7,7 +7,7 @@ was answering nothing. These tests fix the rule that replaced it.
 """
 import pytest
 
-from user_application.apps.web_dashboard.library_settings import retry_delay_seconds
+from server.web_dashboard.library_settings import retry_delay_seconds
 
 CELESTRAK = 7200
 AIRCRAFT = 45

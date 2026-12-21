@@ -1,7 +1,12 @@
 """Isolated local terrain UI check; no live flight/satellite requests or user settings writes."""
 from fastapi.responses import FileResponse
-from user_application.apps.web_dashboard.application import ROOT, create_app
-from user_application.apps.web_dashboard.credentials import configure_cesium
+import sys
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(_ROOT), str(_ROOT / "platform")]
+
+from server.web_dashboard.application import ROOT, create_app
+from server.web_dashboard.credentials import configure_cesium
 
 
 def build():

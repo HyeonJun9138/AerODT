@@ -29,19 +29,13 @@
 도메인 전용 코드는 아래에 둔다.
 
 ```text
-platform/web/domains/
-  domain_catalog.js
-  domain_chooser.js
-  domain_shell.css
-  uam/
-    cockpit/
-    operations/
-    planning/
-    live_twinning/
-    prediction/
-    analysis/
-    audio/
-  satellite/
+platform/web/domains/                     # 작업 선택과 도메인 진입
+solutions/aam/integrated_operations/ui/   # 조종석·운항·계획·예측·운항 분석·음향
+solutions/aam/flight_simulation/ui/       # 직접 조종
+solutions/aam/aircraft_analysis/ui/       # 비행체 분석
+solutions/aam/aircraft_design/ui/         # 설계
+solutions/satellite/<기능>/ui/             # 위성 기능별 화면
+solutions/cinema/studio/ui/               # 촬영
 ```
 
 UAM의 책임은 다음과 같이 나눈다.
@@ -60,7 +54,7 @@ UAM의 책임은 다음과 같이 나눈다.
 
 ### import 규칙
 
-- 새 코드는 호환용 re-export 경로가 아니라 실제 `domains/<domain>/...` 구현 경로를 import한다.
+- 전용 화면은 `solutions/`의 실제 모듈을 가져온다. 이전 브라우저 주소는 `solution_asset_paths.json`에서 관리한다.
 - Satellite 코드에서 UAM 모듈을 직접 import하지 않는다. 공유가 필요하면 도메인 용어를 제거한 작은 공용 계약으로 추출한다.
 - 공용 셸이 구체적인 도메인 내부 객체를 상태 저장소처럼 보관하지 않는다.
 - 순환 import를 피한다. 도메인 구현은 공용 셸을 호출할 수 있지만 다른 도메인의 내부 구현을 호출하지 않는다.
@@ -140,7 +134,7 @@ UAM의 책임은 다음과 같이 나눈다.
   잠금을 풀거나 우회하지 않는다. 여는 것은 명세를 고치는 일이다.
 - 솔루션 명세가 `"entry": "modes"`이면(OpsSim) 솔루션을 눌렀을 때 작업공간이 아니라 그 솔루션의 모드 카드가
   홈 화면 그대로의 배경 위에 나온다. 모드를 고르면 `shell/studio_shell.js`가 전체 화면으로 그 모드만 띄운다.
-  지구, rail, 도메인 활성화는 없다. 모드 화면(버티포트 작업실 `domains/uam/vertiport_studio/` 등)은 섀도 트리를
+  지구, rail, 도메인 활성화는 없다. 모드 화면(버티포트 작업실 `solutions/aam/integrated_operations/ui/vertiport_studio/` 등)은 섀도 트리를
   쓰지 않고 `design_system`의 부품과 토큰을 쓰며, 처음 열 때 불러오고, 실행 중인 운항이나 지도 자료를 건드리지 않는다.
   새 모드는 `app.js`의 `StudioShell` `pages`에 한 줄을 더한다.
   `default_mode`가 지정되면 솔루션을 선택할 때 그 모드를 먼저 연다. VehicleTwin은 KP-2 모델 구성으로 들어가고 나머지 모드는 사이드바와 모드 목록에서 연다.
@@ -273,7 +267,7 @@ AeroDT 웹 GUI는 지도 위에 놓이는 저채도 청회색 항공·관제 인
 1. 도메인의 이해관계자, 현재 상태, 명령 소유자, 임무 단계와 데이터 출처를 문서화한다.
 2. 공용 기능과 도메인 기능을 표로 나눈다.
 3. `domain_catalog.js`에 표시 kind와 source 범위를 추가한다.
-4. `domains/<id>`에 실제 첫 기능만 만든다. 미래 폴더는 만들지 않는다.
+4. `solutions/<id>/<기능>/ui`에 실제 첫 기능만 만든다. 미래 폴더는 만들지 않는다.
 5. 선택 전에는 아무 도메인 부작용도 시작되지 않는 시험을 작성한다.
 6. 다른 도메인의 entity와 설정 쓰기가 차단되는 시험을 작성한다.
 7. 지구 또는 지역 진입 카메라 정책을 정한다.

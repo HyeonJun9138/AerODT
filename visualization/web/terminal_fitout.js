@@ -1,7 +1,7 @@
 // What is in the terminal, drawn: the way in, screening, lounges, shops, board.
 //
 // The plan is the server's (`layout.terminal.plan`, from
-// `digital_twin/model_library/terminal_plan.py`) and arrives as explicit corner
+// `models/terminal_plan.py`) and arrives as explicit corner
 // rings in local metres. Nothing here decides where anything is; this turns a
 // plan into something you can see and walk around, and the very same rings are
 // what `walkWorld()` hands the walk camera as solid. One plan, drawn once and

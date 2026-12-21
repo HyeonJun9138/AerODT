@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {performance} from 'node:perf_hooks';
 
 const args=Object.fromEntries(process.argv.slice(2).map((value,index,all)=>value.startsWith('--')?[value.slice(2),all[index+1]]:null).filter(Boolean));
-const root=path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')),'../../..');
+const root=path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')),'../..');
 const modulePath=path.resolve(args.module ?? path.join(root,'visualization/web/display_samples.js'));
 const timingPath=path.resolve(args.timing ?? path.join(root,'data/workspace/performance/aircraft_motion_before.json'));
 const motionPath=path.resolve(args.motion ?? timingPath);

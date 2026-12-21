@@ -1,7 +1,7 @@
 """Physical telemetry through acquisition, authoritative World and public APIs."""
 import time
 from fastapi.testclient import TestClient
-from user_application.apps.web_dashboard.application import create_app
+from server.web_dashboard.application import create_app
 from tests.web_live.test_physical_uam import packet
 
 
@@ -11,7 +11,7 @@ def test_injected_sources_do_not_collect_real_physical_data(tmp_path):
 
 
 def test_receiving_toggle_and_future_horizon_are_independent_of_navigation_validity(monkeypatch,tmp_path):
-    import user_application.apps.web_dashboard.physical_input as acquisition
+    import server.web_dashboard.domains.uam.input.physical_input as acquisition
     sequence=0
     async def fetch(*args,**kwargs):
         nonlocal sequence

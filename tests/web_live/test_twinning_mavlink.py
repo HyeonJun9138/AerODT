@@ -8,7 +8,7 @@ import pytest
 from communication.mavlink_udp import MavlinkUdpReceiver, translate
 from communication.mavlink_wire import BY_NAME, MESSAGES, frames, pack
 from engine.runtime.twinning_test import TwinningTestRuntime
-from user_application.apps.web_dashboard.twinning_test import TwinningTestSession
+from server.web_dashboard.twinning_test import TwinningTestSession
 
 # CRC_EXTRA as published for the common dialect. A layout written wrongly here hashes to something else.
 PUBLISHED = {'HEARTBEAT': 50, 'SYS_STATUS': 124, 'GPS_RAW_INT': 24, 'SCALED_IMU': 170, 'SCALED_PRESSURE': 115,

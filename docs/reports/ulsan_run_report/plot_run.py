@@ -8,7 +8,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report';FIG=OUT/'figures';FIG.mkdir(exist_ok=True)
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report';FIG=OUT/'figures';FIG.mkdir(exist_ok=True)
 S=json.loads((OUT/'summary.json').read_text(encoding='utf-8'));ENV=json.loads((OUT/'environment.json').read_text(encoding='utf-8'))
 def read(n):
     with (OUT/'tables'/n).open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f))

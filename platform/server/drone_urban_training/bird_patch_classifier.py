@@ -82,7 +82,7 @@ def main():
     args=parser.parse_args()
     if args.epochs<1:parser.error("At least one epoch is required")
     work=ROOT/"data/workspace"
-    from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+    from server.web_dashboard.domains.drone_urban import UrbanPerception
     folder=UrbanPerception(work).directory(args.proposal)
     report=json.loads((folder/"evaluation.json").read_bytes())
     if (json.loads((folder/"manifest.json").read_bytes())["status"]!="completed" or

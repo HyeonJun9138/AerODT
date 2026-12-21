@@ -11,7 +11,7 @@
   "source": {
     "provider": "AeroDT",
     "url": "https://github.com/",
-    "original_file": "project_support/tools/visual_assets/build_people.py",
+    "original_file": "tools/visual_assets/build_people.py",
     "version": "aerodt_people_20261213_r7"
   },
   "rights": {
@@ -33,7 +33,7 @@
   },
   "conversion": {
     "operation": "generated",
-    "note": "Built by project_support/tools/visual_assets/build_people.py (aerodt_people_20261213_r7)."
+    "note": "Built by tools/visual_assets/build_people.py (aerodt_people_20261213_r7)."
   },
   "validation": {
     "container": "passed",

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from user_application.apps.web_dashboard.resource_budget import MIB, resource_budgets
+from server.web_dashboard.resource_budget import MIB, resource_budgets
 from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
 
 
@@ -43,7 +43,7 @@ def test_bad_configuration_fails_before_starting(key, value):
 
 
 def test_composer_applies_budgets_to_models_and_native_pilot_factory(tmp_path):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     from communication.web.visual_static import BufferedModelFiles
     app = create_app({'workspace_directory': str(tmp_path), 'scenario_physics_workers': 12,
                       'server_cache_mib': 192}, sources=[])

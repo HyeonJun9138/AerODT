@@ -5,7 +5,7 @@ pytestmark = pytest.mark.usefixtures("legacy_manual_model")
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from solutions.aam.integrated_operations.mission.manual_flight import ManualFlight
-from communication.web.manual_routes import create_manual_router
+from communication.web.domains.uam.manual_routes import create_manual_router
 from communication.python.manual_runtime import ManualRuntime
 from engine.simulation import manual_takeover as manual
 from test_manual_takeover import day
@@ -83,7 +83,7 @@ def test_missing_contact_fails_boundedly_without_faking_grounded(tmp_path):
     finally:f.close()
 
 def test_socket_only_shares_and_announces_contact_confirmed_ready(monkeypatch,tmp_path):
-    monkeypatch.setattr('communication.web.manual_routes.ManualRuntime',ContactRuntime)
+    monkeypatch.setattr('communication.web.domains.uam.manual_routes.ManualRuntime',ContactRuntime)
     d=Day();app=FastAPI();app.include_router(create_manual_router(Planning(),tmp_path,scenario=d))
     with TestClient(app) as client:
         with client.websocket_connect('/api/simulation/manual') as ws:

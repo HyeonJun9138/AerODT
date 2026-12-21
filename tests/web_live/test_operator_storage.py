@@ -39,10 +39,10 @@ def test_operator_keeps_members_flights_and_cache_without_backup_jobs_or_admin_a
     import secrets
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from user_application.apps.simulation_host.desktop import local_portal
-    from user_application.apps.simulation_host.provision import new_credentials
+    from server.simulation_host.desktop import local_portal
+    from server.simulation_host.provision import new_credentials
     from data.simulation.storage_layout import Installation
-    from user_application.apps.simulation_host.storage_setup import prepare, activate
+    from server.simulation_host.storage_setup import prepare, activate
 
     root = tmp_path / "program"
     source_workspace(root)
@@ -73,7 +73,7 @@ def test_operator_keeps_members_flights_and_cache_without_backup_jobs_or_admin_a
 
 def test_preparing_a_copy_is_not_cutover_and_does_not_move_the_originals(tmp_path):
     from data.simulation.storage_layout import Installation, active_storage
-    from user_application.apps.simulation_host.storage_setup import prepare, activate
+    from server.simulation_host.storage_setup import prepare, activate
     root = tmp_path / "program"
     original = source_workspace(root)
     install = Installation(root)
@@ -105,7 +105,7 @@ def test_preparing_a_copy_is_not_cutover_and_does_not_move_the_originals(tmp_pat
 
 def test_copy_detects_an_unexpected_target_edit_and_refuses_to_clobber(tmp_path):
     from data.simulation.storage_layout import Installation, active_storage
-    from user_application.apps.simulation_host.storage_setup import prepare
+    from server.simulation_host.storage_setup import prepare
     root = tmp_path / "program"
     source_workspace(root)
     stage = prepare(Installation(root))
@@ -133,7 +133,7 @@ def test_installation_rejects_ambiguous_or_missing_storage(tmp_path):
 
 def installed(tmp_path):
     from data.simulation.storage_layout import Installation
-    from user_application.apps.simulation_host.storage_setup import prepare, activate
+    from server.simulation_host.storage_setup import prepare, activate
     root = tmp_path / "program"
     source_workspace(root)
     stage = prepare(Installation(root))
@@ -142,10 +142,10 @@ def installed(tmp_path):
 
 
 def test_managed_launcher_keeps_preview_files_separate(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard import launcher
-    from user_application.apps.simulation_host.local_gmail import settings_path
+    from server.web_dashboard import launcher
+    from server.simulation_host.local_gmail import settings_path
     from data.simulation.storage_layout import active_storage
-    from user_application.apps.web_dashboard import credentials
+    from server.web_dashboard import credentials
     stage = installed(tmp_path)
     monkeypatch.setattr(credentials, "LOCAL_CREDENTIAL_DIRECTORY", tmp_path / "preview")
     for name in ("configure_cesium", "configure_vworld", "configure_opensky", "configure_airspace"):
@@ -187,7 +187,7 @@ def test_watchdog_tracks_the_unbuffered_desktop_launcher(tmp_path, monkeypatch):
 
 def test_watchdog_recognizes_a_real_migration_lease_and_ignores_a_stale_file(tmp_path):
     from tools import server_watch
-    from user_application.apps.simulation_host.maintenance import _claim
+    from server.simulation_host.maintenance import _claim
     root = tmp_path / "program"
     assert not server_watch.switching_storage(root, 8766)
     with _claim(root, 8766, "cutover") as active:
@@ -199,9 +199,9 @@ def test_watchdog_recognizes_a_real_migration_lease_and_ignores_a_stale_file(tmp
 
 def test_cli_paths_use_the_same_admin_profile_and_external_cache(tmp_path, monkeypatch):
     from data.simulation.storage_layout import active_storage
-    from user_application.apps.simulation_host.network_access import preview_address
-    from user_application.apps.web_dashboard import credentials
-    from user_application.flight_lab import desain
+    from server.simulation_host.network_access import preview_address
+    from server.web_dashboard import credentials
+    from solutions.aam.aircraft_design import desain
     from tools import server_watch
     site = installed(tmp_path)
     put(site.host, "settings/network_access.json", b'{"enabled":true,"port":8766,"address":"192.0.2.17"}')
@@ -326,9 +326,9 @@ def test_recent_operations_sort_by_saved_data_instead_of_folder_creation_times(t
 def test_desktop_recreates_copied_operations_indexes_from_the_body_only_in_its_own_generation(tmp_path, monkeypatch):
     from data.simulation import operations_records as records
     from data.simulation.storage_layout import active_storage
-    from user_application.apps.simulation_host.desktop_storage import desktop_storage
-    from user_application.apps.simulation_host.storage_setup import configure_storage
-    from user_application.apps.web_dashboard import launcher
+    from server.simulation_host.desktop_storage import desktop_storage
+    from server.simulation_host.storage_setup import configure_storage
+    from server.web_dashboard import launcher
 
     root = tmp_path / "program"
     original = source_workspace(root)
@@ -358,7 +358,7 @@ def test_desktop_recreates_copied_operations_indexes_from_the_body_only_in_its_o
 
 def test_internal_apis_and_custom_workspaces_cannot_restart_the_managed_port(tmp_path, monkeypatch):
     import sys
-    from user_application.apps.web_dashboard import __main__ as dashboard, launcher, server_restart
+    from server.web_dashboard import __main__ as dashboard, launcher, server_restart
     from data.simulation.storage_layout import active_storage
     site = installed(tmp_path)
     monkeypatch.setattr(launcher, "ROOT", site.program)
@@ -377,7 +377,7 @@ def test_internal_apis_and_custom_workspaces_cannot_restart_the_managed_port(tmp
 
 
 def test_incremental_preparation_ignores_empty_but_never_populated_wal(tmp_path):
-    from user_application.apps.simulation_host.storage_setup import _source_stamp
+    from server.simulation_host.storage_setup import _source_stamp
     original = source_workspace(tmp_path / "program")
     db = original / "settings/identity/accounts.sqlite3"
     before = _source_stamp(db)
@@ -389,7 +389,7 @@ def test_incremental_preparation_ignores_empty_but_never_populated_wal(tmp_path)
 
 def test_offline_switch_must_have_every_cache_file_and_late_host_update(tmp_path):
     from data.simulation.storage_layout import Installation, active_storage
-    from user_application.apps.simulation_host.storage_setup import prepare, activate
+    from server.simulation_host.storage_setup import prepare, activate
     program = tmp_path / "program"
     work = source_workspace(program)
     site = Installation(program)
@@ -419,8 +419,8 @@ def test_offline_switch_must_have_every_cache_file_and_late_host_update(tmp_path
 
 def test_desktop_setup_refuses_online_switch_and_holds_the_migration_lease(tmp_path, monkeypatch):
     from data.simulation.storage_layout import active_storage
-    from user_application.apps.simulation_host import storage_setup
-    from user_application.apps.web_dashboard import launcher
+    from server.simulation_host import storage_setup
+    from server.web_dashboard import launcher
     from tools.server_watch import switching_storage
     root = tmp_path / "program"
     original = source_workspace(root)
@@ -444,8 +444,8 @@ def test_desktop_setup_refuses_online_switch_and_holds_the_migration_lease(tmp_p
 
 def test_cutover_rechecks_database_and_flight_bytes_when_file_times_are_preserved(tmp_path, monkeypatch):
     import os
-    from user_application.apps.simulation_host.storage_setup import configure_storage
-    from user_application.apps.web_dashboard import launcher
+    from server.simulation_host.storage_setup import configure_storage
+    from server.web_dashboard import launcher
 
     root = tmp_path / "program"
     work = source_workspace(root)
@@ -469,8 +469,8 @@ def test_cutover_rechecks_database_and_flight_bytes_when_file_times_are_preserve
 
 def test_cutover_does_not_overwrite_independent_edits_even_if_timestamp_is_preserved(tmp_path, monkeypatch):
     import os
-    from user_application.apps.simulation_host.storage_setup import configure_storage
-    from user_application.apps.web_dashboard import launcher
+    from server.simulation_host.storage_setup import configure_storage
+    from server.web_dashboard import launcher
     from data.simulation.storage_layout import active_storage
 
     root = tmp_path / "program"
@@ -492,7 +492,7 @@ def test_cutover_does_not_overwrite_independent_edits_even_if_timestamp_is_prese
 def test_staged_byte_changes_cannot_hide_behind_a_preserved_file_timestamp(tmp_path):
     import os
     from data.simulation.storage_layout import Installation, active_storage
-    from user_application.apps.simulation_host.storage_setup import prepare, activate
+    from server.simulation_host.storage_setup import prepare, activate
 
     root = tmp_path / "program"
     work = source_workspace(root)
@@ -510,8 +510,8 @@ def test_staged_byte_changes_cannot_hide_behind_a_preserved_file_timestamp(tmp_p
 @pytest.mark.skipif(sys.platform != "win32", reason="DPAPI installation")
 def test_late_provider_rotation_requires_a_fresh_protected_copy(tmp_path):
     from data.simulation.storage_layout import Installation, active_storage
-    from user_application.apps.simulation_host.storage_setup import prepare, activate
-    from user_application.apps.web_dashboard.protected_file import read_protected
+    from server.simulation_host.storage_setup import prepare, activate
+    from server.web_dashboard.protected_file import read_protected
     root = tmp_path / "program"
     source_workspace(root)
     entry = put(root, "configs/web_dashboard/credentials/vworld.json",
@@ -530,7 +530,7 @@ def test_late_provider_rotation_requires_a_fresh_protected_copy(tmp_path):
 
 def test_watchdog_does_not_launch_a_server_in_the_middle_of_initial_cutover(tmp_path, monkeypatch):
     from tools import server_watch
-    from user_application.apps.simulation_host.maintenance import _claim
+    from server.simulation_host.maintenance import _claim
     monkeypatch.setattr(server_watch, "ROOT", tmp_path)
     monkeypatch.setattr(server_watch, "PORT", 8766)
     monkeypatch.setattr(server_watch, "STATE", tmp_path / "watch.json")

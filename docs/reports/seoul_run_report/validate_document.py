@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib,json,re,sys,zipfile,subprocess
 from docx import Document
 from pypdf import PdfReader
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report'
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report'
 def main():
     meta=json.loads((OUT/'report_structure.json').read_text(encoding='utf-8'));dp=Path(meta['document'])
     pp=Path(sys.argv[1]) if len(sys.argv)>1 else OUT/'qa/report_v2.pdf'

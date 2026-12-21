@@ -21,8 +21,7 @@
     "models/packages/uam_sensor_alignment"
   ],
   "must_not_import": [
-    "ai_pnp",
-    "ai_eng",
+    "intelligence",
     "communication.web"
   ],
   "status": "available"

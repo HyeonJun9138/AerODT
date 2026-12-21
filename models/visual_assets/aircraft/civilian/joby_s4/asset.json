@@ -35,8 +35,8 @@
   },
   "conversion": {
     "operation": "unreal_gltf_export",
-    "tool": "project_support/tools/visual_assets/export_unreal_asset_gltf.py",
-    "note": "Unreal glTF exporter output, unmodified. Textures written as JPEG quality 85 by the exporter. Imported from FBX as a combined static mesh and scaled to metres on export; materials were baked to 512 px texture sets by the exporter. The six propellers were then given their own nodes by project_support/tools/visual_assets/split_rotor_nodes.py so a renderer can turn them: the exporter had welded the whole aircraft into one mesh, which leaves the blades unable to move. No vertex was moved, added or removed -- each rotor's vertices are written relative to its own hub and the node carries the hub instead, so the triangle count, every world position and the overall extent are identical to the export.",
+    "tool": "tools/visual_assets/export_unreal_asset_gltf.py",
+    "note": "Unreal glTF exporter output, unmodified. Textures written as JPEG quality 85 by the exporter. Imported from FBX as a combined static mesh and scaled to metres on export; materials were baked to 512 px texture sets by the exporter. The six propellers were then given their own nodes by tools/visual_assets/split_rotor_nodes.py so a renderer can turn them: the exporter had welded the whole aircraft into one mesh, which leaves the blades unable to move. No vertex was moved, added or removed -- each rotor's vertices are written relative to its own hub and the node carries the hub instead, so the triangle count, every world position and the overall extent are identical to the export.",
     "material_slots": [
       "04_-_Default",
       "Material__25",
@@ -363,7 +363,7 @@
     "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only",
     "cabin_people": {
       "version": "cabin_people_20261123",
-      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "tool": "tools/visual_assets/refit_uam_cabins.py",
       "seat_m": 0.356,
       "reach_m": 0.42,
       "passengers": {
@@ -396,7 +396,7 @@
     },
     "realistic_cabin": {
       "version": "realistic_cabins_20261123",
-      "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+      "tool": "tools/visual_assets/build_realistic_cabins.py",
       "source": "flight_joby_s4_refined_model.glb",
       "source_sha256": "52b87fdda3267f720e09e8d6b6f070bba449b7b506d8b0e6d9dc4beb017b385f",
       "scale_of_kp2a": 0.75,
@@ -414,7 +414,7 @@
     "distant_articulated": true,
     "airframe": {
       "version": "joby_airframe_20261125",
-      "tool": "project_support/tools/visual_assets/build_joby_airframe.py",
+      "tool": "tools/visual_assets/build_joby_airframe.py",
       "source": "flight_joby_s4_cabin_model.glb",
       "source_sha256": "4905d5a8618d43f8b92c17916314b290930ac7054d1a7f90ff1083b886960e3b",
       "exterior_triangles": 119400,
@@ -438,7 +438,7 @@
     },
     "cabin_refit": {
       "version": "fleet_cabins_20261214",
-      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "tool": "tools/visual_assets/refit_uam_cabins.py",
       "nodes_added": [
         "Cabin_passenger_03",
         "Cabin_occupant_03",
@@ -676,7 +676,7 @@
       "purpose": "illustrative side hatch; not certified geometry",
       "ground_footprint": {
         "version": "aircraft_ground_footprint_20261123",
-        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "tool": "tools/visual_assets/aircraft_ground_footprint.py",
         "band_m": [
           0.05,
           2.0
@@ -794,12 +794,12 @@
     },
     "cockpit_module": {
       "version": "kp2a_cockpit_20261121",
-      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "tool": "tools/visual_assets/build_kp2a_cockpit.py",
       "scale_m_per_unit": 1.79546,
       "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
       "transplant": {
         "version": "realistic_cabins_20261123",
-        "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+        "tool": "tools/visual_assets/build_realistic_cabins.py",
         "scale": [
           0.71161,
           0.71161,
@@ -952,7 +952,7 @@
         ],
         "placed_again": {
           "version": "fleet_cabins_20261214",
-          "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+          "tool": "tools/visual_assets/refit_uam_cabins.py",
           "skin": "JobySkin"
         }
       },

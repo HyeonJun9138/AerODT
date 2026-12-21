@@ -13,11 +13,11 @@
     "intelligence/prediction/uam",
     "solutions/aam/integrated_operations/mission/replay_prediction.py",
     "engine/simulation/uam_route_features.py",
-    "ai_pnp/uam_route_model.py"
+    "models/uam_route_implementation.py"
   ],
   "must_not_import": [
     "communication.web",
-    "user_application.apps"
+    "server"
   ],
   "status": "available"
 }

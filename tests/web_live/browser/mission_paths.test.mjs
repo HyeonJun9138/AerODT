@@ -23,7 +23,7 @@ const panelSource = readFileSync(new URL('selection_panel.js', web), 'utf8')
   .replace("'/visualization/model_preview.js'", JSON.stringify(new URL('model_preview.js', visual).href))
   .replace("'/visualization/entity_labels.js'", JSON.stringify(new URL('entity_labels.js', visual).href))
   .replace("'/visualization/visual_variants.js'", JSON.stringify(new URL('visual_variants.js', visual).href))
-  .replace("'./physical_uam_panel.js'", JSON.stringify(new URL('physical_uam_panel.js', web).href));
+  .replace("'../../solutions/aam/integrated_operations/ui/live_twinning/physical_uam_panel.js'", JSON.stringify(new URL('../../solutions/aam/integrated_operations/ui/live_twinning/physical_uam_panel.js', web).href));
 const panel = await import(`data:text/javascript;base64,${Buffer.from(panelSource).toString('base64')}`);
 const globe = readFileSync(new URL('globe.js', visual), 'utf8');
 const app = readFileSync(new URL('app.js', web), 'utf8');

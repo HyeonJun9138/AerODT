@@ -9,7 +9,7 @@ import re
 from string import Template
 from urllib.parse import quote
 
-from user_application.apps.simulation_host.access_forms import PAGES, PASSWORD_GUIDE
+from server.simulation_host.access_forms import PAGES, PASSWORD_GUIDE
 
 
 @lru_cache(maxsize=1)

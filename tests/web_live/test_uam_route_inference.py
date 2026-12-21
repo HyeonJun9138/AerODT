@@ -11,11 +11,35 @@ SOURCE = ROOT / "임시폴더/prediction_models_20260911"
 PACKAGES = ROOT / "data/workspace/prediction/uam_route_mlp"
 
 
+def test_implementation_proofs_bind_version_path_and_loaded_bytes():
+    import hashlib
+    from intelligence.prediction.uam import uam_route_model as model
+    from models.uam_route_implementation import IMPLEMENTATION_FILE, matches_implementation
+
+    source = ROOT / IMPLEMENTATION_FILE
+    assert source == Path(model.__file__).resolve()
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    assert digest == model.IMPLEMENTATION_SHA256
+    proof = dict(implementation_file=IMPLEMENTATION_FILE, implementation_version=2,
+                 implementation_sha256=digest)
+    assert matches_implementation(proof, digest)
+    assert not matches_implementation(dict(proof, implementation_file="other.py"), digest)
+    assert not matches_implementation(dict(proof, implementation_version=3), digest)
+    assert not matches_implementation(proof, "0" * 64)
+    for old in ("28cc9a572429b49bf08ec4928ed93686d9b54b2a0ca5cb4f5b70cbbbe0682923",
+                "1e600c0c7cd6bd2260a3776e301f4cb56ff43615e0e29d4775de3bc76a95f319"):
+        earlier = dict(implementation_file="ai_pnp/uam_route_model.py", implementation_sha256=old)
+        assert matches_implementation(earlier, digest)
+        assert not matches_implementation(earlier, old)
+        assert not matches_implementation(dict(earlier, implementation_sha256=digest), digest)
+        assert not matches_implementation(dict(earlier, implementation_version=2), digest)
+
+
 def model_type():
-    assert importlib.util.find_spec("ai_pnp.uam_route_model") is not None, "the safe route model is not implemented"
+    assert importlib.util.find_spec("intelligence.prediction.uam.uam_route_model") is not None, "the safe route model is not implemented"
     if not (PACKAGES / "uam_route_mlp_short/model.safetensors").exists():
         pytest.skip("large model artifacts are not installed")
-    return importlib.import_module("ai_pnp.uam_route_model").UamRouteModel
+    return importlib.import_module("intelligence.prediction.uam.uam_route_model").UamRouteModel
 
 
 def example(horizon):
@@ -79,7 +103,7 @@ def test_daytime_timestamps_are_validated_before_float32_quantization():
 
 
 def test_crop_keeps_crossing_segment_and_its_excluded_turn():
-    from ai_pnp.uam_route_model import _encode_route
+    from intelligence.prediction.uam.uam_route_model import _encode_route
     tokens, mask, meta = _encode_route(np.zeros(3), 0, [[100, 0, 0], [100, -100, 0], [200, -100, 0]], 0, None, 1, 50)
     assert meta == {"schema": "shared_segment_v014", "segment_count": 1, "candidate_segment_count": 3,
                     "cropped": True, "lookahead_turn_used": True, "crop_distance_m": 50}
@@ -89,7 +113,7 @@ def test_crop_keeps_crossing_segment_and_its_excluded_turn():
 
 
 def test_degenerate_leg_is_retained_and_final_waypoint_is_terminal():
-    from ai_pnp.uam_route_model import _encode_route
+    from intelligence.prediction.uam.uam_route_model import _encode_route
     tokens, mask, meta = _encode_route(np.zeros(3), 90, [[0, 0, 0], [0, -10, 0]], 0, None, 10, 1)
     assert meta["segment_count"] == 2
     assert not tokens[0, 3:12].any()
@@ -106,7 +130,7 @@ def test_malformed_or_empty_route_masks_are_not_inferred(mask):
 
 def test_safe_tensor_reader_rejects_overlapping_ranges(tmp_path):
     import struct
-    from ai_pnp.uam_route_model import _load_weights
+    from intelligence.prediction.uam.uam_route_model import _load_weights
     header = json.dumps({name: {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]} for name in ("a", "b")}).encode()
     path = tmp_path / "model.safetensors"
     path.write_bytes(struct.pack("<Q", len(header)) + header + struct.pack("<f", 0.0))
@@ -148,7 +172,7 @@ class NoExecutableCheckpoint(importlib.abc.MetaPathFinder):
         if fullname == 'torch' or fullname.startswith('torch.'):
             raise AssertionError('web inference must not import torch')
 sys.meta_path.insert(0, NoExecutableCheckpoint())
-from ai_pnp.uam_route_model import UamRouteModel
+from intelligence.prediction.uam.uam_route_model import UamRouteModel
 from pathlib import Path
 import pickle
 def reject_pickle(*args, **kwargs):
@@ -173,8 +197,9 @@ def _proof_bound_manifest():
                            sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
     proof = manifest.setdefault("validation", {})
     proof["contract_sha256"] = hashlib.sha256(canonical).hexdigest()
-    proof["implementation_sha256"] = hashlib.sha256((ROOT / "ai_pnp/uam_route_model.py").read_bytes()).hexdigest()
-    proof["implementation_file"] = "ai_pnp/uam_route_model.py"
+    proof["implementation_sha256"] = hashlib.sha256((ROOT / "intelligence/prediction/uam/uam_route_model.py").read_bytes()).hexdigest()
+    proof["implementation_version"] = 2
+    proof["implementation_file"] = "intelligence/prediction/uam/uam_route_model.py"
     return manifest
 
 

@@ -24,6 +24,6 @@
 
 격리된 Windows 작업본에서 브라우저 주소, 모델 로딩, 계산 결과, 모듈 내보내기와 임무 검증을 대조한다. 운영 저장소와 기존 운영 프로세스에는 연결하지 않는다.
 
-공용 엔진과 실행 코드는 `engine`, 모델은 `models`, 지능화 구현은 `intelligence`, 장면과 렌더링은 `visualization`으로 옮겼다. 솔루션별 웹 화면은 `solutions`에서, 공용 웹과 서버는 `platform`에서 제공한다. 설정은 `configs`, 시험·문서·도구는 각 최상위 폴더에서 찾는다. 기존 설치가 부르는 `user_application.apps`는 `platform/server`를 읽는 패키지 진입점이다.
+공용 엔진과 실행 코드는 `engine`, 모델은 `models`, 지능화 구현은 `intelligence`, 장면과 렌더링은 `visualization`으로 옮겼다. 솔루션별 웹 화면은 `solutions`에서, 공용 웹과 서버는 `platform`에서 제공한다. 설정은 `configs`, 시험·문서·도구는 각 최상위 폴더에서 찾는다. 이후 임시 진입점을 제거했다. [현재 실행 계약](20261221_canonical_python_paths.md)을 따른다.
 
 솔루션 자산의 이전 URL은 동일 기능의 새 주소로 연결된다. 공용 자산의 캐시와 빌드 산출물의 기본 탐색은 기존 동작을 보존한다. 최종 검증과 범위는 [개발 기록](../../data/development_log/CURRENT.md)에 정리했다.

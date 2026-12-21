@@ -5,8 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from data.settings.source_settings import SourceSettings
-from user_application.apps.web_dashboard.application import create_app
-from user_application.apps.web_dashboard.library_settings import (DEFAULTS, GROUPS, LIMITS, SOURCE_GROUPS,
+from server.web_dashboard.application import create_app
+from server.web_dashboard.library_settings import (DEFAULTS, GROUPS, LIMITS, SOURCE_GROUPS,
                                                                   LibraryPolicy, describe_library, validate_settings)
 
 
@@ -146,7 +146,7 @@ def test_library_api_reports_state_and_applies_changes(tmp_path):
 
 
 def test_live_policy_drives_the_collector_without_a_restart(tmp_path):
-    from user_application.apps.web_dashboard.library_settings import LibraryPolicy
+    from server.web_dashboard.library_settings import LibraryPolicy
     policy = LibraryPolicy(validate_settings({}))
     assert policy.enabled("opensky") is True
     assert policy.interval("opensky") == 45

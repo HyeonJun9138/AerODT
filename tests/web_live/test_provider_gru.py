@@ -4,8 +4,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from engine.live_twin.provider_gru import corrected_window, provider_trajectory
-from engine.live_twin.gru_prediction import validate_history
+from engine.live_twin.domains.aircraft.provider_gru import corrected_window, provider_trajectory
+from engine.live_twin.domains.aircraft.gru_prediction import validate_history
 from test_motion_continuity import Flight
 from data.ingestion.aircraft_prediction_history import AircraftPredictionHistory
 

@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np
 
-from intelligence.prediction.uam.uam_route_model import (IMPLEMENTATION_FILE, IMPLEMENTATION_SHA256,
+from models.uam_route_implementation import IMPLEMENTATION_FILE, IMPLEMENTATION_VERSION
+from intelligence.prediction.uam.uam_route_model import (IMPLEMENTATION_SHA256,
                                     RUNTIME_CONTRACT, UamRouteModel, _encode_route, contract_sha256)
 
 STRICT_TOLERANCE_M = 0.0001
@@ -73,7 +74,7 @@ def verify(source, packages, *, write_manifests=False, repetitions=10):
         raise ValueError("implementation changed after this verifier process imported it; start a fresh process")
     report = {"schema_version": 1, "runtime_contract": RUNTIME_CONTRACT,
               "python": platform.python_version(), "numpy": np.__version__, "torch": torch.__version__,
-              "source_hashes": source_hashes, "implementation_file": IMPLEMENTATION_FILE,
+              "source_hashes": source_hashes, "implementation_version": IMPLEMENTATION_VERSION, "implementation_file": IMPLEMENTATION_FILE,
               "implementation_sha256": implementation_hash, "models": []}
     for horizon in MODEL_HASHES:
         payload = json.loads((source / f"examples/example_input_{horizon}.json").read_text(encoding="utf-8"))
@@ -143,7 +144,7 @@ def verify(source, packages, *, write_manifests=False, repetitions=10):
             "float64_body_max_absolute_error_m": double_body_error,
             "route_scaler_tensors_exact": True,
             "source_sha256": MODEL_HASHES[horizon], "weights_sha256": model.weights_sha256,
-            "source_hashes": source_hashes, "implementation_file": IMPLEMENTATION_FILE,
+            "source_hashes": source_hashes, "implementation_version": IMPLEMENTATION_VERSION, "implementation_file": IMPLEMENTATION_FILE,
             "implementation_sha256": implementation_hash,
             "contract_sha256": contract_sha256(model.manifest),
             "example_input_sha256": digest(source / f"examples/example_input_{horizon}.json"),

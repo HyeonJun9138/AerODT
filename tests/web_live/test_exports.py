@@ -9,9 +9,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.export_routes import create_export_router
+from communication.web.domains.uam.export_routes import create_export_router
 from data.simulation.flight_runs import FlightRuns, STATE_EXPORT_CHUNK_BYTES
-from user_application.apps.web_dashboard.exports import EXPORT_IDS, Exports, filename, media_type
+from server.web_dashboard.exports import EXPORT_IDS, Exports, filename, media_type
 
 VERTIPORTS = [{"id": "VP001", "name": "여의도", "latitude": 37.52, "longitude": 126.93, "gates": 4,
                "fatos": [{"id": "F1", "role": "both", "side": "front"}],
@@ -252,7 +252,7 @@ def test_a_long_run_keeps_its_state_parts_separate_inside_the_zip():
 
 
 def test_persisted_state_parts_round_trip_as_separate_zip_members(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard import exports as export_module
+    from server.web_dashboard import exports as export_module
     runs = FlightRuns(tmp_path, state_chunk_bytes=50)
     rows = [{"t": index, "note": "x" * 18} for index in range(5)]
     manifest = runs.create({"vehicle": {"id": "UAM-1"}}, rows,

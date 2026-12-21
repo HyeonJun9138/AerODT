@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from communication.external import vworld
 from communication.external.vworld import VWorldClient, building_height, cell_bounds, cell_of, simplify_building
 from communication.web.vworld_routes import create_vworld_router
-from user_application.apps.web_dashboard.credentials import configure_vworld
-from user_application.apps.web_dashboard.library_settings import DEFAULTS, PROVIDERS, describe_library, validate_settings
+from server.web_dashboard.credentials import configure_vworld
+from server.web_dashboard.library_settings import DEFAULTS, PROVIDERS, describe_library, validate_settings
 
 KEY = "secret-vworld-key"
 OWS_EXCEPTION = ('<?xml version="1.0"?><ExceptionReport><Exception exceptionCode="FileNotFound">'
@@ -243,7 +243,7 @@ def test_the_operator_chooses_the_provider_and_the_world_wide_ones_stay_default(
 
 
 def test_the_app_reports_whether_the_chosen_provider_can_be_served(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     monkeypatch.delenv("AERODT_VWORLD_API_KEY", raising=False)
     config = {"workspace_directory": str(tmp_path), "cache_directory": str(tmp_path / "cache"),
               "celestrak_enabled": False, "opensky_enabled": False, "tick_seconds": 10, "vworld_enabled": True}
@@ -276,7 +276,7 @@ def test_hybrid_buildings_are_a_separate_choice_and_preserve_display_preferences
 
 @pytest.mark.parametrize("key, enabled, ready", [(None, True, False), (KEY, True, True), (KEY, False, False)])
 def test_hybrid_status_explains_public_near_tiles_and_keyed_far_buildings(tmp_path, monkeypatch, key, enabled, ready):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     if key:
         monkeypatch.setenv("AERODT_VWORLD_API_KEY", key)
     else:

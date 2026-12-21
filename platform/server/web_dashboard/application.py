@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse
 from foundation.steady_clock import steady_seconds
 from communication.web.response_compression import TileAwareGZipMiddleware
 from communication.web.visual_static import BufferedModelFiles, RevalidatedStaticFiles
-from user_application.apps.web_dashboard.resource_budget import resource_budgets
+from server.web_dashboard.resource_budget import resource_budgets
 from intelligence.prediction.uam.uam_prediction import UamPredictionRunner, COMPARISON_ID
 
 from communication.external.aircraft_window import ViewWindow
@@ -45,7 +45,7 @@ from engine.live_twin.domains.aircraft.model_setup import load_definitions
 from engine.live_twin.weather_conditions import read_conditions
 from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 from models.visual_matching import SatelliteModelMatcher
-from user_application.apps.web_dashboard.library_settings import (BINDINGS, LibraryPolicy, describe_library,
+from server.web_dashboard.library_settings import (BINDINGS, LibraryPolicy, describe_library,
                                                                   retry_delay_seconds, validate_settings,
                                                                   PROVIDER_DAILY_BYTES, PROVIDER_DAILY_LIMIT,
                                                                   PROVIDER_SPACING)
@@ -167,11 +167,11 @@ def create_app(config=None, *, sources=None, _shared=None):
     library = LibraryPolicy(settings_store.read())
     library_write_lock=threading.Lock()
     uam_predictor = UamPredictionRunner(ROOT / uam_prediction_catalog.DEFAULT_PACKAGE)
-    from user_application.apps.web_dashboard.camera_detection_process import CameraDetectionProcess
+    from server.web_dashboard.camera_detection_process import CameraDetectionProcess
     camera_detector = CameraDetectionProcess(settings.get('camera_detection_python'))
     from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     from models.prism_2d.catalog import describe_model as describe_risk_model
-    from user_application.apps.web_dashboard.domains.uam.prediction.risk_model_setup import PrismProcessModel, prediction_python
+    from server.web_dashboard.domains.uam.prediction.risk_model_setup import PrismProcessModel, prediction_python
     risk_workers=[]
     def risk_runtime():return prediction_python(settings.get('risk_python_executable',''))
     def risk_model(package):
@@ -247,11 +247,11 @@ def create_app(config=None, *, sources=None, _shared=None):
         weather = OpenMeteoSource(lambda: library.bounds())
         sources.append(SourceBinding("open_meteo", "open_meteo_v1", weather.fetch, library.interval("open_meteo") or 900))
         if settings.get("fixture_mode"):
-            from user_application.apps.web_dashboard.fixture_source import AircraftFixture
+            from server.web_dashboard.fixture_source import AircraftFixture
             fixture = AircraftFixture()
             sources.append(SourceBinding("fixture_aircraft", "aircraft_v1", fixture.fetch, 5, provenance="fixture"))
         if settings.get("fixture_satellites"):
-            from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
+            from server.web_dashboard.fixture_source import SatelliteFixture
             fixture = SatelliteFixture(count=settings.get('fixture_satellite_count', 24))
             sources.append(SourceBinding("fixture_satellites", "celestrak_gp", fixture.fetch, 7200, provenance="fixture"))
     sources = tuple(sources)
@@ -354,10 +354,10 @@ def create_app(config=None, *, sources=None, _shared=None):
         from models.visual_catalog import read_visual_catalog
         return read_visual_catalog(path.parent)
 
-    from user_application.apps.web_dashboard.twinning_test import TwinningTestSession
+    from server.web_dashboard.twinning_test import TwinningTestSession
     twinning_test = TwinningTestSession(catalog, audit=audit)
     # The SDC verification environment of the satellite domain: its own run, apart from the live World.
-    from user_application.apps.web_dashboard.sdc_session import SdcSession
+    from server.web_dashboard.sdc_session import SdcSession
     sdc_session = SdcSession(audit=audit)
 
     def resume_source(source_id):
@@ -551,7 +551,7 @@ def create_app(config=None, *, sources=None, _shared=None):
     # restart, and no day at all leaves the live clock alone.
     scenario_session = None
     integrated_operations_runner = None
-    from user_application.apps.web_dashboard.domains.uam.input.physical_input import PhysicalInput
+    from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
     from data.settings.physical_source import PhysicalSourceSettings
     from data.settings.uam_alignment import UamAlignmentSettings
     physical_input = PhysicalInput(settings.get('physical_uam_url', '') if include_physical else '',
@@ -982,15 +982,15 @@ def create_app(config=None, *, sources=None, _shared=None):
     if not _shared:
         app.state.controller_server = hangar.controllers
         app.include_router(create_flight_lab_router(hangar))
-    from user_application.apps.web_dashboard.domains.drone import drone_router
+    from server.web_dashboard.domains.drone import drone_router
     app.include_router(drone_router(ROOT, workspace_directory, flights_only=bool(_shared), hangar=hangar,
                                     training_directory=settings.get("urban_training_directory"),
                                     elevation_msl=bare_earth_dem.sample_msl if bare_earth_dem else None))
-    from user_application.apps.web_dashboard.domains.uam.vehicle_vdt import vehicle_vdt_router
+    from server.web_dashboard.domains.uam.vehicle_vdt import vehicle_vdt_router
     background_jobs = []
     app.include_router(vehicle_vdt_router(ROOT, workspace_directory, background_jobs=background_jobs))
     # Landing assist (ADR 20261123_uam_landing_assist): OperationalTwin's cabin display, training, verification.
-    from user_application.apps.web_dashboard.domains.uam.landing_assist import landing_assist_router
+    from server.web_dashboard.domains.uam.landing_assist import landing_assist_router
     landing_router, app.state.landing_assist = landing_assist_router(workspace_directory)
     app.include_router(landing_router)
 
@@ -1163,7 +1163,7 @@ def create_app(config=None, *, sources=None, _shared=None):
     vertiport_records = VertiportRecords(
         Path(settings.get('workspace_directory') or ROOT / 'data/workspace') / 'simulation/vertiports.json')
 
-    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import LayoutTemplates, SavedLayouts
+    from server.web_dashboard.domains.uam.operations.saved_layouts import LayoutTemplates, SavedLayouts
     layout_templates = _shared.layout_templates if _shared else LayoutTemplates()
 
     class Vertiports:
@@ -1341,7 +1341,7 @@ def create_app(config=None, *, sources=None, _shared=None):
 
     from data.reports.design_report_files import DesignReportFiles
     from communication.web.domains.uam.design_report_routes import create_design_report_router
-    from user_application.apps.web_dashboard.domains.uam.design_reports import DesignReports
+    from server.web_dashboard.domains.uam.design_reports import DesignReports
     design_reports = DesignReports(
         vertiports=vertiports.list, nodes=route_records.nodes, links=route_records.links,
         version=lambda: (vertiport_records.version, route_records.version),
@@ -1396,7 +1396,7 @@ def create_app(config=None, *, sources=None, _shared=None):
     # The home screen's catalogue: which solutions this installation can open,
     # read from the solution and module manifests. Read only.
     from communication.web.solution_routes import create_solution_router
-    from user_application.solutions import registry as solution_registry
+    from solutions import registry as solution_registry
     app.include_router(create_solution_router(
         lambda: solution_registry.describe(runtime_only=settings.get("runtime_only", False))))
 
@@ -1439,7 +1439,7 @@ def create_app(config=None, *, sources=None, _shared=None):
 
     # A portable dashboard export may already contain our pinned Cesium distribution.
     # Serve only its engine assets. Operator files elsewhere in an export stay private.
-    from user_application.apps.web_dashboard.comm_map_assets import mount_comm_map_assets
+    from server.web_dashboard.comm_map_assets import mount_comm_map_assets
     comm_engine_base = (_shared.comm_engine_base if _shared else
                         mount_comm_map_assets(app, workspace_directory, settings.get('radio_cesium_directory')))
 
@@ -1557,8 +1557,8 @@ def create_app(config=None, *, sources=None, _shared=None):
 
     from communication.web.domains.uam.analysis_routes import create_analysis_router
     from data.simulation.operations_records import OperationsRecords
-    from user_application.apps.web_dashboard.domains.uam.operations.physical_operations import PhysicalOperations
-    from user_application.apps.web_dashboard.operating_context import OperatingContext,OperatingReports
+    from server.web_dashboard.domains.uam.operations.physical_operations import PhysicalOperations
+    from server.web_dashboard.operating_context import OperatingContext,OperatingReports
     from communication.web.domains.uam.operating_context_routes import create_operating_context_router
     physical_operations=PhysicalOperations(physical_input,workspace_directory/'physical_uam/operations')
     operating_context=OperatingContext(scenario_session,physical_operations,vertiports.list,scenario_routes.network,simulation_revision,decision_store,operating_profile)
@@ -1621,7 +1621,7 @@ def create_app(config=None, *, sources=None, _shared=None):
     # Shared human rehearsal only. Live World snapshots remain authoritative;
     # this room owns presence/requests, never a second copy of vehicle state.
     from communication.web.domains.uam.operations_routes import create_operations_router
-    from user_application.apps.web_dashboard.domains.uam.operations.operations_rehearsal import OperationsRehearsal
+    from server.web_dashboard.domains.uam.operations.operations_rehearsal import OperationsRehearsal
     app.state.operations_rehearsal = OperationsRehearsal(vertiports.list, audit=audit)
     app.include_router(create_operations_router(app.state.operations_rehearsal))
 
@@ -1629,7 +1629,7 @@ def create_app(config=None, *, sources=None, _shared=None):
     # computer asked for them. The exports read the same live sources the API
     # serves, so a download is never of a stale copy.
     from communication.web.domains.uam.export_routes import create_export_router
-    from user_application.apps.web_dashboard.exports import Exports
+    from server.web_dashboard.exports import Exports
     routes_for_export = Routes()
     exports = Exports(vertiports=vertiports.list, routes=routes_for_export.network,
                       route_options=routes_for_export.options, vertiport_options=Vertiports.options,
@@ -1648,7 +1648,7 @@ def create_app(config=None, *, sources=None, _shared=None):
     from types import SimpleNamespace
     from communication.web.simulation_workspace import SimulationWorkspaceRouting, set_dashboard_profile
     from data.simulation.workspace_seed import simulation_workspace
-    from user_application.apps.web_dashboard.simulation_workspaces import SimulationWorkspaces
+    from server.web_dashboard.simulation_workspaces import SimulationWorkspaces
 
     # Only the host owns map clients, acquisition and large, read-only packages.
     shared = SimpleNamespace(
@@ -1677,13 +1677,13 @@ def create_app(config=None, *, sources=None, _shared=None):
     app.add_middleware(SimulationWorkspaceRouting, pool=workspaces)
     app.add_middleware(DesignIdentity, owner=hangar.owner, private_worker=settings.get("private_design_volume", False))
     from communication.web.research_access import ResearchAccess
-    from user_application.apps.simulation_host.research_pin import ResearchPin
+    from server.simulation_host.research_pin import ResearchPin
     research_path = Path(settings.get("research_pin_file") or os.environ.get("AERODT_RESEARCH_PIN_FILE")
                          or workspace_directory / "settings/research_pin.json")
     app.add_middleware(ResearchAccess, pin=ResearchPin(research_path),
                        required=bool(settings.get("private_design_volume") or research_path.is_file()))
 
-    from user_application.apps.simulation_host.release import CHANNEL, ServerNotice
+    from server.simulation_host.release import CHANNEL, ServerNotice
     app.notice = ServerNotice()
 
     @app.websocket(CHANNEL)

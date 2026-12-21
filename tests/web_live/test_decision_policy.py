@@ -1,6 +1,6 @@
 from engine.simulation import decision_policy
 from data.settings.decision_settings import DecisionSettings
-from communication.web.decision_routes import create_decision_router
+from communication.web.domains.uam.decision_routes import create_decision_router
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 

@@ -14,7 +14,7 @@ from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.model_selection import GroupKFold
 
 from intelligence.training.drone_urban.campus_capture import level_vectors, rays, unpack_truth, verify_dataset
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from solutions.aam.flight_simulation.mission.campus_observation import campus_courses
 from .evaluate_object_tracks import StreetReferences, associate
 from .__main__ import ROOT, RunLogger, lock, write_json

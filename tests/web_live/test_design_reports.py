@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from communication.web.domains.uam.design_report_routes import create_design_report_router
 from data.reports.design_report_files import DesignReportFiles
 from models.vertiport_layout import validate_definition, generate_layout
-from user_application.apps.web_dashboard.domains.uam.design_reports import (
+from server.web_dashboard.domains.uam.design_reports import (
     BUILD_LOCK, DesignReports, ReportBusy, ReportConflict, data_files, decode_images)
 
 ROOT = Path(__file__).resolve().parents[2]

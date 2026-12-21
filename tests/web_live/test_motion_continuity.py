@@ -6,8 +6,8 @@ runtime tick; observations arrive late and irregularly, as with OpenSky.
 import math
 
 from data.ingestion.source_records import SourceRecords
-from engine.live_twin.state_synchronization import LiveSynchronizer, advance_previous
-from engine.live_twin.model_setup import load_definitions
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer, advance_previous
+from engine.live_twin.domains.aircraft.model_setup import load_definitions
 from foundation.geodesy import to_ecef, from_ecef, velocity_ecef
 
 LAT, LON, ALT, SPEED = 37.0, 127.0, 9000.0, 100.0

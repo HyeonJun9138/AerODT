@@ -46,10 +46,10 @@ from urllib.request import ProxyHandler, build_opener
 import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "platform")]
 PORT = UPDATE_PAGE_PORT = 8766
-LAUNCHER = 'user_application.apps.web_dashboard.launcher'
-STANDBY = 'user_application.apps.simulation_host.maintenance'
+LAUNCHER = 'server.web_dashboard.launcher'
+STANDBY = 'server.simulation_host.maintenance'
 PYTHON = ROOT / 'data/workspace/environment/web_venv/Scripts/python.exe'
 SETTINGS = ROOT / 'data/workspace/settings'
 LOGS = ROOT / 'data/workspace/logs'
@@ -162,6 +162,7 @@ def standing_by():
 
 def spawn(arguments, output):
     environment = dict(os.environ, PYTHONIOENCODING='utf-8:backslashreplace')
+    environment["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT / "platform"), environment.get("PYTHONPATH"))))
     options = dict(cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, env=environment)
     try:
         return subprocess.Popen([str(PYTHON), *arguments], creationflags=NO_WINDOW | NEW_GROUP | BREAKAWAY, **options), True
@@ -213,7 +214,7 @@ def switching_storage(root, port):
     """Only a live OS lock counts. A crashed process cannot suppress future checks."""
     if not (root / "data/workspace/settings" / f"web_{port}_cutover.lock").is_file():
         return False
-    from user_application.apps.simulation_host.maintenance import _claim
+    from server.simulation_host.maintenance import _claim
     with _claim(root, port, "cutover") as acquired:
         return not acquired
 
@@ -346,7 +347,7 @@ def update_waiting():
     version rule), and that server's version. (None, '') when it cannot be told."""
     try:
         sys.path.insert(0, str(ROOT))
-        from user_application.apps.simulation_host.release import build_changed
+        from server.simulation_host.release import build_changed
         found = build_changed(ROOT, PORT)
         return (found['changed'], found['version']) if found else (None, '')
     except Exception:
@@ -452,7 +453,7 @@ def turn_off():
             # The project's own way of ending a server before a restart: asked through its own event first, and only
             # a process identified as this folder's launcher is ever ended.
             sys.path.insert(0, str(ROOT))
-            from user_application.apps.web_dashboard.server_restart import restart_existing
+            from server.web_dashboard.server_restart import restart_existing
             count = restart_existing(ROOT, PORT, '127.0.0.1')
         except Exception as error:
             try:

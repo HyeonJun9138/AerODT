@@ -6,29 +6,29 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
+ROOT=Path(__file__).resolve().parents[3];sys.path.insert(0,str(ROOT))
 from data.python.aerodt.data.run_logger import RunLogger
 OUT=ROOT/'data/workspace/documents/20261007_uam_traffic_evaluation'
 
 def main():
     logger=RunLogger(ROOT/'data/workspace','uam_traffic_function_verification',{})
-    env=dict(os.environ,PYTHONUTF8='1',AERODT_UAM_PILOT_LIBRARY=str(ROOT/'project_support/build/aerodt/windows-release/bin/vehicle_models/aerodt_uam_pilot_conventional1600.dll'))
+    env=dict(os.environ,PYTHONUTF8='1',AERODT_UAM_PILOT_LIBRARY=str(ROOT/'data/workspace/build/aerodt/windows-release/bin/vehicle_models/aerodt_uam_pilot_conventional1600.dll'))
     groups={
         'procedures':[
-            'project_support/tests/web_live/test_pilot_message_contracts.py',
-            'project_support/tests/web_live/test_vertiport_resource_reporting.py',
-            'project_support/tests/web_live/test_psu_sequencing.py',
-            'project_support/tests/web_live/test_psu_active_clearances.py',
-            'project_support/tests/web_live/test_fato_assignment.py',
-            'project_support/tests/web_live/test_fato_admission_capacity.py',
-            'project_support/tests/web_live/test_entry_meter_per_fato.py',
-            'project_support/tests/web_live/test_scenario_engine.py',
-            'project_support/tests/web_live/test_fast_entry_eta.py'],
+            'tests/web_live/test_pilot_message_contracts.py',
+            'tests/web_live/test_vertiport_resource_reporting.py',
+            'tests/web_live/test_psu_sequencing.py',
+            'tests/web_live/test_psu_active_clearances.py',
+            'tests/web_live/test_fato_assignment.py',
+            'tests/web_live/test_fato_admission_capacity.py',
+            'tests/web_live/test_entry_meter_per_fato.py',
+            'tests/web_live/test_scenario_engine.py',
+            'tests/web_live/test_fast_entry_eta.py'],
         'native_missions':[
-            'project_support/tests/validation/test_final_arrival_authority_native.py',
-            'project_support/tests/validation/test_short_corner_native.py',
-            'project_support/tests/web_live/test_fato_native_capacity.py',
-            'project_support/tests/web_live/test_multi_fato_native.py']}
+            'tests/validation/test_final_arrival_authority_native.py',
+            'tests/validation/test_short_corner_native.py',
+            'tests/web_live/test_fato_native_capacity.py',
+            'tests/web_live/test_multi_fato_native.py']}
     reports=[]
     for name, files in groups.items():
         xml=logger.run_dir/f'{name}.xml'

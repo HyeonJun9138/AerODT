@@ -17,7 +17,7 @@
 후속 재시작은 실행 중인 운항 영향을 확인한 뒤, 저장소 루트의 **관리자 PowerShell**에서:
 
 ```powershell
-.\data\workspace\environment\web_venv\Scripts\python.exe -m user_application.apps.web_dashboard.launcher --restart --no-browser
+.\data\workspace\environment\web_venv\Scripts\python.exe main.py -m server.web_dashboard.launcher --restart --no-browser
 ```
 
 기존 서버의 실제 소유 계정에서 실행해야 할 수 있다. 실행 후 `/api/health`의 ready와

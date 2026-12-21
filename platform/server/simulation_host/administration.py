@@ -10,11 +10,11 @@ from contextlib import closing
 import psutil
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
-from user_application.apps.simulation_host.access_forms import PAGES, PASSWORD_ATTRIBUTES, PASSWORD_GUIDE, PRIVATE
-from user_application.apps.simulation_host.performance import DB_ERRORS
-from user_application.apps.simulation_host.provision import new_credentials, password_digest, valid_new_password
-from user_application.apps.simulation_host.sessions import Busy
-from user_application.apps.web_dashboard import credentials
+from server.simulation_host.access_forms import PAGES, PASSWORD_ATTRIBUTES, PASSWORD_GUIDE, PRIVATE
+from server.simulation_host.performance import DB_ERRORS
+from server.simulation_host.provision import new_credentials, password_digest, valid_new_password
+from server.simulation_host.sessions import Busy
+from server.web_dashboard import credentials
 
 
 def reply(status, **values):

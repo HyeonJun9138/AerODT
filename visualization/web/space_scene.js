@@ -4,13 +4,13 @@
 // is put back on leave. The main map and every satellite page with a globe of its own
 // (orbit_scene.js) dress their scene with this one class.
 //
-// Earth imagery is built by project_support/tools/visual_assets/build_space_assets.py
+// Earth imagery is built by tools/visual_assets/build_space_assets.py
 // and served at /space-assets. Blue Marble from NASA GIBS is the fallback. The stars
 // come from the small catalogue served with the renderer.
 //
 // What the person chose (setView) is only how it is drawn: where the sun is taken
 // from, clouds, city lights and how bright the stars are. The page keeps the choice
-// and hands it to every view (user_application/web/domains/satellite/space_view.js).
+// and hands it to every view (solutions/satellite/operations/ui/space_view.js).
 //
 // Presentation only: no twin state, clock or orbit is read or written here except the
 // scene clock's date, which picks the month and places the clock's sun.

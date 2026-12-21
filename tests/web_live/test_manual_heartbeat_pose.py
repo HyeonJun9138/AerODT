@@ -1,7 +1,7 @@
 from tempfile import TemporaryDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from communication.web.manual_routes import create_manual_router
+from communication.web.domains.uam.manual_routes import create_manual_router
 from test_manual_day_bridge import Day, Planning
 
 

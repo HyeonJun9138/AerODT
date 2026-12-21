@@ -5,11 +5,36 @@
 # Preserve LF line endings in Linux shell scripts to make sure they are executable
 *.sh text eol=lf
 
+# Keep browser source and translations byte-stable on fresh Windows installs.
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+platform/web/language/**/*.json text eol=lf
+models/visual_assets/**/asset.json text eol=lf
+models/visual_assets/**/attribution.txt text eol=lf
+models/visual_assets/**/thumbnail.svg text eol=lf
+
 # Preserve CR/LF line endings in Windows batch and cmd scripts to make sure they are executable
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
 *.sln text eol=crlf
+
+# The route model validation binds the exact implementation bytes.
+intelligence/prediction/uam/uam_route_model.py text eol=lf
+
+# Match the exact VDT source bytes recorded in the KP-2A fleet package.
+models/packages/vehicles/air/vdt_kp2/1.0.0/profiles.json text eol=lf
+models/packages/vehicles/air/vdt_kp2/1.0.0/aircraft/kp2a_v04/kp2a_v04.xml text eol=crlf
+models/packages/vehicles/air/vdt_kp2/1.0.0/engine/prop_X57CR18.xml text eol=crlf
+models/packages/vehicles/air/vdt_kp2/1.0.0/engine/motor_EMRAX348.xml text eol=crlf
+models/packages/vehicles/air/vdt_kp2/1.0.0/engine/bat_INR217.xml text eol=crlf
+
+# Match the signed-off VDT delivery byte for byte.
+engine/dynamics/vdt/vendor/** text eol=lf
+engine/dynamics/vdt/vendor/dynamic/sitl/flight_log.py text eol=crlf
+engine/dynamics/vdt/vendor/missions/sample_vtol.plan text eol=crlf
 
 # Runtime binary assets are versioned through Git LFS in clean AeroDT snapshots.
 *.glb filter=lfs diff=lfs merge=lfs -text

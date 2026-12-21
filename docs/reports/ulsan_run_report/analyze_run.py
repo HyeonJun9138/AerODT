@@ -4,7 +4,7 @@ from collections import Counter,defaultdict
 import csv,json,math,statistics,hashlib,sys
 import numpy as np
 
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
 I=OUT/'inputs';T=OUT/'tables'
 AIR_PHASES={'climb','cruise','descent','hold','landing'}

@@ -1,7 +1,7 @@
 // Official Khronos validation. This does not claim rendering or physical accuracy.
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../../..');
+const root = path.resolve(__dirname, '../..');
 const validator = require(path.join(root, 'data/workspace/environment/visual_assets/node_modules/gltf-validator'));
 const library = path.join(root, 'models/visual_assets');
 const output = path.join(root, 'data/workspace/visual_assets');

@@ -6,7 +6,7 @@ import pytest
 
 from engine.contracts.live import TwinEntity
 from engine.contracts.prediction import PredictionWaypoint, UamPredictionIntent
-from engine.live_twin.uam_trajectory import uam_trajectory, _ecef
+from engine.live_twin.domains.uam.trajectory import uam_trajectory, _ecef
 
 
 def entity(phase="cruise", speed=20, climb=0, altitude=300):

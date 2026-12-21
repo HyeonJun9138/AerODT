@@ -18,7 +18,6 @@
     "data/simulation/electric_designs.py",
     "data/simulation/controller_queue.py",
     "communication/web/flight_lab.py",
-    "user_application/flight_lab",
     "solutions/aam/aircraft_analysis/controller_server.py",
     "solutions/aam/aircraft_analysis/hangar.py",
     "solutions/aam/aircraft_analysis/pilot_check.py",
@@ -89,6 +88,6 @@
     "tests/web_live/test_flight_lab_volume.py",
     "docs/adr/20261219_electric_flight_lab.md"
   ],
-  "must_not_import": ["user_application.apps.web_dashboard"],
+  "must_not_import": ["server.web_dashboard"],
   "status": "available"
 }

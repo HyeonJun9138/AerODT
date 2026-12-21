@@ -98,7 +98,7 @@ def audit(source,out,url,registry,maximum,*,training=False,reference=None):
                       for lens in range(len(LENSES))]
             raw=[base64.b64decode(result["rgb"]) for result in captured]
             if row.get("detections") is None or reference:
-                from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+                from server.web_dashboard.domains.camera_instances import WideTrafficDetector
                 if original:
                     request=atlas.read_bytes()
                 else:

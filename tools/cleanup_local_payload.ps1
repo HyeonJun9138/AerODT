@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path.TrimEnd("\")
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path.TrimEnd("\")
 
 function Remove-RepositoryDirectory {
     param([Parameter(Mandatory = $true)][string]$RelativePath)
@@ -52,8 +52,6 @@ function Remove-RepositoryFile {
 
 if ($Unreal) {
     Remove-RepositoryDirectory "visualization\unreal"
-    Remove-RepositoryDirectory "project_support\reference\projectairsim\unreal"
-    Remove-RepositoryDirectory "project_support\reference\projectairsim\packages\Blocks"
     Remove-RepositoryDirectory "data\workspace\environment\kp2_logo_export"
     Remove-RepositoryDirectory "data\workspace\build\aerodt\windows-unreal"
 }
@@ -86,20 +84,6 @@ if ($Handoff) {
     Remove-RepositoryFile "tools\build_unreal_native.ps1"
     Remove-RepositoryFile "tools\build_seoul_uam_sim.ps1"
     Remove-RepositoryFile "tools\export_uam_visual_asset.ps1"
-
-    # Only durable support documentation, tests, tools and the local environment survive.
-    $supportRoot = Join-Path $repositoryRoot "project_support"
-    $keptSupportDirectories = @("docs", "environment", "tests", "tools")
-    Get-ChildItem -LiteralPath $supportRoot -Directory -Force |
-        Where-Object { $_.Name -notin $keptSupportDirectories } |
-        ForEach-Object {
-            Remove-RepositoryDirectory ([System.IO.Path]::GetRelativePath($repositoryRoot, $_.FullName))
-        }
-    Get-ChildItem -LiteralPath $supportRoot -File -Force |
-        Where-Object { $_.Name -ne "README.md" } |
-        ForEach-Object {
-            Remove-RepositoryFile ([System.IO.Path]::GetRelativePath($repositoryRoot, $_.FullName))
-        }
 
     Remove-RepositoryDirectory "임시폴더"
     # Workspace simulation definitions and operator settings are durable input,

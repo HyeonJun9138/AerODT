@@ -30,7 +30,7 @@ def examples(captures, cache, detector_path):
         if cached and cached.exists():
             result = json.loads(cached.read_bytes())
         else:
-            from user_application.apps.web_dashboard.domains.camera_instances import CameraInstances
+            from server.web_dashboard.domains.camera_instances import CameraInstances
             if detector is None:
                 detector = CameraInstances(detector_path)
             with Image.open(path.with_suffix(".jpg")) as source:

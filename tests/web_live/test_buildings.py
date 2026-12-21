@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from communication.external.cesium_buildings import BuildingEndpoint
 from communication.web.building_routes import create_building_router
-from user_application.apps.web_dashboard.credentials import configure_cesium
+from server.web_dashboard.credentials import configure_cesium
 
 
 def test_root_token_stays_server_side_and_asset_is_fixed():

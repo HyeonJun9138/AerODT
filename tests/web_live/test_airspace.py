@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from communication.external.airspace import (KINDS, VWORLD_LAYERS, AirspaceSource, kind_of, limits_of, normalise,
                                              vworld_page, vworld_request, wfs_request)
-from communication.web.airspace_routes import create_airspace_router
+from communication.web.domains.uam.airspace_routes import create_airspace_router
 
 SQUARE = {"type": "Polygon", "coordinates": [[[126.9, 37.5], [127.0, 37.5], [127.0, 37.6], [126.9, 37.6], [126.9, 37.5]]]}
 

@@ -3,8 +3,8 @@ from copy import deepcopy
 import math
 import pytest
 from engine.simulation.physical_sensors import PhysicalSensors
-from engine.live_twin.sensor_calibration import calibrate_record,calibration_detail
-from engine.live_twin.uam_sensor_fusion import estimate
+from engine.live_twin.domains.uam.sensor_calibration import calibrate_record,calibration_detail
+from engine.live_twin.domains.uam.sensor_fusion import estimate
 from communication.external.physical_uam import validate_packet
 from tests.web_live.test_physical_uam import MODEL,state,packet,record
 from tests.web_live.test_physical_console import saved
@@ -74,7 +74,7 @@ def test_legacy_noise_is_not_labeled_exact_and_unknown_calibration_is_rejected()
 
 
 def test_example_is_explicitly_synthetic_and_computes_its_error_from_reference():
-    from user_application.apps.web_dashboard.calibration_example import example
+    from server.web_dashboard.domains.uam.input.calibration_example import example
     e=example()
     assert e['source']=='synthetic_example' and len(e['points'])==41
     assert e['max_reconstruction_error_m']<1e-7
@@ -85,7 +85,7 @@ def test_example_is_explicitly_synthetic_and_computes_its_error_from_reference()
 def test_profile_control_is_local_validated_and_never_issues_flight_control():
     import asyncio,httpx
     from fastapi import FastAPI
-    from communication.web.physical_publisher_routes import create_publisher_router
+    from communication.web.domains.uam.physical_publisher_routes import create_publisher_router
     from models.sensor_calibration import validate_profile
     calls=[]
     def apply(value):calls.append(validate_profile(value));return {'sensor_profile':value,'flight_restarted':False}
@@ -105,7 +105,7 @@ def test_profile_control_is_local_validated_and_never_issues_flight_control():
 
 def test_profile_setter_keeps_execution_and_process_identity():
     from types import SimpleNamespace
-    from user_application.apps.physical_uam.execution import PhysicalExecution
+    from server.physical_uam.execution import PhysicalExecution
     execution=object.__new__(PhysicalExecution);execution.model=dict(MODEL);execution.logger=None
     current=SimpleNamespace(process_id='running',status={'status':'running'});execution.current=current
     execution.set_sensor_profile('known_bias_v1')
@@ -116,7 +116,7 @@ def test_profile_setter_keeps_execution_and_process_identity():
 
 def test_physical_app_persists_profile_for_next_start_without_starting_a_flight(tmp_path,monkeypatch,saved):
     import asyncio,httpx,json
-    import user_application.apps.physical_uam.__main__ as app_module
+    import server.physical_uam.__main__ as app_module
     monkeypatch.setattr(app_module,'NativePilotLibrary',lambda:None)
     path=tmp_path/'flight.json';path.write_text(json.dumps(saved),encoding='utf-8')
     app=app_module.create_app(path,autostart=False,workspace=tmp_path/'workspace')

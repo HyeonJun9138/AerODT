@@ -8,8 +8,8 @@ import pytest
 from communication.external.physical_uam import validate_packet
 from data.ingestion.uam_sensor_records import UamSensorRecords
 from engine.simulation.physical_sensors import PhysicalSensors,body_from_ned
-from engine.live_twin.uam_sensor_fusion import estimate,prediction_intent
-from user_application.apps.web_dashboard.physical_input import PhysicalInput
+from engine.live_twin.domains.uam.sensor_fusion import estimate,prediction_intent
+from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
 
 ROOT=Path(__file__).resolve().parents[2]
 MODEL=json.loads((ROOT/'models/packages/physical_uam_sensors/v1/model.json').read_text())
@@ -148,7 +148,7 @@ def test_raw_records_are_copies_and_bounded():
 def test_publisher_control_protocol_and_origin_check():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from communication.web.physical_publisher_routes import create_publisher_router
+    from communication.web.domains.uam.physical_publisher_routes import create_publisher_router
     commands=[];app=FastAPI()
     def control(action):commands.append(action);return True
     app.include_router(create_publisher_router(status=lambda:{},telemetry=lambda a,p:{},plan=lambda:{},truth=lambda:{},control=control,page=lambda:''))

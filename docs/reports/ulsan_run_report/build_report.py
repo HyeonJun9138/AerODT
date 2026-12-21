@@ -10,7 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from PIL import Image
 
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
 REF=OUT/'qa/template/reference.docx';DEST=OUT/'ulsan_operation_evaluation_report_20261008.docx'
 def load(n):return json.loads((OUT/n).read_text(encoding='utf-8'))
 def read(n):
@@ -243,7 +243,7 @@ table(['지표','정의와 분모'],[['출발','off_block 사건 발생 편수 1
 p('1,141편은 한 시나리오에 포함된 반복 운항이며 독립된 1,141회의 실험 반복이 아니다. 이번 자료의 백분위는 편별 관측 분포이며 평균의 통계적 신뢰구간을 뜻하지 않는다.',size=10)
 
 page('부록 3 원시 근거와 재현 방법')
-table(['근거','역할'],[['실행 ID','9d3eee8b8683bfc1-358709'],['원시 사건과 궤적','simulation/scenarios/2026-10-07/9d3eee8b8683bfc1-358709'],['원래 근접 기록','logs/runs/20261007T115653Z-466d8210'],['수집 기록','logs/runs/20261008T040747Z-18265afc'],['별도 native 확인','logs/runs/20261008T041712Z-d416841c'],['보고서 재현 코드','project_support/ulsan_run_report'],['전체 편별 표','tables/flights.csv 1,141편'],['좌표와 시설 실적','tables/facilities.csv 및 inputs/vertiports.json'],['원시 무결성','inputs/manifest.json 크기와 SHA256'],['최소 사례','source_pair_minima.csv 및 minimum_pair_trace.csv']],[1.7,5.3],9)
+table(['근거','역할'],[['실행 ID','9d3eee8b8683bfc1-358709'],['원시 사건과 궤적','simulation/scenarios/2026-10-07/9d3eee8b8683bfc1-358709'],['원래 근접 기록','logs/runs/20261007T115653Z-466d8210'],['수집 기록','logs/runs/20261008T040747Z-18265afc'],['별도 native 확인','logs/runs/20261008T041712Z-d416841c'],['보고서 재현 코드','docs/reports/ulsan_run_report'],['전체 편별 표','tables/flights.csv 1,141편'],['좌표와 시설 실적','tables/facilities.csv 및 inputs/vertiports.json'],['원시 무결성','inputs/manifest.json 크기와 SHA256'],['최소 사례','source_pair_minima.csv 및 minimum_pair_trace.csv']],[1.7,5.3],9)
 p('분석은 동결된 입력 복사본을 읽으며 운용 서버에 재생·중지·초기화 명령을 보내지 않았다. 원래 파일의 사건·위치·실패를 변경하지 않았다. 사건 시각과 완료 수, 반올림 궤적의 거리, 원래 정밀 근접 기록을 서로 대조했다.')
 p('재현 순서는 collect_run.py, analyze_run.py, plot_run.py, verify_run.py, build_report.py이다. 이미 수집된 결과를 보존하려면 수집을 다시 실행하지 않고 동결 입력으로 분석한다. 문서는 별도로 렌더링하여 모든 페이지를 검사한다.',size=10)
 

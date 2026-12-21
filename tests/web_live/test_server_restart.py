@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import psutil
 import pytest
-from user_application.apps.web_dashboard import server_restart as restart
-from user_application.apps.simulation_host import release
+from server.web_dashboard import server_restart as restart
+from server.simulation_host import release
 
 
 def test_maintenance_serves_no_forms_and_yields_the_port(tmp_path):
@@ -18,7 +18,7 @@ def test_maintenance_serves_no_forms_and_yields_the_port(tmp_path):
     import json
     from urllib.request import ProxyHandler, build_opener, Request
     from urllib.error import HTTPError
-    from user_application.apps.simulation_host import maintenance
+    from server.simulation_host import maintenance
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -64,7 +64,7 @@ def test_maintenance_serves_no_forms_and_yields_the_port(tmp_path):
     "engine/contracts/include/aerodt/engine/contracts/state_snapshot.hpp",
 ])
 def test_release_counts_updates_once_and_skips_restarts(tmp_path, relative):
-    from user_application.apps.simulation_host.release import release_version
+    from server.simulation_host.release import release_version
     page = tmp_path / relative
     page.parent.mkdir(parents=True)
     page.write_text("first")
@@ -82,7 +82,7 @@ def test_release_migrates_and_publishes_only_reviewed_notes(tmp_path, monkeypatc
     monkeypatch.setattr(release, "BASE", "0.7")
     import json
     import sqlite3
-    from user_application.apps.simulation_host.release import NOTES, build_changed, register_release
+    from server.simulation_host.release import NOTES, build_changed, register_release
     path = tmp_path / NOTES
     path.parent.mkdir(parents=True)
     notes = [{"ko": ["버티포트 선택"], "en": ["Choose a port"]},
@@ -108,7 +108,7 @@ def test_release_migrates_and_publishes_only_reviewed_notes(tmp_path, monkeypatc
 
 def test_release_counts_asset_content_and_deletions_without_publishing_paths(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
-    from user_application.apps.simulation_host.release import register_release, build_changed
+    from server.simulation_host.release import register_release, build_changed
     asset = tmp_path / "models/visual_assets/secret_name.glb"
     asset.parent.mkdir(parents=True)
     asset.write_bytes(b"abc")
@@ -161,7 +161,7 @@ def test_first_release_of_a_series_starts_at_zero_and_keeps_prior_history(tmp_pa
 
 def test_public_update_manifest_has_unique_bilingual_entries():
     import json
-    from user_application.apps.simulation_host.release import NOTES, public_notes
+    from server.simulation_host.release import NOTES, public_notes
     entries = public_notes((Path(__file__).resolve().parents[2] / NOTES).read_bytes())
     assert entries and len({json.dumps(item, sort_keys=True) for item in entries}) == len(entries)
 
@@ -169,7 +169,7 @@ def test_public_update_manifest_has_unique_bilingual_entries():
 def test_countdown_is_shared_and_no_early_exit(monkeypatch):
     import asyncio
     import uvicorn
-    from user_application.apps.simulation_host.release import NoticeServer, ServerNotice
+    from server.simulation_host.release import NoticeServer, ServerNotice
     app = SimpleNamespace(notice=ServerNotice())
     server = NoticeServer(uvicorn.Config(app))
     now = [10.]
@@ -248,15 +248,22 @@ def test_root_entry_defaults_to_restart(monkeypatch, argv, expected):
     assert commands[0][3:] == ['--local-login', *expected]
 
 
+def test_module_entry_bootstraps_platform_with_the_callers_interpreter(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    environment = dict(os.environ)
+    environment.pop("PYTHONPATH", None)
+    process = subprocess.run([sys.executable, str(root / "main.py"), "-m",
+                              "server.web_dashboard.launcher", "--help"],
+                             cwd=tmp_path, env=environment, capture_output=True, timeout=60)
+    assert process.returncode == 0, process.stderr
+    assert b"--no-browser" in process.stdout
+
+
 @pytest.mark.parametrize('cooperative', [True, False])
 def test_real_local_listener_restarts_without_touching_other_checkout(tmp_path, cooperative):
     # A temporary, exact-name launcher binds an ephemeral port without API collectors.
     folder = tmp_path / 'platform/server/web_dashboard'
     folder.mkdir(parents=True)
-    package_alias = tmp_path / "user_application/apps"
-    package_alias.mkdir(parents=True)
-    original_alias = Path(restart.__file__).resolve().parents[3] / "user_application/apps/__init__.py"
-    (package_alias / "__init__.py").write_bytes(original_alias.read_bytes())
     module_path = Path(restart.__file__).resolve()
     script = f'''import importlib.util, socket, time
 from pathlib import Path
@@ -273,7 +280,7 @@ finally:
  s.close();close()
 '''
     (folder / 'launcher.py').write_text(script, encoding='utf-8')
-    environment = dict(os.environ, PYTHONPATH=str(tmp_path))
+    environment = dict(os.environ, PYTHONPATH=str(tmp_path / "platform"))
     process = subprocess.Popen([sys.executable, '-m', restart.MODULE], cwd=tmp_path,
                                env=environment,
                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -298,7 +305,7 @@ finally:
 
 
 def test_restart_never_forces_termination_during_operator_data_work(tmp_path, monkeypatch):
-    from user_application.apps.simulation_host.maintenance import _claim
+    from server.simulation_host.maintenance import _claim
     process = Process(tmp_path)
     monkeypatch.setattr(restart, "listeners", lambda *args: [] if process.killed else [process])
     monkeypatch.setattr(restart, "request_shutdown", lambda *args: True)

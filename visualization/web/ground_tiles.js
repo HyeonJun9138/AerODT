@@ -1,7 +1,7 @@
 // The ground of a place drawn by AeroDT itself (2026-12-17, the drone field's 광화문광장 first): tiles made from the
 // place's ground database (OpenStreetMap read by rules and checked against the national photograph: carriageways at
 // the width of their lanes, lane lines, crosswalks, stop lines, curbs, sidewalks, plazas, lawns, tree crowns), by
-// project_support/tools/ground_tiles. They are static files under the visual assets, listed in one index, and drawn
+// tools/ground_tiles. They are static files under the visual assets, listed in one index, and drawn
 // over the photograph inside the place; their edge fades into the photograph.
 export const GROUND_TILES_ROOT = '/visual-assets/environment/ground_tiles';
 const PLACE = /^[a-z0-9_]{1,64}$/;

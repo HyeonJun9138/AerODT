@@ -4,7 +4,7 @@ import sqlite3
 import threading
 import pytest
 from data.ingestion.operational_audit import AuditJournal, AuditRecords
-from communication.web.audit_routes import OperationalAuditMiddleware
+from communication.web.domains.uam.audit_routes import OperationalAuditMiddleware
 
 
 def test_correlated_payloads_persist_redacted_and_reopen_after_restart(tmp_path):

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from communication.external.aircraft_window import ViewWindow
-from communication.external.live_sources import OpenSkySource
+from communication.external.aircraft.opensky_source import OpenSkySource
 from communication.web.live_routes import create_router
 
 KOREA = {"lamin": 33.0, "lamax": 38.6, "lomin": 126.0, "lomax": 130.0}

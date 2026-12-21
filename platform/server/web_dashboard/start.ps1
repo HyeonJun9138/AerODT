@@ -8,7 +8,7 @@ if (-not (Test-Path -LiteralPath $python)) {
 }
 Push-Location $root
 try {
-    $arguments = @("-m", "user_application.apps.web_dashboard", "--port", "$Port")
+    $arguments = @("main.py", "-m", "server.web_dashboard", "--port", "$Port")
     if ($FixtureAircraft) { $arguments += "--fixture-aircraft" }
     if ($OpenSky) { $arguments += "--opensky" }
     & $python @arguments

@@ -1,8 +1,8 @@
 // Standalone Three/Edge asset QA. Start preview_server.py --port 8914 first.
 // This does not start, stop, reload or steer any simulator or operational tab.
 const fs=require('node:fs'),path=require('node:path');
-const{chromium}=require('../../environment/visual_assets/node_modules/playwright');
-const output=path.resolve(__dirname,'../../cockpit_work/assets');
+const{chromium}=require('../../data/workspace/environment/visual_assets/node_modules/playwright');
+const output=path.resolve(__dirname,'../../data/workspace/cockpit_work/assets');
 (async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});try{
  const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[],results=[];
  page.on('pageerror',e=>errors.push(e.message));

@@ -4,7 +4,7 @@
     python tools/volocity_package.py --check    # exit 1 if airframe.json is not current
 
 The rotor positions belong to the 3D branch, which writes them into the shared spec
-(`data/workspace/logs/runs/20261214-volocity/volocity_spec.json`, `rotors`). Until it does, the package keeps the
+(`models/packages/vehicles/air/multirotor/volocity/volocity_spec.json`, `rotors`). Until it does, the package keeps the
 spec's approximate layout. An entry of the spec is `{"id", "x_m", "y_m", "z_m", "spin"}` (or `"xyz_m": [x, y, z]`)
 in the aircraft frame: origin on the ground below the centre of the rotor rim, x forward, y right, z up, metres;
 `spin` is "cw" or "ccw" seen from above. `diameter_m` and `cant_deg` (with `cant_toward_deg`) are optional.
@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 from engine.dynamics.multirotor.airframe import PACKAGES, build  # noqa: E402
 
 PACKAGE = PACKAGES / "volocity"
-SPEC = ROOT / "data/workspace/logs/runs/20261214-volocity/volocity_spec.json"
+SPEC = ROOT / "models/packages/vehicles/air/multirotor/volocity/volocity_spec.json"
 AIRCRAFT_FRAME = (None, "", "aircraft")
 
 

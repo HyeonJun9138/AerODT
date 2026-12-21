@@ -16,7 +16,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from communication.web.simulation_host.display_input import DisplayInput, viewport
 from communication.web.simulation_workspace import PROFILE, PROFILE_FORMAT, SLOT_FORMAT
 from data.simulation.recent_flight import RecentFlight
-from user_application.apps.simulation_host.flight_capture import FlightCapture
+from server.simulation_host.flight_capture import FlightCapture
 
 RENDER_COOKIE = "aerodt_internal"
 LOG = "/api/v1/host/flight-log"

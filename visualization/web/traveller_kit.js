@@ -4,7 +4,7 @@
 //
 // Who is who is decided from the walk's own key (its flight) and each person's place in it, so a flight looks the same
 // every time it is replayed and every display agrees. The luggage models are procedural
-// (project_support/tools/visual_assets/build_luggage.py), the dog is a figure of the cast (build_dog.py).
+// (tools/visual_assets/build_luggage.py), the dog is a figure of the cast (build_dog.py).
 import {FIGURE_LIGHT} from './people_cast.js';
 import {luggageHand} from './boarding_pose.js';
 

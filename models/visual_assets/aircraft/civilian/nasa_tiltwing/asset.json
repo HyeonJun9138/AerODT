@@ -50,7 +50,7 @@
   },
   "conversion": {
     "operation": "openvsp_geom_export",
-    "tool": "project_support/tools/visual_assets/openvsp_parts.py + openvsp_cabin.py",
+    "tool": "tools/visual_assets/openvsp_parts.py + openvsp_cabin.py",
     "note": "Each OpenVSP Geom exported on its own and assembled into one glTF, so the rotors are separate nodes rather than welded into the airframe. Analysis surfaces (actuator disks, mass and CG markers) are not shape and were left out. The window band reuses the fuselage's own triangles and changes only their material: no vertex was moved, added or removed, so the outer shape is the shape NASA published. Cabin, seats and instrument panel are new geometry added inside.",
     "repairs": [
       "feet_to_meters_root",
@@ -60,7 +60,7 @@
       "nasa_reference_blue_pbr",
       "cockpit_frame_conversion"
     ],
-    "repair_tool": "project_support/tools/visual_assets/repair_nasa_assets.py"
+    "repair_tool": "tools/visual_assets/repair_nasa_assets.py"
   },
   "model": {
     "path": "model.glb",
@@ -436,7 +436,7 @@
     "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
   },
   "refine": {
-    "tool": "project_support/tools/visual_assets/refine_nasa_airframes.py",
+    "tool": "tools/visual_assets/refine_nasa_airframes.py",
     "version": "nasa_livery_20261130",
     "source_sha256": "043ca2d3fb761b529ebd228271023af84395be6670a8fb3e0ecfd85bfab7ca5c",
     "livery": {

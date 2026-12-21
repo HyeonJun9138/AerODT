@@ -373,7 +373,7 @@ def test_nacelle_readback_follows_each_plant_tick_through_reversal(identifier, d
 
 
 def test_vdt_both_flight_rooms_open_the_same_plant_and_keep_controls_independent(tmp_path):
-    from user_application.apps.web_dashboard.domains.uam.kp2_flight import VehicleVdtFlights
+    from server.web_dashboard.domains.uam.kp2_flight import VehicleVdtFlights
     from solutions.aam.aircraft_analysis.vehicle_twin.flights import TwinFlights
 
     request = dict(model="kp2c_v21", family="vdt", scenario="free", powertrain="vdt_dynamic")

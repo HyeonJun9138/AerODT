@@ -18,7 +18,7 @@ import random
 import statistics
 import time
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'data/workspace/documents/20261007_vertiport_capacity'
 LAYOUTS = {
     'compact': '중앙집중 공통회랑',
@@ -352,7 +352,7 @@ def main():
     meta={'date':'2026-10-07','classification':'analyst_assumption_reservation_model_not_flight_simulation',
           'main_runs':len(rows),'sensitivity_runs':len(sens),'seeds':list(seeds),
           'config_defaults':asdict(Config()),'layouts':LAYOUTS,
-          'elapsed_s':time.perf_counter()-start,'python_file':'project_support/vertiport_capacity_study/capacity_model.py'}
+          'elapsed_s':time.perf_counter()-start,'python_file':'docs/reports/vertiport_capacity_study/capacity_model.py'}
     (OUT/'experiment.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
     print(json.dumps(meta,ensure_ascii=False),flush=True)
 

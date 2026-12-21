@@ -6,7 +6,7 @@ import pytest
 from communication.external.physical_polls import PhysicalPolls
 from data.ingestion.physical_packets import PhysicalPackets
 from data.ingestion.uam_sensor_records import UamSensorRecords
-from user_application.apps.physical_uam.fleet import PhysicalFleet
+from server.physical_uam.fleet import PhysicalFleet
 from tests.web_live.test_physical_uam import packet
 
 
@@ -80,7 +80,7 @@ def test_overload_keeps_sensor_identity_and_yields_after_bounded_advances():
         calls=[]
         async def step(dt):calls.append(dt);f.sensor_elapsed+=dt
         f.step=step;f.update_overview=lambda:None
-        with patch('user_application.apps.physical_uam.fleet.time.monotonic',return_value=20.),patch('user_application.apps.physical_uam.fleet.time.time',return_value=1020.):
+        with patch('server.physical_uam.fleet.time.monotonic',return_value=20.),patch('server.physical_uam.fleet.time.time',return_value=1020.):
             await f.tick()
         assert f.samplers['A'] is sensor and f.missions['A']=={'id':'same','start':995.}
         assert f.sensor_elapsed==pytest.approx(10.1) and len(calls)<=2
@@ -94,7 +94,7 @@ def test_overload_keeps_sensor_identity_and_yields_after_bounded_advances():
 def test_parallel_latest_api_is_bounded_and_returns_disjoint_json_shards():
     import httpx
     from fastapi import FastAPI
-    from communication.web.physical_publisher_routes import create_publisher_router
+    from communication.web.domains.uam.physical_publisher_routes import create_publisher_router
     store=PhysicalPackets()
     for i in range(100):store.append({'sequence':i+1,'aircraft_id':f'A{i}','aircraft_sequence':1})
     def telemetry(after,process,aircraft=None,delivery='ordered',shard=0,shards=1):

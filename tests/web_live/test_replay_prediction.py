@@ -51,7 +51,7 @@ def test_all_three_models_use_input_history_cadence_not_future_output_step():
 def test_prediction_http_contract_missing_disabled_and_bad_cursor():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from communication.web.run_routes import create_run_router
+    from communication.web.domains.uam.run_routes import create_run_router
     p=ReplayPrediction(Runs(),Runner(),lambda:{'uam_prediction':False})
     app=FastAPI();app.include_router(create_run_router(Runs(),p));client=TestClient(app)
     assert client.get('/api/simulation/runs/missing/prediction?seconds=2').status_code==404

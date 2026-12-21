@@ -10,7 +10,7 @@ from communication.web.domains.uam.analysis_routes import create_analysis_router
 from data.simulation.operations_records import OperationsRecords, write_operations
 from solutions.aam.integrated_operations.mission.operations_reports import OperationsReports
 from solutions.aam.integrated_operations.mission.operations_diagnostics import SnapshotExpired
-from user_application.apps.web_dashboard.operating_context import OperatingReports
+from server.web_dashboard.operating_context import OperatingReports
 from test_operations_analysis import Session
 
 BASE = '/api/simulation/analysis/diagnostics'

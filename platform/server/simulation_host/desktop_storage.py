@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 from data.simulation.operations_records import OperationsRecords
 from data.simulation.storage_layout import active_storage, plain
-from user_application.apps.simulation_host.maintenance import _claim
+from server.simulation_host.maintenance import _claim
 
 
 def refresh_operation_indexes(workspace):
@@ -39,7 +39,7 @@ def desktop_storage(root, port):
             yield
             return
         refresh_operation_indexes(site.workspace)
-        from user_application.apps.web_dashboard import credentials
+        from server.web_dashboard import credentials
         previous = credentials.LOCAL_CREDENTIAL_DIRECTORY
         try:
             credentials.LOCAL_CREDENTIAL_DIRECTORY = site.workspace / "settings/providers"

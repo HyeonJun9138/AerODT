@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from communication.web.risk_routes import create_risk_router
+from communication.web.domains.uam.risk_routes import create_risk_router
 
 def test_risk_routes_bound_parameters_and_protect_writes():
     calls=[];settings={'enabled':True,'model':'prism_2d_v1','radius_m':3000,'altitude_band_m':150,'horizon_s':15}

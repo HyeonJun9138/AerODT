@@ -2,7 +2,7 @@ import asyncio
 import time
 from fastapi.testclient import TestClient
 
-from user_application.apps.web_dashboard.application import create_app, SourceBinding
+from server.web_dashboard.application import create_app, SourceBinding
 
 
 async def fetch_aircraft():
@@ -66,7 +66,7 @@ def test_import_and_app_creation_do_not_start_network(tmp_path):
 
 
 def test_sync_error_recovers_without_permanent_error_badge(tmp_path, monkeypatch):
-    from engine.live_twin.state_synchronization import LiveSynchronizer
+    from engine.live_twin.composition.state_synchronization import LiveSynchronizer
     original = LiveSynchronizer.synchronize
     attempts = []
     def transient(self, *args, **kwargs):
@@ -84,7 +84,7 @@ def test_sync_error_recovers_without_permanent_error_badge(tmp_path, monkeypatch
 
 
 def test_clients_share_one_serialization_per_snapshot(tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard import application
+    from server.web_dashboard import application
     original = application.encode_snapshot
     calls = []
     def counted(*args):

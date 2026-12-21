@@ -1,9 +1,9 @@
 [CmdletBinding()]
 param([ValidateRange(1024,65535)][int]$Port=18772,[switch]$Idle)
 $ErrorActionPreference='Stop'
-$repository=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$repository=Split-Path $PSScriptRoot -Parent
 $python=Join-Path $repository 'data/workspace/environment/web_venv/Scripts/python.exe'
-$library=Join-Path $repository 'data/workspace/build/front_tilt/bin/Release/aerodt_uam_pilot_front_tiltrotor.dll'
+$library=Join-Path $repository 'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_pilot_front_tiltrotor.dll'
 $flight=Join-Path $repository 'configs/physical_uam/front_tiltrotor_research.json'
 $settings=Join-Path $repository 'data/workspace/front_tiltrotor_physical'
 foreach($required in @($python,$library,$flight)) {
@@ -12,7 +12,7 @@ foreach($required in @($python,$library,$flight)) {
 if(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
     throw "Port $Port is occupied. Choose another -Port; its current owner is preserved."
 }
-$arguments=@('-m','user_application.apps.physical_uam','--flight',$flight,'--pilot-library',$library,
+$arguments=@('main.py','-m','server.physical_uam','--flight',$flight,'--pilot-library',$library,
              '--console-workspace',$settings,'--port',"$Port",'--once')
 if($Idle){$arguments+='--idle'}
 Write-Host "Front tiltrotor research Physical: http://127.0.0.1:$Port"

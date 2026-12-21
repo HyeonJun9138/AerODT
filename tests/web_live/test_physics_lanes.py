@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from communication.python import processor_classes
-from user_application.apps.web_dashboard.resource_budget import MIB, resource_budgets
+from server.web_dashboard.resource_budget import MIB, resource_budgets
 from solutions.aam.integrated_operations.mission import scenario_pilots
 from solutions.aam.integrated_operations.mission.scenario_pilots import BatchResult, ScenarioPilots, _native_variant
 from solutions.aam.integrated_operations.mission.vehicle_execution import VehiclePilotLibraries

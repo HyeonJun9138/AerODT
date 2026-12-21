@@ -8,7 +8,7 @@ import shutil
 import tempfile
 from urllib.request import urlopen
 
-from user_application.apps.web_dashboard.domains.camera_instances import MODEL_NAME, MODEL_SHA256, MODEL_URL
+from server.web_dashboard.domains.camera_instances import MODEL_NAME, MODEL_SHA256, MODEL_URL
 
 
 def main():

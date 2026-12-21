@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-from user_application.solutions.registry import MODULE_ROOT, solution_paths
+from solutions.registry import MODULE_ROOT, solution_paths
 
 
 def manifests():
@@ -35,7 +35,7 @@ def imports(path):
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     parts = path.relative_to(ROOT).with_suffix("").parts
     if parts[:2] == ("platform", "server"):
-        parts = ("user_application", "apps", *parts[2:])
+        parts = parts[1:]
     package = parts[:-1]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -92,6 +92,20 @@ def test_model_gallery_owns_the_cinema_studio_served_by_the_dashboard():
     directory = studio.lstrip("/")
     assert directory in module["owns"]
     assert (ROOT / directory / "model_gallery_studio.js").is_file()
+
+
+def test_flat_web_entries_are_only_urls_for_real_solution_sources():
+    paths = json.loads((ROOT / "platform/web/solution_asset_paths.json").read_text(encoding="utf-8"))
+    names = set()
+    for route in paths:
+        base = (ROOT / route["current"].lstrip("/")).resolve()
+        for entry in route.get("previous_entries", ()):
+            target = (base / entry).resolve()
+            assert target.is_relative_to(base) and target.is_file() and target.suffix == ".js"
+            assert target.name not in names
+            assert not (ROOT / "platform/web" / target.name).exists()
+            names.add(target.name)
+    assert {"pilot_panel.js", "cockpit_console.js", "operations_analysis.js"} <= names
 
 
 def test_solutions_name_only_known_modules():

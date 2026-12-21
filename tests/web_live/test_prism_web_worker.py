@@ -2,8 +2,8 @@
 import pytest
 from dataclasses import replace
 from fastapi.testclient import TestClient
-from user_application.apps.web_dashboard.application import create_app
-from user_application.apps.web_dashboard.risk_model_setup import prediction_python
+from server.web_dashboard.application import create_app
+from server.web_dashboard.domains.uam.prediction.risk_model_setup import prediction_python
 from test_prism_risk import snapshot
 
 

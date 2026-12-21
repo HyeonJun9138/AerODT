@@ -758,7 +758,7 @@ def test_zero_capacity_does_not_mask_full_initial_stands_as_zero_demand():
 def client():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from communication.web.plan_generation_routes import create_plan_generation_router
+    from communication.web.domains.uam.plan_generation_routes import create_plan_generation_router
     generator = plan_generation.PlanGenerator(vertiports=vertiports, network=network)
     app = FastAPI()
     app.include_router(create_plan_generation_router(generator))

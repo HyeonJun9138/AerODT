@@ -211,7 +211,7 @@ def test_occupied_gate_is_not_overwritten_and_is_reconsidered_after_release():
 
 def test_example_reads_workspace_file_fresh_and_reports_missing(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     app = create_app({"workspace_directory": str(tmp_path), "cache_directory": str(tmp_path)}, sources=[])
     received = []
     def load(body, **kwargs):
@@ -233,8 +233,8 @@ def test_live_snapshot_removes_scenario_aircraft_even_if_synchronization_fails(t
     import json
     import time
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
-    from engine.live_twin.state_synchronization import LiveSynchronizer
+    from server.web_dashboard.application import create_app
+    from engine.live_twin.composition.state_synchronization import LiveSynchronizer
     from tests.web_live.test_scenario_session import CSV
     folder = tmp_path / "simulation"
     folder.mkdir()

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str((Path(__file__).resolve().parents[2] / 'project_support') / "tools" / "visual_assets"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "visual_assets"))
 
 NAMES = [
     "KP2A_TiltRotor_L", "KP2A_TiltRotor_R",

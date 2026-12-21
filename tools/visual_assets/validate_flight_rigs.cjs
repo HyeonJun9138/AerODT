@@ -1,6 +1,6 @@
 // Flight-only validation never overwrites source-model verification.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const root=path.resolve(__dirname,'../../..');
+const root=path.resolve(__dirname,'../..');
 const validator=require(path.join(root,'data/workspace/environment/visual_assets/node_modules/gltf-validator'));
 async function main(){
   const results=[];

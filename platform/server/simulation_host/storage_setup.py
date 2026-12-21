@@ -11,7 +11,7 @@ from data.simulation.storage_layout import Installation, active_storage, atomic_
 from data.simulation.storage_migration import (
     DATABASES, TREES, check_sidecar, copy_database, eligible, file_hash, require_space,
 )
-from user_application.apps.web_dashboard.protected_file import read_protected, save_protected
+from server.web_dashboard.protected_file import read_protected, save_protected
 
 
 def _tree(root, path):
@@ -112,7 +112,7 @@ def _providers(stage, *, verify=False):
     hashes = {}
     if os.name != "nt":
         return hashes
-    from user_application.apps.web_dashboard.credentials import PROVIDERS, _values
+    from server.web_dashboard.credentials import PROVIDERS, _values
     folder = stage.program / "configs/web_dashboard/credentials"
     for name in PROVIDERS:
         secured = folder / (name + ".dpapi")
@@ -238,8 +238,8 @@ def activate(stage, *, progress=None):
 
 def configure_storage(root, *, switch, progress=None):
     """Incremental online copy, or one final offline copy and verified publication."""
-    from user_application.apps.simulation_host.maintenance import _claim
-    from user_application.apps.web_dashboard.launcher import server_status
+    from server.simulation_host.maintenance import _claim
+    from server.web_dashboard.launcher import server_status
 
     install = Installation(root)
     with _claim(install.program, 8766, "migration") as migrating:

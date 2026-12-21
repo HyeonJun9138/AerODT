@@ -2,7 +2,7 @@
 from pathlib import Path
 from datetime import datetime,timezone
 import csv,json,hashlib,zipfile,sys
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
 DEST=OUT/'ulsan_operation_figures_and_data_20261008.zip'
 
@@ -92,7 +92,7 @@ package_manifest.json : 이 묶음의 각 파일 크기와 SHA256.
 
 재현 안내
 코드는 AeroDT 프로젝트 환경을 전제로 한다. code/ulsan_run_report의 파일을
-project_support/ulsan_run_report에 두고, 입력과 파생 파일을
+docs/reports/ulsan_run_report에 두고, 입력과 파생 파일을
 data/workspace/documents/20261008_ulsan_run_report에 배치한다.
 동결 입력이 있으면 collect_run.py를 다시 실행하지 않는다. 이 코드는
 같은 보고서 디렉터리의 동결 manifest를 덮어쓰지 않도록 보호한다.
@@ -117,7 +117,7 @@ render_report.ps1은 별도 숨김 Word 인스턴스로 필드를 갱신한 검�
         files['qa/'+name]=OUT/'qa'/name
     for name in ['artifact.md','reference_inventory.json']:
         files['qa/template/'+name]=OUT/'qa/template'/name
-    for p in sorted((ROOT/'project_support/ulsan_run_report').iterdir()):
+    for p in sorted((ROOT/'docs/reports/ulsan_run_report').iterdir()):
         if p.suffix in {'.py','.ps1','.html'}:files['code/ulsan_run_report/'+p.name]=p
     native=load('qa/native_toolchain_check.json')['run_id']
     for p in sorted((ROOT/'data/workspace/logs/runs'/native).iterdir()):

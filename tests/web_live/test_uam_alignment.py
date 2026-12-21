@@ -4,7 +4,7 @@ from dataclasses import replace
 import math,random
 import pytest
 from foundation.geodesy import to_ecef
-from engine.live_twin.uam_sensor_fusion import estimate
+from engine.live_twin.domains.uam.sensor_fusion import estimate
 from tests.web_live.test_physical_uam import packet,record
 
 def measured(at,north,*,east=0,height=200,heading=0,noise=0):
@@ -150,8 +150,8 @@ def test_wire_exposes_diagnostics_without_internal_filter_memory():
 def test_alignment_api_validates_and_persists_without_touching_raw_measurements(tmp_path):
     import asyncio,httpx
     from fastapi import FastAPI
-    from communication.web.physical_uam_routes import create_physical_uam_router
-    from user_application.apps.web_dashboard.physical_input import PhysicalInput
+    from communication.web.domains.uam.physical_uam_routes import create_physical_uam_router
+    from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
     from data.settings.uam_alignment import UamAlignmentSettings
     path=tmp_path/'alignment.json'
     feed=PhysicalInput('',lambda:True,lambda:False,{},alignment_store=UamAlignmentSettings(path))
@@ -171,7 +171,7 @@ def test_alignment_api_validates_and_persists_without_touching_raw_measurements(
 
 
 def test_prediction_history_uses_stabilized_world_and_remains_ready_between_gnss_reports():
-    from user_application.apps.web_dashboard.physical_input import PhysicalInput
+    from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
     feed=PhysicalInput('',lambda:True,lambda:False,{});feed.active=True
     old=()
     for i in range(310):

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "volocity",
   "name": "Volocopter VoloCity",
-  "spec": "data/workspace/logs/runs/20261214-volocity/volocity_spec.json",
+  "spec": "models/packages/vehicles/air/multirotor/volocity/volocity_spec.json",
   "frame": "aircraft: origin on the ground below the centre of the rotor array (skid bottoms), x forward, y right, z up, metres",
   "mass": {
     "simulation_kg": 900.0,

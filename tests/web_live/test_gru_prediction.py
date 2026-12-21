@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from engine.live_twin import gru_prediction as gru
+from engine.live_twin.domains.aircraft import gru_prediction as gru
 from models import prediction_catalog as catalog
 
 MODEL_ID = "gru_direct_v1_1"

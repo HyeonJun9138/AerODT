@@ -15,16 +15,16 @@ from communication.python.drone_runtime import DroneRuntime, load_profiles
 from communication.web.domains.drone.flight_routes import create_drone_router
 from solutions.aam.flight_simulation.mission.catalog import read_catalog, read_runway_catalog, select_flight, wind_ned
 from solutions.aam.flight_simulation.mission.places import FlightSurroundings, place_file, place_overrides, place_summaries
-from user_application.apps.web_dashboard.domains.uam.kp2_flight import VehicleVdtFlights
+from server.web_dashboard.domains.uam.kp2_flight import VehicleVdtFlights
 from solutions.aam.flight_simulation.mission.conventional_flight import ConventionalFlight
 from solutions.aam.flight_simulation.mission.flight import DroneFlight
 from solutions.aam.flight_simulation.mission.vertiport_sites import vertiport_files, practice_ports, practice_places, practice_site
 from solutions.aam.flight_simulation.mission.manual_gate import manual_preview, PracticeGateFlight
 from solutions.aam.flight_simulation.mission.aam_practice import AIRCRAFT, AamPractice, practice_models
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from communication.web.domains.drone.urban_routes import add_urban_routes
-from user_application.apps.web_dashboard.photoreal_process import PhotorealProcess, add_photoreal_routes
-from user_application.apps.web_dashboard.visual_fix_process import VisualFixProcess, add_visual_fix_routes
+from server.web_dashboard.photoreal_process import PhotorealProcess, add_photoreal_routes
+from server.web_dashboard.visual_fix_process import VisualFixProcess, add_visual_fix_routes
 from communication.web.domains.drone.camera_renderer import add_camera_renderer
 from solutions.aam.flight_simulation.mission.urban_observation_flight import UrbanObservationFlight
 from solutions.aam.flight_simulation.mission.campus_observation import CampusObservationFlight, campus_courses, launch_site

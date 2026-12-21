@@ -10,7 +10,7 @@ import math
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.perception_routes import create_perception_router
+from communication.web.domains.uam.perception_routes import create_perception_router
 from data.simulation.perceived_objects import PerceivedObjects, TTL_S
 from data.simulation.risk_history import RiskHistory, STEP
 
@@ -145,7 +145,7 @@ def test_a_camera_track_is_predicted_from_three_sightings_while_other_tracks_wai
     slots old before the model looked at it would never be predicted at all.
     """
     from types import SimpleNamespace
-    from ai_pnp.risk_prediction import RiskPredictionRunner
+    from intelligence.prediction.uam.risk_prediction import RiskPredictionRunner
     calls = []
     class Model:
         def __init__(self, package):

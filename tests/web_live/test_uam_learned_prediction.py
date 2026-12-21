@@ -2,8 +2,8 @@ from dataclasses import replace
 import math
 import pytest
 
-from ai_pnp.uam_features import feature_sample, local_position, local_to_ecef, route_points
-from ai_pnp.uam_prediction import UamPredictionRunner
+from intelligence.prediction.uam.uam_features import feature_sample, local_position, local_to_ecef, route_points
+from intelligence.prediction.uam.uam_prediction import UamPredictionRunner
 from engine.contracts.live import TwinEntity
 from engine.contracts.prediction import PredictionWaypoint, UamPredictionIntent
 from models.uam_prediction_catalog import MODELS
@@ -88,7 +88,7 @@ def test_each_model_error_is_isolated_and_individual_selection_is_preserved(tmp_
 def test_http_comparison_uses_threadpool_captures_current_intent_and_drops_stale(tmp_path,monkeypatch):
     import threading
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     e,i=inputs()
     app=create_app({'workspace_directory':str(tmp_path),'cache_directory':str(tmp_path)},sources=[])
     capture={'entity':e,'intent':i,'windows':windows(),'context':('run','F1')}
@@ -121,7 +121,7 @@ def test_installed_ensemble_output_is_accepted_by_actual_browser_contract():
     assert [p['status'] for p in result['predictions']]==['ready']*3
     # The exact Python envelope must pass the production JS reader, not a hand-written fixture.
     script="""
-      import {checkedComparison} from 'visualization/web/uam_prediction_comparison.js';
+      import {checkedComparison} from './visualization/web/uam_prediction_comparison.js';
       let text='';for await(const chunk of process.stdin)text+=chunk;
       const path=JSON.parse(text),out=checkedComparison(path,path.entity_id,p=>p.length===26&&p.every(row=>row.length===4&&row.every(Number.isFinite)));
       process.stdout.write(JSON.stringify(out?.predictions.map(p=>p.status)));

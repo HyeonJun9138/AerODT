@@ -165,7 +165,8 @@ def test_comparison_allows_partial_models_but_requires_fixed_tolerance_validatio
             {'contract':manifest['contract'],'scalers':manifest.get('scalers')},sort_keys=True,
             separators=(',',':'),ensure_ascii=False,allow_nan=False).encode('utf-8')).hexdigest()
         from pathlib import Path
-        implementation=Path(uam.__file__).resolve().parents[1]/'ai_pnp/uam_route_model.py'
+        implementation=Path(uam.__file__).resolve().parents[1]/'intelligence/prediction/uam/uam_route_model.py'
+        manifest['validation'].update(implementation_version=2, implementation_file='intelligence/prediction/uam/uam_route_model.py')
         manifest['validation']['implementation_sha256']=hashlib.sha256(implementation.read_bytes()).hexdigest()
         path.write_text(json.dumps(manifest),encoding='utf-8')
     assert comparison()['ready'] is True

@@ -164,7 +164,7 @@ class NativeGroundIntegrationTests(unittest.TestCase):
     def test_socket_ground_ack_pause_resume_and_duplicate(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from communication.web.manual_routes import create_manual_router
+        from communication.web.domains.uam.manual_routes import create_manual_router
         g,s,zero=fixture();plan={**g.plan,'control_mode':'manual','legs':[{'path':[[127,37,80]]}],'totals':{'battery_start_pct':70}}
         class Plans:
             def get(self,key):return {'plan':plan}
@@ -187,7 +187,7 @@ class NativeGroundIntegrationTests(unittest.TestCase):
         import time
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from communication.web.manual_routes import create_manual_router
+        from communication.web.domains.uam.manual_routes import create_manual_router
         g, _, _ = fixture(2)
         plan = {**g.plan, 'control_mode': 'manual', 'legs': [{'path': [[127, 37, 80]]}],
                 'totals': {'battery_start_pct': 70}}
@@ -224,7 +224,7 @@ class NativeGroundIntegrationTests(unittest.TestCase):
     def test_socket_charges_during_paused_keepalives_without_flight_steps(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from communication.web.manual_routes import create_manual_router
+        from communication.web.domains.uam.manual_routes import create_manual_router
         from communication.web.domains.uam import manual_routes
         g, _, _ = fixture(2)
         plan = {**g.plan, 'control_mode': 'manual', 'legs': [{'path': [[127, 37, 80]]}],
@@ -281,7 +281,7 @@ class NativeGroundIntegrationTests(unittest.TestCase):
     def test_socket_refreshes_day_advisory_during_ground_controls(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from communication.web.manual_routes import create_manual_router
+        from communication.web.domains.uam.manual_routes import create_manual_router
         from communication.web.domains.uam import manual_routes
 
         g, _, _ = fixture(2)

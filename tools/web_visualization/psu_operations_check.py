@@ -3,12 +3,12 @@ from pathlib import Path
 import json
 import sys
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "platform")]
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from communication.web.domains.uam.operations_routes import create_operations_router
-from user_application.apps.web_dashboard.operations_rehearsal import OperationsRehearsal
+from server.web_dashboard.domains.uam.operations.operations_rehearsal import OperationsRehearsal
 from tests.web_live.test_flight_plan import vertiport
 import uvicorn
 

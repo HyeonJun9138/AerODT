@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from engine.contracts.live import TwinEntity
 from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 from engine.simulation.scenario_engine import FORECAST_PHASES, GROUND_PHASES, HOLD_PHASES
-from user_application.apps.web_dashboard.application import create_app
+from server.web_dashboard.application import create_app
 
 
 def test_the_window_is_the_climb_out_to_the_end_of_the_cruise():

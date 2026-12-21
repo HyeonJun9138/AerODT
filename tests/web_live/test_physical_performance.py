@@ -12,8 +12,8 @@ from data.ingestion.physical_packets import PhysicalPackets
 from data.simulation.physical_operations import PhysicalOperationsRecords
 from data.simulation.operations_records import _atomic_json
 from models import ground_routes as geometry
-from user_application.apps.physical_uam.fleet import PhysicalFleet
-from user_application.apps.physical_uam.operations import FleetObservation
+from server.physical_uam.fleet import PhysicalFleet
+from server.physical_uam.operations import FleetObservation
 from solutions.aam.integrated_operations.mission.scenario_observation import ScenarioObservation
 from tests.web_live.test_physical_operations import journal
 from collections import deque
@@ -117,7 +117,7 @@ def test_overload_retains_unpublished_observations_with_original_times():
         f.pending.append((21.,{'sequence':2,'aircraft_id':'A','sent_time':1000.}))
         async def step(dt):f.sensor_elapsed+=dt
         f.step=step
-        with patch('user_application.apps.physical_uam.fleet.time.monotonic',return_value=20.),patch('user_application.apps.physical_uam.fleet.time.time',return_value=1020.):
+        with patch('server.physical_uam.fleet.time.monotonic',return_value=20.),patch('server.physical_uam.fleet.time.time',return_value=1020.):
             await f.tick()
         assert f.packets.read()['packets'][0]['sent_time']==999.
         assert f.packets.read()['packets'][0]['published_time']==1020.
@@ -185,12 +185,12 @@ def test_fleet_view_matches_shared_flight_details_without_per_aircraft_event_res
 
 
 def test_receiver_separates_source_work_from_post_publication_transport():
-    from user_application.apps.web_dashboard.physical_input import PhysicalInput
+    from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
     from tests.web_live.test_physical_uam import packet
     feed=PhysicalInput('http://source',lambda:True,lambda:False,{})
     p=packet(1000,1);p['published_time']=1000.4
     feed.records.register(p,1000.7,clock_offset_s=.1)
-    with patch('user_application.apps.web_dashboard.physical_input.time.time',return_value=1000.8):
+    with patch('server.web_dashboard.domains.uam.input.physical_input.time.time',return_value=1000.8):
         result=feed.detail('physical:UAM0001')
     assert result['latency_breakdown']==pytest.approx({'sender_age_s':.4,'transport_s':.2,'receiver_age_s':.1})
     assert result['transport_latency_s']==pytest.approx(.2)

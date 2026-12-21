@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from intelligence.training.drone_urban.campus_capture import RIG
 from data.python.aerodt.data.run_logger import RunLogger
-from user_application.apps.drone_urban_training.campus import capture_origin
+from server.drone_urban_training.campus import capture_origin
 
 
 PROBE = """async rig => {

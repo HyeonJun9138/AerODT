@@ -10,9 +10,9 @@ import time
 import httpx
 from fastapi.testclient import TestClient
 
-from communication.external.live_sources import NotModified
+from communication.external.satellite.celestrak_source import NotModified
 from data.ingestion.collection_guard import CollectionGuard
-from user_application.apps.web_dashboard.application import SourceBinding, create_app
+from server.web_dashboard.application import SourceBinding, create_app
 
 
 def settings(tmp_path, **extra):
@@ -103,7 +103,7 @@ def test_a_fixture_source_is_not_written_to_the_schedule(tmp_path):
 # -- CelesTrak's spacing in the running server (ADR 20261120_provider_request_guard)
 
 def celestrak_binding(calls, persist=False):
-    from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
+    from server.web_dashboard.fixture_source import SatelliteFixture
     elements = SatelliteFixture(count=2)
 
     async def fetch():
@@ -153,7 +153,7 @@ def test_a_saved_catalogue_stands_for_the_request_a_lost_schedule_forgot(tmp_pat
         "satellite": {"enabled": True, "follow_view": False}}}), encoding="utf-8")
     from data.ingestion.source_records import SourceRecords
     import asyncio
-    from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
+    from server.web_dashboard.fixture_source import SatelliteFixture
     payload = asyncio.run(SatelliteFixture(count=2).fetch())
     SourceRecords(tmp_path).register("celestrak", payload, time.time() - 600, format="celestrak_gp", persist=True)
     calls = []
@@ -261,9 +261,9 @@ def test_many_people_on_the_server_and_all_of_them_pressing_is_still_one_request
 def test_a_run_with_a_workspace_of_its_own_asks_celestrak_on_the_computers_one_schedule(tmp_path, monkeypatch):
     """A check server or a second dashboard keeps another workspace and is still the same address. It used to keep
     a schedule of its own as well, so it asked beside the server that was already asking."""
-    from user_application.apps.web_dashboard import application
-    from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
-    from user_application.apps.web_dashboard.library_settings import PROVIDER_SPACING
+    from server.web_dashboard import application
+    from server.web_dashboard.fixture_source import SatelliteFixture
+    from server.web_dashboard.library_settings import PROVIDER_SPACING
     asked = []
 
     class Provider:
@@ -317,7 +317,7 @@ def test_the_tests_themselves_never_ask_celestrak(tmp_path, monkeypatch):
     """The defaults turn the provider on. An app built without naming its sources, as several tests build it, sent a
     real request on every run whose saved copy was more than two hours old (conftest.py, AERODT_CELESTRAK)."""
     import os
-    from user_application.apps.web_dashboard import application
+    from server.web_dashboard import application
     assert os.environ.get("AERODT_CELESTRAK") == "off"
     built = []
     monkeypatch.setattr(application, "CelesTrakSource", lambda *args, **kwargs: built.append(1))
@@ -331,7 +331,7 @@ def test_a_process_that_did_not_get_the_slot_draws_from_what_the_other_one_downl
     drawing its older copy until it won a slot itself, which it might never do."""
     import asyncio
     from data.ingestion.source_records import SourceRecords
-    from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
+    from server.web_dashboard.fixture_source import SatelliteFixture
     satellites_on(tmp_path)
     schedule = CollectionGuard(tmp_path / "collection/guard.json", spacing={"celestrak": 7200})
     assert schedule.claim("celestrak", 7200), "the other process has the slot"

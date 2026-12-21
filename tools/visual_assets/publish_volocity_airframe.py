@@ -33,7 +33,7 @@ import volocity_airframe_geometry as G
 ASSET_ID = "volocity"
 CATEGORY = "aircraft/civilian"
 LIBRARY = B.AIRCRAFT.parents[2]
-SPEC = "data/workspace/logs/runs/20261214-volocity/volocity_spec.json"
+SPEC = "models/packages/vehicles/air/multirotor/volocity/volocity_spec.json"
 NOTE = ("Drawn by AeroDT at the published size of the 2019 design release (volocity_airframe_geometry.py, "
         "build_volocity_airframe.py): egg-shaped two-seat cabin of superellipse sections with a wrap-round tinted canopy, "
         "black upper shell and white lower body, a front-hinged door either side; rotor rim of an outer ring with twelve "

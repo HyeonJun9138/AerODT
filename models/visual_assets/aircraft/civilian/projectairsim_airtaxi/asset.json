@@ -5,7 +5,7 @@
     "url": "https://github.com/microsoft/ProjectAirSim",
     "revision": "097429f56fee32b0edfe508820bf2323ee7f2cb2",
     "original_file": "unreal/Blocks/Plugins/Drone/Content/AirTaxi/{AirTaxi_Fuselage,AirTaxi_Shroud,AirTaxi_Rotor}.uasset",
-    "note": "Assembled from the AeroDT model package digital_twin/model_library/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc and exported with Unreal 5.2.1-26001984+++UE5+Release-5.2 glTF exporter."
+    "note": "Assembled from the AeroDT model package models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc and exported with Unreal 5.2.1-26001984+++UE5+Release-5.2 glTF exporter."
   },
   "rights": {
     "label": "MIT",
@@ -43,7 +43,7 @@
   },
   "conversion": {
     "operation": "unreal_gltf_export",
-    "tool": "project_support/tools/visual_assets/export_unreal_vehicle_gltf.py",
+    "tool": "tools/visual_assets/export_unreal_vehicle_gltf.py",
     "note": "Unreal glTF exporter output, unmodified. Textures were written as JPEG quality 90 by the exporter; lossless PNG produced a 41 MB file. Geometry and part placement come from the model package and are not edited here."
   },
   "validation": {
@@ -86,7 +86,7 @@
     "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
   },
   "rotors": {
-    "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, digital_twin/model_library/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
+    "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
     "axis": "y",
     "turn_sign": "1 turns the way a right hand turns about +Y, which reads counter-clock-wise from above; -1 is clock-wise.",
     "nodes": [
@@ -112,7 +112,7 @@
       }
     ],
     "tilt": {
-      "note": "The four ducts tilt and their propellers go with them. Taken from the vehicle model package this was exported from, digital_twin/model_library/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc: four actuators of type 'tilt', each with child-link Shroud_* and target Prop_*_actuator, axis '0.0 -1.0 0.0' in the frame's coordinates, angle-min 0.0 to angle-max 1.57 rad. The asset's own measured axis mapping (model Y is glTF Z) puts that hinge on glTF Z, turning negatively.",
+      "note": "The four ducts tilt and their propellers go with them. Taken from the vehicle model package this was exported from, models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc: four actuators of type 'tilt', each with child-link Shroud_* and target Prop_*_actuator, axis '0.0 -1.0 0.0' in the frame's coordinates, angle-min 0.0 to angle-max 1.57 rad. The asset's own measured axis mapping (model Y is glTF Z) puts that hinge on glTF Z, turning negatively.",
       "axis": "z",
       "sign": -1,
       "frame": "parent",
@@ -145,7 +145,7 @@
     "distant_articulated": true,
     "exterior_lod": {
       "version": "airtaxi_exterior_20261217",
-      "tool": "project_support/tools/visual_assets/build_airtaxi_exterior_lod.cjs",
+      "tool": "tools/visual_assets/build_airtaxi_exterior_lod.cjs",
       "source": "flight_projectairsim_airtaxi_cabin_model.glb",
       "source_sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
       "primitives": 10,
@@ -163,7 +163,7 @@
     },
     "source_sha256": "f952934ade8037dd3df433159d531c829a8d5280ac0721ba1788ded6fbb4a1af",
     "rotors": {
-      "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, digital_twin/model_library/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
+      "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
       "axis": "y",
       "turn_sign": "1 turns the way a right hand turns about +Y, which reads counter-clock-wise from above; -1 is clock-wise.",
       "nodes": [
@@ -189,7 +189,7 @@
         }
       ],
       "tilt": {
-        "note": "The four ducts tilt and their propellers go with them. Taken from the vehicle model package this was exported from, digital_twin/model_library/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc: four actuators of type 'tilt', each with child-link Shroud_* and target Prop_*_actuator, axis '0.0 -1.0 0.0' in the frame's coordinates, angle-min 0.0 to angle-max 1.57 rad. The asset's own measured axis mapping (model Y is glTF Z) puts that hinge on glTF Z, turning negatively.",
+        "note": "The four ducts tilt and their propellers go with them. Taken from the vehicle model package this was exported from, models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc: four actuators of type 'tilt', each with child-link Shroud_* and target Prop_*_actuator, axis '0.0 -1.0 0.0' in the frame's coordinates, angle-min 0.0 to angle-max 1.57 rad. The asset's own measured axis mapping (model Y is glTF Z) puts that hinge on glTF Z, turning negatively.",
         "axis": "z",
         "sign": -1,
         "frame": "parent",
@@ -217,7 +217,7 @@
     "size_basis": "2인승(조종사 1 + 승객 2) 운항 크기: 기체 9.17 x 4.68 m(길이 x 폭, 로터 제외), 전체 길이 9.20 m, 높이 4.26 m, 전체 폭 10.86 m(로터 원판 포함). GLB 실측 최대 변 7.351877 m에 균일 배율 1.477261 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 형상이 아닌 표시용 모델이다. 탑승객은 키 1.65~1.85 m의 실물 크기로 앉는다; 카메라 거리에 따라 기체를 확대하지 않는다.",
     "cabin_people": {
       "version": "cabin_people_20261123",
-      "tool": "project_support/tools/visual_assets/cabin_people.py",
+      "tool": "tools/visual_assets/cabin_people.py",
       "seat_m": 0.44,
       "reach_m": 0.42,
       "passengers": {
@@ -240,7 +240,7 @@
     },
     "realistic_cabin": {
       "version": "realistic_cabins_20261123",
-      "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+      "tool": "tools/visual_assets/build_realistic_cabins.py",
       "source": "entry_cabin_model.glb",
       "source_sha256": "e09a8c7f381b4ea0da04d90139e893061c8ff62b7f5cf07312379906bccebdb0",
       "scale_of_kp2a": 1.5,
@@ -256,7 +256,7 @@
     },
     "cabin_refit": {
       "version": "fleet_cabins_20261214",
-      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "tool": "tools/visual_assets/refit_uam_cabins.py",
       "nodes_added": [],
       "source": "flight_projectairsim_airtaxi_cabin_model.glb",
       "source_sha256": "445622e15468c1477c4e852cb93c25f3772907e5b32d9df479e7c979cd63d7c1",
@@ -438,7 +438,7 @@
       },
       "ground_footprint": {
         "version": "aircraft_ground_footprint_20261123",
-        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "tool": "tools/visual_assets/aircraft_ground_footprint.py",
         "band_m": [
           0.05,
           2.0
@@ -682,12 +682,12 @@
     },
     "cockpit_module": {
       "version": "kp2a_cockpit_20261121",
-      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "tool": "tools/visual_assets/build_kp2a_cockpit.py",
       "scale_m_per_unit": 1.79546,
       "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
       "transplant": {
         "version": "realistic_cabins_20261123",
-        "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+        "tool": "tools/visual_assets/build_realistic_cabins.py",
         "scale": [
           1.66102,
           1.66102,

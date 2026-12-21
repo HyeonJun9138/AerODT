@@ -5,7 +5,7 @@
 
 import {NAMES,ORBITS,PLANES} from '../../verification/ui/odt/scenario/odt_scenario_data.js';
 
-// The same limits as digital_twin/simulation/sdc/configuration.py validate() and
+// The same limits as solutions/satellite/mission_simulation/configuration.py validate() and
 // orbit_design.py analyse(); the server is still the one that decides.
 export const MAX_SATELLITES=120;
 export const DEFAULT_HOURS=24;

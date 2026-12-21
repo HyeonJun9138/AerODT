@@ -7,9 +7,9 @@
 // eye/forward/up are in the GLB's scene coordinates, as asset.json's cockpit record gives them.
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {chromium}=require('../../environment/visual_assets/node_modules/playwright');
+const {chromium}=require('../../data/workspace/environment/visual_assets/node_modules/playwright');
 
-const root=path.resolve(__dirname,'../../..');
+const root=path.resolve(__dirname,'../..');
 const vendor=path.join(root,'data/workspace/environment/visual_assets/node_modules/three');
 
 async function render({eye,forward,up,views}){

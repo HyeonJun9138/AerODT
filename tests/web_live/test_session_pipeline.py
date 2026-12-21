@@ -73,7 +73,7 @@ def test_heartbeat_timing_says_where_each_heartbeat_went_and_starts_again(tmp_pa
 
 def test_the_dashboard_writes_one_timing_line_a_second_only_when_asked(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
 
     def heartbeat_lines(workspace, enabled):
         if enabled:

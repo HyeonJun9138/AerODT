@@ -34,7 +34,7 @@
   ],
   "must_not_import": [
     "communication.web",
-    "user_application.apps",
+    "server",
     "engine.simulation.scenario_engine"
   ],
   "status": "available"

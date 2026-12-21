@@ -30,7 +30,7 @@ def capture_origin(explicit):
         [
             str(runtime),
             "-m",
-            "user_application.apps.web_dashboard.launcher",
+            "server.web_dashboard.launcher",
             "--internal-api",
             "--host",
             "127.0.0.1",

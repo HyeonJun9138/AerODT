@@ -1,7 +1,8 @@
 import asyncio
 import httpx
 import pytest
-from communication.external.live_sources import CelesTrakSource, NotModified, OpenSkySource
+from communication.external.satellite.celestrak_source import CelesTrakSource, NotModified
+from communication.external.aircraft.opensky_source import OpenSkySource
 
 
 def client_factory(monkeypatch, handler):

@@ -5,9 +5,9 @@
 //   node render_cabin_sections.cjs --model <glb> --out <folder> [--box x0,x1,y0,y1,z0,z1] [--plan y] [--stations x,x,...]
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {chromium}=require('../../environment/visual_assets/node_modules/playwright');
+const {chromium}=require('../../data/workspace/environment/visual_assets/node_modules/playwright');
 
-const root=path.resolve(__dirname,'../../..');
+const root=path.resolve(__dirname,'../..');
 const vendor=path.join(root,'data/workspace/environment/visual_assets/node_modules/three');
 
 async function render({box,plan,stations,markers}){

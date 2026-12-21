@@ -8,7 +8,7 @@ import {extname, join, normalize, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 
-const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const require = createRequire(import.meta.url);
 const {chromium} = require(join(root, 'data/workspace/environment/visual_assets/node_modules/playwright'));
 const args = process.argv.slice(2);

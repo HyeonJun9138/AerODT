@@ -2,7 +2,7 @@
 from pathlib import Path
 from collections import Counter
 import csv,json,hashlib,os,subprocess,sys,zipfile
-ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
+ROOT=Path(__file__).resolve().parents[3];sys.path.insert(0,str(ROOT))
 from data.python.aerodt.data.run_logger import RunLogger
 OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
 def main():
@@ -31,8 +31,8 @@ def main():
     validation={'status':'passed','input_files_hash_verified':len(manifest['files']),'flight_outcomes_verified':1141,'raw_events':216510,'raw_tracks':s['trajectory']['rows'],'geometry_verified_facilities':10,'minimum_independently_reproduced_with_rounding':True,'operational_verdict':'unresolved stalls, proximity and energy limitations'}
     (OUT/'qa/integrity_validation.json').write_text(json.dumps(validation,ensure_ascii=False,indent=2),encoding='utf-8')
     logger=RunLogger(ROOT/'data/workspace','ulsan_report_validation',validation)
-    env=os.environ.copy();env['AERODT_UAM_PILOT_LIBRARY']=str(ROOT/'project_support/build/aerodt/windows-release/bin/vehicle_models/aerodt_uam_pilot_conventional1600.dll')
-    command=[sys.executable,'-m','pytest','project_support/tests/validation/test_final_arrival_authority_native.py','-q','-p','no:cacheprovider','--junitxml='+str(logger.run_dir/'native.xml')]
+    env=os.environ.copy();env['AERODT_UAM_PILOT_LIBRARY']=str(ROOT/'data/workspace/build/aerodt/windows-release/bin/vehicle_models/aerodt_uam_pilot_conventional1600.dll')
+    command=[sys.executable,'-m','pytest','tests/validation/test_final_arrival_authority_native.py','-q','-p','no:cacheprovider','--junitxml='+str(logger.run_dir/'native.xml')]
     p=subprocess.run(command,cwd=ROOT,env=env,capture_output=True,text=True,encoding='utf-8',errors='replace')
     (logger.run_dir/'native.txt').write_text(p.stdout+'\n'+p.stderr,encoding='utf-8')
     result={'command':command,'returncode':p.returncode,'run_id':logger.run_id,'purpose':'Separate current native authority smoke test, not a rerun or proof of the original 1141-flight operation.'}

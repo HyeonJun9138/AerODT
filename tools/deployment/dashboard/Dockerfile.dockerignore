@@ -5,8 +5,6 @@
 !LICENSE
 !foundation/**
 !communication/**
-!ai_pnp/**
-!digital_twin/**
 !engine/**
 !models/**
 !visualization/**
@@ -14,9 +12,6 @@
 !solutions/**
 !platform/modules/*.module.json
 !platform/server/**
-!user_application/apps/__init__.py
-!user_application/flight_lab/**
-!user_application/solutions/**
 !platform/web/**
 !configs/missions/**
 !configs/simulation/**

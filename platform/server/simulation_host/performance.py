@@ -14,7 +14,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import FileResponse, JSONResponse, Response
 
 from data.simulation.browser_performance import BrowserPerformance
-from user_application.apps.simulation_host.access_forms import PAGES, PRIVATE, WEB
+from server.simulation_host.access_forms import PAGES, PRIVATE, WEB
 
 REPORT = "/api/v1/host/performance"
 PROBE = "/view/frame_probe.js"

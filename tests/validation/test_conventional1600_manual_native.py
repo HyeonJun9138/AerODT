@@ -7,7 +7,7 @@ from communication.python.native_pilot import NativePilotLibrary
 import json
 
 ROOT=Path(__file__).resolve().parents[2]
-LIB=ROOT/'data/workspace/build/front_tilt/bin/Release/aerodt_uam_manual_conventional1600.dll'
+LIB=ROOT/'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_conventional1600.dll'
 
 
 def test_deployed_defaults_select_the_same_operational_package(monkeypatch):

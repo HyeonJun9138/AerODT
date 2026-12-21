@@ -1,7 +1,7 @@
 """Stop recognition must survive latency and isolated noisy observations."""
 from copy import deepcopy
 import math
-from engine.live_twin.uam_sensor_fusion import estimate
+from engine.live_twin.domains.uam.sensor_fusion import estimate
 from engine.simulation.physical_sensors import PhysicalSensors
 from tests.web_live.test_ground_sensor_stability import parked
 from tests.web_live.test_physical_uam import MODEL,record,packet,state

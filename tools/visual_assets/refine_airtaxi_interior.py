@@ -15,7 +15,7 @@ def refine():
     path=DIRECTORY/meta['flight_visual']['path'];d,b=read_glb(path)
     if any(n.get('name')=='Cabin_refinement_20260917' for n in d['nodes']):
         return {'status':'already_present'}
-    backup=ROOT/'project_support/cockpit_work/interior_20260917'
+    backup=ROOT/'data/workspace/cockpit_work/interior_20260917'
     backup.mkdir(parents=True,exist_ok=True)
     if not (backup/path.name).exists():
         shutil.copy2(path,backup/path.name);shutil.copy2(meta_path,backup/'asset.json')

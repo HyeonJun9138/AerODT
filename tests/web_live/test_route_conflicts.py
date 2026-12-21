@@ -3,7 +3,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.simulation_routes import create_route_router
+from communication.web.domains.uam.simulation_routes import create_route_router
 from models import route_conflicts as rc
 from models import route_network as rn
 
@@ -165,7 +165,7 @@ def test_the_conflict_check_answers_per_link_and_says_when_no_building_data_is_c
 
 def test_the_app_checks_a_link_against_the_v_world_cells_it_crosses(tmp_path, monkeypatch):
     import communication.external.vworld as vworld_module
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     asked = []
 
     class FakeVWorld:

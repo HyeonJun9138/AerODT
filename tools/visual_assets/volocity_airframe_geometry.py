@@ -1,7 +1,7 @@
 """Shapes of the Volocopter VoloCity display airframe, drawn at its published size (2026-12-14).
 
 No acquired model stands behind this one. Everything is procedural, laid out on the published dimensions of the 2019
-design release (data/workspace/logs/runs/20261214-volocity/volocity_spec.json: rotor rim 11.3 m across the rotors
+design release (models/packages/vehicles/air/multirotor/volocity/volocity_spec.json: rotor rim 11.3 m across the rotors
 and 9.3 m without them, 2.3 m rotors, 2.5 m high, eighteen fixed-pitch rotors, skids) and shaped after public
 pictures, which were looked at and not kept:
 

@@ -21,26 +21,13 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# External reference checkouts and original source assets are local-only.
-project_support/reference/
+# Keep retired roots visible to git status and the repository layout check.
 
 # Runtime client log emitted by the compatibility SDK
 projectairsim_client.log
 
 # Unreal hosts and imported content are not part of the Cesium/Web distribution.
 visualization/unreal/
-
-# Local handoff/evaluation workspaces and archives are reproducible evidence, not source.
-project_support/*_work/
-project_support/*_deployment/
-project_support/*_202609*/
-project_support/**/*_work/
-project_support/**/build/
-project_support/**/test_workspace/
-project_support/**/preview_workspace/
-project_support/**/*.zip
-project_support/**/*.tar
-project_support/**/*.tar.gz
 
 # A service key dropped at the root by hand belongs in the credential store, never in the repository.
 /key.txt
@@ -56,8 +43,6 @@ project_support/**/*.tar.gz
 /Temp/
 
 # Local production media, diagnostics and development journals
-/project_support/kada_intro_film/
-/project_support/thesis_gif/
 /data/development_log/
 /_diag_*.png
 /p.out

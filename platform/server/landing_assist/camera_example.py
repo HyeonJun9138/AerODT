@@ -23,7 +23,7 @@ from solutions.aam.flight_simulation.landing_assist.camera_targets import SPLITS
 
 
 ROOT = Path(__file__).resolve().parents[3]
-MODULE = "user_application.apps.landing_assist.camera_example"
+MODULE = "server.landing_assist.camera_example"
 TEST = "tests/integration/landing_camera/test_contracts.py"
 WEB_CHECK = "tests/integration/landing_camera/check_example_web.cjs"
 SWATCH = (245, 36, 62)

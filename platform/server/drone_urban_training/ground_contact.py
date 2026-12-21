@@ -18,7 +18,7 @@ from PIL import Image
 
 from intelligence.training.drone_urban.campus_capture import digest, verify_dataset
 from intelligence.training.drone_urban.ground_contact import calibrate, evaluate, prepare, retains_validation, select, train_class
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from .__main__ import ROOT, RunLogger, lock, write_json
 
 

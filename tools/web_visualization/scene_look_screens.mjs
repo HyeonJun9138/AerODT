@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const options={url:'http://127.0.0.1:18850/',output:path.join(root,'data/workspace/visualization_checks/scene_look_screens'),
   browser:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',provider:'',width:'1600',height:'900',settle:'7000'};
 for(let i=2;i<process.argv.length;i+=2){

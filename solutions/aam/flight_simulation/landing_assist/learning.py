@@ -38,7 +38,7 @@ from .episode import EpisodeModels
 
 ROOT = Path(__file__).resolve().parents[4]
 TRAINER = ROOT / "intelligence/prediction/uam/landing_assist/torch_training.py"
-APP = "user_application.apps.landing_assist"
+APP = "server.landing_assist"
 MAX_WORKERS = 12
 PROBE = "; ".join(("import importlib.util as u, sys", "u.find_spec('torch') or sys.exit(3)", "import torch",
                    "print(int(torch.cuda.is_available()))"))
@@ -72,7 +72,7 @@ def workers_for(count):
 
 def _environment():
     env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT), str(ROOT / "platform"), env.get("PYTHONPATH"))))
     env["PYTHONIOENCODING"] = "utf-8"
     # Each worker is one approach at a time: the numeric library's own threads would only fight each other.
     env.setdefault("OMP_NUM_THREADS", "2"); env.setdefault("OPENBLAS_NUM_THREADS", "2")

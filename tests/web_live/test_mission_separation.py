@@ -8,8 +8,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.plan_routes import create_plan_router
-from communication.web.run_routes import create_run_router
+from communication.web.domains.uam.plan_routes import create_plan_router
+from communication.web.domains.uam.run_routes import create_run_router
 from data.simulation.flight_plans import FlightPlans
 from data.simulation.flight_runs import FlightRuns
 from solutions.aam.integrated_operations.mission.flight_planning import FlightPlanning

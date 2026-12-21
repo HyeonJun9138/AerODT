@@ -3,8 +3,8 @@ import os
 import secrets
 import pytest
 from pathlib import Path
-from user_application.apps.web_dashboard import credentials
-from user_application.apps.web_dashboard.credentials import (credential_paths, configure_airspace, configure_cesium,
+from server.web_dashboard import credentials
+from server.web_dashboard.credentials import (credential_paths, configure_airspace, configure_cesium,
                                                              configure_datago, configure_opensky)
 
 

@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from urllib.parse import unquote
 
-from user_application.apps.web_dashboard.protected_file import read_protected, save_protected
+from server.web_dashboard.protected_file import read_protected, save_protected
 
 CREDENTIAL_DIRECTORY = 'AeroDT/credentials'
 

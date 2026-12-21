@@ -9,7 +9,7 @@
 // Older observations identify a ground movement by its gate and pad. Their
 // connecting taxiway runs come from the deck layout.
 import {MINUTE, observedStandState, reportedResourceStates, taxiRuns} from './vertiport_operations.js';
-import {describePilotDecision} from './pilot_decision.js';
+import {describePilotDecision} from '../../solutions/aam/integrated_operations/ui/operations/pilot_decision.js';
 
 // How far ahead a booking counts as "coming", matching the example view.
 export const SOON_MS = 5 * MINUTE;

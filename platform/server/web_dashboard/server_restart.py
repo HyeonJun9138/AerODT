@@ -8,7 +8,7 @@ import threading
 
 import psutil
 
-MODULE = 'user_application.apps.web_dashboard.launcher'
+MODULE = 'server.web_dashboard.launcher'
 
 
 def is_our_server(process, root, module=MODULE):
@@ -106,7 +106,7 @@ def request_shutdown(process, root):
 
 
 def restart_existing(root, port, host, timeout=25.0):
-    from user_application.apps.simulation_host.maintenance import MODULE as standby, _claim
+    from server.simulation_host.maintenance import MODULE as standby, _claim
 
     def dashboards():
         return [p for p in listeners(port, host) if not is_our_server(p, root, standby)]

@@ -15,7 +15,7 @@ from communication.web.live_presence import ScopedWires
 from communication.web.satellite_detail import GLOBAL_BUDGET, Focus, SatelliteDetail, is_global
 from communication.web.wire_snapshot import COMPACT_NUMBERS, COMPACT_TEXT, compact_value, encode_snapshot
 from engine.contracts.live import TwinEntity
-from user_application.apps.web_dashboard.application import SourceBinding, create_app
+from server.web_dashboard.application import SourceBinding, create_app
 
 GLOBE = {"lamin": -85.0, "lamax": 85.0, "lomin": -180.0, "lomax": 180.0}
 KOREA = {"lamin": 33.0, "lamax": 38.6, "lomin": 126.0, "lomax": 130.0}
@@ -161,7 +161,7 @@ def test_the_satellite_wire_is_rebuilt_once_a_second_not_once_a_tick():
 # -- in the running server ------------------------------------------------------
 
 def test_the_server_sends_the_satellite_audience_a_share_and_a_starting_page_nothing(tmp_path):
-    from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
+    from server.web_dashboard.fixture_source import SatelliteFixture
     settings_file = tmp_path / "settings/sources.json"
     settings_file.parent.mkdir(parents=True)
     settings_file.write_text(json.dumps({"schema_version": 1, "sources": {"satellite": {"follow_view": False}}}),

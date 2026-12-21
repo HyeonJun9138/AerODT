@@ -9,7 +9,7 @@ from build_uam_cabins import LAYOUTS as ALL_LAYOUTS,BUILT_ELSEWHERE,LIB,ROOT
 # the KP-2A is the current flight visual, not this chain's rig.
 LAYOUTS={k:v for k,v in ALL_LAYOUTS.items() if k != "x_57" and k not in BUILT_ELSEWHERE}
 VERSION='premium_cabin_20260917'
-BACKUP=ROOT/'project_support/cockpit_work/premium_20260917/originals'
+BACKUP=ROOT/'data/workspace/cockpit_work/premium_20260917/originals'
 
 
 def build(asset_id):

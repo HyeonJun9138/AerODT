@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from user_application.apps.web_dashboard.application import create_app
+from server.web_dashboard.application import create_app
 
 
 def terrain_payload(**changes):

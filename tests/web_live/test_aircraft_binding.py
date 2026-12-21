@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from engine.live_twin.model_setup import load_definitions, select_model
+from engine.live_twin.domains.aircraft.model_setup import load_definitions, select_model
 
 def test_real_aircraft_asset_is_selected_instead_of_placeholder():
     _, asset_id = select_model('aircraft', load_definitions())

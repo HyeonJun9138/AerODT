@@ -1,8 +1,8 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from communication.web.operations_routes import create_operations_router
-from user_application.apps.web_dashboard.operations_rehearsal import OperationsRehearsal, RehearsalError
+from communication.web.domains.uam.operations_routes import create_operations_router
+from server.web_dashboard.domains.uam.operations.operations_rehearsal import OperationsRehearsal, RehearsalError
 
 
 def setup_room():
@@ -95,7 +95,7 @@ def test_role_switch_retires_previous_session_and_room_has_capacity_limit():
 
 
 def test_app_mounts_rehearsal_without_starting_sources(tmp_path):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     app = create_app({'workspace_directory':str(tmp_path),'cache_directory':str(tmp_path)}, sources=[])
     client = TestClient(app)
     assert client.get('/api/operations/rehearsal').json()['scope'] == 'shared_rehearsal'
@@ -103,7 +103,7 @@ def test_app_mounts_rehearsal_without_starting_sources(tmp_path):
 
 def test_two_websocket_observers_receive_same_live_world_entities(tmp_path):
     import time
-    from user_application.apps.web_dashboard.application import create_app, SourceBinding
+    from server.web_dashboard.application import create_app, SourceBinding
     async def aircraft():
         return [dict(id='shared', name='Shared observation', latitude=37, longitude=127,
                      altitude_m=1000, speed_mps=0, track_deg=0, vertical_rate_mps=0, observed_at=time.time())]

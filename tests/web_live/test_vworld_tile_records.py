@@ -51,7 +51,7 @@ def test_byte_and_entry_limits_evict_only_owned_files(tmp_path):
 
 def test_arbitrary_key_cannot_escape_cache_directory(tmp_path):
     records = VWorldTileRecords(tmp_path / 'tiles')
-    key = '../../project_support/outside/https://example.test/x?secret=not-a-real-key'
+    key = '../../configs/outside/https://example.test/x?secret=not-a-real-key'
     records.put(key, b'data')
     path = records._path(key)
     assert path.parent == records.directory

@@ -171,7 +171,7 @@
 - `communication/web/domains/uam/analysis_routes.py`: GET 검증과 wire 응답만 담당.
 - `solutions/aam/integrated_operations/ui/analysis/operations_diagnostics.js`, `operations_plan_fit.js`: GUI 표시 및 근거 조회. 계산 결과를 브라우저에서 재해석하지 않음.
 
-이번 단계는 과거 기록 분석이므로 ai_pnp에 후보 플래너 골격을 만들지 않는다. 새로운 미래 후보 계획을 생성하는 후속 단계에서 그 경계를 연다. runtime, physics, PSU 및 스케줄러의 판단 코드는 변경하지 않는다.
+이번 단계는 과거 기록 분석이므로 intelligence/prediction에 후보 플래너 골격을 만들지 않는다. 새로운 미래 후보 계획을 생성하는 후속 단계에서 그 경계를 연다. runtime, physics, PSU 및 스케줄러의 판단 코드는 변경하지 않는다.
 
 ### API 초안
 

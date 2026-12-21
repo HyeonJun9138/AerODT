@@ -23,28 +23,24 @@ engine/live_twin/
   kinematics/       # UAM과 항공기가 같은 의미로 쓰는 ECEF 운동 계산
   composition/      # 여러 도메인의 읽기 전용 결과를 스냅샷으로 조립
 
-ai_pnp/
-  domains/uam/      # UAM feature·학습 궤적·위험 예측·카메라 탐지
-  uam_route_model.py # 배포 manifest가 경로·hash를 고정한 감사 구현
+intelligence/prediction/uam/  # UAM 특징·학습 궤적·위험 예측·카메라 탐지
 
-user_application/
-  uam_mission/      # UAM 임무 단계와 goal 생성
-  apps/
-    uam_*           # UAM 실행 프로그램
-    web_dashboard/
-      domains/uam/  # 물리 입력·운항·예측 프로세스 조립
-  web/domains/
-    uam/            # 조종석·운항·계획·예측·분석·음향 GUI
-    satellite/      # 현재 구현된 위성 workspace GUI
-  configs/web_dashboard/
-    platform.json
-    domains/uam.json
-    domains/satellite.json
+solutions/
+  aam/aircraft_design/            # 설계
+  aam/aircraft_analysis/          # 비행체 분석
+  aam/flight_simulation/          # 비행과 조종
+  aam/integrated_operations/      # 임무 단계, 운항과 교통관리
+  satellite/                      # 궤도 설계, 임무 시뮬레이션과 검증
+  cinema/                         # 촬영 및 내보내기
+platform/
+  server/web_dashboard/domains/   # 서버 기능 조립
+  web/                            # 공용 GUI, 언어, 작업 선택
+configs/web_dashboard/            # 배포 공용 및 분야별 설정
 ```
 
 `models`, `engine/runtime`, `data`는 책임 기준 구조를 유지한다. 기체 패키지는 이미 버전 가능한 모델 단위이고, runtime의 World가 현재 상태를 소유하며, data는 과거 기록을 소유한다. 이를 도메인별로 복제하지 않는다.
 
-`ai_pnp/uam_route_model.py`는 예외다. 배포된 학습 모델 manifest가 구현 경로와 SHA-256을 검증 계약으로 사용하므로, 경로 이동은 구조 정리가 아니라 모델 package 버전 변경이다. 현재는 도메인 진입점이 이 감사 구현을 참조하도록 두어 기존 검증 증거를 보존한다.
+UAM 경로 예측은 [추론 구현 검증 규칙](../adr/20261221_canonical_python_paths.md)을 따른다.
 
 ## 공유 여부 판단
 
@@ -57,9 +53,10 @@ user_application/
 
 조건을 만족하지 않으면 해당 도메인이 소유한다. 여러 도메인을 연결해야 하는 코드는 공유 알고리즘이 아니라 composition root로 분류한다.
 
-## 호환 경로
+## 가져오기 규칙
 
-이번 이동 전의 Python module 경로는 기존 개발자 코드와 시험을 위해 얇은 호환 진입점으로 유지한다. 새 production 코드는 호환 경로를 사용하지 않는다. 호환 진입점은 기능을 추가하는 장소가 아니며, 제거하려면 사용처 조사와 별도 마이그레이션 공지가 필요하다.
+실제 구현 모듈에서 직접 가져온다. 공용 폴더에 기존 이름을 위한 복사본이나 재수출 파일을 두지 않는다.
+서버와 납품본의 소스 루트는 [저장소 구조](layout.md)를 따른다.
 
 ## Satellite 확장 순서
 

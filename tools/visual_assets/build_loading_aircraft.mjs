@@ -7,7 +7,7 @@ import {join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from '../../data/workspace/environment/visual_assets/node_modules/playwright/index.mjs';
 
-const root=fileURLToPath(new URL('../../../',import.meta.url));
+const root=fileURLToPath(new URL('../../',import.meta.url));
 const python=process.env.PYTHON || (process.platform==='win32'
   ? join(root,'data/workspace/environment/web_venv/Scripts/python.exe') : 'python3');
 const ffmpeg=process.env.FFMPEG || 'ffmpeg';
@@ -23,7 +23,7 @@ import json
 from pathlib import Path
 from communication.python.drone_conventional_runtime import load_profiles as runway_profiles
 from communication.python.drone_runtime import load_profiles
-from user_application.drone_mission.catalog import read_catalog, read_runway_catalog
+from solutions.aam.flight_simulation.mission.catalog import read_catalog, read_runway_catalog
 assets = Path("models/visual_assets/aircraft/civilian")
 sites = Path("data/simulation/drone")
 models = read_catalog(sites / "gwangnaru_rotor.json", load_profiles(), assets)["models"]

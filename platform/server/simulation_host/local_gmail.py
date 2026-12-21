@@ -6,8 +6,8 @@ import tempfile
 
 from communication.web.simulation_host.mail import authenticated_smtp
 from data.simulation.storage_layout import operator_workspace
-from user_application.apps.simulation_host.access import email_address
-from user_application.apps.web_dashboard.protected_file import protect as _protect
+from server.simulation_host.access import email_address
+from server.web_dashboard.protected_file import protect as _protect
 
 
 def settings_path(root):

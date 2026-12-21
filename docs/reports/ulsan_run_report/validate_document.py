@@ -3,7 +3,7 @@ from pathlib import Path
 import json,hashlib,re,sys
 from docx import Document
 from pypdf import PdfReader
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261008_ulsan_run_report'
 
 def main():

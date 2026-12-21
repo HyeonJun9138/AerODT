@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from communication.python.vdt_kfds import available as kfds_available
 from models.vdt_configuration import materialize, resolve_setup
 from models.vdt_kp2 import PACKAGE, PROFILES, TRANSITION_MODES
-from user_application.apps.web_dashboard.domains.uam.vehicle_vdt import vehicle_vdt_router
+from server.web_dashboard.domains.uam.vehicle_vdt import vehicle_vdt_router
 from solutions.aam.aircraft_analysis.vehicle_twin.controller_tuning import ControllerStore, check_preset, preset_of, tuning_options
 from solutions.aam.aircraft_analysis.vehicle_twin.flight_profile import (
     DEFAULT_PLAN, PRESETS, check_plan, conversion_height, leg_lengths, plan_ranges, plan_tuning, profile_scenario)

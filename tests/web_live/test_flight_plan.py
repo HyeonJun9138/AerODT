@@ -5,7 +5,7 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
-from communication.web.plan_routes import create_plan_router
+from communication.web.domains.uam.plan_routes import create_plan_router
 from models import flight_plan as fp
 from models import uam_operating_profile
 from models.route_network import network as build_network
@@ -279,7 +279,7 @@ def test_aircraft_selection_binds_dynamics_and_preserves_route_geometry(identifi
 def test_unknown_visual_is_refused_and_old_requests_default_to_airtaxi():
     assert plan()['aircraft']['asset_id'] == 'projectairsim_airtaxi'
     with pytest.raises(ValueError, match='visual_asset_id'):
-        plan(visual_asset_id='../../project_support/outside')
+        plan(visual_asset_id='../../configs/outside')
     # Every offered shape must be one the library actually publishes, or the
     # picker names a model the map cannot load.
     import json as _json

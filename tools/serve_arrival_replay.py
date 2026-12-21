@@ -8,8 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "platform")]
 
 from tools.replay_arrival_authority import (
     _read_inputs, advance_audited, make_engine, reconstruct_snapshot)
@@ -17,7 +16,7 @@ from tools.replay_arrival_authority import (
 
 def build_isolated_app(snapshot_path: Path, *, until_s: float, workers: int = 4):
     from fastapi.responses import JSONResponse, Response
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     from solutions.aam.integrated_operations.mission.scenario_session import PAUSED
 
     snapshot_path = snapshot_path.resolve(strict=True)

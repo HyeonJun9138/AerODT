@@ -985,7 +985,7 @@ export class DroneStreetScene {
     this.followAircraft(pose);this.draw();
   }
   // The aircraft's own forecast: {time_s, interval_s, altitude_m, points: [[north_m, east_m, altitude_m, heading_deg]]}
-  // from the flight (user_application/drone_mission/flight_forecast.py: the airframe's response model flown ahead
+  // from the flight (solutions/aam/flight_simulation/mission/flight_forecast.py: the airframe's response model flown ahead
   // under the command in hand, in the wind), or null where the flight makes none.
   setForecast(forecast){this.forecast=forecast?.points?.length?forecast:null;}
   // Where the aircraft is going: its own forecast where there is a fresh one, else its motion carried on.

@@ -4,7 +4,7 @@
     "provider": "aerodt",
     "url": "",
     "original_file": null,
-    "note": "project_support/tools/visual_assets/build_civilian_airframes.py"
+    "note": "tools/visual_assets/build_civilian_airframes.py"
   },
   "rights": {
     "label": "AeroDT own work",
@@ -145,7 +145,7 @@
   },
   "conversion": {
     "operation": "procedural_build",
-    "tool": "project_support/tools/visual_assets/build_civilian_airframes.py",
+    "tool": "tools/visual_assets/build_civilian_airframes.py",
     "note": "Original airframe, articulated propulsion and civil livery."
   },
   "schema_version": 1,

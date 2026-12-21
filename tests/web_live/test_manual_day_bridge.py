@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.manual_routes import _scenario_plan, _share, create_manual_router
+from communication.web.domains.uam.manual_routes import _scenario_plan, _share, create_manual_router
 
 
 ASSIGNMENT = {"aircraft_id": "A1", "asset_id": "asset-x", "stand": "G1",

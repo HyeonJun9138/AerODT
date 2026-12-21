@@ -7,8 +7,8 @@ import json
 import sys
 import time
 
-ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
-from project_support.vertiport_capacity_study.capacity_model import Config, ReservationStudy, write_csv, self_check, LAYOUTS
+ROOT=Path(__file__).resolve().parents[3];sys.path.insert(0,str(ROOT))
+from docs.reports.vertiport_capacity_study.capacity_model import Config, ReservationStudy, write_csv, self_check, LAYOUTS
 from data.python.aerodt.data.run_logger import RunLogger
 OUT=ROOT/'data/workspace/documents/20261007_uam_traffic_evaluation'
 
@@ -39,7 +39,7 @@ def main():
     logger=RunLogger(ROOT/'data/workspace','uam_traffic_reservation_study',
         {'unique_runs':len(seen),'seeds':list(range(2001,2021)),
          'model':'P0 continuous-time paired-visit resource reservation, no aircraft dynamics',
-         'source':'project_support/vertiport_capacity_study/capacity_model.py'})
+         'source':'docs/reports/vertiport_capacity_study/capacity_model.py'})
     started=time.perf_counter(); rows=[]
     write_csv(out/'groups.csv',groups)
     (out/'validation.json').write_text(json.dumps(self_check(),ensure_ascii=False,indent=2),encoding='utf-8')

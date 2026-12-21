@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from data.simulation.vertiport_records import VertiportRecords
 from models.vertiport_layout import (DEFAULT_GROUP, GROUP_MAX_LENGTH,
                                                          describe_options, validate_definition)
-from user_application.apps.web_dashboard.application import create_app
+from server.web_dashboard.application import create_app
 
 
 def definition(**changes):

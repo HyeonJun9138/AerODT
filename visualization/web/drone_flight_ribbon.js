@@ -147,7 +147,7 @@ export class FlightRibbon extends T.Group {
     this.uniforms.pip.value.setHex(colours.pip);
     this.uniforms.shade.value=colours.shade;
   }
-  // The path the aircraft's own forecast gives (user_application/drone_mission/flight_forecast.py: its response
+  // The path the aircraft's own forecast gives (solutions/aam/flight_simulation/mission/flight_forecast.py: its response
   // model flown ahead under the command in hand, in the wind): `points` are [east, up, south] in metres from
   // `origin`, the first at the aircraft itself, `seconds` the time of each. The path is a smooth curve through
   // them with a bead at every whole second. `hazard`: the forecast ends where the aircraft would strike a building;

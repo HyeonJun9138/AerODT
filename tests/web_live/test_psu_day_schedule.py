@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from communication.web.domains.uam.operating_context_routes import create_operating_context_router
 from data.simulation.operations_records import OperationsHistory
-from user_application.apps.web_dashboard.operating_context import OperatingContext
+from server.web_dashboard.operating_context import OperatingContext
 
 
 def test_schedule_route_reads_only_the_selected_vertiport():

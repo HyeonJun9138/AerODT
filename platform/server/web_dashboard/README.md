@@ -24,7 +24,7 @@
 - 평소와 같은 실행: `python main.py`
 - 기존 서버를 그대로 열기: `python main.py --reuse`
 - 다른 포트: `python main.py --port 8767`
-- 모듈 직접 실행 시 재시작: `python -m user_application.apps.web_dashboard.launcher --restart`
+- 모듈 직접 실행 시 재시작: `python main.py -m server.web_dashboard.launcher --restart`
 
 프로세스 식별에 `psutil`을 사용하므로 환경을 새로 만들 때 아래 requirements를 설치한다.
 브라우저를 닫는 것만으로 서버가 종료되지는 않는다. 재시작 후 비행 변경을 보려면
@@ -46,7 +46,7 @@
 Windows 개발 PC에서 Gmail을 연결할 때는 저장소 루트에서 다음 명령으로 설정 창을 연다.
 
 ```powershell
-data\workspace\environment\web_venv\Scripts\python.exe -m user_application.apps.simulation_host.gmail_setup
+data\workspace\environment\web_venv\Scripts\python.exe main.py -m server.simulation_host.gmail_setup
 ```
 
 발송용 주소와 Google 앱 비밀번호를 입력하고 **연결 확인 후 저장**을 누른다.
@@ -104,7 +104,7 @@ PC나 휴대폰에서 마우스·키보드·터치로 조작한다. 개발용 �
 
 저장소 루트에서 빈 전용 시험 서버를 준비한다. 두 시험 모두 실제 비행 기록과 세션을 생성한다.
 운용 중인 서버에서는 실행하지 않는다. 두 시험 사이에는 시험 서버를 다시 시작해서 슬롯을 비운다.
-시험용으로만 `python -m user_application.apps.web_dashboard.launcher --internal-api --no-browser --port 18916`을 사용한다. 아래 예시는 로컬 시험 포트 18916을 사용하며 `$serverPid`는 수신 중인 서버 프로세스 번호다.
+시험용으로만 `python main.py -m server.web_dashboard.launcher --internal-api --no-browser --port 18916`을 사용한다. 아래 예시는 로컬 시험 포트 18916을 사용하며 `$serverPid`는 수신 중인 서버 프로세스 번호다.
 
 ```powershell
 $serverPid = (Get-NetTCPConnection -LocalPort 18916 -State Listen).OwningProcess
@@ -133,7 +133,7 @@ python -m venv data/workspace/environment/web_venv
 & platform/server/web_dashboard/start.ps1
 ```
 
-`start.ps1`과 `python -m user_application.apps.web_dashboard`도 일반 실행과 같은
+`start.ps1`과 `python main.py -m server.web_dashboard`도 일반 실행과 같은
 `network_access.json`을 읽는다. 지정한 포트가 일치할 때만 추가 주소를 연다.
 기본 포트는 8766이며 PowerShell에서는 `-Port`, 모듈 실행에서는 `--port`로 지정한다.
 모듈 실행에도 `--local-only`와 `--network-address`를 사용할 수 있다.
@@ -147,13 +147,13 @@ python -m venv data/workspace/environment/web_venv
 로컬 OpenSky 인증 파일을 준비했다면 `start.ps1 -OpenSky` 또는 다음 명령으로 실제 항공기 수집을 켠다.
 
 ```powershell
-& data/workspace/environment/web_venv/Scripts/python.exe -m user_application.apps.web_dashboard --opensky
+& data/workspace/environment/web_venv/Scripts/python.exe main.py -m server.web_dashboard --opensky
 ```
 
 인증정보는 완전한 환경변수 쌍이 있으면 우선 사용하며, 없으면 `%LOCALAPPDATA%/AeroDT/credentials/opensky.json`의 `clientId`, `clientSecret`을 읽는다. 파일을 저장소에 복사하지 않는다. 일반 실행은 이 파일을 자동으로 읽거나 항공기 수집을 켜지 않는다. `--opensky`는 실제 공급자에 요청하므로 이용 권한과 할당량을 확인해야 한다.
 
 ```powershell
-& data/workspace/environment/web_venv/Scripts/python.exe -m user_application.apps.web_dashboard --fixture-aircraft --fixture-satellites
+& data/workspace/environment/web_venv/Scripts/python.exe main.py -m server.web_dashboard --fixture-aircraft --fixture-satellites
 ```
 
 시험 모드에는 가상 항공기 3개와 가상 위성 24개가 동일한 Data → Live 경로로 들어간다. FIXTURE / NOT LIVE가 표시된다. 실제 데이터 연동의 완료 증거가 아니다. 성능 시험은 추가로 --fixture-satellite-count 16000을 사용한다(상한 20000).
@@ -163,7 +163,7 @@ python -m venv data/workspace/environment/web_venv
 외부 위성 요청 없이 저장 GP를 표시하면서 항공기만 수집하려면:
 
 ```powershell
-& data/workspace/environment/web_venv/Scripts/python.exe -m user_application.apps.web_dashboard --opensky --saved-satellites data/workspace/live_ingestion/imports/sdc_active_20260907.json.gz
+& data/workspace/environment/web_venv/Scripts/python.exe main.py -m server.web_dashboard --opensky --saved-satellites data/workspace/live_ingestion/imports/sdc_active_20260907.json.gz
 ```
 
 저장 GP는 Data에서 원래 수집 시각을 유지해 읽고 `cached` 출처로 Live Twin에 전달한다. 이 옵션은 CelesTrak 네트워크 수집을 끈다. 위성의 움직임은 저장 궤도의 SGP4 계산이며 실시간 수신이 아니다. 예시 파일은 로컬 생성물로 저장소에 포함하지 않는다.
@@ -664,7 +664,7 @@ node --test tests/web_live/browser/*.test.mjs
 로컬 Cesium 인증정보를 준비했다면 기존 실행 명령에 `--buildings`를 추가한다.
 
 ```powershell
-& data/workspace/environment/web_venv/Scripts/python.exe -m user_application.apps.web_dashboard --opensky --buildings --saved-satellites data/workspace/live_ingestion/imports/sdc_active_20260907.json.gz
+& data/workspace/environment/web_venv/Scripts/python.exe main.py -m server.web_dashboard --opensky --buildings --saved-satellites data/workspace/live_ingestion/imports/sdc_active_20260907.json.gz
 ```
 
 - 인증은 `AERODT_CESIUM_ION_TOKEN` 환경변수 또는 저장소 밖 `%LOCALAPPDATA%/AeroDT/credentials/cesium.json`의 `accessToken`을 사용한다. 계정 토큰은 서버에만 보관한다. 키 점검과 복구는 아래 `인증 키 관리`를 따른다.

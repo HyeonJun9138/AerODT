@@ -55,7 +55,7 @@ flowchart TB
 운영 화면의 폐쇄·재개 명령 연결과 역할별 전체 허가 API는 아래 설계를 기준으로
 후속 구현한다.
 현재 `solutions/aam/integrated_operations/mission`이 계획 및 임무 의도를 맡는다는 기존 경계도 유지한다.
-향후 예측 플래너를 추가하면 ai_pnp가 후보 계획을 만들고 같은 Flight Plan 계약으로 제출하면 된다.
+향후 예측 플래너를 추가하면 intelligence/prediction가 후보 계획을 만들고 같은 Flight Plan 계약으로 제출하면 된다.
 
 ## 2. 이번에 실제로 분리한 코드
 
@@ -66,7 +66,7 @@ flowchart TB
 | FlightExecution | solutions/aam/integrated_operations/mission/flight_execution.py | 저장 계획 선택, 엔진 실행, 결과 기록 | 항로 재생성, 관제 권한 판단 |
 | RoutePilot | solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/integrated_operations/mission/route_pilot.hpp | 자기 관측에서 다음 waypoint 및 typed goal 계산 | 물리 적분, 자원 배정, 타 기체 직접 조작 |
 | native runner | platform/server/uam_flight_runner/main.cpp | 입력 파싱, Pilot 목표 적용, Runtime tick, 출력 | 경로 추종 판단 |
-| PlanPanel | platform/web/plan_panel.js | 계획 검토, 실행 요청, 기록 재생 | 기체 제어, 실제 탑승 완료 판정 |
+| PlanPanel | solutions/aam/integrated_operations/ui/planning/plan_panel.js | 계획 검토, 실행 요청, 기록 재생 | 기체 제어, 실제 탑승 완료 판정 |
 | FlightControlBar | platform/web/flight_control_bar.js | 하단 계기판, 가로 운항 흐름, 재생 조작의 표시와 콜백 | 재생 시계 소유, 물리 계산, 조종사 명령 |
 
 순서는 `계획 저장·검토 → 저장된 계획 실행 → 실행 기록 재생`이다.
@@ -104,7 +104,7 @@ native 계산으로 달라진 비행시간은 실행의 `plan.json`에 보관한
 
 ### 버티포트 운영 화면의 현재 구현
 
-`platform/web/vertiport_panel.js`는 저장 설계와 기존 광역 기상을 읽고,
+`solutions/aam/integrated_operations/ui/operations/vertiport_panel.js`는 저장 설계와 기존 광역 기상을 읽고,
 현재 시각 기준의 명시적 운영 연습 일정 및 로컬 PSU 보고 초안을 표시한다.
 하단 패널에서 자원 선택과 연습 폐쇄/재개를 할 수 있지만 Runtime 자원 변경 API나
 실제 PSU 수신자가 생긴 것은 아니다. 시설별 연습 상태는 새로고침하면 초기화된다.

@@ -137,9 +137,9 @@ def report(tally):
 
 
 def answer_flight(trace, tiles, model, out, parking=None, observer=None, limit=None, high_vehicles=False):
-    from user_application.apps.web_dashboard.domains.wide_camera_process import _load_optical_runtime
+    from server.web_dashboard.domains.wide_camera_process import _load_optical_runtime
     _load_optical_runtime()
-    from user_application.apps.web_dashboard.domains.camera_instances import WideTrafficDetector
+    from server.web_dashboard.domains.camera_instances import WideTrafficDetector
 
     # With high_vehicles the flight is answered by the model's high-altitude graph, as the server does from its
     # registered `minimum_height_m` up.

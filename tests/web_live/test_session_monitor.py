@@ -10,9 +10,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from data.simulation.browser_performance import BrowserPerformance
-from user_application.apps.simulation_host.desktop import local_portal
-from user_application.apps.simulation_host.release import BASE
-from user_application.apps.simulation_host.provision import new_credentials, password_digest
+from server.simulation_host.desktop import local_portal
+from server.simulation_host.release import BASE
+from server.simulation_host.provision import new_credentials, password_digest
 
 HERE = "http://127.0.0.1:8766"
 REMOTE = "http://192.0.2.11:8766"
@@ -61,7 +61,7 @@ def test_local_master_bootstrap_is_first_only_and_never_promotes_a_member(portal
 
 
 def test_provider_keys_are_master_only_and_never_returned(portal, tmp_path, monkeypatch):
-    from user_application.apps.web_dashboard import credentials
+    from server.web_dashboard import credentials
     directory = tmp_path / "credentials"
     monkeypatch.setattr(credentials, "LOCAL_CREDENTIAL_DIRECTORY", directory)
     for name in credentials.PROVIDERS.values():

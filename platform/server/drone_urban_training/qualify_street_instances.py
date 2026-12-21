@@ -6,8 +6,8 @@ import json
 import numpy as np
 
 from intelligence.training.drone_urban.campus_capture import CLASSES
-from user_application.apps.web_dashboard.domains.camera_instances import MODEL_SHA256
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.camera_instances import MODEL_SHA256
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from .__main__ import ROOT, RunLogger, lock, write_json
 
 

@@ -30,11 +30,16 @@ def test_stop_persists_passenger_plan_and_observed_actuals(tmp_path):
 
 def test_full_application_mounts_analysis_routes_without_starting_a_day(tmp_path):
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     app=create_app({'workspace_directory':str(tmp_path),'cache_directory':str(tmp_path),'tick_seconds':1},sources=[])
     with TestClient(app) as client:
         assert client.get('/api/simulation/analysis').json()['available'] is False
         assert client.get('/api/simulation/analysis/records').json()['records']==[]
         assert app.state.scenario_session.state=='idle'
-        assert client.get('/static/operations_analysis.js').status_code==200
+        path = '/solutions/aam/integrated_operations/ui/analysis/operations_analysis.js'
+        assert client.get(path).status_code == 200
+        for prefix in ('/static/', '/platform/web/'):
+            former = client.get(prefix + 'operations_analysis.js?v=7', follow_redirects=False)
+            assert former.status_code == 307 and former.headers['location'] == path + '?v=7'
+            assert client.get(prefix + 'analysis.py').status_code == 404
         assert 'mode-analysis' in client.get('/').text

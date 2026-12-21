@@ -8,7 +8,7 @@ import asyncio
 import json
 import pytest
 from communication.twinning_tcp import MAX_LINKS
-from user_application.apps.web_dashboard.twinning_test import TwinningTestSession
+from server.web_dashboard.twinning_test import TwinningTestSession
 
 CATALOG = {'assets': [{'asset_id': 'kp2a', 'kind': 'aircraft', 'uri': '/visual-assets/a/model.glb'}]}
 

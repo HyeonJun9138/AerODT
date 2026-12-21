@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.operating_profile_routes import create_operating_profile_router
+from communication.web.domains.uam.operating_profile_routes import create_operating_profile_router
 from data.settings.operating_profile_settings import OperatingProfileSettings
 from models import uam_operating_profile as profile
 

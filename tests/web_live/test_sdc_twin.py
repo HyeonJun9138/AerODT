@@ -19,7 +19,7 @@ from solutions.satellite.mission_simulation import verification
 from solutions.satellite.mission_simulation.configuration import ISDC_CLUSTER, default_configuration, target_address, validate
 from solutions.satellite.mission_simulation.standin_functions import decide
 from solutions.satellite.orbit_design.analysis import _Opportunity, _reachable, analyse
-from user_application.apps.web_dashboard.sdc_session import SdcSession
+from server.web_dashboard.sdc_session import SdcSession
 
 ROOT = Path(__file__).resolve().parents[2]
 KIT = ROOT / 'solutions/satellite/verification/ui/sdc/kit'
@@ -45,11 +45,11 @@ def reference_target():
 
 
 # ---- geometry
-def test_orbit_design_imports_share_one_analysis_module():
-    from digital_twin.simulation.sdc import orbit_design
+def test_orbit_design_runs_the_solution_implementation():
     from solutions.satellite.orbit_design import analysis
 
-    assert orbit_design is analysis
+    assert analysis.analyse is analyse
+    assert Path(analysis.__file__).resolve() == ROOT / "solutions/satellite/orbit_design/analysis.py"
 
 
 def test_a_circular_orbit_keeps_its_height_and_comes_round_in_its_period():

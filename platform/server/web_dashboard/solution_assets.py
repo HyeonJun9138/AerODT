@@ -16,6 +16,7 @@ class AssetRoute:
     previous: str
     current: str
     file: bool
+    previous_entries: tuple[str, ...] = ()
 
     def suffix(self, path, prefix):
         if self.file:
@@ -45,28 +46,40 @@ class LegacySolutionAssets:
     def __init__(self, files, routes):
         self.files = files
         self.routes = routes
+        # Exact historical URL names only. Never search or expose other files.
+        self.entries = {
+            "/static/" + name.rsplit("/", 1)[-1]: route.current + "/" + name
+            for route in routes for name in route.previous_entries
+        }
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):
             path = "/static/" + self.files.get_path(scope).replace("\\", "/")
-            if path.startswith(("/static/domains/", "/static/library/")):
+            destination = self.entries.get(path)
+            if not destination and path.startswith(("/static/domains/", "/static/library/")):
                 for route in self.routes:
                     suffix = route.suffix(path, route.previous)
                     if suffix is not None:
-                        address = quote(route.current + suffix, safe="/")
-                        query = scope["query_string"]
-                        if query:
-                            address += "?" + query.decode("ascii")
-                        response = RedirectResponse(address, headers={"Cache-Control": "no-cache"})
-                        await response(scope, receive, send)
-                        return
+                        destination = route.current + suffix
+                        break
+            if destination:
+                address = quote(destination, safe="/")
+                query = scope["query_string"]
+                if query:
+                    address += "?" + query.decode("ascii")
+                response = RedirectResponse(address, headers={"Cache-Control": "no-cache"})
+                await response(scope, receive, send)
+                return
         await self.files(scope, receive, send)
 
 
 def mount_solution_assets(app, root, cache_bytes):
     web = root / "platform/web"
     raw_routes = json.loads((web / "solution_asset_paths.json").read_text(encoding="utf-8"))
-    routes = [AssetRoute(**route) for route in raw_routes]
+    routes = [
+        AssetRoute(route["previous"], route["current"], route["file"], tuple(route.get("previous_entries", ())))
+        for route in raw_routes
+    ]
     # Only solution UI and the named Cinema export module are public. This
     # excludes profiles, Python models and private server data.
     directories = {route.current[1:]: root / route.current[1:] for route in routes if not route.file}
@@ -76,5 +89,5 @@ def mount_solution_assets(app, root, cache_bytes):
     app.mount("/static", LegacySolutionAssets(web_files, routes), name="static")
     # CSS assets and worker imports use filesystem-relative paths. Main-realm
     # imports are normalized to /static by the dashboard import map.
-    app.mount("/platform/web", web_files, name="web_resources")
+    app.mount("/platform/web", LegacySolutionAssets(web_files, routes), name="web_resources")
     app.mount("/solutions", SolutionAssets(web_files, routes), name="solution_resources")

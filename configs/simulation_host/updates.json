@@ -558,5 +558,13 @@
       "AAM Pilot Training now lets you adjust wind direction, speed and gusts before and during flight.",
       "Added granite paving to the Garden of Gratitude in Gwanghwamun Square, aligned the nearby paths and reduced flicker."
     ]
+  },
+  {
+    "ko": [
+      "새로 설치한 환경과 서버 재시작 후에도 같은 구성으로 비행 시험, 위성 설계, 경로 예측을 실행하도록 정리했습니다."
+    ],
+    "en": [
+      "Flight tests, satellite design and route prediction now use the same components on fresh installations and after server restarts."
+    ]
   }
 ]

@@ -15,7 +15,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
-from user_application.apps.web_dashboard.visual_fix_process import (
+from server.web_dashboard.visual_fix_process import (
     VisualFixBusy, VisualFixProcess, VisualFixUnavailable, add_visual_fix_routes)
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {parseArgs} = require('node:util');
-const {chromium} = require('../../environment/visual_assets/node_modules/playwright');
+const {chromium} = require('../../data/workspace/environment/visual_assets/node_modules/playwright');
 
-const root = path.resolve(__dirname, '../../..');
+const root = path.resolve(__dirname, '../..');
 const {positionals:[base='http://127.0.0.1:8920', destination='data/workspace/visual_assets/kp2a/qa'], values} = parseArgs({
   allowPositionals:true, options:{baseline:{type:'string'},candidate:{type:'string'},'cabin-only':{type:'boolean'}},
 });

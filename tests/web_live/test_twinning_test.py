@@ -69,8 +69,8 @@ def test_tcp_fragmented_combined_invalid_and_shutdown():
 def test_http_controls_are_off_by_default_and_validate_before_binding():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.twinning_test import TwinningTestSession
-    from communication.web.twinning_test_routes import create_twinning_test_router
+    from server.web_dashboard.twinning_test import TwinningTestSession
+    from communication.web.domains.uam.twinning_test_routes import create_twinning_test_router
     session = TwinningTestSession(lambda: {'assets': [{'asset_id': 'plane', 'kind': 'aircraft', 'uri': '/visual-assets/a.glb'}]})
     app = FastAPI()
     app.include_router(create_twinning_test_router(session))
@@ -85,7 +85,7 @@ def test_http_controls_are_off_by_default_and_validate_before_binding():
 
 
 def test_stop_arriving_before_start_cancels_that_operation():
-    from user_application.apps.web_dashboard.twinning_test import TwinningTestSession
+    from server.web_dashboard.twinning_test import TwinningTestSession
     async def run():
         session = TwinningTestSession(lambda: {'assets': [{'asset_id': 'plane', 'kind': 'aircraft', 'uri': '/visual-assets/a.glb'}]})
         await session.stop('abandoned-start')
@@ -119,7 +119,7 @@ def test_full_app_test_pose_does_not_enter_live_world_and_shutdown_closes_tcp(tm
     import socket
     import time
     from fastapi.testclient import TestClient
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     app = create_app({'workspace_directory': str(tmp_path), 'cache_directory': str(tmp_path)}, sources=[])
     with socket.socket() as reservation:
         reservation.bind(('127.0.0.1', 0))

@@ -4,7 +4,7 @@ import hashlib
 import json
 from zipfile import ZipFile, ZIP_DEFLATED
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'data/workspace/documents/20261007_vertiport_capacity'
 SOURCE = Path(__file__).resolve().parent
 QA = OUT / 'qa'

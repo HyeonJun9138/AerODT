@@ -13,9 +13,13 @@ from pathlib import Path
 import uvicorn
 from fastapi.responses import FileResponse
 
-from user_application.apps.web_dashboard.application import SourceBinding, create_app
-from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
-from user_application.apps.web_dashboard.launcher import prepare_config
+import sys
+_ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(_ROOT), str(_ROOT / "platform")]
+
+from server.web_dashboard.application import SourceBinding, create_app
+from server.web_dashboard.fixture_source import SatelliteFixture
+from server.web_dashboard.launcher import prepare_config
 
 
 def main(argv=None):

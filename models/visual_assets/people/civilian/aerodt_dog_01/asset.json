@@ -11,7 +11,7 @@
   "source": {
     "provider": "AeroDT",
     "url": "https://github.com/",
-    "original_file": "project_support/tools/visual_assets/build_dog.py",
+    "original_file": "tools/visual_assets/build_dog.py",
     "version": "aerodt_dog_20261123_r1"
   },
   "rights": {
@@ -33,7 +33,7 @@
   },
   "conversion": {
     "operation": "generated",
-    "note": "Built by project_support/tools/visual_assets/build_dog.py (aerodt_dog_20261123_r1)."
+    "note": "Built by tools/visual_assets/build_dog.py (aerodt_dog_20261123_r1)."
   },
   "validation": {
     "container": "passed",

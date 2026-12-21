@@ -19,7 +19,7 @@
 재생성은 `tools/web_visualization/build_city_boundaries.py`에 원본
 GeoJSON 경로와 출력 JSON 경로를 넘긴다. 빌드 도구만 Shapely 2.1.2가 필요하며,
 운영 서버나 브라우저에는 추가 의존성이 없다. 원본 34MB 자료와 빌드 환경은
-`project_support/*_work` 같은 Git 제외 경로에 둔다. 원본 URL과 변환 조건은
+`data/workspace` 같은 Git 제외 경로에 둔다. 원본 URL과 변환 조건은
 생성 파일의 `source`에도 기록되어 있다. 버전을 바꿀 때 파일명과 출처·해시,
 생성 도구의 검증 상수 및 브라우저 참조를 함께 갱신한다.
 

@@ -18,8 +18,8 @@ from intelligence.training.drone_urban.campus_capture import CLASSES, level_vect
 from intelligence.training.drone_urban.street_range_geometry import body_rays
 from data.python.aerodt.data.run_logger import RunLogger
 from engine.simulation.campus_street_traffic import CampusStreetTraffic
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
-from user_application.apps.web_dashboard.domains.camera_instances import MODEL_SHA256,optical_session
+from server.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.camera_instances import MODEL_SHA256,optical_session
 from solutions.aam.flight_simulation.mission.campus_observation import campus_courses
 from .__main__ import ROOT, write_json
 

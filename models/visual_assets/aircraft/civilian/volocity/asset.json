@@ -35,8 +35,8 @@
   },
   "conversion": {
     "operation": "procedural",
-    "tool": "project_support/tools/visual_assets/build_volocity_airframe.py",
-    "geometry": "project_support/tools/visual_assets/volocity_airframe_geometry.py",
+    "tool": "tools/visual_assets/build_volocity_airframe.py",
+    "geometry": "tools/visual_assets/volocity_airframe_geometry.py",
     "note": "No source file: every surface is generated; the two people aboard are figures of the cast (cabin_people.py) seated once in python_venv and pinned in source/cabin_people.glb."
   },
   "validation": {
@@ -69,7 +69,7 @@
     "rendered_triangles": 177950
   },
   "dimensions": {
-    "basis": "published figures of the 2019 design release (data/workspace/logs/runs/20261214-volocity/volocity_spec.json); measured on the drawn model",
+    "basis": "published figures of the 2019 design release (models/packages/vehicles/air/multirotor/volocity/volocity_spec.json); measured on the drawn model",
     "overall_diameter_including_rotors_m": {
       "published": 11.3,
       "drawn": 11.3,
@@ -460,8 +460,8 @@
     "distant_articulated": true,
     "airframe": {
       "version": "volocity_airframe_20261214",
-      "tool": "project_support/tools/visual_assets/build_volocity_airframe.py",
-      "geometry": "project_support/tools/visual_assets/volocity_airframe_geometry.py",
+      "tool": "tools/visual_assets/build_volocity_airframe.py",
+      "geometry": "tools/visual_assets/volocity_airframe_geometry.py",
       "exterior_triangles": 114186,
       "materials": 21,
       "primitives": 88,
@@ -484,7 +484,7 @@
     },
     "cabin_people": {
       "version": "cabin_people_20261123",
-      "tool": "project_support/tools/visual_assets/cabin_people.py",
+      "tool": "tools/visual_assets/cabin_people.py",
       "seat_m": 0.34,
       "reach_m": 0.42,
       "passengers": {
@@ -628,7 +628,7 @@
       },
       "ground_footprint": {
         "version": "aircraft_ground_footprint_20261123",
-        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "tool": "tools/visual_assets/aircraft_ground_footprint.py",
         "band_m": [
           0.05,
           2.0

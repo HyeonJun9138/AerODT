@@ -16,7 +16,7 @@ from tests.web_live.test_scenario_engine import engine_of, row
 def test_inverse_matches_actual_browser_registration_without_flattening_flight():
     # Use the production JS forward function, not a Python copy of its formula.
     script = """
-      import {deckSurfaceOffset} from 'visualization/web/vertiport_layer.js';
+      import {deckSurfaceOffset} from './visualization/web/vertiport_layer.js';
       const layout={frame:{latitude:37,longitude:127},platform:{corners_m:[[-100,-100],[100,-100],[100,100],[-100,100]]}};
       const out=[];
       for(const top of [-30,42.68,500])for(const east of [0,180,350,500])for(const h of [0,10,20,50,130,300,900]){

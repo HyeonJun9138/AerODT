@@ -13,7 +13,7 @@ import sys
 
 from pathlib import Path
 
-sys.path.insert(0, str((Path(__file__).resolve().parents[2] / 'project_support') / "environment/road_extract"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data/workspace/environment/road_extract"))
 import osmium  # noqa: E402
 
 LINE_KEYS = ("highway", "railway", "waterway", "barrier", "man_made", "natural", "footway", "area:highway", "leisure")

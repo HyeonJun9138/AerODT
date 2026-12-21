@@ -2,7 +2,7 @@ import {panelSurfaces, screenCorners} from './cockpit_projection.js';
 
 // The glass faces of a cockpit record and the cabin's own light in the pilot seat. The displays
 // themselves and their switches are drawn by the one cockpit every AAM flight shares
-// (user_application/web/domains/uam/cockpit), in the drone flight room as on the map; nothing
+// (solutions/aam/integrated_operations/ui/cockpit), in the drone flight room as on the map; nothing
 // is painted onto the glass here any more (2026-12-17).
 
 // Pixels of each display in one instrument picture, in canvas coordinates (Y down): the layout

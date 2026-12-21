@@ -410,7 +410,7 @@ assert len({(c.vertiport, c.fato) for c in active}) == len(active)
 from pathlib import Path
 import shutil
 import uvicorn
-from user_application.apps.web_dashboard.application import create_app
+from server.web_dashboard.application import create_app
 from solutions.aam.integrated_operations.mission.scenario_session import PAUSED
 
 isolated_web = Path('data/workspace/analysis/arrival_final_authority_20260925/isolated_web')

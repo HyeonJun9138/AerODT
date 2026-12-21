@@ -12,8 +12,8 @@ import math
 
 import pytest
 
-from engine.live_twin.satellite_visibility import horizon_angle_deg, over_view, separation_deg
-from engine.live_twin.state_synchronization import LiveSynchronizer
+from engine.live_twin.domains.satellite.visibility import horizon_angle_deg, over_view, separation_deg
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 
 SEOUL_SCREEN = {"lamin": 37.30, "lamax": 37.80, "lomin": 126.70, "lomax": 127.30}
 GLOBE = {"lamin": -85.0, "lamax": 85.0, "lomin": -180.0, "lomax": 180.0}

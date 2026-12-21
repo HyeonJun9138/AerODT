@@ -26,7 +26,7 @@ from split_rotor_nodes import islands_of, read_accessor, read_glb  # noqa: E402
 FOLDER = tool.AIRCRAFT
 META = json.loads((FOLDER / 'asset.json').read_bytes())
 FLIGHT = META['flight_visual']
-SPEC = json.loads((ROOT / 'data/workspace/logs/runs/20261214-volocity/volocity_spec.json').read_bytes())
+SPEC = json.loads((ROOT / 'models/packages/vehicles/air/multirotor/volocity/volocity_spec.json').read_bytes())
 ROTORS = G.rotor_layout()
 
 

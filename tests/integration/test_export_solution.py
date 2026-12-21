@@ -49,11 +49,16 @@ def test_civil_catalog_is_exported_and_vdt_delivery_is_imported_by_its_loader():
     assert not any(name.startswith("engine.dynamics.vdt.vendor.") for name in names)
 
 
-def test_export_follows_the_runtime_behind_a_literal_domain_import():
-    from tools.export_solution import closure
+def test_export_includes_prediction_proof_and_server_package():
+    from tools.export_solution import closure, module_parts, resolve
 
-    wrapper = ROOT / "intelligence/prediction/uam/uam_route_model.py"
-    assert ROOT / "ai_pnp/uam_route_model.py" in closure({wrapper})
+    model = ROOT / "intelligence/prediction/uam/uam_route_model.py"
+    assert ROOT / "models/uam_route_implementation.py" in closure({model})
+    server = ROOT / "platform/server/web_dashboard/credentials.py"
+    assert resolve("server.web_dashboard.credentials") == server
+    assert module_parts(server) == ("server", "web_dashboard", "credentials")
+    assert ROOT / "platform/server/__init__.py" in closure({server})
+    assert resolve("platform") is None
 
 
 def test_a_psu_bundle_brings_its_declared_modules_and_imports_in_isolation(tmp_path):
@@ -72,7 +77,7 @@ def test_a_psu_bundle_brings_its_declared_modules_and_imports_in_isolation(tmp_p
     assert "engine/simulation/psu_sequencing.py" in owned
     # Nothing outside the declared modules and their imports is copied.
     assert not (out / "platform/web").exists()
-    assert not (out / "ai_pnp/domains").exists()
+    assert not (out / "intelligence/prediction/uam").exists()
 
 
 def test_a_planned_module_is_named_not_bundled(tmp_path):

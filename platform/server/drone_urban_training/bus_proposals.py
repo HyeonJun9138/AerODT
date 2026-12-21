@@ -10,8 +10,8 @@ from sklearn.ensemble import ExtraTreesRegressor
 
 from intelligence.training.drone_urban.bus_proposals import box_iou, bus_regions, pedestrian_views, same_proposal
 from intelligence.training.drone_urban.campus_capture import unpack_truth, verify_dataset
-from user_application.apps.web_dashboard.domains.camera_instances import CameraInstances, MODEL_NAME, MODEL_SHA256
-from user_application.apps.web_dashboard.domains.drone_urban import UrbanPerception
+from server.web_dashboard.domains.camera_instances import CameraInstances, MODEL_NAME, MODEL_SHA256
+from server.web_dashboard.domains.drone_urban import UrbanPerception
 from .__main__ import ROOT, RunLogger, lock, write_json
 from .road_user_observation import encode
 

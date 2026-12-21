@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 
 const [source,out,group]=process.argv.slice(2);
 if(!source||!out)throw Error('Pass the source and output directories.');
-const root=fileURLToPath(new URL('../../../',import.meta.url));
+const root=fileURLToPath(new URL('../../',import.meta.url));
 const basisDir=path.join(root,'data/workspace/environment/visual_assets/node_modules/three/examples/jsm/libs/basis');
 const python=process.env.PYTHON??path.join(root,'data/workspace/environment/web_venv/Scripts/python.exe');
 const inputs=group==='parking'?[

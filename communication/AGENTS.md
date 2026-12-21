@@ -6,5 +6,5 @@
 - UAM 전용 HTTP·WebSocket route는 `web/domains/uam`에 둔다.
 - 압축, 정적 파일, Cesium 지도 자료, 스냅샷 인코딩, 여러 entity kind의 읽기 전용 stream처럼 의미가 같은 전송 기능은 `web`의 역할별 공용 위치에 둔다.
 - 도메인 route끼리 직접 import하지 않는다. 공통 전송 계약만 상위의 구체적인 역할 모듈에서 사용한다.
-- 루트에 남은 이전 route/source 파일은 호환 진입점이다. production 조립 코드는 실제 도메인 경로를 import한다.
+- 제공자와 HTTP 경로는 해당 분야의 구현을 직접 가져온다.
 - UI 선택만으로 공유 수집기나 다른 사용자의 서버 실행을 중지하지 않는다.

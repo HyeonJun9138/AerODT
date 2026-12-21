@@ -63,7 +63,7 @@ def test_the_version_pair_identifies_the_digest(tmp_path):
 
 
 def test_generated_decks_are_built_once_and_never_shared_mutably(tmp_path):
-    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import SavedLayouts
+    from server.web_dashboard.domains.uam.operations.saved_layouts import SavedLayouts
 
     records = VertiportRecords(tmp_path / 'decks.json')
     versions = []
@@ -89,7 +89,7 @@ def test_generated_decks_are_built_once_and_never_shared_mutably(tmp_path):
 
 
 def test_unversioned_or_changing_decks_never_publish_an_older_layout():
-    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import SavedLayouts
+    from server.web_dashboard.domains.uam.operations.saved_layouts import SavedLayouts
 
     class Source:
         value = 1
@@ -116,7 +116,7 @@ def test_unversioned_or_changing_decks_never_publish_an_older_layout():
 
 
 def test_private_decks_reuse_only_identical_content_and_never_share_mutations():
-    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import LayoutTemplates, SavedLayouts
+    from server.web_dashboard.domains.uam.operations.saved_layouts import LayoutTemplates, SavedLayouts
 
     class Source:
         version = 1

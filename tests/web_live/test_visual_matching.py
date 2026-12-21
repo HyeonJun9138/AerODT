@@ -5,7 +5,7 @@ A match is a display assignment, never an identification of the real vehicle.
 import pytest
 
 from data.ingestion.source_records import SourceRecords
-from engine.live_twin.state_synchronization import LiveSynchronizer
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 from models.visual_matching import SatelliteModelMatcher, load_satellite_matching
 
 AVAILABLE = {'iss', 'hubble', 'landsat_8', 'terra', 'eo_1', 'ssl_1300', 'van_allen',

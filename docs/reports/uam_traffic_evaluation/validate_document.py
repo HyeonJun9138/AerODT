@@ -3,7 +3,7 @@ from pathlib import Path
 import json,hashlib,re,zipfile
 from docx import Document
 from pypdf import PdfReader
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 OUT=ROOT/'data/workspace/documents/20261007_uam_traffic_evaluation'
 def main():
     docpath=OUT/'uam_traffic_evaluation_report_20261007.docx'

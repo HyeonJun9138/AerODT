@@ -33,7 +33,11 @@
     "platform/web/domains/workspace_tasks.js",
     "tests/web_live/browser/workspace_tasks.test.mjs",
     "tests/web_live/browser/solution_profiles.mjs",
-    "user_application/solutions",
+    "solutions/registry.py",
+    "platform/server/__init__.py",
+    "tests/conftest.py",
+    "pytest.ini",
+    "docs/adr/20261221_canonical_python_paths.md",
     "solutions/aam/integrated_operations/ui/studio_kit.js",
     "platform/web/startup_resources.js",
     "tools/web_visualization/domain_lifecycle_check.mjs"

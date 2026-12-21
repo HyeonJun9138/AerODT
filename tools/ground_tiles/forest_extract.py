@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str((Path(__file__).resolve().parents[2] / 'project_support') / "environment/road_extract"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data/workspace/environment/road_extract"))
 import osmium  # noqa: E402
 
 pbf, west, south, east, north, out = sys.argv[1], *map(float, sys.argv[2:6]), sys.argv[6]

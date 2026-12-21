@@ -20,7 +20,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "platform")]
 
 from communication.external.vworld import VWorldClient, cell_of  # noqa: E402
 from solutions.aam.aircraft_analysis.vehicle_twin.route_obstacles import (  # noqa: E402
@@ -73,7 +73,7 @@ def main():
     print(f"route {len(line)} points, {len(cells)} cells")
     if args.check:
         return
-    from user_application.apps.web_dashboard.credentials import configure_vworld
+    from server.web_dashboard.credentials import configure_vworld
     env = {}
     configure_vworld(environ=env)
     settings = json.loads((ROOT / "configs/web_dashboard/platform.json").read_text(encoding="utf-8"))

@@ -116,7 +116,7 @@ def test_models_stay_small_enough_to_stream():
 
 
 def test_the_uam_binding_still_points_at_the_flown_airframe():
-    from engine.live_twin.model_setup import load_definitions, select_model
+    from engine.live_twin.domains.aircraft.model_setup import load_definitions, select_model
     # Candidates are catalogued, not selected; the simulator's own AirTaxi stays
     # the bound UAM until someone changes it deliberately.
     assert select_model("uam", load_definitions())[1] == "projectairsim_airtaxi"

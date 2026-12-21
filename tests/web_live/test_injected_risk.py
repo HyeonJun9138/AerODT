@@ -46,7 +46,7 @@ def test_short_network_delay_does_not_require_a_report_in_exact_server_slot():
 def test_post_route_connects_injection_and_rejects_cross_origin_and_oversized_body():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from communication.web.risk_routes import create_risk_router
+    from communication.web.domains.uam.risk_routes import create_risk_router
     runner=runner_ready();world=snapshot(9.5);app=FastAPI()
     app.include_router(create_risk_router(lambda own,**kw:runner.predict(world,own,**kw),
         lambda:{'radius_m':3000,'horizon_s':15,'altitude_band_m':150},lambda _:None,lambda:{},

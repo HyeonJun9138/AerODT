@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from communication.python.drone_runtime import load_profiles
-from user_application.apps.web_dashboard.domains.drone import drone_router
+from server.web_dashboard.domains.drone import drone_router
 from solutions.aam.flight_simulation.mission.catalog import MODES, read_catalog
 from solutions.aam.flight_simulation.mission.flight import GROUND_RIDE_M, RETURN_MARGIN_M, DroneFlight
 from solutions.aam.flight_simulation.mission.places import FlightSurroundings, place_file, place_overrides, place_summaries, read_index

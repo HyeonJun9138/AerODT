@@ -13,9 +13,9 @@
 //   node tools/visual_assets/validate_openvsp_cabin.cjs \
 //       data/workspace/visual_assets/intake_nasa/build/liftpcruise
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
-const {chromium} = require('../../environment/visual_assets/node_modules/playwright');
+const {chromium} = require('../../data/workspace/environment/visual_assets/node_modules/playwright');
 
-const ENV = path.resolve(__dirname, '../../environment/visual_assets/node_modules');
+const ENV = path.resolve(__dirname, '../../data/workspace/environment/visual_assets/node_modules');
 const folders = process.argv.slice(2);
 if (!folders.length) {console.error('give one or more build folders'); process.exit(2);}
 

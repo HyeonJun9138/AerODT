@@ -17,8 +17,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "platform")]
 
 from data.simulation.storage_layout import operator_workspace
 
@@ -304,7 +303,7 @@ def _integrated_case(context, args, record_root):
     library = VehiclePilotLibraries()
     selection = load_models(library, context["schedule"]["flights"])
     if getattr(args, "operating_day_pool", False):
-        from user_application.apps.web_dashboard.resource_budget import resource_budgets
+        from server.web_dashboard.resource_budget import resource_budgets
 
         budget = resource_budgets({"scenario_physics_workers": args.workers})
         pilots = ScenarioPilots.for_operating_day(library, budget)

@@ -1,7 +1,7 @@
 // Who is drawn for whom.
 //
 // A schedule names one representative body (`asset_id`); nobody's appearance is transmitted. The page draws a
-// crowd from that: the cast below (project_support/tools/visual_assets/build_people.py) gives each slot of a pool
+// crowd from that: the cast below (tools/visual_assets/build_people.py) gives each slot of a pool
 // its own figure, by the part the person plays. If the cast is not in the catalogue the schedule's own body is
 // drawn, as before.
 export const CAST = Object.freeze({

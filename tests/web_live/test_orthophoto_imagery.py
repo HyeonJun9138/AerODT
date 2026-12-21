@@ -22,7 +22,7 @@ from rasterio.warp import transform as transform_points
 from communication.web.orthophoto_routes import CLEAR_TILE, create_orthophoto_router
 from data.imagery.orthophoto_tiles import OrthophotoTiles
 from tools.import_orthophoto import build, corner_from_listed_range, load_sheets
-from user_application.apps.web_dashboard.library_settings import describe_library, validate_settings
+from server.web_dashboard.library_settings import describe_library, validate_settings
 
 PIXEL = 2.0
 LEFT, TOP = 195000.0, 552000.0
@@ -215,7 +215,7 @@ def test_orthophoto_is_an_imagery_choice_and_the_default_stays():
 
 
 def test_app_serves_the_package_named_in_its_deployment_setting(tmp_path, package):
-    from user_application.apps.web_dashboard.application import create_app
+    from server.web_dashboard.application import create_app
     path, summary, _ = package
     app = create_app({'workspace_directory': str(tmp_path / 'workspace'), 'cache_directory': str(tmp_path / 'cache'),
                       'orthophoto_package': str(path), 'fixture_mode': True}, sources=[])

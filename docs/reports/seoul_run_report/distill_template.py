@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,zipfile,hashlib,subprocess,sys
 from docx import Document
-ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report';Q=OUT/'qa/template';REF=Q/'reference.docx'
+ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'data/workspace/documents/20261009_seoul_run_report';Q=OUT/'qa/template';REF=Q/'reference.docx'
 SKILL=Path.home()/'.codex/plugins/cache/openai-primary-runtime/documents/26.1007.11041/skills/documents'
 def main():
     old=ROOT/'data/workspace/documents/20261008_ulsan_run_report/qa'

@@ -1,7 +1,7 @@
 // The trees of a place stood up in 3D (2026-12-17, the drone field's 광화문광장 first): every tree of the place's
 // ground database (the provider's own square trees measured from its 3D models, OpenStreetMap trees, crowns found in
 // the aerial photograph), its kind from where it stands and the colour of its crown, grown from rules into a small
-// kit of shapes and placed by instancing (project_support/tools/ground_tiles: tree_db.py, make_trees.py,
+// kit of shapes and placed by instancing (tools/ground_tiles: tree_db.py, make_trees.py,
 // tree_tiles.py). Static 3D Tiles under the visual assets, three levels by distance, listed in one index.
 export const GROUND_TREES_ROOT = '/visual-assets/environment/ground_trees';
 const PLACE = /^[a-z0-9_]{1,64}$/;

@@ -1,8 +1,8 @@
 """Landing assist from the command line: train a stack, verify stacks, or fly one approach.
 
-    python -m user_application.apps.landing_assist train --episodes 96 --epochs 20
-    python -m user_application.apps.landing_assist verify --models rule la-20261123-031500
-    python -m user_application.apps.landing_assist fly --scenario debris --model rule
+    python main.py -m server.landing_assist train --episodes 96 --epochs 20
+    python main.py -m server.landing_assist verify --models rule la-20261123-031500
+    python main.py -m server.landing_assist fly --scenario debris --model rule
 
 Models go to data/workspace/models/landing_assist and runs to data/workspace/logs/runs, the same
 places the web page uses (ADR 20261123_uam_landing_assist). ``gather`` and ``evaluate`` are the

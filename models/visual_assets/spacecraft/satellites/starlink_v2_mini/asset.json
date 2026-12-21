@@ -31,7 +31,7 @@
     "credit": "AeroDT (modelled from published SpaceX and press figures)",
     "url": "",
     "public_export": true,
-    "note": "Built in AeroDT part by part by project_support/tools/visual_assets/build_starlink_v2_mini.py; no third-party 3D model, texture or photograph is copied into it, so AeroDT may publish it. It depicts a real company's satellite: SpaceX and Starlink are trademarks of their owner, the model carries no logo, and no endorsement is implied."
+    "note": "Built in AeroDT part by part by tools/visual_assets/build_starlink_v2_mini.py; no third-party 3D model, texture or photograph is copied into it, so AeroDT may publish it. It depicts a real company's satellite: SpaceX and Starlink are trademarks of their owner, the model carries no logo, and no endorsement is implied."
   },
   "representation": "type_visualization",
   "aliases": [
@@ -81,7 +81,7 @@
   },
   "conversion": {
     "operation": "procedural_build",
-    "tool": "project_support/tools/visual_assets/build_starlink_v2_mini.py",
+    "tool": "tools/visual_assets/build_starlink_v2_mini.py",
     "note": "Written by the tool from its constants; running it again writes the same bytes. Textures are drawn by the tool (JPEG quality 90): solar cells with busbars and cut corners, the arrays' backs, sheets of mirror film, the phased arrays' element lattice."
   },
   "schema_version": 1,

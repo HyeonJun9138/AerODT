@@ -12,7 +12,7 @@ $python = Join-Path $repo 'data/workspace/environment/urban_training/Scripts/pyt
 if (!(Test-Path -LiteralPath $python)) { throw 'Install the urban training environment first.' }
 if ($At -le (Get-Date)) { throw 'Select a future local start time.' }
 $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-$entry = if ($Campus) {'user_application.apps.drone_urban_training.campus'} elseif ($NativeDetail) {'user_application.apps.drone_urban_training.detail'} else {'user_application.apps.drone_urban_training'}
+$entry = if ($Campus) {'server.drone_urban_training.campus'} elseif ($NativeDetail) {'server.drone_urban_training.detail'} else {'server.drone_urban_training'}
 if ($existing -and ($existing.State -eq 'Running' -or $existing.Actions[0].Execute -ne $python -or $existing.Actions[0].Arguments -ne "-m $entry" -or $existing.Actions[0].WorkingDirectory -ne $repo)) {
     throw 'An active or unrelated task owns this name.'
 }

@@ -19,7 +19,7 @@ import os from 'node:os';
 import {PERFORMANCE_LIMITS,PERFORMANCE_PRESETS,performanceProfile} from '../../visualization/web/performance_profile.js';
 import {BUILDING_PROFILES,BUILDING_DISTANCES} from '../../visualization/web/building_streaming.js';
 
-const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const DEFAULT_BROWSER='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const SAFE_METHODS=new Set(['GET','HEAD','OPTIONS']);
 

@@ -24,11 +24,11 @@ def serve_dashboard(server, root, args, *, internal=False):
     with ExitStack() as stack:
         notice = getattr(server.config.app, "notice", None)
         if notice is not None:
-            from user_application.apps.simulation_host.release import register_release
+            from server.simulation_host.release import register_release
             notice.version, notice.history = register_release(root, port)
             print(f"AeroDT v{notice.version}", flush=True)
             if port == MAINTENANCE_PORT:
-                from user_application.apps.simulation_host.maintenance import ensure_standby, primary
+                from server.simulation_host.maintenance import ensure_standby, primary
                 if not local_only and not args.network_address:
                     ensure_standby(root, port)
                     # Keep serving maintenance while the dashboard's lifespan starts.

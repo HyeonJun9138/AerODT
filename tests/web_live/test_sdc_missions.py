@@ -17,7 +17,7 @@ from solutions.satellite.verification.runtime.run import ALERT_MB, SdcRun
 from solutions.satellite.mission_simulation import missions
 from solutions.satellite.mission_simulation.configuration import ISDC_CLUSTER, default_configuration
 from solutions.satellite.orbit_design.analysis import analyse
-from user_application.apps.web_dashboard.sdc_session import SdcSession
+from server.web_dashboard.sdc_session import SdcSession
 
 ROOT = Path(__file__).resolve().parents[2]
 FUNCTIONS_SOURCE = ROOT / 'solutions/satellite/mission_simulation/standin_functions.py'

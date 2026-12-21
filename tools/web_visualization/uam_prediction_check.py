@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from communication.python.native_pilot import NativePilotLibrary
-from engine.live_twin.trajectory import aircraft_trajectory, _at
-from engine.live_twin.uam_trajectory import uam_trajectory
+from engine.live_twin.kinematics.observed_trajectory import aircraft_trajectory, _at
+from engine.live_twin.domains.uam.trajectory import uam_trajectory
 from tests.web_live.test_scenario_session import make, CSV
 from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
 

@@ -59,7 +59,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LIB = ROOT / 'models/visual_assets/aircraft/civilian'
 TOOL = 'tools/visual_assets/refit_uam_cabins.py'
 VERSION = 'fleet_cabins_20261214'
-PINNED = ROOT / 'project_support/cockpit_work/fleet_cabins_20261214/originals'
+PINNED = ROOT / 'data/workspace/cockpit_work/fleet_cabins_20261214/originals'
 
 # The KP-2A contoured seat as the KP-2A draws it at its 13.2 m size (kp2a_cabin_finish.S = 0.32 file units at
 # 1.79546 m per unit): its cushion stands 0.36 m (kp2a_cabin_people.seat_top) and full-size people sit in it.

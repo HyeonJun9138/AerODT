@@ -8,8 +8,8 @@ from communication.external.physical_operations import validate_operations,fetch
 from data.simulation.physical_operations import PhysicalOperationsRecords
 from data.simulation.operations_records import OperationsRecords
 from solutions.aam.integrated_operations.mission.operations_analysis import build_report
-from user_application.apps.web_dashboard.physical_operations import PhysicalOperations
-from user_application.apps.web_dashboard.operating_context import OperatingContext,OperatingReports
+from server.web_dashboard.domains.uam.operations.physical_operations import PhysicalOperations
+from server.web_dashboard.operating_context import OperatingContext,OperatingReports
 from tests.web_live.test_operations_analysis import source
 
 
@@ -125,7 +125,7 @@ def test_event_cursor_does_not_run_ahead_of_observed_operational_frame():
 def test_operations_http_and_read_views_have_no_mutation_endpoints(tmp_path):
     import httpx
     from fastapi import FastAPI
-    from communication.web.physical_publisher_routes import create_publisher_router
+    from communication.web.domains.uam.physical_publisher_routes import create_publisher_router
     sender,_=journal();app=FastAPI();app.include_router(create_publisher_router(status=lambda:{},telemetry=lambda *_:{},plan=lambda:{},truth=lambda:{},control=lambda *_:True,page=lambda:'',operations=sender.envelope))
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as c:

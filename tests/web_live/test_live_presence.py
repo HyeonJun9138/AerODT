@@ -131,7 +131,7 @@ def test_identical_scheduled_steps_share_one_wire_until_the_repeat_deadline():
 def test_without_a_satellite_listener_the_catalogue_is_not_propagated():
     from data.ingestion.source_records import SourceRecords
     from engine.live_twin.composition.state_synchronization import LiveSynchronizer
-    from user_application.apps.web_dashboard.fixture_source import SatelliteFixture
+    from server.web_dashboard.fixture_source import SatelliteFixture
     store = SourceRecords()
     store.register("fixture_satellites", asyncio.run(SatelliteFixture(now=lambda: 1788858053).fetch()), 1788858053,
                    format="celestrak_gp", provenance="fixture")
@@ -141,8 +141,8 @@ def test_without_a_satellite_listener_the_catalogue_is_not_propagated():
 
 
 def test_a_page_receives_only_the_domain_it_shows(tmp_path):
-    from user_application.apps.web_dashboard.application import SourceBinding, create_app
-    from user_application.apps.web_dashboard.fixture_source import AircraftFixture, SatelliteFixture
+    from server.web_dashboard.application import SourceBinding, create_app
+    from server.web_dashboard.fixture_source import AircraftFixture, SatelliteFixture
     sources = [SourceBinding("fixture_aircraft", "aircraft_v1", AircraftFixture().fetch, 60, provenance="fixture"),
                SourceBinding("fixture_satellites", "celestrak_gp", SatelliteFixture(count=6).fetch, 7200, provenance="fixture")]
     # Every orbit, not only the sky over the configured area: with six test orbits

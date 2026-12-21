@@ -25,7 +25,7 @@ LAT, LON, ALT = 37.0, 127.0, 9000.0
 
 def load_module(path):
     if not path:
-        from engine.live_twin import state_synchronization
+        from engine.live_twin.composition import state_synchronization
         return state_synchronization
     spec = importlib.util.spec_from_file_location('replay_state_synchronization', path)
     module = importlib.util.module_from_spec(spec)

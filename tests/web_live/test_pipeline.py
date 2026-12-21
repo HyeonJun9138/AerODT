@@ -4,7 +4,7 @@ import math
 import pytest
 
 from data.ingestion.source_records import SourceRecords
-from engine.live_twin.state_synchronization import LiveSynchronizer
+from engine.live_twin.composition.state_synchronization import LiveSynchronizer
 from engine.live_twin.perception_track_fusion import process as fuse
 from engine.live_twin.situation_assessment import process as assess
 from engine.runtime.real_time_twin.world import TwinWorld
