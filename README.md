@@ -18,6 +18,13 @@ python -m venv project_support/environment/web_venv
 필요한 키를 등록하고 서버를 다시 시작한다. [서비스별 설정](user_application/apps/web_dashboard/README.md#인증-키-관리)을 참고한다.
 소개·시연 동영상, 촬영 기록, 운항 로그, 외부 지도 캐시와 개발 환경은 배포본에서 제외한다.
 
+브라우저 회귀 시험에는 Node.js 24와 다음 개발 의존성이 필요하다. 위에서 Python 가상환경을 준비한 뒤 실행한다.
+
+```powershell
+npm.cmd install --prefix project_support/environment/visual_assets --ignore-scripts --save-exact three@0.180.0 '@gltf-transform/core@4.3.0' '@gltf-transform/functions@4.3.0'
+node --test project_support/tests/web_live/browser/*.test.mjs
+```
+
 ### 지도와 모델 자료
 
 3D 모델과 지형 바이너리는 Git LFS로 받는다. 지도에 쓰는 두 지형은 각각 자체 출처와 이용 조건을 따른다.

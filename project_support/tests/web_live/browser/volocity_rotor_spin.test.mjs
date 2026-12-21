@@ -14,8 +14,10 @@ import {RotorObservationPose} from '../../../../digital_twin/visualization/web/r
 const folder = new URL('../../../../digital_twin/model_library/visual_assets/aircraft/civilian/volocity/', import.meta.url);
 const asset = JSON.parse(readFileSync(new URL('asset.json', folder), 'utf8'));
 const flight = asset.flight_visual;
-const spec = JSON.parse(readFileSync(new URL('../../../../data/workspace/logs/runs/20261214-volocity/volocity_spec.json',
-  import.meta.url), 'utf8'));
+// Design directions viewed from above, independent of the flight rig and local run files.
+const clockwise = new Set([2, 4, 6, 8, 10, 12, 13, 15, 17]);
+const declared = Object.fromEntries(Array.from({length:18}, (_, i) =>
+  ['AeroDT_Rotor_' + String(i + 1).padStart(2, '0'), clockwise.has(i + 1) ? 'cw' : 'ccw']));
 
 function glbNodes(name) {
   const raw = readFileSync(new URL(name, folder));
@@ -103,7 +105,6 @@ test('each rotor turns about its own upright shaft where it stands, the way the 
   spin.attach(rig);
   const hubs = flight.rotors.nodes.map(({name}) => rig.getNode(name).matrix.slice(12, 15));
   spin.advance(1 / 60, 300, 0, true);
-  const declared = Object.fromEntries(spec.rotors.map(row => [row.node, row.spin]));     // spec: "cw"/"ccw" from above
   const turned = [];
   flight.rotors.nodes.forEach(({name, turn}, k) => {
     const m = rig.getNode(name).matrix;

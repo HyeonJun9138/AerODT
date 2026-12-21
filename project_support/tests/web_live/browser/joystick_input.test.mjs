@@ -614,7 +614,7 @@ test('an empty device list says which silence it is: no input yet, no API, or th
 
   const remote=open(plain);
   assert.match(remote.deviceNote.textContent,/버튼을 한 번 누르면/,'흔한 이유가 먼저다');
-  assert.match(remote.deviceNote.textContent,/103\.218\.162\.73:8766/,'그 다음에 실제 주소를 짚는다');
+  assert.ok(remote.deviceNote.textContent.includes(plain.location.origin),'그 다음에 실제 주소를 짚는다');
   assert.match(remote.deviceNote.textContent,/127\.0\.0\.1|https/,'그리고 무엇을 하면 되는지 말한다');
 
   const old=open(ancient);
