@@ -954,7 +954,7 @@ test('a run whose orbits are listed opens on its list',async()=>{
 });
 
 // ---- the source
-const source=read('orbit_design_studio.js'),css=read('orbit_design.css');
+const source=read('orbit_design_studio.js'),css=read('orbit_design.css').replace(/\r\n/g,'\n');
 
 test('the page writes one thing, asks in the page rather than in a browser dialog, and reads the rest',()=>{
   assert.deepEqual([...source.matchAll(/method:'(POST|PUT|DELETE|PATCH)'/g)].map(match=>match[1]).sort(),['POST','PUT']);
