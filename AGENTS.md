@@ -39,6 +39,11 @@
 3. `docs/architecture/BOUNDARIES.md`
 4. `docs/adr/20261118_uam_platform_restructure.md`
 5. 변경 대상과 가장 가까운 테스트
+6. `CONTRIBUTING.md`의 브랜치, 재사용, 검증 및 병합 규칙
+
+팀원이 작업할 때는 최신 `origin/main`에서 작업별 브랜치를 만든다. Codex가 생성하는 브랜치는
+`codex/<종류>/<영역>/<짧은-설명>`을 쓴다. 진행 중인 다른 사람의 변경이 있으면 별도 작업 폴더를 사용한다.
+저장소 소유자가 `main` 반영을 담당한다. 소유자 계정으로 실행 중이어도 명시적인 요청 없이 병합하거나 배포하지 않는다.
 
 ProjectAirSim 원본 비교가 필요하면 ADR에 기록된 기준 커밋을 별도로 받아 읽는다.
 외부 연구 코드와 대용량 원본 자료는 저장소에 vendoring하지 않는다.
