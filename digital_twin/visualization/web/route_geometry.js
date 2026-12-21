@@ -188,6 +188,41 @@ export function profilePositions(from, to, samples = null) {
   return positions;
 }
 
+// A drawing aid for the sloping part of a terminal link. Widths are chosen
+// for the map, never used for clearance, route planning or obstacle tests.
+// Build from the pad outwards even on arrival. The first row seats on an
+// arc of the column's crown, so multiple bearings can share the same rim.
+export function terminalFan(pad, other, rimRadius) {
+  const {east, north} = localVector(pad, other);
+  const length = Math.hypot(east, north);
+  if (!(rimRadius > 0 && length > 2 * rimRadius)) return null;
+  const ux = east / length, uy = north / length;
+  const throat = rimRadius * .78, mouth = Math.min(76, throat + length * .037);
+  const across = 10, stride = across + 1;
+  const rows = Math.max(32, Math.min(MAX_ALONG_SAMPLES, Math.ceil(length / 45)));
+  const positions = [], edge = [], indices = [], path = [[pad.longitude, pad.latitude, pad.height]];
+  for (let i = 0; i <= rows; i++) {
+    const t = i / rows;
+    const half = throat + (mouth - throat) * t;
+    for (let j = 0; j <= across; j++) {
+      const side = 2 * j / across - 1, lateral = side * half;
+      const start = carveDepth(rimRadius, side * throat);
+      const along = start + (length - start) * t;
+      const height = i === 0 ? pad.height : pad.height + (other.height - pad.height) * heightProfile(along / length);
+      const point = i === rows && side === 0 ? [other.longitude, other.latitude, other.height] :
+        toDegrees(pad, ux * along - uy * lateral, uy * along + ux * lateral, height);
+      if (side === 0) path.push(point);
+      positions.push(point);
+      edge.push(side);
+      if (i && j) {
+        const b = positions.length - 1, a = b - stride - 1;
+        indices.push(a, b - 1, a + 1, a + 1, b - 1, b);
+      }
+    }
+  }
+  return {positions, indices, edge, stride, path, length, alongSamples: rows};
+}
+
 // The flat disc at a node: a fan around the centre at the node's height.
 export function hubMesh(centre, radius, segments = HUB_SEGMENTS) {
   const positions = [[centre.longitude, centre.latitude, centre.height]];

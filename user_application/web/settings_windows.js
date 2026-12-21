@@ -26,9 +26,19 @@ function control(node){return ['INPUT','SELECT','TEXTAREA'].includes(node.tagNam
 // hand -- which it did, on the quarter-second beat, leaving 세부 성능 조정 and
 // every other fold in the settings window impossible to keep open.
 function viewerOwned(node,name){return name==='open'&&node.tagName==='DETAILS';}
+// How tall a copy's rows are, whatever the height of the window around them.
+export function contentHeight(root){
+ if(typeof root?.getBoundingClientRect!=='function')return NaN;
+ const top=root.getBoundingClientRect().top;let bottom=top;
+ for(const child of root.children??[]){const box=child.getBoundingClientRect?.();if(box?.height)bottom=Math.max(bottom,box.bottom);}
+ const style=root.ownerDocument?.defaultView?.getComputedStyle?.(root);
+ return bottom-top+(root.scrollTop||0)+(parseFloat(style?.paddingBottom)||0)+(parseFloat(style?.borderBottomWidth)||0);
+}
 export class SettingsWindows {
- constructor({document=globalThis.document,workspace,template,singleton=false,kind='settings-copy',label='설정',width=380,height=560,className='ww-settings-window'}={}) {
-  Object.assign(this,{document,workspace,template,singleton,kind,label,width,height,className});this.instances=new Set();this.window=document.defaultView??globalThis;
+ // fit: a floating settings copy is as tall as its rows (2026-11-23: the satellite map's 560 px window stood mostly
+ // empty under three short sections); opening a fold makes room again, up to the height it was given.
+ constructor({document=globalThis.document,workspace,template,singleton=false,kind='settings-copy',label='설정',width=380,height=560,className='ww-settings-window',dockButton,fit=className==='ww-settings-window'}={}) {
+  Object.assign(this,{document,workspace,template,singleton,kind,label,width,height,className,dockButton,fit});this.instances=new Set();this.window=document.defaultView??globalThis;
   this.template.hidden=true;
  }
  startSync(){
@@ -40,7 +50,7 @@ export class SettingsWindows {
  stopSync(){this.observer?.disconnect();this.observer=null;if(this.timer!==undefined)this.window.clearInterval(this.timer);this.timer=undefined;}
  open(){
   if(this.disposed)return;
-  if(this.singleton&&this.instances.size){const view=this.instances.values().next().value;this.workspace.reveal?.(view.root);return view;}
+  if(this.singleton&&this.instances.size){const view=this.instances.values().next().value;this.workspace.reveal?.(view.root);view.fit?.();return view;}
   const prefix=`settings-copy-${++nextWindow}-`,root=this.template.cloneNode(true);
   root.removeAttribute('style');root.removeAttribute('data-workspace-source');
   const view={root,prefix,pairs:[],originals:new Map(),closed:false};
@@ -52,6 +62,8 @@ export class SettingsWindows {
   view.rebuild=rebuild;
   const close=()=>{
    if(view.closed)return;view.closed=true;
+   this.dockButton?.setAttribute('aria-expanded','false');
+   if(view.fit)root.removeEventListener('toggle',view.fit,true);
    for(const type of ['input','change','click'])root.removeEventListener(type,forward);
    this.instances.delete(view);this.workspace.release(root);root.remove();
    if(!this.instances.size)this.stopSync();
@@ -75,7 +87,14 @@ export class SettingsWindows {
   view.close=close;view.destroy=close;
   rebuild();for(const type of ['input','change','click'])root.addEventListener(type,forward);
   this.instances.add(view);this.document.body.append(root);
-  this.workspace.manage(root,{kind:this.kind,label:this.label,width:this.width,height:this.height,onClose:close});
+  this.workspace.manage(root,{kind:this.kind,label:this.label,width:this.width,height:this.height,onClose:close,
+   ...(this.dockButton?{button:this.dockButton,preferredWidth:this.width,minWidth:this.width,
+    onActivate:()=>{this.sync();this.startSync();},onDeactivate:()=>this.stopSync()}:{})});
+  // A docked copy takes the work window's height; a floating one follows its rows (toggle does not bubble: capture).
+  if(this.fit&&!this.dockButton&&typeof this.workspace.fitHeight==='function'){
+   view.fit=()=>{if(!view.closed)this.workspace.fitHeight(root,contentHeight(root));};
+   root.addEventListener('toggle',view.fit,true);view.fit();
+  }
   this.startSync();return view;
  }
  syncView(view){

@@ -1,8 +1,23 @@
 """C ABI v1 adapter. Handles are private, single-owner, and explicitly closed."""
 import ctypes as C
 import math
+import json
 import os
 from pathlib import Path
+
+from digital_twin.contracts.flight_weather import wire_values
+
+
+def _sample_reader(library, symbol, result, *arguments):
+    """Bind a leaf getter for a single-owner pilot's already computed sample.
+
+    These calls only copy a few scalars or a stored string. Keep the GIL for
+    the copy to avoid three lock handoffs per aircraft and step. Integration,
+    pilot creation and all mutating calls stay on CDLL and run in parallel.
+    """
+    if not hasattr(library, symbol):
+        return None
+    return C.PYFUNCTYPE(result, C.c_void_p, *arguments)((symbol, library))
 
 
 class NativePilotLibrary:
@@ -10,12 +25,14 @@ class NativePilotLibrary:
         root = Path(__file__).resolve().parents[2]
         path = path or os.environ.get("AERODT_UAM_PILOT_LIBRARY")
         if not path:
-            names = ("aerodt_uam_pilot_v9.dll", "libaerodt_uam_pilot_v9.so", "aerodt_uam_pilot_v8.dll", "libaerodt_uam_pilot_v8.so", "aerodt_uam_pilot_v7.dll", "libaerodt_uam_pilot_v7.so", "aerodt_uam_pilot_v6.dll", "libaerodt_uam_pilot_v6.so",
+            names = ("aerodt_uam_pilot_conventional1600.dll", "libaerodt_uam_pilot_conventional1600.so",
+                     "aerodt_uam_pilot_v9.dll", "libaerodt_uam_pilot_v9.so", "aerodt_uam_pilot_v8.dll", "libaerodt_uam_pilot_v8.so", "aerodt_uam_pilot_v7.dll", "libaerodt_uam_pilot_v7.so", "aerodt_uam_pilot_v6.dll", "libaerodt_uam_pilot_v6.so",
                      "aerodt_uam_pilot.dll", "libaerodt_uam_pilot.so")
-            path = next((root / "project_support/build/aerodt" / preset / "bin" / name
+            path = next((root / "project_support/build/aerodt" / preset / "bin" / bundle / name
                          for preset in ("windows-release", "linux-release", "windows-debug")
+                         for bundle in ('vehicle_models', '')
                          for name in names
-                         if (root / "project_support/build/aerodt" / preset / "bin" / name).is_file()), None)
+                         if (root / "project_support/build/aerodt" / preset / "bin" / bundle / name).is_file()), None)
         if path is None:
             raise RuntimeError("다중 비행 물리 엔진을 먼저 빌드하세요: aerodt_uam_pilot")
         self.lib = C.CDLL(str(Path(path).resolve()))
@@ -27,16 +44,26 @@ class NativePilotLibrary:
         lib.aerodt_pilot_error.restype = C.c_char_p
         lib.aerodt_pilot_create.argtypes = [C.POINTER(C.c_double), C.c_int, C.c_double, C.c_double]
         lib.aerodt_pilot_create.restype = C.c_void_p
+        self.create_weather_v1 = getattr(lib, "aerodt_pilot_create_weather_v1", None)
+        if self.create_weather_v1 is not None:
+            self.create_weather_v1.argtypes = [*lib.aerodt_pilot_create.argtypes,
+                                                C.POINTER(C.c_double), C.c_int,
+                                                C.POINTER(C.c_double), C.c_int]
+            self.create_weather_v1.restype = C.c_void_p
         lib.aerodt_pilot_step.argtypes = [C.c_void_p, C.c_double, C.POINTER(C.c_double), C.POINTER(C.c_double)]
         lib.aerodt_pilot_step.restype = C.c_int
+        self.waypoint_start_reader = getattr(lib, "aerodt_pilot_waypoint_start_v1", None)
+        if self.waypoint_start_reader is not None:
+            self.waypoint_start_reader.argtypes = [C.c_void_p, C.c_int]
+            self.waypoint_start_reader.restype = C.c_double
         lib.aerodt_pilot_destroy.argtypes = [C.c_void_p]
         lib.aerodt_pilot_destroy.restype = None
+        self.actuator_reader = _sample_reader(lib, 'aerodt_pilot_actuator_observation_v1', C.c_char_p)
         # ABI 2 accepts the guidance numbers. An older library still flies, with
         # the values it was compiled with; the caller is told so it can say as
         # much rather than silently ignoring what the operator set.
-        self.surface_reader=getattr(lib,'aerodt_pilot_control_surfaces',None)
-        if self.surface_reader:
-            self.surface_reader.argtypes=[C.c_void_p,C.POINTER(C.c_double),C.c_int];self.surface_reader.restype=C.c_int
+        self.surface_reader = _sample_reader(lib, 'aerodt_pilot_control_surfaces', C.c_int,
+                                             C.POINTER(C.c_double), C.c_int)
         self.tunable = self.abi >= 2
         self.terminal_guidance_capable = self.abi >= 5
         self.arrival_reassignment_capable = self.abi >= 6
@@ -49,6 +76,8 @@ class NativePilotLibrary:
             lib.aerodt_pilot_set_landing_yaw.restype = C.c_int
             lib.aerodt_pilot_guidance_status.argtypes = [C.c_void_p, C.POINTER(C.c_int), C.POINTER(C.c_int)]
             lib.aerodt_pilot_guidance_status.restype = C.c_char_p
+            self.guidance_reader = _sample_reader(lib, 'aerodt_pilot_guidance_status', C.c_char_p,
+                                                  C.POINTER(C.c_int), C.POINTER(C.c_int))
         self.traffic_capable = self.abi >= 4
         if self.traffic_capable:
             lib.aerodt_pilot_traffic.argtypes = [C.c_void_p, C.c_double, C.c_double]
@@ -61,8 +90,8 @@ class NativePilotLibrary:
     def error(self):
         return RuntimeError((self.lib.aerodt_pilot_error() or b"native pilot failed").decode("utf-8", "replace"))
 
-    def create(self, waypoints, yaw, landing_yaw, tuning=None):
-        return NativePilot(self, waypoints, yaw, landing_yaw, tuning)
+    def create(self, waypoints, yaw, landing_yaw, tuning=None, *, flight_weather=None):
+        return NativePilot(self, waypoints, yaw, landing_yaw, tuning, flight_weather=flight_weather)
 
 
 # The order the native side reads the guidance numbers in. It is the contract:
@@ -93,7 +122,7 @@ def tuning_array(values):
 
 
 class NativePilot:
-    def __init__(self, library, waypoints, yaw, landing_yaw, tuning=None):
+    def __init__(self, library, waypoints, yaw, landing_yaw, tuning=None, *, flight_weather=None):
         if not 1 <= len(waypoints) <= 4096 or any(len(p) != 6 for p in waypoints):
             raise ValueError("invalid waypoint array")
         self.library, self.handle = library, None
@@ -103,7 +132,18 @@ class NativePilot:
         data = (C.c_double * len(values))(*values)
         if tuning and len(tuning) > 15 and library.abi < 3:
             raise RuntimeError("접근 수평속도 적용을 위해 native pilot을 재빌드하고 서버를 재시작하세요")
-        if tuning and library.tunable:
+        if flight_weather is not None:
+            if not getattr(library, "create_weather_v1", None):
+                raise RuntimeError("flight_weather: 다중 비행 엔진을 다시 빌드하고 서버를 재시작하세요.")
+            weather = wire_values(flight_weather)
+            controls = tuple(tuning or ())
+            if not all(map(math.isfinite, controls)):
+                raise ValueError("non-finite pilot tuning")
+            self.handle = library.create_weather_v1(
+                data, len(waypoints), yaw, landing_yaw,
+                (C.c_double * len(controls))(*controls) if controls else None, len(controls),
+                (C.c_double * len(weather))(*weather), len(weather))
+        elif tuning and library.tunable:
             if not all(math.isfinite(x) for x in tuning):
                 raise ValueError("non-finite pilot tuning")
             numbers = (C.c_double * len(tuning))(*(float(x) for x in tuning))
@@ -114,11 +154,27 @@ class NativePilot:
         if not self.handle:
             raise library.error()
         self.output = (C.c_double * 17)()
+        # Per-step read buffers, made once. A handle has one caller at a time,
+        # every buffer is zeroed before the call that fills it, and the values
+        # leave copied into a fresh tuple or int, so each read answers exactly
+        # what a buffer made for that call would have.
+        self._surfaces = (C.c_double * 4)()
+        self._waypoint, self._mutable = C.c_int(), C.c_int()
+        self._waypoint_at, self._mutable_at = C.pointer(self._waypoint), C.pointer(self._mutable)
 
     def control_surfaces(self):
-        out=(C.c_double*4)()
+        out=self._surfaces
         reader=self.library.surface_reader
-        return tuple(out) if self.handle and reader and reader(self.handle,out,4) else None
+        if not (self.handle and reader):
+            return None
+        out[0]=out[1]=out[2]=out[3]=0.0
+        return tuple(out) if reader(self.handle,out,4) else None
+
+    def actuator_observation(self):
+        """Optional versioned per-actuator measurements; absent on older DLLs."""
+        reader=self.library.actuator_reader
+        payload=reader(self.handle) if self.handle and reader else None
+        return json.loads(payload) if payload else None
 
     def set_landing_yaw(self, degrees):
         """Change arrival heading before final alignment; never reset runtime."""
@@ -156,9 +212,10 @@ class NativePilot:
         if not self.library.terminal_guidance_capable:
             return {"available": False, "reason": "unsupported", "waypoint_index": None,
                     "landing_yaw_mutable": None}
-        waypoint, mutable = C.c_int(), C.c_int()
-        reason = self.library.lib.aerodt_pilot_guidance_status(
-            self.handle, C.byref(waypoint), C.byref(mutable))
+        waypoint, mutable = self._waypoint, self._mutable
+        waypoint.value = mutable.value = 0
+        reader = getattr(self.library, "guidance_reader", None) or self.library.lib.aerodt_pilot_guidance_status
+        reason = reader(self.handle, self._waypoint_at, self._mutable_at)
         if reason is None:
             raise self.library.error()
         return {"available": True, "reason": reason.decode("ascii"),
@@ -175,6 +232,20 @@ class NativePilot:
             return
         if self.library.lib.aerodt_pilot_traffic(self.handle, right_m, speed_factor):
             raise self.library.error()
+
+    def waypoint_start_s(self, index):
+        """Physics time when guidance selected the target, if the DLL reports it."""
+        if not self.handle:
+            raise RuntimeError("pilot is closed")
+        reader = self.library.waypoint_start_reader
+        if reader is None:
+            return None
+        if type(index) is not int or not 0 <= index <= 2_147_483_647:
+            raise ValueError("invalid waypoint index")
+        stamp = reader(self.handle, index)
+        if not math.isfinite(stamp) or stamp < 0:
+            raise ValueError("waypoint has not been reached")
+        return stamp
 
     def advance(self, seconds, hold=None):
         if not self.handle:

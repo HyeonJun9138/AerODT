@@ -23,6 +23,9 @@ class PhysicalOperations:
 
     async def run(self):
         saved_at=0.
+        while not self.physical.url:
+            self.state='paused'
+            await asyncio.sleep(.5)
         async with httpx.AsyncClient(trust_env=False,follow_redirects=False) as client:
             while True:
                 try:

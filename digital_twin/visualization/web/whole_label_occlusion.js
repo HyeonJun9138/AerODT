@@ -1,8 +1,26 @@
 // Depth is sampled after rendering. The label itself is rendered as one overlay,
 // never per-glyph depth-clipped; an obstruction hides the whole label.
+// At city overview scale, terrain/building depth for a tiny aircraft changes
+// between tiles and LODs. Keep those names stable and reserve depth checks for
+// the close view where an obstruction has a useful visual meaning.
+export const LABEL_DEPTH_OVERVIEW_ENTER_M=8000;
+export const LABEL_DEPTH_OVERVIEW_EXIT_M=6000;
+// While the camera follows an aircraft the whole view moves a little every
+// frame and the depth behind a name changes slowly, yet each sweep is a depth
+// readback that waits for the GPU (6-23 ms near a deck, 2026-11-23). So while
+// following, a name already checked is checked again after FOLLOW_RECHECK_MS at
+// the soonest, and once a sweep finds no name due the next one waits
+// FOLLOW_SWEEP_MS with no task queued in between. While names are due, sweeps
+// keep the ordinary pace: a sweep reads about one name near a deck, and at
+// FOLLOW_SWEEP_MS a screen of ten names would take five seconds to come round
+// (a name floating through a building that long). A name that has never been
+// checked is not held back either: until every name has been checked once,
+// sweeps keep the ordinary pace.
+export const FOLLOW_SWEEP_MS=500,FOLLOW_RECHECK_MS=1000;
 export class WholeLabelOcclusion {
  constructor(C,viewer,items,labels=()=>null){Object.assign(this,{C,viewer,items,labels});this.cursor=null;this.suspended=false;this.pending=null;this.clock=()=>performance.now();
-  this.defer=fn=>globalThis.setTimeout(fn,0);this.deferred=null;this.deferGeneration=0;this.disposed=false;}
+  this.defer=(fn,delay=0)=>globalThis.setTimeout(fn,delay);this.deferred=null;this.deferGeneration=0;this.disposed=false;this.overview=false;
+  this.following=false;this.added=0;this.settled=0;this.checked=new WeakSet();this.now=()=>performance.now();this.idle=false;}
  // Asked from the map's postRender, but the sweep itself runs in the next
  // task. A depth read waits for the GPU to finish what has been submitted,
  // and inside postRender that is the whole frame just drawn: measured on an
@@ -15,22 +33,77 @@ export class WholeLabelOcclusion {
  // is of the frame just drawn. Operator motion is still answered at once,
  // by dropping partial evidence exactly as before.
  schedule({moving=false}={}){
-  if(this.disposed)return;
+  if(this.disposed||this.depthChecks===false)return;
   const isMoving=()=>Boolean(typeof moving==='function'?moving():moving);
-  if(isMoving()){this.deferGeneration++;this.deferred=null;this.update(undefined,{moving:true});return;}
+  if(isMoving()){this.cancelSweep();this.update(undefined,{moving:true});return;}
+  // A fence from the previous frame cannot certify the new depth buffer.
+  if(this.fence)this.cancelSweep();
   if(this.deferred!=null)return;
-  const generation=++this.deferGeneration;let ran=false;
-  const token=this.defer(()=>{ran=true;if(generation!==this.deferGeneration||this.disposed)return;this.deferred=null;this.update(undefined,{moving:isMoving()});});
+  // Following, between sweeps: nothing is due unless a scan is unfinished or a new name waits.
+  if(this.quiet()&&!this.pending&&this.now()-(this.lastSweep??-Infinity)<FOLLOW_SWEEP_MS)return;
+  const {scene,camera}=this.viewer,gl=scene.context?._gl;
+  const height=camera?.positionCartographic?.height;
+  if(gl?.fenceSync&&gl.clientWaitSync&&gl.deleteSync&&scene.pickPositionSupported&&
+     this.labels?.()?.show!==false&&!(height>=LABEL_DEPTH_OVERVIEW_ENTER_M)){
+   if(!this.pending&&this.now()-(this.lastSweep??-Infinity)<100)return;
+   const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+   if(sync)this.fence={gl,sync};
+  }
+  const generation=++this.deferGeneration;let ran=false,polls=0;
+  const sweep=()=>{
+   ran=true;if(generation!==this.deferGeneration||this.disposed)return;
+   const motion=isMoving();
+   if(!motion&&this.fence){
+    // Defer a busy GPU without a synchronous readback or a spin loop.
+    const status=gl.clientWaitSync(this.fence.sync,0,0);
+    if(status===gl.TIMEOUT_EXPIRED&&++polls<16){
+     this.deferred=this.defer(sweep,3)??true;return;
+    }
+    if(status===gl.TIMEOUT_EXPIRED||status===gl.WAIT_FAILED){
+     this.cancelSweep();scene.requestRender?.();return;
+    }
+   }
+   this.cancelSweep();this.update(undefined,{moving:motion});
+  };
+  const token=this.defer(sweep);
   if(!ran)this.deferred=token??true;
  }
- dispose(){this.disposed=true;this.deferGeneration++;this.deferred=null;this.pending=null;}
+ cancelSweep(){
+  this.deferGeneration++;this.deferred=null;
+  if(this.fence){this.fence.gl.deleteSync(this.fence.sync);this.fence=null;}
+ }
+ dispose(){this.disposed=true;this.cancelSweep();this.pending=null;}
+ // Told by the map whether its camera follows an aircraft (EntityScene.cameraFollowing).
+ setCameraFollowing(value){this.following=Boolean(value);}
+ // A depth read waits for the GPU to finish what has been submitted. On a phone's tile-based GPU that wait is a
+ // large share of a frame, however little is drawn (an iPhone held 12 frames a second in multi flight at 340
+ // draw commands as at 650, 2026-12-17), so a handheld page shows every name and never asks.
+ setDepthChecks(enabled){
+  const next=enabled!==false;if(next===(this.depthChecks!==false))return;
+  this.depthChecks=next;if(!next){this.cancelSweep();this.release();}
+ }
+ // A name was put on an aircraft (EntityScene.updateLod): it waits for its first check.
+ labelAdded(){this.added++;}
+ // Following, no name waiting for its first check, and the last sweep found no name due.
+ quiet(){return this.following&&this.added===this.settled&&this.idle;}
+ // The quiet pace resumes once every name that can be checked has been checked once.
+ settle(){
+  for(const item of this.items.values()){
+   const label=item.label;
+   if(label&&label.text&&item.entity.kind==='uam'&&item.lod!=='hidden'&&item.labelRect&&!item.selected&&!this.checked.has(label))return;
+  }
+  this.settled=this.added;
+ }
  // Give every name back and forget what was hidden. Used wherever this check
  // stops running, so nothing is left hidden by a test that is no longer made.
  release(){
   this.pending=null;
-  for(const item of this.items.values())if(item.labelOccluded){item.labelOccluded=false;item.labelClearCount=0;if(item.label)item.label.show=Boolean(item.label.text);}
+  for(const item of this.items.values()){
+   item.labelBlockedCount=0;item.labelClearCount=0;
+   if(item.labelOccluded){item.labelOccluded=false;if(item.label)item.label.show=Boolean(item.label.text);}
+  }
  }
- update(now=performance.now(),{moving=false}={}){
+ update(now=this.now?.()??performance.now(),{moving=false}={}){
   const {C,viewer}=this,scene=viewer.scene;
   // The cockpit puts the whole nameplate collection away rather than each
   // name (cockpit_view.js hideNameplates), and this check only ever looked at
@@ -43,6 +116,14 @@ export class WholeLabelOcclusion {
    return;
   }
   this.suspended=false;
+  const height=viewer.camera?.positionCartographic?.height;
+  if(Number.isFinite(height)){
+   if(height>=LABEL_DEPTH_OVERVIEW_ENTER_M || (this.overview&&height>LABEL_DEPTH_OVERVIEW_EXIT_M)){
+    if(!this.overview){this.overview=true;this.release();}
+    return;
+   }
+   this.overview=false;
+  }
   if(!scene.pickPositionSupported||!scene.pickPosition||!C.SceneTransforms?.worldToWindowCoordinates||(C.SceneMode&&scene.mode===C.SceneMode.SCENE2D)){
    this.release();
    return;
@@ -54,9 +135,9 @@ export class WholeLabelOcclusion {
   // A large overview otherwise probes a different pair of names every frame.
   // Pace new batches at 10 Hz; unfinished budget-limited work still resumes
   // next frame so a slow read does not multiply visibility latency by six.
-  if(!this.pending&&now-(this.lastSweep??-Infinity)<100)return;
-  if(!this.pending)this.lastSweep=now;
-  const started=this.clock();let checked=0,visited=0,reads=0;
+  if(!this.pending&&now-(this.lastSweep??-Infinity)<(this.quiet()?FOLLOW_SWEEP_MS:100))return;
+  if(!this.pending){this.lastSweep=now;if(this.following&&this.added!==this.settled)this.settle();}
+  const started=this.clock();let checked=0,visited=0,reads=0,screened=0;
   this.cursor??=this.items.entries();
   // A depth read cannot be interrupted once submitted. Check the budget before
   // EACH read, and resume unfinished labels next frame instead of treating an
@@ -68,16 +149,23 @@ export class WholeLabelOcclusion {
     if(visited++>=this.items.size)break;
     let next=this.cursor.next();if(next.done){this.cursor=this.items.entries();next=this.cursor.next();if(next.done)break;}
     const [key,item]=next.value,label=item.label;
-    if(!label||!label.text||item.entity.kind!=='uam'||item.lod==='hidden'||!item.labelRect||now-(item.occlusionAt??-Infinity)<150)continue;
+    if(!label||!label.text||item.entity.kind!=='uam'||item.lod==='hidden'||!item.labelRect||
+      now-(item.occlusionAt??-Infinity)<(this.following&&this.checked.has(label)?FOLLOW_RECHECK_MS:150))continue;
+    if(item.selected){
+     item.labelBlockedCount=0;item.labelClearCount=0;item.labelOccluded=false;label.show=true;
+     continue;
+    }
     work=this.pending={key,item,label,index:0,clear:0,view:null};
    }
    const {item,label}=work;
    if(item.lod==='hidden'||!label.text||!item.labelRect){this.pending=null;continue;}
    checked++;
-   const screen=C.SceneTransforms.worldToWindowCoordinates(scene,item.position);if(!screen){this.pending=null;continue;}
+   // Off screen or behind the camera: looked at, with nothing to read.
+   const screen=C.SceneTransforms.worldToWindowCoordinates(scene,item.position);if(!screen){this.pending=null;this.checked.add(label);continue;}
    const camera=viewer.camera,origin=camera.positionWC,direction=camera.directionWC;
    const depth=p=>(p.x-origin.x)*direction.x+(p.y-origin.y)*direction.y+(p.z-origin.z)*direction.z;
-   const targetDepth=depth(item.position);if(targetDepth<=0){this.pending=null;continue;}
+   const targetDepth=depth(item.position);if(targetDepth<=0){this.pending=null;this.checked.add(label);continue;}
+   screened++;
    const {width,height}=item.labelRect,offset=label.pixelOffset??{x:0,y:0};
    let left=screen.x+offset.x-6,right=left+width+12,bottom=screen.y+offset.y+3,top=bottom-height-6;
    // Public Cesium bounds include glyph metrics, background padding and scale.
@@ -110,11 +198,23 @@ export class WholeLabelOcclusion {
     work.clear++;
    }
    if(!blocked&&work.index<points.length)break;
-   this.pending=null;item.occlusionAt=now;
-   if(blocked){item.labelOccluded=true;item.labelClearCount=0;}
-   else if(work.clear===points.length){item.labelClearCount=(item.labelClearCount??0)+1;if(item.labelClearCount>=2||!item.labelOccluded)item.labelOccluded=false;}
-   else item.labelClearCount=0;
+   this.pending=null;item.occlusionAt=now;this.checked.add(label);
+   if(blocked){
+    item.labelBlockedCount=(item.labelBlockedCount??0)+1;item.labelClearCount=0;
+    // An initially obstructed name must not float through a building. After
+    // it has been seen clear, require a second obstruction observation so a
+    // single unstable depth pixel cannot make a readable name blink away.
+    if(!item.labelEverClear||item.labelBlockedCount>=2)item.labelOccluded=true;
+   }
+   else if(work.clear===points.length){
+    item.labelEverClear=true;item.labelBlockedCount=0;item.labelClearCount=(item.labelClearCount??0)+1;
+    if(item.labelClearCount>=2||!item.labelOccluded)item.labelOccluded=false;
+   }
+   else {item.labelBlockedCount=0;item.labelClearCount=0;}
    label.show=Boolean(label.text)&&!item.labelOccluded;
   }
+  // No name on screen was due in a whole sweep: following, the next one can wait (quiet). A name that is
+  // off screen or behind the camera is looked at on every sweep without a read, so it does not count.
+  this.idle=screened===0&&!this.pending;
  }
 }

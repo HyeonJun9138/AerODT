@@ -8,12 +8,16 @@ import subprocess
 import sys
 import threading
 import webbrowser
+from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler
 
 import uvicorn
 import psutil
+from communication.web.domains.drone.camera_websocket import CameraWebSocketProtocol
 from data.ingestion.saved_gp import load_saved_gp
 from user_application.apps.web_dashboard.application import ROOT, create_app, load_config
+from user_application.apps.simulation_host.network_access import add_network_options, serve_dashboard
+from user_application.apps.simulation_host.release import NoticeServer
 from user_application.apps.web_dashboard.credentials import configure_airspace, configure_cesium, configure_opensky, configure_vworld
 
 
@@ -101,10 +105,21 @@ def server_status(port, host='127.0.0.1'):
         with opener.open(base+'/api/health',timeout=2) as response:
             health = json.loads(response.read(4096))
         with opener.open(base+'/',timeout=2) as response:
-            page = response.read(8192).decode('utf-8')
-        if health.get('status') == 'ready' and health.get('schema_version') == 1 and any(
-                title in page for title in ('AeroDT — Live Earth', 'AERODT — Live Twin')):
+            page = response.read(8192)
+        # Check only complete title markers. The bounded read may split a
+        # multibyte character elsewhere in the shell.
+        titles = ('AERODT', 'AeroDT — Live Earth', 'AERODT — Live Twin', '로그인 · AeroDT')
+        if (isinstance(health, dict) and health.get('status') == 'ready'
+                and health.get('schema_version') == 1
+                and any(f'<title>{title}</title>'.encode('utf-8') in page for title in titles)):
             return 'ready'
+    except HTTPError as error:
+        if error.code == 503 and error.headers.get("X-AeroDT-Maintenance") == "1":
+            from user_application.apps.web_dashboard.server_restart import listeners, is_our_server
+            from user_application.apps.simulation_host.maintenance import MODULE as standby
+            owners = listeners(port, host)
+            if owners and all(is_our_server(p, ROOT, standby) for p in owners):
+                return 'free'
     except (OSError, ValueError):
         pass
     return 'busy'
@@ -113,10 +128,16 @@ def server_status(port, host='127.0.0.1'):
 def build_parser():
     parser = argparse.ArgumentParser(description='AeroDT GUI 실행: 저장 위성 + 인증된 항공기/건물')
     parser.add_argument('--port',type=int,default=8766)
-    parser.add_argument('--host',default=None,
-                        help='서버가 응답할 주소. 없으면 설정 파일(user_application/configs/web_dashboard/'
-                             'default.json)의 host. 0.0.0.0이면 모든 인터페이스')
+    parser.add_argument('--host',default=None, help='루프백 주소 지정. 추가 접속 주소는 --network-address로 지정합니다.')
     parser.add_argument('--no-browser',action='store_true',help='자동 브라우저 열기 생략')
+    access = parser.add_mutually_exclusive_group()
+    access.add_argument('--local-login', dest='local_login', action='store_true', default=True,
+                        help='개발 서버 가입·로그인 및 개발자 화면 (기본값)')
+    access.add_argument('--internal-api', dest='local_login', action='store_false',
+                        help='내부 자동 시험용. 루프백에서만 사용 가능하며 --no-browser가 필요합니다.')
+    add_network_options(parser)
+    parser.add_argument('--drone-reality-view',action='store_true',
+                        help='드론 리얼리티 뷰를 연다. Windows에서는 전용 브라우저에 성능 코어를 우선 배정한다.')
     lifecycle = parser.add_mutually_exclusive_group()
     lifecycle.add_argument('--restart', action='store_true', help='같은 폴더의 기존 AeroDT 서버만 종료 후 재시작')
     lifecycle.add_argument('--reuse', dest='restart', action='store_false', help='기존 서버 재사용')
@@ -156,9 +177,27 @@ def main(argv=None):
     delegated = prepared_runtime(argv)
     if delegated is not None:
         return delegated
-    host = args.host or configured_host()
+    configured = args.host or configured_host()
+    if args.host and args.host not in ('localhost', '127.0.0.1'):
+        parser.error('--host에는 루프백 주소만 허용합니다. 테스트할 주소는 --network-address로 지정하세요.')
+    if not args.local_login and not args.no_browser:
+        parser.error('내부 시험용 실행에는 --no-browser가 필요합니다.')
+    if not args.local_login and args.network_address:
+        parser.error('내부 시험용 API에는 외부 접속을 열 수 없습니다.')
+    # Legacy deployments may still specify a wildcard or LAN address in platform.json.
+    # Keep the login, developer shortcut, and the renderer on the same loopback listener.
+    host = '127.0.0.1' if configured != 'localhost' else 'localhost'
     url = browse_url(host, args.port)
-    shared = lan_address(args.port) if host in ANY_HOST else None
+
+    def open_dashboard():
+        if args.drone_reality_view:
+            subprocess.Popen([sys.executable, '-m',
+                              'user_application.apps.web_dashboard.domains.drone_reality_browser',
+                              url, str(ROOT / 'data/workspace')], cwd=ROOT,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        else:
+            webbrowser.open(url)
+
     if args.restart:
         try:
             from user_application.apps.web_dashboard.server_restart import restart_existing
@@ -170,19 +209,11 @@ def main(argv=None):
     if status == 'ready':
         print(f'이미 실행 중인 AeroDT GUI: {url}')
         if not args.no_browser:
-            webbrowser.open(url)
+            open_dashboard()
         return 0
     if status == 'busy':
         print(f'포트 {args.port}를 다른 프로그램이 사용 중입니다. --port 8767 등으로 실행해 주세요.')
         return 1
-    if shared:
-        print(f'같은 네트워크의 다른 PC에서: {shared}')
-    # Anything but loopback is reachable by other machines, and this server has
-    # no login: say so once, every time, so it is never a surprise.
-    if host in ANY_HOST:
-        print('주의: 모든 인터페이스에 열려 있어 이 PC 밖에서도 접속할 수 있으며 이 서버에는 로그인이 없습니다.')
-    elif host not in LOOPBACK:
-        print(f'주의: {host}는 이 PC 밖에서도 접속할 수 있는 주소이며 이 서버에는 로그인이 없습니다.')
     # GIL 전환 간격은 기본값(5 ms) 그대로 둔다.
     #
     # 0.0005로 낮추면 이벤트 루프가 시나리오 틱 스레드에게서 GIL을 돌려받는 왕복이
@@ -203,24 +234,41 @@ def main(argv=None):
     # of them per message. See timer_resolution.py.
     from user_application.apps.web_dashboard.timer_resolution import raise_timer_resolution
     lower_timer_resolution = raise_timer_resolution()
-    server = uvicorn.Server(uvicorn.Config(create_app(prepare_config(ROOT,args.port,host)),
-        host=host,port=args.port,workers=1))
+    app = create_app(prepare_config(ROOT,args.port,host))
+    if args.local_login:
+        from user_application.apps.simulation_host.desktop import local_portal
+        app = local_portal(app, ROOT, args.port)
+    server = NoticeServer(uvicorn.Config(app, proxy_headers=False,
+        # On Windows an abruptly closed browser can leave wait_closed()
+        # pending even after the listening socket and requests are gone.
+        # Allow workspace teardown after the update countdown.
+        host='127.0.0.1',port=args.port,workers=1,ws=CameraWebSocketProtocol,timeout_graceful_shutdown=4))
     stopped = threading.Event()
     def open_when_ready():
         for _ in range(600):
             if stopped.wait(.1):
                 return
             if server.started:
-                webbrowser.open(url)
+                open_dashboard()
                 return
     if not args.no_browser:
         threading.Thread(target=open_when_ready,daemon=True).start()
     print(f'AeroDT GUI: {url}  |  종료: Ctrl+C')
     from user_application.apps.web_dashboard.server_restart import watch_shutdown
     close_shutdown = watch_shutdown(server, ROOT)
+    # Many independent FastAPI route graphs stay live for the whole session.
+    # A generation-2 sweep over sixteen graphs paused the shared loop for
+    # over 200 ms. Batch allocations in this server process only. Leave
+    # automatic collection enabled, including for cyclic session teardown.
+    import gc
+    prior_thresholds = gc.get_threshold()
     try:
-        server.run()
+        if prior_thresholds == (700, 10, 10):
+            gc.set_threshold(2800, 10, 100)
+        serve_dashboard(server, ROOT, args, internal=not args.local_login)
     finally:
+        if prior_thresholds == (700, 10, 10):
+            gc.set_threshold(*prior_thresholds)
         if lower_timer_resolution is not None:
             lower_timer_resolution()
         stopped.set()

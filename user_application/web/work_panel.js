@@ -2,7 +2,7 @@
 // expanded and nothing else: no map, transport or twin state. Opening a section
 // widens the shell (the owner's data attribute drives the layout offset), so the
 // panels anchored to the left move aside instead of being covered.
-const EMPTY = '표시할 내용이 아직 없습니다.';
+const EMPTY = '표시할 내용 없음';
 
 export class WorkPanel {
   constructor({root, title, body, owner, buttons = {}, empty = EMPTY}) {

@@ -1,0 +1,152 @@
+name,value,type,unit,description
+MC_ARM_LENGTH,0.65,float,-,-
+MC_ATT_HZ,250,float,-,-
+MC_DTERM_CUTOFF_HZ,50,float,-,-
+MC_FZ_MAX,241,float,-,-
+MC_FZ_MIN,0,float,-,-
+MC_KQ,2.67e-06,float,-,-
+MC_KT,0.000116,float,-,-
+MC_LAND_ENABLE,true,bool,-,-
+MC_LAND_IDLE_FZ,5,float,-,-
+MC_LAND_RAMP_S,0.5,float,-,-
+MC_LAND_SETTLE_S,0.3,float,-,-
+MC_LAND_VZ_TRIGGER,0.05,float,-,-
+MC_MASS,11.828,float,-,-
+MC_OMEGA_MAX,600,float,-,-
+MC_PITCHRATE_D,0.106,float,-,-
+MC_PITCHRATE_I,5.56,float,-,-
+MC_PITCHRATE_P,6.75,float,-,-
+MC_PITCH_P,5.07,float,-,-
+MC_POS_HZ,50,float,-,-
+MC_POS_XY_P,1,float,-,-
+MC_POS_Z_P,1,float,-,-
+MC_RATE_HZ,250,float,-,-
+MC_RATE_I_MAX_DEG,18,float,-,-
+MC_RATE_OUT_MAX,1,float,-,-
+MC_RATE_SP_MAX_DEG,106,float,-,-
+MC_ROLLRATE_D,0.0775,float,-,-
+MC_ROLLRATE_I,5.82,float,-,-
+MC_ROLLRATE_P,5.57,float,-,-
+MC_ROLL_P,3.98,float,-,-
+MC_STICK_PITCH_DEG,20,float,-,-
+MC_STICK_ROLL_DEG,20,float,-,-
+MC_STICK_YAW_RATE_DEG,45,float,-,-
+MC_TAKEOFF_CLEARANCE_S,0.25,float,-,-
+MC_TAKEOFF_ENABLE,true,bool,-,-
+MC_TAKEOFF_FZ_MULT,1.15,float,-,-
+MC_TAKEOFF_RAMP_S,0.8,float,-,-
+MC_TAKEOFF_VZ_TRIGGER,-0.05,float,-,-
+MC_THROTTLE_MIN,0,float,-,-
+MC_THR_HOVER_EMPIRICAL,120.5,float,-,-
+MC_THR_MAX_MULT,2,float,-,-
+MC_TILT_MAX_DEG,35,float,-,-
+MC_VEL_HZ,100,float,-,-
+MC_VEL_I_MAX,1.85,float,-,-
+MC_VEL_XY_D,0,float,-,-
+MC_VEL_XY_I,0,float,-,-
+MC_VEL_XY_MAX,5,float,-,-
+MC_VEL_XY_P,1.06,float,-,-
+MC_VEL_Z_D,0,float,-,-
+MC_VEL_Z_FF,1,float,-,-
+MC_VEL_Z_I,4.8,float,-,-
+MC_VEL_Z_MAX,3,float,-,-
+MC_VEL_Z_P,8.01,float,-,-
+MC_YAWRATE_D,0.04,float,-,-
+MC_YAWRATE_I,0,float,-,-
+MC_YAWRATE_P,10.42,float,-,-
+MC_YAW_FF_MAX,0.344,float,-,-
+MC_YAW_P,2.585,float,-,-
+FW_AIRSPEED_TRIM,25.0,float,m/s,Nominal fixed-wing trim airspeed
+FW_AIRSPEED_MIN,16.0,float,m/s,Minimum safe fixed-wing airspeed
+FW_AIRSPEED_MAX,40.0,float,m/s,Maximum fixed-wing airspeed command
+FW_AIRSPEED_SCALE_MIN,0.35,float,-,Minimum dynamic-pressure gain scale
+FW_AIRSPEED_SCALE_MAX,3.0,float,-,Maximum dynamic-pressure gain scale
+FW_BANK_MAX_DEG,25.0,float,deg,Maximum bank angle for guidance
+FW_SURFACE_MAX_DEG,20.0,float,deg,Maximum absolute surface command
+FW_MANUAL_PITCH_MAX_DEG,10.0,float,deg,Maximum manual fixed-wing pitch stick command
+FW_THROTTLE_TRIM,1.0,float,-,Nominal pusher throttle trim
+FW_THROTTLE_MIN,0.15,float,-,Minimum pusher throttle during FW control
+FW_THROTTLE_MAX,1.0,float,-,Maximum pusher throttle
+FW_RATE_SP_MAX_DEG,120.0,float,deg/s,Maximum body-rate setpoint
+FW_RATE_OUT_MAX,1.0,float,-,Maximum normalized rate output
+FW_RATE_I_MAX,0.25,float,rad/s,Maximum fixed-wing rate integrator
+FW_DTERM_CUTOFF_HZ,20.0,float,Hz,Fixed-wing D-term low-pass cutoff
+FW_ROLLRATE_P,0.450,float,-,Roll-rate proportional gain
+FW_ROLLRATE_I,0.050,float,-,Roll-rate integral gain
+FW_ROLLRATE_D,0.025,float,-,Roll-rate derivative gain
+FW_PITCHRATE_P,0.900,float,-,Pitch-rate proportional gain
+FW_PITCHRATE_I,0.010,float,-,Pitch-rate integral gain
+FW_PITCHRATE_D,0.080,float,-,Pitch-rate derivative gain
+FW_YAWRATE_P,0.020,float,-,Yaw-rate proportional gain
+FW_YAWRATE_I,0.000,float,-,Yaw-rate integral gain
+FW_YAWRATE_D,0.001,float,-,Yaw-rate derivative gain
+FW_ROLL_P,2.0,float,-,Roll attitude proportional gain
+FW_PITCH_P,3.5,float,-,Pitch attitude proportional gain
+FW_YAW_DAMPING_P,0.35,float,-,Yaw damping gain
+FW_TURN_COORD_GAIN,0.5,float,-,Coordinated-turn yaw-rate feed-forward gain
+FW_PITCH_TRIM_DEG,-4.0,float,deg,Nominal cruise pitch trim
+FW_PITCH_MIN_DEG,-10.0,float,deg,Minimum TECS pitch command
+FW_PITCH_MAX_DEG,15.0,float,deg,Maximum TECS pitch command
+FW_CLIMB_RATE_MAX,3.0,float,m/s,Maximum TECS climb-rate command
+FW_SINK_RATE_MAX,3.0,float,m/s,Maximum TECS sink-rate command
+FW_TECS_TOTAL_P,0.00035,float,-,TECS total-energy proportional gain
+FW_TECS_TOTAL_I,0.000005,float,-,TECS total-energy integral gain
+FW_TECS_BALANCE_P,0.00045,float,-,TECS energy-balance proportional gain
+FW_TECS_BALANCE_I,0.000004,float,-,TECS energy-balance integral gain
+FW_TECS_HDOT_P,0.030,float,-,TECS height-rate damping gain
+FW_TECS_VA_P,0.015,float,-,TECS airspeed damping gain
+FW_TECS_I_MAX,2000.0,float,m2/s2,TECS integrator clamp
+FW_L1_PERIOD,25.0,float,s,L1 guidance period
+FW_L1_DAMPING,0.75,float,-,L1 damping ratio
+FW_WP_ACCEPT_RADIUS,120.0,float,m,Fixed-wing waypoint acceptance radius
+FW_TURN_ANTICIPATION_M,300.0,float,m,Fixed-wing waypoint turn anticipation distance
+TR_ARSP_BLEND,15.0,float,m/s,Airspeed at which blending begins
+TR_ARSP_TRANS,22.0,float,m/s,Airspeed for full FW transition
+TR_B_TRANS_SP,15.0,float,m/s,Back-transition airspeed threshold
+TR_FW_MIN_ALT,20.0,float,m,Minimum altitude before front transition is allowed
+TR_FRONT_TRANS_TIMEOUT,20.0,float,s,Front transition watchdog timeout
+TR_FRONT_TILT_DELAY_S,0.0,float,s,Delay before front-transition nacelle tilt starts
+TR_FRONT_TILT_TIME_S,22.0,float,s,Duration of smooth front-transition tilt schedule
+TR_FRONT_FW_SWITCH_TILT_NORM,0.95,float,-,Minimum normalized front tilt before FW completion
+TR_FRONT_FW_MIN_ARSP,22.0,float,m/s,Minimum airspeed before FW completion
+TR_FRONT_MC_ROLL_W,0.0,float,-,MC roll differential axis weight during front transition
+TR_FRONT_MC_PITCH_W,1.0,float,-,MC pitch differential axis weight during front transition
+TR_FRONT_MC_YAW_W,0.0,float,-,MC yaw differential axis weight during front transition
+TR_FRONT_MC_DIFF_W0,1.0,float,-,MC differential authority at front-transition lambda zero
+TR_FRONT_MC_DIFF_W1,0.4,float,-,MC differential authority at front-transition lambda one
+TR_FRONT_FW_SURF_W0,0.0,float,-,FW surface authority at front-transition lambda zero
+TR_FRONT_FW_SURF_W1,1.0,float,-,FW surface authority at front-transition lambda one
+TR_FRONT_FW_THR_W0,0.2,float,-,FW tiltable throttle authority at front-transition lambda zero
+TR_FRONT_FW_THR_W1,1.0,float,-,FW tiltable throttle authority at front-transition lambda one
+TR_FRONT_FW_PITCH_SP_DEG,0.0,float,deg,FW pitch setpoint during front transition before TECS handoff
+TR_TILT_RATE_MAX,20.0,float,deg/s,Maximum nacelle tilt rate
+TR_REAR_MOT_OFF_L,0.75,float,-,Legacy lambda threshold to start disabling rear motors
+TR_REAR_MOT_FADE_START_L,0.75,float,-,Lambda where rear motor fade starts in front transition
+TR_REAR_MOT_FADE_END_L,1.0,float,-,Lambda where rear motors are fully off in front transition
+TR_B_TRANS_THR,0.25,float,-,Throttle level for MC rotors during back transition
+TR_BACK_DECEL_SP_MPS2,-1.5,float,m/s2,Target forward deceleration during back transition
+TR_BACK_DECEL_PITCH_FF_DEG,9.0,float,deg,Feed-forward pitch-up command for back-transition deceleration
+TR_BACK_DECEL_PITCH_P_DEG,1.2,float,deg/(m/s2),Back-transition deceleration pitch proportional gain
+TR_BACK_DECEL_PITCH_I_DEG,0.10,float,deg/(m/s),Back-transition deceleration pitch integral gain
+TR_BACK_DECEL_PITCH_LIM_DEG,15.0,float,deg,Back-transition pitch command limit
+TR_BACK_DECEL_FILTER_TAU_S,0.35,float,s,Low-pass time constant for dVa/dt deceleration feedback
+TR_BACK_TILT_TIME_S,2.0,float,s,Back-transition nacelle return schedule time
+TR_BACK_TILT_RATE_MAX,70.0,float,deg/s,Maximum nacelle tilt rate during back transition
+TR_BACK_MC_IDLE_S,1.0,float,s,Delay before ramping MC throttle authority in back transition
+TR_BACK_MC_RAMP_S,2.0,float,s,MC throttle authority ramp time during back transition
+TR_BACK_MC_IDLE_THR,0.05,float,-,Minimum rotor idle command during back transition spinup
+TR_BACK_MC_ROLL_W,0.8,float,-,MC roll differential weight after back-transition spinup
+TR_BACK_MC_PITCH_W,0.8,float,-,MC pitch differential weight after back-transition spinup
+TR_BACK_MC_YAW_W,0.25,float,-,MC yaw differential weight after delayed back-transition spinup
+TR_BACK_MC_YAW_DELAY_S,3.0,float,s,Delay before MC yaw authority enters during back transition
+TR_BACK_MC_YAW_RAMP_S,5.0,float,s,MC yaw authority ramp time during back transition
+TR_BACK_FW_SURF_MIN_W,1.0,float,-,Minimum FW surface weight after MC authority ramps in
+TR_BACK_FW_SURF_FADE_LOW_ARSP,8.0,float,m/s,Airspeed where FW surface weight reaches minimum during back transition
+TR_BACK_FW_SURF_FADE_HIGH_ARSP,15.0,float,m/s,Airspeed where FW surface weight stays full during back transition
+TR_BACK_FW_THR,0.0,float,-,FW throttle command during back-transition deceleration
+TR_BACK_MIN_TIME_S,6.0,float,s,Minimum back-transition time before MC completion is allowed
+TR_BACK_COMPLETE_ARSP,8.0,float,m/s,Maximum airspeed allowed for MC completion
+TR_BACK_COMPLETE_TILT_DEG,89.0,float,deg,Minimum tilt angle allowed for MC completion
+TR_BACK_COMPLETE_RATE_DPS,60.0,float,deg/s,Maximum body-rate magnitude allowed for MC completion
+TR_FRONT_TRANS_THR,0.0,float,-,Legacy forward thrust bias during transition
+TR_FRONT_TRANS_THR_RAMP_T,2.0,float,s,Forward thrust bias ramp time

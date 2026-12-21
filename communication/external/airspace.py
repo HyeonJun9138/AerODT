@@ -47,7 +47,7 @@ KINDS = {
     "danger": "위험구역",
     "restricted": "비행제한구역",
     "prohibited": "비행금지구역",
-    "corridor": "시계비행로·한강회랑",
+    "corridor": "시계비행로와 한강회랑",
     "other": "기타 공역",
 }
 # The V-World airspace layers of the 국토교통부 항공정보도, by kind. Codes that
@@ -277,7 +277,7 @@ class AirspaceSource:
             self.fetched_at = float(stored.get("fetched_at") or 0) or None
             self.problems = list(stored.get("problems") or [])
             if self.collection["features"]:
-                self.state, self.detail = "ready", f"저장본 · {len(self.collection['features'])}개 구역"
+                self.state, self.detail = "ready", f"저장본, {len(self.collection['features'])}개 구역"
         except (OSError, ValueError, TypeError):
             pass
 
@@ -346,7 +346,7 @@ class AirspaceSource:
                 self.fetched_at = self.clock()
                 self.problems = problems
                 self.state = "ready" if features else "empty"
-                self.detail = f"{len(features)}개 구역" + (f" · {len(problems)}개 레이어 실패" if problems else "")
+                self.detail = f"{len(features)}개 구역" + (f", {len(problems)}개 레이어 실패" if problems else "")
                 self._save()
             else:
                 self.state, self.detail, self.problems = "error", problems[0], problems

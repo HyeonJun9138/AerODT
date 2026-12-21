@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "solution": "flight_lab",
+  "domain": "uam",
+  "home_domain": "flight_lab",
+  "order": 1,
+  "entry": "studio",
+  "label": "비행 시험실",
+  "icon": "plane",
+  "line": "전기 비행체 설계, 제어기 튜닝과 가상 풍동 시험",
+  "needs_link": false,
+  "requires": ["flight_lab", "shell"],
+  "library": false,
+  "stages": [{
+    "id": "prototype",
+    "label": "설계 및 검증",
+    "items": [{
+      "id": "tunnel",
+      "label": "비행 시험실",
+      "opens": "flight_lab",
+      "module": "flight_lab",
+      "icon": "plane",
+      "line": "형상 설계와 6자유도 비행 시험"
+    }]
+  }]
+}

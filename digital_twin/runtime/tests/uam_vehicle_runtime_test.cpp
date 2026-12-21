@@ -170,10 +170,62 @@ void TestRuntimeConsumesTypedContactObservation() {
   }
 }
 
+void TestWindChangesBetweenTicksAndResetsWithTheAircraft() {
+  auto config = LoadAeroDTAirTaxiRuntimeConfig();
+  config.fast_physics.aerodynamic_environment.wind_velocity_ned_mps = {1., 0., 0.};
+  UamVehicleRuntime aircraft(config), neighbour(config);
+  const auto first = aircraft.Advance(ControlAxes{.throttle = .65});
+  aircraft.SetWind({0., -6., 0.});
+  Near(aircraft.Environment().wind_velocity_ned_mps.y, -6., 0., "updated crosswind");
+  Near(neighbour.Environment().wind_velocity_ned_mps.y, 0., 0., "independent aircraft");
+  Near(aircraft.PendingWrench().force_ned_n.z, first.next_step_wrench.force_ned_n.z, 0., "previous wrench");
+  if (aircraft.Advance(ControlAxes{}).state.vehicle.time.step != 2)
+    throw std::runtime_error("Changing wind reset the simulation clock.");
+  Near(aircraft.Environment().wind_velocity_ned_mps.y, -6., 0., "wind across ticks");
+  aircraft.Reset();
+  Near(aircraft.Environment().wind_velocity_ned_mps.x, 1., 0., "original wind on reset");
+  Near(aircraft.Environment().wind_velocity_ned_mps.y, 0., 0., "crosswind cleared");
+  config.flight_weather.emplace();
+  UamVehicleRuntime station(config);
+  try {
+    station.SetWind({0., 3., 0.});
+    throw std::runtime_error("Changed an immutable departure station.");
+  } catch (const std::invalid_argument&) {}
+}
+
+void TestWeatherFollowsAltitudeWithoutResettingTheController() {
+  auto config = LoadAeroDTAirTaxiRuntimeConfig();
+  const ControlAxes full{.throttle = 1.0};
+  UamVehicleRuntime dry(config);
+  const double nominal = dry.Advance(full).next_step_wrench.force_ned_n.z;
+  config.flight_weather.emplace();
+  config.flight_weather->temperature_c = 35;
+  UamVehicleRuntime warm(config);
+  Near(warm.Advance(full).next_step_wrench.force_ned_n.z / nominal,
+       288.15 / 308.15, 1e-10, "temperature changed rotor thrust");
+  auto high = warm.State();
+  high.position_ned_m.z = config.initial_position_ned_m.z - 1000;
+  high.linear_velocity_ned_mps = {0,0,-10};
+  warm.Reset(high);
+  Near(warm.Environment().air_density_kgpm3, config.flight_weather->AtHeight(1000).air_density_kgpm3,
+       1e-12, "altitude on reset");
+  const auto tick = warm.Advance(full);
+  const double height = config.initial_position_ned_m.z - tick.state.vehicle.position_ned_m.z;
+  Near(warm.Environment().air_density_kgpm3, config.flight_weather->AtHeight(height).air_density_kgpm3,
+       1e-12, "environment follows new position");
+  Near(tick.next_step_wrench.force_ned_n.z / nominal,
+       warm.Environment().air_density_kgpm3 / 1.225, 1e-10, "pending thrust at altitude");
+  warm.Reset();
+  Near(warm.Advance(full).next_step_wrench.force_ned_n.z / nominal,
+       288.15 / 308.15, 1e-10, "return to launch");
+}
+
 }  // namespace
 
 int main() {
   try {
+    TestWeatherFollowsAltitudeWithoutResettingTheController();
+    TestWindChangesBetweenTicksAndResetsWithTheAircraft();
     TestRuntimePreservesPreviousWrenchOrder();
     TestRuntimeMapsPackageActuatorIds();
     TestResetClearsPendingWrench();

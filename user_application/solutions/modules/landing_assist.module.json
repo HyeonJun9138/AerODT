@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "module": "landing_assist",
+  "label": "Landing Assist",
+  "group": "twin",
+  "thesis_block": "Observation Model / 착륙 보조",
+  "summary": "객실 화면의 재구성 시야, 관측 격자와 인식 모델의 학습·검증",
+  "requires": ["prediction", "recording", "shell", "visualization"],
+  "owns": [
+    "digital_twin/model_library/packages/landing_assist_sensors",
+    "digital_twin/contracts/landing_assist.py",
+    "digital_twin/contracts/landing_camera.py",
+    "digital_twin/simulation/landing_assist",
+    "ai_pnp/domains/uam/landing_assist",
+    "user_application/landing_assist",
+    "user_application/apps/landing_assist",
+    "user_application/apps/web_dashboard/domains/uam/landing_assist.py",
+    "communication/web/domains/uam/landing_assist_routes.py",
+    "user_application/web/domains/uam/landing_assist",
+    "digital_twin/visualization/web/landing_reality_view.js",
+    "project_support/docs/adr/20261123_uam_landing_assist.md",
+    "project_support/docs/adr/20261125_landing_camera_offline_v1.md",
+    "project_support/docs/architecture/uam_camera_landing_assist.md",
+    "project_support/docs/plans/uam_camera_landing_training",
+    "project_support/tests/integration/test_landing_assist.py",
+    "project_support/tests/integration/landing_camera",
+    "project_support/tests/web_live/test_landing_assist_routes.py",
+    "project_support/tests/web_live/browser/landing_assist.test.mjs"
+  ],
+  "must_not_import": [
+    "user_application.uam_mission",
+    "digital_twin.live_twin",
+    "digital_twin.simulation.scenario_engine"
+  ],
+  "status": "available"
+}

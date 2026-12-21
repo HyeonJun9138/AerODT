@@ -7,8 +7,8 @@ replaced it: carry what is above the horizon from the reported view, examine the
 rest of the catalogue a slice at a time, and fall back to everything when no
 view has been reported.
 """
+import calendar
 import math
-import time
 
 import pytest
 
@@ -17,6 +17,9 @@ from digital_twin.live_twin.state_synchronization import LiveSynchronizer
 
 SEOUL_SCREEN = {"lamin": 37.30, "lamax": 37.80, "lomin": 126.70, "lomax": 127.30}
 GLOBE = {"lamin": -85.0, "lamax": 85.0, "lomin": -180.0, "lomax": 180.0}
+# The fixture's own day. Its orbits are placed by node and phase at their 2026-09-09 epoch so that some pass over
+# Korea; read against the wall clock they drifted until none did (2026-12-20: five of these tests failed on it).
+FIXTURE_NOW = float(calendar.timegm((2026, 9, 9, 15, 0, 0)))
 
 
 def test_the_horizon_opens_with_height():
@@ -95,13 +98,13 @@ def positions(entities):
 
 def test_without_a_reported_view_the_whole_catalogue_is_carried():
     record = FakeRecord(catalogue())
-    everything = synchronizer().synchronize([record], time.time())
+    everything = synchronizer().synchronize([record], FIXTURE_NOW)
     assert len(everything) == 60
 
 
 def test_a_reported_view_carries_only_the_sky_above_it():
     record = FakeRecord(catalogue())
-    target = time.time()
+    target = FIXTURE_NOW
     everything = synchronizer().synchronize([record], target)
     scoped = synchronizer(view=lambda: SEOUL_SCREEN).synchronize([record], target)
     assert 0 < len(scoped) < len(everything)
@@ -121,7 +124,7 @@ def test_a_reported_view_carries_only_the_sky_above_it():
 def test_the_states_carried_are_the_same_ones_the_full_run_produces():
     # Scoping decides what is sent, never what a state is.
     record = FakeRecord(catalogue())
-    target = time.time()
+    target = FIXTURE_NOW
     full = positions(synchronizer().synchronize([record], target))
     scoped = positions(synchronizer(view=lambda: SEOUL_SCREEN).synchronize([record], target))
     assert scoped, "the fixture must put something over Korea"
@@ -131,7 +134,7 @@ def test_the_states_carried_are_the_same_ones_the_full_run_produces():
 
 def test_a_view_of_the_whole_globe_still_carries_the_whole_catalogue():
     record = FakeRecord(catalogue())
-    scoped = synchronizer(view=lambda: GLOBE).synchronize([record], time.time())
+    scoped = synchronizer(view=lambda: GLOBE).synchronize([record], FIXTURE_NOW)
     assert len(scoped) == 60, "everything really is above the horizon from somewhere down there"
 
 
@@ -139,7 +142,7 @@ def test_the_rest_of_the_catalogue_is_examined_a_slice_at_a_time():
     """The tick cost is what is on screen plus one slice, not the catalogue."""
     record = FakeRecord(catalogue())
     live = synchronizer(view=lambda: SEOUL_SCREEN, sweep_seconds=20.0)
-    base = time.time()
+    base = FIXTURE_NOW
     live.synchronize([record], base)  # the first tick sweeps everything
     examined = []
     original = live._due
@@ -163,7 +166,7 @@ def test_the_rest_of_the_catalogue_is_examined_a_slice_at_a_time():
 def test_a_satellite_that_rises_into_view_is_picked_up_within_a_sweep():
     record = FakeRecord(catalogue())
     live = synchronizer(view=lambda: SEOUL_SCREEN, sweep_seconds=6.0)
-    base = time.time()
+    base = FIXTURE_NOW
     first = {entity.entity_id for entity in live.synchronize([record], base)}
     seen = set(first)
     entities = ()
@@ -182,7 +185,7 @@ def test_a_satellite_that_rises_into_view_is_picked_up_within_a_sweep():
 def test_one_that_leaves_the_view_stops_being_carried():
     record = FakeRecord(catalogue())
     live = synchronizer(view=lambda: SEOUL_SCREEN, sweep_seconds=6.0)
-    base = time.time()
+    base = FIXTURE_NOW
     first = {entity.entity_id for entity in live.synchronize([record], base)}
     entities = ()
     for step in range(1, 16):
@@ -195,7 +198,7 @@ def test_turning_the_setting_off_goes_back_to_the_whole_catalogue():
     record = FakeRecord(catalogue())
     following = {"on": True}
     live = synchronizer(view=lambda: SEOUL_SCREEN if following["on"] else None)
-    target = time.time()
+    target = FIXTURE_NOW
     assert len(live.synchronize([record], target)) < 60
     following["on"] = False
     assert len(live.synchronize([record], target + 1)) == 60
@@ -203,7 +206,7 @@ def test_turning_the_setting_off_goes_back_to_the_whole_catalogue():
 
 def test_a_new_catalogue_does_not_inherit_the_old_one_s_overhead_set():
     live = synchronizer(view=lambda: SEOUL_SCREEN)
-    target = time.time()
+    target = FIXTURE_NOW
     live.synchronize([FakeRecord(catalogue())], target)
     assert live._overhead["celestrak_saved"], "something was overhead in the first catalogue"
     # A record with no usable entries: the previous run's identifiers must not

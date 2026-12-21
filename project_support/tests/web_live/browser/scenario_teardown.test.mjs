@@ -158,3 +158,56 @@ test('the map and the page are wired to let the day go', () => {
   assert.match(app, /onOpen:\(\)=>\{[^}]*ownSource\?\.\('scenario'\)/);
   assert.match(globe, /ownSource\(source\)/);
 });
+
+test('leaving a page releases the tab, never closes or unloads its scheduled day',()=>{
+  const exit=app.slice(app.indexOf("window.addEventListener('pagehide'",app.indexOf('scenarioControl.setManualPanel')),app.indexOf('const demandSummary='));
+  assert.match(exit,/release_control/);
+  assert.doesNotMatch(exit,/close_control|unload\(|\.close\(/);
+  assert.match(app,/X-AeroDT-Console/);
+  assert.match(app,/scenarioControl\.offerResume/);
+});
+
+
+test('a recorded flight has its own clock and pad, and dismissal reveals the latest day without a new connection',()=>{
+  const built=scene(),id='scenario:UAM0065';
+  const day=built.items.get(id),other=built.items.get('sat:1');
+  day.point.show=true;day.lod='point';other.point.show=true;other.lod='point';
+  const snapshot=built.samples.entries.get(id);
+  assert.equal(built.setSingleReplay(true),true);
+  assert.equal(day.point.show,false);
+  assert.equal(day.lod,'hidden');
+  assert.equal(other.point.show,true);
+  assert.equal(built.items.get(id),day);
+  assert.equal(built.samples.entries.get(id),snapshot);
+  assert.equal(built.setSingleReplay(true),false);
+  built.replace({sequence:101,state_time:REPLAY+1,epoch:1,entities:[uam('UAM0065','NEXT'),satellite]});
+  assert.equal(built.items.get(id).entity.name,'UAM0065 · NEXT');
+  assert.equal(built.items.get(id).point.show,false);
+  assert.equal(built.setSingleReplay(false),true);
+  assert.equal(built.items.get(id),day);
+  assert.equal(built.needsLod,true);
+  assert.equal(built.ownSource('scenario'),false);
+  assert.equal(other.point.show,true);
+  assert.match(app,/liveGlobe\?\.setSingleReplay\?\.\(isolate\)/);
+  assert.match(globe,/setSingleReplay\(active\)/);
+});
+
+test('an owned day yields the map to the selected task, retaining an active pilot or recording',async()=>{
+  const {isolateScheduledTraffic}=await import('../../../../user_application/web/domains/workspace_tasks.js');
+  const sync=app.slice(app.indexOf('function syncReplayDisplay('),app.indexOf('function selectOperationsPanel('));
+  // The flight's own bar is told as well (syncSingleFlightBar); it stands outside what is under test here.
+  const apply=new Function('operationsPanel','document','liveGlobe','scenarioControl','manualFlight',
+    'isolateScheduledTraffic','paintClock','analysisRecording','syncSingleFlightBar',sync+';syncReplayDisplay(null,null);');
+  const states=[],masks=[];
+  const control={isOpen:true,setAside:value=>{states.push(value);return true;}};
+  const live={selected:'X',items:new Map([['X',{entity:{source:'scenario'}}]]),select:id=>{live.selected=id;},
+    setSingleReplay:value=>masks.push(value)};
+  const visit=(key,running=false,source='current')=>apply(key,{body:{toggleAttribute(){}}},live,control,{running},isolateScheduledTraffic,()=>{},source,()=>{});
+  visit('single');assert.equal(live.selected,null);
+  visit('records');visit('multi');visit('single',true);
+  visit('analysis',false,'archive');visit('analysis',false,'simulation');visit('analysis');
+  visit('analysis',false,'physical');visit('multi',false,'archive');
+  control.recording=true;visit('single');visit('analysis',false,'archive');
+  assert.deepEqual(masks,[true,true,false,false,true,false,false,true,false,false,false]);
+  assert.deepEqual(states,masks);
+});

@@ -1,8 +1,9 @@
 import {loadOsmBuildings} from './building_layer.js';
-import {loadVWorldBuildings} from './building_streaming.js';
+import {GroundPlaces} from './ground_trees.js';
+import {loadVWorldBuildings,liftBuildings,vworldBuildingLift} from './building_streaming.js';
 import {VWorldBuildingLayer,fetchCell,cellKey} from './vworld_building_layer.js';
 import {releaseWidgetContext} from './webgl_release.js';
-import {retainShaderPrograms} from './shader_retention.js';
+import {compactShaderKeys, retainShaderPrograms} from './shader_retention.js';
 import {configureTileLoadSlice} from './terrain_layer.js';
 const LABELS={front:'FWD',right:'RGT',rear:'AFT',left:'LFT',down:'DOWN',around:'TOP'};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -146,6 +147,7 @@ export class AirframeCamera {
       if(this.options.cockpit){this.widget.useBrowserRecommendedResolution=true;this.widget.resolutionScale=.75;}
       // The second context compiles its own programs; a model that leaves the
       // lens and comes back must not pay its link wait a second time.
+      compactShaderKeys(C,scene);
       retainShaderPrograms(scene);
       this.dataSources=new C.DataSourceCollection();
       this.dataDisplay=new C.DataSourceDisplay({scene,dataSourceCollection:this.dataSources});
@@ -163,11 +165,12 @@ export class AirframeCamera {
       scene.globe.depthTestAgainstTerrain=true;scene.fog.enabled=source.scene.fog.enabled;
       scene.screenSpaceCameraController.enableInputs=false;scene.screenSpaceCameraController.enableCollisionDetection=false;
       this.widget.camera.frustum.near=.15;this.widget.camera.frustum.fov=95*Math.PI/180;
+      this.groundPlaces=new GroundPlaces(C,this.widget,{enabled:()=>this.globe.buildingsEnabled && !this.globe.terrainFlat});
       this.removeError=scene.renderError.addEventListener((scene,error)=>{
         const generation=this.generation;this.renderFault=true;
         queueMicrotask(()=>{if(generation===this.generation)this.recover(error,'render');});
       });
-      this.widget.resize();this.syncImagery();if(!this.options.cockpit)this.loadBuildings();this.onStatus({text:'외부 시점 준비 · 지형 불러오는 중',age:'LOADING'});
+      this.widget.resize();this.syncImagery();if(!this.options.cockpit)this.loadBuildings();this.onStatus({text:'외부 시점 준비, 지형 불러오는 중',age:'LOADING'});
     }catch(error){this.recover(error,'start');}
   }
   syncImagery(){
@@ -184,10 +187,10 @@ export class AirframeCamera {
     if(source==='footprints'){this.startFootprints();return;}
     const widget=this.widget,C=this.globe.C;
     const load=source==='vworld_3d'?loadVWorldBuildings:loadOsmBuildings;
-    load(C).then(tiles=>{
+    load(C,{scene:widget.scene,lift:this.globe.buildingAppearance?.vworld_height_offset}).then(tiles=>{
       if(widget!==this.widget){tiles.destroy();return;}
       tiles.maximumScreenSpaceError=24;tiles.cacheBytes=64*1024*1024;tiles.maximumCacheOverflowBytes=16*1024*1024;
-      this.widget.scene.primitives.add(tiles);this.tiles=tiles;
+      this.widget.scene.primitives.add(tiles);this.tiles=tiles;this.tilesLifted=source==='vworld_3d';
       this.tileFailure=tiles.tileFailed.addEventListener(()=>{this.buildingError=true;});
     }).catch(()=>{if(widget===this.widget)this.buildingError=true;});
   }
@@ -374,6 +377,10 @@ export class AirframeCamera {
       this.lastPose={frame:this.frameNumber+1,mode,position:pose.position,direction:pose.direction,up:pose.up,at:now};
       w.camera.setView({destination:new C.Cartesian3(...pose.position),orientation:{direction:new C.Cartesian3(...pose.direction),up:new C.Cartesian3(...pose.up)},endTransform:C.Matrix4.IDENTITY});
       this.errorStage='buildings';this.updateFootprints(pose,now);
+      if(this.tiles&&this.tilesLifted){const at=C.Cartographic.fromCartesian(new C.Cartesian3(...pose.position));
+        if(at){const place={longitude:at.longitude*180/Math.PI,latitude:at.latitude*180/Math.PI};
+          // The same ground as the map, so the same lift (geoid on bare earth).
+          liftBuildings(C,this.tiles,vworldBuildingLift(w.terrainProvider,this.globe.buildingAppearance?.vworld_height_offset,place),place);}}
       // Fixed aspect per consumer; resizing occurs only at adaptive quality changes.
       w.clock.currentTime=C.JulianDate.clone(this.globe.viewer.clock.currentTime,w.clock.currentTime);this.errorStage='entities';this.dataDisplay?.update(w.clock.currentTime);this.errorStage='render';w.render();if(this.renderFault)return;
       this.errorStage='copy';const ctx=this.canvas.getContext('2d');if(!ctx)return;
@@ -407,7 +414,7 @@ export class AirframeCamera {
       // old law's share was scale-free and the host's frame grid rounded every
       // wait up. So it is measured, shown, and can be argued with.
       this.stats={fps,ms:Math.round(this.cost),last:Math.round(ms),duty:Math.round(fps*this.cost/10)};
-      this.onStatus({fps:this.stats.fps,ms:this.stats.ms,last:this.stats.last,duty:this.stats.duty,age:frame.stale?'HELD POSE':'● 3D LIVE',text:frame.stale?'오래된 기체 위치 · 마지막 시점 유지':this.buildingError?'지형 영상 · 건물 일부 불러오기 실패':surround?'기체 상공 탑뷰':w.scene.globe.tilesLoaded?'기체 장착 시점 · 현재 3D 장면':'현재 3D 장면 · 지형 세부 로딩'});
+      this.onStatus({fps:this.stats.fps,ms:this.stats.ms,last:this.stats.last,duty:this.stats.duty,age:frame.stale?'HELD POSE':'● 3D LIVE',text:frame.stale?'오래된 기체 위치, 마지막 시점 유지':this.buildingError?'지형 영상, 건물 일부 불러오기 실패':surround?'기체 상공 탑뷰':w.scene.globe.tilesLoaded?'기체 장착 시점, 현재 3D 장면':'현재 3D 장면, 지형 세부 로딩'});
     }catch(error){this.recover(error,this.errorStage??'frame');}
   }
   recover(error,stage){
@@ -415,8 +422,8 @@ export class AirframeCamera {
     this.lastError={stage,message:String(error?.message??error),stack:error?.stack};
     console.warn('[AirframeCamera]',stage,error);
     this.release();this.retryCount=count;
-    if(count<=2){this.enabled=true;this.retryAt=performance.now()+count*1000;this.onStatus({text:'카메라 영상 재연결 중 · '+stage,age:'RECONNECTING'});}
-    else this.onStatus({text:'영상 오류 · '+stage+' · '+this.lastError.message,age:'NO VIDEO'});
+    if(count<=2){this.enabled=true;this.retryAt=performance.now()+count*1000;this.onStatus({text:'카메라 영상 재연결 중: '+stage,age:'RECONNECTING'});}
+    else this.onStatus({text:'영상 오류: '+stage+', '+this.lastError.message,age:'NO VIDEO'});
   }
   fail(text){this.release();this.onStatus({text,age:'NO VIDEO'});}
   // Off, but kept: pending resource loads are scoped to the widget lifetime,
@@ -443,6 +450,7 @@ export class AirframeCamera {
     this.cancelFrame();
     this.enabled=false;this.generation++;this.removeError?.();this.tileFailure?.();this.removeError=this.tileFailure=null;
     this.buildingsStarted=false;this.resolutionAt=undefined;this.footprints?.destroy();this.footprints=null;this.footprintsAt=undefined;this.objectScan=null;
+    this.groundPlaces?.destroy();this.groundPlaces=null;
     this.dataDisplay?.destroy();this.dataDisplay=null;this.dataSources?.destroy();this.dataSources=null;this.graphicsEntities=null;
     // Normal OFF/ON and direction changes retain this context. Only failure
     // recovery or destruction releases its GPU resources.

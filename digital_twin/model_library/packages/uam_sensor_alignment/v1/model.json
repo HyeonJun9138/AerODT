@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "model_id": "uam_covariance_alignment_v1",
-  "label": "센서 정렬 · 공분산 상태 추정",
+  "label": "센서 정렬, 공분산 상태 추정",
   "kind": "analytical",
   "reference": "https://www.cs.unc.edu/~welch/media/pdf/kalman_intro.pdf",
   "defaults": {

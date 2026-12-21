@@ -1,0 +1,85 @@
+/* MUMT · FighterSim (air_studio.js), over the execution page's panels (../execution/mumt_execution.css).
+   Tokens only. */
+
+/* Top centre: the phase at hand, the notices under it. */
+.ax-top{position:absolute;z-index:5;top:12px;left:50%;translate:-50% 0;display:grid;justify-items:center;gap:8px;
+  width:min(520px,calc(100% - 680px));min-width:300px;pointer-events:none}
+.ax-phase{box-sizing:border-box;width:100%;padding:9px 14px 10px;pointer-events:auto}
+.ax-phase__head{display:flex;align-items:center;gap:9px;min-width:0}
+.ax-phase__count{flex:none;padding:1px 8px;border-radius:var(--adt-radius-pill);font-size:11.5px;font-weight:700;color:var(--adt-color-on-accent);
+  background:var(--adt-color-accent);font-variant-numeric:tabular-nums}
+.ax-phase__name{overflow:hidden;font-size:15px;font-weight:700;white-space:nowrap;text-overflow:ellipsis}
+.ax-phase__detail{margin:4px 0 0;font-size:12.5px;line-height:1.45;color:var(--adt-color-text-2);word-break:keep-all}
+.ax-phase__wait{display:flex;align-items:center;gap:7px;margin:6px 0 0;font-size:12px;font-weight:600;color:var(--adt-color-status-caution);
+  font-variant-numeric:tabular-nums}
+.ax-phase__wait::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
+@media(prefers-reduced-motion:no-preference){.ax-phase__wait::before{animation:ax-wait 1.4s ease-in-out infinite}}
+@keyframes ax-wait{50%{opacity:.35}}
+.ax-phase__steps{display:flex;gap:3px;margin-top:8px}
+.ax-phase__step{flex:1;height:3px;border-radius:2px;background:var(--adt-color-surface-pressed)}
+.ax-phase__step[data-state="done"]{background:color-mix(in srgb,var(--adt-color-accent) 50%,transparent)}
+.ax-phase__step[data-state="active"]{background:var(--adt-color-accent)}
+.ax-top .mx-notices{position:static;translate:none}
+/* The aircraft followed sits over the transport, out of the phase's way. */
+.ax-root .mx-follow{top:auto;bottom:72px}
+
+/* The side: our formation, the enemy, the numbers. */
+.ax-root .ax-side{width:290px}
+/* Our formation and the numbers keep their height; the enemy list scrolls when the side runs short. */
+.ax-section{flex:1 1 auto;min-height:0;overflow:auto}
+.ax-section+.ax-section{border-top:1px solid var(--adt-color-border)}
+.ax-section--blue,.ax-section--metrics{flex:none;overflow:visible}
+/* The callsign is never cut; the task gives way. */
+.ax-root .ax-row{grid-template-columns:10px max-content minmax(0,1fr) 64px;min-height:30px}
+.ax-word{justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ax-word[data-tone="danger"]{color:var(--adt-color-status-danger)}
+.ax-word[data-tone="caution"]{color:var(--adt-color-status-caution)}
+.ax-word[data-tone="idle"]{color:var(--adt-color-text-3)}
+.ax-row[data-alive="false"] .mx-row__name{color:var(--adt-color-text-3);text-decoration:line-through}
+.ax-root .ax-enemy{grid-template-columns:10px minmax(0,1fr) auto;min-height:30px}
+.ax-mark{box-sizing:border-box;width:10px;height:10px;background:var(--adt-color-status-danger)}
+.ax-enemy[data-kind="threat"] .ax-mark{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.ax-enemy[data-kind="target"] .ax-mark{width:8px;height:8px;margin-left:1px;rotate:45deg}
+.ax-enemy[data-kind="aircraft"] .ax-mark{border-radius:50%}
+.ax-enemy[data-state="unknown"]{color:var(--adt-color-text-3)}
+.ax-enemy[data-state="unknown"] .ax-mark{background:var(--adt-color-text-3)}
+.ax-enemy:is([data-state="jammed"],[data-state="suppressed"],[data-state="assigned"]) .ax-mark{background:var(--adt-color-status-caution)}
+.ax-enemy:is([data-state="jammed"],[data-state="suppressed"],[data-state="assigned"]) .mx-row__value{color:var(--adt-color-status-caution)}
+.ax-enemy[data-state="destroyed"] .ax-mark{background:var(--adt-color-status-idle)}
+.ax-enemy[data-state="destroyed"] .mx-row__name{color:var(--adt-color-text-3);text-decoration:line-through}
+.ax-metrics{display:grid;gap:1px;margin:0;padding:0 7px 2px}
+.ax-metric{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:25px;font-size:12px}
+.ax-metric dt{color:var(--adt-color-text-2)}
+.ax-metric dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* The scenarios to carry out: a title and one line on what happens. */
+.ax-root .ax-picker{width:min(420px,calc(100% - 24px))}
+.ax-root .ax-empty{width:min(460px,calc(100% - 24px))}
+.ax-scenario.mx-source{display:grid;justify-content:stretch;gap:3px;padding:9px 10px}
+.ax-scenario__title{font-size:13px;font-weight:700}
+.ax-scenario__summary{font-size:11.5px;line-height:1.45;color:var(--adt-color-text-2);word-break:keep-all}
+
+/* Transitions (2026-11-20 user request: scene changes that move smoothly), beside the shared ones
+   in mumt_execution.css (panels coming in, loading, rows): a new phase turns the banner over, the
+   step in progress flows, the aircraft followed sits low so its card rises. Only where motion is
+   welcome (the page's setting). */
+.ax-row[data-flash="danger"],.ax-enemy[data-state="located"],.ax-enemy[data-state="found"]{--mx-flash:var(--adt-color-status-danger)}
+.ax-row[data-flash="caution"],.ax-enemy:is([data-state="jammed"],[data-state="suppressed"],[data-state="assigned"]){--mx-flash:var(--adt-color-status-caution)}
+.ax-enemy[data-state="destroyed"]{--mx-flash:var(--adt-color-status-ok)}
+@media(prefers-reduced-motion:no-preference){
+  .ax-root .ax-phase{animation:mx-drop .45s cubic-bezier(.2,.7,.2,1) both}
+  .ax-root .mx-follow{animation-name:mx-rise}
+  .ax-phase.ax-turn :is(.ax-phase__head,.ax-phase__detail,.ax-phase__wait){animation:ax-turn .55s cubic-bezier(.2,.7,.2,1) both}
+  .ax-phase.ax-turn .ax-phase__detail{animation-delay:.06s}
+  .ax-phase.ax-turn .ax-phase__count{animation:ax-pop .55s cubic-bezier(.2,.7,.2,1) both}
+  .ax-phase__step{transition:background-color .6s ease}
+  .ax-phase__step[data-state="active"]{background:linear-gradient(90deg,var(--adt-color-accent) 0%,color-mix(in srgb,var(--adt-color-accent) 35%,transparent) 50%,
+    var(--adt-color-accent) 100%);background-size:200% 100%;animation:ax-flow 2.4s linear infinite}
+  .ax-word{transition:color .4s ease}
+}
+@keyframes ax-turn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ax-pop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes ax-flow{from{background-position:100% 0}to{background-position:-100% 0}}
+
+@media(max-width:1100px){.ax-top{width:min(460px,calc(100% - 640px))}}
+@media(max-width:900px){.ax-top{top:60px;width:calc(100% - 24px);min-width:0}}

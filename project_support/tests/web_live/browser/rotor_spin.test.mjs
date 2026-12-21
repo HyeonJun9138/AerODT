@@ -6,6 +6,8 @@ import {readFileSync} from 'node:fs';
 import {ASSUMED_RADPS, FULL_SCALE_RADPS, MAX_STEP_S, RotorSpin, VISIBLE_MAX_RADPS, rateOf, tiltOf,
   visibleRate, FLIGHT_MAX_RADPS, flightSpinOf}
   from '../../../../digital_twin/visualization/web/rotor_spin.js';
+import {linkEndpoints} from '../../../../digital_twin/visualization/web/rotor_linkage.js';
+import {RotorObservationPose} from '../../../../digital_twin/visualization/web/rotor_observation_pose.js';
 
 const library = new URL('../../../../digital_twin/model_library/visual_assets/', import.meta.url);
 const asset = name => JSON.parse(readFileSync(new URL(`aircraft/civilian/${name}/asset.json`, library), 'utf8'));
@@ -25,6 +27,13 @@ const mul3 = (left, right) => {
   return out;
 };
 const C = {
+  Cartesian4: class {constructor(x=0,y=0,z=0,w=0){Object.assign(this,{x,y,z,w});}},
+  UniformType:{VEC4:'vec4'},
+  CustomShader:class {
+    constructor({uniforms}){this.uniforms=uniforms;}
+    setUniform(name,value){this.uniforms[name].value={...value};}
+    destroy(){this.destroyed=true;}
+  },
   Cartesian3: class {constructor(x = 0, y = 0, z = 0) {this.x = x; this.y = y; this.z = z;}},
   Matrix3: class {
     constructor() {return Object.assign([], [1, 0, 0, 0, 1, 0, 0, 0, 1]);}
@@ -165,6 +174,8 @@ test('a flown state is turned at its own rotor speed; one without rotors is only
   // The native engine measured it, so that is what is used.
   assert.equal(rateOf({rotor_radps: 412, kind: 'air'}), 412);
   assert.equal(rateOf({rotor_radps: 0, kind: 'air'}), 0, 'a measured zero is a stopped rotor');
+  assert.equal(rateOf({rotor_radps: -20, kind: 'air'}), 0, 'invalid measured negative speed may not invent a spin');
+  assert.equal(rateOf({rotor_radps: 'bad', kind: 'air'}), 0, 'invalid measured speed may not invent a spin');
   // Nothing measured it: airborne means turning, parked means still.
   assert.equal(rateOf({kind: 'air', speed_mps: 40}), ASSUMED_RADPS);
   assert.equal(rateOf({kind: 'vertical', speed_mps: 3}), ASSUMED_RADPS);
@@ -343,10 +354,11 @@ test('a declared direction says whether it was read or inferred', () => {
 test('the catalogue carries the rotors to the browser, and the layer turns them', () => {
   assert.match(catalogSource, /rotors=meta\.get\('rotors'\)/, 'the library projects its rotor record');
   assert.match(catalogSource, /'turn':node\.get\('turn',1\)/);
-  assert.match(layerSource, /import \{RotorSpin, rateOf, tiltOf, flightSpinOf\}/);
+  assert.match(layerSource, /import \{rateOf, tiltOf, flightSpinOf\}/);
+  assert.match(layerSource, /import \{RotorObservationPose as RotorSpin\}/);
   assert.match(layerSource, /if \(!this\.model\?\.ready\) return 0;/,
     'the propellers are looked up once the model can answer for its nodes');
-  assert.match(layerSource, /this\.rotors\.advance\(elapsed, rateOf\(sample\), tiltOf\(sample\), flightSpinOf\(sample\)\)/);
+  assert.match(layerSource, /this\.rotors\.advance\(elapsed, rateOf\(sample\), tiltOf\(sample\), flightSpinOf\(sample\),\s*sample\.actuator_observation, sample\.next_actuator_observation, sample\.actuator_fraction\)/);
   // Real seconds, not simulated ones: playing at sixteen times speed must not
   // spin the blades sixteen times faster.
   assert.match(layerSource, /performance\?\.now/);
@@ -432,6 +444,270 @@ test('other aircraft retain all propeller rotation at fixed-wing tilt', () => {
   }
 });
 
+test('KP2A actuator bodies and rods stay mated to their pins throughout the full tilt range', () => {
+  const rotors=asset('kp2a').flight_visual.rotors;
+  assert.equal(rotors.tilt.links.length, 4, 'a main and a standby actuator on each front nacelle');
+  const names=[...rotors.nodes.map(n=>n.name),...rotors.tilt.nodes.map(n=>n.name),
+    ...rotors.tilt.links.flatMap(link=>[link.barrel_node,link.piston_node])];
+  const model=fakeModel(names.map(name=>({name})));
+  const spin=new RotorSpin(C,rotors);spin.attach(model);
+  const at=(name,y)=>{const m=model.getNode(name).matrix;return [m[12]+m[4]*y,m[13]+m[5]*y,m[14]+m[6]*y];};
+  const apart=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  for(let degree=0;degree<=90;degree++) {
+    spin.advance(0,0,degree*Math.PI/180,false);
+    for(const link of rotors.tilt.links) {
+      assert.equal(link.style,'ema');
+      const ends=linkEndpoints(link,degree*Math.PI/180);
+      assert.ok(apart(at(link.piston_node,0),ends.moving)<1e-9,'the eye sits on the horn pin');
+      assert.ok(Math.abs(apart(at(link.piston_node,1),ends.moving)-1)<1e-9,'the rod is rigid, never stretched');
+      assert.ok(apart(at(link.barrel_node,0),ends.fixed)<1e-9,'the body turns on its trunnion');
+      assert.ok(Math.abs(apart(at(link.barrel_node,1),ends.fixed)-1)<1e-9,'the body is rigid, never stretched');
+      assert.ok(ends.length>link.rod_length,'the eye never reaches the trunnion');
+      assert.ok(ends.rodInner>=link.tube[0]-1e-9&&ends.rodInner<=link.tube[1]+1e-9,'the rod stays inside the screw tube');
+    }
+  }
+});
+
+test('KP2A visual link responds to tilt but stopped RPM leaves blade phase and blur stopped', () => {
+  const rotors=asset('kp2a').flight_visual.rotors;
+  const nodeNames=[...rotors.nodes.map(n=>n.name),...rotors.tilt.nodes.map(n=>n.name),
+    ...rotors.tilt.links.flatMap(link=>[link.barrel_node,link.piston_node]),
+    ...rotors.nodes.map(n=>n.blur_node).filter(Boolean)];
+  const model=fakeModel(nodeNames.map(name=>({name})));
+  const spin=new RotorSpin(C,rotors);
+  spin.attach(model);
+  const phase=spin.angle;
+  spin.advance(0,0,Math.PI/4,false);
+  assert.equal(spin.angle,phase);
+  assert.equal(model.getNode(rotors.nodes[0].blur_node).show,false);
+  const link=rotors.tilt.links[0];
+  const expected=linkEndpoints(link,Math.PI/4);
+  const piston=model.getNode(link.piston_node).matrix;
+  assert.ok(Math.abs(Math.hypot(piston[4],piston[5],piston[6])-1)<1e-9,'the rod is a rigid part, never stretched');
+  assert.ok(Math.hypot(piston[12]-expected.moving[0],piston[13]-expected.moving[1],piston[14]-expected.moving[2])<1e-9,
+    'the rod hangs from the horn pin');
+  spin.advance(1/60,300,Math.PI/4,true);
+  assert.equal(model.getNode(rotors.nodes[0].blur_node).show,true);
+  spin.advance(1/60,0,Math.PI/4,true);
+  assert.equal(model.getNode(rotors.nodes[0].blur_node).show,false);
+});
+
+test('a blade child yields to its own blur disc and returns at low speed, held tilt, or detach', () => {
+  const nodes = [
+    {name:'shaft', blade_node:'blade', blur_node:'blur', stop_at_tilt_deg:85},
+    {name:'bare_shaft', blade_node:'bare_blade', blur_node:'absent_disc'},
+  ];
+  const model = fakeModel(['shaft','blade','blur','bare_shaft','bare_blade'].map(name=>({name})));
+  for (const node of model.nodes.values()) node.show = true;
+  const spin = new RotorSpin(C, {nodes});
+  spin.attach(model);
+  const check = (active) => {
+    assert.equal(model.getNode('blur').show, active);
+    assert.equal(model.getNode('blade').show, !active);
+    for (const name of ['shaft','bare_shaft','bare_blade']) assert.equal(model.getNode(name).show, true, name);
+  };
+  check(false);
+  for (const [speed, tilt, active] of [[91,0,true],[90,0,false],[300,0,true],[300,85,false],[0,0,false],[300,0,true]]) {
+    spin.advance(0, speed, tilt*Math.PI/180, true);
+    check(active);
+  }
+  spin.detach();
+  check(false);
+});
+
+test('measured KP2A shafts show individual blades and release visibility on model replacement', () => {
+  const spec = {nodes:asset('kp2a').flight_visual.rotors.nodes.map((node,i)=>({
+    ...node, blade_node:'blade_'+i, blur_node:'disc_'+i,
+  }))};
+  const make = () => {
+    const model = fakeModel(spec.nodes.flatMap(node=>[node.name,node.blade_node,node.blur_node]).map(name=>({name})));
+    for (const node of model.nodes.values()) node.show = true;
+    return model;
+  };
+  const rig = new RotorObservationPose(C,spec);
+  const first = make(), second = make();
+  const records = [0,300,300,20].map((speed_radps,i)=>({
+    id:['Prop_FL_actuator','Prop_FR_actuator','Prop_RL_actuator','Prop_RR_actuator'][i],
+    speed_radps, tilt_actual_rad:Math.PI/2,
+  }));
+  const observation = {airframe:'vtol-front-tiltrotor', rotors:records};
+  const check = (model, active) => spec.nodes.forEach((node,i)=>{
+    assert.equal(model.getNode(node.name).show, true, node.name);
+    assert.equal(model.getNode(node.blur_node).show, active[i], node.blur_node);
+    assert.equal(model.getNode(node.blade_node).show, true, node.blade_node);
+  });
+  rig.attach(first);
+  rig.advance(0,300,0,true);
+  check(first,[true,true,true,true]);
+  rig.advance(0,0,0,true,observation);
+  check(first,[false,true,true,true]);
+  rig.attach(second);
+  check(first,[false,false,false,false]);
+  rig.advance(0,0,0,true,observation);
+  check(second,[false,true,true,true]);
+  rig.detach();
+  check(second,[false,false,false,false]);
+});
+
+test('Joby six signed observations drive their own hinges and rotor speeds', () => {
+  const spec = asset('joby_s4').flight_visual.rotors;
+  const model = fakeModel([...spec.tilt.nodes,...spec.nodes]);
+  const rig = new RotorObservationPose(C,spec);
+  assert.equal(rig.attach(model),12);
+  const hinges = Object.fromEntries(spec.tilt.nodes.map(node=>[node.name,model.getNode(node.name)]));
+  const hingeAngle = name => Math.atan2(hinges[name].matrix[6],hinges[name].matrix[5]);
+
+  // Saved four-rotor records had only one useful scalar angle for the Joby rig.
+  rig.advance(0,0,.3,true,{airframe:'vtol-quad-tiltrotor',rotors:[]});
+  assert.ok(Math.abs(hingeAngle('Joby_hinge_1')+.3)<1e-12);
+  assert.ok(Math.abs(hingeAngle('Joby_hinge_6')-.3)<1e-12);
+
+  const angles = [.24,.29,.37,.44,-.52,-.65];
+  const speeds = [160,0,120,145,135,195];
+  const records = angles.map((tilt_actual_rad,index)=>({
+    id:`Prop_${index+1}_actuator`,tilt_actual_rad,speed_radps:speeds[index],
+  }));
+  const observation = {airframe:'vtol-joby-tiltrotor',rotors:[...records].reverse()};
+  const elapsed = 1/60;
+  assert.equal(rig.advance(elapsed,0,0,true,observation),true);
+  spec.tilt.nodes.forEach((node,index)=>{
+    assert.ok(Math.abs(hingeAngle(node.name)+angles[index])<1e-12,node.name);
+    const prop = spec.nodes[index], matrix = model.getNode(prop.name).matrix;
+    const phase = Math.atan2(matrix[8],matrix[0]);
+    assert.ok(Math.abs(phase-visibleRate(speeds[index],true)*elapsed*prop.turn)<1e-12,prop.name);
+  });
+
+  const later = {...observation,rotors:records.map((record,index)=>({
+    ...record,tilt_actual_rad:angles[index]*1.25,
+  }))};
+  assert.equal(rig.advance(0,0,0,true,observation,later,.4),true);
+  spec.tilt.nodes.forEach((node,index)=>assert.ok(Math.abs(hingeAngle(node.name)+angles[index]*1.1)<1e-12));
+
+  // Missing telemetry preserves the most recent measured pose.
+  assert.equal(rig.advance(elapsed,600,.9,true,null),false);
+  spec.tilt.nodes.forEach((node,index)=>assert.ok(Math.abs(hingeAngle(node.name)+angles[index]*1.1)<1e-12));
+});
+
+test('AMVLab eight measured tilt angles rotate their numbered hinges from the authored cruise pose', () => {
+  const spec = asset('amvlab_evtol').flight_visual.rotors;
+  const model = fakeModel([...spec.tilt.nodes,...spec.nodes]);
+  const rig = new RotorObservationPose(C,spec);
+  assert.equal(rig.attach(model),16);
+  const rotors = Object.fromEntries(spec.nodes.map((_,index)=>[
+    `Prop_${index+1}_actuator`,{tilt_actual_rad:index*.15,speed_radps:index*20},
+  ]));
+  const dt = 1/60;
+  rig.advance(dt,0,0,true,{airframe:'vtol-octo-tiltrotor',rotors});
+  for (let index=0;index<8;index++) {
+    const hinge=model.getNode(spec.tilt.nodes[index].name).matrix;
+    assert.ok(Math.abs(Math.atan2(hinge[6],hinge[5])-(Math.PI/2-index*.15))<1e-12);
+    const prop=spec.nodes[index], matrix=model.getNode(prop.name).matrix;
+    assert.ok(Math.abs(Math.atan2(matrix[8],matrix[0])-visibleRate(index*20,true)*dt*prop.turn)<1e-12);
+  }
+});
+
+test('a staged flight rig keeps one material from parked to full speed, while scenery stays lazy',()=>{
+  const spec={nodes:[{name:'shaft',turn:-1,blade_node:'blade',blur_node:'disc',exposure_channel:0}]};
+  for(const prepareExposure of [true,false]){
+    const model=fakeModel(['shaft','blade','disc'].map(name=>({name})));
+    const spin=new RotorObservationPose(C,spec);
+    spin.attach(model,{prepareExposure});
+    const cold=model.customShader;
+    assert.equal(Boolean(cold),prepareExposure);
+    if(cold)assert.equal(cold.uniforms.u_rotorExposure.value.x,0);
+    assert.deepEqual(spin.stagingSweeps(),cold?[model.getNode('disc')]:[]);
+    assert.equal(model.getNode('disc').show,false);
+    spin.advance(0,220,0,true);
+    const hot=model.customShader;
+    if(prepareExposure)assert.equal(hot,cold);
+    assert.deepEqual(spin.stagingSweeps(),[]);
+    assert.equal(hot.uniforms.u_rotorExposure.value.x,1);
+    spin.advance(.03,0,0,false);
+    assert.equal(hot,model.customShader);
+    assert.equal(hot.uniforms.u_rotorExposure.value.x,0);
+    spin.detach();
+    assert.equal(model.customShader,undefined);assert.ok(hot.destroyed);
+  }
+});
+
+test('KP2A transfers exposure continuously between blades and sweep across spool-up, slowdown and restart',()=>{
+  const spec={nodes:[{name:'shaft',turn:-1,blade_node:'blade',blur_node:'disc',exposure_channel:0}]};
+  const model=fakeModel(['shaft','blade','disc'].map(name=>({name})));
+  const spin=new RotorSpin(C,spec);
+  spin.attach(model);
+  function appearance(speed,flying=true){
+    spin.advance(0,speed,0,flying);
+    const blade=model.getNode('blade').show,disc=model.getNode('disc').show;
+    assert.ok(blade||disc,'a measured shaft must never lose both surfaces');
+    const exposure=model.customShader?.uniforms.u_rotorExposure.value.x??Number(disc);
+    assert.equal(blade,true,'pitched blade geometry survives full exposure when the disc is edge-on');
+    assert.equal(disc,exposure>0);
+    return exposure;
+  }
+  const ramp=Array.from({length:201},(_,speed)=>appearance(speed));
+  assert.equal(ramp[0],0);assert.equal(ramp.at(-1),1);
+  for(let i=1;i<ramp.length;i++){
+    assert.ok(ramp[i]>=ramp[i-1]&&ramp[i]-ramp[i-1]<.025,`discontinuous at ${i} rad/s`);
+  }
+  assert.ok(ramp[30]>0&&ramp[60]>ramp[30]&&ramp[90]>ramp[60]&&ramp[125]>ramp[90]);
+  for(const speed of [162,110,89,40,0,20,100])assert.equal(appearance(speed,false),ramp[speed]);
+  assert.equal(appearance(NaN),0);
+  const shader=model.customShader;spin.detach();
+  assert.equal(model.getNode('blade').show,true);assert.equal(model.getNode('disc').show,false);
+  assert.ok(shader.destroyed);assert.equal(model.customShader,undefined);
+});
+
+test('legacy scalar KP2A lift rotors coast into their authored stop angle',()=>{
+  const spec={nodes:[{name:'rear',blade_node:'blade',blur_node:'disc',exposure_channel:0,stop_at_tilt_deg:85}]};
+  const model=fakeModel(['rear','blade','disc'].map(name=>({name}))),spin=new RotorSpin(C,spec);
+  spin.attach(model);
+  const exposures=[72,80,82,84,85,90].map(angle=>{
+    spin.advance(1/60,160,angle*Math.PI/180,true);
+    return model.customShader.uniforms.u_rotorExposure.value.x;
+  });
+  assert.ok(exposures[0]>exposures[1]&&exposures[1]>exposures[2]&&exposures[2]>exposures[3]);
+  assert.deepEqual(exposures.slice(-2),[0,0]);
+});
+
+test('native observations share one shader but keep independent optical exposure, including replay between samples',()=>{
+  const nodes=asset('kp2a').flight_visual.rotors.nodes.map((n,i)=>({...n,exposure_channel:i}));
+  const model=fakeModel(nodes.flatMap(n=>[n.name,n.blur_node,n.blade_node]).map(name=>({name})));
+  const rig=new RotorObservationPose(C,{nodes});rig.attach(model);
+  const ids=['Prop_FL_actuator','Prop_FR_actuator','Prop_RL_actuator','Prop_RR_actuator'];
+  const make=speeds=>({airframe:'vtol-front-tiltrotor',rotors:Object.fromEntries(ids.map((id,i)=>[id,
+    {speed_radps:speeds[i],tilt_actual_rad:i<2?1.4:0}]))});
+  const from=make([0,20,60,80]),to=make([40,60,100,200]);
+  rig.advance(0,0,0,true,from,to,.5);
+  const shader=model.customShader;
+  const weights=Object.values(shader?.uniforms.u_rotorExposure.value??{});
+  assert.equal(weights.length,4);
+  assert.ok(weights.every((v,i)=>v>0&&(!i||v>weights[i-1])));
+  rig.advance(0,0,0,true,make([20,40,80,140]));
+  assert.deepEqual(Object.values(shader.uniforms.u_rotorExposure.value),weights);
+  rig.detach();assert.ok(shader.destroyed);
+});
+
+test('taxi-in and charge wind down a previously measured KP2A while missing airborne telemetry holds its pose',async()=>{
+  const {FlightLayer}=await import('../../../../digital_twin/visualization/web/flight_layer.js');
+  const nodes=asset('kp2a').flight_visual.rotors.nodes;
+  const model=fakeModel(nodes.flatMap(n=>[n.name,n.blur_node,n.blade_node]).map(name=>({name})));
+  const rig=new RotorObservationPose(C,{nodes});rig.attach(model);
+  const time={clock:()=>1016,spunAt:1000,rotors:rig};
+  const ids=['Prop_FL_actuator','Prop_FR_actuator','Prop_RL_actuator','Prop_RR_actuator'];
+  const native={kind:'air',actuator_observation:{airframe:'vtol-front-tiltrotor',
+    rotors:ids.map((id,i)=>({id,speed_radps:110+i*10,tilt_actual_rad:i<2?.3:0}))}};
+  const paint=sample=>FlightLayer.prototype.spinRotors.call(time,sample);
+  paint(native);
+  const weights=()=>Object.values(model.customShader.uniforms.u_rotorExposure.value);
+  const landing=weights();paint({kind:'air',rotor_radps:0});assert.deepEqual(weights(),landing);
+  paint({kind:'ground',stage:'gate_in',rotor_visual_radps:50,rotor_source:'ground-visual-indication'});
+  assert.ok(weights().every((w,i)=>w>0&&w<landing[i]));
+  paint({kind:'ground',stage:'charge',motor_state:'off',rotor_visual_radps:0});
+  assert.deepEqual(weights(),[0,0,0,0]);
+  assert.deepEqual(rig.groups.map(g=>g.pose.tilt),[.3,.3,0,0]);
+  paint(native);assert.deepEqual(weights(),landing);
+});
+
 test('steady tilt uploads only turning props, not stationary ducts or held lift props',()=>{
   const spec={axis:'y',nodes:[{name:'active'},{name:'held',stop_at_tilt_deg:85}],
     tilt:{axis:'z',nodes:['active','held','duct']}};
@@ -493,4 +769,138 @@ test('paused initial render attaches all flight rigs at VTOL without spinning; l
       assert.equal(requested,1);assert.equal(layer.rotors.angle,0);
     }
   }
+});
+
+test('paused Joby replay loads its individual recorded hinge angles even before a playback frame', async()=>{
+  const {FlightLayer}=await import('../../../../digital_twin/visualization/web/flight_layer.js');
+  const spec=asset('joby_s4').flight_visual.rotors;
+  const model=fakeModel([...spec.nodes,...spec.tilt.nodes]);
+  const angles=[.45,.50,.55,.60,-.67,-.73];
+  const layer=Object.create(FlightLayer.prototype);
+  Object.assign(layer,{C,model,rotorSpec:spec,onWarning:assert.fail,sample:{tilt_deg:10,actuator_observation:{
+    airframe:'vtol-joby-tiltrotor',
+    rotors:Object.fromEntries(angles.map((tilt_actual_rad,index)=>[
+      `Prop_${index+1}_actuator`,{tilt_actual_rad,speed_radps:200},
+    ])),
+  }}});
+  model.ready=true;
+  assert.equal(layer.attachRotors(),12);
+  for(const [i,part] of spec.tilt.nodes.entries()) {
+    const matrix=model.getNode(part.name).matrix;
+    assert.ok(Math.abs(Math.atan2(matrix[6],matrix[5])+angles[i])<1e-12,part.name);
+  }
+  assert.equal(layer.rotors.angle,0);
+});
+
+test('a change of exterior carries every measured shaft through a paused frame',()=>{
+ const spec=asset('kp2a').flight_visual.rotors;
+ const observation={airframe:'vtol-front-tiltrotor',rotors:['FL','FR','RL','RR'].map((code,i)=>({
+   id:'Prop_'+code+'_actuator',speed_radps:[90,160,80,220][i],tilt_actual_rad:.5+i*.1}))};
+ const make=()=>{
+   const s=new RotorObservationPose(C,spec);
+   s.attach(fakeModel([...spec.nodes,...spec.tilt.nodes]));
+   return s;
+ };
+ const old=make();old.advance(.035,0,0,true,observation);
+ const target=old.groups.map(g=>[g.id,g.pose.angle,g.pose.tilt]);
+ assert.equal(new Set(target.map(g=>g[1])).size,4);
+ const previous=old.displayAngles();old.detach();
+ const next=make();next.resumeAngles(previous);next.advance(0,0,0,true,observation);
+ assert.deepEqual(next.groups.map(g=>[g.id,g.pose.angle,g.pose.tilt]),target);
+ assert.ok(next.groups.every(g=>g.pose.parts.some(p=>p.turn && p.angle===g.pose.angle)));
+});
+
+test('optical rotors follow low-speed telemetry and cannot alias backwards after a stall',async()=>{
+  const {rotorExposure,shutterCoverage}=await import('../../../../digital_twin/visualization/web/rotor_spin.js');
+  const spec={nodes:[{name:'shaft',turn:1,blade_node:'blade',blur_node:'disc',exposure_channel:0}]};
+  const model=fakeModel(['shaft','blade','disc','KP2A_cabin_precision_trim'].map(name=>({name})));
+  const spin=new RotorObservationPose(C,spec);
+  spin.attach(model,{prepareExposure:true,scene:{}});
+  assert.ok(model.customShader.uniforms.u_kp2Panel);
+  spin.advance(1/60,1,0,false);
+  assert.ok(Math.abs(spin.angle-1/60)<.0004);
+  const start=spin.angle;
+  spin.advance(1,600,0,false);
+  assert.ok(spin.angle>start && spin.angle-start<Math.PI/5);
+  assert.equal(rotorExposure(NaN),0);
+  for(const aperture of [.03,.12,.28]){
+    for(const speed of [10,40,85,110,145,380]){
+      const e=rotorExposure(speed);
+      let sum=0;
+      for(let i=0;i<2048;i++){
+        const a=shutterCoverage(i/2048,aperture,e);
+        assert.ok(a>=0 && a<=1);
+        sum+=a;
+      }
+      assert.ok(Math.abs(sum/2048-aperture)<1.e-4,'blur must preserve the mean optical coverage');
+    }
+  }
+  const e=rotorExposure(48);
+  assert.ok(shutterCoverage(.13,.1,e)>shutterCoverage(-.13,.1,e),'the sweep trails the real direction');
+  spin.detach();
+});
+
+test('seeking a KP2A from cruise to a recorded zero-tilt departure cannot leave the nacelles in cruise',async()=>{
+  const {FlightLayer}=await import('../../../../digital_twin/visualization/web/flight_layer.js');
+  const spec=asset('kp2a').flight_visual.rotors;
+  const model=fakeModel(spec.nodes.flatMap(n=>[n.name,n.blur_node,n.blade_node]).map(name=>({name})));
+  const rig=new RotorObservationPose(C,spec);rig.attach(model);
+  const ids=['Prop_FL_actuator','Prop_FR_actuator','Prop_RL_actuator','Prop_RR_actuator'];
+  const state={rotors:rig,clock:()=>1600,spunAt:1500};
+  const paint=sample=>FlightLayer.prototype.spinRotors.call(state,sample);
+  paint({kind:'air',stage:'cruise',actuator_observation:{airframe:'vtol-front-tiltrotor',
+    rotors:ids.map((id,i)=>({id,speed_radps:i<2?180:0,tilt_actual_rad:i<2?Math.PI/2:0}))}});
+  const tilt=()=>rig.groups.map(g=>g.pose.tilt);
+  assert.deepEqual(tilt(),[Math.PI/2,Math.PI/2,0,0]);
+  const angle=rig.groups[0].pose.angle;
+  paint({kind:'ground',stage:'gate_out',tilt_deg:0,rotor_visual_radps:0});
+  assert.deepEqual(tilt(),[0,0,0,0]);
+  assert.equal(rig.groups[0].pose.angle,angle);
+  assert.deepEqual(Object.values(model.customShader.uniforms.u_rotorExposure.value),[0,0,0,0]);
+});
+
+test('KP-2 shadow depth uses transmissive glass and measured blade coverage without shading rain twice',async()=>{
+ const {detailedRotorShader}=await import('../../../../digital_twin/visualization/web/rotor_spin.js');
+ const mask=detailedRotorShader.split('#ifdef SHADOW_MAP')[1]?.split('#else')[0];
+ assert.ok(mask);
+ assert.match(mask,/gl_FragCoord\.xy/);
+ assert.match(mask,/u_rotorExposure\[rotor\]/);
+ assert.match(mask,/material\.alpha/);
+ assert.match(mask,/tag\.y\s*<\s*0\./);
+ assert.doesNotMatch(mask,/applyKp2Finish|kp2Environment|u_kp2Sky|czm_viewerPositionWC/);
+ assert.match(detailedRotorShader.split('#else')[1],/applyKp2Finish/);
+});
+
+test('a full running disc retains the handed shutter trail and the area of each narrow chord',async()=>{
+ const {rotorExposure,shutterCoverage}=await import('../../../../digital_twin/visualization/web/rotor_spin.js');
+ for(const blades of [2,5]){
+  for(const speed of [133*5/blades,410*5/blades]){
+   const exposure=rotorExposure(speed,blades);
+   const f=x=>shutterCoverage(x,.086,exposure);
+   const a=Array.from({length:2048},(_,j)=>f(j/2048));
+   assert.ok(Math.max(...a)-Math.min(...a)>.06,'the sweep must not turn into an invisible flat disc');
+   assert.ok(f(.27)>f(-.27)+.03);
+   assert.ok(Math.abs(a.reduce((s,x)=>s+x,0)/a.length-.086)<1.e-5);
+   assert.ok(Math.abs(f(.00001)-f(.99999))<.002);
+  }
+ }
+});
+
+test('every translated three by three shadow filter sees the same amount of tinted glass or running blade',async()=>{
+ const {detailedRotorShader}=await import('../../../../digital_twin/visualization/web/rotor_spin.js');
+ const mask=detailedRotorShader.split('#ifdef SHADOW_MAP')[1]?.split('#else')[0];
+ const order=mask?.match(/kp2MaskOrder\s*=\s*mat3\(([^)]+)\)/)?.[1].split(',').map(Number);
+ assert.equal(order?.length,9);
+ assert.match(mask,/mod\(floor\(gl_FragCoord\.xy\),3\.\)/);
+ assert.match(mask,/kp2MaskOrder\[cell\.x\]\[cell\.y\]\+\.5\)\/9\./);
+ for(let n=0;n<=100;n++){
+   const coverage=n/100;
+   for(let x=0;x<3;x++)for(let y=0;y<3;y++){
+     let count=0;
+     for(let i=x;i<x+3;i++)for(let j=y;j<y+3;j++){
+       count+=Number(coverage >= (order[(i%3)*3+(j%3)]+.5)/9);
+     }
+     assert.equal(count,Math.round(9*coverage));
+   }
+ }
 });

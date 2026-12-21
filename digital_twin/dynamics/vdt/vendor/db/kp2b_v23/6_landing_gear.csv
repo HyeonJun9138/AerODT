@@ -1,0 +1,5 @@
+﻿gear,type,name,x,y,z,static_friction,dynamic_friction,rolling_friction,spring_coeff,damping_coeff,damping_coeff_rebound,max_steer,brake_group,retractable
+gear1,BOGEY,RIGHT_FRONT,0.12,0.2,0.0,0.1,0.05,0.1,800,850,850,0,NONE,0
+gear2,BOGEY,LEFT_FRONT,0.12,-0.2,0.0,0.1,0.05,0.1,800,850,850,0,NONE,0
+gear3,BOGEY,RIGHT_REAR,1.12,0.2,0.0,0.1,0.05,0.1,800,850,850,0,NONE,0
+gear4,BOGEY,LEFT_REAR,1.12,-0.2,0.0,0.1,0.05,0.1,800,850,850,0,NONE,0

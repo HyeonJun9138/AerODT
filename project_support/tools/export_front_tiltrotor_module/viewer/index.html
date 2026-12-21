@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KP2A · 전방 틸트 1600 kg</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/cesium/Widgets/widgets.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;font:15px system-ui;color:#17323e}
+#view{position:absolute;inset:0 0 150px}
+header{position:absolute;z-index:2;top:22px;left:28px;pointer-events:none}
+h1{font-size:27px;margin:0 0 8px}header p{margin:0;color:#57717a}
+#panel{position:absolute;bottom:0;height:150px;left:0;right:0;border-top:1px solid #cddfe4;background:#f5f9fa;padding:15px 28px}
+button{font:inherit;background:#fff;border:1px solid #b8cdd4;padding:7px 13px;border-radius:5px;cursor:pointer;margin-right:5px}
+button:hover{background:#e3f3f5}#time{width:min(650px,60vw);vertical-align:middle}
+#stats{font-variant-numeric:tabular-nums;padding-top:9px}#status{color:#55717b;margin:7px 0;font-size:13px}
+.cesium-viewer-bottom{display:none}a{color:#007f92}
+@media(max-width:750px){#panel{height:205px;padding:12px}#view{bottom:205px}h1{font-size:21px}header{left:16px}button{padding:5px 8px}#time{width:90vw}}
+</style></head>
+<body><div id="view"></div><header><h1>KP2A · 전방 틸트 1,600 kg</h1><p>독립 연구용 모델 · 실제 actuator 기록 재생 · 외형 관찰</p></header>
+<section id="panel"><div>
+<button id="hover">호버</button><button id="middle">중간 틸트</button><button id="cruise">순항</button>
+<button id="play">재생</button><button id="overview">전체 보기</button><button id="side">측면</button>
+<a href="../validation/manual_response.svg" target="_blank">응답 그래프</a></div>
+<div id="stats">모델을 불러오는 중…</div>
+<div><input id="time" type="range" min="0" max="1" value="0" aria-label="기록 시각"><span id="clock"></span></div>
+<div id="status">앞쪽 두 나셀은 실제 틸트각으로, 뒤쪽 두 로터는 수직 방향으로 표시합니다.</div></section>
+<script>window.CESIUM_BASE_URL="vendor/cesium/";</script>
+<script src="vendor/cesium/Cesium.js"></script>
+<script type="module">
+import {RotorObservationPose} from './rotor_observation_pose.js';
+const C=window.Cesium, errors=[];
+window.addEventListener('error',e=>errors.push(e.message));
+const [meta,rows]=await Promise.all([
+  fetch('../visual/kp2a/portable_asset.json').then(r=>r.json()),
+  fetch('../validation/replay.json').then(r=>r.json())]);
+const viewer=new C.Viewer('view',{baseLayer:false,animation:false,timeline:false,baseLayerPicker:false,
+  geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,
+  selectionIndicator:false,infoBox:false,skyBox:false,fullscreenButton:false,shouldAnimate:false});
+viewer.scene.globe.show=false;viewer.scene.skyAtmosphere.show=false;
+viewer.scene.backgroundColor=C.Color.WHITE;
+viewer.scene.light=new C.DirectionalLight({direction:new C.Cartesian3(-.25,.3,-.9),intensity:1.8});
+viewer.scene.renderError.addEventListener((_,e)=>{errors.push(e.message);document.querySelector('#status').textContent=e.message});
+const frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(127,37,100));
+const point=p=>C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(p[0],-p[2],p[1]),new C.Cartesian3());
+const model=await C.Model.fromGltfAsync({url:'../visual/kp2a/'+meta.path,modelMatrix:frame,
+  upAxis:C.Axis.Y,forwardAxis:C.Axis.X,incrementallyLoadTextures:false,
+  imageBasedLighting:new C.ImageBasedLighting({imageBasedLightingFactor:new C.Cartesian2(1,1)})});
+viewer.scene.primitives.add(model);
+await new Promise(resolve=>{if(model.ready)return resolve();const remove=viewer.scene.postRender.addEventListener(()=>{if(model.ready){remove();resolve()}})});
+const pose=new RotorObservationPose(C,meta.rotors);pose.attach(model);
+let index=0, playing=false, last=performance.now(), accumulator=0;
+const input=document.querySelector('#time');input.max=rows.length-1;
+function setIndex(i){
+  index=Math.max(0,Math.min(rows.length-1,Math.round(i)));
+  const row=rows[index],s=row.state,o=row.actuator_observation;
+  pose.advance(0,0,0,!s.grounded,o);
+  input.value=index;
+  const rotors=o.rotors;
+  document.querySelector('#stats').textContent=`${row.stage} · 고도 ${(-s.down_m).toFixed(1)} m · 속도 ${Math.hypot(s.vn_mps,s.ve_mps).toFixed(2)} m/s · 전방 ${s.tilt_mean_deg.toFixed(1)}° · 후방 0° · ${o.controller_id}`;
+  document.querySelector('#clock').textContent=`${s.time_s.toFixed(1)} s / ${rows.at(-1).state.time_s.toFixed(1)} s`;
+  document.querySelector('#status').textContent=`실제 추력 FL ${rotors.Prop_FL_actuator.thrust_n.toFixed(0)} N · FR ${rotors.Prop_FR_actuator.thrust_n.toFixed(0)} N · RL ${rotors.Prop_RL_actuator.thrust_n.toFixed(0)} N · RR ${rotors.Prop_RR_actuator.thrust_n.toFixed(0)} N | 위치를 고정한 외형 관찰 화면`;
+  viewer.scene.requestRender();
+}
+function stage(name){
+  playing=false;document.querySelector('#play').textContent='재생';
+  if(name==='middle'){
+    let best=0;for(let i=0;i<rows.length;i++)
+      if(rows[i].stage==='cruise'&&Math.abs(rows[i].state.tilt_mean_deg-45)<Math.abs(rows[best].state.tilt_mean_deg-45))best=i;
+    setIndex(best);
+  }else{
+    const start=rows.findIndex(r=>r.stage===name&&(name!=='cruise'||r.state.tilt_mean_deg>89));
+    setIndex(Math.min(rows.length-1,start+10));
+  }
+}
+function setView(name){
+  const presets={overview:[[7.3,4.3,8],[.3,1.1,0]],side:[[.3,2.5,10],[.3,1.2,0]]};
+  const [eye,target]=presets[name],destination=point(eye),aim=point(target);
+  const up=C.Cartesian3.normalize(C.Cartesian3.subtract(point([0,1,0]),point([0,0,0]),new C.Cartesian3()),new C.Cartesian3());
+  viewer.camera.setView({destination,orientation:{direction:C.Cartesian3.normalize(C.Cartesian3.subtract(aim,destination,new C.Cartesian3()),new C.Cartesian3()),up}});
+}
+for(const name of ['hover','middle','cruise'])document.querySelector('#'+name).onclick=()=>stage(name);
+for(const name of ['overview','side'])document.querySelector('#'+name).onclick=()=>setView(name);
+input.oninput=()=>{playing=false;document.querySelector('#play').textContent='재생';setIndex(Number(input.value))};
+document.querySelector('#play').onclick=()=>{playing=!playing;document.querySelector('#play').textContent=playing?'일시정지':'재생'};
+function tick(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(playing){accumulator+=dt*6;while(accumulator>=.5){accumulator-=.5;setIndex((index+1)%rows.length)}}
+  const row=rows[index],next=playing?rows[index+1]:null;
+  pose.advance(dt,0,0,!row.state.grounded,row.actuator_observation,next?.actuator_observation,next?accumulator/.5:0);
+  requestAnimationFrame(tick);
+}
+setView('overview');stage('hover');requestAnimationFrame(tick);
+window.qa={setIndex,stage,setView,viewer,model,pose,
+  get state(){return {ready:model.ready,index,stage:rows[index].stage,actual:rows[index].actuator_observation,
+    errors,missing:pose.groups.flatMap(g=>g.pose.missing),groupIds:pose.groups.map(g=>g.id)}}};
+</script></body></html>

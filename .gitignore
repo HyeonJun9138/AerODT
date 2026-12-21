@@ -54,3 +54,21 @@ project_support/**/*.tar.gz
 
 # Local temporary terrain source data.
 /Temp/
+
+# Local production media, diagnostics and development journals
+/project_support/kada_intro_film/
+/project_support/thesis_gif/
+/data/development_log/
+/_diag_*.png
+/p.out
+/NUL
+*.mp4
+*.mov
+*.webm
+*.avi
+*.mkv
+*.m4v
+*.dpapi
+.env
+.env.*
+!.env.example

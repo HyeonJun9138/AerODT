@@ -10,6 +10,21 @@ const describe=value=>{
 };
 const text=view=>JSON.stringify(view);
 
+test('pilot reads the reported pad order and charge budget separately from traffic clearance',()=>{
+  const detail={state:{phase:'hold',flight_id:'T1',airborne:true,instruction:{
+    action:'yield',reason:'합류 구간 분리',traffic_id:'T2',traffic_order:{fato:'F2',own_order:3,other_order:2},
+    arrival_readback:{fato:'F2',order:3,level:'critical',reason:'위험 잔량 미달 예상',expected_wait_s:297.9,
+      touchdown_soc_pct:6.7,critical_hold_budget_s:260.1,critical_soc_pct:10}}},
+    clearance:{flight_id:'T1',fato:'F2',sequence:2,arrival_forecast:{order:3}}};
+  const view=describe(detail),field=key=>view.fields.find(f=>f.key===key);
+  assert.equal(view.reason,'합류 구간 분리');assert.equal(field('sequence').label,'접수 번호');
+  assert.match(field('pilot_readback').value,/F2 3번째.*298초.*6.7%/);
+  assert.match(field('traffic_order').value,/현재 기체 3번째.*T2 2번째/);
+  assert.match(field('hold_budget').value,/260초/);
+  detail.clearance.flight_id='unrelated';assert.doesNotMatch(text(describe(detail)),/6\.7%/);
+  detail.state.phase='gate_in';assert.doesNotMatch(text(describe(detail)),/298초|위험 잔량|합류 판단에 사용한 순서/);
+});
+
 test('PSU blocker cause reaches the mission and pilot cards without losing the bay context',()=>{
   const reason='UAM0003 (VP001 F1) 이륙 경로와 접근 경로 분리 대기 · PSU VP001 R3-H1 · 지정 위치 대기';
   const detail={...flight,state:{...flight.state,phase:'hold',holding:true,
@@ -110,7 +125,7 @@ test('ground restriction reports its actual blocker and distinguishes braking fr
   assert.match(text(view),/27\.5 m/);assert.match(text(view),/8초/);assert.match(text(view),/00:00:00/);
   assert.doesNotMatch(text(view),/체공|착륙 허가/);assert.deepEqual(state,before);
   const braking=describe({state:{...state,ground_waiting:false,speed_mps:2}});
-  assert.equal(braking.title,'지상 이동 · 감속');assert.equal(braking.waiting,false);
+  assert.equal(braking.title,'지상 이동 감속');assert.equal(braking.waiting,false);
   const unspecified=describe({state:{...state,ground_waiting:undefined,speed_mps:0}});
   assert.equal(unspecified.waiting,false,'zero speed cannot prove a stopped ground wait');
   const noInstruction=describe({state:{phase:'gate_in',ground_waiting:true}});

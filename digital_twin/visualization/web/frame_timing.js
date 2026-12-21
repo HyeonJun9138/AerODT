@@ -1,6 +1,21 @@
 // Small bounded render-time diagnostic; not simulation or authoritative time.
 export class FrameTiming {
-  constructor() {this.intervals=new Float64Array(120);this.count=0;this.cursor=0;this.previous=null;this.summaryAt=-Infinity;}
+  constructor() {this.intervals=new Float64Array(120);this.count=0;this.cursor=0;this.previous=null;this.summaryAt=-Infinity;this.slowFrames=[];}
+  breakContinuity(){this.lastCompletion=undefined;}
+  // Frame end to frame end. Time between draws includes browser work and
+  // presentation waits. None of these timestamps measure GPU execution.
+  complete(start,preRender,end,periodMs,pendingTiles) {
+    const last=this.lastCompletion;
+    if(!(Number.isFinite(start)&&start<=preRender&&preRender<=end&&Number.isFinite(end))||start<last){
+      this.breakContinuity();return;
+    }
+    this.lastCompletion=end;
+    if(!(end-last>=50))return;
+    const ms=n=>Math.round(n*10)/10;
+    if(this.slowFrames.length>=32)this.slowFrames.shift();
+    this.slowFrames.push({atMs:end,intervalMs:ms(end-last),betweenFramesMs:ms(start-last),
+      setupMs:ms(preRender-start),drawMs:ms(end-preRender),periodMs,pendingTiles});
+  }
   record(now) {
     const delta=this.previous===null?0:now-this.previous;
     if(delta>0&&delta<200)this.recentMs=this.recentMs===undefined?delta:this.recentMs*.75+delta*.25;

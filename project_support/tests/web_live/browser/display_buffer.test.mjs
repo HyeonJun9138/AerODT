@@ -258,3 +258,235 @@ test('regular small packet delays do not modulate constant taxi speed every buff
   }
   assert.ok(Math.min(...speeds)>90 && Math.max(...speeds)<110,`steady taxi: ${Math.min(...speeds)}..${Math.max(...speeds)} m/s`);
 });
+
+test('a scenario stream with occasional network pauses does not stop dead and lurch: what a followed aircraft shows',()=>{
+  // 2026-11-24, user: on the operations map a taxiing aircraft the camera follows moves "뚝뚝뚝뚝" (seen from another
+  // computer over the network). Ten states a second, small jitter, and every 4 s one packet held up for 0.6 s.
+  const samples=new DisplaySamples(),speeds=[];let last=null,index=0,delayMax=0;
+  const arrivals=Array.from({length:601},(_,i)=>({t:i*.1,at:i*100+(i%40===20?600:[0,15,35,5,50,0,20,5,40,0][i%10])}));
+  for(let k=1;k<arrivals.length;k++)arrivals[k].at=Math.max(arrivals[k].at,arrivals[k-1].at);   // TCP keeps the order
+  for(let now=0;now<59000;now+=10){
+    while(index<arrivals.length && arrivals[index].at<=now){const a=arrivals[index++];
+      samples.replace({...snapshot(index,a.t,[sample(a.t,{kind:'uam',source:'scenario',flight_phase:'gate_out',velocity_ecef_mps:[100,0,0]})]),clock_rate:1},a.at);}
+    const x=samples.position('a',now)[0];
+    assert.ok(x<=samples.stateTime*100+1e-6,'never ahead of the newest state');
+    if(now>12000){speeds.push((x-last)/.01);delayMax=Math.max(delayMax,samples.stateTime-x/100);}
+    last=x;
+  }
+  assert.ok(Math.min(...speeds)>80 && Math.max(...speeds)<120,`steady while paused packets arrive: ${Math.min(...speeds)}..${Math.max(...speeds)} m/s`);
+  assert.ok(delayMax<1.2,`and still close behind the twin: ${delayMax} s`);
+});
+
+// A day at 8x as the map receives it: one simulated second per message, about eight a second with a little jitter,
+// a UAM at 55 m/s. Frames are shown every 31.25 ms (vsync), and the code that reads positions runs 3 or 7.5 ms into
+// each frame by turns, so it runs 27 and 36 ms apart: the turnabout measured while following (2026-11-23).
+function frameRun({frames=1500,paced=true,between=null,off=null}={}){
+  const samples=new DisplaySamples(),rows=[];let index=0,seed=11;
+  const random=()=>((seed=(seed*1664525+1013904223)>>>0)/2**32);
+  const arrivals=Array.from({length:Math.ceil(frames*31.25/125)+8},(_,i)=>({t:i,at:i*125+random()*10}));
+  const uam=t=>sample(t,{kind:'uam',source:'scenario',position_ecef_m:[55*t,0,0],velocity_ecef_mps:[55,0,0]});
+  const apply=until=>{while(index<arrivals.length && arrivals[index].at<=until){const a=arrivals[index++];
+    samples.replace({...snapshot(index,a.t,[uam(a.t)]),clock_rate:8},a.at);}};
+  for(let k=0;k<frames;k++){
+    const vsync=k*31.25,read=vsync+(k%2?7.5:3);
+    if(off && vsync>=off[0] && vsync<off[1]){apply(vsync+20);between?.(samples,vsync+20,k);continue;}   // render loop off
+    apply(read);
+    if(paced)samples.beginFrame(vsync);
+    const x=samples.position('a',read)?.[0];
+    if(x!==undefined)rows.push({k,vsync,x,newest:samples.stateTime,render:samples.renderTime('a')});
+    between?.(samples,read+7,k);
+  }
+  return {samples,rows};
+}
+const evenness=rows=>{
+  const steps=rows.slice(1).map((r,i)=>({vsync:r.vsync,step:r.x-rows[i].x})).filter(s=>s.vsync>8000);
+  return steps.map((s,i)=>{const near=steps.slice(Math.max(0,i-7),i+8).map(n=>n.step).sort((a,b)=>a-b);return s.step-near[near.length>>1];});
+};
+
+test('placed at the frame time, a followed aircraft moves by even steps although the frame code runs 27 and 36 ms apart',()=>{
+  const paced=evenness(frameRun().rows),legacy=evenness(frameRun({paced:false}).rows);
+  assert.ok(paced.length>1000);
+  // 0.09 m is half a pixel at a 300 m follow range: within it the ground no longer judders.
+  assert.ok(Math.max(...paced.map(Math.abs))<=.09,`per-vsync step spread ${Math.max(...paced.map(Math.abs))} m`);
+  assert.ok(Math.max(...legacy.map(Math.abs))>1,'read at the moment the code runs, the steps alternate by metres');
+  for(const r of frameRun().rows)assert.ok(r.render<=r.newest+1e-9,'never ahead of the newest state');
+});
+
+test('reads between frames neither move the next frame nor split its step',()=>{
+  const plain=frameRun().rows;
+  let lastClock=-Infinity;
+  const busy=frameRun({between:(samples,now)=>{
+    // The console clock's 100 ms timer, a delay readout and a panel asking where an aircraft is, between frames.
+    const clock=samples.clockTime(now);assert.ok(clock>=lastClock && clock<=samples.stateTime+1e-9);lastClock=clock;
+    samples.delaySeconds(now+3);samples.displayTime(now+5);samples.position('a',now+9);
+  }}).rows;
+  assert.equal(busy.length,plain.length);
+  for(let i=0;i<plain.length;i++)assert.equal(busy[i].x,plain[i].x,`frame ${plain[i].k} moved by reads between frames`);
+});
+
+test('with the render loop off the console clock keeps going, and drawing resumes without a step back',()=>{
+  const clocks=[];
+  const {rows}=frameRun({frames:400,off:[4000,7000],between:(samples,now,k)=>clocks.push({now,k,clock:samples.clockTime(now),newest:samples.stateTime})});
+  const off=clocks.filter(c=>c.now>=4000+20 && c.now<7000);
+  assert.ok(off.length>50);
+  for(let i=1;i<clocks.length;i++)assert.ok(clocks[i].clock>=clocks[i-1].clock && clocks[i].clock<=clocks[i].newest+1e-9);
+  const late=off.filter(c=>c.now>=4000+300);
+  assert.ok(late.at(-1).clock-late[0].clock>.8*8*(late.at(-1).now-late[0].now)/1000,'the clock runs at about the playing speed without frames');
+  for(let i=1;i<rows.length;i++)assert.ok(rows[i].x>=rows[i-1].x,'no step back when frames resume');
+  const resumed=rows.filter(r=>r.vsync>=7000).slice(0,3);
+  assert.ok(resumed[0].x>=rows.filter(r=>r.vsync<4000).at(-1).x+55*8*2,'the aircraft did move on while nothing was drawn');
+});
+
+test('an earlier frame time is not a step back for the shared or a physical cursor',()=>{
+  const samples=new DisplaySamples();
+  for(let i=0;i<8;i++)samples.replace({...snapshot(i+1,i,[sample(i,{kind:'uam',source:'scenario'})]),clock_rate:8},i*125);
+  samples.beginFrame(1000);const at=samples.playback.at,time=samples.playback.time;
+  assert.equal(samples.playbackTime(990),time);assert.equal(samples.playback.at,at,'the cursor keeps its own time');
+  assert.equal(samples.beginFrame(980),1000,'a frame time never runs back');
+});
+
+test('a taxi turn is drawn as one smooth curve: no velocity jump at the states, the nose along the drawn path',()=>{
+  // 8 m/s turning at 30 degrees a second, states 1 s apart (one per message at 8x), placed at Seoul in ECEF so the
+  // turn mixes the world axes the way a real one does.
+  const lat=37.5262*Math.PI/180,lon=126.9245*Math.PI/180,a=6378137,e2=6.69437999014e-3,N=a/Math.sqrt(1-e2*Math.sin(lat)**2);
+  const origin=[(N+40)*Math.cos(lat)*Math.cos(lon),(N+40)*Math.cos(lat)*Math.sin(lon),(N*(1-e2)+40)*Math.sin(lat)];
+  const E=[-Math.sin(lon),Math.cos(lon),0],Nn=[-Math.sin(lat)*Math.cos(lon),-Math.sin(lat)*Math.sin(lon),Math.cos(lat)];
+  const ecef=(e,n)=>[0,1,2].map(i=>origin[i]+e*E[i]+n*Nn[i]),vec=(e,n)=>[0,1,2].map(i=>e*E[i]+n*Nn[i]);
+  const enu=p=>{const d=[0,1,2].map(i=>p[i]-origin[i]);return [d[0]*E[0]+d[1]*E[1]+d[2]*E[2],d[0]*Nn[0]+d[1]*Nn[1]+d[2]*Nn[2]];};
+  const speed=8,w=30*Math.PI/180,R=speed/w,T0=1_791_604_800;
+  const state=t=>({p:ecef(R*Math.sin(w*t),R*(1-Math.cos(w*t))),v:vec(speed*Math.cos(w*t),speed*Math.sin(w*t)),heading:(90-30*t+360*4)%360});
+  const samples=new DisplaySamples();
+  for(let k=0;k<=12;k++){const s=state(k);
+    samples.replace({sequence:k+1,state_time:T0+k,clock_rate:8,entities:[sample(k,{kind:'uam',source:'scenario',
+      position_ecef_m:s.p,velocity_ecef_mps:s.v,heading_deg:s.heading})]},k*125);}
+  const at=t=>enu(samples.positionAt('a',T0+t)),eps=1e-3;
+  let jump=0,nose=0,error=0;
+  for(let k=1;k<=11;k++){
+    const before=at(k-eps),here=at(k),after=at(k+eps);
+    const v0=[(here[0]-before[0])/eps,(here[1]-before[1])/eps],v1=[(after[0]-here[0])/eps,(after[1]-here[1])/eps];
+    jump=Math.max(jump,Math.hypot(v1[0]-v0[0],v1[1]-v0[1]));
+    for(let j=1;j<40;j++){
+      const t=k+j/40,p=at(t),q=at(t+eps),track=Math.atan2(q[0]-p[0],q[1]-p[1])*180/Math.PI;
+      nose=Math.max(nose,Math.abs(((samples.headingAt('a',T0+t)-track)%360+540)%360-180));
+      const truth=enu(state(t).p);error=Math.max(error,Math.hypot(p[0]-truth[0],p[1]-truth[1]));
+    }
+  }
+  assert.ok(jump<.05,`velocity jumps ${jump} m/s at the states`);
+  assert.ok(nose<.5,`the nose is ${nose} degrees off the drawn path`);
+  assert.ok(error<.02,`the drawn path is ${error} m off the turn`);
+});
+
+test('the chord-frame reconstruction stays between the states for corrupt or reversing velocities',()=>{
+  // Each interval carries one hazard: a wild finite velocity, a velocity reversed against the way the states go, one
+  // far across the chord, then NaN and an infinite component (linear).
+  const p=[[0,0,0],[10,0,0],[20,0,0],[20,10,0],[20,20,0],[20,30,0]];
+  const v=[[1e6,-1e6,3],[10,0,0],[-40,5,0],[300,-200,0],[NaN,0,0],[0,Infinity,0]];
+  const samples=new DisplaySamples();
+  for(let k=0;k<p.length;k++)samples.replace({sequence:k+1,state_time:k,clock_rate:8,entities:[sample(k,{kind:'uam',source:'scenario',position_ecef_m:p[k],velocity_ecef_mps:v[k]})]},k*125);
+  for(let k=0;k+1<p.length;k++){
+    const A=p[k],B=p[k+1],c=[0,1,2].map(i=>B[i]-A[i]),L=Math.hypot(...c);
+    let previous=-Infinity;
+    for(let j=0;j<=50;j++){
+      const q=samples.positionAt('a',k+j/50);assert.ok(q.every(Number.isFinite));
+      const along=[0,1,2].reduce((sum,i)=>sum+(q[i]-A[i])*c[i],0)/L,across=Math.sqrt(Math.max(0,[0,1,2].reduce((sum,i)=>sum+(q[i]-A[i])**2,0)-along*along));
+      assert.ok(along>=-1e-9 && along<=L+1e-9 && along>=previous-1e-9,`interval ${k}: along the chord, monotone, never past a state (${along})`);
+      assert.ok(across<=.375*L+1e-9,`interval ${k}: bulge ${across} m within the bound`);
+      previous=along;
+    }
+    assert.deepEqual(samples.positionAt('a',k),p[k],'the states themselves are drawn exactly');
+  }
+  for(const k of [3,4])for(let j=0;j<=10;j++){const q=samples.positionAt('a',k+j/10);
+    assert.ok(Math.abs(q[0]-20)<1e-9 && Math.abs(q[1]-(10*(k-2)+j))<1e-9,'without a usable velocity: the straight line');}
+});
+
+// A day as the console plays it: a message every 125 ms carrying `perMessage(now)` simulated seconds at the requested
+// `rate(now)` (`late(now)` ms late), frames every 31.25 ms placed at their own time. Per frame: drawn time and speed.
+function playRun({rate,perMessage,late=()=>0,until=16000}){
+  const samples=new DisplaySamples(),rows=[],queue=[];let t=1000,sequence=0,last=null;
+  for(let now=0;now<=until;now+=31.25){
+    if(now%125===0){const r=rate(now);t+=r?perMessage(now):0;
+      queue.push({at:Math.max(now+late(now),queue.at(-1)?.at??0),snapshot:{...snapshot(++sequence,t,[sample(t,{kind:'uam',source:'scenario'})]),clock_rate:r}});}
+    while(queue.length && queue[0].at<=now){const message=queue.shift();samples.replace(message.snapshot,now);}
+    samples.beginFrame(now);
+    const x=samples.position('a',now)[0]/100;
+    rows.push({now,x,newest:samples.stateTime,speed:last===null?NaN:(x-last)/.03125,playback:{...samples.playback}});last=x;
+  }
+  return {samples,rows};
+}
+
+test('a 10 Hz heartbeat between 5 Hz fleet steps updates the current fix without stopping the display clock',()=>{
+  const s=new DisplaySamples();
+  const send=(n,t,rate=1,x=t)=>s.replace({...snapshot(n,t,[sample(x,{kind:'uam',source:'scenario'})]),clock_rate:rate},n*100);
+  for(let n=1;n<=120;n++){
+    const t=1000+Math.floor((n-1)/2)*.2;
+    send(n,t,1,t+(n%2?0:.001));
+    assert.ok(Math.abs(s.playback.rate-1)<1e-9,`rate at heartbeat ${n}: ${s.playback.rate}`);
+    assert.equal(s.positionAt('a',t)[0],(t+(n%2?0:.001))*100);
+    for(let dt=0;dt<100;dt+=20){
+      const before=s.playback.time;
+      s.beginFrame(n*100+dt);
+      assert.ok(s.playback.time>=before && s.playback.time<=t);
+      if(n>50)assert.ok(s.playback.time-before>.018,'steady taxiing never hesitates between steps');
+    }
+  }
+  // Clock changes on the same step are real, including pause and resume.
+  send(121,s.stateTime,0);assert.equal(s.playback.rate,0);
+  send(122,s.stateTime,8);assert.equal(s.playback.rate,8);
+  send(123,s.stateTime,8);assert.equal(s.playback.rate,8);
+});
+
+test('sparse paused heartbeats do not count as a network stall on resume',()=>{
+  const s=new DisplaySamples();
+  const send=(n,t,rate,now)=>s.replace({...snapshot(n,t,[sample(t,{kind:'uam',source:'scenario'})]),clock_rate:rate},now);
+  send(1,1000,0,0);send(2,1000,0,500);
+  send(3,1000,1,980);
+  for(let n=1;n<=25;n++){
+    send(3+n,1000+n*.2,1,980+n*200);
+    s.beginFrame(980+n*200);
+  }
+  assert.equal(s.playback.pause,0);
+  assert.ok(s.playback.delayS<.25,`reserve after resume ${s.playback.delayS}`);
+  send(29,1005.2,1,6580);
+  assert.ok(s.playback.pause>.25,'a real gap in active playback is remembered');
+});
+
+test('a pause plays out what is buffered no faster than it was arriving and settles on the paused state',()=>{
+  // 8x requested, 5x arriving (a congested day); paused at 8 s.
+  const {rows}=playRun({rate:now=>now<8000?8:0,perMessage:()=>.625});
+  const before=rows.filter(r=>r.now>=5000 && r.now<8000),after=rows.filter(r=>r.now>=8000);
+  const arriving=(before.at(-1).x-before[0].x)/((before.at(-1).now-before[0].now)/1000);
+  assert.ok(Math.abs(arriving-5)<.25,`5x arriving before the pause (${arriving})`);
+  assert.ok(after[0].speed>.5*arriving,'no dead stop when the pause arrives');
+  for(let i=0;i<after.length;i++){
+    const r=after[i];
+    assert.ok(!(r.speed>arriving*1.05),`at ${r.now} ms the paused display runs at ${r.speed}x: never a hurry`);
+    assert.ok(r.x<=r.newest+1e-9 && r.speed>=-1e-9,'never past the newest state, never back');
+    if(i)assert.ok(r.speed<=after[i-1].speed+1e-3,'it slows into the paused state without surging again (the last 1e-6 s lands exactly)');
+  }
+  const settled=after.find(r=>Math.abs(r.newest-r.x)<1e-6);
+  assert.ok(settled && settled.now<8000+2500,'and comes to rest on it');
+});
+
+test('a slower speed starts at what can arrive and keeps its reserve and remembered holds',()=>{
+  // 8x requested with 5x arriving, one message held up 600 ms at 6 s (a viewer on another computer), then 4x.
+  const {rows}=playRun({rate:now=>now<8000?8:4,perMessage:now=>now<8000?.625:.5,late:now=>now===6000?600:0});
+  const change=rows.findIndex(r=>r.now>=8000),before=rows[change-1].playback,first=rows[change].playback;
+  assert.ok(before.pause>.3,'a hold is remembered before the change');
+  assert.equal(first.rate,4,'no faster than the 4x requested, nor than the 5x that was arriving');
+  assert.equal(first.seeded,true);
+  assert.ok(first.pause>=.9*before.pause,'the hold is still remembered');
+  assert.ok(first.delayS>1.5,`and the reserve kept in wall time (${first.delayS} simulated s; a fresh start has .56)`);
+  for(const r of rows.filter(r=>r.now>=8500))assert.ok(r.speed>3.4 && r.speed<4.6,`at ${r.now} ms the display runs at ${r.speed}x after the change to 4x`);
+});
+
+test('a faster speed after one that arrived in full, a resume and a new stream start from the requested speed',()=>{
+  const faster=playRun({rate:now=>now<8000?4:8,perMessage:now=>now<8000?.5:1});
+  const fp=faster.rows.find(r=>r.now>=8000).playback;
+  assert.equal(fp.seeded,false);assert.equal(fp.rate,8);assert.ok(fp.delayS<1.5,'from the smallest reserve, as before');
+  const resumed=playRun({rate:now=>now<6000?8:now<9000?0:8,perMessage:()=>1});
+  const rp=resumed.rows.find(r=>r.now>=9000).playback;
+  assert.equal(rp.seeded,false);assert.equal(rp.rate,8);assert.ok(rp.delayS<1.5);
+  for(let i=1;i<resumed.rows.length;i++)assert.ok(resumed.rows[i].x>=resumed.rows[i-1].x && resumed.rows[i].x<=resumed.rows[i].newest+1e-9);
+  const fresh=playRun({rate:()=>8,perMessage:()=>1,until:500}).rows.at(-1).playback;
+  assert.notEqual(fresh.seeded,true,'a new stream adopts what it measures at start-up');
+});

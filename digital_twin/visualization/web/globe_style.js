@@ -60,15 +60,17 @@ export function setSunLighting(scene, enabled) {
 }
 
 // Decorative, not a star catalogue. Six tiny static cube faces, no extra feed.
-export function createStarSkyBox(C,createCanvas=()=>document.createElement('canvas')) {
+// `face` is a cube face's side in pixels: six faces of 1024 are 24 MB on the graphics card, of 512 a quarter of
+// that (a handheld page, memory_class.js). The same stars either way, at the same places on the sky.
+export function createStarSkyBox(C,createCanvas=()=>document.createElement('canvas'),face=1024) {
   let seed=173;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  const sources={};
+  const sources={},scale=face/1024;
   for(const side of ['positiveX','negativeX','positiveY','negativeY','positiveZ','negativeZ']) {
-    const canvas=createCanvas();canvas.width=canvas.height=1024;
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#050c13';ctx.fillRect(0,0,1024,1024);
+    const canvas=createCanvas();canvas.width=canvas.height=face;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#050c13';ctx.fillRect(0,0,face,face);
     for(let i=0;i<120;i++) {
-      const x=2+random()*1020,y=2+random()*1020,r=.35+random()*.75;
+      const x=(2+random()*1020)*scale,y=(2+random()*1020)*scale,r=(.35+random()*.75)*Math.max(.7,scale);
       ctx.fillStyle=`rgba(195,211,228,${.18+random()*.4})`;
       ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
     }

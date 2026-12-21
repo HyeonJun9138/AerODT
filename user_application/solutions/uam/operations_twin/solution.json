@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "solution": "operations_twin",
+  "domain": "uam",
+  "order": 3,
+  "entry": "modes",
+  "label": "OperationalTwin",
+  "icon": "radar",
+  "line": "실제 운용 수신과 예측",
+  "time": "준실시간",
+  "needs_link": true,
+  "requires": [
+    "aircraft_model",
+    "environment_model",
+    "runtime",
+    "mission_model",
+    "model_configuration",
+    "observation_model",
+    "recording",
+    "role_seat",
+    "role_agent_fm",
+    "role_agent_vp",
+    "role_agent_psu",
+    "role_agent_pic",
+    "twinning",
+    "landing_assist",
+    "prediction",
+    "evaluation",
+    "shell",
+    "visualization"
+  ],
+  "optional": [
+    "fpe",
+    "plan_replay",
+    "execution"
+  ],
+  "stages": [
+    {
+      "id": "twin",
+      "label": "트윈",
+      "items": [
+        {
+          "id": "twinning",
+          "label": "운용 트위닝",
+          "opens": "operational_twin",
+          "module": "twinning",
+          "icon": "radar",
+          "line": "운용 시스템 연결, 관측의 현재 상태 정합"
+        },
+        {
+          "id": "landing_assist",
+          "label": "착륙 보조",
+          "opens": "landing_assist",
+          "module": "landing_assist",
+          "icon": "pad",
+          "line": "객실 화면의 주변과 사각지대 재구성, 인식 모델 학습과 검증"
+        }
+      ]
+    }
+  ]
+}

@@ -31,10 +31,10 @@ class ManualVerticalController {
                                          -p.acceleration_limit,p.acceleration_limit);
     const double unsaturated=hover*(1-acceleration/gravity)/std::max(.5,vertical_fraction);
     // Do not wind up at acceleration or collective limits.
-    if((error<=0 || (error*p.velocity_p+candidate<p.acceleration_limit && unsaturated>.02)) &&
-       (error>=0 || (error*p.velocity_p+candidate>-p.acceleration_limit && unsaturated<.35)))
+    if((error<=0 || (error*p.velocity_p+candidate<p.acceleration_limit && unsaturated>p.minimum_collective)) &&
+       (error>=0 || (error*p.velocity_p+candidate>-p.acceleration_limit && unsaturated<p.maximum_collective)))
       integral_=candidate;
-    return std::clamp(unsaturated,.02,.35);
+    return std::clamp(unsaturated,p.minimum_collective,p.maximum_collective);
   }
  private:
   bool active_{},holding_{};

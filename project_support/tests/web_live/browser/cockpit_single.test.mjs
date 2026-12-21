@@ -6,6 +6,13 @@ const layer={plan:{vehicle:{id:'single'},aircraft:{asset_id:'kp2a'}},sample,mode
 const v=Object.create(CockpitView.prototype);Object.assign(v,{globe:{flightLayer:layer,items:new Map(),entityScene:{assets:new Map(),layers:{}},stopTracking:noop,sceneMode:'3d',flyToFlight:noop,followFlight:noop},document:{body:{classList:{add:noop,remove:noop}}},button:{setAttribute:noop},panel:{open(){this.active=true;},close(){this.active=false;},update(s){this.state=s;}},camera:{enter({entityId}){this.active=true;this.entityId=entityId;return true;},update(frame){this.frame=frame;return true;},exit(){this.active=false;}}});return {v,layer,matrix};}
 test('single replay cockpit uses its existing model matrix and replay telemetry without entity selection',()=>{const {v,layer,matrix}=fixture();assert.equal(v.enterSingle(),true);assert.equal(v.camera.frame.matrix,matrix);assert.equal(v.panel.state.telemetry.battery_soc_pct,90);layer.sample={...layer.sample,time_s:1};v.update(200);assert.equal(v.panel.state.stateTime,1);assert.equal(v.active,true);});
 test('single replay model not ready cannot enter, plan removal and hidden aircraft exit',()=>{const {v,layer}=fixture();layer.model.ready=false;assert.equal(v.enterSingle(),false);layer.model.ready=true;v.enterSingle();layer.plan=null;v.update(100);assert.equal(v.active,false);});
+test('an explicitly requested replay waits for the actual flight model textures and cancels a replaced plan',()=>{
+ for(const replace of [false,true]){
+  const {v,layer}=fixture();layer.modelTexturesReady=false;assert.equal(v.requestEntry(0,{single:true}),true);
+  assert.equal(v.active,undefined);if(replace)layer.plan={...layer.plan};
+  layer.modelTexturesReady=true;v.update(40);assert.equal(Boolean(v.active),!replace);assert.ok(!v.pendingEntry);
+ }
+});
 
 import {LiveGlobe} from '../../../../digital_twin/visualization/web/globe.js';
 test('single playback follow callback cannot overwrite cockpit camera',()=>{

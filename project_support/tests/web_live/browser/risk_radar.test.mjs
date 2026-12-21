@@ -13,7 +13,7 @@ const response=(patch={})=>({schema_version:1,model_id:'prism_2d_v1',status:'rea
     branches:[.6,.3,.1].map((weight,i)=>({weight,points:[0,5,10,15].map(t_s=>({t_s,east_m:t_s*10+i*50,north_m:556+t_s*10,cov_ee:400,cov_nn:100,cov_en:0}))})),
     type_probabilities:[{type:'aircraft',probability:.75},{type:'unknown',probability:.25}]}}],...patch});
 const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
-function setup({api,now=()=>1000000}={}){
+function setup({api,now=()=>1000000,currentOnly}={}){
   assert.equal(typeof ui.RiskRadar,'function','RiskRadar component must exist');
   const listeners=new Map(),frames=new Map(),timers=new Map();let id=0;
   const window={innerWidth:1280,innerHeight:800,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:id=>frames.delete(id),
@@ -24,7 +24,7 @@ function setup({api,now=()=>1000000}={}){
       element.removeEventListener=(name,handler)=>{if(element[`on${name}`]===handler)delete element[`on${name}`];};return element;},
     addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)};
   const calls=[];let settingsCalls=0;
-  const view=new ui.RiskRadar({document,now,onSettings:()=>settingsCalls++,getJSON:(url,options)=>{calls.push({url,options});return api?api(url,options):Promise.resolve(response());}});
+  const view=new ui.RiskRadar({document,now,currentOnly,onSettings:()=>settingsCalls++,getJSON:(url,options)=>{calls.push({url,options});return api?api(url,options):Promise.resolve(response());}});
   view.observe(snapshot());
   return {view,document,calls,frames,timers,listeners,get settingsCalls(){return settingsCalls;}};
 }
@@ -37,6 +37,15 @@ function wheel(view,deltaY,extra={}){
   return {prevented,stopped};
 }
 function flushFrames(frames){const queued=[...frames.values()];frames.clear();for(const callback of queued)callback();}
+
+test('the operations radar shows current neighbours without requesting a forecast',async()=>{
+  const {view,calls,frames}=setup({currentOnly:()=>true});
+  view.select(ownship);flushFrames(frames);await view.refresh();
+  assert.equal(calls.length,0);
+  assert.match(view.stats.textContent,/주변 1대/);
+  assert.doesNotMatch(view.stats.textContent,/예측/);
+  view.destroy();
+});
 
 test('injected tracks send bounded test history with matching IDs and disappear from requests on removal',async()=>{
   let now=1000000;const {view,calls}=setup({now:()=>now});
@@ -149,7 +158,7 @@ test('selection opens read-only radar with current traffic, altitude dimming and
     assert.match(calls[0].url,/altitude_band_m=150/);assert.ok(calls[0].options.signal);
     assert.equal(view.root.querySelectorAll('.risk-track').length,1);assert.equal(view.root.querySelector('.risk-track').getAttribute('data-altitude'),'outside');
     assert.equal(view.root.querySelectorAll('.risk-branch').length,3);assert.equal(view.root.querySelectorAll('.risk-uncertainty').length,9);
-    assert.match(view.root.textContent,/충돌확률이 아닙니다/);assert.match(view.root.textContent,/실험/);
+    assert.match(view.root.textContent,/충돌확률 아님/);assert.match(view.root.textContent,/실험/);
     view.root.querySelector('.risk-track').click();assert.match(view.detail.textContent,/75%/);assert.match(view.detail.textContent,/60%/);
     assert.equal(JSON.stringify(view.snapshot),JSON.stringify(snapshot()));
   }finally{view.destroy();}
@@ -292,4 +301,16 @@ test('missing or invalid forecast track continuity fails closed while retaining 
 test('unselected traffic detail is hidden while selected traffic and status stay available',async()=>{
  const {view}=setup();view.select(ownship);await settle();view.paint();assert.equal(view.detail.hidden,true);
  view.detailId=neighbor.entity_id;view.paint();assert.equal(view.detail.hidden,false);assert.match(view.detail.textContent,/Nearby/);assert.ok(view.status.textContent);view.destroy();
+});
+
+// 2026-11-24: the chip that reopens the radar stood 18 px from the screen's right edge, on top of an open work window.
+// It keeps left of the window the way everything on the map does (DESIGN.md: --right-offset).
+test('the radar\'s reopen chip stands left of an open work window, on every screen width',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const css=readFileSync(new URL('../../../../user_application/web/risk_radar.css',import.meta.url),'utf8');
+ const chips=[...css.matchAll(/\.risk-reopen\{([^}]*)\}/g)].map(match=>match[1]).filter(rule=>/right:/.test(rule));
+ assert.equal(chips.length,2,'the wide rule and the phone rule');
+ assert.match(chips[0],/right:calc\(var\(--right-offset,0px\) \+ 18px\);top:50%/);
+ assert.match(chips[1],/right:calc\(var\(--right-offset,0px\) \+ 12px\);top:auto;bottom:14px/);
+ assert.doesNotMatch(css,/\.risk-reopen\{[^}]*right:(?:18|12)px/);
 });

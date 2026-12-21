@@ -64,7 +64,11 @@ class NasaRepairTests(unittest.TestCase):
                 n=d['nodes'][i]
                 if n.get('name','').startswith('Cabin_occupant_'): self.assertLess(max(n['scale']),.001)
 
-    def test_rotor_geometry_is_preserved_and_tilt_points_forward(self):
+    # Until 2026-11-30 this also held every rotor's vertices to the September repair snapshot
+    # (data/workspace/visual_assets/nasa_repair_original, of which only the tilt-wing's was left). The blades are
+    # now drawn again from design rules (refine_nasa_airframes.py, rotor_blades.py); test_nasa_livery.py holds
+    # each rotor's hub, frame, blade count and reach instead. The tilt poses stay here.
+    def test_tilt_points_forward(self):
         def local(n):
             x,y,z,w=n.get('rotation',[0,0,0,1])
             m=np.eye(4)
@@ -85,17 +89,8 @@ class NasaRepairTests(unittest.TestCase):
             return result
         for home in SHELF.glob('nasa_*'):
             with self.subTest(asset=home.name):
-                d,b=read_glb(home/'model.glb');old,ob=read_glb(ROOT/'data/workspace/visual_assets/nasa_repair_original'/home.name/'model.glb')
-                m=json.loads((home/'asset.json').read_text(encoding='utf8'));world=worlds(d);ow=worlds(old)
-                root=local(d['nodes'][d['scenes'][0]['nodes'][0]])
-                for spec in m['rotors']['nodes']:
-                    i=next(i for i,n in enumerate(d['nodes']) if n.get('name')==spec['name'])
-                    oi=next(i for i,n in enumerate(old['nodes']) if n.get('name')==spec['name'])
-                    def pts(doc,blob,idx):
-                        prim=doc['meshes'][doc['nodes'][idx]['mesh']]['primitives'][0]
-                        p=np.asarray(read_accessor(doc,blob,prim['attributes']['POSITION']))[::31]
-                        return np.column_stack([p,np.ones(len(p))])
-                    np.testing.assert_allclose(pts(d,b,i)@world[i].T,pts(old,ob,oi)@(root@ow[oi]).T,atol=2e-6)
+                d,b=read_glb(home/'model.glb')
+                m=json.loads((home/'asset.json').read_text(encoding='utf8'))
                 tilts={s['name']:s for s in m['rotors'].get('tilt',{}).get('nodes',[])}
                 if tilts:
                     for angle,expected in [(0,np.array([0,1,0])),(90,np.array([1,0,0]))]:

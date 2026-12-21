@@ -1,0 +1,16 @@
+{
+  "source": "KADA VDT/kfds/kfds_xml",
+  "sha256": {
+    "aircraft/kp2a_v04/kp2a_v04.xml": "7cafc58385f3ceb5d217226815d2c037da57d0723ecec616afa126a37efec168",
+    "aircraft/kp2c_v21/kp2c_v21.xml": "7f44a9b933cb0bb2fcf4ef8dbea3102eb589e4d8b35a68606dacbc36da0cdd1d",
+    "engine/bat_INR217.xml": "4e1fae3aecc378be213fac179e13699e88793ddb0207721f6cbc4cdaec8f2199",
+    "engine/bat_NSR35.xml": "70a9696c79382c09d23d81db6f69d53c5ca947ff8db32b9fb994dcb57295b10f",
+    "engine/motor_EMRAX348.xml": "12015c1cd475d5253fc0b05fa6f50b39388a709f41e886668c885af044477b5d",
+    "engine/motor_KDE5215.xml": "e85603a7711433b361dd17d36abcc64ce4043313be704483ff8cd31063b75847",
+    "engine/prop_X57CR18.xml": "4868bcb8c76b7a1a862d68e57d857295441659e4cf82424f6dc5c1f4c553d1ef",
+    "engine/prop_XOAR15x7j.xml": "5268802cf7bbf2ec89c68cf8868eb399ba868dac40ab24169324a30f8506de68",
+    "systems/SensorBaro.xml": "2ac4d594c307fa6f40ffb72f2dda80a7621a0fb6df5caf4e43fbb138a64badbb",
+    "systems/SensorGps.xml": "40b536deb29c2172e5c34bcd087b52e533fdc37bfcd98e3e113ee9f9c124717f",
+    "systems/SensorImu.xml": "f439c7e13692ff1a5f5bf811373c4519f1232bb60b5cfb917177264ecd3755f4"
+  }
+}

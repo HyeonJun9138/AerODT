@@ -19,6 +19,23 @@ const arrival={...departure,aircraft_id:'UAM2',flight_id:'FPL2',phase:'gate_in',
 const flights=[{id:'DEMO',callsign:'AD101',direction:'arrival',gate:'G1',fato:'F1',bookings:[{key:'taxiway:E1',start:100,end:200}]}];
 const draw=(moves,over={})=>layoutView(doc,record,resources,flights,{},150,{movements:moves,...over});
 
+test('deck pins rotate with the layout and route clicks and keys to the equipment id',()=>{
+  const carriers=[{equipment:'VP1-K01',phase:'clear',position_m:[10,20],remaining_m:[[10,25],[20,25]]},
+    {equipment:'VP1-K02',phase:'parked',position_m:[30,0],remaining_m:[]}];
+  const calls=[],control={pick:u=>calls.push(u.equipment),selected:'VP1-K02'};
+  const svg=layoutView(doc,{...record,layout:{...record.layout,frame:{heading_deg:90}}},resources,[],{},0,{carriers,control});
+  const pins=svg.querySelectorAll('.vp-carrier-pin');
+  assert.equal(pins.length,2);
+  const point=pins[0].getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+  assert.ok(Math.abs(point[0]+20)<1e-7&&Math.abs(point[1]+10)<1e-7);
+  assert.equal(pins[1].getAttribute('aria-pressed'),'true');
+  pins[0].click();pins[1].onkeydown({key:'Enter',preventDefault(){}});
+  assert.deepEqual(calls,['VP1-K01','VP1-K02']);
+  assert.ok(svg.querySelector('.vp-carrier-course').getAttribute('d').startsWith('M'));
+  assert.equal(svg.querySelector('.vp-lanes-pavement').getAttribute('vector-effect'),'non-scaling-stroke');
+  assert.equal(draw([],{carriers:[]}).querySelectorAll('.vp-carrier-pin').length,0);
+});
+
 test('a full taxi route traverses reversed edges and bends in departure/arrival order without mutating layout',()=>{
   const original=JSON.stringify(resources),[out]=groundRoutes(resources,[departure]),[back]=groundRoutes(resources,[arrival]);
   assert.deepEqual(out.points,[[0,0],[10,0],[10,10],[10,30],[30,30]]);
@@ -107,12 +124,12 @@ test('switching facilities restores the live source label and selected resource 
   const panel=new VertiportPanel({document:doc,host:new FakeElement('div'),now:()=>150,
     api:{scenarioVertiport:async id=>({vertiport_id:id,clock:'06:00:00',stands:{G1:'FPL7'},movements:[departure]})}});
   panel.records=[record,second];panel.selectedId=record.id;panel.live={vertiport_id:record.id,clock:'06:00:00'};
-  panel.showingLive=true;panel.drawSide=()=>{};
-  let rebuilt=0;panel.console={};panel.drawConsole=()=>rebuilt++;
-  panel.choose(second.id);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(panel.live.vertiport_id,second.id);assert.equal(panel.showingLive,true);
-  assert.equal(rebuilt,2,'console is rebuilt after the new facility becomes live');
-  panel.draft.selected='gate:G1';panel.resourceStatus=new FakeElement('span');panel.restrictionButton=new FakeElement('button');
-  panel.updateResourceStatus();assert.match(panel.resourceStatus.textContent,/예정.*FPL7/);
+  panel.mountMonitor(new FakeElement('div'));
+  panel.selectedResource='gate:G1';
+  await panel.choose(second.id);
+  assert.equal(panel.live.vertiport_id,second.id);
+  assert.equal(panel.selectedResource,null);
+  assert.match(panel.monitor.clock.textContent,/06:00:00/);
+  panel.selectedResource='gate:G1';panel.updateLive();
+  assert.match(panel.monitor.detail.textContent,/예정.*FPL7/);
 });

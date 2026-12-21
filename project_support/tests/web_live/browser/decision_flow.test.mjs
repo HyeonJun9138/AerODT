@@ -246,6 +246,10 @@ test('a value reads as what it is, and says when it has been moved', () => {
   assert.equal(isChanged(wait, 25), true);
   assert.equal(isChanged(toggle, true), false);
   assert.equal(isChanged(toggle, false), true);
+  const policy=CHARTS.find(c=>c.id==='psu').parameters.find(p=>p.id==='arrival_sequence_policy');
+  assert.equal(readValue(policy,'reserve'),'착륙 잔량 우선');
+  assert.equal(isChanged(policy,'reserve'),true);
+  assert.equal(isChanged(policy,'balanced'),false);
   assert.equal(changedCount(CHART, {wait_s: 25, on: true}), 1);
   assert.equal(changedCount(CHART, {wait_s: 20, on: true}), 0);
 });

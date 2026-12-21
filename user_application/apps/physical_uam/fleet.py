@@ -36,7 +36,7 @@ class PhysicalFleet:
         self.last_operation_frame=-1.;self.last_operation_save=0.
         self.checkpoint_task=None
         self.status={'status':'ready','scope':'fleet','process_id':self.process_id,'started_at':self.started,'console_version':3,
-            'flight':{'aircraft_id':'전체 운항','origin_name':'PSU · 버티포트','destination_name':'기체별 조종사'},'error':None,'cycle':0}
+            'flight':{'aircraft_id':'전체 운항','origin_name':'PSU, 버티포트','destination_name':'기체별 조종사'},'error':None,'cycle':0}
 
     def command(self,action,prepared=None):
         if self.commands.full():return False
@@ -131,7 +131,8 @@ class PhysicalFleet:
             # log makes the ownership copy once when this packet is published.
             'sensors':dict(sensor.latest),'samples':[] if idle else self.samples[a.aircraft_id][-100:],
             'report_hz':1 if idle else 10,'flight_id':flight.get('flight_id'),
-            'intent':{'phase':a.phase,'target_index':int(state['route_target_index']),'waypoints':remaining,'policy':self.engine.policy['pilot']},
+            'intent':{'phase':a.phase,'target_index':int(state['route_target_index']),'waypoints':remaining,
+                'policy':dict(self.engine.policy['pilot'],max_speed_mps=max([1.,*(p['speed_mps'] for p in remaining)]))},
             'route':{'origin':flight.get('origin') or a.vertiport,'destination':flight.get('destination') or a.vertiport},
             'surface_reference':{'vertiport_id':ref,'altitude_m':reference},
             'operations':{'instruction':dict(a.instruction),'clearance':a.clearance.as_dict() if a.clearance else None,
@@ -176,7 +177,7 @@ class PhysicalFleet:
                 points=();hold=None
             if states:self.observe(a,states,points,hold,start_elapsed,dt)
         if any(a.failed for a in self.engine.aircraft.values()):
-            self.paused=True;self.pending.clear();self.status.update(status='error',error='조종사 오류 · 전체 운항을 일시정지했습니다. 운항 현황의 오류 기체를 확인해 주세요.')
+            self.paused=True;self.pending.clear();self.status.update(status='error',error='조종사 오류, 전체 운항을 일시정지했습니다. 운항 현황의 오류 기체를 확인해 주세요.')
         if all(a.finished for a in self.engine.aircraft.values()) and self.finished_at is None:self.finished_at=self.sensor_elapsed
         self.step_timings.append((calculated-started,time.perf_counter()-calculated))
 
@@ -254,7 +255,7 @@ class PhysicalFleet:
         self.overview={'scope':'fleet','summary':summary,'aircraft':states,'vertiports':ports,'events':self.engine.events[-60:],
             'policy':self.engine.policy,'scenario_id':self.status['mission_id'],'real_time_factor':factor}
         self.truth={'aircraft':[dict(s,provenance='validation_only_ground_truth') for s in states]}
-        self.status.update(fleet=summary,real_time_factor=factor,phase=f"공중 {summary['airborne']}대 · 그중 대기 {summary['holding']}대")
+        self.status.update(fleet=summary,real_time_factor=factor,phase=f"공중 {summary['airborne']}대, 그중 대기 {summary['holding']}대")
         if self.step_timings:
             measured=list(self.step_timings);steps=sorted(sum(x) for x in measured)
             self.status['performance']={'window_steps':len(steps),'target_step_ms':100,

@@ -7,6 +7,9 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
+from communication.web.live_presence import parse_scope
+
+STREAM_KEEPALIVE_SECONDS = 3.0
 
 
 async def stream_snapshots(send, snapshot_payload, wait_for_change=None, interval_seconds=1.0,
@@ -70,7 +73,10 @@ def same_origin(request):
 
 
 def create_router(snapshot_payload, asset_catalog, interval_seconds=1, wait_for_change=None,
-                  trajectory=None, report_view=None, audit=None):
+                  trajectory=None, report_view=None, audit=None, presence=None):
+    """With `presence` (live_presence.LivePresence) a stream may name the domain it shows,
+    `/ws/live?scope=uam|satellite|none`, and `snapshot_payload(scope)` gives that audience's
+    wire string. Without it, or without a scope, a stream carries every entity as before."""
     router = APIRouter()
 
     @router.post("/api/live/view", include_in_schema=False)
@@ -93,8 +99,13 @@ def create_router(snapshot_payload, asset_catalog, interval_seconds=1, wait_for_
         return {"status": "ready", "schema_version": 1}
 
     @router.get("/api/live/snapshot")
-    async def snapshot():
-        return Response(content=snapshot_payload(), media_type="application/json")
+    async def snapshot(scope: str | None = None):
+        # Every entity, or with ?scope= what that audience's stream carries (a page
+        # starting with no domain chosen asks for `none`: the clock and sources).
+        # Encoded off the event loop when no stream already has it.
+        chosen = parse_scope(scope) if presence is not None else None
+        arguments = (chosen,) if chosen is not None else ()
+        return Response(content=await run_in_threadpool(snapshot_payload, *arguments), media_type="application/json")
 
     @router.get("/api/visual-assets")
     async def assets():
@@ -144,12 +155,24 @@ def create_router(snapshot_payload, asset_catalog, interval_seconds=1, wait_for_
             if time.monotonic()-window >= 10:
                 flush('local_send_batch')
 
+        # The domain this page shows, if it said: only that domain's entities are sent.
+        scope = parse_scope(socket.query_params.get('scope')) if presence is not None else None
+        payload = (lambda: snapshot_payload(scope)) if presence is not None else snapshot_payload
         outcome, error_type = 'closed', None
+        if presence is not None:
+            presence.enter(scope)
         try:
-            await stream_snapshots(sending, snapshot_payload, wait_for_change, interval_seconds)
+            # The keepalive is a heartbeat, not a cadence: ten intervals of a
+            # 0.1 s stream was every second, which resent the satellite sky
+            # (held for a second, ADR 20261120_satellite_view_detail) in full.
+            # The page calls a stream stale after 5 s without a message.
+            await stream_snapshots(sending, payload, wait_for_change, interval_seconds,
+                                   keepalive_seconds=STREAM_KEEPALIVE_SECONDS)
         except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError, OSError) as error:
             outcome, error_type = 'transport_closed_or_failed', type(error).__name__
         finally:
+            if presence is not None:
+                presence.leave(scope)
             flush(outcome, error_type)
 
     return router

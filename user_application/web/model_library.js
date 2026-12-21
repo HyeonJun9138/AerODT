@@ -6,8 +6,8 @@
 // library already produced during review. No model is downloaded to browse
 // them; only the thumbnail the catalogue publishes.
 const GROUPS = [
-  {id: 'aircraft', label: 'UAM · 항공기'},
-  {id: 'satellite', label: '위성 · 우주'},
+  {id: 'aircraft', label: 'UAM과 항공기'},
+  {id: 'satellite', label: '위성과 우주'},
   {id: 'person', label: '사람 / 승객'},
 ];
 
@@ -41,12 +41,12 @@ export function modelFacts(asset) {
     : Number.isFinite(size) && size > 0 ? `${size.toFixed(1)} m` : '';
   return {text, url, credit, licence,
           // Both parts of the legal line, kept together wherever it is shown.
-          rights: [credit, licence].filter(Boolean).join(' · ')};
+          rights: [credit, licence].filter(Boolean).join(', ')};
 }
 
 export function describeModel(asset) {
   const facts = modelFacts(asset);
-  return [facts.text, facts.rights].filter(Boolean).join(' · ');
+  return [facts.text, facts.rights].filter(Boolean).join(', ');
 }
 
 export class ModelLibrary {
@@ -98,13 +98,13 @@ export class ModelLibrary {
     container.append(this.el('h3', {class: 'model-shelf-title', text: '3D 모델'}));
     if (!this.catalog) {
       if (this.state === 'failed') {
-        container.append(this.el('p', {class: 'library-note', text: '시각 자산 목록을 불러오지 못했습니다.'}));
+        container.append(this.el('p', {class: 'library-note', text: '모델 목록 수신 실패'}));
         if (this.load) {
           container.append(this.el('button', {type: 'button', id: 'model-retry', class: 'model-retry',
             text: '다시 시도', onclick: () => this.retry()}));
         }
       } else {
-        container.append(this.el('p', {class: 'library-note', text: '시각 자산 목록을 불러오는 중입니다.'}));
+        container.append(this.el('p', {class: 'library-note', text: '불러오는 중'}));
         void this.fetchCatalog();
       }
       return container;
@@ -120,7 +120,7 @@ export class ModelLibrary {
       if (opened) {
         for (const asset of models) list.append(this.item(asset));
       } else if (models.length === 0) {
-        list.append(this.el('p', {class: 'library-note', text: '표시할 모델이 없습니다.'}));
+        list.append(this.el('p', {class: 'library-note', text: '모델 없음'}));
       }
       const head = this.el('button', {type: 'button', class: 'library-head model-head',
         id: `model-group-${group.id}-head`, 'aria-expanded': String(opened),
@@ -130,7 +130,8 @@ export class ModelLibrary {
         this.el('span', {class: 'library-title'},
           this.el('strong', {text: group.label}),
           this.el('span', {class: 'library-provider', text: `${models.length}개`})),
-        models.length ? this.el('span', {class: 'library-chevron', 'aria-hidden': 'true', text: '⌄'}) : null);
+        // The fold mark is drawn by the stylesheet (a turning chevron), the same as the Library's own cards.
+        models.length ? this.el('span', {class: 'library-chevron', 'aria-hidden': 'true'}) : null);
       container.append(this.el('section', {class: 'library-card model-group',
         id: `model-group-${group.id}`, 'data-open': String(opened)}, head, list));
     }
@@ -169,7 +170,7 @@ export class ModelLibrary {
     // reads as a broken panel.
     image.onerror = () => {
       image.hidden = true;
-      figure.append(this.el('p', {class: 'library-note', text: '미리보기 이미지를 불러오지 못했습니다.'}));
+      figure.append(this.el('p', {class: 'library-note', text: '미리보기 수신 실패'}));
     };
     return figure;
   }

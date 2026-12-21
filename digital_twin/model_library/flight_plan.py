@@ -31,7 +31,10 @@ be — which is what a test flight needs.
 """
 import heapq
 import math
+from digital_twin.contracts import flight_weather
 from digital_twin.model_library.uam_energy import energy_profile
+from digital_twin.model_library import vehicle_flight_models
+from digital_twin.model_library.passenger_boarding import cabin_profile
 
 SCHEMA_VERSION = 1
 METRES_PER_DEGREE = 111320.0
@@ -45,27 +48,28 @@ def waypoint_capture_m(vertical, rise_m, hover_m=HOVER_CAPTURE_M, route_m=ROUTE_
         return route_m
     return min(hover_m, max(1.5, rise_m * 0.06)) if rise_m > 0.0 else hover_m
 
-# Visual substitutes only. No manufacturer performance model is selected here.
+# Visual aircraft with explicit research dynamics/controller bindings.
 VISUAL_MODELS = [
-    {"id": "projectairsim_airtaxi", "name": "AirTaxi", "note": "쿼드 틸트로터 · 기준 기체"},
-    {"id": "x_57", "name": "X-57", "note": "날개 끝 틸트 · 가상 VTOL 외형"},
+    {"id": "projectairsim_airtaxi", "name": "AirTaxi", "note": "쿼드 틸트로터, 기준 기체"},
+    {"id": "x_57", "name": "X-57", "note": "날개 끝 틸트, 가상 VTOL 외형"},
     {"id": "joby_s4", "name": "Joby S4", "note": "전방 4개 / 후방 2개 역방향 틸트"},
     {"id": "kp2a", "name": "KP-2A", "note": "전방 로터 틸트 / 후방 수직 로터"},
-    {"id": "amvlab_evtol", "name": "EVTOL", "note": "순항 ↔ 수직 이착륙 · 원본 크기 미보정"},
+    {"id": "kp2a_skid", "name": "KP2A-SKID", "note": "스키드 착륙장치 / 전방 로터 틸트 / 후방 수직 로터"},
+    {"id": "amvlab_evtol", "name": "EVTOL", "note": "순항과 수직 이착륙 전환, 원본 크기 미보정"},
     # NASA UAM reference vehicles. Published as OpenVSP parametric models and
     # converted here, so the rotors and the tilt hinges are the shapes' own
     # declared parts rather than anything guessed from the mesh. They are
     # concepts for analysis, not certified aircraft, and like every entry above
-    # they are an outward shape flown by the shared AirTaxi dynamics.
-    {"id": "nasa_lift_cruise", "name": "NASA Lift+Cruise", "note": "양력 로터 8 + 추진 프로펠러 · 6인승 기준기체"},
-    {"id": "nasa_tiltwing", "name": "NASA Tiltwing", "note": "주익 전체 틸트 · 로터 8 (틸트 리그 미선언)"},
-    {"id": "nasa_multi_tiltrotor", "name": "NASA Multi-tiltrotor", "note": "틸트로터 8 · 최신 eVTOL 배치"},
-    {"id": "nasa_tiltduct_direct", "name": "NASA Tiltduct (직결)", "note": "덕티드 틸트 6 · 베인 5"},
-    {"id": "nasa_tiltduct_cross", "name": "NASA Tiltduct (교차축)", "note": "덕티드 틸트 6 · 베인 없음"},
-    {"id": "nasa_quadrotor_collflap", "name": "NASA Quadrotor (콜렉티브)", "note": "대형 4로터 · 콜렉티브/플랩 제어"},
-    {"id": "nasa_quadrotor_rpm", "name": "NASA Quadrotor (RPM)", "note": "대형 4로터 · 강성 로터 RPM 제어"},
-    {"id": "nasa_side_by_side", "name": "NASA Side-by-Side", "note": "좌우 대형 로터 2 · 회전익에 가장 가까움"},
-    {"id": "nasa_qsmr", "name": "NASA 저소음 단일주회전익", "note": "단일 주회전익 · 테일로터 없음"},
+    # their research dynamics are selected by the aircraft binding catalog.
+    {"id": "nasa_lift_cruise", "name": "NASA Lift+Cruise", "note": "양력 로터 8 + 추진 프로펠러, 6인승 기준기체"},
+    {"id": "nasa_tiltwing", "name": "NASA Tiltwing", "note": "주익 전체 틸트, 로터 8 (틸트 리그 미선언)"},
+    {"id": "nasa_multi_tiltrotor", "name": "NASA Multi-tiltrotor", "note": "틸트로터 8, 최신 eVTOL 배치"},
+    {"id": "nasa_tiltduct_direct", "name": "NASA Tiltduct (직결)", "note": "덕티드 틸트 6, 베인 5"},
+    {"id": "nasa_tiltduct_cross", "name": "NASA Tiltduct (교차축)", "note": "덕티드 틸트 6, 베인 없음"},
+    {"id": "nasa_quadrotor_collflap", "name": "NASA Quadrotor (콜렉티브)", "note": "대형 4로터, 콜렉티브/플랩 제어"},
+    {"id": "nasa_quadrotor_rpm", "name": "NASA Quadrotor (RPM)", "note": "대형 4로터, 강성 로터 RPM 제어"},
+    {"id": "nasa_side_by_side", "name": "NASA Side-by-Side", "note": "좌우 대형 로터 2, 회전익에 가장 가까움"},
+    {"id": "nasa_qsmr", "name": "NASA 저소음 단일주회전익", "note": "단일 주회전익, 테일로터 없음"},
 ]
 
 
@@ -111,14 +115,16 @@ STAGE_BY_ID = {stage["id"]: stage for stage in STAGES}
 # so a stranger file cannot ask for a thousand people to walk across a deck.
 MAXIMUM_SEATS = 20
 
-_ENERGY_PROFILE = energy_profile(4)
+# The air taxi's own pack: since 2026-12-14 it is the two-seat class (pilot and
+# two passengers at true size), which keeps the 110 kWh it always had.
+_ENERGY_PROFILE = energy_profile(2)
 AIRCRAFT = {
     "id": "aerodt_airtaxi",
     "label": "AeroDT 에어택시 (쿼드 틸트로터)",
     # The model the display draws it with: the same quad tiltrotor the
     # simulation flies, from the visual asset library.
     "asset_id": "projectairsim_airtaxi",
-    "passenger_capacity": 4,
+    "passenger_capacity": 2,
     "cruise_speed_mps": 45.0,
     "climb_speed_mps": 30.0,
     "descent_speed_mps": 28.0,
@@ -186,15 +192,15 @@ def _shortest_path(start, goal, neighbours):
 # ---------------------------------------------------------------- the deck
 
 def deck_graph(layout):
-    """The taxiway graph of one layout: node id → position, and the undirected
-    edges between them with their lengths."""
+    """The taxiway graph: node positions and the permitted traversals with lengths."""
     nodes = {node["id"]: node for node in layout.get("nodes") or ()}
     edges = {}
     for edge in layout.get("edges") or ():
         start, end = edge.get("from"), edge.get("to")
         if start in nodes and end in nodes:
             edges.setdefault(start, []).append((end, float(edge.get("length_m") or 0.0)))
-            edges.setdefault(end, []).append((start, float(edge.get("length_m") or 0.0)))
+            if edge.get("direction") != "forward":
+                edges.setdefault(end, []).append((start, float(edge.get("length_m") or 0.0)))
     return nodes, edges
 
 
@@ -240,7 +246,8 @@ def taxi_path_from_position(layout, position, goal_id, max_join_m=2.5):
             join = (a[0]+f*d[0],a[1]+f*d[1])
             if math.hypot(*join)>max_join_m: continue
             ll = (position[0]+join[0]/scale,position[1]+join[1]/east)
-            for endpoint in (first,second):
+            endpoints = (first, second) if any(target == first for target, _ in edges.get(second, ())) else (second,)
+            for endpoint in endpoints:
                 tail = taxi_path(layout,endpoint,goal_id)
                 if not tail: continue
                 path = [tuple(position),ll,*tail['points']]
@@ -569,18 +576,22 @@ def plan_options(vertiports, network):
                        - {item["id"]})
         reachable[item["id"]] = found
     return {"schema_version": SCHEMA_VERSION, "vertiports": places, "reachable": reachable,
-            "aircraft": [dict(AIRCRAFT)], "visual_models": [dict(model) for model in VISUAL_MODELS],
+            "aircraft": [dict(AIRCRAFT)], "visual_models": [
+                dict(model, passenger_capacity=cabin_profile(model['id']).get('passenger_seats', AIRCRAFT['passenger_capacity']),
+                     flight_model=vehicle_flight_models.for_aircraft(model['id']).reference(),
+                     dynamics_asset_id=vehicle_flight_models.for_aircraft(model['id']).visual_asset_id)
+                for model in VISUAL_MODELS],
             "stages": [dict(stage) for stage in STAGES],
-            "defaults": {"aircraft": AIRCRAFT["id"], "passengers": 3,
+            "defaults": {"aircraft": AIRCRAFT["id"], "passengers": 2,
                          "battery_start_pct": DEFAULT_BATTERY_START_PCT,
                          "charge_target_pct": DEFAULT_CHARGE_TARGET_PCT}}
 
 
-def validate_request(raw, options):
+def validate_request(raw, options, *, electric=None):
     """A normalised plan request or ValueError('field: reason')."""
     if not isinstance(raw, dict):
         raise ValueError("plan: object expected")
-    visual = visual_model(raw.get("visual_asset_id"))
+    visual = electric or visual_model(raw.get("visual_asset_id"))
     by_id = {item["id"]: item for item in options["vertiports"]}
     start = str(raw.get("from_vertiport") or "").strip()
     end = str(raw.get("to_vertiport") or "").strip()
@@ -590,19 +601,19 @@ def validate_request(raw, options):
         raise ValueError("to_vertiport: unknown vertiport")
     if start == end:
         raise ValueError("to_vertiport: must differ from the departure")
-    # How many seats this cabin has. The representative airframe's four stand in
-    # when the caller does not say, which is every hand-made plan; a scheduled
-    # flight knows its own cabin and the people who walk to it are the people
-    # the schedule assigned, not the ones a stand-in airframe could hold.
-    capacity = AIRCRAFT["passenger_capacity"]
-    if raw.get("seat_capacity") is not None:
+    # An explicit fleet capacity belongs to its schedule, including old studies
+    # which intentionally substitute another aircraft's visual model.
+    capacity = cabin_profile(visual['id']).get('passenger_seats', AIRCRAFT['passenger_capacity'])
+    if electric:
+        capacity = electric["passenger_capacity"]
+    elif raw.get("seat_capacity") is not None:
         try:
             capacity = int(raw["seat_capacity"])
         except (TypeError, ValueError):
             raise ValueError("seat_capacity: whole number expected") from None
         if not 1 <= capacity <= MAXIMUM_SEATS:
             raise ValueError(f"seat_capacity: 1 to {MAXIMUM_SEATS}")
-    passengers = raw.get("passengers", options["defaults"]["passengers"])
+    passengers = raw.get("passengers", min(capacity, options["defaults"]["passengers"]))
     try:
         passengers = int(passengers)
     except (TypeError, ValueError):
@@ -621,6 +632,7 @@ def validate_request(raw, options):
         return value
 
     return {"from_vertiport": start, "to_vertiport": end,
+            **flight_weather.fields(raw.get("flight_weather")),
             "visual_asset_id": visual["id"],
             "from_gate": str(raw.get("from_gate") or "").strip() or None,
             "to_gate": str(raw.get("to_gate") or "").strip() or None,
@@ -629,8 +641,15 @@ def validate_request(raw, options):
             "charge_target_pct": percent("charge_target_pct", DEFAULT_CHARGE_TARGET_PCT)}
 
 
+class UnconnectedAirRoute(ValueError):
+    """Only a missing path in the fixed air network, never a live taxi or permit refusal."""
+
+    def __init__(self):
+        super().__init__("to_vertiport: the route network does not join these two vertiports")
+
+
 def build_plan(request, vertiports, network, *, allow_direct=False, supplied_air_path=None,
-               profile=None, departure_taxi=None):
+               profile=None, departure_taxi=None, electric=None, design=None):
     """The whole flight as timed legs, or ValueError naming what stopped it.
 
     `allow_direct` lets a pair the network does not join be flown down a
@@ -646,6 +665,8 @@ def build_plan(request, vertiports, network, *, allow_direct=False, supplied_air
     from . import uam_operating_profile
     profile = uam_operating_profile.validate(profile if isinstance(profile, dict) else None)
     flown = uam_operating_profile.speeds(profile)
+    visual = electric or visual_model(request.get("visual_asset_id"))
+    selected_model = None if electric else vehicle_flight_models.for_aircraft(visual['id'])
     index = _vertiport_index(vertiports)
     start_record, end_record = index.get(request["from_vertiport"]), index.get(request["to_vertiport"])
     if start_record is None or end_record is None:
@@ -692,7 +713,7 @@ def build_plan(request, vertiports, network, *, allow_direct=False, supplied_air
     if air is None and allow_direct:
         air = direct_path(network, start_node, end_node)
     if air is None:
-        raise ValueError("to_vertiport: the route network does not join these two vertiports")
+        raise UnconnectedAirRoute()
 
     # Supplied routes can predate an infrastructure edit. Keep the air and
     # vertical phases continuous using the current deck settings, without
@@ -711,9 +732,24 @@ def build_plan(request, vertiports, network, *, allow_direct=False, supplied_air
     aircraft.update(cruise_speed_mps=flown["cruise_mps"], climb_speed_mps=flown["climb_mps"],
                     descent_speed_mps=flown["descent_mps"], vertical_speed_mps=flown["vertical_mps"],
                     taxi_speed_mps=flown["taxi_out_mps"], operating_profile=dict(profile))
-    visual = visual_model(request.get("visual_asset_id"))
-    aircraft.update(asset_id=visual["id"], visual_label=visual["name"],
-                    dynamics_label="AirTaxi · FastPhysics + SimpleFlight")
+    if electric:
+        from .packages.electric_lab.design import report
+        figures = report(design)
+        label = "Flight Lab 6-DOF"
+        lift, level = figures["hover_kw"], figures["cruise_kw"]
+        cruise = min(design["cruise_mps"], flown["cruise_mps"])
+        aircraft.update(id=visual["id"], label=visual["name"], asset_id=visual["id"], visual_label=visual["name"],
+                        flight_model=visual["flight_model"], dynamics_label=label, electric_visual=visual,
+                        cruise_speed_mps=cruise, climb_speed_mps=min(cruise,flown["climb_mps"]),
+                        descent_speed_mps=min(cruise,flown["descent_mps"]),
+                        battery_capacity_kwh=design["battery_kwh"], charge_power_kw=min(600.,design["battery_kwh"]*2.),
+                        power_kw=dict(gate_out=.015*lift, gate_in=.015*lift, takeoff=lift*1.15,
+                                      climb=.5*(lift+level), cruise=level, descent=.6*lift, landing=lift, charge=0.))
+    else:
+        label = selected_model.label
+        aircraft.update(asset_id=visual["id"], visual_label=visual["name"],
+                        flight_model=selected_model.reference(),
+                        dynamics_label=label + ", FastPhysics + SimpleFlight")
     start_deck = float((start_layout.get("platform") or {}).get("height_m") or 0.0)
     end_deck = float((end_layout.get("platform") or {}).get("height_m") or 0.0)
     start_datum = deck_datum(request["from_vertiport"])
@@ -777,7 +813,7 @@ def build_plan(request, vertiports, network, *, allow_direct=False, supplied_air
         **({'alighting': alighting} if alighting else {}),
         "aircraft": aircraft,
         "vehicle": {"id": f"UAM-{request['from_vertiport']}-{request['to_vertiport']}",
-                    "type": aircraft["id"], "label": visual["name"] + " (AirTaxi 동역학)",
+                    "type": aircraft["id"], "label": visual["name"] + " (" + label + ")",
                     "passengers": request["passengers"], "capacity": aircraft["passenger_capacity"]},
         "departure": {"vertiport": request["from_vertiport"], "name": start_record.get("name", ""),
                       "gate": start_gate, "fato": start_fato, "deck_height_m": start_deck,

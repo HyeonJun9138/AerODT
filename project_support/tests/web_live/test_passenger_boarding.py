@@ -6,9 +6,10 @@ from digital_twin.model_library.vertiport_layout import PATTERNS, generate_layou
 from project_support.tests.web_live.test_flight_plan import plan
 
 
-@pytest.mark.parametrize('count',[0,1,3,4])
+# The default air taxi seats two since 2026-12-14; three and four board KP-2A, a four-seat cabin.
+@pytest.mark.parametrize('count',[0,1,2,3,4])
 def test_manifest_count_and_all_boarded_before_taxi(count):
-    p=plan(passengers=count)
+    p=plan(passengers=count,**({} if count<=2 else {'visual_asset_id':'kp2a'}))
     if count==0:
         assert 'boarding' not in p
         assert 'alighting' not in p
@@ -51,7 +52,7 @@ def test_all_layouts_and_gate_facilities_can_board(pattern,heading):
 
 def test_short_charge_keeps_time_for_alighting_even_after_native_retime():
     from digital_twin.simulation.native_flight_engine import retime
-    p=plan(passengers=4,charge_target_pct=1)
+    p=plan(passengers=4,charge_target_pct=1,visual_asset_id='kp2a')
     b=p['alighting'];charge=p['legs'][-1]
     assert charge['charge_kwh']==0
     assert charge['duration_s']>=b['duration_s']
@@ -74,3 +75,38 @@ def test_old_layouts_do_not_invent_facilities():
     leg=copy.deepcopy(p['legs'][0]);before=copy.deepcopy(leg)
     assert boarding.prepare({},'G1',3,leg) is None
     assert leg==before
+
+
+def test_radial_passengers_use_their_own_gate_shelter():
+    import json
+    from pathlib import Path
+    rows=json.loads((Path(__file__).parents[3]/'data/simulation/examples/seoul_uam/vertiports.json').read_text(encoding='utf-8'))['vertiports']
+    layout=generate_layout(validate_definition(next(row for row in rows if row['id']=='VP002')))
+    assert not layout['terminal'].get('shared_access')
+    for gate in layout['gates']:
+        point=next(p for p in layout['boarding_points'] if p['gate']==gate['id'])
+        taxi=fp.taxi_path(layout,gate['id'],layout['fatos'][0]['id'])
+        leg=fp._ground_leg('gate_out','test',taxi,'deck:VP002',fp.AIRCRAFT)
+        b=boarding.prepare(layout,gate['id'],4,leg)
+        assert b['facility']==point['id']
+        assert 'access_core' not in b
+        assert b['path'][0]!=b['path'][-1]
+
+
+def test_all_seoul_gates_keep_boarding_and_alighting_paths_with_separate_shelters():
+    import json
+    from pathlib import Path
+    rows = json.loads((Path(__file__).parents[3] / 'data/simulation/examples/seoul_uam/vertiports.json')
+                      .read_text(encoding='utf-8'))['vertiports']
+    schedules = 0
+    for row in rows:
+        layout = generate_layout(validate_definition(row))
+        for gate in layout['gates']:
+            taxi = fp.taxi_path(layout, gate['id'], layout['fatos'][0]['id'])
+            leg = fp._ground_leg('gate_out', 'test', taxi, 'deck:' + row['id'], fp.AIRCRAFT)
+            for arrival in (False, True):
+                schedule = boarding.prepare(layout, gate['id'], 4, leg, alighting=arrival)
+                assert schedule and schedule['duration_s'] > 0, (row['id'], gate['id'], arrival)
+                assert schedule['path'][0] != schedule['path'][-1]
+                schedules += 1
+    assert schedules == 2 * sum(int(row['gates']) for row in rows)

@@ -1,12 +1,13 @@
 import {boundsFor,clampRect,snapRect,snapTarget,resizeRect,readLayouts,placeRect,LAYOUT_KEY,SNAP_LABELS} from './window_layout.js';
 import {buildElement} from './dom_builder.js';
+import {soundCue} from './shell/sound/cue.js';
 export const WINDOW_TYPES=[
- ['drawer','#drawer','작업 패널',390,620],['selection','#selection','기체 정보',370,580],
- ['prediction','.prediction-workspace','Prediction',650,570],['analysis','.oa-window','운항 분석',680,570],
+ ['selection','#selection','기체 정보',370,580],
+ ['prediction','.prediction-workspace','Prediction',650,570],['analysis','.oa-window','운항 결과',680,570],
  ['pilot','.pilot-console','조종사',540,540],['vertiport','.vp-console','버티포트 운영',610,560],
  ['psu','.psu-control','PSU',640,550],['risk','.risk-radar','주변 교통 레이더',420,450],
  ['decision','.dc-window','의사결정',620,560],['deck','.deck-detail','버티포트 상세',490,500],
- ['port-info','.vp-selection-info','버티포트 정보',380,470],['demand','#demand-summary','비행 생성 요약',500,480],
+ ['port-info','.vp-selection-info','버티포트 정보',1080,660],['demand','#demand-summary-window','운항 조건 확인',500,540],
  ['settings','#settings-panel','설정',350,500],['ai-library','.ai-library','AI 모델',460,480]
 ];
 // Only presentation dismiss controls belong here; scenario/flight stop is not a window close.
@@ -25,14 +26,23 @@ export class WindowWorkspace {
   Object.assign(fill.style,{left:100*(r.x-a.x)/a.width+'%',top:100*(r.y-a.y)/a.height+'%',width:100*r.width/a.width+'%',height:100*r.height/a.height+'%'});
   picture.append(fill);return picture;
  }
- area(){return boundsFor(this.window.innerWidth,this.window.innerHeight,this.document.getElementById('rail')?.getBoundingClientRect().width??76);}
+ area(){
+  // Windows start right of whatever stands at the left: the rail, or the workspace sidebar that replaces it
+  // (shell/app_sidebar.js), which a window placed from the rail's edge slid under.
+  const sidebar=this.document.getElementById?.('app-sidebar');
+  const side=sidebar&&!sidebar.hidden?sidebar.getBoundingClientRect?.().width??0:0;
+  const rail=Math.max(this.document.getElementById('rail')?.getBoundingClientRect().width??76,side);
+  const main=this.document.getElementById?.('main-workspace');
+  const reserved=!this.beforeRaise&&main&&!main.hidden&&main.dataset.mode==='side'?main.getBoundingClientRect().right+8:rail;
+  const area=boundsFor(this.window.innerWidth,this.window.innerHeight,rail);
+  if(reserved>rail&&this.window.innerWidth-reserved>=280){area.x=reserved;area.width=this.window.innerWidth-reserved-12;}
+  return area;
+ }
  start(){
   this.document.body.dataset.workspace='ready';
-  this.shelf=this.el('nav',{class:'ww-shelf','aria-label':'열린 창과 배치'});
+  this.shelf=this.el('nav',{class:'ww-shelf','aria-label':'최소화한 창'});
   this.tabs=this.el('div',{class:'ww-tabs'});
-  this.shelf.append(this.el('span',{class:'ww-label',text:'작업창'}),this.tabs,
-   this.el('button',{type:'button',text:'정돈',title:'열린 창을 겹침이 적은 자리로 배치',onclick:()=>this.arrange()}),
-   this.el('button',{type:'button',text:'배치 초기화',onclick:()=>this.reset()}));
+  this.shelf.append(this.tabs);this.shelf.hidden=true;
   this.preview=this.el('div',{class:'ww-preview',hidden:'','aria-hidden':'true'});this.previewLabel=this.el('span');this.preview.append(this.previewLabel);
   this.document.body.append(this.shelf,this.preview);
   this.scan();this.observer=new this.window.MutationObserver(records=>{
@@ -56,22 +66,46 @@ export class WindowWorkspace {
   for(const e of [...this.entries.values()])if(!e.node.isConnected||e.node.parentElement!==e.content)this.detach(e);
   for(const spec of WINDOW_TYPES)for(const node of this.document.querySelectorAll(spec[1]))if(!this.nodes?.has(node))this.attach(node,spec);
   for(const e of this.entries.values()){
-   const open=this.visible(e);if(open&&!e.open){e.minimized=false;this.raise(e);}e.open=open;
+   const open=this.visible(e);if(open&&!e.open){e.minimized=false;this.raise(e);}
+   if(open!==e.open)soundCue(open?'ui.open':'ui.close',{reason:'window'},this.document);
+   e.open=open;
    const title=!e.independent&&e.kind==='drawer'?this.document.getElementById('drawer-title')?.textContent:null;
    if(title&&e.title.textContent!==title){e.title.textContent=title;e.tab.textContent=title;}
    const hidden=!open||e.minimized;if(e.shell.hidden!==hidden)e.shell.hidden=hidden;
-   if(e.tab.hidden!==!open)e.tab.hidden=!open;e.tab.setAttribute('aria-pressed',String(open&&!e.minimized));
+   const showTab=open&&e.minimized;
+   if(e.tab.hidden!==!showTab)e.tab.hidden=!showTab;
+   if(e.tab.getAttribute?.('aria-pressed')!==String(!e.minimized))e.tab.setAttribute('aria-pressed',String(!e.minimized));
   }
+  this.updateShelf();
  }
+ // Written only when it changes: setting `hidden` again queues an attribute mutation even
+ // to the same value, which this workspace's own observer took as a reason to scan again,
+ // so the scan rescheduled itself every frame for as long as the page was open.
+ updateShelf(){if(!this.shelf)return;const hidden=![...this.entries.values()].some(e=>e.open&&e.minimized);if(this.shelf.hidden!==hidden)this.shelf.hidden=hidden;}
  manage(node,{kind='panel',label,width,height,onClose,onActivate}={}){
   const existing=this.nodes.get(node);if(existing){existing.independent=true;if(onClose)existing.onClose=onClose;if(onActivate)existing.onActivate=onActivate;return existing;}
   const spec=WINDOW_TYPES.find(row=>row[0]===kind);
   if(!node.isConnected)this.document.body.append(node);
   const e=this.attach(node,[kind,null,label??spec?.[2]??'작업창',width??spec?.[3]??480,height??spec?.[4]??500],{independent:true,onClose,onActivate});
-  e.open=this.visible(e);e.tab.hidden=!e.open;this.paint(e);if(e.open)this.raise(e);return e;
+  e.open=this.visible(e);e.tab.hidden=true;this.paint(e);
+  // A window made and shown at once (a panel opened from a list) is a window opening like any other.
+  if(e.open){soundCue('ui.open',{reason:'window'},this.document);this.raise(e);}
+  return e;
  }
  create(options={}){const node=this.el('div',{class:'ww-panel'});const entry=this.manage(node,options);return {node,entry};}
- reveal(node){const e=this.nodes.get(node);if(!e)return;e.minimized=false;e.open=true;this.paint(e);this.raise(e);this.save();}
+ reveal(node){const e=this.nodes.get(node);if(!e)return;if(!e.open)soundCue('ui.open',{reason:'window'},this.document);e.minimized=false;e.open=true;this.paint(e);this.raise(e);this.save();}
+ // A window no taller than what it shows: its frame (title bar, borders) plus the page's own height, between the
+ // window's minimum and the height it was given; a taller page scrolls inside as before. A snapped window keeps the
+ // snap, and once the viewer has sized the window by hand that size is theirs.
+ fitHeight(node,content){
+  const e=this.nodes.get(node);if(!e||!e.open||e.minimized||e.snap||!Number.isFinite(content)||typeof e.shell.getBoundingClientRect!=='function')return;
+  if(e.fitted!==undefined&&Math.abs(e.rect.height-e.fitted)>=1)return;
+  const frame=e.shell.getBoundingClientRect().height-(e.content.getBoundingClientRect?.().height??0);
+  const rect=clampRect({...e.rect,height:Math.min(e.height,Math.ceil(frame+content))},this.area());
+  if(!(rect.height>0))return;
+  e.fitted=rect.height;if(Math.abs(rect.height-e.rect.height)<1)return;
+  e.rect=rect;this.paint(e);
+ }
  release(node){const e=this.nodes.get(node);if(e)this.detach(e);}
  attach(node,[kind,selector,label,width,height],options={}){
   const serial=(this.serials.get(kind)??0)+1;this.serials.set(kind,serial);const id=serial===1?kind:kind+'-'+serial;
@@ -95,11 +129,12 @@ export class WindowWorkspace {
   }
   this.entries.set(id,e);this.nodes.set(node,e);this.paint(e);return e;
  }
- paint(e){Object.assign(e.shell.style,{left:e.rect.x+'px',top:e.rect.y+'px',width:e.rect.width+'px',height:e.rect.height+'px'});e.shell.dataset.snap=e.snap??'';e.shell.hidden=!e.open||e.minimized;e.tab?.setAttribute('aria-pressed',String(e.open&&!e.minimized));}
- raise(e){this.order=this.order.filter(x=>x!==e.id);this.order.push(e.id);this.order.forEach((id,i)=>{const row=this.entries.get(id);if(row){row.shell.style.zIndex=String(10+i);row.shell.dataset.active=String(row===e);}});e.onActivate?.(e);}
+ paint(e){Object.assign(e.shell.style,{left:e.rect.x+'px',top:e.rect.y+'px',width:e.rect.width+'px',height:e.rect.height+'px'});e.shell.dataset.snap=e.snap??'';e.shell.hidden=!e.open||e.minimized;
+  if(e.tab){e.tab.hidden=!e.open||!e.minimized;e.tab.setAttribute('aria-pressed',String(!e.minimized));}this.updateShelf();}
+ raise(e){this.beforeRaise?.(e);this.order=this.order.filter(x=>x!==e.id);this.order.push(e.id);this.order.forEach((id,i)=>{const row=this.entries.get(id);if(row){row.shell.style.zIndex=String(10+i);row.shell.dataset.active=String(row===e);}});e.onActivate?.(e);}
  close(e){if(e.closing||!this.entries.has(e.id))return;e.closing=true;
   try{if(e.onClose)e.onClose(e);else{const selector=CLOSE_CONTROLS[e.kind],button=selector?e.node.querySelector(selector):null;if(button)button.click();else e.node.hidden=true;}
-   if(e.independent&&e.node.isConnected)e.node.hidden=true;e.open=false;e.menu.open=false;this.paint(e);e.tab.hidden=true;
+   if(e.independent&&e.node.isConnected)e.node.hidden=true;if(e.open)soundCue('ui.close',{reason:'window'},this.document);e.open=false;e.menu.open=false;this.paint(e);e.tab.hidden=true;
    if(!e.node.isConnected)this.detach(e);
   }finally{e.closing=false;}
  }
@@ -117,10 +152,10 @@ export class WindowWorkspace {
    if(cancel){e.rect=original;e.snap=oldSnap;this.paint(e);}else if(target)this.snap(e,target);else this.save();};
   const up=()=>finish(false),abort=()=>finish(true);this.cancelDrag=abort;handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',abort);
  }
- save(){for(const e of this.entries.values())this.layouts[e.id]={...e.rect,snap:e.snap,minimized:e.minimized};try{this.storage?.setItem(LAYOUT_KEY,JSON.stringify({version:1,windows:this.layouts}));}catch{if(!this.storageWarned){this.storageWarned=true;this.notify('창 배치를 저장할 수 없습니다. 현재 화면에서는 계속 사용할 수 있습니다.');}}}
+ save(){for(const e of this.entries.values())this.layouts[e.id]={...e.rect,snap:e.snap,minimized:e.minimized};try{this.storage?.setItem(LAYOUT_KEY,JSON.stringify({version:1,windows:this.layouts}));}catch{if(!this.storageWarned){this.storageWarned=true;this.notify('창 배치 저장 불가, 이 화면에서만 유지');}}}
  arrange(){const occupied=[];for(const e of this.entries.values()){if(!e.open||e.minimized)continue;e.snap=null;e.rect=placeRect(e.rect,this.area(),occupied);occupied.push(e.rect);this.paint(e);}this.save();}
  reset(){this.layouts={};const occupied=[];for(const e of this.entries.values()){e.snap=null;e.rect=placeRect({width:e.width,height:e.height},this.area(),occupied);if(e.open&&!e.minimized)occupied.push(e.rect);this.paint(e);}this.save();}
- detach(e){this.entries.delete(e.id);this.nodes.delete(e.node);this.order=this.order.filter(id=>id!==e.id);e.shell.remove();e.tab.remove();}
+ detach(e){this.entries.delete(e.id);this.nodes.delete(e.node);this.order=this.order.filter(id=>id!==e.id);e.shell.remove();e.tab.remove();this.updateShelf();}
  destroy(){this.disposed=true;this.cancelDrag?.();this.observer?.disconnect();this.bodyObserver?.disconnect();this.window.cancelAnimationFrame(this.frame);this.window.removeEventListener('resize',this.resized);this.document.removeEventListener('keydown',this.keys,true);
   for(const e of [...this.entries.values()]){e.node.classList.remove('ww-managed');if(e.modal!==null)e.node.setAttribute('aria-modal',e.modal);if(e.node.isConnected)e.shell.before(e.node);this.detach(e);}this.shelf.remove();this.preview.remove();delete this.document.body.dataset.workspace;
  }

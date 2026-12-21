@@ -88,7 +88,7 @@ def test_grounded_fato_uses_horizontal_position_not_an_unrelated_altitude_datum(
     # position are authoritative; the 64 m datum offset is not physical height.
     place(e,a,(point[0],point[1],point[2]+64),airborne=False,speed=0)
     guidance=manual.advisory(e,'A1')['procedure']
-    assert guidance['next']=={'kind':'takeoff','label':'FATO 도착 · 이륙 요청','enabled':True}
+    assert guidance['next']=={'kind':'takeoff','label':'FATO 도착, 이륙 요청','enabled':True}
     assert guidance['reason']==''
     e.time_s=e.psu.clearance('F1','departure').cleared_s
     assert manual.request(e,'A1','takeoff')['state']=='granted'
@@ -213,13 +213,13 @@ def test_initial_priority_does_not_invite_request_before_its_actual_time():
     a.external['initial_priority_until_s']=6*3600+39*60+6
     g=manual.advisory(e,'A1')['procedure']
     assert g['stage']=='출발 시각 대기'
-    assert g['text']=='출발 요청까지 5분 59초 · GATE 대기'
-    assert g['next']['label']=='출발 요청 대기 · 5분 59초'
+    assert g['text']=='출발 요청까지 5분 59초, GATE 대기'
+    assert g['next']['label']=='출발 요청 대기, 5분 59초'
     assert not g['next']['enabled']
     assert '06:37:06' in g['reason']
     assert '재생 후' not in g['text']
     e.time_s=procedure.earliest_departure(e,a,e.flights['F1'])
     g=manual.advisory(e,'A1')['procedure']
     assert g['next']['enabled']
-    assert g['next']['label']=='출발 준비 · 이동 요청'
+    assert g['next']['label']=='출발 준비, 이동 요청'
     assert g['stage']!='출발 시각 대기'

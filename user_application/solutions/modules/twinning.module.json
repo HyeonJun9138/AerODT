@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "module": "twinning",
+  "label": "Twinning",
+  "group": "twin",
+  "thesis_block": "Twinning Module",
+  "summary": "물리 연동 입력, 정렬, 상태 추정, 현재 상태",
+  "requires": [
+    "observation_model",
+    "prediction"
+  ],
+  "owns": [
+    "digital_twin/live_twin",
+    "digital_twin/runtime/real_time_twin",
+    "data/ingestion",
+    "communication/external/physical_uam.py",
+    "communication/twinning_tcp.py",
+    "communication/mavlink_wire.py",
+    "communication/mavlink_udp.py",
+    "user_application/web/domains/uam/live_twinning",
+    "user_application/web/domains/uam/operational_twin"
+  ],
+  "must_not_import": [
+    "user_application.uam_mission",
+    "communication.web"
+  ],
+  "status": "available"
+}

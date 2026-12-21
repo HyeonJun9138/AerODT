@@ -1,0 +1,53 @@
+.rs-root{position:relative}
+/* Saved facilities: a sheet over the map, at its top left, above the tools and panels while it is open */
+.rs-catalog{position:absolute;top:12px;left:12px;z-index:30;display:grid;gap:10px;width:min(650px,calc(100% - 24px));max-height:calc(100% - 24px);
+  padding:14px;overflow:auto;border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+.rs-catalog-head,.rs-catalog-actions,.rs-catalog-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.rs-catalog-head{justify-content:space-between}
+.rs-catalog-head strong{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.rs-catalog-filters input{flex:1;min-width:120px;text-align:left}
+.rs-catalog-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.rs-catalog-rows{min-height:112px;max-height:230px;overflow:auto}
+.rs-catalog-row{display:flex;align-items:center;gap:8px}
+.rs-catalog-row input{accent-color:var(--adt-color-accent)}
+.rs-catalog-row button{display:grid;flex:1;gap:2px;padding:6px;border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-1);
+  font:inherit;text-align:left;cursor:pointer}
+.rs-catalog-row button:hover,.rs-catalog-row button[aria-pressed=true]{background:var(--adt-color-surface-pressed)}
+.rs-catalog-row small,.rs-deck-preview figcaption{color:var(--adt-color-text-2);font-size:var(--adt-text-meta);font-variant-numeric:tabular-nums}
+.rs-deck-preview{display:grid;align-content:start;gap:4px;margin:0}
+.rs-deck-preview figcaption{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.rs-deck-status{color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+.rs-deck-drawing{width:100%;height:134px;border-radius:var(--adt-radius-control);background:var(--vs-board)}
+.rs-deck-dialog{width:min(760px,90vw);padding:14px;border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1)}
+.rs-deck-dialog .rs-deck-drawing{display:block;height:min(60vh,480px);margin-top:12px}
+.rs-deck-dialog::backdrop{background:var(--adt-color-scrim)}
+.rs-deck-apron{fill:var(--vs-deck);stroke:var(--vs-line);vector-effect:non-scaling-stroke}
+.rs-deck-taxi{fill:none;stroke:var(--vs-taxi);stroke-linecap:round;stroke-linejoin:round}
+.rs-deck-taxi-axis{fill:none;stroke:var(--vs-line);stroke-dasharray:3 2;stroke-width:1;vector-effect:non-scaling-stroke}
+.rs-deck-fato,.rs-deck-gate{fill:var(--vs-fato);stroke:var(--vs-line);vector-effect:non-scaling-stroke}
+.rs-deck-gate{fill:var(--vs-stand)}
+.rs-deck-drawing text{text-anchor:middle;dominant-baseline:central;fill:var(--adt-color-text-1);font-weight:600}
+/* In a thumbnail the pads' names would be a few pixels high: they are read in the enlarged drawing (도면 확대) instead. */
+.rs-deck-preview .rs-deck-drawing text{display:none}
+@container vs (max-width:620px){.rs-catalog-content{grid-template-columns:1fr}.rs-catalog-rows{max-height:132px}.rs-deck-drawing{height:96px}}
+/* Where the sheet and the panels would meet (a phone, a tablet held upright, a narrow window), the panels step aside while
+   the sheet is open and come back as they were when it closes. */
+@container vs (max-width:980px){.vs-body:has(>.rs-catalog:not([hidden]))>.adt-docks{visibility:hidden}}
+/* On a phone it ends above the credit line at the bottom left (--app-credit-room, 0 elsewhere). */
+.vs-body>.rs-catalog{max-height:calc(100% - 24px - var(--app-credit-room,0px))}
+/* 프리셋's areas: each a card with its vertiports as dots in their places; one press starts that area's network. */
+.rs-catalog-part{display:grid;gap:8px}
+.rs-catalog-subtitle{margin:4px 0 0;padding-top:12px;border-top:1px solid var(--adt-color-border)}
+.rs-regions{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.rs-region{display:grid;grid-template-rows:auto auto auto;gap:2px;min-width:0;padding:8px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer;
+  transition:border-color var(--adt-motion-hover) var(--adt-ease),background var(--adt-motion-hover) var(--adt-ease)}
+.rs-region:hover:not(:disabled){border-color:var(--adt-color-border-strong);background:var(--adt-color-surface-raised-hover)}
+.rs-region:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.rs-region:disabled{opacity:.6;cursor:progress}
+.rs-region strong{font-weight:var(--adt-weight-semibold)}
+.rs-region small{overflow:hidden;color:var(--adt-color-text-2);font-size:var(--adt-text-small);white-space:nowrap;text-overflow:ellipsis}
+.rs-region__map{display:block;width:100%;height:84px;margin-bottom:4px;border-radius:var(--adt-radius-control);background:var(--rs-land,var(--adt-color-surface-pressed))}
+.rs-region__port{fill:var(--adt-color-accent);stroke:var(--adt-color-surface-raised);stroke-width:1;vector-effect:non-scaling-stroke}

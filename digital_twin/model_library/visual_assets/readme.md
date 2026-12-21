@@ -15,8 +15,9 @@
 
 민간 9개: A320, A350, A380, B737, B787, 범용 eVTOL, 드론, NASA X-57, ProjectAirSim AirTaxi.
 AirTaxi는 AeroDT 시뮬레이터가 쓰는 model package의 링크 배치를 그대로 Unreal에서 내보낸 것이라 크기와 축이 측정값이다.
-군용 계열 1개: Global Hawk. NASA 연구용 외형이며 실제 작전용 도색이나 센서 구성을 보증하지 않는다.
-위성/우주정거장 77개: ICDCDT 50개와 추가 NASA 27개. 동일 형상의 위성군 매핑은 aliases로 보존한다.
+군용 계열 5개: Global Hawk, 그리고 MUMT FighterSim용으로 AeroDT가 직접 만든 표시 기체 4개(KF-21형 전투기, 저피탐 무인편대기형,
+전자전 무인기형, 군집 소형 무인기). Global Hawk는 NASA 연구용 외형이며 실제 작전용 도색이나 센서 구성을 보증하지 않는다.
+위성/우주정거장 78개: ICDCDT 50개, 추가 NASA 27개, AeroDT 자체 제작 Starlink V2 Mini 1개. 동일 형상의 위성군 매핑은 aliases로 보존한다.
 위성의 exact/series/family는 이전 프로젝트의 식별 매핑이며 3D 형상의 정밀도 인증이 아니다.
 
 ## 크기와 자세
@@ -33,6 +34,8 @@ Cluster II, CNOFS, Polar, Van Allen은 전체 장면에 맞춘 썸네일에서 �
 NASA는 공급처의 자료 이용 지침을 보존한다. 상표, 로고, 제3자 권리 및 보증 표현은 별도 검토한다.
 amvlab는 CC BY 4.0 출처표시, 라이선스 링크와 수정 이력 표시가 필요하다.
 SpaceTwin 자체 제작 4개 형상과 GOES-R 1개는 권리 재확인 전까지 공개 후보 색인에서 제외했다.
+Starlink V2 Mini는 공개 치수(몸체 4.1 m, 날개 폭 약 30 m, 면적 116 m²)로 이 저장소에서 직접 만든 형상이라 공개 후보에 넣었다(`project_support/tools/visual_assets/build_starlink_v2_mini.py`). 세부 부품 치수는 사진 기반 추정이다. 로고는 없고 상표는 소유자의 것이다.
+MUMT 표시 기체도 공개된 전체 치수로 이 저장소에서 만든 형상이라 공개 후보에 넣었다. `kf21_like`(KF-21 보라매)는 2026-11-20에 `project_support/tools/visual_assets/build_mumt_air_models.py`(형상 `kf21_airframe.py`, 도장 `kf21_finish.py`)로 다시 만들었다. 평면형은 방위사업청 공개 평면도에서 재어 날개 면적 46.5 m²가 그대로 나오고, 위장 2색 회색·패널 선·저시인성 국적표지·꼬리의 KF-21·차폐 그늘을 한 장의 기본색·금속-거칠기 텍스처에 구웠다. `lowus_like`(LOWUS 공개 치수 10.4 m·9.4 m, V꼬리·등 흡입구), `ew_uav_like`, `swarm_drone`, `rq4_global_hawk`(14.5 m·39.9 m, MissionSim UAV)는 2026-11-20에 `build_mumt_uav_models.py`로 다시 만들었다. 이 넷은 패널 선, 체결구, 톱니 모양 도어, RAM 테두리, 저시인성 국적표지를 칠한 기본색·법선·ORM 텍스처를 쓴다. 공개 치수 사이의 모양은 사진을 보고 추정한 것이며 실제 기체를 측량한 것이 아니다. 착륙장치와 움직이는 부품은 없다.
 Fab 원본은 아직 미획득이며 EULA 동의/계정 절차 및 Unreal/FBX 변환이 남아 있다. No-AI 표시도 보존했다.
 Terra 외부 텍스처, A320/GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 문제는 원본을 보존하고 보정했다.
 누락 texture/UV 면은 기본 색상을 사용한다. GOES-R의 정의되지 않은 법선은 조명용 대체값으로 처리했다.
@@ -54,6 +57,11 @@ Terra 외부 텍스처, A320/GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 
 | projectairsim_airtaxi | ProjectAirSim AirTaxi (quad tiltrotor UAM) | aircraft/civilian | specific |
 | x_57 | X-57 | aircraft/civilian | mission_visualization |
 | global_hawk | Global Hawk | aircraft/military | research_livery_military_origin |
+| kf21_like | KF-21 보라매 | aircraft/military | mission_visualization |
+| lowus_like | 저피탐 무인편대기 (LOWUS형) | aircraft/military | mission_visualization |
+| ew_uav_like | 전자전 무인기 (LOWUS 기체) | aircraft/military | mission_visualization |
+| swarm_drone | 군집 소형 무인기 (발사관형 배회 드론) | aircraft/military | mission_visualization |
+| rq4_global_hawk | RQ-4 글로벌호크 | aircraft/military | mission_visualization |
 | ace | Advanced Composition Explorer | spacecraft/satellites | mission_visualization |
 | acrimsat | Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A) | spacecraft/satellites | mission_visualization |
 | aim | Aeronomy of Ice in the Mesosphere | spacecraft/satellites | mission_visualization |
@@ -115,6 +123,7 @@ Terra 외부 텍스처, A320/GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 
 | spitzer | Spitzer Space Telescope | spacecraft/satellites | mission_visualization |
 | ssl_1300 | SSL-1300 정지궤도 통신위성 버스 | spacecraft/satellites | mission_visualization |
 | starlink_flat | Starlink형 평판 위성 | spacecraft/satellites | generic |
+| starlink_v2_mini | Starlink V2 Mini | spacecraft/satellites | type_visualization |
 | stereo | Solar TErrestrial RElations Observatory (STEREO) | spacecraft/satellites | mission_visualization |
 | suomi_npp | Suomi NPP / JPSS 계열 | spacecraft/satellites | mission_visualization |
 | suzaku | Suzaku | spacecraft/satellites | mission_visualization |

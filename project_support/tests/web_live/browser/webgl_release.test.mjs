@@ -62,3 +62,11 @@ test('the map says so when its context is taken away, instead of quietly losing 
   assert.match(globe,/this\.contextLost=true/);
   assert.match(globe,/새로고침/,'the only recovery is a reload, and the message says so');
 });
+
+test('flight rooms return both Cesium contexts and roll back the map if the feed could not start',()=>{
+  const src=readFileSync('user_application/web/domains/drone/drone_scene.js','utf8');
+  assert.match(src,/import \{releaseWidgetContext\} from '\/visualization\/webgl_release.js'/);
+  assert.match(src,/catch \(error\) \{\s*releaseWidgetContext\(this.map\);\s*throw error/);
+  assert.match(src,/releaseWidgetContext\(this.feed\);\s*releaseWidgetContext\(this.map\);/);
+  assert.doesNotMatch(src,/this\.(?:feed|map)\.destroy\(\)/);
+});

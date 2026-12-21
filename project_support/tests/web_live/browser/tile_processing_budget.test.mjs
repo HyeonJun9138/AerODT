@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {budgetTileProcessing, DEFAULT_TILE_PROCESS_BUDGET_MS} from '../../../../digital_twin/visualization/web/tile_processing_budget.js';
+import {budgetTileProcessing, DEFAULT_TILE_PROCESS_BUDGET_MS, paceMapUploads} from '../../../../digital_twin/visualization/web/tile_processing_budget.js';
+
+test('a slow handheld map turn paces uploads briefly without changing the view, recording or other scenes',()=>{
+  const t={aerodtTileWindow:24,show:true,maximumScreenSpaceError:24};
+  paceMapUploads(t,true,10,33,{cpuMs:6,periodMs:16});assert.equal(t.aerodtBusyTurn,false);
+  paceMapUploads(t,true,20,48,{cpuMs:6,periodMs:16});assert.equal(t.aerodtBusyTurn,true);
+  assert.deepEqual(t.aerodtTurnPacing,{slots:18,ms:2});
+  paceMapUploads(t,true,100,33,{});assert.equal(t.aerodtBusyTurn,true);
+  paceMapUploads(t,true,300,33,{});assert.equal(t.aerodtBusyTurn,false);
+  paceMapUploads(t,true,350,33,{cpuMs:31});assert.equal(t.aerodtBusyTurn,true);
+  paceMapUploads(t,false,380,80,{cpuMs:45});assert.equal(t.aerodtBusyTurn,false);
+  paceMapUploads(t,true,390,50,{cpuMs:22,periodMs:50});assert.equal(t.aerodtBusyTurn,false);
+  assert.equal(t.maximumScreenSpaceError,24);
+  const pc={show:true};paceMapUploads(pc,true,50,60,{});assert.deepEqual(pc,{show:true});
+});
 
 // A stand-in for Cesium3DTile: `process` costs whatever the tile says it
 // costs, on a clock the test advances, and records the frame it ran in. A tile
@@ -22,8 +36,8 @@ function cesium() {
 }
 // One pass of Cesium's processing loop: every queued tile is asked, in order,
 // and the ones that finished are dropped afterwards.
-function walk(queue, frameNumber) {
-  for (const tile of queue) {try {tile.process({}, {frameNumber});} catch {}}
+function walk(queue, frameNumber, context) {
+  for (const tile of queue) {try {tile.process({}, {frameNumber, context});} catch {}}
   return queue.filter(tile => tile.waiting || !tile.runs.includes(frameNumber));
 }
 
@@ -73,7 +87,7 @@ test('two scenes with their own frame counters each get an allowance, and releas
   const budget = budgetTileProcessing(C, {budgetMs: 3, clock: () => clock.now});
   assert.equal(budgetTileProcessing(C), budget, 'patching twice answers the same handle');
   const map = [new C.Cesium3DTile(10), new C.Cesium3DTile(10)], camera = [new C.Cesium3DTile(10), new C.Cesium3DTile(10)];
-  walk(map, 500); walk(camera, 12);
+  walk(map, 500, {}); walk(camera, 12, {});
   assert.deepEqual([map[0].runs, map[1].runs, camera[0].runs, camera[1].runs], [[500], [], [12], []]);
   budget.release();
   assert.equal(C.Cesium3DTile.prototype.process, original);
@@ -92,5 +106,49 @@ test('a tile that throws while being finished still charges the frame and rethro
   assert.deepEqual(next.runs, [], 'the failed tile spent the frame');
   next.process({}, {frameNumber: 2});
   assert.deepEqual(next.runs, [2]);
+  budget.release();
+});
+
+test('a busy camera turn borrows only the city processing slice and returns it on the next steady frame',()=>{
+  const {C,clock}=cesium();
+  const budget=budgetTileProcessing(C,{budgetMs:3,clock:()=>clock.now});
+  const city={aerodtBusyTurn:true},context={};
+  const a=new C.Cesium3DTile(1.2),b=new C.Cesium3DTile(1.2),c=new C.Cesium3DTile(.2);
+  for(const tile of [a,b,c])tile.process(city,{context,frameNumber:1});
+  assert.deepEqual([a.runs,b.runs,c.runs],[[1],[],[]]);
+  city.aerodtBusyTurn=false;
+  for(const tile of [b,c])tile.process(city,{context,frameNumber:2});
+  assert.deepEqual([b.runs,c.runs],[[2],[2]]);
+  assert.equal(budget.budgetMs,3);
+  budget.release();
+});
+
+test('an expensive unfinished head cannot starve later downloaded tiles', () => {
+  const {C, clock} = cesium();
+  const budget = budgetTileProcessing(C, {budgetMs: 3, clock: () => clock.now});
+  const tiles = Array.from({length: 5}, () => new C.Cesium3DTile(5, {waiting: true}));
+  for (let frame = 1; frame <= 10; frame++) walk(tiles, frame);
+  assert.ok(tiles.every(tile => tile.runs.length >= 2), JSON.stringify(tiles.map(t => t.runs)));
+  assert.equal(budget.stats().processed, 10, 'fairness does not increase per-frame work');
+  budget.release();
+});
+
+test('a deferred tile disappearing from traversal cannot block the queue permanently', () => {
+  const {C, clock} = cesium();
+  const budget = budgetTileProcessing(C, {budgetMs: 3, clock: () => clock.now});
+  const first = new C.Cesium3DTile(5, {waiting: true}), gone = new C.Cesium3DTile(5);
+  walk([first, gone], 1);
+  walk([first], 2); walk([first], 3);
+  assert.deepEqual(first.runs, [1, 3]);
+  budget.release();
+});
+
+test('equal frame numbers in two contexts do not share the allowance', () => {
+  const {C, clock} = cesium();
+  const budget = budgetTileProcessing(C, {budgetMs: 3, clock: () => clock.now});
+  const a = new C.Cesium3DTile(5), b = new C.Cesium3DTile(5);
+  a.process({}, {frameNumber: 1, context: {}});
+  b.process({}, {frameNumber: 1, context: {}});
+  assert.deepEqual(a.runs, [1]); assert.deepEqual(b.runs, [1]);
   budget.release();
 });

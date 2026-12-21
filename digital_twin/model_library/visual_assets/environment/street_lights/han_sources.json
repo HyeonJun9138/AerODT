@@ -1,0 +1,21 @@
+{
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "relations": [
+    152336,
+    3769500
+  ],
+  "centre_deg": [
+    127.0,
+    37.56
+  ],
+  "metres_per_pixel": 12.5,
+  "metres_per_code": 0.5,
+  "columns": 3072,
+  "rows": 1280,
+  "islands": 45,
+  "sha256": "a7d71724330eb460edadedd68125402f6c5666b5c57e0cec257a04aa87ec190e"
+}

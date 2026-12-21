@@ -1,4 +1,4 @@
-import {facilityGraphic} from './vertiport_facilities.js?v=20260917-realism';
+import {VertiportFacilityDetail} from './vertiport_facility_detail.js';
 // World-space annotations obey depth: aircraft and opaque geometry occlude them.
 // Places generated vertiport layouts on the globe as a raised platform slab
 // with a painted deck on top (markings, taxi lanes and the name, see
@@ -6,26 +6,28 @@ import {facilityGraphic} from './vertiport_facilities.js?v=20260917-realism';
 // Geometry comes from the server's model-library layout in local metres; this
 // layer only resolves the ground height, converts to world positions and
 // draws. It holds no definitions of its own.
-import {cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './vertiport_paint.js?v=20260917-pilot-detail';
+import {cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './vertiport_paint.js';
 import {DeckLights, elevationOf, lampsFor} from './deck_lights.js';
-import {boundsOf, cornerRadius, facadeHeight, facadeRepeats, facadeWall, offsetOutline, outlineSpans, outlineTexture,
-  paintFacade, roundedOutline, rotatePoints, shellMesh, spanLength} from './vertiport_shell.js?v=20260914-realism';
-import {BaseStructures, baseMesh, basePlan, cladHeight} from './vertiport_base.js?v=20260917-base';
-import {VertiportPilotDetail} from './vertiport_pilot_detail.js?v=20260917-realism';
+import {boundsOf, cornerRadius, offsetOutline, outlineTexture,
+  roundedOutline, rotatePoints, shellMesh} from './vertiport_shell.js';
+import {BaseStructures, baseMesh, basePlan, cladHeight, lowBaseMesh, pushRing} from './vertiport_base.js?v=20261119-architecture';
+import {buildingProfile, elevationAtlas, paintElevations} from './vertiport_architecture.js?v=20261119-architecture';
+import {massingColour, massingMesh, massingPlan, siteSeed} from './vertiport_massing.js';
+import {LitImageMaterialProperty, litImageReady, sunLit} from './vertiport_materials.js?v=20261123-light';
+import {VertiportPilotDetail} from './vertiport_pilot_detail.js';
 import {TerminalShells} from './terminal_shell.js?v=20260922-terminal';
 import {gateSigns, paintBoard, peopleOn} from './terminal_board.js?v=20260922-life';
 import {TerminalPeople} from './terminal_people.js?v=20260922-life';
 
 export {rotateLayout};
 
-// The mass below the cladding: the plinth colour, so a building on a slope
-// reads as one base rather than a slab under a wall.
-const PLATFORM_COLOR = '#5c646b';
 const PLATFORM_EDGE = '#3b464f';
 const MARKER_COLOR = '#7fe9f5';
 const NAME_COLOR = '#c9f2fa';
 // The edge a vertiport wears while the pointer is over it.
 const HOVER_COLOR = '#ffffff';
+const SELECTED_COLOR = '#8edbea';
+const SCOPE_COLOR = '#8af2b8';
 const PREVIEW_ID = '__preview__';
 // Markings are readable up to here; beyond it only the marker and name remain.
 const NEAR_METRES = 8000;
@@ -35,6 +37,16 @@ const SKIRT_METRES = 8;
 // A tile that is not loaded answers with a height far from the ground the
 // cursor sits on; anything beyond this is discarded rather than believed.
 const PLAUSIBLE_RELIEF_METRES = 300;
+// A deck whose ground could not be measured is measured again: this long after
+// the first failure and twice as long after each one that follows, up to the
+// cap, for as long as it stands on a guess. One request of thirty points every
+// half minute is nothing; a vertiport left on the wrong ground is not.
+export const GROUND_RETRY_S = 3, GROUND_RETRY_MAX_S = 30;
+// How near the camera has to be for the ground the map is showing to stand in
+// for a measurement. The map only holds fine terrain near the camera: asked
+// about a place three hundred kilometres off it answered 880 m under the true
+// ground (measured), which is a worse guess than none.
+export const STAND_IN_REACH_M = 8000;
 const DECK_LIFT_METRES = 0.03;
 // A vertiport is a landmark, not a city, so its marker does go eventually and
 // the map is the map again — but not before the network can be taken in whole:
@@ -70,21 +82,72 @@ const MARKER_LABEL_SIZE = 12;
 // stays attached to the shape. Cached against the platform it was built from,
 // because a preview moving with the cursor asks for it every frame.
 const shells = new WeakMap();
-// The base of a design in local metres, built once: a colonnade is the same
-// fifty solids however many times the deck is redrawn, and the preview that
-// follows the cursor carries the very same one.
+// Fixed buildings keep the layout and a stable mesh factory. A preview
+// dragged by the cursor can keep one mesh, while the map drops the scratch
+// arrays once Cesium owns the geometry.
 const bases = new WeakMap();
-export function baseOf(layout) {
+// The form of the building under a deck (vertiport_massing.js): its plan, and
+// the shell of the body the walls and the ground floor are built on, which
+// stands in from the deck edge. Null for a platform too low to be a building;
+// that one keeps the plain wall under its own outline.
+const massings = new WeakMap();
+export function massingOf(layout) {
+  const platform = layout?.platform;
+  const shell = shellOf(layout);
+  if (!shell) return null;
+  const height = Math.max(0, Number(platform?.height_m) || 0);
+  const heading = Number(layout?.frame?.heading_deg) || 0;
+  const profile = buildingProfile(layout, shell), seed = siteSeed(layout);
+  const cached = platform ? massings.get(platform) : null;
+  if (cached && cached.heading === heading && cached.height === height && cached.profile === profile
+      && cached.seed === seed && cached.layout === layout) return cached.massing;
+  const plan = massingPlan(layout, shell, profile);
+  const massing = plan ? {plan,
+    shell: {...shell, points: plan.body, cladding: offsetOutline(plan.body, FACADE_OFFSET_METRES)}} : null;
+  if (platform) massings.set(platform, {heading, height, profile, seed, layout, massing});
+  return massing;
+}
+// The ground floor and the structure above it as one mesh, so the building is
+// placed, shown, faded and taken away as one thing.
+const GROUND_GLASS = new Set(['glass', 'door']);
+function joinMeshes(ground, upper, profile) {
+  if (!upper) return ground;
+  // The ground floor's glazing mirrors the sky like the glazing above it.
+  const groups = [...(ground?.groups ?? []).map(group => (GROUND_GLASS.has(group.name) ? {...group, gloss: true} : group)),
+    ...upper.groups];
+  return {profile, podium_m: 0, columns: 0, entrance: null, ...ground,
+    massing: {form: upper.form, relief: upper.relief, towers: upper.towers, columns: upper.columns,
+      masts: upper.masts, screens: upper.screens, cone: upper.cone, windsock: upper.windsock},
+    groups, triangles: groups.reduce((sum, group) => sum + group.triangles, 0)};
+}
+function baseSource(layout) {
   const platform = layout?.platform;
   const height = Math.max(0, Number(platform?.height_m) || 0);
   const heading = Number(layout?.frame?.heading_deg) || 0;
-  const cached = platform ? bases.get(platform) : null;
-  if (cached && cached.heading === heading && cached.height === height) return cached.mesh;
   const shell = shellOf(layout);
-  const plan = shell ? basePlan(height, shell.cladding) : null;
-  const mesh = plan ? baseMesh(shell.cladding, plan, {headingDeg: heading}) : null;
-  if (platform) bases.set(platform, {heading, height, mesh});
-  return mesh;
+  if (!shell) return null;
+  const profile = buildingProfile(layout, shell);
+  const massing = massingOf(layout);
+  const cached = platform ? bases.get(platform) : null;
+  if (cached && cached.heading === heading && cached.height === height && cached.profile === profile
+      && cached.massing === massing) return cached;
+  const face = massing?.shell.cladding ?? shell.cladding;
+  const plan = basePlan(height, face);
+  const appearance = {headingDeg: heading, profile};
+  const build = () => {
+    const ground = plan ? baseMesh(face, plan, appearance) : lowBaseMesh(face, height, appearance);
+    return joinMeshes(ground, massing ? massingMesh(layout, shell, massing.plan) : null, profile);
+  };
+  const source = {heading, height, profile, massing, build};
+  if (platform) bases.set(platform, source);
+  return source;
+}
+
+export function baseOf(layout) {
+  const source = baseSource(layout);
+  if (!source) return null;
+  if (!Object.hasOwn(source, 'preview')) source.preview = source.build();
+  return source.preview;
 }
 
 export function shellOf(layout) {
@@ -92,18 +155,21 @@ export function shellOf(layout) {
   const heading = Number(layout?.frame?.heading_deg) || 0;
   const cached = platform ? shells.get(platform) : null;
   if (cached && cached.heading === heading) return cached.shell;
-  const design = rotateLayout(layout, 0).platform?.corners_m ?? [];
+  const designPlatform = rotateLayout(layout, 0).platform;
+  const design = designPlatform?.corners_m ?? [];
   if (design.length < 3) return null;
-  const bounds = boundsOf(design);
+  const outline = designPlatform?.outline_m?.length >= 3 ? designPlatform.outline_m
+    : roundedOutline(design, cornerRadius(boundsOf(design).max[0] - boundsOf(design).min[0],
+        boundsOf(design).max[1] - boundsOf(design).min[1], platform?.corner_radius_m));
+  const bounds = boundsOf(designPlatform?.outline_m?.length >= 3 ? outline : design);
   const width = bounds.max[0] - bounds.min[0], depth = bounds.max[1] - bounds.min[1];
-  const outline = roundedOutline(design, cornerRadius(width, depth, platform?.corner_radius_m));
   const points = rotatePoints(outline, heading);
   let perimeter = 0;
   for (let index = 0; index < points.length; index++) {
     const from = points[index], to = points[(index + 1) % points.length];
     perimeter += Math.hypot(to[0] - from[0], to[1] - from[1]);
   }
-  const shell = {points, cladding: offsetOutline(points, FACADE_OFFSET_METRES),
+  const shell = {points, cladding: offsetOutline(points, FACADE_OFFSET_METRES), curved: designPlatform?.outline_m?.length >= 3,
     texture: outlineTexture(outline, bounds), width_m: width, depth_m: depth, perimeter_m: perimeter};
   if (platform) shells.set(platform, {heading, shell});
   return shell;
@@ -139,14 +205,15 @@ export function layoutToWorld(C, layout, height = 0) {
 // little. A deck built on top of an existing building leaves that building
 // standing through it and around it, which reads as two buildings in the same
 // place; handing these to the building layers lets them leave that ground to
-// the vertiport. Pushed out because a wall that stops exactly at the deck edge
-// still shows a sliver of itself beside the cladding.
+// the vertiport. Offset along the edges to cover cladding and door frontage,
+// including the middle of long sides where a push from the centre falls short.
 export function footprintsOf(layouts, expandMetres = 3) {
   const rings = [];
   for (const layout of layouts ?? []) {
     const shell = layout && shellOf(layout);
     if (!shell || shell.points.length < 3) continue;
-    const ring = geographicPoints(layout.frame, offsetOutline(shell.points, expandMetres));
+    const outline = expandMetres === 0 ? shell.points : pushRing(shell.points, expandMetres);
+    const ring = geographicPoints(layout.frame, outline);
     // The box around it, worked out once. Every building in view is tested
     // against every ring, so recomputing this per building would walk these
     // outlines tens of millions of times to answer a question that never
@@ -248,14 +315,19 @@ export function insideFootprint(rings, longitude, latitude) {
 // is not missed.
 export function groundSamplePoints(layout, steps = 4) {
   const corners = layout.platform?.corners_m ?? [];
+  const centre = layout.platform?.outline_center_m, radius = Number(layout.platform?.outline_radius_m);
+  const circular = Array.isArray(centre) && Number.isFinite(radius) && radius > 0;
+  const underDeck = point => !circular || Math.hypot(point[0]-centre[0],point[1]-centre[1]) <= radius + .001;
   const points = [[0, 0]];
   if (corners.length === 4) {
     const [c0, c1, , c3] = corners;
     for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps; j++) {
       const u = i / steps, w = j / steps;
-      points.push([c0[0] + u * (c1[0] - c0[0]) + w * (c3[0] - c0[0]), c0[1] + u * (c1[1] - c0[1]) + w * (c3[1] - c0[1])]);
+      const point=[c0[0] + u * (c1[0] - c0[0]) + w * (c3[0] - c0[0]), c0[1] + u * (c1[1] - c0[1]) + w * (c3[1] - c0[1])];
+      if (underDeck(point)) points.push(point);
     }
   }
+  if (circular) for (let i=0;i<(layout.platform.outline_m?.length??0);i+=8) points.push(layout.platform.outline_m[i]);
   for (const item of [...(layout.fatos ?? []), ...(layout.gates ?? [])]) points.push(item.center_m);
   return points;
 }
@@ -267,10 +339,28 @@ export function geographicPoints(frame, points) {
   return points.map(([east, north]) => ({longitude: frame.longitude + east / (metresPerDegree * cosLat), latitude: frame.latitude + north / metresPerDegree}));
 }
 
+// Standby positions for the recorded operations view. Use the same centre and
+// spacing as the scenario's crew_stations, computed once per layout change.
+export function loungeStations(records) {
+  const stations=Object.create(null);
+  for(const {id,layout} of records){
+    if(!layout?.frame)continue;
+    const stands=Object.create(null);
+    for(const point of layout.boarding_points??[]){
+      const seats=point.lounge?.crew_m;
+      if(!(seats?.spots?.length>=2))continue;
+      const [a,b]=geographicPoints(layout.frame,seats.spots);
+      stands[point.gate]=[a.longitude,a.latitude,b.longitude-a.longitude,b.latitude-a.latitude,seats.bearing_deg];
+    }
+    if(Object.keys(stands).length)stations[id]={stands};
+  }
+  return stations;
+}
+
 // Flight GLBs already have their feet at Y=0. Three centimetres clear the deck
 // paint (top + 0.02 m), not a model-dependent or seat-dependent arbitrary lift.
 export const DECK_CONTACT_CLEARANCE_M = 0.03;
-export function deckSurfaceOffset(layout, top, referenceAltitude, position) {
+export function deckSurfaceOffset(layout, top, referenceAltitude, position, replayRadius) {
   const frame=layout?.frame;
   if(!frame || ![top,referenceAltitude,position?.longitude,position?.latitude,position?.height,
       frame.latitude,frame.longitude].every(Number.isFinite))return 0;
@@ -286,6 +376,13 @@ export function deckSurfaceOffset(layout, top, referenceAltitude, position) {
   // maximum slope is 1.5/span, so 1.6*delta prevents a rising aircraft from
   // visually descending (or crossing the deck) as its correction fades out.
   const delta=top+DECK_CONTACT_CLEARANCE_M-referenceAltitude;
+  // Older watch tracks start at the platform height alone, without the
+  // elevation of the site. Carry that missing datum through low approaches
+  // and holdings, easing it out by cruise or before the two routes overlap.
+  if(replayRadius>radius*2 && Math.abs(referenceAltitude-layout.platform?.height_m)<.05){
+    const vertical=fade(position.height-referenceAltitude,100,Math.max(300,100+1.6*delta));
+    return delta*vertical*fade(Math.hypot(east,north),replayRadius/2,replayRadius);
+  }
   const blendTop=Math.max(150,10+1.6*Math.max(0,delta));
   const weight=fade(position.height-referenceAltitude,10,blendTop)*fade(Math.hypot(east,north),radius,radius+250);
   return delta*weight;
@@ -353,9 +450,30 @@ export function deckFurniture(layout) {
   return {
     heading: Number(layout?.frame?.heading_deg) || 0,
     barrier: height > 0 && runs.length ? {height, runs} : null,
-    boarding: boarding.map(point => ({id: point.id, gate: point.gate,
-      centre: point.center_m, size: point.size_m, height: Number(point.height_m) || 2.8})),
+    // A stand with a lounge is drawn as its lounge (the core is inside it), turned the way the layout says.
+    boarding: boarding.map(point => (point.lounge?.center_m && point.lounge.size_m ? {id: point.id, gate: point.gate,
+      centre: point.lounge.center_m, size: point.lounge.size_m, height: Number(point.lounge.height_m) || 3.6,
+      kind: 'lounge', bearing: Number(point.lounge.bearing_deg) || 0} : {id: point.id, gate: point.gate,
+      centre: point.center_m, size: point.size_m, height: Number(point.height_m) || 2.8, kind: 'core'})),
   };
+}
+
+// Local ENU surfaces used both by the moving Cesium preview and camera exports.
+export function deckSurfaces(layout, shell = shellOf(layout)) {
+  // Rows from the buried foot to the top of the clad wall: the lowest band
+  // repeats the foot of the facade, so the part below the cladding reads as
+  // plinth and the windows keep the height they were painted for. A building
+  // with a form of its own carries that wall on its body, in from the deck
+  // edge and stopping under the glazed storey; the deck is still the
+  // layout's outline.
+  const massing = massingOf(layout);
+  const wall = massing ? massing.plan.wall_m : cladHeight(Number(layout.platform?.height_m) || 0);
+  const crown = massing ? massing.plan.height_m - massing.plan.wall_top_m : 0;
+  const sides = shellMesh(massing?.shell.points ?? shell.points, shell.texture,
+    {rows: [[-(crown + wall + SKIRT_METRES), 0], [-(crown + wall), 0], [-crown, 1]], capHeight: DECK_LIFT_METRES}).sides;
+  const mesh = {sides, cap: massing ? shellMesh(shell.points, shell.texture, {capHeight: DECK_LIFT_METRES}).cap
+    : shellMesh(shell.points, shell.texture, {rows: [[-(wall + SKIRT_METRES), 0], [-wall, 0], [0, 1]], capHeight: DECK_LIFT_METRES}).cap};
+  return {...mesh, wall, facade: massing?.shell ?? shell, lift: DECK_LIFT_METRES};
 }
 
 // The moving preview: the building shell and its painted deck, built once and
@@ -365,13 +483,8 @@ class FollowPreview {
   constructor(C, scene, layout, shell, painted, facade, cabinets, visible) {
     this.C = C; this.scene = scene; this.layout = layout;
     this.thickness = Math.max(0, Number(layout.platform?.height_m) || 0);
-    // Rows from the buried foot to the deck: the lowest band repeats the foot
-    // of the facade, so the part below the cladding reads as plinth and the
-    // windows keep the height they were painted for.
-    const wall = cladHeight(this.thickness);
-    const mesh = shellMesh(shell.points, shell.texture,
-      {rows: [[-(wall + SKIRT_METRES), 0], [-wall, 0], [0, 1]], capHeight: DECK_LIFT_METRES});
-    this.slab = scene.primitives.add(this.textured(mesh.sides, facade.canvas, mesh.facade_repeats));
+    const mesh = deckSurfaces(layout, shell);
+    this.slab = scene.primitives.add(this.textured(mesh.sides, facade));
     this.deck = scene.primitives.add(this.textured(mesh.cap, painted.canvas));
     // Every cabinet in one primitive: they share a face, so only their places differ.
     const boxes = cabinets && chargerBoxes(layout, DECK_LIFT_METRES);
@@ -386,9 +499,7 @@ class FollowPreview {
     this.bases = this.base && C.Primitive ? new BaseStructures(C, scene) : null;
     this.setVisible(visible);
   }
-  // One repeat of the texture over the whole mesh unless the material is told
-  // otherwise: the facade tiles around the building, the deck does not.
-  textured(mesh, image, repeats = 1) {
+  textured(mesh, image) {
     const C = this.C;
     const attribute = (values, size, datatype) => new C.GeometryAttribute({componentDatatype: datatype, componentsPerAttribute: size, values});
     return new C.Primitive({
@@ -401,7 +512,7 @@ class FollowPreview {
         indices: new Uint16Array(mesh.indices),
         primitiveType: C.PrimitiveType.TRIANGLES,
         boundingSphere: C.BoundingSphere.fromVertices(mesh.positions)})}),
-      appearance: texturedAppearance(C, image, repeats),
+      appearance: texturedAppearance(C, image),
       asynchronous: false});
   }
   // The shell is already turned to the layout's heading, so a pose only needs
@@ -454,11 +565,18 @@ export class VertiportLayer {
   // `heightAt` answers one height from loaded tiles without a request;
   // `onPlaced(id, {reference, top, min, max, mean})` hears where a deck ended up.
   constructor(C, viewer, {groundHeights = async points => points.map(() => 0), heightAt = () => undefined,
-    onPlaced = () => {}, createCanvas = defaultCanvas} = {}) {
+    onPlaced = () => {}, onRemeasured = () => {}, createCanvas = defaultCanvas} = {}) {
     this.C = C; this.entities = viewer.entities; this.scene = viewer.scene;
     this.groundHeights = groundHeights; this.heightAt = heightAt; this.onPlaced = onPlaced; this.createCanvas = createCanvas;
-    this.owned = new Map(); this.records = new Map(); this.versions = new Map(); this.visible = true;
+    this.owned = new Map(); this.annotations = new Map(); this.records = new Map(); this.versions = new Map(); this.visible = true;
     this.detailDistance = NEAR_METRES;
+    // How far a vertiport's building (platform, mass, facades) is kept as drawn parts. Each facade and deck is a
+    // draw command of its own wherever the camera looks, so a handheld page keeps them only for the ports close
+    // by (performance_profile.js HANDHELD_FRAME) and shows the rest by their markers.
+    this.structureDistance = NEAR_METRES * 4;
+    this.leanStaging = false;
+    this.deckDetails=new Map();
+    this.removeDeckCheck=this.scene?.preUpdate?.addEventListener?.(()=>this.prepareDecks());
     this.recordSignatures = new Map(); this.placements = new Map(); this.loadingMarkers = new Set();
     // How much larger than its design size each name is drawn, from the display
     // setting. Every label carries the size it was designed at, so a change is a
@@ -466,24 +584,33 @@ export class VertiportLayer {
     this.labelScale = 1;
     // While a preview follows the cursor, primitives carry it; only the transform moves.
     this.following = null; this.followState = null; this.followPreview = null;
+    // Whether the scene is lit by a chosen sun: the painted walls and decks
+    // read this every frame, so a change of look is not a rebuild.
+    this.sunLit = sunLit(C, viewer.scene);
     // Ground already resolved per position: a design edit at the same place
     // shows at once and is only rebuilt if a fresh sample disagrees.
     this.groundCache = new Map();
-    // One painted deck per layout object, and one facade per wall height in
-    // half-metre steps: a design edit that does not change the height repaints
-    // nothing.
-    this.facades = new Map();
+    // A layout owns its elevations. Replacement releases the old canvases,
+    // while terrain refreshes can reuse them on the same walls.
+    this.facades = new WeakMap();
     // Ids drawn faint, and the ground each placement used, so a change of
     // emphasis redraws without measuring the terrain again.
     this.dimmed = new Set(); this.grounds = new Map();
+    // The decks standing on ground that could not be measured, waiting to be
+    // measured again, and who hears when one finally is.
+    this.remeasure = new Map(); this.onRemeasured = onRemeasured;
+    // The record each standing building was built from, and the place and
+    // reference its ground was asked for.
+    this.built = new Map(); this.groundKeys = new Map();
     // The vertiport under the pointer, drawn with a bright edge.
-    this.hovered = null;
+    this.hovered = null; this.selected = null;
     // The lamps of every placed deck, in one point collection.
     this.lights = viewer.scene?.primitives && C.PointPrimitiveCollection
       ? new DeckLights(C, viewer.scene) : null;
     // The colonnade, terrace and steps of every placed building.
     this.bases = viewer.scene?.primitives && C.Primitive ? new BaseStructures(C, viewer.scene) : null;
     this.pilotDetail = viewer.scene?.primitives && typeof C.Material === 'function' ? new VertiportPilotDetail(C, viewer.scene, createCanvas) : null;
+    this.facilityDetail = viewer.scene?.primitives ? new VertiportFacilityDetail(C, viewer.scene) : null;
     // The storey under each deck, stood up only while somebody is there to walk it.
     this.terminals = new TerminalShells(C, this.entities);
     // ...and the life in it: the schedule on the wall and the people it puts
@@ -542,7 +669,25 @@ export class VertiportLayer {
     const rest = name.slice('vertiport:'.length);
     const end = rest.indexOf(':');
     const id = end === -1 ? rest : rest.slice(0, end);
-    return id && id !== PREVIEW_ID ? {kind: 'vertiport', id} : null;
+    const target = id === PREVIEW_ID ? this.selected : id;
+    return target ? {kind: 'vertiport', id: target} : null;
+  }
+  // A small GPU pick rectangle includes the marker and the edges of the deck.
+  // Prefer the exact hit; only search neighbours when it missed a facility.
+  pickAt(position, picked, radius = 16) {
+    if (this.visible === false) return null;
+    const direct = this.pick(picked);
+    if (direct) return direct;
+    for (const candidate of this.scene?.drillPick?.(position, 8, radius * 2, radius * 2) ?? []) {
+      const hit = this.pick(candidate); if (hit) return hit;
+    }
+    return null;
+  }
+  setSelected(id = null) {
+    if (this.selected === id) return false;
+    const previous = this.selected; this.selected = id;
+    for (const target of new Set([previous, id, PREVIEW_ID])) if (target) this.applyHighlight(target);
+    return true;
   }
   // Hover changes colours on the entities that are already there, so pointing
   // at a vertiport costs nothing. Returns true when the hover moved.
@@ -551,24 +696,89 @@ export class VertiportLayer {
     if (this.hovered === next) return false;
     const previous = this.hovered;
     this.hovered = next;
-    for (const target of new Set([previous, next])) if (target) this.applyHighlight(target);
+    for (const target of new Set([previous, next, PREVIEW_ID])) if (target) this.applyHighlight(target);
+    return true;
+  }
+  // The multi-selection is a render hint only. Keep it separate from the
+  // single vertiport being edited or hovered, and redraw changed markers only.
+  highlightScope(ids) {
+    const before=this.scopeMarkers??new Set(),after=new Set(ids);
+    this.scopeMarkers=after;
+    let changed=false;
+    for(const id of new Set([...before,...after])){
+      if(before.has(id)===after.has(id))continue;
+      this.applyHighlight(id);changed=true;
+    }
+    return changed;
+  }
+  markerNameVisible(id) {
+    if (this.labelsVisible === false) return false;
+    const pair = this.flightEndpoints;
+    return !pair?.from || !pair.to || id === pair.from || id === pair.to || id === this.hovered || id === this.selected;
+  }
+  // Planning a single flight is independent of a layout edit or a
+  // multi-site selection. With both endpoints known, only name these
+  // two sites and the one under the pointer. Every marker remains clickable.
+  setFlightEndpoints(pair) {
+    const before=this.flightEndpoints;
+    if(['from','to','departure','arrival','translate'].every(k=>before?.[k]===pair?.[k]))return false;
+    this.flightEndpoints=pair;
+    const all = Boolean(before?.from && before.to) !== Boolean(pair?.from && pair.to)
+      || before?.translate !== pair?.translate;
+    const sites = all ? this.owned.keys() : new Set([before?.from,before?.to,pair?.from,pair?.to]);
+    for(const id of sites){
+      if(id)this.applyHighlight(id);
+    }
     return true;
   }
   applyHighlight(id) {
     const entities = this.owned.get(id);
     if (!entities) return;
-    const lit = this.hovered === id;
+    const owner = id === PREVIEW_ID ? this.selected : id;
+    const selected = Boolean(owner && this.selected === owner);
+    const lit = Boolean(owner && this.hovered === owner);
+    const picked = !selected && this.scopeMarkers?.has(id);
+    const pair = !selected && !picked ? this.flightEndpoints : null;
+    const start = pair?.from === id, end = pair?.to === id;
+    const endpoint = start || end;
+    const role = start ? pair.departure : end ? pair.arrival : '';
+    const accent = selected ? SELECTED_COLOR : picked ? SCOPE_COLOR : start ? '#87f3d3' :
+      end ? '#ffcf85' : lit ? HOVER_COLOR : PLATFORM_EDGE;
+    const name = this.records.get(id)?.name;
+    const title = name && pair?.translate ? pair.translate(name) : name;
+    const text = picked ? `✓ ${title}` : role ? `${role}  ${title}` : title;
     const fade = this.dimmed.has(id) ? DIM_ALPHA : 1;
     for (const entity of entities) {
       const name = typeof entity.id === 'string' ? entity.id : '';
       if (name.endsWith(':platform') && entity.polygon) {
-        entity.polygon.outlineColor = this.color(lit ? HOVER_COLOR : PLATFORM_EDGE, fade);
-        entity.polygon.outlineWidth = lit ? 3 : 1;
+        entity.polygon.outlineColor = this.color(accent, fade);
+        entity.polygon.outlineWidth = selected || picked || endpoint ? 5 : lit ? 3 : 1;
+      } else if (name.endsWith(':selection-edge') && entity.polyline) {
+        entity.polyline.show = (selected || picked || endpoint || lit) && !(id === this.selected && this.owned.has(PREVIEW_ID));
+        entity.polyline.material = this.color(accent, 1);
+        entity.polyline.width = selected ? 5 : 3;
       } else if (name.endsWith(':marker') && entity.point) {
-        entity.point.pixelSize = lit ? 12 : 9;
-        entity.point.color = this.color(lit ? HOVER_COLOR : MARKER_COLOR, fade);
+        entity.point.pixelSize = selected || endpoint ? 16 : picked || lit ? 13 : 9;
+        entity.point.color = this.color(selected || picked || lit || endpoint ? accent : MARKER_COLOR, fade);
+        if (title && entity.label) {
+          entity.label.text = text;
+          entity.label.show = this.markerNameVisible(id);
+          if(this.C.VerticalOrigin && this.C.Cartesian2) {
+            // Place the two captions on opposite sides of nearby points.
+            entity.label.verticalOrigin = end ? this.C.VerticalOrigin.TOP : this.C.VerticalOrigin.BOTTOM;
+            entity.label.pixelOffset = new this.C.Cartesian2(0, end ? 12 : -10);
+          }
+          entity.label.fillColor = this.color(endpoint ? accent : '#e6fbff', fade);
+          entity.label.showBackground = true;
+          entity.label.scale = endpoint ? 1.15 : 1;
+        }
       } else if (name.endsWith(':name') && entity.label) {
-        entity.label.fillColor = this.color(lit ? HOVER_COLOR : NAME_COLOR, fade);
+        entity.label.fillColor = this.color(selected || picked || endpoint || lit ? accent : NAME_COLOR, selected ? 1 : fade);
+        if (this.C.DistanceDisplayCondition) entity.label.distanceDisplayCondition = new this.C.DistanceDisplayCondition(selected ? 0 : NAME_BILLBOARD_FROM, this.detailDistance);
+        if (this.C.NearFarScalar) entity.label.scaleByDistance = new this.C.NearFarScalar(500, 1, NEAR_METRES, selected ? 1 : .35);
+        entity.label.showBackground = true;
+        if (title) entity.label.text = selected ? `${title} (편집 중)` : text;
+        entity.label.show = this.labelsVisible !== false && !(id === this.selected && this.owned.has(PREVIEW_ID));
       }
     }
   }
@@ -594,17 +804,28 @@ export class VertiportLayer {
     if (this.shelterFace === undefined) this.shelterFace = paintShelterFace(this.createCanvas);
     return this.shelterFace;
   }
-  // The cladding for a platform this thick, painted once and shared by the
-  // placed building and the preview that follows the cursor.
-  // The cladding for a wall this thick. `windows` false paints the same wall
-  // without glazing, which is what goes round a corner radius.
-  facade(platformHeightM, windows = true) {
-    // The wall above the base storey, in the same half-metre steps the cache
-    // has always used: a building with a colonnade is clad from its canopy up.
-    const height = cladHeight(platformHeightM);
-    const key = windows ? height : `${height}:blank`;
-    if (!this.facades.has(key)) this.facades.set(key, paintFacade(height, this.createCanvas, {windows}));
-    return this.facades.get(key);
+  facade(layout, shell) {
+    let facade = this.facades.get(layout);
+    if (!facade) {
+      // A building with a form of its own is clad on its body, up to the floor
+      // of the glazed storey; a low platform on its own outline, up to the deck.
+      const massing = massingOf(layout);
+      facade = paintElevations(layout, massing?.shell ?? shell,
+        massing ? massing.plan.wall_m : cladHeight(layout.platform?.height_m), this.createCanvas);
+      this.facades.set(layout, facade);
+    }
+    return facade;
+  }
+  // The picture on a wall or a deck, taking the light the building takes.
+  // A faint one (being edited) and a Cesium without custom materials keep the
+  // plain image material.
+  picture(image, tint, at, repeat) {
+    const C = this.C;
+    if (tint.transparent || !litImageReady(C) || !C.Ellipsoid?.WGS84?.geodeticSurfaceNormal) {
+      return new C.ImageMaterialProperty({image, ...(repeat ? {repeat} : {}), ...tint});
+    }
+    return new LitImageMaterialProperty(C, {image, repeat, scene: this.scene,
+      up: C.Ellipsoid.WGS84.geodeticSurfaceNormal(at, new C.Cartesian3()), lit: () => this.sunLit});
   }
   groundKey(frame) {return `${frame.latitude},${frame.longitude},${frame.altitude_m ?? ''}`;}
   color(css, alpha) {return this.C.Color.fromCssColorString(css).withAlpha(alpha);}
@@ -622,17 +843,24 @@ export class VertiportLayer {
   }
   // Change only display ranges; existing geometry, textures and measured deck
   // heights stay ready when the camera approaches again.
-  setPerformanceOptions({detailDistance} = {}) {
+  setPerformanceOptions({detailDistance, lifeDistance, structureDistance} = {}) {
+    this.facilityDetail?.setLifeDistance(lifeDistance);
+    if (Number.isFinite(structureDistance) && structureDistance > 0) {
+      this.structureDistance = Math.min(NEAR_METRES * 4, Math.max(1000, structureDistance));
+      this.leanStaging = true;
+    } else {this.structureDistance = NEAR_METRES * 4; this.leanStaging = false;}
     const value = Number(detailDistance);
     if (!Number.isFinite(value)) return false;
     const next = Math.max(1000, Math.min(NEAR_METRES, value));
     if (next === this.detailDistance) return false;
     this.detailDistance = next;
+    this.facilityDetail?.setDetailDistance(next);
     const C = this.C;
     for (const [id, entities] of this.owned) for (const entity of entities) {
       const part = String(entity.id).slice(`vertiport:${id}:`.length);
       const range = far => new C.DistanceDisplayCondition(0, far);
       if (part === 'platform' && entity.polygon) entity.polygon.distanceDisplayCondition = range(NEAR_METRES * 4);
+      else if (part === 'mass' && entity.polygon) entity.polygon.distanceDisplayCondition = range(NEAR_METRES * 4);
       else if (part.startsWith('facade:') && entity.wall) entity.wall.distanceDisplayCondition = range(next * 2);
       else if (part === 'deck' && entity.polygon) entity.polygon.distanceDisplayCondition = range(next);
       else if (part === 'name' && entity.label) entity.label.distanceDisplayCondition = new C.DistanceDisplayCondition(NAME_BILLBOARD_FROM, next);
@@ -665,21 +893,65 @@ export class VertiportLayer {
   // Ground under the platform, sampled over a grid and every marking, then
   // reduced by the layout's ground reference: the deck clears the highest
   // point, sits at the mean, at the lowest, or at a stated altitude. The base
-  // always sinks below the lowest sample. A failed sample means the ellipsoid.
+  // always sinks below the lowest sample.
+  //
+  // A sample that could not be measured is not the ellipsoid. A terrain tile
+  // that fails to arrive answers nothing, and reading that nothing as a height
+  // of zero put a deck forty metres under Seoul: the whole building buried,
+  // with the tops of its masts showing through the ground. So when most of the
+  // samples are missing, the ground the map is already showing there stands in
+  // for them -- coarser than a measurement by a few metres, never wrong by the
+  // height of a hill -- and the answer is marked uncertain: it is not
+  // remembered, and the deck is measured again (`remeasureGrounds`).
   async resolveGround(layout) {
     const frame = layout.frame, reference = layout.ground_reference ?? 'highest';
     if (reference === 'manual' && Number.isFinite(frame.altitude_m)) {
       return {reference, top: frame.altitude_m, bottom: frame.altitude_m, min: frame.altitude_m, max: frame.altitude_m, mean: frame.altitude_m};
     }
+    const points = geographicPoints(frame, groundSamplePoints(layout));
     let heights = [];
     try {
-      heights = ((await this.groundHeights(geographicPoints(frame, groundSamplePoints(layout)))) ?? []).filter(Number.isFinite);
+      heights = ((await this.groundHeights(points)) ?? []).filter(Number.isFinite);
     } catch {heights = [];}
-    // Nothing measured (terrain not ready, or failed): the ellipsoid for now, and never remembered.
+    const uncertain = heights.length * 2 < points.length;
+    if (uncertain) heights = heights.concat(this.shownGround(frame, points));
+    // Nothing measured and nothing on the map either (terrain not ready): the ellipsoid for now.
     if (!heights.length) return {reference, top: 0, bottom: 0, min: 0, max: 0, mean: 0, uncertain: true};
     const min = Math.min(...heights), max = Math.max(...heights), mean = heights.reduce((a, b) => a + b, 0) / heights.length;
     const top = reference === 'lowest' ? min : reference === 'mean' ? mean : max;
-    return {reference, top, bottom: min, min, max, mean};
+    return {reference, top, bottom: min, min, max, mean, ...(uncertain ? {uncertain: true} : {})};
+  }
+  // The ground the map is already showing under these points, or nothing when
+  // the camera is too far from them for what it shows to be believed.
+  shownGround(frame, points) {
+    const eye = this.scene?.camera?.positionWC;
+    if (eye) {
+      const at = this.C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, 0);
+      if (Math.hypot(eye.x - at.x, eye.y - at.y, eye.z - at.z) > STAND_IN_REACH_M) return [];
+    }
+    return points.map(point => this.heightAt?.(point.longitude, point.latitude)).filter(Number.isFinite);
+  }
+  // The decks whose ground could not be measured, measured again when their
+  // time comes. Walked on the beat the lamps use; `seconds` is that beat's
+  // clock. A deck that is measured at last tells `onRemeasured`, because what
+  // stands on it -- the routes into its FATOs -- was placed by the old height.
+  remeasureGrounds(seconds) {
+    for (const [id, entry] of this.remeasure) {
+      const record = this.records.get(id);
+      if (!record) {this.remeasure.delete(id); continue;}
+      if (entry.due === null) {
+        entry.due = seconds + Math.min(GROUND_RETRY_MAX_S, GROUND_RETRY_S * 2 ** (entry.attempts - 1));
+        continue;
+      }
+      if (seconds < entry.due || entry.running || this.placements.has(id)) continue;
+      entry.running = true;
+      void this.place(id, record).catch(() => {}).then(() => {
+        entry.running = false;
+        const ground = this.grounds.get(id);
+        if (this.records.get(id) === record && ground && !ground.uncertain && !this.remeasure.has(id)) this.onRemeasured(id);
+      });
+    }
+    return this.remeasure.size;
   }
   // Heights and world positions for a layout over ground {top, bottom}.
   geometryState(layout, ground) {
@@ -689,72 +961,86 @@ export class VertiportLayer {
   }
   // Following: `dynamic` wraps every value in a callback so a moved pose is
   // picked up each frame without rebuilding the entities.
-  build(id, record, ground) {
-    const C = this.C;
-    const fixed = this.geometryState(record.layout, ground);
-    const S = () => fixed;
-    const val = fn => fn();
-    const within = far => new C.DistanceDisplayCondition(0, far);
-    const state = S();
-    const descriptions = [];
-    const prefix = `vertiport:${id}:`;
-    // Faint while this vertiport is being edited: the paint keeps its colours
-    // and loses its weight, so the preview beside it is the solid one.
-    const fade = this.dimmed.has(id) ? DIM_ALPHA : 1;
+  platformDrawings(id,record,state){
+    const C=this.C,within=far=>new C.DistanceDisplayCondition(0,far);
+    const descriptions=[],prefix=`vertiport:${id}:`;
+    const fade=this.dimmed.has(id)?DIM_ALPHA:1;
     const tint = fade < 1 ? {color: this.color('#ffffff', fade), transparent: true} : {};
     if (state.world.outline.length >= 3) {
+      const facade = this.facade(record.layout, shellOf(record.layout));
+      const massing = massingOf(record.layout), plan = massing?.plan;
+      // How far below the deck the clad wall stops: nothing for a plain
+      // platform, the glazed storey and the slab for a building.
+      const crown = plan ? plan.height_m - plan.wall_top_m : 0;
+      const cladding = plan ? localToWorld(C, record.layout.frame, massing.shell.cladding, state.top) : state.world.cladding;
+      if (plan) {
+        // The deck is a slab of its own, oversailing the building: the edge
+        // beam here, the storeys under it in the mesh the base carries.
+        descriptions.push({id: prefix + 'platform', polygon: {hierarchy: new C.PolygonHierarchy(state.world.outline),
+          height: state.top - plan.slab_m, extrudedHeight: state.top,
+          material: this.color(massingColour(plan.profile, 'fascia'), fade),
+          outline: true, outlineColor: this.color(PLATFORM_EDGE, fade * .43), outlineWidth: 1,
+          distanceDisplayCondition: within(NEAR_METRES * 4)}});
+        // The mass of the body, from below the lowest ground to the floor of
+        // the glazed storey. Above ground the cladding and the base cover it;
+        // what stays visible is the part of a slope they do not reach.
+        descriptions.push({id: prefix + 'mass', polygon: {
+          hierarchy: new C.PolygonHierarchy(localToWorld(C, record.layout.frame, plan.mass, state.top)),
+          height: state.base, extrudedHeight: state.top - crown, material: this.color(facade.foundation, fade),
+          distanceDisplayCondition: within(NEAR_METRES * 4)}});
+      } else {
       // The mass: the rounded footprint from below the lowest ground to the
       // deck. Above ground the cladding covers it; what stays visible is the
       // part of a slope the cladding does not reach.
-      descriptions.push({id: prefix + 'platform', polygon: {hierarchy: val(() => new C.PolygonHierarchy(S().world.outline)), height: val(() => S().base),
-        extrudedHeight: val(() => S().top), material: this.color(PLATFORM_COLOR, fade), outline: true, outlineColor: this.color(PLATFORM_EDGE, fade), outlineWidth: 1,
+      descriptions.push({id: prefix + 'platform', polygon: {hierarchy: new C.PolygonHierarchy(state.world.outline), height: state.base,
+        extrudedHeight: state.top, material: this.color(facade.foundation, fade),
+        outline: true, outlineColor: this.color(PLATFORM_EDGE, fade * .43), outlineWidth: 1,
         distanceDisplayCondition: within(NEAR_METRES * 4)}});
-      const facade = this.facade(Number(record.layout.platform?.height_m) || 0);
-      if (facade && state.world.cladding.length >= 3) {
-        // The wall is clad span by span: windows along the flats, plain
-        // cladding round the curves. A window texture wrapped round a corner
-        // radius is a smear of glazing, not a window, and the corners of a deck
-        // this size are tight.
-        const local = shellOf(record.layout)?.cladding ?? [];
-        const spans = local.length === state.world.cladding.length
-          ? outlineSpans(local) : [{kind: 'side', indices: [...state.world.cladding.keys(), 0]}];
-        const blank = this.facade(Number(record.layout.platform?.height_m) || 0, false);
-        const foot = state.top - facade.height_m;
-        spans.forEach((span, index) => {
-          const positions = span.indices.map(at => state.world.cladding[at]);
-          if (positions.length < 2) return;
-          const painted = span.kind === 'corner' && blank ? blank : facade;
-          const length = spanLength(span.indices.map(at => local[at] ?? [0, 0]));
+      }
+      // Polygon outline width is clamped to one pixel on many Windows GPUs.
+      // A polyline gives hover and selection a reliable screen-space border.
+      descriptions.push({id: prefix + 'selection-edge', polyline: {
+        positions: [...state.world.outline, state.world.outline[0]], width: 3,
+        material: this.color(HOVER_COLOR, 1), show: false, arcType: C.ArcType?.NONE,
+        distanceDisplayCondition: within(this.detailDistance)}});
+      if (cladding.length >= 3) {
+        const head = state.top - crown, foot = head - facade.height;
+        facade.elevations.forEach((span, index) => {
+          const positions = span.indices.map(at => cladding[at]);
           descriptions.push({id: `${prefix}facade:${index}`, wall: {positions,
-            minimumHeights: positions.map(() => foot), maximumHeights: positions.map(() => state.top),
-            material: new C.ImageMaterialProperty({image: painted.canvas,
-              repeat: new C.Cartesian2(facadeRepeats(length), 1), ...tint}),
+            minimumHeights: positions.map(() => foot), maximumHeights: positions.map(() => head),
+            material: this.picture(span.canvas, tint, state.world.origin, new C.Cartesian2(1, 1)),
             distanceDisplayCondition: within(this.detailDistance * 2)}});
         });
       }
-      // The base storey: a terrace, a colonnade carrying the canopy the clad
-      // wall starts on, a glazed lobby and the steps up to it.
+      // The building entrance and its forecourt share a batched ground mesh.
       if (this.bases) {
-        const mesh = baseOf(record.layout);
+        const mesh = baseSource(record.layout)?.build;
         const frame = record.layout.frame;
         this.bases.set(id, mesh ? {
-          mesh, key: `${facade?.height_m ?? 0}:${state.top}:${fade}`,
+          mesh, key: `${state.top}:${fade}`,
           matrix: C.Transforms.eastNorthUpToFixedFrame(
             C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, state.top - (Number(record.layout.platform?.height_m) || 0)),
             undefined, new C.Matrix4()),
           far: this.detailDistance * 2, fade,
         } : {mesh: null, matrix: null, far: 0});
       }
-      const painted = this.painting(record);
+    }
+    return descriptions;
+  }
+  build(id, record, ground) {
+    const C = this.C;
+    const fixed = this.geometryState(record.layout, ground);
+    const S = () => fixed;
+    const val = fn => fn();
+    const state = S();
+    const descriptions = [];
+    const prefix = `vertiport:${id}:`;
+    // Faint while this vertiport is being edited: the paint keeps its colours
+    // and loses its weight, so the preview beside it is the solid one.
+    const fade = this.dimmed.has(id) ? DIM_ALPHA : 1;
+    if (state.world.outline.length >= 3) {
       if (id !== PREVIEW_ID && fade === 1) this.pilotDetail?.set(id, record, shellOf(record.layout), state.top);
-      if (painted) {
-        // The deck texture maps onto the platform rectangle the paint was made
-        // in, so the rounded outline carries it corner for corner.
-        const corners = state.world.texture.map(([s, t]) => new C.Cartesian2(s, t));
-        descriptions.push({id: prefix + 'deck', polygon: {shadows:C.ShadowMode?.RECEIVE_ONLY,hierarchy: val(() => new C.PolygonHierarchy(S().world.outline)), height: val(() => S().surface),
-          material: new C.ImageMaterialProperty({image: painted.canvas, ...tint}), textureCoordinates: new C.PolygonHierarchy(corners),
-          distanceDisplayCondition: within(this.detailDistance)}});
-      }
     }
     // The lamps: placed on the deck this vertiport actually came out at, in
     // one point collection rather than as entities, because a lit field is
@@ -763,7 +1049,121 @@ export class VertiportLayer {
       const lamps = lampsFor(record.layout);
       this.lights.set(id, record.layout,
         lamps.length ? localToWorld(C, record.layout.frame,
-          lamps.map(lamp => [...lamp.point, elevationOf(lamp.kind)]), state.surface) : []);
+          lamps.map(lamp => [...lamp.point, elevationOf(lamp.kind)]), state.surface) : [],
+        state.surface, id===PREVIEW_ID ? null : shellOf(record.layout)?.points);
+    }
+    descriptions.push(...this.stageDeck(id,record,state));
+    if (record.name) {
+      // Close up the painted name reads on the deck; further out a billboard takes over, then the marker.
+      descriptions.push({id: prefix + 'name', ...this.label(val(() => this.raise(S().world.origin, 1)), record.name, {size: 13, offsetY: -34, color: NAME_COLOR, near: NAME_BILLBOARD_FROM, alpha: fade})});
+      const far = new C.DistanceDisplayCondition(this.detailDistance, MARKER_FAR_METRES);
+      descriptions.push({id: prefix + 'marker', position: val(() => this.raise(S().world.origin, 2)), aerodtLabelSize: MARKER_LABEL_SIZE,
+        point: {pixelSize: 9, color: this.color(MARKER_COLOR, fade), outlineColor: this.color('#06121a', .9 * fade), outlineWidth: 2,
+          disableDepthTestDistance: 0, distanceDisplayCondition: far},
+        label: {text: record.name, font: this.labelFont(MARKER_LABEL_SIZE), fillColor: this.color('#e6fbff', fade), outlineColor: this.color('#06121a', .9 * fade),
+          outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: C.VerticalOrigin.BOTTOM, pixelOffset: new C.Cartesian2(0, -10),
+          disableDepthTestDistance: 0, distanceDisplayCondition: far}});
+    }
+    return descriptions;
+  }
+  // Cesium still allocates the texture of every polygon outside its
+  // distanceDisplayCondition. Heights and ground references, lamps and
+  // names stay in the map. The outer walls and close deck have different
+  // reach, so each is admitted and retired at its own distance.
+  // Use a margin for the bounding sphere and a wider one when leaving.
+  deckDistance(entry){
+    const scene=this.scene,eye=scene?.camera?.positionWC;
+    if(!eye||(this.C.SceneMode&&scene.mode!==this.C.SceneMode.SCENE3D))return 0;
+    const p=entry.state.world.origin;
+    return Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)-entry.radius;
+  }
+  stageDeck(id,record,state){
+    if(id===PREVIEW_ID||!this.removeDeckCheck)
+      return [...this.platformDrawings(id,record,state),...this.deckDrawings(id,record,state)];
+    const p=state.world.origin;
+    let radius=0;
+    for(const q of state.world.outline)radius=Math.max(radius,Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z));
+    const entry={state,record,radius,deck:null,structure:null};
+    this.deckDetails.set(id,entry);
+    const distance=this.deckDistance(entry);
+    const visible=[];
+    if(distance<=this.structureDistance+this.stagingMargin(this.structureDistance,2000))visible.push(...this.loadParts(id,entry,'structure'));
+    if(distance<=this.detailDistance+this.stagingMargin(this.detailDistance,1000))visible.push(...this.loadParts(id,entry,'deck'));
+    return visible;
+  }
+  loadParts(id,entry,group){
+    const parts=group==='structure'?this.platformDrawings(id,entry.record,entry.state):
+      this.deckDrawings(id,entry.record,entry.state);
+    entry[group]=new Set(parts.map(part=>part.id));
+    return parts;
+  }
+  // The lead in which parts are prepared before their range and the slack before they are let go. Where parts
+  // are kept only close by (leanStaging), both shrink with the range so the slack does not undo it.
+  stagingMargin(limit,metres){return this.leanStaging?Math.min(metres,limit*(metres>2000?.5:.25)):metres;}
+  stageParts(id,entry,group,distance,limit,lead,release,releaseOnly){
+    if(entry[group]){
+      if(distance<=limit+release)return false;
+      this.entities.suspendEvents?.();
+      try{
+        if(group==='structure')this.bases?.clear(id);
+        else this.facilityDetail?.clearPort(id);
+        const keep=[];
+        for(const e of this.owned.get(id))if(entry[group].has(e.id))this.entities.remove(e);else keep.push(e);
+        this.owned.set(id,keep);
+        entry[group]=null;
+        this.revision++;
+      }finally{this.entities.resumeEvents?.();}
+      return false;
+    }
+    if(releaseOnly||distance>limit+lead)return false;
+    this.entities.suspendEvents?.();
+    try{this.add(id,this.loadParts(id,entry,group),true);}
+    finally{this.entities.resumeEvents?.();}
+    this.scene.requestRender?.();
+    return true;
+  }
+  prepareDecks(){
+    if(!this.visible)return;
+    // A jump from the regional map into the cockpit crosses many LOD radii
+    // in one tick. Reserve the first upload for the actual site below us.
+    // Never queue old records or destinations across a camera move.
+    const frame=this.scene.frameState?.frameNumber;
+    if(Number.isFinite(frame)&&this.lastDeckFrame===frame)return;
+    const structureLimit=this.structureDistance,margin=(limit,metres)=>this.stagingMargin(limit,metres);
+    let nearest=null,metres=Infinity;
+    for(const [id,entry] of this.deckDetails){
+      if(!this.owned.has(id))continue;
+      const d=this.deckDistance(entry);
+      if(entry.structure)this.stageParts(id,entry,'structure',d,structureLimit,margin(structureLimit,2000),margin(structureLimit,6500),true);
+      if(entry.deck)this.stageParts(id,entry,'deck',d,this.detailDistance,margin(this.detailDistance,1000),margin(this.detailDistance,3500),true);
+      if(d<metres&&((!entry.structure&&d<=structureLimit+margin(structureLimit,2000))||
+                    (!entry.deck&&d<=this.detailDistance+margin(this.detailDistance,1000)))){
+        nearest=id;metres=d;
+      }
+    }
+    if(nearest===null)return;
+    this.lastDeckFrame=frame;
+    const entry=this.deckDetails.get(nearest);
+    if(!entry.structure)this.stageParts(nearest,entry,'structure',metres,structureLimit,margin(structureLimit,2000),margin(structureLimit,6500),false);
+    if(!entry.deck)this.stageParts(nearest,entry,'deck',metres,this.detailDistance,margin(this.detailDistance,1000),margin(this.detailDistance,3500),false);
+  }
+  // These entities stop at the detail distance or earlier. Ground, deck
+  // reference, base, marker, lights and terminal have independent lifetimes.
+  deckDrawings(id,record,state){
+    const C=this.C,descriptions=[],prefix=`vertiport:${id}:`;
+    const fade=this.dimmed.has(id)?DIM_ALPHA:1;
+    const tint=fade<1?{color:this.color('#ffffff',fade),transparent:true}:{};
+    const within=far=>new C.DistanceDisplayCondition(0,far);
+    if(state.world.outline.length>=3){
+      const painted = this.painting(record);
+      if (painted) {
+        // The deck texture maps onto the platform rectangle the paint was made
+        // in, so the rounded outline carries it corner for corner.
+        const corners = state.world.texture.map(([s, t]) => new C.Cartesian2(s, t));
+        descriptions.push({id: prefix + 'deck', polygon: {shadows:C.ShadowMode?.RECEIVE_ONLY,hierarchy: new C.PolygonHierarchy(state.world.outline), height: state.surface,
+          material: this.picture(painted.canvas, tint, state.world.origin), textureCoordinates: new C.PolygonHierarchy(corners),
+          distanceDisplayCondition: within(this.detailDistance)}});
+      }
     }
     const boxes = chargerBoxes(record.layout, 0.02);
     if (boxes) {
@@ -773,9 +1173,13 @@ export class VertiportLayer {
       const positions = localToWorld(C, record.layout.frame, boxes.centres, state.top + boxes.lift);
       record.layout.chargers.forEach((charger, index) => {
         const position = positions[index];
-        descriptions.push({id: `${prefix}charger:${charger.id}`, position,
-          orientation: C.Transforms.headingPitchRollQuaternion(position, new C.HeadingPitchRoll(heading, 0, 0)),
-          model: facilityGraphic(C,'charger',[boxes.side,boxes.side,boxes.height],fade,Math.min(this.detailDistance,3000))});
+        const orientation=C.Transforms.headingPitchRollQuaternion(position,new C.HeadingPitchRoll(heading,0,0));
+        const size=[boxes.side,boxes.side,boxes.height];
+        descriptions.push({id:`${prefix}charger:${charger.id}`,position,orientation,
+          box:{dimensions:new C.Cartesian3(boxes.side*.84,boxes.side*.84,boxes.height*.9),
+            material:this.color('#8aa9b1',.82*fade),outline:true,outlineColor:this.color('#344c56',fade),
+            distanceDisplayCondition:within(Math.min(this.detailDistance,3000))},
+          aerodtFacility:{kind:'charger',size,fade}});
       });
     }
     // The people side: edge protection right round the deck, and the shelter
@@ -803,36 +1207,51 @@ export class VertiportLayer {
       }
       for (const point of furniture.boarding) {
         const [position] = localToWorld(C, record.layout.frame, [point.centre], state.top + point.height / 2 + 0.02);
-        descriptions.push({id: `${prefix}boarding:${point.id}`, position,
-          orientation: C.Transforms.headingPitchRollQuaternion(position, new C.HeadingPitchRoll(heading, 0, 0)),
-          model: facilityGraphic(C,'boarding',[point.size[0],point.size[1],point.height],fade,Math.min(this.detailDistance,3000))});
+        // A lounge's long side lies along its own bearing (east is a bearing of 90); a bare core turns with the deck.
+        const turn=point.kind==='lounge'?C.Math.toRadians(point.bearing-90):heading;
+        const orientation=C.Transforms.headingPitchRollQuaternion(position,new C.HeadingPitchRoll(turn,0,0));
+        descriptions.push({id:`${prefix}boarding:${point.id}`,position,orientation,
+          box:{dimensions:new C.Cartesian3(point.size[0]*.95,point.size[1]*.95,point.height*.78),
+            material:this.color('#a9b9b2',.58*fade),outline:true,outlineColor:this.color('#567171',fade),
+            distanceDisplayCondition:within(Math.min(this.detailDistance,3000))},
+          aerodtFacility:{kind:point.kind==='lounge'?'lounge':'boarding',size:[point.size[0],point.size[1],point.height],fade}});
       }
-    }
-    if (record.name) {
-      // Close up the painted name reads on the deck; further out a billboard takes over, then the marker.
-      descriptions.push({id: prefix + 'name', ...this.label(val(() => this.raise(S().world.origin, 1)), record.name, {size: 13, offsetY: -34, color: NAME_COLOR, near: NAME_BILLBOARD_FROM, alpha: fade})});
-      const far = new C.DistanceDisplayCondition(this.detailDistance, MARKER_FAR_METRES);
-      descriptions.push({id: prefix + 'marker', position: val(() => this.raise(S().world.origin, 2)), aerodtLabelSize: MARKER_LABEL_SIZE,
-        point: {pixelSize: 9, color: this.color(MARKER_COLOR, fade), outlineColor: this.color('#06121a', .9 * fade), outlineWidth: 2,
-          disableDepthTestDistance: 0, distanceDisplayCondition: far},
-        label: {text: record.name, font: this.labelFont(MARKER_LABEL_SIZE), fillColor: this.color('#e6fbff', fade), outlineColor: this.color('#06121a', .9 * fade),
-          outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: C.VerticalOrigin.BOTTOM, pixelOffset: new C.Cartesian2(0, -10),
-          disableDepthTestDistance: 0, distanceDisplayCondition: far}});
     }
     return descriptions;
   }
-  add(id, descriptions) {
+  add(id, descriptions, append=false) {
     // `revision` counts every change to what is drawn (see RouteLayer.add).
     this.revision = (this.revision ?? 0) + 1;
+    const facilities=[];
     const created = descriptions.map(description => {
-      const entity = this.entities.add(description);
+      const {aerodtFacility,...drawing}=description;
+      // A common nameplate across measured, pending and moving sites. Keep
+      // the dark border on the pin itself, clear of bright satellite imagery.
+      if (drawing.label && /:(marker|name)$/.test(drawing.id)) {
+        const C = this.C;
+        Object.assign(drawing.label, {
+          showBackground: true, backgroundColor: this.color('#081d2b', .82),
+          backgroundPadding: new C.Cartesian2(6, 3),
+          style: C.LabelStyle.FILL ?? C.LabelStyle.FILL_AND_OUTLINE
+        });
+      }
+      const entity = this.entities.add(drawing);
       entity.show = this.visible;
       if(entity.label)entity.label.show=this.labelsVisible!==false;
+      if(aerodtFacility)facilities.push({id:entity.id,kind:aerodtFacility.kind,position:drawing.position,
+        orientation:drawing.orientation,size:aerodtFacility.size,fade:aerodtFacility.fade,fallback:entity});
       return entity;
     });
-    this.owned.set(id, created);
+    if(append)this.owned.get(id).push(...created);
+    else{
+      this.owned.set(id, created);
+      this.annotations.set(id,created.filter(entity=>entity.label||entity.point));
+    }
+    // Appending just the walls must not evict an installed deck.
+    if(!append||facilities.length)this.facilityDetail?.setPort(id,facilities);
     // A vertiport rebuilt while the pointer is on it keeps its bright edge.
-    if (this.hovered === id) this.applyHighlight(id);
+    if (this.hovered === id || this.selected === id || this.scopeMarkers?.has(id) || this.flightEndpoints || (id === PREVIEW_ID && this.selected)) this.applyHighlight(id);
+    if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   rebuild(id, record, ground) {
     // Batch each phase separately: Cesium's EntityCollection cancels a removal
@@ -863,10 +1282,10 @@ export class VertiportLayer {
     this.clearFollow();
     const painted = this.painting(record);
     const shell = shellOf(layout);
-    const facade = this.facade(Number(layout.platform?.height_m) || 0);
     this.following = layout;
-    this.followPreview = painted && shell && facade && this.scene?.primitives
-      ? new FollowPreview(this.C, this.scene, layout, shell, painted, facade, this.cabinets(), this.visible) : null;
+    this.followPreview = painted && shell && this.scene?.primitives
+      ? new FollowPreview(this.C, this.scene, layout, shell, painted,
+        elevationAtlas(this.facade(layout, shell).elevations, this.createCanvas), this.cabinets(), this.visible) : null;
     this.add(PREVIEW_ID, this.followLabels(PREVIEW_ID, record));
     this.moveFollow(pose);
     // A following preview is measured too, so the panel can show the ground
@@ -927,6 +1346,7 @@ export class VertiportLayer {
       if (id === PREVIEW_ID) this.clearFollow();
       this.loadingMarkers.delete(id);
       this.grounds.set(id, ground);
+      this.built.set(id, record); this.groundKeys.set(id, key);
       this.rebuild(id, record, ground);
       const thickness = Math.max(0, Number(record.layout.platform?.height_m) || 0);
       this.onPlaced(id, {reference: ground.reference, top: ground.top + thickness, min: ground.min, max: ground.max, mean: ground.mean});
@@ -936,10 +1356,26 @@ export class VertiportLayer {
       this.loadingMarkers.add(id);
       this.add(id, this.pendingMarker(id, record));
     }
-    const ground = await this.resolveGround(record.layout);
+    const measured = await this.resolveGround(record.layout);
     if (this.versions.get(id) !== version || this.records.get(id) !== record) return;
-    if (!ground.uncertain) this.groundCache.set(key, ground);
-    if (!cached || cached.top !== ground.top || cached.bottom !== ground.bottom) settle(ground);
+    if (!measured.uncertain) this.groundCache.set(key, measured);
+    // A measurement that failed does not unseat one that succeeded at this
+    // very place: the deck stays where it was measured to be.
+    const standing = this.grounds.get(id);
+    const held = measured.uncertain && standing && !standing.uncertain && this.groundKeys.get(id) === key;
+    const ground = held ? standing : measured;
+    // Ground that could not be measured is asked for again; ground that was is
+    // the end of it. A preview is not asked again: it is measured afresh
+    // wherever it is put down. Nor is a deck whose measurement is remembered.
+    if (measured.uncertain && !cached && id !== PREVIEW_ID) {
+      this.remeasure.set(id, {attempts: (this.remeasure.get(id)?.attempts ?? 0) + 1, due: null, running: false});
+    } else this.remeasure.delete(id);
+    // An answer that says what the building already stands on changes nothing
+    // on the map: a guess asked about again every half minute is not rebuilt
+    // every half minute.
+    const same = standing && this.built.get(id) === record && this.owned.has(id) && standing.top === ground.top
+      && standing.bottom === ground.bottom && Boolean(standing.uncertain) === Boolean(ground.uncertain);
+    if (!same && (!cached || cached.top !== ground.top || cached.bottom !== ground.bottom)) settle(ground);
   }
   // The deck height of a placed vertiport, for whatever stands on it; null until placed.
   contactDecks() {
@@ -1009,6 +1445,12 @@ export class VertiportLayer {
     // merely to retrieve one scalar height.
     return record && ground ? ground.top+Math.max(0,Number(record.layout.platform?.height_m)||0) : null;
   }
+  // Only a change to this deck can invalidate a selected aircraft's converted
+  // track. A new placement changes the version; a later terrain sample changes
+  // the top without starting another placement.
+  surfaceVersion(id) {
+    return `${this.versions.get(id) ?? 0}:${this.deckTop(id) ?? 'unplaced'}`;
+  }
   // Where the cabinet a charging connection names stands, for the cable that
   // leaves it: its centre, the height of its cable track (mid-height, in the
   // displayed deck's frame), its footprint side and the heading it is turned
@@ -1032,7 +1474,7 @@ export class VertiportLayer {
   surfaceOffset(reference,position) {
     if(!reference)return 0;
     return deckSurfaceOffset(this.records.get(reference.vertiport_id)?.layout,
-      this.deckTop(reference.vertiport_id),reference.altitude_m,position);
+      this.deckTop(reference.vertiport_id),reference.altitude_m,position,reference.replay_radius_m);
   }
   // The map shows exactly the saved list; anything not in it is removed.
   show(records) {
@@ -1065,10 +1507,16 @@ export class VertiportLayer {
     if (!layout) {this.remove(PREVIEW_ID); return Promise.resolve();}
     return this.place(PREVIEW_ID, {id: PREVIEW_ID, name, layout});
   }
-  setLabelsVisible(value) {this.labelsVisible=Boolean(value);for(const entities of this.owned.values())for(const entity of entities)if(entity.label)entity.label.show=this.labelsVisible;}
+  setLabelsVisible(value) {
+    this.labelsVisible = Boolean(value);
+    for (const [id,entities] of this.owned) for (const entity of entities) {
+      if (entity.label) entity.label.show = entity.id?.endsWith?.(':marker') ? this.markerNameVisible(id) : this.labelsVisible;
+    }
+  }
   setVisible(visible) {
     this.visible = Boolean(visible);
     for (const entities of this.owned.values()) for (const entity of entities) entity.show = this.visible;
+    this.facilityDetail?.setVisible(this.visible);
     this.followPreview?.setVisible(this.visible);
     this.lights?.setVisible(this.visible);
     this.bases?.setVisible(this.visible);
@@ -1077,13 +1525,22 @@ export class VertiportLayer {
     if (!this.visible) this.terminalPeople?.hide();
   }
   // The lamps burn brighter and dimmer as the seconds pass; the beacon flashes.
-  tickLights(seconds) {
+  tickLights(seconds, atmosphere) {
     // The bases are walked on the same beat: which of them the camera is near
     // enough to is a distance each, for at most a couple of dozen buildings.
+    this.sunLit = sunLit(this.C, this.scene);
+    this.remeasureGrounds(seconds);
     this.bases?.tick();
+    this.followPreview?.bases?.tick();
+    this.pilotDetail?.setLit(this.sunLit);
     this.pilotDetail?.tick();
-    return Boolean(this.lights?.tick(seconds));
+    return Boolean(this.lights?.tick(seconds, atmosphere));
   }
+  tickFacilityDetail(now,frame) {
+    if(!this.facilityDetail)return;
+    this.facilityDetail.tick({cameraPosition:this.scene?.camera?.positionWC,now,frame});
+  }
+  noteFacilityLens(position,now) {this.facilityDetail?.noteLens(position,now);}
   setLightsEnabled(enabled) {return Boolean(this.lights?.setEnabled(enabled));}
   // Terrain came or went: every platform needs its ground height again.
   refresh() {
@@ -1093,18 +1550,23 @@ export class VertiportLayer {
   remove(id, {keepRecord = false} = {}) {
     if (this.owned.has(id)) this.revision = (this.revision ?? 0) + 1;
     for (const entity of this.owned.get(id) ?? []) this.entities.remove(entity);
+    this.deckDetails.delete(id);
     this.owned.delete(id);
+    this.annotations.delete(id);
+    if(!keepRecord)this.facilityDetail?.clearPort(id);
     this.lights?.clear(id);
     this.bases?.clear(id);
     this.pilotDetail?.clear(id);
     this.terminals?.clear(id);
     if (!keepRecord) {
       if (this.hovered === id) this.hovered = null;
-      this.records.delete(id); this.grounds.delete(id); this.versions.set(id, (this.versions.get(id) ?? 0) + 1);
+      if (this.selected === id) this.setSelected(null);
+      this.records.delete(id); this.grounds.delete(id); this.remeasure.delete(id); this.built.delete(id); this.groundKeys.delete(id); this.versions.set(id, (this.versions.get(id) ?? 0) + 1);
       this.recordSignatures.delete(id); this.placements.delete(id); this.loadingMarkers.delete(id);
       if (id === PREVIEW_ID) this.clearFollow();
     }
+    if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   clear() {for (const id of [...new Set([...this.owned.keys(), ...this.records.keys()])]) this.remove(id);}
-  destroy() {this.clear(); this.lights?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
+  destroy() {this.removeDeckCheck?.();this.removeDeckCheck=null;this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
 }

@@ -1,0 +1,342 @@
+.reality-stage, .reality-map { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.flight-recenter { position:absolute; top:12px; right:12px; z-index:2; padding:6px 10px; border:1px solid #adc4c4; border-radius:5px; background:#f8fbfaf2; color:#224143; font-family:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+/* The flight and the reality view stand inside the studio frame: the sidebar and the bar stay, and one scene fills
+   what is under the bar (the map, or the flight picture and the map side by side). What is set and what is read
+   stand in the frame's floating windows, as in DroneSim (shell/scene_panels.js, DESIGN.md "장면과 떠 있는 창"). */
+.block-comparison {
+  position:absolute; inset:0; z-index:1; width:auto; height:auto; max-width:none; max-height:none; margin:0; border:0; padding:0;
+  overflow:hidden; background:var(--adt-color-bg); color:var(--adt-color-text-1); font:var(--adt-text-body)/var(--adt-leading) var(--adt-font);
+  --adt-dock-left:clamp(248px,21%,288px);
+}
+.block-comparison:not([open]) { display:none; }
+.block-comparison,.block-comparison * { box-sizing:border-box; }
+/* Over a flight scene the windows follow the theme: light glass by day, the flight display's own surfaces by night. */
+:root:not([data-theme="light"]) .block-comparison {
+  --adt-color-surface-overlay:var(--adt-flight-surface); --adt-color-surface-float:var(--adt-flight-surface);
+  --adt-color-surface-overlay-solid:var(--adt-flight-surface-strong); --adt-color-surface-raised:var(--adt-flight-raised);
+  --adt-color-surface-raised-hover:var(--adt-flight-raised-hover); --adt-color-surface-pressed:var(--adt-flight-pressed);
+  --adt-color-border:var(--adt-flight-border); --adt-color-border-strong:var(--adt-flight-border-strong);
+  --adt-color-text-1:var(--adt-flight-text-1); --adt-color-text-2:var(--adt-flight-text-2); --adt-color-text-3:var(--adt-flight-text-3);
+  --adt-color-accent:var(--adt-flight-accent); --adt-color-accent-hover:var(--adt-flight-accent-hover);
+}
+.block-panes { position:absolute; inset:0; isolation:isolate; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); background:var(--adt-color-border-strong); }
+/* The map keeps tools of its own at its top left, so it stands beside the left windows, not under them. */
+.block-comparison:has(.adt-dock--left>.adt-float:not([hidden],[data-unused])) .block-panes { inset-inline-start:calc(var(--adt-dock-left) + 24px); }
+.block-comparison[data-layout=split][data-presenting] .block-panes { grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; }
+.block-external,.block-receiver { position:relative; min-height:0; min-width:0; overflow:hidden; }
+.block-external { background:var(--adt-flight-ground); }
+.block-receiver { display:grid; place-items:center; background:var(--adt-color-bg); color:var(--adt-color-text-2); }
+.block-receiver iframe { display:block; width:100%; height:100%; border:0; }
+.block-receiver:has([data-wait]) { display:none; }
+.block-comparison:not([data-presenting]) .block-receiver:has(iframe) { position:absolute; inset:0; visibility:hidden; pointer-events:none; }
+.block-panes > [data-observation-delay]:not([hidden]) {
+  position:absolute; z-index:2; grid-area:1 / 1; justify-self:center; inset-block-start:calc(var(--adt-pill-height) + var(--adt-space-4));
+  max-width:calc(100% - var(--adt-space-4)); padding:var(--adt-space-1) var(--adt-space-2); pointer-events:none;
+  border:1px solid var(--adt-color-border-strong); border-inline-start:3px solid var(--adt-color-status-caution);
+  border-radius:var(--adt-radius-control); background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1);
+  box-shadow:var(--adt-shadow-raised); font-size:var(--adt-text-small); font-weight:var(--adt-weight-semibold);
+}
+.block-comparison[data-layout=split][data-presenting] [data-observation-delay]:not([hidden]) { grid-area:1 / 2; }
+/* The flight window: what the flight is set to, the keys while it is flown by hand, its run, and how it is going. */
+.block-comparison .adt-float[data-panel=flight] { flex:none; }
+/* A long word of how the flight stands (a camera notice) gives way in the head, never the window's short name. */
+.block-comparison .adt-float__title { flex-shrink:0; }
+.block-flight { display:grid; gap:var(--adt-space-3); }
+.block-settings { display:grid; gap:var(--adt-space-2); }
+.block-settings label { display:grid; grid-template-columns:minmax(3.6rem,1fr) minmax(0,2.2fr); align-items:center; gap:var(--adt-space-2); color:var(--adt-color-text-2); }
+.block-settings label[hidden],.block-controls [hidden] { display:none; }
+.block-settings label:is(.block-record,.block-gps-denied) { display:inline-flex; justify-self:start; color:var(--adt-color-text-1); }
+.block-diagnostics div.block-visual-fix[hidden] { display:none; }
+.block-settings select { min-width:0; width:100%; }
+/* While the flight is flown the settings cannot change: they read as values, a short line each, and the flight
+   picture window under them keeps its room on a short screen. */
+.block-settings select:disabled { appearance:none; height:auto; padding:0; border-color:transparent; background:transparent; opacity:1; color:var(--adt-color-text-1); }
+:is(#studio-shell,.mw-root,#home,.ww-shell) .block-settings select:disabled:not([multiple]):not([size]) { padding-right:0!important; background-image:none!important; }
+.block-settings :focus-visible { outline:2px solid var(--adt-color-focus); outline-offset:-2px; }
+.block-keys { display:none; margin:0; padding:0; list-style:none; grid-template-columns:repeat(2,max-content); justify-content:space-between; gap:var(--adt-space-2) var(--adt-space-3); white-space:nowrap; }
+.block-comparison[data-pilot=manual] .block-keys { display:grid; }
+/* The space bar lifts off and sets down only away from the campus, where the pilot starts on the ground. */
+.block-comparison:not([data-kind=solo]) .block-keys [data-lift] { display:none; }
+.block-keys li { display:flex; align-items:center; gap:var(--adt-space-1); color:var(--adt-color-text-2); font-size:var(--adt-text-small); }
+.block-keys kbd {
+  display:inline-grid; place-items:center; min-width:22px; height:22px; padding:0 5px; border:1px solid var(--adt-color-border-strong);
+  border-radius:var(--adt-radius-control); background:var(--adt-color-surface-raised); color:var(--adt-color-text-1); font:inherit; font-size:var(--adt-text-meta); font-weight:var(--adt-weight-semibold);
+}
+.block-keys kbd[data-held] { border-color:transparent; background:var(--adt-color-accent); color:var(--adt-color-on-accent,#fff); }
+.block-keys span { margin-inline-start:var(--adt-space-1); }
+.block-controls { display:flex; gap:var(--adt-space-2); }
+.block-controls [data-run] { flex:1; min-width:0; }
+.block-controls [data-run] svg { width:16px; height:16px; }
+.block-diagnostics { display:grid; gap:var(--adt-space-1); margin:0; padding-top:var(--adt-space-2); border-top:1px solid var(--adt-color-border); }
+/* A value too long to stand beside its name (the three rates of the camera link) takes the next line whole. */
+.block-diagnostics div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:0 var(--adt-space-3); }
+.block-diagnostics div:has(dd:empty) { display:none; }
+.block-diagnostics dt { color:var(--adt-color-text-2); white-space:nowrap; }
+.block-diagnostics dd { margin:0; margin-inline-start:auto; text-align:end; white-space:nowrap; font-variant-numeric:tabular-nums; }
+/* A line of several rates (카메라 수신) starts beside its name and breaks between the rates. */
+.block-diagnostics dd:has(> span) { flex:1 1 0; min-width:0; white-space:normal; }
+.block-diagnostics dd > span { white-space:nowrap; }
+.block-comparison[data-connecting] [data-phase] { color:var(--adt-color-text-2); }
+.block-comparison[data-connection-error] [data-phase] { color:var(--adt-color-status-caution); }
+/* The flight picture as a window while the map fills the scene. A camera picture stays dark in either theme. */
+/* Short of room under the flight window, the picture gets lower rather than running off the screen. */
+.block-comparison .adt-float[data-panel=picture] { flex:0 1 auto; min-height:120px; }
+.block-comparison .adt-float[data-panel=picture]>.adt-float__body { display:flex; flex-direction:column; overflow:hidden; }
+.block-comparison .adt-float[data-unused] { display:none; }
+.block-picture { flex:0 1 auto; min-height:0; aspect-ratio:16 / 10; background:var(--adt-flight-ground); border-radius:0 0 var(--adt-radius-panel) var(--adt-radius-panel); overflow:hidden; }
+.block-picture .block-external { width:100%; height:100%; }
+/* The readings: a strip at the bottom of the scene, as DroneSim's. */
+.block-comparison .adt-float[data-panel=readings] { width:max-content; max-width:100%; }
+.block-comparison .adt-float[data-panel=readings]>.adt-float__head { display:none; }
+.block-comparison .adt-float[data-panel=readings]>.adt-float__body { padding:var(--adt-space-2) var(--adt-space-1); overflow:hidden; }
+.block-readout { display:flex; align-items:stretch; }
+.block-readings { display:flex; align-items:stretch; margin:0; white-space:nowrap; }
+.block-readings>div,.block-timeline { padding:0 var(--adt-space-3); }
+.block-readings>div+div,.block-timeline { border-inline-start:1px solid var(--adt-color-border); }
+.block-readings dt,.block-timeline>div>span { display:block; color:var(--adt-color-text-3); font-size:var(--adt-text-meta); line-height:1.4; }
+.block-readings dd { margin:0; display:flex; align-items:baseline; gap:3px; }
+.block-readings dd b { min-width:2.2ch; font-size:var(--adt-text-page); font-weight:var(--adt-weight-semibold); line-height:1.25; font-variant-numeric:tabular-nums; }
+.block-readings dd span { color:var(--adt-color-text-3); font-size:var(--adt-text-meta); }
+.block-timeline { min-width:8.5rem; }
+.block-timeline>div { display:flex; justify-content:space-between; align-items:baseline; gap:var(--adt-space-3); }
+.block-timeline time { font-size:var(--adt-text-page); font-weight:var(--adt-weight-semibold); line-height:1.25; font-variant-numeric:tabular-nums; }
+.block-readout progress { display:block; width:100%; height:3px; margin-top:var(--adt-space-1); overflow:hidden; border:0; border-radius:var(--adt-radius-pill); background:var(--adt-color-border); appearance:none; }
+.block-readout progress::-webkit-progress-bar { background:var(--adt-color-border); }
+.block-readout progress::-webkit-progress-value { background:var(--adt-color-accent); }
+.block-readout progress::-moz-progress-bar { background:var(--adt-color-accent); }
+/* Flown by hand there is no course to be along. */
+.block-comparison[data-pilot=manual] .block-readout progress { visibility:hidden; }
+/* Phones (2026-12-16 user request "모바일 버전 화면에도"). Held upright the windows are one sheet along the bottom
+   (design_system/studio.css) and the scene is framed into what the sheet leaves above it; side by side, the two
+   pictures stand one over the other. On a phone on its side the left windows end above the credit line. In both
+   the flight window's settings scroll while its run and how the flight goes stay in sight. */
+@media (max-width:640px) {
+  .block-comparison[open] { display:flex; flex-direction:column; }
+  .block-comparison .block-panes,
+  .block-comparison:has(.adt-dock--left>.adt-float:not([hidden],[data-unused])) .block-panes { position:relative; inset:auto; flex:1 1 0; min-height:0; }
+  .block-comparison[data-layout=split][data-presenting] .block-panes { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(2,minmax(0,1fr)); }
+  .block-comparison > .adt-docks { position:relative; inset:auto; flex:0 1 auto; margin:8px 8px calc(8px + var(--app-credit-room,0px)); }
+  .block-comparison > .adt-docks > .adt-dock--bottom { flex-shrink:0; }
+  .block-comparison .adt-float[data-panel=flight] { flex:0 1 auto; }
+}
+@media (max-height:500px) and (pointer:coarse) {
+  .block-comparison > .adt-docks > .adt-dock--left { bottom:var(--app-credit-room,0px); }
+}
+@media (max-width:640px), (max-height:500px) and (pointer:coarse) {
+  .block-comparison .adt-float[data-panel=flight] > .adt-float__body { display:flex; flex-direction:column; overflow:hidden; }
+  .block-comparison .block-flight { display:flex; flex-direction:column; min-height:0; }
+  .block-comparison .block-flight > * { flex:none; }
+  .block-comparison .block-flight > .block-settings { flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+}
+.reality-stage { background: var(--adt-flight-ground); outline: 0; }
+/* A page that goes with the flight (a recording, the sample, the site photographs, the training results) takes the
+   scene's place inside the frame when its view is chosen in the bar (studio.js `show`). */
+.reality-sheet { position:absolute; inset:0; z-index:2; background:var(--adt-color-bg); }
+.reality-sheet iframe { display:block; width:100%; height:100%; border:0; }
+/* A phone keeps its credit line at the bottom left (app_sidebar.css, --app-credit-room): the page ends above it. */
+.reality-sheet iframe { height:calc(100% - var(--app-credit-room,0px)); }
+.reality-sheet[data-loading] iframe { visibility:hidden; }
+/* Inside the frame a page drops its own title and its links to the other pages: the bar names the page and its
+   views lead to them. The receiver keeps its bar only while it says how the recording of the flight goes. */
+body[data-embedded] :is(#last-recording,#replay-link,#open-field-photos,a[href="./urban_report.html"],.street-live-link) { display:none; }
+/* Their credits go to the sidebar's 출처 inside the frame (companion_credits.js). */
+body[data-embedded] :is(#campus-imagery-credit,.street-credit,.field-photo-page main > footer) { display:none; }
+.field-photo-page[data-embedded] > header,
+.reality-receiver[data-embedded] .reality-receiver-bar:not(:has(#record-feedback:not(:empty))),
+.reality-receiver[data-embedded] main.urban-report > p:first-child { display:none; }
+/* The place select names the site the photographs show: no title over it inside the frame. */
+.field-photo-page[data-embedded] .field-photo-heading > div:first-child { display:none; }
+.field-photo-page[data-embedded] .field-photo-heading { justify-content:flex-start; }
+.reality-receiver[data-embedded] .reality-receiver-bar { min-height:0; padding-block:var(--adt-space-2); background:none; border-bottom:0; }
+.reality-receiver[data-embedded] .reality-receiver-bar :is(img,h1) { display:none; }
+/* Beside a flight away from the campus (block_comparison.js) it shows the cameras: the map of the campus is not
+   one of its tabs there, and its last row can be scrolled clear of the flight's readings. */
+.reality-receiver[data-embedded=cameras] #tab-street { display:none; }
+.reality-receiver[data-embedded=cameras] main { padding-bottom:96px; }
+/* Recorded footage with nothing recorded: one line in the middle of the page, no player, tabs or camera tiles. */
+body[data-no-recordings] :is(#camera-playback,.reality-tabs,[role=tabpanel],.reality-readouts) { display:none; }
+.recording-empty { min-height:calc(100dvh - 160px); display:grid; place-content:center; justify-items:center; gap:12px; }
+.recording-empty .adt-empty { padding:0; font-size:var(--adt-text-body); }
+.field-photo-page { margin: 0; background: var(--adt-color-bg); color: var(--adt-color-text-1); font-family: var(--adt-font); }
+.field-photo-page [hidden] { display: none !important; }
+.field-photo-page > header { border-bottom: 1px solid var(--adt-color-border, #79878b55); padding: .65rem clamp(.8rem, 4vw, 4rem); }
+.field-photo-page header a { display: inline-flex; align-items: center; gap: .65rem; }
+.field-photo-page a { color: inherit; text-underline-offset: .19em; }
+.field-photo-page header a { text-decoration: none; font-weight: 650; }
+.field-photo-page main { max-width: 1520px; margin: auto; padding: 1.25rem clamp(.8rem, 4vw, 4rem) 1rem; }
+.field-photo-heading, .field-photo-page figcaption, #site-divider { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.field-photo-heading { justify-content: space-between; }
+.field-photo-heading h1 { margin: 0; font-size: clamp(1.35rem, 2.1vw, 2rem); letter-spacing: -.045em; }
+.field-photo-heading p { margin: .25rem 0 0; font-size: .87rem; color: var(--adt-color-text-2); }
+.field-photo-heading label { font-size: .88rem; display: flex; align-items: center; gap: .55rem; }
+.field-photo-modes { margin: 1rem 0 .65rem; }
+.field-photo-page figure { margin: 0; }
+.field-photo-stage { position: relative; width: min(100%, calc(var(--ratio) * max(52vh, 100dvh - 230px))); aspect-ratio: var(--ratio); overflow: hidden; margin-inline: auto; background: linear-gradient(#687c88,#d1d5d2); }
+.field-photo-stage img, .field-photo-stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.field-photo-stage canvas { touch-action: none; }
+.field-photo-stage[data-mode=compare] canvas { clip-path: inset(0 0 0 var(--split)); pointer-events: none; }
+.field-photo-stage[data-mode=compare] { touch-action: pan-y; cursor: ew-resize; user-select: none; }
+.field-photo-rule::after { content: '↔'; position: absolute; top: 50%; left: 0; transform: translate(-50%,-50%); background: #fff; color: #20313a; border-radius: 50%; width: 1.65rem; line-height: 1.65rem; text-align: center; box-shadow: 0 1px 5px #0006; }
+.field-photo-stage:not([data-ready=true]) :is(.model,.field-photo-rule), .field-photo-all .field-photo-rule, .field-model-all .field-photo-rule { visibility: hidden; }
+.field-photo-rule { position: absolute; left: var(--split); top: 0; bottom: 0; border-left: 2px solid white; box-shadow: -1px 0 2px #0008; pointer-events: none; }
+.field-photo-label { position: absolute; top: .6rem; border-radius: 4px; background: #121d22d9; color: white; padding: .28rem .55rem; font-size: .78rem; pointer-events: none; }
+.field-photo-label.original { left: .6rem; }
+.field-photo-label.model { right: .6rem; }
+.field-photo-stage[data-mode=orbit] :is(img,.field-photo-rule,.original), .field-photo-all .model, .field-model-all .original { display: none; }
+.field-photo-page figcaption { justify-content: space-between; margin: .65rem 0; font-size: .88rem; min-height: 1.5rem; }
+#site-split { width: clamp(120px, 23vw, 320px); cursor: ew-resize; }
+.field-photo-page footer { color: var(--adt-color-text-2); font-size: .78rem; line-height: 1.65; }
+@media(max-width: 520px){.field-photo-page main {padding-top: .8rem;} .field-photo-heading label {font-size: .78rem;} }
+.reality-sensor { position: absolute; top: 0; right: 100%; pointer-events: none; }
+.reality-note:empty { display:none; }
+#studio-shell[data-mode="drone_reality_view"] [hidden] { display: none; }
+.reality-receiver {
+  margin: 0; background: var(--adt-color-bg); color: var(--adt-color-text-1);
+  font: 14px/1.45 Pretendard, Inter, "Segoe UI", sans-serif;
+}
+.reality-receiver *, .reality-receiver *::before { box-sizing: border-box; }
+.reality-receiver-bar {
+  min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px clamp(14px, 3vw, 36px);
+  background: var(--adt-color-frame); border-bottom: 1px solid var(--adt-color-border);
+}
+.reality-receiver h1 { margin: 0; font-size: var(--adt-text-page); font-weight: 650; }
+.reality-receiver #connection {
+  margin-inline-start: auto; display: inline-flex; align-items: center; gap: 7px;
+  color: var(--adt-color-text-2); font-size: var(--adt-text-small);
+}
+.reality-receiver #connection::before { content: ""; width: 8px; height: 8px; background: currentColor; border-radius: 50%; }
+.reality-receiver #connection[data-state="live"] { color: var(--adt-color-status-ok); }
+.reality-receiver #connection:is([data-state="error"], [data-state="stale"], [data-state="disconnected"]) { color: var(--adt-color-status-caution); }
+.reality-receiver main { max-width: 1340px; margin: 0 auto; padding: 12px clamp(12px, 3vw, 36px) 20px; }
+.reality-receiver [hidden] { display: none !important; }
+.camera-playback-controls, #camera-playback label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#replay-time { accent-color: var(--adt-color-accent); }
+.reality-receiver-bar { flex-wrap: wrap; }
+#record-feedback { color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
+#record-feedback:empty { display: none; }
+#last-recording, #replay-link { color: var(--adt-color-accent); }
+#camera-playback { display: grid; gap: 8px; margin-bottom: 14px; }
+#camera-playback select { max-width: 100%; }
+#replay-time { flex: 1 1 150px; min-width: 100px; }
+#replay-readout { color: var(--adt-color-text-2); font-variant-numeric: tabular-nums; }
+:where(.reality-receiver) :where(button) { cursor: pointer; font: inherit; color: inherit; }
+.reality-receiver :focus-visible { outline: 2px solid var(--adt-color-accent); outline-offset: 2px; }
+.reality-tabs { margin: 0 0 12px; }
+#camera-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#camera-grid figure[hidden] { display:none; }
+#camera-grid.six-cameras [data-camera=front],#camera-grid.six-cameras [data-camera=rear] {order:-2;}
+#camera-grid.six-cameras [data-camera=left],#camera-grid.six-cameras [data-camera=right] {order:-1;}
+@media(min-width:760px){#camera-grid.six-cameras {grid-template-columns:repeat(3,minmax(0,1fr));}}
+#camera-grid figure {
+  margin: 0; overflow: hidden; border: 1px solid var(--adt-color-border);
+  border-radius: var(--adt-radius-panel); background: var(--adt-color-frame);
+}
+#camera-grid figcaption { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 12px; }
+#camera-grid figcaption > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+#camera-grid figcaption button { background: transparent; border: 0; color: var(--adt-color-accent); font-size: var(--adt-text-small); }
+#camera-grid figcaption button:disabled { color: var(--adt-color-text-3); }
+#camera-grid figcaption span { color: var(--adt-color-text-3); font: var(--adt-text-meta)/1.4 Consolas, monospace; letter-spacing: .08em; }
+.reality-picture { height: clamp(100px, calc((100dvh - 313px) / 2), 420px); background: #06090c; }
+.reality-picture canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
+.reality-picture canvas[hidden] { display: none; }
+.reality-readouts { padding-top: 14px; }
+.reality-readouts dl { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0; }
+.reality-readouts dt, .reality-readouts details { color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
+.reality-readouts dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.reality-readouts details { margin-top: 12px; }
+.reality-readouts summary { width: fit-content; cursor: pointer; }
+.reality-readouts p { margin: 6px 0; }
+.surround-bar, .surround-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.surround-bar { margin-bottom: 9px; }
+.surround-bar h2 { margin: 0; font-size: var(--adt-text-title); }
+.surround-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#surround-stage { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--adt-radius-panel); background: #101820; }
+#surround-canvas { display: block; width: 100%; height: clamp(250px, calc(100dvh - 306px), 820px); touch-action: none; }
+#surround-stage[data-mode="orbit"] canvas { cursor: grab; }
+#surround-stage[data-mode="orbit"] canvas:active { cursor: grabbing; }
+.surround-message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; background: var(--adt-color-frame); }
+.surround-hud { position: absolute; background: rgb(10 17 23 / 76%); color: #fff; pointer-events: none; font-size: 12px; }
+.surround-nose { top: 10px; left: 50%; transform: translateX(-50%); border-radius: 4px; padding: 3px 8px; }
+.surround-scale { left: 14px; bottom: 12px; text-align: center; white-space: nowrap; border: solid #fff; border-width: 0 1px 2px; }
+.surround-tools { margin-top: 8px; color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
+.urban-legend { display:flex; gap:16px; flex-wrap:wrap; }
+.reality-receiver main.urban-report { max-width: 1020px; }
+/* Inside the frame the report fills the scene's place like the other views. */
+.reality-receiver[data-embedded] main.urban-report { max-width: none; }
+.urban-report a { color: var(--adt-color-accent); }
+.urban-report h2 { margin: 1.5em 0 .4em; }
+.urban-report section:first-child h2 { margin-top: .4em; }
+.urban-report th { color: var(--adt-color-text-2); font-weight: var(--adt-weight-semibold); word-break: keep-all; }
+.urban-report tbody th { color: var(--adt-color-text-1); font-weight: 400; text-align: left; }
+.urban-report thead th.urban-report__group { text-align: center; border-bottom-color: var(--adt-color-border-strong); }
+.urban-report__version { display: inline-flex; align-items: center; gap: 8px; }
+.urban-report .adt-empty { justify-items: start; padding: 8px 0; }
+.urban-report dl + table { margin-top: 14px; }
+.urban-report dl { display: flex; flex-wrap: wrap; gap: 1px; background: var(--adt-color-border); }
+/* The last line of facts widens to the end of the row: no empty cell is left in the border colour. */
+.urban-report dl div { flex: 1 1 170px; background: var(--adt-color-frame); padding: 10px 14px; }
+.urban-report dt, .urban-report section p { color: var(--adt-color-text-2); }
+.urban-report dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.urban-report table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.urban-report td, .urban-report th { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--adt-color-border); }
+.urban-report :is(td, th):first-child { text-align: left; }
+.urban-report canvas, .urban-report img { display: block; max-width: 100%; height: auto; }
+/* On a phone a table wider than the page scrolls in its own box, each name and figure on one line. */
+@media (max-width: 640px) {
+  .urban-report table { display: block; overflow-x: auto; overscroll-behavior-x: contain; }
+  .urban-report :is(td, th) { white-space: nowrap; }
+}
+.urban-report canvas { width: 100%; background: var(--adt-color-frame); }
+.urban-legend span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; background:var(--swatch); }
+#urban-atlas,#urban-projection { display:block; width:100%; height:clamp(260px,58vh,820px); object-fit:contain; background:#101820; }
+#urban-projection { touch-action:none; }
+#metric-scene { display:block; width:100%; height:clamp(320px,61vh,850px); touch-action:none; }
+#metric-scene.inspect-photo { cursor:crosshair; }
+#metric-workspace { position:relative; }
+#overhead-guide { position:absolute; top:10px; left:10px; display:flex; align-items:center; gap:12px; padding:5px 9px;
+  color:#f3f7fa; background:rgb(18 32 40 / 85%); border-radius:4px; font-size:12px; pointer-events:none; }
+#overhead-guide[hidden],#metric-scene[hidden]+#overhead-guide { display:none; }
+#overhead-scale { box-sizing:border-box; text-align:center; border:solid currentColor; border-width:0 1px 2px;
+  line-height:1.2; font-variant-numeric:tabular-nums; }
+#surface-inspect[aria-pressed="true"],#traffic-original[aria-pressed="true"] { color:var(--adt-color-accent); border-color:currentColor; }
+#source-object { max-width:100%; margin-bottom:8px; }
+#metric-workspace.inspect-photo { display:grid; grid-template-columns:minmax(0,1fr) minmax(225px,302px); gap:12px; align-items:start; }
+#surface-evidence { min-width:0; max-height:clamp(320px,61vh,850px); box-sizing:border-box; overflow:auto;
+  padding:12px 14px; border:1px solid var(--adt-color-border); border-radius:var(--adt-radius-panel); }
+#surface-evidence h3, #surface-evidence p { margin:0 0 8px; }
+#surface-evidence-images { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; }
+#surface-evidence-images figure { margin:0; }
+#surface-evidence-images figure.fit-object { width:100%; min-width:0; }
+#surface-evidence-images canvas { display:block; background:#101820; }
+#surface-evidence-images figcaption { margin-top:4px; }
+#surface-lens { width:115px; height:115px; }
+#surface-evidence-measurement { white-space:pre-line; line-height:1.65; overflow-wrap:anywhere; }
+@media(max-width:720px) {
+  #metric-workspace.inspect-photo { grid-template-columns:1fr; }
+  #metric-workspace.inspect-photo #metric-scene { height:38vh; }
+  #surface-evidence { max-height:none; }
+}
+/* One camera at full size: a window over the page inside the frame, not a modal over a dimmed page. */
+#raw-inspector[open] { position: fixed; inset: 0; z-index: 10; margin: auto; display: flex; flex-direction: column; padding: 0;
+  width: min(96vw, 2400px); height: 94dvh; max-width: none; max-height: none; border: 1px solid var(--adt-color-border);
+  background: var(--adt-color-surface-float); border-radius: var(--adt-radius-panel); color: var(--adt-color-text-1);
+  box-shadow: var(--adt-shadow-overlay); }
+.raw-inspector-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 12px; gap: 6px; }
+#raw-scroll { flex: 1; min-height: 0; overflow: auto; background: #06090c; }
+#raw-scroll canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+#raw-scroll.actual-pixels canvas { width: var(--raw-native-width); height: var(--raw-native-height); max-width: none; max-height: none; margin: auto; }
+@media (max-width: 560px) {
+  .reality-receiver-bar { gap: 8px; }
+  .reality-receiver h1 { font-size: var(--adt-text-title); }
+  #camera-grid { gap: 8px; }
+  .reality-readouts dl { gap: 8px 16px; }
+}
+#scene-objects { margin: 0.75rem 0; font: 0.85rem/1.45 Inter, sans-serif; }
+#object-counts { margin-bottom: .45rem; font-weight: 600; }
+.scene-object-tools { display:flex; align-items:baseline; justify-content:space-between; gap:.75rem; margin-bottom:.35rem; }
+#scene-object-rows button { padding:.12rem .4rem; color:var(--adt-color-accent); border:1px solid var(--adt-color-border); background:transparent; border-radius:.25rem; cursor:pointer; }
+.object-table-scroll { max-height: 15rem; overflow: auto; }
+#scene-objects table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#scene-objects th, #scene-objects td { padding: .38rem .58rem; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--adt-color-border); }
+#scene-objects th { position: sticky; top: 0; background: var(--adt-color-surface-raised); color: var(--adt-color-text-2); }
+#scene-objects .out-of-view { opacity: .68; }

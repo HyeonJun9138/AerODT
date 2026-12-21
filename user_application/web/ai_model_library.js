@@ -13,9 +13,9 @@
 import {buildElement} from './dom_builder.js';
 
 const FAMILY = {
-  kinematic: {label: '규칙 기반', note: '우리가 쓴 운동학. 관측이 드물어도 돌아갑니다.'},
-  learned: {label: '학습 모델', note: '외부에서 학습해 전달받은 가중치.'},
-  follow: {label: '연동', note: '다른 설정을 따라갑니다.'},
+  kinematic: {label: '규칙 기반', note: '자체 작성 운동학, 관측이 드물어도 동작'},
+  learned: {label: '학습 모델', note: '외부 학습 후 전달받은 가중치'},
+  follow: {label: '연동', note: '다른 설정 연동'},
 };
 
 export class AiModelLibrary {
@@ -69,8 +69,8 @@ export class AiModelLibrary {
         this.el('span', {text: model.application || ''}),
         this.el('span', {text: model.scope || ''})),
       model.note ? this.el('p', {class: 'ai-library-text', text: model.note}) : null,
-      model.requires ? this.el('p', {class: 'ai-library-needs', text: `필요한 입력 · ${model.requires}`}) : null,
-      usable ? null : this.el('p', {class: 'ai-library-blocked-why', text: model.reason || '지금은 사용할 수 없습니다.'}),
+      model.requires ? this.el('p', {class: 'ai-library-needs', text: `필요한 입력: ${model.requires}`}) : null,
+      usable ? null : this.el('p', {class: 'ai-library-blocked-why', text: model.reason || '현재 사용 불가'}),
       this.el('div', {class: 'ai-library-actions'}, action));
   }
 

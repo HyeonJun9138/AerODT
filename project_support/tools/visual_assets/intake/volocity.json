@@ -1,0 +1,28 @@
+{
+  "title": "Volocopter VoloCity",
+  "source": {
+    "provider": "AeroDT",
+    "url": "",
+    "revision": "volocity_airframe_20261214",
+    "original_file": null,
+    "note": "Drawn by AeroDT (project_support/tools/visual_assets/volocity_airframe_geometry.py, build_volocity_airframe.py). No model file was bought, downloaded or converted: the only third-party models found were paid ones, and none was bought. Shapes follow public pictures of the 2019 design release, which were looked at and not kept; sizes follow its published figures (data/workspace/logs/runs/20261214-volocity/volocity_spec.json)."
+  },
+  "rights": {
+    "label": "AeroDT own work",
+    "url": "",
+    "credit": "AeroDT (procedural model)",
+    "public_export": true,
+    "note": "A model drawn by AeroDT that depicts a real manufacturer's aircraft and carries its name as a livery detail. Volocopter and VoloCity are the manufacturer's trademarks. The manufacturer has not endorsed it, and nothing warrants that its shape or dimensions match the aircraft beyond the published figures it was drawn to."
+  },
+  "representation": "specific",
+  "aliases": [
+    "volocity",
+    "volocopter",
+    "volocopter_volocity"
+  ],
+  "reference_extent_m": 11.3,
+  "scale_basis": "metres, real size, no display factor: rotor rim 11.3 m across the rotors and 9.3 m without them, 2.3 m rotors, 2.5 m high (2019 design release). The axis-aligned box at rest measures about 10.92 x 2.50 x 10.92 m because no rotor stands straight ahead or abeam.",
+  "forward_axis": "+X",
+  "up_axis": "+Y",
+  "conversion_note": "Procedural: every surface is generated in metres in the flight frame (+X nose, +Y up, +Z starboard, origin on the ground below the rim centre). The pilot and the passenger are figures of the cast at full size, seated once in python_venv and pinned in source/cabin_people.glb."
+}

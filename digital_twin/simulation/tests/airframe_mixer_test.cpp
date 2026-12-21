@@ -150,6 +150,20 @@ void TestMultirotorMixerRejectsWrongTopology() {
   Throws([&mixer] { (void)mixer.Mix({.throttle = std::nan("")}); }, "controls must be finite");
 }
 
+void TestLiftCruiseHasIndependentForwardThrust() {
+  const auto frame = ParseAirframe("vtol-quad-pusher");
+  if (!frame || ToString(*frame) != std::string_view("vtol-quad-pusher") ||
+      TopologyOf(*frame).rotor_count != 5 || !TopologyOf(*frame).fixed_wing_capable)
+    throw std::runtime_error("Lift-and-cruise topology is invalid.");
+  SimpleFlightMixer mixer(*frame, {.actuator_count = 6, .rotor_count = 5});
+  const auto idle = mixer.Mix({.throttle = 0.5});
+  Near(idle[4], 0, 1e-12, "lift-only hover keeps the pusher stopped");
+  const auto cruise = mixer.Mix({.roll = 0.4, .throttle = 0.8, .pusher_throttle = 0.7});
+  Near(cruise[1], 1, 1e-12, "lift rotor saturation");
+  Near(cruise[4], 0.7, 1e-12, "lift saturation does not rescale the pusher");
+  Near(cruise[5], 0, 1e-12, "neutral fixed wing flap");
+}
+
 }  // namespace
 
 int main() {
@@ -157,6 +171,7 @@ int main() {
     TestAirframeNamesAndTopologies();
     TestQuadXMatchesLegacyMatrix();
     TestHexXMatchesLegacyMatrix();
+    TestLiftCruiseHasIndependentForwardThrust();
     TestMultirotorSaturationKeepsRatios();
     TestSimpleFlightMixerSelectsByAirframe();
     TestMultirotorMixerRejectsWrongTopology();

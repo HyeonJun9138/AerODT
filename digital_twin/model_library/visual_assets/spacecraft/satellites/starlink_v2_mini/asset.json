@@ -1,0 +1,121 @@
+{
+  "title": "Starlink V2 Mini",
+  "source": {
+    "provider": "AeroDT",
+    "url": "",
+    "revision": "build_starlink_v2_mini.py, texture seed 20261120",
+    "imported_from": null,
+    "original_file": null,
+    "note": "Modelled here from published figures and photographs, not converted from another model.",
+    "references": [
+      {
+        "what": "chassis 4.1 m, two wings spanning about 30 m, 116 m2 of surface, about 800 kg, argon Hall thrusters, 21 per Falcon 9",
+        "url": "https://spaceflightnow.com/2023/02/26/spacex-unveils-first-batch-of-larger-upgraded-starlink-satellites/"
+      },
+      {
+        "what": "dielectric mirror film on the chassis, low-reflectivity black paint on angled surfaces, arrays that off-point; photograph of the launch stack (gateway dishes, stack rods)",
+        "url": "https://starlink.com/public-files/Gen2StarlinkSatellites.pdf"
+      },
+      {
+        "what": "chassis nadir-pointing and about 97.5% mirror film, pantograph and gateway dishes painted black, arrays articulated toward the Sun",
+        "url": "https://arxiv.org/html/2506.19092v1"
+      },
+      {
+        "what": "five Ku-band phased arrays and three Ka/E-band antennas per satellite",
+        "url": "https://starlink.com/technology"
+      }
+    ]
+  },
+  "rights": {
+    "label": "AeroDT original",
+    "credit": "AeroDT (modelled from published SpaceX and press figures)",
+    "url": "",
+    "public_export": true,
+    "note": "Built in AeroDT part by part by project_support/tools/visual_assets/build_starlink_v2_mini.py; no third-party 3D model, texture or photograph is copied into it, so AeroDT may publish it. It depicts a real company's satellite: SpaceX and Starlink are trademarks of their owner, the model carries no logo, and no endorsement is implied."
+  },
+  "representation": "type_visualization",
+  "aliases": [
+    {
+      "key": "starlink_v2_mini",
+      "label": "Starlink V2 Mini",
+      "exact": {
+        "norad": [],
+        "names": []
+      },
+      "series": {
+        "norad": [],
+        "names": []
+      },
+      "family": {
+        "names": [
+          "^STARLINK"
+        ]
+      },
+      "size_m": 30,
+      "orientation": {
+        "heading": 0,
+        "pitch": 0,
+        "roll": 0
+      },
+      "extent": 29.999999
+    }
+  ],
+  "display": {
+    "native_extent": 29.999999,
+    "reference_extent_m": 30,
+    "scale_basis": "metres. Published: a chassis 4.1 m long, two wings spanning about 30 m, 116 m2 of surface in all. Estimated from photographs and the 21-satellite stack: chassis 2.7 m wide and 0.42 m thick, 0.95 m of pantograph before each array, arrays of five folds 12.7 x 4.1 m (with the chassis 115 m2), five 0.74 x 1.24 m phased arrays, three 0.6 m gateway dishes. The overall size is the published one; the parts are not measured.",
+    "forward_axis": "+X, along the ground track (the globe turns satellites to their track)",
+    "up_axis": "+Y, away from the Earth; the phased arrays and dishes face -Y",
+    "extent": {
+      "x": 4.253999948501587,
+      "y": 1.9513217875357873,
+      "z": 29.99999922772673
+    },
+    "pose": "The arrays are turned 28 degrees about the span (Z), one moment of tracking the Sun. The nodes solar_wing_starboard and solar_wing_port turn about their own Z axis; a renderer may turn both together.",
+    "orientation": {
+      "heading": 0,
+      "pitch": 0,
+      "roll": 0
+    },
+    "browser_measured_extent": 29.999999
+  },
+  "conversion": {
+    "operation": "procedural_build",
+    "tool": "project_support/tools/visual_assets/build_starlink_v2_mini.py",
+    "note": "Written by the tool from its constants; running it again writes the same bytes. Textures are drawn by the tool (JPEG quality 90): solar cells with busbars and cut corners, the arrays' backs, sheets of mirror film, the phased arrays' element lattice."
+  },
+  "schema_version": 1,
+  "asset_id": "starlink_v2_mini",
+  "category": "spacecraft/satellites",
+  "purpose": "visual_only",
+  "model": {
+    "path": "model.glb",
+    "bytes": 513468,
+    "sha256": "7c43c8efb9bae0c6520637a71a0524f17ea9d4fb6cb01a1c5f16297795d358f3"
+  },
+  "geometry": {
+    "meshes": 3,
+    "materials": 10,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; +X along the track, +Z to the right of it",
+    "physical_dimensions_verified": false,
+    "rendered_triangles": 8592
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0,
+    "browser_scope": "three.js in headless Edge: scene load, shader compilation and seven rendered views (render_satellite_views.cjs). Drawing on the Cesium globe was checked separately.",
+    "browser_sha256": "7c43c8efb9bae0c6520637a71a0524f17ea9d4fb6cb01a1c5f16297795d358f3"
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 8808,
+    "sha256": "1d1ce0b3ad3d82210394f05d6e14f4356237746efe0b2743c479a3932c93808f"
+  }
+}

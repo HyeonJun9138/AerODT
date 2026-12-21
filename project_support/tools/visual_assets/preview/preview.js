@@ -51,12 +51,28 @@ async function renderAsset(asset){
   if(active){scene.remove(active);dispose(active);active=null;}
   const visual=flightCapture?(asset.flight_visual??asset.model):asset.model;
   const gltf=await loader.loadAsync('/library/'+asset.metadata.replace('asset.json',visual.path));
+  let hoverLinks=0;
   if(flightCapture){
     // Neutral VTOL portrait, including authored hinge offsets (KP2 / EVTOL).
-    for(const spec of visual.rotors?.tilt?.nodes??[]){
-      const n=gltf.scene.getObjectByName(spec.name);if(!n)throw Error('Missing hinge '+spec.name);
-      const axis=new THREE.Vector3(...({x:[1,0,0],y:[0,1,0],z:[0,0,1]}[spec.axis]));
-      n.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis,(spec.offset_deg??0)*Math.PI/180));
+    const tilt=visual.rotors?.tilt;
+    for(const spec of tilt?.nodes??[]){
+      const name=typeof spec==='string'?spec:spec.name;
+      const n=gltf.scene.getObjectByName(name);if(!n)throw Error('Missing hinge '+name);
+      if(!spec.offset_deg)continue;
+      const axis=new THREE.Vector3(...({x:[1,0,0],y:[0,1,0],z:[0,0,1]}[spec.axis??tilt.axis]));
+      n.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis,spec.offset_deg*Math.PI/180));
+    }
+    const links=visual.rotors?.tilt?.links??[];
+    if(links.length){
+      // The rods are separate glTF roots. Apply the same neutral VTOL
+      // transforms as the complete Cesium model before fitting the camera.
+      const {RotorLinkage}=await import('/rotor_linkage.js');
+      const linkage=new RotorLinkage({Matrix4:Array},links);
+      hoverLinks=linkage.attach({getNode(name){
+        const node=gltf.scene.getObjectByName(name);
+        if(node)return {set matrix(entries){node.matrix.fromArray(entries);node.matrixAutoUpdate=false;}};
+      }});
+      if(hoverLinks!==links.length)throw Error('Incomplete VTOL link geometry');
     }
   }
   const box=new THREE.Box3().setFromObject(gltf.scene),size=box.getSize(new THREE.Vector3()),extent=Math.max(size.x,size.y,size.z);
@@ -67,7 +83,7 @@ async function renderAsset(asset){
   await renderer.compileAsync(scene,camera);draw();
   const triangles=renderer.info.render.triangles;if(triangles<1)throw Error('No rendered triangles');
   const thumbnail=renderer.domElement.toDataURL('image/jpeg',flightCapture?.94:.87);
-  return {asset_id:asset.asset_id,sha256:visual.sha256,variant:flightCapture?'flight':'source',status:'passed',renderer:'Three.js r180 WebGL',triangles,native_extent:extent,
+  return {asset_id:asset.asset_id,sha256:visual.sha256,variant:flightCapture?'flight':'source',status:'passed',renderer:'Three.js r180 WebGL',triangles,native_extent:extent,hover_links: hoverLinks,
     scene_bounds:{min:box.min.toArray(),max:box.max.toArray()},animation_clips:gltf.animations.map(x=>x.name),
     scope:flightCapture?'Current flight visual, neutral VTOL hinge pose, fitted front-quarter portrait; visual capture only.':'Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.',thumbnail};
 }

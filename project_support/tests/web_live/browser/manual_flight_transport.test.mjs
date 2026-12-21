@@ -29,6 +29,25 @@ test('ground keyboard commands transmit without invoking the render loop',()=>{
  session.inFlight--;input.key({code:'ArrowUp'},false);session.sendControls();
  assert.equal(sent.length,3);assert.equal(sent[2].pitch,0);
 });
+test('render and timer service a single 20 Hz control clock without replaying missed commands',()=>{
+ const session=Object.create(ManualFlightSession.prototype),times=[];
+ let now=0;
+ Object.assign(session,{transport:1,socket:{readyState:1},controlDue:50,sendControls(){times.push(now);}});
+ const tick=at=>session.sendDueControls(now=at);
+ for(let i=0;i<=32;i++){
+   tick(i*31.25);
+   if(i%4===0)tick(i*31.25+.1); // a delayed timer in the same frame
+ }
+ assert.equal(times.length,20);
+ assert.ok(times.every((at,i)=>!i || at-times[i-1]>=25 && at-times[i-1]<=63));
+ tick(1720);tick(1721);tick(1730);
+ assert.deepEqual(times.slice(20),[1720], 'one fresh input after a long stall');
+ tick(1770);tick(1820);
+ assert.deepEqual(times.slice(21),[1770,1820], 'the timer alone still drives the aircraft');
+ session.transport=null;tick(2000);
+ assert.equal(times.length,23, 'teardown wins even with a pending frame');
+});
+
 test('resume waits for server acknowledgement and does not activate a disconnected session',()=>{
  // The state now travels as a token plus the sentence behind it, so the panel
  // can show one word and keep the explanation in reach.
@@ -84,7 +103,7 @@ test('the server applies an even slice per message and carries the rest',()=>{
   // The lumps were whole delivery gaps applied at once. A ceiling per message
   // keeps each advance even; the overflow stays in the remainder, so the
   // simulation still keeps real time instead of throwing the excess away.
-  const routes=readFileSync(new URL('../../../../communication/web/manual_routes.py',import.meta.url),'utf8');
+  const routes=readFileSync(new URL('../../../../communication/web/domains/uam/manual_routes.py',import.meta.url),'utf8');
   const steps=Number(routes.match(/STEPS_PER_MESSAGE=(\d+)/)[1]);
   const step=Number(routes.match(/STEP_SECONDS=([\d.]+)/)[1]);
   const carry=Number(routes.match(/CARRY_SECONDS=([\d.]+)/)[1]);
@@ -107,12 +126,9 @@ test('the server applies an even slice per message and carries the rest',()=>{
     if(line.trim()&&line.search(/\S/)<=indent)break;
     block.push(line);
   }
-  // Physics stays inside the non-empty slice, PSU synchronisation and all --
-  // and it is one hand-off, not four. Every hop waits on the GIL the day's tick
-  // holds, and the number of hops per message is what sets how many messages a
-  // second a pilot gets, which is what their simulated clock is made of.
+  // The bounded advance runs once on the event loop, including the PSU sync.
   const work=block.join('\n');
   assert.match(work,/session\.step\(command,steps\)/,'physics remains inside the non-empty slice');
-  assert.match(work,/await run_in_threadpool\(advance\)/,'and reaches the worker in a single hop');
-  assert.equal((work.match(/await run_in_threadpool\(/g)??[]).length,1,'one hop per message, not one per task');
+  assert.equal((work.match(/sample=advance\(\)/g)??[]).length,1);
+  assert.doesNotMatch(work,/run_in_threadpool\(|to_thread\(/);
 });

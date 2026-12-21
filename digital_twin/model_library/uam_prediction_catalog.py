@@ -192,4 +192,4 @@ def requirement_text(model):
     steps = model.get("history_steps") or HISTORY_STEPS
     segments = model.get("route_max_segments") or MAX_ROUTE_SEGMENTS
     return (f"비행 상태 {steps}점({history:g}초) 21개 값과 남은 경로 최대 {segments}구간. "
-            "자세·각속도·바람과 제어기 목표까지 필요합니다")
+            "자세, 각속도, 바람과 제어기 목표까지 필요합니다")

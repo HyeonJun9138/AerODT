@@ -1,0 +1,5 @@
+element,motor,inverter,propeller,direction,x,y,z,pitch,roll,yaw,throttle_actuator,is_tiltable,tilt_actuator,mc_pitch,fw_pitch,mc_active,fw_active
+rotor1,KDE5215,FLAME80A,XOAR15x7j,ccw,0.14,0.45,0.14,90,0,0,throttle1,True,tilt_R,90,0,True,True
+rotor2,KDE5215,FLAME80A,XOAR15x7j,ccw,1.1,-0.45,0.14,90,0,0,throttle2,False,none,90,90,True,False
+rotor3,KDE5215,FLAME80A,XOAR15x7j,cw,0.14,-0.45,0.14,90,0,0,throttle3,True,tilt_L,90,0,True,True
+rotor4,KDE5215,FLAME80A,XOAR15x7j,cw,1.1,0.45,0.14,90,0,0,throttle4,False,none,90,90,True,False

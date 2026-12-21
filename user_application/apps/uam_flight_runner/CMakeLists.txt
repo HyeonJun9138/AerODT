@@ -18,6 +18,26 @@ set_target_properties(aerodt_uam_pilot PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
+# Explicit research selections. Existing loader search paths/default DLL stay unchanged.
+foreach(model front_tiltrotor representative1600_h2 conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab_tiltrotor kp2a_tiltrotor)
+  add_library(aerodt_uam_pilot_${model} SHARED pilot_bridge.cpp)
+  target_link_libraries(aerodt_uam_pilot_${model} PRIVATE AeroDT::Runtime AeroDT::UamMission)
+  target_include_directories(aerodt_uam_pilot_${model} PRIVATE ${PROJECT_SOURCE_DIR})
+  target_compile_definitions(aerodt_uam_pilot_${model} PRIVATE AERODT_MODEL_${model}=1)
+  set_target_properties(aerodt_uam_pilot_${model} PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endforeach()
+
+# Each entry point consumes the same compile-time package selection.
+foreach(model conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab_tiltrotor kp2a_tiltrotor)
+  add_executable(aerodt_uam_flight_runner_${model} main.cpp)
+  target_link_libraries(aerodt_uam_flight_runner_${model} PRIVATE AeroDT::Runtime AeroDT::UamMission)
+  target_include_directories(aerodt_uam_flight_runner_${model} PRIVATE ${PROJECT_SOURCE_DIR})
+  target_compile_definitions(aerodt_uam_flight_runner_${model} PRIVATE AERODT_MODEL_${model}=1 AERODT_AIRCRAFT_BINDING=1)
+  set_target_properties(aerodt_uam_flight_runner_${model} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endforeach()
+
 if(AERODT_BUILD_TESTS)
   # A short square: lift off, fly a leg wing-borne, come back down. Enough to
   # prove the runner parses its input, flies waypoints and reports states.
@@ -33,3 +53,25 @@ endif()
 add_library(aerodt_uam_manual SHARED manual_bridge.cpp)
 target_link_libraries(aerodt_uam_manual PRIVATE AeroDT::Runtime)
 set_target_properties(aerodt_uam_manual PROPERTIES OUTPUT_NAME "aerodt_uam_manual_v12" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+foreach(model conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab_tiltrotor kp2a_tiltrotor)
+  add_library(aerodt_uam_manual_${model} SHARED manual_bridge.cpp)
+  target_link_libraries(aerodt_uam_manual_${model} PRIVATE AeroDT::Runtime)
+  target_include_directories(aerodt_uam_manual_${model} PRIVATE ${PROJECT_SOURCE_DIR})
+  target_compile_definitions(aerodt_uam_manual_${model} PRIVATE AERODT_MODEL_${model}=1)
+  set_target_properties(aerodt_uam_manual_${model} PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endforeach()
+
+# Keep deployed pilots usable while installing the optional station-weather ABI.
+# A component install updates only the three entry points for each supported model.
+foreach(model conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab_tiltrotor kp2a_tiltrotor)
+  install(TARGETS
+    aerodt_uam_flight_runner_${model}
+    aerodt_uam_pilot_${model}
+    aerodt_uam_manual_${model}
+    RUNTIME DESTINATION bin/vehicle_models/flight_weather_v1 COMPONENT uam_weather EXCLUDE_FROM_ALL
+    LIBRARY DESTINATION bin/vehicle_models/flight_weather_v1 COMPONENT uam_weather EXCLUDE_FROM_ALL
+    ARCHIVE EXCLUDE_FROM_ALL)
+endforeach()

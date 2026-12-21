@@ -1,0 +1,25 @@
+{
+  "id": "vtol_pusher",
+  "actors": [
+    {
+      "type": "robot",
+      "name": "vtol_pusher",
+      "origin": {
+        "xyz": "0 0 -0.22",
+        "rpy-deg": "0 0 0"
+      },
+      "robot-config": "model.json"
+    }
+  ],
+  "clock": {
+    "type": "steppable",
+    "step-ns": 3000000,
+    "real-time-update-rate": 3000000,
+    "pause-on-start": false
+  },
+  "home-geo-point": {
+    "latitude": 37.5665,
+    "longitude": 126.978,
+    "altitude": 38.0
+  }
+}

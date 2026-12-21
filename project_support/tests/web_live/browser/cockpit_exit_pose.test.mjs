@@ -80,7 +80,10 @@ test('looking at the target from outside leaves the cockpit before it flies', ()
   const app = readFileSync(new URL('../../../../user_application/web/app.js', import.meta.url), 'utf8');
   // Both of the ways out of the cockpit that end up looking at the same
   // aircraft keep the pose; neither may go back and fly in again.
-  assert.match(app, /\$\('focus'\)\.onclick=\(\)=>\{\s*\r?\n\s*const leaving=Boolean\(globe\.cockpit\?\.active\);\s*\r?\n\s*if\(leaving\)globe\.cockpit\.exit\(false,true\)/);
+  const focus=app.slice(app.indexOf("$('focus').onclick"),app.indexOf("$('camera-live').onclick"));
+  assert.match(focus,/globe\.cockpit\.requestExterior\(undefined,\{track:/);
+  assert.match(focus,/if\(leaving\)globe\.cockpit\.exit\(false,true\)/);
+  assert.ok(focus.indexOf('requestExterior')<focus.indexOf('focusDetail'));
   assert.match(app, /focusDetail\(false,\{departure:leaving\}\)/,'target view marks only a cockpit exit as a vertical departure');
   assert.match(app, /manualFlight\.sample\)\{g\.cockpit\?\.exit\(false,true\)/);
   assert.doesNotMatch(app, /g\.cockpit\?\.exit\(\);g\.flyToFlight/, 'the old restore-then-fly is gone');
@@ -135,11 +138,11 @@ test('외부 추적 from inside the cockpit is the way out, not a toggle', () =>
   const app = readFileSync(new URL('../../../../user_application/web/app.js', import.meta.url), 'utf8');
   // You cannot already be following the aircraft you are sitting in, so there
   // is nothing to toggle: leaving is the whole action, and it keeps the pose.
-  assert.match(app, /if\(globe\.cockpit\?\.active\)\{globe\.cockpit\.exit\(true\);\$\('track'\)\.setAttribute\('aria-pressed','true'\);return;\}/);
+  assert.match(app, /if\(globe\.cockpit\?\.active\)\{globe\.cockpit\.requestExterior\(\);\$\('track'\)\.setAttribute\('aria-pressed','true'\);return;\}/);
   // And it happens before the toggle that would otherwise have read the
   // cockpit's own tracking state and turned following off instead.
   const handler = app.slice(app.indexOf("$('track').onclick"));
-  assert.ok(handler.indexOf('cockpit.exit(true)') < handler.indexOf('detailsTracked()'));
+  assert.ok(handler.indexOf('cockpit.requestExterior()') < handler.indexOf('detailsTracked()'));
 });
 
 test('both cockpit exits request the rise-then-translate departure path',()=>{

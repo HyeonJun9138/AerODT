@@ -1,16 +1,148 @@
-/* Browser text stays native and is never transformed with the WebGL buffer. */
-.display-calibration{margin:6px 0 12px;padding:8px 10px;background:#24333c70;border:1px solid #a9c0cf35;border-radius:10px}
-.display-profile{display:block;white-space:pre-line;margin:4px 0 9px;color:#d8e8ef;font-size:11px;line-height:1.65;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.display-calibration-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#b7cdd7;font-size:10px}
-.display-calibration-foot button{min-height:28px;padding:0 9px;font-size:11px;white-space:nowrap}
-.display-calibration-foot button:disabled{cursor:wait;opacity:.6}
-/* Only large CSS workspaces gain a little type size. DPR / browser zoom is not
-   used here: their text is already enlarged by the browser. Never shrink it. */
-.display-profile{font-size:calc(11px * var(--display-text-scale,1))}
-.performance-settings{margin:6px 0 12px;padding:8px 10px;border:1px solid #76cbd54d;border-radius:10px;background:#142a3290}
-.performance-note{margin:4px 0;color:#b7cdd7;font-size:10px;line-height:1.6}
-.performance-readout{display:block;margin:6px 0;color:#b6f1dc;font-size:11px;line-height:1.6;font-variant-numeric:tabular-nums}
-.performance-detail summary{cursor:pointer;padding:7px 0;color:#d8e8ef;font-size:11px}
-.performance-detail .setting-row{gap:8px}
-.performance-detail .setting-row>span{max-width:112px;line-height:1.4}
-.performance-detail .setting-value{min-width:42px}
+/* Browser text stays native and is never transformed with the WebGL buffer. The one line the settings keep for a
+   browser that cannot store them: */
+.performance-note{margin:4px 0;color:var(--lt-text-b7cdd7ff,#b7cdd7);font-size:var(--adt-text-meta);line-height:1.6}
+/* The look of the scene: three rows of choices, each a group of which one is on.
+   A row that has nothing to choose (time and weather under the plain look) is dimmed, not removed,
+   so the panel does not jump when the look is switched. */
+.scene-look{margin:6px 0 4px}
+/* The row's two parts (environment, graphics) are scene looks themselves, so each keeps its shape wherever it is shown. */
+.scene-look .scene-look-part{margin:0}
+.scene-look-part:empty{display:none}
+.scene-conditions:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 0;font:inherit;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.scene-conditions strong{font-variant-numeric:tabular-nums;color:var(--adt-color-text-1);margin-right:6px;white-space:nowrap}
+.scene-conditions span:last-child{margin-left:auto}
+.scene-look .scene-edges:not([hidden]){width:100%;justify-content:space-between}
+.scene-look .scene-row .scene-choices{flex-wrap:wrap}
+.scene-look .scene-row .scene-choices button{flex:1 0 auto;min-height:28px}
+.scene-row{display:flex;align-items:center;gap:var(--adt-space-2,8px);padding:4px 0;font-size:calc(11px * var(--display-text-scale,1));color:var(--adt-color-text-1)}
+.scene-row-label{flex:0 0 46px;color:var(--adt-color-text-2);white-space:nowrap}
+.scene-choices{flex:1 1 auto;min-width:0;display:flex;gap:2px;padding:2px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control,8px);background:var(--adt-color-surface-page)}
+.scene-choices button{flex:1 1 0;min-width:0;min-height:28px;padding:0 4px;border:0;border-radius:calc(var(--adt-radius-control,8px) - 2px);background:transparent;
+  color:var(--adt-color-text-2);font:inherit;font-size:calc(11px * var(--display-text-scale,1));white-space:nowrap;word-break:keep-all;cursor:pointer;
+  transition:background var(--adt-motion-hover,.14s ease),color var(--adt-motion-hover,.14s ease)}
+.scene-choices button:hover:not(:disabled){background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.scene-choices button[aria-checked=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-text-1);font-weight:600;box-shadow:inset 0 0 0 1px var(--adt-color-accent)}
+.scene-choices button:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.scene-row[data-idle=true]{opacity:.45}
+.scene-row[data-idle=true] button{cursor:default}
+.scene-note{margin:6px 0 0}
+/* Everything a person rarely touches, behind one fold. */
+.settings-advanced{margin-top:10px;border-top:1px solid var(--adt-color-border)}
+.settings-advanced>summary{display:flex;align-items:baseline;gap:8px;padding:10px 0 6px;cursor:pointer;list-style:none;font-size:calc(11px * var(--display-text-scale,1));font-weight:600;color:var(--adt-color-text-1)}
+.settings-advanced>summary::-webkit-details-marker{display:none}
+.settings-advanced>summary::before{content:"";flex:none;width:6px;height:6px;margin-right:2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+  transform:translateY(-2px) rotate(-45deg);transition:transform var(--adt-motion-hover,.14s ease)}
+.settings-advanced[open]>summary::before{transform:translateY(-3px) rotate(45deg)}
+.settings-advanced>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.scene-choices button,.settings-advanced>summary::before{transition:none}}
+
+/* The sky preview and the UAM launch conditions share one strip. The
+   settings dock can be narrower than a tablet, even on a wide desktop. */
+.scene-look{container:scene-look / inline-size}
+:is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--adt-space-1)}
+:is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"] .scene-choices{display:grid;grid-template-columns:1fr 1.8fr 1fr 1fr 1.26fr .82fr .82fr}
+:is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"] button{padding:0 2px;min-height:var(--adt-control-m)}
+:is(#settings-panel,#main-workspace,.ww-content) .scene-look .scene-choices button{min-height:var(--adt-control-m)}
+.scene-look .flight-weather:not([hidden]){padding:var(--adt-space-1) 0;margin:var(--adt-space-1) 0;border-block:1px solid var(--adt-color-border);
+ color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-variant-numeric:tabular-nums}
+.scene-look .flight-weather .wx-apply{width:100%;min-height:var(--adt-control-m);justify-content:space-between}
+.flight-weather details>summary{min-height:var(--adt-control-m);display:flex;gap:var(--adt-space-2);align-items:center;cursor:pointer;list-style:none}
+.flight-weather details>summary::-webkit-details-marker{display:none}
+.flight-weather details>summary::after{content:"";width:6px;height:6px;flex:none;border-right:1.5px solid;border-bottom:1.5px solid;
+ color:var(--adt-color-text-2);transform:rotate(45deg);margin:-3px 4px 0 1px}
+.flight-weather details[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.flight-weather summary>span:first-child{white-space:nowrap}
+.flight-weather .wx-summary{margin-left:auto;text-align:right;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);word-break:keep-all;font-variant-numeric:tabular-nums}
+.flight-weather .wx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--adt-space-2) var(--adt-space-3);padding-top:var(--adt-space-1)}
+.flight-weather .wx-grid label{display:grid;gap:var(--adt-space-1);color:var(--adt-color-text-2);font-size:var(--adt-text-small);min-width:0}
+.flight-weather .wx-number{display:flex;align-items:center;min-height:var(--adt-control-m);gap:var(--adt-space-1);padding:0 var(--adt-space-2);
+ color:var(--adt-color-text-2);background:var(--adt-color-field);border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control)}
+.flight-weather .wx-number:focus-within{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+:is(#settings-panel,#main-workspace,.ww-content,.scene-weather) .flight-weather .wx-number input{width:100%;height:var(--adt-control-m);flex:1;min-width:0;
+ background:transparent;border:0;padding:0;border-radius:0;box-shadow:none;outline:0;color:var(--adt-color-text-1);font:inherit;font-size:var(--adt-text-body)}
+.flight-weather .wx-number>span{flex:none;white-space:nowrap}
+.flight-weather .wx-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);padding:var(--adt-space-2) 0;
+ color:var(--adt-color-text-2);font-size:var(--adt-text-small);word-break:keep-all}
+.flight-weather .wx-reset{flex:none;min-height:var(--adt-control-m);background:transparent;border:0;border-radius:var(--adt-radius-control);padding:0 var(--adt-space-2);
+ color:var(--adt-color-accent);cursor:pointer;font:inherit}
+.flight-weather .wx-reset:hover{background:var(--adt-color-accent-soft)}
+.flight-weather .wx-error{color:var(--adt-color-status-caution);font-size:var(--adt-text-small)}
+@container scene-look (max-width:320px){
+ :is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"] .scene-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .scene-look [data-scene-row="weather"] button[data-choice="fog"]{grid-column:span 2}
+}
+
+/* The English labels fit on two even rows in the narrow operations dock. */
+html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look [data-scene-row="weather"] .scene-choices{
+ grid-template-columns:repeat(4,minmax(0,1fr))}
+html:lang(en) .scene-look [data-scene-row="weather"] button[data-choice="fog"]{grid-column:span 2}
+/* The name column is the window's own where it has one (the settings window, a window that lends the look). */
+html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scene-row[data-scene-row]{grid-template-columns:var(--settings-name,72px) minmax(0,1fr);column-gap:var(--adt-space-3)}
+html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look [data-scene-row="time"] .scene-choices{display:grid;grid-template-columns:1.19fr 1fr 1.38fr .78fr .78fr}
+html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scene-row[data-scene-row] .scene-choices button{
+ min-height:var(--adt-control-m);padding:2px 3px;white-space:normal;word-break:normal;text-overflow:clip}
+@container scene-look (max-width:356px){
+ html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scene-row[data-scene-row]{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Weather has one position and one set of choices in both flight views.
+   No dark scrim: the pilot can judge the change against the actual scene. */
+.scene-trigger.adt-btn{white-space:nowrap;flex:none;color:var(--adt-color-text-2)}
+.scene-trigger svg{width:16px;height:16px}
+.scene-weather{
+  position:fixed;inset:60px 12px auto auto;margin:0;box-sizing:border-box;width:min(418px,calc(100vw - 24px));
+  max-height:calc(100dvh - 76px);overflow-y:auto;overscroll-behavior:contain;
+  border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-panel);
+  color:var(--adt-color-text-1);background:var(--adt-color-surface-overlay-solid);
+  box-shadow:var(--adt-shadow-overlay);padding:0 16px 10px;font:var(--adt-text-body)/1.45 var(--adt-font);
+}
+.scene-weather::backdrop{background:transparent}
+.scene-weather:focus{outline:none}
+/* The departure weather's line under it divides it from what follows in the settings window; here nothing follows. */
+.scene-weather .flight-weather:not([hidden]){border-bottom:0;margin-bottom:0}
+.scene-weather>header{display:flex;align-items:center;gap:8px;min-height:46px;border-bottom:1px solid var(--adt-color-border)}
+.scene-weather>header>svg{color:var(--adt-color-accent)}
+.scene-weather h2{font:inherit;font-weight:var(--adt-weight-semibold);font-size:var(--adt-text-title);margin:0;flex:1}
+/* The rows of a window that lends part of the look (날씨와 시간 here; a flight room's 그래픽, drone_studio.css) are the
+   settings window's rows (design_system/panels.css): a name column and then the control, every control starting on one
+   line; names and choices in one size; the chosen one raised on a sunken track, as every choice of a few is drawn.
+   2026-12-17, the owner: "글씨 크기가 안 맞아", "얼라인 맞춰줘". Here they were smaller, stacked under their names, the
+   weather on two lines, and the chosen one outlined in blue beside a wind strength drawn the other way. */
+:is(.scene-weather,.drs-graphics,.mx-tools__scene){--settings-name:84px}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-look{display:flex;flex-direction:column;margin:6px 0 0;gap:0}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row{display:grid;grid-template-columns:var(--settings-name) minmax(0,1fr);align-items:center;gap:var(--adt-space-1) var(--adt-space-3);
+  min-height:var(--adt-control-m);padding:2px 0;font-size:var(--adt-text-body)}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row-label{flex:none;font-weight:400;color:var(--adt-color-text-1);white-space:normal;word-break:keep-all}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices{display:flex;flex-wrap:nowrap;gap:2px;padding:2px;border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-control);background:var(--adt-color-track)}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 0;min-width:0;min-height:calc(var(--adt-control-m) - 6px);padding:0 6px;border-radius:var(--adt-radius-tag);
+  font:inherit;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:1.15;color:var(--adt-color-text-2);overflow:hidden;text-overflow:ellipsis}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button:hover:not(:disabled){background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button[aria-checked=true]{background:var(--adt-color-thumb);color:var(--adt-color-text-1);
+  font-weight:var(--adt-weight-semibold);box-shadow:var(--adt-shadow-thumb)}
+/* The weather's seven choices are as wide as their words and share what is left. */
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 1 auto;padding:0 4px}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-conditions:not([hidden]){padding:0 0 6px;font-size:var(--adt-text-small)}
+:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-edges{min-height:var(--adt-control-m);color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
+/* On a phone the controls keep their one starting line: only the weather's seven words wrap onto a second line in
+   their own column. Narrower than five words fit beside a name, every row gives its choices a line of their own. */
+/* English words are longer: each choice as wide as its word, and the weather on as many lines as it needs. */
+html:lang(en) :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 auto;padding-inline:4px}
+html:lang(en) :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices{flex-wrap:wrap}
+html:lang(en) :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 0 auto;min-width:max-content;padding-inline:8px}
+@container scene-look (max-width:340px){
+  /* Five words of unequal length (해질녘 beside 밤) no longer fit five equal parts: each is as wide as its word. */
+  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 auto;padding-inline:4px}
+  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices{flex-wrap:wrap}
+  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 0 auto;min-width:max-content;padding-inline:8px}
+}
+@container scene-look (max-width:290px){
+  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row{grid-template-columns:minmax(0,1fr)}
+  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices{flex-wrap:wrap}
+  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 0 auto;min-width:max-content;min-height:calc(var(--adt-control-m) - 6px);padding-inline:6px}
+}
+.scene-weather .scene-wind-note{font-size:var(--adt-text-small);color:var(--adt-color-text-2);border-top:1px solid var(--adt-color-border);padding:10px 0 2px;margin:4px 0 0;word-break:keep-all}
+@media(max-width:740px){
+  .scene-weather{inset:10px 8px auto auto;max-height:calc(100dvh - 20px);width:min(418px,calc(100vw - 16px));padding-inline:12px}
+  .scene-trigger.adt-btn{padding-inline:5px}
+}

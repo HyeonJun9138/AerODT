@@ -1,0 +1,68 @@
+/* A shared flight instrument. Leave the rest of the view open to camera gestures. */
+.touch-sticks {
+  --stick-size: clamp(108px, min(32vw, 33vh), 168px);
+  position: absolute;
+  inset: auto max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch-stick { display: grid; justify-items: center; gap: 7px; }
+.touch-stick__name {
+  padding: 4px 10px;
+  color: var(--adt-flight-text-1);
+  background: var(--adt-flight-surface);
+  font: var(--adt-weight-semibold) var(--adt-text-small)/1.25 var(--adt-font);
+  border: 1px solid var(--adt-flight-border-strong);
+  border-radius: var(--adt-radius-pill);
+  white-space: nowrap;
+}
+.touch-stick__disc {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--stick-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb,var(--adt-flight-surface-strong) 62%,transparent);
+  border: 1px solid var(--adt-flight-border-strong);
+  box-shadow: var(--adt-shadow-raised);
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+/* What each push does, drawn where the thumb goes (touch_sticks.js STICK_MARKS): chevrons for a push that carries the
+   aircraft that way, arcs with a tip for one that turns it. A plain disc otherwise: a ring of ticks and cross hairs
+   made it read as a compass, and made the two discs alike. The mark the thumb is pushed towards lights. */
+.touch-stick__marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.touch-stick__marks path {
+  fill: none;
+  stroke: var(--adt-flight-text-2);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.touch-stick__disc[data-toward="up"] path[data-toward="up"],
+.touch-stick__disc[data-toward="down"] path[data-toward="down"],
+.touch-stick__disc[data-toward="left"] path[data-toward="left"],
+.touch-stick__disc[data-toward="right"] path[data-toward="right"] { stroke: var(--adt-flight-focus); }
+.touch-stick__thumb {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%,-50%);
+  width: 29%;
+  aspect-ratio: 1;
+  border: 2px solid var(--adt-flight-focus);
+  border-radius: 50%;
+  background: radial-gradient(circle,var(--adt-flight-focus) 10%,var(--adt-flight-surface-strong) 13% 53%,var(--adt-flight-accent-soft) 56%);
+  box-shadow: var(--adt-shadow-raised);
+  pointer-events: none;
+}
+.touch-stick__disc[data-held] { border-color: var(--adt-flight-focus); cursor: grabbing; }
+.touch-stick__disc[data-held] .touch-stick__thumb { background: var(--adt-flight-accent); }
+.touch-stick__disc[aria-disabled="true"] { opacity: .54; cursor: default; }
+.touch-stick:has([data-held]) .touch-stick__name { color: var(--adt-flight-focus); }

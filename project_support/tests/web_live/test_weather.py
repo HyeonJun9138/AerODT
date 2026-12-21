@@ -73,28 +73,15 @@ def test_a_single_point_answer_and_a_broken_one_are_both_survivable():
         assert read_conditions(broken, received_time=1.0)["points"] == []
 
 
-def test_weather_and_clouds_are_library_sources_with_their_own_limits():
+def test_weather_is_a_library_source_with_its_own_limits():
     described = describe_library()
     ids = [source["id"] for source in described["sources"]]
-    assert "weather" in ids and "clouds" in ids
+    assert "weather" in ids and "clouds" not in ids
     weather = next(s for s in described["sources"] if s["id"] == "weather")
     assert {field["name"] for field in weather["fields"]} == {"enabled", "poll_seconds"}
     assert LIMITS["weather"]["poll_seconds"][0] >= 300
-    clouds = next(s for s in described["sources"] if s["id"] == "clouds")
-    assert {field["name"] for field in clouds["fields"]} == {"enabled", "product", "opacity", "refresh_seconds"}
-    product = next(field for field in clouds["fields"] if field["name"] == "product")
-    assert product["kind"] == "choice"
-    assert [choice["id"] for choice in product["choices"]] == ["himawari_infrared", "himawari_visible", "modis"]
-    assert DEFAULTS["clouds"]["enabled"] is False, "imagery is not fetched until it is asked for"
     assert DEFAULTS["weather"]["enabled"] is True
 
-    assert DEFAULTS["clouds"]["product"] == "himawari_infrared", "cloud that is there day and night is the honest default"
-    settled = validate_settings({"sources": {"clouds": {"product": "modis", "opacity": 0.4}}})
-    assert settled["sources"]["clouds"]["product"] == "modis" and settled["sources"]["clouds"]["opacity"] == 0.4
-    with pytest.raises(ValueError, match="^clouds.product:"):
-        validate_settings({"sources": {"clouds": {"product": "sky"}}})
-    with pytest.raises(ValueError, match="^clouds.opacity:"):
-        validate_settings({"sources": {"clouds": {"opacity": 3}}})
     with pytest.raises(ValueError, match="^weather.poll_seconds:"):
         validate_settings({"sources": {"weather": {"poll_seconds": 10}}})
 
@@ -118,5 +105,4 @@ def test_weather_is_served_from_the_last_record_and_says_when_there_is_none(tmp_
         assert empty.status_code == 200
         assert empty.json()["points"] == [] and empty.json()["schema_version"] == 1
         state = {item["id"]: item for item in client.get("/api/library/sources").json()["state"]}
-        assert "weather" in state and "clouds" in state
-        assert state["clouds"]["status"] in ("ready", "disabled", "paused"), "imagery reports a display state, not a feed"
+        assert "weather" in state and "clouds" not in state

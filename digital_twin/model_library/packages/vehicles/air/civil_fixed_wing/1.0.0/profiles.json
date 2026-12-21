@@ -1,0 +1,48 @@
+{
+  "version": "1.0.0",
+  "description": "Representative electric runway models for a civil RC training simulator. All dimensions and performance values are simulation design inputs. KP-2 Mini uses the front-tilt layout with two tilting forward rotors and two fixed vertical aft rotors. In runway mode the front pair provides forward thrust and the aft pair is stopped.",
+  "models": {
+    "kp2_mini": {
+      "mass_kg": 3.9, "wingspan_m": 2.4, "length_m": 1.68, "body_clearance_m": 0.17,
+      "wheelbase_m": 0.66, "nose_load_fraction": 0.167,
+      "wing_area_m2": 0.66, "incidence_deg": 3.2, "stall_alpha_deg": 16, "lift_slope_per_rad": 5.0,
+      "zero_lift_drag": 0.060, "span_efficiency": 0.74, "servo_response_s": 0.09,
+      "roll_stability": -0.075, "pitch_stability": -0.39, "yaw_stability": 0.125,
+      "roll_damping": -0.56, "pitch_damping": -6.8, "yaw_damping": -0.27,
+      "aileron_moment": 0.26, "elevator_moment": 0.82, "rudder_moment": 0.21,
+      "prop_count": 4, "prop_diameter_m": 0.544, "max_rpm": 4900,
+      "runway_actuators": {
+        "rotor_order": ["FL", "FR", "RL", "RR"], "powered_rotors": ["FL", "FR"], "front_tilt_deg": 0.0
+      },
+      "thrust_coefficient": 0.01642812044989527, "motor_response_s": 0.30, "prop_pitch_speed_mps": 33,
+      "rotation_speed_mps": 10.6, "approach_speed_mps": 11.5, "cruise_speed_mps": 16,
+      "battery_wh": 88, "max_power_w": 590
+    },
+    "high_wing": {
+      "mass_kg": 2.1, "wingspan_m": 1.80, "length_m": 1.32, "body_clearance_m": 0.13,
+      "wheelbase_m": 0.431, "nose_load_fraction": 0.20,
+      "wing_area_m2": 0.46, "incidence_deg": 3.5, "stall_alpha_deg": 16, "lift_slope_per_rad": 4.9,
+      "zero_lift_drag": 0.047, "span_efficiency": 0.76, "servo_response_s": 0.07,
+      "roll_stability": -0.10, "pitch_stability": -0.42, "yaw_stability": 0.14,
+      "roll_damping": -0.56, "pitch_damping": -7.5, "yaw_damping": -0.28,
+      "aileron_moment": 0.26, "elevator_moment": 0.86, "rudder_moment": 0.22,
+      "prop_count": 1, "prop_diameter_m": 0.30, "max_rpm": 7450,
+      "thrust_coefficient": 0.091, "motor_response_s": 0.22, "prop_pitch_speed_mps": 29,
+      "rotation_speed_mps": 9.4, "approach_speed_mps": 10.2, "cruise_speed_mps": 14,
+      "battery_wh": 49, "max_power_w": 385
+    },
+    "powered_glider": {
+      "mass_kg": 1.65, "wingspan_m": 2.80, "length_m": 1.45, "body_clearance_m": 0.12,
+      "wheelbase_m": 0.351, "nose_load_fraction": 0.20,
+      "wing_area_m2": 0.51, "incidence_deg": 2.6, "stall_alpha_deg": 14, "lift_slope_per_rad": 5.5,
+      "zero_lift_drag": 0.027, "span_efficiency": 0.84, "servo_response_s": 0.11,
+      "roll_stability": -0.12, "pitch_stability": -0.36, "yaw_stability": 0.105,
+      "roll_damping": -0.66, "pitch_damping": -8.0, "yaw_damping": -0.28,
+      "aileron_moment": 0.20, "elevator_moment": 0.78, "rudder_moment": 0.17,
+      "prop_count": 1, "prop_diameter_m": 0.26, "max_rpm": 7900,
+      "thrust_coefficient": 0.090, "motor_response_s": 0.38, "prop_pitch_speed_mps": 26,
+      "rotation_speed_mps": 8.8, "approach_speed_mps": 9.4, "cruise_speed_mps": 13,
+      "battery_wh": 35, "max_power_w": 250
+    }
+  }
+}

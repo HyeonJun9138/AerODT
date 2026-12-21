@@ -5,7 +5,7 @@
 .joy-setup{border:0;padding:0;background:transparent;color:#dcebf3;font:12px 'Segoe UI','Malgun Gothic',sans-serif;max-width:none;max-height:none}
 .joy-setup::backdrop{background:#04090ccc}
 .joy-setup[hidden]{display:none}
-.joy-form{box-sizing:border-box;width:min(1220px,calc(100vw - 48px));max-height:calc(100vh - 64px);overflow:auto;
+.joy-form{box-sizing:border-box;width:min(1220px,calc(100vw - 48px));max-height:calc(100dvh - 64px);overflow:auto;
   display:flex;flex-direction:column;gap:14px;padding:18px 20px 16px;
   background:var(--chrome-surface,#33404a);border:1px solid #95b6c14d;border-radius:14px;box-shadow:0 18px 60px #0006}
 

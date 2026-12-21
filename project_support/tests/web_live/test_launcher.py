@@ -86,6 +86,24 @@ def test_already_running_gui_is_not_started_twice(monkeypatch):
     assert opened==['http://127.0.0.1:8766/']
 
 
+def test_drone_reality_view_opens_its_browser_against_the_existing_server(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from user_application.apps.web_dashboard.domains import drone_reality_browser
+    requested = []
+    monkeypatch.setattr(launcher, 'prepared_runtime', lambda argv: None)
+    monkeypatch.setattr(launcher, 'configured_host', lambda: '127.0.0.1')
+    monkeypatch.setattr(launcher, 'server_status', lambda port, host: 'ready')
+    monkeypatch.setattr(launcher.subprocess, 'Popen', lambda command, **kwargs: requested.append(command))
+    monkeypatch.setattr(launcher.webbrowser, 'open', lambda url: pytest.fail('separate drone browser expected'))
+    assert launcher.main(['--port', '19142', '--drone-reality-view']) == 0
+    assert requested == [[launcher.sys.executable, '-m',
+                          'user_application.apps.web_dashboard.domains.drone_reality_browser',
+                          'http://127.0.0.1:19142/', str(launcher.ROOT / 'data/workspace')]]
+    destination = urlsplit(requested[0][-2] + drone_reality_browser.VIEW)
+    assert destination.fragment == '/drone/ai_labs/reality_view'
+    assert parse_qs(destination.query)['layout'] == ['service']
+
+
 def test_other_service_port_is_not_killed_or_reused(monkeypatch):
     monkeypatch.setattr(launcher,'configured_host',lambda *args,**kwargs:'127.0.0.1')
     monkeypatch.setattr(launcher,'server_status',lambda port,host='127.0.0.1':'busy')
@@ -113,47 +131,72 @@ def test_the_browser_opens_the_address_the_server_actually_answers_on(monkeypatc
     monkeypatch.setattr(launcher,'server_status',lambda port,host='127.0.0.1':asked.append((port,host)) or 'ready')
     monkeypatch.setattr(launcher.webbrowser,'open',lambda url:asked.append(url))
     assert launcher.main([])==0
-    assert asked==[(8766,'10.1.2.3'),'http://10.1.2.3:8766/'], 'the running server is looked for where it binds'
+    assert asked==[(8766,'127.0.0.1'),'http://127.0.0.1:8766/'], 'legacy LAN defaults must not publish the developer login'
 
 
-def test_every_interface_serves_this_machine_and_the_network(monkeypatch):
-    """Binding one address leaves the other refused; every interface serves both,
-    and the address to open here is still the loopback one."""
-    assert launcher.browse_url('0.0.0.0',8766)=='http://127.0.0.1:8766/'
-    monkeypatch.setattr(launcher,'load_config',lambda:{'host':'0.0.0.0','port':8766})
-    assert launcher.configured_host()=='0.0.0.0'
-    asked=[]
-    monkeypatch.setattr(launcher,'server_status',lambda port,host='127.0.0.1':asked.append(host) or 'ready')
-    monkeypatch.setattr(launcher.webbrowser,'open',lambda url:None)
-    assert launcher.main(['--no-browser'])==0
-    assert asked==['0.0.0.0'], 'an existing dashboard is looked for over loopback'
+def test_legacy_wildcard_in_config_uses_loopback_only(monkeypatch):
+    monkeypatch.setattr(launcher, 'load_config', lambda: {'host': '0.0.0.0', 'port': 8766})
+    asked = []
+    monkeypatch.setattr(launcher, 'server_status', lambda port, host: asked.append(host) or 'ready')
+    assert launcher.main(['--no-browser']) == 0
+    assert asked == ['127.0.0.1']
 
 
-def test_an_address_other_machines_can_reach_is_announced_as_such(monkeypatch,capsys):
-    """This server has no login, so a reachable address is stated every run."""
-    monkeypatch.setattr(launcher,'configured_host',lambda *args,**kwargs:'10.1.2.3')
-    monkeypatch.setattr(launcher,'server_status',lambda port,host='127.0.0.1':'free')
-    monkeypatch.setattr(launcher,'prepare_config',lambda *args:{'fixture_mode':True})
-    class Stopped(Exception): pass
-    def refuse(*args,**kwargs):
-        raise Stopped
-    monkeypatch.setattr(launcher.uvicorn,'Server',refuse)
-    monkeypatch.setattr(launcher,'create_app',lambda config:None)
-    try:
-        launcher.main(['--no-browser'])
-    except Stopped:
-        pass
-    printed=capsys.readouterr().out
-    assert '10.1.2.3' in printed and '로그인이 없습니다' in printed
-    monkeypatch.setattr(launcher,'configured_host',lambda *args,**kwargs:'0.0.0.0')
-    monkeypatch.setattr(launcher,'lan_address',lambda port,probe='203.0.113.1':f'http://10.1.2.3:{port}/')
-    try:
-        launcher.main(['--no-browser'])
-    except Stopped:
-        pass
-    printed=capsys.readouterr().out
-    assert '모든 인터페이스' in printed and '로그인이 없습니다' in printed
-    assert 'http://10.1.2.3:8766/' in printed, 'the address to hand to somebody else'
+@pytest.mark.parametrize("address", ["0.0.0.0", "10.1.2.3", "::", "lab.example"])
+@pytest.mark.parametrize("profile", [[], ["--internal-api"], ["--local-login"]])
+def test_no_development_profile_can_publish_assets_over_lan(monkeypatch, profile, address):
+    monkeypatch.setattr(launcher, "server_status", lambda *args: pytest.fail("must reject before binding"))
+    with pytest.raises(SystemExit):
+        launcher.main(["--no-browser", "--host", address, *profile])
+
+
+def test_local_login_is_default_and_internal_capture_is_explicit():
+    parse = launcher.build_parser().parse_args
+    assert parse([]).local_login and parse(["--no-browser"]).local_login
+    assert not parse(["--no-browser", "--internal-api"]).local_login
+    with pytest.raises(SystemExit):
+        parse(["--local-login", "--internal-api"])
+
+
+@pytest.mark.parametrize(("extra", "expected"), [
+    ([], "192.0.2.11"),
+    (["--local-only"], None),
+    (["--host", "127.0.0.1"], None),
+    (["--network-address", "192.0.2.12"], "192.0.2.12"),
+    (["--port", "8767"], None),
+])
+def test_direct_dashboard_uses_the_same_explicit_network_settings(tmp_path, monkeypatch, extra, expected):
+    from contextlib import closing
+    from types import SimpleNamespace
+    from user_application.apps.web_dashboard import __main__ as direct
+    from user_application.apps.simulation_host import network_access
+
+    path = tmp_path / "data/workspace/settings/network_access.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(dict(enabled=True, port=8766, address="192.0.2.11")))
+    bound, closed, served = [], [], []
+    app = SimpleNamespace(network_listener=None)
+
+    def socket():
+        return closing(SimpleNamespace(bind=bound.append, close=lambda: closed.append(True)))
+
+    def run(server, sockets=None):
+        assert server.config.app is app and server.config.host == "127.0.0.1"
+        assert not server.config.proxy_headers
+        server.started = True
+        served.append((app.network_listener, len(sockets or [])))
+
+    monkeypatch.setattr(direct, "ROOT", tmp_path)
+    monkeypatch.setattr(direct, "load_config", lambda path: {"port": 8766, "host": "0.0.0.0"})
+    monkeypatch.setattr(direct, "create_app", lambda config: object())
+    monkeypatch.setattr(direct, "local_portal", lambda *args: app)
+    monkeypatch.setattr(direct.uvicorn.Server, "run", run)
+    monkeypatch.setattr(network_access, "socket", SimpleNamespace(socket=socket))
+    monkeypatch.setattr(launcher.sys, "argv", ["dashboard", *extra])
+    direct.main()
+    assert served == ([((expected, 8766), 2)] if expected else [(None, 0)])
+    assert bound == ([(expected, 8766), ("127.0.0.1", 8766)] if expected else [])
+    assert len(closed) == len(bound) and app.network_listener is None
 
 
 def test_static_modules_always_revalidate():
@@ -201,3 +244,24 @@ def test_a_live_source_replaces_the_bootstrap_it_supersedes():
     assert records.discard('celestrak_saved') is True
     assert [record.source for record in records.records()] == ['celestrak']
     assert records.discard('celestrak_saved') is False, 'dropping twice is not an error'
+
+@pytest.mark.parametrize("page,health,expected", [
+    (None, b'{"status":"ready","schema_version":1}', "ready"),
+    ("<title>AERODT — Live Twin</title>".encode(), b'{"status":"ready","schema_version":1}', "ready"),
+    ("<title>AeroDT — Live Earth</title>".encode(), b'{"status":"ready","schema_version":1}', "ready"),
+    (b"<title>AERODT</title>", b'{"status":"starting","schema_version":1}', "busy"),
+    (b"<title>Some app</title>AERODT", b'{"status":"ready","schema_version":1}', "busy"),
+    (b"<title>AERODT</title>", b'[]', "busy"),
+])
+def test_reuse_checks_the_shipped_home_page_and_a_ready_dashboard(monkeypatch, page, health, expected):
+    from contextlib import nullcontext
+    from io import BytesIO
+    if page is None:
+        # The launcher's small read can end in the middle of a Korean character.
+        page = (launcher.ROOT / 'user_application/web/index.html').read_bytes()[:2048].ljust(8191, b' ') + '한'.encode()
+    class Local:
+        def open(self, url, timeout):
+            return BytesIO(health if url.endswith('/api/health') else page)
+    monkeypatch.setattr(launcher.socket, "create_connection", lambda *a, **kw: nullcontext())
+    monkeypatch.setattr(launcher, "build_opener", lambda *args: Local())
+    assert launcher.server_status(8766) == expected

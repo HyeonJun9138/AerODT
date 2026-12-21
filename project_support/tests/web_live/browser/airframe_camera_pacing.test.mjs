@@ -178,18 +178,18 @@ test('the panel shows the camera\'s own frame rate and cost',()=>{
   p.select({entity_id:'u1',kind:'uam'},{selected:true});
   assert.ok(p.perf,'a readout exists');
   status({age:'● 3D LIVE',text:'',fps:12,ms:18,last:20});
-  assert.equal(p.perf.textContent,'12 fps · 18 ms');
+  assert.equal(p.perf.textContent,'12 fps, 18 ms');
   // The share of the main thread this camera actually took, beside what it
   // cost. Without it the only number on screen was the one the pacing law
   // intended, and the law was wrong about it for as long as it existed.
   status({age:'● 3D LIVE',text:'',fps:4,ms:50,last:52,duty:20});
-  assert.equal(p.perf.textContent,'4 fps · 50 ms · 스레드 20%');
+  assert.equal(p.perf.textContent,'4 fps, 50 ms, 스레드 20%');
   // A camera that has not measured a share yet says nothing about one.
   status({age:'● 3D LIVE',text:'',fps:4,ms:50,last:52});
-  assert.equal(p.perf.textContent,'4 fps · 50 ms');
+  assert.equal(p.perf.textContent,'4 fps, 50 ms');
   // A spike well above the average is worth showing next to it.
   status({age:'● 3D LIVE',text:'',fps:9,ms:18,last:307});
-  assert.equal(p.perf.textContent,'9 fps · 18 ms (최대 307)');
+  assert.equal(p.perf.textContent,'9 fps, 18 ms (최대 307)');
   status({age:'LOADING',text:'외부 시점 준비'});
   assert.equal(p.perf.textContent,'','no number until there is a frame');
   p.destroy();

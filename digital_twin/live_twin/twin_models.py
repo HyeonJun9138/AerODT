@@ -45,17 +45,17 @@ TWIN_MODELS = [
      "note": "추적 중인 대상들의 지금 상태 — 항공기, 위성, UAM. 지금은 공개 API와 내부 "
              "시뮬레이션이 채우고, 실기체 연동이 붙으면 같은 자리에 실기체 보고가 들어옵니다.",
      "waiting": ""},
-    {"id": "mission_resources", "label": "임무 · 자원", "capability": "mission_resources",
+    {"id": "mission_resources", "label": "임무와 자원", "capability": "mission_resources",
      "note": "비행 계획과 그것이 쓰는 자원 — 게이트, 충전기, 배터리, 승객.",
      "waiting": "Simulation의 비행 계획을 실시간 자원 상태로 올리는 연동이 아직 없습니다."},
     {"id": "environment", "label": "환경", "capability": "environment",
      "note": "기상과 하늘 상태. 자료는 들어오고 있습니다.",
      "waiting": ""},
-    {"id": "traffic_airspace", "label": "교통 · 공역", "capability": "airspace_assessment",
-     "note": "공역 구조 — 비행금지·제한·위험구역과 관제권. 지도에 그려지는 자료이며 "
+    {"id": "traffic_airspace", "label": "교통과 공역", "capability": "airspace_assessment",
+     "note": "공역 구조 — 비행금지, 제한, 위험구역과 관제권. 지도에 그려지는 자료이며 "
              "설정 → 공역에서 켜고 끕니다.",
      "waiting": ""},
-    {"id": "events_alerts", "label": "이벤트 · 경보", "capability": "situation_assessment",
+    {"id": "events_alerts", "label": "이벤트와 경보", "capability": "situation_assessment",
      "note": "사람이 알아야 하는 일 — 이탈, 저전력, 공역 침범, 수집 중단.",
      "waiting": "상황 판단이 아직 없어 경보를 만들지 않습니다. 수집 상태는 각 자료 카드에 그대로 나옵니다."},
 ]
@@ -73,7 +73,6 @@ FEEDS = {
     "satellite": {"model": "asset_states", "origin": "external_api"},
     "airspace": {"model": "traffic_airspace", "origin": "external_api"},
     "weather": {"model": "environment", "origin": "external_api"},
-    "clouds": {"model": "environment", "origin": "external_api"},
 }
 
 
@@ -93,7 +92,7 @@ def describe_origin(feed_id):
 # one. A model can be full of state and still have nobody drawing conclusions
 # from it, and saying so is more useful than calling the model unbuilt.
 ASSESSMENT_LABELS = {
-    "mission_resources": "임무·자원 판단",
+    "mission_resources": "임무와 자원 판단",
     "environment": "비행 가능 판단",
     "airspace_assessment": "공역 판단",
     "situation_assessment": "상황 판단",
@@ -107,7 +106,7 @@ def describe_models(capabilities=None):
 
     Both are worth telling apart. An operator looking at 환경 wants to know that
     the weather is arriving even though nothing yet decides from it, and an
-    operator looking at 임무·자원 wants to know that nothing arrives at all."""
+    operator looking at 임무와 자원 wants to know that nothing arrives at all."""
     built = dict(capabilities or {})
     described = []
     for model in TWIN_MODELS:

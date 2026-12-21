@@ -12,7 +12,10 @@ class OperatingContext:
         self.local_revision=revision;self.decisions=decisions;self.profile=profile;self.rules=operating_revision()
 
     def status(self):
-        if not self.physical.selected:return dict(self.scenario.status(),source='scenario',source_label='Simulation',read_only=False)
+        if not self.physical.selected:
+            # The day's last status without waiting behind its heartbeat (ScenarioSession.status_now).
+            current=getattr(self.scenario,'status_now',None);current=current() if current else None
+            return dict(self.scenario.status() if current is None else current,source='scenario',source_label='Simulation',read_only=False)
         status=self.physical.status();config=self.physical.configuration('rules','policy','profile','environment_revision','execution') or {}
         return dict(status,environment_revision=config.get('environment_revision'),
             rule_revision=(config.get('rules') or {}).get('revision'),local_rule_revision=self.rules['revision'],
@@ -44,11 +47,15 @@ class OperatingContext:
 
     def read(self,name,identifier=None):
         if self.physical.selected:
+            if name=='schedules':
+                return {'vertiport_id':identifier,'available':False,'source':'physical',
+                        'reason':'Physical 송신원의 하루 운항 계획이 제공되지 않습니다.'}
             value=self.physical.read(name,identifier)
             if name=='vertiports' and value is not None:
                 value['facilities']={p['id']:p.get('name',p['id']) for p in self.physical.facilities}
             return value
-        methods={'vertiports':'vertiport_summary','decks':'vertiport','pilots':'pilot_operations','aircraft':'aircraft','passengers':'passengers','holds':'holds'}
+        methods={'vertiports':'vertiport_summary','decks':'vertiport','schedules':'vertiport_schedule',
+                 'pilots':'pilot_operations','aircraft':'aircraft','passengers':'passengers','holds':'holds'}
         method=getattr(self.scenario,methods[name]);value=method(identifier) if identifier is not None else method()
         if isinstance(value,dict):value=dict(value,source='scenario',source_label='Simulation',read_only=False)
         return value
@@ -57,7 +64,7 @@ class OperatingContext:
         config=self.physical.configuration('policy') if self.physical.selected else None
         if self.physical.selected and not config:return None
         result=decision_policy.describe(config['policy'] if config else self.decisions.read())
-        result.update(read_only=bool(config),applies_to='Physical 현재 운항 · 송신 PC에서 조정' if config else '다음 재생')
+        result.update(read_only=bool(config),applies_to='Physical 현재 운항, 송신 PC에서 조정' if config else '다음 재생')
         return result
 
     def profile_description(self):
@@ -72,7 +79,7 @@ class OperatingReports:
     def __init__(self,context,simulation_records,physical_records):
         self.context=context
         self.simulation=OperationsReports(context.scenario,simulation_records)
-        self.physical=OperationsReports(context.physical,physical_records)
+        self.physical=OperationsReports(context.physical,physical_records,source_kind='physical')
 
     def target(self,recording):
         if recording=='current':return (self.physical if self.context.physical.selected else self.simulation),'current'
@@ -83,7 +90,7 @@ class OperatingReports:
 
     def records_list(self):
         return {'schema_version':1,'current_source':'physical' if self.context.physical.selected else 'scenario',
-            'records':[dict(r,id='physical:'+r['id'],source='physical',name='Physical · '+r.get('name','운항 기록')) for r in self.physical.records.list()]+self.simulation.records.list()}
+            'records':[dict(r,id='physical:'+r['id'],source='physical',name='Physical, '+r.get('name','운항 기록')) for r in self.physical.records.list()]+self.simulation.records.list()}
 
     def summary(self,recording='current'):
         report,key=self.target(recording);return report.summary(key)
@@ -93,3 +100,9 @@ class OperatingReports:
         report,key=self.target(recording);return report.sortie(flight_id,key)
     def export(self,recording='current'):
         report,key=self.target(recording);return report.export(key)
+    def diagnostics(self,recording='current',**filters):
+        report,key=self.target(recording);return report.diagnostics(key,**filters)
+    def diagnostics_sortie(self,flight_id,recording='current',snapshot_id=''):
+        report,key=self.target(recording);return report.diagnostics_sortie(flight_id,key,snapshot_id)
+    def diagnostics_export(self,recording='current',snapshot_id='',**filters):
+        report,key=self.target(recording);return report.diagnostics_export(key,snapshot_id,**filters)

@@ -5,6 +5,44 @@ import {ManualFlightPanel} from '../../../../user_application/web/domains/uam/co
 test('manual panel keeps command ownership outside the view and preserves retained throttle without side overlays',()=>{const sent=[];const document={...fakeDocument,body:new FakeElement('body')};const panel=new ManualFlightPanel({document,target:null,onCommand:c=>sent.push(c)});panel.open();panel.input.setThrottle(.4);panel.tick(.02);assert.equal(sent[0].throttle,.4);assert.equal(panel.root.querySelector('.manual-throttle'),null);assert.equal(panel.root.querySelector('.manual-direction'),null);assert.equal(panel.root.hidden,false);panel.close();assert.equal(panel.tick(.02),null);assert.equal(panel.root.hidden,true);panel.destroy();});
 test('screen mode softens intermediate stick input and releases it completely',()=>{const document={...fakeDocument,body:new FakeElement('body')};const p=new ManualFlightPanel({document,target:null});p.open();p.source.value='screen';p.source.onchange();assert.equal(p.input.source,'screen');p.input.setStick(.5,.5);const c=p.tick(.01);assert.ok(c.roll>0&&c.roll<.5);assert.equal(c.roll,c.pitch);p.releaseStick();assert.equal(p.tick(.01).roll,0);p.destroy();});
 
+test('a touch pilot can move both sticks, lose authority and switch back without replaying a drag',()=>{
+  const document={...fakeDocument,body:new FakeElement('body')};
+  const target={navigator:{maxTouchPoints:5},addEventListener(){},removeEventListener(){}};
+  const p=new ManualFlightPanel({document,target});
+  p.open();
+  assert.equal(p.input.source,'screen');
+  assert.equal(p.touchHost.hidden,true);
+  p.setStatus('active','조작 중');
+  p.tick(.05);
+  const push=()=>p.touch.pads.forEach(({disc},i)=>{
+    disc.getBoundingClientRect=()=>({top:0,left:0,width:100,height:100});
+    disc.setPointerCapture=()=>{};
+    disc.onpointerdown({pointerId:i+1,button:0,clientX:69,clientY:28,preventDefault(){},stopPropagation(){}});
+  });
+  push();
+  const flying=p.tick(.05);
+  assert.ok(flying.throttle>0&&flying.roll>0&&flying.pitch<0&&flying.yaw>0);
+  const locked=p.tick(.05,true);
+  assert.equal(p.touchHost.hidden,true);
+  assert.equal(locked.throttle,flying.throttle);
+  assert.ok(!locked.yaw&&!locked.pitch&&!locked.roll);
+  push();
+  assert.equal(p.tick(.05).throttle,flying.throttle);
+  push();
+  p.touchToggle.onclick();
+  assert.equal(p.input.source,'keyboard');
+  assert.equal(p.touch.root.hidden,true);
+  assert.equal(p.touchHost.hidden,false);
+  p.touchToggle.onclick();
+  assert.equal(p.tick(.05).yaw,0);
+  push();
+  p.setStatus('held','대기');
+  assert.equal(p.touchHost.hidden,true);
+  assert.equal(p.input.throttleRate,0);
+  p.destroy();
+  assert.equal(document.body.querySelector('.manual-touch'),null);
+});
+
 test('state and the way out of it are one control, and only a held session can be pressed',()=>{
   // They used to be two: a sentence saying input was held, and a separate
   // 'resume' beside it. An operator reads one thing and presses the same thing.
@@ -17,7 +55,7 @@ test('state and the way out of it are one control, and only a held session can b
   assert.equal(panel.status.textContent,'대기');
   assert.equal(chip.getAttribute('aria-disabled'),'true');
 
-  panel.setStatus('active','조작 중','조작 중 · 방향키 지상 이동 / Q·E 회전 / W·S 스로틀');
+  panel.setStatus('active','조작 중','조작 중: 방향키 지상 이동, Q/E 회전, W/S 스로틀');
   assert.equal(panel.status.textContent,'조작 중');
   assert.equal(chip.getAttribute('aria-disabled'),'true');
   // The key legend left the strip; it is under the stick and the throttle, and
@@ -26,13 +64,13 @@ test('state and the way out of it are one control, and only a held session can b
   chip.onclick();
   assert.deepEqual(resumed,[],'a session already flying has nothing to resume');
 
-  panel.setStatus('held','대기','입력 보호 중 · 창으로 돌아오면 자동 재개');
+  panel.setStatus('held','대기','입력 보호 중, 창으로 돌아오면 자동 재개');
   assert.equal(panel.status.textContent,'재개');
   chip.onclick();
   assert.deepEqual(resumed,[1]);
 
   // A closed session is not resumable from here: the plan has to run again.
-  panel.setStatus('closed','종료됨','연결 종료 · 계획에서 다시 실행하세요');
+  panel.setStatus('closed','종료됨','연결 종료, 계획에서 다시 실행');
   assert.equal(panel.status.textContent,'종료됨');
   chip.onclick();
   assert.deepEqual(resumed,[1]);

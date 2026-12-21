@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "default": "gwangnaru_rotor",
+  "places": [
+    {
+      "id": "gwangnaru_rotor",
+      "file": "gwangnaru_rotor.json",
+      "short": "광나루",
+      "short_en": "Gwangnaru",
+      "area": "강동구",
+      "area_en": "Gangdong-gu",
+      "highlight": "한강드론장, 광진교",
+      "highlight_en": "Drone park, Gwangjin Bridge",
+      "site": {"far_buildings_m": 9000}
+    },
+    {"id": "yeouido_hangang", "file": "places/yeouido_hangang.json"},
+    {"id": "banpo_hangang", "file": "places/banpo_hangang.json"},
+    {"id": "nodeul_island", "file": "places/nodeul_island.json"},
+    {"id": "jamsil_hangang", "file": "places/jamsil_hangang.json"},
+    {"id": "olympic_park", "file": "places/olympic_park.json"},
+    {"id": "namsan_baekbeom", "file": "places/namsan_baekbeom.json"},
+    {"id": "gwanghwamun_square", "file": "places/gwanghwamun_square.json"},
+    {"id": "seoul_plaza", "file": "places/seoul_plaza.json"},
+    {"id": "ddp", "file": "places/ddp.json"},
+    {"id": "haneul_park", "file": "places/haneul_park.json"}
+  ]
+}

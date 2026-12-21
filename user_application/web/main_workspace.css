@@ -1,0 +1,83 @@
+/* One primary task floating at the right of the map, like an artifact beside a chat: a quiet title bar, the page
+   under it. main_workspace.js places it (right 12, under the frame's bar). Auxiliary legacy windows remain separate.
+   Tokens only (design_system/DESIGN.md). */
+.mw-root{position:fixed;z-index:7;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  color:var(--adt-color-text-1);box-shadow:var(--adt-shadow-overlay);
+  font-family:var(--adt-font);
+  /* 지도와 함께 ↔ 크게 보기, another task's width, the sidebar folding: the window grows from the right edge it keeps,
+     at the pace of what steps aside for it (--right-offset). The camera tools do not step aside: they keep their
+     corner and the window covers them (2026-12-09). */
+  transition:width var(--adt-motion-panel) var(--adt-ease),height var(--adt-motion-panel) var(--adt-ease),top var(--adt-motion-panel) var(--adt-ease)}
+.mw-root[hidden],.mw-page[hidden]{display:none!important}
+/* The left map handle and the full task header share a corner. Resume the
+   handle as soon as the map returns, leaving the in-cockpit controls alone. */
+body:not(.cockpit-active):has(.mw-root[data-mode=focus]:not([hidden]))>.cockpit-toolbar{visibility:hidden}
+/* Beside the map the window is as tall as its page (main_workspace.js fittedHeight). A window coming in takes that first
+   height at once; after it the window glides as its page changes. */
+.mw-root[data-settling]{transition:none}
+.mw-root:is([data-simulation-flow=single],[data-simulation-flow=multi],[data-simulation-flow=records]){transition:none}
+/* It comes in from the right edge it stands at. */
+@media(prefers-reduced-motion:no-preference){.mw-root:not([hidden]){animation:mw-enter var(--adt-motion-panel) var(--adt-ease)}}
+@keyframes mw-enter{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.mw-header{display:flex;align-items:center;gap:6px;flex:0 0 48px;min-width:0;padding:0 8px 0 14px;border-bottom:1px solid var(--adt-color-border)}
+.mw-root[data-simulation-flow] .mw-header{container:flight-header/inline-size}
+@container flight-header (max-width:370px){
+  .mw-root .mw-header .mw-modes .mw-mode{padding-inline:var(--adt-space-1);font-size:var(--adt-text-small)}
+  .mw-header .mw-title{font-size:var(--adt-text-body);line-height:1.25;white-space:normal;word-break:keep-all}
+}
+.mw-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.mw-header button{display:inline-grid;place-items:center;min-height:var(--adt-control-s);padding:0 10px;border:0;border-radius:var(--adt-radius-control);
+  background:transparent;color:var(--adt-color-text-2);font:inherit;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);white-space:nowrap;cursor:pointer;
+  transition:background var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease}
+.mw-header button:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.mw-header .mw-icon{width:var(--adt-control-s);flex:0 0 var(--adt-control-s);padding:0}
+.mw-header .mw-icon svg{width:17px;height:17px}
+/* Beside the map or large: one segmented choice */
+.mw-modes{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-track)}
+.mw-modes:not(:has(.mw-mode:not([hidden]))){display:none}
+.mw-header .mw-modes .mw-mode{min-height:28px;padding:0 10px;border-radius:var(--adt-radius-tag)}
+.mw-header .mw-modes .mw-mode[aria-pressed=true]{background:var(--adt-color-thumb);color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);box-shadow:var(--adt-shadow-thumb)}
+/* 지도와 함께 on a screen too narrow for it: off, its reason on hover (main_workspace.js SIDE_UNAVAILABLE). */
+.mw-header .mw-modes .mw-mode:disabled{opacity:.45;cursor:default}
+.mw-header .mw-modes .mw-mode:disabled:hover{background:transparent;color:var(--adt-color-text-2)}
+.mw-root[data-context=closed] .mw-menu{display:none}
+.mw-main{position:relative;display:grid;grid-template-columns:0 minmax(0,1fr);flex:1;min-height:0;min-width:0}
+.mw-root[data-context=open] .mw-main{grid-template-columns:218px minmax(0,1fr)}
+.mw-context{grid-column:1;min-height:0;overflow:auto;border-right:1px solid var(--adt-color-border);background:var(--adt-color-surface-raised)}
+.mw-root[data-context=closed] .mw-context{display:none}
+.mw-root[data-context=overlay] .mw-context{position:absolute;z-index:2;left:0;top:0;bottom:0;width:min(260px,85%);display:block;
+  border-right:1px solid var(--adt-color-border-strong);box-shadow:var(--adt-shadow-overlay);background:var(--adt-color-surface-overlay-solid)}
+.mw-context-list{display:grid;gap:2px;padding:12px 8px 16px}
+.mw-context-title{padding:0 8px 8px;color:var(--adt-color-text-3);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);overflow-wrap:anywhere}
+.mw-context-action{width:100%;min-height:34px;padding:6px 10px;text-align:left;border:0;border-radius:var(--adt-radius-control);background:transparent;
+  color:var(--adt-color-text-2);font:inherit;font-size:var(--adt-text-body);word-break:keep-all;cursor:pointer}
+.mw-context-action:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.mw-context-action[aria-current=true]{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold)}
+.mw-context-note{margin:-2px 8px 8px;color:var(--adt-color-text-3);font-size:var(--adt-text-meta);line-height:1.4;word-break:keep-all}
+.mw-pages{grid-column:2;min-width:0;min-height:0;overflow:hidden}
+.mw-page,.mw-panel{width:100%;height:100%;min-width:0;min-height:0}
+.mw-panel{display:block;overflow:hidden}
+.mw-panel>div{height:100%}
+.mw-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+#rail .rail-button[data-work-active=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
+@media(max-width:700px){.mw-header{gap:3px;padding:0 4px 0 10px}.mw-header .mw-mode{min-width:0;padding:0 6px}}
+@media(max-width:510px){.mw-header .mw-modes:has(.mw-mode:disabled){display:none}}
+@media(max-height:620px){.mw-header{flex-basis:40px}}
+@media(prefers-reduced-motion:reduce){.mw-root,.mw-root *{transition:none!important}}
+
+/* Map actions replace the window only while the operator picks on the canvas. */
+.mw-root[data-map-action]{transition:none;container:map-action/inline-size}
+.mw-root[data-map-action] :is(.mw-header,.mw-main){display:none}
+.mw-map-action{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-3);padding:var(--adt-space-3) var(--adt-space-4)}
+.mw-map-info{display:grid;min-width:0;gap:var(--adt-space-1);line-height:var(--adt-leading);overflow-wrap:anywhere}
+.mw-map-info strong{word-break:keep-all;text-wrap:balance;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.mw-map-info span{font-size:var(--adt-text-small);color:var(--adt-color-text-2);word-break:keep-all;text-wrap:pretty}
+.mw-map-action button{flex:none;min-height:36px;padding:0 var(--adt-space-3);font:inherit;font-weight:var(--adt-weight-semibold);
+  color:var(--adt-color-on-accent);background:var(--adt-color-accent);border:1px solid transparent;border-radius:var(--adt-radius-control);cursor:pointer}
+.mw-map-action button:hover{background:var(--adt-color-accent-hover)}
+@container map-action (max-width:336px){
+  .mw-map-action{padding:var(--adt-space-2);gap:var(--adt-space-2)}
+  .mw-map-action button{font-size:var(--adt-text-small);padding-inline:var(--adt-space-2)}
+}

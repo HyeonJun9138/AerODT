@@ -1,0 +1,88 @@
+{
+  "fileType": "Plan",
+  "version": 1,
+  "groundStation": "QGroundControl",
+  "geoFence": {
+    "circles": [],
+    "polygons": [],
+    "version": 2
+  },
+  "rallyPoints": {
+    "points": [],
+    "version": 2
+  },
+  "mission": {
+    "version": 2,
+    "vehicleType": 22,
+    "firmwareType": 12,
+    "cruiseSpeed": 25,
+    "hoverSpeed": 3,
+    "plannedHomePosition": [
+      37.5,
+      127.1,
+      0
+    ],
+    "items": [
+      {
+        "type": "SimpleItem",
+        "autoContinue": true,
+        "command": 84,
+        "frame": 3,
+        "params": [
+          0,
+          0,
+          0,
+          null,
+          37.5,
+          127.1,
+          50
+        ]
+      },
+      {
+        "type": "SimpleItem",
+        "autoContinue": true,
+        "command": 16,
+        "frame": 3,
+        "params": [
+          0,
+          0,
+          0,
+          null,
+          37.5045,
+          127.1,
+          50
+        ]
+      },
+      {
+        "type": "SimpleItem",
+        "autoContinue": true,
+        "command": 16,
+        "frame": 3,
+        "params": [
+          0,
+          0,
+          0,
+          null,
+          37.5045,
+          127.1068,
+          50
+        ]
+      },
+      {
+        "type": "SimpleItem",
+        "autoContinue": true,
+        "command": 85,
+        "frame": 3,
+        "params": [
+          0,
+          0,
+          0,
+          null,
+          37.5045,
+          127.1068,
+          0
+        ]
+      }
+    ]
+  }
+}

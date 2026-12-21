@@ -1,0 +1,150 @@
+/* 운용 시나리오, the page (odt_scenario_studio.js): the globe fills the page and everything else stands on glass over
+   it, as on the other Satellite pages (sdc_operations.css). The list of scenarios on the left, the node card on the
+   right, the player at the foot, the globe's tools at its top left. Tokens only; the colours that have no token come
+   from the custom properties the page sets on its root (--osc-original, --osc-ask, --osc-c-*). What stands on the
+   globe itself is odt_scenario_overlay.css. */
+.osc-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;container:osc-page/inline-size;
+  font-size:var(--adt-text-small);line-height:var(--adt-leading);color:var(--adt-color-text-1)}
+.osc-root:focus{outline:none}
+.osc-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+/* A reset that any rule below may undo: :where() carries no weight of its own. */
+.osc-root :where(p,dl,dt,dd,ul,ol,li,h4){margin:0;padding:0;list-style:none}
+.osc-root h4{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
+.osc-root [hidden]{display:none!important}
+.osc-root .adt-btn{white-space:nowrap}
+.osc-root :is(.adt-float__body,.osc-list){scrollbar-width:thin;scrollbar-color:var(--adt-color-border-strong) transparent}
+
+/* The scene fills the page; the overlay's host is the same box, above the canvas and under the panels. The docks
+   are sized so that the camera's framing (odt_scenario_camera.js) has the room it was worked out for. */
+.osc-root .osc-body{position:relative;flex:1;min-height:0;overflow:hidden;--adt-dock-left:clamp(264px,23.2cqi,360px);--adt-dock-right:clamp(264px,21cqi,330px)}
+.osc-root :is(.osc-scene,.osc-layer){position:absolute;inset:0}
+.osc-root .osc-layer{pointer-events:none;z-index:10}
+
+/* The globe's own tools, the legend and the state line, in one row at its top left. */
+.osc-root .osc-stage{position:absolute;inset:0;z-index:25;pointer-events:none}
+.osc-root .osc-stage__tools{position:absolute;top:12px;left:12px;right:12px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;pointer-events:none}
+.osc-root .osc-stage__tools>*{pointer-events:auto}
+.osc-root .osc-stage__tools .adt-btn{background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.osc-root .osc-stage__tools .adt-btn:hover{border-color:var(--adt-color-accent)}
+/* The camera is the director's: the way back to the formation stands pressed. */
+.osc-root .osc-stage__tools .adt-btn[aria-pressed=true]{border-color:var(--adt-color-accent);color:var(--adt-color-accent)}
+.osc-root :is(.osc-legend,.osc-scene-state){box-sizing:border-box;display:flex;align-items:center;min-height:var(--adt-control-s);padding:0 10px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);
+  font-size:var(--adt-text-small);white-space:nowrap}
+.osc-root .osc-legend{gap:12px;color:var(--adt-color-text-1)}
+.osc-root .osc-legend:empty{display:none}
+.osc-root .osc-legend li{display:inline-flex;align-items:center;gap:6px}
+.osc-root .osc-legend__mark{flex:none;display:inline-block;box-sizing:border-box}
+.osc-root .osc-legend__mark[data-kind=bead]{width:10px;height:10px;border-radius:var(--adt-radius-pill);background:var(--osc-c-data)}
+.osc-root .osc-legend__mark[data-kind=bead][data-id=raw]{background:var(--osc-c-raw)}
+.osc-root .osc-legend__mark[data-kind=bead][data-id=copy]{background:var(--osc-c-copy)}
+.osc-root .osc-legend__mark[data-kind=bead][data-id=alert]{background:var(--osc-c-alert)}
+.osc-root .osc-legend__mark[data-kind=bead][data-id=forged]{background:var(--osc-c-forged);box-shadow:0 0 0 1px var(--osc-c-forged_rim)}
+.osc-root .osc-legend__mark[data-kind=line]{width:18px;height:0;border-top:2px dashed var(--osc-c-data)}
+.osc-root .osc-legend__mark[data-kind=line][data-id=unused]{border-top-color:var(--osc-c-link)}
+/* On the light pill the canvas colours are faint: the keys carry a dark halo, as the overlay's rings carry one. */
+:root[data-theme="light"] .osc-root .osc-legend__mark{filter:drop-shadow(0 0 1px var(--adt-color-text-2)) drop-shadow(0 0 1px var(--adt-color-text-2))}
+.osc-root .osc-scene-state{color:var(--adt-color-text-2)}
+.osc-root .osc-scene-state:empty{display:none}
+/* The sheet that opens from 시각화 stays inside the page and above the panels. */
+.osc-root .space-view-pop{max-height:min(560px,calc(100dvh - 190px));z-index:30}
+
+/* 시나리오: the two groups, one row a scenario, the chosen one opened into its steps and facts. A name is never cut:
+   it takes the row beside its number and wraps. */
+.osc-root .osc-list{display:grid;align-content:start;padding:2px 0 8px}
+.osc-root .osc-group{padding:10px 12px 4px}
+.osc-root .osc-item{display:grid;min-width:0}
+.osc-root .osc-row{box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"no name" "card card";
+  align-items:center;gap:3px 8px;width:100%;min-width:0;padding:8px 12px;border:0;background:transparent;color:var(--adt-color-text-1);font:inherit;
+  font-size:var(--adt-text-small);text-align:left;cursor:pointer}
+.osc-root .osc-row .adt-chip{grid-area:no;align-self:start;min-height:20px;padding:0 8px;font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold)}
+.osc-root .osc-row__name{grid-area:name;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
+.osc-root .osc-row__card{grid-area:card;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-2)}
+.osc-root .osc-row:not([aria-pressed=true]):hover{background:var(--adt-color-surface-raised)}
+.osc-root .osc-row[aria-pressed=true]{background:var(--adt-color-surface-raised-hover);box-shadow:inset 2px 0 0 var(--adt-color-accent)}
+.osc-root :is(.osc-row,.osc-step):focus-visible{outline-offset:-2px}
+.osc-root .osc-open{display:grid;gap:8px;min-width:0;padding:2px 12px 12px;background:var(--adt-color-surface-raised);box-shadow:inset 2px 0 0 var(--adt-color-accent)}
+.osc-root .osc-source{font-size:var(--adt-text-small);color:var(--adt-color-text-1);word-break:keep-all;overflow-wrap:anywhere}
+.osc-root .osc-steps{display:grid;gap:2px}
+.osc-root .osc-step{box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:28px;
+  padding:3px 6px;border:0;border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-1);font:inherit;
+  font-size:var(--adt-text-small);text-align:left;cursor:pointer}
+.osc-root .osc-step__mark{grid-column:1;box-sizing:border-box;display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;
+  border:1.5px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-pill);background:transparent;color:var(--adt-color-text-2);
+  font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.osc-root .osc-step__title{grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--adt-weight-medium)}
+.osc-root .osc-step__lane{grid-column:3;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);text-align:right;white-space:nowrap}
+.osc-root .osc-step:not([data-state=current]):hover{background:var(--adt-color-surface-raised-hover)}
+.osc-root .osc-step[data-state=done] .osc-step__mark{border-color:var(--adt-color-accent);background:var(--adt-color-accent);color:var(--adt-color-on-accent)}
+.osc-root .osc-step[data-state=current]{background:var(--adt-color-surface-raised-hover)}
+.osc-root .osc-step[data-state=current] .osc-step__mark{border:2px solid var(--adt-color-accent);color:var(--adt-color-accent);box-shadow:0 0 0 2px var(--adt-color-accent-soft)}
+.osc-root .osc-step[data-state=current] .osc-step__title{font-weight:var(--adt-weight-semibold)}
+.osc-root .osc-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:baseline;padding-top:6px;border-top:1px solid var(--adt-color-border)}
+.osc-root .osc-facts dt{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2);white-space:nowrap}
+.osc-root .osc-facts dd{min-width:0;font-size:var(--adt-text-small);color:var(--adt-color-text-1);overflow-wrap:anywhere;word-break:keep-all}
+.osc-root .osc-more{font-size:var(--adt-text-small);color:var(--adt-color-text-1);word-break:keep-all}
+
+/* 위성: the node card, the chips in the overlay's chip look, the eight onboard SW. */
+.osc-root .osc-nodecard{display:grid;gap:8px;min-width:0}
+.osc-root .osc-nodecard__head{display:flex;align-items:center;gap:8px;min-width:0}
+.osc-root .osc-nodecard__name{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.osc-root .osc-nodecard>.osc-chips{grid-area:auto;margin-top:0}
+.osc-root .osc-nodecard>h4{margin-top:2px}
+.osc-root .osc-sw{display:grid}
+.osc-root .osc-sw li{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px;border-bottom:1px solid var(--adt-color-border)}
+.osc-root .osc-sw li:last-child{border-bottom:0}
+.osc-root .osc-sw li::before{content:"";flex:none;box-sizing:border-box;width:8px;height:8px;border:1.5px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-pill)}
+.osc-root .osc-sw li[data-lit]{font-weight:var(--adt-weight-semibold)}
+.osc-root .osc-sw li[data-lit]::before{border-color:var(--adt-color-accent);background:var(--adt-color-accent);box-shadow:0 0 0 3px var(--adt-color-accent-soft)}
+.osc-root .osc-sw__name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.osc-root .osc-sw__note{flex:none;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap}
+
+/* The player at the foot: the caption is its title (up to two lines), the count its meta; one row of keys and
+   marks, one mark a build, sharing the width equally. */
+.osc-root .adt-float[data-panel=player] .adt-float__head{padding-right:14px}
+.osc-root .adt-float[data-panel=player] .adt-float__title{flex:1 1 auto;max-width:none;padding:6px 0;white-space:normal;word-break:keep-all;
+  line-height:var(--adt-leading-tight)}
+.osc-root .adt-float[data-panel=player] .adt-float__meta{flex:none}
+.osc-root .osc-player{display:grid;gap:10px;min-width:0}
+.osc-root .osc-player__row{display:flex;align-items:center;gap:6px;min-width:0}
+.osc-root .osc-player__row>.adt-btn{flex:none}
+.osc-root .osc-marks{flex:1;display:flex;gap:4px;min-width:0;margin-left:6px}
+.osc-root .osc-mark{position:relative;flex:1 1 0;box-sizing:border-box;min-width:0;height:28px;padding:0 4px;overflow:hidden;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-track);color:var(--adt-color-text-1);
+  font:inherit;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);font-variant-numeric:tabular-nums;cursor:pointer}
+.osc-root .osc-mark:hover{border-color:var(--adt-color-border-strong)}
+.osc-root .osc-mark__fill{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:var(--adt-color-accent-soft);pointer-events:none}
+.osc-root .osc-mark[data-state=done] .osc-mark__fill{transform:none}
+.osc-root .osc-mark__text{position:relative;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.osc-root .osc-mark[data-state=current],.osc-root .osc-mark[data-state=current]:hover{border-color:var(--adt-color-accent);font-weight:var(--adt-weight-semibold)}
+/* The story text, here only when the story card cannot stand on the globe (data-narrow). */
+.osc-root .osc-player__story{display:none}
+.osc-root[data-narrow] .osc-player__story{display:grid;gap:4px;min-width:0;font-size:var(--adt-text-small);color:var(--adt-color-text-1);word-break:keep-all}
+.osc-root .osc-player__story strong{font-weight:var(--adt-weight-semibold)}
+.osc-root .osc-player__story ul{display:grid;gap:2px}
+.osc-root .osc-player__story li{display:flex;align-items:flex-start;gap:6px}
+.osc-root .osc-player__story .adt-icon{flex:none;width:14px;height:14px;margin-top:2px;color:var(--adt-color-status-ok)}
+
+/* A row answers the pointer and a mark fills as the story runs; with motion reduced both step. */
+@media(prefers-reduced-motion:no-preference){
+  .osc-root :is(.osc-row,.osc-step,.osc-mark){transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease)}
+  .osc-root .osc-mark__fill{transition:transform var(--adt-motion-hover) linear}
+}
+/* English (shell/interior_language.js sets lang="en"): the lane, the title of a step, the line of a scenario and the
+   name of an onboard SW may take two lines. */
+html[lang=en] .osc-root :is(.osc-step__lane,.osc-step__title,.osc-row__card,.osc-sw__name){white-space:normal;overflow-wrap:anywhere}
+html[lang=en] .osc-root .osc-row__card{overflow:visible}
+/* A phone held upright: every panel is one sheet along the foot (design_system/studio.css), and the globe is drawn in
+   the room above it (--osc-sheet, odt_scenario_studio.js watchSheet; unmeasured, the most the sheet can take). The
+   legend gives way, and every key of the player is tall enough for a finger. The marks take their own line under the
+   three keys, each as wide as its word asks, so 상황 and 확인 are never cut. */
+@media (max-width:640px){
+  .osc-root .osc-body:has(>.adt-docks .adt-float:not([hidden])) :is(.osc-scene,.osc-layer){bottom:calc(var(--osc-sheet,min(62%,calc(100% - 72px))) + var(--app-credit-room,0px) + var(--adt-space-2))}
+  .osc-root .osc-legend{display:none}
+  .osc-root .osc-player__row{flex-wrap:wrap}
+  .osc-root .osc-player__row>.adt-btn{min-height:44px;width:44px}
+  .osc-root .osc-marks{flex:1 0 100%;margin-left:0}
+  .osc-root .osc-mark{flex:1 1 auto;height:44px}
+  .osc-root :is(.osc-row,.osc-step){min-height:44px}
+}

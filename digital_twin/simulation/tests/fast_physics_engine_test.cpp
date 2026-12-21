@@ -169,9 +169,23 @@ void TestContactObservationSelectsImpulseBranch() {
   }
 }
 
+void TestPrecipitationReachesRigidBody() {
+  FastPhysicsParameters parameters{
+      .mass_kg = 2.0, .inertia_body_kg_m2 = Matrix3::Identity(), .gravity_ned_mps2 = {},
+      .aerodynamic_environment = {.rain_mm_h = 36.0},
+      .drag_faces = {{.position_body_m = {0,1,0}, .outward_normal_body = {0,0,-1}, .area_m2 = 2.0}},
+  };
+  FastPhysicsEngine engine(parameters);
+  engine.Reset({});
+  const auto& next = engine.Advance(std::chrono::milliseconds(4), {});
+  Near(next.linear_acceleration_ned_mps2.z, .065, 1e-12, "rain acceleration");
+  Near(next.angular_acceleration_body_radps2.x, .13, 1e-12, "rain roll moment");
+}
+
 }  // namespace
 
 int main() {
+  TestPrecipitationReachesRigidBody();
   TestGravityMatchesProjectAirSimBaseline();
   TestHoverAndLateralForceMatchProjectAirSimBaseline();
   TestInvalidParametersAreRejected();

@@ -58,7 +58,7 @@ test('the setting reports the size as a multiplier, shows it as a percent and ke
 test('the page puts the size in the settings panel and hands it to the map, however late the map arrives', () => {
   assert.match(app, /import \{labelSizeSetting\} from '\.\/label_size\.js'/);
   assert.match(app, /const mapLabelSetting=labelSizeSetting\(/);
-  assert.match(app, /displaySettings\.append\(mapLabelSetting.row\)/, 'it sits with the other display settings');
+  assert.match(app, /\$\('render-settings'\)\.append\([^)]*mapLabelSetting\.row\)/, 'label size sits with rendering preferences');
   assert.ok(/apply:scale=>\{labelScale=scale;liveGlobe\?\.setLabelScale\(scale\);?\}/.test(app),
     'a change reaches the map that is already there');
   assert.match(app, /globe\.setLabelScale\(labelScale\)/, 'a map created after the setting was read still takes it');

@@ -23,8 +23,28 @@
   },
   "aliases": [],
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "382014d90e2cf3e1f23e931d233547e652fe3629fddfb5acb8a99e2ceb72ff19",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "dark_metal": 2,
+      "gold_foil": 1,
+      "grey_paint": 1,
+      "silver_foil": 2
+    },
+    "texture_coordinates": {
+      "primitives": 0,
+      "before": 0,
+      "after": 0
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "kepler",
@@ -32,8 +52,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 2003276,
-    "sha256": "382014d90e2cf3e1f23e931d233547e652fe3629fddfb5acb8a99e2ceb72ff19"
+    "bytes": 1978276,
+    "sha256": "a60ab5b0e56c6708b4156e4ae5a45af604ea1b6d3e4679fa0c1a7c0c8205b902"
   },
   "geometry": {
     "meshes": 7,
@@ -54,12 +74,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 2,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "382014d90e2cf3e1f23e931d233547e652fe3629fddfb5acb8a99e2ceb72ff19"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "a60ab5b0e56c6708b4156e4ae5a45af604ea1b6d3e4679fa0c1a7c0c8205b902"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 11480,
-    "sha256": "cb7b20355aa8d92c908933f6266582e283d4931020023428f75c0db01c56df65"
+    "bytes": 8443,
+    "sha256": "004fee2e87eb51727de6de8580cf432534fc220828b698195e88a7527d9cea52"
   }
 }

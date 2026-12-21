@@ -101,7 +101,7 @@ def uam_trajectory(entity, seconds, intent=None):
               intent.reverse_speed_mps, intent.reverse_transition_s, intent.reverse_margin_m, intent.wing_recover_mps)
     if not all(math.isfinite(x) and x > 0 for x in limits):
         return None
-    max_speed = min(100.0, intent.max_speed_mps)
+    max_speed = intent.max_speed_mps
     brake = _clamp(intent.brake_mps2, .2, 5.0)
     n = e = 0.0
     z = alt
@@ -230,5 +230,5 @@ def uam_trajectory(entity, seconds, intent=None):
                     "distance_m": sum(math.dist(a[1:], b[1:]) * min(1.0, max(0.0, (target + span - a[0]) / (b[0] - a[0])))
                                       for a, b in zip(points, points[1:])),
                     "observation_age_seconds": 0.0},
-        "note": "현재 속도·남은 경유점·비행 단계로 계산한 예상입니다. 실제 비행이나 향후 관제 허가를 보장하지 않습니다.",
+        "note": "현재 속도, 남은 경유점, 비행 단계로 계산한 예상입니다. 실제 비행이나 향후 관제 허가를 보장하지 않습니다.",
     }

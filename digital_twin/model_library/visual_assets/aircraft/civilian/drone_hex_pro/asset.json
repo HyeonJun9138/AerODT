@@ -1,0 +1,185 @@
+{
+  "title": "Six-rotor survey platform",
+  "source": {
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "project_support/tools/visual_assets/build_civilian_airframes.py"
+  },
+  "rights": {
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
+    "public_export": true,
+    "note": "Original parametric geometry, finishes and markings authored for AeroDT."
+  },
+  "representation": "mission_visualization",
+  "aliases": [],
+  "display": {
+    "up_axis": "+Y",
+    "forward_axis": "+Z",
+    "right_axis": "-X",
+    "origin": "body centre",
+    "reference_extent_m": 1.46165,
+    "extent": {
+      "width_x": 1.46165,
+      "height_y": 0.3938,
+      "length_z": 1.388836
+    },
+    "ground_clearance_m": 0.28,
+    "scale_basis": "Original design dimensions in metres.",
+    "motor_diagonal_m": 1.2,
+    "browser_measured_extent": 1.681237
+  },
+  "rotors": {
+    "axis": "y",
+    "nodes": [
+      {
+        "name": "DRONE_ROTOR_1",
+        "axis": "y",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_2",
+        "axis": "y",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_3",
+        "axis": "y",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_4",
+        "axis": "y",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_5",
+        "axis": "y",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_6",
+        "axis": "y",
+        "turn": 1
+      }
+    ]
+  },
+  "moving_parts": {
+    "propellers": [
+      {
+        "node": "DRONE_ROTOR_1",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_2",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_3",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_4",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_5",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_6",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      }
+    ],
+    "camera": {
+      "node": "DRONE_GIMBAL",
+      "pitch_axis": [
+        1,
+        0,
+        0
+      ],
+      "forward_axis": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "conversion": {
+    "operation": "procedural_build",
+    "tool": "project_support/tools/visual_assets/build_civilian_airframes.py",
+    "note": "Original airframe, articulated propulsion and civil livery."
+  },
+  "schema_version": 1,
+  "asset_id": "drone_hex_pro",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "model.glb",
+    "bytes": 606064,
+    "sha256": "880d12f90cfab2d093729a9f7c7b7e387b4a4f7232782b627b1ab9012cc69aa4"
+  },
+  "geometry": {
+    "meshes": 8,
+    "materials": 17,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
+    "physical_dimensions_verified": false,
+    "triangles": 21530
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_sha256": "880d12f90cfab2d093729a9f7c7b7e387b4a4f7232782b627b1ab9012cc69aa4",
+    "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 15722,
+    "sha256": "61a727f9664353afa496e03b7e3e835b0a48dc51270c76aee778e54b61d4140e"
+  }
+}

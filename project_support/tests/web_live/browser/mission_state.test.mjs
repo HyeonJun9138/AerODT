@@ -14,8 +14,11 @@ const web = new URL('../../../../user_application/web/', import.meta.url);
 const details = await import(new URL('entity_details.js', web).href);
 const selection = readFileSync(new URL('selection_panel.js', web), 'utf8');
 const panelSource = selection.replace("'./entity_details.js'", JSON.stringify(new URL('entity_details.js', web).href))
+  .replace("'./dom_builder.js'", JSON.stringify(new URL('dom_builder.js', web).href))
   .replace("'/visualization/model_preview.js'", JSON.stringify(new URL('../../digital_twin/visualization/web/model_preview.js', web).href))
-  .replace("'/visualization/entity_labels.js'", JSON.stringify(new URL('../../digital_twin/visualization/web/entity_labels.js', web).href));
+  .replace("'/visualization/entity_labels.js'", JSON.stringify(new URL('../../digital_twin/visualization/web/entity_labels.js', web).href))
+  .replace("'/visualization/visual_variants.js'", JSON.stringify(new URL('../../digital_twin/visualization/web/visual_variants.js', web).href))
+  .replace("'./physical_uam_panel.js'", JSON.stringify(new URL('physical_uam_panel.js', web).href));
 const {SelectionPanel} = await import(`data:text/javascript;base64,${Buffer.from(panelSource).toString('base64')}`);
 const html = readFileSync(new URL('index.html', web), 'utf8');
 const app = readFileSync(new URL('app.js', web), 'utf8');
@@ -31,12 +34,12 @@ const value = (view, key) => view.fields.find(field => field.key === key)?.value
 
 test('a flying UAM reads out its stage, its flight and how fast it is going', () => {
   const view = details.describeMission(flying);
-  assert.equal(view.stage, '순항');
-  assert.equal(value(view, 'stage'), '순항');
-  assert.equal(value(view, 'phase'), '순항');
+  assert.equal(view.stage, '항로 비행');
+  assert.equal(value(view, 'stage'), '항로 비행');
+  assert.equal(value(view, 'phase'), '순항 구간');
   assert.equal(value(view, 'flight'), 'FPL000031');
   assert.equal(value(view, 'route'), '여의도 → 강남');
-  assert.equal(value(view, 'seats'), '4석 · 3명');
+  assert.equal(value(view, 'seats'), '4석, 3명');
   assert.match(value(view, 'speed'), /66\.9 m\/s \(130 kt\)/, 'the same number in the pilot\'s unit');
   assert.equal(value(view, 'remaining'), '12편');
   assert.equal(value(view, 'sequence'), undefined, 'no landing number until the service gives one');
@@ -109,8 +112,8 @@ test('the panel draws the mission, keeps its rows while only the values move, an
   try {
     SelectionPanel.prototype.setMission.call(panel, flying);
     assert.equal(nodes.mission.hidden, false);
-    assert.equal(nodes['mission-title'].textContent, '임무 상태 · 순항');
-    assert.deepEqual(rows(nodes)[0], ['임무 상태', '순항']);
+    assert.equal(nodes['mission-title'].textContent, '임무 상태: 항로 비행');
+    assert.deepEqual(rows(nodes)[0], ['임무 상태', '항로 비행']);
     assert.ok(rows(nodes).some(([label, text]) => label === '구간' && text === '여의도 → 강남'));
     assert.equal(nodes.mission.dataset.holding, 'false');
 
@@ -125,7 +128,7 @@ test('the panel draws the mission, keeps its rows while only the values move, an
     SelectionPanel.prototype.setMission.call(panel, {...flying,
       state: {...flying.state, phase: 'hold', holding: true, hold_seconds: 20, sequence: 1}});
     assert.equal(nodes.mission.dataset.holding, 'true');
-    assert.ok(rows(nodes).some(([label]) => label === '착륙 순번'));
+    assert.ok(rows(nodes).some(([label]) => label === '접수 번호'));
 
     SelectionPanel.prototype.setMission.call(panel, null);
     assert.equal(nodes.mission.hidden, true);
@@ -148,6 +151,6 @@ test('the mission box is in the panel and is asked for only while a UAM is selec
   assert.ok(html.indexOf('id="mission"')<html.indexOf('id="trajectory"'), 'mission comes before optional calculated paths');
   assert.match(html, /<details[^>]+class="selection-fold"[^>]*><summary>임무 상세/, 'the long record is folded, not the headline');
   assert.match(app, /entity\?\.kind==='uam'\?entity\.entity_id:null/, 'only a UAM has a mission');
-  assert.match(app, /setInterval\(\(\)=>void readMission\(\),\s*\d+\)/, 'a phase changes while the panel is open');
+  assert.match(app, /setInterval\(\(\)=>\{if\(!mapRested\)void readMission\(\);\},\s*\d+\)/, 'a phase changes while the panel is open, and the asking waits while the map rests');
   assert.match(app, /clearInterval\(missionWatch\)/, 'and the asking stops with the selection');
 });

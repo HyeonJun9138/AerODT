@@ -11,13 +11,16 @@ import psutil
 MODULE = 'user_application.apps.web_dashboard.launcher'
 
 
-def is_our_server(process, root):
+def is_our_server(process, root, module=MODULE):
     """Exact Python module AND checkout directory; unreadable identity is refused."""
     try:
         command = process.cmdline()
+        # -u only changes buffering. Keep an exact entry point at the
+        # interpreter boundary, never search later arguments for a module.
+        start = 2 if command[1:2] == ['-u'] else 1
         return (process.pid != os.getpid()
                 and Path(process.exe()).name.lower() in ('python.exe', 'pythonw.exe', 'python', 'python3')
-                and len(command) >= 3 and command[1:3] == ['-m', MODULE]
+                and command[start:start+2] == ['-m', module]
                 and Path(process.cwd()).resolve() == Path(root).resolve())
     except (psutil.Error, OSError):
         return False
@@ -70,7 +73,10 @@ def watch_shutdown(server, root):
         while not stopped.is_set():
             if kernel.WaitForSingleObject(handle, 100) == 0:
                 if not stopped.is_set():
-                    server.should_exit = True
+                    if hasattr(server, "request_restart"):
+                        server.request_restart()
+                    else:
+                        server.should_exit = True
                 return
 
     thread = threading.Thread(target=watch, daemon=True)
@@ -99,8 +105,13 @@ def request_shutdown(process, root):
         kernel.CloseHandle(handle)
 
 
-def restart_existing(root, port, host, timeout=10.0):
-    candidates = listeners(port, host)
+def restart_existing(root, port, host, timeout=25.0):
+    from user_application.apps.simulation_host.maintenance import MODULE as standby
+
+    def dashboards():
+        return [p for p in listeners(port, host) if not is_our_server(p, root, standby)]
+
+    candidates = dashboards()
     # Check EVERY listener before changing any process, including IPv4/IPv6.
     if any(not is_our_server(process, root) for process in candidates):
         raise RuntimeError(f'포트 {port}가 다른 프로그램 또는 다른 폴더의 서버에 속합니다. 종료하지 않습니다.')
@@ -128,6 +139,6 @@ def restart_existing(root, port, host, timeout=10.0):
             process.wait(timeout=5)
         except psutil.NoSuchProcess:
             pass
-    if listeners(port, host):
+    if dashboards():
         raise RuntimeError(f'포트 {port}가 아직 사용 중입니다. 새 서버를 시작하지 않습니다.')
     return len(candidates)

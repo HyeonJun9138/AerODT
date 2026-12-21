@@ -80,6 +80,70 @@ test('patching is idempotent, keeps the default bound, and tolerates a scene wit
 
 test('the map and the aircraft camera widget both keep their programs',()=>{
  const source=relative=>readFileSync(new URL('../../../../'+relative,import.meta.url),'utf8');
- assert.match(source('digital_twin/visualization/web/globe.js'),/retainShaderPrograms\(v\.scene\)/);
+ // The map keeps them on a desktop; on a handheld page, which has no memory to spare, a released program goes (memory_class.js).
+ assert.match(source('digital_twin/visualization/web/globe.js'),/retainShaderPrograms\(v\.scene,this\.handheld\?\{limit:HANDHELD\.retainedPrograms\}:undefined\)/);
  assert.match(source('digital_twin/visualization/web/airframe_camera.js'),/retainShaderPrograms\(scene\)/);
+});
+
+const shaderApi={VERSION:'1.143.0',ShaderSource:class Source{
+  constructor({sources,defines=[]}){this.sources=sources;this.defines=defines;}
+  clone(){return new shaderApi.ShaderSource(this);}
+  getCacheKey(){return [...this.defines].sort().join(',')+':undefined:true:'+this.sources.join('\n');}
+}};
+class WithSources extends FakeShaderCache {
+  getShaderProgram({vertexShaderSource:v,fragmentShaderSource:f,attributeLocations:layout}) {
+    const entry=x=>typeof x==='string'?new shaderApi.ShaderSource({sources:[x]}):x;
+    this.input=[entry(v),entry(f)];
+    const k=this.input.map(a=>a.getCacheKey()).join(':')+':'+JSON.stringify(layout);
+    if(this.fail)throw new Error('link failed');
+    return super.getShaderProgram(k);
+  }
+}
+const install=async(cache,api=shaderApi)=>(await import('../../../../digital_twin/visualization/web/shader_retention.js'))
+ .compactShaderKeys(api,sceneWith(cache));
+
+test('long shader keys preserve complete source equality, defines, attributes and the original context',async()=>{
+ const cache=new WithSources(),other=new WithSources();
+ assert.equal(await install(cache),true);
+ assert.equal(await install(cache),false);
+ const text='vec4 colour;\n'.repeat(2000);
+ const source=Object.freeze(new shaderApi.ShaderSource({sources:[text],defines:['A','B']}));
+ const input=Object.freeze({vertexShaderSource:source,fragmentShaderSource:text,attributeLocations:{st:3}});
+ const first=cache.getShaderProgram(input);
+ assert.ok(first.keyword.length<100);
+ assert.equal(cache.input[0].getCacheKey(),source.getCacheKey(),'the retained GLSL is unchanged');
+ assert.equal(cache.input[1].sources[0],text);
+ assert.equal(other.getShaderProgram(input).keyword.length>text.length*2,true);
+ assert.equal(cache.getShaderProgram({...input,vertexShaderSource:new shaderApi.ShaderSource({sources:[text],defines:['B','A']})}),first);
+ for(const change of [{fragmentShaderSource:text+'x'},{vertexShaderSource:text},{attributeLocations:{st:1}}]){
+   assert.notEqual(cache.getShaderProgram({...input,...change}),first);
+ }
+ cache.fail=true;assert.throws(()=>cache.getShaderProgram({...input,fragmentShaderSource:text+'z'}),/link failed/);
+ assert.ok(cache.input[1].getCacheKey().endsWith(text+'z'));
+ assert.equal(source.sources[0],text);
+});
+
+test('a compact key lives until the last program using that source is actually destroyed',async()=>{
+ const cache=new WithSources();
+ assert.equal(await install(cache),true);
+ const retain=retainShaderPrograms(sceneWith(cache),{limit:1});
+ const input={vertexShaderSource:'V'.repeat(4000),fragmentShaderSource:'F'.repeat(4000)};
+ const paint=cycle(cache,input);
+ cache.destroyReleasedShaderPrograms();
+ assert.equal(cycle(cache,input),paint);
+ cache.destroyReleasedShaderPrograms();
+ // Another layout uses the same source. Only the unreferenced material is purged.
+ const other={...input,attributeLocations:{uv:3}};
+ const next=cycle(cache,other);cache.destroyReleasedShaderPrograms();
+ assert.equal(paint.destroyed,true);assert.equal(next.destroyed,false);
+ assert.equal(cycle(cache,other),next);
+ retain.release();cache.destroyReleasedShaderPrograms();
+ assert.equal(next.destroyed,true);
+ assert.notEqual(cache.getShaderProgram(input).keyword,paint.keyword,'reviving an evicted pair gets new source IDs');
+});
+
+test('shader keys are left alone for unsupported engines and caches',async()=>{
+ for(const v of [{...shaderApi,VERSION:'1.144.0'},{VERSION:'1.143.0'}])assert.equal(await install(new WithSources(),v),false);
+ assert.equal(await install(Object.freeze(new WithSources())),false);
+ assert.equal(await install(null),false);
 });

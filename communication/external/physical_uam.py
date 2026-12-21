@@ -3,6 +3,7 @@ import math
 import re
 import time
 import httpx
+from .actuator_observation import validate_actuator_observation
 
 SENSORS={'gnss','ahrs','barometer','imu','vehicle'}
 
@@ -55,6 +56,7 @@ def validate_packet(p, now):
             vector(v['specific_force_mps2']);vector(v['angular_rate_radps'])
         else:
             number(v['tilt_deg'],-10,180);number(v['rotor_radps'],0,10000)
+            if 'actuator_observation' in v:validate_actuator_observation(v['actuator_observation'])
             if not isinstance(v['flight_phase'],str) or len(v['flight_phase'])>32:raise ValueError('Invalid phase')
     intent=p.get('intent',{})
     if not isinstance(intent.get('waypoints'),list) or len(intent['waypoints'])>1000:raise ValueError('Invalid intent')

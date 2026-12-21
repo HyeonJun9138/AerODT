@@ -25,6 +25,6 @@ def example():
             ((v['longitude_deg']-reference['longitude_deg'])*111320*math.cos(math.radians(reference['latitude_deg'])))**2+
             (v['altitude_ellipsoid_m']-height)**2)
         errors.append(error);points.append(dict(d,reference=reference,truth_error_m=error))
-    return {'source':'synthetic_example','label':'예시 데이터 · 실제 운항 아님','points':points,
+    return {'source':'synthetic_example','label':'예시 데이터, 실제 운항 아님','points':points,
         'max_reconstruction_error_m':max(errors),'rule':dict(B),
         'note':'참조값은 이 예시의 검증 전용입니다. 실제 Live 보정은 센서 관측과 알려진 규칙만 사용합니다.'}

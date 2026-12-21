@@ -7,11 +7,8 @@ arriving pilot asks before starting the approach, the service answers with a
 landing number and the time it may touch down, and if that time is later than
 the aircraft would have arrived, the aircraft has to hold.
 
-The rule is first come, first served — by when the request was made, not by who
-is closest or who is fullest. It is the simplest rule that is defensible to the
-operator whose flight was told to wait, and everything more clever (priority for
-low battery, for a connection, for a medical flight) is a change to `_order`
-alone.
+Requests receive stable landing numbers. Predictive sequencing revises pending
+slots from arrival times, gate availability and the selected reserve policy.
 
 What this owns is the sequence and the times. It does not know where an aircraft
 is, cannot move one, and has no opinion about geometry: where a holding aircraft
@@ -25,11 +22,13 @@ it cannot, instead of aircraft landing through each other.
 """
 import itertools
 import math
+from collections import deque
 from collections.abc import MutableMapping
 from copy import deepcopy
 from dataclasses import dataclass
 
 from digital_twin.contracts.vertiport_resources import VertiportResourceReport
+from .arrival_sequence import plan_arrivals
 from .holding_queue import HoldingQueue
 
 SCHEMA_VERSION = 1
@@ -73,7 +72,7 @@ class Tuning:
 
     __slots__ = ("landing_separation_s", "departure_separation_s", "mixed_separation_s",
                  "minimum_hold_s", "maximum_hold_s", "stand_wait_s",
-                 "reassign_stand", "manual_arrival_priority", "eat_revision_s")
+                 "reassign_stand", "manual_arrival_priority", "eat_revision_s", "arrival_sequence_policy")
 
     def __init__(self, **given):
         self.landing_separation_s = float(given.get("fato_landing_separation_s", FATO_LANDING_SEPARATION_S))
@@ -89,6 +88,7 @@ class Tuning:
         # slot. There is only ever one of them, and a person practising an
         # approach is the one arrival with nothing to gain from waiting.
         self.manual_arrival_priority = bool(given.get("manual_arrival_priority", False))
+        self.arrival_sequence_policy = given.get("arrival_sequence_policy", "balanced")
         # How far the sequencer's own answer must move before the pilot is told
         # their approach time has changed. Below this the number they were given
         # simply stands: a time that slides a few seconds at a time is worse than
@@ -220,6 +220,8 @@ class VertiportResourceMonitor:
         # `_reports` and every move of `now_s` empties them; the answers
         # handed out are copies, so a caller editing one edits nothing here.
         self._by_kind = {}
+        # Counts the writes to `_reports`: equal counts, equal reports.
+        self.mutations = 0
 
     def advance(self, now_s):
         moved = max(self.now_s, float(now_s))
@@ -236,6 +238,7 @@ class VertiportResourceMonitor:
         if existing is not None and report.sequence <= existing.sequence:
             return False
         self._reports[report.vertiport_id] = report
+        self.mutations += 1
         self._by_kind.clear()
         self.advance(report.observed_s)
         return True
@@ -290,6 +293,7 @@ class VertiportResourceMonitor:
 
     def clear(self):
         self._reports.clear()
+        self.mutations += 1
         self._by_kind.clear()
         self.now_s = 0.0
 
@@ -416,11 +420,12 @@ class Clearance:
 
     __slots__ = ("flight_id", "vertiport", "fato", "stand", "kind", "sequence", "state",
                  "requested_s", "wanted_s", "cleared_s", "hold_s", "reason", "released_s",
-                 "eta_s", "approach_s", "approach_started_s", "prediction_s", "revision", "used_s",
+                 "eta_s", "approach_s", "approach_started_s", "final_authorized_s",
+                 "prediction_s", "revision", "used_s",
                  "eat_s", "eat_revision", "eat_revised_s", "eat_moved_s",
                  "planned_stand", "gate_revision", "gate_reason",
                  "gate_release_aircraft_id", "gate_available_s", "landing_staging", "approach_mode", "holding_assignment",
-                 "deferred_stand")
+                 "deferred_stand", "arrival_forecast")
 
     def __init__(self, **fields):
         for name in self.__slots__:
@@ -496,6 +501,13 @@ class PsuSequencer:
         self._numbers = {}
         self._order = itertools.count(1)
         self._clearances = {}
+        # An index of the same permit objects, never a second state copy.
+        # Completed permits remain available for history/headway queries;
+        # current-traffic reads visit only permits that have not completed.
+        self._unreleased_clearances = {}
+        # The same index split by kind, written at the same places in the same
+        # order, so a one-kind read does not walk the other kind's permits.
+        self._unreleased_by_kind = {ARRIVAL: {}, DEPARTURE: {}}
         self._arrival_stands = {}
         self._log = []
         self.now = float(now)
@@ -528,7 +540,8 @@ class PsuSequencer:
                                    unavailable_fatos=(), currently_blocked_fatos=(),
                                    candidate_blocked_fatos=(), pending_departures=(),
                                    reserve_ratio=.5, enabled=True,
-                                   simultaneous_departure_capacity=None):
+                                   simultaneous_departure_capacity=None,
+                                   candidate_already_committed=False):
         """Keep a configured share of takeoff-capable FATOs usable.
 
         The rule is active only while a departure is due inside the caller's
@@ -543,7 +556,7 @@ class PsuSequencer:
         pending = tuple(dict.fromkeys(str(item) for item in pending_departures))
         if not enabled or not pending or not takeoff:
             return ArrivalCapacityDecision(
-                GRANTED, '겸용 FATO 보호 대상 없음' if not takeoff else '임박한 출발편 없음 · 착륙 FATO 사용 가능',
+                GRANTED, '겸용 FATO 보호 대상 없음' if not takeoff else '임박한 출발편 없음, 착륙 FATO 사용 가능',
                 pending_departures=pending)
         unavailable = set(map(str, unavailable_fatos))
         existing = set(map(str, currently_blocked_fatos))
@@ -556,17 +569,20 @@ class PsuSequencer:
         if simultaneous_departure_capacity is not None:
             configured = min(configured, max(0, int(simultaneous_departure_capacity)))
         before = tuple(fato for fato in takeoff if fato not in unavailable and fato not in existing)
-        after = tuple(fato for fato in before if fato not in candidate)
+        after = before if candidate_already_committed else tuple(
+            fato for fato in before if fato not in candidate)
         required = min(configured, len(before))
-        blocked = tuple(fato for fato in before if fato in candidate)
-        if simultaneous_departure_capacity == 0 and existing & candidate & set(takeoff):
+        blocked = () if candidate_already_committed else tuple(
+            fato for fato in before if fato in candidate)
+        if (not candidate_already_committed and simultaneous_departure_capacity == 0
+                and existing & candidate & set(takeoff)):
             return ArrivalCapacityDecision(HOLDING,
-                '해당 FATO 선행 운항 종료 대기 · 순차 이착륙',
+                '해당 FATO 선행 운항 종료 대기, 순차 이착륙',
                 required, len(before), len(after), pending, blocked)
         if len(after) < required:
             return ArrivalCapacityDecision(
                 HOLDING,
-                f'이륙 FATO 보호 대기 · {len(after)}/{required}개만 유지',
+                f'이륙 FATO 보호 대기, {len(after)}/{required}개만 유지',
                 required, len(before), len(after), pending, blocked)
         return ArrivalCapacityDecision(
             GRANTED,
@@ -687,6 +703,83 @@ class PsuSequencer:
         _, flight, route, assessment = min(scored, key=lambda item: item[0])
         return flight, route, assessment
 
+    @staticmethod
+    def bundle_order(candidates):
+        """The order `departure_bundle` reads ready departures in."""
+        return sorted(candidates, key=lambda item: (item['off_block_s'], item['flight_id']))
+
+    @staticmethod
+    def departure_bundle(flight_id, *, candidates, capacity, demand, ordered=None):
+        """Select ready departures that fit the observed parking demand.
+
+        Demand includes parked aircraft and already committed inbound flights.
+        A full destination needs its own ready departure, continuing to a port
+        with room or closing an exchange at the first origin. The caller must
+        prepare every member's physical movement permissions before committing
+        any member. These counts neither reserve a named gate nor release one.
+        A caller that already has `bundle_order(candidates)` may pass it as
+        `ordered` (the order is total, so any subset of an ordered set keeps it).
+        """
+        ordered = PsuSequencer.bundle_order(candidates) if ordered is None else ordered
+        first = next((item for item in ordered if item['flight_id'] == flight_id), None)
+        if first is None:
+            return ()
+
+        def valid_port(port):
+            limit, count = capacity.get(port), demand.get(port, 0)
+            return (limit is not None and math.isfinite(limit) and limit >= 0
+                    and math.isfinite(count) and count >= 0)
+
+        origin = first['origin']
+        if not valid_port(origin) or demand.get(origin, 0) < 1:
+            return ()
+        outgoing = None
+        pending = deque([(first,)])
+        queued = {first['destination']}
+        while pending:
+            path = pending.popleft()
+            destination = path[-1]['destination']
+            if not valid_port(destination):
+                continue
+            count = demand.get(destination, 0)
+            # Every intermediate port was full and exchanges exactly one stand.
+            # Only the final destination gains demand; closing at the origin
+            # leaves its original demand intact, even if it was over capacity.
+            if destination == origin:
+                if count <= capacity[destination]:
+                    return tuple(item['flight_id'] for item in path)
+                continue
+            if count < capacity[destination]:
+                if count+1 <= capacity[destination]:
+                    return tuple(item['flight_id'] for item in path)
+                continue
+            # An exchange cannot repair an already overfull destination: its
+            # one inbound and one outbound would leave that excess unchanged.
+            if count > capacity[destination] or count < 1:
+                continue
+            if outgoing is None:
+                outgoing = {}
+                for item in ordered:
+                    outgoing.setdefault(item['origin'], []).append(item)
+            for item in outgoing.get(destination, ()):
+                target = item['destination']
+                if target not in queued:
+                    # BFS reaches the same port first in the published order.
+                    queued.add(target)
+                    pending.append((*path, item))
+        return ()
+
+    def defer_departure(self, flight_id, reason):
+        """Give back only an unused departure booking after preparation fails."""
+        clearance = self.clearance(flight_id, DEPARTURE)
+        if clearance is None or clearance.used_s is not None or clearance.released_s is not None:
+            return False
+        timeline = self.pad(clearance.vertiport, clearance.fato)
+        timeline.slots = [slot for slot in timeline.slots
+                          if not (slot[2] == flight_id and slot[3] == DEPARTURE)]
+        clearance.state, clearance.reason = HOLDING, str(reason)
+        return True
+
     def assess_departure(self, *, flight_id, blockers=()):
         """Give the PSU's pre-slot answer from the current observations."""
         blockers = tuple(dict(item) for item in blockers)
@@ -696,11 +789,11 @@ class PsuSequencer:
         if 'fato_unavailable' in reasons:
             reason = '버티포트 보고상 출발 FATO 사용 불가'
         elif 'arrival_window_too_short' in reasons:
-            reason = '도착 전 지상이동·이륙 완료 시간 부족'
+            reason = '도착 전 지상이동과 이륙 완료 시간 부족'
         elif 'departure_window_unproven' in reasons:
             reason = '도착 전 출발 완료 예측 확인 대기'
         elif 'waiting_arrival_priority' in reasons:
-            reason = '대기 도착편 우선 · 지상 출발 순서 조정'
+            reason = '대기 도착편 우선, 지상 출발 순서 조정'
         else:
             reason = '이륙 경로 또는 패드 점유'
         return DepartureDecision(HOLDING, reason, blockers)
@@ -709,10 +802,26 @@ class PsuSequencer:
         """Whether a committed arrival has priority over a proposed departure."""
         adjacent = set(adjacent_fatos)
         return any(clearance.vertiport == vertiport and clearance.fato in adjacent
-                   and clearance.approach_started_s is not None
+                   and clearance.final_authorized_s is not None
                    and (clearance.eta_s if clearance.eta_s is not None
                         else clearance.cleared_s) <= needed_by_s
                    for clearance in self.clearances(kind=ARRIVAL, active_only=True))
+
+    def committed_arrival_earliest(self, *, vertiport, adjacent_fatos):
+        """The earliest time `committed_arrival_conflict` compares, ``None`` when
+        it compares none, and ``False`` when its times cannot be ordered.
+
+        ``committed_arrival_conflict(..., needed_by_s=t)`` is ``earliest <= t``
+        for a time; a caller asking about one pad for many departures while
+        no arrival permit changes may keep this and compare."""
+        adjacent = set(adjacent_fatos)
+        times = [clearance.eta_s if clearance.eta_s is not None else clearance.cleared_s
+                 for clearance in self.clearances(kind=ARRIVAL, active_only=True)
+                 if clearance.vertiport == vertiport and clearance.fato in adjacent
+                 and clearance.final_authorized_s is not None]
+        if any(type(time) not in (int, float) or time != time for time in times):
+            return False
+        return min(times, default=None)
 
     def authorize_departure(self, *, flight_id, vertiport, fato, earliest_s,
                             now_s, blockers=(), committed_arrival_conflict=False):
@@ -722,8 +831,12 @@ class PsuSequencer:
             if any(item.get('reason') == 'waiting_arrival_priority' for item in review.blockers):
                 self.pad(vertiport, fato).release(flight_id)
             return review
-        if committed_arrival_conflict:
-            return DepartureDecision(HOLDING, '진입한 도착편의 공용 패드 이탈 대기')
+        # Forecast vacate times are useful for sequencing but cannot release
+        # a pad. Only the operator's observed exit closes an occupied slot.
+        if committed_arrival_conflict or self._pad_committed(vertiport, fato, flight_id):
+            reason = '선행편의 공용 패드 이탈 확인 대기'
+            self.defer_departure(flight_id, reason)
+            return DepartureDecision(HOLDING, reason)
         clearance = self.request_departure(flight_id=flight_id, vertiport=vertiport,
                                            fato=fato, earliest_s=earliest_s, now_s=now_s)
         earliest = self.pad(vertiport, fato).earliest(
@@ -798,6 +911,8 @@ class PsuSequencer:
             if choices and chosen is not None:
                 self._stands.reserve(vertiport, chosen, flight_id)
         self._clearances[(flight_id, ARRIVAL)] = clearance
+        self._unreleased_clearances[(flight_id, ARRIVAL)] = clearance
+        self._unreleased_by_kind[ARRIVAL][(flight_id, ARRIVAL)] = clearance
         self._log.append(clearance)
         return clearance
 
@@ -847,6 +962,8 @@ class PsuSequencer:
         c.fato,c.stand=fato,stand
         c.cleared_s,c.eta_s,c.prediction_s=cleared,float(eta_s),float(now_s)
         c.approach_s=None  # The normal prediction/approach checks must run again.
+        c.arrival_forecast = None
+        self._issue_approach_time(c, now_s)
         c.hold_s=max(0.,cleared-c.wanted_s)
         c.state=HOLDING
         c.revision=(c.revision or 0)+1;c.gate_revision=(c.gate_revision or 0)+1
@@ -879,14 +996,21 @@ class PsuSequencer:
         This changes resource intent only; the engine retains the flown route.
         """
         c = self.clearance(flight_id)
-        if c is None or c.approach_started_s is not None or c.used_s is not None:
+        if (c is None or c.approach_started_s is not None or c.final_authorized_s is not None
+                or c.used_s is not None or c.released_s is not None):
             return False
         if c.stand:
             self._stands.unreserve(c.vertiport, c.stand, flight_id)
-        c.stand, c.approach_s = None, None
+        c.stand = None
         c.gate_release_aircraft_id = c.gate_available_s = c.landing_staging = None
-        self.pad(c.vertiport,c.fato).release(flight_id)
+        self._suspend_arrival(c, self.now, '주기장 재확보 대기')
         return True
+
+    def _suspend_arrival(self, c, now_s, reason):
+        self.pad(c.vertiport, c.fato).release(c.flight_id)
+        c.approach_s = c.arrival_forecast = None
+        c.state, c.reason = HOLDING, reason
+        self._issue_approach_time(c, now_s)
 
     def request_departure(self, *, flight_id, vertiport, fato, earliest_s, now_s):
         """A departure needs the pad too, and waits its turn on the same rule."""
@@ -915,6 +1039,8 @@ class PsuSequencer:
                               reason="대기 없음" if hold < minimum else "선행 출발 대기", released_s=None)
         pad.hold(cleared, self.tuning.departure_separation_s, flight_id, DEPARTURE)
         self._clearances[(flight_id, DEPARTURE)] = clearance
+        self._unreleased_clearances[(flight_id, DEPARTURE)] = clearance
+        self._unreleased_by_kind[DEPARTURE][(flight_id, DEPARTURE)] = clearance
         self._log.append(clearance)
         return clearance
 
@@ -926,14 +1052,30 @@ class PsuSequencer:
         A late predecessor therefore pushes the following slots back, while an
         early release closes the gap without a new request or landing number.
         """
-        active = [c for c in self._clearances.values() if c.kind == ARRIVAL
-                  and c.released_s is None and c.state != REFUSED
-                  and c.flight_id in observations]
-        for c in active:
+        unreleased = self.clearances(kind=ARRIVAL, active_only=True)
+        active = []
+        occupied_until = {}
+        for c in unreleased:
+            if c.used_s is not None and c.arrival_forecast:
+                key = (c.vertiport, c.fato)
+                clear_at = c.used_s + c.arrival_forecast.get('pad_vacate_s', 0.)
+                occupied_until[key] = max(now_s, clear_at, occupied_until.get(key, now_s))
+            if c.used_s is not None or c.flight_id not in observations:
+                continue
+            o = observations[c.flight_id]
+            times = (o.get('eta_s'), o.get('remaining_s'), o.get('pad_available_s', now_s)) if isinstance(o, dict) else ()
+            if (not times or not all(isinstance(t, (int, float)) and not isinstance(t, bool)
+                                     and math.isfinite(t) for t in times) or times[1] < 0):
+                if c.final_authorized_s is None:
+                    self._suspend_arrival(c, now_s, '유효한 도착 예측 대기')
+                    c.eta_s = c.prediction_s = None
+                continue
+            active.append(c)
             self.pad(c.vertiport, c.fato).release(c.flight_id)
         # An approach already committed keeps its precedence whatever else is
         # waiting: it is on final and nothing here is worth moving it for.
-        committed = lambda c: (c.approach_started_s is None, c.approach_started_s or 0)
+        committed = lambda c: (c.final_authorized_s is None, c.final_authorized_s or 0,
+                               c.approach_started_s is None, c.approach_started_s or 0)
         manual = (lambda c: bool(observations.get(c.flight_id, {}).get('manual')))             if self.tuning.manual_arrival_priority else (lambda c: False)
         # The earliest moment an arrival could use a slot, which is the part of
         # `wanted` below that does not depend on the order chosen here.
@@ -955,41 +1097,46 @@ class PsuSequencer:
             ahead = lambda c: manual(c) or soonest(c) + self.tuning.landing_separation_s <= by_hand
             active.sort(key=lambda c: (*committed(c), 0 if ahead(c) else 1,
                                        soonest(c), c.requested_s, c.sequence))
-        preceding_end = {}
+        available = {}
         for c in active:
             observation = observations[c.flight_id]
             eta = max(float(now_s), float(observation['eta_s']))
             c.eta_s, c.prediction_s = eta, float(now_s)
-            if observation.get('approach_ready') is False:
+            # Initial approach keeps its place when it becomes ready again,
+            # but only final authority can override a departure reserve.
+            final = c.final_authorized_s is not None
+            if not final and observation.get('approach_ready') is False:
                 # A blocked exit is not an executable predecessor. Keep its
                 # number, but leave this capacity to an arrival that can use it.
-                c.approach_s = None
-                c.state = HOLDING
-                c.reason = observation.get('approach_wait_reason') or c.gate_reason or '도착 지상 경로 확보 대기'
+                self._suspend_arrival(c, now_s, observation.get('approach_wait_reason')
+                                      or c.gate_reason or '도착 지상 경로 확보 대기')
                 continue
-            if not c.deferred_stand:
+            if not final and not c.deferred_stand:
                 self.reconsider_arrival(c.flight_id, now_s)
-            if c.stand is None and not c.deferred_stand:
+            if not final and c.stand is None and not c.deferred_stand:
                 # No speculative pad booking when there is nowhere to taxi to.
-                c.approach_s = None
-                c.state, c.reason = HOLDING, '주기장 확보 대기'
+                self._suspend_arrival(c, now_s, '주기장 확보 대기')
                 continue
-            pad = self.pad(c.vertiport, c.fato)
-            key = (c.vertiport, c.fato)
-            wanted = max(eta + buffer_s, float(observation.get('pad_available_s', now_s)),
-                         preceding_end.get(key, float(now_s)))
-            cleared = pad.earliest(wanted, ARRIVAL, self.tuning.landing_separation_s)
-            if c.cleared_s is None or abs(cleared - c.cleared_s) >= .5:
-                c.revision = (c.revision or 0) + 1
-            c.cleared_s = cleared
-            c.hold_s = max(0.0, cleared - c.wanted_s)
-            c.approach_s = cleared - max(0.0, float(observation['remaining_s'])) - buffer_s
-            c.state = HOLDING if c.approach_s > now_s + .5 else GRANTED
-            c.reason = '접근 진행 · 도착 예측 갱신' if c.approach_started_s is not None else (
-                '예측 슬롯 대기' if c.state == HOLDING else '예측 접근 가능')
-            self._issue_approach_time(c, float(now_s))
-            pad.hold(cleared, self.tuning.landing_separation_s, c.flight_id, ARRIVAL)
-            preceding_end[key] = cleared + self.tuning.landing_separation_s
+            available.setdefault((c.vertiport, c.fato), []).append(c)
+        for key, queue in available.items():
+            pad = self.pad(*key)
+            plan = plan_arrivals(queue, observations, pad, float(now_s), buffer_s, self.tuning,
+                                 occupied_until=occupied_until.get(key))
+            for c, cleared, forecast in plan:
+                c.arrival_forecast = forecast
+                self._book_arrival(c, cleared, observations[c.flight_id]['remaining_s'], now_s, buffer_s)
+
+    def _book_arrival(self, c, cleared, remaining_s, now_s, buffer_s):
+        if c.cleared_s is None or abs(cleared - c.cleared_s) >= .5:
+            c.revision = (c.revision or 0) + 1
+        c.cleared_s = cleared
+        c.hold_s = max(0.0, cleared - c.wanted_s)
+        c.approach_s = cleared - max(0.0, float(remaining_s)) - buffer_s
+        c.state = HOLDING if c.approach_s > now_s + .5 else GRANTED
+        c.reason = '접근 진행 · 도착 예측 갱신' if c.approach_started_s is not None else (
+            '예측 슬롯 대기' if c.state == HOLDING else '예측 접근 가능')
+        self._issue_approach_time(c, float(now_s))
+        self.pad(c.vertiport, c.fato).hold(cleared, self.tuning.landing_separation_s, c.flight_id, ARRIVAL)
 
     def _issue_approach_time(self, c, now_s):
         """Give the pilot a time and then stand by it.
@@ -1022,14 +1169,15 @@ class PsuSequencer:
 
     def begin_approach(self, flight_id, now_s, *, headway_s=30.0, capacity=3):
         c = self.clearance(flight_id)
-        if (c is None or c.state == REFUSED or
+        if (c is None or c.state == REFUSED or c.released_s is not None or c.used_s is not None or
                 c.stand is None and not c.deferred_stand or c.approach_s is None):
             return False
         if c.approach_started_s is not None:
             return True
         if c.approach_s is None or now_s + .5 < c.approach_s:
             return False
-        preceding = [p for p in self._clearances.values()
+        active = self._unreleased_by_kind[ARRIVAL].values()
+        preceding = [p for p in active
                      if p.kind == ARRIVAL and p.vertiport == c.vertiport and p.fato == c.fato
                      and p.released_s is None and p.approach_started_s is not None]
         if len(preceding) >= int(capacity) or any(now_s - p.approach_started_s < headway_s for p in preceding):
@@ -1041,11 +1189,30 @@ class PsuSequencer:
                and p.released_s is None and p.state != REFUSED
                and (p.stand is not None or p.deferred_stand)
                and p.approach_s is not None and p.approach_started_s is None and p.cleared_s < c.cleared_s
-               for p in self._clearances.values()):
+               for p in active):
             c.reason = '선행편 접근 개시 대기'
             return False
         c.approach_started_s = float(now_s)
-        c.reason = '접근 허가 · 최종 패드 재확인'
+        c.reason = '접근 허가, 최종 패드 재확인'
+        return True
+
+    def _pad_committed(self, port, fato, flight_id):
+        return any(c.vertiport == port and c.fato == fato and c.flight_id != flight_id
+                   and (c.used_s is not None or c.final_authorized_s is not None)
+                   for c in self._unreleased_clearances.values())
+
+    def commit_final_arrival(self, flight_id, now_s):
+        """Retain one final landing grant until observed FATO release."""
+        clearance = self.clearance(flight_id, ARRIVAL)
+        if (clearance is None or clearance.released_s is not None
+                or clearance.state == REFUSED):
+            return False
+        if clearance.final_authorized_s is None:
+            pad = self.pad(clearance.vertiport, clearance.fato)
+            if (self._pad_committed(clearance.vertiport, clearance.fato, flight_id)
+                    or not any(owner == flight_id and kind == ARRIVAL for _, _, owner, kind in pad.slots)):
+                return False
+            clearance.final_authorized_s = float(now_s)
         return True
 
     # ---- what happened -----------------------------------------------------
@@ -1067,6 +1234,8 @@ class PsuSequencer:
             return None
         if clearance.released_s is None:
             clearance.released_s = float(now_s)
+        self._unreleased_clearances.pop((flight_id, kind), None)
+        self._unreleased_by_kind.get(kind, {}).pop((flight_id, kind), None)
         self.pad(clearance.vertiport, clearance.fato).release(flight_id)
         return clearance
 
@@ -1079,18 +1248,26 @@ class PsuSequencer:
     def clearance(self, flight_id, kind=ARRIVAL):
         return self._clearances.get((flight_id, kind))
 
-    def clearances(self, *, kind=None, active_only=False):
+    def clearances(self, *, kind=None, active_only=False, unreleased_only=False):
         """Read-only view for audit and factual timing observations."""
-        values = tuple(self._clearances.values())
-        if kind is not None:
+        by_kind = self._unreleased_by_kind.get(kind) if active_only or unreleased_only else None
+        if by_kind is not None:
+            values = tuple(item for item in by_kind.values() if item.kind == kind)
+        else:
+            values = tuple((self._unreleased_clearances if active_only or unreleased_only else self._clearances).values())
+        if kind is not None and by_kind is None:
             values = tuple(item for item in values if item.kind == kind)
         if active_only:
             values = tuple(item for item in values if item.released_s is None and item.state != REFUSED)
+        elif unreleased_only:
+            values = tuple(item for item in values if item.released_s is None)
         return values
 
     def forget(self, flight_id):
         self._arrival_stands.pop(flight_id,None)
         for kind in (ARRIVAL, DEPARTURE):
+            self._unreleased_clearances.pop((flight_id, kind), None)
+            self._unreleased_by_kind[kind].pop((flight_id, kind), None)
             c = self._clearances.pop((flight_id, kind), None)
             if c and c.stand:
                 self._stands.unreserve(c.vertiport, c.stand, flight_id)
@@ -1126,6 +1303,9 @@ class PsuSequencer:
             self._stands = StandTimeline()
         self._numbers.clear()
         self._clearances.clear()
+        self._unreleased_clearances.clear()
+        for permits in self._unreleased_by_kind.values():
+            permits.clear()
         self._arrival_stands.clear()
         self._log.clear()
         self._order = itertools.count(1)

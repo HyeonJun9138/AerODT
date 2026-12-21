@@ -1,0 +1,24 @@
+parameter,value,unit,description,note
+name,EMRAX348,-,Motor model name,VFDS motor_EMRAX348
+motor_type,PMSM,-,Motor type,VFDS electric_engine
+motor_model,ECM,-,Modeling method,VFDS electric_engine
+kv,3.96,rpm/V,Voltage constant,Mechanical/electrical convention audited in Phase 14.3
+kv_noload,4.89,rpm/V,No-load voltage constant,VFDS electric_engine
+kv_peak,2.48,rpm/V,Peak-load voltage constant,VFDS electric_engine
+kt,1.92,Nm/A,Torque constant,VFDS electric_engine
+resistance,0.01315,Ohm,Phase resistance,VFDS electric_engine
+inductance,0.0001853,H,Phase inductance,VFDS electric_engine
+num_polepairs,10.0,#,Number of pole pairs,VFDS electric_engine
+radius,,m,Motor radius,Not present in VFDS source
+height,,m,Motor height,Not present in VFDS source
+fric_coeff,0.05,Nm/(rad/s),Friction coefficient,VFDS electric_engine
+inertia,0.22042,kg.m2,Motor inertia,VFDS electric_engine
+rpm_max,3250.0,rpm,Maximum motor RPM,VFDS electric_engine
+current_peak,570.0,A,Peak current rating,VFDS electric_engine
+current_cont,230.0,A,Continuous current rating,VFDS electric_engine
+power_peak,230000.0,W,Peak power rating,VFDS electric_engine
+power_cont,133000.0,W,Continuous power rating,VFDS electric_engine
+torque_peak,1000.0,Nm,Peak torque rating,VFDS electric_engine
+torque_cont,425.0,Nm,Continuous torque rating,VFDS electric_engine
+voltage_max,800.0,V,Maximum voltage input,VFDS electric_engine
+gear_efficiency,0.95,-,Gearbox efficiency,VFDS electric_engine

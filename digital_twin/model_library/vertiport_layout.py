@@ -5,7 +5,7 @@ it is named and oriented, which design aircraft it serves, how its gates
 (stands) and FATOs (final approach and take-off areas) are arranged, what
 each FATO is used for and which side of the deck it stands on. This module
 validates a definition and compiles it into a ground layout in local metres: a
-rectangular platform, FATO and gate circles with their safety areas, and an
+platform (circular for radial patterns), FATO and gate circles with their safety areas, and an
 explicit taxiway graph (nodes and edges) that later routing can use. It is
 pure: no storage, transport or rendering.
 
@@ -53,7 +53,7 @@ PATTERNS = {
     "column": {"label": "세로 일렬", "description": "남북 유도로를 따라 게이트를 세로로, 끝에 FATO"},
     "double": {"label": "양옆 이중", "description": "남북 유도로 양옆에 게이트를 번갈아 배치, 끝에 FATO"},
     "flank": {"label": "FATO 중앙", "description": "FATO를 가운데 두고 게이트를 좌우 양옆에"},
-    "split": {"label": "좌우 분기", "description": "게이트를 좌·우 두 무리로 나눠 유도로를 두 줄 두고 양 끝에서 이어 순환 경로를 만든다"},
+    "split": {"label": "좌우 분기", "description": "게이트를 좌우 두 무리로 나눠 유도로를 두 줄 두고 양 끝에서 이어 순환 경로를 만든다"},
     "radial": {"label": "원형 배치", "description": "중앙에 FATO를 원으로 두고 순환 유도로를 돌린 뒤 그 바깥을 게이트가 둘러싼다"},
     "court": {"label": "중정 사각", "description": "FATO를 가운데 두고 사각 순환 유도로를 돌린 뒤 네 변 바깥에 게이트를 둘러 세운다"},
 }
@@ -195,6 +195,15 @@ def describe_options():
     }
 
 
+def carrier_count(gates, configured=None):
+    """Simulation default for a common pool, with an optional site override."""
+    if configured is not None:
+        if type(configured) is not int or not 1 <= configured <= gates:
+            raise ValueError("carrier_count: expected an integer from 1 to the number of gates")
+        return configured
+    return 1 if gates <= 3 else 2 if gates <= 6 else 3 if gates <= 12 else 4
+
+
 def validate_definition(raw):
     """Return a normalised definition or raise ValueError('field: reason')."""
     if not isinstance(raw, dict):
@@ -286,6 +295,8 @@ def validate_definition(raw):
                   "gates": gates, "fatos": fatos}
     if undercarriage is not None:
         definition["undercarriage_m"] = undercarriage
+    if raw.get("carrier_count") is not None:
+        definition["carrier_count"] = carrier_count(gates, raw["carrier_count"])
     for key in ("takeoff_height_m", "landing_height_m"):
         if isinstance(raw.get(key), bool):
             raise ValueError(f"{key}: number expected")
@@ -502,6 +513,35 @@ def _rounded_barrier(min_x, max_x, min_y, max_y, fatos, dims, corner_radius, ins
     return result
 
 
+def _circular_barrier(centre, radius, fatos, dims, inset):
+    """An inset rail sampled on the same circle as the radial slab."""
+    rail_radius = radius - inset
+    ring = [(centre[0] + rail_radius * math.cos(2 * math.pi * i / 128),
+             centre[1] + rail_radius * math.sin(2 * math.pi * i / 128)) for i in range(128)]
+    reach = dims["fato_radius_m"] + dims["safety_margin_m"]
+    blocked = [any(math.dist(point, fato["design_m"]) < reach for fato in fatos) for point in ring]
+    result = {"height_m": BARRIER_HEIGHT_M, "inset_m": inset,
+              "post_pitch_m": BARRIER_POST_PITCH_M, "runs": []}
+    if not any(blocked):
+        result["runs"] = [[*ring, ring[0]]]
+        return result
+    first = blocked.index(True)
+    current = []
+    for offset in range(1, len(ring) + 1):
+        index = (first + offset) % len(ring)
+        if blocked[index]:
+            if len(current) >= 2:
+                result["runs"].append(current)
+            current = []
+        else:
+            current.append(ring[index])
+    if len(current) >= 2:
+        result["runs"].append(current)
+    result["runs"] = [run for run in result["runs"]
+                      if sum(math.dist(a, b) for a, b in zip(run, run[1:])) >= BARRIER_MIN_RUN_M]
+    return result
+
+
 def _without(start, end, blocked):
     """`start`..`end` with every blocked span taken out of it."""
     pieces = [(start, end)]
@@ -517,6 +557,78 @@ def _without(start, end, blocked):
                 cut.append((max(high, a), b))
         pieces = cut
     return pieces
+
+
+# The gate lounge: the room a stand's passengers wait in, built round that stand's stair and lift (its boarding
+# point is that core). It runs along the row away from the cabinet and back from the stand, never toward it.
+# Lengths are along the row from the corner at the cabinet's end, depths from the front (the stand's side).
+LOUNGE_SIZE_M = (9.6, 5.2)
+LOUNGE_HEIGHT_M = 3.6                 # to the top of the lift's overrun; the roof is lower
+LOUNGE_CORE_AT_M = (2.05, 1.6)        # where the core's centre is
+LOUNGE_DOOR_M = (6.2, 1.8)            # the door to the stand: its middle along the front, and its width
+LOUNGE_STAIR_M = ((3.4, 3.2), (3.4, 0.55))    # the head and the foot of the flight that shows
+LOUNGE_STAIR_DROP_M = 1.9             # how far below the deck that flight takes a head out of sight
+LOUNGE_AISLE_M = ((6.2, 0.9), (5.0, 3.55), (3.4, 3.55))   # from inside the door round to the head of the stair
+LOUNGE_QUEUE_M = tuple((6.2 + 0.75 * (k // 4), 1.0 + 0.8 * (k % 4)) for k in range(8))   # where a boarding party stands
+# The lift in the core: inside its car, at its doors (which face the back of the room), and the way from there round
+# the head of the stair to the queue by the door (2026-11-23: passengers come up in it and go down in it).
+LOUNGE_LIFT_M = ((1.15, 2.35), (1.15, 3.45))
+LOUNGE_LIFT_WAY_M = ((1.15, 3.45), (3.4, 3.8), (5.4, 3.65))
+LOUNGE_SEATS_M = tuple((2.9 + 0.62 * k, 4.55, "front") for k in range(10)) + tuple((8.95, 1.2 + 0.62 * k, "row") for k in range(4))
+# Where the stand's ground crew wait when nothing is happening (2026-11-25, user: "시설 내부 외부에 대기하고있다가 걸어가서
+# 하게끔"): standing inside the glazed room between the queue and the end bench, facing the stand - the stair hand, the
+# marshaller and the charging hand, in that order - and their way out, round the planter and through the stand side of the
+# door, to just outside it.
+LOUNGE_CREW_M = ((7.95, 1.35), (7.95, 2.15), (7.95, 2.95))
+LOUNGE_CREW_WAY_M = ((7.6, 0.85), (6.75, 0.45), (6.75, -0.5))
+
+
+def _lounge_design(core, beside, away):
+    """A stand's lounge in the design frame, from where its core is and which ways the row and the stand lie."""
+    corner = (core[0] - beside[0] * LOUNGE_CORE_AT_M[0] - away[0] * LOUNGE_CORE_AT_M[1],
+              core[1] - beside[1] * LOUNGE_CORE_AT_M[0] - away[1] * LOUNGE_CORE_AT_M[1])
+
+    def at(along, depth):
+        return (corner[0] + beside[0] * along + away[0] * depth, corner[1] + beside[1] * along + away[1] * depth)
+    length, depth = LOUNGE_SIZE_M
+    door = LOUNGE_DOOR_M[0]
+    return {"centre": at(length / 2, depth / 2), "corners": [at(0, 0), at(length, 0), at(length, depth), at(0, depth)],
+            "along": beside, "back": away, "door": at(door, 0), "outside": at(door, -0.5),
+            "aisle": [at(*p) for p in LOUNGE_AISLE_M], "stair": [at(*p) for p in LOUNGE_STAIR_M],
+            "lift": [at(*p) for p in LOUNGE_LIFT_M], "lift_way": [at(*p) for p in LOUNGE_LIFT_WAY_M],
+            "queue": [at(*p) for p in LOUNGE_QUEUE_M],
+            "seats": [(at(a, d), (-away[0], -away[1]) if faces == "front" else (-beside[0], -beside[1])) for a, d, faces in LOUNGE_SEATS_M]}
+
+
+def _lounge(item, place, heading):
+    """The lounge as the layout gives it out: every point placed, every direction a compass bearing."""
+    design = item.get("lounge_design")
+    if not design:
+        return None
+
+    def bearing(vector):
+        east, north = rotate(vector, heading)
+        return round(math.degrees(math.atan2(east, north)) % 360, 3)
+    return {"center_m": place(design["centre"]), "size_m": list(LOUNGE_SIZE_M), "height_m": LOUNGE_HEIGHT_M,
+            "bearing_deg": bearing(design["along"]), "corners_m": [place(p) for p in design["corners"]],
+            "door_m": place(design["door"]), "door_width_m": LOUNGE_DOOR_M[1], "outside_m": place(design["outside"]),
+            "aisle_m": [place(p) for p in design["aisle"]],
+            "stair_m": {"top": place(design["stair"][0]), "bottom": place(design["stair"][1]), "drop_m": LOUNGE_STAIR_DROP_M},
+            "lift_m": {"inside": place(design["lift"][0]), "door": place(design["lift"][1])},
+            "lift_way_m": [place(p) for p in design["lift_way"]],
+            "queue_m": [place(p) for p in design["queue"]], "queue_bearing_deg": bearing((-design["back"][0], -design["back"][1])),
+            "seats_m": [[*place(p), bearing(faces)] for p, faces in design["seats"]],
+            "crew_m": _lounge_crew(design, place, bearing)}
+
+
+def _lounge_crew(design, place, bearing):
+    """The crew's places and their way out, worked out from the room's corner and axes (stored designs lack them)."""
+    corner, beside, away = design["corners"][0], design["along"], design["back"]
+
+    def at(along, depth):
+        return place((corner[0] + beside[0] * along + away[0] * depth, corner[1] + beside[1] * along + away[1] * depth))
+    return {"spots": [at(*p) for p in LOUNGE_CREW_M], "way": [at(*p) for p in LOUNGE_CREW_WAY_M],
+            "bearing_deg": bearing((-away[0], -away[1]))}
 
 
 def _boarding_points(design, chargers, dims):
@@ -544,6 +656,7 @@ def _boarding_points(design, chargers, dims):
             "design_m": place, "radius_m": max(BOARDING_SIZE_M) / 2,
             "size_m": list(BOARDING_SIZE_M) if wide else [BOARDING_SIZE_M[1], BOARDING_SIZE_M[0]],
             "height_m": BOARDING_HEIGHT_M, "along": "x" if wide else "y",
+            "lounge_design": _lounge_design(place, beside, away),
         })
     return points
 
@@ -980,6 +1093,17 @@ def generate_layout(definition):
     max_x = max(p[0] + r for p, r in extents) + margin
     min_y = min(p[1] - r for p, r in extents) - margin
     max_y = max(p[1] + r for p, r in extents) + margin
+    # The lounges reach along the row past its last stand on one side. The deck grows for them evenly about its
+    # middle, so what is on the centreline (a single FATO, the name) stays there.
+    lounges = [(corner, 0.6) for item in boarding for corner in item["lounge_design"]["corners"]]
+    if lounges:
+        middle = (min_x + max_x) / 2
+        reach = max((max_x - min_x) / 2, max(p[0] + r for p, r in lounges) + margin - middle,
+                    middle - (min(p[0] - r for p, r in lounges) - margin))
+        min_x, max_x = middle - reach, middle + reach
+        min_y = min(min_y, min(p[1] - r for p, r in lounges) - margin)
+        max_y = max(max_y, max(p[1] + r for p, r in lounges) + margin)
+        extents.extend(lounges)
     # An empty strip along the far edge carries the painted name, as an apron
     # does. Every arrangement puts its FATOs at the top of the design frame, so
     # the name reads from the approach rather than from the back of the deck.
@@ -994,15 +1118,32 @@ def generate_layout(definition):
         east, north = rotate((point[0] - shift[0], point[1] - shift[1]), heading)
         return [round(east, 3), round(north, 3)]
 
-    corners = [place(p) for p in ((min_x, min_y), (max_x, min_y), (max_x, max_y), (min_x, max_y))]
+    if pattern == "radial":
+        # Retain the old shift: operating nodes do not move when the silhouette
+        # changes. The former name strip is *not* part of the circular radius.
+        radial_centre = (0.0, 0.0)
+        radius = max(math.hypot(p[0], p[1]) + r for p, r in extents) + margin
+        radius = math.ceil(radius * 1000) / 1000
+        centre_m = place(radial_centre)
+        outline = [place((radius * math.cos(2 * math.pi * i / 128),
+                          radius * math.sin(2 * math.pi * i / 128))) for i in range(128)]
+        corners = [[round(centre_m[0] + dx * radius, 3), round(centre_m[1] + dy * radius, 3)]
+                   for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        platform_size = [round(radius * 2, 3)] * 2
+        barrier = _circular_barrier(radial_centre, radius, design.fatos, dims, BARRIER_INSET_M)
+    else:
+        corners = [place(p) for p in ((min_x, min_y), (max_x, min_y), (max_x, max_y), (min_x, max_y))]
+        outline = None
+        centre_m = None
+        radius = None
+        platform_size = [round(max_x - min_x, 3), round(max_y - min_y, 3)]
+        barrier = _barrier(min_x, max_x, min_y, max_y, design.fatos, dims)
     # The people side, worked out on the finished rectangle: the edge they
     # cannot walk off, and the walk that takes them between the stands and the
     # way down. Both are derived here and only placed below, so they turn with
     # the rest of the layout instead of being rebuilt for every heading.
-    barrier = _barrier(min_x, max_x, min_y, max_y, design.fatos, dims,
-                       corner_radius=min(max_x - min_x, max_y - min_y) / 2 if pattern == "radial" else None)
     layout = {
-        "schema_version": 2,
+        "schema_version": 3,
         "pattern": pattern,
         "pattern_label": PATTERNS[pattern]["label"],
         "frame": {"latitude": definition["latitude"], "longitude": definition["longitude"],
@@ -1012,8 +1153,9 @@ def generate_layout(definition):
         "landing_height_m": float(definition.get("landing_height_m", DEFAULT_TERMINAL_HEIGHT_M)),
         "ground_reference": definition.get("ground_reference", DEFAULT_GROUND_REFERENCE),
         "platform": {"corners_m": corners, "height_m": float(definition.get("platform_height_m", DEFAULT_PLATFORM_HEIGHT_M)),
-                     "size_m": [round(max_x - min_x, 3), round(max_y - min_y, 3)],
-                     **({"corner_radius_m": round(min(max_x - min_x, max_y - min_y) / 2, 3)} if pattern == "radial" else {})},
+                     "size_m": platform_size,
+                     **({"corner_radius_m": radius, "outline_m": outline,
+                         "outline_center_m": centre_m, "outline_radius_m": radius} if pattern == "radial" else {})},
         "name_area": {"center_m": place(name_area["design_center"]), "along": name_area["along"],
                       "length_m": name_area["length_m"], "height_m": round(name_height, 3), "strip_m": round(strip, 3)},
         "fatos": [{"id": node["id"], "role": node["role"], "marking": "F", "center_m": place(node["design_m"]),
@@ -1035,14 +1177,17 @@ def generate_layout(definition):
                      "center_m": place(name_area["design_center"])}},
         "boarding_points": [{"id": item["id"], "gate": item["gate"], "charger": item["charger"],
                              "center_m": place(item["design_m"]), "size_m": item["size_m"],
-                             "height_m": item["height_m"], "along": item["along"]}
+                             "height_m": item["height_m"], "along": item["along"],
+                             **({"lounge": _lounge(item, place, heading)} if item.get("lounge_design") else {})}
                             for item in boarding],
     }
-    terminal = _terminal(corners, layout["boarding_points"], layout["platform"]["height_m"], heading)
+    terminal = _terminal(outline or corners, layout["boarding_points"], layout["platform"]["height_m"], heading)
     if terminal:
         layout["terminal"] = terminal
     layout["bounds_m"] = {"min": [round(min(c[0] for c in corners), 3), round(min(c[1] for c in corners), 3)],
                           "max": [round(max(c[0] for c in corners), 3), round(max(c[1] for c in corners), 3)]}
     layout["note"] = ("Generated ground layout with representative dimensions derived from the design "
                       "aircraft D-value; not a surveyed or certified vertiport design.")
+    if definition.get("carrier_count") is not None:
+        layout["carrier_count"] = definition["carrier_count"]
     return layout

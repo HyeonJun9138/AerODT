@@ -64,8 +64,8 @@ def provider_trajectory(entity, reports, model, target, max_age, seconds):
     return {'schema_version':1, 'kind':'aircraft', 'reference_frame':'ecef_m',
             'derivation':'estimated', 'span_seconds':span, 'valid_until':target+15.,
             'points':points, 'summary':{'model':'gru_direct_v1_1',
-                'model_label':'GRU · 보정 입력 기반', 'basis':'provider_corrected', 'seconds':span,
+                'model_label':'GRU, 보정 입력 기반', 'basis':'provider_corrected', 'seconds':span,
                 'requested_seconds':seconds, 'covered_seconds':15.,
                 'observation_age_seconds':target-reports[-1][0], 'truncated':seconds>15},
-            'note':'보정 입력 기반 GRU 예측 · 관측 사이 보간 / 마지막 관측 이후 등속 외삽. '
+            'note':'보정 입력 기반 GRU 예측, 관측 사이 보간 / 마지막 관측 이후 등속 외삽. '
                    '실측 5 Hz 데이터가 아니며 이 입력에 대한 예측 정확도는 검증되지 않았습니다.'}

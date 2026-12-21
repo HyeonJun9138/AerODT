@@ -1,5 +1,6 @@
 """Received sensor state estimation; the World snapshot owns the filter posterior."""
 from digital_twin.contracts.live import TwinEntity,SurfaceReference,DisplayObservation
+from digital_twin.contracts.actuator_observation import ActuatorObservation
 from digital_twin.live_twin.domains.uam.sensor_covariance import expand
 from hashlib import sha256
 from digital_twin.contracts.prediction import PredictionWaypoint,UamPredictionIntent
@@ -13,6 +14,7 @@ def estimate(record,target,previous=None,settings=None):
     lat,lon,alt=result['geodetic'];angles=result['attitude'];ref=p.get('surface_reference')
     operations=p.get('operations') or {};instruction=operations.get('instruction') or {}
     state=result['posterior'];surface=SurfaceReference(ref['vertiport_id'],ref['altitude_m']) if ref else None
+    actuators=ActuatorObservation.from_wire(vehicle.get('actuator_observation'))
     # Publish the accepted observation separately from current-time extrapolation.
     # Held/rejected fixes keep their identity; no truth or extra navigation state.
     observed_position=tuple(a+b for a,b in zip(state.anchor,expand(state.position,state.axes)))
@@ -25,7 +27,8 @@ def estimate(record,target,previous=None,settings=None):
         position_ecef_m=result['position'],velocity_ecef_mps=result['velocity'],latitude_deg=lat,longitude_deg=lon,altitude_m=alt,
         heading_deg=angles[0] if angles else None,state_time=target,observation_time=result['observed'],
         received_time=record['received_time'],orbit_epoch=None,derivation='estimated',quality=result['quality'],
-        source='physical_uam',model_id='uam_covariance_alignment_v1',visual_asset_id='projectairsim_airtaxi',
+        source='physical_uam',model_id='uam_covariance_alignment_v1',
+        visual_asset_id='kp2a' if actuators and actuators.airframe=='vtol-front-tiltrotor' else 'projectairsim_airtaxi',
         provenance='physical_emulation',orientation_source='attitude' if angles else 'unavailable',
         valid_until=result['valid_until'],continuity_id=record['continuity'],discontinuity=result['discontinuity'],
         pitch_deg=angles[1] if angles else None,roll_deg=angles[2] if angles else None,
@@ -33,7 +36,7 @@ def estimate(record,target,previous=None,settings=None):
         ground_waiting=operations.get('ground_waiting') is True,
         ground_action=instruction.get('action') if instruction.get('action') in ('ground_wait','ground_taxi') else None,
         surface_reference=surface,display_observation=pose,
-        estimation=result['diagnostics'],estimation_state=result['posterior'])
+        estimation=result['diagnostics'],estimation_state=result['posterior'],actuator_observation=actuators)
 
 
 def prediction_intent(entity,record):

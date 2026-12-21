@@ -4,8 +4,12 @@ const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ground=new Set(['parked','charge','gate_in','gate_out','arrived','complete']);
 const cruisePhases=new Set(['cruise','fixed_wing','fixed-wing']);
-const silent=()=>({level:0,frequency:100,cruise:0,speed:0,timbre:'electric',estimated:false,cutoff:1600,pulse:12,
+const silent=()=>({level:0,frequency:100,cruise:0,speed:0,timbre:'electric',estimated:false,cutoff:1600,clarity:1600,pulse:12,
   roll:0,servo:0,servoRate:0});
+// What the air leaves of the high frequencies: about 8 kHz close by, 5 kHz at 150 m, 2 kHz at
+// 400 m (drone_sound_model.js propagation). `cutoff` stays the duller figure the neighbours are
+// heard through; the one aircraft being listened to is heard through this (2026-12-09 plan, G1).
+const clarityAt=distance=>clamp(22000/(1+distance/45),900,8000);
 
 // `motion` carries what a single observation cannot say. A tilt angle tells you
 // where the nacelles are; only its rate tells you whether anything is driving
@@ -27,7 +31,7 @@ export function entitySoundProfile(entity,distance,motion={}) {
   const propeller=/^(C1[578]2|C208|C210|PC12|AT4[25]|AT7[26]|DH8[A-D]|DHC6|BE20|B350|PA28|SR22)$/.test(type)
     || /cessna|turboprop|atr[_-]|dash[_-]?8/.test(asset);
   const timbre=satellite?'space':uam?'electric':propeller?'propeller':'jet';
-  if(satellite)return {level:attenuation*.65,frequency:68,cruise:0,speed:0,timbre,estimated:true,cutoff:500,pulse:.18,
+  if(satellite)return {level:attenuation*.65,frequency:68,cruise:0,speed:0,timbre,estimated:true,cutoff:500,clarity:500,pulse:.18,
     roll:0,servo:0,servoRate:0};
   const measured=finite(entity.rotor_radps)&&entity.rotor_radps>=0;
   const stopped=['off','shutdown'].includes(entity.motor_state)||phase==='charge';
@@ -45,7 +49,7 @@ export function entitySoundProfile(entity,distance,motion={}) {
   // second, so the curve has to be steep at the bottom or all of it lives in the
   // first tenth. Stationary is silent, which is what makes it read as rolling.
   const onDeck=entity.grounded===true||entity.airborne===false||ground.has(phase);
-  const roll=onDeck?attenuation*clamp((speed-.25)/5.5,0,1):0;
+  const roll=onDeck&&!entity.skid_carrier?attenuation*clamp((speed-.25)/5.5,0,1):0;
   // The tilt actuators. Heard while they move, not while they are somewhere: a
   // nacelle held at 45 degrees is silent, sweeping through it is not. `mode`
   // says 'transition' for any intermediate angle, held or not, so the rate is
@@ -65,5 +69,6 @@ export function entitySoundProfile(entity,distance,motion={}) {
     roll,servo:attenuation*servoRate,servoRate,
     speed:clamp(speed/(uam?80:260),0,1),timbre,estimated:uam?!measured:true,
     cutoff:clamp((timbre==='jet'?2200:1800)/(1+distance/(reference*3)),220,2400),
+    clarity:uam?clarityAt(distance):clamp((timbre==='jet'?2200:1800)/(1+distance/(reference*3)),220,2400),
     pulse:uam?clamp(rpm/(2*Math.PI)*.28,2,24):propeller?18:3};
 }

@@ -34,7 +34,8 @@ test('a vertical work-area rail sits at the far left with labelled icon buttons'
   assert.match(element('mode-live'), /aria-current="page"/, 'Live Twinning is the current view');
   const simulation = element('mode-simulation');
   assert.doesNotMatch(simulation, /aria-disabled/, 'the button does act: it opens its panel');
-  assert.match(simulation, /data-state="preparing"/, 'a view that does not exist yet is marked, not disabled');
+  assert.doesNotMatch(simulation, /data-state="preparing"/, 'the working simulation is available from the rail');
+  assert.match(app, /\$\('mode-'\+id\)\.onclick=\(\)=>toggleWorkTool\(id\)/, 'clicking a rail button opens its work tool');
   assert.match(rule('.rail-button[aria-expanded=true]'), /opacity:1/, 'the open section is never dimmed');
   assert.match(rule('.rail-button[aria-expanded=true]'), /background:/);
   assert.doesNotMatch(rule('.rail-button[data-state=preparing]'), /opacity/, 'preparing dims its icon, not the whole button');
@@ -159,7 +160,7 @@ test('panels anchored to the left clear the rail', () => {
   assert.match(css, /--left-offset:var\(--rail-width\)/, 'the shell offset starts at the rail width');
   assert.match(css, /#selection\{[^}]*left:calc\(var\(--left-offset\)/);
   const inspection=readFileSync(new URL('selection_panel.css',web),'utf8');
-  assert.match(css, /@import url\("\.\/selection_panel\.css"\)/);
+  assert.match(css, /@import url\("\.\/selection_panel\.css(?:\?[^"]+)?"\)/);
   assert.match(inspection, /#selection\[aria-label\]\{[^}]*translateX\(calc\(-100% - var\(--left-offset\)/);
 });
 
@@ -178,7 +179,8 @@ test('settings opens a panel that holds the display toggles instead of a second 
   assert.match(app, /\$\('settings'\)\.onclick/);
   assert.match(app, /settings-panel/);
   // The existing toggle elements are moved, so their wiring and state stay single-sourced.
-  assert.match(app, /display-settings/);
+  assert.match(html, /id="display-settings"\s*>\s*<section id="map-visibility"/);
+  assert.match(app, /baseLayers:\$\('map-visibility'\)/);
   for (const id of ['sunlight', 'buildings', 'terrain', 'place-names']) {
     assert.match(html, new RegExp(`id="${id}"`), `${id} still exists once in the markup`);
     assert.equal(html.split(`id="${id}"`).length - 1, 1, `${id} is not duplicated`);
@@ -188,4 +190,45 @@ test('settings opens a panel that holds the display toggles instead of a second 
 test('choosing a view that is not built yet says so instead of switching silently', () => {
   assert.match(app, /mode-simulation/);
   assert.match(app, /준비/, 'the unavailable view reports itself');
+});
+
+// The map workspaces beside the sidebar (DESIGN.md "바깥과 안", "출처"): no credit plate on the scene, the camera tools in
+// the map's bottom right corner, and in 시야 집중 (no sidebar) one small 출처 line instead of the old plate.
+test('beside the sidebar the credits leave the map, the camera tools take the corner, and 시야 집중 keeps one small 출처 line', () => {
+  const onMap = 'body\\[data-app-sidebar\\]\\[data-app-surface="map"\\]:not\\(\\[data-focus\\]\\):has\\(\\.app-sidebar__credit:not\\(\\[hidden\\]\\)\\)';
+  assert.match(css, new RegExp(`${onMap} #attribution\\{display:none\\}`), 'the plate leaves the scene while the sidebar holds the credits');
+  assert.match(css, new RegExp(`${onMap} #camera\\{right:var\\(--edge\\);bottom:var\\(--edge\\)\\}`),
+    'the camera tools keep the bottom right corner');
+  // They do not follow an open work window (2026-12-09): no #camera rule reads --right-offset, so the window covers them.
+  assert.doesNotMatch(css, /#camera\{[^}]*--right-offset/, 'the camera tools never step aside for the work window');
+  const zen = css.match(/body\[data-app-sidebar\]\[data-app-surface="map"\]\[data-focus\] #attribution\.glass\{([^}]+)\}/)?.[1] ?? '';
+  assert.match(zen, /right:var\(--adt-space-3\);bottom:var\(--adt-space-3\)/, '시야 집중: a line in the corner');
+  assert.match(zen, /min-height:var\(--adt-control-s\)/);
+  assert.match(zen, /opacity:1/, 'legible, not a half-faded plate');
+  assert.match(zen, /font-size:var\(--adt-text-meta\)/, 'nothing under 11 px');
+  // A quiet line, no plate under it: no surface, no border, no blur, no shadow.
+  assert.match(zen, /border-color:transparent;[^}]*background:transparent;box-shadow:none;\s*-webkit-backdrop-filter:none;backdrop-filter:none/);
+  // The maker's mark is not on the scene: it is the last line of the list (DESIGN.md 출처).
+  assert.match(element('attribution'), /<span class="maker"[^>]*>(?:(?!<\/div>)[\s\S])*<\/span><\/span><\/div><\/details>/, 'no maker mark on the scene');
+  assert.match(css, /\[data-focus\] #attribution \.attribution-details>summary\{font-size:var\(--adt-text-meta\)/);
+  // Cesium ion's logo stands beside 출처, small. The line is on the imagery, so like the map's labels it is light on a
+  // dark halo in the light theme too; only the list, on a light panel, turns Cesium's white logo grey.
+  assert.match(css, /\[data-focus\] #attribution \.attribution-ion\{height:14px/);
+  assert.match(css, /:root\[data-theme="light"\] body\[data-app-sidebar\]\[data-app-surface="map"\]\[data-focus\] #attribution \.attribution-details>summary\{color:var\(--adt-color-surface-overlay-solid\);\s*filter:drop-shadow\(0 0 1px var\(--adt-color-text-1\)\)/);
+  assert.doesNotMatch(css, /\[data-theme="light"\][^{}]*\.attribution-ion[^{}]*\{[^}]*filter/, 'the line keeps Cesium\'s logo as it is');
+  assert.match(css, /\[data-focus\] #attribution \.attribution-popover :is\(#map-credits,\.cesium-widget-credits,\.cesium-credit-textContainer\)\{font-size:var\(--adt-text-small\)/,
+    'the list it opens reads at 12 px');
+});
+
+test('floating windows on the map workspaces wear the frame panel: 40 px head, 13 px name, panel corners, nothing under 11 px', () => {
+  const windows = readFileSync(new URL('window_workspace.css', web), 'utf8');
+  const scoped = selector => windows.match(new RegExp(`body\\[data-app-sidebar\\] ${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]+)\\}`))?.[1] ?? '';
+  assert.match(scoped('.ww-shell'), /border-radius:var\(--adt-radius-panel\);\s*background:var\(--adt-color-surface-float\);box-shadow:var\(--adt-shadow-overlay\)/);
+  assert.match(scoped('.ww-titlebar'), /height:40px;flex:0 0 40px/);
+  assert.match(scoped('.ww-title'), /font-size:var\(--adt-text-body\);font-weight:var\(--adt-weight-semibold\)/);
+  assert.match(scoped('.ww-label'), /font-size:var\(--adt-text-meta\)/);
+  assert.match(scoped('.ww-choices button'), /font-size:var\(--adt-text-meta\)/);
+  assert.match(windows, /body\[data-app-sidebar\] \.ww-shell\[data-window-kind="risk"\]:not\(\[data-snap\^="bottom-"\]\) :is\(\.risk-identity,\.risk-controls label,\.risk-stats,\.risk-status,\.risk-detail\)\{font-size:var\(--adt-text-meta\)\}/);
+  // Pages without the sidebar keep their windows as they were.
+  assert.match(windows, /^\.ww-shell\{position:fixed;/m);
 });

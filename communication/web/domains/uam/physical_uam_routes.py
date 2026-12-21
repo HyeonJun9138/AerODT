@@ -1,8 +1,28 @@
 """Digital-side telemetry and validated, persisted sensor-alignment settings."""
+import ipaddress
 import re
 from fastapi import APIRouter,Request
 from fastapi.responses import JSONResponse
 from communication.web.live_routes import same_origin
+
+
+# Where the Twin may be told to read observations from: this PC, or an address
+# on a private network or VPN. The address is typed by the operator at this PC's
+# own screen and the path asked of it is fixed, so the Twin cannot be pointed at
+# a name, another scheme, a public host or a cloud metadata address.
+SOURCE_NETWORKS=tuple(ipaddress.ip_network(block) for block in
+    ('127.0.0.0/8','10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10'))
+
+
+def source_address(url):
+    match=re.fullmatch(r'http://(\d{1,3}(?:\.\d{1,3}){3}):([0-9]{1,5})',url) if isinstance(url,str) else None
+    if not match or not 1024<=int(match[2])<=65535:
+        raise ValueError('http://IPv4주소:포트(1024~65535) 형식으로 입력해 주세요.')
+    try:address=ipaddress.IPv4Address(match[1])
+    except ValueError:raise ValueError('IPv4 주소를 확인해 주세요.') from None
+    if not any(address in block for block in SOURCE_NETWORKS):
+        raise ValueError('이 PC이거나 내부망과 VPN 주소여야 합니다.')
+    return f'http://{address}:{int(match[2])}'
 
 
 def create_physical_uam_router(feed):
@@ -36,11 +56,14 @@ def create_physical_uam_router(feed):
                 if len(raw)>2048:raise ValueError('설정이 너무 큽니다.')
             import json
             value=json.loads(raw)
-            url=value.get('source_url','') if isinstance(value,dict) else ''
-            match=re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})',url)
-            if not match or not 1024<=int(match[1])<=65535:raise ValueError('SSH 터널의 loopback 센서 API 주소를 입력해 주세요.')
-            return feed.set_source(url)
+            return feed.set_source(source_address(value.get('source_url') if isinstance(value,dict) else None))
         except (ValueError,TypeError) as error:return JSONResponse({'error':'invalid','message':str(error)},422)
+    @router.delete('/api/live/uam/source')
+    async def forget_source(request:Request):
+        # The same hands that may set the source may take it away: reception ends and nothing is asked for.
+        if not request.client or request.client.host not in ('127.0.0.1','::1') or not same_origin(request):
+            return JSONResponse({'error':'local_only'},403)
+        return feed.set_source('')
     @router.get('/api/live/uam/{entity_id}')
     async def detail(entity_id:str):
         result=feed.detail(entity_id)

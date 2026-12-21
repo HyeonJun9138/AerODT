@@ -45,7 +45,7 @@ export class ManualFlightDisplay {
  sample(now,active=true,command=null){
   const s=this.latest;if(!s)return null;
   if(!active){
-   const held={...s};
+   const held={...s,manual_rotor_live:false};
    if(this.display?.manual_surface_display_deg){held.manual_surface_display_deg=this.display.manual_surface_display_deg.slice();held.control_surface_display_source=this.display.control_surface_display_source;}
    for(const rate of ['roll_rate_deg_s','pitch_rate_deg_s','yaw_rate_deg_s'])held[rate]=this.display?.[rate]??s[rate]??0;
    this.reset(held,now);return held;
@@ -74,6 +74,9 @@ export class ManualFlightDisplay {
   // (at most 120 ms) correction envelope to avoid packet-shaped camera turns.
   const elapsed=Math.max(0,Math.min(.1,(now-this.last)/1000)),blend=1-Math.exp(-elapsed/(Math.min(.12,.035/Math.min(1,this.pace)**1.5))),from=this.display??target;
   const shown={...target,position:{...target.position}};
+  // A capped navigation projection may stop before the next socket reply.
+  // Allow only recent measured rotor speeds to animate across this gap.
+  shown.manual_rotor_live=age<=HORIZON_MAX_S && !s.paused;
   for(const key of Object.keys(shown.position))shown.position[key]=from.position[key]+(target.position[key]-from.position[key])*blend;
   for(const key of angles)if(Number.isFinite(from[key])&&Number.isFinite(target[key]))shown[key]=from[key]+delta(from[key],target[key])*blend;
   shown.control_surface_deg=interpolateSurfaceAngles(from.control_surface_deg,target.control_surface_deg,blend)??target.control_surface_deg??null;

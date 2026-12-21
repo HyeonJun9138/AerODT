@@ -1,6 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FrameTiming} from '../../../../digital_twin/visualization/web/frame_timing.js';
+test('long draws distinguish the interval outside Cesium from the new render and stay bounded',()=>{
+ const t=new FrameTiming();
+ t.complete(90,95,100,31.25,3);
+ t.complete(171.5,174,183.8,31.25,0);
+ assert.equal(t.slowFrames.length,1);
+ const gap=t.slowFrames[0];
+ assert.equal(gap.atMs,183.8);
+ assert.equal(gap.intervalMs,83.8);
+ assert.equal(gap.betweenFramesMs,71.5);
+ assert.equal(gap.setupMs,2.5);
+ assert.equal(gap.drawMs,9.8);
+ assert.equal(gap.periodMs,31.25);
+ assert.equal(gap.pendingTiles,0);
+ t.complete(201,203,215,31.25,0);
+ assert.equal(t.slowFrames.length,1);
+ for(let i=0;i<100;i++){const t0=230+i*70;t.complete(t0,t0+6,t0+57,16.67,i);}
+ assert.equal(t.slowFrames.length,32);
+ assert.equal(t.slowFrames[31].drawMs,51);
+ assert.equal(t.slowFrames[31].pendingTiles,99);
+ assert.equal(t.summary().samples,0,'does not feed diagnostics back into the frame budget');
+});
+test('a pause, hidden tab or an unmatched render does not create a spurious long frame',()=>{
+ const t=new FrameTiming();
+ t.complete(0,5,10,undefined,0);
+ t.breakContinuity();
+ t.complete(6500,6504,6510,undefined,0);
+ t.complete(6500,6504,6910,undefined,0);
+ t.complete(6990,6995,7000,undefined,0);
+ assert.deepEqual(t.slowFrames,[]);
+ t.complete(7040,7045,7050,undefined,0);
+ assert.equal(t.slowFrames[0].intervalMs,50);
+});
+
 test('frame telemetry measures rolling frame interval and excludes first sample',()=>{
  const timing=new FrameTiming();timing.record(0);
  for(let i=1;i<=60;i++)timing.record(i*1000/60);

@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "flight": {
+    "flight_id": "CONVENTIONAL-1600-RESEARCH",
+    "aircraft_id": "H2-1600-01",
+    "origin": "FT-A",
+    "destination": "FT-B",
+    "date": "2026-10-07",
+    "lift_off_s": 36000
+  },
+  "pilot_policy": {
+    "max_speed_mps": 55
+  },
+  "heading_deg": 0,
+  "departure": {},
+  "arrival": {},
+  "phases": [
+    {
+      "stage": "takeoff",
+      "label": "Vertical takeoff",
+      "points": [
+        [
+          37,
+          127,
+          0
+        ],
+        [
+          37,
+          127,
+          30
+        ]
+      ],
+      "duration_s": 30,
+      "speed_mps": 2
+    },
+    {
+      "stage": "climb",
+      "label": "Forward transition",
+      "points": [
+        [
+          37,
+          127,
+          30
+        ],
+        [
+          37.013474667625,
+          127,
+          150
+        ]
+      ],
+      "duration_s": 60,
+      "speed_mps": 55
+    },
+    {
+      "stage": "cruise",
+      "label": "Cruise at 55 m/s",
+      "points": [
+        [
+          37.013474667625,
+          127,
+          150
+        ],
+        [
+          37.035932447,
+          127,
+          150
+        ]
+      ],
+      "duration_s": 80,
+      "speed_mps": 55
+    },
+    {
+      "stage": "descent",
+      "label": "Reverse transition",
+      "points": [
+        [
+          37.035932447,
+          127,
+          150
+        ],
+        [
+          37.04491555875,
+          127,
+          30
+        ]
+      ],
+      "duration_s": 90,
+      "speed_mps": 10
+    },
+    {
+      "stage": "landing",
+      "label": "Vertical landing",
+      "points": [
+        [
+          37.04491555875,
+          127,
+          30
+        ],
+        [
+          37.04491555875,
+          127,
+          0
+        ]
+      ],
+      "duration_s": 30,
+      "speed_mps": 2
+    }
+  ]
+}

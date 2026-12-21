@@ -19,8 +19,10 @@ const {ScenarioPassengerLayer, PASSENGER_BUDGET} =
 const {walkersAt, boardingAt} = await import(new URL('passenger_boarding.js', visual).href);
 const panelSource = readFileSync(new URL('selection_panel.js', web), 'utf8')
   .replace("'./entity_details.js'", JSON.stringify(new URL('entity_details.js', web).href))
+  .replace("'./dom_builder.js'", JSON.stringify(new URL('dom_builder.js', web).href))
   .replace("'/visualization/model_preview.js'", JSON.stringify(new URL('model_preview.js', visual).href))
   .replace("'/visualization/entity_labels.js'", JSON.stringify(new URL('entity_labels.js', visual).href))
+  .replace("'/visualization/visual_variants.js'", JSON.stringify(new URL('visual_variants.js', visual).href))
   .replace("'./physical_uam_panel.js'", JSON.stringify(new URL('physical_uam_panel.js', web).href));
 const panel = await import(`data:text/javascript;base64,${Buffer.from(panelSource).toString('base64')}`);
 const globe = readFileSync(new URL('globe.js', visual), 'utf8');
@@ -85,6 +87,39 @@ test('missing flown tracks back off and a slow request never overlaps another',a
   layer.clear();clock=90000;layer.update();assert.equal(calls,3);
 });
 
+test('a transient flown-track fetch error keeps the selected history and moving tip until retry',async()=>{
+  let clock=0,calls=0,where={x:1,y:2,z:3};
+  const summaries=[];
+  const layer=new FlightTrackLayer(C,viewer(),{now:()=>clock,anchor:()=>where,
+    onSummary:summary=>summaries.push(summary),load:async()=>{
+      calls++;
+      if(calls===2)throw new Error('temporary connection loss');
+      if(calls===4)return null;
+      return trackOf(calls===1?4:6);
+    }});
+  const selected={entity_id:'scenario:UAM0007',kind:'uam'};
+  await layer.show(selected);
+  const line=layer.line,history=line.positions,summary=summaries.at(-1);
+  clock=3001;await layer.show(selected);
+  assert.equal(calls,2);
+  assert.equal(layer.line,line,'a network error must not remove a visible line');
+  assert.equal(line.positions,history,'history need not be converted again');
+  assert.equal(summaries.at(-1),summary,'the panel keeps its last valid summary');
+  where={x:4,y:5,z:6};clock=6000;
+  assert.equal(layer.update(),true,'the selected aircraft tip still follows the displayed pose');
+  assert.deepEqual(layer.tipLine.positions.at(-1),where);
+  clock=8000;await layer.show(selected);assert.equal(calls,2,'retry backoff is respected');
+  clock=9001;await layer.show(selected);
+  assert.equal(calls,3);
+  assert.equal(layer.line,line,'the recovered answer updates the original polyline');
+  assert.equal(line.positions.length,6);
+  assert.equal(summaries.at(-1).points,6);
+  clock=12002;await layer.show(selected);
+  assert.equal(layer.line,null,'an explicit missing track still clears stale history');
+  assert.equal(summaries.at(-1),null);
+  layer.destroy();
+});
+
 test('the flown line ends on the aircraft instead of where it was a few seconds ago', async () => {
   // The twin is asked for the track every few seconds, so its last point always
   // lags. Without a live end the line stopped short and jumped forward on each
@@ -121,6 +156,56 @@ test('the flown line ends on the aircraft instead of where it was a few seconds 
   assert.equal(layer.polylines.values[0].positions.length, history);
   assert.equal(layer.tipLine, null);
   layer.clear();
+});
+
+test('the flown line never includes samples later than the aircraft display time',async()=>{
+  let clock=0,loads=0;
+  let where={time:105,x:1,y:2,z:3};
+  const summaries=[];
+  const layer=new FlightTrackLayer(C,viewer(),{load:async()=>{loads++;return trackOf(6);},
+    anchor:()=>where,now:()=>clock,onSummary:summary=>summaries.push(summary)});
+  await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});
+  assert.equal(layer.line.positions.length,3,'times 100, 102, 104 are history; 106 onward is future');
+  assert.equal(summaries.at(-1).points,3,'the panel counts only the history shown on the map');
+  assert.equal(layer.line.positions.at(-1).x,Cartesian3.fromDegrees(126.922,0,0).x);
+  assert.deepEqual(layer.tipLine.positions.at(-1),{x:1,y:2,z:3});
+  clock=150;where={time:109,x:4,y:5,z:6};layer.update();
+  assert.equal(layer.line.positions.length,5,'existing answer extends as the displayed time catches up');
+  assert.equal(summaries.at(-1).points,5);
+  assert.equal(loads,1,'display-time extension does not fetch the server again');
+  clock=160;where={time:101,x:7,y:8,z:9};layer.update();
+  assert.equal(layer.line,null,'seeking backward hides even the old history immediately');
+  clock=310;where={time:111,x:10,y:11,z:12};layer.update();
+  assert.equal(layer.line.positions.length,6);
+  assert.equal(layer.tipLine.positions.at(-1).x,10);
+  layer.destroy();
+});
+
+test('bad or reversed sample times cannot expose future history beside a timed aircraft',async()=>{
+  const track=trackOf(6);track.points[3][3]=102;
+  const layer=new FlightTrackLayer(C,viewer(),{load:async()=>track,
+    anchor:()=>({time:105,x:1,y:2,z:3}),now:()=>0});
+  await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});
+  assert.equal(layer.line,null);
+  assert.equal(layer.tipLine,null);
+  layer.destroy();
+});
+
+test('a timed track starts only after its second past sample and does not rebuild each frame',async()=>{
+  let clock=0;
+  const anchor={time:100,x:1,y:2,z:3};
+  const layer=new FlightTrackLayer(C,viewer(),{load:async()=>trackOf(6),
+    anchor:()=>anchor,now:()=>clock});
+  await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});
+  assert.equal(layer.line,null);
+  anchor.time=102;clock=100;assert.equal(layer.update(),true);
+  assert.equal(layer.line.positions.length,2);
+  const history=layer.line.positions;
+  anchor.time=104;clock=150;layer.update();
+  assert.equal(layer.line.positions,history,'history is rebuilt at most every 100 ms');
+  clock=200;layer.update();
+  assert.equal(layer.line.positions.length,3);
+  layer.destroy();
 });
 
 test('the flown track is drawn for a UAM, replaced on the next answer, and cleared on deselect', async () => {
@@ -205,6 +290,9 @@ test('the day draws people from the served walk, nearest deck first, inside its 
   layer.setShown(true);
   await layer.refresh();
   layer.fetchedAt = 0;
+  layer.update();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(layer.slots.length, 2, 'a frame admits only the first pair of models');
   layer.update();
   await new Promise(resolve => setImmediate(resolve));
   layer.update();
@@ -320,11 +408,10 @@ test('moving the clock is not a speed, and a paused day does not walk', async ()
   assert.equal(layer.carried(), 0);
 });
 
-test('the people are moved every frame, not on the slow surface schedule', () => {
-  // Five updates a second is a walk in stop motion, and on a deck the camera is
-  // close to that is all anyone sees. The fetch inside the layer keeps its own
-  // slower schedule.
-  const walk = globe.indexOf('scenarioPassengers?.update()');
+test('ground personnel use the playback cadence independently of terrain and stay live when followed', () => {
+  assert.match(globe, /const passengerMs=focusDetail\?0:animation\.passengerMs/);
+  assert.match(globe, /if\(passengers\?\.shown && passengersDue\)/);
+  const walk = globe.indexOf('passengers.update()');
   const gate = globe.indexOf('now-this.lastSurface<200');
   assert.ok(walk > 0 && gate > 0);
   assert.ok(walk < gate, 'the walk update must run before the surface-work gate returns');
@@ -384,7 +471,7 @@ test('the mode falls back to the tilt, and a parked aircraft is on the ground', 
 test('boarding and alighting are counted on the panel, and the map line says what is drawn', () => {
   const boarding = details.describeMission(missionOf({phase: 'gate_out', airborne: false,
     on_board: 2, passenger_flow: {phase: 'boarding', count: 4, moved: 2, on_board: 2, share: 0.5}}));
-  assert.equal(value(boarding, 'seats'), '4석 · 2명');
+  assert.equal(value(boarding, 'seats'), '4석, 2명');
   assert.equal(value(boarding, 'flow'), '2 / 4명 (50%)');
   assert.equal(boarding.fields.find(field => field.key === 'flow').label, '탑승');
 
@@ -394,8 +481,8 @@ test('boarding and alighting are counted on the panel, and the map line says wha
   assert.equal(alighting.fields.find(field => field.key === 'flow').label, '하기');
   assert.equal(value(alighting, 'flow'), '3 / 4명 (75%)');
 
-  const drawn = details.describeMission({...missionOf(), paths: '지나온 항적 120점 · 예상 경로'});
-  assert.equal(value(drawn, 'paths'), '지나온 항적 120점 · 예상 경로');
+  const drawn = details.describeMission({...missionOf(), paths: '지나온 항적 120점, 예상 경로'});
+  assert.equal(value(drawn, 'paths'), '지나온 항적 120점, 예상 경로');
   assert.equal(value(details.describeMission(missionOf()), 'paths'), undefined);
 });
 
@@ -424,7 +511,7 @@ test('the panel paints a progress bar and marks where the plan said it would be'
 
 test('flown track follows structured display anchors on every frame without refetch', async () => {
   let requests=0;
-  const anchor={displayPosition:[1,2,3],time:100,epoch:1};
+  const anchor={displayPosition:[1,2,3],time:110,epoch:1};
   const layer=new FlightTrackLayer(C,viewer(),{
     load:async()=>{requests++;return trackOf(6);},anchor:()=>anchor,now:()=>0});
   await layer.show({entity_id:'scenario:UAM0007',kind:'uam'});

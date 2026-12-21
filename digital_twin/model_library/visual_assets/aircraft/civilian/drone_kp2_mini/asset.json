@@ -1,0 +1,221 @@
+{
+  "title": "KP-2 Mini white joined-wing tiltrotor",
+  "source": {
+    "provider": "operator/DTAM project",
+    "url": "",
+    "original_file": "aircraft/civilian/kp2a/model.glb",
+    "sha256": "86ed3f279648204da03017b02f9907ec45f994052434b5ffe122f6b665814c90",
+    "note": "Derived from the local operator-owned assembled KP-2A blueprint exterior."
+  },
+  "rights": {
+    "label": "operator-owned",
+    "url": "",
+    "credit": "AeroDT operator / DTAM project (materials carry KADA and VIBUM logos)",
+    "public_export": true,
+    "note": "Operator-owned KP-2A exterior; opaque miniature finish with original decal textures omitted."
+  },
+  "representation": "mission_visualization",
+  "aliases": [],
+  "display": {
+    "up_axis": "+Y",
+    "forward_axis": "+Z",
+    "right_axis": "-X",
+    "origin": "body centre",
+    "reference_extent_m": 2.4,
+    "extent": {
+      "width_x": 2.4,
+      "height_y": 0.972295,
+      "length_z": 1.827103
+    },
+    "ground_clearance_m": 0.17,
+    "scale_basis": "Uniformly scaled from the registered KP-2A wing span, datum 0.17 m above the tyre contact plane.",
+    "wing_span_m": 2.4,
+    "browser_measured_extent": 2.4
+  },
+  "rotors": {
+    "axis": "z",
+    "nodes": [
+      {
+        "name": "DRONE_ROTOR_FL",
+        "axis": "z",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_FR",
+        "axis": "z",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_RL",
+        "axis": "y",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_RR",
+        "axis": "y",
+        "turn": -1
+      }
+    ],
+    "tilt": {
+      "axis": "x",
+      "sign": 1,
+      "frame": "parent",
+      "nodes": [
+        {
+          "name": "DRONE_TILT_FL",
+          "axis": "x",
+          "sign": 1,
+          "offset_deg": -90
+        },
+        {
+          "name": "DRONE_TILT_FR",
+          "axis": "x",
+          "sign": 1,
+          "offset_deg": -90
+        }
+      ]
+    }
+  },
+  "moving_parts": {
+    "propellers": [
+      {
+        "node": "DRONE_ROTOR_FL",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_FR",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RL",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RR",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      }
+    ],
+    "tilt": {
+      "nodes": [
+        "DRONE_TILT_FL",
+        "DRONE_TILT_FR"
+      ],
+      "axis": [
+        -1,
+        0,
+        0
+      ]
+    }
+  },
+  "conversion": {
+    "operation": "derived_visual",
+    "tool": "project_support/tools/visual_assets/build_civilian_airframes.py",
+    "note": "Uniform 2.40 m span, original closed wings, fuselage, four propellers and tilt hinge pivots. The windshield and trim use opaque white paint. Landing gear is simplified at 7 mm."
+  },
+  "schema_version": 1,
+  "asset_id": "drone_kp2_mini",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "model.glb",
+    "bytes": 493524,
+    "sha256": "bd2980321f00f5da27472ab518d99fc7f9efb373067a979a035420deb0263dd9"
+  },
+  "geometry": {
+    "meshes": 7,
+    "materials": 11,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
+    "physical_dimensions_verified": false,
+    "triangles": 15448
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_sha256": "bd2980321f00f5da27472ab518d99fc7f9efb373067a979a035420deb0263dd9",
+    "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 14255,
+    "sha256": "02d78199742e79b6fc4d727f7d1a2abd51d4e5979fc12ddd2f88ab621cc912e7"
+  },
+  "vdt_visual": {
+    "path": "vdt_model.glb",
+    "sha256": "07eb712189d3e9579c7d8be945d8594f0374d96b5344b2b27e529fcefce39b55",
+    "control_surfaces": [
+      {
+        "name": "KP2_control_surface_0",
+        "axis": [
+          -0.9843388950383081,
+          -0.0070757247100724395,
+          0.1761444686460227
+        ]
+      },
+      {
+        "name": "KP2_control_surface_1",
+        "axis": [
+          -0.5937035453803452,
+          0.7077444094131488,
+          -0.38290201246172756
+        ]
+      },
+      {
+        "name": "KP2_control_surface_2",
+        "axis": [
+          -0.59370365304644,
+          -0.7077443419097267,
+          0.382901970292764
+        ]
+      },
+      {
+        "name": "KP2_control_surface_3",
+        "axis": [
+          -0.9843389230367048,
+          0.007075723940948361,
+          -0.1761443122148748
+        ]
+      }
+    ],
+    "preview": {
+      "path": "vdt_preview.webp",
+      "sha256": "e03f2f646f6b20c7fa171ee5466ba7662bf8f44fefedbdf2c03b6a7d5c4b19a1"
+    },
+    "validation": {
+      "gltf_validator_version": "2.0.0-dev.3.10",
+      "gltf_errors": 0,
+      "gltf_warnings": 0,
+      "triangles": 54078
+    }
+  }
+}

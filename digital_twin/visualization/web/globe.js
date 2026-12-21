@@ -1,26 +1,58 @@
 import {CameraSpringArm} from './camera_spring_arm.js';
+import {SkidCarrier,leanCarriers} from './skid_carrier.js';
+import {ChaseFollow,carryOffset,drawnHeading} from './chase_follow.js';
 import {DestinationPreparation} from './destination_preparation.js';
-import {waitForInitialView} from './initial_view.js';
+import {aircraftReady,pendingView,waitForInitialView} from './initial_view.js';
 import {CameraRangeMotion,cameraEase} from './camera_motion.js';
+import {CameraGlide} from './camera_glide.js';
+import {TouchHand,TOUCH_FLICK_INERTIA} from './touch_hand.js';
+import {FrameClock} from './frame_clock.js';
+import {updateAirframeLights,bindAirframeView} from './airframe_lighting.js';
+import {updatePilotHands} from './kp2_optics.js';
 import {KeyboardNavigation} from './keyboard_navigation.js';
 import {localOffset,offsetFromHeadingPitchRange,approachOffset,departureOffset,approachDuration,approachPose,approachView} from './approach_path.js?v=20260921-camera-departure';
 import {mapOffset,mapWidthForRange,morphPromise,lockMapControls} from './scene_mode.js';
 import {EntityScene} from './entity_scene.js?v=20260921-manual-ground';
 import {TrajectoryLayer} from './trajectory_layer.js';
 import {FlightTrackLayer} from './flight_track_layer.js';
-import {cabinAt,showCabin,showDoors} from './cabin_passengers.js?v=20260917-cabin-passengers';
-import {ScenarioPassengerLayer} from './scenario_passengers.js?v=20260917-cabin-passengers';
-import {VertiportLayer, footprintsOf, overlapsFootprint, texturedAppearance} from './vertiport_layer.js?v=20260921-inset-lights';
-import {retainShaderPrograms} from './shader_retention.js';
-import {budgetTileProcessing} from './tile_processing_budget.js';
+import {cabinAt,showCabin,showDoors} from './cabin_passengers.js';
+import {ScenarioPassengerLayer} from './scenario_passengers.js?v=20261129-visible-bodies';
+import {VertiportLayer, loungeStations, footprintsOf, insideFootprint, overlapsFootprint, texturedAppearance} from './vertiport_layer.js?v=20261119-architecture';
+import {HOST_RETRIES, HOST_RETRY_MS, HostBuildings} from './deck_host_buildings.js';
+import {clipPolygons,CLIP_QUALITY} from './clip_regions.js';
+import {compactShaderKeys, retainShaderPrograms} from './shader_retention.js';
+import {compileShadersInParallel,prepareTranslucency} from './parallel_shader_compile.js';
+import {retainGlobeTiles} from './globe_tile_retention.js';
+import {budgetTileProcessing,paceMapUploads} from './tile_processing_budget.js';
+import {shareGeometryWorkers} from './geometry_workers.js';
+import {installClippingMemos} from './clipping_memo.js';
+import {skipUnchangedNodeMatrices} from './unchanged_node_matrices.js';
+import {shareTextureCounts} from './tileset_statistics_copy.js';
+import {skipStaticModelEntities} from './static_model_entities.js';
+import {mapLabelBuffers} from './map_label_buffers.js';
+import {fetchTilesOffThread} from './offthread_tile_fetch.js';
+import {MapRequestGate} from './map_request_gate.js';
+import {facadeTextureCodec} from './vworld_compressed_textures.js';
+import {shapeTileDetail} from './height_aware_detail.js';
+import {BuildingStreamingDiagnostics} from './building_streaming_diagnostics.js';
+import {GroundPlaces} from './ground_trees.js';
 import {warmUpShaders, warmUpImage} from './shader_warmup.js';
+import {FACILITY_VERSION} from './vertiport_facilities.js';
+import {pilotAppearance,pilotSignAppearance} from './vertiport_pilot_detail.js';
 import {flightShaderModels} from './visual_asset_loader.js';
 import {RouteLayer,distanceMetres} from './route_layer.js';
 import {PairLayer} from './pair_layer.js';
 import {AirspaceLayer,PICK_SLACK_PX,airspaceBoundaryOf,pickThroughAirspace} from './airspace_layer.js';
 import {pickNearbyUam} from './uam_picking.js';
+import {pickNearbySatellite} from './satellite_picking.js';
+import {SATELLITE_CUT,satelliteGlideMs,satellitePitch,satelliteRange,travelHeading} from './satellite_framing.js';
 import {FlightLayer} from './flight_layer.js?v=20260917-cabin-passengers';
 import {drawBranded,loadMark,recordingBitrate,shownMark} from './capture_brand.js';
+// Picking stays canvas-local. Only DOM overlays mounted on the page need the inset.
+function clientPoint(canvas,point) {
+  const box=canvas?.getBoundingClientRect?.();
+  return {x:point.x+(box?.left??0),y:point.y+(box?.top??0)};
+}
 // Frames a second a recording asks the canvas for. Thirty reads as motion
 // without doubling what the encoder and the copy each frame have to do.
 const RECORDING_FPS=30;
@@ -28,15 +60,68 @@ const RECORDING_FPS=30;
 // airframe and its rotors. It is where an approach ends and where the arm
 // starts, not a limit — the operator moves in and out from there freely.
 const FLIGHT_VIEW_RANGE_M=180;
+// Frame the exterior by its catalogue dimensions. Use the wider approach for
+// unknown assets. The orbit belongs to the operator after this first look.
+function flightViewRange(flight) {
+  const span=flight?.asset?.()?.size_m;
+  return Number.isFinite(span)&&span>0?Math.max(44,Math.min(FLIGHT_VIEW_RANGE_M,span*5.5)):FLIGHT_VIEW_RANGE_M;
+}
+// Establish the orbit once. After that, an operator's zoom and rotation
+// are kept even while the aircraft turns, or the recording is scrubbed.
+function aircraftOrbit(span, headingDegrees, touchCanvas) {
+  if (!Number.isFinite(span) || span <= 0) return null;
+  const heading=Number.isFinite(headingDegrees)?headingDegrees:0;
+  // In landscape the horizontal field of view fixes the apparent span.
+  // Keep room above and below the model for two rows of touch controls.
+  // Only the initial approach uses this fit, never a subsequent user zoom.
+  const width=touchCanvas?.clientWidth,height=touchCanvas?.clientHeight;
+  const inset=width>height ? 100 : 208;
+  const fit=width>0 && height>0
+    ? Math.max(1,Math.min(1.85,.235*Math.max(width,height)/Math.max(1,height-2*inset))) : 1;
+  return {range:Math.max(20,span*2.45)*fit,heading:(heading+130)*Math.PI/180,pitch:-16*Math.PI/180};
+}
+
+// The recorded coordinate is the ground contact point. Aim at the centre
+// of the visible aircraft, including the rig's gear compression. Only rotate
+// the local offset, since the matrix may still carry the previous position.
+function singleFlightTarget(C,layer,at) {
+  const target=C.Cartesian3.fromDegrees(at.longitude,at.latitude,at.altitude_m);
+  const model=layer?.model,matrix=model?.modelMatrix;
+  if(!model?.ready||!matrix||model.show===false||model.isDestroyed?.())return target;
+  const centre=layer.labelExtent?.centre;
+  if(centre){
+    const offset=C.Matrix4.multiplyByPointAsVector(matrix,{...centre,z:centre.z-(layer.gearDropM||0)},new C.Cartesian3());
+    target.x+=offset.x;target.y+=offset.y;target.z+=offset.z;
+  }else{
+    const bounds=model.boundingSphere;
+    if(bounds?.center&&bounds.radius>0){
+      const delta=C.Cartesian3.subtract(bounds.center,C.Matrix4.getTranslation(matrix,new C.Cartesian3()),new C.Cartesian3());
+      if(C.Cartesian3.magnitude(delta)<=bounds.radius)C.Cartesian3.add(target,delta,target);
+    }
+  }
+  return target;
+}
+
+function initialFlightView(flight, sample, operations) {
+  const orbit=operations && !sample.manual && aircraftOrbit(flight?.asset?.()?.size_m,sample.heading_deg);
+  return orbit || {range:flightViewRange(flight),heading:(sample.heading_deg||0)*Math.PI/180,pitch:-28*Math.PI/180};
+}
 import {ENTRY,planEntry} from './entry_flight.js';
 import {CockpitEnvironment} from './cockpit_environment.js?v=20260917-realism';
-import {CloudLayer} from './cloud_layer.js';
+import {SceneAtmosphere} from './atmosphere_pass.js';
+import {FlightAirflow} from './flight_airflow.js';
+import {SpaceScene} from './space_scene.js';
 
 // Where a session begins and where "처음 위치" returns to.
 const HOME_VIEW={longitude:126.978,latitude:37.5665,height:120000}; // Seoul city-wide view
+const MAP_MAX_ZOOM_DISTANCE_M=6e7;
 // How soon a moved pointer is picked, and how often a still one is re-asked.
 const HOVER_PICK_MS=80;
 const HOVER_RECHECK_MS=400;
+// One wheel notch moves about 3% of the view. A burst in one render interval
+// gets at most one such step, so a slow frame never leaves a zoom to catch up.
+const DIRECT_WHEEL_MAX_PX=120;
+const DIRECT_WHEEL_GAIN=.00028;
 // How long the head switch takes to reach full speed, and how long it takes to
 // stop. Starting is the keyboard camera's own constant, so the two controls
 // feel like one. Stopping is deliberately quicker: an ease-out reads as the
@@ -45,27 +130,34 @@ const HOVER_RECHECK_MS=400;
 // measured at the first pair of these, five degrees over half a second.
 const LOOK_RAMP_S=.09;
 const LOOK_RELEASE_S=.05;
-import {loadImageryProvider,retryTile} from './visual_asset_loader.js';
+import {coarseWorldImagery,loadImageryProvider,recoverImageryTiles} from './visual_asset_loader.js';
 import {FrameTiming} from './frame_timing.js';
-import {CameraRenderBudget,cockpitBudgetPose} from './render_budget.js?v=20260921-turn-budget';
-import {performanceProfile,layerBudgets} from './performance_profile.js';
+import {CameraRenderBudget,cockpitBudgetPose,scenarioAnimationBudget} from './render_budget.js?v=20261129-scenario-animation';
+import {performanceProfile,layerBudgets,HANDHELD_FRAME} from './performance_profile.js';
+import {FRAME_RATE,paceWidget} from './frame_pace.js';
 import {DisplayResolution} from './display_resolution.js';
 import {BuildingLayer, loadOsmBuildings} from './building_layer.js';
-import {VWorldBuildingLayer, footprintAppearance} from './vworld_building_layer.js?v=20260913-focus-budget';
+import {VWorldBuildingLayer, footprintAppearance} from './vworld_building_layer.js';
 import {HybridBuildingCoordinator} from './hybrid_buildings.js';
 import {appearanceOf} from './building_appearance.js';
-import {BuildingTileFocus,BuildingViewCache,loadVWorldBuildings,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,buildingRange} from './building_streaming.js?v=20260913-focus-budget';
+import {BuildingTileFocus,BuildingViewCache,loadVWorldBuildings,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,buildingRange,liftBuildings,vworldBuildingLift,vworldHeightOffset,VWORLD_HEIGHT_OFFSET} from './building_streaming.js';
 import {CameraEnvironment} from './camera_environment.js?v=20260913-focus-budget';
 import {VWorldImagery,BASE_SOURCE} from './vworld_imagery.js';
 import {TerrainLayer,loadWorldTerrain,configureTerrainStreaming,configureRequestBudget,motionScreenSpaceError,TERRAIN_SCREEN_SPACE_ERROR} from './terrain_layer.js';
 import {TerrainDetail} from './terrain_detail.js';
+import {TerrainWater} from './terrain_water.js';
+import {NightRoads} from './night_roads.js';
+import {CitySkyline} from './city_skyline.js';
+import {retainBuildingDocuments} from './building_documents.js';
 import {loadLocalTerrain} from './local_terrain_provider.js';
+import {terrainWorkQueue} from './terrain_work_yield.js';
 import {PlaceLabels} from './place_labels.js';
 import {InfrastructureLabelFade} from './infrastructure_label_fade.js';
 import {RouteGeometryFade} from './route_geometry_fade.js';
 import {ARRIVAL_FADE_MS,LABEL_FADE_MS} from './label_fade.js';
 import {pickGround,clearanceHeight,SurfaceReadiness} from './camera_surface.js';
 import {applySceneStyle, applyImageryStyle, setSunLighting, createStarSkyBox, buildingStyle} from './globe_style.js';
+import {handheld,HANDHELD} from './memory_class.js';
 
 // Where a scheduled UAM has already been, served by the day that is flying it.
 // Who is walking to or from an aircraft on a deck right now, across the day.
@@ -78,12 +170,15 @@ async function defaultScenarioPassengers() {
   return response.json();
 }
 
-async function defaultFlightTrack(entityId) {
+export async function defaultFlightTrack(entityId) {
   const path=entityId.startsWith('physical:')?`/api/live/uam/${encodeURIComponent(entityId)}/track`
     :`/api/simulation/scenario/aircraft/${encodeURIComponent(entityId)}/track`;
   const response=await fetch(path,
     {signal:AbortSignal.timeout(8000),cache:'no-store'});
-  if(!response.ok)return null;
+  if(response.status===404)return null;
+  // A transient HTTP failure is not evidence that the already flown path
+  // vanished. FlightTrackLayer retains the last valid line on rejection.
+  if(!response.ok)throw new Error(`Flight track request failed: ${response.status}`);
   const track=await response.json();
   return Array.isArray(track?.points)?track:null;
 }
@@ -98,10 +193,11 @@ export async function defaultTrajectory(entityId) {
 }
 
 export class LiveGlobe {
-  constructor(C, container, {onSelect = () => {}, onHover = () => {}, onFlightPick = () => {}, onWarning = () => {}, onDestinationPreparation = () => {}, onBuildings = () => {}, onTerrain = () => {}, onPlaceLabels = () => {}, onTrajectory = () => {}, onFlightTrack = () => {}, onMode = () => {}, onTerrainFlat = () => {}, onView = () => {}, loadTrajectory = defaultTrajectory, loadFlightTrack = defaultFlightTrack, loadScenarioPassengers = defaultScenarioPassengers, creditContainer,terrainEnabled=true,reducedMotion=false} = {}) {
-    this.C = C; this.onSelect = onSelect; this.onHover=onHover;this.onFlightPick=onFlightPick;this.onWarning = onWarning;
+  constructor(C, container, {onSelect = () => {}, onHover = () => {}, onEditorPointer = () => {}, onFlightPick = () => {}, onWarning = () => {}, onDestinationPreparation = () => {}, onBuildings = () => {}, onTerrain = () => {}, onPlaceLabels = () => {}, onTrajectory = () => {}, onFlightTrack = () => {}, onMode = () => {}, onTerrainFlat = () => {}, onView = () => {}, loadTrajectory = defaultTrajectory, loadFlightTrack = defaultFlightTrack, loadScenarioPassengers = defaultScenarioPassengers, creditContainer,terrainEnabled=true,reducedMotion=false,opening=null} = {}) {
+    this.C = C; this.onSelect = onSelect; this.onHover=onHover;this.onEditorPointer=onEditorPointer;this.onFlightPick=onFlightPick;this.onWarning = onWarning;
     this.selected = null;
     configureRequestBudget(C.RequestScheduler);
+    this.portRequests=new MapRequestGate(C.RequestScheduler);
     this.timing = new FrameTiming();
     this.renderBudget=new CameraRenderBudget();this.buildingViewCache=new BuildingViewCache(C);
     this.cameraEnvironment=new CameraEnvironment();
@@ -119,17 +215,47 @@ export class LiveGlobe {
     // Preserve Cesium ion and provider credits when streamed buildings are used.
     this.viewer = new C.Viewer(container, {baseLayer: false, baseLayerPicker:false, geocoder:false,
       homeButton:false, sceneModePicker:false, navigationHelpButton:false, animation:false, timeline:false,
-      fullscreenButton:false, infoBox:false, selectionIndicator:false, shouldAnimate:true,creditContainer,clockViewModel:this.annotationClock});
+      fullscreenButton:false, infoBox:false, selectionIndicator:false, shouldAnimate:true,creditContainer,clockViewModel:this.annotationClock,
+      // WebGL 2 resolves the globe and its own scene MSAA offscreen. The
+      // canvas receives one fullscreen quad, even in the 2D map. A second
+      // multisampled buffer for that quad adds no edge detail.
+      contextOptions:{webgl:{antialias:!globalThis.WebGL2RenderingContext}},
+      // A phone draws its translucent parts once, sorted, instead of twice into the weighted layers and a
+      // composite over the whole picture (performance_profile.js HANDHELD_FRAME, 2026-12-17).
+      orderIndependentTranslucency:!handheld()});
     const v = this.viewer;
     // A compiled program stays compiled: a city cell, a deck material or a
     // pick variant that comes back after its last user went is a cache hit,
     // not a 50-1000 ms Direct3D link wait in the middle of a zoom or an edit.
-    this.shaderRetention=retainShaderPrograms(v.scene);
+    prepareTranslucency(C,v.scene);
+    compactShaderKeys(C,v.scene);
+    // A phone or tablet browser closes a page that keeps what a desktop page keeps (memory_class.js): there
+    // the map keeps less of everything, and lets go of what it holds while something covers it (setResting).
+    this.handheld=handheld();
+    this.shaderRetention=retainShaderPrograms(v.scene,this.handheld?{limit:HANDHELD.retainedPrograms}:undefined);
+    // New programs link beside the frame, not inside it (the map and the airframe camera).
+    this.parallelCompile=compileShadersInParallel(C);
+    this.globeTileRetention=retainGlobeTiles(v.scene,this.parallelCompile);
+    v.scene.postRender.addEventListener(()=>this.parallelCompile?.sweep(v.scene.context?._gl));
     // A batch of city tiles is finished one per frame rather than all in the
     // frame it landed: finishing a tile is its GPU upload, its draw commands
     // and its per-feature style, and Cesium OSM Buildings hands over several
     // at once as the camera crosses a city.
     this.tileBudget=budgetTileProcessing(C);
+    // Per-tile clipping tests Cesium otherwise recomputes for every tile, every frame.
+    this.clippingMemo=installClippingMemos(C);
+    this.releaseGeometryWorkers=shareGeometryWorkers(C,v.scene,()=>
+      Boolean(this.vertiportLayer?.records?.size||this.routeLayer?.network),this.handheld?2:undefined);
+    // Static models (the vertiport facilities) no longer rebuild their scene
+    // graph every frame, and tilesets no longer copy their texture counts.
+    this.unchangedNodes=skipUnchangedNodeMatrices(C);
+    this.textureCounts=shareTextureCounts(C);
+    this.staticModels=skipStaticModelEntities(C);
+    this.labelBuffers=mapLabelBuffers(C,v);
+    // V-World tile bodies are received in a worker, not on the main thread.
+    this.offThreadFetch=fetchTilesOffThread(C);
+    // Distant photo tiles are refined by the height of what they hold.
+    this.detailShaping=shapeTileDetail(C);
     this.placeLabels=new PlaceLabels({
       isReady:()=>v.scene.globe.tilesLoaded,
       stableMs:250,
@@ -145,20 +271,40 @@ export class LiveGlobe {
         // unreadable at that size, and those requests compete with the tiles.
         const layer=new C.ImageryLayer(provider,{maximumTerrainLevel:14});v.imageryLayers.add(layer);return layer;
       },detach:layer=>v.imageryLayers.remove(layer,true),onStatus:onPlaceLabels});
-    // No frame-rate gate: Cesium's loop skips a rAF frame whose interval lands
-    // at or under the gate, which on a 60 Hz display is every other frame.
-    // A lower cadence the operator chooses is applied in setPerformanceOptions.
+    // Thirty frames a second at most, on every device (frame_pace.js, 2026-12-17). Not Cesium's own gate: its
+    // loop skips a frame whose interval lands at or under the gate, which at two refreshes of a 60 Hz display is
+    // a coin toss between 33 and 50 ms.
     v.targetFrameRate=undefined;
+    paceWidget(v);
     v.resolutionScale=1;
     this.displayResolution=new DisplayResolution(v);
     v.scene.skyBox.destroy();
-    v.scene.skyBox=createStarSkyBox(C);
+    v.scene.skyBox=createStarSkyBox(C,undefined,this.handheld?HANDHELD.starFace:1024);
     applySceneStyle(C, v.scene);
     this.cockpitEnvironment=new CockpitEnvironment(C,v.scene);
+    // The sky, the light and the air between (atmosphere_pass.js): nothing until the page
+    // says which look it wants. The sun switch is remembered for the look that uses it.
+    this.sunEnabled=false;
+    this.cityLights=new NightRoads(C,v,{still:reducedMotion});
+    this.skyline=new CitySkyline(C,v);
+    this.sceneAtmosphere=new SceneAtmosphere(C,v.scene,{distanceEdges:true,streets:this.cityLights,restoreImagery:layer=>applyImageryStyle(layer,v.scene.globe.enableLighting)});
+    this.airflow=new FlightAirflow(C,v.scene,this.handheld);
+    // The whole-Earth look (satellite view): star sky, monthly Earth, light and air over it.
+    this.spaceScene=new SpaceScene(C,v,{onWarning,restoreImagery:layer=>applyImageryStyle(layer,v.scene.globe.enableLighting),
+      starDistance:()=>{
+        const target=(this.tracking||this.approaching)&&this.items?.get(this.selected);
+        return target?.position?C.Cartesian3.distance(v.camera.positionWC,target.position):undefined;
+      }});
     v.clock.clockStep=C.ClockStep.SYSTEM_CLOCK;
     // One building provider shown at a time; only the shown one reports.
-    this.buildingProvider='osm';this.buildingsEnabled=true;
-    this.buildingAppearance={quality:'balanced',opacity:.9,distance:'auto',tint:'neutral',brightness:1};
+    // The map opens on the ground and the city this browser's display settings start from (`opening`: {terrain,
+    // buildings, buildingsEnabled}), not on World Terrain and OSM for the seven to ten seconds until the settings
+    // arrive - everything loaded by then was thrown away and loaded again on the other ground (2026-11-25).
+    this.buildingProvider=['vworld','vworld_3d','vworld_hybrid'].includes(opening?.buildings)?opening.buildings:'osm';
+    this.buildingsEnabled=opening?.buildingsEnabled!==false;
+    this.groundPlaces=new GroundPlaces(C,v,{enabled:()=>this.buildingsEnabled && !this.is2D()
+      && this.terrain?.ready && !this.terrainFlat && this.viewHeight()<6500});
+    this.buildingAppearance={quality:'balanced',opacity:.9,distance:'auto',tint:'neutral',brightness:1,vworld_height_offset:VWORLD_HEIGHT_OFFSET};
     this.buildings=new BuildingLayer({load:()=>loadOsmBuildings(C),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
       attach:tiles=>{
         tiles.style=buildingStyle(C,appearanceOf(this.buildingAppearance));
@@ -173,41 +319,64 @@ export class LiveGlobe {
       },onStatus:status=>{if(this.buildingProvider==='osm')onBuildings(status,'osm');}});
     this.vworldBuildings=new VWorldBuildingLayer({C,scene:v.scene,groundHeights:points=>this.groundHeights(points),
       onStatus:status=>{if(['vworld','vworld_hybrid'].includes(this.buildingProvider))onBuildings(status,this.buildingProvider);}});
-    this.vworld3d=new BuildingLayer({load:()=>loadVWorldBuildings(C),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
+    // Bake the same local datum that live placement will use. A residual translation
+    // would force Cesium to rebuild bounding volumes for every streamed region.
+    this.vworld3d=new BuildingLayer({load:()=>loadVWorldBuildings(C,{scene:v.scene,lift:this.vworldBuildingLiftAt(this.buildingViewCache?.view)}),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
       attach:tiles=>{
+        this.buildingStreamingDiagnostics=new BuildingStreamingDiagnostics(tiles,{requestTimings:this.offThreadFetch});
         this.vworld3dFocus=new BuildingTileFocus(C,tiles,{textured:true});
+        this.buildingDocuments?.destroy();
+        this.buildingDocuments=retainBuildingDocuments(C,v.scene,tiles);
         this.hybridBuildings?.attach(this.vworld3dFocus);
         this.vworld3dFocus.setAppearance(this.buildingAppearance);
-        this.vworld3dFocus.update(v.camera,{view:this.hybridBuildings?.view??null,targetFps:this.performanceOptions?.targetFps??60});
+        this.liftVWorldBuildings(this.hybridBuildings?.view);
+        this.vworld3dFocus.update(v.camera,{view:this.hybridBuildings?.view??null,targetFps:FRAME_RATE});
         v.scene.primitives.add(tiles);
         tiles.tileFailed.addEventListener(()=>{if(this.buildingProvider==='vworld_3d')onBuildings('error','vworld_3d');});
       },onStatus:status=>{if(this.buildingProvider==='vworld_3d')onBuildings(status,'vworld_3d');}});
     this.vworld3d.setEnabled(false);
     this.hybridBuildings=new HybridBuildingCoordinator({C,scene:v.scene,footprints:this.vworldBuildings});
+    if(this.buildingProvider!=='osm' || !this.buildingsEnabled)this.applyBuildingProvider();
     // National imagery over Korea, above the world imagery once that is there.
-    this.vworldImagery=new VWorldImagery(C,v,{style:layer=>applyImageryStyle(layer,v.scene.globe.enableLighting)});
+    this.vworldImagery=new VWorldImagery(C,v,{style:layer=>this.sceneAtmosphere?.active?
+      this.sceneAtmosphere.styleLayer(layer):applyImageryStyle(layer,v.scene.globe.enableLighting)});
     configureTerrainStreaming(v.scene.globe);
     // Uniform detail over peak detail: the queue length drives the allowed error.
     this.detail=new TerrainDetail({base:TERRAIN_SCREEN_SPACE_ERROR});this.pendingTiles=0;this.approachDetail=0;this.lastDetail=0;
     v.scene.globe.tileLoadProgressEvent.addEventListener(pending=>{this.pendingTiles=pending;});
     this.surface=new SurfaceReadiness();
-    this.terrainSource='world_terrain';this.activeTerrainSource='world_terrain';this.terrainRevision=0;this.onTerrainStatus=onTerrain;
+    this.terrainSource=['local_dem','conditioned_dem','bare_earth_dem'].includes(opening?.terrain)?opening.terrain:'world_terrain';
+    this.openingTerrain=this.terrainSource!=='world_terrain';
+    if(this.openingTerrain)this.attachedTerrain=null;      // nothing attached yet: null, until attachTerrain
+    this.activeTerrainSource='world_terrain';this.terrainRevision=0;this.onTerrainStatus=onTerrain;
     this.terrain=terrainEnabled ? new TerrainLayer({load:options=>loadWorldTerrain(C,options),
-      attach:provider=>{this.worldTerrain=provider;this.attachTerrain(provider);void this.setTerrainSource(this.terrainSource);},onStatus:onTerrain}) : null;
+      // A packaged ground wanted from the start is attached in World Terrain's place, not after it
+      // (setTerrainSource attaches World Terrain itself if that package cannot be read).
+      attach:provider=>{this.worldTerrain=provider;if(this.terrainSource==='world_terrain')this.attachTerrain(provider);
+        void this.setTerrainSource(this.terrainSource,{opening:this.openingTerrain});},onStatus:onTerrain}) : null;
     this.buildings.setSurfaceReady(false);this.vworldBuildings.setSurfaceReady(false);
     this.terrainFlat=false;this.savedTerrainProvider=null;this.onTerrainFlat=onTerrainFlat;
     this.terrain?.start();
+    // The rivers and lakes the terrain holds, given a water's surface (terrain_water.js). Off until
+    // the page asks for it: it is the UAM map's, in the look that has a sky to mirror.
+    this.water=new TerrainWater(C,v,{still:reducedMotion});
     v.scene.globe.depthTestAgainstTerrain = true;
     v.scene.screenSpaceCameraController.minimumZoomDistance = 20;
-    v.scene.screenSpaceCameraController.maximumZoomDistance = 60000000;
+    v.scene.screenSpaceCameraController.maximumZoomDistance = MAP_MAX_ZOOM_DISTANCE_M;
     v.scene.screenSpaceCameraController.enableZoom = false;
     // A lost context cannot be recovered by Cesium; models stop drawing while
     // labels go on, which reads as aircraft vanishing. Name it, so the operator
     // reloads instead of hunting for a setting.
     v.canvas.addEventListener('webglcontextlost',event=>{event.preventDefault?.();this.contextLost=true;
-      this.onWarning('3D 지도 그래픽 컨텍스트가 손실되었습니다 · 페이지를 새로고침하세요 (다른 3D 창이 너무 많이 열렸다 닫힌 경우)');});
+      this.onWarning('3D 지도 그래픽 컨텍스트 손실, 페이지 새로고침 필요 (다른 3D 창이 너무 많이 열렸다 닫힌 경우)');});
     this.entityScene=new EntityScene(C,v,onWarning);this.items=this.entityScene.items;
-    this.destinationPreparation=new DestinationPreparation(this.entityScene,{onStatus:onDestinationPreparation});
+    this.destinationReport=onDestinationPreparation;
+    this.onDestinationPreparation=state=>this.reportDestination(state);
+    this.destinationPreparation=new DestinationPreparation(this.entityScene,{onStatus:state=>{
+      this.reportDestination(state);
+      if(state.phase==='timeout')this.onWarning('주변 지도와 모델을 계속 불러오는 중');
+    },
+      readView:()=>pendingView(this)||(!v.scene.globe.tilesLoaded||this.sceneAtmosphere?.pendingProgram?'terrain':null)});
     // Display of a path the Live Twin computed; this layer never propagates.
     // An aircraft has a path only while the operator has the twin's prediction
     // switched on: without it the server serves none and none is asked for.
@@ -227,6 +396,8 @@ export class LiveGlobe {
       // Historical samples use the same display-only deck registration as the
       // aircraft model, so the green line cannot appear below it near a deck.
       surfaceOffset:(reference,position)=>this.vertiportLayer?.surfaceOffset(reference,position)??0,
+      surfaceRevision:references=>references.map(reference=>
+        this.vertiportLayer?.surfaceVersion(reference.vertiport_id)??'unplaced').join('|'),
       // The flown line ends on the aircraft, the way the predicted one starts
       // on it: the twin's track always lags a few seconds, and without this the
       // line stops short and jumps forward each time it is asked again.
@@ -235,15 +406,20 @@ export class LiveGlobe {
     // being replayed, and bounded: a fixed pool of bodies spent on the walks
     // nearest the camera, so eighteen busy decks cost what one does.
     this.scenarioPassengers=new ScenarioPassengerLayer(C,v.scene,{load:loadScenarioPassengers,
+      // A handheld page draws the people and parked carriers of a deck only from close by, and fewer of them.
+      ...(handheld()?{budget:HANDHELD_FRAME.people,visible_m:HANDHELD_FRAME.deckLife}:{}),
       assets:id=>this.entityScene.assets?.get(id) ?? null,warning:this.onWarning,
       displayAnchor:()=>{const samples=this.entityScene.samples;
         return samples.hasClockRate?{time:samples.clockTime(performance.now()),epoch:samples.epoch}:null;}});
     // Simulation infrastructure drawn from server layouts; no definitions live here.
-    // Cloud imagery is a display layer: no twin state, no entities.
-    this.clouds=new CloudLayer(C,v);
-    this.vertiportLayer=new VertiportLayer(C,v,{groundHeights:points=>this.groundHeights(points),
+    // A sample that could not be measured comes back as null, not as the
+    // ellipsoid: the layers put what the map is showing there in its place and
+    // ask again (2026-11-23: a failed tile buried whole vertiports at zero).
+    this.vertiportLayer=new VertiportLayer(C,v,{groundHeights:points=>this.groundHeights(points,{failed:null}),
       heightAt:(longitude,latitude)=>v.scene.globe.getHeight(C.Cartographic.fromDegrees(longitude,latitude)),
-      onPlaced:(id,info)=>this.onVertiportPlaced?.(id,info)});
+      onPlaced:(id,info)=>this.onVertiportPlaced?.(id,info),
+      // A deck measured at last moves what stands on it: the routes into its FATOs.
+      onRemeasured:()=>{void this.routeLayer?.refresh();v.scene.requestRender();}});
     this.onVertiportPlaced=null;
     this.entityScene.surfaceOffset=(reference,position)=>this.vertiportLayer.surfaceOffset(reference,position);
     this.scenarioPassengers.deckTop=id=>this.vertiportLayer.deckTop(id);
@@ -254,8 +430,12 @@ export class LiveGlobe {
     // The stand cable of a charging aircraft leaves the cabinet body the
     // vertiport layer placed, so the cable layer asks it where that is.
     this.entityScene.chargerCabinet=connection=>this.vertiportLayer.chargerCabinet(connection);
+    this.scenarioPassengers.chargingInlet=pose=>this.entityScene.chargingInlet(pose);
     // Routes stand on the same ground and on the vertiport decks.
-    this.routeLayer=new RouteLayer(C,v,{groundHeights:points=>this.groundHeights(points),deckTop:id=>this.vertiportLayer.deckTop(id),fadeIn:true});
+    this.routeLayer=new RouteLayer(C,v,{groundHeights:points=>this.groundHeights(points,{failed:null}),
+      heightAt:(longitude,latitude)=>v.scene.globe.getHeight(C.Cartographic.fromDegrees(longitude,latitude)),
+      deckTop:id=>this.vertiportLayer.deckTop(id),fadeIn:true});
+    this.routeLayer.setPhaseCodes(false);
     // The origin-destination pairs a multi-flight setup is working with. They
     // are drawn well above the decks so they read as a network of demand
     // rather than as anything an aircraft would fly.
@@ -269,10 +449,42 @@ export class LiveGlobe {
     // Airspace is drawn only when switched on; the collection waits until then.
     this.airspaceLayer=new AirspaceLayer(C,v);
     // One planned flight and the aircraft flying it; empty until a plan is made.
-    this.flightLayer=new FlightLayer(C,v,{assets:id=>this.entityScene.assets?.get(id) ?? null,onWarning:this.onWarning});
+    this.flightLayer=new FlightLayer(C,v,{assets:id=>this.entityScene.assets?.get(id) ?? null,onWarning:this.onWarning,deferLabelLayout:true});
+    if(this.vertiportLayer.facilityDetail)this.vertiportLayer.facilityDetail.liftAt=position=>{
+      const layer=this.flightLayer, lift=layer?.passengers?.lift??layer?.turnaround?.people?.lift;
+      if(lift && C.Cartesian3.distance(lift.position,position)<6)return lift.opening;
+      for(const car of this.scenarioPassengers.lifts)if(C.Cartesian3.distance(car.position,position)<6)return car.opening;
+      return 0;
+    };
     this.routeEditor=null;this.vertiportEditor=null;
     this.groundPick=null;this.pickMoveDirty=false;
     this.motion = new CameraRangeMotion(); this.scratch = new C.Cartesian3();
+    // What is drawn glides to where the input has put the camera (camera_glide.js): a drag, a wheel or a key
+    // still moves the camera at once, and the view follows it gradually and no faster than a set rate. Cesium
+    // reads the mouse at the start of a frame, before anything here runs, so that is where the camera is put
+    // back at its goal.
+    this.cameraGlide=new CameraGlide();
+    this.manualCameraInertia=true;this.pendingWheelPixels=0;
+    // The fingers on the map (touch_hand.js). Two of them zoom, on every map, eased over a few frames; and while
+    // the last hand on the map was a finger the view is drawn gliding with a finger's own settings (glideCamera)
+    // and a flick on the monitoring map keeps some of its momentum (takeTouch).
+    this.touchHand=new TouchHand();this.fingers=false;this.touchRect=null;
+    {const glide=this.cameraGlide,scene=v.scene,initializeFrame=scene.initializeFrame;
+      if(typeof initializeFrame==='function')scene.initializeFrame=function(...args){glide.restore(this.camera);return initializeFrame.apply(this,args);};}
+    // The time a frame shows (frame_clock.js) is read where the frame begins, before the clock tick, the data sources
+    // and the passes whose cost changes from frame to frame; frame() places everything that moves at it.
+    this.frameClock=new FrameClock();this.frameShown=null;
+    {const globe=this,scene=v.scene,begin=scene.initializeFrame;
+      if(typeof begin==='function')scene.initializeFrame=function(...args){globe.frameShown=globe.frameClock.read(performance.now());return begin.apply(this,args);};}
+    // What the render budget is told about the frames (render_budget.js): the display's refresh period, read from the
+    // frames' own stamps, and the main thread's time for the last frame drawn, from its beginning to the end of its
+    // drawing. A frame that fills its interval with main-thread work is not made faster by fewer pixels.
+    this.frameInfo={shown:NaN,raw:NaN,periodMs:undefined,cpuMs:undefined};
+    v.scene.postRender.addEventListener(()=>{
+      const raw=this.frameClock?.raw,end=performance.now(),info=this.frameInfo;
+      if(Number.isFinite(raw))info.cpuMs=end-raw;
+      this.timing.complete(raw,info.preRender,end,info.periodMs,this.pendingTiles);
+    });
     this.center = new C.Cartesian2();this.pixelScratch = new C.Cartesian2();this.lastSurface=0; this.lastLod = 0;
     // tracking: the picked object, not the globe, is the camera's centre of rotation.
     this.tracking = false;this.focusRange = 0;this.focusSize = 0;
@@ -289,23 +501,44 @@ export class LiveGlobe {
     // where the operator is looking instead of doing nothing.
     v.screenSpaceEventHandler.setInputAction(event => this.handleRightClick(event.position), C.ScreenSpaceEventType.RIGHT_CLICK);
     v.screenSpaceEventHandler.setInputAction(event=>{
-      this.hoverPointer={x:event.endPosition.x,y:event.endPosition.y};this.hoverDirty=true;this.pickMoveDirty=true;
+      const {x,y}=event.endPosition;
+      if(this.hoverPointer?.x!==x || this.hoverPointer?.y!==y){
+        this.hoverPointer={x,y};this.hoverDirty=true;this.pickMoveDirty=true;
+      }
     },C.ScreenSpaceEventType.MOUSE_MOVE);
     v.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
     this.onWheel=event => {
-      event.preventDefault();if(this.cockpit?.active){this.cockpit.zoom(event.deltaY,event.deltaMode);return;}if(this.transitioning || this.entryActive)return;
+      event.preventDefault();this.fingers=false;
+      if(this.manualCameraInertia===false && event.momentum)return;
+      if(this.cockpit?.active){this.cockpit.zoom(event.deltaY,event.deltaMode);return;}if(this.transitioning || this.entryActive)return;
+      this.cancelExteriorPullback();this.chase?.handTaken();
       this.destinationPreparation?.cancel();this.clearHover();v.camera.cancelFlight();this.settleApproach();
-      this.motion.wheel(this.range(), -event.deltaY, {minimum:Math.max(20,this.tracking?this.focusSize:0),maximum:60000000});
+      if(this.manualCameraInertia===false)this.queueWheelZoom(event);
+      else this.motion.wheel(this.range(), -event.deltaY, {minimum:this.minimumRange(),maximum:this.maximumZoomDistance});
     };
-    this.onPointerDown=()=>{if(this.cockpit?.active)return;if(this.transitioning || this.entryActive)return;this.destinationPreparation?.cancel();this.clearHover();this.motion.cancel();v.camera.cancelFlight();this.settleApproach();};
-    this.onPointerLeave=()=>this.clearHover();
+    this.onPointerDown=event=>{
+      this.takeTouch(event);
+      if(this.cockpit?.active || this.transitioning || this.entryActive)return;
+      this.cancelExteriorPullback();this.chase?.handTaken();
+      this.pendingWheelPixels=0;this.destinationPreparation?.cancel();this.clearHover();this.motion.cancel();v.camera.cancelFlight();this.settleApproach();
+      this.beginCameraDrag(event);
+    };
+    // Cesium captures the pointer on press, so this also marks drag deltas delivered after leaving the canvas.
+    this.onCameraDrag=event=>this.observeMapPointer(event);
+    this.onCameraDragEnd=event=>{this.liftTouch(event);this.endCameraDrag(event.pointerId);};
+    this.onPointerLeave=()=>{this.pointerDragged=false;this.pointerClientX=this.pointerClientY=undefined;this.clearHover();};
     // Keep the native menu from covering map details or placement tools.
     // RIGHT_CLICK (not RIGHT_DOWN) leaves right-button camera drags intact.
     this.onContextMenu=event=>event.preventDefault();
     v.canvas.addEventListener('contextmenu',this.onContextMenu);
     v.canvas.addEventListener('wheel',this.onWheel,{passive:false});
     v.canvas.addEventListener('pointerdown',this.onPointerDown);
+    v.canvas.addEventListener('pointermove',this.onCameraDrag);
     v.canvas.addEventListener('pointerleave',this.onPointerLeave);
+    window.addEventListener('pointerup',this.onCameraDragEnd,true);
+    window.addEventListener('pointercancel',this.onCameraDragEnd,true);
+    v.canvas.addEventListener('lostpointercapture',this.onCameraDragEnd);
+    window.addEventListener('blur',this.onCameraDragEnd);
     this.keyboard=new KeyboardNavigation({enabled:()=>this.keyboardAvailable(),
       height:()=>v.camera.positionCartographic.height-(v.scene.globe.getHeight(v.camera.positionCartographic)??0),
       move:step=>this.moveKeyboard(step)});
@@ -317,9 +550,16 @@ export class LiveGlobe {
       v.camera.percentageChanged=.02;
       this.removeCameraChange=v.camera.changed.addEventListener(()=>this.updateGroundScale());
     }
+    // Drawn while it can be seen: not in a hidden tab, and not while the page says that
+    // something opaque covers all of it (setResting). A cockpit or a recording keeps it.
+    this.resting=false;
     this.onVisibility=()=>{
-      v.useDefaultRenderLoop=!document.hidden;
-      if(!document.hidden){this.lastLod=0;this.timing.previous=null;v.resize();v.scene.requestRender();}
+      this.timing.breakContinuity();
+      const draw=!document.hidden&&!(this.resting&&!this.cockpit?.active&&!this.recorder);
+      if(v.useDefaultRenderLoop!==draw)v.useDefaultRenderLoop=draw;
+      if(draw){this.lastLod=0;this.timing.previous=null;v.resize();v.scene.requestRender();}
+      // The display's period is read again when the map comes back: it may come back on another display.
+      else{this.pendingWheelPixels=0;this.frameClock?.resetPeriod?.();}
     };
     document.addEventListener('visibilitychange',this.onVisibility);
     // The first rendered frame must already be the distant Earth, including
@@ -330,21 +570,34 @@ export class LiveGlobe {
     this.imageryStatus='loading';
     const C = this.C;
     try {
-      const {provider,fallback}=await loadImageryProvider(
+      const {provider,fallback,local}=await loadImageryProvider(
         ()=>C.ArcGisMapServerImageryProvider.fromUrl('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'),
-        ()=>C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl('Assets/Textures/NaturalEarthII')));
-      if(fallback)this.onWarning('고해상도 영상 연결 실패. Natural Earth 영상으로 표시합니다.');
+        ()=>C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl('Assets/Textures/NaturalEarthII')))
+        .catch(()=>({provider:coarseWorldImagery(C),fallback:true,local:true}));
+      if(this.viewer.isDestroyed())return;
+      if(fallback)this.onWarning('고해상도 영상 연결 실패, Natural Earth 영상으로 표시');
       this.removeImageryError?.();
-      this.removeImageryError=provider.errorEvent.addEventListener(error => {
-        if(retryTile(error))return;
-        this.imageryStatus='error';this.onWarning('지구 영상 일부를 불러오지 못했습니다. 연결을 확인해 주세요.');
+      const layers=this.viewer.imageryLayers, layer=layers.addImageryProvider(provider);
+      this.removeImageryError=recoverImageryTiles(provider,{
+        requestRender:()=>this.viewer.scene.requestRender(),
+        onRootGap:()=>{
+          if(local || this.worldOverview || this.viewer.isDestroyed())return;
+          this.worldOverview=layers.addImageryProvider(coarseWorldImagery(C),layers.indexOf(layer));
+          this.worldOverview.aerodtRole='world_overview';
+        },
+        onFailure:()=>{
+          if(this.imageryStatus==='error')return;
+          this.imageryStatus='error';this.onWarning('지구 영상 일부 불러오기 실패, 연결 확인 필요');
+        },
       });
-      const layer = this.viewer.imageryLayers.addImageryProvider(provider);
-      applyImageryStyle(layer,this.viewer.scene.globe.enableLighting);
+      layer.aerodtRole='world_imagery';
+      layer.aerodtGlobalPhoto=!fallback;
+      if(this.sceneAtmosphere?.active)this.sceneAtmosphere.styleLayer(layer);
+      else applyImageryStyle(layer,this.viewer.scene.globe.enableLighting);
       // The base is in: the chosen Korean layers go on top of it now.
       this.vworldImagery.apply(this.vworldImagery.source,{force:true});
       this.imageryStatus='ready';
-    } catch { this.imageryStatus='error';this.onWarning('지구 영상 로드 실패. 기본 타원체로 표시합니다.'); }
+    } catch { this.imageryStatus='error';this.onWarning('지구 영상 로드 실패, 기본 타원체로 표시'); }
     void this.placeLabels.setEnabled(true);
   }
   // The programs the first zoom into a city, the first deck and the first hover
@@ -383,13 +636,16 @@ export class LiveGlobe {
     // coordinates for the dashes.
     const line=vertexFormat=>({position,edge})=>new C.PolylineGeometry({positions:[position,new C.Cartesian3(position.x+edge,position.y,position.z)],width:2,
       vertexFormat,arcType:C.ArcType?.NONE});
-    const facility=kind=>`/visual-assets/procedural/vertiport_facilities/${kind}.glb?v=20260917-realism`;
-    return warmUpShaders({C,scene:v.scene,views,appearances:[
+    const facility=kind=>({url:`/visual-assets/procedural/vertiport_facilities/${kind}.glb?v=${FACILITY_VERSION}`,
+      customShader:this.vertiportLayer?.facilityDetail?.shader});
+    return warmUpShaders({C,scene:v.scene,views,appearanceBatch:3,appearances:[
       // The city: opaque, unpicked, one colour per building.
       {name:'footprint',allowPicking:false,appearance:()=>footprintAppearance(C,this.vworldBuildings?.uniforms??{})},
       // Route corridors and the deck's own primitives while it is being placed.
       {name:'corridor',attributes:corridor,appearance:()=>new C.PerInstanceColorAppearance({flat:true,translucent:true,closed:false})},
       {name:'preview-deck',textured:true,appearance:()=>texturedAppearance(C,deckImage())},
+      {name:'pilot-deck',textured:true,allowPicking:false,appearance:()=>pilotAppearance(C)},
+      {name:'pilot-signs',textured:true,appearance:()=>pilotSignAppearance(C)},
       {name:'preview-cabinet',textured:true,appearance:()=>texturedAppearance(C,deckImage(),1,{closed:true})},
       // Entity batches: the platform mass, FATO columns and their outlines,
       // the clad walls and painted deck, each as drawn and as faded for an edit.
@@ -439,28 +695,113 @@ export class LiveGlobe {
       // variants. Carry the actual rigs through the near view while loading.
       ...flights,
       // The cabinet and shelter every deck stands, as drawn and as faded.
-      {name:'charger',url:facility('charging_station'),color:C.Color.WHITE.withAlpha(1)},
-      {name:'shelter',url:facility('boarding_pavilion'),color:C.Color.WHITE.withAlpha(1)},
-      {name:'charger-faded',url:facility('charging_station'),color:C.Color.WHITE.withAlpha(.3)},
-      {name:'shelter-faded',url:facility('boarding_pavilion'),color:C.Color.WHITE.withAlpha(.3)},
+      {name:'charger',...facility('charging_station'),color:C.Color.WHITE.withAlpha(1)},
+      {name:'shelter',...facility('boarding_pavilion'),color:C.Color.WHITE.withAlpha(1)},
+      {name:'charger-faded',...facility('charging_station'),color:C.Color.WHITE.withAlpha(.3)},
+      {name:'shelter-faded',...facility('boarding_pavilion'),color:C.Color.WHITE.withAlpha(.3)},
+      // The lounge at a stand (2026-11-23): its glazing is a program of its own.
+      {name:'lounge',...facility('gate_lounge'),color:C.Color.WHITE.withAlpha(1)},
+      {name:'lounge-faded',...facility('gate_lounge'),color:C.Color.WHITE.withAlpha(.3)},
     ]}).then(result=>{this.shaderWarmUp=result;return result;});
   }
   waitForInitialView(options={}) {
-    return waitForInitialView({scene:this.viewer.scene,...options,read:()=>({
-      imagery:this.imageryStatus,
-      terrain:!this.terrain?'ready':this.terrain.tileError?'error':this.terrain.ready?'ready':this.terrain.lastStatus || 'loading',
-      tilesLoaded:this.viewer.scene.globe.tilesLoaded
-    })});
+    if(options.includeFleet&&!options.follow)this.routeLayer?.prepareOpeningLabels?.();
+    return waitForInitialView({scene:this.viewer.scene,...options,read:()=>{
+      if(!this.viewer.scene.globe.tilesLoaded&&!this.spaceScene?.active)this.vworldImagery?.deferStalledTiles();
+      return {
+        imagery:this.imageryStatus,
+        terrain:!this.terrain?'ready':this.terrain.tileError?'error':this.terrain.ready?'ready':this.terrain.lastStatus || 'loading',
+        tilesLoaded:this.viewer.scene.globe.tilesLoaded&&!this.sceneAtmosphere?.pendingProgram,
+        pending:pendingView(this,options)
+      };
+    }});
+  }
+  // A live camera keeps following the aircraft. Do not reset the stability
+  // window on tracking motion or let an optional map layer strand a pilot.
+  async waitForActiveView({timeoutMs=8000,...options}={}) {
+    try{
+      await this.waitForInitialView({...options,timeoutMs,stableMs:180,follow:true});
+    }catch(error){
+      if(error.name!=='TimeoutError'||options.signal?.aborted||options.isCurrent?.()===false)throw error;
+      this.onWarning('주변 지도와 모델을 계속 불러오는 중');
+    }
   }
   setPlaceNamesEnabled(enabled) {return this.placeLabels.setEnabled(enabled);}
-  setSunEnabled(enabled) {setSunLighting(this.viewer.scene,enabled);this.viewer.scene.requestRender();}
+  // The page has covered the whole map with something opaque (the home screen, a studio)
+  // and nothing is being prepared behind it: no frames until it is uncovered. Tiles,
+  // models and the camera stay as they are, so coming back is immediate.
+  setResting(resting) {
+    resting=Boolean(resting);if(resting===this.resting||!this.viewer||this.viewer.isDestroyed?.())return;
+    this.resting=resting;this.onVisibility?.();
+    if(resting)this.portRequests?.release();
+    if(resting&&this.handheld)this.releaseForRest();
+  }
+  // A handheld page cannot keep the map's tiles while a studio builds its own scene over it (memory_class.js).
+  // Covered, the map gives back what it can load again: the ground's tiles and pictures and the buildings' tiles.
+  // Cesium lets go of what a frame did not use, so one frame is drawn looking away from the Earth with nothing
+  // allowed to stay; the camera is then put back and nothing more is drawn until the map is uncovered, where its
+  // view loads as a first view does. The desktop keeps everything, so coming back there stays immediate.
+  releaseForRest() {
+    const C=this.C,v=this.viewer,scene=v?.scene,camera=scene?.camera,globe=scene?.globe;
+    if(!camera||this.cockpit?.active||this.recorder||!(v.canvas?.clientWidth>0&&v.canvas?.clientHeight>0))return false;
+    const kept=['position','direction','up','right'].map(key=>[key,C.Cartesian3.clone(camera[key])]);
+    const cache=globe?.tileCacheSize;
+    this.releasing=true;
+    try{
+      // Straight up from where the camera stands: in its own frame that is away from the planet's centre, or the
+      // local vertical while it follows something.
+      const own=C.Matrix4.equals(camera.transform,C.Matrix4.IDENTITY);
+      const out=own?C.Cartesian3.normalize(camera.position,new C.Cartesian3()):new C.Cartesian3(0,0,1);
+      const side=C.Cartesian3.cross(out,Math.abs(out.z)<.9?C.Cartesian3.UNIT_Z:C.Cartesian3.UNIT_X,new C.Cartesian3());
+      C.Cartesian3.normalize(side,side);
+      camera.direction=out;camera.right=side;camera.up=C.Cartesian3.cross(side,out,new C.Cartesian3());
+      if(globe)globe.tileCacheSize=0;
+      const primitives=scene.primitives;
+      for(let i=0;i<primitives.length;i++)primitives.get(i)?.trimLoadedTiles?.();
+      scene.render();
+      return true;
+    }catch{return false;}
+    finally{
+      for(const [key,value] of kept)camera[key]=value;
+      if(globe&&cache!==undefined)globe.tileCacheSize=cache;
+      this.releasing=false;
+    }
+  }
+  setSunEnabled(enabled) {this.sunEnabled=Boolean(enabled);if(!this.sceneAtmosphere?.active&&!this.spaceScene?.active)setSunLighting(this.viewer.scene,this.sunEnabled);this.viewer.scene.requestRender();}
+  // How the sky, the light and the air are drawn: {style,time,weather,quality} (scene_look.js).
+  // `tier` settles a quality of 'auto'. Presentation only; the clock and the flights are untouched.
+  // style 'space' is the whole-Earth look of the satellite view (space_scene.js).
+  setSceneLook(look,tier) {
+    // What the sky shows is what the place sounds like (birds by day, insects at night): the
+    // sound sample reads it from here.
+    this.soundLook={time:look?.time,weather:look?.weather};
+    const space=look?.style==='space';
+    if(!space)this.spaceScene?.leave();
+    const efficient=Boolean(this.displayResolution?.lean);
+    const parameters=this.sceneAtmosphere.apply(space?{...look,style:'classic'}:look,tier,{efficient});
+    // The water mirrors the same sky and glitters with the same sun.
+    this.water?.setLight(parameters);
+    this.cityLights?.setLight(this.water?.enabled?parameters:null);
+    if(space)this.spaceScene?.enter({tier});
+    else if(!this.sceneAtmosphere.active)setSunLighting(this.viewer.scene,this.sunEnabled);
+    this.lastSurface=0;this.viewer.scene.requestRender();
+    return parameters;
+  }
+  // Whether the water the terrain holds is given its surface: mirrored sky, glitter, ripples.
+  // Presentation only, and nothing is sampled while it is off.
+  setTerrainWater(enabled) {
+    this.water?.setEnabled(enabled);
+    this.cityLights?.setLight(enabled?this.sceneAtmosphere?.parameters:null);
+    this.viewer.scene.requestRender();
+  }
   setBuildingsEnabled(enabled) {this.buildingsEnabled=Boolean(enabled);this.applyBuildingProvider();}
     // Hybrid combines nearby photo tiles with a bounded footprint fallback.
     // Providers outside the chosen mode stop requesting data.
   setBuildingsProvider(provider) {this.buildingProvider=['vworld','vworld_3d','vworld_hybrid'].includes(provider)?provider:'osm';this.applyBuildingProvider();}
   setBuildingAppearance(values={}) {
     this.buildingAppearance={quality:values.quality??'balanced',opacity:values.opacity??.9,distance:values.distance??'auto',
-      tint:values.tint??'neutral',brightness:values.brightness??1};
+      tint:values.tint??'neutral',brightness:values.brightness??1,vworld_height_offset:vworldHeightOffset(values.vworld_height_offset)};
+    this.liftVWorldBuildings();
     this.osmBuildingFocus?.setAppearance(this.buildingAppearance);
     this.vworld3dFocus?.setAppearance(this.buildingAppearance);
     this.vworldBuildings?.setAppearance(this.buildingAppearance);
@@ -469,9 +810,32 @@ export class LiveGlobe {
     this.restyleBuildingTilesets();
     this.viewer.scene.requestRender();
   }
+  buildingAnchor(place) {
+    // The streaming focus follows the centre ray. It can travel kilometres
+    // during a turn in place. Use the eye for the regional geoid correction.
+    if(Number.isFinite(place?.cameraLongitude)&&Number.isFinite(place.cameraLatitude))
+      return {longitude:place.cameraLongitude,latitude:place.cameraLatitude};
+    if(Number.isFinite(place?.longitude)&&Number.isFinite(place.latitude))return place;
+    const p=this.viewer.camera.positionCartographic;
+    return p&&{longitude:p.longitude*180/Math.PI,latitude:p.latitude*180/Math.PI};
+  }
+  vworldBuildingLiftAt(place) {
+    return vworldBuildingLift(this.viewer.terrainProvider,this.buildingAppearance.vworld_height_offset,this.buildingAnchor(place)??{});
+  }
+  liftVWorldBuildings(place=null) {
+    const tiles=this.vworld3d?.tileset;
+    if(!tiles)return;
+    const at=this.buildingAnchor(place);
+    if(at&&liftBuildings(this.C,tiles,this.vworldBuildingLiftAt(at),at))this.viewer.scene.requestRender();
+  }
   restyleBuildingTilesets() {
     const look=appearanceOf(this.buildingAppearance);
-    for(const tiles of [this.osmTiles,this.vworld3d?.tileset])if(tiles)tiles.style=buildingStyle(this.C,look);
+    // The height ramp recolours OSM's untextured blocks. V-World precise 3D is
+    // photographs whose features carry no height: every one fell to the ramp's
+    // darkest blue-grey (x brightness), so the photos were multiplied pale blue.
+    // They keep their own colours; a style handed out earlier is taken back.
+    for(const tiles of [this.osmTiles])if(tiles)tiles.style=buildingStyle(this.C,look);
+    if(this.vworld3d?.tileset?.style)this.vworld3d.tileset.style=undefined;
   }
   applyBuildingProvider() {
     this.buildings.setEnabled(this.buildingsEnabled && this.buildingProvider==='osm');
@@ -481,35 +845,63 @@ export class LiveGlobe {
     this.hybridBuildings?.setEnabled(this.buildingsEnabled&&hybrid);
   }
   // Which imagery draws Korea; anything unknown is the world imagery alone.
-  setImagerySource(source) {this.vworldImagery.apply(source ?? BASE_SOURCE);}
+  setImagerySource(source) {
+    this.vworldImagery.apply(source ?? BASE_SOURCE,{overview:!this.imageryChosen});
+    this.imageryChosen=true;
+  }
   // Flat ground: the World Terrain heights are swapped for the ellipsoid and
   // restored on demand. Buildings follow the terrain gate, since their bases
   // are baked to World Terrain and would float above a flat surface.
   attachTerrain(provider) {
+    this.attachedTerrain=provider;
     if(this.terrainFlat)this.savedTerrainProvider=provider;
     else this.viewer.terrainProvider=provider;
     this.surface.anchor=null;this.lastLod=0;
     this.viewer.scene.requestRender();this.vworldBuildings?.rebuild();
+    // The V-World city's lift depends on what the ground is (vworldBuildingLift).
+    this.liftVWorldBuildings?.();
     void this.vertiportLayer?.refresh().then(()=>this.routeLayer?.refresh());
   }
-  async setTerrainSource(source) {
-    const wanted=['local_dem','conditioned_dem'].includes(source)?source:'world_terrain';
+  async setTerrainSource(source,{opening=false}={}) {
+    if(!opening)this.openingTerrain=false;      // the settings have spoken: from here a failure is said aloud
+    // Packaged terrain the server may hold: [held as, served as, said as].
+    const packaged={local_dem:['localTerrain','local','로컬 DEM'],conditioned_dem:['conditionedTerrain','conditioned','보정 DEM'],
+      bare_earth_dem:['bareEarthTerrain','bare_earth','맨땅 지형']};
+    const wanted=packaged[source]?source:'world_terrain';
     this.terrainSource=wanted;
     const revision=++this.terrainRevision;
     if(!this.worldTerrain)return;
-    const key=wanted==='conditioned_dem'?'conditionedTerrain':'localTerrain';
+    const [key,served,label]=packaged[wanted]??packaged.local_dem;
     const pendingKey=key+'Pending';
-    if(this.activeTerrainSource===wanted && (wanted==='world_terrain' || this[key]))return;
+    if(this.activeTerrainSource===wanted && (wanted==='world_terrain' || this[key]) && this.attachedTerrain!==null)return;
     let next=this.worldTerrain,actual='world_terrain';
     if(wanted!=='world_terrain') {
-      const label=wanted==='conditioned_dem'?'보정 DEM':'로컬 DEM';
       try {
         if(!this[key] && !this[pendingKey])this[pendingKey]=loadLocalTerrain(this.C,this.worldTerrain,{
-          source:wanted==='conditioned_dem'?'conditioned':'local',
-          onFallback:()=>{if(!this[key+'Warned']){this[key+'Warned']=true;this.onWarning(`${label} 일부를 읽지 못해 Cesium 지형으로 대체했습니다.`);}}
+          // Each interior DEM tile is cheap. Meter the actual blending time
+          // across all local sources instead of waiting a full frame per tile.
+          source:served,yieldWork:this.terrainWork??=terrainWorkQueue({budgetMs:3}),
+          onFallback:()=>{if(!this[key+'Warned']){this[key+'Warned']=true;this.onWarning(`${label} 일부 읽기 실패, Cesium 지형으로 대체`);}}
         }).then(provider=>this[key]=provider).finally(()=>{this[pendingKey]=null;});
-        next=this[key] || await this[pendingKey];actual=wanted;
-      } catch {if(revision===this.terrainRevision)this.onWarning(`${label} 연결 실패. 기존 Cesium 지형을 유지합니다.`);}
+        next=this[key] || await this[pendingKey];actual=wanted;this.terrainRetries=0;
+      } catch(error) {
+        if(revision!==this.terrainRevision || this.terrainDisposed)return;
+        // The server saying it has no such package is final. Anything else is one read that did not arrive: when
+        // the map opens during a running day that read waits behind hundreds of building tiles and can time out,
+        // and the map then stayed on World Terrain (roofs and trees as hills) for the rest of the session
+        // (2026-11-25). Ask again, with longer pauses, for as long as this ground is still the one wanted.
+        if(error?.permanent!==true){
+          const attempt=this.terrainRetries=(this.terrainRetries??0)+1;
+          if(attempt===1)this.onWarning(`${label} 연결 실패, Cesium 지형으로 그리면서 다시 시도`);
+          clearTimeout(this.terrainRetryTimer);
+          this.terrainRetryTimer=setTimeout(()=>{
+            if(!this.terrainDisposed && this.terrainSource===wanted && this.activeTerrainSource!==wanted)void this.setTerrainSource(wanted);
+          },Math.min(30000,2000*2**Math.min(4,attempt-1)));
+          // Already drawing World Terrain: nothing to attach again (attaching rebuilds the city and the decks).
+          if(this.attachedTerrain!==null){this.onTerrainStatus('ready');return;}
+        // A server without the package the map opened on: the settings will name another ground in a moment.
+        } else if(!opening)this.onWarning(`${label} 연결 실패, 기존 Cesium 지형 유지`);
+      }
     }
     if(revision!==this.terrainRevision || this.terrainDisposed)return;
     this.activeTerrainSource=actual;
@@ -532,7 +924,21 @@ export class LiveGlobe {
   setModelSpans(spans){this.entityScene.setModelSpans(spans);this.requestRender?.();}
   // People on the decks belong to a day being replayed. Off otherwise: the live
   // twin has no schedule to say who is boarding.
-  setScenarioPassengers(shown){this.scenarioPassengers?.setShown(shown);this.viewer?.scene?.requestRender?.();}
+  setScenarioPassengers(shown){
+    this.scenarioPassengersRequested=Boolean(shown);
+    if(this.entityScene?.singleReplay)shown=false;
+    if(Boolean(shown)!==this.scenarioPassengers?.shown)this.lastPassengerFrame=-Infinity;
+    this.scenarioPassengers?.setShown(shown);this.viewer?.scene?.requestRender?.();
+  }
+  setWatchCrew(active){
+    this.scenarioPassengers.setWatchStations(active?loungeStations(this.vertiportLayer.records.values()):null);
+    this.setScenarioPassengers(this.uamDisplay?.all!==false && this.uamDisplay?.passengers!==false);
+  }
+  setSingleReplay(active){
+    if(!this.entityScene.setSingleReplay(active))return;
+    this.lastLod=0;
+    this.setScenarioPassengers(this.scenarioPassengersRequested??this.scenarioPassengers?.shown);
+  }
   // A picture of the map as it is now. Cesium clears the drawing buffer after
   // each frame, so the frame is drawn and read in the same synchronous block —
   // a render on one task and a read on the next gives a blank image.
@@ -618,6 +1024,9 @@ export class LiveGlobe {
     this.entityScene.setLayerVisible(kind,visible);this.lastLod=0;
     this.viewer.scene.requestRender();
   }
+  setAircraftStatusWords(translate) {
+    this.entityScene.layers.uam?.labels?.setStatusWords?.(translate);
+  }
   setEntityDisplay(kind,state) {
     this.entityScene.setDisplayOptions(kind,state);
     this.setLayerVisible(kind,state.all!==false);
@@ -642,17 +1051,137 @@ export class LiveGlobe {
   }
   pickInteraction(position,picked=pickThroughAirspace(this.viewer.scene,position)) {
     if(this.scrap||this.groundPick||this.routeEditor||this.demandEditor||this.vertiportEditor)return picked;
-    return pickNearbyUam(this.C,this.viewer.scene,position,picked,this.entityScene,this.flightLayer);
+    // A satellite dot within reach of the pointer is the one it means, for the hover
+    // and for the click alike (satellite_picking.js).
+    const near=pickNearbyUam(this.C,this.viewer.scene,position,picked,this.entityScene,this.flightLayer);
+    return pickNearbySatellite(this.viewer.scene,position,near,this.entityScene);
   }
   pickEntity(position,picked=pickThroughAirspace(this.viewer.scene,position),resolved=false) {
     if(!resolved)picked=this.pickInteraction(position,picked??null);
     const id=picked?.id,item=this.items.get(id);
     return typeof id==='string' && item && item.lod!=='hidden' && this.entityScene.layers[item.entity.kind].visible?id:null;
   }
+  beginCameraDrag(event) {
+    // A long orbit can finish right over the press point. Cesium can then
+    // emit a click on release, dropping the tracked aircraft. Keep the peak
+    // displacement for this press independently of the inertia setting.
+    this.orbitPress=this.operationsView && this.tracking && event.button===0 && event.isPrimary!==false
+      ? {id:event.pointerId,x:event.clientX,y:event.clientY,dragged:false} : null;
+    if(this.manualCameraInertia!==false || !this.viewer.scene.screenSpaceCameraController.enableInputs)return;
+    // A short free-map drag may end before Cesium reads its first delta.
+    // Let the controller consume it with inertia disabled, even after release.
+    if(this.freeWatchMap())return;
+    const mouse=event.pointerType==='mouse';
+    if(!mouse){
+      // Leave pinch and free map gestures with the native camera controller.
+      if(event.isPrimary===false){
+        if(this.cameraDrag?.touch)this.cameraDrag=null;
+        return;
+      }
+      if(!this.tracking && !this.flightAnchor)return;
+    }
+    this.cameraDrag={pointerId:event.pointerId,x:event.clientX,y:event.clientY,moved:false,touch:!mouse};
+  }
+  // Whose hand is on the map: a finger is followed for the pinch (touch_hand.js), and on the monitoring map, where
+  // a mouse's drag stops dead, a finger's flick keeps some of its momentum.
+  takeTouch(event) {
+    const fingers=event.pointerType==='touch',hand=this.touchHand;
+    this.fingers=fingers;
+    // A press takes a view that is still slowing after a finger's turn, where it is.
+    if(this.orbitEasing){this.orbitEasing=false;this.cameraGlide?.stopAtShown();}
+    if(!hand)return;
+    if(fingers){
+      // Where the canvas is on the page, read once a gesture: asking on every frame lays the page out.
+      if(!hand.count)this.touchRect=this.viewer.canvas.getBoundingClientRect?.()??null;
+      hand.down(event.pointerId,event.clientX,event.clientY);
+    }else hand.clear();
+    if(this.watchActive){
+      const ctrl=this.viewer.scene.screenSpaceCameraController;
+      ctrl.inertiaSpin=ctrl.inertiaTranslate=fingers?TOUCH_FLICK_INERTIA:0;
+    }
+  }
+  liftTouch(event) {
+    if(event?.pointerId===undefined)this.touchHand?.clear();
+    else this.touchHand?.up(event.pointerId);
+  }
+  observeMapPointer(event) {
+    if(event.pointerType==='touch'&&this.touchHand?.move(event.pointerId,event.clientX,event.clientY)&&this.touchHand.zooming)
+      this.viewer.scene.requestRender?.();
+    const press=this.orbitPress;
+    if(press && !press.dragged && event.buttons && event.pointerId===press.id &&
+       Math.hypot(event.clientX-press.x,event.clientY-press.y)>8)press.dragged=true;
+    const drag=this.cameraDrag;
+    if(drag && event.pointerId===drag.pointerId){
+      if(!event.buttons)this.endCameraDrag(event.pointerId);
+      else if(event.clientX!==drag.x || event.clientY!==drag.y)drag.moved=true;
+    }
+    const moved=event.clientX!==this.pointerClientX || event.clientY!==this.pointerClientY;
+    this.pointerClientX=event.clientX;this.pointerClientY=event.clientY;
+    if(event.buttons){
+      this.cameraSteered=true;this.pointerDragged=true;
+    }else if(moved){
+      this.pointerDragged=false;
+      this.hoverMovedAt=performance.now();
+    }
+  }
+  freeWatchMap() {
+    return this.watchActive&&!this.tracking&&!this.flightAnchor&&!this.carrierTarget&&!this.cockpit?.active;
+  }
+  setWatchNavigation(active,pickOverlay=null) {
+    this.pickWatchOverlay=active?pickOverlay:null;
+    if(Boolean(this.watchActive)===active)return;
+    this.watchActive=active;
+    const ctrl=this.viewer.scene.screenSpaceCameraController;
+    this.cameraGlide?.reset();this.pendingWheelPixels=0;this.cameraDrag=null;
+    if(active){
+      const {inertiaZoom,inertiaSpin,inertiaTranslate}=ctrl;
+      this.beforeWatchNavigation={inertiaZoom,inertiaSpin,inertiaTranslate};
+      // The wheel and the pinch are the map's own here as on every map (onWheel, touch_hand.js): the engine's
+      // pinch came in uneven steps. A mouse's pointer travel stays one-to-one; a finger's flick is given its
+      // momentum when it presses (takeTouch).
+      Object.assign(ctrl,{inertiaZoom:0,inertiaSpin:0,inertiaTranslate:0});
+    }else{
+      if(this.approach?.cut||this.watchZoomFloor!=null)this.stopTracking();
+      Object.assign(ctrl,this.beforeWatchNavigation);
+      this.beforeWatchNavigation=null;
+    }
+  }
+  setManualCameraInertia(enabled) {
+    this.manualCameraInertia=enabled;
+    this.orbitPress=null;
+    this.cameraDrag=null;
+    this.pendingWheelPixels=0;
+  }
+  endCameraDrag(pointerId=this.cameraDrag?.pointerId) {
+    const drag=this.cameraDrag;
+    if(!drag || drag.pointerId!==pointerId)return;
+    this.cameraDrag=null;
+    if(!drag.moved)return;
+    // Between renders the camera is already at its displayed pose, including its
+    // offset from a tracked aircraft. A mouse's release discards the goal before the next restore: the view
+    // stays where it was last drawn. A finger's is let down gently (2026-12-17, the owner: "마우스 처럼 좀 완충
+    // 되어 따라오게"): the bounded turn it had asked for and the view had not yet shown (camera_glide.js
+    // TOUCH_ORBIT) plays out as the view slows to a stop, and the next press takes it where it is (takeTouch).
+    if(drag.touch)this.orbitEasing=true;else this.cameraGlide.stopAtShown();
+    this.cameraSteered=false;
+    // Cesium 1.143 buffers both unread input and the previous drag vector used for
+    // inertia. reset() consumes the former; a zero-length vector ends the latter.
+    const inputs=this.viewer.scene.screenSpaceCameraController._aggregator;
+    inputs.reset();
+    const {LEFT_DRAG,MIDDLE_DRAG,RIGHT_DRAG}=this.C.CameraEventType;
+    const {SHIFT,CTRL,ALT}=this.C.KeyboardEventModifier;
+    for(const type of [LEFT_DRAG,MIDDLE_DRAG,RIGHT_DRAG]){
+      for(const modifier of [undefined,SHIFT,CTRL,ALT]){
+        const movement=inputs.getLastMovement(type,modifier);
+        if(movement)this.C.Cartesian2.clone(movement.endPosition,movement.startPosition);
+      }
+    }
+  }
   clearHover() {
+    if(this.editorPointerVisible){this.editorPointerVisible=false;this.onEditorPointer?.(null);}
     this.hoverAirspace=null;this.hoverFlight=false;
     this.hoverPointer=null;this.hoverDirty=false;this.entityScene.setHovered(null);this.routeLayer?.hover(null);this.vertiportLayer?.setHovered(null);
-    this.viewer.canvas.style.cursor=this.groundPick?'crosshair':'';this.onHover(null);
+    this.viewer.canvas.style.cursor=this.groundPick||this.flightPortPicker?'crosshair':'';this.onHover(null);
   }
   is2D() {return Boolean(this.C.SceneMode) && this.viewer.scene.mode===this.C.SceneMode.SCENE2D;}
   get transitioning() {return (this.modeTransition ?? null)!==null || (Boolean(this.C.SceneMode) && this.viewer.scene.mode===this.C.SceneMode.MORPHING);}
@@ -684,6 +1213,7 @@ export class LiveGlobe {
   range() {
     const C=this.C, v=this.viewer;
     if(this.is2D())return v.camera.frustum.right-v.camera.frustum.left;
+    if(this.carrierTarget?.aim)return C.Cartesian3.magnitude(v.camera.position);
     const centred=this.tracking?this.items.get(this.selected):null;
     if (centred) return this.trackingAnchor?C.Cartesian3.magnitude(v.camera.position):C.Cartesian3.distance(v.camera.positionWC,centred.position);
     // Following a flight, the distance that matters is to the aircraft. Read
@@ -694,13 +1224,114 @@ export class LiveGlobe {
     const target=pickGround(v.camera,v.scene,this.center,this.scratch);
     return target ? C.Cartesian3.distance(v.camera.positionWC,target) : Math.max(20,v.camera.positionCartographic.height);
   }
-  zoom(factor) {if(this.cockpit?.active){this.cockpit.zoom(Math.log(factor)*500,0);return;}this.destinationPreparation?.cancel();this.viewer.camera.cancelFlight();this.motion.moveTo(this.range(),Math.max(20,Math.min(60000000,this.range()*factor)));}
-  setRange(range) {if(this.cockpit?.active)return;this.destinationPreparation?.cancel();this.viewer.camera.cancelFlight();this.motion.moveTo(this.range(),range);}
+  get maximumZoomDistance() {
+    return this.is2D()?MAP_MAX_ZOOM_DISTANCE_M:this.viewer.scene.screenSpaceCameraController?.maximumZoomDistance??MAP_MAX_ZOOM_DISTANCE_M;
+  }
+  queueWheelZoom({deltaY,deltaMode,clientX,clientY}) {
+    // Keep the map location under the mouse in place. A followed aircraft
+    // instead remains the orbit centre regardless of pointer position.
+    if(this.freeWatchMap()&&!this.is2D()&&Number.isFinite(clientX)&&Number.isFinite(clientY)){
+      const rect=this.viewer.canvas.getBoundingClientRect();
+      this.wheelPoint={x:clientX-rect.left,y:clientY-rect.top};
+    }else this.wheelPoint=null;
+    const unit=deltaMode===1?16:deltaMode===2?this.viewer.canvas.clientHeight:1;
+    const pixels=deltaY*unit;
+    if(!Number.isFinite(pixels)||!pixels)return;
+    this.motion.cancel();
+    const previous=this.pendingWheelPixels||0;
+    const total=(Math.sign(previous)===Math.sign(pixels)?previous:0)+pixels;
+    const limit=this.freeWatchMap()?360:DIRECT_WHEEL_MAX_PX;
+    this.pendingWheelPixels=Math.max(-limit,Math.min(limit,total));
+    this.viewer.scene.requestRender();
+  }
+  applyWheelZoom() {
+    const pixels=this.pendingWheelPixels;
+    this.pendingWheelPixels=0;
+    if(!pixels||this.cockpit?.active||this.entryActive||this.approach||this.motion.active||this.viewer.camera._currentFlight)return;
+    const gain=this.freeWatchMap() ? .00125 : DIRECT_WHEEL_GAIN;
+    this.zoomBy(Math.exp(pixels*gain));
+  }
+  // Two fingers: this frame's share of the zoom their span is owed (touch_hand.js), by the same path as the wheel.
+  applyTouchZoom(now) {
+    const hand=this.touchHand;
+    if(!hand?.zooming)return;
+    if(this.cockpit?.active||this.entryActive||this.approach||this.motion.active||this.viewer.camera._currentFlight){hand.forget();return;}
+    const factor=hand.take(now);
+    if(factor===1)return;
+    // The monitoring map keeps the place between the fingers under them, as it keeps the place under the mouse.
+    const rect=this.touchRect,mid=hand.mid;
+    this.wheelPoint=rect&&mid&&this.freeWatchMap()&&!this.is2D()?{x:mid.x-rect.left,y:mid.y-rect.top}:null;
+    this.zoomBy(factor);
+    if(hand.zooming)this.viewer.scene.requestRender?.();
+  }
+  // The viewing distance times `factor`: on the free monitoring map toward the ground under `wheelPoint`,
+  // otherwise along the view (what is followed stays the centre).
+  zoomBy(factor) {
+    const current=this.range();
+    if(this.wheelPoint&&this.freeWatchMap()&&!this.is2D()){
+      const {camera,scene}=this.viewer,C=this.C;
+      const ground=pickGround(camera,scene,this.wheelPoint,this.scratch);
+      this.wheelPoint=null;
+      if(ground){
+        const offset=C.Cartesian3.subtract(ground,camera.positionWC,this.scratch);
+        const distance=C.Cartesian3.magnitude(offset);
+        if(distance>0&&current>0&&distance<current*3){
+          const target=Math.max(this.minimumRange(),Math.min(this.maximumZoomDistance,current*factor));
+          const before=[camera.position.x,camera.position.y,camera.position.z];
+          camera.move(C.Cartesian3.normalize(offset,offset),distance*(1-target/current));
+          // Under a finger this map glides: the zoom itself is not smoothed a second time (camera_glide.js shift).
+          this.cameraGlide?.shift?.(camera,before,target/current);
+          return;
+        }
+      }
+    }
+    this.moveManualRange(current,current*factor);
+  }
+  moveManualRange(current,range) {
+    const minimum=this.minimumRange();
+    const target=Math.max(minimum,Math.min(this.maximumZoomDistance,range));
+    if(!(current>0) || !Number.isFinite(current) || !Number.isFinite(target) || target===current)return;
+    const camera=this.viewer.camera;
+    if(this.is2D()){
+      // Cesium zooms the longer side of the frustum. The slider measures its width.
+      const height=camera.frustum.top-camera.frustum.bottom;
+      camera.moveForward((current-target)*Math.max(1,height/current));
+    }else this.cameraGlide.moveRange(camera,current,target);
+  }
+  zoom(factor) {
+    if(this.cockpit?.active){this.cockpit.zoom(Math.log(factor)*500,0);return;}
+    const current=this.range();this.setRange(current*factor,current);
+  }
+  minimumRange() {
+    if(this.carrierTarget)return 7;
+    const size=this.tracking?this.focusSize||0:0;
+    if(this.tracking&&!this.is2D()&&this.items.get(this.selected)?.entity.monitor_replay)return Math.max(5,size*.6);
+    return Math.max(20,size);
+  }
+  setRange(range,current) {
+    if(this.cockpit?.active || !Number.isFinite(range) || (this.manualCameraInertia===false && (this.transitioning||this.entryActive)))return;
+    current??=this.range();
+    this.cancelExteriorPullback();
+    this.destinationPreparation?.cancel();this.viewer.camera.cancelFlight();
+    if(this.approach?.cut)this.settleApproach();
+    if(this.manualCameraInertia===false){
+      this.settleApproach();this.motion.cancel();this.pendingWheelPixels=0;
+      this.moveManualRange(current,range);this.viewer.scene.requestRender();
+    }else this.motion.moveTo(current,Math.max(this.minimumRange(),Math.min(this.maximumZoomDistance,range)));
+  }
+  // What the map just did, for whoever plays the interface sounds (the page's shell/sound).
+  // A `position` on the canvas leans the sound a little to that side of the screen.
+  cue(kind,detail={},position=null) {
+    const width=this.viewer?.canvas?.clientWidth;
+    if(position&&width>0)detail={...detail,pan:(position.x/width-.5)*.6};
+    this.onSoundCue?.(kind,detail);
+  }
   select(id,{focus=false,preserveDetails=false}={}) {
     if(!preserveDetails)this.detailId=null;
     this.clearHover();
     // Re-picking the centred object toggles tracking, not the detail selection.
     if(focus && id!==null && id===this.selected && (this.tracking || this.approaching)){
+      this.cue('ui.off');
       this.stopTracking();this.onSelect(this.items.get(id)?.entity || null,{selected:true});return;
     }
     const centred=id!==null && id===this.selected && this.tracking;
@@ -713,6 +1344,33 @@ export class LiveGlobe {
     void this.flightTrack?.show(item?.entity || null,{force:true});
     // A pick means "show me this one": approach it and orbit it from then on.
     if(focus && item && !centred)this.focus(true);
+  }
+  // Fleet GLBs stand on their local origin. Centre the orbit on the airframe
+  // while the entity, its label and its gear keep the contact position.
+  fleetTarget(item,progress=1){
+    const {entity,model,position}=item;
+    if(!this.operationsView||entity?.kind!=='uam'||entity.source!=='scenario'||this.is2D()||
+       !model?.ready||model.isDestroyed?.()||!model.modelMatrix||model.show===false)return position;
+    const {Cartesian3,Matrix4}=this.C;
+    // A warmed model can be reused, and its world matrix can still refer to
+    // the preceding display sample. Keep only the offset in aircraft axes.
+    const centres=this.fleetCentres??=new WeakMap();
+    let centre=centres.get(model);
+    if(!centre||centre.scale!==model.scale){
+      const bounds=model.boundingSphere;
+      if(!bounds?.center||!Number.isFinite(bounds.radius)||bounds.radius<=0)return position;
+      const inverse=Matrix4.inverseTransformation(model.modelMatrix,new Matrix4());
+      const local=Matrix4.multiplyByPoint(inverse,bounds.center,new Cartesian3());
+      if(!(Cartesian3.magnitude(local)<=bounds.radius))return position;
+      centre={scale:model.scale,local};
+      centres.set(model,centre);
+    }
+    const aim=this.fleetAimScratch??=new Cartesian3();
+    Matrix4.multiplyByPointAsVector(model.modelMatrix,centre.local,aim);
+    aim.x=position.x+aim.x*progress;
+    aim.y=position.y+aim.y*progress;
+    aim.z=position.z+aim.z*progress;
+    return aim;
   }
   springTarget(target,key,now,range,stateTime=this.entityScene.samples?.stateTime){
     const arm=this.cameraSpring ??= new CameraSpringArm();
@@ -734,8 +1392,15 @@ export class LiveGlobe {
   // A stop nobody asked for still restores that pose: there is then nothing
   // left to look at where the camera is standing.
   stopTracking(keepPose=false) {
+    this.carrierTarget?.standIn?.destroy();
+    this.carrierTarget=null;
+    if(this.watchZoomFloor!=null){
+      this.viewer.scene.screenSpaceCameraController.minimumZoomDistance=this.watchZoomFloor;
+      this.watchZoomFloor=null;
+    }
+    this.exteriorPullback=null;
     if(this.cockpit?.active)this.cockpit.exit(false,keepPose);
-    this.cameraSpring?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
+    this.cameraSpring?.reset();this.chase?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
     this.destinationPreparation?.cancel();
     this.approach=null;this.approaching=false;this.clearPreload();
     // The camera's frame is about to be reset, so a flight it was riding with
@@ -763,7 +1428,8 @@ export class LiveGlobe {
   // from being trimmed out from under a long glide.
   prepareModel(id,now=this.motion.now()) {
     const item=this.items.get(id);
-    return item?Boolean(this.entityScene?.prepareFocus?.(item,now)):false;
+    // Asked for by a cockpit entry or a manual assignment: this aircraft's seat is wanted, so its full rig is.
+    return item?Boolean(this.entityScene?.prepareFocus?.(item,now,true)):false;
   }
   focus(track = true, now = this.motion.now(),{departure=false}={}) {
     const item=this.items.get(this.selected);if (!item) return;
@@ -771,14 +1437,23 @@ export class LiveGlobe {
     // Keeping the pose: the approach below is measured from where the camera
     // is now, and inside the cockpit that is at the aircraft.
     this.stopTracking(true);
+    if(item.entity.kind==='satellite'&&!this.is2D()&&!departure){this.focusSatellite(item,now,track);return;}
     // A known model size gives a framing that suits the actual vehicle.
-    const size=this.entityScene.assets?.get(item.assetId)?.size_m ?? 0;
-    const framing=size>0?Math.min(3000,Math.max(300,size*8)):(item.entity.kind==='satellite'?1500:600);
+    const catalogSize=this.entityScene.assets?.get(item.assetId)?.size_m??0;
+    const operationsAircraft=this.operationsView&&item.entity.kind==='uam';
+    const monitor=operationsAircraft&&item.entity.monitor_replay;
+    const duration=(from,to)=>{
+      const normal=approachDuration(from,to);
+      return monitor?Math.min(1500,normal*.6):normal;
+    };
+    const size=(operationsAircraft?this.entityScene.sizeOf(item.assetId,true):0)||catalogSize;
+    const floor=Math.max(20,size*1.5);
+    const maxRange=operationsAircraft?Math.max(3000,floor):3000;
+    const framing=size>0?Math.min(maxRange,Math.max(300,size*8)):(item.entity.kind==='satellite'?1500:600);
     // Never further away than the operator already is. Picking something from
     // close up asks for a look at it, not for the camera to back off to a
     // standard framing, which reads as the view running away from the thing
     // that was just clicked. The floor keeps the camera out of the model.
-    const floor=Math.max(20,size*1.5);
     const held=distance=>Number.isFinite(distance) && distance>0
       ? Math.min(framing,Math.max(floor,distance)) : framing;
     this.focusSize=size;
@@ -799,21 +1474,78 @@ export class LiveGlobe {
       const width1=mapWidthForRange(held(width0/2));
       this.focusRange=width1/2;
       this.approach={id:this.selected,map:true,centre0:{longitude:centre.longitude,latitude:centre.latitude},width0,width1,
-        startedAt:now,track,duration:approachDuration(width0,width1)};
+        startedAt:now,track,duration:duration(width0,width1)};
     } else {
       const start=localOffset(C,item.position,camera.positionWC,new C.Cartesian3());
-      const range=held(C.Cartesian3.magnitude(start));
+      const distance=C.Cartesian3.magnitude(start);
+      const orbit=track && !departure && operationsAircraft && item.entity.source==='scenario'
+        ? aircraftOrbit(size,item.entity.heading_deg,this.displayResolution?.profile?.touch ? this.viewer.canvas : null) : null;
+      const close=orbit && distance>orbit.range?orbit:null;
+      const range=close?Math.min(held(distance),close.range):held(distance);
       this.focusRange=range;
-      const end=offsetFromHeadingPitchRange(heading,pitch,range,new C.Cartesian3());
+      const end=offsetFromHeadingPitchRange(close?.heading??heading,close?.pitch??pitch,range,new C.Cartesian3());
       const view=approachView(camera.positionWC,camera.directionWC,camera.upWC,item.position,
         C.Ellipsoid.WGS84.geodeticSurfaceNormal(item.position,this.upScratch ??= new C.Cartesian3()));
       this.approach={id:this.selected,map:false,start,end,...view,startedAt:now,track,departure,
+        checkSurface:!!close&&distance>600,
         clearance:Math.max(60,size*2.5),
-        duration:approachDuration(C.Cartesian3.magnitude(start),range)};
+        // How far the camera goes, for the sound of the move (a pull-back from the cabin has none).
+        travel:departure?0:Math.abs(C.Cartesian3.magnitude(start)-range),
+        duration:duration(distance,range)};
     }
-    // Give the picked model its own load slot before entering its close-up.
-    // The wait is bounded: unavailable/slow assets must never lock navigation.
-    if(!map && this.entityScene.prepareFocus?.(item,now))this.approach.prepareUntil=now+250;
+    // Hold the old picture during distant monitor picks. Only the model
+    // and destination preload camera move until the handoff.
+    const preparing=!map && this.entityScene.prepareFocus?.(item,now);
+    // On a handheld page a far pick of an operations aircraft is covered: a still of the present picture stays
+    // up under the loading card while the camera, already at the aircraft behind it, takes in the new place
+    // (its ground, its buildings, its model), and is taken away when that has arrived or after a bound. A phone
+    // fetches a new neighbourhood slowly enough that flying into it showed the tiles and buildings dropping in
+    // one by one (2026-12-17). The ground cannot be fetched ahead from where the camera is: Cesium's
+    // preload pass takes in 3D tilesets only.
+    const far=!departure&&(map?this.approach.width0>1200:C.Cartesian3.magnitude(this.approach.start)>600);
+    if(this.handheld&&operationsAircraft&&far&&!map&&this.holdPicture(item)){
+      Object.assign(this.approach,{cut:true,direct:true,waitModel:false,duration:650,travel:0});
+    }else if(monitor&&far){
+      Object.assign(this.approach,{cut:true,waitModel:Boolean(preparing),duration:650,travel:0});
+      this.beginWatchCut('watch-aircraft');
+    }else if(preparing&&!monitor)this.approach.prepareUntil=now+250;
+    this.focusPriorityUntil=now+2500;
+    this.approaching=track;this.tracking=false;this.lastLod=0;
+    this.stepApproach(now);
+  }
+  // A satellite is looked at from behind and a little above, along the way it is going (satellite_framing.js).
+  // From far off it is a cut, not a flight: a still of the present picture stays over the map while the camera
+  // stands a little way back on that line, and as the still fades the camera eases in. From close by it is a
+  // short glide.
+  focusSatellite(item,now,track) {
+    const C=this.C,camera=this.viewer.camera;
+    const size=this.entityScene.layers?.satellite?.showModels===false?0:this.entityScene.assets?.get(item.assetId)?.size_m??0;
+    this.focusSize=size;
+    this.entityScene.refreshPosition(item,now);
+    const distance=C.Cartesian3.distance(camera.positionWC,item.position),framing=satelliteRange(size);
+    // Never further away than the camera already is; never into the model.
+    const range=Math.min(framing,Math.max(Math.max(20,size*1.5),distance));
+    this.focusRange=range;
+    const id=item.entity.entity_id,samples=this.entityScene.samples,at=samples?.renderTime?.(id);
+    const was=Number.isFinite(at)?samples.positionAt?.(id,at-1,[0,0,0]):null;
+    const travel=was?travelHeading({x:was[0],y:was[1],z:was[2]},item.position):NaN;
+    const heading=Number.isFinite(travel)?travel:this.viewAngle().heading;
+    const pitch=satellitePitch(C.Cartographic.fromCartesian(item.position)?.height);
+    const end=offsetFromHeadingPitchRange(heading,pitch,range,new C.Cartesian3());
+    const far=distance>range*SATELLITE_CUT.farTimes;
+    const cut=far&&this.holdPicture(item,{bounds:SATELLITE_CUT.bounds,fadeMs:SATELLITE_CUT.fadeMs,report:false,
+      maxWidth:this.handheld?1024:4096,needsModel:size>0});
+    if(cut){
+      // Behind the still: on the same line a few framings back, already looking at the satellite.
+      camera.lookAt(item.position,offsetFromHeadingPitchRange(heading,pitch,range*SATELLITE_CUT.pushFrom,new C.Cartesian3()));
+      camera.lookAtTransform(C.Matrix4.IDENTITY);
+    }
+    const start=localOffset(C,item.position,camera.positionWC,new C.Cartesian3());
+    const view=approachView(camera.positionWC,camera.directionWC,camera.upWC,item.position,
+      C.Ellipsoid.WGS84.geodeticSurfaceNormal(item.position,this.upScratch ??= new C.Cartesian3()));
+    this.approach={id:this.selected,map:false,start,end,...view,startedAt:now,track,departure:false,checkSurface:false,clearance:60,
+      underPicture:cut,travel:cut?0:Math.abs(distance-range),duration:cut?SATELLITE_CUT.pushMs:satelliteGlideMs(distance,range)};
+    this.entityScene.prepareFocus?.(item,now);
     this.focusPriorityUntil=now+2500;
     this.approaching=track;this.tracking=false;this.lastLod=0;
     this.stepApproach(now);
@@ -831,14 +1563,121 @@ export class LiveGlobe {
     const approach=this.approach;if(!approach)return false;
     // The 250 ms model hold has nothing left to wait for here: the seat is only
     // asked for once the model is ready.
-    approach.prepareUntil=0;
+    approach.prepareUntil=0;approach.direct=true;
     this.stepApproach(Math.max(now,(approach.frameAt??approach.startedAt)+(approach.duration??0)+1));
     return !this.approach;
   }
-  // One frame of the approach; true while it is flying. It ends anchored to
-  // the object at the framing, or released again if the pick asked for no orbit.
+  terrainNotice(visible) {
+    if(Boolean(this.showingTerrain)===visible)return;
+    this.showingTerrain=visible;
+    this.onDestinationPreparation?.({phase:visible?'terrain':'ready'});
+  }
+  // A coarse parent tile can be higher than an entire vertiport. Closing in
+  // before its children arrive would hide the aircraft and force the ground
+  // clamp to permanently steepen the orbit. Keep moving at a wider angle
+  // while the last tiles arrive. Never change the target or wait on the whole
+  // globe, and never slow a forced finish or an operator's own camera move.
+  approachStep(move,target,now,step) {
+    if(!move.checkSurface)return step;
+    const {C,viewer}=this;
+    if(!this.terrainFlat && step<move.duration && now-(move.coveredAt??now)<2800 &&
+        C.Cartesian3.distance(viewer.camera.positionWC,target.position)<320){
+      const point=C.Cartographic.fromCartesian(target.position,C.Ellipsoid.WGS84,this.cartographicScratch??=new C.Cartographic());
+      const ground=point&&viewer.scene.globe.getHeight(point);
+      if(Number.isFinite(ground)&&ground>point.height+.25){
+        move.coveredAt??=now;
+        this.terrainNotice(now-move.coveredAt>=240);
+        return step*.12;
+      }
+    }
+    this.terrainNotice(false);
+    return step;
+  }
+  // A still of the picture as it is now, laid over the map, and the watch that takes it away once the view
+  // behind it has arrived: the ground and the city have stopped loading and the aircraft has its model, no
+  // sooner than the first bound and no later than the second (performance_profile.js pickHoldMs).
+  // A pressed satellite (focusSatellite) gives its own bounds, a longer fade, the full picture on a desktop, no
+  // loading card, and waits for a model only when one is drawn.
+  holdPicture(item,{bounds=HANDHELD_FRAME.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true}={}) {
+    if(this.heldPicture)this.releasePicture(true);
+    const v=this.viewer,source=v.canvas,doc=source?.ownerDocument;
+    if(!doc||!source.width||!source.height||!v.container)return false;
+    const still=doc.createElement('canvas'),scale=Math.min(1,maxWidth/source.width);
+    still.width=Math.max(1,Math.round(source.width*scale));still.height=Math.max(1,Math.round(source.height*scale));
+    try{
+      // The drawing buffer holds a picture only within the task that drew it.
+      v.scene.render();
+      still.getContext('2d').drawImage(source,0,0,still.width,still.height);
+    }catch{return false;}
+    still.className='aerodt-held-picture';still.setAttribute('aria-hidden','true');
+    Object.assign(still.style,{position:'absolute',left:'0',top:'0',width:'100%',height:'100%',pointerEvents:'none',
+      zIndex:'1',opacity:'1',transition:`opacity ${fadeMs}ms ease`});
+    v.container.append(still);
+    // The names laid over the map at the screen's resolution are not in the drawing buffer: the still carries
+    // a copy of them as they stood, which goes with it.
+    const names=this.entityScene.layers?.uam?.labels?.still?.()??null;
+    if(names){names.style.transition=`opacity ${fadeMs}ms ease`;v.container.append(names);}
+    const [least,most]=bounds,since=performance.now();
+    this.settledFrames=0;
+    this.pendingWheelPixels=0;this.cameraGlide?.reset();this.renderBudget?.snap();
+    // No item: a cut of the view itself (the satellite map's way back to the whole Earth, workspace.js earthView).
+    const id=item?.entity?.entity_id??null;
+    this.heldPicture={still,names,since,fadeMs,report,id,stop:v.scene.postRender.addEventListener(()=>{
+      const age=performance.now()-since,target=id===null?null:this.items.get(id);
+      const arrived=age>=least&&v.scene.globe.tilesLoaded&&this.destinationSettled()&&(!needsModel||!target||aircraftReady(target)||target.failed);
+      if(arrived||age>=most)this.releasePicture();
+      else v.scene.requestRender?.();
+    })};
+    if(report)this.reportDestination({phase:'watch-aircraft'});
+    return true;
+  }
+  releasePicture(immediate=false) {
+    const held=this.heldPicture;if(!held)return;
+    this.heldPicture=null;held.stop?.();
+    if(held.report!==false)this.reportDestination({phase:'ready'});
+    if(immediate){held.still.remove();held.names?.remove();return;}
+    held.still.style.opacity='0';
+    if(held.names)held.names.style.opacity='0';
+    globalThis.setTimeout(()=>{held.still.remove();held.names?.remove();},(held.fadeMs??240)+60);
+  }
+  // The loading card of a destination. While a still is up, nothing else may call the place ready.
+  reportDestination(state) {
+    if(this.heldPicture&&state?.phase==='ready')return;
+    this.destinationReport?.(state);
+  }
+  // Whether what a held pick is waiting for has stopped arriving: no ground tile queued for loading (the preload
+  // camera's included) and no building tile of the photo city on its way, for a few frames running.
+  destinationSettled() {
+    const surface=this.viewer.scene.globe?._surface;
+    const ground=(surface?._tileLoadQueueHigh?.length??0)+(surface?._tileLoadQueueMedium?.length??0);
+    const stats=this.vworld3d?.tileset?.show?this.vworld3d.tileset._statistics:null;
+    const city=stats?(stats.numberOfPendingRequests??0)+(stats.numberOfTilesProcessing??0):0;
+    this.settledFrames=ground===0&&city===0?(this.settledFrames??0)+1:0;
+    return this.settledFrames>=4;
+  }
+  // Share cancellation with all other approaches, including the Home button.
+  beginWatchCut(phase) {
+    this.pendingWheelPixels=0;
+    this.cameraGlide?.reset();this.renderBudget?.snap();
+    this.watchNotice=true;
+    this.onDestinationPreparation?.({phase});
+    this.viewer.scene.requestRender?.();
+  }
+  queueWatchView(commit) {
+    this.motion.cancel();this.stopTracking();this.viewer.camera.cancelFlight();
+    this.approach={cut:true,commit,startedAt:this.motion.now()};
+    this.beginWatchCut('watch-map');
+  }
   stepApproach(now,{maxStep=Infinity}={}) {
     const approach=this.approach;if(!approach)return false;
+    const age=now-approach.startedAt;
+    if(approach.commit){
+      if(age<150)this.viewer.scene.requestRender?.();
+      else{
+        this.approach=null;this.clearPreload();approach.commit();
+      }
+      return true;
+    }
     const target=this.items.get(approach.id);
     if(!target || this.selected!==approach.id){this.stopTracking();return false;}
     const C=this.C,camera=this.viewer.camera;
@@ -846,26 +1685,46 @@ export class LiveGlobe {
     approach.frameAt=now;
     if(approach.prepareUntil){
       step=0;
-      if((!target.loading&&target.model?.ready!==false) || now>=approach.prepareUntil)approach.prepareUntil=0;
+      if(aircraftReady(target)||target.failed||now>=approach.prepareUntil)approach.prepareUntil=0;
     }
+    // A pressed satellite's ease-in waits under its still and starts as the still fades (focusSatellite).
+    if(approach.underPicture){if(this.heldPicture)step=0;else approach.underPicture=false;}
     // Only camera animation is bounded after a missed render. Entity positions
     // still sample the real display clock; physics/replay time is not slowed.
-    approach.elapsed=(approach.elapsed??0)+step;
-    const t=approach.progress=cameraEase(Math.min(1,approach.elapsed/approach.duration));
     this.entityScene.refreshPosition(target,now);
+    // Give the local terrain and foreground imagery several frames, even
+    // for a warm model. Never wait for the global tile queue to empty.
+    const waiting=approach.cut&&!approach.direct&&(age<(approach.map?150:320)||
+      (age<approach.duration&&approach.waitModel&&!aircraftReady(target)&&!target.failed));
+    if(approach.cut){
+      if(!waiting){this.endApproach(target,1);return true;}
+      this.viewer.scene.requestRender?.();
+      if(approach.map)return true;
+      approach.elapsed=approach.duration;
+    }else approach.elapsed=(approach.elapsed??0)+this.approachStep(approach,target,now,step);
+    // The move is heard once it is really being flown: one landed in a single frame (a cockpit
+    // entry behind its cover) is never heard, and neither is the wait for the model.
+    if(!approach.heard&&approach.travel>0&&approach.elapsed>0&&approach.elapsed<approach.duration){
+      approach.heard=true;this.cue('trn.fly',{duration:(approach.duration-approach.elapsed)/1000,distanceM:approach.travel});
+    }
+    const t=approach.progress=cameraEase(Math.min(1,approach.elapsed/approach.duration));
     if(approach.map){
       const goal=C.Cartographic.fromCartesian(target.position,C.Ellipsoid.WGS84,this.cartographicScratch ??= new C.Cartographic());
       const width=t<=0?approach.width0:t>=1?approach.width1:Math.exp(Math.log(approach.width0)+(Math.log(approach.width1)-Math.log(approach.width0))*t);
       const c0=approach.centre0;
       camera.setView({destination:C.Cartesian3.fromRadians(c0.longitude+(goal.longitude-c0.longitude)*t,c0.latitude+(goal.latitude-c0.latitude)*t,width)});
     } else {
-      const frame=C.Transforms.eastNorthUpToFixedFrame(target.position,C.Ellipsoid.WGS84,this.frameScratch ??= new C.Matrix4());
-      const pose=approachPose(approach,t,target.position,(offset,result)=>C.Matrix4.multiplyByPoint(frame,offset,result),
-        C.Ellipsoid.WGS84.geodeticSurfaceNormal(target.position,this.upScratch ??= new C.Cartesian3()),
+      // The approach starts in the original contact frame. Ease in the
+      // centre correction with the move and hand off at exactly that pivot.
+      const aim=this.fleetTarget(target,t);
+      const frame=C.Transforms.eastNorthUpToFixedFrame(aim,C.Ellipsoid.WGS84,this.frameScratch ??= new C.Matrix4());
+      const pose=approachPose(approach,t,aim,(offset,result)=>C.Matrix4.multiplyByPoint(frame,offset,result),
+        C.Ellipsoid.WGS84.geodeticSurfaceNormal(aim,this.upScratch ??= new C.Cartesian3()),
         this.poseScratch ??= {offset:new C.Cartesian3(),position:new C.Cartesian3(),aim:new C.Cartesian3(),upAtAim:new C.Cartesian3(),right:new C.Cartesian3(),axis:new C.Cartesian3(),direction:new C.Cartesian3(),up:new C.Cartesian3()});
+      if(waiting){this.preloadDestination(pose);return true;}
       camera.setView({destination:pose.position,orientation:{direction:pose.direction,up:pose.up}});
       this.approachDetail=motionScreenSpaceError(t);
-      if(t<1)this.preloadDestination(approachPose(approach,1,target.position,(offset,result)=>C.Matrix4.multiplyByPoint(frame,offset,result),
+      if(t<1)this.preloadDestination(approachPose(approach,1,aim,(offset,result)=>C.Matrix4.multiplyByPoint(frame,offset,result),
         this.upScratch,this.goalScratch ??= {offset:new C.Cartesian3(),position:new C.Cartesian3(),aim:new C.Cartesian3(),upAtAim:new C.Cartesian3(),right:new C.Cartesian3(),axis:new C.Cartesian3(),direction:new C.Cartesian3(),up:new C.Cartesian3()}));
     }
     if(t>=1)this.endApproach(target,1);
@@ -881,6 +1740,8 @@ export class LiveGlobe {
     if(!pre || !('preloadFlightCullingVolume' in scene) || typeof frustum?.clone!=='function')return;
     C.Cartesian3.clone(pose.position,pre.position);C.Cartesian3.clone(pose.direction,pre.direction);C.Cartesian3.clone(pose.up,pre.up);
     C.Cartesian3.cross(pre.direction,pre.up,pre.right);frustum.clone(pre.frustum);
+    if(Number.isFinite(pose.fov))pre.frustum.fov=pose.fov;
+    if(Number.isFinite(pose.near))pre.frustum.near=pose.near;
     scene.preloadFlightCullingVolume=pre.frustum.computeCullingVolume(pre.positionWC,pre.directionWC,pre.upWC);
     // Cesium runs the preload pass only while one of its own flights is
     // active. This approach is that flight; the instance override is removed
@@ -888,15 +1749,190 @@ export class LiveGlobe {
     if(typeof camera.canPreloadFlight==='function' && !Object.hasOwn(camera,'canPreloadFlight'))camera.canPreloadFlight=()=>true;
   }
   clearPreload() {
+    if(this.watchNotice){this.watchNotice=false;this.onDestinationPreparation?.({phase:'ready'});}
+    this.terrainNotice(false);
     const scene=this.viewer.scene,camera=this.viewer.camera;
     if('preloadFlightCullingVolume' in scene)scene.preloadFlightCullingVolume=undefined;
     if(Object.hasOwn(camera,'canPreloadFlight'))delete camera.canPreloadFlight;
     this.approachDetail=0;
   }
+  prepareCabinView(pose,now=performance.now()) {
+    const {scene,camera}=this.viewer;
+    // A real flight or a running map approach owns the secondary camera.
+    if(!pose||this.approach||camera._currentFlight||scene.preloadFlightCullingVolume&&scene.preloadFlightCullingVolume!==this.cabinPreload)return;
+    this.preloadDestination(pose);
+    this.cabinPreload=scene.preloadFlightCullingVolume;
+    this.cabinPhotoUntil=now+1250;
+    scene.requestRender?.();
+  }
+  cabinExteriorPose(sample,frustum,item=null,offset=null) {
+    if(!sample?.position&&!item?.position)return null;
+    const C=this.C,at=sample?.position,v=C.Cartesian3;
+    const target=item?.position?this.fleetTarget(item):singleFlightTarget(C,this.flightLayer,at);
+    const range=Math.max(item?FLIGHT_VIEW_RANGE_M:flightViewRange(this.flightLayer),v.distance(this.viewer.camera.positionWC,target));
+    offset??=offsetFromHeadingPitchRange(C.Math.toRadians(sample?.heading_deg||0),C.Math.toRadians(-28),range,new v());
+    const frame=C.Transforms.eastNorthUpToFixedFrame(target);
+    const position=C.Matrix4.multiplyByPoint(frame,offset,new v()),direction=v.normalize(v.subtract(target,position,new v()),new v());
+    const radial=C.Ellipsoid.WGS84.geodeticSurfaceNormal(target,new v());
+    const right=v.normalize(v.cross(direction,radial,new v()),new v());
+    return {position,direction,up:v.cross(right,direction,new v()),near:frustum?.near,fov:frustum?.fov};
+  }
+  // Remember the operator's actual exterior orbit only when it belongs to this aircraft.
+  cabinReturnOffset(item,sample){
+    const C=this.C,c=this.viewer.camera;
+    if((item?this.tracking&&this.selected===item.entity.entity_id:this.flightAnchor)&&
+        !C.Matrix4.equals(c.transform,C.Matrix4.IDENTITY)){
+      const span=(item?this.entityScene.sizeOf(item.assetId,true):this.flightLayer.asset()?.size_m)||10;
+      // From the aircraft itself: the chase view looks at a point above it (chase_follow.js).
+      const from=this.followOffset(new C.Cartesian3()),range=C.Cartesian3.magnitude(from);
+      if(range>0){
+        const exterior=Math.max(8,span*1.1,Math.min(range,Math.max(900,span*75)));
+        return C.Cartesian3.multiplyByScalar(from,exterior/range,from);
+      }
+    }
+    const heading=item?.entity.heading_deg??sample?.heading_deg??0;
+    return offsetFromHeadingPitchRange(C.Math.toRadians(heading),C.Math.toRadians(-28),item?FLIGHT_VIEW_RANGE_M:flightViewRange(this.flightLayer),new C.Cartesian3());
+  }
+  leaveCabinForTracking(item,sample,end,reduced,track=true){
+    if(!end||(!item&&!sample?.position))return false;
+    const C=this.C,camera=this.viewer.camera,v=C.Cartesian3,now=performance.now();
+    this.motion.cancel();camera.cancelFlight();this.cameraGlide?.reset();this.cameraSpring?.reset();
+    this.trackingAnchor=null;this.springStateTime=undefined;
+    if(item)this.entityScene.refreshPosition(item,now);
+    const at=sample?.position,target=item?.position?this.fleetTarget(item):singleFlightTarget(C,this.flightLayer,at);
+    const span=(item?this.entityScene.sizeOf(item.assetId,true):this.flightLayer.asset()?.size_m)||10;
+    const length=v.magnitude(end);
+    if(!(length>0))return false;
+    const clearance=Math.max(8,span*1.1),range=Math.max(clearance,length);
+    end=v.multiplyByScalar(end,range/length,new v());
+    // Some aircraft origins are below the fuselage. Fit the actual bounds
+    // around that orbit anchor as the curtain opens, including in a narrow view.
+    const model=item?.model??this.flightLayer?.model,bounds=model?.ready&&model.boundingSphere;
+    const f=camera.frustum,halfAngle=Math.atan(Math.tan((f?.fovy??0)/2)*Math.min(1,f?.aspectRatio??1));
+    const fit=bounds?.radius>0&&halfAngle>0?(bounds.radius+v.distance(bounds.center,target))/Math.sin(halfAngle):clearance;
+    const start=Math.min(range,Math.max(clearance,fit));
+    this.tracking=Boolean(item);this.focusSize=item?span:0;this.focusRange=range;this.lastLod=0;
+    if(item&&target!==item.position)this.trackingAnchor=v.clone(target);
+    this.flightAnchor=item?null:v.clone(target);this.followedFlightSample=item?null:sample;
+    this.exteriorPullback=reduced||range===start?null:{end,range,start,started:now,releaseAtEnd:!track};
+    camera.lookAt(target,this.exteriorPullback?v.multiplyByScalar(end,start/range,this.scratch):end);
+    if(!this.exteriorPullback&&!track)this.stopTracking(true);
+    this.viewer.scene.requestRender();return true;
+  }
+  stepExteriorPullback(now){
+    const p=this.exteriorPullback;if(!p)return;
+    if((!this.tracking&&!this.flightAnchor)||this.C.Matrix4.equals?.(this.viewer.camera.transform,this.C.Matrix4.IDENTITY)){
+      this.exteriorPullback=null;return;
+    }
+    // Check the end time directly. Subtracting a fractional timestamp can leave t just short of one.
+    const duration=850,t=now>=p.started+duration?1:Math.max(0,(now-p.started)/duration),smooth=t*t*(3-2*t);
+    // A logarithmic range gives similar on-screen speed near the hull and further out.
+    const range=p.start*(p.range/p.start)**smooth,c=this.viewer.camera;
+    c.lookAtTransform(c.transform,this.C.Cartesian3.multiplyByScalar(p.end,range/p.range,this.scratch));
+    if(t===1)this.cancelExteriorPullback();
+  }
+  cancelExteriorPullback(){
+    const release=this.exteriorPullback?.releaseAtEnd;this.exteriorPullback=null;
+    if(release)this.stopTracking(true);
+  }
+  get operationsView(){return this.entityScene?.operationsView===true;}
+  set operationsView(active){
+    this.entityScene.operationsView=active;this.entityScene.needsLod=true;
+    if(!active)this.cancelExteriorPullback();
+  }
+  // How the follow camera rides (chase_follow.js): 'free' keeps its own bearing over the ground, 'heading' turns with
+  // the aircraft on a spring arm and looks a little above it, so the aircraft sits in the lower middle of the view.
+  get followStyle(){return this.chase?.style??'free';}
+  setFollowStyle(style){
+    const applied=(this.chase??=new ChaseFollow()).setStyle(style);
+    this.viewer?.scene?.requestRender?.();
+    return applied;
+  }
+  // The panels over the top and the bottom of the map's middle (CSS px): the chase view frames what they leave open.
+  setFollowCover(top,bottom){const cover=(this.chase??=new ChaseFollow()).cover;cover.top=top;cover.bottom=bottom;}
+  // How far the frame the camera rides in stands above the followed aircraft, and the camera's offset from the
+  // aircraft itself (east, north, up), where the controls measure from.
+  // Where the frame the camera rides in stands (a Cesium matrix keeps its translation at 12 to 14).
+  followFrame(){
+    const m=this.viewer.camera.transform,at=this.chaseFrom??={x:0,y:0,z:0};
+    at.x=m?.[12];at.y=m?.[13];at.z=m?.[14];
+    return at;
+  }
+  followLift(){return this.chase?.liftAt(this.followFrame())??0;}
+  followOffset(result=new this.C.Cartesian3()){
+    this.C.Cartesian3.clone(this.viewer.camera.position,result);result.z+=this.followLift();
+    return result;
+  }
+  // One frame of the follow camera: `offset` (from the frame it rides in) is rewritten for the point returned to look
+  // at. `hold` keeps the free way for this frame (something else is moving the camera, or the aircraft is not one the
+  // chase view is offered for).
+  chaseAim(anchor,offset,heading,now,key,hold=false){
+    const C=this.C,camera=this.viewer.camera,chase=this.chase??=new ChaseFollow();
+    const up=C.Ellipsoid?.WGS84?.geodeticSurfaceNormal?.(anchor,this.chaseUp??=new C.Cartesian3());
+    const move=chase.step({offset,origin:this.followFrame(),anchor,up:up??{x:0,y:0,z:0},heading,now,key,fovy:camera.frustum?.fovy,
+      height:this.viewer.canvas?.clientHeight,aim:this.chaseLook??=new C.Cartesian3(),hold:hold||this.is2D()||!up});
+    // The glide smooths the hand. An easing sets the pose itself; a turn with the aircraft or the look point's rise
+    // moves the frame, and the glide's poses go with it (camera_glide.js carry).
+    if(move.settling)this.cameraGlide?.reset();
+    else if(move.turn||move.from!==move.to)this.cameraGlide?.carry?.(p=>carryOffset(p,move));
+    // Free and settled on the aircraft, the camera looks at the anchor itself, exactly as it always did.
+    return move.to?move.aim:anchor;
+  }
+  followCameraHeight(){
+    if(!this.operationsView||this.is2D()||this.transitioning||this.approaching||this.entryActive||this.exteriorPullback?.releaseAtEnd)return null;
+    const head=this.cockpit?.active&&this.cockpit.camera.headHeight;
+    if(head)return {value:head.heightCm,unit:'cm',min:-head.limitCm,max:head.limitCm};
+    if(!this.flightAnchor&&!(this.tracking&&this.items.get(this.selected)?.entity.kind==='uam'))return null;
+    const p=this.followOffset(this.chaseOffset??=new this.C.Cartesian3());
+    return {value:this.C.Math.toDegrees(Math.atan2(p.z,Math.hypot(p.x,p.y))),unit:'°',min:-85,max:85};
+  }
+  // The arrows give an inspection angle relative to the aircraft as it is
+  // now. Do not lock yaw to its every turn or reset the operator's distance.
+  viewAircraftFrom(side) {
+    const degrees={front:145,side:90,rear:28}[side];
+    if(!Number.isFinite(degrees)||this.cockpit?.active)return false;
+    const height=this.followCameraHeight();
+    if(!height||height.unit!=='°')return false;
+    const sample=this.flightAnchor?this.followedFlightSample:this.items.get(this.selected)?.entity;
+    if(!Number.isFinite(sample?.heading_deg))return false;
+    const C=this.C,camera=this.viewer.camera,lift=this.followLift();
+    // Held to the heading, the side is taken from the heading the camera turns with, and then kept.
+    const heading=this.followStyle==='heading'&&Number.isFinite(this.chase?.heading)?this.chase.heading:sample.heading_deg;
+    const offset=offsetFromHeadingPitchRange(C.Math.toRadians(heading+degrees),
+      -C.Math.toRadians(height.value),C.Cartesian3.magnitude(this.followOffset(this.scratch)),this.scratch);
+    offset.z-=lift;this.chase?.handTaken();
+    this.exteriorPullback=null;this.cameraGlide?.reset();
+    camera.lookAtTransform(camera.transform,offset);
+    this.keepAboveGround();
+    this.viewer.scene.requestRender();
+    return true;
+  }
+  adjustFollowHeight(steps){
+    const height=this.followCameraHeight();if(!height||!Number.isFinite(steps))return;
+    this.exteriorPullback=null;this.cameraGlide?.reset();
+    if(this.cockpit?.active){
+      const head=this.cockpit.camera.headHeight;
+      if(steps===0)head.heightCm=0;else head.raise(steps);
+    }else if(steps===0&&this.chase?.settleBehind()){
+      // 기본 when held to the heading: back behind the aircraft at the chase height, eased.
+    }else{
+      const C=this.C,c=this.viewer.camera,lift=this.followLift(),p=this.followOffset(this.chaseOffset??=new C.Cartesian3());
+      const elevation=steps===0?16:Math.min(height.max,Math.max(height.min,height.value+steps*5));
+      const offset=offsetFromHeadingPitchRange(Math.atan2(-p.x,-p.y),-C.Math.toRadians(elevation),C.Cartesian3.magnitude(p),this.scratch);
+      offset.z-=lift;this.chase?.handTaken();
+      c.lookAtTransform(c.transform,offset);this.keepAboveGround();
+    }
+    this.viewer.scene.requestRender();
+  }
+  finishCabinPreload() {
+    if(this.cabinPreload&&this.viewer.scene.preloadFlightCullingVolume===this.cabinPreload&&!this.approach&&!this.viewer.camera._currentFlight)this.clearPreload();
+    this.cabinPreload=null;
+  }
   // Input during an approach keeps the object centred at the distance reached.
   settleApproach() {
+    if(this.approach?.cut){this.stopTracking(true);return;}
     const approach=this.approach,target=approach && this.items.get(approach.id);
-    if(!target){this.approach=null;return;}
+    if(!target){if(approach)this.stopTracking();return;}
     this.endApproach(target,approach.progress??0);
   }
   // Anchor on the object at the progress reached: from here on the object,
@@ -908,12 +1944,24 @@ export class LiveGlobe {
       :(approach.departure
         ?departureOffset(approach.start,approach.end,t,approach.clearance,this.scratch)
         :approachOffset(approach.start,approach.end,t,this.scratch));
-    this.cameraSpring?.reset();this.trackingAnchor=null;
-    this.viewer.camera.lookAt(target.position,offset);
+    this.cameraSpring?.reset();this.chase?.reset();this.trackingAnchor=null;
+    const aim=approach.map?target.position:this.fleetTarget(target);
+    if(aim!==target.position)this.trackingAnchor=this.C.Cartesian3.clone(aim);
+    this.viewer.camera.lookAt(aim,offset);
     this.tracking=track;if(!track)this.stopTracking();
+    const controller=this.viewer.scene.screenSpaceCameraController;
+    if(track&&target.entity.monitor_replay&&!approach.map&&Number.isFinite(controller?.minimumZoomDistance)){
+      this.watchZoomFloor=controller.minimumZoomDistance;
+      controller.minimumZoomDistance=this.minimumRange();
+    }
+    if(t===1&&track&&!approach.map&&!approach.cut&&!approach.direct&&target.entity.kind==='uam'&&
+       this.entityScene.assets?.has(target.assetId)&&this.entityScene.layers?.uam?.showModels!==false){
+      this.destinationPreparation?.watch?.(target);
+    }
     this.refreshDetails();
   }
   orient(topDown = false) {
+    this.cancelExteriorPullback();
     if(this.is2D() || this.transitioning)return; // a map is already north-up and top-down
     const C=this.C,c=this.viewer.camera; this.motion.cancel();this.settleApproach();
     const centred=this.tracking?this.items.get(this.selected):null;
@@ -938,6 +1986,7 @@ export class LiveGlobe {
     this.routeGeometryFade?.restart();
     this.annotationStamp=null;
     this.arrivalFadeUntil=0;
+    this.entryLandingReady=false;
     this.placeLabels?.setSuspended(true);
     this.entryAbort=new AbortController();
     const inputs=this.viewer.scene.screenSpaceCameraController;
@@ -964,12 +2013,25 @@ export class LiveGlobe {
     // covered preparation and the visible flight. Restoring live layers here
     // would compile their programs in the middle of the visible arrival again.
     return (prepare?first.then(async result=>{
-      if(result==='cancel')throw new Error('서울 진입 준비가 취소되었습니다.');
+      if(result==='cancel')throw new Error('서울 진입 준비 취소');
+      // The covered flight lands at the real destination. Wait for its full
+      // detail tiles before the chooser reveals the visible flight.
+      this.entryLandingReady=true;
+      if(this.viewer.scene.globe){
+        this.viewer.scene.globe.maximumScreenSpaceError=TERRAIN_SCREEN_SPACE_ERROR;
+        try {await this.waitForInitialView({signal:this.entryAbort.signal,timeoutMs:12000,stableMs:350});}
+        catch(error){
+          if(this.entryAbort.signal.aborted||this.contextLost||!error?.message?.includes('준비 시간이 초과'))throw error;
+          this.onWarning?.('서울 지도 상세 타일 준비 지연, 도착 후 선명도 점차 개선');
+        }
+      }
       await beforeReveal();
+      this.entryLandingReady=false;
       return fly();
     }):first)
-      .finally(()=>{this.entryActive=false;inputs.enableInputs=previousInputs;
-        if(this.viewer.scene.globe&&terrainError!==undefined)this.viewer.scene.globe.maximumScreenSpaceError=terrainError;
+      .finally(()=>{this.entryActive=false;this.entryLandingReady=false;inputs.enableInputs=previousInputs;
+        const settledError=this.detail?.reset?.()??terrainError;
+        if(this.viewer.scene.globe&&settledError!==undefined)this.viewer.scene.globe.maximumScreenSpaceError=settledError;
         this.entityScene.fadeLabelsIn?.(performance.now(),ARRIVAL_FADE_MS);
         this.placeLabels?.setSuspended(false,ARRIVAL_FADE_MS);
         for(const [collection,show] of hidden)if(!collection.isDestroyed?.())collection.show=show;
@@ -992,7 +2054,16 @@ export class LiveGlobe {
     // In 2D the height becomes the map width: the same home view either way.
     const view={destination:this.C.Cartesian3.fromDegrees(HOME_VIEW.longitude,HOME_VIEW.latitude,HOME_VIEW.height),
       orientation:{heading:0,pitch:-Math.PI/2,roll:0},duration:1.3};
-    if(immediate)this.viewer.camera.setView(view);else this.viewer.camera.flyTo(view);
+    if(this.watchActive&&!immediate){this.queueWatchView(()=>this.reset(true));return;}
+    if(immediate){
+      // Entering operations cuts from the hidden globe to Seoul. Do not let
+      // a saved input pose turn that cut into a multi-second globe flight.
+      this.pendingWheelPixels=0;
+      this.cameraGlide?.reset();
+      this.renderBudget?.snap();
+      this.detail?.reset();
+      this.viewer.camera.setView(view);
+    }else{this.cue('trn.fly',{duration:1.3,distanceM:5000});this.viewer.camera.flyTo(view);}
   }
   // '2d' is a north-up map, '3d' the globe. Resolves true once this request has
   // settled the scene, false when a newer request superseded it on the way.
@@ -1006,16 +2077,28 @@ export class LiveGlobe {
     // A morph still running belongs to a superseded request: finish it where
     // it is and continue from that state instead of fighting it.
     if(scene.mode===C.SceneMode.MORPHING)scene.completeMorph();
+    // A Cesium morph can finish at its default whole-earth extent. Preserve
+    // the ground point under the crosshair and horizontal span independently.
+    let watchView;
+    if(this.watchActive&&scene.mode!==target){
+      const flat=this.is2D(),canvas=this.viewer.canvas;
+      const point=flat?null:pickGround(camera,scene,{x:canvas.clientWidth/2,y:canvas.clientHeight/2},this.scratch);
+      const at=point?C.Cartographic.fromCartesian(point):camera.positionCartographic;
+      const frustum=camera.frustum;
+      const width=flat?distance:distance*2*Math.tan(frustum.fovy/2)*frustum.aspectRatio;
+      if(at&&Number.isFinite(width))watchView={lon:at.longitude,lat:at.latitude,width};
+    }
     try {
       if(scene.mode!==target){
-        if(target===C.SceneMode.SCENE2D){
+        if(target===C.SceneMode.SCENE2D&&!watchView){
           // The globe unwraps beneath a vertical camera. Level first, so the
           // morph is a plain top-down unfolding at the scale already on screen
           // rather than a tilted view sliding under a flattening globe.
           await this.levelCamera(distance);
           if(token!==this.modeToken)return false;
         }
-        await morphPromise(scene,()=>target===C.SceneMode.SCENE2D?scene.morphTo2D(1.1):scene.morphTo3D(1.1));
+        const duration=watchView?0:1.1;
+        await morphPromise(scene,()=>target===C.SceneMode.SCENE2D?scene.morphTo2D(duration):scene.morphTo3D(duration));
         if(token!==this.modeToken)return false;
       }
       const map=scene.mode===C.SceneMode.SCENE2D;
@@ -1030,8 +2113,18 @@ export class LiveGlobe {
       if(target2){
         // The pursuit survives the mode change, re-anchored at the scale on screen.
         this.entityScene.refreshPosition(target2,this.motion.now());
-        camera.lookAt(target2.position,map?mapOffset(this.range(),this.scratch):offsetFromHeadingPitchRange(0,-Math.PI/2,Math.max(20,this.viewHeight()),this.scratch));
+        const aim=map?target2.position:this.fleetTarget(target2);
+        const range=map?(watchView?mapWidthForRange(distance):this.range()):
+          Math.max(20,watchView?distance/2:this.viewHeight());
+        camera.lookAt(aim,map?mapOffset(range,this.scratch):offsetFromHeadingPitchRange(0,-Math.PI/2,range,this.scratch));
         this.tracking=true;
+      }else if(watchView){
+        const {lon,lat,width}=watchView,frustum=camera.frustum;
+        const height=map?width:width/(2*Math.tan(frustum.fovy/2)*frustum.aspectRatio)+
+          (scene.globe.getHeight(new C.Cartographic(lon,lat))??0);
+        camera.setView({destination:C.Cartesian3.fromRadians(lon,lat,Math.max(20,height)),
+          orientation:{heading:0,pitch:-Math.PI/2,roll:0}});
+        scene.requestRender?.();
       }
       this.onMode(this.sceneMode);
       return true;
@@ -1054,14 +2147,26 @@ export class LiveGlobe {
   // an ordinary distance fade because a whole network appears at once.
   fadeLength(now) {return now<(this.arrivalFadeUntil ?? 0)?ARRIVAL_FADE_MS:LABEL_FADE_MS;}
   setPerformanceOptions(options) {
-    const p=this.performanceOptions=performanceProfile(options),budgets=layerBudgets(p),v=this.viewer;
-    v.targetFrameRate=p.targetFps>=60?undefined:p.targetFps;
-    this.renderBudget?.configure({minimumScale:p.motionFloor,targetFps:p.targetFps});
+    // A display graded down, or set to 성능 우선, is handed the lean frame (performance_profile.js LEAN_FRAME); the
+    // frame loop hands the budgets out again when that changes.
+    const lean=this.leanBudget=Boolean(this.displayResolution?.lean);
+    leanCarriers(this.viewer?.scene,lean);
+    const p=this.performanceOptions=performanceProfile(options),budgets=layerBudgets(p,this.handheld?HANDHELD:null,lean),v=this.viewer;
+    // Every page is paced to thirty frames a second (frame_pace.js); nothing chooses a rate any more.
+    const targetFps=FRAME_RATE;
+    if(budgets.frame&&v.scene.postProcessStages?.fxaa)v.scene.postProcessStages.fxaa.enabled=false;
+    // Nothing on a handheld map reads positions out of the depth buffer (the names' occlusion check is off
+    // there), so the copy of the depth buffer Cesium keeps for such reads every frame is not made.
+    if(budgets.frame)v.scene.useDepthPicking=false;
+    this.renderBudget?.configure({minimumScale:p.motionFloor,targetFps});
     this.entityScene?.setPerformanceOptions(budgets.entities);
     this.vworldBuildings?.setStreamingBudget(budgets.buildings);
     this.vertiportLayer?.setPerformanceOptions(budgets.vertiports);
-    if(v.scene.globe)v.scene.globe.tileCacheSize=p.terrainCache;
-    if(this.detail&&this.detail.base!==p.terrainError){this.detail.base=p.terrainError;this.detail.error=p.terrainError;this.detail.congestedSince=null;this.detail.idleSince=null;}
+    // The ground's cache and detail as the layers' budget gives them: the operator's own on a desktop, capped on a
+    // handheld page (performance_profile.js layerBudgets).
+    const terrain=budgets.terrain;
+    if(v.scene.globe)v.scene.globe.tileCacheSize=terrain.cache;
+    if(this.detail&&this.detail.base!==terrain.error){this.detail.base=terrain.error;this.detail.error=terrain.error;this.detail.congestedSince=null;this.detail.idleSince=null;}
     if(v.scene.fog){v.scene.fog.enabled=p.fog>0;v.scene.fog.density=.0006*p.fog;v.scene.fog.screenSpaceErrorFactor=4;}
     this.lastLod=0;this.lastAnnotation=-Infinity;v.scene.requestRender();
     return p;
@@ -1069,7 +2174,9 @@ export class LiveGlobe {
   performanceSummary() {
     const models=this.entityScene?.modelStats?.();
     return {...this.timing.summary(),models:models?.readyModels??this.entityScene?.stats?.models??0,modelBudget:models,
-      buildings:this.vworldBuildings?.stats,hybridBuildings:this.hybridBuildings?.stats,environment:this.environmentView,profile:this.performanceOptions};
+      buildings:this.vworldBuildings?.stats,buildingStreaming:this.buildingStreamingDiagnostics?.snapshot(),hybridBuildings:this.hybridBuildings?.stats,environment:this.environmentView,profile:this.performanceOptions,
+      // Under 1 while a photo city too heavy to draw whole is drawn in (building_streaming.js).
+      buildingRelief:this.vworld3d?.tileset?.show?this.vworld3dFocus?.rangeRelief??1:1};
   }
   // The infrastructure's presentation, brought up to date at `now`. Called every
   // frame, and once by hand at the arrival so that nothing is ever drawn at full
@@ -1077,9 +2184,10 @@ export class LiveGlobe {
   paintInfrastructureFade(now) {
     const v=this.viewer;
     if(v.isDestroyed?.())return;
+    this.labelBuffers?.sync();
     // Static annotation appearance is independent of aircraft interpolation.
     // One bounded update avoids traversing every deck's furniture at display Hz.
-    const interval=1000/(this.performanceOptions?.annotationHz??60);
+    const interval=1000/Math.min(this.performanceOptions?.annotationHz??60,this.handheld?HANDHELD_FRAME.annotationHz:Infinity);
     if(now-(this.lastAnnotation??-Infinity)<interval)return;
     const fadeMs=this.fadeLength(now);
     const enabled=!this.entryActive;
@@ -1089,25 +2197,60 @@ export class LiveGlobe {
     // pass has nothing to write and is skipped; a walk over a thousand
     // entities thirty times a second was a steady cost even on an idle map.
     const camera=v.camera,p=camera?.positionWC,d=camera?.directionWC;
-    const stamp=`${p?.x},${p?.y},${p?.z},${d?.x},${d?.y},${d?.z},${enabled},${this.routeLayer?.visible},${this.vertiportLayer?.visible},`
-      +`${this.flightLayer?.visible},${this.flightLayer?.sample?.time_s},${this.routeLayer?.revision},${this.vertiportLayer?.revision},${fadeMs}`;
+    const route=this.routeLayer,ports=this.vertiportLayer,stamp=this.annotationStamp??={};
+    const width=v.canvas?.width,height=v.canvas?.height,editing=Boolean(this.routeEditor);
+    const zoom=camera?.frustum?.width ?? camera?.frustum?.right;
     // An arrival or an entry resets the clock to -Infinity: that is a pass
     // asked for by name, whatever the stamp says.
-    const changed=stamp!==this.annotationStamp || this.lastAnnotation===-Infinity;
-    if(!changed && now>=(this.annotationActiveUntil??0))return;
-    this.lastAnnotation=now;this.annotationStamp=stamp;
+    const inputsChanged=this.lastAnnotation===-Infinity||stamp.x!==p?.x||stamp.y!==p?.y||stamp.z!==p?.z||
+      stamp.enabled!==enabled||stamp.duration!==fadeMs||
+      stamp.routes!==route?.revision||stamp.ports!==ports?.revision||stamp.routeShown!==route?.visible||
+      stamp.portShown!==ports?.visible||stamp.mode!==v.scene?.mode||stamp.width!==width||stamp.height!==height||stamp.zoom!==zoom||
+      stamp.hover!==route?.hovered||stamp.selected!==route?.selected||stamp.portHover!==ports?.hovered||
+      stamp.portSelection!==ports?.selected||stamp.pair!==ports?.flightEndpoints||stamp.scope!==ports?.scopeMarkers||
+      stamp.routeNames!==route?.labelsVisible||stamp.portNames!==ports?.labelsVisible||stamp.scale!==route?.labelScale||
+      stamp.editing!==editing||stamp.waiting!==route?.waitingLabels?.size;
+    // A heavy opening frame or a hidden tab can skip the entire fade. Settle
+    // it once after the deadline before letting a stationary map rest.
+    const changed=inputsChanged||stamp.dx!==d?.x||stamp.dy!==d?.y||stamp.dz!==d?.z;
+    const fading=this.lastAnnotation<this.annotationActiveUntil;
+    const infrastructure=changed||fading;
+    const marker=this.flightLayer?.flightName??this.flightLayer?.vehicle?.marker;
+    if(!marker)this.flightMarkers=null;
+    if(!infrastructure&&!marker)return;
+    this.lastAnnotation=now;
     this.infrastructureLabelFade??=new InfrastructureLabelFade(this.C);
+    // A running flight changes every sample. Its label must follow it, but it
+    // cannot invalidate a stationary view of hundreds of routes and decks.
+    if(marker){
+      if(this.flightMarkers?.[0]!==marker)this.flightMarkers=[marker];
+      this.infrastructureLabelFade.update(this.flightMarkers,v,now,this.flightLayer.visible,0,fadeMs);
+    }
+    if(!infrastructure)return;
+    if(changed)Object.assign(stamp,{x:p?.x,y:p?.y,z:p?.z,dx:d?.x,dy:d?.y,dz:d?.z,enabled,duration:fadeMs,
+      routes:route?.revision,ports:ports?.revision,routeShown:route?.visible,portShown:ports?.visible,mode:v.scene?.mode,
+      width,height,editing,zoom,hover:route?.hovered,selected:route?.selected,portHover:ports?.hovered,portSelection:ports?.selected,
+      pair:ports?.flightEndpoints,scope:ports?.scopeMarkers,routeNames:route?.labelsVisible,portNames:ports?.labelsVisible,
+      scale:route?.labelScale,waiting:route?.waitingLabels?.size});
     const started=()=>(this.infrastructureLabelFade?.started??0)+(this.routeGeometryFade?.started??0);
     const before=started();
-    if(this.routeLayer?.owned)this.infrastructureLabelFade.update(this.routeLayer.owned,v,now,enabled&&this.routeLayer.visible,0,fadeMs);
-    if(this.vertiportLayer?.owned)for(const entities of this.vertiportLayer.owned.values())
-      this.infrastructureLabelFade.update(entities,v,now,enabled&&this.vertiportLayer.visible,0,fadeMs,true);
-    if(this.flightLayer?.vehicle?.marker)this.infrastructureLabelFade.update(
-      [this.flightLayer.vehicle.marker],v,now,this.flightLayer.visible,0,fadeMs);
-    if(this.routeLayer?.owned){
+    if(route?.owned){
       this.routeGeometryFade??=new RouteGeometryFade(this.C);
-      this.routeGeometryFade.update(this.routeLayer,v,now,fadeMs,enabled,false);
+      // Rotating in place moves labels on the screen. It cannot change
+      // distance-based geometry strength once the fade and terrain settle.
+      const ground=this.routeGeometryFade.ground?.read(v);
+      if(inputsChanged||fading||!this.handheld||editing||route.moving||!p||
+          !Number.isFinite(route.revision)||stamp.ground!==ground||stamp.routeLayer!==route){
+        this.routeGeometryFade.update(route,v,now,fadeMs,enabled,false);
+        stamp.ground=ground;stamp.routeLayer=route;
+      }
     }
+    this.infrastructureLabelFade.beginLayout?.(v,route,ports,editing);
+    if(route?.owned)this.infrastructureLabelFade.update(route.owned,v,now,enabled&&route.visible,0,fadeMs);
+    const portLabels=this.vertiportLayer?.annotations??this.vertiportLayer?.owned;
+    if(portLabels)for(const entities of portLabels.values())
+      this.infrastructureLabelFade.update(entities,v,now,enabled&&this.vertiportLayer.visible,0,fadeMs,true);
+    this.infrastructureLabelFade.finishLayout?.();
     // A fade that began keeps the pass running for one fade length, so it
     // finishes; a change with no fade behind it needed only this one pass.
     if(started()!==before)this.annotationActiveUntil=now+fadeMs;
@@ -1118,32 +2261,157 @@ export class LiveGlobe {
     this.lastAnnotation=-Infinity;
     this.paintInfrastructureFade(now);
   }
+  // CPU terrain ray only: cursor coordinates must not wait for GPU object picking.
+  updateEditorPointer(now) {
+    if(!this.onEditorPointer)return;
+    const pointer=this.hoverPointer;
+    const active=Boolean((this.routeEditor||this.vertiportEditor)&&pointer&&!this.cockpit?.active&&
+      !this.entryActive&&!this.transitioning&&!this.scrap&&!this.demandEditor);
+    if(!active){
+      if(this.editorPointerVisible){this.editorPointerVisible=false;this.onEditorPointer?.(null);}
+      return;
+    }
+    const moved=pointer.x!==this.editorPointerX||pointer.y!==this.editorPointerY;
+    if(this.editorPointerVisible&&now-(this.editorPointerAt??-Infinity)<(moved?32:100))return;
+    this.editorPointerAt=now;this.editorPointerX=pointer.x;this.editorPointerY=pointer.y;
+    const ground=this.groundAt(pointer);
+    const rect=this.viewer.canvas.getBoundingClientRect();
+    this.editorPointerVisible=true;
+    this.onEditorPointer?.(ground,{x:rect.left+pointer.x,y:rect.top+pointer.y});
+  }
+  // One hover question to the GPU in flight at a time (frame()). The answer comes inside a render (the GPU fence is
+  // read after the frame is drawn), so it is kept and shown where the next frame begins (frame()): what showing it
+  // leads to can still read the GPU (a near miss asks again around the pointer), and there that waits for no frame
+  // just drawn. It is shown if the pointer is still where it was asked about, the map is in the same mode and hovering
+  // is not put off (the view is moving); otherwise the pointer is asked about again. An answer that never comes is
+  // given up after a second.
+  askHover(now) {
+    const v=this.viewer,pointer=this.hoverPointer;
+    const asked=this.hoverAsk={x:pointer.x,y:pointer.y,at:now,mode:`${this.sceneMode}:${this.modeToken}`};
+    Promise.resolve(v.scene.pickAsync(pointer,PICK_SLACK_PX,PICK_SLACK_PX)).then(topPick=>{
+      if(this.hoverAsk!==asked)return;
+      this.hoverAsk=null;
+      if(v.isDestroyed?.())return;
+      this.hoverAnswer={x:asked.x,y:asked.y,mode:asked.mode,topPick};
+      v.scene.requestRender?.();
+    },()=>{if(this.hoverAsk===asked){this.hoverAsk=null;this.hoverDirty=Boolean(this.hoverPointer);}});
+  }
+  // What the pointer is over, from the GPU's answer for it (`topPick`): hover marks, the cursor and the hover card.
+  showHover(topPick) {
+    const v=this.viewer;
+    const surfacePick=pickThroughAirspace(v.scene,this.hoverPointer,topPick??null)??null;
+    // Hover stays on the visible deck under the pointer. The enlarged UAM
+    // click target must not steal a nearby facility's hover.
+    const directPort=this.vertiportEditor ? this.vertiportLayer.pickAt(this.hoverPointer,surfacePick) : this.vertiportLayer.pick?.(surfacePick);
+    const picked=directPort?surfacePick:this.pickInteraction(this.hoverPointer,surfacePick);
+    const id=directPort&&this.vertiportEditor?null:this.pickEntity(this.hoverPointer,picked,true);this.entityScene.setHovered(id);
+    const flightHit=directPort&&this.vertiportEditor?null:this.flightLayer?.pick(picked);
+    this.hoverFlight=Boolean(flightHit);
+    // With an editor armed the pointer also lights up what it can act on:
+    // route waypoints and links, or a vertiport. These precede airspace info.
+    const editing=this.routeEditor || this.vertiportEditor;
+    const routeHit=this.routeEditor?this.routeLayer.pick(picked):null;
+    const portHoverAllowed=Boolean(this.vertiportEditor)||(!this.routeEditor&&!this.demandEditor&&!this.groundPick&&!this.scrap);
+    const vertiportHit=portHoverAllowed&&!id&&!flightHit?(directPort??this.vertiportLayer.pick?.(picked)):null;
+    if(this.routeLayer.hover(routeHit))v.scene.requestRender();
+    if(this.vertiportLayer.setHovered(vertiportHit?.id ?? null))v.scene.requestRender();
+    this.hoverAirspace=!picked && !editing && !this.groundPick?airspaceBoundaryOf(topPick):null;
+    this.viewer.canvas.style.cursor=this.groundPick || this.flightPortPicker || this.routeEditor?.crosshair?'crosshair':(id || flightHit || routeHit || vertiportHit?'pointer':this.hoverAirspace?'help':'');
+    this.onHover(id?this.items.get(id).entity:null,this.hoverPointer,this.hoverAirspace);
+  }
+  // What is placed by where the eye is, bound for the scene's camera as it stands, and nothing else done: the
+  // rain round it, the water under it, the lamp fields of the streets and the decks, the lamps of the aircraft
+  // in view, the near deck's share. frame() binds all of it for the map's own picture, along with what it loads
+  // and animates. The cockpit's camera view draws this same scene once more from a second eye with the scene's
+  // listeners silenced (shared_view_camera.js): it calls this for that eye before it draws, and again when the
+  // camera is back. Drawn with the first eye's numbers, its rain fell round the operator's eye and its pools
+  // of light lay off their lamps by the distance between the two.
+  bindView(now=performance.now()){
+    if(this.is2D())return;
+    this.sceneAtmosphere?.bindView?.();
+    this.water?.bind?.();
+    if(this.cityLights){
+      this.cityLights.bind?.(this.water);
+      // The lit windows are registered to their walls from where the eye is (building_streaming.js FacadeLight).
+      this.vworld3dFocus?.setCityLight?.(this.viewer.camera,this.cityLights.level,this.cityLights.realistic,
+        this.sceneAtmosphere?.parameters);
+    }
+    this.vertiportLayer?.pilotDetail?.updateCoverage?.();
+    bindAirframeView(this,now);
+  }
+  flightAir(now, lean) {
+    if(!this.airflow)return;
+    const cockpit=this.cockpit?.active;
+    const single=cockpit?this.cockpit.single:this.flightAnchor;
+    const item=!single&&(cockpit||this.tracking)?this.items.get(this.selected):null;
+    const state=single?(cockpit?this.flightLayer?.sample:this.followedFlightSample):item?.entity;
+    const samples=this.entityScene.samples;
+    if(!state||(!single&&(state.kind!=='uam'||samples.clockRate===0))||this.is2D()||this.recorder||
+        this.approach||this.exteriorPullback||this.carrierTarget||this.spaceScene?.active||this.resting){
+      this.airflow.reset();
+      return;
+    }
+    this.airflow.present(state,this.sceneAtmosphere.parameters,now,{
+      source:single?this.flightLayer?.plan??'single':state.entity_id,
+      seconds:single?state.time_s:samples.renderTime(state.entity_id),
+      range:cockpit?0:this.range(),cockpit,lean
+    });
+  }
   frame() {
     const C=this.C,v=this.viewer,now=performance.now();
     if(globalThis.document?.hidden)return;
+    // The one frame that lets a covered map's tiles go (releaseForRest) is not a frame of the map's work.
+    if(this.releasing)return;
+    // `shown` is the time this frame shows, read where it began (a frame drawn without that beginning reads it here);
+    // `now` stays for the budgets, the frame timing, the throttles and the camera glide. The display cursor takes its
+    // one step of the frame here, so every position drawn in it, and the camera that follows one, share that time.
+    const shown=this.frameShown??(this.frameClock??=new FrameClock()).read(now);this.frameShown=null;
+    this.entityScene?.samples?.beginFrame?.(shown);
+    const info=this.frameInfo??={};info.preRender=now;info.shown=shown;info.raw=this.frameClock?.raw;info.periodMs=this.frameClock?.periodMs;
+    this.updateEditorPointer?.(now);
     this.keyboard?.update(now);
     this.timing.record(now);
+    this.sceneAtmosphere?.observeFrame?.(now,FRAME_RATE);
+    // The display period and the last frame's main-thread time (frameInfo) judge "slow" against what this display
+    // can show; without them the budget keeps its fixed ladder.
     const scale=this.renderBudget?.update(v.camera,{now,frameMs:this.timing.recentMs??this.timing.summary().p50Ms,
+      displayMs:info.periodMs,cpuMs:info.cpuMs,
       relative:Boolean(this.tracking||this.flightAnchor||this.cockpit?.active),approaching:Boolean(this.approach||this.entryActive),
+      gliding:this.cameraGlide?.gliding===true || Boolean(this.pendingWheelPixels),
       viewPose:this.cockpit?.active?cockpitBudgetPose(v.camera):null,
       // The cockpit keeps its pixels: this display is main-thread bound, so
       // the cut bought nothing, and each step of the ladder reallocated every
       // framebuffer -- a hitch on the way down and six coming back, per turn.
-      holdResolution:Boolean(this.cockpit?.active),
-      enabled:!this.transitioning&&!this.recorder});
-    const moving=this.renderBudget?.moving===true;
+      holdResolution:Boolean(this.cockpit?.active||this.cockpit?.pendingEntry),
+      changingSeat:Boolean(this.cockpit?.pendingEntry||this.cockpit?.seatHandoff),
+      // The scripted entry is already hiding live layers and using coarse
+      // intermediate terrain. Resizing the WebGL buffer during that flight
+      // both stalls its frames and can leave the first Seoul view at 70%:
+      // a slow resting frame never satisfies the motion budget's restore gate.
+      enabled:!this.transitioning&&!this.recorder&&!this.entryActive});
+    // The view is moving while the camera is being moved and while what is drawn is still gliding after it: no
+    // hover pick or depth read (each waits for the GPU) is put into a picture that is still turning.
+    const moving=this.renderBudget?.moving===true||this.cameraGlide?.gliding===true;
+    // Run before the surface pass (200 ms): the next frame can already
+    // contain a batch of new building buffers from the phone's HTTP cache.
+    if(this.handheld)paceMapUploads(this.vworld3d?.tileset,moving&&!this.recorder&&!this.entryActive&&!this.transitioning,
+      now,this.timing.recentMs,info);
     // The grade the display was given on the first, empty view, checked against
     // the frames it is actually delivering now that there is a city on it.
-    if(this.displayResolution)this.displayResolution.observe({...this.timing.summary?.(),now});
+    if(this.displayResolution)this.displayResolution.observe({...this.timing.summary?.(),recentMs:this.timing.recentMs,now});
+    // 성능 우선, or a display graded down in 자동 (display_resolution.js `lean`): the decoration is given up with the pixels.
+    const efficient=Boolean(this.displayResolution?.lean);
+    if(efficient!==(this.leanBudget??false)&&this.performanceOptions)this.setPerformanceOptions(this.performanceOptions);
     if(this.displayResolution)this.displayResolution.applyMotion(scale??1);
     else if(Number.isFinite(scale)&&v.resolutionScale!==scale)v.resolutionScale=scale;
     // The arrival owns the camera. Do not scan thousands of live points, initiate
     // live GLB/building loads, pick objects, or terrain-clamp this camera path.
     // Data ingestion continues; the latest samples are displayed on handover.
     if(this.entryActive){
+      this.cameraGlide?.reset();
       // Do not refine every intermediate terrain level during the globe-to-city
       // flight. Normal adaptive detail resumes once the camera has arrived.
-      if(v.scene?.globe)v.scene.globe.maximumScreenSpaceError=Math.max(this.detail?.value??2,8);
+      if(v.scene?.globe)v.scene.globe.maximumScreenSpaceError=this.entryLandingReady?TERRAIN_SCREEN_SPACE_ERROR:Math.max(this.detail?.value??2,8);
       return;
     }
     // Camera.changed can restyle mesh attributes after the tick. Unlike Entity
@@ -1151,19 +2419,50 @@ export class LiveGlobe {
     this.routeGeometryFade?.updateMeshes(this.routeLayer,v,now,this.fadeLength(now));
     if(this.placeLabels?.update(now))v.scene.requestRender?.();
     this.entityScene.updateLabelFades?.(now);
-    this.entityScene.updatePositions(now);
+    // Give streaming terrain room on a slow frame. Hold the lighter secondary
+    // animations through the next uploads so they do not switch every frame.
+    if(this.pendingTiles>0 && this.timing.recentMs>Math.max(40,(info.periodMs??0)*1.3)){
+      this.slowTileFramesUntil=now+1000;
+    }
+    const animation=scenarioAnimationBudget(this.entityScene.samples,now<(this.slowTileFramesUntil??0));
+    this.entityScene.updatePositions(now,animation.actuatorMs,this.cockpit?.active?this.cockpit.model:null);
     // Before the cockpit is posed, so a turn of the head is in this frame
     // rather than the next one.
     this.stepLook(now);
-    this.cockpit?.update(now);
+    this.cockpit?.update(shown);
     const cadence=this.timing.summary();
+    const airframe=this.items?.get(this.selected);
+    const exterior=airframe?.entity?.kind==='uam'&&airframe.modelAttached!==false
+      ?airframe.model:this.flightLayer?.model;
+    const focused=Boolean(this.operationsView && (this.tracking||this.flightAnchor||this.approaching) &&
+      this.performanceOptions?.preset!=='quality' && this.displayResolution?.mode!=='sharp');
+    this.entityScene.parkedDetailPixels=focused ? (this.displayResolution?.profile?.touch?320:256) : 160;
+    this.entityScene.trimParkedCabins=focused && this.handheld && !this.cockpit?.active;
     this.cockpitEnvironment?.update(Boolean(this.cockpit?.active)&&!this.is2D(),{
-      economy:this.performanceOptions?.preset==='fleet'||
-        (cadence.samples>=20&&cadence.p50Ms>Math.max(40,1500/(this.performanceOptions?.targetFps??60)))
+      model:this.cockpit?.model,focused,
+      // Skip the extra shadow-map draws, keeping the actual model intact.
+      exterior:exterior&&!efficient&&!this.spaceScene?.active&&!this.is2D()?exterior:null,
+      preset:this.performanceOptions?.preset,
+      economy:efficient||cadence.samples>=20&&cadence.p50Ms>Math.max(40,1500/FRAME_RATE)
     });
-    const modelsMoving=moving||Boolean(this.destinationPreparation?.active&&this.destinationPreparation.active.arrivedAt===null);
+    const modelsMoving=moving||Boolean(this.approach||v.camera._currentFlight||
+      this.destinationPreparation?.active&&this.destinationPreparation.active.arrivedAt===null);
     this.entityScene.modelsMoving=modelsMoving;
+    // Following an aircraft, the names' occlusion check sweeps less often (whole_label_occlusion.js).
+    this.entityScene.cameraFollowing=Boolean(this.tracking||this.approaching||this.flightAnchor);
     this.destinationPreparation?.update();
+    // Only a camera move to a fixed facility has a destination centre.
+    // Let its traversal documents and first nearby facades share the queue
+    // with imagery while the visible city is still being assembled.
+    const portTiles=this.vworld3d?.tileset;
+    const atPort=Boolean(this.destinationPreparation?.active?.centre && this.buildingsEnabled &&
+      this.buildingProvider==='vworld_3d' && !this.resting);
+    this.portRequests?.prepareCity(atPort && !portTiles?.tilesLoaded);
+    if(portTiles){
+      const preparing=atPort && portTiles.show && !this.handheld && !efficient;
+      portTiles.preloadFlightDestinations=preparing;
+      portTiles.aerodtPortRequests=preparing?2:0;
+    }
     this.trackGroundPick();
     // How often the cursor is worth reporting is the editor's business: naming a
     // place is a request and wants the quarter second, carrying a waypoint is a
@@ -1173,10 +2472,10 @@ export class LiveGlobe {
       const ground=this.groundAt(this.hoverPointer);
       if(ground)this.routeEditor.onMove(ground);
     }
-    // Hover picking reads back the GPU. Do not stall an orbit/approach just to
-    // discover what happens to pass under a stationary pointer. Click handlers
-    // and armed editors remain immediate; hover resumes when movement settles.
-    const deferHover=this.cockpit?.active || moving&&!this.routeEditor&&!this.vertiportEditor&&!this.groundPick;
+    // The drag endpoint is a navigation input. Picking it after release can
+    // synchronously link previously unseen building shaders for the ID pass.
+    const needsEditorPick=this.routeEditor||this.vertiportEditor||this.groundPick;
+    const deferHover=this.cockpit?.active || !needsEditorPick&&(moving||this.pointerDragged);
     if(deferHover){
       if(!this.hoverDeferred){
         this.entityScene.setHovered(null);this.routeLayer?.hover(null);this.vertiportLayer?.setHovered(null);
@@ -1185,73 +2484,134 @@ export class LiveGlobe {
       this.hoverDirty=Boolean(this.hoverPointer);
     }
     this.hoverDeferred=deferHover;
-    // A pick renders the scene again and reads the GPU back. A pointer that
-    // moved is answered at once; a pointer that stays where it is, over
-    // something already lit, is asked again only a few times a second, since
-    // all that can change under it is the object itself moving on.
+    // Let ordinary pointers settle briefly before rendering an extra picking
+    // pass. Editors already have an explicit placement intent.
     const hovering=()=>Boolean(this.entityScene?.hoveredId || this.routeLayer?.hovered || this.vertiportLayer?.hovered || this.hoverAirspace || this.hoverFlight);
     const sinceHoverPick=now-(this.lastHoverPick || 0);
     const hoverDue=()=>this.hoverDirty?sinceHoverPick>=HOVER_PICK_MS:hovering()&&sinceHoverPick>=(moving?HOVER_PICK_MS*2:HOVER_RECHECK_MS);
-    if(!deferHover && this.hoverPointer && hoverDue()) {
+    const pointerSettled=needsEditorPick || now-(this.hoverMovedAt??-Infinity)>=HOVER_PICK_MS;
+    // The answer to the last hover question, if it came since the last frame (askHover).
+    const answer=this.hoverAnswer;
+    if(answer){
+      this.hoverAnswer=null;
+      const current=this.hoverPointer;
+      if(deferHover||current?.x!==answer.x||current?.y!==answer.y||`${this.sceneMode}:${this.modeToken}`!==answer.mode)this.hoverDirty=Boolean(current);
+      else this.showHover(answer.topPick);
+    }
+    if(!deferHover && this.hoverPointer && pointerSettled && hoverDue()) {
       this.lastHoverPick=now;this.hoverDirty=false;
-      const topPick=v.scene.pick(this.hoverPointer,PICK_SLACK_PX,PICK_SLACK_PX);
-      const surfacePick=pickThroughAirspace(v.scene,this.hoverPointer,topPick??null)??null;
-      // Hover stays on the visible deck under the pointer. The enlarged UAM
-      // click target must not steal a nearby facility's hover.
-      const directPort=this.vertiportLayer.pick?.(surfacePick);
-      const picked=directPort?surfacePick:this.pickInteraction(this.hoverPointer,surfacePick);
-      const id=this.pickEntity(this.hoverPointer,picked,true);this.entityScene.setHovered(id);
-      const flightHit=this.flightLayer?.pick(picked);
-      this.hoverFlight=Boolean(flightHit);
-      // With an editor armed the pointer also lights up what it can act on:
-      // route waypoints and links, or a vertiport. These precede airspace info.
-      const editing=this.routeEditor || this.vertiportEditor;
-      const routeHit=this.routeEditor?this.routeLayer.pick(picked):null;
-      const portHoverAllowed=Boolean(this.vertiportEditor)||(!this.routeEditor&&!this.demandEditor&&!this.groundPick&&!this.scrap);
-      const vertiportHit=portHoverAllowed&&!id&&!flightHit?this.vertiportLayer.pick?.(picked):null;
-      if(this.routeLayer.hover(routeHit))v.scene.requestRender();
-      if(this.vertiportLayer.setHovered(vertiportHit?.id ?? null))v.scene.requestRender();
-      this.hoverAirspace=!picked && !editing && !this.groundPick?airspaceBoundaryOf(topPick):null;
-      this.viewer.canvas.style.cursor=this.groundPick || this.routeEditor?.crosshair?'crosshair':(id || flightHit || routeHit || vertiportHit?'pointer':this.hoverAirspace?'help':'');
-      this.onHover(id?this.items.get(id).entity:null,this.hoverPointer,this.hoverAirspace);
+      // What is under the pointer is read from the GPU. An ordinary hover asks without waiting (Scene.pickAsync,
+      // CesiumJS 1.136 and later) and is shown at the next frame (askHover): the blocking read stalled each frame
+      // that asked, 7-20 ms every 400 ms under a still pointer while following. Editors keep this frame's answer.
+      if(needsEditorPick || typeof v.scene.pickAsync!=='function')this.showHover(v.scene.pick(this.hoverPointer,PICK_SLACK_PX,PICK_SLACK_PX));
+      else if(!this.hoverAsk || now-this.hoverAsk.at>1000)this.askHover(now);
     }
     // Cesium owns the camera while the scene morphs: the objects keep moving,
     // but nothing here may steer, clamp or re-scan until the mode settles.
-    if(this.transitioning)return;
+    if(this.transitioning){this.pendingWheelPixels=0;this.touchHand?.forget();this.cameraGlide?.reset();return;}
     const centred=this.tracking?this.items.get(this.selected):null;
-    if(!this.cockpit?.active && !this.stepApproach(now,{maxStep:50}) && centred){
+    if(this.carrierTarget&&!this.cockpit?.active)this.stepCarrierCamera(now);
+    if(!this.cockpit?.active && !this.stepApproach(shown,{maxStep:50}) && centred){
       // Re-anchoring every frame keeps the operator's orbit while the object
       // moves. On the map the anchor is the current width, not a position.
-      this.entityScene.refreshPosition(centred,now);
+      this.entityScene.refreshPosition(centred,shown);
       const camera=v.camera;
       const offset=this.is2D()?mapOffset(camera.frustum.right-camera.frustum.left,this.scratch):C.Cartesian3.clone(camera.position,this.scratch);
-      const anchor=this.is2D()?centred.position:this.springTarget(centred.position,this.selected,now,C.Cartesian3.magnitude(offset));
-      camera.lookAt(anchor,offset);
+      const anchor=this.is2D()?centred.position:this.springTarget(this.fleetTarget(centred),this.selected,shown,C.Cartesian3.magnitude(offset));
+      // The chase view turns with UAM aircraft only (the ones the view controls are offered for).
+      camera.lookAt(this.is2D()?anchor:this.chaseAim(anchor,offset,drawnHeading(this.entityScene,centred,shown),shown,this.selected,
+        Boolean(this.exteriorPullback)||centred.entity.kind!=='uam'),offset);
     }
     // The deck lamps burn a little brighter and dimmer as the seconds pass and
     // the beacons flash. Stepped a few times a second rather than every frame:
     // the eye cannot tell, and a field of lamps is thousands of points.
-    if(now-(this.lastLamp ?? 0)>=45){this.lastLamp=now;this.vertiportLayer?.tickLights?.(now/1000);}
+    const focusDetail=Boolean(this.cockpit?.active||centred);
+    if(now-(this.lastLamp ?? 0)>=(focusDetail?45:animation.lampMs)){
+      this.lastLamp=now;
+      const air=this.sceneAtmosphere;
+      this.vertiportLayer?.tickLights?.(now/1000,air?.active&&!this.is2D()?air.parameters:null);
+    }
     // The scene renders continuously today, so this asks for nothing it would
     // not already get. It is here for the day it does not: a fade is the one
     // thing on screen that changes while the camera is still, and under
     // requestRenderMode it would otherwise stop half way up and stay there.
     if(now<(this.arrivalFadeUntil ?? 0))v.scene.requestRender?.();
-    if(!this.cockpit?.active&&!centred&&this.followedFlightSample)this.followFlight(this.followedFlightSample,{now});
+    if(!this.cockpit?.active&&!centred&&this.followedFlightSample)this.followFlight(this.followedFlightSample,{now:shown});
+    this.stepExteriorPullback(now);
+    if(this.pendingWheelPixels)this.applyWheelZoom();
+    this.applyTouchZoom(now);
     if(!this.cockpit?.active&&this.motion.active){const range=this.range();v.camera.moveForward(range-this.motion.advance(range));}
     if(!this.cockpit?.active)this.keepAboveGround();
+    this.glideCamera(now);
+    this.flightAir(now,efficient||cadence.p50Ms>44);
+    // Project against the same camera that draws the airframe, after
+    // follow, pullback and user orbit have settled for this frame.
+    this.flightLayer?.updateLabelLayout?.();
+    // The start of the frame sees the orbit target. The cockpit, follow
+    // camera and glide have now selected the pose used by this draw.
+    // Bind all camera-relative surface coordinates together, every frame.
+    this.water?.update(now);
+    if(this.cityLights){
+      const flat=this.cityLights.realistic&&this.is2D();
+      this.cityLights.update(now,flat,this.water);
+      const air=this.sceneAtmosphere,layer=this.cityLights;
+      const covered=air?.active&&air.stage?.enabled&&air.stage?.ready&&layer.uniforms?.streetField.z>0;
+      const postReach=covered&&(air.parameters?.tones?.daylight>.93||layer.uniforms.streetEye.z>.985);
+      this.water?.surface?.setWaterPass?.(postReach?(layer.level>0?1940:4160):0);
+      this.vworld3dFocus?.setCityLight?.(v.camera,flat?0:this.cityLights.level,!flat&&this.cityLights.realistic,
+        this.sceneAtmosphere?.parameters);
+      this.skyline?.update(now,!flat&&this.buildingsEnabled&&this.buildingProvider==='vworld_3d'&&
+        this.vworld3d?.tileset?.show&&this.sceneAtmosphere?.active,this.vworld3dFocus,this.sceneAtmosphere?.parameters,this.vertiportLayer);
+    }
+    // Facility GLBs consume one registration slot per main map frame, never
+    // during the cockpit lens's extra scene.render call.
+    this.vertiportLayer?.tickFacilityDetail?.(now,this.facilityFrame=(this.facilityFrame??0)+1);
+    const deck=this.vertiportLayer?.pilotDetail;
+    if(deck?.ready?.size){
+      const active=this.items.get(this.selected),flight=this.flightLayer;
+      if(active?.entity.kind==='uam'&&active.modelAttached!==false)
+        deck.contact(active.model,this.entityScene.sizeOf(active.assetId,true));
+      else if(flight?.model){
+        const asset=flight.assets?.(flight.plan?.aircraft?.asset_id);
+        deck.contact(flight.model,asset?.flight_visual?.size_m??asset?.size_m);
+      }else deck.contact(null);
+    }
+    updatePilotHands(this);
+    updateAirframeLights(this,exterior&&exterior===airframe?.model?airframe:this.flightLayer,now);
     // Terrain detail: the adaptive level, or the approach's coarser middle.
+    const photoView=this.vworldImagery?.layers[0]?.show&&!this.spaceScene?.active&&!this.is2D();
+    if(!this.spaceScene?.active)this.vworldImagery?.updateOverview?.(v.camera.positionCartographic?.height,now);
+    const surfaceView=photoView&&!this.cockpit?.active;
+    const flying=Boolean(this.approach||this.approaching||v.camera._currentFlight);
+    const nationalMap=surfaceView&&!flying;
+    const arrivalCamera=flying&&v.scene.preloadFlightCullingVolume&&v.scene.preloadFlightCamera;
+    const cabinPhoto=now<this.cabinPhotoUntil&&this.vworldImagery?.layers[0]?.show&&!this.spaceScene?.active&&!this.is2D()&&
+      (this.cockpit?.active||this.cockpit?.pendingEntry);
+    const cabinCamera=cabinPhoto&&this.cabinPreload&&this.cabinPreload===v.scene.preloadFlightCullingVolume&&v.scene.preloadFlightCamera;
+    this.vworldImagery?.prepareForeground?.(cabinCamera||(photoView?(arrivalCamera||v.camera):null),now,Boolean(cabinPhoto||surfaceView&&(moving||flying)));
+    const navigation=nationalMap?this.detail.navigationWeight(moving,now):0;
     if(v.scene.globe && this.detail){
       if(now-(this.lastDetail ?? 0)>=200){this.lastDetail=now;this.detail.observe(this.pendingTiles ?? 0,this.viewHeight(),now);}
       // Not in the cockpit: a pilot turns all the time, and coarsening the
       // ground for each turn meant re-refining it after each turn -- a burst
       // of tile loads and a visible drop in detail, for every look around.
-      v.scene.globe.maximumScreenSpaceError=Math.max(this.detail.value,this.approachDetail ?? 0,moving&&!this.cockpit?.active?(scale<1?6:4):0);
+      // Keep the foreground sharper on the national imagery. Distance fog below
+      // relaxes the horizon separately, without adding visible haze.
+      const motionFloor=nationalMap?this.detail.base+navigation*((scale<1?4.5:3.5)-this.detail.base):
+        moving&&!this.cockpit?.active?(scale<1?6:4):0;
+      // Spend less on the ground, without changing the operator's terrain
+      // setting or reducing any path/aircraft pixels in the shared viewer.
+      // A finger on a phone's map, or the view still settling after one: the ground waits for the hand to lift
+      // before it refines (performance_profile.js HANDHELD_FRAME.handError).
+      const handFloor=this.handheld&&(this.touchHand?.count>0||moving&&this.fingers)?HANDHELD_FRAME.handError:0;
+      v.scene.globe.maximumScreenSpaceError=Math.max(this.detail.value,this.approachDetail ?? 0,motionFloor,handFloor,efficient?4:0);
+      // When many new descendants compete, show their coarser parent first.
+      v.scene.globe.loadingDescendantLimit=navigation>0||handFloor?8:20;
     }
     if(this.entityScene.needsLod || this.entityScene.lodScan || now-this.lastLod>=(moving?250:200)){
       this.entityScene.retirePreparation?.(now);
       if(!this.entityScene.lodScan)this.lastLod=now;
-      this.entityScene.updateLod(this.selected,now,{incremental:true,moving:modelsMoving,tracking:Boolean(this.tracking || this.approaching)});
+      this.entityScene.updateLod(this.selected,shown,{incremental:true,moving:modelsMoving,tracking:Boolean(this.tracking || this.approaching)});
     }
     // A predicted path is overtaken while it is watched, so it follows the
     // aircraft every frame; asking the server for a new one stays on its own
@@ -1260,14 +2620,15 @@ export class LiveGlobe {
     // The prediction layer owns its 200 ms / single-in-flight limiter. Do not
     // quantize it again through the unrelated terrain/imagery surface timer.
     void this.trajectory.update(now);
-    // Somebody walking to an aircraft is the same kind of thing: they move
-    // every frame, and asking the server who is walking stays on its own slower
-    // schedule inside the layer. Five updates a second is a walk in stop
-    // motion, and on a deck the camera is close to that is all anyone sees.
-    if(this.scenarioPassengers?.update())v.scene.requestRender();
     const passengers=this.scenarioPassengers;
+    // In the cockpit or tracking a vehicle the nearby ground operation is the
+    // subject of the view. In a fast fleet overview sample it on wall time.
+    const passengerMs=focusDetail?0:animation.passengerMs;
+    const passengersDue=now-(this.lastPassengerFrame??-Infinity)>=passengerMs;
     this.entityScene.updateManualGround(passengers?.shown!==false);
-    if(passengers?.shown){
+    if(passengers?.shown && passengersDue){
+      this.lastPassengerFrame=now;
+      if(passengers.update())v.scene.requestRender();
       const carry=passengers.carriedSeconds();
       // The indexes are rebuilt when the layer has new answers, not every
       // frame: between fetches the same walks and cabins index the same way.
@@ -1283,15 +2644,19 @@ export class LiveGlobe {
         // Seats and doors are nodes of a loaded model. An aircraft drawn as a
         // point has nothing to show them on, and both calls below would
         // return at once, so its cabin state is not worked out at all.
-        if(!item.model?.ready)continue;
+        if(!item.model?.ready || (item.model.show===false && !item.selected && this.cockpit?.model!==item.model))continue;
         const key=item.passengerKey??=id.replace(/^(scenario|physical):/,'');
         const profile=this.entityScene.assets.get(item.assetId)?.cockpit;
-        const state=cabinAt(cabins.get(key),carry===null?null:walks.get(key),carry??0);
+        const walk=carry===null?null:walks.get(key);
+        const state=cabinAt(cabins.get(key),walk && {...walk,elapsed_s:passengers.walkElapsed(walk,carry)});
         const ownSeat=this.cockpit?.active&&this.cockpit.model===item.model?profile?.viewpoints?.find(p=>p.id===this.cockpit.camera.viewpoint)?.occupant_node:null;
-        showCabin(this.C,item.model,profile,state.seats,{ownSeat,preview:this.cockpit?.active&&this.cockpit.model===item.model&&this.cockpit.panel.occupantsShown});
+        showCabin(this.C,item.model,profile,state.seats,{ownSeat,seconds:carry===null?null:passengers.walkTime+carry,
+          pilotAboard:state.pilotAboard??(Boolean(walk)||item.entity?.source!=='scenario'||item.entity.flight_phase!=='parked'),
+          doorOpen:state.open,preview:this.cockpit?.active&&this.cockpit.model===item.model&&this.cockpit.panel.occupantsShown});
         showDoors(this.C,item.model,profile,state);
       }
     }
+    this.entityScene.updateChargingCables?.(now,passengers?.chargingCrew,passengers?.handlingCable && passengersDue);
     if(this.flightTrack?.update())v.scene.requestRender();
     if(now-this.lastSurface<200)return;this.lastSurface=now;
     const height=this.viewHeight();
@@ -1309,15 +2674,21 @@ export class LiveGlobe {
       range:this.range(),following:Boolean(this.tracking||this.approaching||this.flightAnchor),
       fog:this.performanceOptions?.fog??1,maximum:buildingRange(this.buildingAppearance.distance,height)},now);
     if(v.scene.fog){
-      v.scene.fog.density=environment.density;v.scene.fog.visualDensityScalar=environment.visualDensity;
-      v.scene.fog.screenSpaceErrorFactor=environment.fogError;
+      // While the air is drawn by the atmosphere pass, the engine's fog only decides what
+      // is worth loading under it.
+      const air=this.sceneAtmosphere?.fog(environment,height)??environment;
+      v.scene.fog.density=air.density;v.scene.fog.visualDensityScalar=air.visualDensity;
+      v.scene.fog.screenSpaceErrorFactor=air.fogError+navigation*12;
     }
     const buildingView=this.buildingsEnabled&&buildingHeight<BUILDING_FAR_HEIGHT?this.buildingViewCache?.read(v,{...this.buildingAppearance,height,environment},now):null;
     this.hybridBuildings?.update({view:buildingView,distance:this.performanceOptions?.hybridDistance??1500});
+    this.liftVWorldBuildings(buildingView);
     const focusedModel=this.items.get(this.selected);
     const focusPending=now<(this.focusPriorityUntil??0)&&Boolean(focusedModel?.loading||focusedModel?.model?.ready===false);
     this.vworldBuildings?.update(buildingHeight,view,now,buildingView,{moving,focusPending});
-    this.vworld3d?.setSurfaceReady(surfaceReady);
+    // null is the opening interval before the first provider (including fallback)
+    // attaches. World Terrain starts with undefined and is already usable.
+    this.vworld3d?.setSurfaceReady(surfaceReady&&this.attachedTerrain!==null);
     this.vworld3d?.update(buildingHeight,now);
     // A tileset appears long after the vertiports do, so the ground they cover
     // is applied again whenever one turns up.
@@ -1325,11 +2696,12 @@ export class LiveGlobe {
     // Median ignores isolated shader-compilation/browser-occlusion pauses;
     // sustained GPU load still relaxes the near-field detail gradually.
     const frameMs=this.timing.summary().p50Ms;
-    const targetFps=this.performanceOptions?.targetFps??60;
+    const targetFps=FRAME_RATE;
     // The same for the city: its detail is held through a cockpit's turns.
     const turning=moving&&!this.cockpit?.active;
-    if(this.buildings.tileset?.show)this.osmBuildingFocus?.update(v.camera,{height,frameMs,now,view:buildingView,moving:turning,targetFps});
-    if(this.vworld3d?.tileset?.show)this.vworld3dFocus?.update(v.camera,{height,frameMs,now,view:buildingView,moving:turning,targetFps});
+    if(this.buildings.tileset?.show)this.osmBuildingFocus?.update(v.camera,{height,frameMs,now,view:buildingView,moving:turning,targetFps,efficient});
+    if(this.vworld3d?.tileset?.show)this.vworld3dFocus?.update(v.camera,{height,frameMs,now,view:buildingView,moving:turning,targetFps,efficient,
+      direct:this.sceneAtmosphere?.parameters?.light.direct??1});
     this.onView(view);
   }
   // The visible ground rectangle in degrees, or null when the camera is not
@@ -1342,16 +2714,62 @@ export class LiveGlobe {
     const degrees=C.Math.toDegrees;
     const window={lamin:degrees(rectangle.south),lamax:degrees(rectangle.north),
       lomin:degrees(rectangle.west),lomax:degrees(rectangle.east)};
-    // A rectangle that crosses the antimeridian arrives with west > east.
+    // A rectangle that crosses the antimeridian arrives with west > east. It is
+    // reported as the whole band of longitude between its latitudes: wider than
+    // what is seen, never narrower. Reporting nothing left the server on an
+    // older, smaller view, and a Pacific-centred Earth then drew only the sky
+    // over wherever the camera had been before.
+    if(Object.values(window).every(Number.isFinite) && window.lomin>window.lomax){window.lomin=-180;window.lomax=180;}
     return Object.values(window).every(Number.isFinite) && window.lamin<window.lamax && window.lomin<window.lomax?window:null;
   }
+  // Everything that moves the camera this frame has done so: what is drawn follows it gradually. Whoever else owns
+  // the camera is left alone - a scripted arrival or approach, a flight to somewhere, the cockpit, the flat map.
+  glideCamera(now) {
+    const glide=this.cameraGlide;
+    if(!glide)return false;
+    const rangeMotion=this.motion?.active===true,steering=this.cameraSteered===true||rangeMotion;
+    this.cameraSteered=false;
+    const C=this.C,v=this.viewer,camera=v.camera;
+    // The free monitoring map is drawn exactly where a mouse puts it; under a finger it glides, with the settings
+    // a mouse's drag has on the other maps.
+    const fingers=this.fingers===true;
+    const enabled=(!this.freeWatchMap()||fingers)&&!this.cockpit?.active&&!this.exteriorPullback&&!this.is2D()&&!this.approach&&!this.approaching&&!this.entryActive&&!this.transitioning&&!camera._currentFlight;
+    if(!enabled){this.orbitEasing=false;glide.reset();return false;}
+    const anchored=!C.Matrix4.equals(camera.transform,C.Matrix4.IDENTITY);
+    let size=1;
+    if(!anchored){
+      // How far away the ground in view is: the height, along the way the camera looks.
+      const p=camera.positionCartographic,height=Math.max(20,p.height-(p.height<30000?v.scene.globe.getHeight(p)??0:0));
+      size=height/Math.max(.15,Math.sin(Math.abs(camera.pitch)));
+    }
+    // Use the cached physical viewport, even while the rendering buffer is reduced for motion. At the corner
+    // of a perspective view a radian covers more pixels than at its centre.
+    const profile=this.displayResolution?.profile;
+    const width=profile?profile.width*profile.dpr:v.canvas?.width;
+    const height=profile?profile.height*profile.dpr:v.canvas?.height;
+    const focal=Math.max(width,height)/(2*Math.tan(camera.frustum?.fov/2));
+    const pixelsPerRadian=focal+(width*width+height*height)/(4*focal);
+    // A finger's turn is still the hand's while what it asked for is being shown after it has lifted (orbitEasing).
+    const handOrbit=anchored && (this.cameraDrag?.moved===true||this.orbitEasing===true) && Boolean(this.tracking||this.flightAnchor);
+    const gliding=glide.apply(camera,{anchored,size,steering,rangeMotion,handOrbit,touch:fingers,pixelsPerRadian,now});
+    if(gliding)v.scene.requestRender?.();else this.orbitEasing=false;
+    return gliding;
+  }
+  // Whether the view follows the camera gradually (the default) or is drawn exactly where the input puts it.
+  setCameraGlide(on) {
+    if(!this.cameraGlide)return false;
+    this.cameraGlide.on=on!==false;
+    if(!this.cameraGlide.on)this.cameraGlide.reset();
+    return this.cameraGlide.on;
+  }
   keyboardAvailable() {
-    return !this.cockpit?.active && !this.selected && !this.detailId && !this.tracking && !this.approaching && !this.flightAnchor &&
+    return !this.cockpit?.active && !this.selected && !this.detailId && !this.tracking && !this.carrierTarget && !this.approaching && !this.flightAnchor &&
       !this.entryActive && !this.transitioning && !this.groundPick && !this.routeEditor && !this.vertiportEditor && !this.demandEditor && !this.scrap && !this.recorder &&
       !this.is2D() && this.destinationPreparation?.active?.arrivedAt!==null &&
       this.viewer.scene.screenSpaceCameraController.enableInputs!==false;
   }
   moveKeyboard({forward,right,up,yaw}) {
+    this.cameraSteered=true;
     const C=this.C,c=this.viewer.camera,heading=c.heading;
     this.motion.cancel();c.cancelFlight();c.lookAtTransform(C.Matrix4.IDENTITY);
     const local=this.keyboardLocal ??= new C.Cartesian3(),world=this.keyboardVector ??= new C.Cartesian3();
@@ -1368,7 +2786,7 @@ export class LiveGlobe {
   }
   keepAboveGround() {
     // The map has no relief to collide with; an approach sets the pose itself.
-    if(this.is2D() || this.approach)return;
+    if(this.is2D() || this.approach || this.carrierTarget?.arriving)return;
     const v=this.viewer,c=v.camera,p=c.positionCartographic;
     if(p.height>30000)return;
     const height=clearanceHeight(p.height,v.scene.globe.getHeight(p));
@@ -1380,11 +2798,13 @@ export class LiveGlobe {
     // and the two would fight each other into a shake — which is exactly what
     // happens on the way in, when the camera comes low enough to be clamped.
     const centred=this.tracking?this.items.get(this.selected):null;
-    const anchor=centred?(this.trackingAnchor??centred.position):this.flightAnchor;
+    const anchor=this.carrierTarget?.aim??(centred?(this.trackingAnchor??centred.position):this.flightAnchor);
     if(anchor){
       const offset=this.C.Cartesian3.clone(c.position,this.scratch);
       offset.z+=height-p.height;
-      this.motion.cancel();c.lookAt(anchor,offset);
+      // The chase view's frame stands above the aircraft (chase_follow.js): rise inside that same frame.
+      this.motion.cancel();
+      if(this.followLift())c.lookAtTransform(c.transform,offset);else c.lookAt(anchor,offset);
       return;
     }
     const destination=this.C.Cartesian3.fromRadians(p.longitude,p.latitude,height);
@@ -1392,15 +2812,18 @@ export class LiveGlobe {
     this.motion.cancel();this.stopTracking();c.setView({destination,orientation});
   }
   showVertiports(records) {
-    this.portsReady=this.vertiportLayer.show(records);
+    const placement=this.portsReady=this.vertiportLayer.show(records);
     // The list comes round again on every revision poll and after every save.
     // The route network stands on the decks, so it is resampled and redrawn
     // only when a deck was actually placed, changed or taken away; an
     // unchanged list is a comparison and nothing more.
     const changed=this.vertiportLayer.showChanged!==0;
-    return this.portsReady
-      .then(()=>{this.clearGroundUnderVertiports(records);return changed?this.routeLayer.refresh():undefined;})
-      .then(()=>this.viewer.scene.requestRender());
+    return placement.then(()=>{
+      if(this.portsReady!==placement||this.viewer.isDestroyed?.())return;
+      if(changed&&this.watchActive)this.setWatchCrew(true);
+      this.clearGroundUnderVertiports(records);
+      return changed?this.routeLayer.refresh():undefined;
+    }).then(()=>{if(!this.viewer.isDestroyed?.())this.viewer.scene.requestRender();});
   }
   // A vertiport built on top of an existing building leaves that building
   // standing through the deck and out around it, which reads as two buildings
@@ -1425,11 +2848,44 @@ export class LiveGlobe {
     this.clearedGround = cleared;
     this.clearedGroundSignature = signature;
     this.vworldBuildings?.setCleared?.(cleared, overlapsFootprint);
-    this.clipTilesets(footprintsOf(layouts));
+    if (moved || !this.clippedGround) {
+      this.clipTilesets(footprintsOf(layouts));
+      this.clipHostBuildings(layouts, signature);
+    }
     // A deck that moved changed which buildings are under which route. Every
     // report measured against the old city is now an answer to a question
     // nobody asked, so it goes rather than lingering as a stale warning.
     if (moved) {this.routeLayer?.clearConflicts?.(); this.onClearedGround?.();}
+  }
+  // A streamed photo mesh has no buildings to drop, only surface to cut: cut to
+  // the decks alone, a building larger than its deck is left standing round it
+  // (the stadium at Jamsil, as a horseshoe of stands). So the footprints of the
+  // buildings each deck stands in are fetched and the mesh is cut to those as
+  // well -- the same buildings the extruded city drops whole. They arrive a
+  // moment after the decks, and a cell that cannot be fetched is asked again.
+  //
+  // A footprint is not always the whole building (the arena at Jamsil is
+  // registered smaller than it stands), so a deck that has taken a building's place is also
+  // cleared a little further out: `reaches`, as far as the nearest building
+  // left standing allows (deck_host_buildings.js).
+  clipHostBuildings(layouts, signature, attempt = 0) {
+    if (!this.C.ClippingPolygonCollection) return;
+    // One deck at a time, so its own outline, the outline it is cut to and the
+    // answer about it stay in step whatever a layout without a shape does.
+    const sites = layouts.map(layout => ({layout, deck: footprintsOf([layout], 0)[0], clip: footprintsOf([layout])[0]})).filter(site => site.deck && site.clip);
+    if (!sites.length) return;
+    this.hostBuildings ??= new HostBuildings({overlaps: overlapsFootprint, inside: insideFootprint});
+    void this.hostBuildings.under(sites.map(site => site.deck), sites.map(site => site.clip)).then(({hosts, reaches, failed}) => {
+      if (this.clearedGroundSignature !== signature || this.viewer.isDestroyed?.()) return;
+      this.hostOutlines = hosts; this.hostReaches = reaches;
+      if (hosts.length || reaches.some(reach => reach > 0)) {
+        const decks = sites.map((site, index) => (reaches[index] > 0 ? footprintsOf([site.layout], 3 + reaches[index])[0] : site.clip));
+        this.clipTilesets([...decks, ...hosts]); this.viewer.scene.requestRender();
+      }
+      if (failed.length && attempt < HOST_RETRIES) {
+        setTimeout(() => {if (this.clearedGroundSignature === signature && !this.viewer.isDestroyed?.()) this.clipHostBuildings(layouts, signature, attempt + 1);}, HOST_RETRY_MS);
+      }
+    }).catch(() => {});
   }
   clipTilesets(rings) {
     const C = this.C;
@@ -1441,32 +2897,44 @@ export class LiveGlobe {
       if (!tileset || !('clippingPolygons' in tileset)) continue;
       // A tileset that already carries these outlines is left alone: rebuilding
       // the collection every surface pass would drop its tiles each time.
-      if (tileset.aerodtClippedRings === rings.length) continue;
-      tileset.aerodtClippedRings = rings.length;
+      if (tileset.aerodtClippedRings === rings) continue;
+      tileset.aerodtClippedRings = rings;
       if (!rings.length) {tileset.clippingPolygons = undefined; continue;}
-      tileset.clippingPolygons = new C.ClippingPolygonCollection({
-        // Inside a deck's outline the tileset is cut away; everywhere else it
-        // is untouched.
-        polygons: rings.map(ring => new C.ClippingPolygon({
-          positions: ring.map(point => C.Cartesian3.fromDegrees(point.longitude, point.latitude))})),
-      });
+      // Kept on every tile, also where no outline is (clipping_memo.js): the
+      // first tile near a deck otherwise links a program of its own in flight
+      // and the GPU stalls 120-160 ms (measured with the wider preset).
+      // Inside an outline the tileset is cut away; everywhere else it is
+      // untouched. The engine is handed more than the outlines: left to group
+      // them itself it cut at few of them (clip_regions.js).
+      const {polygons, regions} = clipPolygons(C, rings);
+      tileset.clippingPolygons = Object.assign(new C.ClippingPolygonCollection({polygons, quality: CLIP_QUALITY}), {aerodtAlwaysClip: true});
+      tileset.aerodtClipRegions = regions;
     }
   }
   // A network arriving before the camera has ever moved still needs its scale.
-  async showRoutes(network,segments) {
+  prepareRouteHeights(network) {
+    return {network,provider:this.viewer.terrainProvider,heights:this.routeLayer.measureHeights(network)};
+  }
+  async showRoutes(network,segments,survey) {
     // Initial route data can arrive while decks are still resolving. Drawing
     // it twice (before and after deck heights) restarts the whole reveal.
     const request=this.routeRequest=(this.routeRequest??0)+1;
     await this.portsReady;
     if(request!==this.routeRequest || this.viewer.isDestroyed?.())return;
-    await this.routeLayer.show(network,segments);
+    const heights=survey&&survey.network===network?await survey.heights:undefined;
+    if(request!==this.routeRequest || this.viewer.isDestroyed?.())return;
+    await this.routeLayer.show(network,segments,{heights:survey?.provider===this.viewer.terrainProvider?heights:undefined});
     this.updateGroundScale();this.viewer.scene.requestRender();
   }
   // Airspace: the zones to draw, and whether they are drawn at all.
   showAirspace(collection) {const count=this.airspaceLayer.show(collection);this.updateGroundScale();this.viewer.scene.requestRender();return count;}
   setAirspaceEnabled(enabled) {if(this.airspaceLayer.setEnabled(enabled)){this.clearHover();this.updateGroundScale();this.viewer.scene.requestRender();}}
   // A flight plan on the map, and the aircraft moved to one second of it.
-  showFlightPlan(plan) {if(this.cockpit?.single)this.cockpit.exit();const count=this.flightLayer.show(plan);this.viewer.scene.requestRender();return count;}
+  showFlightPlan(plan) {
+    if(this.cockpit?.single)this.cockpit.exit();
+    if(this.exteriorPullback&&this.flightAnchor)this.releaseFlight();
+    const count=this.flightLayer.show(plan);this.viewer.scene.requestRender();return count;
+  }
   // The top of a placed vertiport's deck, so a flight plan's heights can be
   // resolved against the same platform the route's FATO endpoints stand on.
   deckTopOf(id) {return this.vertiportLayer.deckTop(id);}
@@ -1495,12 +2963,14 @@ export class LiveGlobe {
   flyToFlightSmoothly(sample,{seconds}={}) {
     if(!sample?.position)return Promise.resolve(false);
     const C=this.C,at=sample.position,camera=this.viewer.camera;
-    const target=C.Cartesian3.fromDegrees(at.longitude,at.latitude,at.altitude_m);
+    const target=singleFlightTarget(C,this.flightLayer,at);
     const distance=C.Cartesian3.distance(camera.positionWC,target);
     // Near enough already: a glide would be a pause with nothing to watch.
-    if(!(distance>FLIGHT_VIEW_RANGE_M*2))return Promise.resolve(false);
+    const range=flightViewRange(this.flightLayer);
+    if(!(distance>range*2))return Promise.resolve(false);
+    this.exteriorPullback=null;
     if(this.cockpit?.active)this.cockpit.exit();
-    this.cameraSpring?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
+    this.cameraSpring?.reset();this.chase?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
     this.destinationPreparation?.cancel();
     this.motion.cancel();camera.cancelFlight();
     // Measured against the old path from 14 km out: that one was inside 400 m in
@@ -1512,24 +2982,25 @@ export class LiveGlobe {
       camera.flyToBoundingSphere(new C.BoundingSphere(target,1),{
         duration:travel,
         offset:new C.HeadingPitchRange(C.Math.toRadians(sample.heading_deg||0),
-          C.Math.toRadians(-28),FLIGHT_VIEW_RANGE_M),
+          C.Math.toRadians(-28),range),
         easingFunction:C.EasingFunction?.QUADRATIC_IN_OUT,
         complete:()=>resolve(true),cancel:()=>resolve(false)});
     });
   }
   flyToFlight(sample) {
+    this.exteriorPullback=null;
     if(this.cockpit?.active)this.cockpit.exit();
-    this.cameraSpring?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
+    this.cameraSpring?.reset();this.chase?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
     this.destinationPreparation?.cancel();
     if(!sample?.position)return;
     const C=this.C,at=sample.position,camera=this.viewer.camera;
-    const target=C.Cartesian3.fromDegrees(at.longitude,at.latitude,at.altitude_m);
-    const from=Math.max(FLIGHT_VIEW_RANGE_M,C.Cartesian3.distance(camera.positionWC,target));
+    const target=singleFlightTarget(C,this.flightLayer,at);
+    const {range,heading,pitch}=initialFlightView(this.flightLayer,sample,this.operationsView);
+    const from=Math.max(range,C.Cartesian3.distance(camera.positionWC,target));
     this.motion.cancel();camera.cancelFlight();
-    camera.lookAt(target,offsetFromHeadingPitchRange(C.Math.toRadians(sample.heading_deg||0),
-      C.Math.toRadians(-28),from,this.scratch));
+    camera.lookAt(target,offsetFromHeadingPitchRange(heading,pitch,from,this.scratch));
     this.flightAnchor=C.Cartesian3.clone(target,this.flightAnchor ?? new C.Cartesian3());
-    if(from>FLIGHT_VIEW_RANGE_M+1)this.motion.moveTo(from,FLIGHT_VIEW_RANGE_M);
+    if(from>range+1)this.motion.moveTo(from,range);
     this.viewer.scene.requestRender();
   }
   // The camera rides with it on an arm the operator owns, the same way it rides
@@ -1540,25 +3011,28 @@ export class LiveGlobe {
   // one of those on the next frame — the view could not be turned at all — and
   // would swing the whole world with the airframe's own yaw, which a flown
   // aircraft never holds perfectly still.
-  followFlight(sample,{reset=false,now=performance.now()}={}) {
+  //
+  // A sample handed over between frames is taken at the last frame's time: the arm moves only with the frames
+  // (frame_clock.js), and a time ahead of the next frame's would read as a jump and snap it.
+  followFlight(sample,{reset=false,now=this.frameClock?.time>-Infinity?this.frameClock.time:performance.now()}={}) {
     if(this.cockpit?.active){this.followedFlightSample=sample;return;}
     if(!sample?.position)return;
-    if(reset)this.cameraSpring?.reset();
+    if(reset){this.cameraSpring?.reset();this.chase?.reset();}
     this.followedFlightSample=sample;
     const C=this.C,at=sample.position,camera=this.viewer.camera;
-    const target=C.Cartesian3.fromDegrees(at.longitude,at.latitude,at.altitude_m);
+    const target=singleFlightTarget(C,this.flightLayer,at);
     // `camera.position` is only an offset while the camera is inside a frame.
     // With no frame set — before the first follow, or straight after a flight
     // to the aircraft — it is a position on the globe, and reusing it as an
     // offset would throw the camera halfway across the world.
     const riding=this.flightAnchor && !C.Matrix4.equals(camera.transform,C.Matrix4.IDENTITY);
+    const initial=riding?null:initialFlightView(this.flightLayer,sample,this.operationsView);
     const offset=riding
-      ?C.Cartesian3.clone(camera.position,this.scratch)   // where the operator is standing
-      :offsetFromHeadingPitchRange(C.Math.toRadians(sample.heading_deg||0),
-        C.Math.toRadians(-28),FLIGHT_VIEW_RANGE_M,this.scratch);
+      ?C.Cartesian3.clone(camera.position,this.scratch)
+      :offsetFromHeadingPitchRange(initial.heading,initial.pitch,initial.range,this.scratch);
     const anchor=this.springTarget(target,'single-flight',now,C.Cartesian3.magnitude(offset),sample.time_s);
     this.flightAnchor=C.Cartesian3.clone(anchor,this.flightAnchor ?? new C.Cartesian3());
-    camera.lookAt(anchor,offset);
+    camera.lookAt(this.chaseAim(anchor,offset,sample.heading_deg,now,'single-flight',Boolean(this.exteriorPullback)),offset);
     this.viewer.scene.requestRender();
   }
   // A hand controller's head switch moves the view, not the aircraft. Inside
@@ -1570,6 +3044,7 @@ export class LiveGlobe {
     const step=Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:1/60));
     if(this.cockpit?.active){this.cockpit.look(dx*step*520,dy*step*520);this.viewer?.scene?.requestRender?.();return true;}
     const camera=this.viewer?.camera,C=this.C;
+    this.cancelExteriorPullback();this.chase?.handTaken();
     if(!camera||(!this.flightAnchor&&!this.tracking))return false;
     // Only orbits while the camera sits in a frame around something. Free of
     // one, `camera.position` is a place on the globe and rotating about it
@@ -1642,6 +3117,7 @@ export class LiveGlobe {
   // which is the very thing being undone here.
   resetLook() {
     if(this.cockpit?.active){this.cockpit.resetLook();this.viewer?.scene?.requestRender?.();return true;}
+    this.cancelExteriorPullback();
     const sample=this.followedFlightSample;
     if(!sample)return false;
     this.viewer?.camera?.lookAtTransform?.(this.C.Matrix4.IDENTITY);
@@ -1649,8 +3125,9 @@ export class LiveGlobe {
     return true;
   }
   releaseFlight() {
+    this.exteriorPullback=null;
     if(this.cockpit?.single)this.cockpit.exit();
-    this.cameraSpring?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
+    this.cameraSpring?.reset();this.chase?.reset();this.trackingAnchor=null;this.springStateTime=undefined;this.followedFlightSample=null;
     this.flightAnchor=null;
     this.viewer.camera.lookAtTransform(this.C.Matrix4.IDENTITY);
     this.viewer.scene.requestRender();
@@ -1697,7 +3174,7 @@ export class LiveGlobe {
   screenOf({longitude,latitude,height}) {
     const C=this.C,v=this.viewer,world=C.Cartesian3.fromDegrees(longitude,latitude,height);
     const screen=C.SceneTransforms.worldToWindowCoordinates?.(v.scene,world) ?? C.SceneTransforms.wgs84ToWindowCoordinates?.(v.scene,world);
-    return screen && Number.isFinite(screen.x) && Number.isFinite(screen.y)?{x:screen.x,y:screen.y}:null;
+    return screen && Number.isFinite(screen.x) && Number.isFinite(screen.y)?clientPoint(v.canvas,screen):null;
   }
   // Explicit operator action: select one saved facility nearest the viewport centre.
   // Projection alone can include the far side of the globe, so test occlusion too.
@@ -1719,6 +3196,8 @@ export class LiveGlobe {
   // ground under the cursor) instead of selecting aircraft; null hands them back.
   setRouteEditor(editor) {
     this.routeEditor=editor ?? null;
+    this.routeLayer?.setPhaseCodes?.(Boolean(this.routeEditor));
+    if(!this.routeEditor&&!this.vertiportEditor)this.clearHover();
     this.viewer.canvas.style.cursor=this.routeEditor?.crosshair?'crosshair':'';
   }
   // While a vertiport editor is set, a click or right click on a saved
@@ -1726,6 +3205,7 @@ export class LiveGlobe {
   // map back and clears the hover.
   setVertiportEditor(editor) {
     this.vertiportEditor=editor ?? null;
+    if(!this.routeEditor&&!this.vertiportEditor)this.clearHover();
     if(!this.vertiportEditor && this.vertiportLayer.setHovered(null))this.viewer.scene.requestRender();
   }
   // A waypoint on the move: the layer draws it faint where it stands and a
@@ -1739,8 +3219,6 @@ export class LiveGlobe {
       {duration:1.4,offset:new C.HeadingPitchRange(this.viewer.camera.heading,-0.75,range)});
   }
   previewVertiport(layout,name) {return this.vertiportLayer.preview(layout,name).then(()=>this.viewer.scene.requestRender());}
-  // `settings` is {enabled, source, opacity}; only what is given changes.
-  setCloudSettings(settings) {this.clouds.apply(settings);}
   // Whether the selected aircraft is drawn with the path the twin's estimator
   // expects next. Turning it on asks for the current selection at once;
   // turning it off takes the drawn one away.
@@ -1789,8 +3267,6 @@ export class LiveGlobe {
       epoch:samples.epoch,continuity_id:item?.entity?.continuity_id ?? 0,
       phase:item?.entity?.flight_phase,clockRate:physical?.rate ?? samples.clockRate,physicalPlayback:physical};
   }
-  setCloudsEnabled(enabled) {this.clouds.apply({enabled:Boolean(enabled)});}
-  refreshClouds() {this.clouds.refresh();}
   setVertiportsVisible(visible) {this.setUamDisplay({all:Boolean(visible)});}
   setUamDisplay(patch) {
     const s=this.uamDisplay={all:true,ports:true,routes:true,labels:true,portLabels:true,routeLabels:true,status:true,aircraft:true,paths:true,passengers:true,lights:true,...this.uamDisplay,...patch};
@@ -1812,14 +3288,69 @@ export class LiveGlobe {
   }
   // The vertiport being edited stays on the map, drawn faint, so the preview of
   // what it is becoming is the only solid one.
-  dimVertiport(id) {this.vertiportLayer.setDimmed(id ? [id] : []);this.viewer.scene.requestRender();}
+  dimVertiport(id) {this.vertiportLayer.setSelected(id);this.vertiportLayer.setDimmed(id ? [id] : []);this.viewer.scene.requestRender();}
   // Terrain heights from the most detailed tiles; the ellipsoid when terrain is off or unavailable.
-  async groundHeights(points,{strict=false}={}) {
+  // `failed` is what a sample that could not be measured comes back as: the
+  // ellipsoid for a caller that has to have a number, null for one that can
+  // tell "not measured" from "at sea level" and do better than guess zero.
+  async groundHeights(points,{strict=false,failed=strict?null:0,signal}={}) {
+    signal?.throwIfAborted();
     const C=this.C,provider=this.viewer.terrainProvider;
     // No terrain yet is unknown ground (null: never cached); terrain switched off is the ellipsoid.
     if(!provider || !provider.availability || typeof C.sampleTerrainMostDetailed!=='function')return strict?null:(this.terrainFlat || !this.terrain)?points.map(()=>0):null;
-    const samples=await C.sampleTerrainMostDetailed(provider,points.map(p=>C.Cartographic.fromDegrees(p.longitude,p.latitude)));
-    return samples.map(sample=>Number.isFinite(sample?.height)?sample.height:(strict?null:0));
+    // The environment and the route editor may ask for the same hundreds of
+    // endpoints at startup. Share only pending raw samples, never the fallback
+    // values or results from a previous terrain provider or completed read.
+    if(!points.length)return [];
+    this.pendingGround??=new WeakMap();
+    let reads=this.pendingGround.get(provider);
+    if(!reads){reads=new Map();this.pendingGround.set(provider,reads);}
+    const group={keys:[],users:0}, positions=[], groups=new Set();
+    const release=batch=>{
+      for(const key of batch.keys)if(reads.get(key)?.batch===batch)reads.delete(key);
+    };
+    // Keep the caller's order and multiplicity. No coordinate quantisation:
+    // a neighbouring point can be on a different side of a deck.
+    let slots;
+    try {
+      slots=points.map(({longitude,latitude})=>{
+        const key=longitude+','+latitude;
+        let slot=reads.get(key);
+        if(!slot){
+          slot={batch:group,index:positions.length};
+          positions.push(C.Cartographic.fromDegrees(longitude,latitude));
+          group.keys.push(key);reads.set(key,slot);
+        }
+        groups.add(slot.batch);
+        return slot;
+      });
+      if(positions.length){
+        group.done=Promise.resolve(provider.samplePointHeights?provider.samplePointHeights(positions):
+          C.sampleTerrainMostDetailed(provider.pointSampler??provider,positions))
+          .then(samples=>{group.samples=samples;}).finally(()=>release(group));
+      }
+    }catch(error){release(group);throw error;}
+    for(const batch of groups)batch.users++;
+    let cancel;
+    try {
+      const complete=Promise.all(Array.from(groups,batch=>batch.done));
+      if(signal){
+        const abort=new Promise((_,reject)=>{
+          cancel=()=>reject(signal.reason);
+          if(signal.aborted)cancel();else signal.addEventListener('abort',cancel,{once:true});
+        });
+        await Promise.race([complete,abort]);
+      }else await complete;
+      return slots.map(({batch,index})=>{
+        const height=batch.samples[index]?.height;
+        return Number.isFinite(height)?height:failed;
+      });
+    }finally{
+      if(cancel)signal.removeEventListener('abort',cancel);
+      // Cesium owns network cancellation. Detach an orphaned read immediately
+      // so a late response cannot remove or serve a newer request.
+      for(const batch of groups)if(--batch.users===0)release(batch);
+    }
   }
   // Ground under a screen position as degrees and metres, or null off the globe.
   groundAt(screen) {
@@ -1829,12 +3360,19 @@ export class LiveGlobe {
   }
   handleClick(position) {
     if(this.cockpit?.active)return;
-    // While a scrap is armed the map is being read, not selected from: a click
-    // that landed on a vertiport takes it in or out of the selection and
-    // nothing else answers.
-    if(this.scrap){
+    if(this.orbitPress?.dragged){this.orbitPress=null;return;}
+    if(this.pickWatchOverlay?.(clientPoint(this.viewer.canvas,position)))return;
+    // Picking endpoints or a service area uses the same projected marker.
+    // A single-flight pick leaves pan and zoom available between clicks.
+    const portPick=this.flightPortPicker??this.scrap;
+    if(portPick){
+      if(this.vertiportLayer.visible===false)return;
       const hit=this.vertiportLayer.pick(pickThroughAirspace(this.viewer.scene,position));
-      if(hit)this.scrap.onToggle(hit.id);
+      if(hit){portPick.onToggle(hit.id);return;}
+      // A route or a tile at the same pixel may own the pick.
+      const {x,y}=position,r=10;
+      const [id]=this.vertiportsInRectangle({left:x-r,right:x+r,top:y-r,bottom:y+r},portPick.records(),position);
+      if(id!=null)portPick.onToggle(id);
       return;
     }
     if(this.groundPick){
@@ -1842,34 +3380,40 @@ export class LiveGlobe {
       // rather than placing it where the operator is not looking.
       if(this.groundPick.held){this.resumeGroundPick();this.groundPick?.onRelease?.();return;}
       const {resolve}=this.groundPick;this.groundPick=null;this.viewer.canvas.style.cursor='';
-      resolve(this.groundAt(position));
+      const ground=this.groundAt(position);
+      if(ground)this.cue('ui.place',{},position);
+      resolve(ground);
       return;
     }
     if(this.routeEditor){
       const hit=this.routeLayer.pick(pickThroughAirspace(this.viewer.scene,position));
-      this.routeEditor.onClick({hit,ground:hit?null:this.groundAt(position),screen:{x:position.x,y:position.y}});
+      if(hit)this.cue('ui.pick',{variant:'route'},position);
+      this.routeEditor.onClick({hit,ground:hit?null:this.groundAt(position),screen:clientPoint(this.viewer.canvas,position)});
       return;
     }
     // A demand line is a thing on the map: clicking it cuts the pair or joins
     // it again, which is the same edit the list makes.
     if(this.demandEditor){
       const pair=this.pairLayer.pick(pickThroughAirspace(this.viewer.scene,position));
-      if(pair){this.demandEditor.onPair(pair);return;}
+      if(pair){this.cue('ui.pick',{variant:'route'},position);this.demandEditor.onPair(pair);return;}
     }
     if(this.vertiportEditor){
-      const hit=this.vertiportLayer.pick(pickThroughAirspace(this.viewer.scene,position));
-      if(hit){this.vertiportEditor.onSelect({id:hit.id,screen:{x:position.x,y:position.y}});return;}
+      const hit=this.vertiportLayer.pickAt(position,pickThroughAirspace(this.viewer.scene,position));
+      if(hit){this.cue('ui.pick',{variant:'vertiport'},position);this.vertiportEditor.onSelect({id:hit.id,screen:clientPoint(this.viewer.canvas,position)});return;}
     }
     // A planned aircraft is a thing on the map like any other: clicking it
     // says which flight it is and where it is in it.
     const picked=this.pickInteraction(position);
     const flight=this.flightLayer?.pick(picked);
-    if(flight){this.onFlightPick(flight,{x:position.x,y:position.y});return;}
+    if(flight){this.cue('ui.pick',{variant:'aircraft'},position);this.onFlightPick(flight,{x:position.x,y:position.y});return;}
     const entity=this.pickEntity(position,picked??null,true);
     if(!entity&&this.onVertiportPick&&!this.routeEditor&&!this.demandEditor&&!this.vertiportEditor){
       const port=this.vertiportLayer.pick(picked);
-      if(port&&this.onVertiportPick){this.onVertiportPick(port.id);return;}
+      if(port&&this.onVertiportPick){this.cue('ui.pick',{variant:'vertiport'},position);this.onVertiportPick(port.id);return;}
     }
+    // A fresh pick is heard here and nowhere else: onSelect is also told on every live
+    // snapshot while something stays selected.
+    if(entity!==null&&entity!==undefined&&entity!==this.selected)this.cue('ui.pick',{variant:'aircraft'},position);
     this.select(entity,{focus:true});
   }
   // The right button while a placement is armed: the preview stops at the
@@ -1881,15 +3425,15 @@ export class LiveGlobe {
       const pose=this.groundAt(position);
       if(!pose)return;
       pick.held=true;pick.last=pose;
-      pick.onTools(pose,{x:position.x,y:position.y});
+      pick.onTools(pose,clientPoint(this.viewer.canvas,position));
       return;
     }
     if(pick)return;
     // Nothing is being placed: the right button opens what the operator is
     // pointing at, so a saved vertiport is edited without arming anything first.
     if(this.vertiportEditor?.onContextMenu){
-      const hit=this.vertiportLayer.pick(pickThroughAirspace(this.viewer.scene,position));
-      if(hit){this.vertiportEditor.onContextMenu({id:hit.id,screen:{x:position.x,y:position.y}});return;}
+      const hit=this.vertiportLayer.pickAt(position,pickThroughAirspace(this.viewer.scene,position));
+      if(hit){this.vertiportEditor.onContextMenu({id:hit.id,screen:clientPoint(this.viewer.canvas,position)});return;}
     }
     const flight=this.flightLayer?.pick(this.pickInteraction(position));
     if(flight){this.onFlightPick(flight,{x:position.x,y:position.y},{detailsOnly:true});return;}
@@ -1946,15 +3490,119 @@ export class LiveGlobe {
     if(!this.groundPick)return;
     const {resolve}=this.groundPick;this.groundPick=null;this.viewer.canvas.style.cursor='';resolve(null);
   }
-  flyToVertiport(frame,range=520) {
+  // The carrier is a movable deck resource. A different aircraft can pick up
+  // the same unit on its next sortie, and it has no aircraft while parked.
+  carrierPosition(record,unit,deckM) {
+    const C=this.C,frame=record.layout?.frame;
+    if(!frame||!Number.isFinite(frame.latitude)||!Number.isFinite(frame.longitude)
+        ||unit?.position_m?.length!==2||!unit.position_m.every(Number.isFinite))return null;
+    const id=unit.equipment, metres=111320, east=metres*Math.cos(C.Math.toRadians(frame.latitude));
+    let rig,pose;
+    for(const [item,carrier] of this.entityScene?.carriers??[]){
+      if(item.entity.skid_carrier?.equipment!==id||!carrier.visible)continue;
+      rig=carrier;pose=item.entity.skid_carrier;break;
+    }
+    const parked=this.scenarioPassengers?.parkedCarriers?.get(id);
+    if(!rig&&unit.phase==='parked')rig=parked;
+    const m=rig?.model?.show&&rig.matrix;
+    if(m&&Math.hypot(m[12],m[13],m[14])>1e6){
+      const point=new C.Cartesian3(m[12],m[13],m[14]);
+      const geo=C.Cartographic.fromCartesian(point);
+      return {point,rendered:true,phase:pose?.phase??'parked',heading_deg:pose?.heading_deg??unit.heading_deg,
+        position_m:[(C.Math.toDegrees(geo.longitude)-frame.longitude)*east,(C.Math.toDegrees(geo.latitude)-frame.latitude)*metres]};
+    }
+    // From farther away the GLB can be outside its detail range. Use the
+    // same aircraft observation and the robot's own offset, never its gate.
+    const item=this.items?.get('scenario:'+unit.aircraft_id);
+    const active=item?.entity?.skid_carrier;
+    let [x,y]=unit.position_m;
+    if(active?.equipment===id&&item.position){
+      const geo=C.Cartographic.fromCartesian(item.position);
+      if(geo){
+        pose=active;
+        x=(C.Math.toDegrees(geo.longitude)-frame.longitude)*east+pose.east_m;
+        y=(C.Math.toDegrees(geo.latitude)-frame.latitude)*metres+pose.north_m;
+      }
+    }
+    const height=this.vertiportLayer?.deckTop(record.id)??deckM??frame.altitude_m??0;
+    return {position_m:[x,y],heading_deg:pose?.heading_deg??unit.heading_deg,phase:pose?.phase??unit.phase,pose,
+      point:C.Cartesian3.fromDegrees(frame.longitude+x/east,frame.latitude+y/metres,height)};
+  }
+  followCarrier(target) {
+    this.select(null);
+    const {C,viewer}=this,camera=viewer.camera;
+    const position=this.carrierPosition(target.record,target.unit,target.deckM);
+    if(!position)return false;
+    const track=this.carrierTarget={...target,arriving:true};
+    const offset=new C.HeadingPitchRange(camera.heading,-.57,18);
+    const centre=position.point;
+    const prep=this.destinationPreparation?.start(centre);
+    camera.flyToBoundingSphere(new C.BoundingSphere(centre,3),{
+      duration:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1.05,offset,
+      complete:()=>{
+        if(this.carrierTarget!==track)return;
+        this.destinationPreparation?.arrive(prep);
+        track.arriving=false;
+        camera.lookAt(centre,offset);
+        viewer.scene.requestRender();
+      },
+      cancel:()=>{if(this.carrierTarget===track){this.carrierTarget=null;this.destinationPreparation?.cancel();}}
+    });
+    return true;
+  }
+  stepCarrierCamera(now) {
+    const track=this.carrierTarget;
+    if(!track||track.arriving)return;
+    const {C,viewer}=this,camera=viewer.camera;
+    const pos=this.carrierPosition(track.record,track.unit,track.deckM);
+    if(!pos){this.stopTracking();return;}
+    // Retain the equipment if its aircraft switches detail level or the
+    // passenger layer is hidden. Never overlay a second rig on a visible one.
+    if(!pos.rendered){
+      track.standIn??=new SkidCarrier(C,viewer.scene);
+      track.standIn.update({phase:pos.phase,north_m:0,east_m:0,heading_deg:pos.heading_deg,
+        grip:pos.pose?.grip??0,lift_m:pos.pose?.lift_m??0,travel_m:pos.pose?.travel_m??0},
+        pos.point,null,1,null,'parked',now/1000);
+    }else if(track.standIn){track.standIn.destroy();track.standIn=null;}
+    const frame=C.Transforms.eastNorthUpToFixedFrame(pos.point);
+    const offset=C.Cartesian3.clone(camera.position,this.scratch);
+    const flat=Math.hypot(offset.x,offset.y),f=camera.frustum;
+    const side=track.shift&&flat>.01&&f?.fovy?
+      2*track.shift*C.Cartesian3.magnitude(offset)*Math.tan(f.fovy/2)*f.aspectRatio/flat:0;
+    const aim=C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(offset.y*side,-offset.x*side,.7),new C.Cartesian3());
+    if(track.aim){
+      const seconds=Math.max(0,(now-track.at)/1000);
+      C.Cartesian3.lerp(track.aim,aim,1-Math.exp(-seconds/.09),aim);
+    }
+    track.at=now;track.aim=aim;
+    // Keep the user's orbit and zoom, even when the robot turns or backs out.
+    camera.lookAt(aim,offset);
+  }
+  flyToVertiport(frame,range=520,{screenX=.5,instant=false}={}) {
     const C=this.C;this.motion.cancel();this.stopTracking();this.select(null);
+    if(this.buildingsEnabled && this.buildingProvider==='vworld_3d')
+      this.offThreadFetch?.prepareIndex?.(frame.longitude,frame.latitude,
+        this.vworld3d?.tileset?.aerodtTextureCodec??facadeTextureCodec(C,this.viewer.scene));
     const centre=C.Cartesian3.fromDegrees(frame.longitude,frame.latitude,frame.altitude_m ?? 0);
-    if(this.entityScene)this.entityScene.modelsMoving=true;
+    const eye=this.viewer.camera.positionWC,far=eye?Math.hypot(eye.x-centre.x,eye.y-centre.y,eye.z-centre.z):NaN;
+    if(this.watchActive&&!instant&&far>600){
+      this.queueWatchView(()=>this.flyToVertiport(frame,range,{screenX,instant:true}));
+      return;
+    }
+    if(!instant && Number.isFinite(far))this.cue('trn.fly',{duration:1.6,distanceM:Math.abs(far-range)});
+    const heading=C.Math.toRadians(frame.heading_deg ?? 0),frustum=this.viewer.camera.frustum;
+    let cameraCentre=centre;
+    if(screenX!==.5 && Number.isFinite(frustum?.fovy)){
+      const offset=(screenX-.5)*2*range*Math.tan(frustum.fovy/2)*frustum.aspectRatio;
+      cameraCentre=C.Matrix4.multiplyByPoint(C.Transforms.eastNorthUpToFixedFrame(centre),
+        new C.Cartesian3(-offset*Math.cos(heading),offset*Math.sin(heading),0),new C.Cartesian3());
+    }
+    if(this.entityScene)this.entityScene.modelsMoving=!instant;
     const token=this.destinationPreparation?.start(centre);
-    this.viewer.camera.flyToBoundingSphere(new C.BoundingSphere(centre,120),{duration:1.6,
+    this.viewer.camera.flyToBoundingSphere(new C.BoundingSphere(cameraCentre,120),{duration:instant?0:1.6,
       complete:()=>this.destinationPreparation?.arrive(token),
       cancel:()=>{if(this.destinationPreparation?.active?.token===token)this.destinationPreparation.cancel();},
-      offset:new C.HeadingPitchRange(C.Math.toRadians(frame.heading_deg ?? 0),-1.05,range)});
+      offset:new C.HeadingPitchRange(heading,-1.05,range)});
   }
   // ---- multi-flight setup ------------------------------------------------
   showDemandPairs(pairs,options={}) {const count=this.pairLayer.show(pairs,options);this.viewer.scene.requestRender();return count;}
@@ -1966,23 +3614,36 @@ export class LiveGlobe {
   // network drops to background: still there for bearings, no longer read as
   // the thing being edited.
   setDemandFocus(active) {
-    if(this.routeLayer.setQuiet(Boolean(active)))this.viewer.scene.requestRender();
+    this.demandFocus=Boolean(active);
+    if(this.routeLayer.setQuiet(this.demandFocus||Boolean(this.endpointFocus)))this.viewer.scene.requestRender();
+  }
+  setFlightEndpoints(pair) {
+    this.endpointFocus=Boolean(pair);
+    const shown=this.vertiportLayer.setFlightEndpoints(pair);
+    if(this.routeLayer.setQuiet(this.endpointFocus||Boolean(this.demandFocus))||shown)this.viewer.scene.requestRender();
+  }
+  setFlightPortPicker(picker) {
+    this.flightPortPicker=picker??null;
+    this.viewer.canvas.style.cursor=picker||this.groundPick?'crosshair':'';
   }
   // Which of `records` the given screen rectangle encloses. Projection alone
   // would include the far side of the globe, so occlusion is tested too.
-  vertiportsInRectangle(rect,records=[]) {
+  vertiportsInRectangle(rect,records=[],nearest=null) {
     const C=this.C,v=this.viewer;
     const occluder=v.scene.mode===C.SceneMode.SCENE3D?new C.EllipsoidalOccluder(C.Ellipsoid.WGS84,v.camera.positionWC):null;
-    const found=[];
+    const found=[];let closest=(rect.right-rect.left)/2;
     for(const record of records){
       const frame=record.layout?.frame ?? record;
       if(!Number.isFinite(frame?.longitude)||!Number.isFinite(frame?.latitude))continue;
       const world=C.Cartesian3.fromDegrees(frame.longitude,frame.latitude,frame.altitude_m??0);
       if(occluder&&!occluder.isPointVisible(world))continue;
       const screen=C.SceneTransforms.worldToWindowCoordinates(v.scene,world);
-      if(!screen||!Number.isFinite(screen.x))continue;
+      if(!screen||!Number.isFinite(screen.x)||!Number.isFinite(screen.y))continue;
       if(screen.x<rect.left||screen.x>rect.right||screen.y<rect.top||screen.y>rect.bottom)continue;
-      found.push(record.id);
+      if(nearest){
+        const distance=Math.hypot(screen.x-nearest.x,screen.y-nearest.y);
+        if(distance<closest){closest=distance;found[0]=record.id;}
+      }else found.push(record.id);
     }
     return found;
   }
@@ -1990,7 +3651,7 @@ export class LiveGlobe {
   // still while the box is drawn - a drag would otherwise turn the globe - and
   // the vertiports inside are reported once, on release. A click that moved
   // too little to be a box is a single vertiport being taken in or out.
-  beginScrap({records=()=>[],onScrap=()=>{},onToggle=()=>{}}={}) {
+  beginScrap({records=()=>[],selected=()=>[],onScrap=()=>{},onToggle=()=>{}}={}) {
     this.cancelScrap();
     const v=this.viewer,canvas=v.canvas,controller=v.scene.screenSpaceCameraController;
     // The box is measured against the canvas, so it hangs on the canvas's own
@@ -1998,27 +3659,39 @@ export class LiveGlobe {
     // rectangle would then be drawn a few pixels off the cursor.
     const box=document.createElement('div');box.className='map-scrap';box.hidden=true;
     (canvas.parentNode ?? v.container)?.append(box);
-    const state={box,onToggle,inputs:controller.enableInputs,start:null};
+    const repaint=()=>{if(this.vertiportLayer?.highlightScope(selected()))v.scene.requestRender();};
+    const state={box,records,onToggle:id=>{onToggle(id);repaint();},inputs:controller.enableInputs,start:null};
+    repaint();
     controller.enableInputs=false;canvas.style.cursor='crosshair';
     const at=event=>{const bounds=canvas.getBoundingClientRect();return {x:event.clientX-bounds.left,y:event.clientY-bounds.top};};
     const rectOf=(a,b)=>({left:Math.min(a.x,b.x),top:Math.min(a.y,b.y),right:Math.max(a.x,b.x),bottom:Math.max(a.y,b.y)});
-    state.down=event=>{if(event.button!==0)return;state.start=at(event);canvas.setPointerCapture?.(event.pointerId);};
+    state.down=event=>{
+      if(event.button!==0||state.start)return;
+      state.pointer=event.pointerId;state.start=at(event);canvas.setPointerCapture?.(event.pointerId);
+    };
+    state.cancel=event=>{
+      if(event&&event.pointerId!==state.pointer)return;
+      const pointer=state.pointer;state.start=null;state.pointer=null;box.hidden=true;
+      if(pointer!=null&&canvas.hasPointerCapture?.(pointer))canvas.releasePointerCapture(pointer);
+    };
     state.move=event=>{
-      if(!state.start)return;
+      if(!state.start||event.pointerId!==state.pointer)return;
       const rect=rectOf(state.start,at(event));
       box.hidden=false;box.style.left=`${rect.left}px`;box.style.top=`${rect.top}px`;
       box.style.width=`${rect.right-rect.left}px`;box.style.height=`${rect.bottom-rect.top}px`;
     };
     state.up=event=>{
-      if(!state.start)return;
-      const rect=rectOf(state.start,at(event));state.start=null;box.hidden=true;
+      if(!state.start||event.pointerId!==state.pointer)return;
+      const rect=rectOf(state.start,at(event));state.cancel();
       // Too small to be a box: the click handler treats it as one vertiport.
       if(rect.right-rect.left<5||rect.bottom-rect.top<5)return;
-      onScrap(this.vertiportsInRectangle(rect,records()));
+      onScrap(this.vertiportsInRectangle(rect,records()));repaint();
     };
     canvas.addEventListener('pointerdown',state.down);
     canvas.addEventListener('pointermove',state.move);
     canvas.addEventListener('pointerup',state.up);
+    canvas.addEventListener('pointercancel',state.cancel);
+    canvas.addEventListener('lostpointercapture',state.cancel);
     this.scrap=state;
     return true;
   }
@@ -2030,14 +3703,30 @@ export class LiveGlobe {
     canvas.removeEventListener('pointerdown',state.down);
     canvas.removeEventListener('pointermove',state.move);
     canvas.removeEventListener('pointerup',state.up);
+    canvas.removeEventListener('pointercancel',state.cancel);
+    canvas.removeEventListener('lostpointercapture',state.cancel);
+    state.cancel();
+    if(this.vertiportLayer?.highlightScope([]))this.viewer.scene.requestRender();
     this.viewer.scene.screenSpaceCameraController.enableInputs=state.inputs!==false;
     canvas.style.cursor='';state.box.remove();
     return true;
   }
-  destroy() {
+  destroy() {this.releasePicture(true);
+    this.carrierTarget?.standIn?.destroy();
+    this.carrierTarget=null;
+    this.onEditorPointer?.(null);
+    this.portRequests?.release();
+    this.releaseGeometryWorkers?.();
+    this.labelBuffers?.release();
+    this.globeTileRetention?.release();
+    this.buildingStreamingDiagnostics?.destroy();
+    this.skyline?.destroy();
+    this.groundPlaces?.destroy();
+    this.airflow?.destroy();
     this.cockpit?.destroy();
     this.cancelScrap();
-    this.destinationPreparation?.cancel();
+    this.destinationPreparation?.cancel();this.terrainNotice(false);
+    this.buildingDocuments?.destroy();
     this.hybridBuildings?.destroy();
     this.displayResolution?.destroy();
     this.entryAbort?.abort();this.viewer.camera.cancelFlight();
@@ -2047,7 +3736,12 @@ export class LiveGlobe {
     this.viewer.canvas.removeEventListener('contextmenu',this.onContextMenu);
     this.viewer.canvas.removeEventListener('wheel',this.onWheel);
     this.viewer.canvas.removeEventListener('pointerdown',this.onPointerDown);
+    this.viewer.canvas.removeEventListener('pointermove',this.onCameraDrag);
     this.viewer.canvas.removeEventListener('pointerleave',this.onPointerLeave);
-    this.terrainDisposed=true;this.terrainRevision++;this.placeLabels?.destroy();this.terrain?.destroy();this.cockpitEnvironment?.destroy();this.clouds.destroy();this.buildings.destroy();this.vworldBuildings?.destroy();this.vworld3d?.destroy();this.osmBuildingFocus?.destroy();this.vworld3dFocus?.destroy();this.vworldImagery?.destroy();this.trajectory.destroy();this.flightTrack?.destroy();this.scenarioPassengers?.destroy();this.pairLayer.clear();this.routeLayer.destroy();this.airspaceLayer?.destroy();this.flightLayer?.destroy();this.vertiportLayer.destroy();this.entityScene.destroy();this.viewer.destroy();
+    window.removeEventListener('pointerup',this.onCameraDragEnd,true);
+    window.removeEventListener('pointercancel',this.onCameraDragEnd,true);
+    this.viewer.canvas.removeEventListener('lostpointercapture',this.onCameraDragEnd);
+    window.removeEventListener('blur',this.onCameraDragEnd);
+    this.terrainDisposed=true;this.terrainRevision++;clearTimeout(this.terrainRetryTimer);this.placeLabels?.destroy();this.terrain?.destroy();this.cockpitEnvironment?.destroy();this.spaceScene?.destroy();this.water?.destroy();this.sceneAtmosphere?.destroy();this.cityLights?.destroy();this.buildings.destroy();this.vworldBuildings?.destroy();this.vworld3d?.destroy();this.osmBuildingFocus?.destroy();this.vworld3dFocus?.destroy();this.vworldImagery?.destroy();this.trajectory.destroy();this.flightTrack?.destroy();this.scenarioPassengers?.destroy();this.pairLayer.clear();this.routeLayer.destroy();this.airspaceLayer?.destroy();this.flightLayer?.destroy();this.vertiportLayer.destroy();this.entityScene.destroy();this.viewer.destroy();
   }
 }

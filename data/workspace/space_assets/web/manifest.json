@@ -1,0 +1,216 @@
+{
+ "sky": {
+  "size": 2048,
+  "faces": {
+   "positiveX": "sky/px.webp",
+   "negativeX": "sky/nx.webp",
+   "positiveY": "sky/py.webp",
+   "negativeY": "sky/ny.webp",
+   "positiveZ": "sky/pz.webp",
+   "negativeZ": "sky/nz.webp"
+  },
+  "frame": "Cesium sky box (TEME, J2000 star positions)",
+  "look": {
+   "milky_way": 0.26,
+   "stars": 4.0,
+   "black": 0.0021,
+   "dither": 0.5,
+   "star_psf": 0.55
+  },
+  "credit": "NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020. Gaia DR2: ESA/Gaia/DPAC"
+ },
+ "schema": 1,
+ "built": "2026-11-19T12:11:05Z",
+ "tool": "project_support/tools/visual_assets/build_space_assets.py",
+ "sources": [
+  {
+   "file": "hiptyc_2020_8k.exr",
+   "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/hiptyc_2020_8k.exr",
+   "bytes": 50588860,
+   "credit": "NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020. Gaia DR2: ESA/Gaia/DPAC",
+   "sha256": "b8ba8adb3ebe8a7d5331bc2aa2fbb930666c993d71da7d831a869c2b2074cd7f"
+  },
+  {
+   "file": "milkyway_2020_4k.exr",
+   "url": "https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/milkyway_2020_4k.exr",
+   "bytes": 36436668,
+   "credit": "NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020. Gaia DR2: ESA/Gaia/DPAC",
+   "sha256": "2eb802d6e68d170b410f766c7fec07f7518619f6b6708fdc81e9302d93e74fdb"
+  },
+  {
+   "file": "BlackMarble_2016_3km.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg",
+   "bytes": 8106233,
+   "credit": "NASA Earth Observatory, Black Marble 2016 (Suomi NPP VIIRS)",
+   "sha256": "230aac448ae68c358be433dd518888cccb3a85ccf66f7b44326441c324ad6725"
+  },
+  {
+   "file": "cloud_combined_2048.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/content-feature/bluemarble/images/cloud_combined_2048.jpg",
+   "bytes": 829367,
+   "credit": "NASA Earth Observatory, Blue Marble clouds",
+   "sha256": "daddaad84d7a33bbbc86cdda3f591099f57cee8607b7bcf3b67eb7e4f7a1c793"
+  },
+  {
+   "file": "world.200401.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/january/world.200401.3x21600x10800.jpg",
+   "bytes": 23716627,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "c2f2c80a352518cfea23d462dad6f6e778375ddd74bbec5786bcfc85cc49c61d"
+  },
+  {
+   "file": "world.200402.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/february/world.200402.3x21600x10800.jpg",
+   "bytes": 23369623,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "8800081f38b53bfa1e3f0c2fa17be694b7646942fe5add009ea0dcd64c03e70b"
+  },
+  {
+   "file": "world.200403.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/march/world.200403.3x21600x10800.jpg",
+   "bytes": 22848375,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "af37f61a9715c59dc86763df19f588a20c9d92b3d0a8034a0b00acd6b97ccb7d"
+  },
+  {
+   "file": "world.200404.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/april/world.200404.3x21600x10800.jpg",
+   "bytes": 22209925,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "3bd13f173555eb24451c45d3a83ca177baca02e9a8bdd9fa3e4989f7b496ce6b"
+  },
+  {
+   "file": "world.200405.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/may/world.200405.3x21600x10800.jpg",
+   "bytes": 21829549,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "0de40c868680ab9e86fef42406d76386b243b32444ff50edfd406b296638c206"
+  },
+  {
+   "file": "world.200406.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/june/world.200406.3x21600x10800.jpg",
+   "bytes": 21793655,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "282608580a290723655bfbe917e69ea2f93f4da068dfa96ff4a152b1c6ec36be"
+  },
+  {
+   "file": "world.200407.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x21600x10800.jpg",
+   "bytes": 21125326,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "dea8b4dc8a4f93f5f8bce0c8c85a508a178e7901e9ed8e6bf86e6ce7ef6d61e2"
+  },
+  {
+   "file": "world.200408.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/august/world.200408.3x21600x10800.jpg",
+   "bytes": 21206743,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "926be7253be90a1fd57071a33afbfe7a712a2dfe0d5b5b4602bc5dfbcfdc2c89"
+  },
+  {
+   "file": "world.200409.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/september/world.200409.3x21600x10800.jpg",
+   "bytes": 22359549,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "7cf788e13a3a7b4a926b524f8f71d635c56a18c48ba0bfe35695b05a305db3f3"
+  },
+  {
+   "file": "world.200410.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/october/world.200410.3x21600x10800.jpg",
+   "bytes": 22853895,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "bf568ceca2ad55e9c8dd7bcedfd0e419201d03bb560206a7bfa2cc57c1e04c64"
+  },
+  {
+   "file": "world.200411.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/november/world.200411.3x21600x10800.jpg",
+   "bytes": 23766556,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "1959bbe72897d3e9526c440dae3ec04cfdbdc4080c8ff0b14632925ae31167b1"
+  },
+  {
+   "file": "world.200412.3x21600x10800.jpg",
+   "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/december/world.200412.3x21600x10800.jpg",
+   "bytes": 23931114,
+   "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+   "sha256": "b0ffc9d12205689aeaec66116bbae2c4c263fcd98a0cbadba8d5488567b53278"
+  }
+ ],
+ "day": {
+  "tile": 512,
+  "levels": 5,
+  "root": [
+   2,
+   1
+  ],
+  "credit": "NASA Earth Observatory, Blue Marble: Next Generation (Reto Stockli)",
+  "ocean_bgr": [
+   20,
+   5,
+   2
+  ],
+  "months": {
+   "11": {
+    "tiles": "earth/day/11/{z}/{x}/{y}.webp",
+    "water": "earth/water/11.png"
+   },
+   "01": {
+    "tiles": "earth/day/01/{z}/{x}/{y}.webp",
+    "water": "earth/water/01.png"
+   },
+   "02": {
+    "tiles": "earth/day/02/{z}/{x}/{y}.webp",
+    "water": "earth/water/02.png"
+   },
+   "03": {
+    "tiles": "earth/day/03/{z}/{x}/{y}.webp",
+    "water": "earth/water/03.png"
+   },
+   "04": {
+    "tiles": "earth/day/04/{z}/{x}/{y}.webp",
+    "water": "earth/water/04.png"
+   },
+   "05": {
+    "tiles": "earth/day/05/{z}/{x}/{y}.webp",
+    "water": "earth/water/05.png"
+   },
+   "06": {
+    "tiles": "earth/day/06/{z}/{x}/{y}.webp",
+    "water": "earth/water/06.png"
+   },
+   "07": {
+    "tiles": "earth/day/07/{z}/{x}/{y}.webp",
+    "water": "earth/water/07.png"
+   },
+   "08": {
+    "tiles": "earth/day/08/{z}/{x}/{y}.webp",
+    "water": "earth/water/08.png"
+   },
+   "09": {
+    "tiles": "earth/day/09/{z}/{x}/{y}.webp",
+    "water": "earth/water/09.png"
+   },
+   "10": {
+    "tiles": "earth/day/10/{z}/{x}/{y}.webp",
+    "water": "earth/water/10.png"
+   },
+   "12": {
+    "tiles": "earth/day/12/{z}/{x}/{y}.webp",
+    "water": "earth/water/12.png"
+   }
+  }
+ },
+ "lights": {
+  "image": "earth/lights.png",
+  "width": 8192,
+  "height": 4096,
+  "encoding": "sqrt",
+  "credit": "NASA Earth Observatory, Black Marble 2016 (Suomi NPP VIIRS)"
+ },
+ "clouds": {
+  "image": "earth/clouds.png",
+  "width": 4096,
+  "height": 2048,
+  "credit": "NASA Earth Observatory, Blue Marble clouds"
+ }
+}

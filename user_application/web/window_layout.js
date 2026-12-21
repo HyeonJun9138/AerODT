@@ -2,8 +2,21 @@
 export const LAYOUT_KEY='aerodt.window-layout.v1';
 export const SNAP_LABELS={left:'왼쪽',right:'오른쪽','left-top':'왼쪽 위','left-bottom':'왼쪽 아래','right-top':'오른쪽 위','right-bottom':'오른쪽 아래','bottom-left':'하단 왼쪽','bottom-centre':'하단 가운데','bottom-right':'하단 오른쪽'};
 const limit=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function boundsFor(width,height,rail=76){const x=Math.min(rail+12,width*.25),y=Math.min(80,height*.12);return {x,y,width:Math.max(120,width-x-12),height:Math.max(100,height-y-62)};}
-export function clampRect(r,a){const width=limit(r.width,Math.min(280,a.width),a.width),height=limit(r.height,Math.min(180,a.height),a.height);return {x:limit(r.x,a.x,a.x+a.width-width),y:limit(r.y,a.y,a.y+a.height-height),width,height};}
+// The gap between a floating window and the frame's bar, as for the work window (main_workspace.js).
+export const WINDOW_GAP=12;
+// A window may be as short as one line under its title bar (a page that says only 준비 중), never shorter.
+export const WINDOW_MIN_HEIGHT=96;
+// The bottom of the frame's bar over a map workspace (shell/app_topbar.js), or null where none stands (a studio,
+// 시야 집중, a page without the sidebar). Read where it is drawn, else from the height the page gives it.
+export function barBottom(document=globalThis.document){
+ const bar=document?.getElementById?.('app-topbar');
+ if(bar&&!bar.hidden&&typeof bar.getBoundingClientRect==='function'){const r=bar.getBoundingClientRect();if(r.height>0)return r.bottom;}
+ const height=parseFloat(document?.defaultView?.getComputedStyle?.(document.body)?.getPropertyValue?.('--app-topbar-height'));
+ return height>0?height:null;
+}
+// Floating windows start 12 under the frame's bar like the work window; with no bar, under the chips and the clock.
+export function boundsFor(width,height,rail=76,bar=barBottom()){const x=Math.min(rail+12,width*.25),y=bar==null?Math.min(80,height*.12):Math.round(bar)+WINDOW_GAP;return {x,y,width:Math.max(120,width-x-12),height:Math.max(100,height-y-62)};}
+export function clampRect(r,a){const width=limit(r.width,Math.min(280,a.width),a.width),height=limit(r.height,Math.min(WINDOW_MIN_HEIGHT,a.height),a.height);return {x:limit(r.x,a.x,a.x+a.width-width),y:limit(r.y,a.y,a.y+a.height-height),width,height};}
 export function snapRect(key,a){
  const gap=10,side=Math.min(a.width,Math.max(Math.min(320,a.width),Math.min(440,a.width*.31))),half=(a.height-gap)/2,cell=(a.width-2*gap)/3;
  if(key.startsWith('bottom-')){if(a.width<860)return {x:a.x,y:a.y+a.height-Math.min(260,a.height),width:a.width,height:Math.min(260,a.height)};const column={'bottom-left':0,'bottom-centre':1,'bottom-right':2}[key];return {x:a.x+column*(cell+gap),y:a.y+a.height-Math.min(260,a.height*.4),width:cell,height:Math.min(260,a.height*.4)};}
@@ -14,7 +27,7 @@ export function snapTarget(p,a){
  if(p.x<a.x+36||p.x>a.x+a.width-36){const side=p.x<a.x+36?'left':'right',y=(p.y-a.y)/a.height;return y<.33?side+'-top':y>.67?side+'-bottom':side;}
  return null;
 }
-export function resizeRect(r,edge,dx,dy,a){let left=r.x,top=r.y,right=r.x+r.width,bottom=r.y+r.height;const minW=Math.min(280,a.width),minH=Math.min(180,a.height);
+export function resizeRect(r,edge,dx,dy,a){let left=r.x,top=r.y,right=r.x+r.width,bottom=r.y+r.height;const minW=Math.min(280,a.width),minH=Math.min(WINDOW_MIN_HEIGHT,a.height);
  if(edge.includes('w'))left=limit(left+dx,a.x,right-minW);if(edge.includes('e'))right=limit(right+dx,left+minW,a.x+a.width);
  if(edge.includes('n'))top=limit(top+dy,a.y,bottom-minH);if(edge.includes('s'))bottom=limit(bottom+dy,top+minH,a.y+a.height);
  return {x:left,y:top,width:right-left,height:bottom-top};

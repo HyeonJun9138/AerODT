@@ -1,0 +1,13 @@
+{
+  "package_id": "aerodt.vehicle.air.tiltrotor_uam.representative1600_v77",
+  "package_version": "0.3.0-h2",
+  "kind": "opt-in-native-config-overlay",
+  "base_package": "aerodt_airtaxi/0.2.2",
+  "configuration_source": "representative_config_v77.hpp",
+  "configuration_sha256": "5e87ca415b3dcb96e823fd30d2f11c8eb574fe21440d2587403eb6812664acce",
+  "apply_function": "ApplyRepresentativeConfig(aerodt::digital_twin::runtime::UamRuntimeConfig&)",
+  "controller_id": "model-based-tiltrotor-v77-h2",
+  "mass_kg": 1600,
+  "default_model_changed": false,
+  "scope": "research simulation, no airworthiness claim"
+}

@@ -1,6 +1,7 @@
-import {buildElement} from '../../../dom_builder.js';
+import {buildElement, updateReadout} from '../../../dom_builder.js';
 import {ManualFlightInput} from './manual_flight_input.js?v=20260918-pause-recovery';
 import {JoystickSetupPanel} from '../../../joystick_setup_panel.js?v=20260917-hardware';
+import {TouchSticks, prefersTouch, WING_MARKS} from '../../../shell/touch_sticks.js';
 
 // Presentation and input only; the caller sends commands and supplies snapshots.
 export class ManualFlightPanel {
@@ -9,7 +10,7 @@ export class ManualFlightPanel {
     this.document=document;this.window=target;this.storage=storage;this.getGamepads=getGamepads;this.onResume=onResume;
     this.input=new ManualFlightInput({target,getGamepads,storage,onChange:onCommand,onReturn:onResume,onLook,
       onAction:(action,amount)=>this.handleAction(action,amount,onAction,onResume,onHold),
-      onSuspend:reason=>{this.setStatus('held','대기',reason==='transport'?'응답 지연 · 연결 확인 후 자동 복귀':'입력 보호 중 · 창으로 돌아오면 자동 재개');onPause(reason);}});
+      onSuspend:reason=>{this.setStatus('held','대기',reason==='transport'?'응답 지연, 연결 확인 후 자동 복귀':'입력 보호 중, 창으로 돌아오면 자동 재개');onPause(reason);}});
     const e=(tag,attrs,...children)=>buildElement(document,tag,attrs,...children);
     const button=(text,onclick,extra={})=>e('button',{type:'button',text,onclick,...extra});
     // State and the button that fixes it were two controls side by side: a
@@ -22,7 +23,7 @@ export class ManualFlightPanel {
     this.stateChip=e('button',{type:'button',class:'manual-state','data-state':'idle',
       onclick:()=>{if(this.state!=='held')return;onResume();this.paint();}},
       e('i',{class:'manual-dot','aria-hidden':'true'}),e('b',{class:'manual-badge',text:'MANUAL'}),this.status);
-    this.source=e('select',{'aria-label':'조작 입력 방식',title:'조작 입력 방식 · 키보드 / 화면 스틱 / 조이스틱',onchange:()=>{
+    this.source=e('select',{'aria-label':'조작 입력 방식',title:'조작 입력 방식: 키보드, 화면 스틱, 조이스틱',onchange:()=>{
       this.releaseStick();this.input.setSource(this.source.value);
       // Picking the stick is also the request to set it up: the bindings are
       // the only thing standing between a connected device and a flying
@@ -31,18 +32,18 @@ export class ManualFlightPanel {
       if(this.source.value==='joystick')this.openJoystickSetup();else this.joystick?.close();
       if(!this.input.active)onResume();this.root?.focus?.({preventScroll:true});this.paint();
     }},e('option',{value:'keyboard',text:'키보드'}),e('option',{value:'screen',text:'화면'}),e('option',{value:'joystick',text:'조이스틱'}));this.source.value='keyboard';
-    this.mode=e('select',{'aria-label':'비행 모드',title:'비행 모드 · X 멀티로터 / Z 고정익',onchange:()=>{this.input.setMode(this.mode.value);if(!this.input.active)onResume();this.root?.focus?.({preventScroll:true});}},e('option',{value:'multirotor',text:'멀티로터'}),e('option',{value:'fixed_wing',text:'고정익'}));
+    this.mode=e('select',{'aria-label':'비행 모드',title:'비행 모드: X 멀티로터, Z 고정익',onchange:()=>{this.input.setMode(this.mode.value);if(!this.input.active)onResume();this.root?.focus?.({preventScroll:true});}},e('option',{value:'multirotor',text:'멀티로터'}),e('option',{value:'fixed_wing',text:'고정익'}));
     this.root=e('section',{class:'manual-flight-panel',hidden:'',tabindex:'-1','aria-label':'수동 비행 조작'},
       // Settings do not belong on the operations strip. Which device is flying
       // the aircraft, and which flight mode it is in, are set at the flight
       // console -- the strip says what the aircraft is doing and how to stop.
       // The selects still exist, unmounted: they are the console's handles.
-      e('div',{class:'manual-toolbar'},this.stateChip,button('종료',()=>onExit(),{class:'manual-exit',title:'수동 조작을 끝냅니다'})));
+      e('div',{class:'manual-toolbar'},this.stateChip,button('종료',()=>onExit(),{class:'manual-exit',title:'수동 조작 종료'})));
     // One path decides the label, so the chip never shows a state nobody set.
     // `idle` is not `held`: there is no session yet, so there is nothing to
     // resume and the chip is a label until one starts.
-    this.setStatus('idle','대기','수동 입력 대기 · 계획에서 수동 실행하면 시작됩니다');
-    this.locate=button('◎ 내 기체 찾기',()=>{onAction('find_aircraft');this.focusControls();},{class:'manual-locate',hidden:'','aria-label':'내 조종 기체 찾기',title:'현재 조종하는 기체를 확대하고 외부에서 추적합니다'});
+    this.setStatus('idle','대기','수동 입력 대기, 계획에서 수동 실행 시 시작');
+    this.locate=button('내 기체 찾기',()=>{onAction('find_aircraft');this.focusControls();},{class:'manual-locate',hidden:'','aria-label':'내 조종 기체 찾기',title:'현재 조종 기체 확대, 외부 시점 추적'});
     document.body.append(this.root,this.locate);this.paint();
     this.visibility=()=>{if(document.hidden)this.input.blur();else this.input.focus();};document.addEventListener?.('visibilitychange',this.visibility);
   }
@@ -51,6 +52,7 @@ export class ManualFlightPanel {
   // session can be resumed by pressing, so only then is the chip a button.
   setStatus(state,text,detail=''){
     this.state=state;
+    if(state!=='active' && this.touch)this.syncTouch();
     if(!this.stateChip)return;
     const resumable=state==='held';
     this.stateChip.setAttribute('data-state',state);
@@ -58,9 +60,9 @@ export class ManualFlightPanel {
     // has to stay readable in every state -- it is the state display first and
     // a button only when there is something to press. The click is guarded.
     this.stateChip.setAttribute('aria-disabled',String(!resumable));
-    this.status.textContent=resumable?'재개':text;
+    updateReadout(this.status,resumable?'재개':text);
     this.stateChip.setAttribute('title',detail||text);
-    this.stateChip.setAttribute('aria-label',`수동 조작 · ${text}${resumable?' · 눌러서 재개':''}`);
+    this.stateChip.setAttribute('aria-label',`수동 조작: ${text}${resumable?', 눌러서 재개':''}`);
   }
   // The window is built the first time a stick is asked for, so a page that
   // never uses one never carries it.
@@ -110,14 +112,84 @@ export class ManualFlightPanel {
     }
     onAction(action,amount);
   }
-  releaseStick(){this.input.setStick(0,0);}
-  paint(){if(this.mode.value!==this.input.mode)this.mode.value=this.input.mode;}
-  open(){this.root.hidden=false;this.locate.hidden=false;this.root.focus?.({preventScroll:true});this.input.start();this.setStatus('preparing','준비 중','수동 입력 활성 · 전환 요청은 엔진에서 판정');this.paint();}
+  setupTouch(){
+    const primary=prefersTouch(this.window);
+    if(this.touch || (!primary && !this.window?.navigator?.maxTouchPoints))return;
+    this.touchBlocked=false;
+    const input=this.input, el=(tag,attrs,...nodes)=>buildElement(this.document,tag,attrs,...nodes);
+    this.touch=new TouchSticks({document:this.document,target:this.window,label:'터치 조종',
+      canMove:()=>this.canTouch(),
+      onChange:axes=>{
+        if(input.source!=='screen')return;
+        input.setYaw(axes?.lx ?? 0);
+        input.setThrottleRate(axes?.ly ?? 0);
+        input.setStick(axes?.rx ?? 0,-(axes?.ry ?? 0));
+      }});
+    this.touch.describe(['출력 증가','출력 감소','왼쪽 회전','오른쪽 회전','출력과 회전'],
+      ['기수 내림','기수 들기','왼쪽 기울임','오른쪽 기울임','피치와 롤']);this.touch.mark(...WING_MARKS);
+    this.power=el('output',{class:'manual-touch__power','aria-live':'off'});
+    this.touchToggle=el('button',{type:'button',class:'adt-btn manual-touch__toggle',text:'터치 스틱',
+      onclick:()=>{
+        if(!input.active || input.source==='joystick')return;
+        this.source.value=input.source==='screen'?'keyboard':'screen';
+        this.source.onchange();
+      }});
+    const tools=el('div',{class:'manual-touch__tools'},this.power,this.touchToggle);
+    // In the cockpit the dashboard owns the original toolbar and hides
+    // the floating panel. The touch surface must follow the flight itself.
+    this.touchHost=el('section',{class:'manual-touch','aria-label':'수동 비행 터치 조작'},this.touch.root,tools);
+    this.document.body.append(this.touchHost);
+    if(primary && input.source==='keyboard'){
+      input.setSource('screen');
+      this.source.value='screen';
+    }
+  }
+  canTouch(){
+    return this.input.active && this.state==='active' && this.input.source==='screen' &&
+      !this.touchBlocked && !this.document.hidden && !this.root.hidden;
+  }
+  syncTouch(){
+    if(!this.touch)return;
+    const screen=this.input.source==='screen',show=this.canTouch();
+    const hidden=this.root.hidden||this.input.source==='joystick'||!this.input.active||
+      this.state!=='active'||this.touchBlocked;
+    this.touch.enable(show);
+    const pilot=String(screen&&!this.root.hidden);
+    if(this.touchHost.getAttribute('data-pilot')!==pilot)this.touchHost.setAttribute('data-pilot',pilot);
+    if(this.touchHost.hidden!==hidden)this.touchHost.hidden=hidden;
+    if(this.touch.root.hidden===show)this.touch.root.hidden=!show;
+    if(this.power.hidden===show)this.power.hidden=!show;
+    const pressed=String(screen);
+    if(this.touchToggle.getAttribute('aria-pressed')!==pressed)this.touchToggle.setAttribute('aria-pressed',pressed);
+    if(!show)return;
+    const label='출력 '+Math.round(this.input.throttle*100)+'%';
+    updateReadout(this.power,label);
+  }
+  releaseStick(){this.touch?.cancel();this.input.setStick(0,0);this.input.setThrottleRate(0);}
+  paint(){
+    if(this.mode.value!==this.input.mode)this.mode.value=this.input.mode;
+    if(this.touch)this.syncTouch();
+  }
+  open(){
+    this.root.hidden=false;this.locate.hidden=false;this.root.focus?.({preventScroll:true});
+    this.setupTouch();this.input.start();this.setStatus('preparing','준비 중','수동 입력 활성, 전환 요청은 엔진에서 판정');this.paint();
+  }
   // While the joystick window is open it owns the keyboard: pulling focus back
   // to the strip would close the operator out of the control they are setting.
   focusControls(){if(this.joystick&&!this.joystick.root.hidden)return;if(!this.root.hidden&&!this.document.hidden&&this.input.active)this.root.focus?.({preventScroll:true});}
-  tick(seconds){const command=this.input.update(seconds);this.paint(command);return command;}
+  tick(seconds,blocked=false){
+    // Release before sampling the next command when authority changes.
+    this.touchBlocked=blocked;
+    if(blocked)this.touch?.enable(false);
+    const command=this.input.update(seconds);
+    this.paint();
+    return command;
+  }
   mountDashboard(dashboard){this.dashboard=dashboard;this.toolbar=this.root.querySelector('.manual-toolbar');dashboard.setManualControls(this.toolbar);}
-  close(){if(this.toolbar){this.root.append(this.toolbar);this.dashboard?.setManualControls(null);this.dashboard=null;}this.input.returnOnFocus=false;this.input.suspend();this.releaseStick();this.joystick?.close();this.root.hidden=true;this.locate.hidden=true;}
-  destroy(){this.close();this.joystick?.destroy();this.joystick=null;this.input.destroy();this.document.removeEventListener?.('visibilitychange',this.visibility);this.root.remove();this.locate.remove();}
+  close(){
+    if(this.toolbar){this.root.append(this.toolbar);this.dashboard?.setManualControls(null);this.dashboard=null;this.toolbar=null;}
+    this.input.returnOnFocus=false;this.input.suspend();this.releaseStick();this.joystick?.close();
+    this.root.hidden=true;this.locate.hidden=true;this.touchBlocked=false;this.syncTouch();
+  }
+  destroy(){this.close();this.touch?.destroy();this.touchHost?.remove();this.joystick?.destroy();this.joystick=null;this.input.destroy();this.document.removeEventListener?.('visibilitychange',this.visibility);this.root.remove();this.locate.remove();}
 }

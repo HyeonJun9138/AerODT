@@ -1,0 +1,97 @@
+{
+  "title": "High-wing electric trainer",
+  "source": {
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "project_support/tools/visual_assets/build_civilian_airframes.py"
+  },
+  "rights": {
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
+    "public_export": true,
+    "note": "Original parametric geometry, finishes and markings authored for AeroDT."
+  },
+  "representation": "mission_visualization",
+  "aliases": [],
+  "display": {
+    "up_axis": "+Y",
+    "forward_axis": "+Z",
+    "right_axis": "-X",
+    "origin": "body centre",
+    "reference_extent_m": 1.806,
+    "extent": {
+      "width_x": 1.806,
+      "height_y": 0.41,
+      "length_z": 1.32
+    },
+    "ground_clearance_m": 0.13,
+    "scale_basis": "Original design dimensions in metres.",
+    "wing_span_m": 1.8,
+    "browser_measured_extent": 1.806
+  },
+  "rotors": {
+    "axis": "z",
+    "nodes": [
+      {
+        "name": "DRONE_PROP_1",
+        "axis": "z",
+        "turn": 1
+      }
+    ]
+  },
+  "moving_parts": {
+    "propellers": [
+      {
+        "node": "DRONE_PROP_1",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "turn": 1,
+        "role": "propeller"
+      }
+    ]
+  },
+  "conversion": {
+    "operation": "procedural_build",
+    "tool": "project_support/tools/visual_assets/build_civilian_airframes.py",
+    "note": "Original airframe, articulated propulsion and civil livery."
+  },
+  "schema_version": 1,
+  "asset_id": "drone_high_wing",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "model.glb",
+    "bytes": 187000,
+    "sha256": "3c596b88f41d8d7ab033f241f9cd205a387d2e33396da852198469e614dbbc8f"
+  },
+  "geometry": {
+    "meshes": 2,
+    "materials": 13,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
+    "physical_dimensions_verified": false,
+    "triangles": 6816
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_sha256": "3c596b88f41d8d7ab033f241f9cd205a387d2e33396da852198469e614dbbc8f",
+    "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 10065,
+    "sha256": "ecbfee3a43dfda90683f8c00a0bf9e4096bf9824724b725857f731fecbe6137a"
+  }
+}

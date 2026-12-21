@@ -1,0 +1,5 @@
+AeroDT
+
+
+Original parametric geometry, markings and materials authored for AeroDT.
+Changes: Moulded airframes, brushless motors, swept propellers and suspended optics.

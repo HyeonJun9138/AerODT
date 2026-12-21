@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "module_id": "kp2a_front_tilt1600",
+  "module_kind": "research_vehicle_snapshot",
+  "model": {
+    "package_id": "front_tiltrotor_uam",
+    "package_version": "0.2.0",
+    "airframe": "vtol-front-tiltrotor",
+    "controller_id": "front-tiltrotor-wrench-v3",
+    "configuration_factory": "source/kp2a_config.hpp",
+    "effective_specifications": "specifications/effective_model.json"
+  },
+  "visual": {
+    "asset_id": "kp2a",
+    "manifest": "visual/kp2a/portable_asset.json",
+    "viewer": "viewer/index.html"
+  },
+  "entrypoints": {
+    "python": "python/kp2a",
+    "c_header": "include/kp2a_c_api.h",
+    "windows_x64_pilot": "bin/aerodt_uam_pilot_front_tiltrotor_operational.dll",
+    "windows_x64_manual": "bin/aerodt_uam_manual_front_tiltrotor_operational.dll",
+    "pilot_abi": 7,
+    "manual_step_entry": "aerodt_manual_step_v2"
+  },
+  "validation": {
+    "results": "validation/result.json",
+    "native_tests": "validation/ctest.txt",
+    "visual_check": "validation/viewer.json",
+    "flight_acceptance": "Read results; manual reverse-transition altitude criterion currently fails.",
+    "other_platforms": "Source build available, execution not verified."
+  },
+  "instructions": "README_KO.md",
+  "source_provenance": "provenance.json",
+  "payload_checksums": "checksums.sha256"
+}

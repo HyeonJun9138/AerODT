@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BASE, CANOPY_M, CANOPY_OUT_M, COLUMN_MAX, COLUMN_MIN, ENTRANCE_W_M, PODIUM_FROM_M, PODIUM_MAX_M, PODIUM_MIN_M,
   STEP_COUNT, STEP_RISE_M, TERRACE_BURY_M, TERRACE_OUT_M, TERRACE_RISE_M,
-  basePlan, baseMesh, cladHeight, entranceOf, perimeterOf, podiumHeight, pushRing, ringOf, spreadRing}
+  BaseStructures, basePlan, baseMesh, cladHeight, entranceOf, lowBaseMesh, perimeterOf, podiumHeight, pushRing, ringOf, spreadRing}
   from '../../../../digital_twin/visualization/web/vertiport_base.js';
 import {facadeWall, roundedOutline, cornerRadius, rotatePoints} from '../../../../digital_twin/visualization/web/vertiport_shell.js';
 
@@ -186,4 +186,99 @@ test('a building with no base builds nothing, and a turned one builds the same b
   const [[x, y]] = rotatePoints([turned.entrance.centre], -35);
   assert.ok(Math.abs(x - straight.entrance.centre[0]) < 0.01 && Math.abs(y - straight.entrance.centre[1]) < 0.01,
     'and its doors are in the same place on it');
+});
+
+test('the four ground frontages fit within the clearance ring and use fewer repeated supports', () => {
+  const circle = Array.from({length: 128}, (_, i) => [40 * Math.cos(i * Math.PI / 64), 40 * Math.sin(i * Math.PI / 64)]);
+  const palettes = new Set();
+  for (const raw of [outlineAt(), circle]) {
+    const ring = rotatePoints(raw, 37), plan = basePlan(20, ring);
+    const envelope = pushRing(ring, 2.9);
+    for (const profile of ['civic', 'pavilion', 'operations', 'terminal']) {
+      const mesh = baseMesh(ring, plan, {headingDeg: 37, profile});
+      assert.equal(mesh.profile, profile);
+      assert.ok(mesh.columns < plan.columns, 'columns support the entrance instead of repeating on the perimeter');
+      assert.ok(mesh.triangles < 4600, 'the podium remains a lightweight static mesh');
+      assert.ok(groupOf(mesh, 'door') && groupOf(mesh, 'paving'), 'the public entrance has a door and approach');
+      if (profile === 'operations' || profile === 'terminal') assert.ok(groupOf(mesh, 'serviceDoor'));
+      else assert.ok(groupOf(mesh, 'foliage'));
+      palettes.add(groupOf(mesh, 'wall').color);
+      for (const group of mesh.groups) {
+        assert.equal(backwards(group), 0, group.name);
+        assert.ok(heights(group).high < 20 && heights(group).low >= -TERRACE_BURY_M);
+        for (let i = 0; i < group.positions.length; i += 3) {
+          const [x, y] = group.positions.slice(i, i + 2);
+          assert.ok(envelope.every(([ax, ay], k) => {
+            const [bx, by] = envelope[(k + 1) % envelope.length];
+            return (bx - ax) * (y - ay) - (by - ay) * (x - ax) >= -0.025;
+          }), `${profile} ${group.name} stays within the site's clearance ring`);
+        }
+      }
+    }
+  }
+  assert.equal(palettes.size, 4, 'the four building types have distinct base materials');
+});
+
+test('a low facility has a sheltered entrance below its roof and no extra wall or podium', () => {
+  const ring = outlineAt(38), mesh = lowBaseMesh(ring, 6, {headingDeg: 38});
+  assert.ok(groupOf(mesh, 'door') && groupOf(mesh, 'canopy'));
+  assert.equal(groupOf(mesh, 'wall'), undefined);
+  assert.equal(mesh.podium_m, 0);
+  assert.ok(mesh.groups.every(group => heights(group).high < 6));
+  assert.equal(lowBaseMesh(ring, 2), null);
+  assert.equal(lowBaseMesh(ring, 9), null);
+  assert.equal(lowBaseMesh(ring, undefined), null);
+});
+
+function baseScene(){
+  class CesiumObject {constructor(value) {Object.assign(this, value);}}
+  const C = {
+    GeometryAttribute: CesiumObject, GeometryInstance: CesiumObject, Geometry: CesiumObject,
+    ShowGeometryInstanceAttribute: CesiumObject, PerInstanceColorAppearance: CesiumObject,
+    Primitive: CesiumObject, Cartesian3: CesiumObject, Matrix4: {getTranslation: matrix => matrix},
+    ComponentDatatype: {DOUBLE: 1, FLOAT: 2}, PrimitiveType: {TRIANGLES: 4},
+    BoundingSphere: {fromVertices: () => null},
+    ColorGeometryInstanceAttribute: {fromColor: color => color},
+    Color: {fromCssColorString: color => ({withAlpha: alpha => ({color, alpha})})},
+  };
+  const added = new Set();
+  const layer = new BaseStructures(C, {primitives: {
+    add(primitive) {added.add(primitive); return primitive;},
+    remove(primitive) {added.delete(primitive);},
+  }});
+  return {layer,added};
+}
+
+test('equal placement keys reuse only the same geometry after a style or footprint edit', () => {
+  const {layer,added}=baseScene();
+  const ring = outlineAt(), plan = basePlan(20, ring), key = 'same-height';
+  const civic = baseMesh(ring, plan, {profile: 'civic'});
+  const terminal = baseMesh(ring, plan, {profile: 'terminal'});
+  const first = layer.set('VP', {mesh: civic, matrix: {x: 0}, key});
+  assert.equal(layer.set('VP', {mesh: civic, matrix: {x: 3}, key}), first);
+  assert.equal(first.modelMatrix.x, 3);
+  const changed = layer.set('VP', {mesh: terminal, matrix: {x: 3}, key});
+  assert.notEqual(changed, first);
+  assert.deepEqual([...added], [changed]);
+});
+
+test('only build the ground mesh on approach, then retain the source and the Cesium primitive',()=>{
+  const {layer,added}=baseScene();
+  const matrix={x:0,y:0,z:0};
+  const eye=layer.scene.camera={positionWC:{x:3800,y:0,z:0}};
+  const ring=outlineAt(), plan=basePlan(20,ring);
+  let calls=0;
+  const factory=()=>{calls++;return baseMesh(ring,plan,{profile:'civic'});};
+  const spec={mesh:factory,matrix,key:'20',far:2100};
+  assert.equal(layer.set('VP',spec),null);
+  assert.equal(calls,0);assert.equal(layer.waiting.size,1);
+  eye.positionWC.x=2990;
+  assert.equal(layer.tick(),0);assert.equal(calls,1);
+  const built=layer.byId.get('VP');
+  assert.equal(built.mesh,factory);
+  assert.ok(built.primitive.geometryInstances.length>0);
+  eye.positionWC.x=1900;
+  assert.equal(layer.tick(),1);assert.equal(layer.set('VP',spec),built.primitive);
+  assert.equal(calls,1);
+  layer.destroy();assert.equal(added.size,0);
 });

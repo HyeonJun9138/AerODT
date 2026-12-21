@@ -1,5 +1,6 @@
 import {loadVisualModel} from './visual_asset_loader.js';
 import {releaseWidgetContext} from './webgl_release.js';
+import {paceWidget} from './frame_pace.js';
 
 // One optional inspection renderer. It has no terrain, feeds or runtime state.
 export class ModelPreview {
@@ -11,7 +12,7 @@ export class ModelPreview {
   // writes into that same shared area when the caller supplies it.
   widgetOptions() {
     return {globe:false,skyBox:false,skyAtmosphere:false,baseLayer:false,scene3DOnly:true,
-      shouldAnimate:false,targetFrameRate:30,requestRenderMode:true,maximumRenderTimeChange:Infinity,
+      shouldAnimate:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,
       showRenderLoopErrors:false,creditContainer:this.creditContainer};
   }
   async show(asset) {
@@ -24,7 +25,9 @@ export class ModelPreview {
       model=await this.loadModel(C,asset,'asset-preview',matrix);
       if(generation!==this.generation){model.destroy();return;}
       const widget=this.widget=new C.CesiumWidget(this.container,this.widgetOptions());
+      paceWidget(widget);
       const scene=widget.scene;scene.backgroundColor=C.Color.fromCssColorString('#0d1c25');
+      widget.canvas.style.visibility='hidden';
       scene.screenSpaceCameraController.enableInputs=false;
       scene.light=new C.DirectionalLight({direction:new C.Cartesian3(-1,-.6,-.8),intensity:2.5});
       scene.primitives.add(model);attached=true;model.show=true;
@@ -32,14 +35,25 @@ export class ModelPreview {
       const pose=this.pose=()=>{scene.camera.lookAt(this.center,new C.HeadingPitchRange(this.heading,this.pitch,this.range));scene.requestRender?.();};
       pose();
       const fail=this.fail=()=>{if(generation===this.generation){this.close();this.onStatus('error');}};
+      let fitting=false;
       const ready=()=>{
-        if(generation!==this.generation)return;
-        this.ready=true;clearTimeout(this.readyTimer);widget.resize();
+        if(fitting||generation!==this.generation)return;
+        fitting=true;
+        widget.resize();
         const bounds=model.boundingSphere;this.center=C.Cartesian3.clone(bounds.center);
         const aspect=Math.max(.2,this.container.clientWidth/Math.max(1,this.container.clientHeight));
         const fov=Math.min(scene.camera.frustum.fovy,2*Math.atan(Math.tan(scene.camera.frustum.fovy/2)*aspect));
         this.minimumRange=Math.max(1,bounds.radius*1.15);this.range=Math.max(2,bounds.radius/Math.sin(fov/2)*1.08);
-        this.baseRange=this.range;pose();this.onStatus('ready');
+        this.baseRange=this.range;pose();
+        const compiler=C.DrawCommand?.prototype.aerodtParallelCompile,gl=scene.context?._gl;
+        let deferred=compiler?.deferred(gl)??0,framed=false;
+        this.stopReveal=scene.postRender.addEventListener(()=>{
+          if(generation!==this.generation)return;
+          const count=compiler?.deferred(gl)??0;
+          if(!framed||deferred!==count){deferred=count;framed=true;scene.requestRender();return;}
+          this.stopReveal();this.stopReveal=null;this.ready=true;clearTimeout(this.readyTimer);
+          widget.canvas.style.visibility='';this.onStatus('ready');
+        });
       };
       model.readyEvent.addEventListener(ready);if(model.ready)ready();
       model.errorEvent.addEventListener(fail);scene.renderError.addEventListener(fail);
@@ -82,6 +96,7 @@ export class ModelPreview {
     event.preventDefault();this.pose?.();
   }
   close() {
+    this.stopReveal?.();this.stopReveal=null;
     this.generation++;this.assetId=null;this.ready=false;this.fail=null;this.pose=null;clearTimeout(this.readyTimer);this.cleanup?.();this.cleanup=null;
     // The preview is closed and reopened on every selection; released, not
     // merely destroyed, or the map's context is the one that goes.

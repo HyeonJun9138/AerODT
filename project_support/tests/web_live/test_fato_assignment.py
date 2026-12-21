@@ -50,6 +50,25 @@ def test_scenario_supplies_candidates_but_psu_selects_the_departure_plan():
         engine.close()
 
 
+def test_unusable_arrival_bay_is_rejected_before_departure_assignment():
+    engine, flight = multi_engine()
+    engine.pilots = SimpleNamespace(cached_entry_estimate=lambda *args: 100.)
+    original_candidates = engine._queue_candidates
+    engine._queue_candidates = lambda aircraft, *, flight, route: (
+        iter(()) if flight['arrival_fato'] == 'F4' else iter((('safe', (37.5, 127., 100.)),)))
+    try:
+        options, rejected = fato_assignment.options(engine, flight)
+        assert options and all(f['arrival_fato'] != 'F4' for f, _ in options)
+        assert any(r['arrival_fato'] == 'F4' and '대기점' in r['reason'] for r in rejected)
+        selected, _ = engine._select_fatos(flight, engine.time_s)
+        assert selected['arrival_fato'] != 'F4'
+        assert engine.flights['F1']['arrival_fato'] == 'F2'
+    finally:
+        engine._queue_candidates = original_candidates
+        engine.pilots = None
+        engine.close()
+
+
 def test_explicit_enroute_path_preserved_and_unconnected_new_endpoint_rejected():
     engine, flight = multi_engine()
     flight['route_path'] = ['fato:VP1:F1','WP1','WP2','fato:VP2:F2']
@@ -168,9 +187,32 @@ def test_scenario_counts_committed_landings_before_consuming_departure_capacity(
             c=engine.psu.request_arrival(flight_id=flight_id,vertiport='VP2',fato=fato,
                 stand='G1',earliest_s=engine.time_s,now_s=engine.time_s,defer_stand=True)
             c.approach_started_s=engine.time_s
+            assert engine.psu.commit_final_arrival(flight_id,engine.time_s)
         second=engine._arrival_departure_capacity('VP2','F3','A3',engine.time_s)
         assert not second.granted
         assert second.available_before==2 and second.available_after==1
+    finally:
+        engine.close()
+
+
+def test_initial_approaches_do_not_block_empty_shared_fatos():
+    engine, _ = multi_engine()
+    try:
+        for index,pad in enumerate(engine._layout('VP2')['fatos']):
+            pad['role']='both'
+            pad['center_m']=[index*100.,0.]
+        engine._pending_departure_ids=lambda *_:('D',)
+        for flight_id,fato in [('L1','F1'),('L2','F2')]:
+            c=engine.psu.request_arrival(flight_id=flight_id,vertiport='VP2',fato=fato,
+                stand='G1',earliest_s=engine.time_s,now_s=engine.time_s,defer_stand=True)
+            c.approach_started_s=engine.time_s
+            c.approach_mode='full'
+        initial=engine._arrival_departure_capacity('VP2','F3','L3',engine.time_s)
+        assert initial.granted and initial.available_before==4
+        for flight_id in ('L1','L2'):
+            assert engine.psu.commit_final_arrival(flight_id,engine.time_s)
+        assert not engine._arrival_departure_capacity('VP2','F3','L3',engine.time_s).granted
+        assert engine._arrival_departure_capacity('VP2','F1','L1',engine.time_s).granted
     finally:
         engine.close()
 
@@ -198,6 +240,8 @@ def test_automatic_arrival_prediction_holds_before_consuming_departure_capacity(
             earliest_s=engine.time_s+60,now_s=engine.time_s,defer_stand=True)
         engine._arrival_departure_capacity=lambda *args:SimpleNamespace(
             granted=False,reason='이륙 FATO 보호 대기 · 1/2개만 유지')
+        aircraft.clearance.approach_started_s=engine.time_s
+        assert aircraft.clearance.final_authorized_s is None
         engine._refresh_predictions(engine.time_s)
         assert aircraft.clearance.approach_s is None
         assert aircraft.clearance.state==psu.HOLDING
@@ -280,3 +324,31 @@ def test_departure_options_are_reviewed_again_only_when_the_deck_changes(monkeyp
     engine.ground_control = None
     kept = engine._departure_options(flight, False)
     assert engine._departure_options(flight, False) is kept and reviews == ['F1', 'F1', 'F1']
+
+
+def test_parked_admissions_share_one_fleet_observation_until_ground_movement(monkeypatch):
+    from project_support.tests.web_live.test_scenario_engine import engine_of, row
+    from user_application.uam_mission.ground_control import VertiportGroundControl
+    engine = engine_of(row('F1', 'A1', 'VP1', 'VP2', '06:31:00'),
+                       row('F2', 'A2', 'VP1', 'VP2', '06:31:00', stand='G2'))
+    engine.ground_control = VertiportGroundControl()
+    reads = []
+    observe = engine._ground_observations
+
+    def counted():
+        reads.append(engine.time_s)
+        return observe()
+
+    def review(aircraft, now):
+        flight = engine.flights[aircraft.flights[0]]
+        engine._ground_review_stamp(flight['origin'])
+        assert engine._departure_ground_proposals(flight)
+
+    monkeypatch.setattr(engine, '_ground_observations', counted)
+    monkeypatch.setattr(engine, '_maybe_depart', review)
+    engine.advance(engine.time_s + .2)
+    assert len(reads) == 1
+    still, _ = engine._ground_review_stamp('VP1')
+    engine.aircraft['A2'].latitude += .0001
+    moved, _ = engine._ground_review_stamp('VP1')
+    assert still != moved

@@ -1,4 +1,5 @@
 import {buildElement,buildSvg} from '../../../dom_builder.js';
+import {iconLabel} from '../../../shell/icons.js';
 import {located,localEnu,headingUp,uncertaintyEllipse,checkedRiskResponse,radarLayout,reanchorPrediction} from '../../../risk_radar_geometry.js';
 
 const DEFAULTS={enabled:true,model:'prism_2d_v1',radius_m:3000,altitude_band_m:150,horizon_s:15};
@@ -11,8 +12,8 @@ const radiusLabel=radius=>`${Number((radius/1000).toFixed(2))} km`;
 let radarId=0;
 
 export class RiskRadar {
-  constructor({document=globalThis.document,getJSON,onSettings=()=>{},now=()=>Date.now()}={}){
-    Object.assign(this,{document,getJSON,onSettings,now});this.window=document.defaultView??globalThis;
+  constructor({document=globalThis.document,getJSON,onSettings=()=>{},currentOnly=()=>false,now=()=>Date.now()}={}){
+    Object.assign(this,{document,getJSON,onSettings,currentOnly,now});this.window=document.defaultView??globalThis;
     this.config={...DEFAULTS};this.snapshot=null;this.result=null;this.entityId=null;this.generation=0;this.receivedAt=0;this.resultAt=0;
     this.lastRequest=-Infinity;this.pending=null;this.expanded=false;this.destroyed=false;this.frame=null;this.timer=null;this.opened=false;this.id=++radarId;
     this.onVisibility=()=>{if(this.document.hidden){this.stop();this.result=null;}else if(this.opened)this.start();};
@@ -93,7 +94,7 @@ export class RiskRadar {
   hide(){
     this.opened=false;this.stop();this.result=null;
     if(this.root)this.root.hidden=true;
-    if(this.chip){this.chip.hidden=!this.entityId;this.chip.textContent='◎ 주변 레이더 열기';}
+    if(this.chip){this.chip.hidden=!this.entityId;this.chip.textContent='주변 레이더 열기';}
   }
   stop(){
     this.wheelQuietUntil=0;
@@ -117,7 +118,7 @@ export class RiskRadar {
     this.frame=this.window.requestAnimationFrame(()=>{this.frame=null;this.paint();});
   }
   async refresh(){
-    if(!this.opened||this.document.hidden||this.layoutCollapsed||this.pending||this.stale||!located(this.current)||!this.config.enabled||this.now()-this.lastRequest<500||this.now()<this.wheelQuietUntil)return;
+    if(this.currentOnly()||!this.opened||this.document.hidden||this.layoutCollapsed||this.pending||this.stale||!located(this.current)||!this.config.enabled||this.now()-this.lastRequest<500||this.now()<this.wheelQuietUntil)return;
     const controller=new AbortController(),generation=this.generation,entityId=this.entityId,epoch=this.snapshot.epoch,continuity=this.current.continuity_id;
     const config={...this.config},request={controller};this.pending=request;this.lastRequest=this.now();
     const query=new URLSearchParams({entity_id:entityId,radius_m:String(config.radius_m),horizon_s:String(config.horizon_s),
@@ -128,17 +129,17 @@ export class RiskRadar {
       const value=await this.getJSON(`/api/prediction/risk?${query}`,{signal:controller.signal,...requestOptions});
       if(controller.signal.aborted||generation!==this.generation||!this.opened||this.document.hidden||epoch!==this.snapshot?.epoch||entityId!==this.entityId||continuity!==this.current?.continuity_id)return;
       const result=checkedRiskResponse(value,{entityId,epoch,stateTime:this.snapshot.state_time,radius:config.radius_m,horizon:config.horizon_s});
-      this.result=result;this.resultAt=this.now();this.error=result?null:'응답 기준 불일치: 새 예측을 기다립니다.';
+      this.result=result;this.resultAt=this.now();this.error=result?null:'응답 기준 불일치: 새 예측 대기';
     }catch(error){
-      if(!controller.signal.aborted&&generation===this.generation){this.result=null;this.error='예측 연결 실패: 현재 관측만 표시합니다.';}
+      if(!controller.signal.aborted&&generation===this.generation){this.result=null;this.error='예측 연결 실패: 현재 관측만 표시';}
     }finally{if(this.pending===request)this.pending=null;if(generation===this.generation)this.requestPaint();}
   }
   mount(){
     const e=this.el.bind(this);
-    this.root=e('section',{class:'risk-radar',role:'region','aria-label':'PRISM 2D 주변 교통 레이더','aria-description':'실험적 2D 예측. 분기 가중치는 충돌확률이 아니며 자동 회피를 수행하지 않습니다.','data-size':this.expanded?'expanded':'compact'});
-    this.chip=this.button('◎ 주변 레이더 열기',()=>this.open(),{class:'risk-reopen','aria-label':'주변 레이더 다시 열기'});this.chip.hidden=true;
+    this.root=e('section',{class:'risk-radar',role:'region','aria-label':'PRISM 2D 주변 교통 레이더','aria-description':'실험적 2D 예측, 분기 가중치는 충돌확률 아님, 자동 회피 없음','data-size':this.expanded?'expanded':'compact'});
+    this.chip=this.button('주변 레이더 열기',()=>this.open(),{class:'risk-reopen','aria-label':'주변 레이더 다시 열기'});this.chip.hidden=true;
     this.heading=e('strong',{text:'주변 교통'});this.identity=e('span',{class:'risk-identity'});
-    this.expandButton=this.button('⤢',()=>{this.expanded=!this.expanded;this.paint();},{class:'risk-expand','aria-label':'레이더 확대','aria-pressed':'false'});
+    this.expandButton=iconLabel(this.document,this.button('',()=>{this.expanded=!this.expanded;this.paint();},{class:'risk-expand','aria-label':'레이더 확대',title:'레이더 확대','aria-pressed':'false'}),'expand');
     this.root.append(e('header',{class:'risk-header'},e('div',{},e('small',{text:'PRISM 2D / EXPERIMENTAL'}),this.heading,this.identity),
       e('div',{class:'risk-actions'},this.expandButton,this.button('−',()=>this.hide(),{'aria-label':'레이더 접기'}))));
     this.body=e('div',{class:'risk-body'});
@@ -147,16 +148,16 @@ export class RiskRadar {
     this.altitudeSelect=e('select',{'aria-label':'강조 고도대',onchange:event=>this.setConfig({altitude_band_m:event.target.value==='all'?null:Number(event.target.value)})},
       ...[50,150,300].map(band=>e('option',{value:band,text:`±${band} m`})),e('option',{value:'all',text:'모든 고도'}));
     this.body.append(e('div',{class:'risk-controls'},e('label',{},'반경',this.radiusSelect),e('label',{},'고도대',this.altitudeSelect),
-      this.button('⚙',()=>this.onSettings(),{class:'risk-settings','aria-label':'위험 예측 모델 설정'})));
+      iconLabel(this.document,this.button('',()=>this.onSettings(),{class:'risk-settings','aria-label':'위험 예측 모델 설정',title:'위험 예측 모델 설정'}),'sliders')));
     this.horizonSelect=e('select',{'aria-label':'레이더 예측 시간',onchange:event=>this.setConfig({horizon_s:Number(event.target.value)})},
       ...[5,10,15].map(seconds=>e('option',{value:seconds,text:`${seconds}초`}))); 
-    this.body.append(e('div',{class:'risk-time-control'},e('label',{},'예측 시간',this.horizonSelect),e('span',{text:'선택 기체 중심 / 휠 확대·축소'})));
+    this.body.append(e('div',{class:'risk-time-control'},e('label',{},'예측 시간',this.horizonSelect),e('span',{text:'선택 기체 중심, 휠로 확대 및 축소'})));
     this.plot=e('div',{class:'risk-plot'});this.stats=e('div',{class:'risk-stats'});this.status=e('p',{class:'risk-status',role:'status','aria-live':'polite'});
     this.plot.addEventListener('wheel',this.onWheel,{passive:false});
     this.detail=e('div',{class:'risk-detail','aria-live':'polite'});this.provenance=e('p',{class:'risk-provenance'});
     this.body.append(this.plot,this.stats,this.status,this.detail,e('div',{class:'risk-legend'},e('span',{text:'△ 현재 교통'}),e('span',{text:'┄ 예측 5 / 10 / 15초'}),
       e('span',{text:'◌ 불확실성 2σ'}),e('span',{text:'? 종류 / 고도 미상'})),
-      e('p',{class:'risk-disclaimer',text:'실험적 2D 예측입니다. 분기 가중치는 충돌확률이 아닙니다. 고도대 밖 교통은 흐리게 표시합니다.'}),this.provenance);
+      e('p',{class:'risk-disclaimer',text:'실험적 2D 예측, 분기 가중치는 충돌확률 아님, 고도대 밖 교통은 흐리게 표시'}),this.provenance);
     this.root.append(this.body);this.document.body.append(this.root,this.chip);
     this.root.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation?.();this.hide();this.chip.focus?.();}};
   }
@@ -169,11 +170,11 @@ export class RiskRadar {
     if(box.collapsed){this.stop();this.result=null;}else if(restoring)queueMicrotask(()=>{if(this.opened&&!this.destroyed)this.start();});
     for(const key of ['left','top','width'])this.root.style[key]=`${box[key]}px`;
     this.root.style.maxHeight=`${box.height}px`;this.root.hidden=box.collapsed||!this.opened;this.chip.hidden=!box.collapsed;
-    if(box.collapsed)this.chip.textContent='◎ 레이더 / 화면 공간 필요';
+    if(box.collapsed)this.chip.textContent='레이더 / 화면 공간 필요';
     this.root.setAttribute('data-size',this.expanded?'expanded':'compact');this.expandButton.setAttribute('aria-pressed',String(this.expanded));
     this.expandButton.setAttribute('aria-label',this.expanded?'레이더 크기 복원':'레이더 확대');
   }
-  forecastUsable(){return !this.stale&&this.config.enabled&&this.result&&this.now()-this.resultAt<=3500&&
+  forecastUsable(){return !this.currentOnly()&&!this.stale&&this.config.enabled&&this.result&&this.now()-this.resultAt<=3500&&
     this.result.epoch===this.snapshot.epoch&&this.snapshot.state_time-this.result.state_time<=3;}
   paint(){
     if(!this.root||!this.opened||this.document.hidden)return;
@@ -195,23 +196,30 @@ export class RiskRadar {
     }).filter(track=>track.distance<=this.config.radius_m).sort((a,b)=>a.distance-b.distance):[];
     this.paintPlot(own,heading,tracks,forecast);
     const predicted=tracks.filter(track=>track.forecast?.prediction).length;
+    if(this.currentOnly()){
+      this.stats.textContent=`주변 ${tracks.length}대, 반경 ${radiusLabel(this.config.radius_m)}`;
+      this.status.textContent=this.stale?'현재 교통 수신 지연':'현재 교통 수신 중';
+      this.status.title=this.status.textContent;
+      this.status.setAttribute('data-status',this.stale?'stale':'ready');
+      this.paintDetail(tracks);return;
+    }
     this.stats.textContent=`주변 ${tracks.length}대 / 예측 ${predicted}대 / ${radiusLabel(this.config.radius_m)}`;
     const state=!this.config.enabled?'disabled':forecast?.status;
     this.status.setAttribute('data-status',this.stale?'stale':state??'unavailable');
-    this.status.textContent=this.stale?'현재 상태 수신 지연: 예측을 숨겼습니다.':this.error??(!this.config.enabled?'AI 예측 OFF: 현재 교통만 표시합니다.':
-      forecast?`${STATES[state]}${forecast.reason?`: ${String(forecast.reason)}`:''}`:this.result?'예측 수신 지연: 새 결과를 기다립니다.':'모델 입력 준비 / 예측 수신 대기');
+    this.status.textContent=this.stale?'현재 상태 수신 지연: 예측 숨김':this.error??(!this.config.enabled?'AI 예측 OFF: 현재 교통만 표시':
+      forecast?`${STATES[state]}${forecast.reason?`: ${String(forecast.reason)}`:''}`:this.result?'예측 수신 지연: 새 결과 대기':'모델 입력 준비 / 예측 수신 대기');
     const provenance=forecast?.provenance,notes=[],inputs=provenance?.input_basis??[],covariances=provenance?.covariance_basis??[];
     if(inputs.includes('experimental_simulation_state'))notes.push('시뮬레이션 상태 입력 (학습 분포와 다를 수 있음)');
     if(inputs.includes('accepted_navigation_observation'))notes.push('수신한 항법 관측 기반');
     if(inputs.includes('observed_track_state'))notes.push('관측 교통 상태 기반');
     if(inputs.includes('camera_detection_estimate'))notes.push('카메라 AI 인식 위치 추정 포함 (거리 오차 큼)');
-    if(inputs.includes('injected_test_state'))notes.push('주입 객체 위치 기반 PRISM 시험 · 카메라 탐지 결과 아님 · 짧은 이력 정확도 미검증');
+    if(inputs.includes('injected_test_state'))notes.push('주입 객체 위치 기반 PRISM 시험, 카메라 탐지 결과 아님, 짧은 이력 정확도 미검증');
     if(covariances.includes('assumed_isotropic_10m_sigma'))notes.push('표적 관측 오차: 등방성 σ 10 m 가정');
     if(covariances.includes('posterior_horizontal_sigma_isotropic_approximation'))notes.push('항법 수평 불확실성을 등방성으로 근사');
     if(provenance?.ownship_covariance==='original_assumed_0.5m_sigma')notes.push('내 기체 관측 오차: σ 0.5 m 가정');
     if(typeof provenance?.note==='string')notes.push(provenance.note);
     this.provenance.textContent=[forecast?.model_id??this.config.model,...notes,notes.length?'자동 회피 없음':'서버 관측 기반 실험적 2D 모델, 자동 회피 없음'].join(' / ');
-    this.status.title=this.status.textContent+' / '+this.provenance.textContent+' / 분기 가중치는 충돌확률이 아닙니다.';
+    this.status.title=this.status.textContent+' / '+this.provenance.textContent+' / 분기 가중치는 충돌확률 아님';
     this.paintDetail(tracks);
   }
   paintPlot(own,heading,tracks,forecast){
@@ -263,10 +271,12 @@ export class RiskRadar {
   paintDetail(tracks){
     const selected=tracks.find(track=>track.entity.entity_id===this.detailId);
     this.detail.hidden=!selected;
-    if(!selected){this.detail.textContent='교통 표식을 선택하면 상대고도와 분기 정보를 확인합니다.';return;}
+    if(!selected){this.detail.textContent='교통 표식 선택 시 상대고도와 분기 정보 표시';return;}
     const {entity,relative,forecast}=selected,prediction=forecast?.prediction;
     const relativeText=relative===null?'고도 미상':`${relative>=0?'+':''}${Math.round(relative)} m`;
-    this.detail.replaceChildren(this.el('strong',{text:entity.name??entity.entity_id}),this.el('span',{text:`${Math.round(selected.distance)} m / 상대고도 ${relativeText}`}),
+    this.detail.replaceChildren(this.el('strong',{text:entity.name??entity.entity_id}),this.el('span',{text:`${Math.round(selected.distance)} m / 상대고도 ${relativeText}`}));
+    if(this.currentOnly())return;
+    this.detail.append(
       this.el('p',{text:prediction?`분기 가중치: ${prediction.branches.map((branch,i)=>`${i+1}번 ${Math.round(branch.weight*100)}%`).join(' / ')}`:
         `${STATES[forecast?.status]??'예측 미수신'}${forecast?.reason?`: ${String(forecast.reason)}`:''}`}),
       this.el('p',{text:prediction?.type_probabilities.length?`모델 유형 추정: ${prediction.type_probabilities.map(item=>`${item.type} ${Math.round(item.probability*100)}%`).join(' / ')}`:'모델 유형 추정 미수신'}));

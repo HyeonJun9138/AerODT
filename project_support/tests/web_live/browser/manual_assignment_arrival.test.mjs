@@ -25,6 +25,15 @@ test('a late fleet snapshot is waited for, and after that only the model is',asy
  assert.ok(stats.time>=1000,'객체와 모델은 기다린다');
  assert.ok(stats.time<1300,'그 위에 카메라 이동 시간이 더 붙지 않는다');
 });
+test('the loading screen waits for the actual cockpit camera after entering',async()=>{
+ const f=fixture(),messages=[];let rendered=false;
+ f.g.waitForActiveView=async options=>{
+   assert.equal(f.stats().enters,1);assert.equal(options.isCurrent(),true);
+   assert.ok(!messages.includes('조종석 준비 완료'));rendered=true;
+ };
+ await arriveAtManualAircraft({...f.args,onProgress:m=>messages.push(m)});
+ assert.equal(rendered,true);assert.equal(messages.at(-1),'조종석 준비 완료');
+});
 test('already-followed aircraft receives explicit focus, never the selection toggle',async()=>{
  const f=fixture({initialTracking:true});await arriveAtManualAircraft(f.args);
  assert.deepEqual(f.stats().selects,[undefined]);assert.equal(f.stats().focuses,1);
@@ -39,7 +48,7 @@ test('entry animation is allowed to finish before selecting aircraft',async()=>{
  const f=fixture();f.g.entryActive=true;const wait=f.args.wait;f.args.wait=async ms=>{await wait(ms);if(f.stats().time>=400)f.g.entryActive=false;};await arriveAtManualAircraft(f.args);assert.equal(f.stats().focuses,1);
 });
 test('missing aircraft times out explicitly without entering another cockpit',async()=>{
- const f=fixture({late:5000});await assert.rejects(arriveAtManualAircraft(f.args),/지도에서/);assert.equal(f.stats().enters,0);
+ const f=fixture({late:5000});await assert.rejects(arriveAtManualAircraft(f.args),/지도 수신 실패/);assert.equal(f.stats().enters,0);
 });
 test('the airframe is asked for the moment the object exists, and kept asked for',async()=>{
  // The load is the long part of getting in, so nothing may be ordered ahead of
@@ -64,6 +73,6 @@ test('an object the map has not delivered yet is not asked to prepare',async()=>
  // `prepareModel` takes an id, so a globe that has never heard of it would be
  // asked about nothing on every beat for the whole 25 s deadline.
  const f=fixture({late:5000});let asked=0;f.g.prepareModel=()=>{asked++;return false;};
- await assert.rejects(arriveAtManualAircraft(f.args),/지도에서/);
+ await assert.rejects(arriveAtManualAircraft(f.args),/지도 수신 실패/);
  assert.equal(asked,0,'없는 기체는 요청하지 않는다');
 });

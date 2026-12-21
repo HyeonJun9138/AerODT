@@ -34,7 +34,7 @@ class PhysicalInput:
             with self.lock:
                 self.url=url;self.generation+=1;self.records.clear();self.history.clear()
                 self.clock_process=None;self.active=False
-                self.status('connecting','Physical 센서 API 변경 · 새 관측 대기')
+                self.status('connecting','Physical 센서 API 변경, 새 관측 대기')
         return self.describe()
 
     def status(self,state,message,updated=None):
@@ -42,6 +42,12 @@ class PhysicalInput:
 
     async def run(self):
         failures=0
+        # A simulator-only tab has no telemetry endpoint. Leave the SSL and
+        # network resources unallocated until the operator supplies one.
+        if not self.url:
+            self.status('unavailable', 'Physical UAM 서버 주소를 설정해 주세요')
+        while not self.url:
+            await asyncio.sleep(.2)
         async with httpx.AsyncClient(trust_env=False,follow_redirects=False) as client, PhysicalPolls(client,fetch_packets) as polls, PhysicalClock(client) as clocks:
             while True:
                 try:
@@ -53,7 +59,7 @@ class PhysicalInput:
                             with self.lock:self.records.clear();self.history.clear()
                         self.active=False
                         self.status('paused' if self.url else 'unavailable',
-                            'Simulation 사용 중 · Physical 수신 일시 중지' if self.simulation_showing() else
+                            'Simulation 사용 중, Physical 수신 일시 중지' if self.simulation_showing() else
                             'Physical 수신 꺼짐' if self.url else 'Physical UAM 서버 주소를 설정해 주세요')
                         await asyncio.sleep(.2);continue
                     self.active=True
@@ -81,13 +87,13 @@ class PhysicalInput:
                         self.records.account_coalesced(body.get('coalesced_packets',0),missing_before)
                     latest=self.records.latest_observation_time()
                     fresh=now-latest<=2
-                    self.status('ready' if fresh else 'stale','Physical 센서 수신 · GNSS/AHRS/기압 고도 정렬' if fresh else '측정 갱신 지연 · 마지막 관측 유지',latest or None)
+                    self.status('ready' if fresh else 'stale','Physical 센서 수신, GNSS/AHRS/기압 고도 정렬' if fresh else '측정 갱신 지연, 마지막 관측 유지',latest or None)
                     failures=0;self.error=None
                     await asyncio.sleep(0)
                 except asyncio.CancelledError:raise
                 except Exception as error:
                     failures+=1;self.error=type(error).__name__
-                    self.status('error',f'Physical 연결 실패 · {self.error} · 자동 재연결 중')
+                    self.status('error',f'Physical 연결 실패 ({self.error}), 자동 재연결 중')
                     await asyncio.sleep(min(5,.5*2**min(failures,3)))
 
     def entities(self,target,previous):
@@ -197,12 +203,12 @@ class PhysicalInput:
                 'clock_offset_s':record.get('clock_offset_s',0),'clock_uncertainty_s':record.get('clock_uncertainty_s',0),
                 'sensors':record.get('aligned_sensors',p['sensors']),'raw_sensors':p['sensors'],'sensor_alignment':record.get('sensor_alignment',{}),'intent':p['intent'],'counters':self.records.counters(),
                 'operations':p.get('operations'),'flight_id':p.get('flight_id'),'report_hz':p.get('report_hz',10),
-                'estimator':MODEL['label']+' · GNSS/기압 정렬 · 이상치 검사 · 위치/속도 공분산 · 자세 안정화',
+                'estimator':MODEL['label']+', GNSS/기압 정렬, 이상치 검사, 위치/속도 공분산, 자세 안정화',
                 'estimation':corrected,'alignment_settings':dict(self.alignment),
                 'calibration':calibration_detail(record),
                 'display_mode':'buffered_observations' if entity and entity.display_observation else 'estimated',
                 'latency_breakdown':pipeline,
-                'prediction_note':'센서 기반 연구용 예측 · 잡음이 있는 입력이며 학습 시뮬레이터와 차이가 있습니다.'}
+                'prediction_note':'센서 기반 연구용 예측, 잡음 있는 입력이라 학습 시뮬레이터와 차이 있음'}
 
     def track(self,entity_id):
         if not self.active or not self.enabled() or self.simulation_showing():return None
@@ -219,4 +225,4 @@ class PhysicalInput:
             points.append([current.longitude_deg,current.latitude_deg,current.altitude_m,observed])
             previous=current;seen=gnss['sample_time'];mission=p['mission_id']
         return {'entity_id':entity_id,'flight_id':mission,'flying':bool(previous and previous.flight_phase!='parked'),
-                'points':points,'source':'stabilized_sensor_history','note':'최근 40초의 보정된 관측 · 이상치와 긴 누락 구간은 연결하지 않습니다.'}
+                'points':points,'source':'stabilized_sensor_history','note':'최근 40초의 보정된 관측, 이상치와 긴 누락 구간은 연결 안 함'}

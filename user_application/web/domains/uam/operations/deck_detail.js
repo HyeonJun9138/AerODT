@@ -9,9 +9,10 @@
 // of the invented rehearsal it uses when no day is loaded, so the PSU and the
 // deck's operator are looking at the same picture of the same deck.
 import {buildElement, buildSvg} from '../../../dom_builder.js';
+import {iconLabel} from '../../../shell/icons.js';
 import {layoutView} from '../../../vertiport_layout_view.js';
 import {groundRouteLegend,routeMotionEnabled} from '../../../vertiport_ground_routes.js';
-import {resourcesOf, RESOURCE_NAMES, STATUS} from '../../../vertiport_operations.js';
+import {carrierCard, resourcesOf, RESOURCE_NAMES, STATUS} from '../../../vertiport_operations.js';
 import {resourceStates, landingQueue, padWindows, deckSummary, expectedAt} from '../../../deck_state.js';
 import {phaseLabel} from './scenario_stakeholders.js';
 
@@ -25,8 +26,8 @@ export class DeckDetail {
   // different places and arrive at different times. The layout is asked for
   // once per deck; the day is polled.
   constructor({document = globalThis.document, api = {}, poll = POLL_MS,
-               onFocus = () => {}, onClose = () => {}} = {}) {
-    Object.assign(this, {document, api, poll, onFocus, onClose});
+               carrierFocus, onFocus = () => {}, onClose = () => {}} = {}) {
+    Object.assign(this, {document, api, poll, carrierFocus, onFocus, onClose});
     this.id = null; this.record = null; this.deck = null; this.error = '';
     this.selected = null; this.timer = null; this.generation = 0; this.readRevision = 0;
   }
@@ -45,6 +46,7 @@ export class DeckDetail {
     if (!id) return this.close();
     this.start();
     if (this.id !== id) {
+      this.carrierFocus?.releaseCarrier(this);
       const generation = ++this.generation;
       this.id = id; this.record = null; this.deck = null; this.selected = null; this.error = '';
       this.paint();
@@ -54,7 +56,7 @@ export class DeckDetail {
         this.record = record;
       } catch (problem) {
         if (generation !== this.generation || id !== this.id) return;
-        this.error = `버티포트 정보를 불러오지 못했습니다: ${problem.message}`;
+        this.error = `버티포트 정보 불러오기 실패: ${problem.message}`;
       }
     }
     if (this.timer) await this.refresh();
@@ -75,7 +77,7 @@ export class DeckDetail {
     }, this.poll);
     this.timer?.unref?.();
   }
-  stop() {if (this.timer) globalThis.clearInterval(this.timer); this.timer = null;}
+  stop() {this.carrierFocus?.releaseCarrier(this);if (this.timer) globalThis.clearInterval(this.timer); this.timer = null;}
   destroy() {this.generation++; this.stop(); this.id = null; this.record = null; this.deck = null; this.root?.remove(); this.root = null; this.host = null;}
 
   async refresh() {
@@ -102,13 +104,13 @@ export class DeckDetail {
     const name = this.record?.name ?? this.id;
     root.append(e('header', {class: 'deck-head'},
       e('div', {}, e('strong', {text: name}),
-        e('small', {text: this.deck?.clock ? `${this.deck.source==='physical'?'Physical':'재생 중'} · ${this.deck.clock}${this.deck.stale?' · 지연':''}` : '재생 대기'})),
-      this.el('button', {type: 'button', class: 'ops-icon', text: '×',
-        'aria-label': '버티포트 상세 닫기', onclick: () => this.close()})));
+        e('small', {text: this.deck?.clock ? `${this.deck.source==='physical'?'Physical':'재생 중'} ${this.deck.clock}${this.deck.stale?', 지연':''}` : '재생 대기'})),
+      iconLabel(this.document, this.el('button', {type: 'button', class: 'ops-icon', title: '닫기',
+        'aria-label': '버티포트 상세 닫기', onclick: () => this.close()}), 'close')));
     if (this.error) {root.append(e('p', {class: 'ops-note', text: this.error})); return;}
     if (!this.deck) {
       root.append(e('p', {class: 'ops-note',
-        text: '이 버티포트에 대한 재생 정보가 없습니다. Simulation에서 비행계획을 재생하면 여기에 실시간 상태가 뜹니다.'}));
+        text: '재생 정보 없음', title: '시뮬레이션 설정에서 비행계획 재생 시 실시간 상태 표시'}));
       return;
     }
     root.append(this.figures(), this.layout(), this.queue(), this.pads());
@@ -128,23 +130,27 @@ export class DeckDetail {
   // The deck as it stands: the saved geometry, coloured by the day.
   layout() {
     const e = this.el.bind(this);
-    if (!this.record?.layout) return e('p', {class: 'ops-note', text: '저장된 지상 레이아웃이 없습니다.'});
+    if (!this.record?.layout) return e('p', {class: 'ops-note', text: '저장된 지상 레이아웃 없음'});
     const resources = resourcesOf(this.record);
     const states = resourceStates(this.deck, resources);
+    const control=this.carrierFocus?.carrierControls(this,this.record,this.deck,()=>this.paint());
     const view = layoutView(this.document, this.record, resources, [], {}, Date.now(), {
+      carriers:this.deck.stale?null:this.deck.carriers?.units,control,
       demo: false, states, selected: this.selected, movements: this.deck.movements ?? [], motion: routeMotionEnabled(this.document, this.routeMotion),
       onSelect: key => {this.selected = this.selected === key ? null : key; this.paint();}});
     const chosen = this.selected && resources.find(item => item.key === this.selected);
     const state = chosen && states.get(chosen.key);
+    const details = state ? [state.reason, ...state.occupants, state.activity].filter(Boolean) : [];
     return e('div', {class: 'deck-group'},
-      e('h4', {class: 'deck-title', text: '지상 레이아웃 · 자원 상태'}),
+      e('h4', {class: 'deck-title', text: '지상 레이아웃과 자원 상태'}),
       e('div', {class: 'deck-layout'}, view),
       groundRouteLegend(this.document, resources, this.deck.movements, {motion: routeMotionEnabled(this.document, this.routeMotion),
         onMotion: value => {this.routeMotion = value; this.paint();}}),
       this.legend(resources, states),
-      e('p', {class: 'deck-picked', text: chosen
-        ? `${RESOURCE_NAMES[chosen.kind]} ${chosen.id} · ${STATUS[state.state]}${state.occupants.length ? ` · ${state.occupants.join(', ')}` : ''}`
-        : '도형을 누르면 그 자원의 상태와 점유편이 여기에 뜹니다.'}));
+      carrierCard(e, this.record, this.deck,control),
+      e('p', {class: 'deck-picked', title: chosen ? undefined : '도형을 눌러 자원 상태와 점유편 확인', text: chosen
+        ? `${RESOURCE_NAMES[chosen.kind]} ${chosen.id}: ${STATUS[state.state]}${details.length ? ` (${details.join(', ')})` : ''}`
+        : '자원 미선택'}));
   }
 
   // How many of each kind are free, taken and spoken for. The drawing says
@@ -160,7 +166,10 @@ export class DeckDetail {
         e('strong', {text: RESOURCE_NAMES[kind]}),
         e('span', {class: 'deck-chip', 'data-state': 'occupied', text: `점유 ${count('occupied') + count('conflict')}`}),
         e('span', {class: 'deck-chip', 'data-state': 'reserved', text: `예정 ${count('reserved')}`}),
-        e('span', {class: 'deck-chip', 'data-state': 'free', text: `가용 ${count('free')}`}))];
+        e('span', {class: 'deck-chip', 'data-state': 'free', text: `가용 ${count('free')}`}),
+        ...['closed', 'unknown'].filter(state => count(state) > 0).map(state =>
+          e('span', {class: 'deck-chip', 'data-state': state, text: `${STATUS[state]} ${count(state)}`})
+        ))];
     }));
   }
 
@@ -168,18 +177,20 @@ export class DeckDetail {
   queue() {
     const e = this.el.bind(this), rows = landingQueue(this.deck);
     const list = e('ol', {class: 'deck-queue'});
-    if (!rows.length) list.append(e('li', {class: 'deck-empty', text: '이 버티포트로 오는 기체가 없습니다.'}));
+    if (!rows.length) list.append(e('li', {class: 'deck-empty', text: '이 버티포트로 오는 기체 없음'}));
     for (const row of rows) {
       const note = [phaseLabel(row.phase)];
+      if(row.order!==null)note.push(`${row.fato??'패드'} 예상 ${row.order}번째`);
+      if(row.sequence!==null)note.push(`접수 ${row.sequence}번`);
       if (row.stand) note.push(row.stand);
       if (row.wait_s > 0) note.push(`대기 ${seconds(row.wait_s)}`);
       const item = e('li', {class: 'deck-queue-row', 'data-hold': row.holding ? 'true' : undefined,
         role: 'button', tabindex: '0', onclick: () => this.onFocus(row),
         onkeydown: event => {if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); this.onFocus(row);}}},
-        e('b', {class: 'deck-place', text: row.sequence === null ? '—' : String(row.sequence)}),
+        e('b', {class: 'deck-place', text: row.order === null ? '—' : String(row.order)}),
         e('strong', {text: row.aircraft_id}),
         e('span', {class: 'deck-queue-flight', text: row.flight_id ?? ''}),
-        e('small', {text: note.filter(Boolean).join(' · ')}));
+        e('small', {text: note.filter(Boolean).join(', ')}));
       // The bar is the wait against the longest wait on this deck, so the shape
       // of the queue is read rather than worked out.
       item.append(this.svg('svg', {class: 'deck-bar', viewBox: '0 0 100 6', preserveAspectRatio: 'none'},
@@ -206,7 +217,7 @@ export class DeckDetail {
     const e = this.el.bind(this), rows = padWindows(this.deck, {span_s: PAD_SPAN_S});
     if (!rows.length) return e('div', {class: 'deck-group'},
       e('h4', {class: 'deck-title', text: 'FATO 사용 예정'}),
-      e('p', {class: 'deck-empty', text: '예약된 이착륙이 없습니다.'}));
+      e('p', {class: 'deck-empty', text: '예약된 이착륙 없음'}));
     const list = e('ul', {class: 'deck-pads'});
     for (const row of rows) {
       const track = this.svg('svg', {class: 'deck-pad-track', viewBox: '0 0 100 10',

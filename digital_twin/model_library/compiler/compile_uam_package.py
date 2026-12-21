@@ -172,6 +172,10 @@ def lift_parameters(data: dict[str, Any]) -> str:
 # The airframes SimpleFlight allocates controls for, with the actuator
 # topology each one requires of a package. Mirrors simulation's Airframe enum.
 AIRFRAMES: dict[str, dict[str, Any]] = {
+    "vtol-front-tiltrotor": {"enum": "vtol_front_tiltrotor", "rotors": 4, "tilts": 2,
+                             "lifting_surfaces": True, "fixed_wing_capable": True},
+    "vtol-quad-pusher": {"enum": "vtol_quad_pusher", "rotors": 5, "tilts": 0,
+                         "lifting_surfaces": True, "fixed_wing_capable": True},
     "vtol-quad-tiltrotor": {"enum": "vtol_quad_tiltrotor", "rotors": 4, "tilts": 4,
                             "lifting_surfaces": True, "fixed_wing_capable": True},
     "quadrotor-x": {"enum": "quadrotor_x", "rotors": 4, "tilts": 0,
@@ -258,6 +262,12 @@ def compile_package(package: Path, output: Path, symbol: str = DEFAULT_SYMBOL) -
     controller = model["controller"]["simple-flight-api-settings"]
     actuator_order = [entry["id"] for entry in controller["actuator-order"]]
     check_topology(airframe, rotors, tilts, lift_links)
+    if airframe["name"] == "vtol-quad-pusher":
+        by_id = {item["name"]: item for item in rotors}
+        normals = [vector(by_id[key]["rotor-settings"]["normal-vector"])
+                   for key in actuator_order[:5] if key in by_id]
+        if normals != [(0, 0, -1)] * 4 + [(1, 0, 0)] or not lift_links:
+            raise ValueError("vtol-quad-pusher requires QuadX lift motors, a forward pusher and a wing")
     fixed_wing_capable = bool(airframe["fixed_wing_capable"])
     sensors = sensor_document["sensors"]
     if sensor_document.get("version") != 1 or sensor_document.get("mode") != "ideal":
@@ -309,6 +319,8 @@ def compile_package(package: Path, output: Path, symbol: str = DEFAULT_SYMBOL) -
         )
     for item in rotors:
         settings = item["rotor-settings"]
+        pivot = next((tilt["origin"]["xyz"] for tilt in tilts if "origin" in tilt and
+                      tilt["tilt-settings"]["target"] == item["name"]), None)
         direction = (
             "simulation::actuation::RotorTurningDirection::clockwise"
             if settings["turning-direction"] == "clock-wise"
@@ -327,11 +339,20 @@ def compile_package(package: Path, output: Path, symbol: str = DEFAULT_SYMBOL) -
             f"          .max_rpm = {number(settings['max-rpm'])},",
             f"          .propeller_diameter_m = {number(settings['propeller-diameter'])},",
             f"          .smoothing_time_constant_s = {number(settings['smoothing-tc'])},",
+            *([f"          .tilt_hinge_body_m = foundation::math::Vector3{cpp_vector(vector(pivot))},"] if pivot else []),
             "      },",
             "  });",
         ])
     for item in tilts:
         settings = item["tilt-settings"]
+        limits = []
+        for field in ("maximum-rate-radps", "maximum-acceleration-radps2"):
+            if field not in settings:
+                continue
+            value = settings[field]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{item['name']}: {field} must be finite and positive")
+            limits.append(f"          .{field.replace('-', '_')} = {number(value)},")
         lines.extend([
             "  config.tilts.push_back({",
             f"      .id = {cpp_string(item['name'])},",
@@ -342,6 +363,7 @@ def compile_package(package: Path, output: Path, symbol: str = DEFAULT_SYMBOL) -
             f"          .angle_max_rad = {number(settings['angle-max'])},",
             f"          .smoothing_time_constant_s = {number(settings['smoothing-tc'])},",
             f"          .axis = {cpp_vector(vector(settings['axis']))},",
+            *limits,
             "      },",
             "  });",
         ])
@@ -415,6 +437,30 @@ def compile_package(package: Path, output: Path, symbol: str = DEFAULT_SYMBOL) -
         "{" + controller_parameters + "}, "
         + ("true" if fixed_wing_capable else "false") + ");"
     )
+    if airframe["name"] == "vtol-front-tiltrotor":
+        lines.extend([
+            "  config.controller_kind = simulation::control::simple_flight::ControllerKind::front_tiltrotor;",
+            '  config.controller_id = "front-tiltrotor-wrench";',
+        ])
+        groups = (
+            ("front-tilt-control", "front_tilt_control", (
+                "pitch_limit_rad", "maximum_tilt_rad", "tilt_rate_radps", "transition_start_speed_mps",
+                "full_tilt_speed_mps", "minimum_rotor_headroom", "maximum_surface_use",
+                "maximum_vertical_speed_error_mps", "maximum_attitude_error_rad", "trim_force_tolerance_n",
+                "trim_moment_tolerance_nm", "wing_stall_margin_rad", "attached_flow_speed_mps",
+                "reference_frequency_radps", "reference_rate_radps", "reference_acceleration_radps2",
+                "allocation_moment_priority", "allocation_vertical_priority", "speed_hysteresis_mps",
+                "rotor_supported_turn_tilt_rad")),
+            ("model-based-control", "simple_flight.model_based", (
+                "horizontal_velocity_gain_per_s", "vertical_velocity_gain_per_s",
+                "horizontal_acceleration_limit_mps2", "vertical_acceleration_limit_mps2",
+                "hover_attitude_frequency_radps", "yaw_frequency_radps", "damping_ratio",
+                "reference_rate_limit_radps")),
+        )
+        for key, member, fields in groups:
+            values = controller[key]
+            for field in fields:
+                lines.append(f"  config.{member}.{field} = {number(values[field])};")
     lines.extend([
         "  config.mixer.actuator_count = config.actuator_order.size();",
         "  config.mixer.rotor_count = config.rotors.size();",

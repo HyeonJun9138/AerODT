@@ -1,0 +1,85 @@
+<link rel="stylesheet" href="/account/administration.css">
+<nav id="administration" aria-label="관리 메뉴">
+  <button data-tab="overview">서버 현황</button>
+  <button data-tab="performance">접속·성능</button>
+  <button data-tab="members">계정 관리</button>
+  <button data-tab="providers">API 관리</button>
+</nav>
+<p id="admin-status" role="status" hidden></p>
+<div id="overview" hidden>
+  <div class="intro"><h1>서버 현황</h1><span id="uptime"></span></div>
+  <div class="summary-grid">
+    <article><span>활성 로그인</span><strong id="active-value">—</strong><small id="account-count"></small></article>
+    <article><span>최근 24시간 로그인</span><strong id="login-count">—</strong><small id="report-count"></small></article>
+    <article><span>서버 CPU</span><strong id="cpu-value">—</strong><small id="process-value"></small></article>
+    <article><span>서버 메모리</span><strong id="ram-value">—</strong><small id="ram-detail"></small></article>
+  </div>
+  <div class="overview-grid">
+    <section>
+      <div class="heading"><h2>서버 사용률</h2><span>1분마다 측정</span></div>
+      <div class="legend"><span>CPU</span><span>메모리</span><span>디스크</span></div>
+      <svg id="load-plot" role="img" aria-label="최근 24시간 CPU, 메모리, 디스크 사용률"></svg>
+      <p id="load-note"></p>
+    </section>
+    <section>
+      <div class="heading"><h2>저장 공간</h2><span>데이터 드라이브</span></div>
+      <div class="storage">
+        <svg viewBox="0 0 120 120" role="img" aria-label="디스크 사용률">
+          <circle cx="60" cy="60" r="48"/><circle id="usage-ring" cx="60" cy="60" r="48" pathLength="100" transform="rotate(-90 60 60)"/>
+          <text id="storage-pct" x="60" y="66" text-anchor="middle"></text>
+        </svg>
+        <dl><dt>여유 공간</dt><dd id="capacity-free"></dd><dt>사용 중</dt><dd id="capacity-used"></dd><dt>전체 용량</dt><dd id="capacity-total"></dd></dl>
+      </div>
+    </section>
+    <section>
+      <div class="heading"><h2>시간대별 로그인</h2><span>최근 24시간 · 한국 시각</span></div>
+      <svg id="login-plot" role="img" aria-label="시간대별 로그인 횟수"></svg>
+      <p>한 번 로그인한 뒤 여러 창을 열어도 1회로 집계합니다.</p>
+    </section>
+    <section>
+      <div class="heading"><h2>데이터베이스</h2><span id="db-total"></span><button id="check-db">DB 점검</button></div>
+      <div class="size-line"><span>회원 DB</span><b id="users-size"></b></div>
+      <progress id="users-bar" max="1"></progress>
+      <div class="size-line"><span>접속·성능 DB</span><b id="records-size"></b></div>
+      <progress id="records-bar" max="1"></progress>
+      <p id="retention"></p>
+      <p id="db-result" role="status"></p>
+    </section>
+  </div>
+</div>
+<div id="members" hidden>
+  <div class="intro"><h1>계정 관리</h1>
+    <div class="actions"><button id="change-password">내 비밀번호 변경</button><a class="add-account" href="/account/join">계정 추가</a></div>
+  </div>
+  <section>
+    <div class="heading"><h2 id="member-count">회원 목록</h2><input id="member-query" type="search" placeholder="이름, 이메일 검색" aria-label="계정 검색"></div>
+    <div class="member-row member-head"><span>이름</span><span>이메일</span><span>권한</span><span>비밀번호</span><span>관리</span></div>
+    <div id="member-list"></div>
+    <p>마스터 계정은 이 화면에서 삭제할 수 없습니다. 비밀번호는 설정 상태만 표시합니다.</p>
+  </section>
+</div>
+<div id="providers" hidden>
+  <div class="intro"><h1>API 관리</h1><span id="provider-count"></span></div>
+  <section>
+    <div class="heading"><h2>외부 서비스</h2><span>마스터 전용</span></div>
+    <div id="provider-list"></div>
+    <p id="provider-help">저장한 키는 서버를 다시 시작하면 적용됩니다. 등록 상태는 외부 서비스의 연결 여부와 다를 수 있습니다.</p>
+  </section>
+</div>
+<dialog id="admin-dialog">
+  <form id="admin-form">
+    <h2 id="action-title"></h2>
+    <p id="action-help"></p>
+    <label>현재 마스터 비밀번호<input id="admin-current" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <fieldset id="change-fields">
+      <label>새 비밀번호<input id="new-password" type="password" autocomplete="new-password" data-password-rules maxlength="256" required></label>
+      <label>새 비밀번호 확인<input id="repeat-password" type="password" autocomplete="new-password" data-password-rules maxlength="256" required></label>
+    </fieldset>
+    <fieldset id="provider-fields" disabled hidden>
+      <label id="client-label">클라이언트 ID<input id="api-client" autocomplete="off" maxlength="256" required spellcheck="false" autocapitalize="none"></label>
+      <label><span id="api-label">새 API 키</span><input id="api-value" type="password" autocomplete="off" required maxlength="2048" spellcheck="false" autocapitalize="none"></label>
+    </fieldset>
+    <p id="action-error" role="alert"></p>
+    <div class="actions"><button id="cancel-action" type="button">취소</button><button id="confirm-action" type="submit">변경</button></div>
+  </form>
+</dialog>

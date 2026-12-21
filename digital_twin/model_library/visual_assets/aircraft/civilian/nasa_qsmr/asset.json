@@ -41,7 +41,7 @@
     "origin": "Visual footprint centre at ground level; not a mass-property or CG definition"
   },
   "geometry": {
-    "meshes": 21,
+    "meshes": 45,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
@@ -64,8 +64,8 @@
   },
   "model": {
     "path": "model.glb",
-    "bytes": 2187476,
-    "sha256": "e66d5b099e41c3af7d62221e9532264756c67df0a6d0b139dfc68e1e1ec97c7e"
+    "bytes": 1050340,
+    "sha256": "d5aa16cc254877dc5d17627fc3addefc7588a79ae1bfff1a388fcb3354ec3bb1"
   },
   "validation": {
     "container": "passed",
@@ -73,10 +73,11 @@
     "gltf_errors": 0,
     "gltf_warnings": 0,
     "browser": "passed",
-    "browser_sha256": "e66d5b099e41c3af7d62221e9532264756c67df0a6d0b139dfc68e1e1ec97c7e",
-    "browser_scope": "Manual Three.js exterior inspection of 9 models; Cesium 1.143 using production loadVisualModel and RotorSpin loaded 9 models with no missing rig nodes. Hover/cruise inspected for multi-tiltrotor, tiltduct and tiltwing. Not an actual flight mission or all-seat cockpit acceptance.",
+    "browser_sha256": "d5aa16cc254877dc5d17627fc3addefc7588a79ae1bfff1a388fcb3354ec3bb1",
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
     "http_model_and_thumbnail_sha256": "passed",
-    "physical_dimensions_verified": false
+    "physical_dimensions_verified": false,
+    "gltf_validator_version": "2.0.0-dev.3.10"
   },
   "rotors": {
     "axis": "y",
@@ -269,10 +270,35 @@
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 46130,
-    "sha256": "2ea64a7f7a3f7c8bfb856edc0dbe68bef757ef91d40fc7329c523faf64f5a61d",
+    "bytes": 23137,
+    "sha256": "6f760be5061134bcbf2ec5e8b4f3233f9d4759c5cc73edf504f653fc928d951b",
     "width": 760,
     "height": 428,
-    "view": "Repaired model, manual browser studio render; no GLB loaded by the library shelf"
+    "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
+  },
+  "refine": {
+    "tool": "project_support/tools/visual_assets/refine_nasa_airframes.py",
+    "version": "nasa_livery_20261130",
+    "source_sha256": "ea76c638423b2af1056e219d29d050d12a6c00be06e07b43b3a743a1523b0f11",
+    "livery": {
+      "after": "Bell 525 and Airbus H160 in executive dark: graphite with a champagne line",
+      "colours": {
+        "body": "#363a3f",
+        "belly": "#22252a",
+        "stripe": "#c9b27c",
+        "accent": "#c9b27c",
+        "boom": "#363a3f",
+        "nacelle": "#2b2f34"
+      },
+      "window_frames": "dark",
+      "blade_tips": "#f2c230",
+      "marks": "none: no maker, operator or NASA insignia"
+    },
+    "rotors": "Blades redrawn from blade count, declared diameter and the measured phase of the source blades; node names, frames and turn directions unchanged.",
+    "triangles": {
+      "before": 89122,
+      "after": 46102
+    },
+    "tilt": []
   }
 }

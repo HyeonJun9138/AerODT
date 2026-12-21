@@ -1,0 +1,55 @@
+{
+  "mission_name": "Sample VTOL Mission",
+  "waypoints": [
+    {
+      "id": 0,
+      "type": "VTOL_HOLD",
+      "lat": 37.5,
+      "lon": 127.1,
+      "groundElevation": 0.0,
+      "alt_m": 0.0,
+      "speed_mps": 0.0,
+      "hold_s": 1.0
+    },
+    {
+      "id": 1,
+      "type": "VTOL_TAKEOFF",
+      "lat": 37.5,
+      "lon": 127.1,
+      "alt_m": 50.0,
+      "speed_mps": 3.0
+    },
+    {
+      "id": 2,
+      "type": "VTOL_TRANSITION_FW",
+      "lat": 37.5045,
+      "lon": 127.1,
+      "alt_m": 50.0,
+      "speed_mps": 25.0
+    },
+    {
+      "id": 3,
+      "type": "FW_WAYPOINT",
+      "lat": 37.5045,
+      "lon": 127.1068,
+      "alt_m": 50.0,
+      "speed_mps": 25.0
+    },
+    {
+      "id": 4,
+      "type": "VTOL_TRANSITION_MC",
+      "lat": 37.5045,
+      "lon": 127.1136,
+      "alt_m": 50.0,
+      "speed_mps": 8.0
+    },
+    {
+      "id": 5,
+      "type": "VTOL_LAND",
+      "lat": 37.5045,
+      "lon": 127.1204,
+      "alt_m": 0.0,
+      "speed_mps": 1.5
+    }
+  ]
+}

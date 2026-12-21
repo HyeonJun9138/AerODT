@@ -1,0 +1,4 @@
+/* 연구실의 ISDC 위성 노드: the bundled document fills the page under the frame's bar. */
+.concept-sheet { position:absolute; inset:0; background:var(--adt-color-bg); }
+.concept-sheet iframe { display:block; width:100%; height:calc(100% - var(--app-credit-room,0px)); border:0; }
+.concept-sheet[data-loading] iframe { visibility:hidden; }

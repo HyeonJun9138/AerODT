@@ -37,14 +37,31 @@ def _cached_checked_path(path_m):
     return _checked_path(path_m)
 
 
+# Finding a route in that cache still hashes its few hundred points, once per
+# request per logical step -- 7% of a busy tick. A tuple cannot change, so
+# the object is its own key while it lives; the entry keeps it alive, so its
+# id cannot be reused underneath it. Lists still take the checked path.
+_IDENTITY_CHECKED_MAX = 1024
+_identity_checked = {}
+
+
 def _validated_path(path_m):
+    if type(path_m) is tuple:
+        entry = _identity_checked.get(id(path_m))
+        if entry is not None and entry[0] is path_m:
+            return entry[1]
     path = tuple(path_m)
     try:
-        return _cached_checked_path(path)
+        checked = _cached_checked_path(path)
     except TypeError:
         # A path of lists cannot be a cache key. It is still a path, and
         # rejecting it here would be a new rule rather than a faster one.
         return _checked_path(path)
+    if type(path_m) is tuple:
+        if len(_identity_checked) >= _IDENTITY_CHECKED_MAX:
+            _identity_checked.clear()
+        _identity_checked[id(path_m)] = (path_m, checked)
+    return checked
 
 
 @dataclass(frozen=True)
@@ -53,12 +70,22 @@ class GroundObservation:
     vertiport_id: str
     point_m: tuple[float, float]
     radius_m: float = 7.0
+    # A crossing already entered by auxiliary equipment, clipped to the uncleared part.
+    sweep_m: tuple[tuple[float, float], ...] = ()
+    sweep_start_m: float = 0.
+    sweep_end_m: float = 0.
 
     def __post_init__(self):
         if not self.aircraft_id or not self.vertiport_id:
             raise ValueError('aircraft and vertiport identifiers are required')
         object.__setattr__(self, 'point_m', _point(self.point_m))
         _number(self.radius_m, 'radius_m', positive=True)
+        if self.sweep_m:
+            object.__setattr__(self, 'sweep_m', _validated_path(self.sweep_m))
+            _number(self.sweep_start_m, 'sweep_start_m', nonnegative=True)
+            _number(self.sweep_end_m, 'sweep_end_m', nonnegative=True)
+            if self.sweep_end_m < self.sweep_start_m:
+                raise ValueError('ground sweep cannot run backwards')
 
 
 @dataclass(frozen=True)

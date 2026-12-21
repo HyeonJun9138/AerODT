@@ -1,0 +1,21 @@
+.design-report {display:grid;gap:12px;min-width:0;padding:4px 0 12px;}
+.design-report h3,.design-report p {margin:0;}
+.design-report h3 {font-size:15px;}
+.design-report-intro,.design-report-note {color:var(--vp-editor-muted);font-size:12px;line-height:1.6;}
+.design-report-field {display:grid;grid-template-columns:100px minmax(0,1fr);gap:12px;align-items:center;}
+.design-report-field input,.design-report-field select {width:100%;min-width:0;min-height:34px;box-sizing:border-box;font:inherit;background:var(--vp-editor-surface);color:inherit;border:1px solid var(--workspace-field-border,var(--glass-border));border-radius:var(--workspace-control-radius,7px);padding:6px 8px;}
+.design-report select:focus-visible {outline:2px solid var(--vp-editor-accent);outline-offset:3px;}
+.design-report-summary {font-size:12px;font-variant-numeric:tabular-nums;}
+.design-report-ports {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:230px;overflow:auto;scrollbar-gutter:stable;}
+.design-report-port {display:flex;gap:8px;align-items:center;padding:8px;border:1px solid var(--glass-border);border-radius:var(--workspace-panel-radius,7px);min-width:0;cursor:pointer;}
+.design-report-port input {flex:0 0 auto;}
+.design-report-port span {min-width:0;overflow-wrap:anywhere;}
+.design-report-port strong {display:block;font-size:12px;}
+.design-report-port small {color:var(--vp-editor-muted);}
+.design-report-actions,.design-report-downloads {display:flex;flex-wrap:wrap;gap:8px;}
+.design-report-actions button,.design-report-downloads a {min-height:34px;word-break:keep-all;}
+.design-report-downloads a {display:flex;align-items:center;box-sizing:border-box;padding:8px 12px;border:1px solid var(--glass-border);border-radius:var(--workspace-control-radius,7px);color:inherit;text-decoration:underline;}
+.design-report-status {font-size:12px;line-height:1.6;overflow-wrap:anywhere;}
+.design-report progress {width:100%;height:8px;}
+.design-report [hidden] {display:none!important;}
+@media(max-width:700px){.design-report-ports{grid-template-columns:minmax(0,1fr);}.design-report-field{grid-template-columns:80px minmax(0,1fr);gap:8px;}}

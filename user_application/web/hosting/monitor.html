@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>접속·성능 모니터 · AeroDT</title>
+  <link rel="icon" href="/account/brand.webp">
+  <link rel="stylesheet" href="/account/server_notice.css">
+  <script type="module" src="/account/server_notice.js"></script>
+  <link rel="stylesheet" href="/account/tokens.css">
+  <link rel="stylesheet" href="/account/monitor.css">
+  <script type="module" src="/account/monitor.js"></script>
+</head>
+<body>
+  <header>
+    <img id="brand" src="/account/wordmark.webp" alt="AeroDT">
+    <span class="scope">개발자</span>
+    <small data-server-version></small>
+    <div class="actions">
+      <span id="updated" role="status">연결 중</span>
+      <button id="auto" aria-pressed="true">자동 갱신</button>
+      <button id="refresh">새로고침</button>
+      <a href="/account">내 계정</a>
+    </div>
+  </header>
+  <main>
+    <!--management-->
+    <div id="performance">
+    <div class="intro">
+      <h1>접속·성능 모니터</h1>
+      <span>최근 24시간 · 5초마다 갱신</span>
+    </div>
+    <p id="notice" role="alert" hidden></p>
+    <div class="layout">
+      <section class="sessions">
+        <div class="heading"><h2>접속 기록</h2><span id="count"></span></div>
+        <div class="filter">
+          <input type="search" id="find" placeholder="기기, 화면, IP 검색" aria-label="접속 기록 검색" autocomplete="off">
+          <select id="state" aria-label="접속 상태"><option value="">모든 상태</option><option value="online">수신 중</option><option value="slow">끊김 감지</option><option value="ended">종료</option></select>
+        </div>
+        <label><input type="checkbox" id="reveal"> 전체 IP 표시</label>
+        <div id="sessions" aria-label="접속 창 선택"></div>
+      </section>
+      <section id="detail" hidden>
+        <div class="heading"><h2 id="device"></h2><span id="health"></span></div>
+        <div id="meta"></div>
+        <div class="metrics">
+          <article><span>화면 FPS</span><strong id="fps"></strong><small id="resolution"></small></article>
+          <article><span>프레임 간격 p95</span><strong id="gap"></strong><small id="miss"></small></article>
+          <article><span>입력 → 그리기 p95</span><strong id="input"></strong><small id="draw"></small></article>
+          <article><span>서버 왕복</span><strong id="rtt"></strong><small id="connection"></small></article>
+        </div>
+        <p id="observation"></p>
+        <div class="plots">
+          <div><h3>화면 FPS</h3><svg id="fpsChart" aria-label="초당 프레임 수 추이" role="img"></svg></div>
+          <div><h3>프레임 간격 p95 · ms</h3><svg id="frameChart" aria-label="프레임 간격 추이" role="img"></svg></div>
+          <div><h3>서버 왕복 · ms</h3><svg id="rttChart" aria-label="왕복 시간 추이" role="img"></svg></div>
+        </div>
+        <div class="heading records">
+          <h2>측정 구간</h2><span id="span"></span>
+          <div class="actions">
+            <button id="older" disabled>이전 구간</button>
+            <button id="latest" disabled>최신으로</button>
+            <button id="export" disabled>구간 CSV</button>
+          </div>
+        </div>
+        <p class="hint" id="pick">시각을 누르면 그때의 화질 변화와 3D 모델·타일 내역을 아래에서 볼 수 있습니다.</p>
+        <div class="scroll" tabindex="0" aria-label="최근 측정값">
+          <table>
+            <thead><tr><th>시각</th><th>화면</th><th>화질</th><th>FPS</th><th>50ms 초과</th><th>모델 준비</th><th>지면 대기</th><th>건물 대기</th><th>그리기</th><th>입력</th><th>수신 간격</th><th>왕복</th><th>정지 / 도약</th></tr></thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
+        <div id="assets">
+          <div id="qualityDetail" hidden>
+            <div class="heading records"><h2>화질별 측정</h2><span id="qualityTime"></span></div>
+            <div class="scroll" tabindex="0" aria-label="화질 변경 순서">
+              <table>
+                <thead><tr><th>화질</th><th>FPS</th><th>그리기 해상도</th><th>시간</th><th>프레임</th><th>화면</th><th>지도 성능 설정</th></tr></thead>
+                <tbody id="qualityRows"></tbody>
+              </table>
+            </div>
+            <p class="hint" id="qualityHint"></p>
+          </div>
+          <div class="heading records"><h2>3D 모델과 타일</h2><span id="assetTime"></span></div>
+          <div class="metrics" id="pipeline"></div>
+          <p id="resourceHint" class="hint"></p>
+          <div class="scroll" tabindex="0" aria-label="종류별 파일 요청 통계" id="files">
+            <table>
+              <thead><tr><th>파일 종류</th><th>요청</th><th>전송량</th><th>캐시 추정</th><th>첫 응답</th><th>본문 수신</th><th>전체 p95</th><th>최장</th><th>500ms 이상</th><th>HTTP 오류</th></tr></thead>
+              <tbody id="resources"></tbody>
+            </table>
+          </div>
+        </div>
+        <details>
+          <summary>수치 읽는 법</summary>
+          <p>시간은 ms 단위입니다. p95는 측정값의 95%가 이 시간 이내였다는 뜻입니다. 그래프는 왼쪽에서 오른쪽으로 시간순이며 빈 구간은 측정값이 없습니다.</p>
+          <p>FPS는 실제 그리기 완료 횟수입니다. 그리기와 입력은 각각 그리기 시작과 입력 이벤트에서 렌더 호출이 끝날 때까지의 p95입니다. 화면 전송은 이미지 디코딩과 캔버스 그리기를 잽니다. 디스플레이에 표시되는 시간과 GPU 실행 시간은 직접 측정하지 않습니다.</p>
+          <p>수신 간격은 기체 상태 또는 서버 화면이 앱에 도착한 간격의 p95입니다. 왕복은 직전 통계 요청에 걸린 시간으로 서버 처리와 브라우저 대기도 포함합니다. 통신망과 대역폭 추정치는 브라우저가 제공할 때만 표시합니다.</p>
+          <p>정지 / 도약은 비행 표시 시계가 기대 진행량의 10% 미만 또는 175% 초과로 움직인 횟수입니다. 일시정지·배속 변경은 제외합니다. 기체 위치나 실제 비행 이상을 판정하는 수치는 아닙니다.</p>
+          <p>터치 화면에서 비행을 잠시 멈추고 조작하지 않으면 절전 상태로 그립니다. 이때의 FPS와 프레임 간격도 기록하되 의도적으로 건너뛴 간격은 50ms 초과 횟수에서 제외합니다.</p>
+          <p>모델 준비는 기체 모델 요청부터 다수 운항의 형상·텍스처 준비 또는 직접 조종의 기체 준비 확인까지 걸린 시간의 p95입니다. 여러 기체와 재사용한 모델을 포함합니다. 그리기 명령은 프레임별 Cesium 명령 목록의 최대 길이입니다.</p>
+          <p>지면은 지형과 배경 지도, 건물은 3D 타일입니다. 대기 수는 구간 내 최댓값이며 대기 시간은 하나 이상 밀려 있던 시간입니다. 건물 처리 중인 수와 불러온 수, 해제한 수를 함께 보면 시야 전환에 따른 변화를 알 수 있습니다.</p>
+          <p>파일 통계는 같은 서버의 요청이 끝난 구간에 집계합니다. 첫 응답과 본문 수신은 각각 p95이고 전체 시간에는 요청 대기도 포함됩니다. 전송량은 헤더를 포함하며 전송량이 0이고 본문이 있으면 캐시로 추정합니다. HTTP 오류는 브라우저가 상태를 제공한 요청에서만 셉니다. 제공되지 않은 값은 —로 표시합니다.</p>
+          <p>구간 CSV는 표시한 창의 현재 목록을 저장합니다. IP와 파일 주소는 포함하지 않습니다. 시각은 UTC, 시간 간격은 ms, 전송량은 바이트 단위입니다. model_ready_p95는 기체 준비 시간, model_p95는 3D 모델 파일 요청 시간입니다.</p>
+        </details>
+      </section>
+      <section id="empty">표시할 접속 기록이 없습니다.</section>
+    </div>
+    <footer>서버가 본 접속 IP를 표시합니다. 같은 공유기나 프록시를 쓰는 기기는 같은 주소로 보일 수 있습니다. 최근 240개 접속 창까지 보관합니다.</footer>
+    </div>
+  </main>
+</body>
+</html>

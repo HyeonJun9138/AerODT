@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "domain": "drone",
+  "solution": "ai_labs",
+  "order": 2,
+  "label": "AI Labs",
+  "icon": "network",
+  "line": "드론 탑재 카메라의 주변 인식 시험",
+  "entry": "modes",
+  "time": "실시간",
+  "library": false,
+  "requires": ["drone_sim", "shell", "visualization"],
+  "stages": [{
+    "id": "perception",
+    "label": "시각 인지",
+    "items": [{
+      "id": "reality_view",
+      "label": "드론 리얼리티 뷰",
+      "opens": "drone_reality_view",
+      "module": "drone_sim",
+      "icon": "drone",
+      "line": "광각 영상으로 본 도심 물체의 거리와 높이"
+    }]
+  }]
+}

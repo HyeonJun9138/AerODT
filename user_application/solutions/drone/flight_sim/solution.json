@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "solution": "flight_sim",
+  "domain": "drone",
+  "order": 1,
+  "label": "DroneSim",
+  "icon": "drone",
+  "line": "회전익과 고정익 기체의 수직 이륙, 활주 이륙 연습",
+  "time": "실시간 모사",
+  "needs_link": false,
+  "requires": ["drone_sim", "shell", "visualization"],
+  "library": false,
+  "stages": [
+    {
+      "id": "flight",
+      "label": "비행 방식",
+      "items": [
+        {
+          "id": "fly",
+          "label": "Multi-Rotor Sim",
+          "opens": "drone_flight",
+          "module": "drone_sim",
+          "icon": "drone",
+          "line": "쿼드로터, 헥사로터, 푸셔 VTOL, KP‑2 Mini 수직 이륙"
+        },
+        {
+          "id": "conventional",
+          "label": "Conventional Sim",
+          "opens": "drone_conventional",
+          "module": "drone_sim",
+          "icon": "plane",
+          "line": "KP‑2 Mini, 고익기, 모터 글라이더의 광나루 활주 이륙"
+        }
+      ]
+    }
+  ],
+  "entry": "modes"
+}

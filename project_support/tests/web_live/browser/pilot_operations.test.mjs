@@ -48,7 +48,7 @@ test('pilot ground instruction shows actual waiting, blocker and reassigned gate
   const current=body.querySelector('.po-clearance');
   assert.equal(current.querySelector('strong').textContent,'지상 대기');
   assert.match(current.textContent,/도착 기체 통과 대기/);assert.match(current.textContent,/UAM80/);
-  assert.match(current.textContent,/계획 Gate.*G1/);assert.match(current.textContent,/배정 Gate.*G4/);
+  assert.match(current.textContent,/계획 주기장.*G1/);assert.match(current.textContent,/배정 주기장.*G4/);
   assert.match(current.textContent,/계획 Gate 실제 점유/);assert.match(current.textContent,/27\.5 m/);
   assert.doesNotMatch(body.textContent,/주기장으로 이동|이전 체공|이전 착륙|수직 착륙|체공97/);
   assert.deepEqual(row,before);
@@ -58,7 +58,7 @@ test('pilot ground instruction shows actual waiting, blocker and reassigned gate
 test('pilot distinguishes a restricted moving aircraft and a resumed taxi without estimating from speed',async()=>{
  const row={...groundRow(),ground_waiting:false,speed_mps:0},{view,body}=await load(row);
  try{
-  assert.equal(body.querySelector('.po-clearance').querySelector('strong').textContent,'지상 이동 · 감속');
+  assert.equal(body.querySelector('.po-clearance').querySelector('strong').textContent,'지상 이동 감속');
   row.instruction={action:'ground_taxi',reason:'지상 이동 허가'};view.paint();
   assert.equal(body.querySelector('.po-clearance').querySelector('strong').textContent,'지상 이동 허가');
   assert.doesNotMatch(body.textContent,/UAM80/);
@@ -89,7 +89,7 @@ test('pilot summary reuses the existing read and shows ground facts while unavai
  try{
   assert.equal(reads,1);assert.equal(view.timer,timer);
   assert.match(summary.textContent,/지상 대기/);assert.match(summary.textContent,/UAM80/);
-  assert.match(summary.textContent,/계획 Gate.*G1/);assert.match(summary.textContent,/배정 Gate.*G4/);
+  assert.match(summary.textContent,/계획 주기장.*G1/);assert.match(summary.textContent,/배정 주기장.*G4/);
   row.phase='descent';row.ground_waiting=false;row.instruction={};row.guidance={available:false,reason:'approach_altitude_adjustment'};view.paint();
   assert.match(summary.textContent,/상세 사유 미제공/);
   assert.doesNotMatch(summary.textContent,/접근 고도 조절|기수 정렬|역천이 안정화/);

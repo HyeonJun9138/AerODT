@@ -17,12 +17,65 @@ const mission={state:{aircraft_id:'UAM7',flight_id:'FPL42',phase:'cruise',flight
   passengers:3,on_board:2,seats:4,adherence:{progress:.42,plan_share:.5,remaining_s:300,delay_s:95}},
   flight:{origin_name:'여의도',destination_name:'목동'},remaining:12};
 
+test('a short touch viewport starts compact on a scheduled aircraft and respects an explicit expansion',()=>{
+  const {dashboard,document}=harness();
+  document.defaultView={matchMedia:q=>({matches:q.includes('pointer: coarse')&&q.includes('max-height')})};
+  dashboard.show(entity);
+  assert.equal(dashboard.minimised,true);
+  dashboard.minimise.click();
+  dashboard.show({...entity,heading_deg:42});
+  assert.equal(dashboard.minimised,false);
+  dashboard.destroy();
+});
+
 function harness(actions={}){
   const document={...fakeDocument,body:new FakeElement('body')};
   const dashboard=new AircraftDashboard({document,actions,supportsCamera:e=>e.kind==='uam',cockpitReady:()=>true,following:()=>false});
   return {dashboard,document};
 }
 const tile=(dashboard,key)=>dashboard.root.querySelector(`[data-key=${key}]`);
+
+test('operations and monitor share the one-line selection, expansion and top viewpoint handoff',()=>{
+  for(const monitor_replay of [false,true]){
+    const {dashboard}=harness(),changed=[];
+    dashboard.fleetSummary=()=>true;
+    dashboard.onFleet=e=>{changed.push(e?.entity_id??null);};
+    dashboard.show({...entity,monitor_replay});
+    dashboard.setMission(mission);
+    assert.equal(dashboard.root.getAttribute('data-fleet'),'true');
+    assert.ok(dashboard.minimised&&dashboard.instrumentToggle.hidden&&dashboard.menus.every(m=>m.hidden));
+    assert.equal(dashboard.routeFrom.textContent,'여의도');
+    assert.equal(dashboard.routeTo.textContent,'목동');
+    dashboard.minimise.click();
+    dashboard.show({...entity,monitor_replay,altitude_m:490});
+    assert.equal(dashboard.minimised,false);
+    assert.ok(dashboard.instruments&&dashboard.instrumentToggle.hidden&&dashboard.menus.every(m=>m.hidden));
+    assert.equal(dashboard.minimise.getAttribute('aria-expanded'),'true');
+    dashboard.hide();
+    assert.deepEqual(changed,['scenario:UAM7',null]);
+    dashboard.show({...entity,source:'live'});
+    assert.equal(dashboard.root.getAttribute('data-fleet'),'false');
+    assert.ok(!dashboard.instrumentToggle.hidden);
+  }
+});
+
+test('the scheduled dashboard separates the en-route leg from the measured rotor position',()=>{
+  const {dashboard}=harness();
+  for(const [tilt,mode,label] of [[29.61,'천이','천이'],[15,'회전익 비행','회전익'],[15.1,'천이','천이'],
+      [75,'고정익 순항','고정익'],[74.9,'천이','천이'],[0,'회전익 비행','회전익']]){
+    dashboard.show({...entity,tilt_deg:tilt});
+    assert.equal(dashboard.phase.textContent,mode);
+    assert.equal(dashboard.mode.textContent,`틸트 ${Math.round(tilt)}°`);
+    assert.equal(tile(dashboard,'tilt').querySelector('.adb-sub').textContent,label);
+  }
+  dashboard.show({...entity,tilt_deg:undefined});
+  assert.equal(dashboard.phase.textContent,'항로 비행');
+  assert.equal(dashboard.mode.textContent,'정보 없음');
+  dashboard.show({...entity,flight_phase:'landing',tilt_deg:0});
+  assert.equal(dashboard.phase.textContent,'착륙');
+  dashboard.show({...entity,flight_phase:'parked',tilt_deg:0});
+  assert.equal(dashboard.mode.textContent,'지상');
+});
 
 test('the battery rides on the readouts once the wire carries it, labelled as the estimate it is',()=>{
   const view=describeFlightReadouts(entity);
@@ -38,7 +91,8 @@ test('a selection paints the identity, the instruments and the leg; a snapshot t
   assert.ok(root && !root.hidden);
   assert.equal(root.querySelector('.adb-name').textContent,'UAM7');
   assert.equal(root.querySelector('.adb-kind').textContent,'UAM');
-  assert.equal(root.querySelector('.adb-phase').textContent,'순항');
+  assert.equal(root.querySelector('.adb-phase').textContent,'고정익 순항');
+  assert.equal(root.querySelector('.adb-mode').textContent,'틸트 90°');
   assert.equal(tile(dashboard,'altitude').querySelector('.adb-value').textContent,'305');
   assert.equal(tile(dashboard,'speed').querySelector('.adb-value').textContent,'180');
   assert.equal(tile(dashboard,'heading').querySelector('.adb-value').textContent,'55');
@@ -53,7 +107,7 @@ test('a selection paints the identity, the instruments and the leg; a snapshot t
   assert.equal(root.querySelector('.adb-progress').getAttribute('aria-valuenow'),'42');
   assert.equal(root.querySelector('.adb-progress-done').style.width,'42%');
   assert.equal(root.querySelector('.adb-progress-planned').style.left,'50%');
-  assert.match(root.querySelector('.adb-eta').textContent,/42% · 착륙까지 5분/);
+  assert.match(root.querySelector('.adb-eta').textContent,/42%, 착륙까지 5분/);
   assert.equal(root.querySelector('.adb-timing').getAttribute('data-level'),'late');
   assert.equal(tile(dashboard,'passengers').querySelector('.adb-value').textContent,'2 / 4명');
   const before=tile(dashboard,'altitude');
@@ -137,8 +191,8 @@ test('the strip opens the camera and the radar for the aircraft it is showing, a
   assert.match(app, /\$\('radar-live'\)\.hidden=!RADAR_KINDS\.includes/, 'and is shown for what can carry a radar, as the detail window shows it');
   assert.match(app, /const RADAR_KINDS=\['uam','aircraft','helicopter','drone'\]/);
   // A radar that cannot be opened says which of the two things is missing.
-  assert.match(app, /이 비행은 실시간 교통 수신에 없어/, 'a replayed flight is not on the traffic wire, and says so');
-  assert.match(app, /주변을 확인할 비행체를 먼저 선택하세요/, 'nothing chosen still says to choose something');
+  assert.match(app, /실시간 교통 수신에 없는 비행, 주변 레이더 불가/, 'a replayed flight is not on the traffic wire, and says so');
+  assert.match(app, /비행체 미선택, 주변 레이더 불가/, 'nothing chosen still says to choose something');
 });
 
 test('focus mode starts with only its handle and preserves ordinary fold state on exit',()=>{
@@ -183,12 +237,153 @@ test('no reading may be drawn outside its own tile', () => {
   assert.match(css, /\.adb-tiles\{[^}]*flex-wrap:wrap/);
 });
 
+test('a wide phone keeps the flight phase and tilt within their own column',()=>{
+  const css=readFileSync(new URL('../../../../user_application/web/aircraft_dashboard.css',import.meta.url),'utf8');
+  const landscape=css.slice(css.lastIndexOf('@media (max-height:500px) and (pointer:coarse)'));
+  assert.match(landscape,/\.adb-state\{[^}]*max-width:100%[^}]*flex-wrap:wrap/);
+  assert.match(landscape,/\.adb-surface\{[^}]*grid-template-columns:minmax\(88px,[\d.]+fr\) minmax\(256px,3fr\) auto/);
+});
+
+test('short touch displays put the leg beside the selected aircraft, leaving the full instruments unchanged',()=>{
+ const css=readFileSync(new URL('../../../../user_application/web/aircraft_dashboard.css',import.meta.url),'utf8');
+ const small=css.slice(css.indexOf('@media (max-height:500px) and (pointer:coarse){'));
+ assert.match(small,/@container aircraft-strip \(min-width:398px\) and \(max-width:665px\)/);
+ assert.match(small,/grid-template-areas:"identity route actions" "tiles tiles tiles"/);
+ // At 480 by 320, spending the spare width on two carets clips both port codes.
+ assert.match(small,/@container aircraft-strip \(min-width:320px\)[^{]*\{[^@]*"identity actions" "route route" "tiles tiles"/);
+ const narrow=small.slice(small.indexOf('@container aircraft-strip (min-width:320px) and (max-width:455px)'),small.indexOf('@container aircraft-strip (min-width:666px)'));
+ assert.match(narrow,/\.adb-route-pair\{gap:2px\}/);
+ assert.match(narrow,/\.adb-menu>summary::after\{display:none\}/);
+ assert.match(css,/@container aircraft-strip \(max-width:293px\)\{[^@]*data-key=heading[^@]*data-key=passengers[^@]*display:none/);
+ assert.match(small,/\.aircraft-dashboard\[data-scheduled=true\]\[data-instruments=false\]:not\(\[data-manual=true\]\)/);
+});
+
 test('a tile carries its own full text for whatever had to be clipped', () => {
   const {dashboard} = harness();
   dashboard.show(entity);
   dashboard.paintTile('rotor', {label: '로터 회전수', value: '3,151', unit: 'rpm', sub: '시뮬레이션 상태값'});
-  assert.equal(tile(dashboard, 'rotor').getAttribute('title'), '로터 회전수 · 3,151 rpm · 시뮬레이션 상태값');
+  assert.equal(tile(dashboard, 'rotor').getAttribute('title'), '로터 회전수 3,151 rpm (시뮬레이션 상태값)');
   // Nothing absent is written into it as an empty separator.
   dashboard.paintTile('tilt', {label: '로터 틸트', value: '0', unit: '°'});
-  assert.equal(tile(dashboard, 'tilt').getAttribute('title'), '로터 틸트 · 0 °');
+  assert.equal(tile(dashboard, 'tilt').getAttribute('title'), '로터 틸트 0 °');
+});
+
+test('the flight strip starts with core readings, keeps measurement context, and expands on request',()=>{
+ const {dashboard:d}=harness();d.show(entity);d.setMission(mission);
+ const tools=d.root.querySelector('[data-action=instruments]');
+ assert.equal(tools.getAttribute('aria-pressed'),'false');
+ assert.equal(d.root.getAttribute('data-instruments'),'false');
+ const altitude=tile(d,'altitude'),speed=tile(d,'speed');
+ assert.equal(altitude.querySelector('.adb-label').textContent,'고도');
+ assert.equal(speed.querySelector('.adb-label').textContent,'속력');
+ assert.match(altitude.getAttribute('title'),/원본 상태/);
+ assert.match(speed.getAttribute('aria-label'),/ECEF/);
+ tools.click();assert.equal(d.root.getAttribute('data-instruments'),'true');
+ assert.equal(tools.getAttribute('aria-pressed'),'true');
+ assert.equal(altitude.querySelector('.adb-label').textContent,'고도 (원본 상태)');
+ assert.equal(speed.querySelector('.adb-label').textContent,'속력 (ECEF)');
+ d.show({...entity,altitude_m:310});assert.equal(altitude.querySelector('.adb-value').textContent,'310');
+ d.setMission(null);assert.equal(tile(d,'passengers').hidden,true);
+ d.setMinimised(true);assert.equal(tools.hidden,true);
+ d.setMinimised(false);assert.equal(tools.hidden,false);
+ tools.click();assert.equal(altitude.querySelector('.adb-label').textContent,'고도');
+});
+
+test('view and detail menus dismiss on action, Escape, selection change or hide',()=>{
+ const calls=[];
+ const {dashboard:d}=harness({follow:e=>calls.push(e.entity_id)});d.show(entity);
+ const menus=d.root.querySelectorAll('.adb-menu');
+ assert.equal(menus.length,2);
+ const [view,extra]=menus;view.open=true;view.ontoggle();
+ d.buttons.follow.click();assert.deepEqual(calls,[entity.entity_id]);assert.equal(view.open,false);
+ extra.open=true;extra.ontoggle();
+ let prevented=false;extra.onkeydown({key:'Escape',preventDefault(){prevented=true;},stopPropagation(){}});
+ assert.equal(prevented,true);assert.equal(extra.open,false);
+ view.open=true;view.ontoggle();d.show({...entity,entity_id:'scenario:UAM9'});assert.equal(view.open,false);
+ extra.open=true;extra.ontoggle();d.hide();assert.equal(extra.open,false);
+});
+
+test('waiting for a scheduled departure reads as routine while a pilot fault stays visible',()=>{
+ const {dashboard:d}=harness();d.show(entity);
+ const state={aircraft_id:'UAM7',phase:'parked',instruction:{action:'departure_wait',reason:'계획 출발 시각 대기'}};
+ d.setMission({state});
+ assert.equal(d.warning.getAttribute('data-level'),'normal');
+ assert.match(d.warning.textContent,/출발 시각/);
+ d.setMission({state:{...state,pilot_failed:true}});
+ assert.equal(d.warning.getAttribute('data-level'),'error');
+ assert.match(d.warning.textContent,/오류/);
+});
+
+test('the English strip fits seat use and retains both endpoints in accessible text',()=>{
+  const {dashboard,document}=harness();
+  document.documentElement={lang:'en'};
+  dashboard.show(entity);dashboard.setMission(mission);
+  assert.equal(tile(dashboard,'passengers').querySelector('.adb-value').textContent,'2 / 4');
+  assert.equal(dashboard.root.querySelector('.adb-from').getAttribute('title'),'여의도');
+  assert.equal(dashboard.root.querySelector('.adb-to').getAttribute('title'),'목동');
+  dashboard.setMission({...mission,state:{...mission.state,seats:null}});
+  assert.equal(tile(dashboard,'passengers').querySelector('.adb-value').textContent,'2');
+  dashboard.destroy();
+});
+
+test('a parked aircraft is at a stand, not flying a route to that stand',()=>{
+  const {dashboard}=harness();
+  dashboard.show(entity);dashboard.setMission(mission);
+  assert.equal(dashboard.root.querySelector('.adb-arrow').textContent,'→');
+  const state={aircraft_id:'UAM7',phase:'parked',vertiport:'VP001',stand:'G3',energy:{charge_state:'charging'}};
+  dashboard.show({...entity,flight_phase:'parked',charge_state:'charging'});
+  dashboard.setMission({state,standPortName:'여의도',completed:1,remaining:0});
+  assert.equal(dashboard.root.querySelector('.adb-from').textContent,'여의도');
+  assert.equal(dashboard.root.querySelector('.adb-arrow').textContent,'·');
+  assert.equal(dashboard.root.querySelector('.adb-to').textContent,'G3');
+  assert.equal(dashboard.root.querySelector('.adb-progress').hidden,true);
+  assert.equal(dashboard.root.querySelector('.adb-eta').textContent,'충전 중');
+  dashboard.setMission(mission);
+  assert.equal(dashboard.root.querySelector('.adb-arrow').textContent,'→');
+  assert.equal(dashboard.root.querySelector('.adb-progress').hidden,false);
+});
+
+test('an action in the cockpit slot closes its menu even when the button consumes the click',()=>{
+  const {dashboard:d,document}=harness();
+  const capture=new Map();
+  document.createElement=tag=>{
+    const n=new FakeElement(tag);
+    n.addEventListener=(type,handler,options)=>{
+      if(type==='click'&&(options===true||options?.capture))capture.set(n,handler);
+    };
+    return n;
+  };
+  d.show(entity);
+  for(const [i,slot] of [d.viewExtra,d.displayExtra].entries()){
+    const menu=d.menus[i];
+    let focused=false;
+    menu.querySelector('summary').focus=()=>{focused=true;};
+    menu.open=true;menu.ontoggle();
+    const activate=capture.get(slot);
+    assert.equal(typeof activate,'function');
+    const button=new FakeElement('button');
+    button.setAttribute('data-action',i?'occupants':'view-overhead');
+    slot.append(button);
+    const target={closest:()=>button};
+    button.disabled=true;activate({target});
+    assert.ok(menu.open&&!focused);
+    button.disabled=false;activate({target});
+    assert.ok(!menu.open&&focused);
+  }
+});
+
+test('the scheduled strip changes its route tag with the leg and clears it on a new selection',()=>{
+  const {dashboard:d}=harness();
+  d.show(entity);d.setMission(mission);
+  assert.equal(d.root.getAttribute('data-scheduled'),'true');
+  const tag=d.root.querySelector('.adb-route-tag');
+  assert.equal(tag.textContent,'FPL42');
+  assert.equal(d.route.getAttribute('aria-label'),'비행 구간');
+  d.setMission({state:{aircraft_id:'UAM7',phase:'parked',stand:'G1'},standPortName:'여의도'});
+  assert.equal(tag.textContent,'주기 위치');
+  assert.equal(d.route.getAttribute('data-leg'),'false');
+  d.show({...entity,entity_id:'other',source:'live'});
+  assert.equal(d.root.getAttribute('data-scheduled'),'false');
+  assert.equal(d.route.hidden,true);
+  d.destroy();
 });

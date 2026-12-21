@@ -1,4 +1,5 @@
 import {WalkCamera, doorStep, eastScale} from '/visualization/walk_camera.js';
+import {soundCue} from '../../../shell/sound/cue.js';
 
 // Being the person rather than the aircraft.
 //
@@ -63,16 +64,16 @@ export class DeckWalk {
     if (!this.camera.active || !pose) return false;
     const ground = this.readGround() ?? {};
     const door = doorStep(this.readSample(), ground.crew_door_m ?? {}, this.readDecks() ?? []);
-    if (!door) {this.notify('기체 출입문 위치를 확인할 수 없습니다'); return false;}
+    if (!door) {this.notify('기체 출입문 위치 확인 불가'); return false;}
     if ((pose.level ?? 0) !== (door.level ?? 0)) {
-      this.notify('데크로 올라가 기체 출입문 가까이에서 E를 누르세요');
+      this.notify('데크로 올라가 기체 출입문 근처에서 E 탑승');
       return false;
     }
     const north = (pose.latitude - door.latitude) * METRES_PER_DEGREE;
     const east = (pose.longitude - door.longitude) * eastScale((pose.latitude + door.latitude) / 2);
     const distance = Math.hypot(north, east);
     if (distance > BOARDING_RADIUS_M) {
-      this.notify(`기체 출입문까지 ${distance.toFixed(1)} m · 가까이 이동한 뒤 E를 누르세요`);
+      this.notify(`기체 출입문까지 ${distance.toFixed(1)} m, 근접 후 E 탑승`);
       return false;
     }
     this.onBoard();
@@ -94,7 +95,10 @@ export class DeckWalk {
     const outside = Boolean(ground.crew_outside);
     if (outside !== this.outside) {
       this.outside = outside;
-      if (outside) this.stand(ground); else this.sit();
+      // Leaving the seat and taking it again sound as they do from the cockpit's own button
+      // (sound plan 10.8). Heard where the view changes hands, which is when the service says
+      // so: pressing E only asks. A deck that could not be stood on is not heard.
+      if (outside ? this.stand(ground) : this.sit()) this.cue('trn.seat', outside ? {variant: 'out'} : {});
     }
     if (!this.camera.active) {this.last = null; return false;}
     const seconds = this.last == null ? 0 : (now - this.last) / 1000;
@@ -103,26 +107,33 @@ export class DeckWalk {
     this.camera.step(seconds, this.input());
     this.life(now);
     this.level = this.camera.pose?.level ?? 0;
-    if (this.level !== before) this.notify(this.level < 0
-      ? '터미널 층입니다 · 계단으로 데크에 올라갑니다'
-      : '데크로 올라왔습니다 · E 탑승');
+    if (this.level !== before) {
+      this.notify(this.level < 0
+        ? '터미널 층, 계단으로 데크 이동'
+        : '데크 도착, E 탑승');
+      // The stairs have no button, so the floor changing is told (footsteps are the scene's).
+      this.cue('ntf.info');
+    }
     return true;
   }
+
+  // Asked of the page this walk is on. A window without a document (a test's) stays silent.
+  cue(kind, detail = {}) {return soundCue(kind, detail, this.window?.document ?? null);}
 
   stand(ground) {
     const decks = this.readDecks() ?? [];
     const at = doorStep(this.readSample(), ground.crew_door_m ?? {}, decks);
-    if (!at) {this.notify('내려설 데크를 찾지 못했습니다'); return false;}
+    if (!at) {this.notify('내려설 데크 찾기 실패'); return false;}
     // The cockpit keeps the camera while it is active, so it has to let go
     // first -- and it is let go of without restoring its saved pose, because
     // the pose we want next is the one beside the door.
     this.globe?.cockpit?.exit?.(false, true);
-    if (!this.camera.enter(at, decks)) {this.notify('내려설 데크를 찾지 못했습니다'); return false;}
+    if (!this.camera.enter(at, decks)) {this.notify('내려설 데크 찾기 실패'); return false;}
     this.keys.clear(); this.last = null;
     this.port = at.deck ?? null; this.level = at.level ?? 0;
     this.showTerminal(this.port, true);
     this.lifeAt = -Infinity;
-    this.notify('데크에 내렸습니다 · W A S D 이동 · 화살표 둘러보기 · E 탑승');
+    this.notify('데크 하차, W A S D 이동, 화살표 둘러보기, E 탑승');
     return true;
   }
 

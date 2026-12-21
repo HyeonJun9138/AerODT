@@ -19,7 +19,7 @@ def _hash(path,size,modified):
 def describe_model(package_dir=None):
     root=Path(package_dir or DEFAULT_PACKAGE)
     result={'model_id':MODEL_ID,'label':'PRISM 주변 교통 예측 (2D)',
-            'family':'learned','function':'주변 교통 예측','application':'항공기 · UAM',
+            'family':'learned','function':'주변 교통 예측','application':'항공기, UAM',
             'applies_to':['aircraft','uam'],'jobs':['risk_prediction'],'scope':'5 / 10 / 15초',
             'note':NOTE,'requires':'0.5초 간격 20개 관측 슬롯, 표적 감지 3개 이상',
             'history_steps':20,'step_s':.5,'horizon_seconds':15.,'experimental':True,

@@ -296,6 +296,7 @@ export function parametersOf(chart, nodeId) {
 // "this is the rule" and "this is the rule I set" is the whole point of the
 // window.
 export function readValue(parameter, value) {
+  if (parameter.kind === 'choice') return parameter.choices[value] ?? '—';
   if (parameter.kind === 'toggle') return value ? '켬' : '끔';
   const number = Number(value);
   if (!Number.isFinite(number)) return '—';
@@ -306,6 +307,7 @@ export function readValue(parameter, value) {
 }
 
 export function isChanged(parameter, value) {
+  if (parameter.kind === 'choice') return value !== parameter.default;
   return parameter.kind === 'toggle' ? Boolean(value) !== Boolean(parameter.default)
                                      : Number(value) !== Number(parameter.default);
 }

@@ -40,6 +40,28 @@ class _Resource:
 class VertiportOperator:
     """Resource authority for one and only one vertiport."""
 
+    def recommend_arrival_gate(self, offers, *, needs_charge, wants_charge, reserve_arrivals):
+        """Of equally accessible exits, send a low-reserve aircraft to working power.
+
+        The engine supplies available routes in ascending unimpeded taxi time.
+        Offers in a worse clearance tier cannot displace the best accessible exit.
+        """
+        best = offers[0]
+        comparable = [o for o in offers if o['exit_access'] == best['exit_access']]
+        powered = [o for o in comparable if o['charger_id'] is not None]
+        powered_stands = {o['stand'] for o in powered}
+        if powered and not needs_charge and len(powered_stands) <= reserve_arrivals:
+            plain = next((o for o in comparable if o['charger_id'] is None), None)
+            if plain:
+                return dict(plain, service_reason=f'후속 저잔량 {reserve_arrivals}편의 충전 게이트 확보')
+        if (wants_charge or needs_charge) and powered:
+            chosen = powered[0]
+            status = '예비 잔량 기준 이하' if needs_charge else '목표 잔량 보충'
+            return dict(chosen, service_reason=f"{status} · 가용 충전기 {chosen['charger_id']}")
+        if wants_charge or needs_charge:
+            return dict(best, service_reason='배정 게이트 충전 불가')
+        return best
+
     def __init__(self, vertiport_id, layout, *, operator_id=None, report_ttl_s=REPORT_TTL_S):
         if not vertiport_id:
             raise ValueError("vertiport_id is required")
@@ -202,6 +224,10 @@ class VertiportOperators:
 
     def resource_ids(self, vertiport_id, kind):
         return self.operator(vertiport_id).resource_ids(kind)
+
+    def recommend_arrival_gate(self, vertiport_id, offers, *, needs_charge, wants_charge, reserve_arrivals):
+        return self.operator(vertiport_id).recommend_arrival_gate(
+            offers, needs_charge=needs_charge, wants_charge=wants_charge, reserve_arrivals=reserve_arrivals)
 
     def set_operational_state(self, vertiport_id, kind, identifier, state, *, now_s=None):
         return self.operator(vertiport_id).set_operational_state(kind, identifier, state, now_s=now_s)

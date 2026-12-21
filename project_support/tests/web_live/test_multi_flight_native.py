@@ -3,7 +3,7 @@ import math
 import pytest
 from communication.python.native_pilot import NativePilotLibrary
 from digital_twin.model_library import flight_plan, flight_schedule, scheduled_route
-from digital_twin.simulation.scenario_engine import ScenarioEngine
+from digital_twin.simulation.scenario_engine import STEP_SECONDS, ScenarioEngine
 from user_application.uam_mission.scenario_pilots import ScenarioPilots
 from project_support.tests.web_live.test_scenario_engine import (
     VERTIPORTS, NETWORK, engine_of, row, schedule_of, vertiport)
@@ -121,7 +121,12 @@ def test_native_flight_traverses_stages_and_does_not_use_phase_time_for_air_posi
         assert {"takeoff", "climb", "cruise", "descent", "landing", "gate_in", "parked"} <= seen
         assert peak_tilt > 60 and max(attitudes) > 1
         assert engine.summary()["flight_engine"] == "native-fastphysics-simpleflight"
-        assert aircraft.stand == "G2"
+        # With post-touchdown gate assignment the first available destination
+        # stand may differ from the planned G2; the observed reservation must
+        # follow the aircraft that actually landed there.
+        assert aircraft.vertiport == "VP2"
+        assert aircraft.stand in {gate["id"] for gate in VERTIPORTS[1]["layout"]["gates"]}
+        assert engine.psu._stands.occupant("VP2", aircraft.stand) == aircraft.aircraft_id
     finally:
         engine.close()
 
@@ -149,10 +154,11 @@ def test_closing_console_ends_native_simulation_and_reopening_starts_fresh(libra
     session.close()
 
 
-def test_parallel_native_pilots_match_serial_samples_and_release_workers(library):
+@pytest.mark.parametrize('workers', [4, 24])
+def test_parallel_native_pilots_match_serial_samples_and_release_workers(library, workers):
     route_engine = engine_of(row("F1", "A1", "VP1", "VP2", "06:30:00"))
     route = route_engine.route(route_engine.flights["F1"])
-    serial, parallel = ScenarioPilots(library, workers=1), ScenarioPilots(library, workers=4)
+    serial, parallel = ScenarioPilots(library, workers=1), ScenarioPilots(library, workers=workers)
     try:
         for pilots in (serial, parallel):
             for i in range(8):
@@ -173,6 +179,10 @@ def test_native_controls_do_not_catch_up_physics_and_wire_slice_is_bounded(libra
     session = ScenarioSession(vertiports=lambda: VERTIPORTS, network=lambda: NETWORK,
         pilots_factory=lambda: ScenarioPilots(library), now=clock)
     session.load(CSV); session.play()
+    decision_steps = []
+    original_step = session.engine._step
+    monkeypatch.setattr(session.engine, '_step',
+        lambda now, step: (decision_steps.append(step), original_step(now, step))[1])
     start = session.engine.time_s
     clock.tick(20)
     session.set_speed(10)
@@ -180,6 +190,7 @@ def test_native_controls_do_not_catch_up_physics_and_wire_slice_is_bounded(libra
     clock.tick(20)
     _, _, rate = session.advance_view()
     assert session.engine.time_s-start <= 1.201 and rate == 10
+    assert decision_steps and max(decision_steps) <= STEP_SECONDS + 1e-9
     current = session.engine.time_s
     clock.tick(50);session.pause()
     assert session.engine.time_s == current

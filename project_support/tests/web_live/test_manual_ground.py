@@ -1,8 +1,13 @@
+import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 import copy
+import json
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from user_application.uam_mission.manual_ground import ManualGround
 from user_application.uam_mission.manual_surfaces import contact_decks
 
@@ -22,6 +27,24 @@ def fixture(count=3):
 
 
 class ManualGroundTests(unittest.TestCase):
+    def test_interior_route_uses_actual_parked_heading_altitude_and_keeps_door_clear(self):
+        from user_application.uam_mission.manual_ground import offset
+        g,s,c=fixture(2)
+        g.door={'forward_m':.5,'right_m':.9,'height_m':.8,'cabin_path':{
+            'floor_height_m':1.,'seat_approaches_m':[[2.,.25],[-1.,-.25]]}}
+        p=offset([127.,37.,80.],0,0,1.7)
+        s['position']['longitude']=p[0];s['heading_deg']=90
+        self.assertTrue(g.request('disembark','start',s,c)['accepted'])
+        op=g.operation;walk=op['walk'];track=walk['passenger_routes'][0]
+        seat=offset(p,90,2.,.25,1.)
+        self.assertAlmostEqual(track['path'][0][0],seat[0],places=8)
+        self.assertAlmostEqual(track['path'][0][1],seat[1],places=8)
+        self.assertEqual(track['path_altitudes_m'][0],seat[2])
+        s['time_s']=op['alighting_start_s']+walk['release_s'][0]
+        self.assertFalse(g.request('close_door','occupied',s,c)['accepted'])
+        s['time_s']=op['alighting_start_s']+walk['door_clear_s']+.01
+        self.assertTrue(g.request('close_door','clear',s,c)['accepted'])
+
     def test_blocks_airborne_moving_rotors_wrong_gate_and_below_deck(self):
         for field,value in [('airborne',True),('speed_mps',.3),('rotor_radps',10)]:
             g,s,c=fixture();s[field]=value;self.assertFalse(g.request('disembark','a',s,c)['accepted'])
@@ -55,6 +78,55 @@ class ManualGroundTests(unittest.TestCase):
         self.assertFalse(g.request('disembark','no-path',s,c)['accepted']);self.assertIsNone(g.operation)
 
 class NativeGroundIntegrationTests(unittest.TestCase):
+    def test_ground_charge_advances_without_native_flight_steps(self):
+        from communication.python.manual_runtime import ManualRuntime
+        from user_application.uam_mission.manual_flight import ManualFlight
+        g, _, zero = fixture(2)
+        zero['flight_mode'] = 'multirotor'
+        plan = {**g.plan, 'totals': {'battery_start_pct': 70},
+                'aircraft': {'battery_capacity_kwh': 110, 'charge_power_kw': 150}}
+        with TemporaryDirectory() as directory:
+            session = ManualFlight(plan, g.origin, ManualRuntime(), Path(directory), g.decks,
+                                   records=list(g.records.values()))
+            try:
+                first = session.step(zero, 25)
+                native_time = session.runtime.step(steps=0)[0]
+                self.assertTrue(session.ground_request('disembark', 'alight')['accepted'])
+                waiting = session.advance_ground(90)
+                self.assertEqual(waiting['ground_handling']['phase'], 'awaiting_charge')
+                self.assertTrue(session.ground_request('charge', 'connect')['accepted'])
+                connecting = session.advance_ground(30)
+                self.assertEqual(connecting['ground_handling']['phase'], 'charging')
+                before = session.battery
+                charged = session.advance_ground(60)
+                self.assertAlmostEqual(session.battery-before, 60*150/110/36, places=4)
+                self.assertEqual(charged['position'], first['position'])
+                self.assertEqual(session.runtime.step(steps=0)[0], native_time)
+                resumed = session.step(zero, 25)
+                self.assertGreater(resumed['time_s'], charged['time_s'])
+                self.assertAlmostEqual(resumed['time_s']-charged['time_s'], .1, places=3)
+            finally:
+                session.close()
+
+    def test_ground_clock_records_low_battery_before_cable_connects(self):
+        from communication.python.manual_runtime import ManualRuntime
+        from user_application.uam_mission.manual_flight import ManualFlight
+        g, _, zero = fixture(2)
+        zero['flight_mode'] = 'multirotor'
+        plan = {**g.plan, 'totals': {'battery_start_pct': 20.051}}
+        with TemporaryDirectory() as directory:
+            session = ManualFlight(plan, g.origin, ManualRuntime(), Path(directory), g.decks,
+                                   records=list(g.records.values()))
+            try:
+                session.step(zero, 25)
+                self.assertTrue(session.ground_request('disembark', 'alight')['accepted'])
+                session.advance_ground(7)
+                self.assertTrue(session.low)
+                events = [json.loads(line)['event'] for line in session.logger.events_path.read_text(encoding='utf-8').splitlines()]
+                self.assertIn('battery_low', events)
+            finally:
+                session.close()
+
     def test_native_motion_locked_and_passengers_remain_zero_after_release(self):
         from communication.python.manual_runtime import ManualRuntime
         from user_application.uam_mission.manual_flight import ManualFlight
@@ -110,6 +182,154 @@ class NativeGroundIntegrationTests(unittest.TestCase):
                 ws.send_json(command);reply=ws.receive_json();self.assertTrue(reply['accepted']);self.assertEqual(reply['sample']['ground_handling']['phase'],'opening')
                 ws.send_json(command);again=ws.receive_json();self.assertTrue(again['accepted']);self.assertEqual(again['sample']['ground_handling']['start_s'],reply['sample']['ground_handling']['start_s'])
                 ws.send_json({'type':'stop'})
+
+    def test_socket_keepalive_advances_ground_clock_while_input_is_paused(self):
+        import time
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from communication.web.manual_routes import create_manual_router
+        g, _, _ = fixture(2)
+        plan = {**g.plan, 'control_mode': 'manual', 'legs': [{'path': [[127, 37, 80]]}],
+                'totals': {'battery_start_pct': 70}}
+
+        class Plans:
+            def get(self, key): return {'plan': plan}
+            def ground_layouts(self): return list(g.records.values())
+
+        with TemporaryDirectory() as directory:
+            app = FastAPI()
+            app.include_router(create_manual_router(Plans(), directory))
+            with TestClient(app) as client, client.websocket_connect('/api/simulation/manual') as ws:
+                ws.send_json({'plan_id': 'test', 'altitude_m': 80,
+                              'contact_decks': [{'height_m': 80, 'outline': [
+                                  [126.999, 36.999], [127.001, 36.999],
+                                  [127.001, 37.001], [126.999, 37.001]]}]})
+                ready = ws.receive_json()['sample']
+                ws.send_json({'type': 'ground', 'action': 'disembark', 'request_id': 'start'})
+                self.assertTrue(ws.receive_json()['accepted'])
+                ws.send_json({'type': 'pause'})
+                self.assertEqual(ws.receive_json()['type'], 'paused')
+                time.sleep(.2)
+                ws.send_json({'type': 'keepalive'})
+                self.assertEqual(ws.receive_json()['type'], 'alive')
+                ws.send_json({'type': 'resume'})
+                self.assertEqual(ws.receive_json()['type'], 'resumed')
+                ws.send_json({'sequence': 1, 'throttle': 0, 'roll': 0, 'pitch': 0,
+                              'yaw': 0, 'flight_mode': 'multirotor'})
+                sample = ws.receive_json()['sample']
+                self.assertGreater(sample['time_s']-ready['time_s'], .15)
+                self.assertEqual(sample['position'], ready['position'])
+                ws.send_json({'type': 'stop'})
+
+    def test_socket_charges_during_paused_keepalives_without_flight_steps(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from communication.web.manual_routes import create_manual_router
+        from communication.web.domains.uam import manual_routes
+        g, _, _ = fixture(2)
+        plan = {**g.plan, 'control_mode': 'manual', 'legs': [{'path': [[127, 37, 80]]}],
+                'totals': {'battery_start_pct': 70},
+                'aircraft': {'battery_capacity_kwh': 110, 'charge_power_kw': 150}}
+
+        class Plans:
+            def get(self, key): return {'plan': plan}
+            def ground_layouts(self): return list(g.records.values())
+
+        now = [100.0]
+        with TemporaryDirectory() as directory, patch.object(manual_routes, 'steady_seconds', lambda: now[0]):
+            app = FastAPI()
+            app.include_router(create_manual_router(Plans(), directory))
+            with TestClient(app) as client, client.websocket_connect('/api/simulation/manual') as ws:
+                ws.send_json({'plan_id': 'test', 'altitude_m': 80,
+                              'contact_decks': [{'height_m': 80, 'outline': [
+                                  [126.999, 36.999], [127.001, 36.999],
+                                  [127.001, 37.001], [126.999, 37.001]]}]})
+                ready = ws.receive_json()['sample']
+                ws.send_json({'type': 'ground', 'action': 'disembark', 'request_id': 'start'})
+                self.assertTrue(ws.receive_json()['accepted'])
+                now[0] += 90
+                ws.send_json({'type': 'keepalive'})
+                self.assertEqual(ws.receive_json()['type'], 'alive')
+                ws.send_json({'type': 'ground', 'action': 'charge', 'request_id': 'connect'})
+                self.assertTrue(ws.receive_json()['accepted'])
+                ws.send_json({'type': 'pause'})
+                self.assertEqual(ws.receive_json()['type'], 'paused')
+                now[0] += 30
+                ws.send_json({'type': 'keepalive'})
+                self.assertEqual(ws.receive_json()['type'], 'alive')
+                ws.send_json({'type': 'resume'})
+                self.assertEqual(ws.receive_json()['type'], 'resumed')
+                command = {'throttle': 0, 'roll': 0, 'pitch': 0, 'yaw': 0,
+                           'flight_mode': 'multirotor'}
+                ws.send_json({**command, 'sequence': 1})
+                before = ws.receive_json()['sample']
+                self.assertEqual(before['ground_handling']['phase'], 'charging')
+                ws.send_json({'type': 'pause'})
+                self.assertEqual(ws.receive_json()['type'], 'paused')
+                now[0] += 60
+                ws.send_json({'type': 'keepalive'})
+                self.assertEqual(ws.receive_json()['type'], 'alive')
+                ws.send_json({'type': 'resume'})
+                self.assertEqual(ws.receive_json()['type'], 'resumed')
+                ws.send_json({**command, 'sequence': 2})
+                after = ws.receive_json()['sample']
+                self.assertAlmostEqual(after['battery_pct']-before['battery_pct'], 60*150/110/36, places=3)
+                self.assertEqual(after['position'], ready['position'])
+                self.assertAlmostEqual(after['time_s']-before['time_s'], 60, places=3)
+                ws.send_json({'type': 'stop'})
+
+    def test_socket_refreshes_day_advisory_during_ground_controls(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from communication.web.manual_routes import create_manual_router
+        from communication.web.domains.uam import manual_routes
+
+        g, _, _ = fixture(2)
+        plan = {**g.plan, 'control_mode': 'manual', 'legs': [{'path': [[127, 37, 80]]}],
+                'totals': {'battery_start_pct': 70}}
+
+        class Plans:
+            def build(self, body): return plan
+            def ground_layouts(self): return list(g.records.values())
+
+        class Day:
+            advice = {'procedure': {'destination': 'VP1', 'arrival_gate': 'G1',
+                                    'reports': {'report_gate': {}}},
+                      'next_flight': None, 'remaining_flights': 1, 'completed': False}
+
+            def manual_assignment(self, aircraft_id):
+                return {'aircraft_id': aircraft_id, 'stand': 'G1',
+                        'flight': {'flight_id': 'F1', 'origin': 'VP1', 'destination': 'VP1',
+                                   'arrival_stand': 'G1', 'passengers': 2}}
+            def manual_watch(self, aircraft_id): return True
+            def manual_advice(self, aircraft_id): return self.advice
+            def manual_unwatch(self, aircraft_id): return True
+            def release_manual(self, aircraft_id): return True
+            def place_manual(self, aircraft_id, **pose): return True
+
+        day = Day()
+        now = [100.0]
+        with TemporaryDirectory() as directory, patch.object(manual_routes, 'steady_seconds', lambda: now[0]):
+            app = FastAPI()
+            app.include_router(create_manual_router(Plans(), directory, scenario=lambda: day))
+            with TestClient(app) as client, client.websocket_connect('/api/simulation/manual') as ws:
+                ws.send_json({'aircraft_id': 'A1', 'altitude_m': 80,
+                              'contact_decks': [{'id': 'VP1', 'height_m': 80, 'outline': [
+                                  [126.999, 36.999], [127.001, 36.999],
+                                  [127.001, 37.001], [126.999, 37.001]]}]})
+                self.assertEqual(ws.receive_json()['type'], 'ready')
+                ws.send_json({'type': 'ground', 'action': 'disembark', 'request_id': 'start'})
+                reply = ws.receive_json()
+                self.assertTrue(reply['accepted'], reply)
+                day.advice = {**day.advice, 'next_flight': {'flight_id': 'F2'},
+                              'remaining_flights': 0, 'completed': True}
+                now[0] += 1.1
+                ws.send_json({'sequence': 1, 'throttle': 0, 'roll': 0, 'pitch': 0,
+                              'yaw': 0, 'flight_mode': 'multirotor'})
+                state = ws.receive_json()
+                self.assertEqual(state['type'], 'state')
+                self.assertEqual(state['sample']['ground_handling']['next_flight']['flight_id'], 'F2')
+                ws.send_json({'type': 'stop'})
 
     def test_next_plan_uses_closed_door_completion_without_legacy_release(self):
         from communication.python.manual_runtime import ManualRuntime

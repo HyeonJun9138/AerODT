@@ -1,5 +1,6 @@
 import {loadVisualModel} from './visual_asset_loader.js';
 import {releaseWidgetContext} from './webgl_release.js';
+import {paceWidget} from './frame_pace.js';
 
 // Where the model is drawn when nothing has reported a height. It is a viewing
 // choice, not a measurement: on the ground the airframe is buried in terrain and
@@ -67,7 +68,8 @@ export class TwinningPreview {
     try {
       const widget=this.widget=new C.CesiumWidget(this.container,{baseLayer:false,terrainProvider:new C.EllipsoidTerrainProvider(),
         skyBox:false,skyAtmosphere:false,scene3DOnly:true,shouldAnimate:false,requestRenderMode:true,
-        maximumRenderTimeChange:Infinity,targetFrameRate:30,showRenderLoopErrors:false,creditContainer:this.creditContainer});
+        maximumRenderTimeChange:Infinity,showRenderLoopErrors:false,creditContainer:this.creditContainer});
+      paceWidget(widget);
       const scene=widget.scene;scene.globe.enableLighting=false;
       if(scene.camera?.frustum)scene.camera.frustum.near=.01;
       if(scene.screenSpaceCameraController)scene.screenSpaceCameraController.minimumZoomDistance=.1;
@@ -165,26 +167,29 @@ export class TwinningPreview {
     const C=this.C,state=twin.gpsState,position=state?.position;
     twin.model.show=Boolean(position);
     if(!position){if(twin.line)twin.line.positions=[];return;}
-    const origin=C.Cartesian3.fromDegrees(position.longitude,position.latitude,position.height+(this.clearance||0));
+    const origin=C.Cartesian3.fromDegrees(position.longitude,position.latitude,this.ground()+position.height+(this.clearance||0));
     const rotation=C.Matrix3.fromArray(modelToEnuRotation(device?.quaternion_wxyz,this.mountDegrees));
     twin.model.modelMatrix=C.Matrix4.multiply(C.Transforms.eastNorthUpToFixedFrame(origin),
       C.Matrix4.fromRotationTranslation(rotation),new C.Matrix4());
-    if(twin.line)twin.line.positions=state.track.map(p=>C.Cartesian3.fromDegrees(p.longitude,p.latitude,p.height+.1));
+    if(twin.line)twin.line.positions=state.track.map(p=>C.Cartesian3.fromDegrees(p.longitude,p.latitude,this.ground()+p.height+.1));
   }
   dropTwin(twin) {
     if(twin.line&&this.trackCollection?.remove)this.trackCollection.remove(twin.line);
     if(twin.model){this.widget?.scene?.primitives?.remove?.(twin.model);if(!twin.model.isDestroyed?.())twin.model.destroy?.();}
   }
+  // Heights are above the ground the first fix stood on. On this flat map that ground is
+  // the ellipsoid; a map with terrain says how high its ground is there.
+  ground() {return 0;}
   applyPose() {
     if(!this.model||!this.ready)return;
     const C=this.C,state=this.gpsState,position=state?.position||DEFAULT_TEST_POSITION;
     this.model.show=!!position;
     if(!state?.position&&this.trackLine)this.trackLine.positions=[];
-    const origin=C.Cartesian3.fromDegrees(position.longitude,position.latitude,position.height+this.clearance);
+    const origin=C.Cartesian3.fromDegrees(position.longitude,position.latitude,this.ground()+position.height+this.clearance);
     const rotation=C.Matrix3.fromArray(modelToEnuRotation(this.snapshot?.quaternion_wxyz,this.mountDegrees));
     this.model.modelMatrix=C.Matrix4.multiply(C.Transforms.eastNorthUpToFixedFrame(origin),C.Matrix4.fromRotationTranslation(rotation),new C.Matrix4());
     const previousCenter=this.center,first=!previousCenter,fresh=this.newFix;this.center=origin;
-    if(fresh&&state?.position){this.trackLine.positions=state.track.map(p=>C.Cartesian3.fromDegrees(p.longitude,p.latitude,p.height+.1));this.newFix=false;}
+    if(fresh&&state?.position){this.trackLine.positions=state.track.map(p=>C.Cartesian3.fromDegrees(p.longitude,p.latitude,this.ground()+p.height+.1));this.newFix=false;}
     if(first)this.recenter();
     else if(fresh&&this.view==='locked')this.recenter();
     else if(fresh&&this.view!=='free')this.followPosition(previousCenter);

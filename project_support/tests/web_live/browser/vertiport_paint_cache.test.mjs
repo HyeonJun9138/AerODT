@@ -37,6 +37,7 @@ test('the signature names the design, not the object or the heading it happens t
  const moved={...layout,gates:[{...layout.gates[0],center_m:[-12,-15]},layout.gates[1]]};
  assert.notEqual(apronSignature(moved,'허브'),base);
  assert.notEqual(apronSignature({...layout,platform:{...layout.platform,corner_radius_m:30}},'허브'),base,'the rounded edge is painted');
+ assert.notEqual(apronSignature({...layout,pattern:'radial'},'허브'),base,'a radial taxi ring uses a distinct line width');
  assert.notEqual(apronSignature({...layout,frame:{...layout.frame,latitude:38}},'허브'),undefined);
  assert.equal(apronSignature({...layout,frame:{...layout.frame,latitude:38}},'허브'),base,'where it stands is not what it looks like');
 });
@@ -44,6 +45,23 @@ test('the signature names the design, not the object or the heading it happens t
 // The painter also asks for small tiles for its patterns; a deck is the canvas
 // larger than a tile.
 const deckCounter=()=>{const state={paints:0};state.createCanvas=(w,h)=>{if(w>256||h>256)state.paints++;return canvasFactory()(w,h);};return state;};
+
+test('cabinet feet, lounge perimeter and door strip participate in the apron cache key',()=>{
+ const before=apronSignature(layout);
+ const moved=structuredClone(layout);
+ moved.chargers[0].center_m[0]+=3;
+ assert.notEqual(apronSignature(moved),before);
+ const glazed=structuredClone(layout);
+ glazed.boarding_points[0].lounge={center_m:[-4,-24],corners_m:[[-8,-26],[0,-26],[0,-22],[-8,-22]],
+   door_m:[-3,-22],outside_m:[-3,-21.5],door_width_m:1.8};
+ const key=apronSignature(glazed);
+ assert.notEqual(key,before);
+ assert.equal(apronSignature(rotateLayout(glazed,37)),key);
+ glazed.boarding_points[0].lounge.door_m[0]+=1;
+ assert.notEqual(apronSignature(glazed),key);
+ const {ctx}=paintApron(glazed,'',canvasFactory()).canvas;
+ assert.equal(ctx.ops.filter(op=>op.op==='fill'&&op.fill===PAINT.contact).length,3);
+});
 
 test('a painting is made once per design and handed back for every turned or re-received copy',()=>{
  const counter=deckCounter(),createCanvas=counter.createCanvas;

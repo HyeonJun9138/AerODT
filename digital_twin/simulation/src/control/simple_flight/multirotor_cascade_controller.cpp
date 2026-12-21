@@ -93,6 +93,28 @@ void MultirotorCascadeController::ClearHorizontalVelocityIntegral() noexcept {
   velocity_pid_[kPitchAxis].ClearIntegral();
 }
 
+ControlAxes MultirotorCascadeController::UpdateLiftCruise(const VelocityYawRateGoalNed& goal,
+    const contracts::VehicleState& state, std::chrono::nanoseconds step, bool cruise,
+    const SimpleFlightParameters& flight, double forward_wind_mps, double wing_lift_fraction_of_max_thrust) {
+  const double heading = GroundTruthStateEstimator(state).RollPitchYawRad().z;
+  const foundation::math::Vector3 forward{std::cos(heading), std::sin(heading), 0};
+  auto lift_goal = goal;
+  double pusher = 0;
+  if (cruise) {
+    const double measured = state.linear_velocity_ned_mps.Dot(forward);
+    const double commanded = goal.velocity_ned_mps.Dot(forward);
+    const double target = std::clamp(flight.fixed_wing_forward_speed_mps + commanded,
+        flight.fixed_wing_stall_speed_mps, flight.fixed_wing.velocity.maximum[kPitchAxis]);
+    const double airspeed_error = target - (measured - forward_wind_mps);
+    pusher = std::clamp(parameters_.velocity.pid[kPitchAxis].proportional_gain * airspeed_error, 0.0, 1.0);
+    lift_goal.velocity_ned_mps = goal.velocity_ned_mps + forward * (measured - commanded);
+  }
+  auto axes = Update(lift_goal, state, step).controls;
+  axes.throttle = std::clamp(axes.throttle - wing_lift_fraction_of_max_thrust, 0.0, 1.0);
+  axes.pusher_throttle = pusher;
+  return axes;
+}
+
 MultirotorCascadeOutput MultirotorCascadeController::Update(
     const PositionYawRateGoalNed& goal,
     const contracts::VehicleState& state,

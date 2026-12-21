@@ -1,0 +1,83 @@
+{
+ "schema_version": 1,
+ "places": {
+  "gwanghwamun_square": {
+   "version": "155fff7d7f32",
+   "center": [
+    126.9768,
+    37.5735
+   ]
+  },
+  "banpo_hangang": {
+   "version": "5802d4a28c22",
+   "center": [
+    126.994767,
+    37.509788
+   ]
+  },
+  "ddp": {
+   "version": "a478667b26c9",
+   "center": [
+    127.0108,
+    37.5672
+   ]
+  },
+  "haneul_park": {
+   "version": "7f676183d691",
+   "center": [
+    126.8855,
+    37.5685
+   ]
+  },
+  "jamsil_hangang": {
+   "version": "913f355eb680",
+   "center": [
+    127.091852,
+    37.519112
+   ]
+  },
+  "namsan_baekbeom": {
+   "version": "ed85946dc233",
+   "center": [
+    126.979319,
+    37.5549
+   ]
+  },
+  "nodeul_island": {
+   "version": "39366522a50c",
+   "center": [
+    126.955528,
+    37.518594
+   ]
+  },
+  "olympic_park": {
+   "version": "e47e74ae960a",
+   "center": [
+    127.11638,
+    37.51864
+   ]
+  },
+  "seoul_plaza": {
+   "version": "40c6506542f8",
+   "center": [
+    126.978,
+    37.5656
+   ]
+  },
+  "yeouido_hangang": {
+   "version": "12a2ab177b92",
+   "center": [
+    126.932318,
+    37.529446
+   ]
+  },
+  "gwangnaru_rotor": {
+   "version": "4b7e1f79473d",
+   "center": [
+    127.1193925,
+    37.5473334
+   ]
+  }
+ },
+ "note": "2026-12-17 사용자 결정: 드론 시뮬레이터는 브이월드 사진 바닥과 브이월드 건물을 쓰고, AeroDT 3D 나무를 그 사이에 세운다. ground_fit 은 브이월드 광장 모델 속 나무만 숨기는 판(건물은 옮기지 않음). 자체 바닥 타일과 건물까지 내리는 판은 parked 에 보관."
+}

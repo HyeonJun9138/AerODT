@@ -14,7 +14,7 @@ export class OperationsSession {
     const response=await this.fetch('/api/operations/rehearsal'+path,{method:body===undefined?'GET':'POST',cache:'no-store',
       headers:{'Content-Type':'application/json',...(this.token?{'X-AeroDT-Session':this.token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(7000)});
     if(!response.ok){let message='공유 연습 서버 연결 실패';try{message=(await response.json()).message||message;}catch{}
-      if(response.status===401){this.token=null;this.member=null;}throw new Error(response.status===404?'공유 연습 API가 없습니다. 서버 재시작이 필요합니다.':message);}
+      if(response.status===401){this.token=null;this.member=null;}throw new Error(response.status===404?'공유 연습 API 없음, 서버 재시작 필요':message);}
     return response.json();
   }
   async refresh(){
@@ -75,6 +75,6 @@ export function roleCard(document,session,role,facility=()=>null){
     status.hidden=!status.textContent;
     if(session.data?.room_id)status.title=`ROOM ${session.data.room_id}`;
     status.dataset.state=session.error?'warning':'normal';
-    roster.replaceChildren(...(session.data?.participants??[]).map(p=>e('span',{text:`${p.role==='psu'?'PSU':'VP'} · ${p.name}`,title:p.facility_id?session.data?.facilities[p.facility_id]: '전체 교통 조율'})));
+    roster.replaceChildren(...(session.data?.participants??[]).map(p=>e('span',{text:`${p.role==='psu'?'PSU':'VP'} ${p.name}`,title:p.facility_id?session.data?.facilities[p.facility_id]: '전체 교통 조율'})));
   };update();return {node,update};
 }

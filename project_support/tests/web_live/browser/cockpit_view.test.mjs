@@ -29,7 +29,7 @@ test('another cockpit preserves the assigned manual settings without granting it
  assert.equal(v.manualControls(),null,'the viewed aircraft never borrows the lease');
  assert.equal(manualMode,true,'the application dock belongs to the manual session');
  assert.equal(v.console.controlsRoot.hidden,false);
- assert.equal(v.console.controlOwner.textContent,'배정 기체 · MINE');
+ assert.equal(v.console.controlOwner.textContent,'배정 기체 MINE');
  assert.match(v.console.controlState.textContent,/다른 기체 관찰 중/);
  assert.equal(v.console.ground.disabled,true);
  v.console.tune.click();v.console.findAircraft.click();assert.deepEqual(actions,['tune','find_aircraft']);
@@ -71,6 +71,53 @@ test('coordinator uses selected displayed model scale and frame and exits on con
 });
 test('GPU-unready visible placeholder cannot enter cockpit',()=>{
  const {v,item}=fixture();item.model.ready=false;assert.equal(v.enter(),false);assert.equal(v.panel.active,false);
+});
+test('cold cockpit intent prepares the selected detailed rig and waits for its textures without moving the exterior',()=>{
+ const {v,g,item}=fixture();const prepared=[];g.prepareModel=id=>prepared.push(id);
+ item.modelVariant='distant';assert.equal(v.requestEntry(10),true);v.update(20);
+ assert.ok(prepared.includes('u1'));assert.equal(v.active,false);
+ item.modelVariant='full';item.modelTexturesReady=false;v.update(90);assert.equal(v.active,false);
+ item.modelTexturesReady=true;v.update(120);assert.equal(v.active,true);
+});
+test('a cancelled, failed, expired or reselected cockpit intent cannot enter later',()=>{
+ for(const change of [(v,g)=>g.selected='else',(v,g,i)=>i.failed=true,(v,g,i)=>i.entity.continuity_id++,v=>v.exit(),v=>v.requestEntry(12),v=>v.update(30000)]){
+  const {v,g,item}=fixture();item.modelVariant='distant';v.requestEntry(10);
+  change(v,g,item);item.modelVariant='full';v.update(100);assert.equal(v.active,false);assert.ok(!v.pendingEntry);
+ }
+});
+test('seat handoff preloads the final direction, replaces rapid clicks and reveals only after its real render',()=>{
+ const {v,g}=fixture();v.enter();v.seatCurtain={style:{}};const previews=[],applied=[];
+ g.prepareCabinView=pose=>previews.push(pose);g.finishCabinPreload=()=>previews.push(null);
+ v.camera.viewpoint='pilot';v.camera.poseForViewpoint=id=>id==='missing'?null:{id};
+ v.camera.setViewpoint=id=>{applied.push(id);v.camera.viewpoint=id;return true;};v.panel.setViewpointLabel=noop;
+ v.setCabinView('cabin',100);v.setCabinView('seat_01',130);v.setCabinView('missing',140);
+ assert.deepEqual(previews,[{id:'cabin'},{id:'seat_01'}]);assert.deepEqual(applied,[]);
+ v.update(170);assert.deepEqual(applied,[]);v.update(290);assert.deepEqual(applied,['seat_01']);
+ assert.equal(v.seatCurtain.style.opacity,'1');v.presentSeat();assert.equal(v.seatCurtain.style.opacity,'0');
+ assert.equal(previews.at(-1),null);v.setCabinView('cabin',400);v.exit();v.update(800);assert.deepEqual(applied,['seat_01']);
+});
+test('requesting another aircraft supersedes a cold entry without a second click',()=>{
+ const {v,g,item}=fixture();item.modelVariant='distant';v.requestEntry(10);
+ const other={...item,modelVariant:'full',entity:{...item.entity,entity_id:'u2'}};g.items.set('u2',other);g.selected='u2';
+ v.requestEntry(20);assert.equal(v.entityId,'u2');assert.equal(v.active,true);
+});
+test('preparing a pointed-at seat never selects it and relinquishes the preload on leaving the control',()=>{
+ const {v,g}=fixture();v.enter();const seen=[];g.prepareCabinView=p=>seen.push(p);g.finishCabinPreload=()=>seen.push('release');
+ v.camera.poseForViewpoint=id=>id;v.camera.viewpoint='pilot';v.previewSeat('cabin',0);v.previewSeat(null,40);
+ assert.deepEqual(seen,['cabin','release']);assert.equal(v.camera.viewpoint,'pilot');assert.ok(!v.seatHandoff);
+});
+test('the exterior button keeps the seat until covered and reveals the first actual follow frame',()=>{
+ const {v,g}=fixture();v.enter();v.seatCurtain={style:{}};const seen=[];g.focus=()=>seen.push('follow');
+ v.requestExterior(100);assert.equal(v.active,true);v.update(180);assert.deepEqual(seen,[]);
+ v.update(280);assert.equal(v.active,false);assert.deepEqual(seen,['follow']);assert.equal(v.seatCurtain.style.opacity,'1');
+ v.presentSeat();assert.equal(v.seatCurtain.style.opacity,'0');
+});
+test('reduced-motion seating still prepares the target and skips the visual wait',()=>{
+ const {v,g}=fixture();v.enter();v.document.defaultView={matchMedia:()=>({matches:true})};v.seatCurtain={style:{opacity:'0'}};
+ const poses=[];g.prepareCabinView=p=>poses.push(p);v.camera.poseForViewpoint=id=>id;
+ v.camera.setViewpoint=id=>{v.camera.viewpoint=id;return true;};v.panel.setViewpointLabel=noop;
+ v.setCabinView('seat_01',20);assert.deepEqual(poses,['seat_01']);assert.equal(v.camera.viewpoint,'seat_01');
+ assert.equal(v.seatCurtain.style.opacity,'0');v.presentSeat();assert.ok(!v.seatHandoff);
 });
 test('model failure removal or invisibility exits instead of drawing floating instruments',()=>{
  for(const change of [i=>i.model=null,i=>i.model.show=false,i=>i.failed=true,i=>i.model.ready=false]){
@@ -153,4 +200,46 @@ test('hardware receives current cabin pose before draw even when instrument text
  v.lastState=200;matrix[12]+=20;v.update(210);
  assert.equal(seen.length,2);assert.equal(seen[0][1].matrix,v.camera.frame.matrix);
  assert.equal(seen[1][1].matrix[12],120);assert.equal(seen[1][1].controls.roll,.4);assert.equal(seen[0][1].visible,true);assert.equal(seen[0][1].throttle,.6);assert.equal(seen[1][1].controls.enabled,false);
+});
+// 2026-12-09 sound plan, tables 8.5 and 10.8. What the view asks to be heard arrives at its document as events.
+test('the seat is heard once going in and once coming out, never for a wait given up or a seat changed inside',()=>{
+ const heard=[];class Heard{constructor(type,init){this.detail=init?.detail;}}
+ const {v,g,item}=fixture();g.focus=noop;v.seatCurtain={style:{}};
+ v.document.defaultView={CustomEvent:Heard,matchMedia:()=>({matches:false})};v.document.dispatchEvent=event=>{heard.push(event.detail);return true;};
+ v.camera.poseForViewpoint=id=>({id});v.camera.setViewpoint=id=>{v.camera.viewpoint=id;return true;};v.panel.setViewpointLabel=noop;
+ item.modelVariant='distant';v.requestEntry(10);v.update(20);assert.deepEqual(heard,[],'waiting for the model is silent');
+ v.requestEntry(30);assert.ok(!v.pendingEntry);v.update(40);assert.deepEqual(heard,[],'a wait given up was never heard');
+ item.modelVariant='full';v.requestEntry(100);assert.deepEqual(heard,[{kind:'trn.seat'}],'as the curtain starts to cover');
+ item.model.ready=false;v.update(120);assert.equal(v.seatCurtain.style.opacity,'0');
+ item.model.ready=true;v.update(140);assert.equal(v.seatCurtain.style.opacity,'1');v.update(400);
+ assert.equal(v.active,true);assert.equal(heard.length,1,'a model that wavers under the curtain is still one entry');
+ v.presentSeat();v.setCabinView('seat_01',500);v.update(700);v.presentSeat();
+ assert.equal(v.camera.viewpoint,'seat_01');assert.equal(heard.length,1,'between seats inside, nothing');
+ v.requestExterior(800);v.requestExterior(820);assert.deepEqual(heard,[{kind:'trn.seat'},{variant:'out',kind:'trn.seat'}]);
+ v.update(1000);assert.equal(v.active,false);v.presentSeat();v.requestExterior(1100);assert.equal(heard.length,2,'already outside');
+});
+
+test('one flight on the map only needs the main replay controls until the pilot takes a seat',()=>{
+ const {v,g}=fixture();g.selected=null;
+ v.singleUsable=()=>true;v.singleEligible=()=>true;v.prepareCabinModels=noop;
+ let shown;v.panel.setDockAvailable=value=>{shown=value;};
+ v.update(0);assert.equal(shown,false);
+ v.readControls=()=>({entity_id:'u1'});v.update(20);assert.equal(shown,true);
+});
+
+test('the visible roof gets the correct preload and reset while preserving the pilot role',()=>{
+ const {v,g,profile}=fixture();profile.cockpit_module={version:'kp2a_studio'};
+ v.enter();const views=[],labels=[];
+ g.prepareCabinView=pose=>views.push(pose);
+ v.camera.poseForViewpoint=key=>({key});
+ v.camera.setViewpoint=key=>{v.camera.viewpoint='pilot';v.camera.preset=key;return true;};
+ v.camera.resetLook=()=>{v.camera.preset='pilot';};
+ v.panel.setViewpointLabel=name=>labels.push(name);
+ v.panel.setScreenFocus=noop;v.console={root:{},setFocused:noop};
+ v.setCabinView('overhead',240);v.presentSeat();
+ assert.deepEqual(views,[{key:'overhead'}]);
+ assert.deepEqual(labels,['overhead']);
+ v.previewSeat('pilot',400);
+ assert.equal(views.at(-1).key,'pilot');
+ v.resetLook();assert.equal(labels.at(-1),'pilot');
 });

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="commsim-signal" x1="12" y1="41" x2="37" y2="6" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0966ad"/>
+      <stop offset="1" stop-color="#0997cb"/>
+    </linearGradient>
+  </defs>
+  <path d="M10.9 6.9a18.5 18.5 0 0 0 0 26.2m5-21.2a11.5 11.5 0 0 0 0 16.2M37.1 6.9a18.5 18.5 0 0 1 0 26.2m-5-21.2a11.5 11.5 0 0 1 0 16.2" fill="none" stroke="url(#commsim-signal)" stroke-width="4.1" stroke-linecap="round"/>
+  <g fill="url(#commsim-signal)">
+    <circle cx="24" cy="20" r="5"/>
+    <path d="M21.4 22.3h5.2v15l6.7 3.5V44H14.7v-3.2l6.7-3.5V22.3Z"/>
+  </g>
+</svg>

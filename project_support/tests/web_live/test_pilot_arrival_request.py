@@ -34,6 +34,29 @@ def test_near_entry_is_a_pilot_request_fallback_even_if_eta_is_long():
     assert decision['due'] and decision['reason'] == '도착 진입 구간 도달'
 
 
+def test_pilot_reports_usable_hold_budget_and_energy_without_granting_movement():
+    from user_application.uam_mission.traffic_awareness import TrafficAwareness
+    p = pilot()
+    p.awareness = TrafficAwareness()
+    row = dict(aircraft_id='G', phase='hold', psu_order=3, arrival_fato='F2',
+               unimpeded_soc_pct=26., hold_soc_pct_per_s=.1,
+               psu_forecast=dict(touchdown_soc_pct=7., expected_wait_s=190., reserve_soc_pct=20., critical_soc_pct=10.))
+    commands = p.traffic_commands([row], {'traffic_avoidance':False}, 100.)
+    assert set(commands['G']) == {'arrival_readback'}
+    report = commands['G']['arrival_readback']
+    assert (report['level'], report['reserve_hold_budget_s'], report['critical_hold_budget_s']) == ('critical', 60., 160.)
+    assert (report['order'], report['expected_wait_s'], report['reported_s']) == (3, 190., 100.)
+    row['psu_forecast']['touchdown_soc_pct'] = float('nan')
+    report = p.traffic_commands([row], {}, 101.)['G']['arrival_readback']
+    assert report['level'] is None and report['critical_hold_budget_s'] is None
+    assert report['touchdown_soc_pct'] is None
+    row['manual'] = True
+    assert p.traffic_commands([row], {}, 102.) == {}
+    row.pop('manual')
+    row.pop('psu_forecast')
+    assert p.traffic_commands([row], {}, 103.) == {}
+
+
 def eta_engine():
     engine=object.__new__(ScenarioEngine)
     engine.policy={'pilot':{'approach_horizontal_speed_mps':10.,'landing_rate_mps':1.2,

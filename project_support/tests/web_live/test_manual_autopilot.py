@@ -2,6 +2,8 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 from communication.python.manual_runtime import ManualRuntime
 from user_application.uam_mission.manual_flight import ManualFlight
 from user_application.uam_mission.manual_autopilot import ManualAutopilot

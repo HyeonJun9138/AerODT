@@ -15,6 +15,12 @@ enum class Airframe {
   vtol_quad_tiltrotor,
   quadrotor_x,
   hexarotor_x,
+  vtol_front_tiltrotor,
+  vtol_joby_tiltrotor,
+  vtol_quad_pusher,
+  // Eight rotors in two rows of four, every one on a hinge that swings it
+  // forward the same way (the 8-seat AMVLab airframe, ADR 20261125).
+  vtol_octo_tiltrotor,
 };
 
 struct AirframeTopology {
@@ -25,6 +31,9 @@ struct AirframeTopology {
 };
 
 [[nodiscard]] AirframeTopology TopologyOf(Airframe airframe) noexcept;
+[[nodiscard]] bool UsesWrenchAllocation(Airframe airframe) noexcept;
+// Every rotor tilts: no rotor is a fixed lifter that stops in wingborne flight.
+[[nodiscard]] bool TiltsEveryRotor(Airframe airframe) noexcept;
 [[nodiscard]] const char* ToString(Airframe airframe) noexcept;
 // The package spelling (`vtol-quad-tiltrotor`, `quadrotor-x`, `hexarotor-x`).
 [[nodiscard]] std::optional<Airframe> ParseAirframe(std::string_view name) noexcept;

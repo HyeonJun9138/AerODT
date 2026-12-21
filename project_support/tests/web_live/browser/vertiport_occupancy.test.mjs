@@ -4,10 +4,11 @@ import {readFileSync} from 'node:fs';
 import {boardFrom, clockSeconds, describeMovement, occupancyCounts, occupancyFrom, summarise}
   from '../../../../user_application/web/vertiport_occupancy.js';
 import {resourcesOf} from '../../../../user_application/web/vertiport_operations.js';
+import {resourceStates} from '../../../../user_application/web/deck_state.js';
 
 const web = new URL('../../../../user_application/web/', import.meta.url);
 const app = readFileSync(new URL('app.js', web), 'utf8');
-const panel = readFileSync(new URL('vertiport_panel.js', web), 'utf8');
+const panel = readFileSync(new URL('domains/uam/operations/vertiport_panel.js', web), 'utf8');
 
 // A small deck: two pads, four stands, one charger on G1, one taxiway.
 const RECORD = {id: 'VP001', name: '여의도', layout: {
@@ -21,6 +22,46 @@ const at = (clock, extra = {}) => ({vertiport_id: 'VP001', clock, standing: [], 
 const aircraft = (id, over = {}) => ({aircraft_id: id, flight_id: null, stand: null, origin: null,
   destination: null, holding: false, airborne: false, hold_seconds: 0, passengers: 0, seats: 4, ...over});
 const stateOf = (occupancy, kind, id) => occupancy.get(`${kind}:${id}`)?.state;
+
+test('deck views follow reported touchdown and release, charger plugs and maintenance at the observation time', () => {
+  const now = 25007.2, gate = 'G1';
+  const report = {vertiport_id: 'VP001', observed_s: now, valid_until_s: now + 10, resources: [
+    {resource_type: 'fato', resource_id: 'F2', operational_state: 'available', occupant_id: 'T1'},
+    {resource_type: 'charger', resource_id: 'C1', operational_state: 'available'},
+    {resource_type: 'charger', resource_id: 'C2', operational_state: 'maintenance'},
+  ]};
+  const deck = at('06:56:47', {time_s: now, resource_report: report,
+    standing: [aircraft('A', {stand: gate, phase: 'parked', charging_connection: null})],
+    pads: {F2: [{from_s: now + 11.2, to_s: now + 101.2, flight_id: 'T1'}]},
+    movements: [{aircraft_id: 'A1', flight_id: 'T1', phase: 'gate_in', from: 'F2', to: 'G2', on_ground: true}]});
+  const resources = [...RESOURCES, {kind: 'charger', key: 'charger:C2', id: 'C2', gate}];
+  const check = (key, expected) => {
+    for (const project of [occupancyFrom, resourceStates])
+      assert.deepEqual(project(deck, resources).get(key), expected, project.name + ': ' + key);
+  };
+  check('fato:F2', {state: 'occupied', occupants: ['T1']});
+  check('fato:F1', {state: 'unknown', occupants: []});
+  check('charger:C1', {state: 'free', occupants: []});
+  check('charger:C2', {state: 'closed', occupants: [], reason: '정비 중'});
+  deck.standing[0].charging_connection = {vertiport_id: 'VP001', charger_id: 'C1', state: 'charging'};
+  deck.standing[0].energy = {charge_power_kw: 136.5};
+  check('charger:C1', {state: 'occupied', occupants: ['A'], activity: '충전 중 136.5 kW'});
+  deck.standing[0].charging_connection.state = 'complete';
+  check('charger:C1', {state: 'occupied', occupants: ['A'], activity: '충전 완료, 연결 유지'});
+  deck.standing[0].charging_connection = null;
+  report.resources[1].reservation_id = 'T3';
+  check('charger:C1', {state: 'reserved', occupants: ['T3']});
+  // F2 has just cleared, although its booked time window continues.
+  deck.time_s = report.observed_s = now + 25.4;
+  report.valid_until_s = deck.time_s + 10;
+  report.resources[0].occupant_id = null;
+  check('fato:F2', {state: 'reserved', occupants: ['T1']});
+  deck.time_s = report.valid_until_s + .1;
+  check('fato:F2', {state: 'unknown', occupants: []});
+  deck.time_s = report.observed_s;
+  report.vertiport_id = 'OTHER';
+  check('charger:C2', {state: 'unknown', occupants: []});
+});
 
 test('the day clock and the pad windows are read on the same scale', () => {
   assert.equal(clockSeconds('06:36:08'), 23768);
@@ -118,9 +159,9 @@ test('an aircraft standing on a pad outranks whatever the pad was booked for', (
   assert.deepEqual(occupancy.get('fato:F1').occupants, ['UAM0021']);
   // A vertical is not on a taxiway.
   assert.equal(stateOf(occupancy, 'taxiway', 'E1'), 'free');
-  assert.match(describeMovement(state.movements[0]), /^FPL000004 · F1 · 이륙$/);
+  assert.match(describeMovement(state.movements[0]), /^FPL000004, F1, 이륙$/);
   assert.match(describeMovement({aircraft_id: 'A', phase: 'gate_in', from: 'F2', to: 'G1'}),
-    /^A · F2 → G1 · 지상 이동 \(FATO → 게이트\)$/);
+    /^A, F2 → G1, 지상 이동 \(FATO → 주기장\)$/);
   assert.equal(summarise(state, RESOURCES).moving, 1);
 });
 
@@ -161,7 +202,7 @@ test('ground movement and board show the received stop reason and preserve the o
   assert.equal(row.planned_stand,'G1');assert.equal(row.stand,'G2');
   assert.equal(row.reason,'교차 유도로 통과 대기');
   const braking=boardFrom(at('06:36:08',{inbound:[{...movement,ground_waiting:false,speed_mps:0}]}))[0];
-  assert.equal(braking.status,'지상 이동 · 감속');assert.equal(braking.holding,false);
+  assert.equal(braking.status,'지상 이동 감속');assert.equal(braking.holding,false);
 });
 
 test('a deck summarises to one line for whoever is watching all of them', () => {
@@ -178,13 +219,20 @@ test('a deck summarises to one line for whoever is watching all of them', () => 
   assert.equal(found.holding, 1);
 });
 
+test('the destination board follows a landing through taxi even between ground commands', () => {
+  const stages = ['parked','landing','gate_in','charge'];
+  const inbound = stages.map(phase => ({flight_id:phase,phase,airborne:phase==='landing'}));
+  assert.deepEqual(boardFrom({inbound}).map(row => row.status),
+    ['출발지 지상','착륙','지상 이동 (FATO → 주기장)','충전']);
+});
+
 test('the panels read the occupancy from the server, so every screen sees one answer', () => {
   // The vertiport operator reads their own deck; the PSU reads all of them. Both
   // come from the running scenario rather than from anything held in a browser.
-  assert.match(app, /scenarioVertiport:id=>getJSON\(`\/api\/simulation\/scenario\/vertiports\/\$\{encodeURIComponent\(id\)\}`\)/);
-  assert.match(app, /scenarioVertiports:\(\)=>getJSON\('\/api\/simulation\/scenario\/vertiports'\)/);
-  assert.match(panel, /occupancyFrom\(this\.live,resourcesOf\(this\.record\),this\.draft\.closures\)/);
-  // While a day is being flown the example projection is not also on screen.
-  assert.match(panel, /if\(this\.live\)\{this\.fillLiveBoard\(host\);return;\}/);
-  assert.match(panel, /재생 중인 비행계획/);
+  assert.match(app, /scenarioVertiport:operatingApi\.vertiport/);
+  assert.match(app, /vertiport:id=>getOperatingJSON\(`\/api\/operations\/context\/vertiports\/\$\{encodeURIComponent\(id\)\}`\)/);
+  assert.match(app, /scenarioVertiports:\(\)=>getOperatingJSON\('\/api\/operations\/context\/vertiports'\)/);
+  assert.match(panel, /occupancyFrom\(this\.live,resourcesOf\(this\.record\)\)/);
+  assert.match(panel, /new VertiportSchedule\(this\)/);
+  assert.doesNotMatch(panel,/rehearsalSchedule|reportDraft|demo:true/);
 });

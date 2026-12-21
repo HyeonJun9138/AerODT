@@ -21,8 +21,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204); self.end_headers(); return
         roots = {"/library/": LIBRARY, "/vendor/": VENDOR, "/": PREVIEW}
         try:
-            prefix = next(p for p in roots if route.startswith(p))
-            file = safe_path(roots[prefix], route[len(prefix):] or "index.html")
+            if route == "/rotor_linkage.js":
+                file = ROOT / "digital_twin/visualization/web/rotor_linkage.js"
+            else:
+                prefix = next(p for p in roots if route.startswith(p))
+                file = safe_path(roots[prefix], route[len(prefix):] or "index.html")
             if not file.is_file():
                 self.send_error(404); return
             content = file.read_bytes()

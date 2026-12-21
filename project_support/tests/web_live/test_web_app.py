@@ -11,6 +11,14 @@ async def fetch_aircraft():
         observed_at=time.time())]
 
 
+def test_index_is_not_cached_across_ui_revisions(tmp_path):
+    app = create_app({"cache_directory": str(tmp_path), "workspace_directory": str(tmp_path)}, sources=[])
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert "main_workspace.css" in response.text
+
+
 def test_source_is_registered_in_data_before_state_is_exposed(tmp_path):
     binding = SourceBinding("fixture", "aircraft_v1", fetch_aircraft, 60, provenance="fixture")
     app = create_app({"cache_directory": str(tmp_path), "workspace_directory": str(tmp_path), "tick_seconds": .02}, sources=[binding])
@@ -89,7 +97,9 @@ def test_clients_share_one_serialization_per_snapshot(tmp_path, monkeypatch):
         before = len(calls)
         for _ in range(10):
             assert client.get('/api/live/snapshot').status_code == 200
-        assert len(calls) == before
+        # With no stream listening nothing is encoded ahead (communication/web/live_presence.py);
+        # the first reader of a snapshot encodes it once and every later reader shares that string.
+        assert len(calls) - before <= 1
 
 
 def test_stream_sends_each_new_snapshot_once_and_paces_but_never_duplicates():

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {BuildingTileFocus,BuildingViewCache,BUILDING_PROFILES,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT} from '../../../../digital_twin/visualization/web/building_streaming.js';
+import {darkCss} from './css_text.mjs';
+import {BuildingTileFocus,BuildingViewCache,BUILDING_PROFILES,buildingCacheBytes,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT} from '../../../../digital_twin/visualization/web/building_streaming.js';
 import {BuildingLayer} from '../../../../digital_twin/visualization/web/building_layer.js';
+import {detailFactor} from '../../../../digital_twin/visualization/web/height_aware_detail.js';
 
 function cesium(){
   return {Cartesian3:class{constructor(x,y,z){Object.assign(this,{x,y,z});}static fromRadians(x,y,z){return {x,y,z};}static fromDegrees(x,y,z){return {x,y,z};}},
@@ -14,6 +16,7 @@ function cesium(){
     UniformType:{FLOAT:1},CustomShaderTranslucencyMode:{INHERIT:0,TRANSLUCENT:2},ShadowMode:{DISABLED:0},Math:{toDegrees:r=>r*180/Math.PI},
     BoundingSphere:class{constructor(centre,radius){Object.assign(this,{centre,radius});}},Intersect:{OUTSIDE:-1}};
 }
+
 
 test('a camera environment bounds native clipping and haze together, including hybrid mode',()=>{
  const C=cesium(),tiles={},focus=new BuildingTileFocus(C,tiles,{textured:true});
@@ -32,6 +35,7 @@ test('streaming limits cache, preserves parent LOD coverage and continues a movi
  assert.equal(options.skipLevelOfDetail,false);assert.equal(options.cullRequestsWhileMoving,false);
  assert.equal(options.loadSiblings,false);assert.equal(options.preloadFlightDestinations,false);
  assert.equal(options.enablePick,false);assert.ok(options.dynamicScreenSpaceErrorFactor>=32);
+ assert.equal(options.environmentMapOptions,undefined,'lit OSM meshes still use Cesium lighting');
  assert.equal(options.cacheBytes,192*1024*1024);assert.equal(options.maximumCacheOverflowBytes,64*1024*1024);
 });
 test('camera-local clipping uses the root transform inverse, not the distant tileset centre',()=>{
@@ -46,11 +50,33 @@ test('camera-local clipping uses the root transform inverse, not the distant til
  assert.equal(tiles.clippingPlanes.modelMatrix.a.inverseOf,'actual-root-transform');
  assert.deepEqual(tiles.clippingPlanes.modelMatrix.b.origin,{x:C.Math.toDegrees(2.21),y:C.Math.toDegrees(.65),z:0});
  assert.equal(tiles.customShader.uniforms.u_buildingOpacity.value,.83);
- assert.equal(tiles.cacheBytes,96*1024*1024);
+ assert.equal(tiles.cacheBytes,buildingCacheBytes(focus.quality,true));
  camera.positionCartographic.longitude=2.22;focus.update(camera);
  assert.equal(tiles.clippingPlanes.modelMatrix.b.origin.x,C.Math.toDegrees(2.22));
  assert.equal(tiles.style,undefined,'never paint over facade photographs');
  focus.destroy();assert.equal(tiles.customShader.dead,true);
+});
+test('the city reuses camera and focus transforms while still following a corrected root',()=>{
+ const C=cesium(),tiles={clippingPlanesOriginMatrix:'opening'},calls={focus:0,eye:0,frame:0};
+ C.Cartesian3.fromDegrees=(x,y,z,ellipsoid,result)=>{calls.focus++;return Object.assign(result,{x,y,z});};
+ C.Cartesian3.fromRadians=(x,y,z,ellipsoid,result)=>{calls.eye++;return Object.assign(result,{x,y,z});};
+ C.Transforms.eastNorthUpToFixedFrame=(origin,ellipsoid,result)=>{calls.frame++;return Object.assign(result,{origin});};
+ const focus=new BuildingTileFocus(C,tiles,{textured:true}),camera={positionCartographic:{longitude:2.2,latitude:.65}};
+ const view={longitude:127,latitude:37,range:1800};
+ focus.update(camera,{view});
+ const {a:inverse,b:local}=tiles.clippingPlanes.modelMatrix,origin=local.origin,eye=focus.shader.uniforms.u_buildingEyeGround.value;
+ tiles.clippingPlanesOriginMatrix='terrain';
+ focus.update(camera,{view});
+ assert.equal(inverse.inverseOf,'terrain');
+ assert.deepEqual(calls,{focus:1,eye:1,frame:1});
+ camera.positionCartographic.latitude=.66;focus.update(camera,{view});
+ assert.deepEqual(calls,{focus:1,eye:2,frame:1});
+ view.longitude=128;focus.update(camera,{view});
+ assert.deepEqual(calls,{focus:2,eye:2,frame:2});
+ assert.equal(tiles.clippingPlanes.modelMatrix.a,inverse);
+ assert.equal(tiles.clippingPlanes.modelMatrix.b,local);
+ assert.equal(local.origin,origin);assert.equal(origin.x,128);
+ assert.equal(focus.shader.uniforms.u_buildingEyeGround.value,eye);assert.equal(eye.y,.66);
 });
 test('quality relaxes only under sustained load and recovers slowly without touching textures or geometry',()=>{
  const C=cesium(),tiles={show:true},focus=new BuildingTileFocus(C,tiles),camera={positionCartographic:{longitude:2,latitude:.6}};
@@ -103,12 +129,52 @@ test('coverage thresholds cover each of sixteen samples once and never animate w
 });
 test('textured loader keeps attribution and same-origin URLs, without applying an OSM colour style',async(t)=>{
  let options,url,credits;
- t.mock.method(globalThis,'fetch',async()=>new Response('{"asset":{"version":"0.0"},"root":{}}'));
+ t.mock.method(globalThis,'fetch',async()=>{assert.fail('do not prefetch the root before Cesium');});
  const C={...cesium(),Resource:class{constructor(o){Object.assign(this,o);}},Credit:class{constructor(text,onScreen){Object.assign(this,{text,onScreen});}},
   Cesium3DTileset:{fromUrl:async(resource,o)=>{url=resource.url;credits=resource.credits;options=o;return {};}}};
  await loadVWorldBuildings(C);assert.ok(url.startsWith('/api/visualization/vworld/3d/'));
  assert.match(credits[0].text,/국토교통부.*브이월드/);assert.equal(credits[0].onScreen,true);
  assert.equal(options.style,undefined);
+ assert.equal(options.environmentMapOptions.enabled,false,'unlit V-World photos never sample a reflection probe');
+ assert.equal(options.skipLevelOfDetail,true);
+ assert.equal(options.immediatelyLoadDesiredLevelOfDetail,true,'the wanted level loads directly (measured faster)');
+ assert.equal(options.cacheBytes,768*1024*1024,'photo tiles get four times the plain budget');
+});
+test('a BC photo city with far blocks already has a horizon budget, kept independent of the ground lift',()=>{
+ const C=cesium(),camera={positionCartographic:{longitude:2.2,latitude:.65,height:480}};
+ C.Cartesian3.clone=(source,result)=>Object.assign(result,source);
+ for(const [codec,far,quality,expected] of [['bc',60,'balanced',false],['bc',60,'wide',false],
+  ['bc',60,'compact',true],['webp',60,'balanced',true],['bc',0,'balanced',true]]){
+  const tiles={dynamicScreenSpaceError:true,aerodtTextureCodec:codec,aerodtFarError:far};
+  const focus=new BuildingTileFocus(C,tiles,{textured:true});
+  focus.setAppearance({quality});focus.update(camera);
+  assert.equal(tiles.dynamicScreenSpaceError,expected);
+  focus.update(camera,{rangeOverride:1500});assert.equal(tiles.dynamicScreenSpaceError,true,'hybrid retains its own policy');
+ }
+});
+test('efficient keeps the city footprint and replaces distant photos with silhouettes, reversible across views',()=>{
+ const C=cesium(),camera={positionCartographic:{longitude:2.2,latitude:.65,height:300}};
+ C.Cartesian3.clone=(source,result)=>Object.assign(result,source);
+ const tiles={aerodtTextureCodec:'bc',aerodtFarError:60};
+ const focus=new BuildingTileFocus(C,tiles,{textured:true});
+ focus.setAppearance({quality:'wide'});focus.update(camera);
+ const normal=tiles.maximumScreenSpaceError,span=focus.shownRange,radius=tiles.aerodtPhotoCircle.range;
+ focus.update(camera,{efficient:true});
+ assert.ok(tiles.maximumScreenSpaceError>normal);
+ assert.ok(tiles.aerodtPhotoCircle.range<radius);
+ assert.ok(tiles.aerodtPhotoCircle.range>=900);
+ assert.equal(focus.shownRange,span);
+ const reduced=tiles.aerodtPhotoCircle.range,coarse=tiles.maximumScreenSpaceError;
+ focus.setAppearance({opacity:.7});
+ assert.equal(tiles.aerodtPhotoCircle.range,reduced);
+ assert.equal(tiles.maximumScreenSpaceError,coarse);
+ focus.update(camera,{efficient:true,rangeOverride:1200});
+ assert.equal(tiles.aerodtPhotoCircle,null);
+ assert.equal(focus.shownRange,1200);
+ focus.update(camera,{efficient:false});
+ assert.equal(tiles.aerodtPhotoCircle.range,radius);
+ assert.equal(tiles.maximumScreenSpaceError,normal);
+ assert.equal(focus.quality,'wide');
 });
 test('unchanged SSE never resets Cesium memory-adjusted LOD (no texture cache thrashing)',()=>{
  const C=cesium();let writes=0,value=10;
@@ -131,12 +197,17 @@ test('navigation temporarily relaxes building detail, preserves cache pressure a
  floor=100;focus.update(camera,{height:500,now:1200,moving:true});focus.update(camera,{height:500,now:1400});
  assert.equal(writes,2,'real memory pressure is never reset by a motion toggle');
 });
-test('settings keep readable native option backgrounds and expose quality and opacity controls',()=>{
- const css=readFileSync(new URL('../../../../user_application/web/styles.css',import.meta.url),'utf8');
+test('settings keep readable native option backgrounds and offer how strongly the buildings are drawn, nothing the system decides',()=>{
+ const css=darkCss(readFileSync(new URL('../../../../user_application/web/styles.css',import.meta.url),'utf8'));
  assert.match(css,/select option[^}]*background:#182630;color:#f1f6fa/);
  const app=readFileSync(new URL('../../../../user_application/web/app.js',import.meta.url),'utf8');
- assert.match(app,/id:'building-quality'/);assert.match(app,/id:'building-opacity'/);assert.match(app,/setBuildingAppearance\(values\)/);
- assert.match(app,/id:'building-distance'/);assert.match(app,/append\(buildingDistanceRow.row/);
+ assert.match(app,/id:'building-opacity'/);
+ // 2026-12-17, the owner: "종류만 선택하게. 밝기, 높이 보정도 공개할 값은 아니잖아". The buildings' detail follows the 화질
+ // choice; their distance, tint, brightness and height correction are not rows any more.
+ for(const id of ['building-quality','building-distance','building-tint','building-brightness','building-vworld-lift'])assert.doesNotMatch(app,new RegExp(`id:'${id}'`),id);
+ assert.match(app,/const buildingLook=values=>\(\{\.\.\.values,quality:buildingDetail\}\);/);
+ assert.match(app,/setBuildingAppearance\(buildingLook\(values\)\)/);
+ assert.match(app,/buildingDetail=grade\.buildings;/,'the detail is the grade the 화질 choice gives');
 });
 
 test('memory floor survives adaptive updates; explicit quality changes reset it only once',()=>{
@@ -146,6 +217,52 @@ test('memory floor survives adaptive updates; explicit quality changes reset it 
  focus.update(camera,{frameMs:16,now:0});assert.equal(writes,0);
  focus.setAppearance({quality:'compact'});assert.equal(writes,1);assert.equal(value,16);
  focus.setAppearance({quality:'compact',opacity:.55});focus.update(camera,{now:1000});assert.equal(writes,1);
+});
+
+test('textured cache pressure converges instead of repeatedly refining and evicting the same tiles',()=>{
+ const C=cesium();let value=10,floor=10,writes=0;
+ const tiles={get memoryAdjustedScreenSpaceError(){return floor;},get maximumScreenSpaceError(){return value;},
+  set maximumScreenSpaceError(v){writes++;value=v;floor=v;}};
+ const focus=new BuildingTileFocus(C,tiles,{textured:true}),camera={positionCartographic:{longitude:2,latitude:.65}};
+ focus.update(camera,{height:2000,now:0});
+ floor=10.824;focus.update(camera,{height:2000,now:200});
+ assert.equal(value,10.824);assert.equal(writes,1);
+ for(let now=400;now<20000;now+=200){
+  // Cesium's recovery cannot descend below maximumScreenSpaceError.
+  floor=Math.max(floor/1.02,value);focus.update(camera,{height:2000,now});
+ }
+ assert.equal(writes,1);assert.equal(value,10.824);
+ focus.update(camera,{height:500,now:21000});assert.equal(value,10,'a new close-up retries desired detail');
+ floor=11;focus.update(camera,{height:500,now:21200});assert.equal(value,11);
+ focus.setAppearance({quality:'wide'});assert.equal(value,8,'explicit quality clears the held floor');
+});
+
+test('balanced and compact photo detail stays stable through drag, pause and stop; wide restores distant facades',()=>{
+ const camera={positionCartographic:{longitude:2,latitude:.65}};
+ for(const codec of ['webp','bc']){
+  const tiles={aerodtTextureCodec:codec},focus=new BuildingTileFocus(cesium(),tiles,{textured:true});
+  focus.update(camera,{height:500,now:0});
+  const settled=tiles.aerodtDetailShape,error=tiles.maximumScreenSpaceError;
+  focus.update(camera,{height:500,now:200,moving:true});
+  const navigation=tiles.aerodtDetailShape;
+  assert.equal(tiles.maximumScreenSpaceError,error,'the closest facade keeps the same texture level');
+  assert.equal(navigation,settled,'resident fine tiles do not need new coarse parents on a turn');
+  assert.equal(detailFactor(settled,700,15),1);
+  assert.ok(detailFactor(settled,4000,180)>detailFactor(settled,4000,15),'towers retain skyline priority');
+  focus.update(camera,{height:500,now:400});
+  assert.equal(tiles.aerodtDetailShape,navigation);
+  focus.update(camera,{height:500,now:600,moving:true});
+  focus.update(camera,{height:500,now:800});
+  assert.equal(tiles.aerodtDetailShape,navigation);
+  focus.update(camera,{height:500,now:1400});
+  assert.equal(tiles.aerodtDetailShape,settled);
+  assert.equal(tiles.maximumScreenSpaceError,error);
+  focus.setAppearance({quality:'wide'});
+  assert.ok(detailFactor(tiles.aerodtDetailShape,4000,180)>detailFactor(settled,4000,180));
+  assert.ok(detailFactor(tiles.aerodtDetailShape,4000,15)>detailFactor(settled,4000,15));
+  focus.setAppearance({quality:'compact'});
+  assert.equal(tiles.aerodtDetailShape,settled);
+ }
 });
 
 test('near-field opacity uses smooth alpha, with an opaque fast path for sharp facade photos',()=>{
@@ -231,7 +348,7 @@ test('ground-space shader and clip box share the same forward focus; height alon
  const shader=focus.shader;
  assert.ok(focus.view.latitude>37.8);assert.equal(shader.uniforms.u_buildingRange.value,40000);
  assert.deepEqual(shader.uniforms.u_buildingFocus.value,tiles.clippingPlanes.modelMatrix.b.origin);
- assert.equal(shader.uniforms.u_buildingAltitudeFade.value,1);assert.equal(tiles.cacheBytes,96*1024*1024);
+ assert.equal(shader.uniforms.u_buildingAltitudeFade.value,1);assert.equal(tiles.cacheBytes,384*1024*1024,'compact photos: 96 x 4 MB');
  assert.match(shader.fragmentShaderText,/positionWC - u_buildingFocus/);
  assert.doesNotMatch(shader.fragmentShaderText,/length\(fsInput.attributes.positionEC\)/);
  focus.setAppearance({distance:'city'});assert.equal(focus.shader,shader,'distance changes uniforms, not GPU programs');
@@ -252,4 +369,205 @@ test('stationary view reuses expensive ground/frustum work but motion, resize an
  viewer.scene.globe.tilesLoaded=true;cache.read(viewer,options,5501);assert.equal(cache.scans,6);
  viewer.terrainProvider={};cache.read(viewer,options,5502);assert.equal(cache.scans,7);
  cache.read(viewer,{...options,distance:'metro'},5503);assert.equal(cache.view.range,40000);
+});
+
+test('a missing textured provider preserves the disabled marker without a second fetch', async () => {
+ const C={...cesium(),Resource:class{},Credit:class{},Cesium3DTileset:{fromUrl:async()=>{throw {statusCode:404};}}};
+ await assert.rejects(loadVWorldBuildings(C),e=>e.disabled===true);
+});
+
+// 2026-09-23: V-World LOD levels differ only in facade texel density, and a BC
+// tile carries one level's worth more texels than a WebP one (x2 was the same
+// look); the operator's preset keeps distant facades sharper at x1.6.
+test('a BC facade tileset refines less than WebP (x1.6); WebP and OSM keep their error',()=>{
+ const make=codec=>{const C=cesium(),tiles={aerodtTextureCodec:codec,tilesLoaded:true},focus=new BuildingTileFocus(C,tiles,{textured:true});
+   focus.update({positionCartographic:{longitude:2,latitude:.6}},{frameMs:16,now:0});return {tiles,focus};};
+ assert.equal(make('bc').tiles.maximumScreenSpaceError,16);
+ assert.equal(make('webp').tiles.maximumScreenSpaceError,10);
+ const osm={aerodtTextureCodec:'bc'};new BuildingTileFocus(cesium(),osm).update({positionCartographic:{longitude:2,latitude:.6}},{frameMs:16,now:0});
+ assert.equal(osm.maximumScreenSpaceError,10,'only textured tilesets');
+ const {tiles,focus}=make('bc');focus.setAppearance({quality:'compact'});assert.equal(tiles.maximumScreenSpaceError,25.6);
+});
+
+test('slow frames while a textured view loads do not coarsen it; a settled slow view still does',()=>{
+ const tiles={aerodtTextureCodec:'bc',tilesLoaded:false},focus=new BuildingTileFocus(cesium(),tiles,{textured:true});
+ const camera={positionCartographic:{longitude:2,latitude:.6}};
+ for(let now=0;now<=20000;now+=500)focus.update(camera,{frameMs:60,now});
+ assert.equal(focus.extraError,0,'loading work is not render pressure');assert.equal(tiles.maximumScreenSpaceError,16);
+ tiles.tilesLoaded=true;
+ for(let now=20500;now<=25500;now+=500)focus.update(camera,{frameMs:60,now});
+ assert.equal(focus.extraError,4);assert.equal(tiles.maximumScreenSpaceError,20);
+});
+
+test('a 32 Hz remote display is judged at its own cadence for BC facades: no ratchet, and added error recovers',()=>{
+ const tiles={tilesLoaded:true,aerodtTextureCodec:'bc'},focus=new BuildingTileFocus(cesium(),tiles,{textured:true}),camera={positionCartographic:{longitude:2,latitude:.6}};
+ // Before the display is known, a sustained 60 ms frame is overload at the 60 FPS target.
+ for(let now=0;now<=4400;now+=200)focus.update(camera,{frameMs:60,now});
+ assert.equal(focus.extraError,4);
+ // The display never shows faster than 31.25 ms: that is its best, and it is "fast".
+ for(let now=4600;now<=17000;now+=200)focus.update(camera,{frameMs:31.25,now});
+ assert.equal(focus.extraError,0,'recovered; a 23 ms threshold would never have been met');
+ // A settled 43 ms view is not overload at 32 Hz (1.5 x 31.25 = 47 ms), so it stays sharp.
+ for(let now=17200;now<=40000;now+=200)focus.update(camera,{frameMs:43,now});
+ assert.equal(focus.extraError,0);assert.equal(tiles.maximumScreenSpaceError,16);
+ for(let now=40200;now<=43000;now+=200)focus.update(camera,{frameMs:55,now});
+ assert.equal(focus.extraError,2,'real overload at that cadence still coarsens');
+});
+
+test('WebP facades and OSM keep the old ratchet exactly (their texture memory cannot take detail back)',()=>{
+ for(const [tiles,options] of [[{tilesLoaded:false,aerodtTextureCodec:'webp'},{textured:true}],[{tilesLoaded:false},{}]]){
+  const focus=new BuildingTileFocus(cesium(),tiles,options),camera={positionCartographic:{longitude:2,latitude:.6}};
+  for(let now=0;now<=4400;now+=200)focus.update(camera,{frameMs:60,now});
+  assert.equal(focus.extraError,4,'loading frames still count');
+  for(let now=4600;now<=17000;now+=200)focus.update(camera,{frameMs:31.25,now});
+  assert.equal(focus.extraError,4,'a 31 ms display frame is not below the 23 ms recovery threshold');
+  assert.equal(focus.displayMs??null,null,'no display cadence is inferred');
+ }
+});
+
+test('BC keeps a smaller cold city without shrinking the budget for the current view',()=>{
+ const mb=1024*1024;
+ for(const [quality,base] of [['compact',96],['balanced',192],['wide',256]]){
+  const tiles={...buildingTileOptions(cesium(),{textured:true}),aerodtTextureCodec:'bc',tilesLoaded:false};
+  const focus=new BuildingTileFocus(cesium(),tiles,{textured:true});
+  focus.setAppearance({quality});
+  const total=buildingCacheBytes(quality,true)+128*mb;
+  assert.equal(tiles.cacheBytes,base*mb);
+  assert.equal(tiles.cacheBytes+tiles.maximumCacheOverflowBytes,total);
+  tiles.totalMemoryUsageInBytes=base*2*mb;
+  const camera={positionCartographic:{longitude:2,latitude:.6}};
+  for(let now=0;now<=4400;now+=200)focus.update(camera,{frameMs:60,now});
+  assert.equal(focus.extraError,0,'visible tiles above the cold target still have room while loading');
+  tiles.totalMemoryUsageInBytes=total;
+  for(let now=4800;now<=9200;now+=200)focus.update(camera,{frameMs:60,now});
+  assert.ok(focus.extraError>0,'a genuinely full view can still adapt');
+  focus.setAppearance({quality,opacity:.8});
+  assert.equal(tiles.cacheBytes+tiles.maximumCacheOverflowBytes,total);
+ }
+});
+test('the BC idle policy leaves plain and WebP loading budgets alone',()=>{
+ for(const textured of [false,true]){
+  const tiles={...buildingTileOptions(cesium(),{textured}),aerodtTextureCodec:'webp'};
+  const focus=new BuildingTileFocus(cesium(),tiles,{textured});
+  focus.setAppearance({quality:'wide'});
+  assert.equal(tiles.cacheBytes,buildingCacheBytes('wide',textured));
+  assert.equal(tiles.maximumCacheOverflowBytes,(textured?128:64)*1024*1024);
+ }
+});
+
+test('a BC view over its memory budget may still coarsen while it loads',()=>{
+ const tiles={tilesLoaded:false,aerodtTextureCodec:'bc',cacheBytes:384*1024*1024,totalMemoryUsageInBytes:500*1024*1024},focus=new BuildingTileFocus(cesium(),tiles,{textured:true});
+ const camera={positionCartographic:{longitude:2,latitude:.6}};
+ for(let now=0;now<=4600;now+=200)focus.update(camera,{frameMs:60,now});
+ assert.ok(tiles.cacheBytes<tiles.totalMemoryUsageInBytes);
+ assert.equal(focus.extraError,4,'the load is the pressure: fewer tiles, as before');
+});
+
+test('photo facades get no extra haze of ours; plain grey blocks keep theirs',()=>{
+ const C=cesium();
+ const photo=new BuildingTileFocus(C,{},{textured:true}).shader.fragmentShaderText;
+ const plain=new BuildingTileFocus(C,{}).shader.fragmentShaderText;
+ assert.ok(!/u_buildingHazeStrength\)/.test(photo)&&!/float haze/.test(photo),'photos are left to Cesium\'s own atmosphere');
+ assert.match(photo,/buildingPhotoShade\(/,'the photo shading stays');
+ assert.match(photo,/smoothstep\(u_buildingRange \* 0\.9, u_buildingRange \* 0\.99/,'photos fade out over a narrow edge of the circle');
+ assert.match(plain,/smoothstep\(u_buildingRange \* 0\.72, u_buildingRange \* 0\.98/,'grey blocks keep the wide edge');
+ assert.match(plain,/float haze = smoothstep\(u_buildingHazeDistance \* 0\.2/);
+ assert.match(plain,/haze \* u_buildingHazeStrength\)/);
+});
+
+test('photo roofs use the actual direct share even when noon illumination exceeds the old upper clip',()=>{
+ const focus=new BuildingTileFocus(cesium(),{},{textured:true});
+ const camera={positionCartographic:{longitude:2.2,latitude:.65,height:350}};
+ const key=focus.shader;
+ for(const direct of [1,.15,.7025,0]){
+   focus.update(camera,{direct});
+   assert.equal(focus.shader.uniforms.u_buildingDirect.value,direct);
+   assert.equal(focus.shader,key);
+ }
+ assert.match(key.fragmentShaderText,/float direct = clamp\(u_buildingDirect/);
+ focus.setAppearance({opacity:.32});assert.equal(focus.shader.uniforms.u_buildingDirect.value,0);
+});
+
+test('only city cameras light photo facades, uniforms follow the eye at render cadence without a shader rebuild',()=>{
+ const C=cesium(), tiles={aerodtTextureCodec:'bc'};
+ const focus=new BuildingTileFocus(C,tiles,{textured:true});
+ const camera={positionWC:{x:-3030312.215,y:4020402.035,z:3800421.11},positionCartographic:{longitude:2.2,latitude:.65,height:365.125}};
+ const shader=focus.shader;
+ assert.equal(shader.uniforms.u_cityNight.value,0);
+ focus.setCityLight(camera,1);
+ assert.equal(shader.uniforms.u_cityNight.value,1);
+ const first={...shader.uniforms.u_cityEye.value};
+ assert.equal(first.z,365.125);
+ camera.positionWC.x+=.03125;
+ focus.setCityLight(camera,.8);
+ const second=shader.uniforms.u_cityEye.value;
+ assert.ok(Math.abs(second.x-first.x+.79335334*.03125)<1e-7,'a centimetre in the world is not rounded away');
+ assert.equal(shader.uniforms.u_cityNight.value,.8);
+ assert.equal(focus.shader,shader);
+ assert.match(shader.fragmentShaderText,/nightFacade\(/);
+ assert.match(shader.fragmentShaderText,/dFdx\(point\)/);
+ assert.doesNotMatch(shader.fragmentShaderText,/czm_frameNumber|u_time/);
+ focus.setAppearance({opacity:.46});
+ assert.equal(focus.shader.uniforms.u_cityNight.value,.8);
+ focus.setCityLight(camera,0);assert.equal(focus.shader.uniforms.u_cityNight.value,0);
+ const grey=new BuildingTileFocus(C,{});
+ assert.doesNotMatch(grey.shader.fragmentShaderText,/nightFacade|u_cityEye/);
+});
+
+test('the original photograph remains available outside the UAM daylight material',()=>{
+ const focus=new BuildingTileFocus(cesium(),{aerodtTextureCodec:'bc'},{textured:true});
+ const shader=focus.shader,cam={positionWC:{x:21,y:55,z:69},positionCartographic:{height:218}};
+ assert.equal(shader.uniforms.u_citySky.value,0);
+ focus.setCityLight(cam,0,true);
+ assert.equal(shader.uniforms.u_citySky.value,1);
+ assert.equal(shader.uniforms.u_cityNight.value,0);
+ assert.equal(shader.uniforms.u_cityEye.value.z,218);
+ assert.match(shader.fragmentShaderText,/dayFacade\(/);
+ focus.setCityLight(cam,0,false);
+ assert.equal(shader.uniforms.u_citySky.value,0);assert.equal(focus.shader,shader);
+});
+
+test('architectural lighting is limited to textured vertical walls and stays on world grid when the camera turns',()=>{
+ const C=cesium(),photo=new BuildingTileFocus(C,{aerodtTextureCodec:'bc'},{textured:true});
+ const glass=photo.shader.fragmentShaderText;
+ assert.match(glass,/facadeWash\(point,/);
+ assert.match(glass,/glazingReflection\(/);
+ assert.match(glass,/vertical\*emission/);
+ assert.doesNotMatch(glass,/gl_FragCoord.*(?:paneNoise|facadeWash)|samplerCube|u_time|czm_frameNumber/);
+ const grey=new BuildingTileFocus(C,{});
+ assert.doesNotMatch(grey.shader.fragmentShaderText,/glazingReflection|facadeWash/);
+});
+
+test('weather on the 3D photo layer follows the same look and never recompiles it',()=>{
+ const C=cesium(),photo=new BuildingTileFocus(C,{aerodtTextureCodec:'bc'},{textured:true});
+ const shader=photo.shader,camera={positionWC:{x:0,y:2,z:3},positionCartographic:{height:140}};
+ const rain={overcast:1,precipitation:{rain:.7,snow:0}};
+ photo.setCityLight(camera,.8,true,rain);
+ assert.deepEqual({...shader.uniforms.u_cityWeather.value},{x:1,y:.7,z:0});
+ photo.setCityLight(camera,0,true,{overcast:.62,precipitation:{rain:.15,snow:.4}});
+ assert.deepEqual({...shader.uniforms.u_cityWeather.value},{x:.62,y:.15,z:.4});
+ photo.setCityLight(camera,0,false,rain);
+ assert.deepEqual({...shader.uniforms.u_cityWeather.value},{x:0,y:0,z:0});
+ assert.equal(shader,photo.shader);
+});
+
+test('single flight binds city windows to each real camera and keeps the two exposures independent',async()=>{
+  const {FacadeLight,CITY_PHOTO_SHADE}=await import('../../../../digital_twin/visualization/web/building_streaming.js');
+  const C=cesium();
+  const view=()=>{
+    const light=new FacadeLight(C);
+    const shader=new C.CustomShader({uniforms:light.uniforms(C),fragmentShaderText:CITY_PHOTO_SHADE});
+    return {light,shader,u:shader.uniforms};
+  };
+  const pilot=view(),camera=view();
+  const at={positionWC:{x:-3030312.215,y:4020402.035,z:3800421.11},positionCartographic:{height:98}};
+  pilot.light.update(pilot.shader,at,1,true,{overcast:.1,precipitation:{rain:.3}});
+  assert.equal(pilot.u.u_cityNight.value,1);
+  assert.equal(pilot.u.u_cityEye.value.z,98);
+  assert.equal(pilot.u.u_cityWeather.value.y,.3);
+  assert.equal(camera.u.u_cityNight.value,0);
+  assert.match(CITY_PHOTO_SHADE,/nightFacade\(/);
+  pilot.light.update(pilot.shader,at,0,false);
+  assert.equal(pilot.u.u_cityNight.value,0);
+  assert.equal(pilot.u.u_cityWeather.value.y,0);
 });

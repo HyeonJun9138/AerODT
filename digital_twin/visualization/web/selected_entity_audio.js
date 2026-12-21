@@ -1,4 +1,8 @@
 import {entitySoundProfile} from './entity_sound_profile.js';
+import {sceneAmbience} from './ambience_mix.js';
+import {AmbiencePlayer} from './ambience_player.js';
+import {renderCue} from './sound_cues.js';
+import {CarrierAudio} from './skid_carrier_audio.js';
 
 // The audio clock owns smoothing. No per-frame buffer generation, file loads,
 // runtime commands or simulated-time acceleration of oscillator pitch.
@@ -7,11 +11,32 @@ const scheduledTargets=new WeakMap();
 // its rotors stopped still rolls across a deck, and one in the air still drives
 // its nacelles over. A voice is wanted if any of the three is happening.
 const audible=profile=>profile.level>0||profile.roll>0||profile.servo>0;
+// A resting map (home or a studio covers it) has nothing audible, so the context
+// sleeps once the last sound has faded instead of rendering a silent graph.
+const REST_SLEEP_MS=1500;
 // How many aircraft's tilt histories are kept. One is selected and six are
 // traffic, so this is already generous; it exists so a fleet flying past over
 // an afternoon cannot turn the measurement into a register of everything ever
 // heard.
 const MOTION_MEMORY=24;
+// The recorded beds and the one-off aircraft sounds are made at the level they are meant to be
+// heard at; the master at its default volume sits about ten decibels under that, so they are
+// lifted by as much and then follow the volume like everything else.
+const PLACE_OUTPUT=3.3,EVENT_OUTPUT=3.3;
+const SPEED_OF_SOUND_MPS=343;
+// A touchdown or a lift-off is heard for aircraft this near, and not twice within this long.
+const EVENT_RANGE_M=300,EVENT_REST_S=4;
+const DECK=new Set(['parked','charge','gate_in','gate_out','arrived','complete']);
+// A person on a deck is heard walking: a step for every 0.7 m, a longer stride when running.
+const STRIDE_M=.7,RUN_STRIDE_M=1.1,RUN_MPS=2.2,STEP_FILES=6;
+// A cabin door is heard from the seats and from this near on the deck.
+const DOOR_RANGE_M=40;
+// How much of the aircraft is heard when the day is run faster than it happens (2026-12-09 plan,
+// 4.4): half at four times, about a third at eight and over, nothing while it is paused. The
+// place goes on at its own pace whatever the clock does: a paused day is a stopped world, not a
+// stopped film.
+const paceShare=pace=>pace<=0?0:pace>=8?.355:pace>=4?.5:1;
+const between=(value,low,high)=>Math.max(low,Math.min(high,value));
 function target(param,value,time,tau=.28){
   const previous=scheduledTargets.get(param);
   if(previous?.value===value&&previous.tau===tau)return;
@@ -64,21 +89,37 @@ function makeVoice(context,destination,noise,wave,offset=0) {
     rollFilter,rollGain,servo,servoFilter,servoGain,nodes,sources};
 }
 
+// A slow irregular wander between -1 and 1 for the gusts. A sine here is heard as the wind
+// breathing in time; this is noise held below a few hertz (as drone_sound_engine.js has it).
+function wanderBuffer(context,seconds=9){
+  const rate=context.sampleRate,length=Math.floor(seconds*rate),buffer=context.createBuffer(1,length,rate);
+  const data=buffer.getChannelData(0),smooth=1-Math.exp(-2*Math.PI*5/rate);
+  let seed=0x51f3a9,a=0,b=0,peak=1e-9;
+  for(let pass=0;pass<2;pass++)for(let i=0;i<length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    a+=(seed/2147483648-1-a)*smooth;b+=(a-b)*smooth;
+    if(pass){data[i]=b;peak=Math.max(peak,Math.abs(b));}
+  }
+  for(let i=0;i<length;i++)data[i]/=peak;
+  return buffer;
+}
 function makeAmbient(context,destination,noise){
   const output=context.createGain();output.gain.value=0;output.connect(destination);
   const lowpass=context.createBiquadFilter();lowpass.type='lowpass';lowpass.Q.value=.5;lowpass.connect(output);
   const airFilter=context.createBiquadFilter();airFilter.type='bandpass';airFilter.Q.value=.45;airFilter.connect(lowpass);
   const airGain=context.createGain();airGain.gain.value=0;airGain.connect(airFilter);
   const air=context.createBufferSource();air.buffer=noise;air.loop=true;air.connect(airGain);air.start(0,8.3);
-  const gust=context.createOscillator();gust.frequency.value=.13;
-  const depth=context.createGain();depth.gain.value=.045;gust.connect(depth);depth.connect(airGain.gain);gust.start();
-  return {output,lowpass,airGain,airFilter,sources:[air,gust],nodes:[output,lowpass,airFilter,airGain,air,gust,depth]};
+  const gust=context.createBufferSource();gust.buffer=wanderBuffer(context);gust.loop=true;if(gust.playbackRate)gust.playbackRate.value=.3;
+  const depth=context.createGain();depth.gain.value=.045;gust.connect(depth);depth.connect(airGain.gain);gust.start(0,2.3);
+  return {output,lowpass,airGain,airFilter,depth,sources:[air,gust],nodes:[output,lowpass,airFilter,airGain,air,gust,depth]};
 }
 
 export class SelectedEntityAudio {
-  constructor({createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
-    this.createContext=createContext;this.enabled=false;this.hidden=false;this.volume=.45;this.voices=[];this.active=0;this.key=null;this.version=0;this.traffic=[];this.trafficVolume=.65;this.environmentVolume=.45;
-    this.motion=new Map();
+  // `createPlace` makes what plays the recorded beds and birds of the place (ambience_player.js).
+  constructor({createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)(),
+    createPlace=(context,destination)=>new AmbiencePlayer(context,destination)}={}){
+    this.createContext=createContext;this.createPlace=createPlace;this.heard=new Map();this.cueBuffers=new Map();this.enabled=false;this.hidden=false;this.volume=.45;this.voices=[];this.active=0;this.key=null;this.version=0;this.traffic=[];this.trafficVolume=.65;this.environmentVolume=.45;this.aircraftVolume=1;
+    this.motion=new Map();this.resting=false;this.restTimer=null;
   }
   // A tilt angle says where the nacelles are; only its rate says whether
   // anything is driving them, and that takes two observations. Smoothed,
@@ -113,23 +154,44 @@ export class SelectedEntityAudio {
     this.master=c.createGain();this.master.gain.value=0;
     this.limiter=c.createDynamicsCompressor();
     for(const [key,value] of Object.entries({threshold:-12,knee:6,ratio:8,attack:.005,release:.2}))this.limiter[key].value=value;
-    this.master.connect(this.limiter);this.limiter.connect(c.destination);
-    const dataLength=Math.ceil(c.sampleRate*11),buffer=c.createBuffer(1,dataLength,c.sampleRate),data=buffer.getChannelData(0);
-    // Warm the colour filter with a full period before writing its output.
-    // The wrap is an ordinary noise transition, with no repeating fade/notch.
-    let seed=0x4ae0d7,low=0;
-    for(let i=0;i<dataLength;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1;}
-    for(let i=0;i<dataLength;i++)low=.88*low+.12*data[i];
-    for(let i=0;i<dataLength;i++){low=.88*low+.12*data[i];data[i]=low*2;}
-    const wave=c.createPeriodicWave(new Float32Array(7),new Float32Array([0,1,.3,.14,.07,.035,.015]));
-    this.voices=[makeVoice(c,this.master,buffer,wave),makeVoice(c,this.master,buffer,wave,1.7)];
-    this.traffic=Array.from({length:6},(_,i)=>({...makeVoice(c,this.master,buffer,wave,2+i),key:null,releaseUntil:0}));
-    this.ambient=makeAmbient(c,this.master,buffer);
+    // Everything of the scene passes one gain that steps back for a moment when the interface
+    // has a warning to give (duck()).
+    this.duckGain=c.createGain();this.duckGain.gain.value=1;
+    this.master.connect(this.duckGain);this.duckGain.connect(this.limiter);
+    // Past the limiter nothing may square off when a deck full of aircraft is heard at once: a
+    // soft curve takes what is left (unchanged where it is quiet).
+    this.ceiling=typeof c.createWaveShaper==='function'?c.createWaveShaper():null;
+    if(this.ceiling){
+      this.ceiling.curve=Float32Array.from({length:1025},(_,i)=>.98*Math.tanh((i/512-1)/.98));
+      this.limiter.connect(this.ceiling);this.ceiling.connect(c.destination);
+    }else this.limiter.connect(c.destination);
+    this.wave=c.createPeriodicWave(new Float32Array(7),new Float32Array([0,1,.3,.14,.07,.035,.015]));
     this.effects=Array.from({length:4},()=>{
       const tone=c.createOscillator(),gain=c.createGain();tone.type='sine';gain.gain.value=0;
       tone.connect(gain);gain.connect(this.master);tone.start();return {tone,gain,sources:[tone],nodes:[tone,gain]};
     });this.effectIndex=0;this.effectTimes=new Map();
     this.ready=true;
+  }
+  sceneNoise(){
+    if(this.noise)return this.noise;
+    const c=this.context,length=Math.ceil(c.sampleRate*11),buffer=c.createBuffer(1,length,c.sampleRate);
+    const data=buffer.getChannelData(0);
+    // Warm the colour filter with exactly one period before writing its looped output.
+    let seed=0x4ae0d7,low=0;
+    for(let i=0;i<length;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1;
+      low=.88*low+.12*data[i];
+    }
+    for(let i=0;i<length;i++){low=.88*low+.12*data[i];data[i]=low*2;}
+    this.noise=buffer;return buffer;
+  }
+  releaseFailedGraph(){
+    this.carrierAudio?.close();this.carrierAudio=null;
+    const context=this.context;
+    this.version++;this.enabled=false;this.ready=false;this.context=null;this.key=null;
+    this.master=this.limiter=this.ceiling=this.noise=this.wave=this.ambient=this.effects=this.place=this.placeBus=null;
+    this.voices=[];this.traffic=[];this.heard.clear();this.cueBuffers.clear();
+    return context?.close().catch(()=>{});
   }
   async enable(){
     if(this.disposed)return false;
@@ -139,47 +201,226 @@ export class SelectedEntityAudio {
       if(!this.hidden)await this.context.resume();
       if(version!==this.version||this.disposed)return false;
       if(this.hidden)await this.context.suspend();
-      this.enabled=true;this.applyVolume();return true;
+      this.enabled=true;this.applyVolume();if(this.resting)this.sleepAfter(REST_SLEEP_MS);return true;
     }catch{
       this.enabled=false;
-      if(!this.ready){
-        await this.context?.close().catch(()=>{});
-        this.context=null;this.master=null;this.limiter=null;this.voices=[];this.traffic=[];this.ambient=null;
-      }
+      if(!this.ready)await this.releaseFailedGraph();
       return false;
     }
   }
   applyVolume(){if(this.master)target(this.master.gain,this.enabled&&!this.hidden?this.volume**1.3*.85:0,this.context.currentTime,.16);}
   setVolume(value){if(Number.isFinite(value)){this.volume=Math.max(0,Math.min(1,value));this.applyVolume();}}
   setMix(channel,value){
-    if(['traffic','environment'].includes(channel)&&Number.isFinite(value))this[channel+'Volume']=Math.max(0,Math.min(1,value));
+    if(['traffic','environment','aircraft'].includes(channel)&&Number.isFinite(value))this[channel+'Volume']=Math.max(0,Math.min(1,value));
   }
   disable(){
+    this.carrierAudio?.update([]);
     this.version++;this.enabled=false;this.applyVolume();clearTimeout(this.suspendTimer);
     this.suspendTimer=setTimeout(()=>{if(!this.enabled&&!this.disposed)void this.context?.suspend().catch(()=>{});},800);
   }
   async setHidden(hidden){
+    if(hidden)this.carrierAudio?.update([]);
     this.hidden=Boolean(hidden);this.applyVolume();
     if(!this.context||this.disposed)return;
     if(hidden){this.master.gain.cancelScheduledValues(this.context.currentTime);this.master.gain.setValueAtTime(0,this.context.currentTime);scheduledTargets.delete(this.master.gain);await this.context.suspend().catch(()=>{});}
-    else if(this.enabled){try{await this.context.resume();this.applyVolume();}catch{this.disable();}}
+    else if(this.enabled&&!this.resting){try{await this.context.resume();this.applyVolume();}catch{this.disable();}}
+  }
+  // The map is covered and resting: the scene has already been told to go quiet, and
+  // once that has faded the context is suspended. An interface effect wakes it for
+  // its own length (playEffect); uncovering the map wakes it for good.
+  setResting(resting){
+    this.resting=Boolean(resting);clearTimeout(this.restTimer);this.restTimer=null;
+    if(!this.context||this.disposed)return;
+    if(this.resting)this.sleepAfter(REST_SLEEP_MS);
+    else if(this.enabled&&!this.hidden&&this.context.state==='suspended')void this.context.resume().then(()=>this.applyVolume()).catch(()=>{});
+  }
+  sleepAfter(ms){
+    clearTimeout(this.restTimer);
+    this.restTimer=setTimeout(()=>{this.restTimer=null;if(this.resting&&!this.disposed)void this.context?.suspend().catch(()=>{});},ms);
   }
   update(sample){
     if(!this.enabled||this.hidden||this.disposed||!this.context)return;
+    // A failed allocation may have already connected nodes. Closing this context also releases those nodes.
+    try{this.mixScene(sample);}catch{void this.releaseFailedGraph();}
+  }
+  mixScene(sample){
     const c=this.context,profile=this.profileFor(sample),key=sample?.entity?.entity_id??null;
-    if(key!==this.key){target(this.voices[this.active].output.gain,0,c.currentTime,.23);this.active=1-this.active;this.key=key;}
-    if(!key||!audible(profile)){for(const voice of this.voices)target(voice.output.gain,0,c.currentTime,.25);}
-    else this.updateVoice(this.voices[this.active],sample,profile,sample.cockpit?1.25:1);
-    this.updateTraffic(sample);
+    const pace=Number.isFinite(sample?.timeScale)?sample.timeScale:1,heard=paceShare(pace);
+    const equipment=heard>0&&this.volume>0?(sample?.carriers??[]).map(s=>({...s,
+      level:heard*(s.own?this.aircraftVolume:pace>=8?0:this.trafficVolume)})).filter(s=>s.level>0):[];
+    if(equipment.length)this.carrierAudio??=new CarrierAudio(c,this.master);
+    this.carrierAudio?.update(equipment);
+    if(key!==this.key){
+      if(this.voices.length)target(this.voices[this.active].output.gain,0,c.currentTime,.23);
+      this.active=1-this.active;this.key=key;
+    }
+    if(!key||!audible(profile)||this.volume===0||heard===0||this.aircraftVolume===0){
+      // Rotors run down, they do not switch off: the same aircraft gone quiet fades over about
+      // three seconds with its pitch falling. Letting go of an aircraft, or of the volume, is quick,
+      // and a paused day falls silent in a third of a second.
+      const runDown=Boolean(key)&&this.volume>0&&heard>0&&this.aircraftVolume>0;
+      for(const voice of this.voices){
+        target(voice.output.gain,0,c.currentTime,heard===0?.1:runDown?1:.25);
+        if(runDown)for(const tone of voice.tones)target(tone.frequency,25,c.currentTime,1.2);
+        voice.presence=0;
+      }
+    }
+    else {
+      if(!this.voices.length){
+        const noise=this.sceneNoise();
+        this.voices=[makeVoice(c,this.master,noise,this.wave),makeVoice(c,this.master,noise,this.wave,1.7)];
+      }
+      this.updateVoice(this.voices[this.active],sample,profile,(sample.cockpit?1.25:1)*heard*this.aircraftVolume,true);
+    }
+    // At eight times and over only the aircraft being listened to is left.
+    this.updateTraffic(pace>=8||heard===0?{...sample,nearby:[]}:sample,pace>=4?.5:1);
+    this.hearEvents(sample);
+    // The place: where the listener is decides what is heard of the city, the deck, the birds.
+    const place=sample?.place?sceneAmbience(sample.place):null;
+    if(place&&this.volume>0&&this.environmentVolume>0){
+      if(!this.place){
+        this.placeBus=c.createGain();this.placeBus.gain.value=0;this.placeBus.connect(this.master);
+        this.place=this.createPlace(c,this.placeBus);
+      }
+      target(this.placeBus.gain,PLACE_OUTPUT*this.environmentVolume/.45,c.currentTime,.3);
+      this.place.update(place,c.currentTime);
+      this.hearSteps(sample);
+      this.hearDoor(sample);
+    }else if(this.place){
+      this.place.update(null,c.currentTime);
+      target(this.placeBus.gain,0,c.currentTime,.3);
+    }
     const env=sample?.environment;
     const wind=Math.max(0,Math.min(1,env?.speed??0)),cockpit=Boolean(sample?.cockpit);
-    const ambientLevel=env ? this.environmentVolume/.45* (cockpit?.55:1)*(.035+.10*wind) : 0;
-    target(this.ambient.output.gain,ambientLevel,c.currentTime,env?1.2:.25);
+    // Outside, the wind is the place's own: how high the listener is and how hard it blows. In
+    // the cabin what is heard is the stream of the flight, as it always was.
+    const outside=place&&!cockpit?place.wind:null;
+    const ambientLevel=outside ? this.environmentVolume/.45*(.02+.12*Math.min(1.2,outside.level))
+      : env ? this.environmentVolume/.45* (cockpit?.55:1)*(.035+.10*wind) : 0;
+    if(!this.ambient){
+      if(!ambientLevel||!this.volume)return;
+      this.ambient=makeAmbient(c,this.master,this.sceneNoise());
+    }
+    target(this.ambient.output.gain,ambientLevel,c.currentTime,env||outside?1.2:.25);
     target(this.ambient.airGain.gain,.45,c.currentTime,.7);
-    target(this.ambient.airFilter.frequency,180+wind*550,c.currentTime,.8);
+    target(this.ambient.airFilter.frequency,outside?outside.hz:180+wind*550,c.currentTime,.8);
+    target(this.ambient.depth.gain,.45*(outside?outside.gust:.1),c.currentTime,.8);
     target(this.ambient.lowpass.frequency,cockpit?850:2400,c.currentTime,.7);
   }
-  updateTraffic(sample){
+  // A warning is heard over the scene: all of it steps back by so many decibels, and returns.
+  duck(db=-6,seconds=.8){
+    const gain=this.duckGain?.gain;
+    if(!gain||!this.context||this.disposed||!Number.isFinite(db)||!Number.isFinite(seconds))return false;
+    const now=this.context.currentTime;
+    gain.cancelScheduledValues?.(now);
+    gain.setTargetAtTime(10**(Math.max(-24,Math.min(0,db))/20),now,.04);
+    gain.setTargetAtTime(1,now+Math.max(.1,seconds),.15);
+    return true;
+  }
+  // The pilot on foot (cockpit/deck_walk.js): a step each stride, from six takes of one, never the
+  // same take twice running. Standing still is silent.
+  hearSteps(sample){
+    const at=sample?.walk,now=this.context.currentTime;
+    if(!at||!Number.isFinite(at.latitude)||!Number.isFinite(at.longitude)){this.walk=null;return;}
+    const last=this.walk;
+    if(!last){
+      this.walk={...at,time:now,owed:0,take:0};
+      this.place.prepare?.(...Array.from({length:STEP_FILES},(_,i)=>`FOL_steps_${i+1}`));
+      return;
+    }
+    const gap=now-last.time;
+    if(!(gap>0))return;
+    const north=(at.latitude-last.latitude)*111320,east=(at.longitude-last.longitude)*111320*Math.cos(at.latitude*Math.PI/180);
+    const moved=Math.hypot(north,east);
+    // A leap (stepping out of the aircraft, a lift between levels) is not walked.
+    const walked=gap>1||moved>8?0:moved,stride=walked/gap>RUN_MPS?RUN_STRIDE_M:STRIDE_M;
+    let owed=last.owed+walked,take=last.take;
+    if(owed>=stride){
+      owed%=stride;
+      take=1+(take+Math.floor(Math.random()*(STEP_FILES-1)))%STEP_FILES;
+      this.place.play?.(`FOL_steps_${take}`,{gainDb:walked/gap>RUN_MPS?2:0,pan:(Math.random()*2-1)*.15});
+    }
+    this.walk={...at,time:now,owed,take};
+  }
+  // The door of the aircraft the pilot is flying by hand: heard as it starts to open and to close.
+  hearDoor(sample){
+    const state=sample?.door??null,was=this.door;
+    this.door=state;
+    if(!state){return;}
+    if(was===undefined||was===null){this.place.prepare?.('FOL_door_open','FOL_door_close');return;}
+    if(state===was)return;
+    const inside=Boolean(sample.cockpit),distance=inside?0:sample.distance;
+    if(!inside&&!(distance<=DOOR_RANGE_M))return;
+    const options={gainDb:inside?0:-20*Math.log10(1+distance/15),pan:inside?0:sample.pan??0};
+    if(state==='opening')this.place.play?.('FOL_door_open',options);
+    else if(state==='closing')this.place.play?.('FOL_door_close',options);
+  }
+  // What is remembered of an aircraft between two looks at it: how far it was (for the pitch it
+  // is heard at as it closes or opens) and whether it was on the ground (for the landing).
+  remember(id,change){
+    const seen=this.heard.get(id);
+    this.heard.delete(id);this.heard.set(id,{...seen,...change});
+    if(this.heard.size>MOTION_MEMORY)for(const key of [...this.heard.keys()].slice(0,this.heard.size-MOTION_MEMORY))this.heard.delete(key);
+  }
+  // The pitch a listener hears relative to the pitch made, as the distance to the aircraft closes
+  // or opens (the camera's own movement included). A jump of the camera is not a speed; and what
+  // is played is kept within eight parts in a hundred, a passing aircraft being a colour here and
+  // not a measurement.
+  doppler(id,distance){
+    if(!id||!Number.isFinite(distance))return 1;
+    const now=this.context.currentTime,seen=this.heard.get(id);
+    let radial=seen?.radial??0;
+    if(Number.isFinite(seen?.distance)&&now>seen.heardAt){
+      const gap=now-seen.heardAt,raw=(distance-seen.distance)/gap;
+      radial=gap>1||Math.abs(raw)>150?0:radial+(raw-radial)*.3;
+    }
+    this.remember(id,{distance,heardAt:now,radial});
+    return between(SPEED_OF_SOUND_MPS/(SPEED_OF_SOUND_MPS+between(radial,-120,120)),.92,1.08);
+  }
+  // A touchdown and a lift-off, heard where they happen, for the aircraft that have a voice.
+  hearEvents(sample){
+    if(!sample||sample.timeScale>2)return;      // a day run faster than that is not heard event by event
+    const now=this.context.currentTime;
+    for(const one of [sample,...(sample.nearby??[])]){
+      const e=one?.entity,id=e?.entity_id;
+      if(!id||e.kind!=='uam'||!Number.isFinite(one.distance))continue;
+      const grounded=e.grounded===true||e.airborne===false||DECK.has(e.flight_phase??e.stage);
+      const seen=this.heard.get(id);
+      if(seen?.grounded!==undefined&&seen.grounded!==grounded&&now-seen.groundedAt<1.5&&now-(seen.eventAt??-Infinity)>EVENT_REST_S
+        &&one.distance<=EVENT_RANGE_M){
+        this.playEvent(grounded?'evt.touchdown':'evt.liftoff',{distance:one.distance,pan:one===sample?sample.pan:one.pan,inside:Boolean(sample.cockpit)&&one===sample});
+        this.remember(id,{eventAt:now});
+      }
+      this.remember(id,{grounded,groundedAt:now});
+    }
+  }
+  // One of the drawn aircraft sounds (sound_cues.js evt.*), at the aircraft: quieter, duller and a
+  // little later from far away; from inside the cabin a low knock through the airframe.
+  playEvent(kind,{distance=0,pan=0,inside=false}={}){
+    if(!this.enabled||this.hidden||this.disposed||this.context?.state!=='running'||this.volume===0)return false;
+    const c=this.context;
+    let buffer=this.cueBuffers.get(kind);
+    if(buffer===undefined){
+      // A sound that cannot be drawn (an audio device at an odd rate) is left out; it must never
+      // take the rest of the scene with it.
+      try{
+        const data=renderCue(kind,{sampleRate:c.sampleRate});
+        buffer=c.createBuffer(1,data.length,c.sampleRate);buffer.getChannelData(0).set(data);
+      }catch{buffer=null;}
+      this.cueBuffers.set(kind,buffer);
+    }
+    if(!buffer)return false;
+    const source=c.createBufferSource(),air=c.createBiquadFilter(),gain=c.createGain(),side=c.createStereoPanner();
+    source.buffer=buffer;
+    air.type='lowpass';air.Q.value=.5;air.frequency.value=inside?420:between(22000/(1+distance/45),900,8000);
+    gain.gain.value=EVENT_OUTPUT*(inside?.6:1/(1+(distance/60)**1.5));
+    side.pan.value=inside||!Number.isFinite(pan)?0:between(pan,-1,1);
+    source.connect(air);air.connect(gain);gain.connect(side);side.connect(this.master);
+    source.onended=()=>{source.disconnect();air.disconnect();gain.disconnect();side.disconnect();};
+    source.start(c.currentTime+(inside?0:Math.min(1,distance/SPEED_OF_SOUND_MPS)));
+    return true;
+  }
+  updateTraffic(sample,share=1){
     const now=this.context.currentTime;
     const nearby=(sample?.nearby??[]).filter(s=>s.entity?.entity_id!==this.key)
       .map(s=>({sample:s,profile:this.profileFor(s)}))
@@ -192,16 +433,27 @@ export class SelectedEntityAudio {
     }
     for(const {sample:other,profile} of nearby){
       const id=other.entity.entity_id;
-      const voice=this.traffic.find(v=>v.key===id)??this.traffic.find(v=>!v.key&&v.releaseUntil<=now);
+      let voice=this.traffic.find(v=>v.key===id)??this.traffic.find(v=>!v.key&&v.releaseUntil<=now);
+      if(!voice&&this.traffic.length<6&&this.trafficVolume>0&&this.volume>0){
+        voice=makeVoice(this.context,this.master,this.sceneNoise(),this.wave,2+this.traffic.length);
+        this.traffic.push(voice);
+      }
       if(!voice)continue;
       voice.key=id;
-      this.updateVoice(voice,{...other,cockpit:sample.cockpit},profile,this.trafficVolume*(sample.cockpit?.46:1));
+      this.updateVoice(voice,{...other,cockpit:sample.cockpit,place:sample.place},profile,this.trafficVolume*(sample.cockpit?.46:1)*share);
     }
   }
-  updateVoice(v,sample,profile,level){
+  // `own` is the one aircraft being listened to: it is heard through clearer air than its
+  // neighbours, which keep the duller, cheaper voice.
+  updateVoice(v,sample,profile,level,own=false){
     const c=this.context,space=profile.timbre==='space',jet=profile.timbre==='jet';
     const response=sample?.entity?.manual ? .10 : .38;
-    const rotor=space?.075:jet?.025:.065*(1-.3*profile.cruise);
+    // In the cruise the blades are a colour under the air going past, not the other way about
+    // (about eight decibels down at a full cruise; 2026-12-09 plan, G6).
+    const rotor=space?.075:jet?.025:.065*(1-.6*profile.cruise);
+    // A passing aircraft falls in pitch. Not from inside it, where nothing closes or opens.
+    const shift=sample?.cockpit&&own?1:this.doppler(sample?.entity?.entity_id,sample?.distance);
+    const inside=sample?.cockpit?(sample.place?.inside==='cabin'?'cabin':'cockpit'):null;
     // What each part is worth at the listener, before they are folded into the
     // one output gain this voice has. An aircraft can be doing any of the three
     // without the others -- rolling with its rotors stopped is exactly the case
@@ -215,15 +467,26 @@ export class SelectedEntityAudio {
     const presence=Math.max(want.rotor,want.roll,want.servo);
     const share=part=>presence>0?want[part]/presence:0;
     const rotorShare=share('rotor');
-    target(v.output.gain,presence*level*(sample.cockpit?.72:1),c.currentTime,.35);
+    // Coming up from nothing a rotor takes about a second and a half to be heard at its level;
+    // once it is running its level follows the flight as quickly as it always did.
+    if(!(v.presence>0)&&presence>0)v.settle=.5;else if(v.presence>0&&Math.abs(presence-v.presence)<presence*.5)v.settle=.35;
+    v.presence=presence;
+    // A passenger sits further from the rotors than the pilot, behind more of the cabin.
+    target(v.output.gain,presence*level*(inside==='cabin'?.51:sample.cockpit?.72:1),c.currentTime,v.settle??.35);
     target(v.panner.pan,Number.isFinite(sample.pan)?Math.max(-1,Math.min(1,sample.pan)):0,c.currentTime,.18);
-    for(let i=0;i<v.tones.length;i++)target(v.tones[i].frequency,profile.frequency*(space&&i?1.5:1),c.currentTime,response);
+    for(let i=0;i<v.tones.length;i++)target(v.tones[i].frequency,profile.frequency*shift*(space&&i?1.5:1),c.currentTime,response);
     target(v.rotor.gain,rotor*rotorShare,c.currentTime);
-    target(v.motor.frequency,profile.frequency*(space?2:jet?7:5.1),c.currentTime,response);
+    target(v.motor.frequency,profile.frequency*shift*(space?2:jet?7:5.1),c.currentTime,response);
     target(v.motorGain.gain,(space?.012:jet?.015:.009+.008*profile.cruise)*rotorShare,c.currentTime);
-    target(v.airGain.gain,(space?.015:jet?.65:.19+.24*profile.speed+.055*profile.cruise)*rotorShare,c.currentTime,.4);
+    // The air over the airframe goes with the square of the speed: little at a hover, most of
+    // what is heard at the cruise.
+    target(v.airGain.gain,(space?.015:jet?.65:.19+.34*profile.speed*profile.speed+.1*profile.cruise)*rotorShare,c.currentTime,.4);
     target(v.airFilter.frequency,space?230:jet?500+900*profile.speed:500+550*profile.speed,c.currentTime,.4);
-    target(v.lowpass.frequency,profile.cutoff*(sample?.cockpit ? .62 : 1),c.currentTime,.2);
+    // From inside, the wall takes everything above a few hundred hertz and the rotors are felt
+    // through the airframe more than heard through the air (650 Hz at the pilot's seat, 480 Hz
+    // in the cabin). Outside, the aircraft being listened to is heard through clear air.
+    const open=own?(profile.clarity??profile.cutoff):profile.cutoff;
+    target(v.lowpass.frequency,inside?Math.min(profile.cutoff*.62,inside==='cabin'?480:650):open,c.currentTime,.2);
     target(v.flutter.frequency,profile.pulse,c.currentTime,.4);
     target(v.flutterDepth.gain,rotor*(space?.12:jet?.035:.055*(1-.45*profile.cruise))*rotorShare,c.currentTime);
     // Rolling settles like a surface; a servo must not. Its whole character is
@@ -237,6 +500,10 @@ export class SelectedEntityAudio {
     target(v.servoFilter.frequency,760+(profile.servoRate??0)*540,c.currentTime,.08);
   }
   playEffect(kind='click'){
+    if(this.resting&&this.enabled&&!this.hidden&&!this.disposed&&this.effects&&this.context?.state==='suspended'){
+      void this.context.resume().then(()=>{if(this.context?.state==='running')this.playEffect(kind);}).catch(()=>{});
+      return true;
+    }
     if(!this.enabled||this.hidden||this.disposed||this.context?.state!=='running'||!this.effects)return false;
     const patterns={click:[[0,720,.025,.085]],request:[[0,560,.05,.12],[.085,820,.07,.12]],received:[[0,880,.07,.14],[.12,1175,.11,.12]],error:[[0,340,.10,.12],[.16,270,.14,.10]]};
     const notes=patterns[kind];if(!notes)return false;
@@ -249,11 +516,15 @@ export class SelectedEntityAudio {
       const at=now+offset;v.tone.frequency.setValueAtTime(hz,at);
       v.gain.gain.setTargetAtTime(level,at,.003);v.gain.gain.setTargetAtTime(0,at+duration,.012);
     }
+    if(this.resting)this.sleepAfter(REST_SLEEP_MS);
     return true;
   }
   async destroy(){
-    this.disposed=true;this.enabled=false;this.version++;clearTimeout(this.suspendTimer);
+    this.carrierAudio?.close();this.carrierAudio=null;
+    this.disposed=true;this.enabled=false;this.version++;clearTimeout(this.suspendTimer);clearTimeout(this.restTimer);
     for(const v of [...this.voices,...this.traffic,...(this.ambient?[this.ambient]:[]),...(this.effects??[])]){for(const source of v.sources)source.stop();for(const node of v.nodes)node.disconnect();}
+    try{this.place?.close();}catch{}
+    this.placeBus?.disconnect();this.ceiling?.disconnect();this.duckGain?.disconnect();this.place=this.placeBus=null;
     this.voices=[];this.master?.disconnect();this.limiter?.disconnect();
     await this.context?.close().catch(()=>{});
   }

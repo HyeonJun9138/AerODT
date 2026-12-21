@@ -4,6 +4,8 @@ from pathlib import Path
 import shutil
 
 import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 
 from communication.python.manual_runtime import ManualRuntime
 from digital_twin.model_library.compiler.compile_uam_package import compile_package, load_jsonc

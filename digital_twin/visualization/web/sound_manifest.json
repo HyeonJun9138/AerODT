@@ -1,0 +1,1005 @@
+{
+  "version": 1,
+  "sampleRate": 48000,
+  "synthModule": "sound_cues.js",
+  "files": {
+    "AMB_city_far": {
+      "url": "sound/AMB_city_far.ogg",
+      "label": "높은 곳에서 듣는 먼 도시",
+      "durationSeconds": 40.0,
+      "channels": 2,
+      "targetLevel": -40.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true
+    },
+    "AMB_city_near": {
+      "url": "sound/AMB_city_near.ogg",
+      "label": "몇 층 높이에서 듣는 큰길",
+      "durationSeconds": 40.0,
+      "channels": 2,
+      "targetLevel": -38.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true
+    },
+    "AMB_vertiport": {
+      "url": "sound/AMB_vertiport.ogg",
+      "label": "옥상 설비의 낮은 소리와 먼 도시",
+      "durationSeconds": 30.0,
+      "channels": 2,
+      "targetLevel": -38.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true
+    },
+    "AMB_water": {
+      "url": "sound/AMB_water.ogg",
+      "label": "강가의 잔물결",
+      "durationSeconds": 25.0,
+      "channels": 2,
+      "targetLevel": -42.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true
+    },
+    "AMB_field": {
+      "url": "sound/AMB_field.ogg",
+      "label": "넓은 강변 풀밭",
+      "durationSeconds": 30.0,
+      "channels": 2,
+      "targetLevel": -40.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true
+    },
+    "AMB_night": {
+      "url": "sound/AMB_night.ogg",
+      "label": "여름밤 풀벌레",
+      "durationSeconds": 25.0,
+      "channels": 2,
+      "targetLevel": -42.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true,
+      "fieldSource": {
+        "soundId": 1634552,
+        "intervals": [
+          [
+            0.12,
+            3.88
+          ]
+        ],
+        "edit": "여러 구간을 엇갈려 배치한 스테레오 풀벌레 합창과 ElevenLabs 밤 환경음 혼합"
+      }
+    },
+    "AMB_cabin": {
+      "url": "sound/AMB_cabin.ogg",
+      "label": "전원이 켜진 조용한 기내",
+      "durationSeconds": 20.0,
+      "channels": 2,
+      "targetLevel": -40.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true
+    },
+    "AMB_sky_many": {
+      "url": "sound/AMB_sky_many.ogg",
+      "label": "멀리 떠 있는 여러 대의 전기 로터",
+      "durationSeconds": 25.0,
+      "channels": 2,
+      "targetLevel": -40.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true,
+      "runtimeLufsRange": [
+        -44,
+        -36
+      ]
+    },
+    "AMB_campus": {
+      "url": "sound/AMB_campus.ogg",
+      "label": "낮의 대학 거리",
+      "durationSeconds": 30.0,
+      "channels": 2,
+      "targetLevel": -38.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true
+    },
+    "AMB_terminal": {
+      "url": "sound/AMB_terminal.ogg",
+      "label": "조용한 탑승 라운지 (선택 사항)",
+      "durationSeconds": 30.0,
+      "channels": 2,
+      "targetLevel": -40.0,
+      "levelUnit": "LUFS",
+      "behavior": "ambience",
+      "crossfadeSeconds": 2,
+      "randomStart": true,
+      "optional": true
+    },
+    "BRD_sparrow_1": {
+      "url": "sound/BRD_sparrow_1.ogg",
+      "label": "참새의 짧은 지저귐",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -26.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 127520,
+        "intervals": [
+          [
+            0.14,
+            0.355
+          ],
+          [
+            0.51,
+            0.8
+          ],
+          [
+            1.01,
+            1.31
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_sparrow_2": {
+      "url": "sound/BRD_sparrow_2.ogg",
+      "label": "참새의 짧은 지저귐",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -26.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 308848,
+        "intervals": [
+          [
+            0.13,
+            0.395
+          ],
+          [
+            0.51,
+            0.8
+          ],
+          [
+            0.89,
+            1.15
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_sparrow_3": {
+      "url": "sound/BRD_sparrow_3.ogg",
+      "label": "참새의 짧은 지저귐",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -26.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 127520,
+        "intervals": [
+          [
+            3.13,
+            3.37
+          ],
+          [
+            3.76,
+            3.99
+          ],
+          [
+            4.49,
+            4.72
+          ],
+          [
+            5.32,
+            5.52
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_tit_1": {
+      "url": "sound/BRD_tit_1.ogg",
+      "label": "박새의 맑은 두 음",
+      "durationSeconds": 1.2,
+      "channels": 1,
+      "targetLevel": -26.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 1915066,
+        "intervals": [
+          [
+            0.015,
+            1.195
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_tit_2": {
+      "url": "sound/BRD_tit_2.ogg",
+      "label": "박새의 맑은 두 음",
+      "durationSeconds": 1.2,
+      "channels": 1,
+      "targetLevel": -26.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 1915066,
+        "intervals": [
+          [
+            3.04,
+            4.227
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_bulbul_1": {
+      "url": "sound/BRD_bulbul_1.ogg",
+      "label": "직박구리의 한 마디",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -26.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 387642,
+        "intervals": [
+          [
+            4.8,
+            5.76
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_magpie_1": {
+      "url": "sound/BRD_magpie_1.ogg",
+      "label": "멀리서 우는 까치",
+      "durationSeconds": 1.5,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 1671974,
+        "intervals": [
+          [
+            0.37,
+            1.046
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_magpie_2": {
+      "url": "sound/BRD_magpie_2.ogg",
+      "label": "멀리서 우는 까치",
+      "durationSeconds": 1.5,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 1671974,
+        "intervals": [
+          [
+            1.062,
+            2.142
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "BRD_dove_1": {
+      "url": "sound/BRD_dove_1.ogg",
+      "label": "멀리서 우는 멧비둘기",
+      "durationSeconds": 2.0,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "nearPeakDbfs": -26,
+      "farPeakDbfs": -34,
+      "farLowpassHz": [
+        3000,
+        5000
+      ],
+      "fieldSource": {
+        "soundId": 1912315,
+        "intervals": [
+          [
+            1.78,
+            3.775
+          ]
+        ],
+        "edit": "발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정"
+      }
+    },
+    "FOL_door_open": {
+      "url": "sound/FOL_door_open.ogg",
+      "label": "걸쇠가 풀리고 문이 2초에 걸쳐 열린다",
+      "durationSeconds": 2.2,
+      "channels": 1,
+      "targetLevel": -30.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    },
+    "FOL_door_close": {
+      "url": "sound/FOL_door_close.ogg",
+      "label": "문이 2초에 걸쳐 닫히고 끝에 부드럽게 밀봉된다",
+      "durationSeconds": 2.2,
+      "channels": 1,
+      "targetLevel": -28.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    },
+    "FOL_stair": {
+      "url": "sound/FOL_stair.ogg",
+      "label": "탑승 계단이 펴지고 잠긴다 (선택 사항)",
+      "durationSeconds": 1.8,
+      "channels": 1,
+      "targetLevel": -32.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "optional": true
+    },
+    "FOL_charger": {
+      "url": "sound/FOL_charger.ogg",
+      "label": "충전 커넥터가 꽂힌다 (선택 사항)",
+      "durationSeconds": 0.4,
+      "channels": 1,
+      "targetLevel": -30.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "optional": true
+    },
+    "FOL_steps_group": {
+      "url": "sound/FOL_steps_group.ogg",
+      "label": "여러 사람이 걷는 소리 (선택 사항). 탑승객이 30 m 안에서 걸을 때",
+      "durationSeconds": 5.0,
+      "channels": 1,
+      "targetLevel": -36.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot",
+      "optional": true
+    },
+    "FOL_steps_1": {
+      "url": "sound/FOL_steps_1.ogg",
+      "label": "콘크리트 위 한 걸음 1",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    },
+    "FOL_steps_2": {
+      "url": "sound/FOL_steps_2.ogg",
+      "label": "콘크리트 위 한 걸음 2",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    },
+    "FOL_steps_3": {
+      "url": "sound/FOL_steps_3.ogg",
+      "label": "콘크리트 위 한 걸음 3",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    },
+    "FOL_steps_4": {
+      "url": "sound/FOL_steps_4.ogg",
+      "label": "콘크리트 위 한 걸음 4",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    },
+    "FOL_steps_5": {
+      "url": "sound/FOL_steps_5.ogg",
+      "label": "콘크리트 위 한 걸음 5",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    },
+    "FOL_steps_6": {
+      "url": "sound/FOL_steps_6.ogg",
+      "label": "콘크리트 위 한 걸음 6",
+      "durationSeconds": 1.0,
+      "channels": 1,
+      "targetLevel": -34.0,
+      "levelUnit": "dBFS",
+      "behavior": "oneShot"
+    }
+  },
+  "synthPresets": [
+    {
+      "cue": "ui.tick",
+      "options": {},
+      "durationSeconds": 0.04,
+      "peakDbfs": -30,
+      "label": "누름",
+      "example": "ui.tick.wav"
+    },
+    {
+      "cue": "ui.tab",
+      "options": {},
+      "durationSeconds": 0.055,
+      "peakDbfs": -30,
+      "label": "탭, 보기 전환",
+      "example": "ui.tab.wav"
+    },
+    {
+      "cue": "ui.on",
+      "options": {},
+      "durationSeconds": 0.08,
+      "peakDbfs": -30,
+      "label": "켬",
+      "example": "ui.on.wav"
+    },
+    {
+      "cue": "ui.off",
+      "options": {},
+      "durationSeconds": 0.08,
+      "peakDbfs": -32,
+      "label": "끔",
+      "example": "ui.off.wav"
+    },
+    {
+      "cue": "ui.open",
+      "options": {},
+      "durationSeconds": 0.13,
+      "peakDbfs": -32,
+      "label": "창 열림",
+      "example": "ui.open.wav"
+    },
+    {
+      "cue": "ui.close",
+      "options": {},
+      "durationSeconds": 0.1,
+      "peakDbfs": -34,
+      "label": "창 닫힘",
+      "example": "ui.close.wav"
+    },
+    {
+      "cue": "ui.pick",
+      "options": {
+        "variant": "vertiport"
+      },
+      "durationSeconds": 0.14,
+      "peakDbfs": -28,
+      "label": "지도 대상 선택",
+      "example": "ui.pick_vertiport.wav"
+    },
+    {
+      "cue": "ui.pick",
+      "options": {
+        "variant": "aircraft"
+      },
+      "durationSeconds": 0.14,
+      "peakDbfs": -28,
+      "label": "지도 대상 선택",
+      "example": "ui.pick_aircraft.wav"
+    },
+    {
+      "cue": "ui.pick",
+      "options": {
+        "variant": "route"
+      },
+      "durationSeconds": 0.14,
+      "peakDbfs": -28,
+      "label": "지도 대상 선택",
+      "example": "ui.pick_route.wav"
+    },
+    {
+      "cue": "ui.place",
+      "options": {},
+      "durationSeconds": 0.16,
+      "peakDbfs": -26,
+      "label": "지점 놓기",
+      "example": "ui.place.wav"
+    },
+    {
+      "cue": "ui.remove",
+      "options": {},
+      "durationSeconds": 0.09,
+      "peakDbfs": -30,
+      "label": "지점 지움",
+      "example": "ui.remove.wav"
+    },
+    {
+      "cue": "ui.step",
+      "options": {
+        "step": 1
+      },
+      "durationSeconds": 0.055,
+      "peakDbfs": -30,
+      "label": "배속 단계",
+      "example": "ui.step_1x.wav"
+    },
+    {
+      "cue": "ui.step",
+      "options": {
+        "step": 2
+      },
+      "durationSeconds": 0.055,
+      "peakDbfs": -30,
+      "label": "배속 단계",
+      "example": "ui.step_2x.wav"
+    },
+    {
+      "cue": "ui.step",
+      "options": {
+        "step": 4
+      },
+      "durationSeconds": 0.055,
+      "peakDbfs": -30,
+      "label": "배속 단계",
+      "example": "ui.step_4x.wav"
+    },
+    {
+      "cue": "ui.step",
+      "options": {
+        "step": 6
+      },
+      "durationSeconds": 0.055,
+      "peakDbfs": -30,
+      "label": "배속 단계",
+      "example": "ui.step_6x.wav"
+    },
+    {
+      "cue": "ui.step",
+      "options": {
+        "step": 8
+      },
+      "durationSeconds": 0.055,
+      "peakDbfs": -30,
+      "label": "배속 단계",
+      "example": "ui.step_8x.wav"
+    },
+    {
+      "cue": "ui.step",
+      "options": {
+        "step": 10
+      },
+      "durationSeconds": 0.055,
+      "peakDbfs": -30,
+      "label": "배속 단계",
+      "example": "ui.step_10x.wav"
+    },
+    {
+      "cue": "ui.deny",
+      "options": {},
+      "durationSeconds": 0.17,
+      "peakDbfs": -28,
+      "label": "지금 할 수 없는 동작",
+      "example": "ui.deny.wav"
+    },
+    {
+      "cue": "ui.shutter",
+      "options": {},
+      "durationSeconds": 0.09,
+      "peakDbfs": -28,
+      "label": "촬영",
+      "example": "ui.shutter.wav"
+    },
+    {
+      "cue": "ntf.send",
+      "options": {},
+      "durationSeconds": 0.09,
+      "peakDbfs": -26,
+      "label": "요청",
+      "example": "ntf.send.wav"
+    },
+    {
+      "cue": "ntf.receive",
+      "options": {},
+      "durationSeconds": 0.2,
+      "peakDbfs": -24,
+      "label": "응답",
+      "example": "ntf.receive.wav"
+    },
+    {
+      "cue": "ntf.info",
+      "options": {},
+      "durationSeconds": 0.24,
+      "peakDbfs": -24,
+      "label": "안내",
+      "example": "ntf.info.wav"
+    },
+    {
+      "cue": "ntf.caution",
+      "options": {},
+      "durationSeconds": 0.4,
+      "peakDbfs": -20,
+      "label": "주의",
+      "example": "ntf.caution.wav"
+    },
+    {
+      "cue": "ntf.warning",
+      "options": {},
+      "durationSeconds": 0.56,
+      "peakDbfs": -16,
+      "label": "경고",
+      "example": "ntf.warning.wav"
+    },
+    {
+      "cue": "ntf.error",
+      "options": {},
+      "durationSeconds": 0.3,
+      "peakDbfs": -24,
+      "label": "오류",
+      "example": "ntf.error.wav"
+    },
+    {
+      "cue": "ntf.done",
+      "options": {},
+      "durationSeconds": 0.9,
+      "peakDbfs": -22,
+      "label": "완료",
+      "example": "ntf.done.wav"
+    },
+    {
+      "cue": "ntf.ready",
+      "options": {},
+      "durationSeconds": 0.7,
+      "peakDbfs": -22,
+      "label": "준비 완료",
+      "example": "ntf.ready.wav"
+    },
+    {
+      "cue": "ntf.start",
+      "options": {},
+      "durationSeconds": 0.26,
+      "peakDbfs": -24,
+      "label": "시작",
+      "example": "ntf.start.wav"
+    },
+    {
+      "cue": "ntf.end",
+      "options": {},
+      "durationSeconds": 1.1,
+      "peakDbfs": -24,
+      "label": "마침",
+      "example": "ntf.end.wav"
+    },
+    {
+      "cue": "trn.enter",
+      "options": {
+        "variant": "long"
+      },
+      "durationSeconds": 0.58,
+      "peakDbfs": -28,
+      "label": "입장",
+      "example": "trn.enter_long.wav"
+    },
+    {
+      "cue": "trn.enter",
+      "options": {
+        "variant": "short"
+      },
+      "durationSeconds": 0.38,
+      "peakDbfs": -28,
+      "label": "입장",
+      "example": "trn.enter_short.wav"
+    },
+    {
+      "cue": "trn.leave",
+      "options": {},
+      "durationSeconds": 0.24,
+      "peakDbfs": -31,
+      "label": "홈으로 나감",
+      "example": "trn.leave.wav"
+    },
+    {
+      "cue": "trn.fly",
+      "options": {
+        "duration": 0.6,
+        "distanceM": 500
+      },
+      "durationSeconds": 0.18,
+      "peakDbfs": -37,
+      "label": "카메라 이동",
+      "example": "trn.fly_0600ms.wav"
+    },
+    {
+      "cue": "trn.fly",
+      "options": {
+        "duration": 1.5,
+        "distanceM": 2500
+      },
+      "durationSeconds": 0.24,
+      "peakDbfs": -35.222,
+      "label": "카메라 이동",
+      "example": "trn.fly_1500ms.wav"
+    },
+    {
+      "cue": "trn.fly",
+      "options": {
+        "duration": 3,
+        "distanceM": 5000
+      },
+      "durationSeconds": 0.34,
+      "peakDbfs": -33,
+      "label": "카메라 이동",
+      "example": "trn.fly_3000ms.wav"
+    },
+    {
+      "cue": "trn.seat",
+      "options": {
+        "variant": "in"
+      },
+      "durationSeconds": 0.18,
+      "peakDbfs": -31,
+      "label": "좌석 전환",
+      "example": "trn.seat_in.wav"
+    },
+    {
+      "cue": "trn.seat",
+      "options": {
+        "variant": "out"
+      },
+      "durationSeconds": 0.16,
+      "peakDbfs": -31,
+      "label": "좌석 전환",
+      "example": "trn.seat_out.wav"
+    },
+    {
+      "cue": "evt.drone_start",
+      "options": {},
+      "durationSeconds": 0.32,
+      "peakDbfs": -26,
+      "label": "소형 드론 시동",
+      "example": "evt.drone_start.wav"
+    },
+    {
+      "cue": "evt.rotor_up",
+      "options": {},
+      "durationSeconds": 1.5,
+      "peakDbfs": -23,
+      "label": "로터 가속",
+      "example": "evt.rotor_up.wav"
+    },
+    {
+      "cue": "evt.liftoff",
+      "options": {},
+      "durationSeconds": 0.12,
+      "peakDbfs": -25,
+      "label": "바퀴 떠오름",
+      "example": "evt.liftoff.wav"
+    },
+    {
+      "cue": "evt.touchdown",
+      "options": {},
+      "durationSeconds": 0.22,
+      "peakDbfs": -19,
+      "label": "착지와 스트럿",
+      "example": "evt.touchdown.wav"
+    },
+    {
+      "cue": "evt.wheel",
+      "options": {},
+      "durationSeconds": 0.08,
+      "peakDbfs": -27,
+      "label": "추가 바퀴 접지",
+      "example": "evt.wheel.wav"
+    },
+    {
+      "cue": "evt.tire",
+      "options": {},
+      "durationSeconds": 0.16,
+      "peakDbfs": -27,
+      "label": "타이어 마찰",
+      "example": "evt.tire.wav"
+    },
+    {
+      "cue": "evt.rotor_down",
+      "options": {},
+      "durationSeconds": 3.0,
+      "peakDbfs": -23,
+      "label": "로터 감속",
+      "example": "evt.rotor_down.wav"
+    },
+    {
+      "cue": "evt.nacelle_lock",
+      "options": {},
+      "durationSeconds": 0.04,
+      "peakDbfs": -29,
+      "label": "나셀 잠금",
+      "example": "evt.nacelle_lock.wav"
+    },
+    {
+      "cue": "evt.drone_impact",
+      "options": {},
+      "durationSeconds": 0.4,
+      "peakDbfs": -18,
+      "label": "드론 충돌",
+      "example": "evt.drone_impact.wav"
+    }
+  ],
+  "shortAircraftEvents": {
+    "evt.door_open": {
+      "fileId": "FOL_door_open",
+      "offsetSeconds": 0.055,
+      "durationSeconds": 0.5
+    },
+    "evt.door_close": {
+      "fileId": "FOL_door_close",
+      "offsetSeconds": 1.546,
+      "durationSeconds": 0.4
+    },
+    "evt.charge_connect": {
+      "fileId": "FOL_charger",
+      "offsetSeconds": 0.026,
+      "durationSeconds": 0.35
+    }
+  },
+  "sourceRecordings": [
+    {
+      "observationId": 55400674,
+      "soundId": 127520,
+      "observation": "https://www.inaturalist.org/observations/55400674",
+      "uploader": "Radosław Puchałka",
+      "recordedOn": "2020-08-04",
+      "place": "87-134 Cegielnik, Polska",
+      "sourceTaxon": "Passer montanus",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "observationId": 95945023,
+      "soundId": 308848,
+      "observation": "https://www.inaturalist.org/observations/95945023",
+      "uploader": "Jeremy Barker",
+      "recordedOn": "2021-09-24",
+      "place": "Mariabrunn, 88097 Eriskirch, Germany",
+      "sourceTaxon": "Passer montanus",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "observationId": 356867013,
+      "soundId": 1915066,
+      "observation": "https://www.inaturalist.org/observations/356867013",
+      "uploader": "Elizabeth",
+      "recordedOn": "2026-04-18",
+      "place": "154-0021, Japan",
+      "sourceTaxon": "Parus cinereus",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "observationId": 110739894,
+      "soundId": 387642,
+      "observation": "https://www.inaturalist.org/observations/110739894",
+      "uploader": "Paras",
+      "recordedOn": "2022-04-08",
+      "place": "59 Haesong-ro, Yeonsu-gu, Incheon, South Korea",
+      "sourceTaxon": "Hypsipetes amaurotis",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "observationId": 321835941,
+      "soundId": 1671974,
+      "observation": "https://www.inaturalist.org/observations/321835941",
+      "uploader": "Kalvin Chan",
+      "recordedOn": "2025-10-16",
+      "place": "Sheung Shui, Hong Kong",
+      "sourceTaxon": "Pica serica",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "observationId": 356518326,
+      "soundId": 1912315,
+      "observation": "https://www.inaturalist.org/observations/356518326",
+      "uploader": "Elizabeth",
+      "recordedOn": "2026-04-14",
+      "place": "123-3 Hikawachō, Kawagoe, Saitama 350-0851, Japan",
+      "sourceTaxon": "Streptopelia orientalis",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "observationId": 313517088,
+      "soundId": 1634552,
+      "observation": "https://www.inaturalist.org/observations/313517088",
+      "uploader": "Crebassa Jason",
+      "recordedOn": "2025-09-12",
+      "place": "Carbonia-Iglesias, Sardegna, IT",
+      "sourceTaxon": "Gryllus bimaculatus",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  ],
+  "videoAliases": {
+    "ui.tick": "SFX_ui_click",
+    "ui.open": "SFX_ui_pop",
+    "ui.tab": "SFX_a2_switch",
+    "ui.place": "SFX_a2_pin",
+    "ntf.done": "SFX_a8_done",
+    "ntf.ready": "SFX_a10_ready",
+    "ntf.receive": "SFX_b8_clear",
+    "ntf.caution": "SFX_b14_notice",
+    "trn.enter_long": "SFX_t0_open",
+    "trn.fly_1500ms": "SFX_a1_push / SFX_a3_dive",
+    "AMB_city_far": "AMB_city_high",
+    "AMB_vertiport": "AMB_vertiport",
+    "AMB_sky_many": "AMB_network",
+    "FOL_steps_group": "SFX_b1_steps",
+    "FOL_stair": "SFX_b13_stair"
+  }
+}

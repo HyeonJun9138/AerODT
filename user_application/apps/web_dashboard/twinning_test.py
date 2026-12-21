@@ -4,9 +4,14 @@ import ipaddress
 import time
 from collections import deque
 from dataclasses import asdict
+from communication.mavlink_udp import MavlinkUdpReceiver
 from communication.twinning_tcp import MAX_LINKS, TcpAttitudeReceiver
 from digital_twin.runtime.twinning_test import TwinningTestRuntime
 from data.ingestion.twinning_test_history import TwinningTestHistory
+
+
+# What can be listened to, and the port each is conventionally sent to.
+TRANSPORTS = {'jsonl_tcp': (TcpAttitudeReceiver, 5005), 'mavlink_udp': (MavlinkUdpReceiver, 14550)}
 
 
 class TwinningTestSession:
@@ -21,6 +26,7 @@ class TwinningTestSession:
         self.cancelled_operations = deque(maxlen=64)
         self.asset_id = None
         self.host = '0.0.0.0'
+        self.transport = 'jsonl_tcp'
         # One pose per sender. The runtime owns a single pose by design, so a
         # second device gets a second runtime rather than sharing one and
         # overwriting the first on every line.
@@ -46,7 +52,8 @@ class TwinningTestSession:
         now = time.monotonic()
         held = self.device(sample.device_id)
         updates = held['runtime'].observe(sample, now)
-        held['history'].observe(sample, updates, now)
+        # The trend charts are of the three sensors; what the parts report is not charted.
+        held['history'].observe(sample, {name: value for name, value in updates.items() if name != 'vehicle'}, now)
         held['last_seen'] = now
         self.arrivals.append(now)
 
@@ -68,6 +75,9 @@ class TwinningTestSession:
                 raise ValueError('start_cancelled')
             if self.receiver.server:
                 raise ValueError('already_listening')
+            transport = config.get('transport', 'jsonl_tcp')
+            if transport not in TRANSPORTS:
+                raise ValueError('unknown_transport')
             host, port, asset = config.get('host'), config.get('port'), config.get('asset_id')
             if not isinstance(host, str):
                 raise ValueError('invalid_host')
@@ -79,9 +89,11 @@ class TwinningTestSession:
                 raise ValueError('unknown_aircraft_asset')
             self.forget_devices()
             self.arrivals.clear()
+            if not isinstance(self.receiver, TRANSPORTS[transport][0]):
+                self.receiver = TRANSPORTS[transport][0](self.observe, self.event, self.reconnected)
             self.receiver.reset_statistics()
             await self.receiver.start(host, port)
-            self.asset_id, self.host = asset, host
+            self.asset_id, self.host, self.transport = asset, host, transport
         return self.status()
 
     async def stop(self, operation_id=None):
@@ -137,7 +149,8 @@ class TwinningTestSession:
                    for device_id, held in self.devices.items()]
         result.update(schema_version=2, enabled=self.receiver.server is not None,
                       connected=self.receiver.writer is not None, peer=self.receiver.peer,
-                      peers=self.receiver.peers, host=self.host, port=self.receiver.port or 5005,
+                      peers=self.receiver.peers, host=self.host,
+                      port=self.receiver.port or TRANSPORTS[self.transport][1], transport=self.transport,
                       asset_id=self.asset_id, devices=devices,
                       selected_device=self.primary_id(), device_limit=MAX_LINKS,
                       receive_hz=hz, errors=self.receiver.errors, events=list(self.events),

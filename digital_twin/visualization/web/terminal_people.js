@@ -12,6 +12,8 @@
 
 // Bodies. Enough to read as a terminal at a quiet hour and not so many that
 // walking in costs a second of model loading.
+import {castAsset, inCast, figureScale, playClip, ambientSeconds, FIGURE_LIGHT} from './people_cast.js';
+
 export const PEOPLE_BUDGET = 40;
 // The Kenney figures are 2.7 m tall as authored, and people are not all one
 // height: each slot is a little taller or shorter than 1.75 m, so a queue
@@ -42,14 +44,18 @@ export class TerminalPeople {
     if (!asset?.uri) return this.slots.length;          // the catalogue may still be loading
     this.loading = true;
     try {
+      // Most of the pool are travellers; the last fifth are the people who work here.
+      const staffFrom = this.budget - Math.max(2, Math.floor(this.budget / 5));
       for (let index = this.slots.length; index < this.budget; index += 1) {
         const height = NOMINAL_M + ((index * 7) % 11 - 5) * 0.02;
-        const scale = height / MODEL_M;
-        const model = await C.Model.fromGltfAsync({url: asset.uri, show: false,
-          modelMatrix: C.Matrix4.IDENTITY.clone(), scale, minimumPixelSize: 0, maximumScale: scale,
+        const role = index < staffFrom ? 'passenger' : (index - staffFrom) % 2 ? 'staff' : 'officer';
+        const figure = castAsset(this.assets, role, index, assetId) ?? asset;
+        const scale = figureScale(figure, height, index);
+        const model = await C.Model.fromGltfAsync({url: figure.uri, show: false,
+          modelMatrix: C.Matrix4.IDENTITY.clone(), scale, minimumPixelSize: 0, maximumScale: scale, ...FIGURE_LIGHT,
           forwardAxis: C.Axis.Z, upAxis: C.Axis.Y, id: {aerodtTerminalPerson: {index}}});
         if (this.disposed) {model.destroy?.(); return this.slots.length;}
-        this.slots.push({model: this.models.add(model), matrix: new C.Matrix4(), height});
+        this.slots.push({model: this.models.add(model), matrix: new C.Matrix4(), height, role, index, sits: inCast(figure)});
       }
       this.scene?.requestRender?.();
     } catch {
@@ -64,11 +70,24 @@ export class TerminalPeople {
     const C = this.C;
     if (!this.models || !frame || !Number.isFinite(floorHeight)) return 0;
     const list = Array.isArray(people) ? people : [];
+    // Each to a body that plays their part (traveller, officer, staff); when those run out, to any body left.
+    const free = new Map();
+    for (const slot of this.slots) free.set(slot.role, [...(free.get(slot.role) ?? []), slot]);
+    const given = new Map();
+    for (const person of list.slice(0, this.slots.length)) {
+      if (!Array.isArray(person?.at)) continue;
+      const own = free.get(person.kind === 'officer' || person.kind === 'staff' ? person.kind : 'passenger');
+      const slot = own?.shift() ?? [...free.values()].find(rest => rest.length)?.shift();
+      if (!slot) break;
+      given.set(slot, person);
+    }
     let drawn = 0;
     for (const slot of this.slots) {
-      const person = list[drawn];
-      if (!person || !Array.isArray(person.at)) {slot.model.show = false; continue;}
-      const height = floorHeight - (person.seated ? SEATED_SINK_M : 0);
+      const person = given.get(slot);
+      if (!person) {slot.model.show = false; continue;}
+      // A figure of the cast sits; a blocky one is sunk into the seat instead.
+      const height = floorHeight - (person.seated && !slot.sits ? SEATED_SINK_M : 0);
+      playClip(C, slot, person.seated && slot.sits ? 'sit' : 'idle', ambientSeconds(slot.index));
       const origin = C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, height);
       const enu = C.Transforms.eastNorthUpToFixedFrame(origin);
       const point = C.Matrix4.multiplyByPoint(enu,

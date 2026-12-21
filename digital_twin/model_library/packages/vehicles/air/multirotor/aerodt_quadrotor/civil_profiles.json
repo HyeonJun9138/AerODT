@@ -1,0 +1,51 @@
+{
+  "version": "1.0.0",
+  "base_package": "aerodt.vehicle.air.multirotor.quadrotor",
+  "description": "Representative civilian QuadX designs. Hub coordinates and propeller diameters match the display models. Inertia scales with mass and squared span. Equivalent drag faces scale with squared span.",
+  "instruments": {
+    "barometer_interval_ms": 40, "magnetometer_interval_ms": 20, "rangefinder_interval_ms": 50,
+    "rangefinder_max_m": 40, "field_north_ut": 25, "field_down_ut": 39,
+    "description": "Ideal barometer uses a standard tropospheric pressure profile. The compass uses a uniform illustrative field with zero declination. The body-down beam intersects the level ground plane."
+  },
+  "models": {
+    "compact": {
+      "mass_kg": 0.28, "motor_diagonal_m": 0.35, "lateral_hub_fraction": 0.40,
+      "body_clearance_m": 0.0525, "prop_diameter_m": 0.182,
+      "max_rpm": 5784.0, "motor_response_s": 0.014, "max_tilt_deg": 40,
+      "pilot-response": {"acceleration_mps2": 7.0, "brake_mps2": 6.5, "vertical_mps2": 3.5, "yaw_acceleration_deg_s2": 300}
+    },
+    "camera": {
+      "reality_cameras": {
+        "projection": "equidistant", "width_px": 2048, "height_px": 2048, "hfov_deg": 196,
+        "mounts": [
+          {"id": "up",    "offset_frd_m": [0, 0, -0.05], "direction_frd": [0, 0, -1], "image_up_frd": [1, 0, 0]},
+          {"id": "down",  "offset_frd_m": [0, 0,  0.05], "direction_frd": [0, 0,  1], "image_up_frd": [1, 0, 0]},
+          {"id": "left",  "offset_frd_m": [0, -0.08, 0], "direction_frd": [0, -1, 0], "image_up_frd": [0, 0, -1]},
+          {"id": "right", "offset_frd_m": [0,  0.08, 0], "direction_frd": [0,  1, 0], "image_up_frd": [0, 0, -1]}
+        ],
+        "axial_mounts": [
+          {"id": "front", "projection": "rectilinear", "hfov_deg": 100, "offset_frd_m": [0.10, 0, 0], "direction_frd": [1, 0, 0], "image_up_frd": [0, 0, -1]},
+          {"id": "rear",  "projection": "rectilinear", "hfov_deg": 100, "offset_frd_m": [-0.10, 0, 0], "direction_frd": [-1, 0, 0], "image_up_frd": [0, 0, -1]}
+        ],
+        "vertical_mounts": [
+          {"id": "up",   "projection": "rectilinear", "hfov_deg": 108, "offset_frd_m": [0, 0, -0.05], "direction_frd": [0, 0, -1], "image_up_frd": [1, 0, 0]},
+          {"id": "down", "projection": "rectilinear", "hfov_deg": 108, "offset_frd_m": [0, 0, 0.05], "direction_frd": [0, 0, 1], "image_up_frd": [1, 0, 0]}
+        ],
+        "lateral_mounts": [
+          {"id": "left",  "projection": "rectilinear", "hfov_deg": 100, "offset_frd_m": [0, -0.08, 0], "direction_frd": [0, -1, 0], "image_up_frd": [0, 0, -1]},
+          {"id": "right", "projection": "rectilinear", "hfov_deg": 100, "offset_frd_m": [0, 0.08, 0], "direction_frd": [0, 1, 0], "image_up_frd": [0, 0, -1]}
+        ]
+      },
+      "mass_kg": 1.0, "motor_diagonal_m": 0.60, "lateral_hub_fraction": 0.39,
+      "body_clearance_m": 0.096, "prop_diameter_m": 0.324,
+      "max_rpm": 3449.07, "motor_response_s": 0.024, "max_tilt_deg": 32,
+      "pilot-response": {"acceleration_mps2": 4.9, "brake_mps2": 4.7, "vertical_mps2": 2.7, "yaw_acceleration_deg_s2": 205}
+    },
+    "utility": {
+      "mass_kg": 3.2, "motor_diagonal_m": 1.10, "lateral_hub_fraction": 0.37,
+      "body_clearance_m": 0.242, "prop_diameter_m": 0.660,
+      "max_rpm": 1486.89, "motor_response_s": 0.040, "max_tilt_deg": 23,
+      "pilot-response": {"acceleration_mps2": 3.2, "brake_mps2": 3.0, "vertical_mps2": 2.2, "yaw_acceleration_deg_s2": 145}
+    }
+  }
+}

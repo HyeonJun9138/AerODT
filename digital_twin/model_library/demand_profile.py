@@ -27,6 +27,7 @@ Nothing here schedules anything, opens a file or reads a clock. It answers what
 the demand is; `flight_scheduler` decides who flies it.
 """
 import math
+from collections import Counter
 
 SCHEMA_VERSION = 1
 SOURCE = "서울시 시간대별 통행 비율 (외부 제공, 2026-09-10 수신)"
@@ -92,6 +93,14 @@ def _largest_remainder(total, shares):
     return counts
 
 
+def _service_hour_trips(daily_trips, start_minutes, end_minutes, *, in_window=False):
+    hours = window_hours(start_minutes, end_minutes)
+    weights = [HOURLY_DEPARTURE_PCT[hour] * fraction for hour, fraction in hours]
+    total = daily_trips if in_window else window_demand(daily_trips, start_minutes, end_minutes)
+    counts = _largest_remainder(total, weights)
+    return dict(enumerate(counts, start=int(start_minutes) // 60))
+
+
 def hourly_trips(daily_trips, start_minutes, end_minutes):
     """The 24-hour potential trips that fall inside the operating window.
 
@@ -100,12 +109,11 @@ def hourly_trips(daily_trips, start_minutes, end_minutes):
     between the included hours. The second allocation keeps integer rounding
     deterministic without changing the window total.
     """
-    hours = window_hours(start_minutes, end_minutes)
-    if not hours:
-        return {}
-    weights = [HOURLY_DEPARTURE_PCT[hour] * fraction for hour, fraction in hours]
-    counts = _largest_remainder(window_demand(daily_trips, start_minutes, end_minutes), weights)
-    return {hour: count for (hour, _), count in zip(hours, counts)}
+    by_clock = {}
+    for service_hour, count in _service_hour_trips(daily_trips, start_minutes, end_minutes).items():
+        hour = service_hour % 24
+        by_clock[hour] = by_clock.get(hour, 0) + count
+    return by_clock
 
 
 def window_share(start_minutes, end_minutes):
@@ -157,8 +165,8 @@ def od_allocation(weights, pairs, *, available_legs=None,
     """Connected OD shares after partial diffusion of disconnected demand.
 
     A disconnected leg first looks for connected alternatives from the same
-    origin, then alternatives arriving at the same destination, then legs that
-    touch either endpoint. Only if none exist does it use the remaining network.
+    origin, then alternatives arriving at the same destination. A reverse trip
+    or an unrelated OD cannot carry a passenger in the requested direction.
     The chosen alternatives divide the transferable share in proportion to
     their unconstrained OD shares. No direct route is invented.
     """
@@ -169,6 +177,7 @@ def od_allocation(weights, pairs, *, available_legs=None,
               for leg in potential if (leg["from"], leg["to"]) in connected]
     inactive = [leg for leg in potential if (leg["from"], leg["to"]) not in connected]
     by_key = {(leg["from"], leg["to"]): leg for leg in active}
+    lost_legs = []
 
     for missing in inactive:
         candidates = [leg for leg in active
@@ -176,14 +185,10 @@ def od_allocation(weights, pairs, *, available_legs=None,
         if not candidates:
             candidates = [leg for leg in active
                           if leg["to"] == missing["to"] and leg["direct_share"] > 0]
-        if not candidates:
-            candidates = [leg for leg in active
-                          if leg["direct_share"] > 0 and (
-                              missing["from"] in (leg["from"], leg["to"])
-                              or missing["to"] in (leg["from"], leg["to"]))]
-        if not candidates:
-            candidates = [leg for leg in active if leg["direct_share"] > 0]
-        transferable = missing["share"] * rate
+        transferable = missing["share"] * rate if candidates else 0.0
+        remainder = missing["share"] - transferable
+        if remainder > 0:
+            lost_legs.append({**missing, "share": remainder})
         weight = sum(max(0.0, leg["direct_share"]) for leg in candidates)
         for candidate in candidates:
             portion = (max(0.0, candidate["direct_share"]) / weight
@@ -197,7 +202,7 @@ def od_allocation(weights, pairs, *, available_legs=None,
     disconnected = sum(leg["share"] for leg in inactive)
     redistributed = sum(leg["redistributed_share"] for leg in active)
     lost = max(0.0, 1.0 - direct - redistributed)
-    return {"legs": active, "direct_share": direct, "disconnected_share": disconnected,
+    return {"legs": active, "lost_legs": lost_legs, "direct_share": direct, "disconnected_share": disconnected,
             "redistributed_share": redistributed, "lost_share": lost,
             "redistribution_rate": rate}
 
@@ -210,11 +215,11 @@ def od_shares(weights, pairs, *, available_legs=None,
 
 
 def demand_plan(*, daily_trips, weights, pairs, start_minutes, end_minutes,
-                available_legs=None, redistribution_rate=OD_REDISTRIBUTION_RATE):
+                available_legs=None, redistribution_rate=OD_REDISTRIBUTION_RATE, in_window=False):
     """Whole-person demand rows and an explicit account of demand diffusion."""
     allocation = od_allocation(weights, pairs, available_legs=available_legs,
                                redistribution_rate=redistribution_rate)
-    hourly = hourly_trips(daily_trips, start_minutes, end_minutes)
+    hourly = _service_hour_trips(daily_trips, start_minutes, end_minutes, in_window=in_window)
     window_total = sum(hourly.values())
     direct, redistributed, lost = _largest_remainder(
         window_total, [allocation["direct_share"], allocation["redistributed_share"],
@@ -230,13 +235,26 @@ def demand_plan(*, daily_trips, weights, pairs, start_minutes, end_minutes,
         place = {deck: index for index, deck in enumerate(decks)}
         turn = [((place[leg["from"]] + place[leg["to"]]) % len(decks), place[leg["from"]])
                 for leg in legs]
-        for (hour, _), trips in zip(sorted(hourly.items()), hourly_scheduled):
+        for service_hour, trips in zip(hourly, hourly_scheduled):
             counts = _carried_remainder(trips, shares, owed, turn)
             for leg, count in zip(legs, counts):
                 if count > 0:
-                    rows.append({"hour": hour, "from": leg["from"], "to": leg["to"],
+                    rows.append({"hour": service_hour % 24, "service_hour": service_hour,
+                                 "from": leg["from"], "to": leg["to"],
                                  "passengers": count})
-    return {"rows": rows, "summary": {
+    # Attribute the network loss to the direction originally requested. Each
+    # service-hour total then reconciles with the input demand curve.
+    lost_rows = []
+    lost_legs = allocation["lost_legs"]
+    if lost_legs and lost:
+        lost_shares = [leg["share"] for leg in lost_legs]
+        owed = [0.] * len(lost_legs)
+        for (service_hour, trips), served in zip(hourly.items(), hourly_scheduled):
+            for leg, count in zip(lost_legs, _carried_remainder(trips - served, lost_shares, owed)):
+                if count:
+                    lost_rows.append({"hour": service_hour % 24, "service_hour": service_hour,
+                                      "from": leg["from"], "to": leg["to"], "passengers": count})
+    return {"rows": rows, "lost_rows": lost_rows, "summary": {
         "operating_window_demand_passengers": window_total,
         "direct_connected_demand_passengers": direct,
         "disconnected_od_demand_passengers": redistributed + lost,
@@ -296,6 +314,52 @@ def _carried_remainder(total, shares, owed, turn=None):
     for index, count in enumerate(counts):
         owed[index] -= count
     return counts
+
+
+def cabin_groups(rows, size):
+    """Keep both marginals exactly, grouping same-direction requests into cabins."""
+    if size <= 1 or not rows:
+        return rows
+    by_hour, by_route = Counter(), Counter()
+    for r in rows:
+        by_hour[r["service_hour"]] += r["passengers"]
+        by_route[r["from"], r["to"]] += r["passengers"]
+    total = sum(by_hour.values())
+    allocated = Counter()
+    grouped = []
+    cumulative = 0
+    for hour, count in sorted(by_hour.items()):
+        cumulative += count
+        # Integral deficits retain fractional shares even for tiny OD pairs.
+        owed = {leg: cumulative * n - allocated[leg] * total for leg, n in by_route.items() if allocated[leg] < n}
+        batch = {}
+        left = count
+        for leg in sorted(owed, key=lambda leg: (-owed[leg], leg)):
+            due = max(0, owed[leg] // (total * size)) * size
+            seats = min(left, due)
+            if seats:
+                batch[leg] = seats
+                left -= seats
+
+        # Alongside the unmet share, favor a return load. A full deck often
+        # needs that exchange before an incoming aircraft can get a stand.
+        def priority(leg):
+            rev = leg[::-1]
+            bonus = max(0, owed.get(rev, 0) - batch.get(rev, 0) * total)
+            return (-owed[leg] + batch.get(leg, 0) * total - bonus, tuple(sorted(leg)), leg)
+        for leg in sorted(owed, key=priority):
+            if not left:
+                break
+            extra = min(left, size, by_route[leg] - allocated[leg] - batch.get(leg, 0))
+            if extra > 0:
+                batch[leg] = batch.get(leg, 0) + extra
+                left -= extra
+        assert left == 0
+        for (a, b), amount in sorted(batch.items()):
+            grouped.append({"hour": hour % 24, "service_hour": hour, "from": a, "to": b, "passengers": amount})
+            allocated[a, b] += amount
+    assert allocated == by_route
+    return grouped
 
 
 def describe():

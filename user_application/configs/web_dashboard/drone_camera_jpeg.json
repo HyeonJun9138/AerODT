@@ -1,0 +1,18 @@
+{
+  "package": "libjpeg-turbo-8bit",
+  "version": "1.2.8",
+  "archive": "https://registry.npmjs.org/@cornerstonejs/codec-libjpeg-turbo-8bit/-/codec-libjpeg-turbo-8bit-1.2.8.tgz",
+  "archive_sha256": "fd9ff70c1199c88cd196fdf975353d0146aa7b25d27b2ed63bfce831b6a1592a",
+  "upstream_files": {
+    "licenses/OHIF.txt": "https://raw.githubusercontent.com/cornerstonejs/codecs/841110c6b1ac9ac64aaf3be4f1d344ee2433160b/LICENSE",
+    "licenses/libjpeg-turbo.txt": "https://raw.githubusercontent.com/cornerstonejs/libjpeg-turbo/c85e6b905bf237038faa936dab160ebfc5da0344/LICENSE.md",
+    "licenses/README.ijg": "https://raw.githubusercontent.com/cornerstonejs/libjpeg-turbo/c85e6b905bf237038faa936dab160ebfc5da0344/README.ijg"
+  },
+  "files": {
+    "dist/libjpegturbowasm.js": "bc3d77054bd237abed7ed682122f5ff26efb552fc02f383cbfee004b81705b0f",
+    "dist/libjpegturbowasm.wasm": "101ba61e91478330474d4a36b0c6b0b888b49feec689651283f17986187a2edc",
+    "licenses/OHIF.txt": "456823558d5aee9aaed81428f9eb90d97c85ba0f770975b7ccff9ce12ef61438",
+    "licenses/libjpeg-turbo.txt": "ba6bceebcba0fdd35488477c2cca8c4632ce82c74dbfbc87d886ce6fc4433579",
+    "licenses/README.ijg": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6"
+  }
+}

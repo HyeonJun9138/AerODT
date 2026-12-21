@@ -58,18 +58,18 @@
     "browser_sha256": "5709e70ca87e41798c9b4e3ef7e23ccd1f3e6bf06a1636ede1a9fb8bc0500d99"
   },
   "thumbnail": {
-    "path": "thumbnail_flight_4e2ffe70f369.jpg",
-    "bytes": 38009,
-    "sha256": "4e2ffe70f3696d179346db87e128a9e0f9cb7c07e685efaa43e892200ca41674",
-    "source_model_sha256": "753ce6964282886df9a9c55ffff5b64f65b10c545b8f9f69becd95dedba75989",
+    "path": "thumbnail_flight_d276306047d8.jpg",
+    "bytes": 50435,
+    "sha256": "d276306047d87d8a70f583101c52eacd2c8a2310859f96a25f60e5bfabe12265",
+    "source_model_sha256": "52fdce757b5a9ffa8259b2ba84ab50a173ce8de890efcd5d364966d5e49a3f32",
     "variant": "flight",
     "width": 960,
     "height": 640,
-    "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
+    "view": "cruise (nacelles as authored) front three-quarter, model-specific framing, grey studio background"
   },
   "flight_visual": {
-    "path": "cabin_section_fitted_model.glb",
-    "sha256": "dda54d228c1e9888914db30b4610ca19e20b45c8a077624b9898ceb25d92131e",
+    "path": "flight_amvlab_evtol_batched_model.glb",
+    "sha256": "52fdce757b5a9ffa8259b2ba84ab50a173ce8de890efcd5d364966d5e49a3f32",
     "source_sha256": "fb6e73357e2b5c68d49c42f2726f7a8b985b91e5fe1680cd438d2ccab77191ba",
     "rotors": {
       "axis": "y",
@@ -96,22 +96,22 @@
         },
         {
           "name": "EVTOL_rotor_5",
-          "turn": 1,
+          "turn": -1,
           "axis": "y"
         },
         {
           "name": "EVTOL_rotor_6",
-          "turn": -1,
-          "axis": "y"
-        },
-        {
-          "name": "EVTOL_rotor_7",
           "turn": 1,
           "axis": "y"
         },
         {
-          "name": "EVTOL_rotor_8",
+          "name": "EVTOL_rotor_7",
           "turn": -1,
+          "axis": "y"
+        },
+        {
+          "name": "EVTOL_rotor_8",
+          "turn": 1,
           "axis": "y"
         }
       ],
@@ -168,7 +168,298 @@
             "sign": -1,
             "offset_deg": 90
           }
-        ]
+        ],
+        "links": [
+          {
+            "id": "1",
+            "side": "1",
+            "style": "ema",
+            "fixed": [
+              -0.632118,
+              1.203676,
+              -1.290785
+            ],
+            "moving_at_cruise": [
+              -0.851159,
+              1.244394,
+              -1.290785
+            ],
+            "pivot": [
+              -0.915956,
+              1.199023,
+              -1.203307
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_1_ema_body",
+            "piston_node": "AMV_tilt_1_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          },
+          {
+            "id": "2",
+            "side": "2",
+            "style": "ema",
+            "fixed": [
+              -0.632117,
+              1.314544,
+              -3.038613
+            ],
+            "moving_at_cruise": [
+              -0.851158,
+              1.355262,
+              -3.038613
+            ],
+            "pivot": [
+              -0.915955,
+              1.309891,
+              -2.951135
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_2_ema_body",
+            "piston_node": "AMV_tilt_2_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          },
+          {
+            "id": "3",
+            "side": "3",
+            "style": "ema",
+            "fixed": [
+              1.491462,
+              1.305237,
+              -3.038613
+            ],
+            "moving_at_cruise": [
+              1.710503,
+              1.264519,
+              -3.038613
+            ],
+            "pivot": [
+              1.7753,
+              1.30989,
+              -2.951135
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_3_ema_body",
+            "piston_node": "AMV_tilt_3_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          },
+          {
+            "id": "4",
+            "side": "4",
+            "style": "ema",
+            "fixed": [
+              1.491462,
+              1.194369,
+              -1.290785
+            ],
+            "moving_at_cruise": [
+              1.710503,
+              1.153651,
+              -1.290785
+            ],
+            "pivot": [
+              1.7753,
+              1.199022,
+              -1.203307
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_4_ema_body",
+            "piston_node": "AMV_tilt_4_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          },
+          {
+            "id": "5",
+            "side": "5",
+            "style": "ema",
+            "fixed": [
+              -0.632118,
+              1.203676,
+              1.290785
+            ],
+            "moving_at_cruise": [
+              -0.851159,
+              1.244394,
+              1.290785
+            ],
+            "pivot": [
+              -0.915956,
+              1.199023,
+              1.203307
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_5_ema_body",
+            "piston_node": "AMV_tilt_5_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          },
+          {
+            "id": "6",
+            "side": "6",
+            "style": "ema",
+            "fixed": [
+              -0.632117,
+              1.314544,
+              3.038613
+            ],
+            "moving_at_cruise": [
+              -0.851158,
+              1.355262,
+              3.038613
+            ],
+            "pivot": [
+              -0.915955,
+              1.309891,
+              2.951135
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_6_ema_body",
+            "piston_node": "AMV_tilt_6_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          },
+          {
+            "id": "7",
+            "side": "7",
+            "style": "ema",
+            "fixed": [
+              1.491462,
+              1.305237,
+              3.038613
+            ],
+            "moving_at_cruise": [
+              1.710503,
+              1.264519,
+              3.038613
+            ],
+            "pivot": [
+              1.7753,
+              1.30989,
+              2.951135
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_7_ema_body",
+            "piston_node": "AMV_tilt_7_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          },
+          {
+            "id": "8",
+            "side": "8",
+            "style": "ema",
+            "fixed": [
+              1.491462,
+              1.194369,
+              1.290785
+            ],
+            "moving_at_cruise": [
+              1.710503,
+              1.153651,
+              1.290785
+            ],
+            "pivot": [
+              1.7753,
+              1.199022,
+              1.203307
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "AMV_tilt_8_ema_body",
+            "piston_node": "AMV_tilt_8_ema_rod",
+            "rod_length": 0.18054,
+            "tube": [
+              0.037225,
+              0.201479
+            ]
+          }
+        ],
+        "joint": {
+          "basis": "amvlab_tiltrotor_uam 3,200 kg, eight rotors D 3.115 m at up to 1,450 rpm, tilt 0-90 deg at 7 deg/s; pivot on the thrust line; drawn at the record size (15.8 m)",
+          "thrust_offset_m": 0.0,
+          "rotor_angular_momentum_Nms": 1443,
+          "hinge_moment": {
+            "hover": {
+              "parts_kNm": {
+                "thrust": 0.0,
+                "weight": 0.096,
+                "gyroscopic": 0.866,
+                "aerodynamic": 0.3
+              },
+              "limit_kNm": 1.261
+            },
+            "transition": {
+              "parts_kNm": {
+                "thrust": 0.0,
+                "weight": 0.379,
+                "gyroscopic": 0.649,
+                "aerodynamic": 0.5
+              },
+              "limit_kNm": 1.528
+            },
+            "cruise": {
+              "parts_kNm": {
+                "thrust": 0.0,
+                "weight": 0.535,
+                "gyroscopic": 0.433,
+                "aerodynamic": 0.2
+              },
+              "limit_kNm": 1.168
+            }
+          },
+          "design_limit_kNm": 1.6,
+          "design_ultimate_kNm": 2.4,
+          "actuator": {
+            "type": "ball-screw EMA, two motors on one screw, power-off brake",
+            "arms_m": {
+              "hover": 0.119,
+              "transition": 0.169,
+              "cruise": 0.121
+            },
+            "limit_force_kN": 10.6,
+            "ultimate_force_kN": 15.8,
+            "each_motor_holds_full_load": true,
+            "screw": "32 x 5 mm ball screw",
+            "stroke_m": 0.24,
+            "speed_mm_s_at_7_deg_s": 20.7,
+            "buckling_kN_at_full_extension": 102.0,
+            "buckling_margin": 5.44
+          },
+          "bearing": {
+            "type": "PTFE-lined spherical plain, bore 60 mm",
+            "limit_radial_kN": 12.2,
+            "static_rating_kN": 380.0
+          },
+          "spindle": {
+            "section": "Ti-6Al-4V tube OD 60 / ID 40 mm",
+            "ultimate_bending_MPa": 38,
+            "ultimate_torsion_MPa": 71,
+            "margin_bending": 22.42,
+            "margin_torsion": 6.8
+          },
+          "note": "Visual engineering estimate sized from the physics package; not a certified design."
+        }
       },
       "control_surfaces": {
         "source": "native_actuator_with_visual_yaw",
@@ -176,72 +467,432 @@
           {
             "name": "EVTOL_aileron_-1",
             "axis": [
-              0.9957494448791875,
-              0,
-              0.09210343654169448
+              0.997551,
+              -0.03332,
+              0.061499
             ],
             "mix": {
               "roll": -1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and V tail (build_amvlab_airframe.py): the surface is the aft 28 % (wing) or 34 % (tail) of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "EVTOL_ruddervator_-1",
             "axis": [
-              0.48746853424381503,
-              -0.09299630044375351,
-              0.8681740126414528
+              0.74359,
+              -0.240344,
+              0.623946
             ],
             "mix": {
               "pitch": -1,
               "yaw": 0.7
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and V tail (build_amvlab_airframe.py): the surface is the aft 28 % (wing) or 34 % (tail) of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "EVTOL_aileron_1",
             "axis": [
-              0.9957494465421322,
-              0,
-              -0.09210341856325059
+              0.997551,
+              0.03332,
+              -0.061499
             ],
             "mix": {
               "roll": 1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and V tail (build_amvlab_airframe.py): the surface is the aft 28 % (wing) or 34 % (tail) of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "EVTOL_ruddervator_1",
             "axis": [
-              0.487468439397462,
-              0.09299601759595477,
-              -0.8681740961942462
+              0.74359,
+              0.240344,
+              -0.623946
             ],
             "mix": {
               "pitch": -1,
               "yaw": -0.7
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and V tail (build_amvlab_airframe.py): the surface is the aft 28 % (wing) or 34 % (tail) of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           }
         ],
-        "telemetry": "control_surface_deg: left/right aileron and elevator runtime angles; yaw is visual demand, not a measured rudder actuator. Older samples use attitude proxy.",
+        "telemetry": "control_surface_deg: left/right aileron and elevator runtime angles; yaw is the measured Rudder_actuator angle (V tail fin, 2026-12-17; surface_telemetry.hpp). Samples from older binaries carry the visual yaw demand or an attitude proxy.",
         "coordinate_note": "20260917 audited in exported airframe +X forward/+Y up/+Z right; AMV native span is mirrored, so roll and yaw mixing signs are reversed relative to source side names."
       }
     },
-    "note": "Eight original propellers split from welded mesh; authored cruise -> +90 X for VTOL. AirTaxi-matched display extent; synthetic visual hinges only. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
+    "note": "Exterior designed again on the flight model's skeleton (build_amvlab_airframe.py, amvlab_airframe_geometry.py, amvlab_tilt_joint.py): eight tilting nacelles at the rotor stations of amvlab_tiltrotor_uam/0.1.0 on four booms slung under a tapered high wing, front pullers swinging up and rear pushers swinging down (the Supernal S-A2 layout); each nacelle on a boom-end fork with a hollow spindle, crank horn and ball-screw actuator; V tail with ruddervators at the flight model's tail station; superellipse fuselage round the fitted cabin with a wrap-round windscreen, cabin windows and plug doors; faired tricycle gear; five-blade propellers turning as the flight model turns them; pearl white over deep blue metallic with a silver line. The cabin, cockpit and occupants are the cabin rig's (flight_amvlab_evtol_cabin_model.glb). Nacelles authored in cruise; the display tilts them. A display model, not manufacturer geometry.",
     "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
-    "validation": "gltf-passed",
+    "validation": "pending",
     "display_extent_m": 15.8,
-    "bytes": 3014060,
+    "bytes": 20210128,
     "measured_extent_m": 7.351877724,
-    "seats": 8,
-    "size_basis": "8인승 운항용 대표 크기: 길이 11.42 m, 높이 4.373 m, 스팬 15.8 m. GLB 실측 최대 변 7.351877724 m에 균일 배율 2.149111 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 제원이나 실기체 좌석 배치를 뜻하지 않는다. 탑승객 키 1.65~1.85 m를 기준으로 비교; 카메라 거리에 따라 기체를 확대하지 않는다.",
-    "control_surface_geometry": "20260917 recut: fixed supports, narrow hinge rails, swept/dihedral axes; existing cabin retained",
-    "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only"
+    "seats": 6,
+    "size_basis": "6인승(조종사 1 + 승객 6) 표시 크기: 기체 길이 11.0 m, 날개 폭 15.0 m(날개 면적 35 m², 비행 모델과 같음), 프로펠러 지름 3.12 m, 프로펠러 끝까지 전체 폭 15.80 m. 로터 위치는 비행 모델 amvlab_tiltrotor_uam의 힌지 위치 그대로(앞뒤 ±2.89 m, 좌우 ±2.59, ±6.34 m). GLB 장면 최대 폭 7.351877724 단위를 15.8 m로 그린다(단위당 2.149111 m). 제조사 확인 형상이 아닌 표시용이다.",
+    "control_surface_geometry": "20261216 lofted with the wing and V tail; hinge lines and axes from the loft",
+    "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only",
+    "cabin_people": {
+      "version": "cabin_people_20261123",
+      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "seat_m": 0.356,
+      "reach_m": 0.42,
+      "passengers": {
+        "Cabin_occupant_01": {
+          "figure": "aerodt_person_01",
+          "triangles": 15810
+        },
+        "Cabin_occupant_02": {
+          "figure": "aerodt_person_04",
+          "triangles": 15862
+        },
+        "Cabin_occupant_03": {
+          "figure": "aerodt_person_05",
+          "triangles": 15674
+        },
+        "Cabin_occupant_04": {
+          "figure": "aerodt_person_06",
+          "triangles": 15750
+        },
+        "Cabin_occupant_05": {
+          "figure": "aerodt_person_03",
+          "triangles": 16114
+        },
+        "Cabin_occupant_06": {
+          "figure": "aerodt_person_08",
+          "triangles": 15810
+        }
+      },
+      "pilot": {
+        "node": "Cabin_occupant_pilot",
+        "figure": "aerodt_pilot_01",
+        "triangles": 16122
+      },
+      "seat_top_units": 0.1659,
+      "seat_rule": "kp2a_cushion",
+      "source": "flight_amvlab_evtol_cabin_model.glb",
+      "source_sha256": "04d286cef3a30df1830a19488ce46804c6f51824a135c8b1d62ba4e7a0b38da9"
+    },
+    "realistic_cabin": {
+      "version": "realistic_cabins_20261123",
+      "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+      "source": "detailed_cabin_model.glb",
+      "source_sha256": "43ae0b24a9f0a737dead8bf3c785009461b40140bd089c52f9a810690aad52e4",
+      "scale_of_kp2a": 0.5938,
+      "seats": [
+        "Cabin_pilot",
+        "Cabin_passenger_01",
+        "Cabin_passenger_02",
+        "Cabin_passenger_03",
+        "Cabin_passenger_04",
+        "Cabin_passenger_05",
+        "Cabin_passenger_06",
+        "Cabin_passenger_07",
+        "Cabin_passenger_08"
+      ],
+      "seat_top_units": 0.1178,
+      "seats_lifted_onto_hull": {
+        "Cabin_passenger_05": 0.0114,
+        "Cabin_passenger_06": 0.0114,
+        "Cabin_passenger_07": 0.0684,
+        "Cabin_passenger_08": 0.0684
+      },
+      "kit_triangles_trimmed": {
+        "detailed_cabin_20260923": 12
+      },
+      "note": "KP-2A contoured seats and the KP-2A cockpit module transplanted into the shared cabin kit of this airframe; exterior, glazing, rig and the kit floor and lining unchanged. Illustrative, not a certified interior."
+    },
+    "exterior_refine": {
+      "version": "amvlab_exterior_20261124",
+      "tool": "project_support/tools/visual_assets/refine_amvlab_exterior.py",
+      "rotors": {
+        "EVTOL_rotor_1": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": -5.55,
+          "turn": 1,
+          "radial_fit": 0.9878,
+          "triangles": [
+            160,
+            3008
+          ]
+        },
+        "EVTOL_rotor_2": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": -5.55,
+          "turn": -1,
+          "radial_fit": 0.9975,
+          "triangles": [
+            160,
+            3008
+          ]
+        },
+        "EVTOL_rotor_3": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": -5.55,
+          "turn": 1,
+          "radial_fit": 0.9878,
+          "triangles": [
+            160,
+            3008
+          ]
+        },
+        "EVTOL_rotor_4": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": -5.55,
+          "turn": -1,
+          "radial_fit": 0.9975,
+          "triangles": [
+            160,
+            3008
+          ]
+        },
+        "EVTOL_rotor_5": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": 5.55,
+          "turn": 1,
+          "radial_fit": 0.9975,
+          "triangles": [
+            160,
+            3008
+          ]
+        },
+        "EVTOL_rotor_6": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": 5.55,
+          "turn": -1,
+          "radial_fit": 0.9878,
+          "triangles": [
+            160,
+            3008
+          ]
+        },
+        "EVTOL_rotor_7": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": 5.55,
+          "turn": 1,
+          "radial_fit": 0.9975,
+          "triangles": [
+            160,
+            3008
+          ]
+        },
+        "EVTOL_rotor_8": {
+          "radius_units": 1.6388,
+          "blades": 4,
+          "phase_deg": 5.55,
+          "turn": -1,
+          "radial_fit": 0.9878,
+          "triangles": [
+            160,
+            3008
+          ]
+        }
+      },
+      "spinners": {
+        "EVTOL_motor_1": {
+          "triangles": [
+            54,
+            768
+          ]
+        },
+        "EVTOL_motor_2": {
+          "triangles": [
+            54,
+            768
+          ]
+        },
+        "EVTOL_motor_3": {
+          "triangles": [
+            54,
+            768
+          ]
+        },
+        "EVTOL_motor_5": {
+          "triangles": [
+            54,
+            768
+          ]
+        },
+        "EVTOL_motor_6": {
+          "triangles": [
+            54,
+            768
+          ]
+        },
+        "EVTOL_motor_7": {
+          "triangles": [
+            54,
+            768
+          ]
+        },
+        "EVTOL_spinner_4": {
+          "triangles": [
+            0,
+            768
+          ],
+          "replaces": "cone welded in the eVTOL mesh, which did not tilt"
+        },
+        "EVTOL_spinner_8": {
+          "triangles": [
+            0,
+            768
+          ],
+          "replaces": "cone welded in the eVTOL mesh, which did not tilt"
+        }
+      },
+      "welded_cone_triangles_removed": 36,
+      "glazing": {
+        "material": "AeroDT_Cabin_Glazing",
+        "base_color": [
+          0.051,
+          0.111,
+          0.168,
+          0.36
+        ],
+        "clearcoat": [
+          0.48,
+          0.14
+        ],
+        "was": "clear_uam_glazing.py alpha 0.12"
+      },
+      "paint": {
+        "material": "evtol_mat",
+        "roughness": [
+          0.55,
+          0.36
+        ],
+        "specular": [
+          0.25,
+          0.5
+        ],
+        "clearcoat": [
+          0.55,
+          0.18
+        ]
+      },
+      "blade_materials": {
+        "EVTOL_blade_composite": "satin graphite composite",
+        "EVTOL_blade_tip": "white tips"
+      },
+      "source": "flight_amvlab_evtol_cabin_model.glb",
+      "source_sha256": "2e15841580cf9cf82635b74e44ee53c039c0c2c98c19b1b9f0bf4d744b488bae"
+    },
+    "cabin_refit": {
+      "version": "fleet_cabins_20261214",
+      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "nodes_added": [],
+      "source": "flight_amvlab_evtol_cabin_model.glb",
+      "source_sha256": "04d286cef3a30df1830a19488ce46804c6f51824a135c8b1d62ba4e7a0b38da9",
+      "passengers": 6,
+      "seats_taken_out": [
+        "Cabin_occupant_07",
+        "Cabin_occupant_08",
+        "Cabin_passenger_07",
+        "Cabin_passenger_08"
+      ],
+      "before": {
+        "display_extent_m": 15.8,
+        "measured_extent_m": 7.351877724,
+        "seats": 8,
+        "figure_scale": 0.649
+      },
+      "seat_unit_m": 0.575,
+      "seat_unit": 0.26755,
+      "across": 0.85,
+      "floor": 0.35,
+      "floor_span": [
+        0.19,
+        2.15
+      ],
+      "pilot": 1.69,
+      "rows": [
+        1.31,
+        0.935,
+        0.56
+      ],
+      "pair_z": 0.13,
+      "kit_triangles_taken_out": {},
+      "kit_pieces_raised": {
+        "detailed_cabin_20260923": 6
+      },
+      "clearance_to_skin_m": {
+        "Cabin_pilot": 0.25,
+        "Cabin_passenger_01": 0.1193,
+        "Cabin_passenger_02": 0.1193,
+        "Cabin_passenger_03": 0.0452,
+        "Cabin_passenger_04": 0.0452,
+        "Cabin_passenger_05": 0.0175,
+        "Cabin_passenger_06": 0.0175,
+        "Cabin_occupant_01": 0.1291,
+        "Cabin_occupant_02": 0.1427,
+        "Cabin_occupant_03": 0.1219,
+        "Cabin_occupant_04": 0.1258,
+        "Cabin_occupant_05": 0.0749,
+        "Cabin_occupant_06": 0.0918,
+        "Cabin_occupant_pilot": 0.2399
+      },
+      "cockpit": {
+        "scale": [
+          0.80172,
+          0.80172,
+          0.69728
+        ],
+        "scale_by_eye": 0.93361,
+        "outside_share": 0.001740341106856944
+      },
+      "skin": "the flight model's own skin and glazing",
+      "written": {
+        "path": "flight_amvlab_evtol_cabin_model.glb",
+        "sha256": "ba09c09d39d30f1525e38c723c67c2e24f9e271606f608b7208c2a68f1976747",
+        "bytes": 12294532
+      }
+    },
+    "distant_path": "flight_amvlab_evtol_exterior_lod_model.glb",
+    "distant_sha256": "a24723d7de31b4275a1f27a7b61f87c1cdff47d97e97c73858bce5880ba47a7e",
+    "distant_bytes": 1599316,
+    "distant_articulated": true,
+    "airframe": {
+      "version": "amvlab_airframe_20261216",
+      "tool": "project_support/tools/visual_assets/build_amvlab_airframe.py",
+      "source": "flight_amvlab_evtol_cabin_model.glb",
+      "source_sha256": "ba09c09d39d30f1525e38c723c67c2e24f9e271606f608b7208c2a68f1976747",
+      "exterior_triangles": 239345,
+      "old_exterior_primitives_removed": 102,
+      "old_exterior_nodes_removed": 17,
+      "interior_vertices_drawn_inside_the_skin": {
+        "detailed_cabin_20260923_lining_0": 12
+      },
+      "model": "flight_amvlab_evtol_airframe_model.glb",
+      "model_sha256": "7e7bb65388f0cc7cf07fc72637ac96908f45bd646e32c64b5f347cd3e9df4a19",
+      "batched": {
+        "active_before": 185,
+        "active_after": 185,
+        "groups": 1
+      },
+      "far": {
+        "detail": 0.42,
+        "triangles": 46244
+      },
+      "layout": {
+        "rotor_stations": "amvlab_tiltrotor_uam hinge stations, unchanged",
+        "propeller_diameter_m": 3.115,
+        "blades": 5,
+        "wing_span_m": 15.0,
+        "wing_area_m2": 35.0,
+        "front": "pullers, swing up",
+        "rear": "pushers, swing down",
+        "reference": "Supernal S-A2 (eight all-tilting rotors forward and aft of the wing on four pylons, V tail)"
+      },
+      "glazing": "see-through (alpha 0.78) on the flown model, opaque on the far one"
+    }
   },
   "cockpit": {
     "schema_version": 1,
@@ -250,81 +901,91 @@
         "id": "seat_01",
         "label": "승객석 1",
         "eye": [
-          1.3914,
-          0.6173,
-          -0.1431
+          1.2893,
+          0.8977,
+          -0.13
         ],
-        "occupant_node": "Cabin_occupant_01"
+        "occupant_node": "Cabin_occupant_01",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       },
       {
         "id": "seat_02",
         "label": "승객석 2",
         "eye": [
-          1.3914,
-          0.6173,
-          0.1431
+          1.2924,
+          0.8481,
+          0.13
         ],
-        "occupant_node": "Cabin_occupant_02"
+        "occupant_node": "Cabin_occupant_02",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       },
       {
         "id": "seat_03",
         "label": "승객석 3",
         "eye": [
-          1.0314,
-          0.6173,
-          -0.1431
+          0.9162,
+          0.8822,
+          -0.13
         ],
-        "occupant_node": "Cabin_occupant_03"
+        "occupant_node": "Cabin_occupant_03",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       },
       {
         "id": "seat_04",
         "label": "승객석 4",
         "eye": [
-          1.0314,
-          0.6173,
-          0.1431
+          0.915,
+          0.8662,
+          0.13
         ],
-        "occupant_node": "Cabin_occupant_04"
+        "occupant_node": "Cabin_occupant_04",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       },
       {
         "id": "seat_05",
         "label": "승객석 5",
         "eye": [
-          0.6714,
-          0.6173,
-          -0.1431
+          0.5404,
+          0.9101,
+          -0.13
         ],
-        "occupant_node": "Cabin_occupant_05"
+        "occupant_node": "Cabin_occupant_05",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       },
       {
         "id": "seat_06",
         "label": "승객석 6",
         "eye": [
-          0.6714,
-          0.6173,
-          0.1431
+          0.5445,
+          0.8505,
+          0.13
         ],
-        "occupant_node": "Cabin_occupant_06"
-      },
-      {
-        "id": "seat_07",
-        "label": "승객석 7",
-        "eye": [
-          0.3114,
-          0.6173,
-          -0.1431
-        ],
-        "occupant_node": "Cabin_occupant_07"
-      },
-      {
-        "id": "seat_08",
-        "label": "승객석 8",
-        "eye": [
-          0.3114,
-          0.6173,
-          0.1431
-        ],
-        "occupant_node": "Cabin_occupant_08"
+        "occupant_node": "Cabin_occupant_06",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       }
     ],
     "occupant_nodes": [
@@ -333,15 +994,13 @@
       "Cabin_occupant_03",
       "Cabin_occupant_04",
       "Cabin_occupant_05",
-      "Cabin_occupant_06",
-      "Cabin_occupant_07",
-      "Cabin_occupant_08"
+      "Cabin_occupant_06"
     ],
     "occupant_default_scale": 0.0001,
     "eye": [
-      1.79,
-      0.77,
-      0
+      1.6683,
+      0.9008,
+      0.0
     ],
     "forward": [
       1,
@@ -353,37 +1012,163 @@
       1,
       0
     ],
-    "passenger_seats": 8,
+    "passenger_seats": 6,
     "screens": [
       {
         "id": "pfd",
         "center": [
-          2.08515,
-          0.6465,
-          -0.11925000000000001
+          2.06914,
+          0.62819,
+          -0.14433
         ],
-        "width": 0.10600000000000001,
-        "height": 0.0855,
+        "width": 0.1283,
+        "height": 0.11545,
         "right": [
-          0,
-          0,
-          1
+          0.0,
+          0.0,
+          1.0
         ],
         "up": [
-          0,
-          1,
-          0
+          0.20791,
+          0.97815,
+          0.0
         ]
       },
       {
         "id": "nav",
         "center": [
-          2.08515,
-          0.6465,
-          0
+          2.06914,
+          0.62819,
+          0.0
         ],
-        "width": 0.10600000000000001,
-        "height": 0.0855,
+        "width": 0.1283,
+        "height": 0.11545,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      },
+      {
+        "id": "system",
+        "center": [
+          2.06914,
+          0.62819,
+          0.14433
+        ],
+        "width": 0.1283,
+        "height": 0.11545,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      }
+    ],
+    "interior": "Pilot and six passengers in three forward-facing rows of two, full-size people, fitted to the AMVLab eVTOL shell. Illustrative, not a certified interior.",
+    "coordinate_frame": "flight_glb_scene_before_display_scale",
+    "seat_nodes": [
+      "Cabin_passenger_01",
+      "Cabin_passenger_02",
+      "Cabin_passenger_03",
+      "Cabin_passenger_04",
+      "Cabin_passenger_05",
+      "Cabin_passenger_06"
+    ],
+    "interior_refinement": "detailed_cabin_20260923; PBR upholstery, instrument bezels and batched trim; display-only, not certified",
+    "ground_door": {
+      "boarding_access": "exterior_only",
+      "nodes": {
+        "right": "Ground_door_left",
+        "left": "Ground_door_right"
+      },
+      "nodes_note": "The glTF node names are inverted against the airframe: every node the original author named L sits at negative z and every R at positive z (the position lights settle it), while build_ground_doors.py named the negative-z hatch \"right\". These keys are the side of the aircraft, so they are mapped across the names rather than to them. Rebuilding with the corrected tool names the nodes properly and this mapping becomes name-for-name.",
+      "forward_m": 1.43990425268395,
+      "right_m": 0.8629322315971429,
+      "height_m": 0.6662243557194396,
+      "open_deg": 78,
+      "purpose": "illustrative side hatch; not certified geometry",
+      "ground_footprint": {
+        "version": "aircraft_ground_footprint_20261123",
+        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "band_m": [
+          0.05,
+          2.0
+        ],
+        "frame": "[forward, right] in drawn metres from the model origin",
+        "source_sha256": "52fdce757b5a9ffa8259b2ba84ab50a173ce8de890efcd5d364966d5e49a3f32",
+        "pieces": [
+          [
+            [
+              -4.235,
+              -0.193
+            ],
+            [
+              -0.173,
+              -1.578
+            ],
+            [
+              0.535,
+              -1.587
+            ],
+            [
+              4.636,
+              -0.912
+            ],
+            [
+              5.589,
+              -0.551
+            ],
+            [
+              5.739,
+              -0.347
+            ],
+            [
+              5.739,
+              0.365
+            ],
+            [
+              5.188,
+              0.773
+            ],
+            [
+              4.787,
+              0.877
+            ],
+            [
+              0.484,
+              1.604
+            ],
+            [
+              -0.174,
+              1.596
+            ],
+            [
+              -4.185,
+              0.211
+            ]
+          ]
+        ]
+      }
+    },
+    "pilot_node": "Cabin_occupant_pilot",
+    "controls": {
+      "stick": {
+        "anchor": [
+          1.75245,
+          0.56085,
+          0.24754
+        ],
         "right": [
           0,
           0,
@@ -395,15 +1180,12 @@
           0
         ]
       },
-      {
-        "id": "system",
-        "center": [
-          2.08515,
-          0.6465,
-          0.11925000000000001
+      "throttle": {
+        "anchor": [
+          1.75245,
+          0.56245,
+          -0.24754
         ],
-        "width": 0.10600000000000001,
-        "height": 0.0855,
         "right": [
           0,
           0,
@@ -415,31 +1197,149 @@
           0
         ]
       }
-    ],
-    "interior": "flight_model.glb: AeroDT_Cabin; illustrative geometry fitted to glazing envelope, not certified dimensions",
-    "coordinate_frame": "flight_glb_scene_before_display_scale",
-    "seat_nodes": [
-      "Cabin_passenger_01",
-      "Cabin_passenger_02",
-      "Cabin_passenger_03",
-      "Cabin_passenger_04",
-      "Cabin_passenger_05",
-      "Cabin_passenger_06",
-      "Cabin_passenger_07",
-      "Cabin_passenger_08"
-    ],
-    "interior_refinement": "premium_cabin_20260917; contoured seats, matte trim, shallow bins, emissive light strips; display-only",
-    "ground_door": {
-      "nodes": {
-        "right": "Ground_door_left",
-        "left": "Ground_door_right"
+    },
+    "cockpit_module": {
+      "version": "kp2a_cockpit_20261121",
+      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "scale_m_per_unit": 1.79546,
+      "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
+      "transplant": {
+        "version": "realistic_cabins_20261123",
+        "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+        "scale": [
+          0.80172,
+          0.80172,
+          0.69728
+        ],
+        "translation": [
+          0.22518,
+          -0.09095,
+          0.0
+        ],
+        "room_across_units": 0.3032,
+        "scale_by_eye": 0.93361,
+        "outside_share": 0.00174,
+        "fit_tried": [
+          [
+            0.9336,
+            0.3832
+          ],
+          [
+            0.9056,
+            0.1518
+          ],
+          [
+            0.8784,
+            0.0254
+          ],
+          [
+            0.8521,
+            0.0042
+          ],
+          [
+            0.8265,
+            0.0028
+          ],
+          [
+            0.8017,
+            0.0017
+          ]
+        ],
+        "from_eye": [
+          1.6683,
+          0.9008,
+          0.0
+        ],
+        "old_dash_box": [
+          [
+            1.956,
+            0.3285,
+            -0.2185
+          ],
+          [
+            2.1935,
+            0.7655,
+            0.2185
+          ]
+        ],
+        "kit_screens": [
+          {
+            "id": "pfd",
+            "center": [
+              2.08515,
+              0.6465,
+              -0.11925000000000001
+            ],
+            "width": 0.10600000000000001,
+            "height": 0.0855,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          },
+          {
+            "id": "nav",
+            "center": [
+              2.08515,
+              0.6465,
+              0
+            ],
+            "width": 0.10600000000000001,
+            "height": 0.0855,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          },
+          {
+            "id": "system",
+            "center": [
+              2.08515,
+              0.6465,
+              0.11925000000000001
+            ],
+            "width": 0.10600000000000001,
+            "height": 0.0855,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          }
+        ],
+        "placed_again": {
+          "version": "fleet_cabins_20261214",
+          "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+          "skin": "MeshSkin"
+        }
       },
-      "nodes_note": "The glTF node names are inverted against the airframe: every node the original author named L sits at negative z and every R at positive z (the position lights settle it), while build_ground_doors.py named the negative-z hatch \"right\". These keys are the side of the aircraft, so they are mapped across the names rather than to them. Rebuilding with the corrected tool names the nodes properly and this mapping becomes name-for-name.",
-      "forward_m": 1.43990425268395,
-      "right_m": 0.8629322315971429,
-      "height_m": 0.6662243557194396,
-      "open_deg": 78,
-      "purpose": "illustrative side hatch; not certified geometry"
+      "cockpit_sha256": "fc5ffd3df1cfeee63f7dbc1debbcefa1b48712af7951c3d8442c8823b937b623",
+      "removed_meshes_of": [
+        "Cabin_screen_pfd",
+        "Cabin_screen_nav",
+        "Cabin_screen_system",
+        "Cabin_sidestic_base",
+        "Cabin_sidestick"
+      ],
+      "old_panel_triangles": 9662,
+      "overhead_left_out_triangles": 6566
     }
   }
 }

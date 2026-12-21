@@ -19,6 +19,6 @@ export function observedCockpit(entity={},sample={},detail=null){
   telemetry:{battery_pct:finite(entity.battery_pct)?entity.battery_pct:state.battery_pct,passengers},
   ground:{phase,readOnly:true,available:false,passengers_remaining:passengers,
    door_state:state.door_state??'미수신',charger_state:airborne?'NOT IN USE':({connecting:'CONNECTING',charging:'CONNECTED',complete:'COMPLETE',idle:'STANDBY',disconnected:'DISCONNECTED'})[charge]??'미수신',
-   reason:'자동 운항 · 조작부는 자세/로터 연동 표시 · 실제 조종 입력 아님'},
+   reason:'자동 운항, 조작부는 자세/로터 연동 표시, 실제 조종 입력 아님'},
  };
 }

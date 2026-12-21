@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cockpit displays</title>
+<!-- The three cockpit screens (PFD, NAV, VISION) alone on a plain page with a made-up state, so
+     their look can be checked without a flight. cockpit_display_check.mjs serves and shoots this.
+     ?scene=cruise|hover|nodata&units=si -->
+<link rel="stylesheet" href="/user_application/web/cockpit_avionics.css">
+<style>html,body{margin:0;background:#15191d}#stage{position:relative;width:1908px;height:560px;margin:10px}</style>
+<div id="stage"></div>
+<script type="module">
+import {CockpitPanel} from '/user_application/web/domains/uam/cockpit/cockpit_panel.js';
+const query = new URLSearchParams(location.search);
+const scene = query.get('scene') || 'cruise';
+const panel = new CockpitPanel({document});
+document.getElementById('stage').append(panel.root);
+panel.open();
+if (query.get('units') && panel.setUnits) panel.setUnits(query.get('units'));
+panel.applyRangeKm(Number(query.get('range') || 5));
+
+// A point `along` metres ahead of the aircraft's heading and `cross` metres to its right.
+const origin = {latitude_deg: 37.5200, longitude_deg: 127.0000};
+function point(heading, along, cross, name, id = name) {
+  const h = heading * Math.PI / 180;
+  const east = along * Math.sin(h) + cross * Math.cos(h), north = along * Math.cos(h) - cross * Math.sin(h);
+  return {name, id, latitude_deg: origin.latitude_deg + north / 111320,
+    longitude_deg: origin.longitude_deg + east / (111320 * Math.cos(origin.latitude_deg * Math.PI / 180))};
+}
+const scenes = {
+  cruise: {heading: 52, pitch: 3, roll: -12, altitude: 457.2, speed: 55, vertical: 2.5, battery: 78, rpm: 1100, tilt: 4,
+    mode: 'CRUISE', phase: '순항', next: 'WP1', tracks: true},
+  hover: {heading: 214, pitch: 1.2, roll: 0.8, altitude: 38, speed: 3.2, vertical: 1.4, battery: 91, rpm: 1600, tilt: 90,
+    mode: 'HOVER', phase: '수직 상승', next: 'WP1', tracks: false},
+  climb: {heading: 340, pitch: 9, roll: 18, altitude: 214, speed: 31, vertical: 4.6, battery: 84, rpm: 1450, tilt: 48,
+    mode: 'TRANSITION', phase: '천이', next: 'WP1', tracks: true}
+};
+if (scene === 'nodata') {
+  panel.update({}, 0);
+} else {
+  const s = scenes[scene];
+  const east = s.speed * Math.sin(s.heading * Math.PI / 180), north = s.speed * Math.cos(s.heading * Math.PI / 180);
+  const lat = origin.latitude_deg * Math.PI / 180, lon = origin.longitude_deg * Math.PI / 180;
+  // ENU -> ECEF so the panel derives what it derives in flight.
+  const ecef = [-Math.sin(lon) * east - Math.sin(lat) * Math.cos(lon) * north + Math.cos(lat) * Math.cos(lon) * s.vertical,
+    Math.cos(lon) * east - Math.sin(lat) * Math.sin(lon) * north + Math.cos(lat) * Math.sin(lon) * s.vertical,
+    Math.cos(lat) * north + Math.sin(lat) * s.vertical];
+  const route = [point(s.heading, -1800, 0, 'VP001'), point(s.heading, 1200, -60, 'WP1'),
+    point(s.heading, 4200, 200, 'WP2'), point(s.heading, 7800, 0, 'VP002')];
+  const nearby = s.tracks ? [
+    {entity_id: 'scenario:KP2A-02', name: 'KP2A-02', heading_deg: (s.heading + 180) % 360, altitude_m: s.altitude + 150, ...pickPoint(point(s.heading, 2600, 1300, 'x'))},
+    {entity_id: 'scenario:JOBY-07', name: 'JOBY-07', heading_deg: (s.heading + 40) % 360, altitude_m: s.altitude - 60, ...pickPoint(point(s.heading, 900, -1900, 'x'))},
+    {entity_id: 'scenario:KP2A-05', name: 'KP2A-05', heading_deg: s.heading, stale: true, altitude_m: s.altitude, ...pickPoint(point(s.heading, 5200, -800, 'x'))}] : [];
+  function pickPoint(p) { return {latitude_deg: p.latitude_deg, longitude_deg: p.longitude_deg}; }
+  panel.update({
+    entity: {entity_id: 'scenario:KP2A-01', orientation_source: 'attitude', airborne: true, heading_deg: s.heading, pitch_deg: s.pitch, roll_deg: s.roll,
+      ...origin, altitude_m: s.altitude, altitude_reference: 'MSL', ground_speed_mps: s.speed, vertical_speed_mps: s.vertical,
+      velocity_ecef_mps: ecef},
+    telemetry: {battery_soc_pct: s.battery, rotor_rpm: s.rpm, tilt_deg: s.tilt, mode: s.mode, flight_phase: s.phase},
+    mission: {origin_name: '여의도', origin_id: 'VP001', destination_name: '잠실', destination_id: 'VP002', destination: 'VP002',
+      next_waypoint: s.next, route_points: route,
+      timing: {now_s: 54000 + 410, off_block_s: 54000, planned_takeoff_s: 54000 + 120, actual_takeoff_s: 54000 + 126, planned_landing_s: 54000 + 1080}},
+    nearby, stateTime: 54000 + 410
+  }, 0);
+}
+globalThis.panel = panel;
+document.documentElement.dataset.ready = 'true';
+</script>

@@ -18,6 +18,20 @@ test('prepares nearest bounded models during travel, then finishes as GPU and te
  for(const i of h.scene.destinationItems)i.modelTexturesReady=true;
  h.time(400);h.prep.update();assert.equal(h.events.at(-1).phase,'ready');assert.equal(h.scene.destinationItems.size,0);assert.equal(h.timers.size,0);
 });
+test('arrival needs the attached airframe, its parts, then two settled view samples',()=>{
+ const h=fixture(),a=h.item('A',0,{lod:'model',model:{ready:true},modelTexturesReady:true,modelAttached:true,modelPartsPending:true});
+ h.scene.items.set('A',a);
+ let waiting='facilities';h.prep.readView=()=>waiting;
+ const token=h.prep.start(a.position);h.prep.arrive(token);
+ assert.equal(h.events.at(-1).ready,0);
+ a.modelPartsPending=false;a.modelAttached=false;h.prep.update(true);assert.equal(h.events.at(-1).ready,0);
+ a.modelAttached=true;a.upgrade={};h.prep.update(true);assert.equal(h.events.at(-1).ready,0);
+ a.upgrade=null;h.prep.update(true);assert.equal(h.events.at(-1).phase,'facilities');
+ waiting=null;h.time(180);h.prep.update();assert.ok(h.prep.active);
+ waiting='terrain';h.time(350);h.prep.update();assert.equal(h.events.at(-1).phase,'terrain');
+ waiting=null;h.time(520);h.prep.update();assert.ok(h.prep.active);
+ h.time(700);h.prep.update();assert.equal(h.events.at(-1).phase,'ready');
+});
 test('last destination owns callbacks and maximum 5 second arrival wait',()=>{
  const h=fixture();h.scene.items.set('A',h.item('A',0));const a=h.prep.start({x:0,y:0,z:0});const b=h.prep.start({x:0,y:0,z:0});
  h.prep.arrive(a);assert.equal(h.events.at(-1).phase,'moving');h.prep.arrive(b);
@@ -33,6 +47,27 @@ test('empty, hidden, missing, removed and failed models never strand overlay',()
  assert.equal(h.events.at(-1).phase,'ready');assert.equal(h.loads.length,0);
  h.scene.items.set('near',h.item('near',0));const t=h.prep.start({x:0,y:0,z:0});h.prep.arrive(t);h.scene.items.delete('near');h.time(1600);h.prep.update();assert.equal(h.events.at(-1).phase,'ready');
 });
+test('a camera following one aircraft waits for that view without warming a second fleet',()=>{
+ const h=fixture(),a=h.item('A',0,{lod:'model',model:{ready:true},modelPartsPending:true});
+ h.scene.items.set('A',a);h.scene.items.set('B',h.item('B',20));
+ h.prep.readView=()=>null;
+ h.prep.watch(a);
+ assert.equal(h.events.at(-1).phase,'preparing');assert.equal(h.events.at(-1).total,1);
+ assert.equal(h.loads.length,0);
+ a.modelPartsPending=false;h.time(200);h.prep.update();h.time(400);h.prep.update();
+ assert.equal(h.events.at(-1).phase,'ready');
+ h.prep.watch(a);h.scene.items.delete('A');h.time(650);h.prep.update();
+ assert.equal(h.events.at(-1).phase,'cancelled');assert.equal(h.timers.size,0);
+});
+test('a monitor target releases its overlay as soon as its own model is ready',()=>{
+ const h=fixture(),a=h.item('A',0,{lod:'model',model:{ready:false}});
+ a.entity.monitor_replay=true;h.scene.items.set('A',a);h.prep.readView=()=> 'terrain';
+ h.prep.watch(a);
+ assert.equal(h.events.at(-1).phase,'preparing');
+ a.model.ready=true;h.time(200);h.prep.update();h.time(400);h.prep.update();
+ assert.equal(h.events.at(-1).phase,'ready');
+ assert.equal(h.timers.size,0);
+});
 test('manual cancellation releases priorities without destroying cached models',()=>{
  const h=fixture();const model={ready:true};h.scene.items.set('A',h.item('A',0,{model}));h.prep.start({x:0,y:0,z:0});h.prep.cancel();
  assert.equal(h.events.at(-1).phase,'cancelled');assert.equal(h.scene.items.get('A').model,model);assert.equal(h.timers.size,0);
@@ -46,6 +81,20 @@ test('vertiport flight prepares before animation, arrival checks readiness, old 
  options.complete();assert.deepEqual(calls.at(-1),['arrive',7]);host.destinationPreparation.active.token=8;options.cancel();assert.notEqual(calls.at(-1),'cancel');
 });
 
+test('vertiport framing leaves the requested map area visible beside an editor',()=>{
+ let sphere,prepared;
+ class Vector {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}static fromDegrees(x,y,z){return new Vector(x,y,z);}}
+ const host={C:{Cartesian3:Vector,Math:{toRadians:v=>v*Math.PI/180},
+  Transforms:{eastNorthUpToFixedFrame:point=>point},Matrix4:{multiplyByPoint:(origin,offset)=>new Vector(origin.x+offset.x,origin.y+offset.y,origin.z+offset.z)},
+  BoundingSphere:class{constructor(center){this.center=center;}},HeadingPitchRange:class{}},
+  motion:{cancel(){}},stopTracking(){},select(){},destinationPreparation:{start:point=>{prepared=point;}},
+  viewer:{camera:{frustum:{fovy:Math.PI/3,aspectRatio:16/9},flyToBoundingSphere:target=>{sphere=target;}}}};
+ LiveGlobe.prototype.flyToVertiport.call(host,{longitude:127,latitude:37},520,{screenX:.75});
+ assert.equal(prepared.x,127,'tile preparation stays on the actual facility');
+ assert.ok(sphere.center.x<127,'the camera aims left so the facility appears to the right of the editor');
+ assert.equal(sphere.center.y,37);
+});
+
 test('default browser timers are invoked without a class receiver',()=>{
  const oldSet=globalThis.setTimeout,oldClear=globalThis.clearTimeout;
  globalThis.setTimeout=function(){assert.ok(this===undefined||this===globalThis);return 1;};
@@ -55,6 +104,19 @@ test('default browser timers are invoked without a class receiver',()=>{
 });
 
 test('zoom buttons and slider cancel preparation even after camera flight has ended',()=>{
- const calls=[],host={destinationPreparation:{cancel:()=>calls.push('cancel')},viewer:{camera:{cancelFlight(){}}},motion:{moveTo(){}},range:()=>520};
- LiveGlobe.prototype.zoom.call(host,.5);LiveGlobe.prototype.setRange.call(host,800);assert.deepEqual(calls,['cancel','cancel']);
+ const calls=[],globe=Object.create(LiveGlobe.prototype);
+ Object.assign(globe,{C:{},destinationPreparation:{cancel:()=>calls.push('cancel')},
+   viewer:{camera:{cancelFlight(){}},scene:{}},motion:{moveTo(){}},range:()=>520});
+ globe.zoom(.5);globe.setRange(800);assert.deepEqual(calls,['cancel','cancel']);
+});
+
+test('covered deck entry goes straight to the destination without the moving camera budget or a flyover cue',()=>{
+  const calls=[];
+  const host={C:{Cartesian3:{fromDegrees:()=>({})},BoundingSphere:class{},HeadingPitchRange:class{},Math:{toRadians:v=>v}},
+    motion:{cancel(){}},stopTracking(){},select(){},entityScene:{modelsMoving:true},
+    destinationPreparation:{start:()=>7,arrive:t=>calls.push(t)},
+    viewer:{camera:{flyToBoundingSphere:(_b,options)=>{calls.push(options.duration);options.complete();}}}};
+  LiveGlobe.prototype.flyToVertiport.call(host,{longitude:127,latitude:37},520,{instant:true});
+  assert.equal(host.entityScene.modelsMoving,false);
+  assert.deepEqual(calls,[0,7]);
 });

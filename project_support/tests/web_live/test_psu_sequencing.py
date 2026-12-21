@@ -1,12 +1,268 @@
 """Who lands next, and what the wait cost.
 
-The rule is first come, first served on one pad at a time. These tests fix that
-two aircraft are never given the same pad at the same moment, that the wait is
-measured against when the aircraft would have arrived rather than against when
-it asked, and that a landing number is issued once and never reused.
+The PSU compares feasible arrival orders on each pad. The forecast measures
+added wait from the earliest unimpeded touchdown. The original request number
+and operational separation outlive a change to the pending order.
 """
 from digital_twin.simulation import psu_sequencing as psu
 from types import SimpleNamespace
+
+
+def energy_arrivals(policy, estimates):
+    service = psu.PsuSequencer(tuning=psu.Tuning(arrival_sequence_policy=policy))
+    observations = {}
+    for flight, eta, direct in estimates:
+        service.request_arrival(flight_id=flight, vertiport='Y', fato='F2', stand='',
+                                earliest_s=eta, now_s=0, defer_stand=True)
+        observations[flight] = dict(eta_s=eta, remaining_s=eta, unimpeded_touchdown_soc_pct=direct,
+                                    hold_soc_pct_per_s=.1, reserve_soc_pct=20., critical_soc_pct=10.)
+    return service, observations
+
+
+def test_busy_queue_moves_a_fast_burning_tail_more_than_one_place_before_its_deadline():
+    service, updates = energy_arrivals('balanced', [(str(i), 150+i, 36.+i) for i in range(6)])
+    for data in updates.values():
+        data['hold_soc_pct_per_s'] = .01
+    updates['5'].update(hold_soc_pct_per_s=.32, unimpeded_touchdown_soc_pct=48.)
+    service.refresh_arrivals(updates, 0)
+    urgent = service.clearance('5')
+    assert urgent.arrival_forecast['order'] == 1
+    assert all(c.arrival_forecast['touchdown_soc_pct'] >= 20. for c in service.clearances())
+    assert urgent.sequence == 6 and urgent.arrival_forecast['group_warning'] is None
+
+
+def test_invalid_time_withdraws_only_the_pending_slot_then_recovers_without_a_new_number():
+    service, updates = energy_arrivals('balanced', [('bad', 150, 55), ('good', 160, 55)])
+    service.refresh_arrivals(updates, 0)
+    bad = service.clearance('bad')
+    for eta in (None, float('nan'), float('inf'), '160'):
+        updates['bad']['eta_s'] = eta
+        service.refresh_arrivals(updates, 5)
+        assert bad.approach_s is None and bad.eat_s is None and bad.arrival_forecast is None
+        assert not service.begin_approach('bad', 6)
+        assert not service.commit_final_arrival('bad', 6)
+        assert [s[2] for s in service.pad('Y', 'F2').slots] == ['good']
+        assert service.clearance('good').arrival_forecast['order'] == 1
+    updates['bad'].update(eta_s=165., remaining_s=155.)
+    service.refresh_arrivals(updates, 10)
+    assert bad.sequence == 1 and bad.approach_s is not None and bad.eat_s is not None
+
+
+def test_initial_approach_yields_to_departure_reserve_and_resumes_with_its_number():
+    service, updates = energy_arrivals('balanced', [('A', 100, 60)])
+    service.refresh_arrivals(updates, 0.)
+    assert service.begin_approach('A', 0.)
+    updates['A'].update(approach_ready=False, approach_wait_reason='이륙 FATO 보호 대기')
+    service.refresh_arrivals(updates, 1.)
+    c = service.clearance('A')
+    assert c.approach_started_s == 0. and c.approach_s is None and c.eat_s is None
+    assert not service.commit_final_arrival('A', 1.)
+    updates['A'].update(approach_ready=True, remaining_s=95.)
+    service.refresh_arrivals(updates, 5.)
+    assert c.sequence == 1 and c.eat_s is not None
+    assert service.commit_final_arrival('A', 5.)
+
+
+def test_a_blocked_exit_does_not_erase_a_committed_final_and_reopen_its_pad():
+    service, updates = energy_arrivals('balanced', [('final', 100, 60), ('next', 109, 12)])
+    service.clearance('final').approach_started_s = 0.
+    service.commit_final_arrival('final', 1.)
+    updates['final']['approach_ready'] = False
+    service.refresh_arrivals(updates, 2.)
+    final = service.clearance('final')
+    assert final.final_authorized_s == 1.
+    assert [r[2] for r in service.pad('Y', 'F2').slots] == ['final', 'next']
+    assert service.clearance('next').cleared_s >= final.cleared_s + service.tuning.landing_separation_s
+
+
+def test_observed_pad_overrun_blocks_departure_until_positive_release():
+    service, updates = energy_arrivals('balanced', [('landed', 100, 65)])
+    updates['landed']['pad_vacate_s'] = 24.
+    service.refresh_arrivals(updates, 0)
+    service.mark_used('landed', psu.ARRIVAL, 100.)
+    def attempt(now):
+        return service.authorize_departure(flight_id='D', vertiport='Y', fato='F2', earliest_s=now, now_s=now)
+    assert not attempt(240.).granted
+    service.complete('landed', psu.ARRIVAL, 245.)
+    assert attempt(246.).granted
+
+
+def test_final_grant_is_exclusive_during_both_approach_and_an_overrun():
+    service, updates = energy_arrivals('balanced', [('in', 80, 70), ('behind', 96, 64)])
+    service.refresh_arrivals(updates, 0)
+    assert service.commit_final_arrival('in', 1.)
+    assert not service.commit_final_arrival('behind', 2.)
+    assert not service.release_uncommitted_stand('in')
+    service.mark_used('in', psu.ARRIVAL, 80.)
+    assert not service.commit_final_arrival('behind', 250.)
+    service.complete('in', psu.ARRIVAL, 251.)
+    assert service.commit_final_arrival('behind', 252.)
+
+
+def test_non_finite_telemetry_after_grant_keeps_its_slot_until_observation_recovers():
+    service, updates = energy_arrivals('balanced', [('first', 150, 70), ('other', 156, 67)])
+    service.refresh_arrivals(updates, 0)
+    assert service.commit_final_arrival('first', 1.)
+    updates['first']['remaining_s'] = float('inf')
+    service.refresh_arrivals(updates, 2.)
+    assert service.clearance('first').final_authorized_s == 1.
+    assert [row[2] for row in service.pad('Y', 'F2').slots] == ['first','other']
+    updates['first']['remaining_s'] = 139.
+    service.refresh_arrivals(updates, 11.)
+    assert service.clearance('first').prediction_s == 11.
+
+
+def test_pending_queue_compares_each_possible_touchdown_and_keeps_issued_numbers():
+    estimates = [('near', 150, 62.), ('reserve', 155, 23.), ('last', 158, 55.)]
+    for mode, leader in [('eta', 'near'), ('balanced', 'reserve'), ('reserve', 'reserve')]:
+        service, observations = energy_arrivals(mode, estimates)
+        service.refresh_arrivals(observations, 0, buffer_s=12.)
+        slots = sorted(service.clearances(), key=lambda c: c.cleared_s)
+        assert slots[0].flight_id == leader
+        assert [c.arrival_forecast['order'] for c in slots] == [1, 2, 3]
+        assert [service.clearance(f).sequence for f, _, _ in estimates] == [1, 2, 3]
+        assert all(b.cleared_s-a.cleared_s >= service.tuning.landing_separation_s for a,b in zip(slots,slots[1:]))
+        for c in slots:
+            obs = observations[c.flight_id]
+            forecast = c.arrival_forecast
+            wait = c.cleared_s - obs['eta_s'] - 12.
+            assert forecast['expected_wait_s'] == wait
+            assert forecast['touchdown_soc_pct'] == round(obs['unimpeded_touchdown_soc_pct'] - wait*.1, 2)
+        if mode != 'eta':
+            assert min(c.arrival_forecast['touchdown_soc_pct'] for c in slots) >= 20.
+
+
+def test_reserve_policy_protects_margin_above_warning_while_balanced_avoids_extra_wait():
+    for mode, first in [('balanced', 'A'), ('reserve', 'B')]:
+        service, observations = energy_arrivals(mode, [('A', 120, 80), ('B', 130, 55)])
+        service.refresh_arrivals(observations, 0)
+        assert service.clearance(first).arrival_forecast['order'] == 1
+
+
+def test_energy_resequence_cannot_move_committed_flights_or_idle_an_uncontested_pad():
+    service, observations = energy_arrivals('reserve', [('A', 100, 80), ('B', 110, 12), ('C', 390, 5)])
+    service.clearance('A').approach_started_s = 0.
+    service.refresh_arrivals(observations, 5)
+    assert [c.flight_id for c in sorted(service.clearances(), key=lambda c: c.cleared_s)] == ['A','B','C']
+    assert service.clearance('A').approach_started_s == 0.
+    assert service.clearance('A').arrival_forecast['order'] == 1
+    assert service.clearance('B').arrival_forecast['order'] == 2
+
+
+def test_unusable_arrival_has_no_slot_or_energy_rank_and_incomplete_data_preserves_eta_order():
+    service, observations = energy_arrivals('reserve', [('A', 100, 80), ('B', 110, 12), ('C', 115, 5)])
+    observations['A']['hold_soc_pct_per_s'] = float('nan')
+    observations['C']['approach_ready'] = False
+    service.refresh_arrivals(observations, 0)
+    assert service.clearance('A').arrival_forecast['order'] == 1
+    assert service.clearance('A').arrival_forecast['touchdown_soc_pct'] is None
+    assert '자료 부족' in service.clearance('B').arrival_forecast['reason']
+    assert service.clearance('C').arrival_forecast is None and service.clearance('C').approach_s is None
+
+
+def test_exclusive_final_descent_increases_expected_cost_without_changing_separation_minimum():
+    service, observations = energy_arrivals('eta', [('A', 100, 45), ('B', 110, 42)])
+    observations['B']['final_descent_s'] = 150.
+    service.refresh_arrivals(observations, 0, buffer_s=12.)
+    a,b = service.clearance('A'),service.clearance('B')
+    assert b.cleared_s - a.cleared_s == service.tuning.landing_separation_s
+    assert b.arrival_forecast['expected_touchdown_s'] == a.arrival_forecast['expected_touchdown_s'] + 150.
+    assert b.arrival_forecast['expected_wait_s'] == 140.
+    assert b.arrival_forecast['touchdown_soc_pct'] == 28.
+
+
+def test_forecast_bounds_reported_soc_but_retains_predicted_unserved_energy():
+    service, observations = energy_arrivals('eta', [('A', 100, 60), ('B', 100, -2)])
+    service.refresh_arrivals(observations, 0, buffer_s=0.)
+    forecast = service.clearance('B').arrival_forecast
+    assert forecast['direct_touchdown_soc_pct'] == forecast['touchdown_soc_pct'] == 0
+    assert forecast['touchdown_shortfall_pct'] == 11.
+
+
+def test_eta_mode_keeps_departure_window_and_gate_readiness_independent_of_energy():
+    estimates = [('A', 100, 15), ('B', 105, 58), ('C', 108, 8)]
+    service, observations = energy_arrivals('eta', estimates)
+    observations['A']['pad_available_s'] = 400.
+    observations['C']['approach_ready'] = False
+    service.pad('Y','F2').hold(110., 60., 'D', psu.DEPARTURE)
+    service.refresh_arrivals(observations, 2, buffer_s=7.)
+    a,b,c = (service.clearance(name) for name in ('A','B','C'))
+    assert b.cleared_s == 185. and b.approach_s == 73.
+    assert b.arrival_forecast['expected_touchdown_s'] == 185.
+    assert a.cleared_s == 400. and a.arrival_forecast['order'] == 2
+    assert c.approach_s is None and c.arrival_forecast is None
+    service.refresh_arrivals(observations, 4, buffer_s=7.)
+    assert b.cleared_s == 185. and a.cleared_s == 400.
+
+
+def test_estimate_jitter_preserves_a_published_reserve_order():
+    service, observations = energy_arrivals('reserve', [('A', 100, 41), ('B', 100, 40)])
+    service.refresh_arrivals(observations, 0)
+    first = service.clearance('B')
+    assert first.arrival_forecast['order'] == 1
+    prior_slot = first.cleared_s
+    observations['A']['unimpeded_touchdown_soc_pct'] = 39.9
+    service.refresh_arrivals(observations, 1)
+    assert first.arrival_forecast['order'] == 1 and first.cleared_s == prior_slot
+
+
+def test_occupied_predecessor_and_successive_pad_exits_are_included_in_followers_energy():
+    service, observations = energy_arrivals('eta', [('A', 100, 60), ('B', 110, 60), ('C', 110, 50)])
+    observations['A']['pad_vacate_s'] = 25.
+    observations['B'].update(pad_vacate_s=35., final_descent_s=120.)
+    observations['C']['final_descent_s'] = 130.
+    service.refresh_arrivals(observations, 0)
+    a,b,c = (service.clearance(f) for f in 'ABC')
+    assert [v.arrival_forecast['expected_touchdown_s'] for v in (a,b,c)] == [100,245,410]
+    assert c.arrival_forecast['touchdown_soc_pct'] == 20.
+    service.mark_used('A', psu.ARRIVAL, 115.)
+    del observations['A']
+    observations['B'].update(eta_s=240., remaining_s=120.)
+    observations['C'].update(eta_s=250., remaining_s=130.)
+    service.refresh_arrivals(observations, 120.)
+    assert b.arrival_forecast['expected_touchdown_s'] == 260.
+    assert c.arrival_forecast['expected_touchdown_s'] == 425.
+    service.complete('A', psu.ARRIVAL, 121.)
+    service.refresh_arrivals(observations, 121.)
+    assert b.arrival_forecast['expected_touchdown_s'] == 240.
+
+
+def test_duration_estimate_adjusts_energy_and_predicted_contact_without_moving_eta_slot():
+    service, observations = energy_arrivals('eta', [('A', 100, 60), ('B', 120, 50)])
+    observations['A'].update(unimpeded_duration_s=125., pad_vacate_s=20.)
+    observations['B'].update(final_descent_s=100., unimpeded_duration_s=130.)
+    service.refresh_arrivals(observations, 0, buffer_s=10.)
+    a,b = service.clearance('A'),service.clearance('B')
+    assert a.cleared_s == 110. and b.cleared_s == 200.
+    assert a.arrival_forecast['expected_touchdown_s'] == 125.
+    assert b.arrival_forecast['expected_touchdown_s'] == 245.
+    assert b.arrival_forecast['expected_wait_s'] == 115.
+    assert b.arrival_forecast['touchdown_soc_pct'] == 38.5
+
+
+def test_group_warning_requires_every_feasible_order_to_breach_a_threshold():
+    for direct, severity in [(15., 'critical'), (25., 'reserve'), (29., None)]:
+        service, observations = energy_arrivals('balanced', [('A',100,direct),('B',100,direct)])
+        service.refresh_arrivals(observations, 0)
+        for c in service.clearances():
+            assert c.arrival_forecast['group_warning_level'] == severity
+            assert bool(c.arrival_forecast['group_warning']) == bool(severity)
+    # The first candidate leaves B critical, but placing B first avoids it.
+    service, observations = energy_arrivals('balanced', [('A',100,60.), ('B',102,15.)])
+    service.refresh_arrivals(observations, 0)
+    assert service.clearance('B').arrival_forecast['group_warning_level'] == 'reserve'
+    service.clearance('A').approach_started_s = 0.
+    service.refresh_arrivals(observations, 1)
+    assert service.clearance('B').arrival_forecast['group_warning_level'] == 'critical'
+
+
+def test_partial_or_incomplete_candidate_search_cannot_report_all_orders_unsafe():
+    for mode, count, missing in [('eta',2,False),('balanced',5,False),('reserve',2,True)]:
+        service, observations = energy_arrivals(mode, [(str(i),100,10.) for i in range(count)])
+        if missing:
+            del observations['1']['reserve_soc_pct']
+        service.refresh_arrivals(observations, 0)
+        assert all(c.arrival_forecast['group_warning'] is None for c in service.clearances())
 
 
 def sequencer(stands=("G1", "G2")):
@@ -16,6 +272,38 @@ def sequencer(stands=("G1", "G2")):
 def arrive(service, flight, at, *, vertiport="VP001", fato="F2", stand="G1", now=None):
     return service.request_arrival(flight_id=flight, vertiport=vertiport, fato=fato, stand=stand,
                                    earliest_s=at, now_s=now if now is not None else at - 180)
+
+
+def test_final_arrival_commit_is_idempotent_and_not_revived_after_release():
+    service = sequencer()
+    clearance = arrive(service, 'A', 1000)
+    assert clearance.as_dict()['final_authorized_s'] is None
+    assert service.commit_final_arrival('A', 1001)
+    assert service.commit_final_arrival('A', 1500)
+    assert clearance.final_authorized_s == 1001
+    service.complete('A', psu.ARRIVAL, 1600)
+    assert not service.commit_final_arrival('A', 1700)
+
+
+def test_already_committed_arrival_does_not_consume_departure_quota_twice():
+    service = sequencer()
+    facts = dict(takeoff_fatos=('F1', 'F2', 'F3', 'F4'),
+                 currently_blocked_fatos=('F1', 'F2'),
+                 candidate_blocked_fatos=('F3',), pending_departures=('D',),
+                 reserve_ratio=.5)
+    assert not service.protect_departure_capacity(**facts).granted
+    assert service.protect_departure_capacity(
+        **facts, candidate_already_committed=True).granted
+
+
+def test_initial_approach_does_not_own_departure_priority_until_final_commit():
+    service = sequencer()
+    clearance = arrive(service, 'IN', 1000, vertiport='VP1', fato='F1')
+    clearance.approach_started_s, clearance.eta_s = 900, 1000
+    facts = dict(vertiport='VP1', adjacent_fatos=('F1',), needed_by_s=1010)
+    assert not service.committed_arrival_conflict(**facts)
+    assert service.commit_final_arrival('IN', 950)
+    assert service.committed_arrival_conflict(**facts)
 
 
 def test_one_pad_takes_one_landing_at_a_time_and_the_second_waits():
@@ -170,7 +458,7 @@ def test_psu_turns_departure_observations_into_operational_blockers():
         'terminal_overlap','pad_occupied','waiting_arrival_priority'}
     answer=service.assess_departure(flight_id='D',blockers=blockers)
     assert answer.state==psu.HOLDING
-    assert answer.reason=='대기 도착편 우선 · 지상 출발 순서 조정'
+    assert answer.reason=='대기 도착편 우선, 지상 출발 순서 조정'
 
 
 def test_psu_owns_the_final_departure_slot_answer_without_moving_the_aircraft():
@@ -244,7 +532,7 @@ def test_four_shared_fatos_keep_two_for_imminent_departures():
         candidate_blocked_fatos=('F3',),pending_departures=('D1',),reserve_ratio=.5)
     assert not blocked.granted
     assert blocked.available_before==2 and blocked.available_after==1
-    assert blocked.reason=='이륙 FATO 보호 대기 · 1/2개만 유지'
+    assert blocked.reason=='이륙 FATO 보호 대기, 1/2개만 유지'
 
 
 def test_two_dedicated_departure_pads_do_not_prohibit_every_adjacent_landing():

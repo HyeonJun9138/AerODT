@@ -1,0 +1,16 @@
+{
+ "schema_version": 1,
+ "version": "4902980deaae",
+ "items": [
+  {
+   "kind": "landmark",
+   "name": "안중근의사기념관",
+   "height_m": 12.0,
+   "ground_h": 139.31,
+   "north_m": -114.0,
+   "east_m": 109.3
+  }
+ ],
+ "source": "https://www.aurum.re.kr/Bits/BuildingDoc.aspx?mm=4&num=1844&ss=1",
+ "credit": "AeroDT. 건물대장 위치와 외곽을 기준으로 생김새와 재질을 재구성한 모형."
+}

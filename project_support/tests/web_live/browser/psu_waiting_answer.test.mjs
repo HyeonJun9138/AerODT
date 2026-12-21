@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {fakeDocument} from './fake_dom.mjs';
+import {CockpitConsole} from '../../../../user_application/web/domains/uam/cockpit/cockpit_console.js';
 import {pilotGuidance} from '../../../../user_application/web/domains/uam/operations/psu_pilot_guidance.js';
 
 // The same fault twice: the service works out when the aircraft may go, and the
@@ -32,12 +33,18 @@ test('a pilot who has asked is still told how long', () => {
 });
 
 test('the line that carries it is shown whenever it has something to say', () => {
-  // Read from the console itself: the rule is one expression and the whole
-  // fault was that expression, so a reconstruction here would test nothing.
-  const source = readFileSync(new URL('../../../../user_application/web/domains/uam/cockpit/cockpit_console.js', import.meta.url), 'utf8');
-  assert.match(source, /this\.psuClockRow\.hidden=!view\.due;/);
-  assert.equal(/psuClockRow\.hidden=.*stage!=='준비'/.test(source), false,
-    '단계로 숨기지 않는다 — 조종사가 묻는 바로 그 단계가 그 단계였다');
+  const first = new CockpitConsole({document:fakeDocument});
+  const second = new CockpitConsole({document:fakeDocument});
+  first.updatePsu(waiting());
+  second.updatePsu(null);
+  assert.equal(first.psuClockRow.hidden, false);
+  assert.match(first.psuDue.textContent, /2분 4초/);
+  assert.equal(second.psuClockRow.hidden, true);
+  second.updatePsu(waiting());
+  first.updatePsu(null);
+  assert.equal(first.psuClockRow.hidden, true);
+  assert.equal(second.psuClockRow.hidden, false);
+  assert.match(second.psuDue.textContent, /2분 4초/);
 });
 
 test('the reason given is about this aircraft, not about the stage', () => {
@@ -60,7 +67,8 @@ test('once airborne the same line carries the approach time that was issued', ()
   });
   assert.match(view.due, /접근 검토 예상/);
   assert.match(view.due, /3분 43초 뒤/);
-  assert.match(view.due, /순번 4/);
+  assert.match(view.due, /접수 4번/);
+  assert.doesNotMatch(view.due,/순번|순위/);
   // The landing slot has a row of its own. Saying it twice is what made this
   // line long enough to wrap in a panel this narrow.
   assert.equal(/착륙 슬롯/.test(view.due), false);
@@ -92,8 +100,8 @@ test('the two slot rows carry a forecast instead of 미정, and say that is what
   assert.match(view.landingLabel, /예약 아님/);
   // Both forecast labels are the same length as the slot labels they replace,
   // so a row that fitted on one line before still does.
-  assert.equal(view.takeoffLabel.length, '이륙 슬롯 · 허가 별도'.length);
-  assert.equal(view.landingLabel.length, '착륙 슬롯 · 허가 별도'.length);
+  assert.equal(view.takeoffLabel.length, '이륙 슬롯 (허가 별도)'.length);
+  assert.equal(view.landingLabel.length, '착륙 슬롯 (허가 별도)'.length);
 });
 
 test('an issued slot is shown as the slot it is, under the original label', () => {
@@ -102,9 +110,9 @@ test('an issued slot is shown as the slot it is, under the original label', () =
       timeline: {...TIMELINE, takeoff_s: 23700, landing_s: 24300}},
   }));
   assert.equal(view.takeoff, '06:35:00');
-  assert.equal(view.takeoffLabel, '이륙 슬롯 · 허가 별도');
+  assert.equal(view.takeoffLabel, '이륙 슬롯 (허가 별도)');
   assert.equal(view.landing, '06:45:00');
-  assert.equal(view.landingLabel, '예상 접지 · 허가/대기시간 아님');
+  assert.equal(view.landingLabel, '예상 접지 (허가나 대기시간 아님)');
 });
 
 test('with neither a slot nor a forecast it still says 미정 rather than inventing one', () => {
@@ -112,7 +120,7 @@ test('with neither a slot nor a forecast it still says 미정 rather than invent
     ...waiting().procedure, timeline: {now_s: 23477, off_block_s: 23400}}}));
   assert.equal(view.takeoff, '미정');
   assert.equal(view.landing, '미정');
-  assert.equal(view.landingLabel, '예상 접지 · 허가/대기시간 아님');
+  assert.equal(view.landingLabel, '예상 접지 (허가나 대기시간 아님)');
 });
 
 test('after departure the takeoff row stops offering the departure review time', () => {

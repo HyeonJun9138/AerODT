@@ -90,6 +90,9 @@ test('the shelf opens closed so the sources above stay visible', () => {
 test('opening a group lists its models and reports how many there are', () => {
   const {root} = build();
   assert.equal(root.querySelector('#model-group-aircraft-head').textContent.includes('2개'), true);
+  // The fold mark is drawn by the stylesheet, not a glyph in the text.
+  assert.equal(root.querySelector('#model-group-aircraft-head').querySelector('.library-chevron').textContent, '');
+  assert.equal(root.querySelector('#model-group-aircraft-head').textContent, 'UAM과 항공기2개');
   root.querySelector('#model-group-aircraft-head').click();
   assert.equal(root.querySelector('#model-group-aircraft-body').hidden, false);
   assert.deepEqual(root.querySelectorAll('.model-item').map(node => node.textContent),
@@ -144,10 +147,10 @@ test('the caption is the size and the credit, and the credit is the licence link
   // scanned off one line: how big it is, and on whose terms it may be used.
   const facts = modelFacts(catalog.assets[1]);
   assert.equal(facts.text, '8.1 m');
-  assert.equal(facts.rights, 'Microsoft Corporation · MIT');
+  assert.equal(facts.rights, 'Microsoft Corporation, MIT');
   assert.equal(facts.url, 'https://example.test/licence');
   // A trailing empty field from the projection must not leave a dangling mark.
-  assert.equal(describeModel(catalog.assets[0]), '10.2 m · AeroDT operator · operator-owned');
+  assert.equal(describeModel(catalog.assets[0]), '10.2 m, AeroDT operator, operator-owned');
 
   const {root} = build();
   root.querySelector('#model-group-aircraft-head').click();
@@ -168,7 +171,7 @@ test('a thumbnail that will not load says so instead of leaving a gap', () => {
   const image = figure.querySelector('img');
   image.onerror();
   assert.equal(image.hidden, true);
-  assert.match(figure.textContent, /불러오지 못했습니다/);
+  assert.match(figure.textContent, /미리보기 수신 실패/, 'one short line, not a sentence');
 });
 
 test('before the catalogue arrives the shelf says so instead of looking empty', () => {
@@ -201,7 +204,7 @@ test('the shelf fetches the inventory itself and offers a way back when it canno
   const other = new FakeElement('section');
   broken.render(other);
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-  assert.match(other.textContent, /불러오지 못했습니다/);
+  assert.match(other.textContent, /모델 목록 수신 실패/);
   assert.doesNotMatch(other.textContent, /불러오는 중/, 'a failure is not still "loading"');
   failing = false;
   other.querySelector('#model-retry').click();
@@ -214,7 +217,7 @@ test('being told the catalogue failed is not the same as not having been told', 
   const root = new FakeElement('section');
   shelf.setCatalog(null);
   shelf.render(root);
-  assert.match(root.textContent, /불러오지 못했습니다/);
+  assert.match(root.textContent, /모델 목록 수신 실패/);
   assert.match(readFileSync(new URL('app.js', web), 'utf8'), /libraryPanel\.setModels\(null\)/);
 });
 

@@ -1,0 +1,85 @@
+{
+ "description": "Fitted response of the native airframes to a velocity command (flight_forecast.py). Written by data/workspace/logs/runs/20261212-weekend/tools/forecast_fit.py --write.",
+ "models": {
+  "camera": {
+   "response": {
+    "acceleration_mps2": 4.9,
+    "brake_mps2": 4.7,
+    "vertical_mps2": 2.7,
+    "yaw_acceleration_deg_s2": 205,
+    "max_tilt_deg": 32,
+    "response_s": 0.79038,
+    "velocity_s": 0.92757,
+    "attitude_s": 0.16821,
+    "drag_per_s": 0.00418,
+    "drag_per_m": 0.00236,
+    "climb_s": 0.06518,
+    "heading_radps": 7.59907,
+    "heading_damping": 0.70319
+   },
+   "error_m": {
+    "held_out": {
+     "1": {
+      "mean": 0.066,
+      "p95": 0.157,
+      "n": 99
+     },
+     "3": {
+      "mean": 0.27,
+      "p95": 0.547,
+      "n": 99
+     },
+     "5": {
+      "mean": 0.438,
+      "p95": 0.714,
+      "n": 99
+     },
+     "heading": {
+      "mean": 2.078,
+      "p95": 6.077,
+      "n": 99
+     }
+    },
+    "fitting": {
+     "1": {
+      "mean": 0.042,
+      "p95": 0.085,
+      "n": 196
+     },
+     "3": {
+      "mean": 0.106,
+      "p95": 0.25,
+      "n": 196
+     },
+     "5": {
+      "mean": 0.14,
+      "p95": 0.31,
+      "n": 196
+     },
+     "heading": {
+      "mean": 0.568,
+      "p95": 2.151,
+      "n": 196
+     }
+    },
+    "carried_on_at_the_velocity_in_hand": {
+     "1": {
+      "mean": 0.588,
+      "p95": 1.207,
+      "n": 99
+     },
+     "3": {
+      "mean": 6.672,
+      "p95": 13.637,
+      "n": 99
+     },
+     "5": {
+      "mean": 16.52,
+      "p95": 27.089,
+      "n": 99
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,152 @@
+{
+  "title": "Aerial photography quadcopter",
+  "source": {
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "project_support/tools/visual_assets/build_civilian_drones.py"
+  },
+  "rights": {
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
+    "public_export": true,
+    "note": "Original parametric geometry, markings and materials authored for AeroDT."
+  },
+  "representation": "mission_visualization",
+  "aliases": [],
+  "display": {
+    "forward_axis": "+Z",
+    "up_axis": "+Y",
+    "right_axis": "-X",
+    "origin": "body centre",
+    "reference_extent_m": 0.715166,
+    "extent": {
+      "width_x": 0.715166,
+      "height_y": 0.1524,
+      "length_z": 0.65009
+    },
+    "scale_basis": "Original design dimensions in metres.",
+    "motor_diagonal_m": 0.6,
+    "ground_clearance_m": 0.096,
+    "rotor_diameter_m": 0.324,
+    "browser_measured_extent": 0.792959
+  },
+  "rotors": {
+    "axis": "y",
+    "nodes": [
+      {
+        "name": "DRONE_ROTOR_FL",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_FR",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_RL",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_RR",
+        "turn": 1
+      }
+    ]
+  },
+  "moving_parts": {
+    "propellers": [
+      {
+        "node": "DRONE_ROTOR_FL",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_FR",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RL",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RR",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      }
+    ],
+    "camera": {
+      "node": "DRONE_GIMBAL",
+      "pitch_axis": [
+        1,
+        0,
+        0
+      ],
+      "forward_axis": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "conversion": {
+    "operation": "procedural_build",
+    "tool": "project_support/tools/visual_assets/build_civilian_drones.py",
+    "note": "Moulded airframes, brushless motors, swept propellers and suspended optics."
+  },
+  "schema_version": 1,
+  "asset_id": "drone_camera",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "model.glb",
+    "bytes": 520340,
+    "sha256": "adf813aff7d3f5fce0993fc10608262fa55e88e4dec9920b8513c4d41df61c22"
+  },
+  "geometry": {
+    "meshes": 6,
+    "materials": 16,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
+    "physical_dimensions_verified": false,
+    "triangles": 18714
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_sha256": "adf813aff7d3f5fce0993fc10608262fa55e88e4dec9920b8513c4d41df61c22",
+    "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 12975,
+    "sha256": "722b8b88b397dd2143399f95ccae3e25fa9bcfe40f68e82e84e451a8467209a2"
+  }
+}

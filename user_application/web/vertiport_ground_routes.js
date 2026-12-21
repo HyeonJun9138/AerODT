@@ -8,7 +8,7 @@ export const FLOW_PERIOD_MS = 1600;
 const point = p => Array.isArray(p) && p.length >= 2 && p.slice(0, 2).every(Number.isFinite);
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const taxiing = moves => (Array.isArray(moves) ? moves : []).filter(m =>
-  m?.on_ground === true && m.phase !== 'charge' && m.from && m.to && m.from !== m.to);
+  m?.on_ground === true && m.taxiing !== false && m.phase !== 'charge' && m.from && m.to && m.from !== m.to);
 
 export function routeMovements(movements, flights = [], now = 0, demo = false) {
   if (movements !== null && movements !== undefined) return taxiing(movements);
@@ -52,23 +52,23 @@ export const routeMotionEnabled = (document, preference) => preference ?? !docum
 export function groundRouteLegend(document, resources, movements, {demo = false, motion = true, onMotion = null} = {}) {
   const e = (tag, props, ...children) => buildElement(document, tag, props, ...children);
   const routes = groundRoutes(resources, movements), missing = taxiing(movements).length - routes.length;
-  return e('section', {class: 'vp-route-monitor', 'aria-label': '지상 이동 경로'},
+  // Names, counts and one switch on screen; what the lines are drawn from is said on hover.
+  return e('section', {class: 'vp-route-monitor', 'aria-label': '지상 이동 경로',
+    title: missing ? '시설 연결 정보 확인 필요' : `${demo ? '예시 일정' : '보고된 출발, 도착 자원'}과 저장 유도로 기준, 이동 완료 시 해제`},
     e('div', {class: 'vp-route-heading'},
-      e('strong', {text: 'GROUND FLOW'}),
-      e('span', {class: 'vp-route-count', text: `${demo ? '예시 · ' : ''}${routes.length}대 경로 표시`}),
-      onMotion ? e('button', {type: 'button', class: 'vp-route-motion', 'aria-label': '경로 흐름 효과',
-        'aria-pressed': String(motion), title: '이동 방향을 따라 흐르는 빛 켜기 / 끄기',
-        text: motion ? '흐름 ON' : '흐름 OFF', onclick: () => onMotion(!motion)}) : null),
-    e('div', {class: 'vp-route-key'},
+      e('strong', {text: '지상 이동 경로'}),
+      e('span', {class: 'vp-route-count', text: `${demo ? '예시 ' : ''}${routes.length}대${missing ? `, 경로 연결 없음 ${missing}대` : ''}`}),
+      // The map's switch: its name, then the track (design_system/base.css .adt-switch).
+      onMotion ? e('button', {type: 'button', class: 'vp-route-motion adt-switch', 'aria-label': '경로 흐름 표시',
+        'aria-pressed': String(motion), title: '이동 방향을 따라 흐르는 빛 켜기 / 끄기', onclick: () => onMotion(!motion)},
+        e('span', {text: '흐름 표시'}), e('i', {'aria-hidden': 'true'})) : null),
+    e('div', {class: 'vp-route-key', title: '빛의 흐름 = 이동 방향'},
       e('span', {'data-direction': 'departure', text: '↗ 출발'}),
-      e('span', {'data-direction': 'arrival', text: '↘ 도착'}),
-      e('small', {text: '빛의 흐름 = 이동 방향'})),
+      e('span', {'data-direction': 'arrival', text: '↘ 도착'})),
     routes.length ? e('div', {class: 'vp-route-list'}, ...routes.map(route =>
       e('div', {class: 'vp-route-row', 'data-direction': route.direction,
-        title: `${route.aircraft_id ?? ''} · ${route.flight_id ?? ''} · ${route.edges.join(' → ')}`},
+        title: `${route.aircraft_id ?? ''}, ${route.flight_id ?? ''}, ${route.edges.join(' → ')}`},
         e('strong', {text: route.aircraft_id ?? route.flight_id ?? '기체'}),
         e('span', {text: `${route.from} → ${route.to}`})))) :
-      e('p', {class: 'vp-route-empty', text: missing ? '이동 경로 연결을 확인해 주세요.' : '현재 유도로 이동 없음'}),
-    e('p', {class: 'vp-route-note', text: missing ? `경로 연결 없음 ${missing}대 · 시설 연결 정보 확인 필요` :
-      `${demo ? '예시 일정' : '보고된 출발·도착 자원'} + 저장 유도로 기준 · 이동 완료 시 해제`}));
+      e('p', {class: 'vp-route-empty', text: missing ? '경로 연결 확인 필요' : '현재 유도로 이동 없음'}));
 }

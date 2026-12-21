@@ -29,6 +29,7 @@ const std::array<MultirotorMixer::MixerRow, 6> MultirotorMixer::kHexXMatrix{{
 MultirotorMixer::MultirotorMixer(Airframe airframe, MixerParameters parameters)
     : airframe_(airframe), parameters_(parameters) {
   switch (airframe_) {
+    case Airframe::vtol_quad_pusher:
     case Airframe::quadrotor_x:
       matrix_.assign(kQuadXMatrix.begin(), kQuadXMatrix.end());
       break;
@@ -38,7 +39,7 @@ MultirotorMixer::MultirotorMixer(Airframe airframe, MixerParameters parameters)
     default:
       throw std::invalid_argument("SimpleFlight multirotor mixer needs a multirotor airframe.");
   }
-  if (parameters_.rotor_count != matrix_.size() ||
+  if (parameters_.rotor_count != TopologyOf(airframe_).rotor_count ||
       parameters_.actuator_count < parameters_.rotor_count ||
       !std::isfinite(parameters_.minimum_rotor_output) ||
       !std::isfinite(parameters_.maximum_rotor_output) ||
@@ -51,7 +52,7 @@ MultirotorMixer::MultirotorMixer(Airframe airframe, MixerParameters parameters)
 std::vector<double> MultirotorMixer::Mix(const ControlAxes& controls) const {
   if (!std::isfinite(controls.roll) || !std::isfinite(controls.pitch) ||
       !std::isfinite(controls.yaw) || !std::isfinite(controls.throttle) ||
-      !std::isfinite(controls.tilt)) {
+      !std::isfinite(controls.tilt) || !std::isfinite(controls.pusher_throttle)) {
     throw std::invalid_argument("SimpleFlight mixer controls must be finite.");
   }
   const std::array<double, 4> input{controls.roll, controls.pitch, controls.yaw, controls.throttle};
@@ -62,16 +63,20 @@ std::vector<double> MultirotorMixer::Mix(const ControlAxes& controls) const {
     }
   }
 
-  const auto rotor_end = output.begin() + static_cast<std::ptrdiff_t>(parameters_.rotor_count);
+  const auto rotor_end = output.begin() + static_cast<std::ptrdiff_t>(matrix_.size());
   const double rotor_min = *std::min_element(output.begin(), rotor_end);
   if (rotor_min < parameters_.minimum_rotor_output) {
     const double offset = parameters_.minimum_rotor_output - rotor_min;
-    for (std::size_t rotor = 0; rotor < parameters_.rotor_count; ++rotor) output[rotor] += offset;
+    for (auto it = output.begin(); it != rotor_end; ++it) *it += offset;
   }
   const double rotor_max = *std::max_element(output.begin(), rotor_end);
   if (rotor_max > parameters_.maximum_rotor_output) {
     const double scale = rotor_max / parameters_.maximum_rotor_output;
-    for (std::size_t rotor = 0; rotor < parameters_.rotor_count; ++rotor) output[rotor] /= scale;
+    for (auto it = output.begin(); it != rotor_end; ++it) *it /= scale;
+  }
+  if (airframe_ == Airframe::vtol_quad_pusher) {
+    output[matrix_.size()] = controls.rotor_cutoff ? 0.0 :
+        std::clamp(controls.pusher_throttle, 0.0, parameters_.maximum_rotor_output);
   }
   return output;
 }

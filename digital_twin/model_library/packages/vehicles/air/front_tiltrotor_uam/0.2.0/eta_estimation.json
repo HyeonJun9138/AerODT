@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "status": "nominal_timing_assumptions_not_flight_limits",
+  "acceleration_mps2": 1.5,
+  "turn_acceleration_mps2": 1.5,
+  "turn_speed_mps": 15.0,
+  "transition_s": 18.0,
+  "notes": "ETA only. 18 s is 90 degrees at the configured 5 deg/s actuator rate; feasibility gating can take longer. Acceleration values are nominal estimation assumptions, not changes to physics or control."
+}

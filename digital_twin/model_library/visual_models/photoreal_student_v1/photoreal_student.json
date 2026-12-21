@@ -1,0 +1,77 @@
+{
+ "id": "photoreal_student_v1",
+ "artifact": "student.onnx",
+ "sha256": "489f96ff92229f583ae5a88a9b88fdd76d29d582df41428b9e0533022b69b36a",
+ "half": {
+  "artifact": "student_half.onnx",
+  "sha256": "c5a5bfc5d59693585d0afcd5ad31f534daa04f3871c483b572fb35517f4a215c"
+ },
+ "channels": 3,
+ "size": [
+  896,
+  512
+ ],
+ "parameters": 4218915,
+ "steps": 15000,
+ "pairs": 1778,
+ "teacher": "Distilled from real3 (photoreal_student.py --distil, 15,000 steps, no discriminator, widths 16 to 192); real3 learned the SDXL city look with summer greens (photoreal_view.py --look city --summer) on the map views, buildings from the campus look (photo896), with real photographs (UAVid, VisDrone, CMP Facade)",
+ "source": "data/workspace/logs/runs/20261212-weekend/photoreal/lite16/checkpoint.pt",
+ "held_out": {
+  "views": 121,
+  "texture_kid": {
+   "2": 305.7320966457662,
+   "6": 241.13686091559276,
+   "9": 274.7368065946383
+  },
+  "semantic_kid": 4101.260979641897,
+  "sharpness": 41.59755378912303,
+  "building_sharpness": 51.012086820996494,
+  "fine_texture": 1.0517916279622255,
+  "building_fine_texture": 0.7877632906337392,
+  "flicker": 0.8750974674092262,
+  "to_city_teacher": {
+   "l1": 22.169389724731445,
+   "psnr": 18.071326716859055,
+   "views": 121
+  }
+ },
+ "built": "2026-12-13T15:26+0900",
+ "distilled_from": {
+  "source": "data/workspace/logs/runs/20261212-weekend/photoreal/student-real3/step10k.pt",
+  "sha256": "956306ffd425172d748c1229951f06d08235da33cad958b315415ec1df67790a",
+  "parameters": 8410179,
+  "steps": 10000,
+  "widths": [
+   32,
+   64,
+   128,
+   192,
+   256
+  ],
+  "pairs": 1778,
+  "photo": "summer896",
+  "buildings_from": "photo896"
+ },
+ "real_photographs": {
+  "count": 2351,
+  "per_batch": 4,
+  "through": "distilled_from",
+  "sources": [
+   {
+    "set": "cmp_facade",
+    "url": "https://huggingface.co/datasets/Xpitfire/cmp_facade",
+    "licence": "CMP Facade Database (Tylecek and Sara 2013): research; Hugging Face card says MIT"
+   },
+   {
+    "set": "uavid",
+    "url": "https://huggingface.co/datasets/dronefreak/UAVid-2020",
+    "licence": "CC BY-NC-SA 4.0 (UAVid, Lyu et al. 2020): non-commercial research"
+   },
+   {
+    "set": "visdrone",
+    "url": "https://huggingface.co/datasets/Voxel51/VisDrone2019-DET",
+    "licence": "VisDrone2019 (Zhu et al.): academic research; Hugging Face card says CC BY-SA 3.0"
+   }
+  ]
+ }
+}

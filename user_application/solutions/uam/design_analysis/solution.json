@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "solution": "design_analysis",
+  "domain": "uam",
+  "order": 1,
+  "label": "OpsSim",
+  "icon": "chart",
+  "line": "항로, 버티포트, 운용 설계와 분석",
+  "time": "최대 속도",
+  "needs_link": false,
+  "requires": [
+    "aircraft_model",
+    "environment_model",
+    "runtime",
+    "mission_model",
+    "model_configuration",
+    "observation_model",
+    "recording",
+    "role_seat",
+    "role_agent_fm",
+    "role_agent_vp",
+    "role_agent_psu",
+    "role_agent_pic",
+    "evaluation",
+    "shell",
+    "visualization",
+    "vertiport_studio",
+    "route_studio",
+    "comm_studio",
+    "psu_lab",
+    "integrated_operations"
+  ],
+  "optional": [
+    "prediction",
+    "plan_replay"
+  ],
+  "study_types": [
+    "vehicle",
+    "route",
+    "vertiport",
+    "infrastructure",
+    "operations"
+  ],
+  "stages": [
+    {
+      "id": "modes",
+      "label": "모드",
+      "items": [
+        {
+          "id": "vertiport",
+          "label": "VertiSim",
+          "opens": "vertiport",
+          "module": "vertiport_studio",
+          "icon": "vertiport",
+          "line": "버티포트 설계, 이착륙과 지상 처리량 분석"
+        },
+        {
+          "id": "routes",
+          "label": "TrafficSim",
+          "opens": "routes",
+          "icon": "taxiway",
+          "line": "항로망과 비행계획 구성, 기단 운항 분석",
+          "module": "route_studio"
+        },
+        {
+          "id": "infrastructure",
+          "label": "CommSim",
+          "icon": "network",
+          "opens": "infrastructure",
+          "module": "comm_studio",
+          "line": "지상 설비 배치, 고도별 통신과 감시 범위 분석"
+        },
+        {
+          "id": "psu",
+          "label": "PSUSim",
+          "opens": "psu",
+          "module": "psu_lab",
+          "icon": "branch",
+          "line": "교통관리 판단 규칙 설계, 상황별 영향 분석"
+        },
+        {
+          "id": "operations",
+          "label": "가상 통합 운용",
+          "opens": "operations",
+          "module": "integrated_operations",
+          "icon": "play",
+          "line": "기체, 항로, 버티포트 설계를 연결한 UAM 운항 가상 검증"
+        },
+        {
+          "id": "operations_watch",
+          "label": "실시간 운항 모니터링",
+          "opens": "operations_watch",
+          "module": "integrated_operations",
+          "icon": "radar",
+          "line": "수도권 대표 계획의 실시간 모니터링 현황과 운항 분석"
+        }
+      ]
+    }
+  ],
+  "library": false,
+  "entry": "modes"
+}

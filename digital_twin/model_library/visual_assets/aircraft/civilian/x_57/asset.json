@@ -69,7 +69,9 @@
   },
   "flight_visual": {
     "path": "turnaround_model.glb",
-    "sha256": "33b62f9c52c97b7d69d020c74ae46be730e84e824cf2a69bf741be01241d3e08",
+    "display_extent_m": 10.987743,
+    "measured_extent_m": 10.987743,
+    "sha256": "0c24cfe5d4bcdbbd4038ee48463cf8ee8bacb06d1f3e346b8b687156e8eb0e84",
     "source_sha256": "f7e36ef23425ab2aae808a2f19883b8d52a5c8b46fb7d92deb3449431f04333a",
     "rotors": {
       "axis": "y",
@@ -245,7 +247,35 @@
     "note": "Hypothetical wing-tip VTOL conversion, not real X-57 capability. Twelve inboard propellers rotate only at tilt >=85 deg by user display policy; not actual X-57 high-lift operation. Synthetic pearl-white livery and dark cabin glazing. Original NASA model preserved; .0254 visual scale retained. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
     "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
     "validation": "gltf-passed",
-    "bytes": 3704492
+    "bytes": 6204960,
+    "cabin_people": {
+      "version": "cabin_people_20261123",
+      "tool": "project_support/tools/visual_assets/cabin_people.py",
+      "seat_m": 0.153,
+      "reach_m": 0.142,
+      "passengers": {
+        "Cabin_occupant_01": {
+          "figure": "aerodt_person_06",
+          "triangles": 13866
+        },
+        "Cabin_occupant_02": {
+          "figure": "aerodt_person_03",
+          "triangles": 14298
+        },
+        "Cabin_occupant_03": {
+          "figure": "aerodt_person_08",
+          "triangles": 13850
+        },
+        "Cabin_occupant_04": {
+          "figure": "aerodt_person_05",
+          "triangles": 13890
+        }
+      },
+      "figure_scale": 0.339,
+      "seat_top_units": 0.1525,
+      "source": "turnaround_model.glb",
+      "source_sha256": "33b62f9c52c97b7d69d020c74ae46be730e84e824cf2a69bf741be01241d3e08"
+    }
   },
   "cockpit": {
     "schema_version": 1,
@@ -385,6 +415,7 @@
       "Cabin_passenger_04"
     ],
     "ground_door": {
+      "boarding_access": "exterior_only",
       "nodes": {
         "right": "Ground_door_left",
         "left": "Ground_door_right"
@@ -394,7 +425,107 @@
       "right_m": 1.011668441772461,
       "height_m": 0.81,
       "open_deg": 78,
-      "purpose": "illustrative side hatch; not certified geometry"
+      "purpose": "illustrative side hatch; not certified geometry",
+      "ground_footprint": {
+        "version": "aircraft_ground_footprint_20261123",
+        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "band_m": [
+          0.05,
+          2.0
+        ],
+        "frame": "[forward, right] in drawn metres from the model origin",
+        "source_sha256": "0c24cfe5d4bcdbbd4038ee48463cf8ee8bacb06d1f3e346b8b687156e8eb0e84",
+        "pieces": [
+          [
+            [
+              -4.241,
+              -0.194
+            ],
+            [
+              -4.191,
+              -1.644
+            ],
+            [
+              -3.341,
+              -1.644
+            ],
+            [
+              -3.191,
+              -0.144
+            ],
+            [
+              -3.191,
+              0.206
+            ],
+            [
+              -3.341,
+              1.656
+            ],
+            [
+              -4.141,
+              1.656
+            ],
+            [
+              -4.191,
+              1.606
+            ],
+            [
+              -4.241,
+              0.206
+            ]
+          ],
+          [
+            [
+              -3.484,
+              -0.196
+            ],
+            [
+              0.305,
+              -5.037
+            ],
+            [
+              0.708,
+              -5.087
+            ],
+            [
+              1.565,
+              -5.087
+            ],
+            [
+              1.616,
+              -5.037
+            ],
+            [
+              4.402,
+              -0.247
+            ],
+            [
+              4.402,
+              0.259
+            ],
+            [
+              1.616,
+              5.049
+            ],
+            [
+              1.212,
+              5.099
+            ],
+            [
+              0.406,
+              5.049
+            ],
+            [
+              0.355,
+              4.999
+            ],
+            [
+              -3.484,
+              0.208
+            ]
+          ]
+        ]
+      }
     }
   }
 }

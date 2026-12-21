@@ -109,6 +109,22 @@ test('3D to 2D levels the camera first, then morphs, locks the map north-up and 
  assert.equal(globe.surface.anchor,null,'the building gate waits for the map terrain, not the globe anchor');
 });
 
+test('the free watch map preserves the region and horizontal scale in both directions',async()=>{
+ const {globe,camera,scene}=harness();
+ globe.watchActive=true;
+ camera.frustum.fovy=Math.PI/2;camera.frustum.aspectRatio=1.5;
+ const toMap=globe.setSceneMode('2d');
+ assert.equal(scene.lastDuration,0);scene.completeMorph();await toMap;
+ assert.equal(camera.lastSetView.longitude,.1);
+ assert.equal(camera.lastSetView.latitude,.2);
+ assert.ok(Math.abs(camera.lastSetView.height-15000)<1e-6);
+ camera.frustum.left=-7500;camera.frustum.right=7500;
+ const toGlobe=globe.setSceneMode('3d');
+ scene.completeMorph();await toGlobe;
+ assert.ok(Math.abs(camera.lastSetView.height-5000)<1e-6);
+ assert.equal(camera.lastSetView.longitude,.1);
+});
+
 test('an already vertical camera skips the levelling flight',async()=>{
  const {globe,scene,flights,finishFlights,flush}=harness({pitch:-Math.PI/2});
  const pending=globe.setSceneMode('2d');

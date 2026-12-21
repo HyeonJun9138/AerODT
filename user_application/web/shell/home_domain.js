@@ -1,0 +1,21 @@
+// Which card on home's ring of domains lists a solution (shell/domain_carousel.js). A solution's
+// own `domain` is what it runs in: its address, its map, its server routes. Its home domain is
+// only where home shows it. Cinema runs in the library domain.
+// The catalogue gives `home_domain`; a catalogue from an older server does not, and then the
+// solution's own domain stands.
+export const homeDomainOf=solution=>solution?.home_domain??solution?.domain??null;
+
+// Keep earlier bookmarks and installations that ship only a single collection usable.
+export const oldCollection=(domain,id)=>domain==='library'&&['uam','drone','satellite'].includes(id);
+export function cinemaCatalog(catalog){
+  if(!catalog?.solutions?.some(s=>s.domain==='library'&&s.id==='cinema'&&s.state==='ready'))return catalog;
+  return {...catalog,solutions:catalog.solutions.filter(s=>!oldCollection(s.domain,s.id))};
+}
+
+// The solutions one home domain lists, in their order there.
+export function solutionsOf(catalog,home){
+  return (catalog?.solutions??[]).filter(solution=>homeDomainOf(solution)===home)
+    .map((solution,index)=>({solution,index}))
+    .sort((a,b)=>(a.solution.order??99)-(b.solution.order??99)||a.index-b.index)
+    .map(({solution})=>solution);
+}

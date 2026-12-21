@@ -1,0 +1,17 @@
+{
+ "schema_version": 1,
+ "place": "gwanghwamun_square",
+ "version": "20261217-5fa5008a5761",
+ "bounds": {
+  "west": 126.96659923587579,
+  "south": 37.565414723596305,
+  "east": 126.9870007641242,
+  "north": 37.58158439868854
+ },
+ "minimum_level": 15,
+ "maximum_level": 21,
+ "format": "webp",
+ "feather_m": 120,
+ "credit": "지면 DB: OpenStreetMap 기여자, AeroDT",
+ "rules_version": 1
+}

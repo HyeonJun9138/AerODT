@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "module": "recording",
+  "label": "Recording",
+  "group": "engine",
+  "thesis_block": "Simulation Engine / 기록",
+  "summary": "실행 기록, 사건과 궤적, 재생 자료",
+  "requires": [],
+  "owns": [
+    "data/python",
+    "data/simulation",
+    "data/src",
+    "data/include"
+  ],
+  "must_not_import": [
+    "ai_pnp",
+    "ai_eng",
+    "communication.web",
+    "user_application.uam_mission"
+  ],
+  "status": "available"
+}

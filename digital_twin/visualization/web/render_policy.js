@@ -34,17 +34,21 @@ export function categoryRange(kind,height) {
 // that gets crowded, not the object that gets small.
 //
 // Aircraft and UAM fly the few hundred metres over a city, so they stop being
-// shapes when the camera leaves that scale. Satellites are hundreds of
-// kilometres up and stay shapes until the camera is far enough out to hold a
-// large part of the sky at once.
-export const SYMBOL_HEIGHTS = {aircraft: 400000, uam: 400000, satellite: 3000000, drone: 400000, bird: 400000};
+// shapes when the camera leaves that scale. Satellites never take the shape
+// (the operator, 2026-11-20): zoomed in, a sky of diamonds read as a wall of
+// large blots, where the same sky as fine dots stays readable. A satellite is a
+// dot until it is near enough to be its own 3D model; which one it is, the
+// pointer says (satellite_picking.js).
+export const SYMBOL_HEIGHTS = {aircraft: 400000, uam: 400000, satellite: 0, drone: 400000, bird: 400000};
 export function drawsSymbol(kind, cameraHeight) {
   return Number.isFinite(cameraHeight) && cameraHeight <= (SYMBOL_HEIGHTS[kind] ?? 0);
 }
 // Which kinds the near label band covers. The band is named for aircraft
 // because that is the height it was measured at; anything else flying down
-// there belongs to it too.
-export const NEAR_LABEL_KINDS={aircraft:['aircraft','uam','drone','bird'],satellite:['satellite']};
+// there belongs to it too. Satellites are not named on their own (the operator,
+// 2026-11-20): fifty names over a sky of dots hid the sky. The one under the
+// pointer is named by the hover card, and the selected one keeps its label.
+export const NEAR_LABEL_KINDS={aircraft:['aircraft','uam','drone','bird'],satellite:[]};
 export function inLabelBand(kind,band){return Boolean(band) && (NEAR_LABEL_KINDS[band] ?? [band]).includes(kind);}
 // Camera altitude above the ellipsoid, not target altitude or orbit distance.
 // Retain the last display band within 5% of each boundary to avoid zoom flicker.

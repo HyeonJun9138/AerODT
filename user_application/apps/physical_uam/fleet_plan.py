@@ -15,7 +15,7 @@ def fleet_clock(config,schedule,now):
     elif mode=='plan':chosen=start;seek=wait=0.
     elif mode=='at':
         try:date=datetime.fromisoformat(config.get('start_at') or '')
-        except ValueError:raise ValueError('지정할 계획 날짜·시각을 입력해 주세요.')
+        except ValueError:raise ValueError('지정할 계획 날짜와 시각을 입력해 주세요.')
         if date.tzinfo is None:date=date.replace(tzinfo=KST)
         chosen=date.timestamp();offset=chosen-start
         if not -86400<=offset<=172800:raise ValueError('지정 시각은 계획 시작 전 24시간부터 이후 48시간 이내여야 합니다.')
@@ -34,4 +34,4 @@ def prepare_fleet(console,config,item,raw,environment,now):
     clock=fleet_clock(config,schedule,now)
     return {'settings':dict(config,scope='fleet'),'environment':deepcopy(environment),'schedule':schedule,
         'policy':decision_policy.validate(console.policy),'profile':deepcopy(console.profile),'clock':clock,
-        'note':f"전체 {len(schedule['aircraft'])}기체 · {len(schedule['flights'])}편을 같은 PSU·버티포트·조종사 로직으로 실행합니다. 선택한 편은 미리보기 대상입니다."}
+        'note':f"전체 {len(schedule['aircraft'])}기체, {len(schedule['flights'])}편을 같은 PSU, 버티포트, 조종사 로직으로 실행합니다. 선택한 편은 미리보기 대상입니다."}

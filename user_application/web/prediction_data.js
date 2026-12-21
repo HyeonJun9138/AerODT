@@ -12,9 +12,19 @@ export const finite=Number.isFinite;
 export const located=e=>e&&finite(e.latitude_deg??e.latitude)&&finite(e.longitude_deg??e.longitude)&&Math.abs(e.latitude_deg??e.latitude)<=90&&Math.abs(e.longitude_deg??e.longitude)<=180;
 export const latitude=e=>e.latitude_deg??e.latitude;
 export const longitude=e=>e.longitude_deg??e.longitude;
-// Not on the ground and not on the vertical off the pad: a forecast starts
-// with the climb-out.
+// Not on the ground and not on the vertical off the pad. This is where an
+// aircraft is, not whether it is forecast: the map draws it as moving and the
+// view is sized to include it either way.
 export const airborne=e=>!['parked','charge','gate_in','gate_out','takeoff','landed','complete'].includes(e.flight_phase);
+// The phases a forecast is asked for and shown in: the climb-out to the end of
+// the cruise. From the approach down the arrival is sequenced by the service -
+// a holding bay, a pad slot, the descent onto it - and a model's continuation
+// of the present state is not that, so none is requested. The same rule draws
+// the selected aircraft's path on the map (UAM_UNPREDICTED_PHASES in
+// /visualization/trajectory_layer.js); a test holds the two lists together.
+export const UNFORECAST_PHASES=['parked','charge','gate_out','takeoff',
+  'descent','approach','hold_exit','hold','hold_return','landing','gate_in','landed','complete'];
+export const predicted=e=>!UNFORECAST_PHASES.includes(e.flight_phase);
 export const uams=snapshot=>(snapshot?.entities??[]).filter(e=>e.kind==='uam'&&located(e));
 export function distance(a,b){const rad=Math.PI/180,dy=(latitude(b)-latitude(a))*rad,dx=(longitude(b)-longitude(a))*rad;
   const h=Math.sin(dy/2)**2+Math.cos(latitude(a)*rad)*Math.cos(latitude(b)*rad)*Math.sin(dx/2)**2;
@@ -33,15 +43,15 @@ export function geoToEcef(latitude,longitude,height=0){const lat=latitude*Math.P
 
 export function checkedForecast(value,entity,epoch){
   const invalid=reason=>({entityId:entity.entity_id,status:'unavailable',reason,paths:[]});
-  if(!value||value.entity_id!==entity.entity_id||value.epoch!==epoch)return invalid('예측 기준이 현재 상태와 다릅니다.');
-  if(value.continuity_id!=null&&value.continuity_id!==entity.continuity_id)return invalid('운항 구간이 변경되어 다시 계산합니다.');
-  if(value.flight_phase&&value.flight_phase!==entity.flight_phase)return invalid('운항 단계가 변경되어 다시 계산합니다.');
+  if(!value||value.entity_id!==entity.entity_id||value.epoch!==epoch)return invalid('예측 기준과 현재 상태 불일치');
+  if(value.continuity_id!=null&&value.continuity_id!==entity.continuity_id)return invalid('운항 구간 변경, 재계산 중');
+  if(value.flight_phase&&value.flight_phase!==entity.flight_phase)return invalid('운항 단계 변경, 재계산 중');
   const comparison=value.schema_version===2&&value.kind==='uam_prediction_comparison';
-  if(!comparison&&!(value.schema_version===1&&value.kind==='aircraft'))return invalid('지원하지 않는 예측 응답입니다.');
+  if(!comparison&&!(value.schema_version===1&&value.kind==='aircraft'))return invalid('지원하지 않는 예측 응답');
   const entries=comparison?value.predictions:[{model_id:value.summary?.model??'served',status:'ready',path:value}];
-  if(!Array.isArray(entries)||entries.length>3)return invalid('예측 결과를 확인할 수 없습니다.');
+  if(!Array.isArray(entries)||entries.length>3)return invalid('예측 결과 확인 불가');
   if(comparison&&(!finite(value.generated_at)||value.continuity_id==null||typeof value.flight_phase!=='string'||
-    new Set(entries.map(e=>e.model_id)).size!==entries.length||entries.some(e=>!MODEL_STYLES[e.model_id])))return invalid('비교 모델의 기준 정보가 맞지 않습니다.');
+    new Set(entries.map(e=>e.model_id)).size!==entries.length||entries.some(e=>!MODEL_STYLES[e.model_id])))return invalid('비교 모델 기준 정보 불일치');
   const paths=[];let warming=false;
   for(const entry of entries){
     if(entry.status==='warming_up')warming=true;
@@ -60,7 +70,7 @@ export function checkedForecast(value,entity,epoch){
     paths.push({model:entry.model_id,label:style.label,color:style.color,seconds:Math.round(end-start),points,start,end,note:p.note??value.note??'',basis:p.summary?.basis});
   }
   return {entityId:entity.entity_id,epoch,continuity:entity.continuity_id,phase:entity.flight_phase,
-    status:paths.length?'ready':warming?'warming_up':'unavailable',reason:paths.length?'':warming?'모델 입력 이력을 모으고 있습니다.':entries.find(e=>e.reason)?.reason??'예측 경로를 받지 못했습니다.',paths};
+    status:paths.length?'ready':warming?'warming_up':'unavailable',reason:paths.length?'':warming?'모델 입력 이력 수집 중':entries.find(e=>e.reason)?.reason??'예측 경로 미수신',paths};
 }
 export function pathAt(path,time){
   if(!path||!finite(time)||time<path.start||time>path.end)return null;
@@ -85,7 +95,7 @@ export function scopeFor(role,entities,ports,selected){
     extent:{x:Math.max(3000,...projected.map(p=>Math.abs(p[0])))*1.15,y:Math.max(3000,...projected.map(p=>Math.abs(p[1])))*1.15}};
 }
 export function candidates(entities,role,target,previous=[]){
-  const moving=entities.filter(airborne),previousIds=new Set(previous);
+  const moving=entities.filter(predicted),previousIds=new Set(previous);
   return moving.sort((a,b)=>{
     if(role==='pilot'){if(a.entity_id===target?.entity_id)return -1;if(b.entity_id===target?.entity_id)return 1;}
     if(target)return distance(a,target)-distance(b,target);
@@ -102,13 +112,13 @@ export function predictionEvents({entities,forecasts,now,horizon,role,target,epo
     for(let time=start;time<=end;time+=2){const pa=pathAt(a.path,time),pb=pathAt(b.path,time),gap=distance(pa,pb),vertical=Math.abs(pa.altitude_m-pb.altitude_m);
       if(gap<200&&vertical<60&&(!best||gap<best.gap)&&!(role==='vertiport'&&target&&distance(pa,target)>3000))best={gap,vertical,time,point:pa};}
     if(best)events.push({id:`near:${a.e.entity_id}:${b.e.entity_id}`,kind:'near',priority:0,title:'예측 경로 근접',
-      detail:`${a.e.name} · ${b.e.name}`,metric:`+${Math.round(best.time-now)}초 · 수평 ${Math.round(best.gap)} m / 고도차 ${Math.round(best.vertical)} m`,
-      note:'시각화 참고 기준: 수평 200 m · 고도차 60 m. 관제 분리 기준이 아닙니다.',action:'두 기체의 진로 확인',ids:[a.e.entity_id,b.e.entity_id],...best});
+      detail:`${a.e.name}, ${b.e.name}`,metric:`+${Math.round(best.time-now)}초, 수평 ${Math.round(best.gap)} m, 고도차 ${Math.round(best.vertical)} m`,
+      note:'시각화 참고 기준: 수평 200 m, 고도차 60 m (관제 분리 기준 아님)',action:'두 기체의 진로 확인',ids:[a.e.entity_id,b.e.entity_id],...best});
   }
   if(role==='vertiport'&&target)for(const {e,path} of valid){
     const samples=clippedPath(path,now,horizon);if(!samples.length||distance(samples[0],target)<=3000)continue;
     const first=samples.find(p=>distance(p,target)<=3000);if(first)events.push({id:`entry:${e.entity_id}`,kind:'entry',priority:1,title:'3 km 관측권 진입 예상',detail:e.name,
-      metric:`약 ${Math.round(first.time-now)}초 후`,note:'현재 제공된 예측 경로의 관측권 경계 통과 시점입니다.',action:'접근 방향 확인',ids:[e.entity_id],point:first,time:first.time});
+      metric:`약 ${Math.round(first.time-now)}초 후`,note:'현재 제공된 예측 경로의 관측권 경계 통과 시점',action:'접근 방향 확인',ids:[e.entity_id],point:first,time:first.time});
   }
   return events.sort((a,b)=>a.priority-b.priority||a.time-b.time).slice(0,3);
 }

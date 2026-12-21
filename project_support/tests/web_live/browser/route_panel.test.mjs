@@ -65,7 +65,7 @@ test('the profile picker draws one continuous flight: deck, hover, and the three
   assert.deepEqual(F.line[1], G.line[0], 'and the cruise where the descent begins');
   assert.ok(C.line[0][1] > C.line[1][1] && G.line[1][1] > G.line[0][1], 'the diagonals rise and fall');
   assert.equal(F.line[0][1], F.line[1][1], 'the cruise is level');
-  assert.deepEqual([C.letters, F.letters, G.letters], ['C·D·E', 'F', 'G·H·I'], 'each run names the letters it flies');
+  assert.deepEqual([C.letters, F.letters, G.letters], ['C, D, E', 'F', 'G, H, I'], 'each run names the letters it flies');
 });
 
 test('a pair of waypoints is joined once, whichever way it was drawn; a FATO keeps its two uses', () => {
@@ -91,9 +91,9 @@ test('a FATO can only start a link when it takes off and only end one when it la
 });
 
 test('a link is described by its endpoints and segment, with the width only for a corridor', () => {
-  assert.equal(describeLink({from: 'a', to: 'b', segment: 'F', width_m: 300}, {a: '여의도', b: '강남'}), '여의도 → 강남 · F Cruise · 폭 300 m');
-  assert.equal(describeLink({from: 'a', to: 'b', segment: 'C', width_m: null}, {a: '여의도', b: '강남'}), '여의도 → 강남 · C Climb-out');
-  assert.equal(describeLink({from: 'a', to: 'b', segment: 'I', width_m: null}, {a: '여의도', b: '강남'}), '여의도 → 강남 · G Descent',
+  assert.equal(describeLink({from: 'a', to: 'b', segment: 'F', width_m: 300}, {a: '여의도', b: '강남'}), '여의도 → 강남, F Cruise, 폭 300 m');
+  assert.equal(describeLink({from: 'a', to: 'b', segment: 'C', width_m: null}, {a: '여의도', b: '강남'}), '여의도 → 강남, C Climb-out');
+  assert.equal(describeLink({from: 'a', to: 'b', segment: 'I', width_m: null}, {a: '여의도', b: '강남'}), '여의도 → 강남, G Descent',
     'an older link reads as the run it is part of');
 });
 
@@ -133,7 +133,7 @@ test('the tab shows the mode and a count instead of lists, and arms the map when
     links: [{id: 'rl-1', name: '여의도 F1 → 진입', from: 'fato:vp-1:F1', to: 'rn-a', segment: 'C', width_m: null}]});
   panel.render(body); panel.activate();
   await panel.ready; await settle();
-  assert.equal(body.querySelector('#route-summary').textContent, '지점 1 · FATO 3 · 구간 1 (순항 회랑 0)');
+  assert.equal(body.querySelector('#route-summary').textContent, '지점 1, FATO 3, 구간 1 (순항 회랑 0)');
   assert.equal(body.querySelectorAll('.sim-item').length, 0, 'nothing is listed: the network is managed on the map');
   assert.equal(mode(), 'idle');
   assert.equal(body.querySelector('#route-mode').textContent, MODES.idle.label);
@@ -147,6 +147,7 @@ test('the tab shows the mode and a count instead of lists, and arms the map when
 test('adding: the mode strip says so, a ground click opens a tagged form, the place name and ground arrive, saving creates the waypoint', async () => {
   const {panel, body, card, calls, events, settle, mode} = harness();
   panel.render(body); panel.activate(); await panel.ready;
+  assert.equal(body.querySelector('#route-add').textContent, '지점 추가', 'a button says what it does, no glyph in front');
   body.querySelector('#route-add').click();
   assert.equal(panel.adding, true);
   assert.equal(mode(), 'adding');
@@ -160,7 +161,7 @@ test('adding: the mode strip says so, a ground click opens a tagged form, the pl
   assert.equal(form.querySelector('[name=altitude]').value, '1000', 'a thousand feet by default');
   assert.equal(form.querySelector('[name=unit]').value, 'ft');
   assert.equal(form.querySelector('[name=altitude_reference]').value, 'agl');
-  assert.match(card.root.querySelector('#route-altitude-note').textContent, /= 305 m · 지면 기준 \(AGL\) · 지면 20 m → 절대 325 m/);
+  assert.match(card.root.querySelector('#route-altitude-note').textContent, /= 305 m, 지면 기준 \(AGL\), 지면 20 m → 절대 325 m/);
   await settle();
   assert.deepEqual(calls.places, [[37.531, 126.931]]);
   assert.match(form.querySelector('[name=name]').placeholder, /여의도동 \(자동\)/, 'the nearby place is offered as the name');
@@ -174,7 +175,7 @@ test('adding: the mode strip says so, a ground click opens a tagged form, the pl
   assert.equal(card.isOpen, false);
   assert.equal(panel.selected, 'rn-1', 'the new waypoint is selected so the next click links from it');
   assert.equal(panel.adding, true, 'adding continues until it is switched off');
-  assert.equal(body.querySelector('#route-summary').textContent, '지점 1 · FATO 3 · 구간 0 (순항 회랑 0)');
+  assert.equal(body.querySelector('#route-summary').textContent, '지점 1, FATO 3, 구간 0 (순항 회랑 0)');
 });
 
 test('clicking a waypoint selects it and shows its card; the same waypoint again lets go; another makes a link: segment first, then the width for cruise only', async () => {
@@ -190,7 +191,7 @@ test('clicking a waypoint selects it and shows its card; the same waypoint again
   assert.match(body.querySelector('#route-mode-text').textContent, /진입 선택됨/);
   assert.equal(events.selected[events.selected.length - 1], 'rn-a', 'the map draws it selected');
   assert.equal(card.root.getAttribute('data-mode'), 'node-info');
-  assert.match(card.root.textContent, /1,000 ft \(305 m\) · 지면 기준 · 절대 330 m/);
+  assert.match(card.root.textContent, /1,000 ft \(305 m\), 지면 기준, 절대 330 m/);
   panel.mapClick({hit: {kind: 'node', id: 'rn-a'}, screen: {x: 100, y: 100}});
   assert.equal(panel.selected, null, 'the same waypoint again cancels');
   assert.equal(card.isOpen, false);
@@ -209,7 +210,7 @@ test('clicking a waypoint selects it and shows its card; the same waypoint again
   assert.equal(card.root.querySelectorAll('.route-profile-fixed').length, 1, 'the deck and the hover are drawn once');
   assert.equal(card.root.querySelector('.route-picked').getAttribute('data-segment'), 'F', 'nothing arrives at 진입: cruise is suggested');
   assert.deepEqual(segments.map(b => b.getAttribute('aria-checked')), ['false', 'true', 'false']);
-  assert.match(card.root.textContent, /상승은 C·D·E, 강하는 G·H·I/);
+  assert.match(card.root.textContent, /상승\(C, D, E\)과 강하\(G, H, I\)는 각각 한 대각선/);
   segments.find(b => b.getAttribute('data-segment') === 'F').click();
   const form = card.root.querySelector('form');
   assert.ok(form, 'cruise asks its width');
@@ -226,7 +227,7 @@ test('clicking a waypoint selects it and shows its card; the same waypoint again
   // The keyboard reaches the drawing too, since it is a radio group.
   card.root.querySelectorAll('.route-part').find(b => b.getAttribute('data-segment') === 'G').onkeydown({key: 'Enter'}); await settle();
   assert.deepEqual(calls.createdLinks[1], {from: 'rn-b', to: 'rn-c', segment: 'G'});
-  assert.equal(body.querySelector('#route-summary').textContent, '지점 3 · FATO 3 · 구간 2 (순항 회랑 1)');
+  assert.equal(body.querySelector('#route-summary').textContent, '지점 3, FATO 3, 구간 2 (순항 회랑 1)');
   // Clicking empty ground while not adding clears the selection.
   panel.mapClick({ground: {latitude: 37, longitude: 127}, screen: {x: 0, y: 0}});
   assert.equal(panel.selected, null);
@@ -277,7 +278,7 @@ test('the pair being joined is drawn on the map until the card is answered, and 
   // 진입 and 순항점 are joined now, so neither order opens a card again.
   assert.deepEqual(events.blocked.at(-1), ['rn-a'], 'from 순항점, 진입 is no longer available');
   panel.mapClick({hit: {kind: 'node', id: 'rn-a'}, screen: {x: 100, y: 100}});
-  assert.match(body.querySelector('#route-error').textContent, /이미 이어져 있습니다/);
+  assert.match(body.querySelector('#route-error').textContent, /이미 연결됨/);
   assert.equal(card.isOpen, false, 'no link card opened');
   assert.equal(panel.selected, 'rn-b', 'and the selection is kept, so another point can be tried');
   assert.deepEqual(events.previews.at(-1), [null, null], 'nothing was drawn for a refused pair');
@@ -287,7 +288,7 @@ test('the pair being joined is drawn on the map until the card is answered, and 
   panel.mapClick({hit: {kind: 'node', id: 'rn-a'}, screen: {x: 100, y: 100}});
   assert.deepEqual(events.blocked.at(-1), ['rn-b']);
   panel.mapClick({hit: {kind: 'node', id: 'rn-b'}, screen: {x: 200, y: 100}});
-  assert.match(body.querySelector('#route-error').textContent, /이미 이어져 있습니다/);
+  assert.match(body.querySelector('#route-error').textContent, /이미 연결됨/);
   assert.equal(calls.createdLinks.length, 1);
   // A pair that is still open draws its line, and closing the card takes it away.
   panel.mapClick({hit: {kind: 'node', id: 'rn-c'}, screen: {x: 300, y: 100}});
@@ -372,16 +373,17 @@ test('the card opens beside the click, inside the viewport, one at a time, tagge
   assert.equal(mount.children.length, 0);
 });
 
-test('the Simulation section offers vertiports, routes and flight plans, and delegates the route tab', async () => {
+test('Env Setting owns vertiport and route tabs separately from Simulation planning', async () => {
   assert.deepEqual(UAM_TABS.map(([id]) => id), ['vertiports', 'routes', 'plans']);
   assert.deepEqual(UAM_TABS.map(([, label]) => label), ['버티포트', '항로', '비행 계획']);
   const {panel: routePanel, events} = harness();
-  const simulation = new SimulationPanel({api: {list: async () => ({vertiports: []})}, document: fakeDocument, routePanel});
+  const simulation = new SimulationPanel({api: {list: async () => ({vertiports: []})}, document: fakeDocument, routePanel, environmentOnly: true});
   const body = new FakeElement('div');
   simulation.render(body);
+  assert.equal(body.querySelectorAll('.sim-purpose-tab').length, 0);
+  assert.equal(simulation.flow, 'network');
   assert.equal(body.querySelectorAll('.sim-tab').length, 3);
-  body.querySelector('#sim-tab-plans').click();
-  assert.match(body.textContent, /비행 계획은 항로 위에/);
+  assert.equal(body.querySelector('#sim-tab-reports').textContent, '설계 보고서');
   body.querySelector('#sim-tab-routes').click();
   await simulation.ready;
   assert.ok(body.querySelector('#route-add'), 'the route editor is rendered into the tab');
@@ -413,6 +415,16 @@ test('the page wires the route editor, its card, the API and hover, and styles t
   // The delete button says more when it is armed; it must stay on one line.
   assert.match(css, /\.route-card \.sim-actions button\{[^}]*white-space:nowrap/);
   assert.match(css, /\.route-card \.sim-actions \.sim-danger\{flex:0 0 auto\}/);
+});
+
+test('the shared cursor hint can own hover lookups without removing waypoint click naming', async () => {
+  const {panel,body,events,card,calls,settle}=harness();
+  panel.prefetchPlaceNames=false;panel.render(body);panel.activate();await panel.ready;
+  panel.setAdding(true);
+  assert.equal(events.editing.at(-1).onMove,null);
+  panel.mapClick({ground:{latitude:37.531,longitude:126.931},screen:{x:300,y:200}});
+  await settle();assert.equal(calls.places.length,1);
+  assert.match(card.root.querySelector('[name=name]').placeholder,/여의도동/);
 });
 
 test('while adding, the cursor asks for the locality ahead of the click, at most once a second per cell, and the click is answered from memory', async () => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
-import {FLOOR_PCT, SchedulingProgress, WORD, fillPercent, readPercent, stageMeta}
+import {SchedulingProgress, readPercent, stageMeta, runScheduleJob}
   from '../../../../user_application/web/domains/uam/planning/scheduling_progress.js';
 
 const web = new URL('../../../../user_application/web/', import.meta.url);
@@ -28,33 +28,47 @@ function open(message) {
 }
 const find = (root, selector) => [...root.walk()].find(node => node.matches(selector));
 
-test('the fill has a floor so a run that just started still shows, and the readout does not', () => {
-  assert.equal(fillPercent(0), FLOOR_PCT, 'an empty word looks like a word that will not fill');
-  assert.equal(readPercent(0), 0, 'but 0% is what it says');
-  assert.equal(fillPercent(42), 42);
-  assert.equal(fillPercent(140), 100);
-  assert.equal(fillPercent('nonsense'), FLOOR_PCT);
-  assert.equal(readPercent(41.6), 42);
+test('the route and progressbar show the exact server percentage even at zero', () => {
+  const {progress}=open();
+  const meter=find(progress.root,'.sch-meter');
+  assert.equal(readPercent(140),100);assert.equal(readPercent(NaN),0);
+  assert.equal(readPercent(41.6),42);assert.equal(readPercent(-42),0);
+  assert.equal(meter.getAttribute('role'),'progressbar');
+  assert.equal(meter.getAttribute('aria-valuenow'),'0');
+  progress.set({percent:42,message:'항로를 계산하는 중입니다 · 128/306'});
+  assert.equal(meter.style.getPropertyValue('--fill'),'42%');
+  assert.equal(meter.getAttribute('aria-valuenow'),'42');
+  assert.equal(find(progress.root,'.sch-figure').textContent,'42');
+  assert.equal(find(progress.root,'.sch-message').textContent,'항로를 계산하는 중입니다 · 128/306');
+  assert.doesNotMatch(progress.root.textContent,/Scheduling/);
 });
 
-test('the word is drawn twice: a ghost and a fill clipped to how far along it is', () => {
-  const {progress} = open();
-  const ghost = find(progress.root, '.sch-ghost');
-  const fill = find(progress.root, '.sch-fill');
-  assert.equal(ghost.textContent, WORD);
-  assert.equal(find(fill, '.sch-fill-text').textContent, WORD, 'the same word, so the glyphs line up');
-  assert.equal(ghost.getAttribute('aria-hidden'), 'true');
-  assert.equal(fill.getAttribute('aria-hidden'), 'true', 'the picture is not read out twice');
-  progress.set({percent: 42, message: '항로를 계산하는 중입니다 · 128/306'});
-  assert.equal(fill.style.getPropertyValue('--fill'), '42%');
-  assert.equal(find(progress.root, '.sch-figure').textContent, '42');
-  assert.equal(find(progress.root, '.sch-message').textContent, '항로를 계산하는 중입니다 · 128/306');
+test('a background run stays live and only opens its review on request',()=>{
+  let called=0;
+  const {progress}=open();
+  const fold=find(progress.root,'button#scheduling-fold');
+  fold.click();
+  assert.equal(progress.compact,true);
+  progress.set({percent:71,message:'기체별 경로 확인 중'});
+  assert.equal(progress.shown,71);
+  fold.click();
+  assert.equal(progress.compact,false);
+  fold.click();
+  progress.done('시간표 완성');
+  progress.presentReview(()=>called++);
+  assert.equal(progress.isOpen,true);assert.equal(called,0);
+  const review=find(progress.root,'button#scheduling-review');
+  review.click();review.click();
+  assert.equal(called,1);assert.equal(progress.isOpen,false);
+  progress.presentReview(()=>called++);
+  assert.equal(called,2);
 });
 
-test('the percentage and the sentence are announced, the word is not', () => {
+test('the percentage and the sentence are announced once', () => {
   const {progress} = open('비행계획을 준비하는 중입니다');
-  assert.equal(progress.root.getAttribute('role'), 'status');
-  assert.equal(progress.root.getAttribute('aria-live'), 'polite');
+  assert.equal(progress.shell.tagName,'DIALOG');
+  assert.equal(find(progress.root,'.sch-message').getAttribute('role'),'status');
+  assert.equal(find(progress.root,'.sch-meter').getAttribute('role'),'progressbar');
   assert.equal(find(progress.root, '.sch-message').textContent, '비행계획을 준비하는 중입니다');
 });
 
@@ -66,7 +80,7 @@ test('a status that arrives out of order does not pull the bar backwards', () =>
   assert.equal(progress.shown, 70);
 });
 
-test('finishing fills the word, and a failure stays on screen with the reason', () => {
+test('finishing fills the bar, and a failure stays on screen with the reason', () => {
   const {progress} = open();
   progress.set({percent: 30});
   progress.done('비행계획을 적용했습니다');
@@ -97,46 +111,62 @@ test('the sheet the page loads pulls the overlay style in with it', () => {
   assert.match(sheet, /@import url\("\.\/scheduling_progress\.css"\);/);
 });
 
-test('the word fills from the bottom and the two copies sit on the same line', () => {
-  assert.match(rule('.sch-word'), /position:\s*relative/);
-  const fill = rule('.sch-fill');
-  assert.match(fill, /position:\s*absolute/);
-  assert.match(fill, /bottom:\s*0/, 'it fills upward from the foot of the word');
-  assert.match(fill, /height:\s*var\(--fill/);
-  assert.match(fill, /overflow:\s*hidden/, 'what is above the fill line is clipped away');
-  const text = rule('.sch-fill-text');
-  assert.match(text, /position:\s*absolute/);
-  assert.match(rule('.scheduling'), /position:\s*fixed/);
+test('the timetable uses the app palette, a compact layout, and respects reduced motion',()=>{
+  assert.match(rule('.scheduling'),/var\(--adt-color-/);
+  assert.match(css,/prefers-reduced-motion/);
+  assert.match(css,/data-compact/);
+  assert.doesNotMatch(css,/sch-ghost|sch-word/);
 });
 
-test('the tail of the g is inside the word, so the fill reaches it', () => {
-  // A line box of exactly 1em ends at the baseline, and the g hangs 0.24em
-  // below it (measured in the app's own font). That tail therefore fell outside
-  // the word's box, below where the fill starts, and no amount of progress ever
-  // coloured it: the fill clips anything outside itself.
-  const word = rule('.sch-word');
-  assert.match(word, /line-height:\s*1;/, 'the copies still register on a 1em line box');
-  assert.match(word, /--sch-descent:\s*\.25em/, 'and the box reserves the font descent below it');
-  assert.match(word, /padding:[^;}]*var\(--sch-descent\)/, 'as padding under the baseline');
-  // The filled copy is a gradient clipped to the glyphs, and a background only
-  // covers the box it is painted on — so the tail, which hangs below that box,
-  // had no gradient to be clipped from and came out transparent however full
-  // the word was. The padding carries the background down over it.
-  const text = rule('.sch-fill-text');
-  assert.match(text, /background-clip:\s*text/);
-  assert.match(text, /padding-bottom:\s*var\(--sch-descent\)/, 'the gradient reaches the tail');
-  assert.match(text, /bottom:\s*0/, 'and the box sits on the bottom of the word, tail included');
-  // The fill itself still starts at the very bottom of that taller box, which
-  // is now below the tail rather than at the baseline.
-  assert.match(rule('.sch-fill'), /bottom:\s*0/);
-});
-
-test('the page drives it from the generator and applies what it made', () => {
+test('generation checks server review support before posting a preview and pins status to its own job', async () => {
   assert.match(app, /SchedulingProgress/, 'the page owns the overlay');
-  assert.match(app, /plans\/multi/, 'and asks the generator how the run is going');
-  assert.match(app, /adoptPlan/, 'the finished day is handed to the panel like the example one');
+  const events=[],progress=new Proxy({},{get:()=>()=>{}});
+  const rpc=caps=>request=>runScheduleJob({request,progress,base:'/api/simulation/plans/multi',wait:async()=>{},
+    getJSON:async url=>{
+      events.push(['GET',url]);
+      return url.includes('?')?{state:'done',review_id:'R1'}:caps;
+    },
+    sendJSON:async(method,url,body)=>{events.push([method,url,body]);return {job_id:'job 1'};}
+  });
+  await assert.rejects(rpc({})({demand:1}),/시간표 검토/);
+  assert.equal(events.length,1);
+  events.length=0;
+  assert.equal((await rpc({review_supported:true})({demand:1})).review_id,'R1');
+  assert.deepEqual(events,[['GET','/api/simulation/plans/multi/status'],
+    ['POST','/api/simulation/plans/multi',{demand:1,review_only:true}],
+    ['GET','/api/simulation/plans/multi/status?job_id=job%201']]);
 });
 
+test('applying a schedule whose day is already built never covers the screen, and a refusal is thrown to the caller', async () => {
+  const run=(answer,states=[])=>{
+    const events=[],progress={open:()=>events.push('open'),close:()=>events.push('close'),fail:()=>events.push('fail'),
+      set:()=>{},setStages:()=>{}};
+    const job=runScheduleJob({reviewId:'R 1',progress,base:'/multi',wait:async()=>{},
+      getJSON:async url=>{events.push(url);return states.shift();},
+      sendJSON:async(method,url)=>{events.push(`${method} ${url}`);if(answer instanceof Error)throw answer;return answer;}});
+    return {job,events};
+  };
+  const ready=run({job_id:'J',state:'done',applied:{scenario_id:'S1'}});
+  assert.deepEqual((await ready.job).applied,{scenario_id:'S1'});
+  assert.deepEqual(ready.events,['POST /multi/review/R%201/apply'],'no status poll and no overlay');
+
+  const refused=run({job_id:'J',state:'error',error:'공유 시뮬레이션이 운항 중입니다'});
+  await assert.rejects(refused.job,/운항 중/);
+  assert.deepEqual(refused.events,['POST /multi/review/R%201/apply']);
+
+  const busy=run(Object.assign(new Error('다른 비행계획 작업이 진행 중입니다'),{status:409}));
+  await assert.rejects(busy.job,/진행 중/);
+  assert.deepEqual(busy.events,['POST /multi/review/R%201/apply']);
+
+  // A day that still has to be built is waited for behind the overlay, as before.
+  const slow=run({job_id:'J',state:'running',percent:70},[{state:'running',percent:80,stages:[]},{state:'done',applied:{scenario_id:'S2'},stages:[]}]);
+  assert.deepEqual((await slow.job).applied,{scenario_id:'S2'});
+  assert.deepEqual(slow.events,['POST /multi/review/R%201/apply','open','/multi/status?job_id=J','/multi/status?job_id=J','close']);
+
+  const failed=run({job_id:'J',state:'running'},[{state:'error',error:'비행계획을 적용하지 못했습니다: 항로 변경'}]);
+  await assert.rejects(failed.job,/항로 변경/);
+  assert.deepEqual(failed.events.slice(-2),['/multi/status?job_id=J','close'],'the reason goes to the window, not a second screen');
+});
 
 test('a running overlay reserves 100 percent for confirmed completion', () => {
   const {progress} = open();
@@ -146,7 +176,7 @@ test('a running overlay reserves 100 percent for confirmed completion', () => {
   assert.equal(progress.shown, 100);
 });
 
-test('the stages are drawn along the bottom: done ticked with its time, the running one with its count, the rest waiting', () => {
+test('the stages show done ticked with its time, the running one with its count, the rest waiting', () => {
   const document = {...fakeDocument, body: new FakeElement('body')};
   const progress = new SchedulingProgress({document, mount: document.body});
   progress.open('비행계획을 준비하는 중입니다');
@@ -161,7 +191,7 @@ test('the stages are drawn along the bottom: done ticked with its time, the runn
   assert.equal(chips.length, 4);
   assert.deepEqual(chips.map(chip => chip.getAttribute('data-state')), ['done', 'running', 'pending', 'pending']);
   assert.equal(chips[0].querySelector('.sch-stage-meta').textContent, '0.4초');
-  assert.equal(chips[1].querySelector('.sch-stage-meta').textContent, '24/306 · 3.0초');
+  assert.equal(chips[1].querySelector('.sch-stage-meta').textContent, '24/306, 3.0초');
   assert.equal(chips[2].querySelector('.sch-stage-meta').textContent, '');
   // The next poll updates the same chips rather than adding new ones.
   progress.setStages([{id: 'demand', label: '수요 생성', state: 'done', seconds: 0.4},
@@ -179,4 +209,37 @@ test('the stages are drawn along the bottom: done ticked with its time, the runn
   // Nothing to draw before open, and nothing after close.
   progress.close();
   assert.equal(progress.setStages(stages), undefined);
+});
+
+test('the foreground job covers the row download until the result takes focus',async()=>{
+  const {progress}=open(),events=[];
+  const state=await runScheduleJob({base:'/multi',request:{demand:{mode:'capacity',capacity_pct:50}},
+    progress,wait:async()=>{},
+    getJSON:async url=>url.includes('?')?{state:'done',review_id:'R'}:{review_supported:true,capacity_supported:true},
+    sendJSON:async(method,path,body)=>{events.push(body);return {job_id:'J'};}});
+  assert.equal(state.review_id,'R');
+  assert.deepEqual(events,[{demand:{mode:'capacity',capacity_pct:50},review_only:true}]);
+  assert.equal(progress.shown,100);
+  assert.equal(progress.isOpen,true);
+  await progress.presentReview(async reveal=>{
+    await Promise.resolve();
+    assert.equal(progress.isOpen,true);
+    assert.equal(reveal(),true);
+    assert.equal(progress.isOpen,false);
+    assert.equal(reveal(),false);
+  });
+});
+
+test('a failed result download releases its cover without closing the next job',async()=>{
+  const {progress}=open();
+  progress.done();
+  await assert.rejects(progress.presentReview(async()=>{throw new Error('fetch');}),/fetch/);
+  assert.equal(progress.isOpen,false);
+  progress.open();progress.done();
+  await progress.presentReview(async reveal=>{
+    progress.open();
+    assert.equal(reveal(),false);
+  });
+  assert.equal(progress.state,'running');
+  progress.close();
 });

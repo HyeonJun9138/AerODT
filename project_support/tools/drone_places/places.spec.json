@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "note": "Flying places of the drone simulator. build_places.py turns each into data/simulation/drone/places/<id>.json. pad and landmark 'at' are [latitude, longitude] read off the map the simulator draws; headings and bearings are degrees from north; a course gate is [bearing, distance_m, altitude_m] from the pad.",
+  "home": {"id": "gwangnaru_rotor", "file": "gwangnaru_rotor.json", "short": "광나루", "short_en": "Gwangnaru",
+           "area": "강동구", "area_en": "Gangdong-gu", "highlight": "한강드론장, 광진교", "highlight_en": "Drone park, Gwangjin Bridge",
+           "site": {"far_buildings_m": 9000}},
+  "defaults": {
+    "pad_radius_m": 2.6, "pilot_behind_m": 8, "pilot_height_m": 1.6, "wind_from_deg": 270,
+    "photo_buildings_m": 1600, "far_buildings_m": 9000, "ground_photo": "vworld", "return_altitude_m": 30,
+    "attribution": [{"label": "공간정보 오픈플랫폼 브이월드", "url": "https://www.vworld.kr"}]
+  },
+  "places": [
+    {
+      "id": "yeouido_hangang", "name": "여의도 한강공원", "name_en": "Yeouido Hangang Park", "short": "여의도", "short_en": "Yeouido",
+      "area": "영등포구", "area_en": "Yeongdeungpo-gu", "highlight": "파크원, 63빌딩, 한강", "highlight_en": "Parc1, 63 Building, Han River",
+      "pad": [37.529446, 126.932318], "heading_deg": 225, "range_m": 600, "ceiling_m": 350,
+      "landmarks": [
+        {"id": "parc1", "label": "파크원", "label_en": "Parc1", "at": [37.52682, 126.92725], "top_m": 333, "solid_m": 30},
+        {"id": "ifc", "label": "IFC 서울", "label_en": "IFC Seoul", "at": [37.52515, 126.9259], "top_m": 284},
+        {"id": "building63", "label": "63빌딩", "label_en": "63 Building", "at": [37.51975, 126.93995], "top_m": 249},
+        {"id": "mapo_bridge", "label": "마포대교", "label_en": "Mapo Bridge", "at": [37.5334, 126.936], "top_m": 20},
+        {"id": "assembly", "label": "국회의사당", "label_en": "National Assembly", "at": [37.5319, 126.9141], "top_m": 70}
+      ],
+      "photo": {"subject": "parc1", "aim_m": 180, "from": [225, 180, 60]},
+      "course": [[300, 120, 20], [20, 160, 35], [80, 220, 30], [150, 130, 25]],
+      "free": ["이륙 후 조종 감각 익히기, 한강과 여의도 둘러보기", "Take off and look around the river and Yeouido at your own pace."]
+    },
+    {
+      "id": "banpo_hangang", "name": "반포 한강공원", "name_en": "Banpo Hangang Park", "short": "반포", "short_en": "Banpo",
+      "area": "서초구", "area_en": "Seocho-gu", "highlight": "세빛섬, 반포대교", "highlight_en": "Sebitseom, Banpo Bridge",
+      "pad": [37.509788, 126.994767], "heading_deg": 5, "range_m": 600, "ceiling_m": 300,
+      "landmarks": [
+        {"id": "sebitseom", "label": "세빛섬", "label_en": "Sebitseom", "at": [37.5119, 126.995], "top_m": 25},
+        {"id": "banpo_bridge", "label": "반포대교", "label_en": "Banpo Bridge", "at": [37.5148, 126.9963], "top_m": 30},
+        {"id": "seorae", "label": "서래섬", "label_en": "Seorae Island", "at": [37.50815, 126.9909], "top_m": 5}
+      ],
+      "photo": {"subject": "sebitseom", "aim_m": 12, "from": [5, 110, 30]},
+      "course": [[330, 150, 20], [0, 330, 30], [40, 300, 35], [70, 140, 25]],
+      "free": ["이륙 후 조종 감각 익히기, 세빛섬과 반포대교 둘러보기", "Take off and look around Sebitseom and Banpo Bridge at your own pace."]
+    },
+    {
+      "id": "nodeul_island", "name": "노들섬", "name_en": "Nodeul Island", "short": "노들섬", "short_en": "Nodeul",
+      "area": "용산구", "area_en": "Yongsan-gu", "highlight": "한강대교, 63빌딩 전망", "highlight_en": "Hangang Bridge, 63 Building view",
+      "pad": [37.518594, 126.955528], "heading_deg": 275, "range_m": 600, "ceiling_m": 300,
+      "landmarks": [
+        {"id": "hangang_bridge", "label": "한강대교", "label_en": "Hangang Bridge", "at": [37.518, 126.959], "top_m": 25},
+        {"id": "rail_bridge", "label": "한강철교", "label_en": "Hangang Railway Bridge", "at": [37.5195, 126.9515], "top_m": 20},
+        {"id": "building63", "label": "63빌딩", "label_en": "63 Building", "at": [37.51975, 126.93995], "top_m": 249}
+      ],
+      "photo": {"subject": "hangang_bridge", "aim_m": 18, "from": [100, 150, 35]},
+      "course": [[250, 120, 20], [310, 200, 30], [20, 150, 35], [90, 110, 25]],
+      "free": ["이륙 후 조종 감각 익히기, 노들섬과 한강 둘러보기", "Take off and look around the island and the river at your own pace."]
+    },
+    {
+      "id": "jamsil_hangang", "name": "잠실 한강공원", "name_en": "Jamsil Hangang Park", "short": "잠실", "short_en": "Jamsil",
+      "area": "송파구", "area_en": "Songpa-gu", "highlight": "롯데월드타워 전망, 잠실대교", "highlight_en": "Lotte World Tower view, Jamsil Bridge",
+      "pad": [37.519112, 127.091852], "heading_deg": 128, "range_m": 1400, "ceiling_m": 600, "photo_buildings_follow_m": 1700,
+      "landmarks": [
+        {"id": "lotte_tower", "label": "롯데월드타워", "label_en": "Lotte World Tower", "at": [37.5125, 127.10255], "top_m": 555},
+        {"id": "jamsil_bridge", "label": "잠실대교", "label_en": "Jamsil Bridge", "at": [37.5235, 127.092], "top_m": 25},
+        {"id": "olympic_stadium", "label": "잠실종합운동장", "label_en": "Jamsil Sports Complex", "at": [37.5158, 127.0728], "top_m": 45}
+      ],
+      "photo": {"subject": "lotte_tower", "aim_m": 300, "from": [128, 250, 80]},
+      "course": [[300, 140, 20], [30, 170, 30], [80, 240, 35], [140, 150, 25]],
+      "free": ["이륙 후 조종 감각 익히기, 한강과 롯데월드타워 둘러보기", "Take off and look around the river and Lotte World Tower at your own pace."]
+    },
+    {
+      "id": "olympic_park", "name": "올림픽공원 평화의 광장", "name_en": "Olympic Park Peace Plaza", "short": "올림픽공원", "short_en": "Olympic Park",
+      "area": "송파구", "area_en": "Songpa-gu", "highlight": "세계평화의 문, 몽촌호수", "highlight_en": "World Peace Gate, Mongchon Lake",
+      "pad": [37.51864, 127.11638], "heading_deg": 250, "range_m": 600, "ceiling_m": 300,
+      "landmarks": [
+        {"id": "peace_gate", "label": "세계평화의 문", "label_en": "World Peace Gate", "at": [37.518317, 127.115282], "top_m": 24},
+        {"id": "mongchon_lake", "label": "몽촌호수", "label_en": "Mongchon Lake", "at": [37.5195, 127.118], "top_m": 3},
+        {"id": "lotte_tower", "label": "롯데월드타워", "label_en": "Lotte World Tower", "at": [37.5125, 127.10255], "top_m": 555}
+      ],
+      "photo": {"subject": "peace_gate", "aim_m": 14, "from": [70, 60, 25]},
+      "course": [[40, 120, 20], [80, 260, 35], [120, 220, 40], [170, 120, 25]],
+      "free": ["이륙 후 조종 감각 익히기, 평화의 광장과 몽촌호수 둘러보기", "Take off and look around the plaza and the lake at your own pace."]
+    },
+    {
+      "id": "namsan_baekbeom", "name": "남산 백범광장", "name_en": "Namsan Baekbeom Square", "short": "남산", "short_en": "Namsan",
+      "area": "중구", "area_en": "Jung-gu", "highlight": "N서울타워, 한양도성", "highlight_en": "N Seoul Tower, city wall",
+      "pad": [37.5549, 126.979319], "heading_deg": 119, "range_m": 1100, "ceiling_m": 450, "photo_buildings_follow_m": 1700,
+      "landmarks": [
+        {"id": "n_tower", "label": "N서울타워", "label_en": "N Seoul Tower", "at": [37.55117, 126.98823], "top_m": 236, "solid_m": 14},
+        {"id": "sungnyemun", "label": "숭례문", "label_en": "Sungnyemun Gate", "at": [37.55997, 126.9753], "top_m": 20},
+        {"id": "seoul_station", "label": "서울역", "label_en": "Seoul Station", "at": [37.5547, 126.9707], "top_m": 25}
+      ],
+      "photo": {"subject": "n_tower", "aim_m": 150, "from": [119, 350, 150]},
+      "course": [[300, 100, 25], [240, 180, 40], [180, 160, 45], [120, 150, 60]],
+      "free": ["이륙 후 조종 감각 익히기, 남산 자락과 도심 둘러보기", "Take off and look around the slope of Namsan and the city at your own pace."]
+    },
+    {
+      "id": "gwanghwamun_square", "name": "광화문광장", "name_en": "Gwanghwamun Square", "short": "광화문", "short_en": "Gwanghwamun",
+      "area": "종로구", "area_en": "Jongno-gu", "highlight": "광화문, 경복궁, 북악산", "highlight_en": "Gwanghwamun, Gyeongbokgung, Bugaksan",
+      "pad": [37.5735, 126.9768], "heading_deg": 0, "range_m": 700, "ceiling_m": 300,
+      "landmarks": [
+        {"id": "gwanghwamun", "label": "광화문", "label_en": "Gwanghwamun Gate", "at": [37.57595, 126.9769], "top_m": 20},
+        {"id": "geunjeongjeon", "label": "경복궁 근정전", "label_en": "Geunjeongjeon Hall", "at": [37.5786, 126.977], "top_m": 25},
+        {"id": "sejong", "label": "세종대왕 동상", "label_en": "King Sejong Statue", "at": [37.5727, 126.9769], "top_m": 10},
+        {"id": "yi_sunsin", "label": "이순신 장군 동상", "label_en": "Admiral Yi Sun-sin Statue", "at": [37.571, 126.97695], "top_m": 17},
+        {"id": "bugaksan", "label": "북악산", "label_en": "Bugaksan", "at": [37.593, 126.9735], "top_m": 5}
+      ],
+      "photo": {"subject": "gwanghwamun", "aim_m": 12, "from": [0, 150, 30]},
+      "course": [[350, 200, 30], [0, 420, 45], [35, 330, 45], [30, 150, 35]],
+      "free": ["이륙 후 조종 감각 익히기, 광화문과 경복궁 둘러보기", "Take off and look around the gate and the palace at your own pace."]
+    },
+    {
+      "id": "seoul_plaza", "name": "서울광장", "name_en": "Seoul Plaza", "short": "서울광장", "short_en": "Seoul Plaza",
+      "area": "중구", "area_en": "Jung-gu", "highlight": "서울시청, 덕수궁", "highlight_en": "City Hall, Deoksugung",
+      "pad": [37.5656, 126.978], "heading_deg": 0, "range_m": 500, "ceiling_m": 300,
+      "landmarks": [
+        {"id": "city_hall", "label": "서울시청", "label_en": "Seoul City Hall", "at": [37.56665, 126.9781], "top_m": 60},
+        {"id": "deoksugung", "label": "덕수궁", "label_en": "Deoksugung Palace", "at": [37.56585, 126.975], "top_m": 12},
+        {"id": "sungnyemun", "label": "숭례문", "label_en": "Sungnyemun Gate", "at": [37.55997, 126.9753], "top_m": 20}
+      ],
+      "photo": {"subject": "city_hall", "aim_m": 30, "from": [180, 60, 30]},
+      "course": [[270, 180, 35], [300, 260, 45], [330, 150, 75], [20, 70, 75]],
+      "free": ["이륙 후 조종 감각 익히기, 시청과 덕수궁 둘러보기", "Take off and look around City Hall and the palace at your own pace."]
+    },
+    {
+      "id": "ddp", "name": "동대문디자인플라자", "name_en": "Dongdaemun Design Plaza", "short": "DDP", "short_en": "DDP",
+      "area": "중구", "area_en": "Jung-gu", "highlight": "DDP, 흥인지문", "highlight_en": "DDP, Heunginjimun Gate",
+      "pad": [37.5672, 127.0108], "heading_deg": 300, "range_m": 600, "ceiling_m": 300,
+      "landmarks": [
+        {"id": "ddp", "label": "동대문디자인플라자", "label_en": "Dongdaemun Design Plaza", "at": [37.5668, 127.0093], "top_m": 30},
+        {"id": "heunginjimun", "label": "흥인지문", "label_en": "Heunginjimun Gate", "at": [37.57115, 127.0096], "top_m": 20}
+      ],
+      "photo": {"subject": "ddp", "aim_m": 20, "from": [70, 30, 60]},
+      "course": [[250, 120, 55], [215, 230, 65], [180, 180, 70], [120, 60, 40]],
+      "free": ["이륙 후 조종 감각 익히기, DDP와 동대문 둘러보기", "Take off and look around the plaza and Dongdaemun at your own pace."]
+    },
+    {
+      "id": "haneul_park", "name": "하늘공원", "name_en": "Haneul Park", "short": "하늘공원", "short_en": "Haneul Park",
+      "area": "마포구", "area_en": "Mapo-gu", "highlight": "억새밭, 월드컵경기장, 한강", "highlight_en": "Silver grass field, World Cup Stadium, Han River",
+      "pad": [37.5685, 126.8855], "heading_deg": 92, "range_m": 800, "ceiling_m": 300,
+      "landmarks": [
+        {"id": "worldcup_stadium", "label": "서울월드컵경기장", "label_en": "Seoul World Cup Stadium", "at": [37.56825, 126.8972], "top_m": 50},
+        {"id": "noeul_park", "label": "노을공원", "label_en": "Noeul Park", "at": [37.572, 126.876], "top_m": 5},
+        {"id": "peace_park", "label": "평화의공원", "label_en": "Peace Park", "at": [37.5655, 126.894], "top_m": 5}
+      ],
+      "photo": {"subject": "worldcup_stadium", "aim_m": 30, "from": [92, 400, 40]},
+      "course": [[40, 150, 20], [100, 260, 30], [160, 230, 35], [220, 150, 25]],
+      "free": ["이륙 후 조종 감각 익히기, 억새밭과 한강 둘러보기", "Take off and look around the grass field and the river at your own pace."]
+    }
+  ]
+}

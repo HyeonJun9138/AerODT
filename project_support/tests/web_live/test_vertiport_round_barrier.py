@@ -25,23 +25,16 @@ def test_a_round_deck_has_its_barrier_on_the_circle_not_the_square():
     runs = layout["barrier"]["runs_m"]
     assert runs, 'a round deck still gets edge protection'
     points = [p for run in runs for p in run]
-    # The deck is a stadium: the name strip makes it a little deeper than wide,
-    # so two semicircles with a short straight between their centres. Every
-    # rail point sits `inset` in from that rounded edge - at radius - inset
-    # from the stadium's axis - never out on the bounding rectangle's sides.
-    half = abs(depth - width) / 2
-    along_y = depth >= width
-    def axis_distance(x, y):
-        a, b = (y, x) if along_y else (x, y)     # a runs along the straight, b across it
-        return math.hypot(max(0.0, abs(a) - half), b)
+    # One centre and one radius serve both the deck and the rail. The name is
+    # now an exterior fascia sign, not a rectangular strip in the slab.
+    centre = platform["outline_center_m"]
     for x, y in points:
-        distance = axis_distance(x, y)
-        assert abs(distance - (radius - BARRIER_INSET_M)) < 0.35, f'{distance:.2f} m from the axis, radius {radius:.2f}'
-    assert all(abs(x) < width / 2 - BARRIER_INSET_M + 1e-3 and abs(y) < depth / 2 - BARRIER_INSET_M + 1e-3 for x, y in points),         'nothing on the bounding rectangle'
+        distance = math.dist((x, y), centre)
+        assert abs(distance - (radius - BARRIER_INSET_M)) < .003
     # It goes right round: the rail covers most of the circumference, less the
     # gaps where the FATO safety areas reach the edge.
     covered = sum(math.dist(a, b) for run in runs for a, b in zip(run, run[1:]))
-    perimeter = 2 * math.pi * radius + 4 * half
+    perimeter = 2 * math.pi * radius
     assert covered > 0.6 * perimeter, f'{covered:.0f} m of {perimeter:.0f} m'
 
 

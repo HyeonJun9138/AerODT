@@ -10,12 +10,14 @@
  * disposable browser page. Do not run beside other GPU measurements.
  * This measures the LOCAL headless Edge renderer, not the remote desktop FPS.
  */
-import {access,readFile,writeFile,mkdir,rename} from 'node:fs/promises';
+import {access,readFile,writeFile,mkdir,rename,open,stat} from 'node:fs/promises';
 import {constants as fsConstants} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import os from 'node:os';
+import {PERFORMANCE_LIMITS,PERFORMANCE_PRESETS,performanceProfile} from '../../../digital_twin/visualization/web/performance_profile.js';
+import {BUILDING_PROFILES,BUILDING_DISTANCES} from '../../../digital_twin/visualization/web/building_streaming.js';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 const DEFAULT_BROWSER='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
@@ -24,14 +26,24 @@ const SAFE_METHODS=new Set(['GET','HEAD','OPTIONS']);
 function options(argv){
   const out={url:'http://127.0.0.1:18766/?diagnostics',root:ROOT,baselineRoot:null,browser:DEFAULT_BROWSER,
     output:path.join(ROOT,'data/workspace/visualization_checks/renderer_performance.json'),
-    counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,
-    startupMs:60000,buildings:'retain',buildingProvider:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,viewport:{width:1600,height:900}};
-  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','startup-ms','playwright','viewport']);
+    counts:[100,400],variants:['original','modified'],warmupMs:12000,sampleMs:7000,settleMs:0,
+    startupMs:60000,buildings:'retain',buildingProvider:null,profileFile:null,headless:true,dryRun:false,uiSmoke:false,cpuProfile:false,
+    visualCapture:false,modelTransferTrace:false,fallbackTrace:false,flightSwitchSmoke:false,drawCommandTrace:false,modelCountStrata:false,injectDistantKp2a:false,
+    fixtureAssets:null,viewport:{width:1600,height:900},
+    modelOverrideRequest:null,modelOverrideFile:null};
+  const values=new Set(['url','root','baseline-root','browser','output','counts','variants','buildings','building-provider','warmup-ms','sample-ms','settle-ms','startup-ms','playwright','viewport','profile-file','fixture-assets','model-override-request','model-override-file']);
   for(let i=0;i<argv.length;i++){
     const arg=argv[i];
     if(arg==='--dry-run'){out.dryRun=true;continue;}
     if(arg==='--ui-smoke'){out.uiSmoke=true;continue;}
     if(arg==='--cpu-profile'){out.cpuProfile=true;continue;}
+    if(arg==='--visual-capture'){out.visualCapture=true;continue;}
+    if(arg==='--inject-distant-kp2a'){out.injectDistantKp2a=true;continue;}
+    if(arg==='--model-transfer-trace'){out.modelTransferTrace=true;continue;}
+    if(arg==='--fallback-trace'){out.fallbackTrace=true;continue;}
+    if(arg==='--flight-switch-smoke'){out.flightSwitchSmoke=true;continue;}
+    if(arg==='--draw-command-trace'){out.drawCommandTrace=true;continue;}
+    if(arg==='--model-count-strata'){out.modelCountStrata=true;continue;}
     if(arg==='--headed'){out.headless=false;continue;}
     if(arg==='--help'||arg==='-h'){out.help=true;continue;}
     const key=arg.startsWith('--')?arg.slice(2):'';
@@ -39,8 +51,17 @@ function options(argv){
     const value=argv[++i];
     if(key==='counts')out.counts=value.split(',').map(Number);
     else if(key==='variants')out.variants=value.split(',');
+    else if(key==='fixture-assets'){
+      const ids=value.split(',');
+      if(ids.some(id=>!/^[-a-zA-Z0-9_]+$/.test(id))||new Set(ids).size!==ids.length)
+        throw new Error('Invalid fixture assets');
+      out.fixtureAssets=ids;
+    }
     else if(key==='baseline-root')out.baselineRoot=value;
+    else if(key==='model-override-request')out.modelOverrideRequest=value;
+    else if(key==='model-override-file')out.modelOverrideFile=value;
     else if(key==='building-provider')out.buildingProvider=value;
+    else if(key==='profile-file')out.profileFile=value;
     else if(key==='viewport'){
       if(!/^\d+x\d+$/.test(value))throw new Error('Viewport must be WIDTHxHEIGHT');
       const [width,height]=value.split('x').map(Number);
@@ -57,13 +78,160 @@ function options(argv){
   if(!out.counts.length||out.counts.some(n=>!Number.isInteger(n)||n<1||n>1000))throw new Error('Counts must be integers from 1 through 1,000');
   if(out.variants.some(v=>!['original','modified'].includes(v)))throw new Error('Variants must be original and/or modified');
   if(out.variants.includes('original')&&!out.baselineRoot)throw new Error('Pass --baseline-root with the captured original source tree; the live server is not an immutable baseline');
-  if(!['retain','off'].includes(out.buildings))throw new Error('Buildings must be retain or off');
+  if(!['retain','off','on'].includes(out.buildings))throw new Error('Buildings must be retain, off, or on');
   if(out.buildingProvider!==null&&!['osm','vworld','vworld_3d','vworld_hybrid'].includes(out.buildingProvider))throw new Error('Unknown building provider');
   for(const key of ['warmupMs','sampleMs','startupMs'])if(!Number.isFinite(out[key])||out[key]<1000||out[key]>120000)throw new Error(`${key} must be between 1,000 and 120,000`);
+  if(!Number.isFinite(out.settleMs)||out.settleMs<0||out.settleMs>120000)throw new Error('settleMs must be between 0 and 120,000');
   for(const key of ['root','output','browser'])out[key]=path.resolve(out[key]);
   if(out.baselineRoot)out.baselineRoot=path.resolve(out.baselineRoot);
+  if(out.profileFile){if(!path.isAbsolute(out.profileFile))throw new Error('Profile file must be an absolute path');out.profileFile=path.resolve(out.profileFile);}
   if(out.baselineRoot===out.root)throw new Error('The original and modified source roots must be different');
+  if(Boolean(out.modelOverrideRequest)!==Boolean(out.modelOverrideFile))throw new Error('Both model override request and file are required');
+  if(out.modelOverrideRequest&&!/^\/visual-assets\/[a-zA-Z0-9_/-]+\.glb$/.test(out.modelOverrideRequest))
+    throw new Error('Model override request must be a safe /visual-assets/*.glb path');
+  if(out.modelOverrideFile){
+    if(!path.isAbsolute(out.modelOverrideFile)||path.extname(out.modelOverrideFile).toLowerCase()!=='.glb')
+      throw new Error('Model override file must be an absolute GLB path');
+    out.modelOverrideFile=path.resolve(out.modelOverrideFile);
+  }
   return out;
+}
+
+function rendererCaptureMode(options){
+  return {visualCapture:Boolean(options.visualCapture),modelTransferTrace:Boolean(options.modelTransferTrace),fallbackTrace:Boolean(options.fallbackTrace),
+    drawCommandTrace:Boolean(options.drawCommandTrace),
+    performanceComparable:!options.flightSwitchSmoke&&!options.drawCommandTrace&&!options.visualCapture&&!options.modelTransferTrace&&!options.fallbackTrace};
+}
+
+// Diagnostic only: classify Cesium DrawCommand.execute invocations, without touching the
+// source geometry or using private frame-state collections. A trace adds
+// per-command CPU work, so its frame timings are not an FPS comparison. The
+// parallel shader linker may defer some invocations before a GPU draw.
+function createDrawCommandTrace(C){
+  const proto=C?.DrawCommand?.prototype;
+  if(typeof proto?.execute!=='function')return null;
+  const passNames=Object.fromEntries(Object.entries(C.Pass??{}).map(([name,value])=>[value,name]));
+  const original=proto.execute;
+  let active=null;
+  const replacement=function(...args){
+    if(active){
+      const pass=passNames[this.pass]??String(this.pass),owner=this.owner,id=owner?.id;
+      const type=owner?.constructor?.name??'none';
+      const category=typeof id==='string'&&id.startsWith('renderer-bench-')?'fixture-uam':typeof id;
+      const key=`${pass}|${type}|${category}`;
+      active.byPass[pass]=(active.byPass[pass]??0)+1;
+      active.byOwner[key]=(active.byOwner[key]??0)+1;
+    }
+    return original.apply(this,args);
+  };
+  proto.execute=replacement;
+  return {begin(){active={byPass:{},byOwner:{}};},finish(){const result=active;active=null;return result;},
+    release(){active=null;if(proto.execute===replacement)proto.execute=original;}};
+}
+// Serialized as an init script for the isolated browser. No application source
+// depends on this recorder; it only observes completed attachment transitions.
+function createModelTransferRecorder(){
+  let phase=null;
+  return {
+    begin(start){phase={start,promotions:0,demotions:0,pendingPromotions:0,pendingDemotions:0,events:[]};},
+    transfer(before,after){
+      if(!phase||before===after)return;
+      if(after){phase.promotions++;phase.pendingPromotions++;}
+      else{phase.demotions++;phase.pendingDemotions++;}
+    },
+    frame(now,previous,shownModels){
+      if(!phase)return;
+      const gapMs=previous===null?null:now-previous;
+      const promotions=phase.pendingPromotions,demotions=phase.pendingDemotions;
+      if((promotions||demotions||(gapMs!==null&&gapMs>=200))&&phase.events.length<256)
+        phase.events.push({offsetMs:now-phase.start,gapMs,promotions,demotions,shownModels});
+      phase.pendingPromotions=0;phase.pendingDemotions=0;
+    },
+    finish(){
+      if(!phase)return null;
+      const result={promotions:phase.promotions,demotions:phase.demotions,events:phase.events};phase=null;
+      return result;
+    }
+  };
+}
+// Kept separate from FPS probes: a bounded snapshot of the rare blank state
+// is enough to distinguish committed display loss from an unfinished scan.
+function createFallbackRecorder(){
+  let phase=null;
+  return {
+    begin(start){phase={start,events:[]};},
+    capture(now,scene,count){
+      if(!phase||phase.events.length>=64)return;
+      const items=[];
+      for(const item of scene.items.values()){
+        const visible=item.lod!=='hidden'&&scene.layers[item.entity.kind]?.visible;
+        const shown=Boolean(item.model&&item.model.ready!==false&&item.model.show&&item.modelAttached!==false);
+        if(!visible||item.lod!=='model'||shown||item.billboard?.show||item.point?.show)continue;
+        items.push({id:item.entity.entity_id,kind:item.entity.kind,lod:item.lod,previousLod:item.previousLod??null,
+          selected:item.selected===true,inFrameItems:scene.frameItems.includes(item),
+          model:!!item.model,modelReady:item.model?.ready??null,modelShown:item.model?.show??null,
+          modelAttached:item.modelAttached,modelTexturesReady:item.modelTexturesReady??null,
+          billboard:!!item.billboard,billboardShown:item.billboard?.show??null,pointShown:item.point?.show??null,
+          failed:item.failed===true,pixels:item.pixels??null});
+        if(items.length>=8)break;
+      }
+      phase.events.push({offsetMs:now-phase.start,count,scanActive:Boolean(scene.lodScan),items});
+    },
+    finish(){if(!phase)return null;const events=phase.events;phase=null;return events;}
+  };
+}
+function blockRendererWebSocket(route,trial){
+  if(trial)trial.network.blockedWebSockets++;
+  route.close();
+}
+function rendererTrackingWorkerPrelude(){
+  // A worker's sockets bypass Playwright page/context routeWebSocket. Keep the
+  // tracking worker alive without opening its otherwise read-only live stream.
+  return `globalThis.WebSocket=class RendererBenchmarkSocket {
+    constructor(){this.readyState=0;queueMicrotask(()=>{if(this.readyState===0){this.readyState=1;this.onopen?.();}});}
+    close(){if(this.readyState===3)return;this.readyState=3;this.onclose?.();}
+  };\n`;
+}
+function rendererVideoOffsetMs(startedAt,phaseStartedAt){
+  const offset=Date.parse(phaseStartedAt)-Date.parse(startedAt);
+  if(!Number.isFinite(offset)||offset<0)throw new Error('Invalid video phase timestamp');
+  return offset;
+}
+async function verifyRendererVideoFile(file){
+  const info=await stat(file);
+  if(!info.isFile()||info.size<1024)throw new Error('Visual capture file is empty or truncated');
+  const handle=await open(file,'r');
+  try{
+    const header=Buffer.alloc(4);await handle.read(header,0,4,0);
+    if(!header.equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))throw new Error('Visual capture is not a WebM container');
+  }finally{await handle.close();}
+  return {bytes:info.size};
+}
+
+async function readRendererProfile(filePath){
+  if(!filePath)return {performance:{preset:'balanced'},buildings:null};
+  if(!path.isAbsolute(filePath))throw new Error('Profile file must be an absolute path');
+  let input;
+  try{input=JSON.parse(await readFile(filePath,'utf8'));}
+  catch(error){throw new Error(`Cannot read renderer profile: ${error.message}`);}
+  if(!input||typeof input!=='object'||Array.isArray(input)||!input.performance||!input.buildings)
+    throw new Error('Renderer profile must have performance and buildings objects');
+  const {performance,buildings}=input;
+  if(!performance||typeof performance!=='object'||Array.isArray(performance)||
+    !['custom',...Object.keys(PERFORMANCE_PRESETS)].includes(performance.preset))throw new Error('Invalid performance preset');
+  for(const [key,value] of Object.entries(performance)){
+    if(key==='preset')continue;
+    const limit=PERFORMANCE_LIMITS[key];
+    if(!Object.hasOwn(PERFORMANCE_LIMITS,key)||typeof value!=='number'||!Number.isFinite(value)||value<limit[0]||value>limit[1]||
+      Math.abs((value-limit[0])/limit[2]-Math.round((value-limit[0])/limit[2]))>1e-6)
+      throw new Error(`Invalid performance value: ${key}`);
+  }
+  if(!buildings||typeof buildings!=='object'||Array.isArray(buildings)||
+    !Object.hasOwn(BUILDING_PROFILES,buildings.quality)||
+    !(buildings.distance==='auto'||Object.hasOwn(BUILDING_DISTANCES,buildings.distance))||
+    Object.keys(buildings).some(key=>!['quality','distance'].includes(key)))throw new Error('Invalid building quality or distance');
+  if(Object.keys(input).some(key=>!['performance','buildings'].includes(key)))throw new Error('Unknown renderer profile field');
+  return {performance,buildings};
 }
 
 async function playwright(options){
@@ -78,8 +246,76 @@ async function playwright(options){
 function safeUrl(value){
   try{const u=new URL(value);return `${u.origin}${u.pathname}`;}catch{return String(value).split('?')[0];}
 }
+function recordRendererHttpStatus(trial,response){
+  if(!trial)return;
+  const status=response.status();
+  if(status<400)return;
+  const network=trial.network;
+  network.httpErrorResponses=(network.httpErrorResponses??0)+1;
+  const method=response.request().method(),url=safeUrl(response.url());
+  const errors=network.httpErrors??(network.httpErrors=[]);
+  const existing=errors.find(item=>item.status===status&&item.method===method&&item.url===url);
+  if(existing)existing.count++;
+  else if(errors.length<32)errors.push({status,method,url,count:1});
+}
 function safeMessage(message){
   return String(message).replace(/https?:\/\/[^\s'"<>]+/g,safeUrl).split('\n')[0].slice(0,280);
+}
+
+function rendererShaderCompileStats(globe=globalThis.aerodtDiagnostics?.globe){
+  const stats=globe?.parallelCompile?.stats?.();
+  return stats&&typeof stats==='object'?{...stats}:null;
+}
+function summarizeRendererModelFrames(samples=[]){
+  const groups=new Map();
+  for(const row of samples){
+    if(!Array.isArray(row)||row.length!==4)continue;
+    const [intervalMs,shownModels,pendingModels,preparingModels]=row;
+    if(!Number.isFinite(intervalMs)||intervalMs<=0||!Number.isInteger(shownModels)||shownModels<0||
+      !Number.isInteger(pendingModels)||pendingModels<0||!Number.isInteger(preparingModels)||preparingModels<0)continue;
+    const modelPreparation=pendingModels+preparingModels?'in_progress':'idle';
+    const key=`${shownModels}:${modelPreparation}`;
+    if(!groups.has(key))groups.set(key,{shownModels,modelPreparation,intervals:[]});
+    groups.get(key).intervals.push(intervalMs);
+  }
+  return [...groups.values()].sort((a,b)=>a.shownModels-b.shownModels||a.modelPreparation.localeCompare(b.modelPreparation))
+    .map(({shownModels,modelPreparation,intervals})=>{
+      const sorted=intervals.sort((a,b)=>a-b),samples=sorted.length;
+      const meanMs=sorted.reduce((sum,ms)=>sum+ms,0)/samples;
+      return {shownModels,modelPreparation,samples,meanMs,p95Ms:sorted[Math.ceil(samples*.95)-1],
+        maxMs:sorted.at(-1),fps:1000/meanMs};
+    });
+}
+function rendererModelCountLabels(phase){
+  return {peakShownModels:phase.max?.shownModels??null,endShownModels:phase.last?.shownModels??null};
+}
+function invalidRendererPhase(phase){
+  const reasons=[];
+  if(!phase.frames)reasons.push('no_frames');
+  if(!phase.frame?.samples)reasons.push('no_intervals');
+  if(phase.invalidCameraFrames>0)reasons.push('unstable_camera');
+  if(phase.hiddenFrames>0||phase.hiddenDuringMeasurement)reasons.push('hidden_page');
+  return reasons;
+}
+
+// A focus animation can be stretched by the very frame stalls being measured.
+// Keep those stalls in the raw trial, but do not compare its FPS with a trial
+// that spent the interval at the target camera distance and model count.
+function rendererPhaseComparisonReasons(phase){
+  if(!phase?.selectedId)return [];
+  const reasons=[];
+  if(phase.cameraStart?.approaching && !phase.cameraStart?.tracking)
+    reasons.push('started_during_previous_camera_transition');
+  if(phase.approachSettledMs==null || phase.cameraEnd?.approaching || !phase.cameraEnd?.tracking)
+    reasons.push('camera_transition_incomplete');
+  else if(phase.elapsedMs-phase.approachSettledMs<Math.min(500,phase.elapsedMs*.2))
+    reasons.push('insufficient_settled_interval');
+  return reasons;
+}
+function markRendererFailure(trial,stage,error){
+  trial.stage=stage;
+  trial.completed=false;
+  trial.failure={stage,name:error.name??'Error',message:safeMessage(error.message??error)};
 }
 async function save(output,result){
   await mkdir(path.dirname(output),{recursive:true});
@@ -95,6 +331,37 @@ function rendererStartupReady(){
   return Boolean(d?.client&&g?.entityScene?.assets?.size&&loading?.hidden===true
     &&loading.dataset.phase==='leaving'&&g.entryAbort?.signal&&!g.entryAbort.signal.aborted
     &&g.entryActive===false&&!g.transitioning&&!globalThis.document.hidden);
+}
+
+async function enterRendererUam(page,{timeoutMs=60000,startupErrors=()=>[]}={}){
+  const started=Date.now(),deadline=started+timeoutMs;
+  const fail=(stage,message)=>Object.assign(new Error(`${stage}: ${message}`),{stage});
+  while(Date.now()<deadline){
+    const choice=await page.evaluate(()=>{
+      const dialog=document.getElementById('welcome');
+      if(!dialog?.open)return {open:false};
+      const button=dialog.querySelector('[data-domain-choice="uam"]');
+      return {open:true,phase:dialog.dataset.phase,buttonPresent:Boolean(button),buttonDisabled:Boolean(button?.disabled)};
+    });
+    if(choice.open){
+      if(!choice.buttonPresent||choice.buttonDisabled)throw fail('domain_choice','UAM button is missing or disabled');
+      if(choice.phase==='ready'){
+        try{await page.click('[data-domain-choice="uam"]');}
+        catch(error){throw fail('domain_choice',`UAM button could not be selected: ${error.message}`);}
+        try{
+          await page.waitForFunction(()=>!document.getElementById('welcome')?.open,null,{timeout:Math.max(1,deadline-Date.now())});
+          await page.waitForFunction(rendererStartupReady,null,{timeout:Math.max(1,deadline-Date.now())});
+        }
+        catch(error){throw fail('entry',`UAM entry did not complete: ${error.message}`);}
+        return {selected:true,waitMs:Date.now()-started};
+      }
+    }
+    else if(await page.evaluate(rendererStartupReady))return {selected:false,waitMs:Date.now()-started};
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  const errors=startupErrors();
+  if(errors.length)throw fail('startup',`UAM choice did not appear after a browser error: ${errors[0]}`);
+  throw fail('domain_choice','timed out waiting for UAM choice or completed entry');
 }
 
 async function settingsSmoke(page,output){
@@ -150,17 +417,70 @@ async function settingsSmoke(page,output){
   return observations;
 }
 
+// Run against real Cesium models in the disposable page. Only display state is
+// changed; the request router below blocks all backend writes and WebSockets.
+async function flightSwitchSmoke(page){
+  const observation=await page.evaluate(async()=>{
+    const C=globalThis.Cesium,g=globalThis.aerodtDiagnostics?.globe;
+    if(!C?.Model?.fromGltfAsync||!g?.flightLayer)throw new Error('Cesium flight layer unavailable');
+    const ids=['joby_s4','kp2a'];
+    if(ids.some(id=>!g.flightLayer.assets(id)?.flight_visual?.uri))
+      throw new Error('Expected authored flight models are missing');
+    const sample={position:{longitude:126.96,latitude:37.52,altitude_m:350},
+      heading_deg:0,pitch_deg:0,roll_deg:0,time_s:0,stage:'cruise',color:'#7fe0a3'};
+    const plan=(id,name)=>({aircraft:{asset_id:id},vehicle:{id:name},legs:[]});
+    const original=C.Model.fromGltfAsync;
+    let releaseOld,oldModel=null;
+    const oldGate=new Promise(resolve=>{releaseOld=resolve;});
+    const requests=[];
+    C.Model.fromGltfAsync=function(options){
+      const name=options.id?.aerodtFlight?.plan;
+      if(name==='FLIGHT-SWITCH-A'||name==='FLIGHT-SWITCH-B')requests.push(name);
+      const pending=original.call(this,options);
+      if(name!=='FLIGHT-SWITCH-A')return pending;
+      return Promise.resolve(pending).then(async model=>{oldModel=model;await oldGate;return model;});
+    };
+    const waitFor=async(predicate,timeoutMs)=>{
+      const end=Date.now()+timeoutMs;
+      while(Date.now()<end){if(predicate())return true;await new Promise(resolve=>setTimeout(resolve,50));}
+      return Boolean(predicate());
+    };
+    const observed={requests,firstStarted:false,secondStarted:false,secondReady:false,oldDestroyed:false};
+    try{
+      g.showFlightPlan(plan(ids[0],'FLIGHT-SWITCH-A'));g.moveFlight(sample);
+      observed.firstStarted=g.flightLayer.modelLoading&&requests.includes('FLIGHT-SWITCH-A');
+      g.showFlightPlan(plan(ids[1],'FLIGHT-SWITCH-B'));g.moveFlight(sample);
+      observed.secondStarted=g.flightLayer.modelLoading&&requests.includes('FLIGHT-SWITCH-B');
+      if(!observed.secondStarted)return {...observed,passed:false,error:'Second model did not start before the first settled'};
+      observed.secondReady=await waitFor(()=>g.flightLayer.model?.id?.aerodtFlight?.plan==='FLIGHT-SWITCH-B'
+        &&g.flightLayer.model.ready,18000);
+      releaseOld();
+      observed.oldDestroyed=await waitFor(()=>oldModel?.isDestroyed?.(),18000);
+      observed.passed=observed.firstStarted&&observed.secondReady&&observed.oldDestroyed
+        &&g.flightLayer.model?.id?.aerodtFlight?.plan==='FLIGHT-SWITCH-B'&&!g.flightLayer.modelFailed;
+      return observed;
+    }finally{
+      releaseOld();C.Model.fromGltfAsync=original;g.showFlightPlan(null);
+    }
+  });
+  return observation;
+}
+
 // Serialized into the inspected page by Playwright. No network calls belong in
 // this function: only application display methods and Cesium's local renderer.
-function installBrowserProbe({count,fixture,buildings,buildingProvider}){
+function installBrowserProbe({count,fixture,fixtureAssets,buildings,buildingProvider,profile,modelTransferTrace,fallbackTrace,drawCommandTrace,modelCountStrata}){
   const diagnostics=globalThis.aerodtDiagnostics,C=globalThis.Cesium,g=diagnostics.globe;
   const scene=g.entityScene,v=g.viewer;
   diagnostics.client.setPaused(true);
   if(globalThis.rendererBenchmark)globalThis.rendererBenchmark.dispose();
   const available=[...scene.items.values()].filter(item=>item.entity.kind==='uam'&&item.entity.source==='scenario'&&scene.assets.has(item.entity.visual_asset_id));
-  let templates=fixture?.templates??available.slice(0,100).map(item=>structuredClone(item.entity));
-  let fixtureKind=fixture?.fixtureKind??'captured-existing-scenario';
-  if(!templates.length){
+  let templates=fixture?.templates??(fixtureAssets?.map(id=>{
+    const asset=scene.assets.get(id);
+    if(!asset?.flight_visual?.uri)throw new Error(`Fixture asset has no flight model: ${id}`);
+    return {kind:'uam',source:'scenario',provenance:'fixture',quality:'valid',visual_asset_id:asset.asset_id};
+  })??available.slice(0,100).map(item=>structuredClone(item.entity)));
+  let fixtureKind=fixture?.fixtureKind??(fixtureAssets?'catalog-explicit-synthetic-uam':'captured-existing-scenario');
+  if(!templates.length&&!fixtureAssets){
     // An idle server must stay idle. If no scenario is displayed, reuse real
     // authored UAM flight-model catalog entries without preparing a backend day.
     let assets=['projectairsim_airtaxi','joby_s4','kp2a','evtol','x_57'].map(id=>scene.assets.get(id)).filter(asset=>asset?.flight_visual?.uri);
@@ -176,15 +496,24 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
   scene.ownSource?.('scenario');
   g.stopTracking();g.motion.cancel();v.camera.cancelFlight();
   const buildingSettings=fixture?.buildingSettings??{enabled:g.buildingsEnabled,provider:g.buildingProvider,appearance:structuredClone(g.buildingAppearance)};
-  g.setBuildingsProvider(buildingProvider??buildingSettings.provider);g.setBuildingAppearance(buildingSettings.appearance);
-  g.setBuildingsEnabled(buildings==='off'?false:buildingSettings.enabled);
+  g.setBuildingsProvider(buildingProvider??buildingSettings.provider);
+  g.setBuildingAppearance({...buildingSettings.appearance,...profile.buildings});
+  g.setBuildingsEnabled(buildings==='off'?false:buildings==='on'?true:buildingSettings.enabled);
   g.setEntityDisplay('uam',{all:true,models:true,labels:true});
   // Terrain, imagery, routes and vertiports remain. Building settings are copied
   // from the first original page unless an explicit isolated run disables them.
   g.viewer.camera.cancelFlight();
   const profileApplied=Boolean(g.setPerformanceOptions);
-  if(profileApplied)g.setPerformanceOptions({preset:'balanced'});
+  if(profileApplied)g.setPerformanceOptions(profile.performance);
   const started=performance.now();let sequence=0,phase=null,disposed=false;
+  const modelTransfers=modelTransferTrace?globalThis.rendererModelTransferRecorder?.():null;
+  if(modelTransferTrace&&!modelTransfers)throw new Error('Model transfer recorder was not installed');
+  const fallbackRecorder=fallbackTrace?globalThis.rendererFallbackRecorder?.():null;
+  if(fallbackTrace&&!fallbackRecorder)throw new Error('Fallback recorder was not installed');
+  const drawCommands=drawCommandTrace?globalThis.rendererDrawCommandTrace?.(C):null;
+  if(drawCommandTrace&&!drawCommands)throw new Error('Cesium DrawCommand is unavailable');
+  const onVisibility=()=>{if(phase&&document.hidden)phase.hiddenDuringMeasurement=true;};
+  document.addEventListener('visibilitychange',onVisibility);
   const columns=Math.ceil(Math.sqrt(count)),spacing=55;
   const identities=Array.from({length:count},(_,i)=>`renderer-bench-${count}-${i}`);
   function entitiesAt(t){
@@ -232,12 +561,25 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
   wrap(g.vertiportLayer,'tickLights','vertiports.lights');wrap(g.vertiportLayer,'show','vertiports.presentation');
   wrap(g.routeGeometryFade,'updateMeshes','routes.meshAppearance');wrap(g.scenarioPassengers,'update','passengers');
   wrap(g.vworldBuildings,'update','buildings.selection');
+  if(modelTransfers){
+    const original=scene.attachModelForFrame;
+    const replacement=function(item,active){
+      const before=Boolean(item?.model&&item.modelAttached!==false);
+      try{return original.call(this,item,active);}finally{
+        const after=Boolean(item?.model&&item.modelAttached!==false);
+        modelTransfers.transfer(before,after);
+      }
+    };
+    scene.attachModelForFrame=replacement;
+    restores.push(()=>{if(scene.attachModelForFrame===replacement)scene.attachModelForFrame=original;});
+  }
   inject();const injectionTimer=setInterval(inject,100);
   const summarize=values=>{
-    if(!values.length)return {samples:0,meanMs:null,p50Ms:null,p95Ms:null,maxMs:null};
+    if(!values.length)return {samples:0,meanMs:null,p50Ms:null,p95Ms:null,p99Ms:null,maxMs:null};
     const sorted=[...values].sort((a,b)=>a-b);
     return {samples:sorted.length,meanMs:sorted.reduce((sum,n)=>sum+n,0)/sorted.length,
-      p50Ms:sorted[Math.floor(sorted.length*.5)],p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1)};
+      p50Ms:sorted[Math.floor(sorted.length*.5)],p95Ms:sorted[Math.ceil(sorted.length*.95)-1],
+      p99Ms:sorted[Math.ceil(sorted.length*.99)-1],maxMs:sorted.at(-1)};
   };
   function counts(){
     const out={items:scene.items.size,visible:0,requestedModels:0,residentModels:0,readyModels:0,shownModels:0,pendingModels:0,preparingModels:0,
@@ -305,11 +647,18 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
   const removePostRender=v.scene.postRender.addEventListener(()=>{
     if(!phase)return;
     const began=performance.now(),now=began;
-    if(phase.previous!==null)phase.intervals.push(now-phase.previous);
+    const previous=phase.previous;
+    if(previous!==null)phase.intervals.push(now-previous);
     phase.previous=now;phase.frames++;
+    if(document.hidden)phase.hiddenFrames++;
     const sample=counts();phase.last=sample;
+    if(previous!==null&&modelCountStrata)phase.modelFrameSamples.push([now-previous,sample.shownModels,sample.pendingModels,sample.preparingModels]);
+    modelTransfers?.frame(now,previous,sample.shownModels);
     for(const [key,value] of Object.entries(sample))phase.max[key]=Math.max(phase.max[key]??0,value);
-    if(sample.invalidFallbacks)phase.framesWithInvalidFallback++;
+    if(sample.invalidFallbacks){
+      phase.framesWithInvalidFallback++;
+      fallbackRecorder?.capture(now,scene,sample.invalidFallbacks);
+    }
     if(sample.invalidPositions)phase.framesWithInvalidPositions++;
     phase.scales.add(v.resolutionScale);
     if(g.renderBudget?.moving)phase.movingFrames++;
@@ -319,6 +668,12 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
       if(!g.approach&&g.tracking&&phase.approachSettledMs===null)phase.approachSettledMs=now-phase.start;
     }
     const pose=cameraPose();phase.cameraEnd=pose;
+    if(phase.name==='yaw_city'){
+      const yaw=globalThis.rendererBenchmarkYaw;
+      if(!yaw?.validatePose(pose))phase.invalidCameraFrames++;
+      phase.yawExpectedDeg=yaw?.lastAppliedDegrees??null;
+      phase.yawActualDeg=yaw?Math.atan2(Math.sin(pose.heading-yaw.heading),Math.cos(pose.heading-yaw.heading))*180/Math.PI:null;
+    }
     phase.cameraRange.minHeightM=Math.min(phase.cameraRange.minHeightM,pose.heightM);
     phase.cameraRange.maxHeightM=Math.max(phase.cameraRange.maxHeightM,pose.heightM);
     phase.cameraRange.minCentreDistanceM=Math.min(phase.cameraRange.minCentreDistanceM,pose.centreDistanceM);
@@ -343,24 +698,42 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
     fixture:{templates,centre,buildingSettings,fixtureKind},
     info:{count,fixtureKind,sourceTemplateCount:templates.length,sourceAssets:[...new Set(templates.map(e=>e.visual_asset_id))],
       fixtureEpoch:epoch,centre,profileApplied,profile:g.performanceOptions??null,cesiumVersion:C.VERSION,
-      viewport:{width:v.canvas.clientWidth,height:v.canvas.clientHeight},renderer,vendor,
+      viewport:{width:v.canvas.clientWidth,height:v.canvas.clientHeight},viewerTargetFrameRate:v.targetFrameRate??null,
+      renderer,vendor,
       buildingsEnabled:g.buildingsEnabled,buildingProvider:g.buildingProvider,buildingAppearance:g.buildingAppearance,
       terrainSource:g.activeTerrainSource??null,visibility:document.visibilityState,initialCamera:cameraPose()},
-    counts,cameraPose,assertOverview,
-    begin(name,index=null){
+    counts,cameraPose,assertOverview,resetOverview:setOverview,
+    prime(index){
+      const id=identities[index%count];
+      g.select(id,{focus:true});
+      return id;
+    },
+    begin(name,index=null,{skipFocus=false}={}){
       if(phase)throw new Error('Finish the previous measurement phase first');
       if(name==='overview'){assertOverview();setOverview();}
       phase={name,start:performance.now(),previous:null,frames:0,intervals:[],cpu:{},max:{},last:null,observations:[],
-        scales:new Set(),probeCpuMs:0,movingFrames:0,framesWithInvalidFallback:0,framesWithInvalidPositions:0,
+        modelFrameSamples:modelCountStrata?[]:null,
+        scales:new Set(),probeCpuMs:0,movingFrames:0,hiddenFrames:0,hiddenDuringMeasurement:document.hidden,
+        framesWithInvalidFallback:0,framesWithInvalidPositions:0,
         cameraStart:cameraPose(),cameraEnd:null,invalidCameraFrames:0,
         cameraRange:{minHeightM:Infinity,maxHeightM:-Infinity,minCentreDistanceM:Infinity,maxCentreDistanceM:-Infinity,maxOverviewDriftM:0},
         selectedId:index===null?null:identities[index%count],firstSelectedReadyMs:null,approachSettledMs:null};
-      if(phase.selectedId)g.select(phase.selectedId,{focus:true});
+      modelTransfers?.begin(phase.start);
+      fallbackRecorder?.begin(phase.start);
+      drawCommands?.begin();
+      if(phase.selectedId){
+        if(skipFocus){
+          if(g.selected!==phase.selectedId)throw new Error('Settled selection changed before measurement');
+        }else g.select(phase.selectedId,{focus:true});
+      }
       return {name,selectedId:phase.selectedId};
     },
     finish(){
       if(!phase)return null;
-      const value=phase;phase=null;const elapsedMs=performance.now()-value.start;
+      const value=phase;value.hiddenDuringMeasurement||=document.hidden;phase=null;const elapsedMs=performance.now()-value.start;
+      const transferResult=modelTransfers?.finish();
+      const fallbackEvents=fallbackRecorder?.finish();
+      const drawCommandResult=drawCommands?.finish();
       const frame=summarize(value.intervals),cpu={};
       for(const [key,bucket] of Object.entries(value.cpu))cpu[key]={...summarize(bucket.samplesMs),calls:bucket.calls,totalMs:bucket.totalMs,
         maxMs:bucket.maxMs,msPerRenderedFrame:bucket.totalMs/Math.max(1,value.frames),msPerWallSecond:bucket.totalMs/(elapsedMs/1000)};
@@ -369,53 +742,109 @@ function installBrowserProbe({count,fixture,buildings,buildingProvider}){
         schedulingGapsOver250Ms:value.intervals.filter(n=>n>=250).length},cpu,max:value.max,last:value.last,
         selectedId:value.selectedId,firstSelectedReadyMs:value.firstSelectedReadyMs,approachSettledMs:value.approachSettledMs,
         cameraStart:value.cameraStart,cameraEnd:value.cameraEnd,cameraRange:value.cameraRange,invalidCameraFrames:value.invalidCameraFrames,
+        yawExpectedDeg:value.yawExpectedDeg??null,yawActualDeg:value.yawActualDeg??null,
+        hiddenFrames:value.hiddenFrames,hiddenDuringMeasurement:value.hiddenDuringMeasurement,
         framesWithInvalidFallback:value.framesWithInvalidFallback,framesWithInvalidPositions:value.framesWithInvalidPositions,
         movingFrames:value.movingFrames,resolutionScales:[...value.scales],probeCpuMs:value.probeCpuMs,observations:value.observations,
-        renderingQuality:renderingQuality()};
+        renderingQuality:renderingQuality(),...(modelCountStrata?{modelFrameSamples:value.modelFrameSamples}:{}),
+        ...(modelTransfers?{modelTransfers:transferResult}:{}),
+        ...(fallbackTrace?{fallbackEvents}:{}),...(drawCommandTrace?{drawCommands:drawCommandResult}:{})};
     },
-    dispose(){disposed=true;clearInterval(injectionTimer);removePostRender();for(const restore of restores.reverse())restore();phase=null;}
+    dispose(){globalThis.rendererBenchmarkYaw?.stop();disposed=true;clearInterval(injectionTimer);removePostRender();document.removeEventListener('visibilitychange',onVisibility);drawCommands?.release();for(const restore of restores.reverse())restore();phase=null;}
   };
   globalThis.rendererBenchmark=api;
   return {fixture:api.fixture,info:api.info};
 }
 
+function startRendererYaw({rateDegPerSecond=20,maxDegrees=180}={}){
+  const g=globalThis.aerodtDiagnostics.globe,C=globalThis.Cesium,v=g.viewer;
+  globalThis.rendererBenchmarkYaw?.stop();
+  globalThis.rendererBenchmark.resetOverview();
+  const camera=v.camera,position=C.Cartesian3.clone(camera.positionWC);
+  const heading=camera.heading,pitch=camera.pitch,roll=camera.roll,started=performance.now();
+  const state={heading,lastAppliedDegrees:0,validatePose(pose){
+    const [x,y,z]=pose.positionWC;
+    const positionError=Math.hypot(x-position.x,y-position.y,z-position.z);
+    const expected=heading+C.Math.toRadians(this.lastAppliedDegrees);
+    const headingError=Math.atan2(Math.sin(pose.heading-expected),Math.cos(pose.heading-expected));
+    return positionError<=5&&Math.abs(headingError)<=C.Math.toRadians(2)&&
+      Math.abs(pose.pitch-pitch)<=.001&&Math.abs(pose.roll-roll)<=.001;
+  }};
+  const remove=v.scene.preRender.addEventListener(()=>{
+    const degrees=Math.min(maxDegrees,Math.max(0,(performance.now()-started)/1000*rateDegPerSecond));
+    state.lastAppliedDegrees=degrees;
+    camera.setView({destination:position,orientation:{heading:heading+C.Math.toRadians(degrees),pitch,roll}});
+  });
+  state.stop=function(){remove();if(globalThis.rendererBenchmarkYaw===this)delete globalThis.rendererBenchmarkYaw;};
+  globalThis.rendererBenchmarkYaw=state;
+  return {rateDegPerSecond,maxDegrees};
+}
+
 async function run(options){
+  const requestedProfile=await readRendererProfile(options.profileFile);
   const {chromium}=await playwright(options);
   await access(options.browser,fsConstants.R_OK);
   await access(path.join(options.root,'digital_twin/visualization/web/globe.js'),fsConstants.R_OK);
   if(options.variants.includes('original'))await access(path.join(options.baselineRoot,'digital_twin/visualization/web/globe.js'),fsConstants.R_OK);
+  const modelOverride=options.modelOverrideFile?await readFile(options.modelOverrideFile):null;
+  const modelOverrideSha256=modelOverride?createHash('sha256').update(modelOverride).digest('hex'):null;
   if(options.dryRun){
     console.log(JSON.stringify({dryRun:true,browserExists:true,playwrightImported:true,stagedSourceExists:true,baselineSourceExists:options.variants.includes('original'),
       variants:options.variants,counts:options.counts,endpoint:safeUrl(options.url),headless:options.headless,
-      viewport:options.viewport,buildings:options.buildings,buildingProvider:options.buildingProvider,
-      estimatedSamplingSeconds:options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*4)/1000}));
+      modelOverride:options.modelOverrideRequest?{request:options.modelOverrideRequest,sha256:modelOverrideSha256,bytes:modelOverride.length}:null,
+      viewport:options.viewport,buildings:options.buildings,buildingProvider:options.buildingProvider,profile:requestedProfile,
+      ...rendererCaptureMode(options),
+      estimatedSamplingSeconds:options.flightSwitchSmoke?null:
+        options.counts.length*options.variants.length*(options.warmupMs+options.sampleMs*5+options.settleMs*3)/1000}));
     return;
   }
-  const result={schemaVersion:2,createdAt:new Date().toISOString(),scope:'LOCAL isolated Edge renderer with browser-only synthetic display trajectories; NOT remote desktop FPS or authoritative flight validation',
+  const result={schemaVersion:2,createdAt:new Date().toISOString(),scope:options.flightSwitchSmoke
+    ? 'LOCAL isolated Edge Cesium model-switch correctness smoke; NOT remote desktop FPS or authoritative flight validation'
+    : 'LOCAL isolated Edge renderer with browser-only synthetic display trajectories; NOT remote desktop FPS or authoritative flight validation',
+    ...rendererCaptureMode(options),
     server:safeUrl(options.url),headless:options.headless,viewport:options.viewport,counts:options.counts,variants:options.variants,
-    warmupMs:options.warmupMs,sampleMs:options.sampleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
+    modelCountStrata:options.modelCountStrata,
+    warmupMs:options.warmupMs,sampleMs:options.sampleMs,settleMs:options.settleMs,buildings:options.buildings,buildingProvider:options.buildingProvider,
+    modelOverride:options.modelOverrideRequest?{request:options.modelOverrideRequest,sha256:modelOverrideSha256,bytes:modelOverride.length,scope:'modified-only'}:null,
+    injectDistantKp2a:options.injectDistantKp2a,
+    requestedProfile,
     startupGate:'Loading veil hidden in leaving phase, ENTRY.fly started and finished without abort, and no scene transition before fixture installation; overview pose checked after warmup and on every sampled frame.',
-    sourceMethod:'Existing scenario entities when available, otherwise authored UAM flight-model catalog entries; explicitly synthetic local ECEF trajectories injected at 10 Hz with a new display epoch',
+    sourceMethod:options.flightSwitchSmoke
+      ? 'Two authored flight rigs selected in a browser-only plan; first Cesium model completion held until the second is ready'
+      : 'Existing scenario entities when available, otherwise authored UAM flight-model catalog entries; explicitly synthetic local ECEF trajectories injected at 10 Hz with a new display epoch',
     backendWritesSent:0,host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model??null,logicalCpus:os.cpus().length},
-    sourceBinding:'Both original and modified /visualization/*.js and /static/*.js/css are fulfilled from separate local source roots; the remote server only supplies unchanged HTML, data, assets and other support modules.',
+    sourceBinding:'Both original and modified /visualization/*.js and /static/*.js/css are fulfilled from separate local source roots; the tracking worker receives a socket-blocking test prelude; other modules come from the server.',
     limitations:['One local browser/page runs sequentially; browser/driver caches may favor later trials despite identical bounded warmup.',
       'Playwright request routing disables browser HTTP cache. Asset network timings are cold-cache measurements through the local relay, not ordinary browser cache performance.',
-      options.buildings==='off'?'Building layers are explicitly disabled in both variants; terrain, imagery, routes and vertiports remain.':'Building settings are retained from the initial original page; terrain, imagery, routes and vertiports remain.',
+      options.buildings==='off'?'Building layers are explicitly disabled in both variants; terrain, imagery, routes and vertiports remain.':
+        options.buildings==='on'?'Building layers are explicitly enabled in both isolated variants; terrain, imagery, routes and vertiports remain.':
+          'Building settings are retained from the initial original page; terrain, imagery, routes and vertiports remain.',
       'CPU timings are synchronous inclusive method-entry timings; nested methods must not be summed and asynchronous preparation is reflected in readiness and render intervals.',
       'Synthetic paths are visual fixtures, not simulated flights. Timings include local read-only relay latency and browser scheduling.',
-      'Model and terrain budgets are counts, not an exact GPU byte limit. No other GPU workload should run alongside this benchmark.'],trials:[]};
+      'Model and terrain budgets are counts, not an exact GPU byte limit. No other GPU workload should run alongside this benchmark.',
+      'A phase comparisonEligible flag only checks capture mode and camera completion; source hashes, model counts, tile readiness, network timing and GPU cache state still need matching before claiming a performance gain.'],trials:[]};
   const browser=await chromium.launch({executablePath:options.browser,headless:options.headless,args:['--no-first-run','--no-default-browser-check']});
-  let fixture=null,current=null,variant='original';
+  let fixture=null,current=null,variant='original',video=null;
   const bodyCache=new Map();
   try{
-    const context=await browser.newContext({viewport:options.viewport,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
+    if(options.visualCapture)await mkdir(path.dirname(options.output),{recursive:true});
+    const context=await browser.newContext({viewport:options.viewport,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',
+      ...(options.visualCapture?{recordVideo:{dir:path.dirname(options.output),size:options.viewport}}:{})});
     await context.addInitScript(()=>{try{localStorage.removeItem('aerodt.performance.v1');}catch{}});
-    const page=await context.newPage();page.setDefaultTimeout(options.startupMs);
+    if(options.modelTransferTrace)await context.addInitScript({content:`globalThis.rendererModelTransferRecorder=${createModelTransferRecorder.toString()};`});
+    if(options.fallbackTrace)await context.addInitScript({content:`globalThis.rendererFallbackRecorder=${createFallbackRecorder.toString()};`});
+    if(options.drawCommandTrace)await context.addInitScript({content:`globalThis.rendererDrawCommandTrace=${createDrawCommandTrace.toString()};`});
+    await context.routeWebSocket('**/*',route=>blockRendererWebSocket(route,current));
+    const page=await context.newPage();video=options.visualCapture?page.video():null;page.setDefaultTimeout(options.startupMs);
+    if(options.visualCapture)result.videoStartedAt=new Date().toISOString();
     const profiler=options.cpuProfile?await context.newCDPSession(page):null;
     if(profiler){await profiler.send('Profiler.enable');await profiler.send('Profiler.setSamplingInterval',{interval:1000});}
     page.on('pageerror',error=>{if(current&&current.pageErrors.length<20)current.pageErrors.push({name:error.name,message:safeMessage(error.message),
       stack:String(error.stack??'').split('\n').slice(0,12).map(safeMessage)});});
+    page.on('console',message=>{if(current&&message.type()==='error'&&current.consoleErrors.length<20)
+      current.consoleErrors.push(safeMessage(message.text()));});
     page.on('requestfailed',request=>{if(current){current.network.failed++;if(current.network.failurePaths.length<12)current.network.failurePaths.push(safeUrl(request.url()));}});
+    page.on('response',response=>recordRendererHttpStatus(current,response));
     await context.route('**/*',async route=>{
       const request=route.request(),method=request.method(),url=new URL(request.url());
       if(!SAFE_METHODS.has(method)){
@@ -423,6 +852,24 @@ async function run(options){
         await route.fulfill({status:204,body:''});return;
       }
       if(current)current.network.readRequests++;
+      if(variant==='modified'&&options.injectDistantKp2a&&url.origin===new URL(options.url).origin&&url.pathname==='/api/visual-assets'){
+        const response=await route.fetch(),catalog=await response.json();
+        const kp2a=catalog.assets?.find(asset=>asset.asset_id==='kp2a');
+        if(!kp2a?.flight_visual)throw Error('KP2A flight visual missing from benchmark catalog');
+        kp2a.flight_visual.distant_uri='/visual-assets/aircraft/civilian/kp2a/flight_kp2a_exterior_lod_model.glb';
+        if(current)current.network.injectedDistantCatalog=true;
+        await route.fulfill({response,body:JSON.stringify(catalog),headers:{...response.headers(),'cache-control':'no-store'}});return;
+      }
+      if(variant==='modified'&&modelOverride&&url.origin===new URL(options.url).origin&&url.pathname===options.modelOverrideRequest){
+        if(current)current.network.overriddenModelRequests=(current.network.overriddenModelRequests??0)+1;
+        await route.fulfill({status:200,contentType:'model/gltf-binary',body:modelOverride,headers:{'cache-control':'no-store'}});return;
+      }
+      if(url.origin===new URL(options.url).origin&&url.pathname==='/communication/tracking_worker.js'){
+        const response=await route.fetch(),body=await response.text();
+        if(current)current.network.shimmedTrackingWorkers++;
+        await route.fulfill({response,body:rendererTrackingWorkerPrelude()+body,headers:{...response.headers(),'cache-control':'no-store'}});
+        return;
+      }
       if(url.origin===new URL(options.url).origin&&/\.(js|css)$/.test(url.pathname)){
         const sourceRoot=variant==='modified'?options.root:options.baselineRoot;
         let mount=null,relative=null;
@@ -447,12 +894,14 @@ async function run(options){
     });
     for(const count of options.counts)for(variant of options.variants){
       await page.goto('about:blank');
-      current={variant,count,startedAt:new Date().toISOString(),pageErrors:[],network:{readRequests:0,failed:0,failurePaths:[],blockedWrites:0,blockedWritePaths:[]},sourceModules:{},missingSourceModules:[],phases:[]};
+      current={variant,count,stage:'navigation',startedAt:new Date().toISOString(),pageErrors:[],consoleErrors:[],network:{readRequests:0,failed:0,failurePaths:[],httpErrorResponses:0,httpErrors:[],blockedWrites:0,blockedWritePaths:[],blockedWebSockets:0,shimmedTrackingWorkers:0},sourceModules:{},missingSourceModules:[],phases:[]};
       result.trials.push(current);console.log(JSON.stringify({event:'start',variant,count}));
       try{
         await page.goto(options.url,{waitUntil:'domcontentloaded',timeout:options.startupMs});
-        await page.waitForFunction(rendererStartupReady,null,{timeout:options.startupMs});
-        await dismissRendererWelcome(page);
+        current.stage='domain_choice';
+        current.domainChoice=await enterRendererUam(page,{timeoutMs:options.startupMs,startupErrors:()=>[
+          ...current.pageErrors.map(error=>error.message),...current.consoleErrors,...current.missingSourceModules.map(path=>`Missing source module ${path}`)]});
+        current.stage='entry';
         current.startup=await page.evaluate(()=>{
           const g=aerodtDiagnostics.globe,loading=document.getElementById('loading');
           return {loadingHidden:loading.hidden,loadingPhase:loading.dataset.phase,entryStarted:Boolean(g.entryAbort),
@@ -461,18 +910,63 @@ async function run(options){
         await page.evaluate(()=>globalThis.aerodtDiagnostics.client.setPaused(true));
         // Let already-posted worker messages drain before the local epoch is installed.
         await page.waitForTimeout(250);
-        const installed=await page.evaluate(installBrowserProbe,{count,fixture,buildings:options.buildings,buildingProvider:options.buildingProvider});
-        fixture??=installed.fixture;current.environment=installed.info;
+        if(options.flightSwitchSmoke){
+          current.stage='flight_switch';
+          current.flightSwitch=await flightSwitchSmoke(page);
+          if(!current.flightSwitch.passed)
+            throw new Error(`Real Cesium flight switch failed: ${JSON.stringify(current.flightSwitch)}`);
+          current.stage='completed';current.completed=true;
+          await save(options.output,result);
+          continue;
+        }
+        const installed=await page.evaluate(installBrowserProbe,{count,fixture,fixtureAssets:options.fixtureAssets,buildings:options.buildings,
+          buildingProvider:options.buildingProvider,profile:requestedProfile,modelTransferTrace:options.modelTransferTrace,
+          fallbackTrace:options.fallbackTrace,drawCommandTrace:options.drawCommandTrace,modelCountStrata:options.modelCountStrata});
+        fixture??=installed.fixture;current.environment={...installed.info,requestedProfile,
+          appliedProfile:{performance:installed.info.profile,buildings:{quality:installed.info.buildingAppearance.quality,
+            distance:installed.info.buildingAppearance.distance},targetFrameRate:installed.info.viewerTargetFrameRate}};
+        const expected=performanceProfile(requestedProfile.performance);
+        if(!installed.info.profileApplied||Object.keys(expected).some(key=>installed.info.profile?.[key]!==expected[key])||
+          (requestedProfile.buildings&&Object.entries(requestedProfile.buildings).some(([key,value])=>installed.info.buildingAppearance?.[key]!==value)))
+          throw new Error('Requested renderer profile was not applied');
+        current.stage='warmup';
         console.log(JSON.stringify({event:'warmup',variant,count,milliseconds:options.warmupMs}));
         await page.waitForTimeout(options.warmupMs);
         current.afterWarmup=await page.evaluate(()=>rendererBenchmark.counts());
+        current.afterWarmupShaderCompile=await page.evaluate(rendererShaderCompileStats);
         current.cameraAfterWarmup=await page.evaluate(()=>rendererBenchmark.assertOverview());
-        const phases=[['overview',null],['close_a',0],['switch_b',Math.floor(count*.6)],['revisit_a',0]];
+        const phases=[['overview',null],['close_a',0],['switch_b',Math.floor(count*.6)],['revisit_a',0],['yaw_city',null]];
+        current.stage='measurement';
         for(const [name,index] of phases){
-          await page.evaluate(({name,index})=>rendererBenchmark.begin(name,index),{name,index});
+          if(name==='yaw_city')await page.evaluate(startRendererYaw);
+          let settleCounts=null;
+          if(index!==null&&options.settleMs){
+            await page.evaluate(index=>rendererBenchmark.prime(index),index);
+            await page.waitForTimeout(options.settleMs);
+            settleCounts=await page.evaluate(()=>rendererBenchmark.counts());
+            console.log(JSON.stringify({event:'settle',variant,count,name,milliseconds:options.settleMs,
+              shownModels:settleCounts.shownModels,pendingModels:settleCounts.pendingModels,preparingModels:settleCounts.preparingModels}));
+          }
+          const phaseStartedAt=new Date().toISOString();
+          await page.evaluate(({name,index,skipFocus})=>rendererBenchmark.begin(name,index,{skipFocus}),
+            {name,index,skipFocus:index!==null&&options.settleMs>0});
           if(profiler)await profiler.send('Profiler.start');
           await page.waitForTimeout(options.sampleMs);
-          const phase=await page.evaluate(()=>rendererBenchmark.finish());current.phases.push(phase);
+          const phase=await page.evaluate(()=>rendererBenchmark.finish());phase.startedAt=phaseStartedAt;
+          if(options.injectDistantKp2a)phase.flightVisuals=await page.evaluate(()=>{
+            const globe=aerodtDiagnostics.globe,items=[...globe.entityScene.items.values()];
+            return {distant:items.filter(item=>item.modelVariant==='distant').length,
+              full:items.filter(item=>item.modelVariant==='full').length,
+              selected:globe.entityScene.items.get(globe.selected)?.modelVariant??null,
+              upgrades:items.filter(item=>item.upgrade).length};
+          });
+          if(options.modelCountStrata){phase.modelFrameStrata=summarizeRendererModelFrames(phase.modelFrameSamples);delete phase.modelFrameSamples;}
+          phase.settleCounts=settleCounts;
+          phase.shaderCompile=await page.evaluate(rendererShaderCompileStats);
+          phase.comparisonReasons=rendererPhaseComparisonReasons(phase);
+          phase.comparisonEligible=result.performanceComparable&&phase.comparisonReasons.length===0;
+          if(options.visualCapture)phase.videoOffsetMs=rendererVideoOffsetMs(result.videoStartedAt,phaseStartedAt);
+          current.phases.push(phase);
           if(profiler){
             const {profile}=await profiler.send('Profiler.stop');
             phase.cpuProfile=path.join(path.dirname(options.output),`${path.basename(options.output,'.json')}-${variant}-${count}-${name}.cpuprofile`);
@@ -481,40 +975,51 @@ async function run(options){
           phase.screenshot=path.join(path.dirname(options.output),`${path.basename(options.output,'.json')}-${variant}-${count}-${name}.png`);
           await page.screenshot({path:phase.screenshot});
           console.log(JSON.stringify({event:'phase',variant,count,name,fps:phase.frame.fps,p95Ms:phase.frame.p95Ms,
-            shownModels:phase.max.shownModels,invalidFallbackFrames:phase.framesWithInvalidFallback,
-            cameraHeightM:phase.cameraEnd?.heightM,cameraCentreDistanceM:phase.cameraEnd?.centreDistanceM,invalidCameraFrames:phase.invalidCameraFrames}));
+            ...rendererModelCountLabels(phase),invalidFallbackFrames:phase.framesWithInvalidFallback,
+            cameraHeightM:phase.cameraEnd?.heightM,cameraCentreDistanceM:phase.cameraEnd?.centreDistanceM,
+            comparisonEligible:phase.comparisonEligible,comparisonReasons:phase.comparisonReasons,
+            invalidCameraFrames:phase.invalidCameraFrames}));
           await save(options.output,result);
-          if(phase.invalidCameraFrames||!phase.frames)throw new Error(`Invalid camera or no rendered frames in ${name}`);
+          phase.invalidReasons=invalidRendererPhase(phase);
+          if(phase.invalidReasons.length)throw new Error(`Invalid renderer phase ${name}: ${phase.invalidReasons.join(', ')}`);
+          if(name==='yaw_city')await page.evaluate(()=>{rendererBenchmarkYaw.stop();rendererBenchmark.resetOverview();});
         }
-        current.completed=true;
+        current.stage='completed';current.completed=true;
         await page.evaluate(()=>rendererBenchmark.dispose());
         // Settings persist in this context. Do not change the baseline's
         // preferences before the modified renderer has been measured.
         if(options.uiSmoke&&variant==='modified')current.uiSmoke=await settingsSmoke(page,options.output);
-      }catch(error){current.completed=false;current.failure={name:error.name,message:safeMessage(error.message)};console.log(JSON.stringify({event:'trial-failed',variant,count,...current.failure}));}
+      }catch(error){
+        try{await page.evaluate(()=>{globalThis.rendererBenchmarkYaw?.stop();globalThis.rendererBenchmark?.resetOverview();});}catch{}
+        markRendererFailure(current,error.stage??current.stage,error);
+        console.log(JSON.stringify({event:'trial-failed',variant,count,...current.failure}));
+      }
       await save(options.output,result);
     }
     await context.close();
   }finally{
-    await browser.close();result.finishedAt=new Date().toISOString();await save(options.output,result);
+    await browser.close();
+    if(options.visualCapture){
+      try{
+        if(!video)throw new Error('No browser video was created');
+        const candidate=await video.path(),verified=await verifyRendererVideoFile(candidate);
+        result.visualCaptureVideo=candidate;result.visualCaptureBytes=verified.bytes;
+      }catch(error){
+        delete result.visualCaptureVideo;
+        result.visualCaptureFailure=safeMessage(error.message);
+        for(const trial of result.trials)if(trial.completed)markRendererFailure(trial,'measurement',new Error(`Visual capture unavailable: ${error.message}`));
+      }
+    }
+    result.finishedAt=new Date().toISOString();await save(options.output,result);
   }
   console.log(JSON.stringify({event:'complete',trials:result.trials.length,passedTrials:result.trials.filter(t=>t.completed).length,output:options.output}));
   if(result.trials.some(t=>!t.completed))process.exitCode=1;
 }
 
-// The modal applies a full-screen backdrop blur. Measuring through it is not
-// an operator-view benchmark, even though Cesium continues to render behind it.
-async function dismissRendererWelcome(page){
-  if(!await page.evaluate(()=>Boolean(document.getElementById('welcome')?.open)))return;
-  await page.waitForFunction(()=>document.getElementById('welcome')?.dataset.phase==='ready',null,{timeout:30000});
-  await page.click('#welcome-start');
-  await page.waitForFunction(()=>!document.getElementById('welcome')?.open,null,{timeout:10000});
-}
-
-export {options as rendererOptions,rendererStartupReady,dismissRendererWelcome};
+export {options as rendererOptions,rendererStartupReady,enterRendererUam,invalidRendererPhase,rendererPhaseComparisonReasons,markRendererFailure,readRendererProfile,startRendererYaw,rendererCaptureMode,createModelTransferRecorder,createFallbackRecorder,createDrawCommandTrace,blockRendererWebSocket,rendererTrackingWorkerPrelude,verifyRendererVideoFile,rendererVideoOffsetMs,rendererShaderCompileStats,recordRendererHttpStatus,summarizeRendererModelFrames,rendererModelCountLabels};
 
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const parsed=options(process.argv.slice(2));
-  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --buildings retain|off --building-provider osm|vworld|vworld_3d|vworld_hybrid --warmup-ms 12000 --sample-ms 7000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --cpu-profile');
+  if(parsed.help)console.log('Renderer comparison: --url URL --root STAGED_ROOT --baseline-root ORIGINAL_COPY --output JSON --counts 100,400 --viewport 3440x1384 --variants original,modified --fixture-assets joby_s4,projectairsim_airtaxi,kp2a,amvlab_evtol --buildings retain|off|on --building-provider osm|vworld|vworld_3d|vworld_hybrid --profile-file ABSOLUTE_JSON --model-override-request /visual-assets/...glb --model-override-file ABSOLUTE_GLB --warmup-ms 12000 --sample-ms 7000 --settle-ms 15000 --startup-ms 60000 --browser EDGE_EXE --playwright INDEX_MJS --headed --dry-run --ui-smoke --flight-switch-smoke --draw-command-trace --model-count-strata --cpu-profile --visual-capture --model-transfer-trace');
   else await run(parsed);
 }catch(error){console.error(`${error.name}: ${safeMessage(error.message)}`);process.exitCode=1;}

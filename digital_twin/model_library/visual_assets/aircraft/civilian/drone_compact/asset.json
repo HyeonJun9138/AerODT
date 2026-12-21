@@ -1,0 +1,152 @@
+{
+  "title": "Compact folding camera quadcopter",
+  "source": {
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "project_support/tools/visual_assets/build_civilian_drones.py"
+  },
+  "rights": {
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
+    "public_export": true,
+    "note": "Original parametric geometry, markings and materials authored for AeroDT."
+  },
+  "representation": "mission_visualization",
+  "aliases": [],
+  "display": {
+    "forward_axis": "+Z",
+    "up_axis": "+Y",
+    "right_axis": "-X",
+    "origin": "body centre",
+    "reference_extent_m": 0.41884,
+    "extent": {
+      "width_x": 0.41884,
+      "height_y": 0.079905,
+      "length_z": 0.364263
+    },
+    "scale_basis": "Original design dimensions in metres.",
+    "motor_diagonal_m": 0.35,
+    "ground_clearance_m": 0.0525,
+    "rotor_diameter_m": 0.182,
+    "browser_measured_extent": 0.462539
+  },
+  "rotors": {
+    "axis": "y",
+    "nodes": [
+      {
+        "name": "DRONE_ROTOR_FL",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_FR",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_RL",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_RR",
+        "turn": 1
+      }
+    ]
+  },
+  "moving_parts": {
+    "propellers": [
+      {
+        "node": "DRONE_ROTOR_FL",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_FR",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RL",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RR",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      }
+    ],
+    "camera": {
+      "node": "DRONE_GIMBAL",
+      "pitch_axis": [
+        1,
+        0,
+        0
+      ],
+      "forward_axis": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "conversion": {
+    "operation": "procedural_build",
+    "tool": "project_support/tools/visual_assets/build_civilian_drones.py",
+    "note": "Moulded airframes, brushless motors, swept propellers and suspended optics."
+  },
+  "schema_version": 1,
+  "asset_id": "drone_compact",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "model.glb",
+    "bytes": 483912,
+    "sha256": "0c605bc8bfdec4955d236e77ef2f1fe5fbe3eb38f59a2423867a65abc868d68c"
+  },
+  "geometry": {
+    "meshes": 6,
+    "materials": 16,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
+    "physical_dimensions_verified": false,
+    "triangles": 17082
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_sha256": "0c605bc8bfdec4955d236e77ef2f1fe5fbe3eb38f59a2423867a65abc868d68c",
+    "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 11855,
+    "sha256": "1c27b050844c8c37ce23d55ed142d3d3436e4c711b33694126af32777a0abbe2"
+  }
+}

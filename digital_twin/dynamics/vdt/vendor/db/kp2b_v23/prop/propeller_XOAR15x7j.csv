@@ -1,0 +1,12 @@
+﻿parameter,value,unit,description,note
+name,XOAR15x7j,-,propeller name,
+ixx,0.000452,kg.m^2,propeller inertia,the value still high
+diameter,0.4064,m,propeller diameter,
+num_blades,2,-,number of blades,
+gear_ratio,1.0,,Gear ratio,MotorRPM / Propeller RPM
+min_pitch,5.4,deg,minimum pitch,
+max_pitch,5.4,deg,maximum pitch,
+min_rpm,0,rpm,minimum rpm,
+max_rpm,10000,rpm,maximum rpm,
+CT,table_CT.csv,table1d,Thrust coefficient 2D LUT,
+CP,table_CP.csv,table1d,Power coefficient 1D LUT,

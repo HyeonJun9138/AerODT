@@ -1,21 +1,16 @@
 .cockpit-instruments{position:absolute;left:0;top:0;width:1908px;height:554px;display:grid;grid-template-columns:repeat(3,628px);gap:12px;transform-origin:0 0;color:#e1edf4;font:14px/1.2 Consolas,'SFMono-Regular',monospace;font-variant-numeric:tabular-nums;pointer-events:auto;--cockpit-brightness:1}
 .cockpit-instruments[hidden],.cockpit-toolbar[hidden]{display:none!important}
 .cockpit-screen{position:relative;box-sizing:border-box;width:628px;height:520px;min-width:0;overflow:hidden;padding:15px 17px 13px;background:linear-gradient(120deg,#111b22,#060c12 22%,#091018 86%,#131f26);border:5px solid #242d34;border-radius:11px;box-shadow:inset 0 0 0 2px #020507,inset 0 0 18px #000b,0 2px 2px #63737c,0 0 0 2px #0b0e12;filter:brightness(var(--cockpit-brightness,1))}
-.cockpit-screen:after{content:'';position:absolute;inset:3px;border-radius:5px;pointer-events:none;box-shadow:inset 0 1px #ffffff10;background:linear-gradient(115deg,#ffffff03,transparent 30%)}
+.cockpit-screen:after{content:'';position:absolute;inset:3px;border-radius:5px;pointer-events:none;box-shadow:inset 0 1px #ffffff10}
 .cockpit-screen[data-selected=true]{border-color:#45545e}.cockpit-screen-title{display:flex;justify-content:space-between;align-items:center;height:25px;letter-spacing:2px;border-bottom:1px solid #34444d;margin-bottom:8px;color:#adbfca}.cockpit-screen-title span{font-size:14px;font-weight:bold;color:#e3edf4}.cockpit-screen-title small{font-size:10px;letter-spacing:1.5px;max-width:310px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .cockpit-metric{display:flex;align-items:baseline;gap:5px;min-width:0}.cockpit-metric-label{font-size:11px;color:#96aebb;letter-spacing:.8px}.cockpit-metric strong{font-size:22px;font-weight:600;white-space:nowrap;color:#f5faff}.cockpit-metric small{font-size:10px;color:#abc2cf}
 .cockpit-fma{display:grid;grid-template-columns:repeat(3,1fr);height:27px;align-items:center;text-align:center;font-size:12px;letter-spacing:1px;color:#6defc3;background:#101d20;border-bottom:1px solid #486568;margin-bottom:5px}.cockpit-fma>*+*{border-left:1px solid #486568}.cockpit-fma>span:first-child{color:#aec8d1}
-.cockpit-pfd-stage{position:relative;height:278px}.cockpit-horizon{width:100%;height:278px;overflow:hidden;background:#1c2934}.cockpit-horizon text{font:12px Consolas,monospace;fill:#edf6fc}.cockpit-horizon .cockpit-attitude-missing{font-size:17px;fill:#ffc46b}
-.cockpit-speed-window,.cockpit-alt-window{position:absolute;top:96px;width:64px;text-align:center;pointer-events:none}.cockpit-speed-window{left:1px}.cockpit-alt-window{right:24px;width:51px}.cockpit-speed-window .cockpit-metric,.cockpit-alt-window .cockpit-metric{display:flex;flex-direction:column;align-items:center;gap:5px}.cockpit-speed-window strong,.cockpit-alt-window strong{font-size:24px;line-height:32px;letter-spacing:-1px}.cockpit-speed-window .cockpit-metric-label,.cockpit-alt-window .cockpit-metric-label{font-size:10px;color:#fff;text-shadow:0 1px #000}
-.cockpit-heading{position:relative;height:63px;background:#111c25;border-top:1px solid #51626f;overflow:hidden}.cockpit-heading-strip{width:100%;height:48px}.cockpit-heading-strip text{font:13px Consolas,monospace;fill:#d6e4ed}.cockpit-heading>.cockpit-metric{position:absolute;left:50%;top:9px;transform:translateX(-50%);height:28px;padding:0 9px;background:#07101a;border:1px solid #dae5ed}.cockpit-heading>.cockpit-metric strong{font-size:22px;color:#fff}.cockpit-heading-basis{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:10px;color:#8da8b9}
-.cockpit-flight-bottom{height:30px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #32434d}.cockpit-flight-bottom strong{font-size:18px}.cockpit-datums{display:flex;justify-content:space-between;border-top:1px solid #253945;padding-top:5px;gap:8px}.cockpit-basis{font-size:9px;color:#839fab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:49%}
-.cockpit-nav-body{position:relative;height:259px}.cockpit-nav-map{display:block;width:266px;height:266px;margin:-4px auto 0;background:radial-gradient(circle,#132632,#070e16 73%);overflow:hidden}.cockpit-nav-map text{font:8px Consolas,monospace}.cockpit-nav-controls{position:absolute;left:0;top:6px;display:flex;flex-direction:column;gap:7px}.cockpit-nav-waypoint{position:absolute;right:0;top:8px;width:126px;display:flex;flex-direction:column;gap:13px}.cockpit-nav-waypoint .cockpit-metric{flex-direction:column;gap:3px;align-items:flex-end}.cockpit-nav-waypoint strong{font-size:19px;max-width:126px;overflow:hidden;text-overflow:ellipsis}.cockpit-nav-waypoint .cockpit-metric-destination strong{color:#eca4ff}.cockpit-nav-status{display:block;font-size:10px;color:#8cabbc;height:20px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cockpit-engine-title{height:22px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #425462;border-bottom:1px solid #243743;font-size:10px;letter-spacing:1px;color:#95b3c4}.cockpit-system-note{max-width:265px;font-size:9px;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cockpit-system-grid{display:grid;grid-template-columns:repeat(3,1fr);height:67px;align-items:center}.cockpit-system-grid .cockpit-metric{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:0 15px;border-right:1px solid #263c49}.cockpit-system-grid .cockpit-metric:last-child{border:0}.cockpit-system-grid .cockpit-metric-label{grid-column:1/-1;font-size:10px}.cockpit-system-grid strong{font-size:28px;color:#73ebc5}.cockpit-system-grid small{align-self:end;padding-bottom:4px}.cockpit-mode-line{display:flex;justify-content:space-between;gap:12px;height:29px;align-items:center;border-top:1px solid #293c48}.cockpit-mode-line strong{font-size:13px;color:#dfeaf1;max-width:165px;overflow:hidden;text-overflow:ellipsis}.cockpit-mode-line .cockpit-metric-label{font-size:10px}.cockpit-clock-line{border-top:1px solid #283b45;display:flex;align-items:center;justify-content:space-between;height:26px;gap:7px}.cockpit-clock-line .cockpit-metric strong{font-size:13px}.cockpit-data-status{font-size:10px;color:#82b6b1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.cockpit-data-status[data-stale=true]{color:#ffc56f}
-.cockpit-instruments button{box-sizing:border-box;border:1px solid #40505a;border-radius:3px;background:linear-gradient(#26333e,#111c26);color:#d3e3ee;padding:7px 10px;font:12px Consolas,monospace;cursor:pointer;box-shadow:inset 0 1px #ffffff0b,0 2px 2px #0007}.cockpit-instruments button:hover{background:#304351;color:#fff}.cockpit-instruments button:focus-visible{outline:2px solid #b4eeff;outline-offset:1px}.cockpit-instruments button[aria-pressed=true]{color:#81f4d3;border-color:#64c6b2;background:#152f32;box-shadow:inset 0 -2px #6ae4c4}
-.cockpit-camera-top{display:flex;justify-content:space-between;align-items:center;height:31px;color:#a8c5d7;font-size:12px;letter-spacing:1px}.cockpit-camera-age{font-size:10px;color:#8ed4c6}.cockpit-camera-viewport{height:284px;position:relative;overflow:hidden;background:radial-gradient(ellipse,#152735,#070e16 75%);border:1px solid #3b505d}.cockpit-camera-canvas{width:100%;height:100%;display:block}.cockpit-camera-cover{position:absolute;inset:0!important;width:100%;border:0!important;font-size:16px!important;letter-spacing:2px;background:radial-gradient(ellipse,#203845,#09131c 75%)!important;color:#aec9d9!important}.cockpit-camera-cover:before{content:'◉';display:block;font-size:38px;color:#79cfc3;margin-bottom:18px}.cockpit-camera-cover[hidden]{display:none}.cockpit-camera-modes{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:11px}.cockpit-camera-modes button{height:48px;padding:5px;font-size:12px}.cockpit-camera-modes button:before{content:attr(data-label);display:block;font-size:10px;letter-spacing:1.5px;color:#86a1b4;margin-bottom:4px}
+.cockpit-instruments button{box-sizing:border-box;border:1px solid #40505a;border-radius:3px;background:#1b2832;color:#d3e3ee;padding:7px 10px;font:12px Consolas,monospace;cursor:pointer;box-shadow:inset 0 1px #ffffff0b,0 2px 2px #0007}.cockpit-instruments button:hover{background:#304351;color:#fff}.cockpit-instruments button:focus-visible{outline:2px solid #b4eeff;outline-offset:1px}.cockpit-instruments button[aria-pressed=true]{color:#81f4d3;border-color:#64c6b2;background:#152f32;box-shadow:inset 0 -2px #6ae4c4}
+.cockpit-camera-top{display:flex;justify-content:space-between;align-items:center;height:31px;color:#a8c5d7;font-size:12px;letter-spacing:1px}.cockpit-camera-age{font-size:10px;color:#8ed4c6}.cockpit-camera-viewport{height:284px;position:relative;overflow:hidden;background:radial-gradient(ellipse,#152735,#070e16 75%);border:1px solid #3b505d}.cockpit-camera-canvas{width:100%;height:100%;display:block}.cockpit-camera-cover{position:absolute;inset:0!important;width:100%;border:0!important;font-size:16px!important;letter-spacing:2px;background:#122431!important;color:#aec9d9!important}.cockpit-camera-cover:before{content:'◉';display:block;font-size:38px;color:#79cfc3;margin-bottom:18px}.cockpit-camera-cover[hidden]{display:none}.cockpit-camera-modes{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:11px}.cockpit-camera-modes button{height:48px;padding:5px;font-size:12px}.cockpit-camera-modes button:before{content:attr(data-label);display:block;font-size:10px;letter-spacing:1.5px;color:#86a1b4;margin-bottom:4px}
 .cockpit-softkeys{grid-column:1/-1;display:flex;justify-content:center;gap:7px;height:25px}.cockpit-softkeys button{min-width:65px}.cockpit-toolbar{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:calc(100vw - 32px);justify-content:center;pointer-events:auto;z-index:25}.cockpit-toolbar button{background:#101b24e8;color:#cee1e8;border:1px solid #617783;border-radius:4px;padding:7px 12px;font-size:11px;cursor:pointer}.cockpit-toolbar .cockpit-softkeys{margin:0;height:auto}.cockpit-toolbar .cockpit-softkeys button{min-width:40px}
-.cockpit-instruments.cockpit-projected{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:2}.cockpit-projected .cockpit-screen[hidden]{display:none!important}
-.cockpit-speed-window strong,.cockpit-alt-window strong{font-size:30px;letter-spacing:-1.5px}.cockpit-heading>.cockpit-metric strong{font-size:27px}.cockpit-system-grid strong{font-size:36px}.cockpit-flight-bottom strong{font-size:20px}.cockpit-mode-line strong{font-size:17px}.cockpit-system-grid .cockpit-metric-label,.cockpit-mode-line .cockpit-metric-label{font-size:12px}.cockpit-nav-map{width:254px;height:254px}.cockpit-camera-modes button{font-size:14px}.cockpit-data-status,.cockpit-clock-line .cockpit-metric strong{font-size:12px}
+.cockpit-instruments.cockpit-projected{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:2}
+/* In a seat another scene moves (the drone flight room): a clipped layer of that scene's stage, under its own panels. */
+.cockpit-instruments.cockpit-projected.cockpit-embedded{position:absolute;overflow:hidden;z-index:auto}.cockpit-projected .cockpit-screen[hidden]{display:none!important}
 .cockpit-fma[data-valid=false]{color:#e6ba71}
 
 /* Compact cockpit control trigger, with a separate anchored control panel. */
@@ -28,7 +23,7 @@
 .cockpit-toolbar .cockpit-dock-handle{display:flex;align-items:center;justify-content:center;gap:11px;width:104px;height:40px;padding:0 15px;border:1px solid #9fb5bf35;border-radius:9px;background:var(--chrome-surface);box-shadow:0 4px 14px #0004,inset 0 1px #ffffff08;color:#dae6eb;font-size:12px;letter-spacing:.1px}
 .cockpit-dock-handle:before{content:'';width:15px;height:15px;flex:none;background:#9bc2ca;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 5h14M3 15h14M7 2v6M13 12v6' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
 .cockpit-toolbar[data-expanded=true] .cockpit-dock-handle{border-color:#a9c9d051;background:#24333e;color:#eef7fa}
-.cockpit-dock-body{position:absolute;bottom:50px;left:50%;width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:8px 16px;max-height:calc(100vh - 110px);overflow:auto;border:1px solid #9fb5bf2d;border-radius:12px;background:var(--chrome-surface);box-shadow:0 12px 35px #0006,inset 0 1px #ffffff06;backdrop-filter:blur(18px);opacity:0;visibility:hidden;transform:translate(-50%,7px);transition:opacity .15s,transform .18s,visibility .18s;pointer-events:none}
+.cockpit-dock-body{position:absolute;bottom:50px;left:50%;width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:8px 16px;max-height:calc(100dvh - 110px);overflow:auto;border:1px solid #9fb5bf2d;border-radius:12px;background:var(--chrome-surface);box-shadow:0 12px 35px #0006,inset 0 1px #ffffff06;backdrop-filter:blur(18px);opacity:0;visibility:hidden;transform:translate(-50%,7px);transition:opacity .15s,transform .18s,visibility .18s;pointer-events:none}
 .cockpit-toolbar[data-expanded=true] .cockpit-dock-body{opacity:1;visibility:visible;transform:translate(-50%,0);pointer-events:auto}
 .cockpit-dock-group{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:11px 0}
 .cockpit-dock-group+.cockpit-dock-group{border-top:1px solid #ffffff0b}
@@ -44,8 +39,6 @@
 
 /* Plan guidance has an explicit source; the cue never represents an autopilot. */
 .cockpit-route-guidance{height:17px;line-height:17px;font-size:11px;color:#f0aaff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid #4d365d}
-.cockpit-pfd .cockpit-pfd-stage,.cockpit-pfd .cockpit-horizon{height:264px}
-.cockpit-pfd .cockpit-speed-window,.cockpit-pfd .cockpit-alt-window{top:89px}
 .cockpit-route-info{display:block;max-width:130px;white-space:normal;color:#bb94c9;font-size:10px;line-height:1.5}
 
 /* Readable research MFDs: vector content, larger labels, matte anti-glare surround. */
@@ -59,14 +52,6 @@
 .cockpit-datums,.cockpit-basis,.cockpit-system-note,.cockpit-nav-status{color:#c8dbe6}
 .cockpit-screen[data-focused=true]{box-shadow:0 0 0 3px #70cce1,0 18px 65px #000b;filter:brightness(var(--cockpit-brightness,1))}
 
-/* Tape readouts live in the same SVG coordinate system as their pointer boxes. */
-.cockpit-tape-value{height:100%;width:100%;display:grid;place-items:center;overflow:hidden}
-.cockpit-tape-value .cockpit-metric{height:100%;width:100%;display:flex;align-items:center;justify-content:center;gap:0}
-.cockpit-tape-value .cockpit-metric-label,.cockpit-tape-value small{display:none}
-.cockpit-tape-value strong{display:block;font-size:22px;line-height:1;letter-spacing:-.6px;text-align:center;font-variant-numeric:tabular-nums}
-.cockpit-tape-value .cockpit-metric-altitude strong{font-size:20px}
-.cockpit-horizon .cockpit-tape-caption{font-size:10px;fill:#edf6fc;letter-spacing:.6px}
-.cockpit-horizon .cockpit-tape-unit{font-size:9px;fill:#a9bfcd}
 
 /* Three kinds of control in one dock, told apart by shape rather than by
    being read. A picker carries a value and is pressed to change it; an action
@@ -109,92 +94,284 @@
 .cockpit-toolbar .cockpit-simulation-row .cockpit-pick{gap:5px;padding:0 8px}
 @media(max-width:440px){.cockpit-toolbar .cockpit-simulation-row button{font-size:11px;padding:0 6px}.cockpit-simulation-row .cockpit-pick-label{display:none}}
 
-/* Keep NAV mode and phase in separate lanes, above the time readout. */
-.cockpit-mode-line>.cockpit-metric{max-width:49%;min-width:0}
-.cockpit-mode-line>.cockpit-metric:last-child{justify-content:flex-end}
-.cockpit-mode-line .cockpit-metric-label{flex:none}
-.cockpit-mode-line [data-readout=phase]{min-width:0;line-height:1.2}
 
-/* PFD: distinct attitude, heading, flight data and command-monitor lanes. */
-.cockpit-pfd .cockpit-fma{height:22px;margin-bottom:4px;box-sizing:border-box}
-.cockpit-pfd .cockpit-pfd-stage,.cockpit-pfd .cockpit-horizon{height:240px}
-.cockpit-pfd .cockpit-heading{height:46px;box-sizing:border-box}
-.cockpit-pfd .cockpit-heading-strip{height:46px}
-.cockpit-pfd .cockpit-heading>.cockpit-metric{top:14px;height:27px;padding:0 7px}
-.cockpit-pfd .cockpit-heading>.cockpit-metric strong{font-size:23px}
-.cockpit-pfd .cockpit-heading-basis{display:none}
-.cockpit-pfd .cockpit-flight-bottom{height:27px;box-sizing:border-box}
-.cockpit-pfd .cockpit-flight-bottom strong{font-size:18px}
-.cockpit-pfd .cockpit-route-guidance{height:18px;box-sizing:border-box;font-size:10px;letter-spacing:.3px}
-.cockpit-inputs{height:62px;box-sizing:border-box;padding:5px 0 6px;border-top:1px solid #35505a}
-.cockpit-input-title{display:flex;justify-content:space-between;font-size:9px;letter-spacing:1px;color:#96aebb;line-height:13px}
-.cockpit-input-source{color:#78e4cb;font-weight:normal}
-.cockpit-input-grid{display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:12px}
-.cockpit-input-cell{min-width:0}
-.cockpit-input-cell .cockpit-metric{height:22px;gap:4px}
-.cockpit-input-cell .cockpit-metric-label{font-size:10px;letter-spacing:0}
-.cockpit-input-cell .cockpit-metric strong{margin-left:auto;font-size:18px;color:#8aedd4}
-.cockpit-input-cell .cockpit-metric small{font-size:9px}
-.cockpit-input-track{position:relative;height:5px;margin-top:3px;background:#233640;border:1px solid #45606d}
-.cockpit-input-track i{position:absolute;top:0;bottom:0;background:#78e4cb}
-.cockpit-input-track i[hidden]{display:none}
-.cockpit-input-track.bipolar:after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#dceaf0}
-.cockpit-pfd .cockpit-datums{height:18px;box-sizing:border-box;padding-top:3px}
-.cockpit-pfd .cockpit-basis{font-size:9px;letter-spacing:.3px}
 
-/* NAV owns route, schedule and progress; aircraft systems belong to PFD. */
-.cockpit-pfd .cockpit-pfd-stage,.cockpit-pfd .cockpit-horizon{height:200px}
-.cockpit-pfd .cockpit-flight-bottom{height:23px}
-.cockpit-pfd .cockpit-inputs{height:52px;padding:2px 0 3px}
-.cockpit-pfd .cockpit-system-grid{height:42px;box-sizing:border-box;border-top:1px solid #35505a}
-.cockpit-pfd .cockpit-system-grid .cockpit-metric{padding:0 10px;gap:1px 6px}
-.cockpit-pfd .cockpit-system-grid .cockpit-metric-label{font-size:9px}
-.cockpit-pfd .cockpit-system-grid strong{font-size:20px}
-.cockpit-pfd .cockpit-system-grid small{font-size:9px;padding-bottom:0}
-.cockpit-pfd .cockpit-mode-line{height:24px;box-sizing:border-box}
-.cockpit-pfd .cockpit-mode-line strong{font-size:14px;max-width:168px}
-.cockpit-pfd .cockpit-mode-line .cockpit-metric-label{font-size:10px}
-.cockpit-nav .cockpit-nav-controls{position:absolute;left:334px;right:0;top:0;display:grid;grid-template-columns:1.45fr .8fr 1fr;gap:5px;height:31px;margin:0}
-.cockpit-nav .cockpit-nav-controls button{padding:3px 5px;height:28px;font-size:11px;white-space:nowrap}
-.cockpit-nav .cockpit-nav-body{height:296px}
-.cockpit-nav .cockpit-nav-map{position:absolute;left:14px;top:0;margin:0;width:280px;height:280px}
-.cockpit-nav .cockpit-nav-waypoint{left:334px;right:0;top:43px;width:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;align-content:start}
-.cockpit-nav .cockpit-nav-waypoint .cockpit-metric{align-items:flex-start;gap:3px}
-.cockpit-nav .cockpit-nav-waypoint strong{font-size:23px;max-width:135px}
-.cockpit-nav .cockpit-route-info{grid-column:1/-1;max-width:none;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;height:18px;line-height:18px;font-size:10px}
-.cockpit-nav-autopilot{grid-column:1/-1;display:flex;gap:6px;min-height:28px}
-.cockpit-nav-autopilot button{flex:1;padding:4px;min-width:0;height:28px;font-size:11px}
-.cockpit-nav .cockpit-route-guidance{grid-column:1/-1;font-size:10px;height:28px;line-height:28px}
-.cockpit-nav .cockpit-nav-status{position:absolute;left:0;right:0;bottom:0;height:16px;line-height:16px;font-size:9px}
-.cockpit-route-endpoints{display:grid;grid-template-columns:1fr 26px 1fr;gap:10px;height:43px;box-sizing:border-box;padding:3px 0;border-top:1px solid #45616c;border-bottom:1px solid #2b434d}
-.cockpit-route-endpoint{display:grid;grid-template-columns:1fr auto;align-content:center;gap:2px 6px;min-width:0}
-.cockpit-route-endpoint>span{grid-column:1/-1;color:#96aebb;font-size:9px;letter-spacing:.6px}
-.cockpit-route-endpoint strong{font-size:17px;color:#80e0d0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
-.cockpit-route-endpoint small{font-size:10px;color:#9eb6c4;align-self:center;max-width:80px;overflow:hidden;text-overflow:ellipsis}
-.cockpit-route-arrow{color:#91b3c0;align-self:center;text-align:center}
-.cockpit-plan-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:78px;gap:0 10px}
-.cockpit-plan-grid .cockpit-metric{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:2px 3px;min-width:0}
-.cockpit-plan-grid .cockpit-metric-label{grid-column:1/-1;font-size:9px;letter-spacing:0;white-space:nowrap}
-.cockpit-plan-grid strong{font-size:18px;overflow:hidden;text-overflow:ellipsis}
-.cockpit-plan-grid small{font-size:9px;align-self:end}
-.cockpit-plan-grid .cockpit-metric-remaining strong,.cockpit-plan-grid .cockpit-metric-ete strong,.cockpit-plan-grid .cockpit-metric-eta strong{color:#83e8d0}
-.cockpit-progress-note{height:15px;font-size:9px;line-height:15px;color:#9bb1bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid #2b434d;box-sizing:border-box}
-.cockpit-nav .cockpit-clock-line{height:18px;box-sizing:border-box}
-.cockpit-nav .cockpit-data-status{font-size:9px;max-width:300px}
-.cockpit-plan-clock{display:flex;align-items:center;gap:8px}
-.cockpit-plan-clock>b{font-size:9px;font-weight:normal;color:#97b5c4}
-.cockpit-nav .cockpit-clock-line .cockpit-metric strong{font-size:12px}
-
-.cockpit-nav .cockpit-screen-title{height:26px;margin-bottom:6px}
-
-/* External vision: one full image, controls above, no capture/footer lane. */
-.cockpit-system .cockpit-camera-modes{grid-template-columns:repeat(5,1fr) .85fr;gap:5px;margin:0;height:44px}
-.cockpit-system .cockpit-camera-modes button{height:42px;font-size:12px;padding:3px}
-.cockpit-system .cockpit-camera-modes button:before{font-size:9px;margin-bottom:2px}
-.cockpit-system .cockpit-camera-modes .cockpit-camera-power{border-radius:20px;border:1px solid #9d7650;color:#e3c39c;font-size:13px}
-.cockpit-system .cockpit-camera-power:before{display:none}
-.cockpit-system .cockpit-camera-power[aria-pressed=true]{border-color:#67dcc4;background:#173a36;color:#93ffe5}
-.cockpit-system .cockpit-camera-top{height:26px;font-size:11px}
-.cockpit-system .cockpit-camera-viewport{height:365px}
 
 .cockpit-nav-surface{grid-column:1 / -1;border-top:1px solid #334753;padding-top:7px;font-size:12px;line-height:1.6;color:#9ddccc;white-space:pre-line;overflow-wrap:anywhere;max-height:70px;overflow:auto}
+
+.cockpit-data-status[data-stale=true]{color:#ffc56f}
+/* ---- Glass-cockpit displays (2026-11-21) ------------------------------------------------------
+   The three screens are drawn as avionics are: black glass, white for what is read, green for what
+   is normal, cyan for what is selected, magenta for the flight plan, yellow for the aircraft, amber
+   and red for what needs attention. Everything inside a screen is placed in its 618 x 510 space;
+   the bottom 26 px is the soft-key row. Later rules here replace the earlier layout above. */
+.cockpit-screen{--ink:#f5f9fc;--dim:#9db2bf;--cyan:#35d8ff;--plan:#ff5cf0;--ok:#44e87c;--caution:#ffc933;--warn:#ff5448;--rule:#2c3944;
+  padding:0;background:#02050a;color:var(--ink);font-family:Bahnschrift,'DIN Alternate','Segoe UI',Arial,'Noto Sans KR',sans-serif;border:5px solid #1f272e}
+.cockpit-screen-title{position:absolute;left:0;right:0;bottom:0;height:26px;margin:0;padding:0 6px;gap:8px;box-sizing:border-box;z-index:3;
+  background:#0a1117;border-top:1px solid var(--rule);border-bottom:0;letter-spacing:.8px;color:var(--dim)}
+.cockpit-screen-title span{font-size:12px;font-weight:700;color:#d7e3eb}
+.cockpit-screen-title small{max-width:200px;font-size:10px;letter-spacing:.6px;color:var(--dim)}
+.cockpit-screen-title .cockpit-mfd-tools{gap:5px}
+.cockpit-screen-title .cockpit-mfd-tools button{height:20px;min-width:0;padding:0 8px;font:600 11px Bahnschrift,'Segoe UI',Arial,'Noto Sans KR',sans-serif;letter-spacing:.4px;
+  color:#cfe0ea;background:#121c24;border:1px solid #3b4a56;border-radius:3px;box-shadow:none}
+.cockpit-screen-title .cockpit-mfd-tools button:hover{background:#1c2a35;color:#fff}
+.cockpit-screen-title .cockpit-mfd-tools button[aria-pressed=true]{color:var(--cyan);border-color:#2f8ea5;background:#0d2630;box-shadow:none}
+.cockpit-screen-title .cockpit-mfd-tools [data-action=units]{order:-1;color:var(--cyan)}
+
+/* Primary flight display */
+.cockpit-pfd-stage{position:absolute;left:0;top:0;width:618px;height:484px}
+.cockpit-horizon{display:block;width:618px;height:484px;background:#000;overflow:hidden}
+.cockpit-horizon text{font-family:inherit;fill:var(--ink);font-variant-numeric:tabular-nums}
+.pfd-backdrop{fill:#000}.pfd-lower{fill:#05090d;stroke:var(--rule);stroke-width:1}
+.pfd-horizon{stroke:#fff;stroke-width:2.2}
+.pfd-rung{fill:none;stroke:#fff;stroke-width:1.8}
+.pfd-rung-number{font-size:13px;font-weight:700;stroke:#000;stroke-width:2.6px;paint-order:stroke;stroke-linejoin:round}
+.pfd-arc{fill:none;stroke:#fff;stroke-width:1.8}.pfd-arc-tick{stroke:#fff;stroke-width:1.8}
+.pfd-index{fill:var(--caution);stroke:#000;stroke-width:1}.pfd-pointer{fill:#fff;stroke:#000;stroke-width:1}
+.pfd-symbol-edge{fill:none;stroke:#000;stroke-width:9}.pfd-symbol{fill:none;stroke:var(--caution);stroke-width:5}
+.pfd-symbol-dot{fill:var(--caution)}
+.pfd-fpm{fill:none;stroke:#7dff9f;stroke-width:2.4;stroke:#7dff9f}
+.cockpit-horizon .cockpit-attitude-missing .pfd-flag-text{font-size:17px;font-weight:700;fill:var(--warn)}
+.pfd-flag-x{fill:none;stroke:var(--warn);stroke-width:3.5}.pfd-flag-box{fill:#000;stroke:var(--warn);stroke-width:2}
+.pfd-tape-bg{fill:rgba(5,9,14,.76);stroke:#5d6b76;stroke-width:1}
+.pfd-tick{stroke:#fff;stroke-width:1.7}
+.pfd-tape-number{font-size:16px;font-weight:600;fill:#fff}
+.cockpit-horizon .pfd-tape-title{font-size:11px;font-weight:700;fill:var(--cyan);letter-spacing:.6px;stroke:#000;stroke-width:2px;paint-order:stroke}
+.cockpit-horizon .pfd-tape-unit{font-size:10px;font-weight:600;fill:#c4d2db;letter-spacing:.5px;stroke:#000;stroke-width:2px;paint-order:stroke}
+.pfd-box{fill:#000;stroke:#fff;stroke-width:1.8}
+.cockpit-horizon .pfd-box-number{font-size:26px;font-weight:700;fill:#fff}
+.cockpit-horizon .pfd-basis{font-size:9px;fill:#c4d2db;letter-spacing:.4px;stroke:#000;stroke-width:2px;paint-order:stroke}
+.pfd-vsi-pointer{fill:#fff;stroke:#000;stroke-width:1}.pfd-vsi-zero{stroke:#fff;stroke-width:2}
+.cockpit-horizon .pfd-vsi-number{font-size:13px;font-weight:700;fill:#fff}
+.pfd-hsi-face{fill:#030609;stroke:#6e7d89;stroke-width:1.6}
+.pfd-rose-tick{stroke:#cbd6de;stroke-width:1}.pfd-rose-major{stroke:#fff;stroke-width:1.8}
+.cockpit-horizon .pfd-rose-number{font-size:13px;font-weight:700;fill:#fff}
+.pfd-cdi{fill:var(--plan);stroke:var(--plan);stroke-width:3}.pfd-cdi-bar{fill:none;stroke:var(--plan);stroke-width:4}
+.pfd-cdi-dot{fill:none;stroke:#fff;stroke-width:1.4}
+.pfd-bearing{fill:none;stroke:var(--cyan);stroke-width:2}.pfd-track{fill:none;stroke:#fff;stroke-width:2}
+.pfd-hsi-own{fill:var(--caution);stroke:#000;stroke-width:.8}.pfd-lubber{fill:#fff;stroke:#000;stroke-width:1}
+.cockpit-horizon .pfd-heading-number{font-size:19px;font-weight:700;fill:#fff}
+.cockpit-horizon .pfd-heading-title{font-size:10px;font-weight:700;fill:var(--cyan);letter-spacing:.5px}
+
+.cockpit-fma{position:absolute;left:0;right:0;top:0;height:22px;margin:0;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center;box-sizing:border-box;z-index:2;
+  background:#05090d;border-bottom:1px solid var(--rule);font-size:12px;font-weight:700;letter-spacing:.9px;color:var(--ok)}
+.cockpit-fma>*+*{border-left:1px solid var(--rule)}.cockpit-fma>span:first-child{color:#e8eff3}
+.cockpit-fma[data-valid=false]>b{color:var(--caution)}
+/* A lower band under the horizon: aircraft systems on the left, plan guidance and commands on the right. */
+.cockpit-pfd-systems,.cockpit-pfd-status{position:absolute;top:312px;width:218px;display:flex;flex-direction:column;gap:7px}
+.cockpit-pfd-systems{left:10px}.cockpit-pfd-status{right:10px}
+.cockpit-pfd .cockpit-metric{gap:5px}
+.cockpit-pfd .cockpit-metric-label{font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.7px}
+.cockpit-pfd .cockpit-metric strong{font-size:20px;font-weight:600;color:var(--ink)}
+.cockpit-pfd .cockpit-metric small{font-size:10px;color:var(--dim)}
+.cockpit-system-grid{display:flex;flex-direction:column;gap:8px;height:auto;border:0;padding:0}
+.cockpit-sys-row{display:flex;flex-direction:column;gap:3px;padding:0}
+.cockpit-sys-row .cockpit-metric{display:flex;align-items:baseline;padding:0;border:0}
+.cockpit-sys-row .cockpit-metric-label{flex:1;grid-column:auto}
+.cockpit-sys-row .cockpit-metric strong{order:1;font-size:21px;color:#fff;min-width:56px;text-align:right}
+.cockpit-sys-row .cockpit-metric small{order:2;width:28px;padding:0;font-size:10px}
+.cockpit-sys-bar{display:block;height:6px;box-sizing:border-box;background:#101a22;border:1px solid #3c4b57}
+.cockpit-sys-bar b{display:block;height:100%;width:0;background:var(--ok)}
+.cockpit-sys-bar[data-level=low] b{background:var(--caution)}.cockpit-sys-bar[data-level=critical] b{background:var(--warn)}
+.cockpit-attitude-numbers{display:flex;gap:18px;padding-top:6px;border-top:1px solid var(--rule)}
+.cockpit-attitude-numbers .cockpit-metric strong{font-size:15px;font-weight:600}
+.cockpit-pfd-guidance{height:17px;line-height:17px;padding-bottom:3px;border-bottom:1px solid var(--rule);border-top:0;font-size:12px;font-weight:600;letter-spacing:.3px;color:var(--plan);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cockpit-pfd .cockpit-mode-line{display:grid;grid-template-columns:1fr 1fr;gap:8px;height:auto;border:0}
+.cockpit-pfd .cockpit-mode-line>.cockpit-metric{display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:none;min-width:0}
+.cockpit-pfd .cockpit-mode-line .cockpit-metric-label{font-size:10px;color:var(--cyan)}
+.cockpit-pfd .cockpit-mode-line strong{font-size:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff}
+.cockpit-inputs{height:auto;padding:5px 0 0;border-top:1px solid var(--rule)}
+.cockpit-input-title{display:flex;justify-content:space-between;font-size:10px;letter-spacing:1px;color:var(--dim);line-height:12px}
+.cockpit-input-source{color:var(--ok);font-weight:700}
+.cockpit-input-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:3px}
+.cockpit-input-cell .cockpit-metric{display:flex;flex-direction:column;align-items:flex-start;gap:0;height:auto}
+.cockpit-input-cell .cockpit-metric-label{font-size:9px;letter-spacing:.4px}
+.cockpit-input-cell .cockpit-metric strong{margin:0;font-size:13px;color:#fff}
+.cockpit-input-cell .cockpit-metric small{display:none}
+.cockpit-input-track{height:4px;margin-top:2px;background:#101a22;border:1px solid #3c4b57}
+.cockpit-input-track i{background:var(--ok)}
+.cockpit-input-track.bipolar:after{background:#fff}
+
+/* Navigation display: a data bar, the map, the route and the plan times */
+.cockpit-nav-databar{position:absolute;left:0;right:0;top:0;height:40px;z-index:2;display:grid;grid-template-columns:1.25fr .9fr 1fr 1fr .9fr;background:#05090d;border-bottom:1px solid var(--rule)}
+.cockpit-nav-databar .cockpit-metric{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-content:center;justify-content:start;column-gap:4px;padding:0 9px;border-left:1px solid var(--rule);min-width:0}
+.cockpit-nav-databar .cockpit-metric:first-child{border-left:0}
+.cockpit-nav-databar .cockpit-metric-label{grid-column:1/-1;font-size:10px;font-weight:700;letter-spacing:.8px;color:var(--cyan);line-height:12px}
+.cockpit-nav-databar .cockpit-metric strong{font-size:18px;font-weight:600;color:#fff;line-height:20px;overflow:hidden;text-overflow:ellipsis}
+.cockpit-nav-databar .cockpit-metric-destination strong{color:var(--plan)}
+.cockpit-nav-databar .cockpit-metric small{align-self:end;padding-bottom:2px;font-size:10px;color:var(--dim)}
+.cockpit-nav .cockpit-nav-body{position:absolute;left:0;right:0;top:40px;height:348px;display:block}
+.cockpit-nav .cockpit-nav-map{position:absolute;left:8px;top:2px;width:326px;height:326px;margin:0;background:none}
+.nav-face{fill:#030609;stroke:#5d6c78;stroke-width:.8}.nav-ring{fill:none;stroke:#34444f;stroke-width:.5}
+.nav-cross{fill:none;stroke:#24323c;stroke-width:.4;stroke-dasharray:2 3}
+.nav-rose-tick{stroke:#8fa1ad;stroke-width:.5}.nav-rose-major{stroke:#fff;stroke-width:.9}
+.cockpit-nav-map text{font-family:inherit;font-size:6.5px}
+.cockpit-nav-map .nav-rose-number{font-size:7.5px;font-weight:700;fill:#fff}
+.cockpit-nav-map .nav-ring-label{font-size:5.5px;fill:#9db2bf}
+.nav-lubber{fill:var(--caution)}
+.cockpit-nav .cockpit-nav-controls{position:absolute;left:346px;right:8px;top:4px;display:flex;gap:5px;height:auto;margin:0}
+.cockpit-nav .cockpit-nav-controls button{flex:1;height:24px;padding:0 4px;font:600 11px Bahnschrift,'Segoe UI',Arial,'Noto Sans KR',sans-serif;letter-spacing:.3px;white-space:nowrap;color:#cfe0ea;background:#121c24;border:1px solid #3b4a56;border-radius:3px;box-shadow:none}
+.cockpit-nav .cockpit-nav-controls button[aria-pressed=true]{color:var(--cyan);border-color:#2f8ea5;background:#0d2630}
+.cockpit-nav .cockpit-nav-waypoint{position:absolute;left:346px;right:8px;top:44px;width:auto;display:flex;flex-direction:column;gap:6px}
+.cockpit-route-endpoints{display:grid;grid-template-columns:1fr 18px 1fr;gap:4px;height:auto;padding:0 0 6px;border:0;border-bottom:1px solid var(--rule)}
+.cockpit-route-endpoint{display:flex;flex-direction:column;gap:0;min-width:0}
+.cockpit-route-endpoint>span{font-size:9px;font-weight:700;letter-spacing:.8px;color:var(--cyan)}
+.cockpit-route-endpoint strong{font-size:17px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cockpit-route-endpoint small{font-size:10px;color:var(--dim);max-width:none}
+.cockpit-route-arrow{align-self:center;color:var(--plan)}
+.cockpit-nav .cockpit-route-info{display:block;height:auto;line-height:1.3;font-size:11px;color:var(--plan);white-space:nowrap;max-width:none}
+.cockpit-nav .cockpit-route-guidance{height:auto;line-height:1.3;font-size:12px;font-weight:600;color:var(--plan);border:0;padding:0}
+.cockpit-nav .cockpit-nav-surface{border:0;padding:0;font-size:11px;line-height:1.5;color:#b8e8d6;max-height:none}
+.cockpit-nav .cockpit-nav-status{position:absolute;left:8px;width:326px;top:330px;bottom:auto;height:16px;line-height:16px;font-size:10px;color:var(--dim);text-align:center}
+.cockpit-nav .cockpit-plan-grid{position:absolute;left:0;right:0;top:390px;height:44px;display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.cockpit-nav .cockpit-plan-grid .cockpit-metric{display:flex;flex-direction:column;justify-content:center;gap:1px;padding:0 9px;border-left:1px solid var(--rule);min-width:0}
+.cockpit-nav .cockpit-plan-grid .cockpit-metric:first-child{border-left:0}
+.cockpit-nav .cockpit-plan-grid .cockpit-metric-label{font-size:9px;font-weight:700;letter-spacing:.8px;color:var(--cyan);grid-column:auto}
+.cockpit-nav .cockpit-plan-grid strong{font-size:15px;font-weight:600;color:#fff;overflow:visible}
+.cockpit-nav .cockpit-plan-grid small{display:none}
+.cockpit-nav .cockpit-progress-note{position:absolute;left:8px;right:8px;top:438px;height:16px;line-height:16px;border:0;font-size:10px;color:var(--dim)}
+.cockpit-nav .cockpit-clock-line{position:absolute;left:8px;right:8px;top:458px;height:22px;border:0;display:flex;align-items:center;justify-content:space-between}
+.cockpit-nav .cockpit-data-status{font-size:10px;color:#8fd2c4;max-width:330px}
+.cockpit-nav .cockpit-plan-clock>b{font-size:10px;font-weight:700;color:var(--dim);letter-spacing:.6px}
+.cockpit-nav .cockpit-clock-line .cockpit-metric strong{font-size:14px;font-weight:600;color:#fff}
+.cockpit-nav .cockpit-clock-line .cockpit-metric-label{display:none}
+
+.cockpit-plan-clock{display:flex;align-items:baseline;gap:8px}
+.cockpit-traffic{display:flex;flex-direction:column;gap:2px;margin-top:6px;padding-top:6px;border-top:1px solid var(--rule)}
+.cockpit-traffic-title{font-size:9px;font-weight:700;letter-spacing:.8px;color:var(--cyan)}
+.cockpit-traffic-row{display:grid;grid-template-columns:1.3fr .9fr .7fr .6fr;gap:6px;font-size:12px;line-height:17px;color:#fff;font-variant-numeric:tabular-nums}
+.cockpit-traffic-row[hidden]{display:none}
+.cockpit-traffic-row b{font-weight:600;color:#7fe9e3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cockpit-traffic-row span{text-align:right;color:#dbe6ec}
+.cockpit-traffic-row[data-stale=true]{opacity:.55}
+.cockpit-traffic-row[data-stale=true] b{color:#9db2bf}
+/* External vision */
+.cockpit-system .cockpit-camera-modes{position:absolute;left:8px;right:8px;top:8px;height:40px;margin:0;display:grid;grid-template-columns:repeat(5,1fr) .85fr;gap:5px}
+.cockpit-system .cockpit-camera-modes button{height:40px;padding:2px;border-radius:3px;font:600 12px Bahnschrift,'Segoe UI',Arial,'Noto Sans KR',sans-serif;color:#d5e5ee;background:#121c24;border:1px solid #3b4a56;box-shadow:none}
+.cockpit-system .cockpit-camera-modes button:before{font-size:9px;letter-spacing:1.2px;color:var(--cyan);margin-bottom:1px}
+.cockpit-system .cockpit-camera-modes button[aria-pressed=true]{color:#fff;border-color:#2f8ea5;background:#0d2630;box-shadow:inset 0 -2px var(--cyan)}
+.cockpit-system .cockpit-camera-modes .cockpit-camera-power{border-radius:3px;border:1px solid #6b5a43;color:#e8c99a}
+.cockpit-system .cockpit-camera-top{position:absolute;left:8px;right:8px;top:54px;height:20px;font-size:11px;font-weight:700;letter-spacing:.9px;color:var(--cyan)}
+.cockpit-system .cockpit-camera-age{font-size:10px;color:var(--dim)}
+.cockpit-system .cockpit-camera-viewport{position:absolute;left:8px;right:8px;top:78px;height:398px;border:1px solid #3b4a56;background:#04080c}
+.cockpit-seat-curtain{position:absolute;inset:0;z-index:2;background:#10171d;opacity:0;pointer-events:none;transition:opacity 140ms ease-in-out}
+.cockpit-projected{transition:opacity 140ms ease-in-out}
+@media(prefers-reduced-motion:reduce){.cockpit-seat-curtain,.cockpit-projected{transition:none}}
+
+/* The emergency attitude display, clock and switches live on three measured
+   panel surfaces. Only the switch caps participate in pointer hit testing. */
+.kp2-face,.kp2-attitude,.kp2-clock{
+ position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;
+ font:500 28px/1.12 Consolas,monospace;font-variant-numeric:tabular-nums
+}
+.kp2-face[hidden],.kp2-clock[hidden],.kp2-attitude[hidden],.kp2-attitude [hidden]{display:none!important}
+.cockpit-instruments .kp2-face .kp2-hit{
+ box-sizing:border-box;position:absolute;border:0;padding:0;pointer-events:auto;cursor:pointer;
+ border-radius:10px;background:transparent;box-shadow:none;outline-offset:3px;touch-action:manipulation
+}
+.cockpit-instruments .kp2-face .kp2-hit:disabled{pointer-events:none}
+.cockpit-instruments .kp2-face .kp2-hit::before{
+ content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+ width:94%;aspect-ratio:1;border-radius:50%;pointer-events:none;opacity:.34;
+ border:6px solid var(--adt-flight-accent);box-shadow:0 0 10px var(--adt-flight-ground)
+}
+/* A switch that answers wears a faint ring all the time (2026-12-17, as in the drone
+   flight room); one that cannot answer right now wears none. */
+.cockpit-instruments .kp2-face .kp2-hit:is(:disabled,[aria-disabled=true])::before{opacity:0}
+.cockpit-instruments .kp2-face .kp2-hit:is(:focus-visible,:active)::before{opacity:1}
+@media (hover:hover) and (pointer:fine){
+ .cockpit-instruments .kp2-face .kp2-hit:hover::before{opacity:1}
+}
+.cockpit-instruments .kp2-face .kp2-hit:active{background:#91d6f542;box-shadow:inset 0 6px 9px #020710b0}
+.kp2-key[aria-pressed=true]:after{
+ content:'';position:absolute;top:4%;left:25%;width:50%;height:6px;background:#a3f7ca;
+ border-radius:3px;box-shadow:0 0 11px 3px #5df0988c
+}
+.cockpit-instruments .kp2-face .kp2-dial{border-radius:50%}
+.kp2-lamps .kp2-lever{height:190px;top:22px}
+.kp2-lamps .kp2-hit[aria-pressed=true] i{
+ position:absolute;bottom:5px;height:7px;left:34%;width:32%;border-radius:4px;
+ background:var(--adt-flight-ok);box-shadow:0 0 10px #4bcb9566
+}
+.cockpit-instruments .kp2-lamps .kp2-auto{
+ top:72px;height:78px;border:3px solid var(--adt-flight-border-strong);
+ background:var(--adt-flight-surface-strong);color:var(--adt-flight-faint);
+ font:600 40px/1 Consolas,monospace;letter-spacing:2px
+}
+.cockpit-instruments .kp2-lamps .kp2-auto[aria-pressed=true]{color:var(--adt-flight-ok)}
+.kp2-lamps .kp2-auto:disabled,.kp2-lamps .kp2-selector[aria-disabled=true]{visibility:hidden}
+.cockpit-instruments .kp2-lamps .kp2-selector{
+ top:22px;height:210px;display:flex;align-items:flex-end;justify-content:center;
+ font:600 32px/1 Consolas,monospace;color:var(--adt-flight-ok);user-select:none
+}
+.kp2-dial i{position:absolute;inset:36px;transform:rotate(var(--knob-angle,0deg));transition:transform .13s}
+.kp2-dial i:before{content:'';position:absolute;top:1px;left:calc(50% - 2.5px);width:5px;height:18px;border-radius:1px;background:#d1d3c6}
+.kp2-clock,.kp2-attitude{
+ display:flex;flex-direction:column;justify-content:center;align-items:center;background:#03080b;
+ border-radius:9px;overflow:hidden;filter:brightness(var(--cockpit-brightness,1));isolation:isolate
+}
+.kp2-clock{color:#92edc3;gap:8px;font-size:27px;letter-spacing:.5px;text-shadow:0 0 4px #49d1a5}
+.kp2-clock small{font-size:20px;color:#80a9ab;letter-spacing:2px;text-shadow:none}
+.kp2-clock[data-stale=true]{color:#ffb641}
+.kp2-attitude{border-radius:13px;background:#080d12}
+.kp2-horizon{
+ position:absolute;width:800px;height:800px;flex:none;transform-origin:50% 50%;
+ background:linear-gradient(#06558e 26%,#2386be 46%,#65b2dd 49.65%,#f5faff 49.7% 50.3%,#9b5c25 50.35%,#73441e 58%,#533420 72%)
+}
+.kp2-horizon i{position:absolute;left:50%;width:50px;transform:translate(-50%,-50%);
+ font:normal 17px/1 Consolas,monospace;text-indent:59px;color:white}
+.kp2-horizon i:before{content:'';position:absolute;inset:calc(50% - 1px) 0 auto;height:2px;background:#f4fafc}
+.kp2-attitude small{position:absolute;bottom:6px;font-size:18px;letter-spacing:3px;color:#fff}
+.kp2-reticle{width:192px;height:20px;background:#ffcf38;position:absolute;
+ clip-path:polygon(0 30%,35% 30%,35% 74%,48% 30%,52% 30%,65% 74%,65% 30%,100% 30%,100% 60%,69% 60%,69% 100%,50% 61%,31% 100%,31% 60%,0 60%)}
+.kp2-att-invalid{position:absolute;color:#f4ac49;background:#0b1016;padding:8px 12px;font-size:34px;letter-spacing:3px}
+@media(prefers-reduced-motion:reduce){.kp2-dial i{transition:none}}
+
+
+/* Right MFD. Keep the flight palette and scale of the adjacent PFD. */
+.cockpit-system .cockpit-camera-canvas[hidden],
+.cockpit-system .kp2-systems[hidden]{display:none}
+.cockpit-system .cockpit-camera-age[data-missing=true]{color:var(--caution)}
+.cockpit-system .kp2-systems{
+ position:absolute;inset:0;display:grid;grid-template-rows:1fr 42px;
+ background:var(--adt-flight-ground);font-variant-numeric:tabular-nums;
+}
+.kp2-systems svg{display:block;width:100%;height:100%;min-height:0;overflow:hidden}
+.kp2-systems text{
+ fill:var(--ink);text-anchor:middle;
+ font-family:Bahnschrift,'DIN Alternate','Segoe UI',Arial,sans-serif;
+ font-weight:600;letter-spacing:.25px;
+}
+.kp2-systems .sys-number{font-size:32px;letter-spacing:.25px}
+.kp2-systems .sys-charge{font-size:68px;font-weight:600}
+.kp2-systems .sys-reading{font-size:21px}
+.kp2-systems .sys-summary{font-size:19px;white-space:pre;letter-spacing:.2px}
+.kp2-systems .sys-angle{font-size:18px}
+.kp2-systems .sys-note{font-size:15px;fill:var(--dim);letter-spacing:1px}
+.kp2-systems .sys-tag{font-size:16px;letter-spacing:1.6px;fill:var(--cyan)}
+.kp2-systems .sys-track,.kp2-systems .sys-fill{fill:none;stroke:var(--rule);stroke-width:6}
+.kp2-systems .sys-fill{stroke:var(--cyan)}
+.kp2-systems .sys-body,.kp2-systems .sys-shape{fill:var(--rule);stroke:var(--dim);stroke-width:1.5}
+.kp2-systems .sys-window{fill:var(--adt-flight-ground)}
+.kp2-systems .sys-hub{fill:var(--ink)}
+.kp2-systems .sys-ticks,.kp2-systems .sys-frame{fill:none;stroke:var(--dim);stroke-width:1.6}
+.kp2-systems .sys-disc{fill:var(--cyan);fill-opacity:.025;stroke:var(--dim);stroke-width:1.5;stroke-dasharray:5 4}
+.kp2-systems .sys-disc[data-running=true]{fill-opacity:.09;stroke:var(--cyan);stroke-width:2.8;stroke-dasharray:none}
+.kp2-systems .sys-rotor{fill:none;stroke:var(--cyan);stroke-width:5}
+.kp2-systems .sys-target{fill:var(--plan)}
+.kp2-systems .sys-rule{fill:none;stroke:var(--rule);stroke-width:1.7}
+.kp2-systems .sys-cells{fill:var(--rule)}
+.kp2-systems [data-valid=false] .sys-number,
+.kp2-systems [data-valid=false] .sys-reading{fill:var(--dim)}
+.kp2-systems [data-filled=true]{fill:var(--ok)}
+.kp2-systems [data-level=low] :is([data-filled=true],.sys-charge){fill:var(--caution)}
+.kp2-systems [data-level=critical] :is([data-filled=true],.sys-charge){fill:var(--warn)}
+.kp2-system-select{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:0 5px 5px}
+.cockpit-system .kp2-system-select button{
+ font:600 16px Bahnschrift,'Segoe UI',Arial,sans-serif;letter-spacing:1px;box-shadow:none;
+ color:var(--dim);background:var(--adt-flight-surface-strong);border:1px solid var(--adt-flight-border-strong);border-radius:3px;
+}
+.cockpit-system .kp2-system-select button[aria-pressed=true]{
+ color:var(--ink);background:var(--adt-flight-accent-soft);border-color:var(--cyan);box-shadow:inset 0 -2px var(--cyan)
+}
+.cockpit-system .kp2-system-select button:is(:hover,:focus-visible){color:var(--ink);outline:2px solid var(--cyan);outline-offset:-2px}

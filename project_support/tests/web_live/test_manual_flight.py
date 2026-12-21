@@ -1,3 +1,6 @@
+import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 import math
 import time
 import unittest

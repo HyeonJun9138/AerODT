@@ -36,6 +36,10 @@ class SampleRing {
       this.controlAngles??=new Array(this.capacity);
       this.controlAngles[this.head]=validSurfaceAngles(entity?.control_surface_deg)?entity.control_surface_deg.slice():null;
     }
+    if (entity?.actuator_observation || this.actuators) {
+      this.actuators ??= new Array(this.capacity);
+      this.actuators[this.head] = entity?.actuator_observation ?? null;
+    }
     if(reset)this.renderT=t;
   }
   // Newest offset i such that time(i+1) <= t <= time(i); -1 clamps to newest, count-1 to oldest.
@@ -47,25 +51,39 @@ class SampleRing {
   }
   positionAt(t,result) {
     const at=this.locate(t);if(!at)return null;
-    const a=this.slot(at.i)*STRIDE,b=this.slot(Math.max(0,at.i-1))*STRIDE,f=at.f;
-    for(let k=1;k<=3;k++){
-      const start=this.data[a+k],delta=this.data[b+k]-start;
-      result[k-1]=start+delta*f;
-      if(!this.velocities || !(f>0 && f<1))continue;
-      const dt=this.data[b]-this.data[a];
-      const va=this.velocities[this.slot(at.i)*3+k-1],vb=this.velocities[this.slot(Math.max(0,at.i-1))*3+k-1];
-      if(!Number.isFinite(va) || !Number.isFinite(vb) || Math.abs(delta)<1e-9)continue;
-      // Bounded Hermite reconstruction BETWEEN two actual native states.
-      // Limit slopes so bad telemetry cannot overshoot either endpoint.
-      let ma=Math.max(0,va*dt/delta),mb=Math.max(0,vb*dt/delta);
-      const length=Math.hypot(ma,mb);if(length>3){ma*=3/length;mb*=3/length;}
-      result[k-1]=start+delta*((-2*f+3)*f*f+(f*f*f-2*f*f+f)*ma+(f*f*f-f*f)*mb);
-    }
+    const sa=this.slot(at.i),sb=this.slot(Math.max(0,at.i-1)),a=sa*STRIDE,b=sb*STRIDE,f=at.f;
+    for(let k=1;k<=3;k++)result[k-1]=this.data[a+k]+(this.data[b+k]-this.data[a+k])*f;
+    if(!this.velocities || !(f>0 && f<1))return result;
+    // Bounded Hermite reconstruction BETWEEN two actual native states, in the frame of the chord that joins them. Only
+    // the part of each tangent along the chord is held monotone (at most 3 chords for the two together), and the part
+    // across it is limited to 1.5 chords, so bad telemetry cannot fling the path past either state. Clamped per world
+    // axis instead, a turn lost its slope on whichever axis it turned through, and the drawn path bent at every state
+    // (2026-11-23: a taxi turn jumped 0.4-1.3 m/s at each state with the nose 4-7 degrees off the drawn path).
+    const v=this.velocities,dt=this.data[b]-this.data[a];
+    const ax=v[sa*3]*dt,ay=v[sa*3+1]*dt,az=v[sa*3+2]*dt,bx=v[sb*3]*dt,by=v[sb*3+1]*dt,bz=v[sb*3+2]*dt;
+    const cx=this.data[b+1]-this.data[a+1],cy=this.data[b+2]-this.data[a+2],cz=this.data[b+3]-this.data[a+3],chord2=cx*cx+cy*cy+cz*cz;
+    // A missing or corrupt velocity (NaN or infinite in any component) or no motion between the states: linear.
+    if(!(chord2>1e-12) || !Number.isFinite(ax+ay+az+bx+by+bz))return result;
+    const alongA=(ax*cx+ay*cy+az*cz)/chord2,alongB=(bx*cx+by*cy+bz*cz)/chord2;
+    let ma=Math.max(0,alongA),mb=Math.max(0,alongB);
+    const length=Math.hypot(ma,mb);if(length>3){ma*=3/length;mb*=3/length;}
+    const pax=ax-alongA*cx,pay=ay-alongA*cy,paz=az-alongA*cz,pbx=bx-alongB*cx,pby=by-alongB*cy,pbz=bz-alongB*cz;
+    const cap=1.5*Math.sqrt(chord2),na=Math.hypot(pax,pay,paz),nb=Math.hypot(pbx,pby,pbz);
+    const h10=(f*f*f-2*f*f+f)*(na>cap?cap/na:1),h11=(f*f*f-f*f)*(nb>cap?cap/nb:1);
+    const along=(-2*f+3)*f*f+(f*f*f-2*f*f+f)*ma+(f*f*f-f*f)*mb;
+    result[0]=this.data[a+1]+along*cx+h10*pax+h11*pbx;
+    result[1]=this.data[a+2]+along*cy+h10*pay+h11*pby;
+    result[2]=this.data[a+3]+along*cz+h10*paz+h11*pbz;
     return result;
   }
   telemetryAt(t,result={}) {
     const at=this.locate(t);if(!at)return result;
     const a=this.slot(at.i)*STRIDE,b=this.slot(Math.max(0,at.i-1))*STRIDE;
+    if (this.actuators || 'actuator_observation' in result) {
+      result.actuator_observation=this.actuators?.[this.slot(at.i)];
+      result.next_actuator_observation=this.actuators?.[this.slot(Math.max(0,at.i-1))];
+      result.actuator_fraction=at.f;
+    }
     for(const [i,key] of ['pitch_deg','roll_deg','tilt_deg','rotor_radps'].entries()){
       const start=this.data[a+5+i],end=this.data[b+5+i];
       const delta=i<2?((end-start+540)%360)-180:end-start;
@@ -103,6 +121,10 @@ class SampleRing {
 // How long a stream may be refused as out of order before it is taken as the
 // twin's new clock. Long enough that ordinary reordering never reaches it.
 const STALL_MS=3000;
+// While frames are being drawn, every read stands for the frame on screen: the time the last frame began with
+// (beginFrame), not the moment the read happens. A read longer than this after the last frame (a hidden tab, a
+// covered map: the render loop is off) runs the display clock itself, so the console clock still goes.
+const FRAME_HOLD_MS=250;
 const headingOf=entity=>['ground_track','attitude'].includes(entity.orientation_source) && Number.isFinite(entity.heading_deg)?entity.heading_deg:NaN;
 
 export class DisplaySamples {
@@ -114,7 +136,7 @@ export class DisplaySamples {
     this.windowTimes=new Float64Array(WINDOW);this.windowLags=new Float64Array(WINDOW);this.windowCount=0;this.windowHead=0;
     this.lagMs=0;this.bufferMs=minBufferMs;this.breaks=0;
     this.clockRate=1;this.lastMovingRate=1;
-    this.clockT=-Infinity;this.clockAt=0;
+    this.clockT=-Infinity;this.clockAt=0;this.frameAt=-Infinity;
     // When the first of a run of refusals arrived, so a stream that is refused
     // for longer than a few seconds can be taken at its word instead.
     this.refusedAt=null;
@@ -183,6 +205,12 @@ export class DisplaySamples {
         if(!fresh && !restart && observed.time===sample.time(0) && sample.utcTimes){
           const delta=observed.observation_time-sample.utcTimes[sample.head];
           if(Number.isFinite(delta) && delta)for(let i=0;i<sample.count;i++)sample.utcTimes[sample.slot(i)]+=delta;
+          // Motors may report between navigation fixes. Keep the new reading
+          // on the current fix without advancing the position or display clock.
+          if(entity.actuator_observation){
+            sample.actuators ??= new Array(sample.capacity);
+            sample.actuators[sample.head]=entity.actuator_observation;
+          }
         }
         sample.entity=entity;sample.seen=generation;sample.clock=null;continue;
       }
@@ -244,10 +272,33 @@ export class DisplaySamples {
     // cursor from received states, without changing the simulation clock or
     // extrapolating positions. A shared cursor keeps camera/model/time aligned.
     if(!this.playback || reset)this.playback={times:new Float64Array(PLAYBACK_WINDOW),arrivals:new Float64Array(PLAYBACK_WINDOW),
-      count:0,head:0,time:t,at:now,rate:this.clockRate,delayS:.14*this.clockRate};
+      count:0,head:0,time:t,at:now,rate:this.clockRate,delayS:.14*this.clockRate,pause:0,ease:1};
     const p=this.playback;
-    if(rateChanged){p.count=0;p.rate=this.clockRate;p.delayS=.14*this.clockRate;}
-    const since=Math.max(0,(now-(p.received??now))/1000);
+    // At 1x the 10 Hz heartbeat often carries the same 200 ms fleet step
+    // twice. Measure the spacing of distinct fixes. replace() still accepts
+    // corrections at this time, including when another pilot moves a control.
+    if(!rateChanged && this.clockRate>0 && t===p.latest)return;
+    if(rateChanged){
+      p.count=0;
+      // A new speed while playing is not a new stream. What could arrive at the old speed is known: a slower speed,
+      // or any speed after one that was not arriving in full, starts at no more than that, keeping the reserve in
+      // wall time and the holds remembered. Started from the requested speed with the smallest reserve, the display
+      // ran on past what was arriving and took seconds to settle (8x to 4x on a congested day, simulated: 2.3 s
+      // against 0.1 s). A faster speed after one that arrived in full may arrive in full or not, so it starts from
+      // the requested speed and takes what it measures, as a pause, a resume and a new stream do.
+      if(this.clockRate>0 && p.rate>0 && p.requested>0 && (this.clockRate<=p.requested || p.delivered<.9*p.requested)){
+        p.rate=Math.min(this.clockRate,p.delivered);p.delayS*=this.clockRate/p.requested;p.seeded=true;
+      }else{p.rate=this.clockRate;p.delayS=.14*this.clockRate;p.pause=0;p.seeded=false;}
+    }
+    // A paused view can publish just a keepalive. The interval before a
+    // change of speed says nothing about delivery at the new speed.
+    const since=rateChanged?0:Math.max(0,(now-(p.received??now))/1000);
+    // The longest silence lately (wall seconds). A viewer on another computer gets most packets on time and now and
+    // then one held up for half a second; the 90th percentile below never sees those, so the cursor ran dry on each
+    // and the display stopped dead, then hurried (2026-11-24: a followed aircraft drove the whole ground in jerks).
+    // Remembered for about a minute, so the reserve covers the next one too. Only what is beyond the usual
+    // spacing counts (below), so a steady stream keeps its short delay.
+    const pauseDecay=Math.exp(-since/60);
     p.times[p.head]=t;p.arrivals[p.head]=now;
     p.head=(p.head+1)%PLAYBACK_WINDOW;p.count=Math.min(PLAYBACK_WINDOW,p.count+1);
     p.latest=t;p.received=now;
@@ -259,7 +310,8 @@ export class DisplaySamples {
     // packet, slowing even constant-speed taxiing by ~36% under 80 ms jitter.
     // Estimate sustained throughput, then low-pass it in wall time. Start-up
     // can adopt a slow producer quickly; steady transport must not pump speed.
-    p.rate=p.count<=3?measured:p.rate+(1-Math.exp(-since/1.5))*(measured-p.rate);
+    p.rate=p.count<=3 && !p.seeded?measured:p.rate+(1-Math.exp(-since/1.5))*(measured-p.rate);
+    p.requested=this.clockRate;p.delivered=p.rate;
     const gaps=[],lags=[];
     for(let i=0;i<p.count;i++){
       const j=(first+i)%PLAYBACK_WINDOW;
@@ -268,28 +320,53 @@ export class DisplaySamples {
     }
     gaps.sort((a,b)=>a-b);lags.sort((a,b)=>a-b);
     const quantile=(values,f)=>values[Math.floor((values.length-1)*f)]??0;
+    const late=Math.max(0,since-quantile(gaps,.5)-.1);
+    p.pause=Math.max(late,(p.pause ?? 0)*pauseDecay);
     const reserve=Math.min(this.maxBufferMs/1000,Math.max(.14,
-      quantile(gaps,.9)+quantile(lags,.9)-quantile(lags,.1)+.04))*p.rate;
+      quantile(gaps,.9)+quantile(lags,.9)-quantile(lags,.1)+.04,p.pause>0?quantile(gaps,.9)+Math.min(1,p.pause)+.25:0))*p.rate;
     const tau=reserve>p.delayS ? .5 : 3;
     p.delayS+=(1-Math.exp(-since/tau))*(reserve-p.delayS);
   }
   playbackTime(now) {
     const p=this.playback;
-    if(this.clockRate===0){p.time=this.stateTime;p.at=now;return p.time;}
+    if(now<p.at)return p.time; // an earlier time is not a step back
+    if(this.clockRate===0){
+      // Paused: what is still buffered plays out, no faster than it was arriving and slowing into the paused state,
+      // instead of the cursor jumping there and every aircraft hurrying after it at twice the playing speed.
+      const left=Math.max(0,this.stateTime-p.time),speed=Math.min(p.delivered>0?p.delivered:Infinity,left/.12);
+      p.time=left<1e-6?this.stateTime:Math.min(this.stateTime,p.time+speed*(now-p.at)/1000);p.at=now;return p.time;
+    }
     const dt=Math.max(0,now-p.at)/1000;
     // Correct buffer occupancy gradually instead of re-anchoring the clock
     // every packet (which repeatedly held then raced to the newest sample).
     const target=p.latest+(now-p.received)/1000*p.rate-p.delayS;
     const error=target-(p.time+dt*p.rate);
     const correction=Math.max(-p.rate*.08,Math.min(p.rate*.08,error*.5));
-    p.time=Math.max(p.time,Math.min(p.latest,p.time+dt*(p.rate+correction)));
+    // Near the newest state, ease off instead of running into it: what is left decides the pace, so a late packet
+    // slows the display gently and its arrival lets it go again, rather than a dead stop and a lurch. Never past it.
+    const ahead=p.latest-p.time,edge=Math.max(1e-6,Math.min(.45*p.delayS,.12*p.rate));
+    const want=ahead>=edge?1:Math.max(0,ahead/edge);
+    p.ease=(p.ease ?? 1)+(1-Math.exp(-dt/.12))*(want-(p.ease ?? 1));
+    p.time=Math.max(p.time,Math.min(p.latest,p.time+dt*(p.rate+correction)*Math.min(want,p.ease)));
     p.at=now;return p.time;
   }
+  // The one step of the shared cursor per drawn frame, at the time that frame shows (globe.js). Until the next one,
+  // every read returns what this frame shows: a console clock read between two frames neither moves the next frame
+  // nor splits its step in two.
+  beginFrame(nowMs){
+    this.frameAt=Math.max(nowMs,this.frameAt);
+    if(this.playback)this.playbackTime(this.frameAt);
+    return this.frameAt;
+  }
+  // The time a read at `nowMs` stands for.
+  frameTime(nowMs){return nowMs-this.frameAt<FRAME_HOLD_MS?this.frameAt:nowMs;}
   displayTime(nowMs){
+    nowMs=this.frameTime(nowMs);
     if(this.playback)return this.playbackTime(nowMs);
     return this.clockRate===0?this.stateTime:(nowMs-this.lagMs-this.bufferMs)/1000*this.clockRate;
   }
   clockTime(nowMs) {
+    nowMs=this.frameTime(nowMs);
     let t=Math.min(this.stateTime,this.displayTime(nowMs));
     if(Number.isFinite(this.clockT)){
       const rate=nowMs<this.transitionUntil?this.transitionRate:(this.clockRate || this.lastMovingRate);
@@ -309,6 +386,7 @@ export class DisplaySamples {
     observation_time:this.observationTime(id)}:null;}
   position(id,nowMs,result=[0,0,0]) {
     const sample=this.entries.get(id);if(!sample || !sample.count)return null;
+    nowMs=this.frameTime(nowMs);
     if(sample.physical){
       const t=sample.physical.advance(nowMs,sample.time(0),sample.time(sample.count-1));
       sample.renderT=t;sample.renderedAt=nowMs;return sample.positionAt(t,result);
@@ -341,13 +419,13 @@ export class DisplaySamples {
 // worth a model, near enough that which way it is pointing matters - is drawn
 // as a billboard rather than thrown away to a three-pixel dot.
 export const BILLBOARD_PIXELS = 2.5;
-export function chooseLod({distance, previous = 'point', visible = true, selected = false, sizeM = 0, viewportHeight = 0, fov = Math.PI/3, symbol = false}) {
+export function chooseLod({distance, previous = 'point', visible = true, selected = false, sizeM = 0, viewportHeight = 0, fov = Math.PI/3, symbol = false, modelEnterPixels = 16, modelHoldPixels = 12}) {
   if (!visible) return 'hidden';
   const threshold = selected ? 150000 : previous === 'model' ? 50000 : 35000;
   const pixels=sizeM*viewportHeight/(2*Math.max(1,distance)*Math.tan(fov/2));
   // Known-sized models must be big enough on screen, not merely <35 km away.
   const measured=sizeM>0 && viewportHeight>0;
-  if((selected && distance<threshold) || (measured ? pixels>(previous==='model'?4:6) : distance<threshold))return 'model';
+  if((selected && distance<threshold) || (measured ? pixels>(previous==='model'?modelHoldPixels:modelEnterPixels) : distance<threshold))return 'model';
   // Only something whose size is known gets a glyph. Without a size there is no
   // apparent size to judge, and promoting everything nearby would put a glyph on
   // each of a thousand satellites - which is the smear the point tier exists to
@@ -371,5 +449,5 @@ export function displayHeading(entity, headingDeg = entity.heading_deg) {
   return Number.isFinite(heading) ? (heading - 90) * Math.PI / 180 : 0;
 }
 export function provenanceLabel(entity) {
-  return entity.provenance === 'fixture' ? '시험 입력 (LIVE 아님)' : entity.provenance === 'cached' ? `저장 궤도 기반 계산 · 수집 ${new Date(entity.received_time*1000).toISOString()}` : entity.provenance === 'live' ? '실제 공급자' : '출처 유형 미확인';
+  return entity.provenance === 'fixture' ? '시험 입력 (LIVE 아님)' : entity.provenance === 'cached' ? `저장 궤도 기반 계산, 수집 ${new Date(entity.received_time*1000).toISOString()}` : entity.provenance === 'live' ? '실제 공급자' : '출처 유형 미확인';
 }

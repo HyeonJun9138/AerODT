@@ -6,6 +6,21 @@ const C={Cartesian3:Point,PrimitiveCollection:class{}};
 const scene={primitives:{add:x=>x,remove:()=>{}},camera:{positionWC:new Point()}};
 const walk=elapsed=>({aircraft_id:'A',flight_id:'F1',phase:'boarding',elapsed_s:elapsed,deck_m:0,walk:{count:1,path:[[0,0],[100,0]],distances_m:[0,100],release_s:[0],walk_mps:1,walk_s:100,enter_s:1}});
 
+test('an empty view schedules no bodies and visible model loading spans updates',async()=>{
+ const Matrix4=class {static IDENTITY={clone:()=>new Matrix4()};};
+ const calls=[];
+ const cesium={...C,Matrix4,Axis:{Y:1,Z:2},PrimitiveCollection:class{add(item){return item;}},
+   Model:{fromGltfAsync:async options=>{calls.push(options);return {};}}};
+ const asset={uri:'/person.glb'};
+ const layer=new ScenarioPassengerLayer(cesium,scene,{assets:()=>asset,budget:12,now:()=>0});
+ layer.shown=true;layer.fetchedAt=0;layer.stations={};layer.people=()=>[];
+ layer.update();assert.equal(calls.length,0);
+ await layer.fill(asset);assert.equal(calls.length,2);assert.deepEqual(layer.slots.map(s=>s.role),['passenger','crew']);
+ await layer.fill(asset);assert.equal(calls.length,4);assert.ok(layer.slots.some(slot=>slot.role==='child'));
+ for(let i=0;i<8;i++)await layer.fill(asset);
+ assert.equal(calls.length,12);assert.equal(new Set(layer.slots.map(s=>s.index)).size,12);
+});
+
 test('charger crew uses display time and passenger endpoint follows door sill',async()=>{
  const w=walk(50);w.walk.path_height_offsets_m=[0,2];
  const l=new ScenarioPassengerLayer(C,scene,{load:async()=>({state_time:100,time_s:10,aircraft:[w],cabins:[{aircraft_id:'A',on_board:2}],crew:[{role:'charger',action:'walk',path:[[0,0],[20,0]],elapsed_s:5,walk_s:20,deck_m:0}]}),displayAnchor:()=>({time:100,epoch:1})});

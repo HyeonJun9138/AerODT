@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "models": {
+    "quad_tilt1600": {
+      "package": "tiltrotor_uam/conventional1600/0.1.0",
+      "label": "쿼드 틸트, 1,600 kg",
+      "native_variant": "conventional1600"
+    },
+    "front_tilt1600": {
+      "package": "front_tiltrotor_uam/0.2.0",
+      "label": "전방 2로터 틸트, 1,600 kg",
+      "native_variant": "front_tiltrotor_operational"
+    },
+    "joby_tilt6": {
+      "package": "joby_tiltrotor_uam/0.1.0",
+      "label": "Joby S4, 6로터 틸트",
+      "native_variant": "joby_tiltrotor"
+    },
+    "kp2a_tilt": {
+      "package": "kp2a_tiltrotor_uam/0.1.0",
+      "label": "KP-2A, VDT 값 2,192.76 kg",
+      "native_variant": "kp2a_tiltrotor"
+    },
+    "amvlab_tilt8": {
+      "package": "amvlab_tiltrotor_uam/0.1.0",
+      "label": "AMVLab 6인승, 8로터 틸트",
+      "native_variant": "amvlab_tiltrotor"
+    }
+  },
+  "aircraft": {
+    "projectairsim_airtaxi": "quad_tilt1600",
+    "x_57": "front_tilt1600",
+    "joby_s4": "joby_tilt6",
+    "kp2a": "kp2a_tilt",
+    "kp2a_skid": "kp2a_tilt",
+    "amvlab_evtol": "amvlab_tilt8",
+    "nasa_lift_cruise": "front_tilt1600",
+    "nasa_tiltwing": "quad_tilt1600",
+    "nasa_multi_tiltrotor": "joby_tilt6",
+    "nasa_tiltduct_direct": "joby_tilt6",
+    "nasa_tiltduct_cross": "joby_tilt6",
+    "nasa_quadrotor_collflap": "quad_tilt1600",
+    "nasa_quadrotor_rpm": "quad_tilt1600",
+    "nasa_side_by_side": "quad_tilt1600",
+    "nasa_qsmr": "quad_tilt1600"
+  }
+}

@@ -24,8 +24,27 @@
   },
   "aliases": [],
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "8ae96a980eba8857be28784c30cec61e20becf56ab2f3bfa6c2540607c610893",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "gold_foil": 1,
+      "grey_paint": 1,
+      "silver_foil": 2
+    },
+    "texture_coordinates": {
+      "primitives": 0,
+      "before": 0,
+      "after": 0
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "cluster_ii",
@@ -33,8 +52,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 838556,
-    "sha256": "8ae96a980eba8857be28784c30cec61e20becf56ab2f3bfa6c2540607c610893"
+    "bytes": 833864,
+    "sha256": "884a558e94a9b79e0e4d96a45ae3f74f20e37674355e6b106552a8c11bd1056f"
   },
   "geometry": {
     "meshes": 5,
@@ -46,7 +65,7 @@
     ],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 9042
+    "rendered_triangles": 8898
   },
   "validation": {
     "container": "passed",
@@ -55,12 +74,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 2,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "8ae96a980eba8857be28784c30cec61e20becf56ab2f3bfa6c2540607c610893"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "884a558e94a9b79e0e4d96a45ae3f74f20e37674355e6b106552a8c11bd1056f"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 2457,
-    "sha256": "142c748abb1cd04767c3b71d01455c526d25aae4d242855404aaf660c2182d9d"
+    "bytes": 15148,
+    "sha256": "e34f8eb64e6e323678ec513f2705210cd411a3d6516b12b3845985b68e8cfef6"
   }
 }

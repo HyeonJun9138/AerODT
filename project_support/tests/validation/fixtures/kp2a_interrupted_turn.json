@@ -1,0 +1,167 @@
+{
+  "description": "UAM0006/FPL000041 VP024 F1 to VP034 F3; fixed original ordered route and observed PSU bay. Hold replay timing is reconstructed, not an exact replay of all 80 aircraft.",
+  "waypoints": [
+    [
+      0.0,
+      0.0,
+      -50.0,
+      2.54,
+      0.0,
+      3.0
+    ],
+    [
+      11.477091999656466,
+      1554.86550059805,
+      -294.8,
+      47.33,
+      1.0,
+      150.0
+    ],
+    [
+      -194.11438168677307,
+      1785.8574555191128,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -289.79851390111804,
+      1968.6197730422857,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      527.7165361276809,
+      3088.054856646416,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      792.8354781993446,
+      4676.874339473788,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      1371.8859397129247,
+      5752.711719003233,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      1942.595239785078,
+      8603.494916143878,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      4198.374026732467,
+      11123.265900082342,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      6776.232334379422,
+      11283.541481845199,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      7080.308223999527,
+      11227.30215850329,
+      -294.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      8273.131352613495,
+      10981.296193330643,
+      -20.0,
+      47.33,
+      0.0,
+      150.0
+    ],
+    [
+      8145.85213200003,
+      11108.691843382654,
+      -10.0,
+      47.33,
+      0.0,
+      150.0
+    ],
+    [
+      8145.85213200003,
+      11108.691843382654,
+      20.0,
+      1.52,
+      0.0,
+      8.0
+    ]
+  ],
+  "heading_deg": 180.0,
+  "landing_yaw_deg": 0.0,
+  "policy": {
+    "arrival_request_lead_s": 180.0,
+    "pilot_self_hold": true,
+    "traffic_avoidance": true,
+    "traffic_lookahead_s": 35.0,
+    "traffic_horizontal_m": 120.0,
+    "traffic_vertical_m": 45.0,
+    "traffic_right_m": 35.0,
+    "traffic_clear_s": 8.0,
+    "max_speed_mps": 60.0,
+    "precision_capture_m": 8.0,
+    "turn_capture_m": 150.0,
+    "approach_brake_mps2": 0.7,
+    "approach_gain": 0.35,
+    "reverse_speed_mps": 8.0,
+    "reverse_transition_s": 20.0,
+    "reverse_margin_m": 100.0,
+    "reverse_brake_span": true,
+    "climb_rate_mps": 8.0,
+    "wing_altitude_gain": 0.7,
+    "descent_rate_mps": 2.54,
+    "approach_horizontal_speed_mps": 10.0,
+    "landing_rate_mps": 1.2,
+    "hover_capture_m": 0.6,
+    "hover_settle_s": 1.0,
+    "descent_settle_s": 1.0,
+    "hold_speed_mps": 8.0,
+    "wing_stall_mps": 23.0,
+    "wing_recover_mps": 26.0
+  },
+  "origin": [
+    35.5631367,
+    129.30946,
+    30.0
+  ],
+  "timeout_s": 3352.831832405214,
+  "from_port": "VP024 F1",
+  "to_port": "VP034 F3",
+  "hold_target_ned": [
+    8273.131352613495,
+    10981.296193330643,
+    -20.0
+  ],
+  "source_run": "20261007T113606Z-04fdee29",
+  "hold_start_s": 397.5,
+  "hold_blocked_s": 422.7000000000007,
+  "hold_move_again_s": 464.2999999999993,
+  "hold_release_s": 472.5
+}

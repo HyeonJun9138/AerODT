@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {StagedPrimitive} from '../../../../digital_twin/visualization/web/staged_primitive.js';
-import {configureTerrainStreaming} from '../../../../digital_twin/visualization/web/terrain_layer.js';
+import {configureTerrainStreaming, warmTerrainQueue} from '../../../../digital_twin/visualization/web/terrain_layer.js';
 const child=()=>({ready:false,updates:0,draws:0,destroyed:0,update(){this.updates++;if(this.show)this.draws++;this.ready=true;},destroy(){this.destroyed++;}});
 const frame=n=>({frameNumber:n,passes:{render:true}});
 test('dense cell uploads one child per render frame, including while hidden',()=>{
@@ -37,4 +37,18 @@ test('map loading slice shrinks without changing imagery quality or assuming pri
  assert.equal(g.maximumScreenSpaceError,2);assert.equal(g.preloadSiblings,false);
  const missing={};configureTerrainStreaming(missing);assert.equal(missing._surface,undefined);
  const smaller={_surface:{_loadQueueTimeSlice:.5}};configureTerrainStreaming(smaller);assert.equal(smaller._surface._loadQueueTimeSlice,.5);
+});
+test('loading a covered field borrows time only from the normal terrain queue and restores its own change',()=>{
+ const surface={_loadQueueTimeSlice:1},g={_surface:surface};
+ const restore=warmTerrainQueue(g);
+ assert.equal(surface._loadQueueTimeSlice,3);
+ assert.equal(warmTerrainQueue(g),undefined);
+ restore();
+ assert.equal(surface._loadQueueTimeSlice,1);
+ const release=warmTerrainQueue(g);
+ surface._loadQueueTimeSlice=.5;
+ release();
+ assert.equal(surface._loadQueueTimeSlice,.5);
+ assert.equal(warmTerrainQueue(g),undefined);
+ assert.equal(warmTerrainQueue({}),undefined);
 });

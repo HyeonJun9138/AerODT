@@ -23,7 +23,7 @@ def validate_link(value, *, check_key=False):
             raise ValueError(name+' 포트 범위를 확인해 주세요.')
         result[name]=number
     if result['forward_port'] in (result['ssh_port'],result['web_port']):
-        raise ValueError('터널 센서 포트는 SSH·Twin 웹 포트와 달라야 합니다.')
+        raise ValueError('터널 센서 포트는 SSH, Twin 웹 포트와 달라야 합니다.')
     key=str(value.get('identity_file','')).strip()
     if not key or len(key)>1000 or any(ord(c)<32 for c in key):raise ValueError('이 PC의 SSH 개인 키 파일 경로를 입력해 주세요.')
     if check_key and not Path(key).expanduser().is_file():raise ValueError('이 PC에서 SSH 키 파일을 찾을 수 없습니다.')
@@ -43,9 +43,9 @@ def ssh_arguments(config,local_port,control_port):
 
 def ssh_failure(message):
     if 'Host key verification failed' in message:return 'SSH 서버 지문이 등록되지 않았거나 변경됐습니다. 이 PC에서 해당 서버의 SSH 접속을 먼저 확인해 주세요.'
-    if 'Permission denied' in message:return 'SSH 인증 실패 · 사용자와 개인 키, 서버의 공개 키 등록을 확인해 주세요.'
+    if 'Permission denied' in message:return 'SSH 인증 실패, 사용자와 개인 키, 서버의 공개 키 등록을 확인해 주세요.'
     if 'forwarding failed' in message or 'Address already in use' in message:return '터널 포트가 사용 중입니다. 기존 연결 또는 터널 포트를 확인해 주세요.'
-    return 'SSH 연결 실패 · PC 주소, SSH 포트와 네트워크를 확인해 주세요.'
+    return 'SSH 연결 실패, PC 주소, SSH 포트와 네트워크를 확인해 주세요.'
 
 
 class PhysicalLink:

@@ -10,9 +10,10 @@ import numpy as np
 from split_rotor_nodes import read_glb,write_glb,read_accessor,add_accessor
 
 # x interval, vertical interval, side envelope, in authored flight-scene units.
+# The KP-2A is not here (2026-11-30): this cut hatches into kp2a/flight_model.glb and pointed asset.json's
+# flight_visual at the result. Its doors are part of the flight visual build_kp2a_cockpit.py makes.
 HATCHES={'projectairsim_airtaxi':(-.45,.35,.73,1.94,1.45),
          'joby_s4':(-.20,.34,.38,1.10,.80),
-         'kp2a':(.1,.72,.56,1.46,1.05),
          'amvlab_evtol':(.40,.94,.31,.92,.70),
          'x_57':(1.25,1.95,.81,1.51,.90)}
 

@@ -50,7 +50,7 @@ test('the deck monitor shows who is waiting, who is coming and who is standing',
   assert.equal(waiting.getAttribute('data-hold'), 'true');
   assert.match(waiting.textContent, /UAM0019/);
   assert.match(waiting.textContent, /FPL000051/);
-  assert.match(waiting.textContent, /착륙 4번/);
+  assert.match(waiting.textContent, /접수 4번/);
   assert.match(waiting.textContent, /대기 144초/);
   // The pad's own bookings are shown too.
   assert.match(root.textContent, /FATO 사용 예정/);
@@ -99,7 +99,7 @@ test('a poll that fails leaves the screen as it was rather than blanking it', as
 
 test('the phases read as an operator says them', () => {
   assert.equal(phaseLabel('hold'), 'PSU 대기');
-  assert.equal(phaseLabel('hold_exit'), '역천이 · 대기 이동');
+  assert.equal(phaseLabel('hold_exit'), '역천이, 대기 이동');
   assert.equal(phaseLabel('gate_out'), '지상 이동');
   assert.equal(phaseLabel('mystery'), 'mystery', 'an unknown phase is shown, not hidden');
 });
@@ -129,12 +129,12 @@ test('snapshot-only deck monitor displays ground stop cause and gate reassignmen
  monitor.renderSnapshot(host,{...DECK,standing:[row],holding:[],inbound:[]});
  const shown=host.querySelector('.scenario-deck-row');
  assert.match(shown.textContent,/지상 대기/);assert.match(shown.textContent,/교차 유도로 통과 대기/);
- assert.match(shown.textContent,/UAM0080/);assert.match(shown.textContent,/계획 Gate.*G1/);
- assert.match(shown.textContent,/배정 Gate.*G2/);assert.match(shown.textContent,/G1 실제 점유/);
+ assert.match(shown.textContent,/UAM0080/);assert.match(shown.textContent,/계획 주기장.*G1/);
+ assert.match(shown.textContent,/배정 주기장.*G2/);assert.match(shown.textContent,/G1 실제 점유/);
  assert.doesNotMatch(shown.textContent,/체공|대기 30초/);assert.notEqual(shown.getAttribute('data-hold'),'true');
  assert.equal(monitor.timer,null);monitor.destroy();
  assert.equal(phaseLabel('gate_out',{ground_waiting:false,speed_mps:0}),'지상 이동');
- assert.equal(phaseLabel('gate_out',{ground_waiting:false,instruction:{action:'ground_wait'}}),'지상 이동 · 감속');
+ assert.equal(phaseLabel('gate_out',{ground_waiting:false,instruction:{action:'ground_wait'}}),'지상 이동 감속');
 });
 
 test('the page wires the deck monitor into the stakeholders section, and the styles exist', () => {
@@ -149,6 +149,11 @@ test('the page wires the deck monitor into the stakeholders section, and the sty
   // The banner is gone from the page and from the styles, not merely hidden.
   assert.doesNotMatch(app, /ScenarioModeBanner|scenarioBanner/);
   assert.doesNotMatch(css, /\.scenario-mode/);
+  // Its rule's last line had stayed behind with no selector since the sheet's first commit, and swallowed the deck's
+  // own rule after it, so the deck never had its gap and divider (2026-11-24). Every block has its selector again.
+  const blocks = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(block => block.trim()).filter(Boolean);
+  assert.deepEqual(blocks.filter(block => !block.includes('{')), [], 'no declarations without a selector');
+  assert.match(css, /\}\s*(?:\/\*[\s\S]*?\*\/\s*)*\.scenario-deck\{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:/);
   // What it used to say is still on screen, on the console the day runs from.
   assert.match(css, /\.scenario-console\{/);
   assert.match(readFileSync(new URL('domains/uam/operations/scenario_control.js', web), 'utf8'), /class: 'sc-day'/);

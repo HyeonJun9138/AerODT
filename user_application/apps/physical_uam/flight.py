@@ -8,6 +8,7 @@ import uuid
 from communication.python.native_pilot import tuning_array
 from digital_twin.simulation.physical_sensors import PhysicalSensors
 from digital_twin.simulation.scenario_engine import Phase,Route
+from digital_twin.model_library import flight_schedule, vehicle_flight_models
 from user_application.uam_mission.scenario_pilots import FlightPilot
 from .console import playback_clock
 
@@ -47,7 +48,10 @@ class PhysicalFlight:
         self.close_pilot();self.active=deepcopy(prepared);saved=self.active['saved'];config=self.active['settings']
         self.status.update(status='preparing',flight=saved['flight'],error=None,repeat=config['repeat'],active_settings=config)
         self.status['cycle']+=1
-        self.route=Route('physical',[Phase(**p) for p in saved['phases']],saved['arrival'],saved['departure'])
+        self.visual_asset_id=saved.get('visual_asset_id') or saved['flight'].get('asset_id') or flight_schedule.seat_class(saved['flight'].get('seats',4))['asset_id']
+        selection=vehicle_flight_models.for_plan({'aircraft':{'asset_id':self.visual_asset_id,
+            **({'flight_model':saved['flight_model']} if saved.get('flight_model') else {})}})
+        self.route=Route('physical',[Phase(**p) for p in saved['phases']],saved['arrival'],saved['departure'],selection.id)
         self.pilot=self.factory(self.library,self.route,saved.get('heading_deg'),saved['pilot_policy'],tuning_array(saved['pilot_policy']))
         clock=playback_clock(config,saved['flight'],time.time());self.plan_time=clock['scenario_start'];self.wait_s=clock['wait_s']
         self.state=await self.native(0);advanced=0.
@@ -80,12 +84,12 @@ class PhysicalFlight:
         packet={'schema_version':1,'message_type':'aerodt.uam.sensor_packet','provenance':'physical_emulation',
             'process_id':self.process_id,'source_started_at':self.started,'sequence':self.sequence,'sent_time':utc,
             'aircraft_id':saved['flight']['aircraft_id'],'name':saved['flight']['aircraft_id'],
-            'visual_asset_id':'projectairsim_airtaxi','mission_id':self.status['mission_id'],'mission_started_at':self.sensor_epoch,
+            'visual_asset_id':self.visual_asset_id,'mission_id':self.status['mission_id'],'mission_started_at':self.sensor_epoch,
             'flight_elapsed_s':self.flight_elapsed,'plan_time':self.plan_time,
             'sensors':dict(self.sensors.latest),'samples':self.samples,
             'intent':{'phase':phase,'target_index':self.state['route_target_index'],
                 'waypoints':[asdict(p) for p in self.pilot.prediction_points[self.state['route_target_index']:]] if not self.state['done'] and self.wait_s<=0 else [],
-                'policy':saved['pilot_policy']},'route':{'origin':saved['flight']['origin'],'destination':saved['flight']['destination']},
+                'policy':getattr(self.pilot,'prediction_policy',saved['pilot_policy'])},'route':{'origin':saved['flight']['origin'],'destination':saved['flight']['destination']},
             'surface_reference':{'vertiport_id':saved['flight']['destination'] if arrived else saved['flight']['origin'],
                 'altitude_m':self.route.phases[self.route.landing_index].points[-1][2] if arrived else self.pilot.origin[2]}}
         if self.sensors.random.random()>=.005:self.pending.append((now+max(.01,self.sensors.random.gauss(.08,.025)),packet))

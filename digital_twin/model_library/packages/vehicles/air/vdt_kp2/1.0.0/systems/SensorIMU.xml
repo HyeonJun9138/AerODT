@@ -1,0 +1,202 @@
+<?xml version='1.0' encoding='utf-8'?>
+<system name="IMU Sensors">
+
+    <channel name="Accelerometers">
+        <accelerometer name="accelerations/accelX_true_fps2">
+            <axis>X</axis>
+            <location unit="M">
+                <x> 0.6300 </x>
+                <y> 0.0000 </y>
+                <z> 0.0000 </z>
+            </location>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <output>accelerations/accelX_true_fps2</output>
+        </accelerometer>
+
+        <accelerometer name="accelerations/accelY_true_fps2">
+            <axis>Y</axis>
+            <location unit="M">
+                <x> 0.6300 </x>
+                <y> 0.0000 </y>
+                <z> 0.0000 </z>
+            </location>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <output>accelerations/accelY_true_fps2</output>
+        </accelerometer>
+
+        <accelerometer name="accelerations/accelZ_true_fps2">
+            <axis>Z</axis>
+            <location unit="M">
+                <x> 0.6300 </x>
+                <y> 0.0000 </y>
+                <z> 0.0000 </z>
+            </location>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <output>accelerations/accelZ_true_fps2</output>
+        </accelerometer>
+    </channel>
+
+    <channel name="Accelerometers">
+        <sensor name="sensor/imu/accelX_fps2">
+            <input>accelerations/accelX_true_fps2</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.25</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/accelX_fps2</output>
+        </sensor>
+
+        <sensor name="sensor/imu/accelY_fps2">
+            <input>accelerations/accelY_true_fps2</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.25</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/accelY_fps2</output>
+        </sensor>
+
+        <sensor name="sensor/imu/accelZ_fps2">
+            <input>accelerations/accelZ_true_fps2</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.25</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/accelZ_fps2</output>
+        </sensor>
+    </channel>
+
+    <channel name="Gyroscopics">
+        <gyro name="sensor/imu/gyroX_rps">
+            <axis>X</axis>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.28</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/gyroX_rps</output>
+        </gyro>
+
+        <gyro name="sensor/imu/gyroY_rps">
+            <axis>Y</axis>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.28</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/gyroY_rps</output>
+        </gyro>
+
+        <gyro name="sensor/imu/gyroZ_rps">
+            <axis>Z</axis>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.08</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/gyroZ_rps</output>
+        </gyro>
+    </channel>
+
+    <channel name="Magnetometers">
+        <magnetometer name="sensor/imu/magX_nT">
+            <axis>X</axis>
+            <location unit="M">
+                <x> 0.6300 </x>
+                <y> 0.0000 </y>
+                <z> 0.0000 </z>
+            </location>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.05</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/magX_nT</output>
+        </magnetometer>
+
+        <magnetometer name="sensor/imu/magY_nT">
+            <axis>Y</axis>
+            <location unit="M">
+                <x> 0.6300 </x>
+                <y> 0.0000 </y>
+                <z> 0.0000 </z>
+            </location>
+
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.05</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/magY_nT</output>
+        </magnetometer>
+
+        <magnetometer name="sensor/imu/magZ_nT">
+            <axis>Z</axis>
+            <location unit="M">
+                <x> 0.6300 </x>
+                <y> 0.0000 </y>
+                <z> 0.0000 </z>
+            </location>
+            <orientation unit="DEG">
+                <roll>0</roll>
+                <pitch>0</pitch>
+                <yaw>0</yaw>
+            </orientation>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.05</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/imu/magZ_nT</output>
+        </magnetometer>
+    </channel>
+
+</system>

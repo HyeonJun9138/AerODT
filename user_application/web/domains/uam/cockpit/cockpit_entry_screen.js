@@ -1,4 +1,5 @@
 import {buildElement} from '../../../dom_builder.js';
+import {assetRotorView, playRotorView} from '../../../shell/branding/rotor_views.js';
 
 // The screen between asking to fly and sitting in the seat.
 //
@@ -18,7 +19,7 @@ import {buildElement} from '../../../dom_builder.js';
 // using, this one has to be opaque and cover everything: hiding the camera being
 // moved is half of what it is for.
 const PHASES = ['배정 기체 수신 대기', '3D 시점 준비 중', '기체 모델 준비 중', '조종석 준비 완료'];
-const NOTE = '준비가 끝나면 바로 조종석에 앉습니다';
+const NOTE = '준비 완료 시 조종석 자동 착석';
 const FADE_MS = 260;
 const FAIL_MS = 2200;
 
@@ -26,6 +27,8 @@ export class CockpitEntryScreen {
   constructor({document = globalThis.document, host = document.body, window: view = null} = {}) {
     const el = (tag, props, ...children) => buildElement(document, tag, props, ...children);
     this.window = view;
+    this.document = document;
+    this.art = el('div', {class: 'cockpit-entry-aircraft', 'aria-hidden': 'true'});
     this.callsign = el('h2', {class: 'cockpit-entry-callsign'});
     this.route = el('p', {class: 'cockpit-entry-route'});
     this.fill = el('i', {class: 'cockpit-entry-fill'});
@@ -34,6 +37,7 @@ export class CockpitEntryScreen {
     this.root = el('section', {id: 'cockpit-entry', hidden: '', 'data-phase': 'preparing',
       'aria-label': '조종석 준비', 'aria-live': 'polite', 'aria-busy': 'false'},
       el('div', {class: 'cockpit-entry-frame'},
+        this.art,
         el('p', {class: 'cockpit-entry-eyebrow', text: 'MANUAL FLIGHT'}),
         this.callsign, this.route,
         el('div', {class: 'cockpit-entry-rule'}, this.fill),
@@ -46,11 +50,16 @@ export class CockpitEntryScreen {
   // The pair and the airframe are the only things worth reading here: they are
   // what the wait is for.
   show(assignment = {}) {
+    this.stopView?.();
+    this.stopView = playRotorView(this.document, assetRotorView(assignment.asset_id), image => {
+      if (image) this.art.replaceChildren(image);
+      else this.art.replaceChildren();
+    });
     const flight = assignment.flight ?? {};
     const pair = [flight.origin, flight.destination].filter(Boolean);
     this.callsign.textContent = assignment.aircraft_id ?? '';
     this.route.textContent = [pair.length === 2 ? `${pair[0]} → ${pair[1]}` : '', assignment.label ?? '']
-      .filter(Boolean).join(' · ');
+      .filter(Boolean).join(', ');
     this.fraction = 0;
     this.fill.style.width = '0%';
     this.step.textContent = PHASES[0];
@@ -82,10 +91,11 @@ export class CockpitEntryScreen {
   fail(message) {
     if (this.root.hidden) return;
     this.clearFade();
+    this.stopView?.();
     this.root.setAttribute('data-phase', 'error');
     this.root.setAttribute('aria-busy', 'false');
-    this.step.textContent = message || '조종석 준비에 실패했습니다';
-    this.note.textContent = '수동 비행을 다시 시작해 주세요';
+    this.step.textContent = message || '조종석 준비 실패';
+    this.note.textContent = '수동 비행 다시 시작 필요';
     const later = this.timer();
     if (!later) {this.root.hidden = true; return;}
     this.fadeTimer = later(() => {this.fadeTimer = null; this.hide();}, FAIL_MS);
@@ -102,6 +112,7 @@ export class CockpitEntryScreen {
     this.root.setAttribute('aria-busy', 'false');
     const finish = () => {
       this.fadeTimer = null;
+      this.stopView?.();
       this.root.hidden = true;
       this.root.setAttribute('data-phase', 'preparing');
     };
@@ -130,6 +141,7 @@ export class CockpitEntryScreen {
   }
 
   destroy() {
+    this.stopView?.();
     this.clearFade();
     this.root.remove();
   }

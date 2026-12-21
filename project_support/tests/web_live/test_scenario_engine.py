@@ -13,8 +13,8 @@ from digital_twin.model_library.route_network import network as build_network
 from digital_twin.model_library.vertiport_layout import generate_layout, validate_definition
 from digital_twin.simulation import psu_sequencing
 from digital_twin.simulation.scenario_engine import (HOLD, HOLD_MIN_RADIUS_M, HOLD_PHASES,
-                                                     HOLD_RADIUS_M, PHASE_PARKED, ScenarioEngine,
-                                                     _bearing)
+                                                     HOLD_RADIUS_M, PHASE_PARKED, STEP_SECONDS,
+                                                     ScenarioEngine, _bearing)
 
 
 def vertiport(identifier, name, latitude, longitude, **changes):
@@ -65,6 +65,25 @@ def run_to(engine, until, step=2.0):
 
 def state_of(engine, aircraft_id):
     return next(item for item in engine.states() if item["aircraft_id"] == aircraft_id)
+
+
+def test_first_departure_preparation_counts_actual_aircraft_without_advancing_the_day():
+    class Estimates:
+        def estimate_to_entry(self, *args):
+            raise AssertionError("Expected batch preparation")
+
+        def estimate_many(self, requests, *, on_progress):
+            on_progress(len(requests), len(requests))
+
+    seen = []
+    engine = engine_of(row("F1", "A1", "VP1", "VP2", "06:30:00", stand="G1"),
+                       row("F2", "A2", "VP1", "VP2", "06:40:00", stand="G2"))
+    before = engine.time_s
+    engine.pilots = Estimates()
+    engine._warm_entry_estimates(lambda *progress: seen.append(progress))
+    assert ("initialize", 1, 2) in seen and ("initialize", 2, 2) in seen
+    assert seen[-1][0] == "forecast"
+    assert engine.time_s == before
 
 
 def test_the_day_opens_with_every_aircraft_on_the_stand_it_starts_from():
@@ -216,7 +235,7 @@ def test_a_bigger_cabin_is_a_different_airframe_on_the_same_line():
     corridor. What a bigger one costs the day is on the ground: it is a
     different airframe on the map and it takes longer to turn round."""
     engine = engine_of(row("F1", "A1", "VP1", "VP2", "06:31:00", seats=2),
-                       row("F2", "A2", "VP1", "VP2", "06:31:00", seats=8, stand="G2", arrival_stand="G3"))
+                       row("F2", "A2", "VP1", "VP2", "06:31:00", seats=6, stand="G2", arrival_stand="G3"))
     small = engine.route(engine.flights["F1"])
     large = engine.route(engine.flights["F2"])
     cruise = lambda route: next(phase for phase in route.phases if phase.stage == "cruise")
@@ -225,7 +244,7 @@ def test_a_bigger_cabin_is_a_different_airframe_on_the_same_line():
     # The two are told apart on the map, and in what they cost the deck.
     assert state_of(engine, "A1")["asset_id"] != state_of(engine, "A2")["asset_id"]
     assert (flight_schedule.seat_class(2)["turnaround_seconds"]
-            < flight_schedule.seat_class(8)["turnaround_seconds"])
+            < flight_schedule.seat_class(6)["turnaround_seconds"])
 
 
 def test_the_clock_only_goes_forwards_and_resetting_is_how_it_goes_back():
@@ -239,6 +258,77 @@ def test_the_clock_only_goes_forwards_and_resetting_is_how_it_goes_back():
     assert state_of(engine, "A1")["phase"] == PHASE_PARKED
     assert engine.summary()["flights_completed"] == 0
     assert engine.psu.statistics()["requests"] == 0
+
+
+def test_playback_ticks_match_across_heartbeat_rates_and_speed_multipliers():
+    for interval in (.08, .25, .48, .72, .96, 1.2):
+        engine = engine_of(row("F1", "A1", "VP1", "VP2", "06:31:00"))
+        start = engine.time_s
+        observed = []
+        engine._step = lambda now, dt: observed.append((now, dt))
+        for i in range(1, math.ceil(24 / interval) + 1):
+            target = start + min(24., i * interval)
+            remainder = engine.advance_playback(target)
+            assert 0 <= remainder < STEP_SECONDS
+            assert math.isclose(engine.time_s + remainder, target, rel_tol=0., abs_tol=1e-9)
+        assert observed == [(start + i / 5, STEP_SECONDS) for i in range(1, 121)]
+        assert engine.advance_playback(start - 1) == 0
+        assert engine.time_s == start + 24
+        engine.advance(start + 24.05)
+        assert observed[-1][0] == start + 24.05
+
+
+def test_a_large_playback_slice_keeps_psu_decisions_at_the_base_resolution():
+    engine = engine_of(row("F1", "A1", "VP1", "VP2", "06:31:00"))
+    steps = []
+    engine._step = lambda now, step: steps.append((now, step))
+
+    engine.advance(engine.time_s + 1.2)
+
+    assert len(steps) >= 6
+    assert math.isclose(sum(step for _, step in steps), 1.2, abs_tol=1e-9)
+    assert max(step for _, step in steps) <= STEP_SECONDS + 1e-9
+
+
+def test_afternoon_heartbeat_ends_on_the_requested_instant_without_a_spurious_physics_step():
+    engine = engine_of(row("F1", "A1", "VP1", "VP2", "10:00:01", touchdown="10:15:00"))
+    engine.time_s = 36000.0
+    steps = []
+    original_step = engine._step
+
+    def observing_step(now, dt):
+        steps.append((now, dt))
+        original_step(now, dt)
+
+    engine._step = observing_step
+    target = engine.time_s + 1.0
+    engine.advance(target)
+    assert len(steps) == 5
+    assert steps[-1][0] == engine.time_s == target
+    assert all(math.isclose(dt, STEP_SECONDS, abs_tol=1e-10) for _, dt in steps)
+    assert engine.aircraft["A1"].flight["flight_id"] == "F1"
+    steps.clear()
+    target += .6000001
+    engine.advance(target)
+    assert len(steps) == 4
+    assert steps[-1][0] == engine.time_s == target
+    assert 0 < steps[-1][1] < .000001
+
+
+def test_morning_heartbeat_keeps_all_preexisting_physics_instants_and_durations():
+    engine = engine_of(row("F1", "A1", "VP1", "VP2", "06:31:00"))
+    steps = []
+    engine._step = lambda now, dt: steps.append((now, dt))
+    expected = []
+    now = engine.time_s
+    for span in [1.0] * 600 + [.6000001]:
+        target = now + span
+        while now < target:
+            dt = min(STEP_SECONDS, target - now)
+            now += dt
+            expected.append((now, dt))
+        engine.advance(target)
+    assert steps == expected
 
 
 def test_the_summary_counts_what_the_console_reads_out():

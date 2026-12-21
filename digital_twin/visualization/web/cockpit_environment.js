@@ -1,3 +1,11 @@
+import {CabinLight} from './cabin_light.js';
+import {airframeShadowWeight} from './parallel_shader_compile.js';
+import {handheld,HANDHELD} from './memory_class.js';
+
+// The largest sun shadow map this page asks for, settled once for the visit.
+const LEAN=handheld();
+const SHADOW_LIMIT=LEAN?HANDHELD.shadowMap:2048;
+
 // A display-only, sparse high cloud layer. This is not a weather observation.
 // One screen pass, no ray marching or reflection probes. Shadows are bounded
 // to the first 220 metres and restored when leaving the cockpit.
@@ -46,35 +54,90 @@ void main(){
 const SKY_KEYS=['perFragmentAtmosphere','saturationShift','brightnessShift','atmosphereMieAnisotropy'];
 const SHADOW_KEYS=['enabled','size','maximumDistance','softShadows','darkness'];
 export class CockpitEnvironment {
- constructor(C,scene){this.C=C;this.scene=scene;this.active=false;this.stage=null;}
- update(active,{economy=false}={}){
+ constructor(C,scene){this.C=C;this.scene=scene;this.active=false;this.stage=null;this.cabin=new CabinLight(C);}
+ // Only the followed or selected aircraft needs self-shadowing and a
+ // silhouette on the pad. The wide map keeps its own light budget. Save
+ // one original state across outside/pilot transitions and restore it on exit.
+ updateShadows(active,economy,preset,exterior,focused){
+  const shadow=this.scene.shadowMap;
+  if(!shadow)return;
+  const air=this.scene.aerodtAtmosphere;
+  let strength=0,reach=126;
+  if(!active&&preset!=='fleet'&&air?.active&&exterior?.ready&&exterior.show!==false){
+   const eye=this.scene.camera?.positionWC,m=exterior.modelMatrix;
+   if(eye&&m){
+    const range=Math.hypot(eye.x-m[12],eye.y-m[13],eye.z-m[14]);
+    // At the usual 25 m orbit the aircraft straddles two shadow cascades
+    // with a 126 m reach. Keep the pad past the aircraft in the last one.
+    if(focused)reach=Math.min(reach,Math.max(56,range+26));
+    const direct=air.parameters?.light?.direct??0;
+    const close=Math.min(1,Math.max(0,(108-range)/58));
+    strength=direct*close*close*(3-2*close);
+   }
+  }
+  // A sun shadow map draws every caster in reach a second time each frame. A handheld page, whose frame is
+  // counted in draw commands (performance_profile.js HANDHELD_FRAME), does without it inside and outside.
+  const visible=!LEAN&&strength>(this.shadowMode==='outside' ? .005 : .025);
+  const mode=active&&!economy&&!LEAN?'pilot':visible?'outside':null;
+  if(mode!==this.shadowMode){
+   if(!mode){
+    if(this.savedShadow)Object.assign(shadow,this.savedShadow);
+    if(this.savedNormals){
+     const {bias,smooth}=this.savedNormals;
+     bias.normalShadingSmooth=smooth;
+     this.savedNormals=null;
+    }
+    this.savedShadow=null;
+   }else{
+    this.savedShadow??=Object.fromEntries(SHADOW_KEYS.map(key=>[key,shadow[key]]));
+    const inside=mode==='pilot';
+    // Cesium 1.143 uses clamp(N.L / smoothness, 0, 1), then a
+    // darkness floor. Near sunset or on curved metal the old transition
+    // was just .019 in N.L. Use its existing uniform for solid models.
+    // Leave terrain, depth offsets and disabled shader variants alone.
+    const bias=shadow._primitiveBias;
+    if(bias?.normalShading!==false&&bias?.normalShadingSmooth>0&&
+       Object.getOwnPropertyDescriptor(bias,'normalShadingSmooth')?.writable){
+     this.savedNormals??={bias,smooth:bias.normalShadingSmooth};
+     bias.normalShadingSmooth=Math.max(this.savedNormals.smooth,inside ? .27 : .41);
+    }
+    // Four cascades share one texture twice this size on a side: 2048 asks the graphics card for 64 MB, 1024
+    // (a handheld page, memory_class.js) for 16.
+    Object.assign(shadow,{enabled:true,size:Math.min(inside?1024:2048,SHADOW_LIMIT),maximumDistance:inside?220:reach,softShadows:true});
+   }
+   this.shadowMode=mode;
+  }
+  if(mode==='outside'&&shadow.maximumDistance!==reach)shadow.maximumDistance=reach;
+  // The deck still receives diffuse sky illumination when the sun is hidden.
+  if(mode)shadow.darkness=mode==='pilot' ? .48 : 1-.32*strength*airframeShadowWeight(exterior);
+ }
+ // `model` is the aircraft the pilot is in: it gets its cabin light while the cockpit is open.
+ update(active,{economy=false,preset,model=null,exterior=null,focused=false}={}){
+  this.cabin.update(active&&model?model:null);
   active=Boolean(active&&this.scene.skyAtmosphere);
   // Once a busy cockpit sheds decorative passes, keep them off until exit.
   // Restoring shaders every time FPS recovers causes the next hitch itself.
-  economy=active&&Boolean(economy||(this.active&&this.economy));
-  if(active===this.active&&economy===Boolean(this.economy))return;
-  const wasActive=this.active;this.economy=economy;
+  economy=active&&Boolean(preset==='balanced'||preset==='fleet'||economy||(this.active&&this.economy));
+  // The atmosphere pass (atmosphere_pass.js) already draws the cloud this sky
+  // would get here; two decks one over the other is not a thicker sky.
+  this.updateShadows(active,economy,preset,exterior,focused);
+  const ownSky=Boolean(this.scene.aerodtAtmosphere?.active);
+  if(active===this.active&&economy===Boolean(this.economy)&&ownSky===Boolean(this.ownSky))return;
+  const wasActive=this.active;this.economy=economy;this.ownSky=ownSky;
   const sky=this.scene.skyAtmosphere;this.active=active;
   if(active){
    if(!wasActive)this.saved=Object.fromEntries(SKY_KEYS.map(key=>[key,sky[key]]));
-   sky.perFragmentAtmosphere=economy?this.saved.perFragmentAtmosphere:true;sky.saturationShift=-.16;
-   sky.brightnessShift=-.025;sky.atmosphereMieAnisotropy=.86;
-   const shadow=this.scene.shadowMap;
-   if(shadow){
-    if(!wasActive)this.savedShadow=Object.fromEntries(SHADOW_KEYS.map(key=>[key,shadow[key]]));
-    if(economy)Object.assign(shadow,this.savedShadow);
-    else Object.assign(shadow,{enabled:true,size:1024,maximumDistance:220,softShadows:true,darkness:.48});
-   }
-   if(!economy&&!this.stage&&this.C.PostProcessStage&&this.scene.postProcessStages){
+   // Changing the colour correction alone links a new full-sky shader on the entry frame.
+   if(economy)Object.assign(sky,this.saved);
+   else Object.assign(sky,{perFragmentAtmosphere:true,saturationShift:-.16,brightnessShift:-.025,atmosphereMieAnisotropy:.86});
+   if(!economy&&!ownSky&&!this.stage&&this.C.PostProcessStage&&this.scene.postProcessStages){
     this.stage=this.scene.postProcessStages.add(new this.C.PostProcessStage({
      name:'aerodt_cockpit_high_clouds',fragmentShader:'uniform float inspectionDay;\n'+CLOUD_SHADER,
      uniforms:{inspectionDay:()=>this.scene.globe.enableLighting?0:1}}));
    }
-   if(this.stage)this.stage.enabled=!economy;
+   if(this.stage)this.stage.enabled=!economy&&!ownSky;
   }else{
    if(sky&&this.saved)Object.assign(sky,this.saved);
-   if(this.scene.shadowMap&&this.savedShadow)Object.assign(this.scene.shadowMap,this.savedShadow);
-   this.savedShadow=null;
    if(this.stage)this.stage.enabled=false;this.saved=null;
   }
  }

@@ -1,4 +1,6 @@
 import json
+import os
+import secrets
 import pytest
 from pathlib import Path
 from user_application.apps.web_dashboard import credentials
@@ -18,6 +20,61 @@ def test_local_deployment_credentials_win_over_profile(tmp_path):
     env = {'LOCALAPPDATA': str(tmp_path / 'absent_profile')}
     configure_cesium(environ=env, home=tmp_path / 'home')
     assert env['AERODT_CESIUM_ION_TOKEN'] == 'local-test-token'
+
+
+@pytest.mark.parametrize('provider', credentials.PROVIDERS)
+def test_managed_values_reload_with_explicit_settings_still_first(provider, tmp_path, monkeypatch):
+    loader = getattr(credentials, 'configure_' + provider)
+    key = secrets.token_hex(26)
+    form = dict(current='unused', provider=provider, value=key)
+    if provider == 'opensky':
+        form['clientId'] = 'sample-client'
+    if provider == 'datago':
+        form['value'] += '%2B%2F%3D'
+    credentials.save_provider(provider, form)
+    path = credentials._managed_path(provider)
+    if os.name == 'nt':
+        assert key.encode() not in path.read_bytes()
+    else:
+        assert path.stat().st_mode & 0o077 == 0
+    env = {}
+    loader(environ=env)
+    assert env[list(credentials.PROVIDERS[provider].values())[-1]] == key + ('+/=' if provider == 'datago' else '')
+    if provider == 'opensky':
+        assert env['AERODT_OPENSKY_CLIENT_ID'] == 'sample-client'
+        with pytest.raises(ValueError):
+            credentials.save_provider(provider, dict(form, clientId=''))
+    override = {name: 'external' for name in env}
+    for name in env:
+        monkeypatch.setenv(name, 'external')
+    monkeypatch.setattr(credentials, '_loaded_from_store', set())
+    assert credentials.provider_state(provider)['state'] == 'external'
+    loader(environ=override)
+    assert set(override.values()) == {'external'}
+    explicit = tmp_path / 'explicit.json'
+    explicit.write_text(json.dumps({key: 'explicit' for key in credentials.PROVIDERS[provider]}))
+    explicit_env = {}
+    loader(path=explicit, environ=explicit_env)
+    assert set(explicit_env.values()) == {'explicit'}
+    with pytest.raises(ValueError):
+        credentials.save_provider(provider, dict(form, value='invalid\nkey'))
+    def blocked_write(*args):
+        raise PermissionError()
+    monkeypatch.setattr(credentials, 'save_protected', blocked_write)
+    with pytest.raises(OSError):
+        credentials.save_provider(provider, dict(form, value=secrets.token_hex(16)))
+    recovered = {}
+    loader(environ=recovered)
+    assert recovered == env
+
+
+def test_damaged_key_does_not_reactivate_legacy_key():
+    directory = credentials.LOCAL_CREDENTIAL_DIRECTORY
+    directory.mkdir()
+    (directory / 'cesium.json').write_text(json.dumps(dict(accessToken=secrets.token_hex(18))))
+    credentials._managed_path('cesium').write_bytes(b'not a valid store')
+    with pytest.raises(ValueError, match='Cannot read managed'):
+        configure_cesium(environ={})
 
 
 def test_loads_local_credentials_without_putting_secrets_in_config(tmp_path):

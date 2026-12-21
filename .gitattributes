@@ -15,3 +15,5 @@
 *.glb filter=lfs diff=lfs merge=lfs -text
 *.onnx filter=lfs diff=lfs merge=lfs -text
 *.pt filter=lfs diff=lfs merge=lfs -text
+data/workspace/terrain/*/package/*.bin filter=lfs diff=lfs merge=lfs -text
+data/workspace/terrain_inputs/korea.mbtiles filter=lfs diff=lfs merge=lfs -text

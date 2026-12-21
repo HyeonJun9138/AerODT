@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "asset_id": "nasa_quadrotor_rpm",
-  "title": "NASA Quadrotor 기준기체 (강성·RPM)",
+  "title": "NASA Quadrotor 기준기체 (강성, RPM)",
   "category": "aircraft/civilian",
   "purpose": "visual_only",
   "representation": "specific",
@@ -41,7 +41,7 @@
     "origin": "Visual footprint centre at ground level; not a mass-property or CG definition"
   },
   "geometry": {
-    "meshes": 18,
+    "meshes": 46,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
@@ -64,8 +64,8 @@
   },
   "model": {
     "path": "model.glb",
-    "bytes": 851276,
-    "sha256": "a2a4557afc0e5e432cc3520bdc90299aaf2e419d24034273a729ae6eb8f065af"
+    "bytes": 1211100,
+    "sha256": "b6ad86a6b0c3c6907f55d3ee7c542c42e4162c4b352cccc4826b03608311515b"
   },
   "validation": {
     "container": "passed",
@@ -73,10 +73,11 @@
     "gltf_errors": 0,
     "gltf_warnings": 0,
     "browser": "passed",
-    "browser_sha256": "a2a4557afc0e5e432cc3520bdc90299aaf2e419d24034273a729ae6eb8f065af",
-    "browser_scope": "Manual Three.js exterior inspection of 9 models; Cesium 1.143 using production loadVisualModel and RotorSpin loaded 9 models with no missing rig nodes. Hover/cruise inspected for multi-tiltrotor, tiltduct and tiltwing. Not an actual flight mission or all-seat cockpit acceptance.",
+    "browser_sha256": "b6ad86a6b0c3c6907f55d3ee7c542c42e4162c4b352cccc4826b03608311515b",
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
     "http_model_and_thumbnail_sha256": "passed",
-    "physical_dimensions_verified": false
+    "physical_dimensions_verified": false,
+    "gltf_validator_version": "2.0.0-dev.3.10"
   },
   "rotors": {
     "axis": "y",
@@ -326,10 +327,35 @@
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 47427,
-    "sha256": "9682f8ed1ad1b07562c2de2b9f5649fbf03eece03e03068687c63c1bfd427a91",
+    "bytes": 15326,
+    "sha256": "2a0b9eaae4a9b35a54b3571210d217890189e76684150d7f602c0000a2fe6190",
     "width": 760,
     "height": 428,
-    "view": "Repaired model, manual browser studio render; no GLB loaded by the library shelf"
+    "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
+  },
+  "refine": {
+    "tool": "project_support/tools/visual_assets/refine_nasa_airframes.py",
+    "version": "nasa_livery_20261130",
+    "source_sha256": "9d68a78bdaba2c389ba43e8c46d2f631ebbbf8e715b154a8975bb28714fd8fad",
+    "livery": {
+      "after": "Volocopter VoloCity: white with a cobalt line and pale grey booms",
+      "colours": {
+        "body": "#f4f5f6",
+        "belly": "#cdd3d8",
+        "stripe": "#2d6cdf",
+        "accent": "#2d6cdf",
+        "boom": "#bcc3ca",
+        "nacelle": "#2b2f34"
+      },
+      "window_frames": "dark",
+      "blade_tips": "#f4f5f6",
+      "marks": "none: no maker, operator or NASA insignia"
+    },
+    "rotors": "Blades redrawn from blade count, declared diameter and the measured phase of the source blades; node names, frames and turn directions unchanged.",
+    "triangles": {
+      "before": 32616,
+      "after": 53712
+    },
+    "tilt": []
   }
 }

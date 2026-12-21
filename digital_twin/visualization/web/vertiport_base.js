@@ -7,19 +7,17 @@
 // building has its structure, its depth and its way in, and a printed window
 // grid at eye level reads as a wall of windows rather than as architecture.
 //
-// So the bottom of the wall stops being cladding and becomes building: a low
-// terrace the whole mass stands on, a colonnade round it carrying the tower's
-// canopy, a glazed lobby set behind the columns with a lit line under the
-// canopy, and a flight of steps up to the way in. Everything is derived from
-// the server layout's own outline, its platform height and its heading. No
-// dimension of a vertiport is decided here, and nothing here is simulated:
-// this is display geometry, built once per design and afterwards only placed.
+// The podium has its own paving, masonry, glass and front doors. Architecture
+// follows the layout's outline, height and heading. These meshes are display
+// geometry, built once per design and afterwards only placed.
 //
 // The mesh is raw vertex arrays in local metres (east, north, up) around the
 // layout frame, grouped by colour so the whole base is one primitive with a
 // handful of instances — the same shape the deck's own slab is drawn in.
 
-import {facadeWall} from './vertiport_shell.js?v=20260914-realism';
+import {facadeWall} from './vertiport_shell.js';
+import {RoofWindsock} from './vertiport_windsock.js';
+import {GLASS_ALPHA, LIGHT_ALPHA, structureFragment, sunLit, surfaceWeather} from './vertiport_materials.js?v=20261123-light';
 
 // A building shorter than this keeps the plain clad wall it has today: below
 // about three storeys there is no room for a colonnade under the deck, and a
@@ -58,6 +56,33 @@ export const BASE = {
   canopy: '#6b747b', soffit: '#4d565d', cove: '#7fe9f5',
 };
 
+const SITE_COLOURS = {
+  paving: '#9b9b91', curb: '#c1c3b8', planter: '#85867d',
+  soil: '#53543f', foliage: '#596c47', foliageTop: '#6e8055',
+  door: '#263b41', steel: '#647176', frame: '#a0a8a7', glass: '#527078',
+  lintel: '#767e7d', sill: '#a9a89b', serviceDoor: '#46555a',
+  bollard: '#7d7f74', bollardCap: '#b7a05e', threshold: '#c3c3b7',
+};
+
+const FRONTAGES = {
+  civic: {
+    width: 13, depth: 2.6, glazing: 0.32, opening: 0.7, bay: 9, supports: 4, landscape: true,
+    colours: {wall: '#a49b88', canopy: '#393e3e', support: '#b5aa94', trim: '#836c52', paving: '#aaa498'},
+  },
+  pavilion: {
+    width: 9.6, depth: 2.35, glazing: -0.24, opening: 0.88, bay: 7.5, supports: 2, landscape: true,
+    colours: {wall: '#8b7f6f', canopy: '#4d4d43', support: '#80664d', trim: '#85694e', paving: '#9a9687', bench: '#816b51'},
+  },
+  operations: {
+    width: 7, depth: 1.9, glazing: 0.65, opening: 0.42, bay: 8, supports: 2, service: true,
+    colours: {wall: '#6c7572', canopy: '#3e4a4b', support: '#535e5f', trim: '#7f8989', paving: '#858985'},
+  },
+  terminal: {
+    width: 15, depth: 2.68, glazing: 0, opening: 0.84, bay: 11, supports: 3, service: true,
+    colours: {wall: '#8b969c', canopy: '#4c595e', support: '#a49c8c', trim: '#947966', paving: '#949b99'},
+  },
+};
+
 const round3 = value => Math.round(value * 1000) / 1000 + 0;
 // The base is drawn where the rest of the building is drawn, so it never
 // appears or goes without its wall.
@@ -68,6 +93,10 @@ const originOf = (C, matrix) => {
   return column && Number.isFinite(column.x) ? column : null;
 };
 const distanceBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+// A matrix of its own for every primitive that shares a placement: Cesium
+// keeps the object it is handed, and two primitives on one object move as one
+// only until somebody writes to it.
+const C_clone = (C, matrix) => (C?.Matrix4?.clone ? C.Matrix4.clone(matrix, new C.Matrix4()) : matrix);
 const clamp = (low, value, high) => Math.min(high, Math.max(low, value));
 
 function signedArea(points) {
@@ -300,19 +329,201 @@ export function spreadRing(ring, count) {
   return places;
 }
 
-// The whole base as colour groups. `face` is the wall face in local metres
-// (the cladding ring the facade above is drawn on) and heights are metres
-// above the ground the building stands on.
-export function baseMesh(face, plan, {headingDeg = 0} = {}) {
-  if (!plan) return null;
-  const glass = ringOf(face);
-  const terraceRing = pushRing(glass, TERRACE_OUT_M);
-  const canopyRing = pushRing(glass, CANOPY_OUT_M);
+function layers() {
   const groups = new Map();
   const into = name => {
     if (!groups.has(name)) groups.set(name, new Mesh());
     return groups.get(name);
   };
+  return {groups, into};
+}
+
+function finishMesh(groups, palette, layout) {
+  const built = [...groups.entries()].map(([name, mesh]) => ({name, color: palette[name],
+    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, triangles: mesh.triangles}));
+  return {...layout, groups: built, triangles: built.reduce((sum, group) => sum + group.triangles, 0)};
+}
+
+// The wall near this position along the entrance, as a depth relative to the
+// middle of the front. At a curved facade the ends of a canopy sit farther
+// back than its centre. Measure them against the actual wall before projecting.
+function facadeDepth(ring, {centre, along, out}, station) {
+  let mostForward = -Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const ax = a[0] - centre[0], ay = a[1] - centre[1];
+    const bx = b[0] - centre[0], by = b[1] - centre[1];
+    const from = ax * along[0] + ay * along[1], to = bx * along[0] + by * along[1];
+    if (from === to || station < Math.min(from, to) || station > Math.max(from, to)) continue;
+    const t = (station - from) / (to - from);
+    const x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+    mostForward = Math.max(mostForward, x * out[0] + y * out[1]);
+  }
+  return mostForward;
+}
+
+function frontageParts(into, ring, entry) {
+  return (name, {at = 0, width, inner, outer, lowZ, highZ, round = false}) => {
+    const setback = Math.min(facadeDepth(ring, entry, at - width / 2), facadeDepth(ring, entry, at + width / 2));
+    if (!Number.isFinite(setback) || highZ <= lowZ) return;
+    const centre = entry.centre.map((value, axis) => value + at * entry.along[axis]);
+    const offset = setback + (outer + inner) / 2, depth = outer - inner;
+    if (round) {
+      const position = centre.map((value, axis) => value + offset * entry.out[axis]);
+      const radius = Math.min(width, depth) / 2;
+      column(into(name), position, radius, radius * 0.64, lowZ, highZ, 7);
+      return;
+    }
+    block(into(name), centre, entry.out, {
+      width, depth, offset, lowZ, highZ,
+    });
+  };
+}
+
+function podiumGlazing(into, ring, {out}, style, rise, soffit) {
+  const normals = edgeNormals(ring);
+  const available = soffit - rise;
+  const top = soffit - 0.24, bottom = Math.max(rise + 0.2, top - available * style.opening);
+  for (const [i, a] of ring.entries()) {
+    const [nx, ny] = normals[i];
+    if (nx * out[0] + ny * out[1] < style.glazing) continue;
+    const b = ring[(i + 1) % ring.length];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const bays = Math.max(1, Math.round(length / style.bay));
+    const gap = length > style.bay * 0.55 ? 0.32 / length : 0.013;
+    for (let bay = 0; bay < bays; bay++) {
+      const from = bay / bays + gap, to = (bay + 1) / bays - gap;
+      if (to <= from) continue;
+      const at = (t, z, offset) => [
+        a[0] + (b[0] - a[0]) * t + nx * offset,
+        a[1] + (b[1] - a[1]) * t + ny * offset, z,
+      ];
+      const face = (name, low, high, offset) => into(name).quad(
+        at(from, low, offset), at(to, low, offset), at(to, high, offset), at(from, high, offset), [nx, ny, 0]);
+      face('glass', bottom, top, 0.065);
+      face('sill', bottom, bottom + 0.12, 0.08);
+      if (top - bottom > 3.6) face('frame', (bottom + top) / 2, (bottom + top) / 2 + 0.12, 0.08);
+    }
+  }
+}
+
+function publicEntrance(part, style, rise, soffit, podium) {
+  const {width, depth, supports, landscape, service} = style;
+  const head = Math.min(soffit - 0.38, rise + 3.75);
+  const threshold = rise + 0.035;
+  part('paving', {width: width + 3, inner: -0.2, outer: 2.65, lowZ: -1.4, highZ: threshold});
+  part('threshold', {width: width * 0.68, inner: -0.12, outer: 1.35, lowZ: rise, highZ: threshold + 0.025});
+  part('trim', {width: width * 0.7, inner: -0.38, outer: 0.24, lowZ: threshold, highZ: head});
+  part('door', {width: width * 0.63, inner: -0.22, outer: 0.28, lowZ: threshold, highZ: head - 0.31});
+  part('frame', {width: 0.12, inner: 0.23, outer: 0.34, lowZ: threshold, highZ: head - 0.30});
+  part('canopy', {width: width + 1.3, inner: -0.7, outer: depth, lowZ: head, highZ: head + 0.32});
+  part('lintel', {width: width + 1.3, inner: depth - 0.09, outer: depth + 0.03, lowZ: head + 0.16, highZ: head + 0.29});
+  const isTerminal = style === FRONTAGES.terminal, isCivic = style === FRONTAGES.civic;
+  const crown = isTerminal ? podium + 0.68 : podium - 0.12;
+  const postDepth = isCivic ? 1.52 : Math.min(depth - 0.32, 2.14);
+  if (isTerminal || isCivic) {
+    part('support', {width: width + 1.24, inner: -0.46, outer: postDepth + 0.19, lowZ: crown - 0.27, highZ: crown});
+  }
+  for (let i = 0; i < supports; i++) {
+    const t = supports > 1 ? i / (supports - 1) - 0.5 : 0;
+    // Put the central pier of the main terminal off axis, clear of the doors.
+    const at = Math.abs(t) < 0.02 ? width * 0.34 : width * (t * 0.94 + Math.sign(t) * 0.055);
+    const tall = isTerminal || isCivic;
+    part('support', {at, width: tall ? 0.66 : 0.25, inner: postDepth - 0.19, outer: postDepth + 0.14,
+      lowZ: rise - 0.08, highZ: tall ? crown - 0.18 : head});
+  }
+  for (const side of [-1, 1]) {
+    const at = side * (width / 2 + 3.5);
+    // The two kerbs frame the pickup edge and leave an open approach to the doors.
+    const curbWidth = (width + 0.7) / 2;
+    part('curb', {at: side * (curbWidth / 2 + 1.15), width: curbWidth, inner: 2.48, outer: 2.68,
+      lowZ: rise - 0.06, highZ: threshold + 0.11});
+    if (landscape) {
+      part('planter', {at, width: 4.7, inner: 1.03, outer: 2.28, lowZ: rise - 0.18, highZ: rise + 0.46});
+      part('soil', {at, width: 4.34, inner: 1.2, outer: 2.11, lowZ: rise + 0.44, highZ: rise + 0.475});
+      for (let shrub = -1; shrub <= 1; shrub++) {
+        const centre = at + shrub * 1.4;
+        const inset = shrub === 0 ? 0 : 0.12;
+        part('foliage', {at: centre - 0.24, width: 1.23, inner: 1.24 + inset, outer: 2.07,
+          lowZ: rise + 0.47, highZ: rise + 0.92 - inset, round: true});
+        part('foliageTop', {at: centre + 0.24, width: 0.88, inner: 1.27, outer: 2.02 - inset,
+          lowZ: rise + 0.47, highZ: rise + 0.82 + inset, round: true});
+      }
+    }
+    if (style.colours.bench) {
+      const bench = side * (width / 2 + 0.7);
+      part('bench', {at: bench, width: 1.9, inner: 1.12, outer: 1.58, lowZ: rise + 0.39, highZ: rise + 0.47});
+      for (const leg of [-0.73, 0.73]) {
+        part('steel', {at: bench + leg, width: 0.13, inner: 1.15, outer: 1.55, lowZ: rise, highZ: rise + 0.39});
+      }
+    }
+    if (service) {
+      part('bollard', {at: side * (width / 2 + 0.44), width: 0.16, inner: 2.13, outer: 2.29,
+        lowZ: threshold, highZ: threshold + 0.94});
+      part('bollardCap', {at: side * (width / 2 + 0.44), width: 0.16, inner: 2.13, outer: 2.29,
+        lowZ: threshold + 0.88, highZ: threshold + 0.97});
+    }
+  }
+}
+
+function serviceEntrance(part, rise, soffit) {
+  const height = Math.min(4.5, soffit - rise - 0.3);
+  const span = {width: 6.4, inner: -0.28, outer: 0.16};
+  part('serviceDoor', {...span, lowZ: rise, highZ: rise + height});
+  for (let z = rise + 0.36; z < rise + height - 0.08; z += 0.36) {
+    part('steel', {...span, inner: 0.1, outer: 0.176, lowZ: z, highZ: z + 0.024});
+  }
+  part('canopy', {width: 7.8, inner: -0.35, outer: 1.45, lowZ: rise + height, highZ: rise + height + 0.22});
+  part('curb', {width: 7.8, inner: 1.8, outer: 2.14, lowZ: rise, highZ: rise + 0.075});
+}
+
+function siteBase(ring, plan, headingDeg, profile) {
+  const style = FRONTAGES[profile];
+  const entrance = entranceOf(ring, headingDeg);
+  const {groups, into} = layers();
+  const {podium_m: podium, soffit_m: soffit} = plan;
+  const rise = 0.18;
+  const paving = pushRing(ring, 2.22);
+  const cornice = pushRing(ring, 0.44);
+  band(into('wall'), ring, rise, podium);
+  band(into('paving'), paving, -TERRACE_BURY_M, rise);
+  deck(into('paving'), paving, ring, rise);
+  band(into('canopy'), cornice, podium - 0.35, podium);
+  deck(into('canopy'), cornice, ring, podium);
+  deck(into('lintel'), cornice, ring, podium - 0.35, false);
+  podiumGlazing(into, ring, entrance, style, rise, soffit);
+  publicEntrance(frontageParts(into, ring, entrance), style, rise, soffit, podium);
+  if (style.service) {
+    const service = entranceOf(ring, headingDeg + (profile === 'operations' ? 90 : 180));
+    serviceEntrance(frontageParts(into, ring, service), rise, soffit);
+  }
+  return finishMesh(groups, {...SITE_COLOURS, ...style.colours}, {profile, podium_m: podium, columns: style.supports, entrance});
+}
+
+// Short buildings keep the wall and deck. Their only new volume is the
+// sheltered entrance, so the facade still reaches the local ground.
+export function lowBaseMesh(face, height, {headingDeg = 0, profile = 'pavilion'} = {}) {
+  height = Number(height);
+  const ring = ringOf(face);
+  if (!Number.isFinite(height) || height < 3 || height >= PODIUM_FROM_M ||
+      ring.length < 3 || !Object.hasOwn(FRONTAGES, profile)) return null;
+  const entrance = entranceOf(ring, headingDeg);
+  const style = {...FRONTAGES[profile], width: 6.4, depth: 1.75, supports: 2, service: true};
+  const {groups, into} = layers();
+  publicEntrance(frontageParts(into, ring, entrance), style, 0.06, Math.min(height - 0.35, 3.8), 0);
+  return groups.size ? finishMesh(groups, {...SITE_COLOURS, ...style.colours}, {profile, podium_m: 0, columns: style.supports, entrance}) : null;
+}
+
+// The whole base as colour groups. `face` is the wall face in local metres
+// (the cladding ring the facade above is drawn on) and heights are metres
+// above the ground the building stands on.
+export function baseMesh(face, plan, {headingDeg = 0, profile} = {}) {
+  if (!plan) return null;
+  const glass = ringOf(face);
+  if (Object.hasOwn(FRONTAGES, profile)) return siteBase(glass, plan, headingDeg, profile);
+  const terraceRing = pushRing(glass, TERRACE_OUT_M);
+  const canopyRing = pushRing(glass, CANOPY_OUT_M);
+  const {groups, into} = layers();
   const {podium_m: podium, soffit_m: soffit, terrace_m: rise, radius_m: radius, column_out_m: out} = plan;
 
   // The terrace: a low stone platform the whole building stands on, buried
@@ -370,45 +581,101 @@ export function baseMesh(face, plan, {headingDeg = 0} = {}) {
       offset: reach - 0.07, lowZ: soffit - 0.72, highZ: soffit - 0.62});
   }
 
-  const built = [...groups.entries()].map(([name, mesh]) => ({name, color: BASE[name],
-    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, triangles: mesh.triangles}));
-  return {groups: built, triangles: built.reduce((sum, group) => sum + group.triangles, 0),
-    podium_m: podium, columns: plan.columns, entrance};
+  return finishMesh(groups, BASE, {podium_m: podium, columns: plan.columns, entrance});
 }
 
 // ---------------------------------------------------------------------------
+
+// How far the finer tiers of a building are drawn. A group may carry a `tier`:
+// 'detail' for parts a few centimetres across (posts, mullions, net arms),
+// 'sheer' for the see-through ones (the net, the wind screens). Past these
+// distances they are under a pixel, or a tint nobody can tell from the sky.
+export const DETAIL_REACH_M = 2500, SHEER_REACH_M = 5000;
+const TIERS = [
+  {tier: 'detail', reach: DETAIL_REACH_M, translucent: false},
+  {tier: 'sheer', reach: SHEER_REACH_M, translucent: true},
+];
+
+function surfaceAlpha(group) {
+  if (group.gloss || group.name === 'glass' || group.name === 'door') return GLASS_ALPHA;
+  if (group.name === 'downlight' || group.name === 'cove' || group.name === 'lamp') return LIGHT_ALPHA;
+  return group.alpha ?? 1;
+}
 
 // The bases of every placed vertiport: one primitive each, because a colonnade
 // is fifty small solids and fifty entities per deck is a different order of
 // cost from one. Each colour group is an instance carrying the batch
 // attributes the map's other colour geometry carries, so they share its
 // compiled program; the whole base is placed by one matrix, and a design that
-// has not changed is not rebuilt.
+// has not changed is not rebuilt. The finer tiers are a primitive each beside
+// it, so the building far away costs only its mass.
 export class BaseStructures {
-  constructor(C, scene) {this.C = C; this.scene = scene; this.byId = new Map(); this.visible = true;}
-  // `mesh` from baseMesh, `matrix` the layout frame standing on the ground,
+  constructor(C, scene) {
+    this.C = C; this.scene = scene; this.byId = new Map(); this.visible = true;
+    this.waiting = new Map();
+    // Whether the scene's light is a sun somebody chose (vertiport_materials.js).
+    this.lit = sunLit(C, scene);
+  }
+  // How one tier of a building is shaded. A faint building is being edited,
+  // not looked at: it keeps the plain colour it always had.
+  appearance(tier, fade) {
+    const C = this.C, sheer = tier === 'sheer';
+    const source = fade < 1 ? null : sheer ? (this.lit ? structureFragment({lit: true, sheer: true}) : null)
+      : structureFragment({lit: this.lit});
+    const appearance = new C.PerInstanceColorAppearance({translucent: sheer || fade < 1, closed: !sheer,
+      ...(source ? {fragmentShaderSource: source} : {})});
+    if (source && this.lit && !sheer) appearance.uniforms = {u_vpClimate: surfaceWeather(C, this.scene)};
+    return appearance;
+  }
+  // The look changed: the same geometry under the other light. Answers
+  // whether anything had to change.
+  setLit(lit) {
+    const next = Boolean(lit);
+    if (next === this.lit) return false;
+    this.lit = next;
+    for (const held of this.byId.values()) {
+      held.primitive.appearance = this.appearance('mass', held.fade);
+      for (const extra of held.extras) extra.primitive.appearance = this.appearance(extra.tier, held.fade);
+    }
+    return true;
+  }
+  // A preview supplies its mesh. A fixed site supplies a stable factory,
+  // called only for a new placement within range. Its temporary arrays
+  // can be collected as soon as the typed geometry has been constructed.
+  // `matrix` is the layout frame standing on the ground,
   // `far` how far away the base is still drawn, `fade` 1 or the dimmed alpha.
-  set(id, {mesh, matrix, far = Infinity, fade = 1, key = null}) {
+  set(id, {mesh: source, matrix, far = Infinity, fade = 1, key = null}) {
     const held = this.byId.get(id);
-    if (held && key !== null && held.key === key) {
+    if (held && key !== null && held.key === key && held.mesh === source) {
       // The same base in the same place: only the transform can have moved.
       held.primitive.modelMatrix = matrix;
+      for (const extra of held.extras) extra.primitive.modelMatrix = C_clone(this.C, matrix);
+      held.windsock?.place(matrix);
       held.far = far;
       held.origin = originOf(this.C, matrix);
       return held.primitive;
     }
     this.clear(id);
-    if (!mesh?.groups?.length || !matrix) return null;
+    if (!matrix || (typeof source !== 'function' && !source?.groups?.length)) return null;
+    // Cesium also combines geometry for show=false primitives. Leave bases
+    // outside the overview on the CPU until the camera is 1 km short of far.
+    const origin = originOf(this.C, matrix), eye = this.scene.camera?.positionWC;
+    if (Number.isFinite(far) && eye && origin && distanceBetween(eye, origin) > far + 1000) {
+      this.waiting.set(id, {mesh: source, matrix, far, fade, key, origin});
+      return null;
+    }
+    const mesh = typeof source === 'function' ? source() : source;
+    if (!mesh?.groups?.length) return null;
     const C = this.C;
     const attribute = (values, size, datatype) => new C.GeometryAttribute({componentDatatype: datatype, componentsPerAttribute: size, values});
-    const instances = mesh.groups.map(group => new C.GeometryInstance({
-      id: BASE_ID(id),
+    const instance = (group, name) => new C.GeometryInstance({
+      id: name,
       geometry: new C.Geometry({
         attributes: {
           position: attribute(new Float64Array(group.positions), 3, C.ComponentDatatype.DOUBLE),
           normal: attribute(new Float32Array(group.normals), 3, C.ComponentDatatype.FLOAT),
         },
-        indices: new Uint16Array(group.indices),
+        indices: group.positions.length / 3 > 65535 ? new Uint32Array(group.indices) : new Uint16Array(group.indices),
         primitiveType: C.PrimitiveType.TRIANGLES,
         boundingSphere: C.BoundingSphere.fromVertices(group.positions),
       }),
@@ -419,34 +686,70 @@ export class BaseStructures {
       // distance. How far a base is drawn is `tick`'s business instead.
       attributes: {
         show: new C.ShowGeometryInstanceAttribute(this.visible),
-        color: C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromCssColorString(group.color).withAlpha(fade)),
+        // Glass says so in its alpha while the building is solid; a faint
+        // building is faint all over.
+        color: C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromCssColorString(group.color)
+          .withAlpha(fade < 1 ? (group.alpha ?? 1) * fade : surfaceAlpha(group))),
       },
-    }));
-    const primitive = this.scene.primitives.add(new C.Primitive({geometryInstances: instances, modelMatrix: matrix,
-      appearance: new C.PerInstanceColorAppearance({translucent: fade < 1, closed: true}),
+    });
+    const mass = mesh.groups.filter(group => !group.tier);
+    const primitive = this.scene.primitives.add(new C.Primitive({
+      geometryInstances: mass.map(group => instance(group, BASE_ID(id))), modelMatrix: matrix,
+      appearance: this.appearance('mass', fade),
       asynchronous: false, allowPicking: true, show: this.visible}));
-    this.byId.set(id, {primitive, key, far, origin: originOf(C, matrix)});
+    const extras = [];
+    for (const {tier, reach, translucent} of TIERS) {
+      const groups = mesh.groups.filter(group => group.tier === tier);
+      if (!groups.length) continue;
+      extras.push({reach, tier, primitive: this.scene.primitives.add(new C.Primitive({
+        geometryInstances: groups.map(group => instance(group, `${BASE_ID(id)}:${tier}`)), modelMatrix: C_clone(C, matrix),
+        // A see-through sheet is one face seen from either side; everything
+        // else here is a closed solid or a plate drawn on both of its sides.
+        appearance: this.appearance(tier, fade),
+        asynchronous: false, allowPicking: !translucent, show: this.visible}))});
+    }
+    const mount = mesh.massing?.windsock;
+    const windsock = mount && this.scene.preRender && C.Matrix4?.multiplyByTranslation
+      ? new RoofWindsock(C, this.scene, mount, fade) : null;
+    const heldBase = {primitive, extras, windsock, key, mesh: source, far, fade, origin};
+    this.byId.set(id, heldBase);
+    if (windsock) this.showWindsock(heldBase, eye && origin ? distanceBetween(eye, origin) : 0);
     return primitive;
+  }
+  showWindsock(held, away) {
+    held.windsock.show(this.visible && away <= Math.min(held.far, DETAIL_REACH_M)
+      && this.scene.mode === this.C.SceneMode.SCENE3D, held.primitive.modelMatrix, this.lit, away);
   }
   // Which bases the camera is near enough to. A base is the size of a doorway
   // and there are at most a couple of dozen of them, so this is one distance
   // each, on the frame the lamps are already being walked on.
   tick() {
     const camera = this.scene?.camera?.positionWC;
+    this.setLit(sunLit(this.C, this.scene));
+    if (this.visible) for (const [id, item] of this.waiting) {
+      if (!camera || distanceBetween(camera, item.origin) <= item.far + 1000) this.set(id, item);
+    }
     let shown = 0;
     for (const held of this.byId.values()) {
-      const near = !camera || !held.origin || !Number.isFinite(held.far)
-        ? true : distanceBetween(camera, held.origin) <= held.far;
-      const show = this.visible && near;
+      const away = camera && held.origin ? distanceBetween(camera, held.origin) : 0;
+      const show = this.visible && (!Number.isFinite(held.far) || away <= held.far);
+      if (held.windsock) this.showWindsock(held, away);
       if (held.primitive.show !== show) held.primitive.show = show;
+      for (const extra of held.extras) {
+        const close = show && away <= extra.reach;
+        if (extra.primitive.show !== close) extra.primitive.show = close;
+      }
       if (show) shown++;
     }
     return shown;
   }
   clear(id) {
+    if (this.waiting.delete(id)) return true;
     const held = this.byId.get(id);
     if (!held) return false;
     this.scene.primitives.remove(held.primitive);
+    held.windsock?.destroy();
+    for (const extra of held.extras) this.scene.primitives.remove(extra.primitive);
     this.byId.delete(id);
     return true;
   }
@@ -454,5 +757,5 @@ export class BaseStructures {
     this.visible = Boolean(visible);
     this.tick();
   }
-  destroy() {for (const id of [...this.byId.keys()]) this.clear(id);}
+  destroy() {this.waiting.clear(); for (const id of [...this.byId.keys()]) this.clear(id);}
 }

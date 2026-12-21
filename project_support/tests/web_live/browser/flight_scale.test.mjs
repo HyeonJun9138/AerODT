@@ -76,3 +76,45 @@ test('the map reads the file and the scale from the same call',()=>{
  assert.deepEqual(visualOf({kind:'uam',source:'scenario'}),{uri:'flight.glb',scale:24.4/7.352,flight:true});
  assert.deepEqual(visualOf({kind:'uam',source:'opensky'}),{uri:'original.glb',scale:24.4/1.4,flight:false});
 });
+
+test('compact, exterior and full views use one flight scale without overriding the acquired model',()=>{
+ const asset={uri:'original',size_m:18,flight_visual:{uri:'full',distant_uri:'outside',compact_uri:'fleet',size_m:13.2,measured_m:7.35}};
+ for(const [distant,compact,uri] of [[true,true,'fleet'],[true,false,'outside'],[false,true,'full']]){
+   const choice=visualModelChoice(asset,{flight:true,distant,compact});
+   assert.equal(choice.uri,uri);
+   assert.equal(choice.scale,13.2/7.35);
+ }
+ assert.equal(visualModelChoice(asset,{flight:false,distant:true,compact:true}).uri,'original');
+ delete asset.flight_visual.compact_uri;
+ assert.equal(visualModelChoice(asset,{flight:true,distant:true,compact:true}).uri,'outside');
+});
+
+test('the full position marker remains until the near rig is ready and returns if the model fails',()=>{
+  class NearFarScalar {
+    constructor(near,nearValue,far,farValue){Object.assign(this,{near,nearValue,far,farValue});}
+  }
+  const layer=Object.assign(Object.create(FlightLayer.prototype),{
+    C:{NearFarScalar},vehicle:{marker:{point:{pixelSize:15}}},model:{ready:false},
+    modelPartsPending:true,modelTexturesReady:false,asset:()=>({size_m:12.2}),
+    scene:{requestRender(){}}
+  });
+  const p=layer.vehicle.marker.point;
+  layer.syncFlightPoint();
+  assert.equal(p.pixelSize,15);
+  layer.model.ready=true;
+  layer.modelTexturesReady=true;
+  layer.syncFlightPoint();
+  assert.equal(p.translucencyByDistance,undefined);
+  layer.modelPartsPending=false;
+  layer.syncFlightPoint();
+  const curve=p.translucencyByDistance;
+  assert.ok(curve.near>80 && curve.far>curve.near && curve.far<3000);
+  assert.equal(curve.nearValue,0);assert.equal(curve.farValue,1);
+  assert.equal(p.pixelSize,7);
+  layer.syncFlightPoint();
+  assert.equal(p.translucencyByDistance,curve,'no repeated graphics writes');
+  layer.modelFailed=true;
+  layer.syncFlightPoint();
+  assert.equal(p.translucencyByDistance,undefined);
+  assert.equal(p.pixelSize,15);
+});

@@ -1,0 +1,128 @@
+/* The satellite views' scene controls (space_view.js) and the tool that holds them:
+   the main map's 시각화 (satellite_map_tools.js) and a run page's 시각화 button; and the satellite map's
+   work windows (workspace.js). Drawn the way the UAM operations map draws its own 시각화, from tokens only.
+   The rows and switches inside are the panel's own (display_settings.css, workspace_tools.css). */
+
+/* ---- the tool: heading, groups, chevron ------------------------------------------ */
+.space-tools-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px 8px}
+.space-tools-heading h2{margin:0;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);color:var(--adt-color-text-1);letter-spacing:0}
+.space-tools-heading button{display:grid;place-items:center;width:var(--adt-control-s);min-height:var(--adt-control-s);padding:0;border:0;border-radius:var(--adt-radius-control);
+  background:transparent;color:var(--adt-color-text-2);cursor:pointer;transition:background var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
+.space-tools-heading button:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.space-tools-heading button:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+/* 위성 · 장면: one switch the width of the sheet (the look is .adt-seg's). */
+.adt-seg.space-tools-groups{display:grid;grid-template-columns:1fr 1fr;box-sizing:border-box;width:100%;margin-bottom:8px}
+.space-tools-chevron{flex:none;transition:transform var(--adt-motion-hover) var(--adt-ease)}
+[aria-expanded=true]>.space-tools-chevron{transform:rotate(180deg)}
+.space-tools-scene[hidden]{display:none}
+
+/* ---- the main map: the 위성 chip as 시각화 and its panel ------------------------------ */
+/* Value for value as UAM's 시각화 (domains/uam/integrated_operations/workspace_tools.css #uam-display-menu); where the chip
+   and its sheet stand in the frame's bar is the frame's (shell/app_sidebar.css #app-topbar #layers). */
+body[data-domain="satellite"] #layer-satellite{gap:8px;padding:0 10px;border-radius:var(--adt-radius-control);color:var(--adt-color-text-1);
+  font:var(--adt-weight-semibold) var(--adt-text-body)/1.3 var(--adt-font,inherit)}
+body[data-domain="satellite"] #layer-satellite .icon{color:var(--adt-color-accent);width:21px;height:21px}
+body[data-domain="satellite"] #layer-satellite::after{display:none}
+body[data-domain="satellite"] #layer-satellite:hover{background:var(--adt-color-surface-raised-hover)}
+body[data-domain="satellite"] #layer-satellite[aria-expanded=true]{background:var(--adt-color-accent-soft)}
+body[data-domain="satellite"] #satellite-display-menu.space-tools-menu{top:calc(100% + 6px);left:0;box-sizing:border-box;width:320px;
+  max-width:calc(100vw - var(--left-offset,0px) - 2 * var(--edge));max-height:calc(100dvh - 2 * var(--edge) - var(--top-bar) - 8px);overflow:auto;
+  padding:var(--adt-space-3);border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1);font-family:var(--adt-font);box-shadow:var(--adt-shadow-overlay);
+  -webkit-backdrop-filter:none;backdrop-filter:none;transform-origin:top left;
+  animation-duration:var(--adt-motion-panel);animation-timing-function:var(--adt-ease)}
+/* 위성: the count and 전체 끄기 on one line, then the switches, as UAM's 운항 요소. The switches themselves are the
+   display menus' shared ones (workspace_tools.css .uam-display-menu .uam-display-row i). */
+body[data-domain="satellite"] #satellite-display-layers:not([hidden]){display:grid;grid-template-columns:1fr auto}
+body[data-domain="satellite"] #satellite-display-layers header{display:contents}
+body[data-domain="satellite"] #satellite-display-layers header div{display:none}
+body[data-domain="satellite"] #satellite-display-layers .display-menu-count{grid-area:1/1;align-self:center;margin:0;padding:4px 8px;border-radius:0;
+  color:var(--adt-color-text-2);background:none;font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+body[data-domain="satellite"] #satellite-display-layers .uam-master{grid-area:1/2;min-height:var(--adt-control-s);margin:2px 0;padding:0 10px;border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);color:var(--adt-color-text-2);
+  font:var(--adt-weight-semibold) var(--adt-text-small)/1.3 var(--adt-font,inherit);cursor:pointer}
+body[data-domain="satellite"] #satellite-display-layers .uam-master:hover{border-color:var(--adt-color-border-strong);background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+body[data-domain="satellite"] #satellite-display-menu .uam-display-row{grid-column:1/-1;box-sizing:border-box;width:100%;min-height:var(--adt-control-m);padding:4px 8px;
+  border:0;border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-1);font:var(--adt-text-body)/1.4 var(--adt-font,inherit)}
+body[data-domain="satellite"] #satellite-display-menu .uam-display-row:hover:not(:disabled){background:var(--adt-color-surface-raised-hover)}
+body[data-domain="satellite"] #satellite-display-menu .uam-display-row:disabled{opacity:.5;cursor:default}
+body[data-domain="satellite"] #satellite-display-menu p{grid-column:1/-1;margin:6px 8px 0;font-size:var(--adt-text-meta);line-height:var(--adt-leading);color:var(--adt-color-text-2);opacity:1}
+body[data-domain="satellite"] #satellite-display-menu p[hidden]{display:none}
+body[data-domain="satellite"] #satellite-display-menu :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+
+/* ---- the scene controls ------------------------------------------------------------- */
+.space-view{display:flex;flex-direction:column;gap:4px;font-size:var(--adt-text-small)}
+/* A row with a name and its control reads as the switches under it (and as UAM's 시각화 rows): the name at their
+   inset, in their size and colour, the row as tall. */
+.space-view .scene-row{box-sizing:border-box;min-height:var(--adt-control-m);padding:0 8px;font-size:var(--adt-text-body)}
+.space-view .scene-row-label{flex-basis:52px;color:var(--adt-color-text-1)}
+/* 태양: a choice of three, drawn as every switch of two to five is: a sunken track, the chosen one raised. */
+.space-view .scene-choices{gap:2px;padding:2px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-track)}
+.space-view .scene-choices button{min-height:var(--adt-control-s);padding:0 8px;border-radius:var(--adt-radius-tag);color:var(--adt-color-text-2);
+  font:inherit;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium)}
+.space-view .scene-choices button[aria-checked=true]{background:var(--adt-color-thumb);color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);box-shadow:var(--adt-shadow-thumb)}
+.space-sun{display:flex;flex-direction:column;gap:2px;margin:4px 0 2px;padding:0 8px}
+.space-sun .scene-row{padding:0}
+.space-sun[hidden]{display:none}
+/* The map: Earth, the night, where a press would put the sun, the sun. */
+.space-sun__map{position:relative;display:block;width:100%;aspect-ratio:2/1;overflow:hidden;box-sizing:border-box;margin-bottom:4px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:#0b2236;cursor:crosshair;touch-action:none;
+  user-select:none;transition:border-color var(--adt-motion-hover) var(--adt-ease)}
+.space-sun__map:hover{border-color:var(--adt-color-accent)}
+.space-sun__earth{position:absolute;top:0;width:50%;height:100%;pointer-events:none}
+.space-sun__earth[data-half="0"]{left:0}
+.space-sun__earth[data-half="1"]{left:50%}
+.space-sun__night{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.space-sun__earth:not([src]),.space-sun__night:not([src]){display:none}
+.space-sun__sun,.space-sun__ghost{position:absolute;z-index:2;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;pointer-events:none}
+.space-sun__sun{background:#fffdf4;box-shadow:0 0 0 1.5px rgba(30,20,0,.5),0 0 10px 4px rgba(255,214,140,.65),0 0 22px 8px rgba(255,190,110,.25)}
+.space-sun__ghost{background:rgba(255,253,244,.35);box-shadow:0 0 0 1px rgba(255,236,200,.75)}
+.space-sun__ghost[hidden]{display:none}
+.space-sun__axis input[type=range],.space-view__stars input[type=range]{flex:1 1 auto;min-width:0;margin:0;accent-color:var(--adt-color-accent);cursor:pointer}
+.space-sun__center{align-self:flex-end;margin-top:2px}
+.space-view__value{flex:0 0 40px;text-align:right;font-size:var(--adt-text-small);font-variant-numeric:tabular-nums;color:var(--adt-color-text-2)}
+.space-view__toggles{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.space-view .map-background-toggle:disabled{opacity:.45;cursor:default}
+.space-view .map-background-toggle:disabled:hover{background:transparent}
+
+/* ---- a run's page: the 시각화 button, the round way back to the first view, its sheet ---- */
+.space-view-recenter.adt-btn{width:var(--adt-control-s);min-width:var(--adt-control-s);height:var(--adt-control-s);padding:0;border-radius:999px}
+.space-view-recenter .adt-icon{display:block}
+.space-view-anchor{position:relative;display:inline-flex}
+.space-view-anchor[hidden]{display:none}
+.space-view-button{gap:6px}
+/* Open: a solid face, so the label reads over the globe in either theme; stronger than a
+   page's own rule for the buttons in its tool row. */
+.space-view-anchor>.space-view-button[aria-expanded=true]{background:var(--adt-color-surface-overlay-solid);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
+.space-view-pop .adt-btn.adt-btn--quiet{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:transparent}
+.space-view-pop .adt-btn.adt-btn--quiet:hover{background:var(--adt-color-surface-raised-hover)}
+.space-view-pop{position:absolute;top:calc(100% + 8px);left:0;z-index:30;box-sizing:border-box;width:320px;max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - 140px);overflow:auto;padding:var(--adt-space-3);border:1px solid var(--adt-color-border-strong);
+  border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);
+  color:var(--adt-color-text-1);font-size:var(--adt-text-small);text-align:left;transform-origin:top left}
+.space-view-pop[data-align=end]{left:auto;right:0;transform-origin:top right}
+.space-view-pop[hidden]{display:none}
+.space-view-pop .map-background-toggle,body[data-domain="satellite"] #satellite-scene-layers .map-background-toggle{min-height:var(--adt-control-m);font-size:var(--adt-text-body)}
+
+/* ---- the satellite map's work windows: names, values and states on the window's own surface ---- */
+.sat-ws{box-sizing:border-box;height:100%;overflow:auto;padding:var(--adt-space-4);background:transparent;color:var(--adt-color-text-1);
+  font-family:var(--adt-font);font-size:var(--adt-text-body);line-height:var(--adt-leading)}
+.sat-ws :is(h3,p,ul,dl){margin:0}
+.sat-ws__facts{gap:8px 16px;align-items:center}
+.sat-ws__facts dd{display:flex;justify-content:flex-end;min-width:0}
+.sat-ws__facts dd[title]{cursor:help}
+/* A source's state and, when the server has stopped asking it, the button that asks once more. */
+.sat-ws__state{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.sat-ws__head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.sat-ws__head h3{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
+.sat-ws__tag{display:inline-flex;align-items:center;min-height:20px;padding:0 6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
+  font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap;cursor:help}
+.sat-ws__list{display:grid;gap:2px;padding:0;list-style:none}
+.sat-ws__list li{min-height:28px;padding:4px 8px;margin:0 -8px;border-radius:var(--adt-radius-tag);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sat-ws__list li:hover{background:var(--adt-color-surface-raised-hover)}
+.sat-ws__empty{color:var(--adt-color-text-3)}
+.sat-ws__planned{height:100%;box-sizing:border-box}
+
+@media(prefers-reduced-motion:reduce){
+  .space-sun__map,.space-tools-chevron,.space-tools-heading button{transition:none}
+}

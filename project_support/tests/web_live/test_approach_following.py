@@ -28,3 +28,23 @@ def test_neighbor_in_the_right_lane_prevents_moving_into_it():
     c=TrafficAwareness().commands([*rows,neighbor],{},0)['A']
     assert c['right_m']==0
 
+
+def test_departure_merge_uses_observed_motion_and_both_flight_paths():
+    from user_application.uam_mission.scenario_pilots import ScenarioPilots
+
+    start = (37., 127., 20.)
+    merge = (37.01, 127., 320.)
+    ahead = dict(aircraft_id='A', flight_id='FA', position=(37.0006, 127., 100.), climb_end=merge)
+    later = dict(ahead, aircraft_id='B', flight_id='FB', position=(37.0003, 127., 40.))
+
+    def blockers(*rows, **policy):
+        return [b['flight_id'] for b in ScenarioPilots.departure_traffic(start, merge, rows, policy)]
+
+    assert blockers(later, ahead) == ['FA', 'FB']
+    assert blockers(dict(ahead, position=(37.0012, 127., 100.))) == []
+    assert blockers(dict(ahead, climb_end=(37.01, 127.005, 320.))) == []
+    assert blockers(dict(ahead, climb_end=(37.01, 127., 420.))) == []
+    assert blockers(ahead, traffic_horizontal_m=50.) == []
+    assert blockers(ahead, pilot_self_hold=False) == []
+    assert blockers(ahead, traffic_avoidance=False) == []
+

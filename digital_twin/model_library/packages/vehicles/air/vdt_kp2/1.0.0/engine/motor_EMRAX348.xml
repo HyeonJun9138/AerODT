@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<electric_engine name="EMRAX348">
+	<motor_type>PMSM</motor_type>
+	<motor_model>ECM</motor_model>
+	<kv>3.96</kv>
+	<kv_noload>4.89</kv_noload>
+	<kv_peak>2.48</kv_peak>
+	<kt>1.92</kt>
+	<resistance>0.01315</resistance>
+	<inductance>0.0001853</inductance>
+	<num_polepairs>10.0</num_polepairs>
+	<fric_coeff>0.05</fric_coeff>
+	<inertia>0.22042</inertia>
+	<rpm_max>3250.0</rpm_max>
+	<current_peak>570.0</current_peak>
+	<current_cont>230.0</current_cont>
+	<power_peak>230000.0</power_peak>
+	<power_cont>133000.0</power_cont>
+	<voltage_max>800.0</voltage_max>
+	<torque_peak>1000.0</torque_peak>
+	<torque_cont>425.0</torque_cont>
+	<gear_efficiency>0.95</gear_efficiency>
+<power unit="WATTS">230000.0</power></electric_engine>

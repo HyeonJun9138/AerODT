@@ -143,6 +143,18 @@ test('a flight that has not left its own deck yet is counted, not queued', () =>
   assert.equal(expectedAt(older), 0);
 });
 
+test('deck displays a forecast per pad, independently of the original request number',()=>{
+  const flight=(id,sequence,fato,order)=>({flight_id:id,aircraft_id:id,sequence,phase:'hold',airborne:true,
+    clearance:{flight_id:id,fato,arrival_forecast:{order}}});
+  const input=[flight('earlier-request',2,'F2',3),flight('energy-priority',3,'F2',2),
+    flight('other-pad',4,'F1',1),flight('leader',1,'F2',1)];
+  const result=landingQueue({holding:input});
+  assert.deepEqual(result.map(row=>row.flight_id),['other-pad','leader','energy-priority','earlier-request']);
+  assert.equal(result.at(-1).sequence,2);
+  input[0].clearance.released_s=0;
+  assert.equal(landingQueue({holding:input}).at(-1).order,null);
+});
+
 test('a stopped ground wait cannot enter the airborne landing queue through a stale holding flag',()=>{
   const row={aircraft_id:'G',phase:'gate_out',airborne:false,holding:true,ground_waiting:true,
     instruction:{action:'ground_wait'}};
@@ -219,17 +231,18 @@ test('the legend counts what the drawing shows, so the question from across the 
   await view.open('VP001');
   const legend = host.querySelector('.deck-legend').children.map(row => row.textContent);
   assert.equal(legend.length, 3, 'stands, pads and chargers');
-  assert.match(legend[0], /Gate.*점유 1.*예정 1.*가용 0/);
+  assert.match(legend[0], /주기장.*점유 1.*예정 1.*가용 0/);
   assert.match(legend[1], /FATO.*점유 1.*예정 0.*가용 1/);
 });
 
 test('choosing a resource says what it is and who is on it, and choosing it again lets go', async () => {
   const {view, host} = mount();
   await view.open('VP001');
-  assert.match(host.querySelector('.deck-picked').textContent, /도형을 누르면/);
+  assert.equal(host.querySelector('.deck-picked').textContent, '자원 미선택');
+  assert.match(host.querySelector('.deck-picked').getAttribute('title'), /도형을 눌러/);
   view.selected = 'gate:G1';
   view.paint();
-  assert.match(host.querySelector('.deck-picked').textContent, /Gate G1 · 점유 · FPL1/);
+  assert.match(host.querySelector('.deck-picked').textContent, /주기장 G1: 점유 \(FPL1\)/);
   const shape = host.querySelectorAll('.vp-resource').find(node => node.getAttribute('data-selected') === 'true');
   assert.ok(shape, 'and the drawing marks the one that is chosen');
 });
@@ -237,7 +250,7 @@ test('choosing a resource says what it is and who is on it, and choosing it agai
 test('a deck with no day says so instead of drawing an empty one', async () => {
   const {view, host} = mount({deck: null});
   await view.open('VP001');
-  assert.match(host.textContent, /재생 정보가 없습니다/);
+  assert.match(host.textContent, /재생 정보 없음/);
   assert.equal(host.querySelectorAll('.deck-queue-row').length, 0);
 });
 
@@ -247,7 +260,7 @@ test('a layout that cannot be read is said out loud, not drawn as an empty deck'
   assert.match(host.textContent, /HTTP 500/);
   const {view: bare, host: bareHost} = mount({record: {id: 'VP001', name: '여의도'}});
   await bare.open('VP001');
-  assert.match(bareHost.textContent, /저장된 지상 레이아웃이 없습니다/);
+  assert.match(bareHost.textContent, /저장된 지상 레이아웃 없음/);
   assert.ok(bareHost.querySelectorAll('.deck-queue-row').length > 0, 'the queue is still shown');
 });
 
@@ -265,11 +278,13 @@ test('closing puts the polling down and the panel back to the list', async () =>
   assert.equal(closed, 1);
 });
 
-test('the PSU list opens the deck it names, and the same row closes it again', () => {
+test('the PSU list selects a deck schedule and retains the selection on a second click', () => {
   const psu = readFileSync('user_application/web/domains/uam/operations/psu_panel.js', 'utf-8');
   assert.match(psu, /onclick:\(\)=>this\.openDeck\(row\.vertiport_id\)/);
-  assert.match(psu, /const next=this\.deckId===id\?null:id/, 'pressing the same row lets go');
+  assert.match(psu, /const next=id\|\|null/, 'only the explicit network control clears the selection');
   assert.match(psu, /'aria-pressed':String\(this\.deckId===row\.vertiport_id\)/);
+  const launchers = readFileSync('user_application/web/window_launchers.js', 'utf-8');
+  assert.doesNotMatch(launchers, /p\.openDeck=id=>/, 'window setup must preserve PSU schedule selection');
   const app = readFileSync('user_application/web/app.js', 'utf-8');
   assert.match(app, /createPanel\(DeckDetail,\{document,/);
   assert.match(app, /occupancy:operatingApi\.vertiport/);

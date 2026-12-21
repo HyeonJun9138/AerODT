@@ -5,10 +5,25 @@ const KEY = 'aerodt.map-display.v1';
 const FIELDS = {
   terrain: ['enabled', 'provider'],
   imagery: ['provider'],
-  buildings: ['enabled', 'provider', 'quality', 'distance', 'opacity', 'tint', 'brightness'],
-  clouds: ['enabled', 'product', 'opacity', 'refresh_seconds'],
+  buildings: ['enabled', 'provider', 'opacity'],
 };
+// What the system decides and no form offers (2026-12-17, the owner: "종류만 선택하게, 사람이 뭐 선택하게 하지 마.
+// 밝기, 높이 보정도 공개할 값은 아니잖아"). The buildings' detail follows the 화질 choice (scene_look.js
+// QUALITY_GRADES); their distance, tint, brightness and the V-World city's height correction keep the values the
+// server holds. What a browser kept of them from the rows that used to offer them is dropped, and they are taken
+// out of the described fields so that neither the settings nor the Library draws a control for them.
+export const SYSTEM_FIELDS = Object.freeze({buildings: Object.freeze(['quality', 'distance', 'tint', 'brightness', 'vworld_height_offset'])});
 const TOGGLES = new Set(['sunlight', 'place-names']);
+// What every opening of the map starts from (the operator's choice, 2026-11-19): bare-earth
+// ground, V-World imagery and the textured V-World city. A change holds while the page is
+// open and is not carried into the next opening; a reload, a relaunch or coming back to the
+// page starts here again. A choice this server does not offer falls back as any invalid
+// value does. Every other display choice is still remembered by this browser.
+export const OPENING_CHOICES = Object.freeze({
+  terrain: Object.freeze({provider: 'bare_earth_dem'}),
+  imagery: Object.freeze({provider: 'vworld_satellite'}),
+  buildings: Object.freeze({provider: 'vworld_3d'}),
+});
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const valid = (field, value) => {
   if (!field) return false;
@@ -25,6 +40,8 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
   let saved;
   try {saved = JSON.parse(storage?.getItem(KEY) || 'null');} catch { /* recover from old/corrupt data */ }
   const sources = object(saved?.sources) ? saved.sources : {};
+  for (const [id, fields] of Object.entries(OPENING_CHOICES)) sources[id] = {...(object(sources[id]) ? sources[id] : {}), ...fields};
+  for (const [id, names] of Object.entries(SYSTEM_FIELDS)) for (const name of names) delete sources[id]?.[name];
   const toggles = {};
   for (const id of TOGGLES) if (typeof saved?.toggles?.[id] === 'boolean') toggles[id] = saved.toggles[id];
   let description = null;
@@ -56,19 +73,26 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
       }
       const source = result.sources?.find(source => source.id === id);
       if (source) {
-        source.note = `이 브라우저에만 적용 · ${source.note ?? ''}`;
+        if (SYSTEM_FIELDS[id]) source.fields = source.fields?.filter(field => !SYSTEM_FIELDS[id].includes(field.name));
+        source.note = ['이 브라우저에만 적용', source.note].filter(Boolean).join(', ');
         const provider = fieldOf(id, 'provider')?.choices?.find(choice => choice.id === values.provider);
         if (provider) source.provider = provider.label;
       }
-      // The server cannot report whether this browser has rendered a layer.
+      // The server cannot report whether this browser has rendered a layer. A layer that is
+      // on says so in its state word alone (화면 설정 켜짐); only a hidden one adds a word.
       const state = result.state?.find(state => state.id === id);
       if (state) {state.status = values.enabled === false ? 'disabled' : 'configured';
-        state.message = values.enabled === false ? '이 브라우저에서 숨김' : '이 브라우저 표시 설정 · 지도 상태에서 연결 확인';}
+        state.message = values.enabled === false ? '이 브라우저에서 숨김' : '';}
     }
     if (seeded) persist();
     return result;
   };
   return {
+    // What the map can start on before the server has described anything: this opening's ground and city, and
+    // whether this browser had them switched off. (If the server turns out not to offer one, the description's
+    // overlay falls back as it always did and the map is told so then.)
+    opening: Object.freeze({terrain: sources.terrain?.enabled === false ? null : sources.terrain?.provider ?? null,
+      buildings: sources.buildings?.provider ?? null, buildingsEnabled: sources.buildings?.enabled !== false}),
     toggle(id, fallback) {return toggles[id] ?? fallback;},
     setToggle(id, value) {
       if (!TOGGLES.has(id) || typeof value !== 'boolean') return false;
@@ -82,9 +106,11 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
         const local = {}, shared = {};
         for (const [id, fields] of Object.entries(patch.sources ?? {})) {
           for (const [name, value] of Object.entries(fields)) {
+            // Not a person's to set from this page, here or on the shared server.
+            if (SYSTEM_FIELDS[id]?.includes(name)) continue;
             const personal = FIELDS[id]?.includes(name);
             if (personal && !valid(fieldOf(id, name), value)) {
-              throw Object.assign(new Error('Invalid display preference'), {data: {message: '화면 설정 값이 허용 범위를 벗어났습니다.'}});
+              throw Object.assign(new Error('Invalid display preference'), {data: {message: '화면 설정 값 허용 범위 초과'}});
             }
             const target = personal ? local : shared;
             (target[id] ??= {})[name] = value;

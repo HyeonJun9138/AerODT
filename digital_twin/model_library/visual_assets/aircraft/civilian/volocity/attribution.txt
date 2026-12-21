@@ -1,0 +1,8 @@
+Volocopter VoloCity display model
+Drawn by AeroDT (procedural geometry: project_support/tools/visual_assets/volocity_airframe_geometry.py and
+build_volocity_airframe.py) from the published dimensions of the 2019 design release and public pictures. No
+manufacturer or third-party model file was used, bought or downloaded.
+
+It depicts a real manufacturer's aircraft and carries its name as a livery detail. Volocopter and VoloCity are the
+manufacturer's trademarks. The model is not endorsed by the manufacturer and there is no warranty that its shape or
+dimensions match the aircraft beyond the published figures it was drawn to.

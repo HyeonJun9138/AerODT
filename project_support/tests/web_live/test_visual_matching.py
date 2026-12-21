@@ -9,7 +9,7 @@ from digital_twin.live_twin.state_synchronization import LiveSynchronizer
 from digital_twin.model_library.visual_matching import SatelliteModelMatcher, load_satellite_matching
 
 AVAILABLE = {'iss', 'hubble', 'landsat_8', 'terra', 'eo_1', 'ssl_1300', 'van_allen',
-             'gnss_bus', 'cubesat_3u', 'cubesat_1u', 'leo_comms_bus', 'starlink_flat', 'goes'}
+             'gnss_bus', 'cubesat_3u', 'cubesat_1u', 'leo_comms_bus', 'starlink_v2_mini', 'goes'}
 
 
 def matcher(available=AVAILABLE):
@@ -34,7 +34,8 @@ def test_same_series_object_is_labelled_series_not_exact():
 
 def test_constellation_families_use_their_bus_and_unknown_payloads_use_the_orbit_representative():
     resolver = matcher()
-    assert resolver.resolve('STARLINK-1008').asset_id == 'starlink_flat'
+    assert resolver.resolve('STARLINK-1008').asset_id == 'starlink_v2_mini'
+    assert resolver.resolve('STARLINK-32519').quality == 'representative', 'one model stands for every Starlink'
     assert resolver.resolve('ONEWEB-0012').asset_id == 'leo_comms_bus'
     assert resolver.resolve('ONEWEB-0012').quality == 'representative'
     assert resolver.resolve('COSMOS 2555', regime='LEO').asset_id == 'eo_1'
@@ -63,7 +64,7 @@ def test_stations_and_cubesats_use_their_own_representatives():
 
 
 def test_an_asset_awaiting_rights_review_is_never_assigned():
-    resolver = matcher(available=AVAILABLE - {'starlink_flat', 'leo_comms_bus', 'cubesat_3u'})
+    resolver = matcher(available=AVAILABLE - {'starlink_v2_mini', 'leo_comms_bus', 'cubesat_3u'})
     starlink = resolver.resolve('STARLINK-1008')
     assert starlink.asset_id == 'eo_1' and starlink.quality == 'representative'
     assert resolver.resolve('ONEWEB-0012').asset_id == 'eo_1'
@@ -120,7 +121,7 @@ def test_matching_is_resolved_once_per_catalogue_and_not_per_tick():
     sync = LiveSynchronizer(matcher=resolver)
     for step in range(5):
         entities = sync.synchronize(store.records(), epoch + 60 + step)
-    assert entities[0].visual_asset_id == 'starlink_flat'
+    assert entities[0].visual_asset_id == 'starlink_v2_mini'
     assert len(calls) == 1
 
 

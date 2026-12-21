@@ -18,6 +18,9 @@ test('loading screen and map overlay use the supplied local logo with accessible
   }
   assert.match(css, /\.brand-mark\{[^}]*width:74px[^}]*height:auto/);
   assert.match(loading,/class="loading-logo"/);
+  // A dark ground carries the dark-ground mark; the original stays for light.
+  assert.match(loading,/<picture class="loading-logo-dark"><source srcset="\/static\/branding\/aerodt-on-dark-1520\.webp" type="image\/webp">/);
+  assert.match(loading,/<img id="loading-logo-dark"[^>]*src="\/static\/branding\/aerodt-on-dark\.png"[^>]*alt=""[^>]*aria-hidden="true"[^>]*width="1520"[^>]*height="508"/);
   assert.match(overlay, /title="Developed by KADA"/);
   assert.match(overlay, /KADA/);
   assert.match(overlay, /id="map-credits"/);
@@ -32,7 +35,8 @@ test('brand logo is bundled as the original transparent PNG, not a downloads dep
 });
 
 test('tab uses the uppercase product name and a local teal favicon', () => {
-  assert.match(html, /<title>AERODT — Live Twin<\/title>/);
+  // The product is the platform, not one of its solutions.
+  assert.match(html, /<title>AERODT<\/title>/);
   assert.match(html, /rel="icon"[^>]*href="\/static\/favicon\.svg/);
   const icon = readFileSync(new URL('favicon.svg', web), 'utf8');
   assert.match(icon, /<svg/);
@@ -50,6 +54,16 @@ test('the maker mark stays small enough to sit over the map on a phone',()=>{
   assert.match(css,/@media\(max-width:700px\)\{\.brand-mark\{width:58px\}\}/);
   assert.ok(74*725/2170 < 26, 'the mark is a corner overlay, not a bar');
   assert.doesNotMatch(css,/--footer-height/);
+});
+
+test('the dark-ground mark has the original size and transparency',()=>{
+  const png=readFileSync(new URL('branding/aerodt-on-dark.png',web));
+  assert.equal(png.subarray(1,4).toString(),'PNG');
+  assert.equal(png.readUInt32BE(16),2170);assert.equal(png.readUInt32BE(20),725);assert.equal(png[25],6);
+  const webp=readFileSync(new URL('branding/aerodt-on-dark-1520.webp',web));
+  assert.equal(webp.subarray(12,16).toString(),'VP8L');
+  const header=webp.readUInt32LE(21);
+  assert.equal((header & 0x3fff)+1,1520);assert.equal(((header>>14) & 0x3fff)+1,508);
 });
 
 test('the brand is served at display resolution, and is held until it is whole so it never wipes in from the top',()=>{
@@ -84,6 +98,18 @@ function bootstrap(image,content){
   const document={getElementById:id=>id==='loading-logo'?image:null,querySelector:selector=>selector==='.loading-content'?content:null};
   new Function('document',source)(document);
 }
+test('in the dark theme the reveal waits for the dark-ground mark and shows both',async()=>{
+  const source=html.match(/<script id="brand-reveal">([\s\S]*?)<\/script>/)?.[1];
+  let settle;const dark={dataset:{},decode(){return new Promise(resolve=>{settle=resolve;});}};
+  const light={dataset:{},decode(){throw new Error('the light mark is not the one waited for');}},content={dataset:{}};
+  const document={documentElement:{dataset:{theme:'dark'}},
+    getElementById:id=>({'loading-logo':light,'loading-logo-dark':dark})[id]??null,
+    querySelector:selector=>selector==='.loading-content'?content:null};
+  new Function('document',source)(document);
+  await Promise.resolve();assert.equal(content.dataset.ready,undefined);
+  settle();await Promise.resolve();await Promise.resolve();
+  assert.equal(dark.dataset.ready,'true');assert.equal(light.dataset.ready,'true');assert.equal(content.dataset.ready,'true');
+});
 test('the brand and the text are revealed together, only once the image is whole',async()=>{
   let settle;const image={dataset:{},decode(){return new Promise((resolve,reject)=>{settle={resolve,reject};});}};
   const content={dataset:{}};

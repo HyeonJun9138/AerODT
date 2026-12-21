@@ -41,3 +41,24 @@ test('a high view starts from a coarser floor and the floor releases with descen
  assert.equal(detail.observe(0,1000,100),3,'descending does not sharpen at once');
  assert.equal(detail.observe(0,1000,2100),2.5,'it returns at the usual pace');
 });
+
+test('landing reset restores full city detail without carrying a distant backlog',()=>{
+ const detail=new TerrainDetail();
+ detail.observe(300,12000,0);detail.observe(300,12000,600);
+ assert.ok(detail.value>2);
+ assert.equal(detail.reset(),2);
+ assert.equal(detail.observe(0,1000,700),2);
+});
+
+test('photo terrain refines progressively through a pause and resumes immediately on another drag',()=>{
+ const detail=new TerrainDetail();
+ assert.equal(detail.navigationWeight(false,0),0);
+ assert.equal(detail.navigationWeight(true,100),1);
+ assert.equal(detail.navigationWeight(false,116),1,'ignore the first quiet frame');
+ const middle=detail.navigationWeight(false,700);
+ assert.ok(middle>0&&middle<1,'the full-detail view is not requested in one step');
+ assert.equal(detail.navigationWeight(true,740),1);
+ assert.equal(detail.navigationWeight(false,2000),0);
+ detail.navigationWeight(true,2100);detail.reset();
+ assert.equal(detail.navigationWeight(false,2116),0,'a new entry owns its initial detail');
+});

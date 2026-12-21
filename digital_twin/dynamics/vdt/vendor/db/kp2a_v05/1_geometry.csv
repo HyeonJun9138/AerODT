@@ -1,0 +1,4 @@
+element,x,y,z,description
+nose,0.0,0.0,0.0,Structural datum / nose location
+cg,6.9188,0.0000,0.9580,CG from KP2B rotor-relative x station and VFDS y/z
+aerorp,6.6516,0.0000,0.9580,AeroRP from KP2B rotor-relative x station and VFDS y/z

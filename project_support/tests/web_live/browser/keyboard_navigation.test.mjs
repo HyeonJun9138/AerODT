@@ -30,6 +30,26 @@ test('typing, shortcuts, modal, selection and background never move the camera',
  h.key('KeyW');h.handlers.get('window:blur')();h.tick();assert.equal(h.moves.length,count);
  h.key('KeyW');h.document.hidden=true;h.handlers.get('visibilitychange')();h.tick();assert.equal(h.moves.length,count);h.nav.destroy();assert.equal(h.handlers.size,0);
 });
+test('typing in a work window keeps map keys, even when focus is retargeted to the shadow host',()=>{
+ const h=harness(),input={closest:()=>input},host={closest:()=>null};
+ h.key('KeyQ');h.tick();
+ h.document.activeElement=host;
+ host.shadowRoot={activeElement:{shadowRoot:{activeElement:input}}};
+ h.handlers.get('focusin')();
+ assert.equal(h.nav.keys.size,0);
+ for(const code of ['KeyE','KeyW','KeyS','KeyQ','KeyA','KeyD','KeyZ','KeyX']){
+   assert.equal(h.key(code,'keydown',{target:host}).prevented,undefined);
+   h.tick();
+ }
+ host.shadowRoot.activeElement=null;
+ for(const extra of [{composedPath:()=>[input,host]},{defaultPrevented:true},{keyCode:229}]){
+   assert.equal(h.key('KeyE','keydown',{target:host,...extra}).prevented,undefined);
+   h.tick();
+ }
+ assert.equal(h.moves.length,1);
+ assert.ok(h.key('KeyE').prevented);h.tick();assert.ok(h.moves.at(-1).yaw>0);
+ h.nav.destroy();
+});
 test('speed scales with height; long frame gaps are bounded and diagonal speed is normalized',()=>{
  const a=harness(),b=harness();b.setHeight(10000);a.key('KeyW');b.key('KeyW');a.tick();b.tick();assert.ok(b.moves[0].forward>a.moves[0].forward);
  const c=harness();c.key('KeyW');c.key('KeyD');c.tick();assert.ok(Math.abs(Math.hypot(c.moves[0].forward,c.moves[0].right)-a.moves[0].forward)<1e-10);

@@ -38,6 +38,9 @@ class FastPhysicsEngine final {
   [[nodiscard]] const contracts::VehicleState& State() const noexcept;
   [[nodiscard]] bool IsGrounded() const noexcept;
 
+  [[nodiscard]] const aerodynamics::AerodynamicEnvironment& Environment() const noexcept {
+    return parameters_.aerodynamic_environment;
+  }
   void SetAerodynamicEnvironment(const aerodynamics::AerodynamicEnvironment& environment);
   void SetControlSurfaceAngle(std::size_t surface_index, double angle_rad);
 

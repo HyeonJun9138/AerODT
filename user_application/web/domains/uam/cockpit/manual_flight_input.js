@@ -24,7 +24,10 @@ export class ManualFlightInput {
     if(down){this.keys.add(e.code);if(!e.repeat&&e.code==='KeyZ')this.setMode('fixed_wing');if(!e.repeat&&e.code==='KeyX')this.setMode('multirotor');}
   }
   setMode(mode){if(!['fixed_wing','multirotor'].includes(mode))throw new Error('Invalid flight mode');this.mode=mode;}
-  setSource(source){if(!SOURCES.includes(source))throw new Error('Invalid input source');this.keys.clear();this.stick={x:0,y:0};this.padState=null;this.yaw=0;this.sendLook(0,0);this.source=source;this.groundIdleSeconds=0;this.groundIdleActive=false;}
+  setSource(source){if(!SOURCES.includes(source))throw new Error('Invalid input source');this.keys.clear();this.stick={x:0,y:0};this.padState=null;this.yaw=0;this.throttleRate=0;this.sendLook(0,0);this.source=source;this.groundIdleSeconds=0;this.groundIdleActive=false;}
+  // A sprung touch stick sets lever travel per second, not an absolute
+  // throttle. Releasing it leaves the lever where the pilot put it.
+  setThrottleRate(value){this.throttleRate=Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;}
   setYaw(value){if(Number.isFinite(value))this.yaw=Math.max(-1,Math.min(1,value));}
   setThrottle(value){if(Number.isFinite(value))this.throttle=Math.max(0,Math.min(1,value));}
   setStick(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return;const radius=Math.hypot(x,y),amount=Math.pow(Math.max(0,(Math.min(1,radius)-.04)/.96),1.5);this.stick=radius?{x:x/radius*amount,y:y/radius*amount}:{x:0,y:0};}
@@ -69,8 +72,8 @@ export class ManualFlightInput {
   }
   setProfile(profile){this.profile=profile;this.padState=null;}
   selectPad(index){this.padIndex=Number.isInteger(index)?index:null;this.padState=null;}
-  start(){this.keys.clear();this.active=true;}
-  suspend(reason='user'){this.keys.clear();this.stick={x:0,y:0};this.padState=this.padState?{down:this.padState.down}:null;this.yaw=0;this.sendLook(0,0);this.active=false;this.groundIdleSeconds=0;this.groundIdleActive=false;this.onSuspend(reason);}
+  start(){this.keys.clear();this.throttleRate=0;this.active=true;}
+  suspend(reason='user'){this.keys.clear();this.stick={x:0,y:0};this.padState=this.padState?{down:this.padState.down}:null;this.yaw=0;this.throttleRate=0;this.sendLook(0,0);this.active=false;this.groundIdleSeconds=0;this.groundIdleActive=false;this.onSuspend(reason);}
   // One reading of the stick, turned into the same four numbers the keyboard
   // and the screen produce. Buttons act here rather than in the panel because
   // a mode change has to be in the command that leaves on this tick.
@@ -126,6 +129,7 @@ export class ManualFlightInput {
       this.onChange(command);return command;
     }
     if(this.source==='keyboard')this.setThrottle(this.throttle+dt*.02*(Number(this.keys.has('KeyW'))-Number(this.keys.has('KeyS'))));
+    if(this.source==='screen'&&this.throttleRate)this.setThrottle(this.throttle+dt*.35*this.throttleRate);
     const x=this.source==='keyboard'?Number(this.keys.has('ArrowRight'))-Number(this.keys.has('ArrowLeft')):(this.stick?.x??0);
     const y=this.source==='keyboard'?Number(this.keys.has('ArrowDown'))-Number(this.keys.has('ArrowUp')):(this.stick?.y??0);
     const precision=(this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')) ? 0.25 : 1;

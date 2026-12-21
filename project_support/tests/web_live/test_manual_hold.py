@@ -9,6 +9,8 @@ the aircraft away from the spot it was asked to keep.
 import math
 
 import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 
 from user_application.uam_mission.manual_hold import (
     ALTITUDE, AUTHORITY, ENGAGE_SPEED_LIMIT, OFF, POSITION, RELEASE, ManualHold)

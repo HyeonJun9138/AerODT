@@ -1,0 +1,44 @@
+AerODT 현장 녹음 출처
+
+새소리 9개와 밤 환경음의 귀뚜라미 레이어에 사용한 공개 녹음입니다. iNaturalist 개별 녹음의 오디오 라이선스는 CC0 1.0입니다.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Passer montanus, BRD_sparrow_1, BRD_sparrow_3
+관찰 등록자 Radosław Puchałka, 2020-08-04, 87-134 Cegielnik, Polska
+iNaturalist 음원 127520, https://www.inaturalist.org/observations/55400674
+BRD_sparrow_1  0.14–0.355초, 0.51–0.8초, 1.01–1.31초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+BRD_sparrow_3  3.13–3.37초, 3.76–3.99초, 4.49–4.72초, 5.32–5.52초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+
+Passer montanus, BRD_sparrow_2
+관찰 등록자 Jeremy Barker, 2021-09-24, Mariabrunn, 88097 Eriskirch, Germany
+iNaturalist 음원 308848, https://www.inaturalist.org/observations/95945023
+BRD_sparrow_2  0.13–0.395초, 0.51–0.8초, 0.89–1.15초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+
+Parus cinereus, BRD_tit_1, BRD_tit_2
+관찰 등록자 Elizabeth, 2026-04-18, 154-0021, Japan
+iNaturalist 음원 1915066, https://www.inaturalist.org/observations/356867013
+BRD_tit_1  0.015–1.195초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+BRD_tit_2  3.04–4.227초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+
+Hypsipetes amaurotis, BRD_bulbul_1
+관찰 등록자 Paras, 2022-04-08, 59 Haesong-ro, Yeonsu-gu, Incheon, South Korea
+iNaturalist 음원 387642, https://www.inaturalist.org/observations/110739894
+BRD_bulbul_1  4.8–5.76초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+
+Pica serica, BRD_magpie_1, BRD_magpie_2
+관찰 등록자 Kalvin Chan, 2025-10-16, Sheung Shui, Hong Kong
+iNaturalist 음원 1671974, https://www.inaturalist.org/observations/321835941
+BRD_magpie_1  0.37–1.046초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+BRD_magpie_2  1.062–2.142초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+
+Streptopelia orientalis, BRD_dove_1
+관찰 등록자 Elizabeth, 2026-04-14, 123-3 Hikawachō, Kawagoe, Saitama 350-0851, Japan
+iNaturalist 음원 1912315, https://www.inaturalist.org/observations/356518326
+BRD_dove_1  1.78–3.775초, 발성 구간 발췌, 배경 감쇠, 모노 변환, 음량 조정
+
+Gryllus bimaculatus, AMB_night
+관찰 등록자 Crebassa Jason, 2025-09-12, Carbonia-Iglesias, Sardegna, IT
+iNaturalist 음원 1634552, https://www.inaturalist.org/observations/313517088
+AMB_night  0.12–3.88초, 여러 구간을 엇갈려 배치한 스테레오 풀벌레 합창과 ElevenLabs 밤 환경음 혼합
+
+환경음과 문, 계단, 충전, 걸음은 ElevenLabs Sound Effects 원본을 편집했습니다. 단체 걸음은 앞선 UAM 시연의 녹음을 함께 사용했고, 계단의 잠금음에 같은 시연의 짧은 금속 타격을 섞었습니다. 조작, 알림, 전환과 기체 사건 예제는 함께 제공한 코드로 합성했습니다.

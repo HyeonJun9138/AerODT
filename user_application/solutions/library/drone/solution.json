@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "solution": "drone",
+  "domain": "library",
+  "home_domain": "drone",
+  "order": 90,
+  "entry": "studio",
+  "label": "Library",
+  "icon": "cube",
+  "line": "드론 3D 모델",
+  "time": "보기",
+  "needs_link": false,
+  "requires": [
+    "model_gallery",
+    "shell"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "view",
+      "label": "보기",
+      "items": [
+        {
+          "id": "viewer",
+          "label": "3D 모델",
+          "opens": "model_gallery",
+          "module": "model_gallery",
+          "icon": "cube",
+          "line": "조명과 배경 전환, 이미지와 영상 저장",
+          "groups": [
+            "drone"
+          ]
+        }
+      ]
+    }
+  ]
+}

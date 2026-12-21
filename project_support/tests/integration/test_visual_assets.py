@@ -38,7 +38,8 @@ class VisualAssetTests(unittest.TestCase):
             self.assertEqual(flight['source_sha256'], meta['model']['sha256'])
             self.assertEqual(hashlib.sha256((directory / flight['path']).read_bytes()).hexdigest(), flight['sha256'])
             self.assertTrue(catalog[identifier]['uri'].endswith('/model.glb'))
-            self.assertTrue(catalog[identifier]['flight_visual']['uri'].endswith('/flight_model.glb'))
+            # the file the record names: `flight_model.glb` for the rig chain's aircraft, the KP-2A's own since 2026-11
+            self.assertTrue(catalog[identifier]['flight_visual']['uri'].split('?')[0].endswith('/' + flight['path']))
             self.assertEqual(len(catalog[identifier]['flight_visual']['rotors']['nodes']), count)
             doc = LIB.read_glb((directory / flight['path']).read_bytes())
             self.assertFalse(doc.get('skins'), 'flight rig is static geometry plus explicit node hinges')

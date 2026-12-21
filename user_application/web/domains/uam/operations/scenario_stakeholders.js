@@ -17,14 +17,14 @@ import {describePilotDecision} from './pilot_decision.js';
 export const POLL_MS = 2000;
 const PHASE_LABEL = {
   parked: '주기', gate_out: '지상 이동', takeoff: '이륙', climb: '상승', cruise: '순항',
-  descent: '강하', hold_exit: '역천이 · 대기 이동', hold: 'PSU 대기', hold_return: '접근 복귀',
+  descent: '강하', hold_exit: '역천이, 대기 이동', hold: 'PSU 대기', hold_return: '접근 복귀',
   landing: '착륙', gate_in: '지상 이동',
 };
 const onGround=phase=>['parked','gate_out','gate_in','charge'].includes(phase);
 export const phaseLabel = (phase,state={}) => {
   if(onGround(phase)){
     if(state.ground_waiting===true)return '지상 대기';
-    if(state.instruction?.action==='ground_wait')return '지상 이동 · 감속';
+    if(state.instruction?.action==='ground_wait')return '지상 이동 감속';
   }
   return PHASE_LABEL[phase] ?? phase ?? '';
 };
@@ -101,7 +101,7 @@ export class ScenarioVertiportMonitor {
     if (!deck) {root.textContent = ''; return;}
     root.textContent = '';
     root.append(this.el('header', {class: 'scenario-deck-head'},
-      this.el('strong', {text: deck.source==='physical'?'Physical 실제 운항 · 이 버티포트':'비행계획 재생 · 이 버티포트'}),
+      this.el('strong', {text: deck.source==='physical'?'이 버티포트의 Physical 실제 운항':'이 버티포트의 비행계획 재생'}),
       this.el('span', {class: 'scenario-deck-clock', text: deck.clock ?? ''})));
     root.append(this.el('div', {class: 'scenario-deck-figures'},
       this.figure('주기', deck.standing.length),
@@ -110,9 +110,9 @@ export class ScenarioVertiportMonitor {
       this.figure('출발', deck.outbound.length)));
     // Waiting first: it is the thing an operator is looking for, and the reason
     // this rehearsal exists.
-    root.append(this.list('대기 중', deck.holding, '대기 중인 기체가 없습니다.'));
-    root.append(this.list('접근 중', deck.inbound, '접근 중인 기체가 없습니다.'));
-    root.append(this.list('주기 중', deck.standing, '판 위에 기체가 없습니다.'));
+    root.append(this.list('대기 중', deck.holding, '대기 중인 기체 없음'));
+    root.append(this.list('접근 중', deck.inbound, '접근 중인 기체 없음'));
+    root.append(this.list('주기 중', deck.standing, '주기 중인 기체 없음'));
     const pads = Object.entries(deck.pads ?? {});
     if (pads.length) root.append(this.pads(pads));
   }
@@ -126,7 +126,9 @@ export class ScenarioVertiportMonitor {
     for (const row of rows) {
       const ground=onGround(row.phase),decision=describePilotDecision({state:row});
       const note = [phaseLabel(row.phase,row)];
-      if (row.sequence) note.push(`착륙 ${row.sequence}번`);
+      const order=decision.fields.find(field=>field.key==='arrival_order');
+      if(order)note.push(`${order.label} ${order.value}`);
+      else if(row.sequence&&!ground)note.push(`접수 ${row.sequence}번`);
       if (!ground&&row.hold_seconds > 0) note.push(`대기 ${seconds(row.hold_seconds)}`);
       if (row.stand) note.push(row.stand);
       if(ground&&decision.source==='버티포트 지상 통제')note.push(decision.reason);
@@ -138,7 +140,7 @@ export class ScenarioVertiportMonitor {
         onclick: () => this.onFocus(row)},
         this.el('strong', {text: row.aircraft_id}),
         this.el('span', {class: 'scenario-deck-flight', text: row.flight_id ?? ''}),
-        this.el('small', {text: note.filter(Boolean).join(' · ')})));
+        this.el('small', {text: note.filter(Boolean).join(', ')})));
     }
     return this.el('div', {class: 'scenario-deck-group'},
       this.el('h4', {class: 'scenario-deck-title', text: `${title} (${rows.length})`}), list);

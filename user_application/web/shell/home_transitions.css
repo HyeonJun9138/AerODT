@@ -1,0 +1,116 @@
+/* Home · how it moves (shell/home_transitions.js). Tokens only. Every move is inside the
+   motion query, so a still screen (the motion setting) gets the same screens without them. */
+
+/* While the page is on its way to another domain, the card has opened over the whole screen. */
+#home[data-departing] .home-shell{display:none}
+
+@media(prefers-reduced-motion:no-preference){
+  /* Home fades in over the work behind it and away from it again. */
+  #home::backdrop{transition:opacity var(--adt-motion-panel) var(--adt-ease)}
+  #home[open][data-phase="ready"] .home-shell{transition:opacity var(--adt-motion-page) var(--adt-ease),translate var(--adt-motion-page) var(--adt-ease)}
+  @starting-style{
+    #home[open]::backdrop{opacity:0}
+    html:not([data-home-transition]) #home[open][data-phase="ready"] .home-shell{opacity:0;translate:0 6px}
+  }
+  #home[data-phase="leaving"]::backdrop{opacity:0}
+  #home[data-phase="leaving"]{opacity:0;transition:opacity var(--adt-motion-panel) var(--adt-ease)}
+  /* Inside a move the move fades the page; the shell does not fade a second time. */
+  html[data-home-transition] #home .home-shell{transition:none}
+
+  /* The solution cards rise one after another into the screen they arrive in. */
+  #home[data-arrival="domain"][data-level="solutions"] .home-cards>*{animation:home-card-rise var(--adt-motion-page) var(--adt-ease) backwards;
+    animation-delay:calc(var(--rise,0) * var(--adt-motion-hover) / 4 + var(--adt-motion-hover))}
+
+  html[data-home-transition]{--home-move:calc(var(--adt-motion-page) + var(--adt-motion-hover));--home-ease:var(--adt-ease)}
+  html[data-home-transition="leaving"]{--home-move:calc(var(--adt-motion-page) + var(--adt-motion-hover))}
+  html[data-home-transition="departing"]{--home-move:calc(var(--adt-motion-page) + var(--adt-motion-panel))}
+  html[data-home-transition="arriving"]{--home-move:calc(var(--adt-motion-page) + var(--adt-motion-panel))}
+
+  /* Who plays which part. A part that is not on screen in a state is not captured in it, so
+     the card in front, the domain header and the arrival screen can share a name. */
+  html[data-home-transition] #home .domain-card[data-slot="front"]:not([data-domain=aircraft]) .domain-card__art img,
+  html:is([data-home-transition=entering],[data-home-transition=leaving],[data-home-transition=departing]) #home .aircraft-choice[data-chosen=true] img,
+  html[data-home-transition] #home .domain-hero__art img,
+  html[data-home-transition] .domain-arrival__art{view-transition-name:domain-art}
+  html[data-home-transition] #home .domain-card[data-slot="front"] .domain-card__name,
+  html:is([data-home-transition=entering],[data-home-transition=leaving],[data-home-transition=departing]) #home .aircraft-choice[data-chosen=true] .aircraft-choice__name,
+  html[data-home-transition] #home .domain-hero__name,
+  html[data-home-transition] .domain-arrival__name{view-transition-name:domain-name}
+  html:is([data-home-transition="entering"],[data-home-transition="leaving"],[data-home-transition="departing"]) #home .domain-card[data-slot="front"],
+  html:is([data-home-transition=entering],[data-home-transition=leaving],[data-home-transition=departing]) #home .aircraft-choice[data-chosen=true],
+  html:is([data-home-transition="entering"],[data-home-transition="leaving"]) #home .home-cards,
+  html[data-home-transition="departing"] #home .domain-arrival{view-transition-name:domain-surface}
+  html:is([data-home-transition="entering"],[data-home-transition="leaving"]) #home :is(.domain-title,.home-title){view-transition-name:home-title}
+  html[data-home-transition] #home .domain-card[data-slot="left"]{view-transition-name:domain-side-left}
+  html[data-home-transition] #home .domain-card[data-slot="right"]{view-transition-name:domain-side-right}
+
+  /* Two independent pictures travel from the parent into their own choices, and back. */
+  html:is([data-home-transition=aircraft-open],[data-home-transition=aircraft-close]) #home
+    :is(img[data-vehicle=uam],.aircraft-choice[data-domain=uam] img){view-transition-name:aircraft-aam}
+  html:is([data-home-transition=aircraft-open],[data-home-transition=aircraft-close]) #home
+    :is(img[data-vehicle=drone],.aircraft-choice[data-domain=drone] img){view-transition-name:aircraft-drone}
+  html:is([data-home-transition=aircraft-open],[data-home-transition=aircraft-close]) #home
+    :is(.domain-card[data-domain=aircraft],.aircraft-choices){view-transition-name:domain-surface}
+  html:is([data-home-transition=aircraft-open],[data-home-transition=aircraft-close]) #home
+    .domain-stage[data-aircraft] .domain-title{view-transition-name:domain-name}
+  html[data-home-transition]::view-transition-group(aircraft-aam),
+  html[data-home-transition]::view-transition-group(aircraft-drone){z-index:4}
+  html[data-home-transition]::view-transition-old(aircraft-aam),
+  html[data-home-transition]::view-transition-new(aircraft-aam),
+  html[data-home-transition]::view-transition-old(aircraft-drone),
+  html[data-home-transition]::view-transition-new(aircraft-drone){height:100%;object-fit:contain}
+
+  html[data-home-transition]::view-transition{pointer-events:none}
+  html[data-home-transition]::view-transition-group(*){animation-duration:var(--home-move);animation-timing-function:var(--home-ease)}
+  /* The page around the parts: a quicker, softer crossfade. */
+  html[data-home-transition]::view-transition-old(root){animation:home-vanish var(--adt-motion-panel) var(--adt-ease) both}
+  html[data-home-transition]::view-transition-new(root){animation:home-reveal var(--adt-motion-page) var(--adt-motion-hover) var(--adt-ease) both}
+
+  /* The card's glass spreads into the row of solutions, gathers back into a card, or opens
+     over the whole screen; what is behind the glass fades as it goes. */
+  html[data-home-transition]::view-transition-image-pair(domain-surface){overflow:hidden;border-radius:var(--adt-radius-panel);isolation:isolate}
+  html[data-home-transition="entering"]::view-transition-image-pair(domain-surface){animation:home-glass-spread var(--home-move) var(--home-ease) both}
+  html[data-home-transition="leaving"]::view-transition-image-pair(domain-surface){animation:home-glass-gather var(--home-move) var(--home-ease) both}
+  html[data-home-transition="departing"]::view-transition-image-pair(domain-surface){animation:home-glass-open var(--home-move) var(--home-ease) both}
+  html[data-home-transition]::view-transition-old(domain-surface),
+  html[data-home-transition]::view-transition-new(domain-surface){height:100%;object-fit:cover;object-position:top center}
+  html[data-home-transition]::view-transition-old(domain-surface){animation:home-vanish var(--adt-motion-leave) var(--adt-ease) both}
+  html[data-home-transition]::view-transition-new(domain-surface){animation:home-reveal var(--adt-motion-panel) var(--adt-motion-panel) var(--adt-ease) both}
+
+  /* The cards at the sides fall away outward, and come back from there. */
+  html[data-home-transition]::view-transition-old(domain-side-left){animation:home-side-out-left var(--adt-motion-page) var(--adt-ease) both}
+  html[data-home-transition]::view-transition-old(domain-side-right){animation:home-side-out-right var(--adt-motion-page) var(--adt-ease) both}
+  html[data-home-transition]::view-transition-new(domain-side-left){animation:home-side-in-left var(--adt-motion-page) var(--adt-motion-hover) var(--adt-ease) both}
+  html[data-home-transition]::view-transition-new(domain-side-right){animation:home-side-in-right var(--adt-motion-page) var(--adt-motion-hover) var(--adt-ease) both}
+
+  /* The picture and the name are one thing on both sides: they travel. */
+  html[data-home-transition]::view-transition-group(domain-art),
+  html[data-home-transition]::view-transition-group(domain-name){z-index:3}
+  html[data-home-transition]::view-transition-group(domain-surface){z-index:1}
+  html[data-home-transition]::view-transition-group(home-title){z-index:2}
+  html[data-home-transition]::view-transition-old(domain-art),
+  html[data-home-transition]::view-transition-new(domain-art){height:100%;object-fit:contain}
+  html[data-home-transition]::view-transition-old(domain-name),
+  html[data-home-transition]::view-transition-new(domain-name),
+  html[data-home-transition]::view-transition-old(home-title),
+  html[data-home-transition]::view-transition-new(home-title){object-fit:contain;object-position:center}
+}
+@keyframes home-vanish{to{opacity:0}}
+@keyframes home-reveal{from{opacity:0}}
+@keyframes home-card-rise{from{opacity:0;translate:0 6px}}
+@keyframes home-glass-spread{
+  0%,55%{background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+  100%{background:transparent;box-shadow:none}
+}
+@keyframes home-glass-gather{
+  0%{background:transparent;box-shadow:none}
+  45%,100%{background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+}
+@keyframes home-glass-open{
+  0%{background:var(--adt-color-surface-overlay-solid);border-radius:var(--adt-radius-panel)}
+  100%{background:var(--adt-color-bg);border-radius:0}
+}
+@keyframes home-side-out-left{to{opacity:0;transform:translateX(-110px) scale(.94)}}
+@keyframes home-side-out-right{to{opacity:0;transform:translateX(110px) scale(.94)}}
+@keyframes home-side-in-left{from{opacity:0;transform:translateX(-110px) scale(.94)}}
+@keyframes home-side-in-right{from{opacity:0;transform:translateX(110px) scale(.94)}}

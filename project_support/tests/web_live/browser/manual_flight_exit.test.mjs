@@ -74,8 +74,8 @@ test('a session that ends by itself ends the mode too, rather than leaving a dea
     if (generation !== instance.generation) return;
     if (!ready) return;
     instance.panel.input.active = false;
-    instance.panel.setStatus('closed', '종료됨', '연결 종료 · 계획에서 다시 실행하세요');
-    instance.notify('수동 세션 연결이 종료되었습니다.');
+    instance.panel.setStatus('closed', '종료됨', '연결 종료, 계획에서 다시 실행');
+    instance.notify('수동 세션 연결 종료');
     instance.stop();
   };
   onclose();
@@ -148,4 +148,28 @@ test('the strip offers 재개 only when there is something to resume, and never 
   assert.equal(host.children.length, 0, '조작부가 대시보드에 남지 않는다');
   assert.equal(panel.root.hidden, true);
   panel.destroy();
+});
+
+test('VDT advances a completed case once and ignores a late timer after disconnection, stop or case change',async()=>{
+  const {registerHooks}=await import('node:module');
+  const mount=registerHooks({resolve(id,ctx,next){
+    return next(id.startsWith('/visualization/')?new URL('../../../../digital_twin/visualization/web/'+id.slice(15),import.meta.url).href:id,ctx);
+  }});
+  const {DroneStudio}=await import('../../../../user_application/web/domains/drone/drone_studio.js').finally(()=>mount.deregister());
+  const no=()=>{};
+  for(const path of ['complete','stop','stale','failed']){
+    const tasks=[],connected=[];
+    const studio=Object.assign(Object.create(DroneStudio.prototype),{
+      active:true,prepared:{test:{id:'job',cases:[{index:0},{index:1}]}},caseIndex:0,
+      window:{setTimeout:fn=>tasks.push(fn),clearTimeout:no},configureTransition:no,releaseKeys:no,
+      media:{stop:no},timeline:{reset:no},keyboard:{setProfile:no},lockSetup:no,sound:{resetFlight:no},
+      panel:{connect:{}},text:v=>v,root:{dataset:{}},paintWind:no,updateSetup:no,paintTest:no,connect:v=>connected.push(v)
+    });
+    const state={mission:{test_phase:path==='failed'?'failed':'complete'}};
+    studio.watchCase(state);studio.watchCase(state);
+    if(path==='stop')studio.endFlight();
+    if(path==='stale')studio.prepared.test={id:'other',cases:[{index:0},{index:1}]};
+    for(const fn of tasks)fn();
+    assert.deepEqual(connected,path==='complete'?[{id:'job',case:1}]:[],path);
+  }
 });

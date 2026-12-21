@@ -19,7 +19,7 @@ test('buffered map timing is disclosed separately from sensor transport and curr
     latency_breakdown:{sender_age_s:.1,transport_s:.2,receiver_age_s:.3}};
   const before=structuredClone(value),host=paint(value);
   assert.match(host.textContent,/지도 표시 1\.23초 전 관측/);
-  assert.match(host.textContent,/관측→송신 0\.10s · 전송 0\.20s · 수신 후 0\.30s/);
+  assert.match(host.textContent,/관측→송신 0\.10s, 전송 0\.20s, 수신 후 0\.30s/);
   assert.deepEqual(value,before);
 });
 
@@ -30,7 +30,7 @@ test('Physical detail shows the actual native guidance and distinguishes the pla
     gate_assignment:{planned_stand:'G1',assigned_stand:'G4',revision:2,reason:'계획 Gate 실제 점유'}});
   const before=structuredClone(value),host=paint(value);
   assert.match(host.textContent,/접근 고도 조절/);assert.match(host.textContent,/FPL70/);
-  assert.match(host.textContent,/계획 Gate.*G1/);assert.match(host.textContent,/배정 Gate.*G4/);
+  assert.match(host.textContent,/계획 주기장.*G1/);assert.match(host.textContent,/배정 주기장.*G4/);
   assert.match(host.textContent,/계획 Gate 실제 점유/);assert.doesNotMatch(host.textContent,/G3/);
   assert.match(host.textContent,/10 Hz/);assert.deepEqual(value,before);
 });
@@ -46,14 +46,14 @@ test('Physical ground detail reports the received blocker instead of old airborn
   assert.match(host.textContent,/UAM0080/);assert.match(host.textContent,/27\.5 m/);assert.match(host.textContent,/8초/);
   assert.doesNotMatch(host.textContent,/이전 체공|이전 착륙|수직 착륙/);
   const braking=paint(detail('gate_in',{...operations,ground_waiting:false}));
-  assert.match(braking.textContent,/지상 이동 · 감속/);
+  assert.match(braking.textContent,/지상 이동 감속/);
 });
 
 test('Physical unavailable native guidance does not invent a cause from a stopped vehicle report',()=>{
   const host=paint(detail('descent',{instruction:{},guidance:{available:false,reason:'approach_altitude_adjustment'},
     gate_assignment:{planned_stand:'G1',assigned_stand:null,revision:0,reason:'가용 Gate 없음'}}));
   assert.doesNotMatch(host.textContent,/접근 고도 조절|기수 정렬|역천이 안정화/);
-  assert.match(host.textContent,/상세 사유 미제공/);assert.match(host.textContent,/배정 Gate.*미확보/);
+  assert.match(host.textContent,/상세 사유 미제공/);assert.match(host.textContent,/배정 주기장.*미확보/);
 });
 
 test('Physical actual traffic wait stays ahead of generic clearance and native approach guidance',()=>{
@@ -65,7 +65,7 @@ test('Physical actual traffic wait stays ahead of generic clearance and native a
 
 test('Physical sensor rendering retains legacy packets without operations and hides missing detail',()=>{
   const host=paint(detail('cruise',undefined));
-  assert.match(host.textContent,/Physical 센서 관측/);assert.match(host.textContent,/순항/);
+  assert.match(host.textContent,/실제 센서 관측/);assert.match(host.textContent,/순항/);
   assert.equal(host.querySelectorAll('.physical-operations').length,0);
   assert.equal(paint(null).hidden,true);
 });

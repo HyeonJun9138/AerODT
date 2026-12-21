@@ -118,3 +118,10 @@ def test_pushback_advance_passes_zero_speed_cusp_and_finishes(side):
         if distance>=total-1e-6:break
     assert distance==pytest.approx(total)
     assert speed==pytest.approx(0)
+
+
+def test_takeoff_inherits_the_actual_taxi_heading_even_if_path_coordinates_are_rounded():
+    taxi = {"path": [[127, 37, 0, "deck:A"], [127.00001, 37.00001, 0, "deck:A"]],
+            "ground_motion": {"headings_deg": [323.0, 52.99]}}
+    assert native.departure_heading([taxi]) == pytest.approx(52.99)
+    assert native.departure_heading([]) == 0.0

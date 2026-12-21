@@ -14,7 +14,7 @@ from digital_twin.contracts.ground_operations import (
     GroundObservation, GroundRouteProposal, MovementAuthority,
 )
 from digital_twin.model_library.ground_motion import ACCEL_MPS2
-from digital_twin.model_library.ground_routes import RouteGeometry, route_geometry, same_route_geometry
+from digital_twin.model_library.ground_routes import RouteGeometry, route_geometry
 
 _STOP_MARGIN_M = .01
 _OBSERVATION_TOLERANCE_M = .25
@@ -52,6 +52,9 @@ class VertiportGroundControl:
         # A graph does not change between configurations, so neither does
         # this; before it was kept every proposal re-ran the enumeration.
         self._candidate_cache = {}
+        # Static points, geometry and route IDs for the same candidate paths.
+        self._proposal_cache = {}
+        self._reviewed_proposals = {}
         # vertiport -> how many times its graph has been configured; part of
         # the review stamp, since a new graph is a new set of paths.
         self._configurations = {}
@@ -64,6 +67,8 @@ class VertiportGroundControl:
         self._maximum_radius.clear()
         self._route_graphs.clear()
         self._candidate_cache.clear()
+        self._proposal_cache.clear()
+        self._reviewed_proposals.clear()
         self._configurations.clear()
         self._sequence = 0
 
@@ -121,6 +126,7 @@ class VertiportGroundControl:
         nodes = {identifier: (float(item['position_m'][1]), float(item['position_m'][0]))
                  for identifier, item in raw_nodes.items()}
         edges = {}
+        one_way = False
         for edge in (layout or {}).get('edges', ()):
             first, second = str(edge.get('from') or ''), str(edge.get('to') or '')
             if first not in nodes or second not in nodes:
@@ -129,20 +135,28 @@ class VertiportGroundControl:
             if not math.isfinite(length) or length < 0:
                 raise ValueError('taxi edge length must be finite and non-negative')
             edges.setdefault(first, []).append((second, length))
-            edges.setdefault(second, []).append((first, length))
+            if edge.get("direction") == "forward":
+                one_way = True
+            else:
+                edges.setdefault(second, []).append((first, length))
         edges = {identifier: tuple(sorted(links)) for identifier, links in edges.items()}
         graph = (nodes, edges, int(alternatives))
         self._route_graphs[str(vertiport_id)] = graph
         self._configurations[str(vertiport_id)] = self._configurations.get(str(vertiport_id), 0) + 1
         self._candidate_cache = {key: paths for key, paths in self._candidate_cache.items()
                                  if key[0] != str(vertiport_id)}
+        self._proposal_cache = {key: candidates for key, candidates in self._proposal_cache.items()
+                                if key[0] != str(vertiport_id)}
+        self._reviewed_proposals = {key: review for key, review in self._reviewed_proposals.items()
+                                    if key[0] != str(vertiport_id)}
 
         endpoints = [str(item['id']) for item in [*((layout or {}).get('gates') or ()),
                                                    *((layout or {}).get('fatos') or ())]
                      if item.get('id') in nodes]
         potential = {}
         for index, first in enumerate(endpoints):
-            for second in endpoints[index + 1:]:
+            others = endpoints[:index] + endpoints[index + 1:] if one_way else endpoints[index + 1:]
+            for second in others:
                 for path in self._paths(str(vertiport_id), nodes, edges, first, second, int(alternatives)):
                     geometry = route_geometry(tuple(nodes[node] for node in path))
                     canonical = min(geometry.points, tuple(reversed(geometry.points)))
@@ -179,11 +193,31 @@ class VertiportGroundControl:
         if isinstance(limit, bool) or int(limit) < 1:
             raise ValueError('proposal limit must be a positive integer')
         limit = min(configured_limit, int(limit))
-        paths = self._paths(identifier, nodes, edges, str(start_id), str(goal_id), limit)
+        start, goal = str(start_id), str(goal_id)
+        key = (identifier, start, goal, limit)
+        candidates = self._proposal_cache.get(key)
+        if candidates is None:
+            paths = self._paths(identifier, nodes, edges, start, goal, limit)
+            prepared = []
+            for rank, path in enumerate(paths, 1):
+                points = tuple(nodes[node] for node in path)
+                geometry = route_geometry(points)
+                digest = hashlib.sha1('|'.join(path).encode('utf-8')).hexdigest()[:10]
+                prepared.append((rank, path, points, geometry,
+                                 f'ground:{identifier}:{start}:{goal}:{rank}:{digest}'))
+            candidates = self._proposal_cache[key] = tuple(prepared)
+        # Several stand admissions may inspect this taxi route before anything
+        # moves. Retain one immutable answer per configured endpoint pair.
+        traffic = tuple((o.aircraft_id, tuple(o.point_m), o.radius_m) for o in observations
+                        if o.vertiport_id == identifier and o.aircraft_id != aircraft_id)
+        claims = tuple(claim for claim in self._claims.values()
+                       if claim.vertiport_id == identifier and claim.aircraft_id != aircraft_id)
+        stamp = (radius_m, traffic, claims)
+        reviewed = self._reviewed_proposals.get(key)
+        if reviewed is not None and reviewed[0] == stamp:
+            return reviewed[1]
         result = []
-        for rank, path in enumerate(paths, 1):
-            points = tuple(nodes[node] for node in path)
-            geometry = route_geometry(points)
+        for rank, path, points, geometry, route_id in candidates:
             stop = geometry.length_m
             blockers = set()
 
@@ -197,27 +231,29 @@ class VertiportGroundControl:
                 elif abs(candidate - stop) <= _EPS:
                     blockers.add(str(blocker))
 
-            for observation in observations:
-                if (observation.vertiport_id != identifier
-                        or observation.aircraft_id == aircraft_id):
+            # Same conservative broad phase as authorize(). Test the exact
+            # footprint for every point within or touching the padded box.
+            lo_x, lo_y, hi_x, hi_y = geometry.bounds
+            for blocker, point, footprint in traffic:
+                radius = radius_m + footprint
+                margin = abs(radius) + 1.
+                x, y = point
+                if x < lo_x-margin or x > hi_x+margin or y < lo_y-margin or y > hi_y+margin:
                     continue
-                restrict(geometry.occupied_intervals(
-                    route_geometry((observation.point_m,)), radius_m + observation.radius_m),
-                    observation.aircraft_id)
-            for claim in self._claims.values():
-                if claim.vertiport_id != identifier or claim.aircraft_id == aircraft_id:
-                    continue
+                restrict(geometry.occupied_intervals(route_geometry((point,)), radius), blocker)
+            for claim in claims:
                 restrict(geometry.occupied_intervals(
                     claim.geometry, radius_m + claim.radius_m, 0.0, None,
                     claim.start_m, claim.end_m), claim.aircraft_id)
-            digest = hashlib.sha1('|'.join(path).encode('utf-8')).hexdigest()[:10]
             result.append(GroundRouteProposal(
                 vertiport_id=identifier,
-                route_id=f'ground:{identifier}:{start_id}:{goal_id}:{rank}:{digest}',
-                start_id=str(start_id), goal_id=str(goal_id), node_ids=path,
+                route_id=route_id,
+                start_id=start, goal_id=goal, node_ids=path,
                 path_m=points, distance_m=geometry.length_m, rank=rank,
                 clear_distance_m=max(0.0, stop), blocked_by=tuple(blockers)))
-        return tuple(result)
+        proposals = tuple(result)
+        self._reviewed_proposals[key] = (stamp, proposals)
+        return proposals
 
     def configure_routes(self, vertiport_id, paths_m, *, radius_m=7.0):
         """Register immutable possible taxi paths before issuing port claims.
@@ -295,6 +331,7 @@ class VertiportGroundControl:
                 raise ValueError('duplicate ground observation: '+observation.aircraft_id)
             observed[observation.aircraft_id] = observation
         # All input validation precedes mutation of control state.
+        radii = {}
         for identifier, request in batch.items():
             point = geometry[identifier].point_at(request.distance_m)
             observation = observed.get(identifier)
@@ -304,16 +341,14 @@ class VertiportGroundControl:
                 maximum_radius = self._maximum_radius.get(request.vertiport_id)
                 if maximum_radius is not None and observation.radius_m > maximum_radius:
                     raise ValueError('active observed radius exceeds the registered operating maximum')
-                if math.dist(point, observation.point_m) > _OBSERVATION_TOLERANCE_M:
+                offset = math.dist(point, observation.point_m)
+                if offset > _OBSERVATION_TOLERANCE_M:
                     raise ValueError('request progress and same-tick observation disagree')
+                radii[identifier] = max(request.radius_m, observation.radius_m) + offset
             else:
                 observed[identifier] = GroundObservation(identifier, request.vertiport_id,
                                                         point, request.radius_m)
-        # Enclose any small projection roundoff and the larger reported radius.
-        radii = {identifier: max(request.radius_m, observed[identifier].radius_m)
-                 + math.dist(geometry[identifier].point_at(request.distance_m),
-                             observed[identifier].point_m)
-                 for identifier, request in batch.items()}
+                radii[identifier] = float(request.radius_m)
         by_port = {}
         for observation in observed.values():
             by_port.setdefault(observation.vertiport_id, []).append(observation)
@@ -364,8 +399,23 @@ class VertiportGroundControl:
             for observation in by_port.get(request.vertiport_id, ()):
                 if observation.aircraft_id == identifier:
                     continue
-                obstacle = route_geometry((observation.point_m,))
                 radius = radii[identifier]+radii.get(observation.aircraft_id, observation.radius_m)
+                if observation.sweep_m:
+                    # Only an empty carrier already committed to a crossing has a sweep.
+                    # Aircraft granted the lane first will have held it at the gate or pad.
+                    restrict(occupied(route, route_geometry(observation.sweep_m), radius, start,
+                                      min(route.length_m, stop+_STOP_MARGIN_M),
+                                      observation.sweep_start_m, observation.sweep_end_m), observation.aircraft_id)
+                    continue
+                # The exact point query rejects this box before inspecting any
+                # segments. Do that before constructing a transient geometry or
+                # hashing a per-decision cache key for distant parked aircraft.
+                x, y = observation.point_m
+                lo_x, lo_y, hi_x, hi_y = route.bounds
+                margin = abs(radius)+1.
+                if x < lo_x-margin or x > hi_x+margin or y < lo_y-margin or y > hi_y+margin:
+                    continue
+                obstacle = route_geometry((observation.point_m,))
                 # Query through the margin before applying the shifted stop line;
                 # clipping at an earlier shifted stop would hide a tighter line.
                 restrict(occupied(route, obstacle, radius, start,
@@ -380,7 +430,7 @@ class VertiportGroundControl:
             # A blocked winner may not occupy an intersection while awaiting its
             # exit. Retreat its permission to the previous safe point, never its
             # actual position. Iterate because retreat can expose another zone.
-            if stop < route.length_m-_EPS:
+            if start+_EPS < stop < route.length_m-_EPS:
                 egress_zones = []
                 for other in ordered:
                     if other.aircraft_id == identifier or other.vertiport_id != request.vertiport_id:
@@ -389,17 +439,13 @@ class VertiportGroundControl:
                                      radii[identifier]+radii[other.aircraft_id],
                                      start, route.length_m, other.distance_m)
                     egress_zones.append((zones, other.aircraft_id))
-                for potential in self._potential_routes.get(request.vertiport_id, ()):
-                    if same_route_geometry(route, potential):
-                        continue
-                    # Size a safe stop for the largest admitted future aircraft,
-                    # not only those already requesting movement this tick.
-                    # Its valid future projection error must fit here as well.
+                potential = self._potential_routes.get(request.vertiport_id)
+                if potential:
                     clearance = (radii[identifier]+self._maximum_radius[request.vertiport_id]
                                  + _OBSERVATION_TOLERANCE_M)
-                    zones = occupied(route, potential, clearance,
-                                     start, route.length_m)
+                    zones = tuple(route.potential_egress_intervals(potential, clearance, start))
                     egress_zones.append((zones, None))
+                braking_end = start+request.speed_mps**2/(2*ACCEL_MPS2)
                 changed = True
                 while changed and stop > start+_EPS:
                     changed = False
@@ -409,7 +455,6 @@ class VertiportGroundControl:
                             # Intersection etiquette cannot revoke the braking corridor
                             # of an already moving aircraft. Keep the physically
                             # clear stop; its prefix remains protected from others.
-                            braking_end = start+request.speed_mps**2/(2*ACCEL_MPS2)
                             if (safe_before >= braking_end-_EPS and
                                     safe_before < stop-_EPS and stop <= high+_STOP_MARGIN_M+_EPS):
                                 stop = safe_before

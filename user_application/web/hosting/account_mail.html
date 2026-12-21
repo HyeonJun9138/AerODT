@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>$subject</title>
+  <style>
+    @media only screen and (max-width:520px) {
+      .outer {padding:0 !important}
+      .content {padding:26px 20px 22px !important}
+      .title {font-size:22px !important;line-height:31px !important}
+      .inset {padding:0 14px !important}
+      .code {font-size:16px !important;letter-spacing:0 !important}
+      .help {padding:20px !important}
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#edf3f8;color:#122c48">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#edf3f8">
+    <tr><td class="outer" align="center" style="padding:28px 8px">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff"
+             style="width:100%;max-width:600px;table-layout:fixed;border-radius:14px;overflow:hidden;font-family:'Malgun Gothic','Apple SD Gothic Neo',Arial,sans-serif">
+        <tr><td bgcolor="#102946" style="font-size:0;line-height:0;border-bottom:3px solid #3ab8e8">
+          $header
+        </td></tr>
+        <tr><td class="content" style="padding:32px 38px 28px;word-break:keep-all;overflow-wrap:anywhere">
+          <p style="margin:0 0 11px;color:#006698;font-size:12px;line-height:18px;font-weight:700;letter-spacing:1.1px">
+            <span style="letter-spacing:0">AeroDT</span> &nbsp; / &nbsp; $category &nbsp; / &nbsp; <span lang="en">$category_en</span>
+          </p>
+          <h1 class="title" style="margin:0;color:#102b47;font-size:26px;line-height:37px;letter-spacing:-0.7px;word-wrap:break-word">$heading</h1>
+          <p lang="en" style="margin:5px 0 23px;color:#526980;font-size:16px;line-height:23px;word-wrap:break-word">$heading_en</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#f0f7fc"
+                 style="border:1px solid #d4e6f2;border-radius:10px;table-layout:fixed">
+            <tr><td class="inset" style="padding:0 19px">
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="table-layout:fixed;font-family:inherit">
+                <tr>
+                  <td width="46" valign="top" style="padding:15px 0;font-size:13px;line-height:23px;color:#13537a;font-weight:700">ID</td>
+                  <td dir="ltr" style="padding:15px 0;font-size:16px;line-height:23px;color:#112f4c;font-weight:700;word-break:break-all">$email</td>
+                </tr>
+                <tr>
+                  <td width="46" valign="top" style="padding:15px 0;border-top:1px solid #d4e6f2;font-size:13px;line-height:23px;color:#13537a;font-weight:700">PW</td>
+                  <td style="padding:15px 0;border-top:1px solid #d4e6f2;font-size:15px;line-height:23px;color:#112f4c;font-weight:700">
+                    $credential
+                    <div style="font-size:13px;line-height:20px;color:#506780;font-weight:400;margin-top:3px">$credential_note</div>
+                  </td>
+                </tr>
+              </table>
+            </td></tr>
+          </table>
+          <p style="margin:22px 0 0;color:#203c56;font-size:15px;line-height:25px">$instruction</p>
+          <p lang="en" style="margin:5px 0 0;color:#536a80;font-size:14px;line-height:21px">$instruction_en</p>
+          $notice
+        </td></tr>
+        <tr><td class="help" bgcolor="#f6f9fc" style="padding:20px 38px 23px;border-top:1px solid #e0eaf3;word-break:keep-all">
+          <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:#203c56">계정 문의 &nbsp; <span lang="en" style="color:#536a80;font-size:13px">Account support</span></p>
+          <a href="mailto:$recipient" style="color:#006b9f;font-size:16px;font-weight:700;line-height:24px;text-decoration:underline;word-break:break-all">$support</a>
+          <p style="margin:9px 0 0;color:#536a80;font-size:13px;line-height:20px">문의하실 때는 비밀번호나 인증번호를 보내지 마세요.<br>
+            <span lang="en">Please keep passwords and verification codes out of support emails.</span></p>
+        </td></tr>
+        <tr><td bgcolor="#102946" style="line-height:0">
+          $footer
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

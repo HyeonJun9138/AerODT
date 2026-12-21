@@ -1,106 +1,154 @@
-"""데크 아래 터미널 층: 평면이 어디서 오고, 계단이 어디로 내려놓는지.
-
-Nothing in the terminal storey is authored. Its plan is the deck's own outline
-set in by a constant, and the way down is the structure already standing beside
-every charger. These are the properties that have to hold for a person to be
-able to walk it, and the two that a shortcut would quietly break.
-"""
+"""The vertiport's passenger terminal in the studio: the floor laid out as a tycoon game builds it, and the day's
+passengers run through it against the deck's own aircraft schedule (2026-11-23, user: "타이쿤처럼 실내도 테스트해 볼
+수 있게, 연구처럼 — 도착, 부가시설, 식사, 체크인 — 좀 더 고도화해서")."""
 import math
+import tempfile
+from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from digital_twin.model_library import vertiport_layout as vl
-
-
-def port(**changes):
-    definition = vl.validate_definition({"name": "여의도", "latitude": 37.525, "longitude": 126.920,
-                                         "heading_deg": 18, "gates": 3, "platform_height_m": 20,
-                                         "fatos": [{"role": "takeoff"}, {"role": "landing"}], **changes})
-    return vl.generate_layout(definition)
-
-
-def offsets(corners, inset_ring):
-    """How far each edge of `inset_ring` lies inside the matching edge of `corners`."""
-    count = len(corners)
-    area = sum(corners[i][0] * corners[(i + 1) % count][1] - corners[(i + 1) % count][0] * corners[i][1]
-               for i in range(count))
-    turn = 1.0 if area > 0 else -1.0
-    found = []
-    for i in range(count):
-        (x0, y0), (x1, y1) = corners[i], corners[(i + 1) % count]
-        length = math.hypot(x1 - x0, y1 - y0)
-        normal = (-(y1 - y0) / length * turn, (x1 - x0) / length * turn)
-        edge = (inset_ring[i], inset_ring[(i + 1) % count])
-        found.append([(normal[0] * (p[0] - x0) + normal[1] * (p[1] - y0)) for p in edge])
-    return found
+from communication.web.domains.uam.vertiport_studio_routes import create_vertiport_studio_router
+from data.simulation.vertiport_design_records import VertiportDesignRecords
+from digital_twin.model_library import terminal_design, vertiport_design
+from digital_twin.simulation import terminal_flow, vertiport_capacity
+from user_application.uam_mission.vertiport_studio import VertiportStudio
 
 
-def test_a_deck_on_the_ground_has_no_storey_under_it_rather_than_a_buried_one():
-    # The key is absent rather than null: a layout without the room for a storey
-    # does not carry an empty one, and every reader treats it as optional.
-    assert "terminal" not in port(platform_height_m=2)
-    assert "terminal" not in port(platform_height_m=vl.TERMINAL_STOREY_M + 0.5)
-    assert port(platform_height_m=vl.TERMINAL_STOREY_M + 0.6)["terminal"]["cores"]
+def day(hours=3, **operations):
+    design = vertiport_design.template()
+    deck = vertiport_capacity.analyze(design, {"hours": hours, **operations})
+    return design, deck, vertiport_capacity.validate_operations({"hours": hours, **operations})
 
 
-def test_the_floor_is_one_storey_under_the_deck_and_the_rest_is_still_air():
-    layout = port(platform_height_m=20)
-    terminal = layout["terminal"]
-    # `platform_height_m` is how far the deck stands above the ground, not a
-    # slab thickness. Reading it as a thickness put the floor underground.
-    assert terminal["floor_drop_m"] == vl.TERMINAL_STOREY_M
-    assert terminal["ground_clearance_m"] == pytest.approx(20 - vl.TERMINAL_STOREY_M)
-    assert terminal["clear_height_m"] == vl.TERMINAL_CLEAR_M
-    assert terminal["clear_height_m"] < terminal["storey_m"], "슬래브 두께가 남아야 한다"
+def run(terminal, hours=3, replications=3, seed=1):
+    design, deck, ops = day(hours)
+    return terminal_flow.simulate(terminal, deck["timeline"]["flights"], ops, replications=replications, seed=seed,
+                                  window=(0.0, deck["timeline"]["window_s"]))
 
 
-@pytest.mark.parametrize("corners", [
-    [[-40, -30], [40, -30], [40, 30], [-40, 30]],
-    # The case a shortcut breaks: a long thin deck. Scaling the ring towards
-    # its centroid sets the long sides in much further than the short ones,
-    # and the overhang of a deck is a constant.
-    [[-94, -30], [94, -30], [94, 30], [-94, 30]],
-    # Turned, because a real deck is turned to its approach.
-    [[-41.339, -23.674], [19.529, -43.452], [41.339, 23.674], [-19.529, 43.452]],
-])
-def test_the_plan_is_the_deck_set_in_by_the_same_overhang_on_every_edge(corners):
-    terminal = vl._terminal(corners, [], 20)
-    for edge in offsets(corners, terminal["outline_m"]):
-        for distance in edge:
-            assert distance == pytest.approx(vl.TERMINAL_INSET_M, abs=1e-3)
+@pytest.fixture(scope="module")
+def template():
+    return terminal_design.template(["G1", "G2", "G3", "G4"])
 
 
-def test_every_boarding_point_on_the_floor_becomes_a_way_down_to_it():
-    layout = port()
-    terminal, boarding = layout["terminal"], layout["boarding_points"]
-    assert len(terminal["cores"]) == len(boarding) > 0
-    for core, point in zip(terminal["cores"], boarding):
-        # Carried through rather than re-derived, so a gate renamed upstairs is
-        # the same gate downstairs.
-        assert (core["boarding"], core["gate"], core["charger"]) == (point["id"], point["gate"], point.get("charger"))
-        assert core["size_m"] == list(point["size_m"])
-        assert core["center_m"] == pytest.approx(point["center_m"], abs=1e-3)
+def test_the_template_is_a_whole_terminal_with_the_studys_defaults(template):
+    kinds = {item["kind"] for item in template["facilities"]}
+    assert {"entrance", "exit", "kiosk", "id_check", "security_lane", "cafe_counter", "table_set", "shop", "restroom",
+            "lounge_seats", "gate"} <= kinds
+    assert sorted(item["stand"] for item in template["facilities"] if item["kind"] == "gate") == ["G1", "G2", "G3", "G4"]
+    assert terminal_design.check(template, ["G1", "G2", "G3", "G4"]) == []
+    p = template["passengers"]
+    assert p["kiosk_share"] == 0.10 and p["arrive_before_min"] == [30.0, 15.0] and p["fnb_min"] == [15.0, 15.0]
+    services = {item["kind"]: item["service_s"][0] for item in template["facilities"] if "service_s" in item}
+    assert services["id_check"] == 23.8 and services["security_lane"] == 9.8, "the study's ID check and security times"
+    assert template["congestion"]["weights"] == [0.1, 0.5, 0.4] and template["congestion"]["very_congested"] == 0.7
 
 
-def test_a_stair_never_puts_you_back_inside_the_stair_you_just_used():
-    # Landing inside the shaft would send a walker straight back through it,
-    # up and down for ever.
-    layout = port()
-    terminal = layout["terminal"]
-    inside = vl._ring_contains(terminal["outline_m"])
-    for core in terminal["cores"]:
-        half = math.hypot(*core["size_m"]) / 2
-        for landing in (core["landing_m"], core["deck_exit_m"]):
-            reach = math.dist(landing, core["center_m"])
-            assert reach > half, f"{core['id']} {landing} 이 계단 발밑"
-        assert inside(core["landing_m"]), f"{core['id']} 아래층 착지점이 바닥 밖"
-        # The two ends are on opposite sides of the shaft: down leads inward,
-        # up leads out onto the deck away from the middle of the floor.
-        assert math.dist(core["landing_m"], core["deck_exit_m"]) > half * 2
+def test_a_terminal_names_what_is_wrong_with_it(template):
+    with pytest.raises(ValueError, match=r"facilities\[0\]\.kind"):
+        terminal_design.validate({"facilities": [{"id": "X", "kind": "rocket", "x": 0, "y": 0}]})
+    with pytest.raises(ValueError, match="stand"):
+        terminal_design.validate({"facilities": [{"id": "G", "kind": "gate", "x": 0, "y": 0, "stand": "G9"}]}, ["G1"])
+    bare = terminal_design.validate({"facilities": [{"id": "K1", "kind": "kiosk", "x": 0, "y": 0}]})
+    codes = {check["message"] for check in terminal_design.check(bare)}
+    assert any("출입구" in m for m in codes) and any("보안 검색" in m for m in codes)
+    stacked = dict(template, facilities=template["facilities"] + [dict(template["facilities"][2], id="K99")])
+    assert any(check["code"] == "overlap" for check in terminal_design.check(stacked))
 
 
-def test_a_boarding_point_out_over_the_overhang_gets_no_stair_rather_than_one_in_mid_air():
-    corners = [[-40, -30], [40, -30], [40, 30], [-40, 30]]
-    over = {"id": "B9", "gate": "G9", "charger": "C9", "center_m": [38.5, 0],
-            "size_m": [3.6, 2.6], "height_m": 2.8}
-    assert vl._terminal(corners, [over], 20)["cores"] == []
+def test_a_facility_turns_about_its_middle_and_serves_from_its_front():
+    item = {"id": "K", "kind": "kiosk", "x": 10.0, "y": 5.0, "heading_deg": 90.0}
+    sx, sy = terminal_design.service_point(item)
+    assert sx == pytest.approx(10.6) and sy == pytest.approx(5.0), "facing east, served from the east"
+    q0, q1 = terminal_design.queue_slot(item, 0), terminal_design.queue_slot(item, 1)
+    assert q1[0] > q0[0] > sx, "and the queue grows away from it"
+
+
+def test_every_passenger_of_every_flight_comes_through_and_the_run_repeats_by_seed(template):
+    first, again = run(template, seed=3), run(template, seed=3)
+    assert first["summary"] == again["summary"], "the same draws give the same day"
+    s = first["summary"]
+    assert s["passengers"]["mean"] == pytest.approx(s["departing"]["mean"] + s["arriving"]["mean"], abs=0.01)
+    served = {f["kind"]: 0 for f in first["facilities"]}
+    for f in first["facilities"]:
+        served[f["kind"]] += f["served"]
+    assert served["id_check"] == pytest.approx(s["departing"]["mean"], abs=0.1), "every departing passenger shows an ID"
+    assert served["security_lane"] == pytest.approx(s["departing"]["mean"], abs=0.1)
+    assert served["gate"] == pytest.approx(s["departing"]["mean"], abs=0.1), "and boards at a gate"
+    assert all(f["mean_wait_s"] >= 0 for f in first["facilities"])
+    tracks = first["replay"]["passengers"]
+    assert tracks and all(len(p["track"]) % 5 == 0 and p["track"][-2] == terminal_flow.STATES["gone"] for p in tracks)
+    assert all(all(p["track"][k] <= p["track"][k + 5] + 1e-6 for k in range(0, len(p["track"]) - 5, 5)) for p in tracks[:200]), \
+        "a track runs forward in time"
+
+
+def test_a_second_id_desk_shortens_the_id_queue_as_in_the_study(template):
+    busy = dict(template, passengers={**template["passengers"], "arrive_before_min": [12.0, 3.0]})
+    one = run(busy, hours=3, replications=4)
+    two = run(dict(busy, facilities=[dict(f, servers=2) if f["kind"] == "id_check" else f for f in busy["facilities"]]),
+              hours=3, replications=4)
+    wait = lambda result: next(a["mean_wait_s"] for a in result["areas"] if a["id"] == "id_check")
+    assert wait(two) < wait(one)
+
+
+def test_congestion_is_the_studys_weighted_sum_and_lateness_is_reported(template):
+    result = run(template)
+    weights = template["congestion"]["weights"]
+    s = result["series"]["lounge"]
+    a, b, c = max(s["occupants"]) or 1, max(s["wait_s"]) or 1, max(s["occupancy"]) or 1
+    k = max(range(len(s["congestion"])), key=lambda i: s["congestion"][i])
+    expected = weights[0] * s["occupants"][k] / a + weights[1] * s["wait_s"][k] / b + weights[2] * s["occupancy"][k] / c
+    assert s["congestion"][k] == pytest.approx(expected, abs=2e-3)
+    # passengers that turn up late make their flight late
+    late = dict(template, passengers={**template["passengers"], "arrive_before_min": [-6.0 + 6.0, 0.0], "boarding_call_min": 1.0,
+                                      "fnb_share": 1.0, "fnb_min": [60.0, 0.0]})
+    slow = dict(late, facilities=[dict(f, service_s=[300.0, 0.0]) if f["kind"] == "security_lane" else f for f in late["facilities"]])
+    lagging = run(slow, hours=2, replications=1)
+    assert lagging["summary"]["late_flights"]["mean"] > 0
+    assert any(f["late_s"] > 0 for f in lagging["flights"])
+
+
+def test_the_wire_runs_the_terminal_and_a_study_keeps_it():
+    app = FastAPI()
+    folder = Path(tempfile.mkdtemp())
+    app.include_router(create_vertiport_studio_router(VertiportStudio(VertiportDesignRecords(folder / "studies.json"))))
+    client = TestClient(app)
+    described = client.get("/api/v1/vertiport-studio/options").json()["terminal"]
+    assert {k["id"] for k in described["kinds"]} == set(terminal_design.KINDS)
+    design = client.post("/api/v1/vertiport-studio/template", json={}).json()["design"]
+    built = client.post("/api/v1/vertiport-studio/terminal/template", json={"design": design}).json()
+    assert built["checks"] == [] and built["schema_version"] == 1
+    checked = client.post("/api/v1/vertiport-studio/terminal/check", json={"design": design, "terminal": built["terminal"]}).json()
+    assert checked["checks"] == []
+    result = client.post("/api/v1/vertiport-studio/terminal/analyze",
+                         json={"design": design, "operations": {"hours": 2}, "terminal": built["terminal"], "replications": 2}).json()
+    assert result["summary"]["replications"] == 2 and result["deck"]["window_s"] == 7200
+    assert client.post("/api/v1/vertiport-studio/terminal/analyze",
+                       json={"design": design, "terminal": built["terminal"], "replications": 0}).status_code == 422
+    study = client.post("/api/v1/vertiport-studio/studies", json={"design": design, "terminal": built["terminal"]}).json()["study"]
+    again = client.get(f"/api/v1/vertiport-studio/studies/{study['id']}").json()["study"]
+    assert again["terminal"]["facilities"] == built["terminal"]["facilities"]
+    plain = client.post("/api/v1/vertiport-studio/studies", json={"design": design}).json()["study"]
+    assert "terminal" not in plain, "a study without a terminal stays as it was"
+
+
+def test_the_floor_that_is_simulated_is_the_floor_that_is_drawn():
+    """Every kind's size and anchor points are the facility model's own (terminal_furniture/manifest.json)."""
+    import json
+    manifest = json.loads((Path(__file__).resolve().parents[3] / "digital_twin/model_library/visual_assets/procedural/terminal_furniture/manifest.json")
+                          .read_bytes())["kinds"]
+    assert set(manifest) == set(terminal_design.KINDS)
+    for kind, spec in terminal_design.KINDS.items():
+        model = manifest[kind]
+        assert list(spec["size"]) == pytest.approx(model["footprint_m"], abs=0.01), kind
+        assert spec["height"] == pytest.approx(model["height_m"], abs=0.01), kind
+        if spec["role"] in ("server", "dwell", "gate"):
+            assert list(spec["service"]) == pytest.approx(model["service_m"], abs=0.01), kind
+            assert list(spec["queue"]) == pytest.approx(model["queue_dir"], abs=1e-6), kind
+        if "staff" in spec:
+            assert list(spec["staff"]) == pytest.approx(model["staff_m"], abs=0.01), kind
+        if "seats_m" in spec:
+            flat = lambda rows: [value for row in rows for value in row]
+            assert flat(spec["seats_m"]) == pytest.approx(flat(model["seats_m"]), abs=0.01), kind

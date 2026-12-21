@@ -45,6 +45,11 @@ def _seconds(flight, *keys):
 def _departure_status(flight, state, due_s, now_s):
     phase = (state or {}).get("phase")
     if phase == "gate_out":
+        carrier = state.get("skid_carrier") or {}
+        if state.get("carrier_pending") or carrier.get("phase") in ("approach", "engage", "secured", "lift"):
+            if now_s >= due_s + LATE_S:
+                return "late"
+            return "boarding" if carrier.get("phase") == "secured" else "scheduled"
         return "taxi"
     if state and (state.get("airborne") or phase in ("takeoff", "climb", "cruise")):
         return "airborne"
@@ -126,6 +131,46 @@ def board(flights, live, vertiport_id, now_s, rows=ROWS, ahead_s=AHEAD_S, behind
             # with them so the room and the wall cannot disagree about it, and
             # so the browser does not need a second copy of this rule.
             "waiting": waiting_by_gate(shown)}
+
+
+def day_schedule(flights, live, vertiport_id, now_s, outcomes=None, flight_times=None):
+    """All planned movements for a deck, including past and future flights.
+
+    Unlike the passenger board this is an on-demand PSU view; it must not
+    truncate to the next ten flights or turn completed flights into late ones.
+    """
+    listed = flights.values() if hasattr(flights, "values") else flights or ()
+    live, outcomes, flight_times = live or {}, outcomes or {}, flight_times or {}
+    movements = []
+    for flight in listed:
+        if not isinstance(flight, dict) or not flight.get("flight_id"):
+            continue
+        for departing, place, times in (
+                (True, flight.get("origin"), ("off_block_s", "lift_off_s")),
+                (False, flight.get("destination"), ("in_block_s", "touchdown_s"))):
+            if place != vertiport_id:
+                continue
+            due = _seconds(flight, *times)
+            if due is None:
+                continue
+            row = _row(flight, live.get(flight["flight_id"]), due, now_s, departing)
+            # Report stand and runway times separately. An absent observation
+            # stays unknown even when a later event proves the flight finished.
+            actual = flight_times.get(flight["flight_id"], {})
+            for field, kind in (("atd_s", "off_block"), ("ata_s", "in_block"),
+                                ("actual_takeoff_s", "takeoff"), ("actual_touchdown_s", "touchdown")):
+                stamp = actual.get(kind)
+                row[field] = stamp if stamp is not None and stamp <= now_s else None
+            outcome = outcomes.get(flight["flight_id"])
+            if outcome == "cancelled":
+                row.update(status="cancelled", status_text="취소", late_s=0.0)
+            elif outcome == "in_block":
+                row.update(status="departed" if departing else "arrived",
+                           status_text="출발" if departing else "도착", late_s=0.0)
+            movements.append(row)
+    movements.sort(key=lambda row: (row["time_s"], row["flight_id"], row["direction"]))
+    return {"vertiport_id": vertiport_id, "time_s": round(float(now_s), 1),
+            "clock": flight_schedule.clock_text(now_s), "movements": movements}
 
 
 def waiting_by_gate(rows):

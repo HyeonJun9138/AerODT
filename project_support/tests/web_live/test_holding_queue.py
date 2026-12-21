@@ -37,6 +37,91 @@ def test_unknown_or_rejected_airspace_is_not_allocated():
     assert q.reserve('a','VP',positions(ANCHOR,INBOUND),ANCHOR,0,120,45,lambda p:False) is None
 
 
+def test_survey_order_uses_current_rank_and_keeps_live_occupancy_outside_the_geometry_cache(monkeypatch):
+    from digital_twin.simulation import holding_queue as h
+
+    points = [(1, 0, (37., 127., 110.), 2.), (2, 90, (37., 128., 115.), 3.)]
+    monkeypatch.setattr(h, "surveyed_sites", lambda *args: points)
+    q = HoldingQueue()
+
+    def options(rank):
+        return list(q.surveyed_candidates("V", "F", (37., 127., 100.), INBOUND, ANCHOR, rank, 10., 20., 3., None))
+
+    h._ordered_sites.cache_clear()
+    first = options(1)
+    assert first[0] == ("Q1-R1-000", (37., 127., 110.))
+    assert options(1) == first and h._ordered_sites.cache_info().hits == 1
+    assert options(2)[0] == ("Q2-R2-090", (37., 128., 120.))
+    assert options(7)[0] == ("Q7-R2-090", (37., 128., 160.))
+    assert q.reserve("A", "V", first, ANCHOR, 0., 120., 45., lambda p: True)["target"] == first[0][1]
+    assert q.conflicts(first[0][1], ANCHOR, 120., 45., ["A"])
+    q.release("A")
+    assert not q.conflicts(first[0][1], ANCHOR, 120., 45., ["A"])
+
+
+def test_surveyed_bays_preserve_approach_and_separate_following_landing():
+    from digital_twin.simulation.scenario_engine import ScenarioEngine
+    from project_support.tests.web_live.test_scenario_engine import schedule_of,row,VERTIPORTS,NETWORK
+    class Buildings:
+        tower=None
+        def top_agl(self,lat,lon,radius):
+            import math
+            if self.tower and math.hypot(*relative(self.tower,(lat,lon,0))[:2])<radius:
+                return 400.
+            return 0.
+    building=Buildings()
+    schedule=schedule_of(row('F','A','VP1','VP2','06:30:00'),
+        row('G','B','VP1','VP2','06:31:00',stand='G3',arrival_stand='G4',touchdown='07:01:00'))
+    def engine():
+        return ScenarioEngine(schedule,vertiports=VERTIPORTS,network=NETWORK,
+                              obstacles=building,elevation=lambda lon,lat:0.)
+    e=engine()
+    try:
+        f=e.flights['F'];route=e.route(f)
+        first=next(e._queue_candidates(e.aircraft['A'],flight=f,route=route))[1]
+        rejoin=route.phases[route.landing_index].points[0]
+        # The tower is between a previously admissible bay and the pad.
+        building.tower=tuple(.7*a+.3*b for a,b in zip(first,rejoin))
+    finally:e.close()
+    e=engine()
+    try:
+        reservations=[]
+        for owner,airframe in [('F','A'),('G','B')]:
+            f=e.flights[owner];route=e.route(f)
+            flown,claim,_=e._build_waiting_route(e.aircraft[airframe],f,route,e.time_s)
+            descent=flown.phases[flown.descent_index]
+            leg=descent.detail['psu_bay_leg']
+            assert descent.points[leg+1]==claim['target'] and descent.points[leg+2]==claim['rejoin']
+            assert descent.points[:leg+1]+descent.points[leg+2:]==route.phases[route.descent_index].points
+            assert e._holding_leg_clear(descent.points[leg],claim['target'])
+            assert e._holding_leg_clear(claim['rejoin'],claim['target'])
+            if first[:2]==claim['target'][:2]:
+                assert claim['target'][2]>=445. and claim['rejoin'][2]>=445.
+            reservations.append(claim)
+        lead,follow=reservations
+        assert '/Q1-R1-' in lead['slot'] and '/Q2-R2-' in follow['slot']
+        assert not nearby(lead['target'],follow['target'],120.,45.)
+    finally:e.close()
+
+
+def test_incomplete_survey_keeps_aircraft_at_stand_without_a_hold_claim():
+    from digital_twin.simulation.scenario_engine import ScenarioEngine
+    from project_support.tests.web_live.test_scenario_engine import schedule_of,row,VERTIPORTS,NETWORK
+    class Uncovered:
+        def top_agl(self,lat,lon,radius):
+            return None
+    e=ScenarioEngine(schedule_of(row('F','A','VP1','VP2','06:30:00')),
+        vertiports=VERTIPORTS,network=NETWORK,elevation=lambda lon,lat:0.,obstacles=Uncovered())
+    try:
+        a=e.aircraft['A'];a.flight=e.flights['F'];a.route=e.route(a.flight)
+        pose=(a.latitude,a.longitude,a.altitude)
+        assert not e._prepare_waiting_route(a,e.time_s)
+        assert a.instruction['action']=='departure_wait' and not e.psu.waiting.reservations
+        assert (a.latitude,a.longitude,a.altitude)==pose
+        assert not e._holding_leg_clear(ANCHOR,INBOUND)
+    finally:e.close()
+
+
 def test_fato_queue_levels_follow_live_rank_in_ten_metre_steps():
     first=list(fato_positions(ANCHOR,1));third=list(fato_positions(ANCHOR,3))
     assert len(first)==len(third)==8

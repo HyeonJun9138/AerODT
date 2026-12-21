@@ -92,7 +92,7 @@ def continue_flight(engine, aircraft_id, *, battery_pct=None, now=None):
     if aircraft.airborne or aircraft.phase != "parked":
         raise ValueError("도착 GATE에 정차한 상태에서만 다음 비행을 준비할 수 있습니다")
     if not upcoming["same_location"]:
-        raise ValueError("다음 비행 출발지와 현재 기체 위치가 다릅니다 · 재배치 운항이 필요합니다")
+        raise ValueError("다음 비행 출발지와 현재 기체 위치가 다릅니다. 재배치 운항이 필요합니다")
     if isinstance(battery_pct, bool) or not isinstance(battery_pct, (int, float)) or not math.isfinite(battery_pct):
         raise ValueError("다음 비행 준비에 배터리 잔량이 필요합니다")
     target = float(upcoming["target_soc_pct"])
@@ -226,15 +226,18 @@ def prepare_initial_departure(engine, aircraft, now):
         aircraft.instruction={'action':'departure_wait','reason':str(problem)}
 
 
-def initial_departure_owner(engine, origin, now, *, destination=None, arrival_fato=None):
+def initial_departure_owner(engine, origin, now, *, destination=None, arrival_fato=None, fleet=None):
     """The opening owner, including a request submitted before lease expiry.
 
     The unsubmitted opportunity is bounded.  A submitted request is a queue
     claim and therefore survives that display/decision window until the pilot
     receives the assignment or cancels it.  Neither form overrides an aircraft
     that has already started or any physical resource blocker.
+
+    ``fleet`` may name the aircraft to look at, in fleet order. The dispatch
+    pass hands over the ones somebody is flying: no other can own an opening.
     """
-    for a in engine.aircraft.values():
+    for a in (engine.aircraft.values() if fleet is None else fleet):
         ext=a.external
         if (ext and not ext.get('departed') and not a.failed
                 and ext.get('initial_priority_from_s',float('inf'))<=now
@@ -369,7 +372,7 @@ def advance_request(engine, aircraft, now):
         ext.pop('departure_pending', None)
         return
     if not manual_procedure.fresh(aircraft):
-        answer = {'state':'hold','reason':'출발 요청 유지 · 기체 위치 수신 대기'}
+        answer = {'state':'hold','reason':'출발 요청 유지, 기체 위치 수신 대기'}
     else:
         try:
             answer = request_departure(engine, aircraft.aircraft_id, now=now)
@@ -400,7 +403,7 @@ def _request_departure(engine, aircraft_id, *, now=None):
         raise ValueError("배정된 비행편이 없습니다")
     ready_s = manual_procedure.earliest_departure(engine,aircraft,flight)
     if when < ready_s:
-        return {"state":"hold","reason":"계획 출발·회항 준비·도착 진입 순서 시각 대기",
+        return {"state":"hold","reason":"계획 출발, 회항 준비, 도착 진입 순서 시각 대기",
                 "ready_s":ready_s,"wait_s":ready_s-when}
     if aircraft.vertiport != flight["origin"]:
         return {"state": "refused", "reason": "기체의 현재 버티포트와 출발지가 다릅니다"}
@@ -416,7 +419,7 @@ def _request_departure(engine, aircraft_id, *, now=None):
     if blockers:
         owners = sorted({engine.flights.get(b['flight_id'], {}).get('aircraft_id', b['flight_id'])
                          for b in blockers})
-        return {"state": "hold", "reason": f"{pad[0]} {pad[1]} 출발 경로 확보 대기 · 선행 기체 {', '.join(owners)}",
+        return {"state": "hold", "reason": f"{pad[0]} {pad[1]} 출발 경로 확보 대기, 선행 기체 {', '.join(owners)}",
                 "vertiport": pad[0], "fato": pad[1], "blocked_by": owners}
     taxi_s = route.phases[0].duration_s if route.phases and route.phases[0].stage == "gate_out" else 0.0
     permit = engine.psu.request_departure(flight_id=prepared["flight_id"], vertiport=pad[0],
@@ -446,7 +449,7 @@ def _request_departure(engine, aircraft_id, *, now=None):
     aircraft.remember(when)
     engine._record(when, "taxi_requested", prepared, direct=route.direct)
     return {"state": "granted", "vertiport": pad[0], "fato": pad[1],
-            "cleared_s": permit.cleared_s, "reason": "지상 이동 허가 · 배정 FATO 정차 후 이륙 허가를 요청하세요"}
+            "cleared_s": permit.cleared_s, "reason": "지상 이동 허가, 배정 FATO 정차 후 이륙 허가를 요청하세요"}
 
 
 def request_arrival(engine, aircraft_id, *, eta_s=None, now=None):
@@ -495,7 +498,7 @@ def request_hold(engine, aircraft_id, *, now=None):
             engine._assigned_plans.pop(flight['flight_id'], None)
             engine.psu.forget(flight['flight_id'])
         aircraft.instruction = {}
-        return {'state':'accepted','reason':'출발 요청 취소 · GATE 대기 유지'}
+        return {'state':'accepted','reason':'출발 요청 취소, GATE 대기 유지'}
     flight = aircraft.flight
     if flight is None:
         return {"state": "refused", "reason": "출발 허가를 먼저 받으세요"}
@@ -516,10 +519,10 @@ def request_hold(engine, aircraft_id, *, now=None):
         # why the bay line never reached a pilot even before there was a bay.
         queue = clearance.as_dict().get("reason") or ""
         return {**clearance.as_dict(), "state": "holding",
-                "reason": f"지정 대기점 배정 · {queue}".rstrip(" ·") if assigned
-                          else (queue or "대기 순번 유지 · 배정 가능한 대기점 없음"),
+                "reason": f"지정 대기점 배정, {queue}".rstrip(", ") if assigned
+                          else (queue or "대기 순번 유지, 배정 가능한 대기점 없음"),
                 "hold": dict(aircraft.hold) if aircraft.hold else None}
-    return {"state": "granted", "reason": "대기 불필요 · 접근을 계속하세요",
+    return {"state": "granted", "reason": "대기 불필요, 접근을 계속하세요",
             "was_holding": bool(held and held.holding), **clearance.as_dict()}
 
 
@@ -685,13 +688,19 @@ def request(engine, aircraft_id, kind, **detail):
     elif kind=='hold':
         aircraft.external.pop('landing_cleared_s',None)
         aircraft.external.pop('approach_cleared_s',None)
-        if aircraft.airborne and aircraft.clearance:
-            aircraft.clearance.approach_started_s=None
-            engine._terminal.release(flight['flight_id'],'arrival')
-            for pad,owner in list(engine._active_pads.items()):
-                if pad[0]==flight['destination'] and owner==flight['flight_id']:
-                    engine._active_pads.pop(pad)
-        answer=request_hold(engine,aircraft_id)
+        if (aircraft.airborne and aircraft.clearance
+                and aircraft.clearance.final_authorized_s is not None):
+            reason='최종 FATO 독점 유지, 현 위치 안전 대기'
+            aircraft.instruction=dict(aircraft.instruction,clearance='hold',clearance_reason=reason)
+            answer={'state':'holding','reason':reason}
+        else:
+            if aircraft.airborne and aircraft.clearance:
+                aircraft.clearance.approach_started_s=None
+                engine._terminal.release(flight['flight_id'],'arrival')
+                for pad,owner in list(engine._active_pads.items()):
+                    if pad[0]==flight['destination'] and owner==flight['flight_id']:
+                        engine._active_pads.pop(pad)
+            answer=request_hold(engine,aircraft_id)
     else:answer=manual_procedure.act(engine,aircraft,flight,kind,when)
     result=manual_procedure.exchange(engine,aircraft,flight,kind,answer,when,pilot_message)
     if supplied_id:

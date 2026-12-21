@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "solution": "air_teaming",
+  "domain": "mumt",
+  "order": 2,
+  "entry": "modes",
+  "label": "FighterSim",
+  "icon": "plane",
+  "line": "전투기와 무인 편대기의 협업 임무 시나리오 수행",
+  "time": "시나리오",
+  "needs_link": false,
+  "requires": [
+    "mumt_air_simulation",
+    "mumt_air_run",
+    "shell",
+    "visualization"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "mission",
+      "label": "임무",
+      "items": [
+        {
+          "id": "scenarios",
+          "label": "시나리오 수행",
+          "opens": "mumt_air",
+          "module": "mumt_air_run",
+          "icon": "play",
+          "line": "보라매와 무인 편대기의 방공망 돌파, 공중 초계, 이동 목표 추적"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,141 @@
+{
+  "description": "Ordered native geometry from FPL000070, actual departure F3; short acute corridor then terminal landing. No geographical origin needed.",
+  "heading_deg": 0.0,
+  "landing_yaw_deg": 99.06263215407591,
+  "waypoints": [
+    [
+      0.0,
+      0.0,
+      -80.0,
+      2.54,
+      0.0,
+      4.8
+    ],
+    [
+      275.63945199950354,
+      894.6234929033984,
+      -289.8,
+      47.33,
+      1.0,
+      150.0
+    ],
+    [
+      136.45208464945767,
+      1170.769438593537,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -13.984816990745799,
+      1837.5609297168655,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      98.34391610154768,
+      1997.178186114479,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -496.12853874769485,
+      2016.4475325561034,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -855.219185279349,
+      2314.0259539255303,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -1324.686179010938,
+      3116.9490564686243,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -2341.1447885748116,
+      6585.235398631928,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -1943.2668844158409,
+      7771.286275809081,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -1776.7451240000921,
+      8031.861973201845,
+      -289.8,
+      66.88,
+      1.0,
+      150.0
+    ],
+    [
+      -2936.154056000427,
+      11109.996959730293,
+      -70.0,
+      47.33,
+      0.0,
+      150.0
+    ],
+    [
+      -2936.154056000427,
+      11109.996959730293,
+      30.0,
+      1.52,
+      0.0,
+      8.0
+    ]
+  ],
+  "policy": {
+    "arrival_request_lead_s": 180.0,
+    "pilot_self_hold": true,
+    "traffic_avoidance": true,
+    "traffic_lookahead_s": 35.0,
+    "traffic_horizontal_m": 120.0,
+    "traffic_vertical_m": 45.0,
+    "traffic_right_m": 35.0,
+    "traffic_clear_s": 8.0,
+    "max_speed_mps": 60.0,
+    "precision_capture_m": 8.0,
+    "turn_capture_m": 150.0,
+    "approach_brake_mps2": 0.7,
+    "approach_gain": 0.35,
+    "reverse_speed_mps": 8.0,
+    "reverse_transition_s": 20.0,
+    "reverse_margin_m": 100.0,
+    "reverse_brake_span": true,
+    "climb_rate_mps": 8.0,
+    "wing_altitude_gain": 0.7,
+    "descent_rate_mps": 2.54,
+    "approach_horizontal_speed_mps": 10.0,
+    "landing_rate_mps": 1.2,
+    "hover_capture_m": 0.6,
+    "hover_settle_s": 1.0,
+    "descent_settle_s": 1.0,
+    "hold_speed_mps": 8.0,
+    "wing_stall_mps": 23.0,
+    "wing_recover_mps": 26.0
+  }
+}

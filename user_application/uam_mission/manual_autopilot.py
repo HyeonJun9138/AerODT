@@ -13,7 +13,7 @@ class ManualAutopilot:
                 if not all(len(p)>=3 and all(isinstance(v,(int,float)) and math.isfinite(v) for v in p[:3]) for p in (a,b)):continue
                 a,b=self.local(a),self.local(b)
                 if math.hypot(b[0]-a[0],b[1]-a[1])>1:
-                    self.segments.append((a,b));self.speeds.append(clamp(float(leg.get('speed_mps') or 66.878),28,80))
+                    self.segments.append((a,b));self.speeds.append(float(leg.get('speed_mps') or 66.878))
     def local(self,p):
         lon,lat,alt=self.origin
         return ((p[1]-lat)*math.pi/180*6371000,(p[0]-lon)*math.pi/180*6371000*math.cos(math.radians(lat)),alt-p[2])
@@ -39,16 +39,16 @@ class ManualAutopilot:
             distance=math.hypot(p[0]-q[0],p[1]-q[1])
             score=distance**2+(p[2]-q[2])**2+40000*(1-alignment)
             candidates.append((score,index,distance))
-        if not candidates:raise ValueError('순항 항로를 이미 통과했습니다 · 수동 접근하세요')
+        if not candidates:raise ValueError('순항 항로를 이미 통과했습니다. 수동 접근하세요')
         _,index,distance=min(candidates)
         if distance>2000:raise ValueError('항로 2 km 이내에서 AP를 켜세요')
-        self.index=index;self.enabled=True;self.reason='NAV / ALT / SPEED · 계획 추종'
+        self.index=index;self.enabled=True;self.reason='NAV / ALT / SPEED, 계획 추종'
     def update(self,s,command):
         if not self.enabled:return None
         if command.get('flight_mode')!='fixed_wing' or max(abs(command.get(k,0)) for k in ('pitch','roll','yaw'))>.18:
-            self.disable('직접 조종 입력 · AP 해제');return None
+            self.disable('직접 조종 입력, AP 해제');return None
         if not s.get('airborne') or s.get('speed_mps',0)<25:
-            self.disable('저속 또는 지상 · AP 해제');return None
+            self.disable('저속 또는 지상, AP 해제');return None
         p=self.position(s)
         while self.index<len(self.segments)-1:
             u,_,_=self.projection(p,self.index)
@@ -56,7 +56,7 @@ class ManualAutopilot:
             self.index+=1
         last=self.segments[-1][1]
         if self.index==len(self.segments)-1 and math.hypot(last[0]-p[0],last[1]-p[1])<max(150,s['speed_mps']*8):
-            self.disable('접근 구간 · 수동 조종 및 PSU 지시 확인');return None
+            self.disable('접근 구간, 수동 조종 및 PSU 지시 확인');return None
         u,q,length=self.projection(p,self.index)
         distance=max(100,min(400,s['speed_mps']*4))
         index=self.index;t=clamp(u,0,1)

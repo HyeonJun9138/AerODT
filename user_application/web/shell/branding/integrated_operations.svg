@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <path id="upper-wing" fill="#527eaa" d="M5 5h29l8 7-8 7H5l6.8-7L5 5Z"/>
+  <path id="lower-wing" fill="#527eaa" d="M5 29h29l8 7-8 7H5l6.8-7L5 29Z"/>
+  <g id="center-wing">
+    <path fill="#3388be" d="M16 15h21l10 9-10 9H16l8.8-9L16 15Z"/>
+    <path fill="#215281" d="m33.7 19 5.6 5-5.6 5h-4l5.6-5-5.6-5Z"/>
+  </g>
+</svg>

@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "solution": "satellite_twin",
+  "domain": "satellite",
+  "order": 3,
+  "entry": "modes",
+  "label": "SatelliteTwin",
+  "icon": "satellite",
+  "line": "EM 연결, 모사와 실물 연산의 통합 운용",
+  "time": "실시간",
+  "needs_link": true,
+  "requires": [
+    "sdc_simulation_models",
+    "sdc_run",
+    "sdc_verification",
+    "sdc_state_coupling",
+    "orbit_studio",
+    "shell",
+    "visualization"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "link",
+      "label": "연결",
+      "items": [
+        {
+          "id": "sync",
+          "label": "동기화 설정",
+          "opens": "sdc_sync",
+          "module": "sdc_state_coupling",
+          "icon": "link",
+          "line": "EM 한 대 연결, 상태 주입과 응답 확인"
+        }
+      ]
+    },
+    {
+      "id": "operate",
+      "label": "운용",
+      "items": [
+        {
+          "id": "hybrid",
+          "label": "하이브리드 운용",
+          "opens": "sdc_hybrid",
+          "module": "sdc_run",
+          "icon": "branch",
+          "line": "EM, SW와 모사가 나눠 맡는 위성군 실시간 운용"
+        }
+      ]
+    }
+  ]
+}

@@ -205,7 +205,7 @@ class AuditRecords:
                 path = directory / 'audit-health.json'
                 return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {
                     'run_id': run_id, 'complete': None, 'closed': None,
-                    'note': '최종 종료 상태 미확인 · 기록된 행만 표시'}
+                    'note': '최종 종료 상태 미확인, 기록된 행만 표시'}
         return AuditJournal.query(Reader(), scenario_id, before, limit)
 
     def payload(self, run_id, digest):

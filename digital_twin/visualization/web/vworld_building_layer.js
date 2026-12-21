@@ -1,6 +1,6 @@
 // Footprint fallback. Textured buildings use V-World native 3D Tiles.
 import {BUILDING_COLOURS,DEFAULT_OPACITY,profileFor,buildingRange,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,COVERAGE_GLSL} from './building_streaming.js';
-import {hybridUniformValues,HYBRID_UNIFORM_GLSL,HYBRID_MASK_GLSL} from './hybrid_buildings.js';
+import {footprintMaskValues,HYBRID_UNIFORM_GLSL,FOOTPRINT_MASK_GLSL} from './hybrid_buildings.js';
 import {DEFAULT_TINT,appearanceOf} from './building_appearance.js';
 import {StagedPrimitive} from './staged_primitive.js';
 
@@ -138,7 +138,7 @@ export class VWorldBuildingLayer{
     this.failureCohort=null;this.networkFailures=0;this.networkSuccesses=0;this.geometryBuilds=0;this.groundSamples=0;
     this.generation=0;this.quality='balanced';this.opacity=DEFAULT_OPACITY;this.distance='auto';this.now=0;
     this.tint=DEFAULT_TINT;this.brightness=1;
-    this.uniforms={...hybridUniformValues(C),u_buildingOpacity:this.opacity,u_buildingRange:8000,u_buildingHazeDistance:8000,u_buildingHazeStrength:.58,u_buildingAltitudeFade:1,
+    this.uniforms={...footprintMaskValues(C),u_buildingOpacity:this.opacity,u_buildingRange:8000,u_buildingHazeDistance:8000,u_buildingHazeStrength:.58,u_buildingAltitudeFade:1,
       u_buildingTint:vec3(C,[1,1,1]),u_buildingBrightness:1,
       u_buildingFocus:C.Cartesian3?.fromDegrees?.(0,0,0)??{x:0,y:0,z:0},u_buildingEyeGround:C.Cartesian3?.fromDegrees?.(0,0,0)??{x:0,y:0,z:0}};
   }
@@ -148,7 +148,7 @@ export class VWorldBuildingLayer{
     return this.visible&&(this.wanted.has(cell.key)||
       Number.isFinite(cell.touched)&&this.now-cell.touched<REQUEST_RETENTION_MS);
   }
-  setHybridMask(values){Object.assign(this.uniforms,values??hybridUniformValues(this.C));this.scene.requestRender?.();}
+  setHybridMask(values){Object.assign(this.uniforms,footprintMaskValues(this.C,values));this.scene.requestRender?.();}
   setStreamingBudget({fetches=this.streamingBudget.fetches,builds=this.streamingBudget.builds,
     retainedCells=this.streamingBudget.retainedCells}={}){
     const bounded=(value,fallback,lo,hi)=>Number.isFinite(value)?Math.max(lo,Math.min(hi,Math.round(value))):fallback;
@@ -449,7 +449,7 @@ uniform vec3 u_buildingFocus; uniform vec3 u_buildingEyeGround;
 uniform vec3 u_buildingTint; uniform float u_buildingBrightness;
 ${HYBRID_UNIFORM_GLSL}
 ${COVERAGE_GLSL}
-${HYBRID_MASK_GLSL}
+${FOOTPRINT_MASK_GLSL}
 void main() {
     vec3 positionWC = (czm_inverseView * vec4(v_positionEC, 1.0)).xyz;
     if (u_hybridControl.x > 0.5 && hybridPhotoCoverage(positionWC) >= buildingThreshold()) discard;
@@ -525,8 +525,7 @@ void main() {
 }
 // The appearance every footprint cell is drawn with, over the uniforms a layer
 // steers. Exported so the loading screen can compile this shader (with its
-// hybrid mask, the most expensive program on the page: 1.07 s measured on
-// Chrome's Direct3D backend) before the first cell has to.
+// hybrid mask) before the first cell has to.
 export function footprintAppearance(C,uniforms){
   return VWorldBuildingLayer.prototype.appearance.call({C,uniforms});
 }

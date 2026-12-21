@@ -1,0 +1,16 @@
+{
+ "schema_version": 1,
+ "version": "bfb0ee2e7a60",
+ "items": [
+  {
+   "kind": "landmark",
+   "name": "여의도 수상 선착장",
+   "height_m": 9.9,
+   "ground_h": 25.81,
+   "north_m": 14.8,
+   "east_m": 121.8
+  }
+ ],
+ "source": "여의도 한강공원 건물대장과 항공사진의 지붕 및 접안부 외곽",
+ "credit": "AeroDT. 건물대장 위치와 외곽을 기준으로 생김새와 재질을 재구성한 모형."
+}

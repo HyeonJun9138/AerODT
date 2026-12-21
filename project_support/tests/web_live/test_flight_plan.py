@@ -36,7 +36,8 @@ def options():
 
 
 def plan(**changes):
-    asked = {"from_vertiport": "VP1", "to_vertiport": "VP2", "passengers": 3, **changes}
+    # The default air taxi seats two passengers since 2026-12-14 (pilot not counted).
+    asked = {"from_vertiport": "VP1", "to_vertiport": "VP2", "passengers": 2, **changes}
     return fp.build_plan(fp.validate_request(asked, options()), VERTIPORTS, NETWORK)
 
 
@@ -48,7 +49,7 @@ def test_the_options_say_which_vertiports_can_be_flown_between():
     assert described["reachable"]["VP1"] == ["VP2"], "the links join them one way"
     assert described["reachable"]["VP2"] == [], "and not back, because no link runs that way"
     assert [stage["id"] for stage in described["stages"]] == list(fp.STAGE_IDS)
-    assert described["aircraft"][0]["passenger_capacity"] == 4
+    assert described["aircraft"][0]["passenger_capacity"] == 2
 
 
 def test_a_request_is_checked_against_what_exists():
@@ -75,7 +76,7 @@ def test_the_flight_runs_gate_to_fato_to_air_to_fato_to_gate_to_charger():
     assert built["decks"] == ["VP1", "VP2"], "the display resolves these two decks before placing the flight"
     assert built["arrival"]["gate"] == "G1" and built["arrival"]["fato"] == "F2"
     assert built["arrival"]["charger"], "the stand it comes back to has a charging point"
-    assert built["vehicle"]["passengers"] == 3 and built["vehicle"]["capacity"] == 4
+    assert built["vehicle"]["passengers"] == 2 and built["vehicle"]["capacity"] == 2
     # The air legs follow the segments the operator drew on the links.
     air = {leg["stage"]: leg for leg in built["legs"] if leg["kind"] == "air"}
     assert air["climb"]["segment"] == "C" and air["cruise"]["segment"] == "F" and air["descent"]["segment"] == "G"
@@ -253,25 +254,26 @@ def test_the_wire_offers_the_pairs_and_answers_one_whole_flight():
         assert http.post("/api/simulation/plans/preview", json={"passengers": 1}).status_code == 422
 
 @pytest.mark.parametrize('identifier', [model['id'] for model in fp.VISUAL_MODELS])
-def test_visual_selection_keeps_airtaxi_dynamics_and_route(identifier):
+def test_aircraft_selection_binds_dynamics_and_preserves_route_geometry(identifier):
     from digital_twin.simulation.native_flight_engine import waypoints_of
-    selected = plan(visual_asset_id=identifier)
-    baseline = plan()
+    selected = plan(visual_asset_id=identifier,passengers=1)
+    baseline = plan(passengers=1)
     assert selected['aircraft']['asset_id'] == identifier
     assert selected['aircraft']['id'] == fp.AIRCRAFT['id']
-    # Which model it is drawn with changes nothing about how it flies: every
-    # value is the one the baseline flight was built with. The speeds now come
-    # from the operating profile rather than from the module constant, which is
-    # the point of the profile, so the two plans are compared with each other.
-    for key, value in baseline['aircraft'].items():
-        # The visual choice is the asset and its name; everything else is how it flies.
-        if key not in ('asset_id', 'visual_label'): assert selected['aircraft'][key] == value
+    model = selected['aircraft']['flight_model']
+    from project_support.tests.web_live.test_vehicle_model_bindings import SHAPE_CLASSES
+    expected_id, _, expected_tilts = SHAPE_CLASSES[identifier]
+    assert model['id'] == expected_id
+    assert model['tilt_count'] == expected_tilts
+    assert model['mass_kg'] == {'joby_tilt6': 2400, 'amvlab_tilt8': 3200, 'kp2a_tilt': 2192.76}.get(expected_id, 1600)
     flown = uam_operating_profile.speeds()
     assert selected['aircraft']['cruise_speed_mps'] == pytest.approx(flown['cruise_mps'])
     assert selected['aircraft']['vertical_speed_mps'] == pytest.approx(flown['vertical_mps'])
-    assert selected['legs'] == baseline['legs']
-    assert waypoints_of(selected) == waypoints_of(baseline)
-    assert selected['boarding'] == baseline['boarding']
+    assert [leg['path'] for leg in selected['legs']] == [leg['path'] for leg in baseline['legs']]
+    selected_points, origin = waypoints_of(selected)
+    baseline_points, baseline_origin = waypoints_of(baseline)
+    assert origin == baseline_origin
+    assert [(p['north_m'],p['east_m'],p['down_m']) for p in selected_points] == [(p['north_m'],p['east_m'],p['down_m']) for p in baseline_points]
 
 
 def test_unknown_visual_is_refused_and_old_requests_default_to_airtaxi():
@@ -305,14 +307,25 @@ def test_a_shared_pad_wired_one_way_is_used_the_way_the_network_joins_it():
     options = fp.plan_options(ports, network)
     deck = next(item for item in options["vertiports"] if item["id"] == "VP3")
     assert (deck["takeoff_fato"], deck["landing_fato"]) == ("F1", "F2")
-    inbound = fp.build_plan(fp.validate_request({"from_vertiport": "VP1", "to_vertiport": "VP3", "passengers": 3}, options),
+    inbound = fp.build_plan(fp.validate_request({"from_vertiport": "VP1", "to_vertiport": "VP3", "passengers": 2}, options),
                             ports, network)
     assert inbound["arrival"]["fato"] == "F2"
-    outbound = fp.build_plan(fp.validate_request({"from_vertiport": "VP3", "to_vertiport": "VP2", "passengers": 3}, options),
+    outbound = fp.build_plan(fp.validate_request({"from_vertiport": "VP3", "to_vertiport": "VP2", "passengers": 2}, options),
                              ports, network)
     assert outbound["departure"]["fato"] == "F1"
     # Asking outright for the pad the network does not reach is still refused by name.
-    asked = dict(fp.validate_request({"from_vertiport": "VP1", "to_vertiport": "VP3", "passengers": 3}, options),
+    asked = dict(fp.validate_request({"from_vertiport": "VP1", "to_vertiport": "VP3", "passengers": 2}, options),
                  to_fato="F1")
     with pytest.raises(ValueError, match="does not join"):
         fp.build_plan(asked, ports, network)
+
+def test_flight_plan_keeps_only_normalized_departure_weather():
+    station = {"version": 1, "temperature_c": 25, "pressure_hpa": 1013.25, "wind_north_mps": 2,
+               "wind_east_mps": 0, "rain_mm_h": 10, "snow_water_mm_h": 0}
+    built = plan(flight_weather=station)
+    assert built["request"]["flight_weather"] == station
+    station["temperature_c"] = 99
+    assert built["request"]["flight_weather"]["temperature_c"] == 25
+    with pytest.raises(ValueError, match="flight_weather"):
+        plan(flight_weather=station)
+    assert "flight_weather" not in plan()["request"]

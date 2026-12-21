@@ -105,7 +105,7 @@ test('perceived objects join the snapshot labelled as perception, without mutati
   assert.equal(added.kind, 'uam');
   assert.equal(added.provenance, 'camera_ai');
   assert.equal(added.source, 'perception');
-  assert.match(added.name, /인식 #3 · \d+ m · 70%/);
+  assert.match(added.name, /인식 #3, \d+ m, 70%/);
   assert.equal(added.state_time, 1234.5);
   assert.equal(added.position_ecef_m.length, 3);
   assert.equal(added.perceived.class_name, 'Airplane');

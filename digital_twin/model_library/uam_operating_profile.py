@@ -64,7 +64,7 @@ FIELD_NAMES = tuple(field["name"] for field in FIELDS)
 BY_NAME = {field["name"]: field for field in FIELDS}
 # The one number that is not from the operating figures, so a screen can say so.
 OURS = ("stall_kt",)
-SOURCE = "UAM 운항 속도 (순항 130 kt · 수직 500 ft/min · 지상 2.6~3 kt · 천이 1.2×Vstall)"
+SOURCE = "UAM 운항 속도 (순항 130 kt, 수직 500 ft/min, 지상 2.6~3 kt, 천이 1.2×Vstall)"
 # Deliberately not taken from the same table: where a flight goes. Said out loud
 # so nobody looks for it here.
 NOT_TAKEN = "고도와 단계별 절차는 옛 자료라 쓰지 않습니다. 경로와 고도는 항로 설계를 따릅니다."
@@ -134,9 +134,9 @@ def by_phase(values=None):
     rows = [
         ("gate_out", "지상 이동 (출발)", flown["taxi_out_mps"]),
         ("takeoff", "수직 이륙", flown["vertical_mps"]),
-        ("climb", "상승 · 전환", flown["climb_mps"]),
+        ("climb", "상승과 전환", flown["climb_mps"]),
         ("cruise", "순항", flown["cruise_mps"]),
-        ("descent", "강하 · 전환", flown["descent_mps"]),
+        ("descent", "강하와 전환", flown["descent_mps"]),
         ("landing", "수직 착륙", flown["landing_vertical_mps"]),
         ("gate_in", "지상 이동 (도착)", flown["taxi_in_mps"]),
     ]

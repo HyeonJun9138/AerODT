@@ -11,6 +11,20 @@ test('loading keys and their repeat events cannot become first flight commands',
  key(m,'KeyW',false);key(m,'KeyW');assert.ok(m.update(.1).throttle>0);
 });
 
+test('a screen lever changes power with time, then holds it through release and suspension',()=>{
+ const m=new ManualFlightInput({target:null});m.start();m.setSource('screen');m.setThrottle(.4);
+ m.setThrottleRate(.7);m.setYaw(-.4);m.setStick(.5,-.4);
+ const c=m.update(.1);assert.ok(c.throttle>.4&&c.throttle<.5);assert.equal(c.yaw,-.4);
+ assert.ok(c.pitch<0&&c.roll>0);assert.equal(c.input_source,'screen');
+ m.setThrottleRate(0);assert.equal(m.update(.1).throttle,c.throttle);
+ m.setThrottleRate(-1);m.suspend();m.start();const after=m.update(.1);
+ assert.equal(after.throttle,c.throttle);assert.equal(after.yaw,0);assert.equal(after.roll,0);
+ m.setThrottleRate(-1);m.setSource('keyboard');m.setSource('screen');
+ assert.equal(m.update(.1).throttle,c.throttle);
+ m.setThrottleRate(1);m.setThrottle(.999);assert.equal(m.update(1).throttle,1);
+ m.destroy();
+});
+
 test('stationary joystick idle settles to exact zero, survives jitter and releases for real input',()=>{
  const m=new ManualFlightInput({target:null});m.setSource('joystick');
  const sample={airborne:false,speed_mps:0},c={throttle:.007,roll:.014,pitch:-.012,yaw:.018,input_source:'joystick',flight_mode:'multirotor'};

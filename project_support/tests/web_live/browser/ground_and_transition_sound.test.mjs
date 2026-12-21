@@ -125,6 +125,28 @@ async function engine() {
   return {audio, context, voice: () => audio.voices[audio.active]};
 }
 
+test('KADA limits concurrent drives, respects the two volume channels, pauses and closes its sources', async () => {
+  const {audio,context}=await engine();
+  const carriers=['own','near','other'].map((id,i)=>({id,own:i===0,time:1,speed:2,distance:4+i,
+    pose:{equipment:id,phase:'loaded',travel_m:2,lift_m:.18,grip:1}}));
+  const mix=timeScale=>{context.currentTime+=.05;audio.update({carriers,timeScale});};
+  mix(1);
+  const voices=audio.carrierAudio.voices;
+  assert.deepEqual(voices.map(v=>v.id),['own','near']);
+  assert.deepEqual(voices.map(v=>v.previous.gain),[audio.aircraftVolume,audio.trafficVolume]);
+  audio.setMix('aircraft',0);
+  mix(1);
+  assert.deepEqual(voices.map(v=>v.id).sort(),['near','other']);
+  mix(0);
+  assert.ok(voices.every(v=>!v.previous));
+  mix(8);
+  assert.ok(voices.every(v=>!v.previous));
+  mix(1);
+  assert.equal(voices.length,2);
+  await audio.destroy();
+  assert.ok(voices.every(v=>v.sources.every(source=>source.stopped)));
+});
+
 test('a voice whose rotors are stopped still sounds when it rolls, and its rotor path stays silent', async () => {
   const {audio, voice} = await engine();
   audio.update({entity: rolling, distance: 10});
@@ -144,7 +166,9 @@ test('an aircraft in the air is mixed exactly as it was before any of this', asy
   const v = voice(), profile = entitySoundProfile(flying, 100, {tiltRate: 0});
   assert.ok(profile.level > 0);
   assert.equal(v.output.gain.value, profile.level, '출력은 예전 그대로 level 이다');
-  assert.equal(v.rotor.gain.value, .065 * (1 - .3 * profile.cruise), '회전익 경로도 그대로다');
+  // The cruise share of the blades is the 2026-12-09 plan's (G6: eight decibels down at a full
+  // cruise); what this test guards is that rolling and the nacelle drive add nothing to it.
+  assert.equal(v.rotor.gain.value, .065 * (1 - .6 * profile.cruise), '회전익 경로에 다른 몫이 섞이지 않는다');
   assert.equal(v.rollGain.gain.value, 0);
   assert.equal(v.servoGain.gain.value, 0);
   assert.equal(context.nodes.filter(n => n.started).length > 0, true);

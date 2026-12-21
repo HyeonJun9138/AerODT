@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>비행 다시보기</title>
+<style>
+:root{color-scheme:dark;font:14px/1.45 "Segoe UI","Malgun Gothic",sans-serif;color:#e5edf2;background:#101519}
+*{box-sizing:border-box}body{margin:0}button,select,input,summary{font:inherit}button,select{color:inherit}button,select,summary{cursor:pointer}
+button{display:inline-grid;place-items:center;min-width:40px;min-height:40px;background:transparent;border:0;border-radius:6px}
+button:hover,button[aria-expanded=true]{background:#29343b}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #80c7ff;outline-offset:2px}button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}main{display:grid;grid-template-rows:minmax(0,1fr) auto;height:100dvh;background:#101519}
+.stage{container-type:size;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0a1014;overflow:hidden}
+.stage>canvas{display:none}
+.frame{position:relative;width:min(100cqw,calc(100cqh * var(--aspect,1.77778)));aspect-ratio:var(--aspect,1.77778);overflow:hidden}
+.source{position:absolute;inset-inline:0;top:var(--top,0%);height:var(--height,100%)}video{display:block;width:100%;height:100%}
+#marks{position:absolute;inset:0;pointer-events:none}.mark{position:absolute;transform:translate(-50%,-100%);font-weight:650;font-size:12px;line-height:22px;text-align:center;min-width:22px;padding-inline:4px;border:1px solid #a2d8ea;border-radius:4px;background:#153849e6}
+#lens{position:absolute;top:12px;left:12px;width:min(30%,300px);margin:0;border:1px solid #73818a;background:#172229}
+#lens canvas{width:100%;display:block}#lens figcaption{padding:3px 6px;font-size:12px}
+.controls{display:flex;align-items:center;gap:12px;padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:#192229;border-top:1px solid #344149}
+#play{background:#225f95;color:white}#play:hover{background:#2972ad}#seek{flex:1;min-width:0;margin:0;accent-color:#83bfed;cursor:pointer}
+#time{font-variant-numeric:tabular-nums;white-space:nowrap;color:#d4dfe6;font-size:13px}
+#chapters{height:36px;background:#202c34;border:1px solid #43515b;border-radius:5px;max-width:11rem;padding-inline:8px}
+#inspect{position:fixed;inset:auto 8px max(64px,calc(env(safe-area-inset-bottom) + 58px)) auto;margin:0;width:min(28rem,calc(100vw - 16px));max-height:calc(100dvh - 82px);overflow:auto;border:1px solid #4b5963;border-radius:9px;background:#1b262e;color:inherit;padding:16px;box-shadow:0 8px 28px #0006}
+#inspect:popover-open{display:grid;gap:10px}#inspect label{display:flex;align-items:center;gap:8px;min-height:30px}#inspect input{accent-color:#83bfed}
+#inspect details{border-top:1px solid #3a474f;padding-top:8px}#inspect summary{min-height:30px}#inspect img{width:100%;height:auto}#inspect a{color:#aad4f3}
+#stats,#cars{margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}#stats{display:flex;gap:16px;color:#b8c7d0}#cars li{padding:4px 0}
+#failure,#error{margin:0;color:#ffd39b}#error:not(:empty){padding:4px 16px}#error:empty,#failure:empty{display:none}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:5px 4px;text-align:left;border-bottom:1px solid #39464e}th{color:#b3c2cc}
+@media(max-width:560px){.controls{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:4px;padding:7px 8px}#seek{grid-row:1;grid-column:1/-1;width:100%;height:20px}#play,#time,#chapters,.controls>button{grid-row:2}#chapters{width:100%;justify-self:end}#inspect{bottom:94px;max-height:calc(100dvh - 110px)}}
+@media(pointer:coarse){button,#chapters{min-height:44px}button{min-width:44px}}
+@media(max-width:700px) and (orientation:portrait){
+  .stage[data-paired] .frame,.stage[data-paired]>canvas{width:min(100cqw,calc(25cqh * var(--aspect)));aspect-ratio:calc(var(--aspect) / 2);flex:none}
+  .stage[data-paired] .source{width:200%}.stage[data-paired]>canvas{display:block}.stage[data-paired] #lens{width:min(50%,220px)}
+}
+</style></head>
+<body><main>
+  <div class="stage"><div class="frame"><div class="source"><video controls playsinline preload="auto" aria-label="비행 화면과 리얼리티 뷰" poster="parking.jpg" src="flight.mp4"></video><div id="marks" aria-hidden="true"></div></div>
+    <figure id="lens" hidden><figcaption></figcaption><canvas width="348" height="176"></canvas></figure>
+  </div><canvas id="recorded-map" role="img" aria-label="리얼리티 뷰"></canvas></div>
+  <div><p id="error" role="status"></p>
+    <nav class="controls" aria-label="재생 조작">
+      <button id="play" type="button" aria-label="재생" title="재생" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5.5v13l10.5-6.5z"/></svg></button>
+      <input id="seek" type="range" min="0" max="1" value="0" step=".1" aria-label="재생 위치" disabled><output id="time">0:00</output>
+      <select id="chapters" aria-label="장면 선택"><option value="">장면 선택</option></select>
+      <button type="button" id="options" popovertarget="inspect" aria-label="보기 옵션" title="보기 옵션"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6m4 0h6M4 12h2m4 0h10M4 18h10m4 0h2"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg></button>
+      <button id="full" type="button" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+    </nav>
+  </div>
+  <aside id="inspect" popover aria-label="보기 옵션">
+    <label><input type="checkbox" id="positions">주차 위치 표시</label>
+    <label id="lens-choice"><input type="checkbox" id="magnify">탑재 카메라 확대</label>
+    <details id="tracking"><summary>객체 추적</summary><ul id="cars"></ul><p id="failure"></p></details>
+    <details><summary>가림 전후 ID</summary><table><thead><tr><th>차량</th><th>가림 전</th><th>가림 후</th><th>결과</th></tr></thead><tbody id="results"></tbody></table></details>
+    <details><summary>첫 관측</summary><table><thead><tr><th>차량</th><th>시각</th><th>ID</th><th>위치 오차</th></tr></thead><tbody id="first"></tbody></table></details>
+    <details><summary>카메라 영상</summary><img loading="lazy" src="bus-camera.jpg" alt="주차 차량이 버스에 가려지기 전, 가려진 순간, 다시 보인 순간"></details>
+    <details><summary>측정값</summary><p id="stats"></p><a href="parking-report.json">차량별 결과</a> <a id="comparison" hidden>추적 전후 비교</a></details>
+  </aside>
+</main>
+<script id="audit" type="application/json">{{DATA}}</script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), v=$('video'), play=$('#play'), seek=$('#seek'), chapters=$('#chapters'), options=$('#inspect');
+const data=JSON.parse($('#audit').textContent), rows=data.timeline||[], frame=$('.frame'), photo=new Image(), inset=data.inset;
+const stage=$('.stage'), portrait=matchMedia('(max-width:700px) and (orientation:portrait)');
+if(data.paired)stage.dataset.paired='';
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const names=['상방','하방','좌측','우측','전방','후방'];
+const states={same_id:'같은 ID',changed_id:'ID 변경',no_id_before:'가림 전 미확인',no_id_after:'가림 후 미확인',no_id_before_or_after:'양쪽 미확인',no_clear_pair:'관측 부족'};
+function bay(k){const ix=data.focus.indexOf(k);return ix>=0?'주차 '+(ix+1):({'south_lower':'안쪽','south_store':'상점 앞','south_north':'남쪽','west_bays':'서쪽'}[k.split('lake_').at(-1).split('-')[0]]||'주차')+' '+(Number(k.split('-').at(-1))+1)}
+function row(target,values){const tr=document.createElement('tr');for(const value of values){const td=document.createElement('td');td.textContent=value;tr.append(td)}$(target).append(tr)}
+for(const e of data.events||[])row('#results',[bay(e.actor),e.pre?.id??'—',e.post?.id??'—',states[e.status]??'—']);
+for(const e of data.first||[])row('#first',[bay(e.actor),fmt(e.video),e.first_display?.id??'—',e.first_display?e.first_display.e.toFixed(2)+' m':'—']);
+const metrics=data.metrics||{};
+if(data.comparison){$('#comparison').href=data.comparison;$('#comparison').hidden=false}
+if(Number.isFinite(metrics.actual_recognition_hz))$('#stats').textContent='카메라 인식 '+metrics.actual_recognition_hz.toFixed(2)+' Hz, 화면 '+metrics.paired_display_fps.toFixed(2)+' fps';
+for(const [name,t] of data.markers||[])chapters.add(new Option(name,String(t)));
+chapters.hidden=chapters.options.length<=1;
+const cells=data.focus.map((_,i)=>{
+  const mark=document.createElement('span');mark.className='mark';mark.textContent=String(i+1);mark.hidden=true;$('#marks').append(mark);
+  const status=document.createElement('li');$('#cars').append(status);return {mark,status};
+});
+function geometry(){
+  const crop=data.video_crop||[0,0],top=crop[0],height=1-top-crop[1];
+  if(!(height>0&&top>=0&&crop[1]>=0))return;
+  stage.style.setProperty('--aspect',String((v.videoWidth||1440)/(v.videoHeight||810)/height));
+  frame.style.setProperty('--height',100/height+'%');frame.style.setProperty('--top',-100*top/height+'%');
+}
+// A paired capture uses one video clock in both orientations. Only its layout changes.
+let mapFramePending=false;
+function drawPortraitMap(){
+  if(!data.paired||!portrait.matches||v.readyState<2)return;
+  const [top,bottom]=data.video_crop||[0,0];
+  const map=$('#recorded-map'), w=Math.floor(v.videoWidth/2), h=Math.round(v.videoHeight*(1-top-bottom));
+  if(!w||h<=0)return;
+  if(map.width!==w||map.height!==h){map.width=w;map.height=h}
+  map.getContext('2d').drawImage(v,v.videoWidth-w,v.videoHeight*top,w,h,0,0,w,h);
+  if(!v.paused&&!mapFramePending&&v.requestVideoFrameCallback){
+    mapFramePending=true;
+    v.requestVideoFrameCallback(()=>{mapFramePending=false;drawPortraitMap()});
+  }
+}
+portrait.addEventListener('change',drawPortraitMap);
+for(const event of ['loadeddata','play','seeked'])v.addEventListener(event,drawPortraitMap);
+if(!v.requestVideoFrameCallback)v.addEventListener('timeupdate',drawPortraitMap);
+function nearestBefore(list,t){let low=0,high=list.length;while(low<high){const mid=(low+high)>>1;if(list[mid][0]<=t)low=mid+1;else high=mid}return Math.max(0,low-1)}
+let lastTile=-1;
+function selection(){
+  const t=v.currentTime,showMarks=$('#positions').checked,tracking=options.matches(':popover-open')&&$('#tracking').open;
+  if(showMarks||tracking){
+    const entry=rows[nearestBefore(rows,t)], near=entry&&Math.abs(entry[0]-t)<.45;
+    cells.forEach(({mark,status},i)=>{
+      const [xy,track,pixels]=near?entry[1][i]:[null,null,null];
+      mark.hidden=!(showMarks&&xy);if(!mark.hidden){mark.style.left=(xy[0]*100)+'%';mark.style.top=(xy[1]*100)+'%'}
+      if(tracking){const motion={stationary:'정지',moving:'이동',unknown:'미확정'};status.textContent='주차 '+(i+1)+'　'+(track?'ID '+track[0]+'　'+motion[track[2]]+'　'+track[1].toFixed(2)+' m':pixels?'대응 객체 없음':'—')}
+    });
+  }else for(const {mark} of cells)mark.hidden=true;
+  if(tracking){
+    const e=(data.warnings||[]).find(e=>t>=e.begin&&t<=e.end+.1),stop=(data.failures||[]).find(e=>t>=e.video&&t<=e.video+Math.max(.1,e.end-e.begin+.12));
+    $('#failure').textContent=e?.kind==='bus'?'버스 ID '+e.id+' 표시 공백':e?.kind==='parked'?bay(e.actor)+' 이동 오인, ID '+e.id:stop?'주행차 정지 오인, ID '+stop.id:'';
+  }
+  const lens=$('#lens');
+  lens.hidden=!(inset&&$('#magnify').checked&&photo.naturalWidth&&t>=inset.extent[0]-.12&&t<=inset.extent[1]+.25);
+  if(lens.hidden)return;
+  const i=nearestBefore(inset.entries,t);if(lastTile===i)return;lastTile=i;
+  const {width:w,height:h,columns:c}=inset,canvas=lens.querySelector('canvas');canvas.width=w;canvas.height=h;
+  canvas.getContext('2d').drawImage(photo,(i%c)*w,Math.floor(i/c)*h,w,h,0,0,w,h);
+  lens.querySelector('figcaption').textContent=names[inset.entries[i][1]]+' 카메라';
+}
+$('#lens-choice').hidden=!inset;
+$('#magnify').onchange=()=>{if($('#magnify').checked&&!photo.src)photo.src='parking-cameras.jpg';selection()};
+photo.onload=selection;$('#positions').onchange=selection;$('#tracking').ontoggle=selection;
+options.addEventListener('toggle',()=>{$('#options').setAttribute('aria-expanded',String(options.matches(':popover-open')));selection()});
+function sync(){
+  const duration=v.duration,t=v.currentTime;
+  if(Number.isFinite(duration)){seek.max=String(duration);seek.value=String(t);seek.setAttribute('aria-valuetext',fmt(t));$('#time').textContent=fmt(t)+' / '+fmt(duration)}
+  const label=v.paused?'재생':'일시정지';play.setAttribute('aria-label',label);play.title=label;
+  $('#play-icon').setAttribute('d',v.paused?'M8 5.5v13l10.5-6.5z':'M9 6v12M15 6v12');
+  selection();
+}
+function toggle(){if(v.paused)v.play().catch(()=>{$('#error').textContent='영상을 재생할 수 없습니다.'});else v.pause()}
+play.onclick=toggle;v.onclick=toggle;
+seek.oninput=()=>{v.currentTime=Number(seek.value);sync()};
+chapters.onchange=()=>{if(chapters.value==='')return;v.currentTime=Number(chapters.value);chapters.selectedIndex=0;v.play().catch(sync);sync()};
+const full=$('#full');full.hidden=!document.fullscreenEnabled;
+full.onclick=()=>{const action=document.fullscreenElement?document.exitFullscreen():$('main').requestFullscreen();action.catch(()=>{})};
+document.addEventListener('fullscreenchange',()=>{full.title=document.fullscreenElement?'전체 화면 종료':'전체 화면';full.setAttribute('aria-label',full.title)});
+const init=()=>{geometry();play.disabled=seek.disabled=false;chapters.disabled=false;v.controls=false;const t=Number(new URLSearchParams(location.search).get('t'));if(t>0&&Number.isFinite(t))v.currentTime=Math.min(t,v.duration);sync()};
+chapters.disabled=true;geometry();
+if(v.readyState>=1)init();else v.addEventListener('loadedmetadata',init,{once:true});
+for(const event of ['play','pause','timeupdate','seeked','ended'])v.addEventListener(event,sync);
+v.addEventListener('error',()=>{$('#error').textContent='녹화 영상을 열 수 없습니다.';play.disabled=seek.disabled=chapters.disabled=true});
+</script></body></html>

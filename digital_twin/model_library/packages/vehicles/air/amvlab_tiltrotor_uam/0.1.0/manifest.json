@@ -1,0 +1,35 @@
+{
+  "package_id": "amvlab_tiltrotor_uam",
+  "version": "0.1.0",
+  "format": "cpp_config_overlay",
+  "base_package": "front_tiltrotor_uam/0.2.0",
+  "configuration": "amvlab_tiltrotor_config.hpp",
+  "entry_point": "ApplyAmvlabTiltrotorConfig",
+  "airframe": "vtol-octo-tiltrotor",
+  "controller": "octo-tiltrotor-wrench-v1",
+  "physics": "fast-physics",
+  "model": {
+    "airframe-setup": "vtol-octo-tiltrotor",
+    "mass_kg": 3200
+  },
+  "rotor_count": 8,
+  "tilt_count": 8,
+  "front_rotor_ids": [
+    "Prop_3_actuator",
+    "Prop_4_actuator",
+    "Prop_7_actuator",
+    "Prop_8_actuator"
+  ],
+  "rear_rotor_ids": [
+    "Prop_1_actuator",
+    "Prop_2_actuator",
+    "Prop_5_actuator",
+    "Prop_6_actuator"
+  ],
+  "visual_asset_id": "amvlab_evtol",
+  "selection": "aircraft_binding",
+  "speed_policy": "operator_profile",
+  "validated_cruise_mps": 40,
+  "parameter_fidelity": "representative_simulation_model",
+  "sources": []
+}

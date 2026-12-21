@@ -1,0 +1,31 @@
+{
+ "schema_version": 1,
+ "origin": [
+  126.9768,
+  37.5735
+ ],
+ "half_m": 1000.0,
+ "px_m": 1.0,
+ "size": 2000,
+ "image": "fit.png",
+ "version": "ebf641d0fa6a",
+ "lift_m": 25.9,
+ "shift": {
+  "offset": 10.75,
+  "step": 0.05
+ },
+ "ground": {
+  "base": 30.0,
+  "step": 0.2
+ },
+ "tree_above_m": 1.2,
+ "shift_buildings": false,
+ "buildings": 8206,
+ "lowered": 5655,
+ "shift_m": {
+  "p5": -5.3,
+  "median": -1.02
+ },
+ "provider_trees": 50,
+ "credit": "V-World 3D buildings (국토교통부), FABDEM"
+}

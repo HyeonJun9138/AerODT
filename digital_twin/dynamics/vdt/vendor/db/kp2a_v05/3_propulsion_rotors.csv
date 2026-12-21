@@ -1,0 +1,5 @@
+element,motor,inverter,propeller,direction,x,y,z,pitch,roll,yaw,throttle_actuator,is_tiltable,tilt_actuator,mc_pitch,fw_pitch,mc_active,fw_active
+rotor1,EMRAX348,ECB2R1,X57CR18,ccw,4.462,2.250,2.000,90.0,0.0,0.0,throttle1,True,tilt_R,90,0,True,True
+rotor2,EMRAX348,ECB2R1,X57CR18,ccw,9.442,-2.250,2.000,90.0,0.0,0.0,throttle2,False,none,90,90,True,False
+rotor3,EMRAX348,ECB2R1,X57CR18,cw,4.462,-2.250,2.000,90.0,0.0,0.0,throttle3,True,tilt_L,90,0,True,True
+rotor4,EMRAX348,ECB2R1,X57CR18,cw,9.442,2.250,2.000,90.0,0.0,0.0,throttle4,False,none,90,90,True,False

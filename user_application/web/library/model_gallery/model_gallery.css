@@ -1,0 +1,207 @@
+/* Library / 3D 모델. A scene page (DESIGN.md "바깥과 안"): the model fills the frame, the lists and the settings float
+   over it as panels. Tokens only; the parts are the design system's own (.adt-float, .adt-btn, .adt-seg, .adt-kv …). */
+.mg-root{position:absolute;inset:0;overflow:hidden;background:var(--adt-color-bg);color:var(--adt-color-text-1)}
+.mg-scene{position:absolute;inset:0}
+/* A see-through ground shows as a checked board, the way an image editor shows it. */
+.mg-scene[data-ground="clear"]{background:conic-gradient(var(--adt-color-surface-raised-hover) 25%,transparent 0 50%,var(--adt-color-surface-raised-hover) 0 75%,transparent 0) 0 0/24px 24px}
+.mg-scene[data-ground="white"]{background:#fff}
+.mg-scene[data-ground="black"]{background:#000}
+.mg-canvas{display:block;width:100%;height:100%;outline:none;touch-action:none;cursor:grab}
+.mg-canvas:active{cursor:grabbing}
+.mg-canvas:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+
+/* The scene's own tools: one line at its top left. The left dock starts under it. */
+.mg-tools{position:absolute;z-index:21;top:12px;left:12px;display:flex;align-items:center;gap:2px;height:var(--adt-control-m);padding:0 4px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.mg-tools .adt-btn{color:var(--adt-color-text-2)}
+.mg-tools .adt-btn[aria-pressed="true"]{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.mg-tools .adt-btn[aria-pressed="true"] .adt-icon{color:var(--adt-color-accent)}
+.mg-tools__rule{flex:none;width:1px;height:18px;margin:0 4px;background:var(--adt-color-border)}
+.mg-tools [hidden]{display:none}
+.mg-tools .mg-compose{white-space:nowrap;gap:4px;padding-inline:7px}
+.mg-camera-tools,.mg-framing-tools{display:flex;align-items:center;gap:2px}
+.mg-framing-tools{flex:none}
+.mg-root:not([data-framing="true"]) .mg-framing-tools{border-left:1px solid var(--adt-color-border);padding-left:5px;margin-left:3px}
+.mg-root[data-framing="true"] .mg-camera-tools{display:none}
+.mg-root[data-framing="true"] .mg-tools .mg-compose:last-child{color:var(--adt-color-accent)}
+.mg-root .mg-shutter{display:none;position:absolute;z-index:21;top:10px;right:12px;
+  width:42px;height:42px;padding:0;justify-content:center;border-radius:50%;box-shadow:var(--adt-shadow-overlay)}
+/* The guides live over the canvas, so the saved image and video stay clean. */
+.mg-guide{position:absolute;inset:0;z-index:1;pointer-events:none;color:var(--adt-color-accent)}
+.mg-guide::before,.mg-guide::after{position:absolute;filter:drop-shadow(0 0 1px var(--adt-color-bg))}
+.mg-guide[data-x="true"]::before{content:"";left:50%;inset-block:0;border-left:1px dashed currentColor}
+.mg-guide[data-y="true"]::after{content:"";top:50%;inset-inline:0;border-top:1px dashed currentColor}
+.mg-guide[data-x="true"][data-y="true"]::before{border-left-style:solid}
+.mg-guide[data-x="true"][data-y="true"]::after{border-top-style:solid}
+@media(max-width:820px){
+  .mg-root:not([data-framing="true"]) .mg-tools .mg-compose .adt-icon{display:none}
+  .mg-tools .mg-compose{padding-inline:5px}
+}
+@media(max-width:640px){
+  .mg-camera-tools{flex-wrap:wrap;flex:1 1 auto;justify-content:space-between}
+  .mg-root:not([data-framing="true"]) .mg-framing-tools{flex:1 0 auto;border:0;padding:0;margin:0}
+  .mg-framing-tools .mg-compose{flex:auto;justify-content:center}
+  .mg-root .mg-shutter:not([hidden]){display:inline-flex}
+  .mg-root[data-framing="true"] .mg-tools{max-width:calc(100% - 76px)}
+}
+@media(max-width:370px){
+  .mg-root[data-framing="true"] .mg-compose .adt-icon{display:none}
+}
+
+/* What is happening to the model or the picture: one short line at the foot of the scene. */
+.mg-status{position:absolute;z-index:22;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:var(--adt-space-3);
+  min-height:var(--adt-control-m);max-width:min(560px,calc(100% - 48px));padding:0 var(--adt-space-3) 0 var(--adt-space-4);
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);
+  font-size:var(--adt-text-body);font-variant-numeric:tabular-nums}
+.mg-status[hidden]{display:none}
+.mg-status[data-tone="danger"] .mg-status__text{color:var(--adt-color-status-danger)}
+.mg-status__text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mg-status__bar{flex:none;width:140px;height:4px;border-radius:var(--adt-radius-pill);background:var(--adt-color-track);overflow:hidden}
+.mg-status__bar>i{display:block;height:100%;width:0;background:var(--adt-color-accent)}
+.mg-status__bar[hidden],.mg-status .adt-btn[hidden]{display:none}
+/* While a picture is being drawn the view is the drawing board, not the picture: it is covered. */
+.mg-cover{position:absolute;inset:0;z-index:19;background:var(--adt-color-scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.mg-cover[hidden]{display:none}
+
+.mg-help{position:absolute;z-index:23;top:12px;right:12px;margin:0;padding:var(--adt-space-3) var(--adt-space-4);list-style:none;display:grid;gap:6px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  box-shadow:var(--adt-shadow-overlay);font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.mg-help[hidden]{display:none}
+.mg-help b{display:inline-block;min-width:92px;font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+
+/* The bar: the model's name and which of its forms is shown. */
+.mg-name{min-width:0;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.mg-variant{max-width:16ch}
+.mg-variant[hidden]{display:none}
+
+/* 모델: search, group, then every model as a picture and a name. */
+.mg-find{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--adt-space-2);padding:var(--adt-space-3);border-bottom:1px solid var(--adt-color-border)}
+.mg-find .adt-select{max-width:132px}
+/* A Library of one group: the search takes the whole row. */
+.mg-find .adt-select[hidden]{display:none}
+.mg-find:has(> .adt-select[hidden]){grid-template-columns:minmax(0,1fr)}
+.mg-list{min-height:0;overflow:auto;padding:var(--adt-space-3);display:grid;gap:var(--adt-space-3);align-content:start}
+.mg-models{display:flex;flex-direction:column;min-height:0;max-height:100%}
+.mg-group{display:grid;gap:var(--adt-space-2)}
+.mg-group__head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--adt-space-2)}
+.mg-group__count{font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.mg-set{margin:var(--adt-space-1) 0 0;font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.mg-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:var(--adt-space-2)}
+.mg-tile{display:grid;grid-template-rows:auto auto;gap:4px;min-width:0;padding:4px;border:1px solid transparent;border-radius:var(--adt-radius-control);
+  background:transparent;color:var(--adt-color-text-2);font:inherit;text-align:left;cursor:pointer}
+.mg-tile:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.mg-tile:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.mg-tile[aria-current="true"]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
+.mg-tile__picture{display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-raised);color:var(--adt-color-text-3)}
+.mg-tile__picture img{width:100%;height:100%;object-fit:cover}
+.mg-tile__name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em;font-size:var(--adt-text-meta);line-height:var(--adt-leading-tight);word-break:keep-all;overflow-wrap:anywhere}
+
+/* 정보 · 연출 · 저장: rows of a name and a control. */
+.mg-stack{display:grid;gap:var(--adt-space-3)}
+.mg-kv dd{max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mg-kv dd a{color:var(--adt-color-accent)}
+.mg-actions{display:flex;flex-wrap:wrap;gap:var(--adt-space-2)}
+.mg-actions [hidden]{display:none}
+.mg-looks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.mg-look{display:grid;gap:4px;justify-items:stretch;padding:3px;white-space:nowrap;border:1px solid transparent;border-radius:var(--adt-radius-control);
+  background:transparent;color:var(--adt-color-text-2);font:inherit;font-size:var(--adt-text-meta);text-align:center;cursor:pointer}
+.mg-look:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.mg-look:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.mg-look[aria-pressed="true"]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
+.mg-look__swatch{display:block;aspect-ratio:16/10;border-radius:var(--adt-radius-tag);border:1px solid var(--adt-color-border)}
+.mg-details .mg-looks{margin-top:var(--adt-space-2)}
+.mg-look span:last-child{white-space:normal;overflow-wrap:anywhere}
+.mg-space .mg-row{grid-template-columns:76px minmax(0,1fr) 38px}
+.mg-row{display:grid;grid-template-columns:76px minmax(0,1fr) 58px;align-items:center;gap:var(--adt-space-2);min-height:var(--adt-control-s);font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.mg-row input[type=range]{width:100%;min-width:0;margin:0}
+.mg-row output{text-align:right;color:var(--adt-color-text-1);font-variant-numeric:tabular-nums}
+.mg-pick{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:var(--adt-space-2);min-height:var(--adt-control-s);font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.mg-pick .adt-seg{justify-self:start;max-width:100%}
+/* 배경's four choices share the row in equal parts and may grow narrower than their padding: in the narrowest right dock
+   (284 px) they were cut at 투명. */
+.adt-float[data-panel="look"] .mg-pick .adt-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.adt-float[data-panel="look"] .mg-pick .adt-seg button{min-width:0}
+.mg-pick .adt-select{width:100%}
+.mg-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px var(--adt-space-3)}
+.mg-switches .adt-switch{justify-content:space-between;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.mg-rule{height:1px;margin:0;border:0;background:var(--adt-color-border)}
+/* 동작 shares label and readout columns across the primary and detailed controls. */
+.mg-motion-panel{--motion-label:52px;min-width:0;grid-template-columns:minmax(0,1fr);gap:var(--adt-space-2);container-type:inline-size}
+html[lang="en"] .mg-motion-panel{--motion-label:108px}
+.mg-motion{min-width:0;align-items:center;gap:var(--adt-space-2) var(--adt-space-3)}
+.mg-motion:not(:has(>:not([hidden]))){display:none}
+.mg-motion--ranges{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(240px,45%)),1fr))}
+.mg-motion--actions{display:flex;flex-wrap:wrap}
+.mg-details .mg-motion--ranges{margin-top:var(--adt-space-2)}
+.mg-motion .mg-row{grid-template-columns:var(--motion-label) minmax(0,1fr) 80px}
+.mg-motion .mg-row>span,.mg-motion .adt-switch>span{white-space:nowrap}
+.mg-motion .mg-pick{grid-template-columns:var(--motion-label) minmax(0,1fr);flex:1 0 calc(var(--motion-label) + 84px);max-width:100%}
+.mg-motion .mg-pick select{min-width:0}
+.mg-fault .mg-pick{flex-basis:calc(var(--motion-label) + 110px)}
+.mg-motion .adt-switch{display:grid;grid-template-columns:var(--motion-label) 32px;gap:var(--adt-space-2);text-align:left;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+@container (max-width:450px){
+  .mg-motion-panel .mg-details .mg-pick{order:1;flex-basis:100%}
+  .mg-motion-panel .mg-details .adt-btn{margin-left:auto}
+}
+@container (max-width:600px){
+  html[lang="en"] .mg-motion-panel .mg-details .mg-pick{order:0;flex:1 1 205px}
+}
+@container (max-width:310px){
+  html[lang="en"] .mg-motion .adt-switch{display:flex;width:100%}
+}
+.mg-motion [hidden]{display:none!important}
+.mg-root [hidden]{display:none!important}
+.mg-root .mg-status{max-width:min(500px,calc(100% - 32px));top:var(--mg-tools-bottom,60px)}
+.mg-root:has(.mg-cover:not([hidden])) .mg-status{top:48%;z-index:27}
+.mg-root .mg-cover{z-index:26}
+.mg-root .mg-cover:not([hidden])~.mg-tools{visibility:hidden}
+.mg-tools select{max-width:124px}
+.mg-root .mg-live{position:absolute;top:12px;left:0;right:0;margin-inline:auto;width:max-content;z-index:25;
+  background:var(--adt-color-surface-float);font-variant-numeric:tabular-nums;
+  box-shadow:var(--adt-shadow-overlay);border-color:var(--adt-color-status-danger)}
+.mg-live .adt-icon{color:var(--adt-color-status-danger)}
+.mg-tabs>span{display:none}
+.mg-tabs .adt-seg{display:grid;grid-template-columns:1fr 1fr 1.35fr}
+.mg-shoot .adt-seg button{min-width:0;white-space:nowrap}
+.mg-shoot .mg-pick{grid-template-columns:64px minmax(0,1fr)}
+.mg-shoot .mg-pick .adt-seg{display:flex;width:100%}
+.mg-shoot .mg-pick .adt-seg button{flex:1;padding-inline:4px;font-size:var(--adt-text-small)}
+.mg-shoot .mg-submit,.mg-shoot>.mg-stack>.adt-btn{width:100%;justify-content:center;min-height:var(--adt-control-m)}
+.mg-shoot .mg-detail>span{margin-right:auto}
+.mg-shoot .mg-cutout,.mg-shoot .mg-detail{justify-self:stretch;display:flex;width:100%;gap:8px;font-size:var(--adt-text-body)}
+.mg-alpha{width:24px;height:16px;margin-right:auto;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
+  background:conic-gradient(var(--adt-color-text-3) 25%,transparent 0 50%,var(--adt-color-text-3) 0 75%,transparent 0) 0 0/8px 8px}
+.mg-hint{font-size:var(--adt-text-small);line-height:1.45;color:var(--adt-color-text-2)}
+.mg-taxi{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--adt-space-2);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+.mg-taxi input{width:100%;min-width:0;margin:0}
+.mg-hint:empty{display:none}
+.mg-shots{margin:0;padding:0;list-style:none;font-size:var(--adt-text-small)}
+.mg-shots li{display:flex;gap:12px;align-items:center;padding:5px 0}
+.mg-shots li:not(:last-child){border-bottom:1px solid var(--adt-color-border)}
+.mg-shots time{margin-left:auto;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.mg-presets{display:flex;gap:6px;flex-wrap:wrap}
+.mg-details>summary{cursor:pointer;font-size:var(--adt-text-small);color:var(--adt-color-text-2);padding:4px 0}
+.mg-details[open]>summary{margin-bottom:8px}
+.mg-root .mg-looks{grid-template-columns:repeat(3,minmax(0,1fr))}
+html[lang="en"] .mg-root .mg-pick{grid-template-columns:var(--motion-label,94px) minmax(0,1fr)}
+html[lang="en"] .mg-root .mg-shoot .mg-pick:has(.adt-seg){grid-template-columns:1fr}
+@media(max-width:960px){
+  .mg-root .mg-live{left:auto;right:12px;top:var(--mg-tools-bottom,60px)}
+}
+@media(prefers-reduced-motion:reduce){.mg-status__bar>i{transition:none}}
+/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): the panels are one sheet along the foot and the
+   model is framed between it and the scene's tools (model_gallery_studio.js measure). The tools take a second line when
+   a model's own motions join them; what is happening and the help stand under them (--mg-tools-bottom), not over them. */
+@media (max-width:640px){
+  .mg-tools{flex-wrap:wrap;height:auto;min-height:var(--adt-control-m);max-width:calc(100% - 24px);box-sizing:border-box;padding:3px 4px}
+  .mg-tools .adt-select{max-width:132px}
+  .mg-status{top:var(--mg-tools-bottom,calc(var(--adt-control-m) + 20px));max-width:calc(100% - 24px)}
+  .mg-help{top:var(--mg-tools-bottom,calc(var(--adt-control-m) + 20px))}
+  .mg-motion--ranges{grid-template-columns:minmax(0,1fr)}
+}
+/* A phone on its side: the line of what is happening keeps clear of the scene's tools on both sides of the middle. */
+@media (max-height:500px) and (pointer:coarse) and (min-width:640.02px){
+  .mg-status{max-width:min(560px,calc(100% - 2 * var(--mg-tools-room,24px)))}
+}

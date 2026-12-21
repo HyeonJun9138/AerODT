@@ -56,7 +56,7 @@ test('a matching flight standing ready is taken without anything to press', asyn
   assert.deepEqual(calls[1], ['assign', {seats: 4, vertiport: 'VP1', flight_id: 'F1'}]);
   assert.deepEqual(calls[2], ['assigned', 'A1'], '그리고 조종석으로 넘긴다');
   assert.equal(made.assignment.aircraft_id, 'A1');
-  assert.match(said.at(-1)[1], /수동 비행 배정 · A1 · VP1 → VP2/);
+  assert.match(said.at(-1)[1], /수동 비행 배정: A1, VP1 → VP2/);
 });
 
 test('waiting is the ordinary state, and it is not asked about twice a second', async () => {
@@ -94,7 +94,7 @@ test('a refusal is said once, not once a beat', async () => {
   for (const at of [1000, 7000, 13000]) {made.tick(RUNNING, at); await settle();}
   assert.ok(calls.filter(([kind]) => kind === 'assign').length >= 2, '계속 다시 시도한다');
   assert.equal(said.filter(([status]) => status === 'warning').length, 1, '말은 한 번만');
-  assert.match(said[0][1], /배정 실패 · 조건에 맞는/);
+  assert.match(said[0][1], /배정 실패: 조건에 맞는/);
   assert.equal(made.assignment, null);
 });
 

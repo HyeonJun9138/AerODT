@@ -1,0 +1,10 @@
+﻿coefficient,name,csv_file,axis_name,basic,aileron,elevator,rudder,left_tail,right_tail,rollrate,pitchrate,yawrate
+CL,Lift,CL,LIFT,o,,,,lrv,rrv,,q,
+CD,Drag,CD,DRAG,o,,,,lrv,rrv,,q,
+CS,Sideforce,CS,SIDE,o,ail,,,lrv,rrv,p,,r
+CX,Xforce,CX,X,o,,,,lrv,rrv,,q,
+CY,Yforce,CY,Y,o,ail,,,lrv,rrv,p,,r
+CZ,Zforce,CZ,Z,o,,,,lrv,rrv,,q,
+Cl,Rolling,CMX,ROLL,o,ail,,,lrv,rrv,p,,r
+Cm,Pitching,CMY,PITCH,o,,,,lrv,rrv,,q,
+Cn,Yawing,CMZ,YAW,o,ail,,,lrv,rrv,p,,r

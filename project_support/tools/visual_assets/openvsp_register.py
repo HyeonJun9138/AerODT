@@ -48,18 +48,18 @@ CATALOGUE = {
     'NASA_Tiltwing_6pax': ('nasa_tiltwing', 'NASA Tiltwing 6인승 기준기체',
                            'Six-passenger tiltwing reference vehicle: the whole wing rotates '
                            'between hover and cruise.'),
-    'NASA_Tiltduct_DirectDrive_5Vanes': ('nasa_tiltduct_direct', 'NASA Tiltduct 기준기체 (직결·베인 5)',
+    'NASA_Tiltduct_DirectDrive_5Vanes': ('nasa_tiltduct_direct', 'NASA Tiltduct 기준기체 (직결, 베인 5)',
                                          'Six ducted propulsors that tilt, direct drive, five '
                                          'exit vanes.'),
-    'NASA_Tiltduct_CrossShafted_NoVanes': ('nasa_tiltduct_cross', 'NASA Tiltduct 기준기체 (교차축·베인 없음)',
+    'NASA_Tiltduct_CrossShafted_NoVanes': ('nasa_tiltduct_cross', 'NASA Tiltduct 기준기체 (교차축, 베인 없음)',
                                            'Six ducted propulsors that tilt, cross-shafted, no '
                                            'exit vanes.'),
     'NASA_Multi-tiltrotor': ('nasa_multi_tiltrotor', 'NASA Multi-tiltrotor 기준기체',
                              'Multiple tilting rotors in the arrangement most current eVTOL '
                              'designs use.'),
-    'quadcollflap': ('nasa_quadrotor_collflap', 'NASA Quadrotor 기준기체 (콜렉티브·플랩)',
+    'quadcollflap': ('nasa_quadrotor_collflap', 'NASA Quadrotor 기준기체 (콜렉티브, 플랩)',
                      'Large four-rotor passenger configuration, collective and flap control.'),
-    'quadstiffrpm': ('nasa_quadrotor_rpm', 'NASA Quadrotor 기준기체 (강성·RPM)',
+    'quadstiffrpm': ('nasa_quadrotor_rpm', 'NASA Quadrotor 기준기체 (강성, RPM)',
                      'Large four-rotor passenger configuration, stiff rotors under RPM control.'),
     'QEU2023-SMR-6pax-turbo-notar_450fps': ('nasa_qsmr', 'NASA 저소음 단일주회전익 기준기체',
                                             'Quiet single main rotor reference vehicle, no tail '

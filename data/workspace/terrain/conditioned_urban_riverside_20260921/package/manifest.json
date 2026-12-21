@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "vertical_datum": "egm96",
+  "tiles": [
+    {
+      "file": "n36_e126_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 36.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        35.99999999999999,
+        127.0,
+        36.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "1c2d923b8c294120b7b4beecdab44f6accb22192281a833bece88ee50b5fb057"
+    },
+    {
+      "file": "n36_e127_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 36.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        35.99999999999999,
+        128.0,
+        36.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "c90208de6da4bd07cfe597b78c6daa16f86bbfbe421f079a780a411f32c34e86"
+    },
+    {
+      "file": "n36_e128_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 36.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        35.99999999999999,
+        129.0,
+        36.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "569927b11da45508cb5bb36e705e2d8b60a0440ce4e4becb02a9f8e3c2dad224"
+    },
+    {
+      "file": "n36_e129_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 129.0,
+      "north": 36.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        129.0,
+        35.99999999999999,
+        130.0,
+        36.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "4d6e820f2ca5112c30a2e32d884f813a2f1f41544cfed25a580b4fa5150756b4"
+    },
+    {
+      "file": "n37_e126_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 37.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        36.99999999999999,
+        127.0,
+        37.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "ad6c07baf90088651b01eeacb93f135dc1446181e2aa8399fe60e632b6ad56ee"
+    },
+    {
+      "file": "n37_e127_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 37.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        36.99999999999999,
+        128.0,
+        37.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "2d386c12feb2ce50295ce720e1dee24de5e94c275e3ea396da4d63ce3b231c02"
+    },
+    {
+      "file": "n37_e128_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 37.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        36.99999999999999,
+        129.0,
+        37.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "868689c5393caeea7006e12d37286f15dc2dc433460f8d986e00b80c281d140f"
+    },
+    {
+      "file": "n37_e129_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 129.0,
+      "north": 37.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        129.0,
+        36.99999999999999,
+        130.0,
+        37.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "a08ec9005c606b92e5a655bb8a5247ef9bacde5af7d6f3bb38f0181d993185b6"
+    },
+    {
+      "file": "n38_e126_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 38.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        37.99999999999999,
+        127.0,
+        38.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "7fef95ac54b812cb4dcd72a575ab334e9e62e2c685e4dc95d1439a125b56d6cd"
+    },
+    {
+      "file": "n38_e127_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 38.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        37.99999999999999,
+        128.0,
+        38.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "634abf83b27f0a90202a435cc7e23bcd01f206b34f3a9e7f47feffe9ba1a089a"
+    },
+    {
+      "file": "n38_e128_1arc_v3.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 38.99999999999999,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        37.99999999999999,
+        129.0,
+        38.99999999999999
+      ],
+      "nodata": -32767.0,
+      "sha256": "67ce0973fcc5d772e528132618f1b89b990d81cb4d966f42cc7ad3f08d3cb9a9"
+    }
+  ],
+  "geoid": {
+    "file": "geoid.bin",
+    "dtype": "float32",
+    "width": 1440,
+    "height": 721,
+    "west": -180.0,
+    "north": 90.0,
+    "dx": 0.25,
+    "dy": 0.25,
+    "bounds": [
+      -180.0,
+      -90.0,
+      179.75,
+      90.0
+    ],
+    "nodata": null,
+    "sha256": "24f948714a6e1e53af83fed5c1337359f2d2b6b95cfc57c93053bcc9e61bb01c"
+  },
+  "blend_degrees": 0.02,
+  "datum_note": "Source DTED_VerticalDatum=E96; visual corrections retain EGM96; h=H+N at runtime.",
+  "geoid_source": "https://cdn.proj.org/us_nga_egm96_15.tif",
+  "credit": "SRTM / USGS; OSM-derived Tilemaker vectors (source attribution must be retained)",
+  "purpose": "visualization_only_not_survey_or_flight_safety",
+  "version": "fe618863ebb41839"
+}

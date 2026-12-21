@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "mass_kg": 1600,
+  "rotors": 4,
+  "tilts": 4,
+  "settling_fraction": 0.05,
+  "settling_hold_s": 5,
+  "max_overshoot_percent": 20,
+  "max_settling_s": 25,
+  "max_neutral_height_drift_m": 1,
+  "max_settled_vertical_speed_mps": 0.05,
+  "max_transition_height_error_m": 5,
+  "max_return_height_error_m": 1,
+  "max_return_speed_mps": 0.25,
+  "full_tilt_min_deg": 89,
+  "max_cruise_speed_error_mps": 0.25,
+  "max_airborne_pitch_deg": 22,
+  "max_airborne_roll_deg": 30,
+  "max_airborne_pitch_rate_deg_s": 10
+}

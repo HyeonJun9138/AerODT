@@ -19,6 +19,7 @@ class ControlSurfaceActuator final {
   explicit ControlSurfaceActuator(ControlSurfaceParameters parameters);
 
   void Reset(double initial_control = 0.0);
+  [[nodiscard]] double AngleRad() const noexcept { return filtered_control_ * parameters_.rotation_rate_rad_per_unit; }
   [[nodiscard]] ControlSurfaceOutput Update(
       double control, std::chrono::nanoseconds step);
 

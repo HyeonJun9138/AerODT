@@ -1,0 +1,10 @@
+channel,actuator_name,min,max,unit,init_val
+1,throttle1,0,1,normalized,0
+2,throttle2,0,1,normalized,0
+3,throttle3,0,1,normalized,0
+4,throttle4,0,1,normalized,0
+5,rrv,-23,23,deg,0
+6,lrv,-23,23,deg,0
+7,ail,-20,20,deg,0
+8,tilt_L,0,90,deg,90
+9,tilt_R,0,90,deg,90

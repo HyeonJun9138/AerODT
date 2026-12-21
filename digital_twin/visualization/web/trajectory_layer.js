@@ -3,6 +3,8 @@ import {COMPARISON_KIND,checkedComparison,UamPredictionComparison} from './uam_p
 // Draws the path the Live Twin computed for the selected object. This layer
 // never propagates orbits or extrapolates velocity itself: it fetches, checks
 // and renders. One selected object, with bounded points and refresh rate.
+// Seen from close by, an orbit's line runs through the satellite where it is
+// drawn (ORBIT_ANCHOR_RANGE_M), so the line does not ride up and down past it.
 // Learned UAM comparisons use their separate fixed-coordinate renderer below;
 // legacy single paths keep the display-following behavior described here.
 //
@@ -20,13 +22,32 @@ import {COMPARISON_KIND,checkedComparison,UamPredictionComparison} from './uam_p
 const PATH_COLOR='#7bddff';
 const PREDICTION_COLOR='#ffb457';
 const REFRESH_MS=180000;
+// An orbit is served as points two seconds (about 15 km) apart near the
+// satellite, and a straight line between two of them sags up to ~4 m below the
+// orbit itself (15 km chord, 6,900 km radius). The satellite is drawn on the
+// orbit, so a camera following it at a few hundred metres saw its line rise and
+// fall every two seconds (2026-11-20, measured -1.2..+3.9 m at 300 m). Within
+// this range the line is drawn through the satellite as it is drawn; beyond it
+// the sag is under a pixel and the served line is left alone.
+const ORBIT_ANCHOR_RANGE_M=20000;
 const PREDICTION_REFRESH_MS=4000;
 const UAM_REFRESH_MS=200;
 const BLEND_MS=300;
 
-// The phases in which a UAM's predicted path is not drawn: on the ground, on
-// the pad, and straight up off it.
-export const UAM_UNPREDICTED_PHASES=new Set(['parked','charge','gate_out','takeoff','gate_in','landed','complete']);
+// The phases in which a UAM's predicted path is not drawn.
+//
+// On the ground, on the pad and straight up off it there is nothing worth
+// drawing: the aircraft is taxiing a painted line or climbing a vertical.
+// From the approach down it is the other way round - there is plenty of
+// motion, but it is an arrival the service is sequencing (a holding bay, a pad
+// slot, the descent onto it), and a model's continuation of the present state
+// is not that arrival. So the forecast runs from the climb-out to the end of
+// the cruise and stops there, which is what the operator asked for.
+//
+// `approach` is not a phase the day's engine publishes (it says `descent`),
+// and is named here for a source that reports its arrival that way.
+export const UAM_UNPREDICTED_PHASES=new Set(['parked','charge','gate_out','takeoff',
+  'descent','approach','hold_exit','hold','hold_return','landing','gate_in','landed','complete']);
 
 export class TrajectoryLayer {
   constructor(C,viewer,{load,onSummary=()=>{},onWarning=()=>{},maximumPoints=1200,
@@ -44,7 +65,7 @@ export class TrajectoryLayer {
     this.line=null;this.entityId=null;this.entityKind=null;this.token=0;this.fetchedAt=-Infinity;this.refreshMs=REFRESH_MS;
     // The served path, kept so the window can slide between fetches.
     this.path=null;this.shownFrom=null;this.pending=null;this.previous=null;this.disposed=false;
-    this.retryAt=0;this.failures=0;this.retryContext=null;
+    this.retryAt=0;this.failures=0;this.retryContext=null;this.orbitAnchored=false;
   }
   // The position at a state time, between the two served points around it.
   static at(points,moment) {
@@ -58,6 +79,19 @@ export class TrajectoryLayer {
       }
     }
     return points[points.length-1].slice(1);
+  }
+  // The served orbit with the satellite put in at its own state time, so the
+  // line passes through it. Not a position of the layer's own: it is where the
+  // satellite is drawn, between two served points of the same orbit.
+  static through(points,at) {
+    const time=at?.time,drawn=at?.displayPosition ?? at?.position;
+    if(!Array.isArray(points) || points.length<2 || !Number.isFinite(time) ||
+      !Array.isArray(drawn) || drawn.length!==3 || !drawn.every(Number.isFinite))return points;
+    if(time<points[0][0] || time>points[points.length-1][0])return points;
+    let low=0,high=points.length-1;
+    while(low<high){const middle=(low+high)>>1;if(points[middle][0]<time)low=middle+1;else high=middle;}
+    const row=[time,drawn[0],drawn[1],drawn[2]];
+    return points[low][0]===time?[...points.slice(0,low),row,...points.slice(low+1)]:[...points.slice(0,low),row,...points.slice(low)];
   }
   // The stretch of a served path between two state times, ends included, as
   // [t,x,y,z] rows. Empty when the window has run past what was served.
@@ -170,6 +204,7 @@ export class TrajectoryLayer {
     });
   }
   anchoredPoints(path,at) {
+    if(path?.kind==='satellite')return this.orbitAnchored?TrajectoryLayer.through(path.points,at):path.points;
     if(path?.kind!=='aircraft' || !Array.isArray(path.points) || path.points.length<2)return path?.points;
     const span=Number(path.summary?.seconds);
     const from=Number.isFinite(at?.time)?at.time:path.points[0][0];
@@ -199,6 +234,7 @@ export class TrajectoryLayer {
   // instead of standing still and jumping when the next one arrives. Returns
   // true when something changed on screen.
   follow() {
+    if(this.path?.kind==='satellite')return this.followOrbit();
     if(!this.predicting)return false;
     const at=this.anchor(this.entityId);
     if(this.contextChanged(this.path,at)){
@@ -216,6 +252,18 @@ export class TrajectoryLayer {
     // Nothing of the served path is ahead of the aircraft any more.
     this.remove();this.path=this.previous=null;this.onSummary(null);
     return true;
+  }
+  // Close to the satellite its orbit line is redrawn each frame through where
+  // the satellite is drawn (ORBIT_ANCHOR_RANGE_M); farther away the served line
+  // is drawn once and left alone. Returns true when the line changed.
+  followOrbit() {
+    const at=this.anchor(this.entityId),drawn=at?.displayPosition ?? at?.position;
+    const camera=this.viewer?.camera?.positionWC;
+    const near=Boolean(camera && Number.isFinite(at?.time) && Array.isArray(drawn) && drawn.every(Number.isFinite) &&
+      Math.hypot(camera.x-drawn[0],camera.y-drawn[1],camera.z-drawn[2])<ORBIT_ANCHOR_RANGE_M);
+    if(!near && !this.orbitAnchored)return false;
+    this.orbitAnchored=near;
+    return this.draw(this.path);
   }
   contextChanged(path,at) {
     return Boolean(path && at && ((path.epoch!==undefined && at.epoch!==undefined && path.epoch!==at.epoch) ||
@@ -316,7 +364,7 @@ export class TrajectoryLayer {
   }
   clear() {
     this.token++;this.entityId=null;this.entityKind=null;this.fetchedAt=-Infinity;this.refreshMs=REFRESH_MS;
-    this.retryAt=0;this.failures=0;this.retryContext=null;
+    this.retryAt=0;this.failures=0;this.retryContext=null;this.orbitAnchored=false;
     this.path=this.previous=null;this.pending=null;this.shownFrom=null;this.warned=false;this.refreshUnavailable=false;this.responseMs=null;this.remove();this.onSummary(null);
   }
   destroy() {

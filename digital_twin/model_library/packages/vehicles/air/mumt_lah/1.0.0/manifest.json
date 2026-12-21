@@ -1,0 +1,8 @@
+{
+  "package_id": "mumt_lah",
+  "version": "1.0.0",
+  "format": "python_json_profile",
+  "files": ["lah_pid_db.json"],
+  "source": "DSS_KU modules/sim/runtime/controllers (v1.7.69)",
+  "notes": "MUMT LAH (aircraft 1-3) waypoint PID gains by playback time scale; the deterministic LAH guidance the SIM runs does not read them."
+}

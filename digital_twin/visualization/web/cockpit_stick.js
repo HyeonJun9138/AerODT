@@ -1,26 +1,43 @@
 import {CockpitThrottle,throttleFrame,leverMatrix} from './cockpit_throttle.js?v=20260921-left-throttle';
 import {controlMesh} from './cockpit_control_mesh.js';
+import {inceptorFrame,stickAngles} from './cockpit_inceptors.js';
 const ID='cockpit-stick';
 const clamp=x=>Math.max(-1,Math.min(1,Number.isFinite(x)?x:0));
-export function stickAngles(controls={}){return {pitch:clamp(controls.pitch)*.30,roll:-clamp(controls.roll)*.30,yaw:-clamp(controls.yaw)*.18};}
+export {stickAngles};
 export function stickFromDrag(start,dx,dy){
  if(!Number.isFinite(dx)||!Number.isFinite(dy))return null;
  const x=clamp((start?.x??0)+dx/110),y=clamp((start?.y??0)+dy/110),length=Math.max(1,Math.hypot(x,y));
  return {x:x/length,y:y/length};
 }
 export class CockpitStick extends CockpitThrottle {
- placement(profile){const f=throttleFrame(profile);if(!f)return null;return {...f,anchor:f.anchor.map((v,i)=>v+f.right[i]*f.span*1.10)};}
+ // A cockpit that records its side-stick (cockpit.controls.stick) has it there; otherwise
+ // it stands centred under the NAV display as before.
+ placement(profile){const f=throttleFrame(profile);if(!f)return null;return inceptorFrame(profile,'stick',{...f,anchor:f.anchor.map((v,i)=>v+f.right[i]*f.span*1.10)});}
  build(f){
   const m=controlMesh(this.C,ID),w=f.span,h=f.rise;
-  const base=[m.box([w*.33,h*.075,h*.33],[0,-h*.05,0],'#263138'),m.cylinder(w*.135,w*.135,h*.035,[0,h*.005,0],'#6f8088')];
-  for(let i=0;i<5;i++)base.push(m.cylinder(w*(.12-i*.011),w*(.108-i*.011),h*.028,[0,h*(.032+i*.022),0],i%2?'#29343b':'#11191e'));
-  const lever=[m.cylinder(w*.033,w*.026,h*.19,[0,h*.16,0],'#9bafb9'),
-    m.oval([w*.068,h*.125,h*.057],[0,h*.285,-h*.013],'#263038'),
-    m.oval([w*.083,h*.065,h*.063],[w*.008,h*.386,-h*.02],'#3e4d56'),
-    m.box([w*.042,h*.055,h*.02],[0,h*.328,-h*.074],'#b9c8ce'),
-    m.cylinder(w*.018,w*.018,h*.015,[w*.048,h*.444,-h*.023],'#df7b57'),
-    m.box([w*.035,h*.012,h*.035],[-w*.025,h*.448,-h*.012],'#84d9c1')];
-  for(let i=0;i<3;i++)lever.push(m.oval([w*.060,h*.017,h*.060],[0,h*(.22+i*.044),-h*.013],'#141e24'));
+  const base=[m.box([w*.33,h*.075,h*.33],[0,-h*.05,0],'#303b42'),
+    m.box([w*.31,h*.009,h*.31],[0,-h*.083,0],'#11191e'),
+    m.cylinder(w*.135,w*.135,h*.035,[0,h*.005,0],'#7f9098')];
+  // Alternating tapered folds read as a rubber bellows rather than metal discs.
+  for(let i=0;i<5;i++){
+   const r=w*(.12-i*.015),y=h*(.028+i*.021);
+   base.push(m.cylinder(r*.82,r,h*.010,[0,y,0],'#293239'),
+    m.cylinder(r,r*.70,h*.014,[0,y+h*.012,0],'#151d22'));
+  }
+  for(const x of [-1,1])for(const z of [-1,1])
+   base.push(...m.screw(w*.010,[x*w*.14,-h*.0125,z*h*.132]));
+  const lean=this.C.Matrix3.fromRotationX(-.12);
+  const lever=[m.cylinder(w*.027,w*.024,h*.14,[0,h*.16,0],'#a4b3bb'),
+    m.cylinder(w*.038,w*.038,h*.021,[0,h*.196,0],'#63747d'),
+    // A shallow, wide heel supports the palm; the grip narrows above it.
+    m.oval([w*.105,h*.026,h*.081],[w*.013,h*.216,h*.006],'#46535b'),
+    m.oval([w*.096,h*.018,h*.074],[w*.013,h*.231,h*.006],'#202a30'),
+    m.oval([w*.063,h*.111,h*.057],[0,h*.316,-h*.018],'#283239',lean),
+    m.oval([w*.074,h*.048,h*.061],[w*.004,h*.402,-h*.029],'#39464e',lean),
+    // Rear rubber insert and shallow finger ribs, not decorative switches.
+    m.oval([w*.048,h*.087,h*.024],[0,h*.320,h*.027],'#151e24',lean)];
+  for(let i=0;i<3;i++)lever.push(m.oval([w*.054,h*.010,h*.019],
+   [0,h*(.27+i*.036),-h*(.069+i*.004)],'#172127',lean));
   return {base:m.primitive(base,false),lever:m.primitive(lever)};
  }
  update(options={}){

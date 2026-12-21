@@ -1,0 +1,401 @@
+{
+  "timestamp": 839914672824,
+  "inputMissionPackageID": 8,
+  "inputMissionPackageType": 3,
+  "mainSensor": 1,
+  "availableAircraftList": [
+    {
+      "aircraftID": 1
+    },
+    {
+      "aircraftID": 2
+    },
+    {
+      "aircraftID": 3
+    },
+    {
+      "aircraftID": 4
+    },
+    {
+      "aircraftID": 5
+    },
+    {
+      "aircraftID": 6
+    }
+  ],
+  "inputMissionList": [
+    {
+      "inputMissionID": 1,
+      "inputMissionType": 1,
+      "regionType": 8,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [
+          {
+            "width": 1020,
+            "coordinateList": [
+              {
+                "latitude": 37.96662482,
+                "longitude": 127.34232348,
+                "altitude": 0
+              },
+              {
+                "latitude": 37.99914623,
+                "longitude": 127.3561526,
+                "altitude": 0
+              }
+            ]
+          }
+        ],
+        "areaList": []
+      }
+    },
+    {
+      "inputMissionID": 2,
+      "inputMissionType": 1,
+      "regionType": 3,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [
+          {
+            "width": 1244,
+            "coordinateList": [
+              {
+                "latitude": 37.99914623,
+                "longitude": 127.3561526,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.03040323,
+                "longitude": 127.36136685,
+                "altitude": 0
+              }
+            ]
+          }
+        ],
+        "areaList": []
+      }
+    },
+    {
+      "inputMissionID": 3,
+      "inputMissionType": 1,
+      "regionType": 9,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [
+          {
+            "width": 1142,
+            "coordinateList": [
+              {
+                "latitude": 38.03040323,
+                "longitude": 127.36136685,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.0518289,
+                "longitude": 127.39559958,
+                "altitude": 0
+              }
+            ]
+          }
+        ],
+        "areaList": []
+      }
+    },
+    {
+      "inputMissionID": 4,
+      "inputMissionType": 4,
+      "regionType": 9,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [],
+        "areaList": [
+          {
+            "isHole": false,
+            "coordinateList": [
+              {
+                "latitude": 38.06253938,
+                "longitude": 127.3928791,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.03986701,
+                "longitude": 127.40421444,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.04325939,
+                "longitude": 127.42620501,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.06789403,
+                "longitude": 127.42416465,
+                "altitude": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "inputMissionID": 5,
+      "inputMissionType": 1,
+      "regionType": 7,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [
+          {
+            "width": 678,
+            "coordinateList": [
+              {
+                "latitude": 38.06771555,
+                "longitude": 127.42099075,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.0891303,
+                "longitude": 127.42983232,
+                "altitude": 0
+              }
+            ]
+          },
+          {
+            "width": 716,
+            "coordinateList": [
+              {
+                "latitude": 38.06057591,
+                "longitude": 127.42575159,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.07164206,
+                "longitude": 127.45340983,
+                "altitude": 0
+              }
+            ]
+          },
+          {
+            "width": 638,
+            "coordinateList": [
+              {
+                "latitude": 38.04915103,
+                "longitude": 127.42756525,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.04522332,
+                "longitude": 127.45998433,
+                "altitude": 0
+              }
+            ]
+          }
+        ],
+        "areaList": []
+      }
+    },
+    {
+      "inputMissionID": 6,
+      "inputMissionType": 3,
+      "regionType": 7,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [],
+        "areaList": [
+          {
+            "isHole": false,
+            "coordinateList": [
+              {
+                "latitude": 38.09198512,
+                "longitude": 127.4191771,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.08609692,
+                "longitude": 127.43980742,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.09822966,
+                "longitude": 127.4491024,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.10483046,
+                "longitude": 127.4291522,
+                "altitude": 0
+              }
+            ]
+          },
+          {
+            "isHole": false,
+            "coordinateList": [
+              {
+                "latitude": 38.08359876,
+                "longitude": 127.46474517,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.07663912,
+                "longitude": 127.45068935,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.06468129,
+                "longitude": 127.45749055,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.06860796,
+                "longitude": 127.47086625,
+                "altitude": 0
+              }
+            ]
+          },
+          {
+            "isHole": false,
+            "coordinateList": [
+              {
+                "latitude": 38.0527215,
+                "longitude": 127.46202469,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.03522455,
+                "longitude": 127.45749055,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.03397461,
+                "longitude": 127.47358674,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.04986514,
+                "longitude": 127.47744075,
+                "altitude": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "inputMissionID": 7,
+      "inputMissionType": 1,
+      "regionType": 9,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [
+          {
+            "width": 518,
+            "coordinateList": [
+              {
+                "latitude": 38.08966559,
+                "longitude": 127.42507147,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.06967883,
+                "longitude": 127.41985722,
+                "altitude": 0
+              }
+            ]
+          },
+          {
+            "width": 516,
+            "coordinateList": [
+              {
+                "latitude": 38.0671801,
+                "longitude": 127.45703714,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.05843388,
+                "longitude": 127.42824537,
+                "altitude": 0
+              }
+            ]
+          },
+          {
+            "width": 716,
+            "coordinateList": [
+              {
+                "latitude": 38.03861715,
+                "longitude": 127.45862408,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.04486625,
+                "longitude": 127.42643171,
+                "altitude": 0
+              }
+            ]
+          }
+        ],
+        "areaList": []
+      }
+    },
+    {
+      "inputMissionID": 8,
+      "inputMissionType": 1,
+      "regionType": 3,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [
+          {
+            "width": 760,
+            "coordinateList": [
+              {
+                "latitude": 38.04111685,
+                "longitude": 127.41441625,
+                "altitude": 0
+              },
+              {
+                "latitude": 38.01040029,
+                "longitude": 127.41827027,
+                "altitude": 0
+              }
+            ]
+          }
+        ],
+        "areaList": []
+      }
+    },
+    {
+      "inputMissionID": 9,
+      "inputMissionType": 1,
+      "regionType": 2,
+      "isDone": false,
+      "missionDetail": {
+        "coordinateList": [],
+        "lineList": [
+          {
+            "width": 678,
+            "coordinateList": [
+              {
+                "latitude": 38.01022167,
+                "longitude": 127.41827027,
+                "altitude": 0
+              },
+              {
+                "latitude": 37.96251394,
+                "longitude": 127.36000661,
+                "altitude": 0
+              }
+            ]
+          }
+        ],
+        "areaList": []
+      }
+    }
+  ]
+}

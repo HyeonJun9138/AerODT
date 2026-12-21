@@ -1,0 +1,54 @@
+# 통합 운용 야간 도로 조명
+
+도로선은 [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 [한국 추출본](https://download.geofabrik.de/asia/south-korea.html)을 이용했다. 이 폴더의 `capital.bin`, `capital_roads.bin` 및 `ulsan.bin`, `ulsan_roads.bin`은 각각 수도권과 울산권에서 추출한 파생 데이터베이스이며 [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/)으로 제공한다. 원본 및 파생 파일의 출처와 해시는 [sources.json](sources.json)에 있다.
+
+도로 위 등기구의 간격, 색, 밝기는 추정값이다. 실측 가로등, 교통 흐름, 항행등 또는 항공장애물의 존재를 나타내지 않는다. 도로 등급, 차로 수, 일방통행, 교량, 조명 태그에 따라 도로 가장자리에 배치한다. 무조명으로 표시된 도로, 터널, 지하 구간, 전면 지붕이 있는 구간, 비공개 도로는 제외한다. 좌표는 각 도시의 WGS84 중심 접평면에 미터 단위로 투영한다. 지형과 실제 고가 구조물의 차이, 개별 태그의 누락, 일부 경계에서의 잘림이 있을 수 있다.
+
+## 재생성
+
+저장소 밖 또는 작업 데이터 영역에 해당 원본 PBF를 준비한다. 오프라인 생성 환경은 Python 3.12와 osmium 4.4.0을 사용했다. 대시보드 실행에 이 의존성이나 PBF가 필요하지 않다.
+
+```powershell
+python project_support/tools/visual_assets/build_street_lights.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q project_support/tests/visual_assets/test_street_lights.py
+```
+
+NL01은 이 폴더 안에서만 쓰는 리틀 엔디언 자산 형식이다. 32바이트 헤더는 식별자, 가로 칸 수, 세로 칸 수, 조명 수, 중심 경도·위도를 담는다. 이어지는 32비트 정수 배열은 남서쪽에서 동쪽으로, 다음 줄은 북쪽으로 읽는 4096m 격자의 시작 인덱스이며 맨 뒤에 전체 개수를 둔다. 각 점의 하위 12비트는 동쪽, 다음 12비트는 북쪽 거리(m)이며 상위 8비트는 도로 등급(2), 교량(1), 색상 그룹(3), 점등 태그(1), 예약(1) 순이다.
+
+RL01은 야간 조명에만 쓰는 간선도로 선분이다. 조명의 방향과 도로의 굽음을 결정한다. 일방통행 역방향 태그도 반영한다. 차량 위치나 운행 데이터를 포함하지 않는다. NL01과 동일한 중심·격자·인덱스를 쓰며 각 선분은 12바이트다. 중심점이 속한 칸의 남서쪽을 기준으로 시작과 끝의 동·북 좌표를 25cm 단위 부호 있는 16비트 정수 네 개로 기록한다. 이어서 선을 따라 이동한 거리(256m 주기, 1/256m 단위)와 차로 수(4비트)·교량(1)·일방통행(1)·도로 등급(2)을 담은 16비트 정수 두 개가 온다. 한 선분은 양자화 전 최대 256m 길이로 나눈다.
+
+## 주야간 원거리 고층 건물
+
+`capital_skyline.json`과 `ulsan_skyline.json`도 동일한 한국 추출본으로 만든 ODbL 1.0 파생 데이터베이스다. [skyline_sources.json](skyline_sources.json)에 원본과 출력 해시, 열 이름, 추정 건수를 기록한다. 바닥 윤곽을 감싸는 직사각형 중심을 경위도로 담고 장축의 회전은 동쪽에서 북쪽이 양수다. 음수 ID는 노드, 양수 ID는 웨이다. 지상 높이가 96~590m인 폐합 건물 윤곽 중 면적과 폭 조건을 통과한 것을 담았다. 원본 높이가 없으면 주거 등은 층당 3m, 업무·상업은 3.6m로 추정한다. 이 값은 마지막 열이 1이다.
+
+주요 예외는 [남산서울타워](https://korean.visitseoul.net/attractions/%EB%82%A8%EC%82%B0%EC%84%9C%EC%9A%B8%ED%83%80%EC%9B%8C_/36) 236.7m, [롯데월드타워](https://www.kpf.com/project/lotte-world-tower) 555m, [Three IFC](https://www.ifcseoul.com/en/NE_02_01.asp?list_num=8&num=130) 284m다. 처음 두 건물은 넓은 부속 시설 대신 축을 기준으로 그린다. 외형과 조명은 시각적 근사다. 이미 화면에 올라온 지형 높이를 읽을 수 없을 때는 권역별 기준 높이를 쓴다. 이 레이어는 상세 지도에 빠진 모든 건물을 채우지 않으며 경로 계산, 충돌, 센서 판정 또는 항공장애물 자료로 사용하지 않는다.
+
+```powershell
+python project_support/tools/visual_assets/build_city_skyline.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q project_support/tests/visual_assets/test_city_skyline.py
+node --test project_support/tests/web_live/browser/city_skyline.test.mjs
+```
+
+### 중층 건물과 상세 지도 사이의 전환
+
+`capital_blocks.bin`과 `ulsan_blocks.bin`은 위 고층 건물과 같은 OpenStreetMap 기여자 원본과 ODbL 1.0 배포 조건을 사용한다. 같은 생성 명령으로 함께 만든다. 높이 또는 층수가 있는 지상 건물 중 18m 이상 96m 미만의 윤곽을 추리고 약 80m 간격의 경위도 격자마다 높이와 바닥 크기를 고려해 대표 건물 하나를 남긴다. [skyline_sources.json](skyline_sources.json)의 `districts`에 개수, 범위, 추정 건수 및 SHA-256이 있다. 건물 외관과 창 조명은 시각적 근사이며 운항 판단, 장애물 판정 및 센서에는 쓰지 않는다.
+
+DC01은 4바이트 식별자와 리틀 엔디언 32비트 건물 수에 이어 건물마다 8바이트를 기록한다. 첫 4바이트는 권역의 서쪽에서 동쪽, 남쪽에서 북쪽으로 각각 0~65535에 대응하는 16비트 좌표다. 다음 1바이트는 높이(m)와 최상위 비트의 주거 표시, 나머지 3바이트는 장축 길이(m), 단축 길이(m), 동쪽 기준 각도에 90을 더한 값이다. 지형은 포함하지 않는다. 화면에서 이미 읽은 지면 높이를 인접 건물과 공유하고, 없을 때 권역 기준 높이를 쓴다.
+
+렌더링은 3D 실사 모드에서 기상 시정, 사용자의 건물 표시 거리, 카메라의 화각과 화면 크기를 적용한다. 표시된 VWorld 건물 타일의 경위도 범위별로 대체 건물을 서서히 감춘다. 지도의 빈 곳을 전부 채우지는 않으며 타일 경계와 지형에 오차가 있을 수 있다.
+
+## 한강 수면 경계
+
+`han_banks.bin`은 도로와 같은 한국 추출본의 한강 다중폴리곤 [152336](https://www.openstreetmap.org/relation/152336)과 [3769500](https://www.openstreetmap.org/relation/3769500)을 합쳐 만든 ODbL 1.0 파생 데이터베이스다. [han_sources.json](han_sources.json)에 해시와 범위를 기록한다. 서비스 실행 시 원본 PBF를 가져오지 않는다.
+
+HBR1은 경도 127°, 위도 37.56°의 WGS84 접평면에 맞춘 부호 있는 거리장이다. 셀 중심에서 가장 가까운 경계 선분까지의 거리는 물 쪽이 양수, 땅 쪽이 음수다. 12.5m 간격으로 남서쪽부터 동쪽으로 경계까지의 거리를 0.5m 단위로 기록한다. 섬은 내부 고리로 보존한다. 32바이트 리틀엔디언 헤더는 식별자, 가로·세로 칸 수, 셀 간격, 중심 경도와 위도, 본문 CRC32 순서다. 이어지는 16비트 길이의 상위 두 비트가 00이면 다음 N바이트 그대로, 01이면 0을 N번, 10이면 255를 N번 쓴다. N은 하위 14비트다.
+
+현장 수위 변동이나 홍수 범람을 표현하지 않는다. 수면 높이는 기존 지형 표본에서 가져온다. 교량과 지붕은 보이는 표면의 깊이와 방향으로 걸러 낸다. 수면 그림자와 반사는 화면 안의 기하에 한정되며 경계에서 서서히 약해진다. 원본 자료 범위 바깥이나 자료 오류가 생겼을 때는 기존 지형 기반 판정을 유지한다.
+
+오프라인 재생성에는 Python 3.12, NumPy, osmium 4.4, Shapely 2를 쓴다.
+
+```powershell
+python project_support/tools/visual_assets/build_han_banks.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q project_support/tests/visual_assets/test_han_banks.py
+node --test project_support/tests/web_live/browser/han_banks.test.mjs
+```

@@ -1,0 +1,805 @@
+{
+  "schemaVersion": 1,
+  "id": "sky_patrol",
+  "order": 2,
+  "title": "공중 초계 미션",
+  "summary": "KF-21 보라매 2대가 무인 편대기 4대를 앞세워 초계하다가, 자체 방호 재밍을 켠 적 전투기 2대와 적 무인기 편대를 요격합니다. 편대장기가 교전을 승인하고, 무인 편대기를 잃으면 남은 기체에 임무를 다시 나눕니다.",
+  "origin": {
+    "latitude": 38.0,
+    "longitude": 127.82
+  },
+  "maxS": 1800,
+  "home": {
+    "latitude": 37.7,
+    "longitude": 127.8,
+    "altitude": 4000
+  },
+  "parameters": {
+    "radar": {
+      "beamwidthDeg": 3.0,
+      "sidelobeDb": -25.0
+    },
+    "rcs": {
+      "kf21": 1.0,
+      "lowus": 0.3,
+      "ew_uav": 1.0,
+      "swarm_drone": 0.02,
+      "bandit_fighter": 1.0
+    },
+    "gnss": {
+      "signalDbm": -130.0,
+      "lostAboveDb": 40.0,
+      "rxGainDb": -10.0,
+      "antiJamDb": {
+        "swarm_drone": 0.0,
+        "lowus": 15.0,
+        "ew_uav": 10.0,
+        "kf21": 25.0,
+        "bandit_fighter": 0.0
+      },
+      "insDriftMps2": {
+        "swarm_drone": 0.03,
+        "lowus": 0.003,
+        "ew_uav": 0.003,
+        "kf21": 0.0005
+      }
+    },
+    "pk": {
+      "BOMB": {
+        "ground": 0.9,
+        "radar": 0.9
+      },
+      "STANDOFF": {
+        "ground": 0.95,
+        "radar": 0.95
+      },
+      "ARM": {
+        "radar": 0.85
+      },
+      "AAM-L": {
+        "fighter": 0.75,
+        "drone": 0.8
+      },
+      "AAM-S": {
+        "fighter": 0.85,
+        "drone": 0.9
+      },
+      "SAM-A": {
+        "kf21": 0.3,
+        "lowus": 0.45,
+        "ew_uav": 0.6,
+        "swarm_drone": 0.55
+      },
+      "SAM-B": {
+        "kf21": 0.35,
+        "lowus": 0.45,
+        "ew_uav": 0.65,
+        "swarm_drone": 0.4
+      },
+      "SAM-C": {
+        "kf21": 0.4,
+        "lowus": 0.55,
+        "ew_uav": 0.7,
+        "swarm_drone": 0.6
+      },
+      "SAM-P": {
+        "kf21": 0.15,
+        "lowus": 0.25,
+        "ew_uav": 0.4,
+        "swarm_drone": 0.65
+      },
+      "AAM-R": {
+        "kf21": 0.35,
+        "lowus": 0.6,
+        "ew_uav": 0.7,
+        "swarm_drone": 0.5
+      }
+    },
+    "auction": {
+      "exposureWeight": 3.0,
+      "alternateWeaponS": 60,
+      "mannedRiskS": 240,
+      "mannedMaxExposureS": 0
+    },
+    "approvalDelayS": 4,
+    "datalink": {
+      "snrRefDb": 25,
+      "refRangeM": 50000,
+      "lostBelowDb": 0,
+      "goodAboveDb": 15,
+      "delegationS": 90,
+      "afterDelegation": "rejoin",
+      "nominalLeadRangeM": 25000
+    },
+    "featured": {
+      "radar": "wing22",
+      "auction": "a_dca"
+    }
+  },
+  "aircraft": [
+    {
+      "id": "lead1",
+      "callsign": "보라매 1",
+      "role": "lead",
+      "model": "kf21",
+      "start": {
+        "latitude": 37.74,
+        "longitude": 127.7,
+        "altitude": 8000,
+        "heading": 0
+      },
+      "speed": 230,
+      "weapons": {
+        "AAM-L": 4,
+        "AAM-S": 2
+      }
+    },
+    {
+      "id": "lead2",
+      "callsign": "보라매 2",
+      "role": "lead",
+      "model": "kf21",
+      "start": {
+        "latitude": 37.73,
+        "longitude": 127.72,
+        "altitude": 8000,
+        "heading": 0
+      },
+      "speed": 230,
+      "weapons": {
+        "AAM-L": 4,
+        "AAM-S": 2
+      }
+    },
+    {
+      "id": "wing11",
+      "callsign": "매 11",
+      "role": "wingman",
+      "model": "lowus",
+      "leader": "lead1",
+      "start": {
+        "latitude": 37.76,
+        "longitude": 127.66,
+        "altitude": 7000,
+        "heading": 0
+      },
+      "speed": 220,
+      "weapons": {
+        "AAM-L": 2,
+        "AAM-S": 2
+      }
+    },
+    {
+      "id": "wing12",
+      "callsign": "매 12",
+      "role": "wingman",
+      "model": "lowus",
+      "leader": "lead1",
+      "start": {
+        "latitude": 37.76,
+        "longitude": 127.69,
+        "altitude": 7000,
+        "heading": 0
+      },
+      "speed": 220,
+      "weapons": {
+        "AAM-L": 2,
+        "AAM-S": 2
+      }
+    },
+    {
+      "id": "wing21",
+      "callsign": "매 21",
+      "role": "wingman",
+      "model": "lowus",
+      "leader": "lead2",
+      "start": {
+        "latitude": 37.75,
+        "longitude": 127.76,
+        "altitude": 7000,
+        "heading": 0
+      },
+      "speed": 220,
+      "weapons": {
+        "AAM-L": 2,
+        "AAM-S": 2
+      }
+    },
+    {
+      "id": "wing22",
+      "callsign": "매 22",
+      "role": "wingman",
+      "model": "lowus",
+      "leader": "lead2",
+      "start": {
+        "latitude": 37.75,
+        "longitude": 127.79,
+        "altitude": 7000,
+        "heading": 0
+      },
+      "speed": 220,
+      "weapons": {
+        "AAM-L": 2,
+        "AAM-S": 2
+      }
+    },
+    {
+      "id": "bandit1",
+      "callsign": "적기 1",
+      "role": "bandit",
+      "model": "bandit_fighter",
+      "start": {
+        "latitude": 38.45,
+        "longitude": 127.66,
+        "altitude": 9000,
+        "heading": 180
+      },
+      "speed": 250,
+      "weapons": {
+        "AAM-R": 1
+      }
+    },
+    {
+      "id": "bandit2",
+      "callsign": "적기 2",
+      "role": "bandit",
+      "model": "bandit_fighter",
+      "start": {
+        "latitude": 38.47,
+        "longitude": 127.96,
+        "altitude": 9000,
+        "heading": 180
+      },
+      "speed": 250,
+      "weapons": {
+        "AAM-R": 1
+      }
+    },
+    {
+      "id": "drone1",
+      "callsign": "적 무인기 1",
+      "role": "bandit",
+      "model": "swarm_drone",
+      "start": {
+        "latitude": 38.33,
+        "longitude": 127.74,
+        "altitude": 1000,
+        "heading": 180
+      },
+      "speed": 50
+    },
+    {
+      "id": "drone2",
+      "callsign": "적 무인기 2",
+      "role": "bandit",
+      "model": "swarm_drone",
+      "start": {
+        "latitude": 38.33,
+        "longitude": 127.78,
+        "altitude": 1000,
+        "heading": 180
+      },
+      "speed": 50
+    },
+    {
+      "id": "drone3",
+      "callsign": "적 무인기 3",
+      "role": "bandit",
+      "model": "swarm_drone",
+      "start": {
+        "latitude": 38.33,
+        "longitude": 127.82,
+        "altitude": 1000,
+        "heading": 180
+      },
+      "speed": 50
+    },
+    {
+      "id": "drone4",
+      "callsign": "적 무인기 4",
+      "role": "bandit",
+      "model": "swarm_drone",
+      "start": {
+        "latitude": 38.33,
+        "longitude": 127.86,
+        "altitude": 1000,
+        "heading": 180
+      },
+      "speed": 50
+    },
+    {
+      "id": "drone5",
+      "callsign": "적 무인기 5",
+      "role": "bandit",
+      "model": "swarm_drone",
+      "start": {
+        "latitude": 38.36,
+        "longitude": 128.06,
+        "altitude": 1200,
+        "heading": 220
+      },
+      "speed": 50
+    },
+    {
+      "id": "drone6",
+      "callsign": "적 무인기 6",
+      "role": "bandit",
+      "model": "swarm_drone",
+      "start": {
+        "latitude": 38.37,
+        "longitude": 128.1,
+        "altitude": 1200,
+        "heading": 220
+      },
+      "speed": 50
+    }
+  ],
+  "jammers": [
+    {
+      "id": "spj1",
+      "side": "red",
+      "kind": "radar",
+      "carrier": "bandit1",
+      "jnrRefDb": 11.37,
+      "refRangeM": 30000.0,
+      "on": true
+    },
+    {
+      "id": "spj2",
+      "side": "red",
+      "kind": "radar",
+      "carrier": "bandit2",
+      "jnrRefDb": 11.37,
+      "refRangeM": 30000.0,
+      "on": true
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t_b1",
+      "name": "적기 1 요격",
+      "kind": "intercept",
+      "value": 300,
+      "steps": [
+        {
+          "weapon": "AAM-L",
+          "alt": [
+            "AAM-S"
+          ],
+          "air": [
+            "bandit1"
+          ],
+          "launchRangeM": {
+            "AAM-L": 30000,
+            "AAM-S": 9000
+          }
+        }
+      ]
+    },
+    {
+      "id": "t_b2",
+      "name": "적기 2 요격",
+      "kind": "intercept",
+      "value": 300,
+      "steps": [
+        {
+          "weapon": "AAM-L",
+          "alt": [
+            "AAM-S"
+          ],
+          "air": [
+            "bandit2"
+          ],
+          "launchRangeM": {
+            "AAM-L": 30000,
+            "AAM-S": 9000
+          }
+        }
+      ]
+    },
+    {
+      "id": "t_dA",
+      "name": "적 무인기 1·2 요격",
+      "kind": "intercept",
+      "value": 150,
+      "steps": [
+        {
+          "weapon": "AAM-S",
+          "alt": [
+            "AAM-L"
+          ],
+          "air": [
+            "drone1",
+            "drone2"
+          ],
+          "launchRangeM": {
+            "AAM-S": 9000,
+            "AAM-L": 15000
+          }
+        }
+      ]
+    },
+    {
+      "id": "t_dB",
+      "name": "적 무인기 3·4 요격",
+      "kind": "intercept",
+      "value": 150,
+      "steps": [
+        {
+          "weapon": "AAM-S",
+          "alt": [
+            "AAM-L"
+          ],
+          "air": [
+            "drone3",
+            "drone4"
+          ],
+          "launchRangeM": {
+            "AAM-S": 9000,
+            "AAM-L": 15000
+          }
+        }
+      ]
+    },
+    {
+      "id": "t_dC",
+      "name": "적 무인기 5·6 요격",
+      "kind": "intercept",
+      "value": 150,
+      "steps": [
+        {
+          "weapon": "AAM-S",
+          "alt": [
+            "AAM-L"
+          ],
+          "air": [
+            "drone5",
+            "drone6"
+          ],
+          "launchRangeM": {
+            "AAM-S": 9000,
+            "AAM-L": 15000
+          }
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "setup",
+      "name": "초계 진입·편대 구성",
+      "detail": "보라매 1·2가 남쪽 초계 구역에 자리 잡고, 무인 편대기 4대가 앞으로 나가 전방 감시 위치에 섭니다.",
+      "orders": [
+        {
+          "who": [
+            "lead1"
+          ],
+          "do": "cap",
+          "points": [
+            [
+              37.8,
+              127.7,
+              8000
+            ],
+            [
+              37.8,
+              127.9,
+              8000
+            ]
+          ],
+          "speed": 230,
+          "task": "초계 비행"
+        },
+        {
+          "who": [
+            "lead2"
+          ],
+          "do": "formation",
+          "leader": "lead1",
+          "slot": [
+            2500,
+            1500,
+            0
+          ],
+          "task": "편대 대형 유지"
+        },
+        {
+          "who": [
+            "wing11",
+            "wing12",
+            "wing21",
+            "wing22"
+          ],
+          "do": "orbit",
+          "centerBy": {
+            "wing11": [
+              37.95,
+              127.64,
+              7000
+            ],
+            "wing12": [
+              38.0,
+              127.7,
+              7000
+            ],
+            "wing21": [
+              37.95,
+              127.98,
+              7000
+            ],
+            "wing22": [
+              38.0,
+              127.92,
+              7000
+            ]
+          },
+          "radiusM": 3000,
+          "task": "전방 감시"
+        },
+        {
+          "who": [
+            "bandit1",
+            "bandit2",
+            "drone5",
+            "drone6"
+          ],
+          "do": "hold",
+          "task": "대기"
+        },
+        {
+          "who": [
+            "drone1",
+            "drone2",
+            "drone3",
+            "drone4"
+          ],
+          "do": "route",
+          "points": [
+            [
+              37.79,
+              127.8,
+              900
+            ]
+          ],
+          "speed": 50,
+          "then": "done",
+          "aglM": 500,
+          "task": "남쪽으로 침투"
+        }
+      ],
+      "until": [
+        {
+          "formed": [
+            "lead2"
+          ]
+        },
+        {
+          "arrived": [
+            "wing11",
+            "wing12",
+            "wing21",
+            "wing22"
+          ]
+        }
+      ],
+      "minS": 120,
+      "maxS": 240
+    },
+    {
+      "id": "patrol",
+      "name": "초계 비행",
+      "detail": "전방의 무인 편대기 레이더가 북쪽을 살핍니다. 낮게 내려오는 적 무인기 편대가 먼저 잡힙니다.",
+      "until": {
+        "anyDetected": [
+          "drone1",
+          "drone2",
+          "drone3",
+          "drone4"
+        ]
+      },
+      "minS": 60,
+      "maxS": 480
+    },
+    {
+      "id": "detect",
+      "name": "전방 탐지",
+      "detail": "적 전투기 2대가 자체 방호 재밍을 켜고 내려옵니다. 앞선 무인 편대기가 레이더를 북쪽으로 향해 전진하고, 재밍 방향의 탐지거리가 줄었다가 가까워지면 재밍을 뚫고 잡힙니다.",
+      "orders": [
+        {
+          "who": [
+            "bandit1"
+          ],
+          "do": "route",
+          "points": [
+            [
+              37.86,
+              127.72,
+              9000
+            ]
+          ],
+          "speed": 260,
+          "task": "남하 — 공격 진입"
+        },
+        {
+          "who": [
+            "bandit2"
+          ],
+          "do": "route",
+          "points": [
+            [
+              37.86,
+              127.9,
+              9000
+            ]
+          ],
+          "speed": 260,
+          "task": "남하 — 공격 진입"
+        },
+        {
+          "who": [
+            "wing12"
+          ],
+          "do": "route",
+          "points": [
+            [
+              38.18,
+              127.7,
+              7500
+            ]
+          ],
+          "speed": 200,
+          "task": "전진 — 레이더 탐색"
+        },
+        {
+          "who": [
+            "wing22"
+          ],
+          "do": "route",
+          "points": [
+            [
+              38.18,
+              127.92,
+              7500
+            ]
+          ],
+          "speed": 200,
+          "task": "전진 — 레이더 탐색"
+        }
+      ],
+      "until": {
+        "anyDetected": [
+          "bandit1",
+          "bandit2"
+        ]
+      },
+      "maxS": 300
+    },
+    {
+      "id": "approve",
+      "name": "교전 승인",
+      "detail": "무인 편대기가 표적마다 입찰하고 보라매 1이 교전을 승인합니다. 승인까지 통신 지연이 있습니다.",
+      "actions": [
+        {
+          "act": "auction",
+          "id": "a_dca",
+          "tasks": [
+            "t_b1",
+            "t_b2",
+            "t_dA",
+            "t_dB"
+          ],
+          "bidders": [
+            "wing11",
+            "wing12",
+            "wing21",
+            "wing22",
+            "lead1",
+            "lead2"
+          ],
+          "approver": "lead1",
+          "approvalDelayS": 4,
+          "execute": "now"
+        }
+      ],
+      "until": {
+        "approved": [
+          "t_b1",
+          "t_b2",
+          "t_dA",
+          "t_dB"
+        ]
+      },
+      "maxS": 60
+    },
+    {
+      "id": "intercept",
+      "name": "요격",
+      "detail": "무인 편대기가 장거리 공대공 미사일로 적 전투기를 요격합니다. 적기도 반격합니다.",
+      "orders": [
+        {
+          "who": [
+            "drone5",
+            "drone6"
+          ],
+          "do": "route",
+          "points": [
+            [
+              37.79,
+              127.8,
+              1000
+            ]
+          ],
+          "speed": 50,
+          "then": "done",
+          "aglM": 500,
+          "task": "남서쪽으로 침투"
+        }
+      ],
+      "until": {
+        "down": [
+          "bandit1",
+          "bandit2"
+        ]
+      },
+      "maxS": 300
+    },
+    {
+      "id": "mopup",
+      "name": "임무 재할당·남은 적기 요격",
+      "detail": "잃은 기체의 임무를 남은 기체가 다시 맡고, 단거리 공대공 미사일로 적 무인기를 떨어뜨립니다. 동쪽에서 2차 무인기 편대가 들어옵니다.",
+      "actions": [
+        {
+          "act": "auction",
+          "id": "a_wave2",
+          "tasks": [
+            "t_dC"
+          ],
+          "bidders": [
+            "wing11",
+            "wing12",
+            "wing21",
+            "wing22",
+            "lead1",
+            "lead2"
+          ],
+          "approver": "lead1",
+          "approvalDelayS": 4,
+          "execute": "now"
+        }
+      ],
+      "until": {
+        "down": [
+          "drone1",
+          "drone2",
+          "drone3",
+          "drone4",
+          "drone5",
+          "drone6"
+        ]
+      },
+      "maxS": 600
+    },
+    {
+      "id": "rtb",
+      "name": "복귀",
+      "detail": "초계를 마치고 전 편대가 기지로 돌아갑니다.",
+      "orders": [
+        {
+          "who": [
+            "lead1",
+            "lead2",
+            "wing11",
+            "wing12",
+            "wing21",
+            "wing22"
+          ],
+          "do": "rtb"
+        }
+      ],
+      "until": {
+        "home": true
+      },
+      "maxS": 600
+    }
+  ]
+}

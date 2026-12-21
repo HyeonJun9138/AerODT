@@ -19,9 +19,102 @@
 브라우저를 닫는 것만으로 서버가 종료되지는 않는다. 재시작 후 비행 변경을 보려면
 브라우저를 새로고침하고 **새 비행 실행**을 생성한다. 과거 저장 실행은 변경하지 않는다.
 
+### 로그인과 개발자 버전
+
+일반 실행은 [이 PC의 로그인 화면](http://127.0.0.1:8766/)으로 시작한다.
+오른쪽 위 **개발자 버전**을 누르면 가입 없이 현재 브라우저에서 WebGL 화면을 연다.
+**회원가입**에는 이름, 이메일, 비밀번호와 확인을 입력한다. 새 비밀번호는 영문·숫자·특수기호를
+각각 하나 이상 포함한 10자 이상이어야 한다. 대문자는 선택 사항이다. 발송 설정이 있으면 가입 완료 후
+한국어와 영어로 환영 메일을 보낸다. 메일에는 ID와 직접 설정한 비밀번호를 사용하라는 안내를 넣는다.
+가입 비밀번호는 메일에 포함하지 않는다. 메일 전송이 실패해도 계정은 유지된다.
+**비밀번호 찾기**를 요청하면 가입한 주소로 15분 동안 유효한 일회용 임시 비밀번호를 보낸다.
+로그인란에 이메일과 임시 비밀번호를 넣으면 새 비밀번호 설정 화면이 바로 열린다. 10분 안에 비밀번호를 바꾸고
+새 비밀번호로 다시 로그인한다. SMTP 설정이 없는 개발 환경에서는
+요청 화면에 개발용 메일함이 나타나므로 신뢰할 수 없는 네트워크에 이 모드를 공개하지 않는다.
+
+Windows 개발 PC에서 Gmail을 연결할 때는 저장소 루트에서 다음 명령으로 설정 창을 연다.
+
+```powershell
+project_support\environment\web_venv\Scripts\python.exe -m user_application.apps.simulation_host.gmail_setup
+```
+
+발송용 주소와 Google 앱 비밀번호를 입력하고 **연결 확인 후 저장**을 누른다.
+연결 과정에서 Gmail SMTP 인증만 확인한다. 인증에 성공하면 Windows 사용자 계정에 묶인
+DPAPI 암호문을 `data/workspace/settings/identity/gmail.dpapi`에 저장한다.
+서버는 같은 Windows 계정으로 실행한다. 이 기능을 처음 적용할 때는 서버를 재시작한다.
+이후에는 새 설정이 다음 가입 또는 비밀번호 찾기 요청부터 적용된다. `AERODT_MAIL_FILE`이 지정돼 있으면
+기존 SMTP 파일이 우선한다. 키를 변경하려면 설정 창을 다시 열어 새 앱 비밀번호를 등록한다.
+
+일반 회원은 이 PC의 Chrome이
+렌더링한 화면을 받는다. Windows에서는 Chrome, Linux에서는 Playwright의 Chromium을 설치한다.
+서비스에서 회원에게 제공하는 파일은 이번 로그인에서 마지막으로 시작한 비행이 끝난 뒤
+30분 동안의 CSV 한 개다. 다음 비행을 시작하거나 로그아웃하면 이전 파일은 내려받을 수 없다.
+
+### PC와 휴대폰에서 같은 웹 앱 열기
+
+개발 중에는 PC와 휴대폰에서 **하나의 웹 앱, 회원 DB와 로그인 절차**를 사용한다.
+한 번 가입하고 같은 이메일과 암호로 어느 브라우저에서나 로그인한다.
+어느 기기에서든 **개발자 버전**을 누르면 현재 브라우저에서 바로 3D 화면을 그린다.
+일반 회원은 동일한 화면 전송 방식을 사용한다. 브라우저마다 쿠키와 실행 공간은 독립적이다.
+
+네트워크에서도 열려면 개발 PC의 `data/workspace/settings/network_access.json`에 다음과 같이
+PC의 실제 IPv4 주소와 포트를 지정한다. 예시 주소는 PC에 할당된 주소로 바꾼다.
+이 설정은 이 PC에만 저장되고 서버 배포 이미지에는 포함되지 않는다.
+
+```json
+{"enabled": true, "address": "192.0.2.10", "port": 8766}
+```
+
+- `python main.py` 실행 후 PC와 휴대폰 모두 터미널에 표시된 네트워크 주소를 사용하면 된다.
+- `python main.py --network-address 192.0.2.10`은 한 번만 다른 주소에 같은 앱을 연다.
+- `python main.py --local-only`는 이번 실행에서 네트워크 접속을 끈다.
+- 설정의 `enabled`를 `false`로 바꾸고 다시 실행하면 다음부터 이 PC에서만 접속된다.
+- 네트워크 주소를 바인딩할 수 없으면 루프백을 유지하고 터미널에 이유를 표시한다.
+
+개발용 주소에 접근 가능한 사람은 누구나 개발자 버튼과 개발용 메일 미리보기를 사용할 수 있다.
+HTTP 테스트에서는 실제 운영 암호나 개인정보를 사용하지 않는다. 개발자 화면에서는 WebGL에 필요한
+시각 자산이 브라우저로 전송된다. 원본을 보호하는 공개 배포에는 Docker 운영판을 사용한다.
+
+### 여러 명이 시뮬레이션을 실행할 때
+
+공유 서버에는 [Docker 서버 운영 안내](../../../project_support/deployment/dashboard/README.md)를 따른다.
+계정별로 워커·저장소·CPU·메모리 한도를 분리한다. 화면은 서버에서 렌더링하고 일반 사용자는
+PC나 휴대폰에서 마우스·키보드·터치로 조작한다. 개발용 바로가기와 PC의 네트워크 설정은
+운영 배포에서 사용하지 않는다.
+
+로컬 대시보드는 기본적으로 최대 16개의 실행 공간을 두며 비어 있는 공간은 30분 뒤 정리한다.
+탭별로 시계, 조종권, 운항 설정과 결과를 분리한다. 카메라 수신 창은 원래 탭을 따른다.
+항로·버티포트와 예제 시간표만 처음에 복사하고 이후 사용자 기록은 `data/workspace/sessions/`에
+구분해 저장한다. 쿠키를 지우면 이전 브라우저와의 연결이 끊긴다. 자세한 내용은
+[실행 공간](../../../project_support/docs/adr/20261216_simulation_workspaces.md)과
+[인증·다운로드 공개 범위](../../../project_support/docs/adr/20261216_dashboard_access.md)를 참고한다.
+
+### 16개 실행 공간 동시 시험
+
+저장소 루트에서 빈 전용 시험 서버를 준비한다. 두 시험 모두 실제 비행 기록과 세션을 생성한다.
+운용 중인 서버에서는 실행하지 않는다. 두 시험 사이에는 시험 서버를 다시 시작해서 슬롯을 비운다.
+시험용으로만 `python -m user_application.apps.web_dashboard.launcher --internal-api --no-browser --port 18916`을 사용한다. 아래 예시는 로컬 시험 포트 18916을 사용하며 `$serverPid`는 수신 중인 서버 프로세스 번호다.
+
+```powershell
+$serverPid = (Get-NetTCPConnection -LocalPort 18916 -State Listen).OwningProcess
+$out = "data/workspace/logs/runs/mixed_flight"
+project_support/environment/web_venv/Scripts/python.exe project_support/tools/web_visualization/mixed_flight_load.py --pid $serverPid --output "$out/load.json"
+# 시험 서버 재시작 후 실행
+node project_support/tools/web_visualization/mixed_flight_screens.mjs --output "$out/screens"
+```
+
+- 첫 시험은 다수 운항 4개(각 12대), 수동 2개, 드론 4개, VDT 4개, SDC 2개를 구동하고
+  5초 준비 후 기본 35초 동안 상태 간격, 조종 응답, 시각 진행, 프로세스 메모리를 측정한다.
+  측정 후 한 명씩 일시정지하거나 연결을 끊고 다른 세션의 시계와 개인별 운항 기록을 검사한다.
+- 두 번째 시험은 설치된 Chrome과 시각 자산 환경의 Playwright로 독립 프로필 16개를 열어
+  다수 운항 4개, 드론 5개, VDT 5개, SDC 2개를 25초 동안 관찰한다.
+  프레임별 WebGL 그리기 여부와 소켓 수신 주기는 별도 지표다. 결과 JSON과 화면 캡처가 출력 폴더에 남는다.
+- 다른 15개 세션이 동작 중일 때의 단일 VDT 화면을 보려면 첫 시험을 `--reserve-vdt --seconds 120`으로 실행하고
+  준비된 뒤 서버를 유지한 채 두 번째 시험에 `--single-vdt`를 추가한다. 포트가 다르면 양쪽 모두 `--port`를 지정한다.
+
 환경이 준비된 현재 작업 폴더에서는 최상위 `python main.py`만 실행하면 된다. 저장 위성 + 로컬 인증 항공기/건물을 사용하고 CelesTrak는 중지한다. 아래 모듈 실행은 세부 옵션을 직접 선택하는 고급 실행이다.
 
-저장소 루트의 PowerShell에서 실행한다. Python 3.10 이상이 필요하다.
+저장소 루트의 PowerShell에서 실행한다. Python 3.11 이상이 필요하다.
 
 ```powershell
 python -m venv project_support/environment/web_venv
@@ -29,7 +122,10 @@ python -m venv project_support/environment/web_venv
 & user_application/apps/web_dashboard/start.ps1
 ```
 
-서버가 응답할 주소와 포트는 `user_application/configs/web_dashboard/default.json`의 `host`, `port`가 정한다. 런처는 그 값을 그대로 쓰고 시작할 때 열 주소를 출력한다. `--host`를 주면 그 실행에서만 덮어쓴다(`--host 0.0.0.0`이면 루프백을 포함한 모든 인터페이스). 루프백이 아닌 주소는 이 PC 밖에서도 접속되며 이 서버에는 로그인이 없으므로, 그런 주소로 실행하면 매번 경고를 출력한다. 현재 설정은 `0.0.0.0`(모든 인터페이스)이라 이 PC의 `http://127.0.0.1:8766`과 네트워크 주소 `http://103.218.162.73:8766`이 모두 열린다. 단일 주소(예: `103.218.162.73`)로 지정하면 그 주소만 응답하고 루프백은 거부된다. 단일 worker로 실행한다.
+`start.ps1`과 `python -m user_application.apps.web_dashboard`도 일반 실행과 같은
+`network_access.json`을 읽는다. 지정한 포트가 일치할 때만 추가 주소를 연다.
+기본 포트는 8766이며 PowerShell에서는 `-Port`, 모듈 실행에서는 `--port`로 지정한다.
+모듈 실행에도 `--local-only`와 `--network-address`를 사용할 수 있다.
 
 기본 구성은 user_application/configs/web_dashboard/default.json이다. CelesTrak GP(JSON) 수집을 시도한다. GP는 궤도 요소이며 화면 위치는 SGP4 계산 결과다. 공급자 연결 실패는 화면 하단에 표시되고 지구는 계속 사용할 수 있다.
 
@@ -109,7 +205,8 @@ python -m venv project_support/environment/web_venv
 - 경로는 Live Twin이 계산하고 `GET /api/live/trajectory/{entity_id}`가 읽기 전용으로 제공한다. 브라우저는 받은 점을 그릴 뿐 궤도를 전파하지 않는다. 갱신은 180초 간격이며 선택을 해제하면 멈춘다.
 - 상세 패널은 궤도 주기·원지점·근지점·경사각·궤도 기준 시각 경과와 표시 구간을 보여 준다.
 - 위성 3D 모델은 `digital_twin/model_library/visual_models/satellite_matching.json`의 규칙으로 배정한다. NORAD 번호와 이름의 정확 일치, 동일 계열, 계열군 순으로 판정하고 실패하면 정거장·큐브샛·궤도권(LEO/MEO/GEO/HEO) 대표 형상을 쓴다. 로켓 본체와 파편은 모델 없이 점으로만 표시한다. 상세 패널이 "해당 대상의 대표 모델 / 동일 계열 모델 / 대표 형상 / 모델 없음"을 구분해 표시하며, 이는 표시용 배정이지 실제 기체 식별이 아니다.
-- 권리 검토가 끝나지 않은 자산은 배정하지 않는다. 현재 Starlink형·통신 버스형·GNSS 버스형·3U 큐브샛·GOES-R 모델 5개가 여기에 해당해 해당 계열은 궤도권 대표 형상으로 표시된다. `rights.public_export`가 정리되면 규칙 변경 없이 그 모델이 사용된다.
+- 권리 검토가 끝나지 않은 자산은 배정하지 않는다. 현재 통신 버스형·GNSS 버스형·3U 큐브샛·GOES-R 모델 4개가 여기에 해당해 해당 계열은 궤도권 대표 형상으로 표시된다. `rights.public_export`가 정리되면 규칙 변경 없이 그 모델이 사용된다.
+- Starlink 계열은 2026-11-20부터 AeroDT가 공개 치수로 직접 만든 Starlink V2 Mini 모델로 표시된다(`starlink_v2_mini`, 대표 형상). V1.5 등 이전 세대도 같은 모델로 그린다.
 - 항공기는 공급자 상태에 기종 정보가 없어 대표 A320 형상을 유지한다.
 - 지도·엔진 출처는 하단 footer에 한 번만 표시한다. 3D 미리보기 창은 로컬 모델만 그리므로 같은 로고를 창 안에 반복하지 않는다.
 
@@ -266,18 +363,23 @@ FATO, 밀어내기 시각(`off_block_time`), 상태(`flight_status`). 나머지 
 
 ### 좌석 등급과 3D 모델
 
-| 좌석 | 기체 | 그리는 길이 | 순항 |
-| --- | --- | --- | --- |
-| 2인승 | Joby S4 | 8 m | 50 m/s |
-| 4인승 | AirTaxi (기준 기체) | 11 m | 45 m/s |
-| 6인승 | KP-2A | 13 m | 43 m/s |
-| 8인승 | EVTOL | 15 m | 40 m/s |
+| 좌석 | 기체 | 그리는 크기 | 무게 | 순항 |
+| --- | --- | --- | --- | --- |
+| 2인승 | AirTaxi (기준 기체) | 전체 폭 10.9 m | 1,600 kg | 45 m/s |
+| 4인승 | KP-2A | 스팬 10.0 m | 2,192.76 kg | 43 m/s |
+| 6인승 | AMVLab | 전체 폭 15.8 m | 3,200 kg | 40 m/s |
+
+2026-12-14부터 좌석 수는 조종사를 뺀 승객 수이고, 기체마다 실제 크기 객실에 실제 크기
+사람이 그 수만큼 앉는다(`project_support/docs/adr/20261214_seat_classes_true_cabins.md`).
+8인승 등급은 없다. 그 전에 만든 8인승 비행은 가장 큰 6인승 기체로 6석에 맞춰 날고, 판을
+읽을 때 한 줄로 알려 준다. Joby S4(4인승, 13.9 m, 2,400 kg)는 단일 비행과 조종 연습에서
+고르는 기체이고 하루 편성에는 들지 않는다.
 
 기체는 **크기를 보고 고른 대역**이며 운항사가 그 제작사 기체를 쓴다는 뜻이 아니다.
-취득한 모델들은 저작자가 남긴 크기 그대로라 실제 치수가 제각각이고(하나는 끝에서 끝까지
-1.4 m다), 그대로 그리면 8인승이 2인승의 5분의 1로 보인다. 그래서 등급별 길이로 맞춰
-그린다. 화면에 한 번에 뜨는 모델은 최대 16개이고 나머지는 점으로, 멀면 점도 화면 격자
-단위로 솎아 낸다. 84대를 띄워도 프레임이 끊기지 않는 것은 이 예산 덕분이다.
+취득한 모델들은 저작자가 남긴 크기가 제각각이라(하나는 끝에서 끝까지 1.4 m다), 기록
+(`asset.json`의 `flight_visual`)에 적은 실제 크기로 맞춰 그린다. 화면에 한 번에 뜨는 모델은
+최대 16개이고 나머지는 점으로, 멀면 점도 화면 격자 단위로 솎아 낸다. 84대를 띄워도
+프레임이 끊기지 않는 것은 이 예산 덕분이다.
 
 ### 경로: 그린 항로가 있으면 그것, 없으면 직항 회랑
 
@@ -380,7 +482,7 @@ FATO, 밀어내기 시각(`off_block_time`), 상태(`flight_status`). 나머지 
 **마지막 한 명이 내리기 전에는 회항 준비가 끝나지 않는다.**
 
 동선과 시간표는 계획이 그린 것이고, 하루는 그것을 재생만 한다. 걷는 사람 수는 그 편의
-배정 인원이다 — 8인승에 6명이면 6명이 걷는다.
+배정 인원이다 — 6인승에 4명이면 4명이 걷는다.
 
 최적화: 서버는 **지금 걷고 있는 기체만** 답하고(붐비는 아침에도 스무 대 남짓), 화면은
 **카메라에서 가까운 판부터 정해진 수의 몸만** 그린다(28개, 900 m). 열여덟 개 판이 동시에
@@ -398,6 +500,8 @@ FATO, 밀어내기 시각(`off_block_time`), 상태(`flight_status`). 나머지 
 
 단일 소티 ZIP을 풀면 `manifest.json`, `plan.json`, `states/part-*.jsonl`과 안내문이 나온다.
 JSONL은 한 줄이 한 상태이므로 순서대로 이어 읽으면 전체 상태 기록이 된다. 재생 결과는 재생 중에 내려받아도 되며, 그 순간까지의 전부가 나온다.
+서버의 원본 기록도 `runs/<run-id>/states/part-*.jsonl`에 같은 8 MiB 경계로 저장한다.
+기존 실행의 단일 `states.jsonl`은 읽기 호환을 유지하지만 새 실행에서는 만들지 않는다.
 
 ### 비행체를 누르면: 임무 상태
 
@@ -574,8 +678,11 @@ node --test project_support/tests/web_live/browser/*.test.mjs
 
 - 브이월드 **영상과 압출 건물**에는 키가 필요하다(`vworld.json`, 아래 `인증 키 관리`). 키는 서버에만 있고 브라우저는 같은 출처의 `/api/visualization/vworld/tiles/...`와 `/api/visualization/vworld/buildings/{column}/{row}`만 부른다. **공개 정밀 3D**는 별도 TDServer에서 제공하므로 이 키를 보내지 않는다. `/api/visualization/vworld/3d/...`는 고정된 공급자 경로만 중계하며 외부 URL과 경로 탈출을 거부한다.
 - 압출 건물은 0.01° 셀로 받아 서버 메모리에 6시간, 최대 160셀을 보관한다. 브라우저는 지표 초점 주변 32/48/64셀, 보관 목표 80셀, 동시 2셀, 전체 18,000동과 원본 정점 260,000개의 예산을 쓴다. 보이는 셀 전체에 예산을 나누며 셀당 높은 건물부터 최대 1,800동만 세운다. 광역 전체를 채우기 위해 Data API 요청을 무한히 늘리지는 않는다. 경계 건물은 중심이 속한 셀만 소유하며 지난 요청은 취소한다.
-- 정밀 3D의 구형 CRN 압축 사진을 WebP로 변환한다. 원거리 REPLACE 부모 사진은 타일 전체 256 Ki pixels/개별 최대 256 px, 자세한 leaf와 ADD 모델은 기존 4 Mi pixels/개별 최대 1,024 px다. 거리 LOD가 바뀔 때 가까운 모델에 더 자세한 사진이 나타난다. 형상, 좌표와 실제 모델 LOD 의미는 그대로이며 content 없는 중간 노드의 종료 오차만 보정한다. WebP 품질 90의 손실 압축으로 원본 무손실 표시는 아니다.
-- 정밀 타일 중계는 동시에 최대 8개 작업, 사진 변환 2개, 원본 응답 32 MiB와 서버 캐시 96 MiB를 제한한다. 실패는 60초 쉬고 같은 요청은 합친다. 변환한 공개 3D 타일은 worker에서 한 번 gzip 압축하고 그 결과를 공유한다. ETag 재검증에 일치하면 304이며 재압축하지 않는다. 공개 3D 결과만 `data/workspace/cache/vworld_3d`에 목표 256 MiB/2,048개/1시간으로 보관해 재방문과 재시작에 재사용한다. 키가 필요한 영상·공역·건물 셀은 이 저장소에 넣지 않는다. GPU 예산과 디스크 예산은 별개다.
+- 정밀 3D의 구형 CRN 압축 사진은 두 방식으로 보낸다(ADR 0119). S3TC를 쓰는 브라우저(데스크톱 GPU)는 `codec=bc`로 요청하고, 중계는 CRN을 풀어 공급자의 BC1/BC3 블록을 그대로 KTX2에 담아 보낸다. 브라우저는 이미지 디코딩 없이 GPU 압축 텍스처로 올린다(텍셀당 4비트). 가까운 leaf와 ADD 모델은 원본 해상도, 자식이 있는 부모는 타일당 1 Mi 텍셀까지 2의 거듭제곱으로 줄인 BC1이다. 이 경우 텍셀이 한 단계만큼 많으므로 기준 SSE를 2배로 한다. 그 밖의 브라우저는 기존 WebP다: 원거리 REPLACE 부모 사진은 타일 전체 256 Ki pixels/개별 최대 256 px, 자세한 leaf와 ADD 모델은 4 Mi pixels/개별 최대 1,024 px. 형상, 좌표와 실제 모델 LOD 의미는 그대로이며 content 없는 중간 노드의 종료 오차만 보정한다. facility_LOD4에는 작은 건물이 빠져 있는 곳이 많아(도심 표본: 모델 5,655동/건축물대장 8,921동) 빈 곳은 `브이월드 혼합` 모드가 단순 건물로 채운다.
+- 정밀 타일 중계는 모델 최대 8개 작업, 목록 JSON 별도 2개, 디스크 캐시 읽기 별도 2개, 원본 응답 32 MiB와 서버 캐시 96 MiB를 제한한다. 사진 변환은 GIL을 쥐는 작업이라 서버 프로세스가 아니라 변환 전용 자식 프로세스(최대 6개, 낮은 우선순위, 창 없음, `vworld_texture_worker.py`)에서 하고, 변환 레인 수는 워커 수와 같다. 워커를 띄울 수 없으면 기존처럼 서버 안에서 변환한다. 브라우저는 이 중계에 동시 6개(HTTP/1.1 연결 수)까지 요청한다. 실패는 60초 쉬고 같은 요청은 합친다. 변환한 공개 3D 타일은 worker에서 한 번 gzip 압축하고 그 결과를 공유한다. ETag 재검증에 일치하면 304이며 재압축하지 않는다. 공개 3D 결과만 `data/workspace/cache/vworld_3d`에 목표 1 GiB/8,192개/1시간으로 보관해 재방문과 재시작에 재사용한다. 키가 필요한 영상·공역·건물 셀은 이 저장소에 넣지 않는다. GPU 예산과 디스크 예산은 별개다.
+- 정밀 3D 높이 보정(설정 `브이월드 정밀 3D 높이 보정`, 기본 32 m, ADR 0120)은 중계 문서를 불러올 때 region 높이와 루트 이동으로 반영한다(ADR 0121). 로딩 뒤 바꾼 값은 차이만 즉시 적용되고 새로고침하면 문서에 다시 반영된다. 서버 디스크 캐시는 30일·64 GiB다.
+- 서버는 시작 60초 뒤 저장된 버티포트마다 반경 1.5 km 안의 정밀 3D 타일을 가까운 것부터 디스크 캐시에 미리 받는다(동시 2개, 브라우저가 타일을 받는 동안 대기). `platform.json`의 `vworld_prefetch_radius_m`(0이면 끔)과 `vworld_prefetch_delay_s`로 바꾸고, 진행은 `GET /api/visualization/vworld/prefetch`로 본다.
+- 정밀 3D의 가장 거친 타일(`B_0`)마다 중계가 대체 모델을 만든다(ADR 2026-11-19 `vworld_far_stand_ins`): 건물 몸체별 각기둥, 텍스처 없음, 타일당 draw 한 번, 주소는 같은 타일의 `texture=far`. 화면은 기존 건물 원(사진 원) 밖을 이 대체 모델로 사진 원의 3배, 연무가 지면을 가리는 거리, 30 km 가운데 가장 짧은 곳까지 그리고, 약 5 km 안쪽(1600×900 기준)에서 사진 메시로 바꾼다. 혼합 모드에서는 쓰지 않는다. 미리 받기는 반경 밖 6 km까지 대체 모델만 더 받는다(`vworld_prefetch.py`의 `FAR_RADIUS_M`). 처음 보는 곳의 대체 모델은 요청 때 만들어 디스크에 남는다.
 - 카메라가 움직이면서 지속적으로 렌더 부하가 클 때만 drawing buffer를 85%, 최대 70%로 줄이고 정지 후 0.7초에 원래 해상도로 복구한다. 표시 거리와 원본 모델·사진을 줄이는 설정은 아니다. 이동 중 지도 라벨은 함께 리샘플링될 수 있으나 DOM 설정 메뉴는 그대로다. 정지한 시점은 지표 시야와 셀 선별을 재사용하고 지형이 바뀌면 갱신한다. ADR 0023에 조건과 한계를 기록했다.
 - 공급자는 한 번에 하나만 표시한다. 숨긴 타일은 요청을 멈추고 오래된 캐시는 비운다. 지형 변경 때 압출 건물은 받아 둔 도형으로 다시 세우되 새 GPU 배치가 준비될 때까지 기존 배치를 유지한다. 멀리 있는 지형 타일 하나의 실패로 도시 전체를 숨기지 않는다.
 - **지형은 여전히 Cesium World Terrain이다.** 정밀 건물용 TDServer와 이전에 닫혀 있던 XDServer DEM은 별개다. 지형의 도심 융기나 건물 바닥과의 높이 차이가 이 기능으로 해결되는 것은 아니다. ADR 0020과 후속 ADR 0021을 참고한다.
@@ -618,37 +725,25 @@ OpenSky는 요청마다 과금하고 넓은 영역일수록 비싸다. 전 지�
 
 ## 인증 키 관리
 
-키는 저장소 밖 한 곳에만 둔다: `%LOCALAPPDATA%\AeroDT\credentials\`.
+마스터로 로그인해 **관리자 센터 → API 관리**를 연다. 기존 키는 표시하지 않는다. 서비스별로 등록 또는 교체를 누르고
+현재 마스터 비밀번호와 새 값을 입력한다. 일반 HTTP로 원격 접속한 경우에는 상태만 조회할 수 있다.
+서버 PC에서 로컬 주소로 접속하면 값을 저장할 수 있다. 변경 후 서버를 다시 시작하면 연동에 반영된다.
 
-| 파일 | 항목 | 없을 때 |
-| --- | --- | --- |
-| `cesium.json` | `accessToken` | 지형(DEM)과 3D 건물이 모두 꺼진 채 실행된다. 건물은 지형 준비를 기다리므로 확대해도 나오지 않는다. |
-| `opensky.json` | `clientId`, `clientSecret` | 실제 항공기 수집만 꺼진다. |
-| `vworld.json` | `apiKey` | 브이월드 영상과 압출 건물이 동작하지 않는다. 공개 정밀 3D는 별도 연결이다. 등록 도메인은 `default.json`의 `vworld_domain`이다. |
+| 서비스 | 수동 설정 파일 | JSON 필드 | 우선 적용되는 환경 변수 |
+| --- | --- | --- | --- |
+| Cesium ion | `cesium.json` | `accessToken` | `AERODT_CESIUM_ION_TOKEN` |
+| 브이월드 | `vworld.json` | `apiKey` | `AERODT_VWORLD_API_KEY` |
+| OpenSky | `opensky.json` | `clientId`, `clientSecret` | `AERODT_OPENSKY_CLIENT_ID`, `AERODT_OPENSKY_CLIENT_SECRET` |
+| 공공데이터포털 | `datago.json` | `serviceKey` | `AERODT_DATAGO_SERVICE_KEY` |
 
-완전한 환경변수(`AERODT_CESIUM_ION_TOKEN`, `AERODT_OPENSKY_CLIENT_ID`/`_SECRET`, `AERODT_VWORLD_API_KEY`)가 있으면 파일보다 우선한다. 어느 쪽도 없으면 실행은 계속되고 해당 연결만 비활성화되며, launcher가 `로컬 인증정보 없음` 한 줄을 출력한다. 조용히 실패하지는 않지만 화면에서는 지형과 건물이 그냥 없는 것처럼 보인다.
+서버는 환경 변수, 관리자 화면에서 저장한 값, `user_application/configs/web_dashboard/credentials/`의
+기존 JSON, 사용자 프로필의 `%LOCALAPPDATA%\AeroDT\credentials\` 순서로 확인한다. OpenSky는 두 값을 함께 설정한다.
+브이월드에는 배포 주소에 맞는 키를 발급하고 `platform.json`의 `vworld_domain`을 확인한다.
+공역은 설정에 따라 브이월드 키를 사용할 수도 있다.
 
-현재 상태 점검(값은 출력하지 않고 길이와 지문만 표시한다):
-
-```powershell
-project_support\tools\credentials.ps1
-```
-
-키 복구 및 등록:
-
-```powershell
-project_support\tools\credentials.ps1 -CesiumFromUnrealConfig <Unreal 프로젝트>\Config\DefaultGame.ini
-project_support\tools\credentials.ps1 -CesiumFromJson <accessToken 이 든 json>
-project_support\tools\credentials.ps1 -OpenSkyFromJson <clientId/clientSecret 이 든 json>
-```
-
-기존 파일은 시간이 붙은 `.replaced-*` 사본으로 보존한 뒤 덮어쓴다. 변경 후에는 서버를 재시작해야 적용된다. 이 저장소는 사용자 프로필 안에 있으므로 프로필을 옮기거나 다른 계정 또는 장비에서 실행하면 다시 등록해야 한다. 키 원본은 저장소에 커밋하지 않으며, 어떤 도구도 값을 화면이나 로그에 출력하지 않는다.
-
-### 현재 키 출처
-
-- Cesium ion 토큰: `D:\DTAMFramework\VisualizationModule_Source\Unreal\Environments\DTAMVisualization\Config\DefaultGame.ini`의 `IonAccessToken`과 같은 값이다. 위 `-CesiumFromUnrealConfig`로 언제든 다시 가져올 수 있다.
-- OpenSky: 발급 계정에서 다시 내려받는다.
-- 브이월드: 브이월드 오픈API(vworld.kr)에서 발급한 인증키를 `{"apiKey": "..."}`로 저장한다. 2026-09-09에 사용자가 준 키를 등록했다.
+관리자 화면에서 등록하는 값은 위 배포용 디렉터리에 서비스별로 저장한다. Windows에서는 해당 사용자 계정으로
+암호화한다. 다른 PC에서는 운영자가 새로 등록한다. 기존 JSON은 보존한다. 이미 환경 변수로 관리하는 항목은
+서버 환경에서 교체한다. 등록 상태는 로컬 저장 및 적용 여부를 뜻한다. 제공자의 승인이나 사용량을 검사하지 않는다.
 
 
 ### 로컬 DEM 선택
@@ -664,3 +759,26 @@ project_support\tools\credentials.ps1 -OpenSkyFromJson <clientId/clientSecret �
 EGM96을 가정하고 공식 geoid로 타원체 높이를 보정했다. 원자료보다 정밀해진다는
 뜻은 아니며 도심 융기와 건물 자체의 높이 오차가 해결된다고 보장하지 않는다.
 자료 처리와 API 상세는 ADR 0024를 참고한다.
+
+### CPU·RAM과 여러 PC 접속
+
+서버는 CPU affinity와 시작 시 가용 RAM을 읽어 자원 예산을 정한다.
+`configs/web_dashboard/domains/uam.json`의 `scenario_physics_workers`는 `auto`
+(현재 32논리 CPU 서버에서 24개) 또는 1~64이며 실제 사용 가능한 CPU 수로 제한한다.
+`configs/web_dashboard/platform.json`의 `server_cache_mib`는 `auto` 또는 0~8192다.
+자동 캐시는 최대 3072 MiB이며 설치 RAM의 1/32·가용 RAM의 1/8을 넘지 않는다.
+현재 서버에서는 3D 지도 2048 MiB, 지도 영상 512 MiB, GLB 512 MiB다.
+캐시는 요청 시 채워지며 재시작하면 비워진다. 적용 값은 실행 manifest의
+`metadata.resource_budgets`에서 확인한다. 설정 변경에는 서버 재시작이 필요하다.
+
+World와 운항 상태가 중복되지 않도록 Uvicorn은 한 프로세스를 유지한다.
+여러 PC는 launcher에 표시되는 이 서버의 주소로 접속한다. 브라우저의 API와
+WebSocket은 접속한 서버 주소를 사용하며 다른 PC의 `localhost`를 가리키지 않는다.
+`vworld_domain`은 공급자에 등록된 인증 도메인이므로 서버 IP 변경만을 이유로
+바꾸지 않는다. 방화벽·인증·공급자 요청 제한은 성능 설정 때문에 해제하지 않는다.
+
+Cesium은 각 접속 PC의 GPU를 사용한다. RTX 4090이 있는 PC는 설정의
+`고화질 · 여유 있는 PC`를 선택할 수 있고, 다른 PC에는 그 설정이 전파되지 않는다.
+기존 WebGL 고성능 GPU 선호 경로를 사용하며 비행 계산은 CPU의 FastPhysics다.
+24작업자는 실제 처리량과 서버 응답 여유를 고려한 기본값이고 CPU/GPU 사용률을
+항상 100%로 만드는 설정은 아니다. 측정과 한계는 ADR 0128을 따른다.

@@ -4,7 +4,8 @@ const root=path.resolve(__dirname,'../../..');
 const validator=require(path.join(root,'project_support/environment/visual_assets/node_modules/gltf-validator'));
 async function main(){
   const results=[];
-  for(const id of ['joby_s4','kp2a','amvlab_evtol','x_57']){
+  // not the KP-2A: it has no flight_model.glb (2026-11-30); check_kp2a_refined.cjs validates its flight visual
+  for(const id of ['joby_s4','amvlab_evtol','x_57']){
     const dir=path.join(root,'digital_twin/model_library/visual_assets/aircraft/civilian',id);
     const metaPath=path.join(dir,'asset.json'),meta=JSON.parse(fs.readFileSync(metaPath));
     const source=fs.readFileSync(path.join(dir,'model.glb')),bytes=fs.readFileSync(path.join(dir,'flight_model.glb'));

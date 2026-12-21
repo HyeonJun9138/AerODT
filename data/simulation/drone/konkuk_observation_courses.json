@@ -1,0 +1,111 @@
+{
+  "site_id": "konkuk_campus",
+  "courses": {
+    "campus_landing_route": {
+      "label": "건국대 이륙·일감호 경유·카메라 착륙",
+      "label_en": "Konkuk takeoff, lakeside transit and camera landing",
+      "traffic_profile": "lakeside",
+      "cruise_height_m": 38,
+      "return_along_path": false,
+      "source": "South entrance beside the dormitory road (OSM way 367553840), the east shore of Ilgam Lake (way 367251080), and the walkway beyond the Student Union (way 519675805). The last leg descends eastward into the surveyed Engineering forecourt.",
+      "camera_track_ne_m": [
+        [-129, -160], [-125.75, -189], [-120, -191.5], [-66.48, -180.81],
+        [-57.3, -178.46], [-2.09, -149.29], [20.08, -134.71], [24.6, -126.31],
+        [34.77, -105.65], [37.01, -79.37], [25, -64], [7, -56], [-5, -53], [-5, -4.2]
+      ],
+      "landing": {
+        "approach_height_m": 8.5,
+        "pads": [
+          {"symbol": "H", "north_m": 121, "east_m": 160, "side_m": 3.4, "heading_deg": 90},
+          {"symbol": "V", "north_m": 127, "east_m": 160, "side_m": 3.4, "heading_deg": 90}
+        ],
+        "area": {"north_m": 124, "east_m": 160, "radius_m": 6.5},
+        "vehicle_verification_area": {"north_m": 124, "east_m": 160, "radius_m": 9.5}
+      }
+    },
+    "campus_landing": {
+      "label": "건국대 카메라 착륙",
+      "label_en": "Konkuk camera-guided landing",
+      "traffic_profile": "lakeside",
+      "cruise_height_m": 4.8,
+      "return_along_path": false,
+      "source": "Engineering forecourt within the paved campus survey polygon, parallel to OSM footway 542689461. The final approach and ground markings are simulated in launch-local north/east metres.",
+      "camera_track_ne_m": [[-5, -15.5], [-5, -4.2]],
+      "landing": {
+        "pads": [
+          {"symbol": "H", "north_m": -3, "east_m": 15.5, "side_m": 3.4, "heading_deg": 90},
+          {"symbol": "V", "north_m": 3, "east_m": 15.5, "side_m": 3.4, "heading_deg": 90}
+        ],
+        "area": {"north_m": 0, "east_m": 15.5, "radius_m": 6.5}
+      }
+    },
+    "campus_arts": {
+      "label": "예술문화관 공중정원·서측 골목 왕복",
+      "label_en": "Art & Design Building sky garden and west street",
+      "cruise_height_m": 15,
+      "return_along_path": true,
+      "source": "OpenStreetMap ways 1117757878 and 552731651, connected at the west corner. Road and footway centrelines in campus north/east metres.",
+      "camera_track_ne_m": [[176.99,-515.11],[184.74,-512.26],[192.90,-512.09],[199.12,-514.39],[211.08,-546.86],[227.96,-592.69],[239.16,-623.94]]
+    },
+    "campus_street_users": {
+      "label": "건국대 보행자·자전거 관측 왕복",
+      "label_en": "Konkuk pedestrian and bicycle observation flight",
+      "cruise_height_m": 4.5,
+      "return_along_path": true,
+      "source": "Road centreline from OpenStreetMap way 375884123 on the campus aerial photograph. The simulated four-camera flight follows the first street segment in both directions.",
+      "spans": [["way/375884123", 1, 0]]
+    },
+    "campus_library": {
+      "label": "상허기념도서관 정면·광장 왕복",
+      "label_en": "Sanghuh Library forecourt round trip",
+      "cruise_height_m": 8,
+      "return_along_path": true,
+      "source": "Konkuk campus north/east metres. Walkway and west arc of the main forecourt traced on the VWorld z19 aerial photograph.",
+      "spans": [["vworld/library_forecourt", 0, 10]]
+    },
+    "campus_library_corner": {
+      "label": "상허기념도서관 정면·서측·뒤편 왕복",
+      "label_en": "Library front, west and rear elevations",
+      "cruise_height_m": 17,
+      "return_along_path": true,
+      "source": "Simulated observation path around the measured VWorld envelope of Sanghuh Memorial Library. Metres north and east of the campus origin.",
+      "camera_track_ne_m": [[77.40,-503.22],[87.95,-512.90],[99.80,-523.12],[108.65,-531.35],[117.81,-535.11],[128.97,-535.87],[140.42,-532.17],[156.11,-525.61],[173.64,-518.29],[188.41,-512.12],[196.71,-508.66],[202.40,-504.11],[205.09,-497.57],[204.77,-489.03],[198.60,-474.27]]
+    },
+    "campus_lakeside": {
+      "label": "일감호 수변도로 연속 순환",
+      "label_en": "Ilgam Lake waterfront circuit",
+      "traffic_profile": "lakeside",
+      "cruise_height_m": 10,
+      "low_observation_height_m": 7,
+      "high_observation_height_m": 38,
+      "return_along_path": false,
+      "source": "West shore of Ilgam Lake, OpenStreetMap way 367251088 vertices 4 through 10. Both planned flight legs are within 2 m of the road centreline, with rounded turns at both ends.",
+      "camera_track_ne_m": [[10.87,-342.81],[-12.74,-365.88],[-25.54,-379.58],[-89.95,-428.2],[-98.4,-435.36],[-99.07,-435.73],[-99.82,-435.81],[-100.55,-435.6],[-101.15,-435.13],[-101.52,-434.46],[-101.6,-433.71],[-101.39,-432.98],[-100.92,-432.38],[-92.39,-425.16],[-28.16,-376.68],[-15.52,-363.16],[8.47,-339.71],[18.62,-333.58],[97.73,-302.0],[98.48,-301.86],[99.22,-302.02],[99.85,-302.45],[100.26,-303.09],[100.4,-303.84],[100.24,-304.58],[99.81,-305.21],[99.17,-305.62],[20.36,-337.08],[10.87,-342.81]]
+    },
+    "campus_loop": {
+      "label": "건국대 블록 순환",
+      "label_en": "Konkuk block loop",
+      "traffic_profile": "block",
+      "cruise_height_m": 12,
+      "low_observation_height_m": 5.5,
+      "return_along_path": false,
+      "lateral_clearance_m": [[278, 0], [290, 3.8], [302.5, 3.8], [318, -3.2], [390, -3.2], [453, -2.2], [473, 0]],
+      "spans": [
+        ["way/528467680", 3, 1], ["way/519675805", 1, 0],
+        ["way/367251080", 6, 0], ["way/367553840", 0, 11],
+        ["way/528467682", 1, 0], ["way/375884137", 3, 2],
+        ["way/519675798", 0, 1], ["way/528467680", 9, 3]
+      ]
+    },
+    "campus_round_trip": {
+      "label": "건국대 도로 왕복",
+      "label_en": "Konkuk road round trip",
+      "cruise_height_m": 14,
+      "return_along_path": true,
+      "spans": [
+        ["way/367251088", 0, 15], ["way/367251080", 0, 10],
+        ["way/468471041", 0, 1], ["way/468471043", 12, 0]
+      ]
+    }
+  }
+}

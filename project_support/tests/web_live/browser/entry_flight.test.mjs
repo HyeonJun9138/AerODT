@@ -25,8 +25,11 @@ test('startup prepares the far view rather than rendering Seoul behind the loadi
  assert.match(constructor,/ENTRY\.placeStart\(C, v.camera, planEntry\(HOME_VIEW,\{reducedMotion\}\)\)/);
  assert.ok(app.indexOf('const reducedMotion=')<app.indexOf('const globe=new LiveGlobe'));
  assert.match(app,/'globe',\{reducedMotion,onHover:/);
- assert.match(app,/onLeave:\(\)=>domainChooser\.show\(\)/,
-  'loading hands over to explicit domain choice, not a Seoul flight');
+ assert.match(app,/onLeave:\(\)=>void openStart\(\)/,
+  'loading hands over to home, not a Seoul flight');
+ // Home is shown unless the address itself names a solution; nothing remembered chooses.
+ assert.match(app,/const route=parseRoute\(location\.hash\)/);
+ assert.match(app,/hideDomainReveal\(\);home\.show\(\)/);
 });
 
 test('the entry begins far enough out to see the whole Earth, off to one side of the destination', () => {
@@ -129,7 +132,13 @@ test('the veil fades over the flight rather than cutting away', () => {
   assert.match(leaving, /opacity:0/);
   const shell = css.match(/#loading\s*\{([^}]+)\}/)?.[1] ?? '';
   const duration = Number(shell.match(/transition:opacity (\d+)ms/)?.[1] ?? 0);
-  assert.ok(duration >= 800, `the fade lasts long enough to feel like a hand-over: ${duration}ms`);
+  const timing = readFileSync(new URL('../../../../user_application/web/loading_screen.js', import.meta.url), 'utf8');
+  const normal = Number(timing.match(/const HAND_OVER_MS = (\d+);/)?.[1]);
+  const reduced = Number(timing.match(/const REDUCED_MOTION_HAND_OVER_MS = (\d+);/)?.[1]);
+  assert.equal(duration, normal, 'finish the fade before removing the veil');
+  assert.ok(normal >= 180 && normal <= 300, 'the finished map appears in a single short fade');
+  assert.equal(Number(css.match(/#loading\{transition:opacity (\d+)ms ease\}/)?.[1]), reduced);
+  assert.ok(reduced > 0 && reduced <= 100);
   assert.match(shell, /position:fixed/);
   assert.match(shell, /inset:0/, 'the veil covers the viewport throughout the hand-over');
   assert.match(shell, /opacity:1/, 'the prepared map starts behind an opaque veil');

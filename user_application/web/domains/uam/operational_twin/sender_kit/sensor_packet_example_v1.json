@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "message_type": "aerodt.uam.sensor_packet",
+  "provenance": "physical_emulation",
+  "process_id": "refsender-1795000000",
+  "source_started_at": 1795000000.0,
+  "aircraft_id": "REF001",
+  "name": "REF001",
+  "mission_id": "REF001-L0000",
+  "mission_started_at": 1795000000.0,
+  "sequence": 1,
+  "sent_time": 1795000120.5,
+  "sensors": {
+    "gnss": {
+      "sensor_id": "gnss",
+      "sample_time": 1795000120.5,
+      "sequence": 1,
+      "nominal_hz": 10,
+      "frame": "WGS84_ellipsoid/NED",
+      "values": {
+        "latitude_deg": 37.52126950245881,
+        "longitude_deg": 126.98813649385211,
+        "altitude_ellipsoid_m": 450.0,
+        "velocity_ned_mps": [
+          -4.277734326019621,
+          44.79621623570448,
+          0.0
+        ],
+        "fix_type": 3,
+        "satellites": 18
+      },
+      "uncertainty": {
+        "position_variance_ned_m2": [
+          1.0,
+          1.0,
+          2.25
+        ],
+        "velocity_variance_m2ps2": [
+          0.04,
+          0.04,
+          0.04
+        ]
+      }
+    },
+    "ahrs": {
+      "sensor_id": "ahrs",
+      "sample_time": 1795000120.5,
+      "sequence": 1,
+      "nominal_hz": 10,
+      "frame": "body_FRD_to_NED",
+      "values": {
+        "heading_deg": 95.45481709181801,
+        "pitch_deg": 0.0,
+        "roll_deg": 0.0
+      },
+      "uncertainty": {
+        "attitude_variance_deg2": [
+          0.25,
+          0.25,
+          0.25
+        ]
+      }
+    },
+    "barometer": {
+      "sensor_id": "barometer",
+      "sample_time": 1795000120.5,
+      "sequence": 1,
+      "nominal_hz": 10,
+      "frame": "WGS84_ellipsoid_calibrated",
+      "values": {
+        "altitude_ellipsoid_m": 450.0,
+        "pressure_pa": 96035.34851199893
+      },
+      "uncertainty": {
+        "altitude_variance_m2": 1.0
+      }
+    },
+    "vehicle": {
+      "sensor_id": "vehicle",
+      "sample_time": 1795000120.5,
+      "sequence": 1,
+      "nominal_hz": 10,
+      "frame": "vehicle_report",
+      "values": {
+        "flight_phase": "cruise",
+        "tilt_deg": 0.0,
+        "rotor_radps": 220.0,
+        "grounded": false
+      },
+      "uncertainty": {}
+    }
+  },
+  "samples": [],
+  "intent": {
+    "phase": "cruise",
+    "target_index": 0,
+    "policy": {},
+    "waypoints": [
+      {
+        "start": [
+          37.5259,
+          126.927,
+          450.0
+        ],
+        "end": [
+          37.5126,
+          127.1026,
+          450.0
+        ],
+        "speed_mps": 45.0,
+        "phase": "cruise"
+      }
+    ]
+  },
+  "route": {
+    "origin": "YEOUIDO",
+    "destination": "JAMSIL"
+  }
+}

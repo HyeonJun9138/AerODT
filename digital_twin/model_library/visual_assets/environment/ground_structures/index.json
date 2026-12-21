@@ -1,0 +1,61 @@
+{
+ "schema_version": 1,
+ "places": {
+  "gwanghwamun_square": {
+   "version": "1ca7fa30d8c0",
+   "center": [
+    126.9768,
+    37.5735
+   ]
+  },
+  "olympic_park": {
+   "version": "96bc4b8c672b",
+   "center": [
+    127.11638,
+    37.51864
+   ]
+  },
+  "gwanghwamun_gate": {
+   "version": "642deef57bdf",
+   "center": [
+    126.9768,
+    37.5735
+   ]
+  },
+  "olympic_plaza": {
+   "version": "2c37ccb95c46",
+   "center": [
+    127.11638,
+    37.51864
+   ]
+  },
+  "namsan_baekbeom": {
+   "version": "4902980deaae",
+   "center": [
+    126.979319,
+    37.5549
+   ]
+  },
+  "banpo_hangang": {
+   "version": "ec1d05c06334",
+   "center": [
+    126.994767,
+    37.509788
+   ]
+  },
+  "yeouido_hangang": {
+   "version": "bfb0ee2e7a60",
+   "center": [
+    126.932318,
+    37.529446
+   ]
+  },
+  "jamsil_hangang": {
+   "version": "95e0b2f8436f",
+   "center": [
+    127.091852,
+    37.519112
+   ]
+  }
+ }
+}

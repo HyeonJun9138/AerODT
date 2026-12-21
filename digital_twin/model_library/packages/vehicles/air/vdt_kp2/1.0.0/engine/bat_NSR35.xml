@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='utf-8'?>
+<batt name="NSR35">
+	<soc> 1.0 </soc>
+	<pack_number> 2 </pack_number>
+	<module_parallel> 1 </module_parallel>
+	<module_series> 1 </module_series>
+	<cell_parallel> 1 </cell_parallel>
+	<cell_series> 4 </cell_series>
+	<cell>
+		<cell_type> c21700 </cell_type>
+		<capacity> 10 </capacity>
+		<cutoffvoltage> 2.8 </cutoffvoltage>
+		<resistance> 0.0015 </resistance>
+		<crate_max> 35 </crate_max>
+		<heat_capacity> 830.0 </heat_capacity>
+		<heat_transfer> 7.17 </heat_transfer>
+		<table name="V_oc" type="internal">
+			<tableData> 
+				0.00	0.0000
+				0.10	2.9000
+				0.90	3.1300
+				1.00	3.1300
+			</tableData>
+		</table>
+	</cell>
+</batt>

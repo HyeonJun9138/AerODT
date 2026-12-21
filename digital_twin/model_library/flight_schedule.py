@@ -21,6 +21,7 @@ import hashlib
 import io
 import json
 import math
+from digital_twin.model_library import aam_fleet
 from digital_twin.model_library.uam_energy import energy_profile
 
 SCHEMA_VERSION = 1
@@ -34,13 +35,13 @@ REQUIRED_COLUMNS = (
     "off_block_time", "flight_status",
 )
 OPTIONAL_COLUMNS = (
-    "scenario_id", "scenario_date", "aircraft_type_id", "passenger_load_factor",
+    "scenario_id", "scenario_date", "aircraft_type_id", "aircraft_asset_id", "passenger_load_factor",
     "origin_vertiport_name", "destination_vertiport_name", "demand_hour",
     "departure_handoff_time", "touchdown_time", "in_block_time", "turnaround_complete_time",
     "lift_off_time", "airborne_time_sec", "block_time_sec",
     "off_block_to_departure_handoff_sec", "departure_handoff_to_touchdown_sec",
     "touchdown_to_in_block_sec", "departure_resource_wait_sec", "arrival_resource_wait_sec",
-    "route_path", "route_waypoint_count",
+    "route_path", "route_waypoint_count", "required_departure_soc_pct",
 )
 # The clock columns, in the order a flight passes through them. Every one of
 # them is optional except the first: a flight that never resolved an arrival has
@@ -53,34 +54,34 @@ TIME_COLUMNS = ("off_block_time", "lift_off_time", "departure_handoff_time",
 UNRESOLVED_STATUS = "arrival_unresolved"
 READY_STATUS = "ready"
 
-# The fleet, by how many seats it sells. The file names a type (`a2`, `a4`) but
-# the number of seats is what actually distinguishes the airframes we can draw,
-# so seats are the key and the type id is kept for the record.
-#
-# Seat classes select different visual assets, not invented display dimensions.
-# The display uses the same authored flight variant as single-flight mode.
+# Cabin defaults for legacy files. aircraft_type_id is an operator code,
+# not an asset selector. Mixed days also pin an aircraft_asset_id per tail.
+# Since 2026-12-14 a class is the number of passengers its airframe seats at
+# true size, the pilot not counted: the air taxi two, KP-2A four, AMVLab six.
+# There is no eight-seat class. Every value goes with the airframe, as it had
+# when the same airframe was the 4, 6 or 8-seat class: speeds, the battery
+# (through energy.json) and the turnaround, a servicing floor the engine sets
+# beside the people's own walk off (`max(turnaround, unload)`), so not a
+# function of the seat count (ADR 20261214_seat_classes_true_cabins.md).
 # These are representative models, not manufacturer seating/performance claims.
 SEAT_CLASSES = (
-    {"seats": 2, "type_id": "a2", "label": "2인승", "asset_id": "joby_s4",
-     "cruise_speed_mps": 50.0, "climb_speed_mps": 32.0, "descent_speed_mps": 30.0,
-     "vertical_speed_mps": 3.5, "battery_capacity_kwh": energy_profile(2)["capacity_kwh"],
-     "turnaround_seconds": 480.0, "note": "소형 · 2석"},
-    {"seats": 4, "type_id": "a4", "label": "4인승", "asset_id": "projectairsim_airtaxi",
+    {"seats": 2, "type_id": "a2", "label": "2인승", "asset_id": "projectairsim_airtaxi",
      "cruise_speed_mps": 45.0, "climb_speed_mps": 30.0, "descent_speed_mps": 28.0,
-     "vertical_speed_mps": 3.0, "battery_capacity_kwh": energy_profile(4)["capacity_kwh"],
-     "turnaround_seconds": 600.0, "note": "기준 기체 · 4석"},
-    {"seats": 6, "type_id": "a6", "label": "6인승", "asset_id": "kp2a",
+     "vertical_speed_mps": 3.0, "battery_capacity_kwh": energy_profile(2)["capacity_kwh"],
+     "turnaround_seconds": 600.0, "note": "소형, 2석"},
+    {"seats": 4, "type_id": "a4", "label": "4인승", "asset_id": "kp2a",
      "cruise_speed_mps": 43.0, "climb_speed_mps": 28.0, "descent_speed_mps": 26.0,
-     "vertical_speed_mps": 2.8, "battery_capacity_kwh": energy_profile(6)["capacity_kwh"],
-     "turnaround_seconds": 720.0, "note": "중형 · 6석"},
-    {"seats": 8, "type_id": "a8", "label": "8인승", "asset_id": "amvlab_evtol",
+     "vertical_speed_mps": 2.8, "battery_capacity_kwh": energy_profile(4)["capacity_kwh"],
+     "turnaround_seconds": 720.0, "note": "중형, 4석"},
+    {"seats": 6, "type_id": "a6", "label": "6인승", "asset_id": "amvlab_evtol",
      "cruise_speed_mps": 40.0, "climb_speed_mps": 26.0, "descent_speed_mps": 24.0,
-     "vertical_speed_mps": 2.5, "battery_capacity_kwh": energy_profile(8)["capacity_kwh"],
-     "turnaround_seconds": 900.0, "note": "대형 · 8석"},
+     "vertical_speed_mps": 2.5, "battery_capacity_kwh": energy_profile(6)["capacity_kwh"],
+     "turnaround_seconds": 900.0, "note": "대형, 6석"},
 )
 SEAT_CLASS_BY_SEATS = {item["seats"]: item for item in SEAT_CLASSES}
-# Anything larger than the biggest class we draw still has to be drawn. It gets
-# the biggest airframe rather than none, and the schedule says it was widened.
+# A flight that sells more seats than the biggest airframe has (an eight-seat
+# day written before 2026-12-14) still has to fly. It gets the biggest airframe,
+# sells that cabin, and the schedule says so once (`read`).
 LARGEST_SEAT_CLASS = SEAT_CLASSES[-1]
 
 MAX_FLIGHTS = 20000
@@ -130,7 +131,10 @@ def clock_text(seconds):
     """Seconds from midnight back as `HH:MM:SS`, past midnight included."""
     if seconds is None:
         return ""
-    seconds = int(round(seconds))
+    # Treat floating-point jitter below the slot tolerance identically.
+    # Rounding a half second in the same direction keeps integer headways
+    # intact even for odd intervals and clocks that cross midnight.
+    seconds = math.floor(round(seconds, 7) + .5)
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
@@ -210,22 +214,56 @@ def read_schedule(text, *, vertiports=(), name="", schedule_id=None):
         if identifier:
             known[str(identifier)] = record
 
-    problems, flights, seen = [], [], set()
+    problems, flights, seen, cut = [], [], set(), []
+    assigned = {}
     for index, row in enumerate(reader, start=2):
         row = {key.strip(): value for key, value in row.items() if key}
         try:
-            flight = _flight(row, index, known, seen, problems)
+            flight = _flight(row, index, known, seen, problems, cut)
         except ValueError as error:
             problems.append(str(error))
             continue
         if flight is not None:
+            # An invalid energy limit must not silently turn into an unconditional
+            # departure, or discard one leg from an otherwise valid rotation.
+            limit = (row.get("required_departure_soc_pct") or "").strip()
+            if limit:
+                minimum = _number(limit)
+                if minimum is None or not 0 < minimum <= 100:
+                    raise ValueError(f"{flight['flight_id']}: 필요 출발 잔량은 0% 초과 100% 이하여야 합니다")
+                flight["required_departure_soc_pct"] = minimum
+            asset = (row.get("aircraft_asset_id") or "").strip()
+            if asset:
+                tail = flight["aircraft_id"]
+                if assigned.setdefault(tail, asset) != asset:
+                    raise ValueError(f"{tail}: 같은 기체에 서로 다른 AAM 기종을 지정했습니다")
+                if asset not in aam_fleet.catalog() or aam_fleet.catalog()[asset]["seats"] != int(_number(row["seat_capacity"])):
+                    raise ValueError(f"{tail}: {asset} 기종과 좌석 수를 확인하세요")
             flights.append(flight)
         if len(flights) > MAX_FLIGHTS:
             raise ValueError(f"비행 편수가 한도를 넘었습니다 ({MAX_FLIGHTS}편)")
+    if cut:
+        # One line for the whole file: an old eight-seat day would otherwise fill the list with the same sentence.
+        problems.insert(0, f"{len(cut)}편은 좌석이 가장 큰 {LARGEST_SEAT_CLASS['label']} 기체보다 많아 "
+                           f"{LARGEST_SEAT_CLASS['seats']}석으로 맞췄습니다 (첫 편 {cut[0]})")
 
     if not flights:
         raise ValueError("읽을 수 있는 비행이 없습니다" + (f" ({problems[0]})" if problems else ""))
 
+    # Pin the entire rotation, including a row whose optional cell is blank.
+    # A contradictory explicit model is not a row to discard and silently fly.
+    for flight in flights:
+        asset = assigned.get(flight["aircraft_id"])
+        if not asset:
+            continue
+        if flight["seats"] != aam_fleet.catalog()[asset]["seats"]:
+            raise ValueError(f"{flight['aircraft_id']}: 지정한 기종과 좌석 수가 다릅니다")
+        for end, side in (("origin", "departure"), ("destination", "arrival")):
+            port = known.get(flight[end])
+            if isinstance(port, dict) and not aam_fleet.fits(port.get("layout") or {}, asset,
+                    flight[side + "_stand"], flight[side + "_fato"]):
+                raise ValueError(f"{flight['flight_id']}: {flight[end]} 주기장 또는 FATO 규격에 맞지 않는 기종 {asset}")
+        flight["asset_id"] = asset
     flights.sort(key=lambda flight: (flight["off_block_s"], flight["flight_id"]))
     date = next((row for row in (flight["date"] for flight in flights) if row), "")
     digest = hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()
@@ -236,6 +274,7 @@ def read_schedule(text, *, vertiports=(), name="", schedule_id=None):
         "date": date,
         "scenario_id": next((flight["scenario_id"] for flight in flights if flight["scenario_id"]), ""),
         "content_sha256": digest,
+        **({"fleet_policy": "aam_mix"} if assigned else {}),
         "flights": flights,
         "aircraft": fleet(flights),
         "vertiports": sorted({flight["origin"] for flight in flights} | {flight["destination"] for flight in flights}),
@@ -245,7 +284,7 @@ def read_schedule(text, *, vertiports=(), name="", schedule_id=None):
     }
 
 
-def _flight(row, line, known, seen, problems):
+def _flight(row, line, known, seen, problems, cut):
     flight_id = (row.get("flight_plan_id") or "").strip()
     if not flight_id:
         raise ValueError(f"{line}행: flight_plan_id가 비어 있습니다")
@@ -271,12 +310,16 @@ def _flight(row, line, known, seen, problems):
     if seats <= 0:
         raise ValueError(f"{flight_id}: seat_capacity가 올바르지 않습니다")
     cabin = seat_class(seats)
+    sold = seats
+    if seats > cabin["seats"]:
+        cut.append(flight_id)
+        seats = cabin["seats"]
     passengers = int(_number(row.get("passenger_count"), 0) or 0)
     if passengers < 0:
         passengers = 0
-    if passengers > seats:
+    if passengers > sold:
         problems.append(f"{flight_id}: 탑승객이 좌석보다 많아 좌석 수로 맞췄습니다")
-        passengers = seats
+    passengers = min(passengers, seats)
 
     times = _rising(row, flight_id, problems)
     off_block = times["off_block_time"]
@@ -337,7 +380,7 @@ def _flight(row, line, known, seen, problems):
         "block_seconds": _number(row.get("block_time_sec")),
         "planned_departure_wait_s": _number(row.get("departure_resource_wait_sec"), 0.0) or 0.0,
         "planned_arrival_wait_s": _number(row.get("arrival_resource_wait_sec"), 0.0) or 0.0,
-        "demand_hour": int(_number(row.get("demand_hour"), -1) or -1),
+        "demand_hour": int(_number(row.get("demand_hour"), -1)),
         "status": status,
         "resolved": resolved,
         "route_path": route, "route_error": route_error,
@@ -362,7 +405,7 @@ def fleet(flights):
                 "type_id": flight["type_id"],
                 "seats": flight["seats"],
                 "seat_class": cabin["seats"],
-                "asset_id": cabin["asset_id"],
+                "asset_id": flight.get("asset_id") or cabin["asset_id"],
                 "label": cabin["label"],
                 "home": flight["origin"],
                 "stand": flight["departure_stand"],
@@ -399,14 +442,20 @@ def summary(schedule):
         by_origin[flight["origin"]] = by_origin.get(flight["origin"], 0) + 1
         passengers += flight["passengers"]
     unresolved = [flight["flight_id"] for flight in flights if not flight["resolved"]]
+    mixed = schedule.get("fleet_policy") == "aam_mix"
     return {
         "schedule_id": schedule["schedule_id"],
         "date": schedule["date"],
         "flights": len(flights),
+        **({"requested_flights": len(flights) + len(schedule["planning_exclusions"]),
+            "planning_exclusions": [dict(row) for row in schedule["planning_exclusions"]]}
+           if schedule.get("planning_exclusions") else {}),
         "aircraft": len(schedule["aircraft"]),
         "vertiports": len(schedule["vertiports"]),
         "passengers": passengers,
         "seats": sum(flight["seats"] for flight in flights),
+        **({"by_aircraft_model": aam_fleet.breakdown(
+            {a["aircraft_id"]: a["asset_id"] for a in schedule["aircraft"]}, flights, reservations=False)} if mixed else {}),
         "by_seat_class": [{"seats": seats, "label": seat_class(seats)["label"],
                            "asset_id": seat_class(seats)["asset_id"],
                            "note": seat_class(seats)["note"], "flights": count}

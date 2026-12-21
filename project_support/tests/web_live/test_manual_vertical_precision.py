@@ -1,6 +1,8 @@
 """10% hover hold and 7..13% vertical-speed intent through real native physics."""
 import math
 import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 from communication.python.manual_runtime import ManualRuntime
 
 

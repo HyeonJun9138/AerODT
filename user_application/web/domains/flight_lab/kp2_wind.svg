@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1774" height="887" viewBox="0 0 1774 887" fill="none">
+  <title>KP-2 inlet, upper and lower flow, and tip vortex</title>
+  <!-- Same coordinates as kp2_flow.png. Paired strokes trace the illustrated streamlines.
+       The gradients move downstream. The airframe and its pressure colours stay fixed. -->
+  <defs>
+    <linearGradient id="pulse" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="700" y2="-220" spreadMethod="repeat">
+      <stop stop-color="#00a6bf" stop-opacity="0"/>
+      <stop offset=".54" stop-color="#00a6bf" stop-opacity="0"/>
+      <stop offset=".79" stop-color="#00c8e5" stop-opacity=".9"/>
+      <stop offset=".91" stop-color="#81f9ff"/>
+      <stop offset=".965" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="700 -220" dur=".87s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="slip" href="#pulse" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="810" y2="-260" spreadMethod="repeat">
+      <animateTransform attributeName="gradientTransform" type="translate" from="-330 0" to="480 -260" dur="1.06s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="warm" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="780" y2="-280" spreadMethod="repeat">
+      <stop stop-color="#da8c0c" stop-opacity="0"/>
+      <stop offset=".66" stop-color="#da8c0c" stop-opacity="0"/>
+      <stop offset=".87" stop-color="#ffc634"/>
+      <stop offset=".96" stop-color="#ffffbd"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      <animateTransform attributeName="gradientTransform" type="translate" from="-135 0" to="645 -280" dur=".93s" repeatCount="indefinite"/>
+    </linearGradient>
+    <g id="rakes">
+      <!-- Above the windscreen, splitting over the two faces of the high wing. -->
+      <path stroke="url(#pulse)" d="M65 738C356 648 206 403 641 351S887 352 1207 185Q1385 94 1690 39"/>
+      <path stroke="url(#slip)" d="M40 786C384 661 190 436 648 365S915 375 1220 194Q1395 92 1664 52"/>
+      <path stroke="url(#warm)" d="M45 818Q248 744 298 664M357 496C552 343 858 381 1051 293Q1246 150 1632 47"/>
+      <!-- Belly and near wing. Gaps let the gear and propellers occlude the flow. -->
+      <path stroke="url(#slip)" d="M0 859L354 716M459 742C618 752 596 710 699 633M807 533Q875 452 1043 457"/>
+      <path stroke="url(#pulse)" d="M59 880L365 758M466 780C611 776 604 684 983 578M1136 541Q1479 635 1532 510"/>
+      <path stroke="url(#warm)" d="M0 821Q226 732 311 674M793 618Q984 534 1086 577"/>
+      <path stroke="url(#slip)" d="M103 880L369 782M468 797C653 759 687 687 850 628M1030 467Q1081 455 1132 411M1176 374Q1401 246 1505 301"/>
+      <path stroke="url(#pulse)" d="M1097 440C1262 321 1337 275 1462 288M1355 589Q1463 610 1533 518M362 292Q533 221 684 247"/>
+    </g>
+  </defs>
+  <use href="#rakes" stroke-width="10" opacity=".14"/>
+  <use href="#rakes" stroke-width="3.5"/>
+  <g stroke-linecap="round" stroke-width="3.2" stroke-dasharray="61 303">
+    <path stroke="#2fd4ec" d="M1704 337C1847 311 1596 245 1574 222S1587 153 1725 126">
+      <animate attributeName="stroke-dashoffset" from="0" to="-364" dur=".68s" repeatCount="indefinite"/>
+    </path>
+    <path stroke="#fff4a5" d="M1700 350C1905 310 1641 236 1636 209Q1630 161 1759 133">
+      <animate attributeName="stroke-dashoffset" from="-144" to="-508" dur=".72s" repeatCount="indefinite"/>
+    </path>
+  </g>
+</svg>

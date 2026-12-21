@@ -63,4 +63,16 @@ user_application/
 
 ## Satellite 확장 순서
 
-위성 도메인은 현재 수집, 표시 궤도와 GUI workspace까지만 존재한다. 위성 임무계획이나 우주 동역학을 추가할 때는 계약과 검증 기준을 먼저 정의하고, 그 기능이 생기는 계층 안에 최소 폴더를 만든다. UAM 임무계획, 예측, 설정을 이름만 바꾸어 재사용하지 않는다.
+위성 도메인의 실시간 표시는 수집, 표시 궤도와 GUI workspace까지다. 위성 임무계획이나 우주 동역학을 추가할 때는 계약과 검증 기준을 먼저 정의하고, 그 기능이 생기는 계층 안에 최소 폴더를 만든다. UAM 임무계획, 예측, 설정을 이름만 바꾸어 재사용하지 않는다.
+
+2026-11-19에 SDC 디지털 트윈 검증환경이 이 순서로 들어왔다([ADR](../adr/20261119_sdc_verification_twin.md)). 실제 운용의 World와 별개인 격리된 검증 실행이다.
+
+```text
+digital_twin/contracts/sdc.py             # 다른 팀의 모델 다섯과 운용 기능이 앉는 자리
+digital_twin/simulation/sdc/              # 궤도 기하, 기준 모사 모델·운용 기능, 실행 구성, 검증, 궤도 설계 분석
+digital_twin/runtime/sdc/run.py           # 한 번의 검증 실행: 그 실행의 현재 상태의 유일한 소유자
+communication/sdc_link.py                 # 실행 대상(EM, 검증용 PC)과의 회선, 운용 연동 규격 v1
+communication/web/domains/satellite/      # /api/sdc
+user_application/apps/web_dashboard/sdc_session.py   # 조립과 진행(배속, 실시간)
+user_application/web/domains/satellite/sdc/          # 궤도 설계, 운용, 동기화 설정 화면과 연동 자료
+```

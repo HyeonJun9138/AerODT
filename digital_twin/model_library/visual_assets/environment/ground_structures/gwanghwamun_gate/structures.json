@@ -1,0 +1,16 @@
+{
+ "schema_version": 1,
+ "version": "642deef57bdf",
+ "items": [
+  {
+   "kind": "landmark",
+   "name": "광화문",
+   "height_m": 19.5,
+   "ground_h": 55.93,
+   "north_m": 282.3,
+   "east_m": 12.0
+  }
+ ],
+ "source": "https://encykorea.aks.ac.kr/Article/E0002439",
+ "credit": "AeroDT. 건물대장 위치와 외곽을 기준으로 생김새와 재질을 재구성한 모형."
+}

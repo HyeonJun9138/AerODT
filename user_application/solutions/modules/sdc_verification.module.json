@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "module": "sdc_verification",
+  "label": "SDC Verification",
+  "group": "judgement",
+  "thesis_block": "SDC 디지털 트윈 / 시험 및 검증",
+  "summary": "시험 기록에서 성능을 산출하고 요구사항을 판정한다. 표본이 없는 값은 통과가 아니다",
+  "requires": [
+    "sdc_simulation_models"
+  ],
+  "owns": [
+    "digital_twin/simulation/sdc/verification.py"
+  ],
+  "must_not_import": [
+    "digital_twin.runtime",
+    "communication",
+    "user_application",
+    "data"
+  ],
+  "status": "available"
+}

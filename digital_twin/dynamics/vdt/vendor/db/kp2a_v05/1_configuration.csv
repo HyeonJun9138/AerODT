@@ -1,0 +1,8 @@
+parameter,value,unit,description,note
+wingarea,17.6311,m2,Wing area,VFDS kp2a_v05 metrics
+wingspan,10.0000,m,Wingspan,VFDS kp2a_v05 metrics
+chord,1.4976,m,Chord,VFDS kp2a_v05 metrics
+htailarea,0.1977,m2,HTail area,Copied from VFDS metrics
+htailarm,1.0100,m,HTail arm,Copied from VFDS metrics
+vtailarea,0.1384,m2,VTail area,Copied from VFDS metrics
+vtailarm,0.8000,m,VTail arm,Copied from VFDS metrics

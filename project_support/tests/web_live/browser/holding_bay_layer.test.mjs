@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {HoldingBayLayer} from '../../../../digital_twin/visualization/web/holding_bay_layer.js';
+import {assignedHoldingBay,HoldingBayLayer} from '../../../../digital_twin/visualization/web/holding_bay_layer.js';
 
 // A hold used to be a number over open sky. The service knows the bay it
 // reserved and where the aircraft rejoins the approach from it; both are
@@ -91,6 +91,36 @@ test('the same place is not redrawn every frame, a different one is', () => {
   assert.ok(added.some(e => e.label?.text.includes('R2-H2')));
 });
 
+test('a retargeted hold keeps its entities but updates the bay and rejoin coordinates', () => {
+  const hold={value:{...HOLD,fix:[...HOLD.fix],rejoin:[...HOLD.rejoin]}};
+  const {layer,added}=build(hold);
+  layer.update();
+  const post=added.find(e=>e.polyline?.positions?.[0]?.height===0);
+  const footprint=added.find(e=>e.ellipse);
+  const bay=added.find(e=>e.label?.text.startsWith('대기점'));
+  const lead=added.find(e=>e.polyline?.positions?.getValue);
+  const rejoin=added.find(e=>e.label?.text==='접근 재개');
+  const returnLine=added.find(e=>e.polyline?.positions?.[1]?.lat===HOLD.rejoin[0]);
+  assert.ok(post&&footprint&&bay&&lead&&rejoin&&returnLine);
+  hold.value={...hold.value,fix:[37.493,126.938,331],rejoin:[37.51,126.96,305]};
+  layer.update();
+  for(const part of [post,footprint,bay,lead,rejoin,returnLine])
+    assert.ok(added.includes(part),'same-slot correction must not remove and recreate a marker');
+  assert.equal(post.polyline.positions[1].lat,37.493);
+  assert.equal(footprint.position.lon,126.938);
+  assert.equal(bay.position.height,331);
+  assert.match(bay.label.text,/331 m/);
+  assert.equal(lead.polyline.positions.getValue()[1].lon,126.938);
+  assert.equal(rejoin.position.lat,37.51);
+  assert.equal(returnLine.polyline.positions[1].lon,126.96);
+  hold.value={...hold.value,rejoin:null};layer.update();
+  assert.ok(added.includes(bay));
+  assert.ok(!added.includes(rejoin)&&!added.includes(returnLine));
+  hold.value={...hold.value,rejoin:[37.52,126.97,310]};layer.update();
+  assert.equal(added.filter(e=>e.label?.text==='접근 재개').length,1);
+  assert.ok(added.includes(bay));
+});
+
 test('a half-built hold is not drawn rather than drawn somewhere wrong', () => {
   for (const value of [{slot: 'x'}, {slot: 'x', fix: [1, 2]}, {slot: 'x', fix: [1, 2, NaN]},
                        {fix: [1, 2, 3]}, {slot: '', fix: [1, 2, 3]}]) {
@@ -122,4 +152,24 @@ test('the map layer is wired to the pilot, and put away with the session', () =>
   assert.match(app, /read:\(\)=>manualFlight\.readPsu\(\)\?\.hold/, 'it reads what PSU is saying');
   assert.match(app, /onSample:sample=>\{manualFlight\.sample=sample;holdingBayLayer\(\)\?\.update\(\)/);
   assert.match(app, /onClear:\(\)=>\{holdingBay\?\.clear\(\)/, '세션이 끝나면 지도에서 치운다');
+});
+
+test('selected fleet aircraft uses its assigned PSU fix and clears on release or deselection',()=>{
+  const {viewer,added}=scene();
+  const order={clearance:'proceed_to_bay',holding_slot:HOLD.slot,holding_target:HOLD.fix};
+  let state={airborne:true,instruction:order};
+  const aircraftPosition={x:1,y:2,z:3};
+  const layer=new HoldingBayLayer(C,viewer,{read:()=>assignedHoldingBay(state),
+    aircraftPosition:()=>aircraftPosition,compact:true});
+  layer.update();
+  assert.equal(added.length,2);
+  const point=added.find(entity=>entity.point);
+  assert.deepEqual(point.position,{lon:126.937,lat:37.492,height:324.8});
+  assert.equal(added.find(entity=>entity.polyline).polyline.positions.getValue()[0],aircraftPosition);
+  for(const ended of [{airborne:true,instruction:{...order,holding_state:'returning'}},
+      {airborne:true,instruction:{...order,clearance:'land'}},{airborne:false,instruction:order},null]){
+    state=ended;layer.update();assert.equal(added.length,0);
+    state={airborne:true,instruction:{...order,clearance:'hold'}};layer.update();assert.equal(added.length,2);
+  }
+  layer.destroy();assert.equal(added.length,0);
 });

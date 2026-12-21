@@ -113,13 +113,15 @@ test('models are loaded first, carried through the views once they are ready, an
  C.Cartesian3.fromDegrees=(longitude,latitude,height)=>({longitude,latitude,height});
  const views=[];
  Object.assign(scene.camera,{upWC:{x:0,y:1,z:0},setView(view){views.push(view);}});
- const loads=[],ready=[];
+ const loads=[],ready=[],facilityShader={uniforms:{}};
  C.Model={fromGltfAsync:async options=>{loads.push(options);const model={options,show:true,ready:false,readyEvent:{addEventListener(fn){ready.push(()=>{model.ready=true;fn();});}},destroy(){model.destroyed=true;}};return model;}};
  const done=warmUpShaders({C,scene,createCanvas:canvas,views:[{longitude:126.98,latitude:37.57,height:12000,pitch:-50}],
   appearances:[{name:'corridor',appearance:()=>new C.PerInstanceColorAppearance({flat:true})}],
-  models:[{name:'charger',url:'/visual-assets/charger.glb',color:'faded'},{name:'shelter',url:'/visual-assets/shelter.glb'}]});
+  models:[{name:'charger',url:'/visual-assets/charger.glb',color:'faded',customShader:facilityShader},{name:'shelter',url:'/visual-assets/shelter.glb'}]});
  await settle();await settle();
  assert.equal(loads.length,2);assert.equal(loads[0].color,'faded');assert.equal(loads[0].show,true);
+ assert.equal(loads[0].customShader,facilityShader);
+ assert.equal(loads[1].customShader,undefined);
  assert.deepEqual(loads[0].environmentMapOptions,{enabled:false},'the same lighting variant as the facility models: no rendered environment map');
  assert.equal(added.length,3,'the models stand beside the box');
  render();render();render();render();
@@ -189,6 +191,8 @@ test('the page warms the map up before it grades the display and before the open
  assert.match(globe,/footprintAppearance\(/,'the same footprint shader the city is drawn with');
  assert.match(globe,/allowPicking:false,appearance:\(\)=>footprintAppearance/,'unpicked, as the city is');
  assert.match(globe,/name:'wall-faded'/,'the faded variants an edit needs');
+ assert.match(globe,/name:'pilot-deck'.*allowPicking:false.*pilotAppearance/);
+ assert.match(globe,/name:'pilot-signs'.*pilotSignAppearance/);
  assert.match(globe,/name:'cable',allowPicking:false,attributes:\(\)=>\(\{color:white\(\)\}\)/,'the stand cable: unpicked, a colour per instance and nothing else');
  assert.match(globe,/vertiport_facilities\/\$\{kind\}\.glb/,'the cabinet and shelter models');
  assert.match(globe,/line\(C\.PolylineMaterialAppearance\?\.VERTEX_FORMAT\)/,'a dashed line carries the material vertex format');
@@ -201,4 +205,46 @@ test('flight shader warm-up uses only observed UAM rigs, deduplicated with their
  const models=flightShaderModels(assets,[item('scenario'),item('scenario'),item('physical_uam'),item('live','aircraft'),item('scenario','uam','missing')],()=>2);
  assert.deepEqual(models,[{name:'flight:rig',url:'/flight.glb',scale:2,flight:true}]);
  assert.deepEqual(flightShaderModels(assets,[]),[],'an idle map does not load the whole aircraft library');
+});
+
+test('warm-up spreads synchronous material checks while a real glTF loads and the BRDF program links',async()=>{
+  const C=engine(),{scene,render,added,picks}=sceneStub();
+  const built=[],sources=[];
+  let release=0,ready=false,loaded=0;
+  C.Model={fromGltfAsync:async()=>{loaded++;return {ready:true};}};
+  C._shadersBrdfLutGeneratorFS='integrateBrdf';
+  C.DrawCommand=class {};
+  C.DrawCommand.prototype.aerodtParallelCompile={warm(){return ready;}};
+  scene.context={_gl:{getExtension(){return {};}},
+    createViewportQuadCommand(source){sources.push(source);return {shaderProgram:{destroy(){release++;}}};}};
+  scene.frameState={frameNumber:1};
+  const appearances=Array.from({length:7},(_,i)=>({appearance(){
+    built.push(i);return new C.PerInstanceColorAppearance({});
+  }}));
+  const done=warmUpShaders({C,scene,appearances,models:[{url:'/air.glb'}],appearanceBatch:2});
+  assert.deepEqual(sources,['integrateBrdf']);assert.equal(added.length,2);
+  await settle();assert.equal(loaded,1);assert.equal(added.length,2);
+  render();assert.equal(added.length,4);render();assert.equal(added.length,6);
+  assert.equal(release,0);assert.equal(picks.length,0);
+  ready=true;render();await settle();
+  assert.equal(release,1);assert.equal(added.length,8);
+  assert.deepEqual(built,[0,1,2,3,4,5,6]);
+  for(let i=0;i<WARM_UP_FRAMES+MODEL_FRAMES;i++)render();
+  const result=await done;
+  assert.equal(picks.length,1);assert.equal(result.primitives,7);
+  assert.equal(result.models,1);assert.equal(added.length,0);assert.equal(release,1);
+});
+
+test('a stalled prelink or a closing scene releases loaded models outside the primitive collection too',async()=>{
+  const C=engine(),{scene,added}=sceneStub();
+  let release=0,timeout,destroyed=0;
+  C.Model={fromGltfAsync:async()=>({ready:true,destroy(){destroyed++;}})};
+  C._shadersBrdfLutGeneratorFS='integrateBrdf';C.DrawCommand=class {};
+  C.DrawCommand.prototype.aerodtParallelCompile={warm(){return false;}};
+  scene.context={_gl:{getExtension(){return {};}},
+    createViewportQuadCommand(){return {shaderProgram:{destroy(){release++;}}};}};
+  scene.frameState={frameNumber:2};
+  const done=warmUpShaders({C,scene,models:[{url:'pending'}],setTimer:f=>{timeout=f;}});
+  await settle();timeout();await done;await settle();
+  assert.equal(destroyed,1);assert.equal(release,1);assert.equal(added.length,0);
 });

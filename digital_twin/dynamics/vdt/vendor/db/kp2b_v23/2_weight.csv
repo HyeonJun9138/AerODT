@@ -1,0 +1,9 @@
+﻿parameter,value,unit,description,note
+ixx,1.8,kg.m2,Moment of inertia Ixx,
+iyy,2.0730,kg.m2,Moment of inertia Iyy,
+izz,1.4230,kg.m2,Moment of inertia Izz,
+ixy,0.0,kg.m2,Product of inertia Ixy,
+ixz,-0.1564,kg.m2,Product of inertia Ixz,
+iyz,0.0,kg.m2,Product of inertia Iyz,
+mtow,11.8280,kg,Maximum Takeoff Weight,
+emptywt,11.8280,kg,empty weight,

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {VertiportLayer, deckFurniture, followGround, footprintsOf, geographicPoints, groundSamplePoints, insideFootprint, layoutToWorld, overlapsFootprint, shellOf} from '../../../../digital_twin/visualization/web/vertiport_layer.js';
+import {VertiportLayer, baseOf, deckFurniture, followGround, footprintsOf, geographicPoints, groundSamplePoints, insideFootprint, layoutToWorld, overlapsFootprint, shellOf} from '../../../../digital_twin/visualization/web/vertiport_layer.js';
 import {PAINT, paintApron, rotateLayout} from '../../../../digital_twin/visualization/web/vertiport_paint.js';
 import {BAY_M, FACADE, FACADE_TILE_M, STOREY_M, boundsOf, cornerRadius, facadeHeight, facadePlan, facadeWall, offsetOutline, outlineTexture, paintFacade, roundedOutline, shellMesh} from '../../../../digital_twin/visualization/web/vertiport_shell.js';
-import {BASE, TERRACE_OUT_M, TERRACE_RISE_M, cladHeight, podiumHeight} from '../../../../digital_twin/visualization/web/vertiport_base.js';
+import {cladHeight, podiumHeight} from '../../../../digital_twin/visualization/web/vertiport_base.js';
 import {paintThumbnail} from '../../../../digital_twin/visualization/web/vertiport_thumbnail.js';
 import {BEACON_STAND_METRES, INSET_LIGHT_CLEARANCE_M, LIGHT_COLOUR, alongPolyline, brightness, colourOf, elevationOf, lampsFor, offsetPolyline} from '../../../../digital_twin/visualization/web/deck_lights.js';
 import {PlaceMenu} from '../../../../user_application/web/place_menu.js';
@@ -95,8 +95,8 @@ const viewerWith = entities => ({entities, scene: {primitives: new Primitives(),
 const byId = (entities, id) => entities.values.find(e => e.id === id);
 // A recording 2D context: enough to assert what the painter draws and where.
 class RecordingContext {
-  constructor() {this.ops = []; this.fillStyle = ''; this.strokeStyle = ''; this.lineWidth = 1; this.font = ''; this.dash = []; this.transform = [0, 0, 0]; this.stack = [];}
-  record(op, ...args) {this.ops.push({op, args, fill: this.fillStyle, stroke: this.strokeStyle, width: this.lineWidth, font: this.font, dash: [...this.dash], transform: [...this.transform]});}
+  constructor() {this.ops = []; this.fillStyle = ''; this.strokeStyle = ''; this.lineWidth = 1; this.globalAlpha = 1; this.font = ''; this.dash = []; this.transform = [0, 0, 0]; this.stack = [];}
+  record(op, ...args) {this.ops.push({op, args, fill: this.fillStyle, stroke: this.strokeStyle, width: this.lineWidth, alpha: this.globalAlpha, font: this.font, dash: [...this.dash], transform: [...this.transform]});}
   fillRect(...a) {this.record('fillRect', ...a);} strokeRect(...a) {this.record('strokeRect', ...a);}
   beginPath() {} closePath() {} moveTo(...a) {this.record('moveTo', ...a);} lineTo(...a) {this.record('lineTo', ...a);}
   arc(...a) {this.record('arc', ...a);} stroke() {this.record('stroke');} fill() {this.record('fill');}
@@ -219,6 +219,59 @@ test('the building outline is the platform with its corners taken off, and the d
   assert.equal(spanAt(round.points), 0, 'a layout that asks for a round deck gets one');
 });
 
+test('concrete panel joints stay subordinate to operational markings', () => {
+  const jointAlpha = Number(PAINT.joint.match(/^rgba\([^,]+,[^,]+,[^,]+,([^)]+)\)$/)?.[1]);
+  assert.ok(jointAlpha > 0 && jointAlpha <= .35, 'the construction grid is translucent rather than an opaque map overlay');
+  const ops = paintApron(layout, '테스트 허브', createCanvas).canvas.ctx.ops;
+  assert.ok(ops.some(op => op.op === 'stroke' && op.stroke === PAINT.joint));
+  assert.ok(ops.some(op => op.op === 'stroke' && op.stroke === PAINT.centreline));
+});
+
+test('crossing asphalt gets one aggregate coat and every curved centreline stays fully legible', () => {
+  const cross={...layout,edges:[
+    {id:'W',from:'W',to:'J',width_m:8,points_m:[[-20,0],[0,0]]},
+    {id:'E',from:'J',to:'E',width_m:8,points_m:[[0,0],[20,0]]},
+    {id:'S',from:'S',to:'J',width_m:8,points_m:[[0,-20],[0,0]]},
+    {id:'N',from:'J',to:'N',width_m:8,points_m:[[0,0],[0,20]]},
+  ]};
+  const withPattern=(width,height)=>{const canvas=createCanvas(width,height);canvas.ctx.createPattern=()=> 'aggregate-pattern';return canvas;};
+  const ops=paintApron(cross,'교차로',withPattern).canvas.ctx.ops;
+  assert.equal(ops.filter(op=>op.op==='stroke'&&op.stroke==='aggregate-pattern').length,1,
+    'overlapping lane strokes must not multiply translucent gravel at the junction');
+  assert.ok(ops.filter(op=>op.op==='stroke'&&op.stroke===PAINT.centreline).every(op=>op.alpha===1),
+    'a possible turn must not fade to a misleading gray line');
+});
+
+test('radial taxi ring keeps a readable yellow centreline at map scale', () => {
+  const radial={...layout,pattern:'radial'};
+  const painted=paintApron(radial,'원형 허브',createCanvas);
+  const lines=painted.canvas.ctx.ops.filter(op=>op.op==='stroke'&&op.stroke===PAINT.centreline);
+  assert.ok(lines.length>0);
+  assert.ok(Math.max(...lines.map(op=>op.width))>=painted.pixelsPerMetre*.38,
+    'taxi line is thicker than the stand-ring paint, which shares its yellow');
+});
+
+test('a turned circular deck paints in its true outline frame, aligned with the charging models', () => {
+  const ring=Array.from({length:128},(_,i)=>[40*Math.cos(i*Math.PI/64),40*Math.sin(i*Math.PI/64)]);
+  const square=[[-40,-40],[40,-40],[40,40],[-40,40]];
+  const design={...layout,pattern:'radial',platform:{...layout.platform,corners_m:square,
+    outline_m:ring,outline_center_m:[0,0],outline_radius_m:40,corner_radius_m:40},
+    gates:[{id:'G1',marking:'G1',center_m:[0,-20],radius_m:7.2}],
+    chargers:[{id:'C1',gate:'G1',center_m:[0,-31],radius_m:1.68}],
+    boarding_points:[{id:'B1',gate:'G1',center_m:[5,-31],size_m:[3.6,2.6],height_m:2.8}],
+    fatos:[],edges:[]};
+  const turned=rotateLayout(design,45);
+  // The server reports a world-axis bounding square, not design-axis corners.
+  turned.platform.corners_m=square;
+  const shell=shellOf(turned),painted=paintApron(turned,'원형 허브',createCanvas);
+  assert.ok(Math.abs(shell.width_m-80)<.01);
+  assert.ok(Math.abs(painted.width_m-shell.width_m)<.01,
+    'the painted GATE/pad must use the same metres per UV as the 3D charger/shelter');
+  assert.ok(Math.abs(painted.depth_m-shell.depth_m)<.01);
+  assert.ok(Math.abs(painted.origin_m[0]+40)<.01);
+  assert.ok(Math.abs(painted.origin_m[1]+40)<.01);
+});
+
 test('the deck is marked where people come out: a pad under each shelter', () => {
   const painted = paintApron(layout, '테스트 허브', createCanvas);
   const ops = painted.canvas.ctx.ops;
@@ -284,6 +337,9 @@ test('a vertiport hands the building layers the ground it covers', () => {
   const [, north] = [ring[0], ring.reduce((a, b) => (b.latitude > a.latitude ? b : a))];
   const edge = layout.platform.corners_m.reduce((a, b) => Math.max(a, b[1]), 0);
   assert.ok((north.latitude - 37.5) * 111320 > edge, 'the ring reaches past the deck itself');
+  const [frontage, neighbour] = geographicPoints(layout.frame, [[0,edge+2.9],[0,edge+3.2]]);
+  assert.equal(insideFootprint(rings, frontage.longitude, frontage.latitude), true, 'the straight frontage has the full setback');
+  assert.equal(insideFootprint(rings, neighbour.longitude, neighbour.latitude), false, 'nearby ground remains visible');
   assert.deepEqual(footprintsOf([]), [], 'nothing placed, nothing cleared');
   assert.deepEqual(footprintsOf([{frame: layout.frame}]), [], 'a layout with no platform clears nothing');
 });
@@ -360,7 +416,9 @@ test('the globe gives that ground to the building layers and takes it back', () 
   assert.match(globeSource, /this\.clipTilesets\(footprintsOf\(layouts\)\)/,
     'while clipping keeps the pushed-out outline, so no wall shows a sliver');
   assert.match(globeSource, /ClippingPolygonCollection/, 'and a streamed tileset is clipped to the same outlines');
-  assert.match(globeSource, /if \(tileset\.aerodtClippedRings === rings\.length\) continue;/,
+  // The outlines themselves, not how many: a deck cleared further out, or a
+  // building found under it, is a new set of the same size.
+  assert.match(globeSource, /if \(tileset\.aerodtClippedRings === rings\) continue;/,
     'a tileset already carrying these outlines is left alone, so its tiles are not dropped every pass');
 });
 
@@ -524,19 +582,31 @@ test('every stand gets a small charging cabinet standing on the deck beside it',
   const cabinets = entities.values.filter(entity => String(entity.id).includes(':charger:'));
   assert.deepEqual(cabinets.map(entity => entity.id), ['vertiport:vp-1:charger:C1', 'vertiport:vp-1:charger:C2'], 'one per stand');
   const [one] = cabinets;
-  assert.deepEqual([one.model.nodeTransformations.Facility.scale.x, one.model.nodeTransformations.Facility.scale.z, one.model.nodeTransformations.Facility.scale.y], [2.376, 2.376, 2.64], 'a small square building');
+  assert.deepEqual(layer.facilityDetail.records.get(one.id).desc.size, [2.376, 2.376, 2.64], 'the GLB keeps the authored dimensions');
   assert.equal(one.position.z, 11 + 0.02 + 2.64 / 2, 'standing on the deck, neither sunk into it nor floating');
   assert.equal(one.position.x, 127000 - 10, 'beside its stand, where the layout put it');
-  assert.match(one.model.uri, /charging_station\.glb/);
-  assert.equal(one.model.minimumPixelSize, 0, 'facility does not grow beyond its reserved footprint');
+  assert.equal(one.model, undefined, 'no GLB is registered before the camera approaches');
+  assert.ok(one.box, 'a lightweight stand-in remains on the deck during loading');
   assert.ok(one.orientation, 'square to the deck rather than to north');
-  assert.equal(one.box, undefined);
   const deck = byId(entities, 'vertiport:vp-1:deck');
   assert.ok(!deck.polygon.material.image.ctx.ops.some(op => op.fill === PAINT.bolt), 'nothing is painted on the deck for it');
   assert.ok(!deck.polygon.material.image.ctx.ops.some(op => op.stroke === PAINT.chargerEdge), 'and no cable run');
   // A vertiport saved before charging cabinets still draws.
   await layer.show([{...record, layout: {...layout, chargers: undefined}}]);
   assert.equal(entities.values.filter(entity => String(entity.id).includes(':charger:')).length, 0);
+});
+
+test('placed facilities register lightweight fallbacks without eager GLB entities', async () => {
+  const entities = new Entities();
+  const layer = new VertiportLayer(C, viewerWith(entities), layerOptions({groundHeights: async points => points.map(() => 10)}));
+  await layer.show([record]);
+  const facilities=entities.values.filter(entity=>String(entity.id).includes(':charger:')||String(entity.id).includes(':boarding:'));
+  assert.ok(facilities.length>=4);
+  assert.ok(facilities.every(entity=>entity.box&&!entity.model),'each facility begins as a small box, not a GLB registration');
+  assert.equal(layer.facilityDetail.records.size,facilities.length);
+  assert.equal(layer.facilityDetail.records.get('vertiport:vp-1:charger:C1').desc.fallback,facilities[0]);
+  layer.remove('vp-1');
+  assert.equal(layer.facilityDetail.records.size,0);
 });
 
 test('the layer raises a platform slab over the highest ground beneath it and lays the painted deck on top', async () => {
@@ -559,7 +629,7 @@ test('the layer raises a platform slab over the highest ground beneath it and la
   assert.equal(walls[0].wall.maximumHeights[0], 53, 'the cladding reaches the deck');
   assert.equal(Math.round((53 - walls[0].wall.minimumHeights[0]) * 10) / 10, facadeWall(1), 'and covers the platform height plus the ground band');
   assert.ok(walls.every(w => w.wall.material.image.ctx), 'every span is a painted canvas');
-  assert.ok(walls.every(w => w.wall.material.repeat.x >= 1), 'each span carries whole tiles');
+  assert.ok(walls.every(w => w.wall.material.repeat.x === 1), 'each span has its own elevation');
   // A one-metre platform is a deck edge, so no span carries glazing; what the
   // spans are for is that a taller one glazes its flats and not its curves,
   // which is asserted where the facade itself is painted.
@@ -800,6 +870,25 @@ test('a pending location disappears immediately on deletion and never becomes a 
   assert.equal(layer.placements.size, 0);
 });
 
+test('a track surface version follows this deck placement and measured height', async () => {
+  const entities = new Entities();
+  let height = 40;
+  const layer = new VertiportLayer(C, viewerWith(entities), layerOptions({
+    groundHeights: async points => points.map(() => height),
+  }));
+  const missing = layer.surfaceVersion(record.id);
+  await layer.show([record]);
+  const first = layer.surfaceVersion(record.id);
+  assert.notEqual(first, missing);
+  assert.ok(first.endsWith(String(layer.deckTop(record.id))));
+  layer.versions.set('another-deck', 1);
+  assert.equal(layer.surfaceVersion(record.id), first, 'another deck cannot invalidate this track');
+  height = 42;
+  await layer.refresh();
+  assert.notEqual(layer.surfaceVersion(record.id), first, 'a later terrain sample changes this deck stamp');
+  layer.destroy();
+});
+
 test('the cabinet a charging connection names is answered where the cabinet model stands, at its cable track height', async () => {
   const entities = new Entities();
   const layer = new VertiportLayer(C, viewerWith(entities), layerOptions({groundHeights: async points => points.map(() => 40)}));
@@ -819,7 +908,7 @@ test('the cabinet a charging connection names is answered where the cabinet mode
   assert.equal(layer.chargerCabinet(null), null);
 });
 
-test('a building tall enough for a base gets one, and its clad wall starts on the canopy the colonnade carries', async () => {
+test('a tall port has a distinct podium, a clad body and a glazed storey under its deck; a low one keeps its entrance', async () => {
   const entities = new Entities();
   const viewer = viewerWith(entities);
   const layer = new VertiportLayer(C, viewer, layerOptions({groundHeights: async points => points.map(() => 40)}));
@@ -827,9 +916,14 @@ test('a building tall enough for a base gets one, and its clad wall starts on th
   await layer.show([tall]);
   const deck = 70;
   const walls = entities.values.filter(e => typeof e.id === 'string' && e.id.startsWith('vertiport:vp-1:facade:'));
-  assert.equal(walls[0].wall.maximumHeights[0], deck, 'the cladding still reaches the deck');
-  assert.equal(walls[0].wall.minimumHeights[0], 40 + podiumHeight(30),
-    'but starts on the canopy: the windows no longer run down to the pavement');
+  assert.equal(walls[0].wall.maximumHeights[0], deck - 4.6, 'the cladding stops at the floor of the glazed storey under the deck');
+  assert.ok(Math.abs(walls[0].wall.minimumHeights[0] - (40 + podiumHeight(30))) <= 0.25,
+    'and starts on the canopy: the windows do not run down to the pavement');
+  const elevations = layer.facade(tall.layout, shellOf(tall.layout)).elevations;
+  const entry = elevations.find(span => span.kind === 'side' && span.face === 'entry');
+  const rear = elevations.find(span => span.kind === 'side' && span.face === 'rear');
+  assert.equal(entry.canvas.width, rear.canvas.width);
+  assert.notDeepEqual(entry.canvas.ctx.ops, rear.canvas.ctx.ops, 'public and service sides have different openings');
   assert.equal(cladHeight(30), 21.5);
   const base = viewer.scene.primitives.values.find(item => item.geometryInstances?.[0]?.id === 'vertiport:vp-1:base');
   assert.ok(base, 'the base storey is one primitive of its own');
@@ -838,41 +932,108 @@ test('a building tall enough for a base gets one, and its clad wall starts on th
   assert.equal(base.asynchronous, false);
   assert.equal(base.allowPicking, true, 'clicking the building selects the vertiport, as clicking its deck does');
   assert.equal(base.modelMatrix.origin.z, 40, 'placed on the ground the building stands on, not under its deck');
+  const mesh = baseOf(tall.layout);
+  assert.equal(mesh.profile, 'operations');
   const colours = base.geometryInstances.map(instance => instance.attributes.color.color.css);
-  for (const part of ['terrace', 'column', 'glass', 'canopy', 'cove', 'step']) {
-    assert.ok(colours.includes(BASE[part]), `the base carries its ${part}`);
+  for (const part of ['paving', 'support', 'glass', 'canopy', 'door', 'curb']) {
+    const group = mesh.groups.find(group => group.name === part);
+    assert.ok(group && colours.includes(group.color), `the base carries its ${part}`);
   }
+  const glazing = mesh.groups.filter(group => group.gloss).map(group => group.color);
+  assert.ok(glazing.includes(mesh.groups.find(group => group.name === 'glass').color), 'the ground floor glazing is glass too');
   for (const instance of base.geometryInstances) {
-    assert.equal(instance.attributes.color.color.alpha, 1);
+    // Solid, and glass says so in the one channel an opaque building has to spare.
+    assert.equal(instance.attributes.color.color.alpha, glazing.includes(instance.attributes.color.color.css) ? 0.5 : 1);
     assert.deepEqual(Object.keys(instance.attributes), ['show', 'color'],
       'shown or not, and a colour: Cesium cannot evaluate a per-instance distance condition under a model matrix, so how far a base is drawn is the layer’s own business');
     assert.equal(instance.geometry.primitiveType, 'triangles');
     assert.ok(instance.geometry.attributes.normal, 'lit, not flat');
   }
   // It reaches further than the wall it stands under: that is the terrace.
-  const terrace = base.geometryInstances.find(instance => instance.attributes.color.color.css === BASE.terrace);
+  // The wall itself stands three metres in from the deck edge, so the terrace
+  // ends inside the outline, under the deck's overhang.
+  const paving = mesh.groups.find(group => group.name === 'paving').color;
+  const terrace = base.geometryInstances.find(instance => instance.attributes.color.color.css === paving);
   let far = 0;
   for (let index = 1; index < terrace.geometry.attributes.position.values.length; index += 3) {
     far = Math.max(far, Math.abs(terrace.geometry.attributes.position.values[index]));
   }
-  assert.ok(far > 30 + TERRACE_OUT_M - 0.5 && far < 30 + TERRACE_OUT_M + 8, `terrace reach ${far}`);
-  // A shorter building keeps the wall it had, and grows no base.
+  assert.ok(far > 29 && far < 30, `paving reach ${far}`);
+  // The structure above the ground floor rides in the same mesh: its mass in
+  // this primitive, the fine and the see-through parts in one each beside it.
+  assert.equal(mesh.massing.form, 'stack');
+  assert.ok(mesh.groups.some(group => group.name === 'rib') && mesh.groups.some(group => group.tier === 'sheer'));
+  assert.ok(base.geometryInstances.every(instance => instance.id === 'vertiport:vp-1:base'));
+  const finer = viewer.scene.primitives.values.filter(item => String(item.geometryInstances?.[0]?.id).startsWith('vertiport:vp-1:base:'));
+  assert.deepEqual(finer.map(item => item.geometryInstances[0].id).sort(), ['vertiport:vp-1:base:detail', 'vertiport:vp-1:base:sheer']);
+  const sheer = finer.find(item => item.geometryInstances[0].id.endsWith(':sheer'));
+  assert.equal(sheer.appearance.translucent, true);
+  assert.equal(sheer.appearance.closed, false, 'a net is one face seen from either side');
+  assert.ok(sheer.geometryInstances.every(instance => instance.attributes.color.color.alpha < 1));
+  assert.notEqual(sheer.modelMatrix, base.modelMatrix, 'each primitive has a matrix of its own');
+  // A low building keeps its entrance; its glazed storey stands on a short plinth.
   const short = {...record, id: 'vp-2', layout: {...layout, platform: {...layout.platform, height_m: 6}}};
   await layer.show([tall, short]);
   assert.equal(podiumHeight(6), 0);
-  assert.equal(viewer.scene.primitives.values.filter(item => item.geometryInstances?.[0]?.id === 'vertiport:vp-2:base').length, 0);
+  assert.equal(viewer.scene.primitives.values.filter(item => item.geometryInstances?.[0]?.id === 'vertiport:vp-2:base').length, 1);
+  assert.equal(baseOf(short.layout).profile, 'pavilion');
   const shortWall = entities.values.find(e => e.id === 'vertiport:vp-2:facade:0');
-  assert.equal(Math.round((46 - shortWall.wall.minimumHeights[0]) * 10) / 10, facadeWall(6), 'the buried skirt it always had');
+  assert.equal(Math.round((46 - 4.6) * 10) / 10, Math.round(shortWall.wall.maximumHeights[0] * 10) / 10, 'the plinth ends where the glazing starts');
+  const buried = 40 - shortWall.wall.minimumHeights[0];
+  assert.ok(buried >= 1.9 && buried <= 2.4, `the buried skirt it always had: ${buried}`);
   // How far it is drawn: the layer walks the bases on the beat the lamps use.
   viewer.scene.camera = {positionWC: {x: 0, y: 0, z: 0}};
   layer.tickLights(1);
   assert.equal(base.show, false, 'a base the camera is nowhere near is not drawn');
+  assert.ok(finer.every(item => item.show === false), 'nor any of its finer parts');
   viewer.scene.camera.positionWC = {x: base.modelMatrix.origin.x, y: base.modelMatrix.origin.y, z: base.modelMatrix.origin.z};
   layer.tickLights(2);
   assert.equal(base.show, true, 'and one it is standing at is');
+  assert.ok(finer.every(item => item.show === true));
+  // From across town the mass still stands; the posts and the net do not.
+  viewer.scene.camera.positionWC = {x: base.modelMatrix.origin.x + 6000, y: base.modelMatrix.origin.y, z: base.modelMatrix.origin.z};
+  layer.tickLights(3);
+  assert.equal(base.show, true);
+  assert.ok(finer.every(item => item.show === false), 'parts under a pixel are not drawn');
   // Taken away with the vertiport it belongs to.
   layer.remove('vp-1');
-  assert.equal(viewer.scene.primitives.values.filter(item => item.geometryInstances?.[0]?.id === 'vertiport:vp-1:base').length, 0);
+  assert.equal(viewer.scene.primitives.values.filter(item => String(item.geometryInstances?.[0]?.id).startsWith('vertiport:vp-1:base')).length, 0);
+});
+
+// 2026-11-23: until now the clad wall ran unbroken to the deck, which is what
+// made every vertiport a box. The deck is a slab of its own now, and the
+// storey the layout's terminal occupies is glazed and set back under it; both
+// are in the mesh the base carries, not in entities of their own.
+test('the deck is a slab that oversails the building, and the terminal storey under it is glazed', async()=>{
+  const entities=new Entities(),viewer=viewerWith(entities);
+  const layer=new VertiportLayer(C,viewer,layerOptions({groundHeights:async points=>points.map((_,i)=>i===3?36:40)}));
+  const tall={...record,layout:{...layout,platform:{...layout.platform,height_m:30},
+    terminal:{floor_drop_m:4.6,outline_m:[[-36,-26],[36,-26],[36,26],[-36,26]],cores:[]}}};
+  await layer.show([tall]);
+  const slab=byId(entities,'vertiport:vp-1:platform').polygon;
+  assert.equal(slab.extrudedHeight,70,'the deck is where it always was');
+  assert.equal(Math.round((70-slab.height)*100)/100,0.9,'and is an edge beam thick, not a block to the ground');
+  const mass=byId(entities,'vertiport:vp-1:mass').polygon;
+  assert.equal(Math.round(mass.extrudedHeight*10)/10,65.4,'the body stops at the floor of the glazed storey');
+  assert.ok(mass.height<36,'and sinks below the lowest ground, so a slope shows no gap under it');
+  const reach=positions=>Math.max(...positions.map(point=>Math.abs(point.y-37500)));
+  assert.ok(reach(mass.hierarchy.positions)<reach(slab.hierarchy.positions)-2.5,'the body stands in from the deck edge');
+  const wall=entities.values.find(e=>e.id==='vertiport:vp-1:facade:0');
+  assert.equal(Math.round(wall.wall.maximumHeights[0]*10)/10,65.4,'the cladding stops under the glazing');
+  assert.ok(reach(wall.wall.positions)<reach(slab.hierarchy.positions)-2.5,'and is hung on the body, not on the deck edge');
+  const mesh=baseOf(tall.layout);
+  for(const part of ['fascia','soffit','rib','glass','mullion','net','core'])
+    assert.ok(mesh.groups.some(group=>group.name===part&&group.triangles>0),`the building carries its ${part}`);
+  assert.equal(byId(entities,'vertiport:vp-1:terminal-fascia'),undefined,'none of it is an entity of its own');
+  assert.equal(byId(entities,'vertiport:vp-1:terminal-exterior-glass'),undefined);
+  assert.equal(entities.values.filter(e=>e.id.startsWith('vertiport:vp-1:boarding:')).length,2);
+  // A range change reaches the body as it reaches the slab.
+  layer.setPerformanceOptions({detailDistance:4000});
+  assert.equal(byId(entities,'vertiport:vp-1:mass').polygon.distanceDisplayCondition.far,32000);
+  // A platform too low to be a building keeps the block and the wall to its deck.
+  await layer.show([record]);
+  assert.equal(byId(entities,'vertiport:vp-1:mass'),undefined);
+  assert.equal(baseOf(record.layout),null);
 });
 
 test('a base is drawn faint with the building it belongs to, and is rebuilt only when something about it changed', async () => {
@@ -909,7 +1070,7 @@ test('vertiport detail ranges change in place while nearby geometry and contact 
   const deck = byId(entities, 'vertiport:vp-1:deck');
   const contact = layer.deckTop(record.id);
   const paint = deck.polygon.material.image;
-  assert.equal(byId(entities, 'vertiport:vp-1:charger:C1').model.distanceDisplayCondition.far, 3000);
+  assert.equal(byId(entities, 'vertiport:vp-1:charger:C1').box.distanceDisplayCondition.far, 3000);
   assert.equal(byId(entities, 'vertiport:vp-1:platform').polygon.distanceDisplayCondition.far, 32000);
   assert.equal(layer.setPerformanceOptions({detailDistance: 4000}), true);
   assert.deepEqual(entities.values, original, 'no entity replacement or texture upload');
@@ -924,7 +1085,8 @@ test('vertiport detail ranges change in place while nearby geometry and contact 
   assert.equal(layer.setPerformanceOptions({detailDistance: NaN}), false);
   layer.setPerformanceOptions({detailDistance: 100});
   assert.equal(deck.polygon.distanceDisplayCondition.far, 1000);
-  assert.equal(byId(entities, 'vertiport:vp-1:charger:C1').model.distanceDisplayCondition.far, 1000);
+  assert.equal(byId(entities, 'vertiport:vp-1:charger:C1').box.distanceDisplayCondition.far, 1000);
+  assert.equal(layer.facilityDetail.far,1000);
   layer.setPerformanceOptions({detailDistance: 100000});
   assert.equal(deck.polygon.distanceDisplayCondition.far, 8000);
   assert.equal(byId(entities, 'vertiport:vp-1:marker').label.distanceDisplayCondition.near, 8000);
@@ -1028,6 +1190,12 @@ test('a following preview is built once and afterwards only its transform change
   const positions = slab.geometryInstances.geometry.attributes.position.values;
   assert.ok(positions.length > 0, 'the shell is a mesh built in local metres');
   assert.ok(slab.appearance.material.image.ctx, 'its sides carry the painted facade');
+  const atlas = slab.appearance.material.image;
+  const draws = atlas.ctx.ops.filter(op => op.op === 'drawImage');
+  const elevations = layer.facade(layout, shellOf(layout)).elevations;
+  assert.deepEqual(draws.map(op => op.args[0]), elevations.map(span => span.canvas),
+    'the preview uses the placed elevations in their perimeter order');
+  assert.equal(draws.reduce((width, op) => width+op.args[3], 0), atlas.width, 'the preview atlas has no gaps');
   assert.ok(deck.appearance.material.image.ctx, 'the deck carries the painted canvas');
   const capHeight = deck.geometryInstances.geometry.attributes.position.values[2];
   assert.ok(capHeight > 0 && capHeight < 0.1, 'the deck lies just on top of the shell');
@@ -1231,7 +1399,7 @@ class FakeElement {
   reset() {for (const n of this.walk()) if (n.tagName === 'INPUT') n.value = n.attributes.value ?? ''; else if (n.tagName === 'SELECT') n.value = (n.children.find(o => 'selected' in o.attributes) ?? n.children[0])?.attributes.value ?? '';}
   click() {this.onclick?.({preventDefault() {}});}
 }
-const fakeDocument = {createElement: tag => new FakeElement(tag)};
+const fakeDocument = {createElement: tag => new FakeElement(tag), createElementNS: (_, tag) => new FakeElement(tag)};
 const options = {
   patterns: [{id: 'row', label: '가로 일렬', description: '', fato_sides: true}, {id: 'column', label: '세로 일렬', description: '', fato_sides: true},
     {id: 'double', label: '양옆 이중', description: '', fato_sides: true}, {id: 'flank', label: 'FATO 중앙', description: '', fato_sides: false},
@@ -1262,6 +1430,9 @@ function panelHarness({records = [], pickLocation = async () => null, previewLay
     pickLocation, drawThumbnail,
     placeMenu, commitPick: pose => commits.push(pose), resumePick: () => resumes.push(true),
     setTimer: fn => {timers.set(++timerId, fn); return timerId;}, clearTimer: id => {timers.delete(id);}});
+  // These tests exercise the editor after the new purpose screen selected
+  // 운항망 편집. The production entry itself is covered separately.
+  panel.tab = 'vertiports'; panel.flow = 'network';
   // The page wires the menu to the panel the same way; a test that opens the
   // tools has to do it too or the controls report to nobody.
   if (placeMenu) Object.assign(placeMenu, {onChange: (name, value) => panel.toolChanged(name, value),
@@ -1296,7 +1467,7 @@ test('a list row summarises pattern, design size, capacity, roles, network and p
   assert.match(text, /가로 일렬/);
   assert.match(text, /D 12 m/);
   assert.match(text, /게이트 2/);
-  assert.match(text, /FATO 2 \(이륙 1 · 착륙 1\)/);
+  assert.match(text, /FATO 2 \(이륙 1, 착륙 1\)/);
   assert.match(text, /지상 경로 1/);
   assert.match(text, /37\.5000, 127\.0000/);
   assert.equal(roleLabel('both'), '이착륙');
@@ -1362,7 +1533,9 @@ test('picking on the map fills the position, previews, and can be cancelled', as
   const button = body.querySelector('#vertiport-pick');
   button.click();
   assert.equal(panel.picking, true);
-  assert.match(button.textContent, /클릭/);
+  // While picking, the pressed button names the way out; where to click is the map's own cue (DESIGN.md 글).
+  assert.equal(button.textContent, '선택 취소');
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
   resolvePick({latitude: 37.123456789, longitude: 126.98765432});
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(panel.picking, false);
@@ -1726,18 +1899,18 @@ test('the placement tools offer height, layout and heading where the operator ri
   const card = menu.open({screen: {x: 400, y: 300}, options,
     values: {platform_height_m: '6', heading_deg: '350', pattern: 'double', gates: '4', fato_count: '2'}, limits: options.limits});
   assert.equal(mount.children.length, 1, 'the card is mounted on the page, not in the work panel');
-  assert.deepEqual(card.querySelectorAll('.place-tool-head').map(head => head.children[0].textContent), ['높이 조정', '각도 조정', '레이아웃 조정']);
+  assert.deepEqual(card.querySelectorAll('.place-tool-head').map(head => head.children[0].textContent), ['배치 방향', '레이아웃 조정']);
   assert.equal(card.style.left, '410px');
-  assert.equal(card.style.top, '310px');
+  assert.equal(card.style.top, '170px');
 
-  const height = card.querySelector('[name=platform_height_m]');
+  const height = card.querySelector('[name=platform_height_m_slider]');
   assert.equal(height.getAttribute('type'), 'range', 'the height is dragged, not typed');
-  assert.equal(height.getAttribute('step'), '5', 'a deck goes up by storeys, not by hand-widths');
+  assert.equal(height.getAttribute('step'), '0.1', 'the quick editor supports the same precision as the full editor');
   assert.equal(height.value, '6');
   height.value = '12'; height.oninput();
   assert.deepEqual(changes.at(-1), ['platform_height_m', 12]);
-  assert.match(card.querySelector('.place-value').textContent, /12\.0 m/);
-  assert.match(card.querySelector('.place-value').textContent, /외벽 \d층/, 'the readout says what a deck this tall becomes');
+  assert.equal(card.querySelector('[name=platform_height_m]').value, '12');
+  assert.match(card.querySelector('.vp-height-diagram').getAttribute('aria-label'), /데크 12 m/, 'the diagram shows the changed height');
 
   const heading = card.querySelector('[name=heading_deg]');
   assert.equal(heading.value, '350');
@@ -1774,8 +1947,8 @@ test('the placement tools offer height, layout and heading where the operator ri
 test('the tools stay on screen when the right click lands near an edge', () => {
   const {menu} = menuHarness();
   const card = menu.open({screen: {x: 1190, y: 790}, options, values: {}, limits: options.limits});
-  assert.equal(card.style.left, '958px');
-  assert.equal(card.style.top, '450px');
+  assert.equal(card.style.left, '890px');
+  assert.equal(card.style.top, '170px');
 });
 
 test('the tools write into the form, turn the preview at once and can finish the placement', async () => {
@@ -1800,7 +1973,7 @@ test('the tools write into the form, turn the preview at once and can finish the
   assert.equal(body.querySelector('[name=heading_deg]').value, '90', 'the tool writes into the form');
   assert.equal(follows.at(-1).layout.frame.heading_deg, 90, 'and the map turns before the server answers');
   assert.equal(follows.at(-1).pose.latitude, 37.2, 'at the parked pose');
-  const height = card.querySelector('[name=platform_height_m]');
+  const height = card.querySelector('[name=platform_height_m_slider]');
   height.value = '9'; height.oninput();
   const count = card.querySelector('[name=fato_count]');
   count.value = '3'; count.oninput();
@@ -1861,4 +2034,249 @@ test('show() says how many decks it actually placed or removed, so an unchanged 
   const globe = readFileSync(new URL('../../../../digital_twin/visualization/web/globe.js', import.meta.url), 'utf8');
   assert.match(globe, /const changed=this\.vertiportLayer\.showChanged!==0;[\s\S]{0,400}changed\?this\.routeLayer\.refresh\(\):undefined/,
     'the map only resamples and redraws the whole route network when a deck changed');
+});
+
+// 2026-11-23, found on the map: a terrain tile that failed to arrive answered
+// "no height", that was read as a height of zero, and the Jamsil and Sangam
+// vertiports stood forty metres under the ground with their masts poking out.
+test('ground that could not be measured is not the ellipsoid: the deck stands on what the map shows, and is measured again', async () => {
+  const {GROUND_RETRY_MAX_S, GROUND_RETRY_S} = await import('../../../../digital_twin/visualization/web/vertiport_layer.js');
+  const entities = new Entities();
+  let answer = points => points.map(() => null), asked = 0;
+  const remeasured = [], placed = [];
+  const layer = new VertiportLayer(C, viewerWith(entities), layerOptions({
+    groundHeights: async points => {asked++; return answer(points);}, heightAt: () => 38,
+    onPlaced: (id, info) => placed.push(info.top), onRemeasured: id => remeasured.push(id)}));
+  const top = () => byId(entities, 'vertiport:vp-1:platform').polygon.extrudedHeight;
+  await layer.show([record]);
+  assert.equal(top(), 39, 'on the ground the map is showing there, not forty metres under it');
+  assert.equal(layer.grounds.get('vp-1').uncertain, true);
+  assert.equal(layer.groundCache.size, 0, 'a stand-in is never remembered as a measurement');
+  assert.equal(layer.remeasure.get('vp-1').attempts, 1);
+  // The first beat after a failure only sets the time; nothing is asked before it.
+  assert.equal(layer.remeasureGrounds(100), 1);
+  layer.remeasureGrounds(100 + GROUND_RETRY_S - 0.1);
+  assert.equal(asked, 1);
+  // Still failing: asked again, and the wait doubles. The same guess rebuilds nothing.
+  const standing = byId(entities, 'vertiport:vp-1:platform');
+  layer.remeasureGrounds(100 + GROUND_RETRY_S);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(asked, 2);
+  assert.equal(layer.remeasure.get('vp-1').attempts, 2);
+  assert.equal(byId(entities, 'vertiport:vp-1:platform'), standing, 'a guess that has not changed is not built again');
+  assert.deepEqual(remeasured, [], 'nobody is told about a deck that is still a guess');
+  layer.remeasureGrounds(200);
+  layer.remeasureGrounds(200 + GROUND_RETRY_S * 2 - 0.1);
+  assert.equal(asked, 2, 'twice as long the second time');
+  // The tile arrives.
+  answer = points => points.map(() => 41);
+  layer.remeasureGrounds(200 + GROUND_RETRY_S * 2);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(asked, 3);
+  assert.equal(top(), 42, 'measured: the deck moves to its real ground');
+  assert.equal(layer.grounds.get('vp-1').uncertain, undefined);
+  assert.equal(layer.groundCache.size, 1);
+  assert.equal(layer.remeasure.size, 0, 'and is not asked about again');
+  assert.deepEqual(remeasured, ['vp-1'], 'what stands on the deck hears it has moved');
+  assert.deepEqual(placed, [39, 42]);
+  layer.remeasureGrounds(1000);
+  assert.equal(asked, 3);
+  // Most of the samples missing is a failed tile; a few missing is not.
+  const partly = new VertiportLayer(C, viewerWith(new Entities()), layerOptions({
+    groundHeights: async points => points.map((_, index) => (index % 4 ? 50 : null)), heightAt: () => 10}));
+  await partly.show([record]);
+  assert.equal(byId(partly.entities, 'vertiport:vp-1:platform').polygon.extrudedHeight, 51, 'the measured ground, not the stand-in');
+  assert.equal(partly.grounds.get('vp-1').uncertain, undefined);
+  assert.equal(partly.remeasure.size, 0);
+  // Nothing measured and nothing on the map yet: the ellipsoid for now, and it is still asked again.
+  const blind = new VertiportLayer(C, viewerWith(new Entities()), layerOptions({groundHeights: async points => points.map(() => null)}));
+  await blind.show([record]);
+  assert.equal(byId(blind.entities, 'vertiport:vp-1:platform').polygon.extrudedHeight, 1);
+  assert.equal(blind.remeasure.get('vp-1').attempts, 1);
+  // It goes on asking for as long as it stands on a guess, never sooner than the cap allows.
+  let clock = 0;
+  for (let turn = 0; turn < 12; turn++) {
+    blind.remeasureGrounds(clock);
+    clock += GROUND_RETRY_MAX_S;
+    blind.remeasureGrounds(clock);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  assert.equal(blind.remeasure.get('vp-1').attempts, 13);
+  const due = () => {blind.remeasureGrounds(clock); return blind.remeasure.get('vp-1').due - clock;};
+  assert.equal(due(), GROUND_RETRY_MAX_S, 'half a minute apart at most');
+  // What the map shows is only believed near the camera: far away it holds coarse terrain,
+  // and a guess from that is worse than none.
+  const {STAND_IN_REACH_M} = await import('../../../../digital_twin/visualization/web/vertiport_layer.js');
+  const farViewer = viewerWith(new Entities());
+  farViewer.scene.camera = {positionWC: {x: 127000 + STAND_IN_REACH_M + 500, y: 37500, z: 0}};
+  const far = new VertiportLayer(C, farViewer, layerOptions({groundHeights: async points => points.map(() => null), heightAt: () => -880}));
+  await far.show([record]);
+  assert.equal(byId(far.entities, 'vertiport:vp-1:platform').polygon.extrudedHeight, 1, 'no guess from coarse terrain');
+  farViewer.scene.camera.positionWC = {x: 127000 + 300, y: 37500, z: 0};
+  far.heightAt = () => 38;
+  far.remeasureGrounds(0); far.remeasureGrounds(GROUND_RETRY_S);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(byId(far.entities, 'vertiport:vp-1:platform').polygon.extrudedHeight, 39, 'and a better one once the camera has come');
+  // A measurement that failed does not unseat one that succeeded at the same place.
+  let fails = false;
+  const kept = new VertiportLayer(C, viewerWith(new Entities()), layerOptions({
+    groundHeights: async points => points.map(() => (fails ? null : 52)), heightAt: () => 3}));
+  await kept.show([record]);
+  const before = byId(kept.entities, 'vertiport:vp-1:platform');
+  fails = true;
+  await kept.refresh();
+  assert.equal(byId(kept.entities, 'vertiport:vp-1:platform'), before, 'the deck stays where it was measured to be');
+  assert.equal(kept.deckTop('vp-1'), 53);
+  assert.equal(kept.grounds.get('vp-1').uncertain, undefined);
+  assert.equal(kept.remeasure.get('vp-1').attempts, 1, 'and is still measured again, because the terrain it stands on was asked to change');
+  // A vertiport that is taken away is not measured again.
+  layer.remeasure.set('vp-1', {attempts: 1, due: null, running: false});
+  layer.remove('vp-1');
+  assert.equal(layer.remeasure.size, 0);
+  // The map asks for unmeasured samples as null, and refreshes the routes when a deck is measured at last.
+  const globe = readFileSync(new URL('../../../../digital_twin/visualization/web/globe.js', import.meta.url), 'utf8');
+  assert.match(globe, /new VertiportLayer\(C,v,\{groundHeights:points=>this\.groundHeights\(points,\{failed:null\}\)/);
+  assert.match(globe, /onRemeasured:\(\)=>\{void this\.routeLayer\?\.refresh\(\);/);
+  assert.match(globe, /new RouteLayer\(C,v,\{groundHeights:points=>this\.groundHeights\(points,\{failed:null\}\),\s+heightAt:/);
+  assert.match(globe, /return slots\.map\(\(\{batch,index\}\)=>\{\s*const height=batch\.samples\[index\]\?\.height;\s*return Number\.isFinite\(height\)\?height:failed;/);
+});
+
+test('distant deck drawings are staged before approach without changing heights, lights, names or onPlaced', async()=>{
+  const entities=new Entities(),v=viewerWith(entities),fns=new Set();
+  const camera=v.scene.camera={positionWC:{x:151000,y:37500,z:10}};
+  v.scene.preUpdate={addEventListener:f=>{fns.add(f);return ()=>fns.delete(f)}};
+  const tick=()=>{for(const f of fns)f(v.scene)};
+  let placements=0,paints=0;
+  const a=new VertiportLayer(C,v,layerOptions({groundHeights:async p=>p.map(()=>24),onPlaced:()=>++placements}));
+  const paint=a.painting.bind(a);
+  a.painting=r=>{paints++;return paint(r)};
+  await a.show([record]);
+  const part=s=>byId(entities,'vertiport:vp-1:'+s);
+  const top=a.deckTop(record.id),base=part('platform'),name=part('marker'),lights=a.lights.byId.get(record.id);
+  assert.ok(base&&name&&lights);assert.equal(top,25);assert.equal(placements,1);
+  assert.equal(paints,0);assert.equal(part('deck'),undefined);assert.equal(part('charger:C1'),undefined);
+  camera.positionWC.x=135350;tick();
+  assert.ok(part('deck')&&part('charger:C1'),'a 350 m margin before a visible deck');
+  assert.equal(paints,1);assert.equal(a.deckTop(record.id),top);
+  assert.equal(part('platform'),base);assert.equal(part('marker'),name);assert.equal(a.lights.byId.get(record.id),lights);
+  const n=entities.values.length;camera.positionWC.x=136200;tick();camera.positionWC.x=129000;tick();
+  assert.equal(entities.values.length,n);assert.equal(paints,1,'no rebuild across the LOD threshold');
+  camera.positionWC.x=153000;tick();assert.equal(part('deck'),undefined);assert.equal(part('platform'),base);
+  a.setPerformanceOptions({detailDistance:3000});
+  camera.positionWC.x=130100;tick();
+  assert.equal(entities.values.length,n);assert.equal(part('deck').polygon.distanceDisplayCondition.far,3000);
+  assert.equal(placements,1);assert.equal(a.lights.byId.get(record.id),lights);
+  a.remove(record.id);tick();assert.equal(entities.values.length,0);a.destroy();assert.equal(fns.size,0);
+});
+
+test('the full-city view keeps the port marker, height and lights without the off-screen wall textures',async()=>{
+  const entities=new Entities(),v=viewerWith(entities),fns=new Set();
+  const camera=v.scene.camera={positionWC:{x:127000,y:37500,z:120000}};
+  v.scene.preUpdate={addEventListener:f=>{fns.add(f);return ()=>fns.delete(f)}};
+  const tick=()=>{for(const f of fns)f(v.scene)};
+  let placements=0,walls=0;
+  const a=new VertiportLayer(C,v,layerOptions({groundHeights:async p=>p.map(()=>24),onPlaced:()=>++placements}));
+  const facade=a.facade.bind(a);a.facade=(...args)=>{walls++;return facade(...args)};
+  await a.show([record]);
+  const part=k=>byId(entities,'vertiport:vp-1:'+k);
+  const name=part('marker'),lamps=a.lights.byId.get(record.id);
+  assert.ok(name&&lamps);assert.equal(walls,0);assert.equal(part('platform'),undefined);
+  assert.equal(a.deckTop(record.id),25);
+  camera.positionWC.z=33000;tick();
+  const platform=part('platform');
+  assert.ok(platform);assert.equal(walls,1);assert.equal(part('deck'),undefined);
+  camera.positionWC.z=34900;tick();camera.positionWC.z=31800;tick();
+  assert.equal(part('platform'),platform,'small turns near the far limit cost no extra build');
+  camera.positionWC.z=800;tick();
+  assert.ok(part('deck'));assert.equal(part('platform'),platform);
+  camera.positionWC.z=75000;tick();
+  assert.equal(part('platform'),undefined);assert.equal(part('deck'),undefined);
+  assert.equal(part('marker'),name);assert.equal(a.lights.byId.get(record.id),lamps);
+  camera.positionWC.z=600;tick();
+  assert.ok(part('deck')&&part('platform'));assert.equal(walls,2);assert.equal(placements,1);
+  a.clear();tick();assert.equal(entities.values.length,0);
+  a.destroy();assert.equal(fns.size,0);
+});
+
+test('a city-wide camera jump builds the closest deck and structure first, at most one site per frame',async()=>{
+  const entities=new Entities(),v=viewerWith(entities),listeners=new Set();
+  const camera=v.scene.camera={positionWC:{x:127000,y:37500,z:120000}};
+  v.scene.preUpdate={addEventListener:f=>{listeners.add(f);return ()=>listeners.delete(f);}};
+  v.scene.frameState={frameNumber:0};
+  const tick=()=>{v.scene.frameState.frameNumber++;for(const fn of listeners)fn(v.scene);};
+  const sites=[6,4,2,1,0].map(dx=>({...record,id:'port-'+dx,layout:{...layout,frame:{...layout.frame,longitude:127+dx}}}));
+  const layer=new VertiportLayer(C,v,layerOptions({groundHeights:async pts=>pts.map(()=>24)}));
+  await layer.show(sites);
+  const shown=suffix=>sites.filter(r=>byId(entities,'vertiport:'+r.id+':'+suffix)).map(r=>r.id);
+  assert.deepEqual(shown('deck'),[]);
+  camera.positionWC.z=600;
+  tick();
+  assert.deepEqual(shown('deck'),['port-0']);
+  assert.deepEqual(shown('platform'),['port-0']);
+  for(const fn of listeners)fn(v.scene);
+  assert.equal(shown('deck').length,1,'a second pass of the same frame cannot drain the queue');
+  assert.ok(sites.every(r=>layer.deckTop(r.id)===25));
+  camera.positionWC.x=133000;
+  tick();
+  assert.deepEqual(shown('deck'),['port-6','port-0'],'the very next frame follows the new camera');
+  layer.remove('port-4');
+  for(let i=0;i<4;i++)tick();
+  assert.equal(shown('deck').length,4);
+  assert.equal(shown('platform').length,4);
+  assert.equal(shown('deck').includes('port-4'),false);
+  layer.destroy();assert.equal(listeners.size,0);
+});
+
+test('landing panels cover taxi paint only inside the touchdown circle and leave its legend on top',()=>{
+ const cfg={...layout,edges:[{id:'lane',from:'F1',to:'F2',width_m:8.4,points_m:[[-18,15],[18,15]]}]};
+ const {canvas,pixelsPerMetre:ppm}=paintApron(cfg,'기준',createCanvas);
+ const ops=canvas.ctx.ops;
+ const route=ops.findLastIndex(o=>o.op==='stroke'&&o.stroke===PAINT.centreline);
+ let last=route;
+ for(const [index,f]of cfg.fatos.entries()){
+  const colour=PAINT.touchdown[f.role];
+  const start=ops.findIndex(o=>o.op==='fill'&&o.fill===colour);
+  assert.match(colour,/^#[a-f0-9]{6}$/i);
+  assert.ok(start>last);
+  assert.equal(ops[start-1].op,'arc');
+  const [x,y,r]=ops[start-1].args;
+  assert.deepEqual([x,y,r],[(40+f.center_m[0])*ppm,(30-f.center_m[1])*ppm,f.tlof_radius_m*ppm]);
+  last=ops.findIndex((o,i)=>i>start&&o.op==='fillText'&&o.args[0]==='F');
+  assert.ok(last>start,'landing letter remains readable');
+  assert.ok(ops.slice(start,last).some(o=>o.op==='stroke'&&o.stroke===PAINT.seal));
+  assert.ok(ops.slice(start,last).filter(o=>o.op==='stroke'&&o.stroke===PAINT.rubber).length>=8);
+ }
+});
+
+test('only role paint clears the lane entering a touchdown circle, even on a diagonal',()=>{
+ const clearance=(start,end)=>{
+  const cfg={...layout,edges:[{id:'lane',kind:'taxi',from:'J1',to:'F1',width_m:8.4,points_m:[start,end]}]};
+  const {canvas,pixelsPerMetre:ppm}=paintApron(cfg,'기준',createCanvas);
+  const label=name=>canvas.ctx.ops.find(o=>o.op==='fillText'&&o.args[0]===name).transform;
+  assert.equal(label('F')[0],22*ppm);
+  const [x,y]=label('F1 이륙');
+  assert.ok(Math.hypot(Math.abs(x/ppm-22)+1.55,y/ppm-15+.5)<9);
+  return [x/ppm-22,y/ppm-15];
+ };
+ assert.deepEqual(clearance([-23,15],[-18,15]).map(n=>+n.toFixed(2)),[0,6.18]);
+ assert.ok(Math.abs(clearance([-18,-3],[-18,15])[0])>1.85);
+ assert.ok(clearance([-16,0],[-18,15])[0]<-1);
+});
+
+test('a displayed terminal keeps its construction inputs and no duplicate arrays',async()=>{
+  const entities = new Entities();
+  const viewer = viewerWith(entities);
+  const layer = new VertiportLayer(C, viewer, layerOptions({groundHeights: async points => points.map(() => 40)}));
+  const tall = {...record, layout: {...layout, platform: {...layout.platform, height_m: 30}}};
+  await layer.show([tall]);
+  const live=layer.bases.byId.get('vp-1');
+  assert.equal(typeof live.mesh,'function');
+  assert.equal(live.mesh.groups,undefined);
+  const preview=baseOf(tall.layout),groups=preview.groups.filter(g=>!g.tier);
+  assert.equal(live.primitive.geometryInstances.length,groups.length);
+  for(const [i,g] of groups.entries()){
+    const shape=live.primitive.geometryInstances[i].geometry;
+    assert.deepEqual([...shape.attributes.position.values],g.positions);
+    assert.deepEqual([...shape.indices],g.indices);
+  }
 });

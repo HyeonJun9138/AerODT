@@ -1,7 +1,59 @@
+// A parsed GLB may still be detached or compiling the rotor/tilt materials.
+export function aircraftReady(item){
+  return Boolean(item.model&&item.model.ready!==false&&!item.loading&&item.modelTexturesReady!==false&&
+    !item.modelPartsPending&&item.modelAttached!==false&&!item.upgrade);
+}
+
+// Only the models requested at this camera's LOD can delay the view.
+// Hidden, distant, disabled and failed assets retain their normal fallbacks.
+export function pendingView(globe,{includeFleet=false,scenarioEntry=false,expectAircraft=false}={}){
+  const entities=globe.entityScene,ports=globe.vertiportLayer;
+  // Publishing and opening the clock can both finish before the first fleet
+  // snapshot. A quiet map at the previous camera position is not yet ready.
+  if(scenarioEntry){
+    const destination=globe.destinationPreparation?.active;
+    if(destination?.arrivedAt===null)return 'arriving';
+    if(expectAircraft && entities?.layers?.uam?.visible){
+      let received=false;
+      for(const item of entities.items.values()){
+        if(item.entity.source==='scenario'){received=true;break;}
+      }
+      if(!received)return 'awaiting';
+    }
+    // The destination also prepares nearby parked models outside the current
+    // frustum. Its own readView does not opt into this outer entry check.
+    if(destination)return 'preparing';
+  }
+  if(includeFleet&&entities?.layers?.uam?.visible&&entities.layers.uam.showModels!==false){
+    for(const entry of entities.warmed?.values()??[])if(entry.pending)return 'preparing';
+  }
+  if(entities?.stats?.models||entities?.pendingModels){
+    for(const item of entities.frameItems){
+      if(item.lod==='model'&&!item.failed&&entities.assets.has(item.assetId)&&
+         entities.layers[item.entity.kind]?.visible&&entities.layers[item.entity.kind].showModels!==false&&!aircraftReady(item))return 'preparing';
+    }
+  }
+  if(ports?.visible!==false&&(ports?.placements?.size||ports?.facilityDetail?.pendingVisible||ports?.pilotDetail?.pendingVisible))return 'facilities';
+  const routes=globe.routeLayer;
+  if(includeFleet&&routes&&routes.visible!==false){
+    if(routes.pendingPlacement&&!routes.owned.length)return 'routes';
+    if(routes.primitive?.ready===false&&!routes.previousPrimitive)return 'routes';
+    if(routes.openingLabels)return 'routes';
+  }
+  for(const layer of [globe.vworld3d,globe.buildings]){
+    if(!layer?.enabled||!layer.near||layer.unavailable||layer.disposed||layer.lastStatus==='error')continue;
+    if(layer.pending||layer.tileset?.show&&layer.tileset.tilesLoaded===false)return 'buildings';
+  }
+  if(globe.skyline?.pending||globe.skyline?.data||globe.skyline?.mesh?.ready===false)return 'buildings';
+  return null;
+}
+
+const messages={arriving:'출발지로 이동 중',awaiting:'기체 배치 수신 중',preparing:'기체 모델 준비 중',facilities:'버티포트 시설 준비 중',buildings:'주변 건물 준비 중',routes:'항로 준비 중'};
 // Initial camera only, using public Cesium events. No tile prefetch or physics.
 // Provider attachment is not tile readiness. tilesLoaded can also be true after
 // failed requests, so provider errors must be checked independently.
 export function waitForInitialView({scene,read,onStatus=()=>{},signal,
+  isCurrent=()=>true,follow=false,
   timeoutMs=30000,stableMs=500,now=()=>performance.now(),
   isVisible=()=>typeof document==='undefined' || !document.hidden,
   onVisibilityChange=fn=>{
@@ -18,22 +70,24 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
       removeFrame?.();removeError?.();removeCamera?.();removeVisibility?.();clearTimer(timer);signal?.removeEventListener('abort',cancel);
       error?reject(error instanceof Error?error:new Error(error)):resolve();
     };
-    const cancel=()=>finish('초기 지도 준비가 취소되었습니다.');
+    const cancel=()=>finish('초기 지도 준비 취소');
     if(signal?.aborted){cancel();return;}
     signal?.addEventListener('abort',cancel,{once:true});
-    removeError=scene.renderError.addEventListener(()=>finish('지구 렌더링에 실패했습니다. WebGL 상태를 확인하고 다시 시도해 주세요.'));
+    removeError=scene.renderError.addEventListener(()=>finish('지구 렌더링 실패, WebGL 상태 확인 후 다시 시도'));
     const reset=()=>{start=null;frames=0;};
-    removeCamera=scene.camera?.changed?.addEventListener(reset);
+    if(!follow)removeCamera=scene.camera?.changed?.addEventListener(reset);
     removeFrame=scene.postRender.addEventListener(()=>{
       if(settled || !isVisible())return;
       try{
+        if(!isCurrent()){finish(new DOMException('Scene replaced','AbortError'));return;}
         const state=read();
-        if(state.imagery==='error'){finish('지도 영상 수신에 실패했습니다. 네트워크를 확인하고 다시 시도해 주세요.');return;}
+        if(state.imagery==='error'){finish('지도 영상 수신 실패, 네트워크 확인 후 다시 시도');return;}
         if(state.terrain==='error' || state.terrain==='unavailable'){
-          finish(state.terrain==='unavailable'?'지형 인증 설정이 필요합니다. 설정 후 다시 시도해 주세요.':'지형 데이터 수신에 실패했습니다. 연결을 확인하고 다시 시도해 주세요.');return;
+          finish(state.terrain==='unavailable'?'지형 인증 설정 필요, 설정 후 다시 시도':'지형 데이터 수신 실패, 연결 확인 후 다시 시도');return;
         }
-        const ready=state.imagery==='ready' && state.terrain==='ready' && state.tilesLoaded;
-        const message=state.imagery!=='ready'?'지도 영상 수신 중':state.terrain!=='ready'?'지형 데이터 준비 중':!state.tilesLoaded?'현재 시야의 지도·지형 타일 수신 중':'지도 화면 안정화 확인 중';
+        const ready=state.imagery==='ready' && state.terrain==='ready' && state.tilesLoaded && !state.pending;
+        const message=state.imagery!=='ready'?'지도 영상 수신 중':state.terrain!=='ready'?'지형 데이터 준비 중':
+          messages[state.pending]??(!state.tilesLoaded?'현재 시야의 지도와 지형 타일 수신 중':'지도 화면 안정화 확인 중');
         if(message!==lastMessage){lastMessage=message;onStatus(message,state);}
         if(settled)return;
         if(!ready)reset();
@@ -48,7 +102,8 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
     });
     const schedule=()=>{
       deadlineStarted=now();
-      timer=setTimer(()=>finish('초기 지도 준비 시간이 초과되었습니다. 지도 또는 지형 수신 상태를 확인하고 다시 시도해 주세요.'),Math.max(0,remaining));
+      timer=setTimer(()=>finish(Object.assign(new Error('초기 지도 준비 시간 초과, 지도 또는 지형 수신 상태 확인 후 다시 시도'),
+        {name:'TimeoutError'})),Math.max(0,remaining));
     };
     removeVisibility=onVisibilityChange(()=>{
       if(settled)return;

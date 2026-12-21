@@ -9,7 +9,7 @@ export function operationClock(value){
 // without remembering the sequence -- which was the complaint: every step told
 // you what to press *now* and nothing told you what this was one of.
 export const PSU_STEPS=[['departure','출발'],['takeoff','이륙'],['report_airborne','상승'],
- ['arrival','순번'],['approach','접근'],['landing','착륙'],['report_landed','접지'],['report_gate','GATE']];
+ ['arrival','순번'],['approach','접근'],['landing','착륙'],['report_landed','접지'],['report_gate','주기장']];
 
 // A retained bay reservation is not a new hold after explicit approach clearance.
 export function manualArrivalHolding(psu){
@@ -39,10 +39,10 @@ export function pilotGuidance(psu,{distanceM=null}={}){
  // The landing slot has a row of its own, so it is not repeated here: this
  // line is for the one thing that row cannot say, which is when to start down.
  const approach=p?.version>=2
-  ?(next.kind==='approach'?(next.enabled?'접근 허가 요청 가능 · 아직 접근 허가 아님':'접근 대기 · 현재 지시 유지')
-    :next.kind==='landing'?'접근과 착륙 허가는 별도입니다':'')
-  :eat==null?'':[`접근 검토 예상 ${operationClock(eat)} · 허가 아님`,countdown==null?'':gap(countdown),
-   Number.isFinite(arrival.sequence)?`순번 ${arrival.sequence}`:''].filter(Boolean).join(' · ');
+  ?(next.kind==='approach'?(next.enabled?'접근 허가 요청 가능, 아직 접근 허가 아님':'접근 대기, 현재 지시 유지')
+    :next.kind==='landing'?'접근 허가와 착륙 허가는 별도':'')
+  :eat==null?'':[`접근 검토 예상 ${operationClock(eat)} (허가 아님)`,countdown==null?'':gap(countdown),
+   Number.isFinite(arrival.sequence)?`접수 ${arrival.sequence}번`:''].filter(Boolean).join(', ');
  const blocked=stale||waiting||Boolean(psu?.pending);
  // Where this flight has got to. `next.kind` is the request the service is
  // waiting for, so everything before it is done and everything after is still
@@ -57,17 +57,17 @@ export function pilotGuidance(psu,{distanceM=null}={}){
  const requestReady=next.kind==='arrival'&&Boolean(next.enabled)&&!blocked&&!stopped;
  const prompt=!requestReady?'':Number.isFinite(distanceM)
   ?(distanceM<=BOOK_LATE_M
-    ?`도착 ${(distanceM/1000).toFixed(1)} km · 접근 순번 요청이 늦습니다 · 지금 요청하세요`
-    :`도착 ${(distanceM/1000).toFixed(1)} km · 접근 순번을 지금 요청하세요`)
-  :'접근 순번 요청 기준 도달 · 지금 요청하세요';
+    ?`도착 ${(distanceM/1000).toFixed(1)} km, 접근 순번 요청 지연, 지금 요청`
+    :`도착 ${(distanceM/1000).toFixed(1)} km, 접근 순번 지금 요청`)
+  :'접근 순번 요청 기준 도달, 지금 요청';
  return {stage:stale?'PSU 연결 확인':p?.stage??'PSU 갱신 필요',tone:blocked?'hold':p.tone,
-  text:stale?'새 지시 수신 전 허가를 재확인하세요':p?.text??'서버 재시작 후 단계별 운항 지시를 받습니다',
+  text:stale?'새 지시 수신 전 허가 재확인':p?.text??'서버 재시작 후 단계별 운항 지시 수신',
   // The instruction carries why *this* aircraft is waiting -- which deck and
   // which pad it is queued behind -- while the procedure's own reason is the
   // generic sentence for the stage. Given both, the specific one is the
   // answer to the question the pilot is actually asking.
-  reason:psu?.error??(stale?'PSU 수신 지연 · 마지막 지시는 재확인이 필요합니다':stopped?'시뮬레이션 정지 · 상단 SIM 또는 조작의 시뮬레이션 재생을 누르세요':(p?.version>=2?p.reason||'':psu?.instruction?.reason||p?.reason||'')),
-  now:`${operationClock(t.now_s)}${stopped?' · 정지':' KST'}`,
+  reason:psu?.error??(stale?'PSU 수신 지연, 마지막 지시 재확인 필요':stopped?'시뮬레이션 정지, 상단 SIM 또는 조작 창의 시뮬레이션 재생 필요':(p?.version>=2?p.reason||'':psu?.instruction?.reason||p?.reason||'')),
+  now:`${operationClock(t.now_s)}${stopped?' (정지)':' KST'}`,
  // '미정' is true and useless. Neither slot is issued until its clearance is,
  // but the service has a forecast for both long before that and it is already
  // on the wire -- the departure review time it is holding this aircraft to, and
@@ -82,20 +82,20 @@ export function pilotGuidance(psu,{distanceM=null}={}){
     :Number.isFinite(predicted)?{value:`${operationClock(predicted)} 예상`,label:forecastName}
     :{value:'미정',label:name};
    const up=slot(t.takeoff_s,psu?.departed?null:held.ready_s??t.ready_s,
-     '이륙 슬롯 · 허가 별도','출발 가능 · 허가 아님');
-   const down=slot(t.landing_s,held.entry_s,'예상 접지 · 허가/대기시간 아님','도착 진입 · 예약 아님');
+     '이륙 슬롯 (허가 별도)','출발 가능 (허가 아님)');
+   const down=slot(t.landing_s,held.entry_s,'예상 접지 (허가나 대기시간 아님)','도착 진입 (예약 아님)');
    return {takeoff:up.value,takeoffLabel:up.label,landing:down.value,landingLabel:down.label};
   })(),
   off:operationClock(t.off_block_s),
   // Before departure this line counts down to the next departure review; once
   // airborne it was simply blank, which is where the one thing a holding pilot
   // most wants to know now goes.
-  due:psu?.departed?(blocked||stopped?'':approach||''):remaining==null?'출발 허가 미발급':remaining>0?`배정 검토까지 ${Math.floor(remaining/60)}분 ${remaining%60}초 · 출발 허가 아님`: '출발 허가 확인 필요 · 시각만으로 이동 불가',
+  due:psu?.departed?(blocked||stopped?'':approach||''):remaining==null?'출발 허가 미발급':remaining>0?`배정 검토까지 ${Math.floor(remaining/60)}분 ${remaining%60}초 (출발 허가 아님)`: '출발 허가 확인 필요, 시각만으로 이동 불가',
   approach,approachAt:eat,approachIn:countdown,
   approachRevision:arrival?.eat_revision??0,approachMoved:arrival?.eat_moved_s??0,
   steps,prompt,urgent:requestReady&&Number.isFinite(distanceM)&&distanceM<=BOOK_LATE_M,
   next:{...next,enabled:next.enabled&&!blocked&&!stopped},stopped,blocked,
-  route:p?`${p.origin} ${p.departure_gate??'—'} → ${p.departure_fato??'—'} · 도착 ${p.destination} ${p.arrival_fato??'—'} / ${p.arrival_gate??'—'}`:'',
+  route:p?`${p.origin} ${p.departure_gate??'—'} → ${p.departure_fato??'—'}, 도착 ${p.destination} ${p.arrival_fato??'—'} / ${p.arrival_gate??'—'}`:'',
   history:(p?.communications??[]).slice(-6).reverse()};
 }
-export const PSU_PILOT_HELP='1. 운항 시계(KST)와 계획 GATE 출발을 확인합니다. 시계가 정지했으면 상단 SIM 재생바 또는 조작 창의 시뮬레이션 재생을 누릅니다(다른 기체도 함께 진행).\n2. 출발 준비 · 이동 요청은 한 번만 누릅니다. 대기 응답이면 접수 순서를 유지하고 PSU가 자동 재검토합니다. 배정 검토 시각은 출발 허가가 아닙니다. 지상 이동 허가가 표시되면 지정 FATO까지 이동합니다. 출발 요청 취소는 대기 접수를 취소합니다. 이동 허가는 이륙 허가가 아닙니다.\n3. FATO 중심 정차 → FATO 도착 · 이륙 요청 → 이륙 허가를 확인한 뒤 이륙하고 이륙 완료를 보고합니다.\n4. 접근 순번 배정 후 접근 허가 요청을 누르고 접근 허가를 확인한 뒤 도착 경로로 접근합니다. 최종 접근 구간에서는 최종 착륙 허가 요청 후 착륙 허가를 확인해야 하강·접지할 수 있습니다. 예상 접지 시각은 예측값이며 그 시각까지 기다리라는 지시가 아닙니다. 접근 대기/보류라면 표시된 사유를 확인하고 추가 접근·최종 하강을 하지 않습니다.\n5. 접지 후 착륙 완료 보고 → 지정 GATE 중심 정차 → GATE 도착 보고 → TURNAROUND에서 하차·충전합니다.\nHOLD·거절·수신 지연이면 새 허가를 확인합니다. 대기 요청에 좌표가 없으면 지정 대기점이 발급된 것이 아닙니다. 시각 도달만으로 자동 허가되지 않습니다. 보고 버튼은 기체를 움직이지 않으며 현재 위치와 접지 상태를 검사합니다.';
+export const PSU_PILOT_HELP='1. 운항 시계(KST)와 계획 주기장 출발 확인. 시계 정지 시 상단 SIM 재생바 또는 조작 창의 시뮬레이션 재생(다른 기체도 함께 진행)\n2. 출발 준비와 이동 요청은 한 번만. 대기 응답이면 접수 순서 유지, PSU 자동 재검토. 배정 검토 시각은 출발 허가 아님. 지상 이동 허가 표시 후 지정 FATO까지 이동. 출발 요청 취소는 대기 접수 취소. 이동 허가는 이륙 허가 아님\n3. FATO 중심 정차 → FATO 도착 보고와 이륙 요청 → 이륙 허가 확인 후 이륙 → 이륙 완료 보고\n4. 접근 순번 배정 후 접근 허가 요청 → 접근 허가 확인 후 도착 경로 접근. 최종 접근 구간에서는 최종 착륙 허가 요청 후 착륙 허가 확인 시에만 하강과 접지. 예상 접지 시각은 예측값이며 그 시각까지의 대기 지시 아님. 접근 대기/보류 시 표시 사유 확인, 추가 접근과 최종 하강 금지\n5. 접지 후 착륙 완료 보고 → 지정 주기장 중심 정차 → 주기장 도착 보고 → TURNAROUND에서 하차와 충전\nHOLD, 거절, 수신 지연 시 새 허가 확인. 대기 요청에 좌표가 없으면 지정 대기점 미발급. 시각 도달만으로 자동 허가 없음. 보고 버튼은 기체를 움직이지 않으며 현재 위치와 접지 상태만 검사';

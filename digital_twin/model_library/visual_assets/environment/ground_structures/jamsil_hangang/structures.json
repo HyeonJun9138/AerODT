@@ -1,0 +1,32 @@
+{
+ "schema_version": 1,
+ "version": "95e0b2f8436f",
+ "items": [
+  {
+   "kind": "landmark",
+   "name": "잠실 한강공원 남측 건물",
+   "height_m": 6.6,
+   "ground_h": 39.49,
+   "north_m": -177.52,
+   "east_m": -39.75
+  },
+  {
+   "kind": "landmark",
+   "name": "잠실 한강공원 남측 건물",
+   "height_m": 6.6,
+   "ground_h": 39.9,
+   "north_m": -159.72,
+   "east_m": 9.07
+  },
+  {
+   "kind": "landmark",
+   "name": "잠실 한강공원 남측 건물",
+   "height_m": 6.6,
+   "ground_h": 40.18,
+   "north_m": -144.4,
+   "east_m": 46.2
+  }
+ ],
+ "source": "잠실 한강공원 남측 건물대장의 세 동. 항공사진의 붉은 지붕과 위치가 달라 등록 외곽을 따랐고 입면은 추정.",
+ "credit": "AeroDT. 건물대장 위치와 외곽을 기준으로 생김새와 재질을 재구성한 모형."
+}

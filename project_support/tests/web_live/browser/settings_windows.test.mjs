@@ -117,3 +117,26 @@ test('a fold survives the copy being rebuilt when the template grows a control',
  assert.match(view.root.children.at(-1).getAttribute('id'),/settings-copy-/,'새 컨트롤도 왔다');
  windows.destroy();
 });
+test('a floating copy is as tall as its rows and makes room when a fold opens; a docked copy is the work window\'s',()=>{
+ const s=setup(),fits=[];
+ s.workspace.fitHeight=(node,content)=>fits.push([node,content]);
+ // Rows from 100 to 340 inside a copy whose box starts at 100: 240 px of rows, then its own padding.
+ let bottom=340;
+ const box=root=>{root.getBoundingClientRect=()=>({top:100});root.scrollTop=0;
+  root.ownerDocument={defaultView:{getComputedStyle:()=>({paddingBottom:'16px',borderBottomWidth:'0px'})}};
+  for(const child of root.children)child.getBoundingClientRect=()=>({height:20,bottom});};
+ const windows=new SettingsWindows({...s,singleton:true});
+ const view=windows.open();box(view.root);view.fit();
+ assert.equal(fits.at(-1)[0],view.root);assert.equal(fits.at(-1)[1],256,'rows plus the copy\'s bottom padding');
+ const before=fits.length;bottom=520;
+ for(const fn of view.root.listeners.toggle??[])fn({type:'toggle'});
+ assert.equal(fits.length,before+1,'an opened fold asks for room again');assert.equal(fits.at(-1)[1],436);
+ assert.equal(windows.open(),view);assert.equal(fits.length,before+2,'shown again, it measures again');assert.equal(fits.at(-1)[1],436);
+ view.close();assert.equal((view.root.listeners.toggle??[]).length,0,'closing lets go of the fold listener');
+ const docked=setup(),asked=[];docked.workspace.fitHeight=()=>asked.push(1);
+ new SettingsWindows({...docked,dockButton:new Element('button')}).open();
+ assert.equal(asked.length,0,'a docked copy keeps the work window\'s height');
+ const control=setup(),measured=[];control.workspace.fitHeight=()=>measured.push(1);
+ new SettingsWindows({...control,className:'ww-control-view'}).open();
+ assert.equal(measured.length,0,'other copies (flight controls) keep their own size');
+});

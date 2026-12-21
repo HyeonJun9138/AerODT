@@ -125,6 +125,9 @@ Fab 두 상품은 획득 대기다. EULA 동의나 계정 작업을 우회하지
 `asset.json`의 `flight_visual` 리그를 사용한다. 다른 기종의 물리 모델은
 추가하지 않으며 계산은 AirTaxi를 공유한다. ADR 0030을 참고한다.
 
+KP-2A는 2026-11-30부터 이 사슬에 없다. `flight_model.glb`가 없고, 비행 모델은 `build_kp2a_refined_visual.py`와
+`build_kp2a_cockpit.py`가 만든다(`project_support/docs/adr/20261126_drone_vdt_kp2.md`의 2026-11-30 절).
+
 재생성 순서 (저장소 루트에서 실행):
 
 ```powershell

@@ -1,0 +1,354 @@
+/* OrbitSim · 궤도 설계. The scenario, the analysis' state and the one write stand in the frame's bar; the globe fills the
+   page and the design, its figures and the timeline float over it as panels (shell/scene_panels.js). Tokens only.
+   Widths follow the page, not the window: the page shares the window with the workspace sidebar. */
+.od-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;container:od-page/inline-size;
+  font-size:var(--adt-text-small);line-height:var(--adt-leading)}
+.od-root :is(h3,h4,p,ul){margin:0}
+.od-root h3{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.od-root h4{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
+.od-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.od-panel{border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1)}
+.od-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+.od-alert{font-size:var(--adt-text-small);line-height:var(--adt-leading);color:var(--adt-color-status-danger);word-break:keep-all;overflow-wrap:anywhere}
+.od-alert::before{content:"! ";font-weight:var(--adt-weight-bold)}
+.od-alert:empty{display:none}
+.od-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
+  font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);white-space:nowrap;cursor:help}
+
+/* The tool bar: the scenario this design is for on the left; on the right what became of the last write, where the
+   analysis stands, and the one write. */
+.od-bar{flex:none;position:relative;z-index:3;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0;
+  min-height:var(--adt-toolbar-height);padding:8px 16px;border-bottom:1px solid var(--adt-color-border)}
+.od-bar__context{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+.od-bar__end{display:flex;align-items:center;gap:8px;min-width:0}
+.studio-shell__bar .od-bar__context strong{font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
+.od-bar__context strong{overflow:hidden;text-overflow:ellipsis;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.od-bar__context code{font-family:var(--adt-font-mono);font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.od-bar__spacer{flex:1}
+.od-notice{min-width:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.od-notice:empty{display:none}
+.od-notice[data-level=ok]{color:var(--adt-color-status-ok)}
+.od-notice[data-level=danger]{color:var(--adt-color-status-danger);white-space:normal}
+.od-notice[data-level=danger]::before{content:"! ";font-weight:var(--adt-weight-bold)}
+.od-run{font-weight:var(--adt-weight-semibold)}
+.od-apply{position:relative;display:flex;align-items:center}
+/* Replacing a run that has stepped is asked under the button, on a solid sheet. */
+.od-confirm{position:absolute;top:calc(100% + 8px);right:0;z-index:10;display:grid;gap:8px;box-sizing:border-box;width:min(320px,calc(100cqi - 32px));padding:12px;
+  border:1px solid var(--adt-color-status-caution);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);
+  font-size:var(--adt-text-body);line-height:var(--adt-leading);word-break:keep-all}
+.od-confirm small{font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.od-confirm__actions{display:flex;gap:8px;flex-wrap:wrap}
+/* A bar short of room folds its tools into its menu (shell/studio_toolbar.js): there the question takes the button's place
+   on a line of its own, inside the menu, instead of hanging out of it. */
+.studio-tools-popover .od-bar__end{flex-wrap:wrap}
+.studio-tools-popover .od-apply:has(>.od-confirm:not([hidden])){flex:1 1 100%}
+.studio-tools-popover .od-confirm{position:static;flex:1 1 auto;width:auto;box-shadow:none}
+
+/* Centre the globe in the room beside the editor. On a phone the editor is the shared bottom sheet. */
+.od-body{position:relative;flex:1;min-height:0;overflow:hidden;--od-inset:0px;--od-width:clamp(352px,34cqi,468px);--adt-dock-left:var(--od-width);
+  --od-results-width:clamp(300px,30cqi,420px);--adt-dock-right:var(--od-results-width);
+  --od-paper:color-mix(in srgb,var(--adt-color-accent) 7%,var(--adt-color-surface-overlay-solid))}
+.od-scene{position:absolute;inset:0 0 0 var(--od-inset);background:var(--adt-color-bg)}
+@media(min-width:641px){
+  .od-body:has(>.adt-docks[data-left=open]){--od-inset:var(--od-width)}
+  .od-body:has(>.adt-docks[data-right=open]) .od-scene{right:var(--od-results-width)}
+  .od-body .adt-docks[data-tools]>.adt-dock--left{top:-12px;bottom:-12px;left:-12px}
+  .od-body .adt-docks>.adt-dock--right{top:-12px;bottom:-12px;right:-12px}
+  .od-body :is(.adt-dock--left,.adt-dock--right)>.adt-float{flex:1;border-radius:0;border-width:0 1px;background:var(--adt-color-surface-overlay-solid)}
+  .od-body .adt-dock--left .adt-float__body{padding:12px 18px 18px}
+  .od-body .adt-dock--left .adt-float__head{padding-left:18px}
+}
+
+/* 설계: the design and the places it is judged against */
+.od-design{display:flex;flex-direction:column;gap:12px;min-width:0}
+.od-total{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.od-form{display:grid;gap:4px}
+.od-field{display:grid;grid-template-columns:minmax(0,1fr) 80px 28px;align-items:center;gap:8px;min-height:var(--adt-control-s);cursor:default}
+.od-field__label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-2)}
+.od-field .od-input{width:100%;text-align:right}
+.od-field .od-input[aria-invalid=true]{border-color:var(--adt-color-status-danger);border-style:dashed}
+.od-field__unit{font-size:var(--adt-text-meta);color:var(--adt-color-text-3);white-space:nowrap}
+.od-design>.adt-btn{align-self:flex-start}
+/* 배치 방식: the Walker figures or the orbit list, one at a time. */
+.od-layout{box-sizing:border-box;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.od-layout button{min-width:0}
+.od-orbits__table td{padding:2px 2px}
+.od-orbits__table .od-input{width:100%;min-width:58px;box-sizing:border-box;padding-inline:5px;text-align:right;-moz-appearance:textfield;appearance:textfield}
+.od-orbits__table .od-input[data-field=altitude_km]{min-width:46px}
+/* No spinner: a figure to three places is typed, and the arrows would take the room its last digits need. */
+.od-orbits__table .od-input::-webkit-inner-spin-button,.od-orbits__table .od-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.od-orbits__table .od-input[aria-invalid=true]{border-color:var(--adt-color-status-danger);border-style:dashed}
+.od-orbits__table tbody th{max-width:56px}
+.od-stations__table tbody th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.od-stations__table .od-input[data-field=min_elevation_deg]{min-width:42px}
+.od-orbits__plane th{padding-top:6px;font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
+.od-orbits__table tbody tr.od-orbits__plane:hover{background:transparent}
+.od-lists{display:grid;align-content:start;gap:12px;padding-top:12px;border-top:1px solid var(--adt-color-border)}
+.od-lists section{display:grid;gap:4px;min-width:0}
+.od-advanced :is(.od-lists,.od-stations,.od-orbits,.od-table-wrap){min-width:0;max-width:100%}
+.od-lists h4{display:flex;align-items:baseline;gap:6px}
+.od-lists h4 span{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.od-places{display:grid;padding:0;list-style:none}
+.od-places li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:24px;
+  border-radius:var(--adt-radius-tag);font-variant-numeric:tabular-nums;white-space:nowrap}
+.od-places li:hover{background:var(--adt-color-surface-raised-hover)}
+.od-places__name{font-weight:var(--adt-weight-semibold);overflow:hidden;text-overflow:ellipsis}
+.od-places li span+span,.od-places__empty{color:var(--adt-color-text-2)}
+
+/* The globe's own tools at its top left (as on every map); the credits are in the frame's 출처 (shell/scene_credits.js). */
+.od-root .od-tools{position:absolute;top:12px;left:calc(var(--od-inset) + 12px);right:12px;z-index:25;display:flex;align-items:center;flex-wrap:wrap;gap:8px;pointer-events:none}
+.od-tools>*{pointer-events:auto}
+.od-tools .adt-btn{background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.od-tools .adt-btn:hover{border-color:var(--adt-color-accent)}
+.od-tools__state{display:inline-flex;align-items:center;min-height:var(--adt-control-s);padding:0 10px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-float);font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap}
+.od-tools__state:empty{display:none}
+.od-root .space-view-pop{max-height:min(560px,calc(100dvh - 190px));z-index:30}
+
+/* 분석 결과: what the design gives */
+.od-results{display:flex;flex-direction:column;gap:12px;min-width:0}
+.od-results>.od-tag{align-self:flex-start}
+.od-results>.adt-btn{align-self:flex-start}
+.od-results__body{display:grid;gap:12px}
+.od-results__body section{display:grid;gap:6px;min-width:0}
+.od-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+/* The four network figures sit two by two until the panel is wide enough for one row of four. */
+.od-figures--4{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container od-page (min-width:1300px){.od-figures--4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.od-figure{display:flex;flex-direction:column;justify-content:space-between;gap:2px;min-width:0;padding:6px 8px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.od-figure:hover{background:var(--adt-color-surface-raised-hover);border-color:var(--adt-color-border-strong)}
+.od-figure__label{font-size:var(--adt-text-meta);line-height:var(--adt-leading-tight);color:var(--adt-color-text-2);word-break:keep-all}
+.od-figure__value{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+.od-figure strong{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
+.od-figure small{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.od-table-wrap{min-width:0;overflow-x:auto}
+.od-table{width:100%;border-collapse:collapse;font-size:var(--adt-text-small)}
+.od-table :is(th,td){padding:4px 6px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--adt-color-border);font-variant-numeric:tabular-nums}
+.od-table :is(th,td):first-child{text-align:left;padding-left:2px}
+.od-table thead th{vertical-align:bottom;font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);line-height:var(--adt-leading-tight);color:var(--adt-color-text-2);white-space:normal;word-break:keep-all}
+.od-table thead th small{display:block;font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.od-table tbody th{max-width:92px;overflow:hidden;text-overflow:ellipsis;font-weight:var(--adt-weight-semibold)}
+.od-table tbody tr:hover{background:var(--adt-color-surface-raised-hover)}
+.od-table tbody tr:last-child :is(th,td){border-bottom:0}
+.od-table__empty td{text-align:left;color:var(--adt-color-text-3)}
+
+/* 접속·통과 시간표: when each station is in contact and each target is passed over */
+.od-timeline{display:flex;flex-direction:column;gap:6px;min-height:0}
+.od-keys{display:flex;gap:12px;justify-content:flex-end;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap}
+.od-key,.od-tl__name{display:flex;align-items:center;gap:6px}
+.od-key::before,.od-tl__name::before{content:"";flex:none;width:7px;height:7px;border-radius:0;background:var(--adt-color-status-ok)}
+:is(.od-key,.od-tl__name)[data-kind=target]::before{border-radius:50%;background:var(--adt-color-accent)}
+.od-timeline__body{min-height:0;overflow:auto}
+.od-tl{--od-row:18px;display:grid;grid-template-columns:minmax(48px,auto) minmax(0,1fr);column-gap:8px}
+.od-tl__names{display:grid;grid-auto-rows:var(--od-row)}
+.od-tl__name{max-width:104px;overflow:hidden;font-size:var(--adt-text-meta);white-space:nowrap;text-overflow:ellipsis}
+.od-tl__svg{display:block;width:100%;height:calc(var(--od-rows)*var(--od-row))}
+.od-tl__track{fill:var(--adt-color-surface-raised)}
+.od-tl__grid{stroke:var(--adt-color-border);stroke-width:1;vector-effect:non-scaling-stroke}
+.od-tl__bar{color:var(--adt-color-status-ok);fill:currentColor}
+.od-tl__bar[data-kind=target]{color:var(--adt-color-accent)}
+/* A pass of a minute or two is narrower than a pixel at this scale: an outline keeps it visible.
+   Longer contacts have none, so the short gaps between them are not painted over. */
+.od-tl__bar--brief{stroke:currentColor;stroke-width:1;vector-effect:non-scaling-stroke}
+.od-tl__bar:hover{color:var(--adt-color-text-1)}
+.od-tl__unit{font-size:var(--adt-text-meta);color:var(--adt-color-text-3);line-height:16px}
+.od-tl__axis{position:relative;height:16px;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.od-tl__axis span{position:absolute;top:2px;transform:translateX(-50%)}
+.od-tl__axis span[data-edge=start]{transform:none}
+.od-tl__axis span[data-edge=end]{transform:translateX(-100%)}
+.od-empty{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+
+/* Design steps and the mission and layout plates. */
+.od-guide,.od-step,.od-advanced,.od-tuning{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);min-width:0}
+.od-guide{gap:20px}
+.od-inline:empty{display:none}
+.od-guide [hidden],.od-glance [hidden]{display:none}
+.od-steps{display:flex;align-items:stretch;gap:6px;border-bottom:1px solid var(--adt-color-border)}
+.od-steps button,.od-current,.od-option{box-sizing:border-box;font:inherit;color:inherit;background:none;cursor:pointer;min-width:0}
+.od-steps button{flex:auto;display:flex;gap:4px;justify-content:center;align-items:center;border:0;border-bottom:2px solid transparent;
+  padding:6px 0 10px;font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
+.od-steps button:last-child{color:var(--adt-color-text-3)}
+.od-steps button[aria-pressed=true],.od-steps button:hover{color:var(--adt-color-accent);border-bottom-color:currentColor}
+.od-index{display:grid;place-items:center;width:18px;height:18px;flex:none;font-size:var(--adt-text-meta);border-radius:50%;
+  background:var(--adt-color-border);font-variant-numeric:tabular-nums}
+.od-steps [aria-pressed=true] .od-index{background:var(--adt-color-accent);color:var(--adt-color-on-accent)}
+.od-step h3{font-size:var(--adt-text-page);font-weight:var(--adt-weight-bold);line-height:1.35;letter-spacing:-.025em;word-break:keep-all}
+.od-option{display:grid;position:relative;text-align:left;padding:0;overflow:hidden;border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-panel);align-items:center}
+.od-option:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--adt-color-accent);background:var(--od-paper)}
+.od-print{display:block;color:var(--adt-color-accent);width:100%;background:var(--od-paper);box-sizing:border-box}
+.od-ink{fill:var(--adt-color-accent-soft)}
+.od-paper{fill:var(--od-paper)}
+.od-mission-grid,.od-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.od-mission{grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr) 18px}
+.od-mission .od-print{grid-column:1/-1;max-height:104px;border-bottom:1px solid var(--adt-color-border)}
+.od-mission .od-caption{gap:1px;padding:7px 4px 8px 11px;line-height:1.4}
+.od-mission .od-caption strong{font-size:var(--adt-text-strong)}
+.od-mission[data-mission=custom]{border-style:dashed;border-color:var(--adt-color-accent)}
+.od-caption{display:grid;gap:5px;padding:12px 14px;word-break:keep-all;overflow-wrap:anywhere;color:var(--adt-color-text-2);line-height:1.55}
+.od-caption strong{font-size:var(--adt-text-title);color:var(--adt-color-text-1)}
+.od-arrow{font-size:var(--adt-text-page);color:var(--adt-color-text-3)}
+.od-option:hover .od-arrow,.od-caption b{color:var(--adt-color-accent)}
+.od-current,.od-heading,.od-advice,.od-actions,.od-glance-head,.od-distance{display:flex;align-items:center;gap:8px}
+.od-current{margin-top:4px;border:0;border-top:1px solid var(--adt-color-border);padding:16px 0 8px;font-size:var(--adt-text-body);color:var(--adt-color-text-2)}
+.od-current strong,.od-heading strong{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--adt-color-accent);white-space:nowrap}
+.od-current:hover{color:var(--adt-color-accent)}
+.od-patterns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.od-pattern{grid-template-rows:auto 1fr;align-items:start}
+.od-pattern .od-print{border-bottom:1px solid var(--adt-color-border)}
+.od-pattern .od-caption{gap:2px;padding:8px 12px}
+.od-pattern strong{font-size:var(--adt-text-strong)}
+.od-pattern b{font-size:var(--adt-text-meta);font-variant-numeric:tabular-nums}
+.od-note,.od-advice{word-break:keep-all;color:var(--adt-color-text-2);line-height:1.55}
+.od-advice strong{color:var(--adt-color-accent);flex:none}
+
+/* The measures are numeric inputs too, so the drawing is optional. */
+.od-tuning{gap:8px;font-variant-numeric:tabular-nums}
+.od-dimension .od-print{border-radius:var(--adt-radius-control)}
+.od-distance{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.od-distance span+span{color:var(--adt-color-accent);font-size:var(--adt-text-small)}
+.od-tuning .adt-input{width:100%;min-width:0;text-align:right;padding-inline:6px;appearance:textfield;font-variant-numeric:tabular-nums}
+.od-tuning .adt-input::-webkit-inner-spin-button,.od-tuning .adt-input::-webkit-outer-spin-button{appearance:none;margin:0}
+.od-distance .adt-input{width:96px;margin-left:auto}
+.od-tuning small,.od-metrics small{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.od-applied{color:var(--adt-color-accent);font-weight:var(--adt-weight-semibold)}
+.od-applied:empty{display:none}
+.od-adjustments{display:grid;gap:6px;padding-top:10px;border-top:1px solid var(--adt-color-border)}
+.od-adjust{display:grid;align-items:center;gap:8px;grid-template-columns:26% 1fr 72px 20px;min-height:32px;word-break:keep-all}
+.od-adjust input[type=range]{cursor:pointer;max-width:100%;width:100%;min-width:0;accent-color:var(--adt-color-accent);margin:0}
+.od-actions{justify-content:space-between}
+
+/* A compact readout follows the chosen mission. Full tables are a separate, optional panel. */
+.od-glance{box-sizing:border-box;position:absolute;z-index:10;bottom:calc(18px + var(--app-credit-room,0px));
+  left:calc((100% + var(--od-inset))/2);transform:translateX(-50%);width:min(520px,calc(100% - var(--od-inset) - 32px));padding:10px 16px 14px}
+.od-body:has(>.adt-docks:is([data-right=open],[data-bottom=open])) .od-glance{display:none}
+.od-glance-head{margin-bottom:8px;flex-wrap:wrap}
+.od-glance-head strong{font-size:var(--adt-text-body)}
+.od-glance-head span{color:var(--adt-color-text-2);font-size:var(--adt-text-meta)}
+.od-glance-head select{width:auto;max-width:38%;min-width:0}
+.od-glance-head button{margin-left:auto;color:var(--adt-color-accent)}
+.od-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-variant-numeric:tabular-nums}
+.od-metrics>div{padding-inline:12px;border-left:1px solid var(--adt-color-border)}
+.od-metrics>div:first-child{border:0;padding-left:0}
+.od-metrics span{display:block;color:var(--adt-color-text-2);word-break:keep-all}
+.od-metrics strong{font-size:var(--adt-text-page);margin-right:4px}
+@media(max-height:780px),(max-width:640px){
+  .od-guide{gap:14px}
+  .od-step{gap:9px}
+  .od-mission .od-print{max-height:74px}
+  .od-pattern .od-print{max-height:94px}
+  .od-pattern .od-caption{padding:6px 10px}
+  .od-pattern .od-caption,.od-pattern .od-caption strong{line-height:1.35}
+  .od-steps button{padding-top:2px}
+  .od-dimension .od-print{max-height:86px}
+}
+@media(max-width:640px){
+  .od-step h3{font-size:var(--adt-text-title)}
+  .od-caption{padding:8px 10px;gap:2px;line-height:1.4}
+  .od-caption strong{font-size:var(--adt-text-strong)}
+  .od-mission .od-print{max-height:62px}
+  .od-current{padding:10px 0 0}
+  .od-body>.od-glance{display:none}
+  .od-guide{gap:10px}
+  .od-guide .od-steps{position:sticky;top:-12px;background:var(--adt-color-surface-overlay-solid);padding-top:8px;margin-top:-8px;z-index:1}
+  .od-inline .od-glance{position:static;transform:none;box-shadow:none;background:var(--od-paper);width:100%;padding:4px 10px 8px}
+  .od-glance-head{margin-bottom:3px;gap:4px}
+  .od-glance-head span{display:none}
+  .od-metrics strong{font-size:var(--adt-text-title)}
+  .od-metrics span{font-size:var(--adt-text-meta)}
+  .od-metrics>div{padding-inline:6px}
+  .od-dimension .od-print{max-height:66px}
+}
+@container od-page (max-width:780px){
+  .od-body{--od-width:clamp(308px,50cqi,352px)}
+  .od-body .adt-dock--left .adt-float__body{padding-inline:12px}
+  .od-glance-head span{display:none}
+  .od-glance{padding-inline:10px}
+  .od-metrics span{font-size:var(--adt-text-meta)}
+  .od-metrics>div{padding-inline:5px}
+  .od-metrics strong{font-size:var(--adt-text-title)}
+}
+/* The requirements and comparison use the same projected diagrams as the free layout editor. */
+.od-line,.od-lead,.od-live-score,.od-shortfall{display:flex;gap:8px;align-items:center;min-width:0}
+.od-line .adt-input{flex:1;min-width:0}
+.od-plan-grid{gap:8px 12px}
+.od-plan-field{display:grid;gap:4px;grid-template-columns:minmax(0,1fr);color:var(--adt-color-text-2)}
+.od-plan-field input,.od-plan-field select{width:100%;min-width:0}
+.od-requirements .od-note:empty{display:none}
+.od-condition-head{border-top:1px solid var(--adt-color-border);padding-top:10px;justify-content:space-between}
+.od-condition-head .adt-input{flex:0 1 auto;max-width:62%;color:var(--adt-color-accent)}
+.od-condition-list{display:grid;gap:5px}
+.od-condition{display:grid;grid-template-columns:minmax(0,1fr) 14px 68px 22px 28px;align-items:center;gap:5px}
+.od-condition strong{color:var(--adt-color-accent)}
+.od-condition small{color:var(--adt-color-text-2)}
+.od-condition .adt-input{width:100%;min-width:0;text-align:right;padding-inline:6px}
+.od-condition .adt-btn{padding:0;min-width:0}
+.od-condition [aria-invalid=true]{border-color:var(--adt-color-status-danger)}
+.od-requirements .adt-btn--primary,.od-choice .adt-btn{min-height:36px}
+.od-priority{color:var(--adt-color-text-2)}
+.od-priority select{max-width:65%;margin-left:auto}
+.od-board progress{width:100%;accent-color:var(--adt-color-accent)}
+.od-board .od-table-wrap{border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel)}
+.od-lead,.od-live-score{flex-wrap:wrap;background:var(--od-paper);padding:10px 12px;border-radius:var(--adt-radius-control)}
+.od-lead strong,.od-live-score strong,.od-shortfall{color:var(--adt-color-status-caution)}
+.od-lead[data-met=true] strong,.od-live-score[data-met=true] strong{color:var(--adt-color-status-ok)}
+.od-lead b{font-size:var(--adt-text-strong)}
+.od-lead>span{margin-left:auto}
+.od-matrix{width:100%;border-spacing:0;table-layout:fixed;min-width:344px;text-align:center;font-variant-numeric:tabular-nums}
+.od-matrix:has(th:nth-child(6)){min-width:415px}
+.od-matrix th:first-child{position:sticky;left:0;z-index:1;width:22%;background:var(--adt-color-surface-overlay-solid);text-align:left;
+  font-size:var(--adt-text-meta);color:var(--adt-color-text-2);word-break:keep-all;overflow-wrap:anywhere}
+.od-matrix :is(td,th){padding:8px 4px;border-bottom:1px solid var(--adt-color-border);overflow-wrap:anywhere;word-break:keep-all}
+.od-matrix tr:last-child td,.od-matrix tbody tr:last-child th{border-bottom:0}
+.od-matrix thead th{vertical-align:bottom;padding:0}
+.od-matrix thead th:first-child{padding:8px 4px}
+.od-matrix button{display:grid;align-content:end;gap:5px;width:100%;min-height:72px;cursor:pointer;box-sizing:border-box;
+  border:0;border-bottom:2px solid transparent;color:inherit;background:none;padding:4px 2px;font:inherit;font-size:var(--adt-text-meta);word-break:keep-all}
+.od-matrix button:is(:hover,[aria-pressed=true]){color:var(--adt-color-accent);border-bottom-color:currentColor}
+.od-matrix button:focus-visible{outline-offset:-2px}
+.od-matrix [data-chosen=true]{background:var(--od-paper)}
+.od-matrix th small{display:block;font-weight:var(--adt-weight-medium);font-size:var(--adt-text-meta)}
+.od-matrix td[data-met=true] small,.od-matrix tbody tr:last-child td[data-met=true]{color:var(--adt-color-status-ok)}
+.od-matrix td[data-met=false]{color:var(--adt-color-status-caution)}
+.od-choice{display:grid;gap:6px}
+.od-geometry{display:flex;gap:8px;flex-wrap:wrap;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.od-geometry:empty{display:none}
+.od-geometry span+span{border-left:1px solid var(--adt-color-border-strong);padding-left:8px}
+@media(max-height:800px),(max-width:640px){
+  .od-board{gap:7px}
+  .od-board .od-lead{padding:6px 9px}
+  .od-board .od-matrix :is(td,tbody th){padding-block:5px}
+  .od-board .od-matrix .od-print{max-height:43px}
+  .od-board .od-matrix button{min-height:60px}
+}
+@container od-page (min-width:1080px){
+  .od-body:has(.od-layout-page:not([hidden]) .od-board:not([hidden])){--od-width:clamp(490px,46cqi,640px)}
+}
+@container od-page (max-width:780px){
+  .od-steps{gap:2px}
+  .od-steps button{font-size:var(--adt-text-meta);gap:3px}
+  .od-index{width:15px;height:15px}
+  .od-mission-grid{gap:6px}
+  .od-mission .od-caption{padding:6px}
+  .od-mission .od-caption span{font-size:var(--adt-text-meta)}
+}
+/* While a design is being analysed the figures on screen are the earlier design's. */
+.od-root[data-run=running] :is(.od-results__body,.od-timeline__body){opacity:.5}
+@media(prefers-reduced-motion:no-preference){
+  .od-results__body,.od-timeline__body{transition:opacity var(--adt-motion-panel) var(--adt-ease)}
+  .od-figure,.od-places li,.od-table tbody tr{transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease)}
+}
+@media(max-height:780px){
+  .od-design,.od-results{gap:10px}
+  .od-results__body{gap:10px}
+  .od-form{gap:2px}
+  .od-lists{gap:8px;padding-top:10px}
+}
+/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): every panel is one sheet along the foot
+   (design_system/studio.css), and while one is open the globe is drawn in the room above it (--od-sheet,
+   orbit_design_studio.js watchSheet; unmeasured, the most the sheet can take). The sheet stands 8 px over the credit line. */
+@media (max-width:640px){
+  .od-body:has(>.adt-docks .adt-float:not([hidden])) .od-scene{bottom:calc(var(--od-sheet,min(62%,calc(100% - 72px))) + var(--app-credit-room,0px) + var(--adt-space-2))}
+}

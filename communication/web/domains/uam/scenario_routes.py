@@ -12,7 +12,8 @@ from fastapi.responses import JSONResponse
 # A flight plan file. Comfortably above the 191 KB day this was built for and
 # far below anything that would take a noticeable time to parse.
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
-ACTIONS = ("open_control", "close_control", "play", "pause", "stop", "reset")
+ACTIONS = ("open_control", "close_control", "play", "pause", "stop", "reset",
+           "renew_control", "release_control")
 
 
 def create_scenario_router(session, *, load_example=None):
@@ -20,6 +21,10 @@ def create_scenario_router(session, *, load_example=None):
 
     def invalid(error):
         return JSONResponse({"error": "invalid", "message": str(error)}, status_code=422)
+
+    def active(error):
+        return JSONResponse({"error": "simulation_running", "message": str(error)},
+                            status_code=409, headers={"Cache-Control": "no-store"})
 
     def missing():
         return JSONResponse({"error": "not_found", "message": "불러온 비행계획이 없습니다"}, status_code=404)
@@ -31,7 +36,13 @@ def create_scenario_router(session, *, load_example=None):
     @router.get("/api/simulation/scenario/status")
     async def status():
         # Read only: multiple clients must never multiply the physics tick rate.
-        return JSONResponse(await asyncio.to_thread(session.status), headers={"Cache-Control": "no-store"})
+        # The day's last status without waiting behind its heartbeat; the locked
+        # read only while a change it has to show is still under way.
+        current = getattr(session, "status_now", None)
+        answer = current() if current is not None else None
+        if answer is None:
+            answer = await asyncio.to_thread(session.status)
+        return JSONResponse(answer, headers={"Cache-Control": "no-store"})
 
     @router.post("/api/simulation/scenario/example", status_code=201)
     async def example():
@@ -39,6 +50,8 @@ def create_scenario_router(session, *, load_example=None):
             return invalid("예시 비행계획이 설정되지 않았습니다")
         try:
             return JSONResponse(await asyncio.to_thread(load_example), status_code=201)
+        except PermissionError as error:
+            return active(error)
         except (ValueError, OSError) as error:
             return invalid(error)
 
@@ -52,12 +65,19 @@ def create_scenario_router(session, *, load_example=None):
         name = (request.headers.get("x-aerodt-filename") or "").strip()[:120]
         try:
             return JSONResponse(await asyncio.to_thread(session.load, body, name=name), status_code=201)
+        except PermissionError as error:
+            return active(error)
         except ValueError as error:
             return invalid(error)
 
     @router.delete("/api/simulation/scenario", status_code=200)
-    async def clear():
-        return JSONResponse(await asyncio.to_thread(session.clear))
+    async def clear(request: Request):
+        try:
+            return JSONResponse(await asyncio.to_thread(
+                session.clear, console=request.headers.get("x-aerodt-console"),
+                expected=request.headers.get("x-aerodt-scenario")))
+        except PermissionError as error:
+            return active(error)
 
     @router.post("/api/simulation/scenario/control")
     async def control(request: Request):
@@ -69,15 +89,21 @@ def create_scenario_router(session, *, load_example=None):
             return invalid("JSON 객체가 필요합니다")
         action = str(body.get("action") or "").strip()
         try:
-            if "speed" in body:
-                await asyncio.to_thread(session.set_speed, body["speed"])
             if action and action not in ACTIONS:
                 return invalid(f"동작: {', '.join(ACTIONS)} 중에서 고르세요")
-            if action:
-                await asyncio.to_thread(getattr(session, action))
+            console = request.headers.get("x-aerodt-console")
+            if console is not None and (not console.strip() or len(console) > 100):
+                return invalid("잘못된 제어창 식별자입니다.")
+            if "speed" in body and body["speed"] is None:
+                return invalid("배속 값이 필요합니다.")
+            return JSONResponse(await asyncio.to_thread(session.console_command, console, action,
+                expected=body.get("scenario_id"), speed=body.get("speed"),
+                previous=request.headers.get("x-aerodt-previous-console"),
+                **({"flight_weather": body["flight_weather"]} if "flight_weather" in body else {})))
+        except PermissionError as error:
+            return active(error)
         except ValueError as error:
             return invalid(error)
-        return JSONResponse(await asyncio.to_thread(session.status))
 
     # ---- one aircraft of the day, flown by a person -----------------------
     @router.get("/api/simulation/scenario/manual/offers")

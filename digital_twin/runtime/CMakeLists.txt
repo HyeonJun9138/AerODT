@@ -50,6 +50,7 @@ add_library(aerodt_runtime STATIC
   src/simulation_world.cpp
   src/trajectory_actor_runtime.cpp
   src/uam_vehicle_runtime.cpp
+  src/uam_actuator_geometry.cpp
 )
 add_library(AeroDT::Runtime ALIAS aerodt_runtime)
 target_include_directories(aerodt_runtime PUBLIC
@@ -58,6 +59,10 @@ target_include_directories(aerodt_runtime PUBLIC
 target_link_libraries(aerodt_runtime PUBLIC AeroDT::Simulation)
 
 if(AERODT_BUILD_TESTS)
+  find_package(Threads REQUIRED)
+  add_executable(aerodt_front_tiltrotor_tests tests/front_tiltrotor_test.cpp)
+  target_link_libraries(aerodt_front_tiltrotor_tests PRIVATE AeroDT::Runtime Threads::Threads)
+  add_test(NAME aerodt_front_tiltrotor_tests COMMAND aerodt_front_tiltrotor_tests)
   add_executable(aerodt_uam_config_tests tests/uam_runtime_config_test.cpp)
   target_link_libraries(aerodt_uam_config_tests PRIVATE AeroDT::Runtime)
   add_test(NAME aerodt_uam_config_tests COMMAND aerodt_uam_config_tests)
@@ -69,4 +74,10 @@ if(AERODT_BUILD_TESTS)
   add_executable(aerodt_simulation_world_tests tests/simulation_world_test.cpp)
   target_link_libraries(aerodt_simulation_world_tests PRIVATE AeroDT::Runtime)
   add_test(NAME aerodt_simulation_world_tests COMMAND aerodt_simulation_world_tests)
+endif()
+
+if(AERODT_BUILD_TESTS)
+  add_executable(aerodt_model_based_control_tests tests/model_based_control_test.cpp)
+  target_link_libraries(aerodt_model_based_control_tests PRIVATE AeroDT::Runtime)
+  add_test(NAME aerodt_model_based_control_tests COMMAND aerodt_model_based_control_tests)
 endif()

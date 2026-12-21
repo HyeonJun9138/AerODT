@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,9 @@
 #include "aerodt/digital_twin/simulation/actuation/tilt_actuator.hpp"
 #include "aerodt/digital_twin/simulation/contact/contact_response.hpp"
 #include "aerodt/digital_twin/simulation/control/simple_flight/airframe.hpp"
+#include "aerodt/digital_twin/simulation/control/simple_flight/controller_kind.hpp"
+#include "aerodt/digital_twin/simulation/control/simple_flight/wrench_mixer.hpp"
+#include "aerodt/digital_twin/simulation/control/simple_flight/front_tiltrotor_controller.hpp"
 #include "aerodt/digital_twin/simulation/control/simple_flight/simple_flight_parameters.hpp"
 #include "aerodt/digital_twin/simulation/control/simple_flight/tiltrotor_mixer.hpp"
 #include "aerodt/digital_twin/simulation/fast_physics/fast_physics_engine.hpp"
@@ -39,11 +43,22 @@ struct NamedLiftingSurface {
 };
 
 struct UamRuntimeConfig {
+  // Optional model capability consumed by mission guidance, never state.
+  // Zero keeps the existing wingborne turn-speed policy.
+  double rotor_supported_turn_speed_mps{};
+  double turn_lateral_acceleration_mps2{};
+  double minimum_wing_turn_speed_mps{};
+  double hold_velocity_damping{};
+  double horizontal_braking_response_s{};
+  simulation::control::simple_flight::FrontTiltControlParameters front_tilt_control;
+  simulation::control::simple_flight::ControllerKind controller_kind{
+      simulation::control::simple_flight::ControllerKind::simple_flight};
   std::string package_id;
   std::string package_version;
   std::string entity_id;
   std::string physics_id;
   std::string controller_id;
+  bool model_based_tiltrotor_control{false};
   std::string airframe_id;
   // The same airframe as `airframe_id`, resolved at compile time so the
   // runtime picks its mixer and checks its topology without parsing a name.
@@ -63,10 +78,14 @@ struct UamRuntimeConfig {
   std::vector<NamedTilt> tilts;
   std::vector<NamedLiftingSurface> lifting_surfaces;
   std::vector<std::string> actuator_order;
+  std::optional<simulation::aerodynamics::FlightWeather> flight_weather;
 };
 
 // Generated from the model packages during the build, one loader per package.
 [[nodiscard]] UamRuntimeConfig LoadAeroDTAirTaxiRuntimeConfig();
 [[nodiscard]] UamRuntimeConfig LoadAeroDTQuadrotorRuntimeConfig();
+// Resolves IDs only. All force prediction and allocation remain in simulation.
+[[nodiscard]] simulation::control::simple_flight::WrenchMixerModel
+BuildWrenchMixerModel(const UamRuntimeConfig& config);
 
 }  // namespace aerodt::digital_twin::runtime

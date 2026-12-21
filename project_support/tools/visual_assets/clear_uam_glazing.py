@@ -9,10 +9,11 @@ from split_rotor_nodes import read_glb
 
 ROOT = Path(__file__).resolve().parents[3]
 LIB = ROOT / 'digital_twin/model_library/visual_assets/aircraft/civilian'
+# The KP-2A is not here (2026-11-30): its glazing is set by build_kp2a_refined_visual.py, and this tool edits
+# `flight_model.glb`, which the KP-2A no longer has.
 GLASS_NAMES = {
     'joby_s4': '03_-_Default',
     'projectairsim_airtaxi': 'AirTaxi_Glass',
-    'kp2a': 'MI_Glass_Windshield_Tinted',
     'amvlab_evtol': 'AeroDT_Cabin_Glazing',
     'x_57': 'Dark blue cabin glass',
 }

@@ -9,6 +9,7 @@
 // It owns nothing. The server holds the profile, this draws it and sends back
 // what changed.
 import {buildElement} from '../../../dom_builder.js';
+import {iconLabel} from '../../../shell/icons.js';
 import {PilotOperations} from './pilot_operations.js?v=20260911-workspace';
 
 const number = value => Number(value ?? 0).toLocaleString('ko-KR',
@@ -17,7 +18,7 @@ const number = value => Number(value ?? 0).toLocaleString('ko-KR',
 export class PilotPanel {
   constructor({api, document = globalThis.document, notify = () => {}, onOpen = () => {}, onDecisions = null, onRisk = () => {}}) {
     Object.assign(this, {api, document, notify, onOpen, onDecisions, onRisk});
-    this.operations = new PilotOperations({api:api.operations,document,onUpdate:(data,error)=>{if(this.consoleClock)this.consoleClock.textContent=error?'수신 지연':data?.clock?`${data.source==='physical'?'Physical':'시뮬레이션'} ${data.clock}${data.stale?' · 지연':''}`:'재생 대기';}});
+    this.operations = new PilotOperations({api:api.operations,document,onUpdate:(data,error)=>{if(this.consoleClock)this.consoleClock.textContent=error?'수신 지연':data?.clock?`${data.source==='physical'?'Physical':'시뮬레이션'} ${data.clock}${data.stale?', 지연':''}`:'재생 대기';}});
     this.described = null; this.body = null; this.draft = {}; this.busy = false; this.ready = Promise.resolve();
   }
   el(tag, props = {}, ...children) {return buildElement(this.document, tag, props, ...children);}
@@ -25,45 +26,65 @@ export class PilotPanel {
   render(body) {
     this.deactivate();this.body=body;
     const e=this.el.bind(this);
-    this.launch=e('button',{type:'button',class:'stakeholder-launch',text:'조종사 Control Panel 열기 ↗',onclick:()=>this.open()});
+    // The button names the window it opens (조종사 운항); what is in it is said on hover.
+    this.launch=iconLabel(this.document,e('button',{type:'button',class:'stakeholder-launch',title:'상세 허가, 교통 정보, 운항 파라미터',onclick:()=>this.open()}),'external','조종사 운항 열기');
     this.sideOperations=e('section',{'aria-label':'조종사 운항 요약'});
     body.replaceChildren(e('div',{class:'stakeholder-summary'},this.launch,this.sideOperations,
-      e('button',{type:'button',class:'stakeholder-launch',text:'주변 교통 레이더 ↗',onclick:()=>this.onRisk(this.operations.selected)}),
-      e('p',{class:'ops-note',text:'상세 허가·교통 정보와 운항 파라미터는 Control Panel에서 확인합니다.'})));
+      iconLabel(this.document,e('button',{type:'button',class:'stakeholder-launch',onclick:()=>this.onRisk(this.operations.selected)}),'radar','주변 교통 레이더')));
     if(this.api.operations)this.operations.mount(this.sideOperations,{summary:true});
     this.ready=this.described?Promise.resolve(this.described):(this.loading??this.load());
     return this.ready;
   }
-  deactivate() {if(this.sideOperations)this.operations.unmount(this.sideOperations);this.sideOperations=null;this.body=null;}
+  // The workspace uses the same detailed controller as the detachable console.
+  // It mounts once in the supplied host, without a compact launcher or a second
+  // operations feed running behind it.
+  renderWorkspace(host) {
+    if(this.console&&!this.workspaceHost)this.close();
+    this.deactivate();
+    this.workspaceHost=host;
+    PilotPanel.prototype.open.call(this,host);
+    this.ready=this.described?Promise.resolve(this.described):(this.loading??this.load());
+    return this.ready;
+  }
+  deactivate() {
+    if(this.sideOperations)this.operations.unmount(this.sideOperations);
+    this.sideOperations=null;this.body=null;
+    if(this.workspaceHost)this.close();
+  }
   destroy() {this.dead=true;this.deactivate();this.close();this.described=null;}
   async load() {
     const pending=(async()=>{
       try {const described=await this.api.read();if(this.dead)return null;
-        this.described=described;this.error='';this.draw();return described;
-      } catch {if(!this.dead){this.error='운항 속도를 불러오지 못했습니다.';this.draw();}return null;}
+        // An answer with no profile in it is an answer: the panel stops saying it is loading.
+        this.described=described;this.answered=true;this.error='';this.draw();return described;
+      } catch {if(!this.dead){this.error='운항 속도 수신 실패';this.draw();}return null;}
       finally{this.loading=null;}
     })();this.loading=pending;return pending;
   }
-  open(){
-    this.onOpen();if(this.console){if(this.collapsed)this.fold();return;}
+  open(host=null){
+    if(!host)this.onOpen();
+    if(this.console){if(this.collapsed)this.fold();return;}
+    this.workspaceHost=host;
     const e=this.el.bind(this);this.collapsed=false;
-    this.console=e('section',{class:'stakeholder-console pilot-console','aria-label':'조종사 운영 컨트롤','data-expanded':String(Boolean(this.expanded))});
+    this.console=e('section',{class:'stakeholder-console pilot-console','aria-label':'조종사 운영 컨트롤','data-expanded':String(Boolean(this.expanded)),...(host?{'data-embedded':'true'}:{})});
     this.consoleClock=e('span',{class:'stakeholder-clock',text:'기체별 실시간 관측'});
     this.expandButton=e('button',{type:'button',class:'stakeholder-size-button','aria-label':'조종사 화면 크기 전환',text:this.expanded?'기본 크기':'넓게 보기',onclick:()=>{this.expanded=!this.expanded;this.console.setAttribute('data-expanded',String(this.expanded));this.expandButton.textContent=this.expanded?'기본 크기':'넓게 보기';}});
     this.foldButton=e('button',{type:'button',class:'ops-icon','aria-label':'조종사 컨트롤 접기','aria-expanded':'true',onclick:()=>this.fold()},e('span',{class:'ops-chevron','aria-hidden':'true'}));
-    const close=e('button',{type:'button',class:'ops-icon',text:'×','aria-label':'조종사 컨트롤 닫기',onclick:()=>this.close()});
-    this.console.append(e('header',{class:'stakeholder-console-header'},e('div',{},e('small',{text:'PILOT OPERATIONS'}),e('h2',{text:'조종사 Control Panel'})),this.consoleClock,e('button',{type:'button',class:'stakeholder-size-button',text:'주변 레이더',onclick:()=>this.onRisk(this.operations.selected)}),this.expandButton,this.foldButton,close));
+    const close=host?null:iconLabel(this.document,e('button',{type:'button',class:'ops-icon',title:'닫기','aria-label':'조종사 컨트롤 닫기',onclick:()=>this.close()}),'close');
+    this.console.append(e('header',{class:'stakeholder-console-header'},e('div',{},e('h2',{text:'조종사 운항'})),this.consoleClock,e('button',{type:'button',class:'stakeholder-size-button',text:'주변 레이더',onclick:()=>this.onRisk(this.operations.selected)}),host?null:this.expandButton,host?null:this.foldButton,close));
     this.detailOperations=e('section',{'aria-label':'기체별 운항 지시'});this.settingsHost=e('section',{class:'pilot-profile'});
     this.consoleBody=e('div',{class:'pilot-console-body'},this.detailOperations,this.settingsHost);
-    this.console.append(this.consoleBody);this.document.body.append(this.console);this.document.body.setAttribute('data-pilot-console','true');
-    this.console.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();if(!this.collapsed)this.fold();else this.close();}};
-    if(this.api.operations)this.operations.mount(this.detailOperations);this.draw();this.foldButton.focus?.();
+    this.console.append(this.consoleBody);(host??this.document.body).append(this.console);
+    if(!host)this.document.body.setAttribute('data-pilot-console','true');
+    this.console.onkeydown=event=>{if(event.key==='Escape'&&!this.workspaceHost){event.stopPropagation();if(!this.collapsed)this.fold();else this.close();}};
+    if(this.api.operations)this.operations.mount(this.detailOperations);this.draw();if(!host)this.foldButton.focus?.();
   }
   fold(){this.collapsed=!this.collapsed;this.consoleBody.hidden=this.collapsed;this.consoleBody.inert=this.collapsed;
     this.console.setAttribute('data-collapsed',String(this.collapsed));this.foldButton.setAttribute('aria-expanded',String(!this.collapsed));
     this.foldButton.setAttribute('aria-label',this.collapsed?'조종사 컨트롤 펼치기':'조종사 컨트롤 접기');}
   close(){if(this.detailOperations)this.operations.unmount(this.detailOperations);this.detailOperations=null;
-    this.console?.remove();this.console=null;this.settingsHost=null;this.document.body.removeAttribute('data-pilot-console');this.launch?.focus?.();}
+    this.console?.remove();this.console=null;this.settingsHost=null;this.workspaceHost=null;
+    this.document.body.removeAttribute('data-pilot-console');this.launch?.focus?.();}
 
   // What is on screen now: the stored value unless the operator has typed over it.
   valueOf(name) {
@@ -90,11 +111,11 @@ export class PilotPanel {
     try {
       this.described = await this.api.write(values);
       this.draft = {};
-      this.notify('ok', '운항 속도를 적용했습니다. 이후 만드는 비행 계획에 적용됩니다.');
+      this.notify('ok', '운항 속도 적용, 이후 생성 비행 계획부터 반영');
       this.draw();
       return this.described;
     } catch (error) {
-      this.notify('error', error?.message ?? '운항 속도를 저장하지 못했습니다.');
+      this.notify('error', error?.message ?? '운항 속도 저장 실패');
       return null;
     } finally {
       this.busy = false; this.paintActions();
@@ -106,11 +127,11 @@ export class PilotPanel {
     try {
       this.described = await this.api.reset();
       this.draft = {};
-      this.notify('ok', '기본값으로 되돌렸습니다.');
+      this.notify('ok', '기본값 복원');
       this.draw();
       return this.described;
     } catch (error) {
-      this.notify('error', error?.message ?? '되돌리지 못했습니다.');
+      this.notify('error', error?.message ?? '기본값 복원 실패');
       return null;
     } finally {
       this.busy = false; this.paintActions();
@@ -122,8 +143,8 @@ export class PilotPanel {
     const body = this.settingsHost;
     if (!body) return;
     body.textContent = '';
-    if(this.onDecisions)body.append(this.el('button',{type:'button',class:'stakeholder-chart',text:'의사결정 차트 ↗',onclick:()=>this.onDecisions()}));
-    const settings=this.el('details',{class:'pilot-settings',open:'open'},this.el('summary',{text:'운항 파라미터 · 계획 속도'}));
+    if(this.onDecisions)body.append(iconLabel(this.document,this.el('button',{type:'button',class:'stakeholder-chart',onclick:()=>this.onDecisions()}),'branch','의사결정 차트'));
+    const settings=this.el('details',{class:'pilot-settings',open:'open'},this.el('summary',{text:'운항 파라미터 (계획 속도)'}));
     body.append(settings);
     const fieldsBody=this.el('div',{});settings.append(fieldsBody);
     fieldsBody.append(this.el('h3', {class: 'sim-heading', id: 'pilot-title', text: '운항 속도'}));
@@ -132,11 +153,14 @@ export class PilotPanel {
       return;
     }
     if (!this.described) {
-      fieldsBody.append(this.el('p', {class: 'sim-empty', id: 'pilot-loading', text: '불러오는 중입니다...'}));
+      // Still asking, or asked and told there is no profile: two different lines.
+      fieldsBody.append(this.answered
+        ? this.el('p', {class: 'sim-empty', id: 'pilot-empty', text: '운항 속도 수신 없음'})
+        : this.el('p', {class: 'sim-empty', id: 'pilot-loading', text: '불러오는 중'}));
       return;
     }
-    fieldsBody.append(this.el('p', {class: 'pilot-source', id: 'pilot-source', text: this.described.source}));
-    fieldsBody.append(this.el('p', {class: 'pilot-note', id: 'pilot-not-taken', text: this.described.not_taken}));
+    // Where the numbers come from stays on the page; what was deliberately not taken is said on hover.
+    fieldsBody.append(this.el('p', {class: 'pilot-source', id: 'pilot-source', title: this.described.not_taken || undefined, text: this.described.source}));
     fieldsBody.append(this.fields());
     fieldsBody.append(this.phases());
     fieldsBody.append(this.actions());
@@ -147,7 +171,7 @@ export class PilotPanel {
     this.inputs = new Map();
     const groups=new Map();
     for (const field of this.described.fields ?? []) {
-      const title=field.name.startsWith('taxi_')?'지상 이동':field.name.includes('vertical')?'이륙 · 착륙':'순항 · 천이';
+      const title=field.name.startsWith('taxi_')?'지상 이동':field.name.includes('vertical')?'이륙과 착륙':'순항과 천이';
       if(!groups.has(title)){const group=this.el('fieldset',{class:'pilot-group'},this.el('legend',{text:title}));groups.set(title,group);list.append(group);}
       const input = this.el('input', {type: 'number', id: `pilot-${field.name}`,
         value: String(this.valueOf(field.name)), min: String(field.min), max: String(field.max),
@@ -158,9 +182,9 @@ export class PilotPanel {
         this.el('span', {class: 'pilot-unit', text: field.unit}),
         // The one number that is ours rather than the operating figures'.
         field.ours ? this.el('span', {class: 'pilot-ours', text: '기체 값'}) : null);
-      groups.get(title).append(this.el('label', {class: 'pilot-field', 'data-name': field.name},
-        label, input,
-        field.note ? this.el('small', {class: 'pilot-hint', text: field.note}) : null));
+      // What a number is for is said on hover over its field, not in small print under it.
+      groups.get(title).append(this.el('label', {class: 'pilot-field', 'data-name': field.name, title: field.note || undefined},
+        label, input));
     }
     return list;
   }
@@ -191,7 +215,7 @@ export class PilotPanel {
     if (!this.derivedNode) return;
     const stall = this.valueOf('stall_kt'), factor = this.valueOf('transition_factor');
     this.derivedNode.textContent =
-      `천이 속도 ${number(stall * factor)} kt · 순항 ${number(this.valueOf('cruise_kt') * 0.514444)} m/s`;
+      `천이 속도 ${number(stall * factor)} kt, 순항${number(this.valueOf('cruise_kt') * 0.514444)} m/s`;
   }
 
   actions() {

@@ -97,6 +97,11 @@ test("the globe applies the building style when the tileset attaches, at the ope
   // level has to reach the ones already attached rather than only the next one.
   assert.match(source,/restyleBuildingTilesets\(\)\s*\{[\s\S]*?tiles\.style=buildingStyle\(this\.C,look\)/);
   assert.match(source,/setBuildingAppearance\([\s\S]*?this\.restyleBuildingTilesets\(\)/);
+  // Photographs are not recoloured: V-World features have no height, so the
+  // ramp's darkest band used to multiply every facade pale blue-grey.
+  const restyle=source.match(/restyleBuildingTilesets\(\)\s*\{[\s\S]*?\n  \}/)[0];
+  assert.doesNotMatch(restyle,/for\(const tiles of \[[^\]]*vworld3d/);
+  assert.match(restyle,/this\.vworld3d\.tileset\.style=undefined/);
 });
 
 test('the tint and the level are a multiply over the height ramp, not a new ramp',()=>{

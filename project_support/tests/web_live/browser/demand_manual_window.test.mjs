@@ -14,7 +14,10 @@ for(const seats of ['4','6','8'])test(`visible cloned demand panel retains ${sea
  visible.records=['a','b'].map((id,i)=>({id,name:id,gates:4,latitude:37.5,longitude:127+i/10}));
  visible.state={...visible.state,scope:['a','b'],manual:{want:true,seats,vertiport:'a'}};
  await visible.generate();
- assert.deepEqual(events,[['loaded',applied,{want:true,seats,vertiport:'a'}],['open',applied,{want:true,seats,vertiport:'a'}]]);
+ assert.deepEqual(events,[['loaded',applied,{want:true,seats,vertiport:'a'}]]);
+ await visible.openControlPanel();
+ assert.deepEqual(events,[['loaded',applied,{want:true,seats,vertiport:'a'}],
+   ['open',applied,{want:true,seats,vertiport:'a'}]],'explicit entry opens the generated plan with its manual request');
  assert.equal(source.plan,null);assert.equal(source.manualRequest().want,false);
  assert.equal(visible.plan,applied);
 });

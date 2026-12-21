@@ -34,7 +34,7 @@ test('ground labels distinguish the observed stopped wait from a restricted movi
   assert.equal(labels.mapEntityLabel(e,{labels:false,status:true}),'지상 대기');
   assert.equal(labels.mapEntityLabel(e,{labels:true,status:false}),'UAM0070');
   assert.equal(labels.mapEntityLabel(e,{labels:false,status:false}),'');
-  assert.equal(labels.mapEntityLabel({...e,ground_waiting:false}),'UAM0070\n지상 이동 · 감속');
-  assert.equal(labels.mapEntityLabel({...e,ground_waiting:false,ground_action:null}),'UAM0070\n지상 이동 · 도착');
+  assert.equal(labels.mapEntityLabel({...e,ground_waiting:false}),'UAM0070\n지상 이동 감속');
+  assert.equal(labels.mapEntityLabel({...e,ground_waiting:false,ground_action:null}),'UAM0070\n지상 이동 (도착)');
   assert.equal(labels.mapEntityLabel({...e,flight_phase:'descent'}),'UAM0070\n접근','old ground fields cannot hide flight status');
 });

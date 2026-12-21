@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "module": "mumt_air_simulation",
+  "label": "MUMT Air Teaming Models",
+  "group": "engine",
+  "thesis_block": "MUMT / 전투기–무인 편대기 협업 모델(편대 비행, 전자전, 표적 위치 추정, 임무 할당, 지형 차폐)",
+  "summary": "전투기와 무인 편대기의 편대 비행, 레이더·데이터링크·위성항법 재밍, 방위 측정 위치 추정, 입찰 할당, 지형 차폐 침투를 계산한다",
+  "requires": [],
+  "owns": [
+    "digital_twin/contracts/mumt_air.py",
+    "digital_twin/simulation/mumt_air"
+  ],
+  "must_not_import": [
+    "digital_twin.runtime",
+    "communication",
+    "user_application",
+    "data"
+  ],
+  "status": "available"
+}

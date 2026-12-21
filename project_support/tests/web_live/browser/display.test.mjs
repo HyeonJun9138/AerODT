@@ -12,11 +12,56 @@ test('camera eases monotonically, clamps dropped frames and reverses immediately
   const next = motion.advance(1000); assert.ok(next < 1000 && next > 500);
   motion.wheel(next, -120); assert.ok(motion.target > next);
 });
+
+test('mouse notches and fine trackpad deltas zoom the map by the same modest ratio', () => {
+  for (const [sign, lowest, highest] of [[1, 860, 880], [-1, 1140, 1160]]) {
+    const wheel = new CameraRangeMotion(), pad = new CameraRangeMotion();
+    wheel.wheel(1000, sign * 120);
+    for (let i = 0; i < 12; i += 1) pad.wheel(1000, sign * 10);
+    assert.ok(wheel.target > lowest && wheel.target < highest, `a wheel notch targeted ${wheel.target} m`);
+    assert.ok(Math.abs(pad.target - wheel.target) < 1e-8);
+    wheel.wheel(1000, -sign * 120);
+    assert.ok(sign > 0 ? wheel.target > 1000 : wheel.target < 1000, 'a reversal starts from the visible range');
+  }
+});
+
+test('a zoom button eases in and out at the same pace while preserving its destination', () => {
+  for (const target of [650, 1500]) {
+    let now = 0, range = 1000;
+    const motion = new CameraRangeMotion({now: () => now});
+    motion.moveTo(range, target);
+    for (let i = 0; i < 5; i += 1) {now += 20; range = motion.advance(range);}
+    const progress = Math.log(range / 1000) / Math.log(target / 1000);
+    assert.ok(progress > .29 && progress < .37, `100 ms covered ${Math.round(progress * 100)}% of the zoom`);
+    for (let i = 0; i < 200; i += 1) {now += 20; range = motion.advance(range);}
+    assert.equal(range, target);
+  }
+});
 test('LOD hysteresis, selection priority and hidden objects', () => {
   assert.equal(chooseLod({distance: 45000, previous: 'model'}), 'model');
   assert.equal(chooseLod({distance: 45000, previous: 'point'}), 'point');
   assert.equal(chooseLod({distance: 90000, selected: true}), 'model');
   assert.equal(chooseLod({distance: 10, visible: false}), 'hidden');
+});
+test('screen-size model admission keeps distant aircraft as glyphs until 16 px with 12 px hysteresis',()=>{
+  const distanceFor=pixels=>20*900/(2*pixels*Math.tan(Math.PI/6));
+  const lod=(pixels,previous,selected=false)=>chooseLod({distance:distanceFor(pixels),previous,selected,
+    sizeM:20,viewportHeight:900,fov:Math.PI/3});
+  assert.equal(lod(14,'billboard'),'billboard');
+  assert.equal(lod(17,'billboard'),'model');
+  assert.equal(lod(13,'model'),'model');
+  assert.equal(lod(11,'model'),'billboard');
+  assert.equal(lod(1,'billboard',true),'model');
+});
+test('a UAM-sized override requires 32 px for a new model and retains it to 24 px',()=>{
+  const distanceFor=pixels=>20*900/(2*pixels*Math.tan(Math.PI/6));
+  const lod=(pixels,previous,selected=false)=>chooseLod({distance:distanceFor(pixels),previous,selected,
+    sizeM:20,viewportHeight:900,fov:Math.PI/3,modelEnterPixels:32,modelHoldPixels:24});
+  assert.equal(lod(31,'billboard'),'billboard');
+  assert.equal(lod(33,'billboard'),'model');
+  assert.equal(lod(25,'model'),'model');
+  assert.equal(lod(23,'model'),'billboard');
+  assert.equal(lod(1,'billboard',true),'model');
 });
 const entity = (x, quality = 'valid') => ({entity_id:'a',position_ecef_m:[x,0,0],quality,state_time:100+x});
 test('display interpolates only known samples, holds at the newest and removes absent entities', () => {
@@ -87,7 +132,7 @@ test('loading weights report actual completed work and smooth progress never exc
  const shown=smoothProgress(0,80,100);assert.ok(shown>0 && shown<80);assert.ok(smoothProgress(shown,80,100000)<=80);
 });
 test('apparent size promotes large nearby objects while small distant objects remain points',()=>{
- assert.equal(chooseLod({distance:100000,sizeM:1000,viewportHeight:720,fov:Math.PI/3}),'model');
+ assert.equal(chooseLod({distance:100000,sizeM:3000,viewportHeight:720,fov:Math.PI/3}),'model');
  assert.equal(chooseLod({distance:100000,sizeM:1,viewportHeight:720,fov:Math.PI/3}),'point');
 });
 test('default browser reconnect timer preserves its global receiver',()=>{
@@ -107,7 +152,8 @@ test('persistent continuity id prevents smoothing across a skipped discontinuity
 
 test('small vehicles do not promote to models solely because they are within 35 km',()=>{
  assert.equal(chooseLod({distance:30000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'point');
- assert.equal(chooseLod({distance:2000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'model');
+ assert.equal(chooseLod({distance:2000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'billboard');
+ assert.equal(chooseLod({distance:1000,sizeM:37,viewportHeight:720,fov:Math.PI/3}),'model');
 });
 test('display sample containers and interpolation buffers are reused without changing old snapshots',()=>{
  const samples=new DisplaySamples();const first=entity(0);

@@ -1,0 +1,305 @@
+{
+  "physics-type": "fast-physics",
+  "pilot-response": {"acceleration_mps2": 4.1, "brake_mps2": 3.8, "vertical_mps2": 2.45, "yaw_acceleration_deg_s2": 165},
+  "links": [
+    {
+      "name": "Frame",
+      "inertial": {
+        "mass": 4.2,
+        "inertia": {
+          "type": "geometry",
+          "geometry": {
+            "box": {
+              "size": ".46 .38 .56"
+            }
+          }
+        },
+        "aerodynamics": {
+          "drag-coefficient": 0.55,
+          "type": "geometry",
+          "geometry": {
+            "box": {
+              "size": ".34 .28 .16"
+            }
+          }
+        }
+      },
+      "collision": {
+        "restitution": 0.1,
+        "friction": 0.5
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_1",
+      "inertial": {
+        "origin": {
+          "xyz": "0.519615 -0.3 -0.067",
+          "rpy-deg": "0 0 0"
+        },
+        "mass": 0.105,
+        "inertia": {
+          "type": "point-mass"
+        }
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_2",
+      "inertial": {
+        "origin": {
+          "xyz": "0.519615 0.3 -0.067",
+          "rpy-deg": "0 0 0"
+        },
+        "mass": 0.105,
+        "inertia": {
+          "type": "point-mass"
+        }
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_3",
+      "inertial": {
+        "origin": {
+          "xyz": "0 0.6 -0.067",
+          "rpy-deg": "0 0 0"
+        },
+        "mass": 0.105,
+        "inertia": {
+          "type": "point-mass"
+        }
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_4",
+      "inertial": {
+        "origin": {
+          "xyz": "-0.519615 0.3 -0.067",
+          "rpy-deg": "0 0 0"
+        },
+        "mass": 0.105,
+        "inertia": {
+          "type": "point-mass"
+        }
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_5",
+      "inertial": {
+        "origin": {
+          "xyz": "-0.519615 -0.3 -0.067",
+          "rpy-deg": "0 0 0"
+        },
+        "mass": 0.105,
+        "inertia": {
+          "type": "point-mass"
+        }
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_6",
+      "inertial": {
+        "origin": {
+          "xyz": "0 -0.6 -0.067",
+          "rpy-deg": "0 0 0"
+        },
+        "mass": 0.105,
+        "inertia": {
+          "type": "point-mass"
+        }
+      }
+    }
+  ],
+  "joints": [
+    {
+      "id": "Frame_DRONE_ROTOR_1",
+      "type": "fixed",
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_1",
+      "axis": "0 0 1"
+    },
+    {
+      "id": "Frame_DRONE_ROTOR_2",
+      "type": "fixed",
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_2",
+      "axis": "0 0 1"
+    },
+    {
+      "id": "Frame_DRONE_ROTOR_3",
+      "type": "fixed",
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_3",
+      "axis": "0 0 1"
+    },
+    {
+      "id": "Frame_DRONE_ROTOR_4",
+      "type": "fixed",
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_4",
+      "axis": "0 0 1"
+    },
+    {
+      "id": "Frame_DRONE_ROTOR_5",
+      "type": "fixed",
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_5",
+      "axis": "0 0 1"
+    },
+    {
+      "id": "Frame_DRONE_ROTOR_6",
+      "type": "fixed",
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_6",
+      "axis": "0 0 1"
+    }
+  ],
+  "controller": {
+    "id": "Simple_Flight_Controller",
+    "airframe-setup": "hexarotor-x",
+    "type": "simple-flight-api",
+    "simple-flight-api-settings": {
+      "parameters": {},
+      "actuator-order": [
+        {
+          "id": "DRONE_ROTOR_1_motor"
+        },
+        {
+          "id": "DRONE_ROTOR_2_motor"
+        },
+        {
+          "id": "DRONE_ROTOR_3_motor"
+        },
+        {
+          "id": "DRONE_ROTOR_4_motor"
+        },
+        {
+          "id": "DRONE_ROTOR_5_motor"
+        },
+        {
+          "id": "DRONE_ROTOR_6_motor"
+        }
+      ]
+    }
+  },
+  "actuators": [
+    {
+      "name": "DRONE_ROTOR_1_motor",
+      "type": "rotor",
+      "enabled": true,
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_1",
+      "origin": {
+        "xyz": "0.519615 -0.3 -0.067",
+        "rpy-deg": "0 0 0"
+      },
+      "rotor-settings": {
+        "turning-direction": "clock-wise",
+        "normal-vector": "0 0 -1",
+        "coeff-of-thrust": 0.109919,
+        "coeff-of-torque": 0.040164,
+        "max-rpm": 2629.594,
+        "propeller-diameter": 0.48,
+        "smoothing-tc": 0.03
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_2_motor",
+      "type": "rotor",
+      "enabled": true,
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_2",
+      "origin": {
+        "xyz": "0.519615 0.3 -0.067",
+        "rpy-deg": "0 0 0"
+      },
+      "rotor-settings": {
+        "turning-direction": "counter-clock-wise",
+        "normal-vector": "0 0 -1",
+        "coeff-of-thrust": 0.109919,
+        "coeff-of-torque": 0.040164,
+        "max-rpm": 2629.594,
+        "propeller-diameter": 0.48,
+        "smoothing-tc": 0.03
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_3_motor",
+      "type": "rotor",
+      "enabled": true,
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_3",
+      "origin": {
+        "xyz": "0 0.6 -0.067",
+        "rpy-deg": "0 0 0"
+      },
+      "rotor-settings": {
+        "turning-direction": "clock-wise",
+        "normal-vector": "0 0 -1",
+        "coeff-of-thrust": 0.109919,
+        "coeff-of-torque": 0.040164,
+        "max-rpm": 2629.594,
+        "propeller-diameter": 0.48,
+        "smoothing-tc": 0.03
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_4_motor",
+      "type": "rotor",
+      "enabled": true,
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_4",
+      "origin": {
+        "xyz": "-0.519615 0.3 -0.067",
+        "rpy-deg": "0 0 0"
+      },
+      "rotor-settings": {
+        "turning-direction": "counter-clock-wise",
+        "normal-vector": "0 0 -1",
+        "coeff-of-thrust": 0.109919,
+        "coeff-of-torque": 0.040164,
+        "max-rpm": 2629.594,
+        "propeller-diameter": 0.48,
+        "smoothing-tc": 0.03
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_5_motor",
+      "type": "rotor",
+      "enabled": true,
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_5",
+      "origin": {
+        "xyz": "-0.519615 -0.3 -0.067",
+        "rpy-deg": "0 0 0"
+      },
+      "rotor-settings": {
+        "turning-direction": "clock-wise",
+        "normal-vector": "0 0 -1",
+        "coeff-of-thrust": 0.109919,
+        "coeff-of-torque": 0.040164,
+        "max-rpm": 2629.594,
+        "propeller-diameter": 0.48,
+        "smoothing-tc": 0.03
+      }
+    },
+    {
+      "name": "DRONE_ROTOR_6_motor",
+      "type": "rotor",
+      "enabled": true,
+      "parent-link": "Frame",
+      "child-link": "DRONE_ROTOR_6",
+      "origin": {
+        "xyz": "0 -0.6 -0.067",
+        "rpy-deg": "0 0 0"
+      },
+      "rotor-settings": {
+        "turning-direction": "counter-clock-wise",
+        "normal-vector": "0 0 -1",
+        "coeff-of-thrust": 0.109919,
+        "coeff-of-torque": 0.040164,
+        "max-rpm": 2629.594,
+        "propeller-diameter": 0.48,
+        "smoothing-tc": 0.03
+      }
+    }
+  ]
+}

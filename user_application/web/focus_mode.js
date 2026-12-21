@@ -4,6 +4,8 @@
 // clock, and the map's own attribution, which is not chrome and may not be
 // hidden. One round control beside the clock is always on screen, in both
 // directions, because a view with no way out of it is a trap.
+import {iconSvg} from './shell/icons.js';
+
 export class FocusMode {
   constructor({document = globalThis.document, onChange = () => {}} = {}) {
     Object.assign(this, {document, onChange});
@@ -27,9 +29,10 @@ export class FocusMode {
     button.setAttribute('aria-pressed', String(this.active));
     button.setAttribute('aria-label', this.active ? '시야 집중 모드 해제' : '시야 집중 모드');
     button.setAttribute('title', this.active
-      ? '집중 모드 해제 — 패널을 다시 표시합니다 (Esc)'
-      : '시야 집중 모드 — 지도·시계·조종석 계기를 유지하고 작업 패널을 숨깁니다');
-    if (button.textContent !== (this.active ? '◉' : '◎')) button.textContent = this.active ? '◉' : '◎';
+      ? '집중 모드 해제, 패널 다시 표시 (Esc)'
+      : '시야 집중 모드: 지도, 시계, 조종석 계기 유지, 작업 패널 숨김');
+    // One icon from the set (shell/icons.js); pressed or not is said by aria-pressed, which the styles read.
+    if (button.querySelector && !button.querySelector('svg') && 'innerHTML' in button) button.innerHTML = iconSvg('focus', {size: 16});
   }
   // Wire the round control and Escape. Escape leaves focus mode before anything
   // else can read it, or the key would deselect the aircraft being watched and

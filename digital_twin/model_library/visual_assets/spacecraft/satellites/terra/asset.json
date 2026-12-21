@@ -55,15 +55,39 @@
     "browser_measured_extent": 26053.829634893907
   },
   "conversion": {
-    "operation": "web_compatibility_repair",
-    "tool": "asset_library.py",
-    "source_sha256": "8794857595f7a7d416184fe926ecb50e11bf267dbe471d1cf2728a85e8d017fa",
-    "removed_uris": [
-      "..\\Terra.fbm\\Side_Panels_TERRA.tga",
-      "..\\Terra.fbm\\solarpanels.tga"
-    ],
-    "changes": [],
-    "note": "Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. "
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "015d7b3b1dd3dc5f5473d7cbf6825f0c8d31cafce4ba3efcc72ba4e5296dafbf",
+    "source_conversion": {
+      "operation": "web_compatibility_repair",
+      "tool": "asset_library.py",
+      "source_sha256": "8794857595f7a7d416184fe926ecb50e11bf267dbe471d1cf2728a85e8d017fa",
+      "removed_uris": [
+        "..\\Terra.fbm\\Side_Panels_TERRA.tga",
+        "..\\Terra.fbm\\solarpanels.tga"
+      ],
+      "changes": [],
+      "note": "Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. "
+    },
+    "finishes": {
+      "aluminium": 1,
+      "black_paint": 1,
+      "colour_paint": 1,
+      "gold_foil": 4,
+      "grey_paint": 1,
+      "silver_foil": 1,
+      "solar_cells": 1,
+      "white_paint": 1
+    },
+    "texture_coordinates": {
+      "primitives": 1,
+      "before": 80,
+      "after": 120
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "terra",
@@ -71,8 +95,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 2150364,
-    "sha256": "015d7b3b1dd3dc5f5473d7cbf6825f0c8d31cafce4ba3efcc72ba4e5296dafbf"
+    "bytes": 2190324,
+    "sha256": "e43759835fce23f0ec77dd3493b12d7cf33f2642de192a353e461b4901284280"
   },
   "geometry": {
     "meshes": 22,
@@ -91,12 +115,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "015d7b3b1dd3dc5f5473d7cbf6825f0c8d31cafce4ba3efcc72ba4e5296dafbf"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "e43759835fce23f0ec77dd3493b12d7cf33f2642de192a353e461b4901284280"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 7944,
-    "sha256": "c7f458f39be1f45dde8c5d8f22568e42b266693d27e131c78a30d0fd379944eb"
+    "bytes": 9502,
+    "sha256": "91ba45ac1db8e070e882673e6960b2ef70d6de2449a358789be33bcf458eb388"
   }
 }

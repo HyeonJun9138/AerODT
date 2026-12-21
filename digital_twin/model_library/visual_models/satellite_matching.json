@@ -634,8 +634,8 @@
       }
     },
     {
-      "asset_id": "starlink_flat",
-      "label": "Starlink형 평판 위성",
+      "asset_id": "starlink_v2_mini",
+      "label": "Starlink V2 Mini",
       "family": {
         "names": [
           "^STARLINK"

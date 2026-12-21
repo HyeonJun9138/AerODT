@@ -1,0 +1,1 @@
+"""MUMT domain HTTP routes."""

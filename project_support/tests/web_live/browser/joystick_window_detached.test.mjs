@@ -57,7 +57,7 @@ test('a modal that refuses to open is reported, not left over the page', () => {
     // A dialog that accepts showModal but never becomes open: the page's clicks
     // are gone and there is nothing on screen to give them back.
     root.showModal = () => {};
-    assert.throws(() => panel.open(), /조이스틱 설정 창을 열지 못했습니다/);
+    assert.throws(() => panel.open(), /조이스틱 설정 창 열기 실패/);
   } finally {restore();}
 });
 

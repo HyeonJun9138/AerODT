@@ -1,12 +1,16 @@
 """Publish verified browser flight portraits without changing source models."""
 import hashlib,json,shutil
+import argparse
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
 IDS=['projectairsim_airtaxi','kp2a','joby_s4','amvlab_evtol','x_57']
 
 def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--asset',choices=IDS,help='Publish just this validated aircraft portrait.')
+    chosen=parser.parse_args().asset
     prepared=[]
-    for identifier in IDS:
+    for identifier in ([chosen] if chosen else IDS):
         directory=ROOT/'digital_twin/model_library/visual_assets/aircraft/civilian'/identifier
         report=json.loads((ROOT/f'data/workspace/visual_assets/browser/{identifier}_flight.json').read_text(encoding='utf-8'))
         meta=json.loads((directory/'asset.json').read_text(encoding='utf-8'))

@@ -44,7 +44,7 @@ export function predictionMap(document,{entities,ports,network,forecasts,scope,r
     if(!inside(port))continue;const [x,y]=point(port),chosen=port.id===selected;
     const g=s('g',{class:'pred-port',transform:`translate(${x} ${y})`,'data-selected':String(chosen),role:'button',tabindex:0,
       'aria-label':`${port.name} 버티포트 선택`,onclick:()=>onPick('vertiport',port.id),onkeydown:e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();onPick('vertiport',port.id);}}},
-      s('title',{text:`${port.name} · ${port.id}`}),s('rect',{x:-9,y:-9,width:18,height:18,rx:5}),s('text',{x:0,y:4,'text-anchor':'middle',class:'pred-port-symbol',text:'H'}));
+      s('title',{text:`${port.name} (${port.id})`}),s('rect',{x:-9,y:-9,width:18,height:18,rx:5}),s('text',{x:0,y:4,'text-anchor':'middle',class:'pred-port-symbol',text:'H'}));
     if(chosen)g.append(s('circle',{r:17,class:'pred-port-focus'}));
     if(layers.labels!==false){const text=port.name??port.id,labelWidth=text.length*11+6;
       const options=[[14,-13],[14,23],[-labelWidth-14,-13],[-labelWidth-14,23]];
@@ -58,7 +58,7 @@ export function predictionMap(document,{entities,ports,network,forecasts,scope,r
     const g=s('g',{class:'pred-aircraft',transform:`translate(${x} ${y})`,'data-selected':String(chosen),'data-moving':String(moving),
       'data-stale':String(entity.quality==='stale'),role:'button',tabindex:chosen?0:-1,'aria-label':`${entity.name} ${PHASES[entity.flight_phase]??'상태 미상'} 선택`,
       onclick:()=>onPick('pilot',entity.entity_id),onkeydown:e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();onPick('pilot',entity.entity_id);}}},
-      s('title',{text:`${entity.name} · ${PHASES[entity.flight_phase]??entity.flight_phase} · ${Math.round(entity.altitude_m??0)} m`}));
+      s('title',{text:`${entity.name}, ${PHASES[entity.flight_phase]??entity.flight_phase}, ${Math.round(entity.altitude_m??0)} m`}));
     g.append(s('circle',{r:13,class:'pred-aircraft-hit'}));
     if(chosen)g.append(s('circle',{r:17,class:'pred-aircraft-ring'}));
     if(moving)g.append(s('path',{d:'M0 -8L5 5L0 2L-5 5Z',transform:`rotate(${Number(entity.heading_deg)||0})`,class:'pred-aircraft-shape'}));
@@ -68,7 +68,7 @@ export function predictionMap(document,{entities,ports,network,forecasts,scope,r
   }
   if(example&&role==='vertiport'){const x=cx+1400*scale,y=cy-1200*scale;
     svg.append(s('g',{class:'pred-example-contact','aria-hidden':'true'},s('circle',{cx:x,cy:y,r:15}),s('path',{d:`M${x-7} ${y}h14M${x} ${y-7}v14`}),
-      s('text',{x:x+22,y:y-3,text:'미확인 표적 · 예시'}),s('text',{x:x+22,y:y+15,text:'감시 입력 연결 예정'})));}
+      s('text',{x:x+22,y:y-3,text:'미확인 표적 (예시)'}),s('text',{x:x+22,y:y+15,text:'감시 입력 연결 예정'})));}
   svg.append(s('g',{class:'pred-north','aria-hidden':'true'},s('path',{d:`M${width-30} 60V27m-7 10 7-10 7 10`}),s('text',{x:width-30,y:18,'text-anchor':'middle',text:'N'})));
   const km=scope.radius>15000?10:scope.radius>6000?5:1,length=km*1000*scale;
   svg.append(s('g',{class:'pred-scale','aria-hidden':'true'},s('path',{d:`M24 ${height-22}v6h${length}v-6`}),s('text',{x:24,y:height-30,text:`${km} km`})));

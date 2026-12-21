@@ -69,7 +69,7 @@ test('a status has its own colour, so a delay is seen before it is read', () => 
 test('an empty board says so, and one with no answer yet says that instead', () => {
   const nothing = canvas();
   assert.equal(paintBoard(nothing, {departures: [], arrivals: []}, {}), 0);
-  assert.ok(nothing.texts().some(text => /예정된 운항이 없습니다/.test(text)));
+  assert.ok(nothing.texts().some(text => /예정 운항 없음/.test(text)));
   const waiting = canvas();
   assert.equal(paintBoard(waiting, null, {}), 0);
   assert.ok(waiting.texts().some(text => /불러오는 중/.test(text)));
@@ -140,8 +140,8 @@ test('everybody faces something: a heading is a compass bearing, not a vector', 
 
 test('a gate says which flight it is boarding, not just its own number', () => {
   const signs = gateSigns(BOARD);
-  assert.equal(signs.get('G3'), 'G3 · 07:42 잠실 · 탑승');
-  assert.equal(signs.get('G1'), 'G1 · 07:55 잠실 · 예정');
+  assert.equal(signs.get('G3'), 'G3 07:42 잠실 탑승');
+  assert.equal(signs.get('G1'), 'G1 07:55 잠실 예정');
   // Arrivals are not boarding anybody, so G2 keeps its plain sign.
   assert.equal(signs.has('G2'), false);
   assert.equal(gateSigns(null).size, 0);

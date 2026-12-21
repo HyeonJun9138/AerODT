@@ -1,0 +1,647 @@
+{
+  "schemaVersion": 1,
+  "id": "moving_target_hunt",
+  "order": 3,
+  "title": "이동 목표 추적 미션",
+  "summary": "무인 편대기 2대가 GNSS·데이터링크 재밍을 받는 산악 계곡에서 이동식 발사 차량을 찾아 따라가고, KF-21 보라매 1에 넘깁니다. 공격 승인을 받아 목표를 맞히고 결과를 확인한 뒤, 두 번째 발사 차량과 포대 기지로 이어 갑니다. 모든 지역과 기지는 게임을 위한 가상 설정입니다.",
+  "origin": {
+    "latitude": 38.05,
+    "longitude": 127.97
+  },
+  "maxS": 1800,
+  "home": {
+    "latitude": 37.7,
+    "longitude": 127.85,
+    "altitude": 4000
+  },
+  "parameters": {
+    "radar": {
+      "beamwidthDeg": 3.0,
+      "sidelobeDb": -25.0
+    },
+    "rcs": {
+      "kf21": 1.0,
+      "lowus": 0.3,
+      "ew_uav": 1.0,
+      "swarm_drone": 0.02,
+      "bandit_fighter": 1.0
+    },
+    "gnss": {
+      "signalDbm": -130.0,
+      "lostAboveDb": 40.0,
+      "rxGainDb": -10.0,
+      "antiJamDb": {
+        "swarm_drone": 0.0,
+        "lowus": 15.0,
+        "ew_uav": 10.0,
+        "kf21": 25.0,
+        "bandit_fighter": 0.0
+      },
+      "insDriftMps2": {
+        "swarm_drone": 0.03,
+        "lowus": 0.003,
+        "ew_uav": 0.003,
+        "kf21": 0.0005
+      }
+    },
+    "pk": {
+      "BOMB": {
+        "ground": 0.9,
+        "radar": 0.9
+      },
+      "STANDOFF": {
+        "ground": 0.95,
+        "radar": 0.95
+      },
+      "ARM": {
+        "radar": 0.85
+      },
+      "AAM-L": {
+        "fighter": 0.75,
+        "drone": 0.8
+      },
+      "AAM-S": {
+        "fighter": 0.85,
+        "drone": 0.9
+      },
+      "SAM-A": {
+        "kf21": 0.3,
+        "lowus": 0.45,
+        "ew_uav": 0.6,
+        "swarm_drone": 0.55
+      },
+      "SAM-B": {
+        "kf21": 0.35,
+        "lowus": 0.45,
+        "ew_uav": 0.65,
+        "swarm_drone": 0.4
+      },
+      "SAM-C": {
+        "kf21": 0.4,
+        "lowus": 0.55,
+        "ew_uav": 0.7,
+        "swarm_drone": 0.6
+      },
+      "SAM-P": {
+        "kf21": 0.15,
+        "lowus": 0.25,
+        "ew_uav": 0.4,
+        "swarm_drone": 0.65
+      },
+      "AAM-R": {
+        "kf21": 0.35,
+        "lowus": 0.6,
+        "ew_uav": 0.7,
+        "swarm_drone": 0.5
+      }
+    },
+    "datalink": {
+      "snrRefDb": 25,
+      "refRangeM": 50000,
+      "lostBelowDb": 0,
+      "goodAboveDb": 15,
+      "delegationS": 90,
+      "afterDelegation": "rejoin",
+      "nominalLeadRangeM": 28000
+    },
+    "auction": {
+      "exposureWeight": 3.0,
+      "alternateWeaponS": 60,
+      "mannedRiskS": 240,
+      "mannedMaxExposureS": 0
+    },
+    "approvalDelayS": 4
+  },
+  "aircraft": [
+    {
+      "id": "lead1",
+      "callsign": "보라매 1",
+      "role": "lead",
+      "model": "kf21",
+      "start": {
+        "latitude": 37.76,
+        "longitude": 127.86,
+        "altitude": 8000,
+        "heading": 10
+      },
+      "speed": 230,
+      "weapons": {
+        "STANDOFF": 2,
+        "BOMB": 2,
+        "AAM-L": 2,
+        "AAM-S": 2
+      }
+    },
+    {
+      "id": "wing11",
+      "callsign": "매 11",
+      "role": "wingman",
+      "model": "lowus",
+      "leader": "lead1",
+      "start": {
+        "latitude": 37.752,
+        "longitude": 127.868,
+        "altitude": 7800,
+        "heading": 10
+      },
+      "speed": 225,
+      "weapons": {
+        "BOMB": 2
+      }
+    },
+    {
+      "id": "wing12",
+      "callsign": "매 12",
+      "role": "wingman",
+      "model": "lowus",
+      "leader": "lead1",
+      "start": {
+        "latitude": 37.754,
+        "longitude": 127.85,
+        "altitude": 7800,
+        "heading": 10
+      },
+      "speed": 225,
+      "weapons": {
+        "BOMB": 2
+      }
+    }
+  ],
+  "threats": [
+    {
+      "id": "site_a",
+      "type": "SAM-A",
+      "visual": "sam_site_a_like",
+      "label": "방공 A",
+      "latitude": 38.245,
+      "longitude": 128.22,
+      "known": true,
+      "knownErrorM": 150,
+      "radarR0M": 11000,
+      "engagementRangeM": 15000,
+      "missiles": 4,
+      "fireAfterS": 6,
+      "reloadS": 10
+    }
+  ],
+  "jammers": [
+    {
+      "id": "jam_gnss",
+      "side": "red",
+      "visual": "gnss_jammer_like",
+      "kind": "gnss",
+      "latitude": 38.12,
+      "longitude": 128.03,
+      "eirpDbm": 50,
+      "on": true
+    },
+    {
+      "id": "jam_link",
+      "side": "red",
+      "visual": "datalink_jammer_like",
+      "kind": "datalink",
+      "latitude": 38.17,
+      "longitude": 128.07,
+      "jnrRefDb": 22,
+      "refRangeM": 10000,
+      "on": true
+    }
+  ],
+  "targets": [
+    {
+      "id": "tel1",
+      "type": "TEL",
+      "visual": "tel_ballistic_like",
+      "label": "발사 차량 1",
+      "name": "이동식 발사 차량 1",
+      "path": [
+        [
+          38.12,
+          127.9965
+        ],
+        [
+          38.13,
+          128.0
+        ],
+        [
+          38.16,
+          128.01
+        ],
+        [
+          38.19,
+          128.03
+        ]
+      ],
+      "speedMps": 10,
+      "departS": 380,
+      "stops": {
+        "1": 240
+      },
+      "stopEvents": {
+        "1": "발사 차량 1 정지 — 발사 준비 중"
+      }
+    },
+    {
+      "id": "tel2",
+      "type": "TEL",
+      "visual": "tel_ballistic_like",
+      "label": "발사 차량 2",
+      "name": "이동식 발사 차량 2 (숨은 기지)",
+      "latitude": 38.17,
+      "longitude": 127.92,
+      "concealedUntilS": 600
+    },
+    {
+      "id": "lra",
+      "type": "LRA",
+      "visual": "lra_gun_like",
+      "label": "포대 기지",
+      "name": "산악 포대 기지",
+      "latitude": 38.22,
+      "longitude": 127.97,
+      "firesEveryS": 120,
+      "firstFireS": 700,
+      "revealErrorM": 120,
+      "concealedUntilS": 700
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t_tel1",
+      "name": "발사 차량 1 공격",
+      "kind": "strike",
+      "steps": [
+        {
+          "weapon": "STANDOFF",
+          "target": "tel1",
+          "launchRangeM": 45000
+        }
+      ]
+    },
+    {
+      "id": "t_bda_tel1",
+      "name": "발사 차량 1 결과 확인",
+      "kind": "bda",
+      "steps": [
+        {
+          "bda": "tel1",
+          "aglM": 3000,
+          "radiusM": 3000
+        }
+      ]
+    },
+    {
+      "id": "t_tel2",
+      "name": "발사 차량 2 공격",
+      "kind": "strike",
+      "steps": [
+        {
+          "weapon": "STANDOFF",
+          "target": "tel2",
+          "launchRangeM": 45000
+        }
+      ]
+    },
+    {
+      "id": "t_lra",
+      "name": "포대 기지 공격",
+      "kind": "strike",
+      "value": 100,
+      "steps": [
+        {
+          "weapon": "BOMB",
+          "target": "lra",
+          "launchRangeM": 12000,
+          "altM": 6000
+        }
+      ]
+    },
+    {
+      "id": "t_bda_tel2",
+      "name": "발사 차량 2 결과 확인",
+      "kind": "bda",
+      "steps": [
+        {
+          "bda": "tel2",
+          "aglM": 3000,
+          "radiusM": 3000
+        }
+      ]
+    },
+    {
+      "id": "t_bda_lra",
+      "name": "포대 기지 결과 확인",
+      "kind": "bda",
+      "steps": [
+        {
+          "bda": "lra",
+          "aglM": 3000,
+          "radiusM": 3000
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "launch",
+      "name": "출격·편대 구성",
+      "detail": "보라매 1과 매 11·12가 편대를 이뤄 북쪽 감시 구역으로 갑니다.",
+      "orders": [
+        {
+          "who": [
+            "lead1"
+          ],
+          "do": "route",
+          "points": [
+            [
+              37.92,
+              127.92,
+              8000
+            ]
+          ],
+          "speed": 230,
+          "radiusM": 5000,
+          "task": "원거리 대기 지점으로 이동"
+        },
+        {
+          "who": [
+            "wing11",
+            "wing12"
+          ],
+          "do": "formation",
+          "leader": "lead1",
+          "slots": {
+            "wing11": [
+              900,
+              500,
+              -200
+            ],
+            "wing12": [
+              -900,
+              500,
+              -200
+            ]
+          },
+          "task": "편대 대형 유지"
+        }
+      ],
+      "until": {
+        "formed": [
+          "wing11",
+          "wing12"
+        ]
+      },
+      "minS": 90,
+      "maxS": 180
+    },
+    {
+      "id": "isr",
+      "name": "감시정찰 진입",
+      "detail": "매 11은 동쪽 계곡을, 매 12는 서쪽 고지대를 맡아 4,500 m 높이에서 훑습니다. 계곡은 적 GNSS·데이터링크 재밍 구역입니다.",
+      "orders": [
+        {
+          "who": [
+            "wing11"
+          ],
+          "do": "cap",
+          "points": [
+            [
+              38.08,
+              128.0,
+              4500
+            ],
+            [
+              38.17,
+              128.01,
+              4500
+            ]
+          ],
+          "widthM": 5000,
+          "speed": 200,
+          "task": "계곡 감시정찰"
+        },
+        {
+          "who": [
+            "wing12"
+          ],
+          "do": "cap",
+          "points": [
+            [
+              38.15,
+              127.87,
+              4500
+            ],
+            [
+              38.21,
+              127.89,
+              4500
+            ]
+          ],
+          "widthM": 4000,
+          "speed": 200,
+          "task": "서쪽 고지 감시정찰"
+        },
+        {
+          "who": [
+            "lead1"
+          ],
+          "do": "orbit",
+          "center": [
+            37.92,
+            127.92,
+            8000
+          ],
+          "radiusM": 5000,
+          "task": "원거리 대기 — 목표 인계 대기"
+        }
+      ],
+      "until": {
+        "arrived": [
+          "wing11",
+          "wing12"
+        ]
+      },
+      "minS": 60,
+      "maxS": 300
+    },
+    {
+      "id": "find",
+      "name": "이동 표적 탐지·추적",
+      "detail": "숨은 기지를 나온 발사 차량을 찾아 따라붙습니다. GNSS가 끊긴 무인기는 관성항법으로 위치를 잡아 목표 위치 오차가 커집니다.",
+      "until": {
+        "found": [
+          "tel1"
+        ]
+      },
+      "maxS": 420
+    },
+    {
+      "id": "handoff",
+      "name": "목표 인계·승인 대기",
+      "detail": "매 11이 발사 차량을 따라가며 보라매 1에 목표를 넘깁니다. 움직이는 목표라 본부 승인을 기다립니다.",
+      "orders": [
+        {
+          "who": [
+            "wing11"
+          ],
+          "do": "track",
+          "target": "tel1",
+          "radiusM": 3500,
+          "alt": 4500,
+          "speed": 180,
+          "task": "발사 차량 추적"
+        }
+      ],
+      "actions": [
+        {
+          "act": "assign",
+          "task": "t_tel1",
+          "to": "lead1",
+          "approver": "command",
+          "approvalDelayS": 40,
+          "execute": "now"
+        }
+      ],
+      "until": {
+        "approved": [
+          "t_tel1"
+        ]
+      },
+      "minS": 10,
+      "maxS": 180
+    },
+    {
+      "id": "strike",
+      "name": "공격",
+      "detail": "보라매 1이 원거리 공대지 미사일을 쏩니다. 매 11이 계속 따라가며 목표를 비춥니다.",
+      "until": {
+        "tasksDone": [
+          "t_tel1"
+        ]
+      },
+      "maxS": 300
+    },
+    {
+      "id": "bda1",
+      "name": "결과 확인",
+      "detail": "매 11이 목표 상공에서 결과를 확인합니다.",
+      "actions": [
+        {
+          "act": "assign",
+          "task": "t_bda_tel1",
+          "to": "wing11",
+          "approver": "lead1",
+          "approvalDelayS": 2,
+          "execute": "now"
+        }
+      ],
+      "until": {
+        "tasksDone": [
+          "t_bda_tel1"
+        ]
+      },
+      "maxS": 240
+    },
+    {
+      "id": "second",
+      "name": "두 번째 목표·포대 기지 공격",
+      "detail": "숨은 기지를 나온 두 번째 발사 차량은 보라매 1이 원거리 공대지 미사일로, 사격으로 드러난 포대 기지는 무인 편대기가 유도폭탄으로 공격합니다.",
+      "orders": [
+        {
+          "who": [
+            "wing11"
+          ],
+          "do": "orbit",
+          "center": [
+            38.17,
+            127.99,
+            5000
+          ],
+          "radiusM": 4000,
+          "task": "포대 기지 감시"
+        }
+      ],
+      "actions": [
+        {
+          "act": "assign",
+          "task": "t_tel2",
+          "to": "lead1",
+          "approver": "command",
+          "approvalDelayS": 20,
+          "execute": "now"
+        },
+        {
+          "act": "auction",
+          "id": "a_lra",
+          "tasks": [
+            "t_lra"
+          ],
+          "bidders": [
+            "wing11",
+            "wing12"
+          ],
+          "approver": "lead1",
+          "approvalDelayS": 4,
+          "execute": "now"
+        }
+      ],
+      "until": {
+        "tasksDone": [
+          "t_tel2",
+          "t_lra"
+        ]
+      },
+      "minS": 30,
+      "maxS": 600
+    },
+    {
+      "id": "bda2",
+      "name": "결과 확인",
+      "detail": "두 번째 발사 차량과 포대 기지의 결과를 확인합니다.",
+      "actions": [
+        {
+          "act": "assign",
+          "task": "t_bda_tel2",
+          "to": "wing12",
+          "approver": "lead1",
+          "approvalDelayS": 2,
+          "execute": "now"
+        },
+        {
+          "act": "assign",
+          "task": "t_bda_lra",
+          "to": "wing11",
+          "approver": "lead1",
+          "approvalDelayS": 2,
+          "execute": "now"
+        }
+      ],
+      "until": {
+        "tasksDone": [
+          "t_bda_tel2",
+          "t_bda_lra"
+        ]
+      },
+      "maxS": 300
+    },
+    {
+      "id": "rtb",
+      "name": "복귀",
+      "detail": "전 편대가 기지로 돌아갑니다.",
+      "orders": [
+        {
+          "who": [
+            "lead1",
+            "wing11",
+            "wing12"
+          ],
+          "do": "rtb"
+        }
+      ],
+      "until": {
+        "home": true
+      },
+      "maxS": 600
+    }
+  ]
+}

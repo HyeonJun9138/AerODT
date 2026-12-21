@@ -1,9 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {displayProfile,cadenceTier,sampleRenderCadence,DisplayResolution,drawingBufferLimit,TIER_MSAA,MODE_MSAA} from '../../../../digital_twin/visualization/web/display_resolution.js';
+import {displayProfile,cadenceTier,sampleRenderCadence,DisplayResolution,drawingBufferLimit,TIER_MSAA,MODE_MSAA,
+  sharpnessFloor,TOUCH_SHARP,TOUCH_SHARP_PIXELS} from '../../../../digital_twin/visualization/web/display_resolution.js';
 import {displayQualitySetting} from '../../../../user_application/web/display_settings.js';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
+
+test('only a CPU-hosted map starts on a low pixel budget, with sharp still an explicit choice',()=>{
+  const desktop={width:1920,height:1080,dpr:1};
+  const normal=displayProfile(desktop);
+  const cpu=displayProfile({...desktop,software:true});
+  assert.equal(normal.renderWidth,1920);
+  assert.equal(cpu.msaa,1);
+  assert.ok(cpu.renderWidth*cpu.renderHeight<=409600);
+  assert.equal(cpu.textScale,normal.textScale);
+  assert.deepEqual(displayProfile({...desktop,software:true},{mode:'sharp'}),displayProfile(desktop,{mode:'sharp'}));
+});
 import {LiveGlobe} from '../../../../digital_twin/visualization/web/globe.js';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
@@ -107,11 +119,49 @@ test('isolated shader stalls do not bias the median, and cancellation cleans up 
   }
 });
 
+// 2026-12-17, the owner on an iPhone ("낮은 해상도 너무 심해 ... 어느정도 선명함 이상을 모든 상황에서 기본으로 ... 고화질 기준으로"):
+// the grades ended at 1.125 buffer pixels to a CSS pixel and the floor halved that. A touch display now starts from
+// its sharpest density and no grade takes it under what it is owed.
+test('touch auto budgets start from the sharpest density and never go under what a touch display is owed',()=>{
+  for(const [width,height] of [[844,338],[390,759],[1024,768],[1536,2048]]){
+    const panel={width,height,dpr:3,touch:true};
+    const normal=displayProfile(panel);
+    const slow=displayProfile(panel,{tier:'constrained'});
+    const fast=displayProfile(panel,{tier:'fast'});
+    const owed=sharpnessFloor(panel);
+    assert.equal(normal.pixelRatio,fast.pixelRatio,'the grade in hand before any frame is measured is already the sharpest');
+    assert.ok(slow.pixelRatio<=normal.pixelRatio && slow.pixelRatio>=owed-1e-9,'a slow display gives up pixels only down to what it is owed');
+    assert.ok(normal.pixelRatio>=owed-1e-9);assert.equal(normal.sharpness,owed);
+    assert.deepEqual([fast.msaa,normal.msaa,slow.msaa],[1,1,1],'a dense touch buffer is never multisampled');
+    assert.equal(normal.textScale,displayProfile({...panel,touch:false}).textScale);
+    assert.ok(normal.renderWidth*normal.renderHeight<=Math.max(2073600,TOUCH_SHARP_PIXELS));
+    const efficient=displayProfile(panel,{mode:'efficient'});
+    assert.ok(efficient.pixelRatio>=Math.min(1,panel.dpr));
+    assert.ok(efficient.renderWidth*efficient.renderHeight<=Math.max(2073600,width*height));
+    near(displayProfile(panel,{mode:'sharp'}).pixelRatio,displayProfile({...panel,touch:false},{mode:'sharp'}).pixelRatio);
+  }
+  // The owner's phone unfolded (an 807x617 map at 3x): two buffer pixels to a CSS pixel, 1.57 once its frames are slow
+  // (it was 1.5, 1.125 and then 0.56). A phone held upright keeps two even then: that is under 1.2 million pixels.
+  const unfolded={width:807,height:617,dpr:3,touch:true};
+  near(displayProfile(unfolded).pixelRatio,2);
+  const graded=displayProfile(unfolded,{tier:'constrained'});
+  assert.ok(graded.pixelRatio>=TOUCH_SHARP && graded.pixelRatio<2 && graded.renderWidth>=1210);
+  near(displayProfile({width:390,height:759,dpr:3,touch:true},{tier:'constrained'}).pixelRatio,2);
+  // What is owed: 1.5 to a CSS pixel, all a display of lower density has, less on a tablet too large for it at
+  // 2.4 million pixels; nothing is promised to a mouse display or to a software renderer.
+  assert.equal(sharpnessFloor(unfolded),TOUCH_SHARP);
+  assert.equal(sharpnessFloor({...unfolded,dpr:1.25}),1.25);
+  near(sharpnessFloor({width:1366,height:1024,dpr:2,touch:true}),Math.sqrt(TOUCH_SHARP_PIXELS/(1366*1024)));
+  assert.equal(sharpnessFloor({...unfolded,touch:false}),0);
+  assert.equal(sharpnessFloor({...unfolded,software:true}),0);
+  assert.equal(displayProfile({width:1920,height:1080,dpr:1}).sharpness,0);
+});
+
 function resolutionHarness(options={}) {
   const environment=new EventTarget(),document=new EventTarget(),timers=new Map(),queries=[];let id=0,observer;
   Object.assign(environment,{document,innerWidth:1920,innerHeight:1080,devicePixelRatio:2,
     setTimeout(fn){timers.set(++id,fn);return id;},clearTimeout(id){timers.delete(id);},
-    matchMedia(){const query=new EventTarget();queries.push(query);return query;},
+    matchMedia(media){const query=new EventTarget();query.media=media;queries.push(query);return query;},
     ResizeObserver:class {constructor(fn){observer=this;this.fn=fn;}observe(){}disconnect(){this.disconnected=true;}}});
   let writes=0,scale=1;
   let samples=0;
@@ -123,6 +173,89 @@ function resolutionHarness(options={}) {
     get samples(){return samples;},
     flush(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
 }
+test('a view can cap its preview across resizes and still recover the full capture ratio',()=>{
+  const h=resolutionHarness(),{r,viewer,environment}=h;
+  environment.devicePixelRatio=3;
+  r.pointer.matches=true;
+  Object.assign(viewer.canvas,{clientWidth:853,clientHeight:607});
+  r.setMode('efficient',{pixelRatio:1,pixels:921600});
+  assert.equal(r.captureRatio,2);
+  // A preview's cap does not take a touch display under what it is owed either.
+  assert.equal(viewer.resolutionScale,TOUCH_SHARP);
+  assert.deepEqual([r.profile.renderWidth,r.profile.renderHeight],[Math.floor(853*TOUCH_SHARP),Math.floor(607*TOUCH_SHARP)]);
+  assert.equal(r.profile.msaa,1);
+  assert.equal(r.profile.textScale,1);
+  const writes=h.writes;
+  r.applyMotion(.5); r.refresh();
+  assert.equal(h.writes,writes);
+  Object.assign(viewer.canvas,{clientWidth:820,clientHeight:1180});
+  h.observer.fn();h.flush();
+  near(r.profile.pixelRatio,r.profile.sharpness);
+  assert.ok(r.profile.renderWidth*r.profile.renderHeight<=TOUCH_SHARP_PIXELS);
+  r.setMode('sharp');
+  assert.equal(viewer.resolutionScale,2);
+  r.setMode('efficient');
+  assert.ok(viewer.resolutionScale>1,'the main map still gets its normal budget');
+  r.destroy();
+});
+
+test('opening a camera panel and the delayed resize keep the recording budget until stop',()=>{
+  const h=resolutionHarness(),{r,viewer,environment}=h;
+  environment.devicePixelRatio=3;
+  r.pointer.matches=true;
+  Object.assign(viewer.canvas,{clientWidth:250,clientHeight:141});
+  r.setMode('efficient',{pixelRatio:1,pixels:921600});
+  r.setCapture(960,4);
+  near(viewer.resolutionScale,960/250);
+  h.observer.fn(); h.flush();
+  near(viewer.resolutionScale,960/250);
+  Object.assign(viewer.canvas,{clientWidth:807,clientHeight:617});
+  h.observer.fn(); h.flush();
+  assert.equal(viewer.resolutionScale,2);
+  r.setCapture();
+  assert.equal(viewer.resolutionScale,TOUCH_SHARP);
+  r.setCapture(1280,5);
+  assert.equal(viewer.resolutionScale,2);
+  r.setCapture();
+  assert.equal(viewer.resolutionScale,TOUCH_SHARP);
+  r.destroy();
+});
+
+test('a coarse primary pointer adapts only the 3D buffer, including orientation, slow frames and a return to mouse',()=>{
+  const h=resolutionHarness(),{r,viewer,environment}=h;
+  Object.assign(viewer.canvas,{clientWidth:844,clientHeight:338});
+  environment.devicePixelRatio=3;
+  const pointer=h.queries.find(q=>q.media==='(pointer: coarse)');
+  r.refresh();near(viewer.resolutionScale,2);
+  pointer.matches=true;pointer.dispatchEvent(new Event('change'));h.flush();
+  near(viewer.resolutionScale,2);
+  assert.equal(viewer.scene.msaaSamples,1);
+  Object.assign(viewer.canvas,{clientWidth:390,clientHeight:759});
+  h.observer.fn();h.flush();near(viewer.resolutionScale,2);
+  // Unfolded: a view large enough that the slow grade has pixels to give.
+  Object.assign(viewer.canvas,{clientWidth:807,clientHeight:617});
+  h.observer.fn();h.flush();near(viewer.resolutionScale,2);
+  const slow={samples:31,p50Ms:33,p75Ms:52};
+  const writes=h.writes;
+  r.observe({...slow,now:0});r.observe({...slow,now:1200});
+  assert.equal(h.writes,writes,'short bursts leave the buffer intact');
+  environment.document.hidden=true;environment.document.dispatchEvent(new Event('visibilitychange'));
+  environment.document.hidden=false;environment.document.dispatchEvent(new Event('visibilitychange'));h.flush();
+  r.observe({...slow,now:8000});assert.equal(h.writes,writes,'hidden time cannot count as slow frames');
+  r.observe({...slow,now:15000});assert.equal(r.tier,'constrained');
+  assert.equal(h.writes,writes+1);
+  assert.ok(viewer.resolutionScale<2 && viewer.resolutionScale>=TOUCH_SHARP,`slower, never under what is owed: ${viewer.resolutionScale}`);
+  // A moving view gives up pixels in auto, and only down to the same.
+  r.applyMotion(.5);near(viewer.resolutionScale,TOUCH_SHARP);r.applyMotion(1);
+  r.setMode('sharp');r.applyMotion(.7);near(viewer.resolutionScale,2);
+  // The sharpest setting on a touch screen keeps its two buffer pixels to a CSS pixel and does not multisample them.
+  assert.equal(viewer.scene.msaaSamples,1);
+  r.applyMotion(1);r.setMode('auto');
+  pointer.matches=false;pointer.dispatchEvent(new Event('change'));h.flush();
+  near(viewer.resolutionScale,2);
+  r.destroy();pointer.matches=true;pointer.dispatchEvent(new Event('change'));assert.equal(h.timers.size,0);
+});
+
 test('the grade sets how many samples each pixel costs, not just how many pixels',()=>{
   // Cesium defaults to four samples per pixel. A balanced budget of 4.19
   // million pixels is then 16.8 million samples in the opaque pass, paid by
@@ -154,7 +287,7 @@ test('motion is a multiplier of the calibrated base, with no repeated buffer rea
   h.r.destroy();
 });
 
-test('explicit sharp mode restores full bounded resolution and stays sharp during navigation',()=>{
+test('the two explicit modes protect the aircraft, names and routes during navigation',()=>{
   const h=resolutionHarness();
   h.r.applyMotion(.7);
   h.r.setMode('sharp');near(h.viewer.resolutionScale,h.r.profile.pixelRatio);
@@ -163,8 +296,33 @@ test('explicit sharp mode restores full bounded resolution and stays sharp durin
   assert.equal(h.writes,writes,'motion cannot repeatedly resize a sharp-mode buffer');
   near(h.viewer.resolutionScale,h.r.profile.pixelRatio);
   h.r.setMode('auto');near(h.viewer.resolutionScale,h.r.profile.pixelRatio*.7);
-  h.r.setMode('efficient');near(h.viewer.resolutionScale,h.r.profile.pixelRatio*.7);
+  h.r.setMode('efficient');near(h.viewer.resolutionScale,2);
+  const efficientWrites=h.writes;
+  for(const scale of [.6,.7,.85,1,.7])h.r.applyMotion(scale);
+  assert.equal(h.writes,efficientWrites);
+  h.r.setMode('auto');near(h.viewer.resolutionScale,h.r.profile.pixelRatio*.7);
   h.r.destroy();
+});
+test('performance priority keeps native foreground pixels on laptops, 4K and phones, within device limits',()=>{
+  for(const panel of [{width:3840,height:2160,dpr:1},{width:1920,height:1080,dpr:2},
+    {width:1440,height:900,dpr:1.5},{width:844,height:390,dpr:3,touch:true},
+    {width:390,height:844,dpr:3,touch:true}]){
+    const sharp=displayProfile(panel,{mode:'sharp'}),efficient=displayProfile(panel,{mode:'efficient',tier:'constrained'});
+    for(const key of ['renderWidth','renderHeight','labelPercent','textScale'])assert.equal(efficient[key],sharp[key],key);
+    if(panel.touch)assert.deepEqual([efficient.msaa,sharp.msaa],[1,1],'a dense touch buffer is never multisampled');
+    else assert.ok(efficient.msaa<sharp.msaa);
+  }
+  const tablet=displayProfile({width:1180,height:820,dpr:2,touch:true},{mode:'efficient'});
+  near(tablet.pixelRatio,TOUCH_SHARP);assert.ok(tablet.renderWidth*tablet.renderHeight<=TOUCH_SHARP_PIXELS);
+  const capped=displayProfile({width:3840,height:2160,dpr:2},{mode:'efficient',maxDimension:2048});
+  assert.equal(capped.renderWidth,2048);
+});
+test('efficient smooths thin geometry at desktop 1x without multiplying a handheld or large buffer',()=>{
+  const screen={width:1920,height:1080,dpr:1},mode={mode:'efficient'};
+  assert.equal(displayProfile(screen,mode).msaa,2);
+  for(const params of [{touch:true},{software:true},{dpr:2},{width:3840,height:2160}]){
+    assert.equal(displayProfile({...screen,...params},mode).msaa,1);
+  }
 });
 test('globe frames hand the transient budget to client resolution rather than overwriting it with one',()=>{
   const h=resolutionHarness();const g={entryActive:true,timing:{record(){},recentMs:16},viewer:h.viewer,
@@ -198,21 +356,34 @@ test('actual sampling changes auto budget, but manual quality choices are retain
   const pending=h.r.calibrate();finish({status:'measured',samples:40,p50Ms:16,p75Ms:18});await pending;
   assert.equal(h.r.tier,'fast');assert.equal(h.r.profile.budget,6291456);
   const late=h.r.calibrate();h.r.setMode('efficient');finish({status:'measured',samples:40,p50Ms:16,p75Ms:18});await late;
-  assert.equal(h.r.mode,'efficient');assert.equal(h.r.profile.budget,2073600);
+  assert.equal(h.r.mode,'efficient');assert.equal(h.r.profile.renderWidth,3840);
   const gone=h.r.calibrate();const profile=h.r.profile;h.r.destroy();finish({status:'measured',samples:40,p50Ms:16,p75Ms:18});
   await gone;assert.equal(h.r.profile,profile);
 });
-test('quality settings are browser-only, expose actual dimensions, and manual preferences survive a new view',async()=>{
-  const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+// 2026-12-17, the owner: "그래픽에서 이미 선택했는데 ... 사람이 뭐 선택하게 하지 마". 화면 최적화 was a second quality choice
+// beside 화질, with what was measured and a 다시 맞추기 button under it. The display now follows the 화질 choice.
+test('the display follows the quality choice: no row of its own, nothing kept in the browser, and auto measures again',async()=>{
   const document={...fakeDocument,documentElement:new FakeElement('html')},labels=[];
-  const setting=displayQualitySetting({document,storage,applyLabels:p=>labels.push(p)});
-  const h=resolutionHarness({sample:async()=>({status:'measured',samples:40,p50Ms:16,p75Ms:18})});
-  setting.attach(h.r);assert.match(setting.status.textContent,/1920 × 1080 · 배율 200%/);
-  assert.equal(values.size,0,'measurements are not stored');assert.equal(labels.at(-1),110);
-  await setting.calibrate();assert.match(setting.status.textContent,/프레임 확인 완료/);
-  setting.select.value='sharp';setting.select.onchange();assert.equal(values.get('aerodt.display-quality'),'sharp');
-  assert.equal(h.r.profile.budget,8294400);assert.equal(document.documentElement.style['--display-text-scale'],'1.1');
-  const next=displayQualitySetting({document,storage});assert.equal(next.select.value,'sharp');h.r.destroy();
+  const setting=displayQualitySetting({document,applyLabels:p=>labels.push(p)});
+  assert.equal(setting.row,undefined);assert.equal(setting.select,undefined);assert.equal(setting.retry,undefined);
+  let samples=0;
+  const h=resolutionHarness({sample:async()=>{samples++;return {status:'measured',samples:40,p50Ms:16,p75Ms:18};}});
+  setting.attach(h.r);assert.equal(h.r.mode,'auto');assert.equal(labels.at(-1),110);
+  assert.equal(document.documentElement.style['--display-text-scale'],'1.1');
+  await setting.calibrate();assert.equal(samples,1);
+  setting.setMode('efficient');assert.equal(h.r.mode,'efficient');assert.equal(h.r.profile.renderWidth,3840);
+  setting.setMode('sharp');assert.equal(h.r.mode,'sharp');assert.equal(h.r.profile.budget,8294400);
+  assert.equal(samples,1,'a mode the person asked for is not measured');
+  setting.setMode('sharp');assert.equal(samples,1);
+  setting.setMode('auto');await new Promise(done=>setTimeout(done,0));
+  assert.equal(h.r.mode,'auto');assert.equal(samples,2,'back at auto the display is measured again, as the button did');
+  // A mode chosen before the map exists is the one the map starts in.
+  const early=displayQualitySetting({document});early.setMode('sharp');
+  const later=resolutionHarness({sample:async()=>({status:'measured',samples:40,p50Ms:16,p75Ms:18})});
+  early.attach(later.r);assert.equal(later.r.mode,'sharp');
+  h.r.destroy();later.r.destroy();
+  const source=readFileSync(new URL('../../../../user_application/web/display_settings.js',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/localStorage|getItem|setItem|el\('select'|display-calibration/);
 });
 test('a resized window cannot receive stale cadence from the previous resolution',async()=>{
   let finish;
@@ -232,11 +403,11 @@ test('optional measurement failures fall back to a usable profile and external t
   const controller=new AbortController(),pending=other.r.calibrate({signal:controller.signal});controller.abort();await pending;
   assert.equal(aborted,true);other.r.destroy();
 });
-test('blocked storage and invalid settings do not prevent startup',()=>{
-  for(const storage of [{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}}, {getItem:()=> 'obsolete'}]){
-    const setting=displayQualitySetting({document:fakeDocument,storage});assert.equal(setting.select.value,'auto');
-    setting.select.value='efficient';assert.doesNotThrow(()=>setting.select.onchange());
-  }
+test('a mode asked for before the map exists, or one that does not exist, does not prevent startup',async()=>{
+  const setting=displayQualitySetting({document:fakeDocument});
+  assert.doesNotThrow(()=>setting.setMode('efficient'));assert.equal(setting.mode,'efficient');
+  setting.setMode('obsolete');assert.equal(setting.mode,'auto');
+  assert.equal(await setting.calibrate(),undefined,'nothing to measure yet');
 });
 test('startup really waits for display preparation before releasing the intro, not a fake loading delay',()=>{
   const root=new URL('../../../../',import.meta.url);
@@ -245,7 +416,8 @@ test('startup really waits for display preparation before releasing the intro, n
   assert.match(app,/display:10/);
   assert.ok(app.indexOf('await displayQuality.calibrate')<app.indexOf('await globe.waitForInitialView'));
   assert.ok(app.indexOf('await globe.waitForInitialView')<app.indexOf("report('globe'"));
-  assert.equal((app.match(/await globe\.waitForInitialView/g)||[]).length,1,'one readiness gate follows the final buffer resize');
+  const startup=app.slice(app.indexOf('await displayQuality.calibrate'),app.indexOf("report('globe'"));
+  assert.equal((startup.match(/await globe\.waitForInitialView/g)||[]).length,1,'the boot view is checked once after the final buffer resize');
   assert.ok(app.indexOf('await displayQuality.calibrate')<app.indexOf('loadingScreen.finish('));
   assert.match(app,/applyLabels:percent=>mapLabelSetting.recommend\(percent\)/);
   const source=readFileSync(new URL('digital_twin/visualization/web/display_resolution.js',root),'utf8');

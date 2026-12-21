@@ -7,11 +7,11 @@ test('actual calibrated measurements disclose time basis and do not invent a tru
   globalThis.document=fakeDocument;
   const box=paintCalibration({status:'applied',raw:{altitude_ellipsoid_m:204},corrected:{altitude_ellipsoid_m:200},removed_position_bias_m:Math.sqrt(29)});
   assert.match(box.textContent,/204.00 → 200.00/);assert.match(box.textContent,/같은 관측 시점/);
-  assert.match(box.textContent,/보증하지 않습니다/);assert.doesNotMatch(box.textContent,/오차 0|100%/);
+  assert.match(box.textContent,/0 보증 아님/);assert.doesNotMatch(box.textContent,/오차 0|100%/);
 });
 test('legacy, missing and unknown observations never claim successful calibration',()=>{
   assert.match(calibrationState({status:'stochastic'}),/일반 잡음/);
-  assert.match(calibrationState({status:'unsupported'}),/확인할 수 없습니다/);
+  assert.match(calibrationState({status:'unsupported'}),/확인 불가/);
   assert.match(calibrationState(null),/대기/);
 });
 test('monitor counts only sender-tagged profiles and removes its dialog on close',()=>{

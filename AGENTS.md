@@ -7,14 +7,36 @@
 - 첫 번째 동작 기준선은 **FastPhysics + SimpleFlight 기반 쿼드 틸트로터 UAM**이다.
 - 시각화 기준선은 CesiumJS 기반 웹 대시보드이며 Unreal 호스트는 배포 범위에 넣지 않는다.
 - PX4, ROS, MAVLink, JSBSim, KFDS, 해양 및 우주 동역학은 현재 빌드 범위에 넣지 않는다.
+  예외는 하나다. VehicleTwin 기체 연결 시험의 격리된 수신기는 MAVLink를 받기만 한다(2026-11-19 사용자 요청,
+  `project_support/docs/adr/20261119_link_test_mavlink_receive.md`). World, 비행 제어, MAVLink 송신에는 쓰지 않는다.
+  예외가 하나 더 있다. 위성 도메인의 SDC 디지털 트윈 검증환경은 설계 수준의 궤도(원 궤도, J2 승교점 이동)만
+  계산한다(2026-11-19 사용자 요청, `project_support/docs/adr/20261119_sdc_verification_twin.md`). 정밀 궤도 결정,
+  자세 동역학, 추진은 넣지 않는다.
+  MUMT 도메인은 DSS_KU(LAH 유무인 협업)의 임무 계획 입력과 SIM 임무 수행만 옮긴다(2026-11-19 사용자 요청,
+  `project_support/docs/adr/20261119_mumt_domain.md`). nFusion과 공유 폴더 조정은 쓰지 않고, 계획기·감시·의사결정
+  프로세스는 넣지 않는다.
+  MUMT의 FighterSim(`mumt_air`, `air_teaming`)은 시연 화면 범위로만 다룬다(2026-11-20 사용자 요청,
+  `project_support/docs/adr/20261120_mumt_air_teaming.md`). 범위 규칙은
+  `digital_twin/simulation/mumt_air/AGENTS.md`에 있으며, FighterSim 파일을 어느 폴더에서든 고치기 전에 반드시 읽는다.
+  MUMT 도메인은 2026-11-23부터 작업하지 않는다(사용자 요청). 사용자가 다시 요청하기 전에는 이 도메인 파일을
+  고치지 않고, 다른 도메인 작업에서 필요 없이 읽지 않는다. 개발 기록은
+  `data/development_log/archive/CURRENT_mumt_until_20261123.md`로 옮겼다.
+- UAM VehicleTwin의 VDT 모드는 KP-2A·KP-2C 한 대의 제어기 설계·비행 검증에 한해 JSBSim 또는
+  로컬 KFDS 바인딩을 사용한다. 모델 구성 후 비행실에 들어간다(2026-11-27 사용자 요청,
+  `project_support/docs/adr/20261127_vehicle_twin_vdt_configuration.md`).
 - 새 기능보다 재현 가능한 이륙, 천이, 고정익 순항, 멀티로터 복귀, 수직 착륙을 우선한다.
+- 2026-11-18부터 플랫폼은 "엔진 + 모듈 + 솔루션" 구조로 개편 중이다. 엔진(시뮬레이션 모델,
+  모델 구성, 런타임, 기록)을 기반으로 두고, 용도별 솔루션(설계·분석, 비행시험 트윈, 운용 트윈,
+  AI 학습)이 필요한 모듈만 조합한다. 결정과 순서는
+  `project_support/docs/adr/20261118_uam_platform_restructure.md`를 따른다.
 
 ## 2. 작업 시작 전 읽기 순서
 
 1. 이 파일
-2. `data/development_log/CURRENT.md`
+2. `data/development_log/CURRENT.md` (2026-10-06 이전 기록은 `archive/`에 있다)
 3. `project_support/docs/architecture/BOUNDARIES.md`
-4. 변경 대상과 가장 가까운 테스트
+4. `project_support/docs/adr/20261118_uam_platform_restructure.md`
+5. 변경 대상과 가장 가까운 테스트
 
 ProjectAirSim 원본 비교가 필요하면 ADR에 기록된 기준 커밋을 별도로 받아 읽는다.
 외부 연구 코드와 대용량 원본 자료는 저장소에 vendoring하지 않는다.
@@ -34,6 +56,20 @@ ProjectAirSim 원본 비교가 필요하면 ADR에 기록된 기준 커밋을 �
 
 최상위에는 위 일곱 계층과 `project_support`만 디렉터리로 둔다. 빌드 산출물과
 개발 환경도 `project_support` 아래에 두며 루트에 별도 폴더를 만들지 않는다.
+
+계층과 별개로 두 축을 더 쓴다.
+
+- **모듈**: 떼어 줄 수 있는 가장 작은 단위이며 논문 아키텍처의 블록 하나에 해당한다.
+  명세는 `user_application/solutions/modules/<id>.module.json` 한 곳에만 둔다. 명세의
+  `must_not_import`는 `project_support/tests/integration/test_module_boundaries.py`가 검사한다.
+  `requires`는 그 모듈이 쓰는 다른 모듈이며, 납품 묶음은 `project_support/tools/export_solution.py`로 만든다.
+  새 파일을 만들면 어느 모듈의 소유인지 명세에 적는다.
+- **솔루션**: 엔진과 모듈을 용도에 맞게 조합한 것이다. 명세는
+  `user_application/solutions/<domain>/<id>/solution.json`에 둔다. 독립 프로세스가 아니므로
+  service라고 부르지 않는다.
+- 역할(FM·VP·PSU·PIC)의 판단은 엔진의 일부가 아니다. 엔진이 역할에 기대하는 메서드는
+  `digital_twin/contracts/role_seats.py`의 Protocol로 선언한다. 새 역할 메서드를 엔진에서 부를
+  때는 먼저 이 Protocol에 더한다.
 
 ## 4. 의존성 규칙
 
@@ -127,6 +163,18 @@ SimulationClock advance
 - 개발 로그에는 변경 내용, 검증 명령, 결과, 남은 위험을 적는다. 검증하지 않은 내용을 성공으로 기록하지 않는다.
 - 완료 판단은 `project_support/tests/validation`의 UAM 임무 검증과 실제 Cesium/Web
   실행 증거를 모두 요구한다.
+
+### 사용자에게 보이는 업데이트 기록
+
+- 프로그램, 모델, 배포 설정을 수정할 때마다 작업 완료 전에
+  `user_application/configs/simulation_host/updates.json` 끝에 한 작업당 한 항목을 추가한다.
+  `ko`와 `en`은 같은 내용을 같은 순서로 담은 문장 배열이다. 사용자에게 달라진 점을 언어별로
+  1~6줄, 줄마다 160자 이내로 적는다. 기존 항목을 덮어쓰거나 버전 번호를 직접 입력하지 않는다.
+- 공개 내역에 계정, 내부 경로, 접속 정보, 개발 로그, 보안상 민감한 내용은 적지 않는다.
+  공개하기 적합하지 않은 내용은 사용자에게 필요한 수준으로 요약한다.
+- `project_support/tests/web_live/test_server_restart.py`로 내역 형식과 자동 증가를 확인한다.
+  서버가 시작될 때 새 항목별로 패치 번호를 배정한다. 내역을 빠뜨린 빌드도 변경 분야를 자동 기록한다.
+  문서·시험만 수정할 때는 제품 업데이트를 추가하지 않는다. 버전 갱신을 위해 운영 서버를 임의로 재시작하지 않는다.
 
 ## 11. 변경 원칙
 

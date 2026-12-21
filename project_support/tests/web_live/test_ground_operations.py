@@ -21,6 +21,28 @@ def test_departure_does_not_release_a_gate_before_the_aircraft_moves():
     assert not any(e['kind'] == 'off_block' for e in engine.events)
 
 
+def test_fleet_route_cache_distinguishes_cabins_using_the_same_dynamics():
+    engine=engine_of(row('D','A','VP1','VP2','06:30:00'))
+    try:
+        flight=engine.flights['D']
+        air=engine.route(dict(flight,asset_id='projectairsim_airtaxi'))
+        nasa=engine.route(dict(flight,asset_id='nasa_lift_cruise'))
+        # The AirTaxi now has four tilting rotors. Use the two aircraft that still share the 1,600 kg
+        # front-tilt model to exercise the shared dynamics key, in both request orders (KP-2A has its own).
+        x57=engine.route(dict(flight,asset_id='x_57'))
+        kp2=engine.route(dict(flight,asset_id='kp2a'))
+        assert air.flight_model=='quad_tilt1600'
+        assert x57.flight_model==nasa.flight_model=='front_tilt1600' and kp2.flight_model=='kp2a_tilt'
+        assert kp2.boarding['boarding_motion']['version']==1
+        assert kp2.boarding['count']==flight['passengers']
+        assert engine.route(dict(flight,asset_id='nasa_lift_cruise')).boarding.get('walk_visible') is False
+        assert nasa.boarding.get('walk_visible') is False
+        assert air.boarding.get('walk_visible',True)
+        assert air.boarding['count']==nasa.boarding['count']==flight['passengers']
+    finally:
+        engine.close()
+
+
 def test_an_arrival_reservation_is_not_a_physically_occupied_gate():
     psu = PsuSequencer(stands=lambda _: ['G1', 'G2'])
     clearance = psu.request_arrival(flight_id='IN', vertiport='V', fato='F',
@@ -90,8 +112,12 @@ def test_impossible_taxi_permission_is_not_hidden_by_clamping_position():
 
 
 def crossing_engine():
+    # Two wheeled KP2As reach the crossing together. The skid variant B has
+    # to wait for its carrier and reaches the junction after A has cleared.
+    from digital_twin.simulation.skid_transport import skid_variant
     engine = engine_of(row('FA','A','VP1','VP2','06:30:00',stand='G1'),
-                       row('FB','B','VP1','VP2','06:30:00',stand='G2'))
+                       row('FB','C','VP1','VP2','06:30:00',stand='G2'))
+    assert not any(skid_variant(a.asset_id, a.aircraft_id) for a in engine.aircraft.values())
     engine.ground_control = VertiportGroundControl()
     for aircraft in engine.aircraft.values():
         engine._maybe_depart(aircraft,engine.time_s)
@@ -107,7 +133,11 @@ def crossing_engine():
 
 
 def test_fleet_ground_crossing_yields_then_resumes_with_swept_separation():
+    from user_application.uam_mission.scenario_observation import ScenarioObservation
     engine = crossing_engine()
+    view = ScenarioObservation()
+    view.engine = engine
+    reported_stop = False
     previous = None
     seen_wait = set()
     for _ in range(1400):
@@ -123,7 +153,14 @@ def test_fleet_ground_crossing_yields_then_resumes_with_swept_separation():
             assert math.hypot(*(r[i]+t*d[i] for i in (0,1))) >= 14-1e-5
         previous=positions
         seen_wait.update(x.aircraft_id for x in (a,b) if x.instruction.get('action')=='ground_wait')
+        if seen_wait and not reported_stop:
+            summary = view.vertiport_summary()
+            for track in summary['traffic']:
+                if track['ground_waiting']:
+                    assert track['aircraft_id'] in seen_wait and track['origin'] == 'VP1'
+                    reported_stop = True
         if a.phase==b.phase=='takeoff': break
+    assert reported_stop
     assert seen_wait
     assert a.phase==b.phase=='takeoff'
     assert not a.failed and not b.failed
@@ -152,6 +189,9 @@ def test_nose_in_aircraft_without_pushback_turns_slowly_before_departure_taxi():
     engine._start_ground(a,engine.time_s)
     profile=a.route.phases[0].detail['ground_motion']
     alignment=profile['heading_alignment']
+    boarding=a.route.boarding
+    assert alignment['start_s']>=boarding['duration_s']
+    assert ground_motion.heading_at(profile,0,boarding['duration_s']-.01)==pytest.approx(parked_heading)
     assert alignment['from_deg']==pytest.approx(parked_heading)
     assert alignment['duration_s']>=27
     first=ground_motion.heading_at(profile,0,0)
@@ -287,6 +327,38 @@ def test_early_arrival_gate_change_keeps_departure_taxi_progress_and_claim():
     engine.close()
 
 
+def test_regional_summary_includes_departure_wait_before_clearance_and_joins_once():
+    from test_scenario_session import make, CSV
+    session, _ = make()
+    session.load(CSV)
+    try:
+        engine = session.engine
+        a = engine.aircraft['A1']
+        assert session.vertiport_summary()['traffic'] == []
+        a.instruction = {'action': 'departure_wait', 'reason': '출발 순서', 'entry_s': 25000}
+        engine.time_s = engine.flights['F1']['off_block_s'] - 1
+        assert session.vertiport_summary()['traffic'] == []
+        engine.time_s += 1
+        wait = session.vertiport_summary()['traffic']
+        assert len(wait) == 1 and wait[0]['flight_id'] == 'F1' and wait[0]['destination'] == 'VP2'
+        assert wait[0]['origin'] == 'VP1' and wait[0]['instruction']['reason'] == '출발 순서'
+        a.instruction = {}
+        engine._maybe_depart(a, engine.flights['F1']['off_block_s'])
+        a.instruction = {'action': 'ground_wait', 'blocked_by': ['A2']}
+        a.speed_mps = 0.
+        a.clearance = engine.psu.request_arrival(flight_id='F1', vertiport='VP2', fato='F2',
+                                                 stand='G2', earliest_s=100, now_s=0)
+        data = session.vertiport_summary()
+        track, = data['traffic']
+        arrival, = data['arrivals']
+        assert track['flight_id'] == arrival['flight_id'] == 'F1'
+        assert track['ground_waiting'] and arrival['ground_waiting']
+        assert 'instruction' not in track and arrival['instruction']['blocked_by'] == ['A2']
+        assert track['latitude_deg'] == a.latitude and 'energy' not in track
+    finally:
+        session.clear()
+
+
 def test_deck_summary_keeps_a_departing_aircrafts_observed_stand_until_clear():
     from test_scenario_session import make,CSV
     session,_=make();session.load(CSV)
@@ -305,7 +377,13 @@ def test_rehearsal_waits_for_an_observed_free_gate_then_lands_and_alights():
     engine=engine_of(row('F','A','VP1','VP2','06:30:00'),
         *(row('B'+str(i),'B'+str(i),'VP2','VP1','09:00:00',stand='G'+str(i)) for i in range(1,5)))
     engine.ground_control=VertiportGroundControl();engine._configure_ground_routes()
+    # Exercise the pre-landing gate policy on a flight already admitted before
+    # destination capacity was lost; departure admission has its own regressions.
+    engine.policy['psu']['assign_gate_after_touchdown']=False
     a=engine.aircraft['A']
+    prepared=engine._prepare_departure(a,engine.time_s)
+    assert prepared is not None
+    engine._commit_departure(prepared,engine.time_s)
     for _ in range(700):engine.advance(engine.time_s+1)
     assert not any(e['kind']=='touchdown' and e['aircraft_id']=='A' for e in engine.events)
     assert a.phase=='hold' and '대기' in a.instruction['clearance_reason']
@@ -365,10 +443,14 @@ def _mixed_observation_order(order):
             return dict(latitude_deg=a.latitude,longitude_deg=a.longitude,altitude_m=a.altitude,
                 heading_deg=a.heading,speed_mps=0,climb_mps=0,phase_index=a.index,
                 phase_elapsed=a.elapsed+seconds,done=False,
-                guidance={'available':True,'reason':'final_alignment','landing_yaw_mutable':False})
+                guidance={'available':True,'reason':'final_alignment','landing_yaw_mutable':True})
         def close(self):pass
     e=engine_of(row('F','A','VP1','VP2','06:30:00',arrival_stand='G1'),
         row('K','B','VP1','VP2','06:30:00',stand='G2',arrival_stand='G4'))
+    # This checks pre-landing exit validation from one shared observation,
+    # rather than the separate policy that assigns a gate after touchdown.
+    e.policy['psu']['assign_gate_after_touchdown']=False
+    e.psu.tuning.reassign_stand=False
     e.ground_control=VertiportGroundControl();e._configure_ground_routes()
     for a in e.aircraft.values():
         e._maybe_depart(a,e.time_s)
@@ -378,7 +460,7 @@ def _mixed_observation_order(order):
     a.index=a.route.landing_index;a.phase='landing';a.pilot_active=True
     a.place(*a.route.phases[a.index].points[0],0)
     a.clearance.approach_started_s=e.time_s-60
-    a.telemetry={'guidance':{'available':True,'reason':'final_alignment','landing_yaw_mutable':False}}
+    a.telemetry={'guidance':{'available':True,'reason':'final_alignment','landing_yaw_mutable':True}}
     b.index=len(b.route.phases)-1;b.phase='gate_in';b.place(*b.route.phases[-1].points[0],180)
     e._start_ground(b,e.time_s)
     phase=b.route.phases[-1];profile=phase.detail['ground_motion'];ground=b.ground
@@ -420,6 +502,15 @@ def test_nose_in_departure_uses_pushback_path_in_ground_permissions():
         e._start_ground(a,e.time_s)
         p=a.route.phases[0].detail['ground_motion']
         assert p['pushback_end_m']>0
+        assert p['times_s'][0]>=a.route.boarding['duration_s']
+        from digital_twin.model_library.passenger_boarding import door_spec
+        hatch=door_spec(a.asset_id)
+        if hatch.get('right_m'):
+            lon,lat=a.route.boarding['path'][-1]
+            east=(lon-a.longitude)*111320*math.cos(math.radians(a.latitude))
+            north=(lat-a.latitude)*111320
+            bearing=math.radians(a.heading)
+            assert east*math.sin(bearing)+north*math.cos(bearing)==pytest.approx(hatch['forward_m'],abs=.02)
         assert a.ground['path_m']==tuple(e._ground_xy('VP1',x) for x in a.route.phases[0].points)
         assert abs(ground_motion.turn_delta(p['headings_deg'][0],a.heading))<1e-6
     finally:e.close()

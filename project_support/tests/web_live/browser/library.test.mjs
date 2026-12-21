@@ -27,9 +27,9 @@ const description = {
      fields: [{name: 'enabled', kind: 'toggle', label: '실시간 요청'},
        {name: 'poll_seconds', kind: 'number', label: '수신 주기', unit: '초', min: 3600, max: 86400, step: 600}]},
     {id: 'uam', group: 'simulation', label: 'UAM', provider: '내부 시뮬레이션', note: '연동 준비 중', fields: []},
-    {id: 'clouds', group: 'display', label: '구름 영상', provider: 'NASA EOSDIS GIBS', note: '표시 설정',
+    {id: 'buildings', group: 'display', label: '건물', provider: 'Cesium OSM Buildings', note: '표시 설정',
      fields: [{name: 'enabled', kind: 'toggle', label: '표시'},
-       {name: 'product', kind: 'choice', label: '자료', choices: [{id: 'himawari', label: 'Himawari'}, {id: 'modis', label: 'MODIS'}]},
+       {name: 'quality', kind: 'choice', label: '건물 상세도', choices: [{id: 'balanced', label: '균형'}, {id: 'compact', label: '간략'}]},
        {name: 'opacity', kind: 'number', label: '진하기', unit: '0~1', min: .1, max: 1, step: .05}]},
     {id: 'terrain', group: 'display', label: '지형', provider: 'Cesium World Terrain', note: '표시 설정',
      fields: [{name: 'enabled', kind: 'toggle', label: '표시'}]},
@@ -38,14 +38,14 @@ const description = {
     aircraft: {enabled: true, poll_seconds: 45, retention_seconds: 300, follow_view: true,
       bounds: {lamin: 33, lamax: 38.6, lomin: 126, lomax: 130}},
     satellite: {enabled: false, poll_seconds: 7200},
-    clouds: {enabled: false, product: 'himawari', opacity: .6},
+    buildings: {enabled: false, quality: 'balanced', opacity: .6},
     uam: {}, terrain: {enabled: true},
   },
   state: [
     {id: 'aircraft', status: 'error', message: '공급자 HTTP 429', updated_at: 1788900000},
     {id: 'satellite', status: 'cached', message: '저장 궤도 기반 계산', updated_at: 1788899000},
     {id: 'uam', status: 'pending', message: '연동 준비 중', updated_at: null},
-    {id: 'clouds', status: 'disabled', message: '표시 꺼짐', updated_at: null},
+    {id: 'buildings', status: 'disabled', message: '표시 꺼짐', updated_at: null},
     {id: 'terrain', status: 'ready', message: '공급자 연결됨', updated_at: null},
   ],
 };
@@ -217,7 +217,7 @@ test('display sources are applied to the map as well as stored, with everything 
   const {panel, body, applied, settle} = harness();
   panel.render(body);
   await panel.ready;
-  assert.deepEqual(applied, [['clouds', {enabled: false, product: 'himawari', opacity: .6}], ['terrain', {enabled: true}]],
+  assert.deepEqual(applied, [['buildings', {enabled: false, quality: 'balanced', opacity: .6}], ['terrain', {enabled: true}]],
     'the stored display choices are applied when the panel loads, values and all');
   body.querySelector('[name=terrain__enabled]').checked = false;
   await panel.save();
@@ -229,16 +229,16 @@ test('a choice is a list of what the server offers, and it is sent as chosen', a
   const {panel, body, sent, applied, settle} = harness();
   panel.render(body);
   await panel.ready;
-  const select = body.querySelector('[name=clouds__product]');
+  const select = body.querySelector('[name=buildings__quality]');
   assert.equal(select.tagName, 'SELECT');
-  assert.deepEqual(select.children.map(option => option.attributes.value), ['himawari', 'modis']);
-  assert.equal(select.value, 'himawari');
-  select.value = 'modis';
-  body.querySelector('[name=clouds__enabled]').checked = true;
+  assert.deepEqual(select.children.map(option => option.attributes.value), ['balanced', 'compact']);
+  assert.equal(select.value, 'balanced');
+  select.value = 'compact';
+  body.querySelector('[name=buildings__enabled]').checked = true;
   await panel.save();
   await settle();
-  assert.deepEqual(sent, [{sources: {clouds: {enabled: true, product: 'modis'}}}], 'the choice travels as an id, not a number');
-  assert.deepEqual(applied.at(-1), ['clouds', {enabled: true, product: 'modis', opacity: .6}],
+  assert.deepEqual(sent, [{sources: {buildings: {enabled: true, quality: 'compact'}}}], 'the choice travels as an id, not a number');
+  assert.deepEqual(applied.at(-1), ['buildings', {enabled: true, quality: 'compact', opacity: .6}],
     'the map is handed the whole set, not only what changed');
 });
 
@@ -246,12 +246,12 @@ test('a display source can be switched from outside the panel and stays in step'
   const {panel, body, sent, applied, settle} = harness();
   panel.render(body);
   await panel.ready;
-  await panel.setEnabled('clouds', true);
+  await panel.setEnabled('buildings', true);
   await settle();
-  assert.deepEqual(sent.at(-1), {sources: {clouds: {enabled: true}}}, 'the switch is stored like any other change');
-  assert.equal(body.querySelector('[name=clouds__enabled]').checked, true, 'and the panel shows it');
-  assert.equal(panel.values.clouds.enabled, true);
-  await panel.setEnabled('clouds', true);
+  assert.deepEqual(sent.at(-1), {sources: {buildings: {enabled: true}}}, 'the switch is stored like any other change');
+  assert.equal(body.querySelector('[name=buildings__enabled]').checked, true, 'and the panel shows it');
+  assert.equal(panel.values.buildings.enabled, true);
+  await panel.setEnabled('buildings', true);
   assert.equal(sent.length, 1, 'setting it to what it already is sends nothing');
 });
 
@@ -333,7 +333,7 @@ test('a download catalogue that cannot be read says so and leaves the rest of th
   await panel.ready;
   body.querySelector('#library-group-exports-head').click();
   await settle();
-  assert.match(body.querySelector('#library-exports').textContent, /확인하지 못했습니다/);
+  assert.match(body.querySelector('#library-exports').textContent, /내려받기 자료 확인 실패/);
   assert.equal(body.querySelectorAll('.library-export').length, 0);
   assert.ok(body.querySelector('#library-aircraft'), 'the sources are still there');
   assert.ok(body.querySelector('#library-save'), 'and so are the form buttons');

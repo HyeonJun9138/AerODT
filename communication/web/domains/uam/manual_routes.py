@@ -1,7 +1,6 @@
 """Manual simulation wire v1. No hardware commands; each socket owns one runtime."""
 import asyncio
 import math
-import time
 from pathlib import Path
 from fastapi import APIRouter,WebSocket,WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
@@ -9,6 +8,7 @@ from communication.python.manual_runtime import ManualRuntime
 from user_application.uam_mission.manual_flight import ManualFlight
 from user_application.uam_mission.manual_surfaces import departure_surface
 from user_application.uam_mission import twin_custody
+from foundation.steady_clock import steady_seconds
 
 # How long one read waits before the pilot is treated as quiet, and how long a
 # quiet pilot keeps the aircraft. A page that goes quiet has not left: the tab
@@ -157,7 +157,7 @@ def _scenario_plan(planning,assignment):
     """
     flight=assignment.get('flight') or {}
     if not flight.get('origin') or not flight.get('destination'):
-        raise ValueError('배정된 비행편에 출발지·도착지가 없습니다.')
+        raise ValueError('배정된 비행편에 출발지와 도착지가 없습니다.')
     return planning.build({'from_vertiport':flight['origin'],'to_vertiport':flight['destination'],
         'visual_asset_id':assignment.get('asset_id'),
         'seat_capacity':assignment.get('seats',4),
@@ -165,11 +165,11 @@ def _scenario_plan(planning,assignment):
         'passengers':int(flight.get('passengers') or 0),'control_mode':'manual'})
 
 
-def create_manual_router(planning,workspace,prediction_history=None,scenario=None,custody=None):
+def create_manual_router(planning,workspace,prediction_history=None,scenario=None,custody=None,runtime_factory=None,
+                         *, elevation=None):
     router=APIRouter();active=set()
-    elevation=None
     terrain=Path(workspace)/'terrain/user_dem'
-    if (terrain/'manifest.json').is_file():
+    if elevation is None and (terrain/'manifest.json').is_file():
         from data.terrain.local_dem import LocalDem
         elevation=LocalDem(terrain).sample
     @router.websocket('/api/simulation/manual')
@@ -227,7 +227,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
             # layouts and prepared the decks while every other socket and request
             # in the process waited: one pilot arriving was a stall for everyone.
             def build():
-                runtime=ManualRuntime(yaw)
+                runtime=runtime_factory(yaw,plan) if runtime_factory else ManualRuntime(yaw)
                 try:return ManualFlight(plan,origin,runtime,Path(workspace),decks,elevation if decks else None,planning.ground_layouts() if hasattr(planning,'ground_layouts') else ())
                 except Exception:runtime.close();raise
             session=await run_in_threadpool(build)
@@ -250,12 +250,25 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                 prediction_history.append(session.logger.run_id,sample)
             await ws.send_json({'type':'ready','capabilities':['ground_handling_v1','ground_handling_v2','ground_handling_v3',*(['next_flight_v1'] if flown else []),*(['autopilot_v1'] if getattr(session.runtime,'guidance_writer',None) else [])],'run_id':session.logger.run_id,'sample':sample,
                 **({'plan':plan,'aircraft_id':flown} if flown else {}),'limitations':'버티포트 상면 접촉; 건물 벽 충돌 미지원; AirTaxi 공통 동역학; 배터리 추정'})
-            last=time.monotonic();sequence=-1;paused=False;remainder=0.0;ground_sync_at=last;quiet_since=None
+            # Elapsed time is read from the fine clock. The event loop's own moves in 15.6 ms steps
+            # here: by it a pilot who sent a message every 50 ms was advanced 44, 48, 60 or 64 ms a
+            # message, and the cockpit, which runs on from the newest sample by the time since it
+            # arrived, surged and hesitated with it (foundation/steady_clock.py).
+            last=steady_seconds();sequence=-1;paused=False;remainder=0.0;ground_sync_at=last;quiet_since=None
             while True:
                 try:
                     body=await asyncio.wait_for(ws.receive_json(),SILENCE_SECONDS)
                 except asyncio.TimeoutError:
-                    now=time.monotonic()
+                    now=steady_seconds()
+                    if session.ground.locked:
+                        if flown and now-ground_sync_at>=1:
+                            _sync_ground(scenario,flown,session)
+                            ground_sync_at=now
+                        grounded=session.advance_ground(max(0.0,now-last))
+                        if grounded:
+                            sample=grounded
+                            if flown:_share(scenario,flown,sample,None,contact_heights)
+                            if prediction_history is not None:prediction_history.append(session.logger.run_id,sample)
                     if quiet_since is None:quiet_since=last
                     if now-quiet_since>=ABANDON_SECONDS:status='input_timeout';break
                     # Hold the aircraft rather than end the flight, and say so
@@ -264,21 +277,38 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     # return to; coming back is a resume, not a new flight.
                     if not paused:
                         paused=True;remainder=0
-                        try:await ws.send_json({'type':'paused','reason':'입력이 끊겨 대기 중 · 창으로 돌아오면 재개됩니다'})
+                        try:await ws.send_json({'type':'paused','reason':'입력이 끊겨 대기 중, 창으로 돌아오면 재개됩니다'})
                         except Exception:status='input_timeout';break
                     last=now
                     continue
                 quiet_since=None
                 if body.get('type')=='stop':break
-                now=time.monotonic();elapsed=now-last;last=now
+                now=steady_seconds();elapsed=max(0.0,now-last);last=now
+                ground_active=session.ground.locked
+                if ground_active:
+                    # A parked aircraft's native pose remains held, but people
+                    # and the charger follow server time even if frames or
+                    # pilot controls stop arriving from the browser.
+                    # Controls return before the flight-step sync below, so
+                    # refresh the cached day advisory here as well.
+                    if flown and now-ground_sync_at>=1:
+                        _sync_ground(scenario,flown,session)
+                        ground_sync_at=now
+                    grounded=session.advance_ground(elapsed)
+                    remainder=0
+                    if grounded:
+                        sample=grounded
+                        if flown:_share(scenario,flown,sample,None,contact_heights)
+                        if prediction_history is not None:prediction_history.append(session.logger.run_id,sample)
                 if body.get('type')=='keepalive':
                     # This socket exclusively advances the native runtime. Between
                     # commands its pose is still authoritative, including while
                     # input is paused. Keep PSU observation freshness independent
                     # of pilot input without stepping physics or replaying controls.
                     if flown:
-                        await run_in_threadpool(_share,scenario,flown,sample,None)
-                        await run_in_threadpool(_sync_ground,scenario,flown,session)
+                        if not ground_active:
+                            await run_in_threadpool(_share,scenario,flown,sample,None,contact_heights)
+                            await run_in_threadpool(_sync_ground,scenario,flown,session)
                     await ws.send_json({'type':'alive'});continue
                 if body.get('type')=='resume':
                     paused=False;remainder=0;await ws.send_json({'type':'resumed'});continue
@@ -333,7 +363,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                                     return assignment,next_plan,produced
                                 try:
                                     next_assignment,plan,sample=await run_in_threadpool(continue_next)
-                                    reply={'accepted':True,'message':f"{next_assignment['flight']['flight_id']} 다음 비행 준비 · 출발 허가는 PSU에 별도로 요청하세요",
+                                    reply={'accepted':True,'message':f"{next_assignment['flight']['flight_id']} 다음 비행 준비, 출발 허가는 PSU에 별도로 요청하세요",
                                            'sample':sample,'plan':plan,'assignment':next_assignment}
                                 except ValueError as error:
                                     reply={'accepted':False,'message':str(error),'sample':sample}
@@ -349,6 +379,8 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                 # Never replay a stale held key after a stall. Client resumes explicitly.
                 if paused or elapsed>2.0:
                     paused=True;remainder=0;await ws.send_json({'type':'paused','reason':'입력 지연으로 일시정지'});continue
+                if ground_active:
+                    await ws.send_json({'type':'state','sequence':seq,'sample':sample});continue
                 # Physics advances by the gap between the client's messages, so the
                 # size of each advance is set by network timing. Applying a whole
                 # gap at once made a turn arrive in lumps: measured, the advance

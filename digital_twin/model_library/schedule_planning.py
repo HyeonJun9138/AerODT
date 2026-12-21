@@ -1,21 +1,20 @@
 """Model Library: conservative parameters for building a publishable UAM day.
 
-These are timetable-planning values, not live-control limits.  The phase floors
-come from the current 19-vertiport Seoul/Ulsan network and AeroDT quad
-tiltrotor profile. FATO spacing turns facility contention into scheduled
-departure delay before the PSU has to intervene. Air-route occupancy is
-deliberately outside this planning model; runtime PSU rules still own actual
-airspace separation and may delay a flight further.
+These are timetable-planning values, not live-control limits. Phase floors
+come from the current Seoul/Ulsan network and AeroDT quad tiltrotor profile.
+The isolated native allowance and shared final-entry spacing put part of
+observed terminal timing into the planned day. Runtime PSU rules still own
+actual airspace separation and may delay a flight further.
 
-The reproducible measurement is `project_support/tools/calibrate_uam_schedule.py`.
-Its 2026-09-21 report is kept under `data/workspace/analysis/` and the decision
-to use these values is recorded in ADR 0109.
+The original phase-floor measurement is `project_support/tools/calibrate_uam_schedule.py`
+(ADR 0109). Native/energy evidence and limitations are in
+`project_support/docs/adr/20260928_fixed_facility_schedule_energy.md`.
 """
 from bisect import bisect_left, insort
 import math
 
 SCHEMA_VERSION = 1
-CALIBRATION_ID = "seoul_uam_20260921"
+CALIBRATION_ID = "seoul_uam_native_20260928"
 
 # Mean values are evidence the UI/report can show.  The timetable uses the
 # P80-derived floors below: an ordinary variation in terminal assignment should
@@ -47,9 +46,17 @@ DEFAULTS = {
     # 60 s is the measured P95 landing-pad motion (45.9 s) rounded up to
     # include clearing margin.
     "fato_headway_s": 60.0,
+    # A shared final approach is one queue even if it fans out to two FATOs.
+    # Matches the active PSU entry_spacing_s in the saved 2026-09-28 policy.
+    "arrival_entry_headway_s": 150.0,
     # P80 charge minus mean charge is 117.1 s; rounded to a usable two minutes.
     # It is added after the cabin-class minimum turnaround.
     "turnaround_recovery_s": 120.0,
+    # Twelve isolated native flights on the saved 18-port network, with no
+    # other traffic or air hold, exceeded the old off-block-to-touchdown plan
+    # by 177–372 s (median 283.7 s). 300 s covers the central sample without
+    # treating the congested live-run delay as intrinsic flight time.
+    "native_air_allowance_s": 300.0,
 }
 
 
@@ -66,7 +73,8 @@ def validate(raw=None):
         return values
     if not isinstance(raw, dict):
         raise ValueError("planning: JSON 객체가 필요합니다")
-    for name in ("fato_headway_s", "turnaround_recovery_s"):
+    for name in ("fato_headway_s", "arrival_entry_headway_s",
+                 "turnaround_recovery_s", "native_air_allowance_s"):
         if name not in raw:
             continue
         try:
@@ -102,7 +110,9 @@ def apply_phase_floors(timing, planning=None):
     for phase in ("gate_out", "takeoff", "climb", "descent", "landing", "gate_in"):
         key = f"{phase}_s"
         result[key] = max(float(result.get(key) or 0.0), float(floors[phase]))
-    result["air_s"] = result["climb_s"] + float(result.get("cruise_s") or 0.0) + result["descent_s"]
+    result["airborne_reference_s"] = (result["climb_s"] + float(result.get("cruise_s") or 0.0)
+                                       + result["descent_s"])
+    result["air_s"] = result["airborne_reference_s"] + values["native_air_allowance_s"]
     result["planning_calibration_id"] = values["calibration_id"]
     return result
 
@@ -122,6 +132,13 @@ def event_specs(origin, destination, timing, planning=None):
     if to_fato:
         events.append((f"fato:{destination}:{to_fato}", gate_out + takeoff + air + landing,
                        values["fato_headway_s"], "fato"))
+    path = timing.get("route_path") or ()
+    if len(path) >= 2 and values["arrival_entry_headway_s"] > 0:
+        # The penultimate network node is the last shared approach entry.
+        # Multiple origins and landing pads reserve this same destination key.
+        events.append((f"entry:{destination}:{path[-2]}",
+                       gate_out + takeoff + air - float(timing.get("descent_s") or 0),
+                       values["arrival_entry_headway_s"], "arrival_entry"))
     return events
 
 
@@ -129,15 +146,25 @@ class PlanningSlotBook:
     """Sorted capacity-event reservations used only while a timetable is built."""
     def __init__(self):
         self._events = {}
-        self.reservations = {"fato": 0}
+        self.reservations = {"fato": 0, "arrival_entry": 0}
+
+    def copy(self):
+        """An isolated trial ledger; event times themselves are immutable."""
+        trial = PlanningSlotBook()
+        trial._events = {key: list(times) for key, times in self._events.items()}
+        trial.reservations = dict(self.reservations)
+        return trial
 
     @staticmethod
     def _next_allowed(when, booked, headway):
         if headway <= 0 or not booked:
             return when
         position = bisect_left(booked, when)
+        # A release can differ by less than the solver tolerance. Even a
+        # tiny shift past the preceding booking must check its successor:
+        # otherwise convergence can return the successor's occupied slot.
         if position and when - booked[position - 1] < headway:
-            return booked[position - 1] + headway
+            when = booked[position - 1] + headway
         if position < len(booked) and booked[position] - when < headway:
             return booked[position] + headway
         return when
@@ -153,7 +180,7 @@ class PlanningSlotBook:
                 allowed = self._next_allowed(start + float(offset),
                                              self._events.get(key, ()), float(headway))
                 shifted = max(shifted, allowed - float(offset))
-            if math.isclose(shifted, start, abs_tol=1e-7):
+            if math.isclose(shifted, start, abs_tol=1e-7, rel_tol=0):
                 return start
             start = shifted
         raise ValueError("planning capacity slots did not converge")

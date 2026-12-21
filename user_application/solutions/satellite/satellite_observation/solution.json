@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "solution": "satellite_observation",
+  "domain": "satellite",
+  "order": 1,
+  "label": "위성 관측",
+  "icon": "satellite",
+  "line": "위성 위치와 궤도 보기",
+  "time": "실시간",
+  "needs_link": false,
+  "requires": [
+    "twinning",
+    "shell",
+    "visualization"
+  ],
+  "stages": [
+    {
+      "id": "observe",
+      "label": "관측",
+      "items": [
+        {
+          "id": "live",
+          "label": "실시간 위성",
+          "opens": "live",
+          "icon": "satellite"
+        }
+      ]
+    },
+    {
+      "id": "later",
+      "label": "준비 중",
+      "items": [
+        {
+          "id": "simulation",
+          "label": "임무계획",
+          "opens": "simulation",
+          "icon": "play"
+        },
+        {
+          "id": "prediction",
+          "label": "예측",
+          "opens": "prediction",
+          "icon": "forecast"
+        },
+        {
+          "id": "analysis",
+          "label": "분석",
+          "opens": "analysis",
+          "icon": "chart"
+        }
+      ]
+    }
+  ]
+}

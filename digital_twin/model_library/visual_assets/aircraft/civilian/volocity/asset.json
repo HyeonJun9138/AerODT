@@ -1,0 +1,693 @@
+{
+  "title": "Volocopter VoloCity",
+  "source": {
+    "provider": "AeroDT",
+    "url": "",
+    "revision": "volocity_airframe_20261214",
+    "original_file": null,
+    "note": "Procedural: drawn by AeroDT from the published dimensions of the 2019 design release and public pictures, which were looked at and not kept. No manufacturer or third-party model was used."
+  },
+  "rights": {
+    "label": "AeroDT own work",
+    "url": "",
+    "credit": "AeroDT (procedural model)",
+    "public_export": true,
+    "note": "A display model drawn by AeroDT. It depicts a real manufacturer's aircraft and carries its name as a livery detail; Volocopter and VoloCity are the manufacturer's trademarks. Not endorsed by the manufacturer; no warranty that its shape matches the aircraft beyond the published figures."
+  },
+  "representation": "specific",
+  "aliases": [
+    "volocity",
+    "volocopter",
+    "volocopter_volocity"
+  ],
+  "display": {
+    "native_extent": 10.9186,
+    "reference_extent_m": 10.9186,
+    "scale_basis": "metres, drawn at real size (no display factor): rotor-tip circle 11.3 m, rim 9.3 m, rotors 2.3 m, height 2.5 m, the published figures of the 2019 design release",
+    "forward_axis": "+X",
+    "up_axis": "+Y",
+    "extent": {
+      "x": 10.9164,
+      "y": 2.5,
+      "z": 10.9186
+    },
+    "part_count": 87
+  },
+  "conversion": {
+    "operation": "procedural",
+    "tool": "project_support/tools/visual_assets/build_volocity_airframe.py",
+    "geometry": "project_support/tools/visual_assets/volocity_airframe_geometry.py",
+    "note": "No source file: every surface is generated; the two people aboard are figures of the cast (cabin_people.py) seated once in python_venv and pinned in source/cabin_people.glb."
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0,
+    "browser_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only."
+  },
+  "schema_version": 1,
+  "asset_id": "volocity",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "flight_volocity_batched_model.glb",
+    "bytes": 6078288,
+    "sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043"
+  },
+  "geometry": {
+    "meshes": 62,
+    "materials": 21,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed, metres; +X nose, +Y up, +Z starboard; origin on the ground below the rotor rim centre",
+    "physical_dimensions_verified": false,
+    "rendered_triangles": 177950
+  },
+  "dimensions": {
+    "basis": "published figures of the 2019 design release (data/workspace/logs/runs/20261214-volocity/volocity_spec.json); measured on the drawn model",
+    "overall_diameter_including_rotors_m": {
+      "published": 11.3,
+      "drawn": 11.3,
+      "note": "the circle the outer rotor tips sweep"
+    },
+    "rim_diameter_without_rotors_m": {
+      "published": 9.3,
+      "drawn": 9.3,
+      "note": "across the outer motor housings"
+    },
+    "rotor_diameter_m": {
+      "published": 2.3,
+      "drawn": 2.3
+    },
+    "height_m": {
+      "published": 2.5,
+      "drawn": 2.5,
+      "note": "ground to the spinner tops"
+    },
+    "rotor_count": {
+      "published": 18,
+      "drawn": 18
+    },
+    "box_m": {
+      "x": 10.9164,
+      "y": 2.5,
+      "z": 10.9186,
+      "note": "axis-aligned box at rest, blades pointing away from the rim centre; it is less than the 11.3 m circle because no rotor stands straight ahead or abeam"
+    },
+    "cabin_m": {
+      "length": 3.34,
+      "width": 1.45,
+      "height": 1.95,
+      "floor": 0.52,
+      "note": "drawn round seated people of the cast at full size (pilot 1.78 m, passenger 1.68 m); not published"
+    }
+  },
+  "thumbnail": {
+    "path": "thumbnail_flight_52aa7661d7aa.jpg",
+    "bytes": 51368,
+    "sha256": "52aa7661d7aa2612a27a4b93b9385d74c432a3d048bb4c6c90fd3b3fcb9fa1ca",
+    "source_model_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+    "variant": "flight",
+    "width": 960,
+    "height": 640,
+    "view": "fitted front three-quarter"
+  },
+  "rotors": {
+    "axis": "y",
+    "nodes": [
+      {
+        "name": "AeroDT_Rotor_01",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_01_blades",
+        "blur_node": "AeroDT_Rotor_01_motion_blur",
+        "exposure_channel": 0
+      },
+      {
+        "name": "AeroDT_Rotor_02",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_02_blades",
+        "blur_node": "AeroDT_Rotor_02_motion_blur",
+        "exposure_channel": 1
+      },
+      {
+        "name": "AeroDT_Rotor_03",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_03_blades",
+        "blur_node": "AeroDT_Rotor_03_motion_blur",
+        "exposure_channel": 2
+      },
+      {
+        "name": "AeroDT_Rotor_04",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_04_blades",
+        "blur_node": "AeroDT_Rotor_04_motion_blur",
+        "exposure_channel": 3
+      },
+      {
+        "name": "AeroDT_Rotor_05",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_05_blades",
+        "blur_node": "AeroDT_Rotor_05_motion_blur",
+        "exposure_channel": 4
+      },
+      {
+        "name": "AeroDT_Rotor_06",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_06_blades",
+        "blur_node": "AeroDT_Rotor_06_motion_blur",
+        "exposure_channel": 5
+      },
+      {
+        "name": "AeroDT_Rotor_07",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_07_blades",
+        "blur_node": "AeroDT_Rotor_07_motion_blur",
+        "exposure_channel": 6
+      },
+      {
+        "name": "AeroDT_Rotor_08",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_08_blades",
+        "blur_node": "AeroDT_Rotor_08_motion_blur",
+        "exposure_channel": 7
+      },
+      {
+        "name": "AeroDT_Rotor_09",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_09_blades",
+        "blur_node": "AeroDT_Rotor_09_motion_blur",
+        "exposure_channel": 8
+      },
+      {
+        "name": "AeroDT_Rotor_10",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_10_blades",
+        "blur_node": "AeroDT_Rotor_10_motion_blur",
+        "exposure_channel": 9
+      },
+      {
+        "name": "AeroDT_Rotor_11",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_11_blades",
+        "blur_node": "AeroDT_Rotor_11_motion_blur",
+        "exposure_channel": 10
+      },
+      {
+        "name": "AeroDT_Rotor_12",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_12_blades",
+        "blur_node": "AeroDT_Rotor_12_motion_blur",
+        "exposure_channel": 11
+      },
+      {
+        "name": "AeroDT_Rotor_13",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_13_blades",
+        "blur_node": "AeroDT_Rotor_13_motion_blur",
+        "exposure_channel": 12
+      },
+      {
+        "name": "AeroDT_Rotor_14",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_14_blades",
+        "blur_node": "AeroDT_Rotor_14_motion_blur",
+        "exposure_channel": 13
+      },
+      {
+        "name": "AeroDT_Rotor_15",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_15_blades",
+        "blur_node": "AeroDT_Rotor_15_motion_blur",
+        "exposure_channel": 14
+      },
+      {
+        "name": "AeroDT_Rotor_16",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_16_blades",
+        "blur_node": "AeroDT_Rotor_16_motion_blur",
+        "exposure_channel": 15
+      },
+      {
+        "name": "AeroDT_Rotor_17",
+        "turn": -1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_17_blades",
+        "blur_node": "AeroDT_Rotor_17_motion_blur",
+        "exposure_channel": 16
+      },
+      {
+        "name": "AeroDT_Rotor_18",
+        "turn": 1,
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_18_blades",
+        "blur_node": "AeroDT_Rotor_18_motion_blur",
+        "exposure_channel": 17
+      }
+    ],
+    "tilt": {
+      "axis": "z",
+      "sign": -1,
+      "frame": "parent",
+      "nodes": []
+    },
+    "exposure": {
+      "blades": 2,
+      "shutter_s": 0.011111111111111112,
+      "note": "The sweeps are drawn for this camera exposure: each blade smears over about 58 degrees at the hover's 870 rpm. A rig turns a rotor's blades at a legible rate and widens its sweep with its own speed (rotor_spin.js rotorExposure)."
+    },
+    "turn_sign": "1 turns the way a right hand turns about +Y, which reads counter-clockwise from above; -1 is clockwise.",
+    "layout": "twelve on the outer ring at 15 + 30k degrees from the nose toward starboard, six on the inner ring at 30 + 60k degrees; neighbours turn opposite ways round each ring, as do left and right mirror images; the same layout as volocity_spec.json rotors",
+    "note": "The eighteen fixed-pitch rotors, each its own node (the spinner) at its hub with its two blades and its parked sweep under it; the same nodes as flight_visual.rotors."
+  },
+  "flight_visual": {
+    "path": "flight_volocity_batched_model.glb",
+    "sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+    "bytes": 6078288,
+    "source_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+    "rotors": {
+      "axis": "y",
+      "nodes": [
+        {
+          "name": "AeroDT_Rotor_01",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_01_blades",
+          "blur_node": "AeroDT_Rotor_01_motion_blur",
+          "exposure_channel": 0
+        },
+        {
+          "name": "AeroDT_Rotor_02",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_02_blades",
+          "blur_node": "AeroDT_Rotor_02_motion_blur",
+          "exposure_channel": 1
+        },
+        {
+          "name": "AeroDT_Rotor_03",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_03_blades",
+          "blur_node": "AeroDT_Rotor_03_motion_blur",
+          "exposure_channel": 2
+        },
+        {
+          "name": "AeroDT_Rotor_04",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_04_blades",
+          "blur_node": "AeroDT_Rotor_04_motion_blur",
+          "exposure_channel": 3
+        },
+        {
+          "name": "AeroDT_Rotor_05",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_05_blades",
+          "blur_node": "AeroDT_Rotor_05_motion_blur",
+          "exposure_channel": 4
+        },
+        {
+          "name": "AeroDT_Rotor_06",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_06_blades",
+          "blur_node": "AeroDT_Rotor_06_motion_blur",
+          "exposure_channel": 5
+        },
+        {
+          "name": "AeroDT_Rotor_07",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_07_blades",
+          "blur_node": "AeroDT_Rotor_07_motion_blur",
+          "exposure_channel": 6
+        },
+        {
+          "name": "AeroDT_Rotor_08",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_08_blades",
+          "blur_node": "AeroDT_Rotor_08_motion_blur",
+          "exposure_channel": 7
+        },
+        {
+          "name": "AeroDT_Rotor_09",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_09_blades",
+          "blur_node": "AeroDT_Rotor_09_motion_blur",
+          "exposure_channel": 8
+        },
+        {
+          "name": "AeroDT_Rotor_10",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_10_blades",
+          "blur_node": "AeroDT_Rotor_10_motion_blur",
+          "exposure_channel": 9
+        },
+        {
+          "name": "AeroDT_Rotor_11",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_11_blades",
+          "blur_node": "AeroDT_Rotor_11_motion_blur",
+          "exposure_channel": 10
+        },
+        {
+          "name": "AeroDT_Rotor_12",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_12_blades",
+          "blur_node": "AeroDT_Rotor_12_motion_blur",
+          "exposure_channel": 11
+        },
+        {
+          "name": "AeroDT_Rotor_13",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_13_blades",
+          "blur_node": "AeroDT_Rotor_13_motion_blur",
+          "exposure_channel": 12
+        },
+        {
+          "name": "AeroDT_Rotor_14",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_14_blades",
+          "blur_node": "AeroDT_Rotor_14_motion_blur",
+          "exposure_channel": 13
+        },
+        {
+          "name": "AeroDT_Rotor_15",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_15_blades",
+          "blur_node": "AeroDT_Rotor_15_motion_blur",
+          "exposure_channel": 14
+        },
+        {
+          "name": "AeroDT_Rotor_16",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_16_blades",
+          "blur_node": "AeroDT_Rotor_16_motion_blur",
+          "exposure_channel": 15
+        },
+        {
+          "name": "AeroDT_Rotor_17",
+          "turn": -1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_17_blades",
+          "blur_node": "AeroDT_Rotor_17_motion_blur",
+          "exposure_channel": 16
+        },
+        {
+          "name": "AeroDT_Rotor_18",
+          "turn": 1,
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_18_blades",
+          "blur_node": "AeroDT_Rotor_18_motion_blur",
+          "exposure_channel": 17
+        }
+      ],
+      "tilt": {
+        "axis": "z",
+        "sign": -1,
+        "frame": "parent",
+        "nodes": []
+      },
+      "exposure": {
+        "blades": 2,
+        "shutter_s": 0.011111111111111112,
+        "note": "The sweeps are drawn for this camera exposure: each blade smears over about 58 degrees at the hover's 870 rpm. A rig turns a rotor's blades at a legible rate and widens its sweep with its own speed (rotor_spin.js rotorExposure)."
+      },
+      "turn_sign": "1 turns the way a right hand turns about +Y, which reads counter-clockwise from above; -1 is clockwise.",
+      "layout": "twelve on the outer ring at 15 + 30k degrees from the nose toward starboard, six on the inner ring at 30 + 60k degrees; neighbours turn opposite ways round each ring, as do left and right mirror images; the same layout as volocity_spec.json rotors"
+    },
+    "note": "Drawn by AeroDT at the published size of the 2019 design release (volocity_airframe_geometry.py, build_volocity_airframe.py): egg-shaped two-seat cabin of superellipse sections with a wrap-round tinted canopy, black upper shell and white lower body, a front-hinged door either side; rotor rim of an outer ring with twelve motors and six arms forking at six inner motors, the hub on a swept pylon; eighteen two-blade fixed-pitch rotors on motor housings, each its own node turning about its own +Y, neighbours opposite ways, with its blades and its parked sweep (what a camera sees of a turning rotor) under it; two canted fins under the rear beams, skids on faired legs, position lights; floor, two seats (pilot to port), console and instrument panel, the pilot and one passenger as full-size figures of the cast. Nothing tilts. A display model of a real manufacturer's aircraft from public pictures, not manufacturer geometry.",
+    "purpose": "VoloCity visual for the 18-rotor multicopter: Library, operations map and flight views",
+    "validation": "passed",
+    "display_extent_m": 10.9186,
+    "measured_extent_m": 10.9186,
+    "seats": 2,
+    "size_basis": "Real size, as published for the 2019 design release: rotor rim 11.3 m across the rotors and 9.3 m without them, 2.3 m rotors, 2.5 m high. display_extent_m equals measured_extent_m (no display factor): the box at rest is less than 11.3 m because no rotor stands straight ahead or abeam. People aboard are full size (pilot 1.78 m, passenger 1.68 m).",
+    "distant_path": "flight_volocity_exterior_lod_model.glb",
+    "distant_sha256": "a2582186207ab97166fd3b0239fef463100ce629fbd6ac612a04d1697ec4c10d",
+    "distant_bytes": 693388,
+    "distant_articulated": true,
+    "airframe": {
+      "version": "volocity_airframe_20261214",
+      "tool": "project_support/tools/visual_assets/build_volocity_airframe.py",
+      "geometry": "project_support/tools/visual_assets/volocity_airframe_geometry.py",
+      "exterior_triangles": 114186,
+      "materials": 21,
+      "primitives": 88,
+      "batched": "built batched: everything fixed is one primitive per material under its motion boundary",
+      "far": {
+        "detail": 0.4,
+        "triangles": 23964,
+        "materials": 1,
+        "primitives": 19
+      },
+      "glazing": "see-through (alpha 0.80) on the flown model, opaque on the far one",
+      "sweeps": {
+        "count": 18,
+        "triangles_each": 1440,
+        "parked_scale": 1e-06,
+        "shutter_s": 0.011111111111111112,
+        "note": "one annulus per rotor over the blade span, parked at a millionth of its size; the flight rigs restore it and draw the shutter's smear on it. The far model has none: its rotors turn as solid blades (no distant_rotor_exposure)."
+      },
+      "rest_pose": "blades point away from the rim centre"
+    },
+    "cabin_people": {
+      "version": "cabin_people_20261123",
+      "tool": "project_support/tools/visual_assets/cabin_people.py",
+      "seat_m": 0.34,
+      "reach_m": 0.42,
+      "passengers": {
+        "Cabin_occupant_01": {
+          "figure": "aerodt_person_06",
+          "triangles": 15750
+        }
+      },
+      "pilot": {
+        "node": "Cabin_occupant_pilot",
+        "figure": "aerodt_pilot_01",
+        "triangles": 16122
+      },
+      "source": "source/cabin_people.glb",
+      "source_sha256": "e4a4ba414ffcab822d19dc92bff4ab00ed6e3bc88c74b12413c0926e2d20169c",
+      "seat_rule": "own seats, cushion 0.34 m over the floor; figures at full size"
+    }
+  },
+  "cockpit": {
+    "schema_version": 1,
+    "viewpoints": [
+      {
+        "id": "seat_01",
+        "label": "승객석",
+        "eye": [
+          0.0618,
+          1.6136,
+          0.3301
+        ],
+        "occupant_node": "Cabin_occupant_01"
+      }
+    ],
+    "occupant_nodes": [
+      "Cabin_occupant_01"
+    ],
+    "occupant_default_scale": 0.0001,
+    "eye": [
+      0.0579,
+      1.687,
+      -0.3299
+    ],
+    "forward": [
+      1,
+      0,
+      0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "passenger_seats": 1,
+    "screens": [
+      {
+        "id": "pfd",
+        "center": [
+          0.98635,
+          0.99163,
+          -0.33
+        ],
+        "width": 0.19,
+        "height": 0.135,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.40674,
+          0.91355,
+          0.0
+        ]
+      },
+      {
+        "id": "nav",
+        "center": [
+          0.98635,
+          0.99163,
+          0.0
+        ],
+        "width": 0.19,
+        "height": 0.135,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.40674,
+          0.91355,
+          0.0
+        ]
+      },
+      {
+        "id": "system",
+        "center": [
+          0.98635,
+          0.99163,
+          0.33
+        ],
+        "width": 0.19,
+        "height": 0.135,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.40674,
+          0.91355,
+          0.0
+        ]
+      }
+    ],
+    "interior": "flight_volocity_batched_model.glb: AeroDT_Cabin; drawn round seated people of the cast at full size, not certified dimensions",
+    "coordinate_frame": "flight_glb_scene_before_display_scale",
+    "seat_nodes": [
+      "Cabin_passenger_01"
+    ],
+    "pilot_seat_node": "Cabin_pilot",
+    "pilot_node": "Cabin_occupant_pilot",
+    "ground_door": {
+      "boarding_access": "exterior_only",
+      "nodes": {
+        "right": "Ground_door_right",
+        "left": "Ground_door_left"
+      },
+      "forward_m": 0.18,
+      "right_m": 0.7248,
+      "height_m": 0.62,
+      "open_deg": 75,
+      "purpose": "illustrative front-hinged cabin door either side (pilot to port, passenger to starboard); not manufacturer geometry",
+      "cabin_path": {
+        "floor_height_m": 0.52,
+        "seat_approaches_m": [
+          [
+            0.1,
+            0.33
+          ]
+        ]
+      },
+      "ground_footprint": {
+        "version": "aircraft_ground_footprint_20261123",
+        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "band_m": [
+          0.05,
+          2.0
+        ],
+        "frame": "[forward, right] in drawn metres from the model origin",
+        "source_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+        "pieces": [
+          [
+            [
+              -1.628,
+              -0.486
+            ],
+            [
+              -0.969,
+              -0.755
+            ],
+            [
+              -0.453,
+              -0.822
+            ],
+            [
+              0.672,
+              -0.821
+            ],
+            [
+              1.542,
+              -0.696
+            ],
+            [
+              1.796,
+              -0.383
+            ],
+            [
+              1.796,
+              0.396
+            ],
+            [
+              1.49,
+              0.71
+            ],
+            [
+              1.083,
+              0.77
+            ],
+            [
+              -0.916,
+              0.77
+            ],
+            [
+              -1.526,
+              0.552
+            ],
+            [
+              -1.729,
+              0.24
+            ]
+          ]
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,142 @@
+/* 운용 시나리오: what stands on the globe (odt_scenario_overlay.js). Each satellite, ground mark, plane name and tag
+   is one element of no size; the script's transform puts its origin on the mark and this sheet hangs the rest from
+   that origin. Tokens only, so the dark and the light theme come from the tokens alone. The two colours that have
+   no token (--osc-original, --osc-ask) are set on the page's root by the page.
+   Over the Earth: every word stands on the float surface, which is all but opaque, so it reads the same over the
+   daylit side, over cloud and over the night side. A ring has no surface, so it carries a thin halo of the ground
+   colour of the theme, the opposite of its own lightness: a light ring keeps a dark edge over cloud, a dark ring a
+   light edge over the night side. */
+.osc-root .osc-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none;font-family:var(--adt-font);font-size:var(--adt-text-small);
+  line-height:var(--adt-leading-tight);color:var(--adt-color-text-1);font-variant-numeric:tabular-nums;word-break:keep-all}
+/* A pooled part that is not in use takes no room, whatever its own display is. */
+.osc-root .osc-overlay [hidden]{display:none!important}
+.osc-root :is(.osc-node,.osc-place,.osc-tag,.osc-plane){position:absolute;left:0;top:0;width:0;height:0}
+/* A plate under the pointer comes to the front of its neighbours. */
+.osc-root .osc-node:hover{z-index:1}
+
+/* The stack of a satellite: the plate level with the mark, 28 px from it on the outer side of its orbit plane, then
+   the pills and the story card, growing away from the other satellite of the plane. */
+.osc-root .osc-node__stack{position:absolute;left:28px;top:-17px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:max-content;max-width:260px}
+.osc-root .osc-node[data-side=left]>.osc-node__stack{left:auto;right:28px;align-items:flex-end}
+.osc-root .osc-node[data-side=right]>.osc-node__stack{left:28px;align-items:flex-start}
+.osc-root .osc-node[data-grow=down]>.osc-node__stack{top:-17px;flex-direction:column}
+.osc-root .osc-node[data-grow=up]>.osc-node__stack{top:auto;bottom:-17px;flex-direction:column-reverse}
+/* Too little room at the side: over the mark, centred, growing up. */
+.osc-root .osc-node[data-side=over]>.osc-node__stack{left:0;right:auto;top:auto;bottom:26px;flex-direction:column-reverse;align-items:center;transform:translateX(-50%)}
+/* The pills and the card stand one step further out than the plate. What lies under a satellite on this view (its
+   own ground point, with 촬영 지역 and the beam down to it) is just beside and below its mark, and stays in sight. */
+.osc-root .osc-node[data-side=left]>.osc-node__stack>:is(.osc-note,.osc-card){margin-right:28px}
+.osc-root .osc-node[data-side=right]>.osc-node__stack>:is(.osc-note,.osc-card){margin-left:28px}
+
+/* The name plate: a badge with the letter, the name over the role, the chips under them. One button. */
+.osc-root .osc-plate{pointer-events:auto;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"badge name" "badge role" "chips chips";
+  align-items:center;column-gap:8px;max-width:100%;margin:0;padding:5px 10px 5px 6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  box-shadow:0 0 0 1px var(--adt-color-border),var(--adt-shadow-overlay);color:var(--adt-color-text-1);font:inherit;text-align:left;white-space:nowrap}
+.osc-root button.osc-plate{appearance:none;cursor:pointer}
+.osc-root .osc-plate[aria-pressed=true]{border-color:var(--adt-color-border-strong)}
+.osc-root button.osc-plate:hover{border-color:var(--adt-color-accent)}
+.osc-root button.osc-plate:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.osc-root .osc-plate__badge{grid-area:badge;display:grid;place-items:center;width:20px;height:20px;border-radius:var(--adt-radius-pill);background:var(--adt-color-accent);
+  color:var(--adt-color-on-accent);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-bold);line-height:1}
+.osc-root .osc-plate__name{grid-area:name;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.osc-root .osc-plate__role{grid-area:role;font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+/* 미확인 노드: no badge, a broken edge, its name in the danger colour. Not a button. */
+.osc-root .osc-node[data-kind=rogue] .osc-plate{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "role" "chips";padding-left:10px;border-style:dashed;
+  border-color:var(--adt-color-border-strong)}
+.osc-root .osc-node[data-kind=rogue] .osc-plate__name{color:var(--adt-color-status-danger)}
+
+/* Chips: what a satellite holds. The word says it; the colour, the weight and the edge repeat it. */
+.osc-root .osc-chips{grid-area:chips;display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.osc-root .osc-chips:empty{display:none}
+.osc-root .osc-chip{box-sizing:border-box;display:inline-flex;align-items:center;height:20px;padding:0 8px;border:1px solid currentColor;border-radius:var(--adt-radius-pill);
+  background:var(--adt-color-surface-raised);color:var(--adt-color-status-info);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);line-height:1;white-space:nowrap}
+.osc-root .osc-chip[data-type=original]{color:var(--osc-original,var(--adt-color-status-caution))}
+.osc-root .osc-chip:is([data-type=copy],[data-type=new]){color:var(--adt-color-status-ok)}
+.osc-root .osc-chip[data-type=new]{border-width:2px;font-weight:var(--adt-weight-bold)}
+.osc-root .osc-chip:is([data-type=hold],[data-type=warn],[data-type=warning]){color:var(--adt-color-status-caution)}
+.osc-root .osc-chip:is([data-type=bad],[data-type=fault]){color:var(--adt-color-status-danger)}
+.osc-root .osc-chip:is([data-type=warn],[data-type=bad]){border-style:dashed}
+.osc-root .osc-chip[data-type=log]{color:var(--adt-color-status-idle)}
+.osc-root .osc-chip[data-type=alert]{border-color:var(--adt-color-status-danger);background:var(--adt-color-status-danger);color:var(--adt-color-bg)}
+.osc-root .osc-chip:is([data-type=fault],[data-type=warning]){border-width:2px}
+
+/* Note pills in a stack and tags on a link: one line on the float surface, the edge and the words in the tone. */
+.osc-root :is(.osc-note,.osc-tag){color:var(--adt-color-text-2)}
+.osc-root :is(.osc-note,.osc-tag)[data-tone=good]{color:var(--adt-color-status-ok)}
+.osc-root :is(.osc-note,.osc-tag)[data-tone=info]{color:var(--adt-color-status-info)}
+.osc-root :is(.osc-note,.osc-tag)[data-tone=bad]{color:var(--adt-color-status-danger)}
+.osc-root :is(.osc-note,.osc-tag)[data-tone=warn]{color:var(--adt-color-status-caution)}
+.osc-root :is(.osc-note,.osc-tag)[data-tone=ask]{color:var(--osc-ask,var(--adt-color-status-info))}
+.osc-root :is(.osc-note,.osc-tag__pill){box-sizing:border-box;display:inline-flex;align-items:center;min-height:22px;padding:2px 10px;border:1px solid currentColor;
+  border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-raised);font-size:var(--adt-text-small);
+  font-weight:var(--adt-weight-semibold);white-space:nowrap}
+/* A tag is centred on its point; the placed element itself keeps the script's transform. */
+.osc-root .osc-tag__pill{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}
+
+/* The story card beside the acting satellite: 상황, a step with its number, or 확인 with its checks. No clicks, no focus. */
+.osc-root .osc-card{flex:none;box-sizing:border-box;display:grid;gap:6px;width:240px;padding:10px 12px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  box-shadow:0 0 0 1px var(--adt-color-border),var(--adt-shadow-overlay);color:var(--adt-color-text-1);font-size:var(--adt-text-body);line-height:var(--adt-leading);white-space:normal}
+.osc-root .osc-card__head{display:flex;align-items:center;gap:8px;min-width:0}
+.osc-root .osc-card__number{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:var(--adt-radius-pill);background:var(--adt-color-accent);color:var(--adt-color-on-accent);
+  font-size:var(--adt-text-meta);font-weight:var(--adt-weight-bold);line-height:1}
+.osc-root .osc-card__title{min-width:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
+.osc-root .osc-card__body{margin:0;font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
+.osc-root .osc-card__rows{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.osc-root .osc-card__rows li{display:flex;align-items:flex-start;gap:6px}
+.osc-root .osc-card__rows .adt-icon{flex:none;margin-top:2px;color:var(--adt-color-status-ok)}
+/* A narrow stage tells the story in the player instead. */
+.osc-root[data-narrow] .osc-card{display:none}
+
+/* Rings round a satellite, centred on the mark: the focus, a fault or a warning (broken line), the chosen one. */
+.osc-root :is(.osc-ring,.osc-wave){position:absolute;box-sizing:border-box;border-radius:var(--adt-radius-pill);pointer-events:none;
+  filter:drop-shadow(0 0 1px var(--adt-color-bg)) drop-shadow(0 0 1px var(--adt-color-bg))}
+.osc-root .osc-ring--focus{left:-17px;top:-17px;width:34px;height:34px;border:2px solid var(--adt-color-accent)}
+.osc-root .osc-ring--state{left:-23px;top:-23px;width:46px;height:46px;border:2px dashed var(--adt-color-status-danger)}
+.osc-root .osc-ring--state[data-state=warning]{border-color:var(--adt-color-status-caution)}
+.osc-root .osc-ring--selected{left:-21px;top:-21px;width:42px;height:42px;border:1.5px solid var(--adt-color-text-1)}
+/* The ring of an arrival, and of a call between satellites: the script writes its scale and its opacity. */
+.osc-root .osc-wave{left:-17px;top:-17px;width:34px;height:34px;border:1.5px solid var(--adt-color-accent)}
+.osc-root .osc-node[data-call]>.osc-wave{border-color:var(--osc-ask,var(--adt-color-status-info))}
+
+/* Ground marks. A station is a round sign with the antenna; 촬영 지역 has its ring on the canvas and only a name here. */
+.osc-root .osc-place__mark{position:absolute;left:-12px;top:-12px;box-sizing:border-box;display:grid;place-items:center;width:24px;height:24px;
+  border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-raised);color:var(--adt-color-text-1)}
+.osc-root .osc-place[data-kind=target]>.osc-place__mark{display:none}
+.osc-root .osc-place[data-active]>.osc-place__mark{border-width:2px;border-color:var(--adt-color-accent);color:var(--adt-color-accent)}
+.osc-root .osc-place__stack{position:absolute;left:0;top:16px;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:220px;transform:translateX(-50%)}
+/* Over the mark instead when a satellite's plate stands just below it or the foot of the free part is near (the
+   script says which): the name still next to the mark, the pills beyond it. */
+.osc-root .osc-place[data-grow=up]>.osc-place__stack{top:auto;bottom:16px;flex-direction:column-reverse}
+/* The name stands next to its mark; a note about the place comes under the name. */
+.osc-root .osc-place__name{order:-1}
+.osc-root :is(.osc-place__name,.osc-plane__name){box-sizing:border-box;display:inline-flex;align-items:center;min-height:18px;padding:0 8px;border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-raised);font-size:var(--adt-text-meta);white-space:nowrap}
+.osc-root .osc-place__name{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+/* 궤도면 1, 궤도면 2: on the orbit line behind the formation, 8 px to the right of its point. */
+.osc-root .osc-plane__name{position:absolute;left:8px;top:0;transform:translateY(-50%);color:var(--adt-color-text-2)}
+
+/* English (shell/interior_language.js sets lang="en"): the words are longer. */
+html[lang=en] .osc-root .osc-node__stack{max-width:330px}
+html[lang=en] .osc-root .osc-card{width:300px}
+html[lang=en] .osc-root .osc-note{white-space:normal;border-radius:var(--adt-radius-panel)}
+
+/* A part that comes into use rises 6 px as it shows; a ring fades in. With motion reduced everything steps. */
+@media(prefers-reduced-motion:no-preference){
+  .osc-root :is(.osc-chip,.osc-note,.osc-tag__pill,.osc-card){transition:opacity var(--adt-motion-panel) var(--adt-ease),transform var(--adt-motion-panel) var(--adt-ease)}
+  .osc-root .osc-ring{transition:opacity var(--adt-motion-panel) var(--adt-ease)}
+  .osc-root button.osc-plate{transition:border-color var(--adt-motion-hover) var(--adt-ease)}
+  @starting-style{.osc-root :is(.osc-chip,.osc-note,.osc-card){opacity:0;transform:translateY(6px)}}
+  @starting-style{.osc-root .osc-tag__pill{opacity:0;transform:translate(-50%,calc(-50% + 6px))}}
+  @starting-style{.osc-root .osc-ring{opacity:0}}
+}
+/* A phone: the plate keeps the name only and is tall enough for a finger, the plane names give way. */
+@media (max-width:640px){
+  .osc-root :is(.osc-plate__role,.osc-plane){display:none}
+  .osc-root .osc-node__stack{max-width:150px}
+  .osc-root .osc-node[data-grow=down]:not([data-side=over])>.osc-node__stack{top:-22px}
+  .osc-root .osc-node[data-grow=up]:not([data-side=over])>.osc-node__stack{bottom:-22px}
+  .osc-root .osc-plate{min-height:44px;padding-top:11px;padding-bottom:11px}
+  .osc-root .osc-note{white-space:normal;border-radius:var(--adt-radius-panel)}
+}

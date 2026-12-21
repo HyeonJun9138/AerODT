@@ -2,4 +2,4 @@ SpaceTwin 자체 제작
 
 
 Local project use only pending owner/provider permission review; not cleared for public redistribution.
-Changes: Original GLB bytes preserved.
+Changes: surfaces re-finished by AeroDT for display (satellite_finishes.py); shape kept, nodes and animations kept.

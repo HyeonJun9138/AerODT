@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "step_s": 0.01,
+  "control_step_s": 0.02,
+  "pilot_response": {
+    "acceleration_mps2": 1.5,
+    "brake_mps2": 2.0,
+    "vertical_mps2": 1.0,
+    "yaw_acceleration_deg_s2": 10.0,
+    "response_time_s": 1.0
+  },
+  "limits": {
+    "max_airspeed_mps": 27.8,
+    "max_climb_mps": 3.0,
+    "max_sink_mps": 2.5,
+    "max_tilt_deg": 20.0,
+    "horizontal_accel_mps2": 2.5,
+    "climb_accel_mps2": 2.0,
+    "sink_accel_mps2": 2.0,
+    "yaw_rate_deg_s": 20.0,
+    "heading_lead_rad": 0.35
+  },
+  "gains": {
+    "velocity_gain": 0.8,
+    "vertical_gain": 1.5,
+    "attitude_radps": 2.5,
+    "yaw_radps": 1.0,
+    "damping": 0.85
+  },
+  "allocation": {
+    "moment_arm_m": 3.0,
+    "weight_force": 1.0,
+    "weight_roll": 1.0,
+    "weight_pitch": 1.0,
+    "weight_yaw": 0.01,
+    "gamma": 1000000.0,
+    "idle_speed_share": 0.3
+  },
+  "fault": {
+    "report_delay_s": 0.1
+  },
+  "estimator": {
+    "wind_time_constant_s": 2.0
+  },
+  "range": {
+    "cruise_mps": 25.0,
+    "vertical_segment_s": 60.0,
+    "final_reserve_s": 600.0,
+    "minimum_soc": 0.1
+  },
+  "drone_sim": {
+    "speed_mps": 25.0,
+    "climb_mps": 2.5,
+    "descent_mps": 2.0,
+    "yaw_rate_deg_s": 15.0,
+    "rotor_span_m": 11.3,
+    "takeoff_height_m": 5.0,
+    "range_m": 1500.0,
+    "endurance_minutes": 21.0,
+    "cruise_supported": false
+  }
+}

@@ -212,7 +212,8 @@ def verify_file(root: Path, entry: dict) -> bytes:
 def add_asset(library: Path, asset_id: str, category: str, raw: bytes,
               metadata: dict, thumbnail: bytes | None = None) -> dict:
     check_id(asset_id)
-    if category not in ("aircraft/civilian", "aircraft/military", "spacecraft/satellites", "people/civilian"):
+    if category not in ("aircraft/civilian", "aircraft/military", "spacecraft/satellites", "people/civilian",
+                        "ground/military", "munitions/military"):
         raise ValueError("unsupported category")
     doc = read_glb(raw)
     if not doc.get("meshes"):

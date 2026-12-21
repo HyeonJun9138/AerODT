@@ -15,9 +15,10 @@ from data.python.aerodt.data.run_logger import RunLogger
 
 
 class ProximityRecords:
-    def __init__(self, workspace, scenario_id, policy):
+    def __init__(self, workspace, scenario_id, policy, *, virtual_date=None, series_id=None):
         self.logger = RunLogger(workspace, 'scenario_proximity',
             {'scenario_id': scenario_id, 'policy': copy.deepcopy(policy),
+             'virtual_date': virtual_date, 'series_id': series_id,
              'source': 'simulation_state_samples', 'continuous_minimum_guaranteed': False})
         self.directory = self.logger.run_dir
         self.policy = copy.deepcopy(policy)

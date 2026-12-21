@@ -1,0 +1,25 @@
+{
+  "package_id": "joby_tiltrotor_uam",
+  "version": "0.1.0",
+  "format": "cpp_config_overlay",
+  "base_package": "front_tiltrotor_uam/0.2.0",
+  "configuration": "joby_tiltrotor_config.hpp",
+  "entry_point": "ApplyJobyTiltrotorConfig",
+  "airframe": "vtol-joby-tiltrotor",
+  "controller": "joby-tiltrotor-wrench-v1",
+  "physics": "fast-physics",
+  "model": {"airframe-setup": "vtol-joby-tiltrotor", "mass_kg": 2400},
+  "rotor_count": 6,
+  "tilt_count": 6,
+  "front_rotor_ids": ["Prop_1_actuator", "Prop_2_actuator", "Prop_3_actuator", "Prop_4_actuator"],
+  "rear_rotor_ids": ["Prop_5_actuator", "Prop_6_actuator"],
+  "visual_asset_id": "joby_s4",
+  "selection": "aircraft_binding",
+  "speed_policy": "operator_profile",
+  "validated_cruise_mps": 48,
+  "parameter_fidelity": "representative_simulation_model",
+  "sources": [
+    "https://www.jobyaviation.com/technology",
+    "https://ntrs.nasa.gov/citations/20260000259"
+  ]
+}

@@ -23,14 +23,39 @@
   },
   "aliases": [],
   "conversion": {
-    "operation": "web_compatibility_repair",
-    "tool": "asset_library.py",
-    "source_sha256": "61c58c2b1c9afce77186a781f699aad5b026573b2cb52e4476d7afd57eae2d04",
-    "removed_uris": [],
-    "changes": [
-      "mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
-    ],
-    "note": "Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "d04c5213ac2a154cc93b1a04f796b568917faf7a9775cbee47f2e026f6f0dd68",
+    "source_conversion": {
+      "operation": "web_compatibility_repair",
+      "tool": "asset_library.py",
+      "source_sha256": "61c58c2b1c9afce77186a781f699aad5b026573b2cb52e4476d7afd57eae2d04",
+      "removed_uris": [],
+      "changes": [
+        "mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
+      ],
+      "note": "Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
+    },
+    "finishes": {
+      "aluminium": 3,
+      "black_paint": 1,
+      "colour_paint": 6,
+      "dark_metal": 2,
+      "gold_foil": 2,
+      "grey_paint": 18,
+      "silver_foil": 2,
+      "solar_cells": 1,
+      "white_paint": 2
+    },
+    "texture_coordinates": {
+      "primitives": 4,
+      "before": 20555,
+      "after": 23186
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "jason_2",
@@ -38,8 +63,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 924900,
-    "sha256": "d04c5213ac2a154cc93b1a04f796b568917faf7a9775cbee47f2e026f6f0dd68"
+    "bytes": 1180324,
+    "sha256": "2f9274a6fc577b4b40f054fa526f4d3bb8a1c555cb787f68d144a5f3bbdd92b0"
   },
   "geometry": {
     "meshes": 36,
@@ -51,7 +76,7 @@
     ],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 65314
+    "rendered_triangles": 65307
   },
   "validation": {
     "container": "passed",
@@ -60,12 +85,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "d04c5213ac2a154cc93b1a04f796b568917faf7a9775cbee47f2e026f6f0dd68"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "2f9274a6fc577b4b40f054fa526f4d3bb8a1c555cb787f68d144a5f3bbdd92b0"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 7282,
-    "sha256": "e50ba4044e048530f53fdd0a5685f4b9ea549ad12bd8c84da0c9a691fd8878b9"
+    "bytes": 12489,
+    "sha256": "f467789449768154db52bf21ac31a1bd7a9c57e77a2fe6b25a84d5c46a6990aa"
   }
 }

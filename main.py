@@ -16,7 +16,8 @@ def main():
         arguments = sys.argv[1:]
         if '--restart' not in arguments and '--reuse' not in arguments:
             arguments = ['--restart', *arguments]
-        return subprocess.call([str(python), '-m', 'user_application.apps.web_dashboard.launcher', *arguments], cwd=root)
+        return subprocess.call([str(python), '-m', 'user_application.apps.web_dashboard.launcher',
+                                '--local-login', *arguments], cwd=root)
     except KeyboardInterrupt:
         return 130
 

@@ -71,5 +71,13 @@ def test_cockpit_projection_validates_geometry(tmp_path):
     (tmp_path/'catalog.json').write_text(json.dumps({'assets':[{'metadata':'plane/asset.json'}]}))
     path=d/'asset.json';path.write_text(json.dumps(metadata))
     assert read_visual_catalog(tmp_path)['assets'][0]['cockpit']['eye']==[1,2,3]
+    seats = [{'id': 'aft', 'eye': [0, 1, 0], 'forward': [-1, 0, 0]},
+             {'id': 'forward', 'eye': [1, 1, 0]}]
+    metadata['cockpit']['viewpoints'] = seats
+    path.write_text(json.dumps(metadata))
+    assert read_visual_catalog(tmp_path)['assets'][0]['cockpit']['viewpoints'] == seats
+    seats.append({'id': 'degenerate', 'eye': [0, 1, 1], 'up': [1, 0, 0]})
+    path.write_text(json.dumps(metadata))
+    assert read_visual_catalog(tmp_path)['assets'][0]['cockpit']['viewpoints'] == seats[:2]
     metadata['cockpit']['eye']=[float('nan'),0,0];path.write_text(json.dumps(metadata))
     assert 'cockpit' not in read_visual_catalog(tmp_path)['assets'][0]

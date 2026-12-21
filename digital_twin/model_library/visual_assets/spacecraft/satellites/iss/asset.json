@@ -55,8 +55,45 @@
     "browser_measured_extent": 45.544363021850586
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "2ba4427413b0dd89a33d2acaf962dea8a96a3b1d8dceda05cc7aad547ffd3d16",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "aluminium": 5,
+      "beta_cloth": 1,
+      "grey_paint": 6,
+      "solar_cells": 1,
+      "white_paint": 6
+    },
+    "texture_coordinates": {
+      "primitives": 1,
+      "before": 256,
+      "after": 768
+    },
+    "removed_nodes": [
+      "bendedtru1",
+      "bendedtru2",
+      "bendedtru3",
+      "bendedtrus",
+      "pCylinder1",
+      "pCylinder2",
+      "pCylinder8"
+    ],
+    "removed_animations": [
+      "bendedtru1Action",
+      "bendedtru2Action",
+      "bendedtru3Action",
+      "bendedtrusAction",
+      "pCylinder1Action",
+      "pCylinder2Action",
+      "pCylinder8Action"
+    ],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim. Stray nodes removed: bendedtru1, bendedtru2, bendedtru3, bendedtrus, pCylinder1, pCylinder2, pCylinder8; with them the clips that only moved them."
   },
   "schema_version": 1,
   "asset_id": "iss",
@@ -64,20 +101,20 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 476992,
-    "sha256": "2ba4427413b0dd89a33d2acaf962dea8a96a3b1d8dceda05cc7aad547ffd3d16"
+    "bytes": 551612,
+    "sha256": "acbc590d780a8c9335cb65570fbba186a3c61e19ef83d7392da2d5cf080b1c95"
   },
   "geometry": {
-    "meshes": 10,
+    "meshes": 3,
     "materials": 19,
-    "animations": 11,
+    "animations": 4,
     "skins": 0,
     "required_extensions": [
       "KHR_draco_mesh_compression"
     ],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 174440
+    "rendered_triangles": 169571
   },
   "validation": {
     "container": "passed",
@@ -86,12 +123,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "2ba4427413b0dd89a33d2acaf962dea8a96a3b1d8dceda05cc7aad547ffd3d16"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "acbc590d780a8c9335cb65570fbba186a3c61e19ef83d7392da2d5cf080b1c95"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 12854,
-    "sha256": "fda30ad72e081ed6a547286ad7f7aefbc5bd828e1e07d067489fe8edbaf3319f"
+    "bytes": 10209,
+    "sha256": "2cf23ea0d11527241f76a09d8409761c6a52453f09e04cd7038b2bdcb62ee71a"
   }
 }

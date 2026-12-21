@@ -14,6 +14,12 @@ CesiumJS 시각화는 snapshot을 소비할 뿐 현재 물리 상태를 소유�
 인증정보, 응답 캐시, 실행 로그와 DEM은 로컬 운용 자료이며 소스 저장소에 넣지 않는다.
 ProjectAirSim 원본과 Unreal 호스트는 현재 배포 범위에 포함하지 않는다.
 
+UAM VehicleTwin은 편집 중인 모델 구성을 브라우저에 두고, 비행 시 WebSocket마다 KP-2 런타임과 고정 시계를 하나씩 소유한다.
+Python 비행 제어기는 SimpleFlight의 자세 제어와 힘 배분을 부른다. 선택한 JSBSim 또는
+KFDS 실행기만 강체 상태를 적분한다. Cesium과 별도 계측 창은 같은 스냅샷을 읽는다.
+기본 패키지의 공력과 전동계 정의는 [VDT KP-2 결정](../adr/20261126_drone_vdt_kp2.md), 사용자 자료의 적용 및 실행 기록은
+[VehicleTwin 모델 구성 결정](../adr/20261127_vehicle_twin_vdt_configuration.md)에 있다.
+
 Native headless 실행 경로는 다음과 같다.
 
 ```text
@@ -226,3 +232,26 @@ Communication은 고정 JSONL/HTTP 계약만 전달한다. Web은 현재 교통�
 ## 웹 도메인 확장
 
 Satellite/UAM 선택과 프런트엔드 책임 분리 1차 범위는 `DOMAIN_EXPANSION.md`를 따른다. 기존 물리 실행 기준선과 상태 소유권은 변경하지 않는다.
+
+## 엔진, 모듈, 솔루션 (2026-11-18)
+
+계층 경계는 위와 같다. 그 위에 두 축을 더한다. 결정은
+[ADR 20261118](../adr/20261118_uam_platform_restructure.md)을 따른다.
+
+```text
+Web Shell: 입장 → 홈(솔루션 선택) → 작업공간(솔루션의 단계 rail)
+  -> GET /api/v1/solutions (읽기 전용, communication/web/solution_routes.py)
+     -> user_application/solutions/registry.py
+        -> solutions/<domain>/<id>/solution.json  (솔루션: 단계와 항목)
+        -> solutions/modules/<id>.module.json     (모듈: 소유 경로, 금지 import)
+  -> 단계 항목은 기존 작업창(environment, simulation, stakeholders, prediction, analysis, live, library)을 연다
+  -> 없는 기능은 준비 중 화면(shell/planned_page.js)을 연다
+```
+
+- 솔루션 가용성은 명세의 진입점과 필요한 모듈의 설치 여부로 판정한다. `entry: "planned"`인 솔루션은
+  공용 모듈이 모두 있어도 준비 중이다. 화면은 서버가 돌려주는 목록을 사용한다.
+- 모듈 경계는 `project_support/tests/integration/test_module_boundaries.py`가 검사한다. 명세의
+  `known_violations`가 역할 분리 단계의 작업 목록이다.
+- 하루 운항 엔진이 역할에 부르는 메서드는 `digital_twin/contracts/role_seats.py`의 Protocol에 선언되어
+  있고 `test_role_seats.py`가 엔진 호출과 기준 구현을 대조한다.
+- 테마와 화면 주소는 브라우저 표현이며 서버 상태나 운항 명령이 아니다.

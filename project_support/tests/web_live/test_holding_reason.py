@@ -40,11 +40,14 @@ def test_bay_keeps_current_cause_and_removes_it_when_returning(engine):
     assert '주기장 확보 대기' in a.instruction['clearance_reason']
     assert 'UAM0003' not in a.instruction['clearance_reason']
     engine._queue_transfer_clear = lambda *args, **kwargs: True
-    # Released at the bay the approach was planned through, the aircraft is
-    # handed back to its pilot there: the approach starts where it is, with
-    # no return to the entry it left the corridor at.
+    # Native guidance resumes at the bay, but its reservation remains until
+    # the observed aircraft reaches the rejoin. A future route is not a
+    # physical clearance of the shared entry.
     queued, target = engine._queue_instruction(a, False, engine.time_s, .1, hold_reason=cause)
     assert not queued and target is None
+    assert 'F' in engine.psu.waiting.reservations
+    a.place(*r['rejoin'])
+    engine._queue_instruction(a, False, engine.time_s + 1, .1, hold_reason=cause)
     assert 'F' not in engine.psu.waiting.reservations and a.hold is None
     assert [e['kind'] for e in engine.events if e['kind'] in ('hold_released', 'holding_rejoin_complete')] == ['hold_released', 'holding_rejoin_complete']
     assert 'UAM0003' not in a.instruction['clearance_reason']
@@ -57,8 +60,15 @@ def test_captured_bay_keeps_a_fixed_nearby_hold_point_instead_of_chasing_exact_w
     a.index=a.route.descent_index
     a.latitude,a.longitude,a.altitude=r['target']
     a.latitude+=10/111320
-    a.speed_mps=.5;a.climb_mps=0
+    a.climb_mps=0
     a.clearance=SimpleNamespace(sequence=1,approach_started_s=None,holding_assignment=None)
+    # A moving aircraft just inside the bay still has to fly its braking
+    # profile. Moving its fix back to the entry observation makes it turn back.
+    a.speed_mps=1.8
+    engine._queue_transfer_clear=lambda *args,**kwargs:True
+    queued,target=engine._queue_instruction(a,True,engine.time_s-.1,.1)
+    assert queued and target==r['target'] and 'settled_target' not in r
+    a.speed_mps=.5
     position=(a.latitude,a.longitude,a.altitude)
     queued,target=engine._queue_instruction(a,True,engine.time_s,.1)
     assert queued and target==position
@@ -66,6 +76,5 @@ def test_captured_bay_keeps_a_fixed_nearby_hold_point_instead_of_chasing_exact_w
     a.latitude+=2/111320
     assert engine._queue_instruction(a,True,engine.time_s+1,.1)[1]==position
     assert r['target']!=position, 'reservation geometry stays unchanged'
-    engine._queue_transfer_clear=lambda *args,**kwargs:True
     engine._queue_instruction(a,False,engine.time_s+2,.1)
     assert 'settled_target' not in r

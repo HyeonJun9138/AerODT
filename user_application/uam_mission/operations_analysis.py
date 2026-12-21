@@ -9,11 +9,37 @@ SCHEMA_VERSION = 1
 ON_TIME_SECONDS = 300
 PLAN_FIELDS = ('flight_id', 'aircraft_id', 'seats', 'passengers', 'origin', 'destination',
                'origin_name', 'destination_name', 'off_block_s', 'touchdown_s', 'in_block_s',
-               'departure_stand', 'arrival_stand', 'departure_fato', 'arrival_fato', 'status')
+               'departure_stand', 'arrival_stand', 'departure_fato', 'arrival_fato', 'status',
+               'lift_off_s', 'handoff_s', 'turnaround_s', 'block_seconds', 'airborne_seconds',
+               'planned_departure_wait_s', 'planned_arrival_wait_s', 'demand_hour')
+
+
+def _own_event(event):
+    """A copy the caller may edit without reaching the ledger it came from.
+
+    Two levels: the record, and the lists or dicts held directly in it
+    (blocked_by, blockers, proposals, energy). Every reader of a capture only
+    reads, so the records inside those lists are shared as they are.
+    """
+    return {key: (_own_list(value) if isinstance(value, list) else dict(value) if isinstance(value, dict) else value)
+            for key, value in event.items()}
+
+
+def _own_list(values):
+    return [dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v for v in values]
 
 
 def capture(engine, schedule, scenario_id, name='', state='finished', events=None):
-    """Copy while the caller holds the session lock; no tick or shared cache."""
+    """Copy while the caller holds the session lock; no tick or shared cache.
+
+    This runs under the day's lock, so what it costs is time the tick cannot
+    have. Deep-copying every event of the day here -- for a report that is
+    read every five seconds while the analysis window is open -- was measured
+    at about a second per capture on a busy afternoon, and the day stood still
+    for each one. The events handed in are the history's own deep copies,
+    appended to and never edited, so a shallow copy of each is all a reader
+    needs.
+    """
     return {'schema_version': 1, 'meta': {
         'scenario_id': scenario_id, 'schedule_id': schedule.get('schedule_id'),
         'name': name or schedule.get('name') or '비행계획', 'date': schedule.get('date', ''),
@@ -21,7 +47,8 @@ def capture(engine, schedule, scenario_id, name='', state='finished', events=Non
         'planned_end_s': engine.closes_s, 'engine': 'native' if engine.pilots else 'rehearsal',
         'problem_count': schedule.get('problem_count', 0), 'legacy': False},
         'plans': [{key: row.get(key) for key in PLAN_FIELDS} for row in schedule['flights']],
-        'events': copy.deepcopy(engine.events if events is None else events),
+        'planning_context': copy.deepcopy(schedule.get('generation_summary')),
+        'events': [_own_event(event) for event in (engine.events if events is None else events)],
         'energy_models': copy.deepcopy({str(a.seat_class): a.energy.profile
                           for a in engine.aircraft.values() if hasattr(a, 'energy')}),
         'energy_current': {a.energy.flight_id: a.energy.snapshot() for a in engine.aircraft.values()
@@ -215,7 +242,9 @@ def build_report(source):
         duration = sum(max(0, (r['actual_in_block_s'] if r['actual_in_block_s'] is not None else
                               r['actual_arrival_s'] if r['actual_arrival_s'] is not None else now)-r['actual_departure_s'])
                        for r in selected if r['actual_departure_s'] is not None and r['status'] != 'failed')
-        fleet.append(dict(item, id=identifier, operation_s=round(duration, 1)))
+        fleet.append(dict(item, id=identifier, operation_s=round(duration, 1),
+                          hold_sorties=[{'flight_id': r['flight_id'], 'hold_s': r['hold_s']}
+                                        for r in selected if r['hold_s'] > 0]))
     start = number(meta.get('start_s')) or min((r['planned_departure_s'] or 0 for r in rows), default=0)
     end = max(now, number(meta.get('planned_end_s')) or now)
     buckets = {hour: {'hour_s': hour*3600, 'planned_departures': 0, 'actual_departures': 0,
@@ -233,7 +262,7 @@ def build_report(source):
                 buckets[hour]['hold_aircraft_minutes'] += max(0, min(b, (hour+1)*3600)-max(a, hour*3600))/60
     for bucket in buckets.values():
         bucket['hold_aircraft_minutes'] = round(bucket['hold_aircraft_minutes'], 2)
-    delay_bins = [{'label': label, 'count': 0} for label in ('조기·정시', '0–5분', '5–15분', '15–30분', '30분 이상')]
+    delay_bins = [{'label': label, 'count': 0} for label in ('조기와 정시', '0–5분', '5–15분', '15–30분', '30분 이상')]
     for row in rows:
         delay = row['arrival_delta_s']
         if delay is not None:
@@ -247,9 +276,9 @@ def build_report(source):
                     if meta.get('reconstructed_through_s') is not None else '실행 엔진에서 관측한 운항 이벤트를 집계합니다.'),
                 'completed': '착륙(touchdown) 기록이 있는 비행편. 출발은 주기장 출발(off-block) 기준입니다.',
                 'passengers': '완료편의 계획 탑승객 합계(인회). 실측 승객 수나 중복 없는 실인원이 아닙니다.',
-                'congestion': '출발 지연 5분 초과 또는 도착 대기·도착 지연 5분 초과 비율. 시설 수용능력의 점유율이 아닙니다.',
+                'congestion': '출발 지연 5분 초과 또는 도착 대기, 도착 지연 5분 초과 비율. 시설 수용능력의 점유율이 아닙니다.',
                 'punctuality': '계획 착륙시각이 있는 실제 착륙편 중 지연 5분 이하 비율. 조기 도착을 포함합니다.',
-                'hold': 'native 누적 대기/기록 기준. 시간대별 대기는 hold 시작·해제 이벤트의 기체·분입니다.'
+                'hold': 'native 누적 대기/기록 기준. 시간대별 대기는 hold 시작과 해제 이벤트의 기체·분입니다.'
                     if meta.get('engine') == 'native' else '간이 실행 또는 이전 기록의 대기 값. 실제 체공시간과 다를 수 있습니다.',
             }}
 

@@ -1,0 +1,23 @@
+﻿parameter,value,unit,description,note
+name,KDE5215,-,Motor model name,PMSM EMRAX348-Medium Voltage-Combined Cooling
+motor_type,BLDC,,Motor type (PMSM or BLDC),Axial flux
+motor_model,ECM,,Modeling method (ECM),Equivelent Circuit Model
+kv,435,rpm/V,Voltage constant (speed per volt),nominal load
+kt,0.022,Nm/A,Torque constant,
+resistance,0.031,Ohm,Phase resistance,internal phase resistance
+inductance,0.0001,H,Phase inductance,
+num_polepairs,1,#,Number of pole pairs,
+radius,,m,Motor radius,
+height,,m,Motor height,
+fric_coeff,0.1,Nm/(rad/s),Friction coefficient,assumption
+inertia,0.01,kg.m²,Motor inertia,
+rpm_max,12000,rpm,Maximum RPM,
+current_peak,72,A,Peak current rating,
+current_cont,120,A,Continuous current rating,
+power_peak,,W,Peak power rating,
+power_cont,,W,Continuous power rating,
+torque_peak,,Nm,Peak torque rating,
+torque_cont,,Nm,Continuous torque rating,
+voltage_max,,V,Maximum voltage input,setting depends on load
+gear_efficiency,1,,Gearbox efficiency,
+current_idle,1.4,A,No-load current,added for BLDC

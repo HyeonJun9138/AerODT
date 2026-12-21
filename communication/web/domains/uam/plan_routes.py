@@ -1,4 +1,6 @@
 """Flight intent: options, transient preview and immutable prepared plans."""
+import asyncio
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -17,7 +19,7 @@ def create_plan_router(plans):
 
     @router.get("/api/simulation/plans/options")
     async def plan_options():
-        return {"schema_version": 1, **plans.options()}
+        return {"schema_version": 1, **(await asyncio.to_thread(plans.options))}
 
     @router.post("/api/simulation/plans/preview")
     async def plan_preview(request: Request):
@@ -26,7 +28,7 @@ def create_plan_router(plans):
         except ValueError:
             return invalid(ValueError("plan: JSON object expected"))
         try:
-            return {"schema_version": 1, "plan": plans.build(body)}
+            return {"schema_version": 1, "plan": await asyncio.to_thread(plans.build, body)}
         except ValueError as error:
             return invalid(error)
 
@@ -34,14 +36,14 @@ def create_plan_router(plans):
     async def prepare(request: Request):
         try:
             body = await request.json()
-            return JSONResponse(plans.prepare(body), status_code=201,
+            return JSONResponse(await asyncio.to_thread(plans.prepare, body), status_code=201,
                                 headers={"Cache-Control": "no-store"})
         except ValueError as error:
             return invalid(error)
 
     @router.get("/api/simulation/plans/{plan_id}")
     async def prepared(plan_id: str):
-        found = plans.get(plan_id)
+        found = await asyncio.to_thread(plans.get, plan_id)
         return JSONResponse(found if found is not None else
                             {"schema_version": 1, "error": "unknown_plan"},
                             status_code=200 if found is not None else 404,

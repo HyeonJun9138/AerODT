@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mapLabelBuffers} from '../../../../digital_twin/visualization/web/map_label_buffers.js';
+
+const engine = {VERSION: '1.143.0'};
+class Batch {
+  constructor(length) { this.length = length; this._vaf = {}; this.calls = 0; }
+  computeNewBuffersUsage() { this.calls++; return true; }
+}
+function setup() {
+  const clustering = {};
+  return {clustering, viewer: {dataSourceDisplay: {defaultDataSource: {clustering}}}};
+}
+function labels() {
+  return {_glyphBillboardCollection: new Batch(6548), _backgroundBillboardCollection: new Batch(862)};
+}
+
+test('label fades retain both buffers without touching dirty glyphs or other scenes', () => {
+  const {clustering, viewer} = setup(), handle = mapLabelBuffers(engine, viewer);
+  handle.sync();
+  const pair = clustering._labelCollection = labels();
+  handle.sync();
+  handle.sync();
+  for (const batch of Object.values(pair)) {
+    batch._propertiesChanged = [0, 3, 1];
+    assert.equal(batch.computeNewBuffersUsage(), false);
+    assert.deepEqual(batch._propertiesChanged, [0, 3, 1]);
+    assert.equal(batch.calls, 0);
+    batch._vaf = undefined;
+    assert.equal(batch.computeNewBuffersUsage(), true, 'not allocated yet');
+    batch._vaf = {};
+    batch.length = 8;
+    assert.equal(batch.computeNewBuffersUsage(), true, 'small batch');
+    assert.equal(batch.calls, 2);
+  }
+  assert.equal(new Batch(6548).computeNewBuffersUsage(), true);
+  handle.release();
+  handle.release();
+  for (const batch of Object.values(pair)) assert.equal(Object.hasOwn(batch, 'computeNewBuffersUsage'), false);
+});
+
+test('a new map cluster drops the old hooks and release respects replacement methods', () => {
+  const {clustering, viewer} = setup(), handle = mapLabelBuffers(engine, viewer);
+  const first = clustering._labelCollection = labels();
+  const own = first._glyphBillboardCollection.computeNewBuffersUsage = () => 'original';
+  handle.sync();
+  const second = clustering._labelCollection = labels();
+  handle.sync();
+  assert.equal(first._glyphBillboardCollection.computeNewBuffersUsage, own);
+  assert.equal(second._glyphBillboardCollection.computeNewBuffersUsage(), false);
+  const other = second._backgroundBillboardCollection.computeNewBuffersUsage = () => 'later';
+  handle.release();
+  assert.equal(second._glyphBillboardCollection.computeNewBuffersUsage(), true);
+  assert.equal(second._backgroundBillboardCollection.computeNewBuffersUsage, other);
+});
+
+test('unverified engine versions and unavailable label internals keep native behaviour', () => {
+  assert.equal(mapLabelBuffers({VERSION: 'next'}, {}), null);
+  const {clustering, viewer} = setup(), handle = mapLabelBuffers(engine, viewer);
+  clustering._labelCollection = {_glyphBillboardCollection: {}};
+  handle.sync();
+  assert.deepEqual(clustering._labelCollection._glyphBillboardCollection, {});
+  handle.release();
+});
+
+function annotationMap() {
+  const {clustering, viewer} = setup();
+  const source = viewer.dataSourceDisplay.defaultDataSource;
+  const events = new Set();
+  const collection = {collectionChanged: {addEventListener(cb) {events.add(cb); return () => events.delete(cb);}}};
+  const entries = Array.from({length: 180}, () => ({entity: {
+    position: {isConstant: true}, label: {text: {isConstant: true}, fillColor: {isConstant: true}},
+  }}));
+  class LabelVisualizer {
+    _entityCollection = collection;
+    _items = {values: entries};
+    _cluster = clustering;
+    calls = 0;
+    ready = true;
+    update() {this.calls++; if (this.failure) throw this.failure; return this.ready;}
+  }
+  const visualizer = new LabelVisualizer();
+  source._visualizers = [{}, visualizer];
+  clustering._labelCollection = labels();
+  const handle = mapLabelBuffers({...engine, LabelVisualizer}, viewer);
+  handle.sync();
+  return {visualizer, entries, collection, clustering, handle, events,
+    change(entity) {for (const cb of events) cb(collection, [], [], [entity]);}};
+}
+
+test('constant map labels rest together, changes and a new cluster wake them without changing the prototype', () => {
+  const {visualizer: v, events, entries, change, clustering, handle} = annotationMap();
+  assert.equal(events.size, 1);
+  assert.equal(v.update(1), true);
+  assert.equal(v.update(2), true);
+  change({model: {}});
+  v.update(3);
+  assert.equal(v.calls, 1);
+  change(entries[12].entity);
+  v.update(4);
+  v.update(5);
+  assert.equal(v.calls, 2);
+  entries.pop();
+  v.update(6);
+  assert.equal(v.calls, 3);
+  clustering._labelCollection = labels();
+  handle.sync();
+  assert.equal(events.size, 1);
+  v.update(7);
+  v.update(8);
+  assert.equal(v.calls, 4);
+  handle.release();
+  assert.equal(events.size, 0);
+  assert.equal(Object.hasOwn(v, 'update'), false);
+  v.update(9);
+  assert.equal(v.calls, 5);
+});
+
+test('an interrupted native label update is retried on the next render', () => {
+  const {visualizer: v, handle} = annotationMap();
+  v.failure = new Error('render interrupted');
+  assert.throws(() => v.update(0), v.failure);
+  v.failure = null;
+  assert.ok(v.update(1));
+  assert.ok(v.update(2));
+  assert.equal(v.calls, 2);
+  handle.release();
+});
+
+test('time-dependent labels, suspended batches, clustering and unready updates always get their native evaluation', () => {
+  const {visualizer: v, entries, change, collection, clustering, handle} = annotationMap();
+  const entity = entries[20].entity;
+  v.update(0);
+  for (const [object, key, value] of [[entity, 'availability', {}], [entity, 'position', {isConstant: false}],
+    [entity.label, 'show', {isConstant: false}], [entity.label, 'distanceDisplayCondition', {isConstant: false}],
+    [entity.label, 'text', {isConstant: false}], [entity.label, 'fillColor', {isConstant: false}]]) {
+    const original = object[key], calls = v.calls;
+    object[key] = value;
+    change(entity);
+    v.update(1);
+    v.update(2);
+    assert.equal(v.calls, calls + 2, key);
+    object[key] = original;
+    change(entity);
+    v.update(3);
+    v.update(4);
+    assert.equal(v.calls, calls + 3, key);
+  }
+  const calls = v.calls;
+  collection._suspendCount = 1;
+  v.update(5);
+  collection._suspendCount = 0;
+  clustering.enabled = true;
+  v.update(6);
+  clustering.enabled = false;
+  v.ready = false;
+  assert.equal(v.update(7), false);
+  v.ready = true;
+  assert.equal(v.update(8), true);
+  v.update(9);
+  assert.equal(v.calls, calls + 4);
+  handle.release();
+});

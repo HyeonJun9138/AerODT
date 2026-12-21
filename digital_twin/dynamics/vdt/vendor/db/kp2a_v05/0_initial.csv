@@ -1,0 +1,16 @@
+parameter,value,unit,description,note
+u,0.0,m/s,Initial forward velocity,reset0 vt=0
+v,0.0,m/s,Initial lateral velocity,
+w,0.0,m/s,Initial vertical velocity,
+p,0.0,deg/s,Initial roll rate,
+q,0.0,deg/s,Initial pitch rate,
+r,0.0,deg/s,Initial yaw rate,
+phi,0.0,deg,Initial roll angle,
+theta,0.0,deg,Initial pitch angle,reset0 gamma/alpha/beta are zero
+psi,0.0,deg,Initial heading,
+x,0.0,m,Initial X position,
+y,0.0,m,Initial Y position,
+z,0.0,m,Initial Z altitude,Geodetic altitude stored in alt_m
+lat_deg,37.527277,deg,Initial geodetic latitude,VFDS reset0 Yeoido FATO
+lon_deg,126.923753,deg,Initial geodetic longitude,VFDS reset0 Yeoido FATO
+alt_m,0.3,m,Initial geodetic altitude,VFDS reset0

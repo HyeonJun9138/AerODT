@@ -17,6 +17,7 @@ export class PhysicalPlayback {
     this.bufferSeconds+=.2*(desired-this.bufferSeconds);this.last=now;
   }
   advance(now,newest,oldest){
+    if(now<this.at)return this.t; // an earlier time is not a step back
     const dt=Math.max(0,Math.min(.1,(now-this.at)/1000));this.at=now;
     if(now-this.started<450 || this.arrivals.length<2)return this.t;
     const reserve=this.bufferSeconds*this.rate,available=Math.max(0,newest-this.t);

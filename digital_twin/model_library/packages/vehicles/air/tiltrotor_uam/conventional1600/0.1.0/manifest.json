@@ -1,0 +1,22 @@
+{
+  "package_id": "aerodt.vehicle.air.tiltrotor_uam.conventional1600",
+  "version": "0.1.0",
+  "format": "cpp_config_overlay",
+  "base_package": "tiltrotor_uam/representative1600_v77",
+  "base_header_sha256": "5e87ca415b3dcb96e823fd30d2f11c8eb574fe21440d2587403eb6812664acce",
+  "configuration": "conventional1600_config.hpp",
+  "entry_point": "ApplyConventional1600Config",
+  "airframe": "vtol-quad-tiltrotor",
+  "controller": "model-based-tiltrotor-h2-operational-v1",
+  "physics": "fast-physics",
+  "visual_asset_id": "projectairsim_airtaxi",
+  "model": {"airframe-setup": "vtol-quad-tiltrotor", "mass_kg": 1600},
+  "rotor_count": 4,
+  "tilt_count": 4,
+  "front_rotor_ids": ["Prop_FL_actuator", "Prop_FR_actuator"],
+  "rear_rotor_ids": ["Prop_RL_actuator", "Prop_RR_actuator"],
+  "selection": "preferred_when_deployed",
+  "validation_status": "validated_research_subset",
+  "validated_cruise_mps": 55,
+  "validation_report": "project_support/docs/validation/20261007_conventional1600_manual.md"
+}

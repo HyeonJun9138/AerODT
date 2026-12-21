@@ -20,6 +20,19 @@ const mission={state:{aircraft_id:'UAM7',flight_id:'FPL42',phase:'cruise',flight
   flight:{origin_name:'여의도',destination_name:'목동'},remaining:12};
 const card=(view,key)=>view.cards.find(item=>item.key===key);
 
+test('updating a selected flight preserves the text node and leaves an empty folded trajectory alone',()=>{
+ const value={nodeType:3,data:'0.0'},label={firstChild:value,textContent:'0.0'};
+ let hides=0,replaces=0;
+ const box={get hidden(){return true;},set hidden(v){hides++;}};
+ const nodes={'model-disclaimer':label,trajectory:box,'trajectory-detail':{replaceChildren(){replaces++;}}};
+ const view=Object.assign(Object.create(SelectionPanel.prototype),{$:id=>nodes[id]});
+ view.text('model-disclaimer','0.1');
+ assert.equal(value.data,'0.1');
+ view.setTrajectory(null);view.setTrajectory(null);
+ assert.equal(hides,0);
+ assert.ok(replaces<=1);
+});
+
 test('readouts use snapshot values, distinguish body heading, and explicitly label ECEF speed',()=>{
   const view=describeFlightReadouts(entity);
   assert.equal(view.source,'시뮬레이션');assert.equal(view.quality,'상태 수신');
@@ -72,16 +85,17 @@ test('all known mission phases have one active step, unknown phases are not a fa
 
 test('hold, pilot failure, direct route and passenger flow remain explicit, not a green all-clear',()=>{
   const view=describeMissionOverview({...mission,state:{...mission.state,phase:'hold',holding:true,hold_seconds:143,sequence:4},clearance:{reason:'FATO 혼잡'}});
-  assert.equal(view.steps[4].state,'current');assert.match(view.warning,/FATO 혼잡.*4순위.*143초/);assert.equal(view.holding,true);
+  assert.equal(view.steps[4].state,'current');assert.match(view.warning,/FATO 혼잡.*접수 4번.*143초/);assert.equal(view.holding,true);
+  assert.doesNotMatch(view.warning,/순위/);
   assert.match(describeMissionOverview({...mission,state:{...mission.state,pilot_failed:true}}).warning,/오류/);
   assert.match(describeMissionOverview({...mission,state:{...mission.state,direct:true}}).warning,/직항 회랑/);
   const boarding=describeMissionOverview({...mission,state:{...mission.state,passenger_flow:{phase:'boarding',moved:0,count:4}}});
-  assert.equal(boarding.flow,'탑승 중 · 0 / 4명');
+  assert.equal(boarding.flow,'탑승 중 0 / 4명');
 });
 
 test('parked and incomplete responses neither invent occupied seats nor flight timing',()=>{
   const view=describeMissionOverview({state:{phase:'parked',vertiport:'VP001',stand:'G1',seats:0,on_board:0},remaining:0});
-  assert.equal(view.routeLabel,'주기 위치');assert.equal(view.to,'G1');assert.equal(view.progress,'다음 임무 대기');
+  assert.equal(view.routeLabel,'주기 위치');assert.equal(view.to,'G1');assert.equal(view.progress,'대기 중');
   assert.equal(view.eta,'');assert.equal(view.passengers,'0 / 0명');assert.equal(view.occupancy,null);assert.equal(view.remaining,'0편');
   const absent=describeMissionOverview({state:{flight_id:'f'}});
   assert.equal(absent.passengers,'미제공');assert.equal(absent.progress,'진행률 미제공');assert.equal(absent.remaining,'미제공');
@@ -244,4 +258,21 @@ test('missing mission never inserts a transient notice below flight telemetry',(
       assert.equal(nodes['mission-empty'].hidden,true);
     }
   }finally{panel.destroy();globalThis.document=saved;globalThis.requestAnimationFrame=raf;}
+});
+
+test('the parked summary explains the charger state and keeps a location if no display name is available',()=>{
+  const state={phase:'parked',stand:'G3',vertiport:'VP001'};
+  const at=energy=>({standPortName:'여의도',state:{...state,energy},remaining:0,completed:1});
+  const view=describeMissionOverview(at({charge_state:'charging'}));
+  assert.equal(view.from,'여의도');assert.equal(view.to,'G3');assert.equal(view.separator,'·');
+  assert.equal(describeMission(at({})).fields.find(row=>row.key==='stand').value,'여의도 G3');
+  assert.equal(describeMissionOverview({state}).from,'VP001');
+  for(const [charge_state,message] of Object.entries({connecting:'충전기 연결 중',charging:'충전 중',complete:'충전 완료',unavailable:'충전기 이용 불가'})){
+    const parked=describeMissionOverview(at({charge_state}));
+    assert.equal(parked.progress,message);assert.equal(parked.eta,'');assert.equal(parked.timing,'');
+  }
+  assert.equal(describeMissionOverview(at({charge_state:'disconnected'})).progress,'운항 완료');
+  assert.equal(describeMissionOverview({state,remaining:2}).progress,'다음 비행 대기');
+  const active=describeMissionOverview({...mission,standPortName:'공항'});
+  assert.equal(active.separator,'→');assert.equal(active.from,mission.flight.origin_name);
 });

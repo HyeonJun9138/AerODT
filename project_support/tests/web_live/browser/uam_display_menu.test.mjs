@@ -91,11 +91,12 @@ test('master and category gates remain independent, with no route rebuild',()=>{
 });
 
 test('labels stay hidden after async route/port creation and master cycling',()=>{
-  const route=Object.create(RouteLayer.prototype);Object.assign(route,{owned:[],entities:{add:x=>x},visible:true});
+  const route=new RouteLayer({},{entities:{add:x=>x},scene:{}});
   route.setLabelsVisible(false);const a=route.add({label:{},point:{}});assert.equal(a.label.show,false);assert.equal(a.show,true);
   route.setVisible(false);route.setVisible(true);assert.equal(a.label.show,false);
-  const port=Object.create(VertiportLayer.prototype);Object.assign(port,{owned:new Map(),entities:{add:x=>x},visible:true});
-  port.setLabelsVisible(false);port.add('VP',[{label:{},point:{}}]);assert.equal(port.owned.get('VP')[0].label.show,false);
+  const port=Object.create(VertiportLayer.prototype);Object.assign(port,{owned:new Map(),annotations:new Map(),entities:{add:x=>x},visible:true});
+  port.setLabelsVisible(false);port.add('VP',[{label:{},point:{}},{polygon:{}},{point:{}}]);assert.equal(port.owned.get('VP')[0].label.show,false);
+  assert.deepEqual(port.annotations.get('VP'),[port.owned.get('VP')[0],port.owned.get('VP')[2]]);
 });
 
 test('planned aircraft, path and passengers toggle independently and restore',()=>{

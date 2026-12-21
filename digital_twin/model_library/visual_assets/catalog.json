@@ -2,6 +2,10 @@
   "schema_version": 1,
   "assets": [
     {
+      "asset_id": "aa_gun_like",
+      "metadata": "ground/military/aa_gun_like/asset.json"
+    },
+    {
       "asset_id": "ace",
       "metadata": "spacecraft/satellites/ace/asset.json"
     },
@@ -42,12 +46,24 @@
       "metadata": "aircraft/civilian/amvlab_evtol/asset.json"
     },
     {
+      "asset_id": "apc_like",
+      "metadata": "ground/military/apc_like/asset.json"
+    },
+    {
       "asset_id": "aqua",
       "metadata": "spacecraft/satellites/aqua/asset.json"
     },
     {
       "asset_id": "aquarius",
       "metadata": "spacecraft/satellites/aquarius/asset.json"
+    },
+    {
+      "asset_id": "arm_like",
+      "metadata": "munitions/military/arm_like/asset.json"
+    },
+    {
+      "asset_id": "atgm_like",
+      "metadata": "munitions/military/atgm_like/asset.json"
     },
     {
       "asset_id": "aura",
@@ -62,6 +78,10 @@
       "metadata": "spacecraft/satellites/chandra/asset.json"
     },
     {
+      "asset_id": "standoff_missile_like",
+      "metadata": "munitions/military/standoff_missile_like/asset.json"
+    },
+    {
       "asset_id": "cloudsat",
       "metadata": "spacecraft/satellites/cloudsat/asset.json"
     },
@@ -72,6 +92,10 @@
     {
       "asset_id": "cnofs",
       "metadata": "spacecraft/satellites/cnofs/asset.json"
+    },
+    {
+      "asset_id": "command_post_like",
+      "metadata": "ground/military/command_post_like/asset.json"
     },
     {
       "asset_id": "cubesat_1u",
@@ -90,12 +114,52 @@
       "metadata": "spacecraft/satellites/cygnss/asset.json"
     },
     {
+      "asset_id": "datalink_jammer_like",
+      "metadata": "ground/military/datalink_jammer_like/asset.json"
+    },
+    {
+      "asset_id": "drone_camera",
+      "metadata": "aircraft/civilian/drone_camera/asset.json"
+    },
+    {
+      "asset_id": "drone_compact",
+      "metadata": "aircraft/civilian/drone_compact/asset.json"
+    },
+    {
+      "asset_id": "drone_hex_pro",
+      "metadata": "aircraft/civilian/drone_hex_pro/asset.json"
+    },
+    {
+      "asset_id": "drone_high_wing",
+      "metadata": "aircraft/civilian/drone_high_wing/asset.json"
+    },
+    {
+      "asset_id": "drone_kp2_mini",
+      "metadata": "aircraft/civilian/drone_kp2_mini/asset.json"
+    },
+    {
+      "asset_id": "drone_powered_glider",
+      "metadata": "aircraft/civilian/drone_powered_glider/asset.json"
+    },
+    {
+      "asset_id": "drone_utility",
+      "metadata": "aircraft/civilian/drone_utility/asset.json"
+    },
+    {
+      "asset_id": "drone_vtol_pusher",
+      "metadata": "aircraft/civilian/drone_vtol_pusher/asset.json"
+    },
+    {
       "asset_id": "dscovr",
       "metadata": "spacecraft/satellites/dscovr/asset.json"
     },
     {
       "asset_id": "eo_1",
       "metadata": "spacecraft/satellites/eo_1/asset.json"
+    },
+    {
+      "asset_id": "ew_uav_like",
+      "metadata": "aircraft/military/ew_uav_like/asset.json"
     },
     {
       "asset_id": "fermi",
@@ -116,6 +180,10 @@
     {
       "asset_id": "gnss_bus",
       "metadata": "spacecraft/satellites/gnss_bus/asset.json"
+    },
+    {
+      "asset_id": "gnss_jammer_like",
+      "metadata": "ground/military/gnss_jammer_like/asset.json"
     },
     {
       "asset_id": "goes",
@@ -142,6 +210,10 @@
       "metadata": "spacecraft/satellites/hinode/asset.json"
     },
     {
+      "asset_id": "howitzer_like",
+      "metadata": "ground/military/howitzer_like/asset.json"
+    },
+    {
       "asset_id": "hubble",
       "metadata": "spacecraft/satellites/hubble/asset.json"
     },
@@ -160,6 +232,14 @@
     {
       "asset_id": "icesat_2",
       "metadata": "spacecraft/satellites/icesat_2/asset.json"
+    },
+    {
+      "asset_id": "infantry_squad_like",
+      "metadata": "ground/military/infantry_squad_like/asset.json"
+    },
+    {
+      "asset_id": "aam_short_like",
+      "metadata": "munitions/military/aam_short_like/asset.json"
     },
     {
       "asset_id": "iss",
@@ -226,8 +306,28 @@
       "metadata": "spacecraft/satellites/kepler/asset.json"
     },
     {
+      "asset_id": "kf21_like",
+      "metadata": "aircraft/military/kf21_like/asset.json"
+    },
+    {
+      "asset_id": "guided_bomb_like",
+      "metadata": "munitions/military/guided_bomb_like/asset.json"
+    },
+    {
+      "asset_id": "sam_battery_c_like",
+      "metadata": "ground/military/sam_battery_c_like/asset.json"
+    },
+    {
+      "asset_id": "sam_missile_c_like",
+      "metadata": "munitions/military/sam_missile_c_like/asset.json"
+    },
+    {
       "asset_id": "kp2a",
       "metadata": "aircraft/civilian/kp2a/asset.json"
+    },
+    {
+      "asset_id": "kp2a_skid",
+      "metadata": "aircraft/civilian/kp2a_skid/asset.json"
     },
     {
       "asset_id": "landsat_1_3",
@@ -250,6 +350,26 @@
       "metadata": "spacecraft/satellites/leo_comms_bus/asset.json"
     },
     {
+      "asset_id": "lowus_like",
+      "metadata": "aircraft/military/lowus_like/asset.json"
+    },
+    {
+      "asset_id": "lra_gun_like",
+      "metadata": "ground/military/lra_gun_like/asset.json"
+    },
+    {
+      "asset_id": "lra_mrl_like",
+      "metadata": "ground/military/lra_mrl_like/asset.json"
+    },
+    {
+      "asset_id": "manpads_team_like",
+      "metadata": "ground/military/manpads_team_like/asset.json"
+    },
+    {
+      "asset_id": "aam_long_like",
+      "metadata": "munitions/military/aam_long_like/asset.json"
+    },
+    {
       "asset_id": "mir",
       "metadata": "spacecraft/satellites/mir/asset.json"
     },
@@ -260,6 +380,10 @@
     {
       "asset_id": "mms",
       "metadata": "spacecraft/satellites/mms/asset.json"
+    },
+    {
+      "asset_id": "mrl_truck_like",
+      "metadata": "ground/military/mrl_truck_like/asset.json"
     },
     {
       "asset_id": "nasa_lift_cruise",
@@ -318,6 +442,10 @@
       "metadata": "spacecraft/satellites/quikscat/asset.json"
     },
     {
+      "asset_id": "aam_red_like",
+      "metadata": "munitions/military/aam_red_like/asset.json"
+    },
+    {
       "asset_id": "radarsat_1",
       "metadata": "spacecraft/satellites/radarsat_1/asset.json"
     },
@@ -326,8 +454,36 @@
       "metadata": "spacecraft/satellites/rhessi/asset.json"
     },
     {
+      "asset_id": "rocket70_like",
+      "metadata": "munitions/military/rocket70_like/asset.json"
+    },
+    {
       "asset_id": "roman",
       "metadata": "spacecraft/satellites/roman/asset.json"
+    },
+    {
+      "asset_id": "rq4_global_hawk",
+      "metadata": "aircraft/military/rq4_global_hawk/asset.json"
+    },
+    {
+      "asset_id": "manpads_missile_like",
+      "metadata": "munitions/military/manpads_missile_like/asset.json"
+    },
+    {
+      "asset_id": "sam_missile_a_like",
+      "metadata": "munitions/military/sam_missile_a_like/asset.json"
+    },
+    {
+      "asset_id": "sam_site_a_like",
+      "metadata": "ground/military/sam_site_a_like/asset.json"
+    },
+    {
+      "asset_id": "sam_missile_b_like",
+      "metadata": "munitions/military/sam_missile_b_like/asset.json"
+    },
+    {
+      "asset_id": "sam_site_b_like",
+      "metadata": "ground/military/sam_site_b_like/asset.json"
     },
     {
       "asset_id": "sac_c",
@@ -370,6 +526,10 @@
       "metadata": "spacecraft/satellites/starlink_flat/asset.json"
     },
     {
+      "asset_id": "starlink_v2_mini",
+      "metadata": "spacecraft/satellites/starlink_v2_mini/asset.json"
+    },
+    {
       "asset_id": "stereo",
       "metadata": "spacecraft/satellites/stereo/asset.json"
     },
@@ -382,6 +542,10 @@
       "metadata": "spacecraft/satellites/suzaku/asset.json"
     },
     {
+      "asset_id": "swarm_drone",
+      "metadata": "aircraft/military/swarm_drone/asset.json"
+    },
+    {
       "asset_id": "swas",
       "metadata": "spacecraft/satellites/swas/asset.json"
     },
@@ -390,8 +554,16 @@
       "metadata": "spacecraft/satellites/swift/asset.json"
     },
     {
+      "asset_id": "tank_like",
+      "metadata": "ground/military/tank_like/asset.json"
+    },
+    {
       "asset_id": "tdrs",
       "metadata": "spacecraft/satellites/tdrs/asset.json"
+    },
+    {
+      "asset_id": "tel_ballistic_like",
+      "metadata": "ground/military/tel_ballistic_like/asset.json"
     },
     {
       "asset_id": "terra",
@@ -422,6 +594,10 @@
       "metadata": "spacecraft/satellites/van_allen/asset.json"
     },
     {
+      "asset_id": "volocity",
+      "metadata": "aircraft/civilian/volocity/asset.json"
+    },
+    {
       "asset_id": "wind",
       "metadata": "spacecraft/satellites/wind/asset.json"
     },
@@ -440,6 +616,74 @@
     {
       "asset_id": "poly_flying_gull",
       "metadata": "aircraft/civilian/poly_flying_gull/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_01",
+      "metadata": "people/civilian/aerodt_person_01/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_02",
+      "metadata": "people/civilian/aerodt_person_02/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_03",
+      "metadata": "people/civilian/aerodt_person_03/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_04",
+      "metadata": "people/civilian/aerodt_person_04/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_05",
+      "metadata": "people/civilian/aerodt_person_05/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_06",
+      "metadata": "people/civilian/aerodt_person_06/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_07",
+      "metadata": "people/civilian/aerodt_person_07/asset.json"
+    },
+    {
+      "asset_id": "aerodt_person_08",
+      "metadata": "people/civilian/aerodt_person_08/asset.json"
+    },
+    {
+      "asset_id": "aerodt_ground_crew_01",
+      "metadata": "people/civilian/aerodt_ground_crew_01/asset.json"
+    },
+    {
+      "asset_id": "aerodt_ground_crew_02",
+      "metadata": "people/civilian/aerodt_ground_crew_02/asset.json"
+    },
+    {
+      "asset_id": "aerodt_staff_01",
+      "metadata": "people/civilian/aerodt_staff_01/asset.json"
+    },
+    {
+      "asset_id": "aerodt_officer_01",
+      "metadata": "people/civilian/aerodt_officer_01/asset.json"
+    },
+    {
+      "asset_id": "aerodt_pilot_01",
+      "metadata": "people/civilian/aerodt_pilot_01/asset.json"
+    },
+    {
+      "asset_id": "aerodt_child_01",
+      "metadata": "people/civilian/aerodt_child_01/asset.json"
+    },
+    {
+      "asset_id": "aerodt_child_02",
+      "metadata": "people/civilian/aerodt_child_02/asset.json"
+    },
+    {
+      "asset_id": "aerodt_child_03",
+      "metadata": "people/civilian/aerodt_child_03/asset.json"
+    },
+    {
+      "asset_id": "aerodt_dog_01",
+      "metadata": "people/civilian/aerodt_dog_01/asset.json"
     }
   ]
 }

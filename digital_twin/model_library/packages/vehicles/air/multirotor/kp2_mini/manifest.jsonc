@@ -1,0 +1,11 @@
+{
+  "package-id": "aerodt.vehicle.air.multirotor.kp2_mini",
+  "version": "1.0.0",
+  "model": "model.json",
+  "scene": "scene.jsonc",
+  "sensors": "sensors.jsonc",
+  "physics": "fast-physics",
+  "controller": "simple-flight",
+  "airframe": "vtol-front-tiltrotor",
+  "note": "Representative KP2 Mini RC. Front shafts tilt around measured model hinges. The two aft shafts stay vertical. Joined wing and tail are equivalent lifting surfaces."
+}

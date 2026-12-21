@@ -77,11 +77,11 @@ def test_tiles_are_relayed_with_the_key_and_no_coverage_answers_none():
     def handle(request):
         seen.append(str(request.url))
         if "/13/3172/6985.jpeg" in request.url.path:
-            return httpx.Response(200, content=b"\xff\xd8jpeg", headers={"content-type": "image/jpeg"})
+            return httpx.Response(200, content=vworld.TRANSPARENT_PNG, headers={"content-type": "image/png"})
         return httpx.Response(200, text=OWS_EXCEPTION, headers={"content-type": "application/xml;charset=UTF-8"})
 
     client = VWorldClient(KEY, "http://dashboard.test", transport=httpx.MockTransport(handle))
-    assert asyncio.run(client.tile("Satellite", 13, 3172, 6985)) == (b"\xff\xd8jpeg", "image/jpeg")
+    assert asyncio.run(client.tile("Satellite", 13, 3172, 6985)) == (vworld.TRANSPARENT_PNG, "image/png")
     assert asyncio.run(client.tile("Satellite", 13, 3000, 7000)) is None
     assert seen[0] == f"https://api.vworld.kr/req/wmts/1.0.0/{KEY}/Satellite/13/3172/6985.jpeg"
     with pytest.raises(ValueError):
@@ -167,17 +167,18 @@ def test_routes_relay_tiles_and_cells_and_never_the_key():
     def handle(request):
         if "/wmts/" in request.url.path:
             if "/3172/6985" in request.url.path:
-                return httpx.Response(200, content=b"png-bytes", headers={"content-type": "image/png"})
+                return httpx.Response(200, content=vworld.TRANSPARENT_PNG, headers={"content-type": "image/png"})
             return httpx.Response(200, text=OWS_EXCEPTION, headers={"content-type": "application/xml"})
         return httpx.Response(200, json=page([feature("b1", SQUARE, grnd_flr="4")], 1))
 
     client = VWorldClient(KEY, "d", transport=httpx.MockTransport(handle))
     with TestClient(app_with(client)) as web:
         tile = web.get("/api/visualization/vworld/tiles/Base/13/3172/6985.png")
-        assert tile.status_code == 200 and tile.content == b"png-bytes" and tile.headers["content-type"] == "image/png"
+        assert tile.status_code == 200 and tile.content == vworld.TRANSPARENT_PNG and tile.headers["content-type"] == "image/png"
         assert tile.headers["cache-control"] == "public, max-age=86400"
         blank = web.get("/api/visualization/vworld/tiles/Base/13/1/1.png")
         assert blank.status_code == 200 and blank.headers["content-type"] == "image/png" and blank.content.startswith(b"\x89PNG")
+        assert blank.headers["cache-control"] == f"public, max-age={vworld.IMAGERY_EMPTY_SECONDS}"
         assert web.get("/api/visualization/vworld/tiles/Base/13/1/1.jpeg").status_code == 404, "the extension is the layer's own"
         assert web.get("/api/visualization/vworld/tiles/gray/13/1/1.png").status_code == 404
         assert web.get("/api/visualization/vworld/tiles/Base/20/1/1.png").status_code == 404
@@ -227,7 +228,7 @@ def test_the_operator_chooses_the_provider_and_the_world_wide_ones_stay_default(
     settings = validate_settings({"sources": {"buildings": {"provider": "vworld"}, "imagery": {"provider": "vworld_hybrid"}}})
     assert settings["sources"]["buildings"] == {"enabled": True, "provider": "vworld", "quality": "balanced",
                                                 "opacity": 0.9, "distance": "auto",
-                                                "tint": "neutral", "brightness": 1.0}
+                                                "tint": "neutral", "brightness": 1.0, "vworld_height_offset": 32}
     assert settings["sources"]["imagery"] == {"provider": "vworld_hybrid"}
     with pytest.raises(ValueError) as error:
         validate_settings({"sources": {"imagery": {"provider": "google"}}})
@@ -263,7 +264,7 @@ def test_hybrid_buildings_are_a_separate_choice_and_preserve_display_preferences
     chosen = {"provider": "vworld_hybrid", "quality": "wide", "distance": "metro",
               "opacity": .65, "tint": "sand", "brightness": 1.2}
     settings = validate_settings({"sources": {"buildings": chosen}})
-    assert settings["sources"]["buildings"] == {"enabled": True, **chosen}
+    assert settings["sources"]["buildings"] == {"enabled": True, **chosen, "vworld_height_offset": 32}
     assert settings["sources"]["imagery"]["provider"] == "world_imagery"
     buildings = next(source for source in describe_library(settings["sources"])["sources"]
                      if source["id"] == "buildings")
@@ -293,3 +294,22 @@ def test_hybrid_status_explains_public_near_tiles_and_keyed_far_buildings(tmp_pa
         assert KEY not in applied.text
         pure_3d = web.put("/api/library/sources", json={"sources": {"buildings": {"provider": "vworld_3d"}}})
         assert next(item for item in pure_3d.json()["state"] if item["id"] == "buildings")["status"] == "ready"
+
+
+def test_vworld_precise_3d_height_correction_is_a_bounded_stored_number():
+    # V-World LoD4 stands at sea-level heights on its own DEM; the map's
+    # terrain is ellipsoidal and SRTM-based. The operator types the lift.
+    assert DEFAULTS["buildings"]["vworld_height_offset"] == 32
+    for value in (-50, 0, 35.5, 100):
+        settings = validate_settings({"sources": {"buildings": {"vworld_height_offset": value}}})
+        assert settings["sources"]["buildings"]["vworld_height_offset"] == value
+    for value in (-50.5, 100.5, "high", None):
+        with pytest.raises(ValueError, match="buildings.vworld_height_offset"):
+            validate_settings({"sources": {"buildings": {"vworld_height_offset": value}}})
+    buildings = next(source for source in describe_library()["sources"] if source["id"] == "buildings")
+    field = next(field for field in buildings["fields"] if field["name"] == "vworld_height_offset")
+    assert (field["kind"], field["unit"], field["min"], field["max"]) == ("number", "m", -50, 100)
+    # Every other building choice is left as the operator made it.
+    chosen = {"provider": "vworld_3d", "quality": "wide", "opacity": .7}
+    settings = validate_settings({"sources": {"buildings": {**chosen, "vworld_height_offset": 30}}})
+    assert {key: settings["sources"]["buildings"][key] for key in chosen} == chosen

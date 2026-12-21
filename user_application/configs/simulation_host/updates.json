@@ -1,0 +1,450 @@
+[
+  {
+    "ko": [
+      "메인 화면 오른쪽 아래 버전 버튼에서 업데이트 내역을 확인할 수 있습니다.",
+      "프로그램과 모델, 설정이 변경되면 서버 시작 시 버전과 변경 내역이 자동으로 기록됩니다."
+    ],
+    "en": [
+      "Open the version button in the lower right corner of the home screen to see recent updates.",
+      "When app files, models or settings change, the server records a new version and update history at startup."
+    ]
+  },
+  {
+    "ko": [
+      "드론과 AAM 운항 지도에 세계평화의 문, 올림픽공원 플라자, 광화문과 안중근의사기념관을 추가했습니다.",
+      "두 지도에서 세빛섬, 여의도 수상 선착장과 잠실 한강공원 남측 건물 세 동도 볼 수 있습니다.",
+      "드론으로 세계평화의 문과 광화문의 열린 통로를 지날 수 있습니다. 자동 복귀 시 지붕에 막히면 먼저 통로를 벗어나도록 안내합니다."
+    ],
+    "en": [
+      "Drone and AAM maps now show the World Peace Gate, Olympic Park Plaza, Gwanghwamun and Ahn Jung-geun Memorial Hall.",
+      "Both maps also show Sebitseom, the Yeouido landing and three buildings south of Jamsil Hangang Park.",
+      "Drones can fly through the World Peace Gate and Gwanghwamun. If a roof blocks the return climb, a message asks you to clear it first."
+    ]
+  },
+  {
+    "ko": [
+      "PC와 모바일에서 홈과 드론 화면을 더 빨리 열 수 있도록 공용 지도의 화질 조정은 지도를 처음 열 때 진행합니다.",
+      "AAM 운항과 드론 비행 중 같은 시점의 건물과 지명 표시를 반복 계산하는 일을 줄였습니다.",
+      "드론 카메라와 하늘을 그리는 부담을 줄였습니다. 화면이 느릴 때는 로딩 창의 배경 효과를 간소화하고 비행 해상도와 구름 표현은 유지합니다.",
+      "드론의 첫 시점이 바닥을 향하던 문제를 고쳤습니다. 시작할 때 항공사진을 계속 받지 못하면 이용 가능한 정사영상이나 세계 지도를 사용합니다.",
+      "실시간 모니터링에서 도시 정보가 좁은 화면의 지도 조작 버튼을 가리지 않도록 위치를 조정했습니다.",
+      "전국 기본 화면에서 기기를 돌리면 서울과 울산을 다시 화면에 맞춥니다. 직접 이동하거나 확대해 둔 시점은 유지합니다."
+    ],
+    "en": [
+      "Home and drone views open faster on desktop and mobile. The shared map adjusts its display quality when you first open it.",
+      "AAM and drone views reuse building and label calculations when the view stays the same.",
+      "Drone cameras and clouds take less work to render. Slow screens use simpler loading effects while keeping flight resolution and cloud detail.",
+      "Fixed the downward drone camera at startup. Repeated imagery errors during startup now use available local orthophotos or World Imagery.",
+      "City summaries in live monitoring now leave room for the map controls on smaller screens.",
+      "Rotating your device keeps Seoul and Ulsan in view on the default national map. If you pan or zoom, your chosen view stays in place."
+    ]
+  },
+  {
+    "ko": [
+      "드론 홈의 장소 선택 아래에서 지역별 버티포트 사진과 번호를 보고 출발지를 고를 수 있습니다.",
+      "비행 전에도 상단 비행 장소 메뉴에서 같은 사진을 확인할 수 있습니다."
+    ],
+    "en": [
+      "Choose a departure vertiport by region, photo and ID below the flying sites on the drone home screen.",
+      "The same photos appear in the Flying site menu before flight."
+    ]
+  },
+  {
+    "ko": [
+      "실시간 운항 모니터링과 AAM 통합 시뮬레이션에서 브이월드 영상이 지연되면 기본 지도로 먼저 열리고, 연결이 복구되면 영상이 다시 표시됩니다."
+    ],
+    "en": [
+      "Live operations monitoring and AAM simulation now open on the base map when V-World imagery stalls and restore the imagery when it recovers."
+    ]
+  },
+  {
+    "ko": [
+      "버티포트의 주황색과 흰색 줄무늬 바람자루가 풍향에 따라 돌아갑니다. 바람이 약하면 아래로 처지고 강해지면 펴져 나부낍니다."
+    ],
+    "en": [
+      "Orange and white windsocks at vertiports turn with the wind. They hang down in calm air and fill out and flutter in stronger winds."
+    ]
+  },
+  {
+    "ko": [
+      "지원하는 아이폰 등에서 건물 사진을 같은 해상도의 ASTC 압축 형식으로 표시해 그래픽 메모리 사용량을 줄였습니다. 느린 연결에서는 WebP를 사용합니다.",
+      "모바일에서 지도를 돌릴 때 건물 처리를 여러 프레임에 나누고, 사진 건물과 원거리 건물이 교체되는 구역만 다시 계산합니다.",
+      "개발자 모니터에서 성능 통계를 공유한 기기의 건물 압축 형식과 텍스처 메모리 사용량을 확인할 수 있습니다."
+    ],
+    "en": [
+      "Supported devices including iPhones use ASTC for building photos at the same resolution to reduce graphics memory use. Slow connections use WebP.",
+      "Mobile map turns spread building work over several frames. Only districts switching between photo buildings and distant silhouettes are recalculated.",
+      "The developer monitor shows the building texture format and memory use for devices sharing performance data."
+    ]
+  },
+  {
+    "ko": [
+      "운항 모니터링의 기체 목록에서 비행 중 배터리 잔량과 주기 중 충전 상태를 확인할 수 있습니다.",
+      "서울 대표 운항에서는 도착이 몰릴 때 출발을 주기장에서 조절하고 착륙 잔량이 적은 편을 우선합니다.",
+      "새 운항 기록을 게시하기 전에 모든 편의 출발 잔량, 비행 중 방전 여부와 마지막 주기장 도착을 확인합니다.",
+      "같은 좌석 수의 비행체도 각 편에 배정된 실제 형상으로 표시합니다."
+    ],
+    "en": [
+      "The flight monitor's aircraft list shows remaining battery in flight and charging status at the stand.",
+      "The Seoul replay spaces arrivals by delaying departures at the stand and prioritizes flights with less battery remaining at landing.",
+      "Every flight is checked for departure charge, battery depletion and arrival at its final stand before a new recording is published.",
+      "The monitor shows each flight's assigned aircraft model even when several models have the same seat count."
+    ]
+  },
+  {
+    "ko": [
+      "AAM 단일 비행에서 KP2A-SKID로 자동 또는 수동 계획 비행을 시작할 수 있습니다. 자동 비행의 지상 이동을 재생할 때 이송장비도 표시합니다.",
+      "닉네임 등 설정 창에 글자를 입력할 때 지도 이동과 회전 단축키가 작동하지 않습니다. Esc를 누르면 닉네임 입력칸만 닫힙니다."
+    ],
+    "en": [
+      "Start an automatic or manual planned flight with KP2A-SKID in AAM single flight. Automatic replays show the skid carrier during ground transfers.",
+      "Map shortcuts stay inactive while you type in settings, including the nickname field. Escape closes just the nickname field."
+    ]
+  },
+  {
+    "ko": [
+      "다수 운용에서 출발 약 10분 전부터 승객이 엘리베이터로 올라와 대기합니다. 조종사가 먼저 탑승하고 도우미가 계단 전개와 승하차에 맞춰 안내합니다.",
+      "버티포트를 선택하면 출도착 안내판과 지상 현황이 함께 열립니다. 출발·도착을 골라 보거나 위로 스크롤해 지난 편의 실제 시각을 확인할 수 있습니다."
+    ],
+    "en": [
+      "Passengers take the lift about ten minutes before departure in fleet operations. The pilot boards first. Staff guide boarding and exit as the stairs deploy.",
+      "Select a vertiport to see the flight board and ground status. Filter by departures or arrivals, or scroll up to see actual times for earlier flights."
+    ]
+  },
+  {
+    "ko": [
+      "위성 모니터링의 실시간 위성 창에서 CelesTrak 연결이 멈췄을 때 재연결 단추로 바로 다시 연결할 수 있습니다.",
+      "같은 창에서 지금 지도에 쓰인 궤도 자료를 받은 시각을 볼 수 있습니다."
+    ],
+    "en": [
+      "When the CelesTrak link has stopped, the Live Satellites window in satellite monitoring now has a Reconnect button.",
+      "The same window shows when the orbit data now on the map was received."
+    ]
+  },
+  {
+    "ko": [
+      "Aircraft에서 비행 시험실, Drone, AAM을 고를 수 있습니다. 분야 선택 버튼은 상단에 크게 배치했습니다.",
+      "비행 시험실에서 전기 드론과 여객기 기본형 9종의 동체, 주익, 추진 장치와 도장을 직접 설계해 저장할 수 있습니다.",
+      "제어기 자동 튜닝과 6자유도 비행 시험을 지원합니다. 해석 도구를 연결하면 주익의 순항 성능과 설계 대안을 비교할 수 있습니다.",
+      "저장한 기체를 AAM 단일 자동 비행, 드론 시뮬레이션과 시네마에서 불러올 수 있습니다.",
+      "실시간 기체 연결 등 공개 전 기능을 연구실에 모았습니다."
+    ],
+    "en": [
+      "Choose Flight Lab, Drone or AAM under Aircraft. A larger back button now sits in the top bar.",
+      "Customize and save the body, wing, propulsion and paint of nine electric drone and passenger aircraft designs in Flight Lab.",
+      "Auto-tune controllers and run six-degree-of-freedom flight tests. With analysis tools connected, compare wing designs and cruise performance.",
+      "Use saved aircraft in AAM single automated flights, Drone simulations and Cinema.",
+      "Find live aircraft connections and other preview features in Research."
+    ]
+  },
+  {
+    "ko": [
+      "위성 궤도 자료를 받는 양을 3분의 1로 줄이고 같은 자료를 두 번 받지 않게 해, CelesTrak 연결이 끊기는 일을 줄였습니다."
+    ],
+    "en": [
+      "Orbit data downloads are now about a third of the size and never repeated, so the CelesTrak link drops less often."
+    ]
+  },
+  {
+    "ko": [
+      "비행 시험실에서 3D 풍동 안을 직접 이동하며 송풍구, 기체, 회전대와 관측실 계기를 살펴볼 수 있습니다.",
+      "송풍과 모터를 따로 제어하고 기체와 로터 주변의 추정 흐름을 연무나 유선으로 볼 수 있습니다.",
+      "비행 시험 중 기체 자세, 측풍, 틸트와 모터 고장에 따라 흐름이 바뀌고, 일시정지하면 함께 멈춥니다.",
+      "동체 양쪽에서 기체 이름을 바르게 읽을 수 있도록 고쳤습니다."
+    ],
+    "en": [
+      "Explore the 3D wind tunnel in Flight Lab to inspect the inlet, aircraft, turntable and control room instruments.",
+      "Control the blower and motors independently and see estimated airflow around the aircraft and rotors as smoke or tracers.",
+      "Flow follows attitude, crosswinds, rotor tilt and motor failures during test replay and freezes when paused.",
+      "Aircraft names now read correctly on both sides of the fuselage."
+    ]
+  },
+  {
+    "ko": [
+      "비행 시험실에서 KP-2A, KP-2C와 쿼드·헥사로터 등 13개 기본 기체를 선택할 수 있습니다.",
+      "주익 위치와 각도에 맞춰 동체 창, 붐과 모터 배치를 개선했습니다.",
+      "풍동에서 기체 단면을 따라 계산한 추정 압력과 연무를 보고, 기준을 고정해 조건별 압력 곡선을 비교할 수 있습니다.",
+      "설계 탭에서 AI 최적화 전후의 기체와 AVL 해석 결과를 같은 시점에서 비교하고 적용할 수 있습니다.",
+      "제어기 자동 튜닝은 8개 후보로 좌우 이동, 돌풍, 착륙, 전 구간을 시험하고 응답과 진행 상황을 보여줍니다.",
+      "로그를 즉시 출력하는 실행 방식에서도 같은 설치의 서버를 확인해 안내 후 재시작할 수 있습니다."
+    ],
+    "en": [
+      "Choose from 13 Flight Lab templates including KP-2A, KP-2C, quadrotors and hexarotors.",
+      "Cabin glazing, booms and motor positions now follow wing placement and angles more closely.",
+      "See estimated surface pressure and smoke from aircraft sections in the tunnel, then pin a reference to compare pressure curves.",
+      "Compare aircraft before and after AI optimization from the same viewpoint, review AVL results and apply changes in Design.",
+      "Auto-tuning tests eight controllers on lateral steps, gusts, landings and full missions, with live progress and response comparisons.",
+      "The launcher also recognizes its own server with unbuffered logs for a restart with advance notice."
+    ]
+  },
+  {
+    "ko": [
+      "비행 시험실에 들어갈 때 KP‑2A를 감싸는 바람이 흐릅니다. 동작 줄이기를 켜면 정지 그림이 표시됩니다.",
+      "풍동에서 동체, 주익, 꼬리날개, 붐, 로터별로 유선과 연무를 볼 수 있습니다. 받음각이나 틸트를 조절하는 동안에도 흐름이 갱신됩니다.",
+      "추력 시험에서 모터를 직접 선택하고 전력 또는 모터당 추력을 설정할 수 있습니다. 정지, 호버, 최대 출력, 0→100% 자동 시험을 지원합니다.",
+      "회전면의 평균 압력차, 추력 방향과 후류를 보면서 수직·전방 추력과 소비 전력 추정치를 확인할 수 있습니다."
+    ],
+    "en": [
+      "Air flows around the KP‑2A on entry to Flight Lab. Reduced motion keeps the image still.",
+      "Filter streamlines and smoke by body, wing, tail, boom or rotor. Flow updates while you adjust angle of attack or tilt.",
+      "In the thrust test, select motors and set power or thrust per motor. Stop, hover, run at maximum power or sweep from 0 to 100%.",
+      "View mean disk pressure jump, thrust vectors and wakes alongside estimates of vertical and forward thrust and power use."
+    ]
+  },
+  {
+    "ko": [
+      "풍동의 ‘송풍 + 추력’에서 풍속, 받음각, 모터 전력과 틸트를 함께 조절하고 로터 간섭과 지면 효과를 비교할 수 있습니다.",
+      "‘전방 후류’로 앞 모터의 공기 흐름만 보거나 ‘후류 영향 Δp’로 앞 모터를 껐을 때와의 표면 압력 차이를 확인하세요.",
+      "틸트 왕복 후 주익·미익의 압력과 뒤 로터의 유입·추력 변화가 가장 컸던 각도로 돌아갈 수 있습니다. 모터를 누르면 개별 추정값이 보입니다.",
+      "유선이 주익과 모터 덮개를 통과하지 않도록 기체 형상에 맞춰 경로를 보정하고, 표면 근처에서는 연무 폭을 줄였습니다."
+    ],
+    "en": [
+      "In Wind + thrust, adjust airspeed, angle of attack, motor power and tilt together. Compare rotor interference and ground effect.",
+      "Select Front wake to isolate the front paths or Wake Δp to compare surface pressures with the front motors off.",
+      "After a tilt sweep, revisit peak changes in wing and tail pressure or rear inflow and thrust. Select a motor to inspect its estimates.",
+      "Streamlines follow the aircraft geometry to avoid passing through wings and nacelles. Smoke narrows near surfaces."
+    ]
+  },
+  {
+    "ko": [
+      "비행 시험실을 여는 동안 KP2 애니메이션 뒤에서 기체를 준비해 첫 3D 장면으로 바로 이어집니다.",
+      "시험실을 새로고침하거나 주소로 바로 열어도 로딩 화면이 한 번만 나타납니다."
+    ],
+    "en": [
+      "Flight Lab now prepares the aircraft behind the KP2 animation and transitions directly to the first 3D view.",
+      "Refreshing Flight Lab or opening its URL directly also shows just one loading screen."
+    ]
+  },
+  {
+    "ko": [
+      "비행 시험실에서 첫 기체의 풍동 해석을 미리 준비해 유선과 압력 분포가 더 빨리 나타납니다.",
+      "송풍과 추력을 함께 쓸 때 유선을 병렬 계산하고, 받음각 조절과 틸트 왕복 중에 기체와 해석 결과가 함께 더 자주 갱신됩니다."
+    ],
+    "en": [
+      "Flight Lab prepares the initial aircraft’s wind tunnel analysis during idle time so streamlines and pressure maps appear sooner.",
+      "Parallel streamline calculations keep the aircraft and pressure map in sync more often during angle changes and powered tilt sweeps."
+    ]
+  },
+  {
+    "ko": [
+      "Satellite 운용 설계에 운용 시나리오가 생겼습니다. 정상 3종, 비정상 8종을 실제 지구 위에서 단계별로 재생합니다.",
+      "단계마다 위성 옆 설명 카드, 데이터 흐름, 링크 단절, 위성 간 알림이 움직임으로 나타나고, 위성을 누르면 탑재 SW 8종의 상태가 보입니다.",
+      "Satellite 연구실에 ISDC 위성 노드 개념 문서가 들어갔습니다."
+    ],
+    "en": [
+      "Satellite operations design now has Operating scenarios: 3 nominal and 8 off-nominal cases played step by step on the real globe.",
+      "Each step shows a story card beside the satellite, data flow, cut links and alerts between satellites; press a satellite to see its 8 onboard SW.",
+      "The Satellite lab now holds the ISDC satellite node concept document."
+    ]
+  },
+  {
+    "ko": [
+      "풍동에서 송풍과 추력을 함께 켜고 틸트를 왕복할 때 다음 각도를 미리 해석해, 기체와 압력 분포, 유선을 초당 30회씩 함께 갱신하도록 조정했습니다.",
+      "틸트 슬라이더는 0.1° 단위로 움직입니다. 도중에 정지하거나 조건을 바꾸면 이전 조건으로 미리 계산한 결과는 버립니다."
+    ],
+    "en": [
+      "The powered wind tunnel now solves upcoming tilt angles in advance to update the aircraft, pressure and streamlines together at a target of 30 Hz.",
+      "The tilt slider moves in 0.1° steps. Stopping the sweep or changing conditions discards results prepared for earlier settings."
+    ]
+  },
+  {
+    "ko": [
+      "풍동에서 앞·뒤·왼쪽·오른쪽·위·아래를 고르거나 좌우각과 상하각을 조합해 바람이 오는 방향을 정할 수 있습니다.",
+      "풍향에 따라 연무, 유선, 단면 압력과 로터 후류가 바뀝니다. 좌우 날개 단면을 비교할 수 있고 아래에서 송풍하면 지면 효과가 잠시 꺼집니다."
+    ],
+    "en": [
+      "Choose wind from the front, rear, left, right, top or bottom, or combine azimuth and elevation in the wind tunnel.",
+      "Smoke, traces, section pressure and rotor wakes follow wind direction. Compare left and right wing sections. A floor inlet suspends ground effect."
+    ]
+  },
+  {
+    "ko": [
+      "풍동의 비행 + 바람에서 바람의 방향과 속도를 정하고 이륙부터 착륙까지 모터별 추력, 상대풍, 후류와 표면 압력을 함께 볼 수 있습니다.",
+      "비행 시험에서 지상속도와 대기속도를 비교하고 고도 편차가 가장 컸던 순간으로 이동할 수 있습니다. 맞바람 제동과 수직풍에 대한 자세 보정을 개선했습니다."
+    ],
+    "en": [
+      "Flight + wind in the tunnel combines directional wind with motor thrust, relative flow, wakes and surface pressure from liftoff through landing.",
+      "Compare ground and airspeed and jump to peak height error. Braking now follows ground speed and pitch trim accounts for vertical wind."
+    ]
+  },
+  {
+    "ko": [
+      "Satellite 지구의 구름, 야간 도시 불빛, 대기 화질을 높이고 그리기를 빠르게 했습니다. 가까이 가면 구름 가장자리와 도시 불빛이 더 세밀하게 보입니다.",
+      "위성을 누르면 먼 곳에서 오래 날아가지 않고, 지금 화면이 잠시 멈춘 사이 위성 뒤에서 부드럽게 다가갑니다.",
+      "궤도 설계에서 Walker 배치와 궤도 직접 입력을 고를 수 있고, 위성 4기 근접 군집을 그대로 배치합니다. 지상국의 위도, 경도, 앙각도 표에서 바로 고칩니다.",
+      "시험 및 분석에 결과 분석이 생겼습니다. 대표 임무 3종(긴급 이벤트 우선, 링크 단절, 노드 장애)을 계산해 완주 여부와 소요, 복구 시간을 보여 줍니다."
+    ],
+    "en": [
+      "The Satellite globe has sharper clouds, city lights and air, and draws faster. Up close, cloud edges and city lights show finer detail.",
+      "Pressing a satellite no longer flies across the Earth: the view holds still for a moment, then eases in from behind the satellite.",
+      "Orbit design offers Walker pattern or Enter orbits and places the 4-satellite close cluster as given. Station latitude, longitude and elevation edit in place.",
+      "Testing & analysis now has Results analysis: three representative missions (urgent first, link cut, node failure) with completion, duration and recovery."
+    ]
+  },
+  {
+    "ko": [
+      "궤도 설계에서 지구 관측, 지상국 통신, 위성 간 통신 중 하나를 고르면 임무와 지상국 위도에 맞는 위성 배치와 추천 이유를 도면으로 볼 수 있습니다.",
+      "네 가지 배치에서 시작해 위성 간 거리, 궤도면 간격, 고도와 경사각을 조정할 수 있습니다. 균등 배치는 요청 거리와 실제 적용 거리를 함께 보여 줍니다.",
+      "3D 지구에서 관측 대상이나 지상국을 누르면 해당 지점의 분석 결과가 보입니다. 기존 궤도와 지상국은 수치 입력에서 편집할 수 있습니다."
+    ],
+    "en": [
+      "Choose Earth observation, ground contact or satellite relay in Orbit design for illustrated layouts based on mission and station latitude.",
+      "Start with four layouts and adjust satellite distance, plane spacing, altitude and inclination. Even spacing shows the requested and applied distances.",
+      "Pick a target or station on the 3D globe to see its results. Edit individual orbits and ground stations under Manual."
+    ]
+  },
+  {
+    "ko": [
+      "풍동의 유선과 연무를 가늘게 다듬고, 기본 결과와 상세 분석을 분리했습니다.",
+      "주익이나 동체 단면, 단독 날개, 구 등 여섯 시험 대상의 후류와 회전 방향을 저레이놀즈수 2D 모형으로 관찰할 수 있습니다.",
+      "단독 날개는 NACA 4자리 및 일부 5자리 단면을 고르고 받음각에 따른 표면 압력과 단면 양력계수를 비교할 수 있습니다."
+    ],
+    "en": [
+      "Tunnel lines and smoke are thinner. Detailed analysis is separate from the main readings.",
+      "Explore wake rotation with a low-Re 2D model for a wing or body section and six isolated objects including a wing and sphere.",
+      "Choose a four-digit or supported five-digit NACA section to compare pressure and section lift as incidence changes."
+    ]
+  },
+  {
+    "ko": [
+      "Aircraft에서 비행 설계실, 비행 시험실, 조종 연습실과 비행 시뮬레이션실을 바로 고를 수 있습니다.",
+      "설계실의 2D 도면과 회전 가능한 3D 모형을 연결하고, 날개와 모터 지지대의 접합부를 다듬었습니다. AI 최적화 0.2.0의 후보와 AVL 재검증을 실시간으로 볼 수 있습니다.",
+      "저장한 설계를 시험실로 넘겨 기체, 풍동, 제어, 시험 순서로 진행합니다. 개발자 모드에는 공유 설계함을 둡니다.",
+      "정밀 튜닝은 서버에서 순서대로 비행 320회를 계산합니다. 진행률과 예상 시간을 확인하고 검증한 제어값을 새 버전으로 저장할 수 있습니다."
+    ],
+    "en": [
+      "Aircraft opens Flight Design, Flight Lab, Pilot Training and Flight Simulation.",
+      "Edit the plan next to a 3D model with refined wing and motor mounts. Track AI optimization 0.2.0 candidates and AVL checks as they run.",
+      "Save a design and move through aircraft, tunnel, controls and tests in Flight Lab. Developer mode has a shared design shelf.",
+      "Server tuning runs 320 flights per queued study. See progress and estimated time, then save validated gains in a new revision."
+    ]
+  },
+  {
+    "ko": [
+      "궤도 설계에서 임무 도면 5종으로 시작하거나 여러 요구사항을 조합해 사용자 정의 임무를 이 브라우저에 저장할 수 있습니다.",
+      "위성 수와 분석 기간을 정하면 각 배치의 계산값과 미달 항목, 추천 이유를 비교하고 도면을 눌러 3D 지구에서 확인할 수 있습니다.",
+      "주간·야간 통과와 관측 후 지상국에 처음 연결될 때까지의 대기를 분석하며 위성 중계 허용 여부를 선택할 수 있습니다."
+    ],
+    "en": [
+      "Start with one of five mission blueprints in Orbit Design, or combine requirements and save a custom mission in this browser.",
+      "Set a fleet limit and analysis period to compare calculated results, shortfalls and recommendations. Select a blueprint to preview it in 3D.",
+      "Compare day and night passes and the wait from observation to first ground contact, with or without satellite relays."
+    ]
+  },
+  {
+    "ko": [
+      "위성 시뮬레이션 제목 옆에서 자유 운용과 시나리오 4종(기본 흐름, 긴급 이벤트 우선, 위성 간 링크 단절, 노드 장애)을 고르면 그 구성으로 처음부터 준비됩니다.",
+      "고른 시나리오의 상황과 시각별 고장 계획이 임무 탭과 실행 구성에 나오고, 실행하면 확인 항목의 PASS와 완주 여부가 바로 바뀝니다.",
+      "시나리오를 고르면 지구가 위성 4기 군집 위로 옮겨 갑니다. 화면 폭 1280~1680 px에서 상단 막대가 메뉴로 접히던 것도 고쳤습니다."
+    ],
+    "en": [
+      "Satellite simulation lets you pick Free run or one of four scenarios beside its title (basic flow, urgent first, link down, node fault); the run starts over.",
+      "The scenario's situation and timed fault plan show under Mission and Run configuration, and each check's PASS and the result update as it runs.",
+      "Choosing a scenario brings the 4-satellite cluster into view. The top bar no longer folds into its menu on screens 1280 to 1680 px wide."
+    ]
+  },
+  {
+    "ko": [
+      "Aircraft의 네 카드에 같은 각도의 KP-2A를 배치했습니다. 설계도, 풍동 유선, 자세계, 도심 항로로 각 작업을 구분할 수 있습니다."
+    ],
+    "en": [
+      "All four Aircraft cards show the KP-2A from the same angle. A drawing, wind tunnel flow, attitude indicator and city route distinguish the four tasks."
+    ]
+  },
+  {
+    "ko": [
+      "Aircraft 카드에 마우스를 올리거나 키보드로 고르면 도면 그리기, 풍동 유선, 좌우 기울기, 도심 비행이 각 입장 화면까지 이어집니다.",
+      "시네마는 첫 3D 모델이 준비될 때까지 하나의 입장 화면을 유지해 로딩 아이콘이 다시 뜨지 않습니다."
+    ],
+    "en": [
+      "Hover over an Aircraft card or focus it with the keyboard to preview drafting, airflow, banking or city flight. Each scene continues as you enter.",
+      "Cinema keeps the same arrival screen until the first 3D model is ready, so a second loading icon no longer appears."
+    ]
+  },
+  {
+    "ko": [
+      "비행 설계실에서 KP-2A의 추진 배치를 바꿔도 객실과 착륙장치가 유지됩니다. 유인 맞춤형 기체에는 동체와 착륙장치 조합 5종을 제공합니다.",
+      "프로펠러 형상을 KP-2A 5엽, KP-2C 2엽, NASA 4엽 또는 8엽으로 선택할 수 있습니다. 형상 선택은 추력 계산을 바꾸지 않습니다.",
+      "기존 기체의 도장과 유리, 금속, 탄소섬유 재질을 적용하고 붐과 바퀴 연결부를 다듬었습니다. 3D 창을 넓혀 세부 형상을 확인할 수 있습니다."
+    ],
+    "en": [
+      "Changing the KP-2A layout in Flight Designer keeps its cabin and gear. Custom crewed aircraft offer five body and gear combinations.",
+      "Choose KP-2A five-blade, KP-2C two-blade or NASA four- or eight-blade propellers. This visual choice leaves thrust calculations unchanged.",
+      "Aircraft paint, glazing, metal and carbon finishes now carry over, with refined boom and wheel mounts. Expand the 3D view to inspect details."
+    ]
+  },
+  {
+    "ko": [
+      "비행 시험실에서 받음각이 커질 때 날개 앞전의 압력 색상이 회색 띠로 끊기던 현상을 고쳤습니다.",
+      "해석 한계를 넘는 저압부를 누르면 수치 대신 범위 초과 안내를 표시하며, 해당 지점은 모터 작동에 따른 압력차 비교에서 제외합니다."
+    ],
+    "en": [
+      "Fixed grey bands interrupting the pressure colours along wing leading edges at high angles of attack in the Flight Lab.",
+      "Selecting a low-pressure area beyond the model limit now shows a warning. These samples are excluded when comparing pressures with motors on and off."
+    ]
+  },
+  {
+    "ko": [
+      "비행 시험실에서 시험이 시작되면 풍동 배경이 부드럽게 어두워져 유선과 연무, 와류가 더 잘 보입니다. 기체와 압력 색상은 그대로 유지됩니다.",
+      "기체 선택으로 돌아오면 조명이 원래 밝기로 돌아옵니다. 모션 줄이기 설정에서는 즉시 전환됩니다.",
+      "기체 옆면의 작은 장식판에 압력 색상이 간헐적으로 빠지던 문제를 수정했습니다."
+    ],
+    "en": [
+      "The Flight Lab dims the tunnel during tests to make streamlines, smoke and vortices easier to see. Aircraft and pressure colours stay the same.",
+      "Lighting returns to normal when you go back to aircraft selection. With reduced motion enabled, the change is immediate.",
+      "Fixed an intermittent gap in the pressure colours on a small trim panel on the fuselage."
+    ]
+  },
+  {
+    "ko": [
+      "맞춤형 리프트 + 푸셔와 틸트로터의 붐이 KP-2A 기본형처럼 주익을 곧게 관통합니다. 2D 측면도에도 같은 배치를 표시합니다.",
+      "고정 로터는 붐 윗면에, 틸트 로터는 끝단에 장착했습니다. 맞춤형 기체의 비행 계산에도 변경된 모터 축 높이가 반영됩니다."
+    ],
+    "en": [
+      "Custom lift-and-cruise and tiltrotor designs use straight KP-2A booms through the main wing. The side drawing follows this layout.",
+      "Fixed rotors sit on top of the boom and tilting rotors attach at the ends. Flight calculations use the updated motor heights for custom aircraft."
+    ]
+  },
+  {
+    "ko": [
+      "풍동의 유선과 연무에 와류가 자동으로 나타납니다. 표면 압력을 함께 보거나 ‘단면’으로 흐름을 자세히 볼 수 있습니다.",
+      "시험편 뒤의 중앙 유선은 시간에 따라 변하는 단면 유동을 따릅니다. 로터 후류는 회전 방향에 따라 청록과 주황으로 표시합니다."
+    ],
+    "en": [
+      "Lines and smoke now include vortices. Keep surface pressure visible or use Slice for a closer look.",
+      "The central traces behind test objects follow the unsteady section flow. Cyan and amber show opposite rotation in rotor wakes."
+    ]
+  },
+  {
+    "ko": [
+      "풍동에서 양쪽 날개 끝과 프롭 뒤의 3D 후류를 유선과 연무로 볼 수 있습니다. 받음각과 틸트에 따라 흐름이 달라집니다.",
+      "송풍과 추력을 함께 켜면 앞 모터에 따른 주익·꼬리날개의 압력 변화와 뒤 로터의 유입 속도 변화를 한 화면에서 비교할 수 있습니다.",
+      "풍동 진입 시 조명과 재질을 나눠 준비하고 틸트가 변할 때 단면 계산을 반복하는 부담을 줄였습니다."
+    ],
+    "en": [
+      "Wind tunnel lines and smoke show 3D wakes behind both wingtips and propellers. The flow changes with angle of attack and tilt.",
+      "With wind and thrust on, compare how front motors change wing and tail pressure and the air velocity across each rear rotor.",
+      "The wind tunnel now prepares materials and lighting in stages and avoids repeatedly starting the section solver during tilt sweeps."
+    ]
+  },
+  {
+    "ko": [
+      "풍동에서 틸트와 받음각을 바꿀 때 단면 와류가 끊기지 않고 이어집니다. 유선과 연무를 전환해도 선택한 단면을 유지합니다.",
+      "첫 계산이 끝나면 유선 전체가 바로 보입니다. 급하게 휘는 로터 후류는 중간 지점을 더 계산해 직선으로 꺾여 보이는 현상을 줄였습니다."
+    ],
+    "en": [
+      "The section wake continues through tilt and angle-of-attack changes. Switching between lines and smoke keeps the selected section in view.",
+      "Full paths appear with the first solution. Extra samples along tightly curved rotor wakes reduce sharp corners and long straight segments."
+    ]
+  },
+  {
+    "ko": [
+      "관리자 센터의 API 관리에서 지도, 건물, 항공기, 공역 데이터 연동에 필요한 키의 등록 상태를 한눈에 확인할 수 있습니다.",
+      "새 키를 등록하거나 교체하면 다음 서버 시작 시 적용됩니다. 기존 키 값은 화면에 표시되지 않습니다."
+    ],
+    "en": [
+      "The API tab in the admin center shows whether keys are registered for maps, buildings, live aircraft and airspace data.",
+      "New and replacement keys take effect at the next server start. The screen keeps existing key values hidden."
+    ]
+  }
+]

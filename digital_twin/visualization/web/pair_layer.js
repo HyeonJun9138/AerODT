@@ -68,11 +68,16 @@ export class PairLayer {
       // disappears into a bright city, which defeats the point of drawing the
       // whole network at once.
       const alpha = pair.kept ? (focused ? (mine ? 0.95 : 0.16) : 0.78) : (focused ? (mine ? 0.98 : 0.22) : 0.85);
-      const width = pair.kept ? (focused ? (mine ? FOCUS_WIDTH : FAINT_WIDTH) : KEPT_WIDTH) : BROKEN_WIDTH;
+      const weighted = Number.isFinite(pair.volume) && !focused;
+      const width = weighted ? 3+5*Math.sqrt(Math.max(0,Math.min(1,pair.volume))) :
+        pair.kept ? (focused ? (mine ? FOCUS_WIDTH : FAINT_WIDTH) : KEPT_WIDTH) : BROKEN_WIDTH;
       // A cut pair is still drawn, dashed: the operator has to see what is not
       // joined to click it back on.
+      const solid = weighted && C.PolylineOutlineMaterialProperty
+        ? new C.PolylineOutlineMaterialProperty({color:this.color(css,1),outlineColor:this.color('#102536',.92),outlineWidth:1})
+        : this.color(css,alpha);
       const material = pair.kept || !C.PolylineDashMaterialProperty
-        ? this.color(css, alpha)
+        ? solid
         : new C.PolylineDashMaterialProperty({color: this.color(css, alpha), dashLength: 18});
       const entity = this.entities.add({
         polyline: {positions: C.Cartesian3.fromDegreesArrayHeights([from.longitude, from.latitude, height, to.longitude, to.latitude, height]),

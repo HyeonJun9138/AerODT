@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 import {VertiportPanel} from '../../../../user_application/web/domains/uam/operations/vertiport_panel.js';
 import {StakeholderPanel} from '../../../../user_application/web/domains/uam/operations/stakeholder_panel.js';
 import {LiveGlobe} from '../../../../digital_twin/visualization/web/globe.js';
 import {uprightLayout,chargerLabels} from '../../../../user_application/web/vertiport_layout_view.js';
-import {MINUTE,resourcesOf,rehearsalSchedule,resourceState,nearestWeather,weatherSymbol,reportDraft} from '../../../../user_application/web/vertiport_operations.js';
+import {MINUTE,resourcesOf,resourceState,nearestWeather,weatherSymbol} from '../../../../user_application/web/vertiport_operations.js';
+import {scheduleDay,scheduleClock} from '../../../../user_application/web/domains/uam/operations/vertiport_schedule.js';
 const now=Date.parse('2026-09-10T08:30:00Z');
 const record={id:'VP1',name:'여의도',layout:{frame:{latitude:37.5,longitude:127},bounds_m:{min:[-30,-30],max:[30,30]},platform:{corners_m:[[-30,-30],[30,-30],[30,30],[-30,30]]},
   fatos:[{id:'F1',role:'both',center_m:[0,20],radius_m:9}],gates:[{id:'G1',center_m:[0,-10],radius_m:5}],chargers:[{id:'C1',gate:'G1',center_m:[10,-10],radius_m:2}],
@@ -32,14 +34,18 @@ test('charger badges are outside the gate footprint and separated even in a crow
   const perturbed=chargers.map((r,i)=>({...r,center_m:[r.center_m[0],(i%3)*1e-12]}));
   assert.deepEqual([...chargerLabels(perturbed,[-30,-30],[30,30],5).keys()],chargers.map(r=>r.key),'inverse-rotation roundoff must not shuffle labels');
 });
-test('rehearsal uses real resource ids and topology without mutating saved definitions',()=>{
-  const copy=structuredClone(record),flights=rehearsalSchedule(record,[record],now),keys=resourcesOf(record).map(r=>r.key);
-  assert.equal(flights.length,18);assert.deepEqual(record,copy);
-  assert.ok(flights.every(f=>f.id.startsWith('DEMO-')&&f.bookings.every(b=>keys.includes(b.key)&&b.start<b.end)));
-  assert.ok(flights.some(f=>f.bookings.some(b=>b.key==='taxiway:E1')));
-  assert.deepEqual(rehearsalSchedule({layout:{}},[],now),[]);
-  const takeoffOnly=structuredClone(record);takeoffOnly.layout.fatos[0].role='takeoff';
-  assert.ok(rehearsalSchedule(takeoffOnly,[],now).every(f=>f.direction==='departure'));
+test('the full day follows the operating clock, spans midnight and keeps both directions in order',()=>{
+  const movements=[3600,1800,0,-1,3599].map((offset,i)=>({time_s:86300+offset,flight_id:'F'+i,
+    direction:i%2?'arrival':'departure'}));
+  const data={time_s:100,movements},live={clock:'23:58:20'};
+  const day=scheduleDay(data,live);
+  assert.equal(scheduleClock(day.rows.at(-1).time_s),'24:58:20');
+  assert.deepEqual(day.rows.map(row=>row.flight_id),['F3','F2','F1','F4','F0']);
+  assert.equal(day.next,1);
+  assert.equal(scheduleDay(data,{time_s:88100}).next,2);
+  assert.equal(scheduleDay(data,{time_s:95000}).next,5);
+  assert.equal(movements[0].flight_id,'F0');
+  assert.equal(scheduleDay({movements},null).now,null);
 });
 test('unknown is not free, closures preserve occupancy and show conflicts',()=>{
   const resource=resourcesOf(record)[0],flights=[{callsign:'TEST',bookings:[{key:resource.key,start:now-MINUTE,end:now+MINUTE}]}];
@@ -56,36 +62,71 @@ test('nearest weather reports distance, unknown/stale data and UTC observation c
   for(const [code,symbol] of [[0,'sun'],[2,'partly'],[3,'cloud'],[45,'fog'],[61,'rain'],[71,'snow'],[95,'storm']])assert.equal(weatherSymbol({weather_code:code})[0],symbol);
   assert.equal(weatherSymbol(null)[0],'unknown');assert.match(weatherSymbol({cloud_cover_percent:50})[1],/추정/);
 });
-test('PSU report is a bounded untransmitted draft, not a clearance or acknowledgement',()=>{
-  const draft=reportDraft(record,'availability',resourcesOf(record)[0],'<script>'+ 'a'.repeat(300),now);
-  assert.equal(draft.status,'local_draft');assert.equal(draft.scope,'rehearsal');assert.equal(draft.reason.length,240);
-  assert.throws(()=>reportDraft(record,'takeoff_clearance',null,'',now));
-});
 async function harness(api={}){
   const document={...fakeDocument,body:new FakeElement('body')};
   const panel=new VertiportPanel({document,now:()=>now,api:{list:async()=>({vertiports:[record,{...record,id:'VP2',name:'잠실'}]}),weather:async()=>({points:[]}),...api}});
   const body=new FakeElement('div');panel.render(body);await panel.ready;return {panel,body,document};
 }
-test('selection, rehearsal controls, per-port isolation, reports and collapse lifecycle work',async()=>{
+test('the monitor is read only, clears selection on a deck change and still collapses',async()=>{
   const {panel,body,document}=await harness();
   assert.equal(body.querySelector('#vp-select').children.length,2);assert.equal(panel.record.id,'VP1');
-  const schedule=panel.flights;assert.equal(panel.flights,schedule,'projection is cached, not rebuilt for each row');
-  panel.open();const key=panel.draft.selected;panel.restrictionButton.click();assert.ok(panel.draft.closures[key]);
-  panel.memo.value='자원 점검 중';panel.psu.querySelectorAll('button')[0].click();assert.equal(panel.draft.messages[0].status,'local_draft');
-  panel.choose('VP2');assert.deepEqual(panel.draft.closures,{});assert.equal(panel.draft.messages.length,0);
-  panel.choose('VP1');assert.ok(panel.draft.closures[key]);assert.equal(panel.draft.messages.length,1);
+  panel.open();assert.ok(panel.console.querySelector('.vp-layout'));
+  assert.doesNotMatch(panel.console.textContent,/예시|연습|보고 초안|협조 요청|시험/);
+  assert.equal(panel.console.querySelector('.vp-report-form'),null);
+  panel.selectedResource='gate:G1';await panel.choose('VP2');
+  assert.equal(panel.selectedResource,null);assert.equal(panel.record.id,'VP2');
   panel.fold();assert.equal(panel.consoleBody.inert,true);panel.fold();assert.equal(panel.consoleBody.inert,false);
-  panel.close();assert.equal(document.body.getAttribute('data-vp-console'),null);panel.destroy();assert.equal(panel.timer,null);
+  panel.close();assert.equal(document.body.getAttribute('data-vp-console'),null);panel.destroy();assert.equal(panel.liveTimer,null);
 });
 test('no in-view facility retains selection and explains rather than choosing off screen',async()=>{
   const {panel}=await harness();panel.chooseView();assert.equal(panel.selectedId,'VP1');assert.match(panel.notice,/시야 안/);panel.destroy();
 });
-test('ARR / DEP renders one line per flight with five independent columns',async()=>{
-  const {panel}=await harness();panel.open();const table=panel.console.querySelector('.vp-board');
-  assert.deepEqual(table.querySelectorAll('th').map(e=>e.textContent),['시각','편명','출/도착','배정','상태']);
-  for(const row of table.querySelector('tbody').children){assert.equal(row.children.length,5);assert.equal(row.querySelectorAll('small').length,0);assert.match(row.children[3].textContent,/G1\/F1/);}
+test('the continuous board keeps recorded times, future rows and a user scroll across refreshes',async()=>{
+  const movements=[-14,-4,1,29,32,665].map((m,i)=>({flight_id:'FPL0'+i,aircraft_id:'UAM'+i,time_s:900+m*60,
+    direction:i%2?'departure':'arrival',counterpart:'VP2',gate:'G1',fato:'F1',status_text:'예정',
+    atd_s:i===1?707:null,ata_s:i===0?62:null}));
+  const {panel}=await harness({scenarioVertiport:async id=>({vertiport_id:id,time_s:900,clock:'00:15:00'}),
+    vertiportSchedule:async id=>({vertiport_id:id,time_s:900,movements})});
+  await panel.showInfo('VP1');
+  const board=panel.monitor.schedule;
+  assert.equal(board.items.length,6);
+  assert.equal(board.next,2);
+  assert.match(panel.info.textContent,/잠실/);
+  assert.match(panel.info.textContent,/ATA 00:01:02/);assert.match(panel.info.textContent,/ATD 00:11:47/);
+  assert.match(panel.info.textContent,/ATD —/);
+  assert.doesNotMatch(panel.info.textContent,/30분|1시간/);
+  board.marker.offsetTop=246;board.head.offsetHeight=26;board.align();
+  assert.equal(board.scroll.scrollTop,220);
+  board.scroll.onscroll();assert.ok(board.follow);
+  board.scroll.scrollTop=31;board.scroll.onscroll();assert.equal(board.follow,false);
+  panel.live.time_s=1700;panel.updateLive();
+  assert.equal(board.scroll.scrollTop,31);assert.equal(board.next,3);
+  assert.equal(board.jump.textContent,'실시간 보기');
+  board.marker.offsetTop=300;board.jump.click();assert.equal(board.scroll.scrollTop,274);
+  assert.equal(board.follow,true);
+  await panel.showInfo('VP1');assert.ok(panel.monitor.schedule.follow);panel.destroy();
+});
+test('picking a port puts the board before ground status and filters both sides of now',async()=>{
+  const movements=[20,30,60,90].map((time_s,i)=>({flight_id:'F'+i,time_s,aircraft_id:'A'+i,
+    direction:i%2?'arrival':'departure',counterpart:'VP2'}));
+  const {panel}=await harness({vertiportSchedule:async id=>({vertiport_id:id,time_s:45,movements})});
+  await panel.showInfo('VP1');
+  const {schedule:s,root}=panel.monitor;
+  assert.equal(root.children[1],s.node);
+  assert.ok(root.querySelector('.vp-ground-column'));
+  s.filters[1].click();
+  assert.deepEqual(s.items.map(i=>i.node.getAttribute('data-direction')),['departure','departure']);
+  assert.equal(s.next,1);
+  s.filters[2].click();
+  assert.equal(s.filters[2].getAttribute('aria-pressed'),'true');
+  assert.equal(s.items.length,2);
+  assert.equal(s.next,1);
+  panel.schedule={...panel.schedule,movements:[movements[0]]};
+  s.paint();assert.match(s.scroll.textContent,/해당 운항편 없음/);
+  s.filters[0].click();assert.equal(s.items.length,1);assert.ok(s.follow);
   panel.destroy();
 });
+
 test('deleted facilities close the panel instead of acting on a stale selection',async()=>{
   const {panel}=await harness();panel.open();panel.api.list=async()=>({vertiports:[]});await panel.refresh();
   assert.equal(panel.record,undefined);assert.equal(panel.console,null);panel.destroy();
@@ -116,12 +157,12 @@ test('vertiport ground card and flight board expose stop cause and actual gate r
     gate_assignment:{planned_stand:'G1',assigned_stand:'G2',revision:1,reason:'G1 실제 점유'}};
   panel.live={vertiport_id:'VP1',clock:'06:36:08',stands:{},stand_reservations:{G2:'FPL70'},
     standing:[],holding:[],outbound:[],inbound:[row],movements:[row],pads:{}};
-  panel.open();
+  panel.open();panel.monitor.details.open=true;panel.updateLive();
   assert.match(panel.console.querySelector('.vp-ground').textContent,/지상 대기/);
   assert.match(panel.console.querySelector('.vp-ground').textContent,/교차 유도로 통과 대기/);
   assert.match(panel.console.querySelector('.vp-ground').textContent,/UAM0080/);
   const cells=panel.console.querySelector('.vp-board').querySelector('tbody').querySelector('tr').children;
-  assert.match(cells[3].textContent,/G1.*G2/);assert.match(cells[3].getAttribute('title'),/계획 Gate.*배정 Gate/);
+  assert.match(cells[3].textContent,/G1.*G2/);assert.match(cells[3].getAttribute('title'),/계획 주기장.*배정 주기장/);
   assert.match(cells[4].getAttribute('title'),/교차 유도로 통과 대기/);
   panel.destroy();
 });
@@ -129,17 +170,19 @@ test('vertiport ground card and flight board expose stop cause and actual gate r
 test('map information uses the real deck and stops its polling when closed',async()=>{
  const panel=new VertiportPanel({document:fakeDocument,api:{list:async()=>({vertiports:[record]}),weather:async()=>({})},now:()=>now});
  await panel.showInfo('VP1');
- assert.equal(panel.selectedId,'VP1');assert.equal(panel.demo,false);
- assert.match(panel.info.textContent,/버티포트 Control Panel/);
+ assert.equal(panel.selectedId,'VP1');
+ assert.ok(panel.info.querySelector('.vp-layout'));assert.ok(panel.info.querySelector('.vp-schedule'));
+ assert.doesNotMatch(panel.info.textContent,/버티포트 운영 열기|연습|예시|시설 보고/);
+ assert.doesNotMatch(panel.info.textContent,/VERTIPORT|Control Panel/);
  assert.match(panel.info.textContent,/여의도/);
- panel.closeInfo();assert.equal(panel.info,null);assert.equal(panel.timer,null);assert.equal(panel.liveTimer,null);
+ panel.closeInfo();assert.equal(panel.info,null);assert.equal(panel.liveTimer,null);
  panel.destroy();
 });
 
 test('opening Control Panel replaces map info without losing deck selection or live polling',async()=>{
  const panel=new VertiportPanel({document:fakeDocument,api:{list:async()=>({vertiports:[record]}),weather:async()=>({})},now:()=>now});
  await panel.showInfo('VP1');panel.open();
- assert.equal(panel.info,null);assert.ok(panel.console);assert.equal(panel.selectedId,'VP1');assert.equal(panel.demo,false);assert.ok(panel.liveTimer);
+ assert.equal(panel.info,null);assert.ok(panel.console);assert.equal(panel.selectedId,'VP1');assert.ok(panel.liveTimer);
  panel.destroy();
 });
 
@@ -162,7 +205,7 @@ test('a list that did not arrive is asked for again on its own, and the error cl
   let calls=0;const document={...fakeDocument,body:new FakeElement('body')};
   const panel=new VertiportPanel({document,listRetryMs:5,api:{list:async()=>{calls++;if(calls<3)throw new Error('offline');return {vertiports:[record]};},weather:async()=>({})}});
   panel.render(new FakeElement('div'));await panel.ready;
-  assert.equal(calls,1);assert.match(panel.error,/잠시 후 다시 시도/);
+  assert.equal(calls,1);assert.equal(panel.error,'버티포트 목록 수신 실패, 재시도 중','one short line, not a sentence');
   await new Promise(r=>setTimeout(r,80));
   assert.equal(calls,3);assert.equal(panel.error,'');assert.equal(panel.records.length,1);
   panel.destroy();
@@ -172,4 +215,39 @@ test('a panel destroyed while a retry is pending does not ask again',async()=>{
   const panel=new VertiportPanel({document,listRetryMs:5,api:{list:async()=>{calls++;throw new Error('offline');},weather:async()=>({})}});
   panel.render(new FakeElement('div'));await panel.ready;panel.destroy();
   await new Promise(r=>setTimeout(r,40));assert.equal(calls,1);
+});
+test('a stale deck response cannot overwrite the latest pick or its error',async()=>{
+  let resolve;
+  const {panel}=await harness({vertiportSchedule:id=>id==='VP1'?new Promise(done=>{resolve=done;}):Promise.reject(Error('offline'))});
+  const pending=panel.showInfo('VP1');await new Promise(r=>setImmediate(r));
+  await panel.showInfo('VP2');
+  resolve({vertiport_id:'VP1',time_s:100,movements:[{flight_id:'OLD',time_s:103}]});
+  await pending;
+  assert.match(panel.info.textContent,/잠실/);assert.match(panel.info.textContent,/운항 일정 수신 실패/);
+  assert.doesNotMatch(panel.info.textContent,/OLD|예시|연습/);panel.destroy();
+});
+test('a Physical deck without a plan reports missing coverage instead of local flights',async()=>{
+  const {panel}=await harness({scenarioVertiport:async vertiport_id=>({vertiport_id,source:'physical',clock:'08:15'}),
+    vertiportSchedule:async vertiport_id=>({vertiport_id,available:false,source:'physical',reason:'일정 미제공'})});
+  await panel.showInfo('VP1');assert.match(panel.info.textContent,/일정 미제공/);
+  assert.equal(panel.info.querySelector('tbody'),null);panel.destroy();
+});
+
+// 2026-12-09 sound plan, table 10.9. What the panel asks to be heard arrives at its document as events
+// (shell/sound/cue.js); what a press makes is written on the button (shell/sound/press_cues.js).
+test('the console asks to be heard opening; the card says nothing of its own, and only its close button carries a sound',async()=>{
+  const heard=[];class Heard{constructor(type,init){this.detail=init?.detail;}}
+  const document={...fakeDocument,body:new FakeElement('body'),defaultView:{CustomEvent:Heard},dispatchEvent:event=>{heard.push(event.detail);return true;}};
+  const panel=new VertiportPanel({document,now:()=>now,api:{list:async()=>({vertiports:[record,{...record,id:'VP2',name:'잠실'}]}),weather:async()=>({})}});
+  await panel.showInfo('VP1');
+  const close=panel.info.querySelector('button[aria-label=버티포트 정보 닫기]');
+  assert.equal(close.getAttribute('data-sound'),'ui.close','put away by the viewer, the card is heard closing');
+  await panel.showInfo('VP2');panel.closeInfo();
+  assert.deepEqual(heard,[],'shown by the pick on the map, replaced by another card, closed from code: nothing');
+  await panel.showInfo('VP1');panel.open();
+  assert.deepEqual(heard,[{reason:'window',kind:'ui.open'}],'only when the viewer has just asked (the reason says so to the player)');
+  panel.open();assert.equal(heard.length,1,'a resource chosen on its layout redraws the console through open(): not an opening');
+  panel.close();panel.destroy();assert.equal(heard.length,1,'closing is said by the window the console stands in');
+  const source=readFileSync(new URL('../../../../user_application/web/domains/uam/operations/vertiport_panel.js',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/session\.action|ntf\.send|보고 초안 추가/);
 });

@@ -47,6 +47,10 @@ def test_plan_actual_and_future_are_distinct_and_queries_do_not_modify_inputs():
 def test_hold_intervals_cross_hours_without_double_counting_relocated_holds():
     r=build_report(source());t=r['totals']
     assert t['hold_total_s']==500 and t['held_sorties']==2
+    assert r['aircraft'][0]['hold_sorties']==[{'flight_id':'F0','hold_s':200.0},
+                                               {'flight_id':'F2','hold_s':300.0}]
+    assert r['aircraft'][1]['hold_sorties']==[]
+    assert sum(s['hold_s'] for s in r['aircraft'][0]['hold_sorties'])==r['aircraft'][0]['hold_total_s']
     assert t['hold']['mean_s']==250 and t['hold']['p95_s']==295
     assert r['hourly'][0]['hold_aircraft_minutes']==1.67
     assert r['hourly'][1]['hold_aircraft_minutes']==6.67
@@ -150,8 +154,10 @@ def test_csv_formula_neutralization_and_numeric_time_units(tmp_path):
 def test_http_read_only_endpoints_validation_not_found_and_empty_current(tmp_path):
     session=Session();reports=OperationsReports(session,OperationsRecords(tmp_path));app=FastAPI();app.include_router(create_analysis_router(reports))
     with TestClient(app) as client:
-        assert client.get('/api/simulation/analysis').json()['available'] is True
-        assert 'sorties' not in client.get('/api/simulation/analysis').json()
+        summary=client.get('/api/simulation/analysis').json()
+        assert summary['available'] is True and 'sorties' not in summary
+        assert summary['aircraft'][0]['hold_sorties']==[{'flight_id':'F0','hold_s':200.0},
+                                                         {'flight_id':'F2','hold_s':300.0}]
         assert client.get('/api/simulation/analysis/sorties?status=held').json()['total']==2
         assert client.get('/api/simulation/analysis/sorties/F0').json()['row']['hold_s']==200
         assert client.get('/api/simulation/analysis/sorties/unknown').status_code==404

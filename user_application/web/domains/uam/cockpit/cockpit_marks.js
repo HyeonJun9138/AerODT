@@ -1,4 +1,4 @@
-import {buildSvg} from '../../../dom_builder.js';
+import {buildSvg,updateReadout,updateAttribute} from '../../../dom_builder.js';
 
 // Reuse bounded instrument glyph pools instead of destroying/recreating SVG
 // text and paths every 100 ms. No cached flight data, only presentation nodes.
@@ -8,9 +8,17 @@ export function paintCockpitMarks(document,parent,marks){
   const index=counts.get(tag)??0;counts.set(tag,index+1);
   let pool=pools.get(tag);if(!pool){pool=[];pools.set(tag,pool);}
   const node=pool[index]??(pool[index]=buildSvg(document,tag,{}));
+  // A circle for an occupied stand may be reused for an ordinary gate.
+  // Remove any metadata that belonged only to its previous role.
+  for(const key of node.cockpitKeys??[]){
+   if(Object.hasOwn(attributes,key))continue;
+   if(key==='text')updateReadout(node,'');
+   else node.removeAttribute(key);
+  }
+  node.cockpitKeys=Object.keys(attributes);
   for(const [key,value] of Object.entries(attributes)){
-   if(key==='text'){if(node.textContent!==String(value))node.textContent=String(value);}
-   else if(node.getAttribute(key)!==String(value))node.setAttribute(key,String(value));
+   if(key==='text')updateReadout(node,value);
+   else updateAttribute(node,key,value);
   }
   nodes.push(node);
  }

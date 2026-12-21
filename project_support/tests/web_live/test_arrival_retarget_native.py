@@ -2,6 +2,7 @@
 import math
 import pytest
 from communication.python.native_pilot import NativePilotLibrary
+from digital_twin.model_library.flight_schedule import SEAT_CLASSES
 
 
 def test_native_suffix_update_preserves_state_and_lands_on_new_pad():
@@ -35,7 +36,8 @@ def test_native_suffix_update_preserves_state_and_lands_on_new_pad():
     finally:p.close()
 
 
-def test_live_native_aircraft_rechecks_newly_blocked_pad_and_taxis_to_new_gate():
+@pytest.mark.parametrize('binding', ['legacy', 'quad_tilt1600', 'kp2a_tilt'])
+def test_live_native_aircraft_rechecks_newly_blocked_pad_and_taxis_to_new_gate(binding):
     from digital_twin.simulation import psu_sequencing as psu
     from digital_twin.simulation.scenario_engine import ScenarioEngine
     from project_support.tests.web_live.test_fato_assignment import multi_engine
@@ -44,9 +46,13 @@ def test_live_native_aircraft_rechecks_newly_blocked_pad_and_taxis_to_new_gate()
     base,original=multi_engine()
     from project_support.tests.web_live.test_scenario_engine import schedule_of,row
     ports=list(base._vertiports.values())
-    schedule=schedule_of(row('F1','A1','VP1','VP2','06:31:00'),vertiports=ports)
+    from user_application.uam_mission.vehicle_execution import VehiclePilotLibraries
+    library=NativePilotLibrary() if binding=='legacy' else VehiclePilotLibraries()
+    asset='kp2a' if binding=='kp2a_tilt' else 'projectairsim_airtaxi'
+    schedule=schedule_of(row('F1','A1','VP1','VP2','06:31:00',
+        seats=next(c['seats'] for c in SEAT_CLASSES if c['asset_id']==asset)),vertiports=ports)
     e=ScenarioEngine(schedule,vertiports=ports,network=base._network,
-        pilots=ScenarioPilots(NativePilotLibrary(),workers=1),ground_control=VertiportGroundControl(),
+        pilots=ScenarioPilots(library,workers=1),ground_control=VertiportGroundControl(),
         policy={'psu':{'assign_gate_after_touchdown':False}})
     injected=False;changed=False;handle=None;chosen=None
     try:
@@ -69,6 +75,8 @@ def test_live_native_aircraft_rechecks_newly_blocked_pad_and_taxis_to_new_gate()
                 if a.pilot_active:
                     native=e.pilots.flights['A1'].native
                     assert native.handle==handle
+                    assert a.route.flight_model==e.pilots.flights['A1'].flight_model
+                    if binding!='legacy':assert a.route.flight_model==binding
                     assert native.advance(0)[0]>=before[0], 'runtime clock did not restart'
                 changed=True;chosen=(a.clearance.fato,a.clearance.stand)
             if a.completed:break

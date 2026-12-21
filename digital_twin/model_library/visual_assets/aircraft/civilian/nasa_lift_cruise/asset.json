@@ -41,7 +41,7 @@
     "origin": "Visual footprint centre at ground level; not a mass-property or CG definition"
   },
   "geometry": {
-    "meshes": 40,
+    "meshes": 67,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
@@ -64,8 +64,8 @@
   },
   "model": {
     "path": "model.glb",
-    "bytes": 1394788,
-    "sha256": "b24f22f0b08e657413a3e12896a44ebedb6ddaf47b17fb0b12ad78d446a34277"
+    "bytes": 1770460,
+    "sha256": "060caa7469b506a953fd82173d0046ac650e556236a54f365441b2797c48835c"
   },
   "validation": {
     "container": "passed",
@@ -73,10 +73,11 @@
     "gltf_errors": 0,
     "gltf_warnings": 0,
     "browser": "passed",
-    "browser_sha256": "b24f22f0b08e657413a3e12896a44ebedb6ddaf47b17fb0b12ad78d446a34277",
-    "browser_scope": "Manual Three.js exterior inspection of 9 models; Cesium 1.143 using production loadVisualModel and RotorSpin loaded 9 models with no missing rig nodes. Hover/cruise inspected for multi-tiltrotor, tiltduct and tiltwing. Not an actual flight mission or all-seat cockpit acceptance.",
+    "browser_sha256": "060caa7469b506a953fd82173d0046ac650e556236a54f365441b2797c48835c",
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
     "http_model_and_thumbnail_sha256": "passed",
-    "physical_dimensions_verified": false
+    "physical_dimensions_verified": false,
+    "gltf_validator_version": "2.0.0-dev.3.10"
   },
   "rotors": {
     "axis": "y",
@@ -421,10 +422,35 @@
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 48969,
-    "sha256": "647eb3699e67be8b2c207c7a963653f1d7746e7d377258fdc43012e422671bbd",
+    "bytes": 22173,
+    "sha256": "bdf33cc30ff0eff57730f54822a4f794591c793bf192e1359aff20118c08d516",
     "width": 760,
     "height": 428,
-    "view": "Repaired model, manual browser studio render; no GLB loaded by the library shelf"
+    "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
+  },
+  "refine": {
+    "tool": "project_support/tools/visual_assets/refine_nasa_airframes.py",
+    "version": "nasa_livery_20261130",
+    "source_sha256": "f45edc42949403d803201c3f8758b86ac792ae468fda167ecf6ea7517ff82ff7",
+    "livery": {
+      "after": "Wisk Generation 6 and Cora: a warm white airframe and one signal-yellow line",
+      "colours": {
+        "body": "#f3f4f1",
+        "belly": "#c4c9ce",
+        "stripe": "#f2b230",
+        "accent": "#f2b230",
+        "boom": "#eceeed",
+        "nacelle": "#b9bfc5"
+      },
+      "window_frames": "dark",
+      "blade_tips": null,
+      "marks": "none: no maker, operator or NASA insignia"
+    },
+    "rotors": "Blades redrawn from blade count, declared diameter and the measured phase of the source blades; node names, frames and turn directions unchanged.",
+    "triangles": {
+      "before": 52558,
+      "after": 83180
+    },
+    "tilt": []
   }
 }

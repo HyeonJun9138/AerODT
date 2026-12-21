@@ -2,4 +2,4 @@ NASA 3D Resources
 https://github.com/nasa/NASA-3D-Resources/blob/11ebb4ee043715aefbba6aeec8a61746fad67fa7/3D%20Models/Polar/Polar.glb
 https://www.nasa.gov/nasa-brand-center/images-and-media/
 NASA attribution; no endorsement. Trademarks and third-party rights remain separate.
-Changes: Original GLB bytes preserved.
+Changes: surfaces re-finished by AeroDT for display (satellite_finishes.py); shape kept, nodes and animations kept.

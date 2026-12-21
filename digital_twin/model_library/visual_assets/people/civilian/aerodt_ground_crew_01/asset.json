@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "asset_id": "aerodt_ground_crew_01",
+  "category": "people/civilian",
+  "purpose": "visual_only",
+  "title": "AeroDT Ground crew, yellow vest",
+  "representation": "representative",
+  "aliases": [
+    "crew_01"
+  ],
+  "source": {
+    "provider": "AeroDT",
+    "url": "https://github.com/",
+    "original_file": "project_support/tools/visual_assets/build_people.py",
+    "version": "aerodt_people_20261213_r7"
+  },
+  "rights": {
+    "label": "project-authored",
+    "url": "https://github.com/",
+    "credit": "AeroDT",
+    "public_export": true,
+    "note": "Original AeroDT mesh and animation. Fictional face material from an OpenAI image_gen reference. See cast_reference/projection.json with the builder."
+  },
+  "model": {
+    "path": "model.glb",
+    "bytes": 744072,
+    "sha256": "2bbfe970f11fca4f1b66d5ef019d082bb400fe337a3f292e3f54a494322aed3a"
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 20099,
+    "sha256": "45ed2ed98250f334c4e2f7c57b305c973de16d6ba8e06f9c33f0823d1399cee1"
+  },
+  "conversion": {
+    "operation": "generated",
+    "note": "Built by project_support/tools/visual_assets/build_people.py (aerodt_people_20261213_r7)."
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_scope": "Loaded, skinned and animated in the dashboard's Cesium view; see the development log.",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "display": {
+    "scale_basis": "Authored in metres at the figure's own stature.",
+    "browser_measured_extent": 1.76,
+    "native_height": 1.76,
+    "reference_height_m": 1.76,
+    "forward_axis": "+Z",
+    "role": "crew"
+  },
+  "geometry": {
+    "meshes": 1,
+    "materials": 2,
+    "animations": 4,
+    "skins": 1,
+    "joints": 20,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; the figure faces +Z; feet at y = 0",
+    "physical_dimensions_verified": false,
+    "rendered_triangles": 16710,
+    "vertices": 8921
+  },
+  "animation_clips": [
+    "walk",
+    "idle",
+    "sit",
+    "signal"
+  ],
+  "walk": {
+    "speed_mps": 1.15,
+    "cycle_s": 0.9911,
+    "stride_m": 1.1398
+  },
+  "seat_height_m": 0.45
+}

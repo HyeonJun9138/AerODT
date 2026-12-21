@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 import {FocusMode} from '../../../../user_application/web/focus_mode.js';
+import {updateAttribute} from '../../../../user_application/web/dom_builder.js';
 
 const web=new URL('../../../../user_application/web/',import.meta.url);
 const html=readFileSync(new URL('index.html',web),'utf8');
@@ -139,18 +140,27 @@ test('the close button no longer claims to release the selection',()=>{
 
 test('right-click app callback restores a collapsed card on fresh telemetry without touching tracking',()=>{
   const app=readFileSync(new URL('app.js',web),'utf8');
-  const callback=app.match(/onSelect:(\(entity,\{reopen=false\}=\{\}\)=>\{[\s\S]*?)\n  \}\}\);/)[1]+'\n}';
+  const callback=app.match(/onSelect:(\(entity,\{reopen=false,selected=false\}=\{\}\)=>\{[\s\S]*?)\n  \}\}\);/)[1]+'\n}';
   const saved=globalThis.document,raf=globalThis.requestAnimationFrame;
   globalThis.document=fakeDocument;globalThis.requestAnimationFrame=callback=>callback();
   const {panel,nodes}=panelHarness();let mission=null;
   const globe={tracking:true,selected:entity.entity_id,detailsTracked:()=>true};
-  const onSelect=new Function('selectionPanel','$','globe','followMission','return '+callback)(panel,id=>nodes[id],globe,e=>mission=e);
+  const cards=[],windows=[],map={active:false};
+  const onSelect=new Function('updateAttribute','selectionPanel','$','globe','followMission','aircraftDashboard','selectionWindows','operationsMap',
+    'let detailDrawerOpen=true, cameraTarget, replayPresentation=null, aircraftCamera=null; const AircraftCameraPanel={supports:()=>false}, RADAR_KINDS=[],riskSelection={map(){}};return '+callback)(
+      updateAttribute,panel,id=>nodes[id]??{},globe,e=>mission=e,{show:e=>cards.push(e)},{open:e=>windows.push(e)},map);
   try{
     panel.show(entity);panel.setCollapsed(true);
     onSelect({...entity,altitude_m:456});assert.equal(panel.collapsed,true);
+    assert.equal(windows.length,0);
     onSelect({...entity,altitude_m:567},{reopen:true});
+    assert.deepEqual(cards.map(e=>e.altitude_m),[456,567]);
+    assert.deepEqual(windows.map(e=>e.altitude_m),[567]);
     assert.equal(panel.collapsed,false);assert.equal(nodes.selection.dataset.open,'true');
     assert.equal(panel.readoutNodes.get('altitude').value.textContent,'567');
     assert.equal(globe.tracking,true);assert.equal(globe.selected,entity.entity_id);assert.equal(mission.altitude_m,567);
+    map.active=true;panel.setCollapsed(true);
+    onSelect(entity,{selected:true});assert.equal(windows.length,1);
+    onSelect(entity,{reopen:true});assert.equal(windows.length,2);assert.equal(panel.collapsed,true);
   }finally{panel.destroy();globalThis.document=saved;globalThis.requestAnimationFrame=raf;}
 });

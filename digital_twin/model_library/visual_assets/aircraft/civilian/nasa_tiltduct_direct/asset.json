@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "asset_id": "nasa_tiltduct_direct",
-  "title": "NASA Tiltduct 기준기체 (직결·베인 5)",
+  "title": "NASA Tiltduct 기준기체 (직결, 베인 5)",
   "category": "aircraft/civilian",
   "purpose": "visual_only",
   "representation": "specific",
@@ -41,7 +41,7 @@
     "origin": "Visual footprint centre at ground level; not a mass-property or CG definition"
   },
   "geometry": {
-    "meshes": 54,
+    "meshes": 88,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
@@ -64,8 +64,8 @@
   },
   "model": {
     "path": "model.glb",
-    "bytes": 13022440,
-    "sha256": "32e55706e7c5041220364b02a31eb0792045431999b701d0678ec12b2f060c68"
+    "bytes": 6755256,
+    "sha256": "d68cfeb5ae8eee411faf6f286e262ff16a4f4f07d4f6717247133f275a49fcc2"
   },
   "validation": {
     "container": "passed",
@@ -73,10 +73,11 @@
     "gltf_errors": 0,
     "gltf_warnings": 0,
     "browser": "passed",
-    "browser_sha256": "32e55706e7c5041220364b02a31eb0792045431999b701d0678ec12b2f060c68",
-    "browser_scope": "Manual Three.js exterior inspection of 9 models; Cesium 1.143 using production loadVisualModel and RotorSpin loaded 9 models with no missing rig nodes. Hover/cruise inspected for multi-tiltrotor, tiltduct and tiltwing. Not an actual flight mission or all-seat cockpit acceptance.",
+    "browser_sha256": "d68cfeb5ae8eee411faf6f286e262ff16a4f4f07d4f6717247133f275a49fcc2",
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
     "http_model_and_thumbnail_sha256": "passed",
-    "physical_dimensions_verified": false
+    "physical_dimensions_verified": false,
+    "gltf_validator_version": "2.0.0-dev.3.10"
   },
   "rotors": {
     "axis": "y",
@@ -408,10 +409,120 @@
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 47434,
-    "sha256": "0fb099efc71c1b1b93d622071fc83ee6c64438f2dc8d7b811e40283f2954b5f2",
+    "bytes": 37064,
+    "sha256": "9f4b5e8830a3965d04b134f27c6bbaa105769f9072ea7ce227d85e6456a4cd8f",
     "width": 760,
     "height": 428,
-    "view": "Repaired model, manual browser studio render; no GLB loaded by the library shelf"
+    "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
+  },
+  "refine": {
+    "tool": "project_support/tools/visual_assets/refine_nasa_airframes.py",
+    "version": "nasa_livery_20261130",
+    "source_sha256": "84f0fdd42985f1093794917421a3c3194569f2b71d7b8530cd0cd43da0a1631e",
+    "livery": {
+      "after": "Lilium Jet: a white airframe, dark duct throats and a teal flash",
+      "colours": {
+        "body": "#f4f6f6",
+        "belly": "#d3d9dc",
+        "stripe": "#12857f",
+        "accent": "#12857f",
+        "boom": "#f4f6f6",
+        "nacelle": "#3a4046"
+      },
+      "window_frames": "dark",
+      "blade_tips": null,
+      "marks": "none: no maker, operator or NASA insignia"
+    },
+    "rotors": "Blades redrawn from blade count, declared diameter and the measured phase of the source blades; node names, frames and turn directions unchanged.",
+    "triangles": {
+      "before": 530450,
+      "after": 356352
+    },
+    "tilt": [
+      {
+        "hinge": "AeroDT_Hinge_rotor_0",
+        "pivot_moved_m": 0.607,
+        "raised_m": 0.0,
+        "pivot_m": [
+          0.042,
+          2.109,
+          4.203
+        ],
+        "hardware": [
+          "spindle",
+          "trunnion"
+        ]
+      },
+      {
+        "hinge": "AeroDT_Hinge_rotor_1",
+        "pivot_moved_m": 0.607,
+        "raised_m": 0.0,
+        "pivot_m": [
+          0.042,
+          2.109,
+          -4.203
+        ],
+        "hardware": [
+          "spindle",
+          "trunnion"
+        ]
+      },
+      {
+        "hinge": "AeroDT_Hinge_rotor_2",
+        "pivot_moved_m": 0.607,
+        "raised_m": 0.0,
+        "pivot_m": [
+          -4.077,
+          3.386,
+          1.576
+        ],
+        "hardware": [
+          "spindle",
+          "trunnion"
+        ]
+      },
+      {
+        "hinge": "AeroDT_Hinge_rotor_3",
+        "pivot_moved_m": 0.607,
+        "raised_m": 0.0,
+        "pivot_m": [
+          -4.077,
+          3.386,
+          -1.576
+        ],
+        "hardware": [
+          "spindle",
+          "trunnion"
+        ]
+      },
+      {
+        "hinge": "AeroDT_Hinge_rotor_4",
+        "pivot_moved_m": 0.607,
+        "raised_m": 0.0,
+        "pivot_m": [
+          3.375,
+          1.417,
+          2.103
+        ],
+        "hardware": [
+          "spindle",
+          "trunnion"
+        ]
+      },
+      {
+        "hinge": "AeroDT_Hinge_rotor_5",
+        "pivot_moved_m": 0.607,
+        "raised_m": 0.0,
+        "pivot_m": [
+          3.375,
+          1.417,
+          -2.103
+        ],
+        "hardware": [
+          "spindle",
+          "trunnion"
+        ]
+      }
+    ]
   }
 }

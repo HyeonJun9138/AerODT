@@ -7,6 +7,8 @@
 // is in a day, when the day runs, which seed draws it and what stands on the
 // decks at the start. Turning that into schedules is the generator's work.
 
+import {distanceM} from './flight_plan.js';
+
 // 서울시 1일 총 통행량, 그 가운데 UAM으로 옮겨오는 비율.
 export const SEOUL_DAILY_TRIPS = 13500000;
 export const DEFAULT_CONVERSION_PCT = 0.5;
@@ -15,23 +17,21 @@ export const DEFAULT_DAILY_RIDERS = 10000;
 export const DEFAULT_START = '06:30';
 export const DEFAULT_END = '21:30';
 // A deck holds a mix, not one kind of aircraft: a vertiport can start the day
-// with two four-seaters and a six. These are the sizes a stand is planned for.
-export const SEAT_CLASSES = [{id: 'seat4', label: '4인', seats: 4}, {id: 'seat6', label: '6인', seats: 6},
-  {id: 'seat8', label: '8인', seats: 8}];
+// with two four-seaters and a six. These are the sizes a stand is planned for,
+// not model IDs. The planner assigns a compatible aircraft to each cabin.
+export const SEAT_CLASSES = [{id: 'seat2', label: '2인', seats: 2}, {id: 'seat4', label: '4인', seats: 4},
+  {id: 'seat6', label: '6인', seats: 6}];
 export const SEAT_IDS = SEAT_CLASSES.map(item => item.id);
-// What fills the decks when the operator has not said otherwise. Spreading the
-// sizes is the honest default: a fleet of one cabin size answers the day's
-// demand with one shape of answer, and a rehearsal that only ever has four
-// seats to offer cannot show what a six or an eight would have carried. One
-// size is still there for anyone who wants it - it is a choice, not an
-// oversight, and it should read as one.
+// Keep the even spread for older setups and the explicit equal-mix option.
+export const AAM_MIX = 'aam_mix';
 export const EVEN_MIX = 'even';
 export const DEFAULT_SEAT_CLASS = EVEN_MIX;
-export const SEAT_CHOICES = [[EVEN_MIX, '고르게 섞기'],
+export const SEAT_CHOICES = [[AAM_MIX, 'AAM 혼합 (2인승 소량)'], [EVEN_MIX, '고르게 섞기'],
                              ...SEAT_CLASSES.map(item => [item.id, `${item.label}승만`])];
 export const EMPTY_MIX = Object.freeze(Object.fromEntries(SEAT_IDS.map(id => [id, 0])));
-// 게이트에 어떻게 채울지: 전부 / 버티포트마다 같은 대수 / 배치 안 함.
-export const FILL_MODES = [['all', '모든 게이트'], ['count', '버티포트당 지정'], ['none', '배치 안 함']];
+// An inbound aircraft needs a free gate before a full deck can accept it.
+export const FILL_MODES = [['arrival_space', '도착용 1곳 확보'], ['all', '모든 게이트'],
+                           ['count', '버티포트당 지정'], ['none', '배치 안 함']];
 
 // How much of the day's demand belongs to each deck. 100 is an average deck;
 // the reference shares we were given are converted to this scale on the server
@@ -47,18 +47,20 @@ export const DIRECTION_IDS = DIRECTIONS.map(([id]) => id);
 export function seatsOf(id) {return SEAT_CLASSES.find(item => item.id === id)?.seats ?? 0;}
 export function seatLabel(id) {return SEAT_CLASSES.find(item => item.id === id)?.label ?? id;}
 
-export function defaultState() {
+export function defaultState({capacity = false} = {}) {
   return {
     scope: [],
     excluded: [], broken: [],
-    demand: {mode: 'baseline', baseline: SEOUL_DAILY_TRIPS, conversion_pct: DEFAULT_CONVERSION_PCT, riders: DEFAULT_DAILY_RIDERS},
+    demand: {mode: capacity ? 'capacity' : 'baseline', capacity_pct:80, window_trips:DEFAULT_DAILY_RIDERS, od_timing:'compare',
+      objective:capacity?'max_flights':'passengers',
+      baseline: SEOUL_DAILY_TRIPS, conversion_pct: DEFAULT_CONVERSION_PCT, riders: DEFAULT_DAILY_RIDERS},
     // Per-deck demand weights the operator has changed. A deck that is not in
     // here is at whatever the reference says, so a untouched setup carries the
     // forecast rather than a copy of it that has to be kept in step.
     weights: {},
     operating: {start: DEFAULT_START, end: DEFAULT_END},
     seed: {mode: 'random', value: 1},
-    fleet: {fill: 'all', count: 2, seat_class: DEFAULT_SEAT_CLASS, overrides: {}},
+    fleet: {fill: capacity ? 'arrival_space' : 'all', count: 2, seat_class: capacity ? AAM_MIX : DEFAULT_SEAT_CLASS, overrides: {}},
   };
 }
 
@@ -67,6 +69,7 @@ export function defaultState() {
 // stays on screen at its own value but says nothing. The generator later clips
 // this total to the operating window using the hourly reference curve.
 export function dailyTrips(demand = {}) {
+  if (demand.mode === 'capacity' || demand.mode === 'window') return null;
   if (demand.mode === 'direct') {
     const riders = Number(demand.riders);
     return Number.isFinite(riders) && riders > 0 ? Math.round(riders) : 0;
@@ -76,8 +79,10 @@ export function dailyTrips(demand = {}) {
   return Math.round(baseline * pct / 100);
 }
 export function describeDemand(demand = {}) {
+  if (demand.mode==='capacity') return `시험 최대의 ${demand.capacity_pct}%`;
+  if (demand.mode==='window') return `운항 시간 내 ${Number(demand.window_trips).toLocaleString('ko-KR')}명`;
   const trips = dailyTrips(demand);
-  if (demand.mode === 'direct') return `직접 입력 · ${trips.toLocaleString('ko-KR')}명/일`;
+  if (demand.mode === 'direct') return `직접 입력 ${trips.toLocaleString('ko-KR')}명/일`;
   return `${Number(demand.baseline ?? 0).toLocaleString('ko-KR')} × ${demand.conversion_pct}% = ${trips.toLocaleString('ko-KR')}명/일`;
 }
 
@@ -119,16 +124,16 @@ export function weightRows(scope = [], state = {}, defaults = {}, known = new Ma
   return rows;
 }
 export function describeWeights(rows = []) {
-  if (!rows.length) return '먼저 버티포트를 선택하세요';
+  if (!rows.length) return '버티포트 선택 필요';
   const silent = rows.filter(row => row.departure === 0 && row.arrival === 0);
   const even = rows.every(row => row.departure === DEFAULT_WEIGHT && row.arrival === DEFAULT_WEIGHT);
   if (even) return '모든 버티포트 100%';
   const busiest = [...rows].sort((a, b) => (b.departure + b.arrival) - (a.departure + a.arrival))[0];
   const changed = rows.filter(row => row.changed).length;
-  const parts = [`${busiest.name} 최다 · 출발 ${busiest.departure}%`];
+  const parts = [`${busiest.name} 최다 (출발 ${busiest.departure}%)`];
   if (changed) parts.push(`${changed}곳 조정됨`);
   if (silent.length) parts.push(`${silent.length}곳 0%`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 // The demand each connected pair would carry, by the formula the schedule is
 // built with: the trips a day, shared by the departing deck's weight and the
@@ -159,7 +164,7 @@ function largestRemainder(total, shares) {
 
 // The unconstrained OD market is formed before the operator's connected pairs
 // are applied. A cut leg transfers only part of its demand: same-origin routes
-// first, then same-destination routes, then routes touching either endpoint.
+// first, then same-destination routes.
 // The remainder leaves this UAM day instead of being silently manufactured on
 // the routes that remain.
 export function odDemandPlan(rows = [], pairs = [], trips = 0,
@@ -167,10 +172,13 @@ export function odDemandPlan(rows = [], pairs = [], trips = 0,
   const byId = new Map(rows.map(row => [row.id, row]));
   const potential = [];
   for (const start of rows) {
+    // Every destination from this departure has the same denominator. Keep the
+    // original summation order so ties in the trip allocation stay identical.
+    const from=start.id;
+    const rest=rows.reduce((sum,row)=>row.id===from?sum:sum+row.arrival_share,0);
     for (const end of rows) {
-      const from = start.id, to = end.id;
+      const to=end.id;
       if (from === to) continue;
-      const rest = rows.reduce((sum, row) => row.id === from ? sum : sum + row.arrival_share, 0);
       const share = rest > 0 ? start.departure_share * end.arrival_share / rest : 0;
       potential.push({from, to, from_name: start.name, to_name: end.name, share});
     }
@@ -187,22 +195,29 @@ export function odDemandPlan(rows = [], pairs = [], trips = 0,
   const legs = potential.filter(leg => connected.has(`${leg.from}\u0000${leg.to}`))
     .map(leg => ({...leg, direct_share: leg.share, redistributed_share: 0}));
   const missing = potential.filter(leg => !connected.has(`${leg.from}\u0000${leg.to}`));
+  // Index only positive direct connections, in input order. A missing leg
+  // tries its own origin first and falls back to its destination.
+  const origins=new Map(),destinations=new Map();
+  function include(index,id,leg){
+    if(!index.has(id))index.set(id,{alternatives:[],weight:0});
+    const group=index.get(id);
+    group.alternatives.push(leg);group.weight+=leg.direct_share;
+  }
+  if(missing.length)for(const leg of legs)if(leg.direct_share>0){
+    include(origins,leg.from,leg);include(destinations,leg.to,leg);
+  }
   for (const cut of missing) {
-    let alternatives = legs.filter(leg => leg.from === cut.from && leg.direct_share > 0);
-    if (!alternatives.length) alternatives = legs.filter(leg => leg.to === cut.to && leg.direct_share > 0);
-    if (!alternatives.length) alternatives = legs.filter(leg =>
-      leg.direct_share > 0 && ([leg.from, leg.to].includes(cut.from) || [leg.from, leg.to].includes(cut.to)));
-    if (!alternatives.length) alternatives = legs.filter(leg => leg.direct_share > 0);
-    const weight = alternatives.reduce((sum, leg) => sum + Math.max(0, leg.direct_share), 0);
+    const group=origins.get(cut.from)??destinations.get(cut.to);
+    if(!group)continue;
+    const {alternatives,weight}=group;
     for (const alternative of alternatives) {
-      const portion = weight > 0 ? Math.max(0, alternative.direct_share) / weight : 1 / alternatives.length;
+      const portion=alternative.direct_share/weight;
       alternative.redistributed_share += cut.share * rate * portion;
     }
   }
   for (const leg of legs) leg.share = leg.direct_share + leg.redistributed_share;
   legs.sort((a, b) => b.share - a.share);
   const directShare = legs.reduce((sum, leg) => sum + leg.direct_share, 0);
-  const disconnectedShare = missing.reduce((sum, leg) => sum + leg.share, 0);
   const redistributedShare = legs.reduce((sum, leg) => sum + leg.redistributed_share, 0);
   const lostShare = Math.max(0, 1 - directShare - redistributedShare);
   const [directTrips, redistributedTrips, lostTrips] = largestRemainder(
@@ -223,16 +238,85 @@ export function odDemandPlan(rows = [], pairs = [], trips = 0,
 export function pairKey(a, b) {return [String(a), String(b)].sort().join('|');}
 export function pairEnds(key) {const cut = String(key).indexOf('|'); return [key.slice(0, cut), key.slice(cut + 1)];}
 
+// The editor offers one switch per pair. Measure the shortest horizontal
+// path for EACH direction over the saved network, matching air_graph's
+// F-corridor rule. The scheduler still chooses pads and validates each leg.
+export function routeDistances(network) {
+  if (!Array.isArray(network?.links) || !Array.isArray(network.fatos)) return null;
+  const places = new Map([...(network.nodes ?? []), ...network.fatos].map(p => [p.id, p]));
+  const outgoing = new Map(), departures = new Map();
+  const add = (map, id, value) => {
+    if (!map.has(id)) map.set(id, []);
+    map.get(id).push(value);
+  };
+  for (const pad of network.fatos) {
+    if (pad.role !== 'landing') add(departures, pad.vertiport, pad.id);
+  }
+  for (const link of network.links) {
+    const a = places.get(link.from), b = places.get(link.to);
+    if (link.problem || !a || !b) continue;
+    const length = distanceM(a, b);
+    if (!Number.isFinite(length)) continue;
+    add(outgoing, a.id, [b.id, length]);
+    if (link.segment === 'F' && link.direction !== 'forward' && !a.vertiport && !b.vertiport)
+      add(outgoing, b.id, [a.id, length]);
+  }
+  const paths = new Map();
+  for (const [from, starts] of departures) {
+    const costs = new Map(starts.map(id => [id, 0]));
+    const queue = [...starts];
+    const arrivals = new Map();
+    // Relax only the links reached from a departure. Stop at a landing
+    // pad so a second flight cannot act as a shortcut.
+    for (let i = 0; i < queue.length; i++) {
+      const id = queue[i];
+      for (const [to, length] of outgoing.get(id) ?? []) {
+        const cost = costs.get(id) + length;
+        if (cost >= (costs.get(to) ?? Infinity)) continue;
+        costs.set(to, cost);
+        const pad = places.get(to);
+        if (!pad.vertiport) queue.push(to);
+        else if (pad.role !== 'takeoff' && pad.vertiport !== from)
+          arrivals.set(pad.vertiport, Math.min(cost, arrivals.get(pad.vertiport) ?? Infinity));
+      }
+    }
+    paths.set(from, arrivals);
+  }
+  const distances = new Map();
+  for (const [from, arrivals] of paths) for (const [to, metres] of arrivals) {
+    const back = paths.get(to)?.get(from);
+    if (back !== undefined) distances.set(pairKey(from, to), {
+      min: Math.min(metres, back) / 1000, max: Math.max(metres, back) / 1000,
+    });
+  }
+  return distances;
+}
+
+export function rangeError(range) {
+  const {min='', max=''}=range??{};
+  if ([min,max].some(v => v !== '' && (!Number.isFinite(Number(v)) || Number(v)<0)) ||
+      (max !== '' && Number(max)<=0)) return '거리 범위를 확인하세요.';
+  if (max !== '' && Number(min)>Number(max)) return '최소 거리가 최대 거리보다 깁니다.';
+  return '';
+}
+
+export function outsideRange(key, {range, distances}) {
+  if (!range || (range.min === '' && range.max === '')) return false;
+  const bounds = distances?.get(key);
+  return !bounds || bounds.min < Number(range.min) || (range.max !== '' && bounds.max > Number(range.max));
+}
+
 // Every pair the scope allows, each said to be kept or broken. Excluding a
 // vertiport breaks all of its pairs at once without forgetting which single
 // pairs the operator had already cut.
-export function allPairs(scope = [], {excluded = [], broken = []} = {}) {
+export function allPairs(scope = [], state = {}) {
+  const {excluded = [], broken = []} = state;
   const out = new Set(excluded.map(String)), cut = new Set(broken.map(String)), ids = scope.map(String);
   const pairs = [];
   for (let i = 0; i < ids.length; i += 1) {
     for (let j = i + 1; j < ids.length; j += 1) {
       const key = pairKey(ids[i], ids[j]);
-      const kept = !out.has(ids[i]) && !out.has(ids[j]) && !cut.has(key);
+      const kept = !out.has(ids[i]) && !out.has(ids[j]) && !cut.has(key) && !outsideRange(key, state);
       pairs.push({key, from: ids[i], to: ids[j], kept});
     }
   }
@@ -292,9 +376,9 @@ export function operatingTrips(daily, operating = {}, hourlyDeparturePct = []) {
 }
 export function describeHours(operating = {}) {
   const minutes = operatingMinutes(operating);
-  if (!minutes) return '운영 시간이 없습니다';
+  if (!minutes) return '운영 시간 없음';
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
-  return `${operating.start}–${operating.end} · ${hours}시간${rest ? ` ${rest}분` : ''}`;
+  return `${operating.start}–${operating.end} (${hours}시간${rest ? ` ${rest}분` : ''})`;
 }
 
 // ---- the seed ----------------------------------------------------------
@@ -326,7 +410,7 @@ function trim(mix, over, protect) {
 const readMix = mix => Object.fromEntries(SEAT_IDS.map(id => [id, whole(mix?.[id])]));
 // `count` aircraft shared across the sizes as evenly as the number allows. What
 // does not divide goes to the smaller cabins first: an odd aircraft added to
-// the eight-seaters would quietly raise the seat count more than the operator
+// the six-seaters would quietly raise the seat count more than the operator
 // asked for, and a deck of four gates reading 2·1·1 is what they would have
 // written themselves.
 export function spreadMix(count) {
@@ -356,20 +440,39 @@ export function fitMix(mix, key, value, gates) {
 }
 // One row per vertiport in scope: the mix standing on it at the start. The bulk
 // choice fills every deck with one class; an override replaces that deck's mix.
+// Carry the rounding remainder across ports. Rounding once per small deck
+// would give nearly every port a two-seater. Each 16 places get 1/6/9.
+function rotationMix(start, count) {
+  const prefix = n => {
+    const seat2 = Math.floor((n + 8) / 16);
+    const seat6 = Math.round((n - seat2) * 3 / 5);
+    return {seat2, seat4: n - seat2 - seat6, seat6};
+  };
+  const before = prefix(start), after = prefix(start + count);
+  return Object.fromEntries(SEAT_IDS.map(key => [key, after[key] - before[key]]));
+}
+
 export function fleetRows(vertiports = [], fleet = {}) {
   const overrides = fleet.overrides ?? {};
+  let offset = 0;
   return vertiports.map(record => {
     const gates = Math.max(0, Number.isFinite(record.gates) ? record.gates : 0);
     const override = overrides[record.id];
     const bulkClass = SEAT_IDS.includes(fleet.seat_class) || fleet.seat_class === EVEN_MIX
       ? fleet.seat_class : DEFAULT_SEAT_CLASS;
-    const bulk = fleet.fill === 'all' ? gates : fleet.fill === 'count' ? Math.min(gates, whole(fleet.count)) : 0;
+    // This is initial placement, not removal from an assigned inventory.
+    // A one-gate port can still originate a flight. Explicit rows win.
+    const bulk = fleet.fill === 'arrival_space' ? (gates > 1 ? gates - 1 : gates)
+      : fleet.fill === 'all' ? gates : fleet.fill === 'count' ? Math.min(gates, whole(fleet.count)) : 0;
     // Whatever it was set to, it is held to the gates the deck actually has:
     // a deck edited when it had six gates and since rebuilt with four cannot
     // go on holding six aircraft.
     const mix = override ? clampMix(override, gates)
+      : fleet.seat_class === AAM_MIX ? rotationMix(offset, bulk)
       : bulkClass === EVEN_MIX ? spreadMix(bulk)
       : {...EMPTY_MIX, [bulkClass]: bulk};
+    // Editing one port must not move aircraft at the other ports.
+    offset += bulk;
     return {id: record.id, name: record.name, gates, mix, aircraft: mixTotal(mix), seats: mixSeats(mix),
       custom: Boolean(override)};
   });
@@ -395,44 +498,57 @@ export function buildRequest(state, vertiports = []) {
   const errors = [];
   const known = new Map(vertiports.map(record => [record.id, record]));
   const scope = (state.scope ?? []).map(String).filter(id => known.has(id));
-  if (scope.length < 2) errors.push('버티포트를 2곳 이상 선택하세요.');
+  if (scope.length < 2) errors.push('버티포트 2곳 이상 선택 필요');
+  if (state.range && rangeError(state.range)) errors.push(rangeError(state.range));
+  if (state.range && !state.distances) errors.push('항로를 불러오거나 거리 제한을 해제하세요.');
   const pairs = livePairs(scope, state);
-  if (scope.length >= 2 && !pairs.length) errors.push('연결된 버티포트 쌍이 없습니다. 하나 이상 남겨 주세요.');
+  if (scope.length >= 2 && !pairs.length) errors.push('연결된 버티포트 쌍 없음, 하나 이상 필요');
   const trips = dailyTrips(state.demand);
-  if (trips <= 0) errors.push('하루 수요가 0입니다. 기준 교통량과 전환률, 또는 이용객 수를 확인하세요.');
+  const {mode, capacity_pct:percent, window_trips:passengers}=state.demand??{};
+  if(mode==='capacity'){
+    if(!Number.isInteger(percent)||percent<1||percent>100)errors.push('수요는 1~100 사이의 정수로 입력하세요');
+  } else if(mode==='window'){
+    if(!Number.isSafeInteger(passengers)||passengers<1)errors.push('운항 시간 내 승객 수를 1명 이상 입력하세요');
+  } else if (!Number.isSafeInteger(trips)||trips <= 0) errors.push('하루 수요 0, 기준 교통량과 전환률 또는 이용객 수 확인 필요');
   const minutes = operatingMinutes(state.operating);
-  if (!minutes) errors.push('운영 시작과 종료 시각을 확인하세요.');
-  if (state.seed?.mode === 'fixed' && resolveSeed(state.seed) === null) errors.push('시드는 1 이상의 정수여야 합니다.');
+  if (!minutes) errors.push('운영 시작과 종료 시각 확인 필요');
+  if (state.seed?.mode === 'fixed' && resolveSeed(state.seed) === null) errors.push('시드는 1 이상 정수 필요');
   const rows = fleetRows(scope.map(id => known.get(id)), state.fleet);
-  if (scope.length >= 2 && !fleetTotals(rows).aircraft) errors.push('배치된 기체가 없습니다. 초기 상태에서 기체를 배치하세요.');
+  if (scope.length >= 2 && !fleetTotals(rows).aircraft) errors.push('배치된 기체 없음, 초기 상태에서 기체 배치 필요');
   const weights = weightRows(scope, state, state.weight_defaults ?? {}, known);
   // Every deck at zero leaves nothing to share out, which is a setting the
   // operator can reach by hand and never one they meant.
-  if (scope.length >= 2 && weights.every(row => row.departure === 0)) errors.push('출발 수요 비율이 모두 0입니다. 한 곳 이상 올려 주세요.');
-  if (scope.length >= 2 && weights.every(row => row.arrival === 0)) errors.push('도착 수요 비율이 모두 0입니다. 한 곳 이상 올려 주세요.');
+  if (scope.length >= 2 && weights.every(row => row.departure === 0)) errors.push('출발 수요 비율 모두 0, 한 곳 이상 필요');
+  if (scope.length >= 2 && weights.every(row => row.arrival === 0)) errors.push('도착 수요 비율 모두 0, 한 곳 이상 필요');
   if (state.schedule_planning) {
     const p = state.schedule_planning;
-    const labels = {fato_headway_s: '동일 FATO 사용 간격', turnaround_recovery_s: '다음 운항 전 회복여유',
-      gate_out: '출발 지상이동', takeoff: '수직 이륙', climb: '상승·정천이',
-      descent: '강하·역천이', landing: '수직 착륙', gate_in: '도착 지상이동'};
+    const labels = {fato_headway_s: '동일 FATO 사용 간격', arrival_entry_headway_s: '공유 도착 진입 간격',
+      native_air_allowance_s: 'native 비행시간 보정', turnaround_recovery_s: '다음 운항 전 회복여유',
+      gate_out: '출발 지상이동', takeoff: '수직 이륙', climb: '상승 및 정천이',
+      descent: '강하 및 역천이', landing: '수직 착륙', gate_in: '도착 지상이동'};
     for (const [key, value] of Object.entries({fato_headway_s: p.fato_headway_s,
+      arrival_entry_headway_s: p.arrival_entry_headway_s, native_air_allowance_s: p.native_air_allowance_s,
       turnaround_recovery_s: p.turnaround_recovery_s, ...p.phase_floor_s})) {
       if (value === undefined) continue;
       if (value === null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 3600)
-        errors.push(`스케줄링 기준 ${labels[key] ?? key}: 0~3600초를 입력하세요.`);
+        errors.push(`스케줄링 기준 ${labels[key] ?? key}: 0~3600초 입력 필요`);
     }
   }
   if (errors.length) return {errors};
   const demand = state.demand ?? {};
   return {request: {
     version: 1,
+    demand_release:state.operating.demand_release === 'hour_start' ? 'hour_start' : 'spread',
     ...(state.manual?.want ? {manual: {want: true, seats: state.manual.seats || null, vertiport: state.manual.vertiport || null}} : {}),
     vertiports: scope,
     pairs: pairs.map(pair => ({from: pair.from, to: pair.to})),
     ...(state.schedule_planning ? {planning: state.schedule_planning} : {}),
-    demand: {mode: demand.mode === 'direct' ? 'direct' : 'baseline',
+    demand: {...(mode==='capacity'?{mode,capacity_pct:percent}:mode==='window'?{mode,window_trips:passengers}:{
+      mode: demand.mode === 'direct' ? 'direct' : 'baseline',
       baseline_trips: Number(demand.baseline), conversion_pct: Number(demand.conversion_pct),
-      daily_riders: Number(demand.riders), daily_trips: trips,
+      daily_riders: Number(demand.riders), daily_trips: trips}),
+      ...(mode==='capacity'?{}:{od_timing:demand.od_timing==='proportional'?'proportional':'compare'}),
+      objective:demand.objective==='max_flights'?'max_flights':'passengers',
       // How the day is shared out between the decks. `weight_pct` is what the
       // operator set (100 = an average deck) and `share` is that normalised
       // over the decks in scope — the p_dep and p_arr a scheduler consumes.
@@ -445,6 +561,7 @@ export function buildRequest(state, vertiports = []) {
           from_reference: !row.changed}))}},
     operating: {start: state.operating.start, end: state.operating.end, minutes},
     seed: {mode: state.seed?.mode === 'fixed' ? 'fixed' : 'random', value: resolveSeed(state.seed)},
+    ...(state.fleet.seat_class === AAM_MIX ? {fleet_policy: AAM_MIX} : {}),
     fleet: rows.map(row => ({vertiport: row.id, gates: row.gates, aircraft: row.aircraft, seats: row.seats,
       aircraft_by_class: {...row.mix}})),
   }};

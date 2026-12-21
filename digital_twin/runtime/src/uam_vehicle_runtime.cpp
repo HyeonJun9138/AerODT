@@ -1,7 +1,10 @@
 #include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
 
 #include <cmath>
+#include <algorithm>
+#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -15,7 +18,9 @@ constexpr double kSeaLevelAirDensityKgM3 = 1.225;
 UamVehicleRuntime::UamVehicleRuntime(UamRuntimeConfig config)
     : config_(std::move(config)),
       physics_(config_.fast_physics),
-      mixer_(config_.airframe, config_.mixer),
+      mixer_(config_.airframe, config_.mixer,
+          simulation::control::simple_flight::UsesWrenchAllocation(config_.airframe)
+              ? std::optional(BuildWrenchMixerModel(config_)) : std::nullopt),
       multirotor_controller_(config_.simple_flight.multirotor),
       tiltrotor_controller_(config_.simple_flight),
       sensors_(config_.sensors) {
@@ -28,6 +33,44 @@ UamVehicleRuntime::UamVehicleRuntime(UamRuntimeConfig config)
   for (const auto& surface : config_.lifting_surfaces) {
     control_surfaces_.emplace_back(surface.control_parameters);
   }
+  using simulation::control::simple_flight::ControllerKind;
+  if (config_.model_based_tiltrotor_control) {
+    if (config_.controller_kind != ControllerKind::simple_flight &&
+        config_.controller_kind != ControllerKind::model_based_tiltrotor_h2)
+      throw std::invalid_argument("Conflicting controller policies.");
+    config_.controller_kind = ControllerKind::model_based_tiltrotor_h2;
+  }
+  using simulation::control::simple_flight::Airframe;
+  const bool front_airframe = config_.airframe == Airframe::vtol_front_tiltrotor;
+  const bool joby_airframe = config_.airframe == Airframe::vtol_joby_tiltrotor;
+  const bool octo_airframe = config_.airframe == Airframe::vtol_octo_tiltrotor;
+  if (front_airframe != (config_.controller_kind == ControllerKind::front_tiltrotor) ||
+      joby_airframe != (config_.controller_kind == ControllerKind::joby_tiltrotor) ||
+      octo_airframe != (config_.controller_kind == ControllerKind::octo_tiltrotor))
+    throw std::invalid_argument("Tilt airframe requires its assigned geometry-aware controller.");
+  if (config_.controller_kind == ControllerKind::model_based_tiltrotor_h2 &&
+      config_.airframe != simulation::control::simple_flight::Airframe::vtol_quad_tiltrotor)
+    throw std::invalid_argument("H2 is validated only for the four-tilt airframe.");
+  if (front_airframe || joby_airframe || octo_airframe) {
+    front_tilt_controller_.emplace(config_.fast_physics.mass_kg,
+        config_.fast_physics.inertia_body_kg_m2, config_.fast_physics.gravity_ned_mps2,
+        config_.simple_flight, config_.front_tilt_control);
+  }
+  if(config_.controller_kind == ControllerKind::model_based_tiltrotor_h2){
+    using namespace simulation::control::simple_flight;
+    ModelBasedTiltrotorParameters m;
+    m.mass_kg=config_.fast_physics.mass_kg;m.gravity_ned_mps2=config_.fast_physics.gravity_ned_mps2;m.inertia=config_.fast_physics.inertia_body_kg_m2;
+    m.environment=config_.fast_physics.aerodynamic_environment;m.drag_faces=config_.fast_physics.drag_faces;
+    m.surfaces=config_.fast_physics.lifting_surfaces;m.mixer=config_.mixer;
+    m.tilt_max_rad=config_.tilts.at(0).parameters.angle_max_rad;
+    m.rotors.resize(config_.mixer.rotor_count);
+    for (std::size_t i = 0; i < config_.rotors.size(); ++i)
+      m.rotors.at(rotor_commands_[i]) = config_.rotors[i].parameters;
+    m.surface_command_index = surface_commands_;
+    for (const auto& surface : config_.lifting_surfaces)
+      m.surface_angle_per_unit.push_back(surface.control_parameters.rotation_rate_rad_per_unit);
+    model_based_controller_.emplace(std::move(m),config_.simple_flight);
+  }
   Reset();
 }
 
@@ -35,13 +78,44 @@ UamTickResult UamVehicleRuntime::AdvanceGroundAssist(double forward,double right
   if (!std::isfinite(collective) || collective < 0 || collective > 1)
     throw std::invalid_argument("ground assist collective must be in [0, 1]");
   const auto& state=physics_.AdvanceGroundAssist(config_.step,forward,right,yaw_rate,down);
-  auto sensors=sensors_.Update(config_.entity_id,state);
+  UpdateWeather(state);
+  auto sensors = sensors_.Update(config_.entity_id, state);
   PrepareControllerPath(ControllerPath::direct);
   // Preserve actuator spool-up during the ground-motion assist.
   // The next airborne tick receives this same physical rotor state.
   simulation::control::simple_flight::ControlAxes controls;
   controls.throttle = collective;
+  controls.rotor_cutoff = collective <= 0;
+  if (front_tilt_controller_) {
+    double max_thrust = 0;
+    for (const auto& rotor : rotors_) max_thrust += rotor.MaxThrustN();
+    if (config_.flight_weather)
+      max_thrust *= Environment().air_density_kgpm3 / kSeaLevelAirDensityKgM3;
+    controls.wrench_request = contracts::Wrench{.force_ned_n =
+        state.orientation_body_to_ned.Rotate({0, 0, -collective * max_thrust})};
+  }
   return FinishTick(controls,tiltrotor_controller_.TransitionState(),state,std::move(sensors));
+}
+
+// Apply the new sample only after consuming the previous tick's wrench.
+// Config retains its immutable departure values, including on replay/reset.
+void UamVehicleRuntime::UpdateWeather(const contracts::VehicleState& state) {
+  if (!config_.flight_weather) return;
+  const double height = config_.initial_position_ned_m.z - state.position_ned_m.z;
+  ApplyEnvironment(config_.flight_weather->AtHeight(height));
+}
+
+void UamVehicleRuntime::SetWind(const foundation::math::Vector3& velocity_ned_mps) {
+  if (config_.flight_weather) throw std::invalid_argument("The weather station owns the flight wind.");
+  auto atmosphere = Environment();
+  atmosphere.wind_velocity_ned_mps = velocity_ned_mps;
+  ApplyEnvironment(atmosphere);
+}
+
+void UamVehicleRuntime::ApplyEnvironment(const simulation::aerodynamics::AerodynamicEnvironment& atmosphere) {
+  physics_.SetAerodynamicEnvironment(atmosphere);
+  mixer_.SetEnvironment(atmosphere);
+  if (model_based_controller_) model_based_controller_->SetEnvironment(atmosphere);
 }
 
 void UamVehicleRuntime::Reset() {
@@ -53,11 +127,17 @@ void UamVehicleRuntime::Reset() {
 
 void UamVehicleRuntime::Reset(const contracts::VehicleState& state) {
   physics_.Reset(state);
+  if (config_.flight_weather) UpdateWeather(state);
+  else ApplyEnvironment(config_.fast_physics.aerodynamic_environment);
   sensors_.Reset(state);
   multirotor_controller_.Reset();
   tiltrotor_controller_.Reset();
   controller_path_ = ControllerPath::none;
   pending_wrench_ = {};
+  actual_tilt_rad_=0;
+  if(model_based_controller_)model_based_controller_->Reset();
+  if (front_tilt_controller_) front_tilt_controller_->Reset();
+  front_tilt_diagnostics_.reset();
   for (auto& rotor : rotors_) rotor.Reset();
   for (auto& tilt : tilts_) tilt.Reset();
   for (std::size_t index = 0; index < control_surfaces_.size(); ++index) {
@@ -69,13 +149,34 @@ void UamVehicleRuntime::Reset(const contracts::VehicleState& state) {
 UamTickResult UamVehicleRuntime::Advance(
     const simulation::control::simple_flight::ControlAxes& controls,
     const contracts::ContactObservation& contact_observation) {
+  if (front_tilt_controller_ && !controls.wrench_request)
+    throw std::invalid_argument("Front tilt direct input requires a physical wrench request.");
   // The pending wrench was produced after the preceding physics step.
   const auto& state = physics_.Advance(
       config_.step, pending_wrench_, contact_observation, config_.contact);
+  UpdateWeather(state);
   auto sensors = sensors_.Update(config_.entity_id, state);
   PrepareControllerPath(ControllerPath::direct);
   return FinishTick(controls, tiltrotor_controller_.TransitionState(), state,
                     std::move(sensors));
+}
+
+UamTickResult UamVehicleRuntime::AdvanceAttitudeGoal(
+    const simulation::control::simple_flight::AttitudeThrottleGoal& goal,
+    const contracts::ContactObservation& contact_observation) {
+  if (!model_based_controller_ && !front_tilt_controller_)
+    throw std::invalid_argument("Physical manual attitude requires a model controller.");
+  const auto& state = physics_.Advance(config_.step, pending_wrench_, contact_observation, config_.contact);
+  UpdateWeather(state);
+  auto sensors = sensors_.Update(config_.entity_id, state);
+  PrepareControllerPath(ControllerPath::direct);
+  if (front_tilt_controller_) {
+    auto feedback = ActuatorFeedback();
+    const auto controls = front_tilt_controller_->UpdateAttitude(goal, state, feedback, mixer_);
+    return FinishTick(controls, tiltrotor_controller_.TransitionState(), state, std::move(sensors), std::move(feedback));
+  }
+  const auto controls = model_based_controller_->UpdateAttitude(goal, state, actual_tilt_rad_);
+  return FinishTick(controls, tiltrotor_controller_.TransitionState(), state, std::move(sensors));
 }
 
 UamTickResult UamVehicleRuntime::AdvancePositionGoal(
@@ -85,8 +186,29 @@ UamTickResult UamVehicleRuntime::AdvancePositionGoal(
   // are updated before SimpleFlight calculates this tick's actuator command.
   const auto& state = physics_.Advance(
       config_.step, pending_wrench_, contact_observation, config_.contact);
+  UpdateWeather(state);
   auto sensors = sensors_.Update(config_.entity_id, state);
   PrepareControllerPath(ControllerPath::position);
+  if (front_tilt_controller_) {
+    using namespace simulation::control::simple_flight;
+    const auto e = goal.position_ned_m - state.position_ned_m;
+    const auto yaw = GroundTruthStateEstimator(state).RollPitchYawRad().z;
+    VelocityYawAngleGoalNed velocity{.velocity_ned_mps={std::clamp(.25*e.x,-6.,6.),std::clamp(.25*e.y,-6.,6.),std::clamp(.25*e.z,-2.5,2.5)},
+        .yaw_angle_ned_rad=yaw+2*goal.yaw_rate_body_radps};
+    auto feedback = ActuatorFeedback();
+    auto out = front_tilt_controller_->Update(velocity, false, state, feedback, config_.step, mixer_);
+    front_tilt_diagnostics_ = out;
+    return FinishTick(out.controls, out.transition, state, std::move(sensors), std::move(feedback));
+  }
+  if(model_based_controller_){
+    using namespace simulation::control::simple_flight;
+    const auto e=goal.position_ned_m-state.position_ned_m;
+    const auto yaw=GroundTruthStateEstimator(state).RollPitchYawRad().z;
+    VelocityYawAngleGoalNed velocity{.velocity_ned_mps={std::clamp(.25*e.x,-6.,6.),std::clamp(.25*e.y,-6.,6.),std::clamp(.25*e.z,-2.5,2.5)},.yaw_angle_ned_rad=yaw+2*goal.yaw_rate_body_radps};
+    auto out=model_based_controller_->Update(velocity,false,state,actual_tilt_rad_,config_.step);
+    model_based_diagnostics_=out;
+    return FinishTick(out.controls,out.transition,state,std::move(sensors));
+  }
   const auto controller_output =
       multirotor_controller_.Update(goal, state, config_.step);
   return FinishTick(controller_output.controls,
@@ -100,8 +222,45 @@ UamTickResult UamVehicleRuntime::AdvanceVelocityGoal(
     const contracts::ContactObservation& contact_observation) {
   const auto& state = physics_.Advance(
       config_.step, pending_wrench_, contact_observation, config_.contact);
+  UpdateWeather(state);
   auto sensors = sensors_.Update(config_.entity_id, state);
   PrepareControllerPath(ControllerPath::velocity);
+  if (config_.airframe == simulation::control::simple_flight::Airframe::vtol_quad_pusher) {
+    const auto& aero = Environment();
+    const auto wing = simulation::aerodynamics::CalculateLiftDragWrench(
+        config_.fast_physics.lifting_surfaces, state.orientation_body_to_ned,
+        state.linear_velocity_ned_mps, aero);
+    double max_lift_n = 0;
+    for (std::size_t i = 0; i < rotors_.size(); ++i)
+      if (rotor_commands_[i] < 4) max_lift_n += rotors_[i].MaxThrustN();
+    max_lift_n *= aero.air_density_kgpm3 / kSeaLevelAirDensityKgM3;
+    const double heading = simulation::control::simple_flight::GroundTruthStateEstimator(state).RollPitchYawRad().z;
+    const double forward_wind = aero.wind_velocity_ned_mps.x * std::cos(heading) +
+                                aero.wind_velocity_ned_mps.y * std::sin(heading);
+    const double wing_lift_n = -wing.force_ned_n.z;
+    const auto controls = multirotor_controller_.UpdateLiftCruise(goal, state, config_.step,
+        FixedWingAllowed(fixed_wing_requested), config_.simple_flight,
+        forward_wind, max_lift_n > 0 ? wing_lift_n / max_lift_n : 0);
+    auto result = FinishTick(controls, {}, state, std::move(sensors));
+    result.upward_wing_force_n = wing_lift_n;
+    return result;
+  }
+  if (front_tilt_controller_) {
+    using namespace simulation::control::simple_flight;
+    VelocityYawAngleGoalNed velocity{.velocity_ned_mps=goal.velocity_ned_mps,
+        .yaw_angle_ned_rad=GroundTruthStateEstimator(state).RollPitchYawRad().z+2*goal.yaw_rate_body_radps};
+    auto feedback = ActuatorFeedback();
+    auto out = front_tilt_controller_->Update(velocity, FixedWingAllowed(fixed_wing_requested), state, feedback, config_.step, mixer_);
+    front_tilt_diagnostics_ = out;
+    return FinishTick(out.controls, out.transition, state, std::move(sensors), std::move(feedback));
+  }
+  if(model_based_controller_){
+    using namespace simulation::control::simple_flight;
+    VelocityYawAngleGoalNed velocity{.velocity_ned_mps=goal.velocity_ned_mps,.yaw_angle_ned_rad=GroundTruthStateEstimator(state).RollPitchYawRad().z+2*goal.yaw_rate_body_radps};
+    auto out=model_based_controller_->Update(velocity,FixedWingAllowed(fixed_wing_requested),state,actual_tilt_rad_,config_.step);
+    model_based_diagnostics_=out;
+    return FinishTick(out.controls,out.transition,state,std::move(sensors));
+  }
   const auto controller_output = tiltrotor_controller_.Update(
       goal, FixedWingAllowed(fixed_wing_requested), state, config_.step);
   return FinishTick(controller_output.controls, controller_output.transition,
@@ -112,13 +271,43 @@ UamTickResult UamVehicleRuntime::AdvanceVelocityGoal(
     const simulation::control::simple_flight::VelocityYawAngleGoalNed& goal,
     bool fixed_wing_requested,
     const contracts::ContactObservation& contact_observation) {
+  UamTickResult result;
+  AdvanceVelocityGoalInto(result, goal, fixed_wing_requested, contact_observation);
+  return result;
+}
+
+void UamVehicleRuntime::AdvanceVelocityGoalInto(
+    UamTickResult& result,
+    const simulation::control::simple_flight::VelocityYawAngleGoalNed& goal,
+    bool fixed_wing_requested,
+    const contracts::ContactObservation& contact_observation) {
+  if (config_.airframe == simulation::control::simple_flight::Airframe::vtol_quad_pusher) {
+    const double yaw = simulation::control::simple_flight::GroundTruthStateEstimator(State()).RollPitchYawRad().z;
+    const double yaw_error = std::remainder(goal.yaw_angle_ned_rad - yaw, 2 * std::acos(-1.0));
+    result = AdvanceVelocityGoal(simulation::control::simple_flight::VelocityYawRateGoalNed{
+        .velocity_ned_mps = goal.velocity_ned_mps, .yaw_rate_body_radps = yaw_error},
+        fixed_wing_requested, contact_observation);
+    return;
+  }
   const auto& state = physics_.Advance(
       config_.step, pending_wrench_, contact_observation, config_.contact);
+  UpdateWeather(state);
   auto sensors = sensors_.Update(config_.entity_id, state);
   PrepareControllerPath(ControllerPath::velocity);
+  if (front_tilt_controller_) {
+    auto feedback = ActuatorFeedback();
+    auto out = front_tilt_controller_->Update(goal, FixedWingAllowed(fixed_wing_requested), state, feedback, config_.step, mixer_);
+    front_tilt_diagnostics_ = out;
+    return FinishTickInto(result, out.controls, out.transition, state, std::move(sensors), std::move(feedback));
+  }
+  if(model_based_controller_){
+    auto out=model_based_controller_->Update(goal,FixedWingAllowed(fixed_wing_requested),state,actual_tilt_rad_,config_.step);
+    model_based_diagnostics_=out;
+    return FinishTickInto(result, out.controls,out.transition,state,std::move(sensors));
+  }
   const auto controller_output = tiltrotor_controller_.Update(
       goal, FixedWingAllowed(fixed_wing_requested), state, config_.step);
-  return FinishTick(controller_output.controls, controller_output.transition,
+  return FinishTickInto(result, controller_output.controls, controller_output.transition,
                     state, std::move(sensors));
 }
 
@@ -126,69 +315,69 @@ UamTickResult UamVehicleRuntime::FinishTick(
     const simulation::control::simple_flight::ControlAxes& controls,
     const simulation::control::simple_flight::FlightModeTransitionOutput& transition,
     const contracts::VehicleState& state,
-    contracts::SensorFrame sensors) {
-  const auto commands = mixer_.Mix(controls);
+    contracts::SensorFrame sensors,
+    simulation::control::simple_flight::MixerFeedback feedback) {
+  UamTickResult result;
+  FinishTickInto(result, controls, transition, state, std::move(sensors), std::move(feedback));
+  return result;
+}
 
-  std::vector<NamedTiltOutput> tilt_outputs;
-  tilt_outputs.reserve(tilts_.size());
-  for (std::size_t index = 0; index < tilts_.size(); ++index) {
-    const auto& named_tilt = config_.tilts[index];
-    const auto output = tilts_[index].Update(
-        commands[CommandIndex(named_tilt.id)], config_.step);
-    const auto rotor_position = rotor_index_by_id_.find(named_tilt.target_rotor_id);
-    if (rotor_position == rotor_index_by_id_.end()) {
-      throw std::logic_error("Tilt target disappeared after topology validation.");
-    }
-    rotors_[rotor_position->second].SetTilt(output.rotation);
-    tilt_outputs.push_back({.id = named_tilt.id, .value = output});
+void UamVehicleRuntime::FinishTickInto(
+    UamTickResult& result,
+    const simulation::control::simple_flight::ControlAxes& controls,
+    const simulation::control::simple_flight::FlightModeTransitionOutput& transition,
+    const contracts::VehicleState& state,
+    contracts::SensorFrame sensors,
+    simulation::control::simple_flight::MixerFeedback feedback) {
+  if (front_tilt_controller_) {
+    if (!controls.wrench_request) throw std::invalid_argument("Missing tilt controller wrench request.");
+    if (feedback.rotor_rotations.empty()) feedback = ActuatorFeedback();
+    result.allocation = mixer_.AllocateWrench(*controls.wrench_request, feedback, controls.tilt, controls.rotor_cutoff);
+    result.actuator_commands = result.allocation->commands;
+  } else {
+    result.allocation.reset();
+    result.actuator_commands = mixer_.Mix(controls);
+  }
+  const auto& commands = result.actuator_commands;
+  result.tilts.resize(tilts_.size());
+  actual_tilt_rad_ = 0.;
+  for (std::size_t i = 0; i < tilts_.size(); ++i) {
+    auto& tilt = result.tilts[i];
+    tilt.id = config_.tilts[i].id;
+    tilt.value = tilts_[i].Update(commands[tilt_commands_[i]], config_.step);
+    rotors_[tilt_targets_[i]].SetTilt(tilt.value.rotation);
+    actual_tilt_rad_ += std::abs(tilt.value.angle_rad);
+  }
+  if (!tilts_.empty()) actual_tilt_rad_ /= tilts_.size();
+
+  const double density_ratio = Environment().air_density_kgpm3 / kSeaLevelAirDensityKgM3;
+  simulation::actuation::RotorWrenchSum sum;
+  result.rotors.resize(rotors_.size());
+  for (std::size_t i = 0; i < rotors_.size(); ++i) {
+    auto& rotor = result.rotors[i];
+    rotor.id = config_.rotors[i].id;
+    rotors_[i].SetAirDensityRatio(density_ratio);
+    rotor.value = rotors_[i].Update(commands[rotor_commands_[i]], config_.step);
+    sum.Add(rotor.value);
   }
 
-  const double density_ratio =
-      config_.fast_physics.aerodynamic_environment.air_density_kgpm3 /
-      kSeaLevelAirDensityKgM3;
-  std::vector<simulation::actuation::RotorOutput> raw_rotor_outputs;
-  std::vector<NamedRotorOutput> rotor_outputs;
-  raw_rotor_outputs.reserve(rotors_.size());
-  rotor_outputs.reserve(rotors_.size());
-  for (std::size_t index = 0; index < rotors_.size(); ++index) {
-    const auto& named_rotor = config_.rotors[index];
-    rotors_[index].SetAirDensityRatio(density_ratio);
-    auto output = rotors_[index].Update(
-        commands[CommandIndex(named_rotor.id)], config_.step);
-    raw_rotor_outputs.push_back(output);
-    rotor_outputs.push_back({.id = named_rotor.id, .value = std::move(output)});
+  result.control_surfaces.resize(control_surfaces_.size());
+  for (std::size_t i = 0; i < control_surfaces_.size(); ++i) {
+    auto& surface = result.control_surfaces[i];
+    surface.id = config_.lifting_surfaces[i].control_actuator_id;
+    surface.value = control_surfaces_[i].Update(commands[surface_commands_[i]], config_.step);
+    physics_.SetControlSurfaceAngle(i, surface.value.angle_rad);
   }
 
-  std::vector<NamedControlSurfaceOutput> surface_outputs;
-  surface_outputs.reserve(control_surfaces_.size());
-  for (std::size_t index = 0; index < control_surfaces_.size(); ++index) {
-    const auto& named_surface = config_.lifting_surfaces[index];
-    const auto output = control_surfaces_[index].Update(
-        commands[CommandIndex(named_surface.control_actuator_id)], config_.step);
-    physics_.SetControlSurfaceAngle(index, output.angle_rad);
-    surface_outputs.push_back(
-        {.id = named_surface.control_actuator_id, .value = output});
-  }
-
-  pending_wrench_ = simulation::actuation::AggregateRotorWrench(
-      raw_rotor_outputs.data(), raw_rotor_outputs.size(),
-      state.orientation_body_to_ned);
-
-  return {
-      .state = {
-          .entity_id = config_.entity_id,
-          .vehicle = state,
-          .is_grounded = physics_.IsGrounded(),
-      },
-      .sensors = std::move(sensors),
-      .controller_output = controls,
-      .transition = transition,
-      .actuator_commands = commands,
-      .rotors = std::move(rotor_outputs),
-      .tilts = std::move(tilt_outputs),
-      .control_surfaces = std::move(surface_outputs),
-      .next_step_wrench = pending_wrench_,
-  };
+  pending_wrench_ = sum.Resolve(state.orientation_body_to_ned);
+  result.state = {.entity_id = config_.entity_id, .vehicle = state, .is_grounded = physics_.IsGrounded()};
+  result.sensors = std::move(sensors);
+  result.controller_output = controls;
+  result.transition = transition;
+  result.next_step_wrench = pending_wrench_;
+  result.model_based_diagnostics = model_based_diagnostics_;
+  result.front_tilt_diagnostics = front_tilt_diagnostics_;
+  result.upward_wing_force_n = 0.;
 }
 
 // A multirotor airframe has no wing to fly on: a fixed-wing request is an
@@ -199,6 +388,10 @@ bool UamVehicleRuntime::FixedWingAllowed(bool fixed_wing_requested) const noexce
 
 void UamVehicleRuntime::PrepareControllerPath(ControllerPath path) {
   if (controller_path_ == path) return;
+  if (path == ControllerPath::direct && front_tilt_controller_) {
+    front_tilt_controller_->Reset();
+    front_tilt_diagnostics_.reset();
+  }
   if (path == ControllerPath::velocity) {
     tiltrotor_controller_.Reset();
   } else {
@@ -222,12 +415,15 @@ bool UamVehicleRuntime::IsGrounded() const noexcept {
   return physics_.IsGrounded();
 }
 
-std::size_t UamVehicleRuntime::CommandIndex(const std::string& actuator_id) const {
-  const auto position = command_index_by_id_.find(actuator_id);
-  if (position == command_index_by_id_.end()) {
-    throw std::logic_error("Actuator disappeared after topology validation.");
-  }
-  return position->second;
+simulation::control::simple_flight::MixerFeedback UamVehicleRuntime::ActuatorFeedback() const {
+  simulation::control::simple_flight::MixerFeedback feedback;
+  feedback.rotor_rotations.reserve(rotors_.size());
+  feedback.surface_angles_rad.reserve(control_surfaces_.size());
+  feedback.body_to_ned = physics_.State().orientation_body_to_ned;
+  feedback.velocity_ned_mps = physics_.State().linear_velocity_ned_mps;
+  for (const auto& rotor : rotors_) feedback.rotor_rotations.push_back(rotor.TiltRotation());
+  for (const auto& surface : control_surfaces_) feedback.surface_angles_rad.push_back(surface.AngleRad());
+  return feedback;
 }
 
 void UamVehicleRuntime::ValidateAndIndexTopology() {
@@ -249,37 +445,50 @@ void UamVehicleRuntime::ValidateAndIndexTopology() {
   if (config_.simple_flight.fixed_wing_capable != topology.fixed_wing_capable) {
     throw std::invalid_argument("UAM fixed-wing capability does not match the declared airframe.");
   }
+  if (config_.airframe == simulation::control::simple_flight::Airframe::vtol_quad_pusher) {
+    const auto& flight = config_.simple_flight;
+    const double max_speed = flight.fixed_wing.velocity.maximum[simulation::control::simple_flight::kPitchAxis];
+    if (flight.fixed_wing_stall_speed_mps > flight.fixed_wing_forward_speed_mps ||
+        max_speed < flight.fixed_wing_forward_speed_mps || config_.lifting_surfaces.empty())
+      throw std::invalid_argument("Lift-and-cruise requires a wing and an ordered cruise speed envelope.");
+  }
 
   std::unordered_set<std::string> declared_ids;
+  std::unordered_map<std::string, std::size_t> command_by_id, rotor_by_id;
   for (std::size_t index = 0; index < config_.actuator_order.size(); ++index) {
     const auto& id = config_.actuator_order[index];
-    if (id.empty() || !command_index_by_id_.emplace(id, index).second) {
+    if (id.empty() || !command_by_id.emplace(id, index).second) {
       throw std::invalid_argument("UAM actuator order contains an empty or duplicate ID.");
     }
   }
   for (std::size_t index = 0; index < config_.rotors.size(); ++index) {
     const auto& id = config_.rotors[index].id;
-    if (!declared_ids.insert(id).second || command_index_by_id_.count(id) == 0 ||
-        !rotor_index_by_id_.emplace(id, index).second) {
+    if (!declared_ids.insert(id).second || command_by_id.count(id) == 0 ||
+        !rotor_by_id.emplace(id, index).second) {
       throw std::invalid_argument("UAM rotor topology contains an invalid ID.");
     }
-    if (CommandIndex(id) >= config_.mixer.rotor_count) {
+    if (!simulation::control::simple_flight::UsesWrenchAllocation(config_.airframe) &&
+        command_by_id.at(id) >= config_.mixer.rotor_count) {
       throw std::invalid_argument("UAM rotor must occupy the rotor prefix of actuator order.");
     }
+    rotor_commands_.push_back(command_by_id.at(id));
   }
   for (const auto& tilt : config_.tilts) {
     if (!declared_ids.insert(tilt.id).second ||
-        command_index_by_id_.count(tilt.id) == 0 ||
-        rotor_index_by_id_.count(tilt.target_rotor_id) == 0) {
+        command_by_id.count(tilt.id) == 0 ||
+        rotor_by_id.count(tilt.target_rotor_id) == 0) {
       throw std::invalid_argument("UAM tilt topology contains an invalid reference.");
     }
+    tilt_commands_.push_back(command_by_id.at(tilt.id));
+    tilt_targets_.push_back(rotor_by_id.at(tilt.target_rotor_id));
   }
   for (const auto& surface : config_.lifting_surfaces) {
     if (surface.control_actuator_id.empty() ||
         !declared_ids.insert(surface.control_actuator_id).second ||
-        command_index_by_id_.count(surface.control_actuator_id) == 0) {
+        command_by_id.count(surface.control_actuator_id) == 0) {
       throw std::invalid_argument("UAM control-surface topology contains an invalid ID.");
     }
+    surface_commands_.push_back(command_by_id.at(surface.control_actuator_id));
   }
   if (declared_ids.size() != config_.actuator_order.size()) {
     throw std::invalid_argument("UAM actuator order contains unsupported actuator IDs.");

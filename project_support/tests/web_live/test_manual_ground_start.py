@@ -1,5 +1,7 @@
 import json
 import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from user_application.uam_mission.manual_flight import ManualFlight

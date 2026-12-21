@@ -21,3 +21,24 @@ test('explicit reset persists while corrupt and unavailable storage remain usabl
  const blocked=panel({getItem(){throw Error();},setItem(){throw Error();}});
  assert.doesNotThrow(()=>{blocked.state={...blocked.state,seed:{mode:'fixed',value:5}};});
 });
+
+test('an old passenger forecast cannot override capacity, the fleet or the operating window',()=>{
+  const storage=memory(),old=panel(storage);
+  old.state={...old.state,scope:['a','b'],demand:{mode:'direct',riders:16789,objective:'passengers'},
+    fleet:{...old.state.fleet,count:4},operating:{start:'23:00',end:'02:00',demand_release:'hour_start'},
+    weights:{a:{departure:0}},range:{min:'1',max:'25'},broken:['a|b']};
+  const open=()=>new DemandPanel({api:{capacity:async()=>{}},document:fakeDocument,storage});
+  const fresh=open();
+  assert.equal(fresh.state.demand.mode,'capacity');
+  assert.equal(fresh.state.demand.capacity_pct,80);
+  assert.equal(fresh.state.demand.objective,'max_flights');
+  assert.equal(fresh.state.demand.baseline,undefined);
+  assert.equal(fresh.state.demand.riders,undefined);
+  assert.equal(fresh.state.fleet.count,4);
+  assert.deepEqual(fresh.state.scope,['a','b']);
+  assert.deepEqual(fresh.state.operating,{start:'23:00',end:'02:00'});
+  assert.deepEqual(fresh.state.broken,['a|b']);assert.deepEqual(fresh.state.weights,{});
+  assert.deepEqual(fresh.state.range,{min:'1',max:'25'});
+  fresh.state={...fresh.state,demand:{...fresh.state.demand,capacity_pct:41}};
+  assert.equal(open().state.demand.capacity_pct,41);
+});

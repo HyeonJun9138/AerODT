@@ -6,7 +6,14 @@ ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'project_support/tools/visual_assets'))
 from split_rotor_nodes import read_glb
 LIB=ROOT/'digital_twin/model_library/visual_assets/aircraft/civilian'
-CAPACITIES={'joby_s4':2,'projectairsim_airtaxi':4,'kp2a':6,'amvlab_evtol':8,'x_57':4}
+# kp2a: four since 2026-11-23 (two facing rows and a baggage bay; the kit's third row is retired).
+# joby_s4, projectairsim_airtaxi, amvlab_evtol: as many full-size people as each holds since 2026-12-14
+# (refit_uam_cabins.py): the Joby's published pilot and four, the AirTaxi's forward club row, three rows of two.
+CAPACITIES={'joby_s4':4,'projectairsim_airtaxi':2,'kp2a':4,'amvlab_evtol':6,'x_57':4}
+# The aircraft the September rig chain still builds (flight_model.glb: build_flight_rigs.py, build_uam_cabins.py,
+# clear_uam_glazing.py). The KP-2A left it on 2026-11-30 and has no flight_model.glb; its cabin shell and glazing
+# are checked by test_kp2a_cabin_liner.py and test_kp2a_refined_visual.py.
+RIG_CHAIN=[asset_id for asset_id in CAPACITIES if asset_id!='kp2a']
 @pytest.mark.parametrize('asset_id,capacity',CAPACITIES.items())
 def test_cabin_seats_and_authored_scene_profile(asset_id,capacity):
  meta=json.loads((LIB/asset_id/'asset.json').read_text(encoding='utf-8'))
@@ -26,15 +33,93 @@ def test_cabin_seats_and_authored_scene_profile(asset_id,capacity):
 def test_glazing_is_separate_from_opaque_airframe(asset_id):
  meta=json.loads((LIB/asset_id/'asset.json').read_text(encoding='utf-8'))
  d,b=read_glb(LIB/asset_id/meta.get('flight_visual',meta['model'])['path'])
- names={'joby_s4':'03_-_Default','projectairsim_airtaxi':'AirTaxi_Glass','kp2a':'MI_Glass_Windshield_Tinted','amvlab_evtol':'AeroDT_Cabin_Glazing','x_57':'Dark blue cabin glass'}
+ names={'joby_s4':'Joby | Tinted glazing','projectairsim_airtaxi':'AirTaxi_Glass','kp2a':'MI_Glass_Windshield_Tinted','amvlab_evtol':'AeroDT_Cabin_Glazing','x_57':'Dark blue cabin glass'}
+ # the AMVLab designed again on its cabin rig (build_amvlab_airframe.py, 2026-12-16) draws its own glazing
+ redesigned=asset_id=='amvlab_evtol' and 'airframe' in meta['flight_visual']
+ if redesigned:names['amvlab_evtol']='AMV | Tinted glazing'
  glass=next((m for m in d['materials'] if m.get('name')==names[asset_id]),{})
- assert glass.get('alphaMode')=='BLEND'
- assert glass['pbrMetallicRoughness']['baseColorFactor']==pytest.approx([.82,.87,.90,.12])
+ assert glass.get('alphaMode', 'OPAQUE') == 'BLEND'
+ # the AMVLab's exterior refinement (refine_amvlab_exterior.py, 2026-11-24) gives it the KP-2A's tinted windshield
+ if asset_id=='kp2a' or (asset_id=='amvlab_evtol' and 'exterior_refine' in meta['flight_visual'] and not redesigned):
+  assert glass['pbrMetallicRoughness']['baseColorFactor']==pytest.approx([.051,.111,.168,.36])
+  assert glass['pbrMetallicRoughness']['roughnessFactor']==pytest.approx(.17)
+  assert glass['extensions']['KHR_materials_clearcoat']['clearcoatFactor']>0
+ elif asset_id=='joby_s4' or redesigned:
+  # the redrawn airframes (build_joby_airframe.py, 2026-11-25; build_amvlab_airframe.py, 2026-12-16) let the cabin
+  # show through a dark tint
+  red, green, blue, opacity = glass['pbrMetallicRoughness']['baseColorFactor']
+  assert 0 < red < green < blue < .20 and .6 <= opacity <= .9
+  assert not glass['doubleSided'] and glass['extensions']['KHR_materials_clearcoat']['clearcoatFactor'] > 0
+  inner = next(m for m in d['materials'] if m.get('name') == ('AMV | Cabin-facing glazing' if redesigned else 'Joby | Cabin-facing glazing'))
+  assert inner['alphaMode'] == 'BLEND' and not inner['doubleSided']
+  assert inner['pbrMetallicRoughness']['baseColorFactor'][3] <= .20
+ else:
+  assert glass['pbrMetallicRoughness']['baseColorFactor']==pytest.approx([.82,.87,.90,.12])
+  assert glass['pbrMetallicRoughness']['roughnessFactor']==pytest.approx(.12)
  assert glass['pbrMetallicRoughness']['metallicFactor']==0
- assert glass['pbrMetallicRoughness']['roughnessFactor']==pytest.approx(.12)
  if asset_id=='amvlab_evtol':
-  body=next(m for m in d['materials'] if m.get('name')=='evtol_mat')
+  body=next(m for m in d['materials'] if m.get('name')==('AMV | Pearl white paint' if redesigned else 'evtol_mat'))
   assert body.get('alphaMode','OPAQUE')=='OPAQUE'
+
+
+def test_joby_exterior_finish_retains_flight_rig_and_cabin_geometry():
+    import hashlib
+    import numpy as np
+    from fit_cabin_floor import drawn
+    from split_rotor_nodes import islands_of, read_accessor
+
+    folder = LIB / 'joby_s4'
+    meta = json.loads((folder / 'asset.json').read_text(encoding='utf-8'))
+    flight = meta['flight_visual']
+    source, original_binary = read_glb(folder / 'detailed_cabin_model.glb')
+    document, binary = read_glb(folder / flight['path'])
+    assert flight['path'] != 'detailed_cabin_model.glb'
+    assert flight['sha256'] == hashlib.sha256((folder / flight['path']).read_bytes()).hexdigest()
+    assert meta['thumbnail']['source_model_sha256'] == flight['sha256']
+    old_nodes, model_nodes = source['nodes'], document['nodes']
+    assert model_nodes[1:len(old_nodes)] == old_nodes[1:]
+    nose_gear = model_nodes[len(old_nodes):]
+    assert [node['name'] for node in nose_gear] == ['Joby_nose_gear_mount', 'Joby_nose_gear_fork']
+    assert model_nodes[0] == {**old_nodes[0], 'children': old_nodes[0]['children'] + [len(old_nodes), len(old_nodes) + 1]}
+    assert binary.startswith(original_binary)
+    for previous, current in zip(source['meshes'], document['meshes']):
+        for old, new in zip(previous['primitives'], current['primitives']):
+            assert new['attributes']['POSITION'] == old['attributes']['POSITION']
+            assert new.get('indices') == old.get('indices')
+
+    for rotor in flight['rotors']['nodes']:
+        node = next(node for node in document['nodes'] if node.get('name') == rotor['name'])
+        primitive, = document['meshes'][node['mesh']]['primitives']
+        attrs = primitive['attributes']
+        vertices = read_accessor(document, binary, attrs['POSITION'])
+        indices = [value for value, in read_accessor(document, binary, primitive['indices'])]
+        assert len(islands_of(vertices, indices)) == 5
+        assert len(read_accessor(document, binary, attrs['TEXCOORD_0'])) == len(vertices)
+        finish = document['materials'][primitive['material']]['pbrMetallicRoughness']
+        assert 'baseColorTexture' in finish
+
+    worlds = dict(drawn(document))
+    for name, paint_marks in [('AeroDTExport_joby_s4', 2), ('Ground_door_left', 1), ('Ground_door_right', 1)]:
+        index = next(i for i, node in enumerate(model_nodes) if node.get('name') == name)
+        node = model_nodes[index]
+        previous = source['meshes'][node['mesh']]['primitives']
+        current = document['meshes'][node['mesh']]['primitives']
+        added = current[len(previous):]
+        markings = [p for p in added if document['materials'][p['material']]['alphaMode'] == 'MASK']
+        assert len(markings) == paint_marks
+        outer = [p for p in previous if source['materials'][p['material']]['name'] == '03_-_Default']
+        inner = [p for p in added if document['materials'][p['material']]['name'] == 'Joby | Cabin-facing glazing']
+        assert len(inner) == len(outer) > 0
+        for outside, inside in zip(outer, inner):
+            a = np.array(read_accessor(source, original_binary, outside['attributes']['POSITION']))
+            b = np.array(read_accessor(document, binary, inside['attributes']['POSITION']))
+            inset = (b - a) @ worlds[index][:3, :3].T
+            assert np.linalg.norm(inset, axis=1) == pytest.approx(.002, abs=1e-6)
+            front_indices = read_accessor(source, original_binary, outside['indices'])
+            back_indices = read_accessor(document, binary, inside['indices'])
+            assert back_indices == [front_indices[i + offset] for i in range(0, len(front_indices), 3)
+                                    for offset in (0, 2, 1)]
+
 
 def digest(value):
  import hashlib
@@ -80,7 +165,7 @@ def test_metadata_eye_positions_are_aircraft_specific():
  eyes=[tuple(json.loads((LIB/id/'asset.json').read_text(encoding='utf-8'))['cockpit']['eye']) for id in CAPACITIES]
  assert len(set(eyes))==5
 
-@pytest.mark.parametrize('asset_id',CAPACITIES)
+@pytest.mark.parametrize('asset_id',RIG_CHAIN)
 def test_cockpit_shell_has_visible_interior_faces(asset_id):
  d,b=read_glb(LIB/asset_id/'flight_model.glb')
  assert all(m.get('doubleSided') is True for m in d['materials'] if m.get('alphaMode','OPAQUE')=='OPAQUE')
@@ -100,7 +185,7 @@ def test_x57_three_screens_fit_forward_horizontal_70_degrees():
   assert math.degrees(math.atan2(far_side,screen['center'][0]-eye[0]))<33
 
 
-@pytest.mark.parametrize('asset_id',CAPACITIES)
+@pytest.mark.parametrize('asset_id',RIG_CHAIN)
 def test_clear_glazing_update_is_material_only_and_idempotent(asset_id,tmp_path):
  import copy,hashlib,shutil
  from clear_uam_glazing import update_asset,GLASS_NAMES

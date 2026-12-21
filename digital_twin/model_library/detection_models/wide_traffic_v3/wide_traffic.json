@@ -1,0 +1,403 @@
+{
+  "version": 3,
+  "side": 448,
+  "stride": 4,
+  "labels": [
+    1,
+    2,
+    3,
+    11,
+    12,
+    13,
+    4,
+    9,
+    10,
+    15
+  ],
+  "thresholds": [
+    0.37,
+    0.32,
+    0.37,
+    0.32,
+    0.295,
+    0.37,
+    0.295,
+    0.245,
+    0.27,
+    0.345
+  ],
+  "sha256": "e38097ccf4e2653b9f5493ee4d00bf4f4f67664ac4b316ceab81d40da1eca1be",
+  "train_images": 5390,
+  "validation_images": 659,
+  "test_images": 659,
+  "steps": 1150,
+  "vehicle_view_train_images": 3086,
+  "split": "Contiguous disjoint route segments with gaps",
+  "box_iou": 0.3,
+  "validation": {
+    "1": {
+      "threshold": 0.37,
+      "truth": 8688,
+      "tp": 4207,
+      "fp": 917,
+      "precision": 0.821,
+      "recall": 0.4842
+    },
+    "2": {
+      "threshold": 0.32,
+      "truth": 1875,
+      "tp": 1378,
+      "fp": 187,
+      "precision": 0.8805,
+      "recall": 0.7349
+    },
+    "3": {
+      "threshold": 0.37,
+      "truth": 1061,
+      "tp": 193,
+      "fp": 229,
+      "precision": 0.4573,
+      "recall": 0.1819
+    },
+    "11": {
+      "threshold": 0.32,
+      "truth": 1048,
+      "tp": 818,
+      "fp": 131,
+      "precision": 0.862,
+      "recall": 0.7805
+    },
+    "12": {
+      "threshold": 0.295,
+      "truth": 1096,
+      "tp": 841,
+      "fp": 173,
+      "precision": 0.8294,
+      "recall": 0.7673
+    },
+    "13": {
+      "threshold": 0.37,
+      "truth": 1171,
+      "tp": 790,
+      "fp": 106,
+      "precision": 0.8817,
+      "recall": 0.6746
+    },
+    "4": {
+      "threshold": 0.295,
+      "truth": 2755,
+      "tp": 1239,
+      "fp": 317,
+      "precision": 0.7963,
+      "recall": 0.4497
+    },
+    "9": {
+      "threshold": 0.245,
+      "truth": 266,
+      "tp": 87,
+      "fp": 285,
+      "precision": 0.2339,
+      "recall": 0.3271
+    },
+    "10": {
+      "threshold": 0.27,
+      "truth": 281,
+      "tp": 37,
+      "fp": 110,
+      "precision": 0.2517,
+      "recall": 0.1317
+    },
+    "15": {
+      "threshold": 0.345,
+      "truth": 294,
+      "tp": 32,
+      "fp": 38,
+      "precision": 0.4571,
+      "recall": 0.1088
+    }
+  },
+  "test": {
+    "1": {
+      "threshold": 0.37,
+      "truth": 7721,
+      "tp": 4011,
+      "fp": 971,
+      "precision": 0.8051,
+      "recall": 0.5195
+    },
+    "2": {
+      "threshold": 0.32,
+      "truth": 1693,
+      "tp": 1263,
+      "fp": 251,
+      "precision": 0.8342,
+      "recall": 0.746
+    },
+    "3": {
+      "threshold": 0.37,
+      "truth": 1646,
+      "tp": 285,
+      "fp": 207,
+      "precision": 0.5793,
+      "recall": 0.1731
+    },
+    "11": {
+      "threshold": 0.32,
+      "truth": 927,
+      "tp": 725,
+      "fp": 145,
+      "precision": 0.8333,
+      "recall": 0.7821
+    },
+    "12": {
+      "threshold": 0.295,
+      "truth": 1035,
+      "tp": 756,
+      "fp": 203,
+      "precision": 0.7883,
+      "recall": 0.7304
+    },
+    "13": {
+      "threshold": 0.37,
+      "truth": 1035,
+      "tp": 639,
+      "fp": 75,
+      "precision": 0.895,
+      "recall": 0.6174
+    },
+    "4": {
+      "threshold": 0.295,
+      "truth": 2551,
+      "tp": 936,
+      "fp": 305,
+      "precision": 0.7542,
+      "recall": 0.3669
+    },
+    "9": {
+      "threshold": 0.245,
+      "truth": 255,
+      "tp": 71,
+      "fp": 302,
+      "precision": 0.1903,
+      "recall": 0.2784
+    },
+    "10": {
+      "threshold": 0.27,
+      "truth": 260,
+      "tp": 35,
+      "fp": 109,
+      "precision": 0.2431,
+      "recall": 0.1346
+    },
+    "15": {
+      "threshold": 0.345,
+      "truth": 309,
+      "tp": 18,
+      "fp": 72,
+      "precision": 0.2,
+      "recall": 0.0583
+    }
+  },
+  "heading_test": {
+    "2": {
+      "matched": 1263,
+      "confident": 512,
+      "reversed_fraction": 0.252,
+      "nose_median_deg": 30.16,
+      "axis_median_deg": 22.36
+    },
+    "11": {
+      "matched": 725,
+      "confident": 399,
+      "reversed_fraction": 0.0627,
+      "nose_median_deg": 23.43,
+      "axis_median_deg": 22.81
+    },
+    "12": {
+      "matched": 756,
+      "confident": 410,
+      "reversed_fraction": 0.1,
+      "nose_median_deg": 24.53,
+      "axis_median_deg": 21.87
+    }
+  },
+  "tracking_thresholds": [
+    0.27,
+    0.227,
+    0.322,
+    0.23,
+    0.212,
+    0.27,
+    0.23,
+    0.191,
+    0.211,
+    0.276
+  ],
+  "training_recipe": {
+    "parent": "wide_traffic_v2",
+    "street_warmup_steps": 1450,
+    "final_steps": 1150,
+    "vehicle_view_images": 860,
+    "multialtitude_images": 1640,
+    "rider_view_images": 1210,
+    "mined_rgb_images": 118,
+    "mined_cases": 1117,
+    "flight_demo_altitude_m": 7,
+    "lenses_calibration": "Six rectilinear lenses. Heights 3.9\u201325 m in randomized captures, with native 7 m and 10 m replay in the visibility audit."
+  },
+  "rider_appearance": {
+    "sha256": "3c95e93a125f447a13fa7ffbcbe67fe4bfb6ee91a00d8b7ea67db660abe4076c",
+    "labels": [
+      1,
+      9,
+      10,
+      15
+    ],
+    "side": 48,
+    "train_patches": 27038,
+    "source_images": [
+      "street-views",
+      "rider-views",
+      "raw-audit"
+    ],
+    "steps": 680,
+    "validation": {
+      "1": {
+        "truth": 2312,
+        "top_choice_recall": 0.8538,
+        "0.62": {
+          "tp": 1613,
+          "fp": 33
+        },
+        "0.72": {
+          "tp": 1398,
+          "fp": 19
+        },
+        "0.8": {
+          "tp": 1205,
+          "fp": 9
+        }
+      },
+      "9": {
+        "truth": 201,
+        "top_choice_recall": 0.7214,
+        "0.62": {
+          "tp": 119,
+          "fp": 12
+        },
+        "0.72": {
+          "tp": 104,
+          "fp": 5
+        },
+        "0.8": {
+          "tp": 90,
+          "fp": 4
+        }
+      },
+      "10": {
+        "truth": 192,
+        "top_choice_recall": 0.7344,
+        "0.62": {
+          "tp": 103,
+          "fp": 63
+        },
+        "0.72": {
+          "tp": 82,
+          "fp": 32
+        },
+        "0.8": {
+          "tp": 64,
+          "fp": 16
+        }
+      },
+      "15": {
+        "truth": 181,
+        "top_choice_recall": 0.9558,
+        "0.62": {
+          "tp": 166,
+          "fp": 22
+        },
+        "0.72": {
+          "tp": 161,
+          "fp": 10
+        },
+        "0.8": {
+          "tp": 158,
+          "fp": 4
+        }
+      }
+    },
+    "test": {
+      "1": {
+        "truth": 2313,
+        "top_choice_recall": 0.8327,
+        "0.62": {
+          "tp": 1538,
+          "fp": 30
+        },
+        "0.72": {
+          "tp": 1329,
+          "fp": 16
+        },
+        "0.8": {
+          "tp": 1125,
+          "fp": 12
+        }
+      },
+      "9": {
+        "truth": 187,
+        "top_choice_recall": 0.6631,
+        "0.62": {
+          "tp": 92,
+          "fp": 43
+        },
+        "0.72": {
+          "tp": 79,
+          "fp": 24
+        },
+        "0.8": {
+          "tp": 72,
+          "fp": 11
+        }
+      },
+      "10": {
+        "truth": 187,
+        "top_choice_recall": 0.7326,
+        "0.62": {
+          "tp": 103,
+          "fp": 72
+        },
+        "0.72": {
+          "tp": 80,
+          "fp": 35
+        },
+        "0.8": {
+          "tp": 61,
+          "fp": 13
+        }
+      },
+      "15": {
+        "truth": 189,
+        "top_choice_recall": 0.9365,
+        "0.62": {
+          "tp": 162,
+          "fp": 22
+        },
+        "0.72": {
+          "tp": 159,
+          "fp": 10
+        },
+        "0.8": {
+          "tp": 153,
+          "fp": 5
+        }
+      }
+    },
+    "thresholds": [
+      0.81,
+      0.79,
+      0.85,
+      0.79
+    ]
+  }
+}

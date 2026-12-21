@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {WindowWorkspace} from '../../../../user_application/web/window_workspace.js';
 test('unchanged visibility does not mutate observed attributes and schedule itself forever',()=>{
- let writes=0;const content={},tab={setAttribute(){},get hidden(){return false;},set hidden(v){writes++;}};
+ let writes=0;const content={},tab={setAttribute(){},get hidden(){return true;},set hidden(v){writes++;}};
  const e={id:'selection',node:{isConnected:true,parentElement:content},content,tab,shell:{hidden:false},open:true,minimized:false};
  const w=Object.create(WindowWorkspace.prototype);Object.assign(w,{entries:new Map([['selection',e]]),document:{querySelectorAll:()=>[]},visible:()=>true});w.scan();assert.equal(writes,0);
 });
@@ -63,4 +63,51 @@ test('placement choices show screen diagrams and retain labelled snap actions',(
 
 test('reveal restores a minimized window without changing its placement',()=>{
  const {w}=workspaceFixture(),{node,entry}=w.create({kind:'panel'});const rect={...entry.rect};w.minimize(entry);assert.equal(entry.shell.hidden,true);w.reveal(node);assert.equal(entry.minimized,false);assert.equal(entry.shell.hidden,false);assert.deepEqual(entry.rect,rect);
+});
+
+test('the old work-window shelf appears only for a minimized window',()=>{
+ const {w}=workspaceFixture(),{entry}=w.create({kind:'panel',label:'시험'});
+ w.shelf={hidden:false};w.updateShelf();assert.equal(w.shelf.hidden,true);
+ w.minimize(entry);assert.equal(w.shelf.hidden,false);assert.equal(entry.tab.hidden,false);
+ w.reveal(entry.node);assert.equal(w.shelf.hidden,true);assert.equal(entry.tab.hidden,true);
+});
+
+test('a window starts right of the workspace sidebar that stands in for the rail',()=>{
+ const {w,document}=workspaceFixture();
+ const rail={getBoundingClientRect:()=>({width:0})},sidebar={hidden:false,getBoundingClientRect:()=>({width:248})};
+ document.getElementById=id=>({rail,'app-sidebar':sidebar})[id]??null;
+ assert.equal(w.area().x,260,'beside the sidebar, not under it');
+ sidebar.hidden=true;
+ assert.equal(w.area().x,12,'a hidden sidebar takes no room');
+ document.getElementById=id=>id==='rail'?{getBoundingClientRect:()=>({width:76})}:null;
+ assert.equal(w.area().x,88,'without a sidebar the rail decides, as before');
+});
+
+test('a window can be as tall as what it shows, within its minimum and the height it was given',()=>{
+ const {w}=workspaceFixture(),{node,entry}=w.create({kind:'panel',label:'시험',width:380,height:560});
+ // The frame (title bar and borders) is what the shell has beyond its content area.
+ entry.shell.getBoundingClientRect=()=>({height:entry.rect.height});entry.content.getBoundingClientRect=()=>({height:entry.rect.height-42});
+ assert.equal(entry.rect.height,560);
+ w.fitHeight(node,262);
+ assert.equal(entry.rect.height,304,'a short page leaves no empty frame under it');
+ assert.equal(entry.shell.style.height,'304px');
+ w.fitHeight(node,900);
+ assert.equal(entry.rect.height,560,'never taller than it was given: a long page scrolls inside');
+ w.fitHeight(node,40);
+ // A page of one line (준비 중) gets a window of one line, not an empty box (window_layout.js WINDOW_MIN_HEIGHT).
+ assert.equal(entry.rect.height,96,'never shorter than a window may be');
+ w.fitHeight(node,262);w.minimize(entry);w.fitHeight(node,900);
+ assert.equal(entry.rect.height,304,'a minimized window is not measured');
+ w.reveal(node);
+ // Sized by hand (the corner grip), the window keeps the viewer's height whatever its page does next.
+ const grip=entry.shell.querySelectorAll('div').find(n=>n.className.includes('ww-se'));
+ grip.onkeydown({key:'ArrowDown',shiftKey:true,preventDefault(){}});
+ const sized=entry.rect.height;assert.equal(sized,336);
+ w.fitHeight(node,100);
+ assert.equal(entry.rect.height,sized,'the viewer\'s size wins over the page\'s');
+ const other=w.create({kind:'panel',label:'시험',width:380,height:560});
+ other.entry.shell.getBoundingClientRect=()=>({height:other.entry.rect.height});other.entry.content.getBoundingClientRect=()=>({height:other.entry.rect.height-42});
+ other.entry.snap='left';const snapped=other.entry.rect.height;w.fitHeight(other.node,100);
+ assert.equal(other.entry.rect.height,snapped,'a snapped window keeps the snap');
+ w.fitHeight(w.el('div'),100);w.fitHeight(node,Number.NaN);
 });

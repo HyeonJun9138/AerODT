@@ -1,4 +1,6 @@
 #include "surface_telemetry.hpp"
+#include "actuator_telemetry.hpp"
+#include "selected_vehicle_config.hpp"
 #include "aerodt/digital_twin/simulation/control/simple_flight/manual_vertical_controller.hpp"
 #include <algorithm>
 #include <cmath>
@@ -25,11 +27,15 @@ struct Manual {
  std::vector<Deck> decks;double terrain_down{};
  std::unique_ptr<runtime::UamVehicleRuntime> vehicle;
  SurfaceTelemetry surfaces;
+ ActuatorTelemetry actuators;
+ bool wing_assist{};
+ double wing_heading{},wing_speed{};
  simulation::control::simple_flight::ManualVerticalController vertical_controller;
  // Manual cruise convenience: capture altitude only with a centred pitch
  // stick. The controller commands elevator/attitude, never edits motion.
  double hold_down{}, cruise_trim{};bool altitude_hold{};
  bool guided{};double guidance_heading{},guidance_down{},guidance_speed{},speed_integral{};
+ double operating_speed{}, commanded_speed{};
  double cruise_pitch(double raw_pitch,double down,double down_speed,double speed,bool wing){
   const bool eligible=wing&&actual_tilt>85&&speed>25;
   // Cubic outer-stick authority: retain centre sensitivity, reach 20 degrees
@@ -49,10 +55,16 @@ struct Manual {
   return std::clamp(cruise_trim+error*.018,-.12,.12);
  }
  double origin{},tilt{},actual_tilt{},rotor{},collective{},stick_roll{},stick_pitch{},stick_yaw{},hover_collective{};bool failed{};
- Manual(double yaw){auto c=runtime::LoadAeroDTAirTaxiRuntimeConfig();c.step=std::chrono::milliseconds(4);c.initial_position_ned_m.z=-c.body_ground_clearance_m;c.initial_orientation_body_to_ned={.w=std::cos(yaw*pi/360),.x=0,.y=0,.z=std::sin(yaw*pi/360)};
+ Manual(double yaw, std::optional<simulation::aerodynamics::FlightWeather> weather = {}) {
+  auto c=runtime::LoadAeroDTAirTaxiRuntimeConfig();
+  c.flight_weather = weather;
+  ApplySelectedVehicleConfig(c);
+  operating_speed=c.simple_flight.manual_control.cruise_reference_speed_mps;
+  c.step=std::chrono::milliseconds(4);c.initial_position_ned_m.z=-c.body_ground_clearance_m;c.initial_orientation_body_to_ned={.w=std::cos(yaw*pi/360),.x=0,.y=0,.z=std::sin(yaw*pi/360)};
   // Read the compiled model, not a second copy of aircraft thrust or mass.
   double vertical_thrust=0;
   for(const auto&r:c.rotors)vertical_thrust+=simulation::actuation::RotorActuator(r.parameters).MaxThrustN()*std::max(0.,-r.parameters.normal_rotor.z);
+  if (weather) vertical_thrust *= weather->AtHeight(0).air_density_kgpm3 / 1.225;
   if(vertical_thrust>0)hover_collective=c.fast_physics.mass_kg*c.fast_physics.gravity_ned_mps2.Norm()/vertical_thrust;
   vehicle=std::make_unique<runtime::UamVehicleRuntime>(std::move(c));origin=vehicle->State().position_ned_m.z;}
  void advance(const double* input,int steps){
@@ -77,7 +89,15 @@ struct Manual {
     thrust=std::clamp(std::pow(guidance_speed/80.,2)+error*.018+speed_integral,0.,1.);
    }
    const auto& cfg=vehicle->Config();
+   const auto& manual=cfg.simple_flight.manual_control;
    const auto& vertical=cfg.simple_flight.manual_vertical;
+   if(manual.physical_attitude&&!guided){
+    // Keep the lever's fine vertical-speed band. Coarse power scales around
+    // this aircraft's hover collective, not the former 10 kg thrust budget.
+    thrust=input[0]<=.1 ? hover_collective*input[0]/.1 :
+      hover_collective+(1-hover_collective)*(input[0]-.1)/.9;
+    if((vehicle->IsGrounded()||s.time.elapsed.count()==0)&&input[0]<=.102)thrust=input[0];
+   }
    auto smooth=[](double t){t=std::clamp(t,0.,1.);return t*t*(3-2*t);};
    // Lever policy: 10% neutral (+/-0.2% noise band); 7..13% fine speed.
    // Outside that band fade back to direct collective, preserving cutoff and
@@ -96,7 +116,7 @@ struct Manual {
         hover_collective,cfg.fast_physics.gravity_ned_mps2.Norm(),dt,vertical);
     thrust=thrust*(1-authority)+assisted*authority;
    }else vertical_controller.Reset();
-   collective+=std::clamp(thrust-collective,-dt*.15,dt*.15);
+   collective+=std::clamp(thrust-collective,-dt*manual.collective_slew_per_s,dt*manual.collective_slew_per_s);
    const double alpha=1-std::exp(-dt/.45);
    stick_roll+=(input[1]-stick_roll)*alpha;stick_pitch+=(input[2]-stick_pitch)*alpha;stick_yaw+=(input[4]-stick_yaw)*alpha;
    controls.throttle=collective;controls.roll=std::clamp((stick_roll*.12-roll)*.7-w.x*.2,-.25,.25);
@@ -119,10 +139,49 @@ struct Manual {
    const bool taxi=authority==0&&std::abs(feet-plane)<.15&&v.z>=-.2&&collective<=.10;
    if(taxi){tilt=0;stick_roll=0;stick_pitch=0;}
    // Ground movement is an explicit slow training assist, never a free-flight teleport.
-   auto tick=taxi?vehicle->AdvanceGroundAssist(-input[2]*3.0,input[1]*3.0,input[4]*.21,origin+plane,collective):vehicle->Advance(controls,ground.Observe(s));rotor=0;
+   auto tick=[&]()->runtime::UamTickResult {
+    if(taxi)return vehicle->AdvanceGroundAssist(-input[2]*3.0,input[1]*3.0,input[4]*.21,origin+plane,collective);
+    if(!manual.physical_attitude)return vehicle->Advance(controls,ground.Observe(s));
+    const double yaw=std::atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));
+    if(requested&&!wing_assist){wing_assist=true;hold_down=s.position_ned_m.z;wing_heading=yaw;wing_speed=std::hypot(v.x,v.y);}
+    if(input[0]==0&&!guided)wing_assist=false; // Zero remains explicit motor cutoff.
+    if(wing_assist){
+     // Reuse H2's force-balanced transition/cruise controller. The pilot
+     // commands speed, climb and turn; only the runtime moves the aircraft.
+     const double speed_target=requested?(guided?guidance_speed:operating_speed*std::sqrt(input[0])):0.;
+     commanded_speed=speed_target;
+     wing_speed+=std::clamp(speed_target-wing_speed,-1.5*dt,1.5*dt);
+     if(guided){wing_heading=guidance_heading;hold_down=guidance_down;}
+     else wing_heading=std::remainder(wing_heading+dt*(stick_yaw*.21+
+       std::tan(stick_roll*.12)*cfg.fast_physics.gravity_ned_mps2.Norm()/std::max(15.,std::hypot(v.x,v.y))),2*pi);
+     double down_speed=std::clamp((hold_down-s.position_ned_m.z)*.35,-2.,2.);
+     if(!guided&&std::abs(stick_pitch)>.035){down_speed=-stick_pitch*4;hold_down=s.position_ned_m.z;}
+     simulation::control::simple_flight::VelocityYawAngleGoalNed goal{
+      .velocity_ned_mps={wing_speed*std::cos(wing_heading),wing_speed*std::sin(wing_heading),down_speed},
+      .yaw_angle_ned_rad=wing_heading};
+     auto result=vehicle->AdvanceVelocityGoal(goal,requested,ground.Observe(s));
+     collective=result.controller_output.throttle;tilt=result.controller_output.tilt;
+     if(!requested&&actual_tilt<1&&std::hypot(v.x,v.y)<.05&&wing_speed<.1){wing_assist=false;altitude_hold=false;}
+     return result;
+    }
+    // Neutral attitude assistance brakes residual drift through real bank/pitch.
+    // Keep direct stick authority; this is not a position lock or state edit.
+    const auto body_velocity=q.Conjugate().Rotate(v);
+    const double gravity=cfg.fast_physics.gravity_ned_mps2.Norm();
+    auto brake=[&](double speed){return std::clamp(std::atan2(manual.neutral_brake_gain_per_s*speed,gravity),
+        -manual.maximum_brake_angle_rad,manual.maximum_brake_angle_rad);};
+    const double roll_brake=std::abs(input[1])<.025&&std::abs(stick_roll)<.035?brake(body_velocity.y):0.;
+    const double pitch_brake=std::abs(input[2])<.025&&std::abs(stick_pitch)<.035?brake(body_velocity.x):0.;
+    simulation::control::simple_flight::AttitudeThrottleGoal goal{
+     .roll_rad=stick_roll*.12-roll_brake,.pitch_rad=pitch_goal+pitch_brake,.yaw_rate_radps=stick_yaw*.21,
+     .collective=collective,.tilt=tilt};
+    return vehicle->AdvanceAttitudeGoal(goal,ground.Observe(s));
+   }();rotor=0;
    surfaces.Capture(tick);
+   actuators.Capture(tick,vehicle->Config(),operating_speed,commanded_speed);
    for(const auto&r:tick.rotors)rotor+=r.value.rotating_speed_radps;
-   if(!tick.rotors.empty())rotor/=tick.rotors.size(); actual_tilt=0;for(const auto&t:tick.tilts)actual_tilt+=t.value.angle_rad*180/pi;if(!tick.tilts.empty())actual_tilt/=tick.tilts.size();
+   if(!tick.rotors.empty())rotor/=tick.rotors.size();
+   actual_tilt=MeanTiltMagnitudeRad(tick)*180/pi;
    const auto&next=vehicle->State();if(!next.position_ned_m.IsFinite()||!next.linear_velocity_ned_mps.IsFinite()||next.linear_velocity_ned_mps.Norm()>150){failed=true;throw std::runtime_error("manual flight outside simulation envelope");}
   }
  }
@@ -131,6 +190,14 @@ struct Manual {
 };
 }
 API const char* aerodt_manual_error(){return failure.c_str();}
+API void* aerodt_manual_create_weather_v1(double yaw, const double* weather, int count) {
+  try {
+    failure.clear();
+    if (!std::isfinite(yaw)) throw std::invalid_argument("yaw");
+    return new Manual(yaw, ReadFlightWeatherV1(weather, count));
+  } catch (const std::exception& e) { failure = e.what(); return nullptr; }
+  catch (...) { failure = "unknown native error"; return nullptr; }
+}
 API void* aerodt_manual_create(double yaw){try{if(!std::isfinite(yaw))throw std::invalid_argument("yaw");return new Manual(yaw);}catch(const std::exception&e){failure=e.what();return nullptr;}}
 API int aerodt_manual_step_v2(void*h,const double*in,int steps,double*out){try{if(!h||!in||!out||steps<0||steps>25)throw std::invalid_argument("invalid step");for(int i=0;i<5;i++)if(!std::isfinite(in[i]))throw std::invalid_argument("nonfinite input");if(in[0]<0||in[0]>1||std::abs(in[1])>1||std::abs(in[2])>1||(in[3]!=0&&in[3]!=1)||std::abs(in[4])>1)throw std::invalid_argument("input range");auto&m=*static_cast<Manual*>(h);m.advance(in,steps);m.snapshot(out);return 1;}catch(const std::exception&e){failure=e.what();return 0;}}
 API int aerodt_manual_surface(void*h,double down){try{
@@ -149,10 +216,17 @@ API void aerodt_manual_destroy(void*h){delete static_cast<Manual*>(h);}
 
 // Additive intent API: retain the same runtime and physical state on AP changes.
 API int aerodt_manual_guidance(void*h,int enabled,double heading_deg,double down,double speed){try{
- if(!h||(enabled!=0&&enabled!=1)||!std::isfinite(heading_deg)||!std::isfinite(down)||std::abs(down)>20000||!std::isfinite(speed)||(enabled&&(speed<25||speed>80)))
+ if(!h||(enabled!=0&&enabled!=1)||!std::isfinite(heading_deg)||!std::isfinite(down)||std::abs(down)>20000||!std::isfinite(speed)||(enabled&&speed<=0))
   throw std::invalid_argument("invalid manual guidance");
  auto&m=*static_cast<Manual*>(h);if(m.guided!=(enabled!=0)){m.altitude_hold=false;m.speed_integral=0;}
  m.guided=enabled!=0;m.guidance_heading=heading_deg*pi/180;m.guidance_down=m.origin+down;m.guidance_speed=speed;return 1;
  }catch(const std::exception&e){failure=e.what();return 0;}}
 
 API double aerodt_manual_collective(void*h){return h?static_cast<Manual*>(h)->collective:0;}
+
+API int aerodt_manual_operating_speed(void*h,double speed){try{
+ if(!h||!std::isfinite(speed)||speed<=0)throw std::invalid_argument("invalid operating speed");
+ static_cast<Manual*>(h)->operating_speed=speed;return 1;
+ }catch(const std::exception&e){failure=e.what();return 0;}}
+
+API const char* aerodt_manual_actuator_observation_v1(void*h){return h?static_cast<Manual*>(h)->actuators.json.c_str():nullptr;}

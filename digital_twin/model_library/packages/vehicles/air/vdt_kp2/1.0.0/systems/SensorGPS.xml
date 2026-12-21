@@ -1,0 +1,108 @@
+<?xml version='1.0' encoding='utf-8'?>
+<system name="GPS Sensors">
+
+    <function name="position/lat_true_rad">
+        <property>position/lat-gc-rad</property>
+    </function>
+
+    <function name="position/long_true_rad">
+        <property>position/long-gc-rad</property>
+    </function>
+
+    <function name="position/alt_true_m">
+        <product>
+            <property>position/h-sl-ft</property>
+            <value>0.3048</value>
+        </product>
+    </function>
+
+    <function name="velicities/vNorth_true_mps">
+        <product>
+            <property>velocities/v-north-fps</property>
+            <value>0.3048</value>
+        </product>
+    </function>
+
+    <function name="velicities/vEast_true_mps">
+        <product>
+            <property>velocities/v-east-fps</property>
+            <value>0.3048</value>
+        </product>
+    </function>
+
+    <function name="velicities/vDown_true_mps">
+        <product>
+            <property>velocities/v-down-fps</property>
+            <value>0.3048</value>
+        </product>
+    </function>
+
+    <channel name="GPS">
+        <sensor name="sensor/gps/lat_rad">
+            <input>position/lat_true_rad</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.0</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/gps/lat_rad</output>
+        </sensor>
+
+        <sensor name="sensor/gps/long_rad">
+            <input>position/long_true_rad</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.0</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/gps/long_rad</output>
+        </sensor>
+
+        <sensor name="sensor/gps/alt_m">
+            <input>position/alt_true_m</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.01</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/gps/alt_m</output>
+        </sensor>
+
+        <sensor name="sensor/gps/vNorth_mps">
+            <input>velicities/vNorth_true_mps</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.01</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/gps/vNorth_mps</output>
+        </sensor>
+
+        <sensor name="sensor/gps/vEast_mps">
+            <input>velicities/vEast_true_mps</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.01</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/gps/vEast_mps</output>
+        </sensor>
+
+        <sensor name="sensor/gps/vDown_mps">
+            <input>velicities/vDown_true_mps</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.01</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/gps/vDown_mps</output>
+        </sensor>
+
+    </channel>
+</system>

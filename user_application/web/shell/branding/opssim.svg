@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="opssim-deck" x1="8" y1="6" x2="40" y2="24" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0863af"/>
+      <stop offset="1" stop-color="#0799d6"/>
+    </linearGradient>
+    <mask id="opssim-pad"><rect width="48" height="48" fill="#fff"/><ellipse cx="24" cy="14.4" rx="7.6" ry="3.84" fill="none" stroke="#000" stroke-width="2.4"/></mask>
+  </defs>
+  <path fill="none" stroke="#7cc3ea" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" d="M5.4 31.8L24 41.2L42.6 31.8"/>
+  <path fill="none" stroke="#1b8fcb" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" d="M5.4 23.4L24 32.8L42.6 23.4"/>
+  <path mask="url(#opssim-pad)" fill="url(#opssim-deck)" stroke="url(#opssim-deck)" stroke-width="2.6" stroke-linejoin="round" d="M24 5L42.6 14.4L24 23.8L5.4 14.4Z"/>
+</svg>

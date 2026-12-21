@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 
 #include "aerodt/digital_twin/contracts/wrench.hpp"
 #include "aerodt/foundation/math/quaternion.hpp"
@@ -18,11 +19,15 @@ struct RotorParameters {
   double max_rpm{};
   double propeller_diameter_m{};
   double smoothing_time_constant_s{};
+  // Optional displaced tilt pivot. position_body_m is the hub at zero tilt.
+  std::optional<foundation::math::Vector3> tilt_hinge_body_m;
 };
 
 struct RotorOutput {
   double filtered_control{};
   double rotating_speed_radps{};
+  // Scalar loads use the same local density as the applied body vectors.
+  // Power is mechanical shaft power, before electrical losses.
   double thrust_n{};
   double reaction_torque_nm{};
   double power_w{};
@@ -44,6 +49,13 @@ class RotorActuator final {
 
   [[nodiscard]] double MaxThrustN() const noexcept;
   [[nodiscard]] double MaxTorqueNm() const noexcept;
+  // Stateless evaluation shared by the actuator and geometry-based allocation.
+  [[nodiscard]] RotorOutput PredictSteadyOutput(
+      double filtered_control, const foundation::math::Quaternion& rotation,
+      double density_ratio) const;
+  [[nodiscard]] const foundation::math::Quaternion& TiltRotation() const noexcept {
+    return tilt_rotation_;
+  }
 
  private:
   RotorParameters parameters_;
@@ -55,6 +67,25 @@ class RotorActuator final {
   double max_thrust_n_{};
   double max_torque_nm_{};
   bool faulted_{};
+};
+
+// Accumulate in rotor order, including the displaced hub, then rotate the
+// summed force once. A caller producing named outputs needs no second array.
+class RotorWrenchSum final {
+ public:
+  void Add(const RotorOutput& rotor) noexcept {
+    force_body_ = force_body_ + rotor.force_body_n;
+    torque_body_ = torque_body_ + rotor.torque_body_nm +
+                   rotor.position_body_m.Cross(rotor.force_body_n);
+  }
+
+  [[nodiscard]] contracts::Wrench Resolve(const foundation::math::Quaternion& body_to_ned) const {
+    return {.force_ned_n = body_to_ned.Rotate(force_body_), .torque_body_nm = torque_body_};
+  }
+
+ private:
+  foundation::math::Vector3 force_body_{};
+  foundation::math::Vector3 torque_body_{};
 };
 
 [[nodiscard]] contracts::Wrench AggregateRotorWrench(

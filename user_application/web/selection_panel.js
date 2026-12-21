@@ -1,7 +1,9 @@
 import {describeEntity,describeFlightReadouts,describeMission,describeMissionOverview,describePilotDecision,describeTrajectory,tooltipPosition} from './entity_details.js';
 import {ModelPreview} from '/visualization/model_preview.js';
 import {mapEntityName} from '/visualization/entity_labels.js';
+import {displayAssetId} from '/visualization/visual_variants.js';
 import {paintPhysicalSensors} from './physical_uam_panel.js';
+import {updateField,updateReadout} from './dom_builder.js';
 
 const PRIMARY_MODEL_WAIT_MS=12000,PREVIEW_RETRY_MS=150;
 
@@ -11,7 +13,10 @@ export class SelectionPanel {
     this.document=ownerDocument;this.root=root;this.$=lookup??(id=>root?(root.id===id?root:root.querySelector(`[data-selection-id="${id}"], [id="${id}"]`)):ownerDocument.getElementById(id));this.assets=new Map();this.rows=new Map();this.revision=0;this.fieldsKey='';
     this.preview=new ModelPreview(C,this.$('model-preview'),status=>{
       this.previewStatus=status;
-      this.$('preview-status').textContent=({deferred:'지도 준비 후 표시',loading:'3D 준비 중',ready:'드래그 회전 · 휠 확대',error:'미리보기 불가',unavailable:'모델 미연결'})[status];
+      // Once drawn, the strip is left empty: how to turn the model is said on hover over it (DESIGN.md 글).
+      const hint=({deferred:'지도 준비 후 표시',loading:'3D 준비 중',ready:'',error:'미리보기 불가',unavailable:'모델 미연결'})[status];
+      this.$('preview-status').textContent=hint;this.$('preview-status').hidden=!hint;
+      this.$('model-preview').title=status==='ready'?'드래그 회전, 휠 확대':'';
       this.$('model-preview').hidden=status==='error' || status==='unavailable';
       this.$('preview-image').hidden=!(this.thumbnail && status==='error');
       this.$('preview-empty').hidden=status==='ready' || Boolean(this.thumbnail && status==='error');
@@ -40,10 +45,10 @@ export class SelectionPanel {
     }
     this.entity=entity;this.paintRestore();
     if(this.collapsed)return;
-    const asset=this.assets.get(entity.visual_asset_id),view=describeEntity(entity,asset);
+    const asset=this.assets.get(displayAssetId(entity,this.assets)),view=describeEntity(entity,asset);
     this.text('selected-kind',view.kind);this.text('selected-name',mapEntityName(entity));
-    this.$('selected-quality').dataset.quality=entity.quality;
-    panel.dataset.kind=entity.kind;
+    updateField(this.$('selected-quality').dataset,'quality',entity.quality);
+    updateField(panel.dataset,'kind',entity.kind);
     this.paintReadouts(describeFlightReadouts(entity));
     if(this.$('mission-empty'))this.$('mission-empty').hidden=true;
     this.text('model-disclaimer',view.representation);
@@ -55,16 +60,17 @@ export class SelectionPanel {
         term.textContent=field.label;group.append(term,value);this.rows.set(field.key,value);return group;
       }));
     }
-    for(const field of view.fields){const node=this.rows.get(field.key);if(node.textContent!==field.value)node.textContent=field.value;}
+    for(const field of view.fields)updateReadout(this.rows.get(field.key),field.value);
     const previewKey=asset?.asset_id || 'none';
     if(this.previewKey!==previewKey) {
       this.previewKey=previewKey;this.thumbnail=null;this.$('preview-image').hidden=true;this.$('preview-image').removeAttribute('src');
       this.$('model-title').textContent=asset?.title || (asset?.temporary?'기본 시각 모델':'시각 모델 없음');
       this.$('model-attribution').textContent=asset?.attribution || '';
-      this.queuePreview(asset,previewKey);void this.loadThumbnail(asset,previewKey);
+      const exterior=entity.kind==='uam'&&asset?.flight_visual?.distant_uri;
+      this.queuePreview(exterior?{...asset,uri:exterior}:asset,previewKey);void this.loadThumbnail(asset,previewKey);
     }
   }
-  text(id,value) {const node=this.$(id);if(node&&node.textContent!==value)node.textContent=value;}
+  text(id,value) {const node=this.$(id);if(node)updateReadout(node,value);}
   // Closing the card is not letting the target go. The camera keeps riding with
   // it and the map keeps drawing it; only the reading is put away, into a chip
   // beside the layer buttons that says what is still being followed. The second
@@ -89,7 +95,7 @@ export class SelectionPanel {
     const chip=this.$('selection-restore');
     if(!chip)return;
     const showing=Boolean(this.entityId&&this.collapsed);
-    chip.hidden=!showing;
+    updateField(chip,'hidden',!showing);
     if(showing)this.text('selection-restore-name',this.entity?mapEntityName(this.entity):'선택 정보');
   }
   paintReadouts(view) {
@@ -110,21 +116,24 @@ export class SelectionPanel {
     }
     for(const card of view.cards){
       const nodes=this.readoutNodes.get(card.key);
-      for(const field of ['label','value','unit','sub'])if(nodes[field].textContent!==card[field])nodes[field].textContent=card[field];
-      nodes.sub.title=card.sub;nodes.label.title=card.label;
+      for(const field of ['label','value','unit','sub'])updateReadout(nodes[field],card[field]);
+      updateField(nodes.sub,'title',card.sub);
+      updateField(nodes.label,'title',card.label);
       const angle=typeof card.angle==='number'&&Number.isFinite(card.angle);
-      nodes.arrow.hidden=!angle;if(angle)nodes.arrow.style.transform=`rotate(${card.angle}deg)`;
+      updateField(nodes.arrow,'hidden',!angle);
+      if(angle)updateField(nodes.arrow.style,'transform',`rotate(${card.angle}deg)`);
     }
     // Reserve UAM telemetry slots even when a packet lacks attitude/tilt.
     const uam=this.$('selection').dataset.kind==='uam';
     const attitude=this.$('selected-attitude');
     if(attitude){
-      attitude.hidden=!uam&&!view.attitude.length;
+      updateField(attitude,'hidden',!uam&&!view.attitude.length);
       this.text('selected-attitude',view.attitude.length?view.attitude.map(field=>`${field.label} ${field.value}`).join('     /     '):'Pitch —     /     Roll —');
     }
     const tilt=this.$('selected-tilt');
-    if(tilt){tilt.hidden=!uam&&view.tilt===null;
-      this.$('selected-tilt-fill').hidden=view.tilt===null;
+    if(tilt){
+      updateField(tilt,'hidden',!uam&&view.tilt===null);
+      updateField(this.$('selected-tilt-fill'),'hidden',view.tilt===null);
       if(view.tilt===null)this.text('selected-tilt-value','—');
       if(view.tilt!==null){this.text('selected-tilt-value',`${Math.round(view.tilt)}°`);
         this.$('selected-tilt-fill').style.width=`${Math.max(0,Math.min(1,view.tilt/90))*100}%`;}
@@ -160,7 +169,7 @@ export class SelectionPanel {
       if(this.$('mission-empty'))this.$('mission-empty').hidden=true;return;}
     if(this.$('mission-empty'))this.$('mission-empty').hidden=true;
     box.hidden=false;box.dataset.holding=String(view.holding);box.dataset.mode=view.mode;
-    this.text('mission-title',`${view.title} · ${view.stage}`);
+    this.text('mission-title',`${view.title}: ${view.stage}`);
     this.text('mission-note',view.note);
     this.paintProgress(view);
     this.paintMissionOverview(describeMissionOverview(detail));
@@ -175,7 +184,7 @@ export class SelectionPanel {
     }
     for(const field of view.fields){
       const node=this.missionRows.get(field.key);
-      if(node && node.textContent!==field.value)node.textContent=field.value;
+      if(node)updateReadout(node,field.value);
     }
   }
   paintPilotDecision(view) {
@@ -194,15 +203,15 @@ export class SelectionPanel {
         term.textContent=field.label;group.append(term,value);this.decisionRows.set(field.key,value);return group;
       }));
     }
-    for(const field of view.fields){const node=this.decisionRows?.get(field.key);if(node&&node.textContent!==field.value)node.textContent=field.value;}
+    for(const field of view.fields){const node=this.decisionRows?.get(field.key);if(node)updateReadout(node,field.value);}
   }
   paintMissionOverview(view) {
     if(!this.$('mission-summary')||!view)return;
     for(const [id,value] of Object.entries({
-      'mission-from':view.from,'mission-to':view.to,'mission-mode':view.mode,
+      'mission-from':view.from,'mission-separator':view.separator,'mission-to':view.to,'mission-mode':view.mode,
       'mission-percent':view.progress,'mission-eta':view.eta,'mission-timing':view.timing,
       'mission-plan-label':view.planned,'mission-passengers':view.passengers,
-      'mission-sequence':view.sequence,'mission-remaining':view.remaining,
+      'mission-sequence':view.arrivalInfo,'mission-remaining':view.remaining,
       'mission-flow':view.flow,'mission-warning':view.warning,
     }))this.text(id,value);
     this.$('mission-from').parentElement?.setAttribute('aria-label',view.routeLabel);
@@ -217,7 +226,7 @@ export class SelectionPanel {
     }
     view.steps.forEach((step,index)=>{
       const node=this.stepNodes[index];node.dataset.state=step.state;
-      if(node.textContent!==step.label)node.textContent=step.label;
+      updateReadout(node,step.label);
       if(step.state==='current')node.setAttribute('aria-current','step');else node.removeAttribute('aria-current');
     });
   }
@@ -244,10 +253,14 @@ export class SelectionPanel {
   setTrajectory(path) {
     const view=this.entityId?describeTrajectory(path):null;
     const box=this.$('trajectory');
-    if(!view){box.hidden=true;this.$('trajectory-detail').replaceChildren();this.trajectoryKey='';return;}
-    box.hidden=false;
-    this.$('trajectory-title').textContent=view.title;
-    this.$('trajectory-note').textContent=view.note;
+    updateField(box,'hidden',!view);
+    if(!view){
+      if(this.trajectoryKey!=='')this.$('trajectory-detail').replaceChildren();
+      this.trajectoryKey='';
+      return;
+    }
+    this.text('trajectory-title',view.title);
+    this.text('trajectory-note',view.note);
     const key=view.fields.map(field=>field.key).join('|');
     if(key!==this.trajectoryKey) {
       this.trajectoryKey=key;this.trajectoryRows=new Map();
@@ -262,7 +275,7 @@ export class SelectionPanel {
         group.append(term,value);this.trajectoryRows.set(field.key,value);return group;
       }));
     }
-    for(const field of view.fields){const node=this.trajectoryRows.get(field.key);if(node.textContent!==field.value)node.textContent=field.value;}
+    for(const field of view.fields)updateReadout(this.trajectoryRows.get(field.key),field.value);
   }
   async loadThumbnail(asset,key) {
     if(!asset?.metadata_uri?.startsWith('/visual-assets/'))return;
@@ -287,15 +300,15 @@ export class SelectionPanel {
     if(entity){
       this.$('hover-name').textContent=mapEntityName(entity);
       const height=typeof entity.altitude_m==='number' && Number.isFinite(entity.altitude_m)?`${(entity.altitude_m/1000).toFixed(2)} km`:'고도 미수신';
-      this.$('hover-detail').textContent=`${entity.kind==='satellite'?'위성':'항공기'} · ${height} · ${entity.quality==='stale'?'오래된 상태':'상태 보기'}`;
+      this.$('hover-detail').textContent=`${entity.kind==='satellite'?'위성':'항공기'}, ${height}, ${entity.quality==='stale'?'오래된 상태':'상태 보기'}`;
     }else{
       this.$('hover-name').textContent=airspace.name;
       const limits=[airspace.lower,airspace.upper].filter(Boolean).join(' ~ ');
-      this.$('hover-detail').textContent=`${airspace.kindLabel}${limits?` · ${limits}`:''}`;
+      this.$('hover-detail').textContent=`${airspace.kindLabel}${limits?`, ${limits}`:''}`;
     }
     const rect=tooltip.getBoundingClientRect(),globe=this.$('globe').getBoundingClientRect();
     const p=tooltipPosition(pointer,{width:globe.width,height:globe.height},rect);
-    tooltip.style.left=`${p.left}px`;tooltip.style.top=`${p.top}px`;
+    tooltip.style.left=`${p.left+(globe.left??0)}px`;tooltip.style.top=`${p.top+(globe.top??0)}px`;
   }
   // A planned aircraft was clicked: the same card, saying which flight it is
   // and where it has got to. Null closes it.
@@ -305,16 +318,16 @@ export class SelectionPanel {
     if(!flight||!sample){if(tooltip.dataset.flight==='true'){tooltip.hidden=true;delete tooltip.dataset.flight;}return;}
     tooltip.hidden=false;tooltip.dataset.flight='true';
     const plan=flight.plan;
-    this.$('hover-name').textContent=`${plan?.vehicle?.id ?? 'UAM'} · ${sample.stage_label ?? ''}`;
+    this.$('hover-name').textContent=`${plan?.vehicle?.id ?? 'UAM'} ${sample.stage_label ?? ''}`;
     const parts=[`탑승 ${sample.passengers ?? 0}/${sample.capacity ?? 0}명`,
       `배터리 ${(sample.battery_pct ?? 0).toFixed(1)}%`,
       `${Math.round(sample.position?.altitude_m ?? 0)} m`,
       `${Math.round((sample.speed_mps ?? 0)*3.6)} km/h`,
       `틸트 ${Math.round(sample.tilt_deg ?? 0)}°`];
-    this.$('hover-detail').textContent=parts.join(' · ');
+    this.$('hover-detail').textContent=parts.join(', ');
     const rect=tooltip.getBoundingClientRect(),globe=this.$('globe').getBoundingClientRect();
     const p=tooltipPosition(pointer,{width:globe.width,height:globe.height},rect);
-    tooltip.style.left=`${p.left}px`;tooltip.style.top=`${p.top}px`;
+    tooltip.style.left=`${p.left+(globe.left??0)}px`;tooltip.style.top=`${p.top+(globe.top??0)}px`;
   }
   destroy() {clearTimeout(this.closeTimer);clearTimeout(this.previewTimer);this.entityId=null;this.entity=null;this.collapsed=false;this.previewKey=null;this.preview.close();}
 }

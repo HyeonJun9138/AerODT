@@ -1,0 +1,85 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>AeroDT 실내 렌더 검증</title>
+<link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css">
+<link rel="stylesheet" href="/app/styles.css"><link rel="stylesheet" href="/app/cockpit_panel.css">
+<style>
+html,body{margin:0;background:#17212a;overflow:auto}#stage{position:relative;width:1280px;height:720px}#view{position:absolute;inset:0}
+#tools{position:relative;width:1280px;display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:10px;box-sizing:border-box;color:#d8e6e9;font:12px sans-serif;background:#15242e}
+#tools button,#tools select{padding:7px;background:#283e4a;color:#ecf3f5;border:1px solid #4c6670;border-radius:6px;cursor:pointer}
+#report{margin:0;padding:10px;color:#bdd9df;white-space:pre-wrap;font:12px monospace;max-width:1260px}
+.cockpit-projected{position:absolute!important;inset:0!important;pointer-events:none!important}.cesium-viewer-bottom{display:none}
+</style></head><body><div id="stage"><div id="view"></div></div><nav id="tools">
+<b>실내 검증 / 비행 서버 연결 없음</b><select id="asset" aria-label="검증 기체"><option value="kp2a">6인승 KP2A</option><option value="projectairsim_airtaxi">AirTaxi</option><option value="joby_s4">Joby</option><option value="amvlab_evtol">8인승 eVTOL</option></select>
+<button data-view="pilot">조종석</button><button data-view="left">좌측</button><button data-view="right">우측</button><button data-view="cabin">객실</button><button data-view="exterior">외부</button>
+<button data-view="nose">기수 측면</button><button data-view="underside">기수 하부</button>
+<button id="doors">문 열기/닫기 검증</button><button id="hardware">입력 표시 검증</button><button id="instruments">계기 표시/숨김</button><button id="baseline">수정 전 모델 비교</button><button id="measure">120프레임 측정</button><button id="wide">1920×1080</button>
+</nav><pre id="report">실제 Cesium 모델 준비 중…</pre>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Cesium.js"></script><script type="module">
+import {CockpitCamera} from '/visualization/cockpit_camera.js';
+import {CockpitThrottle} from '/visualization/cockpit_throttle.js';
+import {CockpitStick} from '/visualization/cockpit_stick.js';
+import {screenCorners,screenTransform} from '/visualization/cockpit_projection.js';
+import {CockpitPanel} from '/app/domains/uam/cockpit/cockpit_panel.js';
+import {CockpitConsole,consoleSurface,CONSOLE_WIDTH,CONSOLE_HEIGHT} from '/app/domains/uam/cockpit/cockpit_console.js';
+import {SCREEN_WIDTH,SCREEN_HEIGHT} from '/app/domains/uam/cockpit/cockpit_instruments.js';
+const C=Cesium,q=new URLSearchParams(location.search),asset=q.get('asset')||'kp2a',before=q.has('before'),report=document.querySelector('#report');
+document.querySelector('#asset').value=asset;
+const base='/library/aircraft/civilian/'+asset+'/',meta=await fetch(base+'asset.json').then(r=>r.json()),profile=meta.cockpit;
+const viewer=new C.Viewer('view',{baseLayer:false,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,selectionIndicator:false,infoBox:false,skyBox:false,shouldAnimate:false});
+viewer.resolutionScale=1;viewer.scene.globe.show=false;viewer.scene.backgroundColor=C.Color.fromCssColorString('#819da9');viewer.scene.skyAtmosphere.show=false;
+viewer.scene.light=new C.DirectionalLight({direction:new C.Cartesian3(-.4,.2,-.8),intensity:1.5});
+viewer.scene.highDynamicRange=true;
+const matrix=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(127,37,100)),world=p=>C.Matrix4.multiplyByPoint(matrix,new C.Cartesian3(p[0],-p[2],p[1]),new C.Cartesian3());
+const source=before?(asset==='projectairsim_airtaxi'?'turnaround_model.glb':'cabin_section_fitted_model.glb'):meta.flight_visual.path;
+const model=await C.Model.fromGltfAsync({url:base+source+'?v='+meta.flight_visual.sha256,modelMatrix:matrix,upAxis:C.Axis.Y,forwardAxis:C.Axis.X,allowPicking:true,incrementallyLoadTextures:false,imageBasedLighting:new C.ImageBasedLighting({imageBasedLightingFactor:new C.Cartesian2(1,1)})});
+viewer.scene.primitives.add(model);
+const camera=new CockpitCamera(C,viewer),stick=new CockpitStick(C,viewer.scene),throttle=new CockpitThrottle(C,viewer.scene);
+const panel=new CockpitPanel({document}),consolePanel=new CockpitConsole({document});
+panel.root.append(consolePanel.root);panel.root.classList.add('cockpit-projected');document.querySelector('#stage').append(panel.root);panel.root.hidden=false;
+for(const node of Object.values(panel.screens))Object.assign(node.style,{position:'absolute',width:SCREEN_WIDTH+'px',height:SCREEN_HEIGHT+'px',left:0,top:0,transformOrigin:'0 0'});
+// Clearly labelled fixture values only. No permissions or flight state are synthesized.
+panel.open();panel.update({entity:{entity_id:'PREVIEW',latitude_deg:37,longitude_deg:127,altitude_m:55,heading_deg:298,pitch_deg:0,roll_deg:0,orientation_source:'attitude',velocity_ecef_mps:[0,0,0],flight_phase:'parked'},telemetry:{battery_soc_pct:93,rotor_radps:0,tilt_deg:0,mode:'multirotor'},mission:{phase:'주기'}},0);
+consolePanel.update({ground:{phase:'idle',door_open:false,passengers_on_board:6,battery_soc_pct:93,readOnly:true},telemetry:{battery_soc_pct:93}});
+let currentView='pilot',showInstruments=true,opened=false,controls={throttle:0,pitch:0,roll:0,yaw:0},ready=false,renderErrors=0;
+function pose(view){
+ currentView=view;
+ if(['exterior','nose','underside'].includes(view)){
+  camera.exit(true);
+  const nav=profile.screens.find(p=>p.id==='nav'),nose=nav.center;
+  viewer.camera.lookAt(world(view==='exterior'?[.7,.9,0]:[nose[0]-.2,nose[1]-.15,0]),new C.HeadingPitchRange(view==='exterior'?.8:0,view==='exterior'?-.35:view==='underside'?.95:0,view==='exterior'?(asset==='projectairsim_airtaxi'?8:5):1.8));
+ }else{
+  if(!camera.active)camera.enter({entityId:'qa',profile});camera.setViewpoint(view==='cabin'?'cabin':'pilot');
+  if(view==='left'||view==='right'){camera.yaw=(view==='left'?-1:1)*.75;camera.pitch=-.27;}
+  if(view==='cabin'){
+   // Inspection position just behind the pilot seat, not a change to production eyes.
+   const front=Math.max(...profile.viewpoints.map(p=>p.eye[0]));
+   camera.eye=[front+(profile.eye[0]-front)*.30,0,profile.eye[1]];
+  }
+  camera.update({matrix,scale:1});
+ }
+ if(ready)project();
+}
+function project(){
+ const show=showInstruments&&!['exterior','nose','underside'].includes(currentView);
+ for(const surface of [...profile.screens,consoleSurface(profile)]){
+  const isConsole=surface.id==='console',node=isConsole?consolePanel.root:panel.screens[surface.id],width=isConsole?CONSOLE_WIDTH:SCREEN_WIDTH,height=isConsole?CONSOLE_HEIGHT:SCREEN_HEIGHT;
+  const points=screenCorners(surface).map(world),camera=viewer.camera;
+  let visible=show&&points.every(p=>C.Cartesian3.dot(C.Cartesian3.subtract(p,camera.positionWC,new C.Cartesian3()),camera.directionWC)>camera.frustum.near);
+  const projected=visible?points.map(p=>C.SceneTransforms.worldToWindowCoordinates(viewer.scene,p)):[];
+  const transform=projected.length===4&&projected.every(Boolean)?screenTransform(projected.map(p=>[p.x,p.y]),width,height):null;
+  node.hidden=!transform;if(transform)node.style.transform='matrix3d('+transform.join(',')+')';
+ }
+}
+viewer.scene.renderError.addEventListener((_,e)=>{renderErrors++;report.textContent='FAIL: '+e.message;});
+viewer.scene.postRender.addEventListener(()=>{if(!ready&&model.ready){ready=true;for(const name of profile.occupant_nodes??[]){const n=model.getNode(name);if(n)n.show=false;}pose('pilot');report.textContent=JSON.stringify({asset,variant:before?'before':'detailed',bytes:before?null:meta.flight_visual.bytes,renderer:'Cesium '+C.VERSION,modelReady:true,view:'pilot',physics:'not connected'});}if(ready)project();});
+viewer.scene.preRender.addEventListener(()=>{if(!ready)return;const visible=['pilot','left','right'].includes(currentView);throttle.update({matrix,scale:1,profile,throttle:controls.throttle,visible});stick.update({matrix,scale:1,profile,controls,visible});});
+pose('pilot');
+for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>pose(button.dataset.view);
+document.querySelector('#asset').onchange=e=>location.href='/?asset='+e.target.value;
+document.querySelector('#baseline').onclick=()=>location.href='/?asset='+asset+(before?'':'&before=1');
+document.querySelector('#instruments').onclick=()=>{showInstruments=!showInstruments;project();};
+document.querySelector('#hardware').onclick=()=>{controls=controls.throttle?{throttle:0,pitch:0,roll:0,yaw:0}:{throttle:1,pitch:.65,roll:-.4,yaw:.1};report.textContent='표시 입력 '+JSON.stringify(controls);};
+document.querySelector('#doors').onclick=()=>{opened=!opened;for(const name of ['Ground_door_left','Ground_door_right']){const node=model.getNode(name);if(node)node.matrix=opened?C.Matrix4.multiply(node.originalMatrix,C.Matrix4.fromRotationTranslation(C.Matrix3.fromRotationZ(name.endsWith('left')?.7:-.7)),new C.Matrix4()):node.originalMatrix;}report.textContent='문 애니메이션 부착 검증 '+opened;};
+document.querySelector('#wide').onclick=()=>{const stage=document.querySelector('#stage'),wide=stage.style.width!=='1920px';stage.style.width=wide?'1920px':'1280px';stage.style.height=wide?'1080px':'720px';viewer.resize();project();};
+document.querySelector('#measure').onclick=()=>{let times=[],last=performance.now(),background=document.hidden;const remove=viewer.scene.postRender.addEventListener(()=>{background ||= document.hidden;const now=performance.now();times.push(now-last);last=now;if(times.length>=125){remove();times=times.slice(5).sort((a,b)=>a-b);report.textContent=JSON.stringify({asset,variant:before?'before':'detailed',renderer:'Cesium '+C.VERSION,frames:times.length,p50_ms:+times[60].toFixed(2),p95_ms:+times[114].toFixed(2),view:currentView,commands:viewer.scene._frameState.commandList.length,canvas:[viewer.canvas.width,viewer.canvas.height],renderErrors,background,measurementNote:background?'백그라운드 탭 제한: FPS 성능 비교에 사용하지 마세요':'이 미리보기에는 지도와 실제 교통이 없습니다'},null,2);}});};
+window.addEventListener('pagehide',()=>{stick.destroy();throttle.destroy();camera.destroy();panel.destroy();consolePanel.destroy();viewer.destroy();},{once:true});
+</script></body></html>

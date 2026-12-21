@@ -21,6 +21,8 @@
 // and everything is taken away again. Display only, and safe to fail: an
 // entry that cannot be built is skipped and reported, a scene that never
 // renders settles on a timeout.
+import {prelinkViewport} from './parallel_shader_compile.js';
+
 export const WARM_UP_FRAMES = 2;
 // A model's textures are uploaded and its draw commands built over the frames
 // after it is ready; the last stage lasts long enough for that to happen.
@@ -51,7 +53,7 @@ export function warmUpImage(createCanvas = defaultCanvas) {
 // and label collections: a collection's program is chosen by what its members
 // use (translucency by distance, a display distance, a rotation), so each is
 // built the way the entity layers keep theirs, and placed like the boxes.
-export function warmUpShaders({C, scene, appearances = [], views = [], models = [], collections = [], createCanvas = defaultCanvas, size = null,
+export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Infinity, views = [], models = [], collections = [], createCanvas = defaultCanvas, size = null,
   timeoutMs = DEFAULT_TIMEOUT_MS, modelTimeoutMs = MODEL_TIMEOUT_MS, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id),
   now = () => performance.now()} = {}) {
   const result = {primitives: 0, collections: 0, models: 0, picked: false, picks: 0, pickWindow: null, frames: 0, views: 0, failed: [], ms: 0};
@@ -105,7 +107,12 @@ export function warmUpShaders({C, scene, appearances = [], views = [], models = 
     if (!modelMatrix) return;
     for (const object of objects) {try {object.modelMatrix = modelMatrix;} catch {/* an object without a matrix stays put */}}
   };
-  for (const entry of appearances) {
+  // Primitive.update reads vertex attributes synchronously even with
+  // KHR_parallel_shader_compile. Admit a few materials per frame while
+  // the model and imagery requests run. Pick every one before leaving.
+  const batch = Math.max(1, Math.floor(appearanceBatch) || 1);
+  let admitted = 0;
+  const addAppearance = entry => {
     try {
       const appearance = entry.appearance();
       // The vertex format decides the attributes in the program: a textured
@@ -126,9 +133,14 @@ export function warmUpShaders({C, scene, appearances = [], views = [], models = 
         appearance, asynchronous: false, allowPicking: entry.allowPicking ?? true});
       scene.primitives.add(primitive);
       objects.push(primitive);
+      result.primitives++;
     } catch {result.failed.push(entry.name ?? 'appearance');}
-  }
-  result.primitives = objects.length;
+  };
+  const addBatch = () => {
+    const end = Math.min(appearances.length, admitted + batch);
+    while (admitted < end) addAppearance(appearances[admitted++]);
+  };
+  addBatch();
   for (const entry of collections) {
     try {
       const collection = entry.collection({edge});
@@ -140,6 +152,19 @@ export function warmUpShaders({C, scene, appearances = [], views = [], models = 
     } catch {result.failed.push(entry.name ?? 'collection');}
   }
   const pending = new Set();
+  // The first PBR model generates the environment BRDF lookup once per
+  // context. Fetch the assets now, draw them once that pass can link.
+  const brdf = models.length && C._shadersBrdfLutGeneratorFS;
+  let lut = brdf ? prelinkViewport(C, scene, brdf) : null;
+  let permitModels;
+  const lighting = lut && new Promise(resolve => {permitModels = resolve;});
+  const releaseLut = () => {
+    if (!lut) return;
+    lut.release();
+    lut = null;
+    permitModels();
+  };
+  if (lut?.warm()) releaseLut();
   if (models.length && typeof C.Model?.fromGltfAsync === 'function') for (const entry of models) {
     const token = {};
     pending.add(token);
@@ -149,8 +174,10 @@ export function warmUpShaders({C, scene, appearances = [], views = [], models = 
     // aircraft draw without one (see vertiport_facilities.js).
     Promise.resolve().then(() => C.Model.fromGltfAsync({url: entry.url, modelMatrix, scale: entry.scale ?? 1, color: entry.color, show: true,
       ...(entry.flight?{forwardAxis:C.Axis?.X,upAxis:C.Axis?.Y}:{}),
+      customShader:entry.customShader,
       environmentMapOptions: entry.environmentMapOptions ?? {enabled: false}}))
-      .then(model => {
+      .then(async model => {
+        if (lighting) await lighting;
         if (!pending.has(token)) {model.destroy?.(); return;}
         try {scene.primitives.add(model); objects.push(model); result.models++;} catch {pending.delete(token); result.failed.push(entry.name ?? entry.url); return;}
         const settle = () => {pending.delete(token);};
@@ -175,6 +202,7 @@ export function warmUpShaders({C, scene, appearances = [], views = [], models = 
       if (modelTimer !== null) clearTimer(modelTimer);
       if (stage === 'sweep') restore();
       pending.clear();
+      releaseLut();
       for (const object of objects) {try {scene.primitives.remove(object);} catch {/* already gone */}}
       result.picked = result.picks > 0;
       result.ms = now() - started;
@@ -184,6 +212,14 @@ export function warmUpShaders({C, scene, appearances = [], views = [], models = 
       result.frames++;
       stageFrames++;
       if (stage === 'load') {
+        if (lut?.warm()) releaseLut();
+        if (admitted < appearances.length) {
+          addBatch();
+          stageFrames = 0;
+          scene.requestRender?.();
+          return;
+        }
+        if (lut) {scene.requestRender?.(); return;}
         if (stageFrames < WARM_UP_FRAMES) return;
         if (pending.size) {
           if (modelTimer === null) modelTimer = setTimer(() => {pending.clear();}, modelTimeoutMs);

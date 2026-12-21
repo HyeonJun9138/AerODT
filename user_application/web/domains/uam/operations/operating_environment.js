@@ -1,19 +1,46 @@
 // View the reported infrastructure without changing the saved Simulation files.
 export class OperatingEnvironment {
-  constructor({readRevision,read,globe,onChange=()=>{}}){Object.assign(this,{readRevision,read,globe,onChange});this.source=null;this.revision=null;this.pending=false;this.closed=false;}
-  async refresh(){
-    if(this.closed||this.pending||!this.globe())return;
-    this.pending=true;
+  constructor({readRevision,read,globe,onChange=()=>{}}){Object.assign(this,{readRevision,read,globe,onChange});this.source=null;this.revision=null;this.pending=null;this.closed=false;}
+  refresh(){
+    if(this.closed||!this.globe())return Promise.resolve(false);
+    this.pending??=this.updateMap().finally(()=>{this.pending=null;});
+    return this.pending;
+  }
+  async updateMap(){
     try{
-      const stamp=await this.readRevision();if(this.closed||stamp.revision===this.revision)return;
-      const value=await this.read();if(this.closed)return;
-      this.source=value.source;this.revision=value.revision;this.value=value;
-      await this.globe()?.showVertiports(value.vertiports||[]);
-      if(this.closed)return;
-      await this.globe()?.showRoutes(value.network,value.segments);
+      // The first environment already includes its revision. Poll the smaller
+      // resource only after there is a displayed map to compare it with.
+      if(this.value){
+        const stamp=await this.readRevision();if(this.closed)return false;
+        if(stamp.revision===this.revision)return true;
+      }
+      const value=await this.read();if(this.closed)return false;
+      this.source=value.source;
+      const globe=this.globe();
+      // Terrain samples depend on coordinates only. Settle the deck tops
+      // before using them, so a FATO never flashes at terrain height.
+      const deck=globe?.showVertiports(value.vertiports||[]);
+      const survey=globe?.prepareRouteHeights?.(value.network);
+      await deck;
+      if(this.closed)return false;
+      await this.globe()?.showRoutes(value.network,value.segments,survey);
+      if(this.closed)return false;
+      this.revision=value.revision;this.value=value;
       this.globe()?.setScenarioPassengers?.(true);
       this.onChange(value);
-    }catch{this.revision=null;}finally{this.pending=false;}
+      return true;
+    }catch{this.revision=null;return false;}
+  }
+  // Only the local scenario describes the saved editor contents. The
+  // map is already placed. Populate the two planning panels without a
+  // second GET, draw, or an editable reference into its reported data.
+  prepareEditors(ports,routes){
+    const v=this.value;
+    if(this.closed||v?.source!=='scenario'||!Array.isArray(v.vertiports)||!v.network||
+       v.revision!==this.revision)return false;
+    ports.setSavedPorts(structuredClone(v.vertiports));
+    routes.setSavedRoutes(structuredClone(v.network));
+    return true;
   }
   close(){this.closed=true;}
 }

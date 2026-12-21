@@ -53,8 +53,29 @@
     "browser_measured_extent": 28.900000000000002
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "1f2bd994bca491b82ddaafaae70805b9cab8e8ac42bb1444463e566e44bf29ec",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "black_paint": 1,
+      "gold_foil": 1,
+      "radiator": 1,
+      "solar_cells": 1,
+      "white_paint": 2
+    },
+    "texture_coordinates": {
+      "primitives": 2,
+      "before": 48,
+      "after": 48
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "starlink_flat",
@@ -62,8 +83,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 14096,
-    "sha256": "1f2bd994bca491b82ddaafaae70805b9cab8e8ac42bb1444463e566e44bf29ec"
+    "bytes": 138332,
+    "sha256": "a8107f8d064650af0e08c9e6eeea84d0b2ec5f3b69869235cfa32b372ab50697"
   },
   "geometry": {
     "meshes": 1,
@@ -82,12 +103,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "1f2bd994bca491b82ddaafaae70805b9cab8e8ac42bb1444463e566e44bf29ec"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "a8107f8d064650af0e08c9e6eeea84d0b2ec5f3b69869235cfa32b372ab50697"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 4436,
-    "sha256": "2fe325c1d62d0158053af12974ae8630da80f4f4e7435e69fca0cc6435196229"
+    "bytes": 4638,
+    "sha256": "7ef10212e182a1ffc1b8458129461a1202c099851fe6cc1719e0c9efcfb86c8b"
   }
 }

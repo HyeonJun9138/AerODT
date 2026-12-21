@@ -97,8 +97,87 @@ class LocalDem:
             t = min(1.0, distance / self.manifest.get('blend_degrees', .02))
             return height, t*t*(3-2*t)
 
+    def sample_msl(self, lon, lat):
+        """Height above mean sea level (EGM96) in metres, or None where the package has none.
+
+        For a package kept on EGM96 that is the raster value itself; `sample()` adds the geoid to
+        give the ellipsoidal height a globe draws with. A package kept on the ellipsoid carries no
+        geoid grid here, so it cannot answer."""
+        if self.manifest['vertical_datum'] != 'egm96':
+            return None
+        with self.lock:
+            for tile in self.tiles:
+                if self._contains(tile, lon, lat):
+                    height = self._sample(tile, lon, lat)
+                    if height is not None:
+                        return height
+        return None
+
+    # ---- many points at once
+    # The same answer as sample() for every point, computed for a whole terrain tile
+    # (65x65) in one pass. One tile used to cost ~46 ms of Python per request; a cold
+    # view asks for a few hundred. numpy is a server dependency already; without it
+    # the scalar path is used.
+    def _array(self, grid):
+        import numpy as np
+        arrays = self.__dict__.setdefault('_arrays', {})
+        key = grid['file']
+        if key not in arrays:
+            arrays[key] = np.memmap(self.directory / key, mode='r', shape=(grid['height'], grid['width']),
+                                    dtype='<i2' if grid['dtype'] == 'int16' else '<f4')
+        return arrays[key]
+
+    def _sample_array(self, grid, lon, lat):
+        import numpy as np
+        x, y = (lon - grid['west']) / grid['dx'], (grid['north'] - lat) / grid['dy']
+        w, h = grid['width'], grid['height']
+        inside = (x >= -1e-7) & (x <= w - 1 + 1e-7) & (y >= -1e-7) & (y <= h - 1 + 1e-7)
+        x, y = np.clip(x, 0, w - 1), np.clip(y, 0, h - 1)
+        ix = np.minimum(w - 2, x.astype(np.int64))
+        iy = np.minimum(h - 2, y.astype(np.int64))
+        a = self._array(grid)
+        corners = [a[iy + dy, ix + dx].astype(np.float64) for dy, dx in ((0, 0), (0, 1), (1, 0), (1, 1))]
+        nodata = grid.get('nodata')
+        bad = ~inside
+        for value in corners:
+            bad |= ~np.isfinite(value)
+            if nodata is not None:
+                bad |= value == nodata
+        fx, fy = x - ix, y - iy
+        out = (corners[0] * (1 - fx) + corners[1] * fx) * (1 - fy) + (corners[2] * (1 - fx) + corners[3] * fx) * fy
+        out[bad] = np.nan
+        return out
+
+    def sample_many(self, lons, lats):
+        """(heights, weights) as float64 arrays for the given points; sample() per point."""
+        import numpy as np
+        lon, lat = np.asarray(lons, dtype=np.float64), np.asarray(lats, dtype=np.float64)
+        with self.lock:
+            height = np.full(lon.shape, np.nan)
+            for tile in self.tiles:
+                west, south, east, north = tile['bounds']
+                todo = np.isnan(height) & (lon >= west) & (lon <= east) & (lat >= south) & (lat <= north)
+                if todo.any():
+                    height[todo] = self._sample_array(tile, lon[todo], lat[todo])
+            found = ~np.isnan(height)
+            if self.manifest['vertical_datum'] == 'egm96':
+                geoid = self._sample_array(self.manifest['geoid'], lon, lat)
+                found &= ~np.isnan(geoid)
+                height = height + geoid  # h = H + N, not H - N.
+            distance = np.full(lon.shape, np.inf)
+            for axis, value, lo, hi in self.edges:
+                a, b = (lon, lat) if axis == 'x' else (lat, lon)
+                distance = np.minimum(distance, np.hypot(a - value, b - np.clip(b, lo, hi)))
+            t = np.minimum(1.0, distance / self.manifest.get('blend_degrees', .02))
+            weight = t * t * (3 - 2 * t)
+            height[~found] = 0.0
+            weight[~found] = 0.0
+            return height, weight
+
     def close(self):
         with self.lock:
             for buf in self._maps.values():
                 buf.close()
             self._maps.clear()
+            # numpy maps close when their last reference goes.
+            self.__dict__.pop('_arrays', None)

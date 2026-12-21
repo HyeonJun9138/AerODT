@@ -35,19 +35,19 @@ export const foldSegment = id => MERGED_SEGMENTS[id] ?? id;
 // procedures and the acceleration are flown inside them.
 export const PROFILE_VIEW = {width: 224, height: 112};
 export const PROFILE_SHAPE = {
-  C: {line: [[34, 80], [86, 26]], label: [66, 68], letters: 'C·D·E'},
+  C: {line: [[34, 80], [86, 26]], label: [66, 68], letters: 'C, D, E'},
   F: {line: [[86, 26], [138, 26]], label: [112, 13], letters: 'F'},
-  G: {line: [[138, 26], [190, 80]], label: [158, 68], letters: 'G·H·I'},
+  G: {line: [[138, 26], [190, 80]], label: [158, 68], letters: 'G, H, I'},
 };
 const path = ([[x1, y1], [x2, y2]]) => `M${x1} ${y1}L${x2} ${y2}`;
 const ROLE_LABEL = {takeoff: '이륙', landing: '착륙', both: '이착륙'};
 // What the map is doing, as shown on the panel strip and the card tags.
 export const MODES = {
-  idle: {label: '보기', hint: '지점을 클릭하면 정보 · 지점을 고른 뒤 다른 지점을 클릭하면 구간 · 구간을 클릭하면 수정'},
-  adding: {label: '지점 추가', hint: '지도를 클릭하면 그 자리에 지점이 생깁니다 · 다시 누르거나 Esc로 끝'},
-  moving: {label: '위치 변경', hint: '지도를 클릭하면 그 자리로 옮깁니다 · 원래 자리는 흐리게 남습니다 · Esc로 취소'},
-  selected: {label: '구간 연결 대기', hint: '다른 지점을 클릭하면 구간이 이어집니다 · 흐린 지점은 이미 이어져 있습니다 · 같은 지점을 다시 클릭하면 해제'},
-  linking: {label: '구간 연결', hint: '카드에서 종류를 고르면 구간이 그려집니다'},
+  idle: {label: '보기', hint: '지점 클릭 시 정보, 지점 선택 후 다른 지점 클릭 시 구간 연결, 구간 클릭 시 수정'},
+  adding: {label: '지점 추가', hint: '지도 클릭 시 그 자리에 지점 생성, 다시 누르거나 Esc로 끝'},
+  moving: {label: '위치 변경', hint: '지도 클릭 시 그 자리로 이동, 원래 자리는 흐리게 표시, Esc로 취소'},
+  selected: {label: '구간 연결 대기', hint: '다른 지점 클릭 시 구간 연결, 흐린 지점은 연결 완료, 같은 지점 다시 클릭 시 해제'},
+  linking: {label: '구간 연결', hint: '카드에서 종류 선택 시 구간 생성'},
 };
 export const isFato = id => typeof id === 'string' && id.startsWith('fato:');
 // A FATO decides the segment, as the server also reasons: a route leaves one
@@ -61,10 +61,10 @@ export function fixedSegment(from, to, options = FALLBACK_OPTIONS) {
 // What the server says about a stored link that no longer fits its FATO, in words.
 export function problemText(problem) {
   if (!problem) return '';
-  if (problem.startsWith('from:')) return '이륙용이 아닌 FATO에서 출발합니다. 버티포트의 FATO 속성을 바꾸거나 이 구간을 지우세요.';
-  if (problem.startsWith('to:')) return '착륙용이 아닌 FATO로 들어옵니다. 버티포트의 FATO 속성을 바꾸거나 이 구간을 지우세요.';
-  if (problem.includes('climbing')) return 'FATO에서 출발하는 구간은 상승(C·D·E)이어야 합니다. 저장하면 상승으로 고쳐집니다.';
-  if (problem.includes('descending')) return 'FATO로 들어오는 구간은 강하(G·H·I)여야 합니다. 저장하면 강하로 고쳐집니다.';
+  if (problem.startsWith('from:')) return '이륙용이 아닌 FATO에서 출발, FATO 속성 변경 또는 구간 삭제 필요';
+  if (problem.startsWith('to:')) return '착륙용이 아닌 FATO로 도착, FATO 속성 변경 또는 구간 삭제 필요';
+  if (problem.includes('climbing')) return 'FATO 출발 구간은 상승(C, D, E) 필요, 저장 시 상승으로 수정';
+  if (problem.includes('descending')) return 'FATO 도착 구간은 강하(G, H, I) 필요, 저장 시 강하로 수정';
   return problem;
 }
 // How many links to send the building check at once, and the words for what it found.
@@ -74,7 +74,7 @@ export function conflictText(report) {
   const worst = report.buildings?.[0];
   if (!worst) return '건물 여유 충분 (30 m 이상)';
   const head = report.collisions > 0 ? `⚠ 건물 충돌 ${report.collisions}동` : `△ 건물 근접 ${report.tight}동`;
-  return `${head} · 가장 가까운 ${worst.name || '건물'} ${Math.round(worst.height_m)} m (지붕 ${Math.round(worst.top_m)} m) · 경로 ${Math.round(worst.path_m)} m · 여유 ${Math.round(worst.clearance_m)} m`;
+  return `${head}, 가장 가까운 ${worst.name || '건물'} ${Math.round(worst.height_m)} m (지붕 ${Math.round(worst.top_m)} m), 경로 ${Math.round(worst.path_m)} m, 여유 ${Math.round(worst.clearance_m)} m`;
 }
 // Why a link is not drawn in its segment's colour.
 //
@@ -85,8 +85,8 @@ export function conflictText(report) {
 // setting did not take. So the card says which colour is on the map and why.
 export function drawnColourNote(report, segment, segments = FALLBACK_OPTIONS.segments) {
   const own = segments.find(s => s.id === foldSegment(segment))?.korean ?? '구간';
-  if (report?.collisions > 0) return `지도에서는 건물 충돌 경고색(진한 빨강)으로 그립니다 · 경고가 사라지면 ${own} 색으로 돌아옵니다`;
-  if (report?.tight > 0) return `지도에서는 건물 근접 경고색(연한 빨강)으로 그립니다 · 경고가 사라지면 ${own} 색으로 돌아옵니다`;
+  if (report?.collisions > 0) return `지도 표시: 건물 충돌 경고색(진한 빨강), 경고 해소 시 ${own} 색으로 복귀`;
+  if (report?.tight > 0) return `지도 표시: 건물 근접 경고색(연한 빨강), 경고 해소 시 ${own} 색으로 복귀`;
   return '';
 }
 // A locality name holds over about half a kilometre; one lookup a second at most.
@@ -99,10 +99,10 @@ export const feetToMetres = feet => feet / FEET_PER_METRE;
 // Altitude form values -> metres, or the reason they are not usable.
 export function altitudeFromForm({altitude, unit = 'ft'}, limits = FALLBACK_OPTIONS.limits) {
   const value = Number(altitude);
-  if (altitude === '' || altitude === undefined || altitude === null || !Number.isFinite(value)) return {error: '고도를 숫자로 입력하세요.'};
+  if (altitude === '' || altitude === undefined || altitude === null || !Number.isFinite(value)) return {error: '고도 숫자 입력 필요'};
   const metres = unit === 'm' ? value : feetToMetres(value);
   const [low, high] = limits.altitude_m ?? [0, 10000];
-  if (metres < low || metres > high) return {error: `고도는 ${Math.round(low)}~${Math.round(high)} m (${Math.round(metresToFeet(low))}~${Math.round(metresToFeet(high)).toLocaleString()} ft) 사이여야 합니다.`};
+  if (metres < low || metres > high) return {error: `고도 ${Math.round(low)}~${Math.round(high)} m (${Math.round(metresToFeet(low))}~${Math.round(metresToFeet(high)).toLocaleString()} ft) 사이 값 필요`};
   return {metres: Math.round(metres * 1000) / 1000};
 }
 
@@ -110,13 +110,13 @@ export function altitudeFromForm({altitude, unit = 'ft'}, limits = FALLBACK_OPTI
 export function nodeFromForm(values, options = FALLBACK_OPTIONS) {
   const errors = [];
   const name = String(values.name ?? '').trim();
-  if (name.length > (options.limits?.name ?? 80)) errors.push('이름은 80자 이내여야 합니다.');
+  if (name.length > (options.limits?.name ?? 80)) errors.push('이름 80자 이내');
   const altitude = altitudeFromForm(values, options.limits);
   if (altitude.error) errors.push(altitude.error);
   const references = (options.altitude_references ?? FALLBACK_OPTIONS.altitude_references).map(r => r.id);
   const reference = references.includes(values.altitude_reference) ? values.altitude_reference : 'agl';
   const latitude = Number(values.latitude), longitude = Number(values.longitude);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) errors.push('위치가 없습니다. 지도를 클릭해 지점을 놓으세요.');
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) errors.push('위치 없음, 지도 클릭으로 지점 배치');
   if (errors.length) return {errors};
   const definition = {name, latitude, longitude, altitude_m: altitude.metres, altitude_reference: reference};
   if (!name && values.place_name) definition.place_name = String(values.place_name).trim();
@@ -128,14 +128,14 @@ export function linkFromForm(values, options = FALLBACK_OPTIONS) {
   const errors = [];
   const segments = (options.segments ?? FALLBACK_OPTIONS.segments).map(s => s.id);
   const chosen = foldSegment(values.segment);
-  if (!segments.includes(chosen)) errors.push('구간 종류를 고르세요.');
+  if (!segments.includes(chosen)) errors.push('구간 종류 선택 필요');
   const corridor = chosen === (options.defaults?.corridor_segment ?? CORRIDOR_SEGMENT);
   const width = Number(values.width_m);
   const [low, high] = options.limits?.width_m ?? [20, 5000];
-  if (corridor && (!Number.isFinite(width) || width < low || width > high)) errors.push(`폭은 ${low}~${high} m 사이 숫자여야 합니다.`);
-  if (!values.from || !values.to) errors.push('연결할 두 지점이 필요합니다.');
+  if (corridor && (!Number.isFinite(width) || width < low || width > high)) errors.push(`폭 범위 ${low}~${high} m`);
+  if (!values.from || !values.to) errors.push('연결할 두 지점 필요');
   const fixed = fixedSegment(values.from, values.to, options);
-  if (fixed && segments.includes(chosen) && chosen !== fixed) errors.push(fixed === 'C' ? 'FATO에서 출발하는 구간은 상승(C)만 됩니다.' : 'FATO로 들어오는 구간은 강하(G)만 됩니다.');
+  if (fixed && segments.includes(chosen) && chosen !== fixed) errors.push(fixed === 'C' ? 'FATO에서 출발하는 구간은 상승(C)만 가능' : 'FATO로 들어오는 구간은 강하(G)만 가능');
   if (errors.length) return {errors};
   const definition = {from: values.from, to: values.to, segment: chosen};
   if (corridor) definition.width_m = Math.round(width * 1000) / 1000;
@@ -185,23 +185,23 @@ export function fatoDirections(a, b, fatos) {
 
 export function altitudeText(node) {
   const metres = Number(node.altitude_m) || 0;
-  return `${Math.round(metresToFeet(metres)).toLocaleString()} ft (${Math.round(metres)} m) · ${node.altitude_reference === 'msl' ? '절대 고도' : '지면 기준'}`;
+  return `${Math.round(metresToFeet(metres)).toLocaleString()} ft (${Math.round(metres)} m), ${node.altitude_reference === 'msl' ? '절대 고도' : '지면 기준'}`;
 }
 
 export function describeLink(link, names, segments = FALLBACK_OPTIONS.segments) {
   const segment = segments.find(s => s.id === foldSegment(link.segment));
   const label = segment ? `${segment.id} ${segment.label}` : link.segment;
-  const width = Number.isFinite(Number(link.width_m)) && link.width_m ? ` · 폭 ${Math.round(link.width_m)} m` : '';
-  return `${names[link.from] ?? link.from} → ${names[link.to] ?? link.to} · ${label}${width}`;
+  const width = Number.isFinite(Number(link.width_m)) && link.width_m ? `, 폭 ${Math.round(link.width_m)} m` : '';
+  return `${names[link.from] ?? link.from} → ${names[link.to] ?? link.to}, ${label}${width}`;
 }
 
 export class RoutePanel {
   constructor({api, notify = () => {}, document = globalThis.document, card = null, onNetwork = () => {}, onSelect = () => {},
     onEditing = () => {}, onFocus = () => {}, onMoveNode = () => {}, onPreviewLink = () => {}, groundAt = async () => null,
-    positionOf = () => null, screenOf = () => null, conflictRequest = async () => null, onConflicts = () => {},
+    positionOf = () => null, screenOf = () => null, conflictRequest = async () => null, onConflicts = () => {}, prefetchPlaceNames = true,
     setTimer = globalThis.setTimeout?.bind(globalThis), clearTimer = globalThis.clearTimeout?.bind(globalThis)}) {
     Object.assign(this, {api, notify, document, card, onNetwork, onSelect, onEditing, onFocus, onMoveNode, onPreviewLink,
-      groundAt, positionOf, screenOf, conflictRequest, onConflicts, setTimer, clearTimer});
+      groundAt, positionOf, screenOf, conflictRequest, onConflicts, prefetchPlaceNames, setTimer, clearTimer});
     // What the building check last said about each link, by id, and whether one is running.
     this.conflicts = new Map(); this.checking = null;
     this.network = {nodes: [], fatos: [], links: []};
@@ -239,17 +239,18 @@ export class RoutePanel {
       this.el('b', {class: 'route-tag', id: 'route-mode'}), this.el('span', {id: 'route-mode-text'}));
     body.append(this.status);
     this.addButton = this.el('button', {type: 'button', id: 'route-add', 'aria-pressed': String(this.adding),
-      text: '＋ 지점 추가', onclick: () => this.setAdding(!this.adding)});
+      text: '지점 추가', onclick: () => this.setAdding(!this.adding)});
     this.clearButton = this.el('button', {type: 'button', id: 'route-clear', text: '선택 해제', onclick: () => {this.select(null); this.card?.close({silent: true}); this.showMode();}});
     // Every link against the buildings under it; a single link is checked on
     // its own the moment it is drawn or changed.
     this.checkButton = this.el('button', {type: 'button', id: 'route-check', text: '건물 충돌 검사',
-      title: '모든 구간을 브이월드 건물 도형·높이와 대조합니다', onclick: () => void this.checkConflicts()});
+      title: '모든 구간을 브이월드 건물 도형과 높이에 대조', onclick: () => void this.checkConflicts()});
     body.append(this.el('div', {class: 'sim-row route-tools'}, this.addButton, this.clearButton),
       this.el('div', {class: 'sim-row route-tools route-tools-check'}, this.checkButton));
     this.summary = this.el('p', {class: 'route-summary', id: 'route-summary'});
     body.append(this.summary);
-    body.append(this.el('p', {class: 'route-hint', text: '지점과 구간은 지도에서 직접 다룹니다. 지점·구간에 마우스를 올리면 밝아지고, 클릭하면 카드가 열립니다. 버티포트 FATO도 지점입니다. 순항(F) 구간만 회랑 폭을 갖습니다.'}));
+    // How the map is worked is said on hover over the mode line, not as a paragraph under it.
+    this.status.setAttribute('data-help', '지점과 구간은 지도에서 직접 편집\n마우스를 올리면 강조, 클릭하면 카드 열림\n버티포트 FATO도 지점\n순항(F) 구간만 회랑 폭 보유');
     this.error = this.el('p', {class: 'sim-error', role: 'alert', id: 'route-error'});
     body.append(this.error);
     this.showMode(); this.showSummary();
@@ -267,27 +268,29 @@ export class RoutePanel {
     const mode = this.mode();
     this.status.dataset.mode = mode;
     this.status.querySelector('#route-mode').textContent = MODES[mode].label;
-    let text = MODES[mode].hint;
-    if (mode === 'selected') text = `${this.endpoint(this.selected)?.name ?? '지점'} 선택됨 · ${text}`;
-    if (mode === 'moving') text = `${this.moving.node.name} · ${text}`;
-    if (mode === 'linking') text = `${this.names()[this.linking.from] ?? ''} → ${this.names()[this.linking.to] ?? ''} · ${text}`;
+    // The line names what is picked; what to do next is the mode's hint, on hover.
+    let text = '';
+    if (mode === 'selected') text = `${this.endpoint(this.selected)?.name ?? '지점'} 선택됨`;
+    if (mode === 'moving') text = this.moving.node.name;
+    if (mode === 'linking') text = `${this.names()[this.linking.from] ?? ''} → ${this.names()[this.linking.to] ?? ''}`;
     this.status.querySelector('#route-mode-text').textContent = text;
+    this.status.setAttribute('title', [MODES[mode].hint, this.status.getAttribute('data-help')].filter(Boolean).join('\n'));
     this.addButton?.setAttribute('aria-pressed', String(this.adding));
-    if (this.addButton) this.addButton.textContent = this.adding ? '지점 추가 끝내기' : '＋ 지점 추가';
+    if (this.addButton) this.addButton.textContent = this.adding ? '지점 추가 끝내기' : '지점 추가';
     if (this.clearButton) this.clearButton.hidden = !this.selected;
   }
   showSummary() {
     if (!this.summary) return;
     const corridors = (this.network.links ?? []).filter(link => link.segment === this.corridorSegment).length;
-    let text = `지점 ${this.network.nodes?.length ?? 0} · FATO ${this.network.fatos?.length ?? 0} · 구간 ${this.network.links?.length ?? 0} (순항 회랑 ${corridors})`;
+    let text = `지점 ${this.network.nodes?.length ?? 0}, FATO ${this.network.fatos?.length ?? 0}, 구간 ${this.network.links?.length ?? 0} (순항 회랑 ${corridors})`;
     const problems = (this.network.links ?? []).filter(link => link.problem).length;
-    if (problems) text += ` · FATO 불일치 ${problems}`;
-    if (this.checking) text += this.checking.total === null ? ' · 건물 충돌 검사 준비 중 (지형 측정)' : ` · 건물 충돌 검사 중 ${this.checking.done}/${this.checking.total}`;
+    if (problems) text += `, FATO 불일치 ${problems}`;
+    if (this.checking) text += this.checking.total === null ? ', 건물 충돌 검사 준비 중 (지형 측정)' : `, 건물 충돌 검사 중 ${this.checking.done}/${this.checking.total}`;
     else if (this.conflicts.size) {
       const reports = [...this.conflicts.values()];
       const collisions = reports.filter(report => report?.collisions > 0).length;
       const tight = reports.filter(report => !(report?.collisions > 0) && report?.tight > 0).length;
-      text += ` · 건물 충돌 ${collisions}구간 · 근접 ${tight}구간 (검사 ${this.conflicts.size})`;
+      text += `, 건물 충돌 ${collisions}구간, 근접 ${tight}구간 (검사 ${this.conflicts.size})`;
     }
     this.summary.textContent = text;
     if (this.checkButton) {this.checkButton.disabled = Boolean(this.checking); this.checkButton.textContent = this.checking ? '검사 중…' : '건물 충돌 검사';}
@@ -319,7 +322,7 @@ export class RoutePanel {
     let request;
     try {request = await this.conflictRequest(ids);} catch {request = null;}
     const links = request?.links ?? [];
-    if (!links.length) {this.checking = null; this.showSummary(); if (!ids) this.notify('ready', '검사할 구간이 없습니다.'); return false;}
+    if (!links.length) {this.checking = null; this.showSummary(); if (!ids) this.notify('ready', '검사할 구간 없음'); return false;}
     this.checking = {done: 0, total: links.length};
     this.showSummary();
     let failed = null;
@@ -339,18 +342,18 @@ export class RoutePanel {
     this.showSummary();
     if (failed) {
       const missing = failed?.data?.error === 'buildings_not_configured' || failed?.status === 404;
-      this.notify('error', missing ? '건물 충돌 검사에는 브이월드 건물 자료가 필요합니다 (vworld.json).' : '건물 충돌 검사를 마치지 못했습니다. 서버 연결을 확인하세요.');
+      this.notify('error', missing ? '건물 충돌 검사 불가, 브이월드 건물 자료 필요 (vworld.json)' : '건물 충돌 검사 실패, 서버 연결 확인 필요');
       return false;
     }
     const checked = links.map(link => this.conflicts.get(link.id)).filter(Boolean);
     const collisions = checked.filter(report => report.collisions > 0).length;
     const tight = checked.filter(report => !(report.collisions > 0) && report.tight > 0).length;
     if (ids) {
-      if (collisions || tight) this.notify(collisions ? 'error' : 'stale', `${collisions ? `건물 충돌 ${collisions}구간` : ''}${collisions && tight ? ' · ' : ''}${tight ? `건물 근접 ${tight}구간` : ''} · 지도에 표시했습니다.`);
+      if (collisions || tight) this.notify(collisions ? 'error' : 'stale', `${collisions ? `건물 충돌 ${collisions}구간` : ''}${collisions && tight ? ', ' : ''}${tight ? `건물 근접 ${tight}구간` : ''}, 지도에 표시`);
     } else {
       this.notify(collisions ? 'error' : 'ready', collisions || tight
-        ? `건물 충돌 검사: 충돌 ${collisions}구간, 근접 ${tight}구간 (${links.length}구간 검사) · 지도의 빨간·노란 구간을 보세요.`
-        : `건물 충돌 검사: ${links.length}구간 모두 건물과 30 m 이상 떨어져 있습니다.`);
+        ? `건물 충돌 검사: 충돌 ${collisions}구간, 근접 ${tight}구간 (${links.length}구간 검사), 지도의 빨간색과 노란색 구간 확인`
+        : `건물 충돌 검사: ${links.length}구간 모두 건물과 30 m 이상 이격`);
     }
     return true;
   }
@@ -387,7 +390,7 @@ export class RoutePanel {
       return;
     }
     this.onEditing({crosshair: this.adding, onClick: event => this.mapClick(event),
-      onMove: this.adding ? ground => this.prefetchPlace(ground) : null});
+      onMove: this.adding && this.prefetchPlaceNames ? ground => this.prefetchPlace(ground) : null});
   }
   // "위치 변경": the map answers to the cursor until a click fixes the new
   // place. The card stays open so its position line moves with the cursor.
@@ -431,7 +434,7 @@ export class RoutePanel {
     if (!place) return;
     carried.card?.setPosition(place);
     this.showMoved(carried.node.id, place);
-    this.notify('ready', `${carried.node.name} 위치를 옮겼습니다. 저장을 눌러야 남습니다.`);
+    this.notify('ready', `${carried.node.name} 위치 이동, 저장 필요`);
   }
   // The map showing a waypoint where it was dropped rather than where it is
   // saved. Everything drawn from the network — its label, its height, the
@@ -559,9 +562,9 @@ export class RoutePanel {
       const other = unit.value === 'm' ? `${Math.round(metresToFeet(parsed.metres)).toLocaleString()} ft` : `${Math.round(parsed.metres)} m`;
       const absolute = referenceSelect.value === 'msl' ? parsed.metres : (ground === null ? null : ground + parsed.metres);
       const where = referenceSelect.value === 'msl'
-        ? `절대 고도 (타원체 기준)${ground === null ? '' : ` · 지면 ${Math.round(ground)} m 위 ${Math.round(parsed.metres - ground)} m`}`
-        : `지면 기준 (AGL)${ground === null ? ' · 지면 고도 측정 중' : ` · 지면 ${Math.round(ground)} m → 절대 ${Math.round(absolute)} m`}`;
-      note.textContent = `= ${other} · ${where}`;
+        ? `절대 고도 (타원체 기준)${ground === null ? '' : `, 지면 ${Math.round(ground)} m 위 ${Math.round(parsed.metres - ground)} m`}`
+        : `지면 기준 (AGL)${ground === null ? ', 지면 고도 측정 중' : `, 지면 ${Math.round(ground)} m → 절대 ${Math.round(absolute)} m`}`;
+      note.textContent = `= ${other}, ${where}`;
     };
     unit.onchange = () => {
       const parsed = altitudeFromForm({altitude: altitude.value, unit: unit.value === 'm' ? 'ft' : 'm'}, this.options.limits);
@@ -584,7 +587,7 @@ export class RoutePanel {
     const position = this.el('small', {class: 'route-note'});
     const showPosition = (place, {pending = false} = {}) => {
       position.textContent = `위치 ${Number(place.latitude).toFixed(5)}, ${Number(place.longitude).toFixed(5)}`
-        + (pending ? ' · 클릭하면 여기로' : '');
+        + (pending ? ', 클릭하면 여기로' : '');
       position.dataset.pending = String(pending);
     };
     showPosition(values);
@@ -601,7 +604,7 @@ export class RoutePanel {
       const read = key => form.querySelector(`[name=${key}]`)?.value;
       const parsed = nodeFromForm({name: read('name'), altitude: read('altitude'), unit: read('unit'), altitude_reference: read('altitude_reference'),
         latitude: values.latitude, longitude: values.longitude, place_name: values.place_name}, this.options);
-      if (parsed.errors) {error.textContent = parsed.errors.join(' '); return;}
+      if (parsed.errors) {error.textContent = parsed.errors.join(', '); return;}
       void submit(parsed.definition, error);
     };
     this.open(mode, title, screen, form);
@@ -632,7 +635,7 @@ export class RoutePanel {
           this.notify('ready', `지점 추가: ${node.name}`);
           await this.refresh();
           this.select(node.id);
-        } catch (failure) {error.textContent = this.failureText(failure, '지점을 저장하지 못했습니다.');}
+        } catch (failure) {error.textContent = this.failureText(failure, '지점 저장 실패');}
       }});
     void this.lookupPlace(ground, sequence, built, values);
     void this.measureGround(ground, sequence, built);
@@ -657,19 +660,19 @@ export class RoutePanel {
     if (node.kind === 'fato') {
       const role = ROLE_LABEL[node.role] ?? node.role;
       this.open('node-info', node.name, screen,
-        this.el('p', {class: 'route-info', text: `${node.vertiport_name} · FATO ${node.fato} · ${role}`}),
-        this.el('p', {class: 'route-note', text: node.role === 'takeoff' ? '이륙 B 구간의 끝: 다른 지점을 클릭하면 상승(C·D·E) 구간이 시작됩니다.'
-          : node.role === 'landing' ? '착륙 J 구간의 시작: 다른 지점을 클릭하면 그 지점에서 강하(G·H·I) 구간이 이어집니다.'
-          : '이착륙 FATO: 다른 지점을 클릭한 뒤 이 FATO를 이륙으로 쓸지 착륙으로 쓸지 고릅니다.'}),
+        this.el('p', {class: 'route-info', text: `${node.vertiport_name} FATO ${node.fato} (${role})`}),
+        this.el('p', {class: 'route-note', text: node.role === 'takeoff' ? '이륙 B 구간의 끝, 다른 지점 클릭 시 상승(C, D, E) 구간 시작'
+          : node.role === 'landing' ? '착륙 J 구간의 시작, 다른 지점 클릭 시 그 지점에서 강하(G, H, I) 구간 연결'
+          : '이착륙 FATO, 다른 지점 클릭 후 이륙 또는 착륙 용도 선택'}),
         this.el('div', {class: 'sim-actions'}, this.el('button', {type: 'button', text: '보기', onclick: () => this.onFocus(node.id)})));
       return;
     }
     const place = this.positionOf(id);
-    const absolute = place && Number.isFinite(place.height) ? ` · 절대 ${Math.round(place.height)} m` : '';
+    const absolute = place && Number.isFinite(place.height) ? `, 절대 ${Math.round(place.height)} m` : '';
     const links = (this.network.links ?? []).filter(link => link.from === id || link.to === id).length;
     this.open('node-info', node.name, screen,
       this.el('p', {class: 'route-info', text: altitudeText(node) + absolute}),
-      this.el('p', {class: 'route-note', text: `${node.latitude.toFixed(5)}, ${node.longitude.toFixed(5)} · 구간 ${links}개 · 다른 지점을 클릭하면 여기서 구간이 이어집니다.`}),
+      this.el('p', {class: 'route-note', title: '다른 지점 클릭 시 여기서 구간 연결', text: `${node.latitude.toFixed(5)}, ${node.longitude.toFixed(5)} (구간 ${links}개)`}),
       this.el('div', {class: 'sim-actions'},
         this.el('button', {type: 'button', class: 'place-confirm', text: '수정', onclick: () => this.openNodeEdit(node, screen)}),
         this.el('button', {type: 'button', text: '보기', onclick: () => this.onFocus(node.id)}),
@@ -677,7 +680,7 @@ export class RoutePanel {
   }
   openNodeEdit(node, screen) {
     const place = this.positionOf(node.id);
-    const card = this.nodeForm({mode: 'node-edit', title: `지점 수정 · ${node.name}`, screen, ground: place ? place.ground : null,
+    const card = this.nodeForm({mode: 'node-edit', title: `지점 수정: ${node.name}`, screen, ground: place ? place.ground : null,
       move: () => this.startMove(node, card),
       values: {name: node.name, latitude: node.latitude, longitude: node.longitude, altitude_m: node.altitude_m, altitude_reference: node.altitude_reference},
       submit: async (definition, error) => {
@@ -688,7 +691,7 @@ export class RoutePanel {
           await this.refresh();
           const touching = this.linksTouching(node.id);
           if (touching.length) void this.checkConflicts(touching);
-        } catch (failure) {error.textContent = this.failureText(failure, '지점을 수정하지 못했습니다.');}
+        } catch (failure) {error.textContent = this.failureText(failure, '지점 수정 실패');}
       }});
     return card;
   }
@@ -703,7 +706,7 @@ export class RoutePanel {
     for (const x of [6, 190]) fixed.append(this.svg('rect', {x, y: 88, width: 28, height: 4, rx: 1.5}));
     fixed.append(this.svg('path', {class: 'route-profile-ground', d: 'M4 92H220'}),
       this.svg('path', {d: 'M34 88V80'}), this.svg('path', {d: 'M190 80V88'}),
-      this.svg('text', {x: 20, y: 105, text: 'A·B 이륙'}), this.svg('text', {x: 204, y: 105, text: 'J·K 착륙'}));
+      this.svg('text', {x: 20, y: 105, text: 'A, B 이륙'}), this.svg('text', {x: 204, y: 105, text: 'J, K 착륙'}));
     for (const [x, y] of [[34, 80], [86, 26], [138, 26], [190, 80]]) fixed.append(this.svg('circle', {cx: x, cy: y, r: 2.4}));
     drawing.append(fixed);
     for (const segment of this.segments) {
@@ -717,7 +720,7 @@ export class RoutePanel {
       const part = this.svg('g', {class: `route-part${picked ? ' route-picked' : ''}${locked ? ' route-locked' : ''}`, 'data-segment': segment.id,
         style: `--segment:${segment.color}`, role: 'radio', tabindex: locked ? '-1' : '0', 'aria-checked': picked ? 'true' : 'false',
         ...(locked ? {'aria-disabled': 'true'} : {}),
-        'aria-label': `${segment.id} ${segment.label} · ${(segment.parts ?? []).join(', ') || segment.korean}${corridor ? ' · 회랑 폭 입력' : ''}${locked ? ' · FATO 구간이라 고를 수 없음' : ''}`});
+        'aria-label': `${segment.id} ${segment.label}: ${(segment.parts ?? []).join(', ') || segment.korean}${corridor ? ', 회랑 폭 입력' : ''}${locked ? ', FATO 구간이라 고를 수 없음' : ''}`});
       const d = path(shape.line);
       part.append(this.svg('path', {class: 'route-part-hit', d}), this.svg('path', {class: 'route-part-line', d}),
         this.svg('text', {class: 'route-part-name', x: shape.label[0], y: shape.label[1], text: segment.korean ?? segment.label}),
@@ -745,15 +748,15 @@ export class RoutePanel {
       // every direction between them is already a segment.
       const joined = linkBetween(a, b, links);
       this.error.textContent = joined
-        ? `${names[a] ?? a} · ${names[b] ?? b}: 이미 이어져 있습니다. 구간을 클릭하면 수정할 수 있습니다.`
-        : 'FATO끼리는 바로 이을 수 없습니다. 사이에 지점을 두세요.';
+        ? `${names[a] ?? a}, ${names[b] ?? b}: 이미 연결됨, 구간 클릭으로 수정`
+        : 'FATO끼리 직접 연결 불가, 사이에 지점 필요';
       if (!joined) this.select(b);
       return;
     }
     const state = {from: directions[0].from, to: directions[0].to, width_m: this.options.defaults?.width_m ?? 300, segment: null, name: ''};
     this.showLinking(state);
     const error = this.el('p', {class: 'sim-error', role: 'alert'});
-    const heading = this.el('p', {class: 'route-note', text: `${names[state.from]} → ${names[state.to]} · 프로파일에서 이 구간을 클릭하면 그려집니다.`});
+    const heading = this.el('p', {class: 'route-note', text: `${names[state.from]} → ${names[state.to]}, 프로파일에서 종류 선택`});
     const content = [heading];
     // The run this link can be: a FATO fixes it, otherwise the picker is open
     // with the likely run marked. The drawing is rebuilt when the direction changes.
@@ -767,15 +770,15 @@ export class RoutePanel {
         if (segment === this.corridorSegment) this.widthStep(state, error); else void this.createLink(state, error);
       }, {allowed: fixed ? [fixed] : null}));
       note.textContent = fixed
-        ? (fixed === 'C' ? 'FATO에서 출발하는 구간은 상승(C·D·E)만 그릴 수 있습니다 · 상승을 클릭하면 그려집니다.'
-          : 'FATO로 들어오는 구간은 강하(G·H·I)만 그릴 수 있습니다 · 강하를 클릭하면 그려집니다.')
-        : '상승은 C·D·E, 강하는 G·H·I를 한 대각선으로 봅니다 · 순항(F)만 회랑 폭을 묻습니다.';
+        ? (fixed === 'C' ? 'FATO에서 출발하는 구간은 상승(C, D, E)만 가능, 상승 클릭 시 생성'
+          : 'FATO로 들어오는 구간은 강하(G, H, I)만 가능, 강하 클릭 시 생성')
+        : '상승(C, D, E)과 강하(G, H, I)는 각각 한 대각선으로 표시, 순항(F)만 회랑 폭 입력';
     };
     if (directions.length > 1) {
       const choice = this.el('div', {class: 'route-choice', role: 'radiogroup', 'aria-label': 'FATO 사용'});
       for (const [index, direction] of directions.entries()) {
         const input = this.el('input', {type: 'radio', name: 'use', value: direction.use, checked: index === 0 ? '' : undefined});
-        input.onchange = () => {if (input.checked) {state.from = direction.from; state.to = direction.to; heading.textContent = `${names[state.from]} → ${names[state.to]} · 종류를 고르면 구간이 그려집니다.`; drawPicker(); this.showLinking(state); this.showMode();}};
+        input.onchange = () => {if (input.checked) {state.from = direction.from; state.to = direction.to; heading.textContent = `${names[state.from]} → ${names[state.to]}, 프로파일에서 종류 선택`; drawPicker(); this.showLinking(state); this.showMode();}};
         choice.append(this.el('label', {}, input, this.el('span', {text: direction.use === 'takeoff' ? `이륙 (B → 상승): ${names[direction.from]} → ${names[direction.to]}` : `착륙 (강하 → J): ${names[direction.from]} → ${names[direction.to]}`})));
       }
       content.push(this.el('span', {class: 'route-label', text: 'FATO 사용'}), choice);
@@ -792,7 +795,7 @@ export class RoutePanel {
       max: String(this.options.limits?.width_m?.[1] ?? 5000), value: String(state.width_m)});
     width.value = String(state.width_m);
     const nameInput = this.el('input', {name: 'name', type: 'text', maxlength: '80', placeholder: `${names[state.from]} → ${names[state.to]}`});
-    form.append(this.el('p', {class: 'route-note', text: `${names[state.from]} → ${names[state.to]} · F 순항 회랑`}),
+    form.append(this.el('p', {class: 'route-note', text: `${names[state.from]} → ${names[state.to]}, F 순항 회랑`}),
       this.el('label', {}, this.el('span', {text: '회랑 폭 (m)'}), width),
       this.el('label', {}, this.el('span', {text: '구간 이름 (비우면 자동)'}), nameInput),
       this.el('div', {class: 'sim-actions'}, this.el('button', {type: 'submit', class: 'place-confirm', text: '확인'}),
@@ -806,7 +809,7 @@ export class RoutePanel {
   }
   async createLink(state, error) {
     const parsed = linkFromForm(state, this.options);
-    if (parsed.errors) {error.textContent = parsed.errors.join(' '); return;}
+    if (parsed.errors) {error.textContent = parsed.errors.join(', '); return;}
     try {
       const {link} = await this.api.createLink(parsed.definition);
       this.showLinking(null);
@@ -816,7 +819,7 @@ export class RoutePanel {
       // The route continues from where it arrived.
       this.select(link.to);
       void this.checkConflicts([link.id]);
-    } catch (failure) {error.textContent = this.failureText(failure, '구간을 저장하지 못했습니다.');}
+    } catch (failure) {error.textContent = this.failureText(failure, '구간 저장 실패');}
   }
   openLinkEdit(link, screen = null) {
     this.editingLink = link;
@@ -849,14 +852,14 @@ export class RoutePanel {
       drawn ? this.el('p', {class: 'route-note route-drawn', text: drawn}) : null,
       this.el('label', {}, this.el('span', {text: '이름'}), name),
       this.el('span', {class: 'route-label', text: '구간 종류'}), picker, segment,
-      fixed ? this.el('p', {class: 'route-note', text: fixed === 'C' ? 'FATO에서 출발: 상승(C·D·E)으로 고정' : 'FATO로 도착: 강하(G·H·I)로 고정'}) : null,
+      fixed ? this.el('p', {class: 'route-note', text: fixed === 'C' ? 'FATO에서 출발: 상승(C, D, E)으로 고정' : 'FATO로 도착: 강하(G, H, I)로 고정'}) : null,
       widthField,
       this.el('div', {class: 'sim-actions'}, this.el('button', {type: 'submit', class: 'place-confirm', text: '저장'}),
         this.el('button', {type: 'button', text: '취소', onclick: () => this.card?.close()}), this.dangerButton(() => this.removeLink(link))), error].filter(Boolean));
     form.onsubmit = event => {
       event.preventDefault();
       const parsed = linkFromForm({from: link.from, to: link.to, width_m: width.value, segment: segment.value, name: name.value}, this.options);
-      if (parsed.errors) {error.textContent = parsed.errors.join(' '); return;}
+      if (parsed.errors) {error.textContent = parsed.errors.join(', '); return;}
       void (async () => {
         try {
           await this.api.updateLink(link.id, parsed.definition);
@@ -864,13 +867,13 @@ export class RoutePanel {
           this.notify('ready', `구간 수정: ${parsed.definition.name ?? link.name}`);
           await this.refresh();
           void this.checkConflicts([link.id]);
-        } catch (failure) {error.textContent = this.failureText(failure, '구간을 수정하지 못했습니다.');}
+        } catch (failure) {error.textContent = this.failureText(failure, '구간 수정 실패');}
       })();
     };
     const at = screen ?? this.screenFor(link.to);
-    this.open('link-edit', `구간 · ${link.segment} ${link.name}`, at, form);
+    this.open('link-edit', `구간: ${link.segment} ${link.name}`, at, form);
   }
-  failureText(failure, fallback) {return failure?.data?.message ? `${fallback} ${failure.data.message}` : fallback;}
+  failureText(failure, fallback) {return failure?.data?.message ? `${fallback}: ${failure.data.message}` : fallback;}
   // ---- server ------------------------------------------------------------
   async removeNode(node) {
     try {
@@ -879,7 +882,7 @@ export class RoutePanel {
       this.card?.close({silent: true});
       this.notify('ready', `지점 삭제: ${node.name}`);
       await this.refresh();
-    } catch {this.notify('error', '지점을 삭제하지 못했습니다.');}
+    } catch {this.notify('error', '지점 삭제 실패');}
   }
   async removeLink(link) {
     try {
@@ -888,23 +891,25 @@ export class RoutePanel {
       this.card?.close({silent: true});
       this.notify('ready', `구간 삭제: ${link.name}`);
       await this.refresh();
-    } catch {this.notify('error', '구간을 삭제하지 못했습니다.');}
+    } catch {this.notify('error', '구간 삭제 실패');}
   }
   async refresh() {
     this.moved = null;   // whatever the server answers is where things really are
     try {
-      const network = await this.api.network();
-      this.network = {nodes: network.nodes ?? [], fatos: network.fatos ?? [], links: network.links ?? []};
+      this.setSavedRoutes(await this.api.network());
     } catch {
-      this.notify('error', '항로 목록을 불러오지 못했습니다.');
+      this.notify('error', '항로 목록 불러오기 실패');
       return;
     }
+    this.onNetwork(this.network, this.segments);
+  }
+  setSavedRoutes(network) {
+    this.network = {nodes: network.nodes ?? [], fatos: network.fatos ?? [], links: network.links ?? []};
     const ids = new Set(this.network.links.map(link => link.id));
     for (const id of [...this.conflicts.keys()]) if (!ids.has(id)) this.conflicts.delete(id);
     // A link added anywhere — here or on someone else's screen — changes what
     // the selected waypoint can still be joined to.
     this.select(this.endpoint(this.selected) ? this.selected : null);
     this.showSummary(); this.showMode();
-    this.onNetwork(this.network, this.segments);
   }
 }

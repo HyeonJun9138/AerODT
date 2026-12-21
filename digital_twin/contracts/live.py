@@ -1,6 +1,7 @@
 """Immutable live-state contracts; no transport, rendering or file dependencies."""
 from dataclasses import dataclass
 from .sensor_estimation import SensorPosterior,SensorEstimation
+from .actuator_observation import ActuatorObservation
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,21 @@ class ChargingConnection:
     port_right_m: float
     port_height_m: float
     state: str = 'charging'
+    port_forward_m: float = 0.0
+
+
+@dataclass(frozen=True)
+class SkidCarrierPose:
+    """Deck-relative offsets from the associated aircraft, in metres."""
+    equipment: str
+    phase: str
+    north_m: float
+    east_m: float
+    heading_deg: float
+    reverse: bool
+    lift_m: float
+    grip: float
+    travel_m: float
 
 
 @dataclass(frozen=True)
@@ -87,6 +103,8 @@ class TwinEntity:
     # recorded and never enforced. Absent for anything the twin does not fly.
     battery_pct: float | None = None
     charge_state: str | None = None
+    actuator_observation: ActuatorObservation | None = None
+    skid_carrier: SkidCarrierPose | None = None
 
 
 @dataclass(frozen=True)

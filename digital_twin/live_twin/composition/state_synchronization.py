@@ -95,8 +95,13 @@ def _speed(velocity):
 
 class LiveSynchronizer:
     def __init__(self, definitions=None, retention_seconds=300, matcher=None, view=None, sweep_seconds=20.0,
-                 estimation=None, prediction_history=None):
+                 estimation=None, prediction_history=None, wanted=None):
         self.definitions = definitions if definitions is not None else load_definitions()
+        # Whether any display may want a kind of entity, read each tick: callable(kind) -> bool,
+        # supplied by composition from who is listening. Propagated satellites exist for the
+        # display, so with no satellite listener the catalogue is not propagated at all.
+        # None: everything is wanted.
+        self.wanted = wanted
         self.retention_seconds = retention_seconds
         # What the operator decided about state estimation: a value or a
         # callable read each tick, so a change applies without a restart.
@@ -181,8 +186,11 @@ class LiveSynchronizer:
         policy = self.policy()
         model = self.aircraft_model(policy)
         result = {}
+        satellites_wanted = self.wanted is None or bool(self.wanted("satellite"))
         for record in records:
             if record.format == "celestrak_gp":
+                if not satellites_wanted:
+                    continue
                 max_jump = self.definitions['satellite']['max_update_jump_m']
                 for entity in self._satellites(record, target_time):
                     prior = old.get(entity.entity_id)

@@ -8,17 +8,116 @@
   "assets": [
     {
       "file": "boarding_pavilion.glb",
-      "bytes": 820716,
-      "sha256": "d3185a6b011a36441f43b26e883f4dc9747fd3de4603036e9702c70607b90159",
-      "triangles": 852,
+      "bytes": 752964,
+      "sha256": "b5ca85203ae12dc5c3ab5f79e96c0728635aad47f16825873c56116346fdda72",
+      "triangles": 820,
       "primitives": 8
     },
     {
       "file": "charging_station.glb",
-      "bytes": 614480,
-      "sha256": "bf734e392ade6051216c0cc05f22c4fa50654a91e107f900ab70f748956652ce",
-      "triangles": 676,
+      "bytes": 557148,
+      "sha256": "a66f7519c98bc477849bcd8b83b025622efbbcb690a098fb14fcb41cd3acd37e",
+      "triangles": 996,
       "primitives": 6
+    },
+    {
+      "file": "gate_lounge.glb",
+      "bytes": 861864,
+      "sha256": "4dd5706b8c9d475ac0a37dd74bdfa4e17d0ebe2e38cf458e9fa70356b13c6d78",
+      "triangles": 1990,
+      "primitives": 8,
+      "size_m": [
+        9.6,
+        5.2,
+        3.6
+      ],
+      "axes": "x: along the row from the cabinet's end; y: up; z: front (the stand) to back",
+      "stair_m": [
+        [
+          3.4,
+          3.2
+        ],
+        [
+          3.4,
+          0.55
+        ]
+      ],
+      "door_m": [
+        6.2,
+        1.8
+      ],
+      "seats_m": [
+        [
+          2.9,
+          4.55,
+          "front"
+        ],
+        [
+          3.52,
+          4.55,
+          "front"
+        ],
+        [
+          4.14,
+          4.55,
+          "front"
+        ],
+        [
+          4.76,
+          4.55,
+          "front"
+        ],
+        [
+          5.38,
+          4.55,
+          "front"
+        ],
+        [
+          6.0,
+          4.55,
+          "front"
+        ],
+        [
+          6.62,
+          4.55,
+          "front"
+        ],
+        [
+          7.24,
+          4.55,
+          "front"
+        ],
+        [
+          7.86,
+          4.55,
+          "front"
+        ],
+        [
+          8.48,
+          4.55,
+          "front"
+        ],
+        [
+          8.95,
+          1.2,
+          "row"
+        ],
+        [
+          8.95,
+          1.82,
+          "row"
+        ],
+        [
+          8.95,
+          2.44,
+          "row"
+        ],
+        [
+          8.95,
+          3.06,
+          "row"
+        ]
+      ]
     }
   ]
 }

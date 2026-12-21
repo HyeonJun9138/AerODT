@@ -1,6 +1,7 @@
 #include "aerodt/digital_twin/simulation/contact/contact_response.hpp"
 
 #include <cmath>
+#include <algorithm>
 #include <stdexcept>
 
 namespace aerodt::digital_twin::simulation::contact {
@@ -117,7 +118,9 @@ VehicleState CalculateCollisionResponse(std::chrono::nanoseconds step,
       current_state.angular_acceleration_body_radps2 * dt;
   const Vector3 average_linear_velocity_body =
       current_state.orientation_body_to_ned.Conjugate().Rotate(average_linear_velocity_ned);
-  const Vector3 contact_offset = contact.impact_point_ned_m - contact.collision_position_ned_m;
+  const Vector3 offset_ned = contact.impact_point_ned_m - contact.collision_position_ned_m;
+  const Vector3 contact_offset = parameters.physical_impulse_units
+      ? current_state.orientation_body_to_ned.Conjugate().Rotate(offset_ned) : offset_ned;
   const Vector3 contact_velocity_body =
       average_linear_velocity_body + average_angular_velocity_body.Cross(contact_offset);
 
@@ -137,7 +140,8 @@ VehicleState CalculateCollisionResponse(std::chrono::nanoseconds step,
   next.linear_velocity_ned_mps =
       average_linear_velocity_ned + normal_ned * (restitution_impulse * inverse_mass);
   next.angular_velocity_body_radps =
-      average_angular_velocity_body + radius_cross_normal * restitution_impulse;
+      average_angular_velocity_body + (parameters.physical_impulse_units
+          ? inertia_inverse * radius_cross_normal : radius_cross_normal) * restitution_impulse;
 
   const Vector3 tangent_velocity_body =
       contact_velocity_body - normal_body * normal_body.Dot(contact_velocity_body);
@@ -150,16 +154,20 @@ VehicleState CalculateCollisionResponse(std::chrono::nanoseconds step,
     if (std::abs(friction_denominator) <= kEpsilon) {
       throw std::runtime_error("Collision friction impulse is singular.");
     }
-    const double friction_impulse =
-        -tangent_velocity_body.Norm() * parameters.friction / friction_denominator;
+    const double friction_impulse = parameters.physical_impulse_units
+        ? -std::min(tangent_velocity_body.Norm() / friction_denominator,
+                    parameters.friction * std::abs(restitution_impulse))
+        : -tangent_velocity_body.Norm() * parameters.friction / friction_denominator;
     const Vector3 tangent_unit_ned =
         current_state.orientation_body_to_ned.Rotate(tangent_unit_body);
     // Preserve ProjectAirSim's original linear and angular friction scaling.
     next.linear_velocity_ned_mps =
-        next.linear_velocity_ned_mps + tangent_unit_ned * friction_impulse;
+        next.linear_velocity_ned_mps + tangent_unit_ned *
+            (friction_impulse * (parameters.physical_impulse_units ? inverse_mass : 1.0));
     next.angular_velocity_body_radps =
         next.angular_velocity_body_radps +
-        radius_cross_tangent * (friction_impulse * inverse_mass);
+        (parameters.physical_impulse_units ? (inertia_inverse * radius_cross_tangent) * friction_impulse
+            : radius_cross_tangent * (friction_impulse * inverse_mass));
   }
 
   next.linear_acceleration_ned_mps2 = {};

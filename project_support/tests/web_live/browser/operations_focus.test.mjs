@@ -9,13 +9,28 @@ test('arrival board row focuses aircraft by aircraft ID, including keyboard',()=
  p.fillLiveBoard(host); const row=host.querySelector('tbody').children[0];row.click();
  assert.deepEqual(calls,['UAM1']);row.onkeydown({key:'Enter',preventDefault(){}});assert.equal(calls.length,2);
 });
-test('PSU deck click focuses map and retains detail toggle',()=>{
+test('PSU deck click focuses map and keeps its selected day schedule',()=>{
  const calls=[],session={subscribe:()=>()=>{}};
  const p=new PsuPanel({document:fakeDocument,session,onFocusDeck:id=>calls.push(id),deckView:{open(){},close(){}}});
  p.deckHost=new FakeElement('div');p.drawDecks=()=>{};
- p.openDeck('VP1');p.openDeck('VP1');assert.deepEqual(calls,['VP1','VP1']);assert.equal(p.deckId,null);
+ p.openDeck('VP1');p.openDeck('VP1');assert.deepEqual(calls,['VP1','VP1']);assert.equal(p.deckId,'VP1');
+ p.openDeck(null);assert.equal(p.deckId,null);
 });
 import {OperationsFocus} from '../../../../user_application/web/domains/uam/operations/operations_focus.js';
+test('carrier focus survives a handover, toggles off and rejects a stale deck during a 3D switch',async()=>{
+ const record={id:'VP1'},owner={},first={equipment:'VP1-K02',aircraft_id:'A1'},second={...first,aircraft_id:'A2'};
+ const globe={is2D:()=>false,followCarrier:t=>{globe.carrierTarget=t;return true;},stopTracking:()=>{globe.carrierTarget=null;}};
+ const nav=new OperationsFocus({globe:()=>globe});
+ const show=unit=>nav.carrierControls(owner,record,{carriers:{units:[unit]}},()=>{});
+ await show(first).pick(first);
+ assert.equal(show(second).selected,first.equipment);
+ assert.equal(globe.carrierTarget.unit.aircraft_id,'A2');
+ await show(second).pick(second);assert.equal(globe.carrierTarget,null);
+ let done;
+ globe.is2D=()=>true;globe.setSceneMode=()=>new Promise(resolve=>{done=resolve;});
+ const pending=show(first).pick(first);nav.releaseCarrier(owner);done(true);await pending;
+ assert.equal(globe.carrierTarget,null);
+});
 test('operational aircraft links focus the received Physical aircraft',()=>{
  const selected=[],globe={items:new Map([['physical:UAM1',{}]]),select:id=>selected.push(id),focus:()=>{}};
  const nav=new OperationsFocus({globe:()=>globe});nav.aircraft('UAM1');

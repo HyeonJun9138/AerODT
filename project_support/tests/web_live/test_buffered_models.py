@@ -71,3 +71,178 @@ def test_model_range_and_oversized_files_keep_static_response(tmp_path):
             assert partial.status_code==206 and partial.content==data[4:8]
             assert 'content-encoding' not in partial.headers and not files.cache
     asyncio.run(run())
+
+
+def test_large_local_model_streams_unchanged_without_a_second_software_copy(tmp_path):
+    async def run():
+        payload = b'glTF' + b'abcdefgh'*140_000
+        path = tmp_path/'cabin.glb'
+        path.write_bytes(payload)
+        files = BufferedModelFiles(directory=tmp_path)
+        def unexpected(*args):
+            raise AssertionError('compressing and buffering a local model')
+        files.read_model = unexpected
+        transport = httpx.ASGITransport(app=files,client=('127.0.0.1',5721))
+        async with httpx.AsyncClient(transport=transport, base_url='http://127.0.0.1:8010') as client:
+            first = await client.get('/cabin.glb')
+            assert first.content == payload and 'content-encoding' not in first.headers
+            assert first.headers['vary'] == 'Accept-Encoding'
+            assert first.headers['cache-control'] == 'no-cache'
+            tag = first.headers['etag']
+            head = await client.head('/cabin.glb')
+            assert head.headers['etag'] == tag and int(head.headers['content-length']) == len(payload)
+            again = await client.get('/cabin.glb', headers={'If-None-Match':tag})
+            assert again.status_code == 304 and not again.content and again.headers['vary'] == 'Accept-Encoding'
+            partial = await client.get('/cabin.glb', headers={'range':'bytes=4-7'})
+            assert partial.status_code == 206 and partial.content == payload[4:8]
+            path.write_bytes(b'changed'+payload)
+            changed = await client.get('/cabin.glb', headers={'If-None-Match':tag})
+            assert changed.content == b'changed'+payload and changed.headers['etag'] != tag
+            assert not files.preparing and not files.cache and not files.bytes
+    asyncio.run(run())
+
+
+def test_only_the_remote_gzip_representation_is_retained_and_validated(tmp_path):
+    async def run():
+        payload = b'glTF' + b'abcdefgh'*140_000
+        path = tmp_path/'cabin.glb'
+        path.write_bytes(payload)
+        files = BufferedModelFiles(directory=tmp_path)
+        remote = httpx.ASGITransport(app=files, client=('192.0.2.7',5721))
+        local = httpx.ASGITransport(app=files, client=('::1',5721))
+        async with httpx.AsyncClient(transport=remote, base_url='http://test') as net, \
+                   httpx.AsyncClient(transport=local, base_url='http://localhost:8010') as here:
+            plain = await here.get('/cabin.glb', headers={'Accept-Encoding':'gzip, deflate'})
+            assert 'content-encoding' not in plain.headers
+            req = {'Accept-Encoding':'gzip', 'If-None-Match':plain.headers['etag']}
+            g = await net.get('/cabin.glb', headers=req)
+            assert g.status_code == 200 and g.content == payload
+            assert g.headers['content-encoding'] == 'gzip' and g.headers['etag'] != plain.headers['etag']
+            assert files.bytes == int(g.headers['content-length'])
+            same = await net.get('/cabin.glb', headers={'Accept-Encoding':'gzip','If-None-Match':g.headers['etag']})
+            assert same.status_code == 304 and same.headers['vary'] == 'Accept-Encoding'
+            for enc in ('gzip, identity;q=0', 'gzip, *;q=0'):
+                forced = await here.get('/cabin.glb', headers={'Accept-Encoding':enc})
+                assert forced.content == payload and forced.headers['etag'] == g.headers['etag']
+            identity = await net.get('/cabin.glb', headers={'Accept-Encoding':'identity','If-None-Match':g.headers['etag']})
+            assert identity.content == payload and 'content-encoding' not in identity.headers
+            assert len(files.cache)==1 and files.bytes == int(g.headers['content-length'])
+    asyncio.run(run())
+
+
+def test_many_small_modules_use_at_most_two_worker_dispatches_each(tmp_path, monkeypatch):
+    """Avoid queuing an open, read and close separately behind each simulation tick."""
+    import anyio.to_thread
+    from communication.web.visual_static import RevalidatedStaticFiles
+
+    async def run():
+        files = RevalidatedStaticFiles(directory=tmp_path)
+        app = Starlette(routes=[Mount('/', app=files)])
+        dispatches = []
+        dispatch = anyio.to_thread.run_sync
+
+        async def counted(fn, *args, **kwargs):
+            dispatches.append(fn)
+            return await dispatch(fn, *args, **kwargs)
+
+        monkeypatch.setattr(anyio.to_thread, 'run_sync', counted)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            await client.head('/check')
+            for name in ('module.js', 'console.css', 'translation.json', 'plane.svg'):
+                file = tmp_path / name
+                source = ('테스트' * 10_000).encode()
+                file.write_bytes(source)
+                dispatches.clear()
+                response = await client.get('/' + name)
+                assert response.content == source
+                assert 0 < len(dispatches) <= 2, (name, dispatches)
+                assert response.headers['cache-control'] == 'no-cache'
+                assert int(response.headers['content-length']) == len(source)
+                etag = response.headers['etag']
+                check = await client.get('/' + name, headers={'If-None-Match': etag})
+                assert check.status_code == 304 and not check.content
+                assert check.headers['cache-control'] == 'no-cache'
+                assert check.headers['etag'] == etag
+                file.write_bytes(b'revised')
+                changed = await client.get('/' + name, headers={'If-None-Match': etag})
+                assert changed.content == b'revised' and changed.headers['etag'] != etag
+    asyncio.run(run())
+
+
+def test_module_method_range_head_and_large_reads_keep_static_semantics(tmp_path):
+    from communication.web.visual_static import RevalidatedStaticFiles
+
+    async def run():
+        root = tmp_path / 'web'
+        root.mkdir()
+        (root / 'entry.js').write_bytes(b'export const n=1;')
+        (root / 'icons.svg').write_bytes(b'x' * 524288)
+        files = RevalidatedStaticFiles(directory=root)
+        app = Starlette(routes=[Mount('/', app=files)])
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            head = await client.head('/entry.js')
+            assert head.status_code == 200 and not head.content
+            assert int(head.headers['content-length']) == 17
+            part = await client.get('/entry.js', headers={'Range': 'bytes=7-11'})
+            assert part.status_code == 206 and part.content == b'const'
+            assert part.headers['cache-control'] == 'no-cache'
+            assert (await client.get('/icons.svg')).content == b'x' * 524288
+            assert (await client.get('/missing.js')).status_code == 404
+            assert (await client.post('/entry.js')).status_code == 405
+    asyncio.run(run())
+
+
+def test_resource_changed_after_validation_is_not_served_with_old_headers(tmp_path):
+    from communication.web.visual_static import RevalidatedStaticFiles
+
+    async def run():
+        source = tmp_path / 'ui.js'
+        source.write_bytes(b'before')
+
+        class ChangingFiles(RevalidatedStaticFiles):
+            def _read_resource(self, path, original):
+                source.write_bytes(b'new contents')
+                return super()._read_resource(path, original)
+
+        files = ChangingFiles(directory=tmp_path)
+        app = Starlette(routes=[Mount('/', app=files)])
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            previous = await client.head('/ui.js')
+            response = await client.get('/ui.js')
+            assert response.content == b'new contents'
+            assert int(response.headers['content-length']) == len(response.content)
+            assert response.headers['etag'] != previous.headers['etag']
+            assert (await client.head('/ui.js')).headers['etag'] == response.headers['etag']
+    asyncio.run(run())
+
+
+def test_simultaneous_dashboard_clients_share_compressed_resources_but_revalidate(tmp_path):
+    from communication.web.visual_static import RevalidatedStaticFiles
+
+    class RecordingFiles(RevalidatedStaticFiles):
+        reads = 0
+
+        def _read_resource(self, path, stat):
+            self.reads += 1
+            return super()._read_resource(path, stat)
+
+    async def run():
+        f = tmp_path / 'entry.js'
+        data = b'export const entry=1;\n' * 1000
+        f.write_bytes(data)
+        files = RecordingFiles(directory=tmp_path, cache_bytes=4096)
+        app = Starlette(routes=[Mount('/', app=files)])
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            answers = await asyncio.gather(*(client.get('/entry.js') for _ in range(16)))
+            assert files.reads == 1
+            assert all(r.content == data and r.headers['Content-Encoding'] == 'gzip' for r in answers)
+            etag = answers[0].headers['etag']
+            assert (await client.get('/entry.js', headers={'If-None-Match':etag})).status_code == 304
+            assert (await client.get('/entry.js', headers={'range':'bytes=1-4'})).content == data[1:5]
+            plain = await client.get('/entry.js', headers={'Accept-Encoding':'identity'})
+            assert plain.content == data and 'content-encoding' not in plain.headers
+            f.write_bytes(data + b'// edit')
+            newer = await client.get('/entry.js', headers={'If-None-Match':etag})
+            assert newer.content == data + b'// edit' and newer.headers['etag'] != etag
+            assert files.bytes <= 4096 and not files.preparing
+    asyncio.run(run())

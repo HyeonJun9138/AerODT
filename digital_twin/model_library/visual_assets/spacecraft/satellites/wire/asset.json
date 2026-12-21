@@ -55,8 +55,33 @@
     "browser_measured_extent": 34.318912506103516
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "adffb87ebd6d884f47b8d82b0aa8c37f72dc1c72bf532ba4117a94c392f6b2d0",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "aluminium": 3,
+      "array_back": 1,
+      "colour_paint": 1,
+      "dark_metal": 3,
+      "grey_paint": 5,
+      "mirror": 1,
+      "silver_foil": 7,
+      "solar_cells": 1,
+      "white_paint": 13
+    },
+    "texture_coordinates": {
+      "primitives": 8,
+      "before": 36300,
+      "after": 36300
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "wire",
@@ -64,8 +89,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 375404,
-    "sha256": "adffb87ebd6d884f47b8d82b0aa8c37f72dc1c72bf532ba4117a94c392f6b2d0"
+    "bytes": 321160,
+    "sha256": "5afc2d0f3f6753cd969378044090b55f6a95c8548c990e869f65960fd1aa6761"
   },
   "geometry": {
     "meshes": 1,
@@ -86,12 +111,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "adffb87ebd6d884f47b8d82b0aa8c37f72dc1c72bf532ba4117a94c392f6b2d0"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "5afc2d0f3f6753cd969378044090b55f6a95c8548c990e869f65960fd1aa6761"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 8402,
-    "sha256": "d932cbfaf29abb505a8b5882e7555a4eec13da1331f50773fc5fa5552cd97329"
+    "bytes": 14000,
+    "sha256": "1a06321faa9f0fc61f357860a078b90658cfd13428b2f1899dabc4230d7cbeba"
   }
 }

@@ -1,5 +1,6 @@
 """Predicted release must improve flow without granting an occupied final pad."""
 import math
+import pytest
 from digital_twin.simulation.psu_sequencing import PsuSequencer, ARRIVAL
 from user_application.uam_mission.traffic_awareness import TrafficAwareness, closest
 
@@ -128,9 +129,11 @@ def test_imminent_committed_arrival_keeps_departure_at_stand_until_pad_clears():
     assert engine.aircraft['A'].phase=='gate_out'
 
 
-def test_stand_freed_during_prediction_retargets_the_actual_taxi_route():
+@pytest.mark.parametrize("defer_stand", [True, False])
+def test_stand_freed_during_prediction_respects_gate_assignment_mode(defer_stand):
     from test_scenario_engine import engine_of, row
     engine=engine_of(row('D','A','VP1','VP2','06:30:00',arrival_stand='G2'))
+    engine.policy['psu']['assign_gate_after_touchdown'] = defer_stand
     a=engine.aircraft['A']; engine._maybe_depart(a,engine.time_s)
     engine.pilots=object(); a.phase='descent'; a.index=a.route.descent_index
     for stand in ('G1','G2','G3','G4'):engine.psu.take_stand('VP2',stand,stand)
@@ -139,6 +142,10 @@ def test_stand_freed_during_prediction_retargets_the_actual_taxi_route():
     old_end=a.route.phases[-1].points[-1]
     engine.psu.leave_stand('VP2','G3','G3')
     engine._refresh_predictions(engine.time_s+1)
+    if defer_stand:
+        assert a.clearance.deferred_stand and a.clearance.stand is None
+        assert a.route.phases[-1].points[-1] == old_end
+        return
     assert a.clearance.stand=='G3'
     assert a.route.phases[-1].points[-1]!=old_end
     expected=engine.route(dict(a.flight,arrival_stand='G3'))

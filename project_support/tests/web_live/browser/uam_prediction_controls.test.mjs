@@ -11,7 +11,7 @@ test('prediction shortcuts wait for confirmed settings, serialize writes, and re
  assert.equal(ui.master.disabled,true);assert.equal(ui.buttons.get('short_enabled').getAttribute('aria-pressed'),'true');
  await ui.change('long_enabled',false);assert.equal(calls.length,1);
  finish(false);await pending;assert.equal(ui.buttons.get('short_enabled').getAttribute('aria-pressed'),'true');
- assert.match(ui.note.textContent,/저장하지 못/);
+ assert.match(ui.note.textContent,/저장 실패/);
  const success=ui.change('short_enabled',false);ui.update({...values,short_enabled:false});finish(true);await success;
  assert.equal(ui.buttons.get('short_enabled').getAttribute('aria-pressed'),'false');assert.equal(ui.master.disabled,false);
 });

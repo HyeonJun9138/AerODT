@@ -1,0 +1,5 @@
+AeroDT
+
+
+Original parametric geometry, finishes and markings authored for AeroDT.
+Changes: Original airframe, articulated propulsion and civil livery.

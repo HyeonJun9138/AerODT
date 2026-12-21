@@ -1,0 +1,104 @@
+{
+  "id": "gwangnaru_runway",
+  "ground": "terrain",
+  "name": "광나루 한강드론장",
+  "name_en": "Gwangnaru Hangang Drone Park",
+  "origin": {
+    "latitude": 37.5467140,
+    "longitude": 127.1189163,
+    "height_m": 36.0,
+    "orthometric_height_m": 13.0,
+    "datum": "WGS 84 ellipsoid, approximate field elevation"
+  },
+  "heading_deg": 16.34,
+  "range_m": 520,
+  "pilot": {"north_m": -22, "east_m": 15, "height_m": 1.7},
+  "runway": {
+    "length_m": 160,
+    "width_m": 30,
+    "departures": [
+      {"north_m": 92, "east_m": 27, "altitude_m": 14},
+      {"north_m": 150, "east_m": -72, "altitude_m": 22}
+    ]
+  },
+  "vworld_lift_m": 32,
+  "photo_buildings_m": 1600,
+  "return_altitude_m": 9.9,
+  "wind": {"from_deg": 270},
+  "field": {
+    "runway": {
+      "start": [
+        37.546714,
+        127.1189163
+      ],
+      "end": [
+        37.5480963,
+        127.1194259
+      ],
+      "width_m": 30,
+      "label": "모형항공기 활주로",
+      "label_en": "Model aircraft runway"
+    },
+    "pads": [
+      {
+        "at": [
+          37.5473334,
+          127.1193925
+        ],
+        "radius_m": 2.6
+      }
+    ],
+    "windsock": {
+      "at": [
+        37.5470008,
+        127.118798
+      ],
+      "pole_m": 5.4
+    },
+    "landmarks": [
+      {
+        "id": "gwangjin_bridge",
+        "label": "광진교",
+        "label_en": "Gwangjin Bridge",
+        "at": [
+          37.5441194,
+          127.1162426
+        ],
+        "height_m": 10
+      },
+      {
+        "id": "bike_park",
+        "label": "광나루 자전거공원",
+        "label_en": "Gwangnaru Bicycle Park",
+        "at": [
+          37.5450237,
+          127.1189522
+        ],
+        "height_m": 2
+      },
+      {
+        "id": "pool",
+        "label": "광나루 야외수영장",
+        "label_en": "Gwangnaru Outdoor Pool",
+        "at": [
+          37.5486889,
+          127.1213168
+        ],
+        "height_m": 2
+      }
+    ]
+  },
+  "attribution": [
+    {"label": "© OpenStreetMap contributors", "url": "https://www.openstreetmap.org/way/531421907"},
+    {"label": "서울시 한강드론장", "url": "https://hangang.seoul.go.kr/www/contents/760.do?mid=512"}
+  ],
+  "buildings": [],
+  "landmarks": [],
+  "paths": [],
+  "lawns": [],
+  "paved": [],
+  "trees": [],
+  "water": [
+    {"points": [[-440, -680], [460, -720], [530, 95], [260, 25], [155, 0], [85, -17], [0, -33], [-140, -85], [-430, -200]]}
+  ]
+}

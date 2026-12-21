@@ -36,6 +36,104 @@ def test_whole_flight_consumes_energy_and_charges_only_after_arriving():
     assert aircraft.energy.used_kwh == 0
 
 
+def test_psu_arrival_forecast_uses_vehicle_charge_payload_and_unflown_final():
+    from digital_twin.simulation.scenario_energy import arrival_observation
+    from digital_twin.simulation.uam_energy import demand_kw
+
+    engine = day()
+    aircraft = engine.aircraft['A1']
+    try:
+        route = aircraft.route = engine.route(engine.schedule['flights'][0])
+        aircraft.index, aircraft.phase = route.descent_index, 'hold'
+        aircraft.battery_pct, aircraft.passengers = 3., 4
+        before = aircraft.energy.snapshot()
+        profile = aircraft.energy.profile
+        final = route.phases[route.landing_index]
+        rate = min(final.speed_mps, engine.policy['pilot']['landing_rate_mps'])
+        final_s = (final.points[0][2] - final.points[-1][2]) / rate
+        forecast = arrival_observation(engine, aircraft, 120.)
+        convert = 100 / (profile['capacity_kwh'] * 3600)
+        hover = demand_kw(profile, 'hold', 0, 0, 0, aircraft.passengers)
+        landing = demand_kw(profile, 'landing', 0, 0, 0, aircraft.passengers)
+        assert forecast['final_descent_s'] == pytest.approx(final_s)
+        assert forecast['unimpeded_duration_s'] == 120.
+        assert 0 < forecast['pad_vacate_s'] < next(p for p in route.phases if p.stage == 'gate_in').duration_s
+        assert forecast['hold_soc_pct_per_s'] == pytest.approx(hover * convert)
+        assert forecast['unimpeded_touchdown_soc_pct'] == pytest.approx(
+            3 - (hover * (120 - final_s) + landing * final_s) * convert)
+        assert forecast['unimpeded_touchdown_soc_pct'] < 0
+        assert (forecast['reserve_soc_pct'], forecast['critical_soc_pct']) == (
+            profile['low_pct'], profile['critical_pct'])
+        assert aircraft.energy.snapshot() == before
+
+        aircraft.index, aircraft.phase = route.landing_index, 'landing'
+        aircraft.altitude = final.points[-1][2] + 5 * rate
+        assert arrival_observation(engine, aircraft, 5)['final_descent_s'] == pytest.approx(5)
+        aircraft.passengers = 0
+        assert arrival_observation(engine, aircraft, 5)['hold_soc_pct_per_s'] < forecast['hold_soc_pct_per_s']
+    finally:
+        engine.close()
+
+
+def test_native_terminal_forecast_models_capture_flare_and_the_taxi_clearance_radius():
+    import math
+    from digital_twin.simulation.scenario_energy import _native_terminal_times, _pad_vacate
+
+    engine = day()
+    try:
+        aircraft = engine.aircraft['A1']
+        route = aircraft.route = engine.route(engine.schedule['flights'][0])
+        final = route.phases[route.landing_index]
+        pilot = engine.policy['pilot']
+        aircraft.index = route.descent_index
+        aircraft.latitude, aircraft.longitude = final.points[0][:2]
+        aircraft.telemetry['guidance'] = {'reason': 'vertical_landing'}
+        # All 4.8 metres of the last leg are in the controller's flare at 1.2 m/s.
+        descent, at_pad = _native_terminal_times(aircraft, pilot, final, None, 4.8, 1.2, 0.)
+        assert descent == pytest.approx(4 * math.log(4.8 / .72) + 4 + 2)
+        assert at_pad == pytest.approx(descent)
+        aircraft.latitude -= .0005
+        _, inbound = _native_terminal_times(aircraft, pilot, final, None, 4.8, 1.2, 0.)
+        assert inbound > at_pad + 5 # Closing the last 55 metres requires a full hover capture.
+        _, via_bay = _native_terminal_times(aircraft, pilot, final, None, 4.8, 1.2, 200.)
+        assert via_bay == 200.
+
+        points = tuple(tuple(p[:2]) for p in next(p for p in route.phases if p.stage == 'gate_in').points)
+        early = _pad_vacate(points, 1.5, 15., True)
+        farther = _pad_vacate(points, 1.5, 25., True)
+        at_stand = _pad_vacate(points, 1.5, 25., False)
+        assert 0 < early < farther < at_stand
+    finally:
+        engine.close()
+
+
+def test_below_dispatch_limit_keeps_the_stand_and_cable_then_flies_at_the_threshold():
+    from digital_twin.model_library import planning_energy
+    from digital_twin.simulation.scenario_engine import ScenarioEngine
+    from project_support.tests.web_live.test_scenario_engine import VERTIPORTS, NETWORK, schedule_of
+
+    schedule = schedule_of(row('F1', 'A1', 'VP1', 'VP2', '06:30:00'))
+    schedule['flights'][0]['required_departure_soc_pct'] = 85.
+    engine = ScenarioEngine(schedule, vertiports=VERTIPORTS, network=NETWORK, initial_soc={'A1': 25.})
+    try:
+        a = engine.aircraft['A1']
+        p = a.energy.profile
+        ready = engine.time_s + p['connect_delay_s'] + planning_energy.charge_wait_s(p, 25., 85.)
+        engine.advance(ready - 1)
+        assert 25 < a.battery_pct < 85
+        assert engine._ready_departure(a, engine.time_s) is None
+        assert a.phase == 'parked' and not a.flight and a.next_flight == 0
+        assert engine.psu._stands.occupant('VP1', 'G1') == 'A1' and a.energy.connection
+        assert a.instruction['action'] == 'departure_wait' and a.instruction['required_soc_pct'] == 85.
+        engine.advance(ready + 2)
+        assert a.flight['flight_id'] == 'F1' and not a.energy.connection
+        start, = [e for e in engine.events if e['kind'] == 'battery_flight_start']
+        assert 85 <= start['energy']['soc_pct'] < 86
+        assert not any(e['kind'] == 'cancelled' for e in engine.events)
+    finally:
+        engine.close()
+
+
 def test_depleted_battery_is_recorded_once_and_flight_still_completes():
     engine = day()
     aircraft = engine.aircraft['A1']
@@ -103,7 +201,7 @@ def test_live_contract_and_archive_carry_energy_and_shortfalls(tmp_path):
         recorder.close()
 
 
-def test_native_flight_is_not_stopped_by_empty_battery():
+def test_native_flight_reports_forecast_to_psu_and_continues_on_empty_battery(monkeypatch):
     from communication.python.native_pilot import NativePilotLibrary
     from user_application.uam_mission.scenario_pilots import ScenarioPilots
     from digital_twin.simulation.scenario_engine import ScenarioEngine
@@ -117,13 +215,38 @@ def test_native_flight_is_not_stopped_by_empty_battery():
     try:
         a = engine.aircraft['A1']
         a.battery_pct = 0
+        first = {}
+        stale_slot = []
+        refresh = engine.psu.refresh_arrivals
+
+        def observe_then_schedule(observations, now, **options):
+            if not first and 'F1' in observations:
+                first.update(observations['F1'])
+            result = refresh(observations, now, **options)
+            c = engine.psu.clearance('F1')
+            if not stale_slot and c and c.arrival_forecast:
+                c.prediction_s = now - .2
+                stale_slot.append(now)
+            return result
+
+        monkeypatch.setattr(engine.psu, 'refresh_arrivals', observe_then_schedule)
         for _ in range(4000):
             engine.advance(engine.time_s+1)
             if a.completed or a.failed:
                 break
+        assert first['unimpeded_touchdown_soc_pct'] < 0
+        assert first['hold_soc_pct_per_s'] > 0
+        assert 0 < first['final_descent_s'] <= first['unimpeded_duration_s']
+        assert first['unimpeded_duration_s'] >= first['remaining_s']
+        assert first['pad_vacate_s'] > 0
         assert a.completed == 1 and not a.failed
         assert a.energy.deficit_kwh > 0
         assert sum(e['kind'] == 'battery_depleted' for e in engine.events) == 1
+        reports = [e for e in engine.events if e['kind'] == 'pilot_energy_advisory']
+        assert [e['level'] for e in reports] == ['critical']
+        assert reports[0]['reported_s'] > round(stale_slot[0], 1)
+        assert reports[0]['order'] == 1 and reports[0]['critical_hold_budget_s'] == 0
+        assert 'arrival_readback' not in a.instruction
     finally:
         engine.close()
 

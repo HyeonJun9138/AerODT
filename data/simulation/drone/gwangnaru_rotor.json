@@ -1,0 +1,183 @@
+{
+  "id": "gwangnaru_rotor",
+  "ground": "terrain",
+  "name": "광나루 한강드론장",
+  "name_en": "Gwangnaru Hangang Drone Park",
+  "origin": {
+    "latitude": 37.5473334,
+    "longitude": 127.1193925,
+    "height_m": 32.6,
+    "orthometric_height_m": 9.5,
+    "datum": "WGS 84 ellipsoid; the map re-anchors the field on the terrain it draws"
+  },
+  "range_m": 220,
+  "ceiling_m": 150,
+  "heading_deg": 286.29,
+  "launch_headings_deg": {
+    "vtol_pusher": 250,
+    "kp2_mini": 250
+  },
+  "pad_radius_m": 2.6,
+  "pilot": {
+    "north_m": -2.24,
+    "east_m": 7.68,
+    "height_m": 1.6
+  },
+  "wind": {
+    "from_deg": 270
+  },
+  "vworld_lift_m": 32,
+  "photo_buildings_m": 1600,
+  "return_altitude_m": 9.9,
+  "missions": {
+    "vdt_seoul": {
+      "waypoints": [
+        {"id": "WP010", "label": "천호대교", "label_en": "Cheonho Bridge", "north_m": -503.153, "east_m": -625.701, "altitude_m": 72},
+        {"id": "WP011", "label": "잠실대교", "label_en": "Jamsil Bridge", "north_m": -2557.761, "east_m": -2452.566, "altitude_m": 72},
+        {"id": "VP002", "label": "잠실 도착 패드", "label_en": "Jamsil arrival pad", "north_m": -3894.278, "east_m": -4204.846, "altitude_m": 0}
+      ]
+    },
+    "photo": {
+      "label": "광진교",
+      "label_en": "Gwangjin Bridge",
+      "name": "광진교 사진 촬영",
+      "name_en": "Gwangjin Bridge photo",
+      "description": "강가 촬영 지점으로 이동, 짐벌을 낮춰 광진교 촬영",
+      "description_en": "Fly to the riverside camera point, lower the gimbal and frame Gwangjin Bridge.",
+      "waypoint": {
+        "north_m": -126.3,
+        "east_m": -98.2,
+        "altitude_m": 30
+      },
+      "subject": {
+        "north_m": -357.78,
+        "east_m": -278.01,
+        "height_m": 10
+      }
+    },
+    "course": [
+      {
+        "north_m": 35,
+        "east_m": -48,
+        "altitude_m": 15
+      },
+      {
+        "north_m": -15,
+        "east_m": -95,
+        "altitude_m": 24
+      },
+      {
+        "north_m": -85,
+        "east_m": -60,
+        "altitude_m": 30
+      },
+      {
+        "north_m": -60,
+        "east_m": -15,
+        "altitude_m": 18
+      }
+    ],
+    "course_name": "비행장 경유점 순회",
+    "course_name_en": "Field circuit",
+    "free_description": "이륙 후 조종 감각 익히기, 비행장과 한강 둘러보기",
+    "free_description_en": "Take off and look around the field and the river at your own pace."
+  },
+  "field": {
+    "runway": {
+      "start": [
+        37.546714,
+        127.1189163
+      ],
+      "end": [
+        37.5480963,
+        127.1194259
+      ],
+      "width_m": 30,
+      "label": "모형항공기 활주로",
+      "label_en": "Model aircraft runway"
+    },
+    "pads": [
+      {
+        "at": [
+          37.5473334,
+          127.1193925
+        ],
+        "radius_m": 2.6
+      }
+    ],
+    "windsock": {
+      "at": [
+        37.5475206,
+        127.1189902
+      ],
+      "pole_m": 5.4
+    },
+    "landmarks": [
+      {
+        "id": "gwangjin_bridge",
+        "label": "광진교",
+        "label_en": "Gwangjin Bridge",
+        "at": [
+          37.5441194,
+          127.1162426
+        ],
+        "height_m": 10
+      },
+      {
+        "id": "bike_park",
+        "label": "광나루 자전거공원",
+        "label_en": "Gwangnaru Bicycle Park",
+        "at": [
+          37.5450237,
+          127.1189522
+        ],
+        "height_m": 2
+      },
+      {
+        "id": "pool",
+        "label": "광나루 야외수영장",
+        "label_en": "Gwangnaru Outdoor Pool",
+        "at": [
+          37.5486889,
+          127.1213168
+        ],
+        "height_m": 2
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "label": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/way/531421907"
+    },
+    {
+      "label": "서울시 한강드론장",
+      "url": "https://hangang.seoul.go.kr/www/contents/760.do?mid=512"
+    },
+    {
+      "label": "USGS/NASA SRTM 30 m elevation",
+      "url": "https://doi.org/10.5066/F7PR7TFT"
+    }
+  ],
+  "notes": {
+    "map_geometry": "Runway (way 531421907) and Gwangjin Bridge (way 1081790248) from OpenStreetMap under ODbL 1.0; local offsets in north/east metres from the rotor pad.",
+    "field": "The rotor pad stands 6 m east of the runway edge, the pilot beside it. The pilots' shelters are neither drawn nor solid. The Han River park allows hobby drones up to 12 kg below 150 m.",
+    "ground": "The map stands the field on the AeroDT terrain (FABDEM bare earth over World Terrain) and samples its height at the pad; the flight keeps a flat local ground at that height."
+  },
+  "buildings": [],
+  "landmarks": [
+    {
+      "id": "gwangjin_bridge",
+      "label": "광진교",
+      "label_en": "Gwangjin Bridge",
+      "north_m": -357.78,
+      "east_m": -278.01,
+      "height_m": 10
+    }
+  ],
+  "paths": [],
+  "water": [],
+  "lawns": [],
+  "paved": [],
+  "trees": []
+}

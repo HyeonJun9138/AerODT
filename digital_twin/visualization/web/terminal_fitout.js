@@ -88,7 +88,7 @@ export function terminalFitout(C, {id, layout, floor, ceiling}) {
     if (entry.core_outline_m) {
       put('hall:core', wall(entry.core_outline_m, floor, floor + CORE_H, PALETTE.core, 1, PALETTE.coreCap));
       put('hall:core:cap', cap(entry.core_outline_m, floor + CORE_H, PALETTE.coreCap));
-      put('hall:sign', sign(entry.core_m ?? entry.center_m, floor + SIGN_H, '↓ 1층 · 출입구', 13));
+      put('hall:sign', sign(entry.core_m ?? entry.center_m, floor + SIGN_H, '↓ 1층 출입구', 13));
     }
   }
   for (const [index, run] of (plan.security?.runs_m ?? []).entries()) {

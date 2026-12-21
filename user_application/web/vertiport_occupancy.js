@@ -6,12 +6,9 @@
 // into the same vocabulary the rehearsal view already speaks, so one panel can
 // show either without knowing which it is looking at.
 //
-// It states nothing it was not told. The engine does not route along the ground
-// - it says an aircraft is going from this stand to that pad - so which taxiway
-// runs lie between the two comes from the layout's own topology, and a run with
-// nothing crossing it is empty rather than cleared. Occupancy read here is a
-// picture of a rehearsal; it is not a clearance and grants nothing.
-import {MINUTE, observedStandState, taxiRuns} from './vertiport_operations.js';
+// Older observations identify a ground movement by its gate and pad. Their
+// connecting taxiway runs come from the deck layout.
+import {MINUTE, observedStandState, reportedResourceStates, taxiRuns} from './vertiport_operations.js';
 import {describePilotDecision} from './pilot_decision.js';
 
 // How far ahead a booking counts as "coming", matching the example view.
@@ -33,8 +30,8 @@ const onGround=row=>['parked','gate_out','gate_in','charge'].includes(row.phase)
 const hasGroundDecision=row=>onGround(row)&&(row.ground_waiting===true||['ground_wait','ground_taxi'].includes(row.instruction?.action));
 const PAD_KIND = {arrival: '착륙', departure: '이륙'};
 // What each vertiport stage is, said the way the deck's operator would say it.
-export const PHASE_NAMES = {gate_out: '지상 이동 (게이트 → FATO)', takeoff: '이륙',
-  landing: '착륙', gate_in: '지상 이동 (FATO → 게이트)', charge: '충전'};
+export const PHASE_NAMES = {gate_out: '지상 이동 (주기장 → FATO)', takeoff: '이륙',
+  landing: '착륙', gate_in: '지상 이동 (FATO → 주기장)', charge: '충전'};
 
 export function movementsOf(state = {}) {return listOf(state.movements);}
 
@@ -44,9 +41,9 @@ export function describeMovement(movement = {}) {
   const decision=hasGroundDecision(movement)?describePilotDecision({state:movement}):null;
   const name = decision?[decision.title,decision.reason,
     ...decision.fields.filter(field=>['blocked_by','planned_stand','assigned_stand','gate_reason'].includes(field.key))
-      .map(field=>`${field.label}: ${field.value}`)].join(' · '):PHASE_NAMES[movement.phase] ?? movement.phase;
-  if (movement.from && movement.to && movement.from !== movement.to) return `${who} · ${movement.from} → ${movement.to} · ${name}`;
-  return `${who} · ${movement.to ?? movement.from ?? '—'} · ${name}`;
+      .map(field=>`${field.label}: ${field.value}`)].join(', '):PHASE_NAMES[movement.phase] ?? movement.phase;
+  if (movement.from && movement.to && movement.from !== movement.to) return `${who}, ${movement.from} → ${movement.to}, ${name}`;
+  return `${who}, ${movement.to ?? movement.from ?? '—'}, ${name}`;
 }
 
 // Every aircraft the deck is dealing with, whichever list it arrived in.
@@ -84,9 +81,7 @@ function standState(gate, traffic, stands) {
   return {state: 'free', occupants: []};
 }
 
-// A charger stands beside one gate; the engine does not schedule charging, so
-// the honest reading is that a charger is in use when something is parked on
-// the gate it serves.
+// Older recordings only say which gate the aircraft occupies.
 function chargerState(charger, gateStates) {
   const gate = gateStates.get(charger.gate);
   if (!gate) return {state: 'unknown', occupants: []};
@@ -98,10 +93,11 @@ function chargerState(charger, gateStates) {
 // `closures` are the operator's own practice closures and still win: a closed
 // resource with something on it is a conflict, exactly as in the example view.
 export function occupancyFrom(state, resources = [], closures = {}) {
-  const now = clockSeconds(state?.clock);
+  const now = Number.isFinite(state?.time_s) ? state.time_s : clockSeconds(state?.clock);
   const traffic = trafficOf(state);
   const answer = new Map();
   if (now === null) return answer;
+  const reported = reportedResourceStates(state, resources, now, SOON_S);
   const gateStates = new Map();
   for (const resource of resources) {
     if (resource.kind !== 'gate') continue;
@@ -117,7 +113,7 @@ export function occupancyFrom(state, resources = [], closures = {}) {
   // between the two. That is the same path the example schedule uses.
   const crossing = new Map();
   for (const movement of movements) {
-    if (!movement.on_ground) continue;
+    if (!movement.on_ground || movement.taxiing === false) continue;
     for (const run of taxiRuns(resources, movement.from, movement.to)) {
       crossing.set(run.key, [...(crossing.get(run.key) ?? []), movement.aircraft_id]);
     }
@@ -131,6 +127,10 @@ export function occupancyFrom(state, resources = [], closures = {}) {
   }
   for (const resource of resources) {
     if (resource.kind === 'gate') continue;
+    if (reported.has(resource.key)) {
+      answer.set(resource.key, reported.get(resource.key));
+      continue;
+    }
     if (resource.kind === 'fato') {
       const here = onPad.get(resource.id);
       answer.set(resource.key, here
@@ -179,7 +179,8 @@ export function boardFrom(state = {}, {limit = 24} = {}) {
   const rows = [
     ...traffic.holding.map(item => ({...item, direction: 'arrival', status: 'PSU 대기'})),
     ...traffic.inbound.map(item => ({...item, direction: 'arrival',
-      status: item.airborne ? '접근 중' : '출발지 지상'})),
+      status: ['landing', 'gate_in', 'charge'].includes(item.phase)
+        ? PHASE_NAMES[item.phase] : item.airborne ? '접근 중' : '출발지 지상'})),
     ...traffic.outbound.map(item => ({...item, direction: 'departure', status: '출발'})),
   ];
   return rows.map(item => {

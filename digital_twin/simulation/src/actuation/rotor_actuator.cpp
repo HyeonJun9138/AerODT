@@ -23,6 +23,8 @@ RotorActuator::RotorActuator(RotorParameters parameters) : parameters_(parameter
   if (normal_norm <= 1e-12 || !parameters_.normal_rotor.IsFinite()) {
     throw std::invalid_argument("Rotor normal must be finite and non-zero.");
   }
+  if (parameters_.tilt_hinge_body_m && !parameters_.tilt_hinge_body_m->IsFinite())
+    throw std::invalid_argument("Rotor tilt hinge must be finite.");
   if (parameters_.coefficient_of_thrust < 0.0 ||
       parameters_.coefficient_of_torque < 0.0 || parameters_.max_rpm < 0.0 ||
       parameters_.propeller_diameter_m < 0.0 ||
@@ -73,56 +75,50 @@ RotorOutput RotorActuator::Update(double control, std::chrono::nanoseconds step)
   filtered_control_ = Filter(
       clamped, filtered_control_, parameters_.smoothing_time_constant_s, dt);
 
-  double rotating_speed = std::sqrt(filtered_control_ * max_speed_squared_);
-  double thrust = filtered_control_ * max_thrust_n_;
-  double torque = filtered_control_ * max_torque_nm_ *
-                  static_cast<int>(parameters_.turning_direction);
-  if (faulted_) {
-    rotating_speed = 0.0;
-    thrust = 0.0;
-    torque = 0.0;
-  }
-  const double power = std::abs(torque * rotating_speed);
-  const auto force_rotor = parameters_.normal_rotor * thrust * air_density_ratio_;
-  const auto torque_rotor = parameters_.normal_rotor * torque * air_density_ratio_;
-  const auto force_body = tilt_rotation_.Rotate(force_rotor);
-  const auto torque_body = tilt_rotation_.Rotate(torque_rotor);
-
-  angle_rad_ += rotating_speed * dt * static_cast<int>(parameters_.turning_direction);
+  auto output = PredictSteadyOutput(
+      faulted_ ? 0.0 : filtered_control_, tilt_rotation_, air_density_ratio_);
+  angle_rad_ += output.rotating_speed_radps * dt * static_cast<int>(parameters_.turning_direction);
   angle_rad_ = std::fmod(angle_rad_, 2.0 * std::numbers::pi);
   if (angle_rad_ < 0.0) angle_rad_ += 2.0 * std::numbers::pi;
 
-  return {
-      .filtered_control = filtered_control_,
-      .rotating_speed_radps = rotating_speed,
-      .thrust_n = thrust,
-      .reaction_torque_nm = torque,
-      .power_w = power,
-      .angle_rad = angle_rad_,
-      .position_body_m = parameters_.position_body_m,
-      .force_body_n = force_body,
-      .torque_body_nm = torque_body,
-  };
+  output.filtered_control = filtered_control_;
+  output.angle_rad = angle_rad_;
+  return output;
 }
 
 double RotorActuator::MaxThrustN() const noexcept { return max_thrust_n_; }
 double RotorActuator::MaxTorqueNm() const noexcept { return max_torque_nm_; }
 
+RotorOutput RotorActuator::PredictSteadyOutput(
+    double control, const foundation::math::Quaternion& rotation,
+    double density_ratio) const {
+  if (!std::isfinite(control) || control < 0.0 || control > 1.0 ||
+      !std::isfinite(density_ratio) || density_ratio < 0.0 || !rotation.IsFinite()) {
+    throw std::invalid_argument("Rotor prediction input is invalid.");
+  }
+  const double thrust = control * max_thrust_n_;
+  const double torque = control * max_torque_nm_ *
+                        static_cast<int>(parameters_.turning_direction);
+  const double speed = std::sqrt(control * max_speed_squared_);
+  const auto& hinge = parameters_.tilt_hinge_body_m;
+  const auto hub = hinge ? *hinge + rotation.Rotate(parameters_.position_body_m - *hinge)
+                         : parameters_.position_body_m;
+  return {.filtered_control = control,
+          .rotating_speed_radps = speed,
+          .thrust_n = thrust * density_ratio,
+          .reaction_torque_nm = torque * density_ratio,
+          .power_w = std::abs(torque * density_ratio * speed),
+          .position_body_m = hub,
+          .force_body_n = rotation.Rotate(parameters_.normal_rotor * thrust * density_ratio),
+          .torque_body_nm = rotation.Rotate(parameters_.normal_rotor * torque * density_ratio)};
+}
+
 contracts::Wrench AggregateRotorWrench(
     const RotorOutput* outputs, std::size_t count,
     const foundation::math::Quaternion& body_to_ned) {
-  foundation::math::Vector3 force_body{};
-  foundation::math::Vector3 torque_body{};
-  for (std::size_t index = 0; index < count; ++index) {
-    const auto& output = outputs[index];
-    force_body = force_body + output.force_body_n;
-    torque_body = torque_body + output.torque_body_nm +
-                  output.position_body_m.Cross(output.force_body_n);
-  }
-  return {
-      .force_ned_n = body_to_ned.Rotate(force_body),
-      .torque_body_nm = torque_body,
-  };
+  RotorWrenchSum sum;
+  for (std::size_t i = 0; i < count; ++i) sum.Add(outputs[i]);
+  return sum.Resolve(body_to_ned);
 }
 
 }  // namespace aerodt::digital_twin::simulation::actuation

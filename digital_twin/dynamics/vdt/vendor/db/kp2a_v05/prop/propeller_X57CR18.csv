@@ -1,0 +1,12 @@
+parameter,value,unit,description,note
+name,X57CR18,-,Propeller name,VFDS prop_X57CR18
+ixx,1.174000,kg.m2,Propeller inertia,VFDS propeller
+diameter,2.288,m,Propeller diameter,VFDS propeller
+num_blades,5.0,-,Number of blades,VFDS propeller
+gear_ratio,2.8,-,Gear ratio,MotorRPM / PropellerRPM
+min_pitch,0.0,deg,Minimum blade pitch,VFDS propeller
+max_pitch,20.0,deg,Maximum blade pitch,VFDS propeller
+min_rpm,0.0,rpm,Minimum propeller RPM,VFDS propeller
+max_rpm,1845.0,rpm,Maximum propeller RPM,VFDS propeller
+CT,table_CT.csv,table2d,Thrust coefficient lookup,Converted from VFDS C_THRUST
+CP,table_CP.csv,table2d,Power coefficient lookup,Converted from VFDS C_POWER

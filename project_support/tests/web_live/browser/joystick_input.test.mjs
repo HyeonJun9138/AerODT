@@ -324,10 +324,10 @@ test('with nothing plugged in the window explains itself instead of failing', ()
   const document = panelDocument();
   const setup = new JoystickSetupPanel({document, window: null, storage: fakeStorage(), getGamepads: () => []});
   setup.open();
-  assert.match(setup.deviceNote.textContent, /연결하고/);
+  assert.match(setup.deviceNote.textContent, /조이스틱 연결 후/);
   assert.equal(setup.device.children[0].getAttribute('value'), '');
   setup.startCapture({target: 'axis', name: 'roll'});
-  assert.match(setup.status.textContent, /장치가 없습니다/);
+  assert.match(setup.status.textContent, /연결된 장치 없음/);
   assert.equal(setup.capture, null, 'nothing to capture from');
   assert.doesNotThrow(() => setup.paint());
   assert.doesNotThrow(() => setup.save());
@@ -395,7 +395,7 @@ test('the window shows every axis and button the browser reports, bound or not',
   // Nothing reported is stated rather than drawn as an empty grid.
   const empty = new JoystickSetupPanel({document: panelDocument(), window: null, storage: fakeStorage(), getGamepads: () => []});
   empty.open();
-  assert.match(empty.rawAxes.textContent, /보고되는 축과 버튼이 없습니다/);
+  assert.match(empty.rawAxes.textContent, /보고되는 축과 버튼 없음/);
   setup.destroy();
   empty.destroy();
 });
@@ -605,7 +605,7 @@ test('an empty device list says which silence it is: no input yet, no API, or th
     return setup;
   };
   const secure={navigator:{getGamepads:()=>[]},isSecureContext:true,location:{origin:'http://127.0.0.1:8766'}};
-  const plain={navigator:{getGamepads:()=>[]},isSecureContext:false,location:{origin:'http://103.218.162.73:8766'}};
+  const plain={navigator:{getGamepads:()=>[]},isSecureContext:false,location:{origin:'http://203.0.113.38:8766'}};
   const ancient={navigator:{},isSecureContext:true,location:{origin:'http://127.0.0.1:8766'}};
 
   const usual=open(secure);

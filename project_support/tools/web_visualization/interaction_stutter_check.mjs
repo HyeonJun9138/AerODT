@@ -184,7 +184,7 @@ function installProbe(){
   W(g.hybridBuildings,'update','hybrid.update');W(g.osmBuildingFocus,'update','osmFocus.update');W(g.buildings,'update','osm.update');
   W(g.routeGeometryFade,'updateMeshes','routes.fadeMeshes');W(g.infrastructureLabelFade,'update','labels.fade');
   W(g.placeLabels,'update','placeLabels.update');W(g.trajectory,'follow','trajectory.follow');W(g.trajectory,'update','trajectory.update');
-  W(g.clouds,'apply','clouds.apply');W(g.airspaceLayer,'setPixelScale','airspace.setPixelScale');
+  W(g.airspaceLayer,'setPixelScale','airspace.setPixelScale');
   W(v.scene,'pick','scene.pick');W(v.scene,'pickPosition','scene.pickPosition');W(v.scene,'drillPick','scene.drillPick');
   W(v.scene.globe,'getHeight','globe.getHeight');W(v.scene.globe,'pick','globe.pick');W(v.camera,'getPickRay','camera.getPickRay');
   W(C,'sampleTerrainMostDetailed','terrain.sampleMostDetailed',{asyncNote:true});W(C,'sampleTerrain','terrain.sample',{asyncNote:true});

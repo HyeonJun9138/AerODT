@@ -1,0 +1,16 @@
+{
+ "schema_version": 1,
+ "places": {
+  "gwanghwamun_square": {
+   "version": "ebf641d0fa6a"
+  }
+ },
+ "parked": {
+  "gwanghwamun_square_buildings": {
+   "version": "383972aa9295",
+   "for_place": "gwanghwamun_square",
+   "how": "fit.png와 fit.json을 gwanghwamun_square 폴더로 옮기고 places의 버전을 바꾸면 건물도 땅에 붙는다"
+  }
+ },
+ "note": "2026-12-17 사용자 결정: 드론 시뮬레이터는 브이월드 사진 바닥과 브이월드 건물을 쓰고, AeroDT 3D 나무를 그 사이에 세운다. ground_fit 은 브이월드 광장 모델 속 나무만 숨기는 판(건물은 옮기지 않음). 자체 바닥 타일과 건물까지 내리는 판은 parked 에 보관."
+}

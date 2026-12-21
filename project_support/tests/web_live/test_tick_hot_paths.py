@@ -20,8 +20,12 @@ from digital_twin.contracts.vertiport_resources import VertiportResourceReport, 
 
 # ---- holding_queue.transfer_clear -------------------------------------------
 
-def transfer_clear_before(queue, owner, position, target, observations, horizontal, vertical, lookahead):
-    """The screen as it was written before the broad phase, line for line."""
+def transfer_clear_without_broad_phase(queue, owner, position, target, observations, horizontal, vertical, lookahead):
+    """Current movement rules without broad-phase culling.
+
+    Paused-corridor exits and residual velocity have their own literal-case
+    regressions; here only the broad phase must give the same exact answer.
+    """
     delta = relative(position, target)
     own = queue.reservations.get(owner)
     own_observation = next((o for o in observations if o['owner'] == owner), None)
@@ -36,10 +40,12 @@ def transfer_clear_before(queue, owner, position, target, observations, horizont
         observed_end = tuple(p[i] + velocity[i] * lookahead for i in range(3))
         if paused:
             ends = (relative(position, claim['return_hold']), observed_end)
-            if not paused_return_yields(own, own_observation, claim, other, horizontal, vertical):
+            if not (paused_return_yields(own, own_observation, claim, other, horizontal, vertical) or
+                    holding_queue.vacates_paused_corridor(own, own_observation, claim, other, position, target, horizontal)):
                 ends += (relative(position, claim['rejoin']),)
         elif moving:
-            ends = (relative(position, claim.get('movement_target', claim['rejoin'] if claim['state'] == 'returning' else claim['target'])),)
+            ends = (relative(position, claim.get('movement_target', claim['rejoin'] if claim['state'] == 'returning' else claim['target'])),
+                    observed_end)
         else:
             ends = (observed_end,)
         for end in ends:
@@ -108,7 +114,7 @@ def random_world(rng):
     return queue, observations
 
 
-def test_transfer_screen_answers_exactly_as_before_the_broad_phase():
+def test_transfer_screen_answers_exactly_as_without_the_broad_phase():
     rng = random.Random(2026_09_22)
     answers = {True: 0, False: 0}
     for _ in range(4000):
@@ -116,7 +122,7 @@ def test_transfer_screen_answers_exactly_as_before_the_broad_phase():
         position = point_near(rng, 200.)
         target = point_near(rng, rng.choice([60., 300., 1200.]))
         horizontal, vertical, lookahead = rng.choice([120., 150.]), rng.choice([30., 45.]), rng.choice([10., 30.])
-        expected = transfer_clear_before(queue, 'own', position, target, observations, horizontal, vertical, lookahead)
+        expected = transfer_clear_without_broad_phase(queue, 'own', position, target, observations, horizontal, vertical, lookahead)
         actual = queue.transfer_clear('own', position, target, observations, horizontal, vertical, lookahead)
         assert actual is expected
         answers[actual] += 1
@@ -134,7 +140,7 @@ def test_transfer_screen_at_the_separation_boundary_is_handed_to_the_exact_test(
     east_scale = 111320. * math.cos(math.radians(ORIGIN[0]))
     for offset in (horizontal - 1e-4, horizontal - 1e-6, horizontal, horizontal + 1e-6, horizontal + 5e-4, horizontal + 2e-3):
         other = {'owner': 'x', 'position': (target[0], ORIGIN[1] + offset / east_scale, ORIGIN[2]), 'velocity': (0., 0., 0.)}
-        before = transfer_clear_before(queue, 'own', position, target, [other], horizontal, vertical, 30.)
+        before = transfer_clear_without_broad_phase(queue, 'own', position, target, [other], horizontal, vertical, 30.)
         assert queue.transfer_clear('own', position, target, [other], horizontal, vertical, 30.) is before
     assert holding_queue.BROAD_PHASE_MARGIN_M >= 1e-4
 

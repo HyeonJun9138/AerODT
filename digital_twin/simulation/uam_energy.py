@@ -4,6 +4,7 @@ SOC-domain charge taper is analytically integrated so results do not depend on
 UI refresh rate or time acceleration. The owner calls it once per scenario step.
 """
 import math
+from digital_twin.model_library.uam_energy import charge_step
 
 
 def demand_kw(profile, phase, speed_mps, climb_mps, tilt_deg, passengers):
@@ -24,40 +25,6 @@ def demand_kw(profile, phase, speed_mps, climb_mps, tilt_deg, passengers):
     # The reference takeoff/climb powers already include nominal ascent.
     excess_climb = max(0.0, climb_mps-3.0)
     return power * load**1.5 + mass*9.80665*excess_climb/850
-
-
-def charge_step(profile, soc, seconds, target=None):
-    """Return (SOC, grid kWh); gross charging less onboard auxiliary load.
-
-    Constant power below knee, linearly tapering power in SOC above it (an
-    approximation of CC/CV, not a cell-voltage/BMS model). Stops at target.
-    """
-    target = profile['charge_target_pct'] if target is None else min(100, max(0, target))
-    if seconds <= 0 or soc >= target:
-        return soc, 0.0
-    capacity, eta = profile['capacity_kwh'], profile['charge_efficiency']
-    gross = min(profile['charger_kw'] * eta, capacity * profile['max_charge_c'])
-    aux = profile['auxiliary_kw']
-    if gross * profile['taper_end_fraction'] <= aux:
-        return soc, 0.0
-    rate = 100/(capacity*3600)
-    start, active_s = soc, 0.0
-    knee = profile['taper_start_pct']
-    if soc < knee:
-        dt = min(seconds, (min(knee, target)-soc)/(rate*(gross-aux)))
-        soc += dt*rate*(gross-aux)
-        seconds -= dt
-        active_s += dt
-    if seconds > 0 and soc < target:
-        slope = (1-profile['taper_end_fraction'])/(100-knee)
-        equilibrium = knee+(1-aux/gross)/slope
-        k = rate*gross*slope
-        dt = min(seconds, math.log((equilibrium-soc)/(equilibrium-target))/k)
-        soc = equilibrium-(equilibrium-soc)*math.exp(-k*dt)
-        active_s += dt
-    soc = min(target, soc)
-    grid_kwh = ((soc-start)/100*capacity+aux*active_s/3600)/eta
-    return soc, grid_kwh
 
 
 class BatteryState:

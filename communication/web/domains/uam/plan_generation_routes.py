@@ -17,6 +17,16 @@ def create_plan_generation_router(generator):
     """
     router = APIRouter()
 
+    def invalid(error):
+        field = getattr(error, "field", "")
+        busy = field == "state"
+        return JSONResponse({"schema_version": 1, "error": "busy" if busy else "invalid_request",
+                             "field": field or None, "message": str(error)}, status_code=409 if busy else 422)
+
+    def missing(message):
+        return JSONResponse({"schema_version": 1, "error": "not_found", "message": message},
+                            status_code=404, headers={"Cache-Control": "no-store"})
+
     @router.post("/api/simulation/plans/multi", status_code=202)
     async def start(request: Request):
         try:
@@ -27,28 +37,50 @@ def create_plan_generation_router(generator):
         try:
             state = generator.start(body)
         except ValueError as error:
-            field = getattr(error, "field", "")
-            busy = field == "state"
-            return JSONResponse({"schema_version": 1, "error": "busy" if busy else "invalid_request",
-                                 "field": field or None, "message": str(error)},
-                                status_code=409 if busy else 422)
+            return invalid(error)
         return {"schema_version": 1, **state}
 
     # The single-flight planner already answers `GET /api/simulation/plans/{id}`
     # and is registered first, so this asks under its own name rather than
     # being read as a plan called "multi".
     @router.get("/api/simulation/plans/multi/status")
-    async def status():
-        return JSONResponse({"schema_version": 1, **generator.status()},
+    async def status(job_id: str | None = None):
+        state = generator.status(job_id) if job_id is not None else generator.status()
+        if state is None:
+            return missing("이 시간표 작업의 상태 기록이 없습니다")
+        return JSONResponse({"schema_version": 1, "review_supported": True, "capacity_supported": True, **state},
                             headers={"Cache-Control": "no-store"})
+
+    def csv_file(text):
+        if not text:
+            return missing("내려받을 비행계획이 없습니다")
+        return PlainTextResponse(text, media_type="text/csv; charset=utf-8", headers={
+            "Content-Disposition": 'attachment; filename="generated-flight-plan.csv"', "Cache-Control": "no-store"})
 
     @router.get("/api/simulation/plans/multi/file")
     async def file():
-        text = generator.csv()
-        if not text:
-            return JSONResponse({"schema_version": 1, "error": "not_found",
-                                 "message": "아직 만들어진 비행계획이 없습니다"}, status_code=404)
-        return PlainTextResponse(text, media_type="text/csv; charset=utf-8", headers={
-            "Content-Disposition": 'attachment; filename="generated-flight-plan.csv"'})
+        return csv_file(generator.csv())
+
+    @router.get("/api/simulation/plans/multi/review/{review_id}")
+    def review(review_id: str):
+        result = generator.review(review_id)
+        if result is None:
+            return missing("검토할 시간표를 찾지 못했습니다. 편성 조건에서 다시 생성하세요")
+        return JSONResponse({"schema_version": 1, "review_id": review_id, **result},
+                            headers={"Cache-Control": "no-store"})
+
+    @router.get("/api/simulation/plans/multi/review/{review_id}/file")
+    def review_file(review_id: str):
+        return csv_file(generator.csv(review_id))
+
+    @router.post("/api/simulation/plans/multi/review/{review_id}/apply", status_code=202)
+    def apply_review(review_id: str):
+        try:
+            state = generator.apply_review(review_id)
+        except ValueError as error:
+            return invalid(error)
+        if state is None:
+            return missing("검토한 시간표를 찾지 못했습니다. 편성 조건에서 다시 생성하세요")
+        return {"schema_version": 1, **state}
 
     return router

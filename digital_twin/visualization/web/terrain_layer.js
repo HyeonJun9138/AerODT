@@ -7,6 +7,16 @@
 // attached terrain and its tile cache; destroy() releases listeners/references.
 import {retryTile} from './visual_asset_loader.js';
 
+export function retryTerrainTile(error) {
+  if(Number.isInteger(error?.x)&&Number.isInteger(error.y)&&Number.isInteger(error.level)&&error.error?.statusCode==null){
+    // Cesium 1.143 GlobeSurfaceTile reports coordinates and stringifies RequestErrorEvent, omitting errorDetails.
+    // Recover only confirmed client errors; unknown network failures keep their bounded retry.
+    const clientError=/Error message: "Request has failed\. Status Code: (4\d\d)"$/.exec(error.message);
+    if(clientError&&!['408','429'].includes(clientError[1]))return false;
+  }
+  return retryTile(error);
+}
+
 export class TerrainLayer {
   constructor({load,attach,onStatus=()=>{},clock=()=>performance.now()}) {
     Object.assign(this,{load,attach,onStatus,clock});
@@ -36,7 +46,7 @@ export class TerrainLayer {
       this.provider=provider;this.failures=0;
       this.removeError=provider.errorEvent?.addEventListener(error=>{
         // A transient failure is asked again before it counts as an error.
-        if(retryTile(error))return;
+        if(retryTerrainTile(error))return;
         // Keep already loaded terrain; never log a credential-bearing tile URL.
         this.tileError=true;this.applyStatus();
       });
@@ -106,19 +116,37 @@ export function configureTileLoadSlice(globe){
     surface._loadQueueTimeSlice=1;
 }
 
+// While a loading screen covers the field, let terrain and imagery catch up
+// with buildings. At very low refresh rates a single millisecond per frame
+// can leave the pad blank even after the height underneath it is available.
+// Only change a queue we configured, never a provider's stricter budget.
+export function warmTerrainQueue(globe,{slowFrames=false}={}){
+  const surface=globe?._surface;
+  if(surface?._loadQueueTimeSlice!==1)return;
+  const slice=slowFrames?6:3;
+  surface._loadQueueTimeSlice=slice;
+  return ()=>{
+    if(surface._loadQueueTimeSlice===slice)surface._loadQueueTimeSlice=1;
+  };
+}
+
 // Bound tile work before the browser's transport queue; leave relay capacity
 // for live APIs and aircraft assets. Direct provider hosts have their own cap.
 export function configureRequestBudget(scheduler,origin=globalThis.location?.origin) {
   if(!scheduler)return;
   scheduler.maximumRequestsPerServer=18;
   scheduler.maximumRequests=48;
-  // The dashboard relay is HTTP/1.1. Queueing 32 tiles there fills the browser's
-  // six connections ahead of selected GLBs and API responses. Keep two free;
-  // provider HTTP/2 hosts still use Cesium's ordinary per-server concurrency.
+  // The dashboard relay is HTTP/1.1: the browser opens six connections to it.
+  // Queueing 32 tiles there would line up ahead of selected GLBs and API
+  // responses, so tiles get exactly the six. A cold V-World view is bound by
+  // this count times the relay's per-tile latency (measured 2026-09-23: 4 -> 6
+  // cut a cold turn from 16.9 s to 13.2 s); the live stream and manual flight
+  // are WebSockets and do not share these connections, and a GLB or API reply
+  // waits for one tile at most. Provider HTTP/2 hosts keep Cesium's own limit.
   if(origin){
     const url=new URL(origin);
     const key=`${url.hostname}:${url.port||(url.protocol==='https:'?'443':'80')}`;
-    (scheduler.requestsByServer??={})[key]=4;
+    (scheduler.requestsByServer??={})[key]=6;
   }
 }
 

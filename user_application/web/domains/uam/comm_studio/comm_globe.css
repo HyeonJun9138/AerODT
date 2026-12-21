@@ -1,0 +1,27 @@
+/* CommSim's 3D of the analysed area (comm_globe.js): one of its views, filling the scene in the map's place, under the
+   panels. Its sky follows the theme as the map under it does (the 3D reads --cs-globe-ground and reads it again when
+   the theme changes); what stands on it is the map's own glass (comm_studio.css): its tools at the top left
+   (.cs-map-top), its key at the bottom left, all from the tokens. */
+.cs-globe{--cs-globe-ground:#23343f;position:absolute;inset:0;overflow:hidden;background:var(--cs-globe-ground)}
+:root[data-theme="light"] .cs-globe{--cs-globe-ground:var(--adt-color-bg)}
+.cs-globe-scene{position:absolute;inset:0}
+.cs-globe-scene .cesium-widget,.cs-globe-scene canvas{width:100%;height:100%;display:block}
+.cs-globe-tools .adt-btn[aria-pressed=true]{border-color:var(--adt-color-accent);
+  background:linear-gradient(var(--adt-color-accent-soft),var(--adt-color-accent-soft)),var(--adt-color-surface-overlay-solid)}
+.cs-globe-tools .adt-btn[aria-busy=true]{cursor:progress}
+/* The key, where the map's legend is: one glass line of names, each after a square of the colour it is drawn in. */
+.cs-legend.cs-globe-key{position:absolute;z-index:25;left:var(--cs-gap);bottom:var(--cs-gap);max-width:calc(100% - 2*var(--cs-gap));
+  padding:var(--adt-space-2) var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  box-shadow:var(--adt-shadow-overlay)}
+.cs-legend.cs-globe-key i{background:var(--swatch);outline:1px solid var(--adt-color-border);outline-offset:-1px}
+.cs-globe-key [title]{cursor:help}
+.cs-body:has(>.adt-docks[data-right="open"]) .cs-globe-key{max-width:calc(100% - var(--adt-dock-right) - 4*var(--cs-gap))}
+/* Opening: the view's loader over it. A failure: one line in its place. */
+.cs-globe-loading{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:var(--adt-color-surface-overlay-solid)}
+.cs-globe-loading .adt-loader__mark{width:48px;height:48px}
+.cs-globe-fail.adt-empty{margin:0;font-size:var(--adt-text-body);color:var(--adt-color-text-2)}
+/* What it credits, wherever the frame's 출처 lists it: lines, never placed over anything. */
+.cs-globe-sources{display:grid;gap:var(--adt-space-1)}
+.cs-globe-sources p{margin:0}
+.cs-globe-credits :is(.cesium-widget-credits,.cesium-credit-logoContainer){position:static}

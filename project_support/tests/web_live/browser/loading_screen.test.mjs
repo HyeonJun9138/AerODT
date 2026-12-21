@@ -16,7 +16,7 @@ function setup(){
   return {screen,root,progress,status,retry,frames,advance,reach,setVisible:v=>{visible=v;}};
 }
 
-test('letter fill is bounded by actual work, with truthful accessible progress',()=>{
+test('flight progress is bounded by actual work, with truthful accessible progress',()=>{
   const {screen,progress}=setup();
   screen.paint(80,45);assert.equal(progress.style['--loading-progress'],'45%');
   assert.equal(progress.attributes['aria-valuenow'],'45');
@@ -34,10 +34,10 @@ test('visible percent uses the same whole completed percentage as accessible pro
   assert.equal(progress.attributes['data-percent'],'100');
 });
 
-test('repeated completion cannot restart the hold, fade or entry flight',()=>{
+test('repeated completion cannot restart the fade or entry flight',()=>{
   const {screen,root,advance,reach}=setup();let entries=0;
   const options={onLeave:()=>{entries++;}};
-  screen.finish(100,'준비 완료',options);reach('ready');advance(800);
+  screen.finish(100,'준비 완료',options);reach('ready');
   screen.finish(100,'늦은 응답',options);advance(100);
   assert.equal(root.dataset.phase,'leaving');assert.equal(entries,1);
   screen.finish(100,'늦은 응답',options);advance(900);
@@ -81,15 +81,14 @@ test('a disposed screen ignores a late entry rejection',async()=>{
   await Promise.resolve();assert.equal(retry.hidden,true);assert.equal(root.dataset.phase,'leaving');
 });
 
-test('fast startup visibly finishes filling before a complete hold and a long hand-over fade',()=>{
+test('fast startup hands over on the next frame after filling and fades within a quarter second',()=>{
   const {screen,root,progress,advance,reach}=setup();
   screen.paint(20,70);screen.finish(100,'준비 완료');
   assert.equal(progress.attributes['aria-valuenow'],'20');assert.equal(root.dataset.phase,'settling');
-  advance(200);const middle=Number(progress.attributes['aria-valuenow']);assert.ok(middle>20 && middle<100);
+  advance(70);const middle=Number(progress.attributes['aria-valuenow']);assert.ok(middle>20 && middle<100);
   reach('ready');assert.equal(progress.attributes['aria-valuenow'],'100');assert.equal(root.hidden,false);
-  advance(899);assert.equal(root.dataset.phase,'ready');assert.equal(root.hidden,false);
-  advance(1);assert.equal(root.dataset.phase,'leaving');
-  advance(899);assert.equal(root.hidden,false,'the veil takes its time so the map is revealed, not cut to');
+  advance(16);assert.equal(root.dataset.phase,'leaving');
+  advance(239);assert.equal(root.hidden,false);
   advance(1);assert.equal(root.hidden,true);
 });
 
@@ -109,11 +108,53 @@ test('reduced motion still hands the map its arrival, with a shorter hold and fa
   const {screen,root,advance}=setup();
   const started=[];
   screen.finish(100,'완료',{reducedMotion:true,onLeave:()=>started.push(root.dataset.phase)});
-  advance(1999);assert.equal(root.hidden,false);assert.deepEqual(started,[]);
-  advance(1);assert.deepEqual(started,['leaving'],'the map is told to arrive, not skipped');
-  assert.equal(root.hidden,false,'and the veil still lifts rather than vanishing');
-  advance(399);assert.equal(root.hidden,false);
+  assert.equal(root.hidden,false);assert.deepEqual(started,[]);
+  advance(16);assert.deepEqual(started,['leaving'],'the map is told to arrive, not skipped');
+  advance(79);assert.equal(root.hidden,false);
   advance(1);assert.equal(root.hidden,true);
+});
+
+test('an arrival for a change of domain hands over as soon as its line is full',()=>{
+  const {screen,root,advance,reach}=setup();
+  const started=[];
+  screen.finish(100,'준비 완료',{holdMs:0,onLeave:()=>started.push(root.dataset.phase)});
+  reach('ready');assert.deepEqual(started,[]);
+  advance(16);
+  assert.deepEqual(started,['leaving'],'nothing on the screen is left to be read');
+  // A hold that is not a length keeps the usual one.
+  for(const holdMs of [-1,NaN,'0']){
+    const usual=setup();const late=[];
+    usual.screen.finish(100,'준비 완료',{holdMs,onLeave:()=>late.push(1)});
+    usual.reach('ready');usual.advance(16);assert.deepEqual(late,[1],String(holdMs));
+  }
+});
+
+test('the finished screen stays up until the screen that follows can be drawn',async()=>{
+  // Home's stylesheets came after the start had finished: the fade uncovered the bare map, and home stood only later.
+  const {screen,root,progress,advance,reach}=setup();const started=[];let arrive;
+  screen.finish(100,'준비 완료',{until:new Promise(resolve=>{arrive=resolve;}),onLeave:()=>started.push(root.dataset.phase)});
+  reach('ready');advance(3000);
+  assert.equal(root.dataset.phase,'ready');assert.equal(root.hidden,false);assert.deepEqual(started,[]);
+  assert.equal(progress.attributes['aria-valuenow'],'100');
+  arrive();await new Promise(setImmediate);advance(16);
+  assert.deepEqual(started,['leaving'],'it leaves on the next frame');
+  advance(240);assert.equal(root.hidden,true);
+});
+
+test('what has already arrived adds no frame, and a warning is still held for its own time',async()=>{
+  const ready=setup();ready.screen.finish(100,'준비 완료',{until:Promise.resolve()});await new Promise(setImmediate);
+  ready.reach('ready');ready.advance(16);assert.equal(ready.root.dataset.phase,'leaving');
+  const partial=setup();partial.screen.finish(85,'일부 연결 실패',{until:Promise.resolve()});await new Promise(setImmediate);
+  partial.reach('ready');partial.advance(880);assert.equal(partial.root.dataset.phase,'ready');
+  partial.advance(20);assert.equal(partial.root.dataset.phase,'leaving');
+});
+
+test('a next screen that fails to arrive, or never answers, does not keep the start up for good',async()=>{
+  const refused=setup();refused.screen.finish(100,'준비 완료',{until:Promise.reject(new Error('HTTP 503'))});await new Promise(setImmediate);
+  refused.reach('ready');refused.advance(16);assert.equal(refused.root.dataset.phase,'leaving');
+  const silent=setup();silent.screen.finish(100,'준비 완료',{until:new Promise(()=>{})});
+  silent.reach('ready');silent.advance(9900);assert.equal(silent.root.dataset.phase,'ready');
+  silent.advance(200);assert.equal(silent.root.dataset.phase,'leaving');
 });
 
 test('partial startup fills only completed work and never claims 100%',()=>{
@@ -134,16 +175,16 @@ test('errors interrupt fill or fade and queued callbacks cannot hide the retry',
   }
 });
 
-test('reduced motion skips the fill animation but still shows the full text for 2000ms',()=>{
-  const {screen,root,progress,advance}=setup();screen.finish(100,'완료',{reducedMotion:true});
-  assert.equal(progress.attributes['aria-valuenow'],'100');assert.equal(root.hidden,false);
-  advance(2000);assert.equal(root.dataset.phase,'leaving','the text was read, then the veil lifts');
-  advance(399);assert.equal(root.hidden,false);advance(1);assert.equal(root.hidden,true);
+test('reduced motion keeps a partial availability warning readable without delaying a complete startup',()=>{
+  const {screen,root,progress,advance}=setup();screen.finish(85,'일부 연결 실패',{reducedMotion:true});
+  assert.equal(progress.attributes['aria-valuenow'],'85');assert.equal(root.hidden,false);
+  advance(1999);assert.equal(root.dataset.phase,'ready');
+  advance(1);assert.equal(root.dataset.phase,'leaving');advance(80);assert.equal(root.hidden,true);
 });
 
 test('hidden tabs do not consume the visible completion hold; disposal cancels callbacks',()=>{
-  const a=setup();a.screen.finish(100,'완료',{reducedMotion:true});a.setVisible(false);a.advance(5000);
-  assert.equal(a.root.hidden,false);a.setVisible(true);a.advance(2399);assert.equal(a.root.hidden,false);a.advance(1);assert.equal(a.root.hidden,true);
+  const a=setup();a.screen.finish(100,'완료',{reducedMotion:true,holdMs:300});a.setVisible(false);a.advance(5000);
+  assert.equal(a.root.hidden,false);a.setVisible(true);a.advance(300);a.advance(79);assert.equal(a.root.hidden,false);a.advance(1);assert.equal(a.root.hidden,true);
   const b=setup();b.screen.finish(100,'완료');const late=[...b.frames.values()][0];b.screen.destroy();late(5000);
   assert.equal(b.frames.size,0);assert.equal(b.root.hidden,false);
 });
@@ -162,11 +203,14 @@ test('late successful API work cannot overwrite a render failure during boot',as
   assert.match(app,/function report\(key, message\) \{phases.complete\(key\);loadingScreen.setStatus\(message\);\}/);
 });
 
-test('loading markup retains the brand and one accessible letter progress indicator',()=>{
+test('loading markup retains the brand and a single progress indicator with a decorative aircraft',()=>{
   const html=readFileSync(new URL('../../../../user_application/web/index.html',import.meta.url),'utf8');
-  assert.match(html,/<h1[^>]*id="loading-title"[^>]*><picture>[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt="AERODT"[^>]*><\/picture><\/h1>/);
+  // The original mark for a light ground, the dark-ground mark for dark; one is announced.
+  assert.match(html,/<h1[^>]*id="loading-title"[^>]*><picture class="loading-logo-light">[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt="AERODT"[^>]*><\/picture><picture class="loading-logo-dark">[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt=""[^>]*aria-hidden="true"[^>]*><\/picture><\/h1>/);
   assert.match(html,/id="loading-progress"[^>]*role="progressbar"/);
-  assert.match(html,/class="twinning-fill"[^>]*>TWINNING<\/span>/);
+  assert.match(html,/id="loading-progress"[^>]*aria-label="시작 준비 진행률"/);
+  assert.match(html,/<svg class="loading-aircraft"[^>]*aria-hidden="true"/);
+  assert.doesNotMatch(html,/TWINNING/);
   assert.doesNotMatch(html,/id="loading-bar"|id="loading-percent"|AERO TWINNING/);
   assert.match(html,/id="loading-step"[^>]*role="status"/);
 });
@@ -175,7 +219,9 @@ test('loading accents use teal, sky and lilac while the glint follows real progr
   const css=readFileSync(new URL('../../../../user_application/web/loading.css',import.meta.url),'utf8');
   for(const token of ['--loading-teal','--loading-sky','--loading-lilac'])assert.ok(css.includes(`var(${token})`),token);
   assert.match(css,/calc\(var\(--loading-progress\) - 1%\)/);
-  assert.doesNotMatch(css,/animation:[^;]*infinite/);
+  // The aircraft on the startup progress track must stay tied to actual work.
+  for(const rule of css.matchAll(/(?:#loading-progress|\.loading-aircraft)[^{]*\{([^}]+)\}/g))
+    assert.doesNotMatch(rule[1],/animation:[^;]*infinite/);
 });
 
 test('loading logo uses the original aspect ratio and no added image backing',()=>{
@@ -183,4 +229,51 @@ test('loading logo uses the original aspect ratio and no added image backing',()
   const logo=css.match(/\.loading-logo\s*\{([^}]+)\}/)[1];
   assert.match(logo,/width:100%/);assert.match(logo,/height:auto/);
   assert.doesNotMatch(logo,/background:|filter:/);
+});
+
+test('a studio loader uses the owning field for its scene and keeps the action and status separate',async()=>{
+  const {StudioShell}=await import('../../../../user_application/web/shell/studio_shell.js');
+  const {fakeDocument}=await import('./fake_dom.mjs');
+  for(const [language,domain,name,preparing] of [
+    ['ko','uam','항로 설계','화면 준비 중…'],
+    ['en','satellite','Orbit design','Preparing workspace…'],
+  ]){
+    const shell=Object.assign(Object.create(StudioShell.prototype),{
+      document:fakeDocument,language,solution:{domain:'library',home_domain:domain},name:()=>name,
+    });
+    const cover=shell.loader({opens:domain==='uam'?'routes':'orbit_design',icon:'globe'});
+    assert.equal(cover.dataset.domain,domain);
+    assert.equal(cover.getAttribute('role'),'status');
+    assert.equal(cover.querySelector('.adt-loader__label').textContent,name);
+    assert.equal(cover.querySelector('.adt-loader__status').textContent,preparing);
+    assert.ok(cover.querySelector('.adt-loader__bar'));
+  }
+});
+
+test('a slow flight cover keeps the local panorama without full-screen radial gradients or the animated shadow',()=>{
+  const css=readFileSync(new URL('../../../../user_application/web/loading.css',import.meta.url),'utf8');
+  const slow=css.slice(css.indexOf('#operations-loading[open][data-slow-frames]')).split('@media')[0];
+  assert.match(slow,/airspace\.svg"/);
+  assert.equal(slow.match(/repeat-x/g)?.length,2);
+  assert.doesNotMatch(slow,/radial-gradient|#flow|display:none/);
+  assert.match(slow,/#operations-loading-aircraft\{filter:none\}/);
+});
+
+test('loading scenery moves only with motion enabled and follows the same paths as the still artwork',()=>{
+  const file=path=>readFileSync(new URL('../../../../user_application/web/'+path,import.meta.url),'utf8');
+  const css=file('loading.css'), motion=css.lastIndexOf('@media(prefers-reduced-motion:no-preference)');
+  const normal=css.slice(motion);
+  assert.ok(motion>0);
+  for(const scene of ['airspace','orbital']){
+    const url='branding/'+scene+'.svg#flow';
+    assert.ok(normal.includes(url),scene);
+    assert.ok(!css.slice(0,motion).includes(url));
+    const svg=file('shell/branding/'+scene+'.svg');
+    assert.match(svg,/#flow:target/);
+    assert.match(svg,/stroke-dashoffset/);
+    for(const [,id] of svg.matchAll(/href="#([^"]+)"/g))assert.ok(svg.includes('id="'+id+'"'),id);
+  }
+  assert.match(normal,/\.domain-arrival__art/);
+  assert.match(normal,/satellite/);
+  assert.match(normal,/#operations-loading-aircraft/);
 });

@@ -11,13 +11,14 @@
 // the browser and a decision kept in the engine drift apart within a week, and
 // it is always the drawing that starts lying.
 import {buildElement, buildSvg} from '../../../dom_builder.js';
+import {iconLabel} from '../../../shell/icons.js';
 import {layout, parametersOf, readValue, isChanged, changedCount,
         WRAP, WRAP_DECISION} from '../../../decision_flow.js';
 
 const KIND_LABEL = {start: '시작', decision: '판단', action: '동작', end: '결과'};
 const SCOPE_NOTE = {
-  live: '저장하면 다음 재생부터 적용됩니다.',
-  native: '물리 라이브러리로 전달됩니다. 이미 떠 있는 기체는 출발할 때의 값으로 계속 납니다.',
+  live: '저장 시 다음 재생부터 적용',
+  native: '물리 라이브러리로 전달, 이미 떠 있는 기체는 출발 시 값 유지',
 };
 
 export class DecisionPanel {
@@ -58,13 +59,14 @@ export class DecisionPanel {
     this.status = e('p', {class: 'dc-status', role: 'status'});
     this.saveButton = this.button('저장', () => void this.save(), {class: 'dc-primary'});
     this.resetButton = this.button('초기 상태로', () => void this.reset(), {class: 'dc-secondary'});
+    // The window's own title bar names it (의사결정), so the head row does not say it again:
+    // it holds the charts' tabs and when a save applies.
     this.root = e('section', {class: 'dc-window', role: 'dialog', 'aria-label': '의사결정 로직',
                               'aria-modal': 'false'},
       e('header', {class: 'dc-head'},
-        e('div', {}, e('small', {text: 'DECISION LOGIC'}), e('h2', {text: '의사결정 로직'})),
+        this.tabs,
         this.appliesTo = e('span', {class: 'dc-tag'}),
-        this.button('×', () => this.close(), {class: 'dc-icon', 'aria-label': '의사결정 로직 닫기'})),
-      this.tabs,
+        iconLabel(this.document, this.button('', () => this.close(), {class: 'dc-icon', 'aria-label': '의사결정 로직 닫기', title: '닫기'}), 'close')),
       e('div', {class: 'dc-body'}, this.flow, this.detail),
       e('footer', {class: 'dc-foot'}, this.status, this.resetButton, this.saveButton));
     this.root.onkeydown = event => { if (event.key === 'Escape') { event.stopPropagation(); this.close(); } };
@@ -78,10 +80,13 @@ export class DecisionPanel {
   async load() {
     try {
       this.data = await this.api.read();
-      this.error = '';
+      this.error = ''; this.errorDetail = '';
     } catch (problem) {
-      this.error = `의사결정 로직을 불러오지 못했습니다: ${problem.message}`;
+      // A failure is one short line; what the server answered is said on hover.
+      this.error = '의사결정 수신 실패'; this.errorDetail = problem?.message ?? '';
     }
+    // Asked and answered, even when the answer holds no chart: the window stops saying it is loading.
+    this.answered = true;
     this.selectRole();
     this.selected = null;
     this.draw();
@@ -101,12 +106,13 @@ export class DecisionPanel {
   draw() {
     if (!this.root) return;
     const e = this.el.bind(this);
-    this.appliesTo.textContent = this.data?.applies_to ? `적용 시점 · ${this.data.applies_to}` : '';
+    this.appliesTo.textContent = this.data?.applies_to ? `적용 시점: ${this.data.applies_to}` : '';
     this.tabs.replaceChildren(...(this.data?.charts ?? []).map(chart => {
       const moved = changedCount(chart, {...this.data.values?.[chart.id], ...(this.pending[chart.id] ?? {})});
+      // What a chart is about is said on hover over its tab, not in small print under the drawing.
       const tab = this.button('', () => { this.chartId = chart.id; this.wanted = chart.role;
                                           this.selected = null; this.draw(); },
-        {class: 'dc-tab', role: 'tab', 'aria-selected': String(chart.id === this.chartId)});
+        {class: 'dc-tab', role: 'tab', 'aria-selected': String(chart.id === this.chartId), title: chart.summary || undefined});
       tab.append(e('strong', {text: chart.name}));
       if (moved) tab.append(e('b', {class: 'dc-moved', title: '기본값에서 바뀐 항목', text: String(moved)}));
       return tab;
@@ -118,7 +124,11 @@ export class DecisionPanel {
 
   drawFlow() {
     const chart = this.chart;
-    if (!chart) { this.flow.replaceChildren(this.el('p', {class: 'dc-note', text: this.error || '불러오는 중…'})); return; }
+    if (!chart) {
+      this.flow.replaceChildren(this.el('p', {class: 'dc-note', title: (this.error && this.errorDetail) || undefined,
+        text: this.error || (this.answered ? '의사결정 수신 없음' : '불러오는 중')}));
+      return;
+    }
     const drawn = layout(chart);
     const values = this.values;
     const svg = this.svg('svg', {class: 'dc-svg', viewBox: `0 0 ${drawn.width} ${drawn.height}`,
@@ -129,8 +139,7 @@ export class DecisionPanel {
         this.svg('path', {d: 'M0,0 L8,4 L0,8 z', class: 'dc-arrowhead'}))));
     for (const edge of drawn.edges) svg.append(...this.edge(edge));
     for (const place of drawn.places.values()) svg.append(this.box(place, chart, values));
-    this.flow.replaceChildren(svg,
-      this.el('p', {class: 'dc-note', text: chart.summary}));
+    this.flow.replaceChildren(svg);
     if (this.flow.clientWidth > 0) this.flow.scrollLeft = Math.max(0, (drawn.width-this.flow.clientWidth)/2);
   }
 
@@ -168,10 +177,11 @@ export class DecisionPanel {
       group.append(this.svg('text', {class: 'dc-text', x: place.x + place.width / 2,
         y: place.y + place.height / 2 + 4 + (index - (lines(node).length - 1) / 2) * 13,
         'text-anchor': 'middle', text: line}));
+    // The count of a step's numbers is read like any other word: an 11 px figure in a pin that holds it.
     if (owned.length) group.append(this.svg('circle', {class: 'dc-pin', 'data-moved': String(moved > 0),
-      cx: place.x + place.width - 9, cy: place.y + 9, r: 6}));
+      cx: place.x + place.width - 10, cy: place.y + 10, r: 8}));
     if (owned.length) group.append(this.svg('text', {class: 'dc-pin-count',
-      x: place.x + place.width - 9, y: place.y + 12.5, 'text-anchor': 'middle', text: String(owned.length)}));
+      x: place.x + place.width - 10, y: place.y + 14, 'text-anchor': 'middle', text: String(owned.length)}));
     return group;
   }
 
@@ -187,11 +197,11 @@ export class DecisionPanel {
       ? [e('span', {class: 'dc-kind', text: KIND_LABEL[node.kind] ?? ''}), e('h3', {text: node.text}),
          node.detail ? e('p', {class: 'dc-note', text: node.detail}) : null,
          this.button('전체 보기', () => { this.selected = null; this.draw(); }, {class: 'dc-link'})]
-      : [e('h3', {text: '이 차트의 모든 값'}),
-         e('p', {class: 'dc-note', text: '위 도형을 누르면 그 판단이 쓰는 값만 봅니다.'})];
+      // How to narrow the list is said on hover over its name, not as a line under it.
+      : [e('h3', {text: '이 차트의 모든 값', title: '위 도형을 누르면 그 판단이 쓰는 값만 표시'})];
     this.detail.replaceChildren(...head.filter(Boolean),
       ...(owned.length ? owned.map(parameter => this.row(parameter, values))
-                       : [e('p', {class: 'dc-note', text: '이 단계는 조정할 값이 없습니다. 규칙 자체입니다.'})]));
+                       : [e('p', {class: 'dc-note', title: '이 단계는 규칙 자체', text: '조정할 값 없음'})]));
   }
 
   row(parameter, values) {
@@ -200,12 +210,19 @@ export class DecisionPanel {
     const moved = isChanged(parameter, value);
     const id = `dc-${this.chartId}-${parameter.id}`;
     const row = e('div', {class: 'dc-row', 'data-moved': String(moved), 'data-scope': parameter.scope ?? 'live'});
-    const held = parameter.source ? ` · ${parameter.source.toUpperCase()} 차트와 공유` : '';
+    const held = parameter.source ? `, ${parameter.source.toUpperCase()} 차트와 공유` : '';
     const readout = e('span', {class: 'dc-value', text: readValue(parameter, value)});
-    row.append(e('label', {class: 'dc-label', for: id},
+    // What a value is for is said on hover over its name, not in small print under the slider.
+    row.append(e('label', {class: 'dc-label', for: id, title: parameter.note || undefined},
       e('strong', {text: parameter.label}), readout,
       moved ? e('em', {class: 'dc-was', text: `기본 ${readValue(parameter, parameter.default)}`}) : null));
-    if (parameter.kind === 'toggle') {
+    if (parameter.kind === 'choice') {
+      const select = e('select', {id, 'aria-label':parameter.label, onchange:event => this.set(parameter, event.target.value)},
+        ...Object.entries(parameter.choices).map(([key, text]) => e('option', {value:key, text})));
+      select.value = value;
+      select.disabled = Boolean(this.data?.read_only);
+      row.append(select);
+    } else if (parameter.kind === 'toggle') {
       const box = e('input', {type: 'checkbox', id, class: 'dc-toggle',
         onchange: event => this.set(parameter, event.target.checked)});
       box.disabled=Boolean(this.data?.read_only);box.checked = Boolean(value);
@@ -223,9 +240,9 @@ export class DecisionPanel {
       row.append(e('div', {class: 'dc-controls'}, slider, number));
       this.live[parameter.id] = {row, readout, number};
     }
-    if (parameter.note) row.append(e('p', {class: 'dc-note', text: parameter.note}));
-    row.append(e('p', {class: 'dc-scope',
-      text: `${parameter.scope === 'native' ? '물리' : '즉시'}${held} · ${SCOPE_NOTE[parameter.scope ?? 'live']}`}));
+    // The scope in a word on every row; when it takes effect is said on hover (the head row names 적용 시점).
+    row.append(e('p', {class: 'dc-scope', title: SCOPE_NOTE[parameter.scope ?? 'live'],
+      text: `${parameter.scope === 'native' ? '물리' : '다음 재생'}${held}`}));
     return row;
   }
 
@@ -259,11 +276,15 @@ export class DecisionPanel {
   drawStatus() {
     const moved = (this.data?.charts ?? []).reduce((total, chart) =>
       total + changedCount(chart, {...this.data.values?.[chart.id], ...(this.pending[chart.id] ?? {})}), 0);
-    this.status.textContent = (this.data?.read_only?"Physical에서 적용 중인 값입니다. 설정 변경은 송신 PC에서 합니다.":null) || this.error
-      || (this.busy ? '저장 중…'
-        : this.dirty ? '저장하지 않은 변경이 있습니다.'
-        : moved ? `기본값에서 ${moved}개 항목이 바뀐 상태로 저장되어 있습니다.`
-        : '모두 기본값입니다.');
+    // A few words, in the same order as before; at the defaults a quiet chip, and nothing when there is no chart.
+    const readOnly = Boolean(this.data?.read_only);
+    const state = readOnly ? 'read-only' : this.error ? 'error' : this.busy ? 'busy' : this.dirty ? 'dirty'
+      : moved ? 'moved' : this.data?.charts?.length ? 'default' : 'none';
+    this.status.textContent = {'read-only': 'Physical 적용 값', error: this.error, busy: '저장 중…',
+      dirty: '저장하지 않은 변경', moved: `기본값과 다른 항목 ${moved}개`, default: '기본값', none: ''}[state];
+    this.status.title = readOnly ? 'Physical에서 적용 중인 값, 설정 변경은 송신 PC에서'
+      : state === 'error' ? (this.errorDetail ?? '') : '';
+    this.status.setAttribute('data-state', state);
     this.saveButton.disabled = Boolean(this.data?.read_only) || this.busy || !this.dirty;
     this.resetButton.disabled = Boolean(this.data?.read_only) || this.busy || (!moved && !this.dirty);
   }
@@ -277,9 +298,9 @@ export class DecisionPanel {
     try {
       this.data = await this.api.write(values);
       this.pending = {};
-      this.error = '';
+      this.error = ''; this.errorDetail = '';
     } catch (problem) {
-      this.error = `저장하지 못했습니다: ${problem.message}`;
+      this.error = '저장 실패'; this.errorDetail = problem?.message ?? '';
     } finally {
       this.busy = false; this.draw();
     }
@@ -291,9 +312,9 @@ export class DecisionPanel {
     try {
       this.data = await this.api.reset();
       this.pending = {};
-      this.error = '';
+      this.error = ''; this.errorDetail = '';
     } catch (problem) {
-      this.error = `초기화하지 못했습니다: ${problem.message}`;
+      this.error = '초기화 실패'; this.errorDetail = problem?.message ?? '';
     } finally {
       this.busy = false; this.draw();
     }

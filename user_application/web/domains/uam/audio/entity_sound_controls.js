@@ -1,3 +1,6 @@
+import {soundMuted} from '../../../shell/sound/cue.js';
+import {mapLevels} from '../../../shell/sound/sound_settings.js';
+
 // Application-side adaptation of the displayed object; never write back into
 // the live entity or display sample buffers.
 export function selectedSoundSample(globe){
@@ -34,6 +37,32 @@ export function selectedSoundSample(globe){
   return {entity,cockpit:Boolean(globe.cockpit?.active),distance:Math.hypot(camera.x-position.x,camera.y-position.y,camera.z-position.z)};
 }
 
+// Where the listener is, for the sound of the place (visualization/ambience_mix.js): how high
+// above the ground, how far from the nearest deck, what sky is drawn, how much water is about.
+// Asked with the ranking, four times a second; a handful of vertiports is no work.
+const deckScratch={x:0,y:0,z:0};
+export function placeFacts(globe){
+  const camera=globe?.viewer?.camera,p=camera?.positionCartographic,origin=camera?.positionWC;
+  if(!p||!origin||!Number.isFinite(p.height))return null;
+  let ground=0;
+  try{ground=globe.viewer.scene?.globe?.getHeight?.(p)??0;}catch{ground=0;}
+  const heightM=p.height-(Number.isFinite(ground)?ground:0);
+  let deckDistanceM=null;
+  const layer=globe.vertiportLayer,fromDegrees=globe.C?.Cartesian3?.fromDegrees;
+  if(layer?.records&&fromDegrees&&heightM<3000){
+    for(const [id,record] of layer.records){
+      const frame=record?.layout?.frame;
+      if(!Number.isFinite(frame?.longitude)||!Number.isFinite(frame?.latitude))continue;
+      const top=layer.deckTop?.(id)??frame.altitude_m;
+      const at=fromDegrees(frame.longitude,frame.latitude,Number.isFinite(top)?top:0,undefined,deckScratch);
+      const distance=Math.hypot(at.x-origin.x,at.y-origin.y,at.z-origin.z);
+      if(Number.isFinite(distance)&&(deckDistanceM===null||distance<deckDistanceM))deckDistanceM=distance;
+    }
+  }
+  const seen=globe.water?.last,water=seen?.samples>0?Math.min(1,Math.max(0,seen.water/seen.samples)):0;
+  return {heightM,deckDistanceM,time:globe.soundLook?.time,weather:globe.soundLook?.weather,water,windMps:globe.soundWindMps};
+}
+
 // Full-fleet ranking is limited to four times a second. Only the six chosen
 // neighbours read interpolated telemetry; the render loop is never involved.
 const acousticSelections=new WeakMap();
@@ -61,6 +90,7 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
   // aircraft with stopped rotors -- silent either way -- take one of the six
   // places from something that can actually be heard.
   const rolling=e=>{
+    if(e.skid_carrier)return false;
     if(!(e.grounded===true||e.airborne===false
       ||['parked','charge','gate_in','gate_out','arrived','complete'].includes(e.flight_phase??e.stage)))return false;
     const velocity=e.velocity_ecef_mps;
@@ -73,16 +103,20 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
       e.source!=='physical_uam'&&!e.grounded&&!['parked','charge','gate_in','gate_out','arrived','complete'].includes(e.flight_phase??e.stage)));
   let cache=acousticSelections.get(globe);
   if(!cache||now-cache.time>=250||now<cache.time||cache.selectedId!==selectedId){
-    const ranked=[];
+    const ranked=[];let aloft=0;
     for(const [id,item] of globe.items??[]){
-      if(id===selectedId||!visible(item)||!running(item.entity))continue;
+      if(!visible(item)||!running(item.entity))continue;
       const {distance}=spatial(item.position);
+      // Everything flying within three kilometres is counted for the far chorus of a busy sky;
+      // only the nearest six, within two and a half, are given a voice of their own.
+      if(Number.isFinite(distance)&&distance<=3000&&!rolling(item.entity))aloft++;
+      if(id===selectedId)continue;
       if(!Number.isFinite(distance)||distance>2500)continue;
       // A small retention preference avoids swapping voices at a distance tie.
       ranked.push({id,score:distance*(cache?.ids.includes(id)?.85:1)});
     }
     ranked.sort((a,b)=>a.score-b.score);
-    cache={time:now,selectedId,ids:ranked.slice(0,6).map(v=>v.id)};acousticSelections.set(globe,cache);
+    cache={time:now,selectedId,ids:ranked.slice(0,6).map(v=>v.id),aloft,place:placeFacts(globe)};acousticSelections.set(globe,cache);
   }
   const nearby=[];
   for(const id of cache.ids){
@@ -100,54 +134,125 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
   // A close listener hears an outdoor bed; orbit/map overview remains quiet.
   const height=camera.positionCartographic?.height;
   const local=cockpit||(selected?.distance<2500)||(Number.isFinite(height)&&height<2000);
-  return {...selected,cockpit,pan,nearby,environment:local&&e?.kind!=='satellite'?{speed:Math.min(1,Math.max(0,speed/80))}:null};
+  // The nearest rotor that is turning: close enough, and the birds go quiet.
+  let rotorNearM=Infinity;
+  if(e&&running(e)&&!rolling(e)&&Number.isFinite(selected.distance))rotorNearM=selected.distance;
+  for(const other of nearby)if(!rolling(other.entity)&&other.distance<rotorNearM)rotorNearM=other.distance;
+  const inside=cockpit?((globe.cockpit?.camera?.viewpoint??'pilot')==='pilot'?'cockpit':'cabin'):null;
+  const place=cache.place&&e?.kind!=='satellite'?{...cache.place,inside,aloft:cache.aloft??0,rotorNearM}:null;
+  // The carrier moves independently of the aircraft, even with all rotors stopped.
+  const carriers=[];
+  for(const [item,unit] of globe.entityScene?.carriers??[]){
+    const entity=item.entity,pose=entity?.skid_carrier;
+    if(!unit.visible||!pose||pose.phase==='parked'||!visible(item)||['stale','invalid','unavailable'].includes(entity.quality))continue;
+    const m=unit.matrix;
+    const location=spatial(m?{x:m[12],y:m[13],z:m[14]}:item.position);
+    if(!(location.distance<160))continue;
+    carriers.push({id:entity.entity_id,pose,time:entity.state_time,own:entity.entity_id===selectedId,inside:cockpit,
+      speed:Number.isFinite(entity.speed_mps)?entity.speed_mps:entity.velocity_ecef_mps?Math.hypot(...entity.velocity_ecef_mps):null,...location});
+  }
+  carriers.sort((a,b)=>Number(b.own)-Number(a.own)||a.distance-b.distance);
+  return {...selected,cockpit,pan,nearby,...(carriers.length?{carriers}:{}),
+    environment:local&&e?.kind!=='satellite'?{speed:Math.min(1,Math.max(0,speed/80))}:null,place};
 }
 
 export class EntitySoundControls {
-  constructor({document=globalThis.document,audio,readSample,storage}={}){
-    Object.assign(this,{document,audio,readSample});this.timer=null;this.destroyed=false;
-    try{this.storage=storage??globalThis.localStorage;const saved=this.storage?.getItem('aerodt.sound.volume.v1');
+  // settings: the page's one set of sound settings (shell/sound/sound_settings.js). With it the levels and the on
+  // and off are that set's, the sliders here show it, and nothing is kept under the map's own keys.
+  constructor({document=globalThis.document,audio,readSample,storage,settings=null}={}){
+    Object.assign(this,{document,audio,readSample,settings});this.timer=null;this.destroyed=false;this.resting=false;
+    if(settings)this.applyLevels();
+    else try{this.storage=storage??globalThis.localStorage;const saved=this.storage?.getItem('aerodt.sound.volume.v1');
       if(saved!==null&&saved!==undefined&&saved!=='')audio.setVolume(Number(saved));}catch{}
     this.button=document.getElementById('sound-toggle');this.slider=document.getElementById('sound-volume');
     this.output=document.getElementById('sound-volume-value');this.status=document.getElementById('sound-status');
     this.preferred=true;
-    try{this.preferred=this.storage?.getItem('aerodt.sound.enabled.v1')!=='false';}catch{}
+    if(settings)this.preferred=settings.value.enabled;
+    else try{this.preferred=this.storage?.getItem('aerodt.sound.enabled.v1')!=='false';}catch{}
     this.activate=async()=>{
-      if(!this.preferred||this.destroyed||this.document.hidden)return false;
-      if(audio.enabled&&audio.context?.state==='running')return true;
+      if(!this.preferred||audio.volume===0||this.destroyed||this.document.hidden)return false;
+      // A resting map's context sleeps on purpose; a key or pointer does not wake it,
+      // only a sound that is actually played does (SelectedEntityAudio.playEffect).
+      if(audio.enabled&&(this.resting||audio.context?.state==='running'))return true;
       if(this.activation)return this.activation;
       this.activation=audio.enable().then(enabled=>{
         if(!this.preferred||this.destroyed){audio.disable();return false;}
-        this.error=enabled?'':'소리 시작 대기 · 화면을 클릭하면 다시 시도합니다.';this.sync();return enabled;
+        this.error=enabled?'':'소리 시작 대기';this.sync();return enabled;
       }).finally(()=>{this.activation=null;});
       return this.activation;
     };
     const soundToggle=target=>target?.closest?.('#sound-toggle,[data-settings-source-id="sound-toggle"]');
-    this.unlock=event=>{if(event.isTrusted&&!soundToggle(event.target)&&this.preferred)void this.activate();};
+    // Some browsers emit a click even after a camera drag returns to its starting pixel. Remember the excursion;
+    // device startup belongs to an intentional tap or activation key and can block for a whole video frame.
+    this.press=event=>{
+      if(event.isPrimary===false){this.dragged=true;return;}
+      this.pointerStart={id:event.pointerId,x:event.clientX,y:event.clientY};this.dragged=event.button!==0;
+    };
+    this.move=event=>{
+      const start=this.pointerStart;
+      if(start&&event.pointerId===start.id&&(Math.abs(event.clientX-start.x)>3||Math.abs(event.clientY-start.y)>3))this.dragged=true;
+    };
+    this.release=event=>{
+      this.move(event);
+      if(event.pointerId===this.pointerStart?.id)this.pointerStart=null;
+    };
+    this.cancelPress=()=>{this.pointerStart=null;this.dragged=true;};
+    this.unlock=event=>{
+      if(event.isTrusted&&!event.repeat&&(event.key==='Enter'||event.key===' ')&&!this.resting&&!soundToggle(event.target))void this.activate();
+    };
     this.clickSound=event=>{
       if(!event.isTrusted||soundToggle(event.target)||!this.preferred)return;
+      if(event.button>0||((event.detail>0||event.pointerType)&&this.dragged))return;
       const button=event.target?.closest?.('button,[role="button"],summary,a[href]');
-      if(!button||button.disabled||button.getAttribute('aria-disabled')==='true')return;
-      void this.activate().then(ok=>{if(ok)audio.playEffect('click');});
+      if(button?(button.disabled||button.getAttribute('aria-disabled')==='true'):this.resting)return;
+      // The press is what lets the scene's sound start. What the press itself sounds like, and every
+      // other interface sound, is shell/sound's for all domains (2026-12-09 sound plan).
+      void this.activate();
     };
-    this.cue=event=>{if(this.preferred)audio.playEffect(event.detail?.kind);};
-    document.addEventListener('pointerdown',this.unlock,true);document.addEventListener('keydown',this.unlock,true);
-    document.addEventListener('click',this.clickSound,true);document.addEventListener('aerodt:sound-cue',this.cue);
+    document.addEventListener('pointerdown',this.press,true);document.addEventListener('pointermove',this.move,true);
+    document.addEventListener('pointerup',this.release,true);document.addEventListener('pointercancel',this.cancelPress,true);
+    document.addEventListener('keydown',this.unlock,true);
+    // A warning of the interface (shell/sound) is heard over the scene.
+    this.duck=event=>{audio.duck?.(event.detail?.db,event.detail?.seconds);};
+    document.addEventListener('click',this.clickSound,true);document.addEventListener('aerodt:sound-duck',this.duck);
     this.button.onclick=async()=>{
       if(this.destroyed)return;
+      // One set: the switch is changed there, and this hears of it like everyone else (followSettings).
+      if(this.settings){this.settings.set({enabled:!this.settings.value.enabled});return;}
       this.preferred=!this.preferred;
       try{this.storage?.setItem('aerodt.sound.enabled.v1',String(this.preferred));}catch{}
+      // The whole-sound switch: the interface sounds follow it wherever the viewer goes next.
+      soundMuted('all',!this.preferred,this.document);
       if(!this.preferred){audio.disable();this.error='';this.sync();return;}
       await this.activate();this.sync();
     };
     this.slider.value=String(Math.round(audio.volume*100));
-    this.slider.oninput=()=>{
+    // Settings windows forward a synthetic input to the source slider. Capture the operator's trusted edit
+    // on the visible slider and unlock after that same event has forwarded the positive volume.
+    this.mirroredVolume=event=>{
+      if(event.isTrusted&&event.target?.dataset?.settingsSourceId==='sound-volume'&&audio.volume===0&&
+          Number(event.target.value)>0&&this.preferred&&!audio.enabled)queueMicrotask(this.activate);
+    };
+    document.addEventListener('input',this.mirroredVolume,true);
+    this.slider.oninput=event=>{
+      if(this.settings){this.settings.set({master:Number(this.slider.value)/100});return;}
+      const wasSilent=audio.volume===0;
       audio.setVolume(Number(this.slider.value)/100);
+      if(event?.isTrusted&&wasSilent&&audio.volume>0&&this.preferred&&!audio.enabled)void this.activate();
       try{this.storage?.setItem('aerodt.sound.volume.v1',String(audio.volume));}catch{}
       this.paint();
     };
     this.mixSliders=[];
-    for(const channel of ['traffic','environment']){
+    // With one set the other rows are its figures, by their own names there.
+    this.setRows=[];
+    for(const [id,key] of settings?[['sound-aircraft','aircraft'],['sound-traffic','traffic'],['sound-environment','ambient']]:[]){
+      const slider=document.getElementById(id),output=document.getElementById(id+'-value');
+      if(!slider)continue;
+      slider.oninput=()=>settings.set({[key]:Number(slider.value)/100});
+      this.mixSliders.push(slider);this.setRows.push({slider,output,key});
+    }
+    if(settings)this.stopWatching=settings.watch((value,changed)=>this.followSettings(changed));
+    for(const channel of settings?[]:['traffic','environment']){
       const slider=document.getElementById('sound-'+channel),output=document.getElementById('sound-'+channel+'-value');
       if(!slider)continue;
       const key='aerodt.sound.'+channel+'.v1';
@@ -160,31 +265,82 @@ export class EntitySoundControls {
     document.addEventListener('visibilitychange',this.visibility);
     audio.hidden=Boolean(document.hidden);this.paint();
   }
-  paint(){
-    this.button.setAttribute('aria-pressed',String(this.preferred));
-    this.button.setAttribute('aria-label',this.preferred?'전체 사운드 끄기':'전체 사운드 켜기');
-    this.button.title=this.preferred?'전체 사운드 켜짐 — 클릭하여 끄기':'전체 사운드 꺼짐 — 클릭하여 켜기';
-    this.output.textContent=`${Math.round(this.audio.volume*100)}%`;
-    const sample=this.sample;
-    const state=this.error||(!this.preferred?'음소거 · 사운드 버튼으로 켜세요.':!this.audio.enabled?'사운드 켜짐 · 첫 클릭 또는 키 입력 후 시작':this.document.hidden?'백그라운드 음소거':
-      !sample?'3D 시점에서 환경·기체 소리가 재생됩니다.':
-      !sample.entity?'환경음 · 주변 기체 '+(sample.nearby?.length??0)+'대 · 거리·방향 반영':
-      sample.entity.kind==='satellite'?'위성 연출음 · 실제 우주 소리가 아닙니다.':
-      sample.entity.kind==='uam'?(Number.isFinite(sample.entity.rotor_radps)?`RPM 연동 · 주변 ${sample.nearby?.length??0}대 · 환경음 · 합성 음향`:
-        sample.entity.source==='physical_uam'?'RPM 관측 없음 · 모터음 대기':'비행 단계 기반 대표 합성음 · RPM 미측정'):'항공기 대표 합성음 · 실제 엔진 상태와 다를 수 있습니다.');
-    if(this.status.textContent!==state)this.status.textContent=state;
+  // The one set's figures as this engine takes them (the map was made around its own defaults).
+  applyLevels(){
+    const levels=mapLevels(this.settings.value);
+    this.audio.setVolume(levels.volume);
+    for(const channel of ['traffic','environment','aircraft'])this.audio.setMix(channel,levels[channel]);
   }
-  tick(){try{this.sample=this.readSample();this.audio.update(this.sample);}catch{this.sample=null;this.audio.update(null);}this.paint();}
+  // The set changed, here or anywhere else. Switching on inside a press is still that press, so sound may start.
+  followSettings(changed=[]){
+    if(this.destroyed)return;
+    const wasSilent=this.audio.volume===0;
+    this.applyLevels();
+    if(changed.includes('enabled')){
+      this.preferred=this.settings.value.enabled;
+      if(!this.preferred){this.audio.disable();this.error='';this.sync();return;}
+      void Promise.resolve(this.activate()).then(()=>{if(!this.destroyed)this.sync();});
+    }else if(wasSilent&&this.audio.volume>0&&this.preferred&&!this.audio.enabled)void this.activate();
+    this.paint();
+  }
+  paint(){
+    const label=this.preferred?'전체 사운드 끄기':'전체 사운드 켜기';
+    const title=this.preferred?'전체 사운드 켜짐 — 클릭하여 끄기':'전체 사운드 꺼짐 — 클릭하여 켜기';
+    if(this.button.getAttribute?.('aria-pressed')!==String(this.preferred))this.button.setAttribute('aria-pressed',String(this.preferred));
+    if(this.button.getAttribute?.('aria-label')!==label)this.button.setAttribute('aria-label',label);
+    if(this.button.title!==title)this.button.title=title;
+    if(this.settings){
+      const set=this.settings.value,show=(slider,output,value)=>{
+        const percent=String(Math.round(value*100));
+        if(this.document.activeElement!==slider&&slider.value!==percent)slider.value=percent;
+        if(output&&output.textContent!==percent+'%')output.textContent=percent+'%';
+      };
+      show(this.slider,this.output,set.master);
+      for(const {slider,output,key} of this.setRows)show(slider,output,set[key]);
+    }else this.output.textContent=`${Math.round(this.audio.volume*100)}%`;
+    const sample=this.sample,nearby=sample?.nearby?.length??0;
+    // The state in a few words; what it means and what to do is said on hover.
+    const [state,detail]=this.error?[this.error,'화면을 클릭하면 다시 시도']:
+      !this.preferred?['음소거','사운드 버튼으로 켜기']:
+      !this.audio.enabled?['사운드 켜짐, 시작 대기','클릭하거나 Enter 또는 Space 키를 누르면 시작']:
+      this.document.hidden?['백그라운드 음소거','']:
+      !sample?['재생 대기','3D 시점에서 환경과 기체 소리 재생']:
+      !sample.entity?[`환경음, 주변 기체 ${nearby}대`,'거리와 방향 반영']:
+      sample.entity.kind==='satellite'?['위성 연출음','실제 우주 소리 아님']:
+      sample.entity.kind==='uam'?(Number.isFinite(sample.entity.rotor_radps)?[`RPM 연동, 주변 기체 ${nearby}대`,'환경음, 합성 음향']:
+        sample.entity.source==='physical_uam'?['RPM 관측 없음, 모터음 대기','']:['대표 합성음, RPM 미측정','비행 단계 기반 대표 합성음']):
+      ['항공기 대표 합성음','실제 엔진 상태와 다를 수 있음'];
+    if(this.status.textContent!==state)this.status.textContent=state;
+    if(this.status.title!==detail)this.status.title=detail;
+  }
+  tick(){
+    try{this.sample=this.readSample();this.audio.update(this.sample);}catch{this.sample=null;this.audio.update(null);}
+    if(!this.audio.enabled){clearInterval(this.timer);this.timer=null;}
+    this.paint();
+  }
   sync(){
     clearInterval(this.timer);this.timer=null;
-    if(this.audio.enabled&&!this.document.hidden){this.tick();this.timer=setInterval(()=>this.tick(),50);}
+    if(this.audio.enabled&&!this.document.hidden&&!this.resting){this.tick();if(this.audio.enabled)this.timer=setInterval(()=>this.tick(),50);}
     this.paint();
+  }
+  // The map this sound belongs to is covered (the home screen, a studio) and resting: the
+  // scene goes quiet, is not sampled, and its audio context sleeps until the map comes
+  // back. Interface clicks still sound; each wakes the context only for its own length.
+  setResting(resting){
+    resting=Boolean(resting);if(resting===this.resting||this.destroyed)return;
+    this.resting=resting;
+    if(resting){this.sample=null;try{this.audio.update(null);}catch{}}
+    try{this.audio.setResting?.(resting);}catch{}
+    this.sync();
   }
   async destroy(){
     this.destroyed=true;clearInterval(this.timer);this.timer=null;
-    this.document.removeEventListener('pointerdown',this.unlock,true);this.document.removeEventListener('keydown',this.unlock,true);
-    this.document.removeEventListener('click',this.clickSound,true);this.document.removeEventListener('aerodt:sound-cue',this.cue);
+    this.document.removeEventListener('pointerdown',this.press,true);this.document.removeEventListener('pointermove',this.move,true);
+    this.document.removeEventListener('pointerup',this.release,true);this.document.removeEventListener('pointercancel',this.cancelPress,true);
+    this.document.removeEventListener('keydown',this.unlock,true);
+    this.document.removeEventListener('click',this.clickSound,true);this.document.removeEventListener('aerodt:sound-duck',this.duck);
     this.document.removeEventListener('visibilitychange',this.visibility);this.button.onclick=null;this.slider.oninput=null;
+    this.document.removeEventListener('input',this.mirroredVolume,true);this.stopWatching?.();
     for(const slider of this.mixSliders)slider.oninput=null;
     await this.audio.destroy();
   }

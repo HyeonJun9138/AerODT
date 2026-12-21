@@ -23,18 +23,41 @@
   },
   "aliases": [],
   "conversion": {
-    "operation": "web_compatibility_repair",
-    "tool": "asset_library.py",
-    "source_sha256": "329e0214c4330cfc8366fc1c84cd1f2b3d8321a0a3c0ff90534e2845c1eaf554",
-    "removed_uris": [],
-    "changes": [
-      "mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
-      "mesh 1 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
-      "mesh 9 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
-      "mesh 10 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
-      "mesh 11 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
-    ],
-    "note": "Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 1 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 9 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 10 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 11 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "fb95529d5402f705e4650e66b58c9e02b4ec3eff967d38f0dcbb7b35069cd734",
+    "source_conversion": {
+      "operation": "web_compatibility_repair",
+      "tool": "asset_library.py",
+      "source_sha256": "329e0214c4330cfc8366fc1c84cd1f2b3d8321a0a3c0ff90534e2845c1eaf554",
+      "removed_uris": [],
+      "changes": [
+        "mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
+        "mesh 1 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
+        "mesh 9 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
+        "mesh 10 primitive 0: no UV; copied base-colour material without ['baseColorTexture']",
+        "mesh 11 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
+      ],
+      "note": "Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. mesh 0 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 1 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 9 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 10 primitive 0: no UV; copied base-colour material without ['baseColorTexture']; mesh 11 primitive 0: no UV; copied base-colour material without ['baseColorTexture']"
+    },
+    "finishes": {
+      "aluminium": 4,
+      "array_back": 1,
+      "gold_foil": 2,
+      "grey_paint": 6,
+      "silver_foil": 2,
+      "solar_cells": 1,
+      "white_paint": 4
+    },
+    "texture_coordinates": {
+      "primitives": 2,
+      "before": 552,
+      "after": 1030
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "quikscat",
@@ -42,8 +65,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 4462684,
-    "sha256": "fb95529d5402f705e4650e66b58c9e02b4ec3eff967d38f0dcbb7b35069cd734"
+    "bytes": 4555732,
+    "sha256": "69a1ad7eabe74ad7aa5cda7deee4312f2a231cf1f8b30082b3ee7ebb18441122"
   },
   "geometry": {
     "meshes": 12,
@@ -55,7 +78,7 @@
     ],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 67793
+    "rendered_triangles": 67785
   },
   "validation": {
     "container": "passed",
@@ -64,12 +87,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "fb95529d5402f705e4650e66b58c9e02b4ec3eff967d38f0dcbb7b35069cd734"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "69a1ad7eabe74ad7aa5cda7deee4312f2a231cf1f8b30082b3ee7ebb18441122"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 11891,
-    "sha256": "1c1463cb71b3fe4a4afd66e32e343c73a1f63048b705be16fdada53ae0400fce"
+    "bytes": 13201,
+    "sha256": "2d379992fdbccf80352733b4beda04234ba707e31f514f4f0ee4a2f5b9fb19e7"
   }
 }

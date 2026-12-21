@@ -145,13 +145,13 @@ test('terrain disposal aborts endpoint and does not start provider from its late
   await assert.rejects(loadWorldTerrain(C,{signal:controller.signal}),/cancelled/);
 });
 
-test('the request budget leaves HTTP/1 relay capacity for models and live APIs',()=>{
+test('the request budget gives tiles the HTTP/1 relay six connections and never queues more there',()=>{
   const scheduler={maximumRequestsPerServer:18,maximumRequests:50};
   configureRequestBudget(scheduler);
   assert.equal(scheduler.maximumRequestsPerServer,18);assert.equal(scheduler.maximumRequests,48);
   const wider={maximumRequestsPerServer:64,maximumRequests:200};
   configureRequestBudget(wider,'http://example.test:8766');
-  assert.deepEqual(wider,{maximumRequestsPerServer:18,maximumRequests:48,requestsByServer:{'example.test:8766':4}});
+  assert.deepEqual(wider,{maximumRequestsPerServer:18,maximumRequests:48,requestsByServer:{'example.test:8766':6}});
   configureRequestBudget(undefined);
 });
 
@@ -166,6 +166,28 @@ test('a transient terrain tile failure is retried before it is reported as an er
   assert.equal(transient.retry,true);assert.equal(layer.tileError,false,'not an error yet');
   errorEvent.raise({timesRetried:2,error:{statusCode:503}});
   assert.equal(layer.tileError,true);assert.equal(states.at(-1),'error');
+});
+
+test('World Terrain respects permanent HTTP failures when Cesium omits the exception',async()=>{
+  const provider={errorEvent:event()}, {layer}=setup(async()=>provider);
+  await layer.start();
+  const tile=(x,description,timesRetried=0)=>({x,y:11,level:5,timesRetried,
+    message:`Failed to obtain terrain tile X: ${x} Y: 11 Level: 5. Error message: "${description}"`});
+  for(const detail of ['Request has failed. Status Code: 404','Request has failed. Status Code: 403']){
+    const failure=tile(9,detail);
+    provider.errorEvent.raise(failure);
+    assert.notEqual(failure.retry,true,'the quadtree can fall back to its parent tile');
+  }
+  for(const detail of ['Request has failed. Status Code: 429','Request has failed. Status Code: 503',
+    'Request has failed.','Unexpected resource 404','Terrain tile doesn\'t exist']){
+    const transient=tile(10,detail);
+    provider.errorEvent.raise(transient);
+    assert.equal(transient.retry,true);
+  }
+  const exhausted=tile(10,'Request has failed.',2);
+  provider.errorEvent.raise(exhausted);
+  assert.notEqual(exhausted.retry,true);
+  layer.destroy();
 });
 
 test('detail relaxes through the middle of an approach and is back to full before the landing',()=>{

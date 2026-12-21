@@ -1,4 +1,6 @@
 import {controlMesh} from './cockpit_control_mesh.js';
+import {inceptorFrame,leverAngle} from './cockpit_inceptors.js';
+export {leverAngle};
 // The thrust lever, as a thing in the cabin rather than a slider on a page.
 //
 // It is one control with three hands on it: the keyboard integrates throttle
@@ -27,10 +29,6 @@ function readoutMesh(C,m,w,h){
   parts.push(m.box([w*.009,h*.004,h*.011],[w*x,h*.015,h*(.285+z)],'#71e0c4'));
  return parts;
 }
-// Idle is tilted back toward the pilot, full power is pushed away.
-// Local +Z faces the pilot; positive X rotation bends an upright grip toward +Z.
-// Therefore increasing power must decrease the rotation angle.
-const IDLE_DEGREES = 30, FULL_DEGREES = -28;
 // Pixels of vertical drag for the full sweep. Measured against the console
 // slider it replaces: a shorter pull made small corrections impossible.
 const DRAG_PIXELS = 190;
@@ -44,11 +42,6 @@ const unit = v => {const n = Math.hypot(...v); return n > 1e-10 ? v.map(x => x /
 // Same axis correction the cockpit camera and the screen projection use:
 // the authored GLB [x,y,z] reaches the model matrix as [x,-z,y].
 const corrected = v => [v[0], -v[2], v[1]];
-
-export function leverAngle(throttle) {
-  const value = clamp(Number.isFinite(throttle) ? throttle : 0, 0, 1);
-  return (IDLE_DEGREES + (FULL_DEGREES - IDLE_DEGREES) * value) * Math.PI / 180;
-}
 
 // Dragging up is more power: on screen the lever's far end is up, and that is
 // the direction it travels when it is pushed forward.
@@ -99,21 +92,39 @@ export class CockpitThrottle {
   // into the vertices when the primitive is built, which is exactly right here:
   // these offsets are inside the lever's own frame and never move again. What
   // moves is the primitive's own matrix, applied at draw time.
-  placement(profile){return throttleFrame(profile);}
+  // A cockpit that records its thrust lever (cockpit.controls.throttle) has it there, on the
+  // left console; otherwise it hangs off the NAV display as before.
+  placement(profile){return inceptorFrame(profile,'throttle',throttleFrame(profile));}
   build(frame) {
     const C=this.C,w=frame.span,h=frame.rise,m=controlMesh(C,ID);
     const base=[m.box([w*.32,h*.10,h*.40],[0,-h*.055,0],'#303b42'),
-      m.box([w*.21,h*.025,h*.38],[0,h*.002,0],'#10171b')];
+      m.box([w*.30,h*.009,h*.38],[0,-h*.103,0],'#11191e'),
+      m.box([w*.21,h*.025,h*.38],[0,h*.002,0],'#10171b'),
+      m.box([w*.065,h*.006,h*.35],[0,h*.018,0],'#070e12')];
     for(const x of [-1,1]){
-      base.push(m.box([w*.035,h*.09,h*.43],[x*w*.14,0,0],'#82949d'));
-      for(let i=0;i<7;i++)base.push(m.box([w*.05,h*.008,h*.009],[x*w*.105,h*.03,(i-3)*h*.052],i===0?'#71e0c4':'#d1dce1'));
+      // Rounded shoulders flank the travel slot. The flat inboard scale stays
+      // clear of the curved surface so ticks cannot flicker against the guide.
+      base.push(m.oval([w*.022,h*.041,h*.205],[x*w*.139,-h*.005,0],'#71838d'),
+        m.box([w*.043,h*.025,h*.38],[x*w*.100,h*.011,0],'#404f58'),
+        m.box([w*.012,h*.014,h*.33],[x*w*.045,h*.020,0],'#8b9da5'));
+      for(let i=0;i<7;i++)base.push(m.box([w*(i%3===0?.039:.025),h*.004,h*.007],
+        [x*w*.100,h*.0255,(i-3)*h*.052],i===0?'#71e0c4':'#d1dce1'));
+      for(const z of [-1,1])base.push(...m.screw(w*.010,[x*w*.139,h*.016,z*h*.175]));
     }
     base.push(...readoutMesh(C,m,w,h));
     this.hasReadout=true;
-    const lever=[m.cylinder(w*.065,w*.065,h*.07,[0,h*.01,0],'#667780'),
-      m.box([w*.045,h*.25,w*.034],[0,h*.16,0],'#b7c7d0'),
-      m.oval([w*.105,h*.064,h*.072],[0,h*.315,0],'#252e34'),
-      m.box([w*.13,h*.018,h*.085],[0,h*.37,0],'#78928f')];
+    const axle=C.Matrix3.fromRotationY(Math.PI/2);
+    const lever=[m.cylinder(h*.042,h*.042,w*.17,[0,h*.01,0],'#899ba4',axle),
+      m.box([w*.037,h*.25,w*.028],[0,h*.16,0],'#a5b5bf'),
+      m.box([w*.020,h*.20,w*.030],[0,h*.16,0],'#52636d'),
+      m.oval([w*.108,h*.059,h*.073],[0,h*.315,0],'#283239'),
+      // Curved overmould and metal end caps follow the same moving batch.
+      m.oval([w*.095,h*.022,h*.062],[0,h*.354,h*.002],'#192329')];
+    for(const x of [-1,1])lever.push(
+      m.cylinder(h*.036,h*.036,w*.012,[x*w*.087,h*.315,0],'#7e919a',axle),
+      m.oval([w*.008,h*.030,h*.032],[x*w*.096,h*.315,0],'#37464f'));
+    for(let i=0;i<3;i++)lever.push(m.oval([w*.075,h*.006,h*.009],
+      [0,h*(.29+i*.023),h*.064],'#131d23'));
     return {base:m.primitive(base,false),lever:m.primitive(lever,true)};
   }
   // Called every cockpit frame: the aircraft has moved, and so may the lever.

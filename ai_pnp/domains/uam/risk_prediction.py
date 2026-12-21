@@ -140,7 +140,7 @@ class RiskPredictionRunner:
             short_track=bool(found) and found[-1].basis in ('camera_detection_estimate','injected_test_state')
             recent_injection=bool(found) and found[-1].basis=='injected_test_state' and snapshot.state_time-found[-1].time<=1.
             if len(found)<3 or (not short_track and found[-1].age_steps<20) or (rows[-1] is None and not recent_injection):
-                if nearby[i][1].source=='intruder':track['reason']=f'주입 시험 관측 {len(found)}/3개 · 서로 다른 0.5초 슬롯과 1초 이내 관측 필요'
+                if nearby[i][1].source=='intruder':track['reason']=f'주입 시험 관측 {len(found)}/3개, 서로 다른 0.5초 슬롯과 1초 이내 관측 필요'
                 continue
             if len(selected)>=MAX_BATCH:
                 track.update(status='unavailable',reason='한 번의 추론은 가까운 교통 최대 16개로 제한합니다.');continue

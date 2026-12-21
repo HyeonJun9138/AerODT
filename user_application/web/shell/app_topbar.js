@@ -1,0 +1,434 @@
+import {iconNode} from './icons.js';
+import {studioBrand} from './studio_brand.js';
+
+// The map workspace's bar (2026-11-23 user request, DESIGN.md "바깥과 안"): a map workspace gets the same outside as
+// a studio, the sidebar and one bar along the top in one surface. The bar holds the workspace's name, the clock in
+// its middle, the workspace's tools as buttons that show and hide their windows, the 시각화 chips, then sound and
+// settings. Its look is the studio frame's bar (design_system/studio.css); its rules are in app_sidebar.css.
+//
+// Nothing is copied. The clock and the chips (#clock, #layers) are lent to the bar while it is shown and given back
+// exactly where they stood when it goes. A tool button presses the work-area rail's own button, so the rail keeps
+// its handlers and its open marks and the bar only reads them. The buttons are made again only when the set of
+// tools changes; otherwise each one is brought up to date where it stands and stays the same element.
+
+// Elements lent to another place and given back where they stood, focus included.
+export class NodeLoans{
+  constructor(document=globalThis.document){this.document=document;this.homes=new Map();}
+  get size(){return this.homes.size;}
+  has(node){return this.homes.has(node);}
+  // What is on loan, in the order it was first kept.
+  nodes(){return [...this.homes.keys()];}
+  // Remember where a node stands without moving it (someone else will move it).
+  keep(node){
+    if(node&&!this.homes.has(node))this.homes.set(node,{parent:node.parentNode??null,next:node.nextSibling??null});
+    return Boolean(node);
+  }
+  lend(node,place,before=null){
+    if(!node||!place||!this.keep(node))return false;
+    if(node.parentNode!==place||(before&&node.nextSibling!==before))this.move(node,place,before);
+    return true;
+  }
+  back(node){
+    const home=this.homes.get(node);if(!home)return;
+    this.homes.delete(node);
+    if(!home.parent)return;
+    const next=home.next&&home.next.parentNode===home.parent?home.next:null;
+    if(node.parentNode!==home.parent||node.nextSibling!==next)this.move(node,home.parent,next);
+  }
+  // The last lent goes back first, so neighbours that were lent together land in their old order.
+  backAll(){for(const node of [...this.homes.keys()].reverse())this.back(node);}
+  move(node,place,before){
+    const focused=this.document?.activeElement,had=Boolean(focused&&focused!==node.ownerDocument?.body&&node.contains?.(focused));
+    place.insertBefore(node,before);
+    if(had&&focused.isConnected!==false&&this.document?.activeElement!==focused)focused.focus?.({preventScroll:true});
+  }
+}
+
+const hasClass=(node,name)=>node?.classList?.contains?.(name)??String(node?.className??'').split(/\s+/).includes(name);
+// What a rail button says and whether its window is open. aria-current is left out on purpose: the old rail's
+// first button carries it from the page itself and it says nothing about a window.
+export const railLabel=button=>button?.querySelector?.('span')?.textContent?.trim()||button?.getAttribute?.('aria-label')||button?.title||'';
+export const railOpen=button=>button?.getAttribute?.('aria-expanded')==='true'||button?.getAttribute?.('data-work-active')==='true';
+
+// The rail's tools in its order. A stage heading, and the end item (the library) that belongs to no stage, become a
+// hairline between buttons; the home button, the parked buttons and anything hidden are left out.
+export function railPlan(rail){
+  const plan=[];
+  for(const li of [...(rail?.children??[])]){
+    if(hasClass(li,'rail-holder')||li.hidden)continue;
+    if(hasClass(li,'rail-stage')){if(plan.length&&plan.at(-1).kind!=='rule')plan.push({kind:'rule'});continue;}
+    const button=li.querySelector?.('.rail-button');
+    if(!button||button.hidden||button.id==='mode-home')continue;
+    if(hasClass(li,'rail-item--end')&&plan.length&&plan.at(-1).kind!=='rule')plan.push({kind:'rule'});
+    plan.push({kind:'tool',button});
+  }
+  while(plan.at(-1)?.kind==='rule')plan.pop();
+  return plan;
+}
+const signatureOf=plan=>plan.map(step=>step.kind==='tool'?step.button.id:'|').join(' ');
+
+// Write only what differs: a mirror that is told the same thing every frame changes nothing.
+function put(node,name,value){
+  if(value===null||value===undefined||value===false){if(node.getAttribute(name)!==null)node.removeAttribute(name);return;}
+  const text=value===true?'':String(value);
+  if(node.getAttribute(name)!==text)node.setAttribute(name,text);
+}
+function text(node,value){if(node&&node.textContent!==value)node.textContent=value;}
+
+export class AppTopbar{
+  // rail: the work-area rail's list. footer: the rail's foot buttons (sound, theme, settings); the theme stays with the
+  // sidebar. visible(button): whether a foot button belongs to the domain in sight.
+  // translate: the name a button is shown under (the rail's names are Korean; the frame may speak English).
+  // onBack: the way up from this workspace (ADR 20261129 한 길): the same first place and shape as a studio's bar.
+  constructor({document=globalThis.document,window=globalThis.window,rail=null,footer=[],visible=button=>!button?.hidden,translate=label=>label,onBack=null}={}){
+    Object.assign(this,{document,window,rail,footer,visible,translate,onBack});
+    this.root=null;this.loans=new NodeLoans(document);this.signature=null;this.titleKey=null;this.frame=null;this.observer=null;
+    this.tools=new Map();this.feet=new Map();
+    // Which rail button each button here presses now (the rail may make a button again under the same id), and the
+    // rail buttons whose focus this bar takes while it stands (standIn).
+    this.targets=new WeakMap();this.standIns=new Map();
+  }
+  h(tag,props={},...children){
+    const node=this.document.createElement(tag);
+    for(const [name,value] of Object.entries(props)){
+      if(value===undefined||value===null||value===false)continue;
+      if(name==='class')node.className=value;else if(name==='text')node.textContent=value;
+      else if(name.startsWith('on'))node[name]=value;else node.setAttribute(name,value===true?'':String(value));
+    }
+    node.append(...children.filter(child=>child!==null&&child!==undefined&&child!==false));
+    return node;
+  }
+  mount(){
+    if(this.root)return this;
+    const h=this.h.bind(this);
+    this.backLabel=h('span');
+    this.back=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s app-topbar__back',hidden:true,
+      onclick:()=>(this.flight?.back?.go??this.onBack)?.()},
+      iconNode(this.document,'back',{size:16,className:'adt-icon'}),this.backLabel);
+    this.title=h('h1',{class:'app-topbar__title',tabindex:'-1'});
+    // What one flight stands beside the title while it has the bar (setFlight): its aircraft and its viewpoint.
+    this.flightViews=h('div',{class:'app-topbar__flight',role:'group',hidden:true});
+    this.centre=h('div',{class:'app-topbar__centre'});
+    this.toolGroup=h('div',{class:'app-topbar__tools adt-float-toggles',role:'group','aria-label':'작업 창'});
+    this.layersSlot=h('div',{class:'app-topbar__layers'});
+    this.footGroup=h('div',{class:'app-topbar__foot',role:'group','aria-label':'화면 설정'});
+    this.divider=h('span',{class:'adt-bar-divider','aria-hidden':'true'});
+    this.end=h('div',{class:'app-topbar__end'},this.toolGroup,this.divider,this.layersSlot,this.footGroup);
+    this.root=h('header',{id:'app-topbar',class:'app-topbar',hidden:true,'data-fit':'full'},
+      this.back,this.title,this.flightViews,h('span',{class:'app-topbar__spacer'}),this.centre,h('span',{class:'app-topbar__spacer'}),this.end);
+    this.buildToolList();
+    this.document.body.append(this.root);
+    // What decides how much fits: the bar's width, the clock's words and the buttons' words.
+    if(this.window?.ResizeObserver){
+      this.observer=new this.window.ResizeObserver(()=>this.scheduleFit());
+      for(const node of [this.root,this.centre,this.end])this.observer.observe(node);
+    }
+    return this;
+  }
+  get shown(){return Boolean(this.root&&!this.root.hidden);}
+  show({solution,item=null,name=null,back=null}={}){
+    if(!this.root)this.mount();
+    this.paintTitle(solution,item,name);this.paintBack(back);
+    const d=this.document;
+    this.loans.lend(d.getElementById?.('clock'),this.centre);
+    this.loans.lend(d.getElementById?.('layers'),this.layersSlot);
+    if(this.root.hidden)this.root.hidden=false;
+    this.sync();this.fit();
+  }
+  hide(){
+    if(!this.root)return;
+    this.showToolList(false);
+    if(!this.root.hidden)this.root.hidden=true;
+    this.loans.backAll();this.standIn(new Map());
+  }
+  // On a flight map the same disclosure holds the window buttons and the
+  // shortcuts to the live scene controls, including in full-screen playback.
+  buildToolList(){
+    const h=this.h.bind(this),d=this.document;
+    this.moreLabel=h('span');
+    this.moreButton=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s app-topbar__more-button',
+      'aria-expanded':'false','aria-controls':'app-operation-tools',onclick:event=>{
+        this.showToolList(this.moreList.hidden);
+        if(this.operations&&!this.moreList.hidden&&event?.detail===0)this.controlItems()[0]?.focus();
+      }},
+      iconNode(d,'list',{size:16,className:'adt-icon'}),this.moreLabel,iconNode(d,'down',{size:14,className:'adt-icon'}));
+    this.moreHeading=h('strong');
+    this.closeControls=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s adt-icon-btn',
+      onclick:()=>this.showToolList(false,true)},iconNode(d,'close',{size:16}));
+    this.moreHead=h('div',{class:'app-topbar__control-head',hidden:true},this.moreHeading,this.closeControls);
+    this.moreList=h('div',{class:'app-topbar__more-list',hidden:true});
+    this.quick=h('div',{class:'app-topbar__quick',hidden:true});
+    this.flightList=h('div',{class:'app-topbar__flight-list',hidden:true});
+    this.morePanel=h('div',{id:'app-operation-tools',class:'app-topbar__panel',role:'group',hidden:true},
+      this.moreHead,this.flightList,this.moreList,this.quick);
+    this.more=h('div',{class:'app-topbar__more'},this.moreButton,this.morePanel);
+    this.outside=event=>{if(!this.moreList.hidden&&!this.more.contains(event.target))this.showToolList(false);};
+    this.menuKey=event=>{
+      if(!this.more.contains(event.target))return;
+      if(event.key==='Escape'&&!this.moreList.hidden){
+        event.preventDefault();event.stopPropagation();this.showToolList(false,true);return;
+      }
+      if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key)||event.ctrlKey||event.altKey||event.metaKey)return;
+      event.preventDefault();event.stopPropagation();
+      const items=this.controlItems();
+      if(!items.length)return;
+      this.showToolList(true);
+      const i=items.indexOf(event.target),last=items.length-1;
+      const next=event.key==='Home'?0:event.key==='End'?last:event.key==='ArrowUp'?(i<=0?last:i-1):(i+1)%items.length;
+      items[next].focus();
+    };
+    d.addEventListener?.('pointerdown',this.outside,true);
+    d.addEventListener?.('focusin',this.outside,true);
+    d.addEventListener?.('keydown',this.menuKey,true);
+    // Reposition open sheets on rotation, including changes to height alone.
+    this.onResize=()=>{if(this.operations)this.scheduleFit();};
+    this.window?.addEventListener?.('resize',this.onResize);
+  }
+  controlItems(){
+    // While a flight has the bar, the day's windows and the long settings are not in the menu (app_sidebar.css).
+    const rest=this.flight&&!this.flight.fleet
+      ?[...this.quick.children].filter(item=>!['settings','layer-uam'].includes(item.getAttribute?.('data-for')))
+      :[...this.moreList.children,...this.quick.children];
+    return [...this.flightList.children,...rest].filter(item=>!item.disabled&&!item.hidden);
+  }
+  // One flight on the map takes the bar as a flight room's does (2026-12-17): its own way back, what stands beside
+  // the title (the aircraft, the viewpoint) and that flight's controls first in the one menu. The windows of the
+  // whole day's operations and the long settings are left out of the menu meanwhile (app_sidebar.css).
+  // `flight`: {back: {label, title, go}, views: [nodes], controls: [nodes]}; null hands the bar back.
+  setFlight(flight){
+    if(!this.root)this.mount();
+    this.flight=flight??null;
+    put(this.root,'data-flight',flight&&!flight.fleet?'true':null);
+    put(this.root,'data-fleet',flight?.fleet?'true':null);
+    this.flightViews.replaceChildren(...(flight?.views??[]));
+    this.flightViews.hidden=!flight?.views?.length;
+    this.flightList.replaceChildren(...(flight?.controls??[]));
+    this.flightList.hidden=!flight?.controls?.length;
+    this.showToolList(false);
+    this.paintBack(this.ownBack);
+    this.scheduleFit?.();
+  }
+  showToolList(open,restore=false){
+    if(this.morePanel.hidden!==!open){
+      if(!open&&this.operations)this.morePanel.hidePopover?.();
+      this.morePanel.hidden=this.moreList.hidden=!open;
+      if(open&&this.operations){
+        this.syncFoot();
+        this.morePanel.scrollTop=0;
+        this.morePanel.showPopover?.();
+        this.positionControls();
+      }
+    }
+    put(this.moreButton,'aria-expanded',String(open));
+    if(restore)this.moreButton.focus({preventScroll:true});
+  }
+  positionControls(){
+    const panel=this.morePanel.hidden?this.mapSheet:this.morePanel;
+    if(!this.operations||!panel||panel.hidden||!this.moreButton.getBoundingClientRect)return;
+    const {right,bottom}=this.moreButton.getBoundingClientRect();
+    const {innerWidth,innerHeight}=this.window;
+    const left=Math.max(10,Math.min(right,innerWidth-10)-panel.offsetWidth);
+    const height=Math.max(60,innerHeight-bottom-19);
+    if(panel===this.morePanel){
+      panel.style.left=left+'px';panel.style.top=bottom+9+'px';panel.style.maxHeight=height+'px';
+    }else{
+      // The layer sheet stays in its original container beside the controls.
+      const origin=panel.offsetParent?.getBoundingClientRect();
+      if(!origin)return;
+      this.layersSlot.style.setProperty('--sheet-x',left-origin.left+'px');
+      this.layersSlot.style.setProperty('--sheet-y',bottom+9-origin.top+'px');
+      this.layersSlot.style.setProperty('--sheet-height',height+'px');
+    }
+  }
+  // back: {label, title}, or nothing when there is nowhere to go up to.
+  paintBack(back){
+    // The workspace's own way back is kept for when a flight hands the bar back.
+    this.ownBack=back;
+    if(this.flight?.back?.go)back=this.flight.back;
+    const shown=Boolean(back?.label&&(this.flight?.back?.go||this.onBack));
+    if(this.back.hidden===shown)this.back.hidden=!shown;
+    if(!shown)return;
+    text(this.backLabel,back.label);put(this.back,'title',back.title??back.label);put(this.back,'aria-label',back.title??back.label);
+  }
+  paintTitle(solution,item,name=null){
+    const label=name??item?.label??solution?.label??'',key=`${solution?.id??''}/${item?.id??''}/${label}`;
+    if(this.titleKey===key)return;
+    this.titleKey=key;
+    const brand=studioBrand(this.document,item?.opens??solution?.id,label);
+    brand?.mark?.setAttribute?.('aria-hidden','true');
+    this.title.replaceChildren(...[brand?.mark,this.h('span',{class:'app-topbar__name',text:label})].filter(Boolean));
+    this.title.title=label;
+  }
+  // Brings every button up to date with the rail; makes them again only when the set of tools has changed.
+  sync(){
+    if(!this.root)return;
+    const plan=railPlan(this.rail);
+    const operations=this.document.body.dataset.workspaceMode==='operations'&&plan.some(step=>step.button?.id==='mode-simulation');
+    // A bar too narrow for its window buttons (fitCompact) gathers them into the one menu operations always has.
+    const grouped=operations||this.compact===true;
+    const signature=(operations?'operations ':'')+(this.compact?'compact ':'')+signatureOf(plan);
+    if(signature!==this.signature){
+      this.signature=signature;
+      this.showToolList(false);put(this.root,'data-operations',operations?'true':null);
+      if(this.operations!==operations){
+        this.operations=operations;
+        this.moreHead.hidden=this.quick.hidden=!operations;
+        put(this.morePanel,'popover',operations?'manual':null);
+        this.morePanel.removeAttribute('style');
+        this.moreButton.replaceChildren(iconNode(this.document,operations?'sliders':'list',{size:16,className:'adt-icon'}),
+          this.moreLabel,iconNode(this.document,'down',{size:14,className:'adt-icon'}));
+      }
+      const nodes=[],kept=new Map();
+      for(const step of plan){
+        if(step.kind==='rule'){nodes.push(this.h('span',{class:'app-topbar__rule','aria-hidden':'true'}));continue;}
+        // A button that stays in the set stays the same element.
+        const node=this.tools.get(step.button.id)??this.mirror(step.button,'tool');
+        kept.set(step.button.id,node);nodes.push(node);
+      }
+      this.tools=kept;
+      if(grouped){
+        const keep=operations?(this.compact?['mode-simulation']:['mode-simulation','mode-analysis']):[];
+        const primary=keep.map(id=>kept.get(id)).filter(Boolean);
+        const shortcuts=operations?['mode-simulation','mode-analysis'].map(id=>kept.get(id)).filter(Boolean):[];
+        const windows=[...shortcuts,...[...kept.values()].filter(node=>!shortcuts.includes(node))];
+        this.moreList.replaceChildren(...windows.filter(node=>!primary.includes(node)));
+        this.more.hidden=!operations&&!this.moreList.children.length;
+        this.toolGroup.replaceChildren(...primary,this.more);
+      }else{
+        this.moreList.replaceChildren();
+        this.toolGroup.replaceChildren(...nodes);
+      }
+    }
+    const pairs=new Map();
+    for(const step of plan)if(step.kind==='tool'){
+      const node=this.tools.get(step.button.id);this.paintTool(node,step.button);pairs.set(step.button,node);
+    }
+    if(grouped){
+      const active=[...this.moreList.children].find(node=>node.getAttribute('aria-pressed')==='true');
+      const label=this.translate(operations?'비행 컨트롤':'작업 창'),name=active?.getAttribute('aria-label');
+      text(this.moreLabel,operations?this.translate('컨트롤'):name||label);
+      text(this.moreHeading,label);
+      put(this.closeControls,'aria-label',this.translate('닫기'));
+      put(this.morePanel,'aria-label',label);put(this.moreButton,'aria-label',!operations&&name?label+' · '+name:label);
+      put(this.moreButton,'title',label);put(this.moreButton,'data-active',name?'true':null);
+    }
+    for(const [button,node] of this.syncFoot())pairs.set(button,node);
+    this.standIn(this.shown?pairs:new Map());
+  }
+  syncFoot(){
+    const buttons=this.footer.filter(button=>button&&button.id!=='theme-toggle');
+    const host=this.operations?this.quick:this.footGroup;
+    if(this.operations){
+      buttons.push(...this.layersSlot.querySelectorAll('[data-map-control]'));
+      const order=['weather','settings','display','sound-toggle'];
+      const rank=button=>order.indexOf(button.dataset.mapControl||button.id);
+      buttons.sort((a,b)=>rank(a)-rank(b));
+    }
+    if(buttons.some((button,i)=>this.feet.get(button.id)!==host.children[i])||this.feet.size!==buttons.length){
+      this.feet=new Map(buttons.map(button=>[button.id,this.feet.get(button.id)??this.mirror(button,'foot')]));
+      this.quick.replaceChildren();this.footGroup.replaceChildren();
+      host.append(...this.feet.values());
+    }
+    for(const button of buttons)this.paintFoot(this.feet.get(button.id),button);
+    return buttons.map(button=>[button,this.feet.get(button.id)]);
+  }
+  // The rail is hidden while the bar stands, so code that gives the focus back to a rail button (a work window that
+  // closes or is minimised, main_workspace.js) left it on the page. Meanwhile the button here that stands for a rail
+  // button takes its focus; once the bar goes the rail button's own focus is back.
+  standIn(pairs){
+    for(const [button,node] of [...this.standIns])if(pairs.get(button)!==node){delete button.focus;this.standIns.delete(button);}
+    for(const [button,node] of pairs)if(node&&!this.standIns.has(button)){
+      button.focus=options=>(this.morePanel.contains(node)&&this.morePanel.hidden?this.moreButton:node).focus(options);this.standIns.set(button,node);
+    }
+  }
+  // A button of the bar that stands for a rail button: pressing it presses the rail's.
+  mirror(button,kind){
+    const d=this.document,tool=kind==='tool';
+    const node=this.h('button',{type:'button','data-for':button.id,
+      class:tool?'adt-btn adt-btn--quiet adt-btn--s adt-float-toggle app-topbar__tool':'adt-btn adt-btn--quiet adt-btn--s adt-icon-btn app-topbar__foot-button',
+      // The sound controls know their own button by this mark and do not play a click for it.
+      'data-settings-source-id':button.id==='sound-toggle'?'sound-toggle':null});
+    const icon=button.querySelector?.('svg')?.cloneNode?.(true)??iconNode(d,'dot',{size:16});
+    if(icon){icon.removeAttribute?.('id');icon.setAttribute?.('class','adt-icon');icon.setAttribute?.('aria-hidden','true');icon.setAttribute?.('focusable','false');}
+    node.append(icon,this.h('span',{class:tool?'adt-float-toggle__label':'app-topbar__foot-label'}));
+    this.targets.set(node,button);
+    node.onclick=()=>{
+      if(this.morePanel?.contains(node)&&button.id!=='sound-toggle')this.showToolList(false,true);
+      const target=this.targets.get(node);
+      target.click();
+      if(target.id==='sound-toggle')this.paintFoot(node,target);
+      if(target.dataset?.mapControl && target.getAttribute('aria-expanded')==='true'){
+        this.mapSheet=d.getElementById(target.getAttribute('aria-controls'));
+        this.positionControls();
+        this.mapSheet?.querySelector('button[aria-pressed="true"]')?.focus({preventScroll:true});
+      }
+    };
+    return node;
+  }
+  paintTool(node,button){
+    if(!node)return;
+    this.targets.set(node,button);
+    const label=this.translate(railLabel(button)),open=railOpen(button),state=button.dataset?.state??button.getAttribute?.('data-state')??null;
+    text(node.querySelector?.('.adt-float-toggle__label'),label);
+    put(node,'title',this.translate(button.title||label));put(node,'aria-label',label);
+    put(node,'aria-pressed',String(open));put(node,'data-active',open?'true':null);
+    put(node,'data-state',state);
+    if(node.disabled!==Boolean(button.disabled))node.disabled=Boolean(button.disabled);
+  }
+  paintFoot(node,button){
+    if(!node)return;
+    this.targets.set(node,button);
+    const label=this.translate(button.getAttribute?.('aria-label')||railLabel(button));
+    const pressed=button.getAttribute?.('aria-pressed')??(button.getAttribute?.('aria-expanded')===null?null:String(railOpen(button)));
+    put(node,'aria-label',label);put(node,'title',this.translate(button.title||label));put(node,'aria-pressed',pressed);
+    const sound=this.operations&&button.id==='sound-toggle';
+    const word=sound?(pressed==='true'?'사운드 켜짐':'사운드 꺼짐'):railLabel(button);
+    text(node.querySelector('.app-topbar__foot-label'),this.translate(word));
+    put(node,'aria-haspopup',button.getAttribute('aria-haspopup'));
+    put(node,'aria-controls',button.getAttribute('aria-controls'));
+    const hidden=!this.visible(button);
+    if(node.hidden!==hidden)node.hidden=hidden;
+    if(node.disabled!==Boolean(button.disabled))node.disabled=Boolean(button.disabled);
+  }
+  scheduleFit(){
+    if(this.frame!==null||!this.window?.requestAnimationFrame)return;
+    this.frame=this.window.requestAnimationFrame(()=>{this.frame=null;this.fit();});
+  }
+  // The clock stands in the middle of the bar. When the buttons would reach it their names fold into tooltips
+  // (icons), and when even that is too wide the clock leaves the middle and takes its turn in the line (flow).
+  fit(){
+    if(!this.shown||typeof this.root.getBoundingClientRect!=='function')return;
+    // This layout flows by container width and needs no forced measurement.
+    if(this.root.dataset.operations==='true'){put(this.root,'data-fit','flow');this.fitCompact();this.positionControls();return;}
+    const gap=8;
+    for(const fit of ['full','icons','flow']){
+      if(this.root.dataset.fit!==fit)this.root.dataset.fit=fit;
+      if(fit==='flow')break;
+      const title=this.title.getBoundingClientRect(),centre=this.centre.getBoundingClientRect(),end=this.end.getBoundingClientRect();
+      if(!centre.width||(title.right+gap<=centre.left&&centre.right+gap<=end.left))break;
+    }
+    this.fitCompact();
+  }
+  // Still past its end (a phone, 2026-12-16): the window buttons go into the bar's one menu, the way back and the
+  // clock keep their icons. They come back once the bar is a little wider than it was when they went.
+  fitCompact(){
+    const width=this.root.clientWidth??0;
+    if(!(width>0))return;
+    if(!this.compact){
+      if((this.root.scrollWidth??0)<=width+1)return;
+      this.compact=true;this.compactAt=width;
+    }else if(width>(this.compactAt??0)+48)this.compact=false;
+    else return;
+    put(this.root,'data-compact',this.compact?'true':null);
+    this.signature=null;this.sync();
+  }
+  destroy(){
+    this.window?.removeEventListener?.('resize',this.onResize);
+    this.document.removeEventListener?.('pointerdown',this.outside,true);
+    this.document.removeEventListener?.('focusin',this.outside,true);
+    this.document.removeEventListener?.('keydown',this.menuKey,true);
+    this.observer?.disconnect();this.observer=null;
+    if(this.frame!==null)this.window?.cancelAnimationFrame?.(this.frame);this.frame=null;
+    this.hide();this.root?.remove();this.root=null;this.tools.clear();this.feet.clear();this.signature=null;this.titleKey=null;
+  }
+}

@@ -1,0 +1,608 @@
+{
+  "schema_version": 1,
+  "scope": "Surface finishes for the library's satellites (spacecraft/satellites). Display only: no mass, thermal or optical property is claimed. satellite_finishes.mjs reads this file; satellite_finishes.py runs it over the library from the untouched originals.",
+  "notes": [
+    "Colours are linear glTF factors. A finish with keep_colour keeps the author's colour and only bounds its brightness.",
+    "Metallic stays below 1 on foil and bare metal on purpose: the main map lights a model by the Sun alone (no environment map), where a pure metal shows black except for its highlight. Real blankets are crinkled and catch the Sun and the Earth from every facet; the crinkle normal map and a little diffuse stand in for that.",
+    "tile_m is the real size one repeat of a texture covers. Model units are converted with the asset's display.reference_extent_m / display.native_extent.",
+    "Metal stays at or under 0.45 on foil, aluminium and radiators: the map (Cesium) lights models by the sun alone, so a metallic surface there shows only its highlight and gold reads olive. The cinema (three.js) still gets reflections from its environment."
+  ],
+  "finishes": {
+    "solar_cells": {
+      "base": [
+        1,
+        1,
+        1
+      ],
+      "metal": 0.0,
+      "rough": 0.24,
+      "base_texture": "solar_cells",
+      "uv": "panel",
+      "tile_m": 0.32
+    },
+    "array_back": {
+      "base": [
+        0.13,
+        0.13,
+        0.14
+      ],
+      "metal": 0.0,
+      "rough": 0.78,
+      "keep_colour": true,
+      "luminance": [
+        0.02,
+        0.45
+      ]
+    },
+    "gold_foil": {
+      "base": [
+        0.93,
+        0.62,
+        0.22
+      ],
+      "metal": 0.28,
+      "rough": 0.42,
+      "normal_texture": "crinkle",
+      "normal_scale": 1.0,
+      "uv": "box",
+      "tile_m": 0.6
+    },
+    "gold_smooth": {
+      "base": [
+        0.93,
+        0.66,
+        0.28
+      ],
+      "metal": 0.45,
+      "rough": 0.3
+    },
+    "silver_foil": {
+      "base": [
+        0.86,
+        0.87,
+        0.9
+      ],
+      "metal": 0.3,
+      "rough": 0.36,
+      "normal_texture": "crinkle",
+      "normal_scale": 0.9,
+      "uv": "box",
+      "tile_m": 0.6
+    },
+    "black_kapton": {
+      "base": [
+        0.016,
+        0.016,
+        0.018
+      ],
+      "metal": 0.0,
+      "rough": 0.34,
+      "normal_texture": "crinkle",
+      "normal_scale": 0.7,
+      "uv": "box",
+      "tile_m": 0.6
+    },
+    "black_paint": {
+      "base": [
+        0.025,
+        0.025,
+        0.027
+      ],
+      "metal": 0.0,
+      "rough": 0.7,
+      "keep_colour": true,
+      "luminance": [
+        0.012,
+        0.05
+      ]
+    },
+    "white_paint": {
+      "base": [
+        0.7,
+        0.7,
+        0.68
+      ],
+      "metal": 0.0,
+      "rough": 0.55,
+      "keep_colour": true,
+      "luminance": [
+        0.45,
+        0.78
+      ]
+    },
+    "beta_cloth": {
+      "base": [
+        0.74,
+        0.73,
+        0.69
+      ],
+      "metal": 0.0,
+      "rough": 0.9
+    },
+    "radiator": {
+      "base": [
+        0.82,
+        0.83,
+        0.85
+      ],
+      "metal": 0.4,
+      "rough": 0.14
+    },
+    "aluminium": {
+      "base": [
+        0.8,
+        0.81,
+        0.83
+      ],
+      "metal": 0.45,
+      "rough": 0.4
+    },
+    "dark_metal": {
+      "base": [
+        0.16,
+        0.16,
+        0.17
+      ],
+      "metal": 0.45,
+      "rough": 0.45,
+      "keep_colour": true,
+      "luminance": [
+        0.04,
+        0.24
+      ]
+    },
+    "grey_paint": {
+      "base": [
+        0.35,
+        0.35,
+        0.35
+      ],
+      "metal": 0.0,
+      "rough": 0.58,
+      "keep_colour": true,
+      "luminance": [
+        0.05,
+        0.6
+      ]
+    },
+    "colour_paint": {
+      "base": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "metal": 0.0,
+      "rough": 0.55,
+      "keep_colour": true,
+      "luminance": [
+        0.02,
+        0.75
+      ]
+    },
+    "optics": {
+      "base": [
+        0.01,
+        0.012,
+        0.02
+      ],
+      "metal": 0.0,
+      "rough": 0.05
+    },
+    "mirror": {
+      "base": [
+        0.9,
+        0.9,
+        0.92
+      ],
+      "metal": 0.9,
+      "rough": 0.06
+    },
+    "tape": {
+      "base": [
+        0.7,
+        0.55,
+        0.25
+      ],
+      "metal": 0.0,
+      "rough": 0.6,
+      "keep_colour": true,
+      "luminance": [
+        0.1,
+        0.7
+      ]
+    }
+  },
+  "rules": [
+    {
+      "finish": "optics",
+      "any": [
+        "lens",
+        "lenses",
+        "glass",
+        "window",
+        "optic",
+        "optics",
+        "aperture"
+      ]
+    },
+    {
+      "finish": "mirror",
+      "any": [
+        "mirror",
+        "mirrors"
+      ]
+    },
+    {
+      "finish": "tape",
+      "any": [
+        "tape"
+      ]
+    },
+    {
+      "finish": "black_kapton",
+      "any": [
+        "krinkle",
+        "crinkle"
+      ]
+    },
+    {
+      "finish": "black_kapton",
+      "all": [
+        "black"
+      ],
+      "any": [
+        "foil",
+        "kapton",
+        "mli",
+        "blanket"
+      ]
+    },
+    {
+      "finish": "black_kapton",
+      "any": [
+        "blackfoil"
+      ]
+    },
+    {
+      "finish": "array_back",
+      "all": [
+        "solar"
+      ],
+      "any": [
+        "back",
+        "backing",
+        "backside",
+        "bk",
+        "rear",
+        "underside",
+        "baks",
+        "bak",
+        "bottom",
+        "solarbak"
+      ]
+    },
+    {
+      "finish": "array_back",
+      "all": [
+        "array"
+      ],
+      "any": [
+        "back",
+        "backing",
+        "backside",
+        "rear",
+        "bak",
+        "bottom"
+      ]
+    },
+    {
+      "finish": "array_back",
+      "all": [
+        "panel"
+      ],
+      "any": [
+        "back",
+        "backing",
+        "backside",
+        "rear",
+        "bak",
+        "bottom"
+      ]
+    },
+    {
+      "finish": "gold_smooth",
+      "all": [
+        "nofoil"
+      ],
+      "any": [
+        "gold",
+        "bronze",
+        "brass",
+        "copper"
+      ]
+    },
+    {
+      "finish": "aluminium",
+      "all": [
+        "nofoil"
+      ]
+    },
+    {
+      "finish": "gold_foil",
+      "any": [
+        "gold",
+        "bronze",
+        "brass",
+        "amber",
+        "kapton",
+        "copper",
+        "mli"
+      ]
+    },
+    {
+      "finish": "silver_foil",
+      "any": [
+        "silver",
+        "foil",
+        "mylar",
+        "aluminized",
+        "aluminised",
+        "chrome",
+        "shiny",
+        "silverfoil"
+      ],
+      "gold_colour": "gold_foil"
+    },
+    {
+      "finish": "colour_by_tone",
+      "all": [
+        "solar"
+      ],
+      "any": [
+        "edge",
+        "edges",
+        "frame",
+        "side",
+        "sides",
+        "arm",
+        "arms",
+        "boom",
+        "yoke",
+        "hinge",
+        "hinges",
+        "strut",
+        "mount",
+        "drive",
+        "lite",
+        "rail",
+        "parts",
+        "small",
+        "structure",
+        "pannels",
+        "bracket",
+        "attach",
+        "box",
+        "rods",
+        "rod",
+        "pin",
+        "pins",
+        "nubs",
+        "stripes",
+        "ends",
+        "latch",
+        "block",
+        "bolt",
+        "bolts",
+        "detail",
+        "support",
+        "holder",
+        "holders",
+        "spar",
+        "spars",
+        "rib",
+        "ribs",
+        "grid",
+        "grids",
+        "wires",
+        "rim",
+        "rims",
+        "border",
+        "trim",
+        "hardware",
+        "grey",
+        "gray",
+        "base",
+        "connectr",
+        "connector",
+        "connectors"
+      ]
+    },
+    {
+      "finish": "solar_cells",
+      "check": "cell",
+      "any": [
+        "solar",
+        "cell",
+        "cells",
+        "photovoltaic",
+        "pv",
+        "solarfaces",
+        "solarpanel",
+        "solarpanels",
+        "solararray",
+        "arraycells"
+      ]
+    },
+    {
+      "finish": "black_paint",
+      "any": [
+        "black",
+        "dark",
+        "darkgrey",
+        "dkgrey",
+        "blk"
+      ]
+    },
+    {
+      "finish": "beta_cloth",
+      "any": [
+        "cloth",
+        "beta",
+        "blanket"
+      ]
+    },
+    {
+      "finish": "radiator",
+      "any": [
+        "radiator",
+        "radiators",
+        "osr"
+      ]
+    },
+    {
+      "finish": "white_paint",
+      "any": [
+        "white",
+        "paint"
+      ]
+    },
+    {
+      "finish": "aluminium",
+      "any": [
+        "metal",
+        "aluminum",
+        "aluminium",
+        "alum",
+        "steel",
+        "titanium",
+        "gunmetal",
+        "truss",
+        "struct",
+        "structure",
+        "frame",
+        "boom",
+        "strut",
+        "rail",
+        "tubes",
+        "pole",
+        "hardware"
+      ]
+    },
+    {
+      "finish": "colour_by_tone",
+      "any": [
+        "dish",
+        "antenna",
+        "reflector",
+        "horn",
+        "grey",
+        "gray",
+        "light"
+      ]
+    }
+  ],
+  "tones": {
+    "note": "colour_by_tone and every name no rule matches: chosen by the author's colour (linear factor).",
+    "gold": {
+      "hue_deg": [
+        22,
+        58
+      ],
+      "saturation": 0.42,
+      "finish": "gold_foil"
+    },
+    "white": {
+      "luminance": 0.55,
+      "saturation": 0.18,
+      "finish": "white_paint"
+    },
+    "black": {
+      "luminance": 0.045,
+      "finish": "black_paint"
+    },
+    "dark": {
+      "luminance": 0.2,
+      "saturation": 0.2,
+      "finish": "dark_metal"
+    },
+    "grey": {
+      "saturation": 0.18,
+      "finish": "grey_paint"
+    },
+    "otherwise": "colour_paint"
+  },
+  "textured": {
+    "note": "A material with its own normal or metal/roughness picture is the author's finished surface: it keeps its factors and its specular and IOR settings; only transmission (black in both renderers) goes.",
+    "keep_authored_pbr": true,
+    "authored_drop_extensions": [
+      "KHR_materials_transmission",
+      "KHR_materials_volume"
+    ]
+  },
+  "drop_extensions": [
+    "KHR_materials_transmission",
+    "KHR_materials_specular",
+    "KHR_materials_ior",
+    "KHR_materials_sheen",
+    "KHR_materials_volume"
+  ],
+  "assets": {
+    "aqua": {
+      "note": "The array's material is named shiny_panel and its picture is a saturated periwinkle blue with white dots (mean linear 0.21, 0.21, 0.99): it draws as a lavender sheet in both the model page and the map. The array is made of cells and gets the shelf's own cell texture.",
+      "materials": {"shiny_panel": "solar_cells"},
+      "retexture": ["shiny_panel"]
+    },
+    "iss": {
+      "note": "All 19 materials were the same grey under Maya names; each was identified from an isolate render (2026-12-17). bendedtru1-3, bendedtrus and pCylinder1/2/8 are seven flat discs (material bendedtruss_bli1) 30 units above the station that every render showed as a white ellipse; their clips only moved them.",
+      "remove_nodes": [
+        "bendedtru1",
+        "bendedtru2",
+        "bendedtru3",
+        "bendedtrus",
+        "pCylinder1",
+        "pCylinder2",
+        "pCylinder8"
+      ],
+      "materials": {
+        "lambert7SG.001": "solar_cells",
+        "blinn1SG.001": "beta_cloth",
+        "blinn3SG.001": "white_paint",
+        "blinn4SG.001": "white_paint",
+        "blinn5SG.001": "white_paint",
+        "soyuz_blinn4SG.001": "white_paint",
+        "lambert6SG.001": "white_paint",
+        "lambert2SG.001": "white_paint",
+        "lambert3SG.001": "aluminium",
+        "lambert4SG.001": "aluminium",
+        "bendedtruss_blin.001": "aluminium",
+        "anisotropic1SG.001": "aluminium",
+        "apollohorns_blin.001": "grey_paint",
+        "initialShadingGr.001": "grey_paint"
+      }
+    },
+    "goes_r": {
+      "note": "The author's array picture is dark cells in copper-coloured gaps; at map distance the gaps alias into orange speckle. The array gets the shelf's own cell texture instead.",
+      "retexture": [
+        "ArrayCells"
+      ]
+    }
+  },
+  "cell_colour": {
+    "note": "cellLike(): what a material named after the array must look like to be drawn as cells.",
+    "dark_luminance": 0.12,
+    "gold_hue_deg": [
+      20,
+      60
+    ],
+    "gold_saturation": 0.3,
+    "light_luminance": 0.6,
+    "light_saturation": 0.08,
+    "max_luminance": 0.7
+  },
+  "mission_names": {
+    "note": "Words in material names that are a mission's name, not what the part is: Hinode was Solar-B.",
+    "words": [
+      "solarb"
+    ]
+  }
+}

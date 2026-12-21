@@ -1,7 +1,7 @@
 // A read-only view of the existing twin stream. Configuration is still owned
 // by LibraryPanel; the monitor keeps only bounded display telemetry, never a
 // second entity store. Packet arrival and physical observation age differ.
-import {LibraryPanel, describeState} from '../../../library_panel.js';
+import {LibraryPanel, describeState, stateLabel} from '../../../library_panel.js';
 import {PhysicalUamPanel} from './physical_uam_panel.js';
 import {TwinningTestPanel} from './twinning_test_panel.js';
 
@@ -85,7 +85,7 @@ const ORBIT=`<svg viewBox="0 0 440 162" class="lt-orbit" aria-hidden="true">
   <rect x="193" y="55" width="54" height="52" rx="15" fill="#314951" stroke="#97c7c666"/>
   <rect class="lt-light lt-check-glow" x="194" y="56" width="52" height="50" rx="14" fill="#b1e8d7"/>
   <path class="lt-sync-mark" d="m208 82 8 8 16-19" fill="none" stroke="#b0eee0" stroke-width="2"/>
-  <text x="104" y="155" text-anchor="middle">SOURCE STATE</text><text x="336" y="155" text-anchor="middle">DIGITAL TWIN</text>
+  <text x="104" y="155" text-anchor="middle">입력 상태</text><text x="336" y="155" text-anchor="middle">디지털 트윈</text>
 </svg>`;
 const AI_ART=[
   '<path d="M0 29 14 29 24 13 38 40 50 21 65 27 78 11 91 22 108 17 132 22"/><path class="lt-ai-result" d="M0 30C22 30 28 23 44 24S71 23 84 21 108 18 132 20"/>',
@@ -107,10 +107,10 @@ export class LiveTwinningPanel extends LibraryPanel {
   observe(snapshot,now=Date.now()){
     const epoch=this.telemetry.epoch;
     if(!this.telemetry.observe(snapshot,now))return;
-    if(epoch!==null&&epoch!==snapshot.epoch){this.events=[];this.sourceStatuses.clear();this.addEvent('트윈 시계가 새 실행으로 전환되었습니다.',now);}
+    if(epoch!==null&&epoch!==snapshot.epoch){this.events=[];this.sourceStatuses.clear();this.addEvent('트윈 시계 새 실행으로 전환',now);}
     for(const source of snapshot.sources??[]){
       if(this.sourceStatuses.get(source.id)!==source.status){
-        if(BAD.has(source.status)||this.sourceStatuses.has(source.id))this.addEvent(`${source.id} · ${describeState(source)}`,now);
+        if(BAD.has(source.status)||this.sourceStatuses.has(source.id))this.addEvent(`${source.id}: ${describeState(source)}`,now);
         this.sourceStatuses.set(source.id,source.status);
       }
     }
@@ -144,7 +144,7 @@ export class LiveTwinningPanel extends LibraryPanel {
       this.take(answer);this.statusFailure=false;this.lastPoll=Date.now();this.draw();this.applyDisplay();
     }catch{
       if(!this.active||generation!==this.generation)return;
-      body.replaceChildren(this.el('p',{class:'sim-error',role:'alert',text:'트윈 모니터 설정을 불러오지 못했습니다.'}),
+      body.replaceChildren(this.el('p',{class:'sim-error',role:'alert',text:'트윈 모니터 설정 수신 실패'}),
         this.el('button',{type:'button',text:'다시 연결',onclick:()=>this.render(body)}));
     }
   }
@@ -156,38 +156,39 @@ export class LiveTwinningPanel extends LibraryPanel {
     this.body.textContent='';
     this.eventKey=null;this.monitor=this.el('div',{class:'lt-monitor',id:'live-twinning-monitor'});
     this.monitor.innerHTML=`
-      <div class="lt-topline"><span class="lt-eyebrow">REAL-TIME TWIN OBSERVATORY</span><span class="lt-badge" data-lt="mode">연결 대기</span></div>
+      <div class="lt-topline"><span class="lt-eyebrow">실시간 트윈 관측</span><span class="lt-badge" data-lt="mode">연결 대기</span></div>
       <section class="lt-hero" aria-label="트윈 동기화 상태">
-        <div class="lt-hero-title"><div><span class="lt-kicker">STATE SYNCHRONIZATION</span><h3 data-lt="headline">트윈 연결을 기다리는 중</h3></div><span class="lt-signal" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+        <div class="lt-hero-title"><div><span class="lt-kicker">상태 동기화</span><h3 data-lt="headline">트윈 연결 대기</h3></div><span class="lt-signal" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
         ${ORBIT}
         <div class="lt-flow-label"><span data-lt="source-caption">수신 스트림</span><span data-lt="state-caption">트윈 상태</span></div>
         <div class="lt-metrics"><div><span>트윈 개체</span><strong data-lt="total">—</strong></div><div><span>마지막 수신</span><strong data-lt="age">—</strong></div><div><span>수신 간격</span><strong data-lt="interval">—</strong></div></div>
-        <div class="lt-sync-foot"><span data-lt="state-clock">트윈 시각 —</span><span data-lt="sequence">SEQ —</span></div>
+        <div class="lt-sync-foot"><span data-lt="state-clock">트윈 시각 —</span><span data-lt="sequence">순번 —</span></div>
       </section>
-      <div class="lt-section-title"><h3>동기화 파이프라인</h3><span>LIVE TWINNING PROCESS</span></div>
+      <div class="lt-section-title"><h3>동기화 파이프라인</h3><span>실시간 처리 단계</span></div>
       <div class="lt-pipeline" aria-label="실시간 처리 단계">
         <div data-stage="input"><b>01</b><strong>자료 수신</strong><span data-lt="input">대기</span></div><i>›</i>
-        <div data-stage="align"><b>02</b><strong>정합 · 추정</strong><span data-lt="align">대기</span></div><i>›</i>
+        <div data-stage="align"><b>02</b><strong>정합과 추정</strong><span data-lt="align">대기</span></div><i>›</i>
         <div data-stage="update"><b>03</b><strong>트윈 갱신</strong><span data-lt="update">대기</span></div>
       </div>
-      <div class="lt-capabilities"><span data-lt="fusion">인지 · 트랙 융합 확인 중</span><span data-lt="assessment">상황 평가 확인 중</span></div>
-      <section class="lt-history" aria-label="최근 60초 수신 이력"><div><span>스트림 수신 이력</span><b data-lt="packets">0 packets</b></div><svg class="lt-bars" viewBox="0 0 420 39" role="img" aria-label="2초 구간별 실제 수신 스냅샷 수"><g>${Array.from({length:30},(_,i)=>`<rect x="${i*14}" y="36" width="9" height="3" rx="2"/>`).join('')}</g></svg><footer><span>60초 전</span><span>2초 단위 · 브라우저 수신 기준</span><span>현재</span></footer></section>
-      <div class="lt-section-title"><h3>실시간 트윈 모델</h3><span>REAL-TIME TWIN MODELS</span></div>
+      <div class="lt-capabilities"><span data-lt="fusion">인지와 트랙 융합 확인 중</span><span data-lt="assessment">상황 평가 확인 중</span></div>
+      <section class="lt-history" aria-label="최근 60초 수신 이력"><div><span>스트림 수신 이력</span><b data-lt="packets">스냅샷 0건 / 60초</b></div><svg class="lt-bars" viewBox="0 0 420 39" role="img" aria-label="2초 구간별 실제 수신 스냅샷 수"><g>${Array.from({length:30},(_,i)=>`<rect x="${i*14}" y="36" width="9" height="3" rx="2"/>`).join('')}</g></svg><footer><span>60초 전</span><span>2초 단위, 브라우저 수신 기준</span><span>현재</span></footer></section>
+      <div class="lt-section-title"><h3>실시간 트윈 모델</h3><span>자산, 임무, 환경, 교통, 경보</span></div>
       <div class="lt-models"></div>
-      <section class="lt-intelligence"><div class="lt-section-title"><div><span class="lt-kicker">AI INTELLIGENCE</span><h3>추정에서 예측까지</h3></div><span class="lt-badge" data-lt="ai-count">— / 3 설정</span></div><p class="lt-ai-intro">관측을 현재 상태로, 현재 상태를 미래 경로로.</p><div class="lt-ai-grid"></div><div class="lt-ai-foot">곡선은 처리 개념도 · 실제 추론 결과는 지도에서 기체 선택 시 표시</div></section>
+      <section class="lt-intelligence"><div class="lt-section-title"><div><span class="lt-kicker">AI 분석</span><h3>추정에서 예측까지</h3></div><span class="lt-badge" data-lt="ai-count">— / 3 설정</span></div><p class="lt-ai-intro">관측으로 현재 상태 추정, 현재 상태로 미래 경로 예측</p><div class="lt-ai-grid"></div><div class="lt-ai-foot">곡선은 처리 개념도, 실제 추론 결과는 지도에서 기체 선택 시 표시</div></section>
       <section class="lt-sources"><div class="lt-section-title"><h3>입력 소스 상태</h3><span data-lt="source-freshness">상태 확인 중</span></div><div class="lt-source-list"></div></section>
       <section class="lt-events"><div class="lt-section-title"><h3>연결 활동</h3><span>이 화면에서 감지한 상태 변화</span></div><div class="lt-event-list"></div></section>`;
     this.body.append(this.monitor);
     this.physical.mount(this.monitor);
     this.monitor.querySelector('.lt-hero')?.after(this.physical.box);
     const navigation=this.el('nav',{class:'lt-navigation','aria-label':'Live Twinning 바로가기'});
-    navigation.append(this.el('button',{type:'button',text:'Twinning Test',onclick:()=>void this.twinningTest.open()}));
+    // The isolated receiver's own name (root AGENTS.md, ADR 20261119_link_test_mavlink_receive), the same as the dialog it opens.
+    navigation.append(this.el('button',{type:'button',text:'기체 연결 시험',title:'기기 한 대의 수신을 따로 시험, 실제 운항 상태는 바뀌지 않음',onclick:()=>void this.twinningTest.open()}));
     for(const [label,selector] of [['모니터링','.lt-hero'],['트윈 모델','.lt-models'],['AI 분석','.lt-intelligence'],['입력 소스','.lt-sources']]){
       navigation.append(this.el('button',{type:'button',text:label,onclick:()=>this.monitor.querySelector(selector)?.scrollIntoView({block:'start',behavior:'smooth'})}));
     }
     this.body.prepend(navigation);
     this.settings=this.el('details',{class:'lt-settings'});
-    this.settings.append(this.el('summary',{text:'데이터 수집 · AI 모델 설정'}),...configNodes);
+    this.settings.append(this.el('summary',{text:'데이터 수집과 AI 모델 설정'}),...configNodes);
     if(actions)this.settings.append(actions);
     if(this.error)this.settings.append(this.error);
     this.body.append(this.settings);
@@ -197,9 +198,9 @@ export class LiveTwinningPanel extends LibraryPanel {
   buildModels(){
     const models=this.monitor.querySelector('.lt-models');
     const asset=this.buttonCard('lt-asset-card','자산 상태와 데이터 수집 설정',()=>this.openSettings('asset_states'));
-    asset.innerHTML=`<div class="lt-card-title"><span>자산 상태</span><span class="lt-link">관측 · 추정 · 시뮬레이션 ↗</span></div><div class="lt-asset-counts">${['aircraft','satellite','uam'].filter(id=>this.domainOnly!=='uam'||id!=='satellite').map(id=>`<div>${icon(id)}<span>${{aircraft:'항공기',satellite:'위성',uam:'UAM'}[id]}</span><strong data-lt="count-${id}">—</strong></div>`).join('')}</div><div class="lt-composition">${['observed','estimated','simulated','other'].map(id=>`<span data-part="${id}"></span>`).join('')}</div><div class="lt-composition-label" data-lt="composition">수신 개체 없음</div>`;
+    asset.innerHTML=`<div class="lt-card-title"><span>자산 상태</span><span class="lt-link">관측, 추정, 시뮬레이션</span></div><div class="lt-asset-counts">${['aircraft','satellite','uam'].filter(id=>this.domainOnly!=='uam'||id!=='satellite').map(id=>`<div>${icon(id)}<span>${{aircraft:'항공기',satellite:'위성',uam:'UAM'}[id]}</span><strong data-lt="count-${id}">—</strong></div>`).join('')}</div><div class="lt-composition">${['observed','estimated','simulated','other'].map(id=>`<span data-part="${id}"></span>`).join('')}</div><div class="lt-composition-label" data-lt="composition">수신 개체 없음</div>`;
     models.append(asset);
-    for(const [id,label,art,key] of [['mission_resources','임무 · 자원','mission','mission'],['environment','환경','environment','environment'],['traffic_airspace','교통 · 공역','traffic','traffic'],['events_alerts','이벤트 · 경보','alerts','alerts']]){
+    for(const [id,label,art,key] of [['mission_resources','임무와 자원','mission','mission'],['environment','환경','environment','environment'],['traffic_airspace','교통과 공역','traffic','traffic'],['events_alerts','이벤트와 경보','alerts','alerts']]){
       const card=this.buttonCard('lt-domain-card',`${label} 상세 설정`,()=>this.openSettings(id));
       card.innerHTML=`${icon(art)}<div><strong>${label}</strong><span data-lt="${key}-value">확인 중</span></div><span class="lt-domain-state" data-lt="${key}-status">—</span>`;models.append(card);
     }
@@ -214,7 +215,7 @@ export class LiveTwinningPanel extends LibraryPanel {
   }
   buildSources(){
     const list=this.monitor.querySelector('.lt-source-list');
-    for(const id of ['aircraft','satellite','weather','clouds']){
+    for(const id of ['aircraft','satellite','weather']){
       const source=this.description?.sources?.find(item=>item.id===id);if(!source)continue;
       const row=this.buttonCard('lt-source-row',`${source.label} 수집 설정`,()=>this.openSettings(source.group,id));
       row.setAttribute('data-source',id);
@@ -245,33 +246,33 @@ export class LiveTwinningPanel extends LibraryPanel {
     this.updateMotion(now);
     const t=this.telemetry,v=t.view(now,this.transport),ctx=this.context(),states=this.states(),values=this.liveValues??this.values;
     const failed=[...states].filter(([id,s])=>['aircraft','satellite','weather'].includes(id)&&BAD.has(s.status));
-    const mode=t.fixture?'TEST DATA':t.derivations.simulated>0?'SIMULATION':'LIVE STREAM';
+    const mode=t.fixture?'시험 데이터':t.derivations.simulated>0?'시뮬레이션':'실시간 수신';
     this.setText('mode',t.receivedAt===null?'연결 대기':mode);
     this.monitor.dataset.state=v.connected?'connected':'waiting';
     this.monitor.dataset.frozen=String(v.frozen);
     this.monitor.dataset.health=failed.length?'attention':'normal';
     this.monitor.querySelector('.lt-sync-mark').setAttribute('d',!v.connected?'M220 69v15m0 7v1':v.frozen?'M215 72v18m10-18v18':'m208 82 8 8 16-19');
-    this.setText('headline',t.receivedAt===null?'트윈 연결을 기다리는 중':!v.connected?'스트림 수신 확인 필요':v.frozen?'트윈 시계 정지 · 수신 중':failed.length?'트윈 수신 중 · 입력 점검':'트윈 상태가 갱신되고 있습니다');
+    this.setText('headline',t.receivedAt===null?'트윈 연결 대기':!v.connected?'스트림 수신 확인 필요':v.frozen?'트윈 시계 정지, 수신 중':failed.length?'트윈 수신 중, 입력 점검':'트윈 상태 갱신 중');
     this.setText('total',t.receivedAt===null?'—':n(t.total));this.setText('age',seconds(v.age));this.setText('interval',seconds(t.interval));
-    this.setText('state-clock',`트윈 시각 ${time(t.stateTime)} UTC`);this.setText('sequence',`SEQ ${n(t.sequence)}`);
+    this.setText('state-clock',`트윈 시각 ${time(t.stateTime)} UTC`);this.setText('sequence',`순번 ${n(t.sequence)}`);
     this.setText('source-caption',t.fixture?'시험 데이터':t.derivations.simulated?'시뮬레이션 상태 입력':'외부 관측 데이터');
-    this.setText('state-caption',v.frozen?'마지막 트윈 상태 유지':`${n(t.total)}개 개체 · 상태 반영`);
+    this.setText('state-caption',v.frozen?'마지막 트윈 상태 유지':`${n(t.total)}개 개체 상태 반영`);
     const estimate=states.get('state_estimation');
     this.setText('input',v.connected?'스트림 연결':t.receivedAt===null?'수신 대기':'연결 지연');
     this.setText('align',t.derivations.simulated===t.total&&t.total>0?'시뮬레이션 상태':values.state_estimation?.enabled?'추정 설정 켜짐':'관측 상태 유지');
     this.setText('update',v.frozen?'시계 정지':v.connected?'스냅샷 반영':'마지막 상태');
     for(const [stage,status] of [['input',v.connected?'ready':'stale'],['align',estimate?.status??'pending'],['update',v.connected&&!v.frozen?'ready':'pending']])this.monitor.querySelector(`[data-stage="${stage}"]`).dataset.status=status;
-    this.setText('fusion',t.capabilities.perception_track_fusion?'인지 · 트랙 융합 연결됨':'인지 · 트랙 융합 미연동');
+    this.setText('fusion',t.capabilities.perception_track_fusion?'인지와 트랙 융합 연결됨':'인지와 트랙 융합 미연동');
     this.setText('assessment',t.capabilities.situation_assessment?'상황 평가 연결됨':'상황 평가 미연동');
     const max=Math.max(1,...v.bars.map(b=>b.count));
     this.monitor.querySelectorAll('.lt-bars rect').forEach((bar,i)=>{const b=v.bars[i],height=b.count?Math.max(4,b.count/max*34):2;bar.setAttribute('height',height);bar.setAttribute('y',38-height);bar.setAttribute('data-known',String(b.known));bar.setAttribute('data-empty',String(!b.count));});
-    this.setText('packets',`${n(v.bars.reduce((sum,b)=>sum+b.count,0))} snapshots / 60s`);
+    this.setText('packets',`스냅샷 ${n(v.bars.reduce((sum,b)=>sum+b.count,0))}건 / 60초`);
     for(const id of ['aircraft','satellite','uam'])this.setText(`count-${id}`,t.receivedAt===null?'—':n(t.counts[id]));
     const labels={observed:'관측',estimated:'추정',simulated:'시뮬레이션',other:'기타'};
     for(const [id,value] of Object.entries(t.derivations))this.monitor.querySelector(`[data-part="${id}"]`).style.width=`${t.total?value/t.total*100:0}%`;
-    this.setText('composition',t.total?Object.entries(t.derivations).filter(([,value])=>value).map(([id,value])=>`${labels[id]} ${n(value)}`).join(' · '):'현재 수신 범위에 개체 없음');
+    this.setText('composition',t.total?Object.entries(t.derivations).filter(([,value])=>value).map(([id,value])=>`${labels[id]} ${n(value)}`).join(', '):'현재 수신 범위에 개체 없음');
     this.setText('mission-value',`${n(ctx.vertiports??0)}곳 버티포트`);this.setText('mission-status',t.capabilities.mission_resources?'연동':'임무 미연동');
-    this.setText('environment-value',describeState(states.get('weather')).split(' · ')[0]);this.setText('environment-status',t.capabilities.environment?'평가 연결':'기상');
+    this.setText('environment-value',stateLabel(states.get('weather')));this.setText('environment-status',t.capabilities.environment?'평가 연결':'기상');
     this.setText('traffic-value',ctx.airspace==null?'지도 공역 선택 시 연결':`${n(ctx.airspace)}개 공역`);this.setText('traffic-status',t.capabilities.airspace_assessment?'평가 연결':'자료');
     this.setText('alerts-value',t.capabilities.situation_assessment?'상황 평가 연결됨':'상황 평가 모델 미연동');this.setText('alerts-status','연결 상태');
     this.setText('ai-count',`${AI_IDS.filter(id=>values[id]?.enabled).length} / 3 설정 켜짐`);
@@ -284,16 +285,16 @@ export class LiveTwinningPanel extends LibraryPanel {
       this.setText(`${id}-detail`,index===0?'관측 → 현재 상태':id==='uam_prediction'&&val.model==='uam_route_mlp_comparison'?`${val.short_enabled?'10s ':''}${val.mid_enabled?'90s ':''}${val.long_enabled?'240s':''}`:val.seconds?`${val.seconds}초 예측 구간`:'선택 기체 기반');
       const card=this.monitor.querySelector(`[data-ai="${id}"]`);card.dataset.enabled=String(Boolean(val.enabled));card.title=state?.message??'';
     });
-    this.setText('source-freshness',this.statusFailure?'설정 조회 지연 · 마지막 상태 유지':failed.length?`${failed.length}개 소스 확인 필요`:'소스별 수신 상태');
-    for(const id of ['aircraft','satellite','weather','clouds']){
+    this.setText('source-freshness',this.statusFailure?'설정 조회 지연, 마지막 상태 유지':failed.length?`${failed.length}개 소스 확인 필요`:'소스별 수신 상태');
+    for(const id of ['aircraft','satellite','weather']){
       const state=states.get(id),row=this.monitor.querySelector(`[data-source="${id}"]`);if(!row)continue;
-      this.setText(`${id}-source-label`,describeState(state).split(' · ')[0]);
+      this.setText(`${id}-source-label`,stateLabel(state));
       this.setText(`${id}-source-age`,Number.isFinite(state?.updated_at)?`${seconds(Math.max(0,now/1000-state.updated_at))} 전`:'—');
       row.dataset.status=state?.status??'pending';row.title=describeState(state);
     }
     const eventKey=JSON.stringify(this.events);
     if(this.eventKey!==eventKey){this.eventKey=eventKey;const list=this.monitor.querySelector('.lt-event-list');list.textContent='';
-      if(!this.events.length)list.append(this.el('p',{text:'연결 상태가 바뀌면 여기에 표시됩니다.'}));
+      if(!this.events.length)list.append(this.el('p',{text:'연결 상태 변화 없음'}));
       for(const event of this.events.slice(0,3))list.append(this.el('div',{},this.el('time',{text:time(event.at/1000)}),this.el('span',{text:event.message})));
     }
   }

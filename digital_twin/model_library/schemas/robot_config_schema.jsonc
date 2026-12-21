@@ -101,7 +101,7 @@
         "id": { "type": "string" },
         "airframe-setup": {
           "type": "string",
-          "enum": [ "quadrotor-x", "hexarotor-x", "vtol-quad-x-tailsitter", "vtol-quad-tiltrotor", "ackermann", "fixed-wing"]
+          "enum": [ "quadrotor-x", "hexarotor-x", "vtol-quad-pusher", "vtol-front-tiltrotor", "vtol-quad-x-tailsitter", "vtol-quad-tiltrotor", "ackermann", "fixed-wing"]
         },
         "type": {
           "type": "string",

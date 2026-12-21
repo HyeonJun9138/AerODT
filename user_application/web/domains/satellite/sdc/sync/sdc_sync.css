@@ -1,0 +1,198 @@
+/* SatelliteTwin · 동기화 설정. Tokens only, so both themes come from tokens.css. The line is the picture: the twin, the
+   target and the arrows between them fill the page on its own ground (DESIGN.md "바깥과 안"), and the connection,
+   the kit, the notes, what went over the line and the injection float over it as panels (shell/scene_panels.js).
+   The page shares the window with the workspace sidebar, so what is sized follows the page's own width. */
+.ssy-root{--ssy-line:var(--adt-color-border-strong);position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;
+  container:ssy-page/inline-size;font-size:var(--adt-text-small);line-height:var(--adt-leading);font-variant-numeric:tabular-nums}
+.ssy-root[data-line=connected]{--ssy-line:var(--adt-color-status-ok)}
+.ssy-root[data-line=connecting]{--ssy-line:var(--adt-color-status-caution)}
+.ssy-root[data-line=error]{--ssy-line:var(--adt-color-status-danger)}
+.ssy-root h3{margin:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.ssy-root h4{margin:0;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
+.ssy-root p,.ssy-root dl,.ssy-root ol{margin:0;padding:0}
+.ssy-root ol{list-style:none}
+.ssy-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+/* Without the frame (a bare host) the satellite and the panels' buttons stand in a bar of the page's own. */
+.ssy-bar{flex:none;display:flex;align-items:center;gap:8px 12px;min-width:0;min-height:var(--adt-toolbar-height);padding:8px 16px;
+  border-bottom:1px solid var(--adt-color-border)}
+.ssy-bar__spacer{flex:1}
+.ssy-bar__views,.ssy-bar__end{display:flex;align-items:center;gap:8px;min-width:0}
+/* The scene: the line on the page's ground, kept clear of the panels open at its sides and above the one at its foot. */
+.ssy-body{position:relative;flex:1;min-height:0;overflow:hidden;container:ssy-scene/size;
+  --adt-dock-left:clamp(264px,24cqi,320px);--adt-dock-right:clamp(280px,26cqi,340px)}
+/* The stage is the room the open panels leave, edge to edge with them: the line is centred in it while it fits; taller
+   than its room (every panel open on a small window) it starts at the top and scrolls there, never cut off above and
+   never under a panel. */
+.ssy-stage{position:absolute;inset:0;box-sizing:border-box;display:grid;justify-items:center;align-content:safe center;overflow:auto;
+  padding:var(--adt-space-6)}
+.ssy-body:has(>.adt-docks[data-left=open]) .ssy-stage{left:calc(var(--adt-dock-left) + var(--adt-space-3))}
+.ssy-body:has(>.adt-docks[data-right=open]) .ssy-stage{right:calc(var(--adt-dock-right) + var(--adt-space-3))}
+/* With 송수신 open at the foot the room ends at its top: the page measures the panel (--ssy-foot, sdc_sync_studio.js
+   watchFoot); unmeasured, the room above the most that panel can take. */
+.ssy-body:has(>.adt-docks[data-bottom=open]) .ssy-stage{bottom:calc(var(--ssy-foot,min(44cqh,360px)) + var(--adt-space-3))}
+.ssy-line{container:ssy-line/inline-size;display:grid;gap:16px;width:min(100%,800px);min-width:0}
+/* The panels' contents: a form of labelled rows, the actions under it. */
+.ssy-form{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ssy-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--adt-control-s)}
+.ssy-meta{font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap}
+.ssy-meta:empty{display:none}
+.ssy-empty{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+.ssy-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ssy-notice{font-size:var(--adt-text-small);line-height:var(--adt-leading);color:var(--adt-color-status-danger);word-break:keep-all;overflow-wrap:anywhere}
+.ssy-notice:empty,.ssy-reason:empty{display:none}
+/* The fields of the shared kit, at this page's sizes: a label on the left, the control and its unit on the right. */
+.ssy-root .vs-field{gap:8px;min-height:var(--adt-control-s)}
+.ssy-root .vs-field__label{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.ssy-root .vs-field__control{gap:6px}
+.ssy-root .vs-field__unit{min-width:24px;font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.ssy-root .ssy-number{width:84px;text-align:right}
+.ssy-root .ssy-select{width:120px}
+
+/* 연결, 연동 자료, 기록: the connection, what to hand over, and what the session noted */
+.ssy-root .ssy-address{width:136px;flex:none;font-family:var(--adt-font-mono);font-size:var(--adt-text-small)}
+/* The satellite beside the frame's title: as wide as its longest name. */
+.ssy-bar__views .ssy-select,.studio-shell__views .ssy-select{width:auto;min-width:112px;max-width:180px}
+.ssy-kit{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:6px}
+.ssy-kit a{justify-content:space-between;min-width:0;padding:0 8px;text-decoration:none;white-space:nowrap}
+.ssy-kit a span{overflow:hidden;text-overflow:ellipsis}
+.ssy-kit small{font:var(--adt-text-meta) var(--adt-font-mono);color:var(--adt-color-text-2)}
+.ssy-command{display:flex;align-items:flex-start;gap:4px;padding:6px 4px 6px 10px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  background:var(--adt-color-field)}
+.ssy-command code{flex:1;min-width:0;padding:4px 0;font:var(--adt-text-small)/1.5 var(--adt-font-mono);color:var(--adt-color-text-1);overflow-wrap:anywhere;user-select:all}
+.ssy-arg{white-space:nowrap}
+.ssy-command .adt-btn{flex:none}
+.ssy-notes{line-height:var(--adt-leading)}
+.ssy-notes li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;padding:4px;margin:0 -4px;border-radius:var(--adt-radius-tag);color:var(--adt-color-text-2);overflow-wrap:anywhere}
+.ssy-notes li:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.ssy-notes time{font-family:var(--adt-font-mono);font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.ssy-notes li.ssy-empty{display:block;color:var(--adt-color-text-3)}
+/* 기록 with nothing in it is one line, kept whole under the taller panels of its dock. */
+.ssy-body .adt-float[data-panel="notes"]:has(.ssy-notes:empty,.ssy-notes>li.ssy-empty:only-child){flex-shrink:0}
+
+/* The scene: the twin, the target, and an arrow each way */
+.ssy-diagram{display:grid;grid-template-columns:minmax(0,.85fr) minmax(168px,1fr) minmax(0,1.15fr);align-items:stretch}
+.ssy-node{display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;padding:12px;border:1px solid var(--adt-color-border-strong);
+  border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-page)}
+.ssy-node header{display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
+.ssy-node header span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ssy-node header .adt-icon{width:16px;height:16px;color:var(--adt-color-accent)}
+.ssy-node__name{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssy-node__sub{font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssy-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ssy-chips:empty{display:none}
+.ssy-chips span{padding:1px 6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);font-size:var(--adt-text-meta);line-height:var(--adt-leading);color:var(--adt-color-text-2);white-space:nowrap}
+.ssy-flows{display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0;padding:0 4px}
+.ssy-flow{display:grid;gap:4px;min-width:0;text-align:center}
+.ssy-flow__title{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssy-flow__sub{font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssy-flow__sub[data-troubled=true]{color:var(--adt-color-status-caution)}
+/* A line that is not up is drawn broken; one that is up is drawn whole. */
+.ssy-flow__line{display:block;height:2px;position:relative;background:repeating-linear-gradient(90deg,var(--ssy-line) 0 6px,transparent 6px 10px)}
+.ssy-root[data-line=connected] .ssy-flow__line{background:var(--ssy-line)}
+.ssy-flow__line::after{content:"";position:absolute;top:-4px;border:5px solid transparent}
+.ssy-flow[data-dir=out] .ssy-flow__line::after{right:-1px;border-left-color:var(--ssy-line);border-right-width:0}
+.ssy-flow[data-dir=in] .ssy-flow__line::after{left:-1px;border-right-color:var(--ssy-line);border-left-width:0}
+.ssy-state{align-self:center;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);white-space:nowrap}
+.ssy-state[data-level=connected]{color:var(--adt-color-status-ok)}
+.ssy-state[data-level=connected]::before{background:currentColor}
+.ssy-state[data-level=connecting]{color:var(--adt-color-status-caution)}
+.ssy-state[data-level=error]{color:var(--adt-color-status-danger)}
+.ssy-state[data-level=error]::before{border-radius:0;background:currentColor}
+.ssy-state[data-level=none]::before{border-style:dashed}
+.ssy-detail{font-size:var(--adt-text-small);line-height:var(--adt-leading);text-align:center;color:var(--adt-color-text-2);overflow-wrap:anywhere}
+.ssy-detail[data-level=error]{color:var(--adt-color-status-danger)}
+.ssy-detail:empty{display:none}
+.ssy-figures{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:4px}
+.ssy-group{display:grid;gap:6px;min-width:0}
+.ssy-group h4{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.ssy-group h4 small{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3)}
+.ssy-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ssy-tile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:6px 8px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  background:var(--adt-color-surface-page)}
+.ssy-tile span{font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssy-tile strong{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 송수신: the last input that went out and the last commands that came back, side by side while there is room */
+.ssy-panes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px 24px}
+.ssy-pane{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ssy-tag{padding:0 6px;border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-tag);font-size:var(--adt-text-meta);line-height:var(--adt-leading);color:var(--adt-color-text-2)}
+.ssy-tag[data-injected=true]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
+.ssy-rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px}
+.ssy-rows dt{color:var(--adt-color-text-2);white-space:nowrap}
+.ssy-rows dd{margin:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ssy-commands{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:10px}
+.ssy-commands li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:baseline;padding:4px 6px;margin:0 -6px;border-radius:var(--adt-radius-tag);white-space:nowrap}
+.ssy-commands li+li{box-shadow:0 -1px 0 var(--adt-color-border)}
+.ssy-commands li:hover{background:var(--adt-color-surface-raised-hover)}
+.ssy-commands span:first-child{color:var(--adt-color-text-2)}
+.ssy-commands strong{font-weight:var(--adt-weight-semibold)}
+.ssy-commands code{font:var(--adt-text-meta) var(--adt-font-mono);overflow:hidden;text-overflow:ellipsis}
+.ssy-commands span:last-child{text-align:right}
+
+/* 상태 주입: one input with values set by hand */
+.ssy-inject .ssy-check{align-self:flex-start}
+.ssy-scene{display:grid;gap:8px;padding-left:12px;border-left:2px solid var(--adt-color-border)}
+.ssy-inject .ssy-actions{margin-top:4px}
+.ssy-reason{font-size:var(--adt-text-small);color:var(--adt-color-text-2);word-break:keep-all}
+.ssy-progress{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.ssy-progress[data-state=answered]{color:var(--adt-color-status-ok)}
+.ssy-progress[data-state=answered]::before{background:currentColor}
+.ssy-progress[data-state=none]{color:var(--adt-color-status-caution)}
+.ssy-progress[data-state=none]::before{border-style:dashed;border-radius:0}
+
+/* A row answers the pointer and the line moves aside for a panel; with motion reduced both step. */
+@media(prefers-reduced-motion:no-preference){
+  .ssy-notes li,.ssy-commands li,.ssy-stage{transition:background var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease),left var(--adt-motion-panel) var(--adt-ease),right var(--adt-motion-panel) var(--adt-ease),bottom var(--adt-motion-panel) var(--adt-ease)}
+}
+/* A large scene gives the line more of its room (DESIGN.md 공간: what is left belongs to the picture), and a line that
+   wide sets its names and figures a step larger. The narrower rules below still win where both apply. */
+@container ssy-scene (min-width:1200px) and (min-height:760px){
+  .ssy-line{width:min(100%,1040px);gap:24px}
+}
+@container ssy-line (min-width:880px){
+  .ssy-diagram{grid-template-columns:minmax(0,.85fr) minmax(224px,1fr) minmax(0,1.15fr)}
+  .ssy-node{gap:6px;padding:16px}
+  .ssy-node header{font-size:var(--adt-text-body)}
+  .ssy-node__name{font-size:var(--adt-text-page)}
+  .ssy-node__sub,.ssy-flow__sub,.ssy-detail{font-size:var(--adt-text-body)}
+  .ssy-flow__title,.ssy-state{font-size:var(--adt-text-strong)}
+  .ssy-figures{gap:16px}
+  .ssy-group h4{font-size:var(--adt-text-body)}
+  .ssy-tiles{gap:8px}
+  .ssy-tile{padding:8px 12px}
+  .ssy-tile span{font-size:var(--adt-text-small)}
+  .ssy-tile strong{font-size:var(--adt-text-title)}
+}
+/* Narrower room for the line (panels open on a small window): the figures stand one group above the other, then the
+   twin, the arrows and the target do too. */
+@container ssy-line (max-width:560px){
+  .ssy-figures{grid-template-columns:minmax(0,1fr)}
+  .ssy-diagram{grid-template-columns:minmax(0,1fr) minmax(144px,1fr) minmax(0,1fr)}
+  .ssy-node{padding:8px}
+}
+@container ssy-line (max-width:379px){
+  .ssy-diagram{grid-template-columns:minmax(0,1fr)}
+  .ssy-flows{padding:12px 0}
+}
+/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): every panel is one sheet along the foot of the page
+   (design_system/studio.css), so the line has the page's whole width above it. The sheet's height is measured as it
+   changes (--ssy-sheet, sdc_sync_studio.js watchFoot), unmeasured the most it can take; it stands 8 px over the credit line. */
+@media (max-width:640px){
+  .ssy-root .ssy-body:has(>.adt-docks) .ssy-stage{left:0;right:0;padding:var(--adt-space-4) var(--adt-space-3);
+    bottom:calc(var(--ssy-sheet,min(62cqh,calc(100cqh - 72px))) + var(--app-credit-room,0px) + var(--adt-space-4))}
+  /* With the twin above the target the arrows run down and up between them, side by side, the line's state under them. */
+  @container ssy-line (max-width:379px){
+    .ssy-flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;padding:8px 4px}
+    .ssy-flow{grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:2px;align-content:center;text-align:left}
+    .ssy-flow[data-dir=out]{grid-column:1;grid-row:1}
+    .ssy-flow[data-dir=in]{grid-column:2;grid-row:1}
+    .ssy-flow__title{grid-column:2;grid-row:1}
+    .ssy-flow__sub{grid-column:2;grid-row:2}
+    .ssy-flow__line{grid-column:1;grid-row:1/3;width:2px;height:auto;min-height:40px;margin:0 4px;
+      background:repeating-linear-gradient(180deg,var(--ssy-line) 0 6px,transparent 6px 10px)}
+    .ssy-root[data-line=connected] .ssy-flow__line{background:var(--ssy-line)}
+    .ssy-flow[data-dir=out] .ssy-flow__line::after{top:auto;bottom:-1px;left:-4px;right:auto;border-width:5px 5px 0;border-color:var(--ssy-line) transparent transparent}
+    .ssy-flow[data-dir=in] .ssy-flow__line::after{top:-1px;bottom:auto;left:-4px;right:auto;border-width:0 5px 5px;border-color:transparent transparent var(--ssy-line)}
+    .ssy-state{grid-column:1/-1;grid-row:2;justify-self:center}
+  }
+}

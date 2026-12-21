@@ -1,0 +1,54 @@
+{
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "fields": [
+    "osm_id",
+    "longitude",
+    "latitude",
+    "height_m",
+    "width_m",
+    "depth_m",
+    "angle_from_east_deg",
+    "style",
+    "estimated_height"
+  ],
+  "regions": {
+    "capital": {
+      "count": 986,
+      "estimated": 33,
+      "sha256": "069372eaf1650325acc75de34f61e14a0286f8c46c7fc9d2f712323baface1b9"
+    },
+    "ulsan": {
+      "count": 76,
+      "estimated": 75,
+      "sha256": "8d602f5f4afa532c0edbc5d2d4fc8d16a6d28d253e75ddedfa8cff917fb7a86e"
+    }
+  },
+  "districts": {
+    "capital": {
+      "count": 25062,
+      "bounds": [
+        126.75,
+        37.395,
+        127.21,
+        37.67
+      ],
+      "estimated": 4676,
+      "sha256": "49f97ec8561f11afaa025494515b09c1d29efea84ad813906f0982aae1ba4588"
+    },
+    "ulsan": {
+      "count": 1951,
+      "bounds": [
+        129.15,
+        35.41,
+        129.46,
+        35.674
+      ],
+      "estimated": 1948,
+      "sha256": "d799f78eefc3c7e028dcd424c581cb54772e4e6c7ef717e758509d24c3a8eb31"
+    }
+  }
+}

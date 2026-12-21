@@ -1,102 +1,241 @@
-/* A still, silver arrival surface. Only the actual progress and hand-over fade
-   move; no continuous blur, canvas, or full-screen zoom competes with the map. */
+/* The aircraft marks completed work. Its position never advances on a timer. */
 #loading {
-  --loading-teal:#138b9b;--loading-sky:#418fca;--loading-lilac:#8f77bd;
+  --loading-teal:color-mix(in srgb,var(--adt-color-accent) 62%,var(--adt-color-status-ok));
+  --loading-sky:var(--adt-color-accent);
+  --loading-lilac:color-mix(in srgb,var(--adt-ambient-2) 74%,var(--adt-color-accent));
+  --loading-gradient:linear-gradient(100deg,var(--loading-teal),var(--loading-sky) 52%,var(--loading-lilac));
   position:fixed;inset:0;z-index:100;display:grid;place-items:center;
-  padding:40px 24px;overflow:auto;isolation:isolate;color-scheme:light;
-  color:#38464d;background:
-    radial-gradient(ellipse at 12% 78%,#72cfc43b 0%,#72cfc400 54%),
-    radial-gradient(ellipse at 91% 18%,#b7a4dd47 0%,#b7a4dd00 52%),
-    radial-gradient(ellipse at 48% 35%,#ffffffed 0%,#ffffff00 67%),
-    linear-gradient(135deg,#dce3e7,#f0f2f1 49%,#d5dee4);
-  opacity:1;transition:opacity 900ms cubic-bezier(.4,0,.2,1);
+  /* The veil hands off to the map for exactly LoadingScreen's HAND_OVER_MS. */
+  opacity:1;transition:opacity 240ms var(--adt-ease);
+  padding:var(--adt-space-6);overflow:auto;box-sizing:border-box;
+  font-family:var(--adt-font);color:var(--adt-color-text-1);
 }
-#loading::before {
-  content:"";position:absolute;inset:24px;z-index:-1;pointer-events:none;
-  border:1px solid #ffffff75;border-radius:2px;
-  background:
-    linear-gradient(90deg,transparent 49.95%,#849fa50c 50%,transparent 50.05%),
-    linear-gradient(0deg,transparent 49.9%,#849fa50a 50%,transparent 50.1%);
-}
-#loading::after {
-  content:"";position:absolute;width:min(940px,88vw);height:min(540px,64vw);
-  left:50%;top:48%;transform:translate(-50%,-50%);z-index:-1;pointer-events:none;
-  border:1px solid #829da51a;border-radius:50%;
-  box-shadow:0 0 0 58px #ffffff16,0 0 0 59px #829da50b;
-}
-/* Keep the viewport fixed as the live map arrives underneath. Scaling a large
-   translucent surface during a Cesium flight adds work and can expose edges. */
 #loading[data-phase=leaving]{opacity:0;pointer-events:none}
 #loading[hidden]{display:none!important}
-/* The complete brand is decoded before the group is revealed. The fallback
-   also lets the status and retry remain readable if the early script fails. */
-.loading-content{width:min(900px,100%);text-align:center;margin:auto;
+/* The first script in index.html reveals the complete group after decoding
+   the visible logo. The delayed fallback keeps errors and retry reachable. */
+.loading-content{width:min(100%,clamp(320px,42vw,600px));min-width:0;text-align:center;margin:auto;
   opacity:0;animation:loading-content-whole 1ms linear 4s forwards}
-.loading-content[data-ready=true]{opacity:1;animation:none}
+#loading[data-phase=error] .loading-content,.loading-content[data-ready=true]{opacity:1;animation:none}
 @keyframes loading-content-whole{to{opacity:1}}
-.loading-signature{display:flex;align-items:center;justify-content:center;gap:18px;
-  font-size:10px;font-weight:500;letter-spacing:.3em;line-height:1.7;color:#63757e;margin:0 0 24px}
-.loading-signature::before,.loading-signature::after{content:"";width:38px;height:1px;background:#7d979d66}
-#loading-title{width:min(680px,100%);margin:0 auto 18px;line-height:0}
+#loading-title{margin:0 auto var(--adt-space-4);line-height:0}
+.loading-logo-light{display:var(--adt-logo-light-display,block)}
+.loading-logo-dark{display:var(--adt-logo-dark-display,none)}
 .loading-logo{display:block;width:100%;height:auto;object-fit:contain;
   opacity:0;animation:loading-logo-whole 1ms linear 4s forwards}
 .loading-logo[data-ready=true]{opacity:1;animation:none}
 @keyframes loading-logo-whole{to{opacity:1}}
 #loading-progress {
-  --loading-progress:0%;position:relative;display:inline-block;max-width:100%;
-  font-size:clamp(24px,6.7vw,58px);font-weight:500;letter-spacing:.13em;
-  line-height:1.35;white-space:nowrap;margin:0;padding:4px 0;
+  --loading-progress:0%;position:relative;display:block;width:min(100% - 28px,360px);
+  margin:var(--adt-space-3) auto 0;height:24px;border-radius:var(--adt-radius-pill);
 }
-.twinning-base{color:#99a8b2;text-shadow:0 1px 0 #ffffffb3}
-.twinning-fill {
-  position:absolute;inset:4px 0;white-space:nowrap;color:#3c464b;
-  background:
-    linear-gradient(90deg,transparent calc(var(--loading-progress) - 1%),#ffffffb3 var(--loading-progress),transparent calc(var(--loading-progress) + 1%)),
-    linear-gradient(100deg,var(--loading-teal),var(--loading-sky) 52%,var(--loading-lilac));
-  background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
-  clip-path:inset(0 calc(100% - var(--loading-progress)) 0 0);
+#loading-progress::after{content:"";position:absolute;left:0;right:0;top:10px;height:4px;
+  border-radius:inherit;
+  background:linear-gradient(90deg,transparent calc(var(--loading-progress) - 1%),var(--loading-sky) var(--loading-progress),transparent calc(var(--loading-progress) + 1%)),
+    var(--loading-gradient) left center / var(--loading-progress) 100% no-repeat,var(--adt-color-border)}
+.loading-aircraft{position:absolute;left:var(--loading-progress);transform:translateX(-50%);z-index:1;
+  width:28px;height:24px;color:var(--adt-color-accent);
+  filter:drop-shadow(0 0 5px var(--adt-color-surface-page))}
+#loading-progress::before{content:attr(data-percent) "%";position:absolute;right:0;top:calc(100% + var(--adt-space-2));
+  font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading);
+  font-variant-numeric:tabular-nums;color:var(--adt-color-accent)}
+#loading-progress:not([data-percent])::before{content:"0%"}
+.loading-status{width:min(100% - 28px,360px);margin:var(--adt-space-2) auto 0;min-height:var(--adt-bar-height)}
+#loading-step{margin:0;padding-right:52px;text-align:left;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-medium);
+  line-height:var(--adt-leading);color:var(--adt-color-text-2);word-break:keep-all;overflow-wrap:anywhere}
+#loading #retry{margin:var(--adt-space-4) auto 0;min-height:var(--adt-control-m);padding:0 var(--adt-space-4);
+  border:1px solid transparent;border-radius:var(--adt-radius-control);background:var(--adt-color-accent);
+  color:var(--adt-color-on-accent);font:inherit;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);cursor:pointer}
+#loading #retry:hover{background:var(--adt-color-accent-hover)}
+#loading #retry:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:var(--adt-space-1)}
+#loading[data-phase=error] #loading-step,#loading[data-phase=error] #loading-progress::before{color:var(--adt-color-status-danger)}
+#loading[data-phase=error]{--loading-gradient:linear-gradient(var(--adt-color-status-danger),var(--adt-color-status-danger))}
+@media(max-height:480px){
+  #loading{padding:var(--adt-space-4)}
+  #loading-title{width:min(100%,72vh);margin-bottom:var(--adt-space-2)}
+  .loading-status{min-height:0}
 }
-/* The small readout shares the letters' real progress. It has no timer or
-   decorative fill that can imply completed work while requests are pending. */
-#loading-progress::before{content:attr(data-percent) " %";position:absolute;right:0;bottom:-29px;
-  width:48px;text-align:right;font-size:11px;line-height:20px;font-weight:500;
-  font-variant-numeric:tabular-nums;letter-spacing:.08em;color:#617680}
-#loading-progress:not([data-percent])::before{content:"0 %"}
-#loading-progress::after{content:"";position:absolute;left:0;right:64px;bottom:-20px;height:2px;
-  border-radius:2px;background:linear-gradient(90deg,var(--loading-teal),var(--loading-lilac)) 0 0 / var(--loading-progress) 100% no-repeat,#879da429}
-.loading-status{margin:56px auto 0;min-height:94px;max-width:540px}
-#loading-step{margin:0;font-size:13px;font-weight:500;letter-spacing:.035em;line-height:1.85;color:#526771;overflow-wrap:anywhere}
-#loading .loading-tagline{margin:16px 0 0;font-size:10px;letter-spacing:.23em;line-height:1.8;color:#6c7d86}
-#loading #retry{margin:18px auto 0;min-height:42px;padding:0 22px;border:1px solid #657f895c;
-  background:#ffffffb3;border-radius:24px;color:#354f5c;font-size:12px;font-weight:500;box-shadow:inset 0 1px 0 #fffc}
-#loading #retry:hover{background:#fff;border-color:#537f94}
-#loading #retry:focus-visible{outline:2px solid #33758f;outline-offset:4px}
-#loading[data-phase=error] #loading-step{color:#894d35}
-#loading[data-phase=error] .twinning-fill{-webkit-text-fill-color:#79513d;background:none}
-#loading[data-phase=error] #loading-progress::before{color:#894d35}
-#loading[data-phase=error] #loading-progress::after{background:#a7816959}
-@media(max-width:480px){
-  #loading{padding:30px 24px}#loading::before{inset:12px}
-  .loading-signature{gap:10px;font-size:8px;letter-spacing:.16em;margin-bottom:26px}
-  .loading-signature::before,.loading-signature::after{width:18px}
-  #loading-title{margin-bottom:28px}#loading-progress{letter-spacing:.09em}
-  .loading-status{margin-top:53px}#loading-step{font-size:12px;letter-spacing:0}
-}
-@media(max-height:540px){
-  #loading{padding:24px}.loading-signature{margin-bottom:12px}
-  #loading-title{width:min(410px,70vw);margin-bottom:10px}#loading-progress{font-size:32px}
-  .loading-status{margin-top:48px;min-height:0}#loading .loading-tagline{margin-top:9px}
+@media(prefers-reduced-motion:no-preference){
+  #loading #retry:active{transform:scale(.98)}
 }
 @media(prefers-reduced-motion:reduce){
-  /* Match LoadingScreen's 400ms hand-over without overriding this fade later. */
-  #loading{transition:opacity 400ms ease}
+  /* Match LoadingScreen's shorter hand-over. */
+  #loading{transition:opacity 80ms ease}
+  .loading-aircraft{display:none}
 }
 @media(forced-colors:active){
-  #loading{background:Canvas;color:CanvasText}#loading::before,#loading::after{display:none}
-  .loading-signature,#loading-step,#loading .loading-tagline,#loading-progress::before{color:CanvasText}
-  .loading-signature::before,.loading-signature::after{background:CanvasText}
-  .twinning-base{color:GrayText;text-shadow:none}
-  .twinning-fill{background:none;-webkit-text-fill-color:CanvasText}
+  #loading{background:Canvas;color:CanvasText}
+  .loading-aircraft{color:Highlight;filter:none}
   #loading-progress::after{forced-color-adjust:none;background:linear-gradient(90deg,Highlight,Highlight) 0 0 / var(--loading-progress) 100% no-repeat,GrayText}
-  #loading #retry{border-color:ButtonText;background:ButtonFace;color:ButtonText;box-shadow:none}
+  #loading #retry{border-color:ButtonText;background:ButtonFace;color:ButtonText}
+}
+
+/* Shared by the domain card and the first paint after a change of domain. */
+.domain-arrival{position:fixed;inset:0;z-index:101;display:grid;place-content:center;justify-items:center;gap:var(--adt-space-3);
+  box-sizing:border-box;padding:var(--adt-space-4);font-family:var(--adt-font);color:var(--adt-color-text-1);
+}
+.domain-arrival[hidden]{display:none}
+.kp2-drafting{grid-area:1/1;opacity:0;pointer-events:none;color:var(--adt-color-accent);stroke-dasharray:1;fill-opacity:0}
+.domain-arrival__art{display:block;max-width:min(660px,80vw);max-height:38vh;object-fit:contain;
+  filter:drop-shadow(0 16px 16px color-mix(in srgb,var(--adt-color-scrim) 65%,transparent));margin-bottom:var(--adt-space-6)}
+.domain-arrival__name{font-size:var(--adt-text-display);font-weight:var(--adt-weight-bold);letter-spacing:-.02em;line-height:var(--adt-leading-tight)}
+.domain-arrival__progress{position:relative;width:var(--track);height:5px;margin-top:var(--adt-space-2);overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--adt-color-border)}
+.domain-arrival__progress::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--arrival-progress,0%);border-radius:inherit;background:linear-gradient(90deg,var(--tone),var(--adt-color-accent))}
+.domain-arrival__status{min-height:1.5em;text-align:center;text-wrap:balance;font-size:var(--adt-text-strong);color:var(--adt-color-text-2)}
+
+/* All entry surfaces share a local panorama. The horizon never participates in
+   layout or hit testing, and the sky still paints if the illustration is missing. */
+:is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){
+  --panorama:url("./shell/branding/airspace.svg");
+  --horizon:50%;
+  --sky:color-mix(in srgb,var(--adt-color-accent) 24%,var(--adt-color-bg));
+  --dawn:color-mix(in srgb,var(--adt-color-status-caution) 56%,transparent);
+  --haze:color-mix(in srgb,var(--adt-color-bg) 92%,transparent);
+  --wash:color-mix(in srgb,var(--adt-color-bg) 70%,transparent);
+  --ridge-opacity:.94;
+  --track:min(80vw,400px);
+  isolation:isolate;
+  background:
+    radial-gradient(ellipse 46% 24% at 79% 49%,var(--dawn),transparent 91%),
+    radial-gradient(ellipse 74% 53% at 53% 51%,var(--adt-ambient-1),transparent),
+    linear-gradient(178deg,var(--adt-color-bg),var(--sky) 41%,var(--adt-color-bg) 76%);
+}
+:where(#loading,.domain-arrival,#operations-loading,.studio-shell__loading)::before,
+:where(#loading,.domain-arrival,#operations-loading,.studio-shell__loading)::after{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1
+}
+:where(#loading,.domain-arrival,#operations-loading,.studio-shell__loading)::before{
+  background:var(--panorama) var(--horizon) center / max(100%,125vh) 100% no-repeat;
+  opacity:var(--ridge-opacity)
+}
+:is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading)::after{
+  background:
+    radial-gradient(ellipse var(--veil-width,34%) var(--veil-height,40%) at 50% 69%,var(--adt-color-bg) 15%,var(--haze) 43%,transparent 99%),
+    linear-gradient(transparent 43%,var(--wash) 81%,var(--adt-color-bg) 100%);
+}
+@media(max-width:1000px){
+  :is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){--veil-width:420px}
+}
+@media(max-width:600px){
+  :is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){--veil-width:84%;--horizon:94%}
+}
+:is(#loading,.domain-arrival[data-domain=satellite],.studio-shell__loading[data-domain=satellite]){
+  --panorama:url("./shell/branding/orbital.svg");
+  --sky:color-mix(in srgb,var(--adt-color-accent) 9%,var(--adt-color-bg));
+  --horizon:50%;
+  --dawn:var(--adt-ambient-2);
+  --veil-height:29%
+}
+:root[data-theme=light] :is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){
+  --sky:color-mix(in srgb,var(--adt-color-accent) 14%,var(--adt-color-bg));
+  --dawn:var(--adt-color-surface-page);
+  --ridge-opacity:.62
+}
+#loading::after{
+  background:linear-gradient(transparent 51%,var(--wash) 59%,var(--adt-color-bg) 102%),
+    radial-gradient(ellipse 37% 14% at 50% 44%,var(--wash),transparent)
+}
+@media(prefers-reduced-motion:no-preference){
+  /* Both versions use the same SVG paths. Only the #flow fragment enables
+     the running lights, so the app's motion switch also stops the scenery. */
+  :is(.domain-arrival,#operations-loading,.studio-shell__loading):not([data-failed]){
+    --panorama:url("./shell/branding/airspace.svg#flow")
+  }
+  :is(#loading,.domain-arrival[data-domain=satellite],.studio-shell__loading[data-domain=satellite]):not([data-phase=error]){
+    --panorama:url("./shell/branding/orbital.svg#flow")
+  }
+  /* The animated overlay and the still from the card share a 2:1 box.
+     Keep the same picture across the card handoff and a page arrival. */
+  .domain-arrival[data-domain=flight_lab] .domain-arrival__art{
+    width:min(660px,80vw,76vh);aspect-ratio:2;
+    background:url("./domains/flight_lab/kp2_flow.png") center / contain no-repeat;
+    content:url("./domains/flight_lab/kp2_wind.svg")
+  }
+  /* Before a choice exists the arrival keeps its domain aircraft. */
+  .domain-arrival[data-domain=uam] .domain-arrival__art,
+  .domain-arrival[data-domain=drone] .domain-arrival__art[src$="/uam.webp"]{content:url("./shell/branding/rotors/kp2a.webp")}
+  .domain-arrival[data-domain=drone] .domain-arrival__art{content:url("./shell/branding/rotors/drone_camera.webp")}
+  .domain-arrival:is([data-domain=uam],[data-domain=drone]) .domain-arrival__art,
+  #cockpit-entry:not([hidden]) .cockpit-entry-aircraft,
+  #operations-loading[open]:not([data-failed]) #operations-loading-aircraft{
+    animation:aircraft-hover var(--adt-motion-hover-flight) ease-in-out infinite
+  }
+  .domain-arrival[data-domain=satellite] .domain-arrival__art{
+    transform-origin:center calc(50% + 120vmin);
+    animation:orbital-pass var(--adt-motion-orbit) ease-in-out infinite
+  }
+  @keyframes aircraft-hover{
+    0%,100%{translate:0 2px;rotate:-.45deg}
+    50%{translate:0 -5px;rotate:.55deg}
+  }
+  @keyframes orbital-pass{
+    0%,100%{rotate:-2.6deg}
+    50%{rotate:2.6deg}
+  }
+  .domain-arrival__progress::after{transition:width var(--adt-motion-hover) linear}
+  :where(.domain-arrival,#operations-loading[open],.studio-shell__loading)::before{
+    animation:arrival-horizon var(--adt-motion-entry) var(--adt-ease) both
+  }
+  @keyframes arrival-horizon{from{opacity:0;transform:translateY(-6px)}}
+
+  /* Use the same cues at card and full size. The horizon stays level during a bank. */
+  .domain-arrival[data-domain=flight_design]:has(.kp2-drafting) .domain-arrival__art,
+  .domain-arrival[data-domain=flight_design] .kp2-drafting{
+    grid-area:1/1;align-self:center;width:min(660px,80vw,60.75vh);aspect-ratio:1004/628;
+    margin-bottom:var(--adt-space-6);animation:kp2-paper var(--adt-motion-entry) ease-in-out both
+  }
+  .domain-arrival[data-domain=flight_design] .kp2-drafting{z-index:1;animation-name:kp2-ink}
+  @keyframes kp2-paper{
+    0%,100%{opacity:1}
+    18%,54%{opacity:.24}
+  }
+  @keyframes kp2-ink{
+    0%,6%{opacity:0;stroke-dashoffset:1}
+    22%{opacity:1}
+    72%{stroke-dashoffset:0;opacity:1}
+    100%{stroke-dashoffset:0;opacity:0}
+  }
+  .domain-arrival[data-domain=drone]:has(>.domain-arrival__art[src$="/uam.webp"])::before{
+    position:relative;inset:auto;grid-area:1/1;align-self:center;z-index:0;
+    width:min(720px,88vw,72vh);aspect-ratio:1004/628;margin-bottom:var(--adt-space-6);
+    background:url("./shell/branding/domains/pilot_attitude.svg") center/contain no-repeat
+  }
+  .domain-arrival[data-domain=drone] .domain-arrival__art[src$="/uam.webp"]{
+    grid-area:1/1;z-index:1;align-self:center;transform-origin:48% 52%;animation-name:kp2-bank
+  }
+  .domain-arrival[data-domain=uam] .domain-arrival__art{animation-name:kp2-cruise}
+  .domain-arrival[data-domain=uam]::before{
+    scale:1.1;
+    animation:arrival-horizon var(--adt-motion-entry) var(--adt-ease) both,
+              kp2-passage var(--adt-motion-orbit) ease-in-out infinite
+  }
+  @keyframes kp2-bank{
+    0%,100%{rotate:0deg}
+    24%{rotate:-3.2deg}
+    72%{rotate:3.2deg}
+  }
+  @keyframes kp2-cruise{
+    0%,100%{translate:0 0;rotate:0deg}
+    46%{translate:-1.3% -3.2%;rotate:.7deg}
+    76%{translate:-.5% -1.4%;rotate:-.25deg}
+  }
+  @keyframes kp2-passage{
+    0%,100%{translate:0 0}
+    50%{translate:4% 1%}
+  }
+}
+/* On slow frames the full-screen radial washes and moving shadow compete
+   with the field. Keep the skyline, aircraft and status, using two narrow
+   strips for the sky and text contrast until this dialog closes. */
+#operations-loading[open][data-slow-frames]{
+  --panorama:url("./shell/branding/airspace.svg");
+  background:linear-gradient(var(--adt-color-bg),var(--sky) 43%,var(--adt-color-bg) 76%) 0 0/2px 100% repeat-x
+}
+#operations-loading[open][data-slow-frames]::after{
+  background:linear-gradient(transparent 40%,var(--haze) 59%,var(--adt-color-bg) 92%) 0 0/2px 100% repeat-x
+}
+#operations-loading[data-slow-frames] #operations-loading-aircraft{filter:none}
+@media(forced-colors:active){
+  :is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading)::before,
+  :is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading)::after{display:none}
 }

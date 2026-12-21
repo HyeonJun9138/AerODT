@@ -52,6 +52,12 @@ test('turnaround follows sample time, not wall time; cable ends before controls 
 });
 
 
+test('the lower UAM console uses the published corners of its physical display',()=>{
+ const mounted={id:'console',center:[2.28,.76,.10],width:.368,height:.072,right:[0,0,1],up:[.20791,.97815,0]};
+ const profile={screens:[{id:'nav',center:[2,1,0],width:.3,height:.2}],cockpit_module:{lower_display:mounted}};
+ assert.deepEqual(consoleSurface(profile),mounted);
+});
+
 test('manual arrival ground contact selects destination rather than departure chart',()=>{
  const records=new Map([['A',{layout:{frame:{latitude:37,longitude:127}}}],['B',{layout:{frame:{latitude:38,longitude:127}}}]]);
  const plan={departure:{vertiport:'A',gate:'G1'},arrival:{vertiport:'B',gate:'G3'}};

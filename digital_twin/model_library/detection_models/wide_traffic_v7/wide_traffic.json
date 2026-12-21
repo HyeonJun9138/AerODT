@@ -1,0 +1,1016 @@
+{
+  "version": 3,
+  "side": 448,
+  "stride": 4,
+  "labels": [
+    1,
+    2,
+    3,
+    11,
+    12,
+    13,
+    4,
+    9,
+    10,
+    15
+  ],
+  "thresholds": [
+    0.37,
+    0.37,
+    0.395,
+    0.395,
+    0.345,
+    0.395,
+    0.37,
+    0.445,
+    0.47,
+    0.42
+  ],
+  "sha256": "6a81fd98d25506d62520c95c0d2c4d411c81ead335e8d45ea7db3905beb62767",
+  "network": "fine",
+  "train_images": 23056,
+  "validation_images": 3461,
+  "test_images": 4220,
+  "steps": 30000,
+  "split": "Camera positions on separate road sections with buffers between them",
+  "box_iou": 0.3,
+  "validation": {
+    "1": {
+      "threshold": 0.37,
+      "truth": 25762,
+      "tp": 15680,
+      "fp": 1317,
+      "precision": 0.9225,
+      "recall": 0.6086,
+      "average_precision": 0.5959,
+      "by_range_m": {
+        "0-10": {
+          "truth": 1967,
+          "recall": 0.931,
+          "any_score": 0.964,
+          "other_class": 0.003
+        },
+        "10-20": {
+          "truth": 7696,
+          "recall": 0.899,
+          "any_score": 0.929,
+          "other_class": 0.003
+        },
+        "20-30": {
+          "truth": 5253,
+          "recall": 0.64,
+          "any_score": 0.652,
+          "other_class": 0.007
+        },
+        "30-45": {
+          "truth": 6523,
+          "recall": 0.37,
+          "any_score": 0.376,
+          "other_class": 0.011
+        },
+        "45-64": {
+          "truth": 4323,
+          "recall": 0.266,
+          "any_score": 0.269,
+          "other_class": 0.022
+        }
+      }
+    },
+    "2": {
+      "threshold": 0.37,
+      "truth": 7345,
+      "tp": 5622,
+      "fp": 470,
+      "precision": 0.9228,
+      "recall": 0.7654,
+      "average_precision": 0.7808,
+      "by_range_m": {
+        "0-10": {
+          "truth": 513,
+          "recall": 0.908,
+          "any_score": 0.945,
+          "other_class": 0.033
+        },
+        "10-20": {
+          "truth": 1476,
+          "recall": 0.925,
+          "any_score": 0.951,
+          "other_class": 0.04
+        },
+        "20-30": {
+          "truth": 1344,
+          "recall": 0.885,
+          "any_score": 0.941,
+          "other_class": 0.018
+        },
+        "30-45": {
+          "truth": 1486,
+          "recall": 0.857,
+          "any_score": 0.915,
+          "other_class": 0.025
+        },
+        "45-64": {
+          "truth": 2526,
+          "recall": 0.525,
+          "any_score": 0.608,
+          "other_class": 0.023
+        }
+      }
+    },
+    "3": {
+      "threshold": 0.395,
+      "truth": 2510,
+      "tp": 1140,
+      "fp": 471,
+      "precision": 0.7076,
+      "recall": 0.4542,
+      "average_precision": 0.4727,
+      "by_range_m": {
+        "0-10": {
+          "truth": 729,
+          "recall": 0.401,
+          "any_score": 0.676,
+          "other_class": 0.0
+        },
+        "10-20": {
+          "truth": 823,
+          "recall": 0.563,
+          "any_score": 0.723,
+          "other_class": 0.0
+        },
+        "20-30": {
+          "truth": 718,
+          "recall": 0.45,
+          "any_score": 0.607,
+          "other_class": 0.001
+        },
+        "30-45": {
+          "truth": 208,
+          "recall": 0.269,
+          "any_score": 0.5,
+          "other_class": 0.0
+        },
+        "45-64": {
+          "truth": 32,
+          "recall": 0.188,
+          "any_score": 0.531,
+          "other_class": 0.0
+        }
+      }
+    },
+    "11": {
+      "threshold": 0.395,
+      "truth": 3097,
+      "tp": 2657,
+      "fp": 253,
+      "precision": 0.9131,
+      "recall": 0.8579,
+      "average_precision": 0.8525,
+      "by_range_m": {
+        "0-10": {
+          "truth": 392,
+          "recall": 0.875,
+          "any_score": 0.952,
+          "other_class": 0.041
+        },
+        "10-20": {
+          "truth": 834,
+          "recall": 0.909,
+          "any_score": 0.947,
+          "other_class": 0.041
+        },
+        "20-30": {
+          "truth": 575,
+          "recall": 0.882,
+          "any_score": 0.922,
+          "other_class": 0.059
+        },
+        "30-45": {
+          "truth": 625,
+          "recall": 0.835,
+          "any_score": 0.885,
+          "other_class": 0.064
+        },
+        "45-64": {
+          "truth": 671,
+          "recall": 0.785,
+          "any_score": 0.814,
+          "other_class": 0.073
+        }
+      }
+    },
+    "12": {
+      "threshold": 0.345,
+      "truth": 3357,
+      "tp": 2939,
+      "fp": 216,
+      "precision": 0.9315,
+      "recall": 0.8755,
+      "average_precision": 0.8884,
+      "by_range_m": {
+        "0-10": {
+          "truth": 463,
+          "recall": 0.721,
+          "any_score": 0.924,
+          "other_class": 0.065
+        },
+        "10-20": {
+          "truth": 883,
+          "recall": 0.896,
+          "any_score": 0.941,
+          "other_class": 0.037
+        },
+        "20-30": {
+          "truth": 550,
+          "recall": 0.924,
+          "any_score": 0.944,
+          "other_class": 0.047
+        },
+        "30-45": {
+          "truth": 684,
+          "recall": 0.909,
+          "any_score": 0.93,
+          "other_class": 0.054
+        },
+        "45-64": {
+          "truth": 777,
+          "recall": 0.88,
+          "any_score": 0.906,
+          "other_class": 0.036
+        }
+      }
+    },
+    "13": {
+      "threshold": 0.395,
+      "truth": 4149,
+      "tp": 3735,
+      "fp": 229,
+      "precision": 0.9422,
+      "recall": 0.9002,
+      "average_precision": 0.9418,
+      "by_range_m": {
+        "0-10": {
+          "truth": 446,
+          "recall": 0.87,
+          "any_score": 0.93,
+          "other_class": 0.0
+        },
+        "10-20": {
+          "truth": 1095,
+          "recall": 0.957,
+          "any_score": 0.983,
+          "other_class": 0.003
+        },
+        "20-30": {
+          "truth": 779,
+          "recall": 0.96,
+          "any_score": 0.987,
+          "other_class": 0.001
+        },
+        "30-45": {
+          "truth": 1084,
+          "recall": 0.901,
+          "any_score": 0.954,
+          "other_class": 0.005
+        },
+        "45-64": {
+          "truth": 745,
+          "recall": 0.77,
+          "any_score": 0.914,
+          "other_class": 0.003
+        }
+      }
+    },
+    "4": {
+      "threshold": 0.37,
+      "truth": 9290,
+      "tp": 7523,
+      "fp": 333,
+      "precision": 0.9576,
+      "recall": 0.8098,
+      "average_precision": 0.8426,
+      "by_range_m": {
+        "0-20": {
+          "truth": 978,
+          "recall": 0.883,
+          "any_score": 0.981,
+          "other_class": 0.0
+        },
+        "20-45": {
+          "truth": 3182,
+          "recall": 0.932,
+          "any_score": 0.978,
+          "other_class": 0.0
+        },
+        "45-106": {
+          "truth": 5130,
+          "recall": 0.72,
+          "any_score": 0.764,
+          "other_class": 0.0
+        }
+      }
+    },
+    "9": {
+      "threshold": 0.445,
+      "truth": 1613,
+      "tp": 695,
+      "fp": 225,
+      "precision": 0.7554,
+      "recall": 0.4309,
+      "average_precision": 0.5033,
+      "by_range_m": {
+        "0-10": {
+          "truth": 167,
+          "recall": 0.713,
+          "any_score": 0.898,
+          "other_class": 0.024
+        },
+        "10-20": {
+          "truth": 443,
+          "recall": 0.646,
+          "any_score": 0.842,
+          "other_class": 0.068
+        },
+        "20-30": {
+          "truth": 265,
+          "recall": 0.506,
+          "any_score": 0.732,
+          "other_class": 0.128
+        },
+        "30-45": {
+          "truth": 407,
+          "recall": 0.3,
+          "any_score": 0.514,
+          "other_class": 0.206
+        },
+        "45-64": {
+          "truth": 331,
+          "recall": 0.103,
+          "any_score": 0.272,
+          "other_class": 0.163
+        }
+      }
+    },
+    "10": {
+      "threshold": 0.47,
+      "truth": 1635,
+      "tp": 634,
+      "fp": 189,
+      "precision": 0.7704,
+      "recall": 0.3878,
+      "average_precision": 0.4878,
+      "by_range_m": {
+        "0-10": {
+          "truth": 177,
+          "recall": 0.531,
+          "any_score": 0.723,
+          "other_class": 0.107
+        },
+        "10-20": {
+          "truth": 459,
+          "recall": 0.575,
+          "any_score": 0.789,
+          "other_class": 0.094
+        },
+        "20-30": {
+          "truth": 305,
+          "recall": 0.426,
+          "any_score": 0.692,
+          "other_class": 0.131
+        },
+        "30-45": {
+          "truth": 386,
+          "recall": 0.267,
+          "any_score": 0.547,
+          "other_class": 0.176
+        },
+        "45-64": {
+          "truth": 308,
+          "recall": 0.14,
+          "any_score": 0.354,
+          "other_class": 0.14
+        }
+      }
+    },
+    "15": {
+      "threshold": 0.42,
+      "truth": 1688,
+      "tp": 1111,
+      "fp": 106,
+      "precision": 0.9129,
+      "recall": 0.6582,
+      "average_precision": 0.7525,
+      "by_range_m": {
+        "0-10": {
+          "truth": 161,
+          "recall": 0.82,
+          "any_score": 0.913,
+          "other_class": 0.05
+        },
+        "10-20": {
+          "truth": 768,
+          "recall": 0.767,
+          "any_score": 0.896,
+          "other_class": 0.035
+        },
+        "20-30": {
+          "truth": 428,
+          "recall": 0.633,
+          "any_score": 0.797,
+          "other_class": 0.04
+        },
+        "30-45": {
+          "truth": 277,
+          "recall": 0.386,
+          "any_score": 0.635,
+          "other_class": 0.058
+        },
+        "45-64": {
+          "truth": 54,
+          "recall": 0.222,
+          "any_score": 0.481,
+          "other_class": 0.074
+        }
+      }
+    }
+  },
+  "test": {
+    "1": {
+      "threshold": 0.37,
+      "truth": 29952,
+      "tp": 18637,
+      "fp": 1593,
+      "precision": 0.9213,
+      "recall": 0.6222,
+      "average_precision": 0.6064,
+      "by_range_m": {
+        "0-10": {
+          "truth": 2377,
+          "recall": 0.937,
+          "any_score": 0.958,
+          "other_class": 0.003
+        },
+        "10-20": {
+          "truth": 9012,
+          "recall": 0.908,
+          "any_score": 0.937,
+          "other_class": 0.003
+        },
+        "20-30": {
+          "truth": 6239,
+          "recall": 0.669,
+          "any_score": 0.678,
+          "other_class": 0.006
+        },
+        "30-45": {
+          "truth": 7377,
+          "recall": 0.368,
+          "any_score": 0.373,
+          "other_class": 0.015
+        },
+        "45-64": {
+          "truth": 4947,
+          "recall": 0.27,
+          "any_score": 0.274,
+          "other_class": 0.031
+        }
+      }
+    },
+    "2": {
+      "threshold": 0.37,
+      "truth": 9550,
+      "tp": 7485,
+      "fp": 1065,
+      "precision": 0.8754,
+      "recall": 0.7838,
+      "average_precision": 0.8005,
+      "by_range_m": {
+        "0-10": {
+          "truth": 606,
+          "recall": 0.901,
+          "any_score": 0.926,
+          "other_class": 0.063
+        },
+        "10-20": {
+          "truth": 2040,
+          "recall": 0.919,
+          "any_score": 0.945,
+          "other_class": 0.03
+        },
+        "20-30": {
+          "truth": 1982,
+          "recall": 0.876,
+          "any_score": 0.923,
+          "other_class": 0.024
+        },
+        "30-45": {
+          "truth": 2463,
+          "recall": 0.815,
+          "any_score": 0.92,
+          "other_class": 0.018
+        },
+        "45-64": {
+          "truth": 2459,
+          "recall": 0.537,
+          "any_score": 0.661,
+          "other_class": 0.025
+        }
+      }
+    },
+    "3": {
+      "threshold": 0.395,
+      "truth": 4549,
+      "tp": 2387,
+      "fp": 581,
+      "precision": 0.8042,
+      "recall": 0.5247,
+      "average_precision": 0.5757,
+      "by_range_m": {
+        "0-10": {
+          "truth": 1696,
+          "recall": 0.612,
+          "any_score": 0.812,
+          "other_class": 0.004
+        },
+        "10-20": {
+          "truth": 1924,
+          "recall": 0.56,
+          "any_score": 0.714,
+          "other_class": 0.001
+        },
+        "20-30": {
+          "truth": 635,
+          "recall": 0.329,
+          "any_score": 0.465,
+          "other_class": 0.002
+        },
+        "30-45": {
+          "truth": 262,
+          "recall": 0.218,
+          "any_score": 0.37,
+          "other_class": 0.0
+        },
+        "45-64": {
+          "truth": 32,
+          "recall": 0.156,
+          "any_score": 0.406,
+          "other_class": 0.0
+        }
+      }
+    },
+    "11": {
+      "threshold": 0.395,
+      "truth": 3571,
+      "tp": 2991,
+      "fp": 324,
+      "precision": 0.9023,
+      "recall": 0.8376,
+      "average_precision": 0.8333,
+      "by_range_m": {
+        "0-10": {
+          "truth": 430,
+          "recall": 0.858,
+          "any_score": 0.919,
+          "other_class": 0.06
+        },
+        "10-20": {
+          "truth": 923,
+          "recall": 0.859,
+          "any_score": 0.889,
+          "other_class": 0.089
+        },
+        "20-30": {
+          "truth": 599,
+          "recall": 0.902,
+          "any_score": 0.947,
+          "other_class": 0.04
+        },
+        "30-45": {
+          "truth": 732,
+          "recall": 0.836,
+          "any_score": 0.899,
+          "other_class": 0.061
+        },
+        "45-64": {
+          "truth": 887,
+          "recall": 0.763,
+          "any_score": 0.811,
+          "other_class": 0.061
+        }
+      }
+    },
+    "12": {
+      "threshold": 0.345,
+      "truth": 4045,
+      "tp": 3484,
+      "fp": 260,
+      "precision": 0.9306,
+      "recall": 0.8613,
+      "average_precision": 0.8791,
+      "by_range_m": {
+        "0-10": {
+          "truth": 510,
+          "recall": 0.69,
+          "any_score": 0.929,
+          "other_class": 0.051
+        },
+        "10-20": {
+          "truth": 1072,
+          "recall": 0.877,
+          "any_score": 0.932,
+          "other_class": 0.048
+        },
+        "20-30": {
+          "truth": 672,
+          "recall": 0.935,
+          "any_score": 0.954,
+          "other_class": 0.03
+        },
+        "30-45": {
+          "truth": 849,
+          "recall": 0.925,
+          "any_score": 0.942,
+          "other_class": 0.041
+        },
+        "45-64": {
+          "truth": 942,
+          "recall": 0.827,
+          "any_score": 0.867,
+          "other_class": 0.053
+        }
+      }
+    },
+    "13": {
+      "threshold": 0.395,
+      "truth": 4444,
+      "tp": 3963,
+      "fp": 222,
+      "precision": 0.947,
+      "recall": 0.8918,
+      "average_precision": 0.9375,
+      "by_range_m": {
+        "0-10": {
+          "truth": 543,
+          "recall": 0.886,
+          "any_score": 0.932,
+          "other_class": 0.004
+        },
+        "10-20": {
+          "truth": 1166,
+          "recall": 0.959,
+          "any_score": 0.985,
+          "other_class": 0.001
+        },
+        "20-30": {
+          "truth": 912,
+          "recall": 0.952,
+          "any_score": 0.977,
+          "other_class": 0.002
+        },
+        "30-45": {
+          "truth": 1186,
+          "recall": 0.883,
+          "any_score": 0.948,
+          "other_class": 0.005
+        },
+        "45-64": {
+          "truth": 637,
+          "recall": 0.705,
+          "any_score": 0.889,
+          "other_class": 0.003
+        }
+      }
+    },
+    "4": {
+      "threshold": 0.37,
+      "truth": 13298,
+      "tp": 9946,
+      "fp": 374,
+      "precision": 0.9638,
+      "recall": 0.7479,
+      "average_precision": 0.7871,
+      "by_range_m": {
+        "0-20": {
+          "truth": 814,
+          "recall": 0.885,
+          "any_score": 0.986,
+          "other_class": 0.0
+        },
+        "20-45": {
+          "truth": 3664,
+          "recall": 0.901,
+          "any_score": 0.953,
+          "other_class": 0.0
+        },
+        "45-106": {
+          "truth": 8820,
+          "recall": 0.672,
+          "any_score": 0.716,
+          "other_class": 0.0
+        }
+      }
+    },
+    "9": {
+      "threshold": 0.445,
+      "truth": 1947,
+      "tp": 849,
+      "fp": 273,
+      "precision": 0.7567,
+      "recall": 0.4361,
+      "average_precision": 0.4993,
+      "by_range_m": {
+        "0-10": {
+          "truth": 185,
+          "recall": 0.778,
+          "any_score": 0.903,
+          "other_class": 0.07
+        },
+        "10-20": {
+          "truth": 552,
+          "recall": 0.692,
+          "any_score": 0.87,
+          "other_class": 0.056
+        },
+        "20-30": {
+          "truth": 348,
+          "recall": 0.391,
+          "any_score": 0.661,
+          "other_class": 0.198
+        },
+        "30-45": {
+          "truth": 471,
+          "recall": 0.285,
+          "any_score": 0.522,
+          "other_class": 0.195
+        },
+        "45-64": {
+          "truth": 391,
+          "recall": 0.136,
+          "any_score": 0.266,
+          "other_class": 0.166
+        }
+      }
+    },
+    "10": {
+      "threshold": 0.47,
+      "truth": 1993,
+      "tp": 757,
+      "fp": 249,
+      "precision": 0.7525,
+      "recall": 0.3798,
+      "average_precision": 0.4871,
+      "by_range_m": {
+        "0-10": {
+          "truth": 191,
+          "recall": 0.555,
+          "any_score": 0.77,
+          "other_class": 0.126
+        },
+        "10-20": {
+          "truth": 583,
+          "recall": 0.554,
+          "any_score": 0.803,
+          "other_class": 0.089
+        },
+        "20-30": {
+          "truth": 366,
+          "recall": 0.473,
+          "any_score": 0.73,
+          "other_class": 0.096
+        },
+        "30-45": {
+          "truth": 501,
+          "recall": 0.23,
+          "any_score": 0.517,
+          "other_class": 0.176
+        },
+        "45-64": {
+          "truth": 352,
+          "recall": 0.114,
+          "any_score": 0.315,
+          "other_class": 0.176
+        }
+      }
+    },
+    "15": {
+      "threshold": 0.42,
+      "truth": 2210,
+      "tp": 1505,
+      "fp": 127,
+      "precision": 0.9222,
+      "recall": 0.681,
+      "average_precision": 0.764,
+      "by_range_m": {
+        "0-10": {
+          "truth": 222,
+          "recall": 0.878,
+          "any_score": 0.928,
+          "other_class": 0.027
+        },
+        "10-20": {
+          "truth": 1044,
+          "recall": 0.789,
+          "any_score": 0.903,
+          "other_class": 0.029
+        },
+        "20-30": {
+          "truth": 563,
+          "recall": 0.627,
+          "any_score": 0.783,
+          "other_class": 0.03
+        },
+        "30-45": {
+          "truth": 308,
+          "recall": 0.383,
+          "any_score": 0.604,
+          "other_class": 0.071
+        },
+        "45-64": {
+          "truth": 73,
+          "recall": 0.205,
+          "any_score": 0.548,
+          "other_class": 0.068
+        }
+      }
+    }
+  },
+  "heading_test": {
+    "2": {
+      "matched": 7485,
+      "confident": 6884,
+      "reversed_fraction": 0.0992,
+      "nose_median_deg": 5.7,
+      "axis_median_deg": 4.74
+    },
+    "11": {
+      "matched": 2991,
+      "confident": 2857,
+      "reversed_fraction": 0.0368,
+      "nose_median_deg": 4.71,
+      "axis_median_deg": 4.07
+    },
+    "12": {
+      "matched": 3484,
+      "confident": 3342,
+      "reversed_fraction": 0.0401,
+      "nose_median_deg": 5.02,
+      "axis_median_deg": 4.51
+    }
+  },
+  "tracking_thresholds": [
+    0.269,
+    0.269,
+    0.346,
+    0.29,
+    0.248,
+    0.29,
+    0.297,
+    0.366,
+    0.389,
+    0.342
+  ],
+  "training_recipe": {
+    "run": "data/workspace/logs/runs/20261210-detector-v7",
+    "tool": "ai_eng/drone_urban/wide_traffic_retraining.py --network fine",
+    "network": "MobileNetV3-small (ImageNet) with its first layer at full lens resolution, four pyramid levels with an added context level, the stem's detail at the output stride and a 64-channel head. Output stride 4, as before.",
+    "steps": 30000,
+    "batch": 16,
+    "photos": {
+      "flight_views": {
+        "train": 17784,
+        "validation": 2802,
+        "test": 3561,
+        "source": "wide_traffic_capture.py --flight-views: flight attitudes on the flown line and freer views along the whole lakeside road, three lightings, three traffic settings, every visible instance labelled including parked cars"
+      },
+      "earlier": {
+        "train": 5272,
+        "validation": 659,
+        "test": 659,
+        "source": "the wide_traffic_v6 photos: base, vehicle views, street views, rider views"
+      }
+    },
+    "held_out": "Camera positions 49.8 to 64.5 m and 73.3 to 93.8 m south-west of the launch point and 26 to 36 m and 50 to 66 m north-east of it, with buffers.",
+    "loss": "As wide_traffic_v6, except that an instance too far (64 m, trees 106 m) or too small (under 1.6 px or 6 pixels) to be a target is left out of the loss instead of being taught as background.",
+    "appearance_models": "None. The rider and bus direction models of v6 were measured on top of this model and did not improve its answers; parked cars are answered by the model itself.",
+    "flight_demo_altitude_m": 7,
+    "lenses_calibration": "Six rectilinear lenses, 448 px. Flight heights 5.4 to 11.6 m on the flown line and 3.9 to 17 m in freer views."
+  },
+  "tracking": {
+    "measured_on": [
+      "data/workspace/logs/runs/20261210-detector-v7/final/crossing/camera.jsonl",
+      "data/workspace/logs/runs/20261210-detector-v7/final/parking/camera.jsonl"
+    ],
+    "interval_s": 0.08,
+    "families": {
+      "vehicle": {
+        "seen": [
+          0.98,
+          0.98,
+          0.98,
+          0.89,
+          0.89
+        ],
+        "sure": [
+          0.35,
+          0.25
+        ]
+      },
+      "people": {
+        "seen": [
+          0.98,
+          0.92,
+          0.58,
+          0.31,
+          0.31
+        ],
+        "sure": [
+          0.48,
+          0.4
+        ]
+      },
+      "bird": {
+        "seen": [
+          0.74,
+          0.47,
+          0.13,
+          0.06,
+          0.06
+        ],
+        "sure": [
+          0.44,
+          0.4
+        ]
+      },
+      "drone": {
+        "seen": [
+          0.98,
+          0.98,
+          0.95,
+          0.75,
+          0.75
+        ],
+        "sure": [
+          0.33,
+          0.29
+        ]
+      }
+    },
+    "answers": {
+      "vehicle": {
+        "2": {
+          "2": 0.957,
+          "11": 0.029,
+          "12": 0.015
+        },
+        "11": {
+          "2": 0.037,
+          "11": 0.943,
+          "12": 0.02
+        },
+        "12": {
+          "2": 0.018,
+          "11": 0.013,
+          "12": 0.969
+        }
+      },
+      "people": {
+        "1": {
+          "1": 0.965,
+          "9": 0.012,
+          "10": 0.012,
+          "15": 0.012
+        },
+        "9": {
+          "1": 0.098,
+          "9": 0.763,
+          "10": 0.137,
+          "15": 0.01
+        },
+        "10": {
+          "1": 0.152,
+          "9": 0.185,
+          "10": 0.661,
+          "15": 0.01
+        },
+        "15": {
+          "1": 0.166,
+          "9": 0.014,
+          "10": 0.01,
+          "15": 0.811
+        }
+      }
+    },
+    "axis_deg": [
+      4.2,
+      22.1,
+      34.9
+    ]
+  },
+  "auxiliary_car_observer": false,
+  "high_altitude_vehicles": {
+    "folder": "high_altitude",
+    "minimum_height_m": 27,
+    "sha256": "23a031c6435169968bd754737b7943a047c89134752fa0690376c2e39050cf79",
+    "base": "wide_traffic_v6"
+  }
+}

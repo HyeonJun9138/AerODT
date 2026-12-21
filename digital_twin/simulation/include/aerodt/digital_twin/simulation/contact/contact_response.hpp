@@ -14,6 +14,8 @@ struct ContactParameters {
   double friction{};
   double landing_axis_tolerance{0.01};
   double collision_offset_m{0.001};
+  // Opt-in SI impulse response. False retains the ProjectAirSim parity path.
+  bool physical_impulse_units{false};
 };
 
 [[nodiscard]] bool ShouldRemainGrounded(

@@ -1,0 +1,170 @@
+/* AeroDT design tokens. The only source of colour, radius, spacing and motion.
+   Components use the semantic tokens (--adt-color-*, --adt-radius-*, ...), never
+   the raw values. Dark is the default; [data-theme="light"] on <html> swaps the
+   semantic set. The theme attribute is written before first paint by the inline
+   script in index.html (design_system/theme.js holds the same rule). */
+:root{
+  color-scheme:dark;
+  /* Ambient ground: two or three faint washes at the edges, never a flat fill. */
+  --adt-color-bg:#080e13;
+  --adt-ambient-1:rgba(19,139,155,.26);
+  --adt-ambient-2:rgba(143,119,189,.22);
+  --adt-ambient-3:rgba(65,143,202,.19);
+  /* Surfaces */
+  --adt-color-surface-page:rgba(24,37,47,.72);
+  --adt-color-surface-page-hover:rgba(33,49,61,.82);
+  --adt-color-surface-overlay:linear-gradient(145deg,rgba(55,69,79,.86),rgba(31,44,54,.9));
+  --adt-color-surface-overlay-solid:#24323d;
+  /* The tooltip: the inverse of the theme, so it reads over any panel */
+  --adt-color-tip:#edf3f6;--adt-color-on-tip:#14212b;
+  /* Three steps over the scene (DESIGN.md "색의 높낮이"): the outside (sidebar, bar) one step above the ground, a floating
+     window one step above the outside. Both keep the ground's blue-grey hue. */
+  --adt-color-frame:#1a242d;
+  --adt-color-surface-float:rgba(36,50,61,.94);
+  --adt-color-surface-raised:rgba(233,241,245,.07);
+  --adt-color-surface-raised-hover:rgba(233,241,245,.13);
+  --adt-color-surface-pressed:rgba(233,241,245,.18);
+  --adt-color-border:rgba(233,241,245,.16);
+  --adt-color-border-strong:rgba(233,241,245,.30);
+  /* Text: three steps, each at least 4.5:1 on every surface above */
+  --adt-color-text-1:#e9f1f5;
+  --adt-color-text-2:#c0d7df;
+  --adt-color-text-3:#9fb3bf;
+  /* Accent: taken from the ODT of the logo */
+  --adt-color-accent:#45bdf2;
+  --adt-color-accent-hover:#6fcbf5;
+  --adt-color-on-accent:#06202e;
+  --adt-color-accent-soft:rgba(69,189,242,.18);
+  --adt-color-focus:#8edbea;
+  /* Status: amber only for caution, red only for danger */
+  --adt-color-status-ok:#a9e3c0;
+  --adt-color-status-caution:#e5c394;
+  --adt-color-status-danger:#f2b8a0;
+  --adt-color-status-info:#9ccdf0;
+  --adt-color-status-idle:#a9b8c0;
+  --adt-color-role:#e9b49a;
+  /* Fields and choices: a sunken field, a track with a raised thumb */
+  --adt-color-field:rgba(5,10,14,.38);
+  --adt-color-field-border:rgba(233,241,245,.22);
+  --adt-color-track:rgba(233,241,245,.06);
+  --adt-color-thumb:rgba(233,241,245,.17);
+  --adt-color-scrim:rgba(4,8,11,.56);
+  /* Shadows */
+  --adt-shadow-raised:0 1px 0 rgba(255,255,255,.05) inset,0 6px 18px rgba(0,0,0,.22);
+  --adt-shadow-overlay:inset 0 1px 0 rgba(255,255,255,.06),0 1px 2px rgba(0,0,0,.28),0 12px 32px rgba(2,6,9,.36);
+  --adt-shadow-thumb:0 1px 2px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.06);
+  /* The one primary action of a screen: a lit top edge and a little of its own colour under it */
+  --adt-shadow-primary:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px rgba(69,189,242,.28);
+  /* Logo: the original wordmark is for light grounds only */
+  --adt-logo-light-display:none;
+  --adt-logo-dark-display:block;
+
+  /* Flight displays (instruments, an onboard camera's picture, a HUD, the cabin display) are dark in both themes
+     (DESIGN.md 방향), so this set is defined once, here, and the light block leaves it alone. A display points the
+     semantic tokens above at it inside its own place, so the shared parts it holds draw dark as well. The panels that
+     float over a flight scene (DroneSim, the VDT flight, the real-time monitor) follow the theme instead: they point
+     at this set in the dark theme only (2026-12-04). */
+  --adt-flight-ground:#0b1118;
+  --adt-flight-surface:rgba(19,28,36,.94);
+  --adt-flight-surface-strong:#17222b;
+  --adt-flight-raised:rgba(233,241,245,.07);
+  --adt-flight-raised-hover:rgba(233,241,245,.13);
+  --adt-flight-pressed:rgba(233,241,245,.18);
+  --adt-flight-border:rgba(233,241,245,.16);
+  --adt-flight-border-strong:rgba(233,241,245,.30);
+  --adt-flight-text-1:#e9f1f5;
+  --adt-flight-text-2:#c0d7df;
+  --adt-flight-text-3:#9fb3bf;
+  --adt-flight-accent:#45bdf2;
+  --adt-flight-accent-hover:#6fcbf5;
+  --adt-flight-accent-soft:rgba(69,189,242,.18);
+  --adt-flight-on-accent:#06202e;
+  --adt-flight-focus:#8edbea;
+  --adt-flight-ok:#a9e3c0;
+  --adt-flight-caution:#e5c394;
+  --adt-flight-danger:#f2b8a0;
+  --adt-flight-info:#9ccdf0;
+  --adt-flight-idle:#a9b8c0;
+  --adt-flight-field:rgba(5,10,14,.38);
+  --adt-flight-field-border:rgba(233,241,245,.22);
+  --adt-flight-track:rgba(233,241,245,.06);
+  --adt-flight-thumb:rgba(233,241,245,.17);
+  --adt-flight-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 8px 24px rgba(4,10,14,.28);
+  --adt-flight-shadow-thumb:0 1px 2px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.06);
+  /* What an instrument draws: its scale marks, the attitude ball and its horizon, the aircraft symbol */
+  --adt-flight-line:rgba(233,241,245,.55);
+  --adt-flight-faint:rgba(233,241,245,.18);
+  --adt-flight-sky:#3a7cab;
+  --adt-flight-earth:#75573b;
+  --adt-flight-horizon:#f2f6f8;
+  --adt-flight-symbol:#ffd45c;
+
+  /* Shape and rhythm, shared by both themes */
+  --adt-radius-tag:4px;
+  --adt-radius-control:6px;
+  --adt-radius-panel:10px;
+  --adt-radius-pill:999px;
+  --adt-space-1:4px;--adt-space-2:8px;--adt-space-3:12px;--adt-space-4:16px;--adt-space-6:24px;--adt-space-8:32px;
+  --adt-control-s:28px;--adt-control-m:36px;--adt-pill-height:44px;
+  /* Studio frame: the title bar over every page and the tool bar at the top of a page */
+  --adt-bar-height:52px;--adt-toolbar-height:52px;
+  /* Type: seven sizes, nothing under 11 px on screen */
+  --adt-text-meta:11px;--adt-text-small:12px;--adt-text-body:13px;--adt-text-strong:14px;
+  --adt-text-title:16px;--adt-text-page:20px;--adt-text-display:28px;
+  --adt-weight-medium:500;--adt-weight-semibold:600;--adt-weight-bold:700;
+  --adt-leading:1.45;--adt-leading-tight:1.25;
+  --adt-font:"Pretendard Variable",Pretendard,Inter,"Segoe UI Variable Text","Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  --adt-font-mono:"Cascadia Mono",Consolas,"D2Coding",monospace;
+  /* Motion: one curve for everything that settles, three lengths */
+  --adt-motion-hover:120ms;--adt-motion-leave:140ms;--adt-motion-panel:200ms;--adt-motion-page:280ms;--adt-motion-entry:900ms;
+  --adt-motion-hover-flight:3400ms;--adt-motion-orbit:6800ms;
+  --adt-ease:cubic-bezier(.2,.7,.2,1);
+  --adt-blur:14px;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --adt-color-bg:#eef2f5;
+  --adt-ambient-1:rgba(114,207,196,.34);
+  --adt-ambient-2:rgba(183,164,221,.32);
+  --adt-ambient-3:rgba(120,182,240,.26);
+  --adt-color-surface-page:rgba(255,255,255,.74);
+  --adt-color-surface-page-hover:rgba(255,255,255,.94);
+  --adt-color-surface-overlay:linear-gradient(145deg,rgba(255,255,255,.88),rgba(243,247,250,.9));
+  --adt-color-surface-overlay-solid:#f6f9fb;
+  --adt-color-tip:#1b2731;--adt-color-on-tip:#f2f6f8;
+  --adt-color-frame:#f6f9fb;
+  --adt-color-surface-float:rgba(255,255,255,.95);
+  --adt-color-surface-raised:rgba(20,33,43,.05);
+  --adt-color-surface-raised-hover:rgba(20,33,43,.09);
+  --adt-color-surface-pressed:rgba(20,33,43,.14);
+  --adt-color-border:rgba(20,33,43,.12);
+  --adt-color-border-strong:rgba(20,33,43,.26);
+  --adt-color-text-1:#14212b;
+  --adt-color-text-2:#3f505d;
+  --adt-color-text-3:#55666f;
+  --adt-color-accent:#0b6fb8;
+  --adt-color-accent-hover:#095d9b;
+  --adt-color-on-accent:#ffffff;
+  --adt-color-accent-soft:rgba(11,111,184,.12);
+  --adt-color-focus:#0b6fb8;
+  --adt-color-status-ok:#1e7b4f;
+  --adt-color-status-caution:#8a5a00;
+  --adt-color-status-danger:#b3402e;
+  --adt-color-status-info:#1d5f96;
+  --adt-color-status-idle:#55666f;
+  --adt-color-role:#a4472a;
+  --adt-color-field:#ffffff;
+  --adt-color-field-border:rgba(20,33,43,.2);
+  --adt-color-track:rgba(20,33,43,.06);
+  --adt-color-thumb:#ffffff;
+  --adt-color-scrim:rgba(20,33,43,.28);
+  --adt-shadow-raised:0 1px 2px rgba(20,33,43,.06),0 6px 18px rgba(20,33,43,.08);
+  --adt-shadow-overlay:0 0 0 .5px rgba(20,33,43,.05),0 1px 2px rgba(20,33,43,.06),0 12px 32px rgba(20,33,43,.12);
+  --adt-shadow-thumb:0 1px 2px rgba(20,33,43,.14),0 0 0 .5px rgba(20,33,43,.1);
+  --adt-shadow-primary:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(11,111,184,.32);
+  --adt-logo-light-display:block;
+  --adt-logo-dark-display:none;
+}
+/* A phone or tablet (2026-12-17): a blurred panel over the live map is filtered again on every frame of the map
+   under it, at the screen's full density. The surfaces are nearly opaque already (.86 to .95), so the blur goes. */
+@media (pointer:coarse){*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="vehicletwin-real" x1="6" y1="30" x2="40" y2="8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0a6f9c"/>
+      <stop offset="1" stop-color="#00a3b0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#vehicletwin-real)" stroke="url(#vehicletwin-real)" stroke-width="2.6" stroke-linejoin="round" d="M35.93 7.49L8.33 21.34L21.55 24.63Z"/>
+  <path fill="none" stroke="#4fb6c6" stroke-width="4.2" stroke-linejoin="round" d="M38.46 14.66L26.88 28.46L31.34 38.47Z"/>
+</svg>

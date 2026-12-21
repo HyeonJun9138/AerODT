@@ -36,9 +36,11 @@ def index():
     return HTMLResponse('''<!doctype html><html lang="ko"><meta charset="utf-8">
     <title>Twinning Test local probe</title>
     <link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css">
+    <link rel="stylesheet" href="/static/design_system/tokens.css">
+    <link rel="stylesheet" href="/static/design_system/base.css">
     <link rel="stylesheet" href="/static/twinning_test_panel.css">
     <script src="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Cesium.js"></script>
-    <body style="background:#0d1c25"><button id="open">Twinning Test</button>
+    <body style="background:#0d1c25"><button id="open">기체 연결 시험</button>
     <script type="module">import {TwinningTestPanel} from '/static/twinning_test_panel.js';
     const panel=new TwinningTestPanel();document.querySelector('#open').onclick=()=>panel.open();
     </script></body></html>''')

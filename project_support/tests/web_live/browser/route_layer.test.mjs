@@ -48,6 +48,59 @@ test('arrival mesh colours are zero in constructor input, before Cesium becomes 
  for(const mesh of layer.fadeMeshes){assert.equal(mesh.applied[3],0);assert.equal(mesh.base[3],Math.round(FILL_ALPHA*255));}
 });
 
+test('refresh keeps a visible route at full opacity without cancelling a new network arrival',async()=>{
+ const {layer}=setup();layer.fadeIn=true;
+ layer.C={...C,ColorGeometryInstanceAttribute:{...C.ColorGeometryInstanceAttribute,
+  fromColor:color=>({value:new Uint8Array([10,20,30,Math.round(color.alpha*255)])})}};
+ const network={nodes,links:[{id:'fade',from:'rn-a',to:'rn-b',segment:'F',width_m:300}]};
+ await layer.show(network);
+ assert.ok(layer.fadeMeshes.every(item=>item.applied[3]===0));
+ layer.groundHeights=async points=>points.map(()=>55);
+ await layer.refresh();
+ assert.ok(layer.primitive.geometryInstances.every(item=>item.attributes.color.value[3]===Math.round(FILL_ALPHA*255)));
+ assert.ok(layer.fadeMeshes.every(item=>item.preserveFade===true));
+ assert.ok(layer.owned.filter(item=>item.label||item.point||item.polyline||item.cylinder).every(item=>item.aerodtPreserveFade===true));
+ await layer.show({...network});
+ assert.ok(layer.fadeMeshes.every(item=>item.applied[3]===0),'a different network still arrives with a fade');
+ assert.ok(layer.owned.every(item=>!item.aerodtPreserveFade));
+});
+
+test('deck updates during first placement cannot leave a ready map with no routes',async()=>{
+ const {layer}=setup();
+ const samples=[];
+ layer.groundHeights=points=>new Promise(done=>samples.push(height=>done(points.map(()=>height))));
+ const opening=layer.show({nodes,fatos,links});
+ const first=layer.refresh(),second=layer.refresh();
+ samples[0](50);
+ await opening;
+ assert.ok(layer.lines.size>0 && layer.primitive,'links and corridors exist before the caller uncovers the map');
+ assert.equal(layer.position('rn-a').ground,50);
+ assert.equal(samples.length,2,'one follow-up survey for both deck changes');
+ samples[1](70);
+ await Promise.all([first,second]);
+ assert.equal(layer.position('rn-a').ground,70);
+});
+
+test('a deferred deck update cannot repaint a newer network or a destroyed layer',async()=>{
+ for(const dispose of [false,true]){
+  const {layer}=setup();
+  let release,reads=0;
+  layer.groundHeights=points=>{
+   if(++reads>1)return Promise.resolve(points.map(()=>60));
+   return new Promise(done=>{release=()=>done(points.map(()=>50));});
+  };
+  const opening=layer.show({nodes,fatos,links});
+  const refresh=layer.refresh();
+  if(dispose)layer.destroy();
+  else await layer.show({nodes:[nodes[1]],links:[]},null,{heights:[70]});
+  release();
+  await Promise.all([opening,refresh]);
+  assert.equal(reads,1);
+  assert.equal(layer.lines.size,0);
+  assert.equal(layer.markers.size,dispose?0:1);
+ }
+});
+
 test('superseded ground resolution does not clear and redraw the arriving network',async()=>{
  const {layer}=setup();let release;let calls=0,draws=0;
  layer.groundHeights=async points=>{if(++calls===1)await new Promise(r=>release=r);return points.map(()=>0);};
@@ -55,6 +108,101 @@ test('superseded ground resolution does not clear and redraw the arriving networ
  const network={nodes,links:[]};
  const old=layer.show(network);await layer.show(network);release();await old;
  assert.equal(draws,1);assert.equal(layer.markers.size,nodes.length);
+});
+test('transient terrain sampling failure keeps the last ground height for unchanged route endpoints',async()=>{
+ const {layer,entities}=setup({ground:50});
+ const network={nodes,fatos,links};
+ await layer.show(network);
+ const position=id=>entities.values.find(e=>e.point&&e.aerodtRoute.id===id)?.position.z;
+ const climb=()=>{
+   const path=entities.values.find(e=>e.polyline&&e.aerodtRoute?.id==='rl-1')?.polyline.positions;
+   return [path?.[0]?.z,path?.at(-1)?.z];
+ };
+ assert.equal(position('rn-a'),354.8);
+ assert.equal(position(fatos[0].id),82);
+ assert.deepEqual(climb(),[82,354.8]);
+
+ layer.groundHeights=async()=>{throw Error('terrain temporarily unavailable');};
+ await layer.refresh();
+ assert.equal(position('rn-a'),354.8,'an AGL waypoint must not jump to sea-level datum');
+ assert.equal(position(fatos[0].id),82,'a FATO without a placed deck keeps its ground level');
+ assert.deepEqual(climb(),[82,354.8],'the visible climb line keeps both heights');
+
+ layer.groundHeights=async points=>points.map((_,index)=>index===0?NaN:80);
+ await layer.refresh();
+ assert.equal(position('rn-a'),354.8,'an invalid sample does not replace the one valid for this waypoint');
+ assert.equal(position(fatos[0].id),112,'valid heights in the same response still update');
+ assert.deepEqual(climb(),[112,354.8]);
+
+ layer.groundHeights=async points=>points.map(()=>70);
+ await layer.refresh();
+ assert.equal(position('rn-a'),374.8,'a later valid terrain sample replaces the held one');
+ assert.deepEqual(climb(),[102,374.8]);
+});
+test('an unchanged terrain refresh keeps route entities and corridor primitive',async()=>{
+ const {layer,entities}=setup({ground:50});
+ await layer.show({nodes,fatos,links});
+ const before=[...entities.values],primitive=layer.primitive,revision=layer.revision;
+ await layer.refresh();
+ assert.deepEqual(entities.values,before,'stable waypoints and links must not blink on a redundant refresh');
+ assert.equal(layer.primitive,primitive,'stable corridor geometry stays resident');
+ assert.equal(layer.revision,revision,'no visual content changed');
+ layer.groundHeights=async points=>points.map(()=>65);
+ await layer.refresh();
+ assert.notEqual(layer.primitive,primitive,'a real height change still rebuilds the route');
+ assert.notEqual(layer.revision,revision);
+});
+test('a refreshed corridor keeps the previous geometry until the replacement is ready',async()=>{
+ const {layer,scene}=setup();
+ let renderRequests=0;scene.requestRender=()=>{renderRequests++;};
+ const network={nodes,links:[links[1]]};
+ await layer.show(network);
+ renderRequests=0;
+ const previous=layer.primitive;
+ layer.C={...C,Primitive:class extends Primitive {constructor(options){super(options);this.ready=false;}}};
+ layer.groundHeights=async points=>points.map(()=>55);
+ await layer.refresh();
+ const replacement=layer.primitive;
+ assert.notEqual(replacement,previous);
+ assert.equal(scene.primitives.values.includes(previous),true,'the rendered corridor stays in the scene');
+ assert.equal(previous.show,true);
+ assert.equal(replacement.show,false,'the incomplete geometry must not replace it early');
+ assert.equal(renderRequests,1,'a demand-rendered scene must prepare the hidden replacement');
+ layer.onRendered();
+ assert.equal(previous.show,true,'an incomplete replacement cannot produce a blank frame');
+ replacement.ready=true;
+ layer.onRendered();
+ assert.deepEqual(scene.primitives.values,[replacement]);
+ assert.equal(replacement.show,true);
+ assert.equal(renderRequests,2,'the newly revealed corridor needs a visible frame');
+});
+test('a superseded corridor refresh and clear release both old and pending primitives',async()=>{
+ const {layer,scene}=setup();
+ await layer.show({nodes,links:[links[1]]});
+ const previous=layer.primitive;
+ layer.C={...C,Primitive:class extends Primitive {constructor(options){super(options);this.ready=false;}}};
+ layer.groundHeights=async points=>points.map(()=>55);
+ await layer.refresh();
+ const firstPending=layer.primitive;
+ layer.groundHeights=async points=>points.map(()=>60);
+ await layer.refresh();
+ assert.equal(scene.primitives.values.includes(previous),true);
+ assert.equal(scene.primitives.values.includes(firstPending),false,'superseded GPU geometry is released');
+ layer.setVisible(false);
+ assert.equal(previous.show,false);
+ layer.setVisible(true);
+ assert.equal(previous.show,true);
+ assert.equal(layer.primitive.show,false,'the new incomplete primitive stays hidden');
+ layer.clear();
+ assert.deepEqual(scene.primitives.values,[]);
+});
+test('removing the last corridor does not retain its old geometry',async()=>{
+ const {layer,scene}=setup();
+ await layer.show({nodes,links:[links[1]]});
+ assert.equal(scene.primitives.values.length,1);
+ await layer.show({nodes:[],links:[]});
+ assert.deepEqual(scene.primitives.values,[]);
+ assert.equal(layer.previousPrimitive,null);
 });
 const fatos = [{id: 'fato:vp-1:F1', kind: 'fato', name: '여의도 F1', vertiport: 'vp-1', fato: 'F1', role: 'takeoff', latitude: 37.52, longitude: 126.93, platform_height_m: 2, hover_m: 30}];
 const links = [
@@ -87,8 +235,8 @@ test('a node stands over the ground for AGL, where it says for absolute, and a F
   assert.equal(nodeHeight(nodes[1], 50), 600);
   assert.equal(nodeHeight(fatos[0], 50, 61.5), 91.5, 'the placed deck top plus the hover height');
   assert.equal(nodeHeight(fatos[0], 50, null), 82, 'not placed yet: ground plus the platform height');
-  assert.equal(altitudeText(nodes[0]), '1,000 ft · 305 m AGL');
-  assert.equal(altitudeText(nodes[1]), '1,969 ft · 600 m 절대');
+  assert.equal(altitudeText(nodes[0]), '1,000 ft (305 m) AGL');
+  assert.equal(altitudeText(nodes[1]), '1,969 ft (600 m) 절대');
   assert.equal(corridorWidth(links[0]), 0, 'a climb is a line');
   assert.equal(corridorWidth(links[2]), 400);
   assert.equal(corridorWidth({segment: 'C', width_m: 300}), 0, 'a width on a non-cruise link is ignored');
@@ -134,9 +282,9 @@ test('showing a network measures every endpoint once and draws corridors, hubs, 
   assert.equal(line.polyline.positions[0].z, 91.5); assert.equal(line.polyline.positions.at(-1).z, 354.8, 'along the height profile');
   assert.equal(entities.values.filter(e => e.polyline && !e.aerodtRoute).length, 0, 'no outlines, no drop line while nothing is selected');
   const labels = entities.values.filter(e => e.label);
-  assert.ok(labels.some(e => e.label.text === '진입\n1,000 ft · 305 m AGL'));
-  assert.ok(labels.some(e => e.label.text === 'F · 진입 → 순항점'));
-  assert.ok(labels.some(e => e.label.text === 'C · 여의도 F1 → 진입'));
+  assert.ok(labels.some(e => e.label.text === '진입\n1,000 ft (305 m) AGL'));
+  assert.ok(labels.some(e => e.label.text === 'F 진입 → 순항점'));
+  assert.ok(labels.some(e => e.label.text === 'C 여의도 F1 → 진입'));
   assert.ok(labels.some(e => /F1 이륙 B/.test(e.label.text)));
   assert.deepEqual(layer.position('rn-a'), {node: nodes[0], longitude: 126.93, latitude: 37.53, height: 354.8, ground: 50, base: 50});
 });
@@ -158,7 +306,7 @@ test('nothing of a route is drawn from far away: every part carries the same nea
   // Labels go before the geometry does, and a link's name before a waypoint's.
   const labels = entities.values.filter(e => e.label);
   const waypoint = labels.find(e => e.label.text.startsWith('진입'));
-  const link = labels.find(e => e.label.text.startsWith('F · '));
+  const link = labels.find(e => e.label.text.startsWith('F '));
   assert.equal(waypoint.label.distanceDisplayCondition.far, LABEL_FAR_METRES);
   assert.equal(link.label.distanceDisplayCondition.far, LINK_LABEL_FAR_METRES);
   assert.ok(LINK_LABEL_FAR_METRES < LABEL_FAR_METRES && LABEL_FAR_METRES < VISIBLE_METRES);
@@ -214,11 +362,11 @@ test('the names are drawn at the size the display setting asks for, over the lab
   await layer.show({nodes, fatos, links});
   const named = text => entities.values.find(e => e.label?.text?.startsWith(text));
   assert.equal(named('진입').label.font, '600 12px sans-serif', 'the size the layer was designed at');
-  assert.equal(named('F · ').label.font, '600 11px sans-serif');
+  assert.equal(named('F ').label.font, '600 11px sans-serif');
   const count = entities.values.length;
   assert.equal(layer.setLabelScale(1.4), true);
   assert.equal(named('진입').label.font, '600 16.8px sans-serif', 'written over the label, not redrawn');
-  assert.equal(named('F · ').label.font, '600 15.4px sans-serif');
+  assert.equal(named('F ').label.font, '600 15.4px sans-serif');
   assert.equal(entities.values.length, count, 'nothing was rebuilt');
   assert.equal(layer.setLabelScale(1.4), false, 'the same size again changes nothing');
   assert.equal(layer.setLabelScale('크게'), false, 'and an unusable one is ignored');
@@ -226,6 +374,15 @@ test('the names are drawn at the size the display setting asks for, over the lab
   // A network shown afterwards is drawn at the size that is set.
   await layer.show({nodes, fatos, links: []});
   assert.equal(named('진입').label.font, '600 16.8px sans-serif');
+});
+
+test('hidden route restyling invalidates the last corridor colour pass',async()=>{
+  const {layer}=setup();
+  await layer.show({nodes,fatos,links});
+  layer.setVisible(false);
+  const old=layer.fillRevision;
+  layer.restyle({refreshHelpers:false});
+  assert.ok(Number.isFinite(old)&&layer.fillRevision>old);
 });
 
 test('hover and selection restyle in place: nothing is rebuilt, the selected waypoint gets its drop line', async () => {
@@ -260,20 +417,55 @@ test('hover and selection restyle in place: nothing is rebuilt, the selected way
   // a click that would only be refused is not made.
   layer.select('rn-a', ['rn-b']);
   const other = entities.values.find(e => e.point && e.aerodtRoute.id === 'rn-b');
-  assert.equal(other.point.color.alpha, 0.28);
+  // A waypoint is a ring: the ring carries what it is being asked to show,
+  // and the middle is the map seen through dark glass.
+  assert.equal(other.point.outlineColor.alpha, 0.28);
+  assert.equal(other.point.color.alpha, 0.5 * 0.28);
   assert.equal(other.point.pixelSize, NODE_PIXELS - 2);
   assert.equal(point().point.outlineWidth, 4, 'the selection itself is unaffected');
   layer.select('rn-a');
-  assert.equal(other.point.color.alpha, 1, 'the same selection with nothing blocked puts it back');
+  assert.equal(other.point.outlineColor.alpha, 1, 'the same selection with nothing blocked puts it back');
+  assert.equal(other.point.color.alpha, 0.5);
   layer.select(null);
   layer.setVisible(false);
   assert.ok(entities.values.every(e => e.show === false));
   assert.equal(scene.primitives.values[0].show, false);
+  const hiddenEntities=[...entities.values],hiddenPrimitive=layer.primitive,hiddenRevision=layer.revision;
   await layer.refresh();
   assert.equal(scene.primitives.values[0].show, false, 'hidden stays hidden through a refresh');
+  assert.ok(entities.values.every((entity,index)=>entity===hiddenEntities[index]),'hidden unchanged routes avoid entity recreation');
+  assert.equal(layer.primitive,hiddenPrimitive,'hidden unchanged corridor stays resident');
+  assert.equal(layer.revision,hiddenRevision);
   layer.destroy();
   assert.equal(entities.values.length, 0);
   assert.equal(scene.primitives.values.length, 0);
+});
+
+test('hovering route links does not rebuild stable conflict, selection and preview helpers',async()=>{
+  const {layer,entities}=setup();
+  await layer.show({nodes,links});
+  layer.setConflicts({'rl-2':{collisions:1,buildings:[{position:{longitude:126.94,latitude:37.53},
+    top_m:70,height_m:60,path_m:90,clearance_m:-10,name:'검사 건물',collision:true}]}});
+  layer.select('rn-a');
+  layer.previewLink('rn-a','rn-b');
+  const conflicts=[...layer.conflictEntities],preview=[...layer.previewEntities],drop=layer.drop;
+  assert.equal(conflicts.length,2);
+  assert.equal(preview.length,2);
+  assert.ok(drop);
+  let adds=0,removes=0;
+  const add=entities.add.bind(entities),remove=entities.remove.bind(entities);
+  entities.add=value=>{adds++;return add(value);};
+  entities.remove=value=>{removes++;return remove(value);};
+  layer.hover({kind:'link',id:'rl-2'});
+  layer.hover({kind:'node',id:'rn-a'});
+  layer.hover(null);
+  layer.fillsPending=true;
+  layer.onRendered();
+  assert.equal(adds,0,'hover colour changes should not create any Cesium entities');
+  assert.equal(removes,0,'the stable annotation entities should remain in the scene');
+  assert.deepEqual(layer.conflictEntities,conflicts);
+  assert.deepEqual(layer.previewEntities,preview);
+  assert.equal(layer.drop,drop);
 });
 
 // A waypoint is a place in the air, not a dot on a screen. Drawn at a size on
@@ -396,4 +588,72 @@ test('terrain-only preview conflict is red and a failed terrain sample is marked
   assert.equal(layer.heightPreviewEntities[0].polyline.material.color.css,'#ff4d4d');
   const request=await LiveGlobe.prototype.routeConflictRequest.call({routeLayer:layer,groundHeights:async()=>{throw Error('missing terrain');}},null,{vertiportId:'vp-1'});
   assert.equal(request.links[0].terrain_available,false);
+});
+
+test('an early AGL sample keeps network order and the current deck still determines the final FATO',async()=>{
+ const {layer}=setup();let reads=0,deck=0;
+ layer.groundHeights=async pts=>{reads++;return pts.map((_,i)=>37+i);};
+ layer.deckTop=()=>deck;
+ const field={...nodes[0],id:'ramp',kind:'fato',vertiport:'VP',platform_height_m:9};
+ const network={nodes,fatos:[field],links:[]};
+ const heights=layer.measureHeights(network);
+ assert.equal(reads,1);assert.equal(layer.placed.size,0);
+ deck=88;
+ await layer.show(network,null,{heights:await heights});
+ assert.equal(reads,1);assert.equal(layer.placed.get('rn-a').ground,37);
+ assert.equal(layer.placed.get('ramp').ground,40);assert.equal(layer.placed.get('ramp').base,88);
+ await layer.refresh();assert.equal(reads,2,'explicit changes request fresh terrain');
+});
+
+test('overview delays glyph layout only, honors quiet mode and prepares unchanged names before their distance gate',()=>{
+ const {layer,scene}=setup();
+ const eye={x:0,y:0,z:125000};scene.camera={positionWC:eye};
+ const entry=layer.add({...layer.label({x:0,y:0,z:0},'airport',{far:18000}),point:{pixelSize:5}});
+ const remote=layer.add(layer.label({x:0,y:60000,z:0},'future',{far:18000}));
+ assert.equal(entry.show,true);assert.equal(entry.point.pixelSize,5);
+ assert.equal(entry.label.show,false);
+ layer.setLabelsVisible(false);layer.setLabelsVisible(true);
+ assert.equal(entry.label.show,false);
+ layer.setQuiet(true);eye.z=18250;
+ layer.prepareLabels();
+ assert.equal(entry.label.show,false);
+ layer.setLabelScale(1.5);layer.setQuiet(false);
+ layer.prepareLabels();
+ assert.equal(entry.label.show,true);
+ assert.equal(entry.label.font,'600 18px sans-serif');
+ assert.equal(entry.label.distanceDisplayCondition.far,18000);
+ assert.equal(remote.label.show,false);
+ layer.clear();eye.y=60000;layer.prepareLabels();
+ assert.equal(remote.label.show,false);
+});
+test('large route label arrivals spread glyph work across frames and start at the camera',()=>{
+ const {layer,scene}=setup(),eye={x:0,y:0,z:120000};scene.camera={positionWC:eye};
+ const names=Array.from({length:96},(_,i)=>layer.add(layer.label({x:95-i,y:0,z:0},'A'+i,{far:18000})));
+ eye.z=100;layer.prepareLabels();
+ assert.ok(names.at(-1).label.show);assert.ok(!names[0].label.show);
+ const remaining=layer.waitingLabels.size;assert.ok(remaining>64);
+ layer.prepareLabels();assert.ok(layer.waitingLabels.size<remaining,'stationary camera continues work');
+ for(let i=0;i<20;i++)layer.prepareLabels();
+ assert.equal(layer.waitingLabels.size,0);
+});
+test('an operations cover can stage a bounded set of glyphs, with original distances and quiet mode intact',()=>{
+ const {layer,scene}=setup();scene.camera={positionWC:{x:0,y:0,z:125000}};
+ const labels=Array.from({length:700},(_,i)=>layer.add(layer.label({x:i,y:0,z:0},'B'+i,{far:18000})));
+ layer.prepareLabels();assert.equal(layer.waitingLabels.size,700);
+ layer.prepareOpeningLabels();layer.prepareLabels();
+ assert.ok(layer.waitingLabels.size<700&&layer.waitingLabels.size>660);
+ for(let i=0;i<70;i++)layer.prepareLabels();
+ assert.ok(layer.waitingLabels.size>=188);
+ assert.equal(labels[0].label.distanceDisplayCondition.far,18000);
+ layer.setQuiet(true);const before=layer.waitingLabels.size;layer.prepareOpeningLabels();layer.prepareLabels();
+ assert.equal(layer.waitingLabels.size,before);assert.equal(layer.openingLabels,0);
+ layer.clear();assert.equal(layer.waitingLabels.size,0);
+});
+test('switching from an overview to flat view hands label distances back to the renderer',()=>{
+ const {layer,scene}=setup();layer.C={...C,SceneMode:{SCENE3D:3,SCENE2D:2}};
+ scene.mode=3;scene.camera={positionWC:{x:0,y:0,z:96000}};
+ const label=layer.add(layer.label({x:0,y:0,z:0},'area',{far:26000})).label;
+ assert.equal(label.show,false);
+ scene.mode=2;layer.prepareLabels();
+ assert.equal(label.show,true);
 });

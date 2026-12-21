@@ -1,0 +1,4 @@
+﻿element,x,y,z,description
+nose,0.0,0.0,0.0,Nose location
+cg,0.6136,0.0,0.0871,CG location
+aerorp,0.5621,0.0,0.1883,Aerodynamic reference point

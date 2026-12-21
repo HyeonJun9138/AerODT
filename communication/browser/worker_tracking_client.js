@@ -91,6 +91,13 @@ export class WorkerTrackingClient {
     client.epoch=this.epoch;client.sequence=this.sequence;client.stateTime=this.stateTime;client.start();
   }
   resetFloor() {this.epoch=0;this.sequence=-1;this.stateTime=-Infinity;this.pendingSnapshot=null;}
+  // Another stream to read, such as the scope of the domain now shown (/ws/live?scope=):
+  // a running client reconnects to it and keeps its floor, so nothing older is accepted.
+  setUrl(url) {
+    if(url===this.url)return;
+    this.url=url;this.options={...this.options,url};
+    if(this.running){this.stop();this.start();}
+  }
   stop() {
     this.running=false;
     if(this.worker){this.worker.postMessage({type:'stop'});this.worker.terminate();this.worker=null;}

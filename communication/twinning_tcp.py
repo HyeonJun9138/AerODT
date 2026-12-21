@@ -131,8 +131,9 @@ class TcpAttitudeReceiver:
         self.last_wire = None
         if self.server:
             self.server.close()
-            await self.server.wait_closed()
-            self.server = None
+        # The senders are let go before the server is waited for: since Python
+        # 3.12 wait_closed() returns only once every connection has ended, and a
+        # device that keeps streaming would hold the operator's stop for as long.
         for link in tuple(self.links.values()):
             link['writer'].close()
         tasks = tuple(self.tasks)
@@ -140,6 +141,9 @@ class TcpAttitudeReceiver:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        if self.server:
+            await self.server.wait_closed()
+            self.server = None
         self.links.clear()
         self.writer = None
         self.peer = None
@@ -220,5 +224,5 @@ class TcpAttitudeReceiver:
                     first = next(iter(self.links.values()), None)
                     self.writer = first['writer'] if first else None
                     self.peer = first['peer'] if first else None
-                self.event(f"중계 컴퓨터 연결 종료{' · ' + link['device'] if link['device'] else ''}")
+                self.event(f"중계 컴퓨터 연결 종료{', ' + link['device'] if link['device'] else ''}")
             self.tasks.discard(task)

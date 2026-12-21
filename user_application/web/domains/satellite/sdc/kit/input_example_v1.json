@@ -1,0 +1,164 @@
+{
+ "type": "input",
+ "seq": 41,
+ "injected": false,
+ "step": 25,
+ "run_id": "SDC-EXAMPLE",
+ "sim_time_s": 125.0,
+ "utc": "2026-11-20T00:02:05Z",
+ "satellite": {
+  "id": "SAT-02",
+  "latitude_deg": 33.5857,
+  "longitude_deg": 130.472,
+  "altitude_km": 550.0,
+  "position_ecef_m": [
+   -3746179.8,
+   4390549.9,
+   3832530.6
+  ],
+  "velocity_ecef_mps": [
+   -1965.098,
+   -5490.601,
+   4369.214
+  ],
+  "sunlit": true,
+  "battery_soc": 0.8184
+ },
+ "resources": {
+  "compute_busy": false,
+  "storage_used_mb": 300.0,
+  "storage_capacity_mb": 4000.0
+ },
+ "links": [
+  {
+   "to": "SAT-01",
+   "kind": "isl",
+   "available": true,
+   "delay_ms": 14.28,
+   "loss": 0.002,
+   "capacity_mbps": 200.0,
+   "range_km": 4281.8
+  },
+  {
+   "to": "SAT-03",
+   "kind": "isl",
+   "available": true,
+   "delay_ms": 14.28,
+   "loss": 0.002,
+   "capacity_mbps": 200.0,
+   "range_km": 4281.8
+  },
+  {
+   "to": "SAT-12",
+   "kind": "isl",
+   "available": false,
+   "delay_ms": 33.47,
+   "loss": 1.0,
+   "capacity_mbps": 0.0,
+   "range_km": 10035.4
+  },
+  {
+   "to": "SAT-22",
+   "kind": "isl",
+   "available": false,
+   "delay_ms": 25.96,
+   "loss": 1.0,
+   "capacity_mbps": 0.0,
+   "range_km": 7783.3
+  },
+  {
+   "to": "GS-DAEJEON",
+   "kind": "ground",
+   "available": true,
+   "delay_ms": 2.35,
+   "loss": 0.0044,
+   "capacity_mbps": 120.0,
+   "range_km": 703.0
+  },
+  {
+   "to": "GS-JEJU",
+   "kind": "ground",
+   "available": true,
+   "delay_ms": 2.24,
+   "loss": 0.0032,
+   "capacity_mbps": 120.0,
+   "range_km": 671.3
+  }
+ ],
+ "neighbours": [
+  {
+   "id": "SAT-01",
+   "alive": true,
+   "compute_busy": false,
+   "backlog": 0,
+   "storage_free_mb": 4000.0,
+   "ground_in_view": false,
+   "next_ground_contact_s": 445.0
+  },
+  {
+   "id": "SAT-03",
+   "alive": true,
+   "compute_busy": false,
+   "backlog": 0,
+   "storage_free_mb": 4000.0,
+   "ground_in_view": false,
+   "next_ground_contact_s": 5305.0
+  },
+  {
+   "id": "SAT-12",
+   "alive": true,
+   "compute_busy": false,
+   "backlog": 0,
+   "storage_free_mb": 4000.0,
+   "ground_in_view": false,
+   "next_ground_contact_s": null
+  },
+  {
+   "id": "SAT-22",
+   "alive": true,
+   "compute_busy": false,
+   "backlog": 0,
+   "storage_free_mb": 4000.0,
+   "ground_in_view": false,
+   "next_ground_contact_s": 965.0
+  }
+ ],
+ "next_ground_contact_s": 125.0,
+ "data": [
+  {
+   "id": "D-00005",
+   "size_mb": 150.0,
+   "created_s": 105.0,
+   "target_id": "TG-KOREA",
+   "state": "raw",
+   "priority": "normal",
+   "replicas": [],
+   "moving": false,
+   "copying": false,
+   "delivered": false,
+   "scene": {
+    "content": "standin_descriptor",
+    "cloud_fraction": 0.722,
+    "objects": 5
+   }
+  },
+  {
+   "id": "D-00006",
+   "size_mb": 150.0,
+   "created_s": 125.0,
+   "target_id": "TG-KOREA",
+   "state": "raw",
+   "priority": "normal",
+   "replicas": [],
+   "moving": false,
+   "copying": false,
+   "delivered": false,
+   "scene": {
+    "content": "standin_descriptor",
+    "cloud_fraction": 0.004,
+    "objects": 6
+   }
+  }
+ ],
+ "events": []
+}

@@ -1,0 +1,1046 @@
+{
+  "schema_version": 1,
+  "id_sequence": 36,
+  "vertiports": [
+    {
+      "name": "여의도",
+      "group": "수도권",
+      "latitude": 37.52479,
+      "longitude": 126.920426,
+      "heading_deg": 53.0,
+      "pattern": "split",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 30.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP001",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "잠실",
+      "group": "수도권",
+      "latitude": 37.512246,
+      "longitude": 127.07181,
+      "heading_deg": 293.0,
+      "pattern": "radial",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 35.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP002",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "상암",
+      "group": "수도권",
+      "latitude": 37.561906,
+      "longitude": 126.890764,
+      "heading_deg": 125.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 4,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 70.0,
+      "landing_height_m": 70.0,
+      "id": "VP003",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "용산",
+      "group": "수도권",
+      "latitude": 37.529999,
+      "longitude": 126.959954,
+      "heading_deg": 220.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 6.0,
+      "ground_reference": "highest",
+      "gates": 4,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP004",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "목동",
+      "group": "수도권",
+      "latitude": 37.519372,
+      "longitude": 126.880798,
+      "heading_deg": 0.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 10.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "back"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "back"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP005",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "미아",
+      "group": "수도권",
+      "latitude": 37.628118,
+      "longitude": 127.026852,
+      "heading_deg": 343.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 30.0,
+      "ground_reference": "highest",
+      "gates": 4,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP006",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "봉천",
+      "group": "수도권",
+      "latitude": 37.483626,
+      "longitude": 126.940025,
+      "heading_deg": 297.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 4,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP007",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "사당",
+      "group": "수도권",
+      "latitude": 37.475337,
+      "longitude": 126.983381,
+      "heading_deg": 8.0,
+      "pattern": "split",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP008",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "성수",
+      "group": "수도권",
+      "latitude": 37.539621,
+      "longitude": 127.042222,
+      "heading_deg": 205.0,
+      "pattern": "split",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 10.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP009",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "연신내",
+      "group": "수도권",
+      "latitude": 37.619197,
+      "longitude": 126.903715,
+      "heading_deg": 201.0,
+      "pattern": "split",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 15.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP010",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "천호",
+      "group": "수도권",
+      "latitude": 37.547429,
+      "longitude": 127.119295,
+      "heading_deg": 197.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 10.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "both",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "both",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP011",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "광화문",
+      "group": "수도권",
+      "latitude": 37.55833,
+      "longitude": 126.970144,
+      "heading_deg": 176.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 35.0,
+      "ground_reference": "highest",
+      "gates": 10,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 50.0,
+      "landing_height_m": 50.0,
+      "id": "VP012",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "강남",
+      "group": "수도권",
+      "latitude": 37.489791,
+      "longitude": 127.022469,
+      "heading_deg": 341.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 30.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "back"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "back"
+        }
+      ],
+      "takeoff_height_m": 70.0,
+      "landing_height_m": 70.0,
+      "id": "VP013",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "가산",
+      "group": "수도권",
+      "latitude": 37.490126,
+      "longitude": 126.8735,
+      "heading_deg": 353.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 12.0,
+      "ground_reference": "highest",
+      "gates": 6,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP014",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "마곡",
+      "group": "수도권",
+      "latitude": 37.564262,
+      "longitude": 126.790939,
+      "heading_deg": 314.0,
+      "pattern": "radial",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 12.0,
+      "ground_reference": "highest",
+      "gates": 12,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "both",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "both",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "both",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "both",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP015",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "망우",
+      "group": "수도권",
+      "latitude": 37.600617,
+      "longitude": 127.080699,
+      "heading_deg": 263.0,
+      "pattern": "split",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP016",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "수서",
+      "group": "수도권",
+      "latitude": 37.496853,
+      "longitude": 127.099741,
+      "heading_deg": 206.0,
+      "pattern": "split",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 12.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP017",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "인천",
+      "group": "수도권",
+      "latitude": 37.47895,
+      "longitude": 126.465438,
+      "heading_deg": 53.0,
+      "pattern": "double",
+      "vehicle_class": "large",
+      "vehicle_d_m": 16.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP018",
+      "created_at": "2026-09-09T09:43:27+00:00",
+      "updated_at": "2026-09-18T07:49:12+00:00"
+    },
+    {
+      "name": "태화강역",
+      "group": "울산 실증",
+      "latitude": 35.538984,
+      "longitude": 129.35643,
+      "heading_deg": 24.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 80.0,
+      "landing_height_m": 80.0,
+      "id": "VP021",
+      "created_at": "2026-09-28T09:23:44+00:00",
+      "updated_at": "2026-10-01T06:25:16+00:00"
+    },
+    {
+      "name": "울산역",
+      "group": "울산 실증",
+      "latitude": 35.555614,
+      "longitude": 129.13158,
+      "heading_deg": 30.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 14.4,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 80.0,
+      "landing_height_m": 80.0,
+      "id": "VP022",
+      "created_at": "2026-09-28T09:28:24+00:00",
+      "updated_at": "2026-10-01T07:31:38+00:00"
+    },
+    {
+      "name": "울산 UAM 클러스터",
+      "group": "울산 실증",
+      "latitude": 35.606612,
+      "longitude": 129.079274,
+      "heading_deg": 242.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 80.0,
+      "landing_height_m": 80.0,
+      "id": "VP023",
+      "created_at": "2026-09-28T09:46:36+00:00",
+      "updated_at": "2026-10-01T07:59:58+00:00"
+    },
+    {
+      "name": "중구 우정혁신도시",
+      "group": "울산",
+      "latitude": 35.563006,
+      "longitude": 129.30946,
+      "heading_deg": 0.0,
+      "pattern": "radial",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 30.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 50.0,
+      "landing_height_m": 50.0,
+      "id": "VP024",
+      "created_at": "2026-09-30T06:12:09+00:00",
+      "updated_at": "2026-10-06T05:34:22+00:00"
+    },
+    {
+      "name": "효문역, 울산공항",
+      "group": "울산",
+      "latitude": 35.57084,
+      "longitude": 129.362591,
+      "heading_deg": 270.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 80.0,
+      "landing_height_m": 80.0,
+      "id": "VP025",
+      "created_at": "2026-09-30T09:10:27+00:00",
+      "updated_at": "2026-10-06T05:40:32+00:00"
+    },
+    {
+      "name": "일산 선착장",
+      "group": "울산",
+      "latitude": 35.503404,
+      "longitude": 129.43052,
+      "heading_deg": 279.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 20.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 100.0,
+      "landing_height_m": 100.0,
+      "id": "VP026",
+      "created_at": "2026-09-30T09:21:56+00:00",
+      "updated_at": "2026-10-06T09:17:21+00:00"
+    },
+    {
+      "name": "덕하역",
+      "group": "울산",
+      "latitude": 35.494468,
+      "longitude": 129.301952,
+      "heading_deg": 113.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 10.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP031",
+      "created_at": "2026-09-30T11:01:51+00:00",
+      "updated_at": "2026-10-06T05:10:16+00:00"
+    },
+    {
+      "name": "여천, 신정2동",
+      "group": "울산",
+      "latitude": 35.529858,
+      "longitude": 129.307566,
+      "heading_deg": 0.0,
+      "pattern": "radial",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 50.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 80.0,
+      "landing_height_m": 80.0,
+      "id": "VP032",
+      "created_at": "2026-10-01T10:29:42+00:00",
+      "updated_at": "2026-10-06T08:15:00+00:00"
+    },
+    {
+      "name": "신명로",
+      "group": "울산",
+      "latitude": 35.636549,
+      "longitude": 129.432331,
+      "heading_deg": 180.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 10.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "takeoff",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP034",
+      "created_at": "2026-10-02T06:45:38+00:00",
+      "updated_at": "2026-10-06T08:32:07+00:00"
+    },
+    {
+      "name": "남창역",
+      "group": "울산",
+      "latitude": 35.418345,
+      "longitude": 129.284194,
+      "heading_deg": 244.0,
+      "pattern": "split",
+      "vehicle_class": "medium",
+      "vehicle_d_m": 12.0,
+      "platform_height_m": 10.0,
+      "ground_reference": "highest",
+      "gates": 8,
+      "fatos": [
+        {
+          "id": "F1",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F2",
+          "role": "landing",
+          "side": "front"
+        },
+        {
+          "id": "F3",
+          "role": "takeoff",
+          "side": "front"
+        },
+        {
+          "id": "F4",
+          "role": "landing",
+          "side": "front"
+        }
+      ],
+      "takeoff_height_m": 30.0,
+      "landing_height_m": 30.0,
+      "id": "VP035",
+      "created_at": "2026-10-02T06:48:32+00:00",
+      "updated_at": "2026-10-06T05:05:21+00:00"
+    }
+  ]
+}

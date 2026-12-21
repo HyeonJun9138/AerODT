@@ -1,13 +1,18 @@
 // Presentation capabilities only. Runtime remains the owner of all entities.
 export const DOMAINS = Object.freeze({
-  uam: Object.freeze({id:'uam',label:'UAM',kinds:['uam','aircraft','bird','drone'],sound:true}),
+  uam: Object.freeze({id:'uam',label:'AAM',kinds:['uam','aircraft','bird','drone'],sound:true}),
   satellite: Object.freeze({id:'satellite',label:'Satellite',kinds:['satellite'],sound:false}),
+  // LAH with UAVs (ADR 20261119_mumt_domain). Its pages are studios with their own map; nothing
+  // of it is on the shared map yet, so it shows no entity kind there.
+  mumt: Object.freeze({id:'mumt',label:'MUMT',kinds:[],sound:false}),
+  drone: Object.freeze({id:'drone',label:'Drone',kinds:[],sound:false}),
 });
-const SHARED_SOURCES = new Set(['terrain','imagery','clouds','weather']);
+const SHARED_SOURCES = new Set(['terrain','imagery','weather']);
 export function sourceAllowed(domain,id){
   if(!DOMAINS[domain])return false;
   if(domain==='uam')return !['satellite','celestrak'].includes(id);
-  return SHARED_SOURCES.has(id)||['satellite','celestrak'].includes(id);
+  if(domain==='satellite')return SHARED_SOURCES.has(id)||['satellite','celestrak'].includes(id);
+  return SHARED_SOURCES.has(id);
 }
 export function scopeSnapshot(snapshot,domain){
   const kinds=DOMAINS[domain]?.kinds??[];
@@ -31,6 +36,6 @@ export function scopedLibraryApi(api,domain){
       for(const id of Object.keys(patch.sources??{}))if(!sourceAllowed(domain(),id))throw new Error(`현재 도메인에서 사용할 수 없는 설정: ${id}`);
       return scopeDescription(await api.apply(patch),domain());
     },
-    exports:()=>{if(domain()!=='uam')throw new Error('UAM 자료 내보내기는 UAM에서만 가능합니다.');return api.exports();},
+    exports:()=>{if(domain()!=='uam')throw new Error('UAM 자료 내보내기는 UAM에서만 가능');return api.exports();},
   };
 }

@@ -47,7 +47,7 @@ export class TrackingClient {
     socket.onerror = () => {if(this.socket===socket && this.running)this.onStatus('error', '연결 오류');};
     socket.onclose = () => {
       if (this.socket!==socket || !this.running || this.timer !== null) return;
-      this.onStatus('stale', '연결 끊김 · 재연결 중');
+      this.onStatus('stale', '연결 끊김, 재연결 중');
       this.timer = this.setTimer(() => this.connect(), Math.min(30000, 1000 * 2 ** this.attempt++));
     };
   }

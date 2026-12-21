@@ -46,10 +46,19 @@ test('bottom chrome shares one opaque colour and all provider credits live in th
  const html=readFileSync(new URL('index.html',web),'utf8');
  const css=readFileSync(new URL('styles.css',web),'utf8');
  const dock=readFileSync(new URL('aircraft_dashboard.css',web),'utf8');
- assert.match(html,/<details class="attribution-details"><summary>Data attribution<\/summary><div class="attribution-popover"><div id="map-credits"/);
- // One opaque colour, and the grey the glass panels along the top render at
- // over the map (measured mean #556067) rather than a navy of its own.
- assert.match(css,/--chrome-surface:#556067/);
+ // One Korean word beside Cesium ion's logo, which its terms keep in sight (DESIGN.md 출처); the list opens from it.
+ assert.match(html,/<details class="attribution-details"><summary><img class="attribution-ion" src="[^"]+\/Assets\/Images\/ion-credit\.png" alt="Cesium ion"[^>]*><span>출처<\/span><\/summary><div class="attribution-popover"><div id="map-credits"/);
+ assert.doesNotMatch(html,/Data attribution/,'no English word for it');
+ // The logo is the one the engine the page loads ships, so a newer engine asks for this line too.
+ const engine=readFileSync(new URL('startup_resources.js',web),'utf8').match(/baseUrl='([^']+)'/)?.[1];
+ assert.ok(engine&&html.includes(`<img class="attribution-ion" src="${engine}Assets/Images/ion-credit.png"`),engine);
+ // The city boundaries' sources are UAM's alone (app.js hides another domain's [data-domain-only]); the maker's mark is
+ // the list's last line, not on the scene.
+ assert.match(html,/<div id="map-credits"[^>]*><\/div><p data-domain-only="uam">시군 경계:/);
+ assert.match(html,/<span class="maker" title="Developed by KADA">(?:(?!<\/div>)[\s\S])*<\/span><\/span><\/div><\/details>/);
+ // One opaque colour, the solid counterpart of the glass the panels along the
+ // top render with, rather than a navy of its own.
+ assert.match(css,/--chrome-surface:var\(--adt-color-surface-overlay-solid\)/,'the solid counterpart of the token glass, in both themes');
  assert.doesNotMatch(css,/--chrome-surface:#344b58/);
  assert.match(css,/#attribution,#camera\{background:var\(--chrome-surface\)/);
  assert.match(css,/#attribution\{flex-wrap:nowrap/);

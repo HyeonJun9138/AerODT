@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "acceleration_mps2": 2.2,
+  "turn_acceleration_mps2": 2.0,
+  "turn_speed_mps": 16,
+  "transition_s": 13
+}

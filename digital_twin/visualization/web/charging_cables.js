@@ -29,28 +29,31 @@ const KEY_DIGITS = 8;
 // `lift` is the terrain registration the aircraft is drawn with; `cabinet`
 // (optional) is where the cabinet body stands: {longitude, latitude,
 // altitude of its cable track, side, heading_deg}.
-export function cableGeometry(entity, lift = 0, cabinet = null) {
-  const c = entity.charging_connection;
-  if (!c || entity.flight_phase !== 'parked' || entity.source !== 'scenario') return null;
+export function cableGeometry(entity, lift = 0, cabinet = null, handling = null, profile = null) {
+  if (entity.source !== 'scenario' || handling?.extension === 0) return null;
+  const row = handling?.row;
+  const connected = entity.charging_connection;
+  // Older crew recordings carry horizontal anchors only, including before the battery connects.
+  const c = row?.connection ?? connected ?? (row?.cabinet && row?.port && {
+    longitude_deg: row.cabinet[0], latitude_deg: row.cabinet[1], altitude_m: row.deck_m + 1.1,
+    port_right_m: 0, port_height_m: 1.25,
+  });
+  if (!c || (entity.flight_phase !== 'parked' && !row?.port)) return null;
   const values = [entity.longitude_deg, entity.latitude_deg, entity.altitude_m, c.longitude_deg, c.latitude_deg, c.altitude_m, c.port_right_m, c.port_height_m, lift];
   if (!values.every(Number.isFinite)) return null;
   const eastScale = METRES_PER_DEGREE * Math.cos(entity.latitude_deg * Math.PI / 180);
   if (Math.abs(eastScale) < 1) return null;
   const dx = (c.longitude_deg - entity.longitude_deg) * eastScale, dy = (c.latitude_deg - entity.latitude_deg) * METRES_PER_DEGREE;
-  if (Math.hypot(dx, dy) > 50) return null;
-  const deck = entity.altitude_m + lift;
+  if (Math.hypot(dx, dy) > 50 && !(row?.port && entity.flight_phase !== 'parked')) return null;
+  const deck = handling?.deck ?? entity.altitude_m + lift;
   // The port is on the side of the aircraft the cabinet is on.
-  const heading = (entity.heading_deg ?? 0) * Math.PI / 180;
-  const sign = (dx * Math.cos(heading) - dy * Math.sin(heading)) >= 0 ? 1 : -1;
-  const right = sign * c.port_right_m;
-  const port = [entity.longitude_deg + Math.cos(heading) * right / eastScale,
-    entity.latitude_deg - Math.sin(heading) * right / METRES_PER_DEGREE, deck + c.port_height_m];
+  const inlet = chargingInlet(entity,c,deck,profile,row);
   // The outlet: where the line from the cabinet's centre to the port leaves
   // the cabinet body, at the height of its cable track. Without the cabinet,
   // the server's socket on the footprint face.
-  let outlet = [c.longitude_deg, c.latitude_deg, c.altitude_m + lift];
+  let outlet = [c.longitude_deg, c.latitude_deg, row ? deck + (c.altitude_m-row.deck_m) : c.altitude_m + lift];
   if (cabinet && [cabinet.longitude, cabinet.latitude, cabinet.altitude, cabinet.side].every(Number.isFinite) && cabinet.side > 0) {
-    const east = (port[0] - cabinet.longitude) * eastScale, north = (port[1] - cabinet.latitude) * METRES_PER_DEGREE;
+    const east = (inlet[0] - cabinet.longitude) * eastScale, north = (inlet[1] - cabinet.latitude) * METRES_PER_DEGREE;
     // Into the cabinet's own frame (a heading turns the body clockwise from north).
     const turn = (Number(cabinet.heading_deg) || 0) * Math.PI / 180;
     const bx = east * Math.cos(turn) - north * Math.sin(turn), by = east * Math.sin(turn) + north * Math.cos(turn);
@@ -60,10 +63,29 @@ export function cableGeometry(entity, lift = 0, cabinet = null) {
     const t = Math.min(half / Math.max(Math.abs(bx), Math.abs(by), .01), Math.max(0, 1 - .3 / Math.max(reach, .01)));
     outlet = [cabinet.longitude + east * t / eastScale, cabinet.latitude + north * t / METRES_PER_DEGREE, cabinet.altitude];
   }
+  // The free end is the very same plug throughout pickup, insertion, removal and stowage.
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  let port = inlet;
+  if (handling && handling.insert < 1) {
+    if (!handling.hand) return null;
+    // A rigged hand already reaches for the port. Seat the last few centimetres as the fingers release.
+    const seat = handling.reaching ? Math.max(0,(handling.insert-.90)/.10) : handling.insert;
+    port = mix(outlet, mix(handling.hand, inlet, seat), handling.extension);
+  }
   const east = (port[0] - outlet[0]) * eastScale, north = (port[1] - outlet[1]) * METRES_PER_DEGREE;
-  const length = Math.hypot(east, north);
+  const horizontal = Math.hypot(east, north);
+  const track = [outlet], marks = [0];
+  for (const p of handling?.laid ?? []) {
+    const xy = handling.extension < 1 ? mix(outlet.slice(0,2), p, handling.extension) : p;
+    const last = track.at(-1), span = Math.hypot((xy[0]-last[0])*eastScale, (xy[1]-last[1])*METRES_PER_DEGREE);
+    if (span < .04 || Math.hypot((xy[0]-port[0])*eastScale,(xy[1]-port[1])*METRES_PER_DEGREE)<.04) continue;
+    track.push(xy);marks.push(marks.at(-1)+span);
+  }
+  const last = track.at(-1);
+  const length = marks.at(-1) + Math.hypot((port[0]-last[0])*eastScale,(port[1]-last[1])*METRES_PER_DEGREE);
   if (!(length > .05)) return null;
-  const along = [east / length, north / length];
+  track.push(port);marks.push(length);
+  const along = horizontal > 0 ? [east / horizontal, north / horizontal] : [1,0];
   const radius = CABLE_RADIUS_M, low = deck + radius, high = outlet[2];
   // The route in two dimensions: distance along the cable's line, height.
   const route = [[0, high]];
@@ -90,8 +112,35 @@ export function cableGeometry(entity, lift = 0, cabinet = null) {
     curve([end - run, low], [end - run * .55, low], [end - run * .45, port[2]], [end, port[2]], 7);
   }
   route.push([length, port[2]]);
-  const points = route.map(([d, z]) => [outlet[0] + along[0] * d / eastScale, outlet[1] + along[1] * d / METRES_PER_DEGREE, z]);
-  return {points, port, along, outlet, deck, radius};
+  // Sample both the vertical sag and every corner of the worker's path.
+  for (const d of marks.slice(1,-1)) {
+    const i=route.findIndex(([at])=>at>=d);
+    if(i<1 || Math.min(d-route[i-1][0],route[i][0]-d)<.001)continue;
+    const [a,h]=route[i-1],[b,k]=route[i];
+    route.splice(i,0,[d,h+(k-h)*(d-a)/(b-a)]);
+  }
+  let leg=1;
+  const points=route.map(([d,z])=>{
+    while(leg<marks.length-1 && d>marks[leg])leg++;
+    const f=(d-marks[leg-1])/(marks[leg]-marks[leg-1]),a=track[leg-1],b=track[leg];
+    return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,z];
+  });
+  return {points, port, inlet, along, outlet, deck, radius};
+}
+
+export function chargingInlet(entity,c,deck,profile,row) {
+  const eastScale=METRES_PER_DEGREE*Math.cos(entity.latitude_deg*Math.PI/180);
+  const h=(entity.heading_deg??0)*Math.PI/180;
+  const east=(c.longitude_deg-entity.longitude_deg)*eastScale,north=(c.latitude_deg-entity.latitude_deg)*METRES_PER_DEGREE;
+  const side=east*Math.cos(h)-north*Math.sin(h)>=0?1:-1;
+  const right=side*(profile?.right_m??c.port_right_m),forward=profile?.forward_m??c.port_forward_m??0;
+  const current=[entity.longitude_deg+(Math.cos(h)*right+Math.sin(h)*forward)/eastScale,
+    entity.latitude_deg+(Math.cos(h)*forward-Math.sin(h)*right)/METRES_PER_DEGREE,deck+(profile?.height_m??c.port_height_m)];
+  if(!row?.port)return current;
+  if(entity.flight_phase==='parked')return row.connection || (!entity.charging_connection && !profile)?[...row.port,current[2]]:current;
+  // A departing aircraft can start taxiing before its worker has finished. Its loose plug stays on the stand.
+  const moved=Math.hypot((current[0]-row.port[0])*eastScale,(current[1]-row.port[1])*METRES_PER_DEGREE);
+  return [...row.port,current[2]+(deck+CABLE_RADIUS_M-current[2])*Math.min(1,moved)];
 }
 
 // Vector helpers on plain {x, y, z} objects, so the mesh is built without
@@ -212,7 +261,8 @@ export class ChargingCables {
   // stands (see VertiportLayer.chargerCabinet), or null.
   constructor(C, viewer, {cabinet = null} = {}) {this.C = C; this.viewer = viewer; this.items = new Map(); this.cabinet = cabinet;}
   retain(entities) {
-    const active = new Set([...entities].filter(e => e.charging_connection && e.flight_phase === 'parked').map(e => e.entity_id));
+    const active = new Set([...entities].filter(e => e.source === 'scenario' &&
+      (this.items.get(e.entity_id)?.handled || (e.flight_phase === 'parked' && e.charging_connection))).map(e => e.entity_id));
     for (const id of this.items.keys()) if (!active.has(id)) this.remove(id);
   }
   remove(id) {
@@ -221,22 +271,27 @@ export class ChargingCables {
     this.viewer.scene.primitives.remove(item.primitive);
     this.items.delete(id);
   }
-  update(items, visible, liftOf) {
+  update(items, visible, liftOf, crew, profileOf) {
     const C = this.C;
     if (!C.Primitive || !C.Geometry || !C.GeometryInstance || !C.Cartesian3?.fromDegrees) return;
     const active = new Set();
     for (const item of items) {
-      if (!visible(item) || item.lod !== 'model' || !item.model?.show || !item.entity.charging_connection) continue;
-      const cabinet = this.cabinet ? this.cabinet(item.entity.charging_connection) : null;
-      const geometry = cableGeometry(item.entity, liftOf(item), cabinet);
+      if (!visible(item)) continue;
+      const e = item.entity, id = e.entity_id, connection = e.charging_connection;
+      let pose = crew?.get(item.passengerKey ?? id.replace(/^scenario:/, ''));
+      if (pose && connection && (connection.charger_id !== pose.row.charger_id || connection.vertiport_id !== pose.row.vertiport)) pose = null;
+      if (pose && e.flight_phase === 'parked' && e.surface_reference?.vertiport_id && pose.row.vertiport !== e.surface_reference.vertiport_id) pose = null;
+      if ((item.lod!=='model' || !item.model?.show) && !(pose?.hand && e.flight_phase!=='parked')) continue;
+      if ((!connection && !pose) || pose?.extension === 0) continue;
+      const cabinet = this.cabinet?.(pose?.row.connection ?? connection ?? {vertiport_id:pose.row.vertiport, charger_id:pose.row.charger_id});
+      const geometry = cableGeometry(e, liftOf(item), cabinet, pose, profileOf?.(item));
       if (!geometry) continue;
-      const id = item.entity.entity_id;
       active.add(id);
       const key = keyOf(geometry);
       const entry = this.items.get(id);
-      if (entry && entry.key === key) continue;
+      if (entry && entry.key === key) {entry.handled = Boolean(pose);continue;}
       if (entry) this.viewer.scene.primitives.remove(entry.primitive);
-      this.items.set(id, {key, primitive: this.viewer.scene.primitives.add(cablePrimitive(C, geometry))});
+      this.items.set(id, {key, handled:Boolean(pose), primitive: this.viewer.scene.primitives.add(cablePrimitive(C, geometry))});
     }
     for (const id of this.items.keys()) if (!active.has(id)) this.remove(id);
   }

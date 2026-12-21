@@ -7,7 +7,7 @@ import {buildElement} from './dom_builder.js';
 import {AXIS_FUNCTIONS, BUTTON_ACTIONS, defaultProfile, loadProfile, saveProfile,
   mapPad, movedAxis, pressedButton, normaliseProfile} from './joystick_profile.js?v=20260917-hardware';
 
-const VIEW_KINDS = [['buttons', '버튼 · 4방향'], ['axes', '축 · 아날로그'], ['hat', 'POV · 단일 축'], ['none', '사용 안 함']];
+const VIEW_KINDS = [['buttons', '버튼 (4방향)'], ['axes', '축 (아날로그)'], ['hat', 'POV (단일 축)'], ['none', '사용 안 함']];
 const percent = value => `${Math.round(value * 100)}%`;
 
 export class JoystickSetupPanel {
@@ -23,7 +23,7 @@ export class JoystickSetupPanel {
 
     this.device=e('select',{class:'joy-device','aria-label':'조이스틱 장치',
       onchange:()=>this.chooseDevice(this.device.value)});
-    this.deviceNote=e('p',{class:'joy-note',text:'조이스틱을 연결하고 버튼을 한 번 누르면 목록에 나타납니다.'});
+    this.deviceNote=e('p',{class:'joy-note',text:'조이스틱 연결 후 버튼을 한 번 누르면 목록에 표시'});
 
     this.axisRows=new Map();
     const axisTable=e('div',{class:'joy-rows'});
@@ -45,11 +45,12 @@ export class JoystickSetupPanel {
     // somewhere else looked identical to one that was not reporting at all.
     this.rawAxes=e('div',{class:'joy-raw-axes'});
     this.rawButtons=e('div',{class:'joy-raw-buttons'});
-    this.rawNote=e('p',{class:'joy-note',text:'장치가 보고하는 값입니다. 여기서 아무것도 움직이지 않으면 브라우저가 장치를 읽지 못하는 것입니다.'});
+    this.rawNote=e('p',{class:'joy-note',text:'장치 보고 값, 움직임이 없으면 브라우저의 장치 미인식'});
     this.raw=e('details',{class:'joy-rawbox'},e('summary',{text:'장치 원시 값 보기'}),this.rawNote,this.rawAxes,this.rawButtons);
 
     this.buttonList=e('div',{class:'joy-buttons'});
-    this.buttonNote=e('p',{class:'joy-note',text:'버튼을 누르면 해당 줄이 켜집니다. 그 줄에서 기능을 고르세요.'});
+    // How the list is used is said on hover over its heading, not as a line under it.
+    const buttonHelp='누른 버튼의 줄 점등, 그 줄에서 기능 선택';
 
     this.hint=e('p',{class:'joy-hint',hidden:'',text:''});
     this.status=e('p',{class:'joy-status',text:''});
@@ -59,9 +60,9 @@ export class JoystickSetupPanel {
         e('div',{class:'joy-head-device'},this.device,
           button('×',()=>this.close(),{class:'joy-close','aria-label':'조이스틱 설정 닫기',title:'닫기'}))),
       this.deviceNote,this.hint,this.raw,
-      e('section',{class:'joy-section'},e('h3',{text:'축 조정'}),
-        e('p',{class:'joy-note',text:'감도를 올리면 중앙 부근이 부드러워집니다. 전체 범위는 그대로입니다. 축이 떨리면 안정화를 올리세요 — 잡고 있는 위치의 흔들림까지 잡습니다.'}),axisTable),
-      e('section',{class:'joy-section'},e('h3',{text:'시야 조작 · 스틱 머리 스위치'}),
+      e('section',{class:'joy-section'},e('h3',{text:'축 조정',
+        title:'감도는 올릴수록 중앙 부근이 부드럽고 전체 범위 유지, 안정화는 축 떨림과 잡고 있는 위치의 흔들림 억제'}),axisTable),
+      e('section',{class:'joy-section'},e('h3',{text:'시야 조작 (스틱 머리 스위치)'}),
         e('div',{class:'joy-view'},
           e('label',{class:'joy-field'},e('span',{text:'방식'}),this.viewKind),
           e('label',{class:'joy-field'},e('span',{text:'입력'}),this.viewSource),
@@ -69,7 +70,7 @@ export class JoystickSetupPanel {
           e('label',{class:'joy-field'},e('span',{text:'속도'}),this.viewSpeed,this.viewSpeedOut),
           e('label',{class:'joy-field joy-check'},this.viewInvert,e('span',{text:'상하 반전'})),
           e('label',{class:'joy-field'},e('span',{text:'현재'}),this.viewLive))),
-      e('section',{class:'joy-section'},e('h3',{text:'버튼 기능'}),this.buttonNote,this.buttonList),
+      e('section',{class:'joy-section'},e('h3',{text:'버튼 기능',title:buttonHelp}),this.buttonList),
       e('footer',{class:'joy-foot'},this.status,
         button('기본값',()=>this.reset(),{class:'joy-reset'}),
         e('button',{type:'submit',class:'joy-save',text:'저장'})));
@@ -101,13 +102,13 @@ export class JoystickSetupPanel {
     // One knob for "it is shaky". Two would be more exact, and nobody would
     // know which of them to move.
     const steady=e('input',{type:'range',min:'0',max:'100',step:'1','aria-label':`${label} 안정화`,
-      title:'떨림 억제와 부드럽게 하기. 올릴수록 흔들림이 줄고 반응이 약간 느려집니다.',
+      title:'떨림 억제와 부드럽게 하기: 올릴수록 흔들림 감소, 반응은 약간 느려짐',
       oninput:()=>{this.profile.axes[name].stability=Number(steady.value)/100;steadyOut.textContent=`${steady.value}%`;}});
     const steadyOut=e('output',{text:'0%'});
     const detect=e('button',{type:'button',class:'joy-detect',text:'자동 감지',
       onclick:()=>this.startCapture({target:'axis',name})});
     const row=e('div',{class:'joy-row','data-axis':name},
-      e('div',{class:'joy-row-name'},e('strong',{text:label.split(' · ')[0]}),e('small',{text:label.split(' · ')[1]??''})),
+      e('div',{class:'joy-row-name'},e('strong',{text:label.replace(/ \(.*\)$/,'')}),e('small',{text:label.match(/ \((.*)\)$/)?.[1]??''})),
       bar,out,index,detect,
       e('label',{class:'joy-field joy-check'},invert,e('span',{text:'반전'})),
       e('label',{class:'joy-field'},e('span',{text:'데드존'}),dead,deadOut),
@@ -125,7 +126,7 @@ export class JoystickSetupPanel {
     if(this.rawCount?.[0]!==axes.length||this.rawCount?.[1]!==buttons.length){
       this.rawCount=[axes.length,buttons.length];this.rawCells=null;
       if(!axes.length&&!buttons.length){
-        this.rawAxes.replaceChildren(e('p',{class:'joy-note',text:'보고되는 축과 버튼이 없습니다.'}));
+        this.rawAxes.replaceChildren(e('p',{class:'joy-note',text:'보고되는 축과 버튼 없음'}));
         this.rawButtons.replaceChildren();
       } else {
         const cells=[];
@@ -167,12 +168,12 @@ export class JoystickSetupPanel {
   // answer is in the address bar rather than in the cable -- and opening the
   // dashboard from another PC is precisely when it applies.
   emptyReason(){
-    const view=this.window,press='조이스틱을 연결하고 버튼을 한 번 누르면 목록에 나타납니다.';
+    const view=this.window,press='조이스틱 연결 후 버튼을 한 번 누르면 목록에 표시';
     if(view&&typeof view.navigator?.getGamepads!=='function')
-      return '이 브라우저는 조이스틱(Gamepad API)을 제공하지 않습니다. 최신 Chrome · Edge · Firefox로 열어 주세요.';
+      return '이 브라우저는 조이스틱(Gamepad API) 미지원, 최신 Chrome, Edge, Firefox 필요';
     if(view?.isSecureContext===false)
-      return `${press} 그래도 비어 있으면 주소가 원인입니다 — ${view.location?.origin??'이 주소'}는 http라 보안 연결이 아니고, 브라우저가 거기서 조이스틱을 막기도 합니다. 서버와 같은 PC면 http://127.0.0.1:8766 으로, 다른 PC면 https 또는 브라우저의 예외 설정이 필요합니다.`;
-    return `${press} 브라우저는 입력이 한 번 있어야 장치를 알려줍니다.`;
+      return `${press}, 계속 비어 있으면 주소 원인 가능: ${view.location?.origin??'이 주소'}는 http(비보안 연결)라 브라우저의 조이스틱 차단 가능, 서버와 같은 PC는 http://127.0.0.1:8766, 다른 PC는 https 또는 브라우저 예외 설정`;
+    return `${press}, 브라우저는 첫 입력 뒤에 장치 공개`;
   }
   pad(){const pads=this.pads();
     if(this.padIndex!=null){const chosen=pads.find(pad=>pad.index===this.padIndex);if(chosen)return chosen;}
@@ -186,7 +187,7 @@ export class JoystickSetupPanel {
     const current=this.pad();
     if(current){this.device.value=String(current.index);this.padIndex=current.index;}
     this.deviceNote.textContent=pads.length
-      ?`${pads.length}개 연결됨 · 설정은 장치 이름별로 따로 저장됩니다.`
+      ?`${pads.length}개 연결됨, 설정은 장치 이름별 저장`
       :this.emptyReason();
     // A device that has its own saved tuning takes it; otherwise the one on
     // screen carries over, so switching sticks does not silently wipe work.
@@ -217,7 +218,7 @@ export class JoystickSetupPanel {
       const row=e('div',{class:'joy-button','data-button':String(index)},lamp,e('code',{text:`B${index}`}),select);
       this.buttonRows.set(index,{row,lamp,select});
       return row;
-    }):[e('p',{class:'joy-note',text:'장치가 연결되면 버튼 목록이 나타납니다.'})]));
+    }):[e('p',{class:'joy-note',text:'장치 연결 시 버튼 목록 표시'})]));
   }
   assignedCount(){const keys=Object.keys(this.profile.buttons??{}).map(Number).filter(Number.isInteger);
     return keys.length?Math.max(...keys)+1:0;}
@@ -227,16 +228,16 @@ export class JoystickSetupPanel {
   // being read as the answer to the next question too.
   startCapture(request){
     const pad=this.pad();
-    if(!pad){this.say('연결된 장치가 없습니다.');return;}
+    if(!pad){this.say('연결된 장치 없음');return;}
     this.capture={...request,rest:[...(pad.axes??[])],until:Date.now()+8000};
     this.showHint(request.target==='view'
-      ?'시야 스위치를 위로 밀거나 눌러 주세요. (1/4)'
-      :'해당 축을 끝까지 움직여 주세요.');
+      ?'시야 스위치를 위로 밀거나 누르기 (1/4)'
+      :'해당 축을 끝까지 움직이기');
   }
   applyCapture(pad){
     const capture=this.capture;
     if(!capture)return;
-    if(Date.now()>capture.until){this.capture=null;this.showHint('');this.say('감지 시간이 지났습니다. 다시 눌러 주세요.');return;}
+    if(Date.now()>capture.until){this.capture=null;this.showHint('');this.say('감지 시간 초과, 자동 감지 다시 누르기');return;}
     const axis=movedAxis(pad,capture.rest);
     if(capture.target==='axis'){
       if(axis==null)return;
@@ -248,24 +249,24 @@ export class JoystickSetupPanel {
     if(capture.releasing){if(pressed==null&&movedAxis(pad,capture.rest)==null)capture.releasing=false;return;}
     if(pressed!=null){
       capture.buttons??=[];
-      if(capture.buttons.includes(pressed)){this.showHint('다른 방향 버튼을 눌러 주세요.');return;}
+      if(capture.buttons.includes(pressed)){this.showHint('다른 방향 버튼 누르기');return;}
       capture.buttons.push(pressed);capture.until=Date.now()+15000;
-      if(capture.buttons.length<4){capture.releasing=true;this.showHint(`놓은 뒤 ${directions[capture.buttons.length]} 방향을 눌러 주세요. (${capture.buttons.length+1}/4)`);return;}
+      if(capture.buttons.length<4){capture.releasing=true;this.showHint(`놓은 뒤 ${directions[capture.buttons.length]} 방향 누르기 (${capture.buttons.length+1}/4)`);return;}
       this.profile.view.kind='buttons';this.profile.view.buttons=capture.buttons;
       for(const index of capture.buttons)delete this.profile.buttons[index];
       this.capture=null;this.showHint('');this.say(`시야 위/아래/왼쪽/오른쪽 → ${capture.buttons.join(', ')}`);this.paint();return;
     }
     if(axis!=null){
       capture.axes??=[];capture.axes.push({axis,value:pad.axes[axis]});capture.until=Date.now()+15000;
-      if(capture.axes.length<4){capture.releasing=true;this.showHint(`중립으로 놓은 뒤 ${directions[capture.axes.length]} 방향을 끝까지 밀어 주세요. (${capture.axes.length+1}/4)`);return;}
+      if(capture.axes.length<4){capture.releasing=true;this.showHint(`중립으로 놓은 뒤 ${directions[capture.axes.length]} 방향 끝까지 밀기 (${capture.axes.length+1}/4)`);return;}
       const [u,d,l,rr]=capture.axes;
       if(capture.axes.every(a=>a.axis===u.axis)){
         this.profile.view.kind='hat';this.profile.view.hat={axis:u.axis,neutral:capture.rest[u.axis],values:capture.axes.map(a=>a.value)};
       }else if(u.axis===d.axis&&l.axis===rr.axis&&u.axis!==l.axis){
         this.profile.view.kind='axes';this.profile.view.axes=[l.axis,u.axis];
         this.profile.view.invertY=u.value>d.value;
-      }else{this.capture=null;this.showHint('');this.say('상하/좌우 축이 일치하지 않습니다. 중립에서 다시 감지하세요.');return;}
-      this.capture=null;this.showHint('');this.say('시야 방향 4개를 기록했습니다. 저장하면 적용됩니다.');this.paint();
+      }else{this.capture=null;this.showHint('');this.say('상하/좌우 축 불일치, 중립에서 다시 감지');return;}
+      this.capture=null;this.showHint('');this.say('시야 방향 4개 기록, 저장 시 적용');this.paint();
     }
   }
 
@@ -329,7 +330,7 @@ export class JoystickSetupPanel {
     // A modal that did not open is worse than one that failed loudly: it takes
     // the page's clicks with it and gives nothing back. Say so, so the caller
     // can hand the aircraft its controls again.
-    if(this.root.showModal&&!this.root.open)throw new Error('조이스틱 설정 창을 열지 못했습니다');
+    if(this.root.showModal&&!this.root.open)throw new Error('조이스틱 설정 창 열기 실패');
     this.refreshDevices();
     this.say('');
     if(!this.frame)this.tick();
@@ -345,13 +346,13 @@ export class JoystickSetupPanel {
     if(pad?.id)this.profile.deviceId=pad.id;
     const saved=saveProfile(this.profile,this.storage);
     this.profile=saved;this.onApply(saved);
-    this.say('저장했습니다. 다음에 연결해도 그대로 사용합니다.');
+    this.say('저장 완료, 다음 연결에도 유지');
     this.paint();
   }
   reset(){
     this.profile=normaliseProfile(defaultProfile(this.pad()?.id??this.profile.deviceId??''));
     this.buttonCount=null;this.buildButtons(this.pad());this.paint();
-    this.say('기본값으로 되돌렸습니다. 저장해야 남습니다.');
+    this.say('기본값 복원, 저장해야 유지');
   }
   destroy(){
     this.close();

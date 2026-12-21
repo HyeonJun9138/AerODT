@@ -38,7 +38,7 @@ export function repeatPanel(workspace, source, {
   // A launcher whose source group was torn down used to do nothing at all
   // when pressed - no window, no message - which reads as a broken button.
   // Say so where a developer will find it.
-  if (destroyed) {console.warn(`[windows] ${label??kind??'panel'} 창을 여는 원본 패널이 이미 정리되어 열 수 없습니다.`);return undefined;}
+  if (destroyed) {console.warn(`[windows] ${label??kind??'panel'} 창을 여는 원본 패널이 이미 정리되어 열 수 없음`);return undefined;}
   const prior=singleton?shared.get(singleKey):null;
   if(prior){
    if(args.length && args.some((value,i)=>value!==prior.args[i])){prepare(prior.child,source,args);const result=prior.child[method](...args);prior.args=args;if(result?.then)return Promise.resolve(result).then(()=>{workspace.reveal?.(prior.readRoot(prior.child));return prior.child;},error=>{prior.child.destroy();throw error;});}

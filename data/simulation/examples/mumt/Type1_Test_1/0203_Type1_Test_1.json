@@ -1,0 +1,118 @@
+{
+  "timestamp": 839914223282,
+  "missionReferencePackageID": 6,
+  "inputTimestamp": 839914223282,
+  "takeOverInfoList": [
+    {
+      "aircraftID": 4,
+      "coordinate": {
+        "latitude": 37.95325212,
+        "longitude": 127.29215277,
+        "altitude": 1252
+      }
+    },
+    {
+      "aircraftID": 5,
+      "coordinate": {
+        "latitude": 37.94484025,
+        "longitude": 127.28640878,
+        "altitude": 1145
+      }
+    },
+    {
+      "aircraftID": 6,
+      "coordinate": {
+        "latitude": 37.9445167,
+        "longitude": 127.29789676,
+        "altitude": 1185
+      }
+    }
+  ],
+  "handOverInfoList": [
+    {
+      "aircraftID": 4,
+      "coordinate": {
+        "latitude": 37.95292861,
+        "longitude": 127.32005215,
+        "altitude": 1165
+      }
+    },
+    {
+      "aircraftID": 5,
+      "coordinate": {
+        "latitude": 37.94322248,
+        "longitude": 127.31348759,
+        "altitude": 1152
+      }
+    },
+    {
+      "aircraftID": 6,
+      "coordinate": {
+        "latitude": 37.94322248,
+        "longitude": 127.32702699,
+        "altitude": 1343
+      }
+    }
+  ],
+  "rtbCoordinateList": [
+    {
+      "latitude": 37.96069259,
+      "longitude": 127.30364075,
+      "altitude": 1267
+    }
+  ],
+  "flightAreaList": [
+    {
+      "flightAreaID": 1,
+      "areaLatLonList": [
+        {
+          "latitude": 38.2398522,
+          "longitude": 127.21571394
+        },
+        {
+          "latitude": 37.90142661,
+          "longitude": 127.23421684
+        },
+        {
+          "latitude": 37.88293088,
+          "longitude": 127.65484943
+        },
+        {
+          "latitude": 38.22047273,
+          "longitude": 127.65916677
+        }
+      ],
+      "altitudeLimits": {
+        "lowerLimit": 0,
+        "upperLimit": 5000
+      }
+    }
+  ],
+  "prohibitedAreaList": [
+    {
+      "prohibitedAreaID": 1,
+      "areaLatLonList": [
+        {
+          "latitude": 37.94738818,
+          "longitude": 127.4697785
+        },
+        {
+          "latitude": 37.92715408,
+          "longitude": 127.45203799
+        },
+        {
+          "latitude": 37.91832683,
+          "longitude": 127.49870918
+        },
+        {
+          "latitude": 37.94437494,
+          "longitude": 127.51890607
+        }
+      ],
+      "altitudeLimits": {
+        "lowerLimit": 0,
+        "upperLimit": 5000
+      }
+    }
+  ]
+}

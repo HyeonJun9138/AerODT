@@ -1,14 +1,124 @@
-"""Bounded, revalidated GLB responses without per-64 KiB thread-pool reads."""
+"""Revalidated dashboard resources and bounded GLB delivery."""
 import asyncio
 import gzip
+import os
 from collections import OrderedDict
 from pathlib import Path
 
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles, NotModifiedResponse
 
 from communication.web.vworld_routes import accepts_gzip
+
+
+# The map and the operator usually run on the same machine. Large GLBs
+# already live in the OS file cache. The first frame need not wait for gzip.
+_STREAM_SIZE = 256*1024
+_LOCAL = ('127.0.0.1', '::1', 'localhost', '::ffff:127.0.0.1')
+
+
+def _local_identity(scope, headers):
+    client = scope.get('client')
+    if not client or client[0] not in _LOCAL:
+        return False
+    host = headers.get('host', '').lower()
+    host = host.split(']')[0][1:] if host.startswith('[') else host.split(':')[0]
+    if host not in _LOCAL:
+        return False
+    # A local caller can still require a coded representation.
+    for item in headers.get('accept-encoding', '').lower().split(','):
+        name, *options = item.split(';')
+        if name.strip() not in ('identity', '*'):
+            continue
+        for option in options:
+            key, _, value = option.partition('=')
+            if key.strip() == 'q' and value.strip() not in ('1','1.0','1.00','1.000'):
+                return False
+    return True
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    """Browser modules import each other by bare path, so every file must be
+    revalidated on load: a heuristically cached importer next to a freshly edited
+    dependency fails the whole boot. The ETag keeps a revalidation a 304."""
+
+    def __init__(self, *args, cache_bytes=0, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cache_bytes = cache_bytes
+        self.cache = OrderedDict()
+        self.preparing = {}
+        self.bytes = 0
+
+    @staticmethod
+    def _read_resource(path, original):
+        # Open, read and close in the same worker. Check the opened file is
+        # still the one validated by StaticFiles for this request.
+        try:
+            with open(path, 'rb') as source:
+                data = source.read(original.st_size + 1)
+                actual = os.fstat(source.fileno())
+        except OSError:
+            return None
+        if (len(data) != original.st_size or actual.st_mtime_ns != original.st_mtime_ns
+                or not os.path.samestat(actual, original)):
+            return None
+        return data
+
+    def _compress(self, path, stat):
+        data = self._read_resource(path, stat)
+        return None if data is None else gzip.compress(data, compresslevel=3, mtime=0)
+
+    async def _prepare(self, key, stat):
+        try:
+            data = await run_in_threadpool(self._compress, key[0], stat)
+            if data is not None and len(data) <= self.cache_bytes:
+                while self.cache and self.bytes + len(data) > self.cache_bytes:
+                    self.bytes -= len(self.cache.popitem(last=False)[1])
+                self.cache[key] = data
+                self.bytes += len(data)
+            return data
+        finally:
+            self.preparing.pop(key, None)
+
+    async def _gzip_resource(self, path, stat):
+        # Cache a single compressed representation per file version. A
+        # cancelled page must not cancel the read shared with other browsers.
+        key = (path, stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            return self.cache[key]
+        task = self.preparing.get(key)
+        if task is None:
+            task = self.preparing[key] = asyncio.create_task(self._prepare(key, stat))
+        return await asyncio.shield(task)
+
+    async def get_response(self, path, scope):
+        # Leave path checks, conditional requests and ranges to StaticFiles.
+        response = await super().get_response(path, scope)
+        if (scope['method'] != 'GET' or not isinstance(response, FileResponse)
+                or not path.lower().endswith(('.js', '.css', '.json', '.svg'))
+                or response.stat_result.st_size > _STREAM_SIZE
+                or 'range' in Headers(scope=scope)):
+            return response
+        if (self.cache_bytes and response.stat_result.st_size >= 1000
+                and accepts_gzip(Headers(scope=scope).get('accept-encoding', ''))):
+            data = await self._gzip_resource(response.path, response.stat_result)
+            if data is not None:
+                response.headers['content-encoding'] = 'gzip'
+                response.headers['content-length'] = str(len(data))
+                response.headers.add_vary_header('Accept-Encoding')
+        else:
+            data = await run_in_threadpool(self._read_resource, response.path, response.stat_result)
+        if data is None:  # Changed while opening. Resolve fresh headers as well.
+            return await super().get_response(path, scope)
+        return Response(data, status_code=response.status_code, headers=response.headers)
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 class BufferedModelFiles(StaticFiles):
@@ -23,11 +133,12 @@ class BufferedModelFiles(StaticFiles):
     @staticmethod
     def read_model(path, signature, limit):
         with open(path, 'rb') as file:
-            data = file.read(limit+1)
+            data = file.read(min(limit, signature[1])+1)
         stat = Path(path).stat()
-        if len(data)>limit or (stat.st_mtime_ns, stat.st_size)!=signature:
+        if len(data)!=signature[1] or len(data)>limit or (stat.st_mtime_ns, stat.st_size)!=signature:
             return None
-        return data, gzip.compress(data, compresslevel=3, mtime=0)
+        # Identity for large models always streams from FileResponse.
+        return (b'' if len(data) >= _STREAM_SIZE else data), gzip.compress(data, compresslevel=3, mtime=0)
 
     async def prepare(self, key, signature):
         async with self.slots:
@@ -47,15 +158,37 @@ class BufferedModelFiles(StaticFiles):
         return value
 
     async def get_response(self, path, scope):
-        # StaticFiles remains responsible for traversal/symlink checks, methods,
-        # existence, validators and range handling; only small complete GLBs buffer.
-        response = await super().get_response(path, scope)
-        response.headers['Cache-Control']='no-cache'
+        # StaticFiles continues to check methods, path, symlinks and ranges.
+        # For full models, compare the ETag after selecting the encoding.
         headers = Headers(scope=scope)
-        if (not isinstance(response, FileResponse) or not path.lower().endswith('.glb')
-                or headers.get('range') or response.stat_result.st_size>self.file_bytes):
+        full = path.lower().endswith('.glb') and 'range' not in headers
+        check = scope
+        if full and ('if-none-match' in headers or 'if-modified-since' in headers):
+            check = dict(scope, headers=[(k,v) for k,v in headers.raw
+                                        if k not in (b'if-none-match', b'if-modified-since')])
+        response = await super().get_response(path, check)
+        response.headers['Cache-Control'] = 'no-cache'
+        if not full or not isinstance(response, FileResponse):
             return response
         stat = response.stat_result
+        stream = stat.st_size >= _STREAM_SIZE
+        encoded = (stat.st_size <= self.file_bytes
+                   and accepts_gzip(headers.get('accept-encoding', ''))
+                   and not (stream and _local_identity(scope, headers)))
+        response.headers['Vary'] = 'Accept-Encoding'
+        result_headers = dict(response.headers)
+        if encoded:
+            result_headers['content-encoding'] = 'gzip'
+            result_headers['etag'] = response.headers['etag'].rstrip('"')+'-gzip"'
+        if self.is_not_modified(Headers(result_headers), headers):
+            return NotModifiedResponse(result_headers)
+        if stream and not encoded:
+            # Keep ASGI backpressure. In a 36 MB cockpit model this avoids
+            # over 500 thread-pool handoffs and two Python heap copies.
+            response.chunk_size = min(4*1024*1024, stat.st_size+1)
+            return response
+        if stat.st_size > self.file_bytes:
+            return response
         signature = (stat.st_mtime_ns, stat.st_size)
         key = (response.path, *signature)
         value = self.cache.get(key)
@@ -77,14 +210,7 @@ class BufferedModelFiles(StaticFiles):
             value = await asyncio.shield(task)
         if value is None:
             return response
-        encoded = accepts_gzip(headers.get('accept-encoding', ''))
         body = value[1 if encoded else 0]
-        result_headers = dict(response.headers)
-        result_headers.update({'vary':'Accept-Encoding', 'content-length':str(len(body))})
-        if encoded:
-            result_headers['content-encoding']='gzip'
-            result_headers['etag']=response.headers['etag'].rstrip('"')+'-gzip"'
-        if self.is_not_modified(Headers(result_headers), headers):
-            return NotModifiedResponse(result_headers)
+        result_headers['content-length']=str(len(body))
         return Response(content=b'' if scope['method']=='HEAD' else body,
                         headers=result_headers, media_type='model/gltf-binary')

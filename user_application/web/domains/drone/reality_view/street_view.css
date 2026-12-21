@@ -1,0 +1,452 @@
+/* The map, camera evidence and instruments share one exposure and one coordinate frame. */
+.street-page,.street-panel { color:var(--adt-color-text-1); background:var(--adt-color-bg); font:var(--adt-text-body)/var(--adt-leading) var(--adt-font); }
+.street-page { margin:0; }
+.street-panel { --stroke:var(--adt-color-border); --ink:var(--adt-color-text-1); --muted:var(--adt-color-text-2); --teal:var(--adt-color-accent); padding:clamp(14px,2.2vw,36px); }
+.street-panel *, .street-panel *::before { box-sizing:border-box; }
+.street-panel [hidden] { display:none!important; }
+.street-panel h1,.street-panel h2,.street-panel p { margin:0; }
+.street-heading,.street-dock header,.street-instruments { display:flex; align-items:center; }
+.street-heading { justify-content:flex-start; gap:var(--adt-space-1); margin:0 0 var(--adt-space-2); }
+
+.street-panel h2 { font-size:16px; font-weight:700; letter-spacing:-.035em; }
+.street-panel button { cursor:pointer; font:inherit; font-weight:650; }
+.street-panel button:focus-visible,.street-panel input:focus-visible,.street-world:focus-visible { outline:3px solid #2f77bd; outline-offset:2px; }
+
+.street-workspace { display:grid; grid-template-columns:minmax(0,1fr) clamp(235px,23vw,325px); border:1px solid var(--stroke); border-radius:var(--adt-radius-panel); overflow:hidden; background:var(--adt-color-frame); }
+.street-map { position:relative; min-width:0; height:clamp(410px,calc(100dvh - 192px),900px); background:#e4eae7; overflow:hidden; }
+.street-world,.street-tags { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.street-world { touch-action:none; }
+/* The wind the flight is flown in: an arrow the way it blows across the map, and its speed. A status chip: it
+   comes and goes by fading, like the alert chip. */
+.street-wind { position:absolute; right:10px; top:76px; display:flex; align-items:center; gap:var(--adt-space-1,4px); height:var(--adt-control-s,28px); padding:0 10px 0 7px; border-radius:var(--adt-radius-pill,999px); color:var(--adt-color-text-1,#213439); background:var(--adt-color-surface-overlay-solid,#f9fbf9); border:1px solid var(--stroke,#c9d3d0); box-shadow:var(--adt-shadow-thumb,0 1px 2px #14212b24); font:var(--adt-weight-medium,600) var(--adt-text-small,12px)/1 var(--adt-font,Inter,Arial,sans-serif); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.street-wind svg { flex:none; color:var(--adt-color-accent,#0b6fb8); }
+.street-panel :is(.street-wind,.street-alert) { transition:opacity var(--adt-motion-panel,200ms) var(--adt-ease,ease),translate var(--adt-motion-panel,200ms) var(--adt-ease,ease),display var(--adt-motion-panel,200ms) allow-discrete; }
+.street-panel :is(.street-wind,.street-alert)[hidden] { opacity:0; translate:0 -4px; }
+@starting-style { .street-panel :is(.street-wind,.street-alert):not([hidden]) { opacity:0; translate:0 -4px; } }
+@media (prefers-reduced-motion:reduce) { .street-panel :is(.street-wind,.street-alert) { transition:none; } }
+/* The reconstruction as a photograph (실사화): over the map's own picture, under its names and controls, which the pointer still reaches. */
+.street-map > .photoreal-layer { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+/* A change of the whole picture (the look, the viewpoint) is not a cut: the picture as it was lies over the map
+   and fades away over the new one (street_panel.js `veil`). */
+.street-veil { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+.street-veil.street-veil-leaving { opacity:0; transition:opacity var(--adt-motion-panel,200ms) var(--adt-ease,ease); }
+.street-tags { pointer-events:none; overflow:hidden; }
+/* A name on the map: one plate for every kind of thing, told apart by the dot the object list also uses. */
+.street-panel { --street-own:#20768a; --street-vehicle:#527aac; --street-other:#b66b3e; --street-air:#8354ad; }
+[data-theme=dark] .street-panel { --street-own:#77c9d4; }
+.street-tag { position:absolute; top:0; left:0; display:flex; align-items:center; gap:5px; padding:2px 7px 2px 6px; border-radius:var(--adt-radius-tag,4px); white-space:nowrap; color:var(--adt-color-text-1,#213439); background:var(--adt-color-surface-overlay-solid,#fcfdfb); border:1px solid var(--stroke,#c9d3d0); box-shadow:var(--adt-shadow-thumb,0 1px 2px #14212b24); font:var(--adt-weight-medium,600) 11px/1.45 var(--adt-font,Inter,Arial,sans-serif); font-variant-numeric:tabular-nums; transition:opacity var(--adt-motion-hover,120ms) var(--adt-ease,ease); }
+@starting-style { .street-tag { opacity:0; } }
+.street-tag::before { content:""; flex:none; width:6px; height:6px; border-radius:50%; background:var(--street-vehicle); }
+.street-tag[data-kind=other]::before { background:var(--street-other); }
+.street-tag[data-kind=air]::before { background:var(--street-air); }
+.street-tag[data-kind=ego]::before { background:var(--street-own); }
+.street-objects i[data-kind=air] { background:#8354ad; }
+.street-live-link { color:var(--adt-color-accent); font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+/* Inside the studio frame the flight is a view in the bar, not a link to another page (studio.js `show`). */
+body[data-embedded] .street-live-link { display:none; }
+/* Inside the frame the map's credits go to the sidebar's 출처 (companion_credits.js). */
+body[data-embedded] .street-credit { display:none; }
+
+.street-compass { position:absolute; right:16px; top:14px; height:56px; width:36px; color:#243d40; text-align:center; font:700 11px/16px Inter,Arial,sans-serif; }
+/* The needle: two halves with rounded corners, the north one in colour. */
+.street-compass i { display:block; position:relative; width:16px; height:32px; margin:auto; }
+.street-compass svg { display:block; width:100%; height:100%; overflow:visible; }
+.street-compass path { stroke-width:1.6; stroke-linejoin:round; }
+.street-compass [data-north] { fill:#235454; stroke:#235454; }
+.street-compass [data-south] { fill:#a3b6b2; stroke:#a3b6b2; }
+.street-zoom { position:absolute; right:12px; bottom:34px; display:grid; border:1px solid var(--adt-color-border); border-radius:7px; overflow:hidden; }
+.street-zoom button { background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1); font-size:19px; line-height:1; width:34px; height:31px; border:0; }
+.street-zoom button+button { border-top:1px solid var(--stroke); }
+.street-zoom button { transition:background-color var(--adt-motion-hover,120ms) var(--adt-ease,ease); }
+.street-zoom button,.street-inspect [data-close] { display:grid; place-items:center; }
+.street-zoom svg,.street-inspect [data-close] svg { width:18px; height:18px; }
+.street-ground-readout { position:absolute; left:50%; bottom:34px; transform:translateX(-50%); padding:4px 8px; border-radius:4px; background:var(--adt-color-surface-overlay-solid,#f9fbf9); color:var(--adt-color-text-1,#213439); }
+.street-credit { position:absolute; bottom:8px; padding:2px 5px; border-radius:3px; background:var(--adt-color-surface-overlay); color:var(--adt-color-text-2); font:var(--adt-text-meta)/1.4 var(--adt-font); }
+
+.street-locator { position:absolute; left:12px; bottom:33px; width:150px; height:auto; border:2px solid #fff; border-radius:7px; box-shadow:0 2px 8px #21363224; }
+.street-credit { right:8px; }.street-credit a { color:inherit; }
+.street-notice { position:absolute; top:48%; left:50%; transform:translate(-50%,-50%); background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1); border:1px solid var(--stroke); padding:10px 16px; border-radius:7px; }
+.street-dock { min-width:0; max-height:clamp(410px,calc(100dvh - 192px),900px); overflow-y:auto; border-left:1px solid var(--stroke); padding:18px; }
+.street-dock section+section { margin-top:22px; }
+.street-dock header { justify-content:space-between; margin-bottom:10px; }
+.street-source { font-size:var(--adt-text-small); font-weight:600; color:var(--muted); }
+.street-source::before { content:""; display:inline-block; width:6px; height:6px; margin-right:5px; border-radius:50%; background:#338783; }
+.street-cameras { position:relative; aspect-ratio:1; overflow:hidden; border-radius:7px; background:#182325; }
+.street-cameras canvas { width:100%; height:100%; display:block; }
+button.street-cameras { display:block; width:100%; padding:0; border:0; cursor:zoom-in; }
+
+/* A person named by number only (a crowd): a small figure in place of the dot. */
+.street-tag.street-person-id::before { content:""; display:inline-block; width:7px; height:10px; margin-right:-2px; border-radius:0; vertical-align:-1px; background:radial-gradient(circle at 50% 20%,#925430 0 1.8px,transparent 2px),radial-gradient(ellipse 4px 6px at 50% 96%,#925430 0 80%,transparent 86%); }
+/* The camera window floats over the map inside the frame (no modal, no dimmed page), like the flight windows. */
+.street-inspect {
+  position:fixed; inset:0; z-index:10; margin:auto;
+  /* As wide as the six lenses (three by two) need at its height, so no dark band stands beside them: the window
+     less its head, tools and readout (139 px) is the lenses' height. */
+  width:min(850px,calc(100vw - 24px),calc((min(660px,100dvh - 24px) - 139px) * 1.5 + 26px)); height:min(660px,calc(100dvh - 24px)); box-sizing:border-box;
+  padding:var(--adt-space-3); border:1px solid var(--adt-color-border); border-radius:var(--adt-radius-panel);
+  color:var(--adt-color-text-1); background:var(--adt-color-surface-float); box-shadow:var(--adt-shadow-overlay);
+}
+.street-inspect[open] { display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:var(--adt-space-2); }
+.street-inspect header,.street-camera-controls { display:flex; align-items:center; gap:var(--adt-space-2); }
+.street-inspect header { justify-content:space-between; }
+.street-inspect header strong { font-size:var(--adt-text-title); }
+.street-camera-boxes { margin-inline-start:auto; }
+.street-inspect [data-close] { border:0; color:inherit; background:transparent; width:36px; height:36px; }
+.street-camera-controls { min-height:36px; }
+.street-camera-controls label { display:flex; align-items:center; gap:6px; min-width:0; color:var(--adt-color-text-2); }
+.street-camera-controls select { min-width:0; max-width:100%; }
+.street-camera-stage { display:grid; place-items:center; container-type:size; min-height:0; overflow:hidden; border-radius:var(--adt-radius-control); background:var(--adt-flight-ground); }
+.street-camera-image { position:relative; width:min(100cqw,calc(100cqh * var(--picture-aspect,1))); aspect-ratio:var(--picture-aspect,1); }
+.street-camera-image canvas { display:block; width:100%; height:100%; margin:0; }
+.street-camera-picks { display:none; }
+.rig-overview .street-camera-picks { position:absolute; inset:0; display:grid; grid-template:1fr 1fr / repeat(3,1fr); }
+.rig-overview[data-rig=four] .street-camera-picks { grid-template-columns:1fr 1fr; }
+.rig-overview[data-rig=four] :is([data-camera-tile="4"],[data-camera-tile="5"]) { display:none; }
+.street-camera-picks button { border:1px solid #bdd1df30; background:transparent; border-radius:0; cursor:zoom-in; }
+.street-camera-picks button:hover,.street-camera-picks button:focus-visible { outline:2px solid var(--adt-color-focus); outline-offset:-2px; }
+.street-inspect output { min-height:1.4em; color:var(--adt-color-text-2); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:auto; }
+.street-inspect output,.street-inspect label { font-size:12px; }
+.street-inspect small { display:block; margin-top:4px; color:#557069; font-size:11px; }
+.street-lenses { position:absolute; inset:0; display:grid; grid-template:1fr 1fr / 1fr 1fr; pointer-events:none; }
+.street-lenses div { display:flex; align-items:flex-end; padding:5px; border:.5px solid #f8faf76b; }
+.street-lenses span { color:white; background:#192424bb; border-radius:3px; padding:1px 4px; font-size:10px; }
+.street-cameras:not(.six-cameras) .street-lenses div:nth-child(n+5) {display:none;}
+.street-cameras.six-cameras {aspect-ratio:2/3;}
+.street-cameras.six-cameras .street-lenses {grid-template-rows:repeat(3,1fr);}
+.street-dock output { min-width:26px; padding:2px 6px; text-align:center; border-radius:var(--adt-radius-tag); color:var(--muted); background:var(--adt-color-surface-raised); font:600 12px/1.5 var(--adt-font); }
+.street-objects { padding:0; margin:0; list-style:none; }
+.street-objects li { display:grid; grid-template-columns:6px 1fr auto; align-items:center; column-gap:8px; padding:9px 0; border-top:1px solid var(--stroke); }
+.street-objects i { width:6px; height:6px; border-radius:50%; background:#b66b3e; }.street-objects i[data-kind=vehicle] { background:#527aac; }
+.street-objects strong,.street-objects small { display:block; }.street-objects strong { font-size:13px; }.street-objects small,.street-empty { color:var(--muted); font-size:11px; }.street-objects b { font-size:12px; font-weight:550; font-variant-numeric:tabular-nums; }
+.street-instruments { gap:clamp(16px,3vw,56px); min-height:66px; padding:8px 2px 0; }
+.street-instruments small,.street-instruments strong { display:block; white-space:nowrap; }
+.street-instruments small { color:var(--muted); font-size:11px; }.street-instruments strong { font-weight:620; font-size:15px; font-variant-numeric:tabular-nums; }
+.street-playback { display:flex; flex:1; gap:12px; align-items:center; justify-content:flex-end; }.street-playback input { width:min(25vw,380px); min-width:60px; accent-color:var(--teal); }
+.street-playback output { min-width:68px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; text-align:right; }
+body[data-street=true] .reality-readouts { display:none; }
+body[data-street=true] main { max-width:none; padding:8px clamp(10px,2vw,28px); }
+body[data-street=true] .street-panel { border-radius:12px; padding:14px; }
+body[data-street=true] .street-map,body[data-street=true] .street-dock { max-height:calc(100dvh - 235px); }
+@media(max-width:850px){.street-dock{padding:12px}.street-workspace{grid-template-columns:minmax(0,1fr) 212px}.street-instruments{gap:18px}}
+@media(max-width:630px){
+  .street-panel{padding:10px}.street-heading{margin-bottom:8px}
+  .street-workspace{grid-template-columns:minmax(0,1fr)}.street-map{height:51dvh;min-height:300px}
+  .street-locator{width:88px;left:7px;bottom:26px}
+  .street-dock{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr);gap:14px;max-height:230px;border-left:0;border-top:1px solid var(--stroke);padding:10px}
+  .street-dock section+section{margin:0}.street-dock h2{font-size:13px}.street-source{font-size:10px}.street-objects li{padding:5px 0}
+  .street-instruments{flex-wrap:wrap;gap:8px 20px}.street-playback{flex:1 0 100%;justify-content:flex-start}.street-playback input{flex:1}
+}
+.street-fix:not(:has(output:empty)) { margin:var(--adt-space-1) var(--adt-space-2) 0; padding:var(--adt-space-2) 0; border-top:1px solid var(--stroke); }
+.street-fix output,.street-fix small { display:block; color:var(--adt-color-text-2); font-size:var(--adt-text-small); font-variant-numeric:tabular-nums; }
+.street-fix:has(output:empty) { display:none; }
+.street-heading .adt-icon-btn { width:var(--adt-control-m); height:var(--adt-control-m); }
+@media (pointer:coarse) {
+  .street-heading :is(.adt-icon-btn,[data-mode]),.street-panel .street-zoom button,#street-layers button { min-width:var(--adt-pill-height); min-height:var(--adt-pill-height); }
+}
+body[data-comparison=true] { margin:0; background:var(--adt-color-bg); }
+body[data-comparison=true] :is(.reality-receiver-bar,.reality-tabs,.reality-readouts) { display:none; }
+body[data-comparison=true] main { margin:0; padding:0; width:100%; max-width:none; }
+/* In the flight window the readings strip stands at the foot of the scene (70 px with its margin): the camera window stays above it. */
+body[data-comparison=true] .street-inspect {
+  inset:0 0 82px; width:min(850px,calc(100vw - 24px),calc((min(660px,100dvh - 106px) - 139px) * 1.5 + 26px)); height:min(660px,calc(100dvh - 106px));
+}
+body[data-comparison=true] #street-panel {
+  --stroke:var(--adt-color-border); --muted:var(--adt-color-text-2);
+  position:relative; height:100dvh; padding:0; border-radius:0;
+  color:var(--adt-color-text-1); background:var(--adt-color-bg); font:var(--adt-text-body)/var(--adt-leading) var(--adt-font);
+}
+body[data-comparison=true] .street-workspace,body[data-comparison=true] .street-map {
+  display:block; height:100%; min-height:0; max-height:none; border:0; border-radius:0;
+}
+body[data-comparison=true] .street-heading {
+  position:absolute; z-index:2; inset:clamp(10px,2vh,20px) clamp(10px,1.4vw,22px) auto;
+  justify-content:space-between; margin:0; pointer-events:none;
+}
+.street-tools { display:flex; align-items:center; gap:2px; }
+.street-tools button span { display:none; }
+body[data-comparison=true] .street-heading > * {
+  pointer-events:auto; border:1px solid var(--adt-color-border); border-radius:var(--adt-radius-pill);
+  padding:var(--adt-space-1); color:var(--adt-color-text-1); background:var(--adt-color-surface-overlay-solid); box-shadow:var(--adt-shadow-thumb);
+}
+body[data-comparison=true] .street-heading :is([data-mode],[data-look],.adt-btn) { min-height:36px; min-width:38px; border-radius:var(--adt-radius-pill); }
+body[data-comparison=true] .street-heading :is([data-mode],[data-look]) { display:flex; align-items:center; justify-content:center; gap:var(--adt-space-1); padding-inline:var(--adt-space-3); }
+/* `3D | 탑뷰` and `3D 모델 | 실사화` stand together at the left, the tools at the right. */
+body[data-comparison=true] .street-heading [data-looks] { margin-inline:var(--adt-space-2) auto; }
+body[data-comparison=true] .street-heading .adt-seg button[aria-pressed=true] { color:var(--adt-color-on-tip); background:var(--adt-color-tip); box-shadow:none; }
+/* 실사화 chosen and its first photograph not yet in: the loading bar (DESIGN.md .adt-loader__bar) along the button's foot. */
+.street-heading [data-look][data-waiting] { position:relative; }
+.street-heading [data-look][data-waiting]::after {
+  content:""; position:absolute; left:12px; right:12px; bottom:5px; height:2px; border-radius:var(--adt-radius-pill,999px);
+  background:linear-gradient(90deg,transparent,currentColor,transparent) 0 0/40% 100% no-repeat,color-mix(in srgb,currentColor 22%,transparent);
+  animation:street-look-wait 1.2s ease-in-out infinite alternate;
+}
+@keyframes street-look-wait { to { background-position:100% 0,0 0; } }
+@media (prefers-reduced-motion:reduce) { .street-heading [data-look][data-waiting]::after { animation:none; } }
+@media(min-width:655px){
+  body[data-comparison=true] .street-tools button:has(span) { width:auto; }
+  body[data-comparison=true] .street-tools button span { display:inline; }
+}
+body[data-comparison=true] .street-heading button { font:var(--adt-weight-medium) var(--adt-text-small)/1.3 var(--adt-font); }
+
+body[data-comparison=true] .street-heading .adt-btn { padding-inline:var(--adt-space-2); gap:var(--adt-space-1); }
+.street-heading button[popovertarget="street-layers"] { anchor-name:--layers-button; }
+body[data-comparison=true] .street-heading button[popovertarget="street-detections"] { anchor-name:--detections-button; }
+body[data-comparison=true] .street-panel:has(#street-layers:popover-open) [popovertarget="street-layers"],
+body[data-comparison=true] .street-panel:has(#street-detections:popover-open) [popovertarget="street-detections"] { background:var(--adt-color-surface-pressed); }
+.street-panel [popover] {
+  position:fixed; inset:var(--adt-bar-height) auto auto var(--adt-space-2); margin:0;
+  max-width:calc(100% - 16px); max-height:calc(100dvh - var(--adt-bar-height) - 8px); overflow:auto;
+  color:var(--adt-color-text-1); background:var(--adt-color-surface-overlay-solid);
+  border:1px solid var(--stroke); border-radius:var(--adt-radius-panel); box-shadow:var(--adt-shadow-overlay);
+}
+.street-panel [popover]:not(:popover-open) { display:none; }
+/* The menus open and close by fading a little way, like the chips. */
+.street-panel [popover] { opacity:0; translate:0 -4px; transition:opacity var(--adt-motion-panel,200ms) var(--adt-ease,ease),translate var(--adt-motion-panel,200ms) var(--adt-ease,ease),overlay var(--adt-motion-panel,200ms) allow-discrete,display var(--adt-motion-panel,200ms) allow-discrete; }
+.street-panel [popover]:popover-open { opacity:1; translate:0 0; }
+@starting-style { .street-panel [popover]:popover-open { opacity:0; translate:0 -4px; } }
+@media (prefers-reduced-motion:reduce) { .street-panel [popover],.street-tag,.street-veil.street-veil-leaving,.street-zoom button { transition:none; } }
+#street-layers { width:14rem; padding:var(--adt-space-1); }
+#street-layers button {
+  position:relative; display:flex; align-items:center; gap:var(--adt-space-2); width:100%; min-height:var(--adt-control-m); padding:0 var(--adt-space-2);
+  border:0; border-radius:var(--adt-radius-control); background:transparent; color:var(--adt-color-text-1); font:inherit; text-align:start;
+}
+#street-layers button::before {
+  content:""; box-sizing:border-box; width:14px; height:14px; flex:none; border:1px solid var(--adt-color-border-strong); border-radius:var(--adt-radius-tag);
+}
+#street-layers button:hover { background:var(--adt-color-surface-raised-hover); }
+#street-layers button[aria-pressed=true]::before { border-color:var(--adt-color-accent); background:var(--adt-color-accent); }
+#street-layers button[aria-pressed=true]::after {
+  content:""; position:absolute; left:13px; top:50%; width:3px; height:7px; border:solid var(--adt-color-on-accent); border-width:0 2px 2px 0; transform:translateY(-60%) rotate(45deg);
+}
+#street-layers [data-terrain-status] { margin-inline-start:auto; color:var(--muted); font-size:var(--adt-text-meta); }
+body[data-comparison=true] #street-detections {
+  display:block; inset:65px 12px auto auto; width:min(21rem,calc(100% - 24px)); height:min(430px,calc(100dvh - 79px));
+  max-height:calc(100dvh - 79px); padding:0; overscroll-behavior:contain; scrollbar-gutter:stable;
+}
+body[data-comparison=true] #street-detections section { margin:0; display:block; }
+body[data-comparison=true] #street-detections header {
+  position:sticky; top:0; z-index:1; justify-content:flex-start; gap:8px; margin:0; padding:7px 8px 7px 14px;
+  background:var(--adt-color-surface-overlay-solid); border-bottom:1px solid var(--stroke);
+}
+body[data-comparison=true] #street-detections header h2 { font-size:var(--adt-text-body); }
+body[data-comparison=true] #street-detections header output { color:var(--adt-color-text-2); background:var(--adt-color-surface-raised); font-variant-numeric:tabular-nums; }
+body[data-comparison=true] #street-detections header button { margin-inline-start:auto; }
+body[data-comparison=true] #street-detections .street-objects,body[data-comparison=true] #street-detections .street-empty { margin-inline:14px; }
+body[data-comparison=true] #street-detections .street-objects li { min-height:48px; }
+body[data-comparison=true] .street-objects li span { min-width:0; }
+body[data-comparison=true] .street-objects li b { font-variant-numeric:tabular-nums; }
+body[data-comparison=true] #street-detections:not(:popover-open) { display:none; }
+@supports (left:anchor(left)) {
+  #street-layers { position-anchor:--layers-button; top:anchor(bottom); margin-top:var(--adt-space-1); left:clamp(8px,anchor(left),calc(100% - 14rem - 8px)); }
+  body[data-comparison=true] #street-detections { position-anchor:--detections-button; top:anchor(bottom); margin-top:8px; right:12px; left:auto; }
+}
+
+body[data-comparison=true] .street-objects li { border-color:var(--stroke); }
+body[data-comparison=true] .street-objects i { background:var(--adt-color-role); }
+body[data-comparison=true] .street-objects i[data-kind=vehicle] { background:var(--adt-color-status-info); }
+body[data-comparison=true] .street-objects i[data-kind=air] { background:var(--adt-color-accent); }
+body[data-comparison=true] .street-locator { left:auto; right:66px; bottom:14px; width:clamp(64px,14vw,108px); border-color:var(--adt-color-surface-overlay-solid); border-radius:var(--adt-radius-control); }
+body[data-comparison=true] .street-zoom { right:14px; bottom:14px; }
+body[data-comparison=true] .street-compass {
+  top:auto; bottom:139px; right:17px; width:30px; height:44px; color:var(--adt-color-text-1);
+  background:var(--adt-color-surface-overlay-solid); border:1px solid var(--stroke); border-radius:18px; box-shadow:var(--adt-shadow-raised);
+}
+body[data-comparison=true] .street-compass i { height:22px; transform-origin:50% 50%; }
+body[data-comparison=true] .street-wind { top:auto; bottom:190px; right:14px; }
+body[data-comparison=true] .street-compass [data-north] { fill:var(--adt-color-accent); stroke:var(--adt-color-accent); }
+body[data-comparison=true] .street-compass [data-south] { fill:var(--adt-color-text-3); stroke:var(--adt-color-text-3); }
+body[data-comparison=true] .street-panel { --street-vehicle:var(--adt-color-status-info); --street-other:var(--adt-color-role); --street-air:var(--adt-color-accent); }
+body[data-comparison=true] .street-zoom { background:var(--adt-color-surface-overlay-solid); }
+body[data-comparison=true] .street-inspect { background:var(--adt-color-surface-float); }
+body[data-comparison=true] .street-zoom,body[data-comparison=true] .street-inspect {
+  border:1px solid var(--stroke); color:var(--adt-color-text-1);
+  border-radius:var(--adt-radius-panel); box-shadow:var(--adt-shadow-raised);
+}
+body[data-comparison=true] .street-zoom { border-radius:var(--adt-radius-pill); padding:var(--adt-space-1); box-shadow:var(--adt-shadow-thumb); }
+body[data-comparison=true] .street-zoom button+button { border:0; }
+body[data-comparison=true] .street-zoom button { border-radius:var(--adt-radius-pill); }
+body[data-comparison=true] .street-zoom button,body[data-comparison=true] .street-inspect [data-close] {
+  width:var(--adt-control-m); height:var(--adt-control-m); padding:0; color:inherit; background:transparent;
+}
+body[data-comparison=true] .street-zoom button:hover,body[data-comparison=true] .street-inspect [data-close]:hover { background:var(--adt-color-surface-raised-hover); }
+body[data-comparison=true] .street-inspect { padding:var(--adt-space-3); max-height:calc(100dvh - 16px); }
+body[data-comparison=true] .street-inspect [data-close] { border:0; border-radius:var(--adt-radius-control); }
+body[data-comparison=true] :is(.street-notice,.street-credit,.street-ground-readout) { background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1); font-size:var(--adt-text-meta); }
+body[data-comparison=true] .street-notice { border-radius:var(--adt-radius-control); font-size:var(--adt-text-body); }
+body[data-comparison=true] .street-panel :focus-visible { outline:2px solid var(--adt-color-focus); outline-offset:-2px; }
+@media (max-width:480px) {
+  body[data-comparison=true] .street-heading .adt-btn { width:var(--adt-control-m); padding:0; }
+
+}
+@media (max-height:350px) {
+  body[data-comparison=true] .street-locator { width:64px; }
+  body[data-comparison=true] .street-zoom button { width:var(--adt-control-s); height:var(--adt-control-s); }
+  body[data-comparison=true] .street-compass { bottom:110px; }
+  body[data-comparison=true] .street-wind { bottom:161px; }
+}
+@media(max-width:480px) {
+  .street-camera-controls { gap:5px; }.street-camera-controls label { gap:3px; }
+  .street-camera-controls select { max-width:35vw; }
+  body[data-comparison=true] .street-heading :is([data-mode],[data-look]) { padding-inline:var(--adt-space-2); }
+  body[data-comparison=true] .street-heading [data-mode] svg { display:none; }
+  body[data-comparison=true] .street-heading [data-looks] { margin-inline-start:var(--adt-space-1); }
+}
+.street-tag.street-estimated { border-style:dashed; opacity:.74; }
+/* Another aircraft near this one: named on the map, summed up in one chip, first in the list. */
+.street-tag[data-alert] { color:#fff; border-color:transparent; background:var(--adt-color-status-caution,#b7791f); }
+.street-tag[data-alert]::before { background:#fff; }
+.street-tag[data-alert=close] { background:var(--adt-color-status-danger,#c0392b); }
+.street-alert { position:absolute; top:14px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:var(--adt-space-2,8px); padding:7px 14px 7px 10px; border-radius:var(--adt-radius-pill,999px); color:#fff; background:var(--adt-color-status-caution,#b7791f); box-shadow:var(--adt-shadow-raised,0 4px 14px #0003); font:var(--adt-weight-medium,600) var(--adt-text-small,13px)/1.3 var(--adt-font); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.street-alert[hidden] { display:none; }
+/* In a narrow pane the view and look choices reach the middle of the top row: the chip stands under them. */
+@media(max-width:800px){ body[data-comparison=true] .street-alert { top:calc(clamp(10px,2vh,20px) + 56px); } }
+/* Narrower than the three groups side by side: the tools take a row of their own, at the right, and the chip stands under both. */
+@media(max-width:378px){
+  body[data-comparison=true] .street-heading { flex-wrap:wrap; row-gap:var(--adt-space-1); }
+  body[data-comparison=true] .street-heading .street-tools { margin-inline-start:auto; }
+  body[data-comparison=true] .street-alert { top:calc(clamp(10px,2vh,20px) + 108px); }
+}
+.street-alert[data-level=close] { background:var(--adt-color-status-danger,#c0392b); }
+.street-objects li[data-alert] i { width:8px; height:8px; background:var(--adt-color-status-caution,#b7791f); }
+.street-objects li[data-alert=close] i { background:var(--adt-color-status-danger,#c0392b); }
+@media(pointer:coarse){
+  body[data-comparison=true] .street-heading :is([data-mode],[data-look],.adt-btn),
+  body[data-comparison=true] .street-zoom button,body[data-comparison=true] .street-inspect [data-close],
+  #street-detections [data-close-objects],.street-camera-controls select { min-height:var(--adt-pill-height); min-width:var(--adt-pill-height); }
+  body[data-comparison=true] .street-compass { bottom:158px; }
+  body[data-comparison=true] .street-wind { bottom:209px; }
+}
+
+.street-landing {
+  --landing-inset-width:clamp(9rem,min(31%,32dvh),12.5rem);
+  --landing-offset:var(--adt-space-3);
+  position:absolute; z-index:1; inset:0; pointer-events:none;
+}
+.street-landing-edge {
+  --landing-edge-color:var(--adt-color-status-caution);
+  --landing-glow-width:39%; --landing-glow-height:27%;
+  position:absolute; inset:0;
+  background:radial-gradient(ellipse var(--landing-glow-width) var(--landing-glow-height) at var(--landing-edge-x) var(--landing-edge-y),
+    color-mix(in srgb,var(--landing-edge-color) 68%,transparent),
+    color-mix(in srgb,var(--landing-edge-color) 27%,transparent) 43%,transparent 100%);
+}
+.street-landing-edge[data-edge=side] { --landing-glow-width:23%; --landing-glow-height:44%; }
+.street-landing-edge[data-tone=warning] { --landing-edge-color:var(--adt-color-status-danger); }
+@supports (color:hsl(from currentColor 5 80% 55%)) {
+  .street-landing-edge[data-tone=warning] { --landing-edge-color:hsl(from var(--adt-color-status-danger) 5 80% 55%); }
+}
+.street-landing-hazard {
+  position:absolute; inset:var(--landing-offset) auto auto var(--landing-offset);
+  max-width:calc(100% - var(--landing-offset) * 2); height:auto; min-height:var(--adt-control-s);
+  padding-block:var(--adt-space-1); background:var(--adt-color-surface-float);
+  box-shadow:var(--adt-shadow-raised); white-space:normal; line-height:var(--adt-leading-tight);
+}
+body[data-comparison=true] .street-landing-hazard {
+  top:calc(clamp(10px,2vh,20px) + var(--adt-pill-height) + var(--adt-space-2));
+}
+.street-landing-hazard-distance { color:var(--adt-color-text-2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.street-landing-hazard-distance:empty { display:none; }
+.street-landing-camera {
+  position:absolute; left:var(--landing-offset); bottom:var(--landing-offset); width:var(--landing-inset-width);
+  pointer-events:auto; display:grid; gap:var(--adt-space-1); padding:var(--adt-space-2);
+  border:1px solid var(--adt-color-border); border-radius:var(--adt-radius-panel);
+  color:var(--adt-color-text-1); background:var(--adt-color-surface-float); box-shadow:var(--adt-shadow-overlay);
+}
+body:not([data-comparison=true]) .street-map:has(.street-landing) .street-locator { left:auto; right:60px; }
+.street-landing-camera-head {
+  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; column-gap:var(--adt-space-1);
+  line-height:var(--adt-leading-tight);
+}
+.street-landing-camera-name { font-size:var(--adt-text-small); font-weight:var(--adt-weight-semibold); }
+.street-landing-camera-live {
+  display:inline-flex; align-items:center; gap:var(--adt-space-1);
+  color:var(--adt-color-text-2); font-size:var(--adt-text-meta); white-space:nowrap;
+}
+.street-landing-camera-live[data-state=live]::before {
+  content:''; width:5px; height:5px; border-radius:50%; background:var(--adt-color-status-ok);
+}
+.street-landing-readout {
+  display:grid; grid-template-columns:1fr auto; align-items:baseline; column-gap:var(--adt-space-1);
+  padding-block:var(--adt-space-1); line-height:var(--adt-leading-tight);
+}
+.street-landing-phase { color:var(--adt-color-text-1); font-size:var(--adt-text-small); font-weight:var(--adt-weight-semibold); }
+.street-landing-phase[data-hold=true] { color:var(--adt-color-status-caution); }
+.street-landing-offset { color:var(--adt-color-text-1); font-size:var(--adt-text-small); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.street-landing-guide-status { grid-column:1 / -1; color:var(--adt-color-text-2); font-size:var(--adt-text-meta); }
+.street-panel button.street-landing-image {
+  position:relative; display:grid; place-items:center; width:100%; aspect-ratio:1; padding:0;
+  overflow:hidden; border:1px solid var(--adt-flight-border-strong); border-radius:var(--adt-radius-control);
+  background:var(--adt-flight-ground); color:var(--adt-flight-text-2); cursor:crosshair;
+  font-size:var(--adt-text-meta); font-weight:var(--adt-weight-medium);
+}
+.street-panel button.street-landing-image:disabled { cursor:default; }
+.street-landing-photo { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.street-landing-image[data-state=last] .street-landing-photo { opacity:.74; }
+.street-landing-waiting { padding:var(--adt-space-2); text-align:center; }
+.street-landing-boresight,.street-landing-aim,.street-landing-photo-target {
+  position:absolute; left:var(--landing-u,50%); top:var(--landing-v,50%);
+  transform:translate(-50%,-50%); pointer-events:none;
+}
+.street-landing-boresight { width:15px; height:15px; color:var(--adt-flight-text-1); filter:drop-shadow(0 0 1px var(--adt-flight-ground)); }
+.street-landing-boresight::before,.street-landing-boresight::after {
+  position:absolute; inset:50% auto auto 50%; content:''; background:currentColor; transform:translate(-50%,-50%);
+}
+.street-landing-boresight::before { width:1px; height:100%; }
+.street-landing-boresight::after { width:100%; height:1px; }
+.street-landing-photo-line {
+  position:absolute; left:50%; top:50%; width:var(--landing-photo-length); height:2px; pointer-events:none;
+  transform-origin:left center; transform:translateY(-50%) rotate(var(--landing-photo-angle));
+  background:var(--adt-flight-focus); box-shadow:0 0 0 1px var(--adt-flight-ground);
+}
+.street-landing-aim {
+  width:18px; height:18px; visibility:hidden; color:var(--adt-flight-text-1); border:1px solid currentColor;
+  border-radius:50%; box-shadow:0 0 0 1px var(--adt-flight-ground);
+}
+.street-landing-image:focus-visible .street-landing-aim { visibility:visible; }
+.street-landing-photo-target {
+  width:28px; height:28px; color:var(--adt-flight-focus); border:2px solid currentColor;
+  border-radius:var(--adt-radius-control); box-shadow:0 0 0 1px var(--adt-flight-ground),inset 0 0 0 1px var(--adt-flight-field);
+}
+.street-landing-photo-target::after {
+  position:absolute; inset:50% auto auto 50%; width:4px; height:4px; content:'';
+  transform:translate(-50%,-50%); border-radius:50%; background:currentColor;
+}
+.street-landing-markers.adt-seg { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.street-landing-markers.adt-seg button { min-height:calc(var(--adt-control-s) - 4px); padding:0; font-size:var(--adt-text-meta); }
+.street-landing-markers.adt-seg button[aria-pressed=true] { color:var(--adt-color-accent); }
+.street-landing-camera .street-landing-arm { padding-inline:var(--adt-space-1); font-size:var(--adt-text-small); }
+.street-landing-arm[data-armed=true]:not(:disabled) {
+  color:var(--adt-color-text-1); background:var(--adt-color-surface-raised);
+  border-color:var(--adt-color-border-strong); box-shadow:none;
+}
+.street-landing-arm[data-armed=true]:hover { background:var(--adt-color-surface-raised-hover); }
+@media (max-height:355px) {
+  .street-landing { --landing-inset-width:8.5rem; --landing-offset:var(--adt-space-2); }
+  body[data-comparison=true] .street-landing-hazard {
+    left:calc(var(--landing-inset-width) + var(--landing-offset) * 2); right:var(--landing-offset); width:fit-content;
+  }
+}
+
+/* GPS 끊김 시험 (visual_fix_mark.js): the chip that says GPS is lost, and the name of the ring the down lens's pictures
+   put the aircraft in, amber against the aircraft's own teal. */
+.street-panel { --street-fix:#b85c00; }
+[data-theme=dark] .street-panel { --street-fix:#ffb04d; }
+.street-gps { position:absolute; left:50%; top:14px; transform:translateX(-50%); display:flex; align-items:center; gap:var(--adt-space-2,8px); height:var(--adt-control-s,28px); padding:0 12px 0 10px; border-radius:var(--adt-radius-pill,999px); color:var(--adt-color-text-1,#213439); background:var(--adt-color-surface-overlay-solid,#f9fbf9); border:1px solid var(--street-fix); box-shadow:var(--adt-shadow-thumb,0 1px 2px #14212b24); font:var(--adt-weight-medium,600) var(--adt-text-small,12px)/1 var(--adt-font,Inter,Arial,sans-serif); font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none; transition:opacity var(--adt-motion-panel,200ms) var(--adt-ease,ease),translate var(--adt-motion-panel,200ms) var(--adt-ease,ease),display var(--adt-motion-panel,200ms) allow-discrete; }
+.street-gps i { flex:none; width:8px; height:8px; border-radius:50%; background:var(--street-fix); box-shadow:0 0 0 3px color-mix(in srgb,var(--street-fix) 22%,transparent); }
+.street-gps[data-status=unavailable] i { background:var(--adt-color-text-3,#7d8a8f); box-shadow:none; }
+.street-gps[hidden] { display:none; opacity:0; translate:0 -4px; }
+@starting-style { .street-gps:not([hidden]) { opacity:0; translate:0 -4px; } }
+/* Where the proximity chip is (.street-alert), GPS 끊김 stands under it. */
+.street-panel:has(.street-alert:not([hidden])) .street-gps { top:52px; }
+@media(max-width:800px){
+  body[data-comparison=true] .street-gps { top:calc(clamp(10px,2vh,20px) + 56px); }
+  body[data-comparison=true] .street-panel:has(.street-alert:not([hidden])) .street-gps { top:calc(clamp(10px,2vh,20px) + 94px); }
+}
+@media(max-width:378px){
+  body[data-comparison=true] .street-gps { top:calc(clamp(10px,2vh,20px) + 108px); }
+  body[data-comparison=true] .street-panel:has(.street-alert:not([hidden])) .street-gps { top:calc(clamp(10px,2vh,20px) + 146px); }
+}
+.street-tag.street-fix-tag { border-color:var(--street-fix); }
+.street-tag[data-kind=fix]::before { background:var(--street-fix); }
+.street-tag.street-fix-tag[hidden] { display:none; }
+@media (prefers-reduced-motion:reduce) { .street-gps { transition:none; } }

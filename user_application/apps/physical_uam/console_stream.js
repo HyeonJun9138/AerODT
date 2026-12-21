@@ -10,7 +10,7 @@ export function sensorRows(packet,now){
 }
 
 export function fleetStateText(summary={}) {
-  return `공중 ${summary.airborne??0}대 · 그중 대기 ${summary.holding??0}대`;
+  return `공중 ${summary.airborne??0}대, 그중 대기 ${summary.holding??0}대`;
 }
 
 export function waitingReport(rows=[],ports=[]) {

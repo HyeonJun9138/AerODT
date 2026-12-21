@@ -1,0 +1,286 @@
+import {iconNode} from './icons.js';
+import {studioBrand} from './studio_brand.js';
+import {StudioToolbar} from './studio_toolbar.js';
+import {toggleTheme,currentTheme} from '../design_system/theme.js';
+import {workspaceIcon,workspaceLabel,taskBack} from '../domains/workspace_tasks.js';
+import {LANGUAGE_EVENT,readHomeLanguage,shellWords,homeWords} from './home_language.js';
+import {homeDomainOf} from './home_domain.js';
+import {soundCue} from './sound/cue.js';
+
+// Whose page an opened page is: one page can be opened by several solutions (each domain's Library opens the
+// model page with its own models), and a page is made for the solution that opened it.
+const ownerOf=solution=>solution?`${solution.domain}/${solution.id}`:null;
+
+// The full-screen place a solution's mode opens in when it needs no globe: a
+// title bar with the way back to the mode cards, and one page a mode. A page's
+// code is loaded the first time its mode is opened and the page is kept after
+// that, so going back to the cards and returning shows the same unsaved work.
+export class StudioShell{
+  // keep: how many pages stay alive at once. A desktop keeps every page of the domain; a handheld browser, which
+  // closes a page that holds too much (visualization/memory_class.js), is given one: the page in hand.
+  constructor({document=globalThis.document,root,directory=null,pages={},onBack=()=>{},onOpen=()=>{},onClose=()=>{},keep=Infinity}){
+    Object.assign(this,{document,root,directory,pages,onBack,onOpen,onClose});
+    this.keep=Number.isFinite(keep)?Math.max(1,Math.floor(keep)):Infinity;
+    this.title=root.querySelector('[data-studio-title]');this.body=root.querySelector('[data-studio-body]');
+    this.back=root.querySelector('[data-studio-back]');this.themeButton=root.querySelector('[data-studio-theme]');
+    // One bar for the frame and the page (DESIGN.md "바깥과 안"): a page's views stand beside the title, its
+    // tools at the end. Each page has its own pair of slots; only the page in sight shows its own.
+    this.bar=root.querySelector('.studio-shell__bar');
+    this.barViews=this.document.createElement('div');this.barViews.className='studio-shell__views';
+    this.barTools=this.document.createElement('div');this.barTools.className='studio-shell__tools';
+    if(this.title?.after){
+      this.title.after(this.barViews);
+      const spacer=this.bar?.querySelector?.('.studio-shell__spacer');
+      (spacer??this.barViews).after(this.barTools);
+    }
+    this.toolbar=new StudioToolbar(this.document,this.bar,this.title,this.barViews,this.barTools);
+    this.opened=new Map();this.current=null;this.solution=null;this.item=null;this.backWords={};
+    // The frame speaks the home's language (shell/home_language.js); a page's inside is the page's own.
+    this.language=readHomeLanguage();
+    this.languageChanged=event=>{this.language=event.detail?.language==='en'?'en':'ko';if(this.isOpen&&this.item)this.paintFrame();};
+    this.document.addEventListener?.(LANGUAGE_EVENT,this.languageChanged);
+    this.directoryTransition=null;this.swapPending=false;
+    if(this.back)this.back.onclick=()=>this.returnToDirectory();
+    if(this.themeButton)this.themeButton.onclick=()=>toggleTheme({document:this.document});
+    // Whoever changes the theme (this button, the sidebar, home), the open page repaints in it.
+    this.themeChanged=()=>{this.paintTheme();if(this.isOpen)this.opened.get(this.current)?.studio?.activate?.();};
+    this.document.addEventListener?.('aerodt-theme',this.themeChanged);
+    // Keys typed in a studio never reach the map shortcuts behind it.
+    root.addEventListener?.('keydown',event=>event.stopPropagation());
+  }
+  get isOpen(){return this.root.hidden===false;}
+  focusPage(){
+    if(this.isOpen)(this.failure?.retry??this.title)?.focus?.({preventScroll:true});
+  }
+  can(item){return Boolean(item?.opens&&this.pages[item.opens]);}
+  directoryCard(item){
+    return Array.from(this.directory?.querySelectorAll('[data-mode]')??[]).find(card=>card.dataset.mode===item?.id);
+  }
+  clearDirectoryTransition(){
+    this.directoryTransition=null;this.swapPending=false;
+    delete this.document.documentElement.dataset.studioTransition;
+    this.directory.querySelector('[data-studio-target]')?.removeAttribute('data-studio-target');
+  }
+  navigateDirectory(item,direction,swap){
+    if(this.swapPending)return;
+    if(this.directoryTransition){
+      this.directoryTransition.skipTransition();
+      this.clearDirectoryTransition();
+    }
+    const doc=this.document,card=this.directoryCard(item);
+    const reduced=doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if(!card||!doc.startViewTransition||reduced){swap(false);return;}
+    card.dataset.studioTarget='';
+    doc.documentElement.dataset.studioTransition=direction;
+    this.swapPending=true;
+    const transition=doc.startViewTransition(()=>{
+      if(this.directoryTransition!==transition)return;
+      this.swapPending=false;
+      swap(true);
+      // Opening the directory rebuilds its rows before the incoming capture.
+      this.directoryCard(item)?.setAttribute('data-studio-target','');
+    });
+    this.directoryTransition=transition;
+    transition.ready.catch(()=>{});
+    const finish=()=>{if(this.directoryTransition===transition)this.clearDirectoryTransition();};
+    transition.finished.then(finish,finish);
+  }
+  returnToDirectory(){
+    const {solution,item}=this;
+    if(!this.isOpen||!item)return;
+    const back=this.visit?.returnTo;
+    if(back){
+      const studio=this.opened.get(this.current)?.studio;
+      this.close();
+      back(studio);
+      return;
+    }
+    this.navigateDirectory(item,'closing',animated=>{
+      this.close();
+      this.onBack(solution,item,animated);
+    });
+  }
+  paintTheme(){
+    if(!this.themeButton)return;
+    const light=currentTheme(this.document)==='light',label=light?this.words.toDark:this.words.toLight;
+    this.themeButton.setAttribute('aria-label',label);this.themeButton.title=label;
+    this.themeButton.replaceChildren(iconNode(this.document,light?'moon':'sun')??'');
+  }
+  // `backLabel` and `backTitle` name the way back when it is not the solution's modes (a solution that is one studio).
+  get words(){return shellWords[this.language]??shellWords.ko;}
+  name(solution,item=null){return workspaceLabel(this.language,solution,item);}
+  // The title and the way back, in the frame's language.
+  paintFrame(){
+    this.toolbar.label(this.language);
+    const {solution,item}=this;
+    if(this.title){
+      const label=this.name(solution,item),brand=studioBrand(this.document,item.opens,label);
+      if(brand)this.title.replaceChildren(brand.mark,brand.name);
+      else this.title.textContent=label;
+    }
+    if(this.back){
+      const tasks=this.visit?.returnTo?null:taskBack(this.language,solution,item);
+      const name=tasks?.label??this.backWords.backLabel??this.name(solution);
+      const title=tasks?.title??this.backWords.backTitle??this.words.backTitle(name);
+      const span=this.back.querySelector?.('span');if(span)span.textContent=name;
+      this.back.title=title;this.back.setAttribute('aria-label',title);
+    }
+    this.paintTheme();
+  }
+  clearFailure(){
+    this.failure?.host.remove();
+    this.failure=null;
+  }
+  async open(solution,item,options={}){
+    if(!this.can(item))return null;
+    const {backLabel,backTitle,initialModel,returnTo,onReady}=options;
+    // The studio can be reused. Its caller and selection belong to this visit.
+    const visit=this.visit={returnTo};
+    const ready=async entry=>{
+      const studio=await entry.loading;
+      if(this.visit===visit&&studio)onReady?.(studio);
+      return studio;
+    };
+    this.clearFailure();
+    this.solution=solution;this.item=item;this.root.hidden=false;this.root.dataset.mode=item.opens;
+    this.root.dataset.pageEntry=this.directoryTransition?'morph':'slide';
+    this.onOpen?.(solution,item);
+    this.backWords={backLabel,backTitle};this.language=readHomeLanguage();
+    this.toolbar.watch(item.opens,this.language);
+    this.paintFrame();
+    if(!options.covered)this.focusPage();
+    for(const [key,entry] of this.opened){
+      entry.host.hidden=key!==item.opens;entry.bar.views.hidden=entry.bar.tools.hidden=key!==item.opens;
+      if(key!==item.opens)entry.studio?.deactivate?.();
+    }
+    this.current=item.opens;
+    let entry=this.opened.get(item.opens);
+    // Opened now for another solution than the one it was made for: it is let go and made again for this one.
+    if(entry&&entry.owner!==ownerOf(solution)){this.drop(item.opens,entry);entry=null;}
+    if(entry){
+      // The page in hand is the newest: where only some are kept, it is the last to go.
+      this.opened.delete(item.opens);this.opened.set(item.opens,entry);this.trim();
+      this.paintLayout();entry.studio?.activate?.();soundCue('trn.enter',{},this.document);return ready(entry);
+    }
+    const host=this.document.createElement('div');host.className='studio-shell__page';this.body.append(host);
+    const slot=()=>{const node=this.document.createElement('div');node.className='studio-shell__slot';return node;};
+    const bar={views:slot(),tools:slot()};this.barViews.append?.(bar.views);this.barTools.append?.(bar.tools);
+    // What a page may use of the frame: its two slots in the bar, and scene() to fill everything under the bar.
+    host.studioFrame={views:bar.views,tools:bar.tools,key:item.opens,displayHost:this.bar,
+      scene:()=>{host.dataset.layout='scene';if(this.current===item.opens)this.paintLayout();}};
+    // `domain` is the home domain the page is kept for (shell/home_domain.js), as the operator moves between the cards.
+    entry={host,bar,studio:null,loading:null,domain:homeDomainOf(solution),owner:ownerOf(solution)};this.opened.set(item.opens,entry);
+    // The pages before it go first, so the new page's scene is never built beside theirs.
+    this.trim();
+    this.paintLayout();
+    // A caller holding a full-screen arrival already owns the progress and the live region.
+    // In that case compose the actual page behind it, including the first render.
+    const loader=options.covered?null:this.loader(item);
+    if(loader){host.dataset.loading='';host.append(loader);}
+    const settle=()=>{
+      if(this.opened.get(item.opens)!==entry)return;
+      // The page is there: it is heard arriving as its cover goes (shell/sound).
+      if(this.current===item.opens)soundCue('trn.enter',{},this.document);
+      if(!loader?.isConnected)return;
+      loader.dataset.leaving='';
+      const remove=()=>{loader.remove();delete host.dataset.loading;};
+      if(this.document.defaultView?.setTimeout)this.document.defaultView.setTimeout(remove,220);else remove();
+    };
+    entry.loading=Promise.resolve().then(()=>this.pages[item.opens](host,item,initialModel)).then(studio=>{
+      settle();
+      if(this.opened.get(item.opens)!==entry){studio?.destroy?.();return null;}
+      entry.studio=studio;
+      if(this.current!==item.opens)studio?.deactivate?.();
+      return studio;
+    }).catch(error=>{
+      loader?.remove?.();
+      if(this.opened.get(item.opens)!==entry)return null;
+      // A failed host cannot be reused. Leaving it in the body would push
+      // every subsequent scene below the viewport, including a valid retry.
+      this.drop(item.opens,entry);
+      if(this.current!==item.opens)return null;
+      this.paintLayout();
+      const panel=this.document.createElement('section');
+      panel.className='studio-shell__error';panel.setAttribute('role','alert');
+      const note=this.document.createElement('p');
+      const hint=error?.uiHint || this.words.openFailed(this.name(solution,item));
+      note.textContent=hint;
+      const retry=this.document.createElement('button');
+      retry.type='button';retry.className='adt-btn adt-btn--primary';
+      retry.textContent=homeWords[this.language].retry;
+      retry.onclick=()=>{
+        if(this.failure?.host===panel)return this.open(solution,item,{...options,covered:false});
+      };
+      this.failure={host:panel,retry,hint};
+      panel.append(note,retry);this.body.append(panel);
+      if(!options.covered)this.focusPage();
+      return null;
+    });
+    return ready(entry);
+  }
+  // Scene pages fill everything under the bar; other pages keep the sheet with its margin.
+  paintLayout(){
+    const layout=this.opened.get(this.current)?.host?.dataset?.layout;
+    if(layout)this.root.dataset.layout=layout;else delete this.root.dataset.layout;
+  }
+  loader(item){
+    const d=this.document,box=d.createElement('div');box.className='studio-shell__loading';box.setAttribute('role','status');
+    if(this.solution)box.dataset.domain=homeDomainOf(this.solution);
+    const inner=d.createElement('div');inner.className='adt-loader';
+    const name=this.solution?this.name(this.solution,item):item.label;
+    const brand=studioBrand(d,item.opens,name);
+    const mark=brand?.mark??iconNode(d,workspaceIcon(this.solution,item),{size:44,className:'adt-loader__mark'});
+    if(mark?.classList)mark.classList.add('adt-loader__mark');
+    const label=d.createElement('p');label.className='adt-loader__label';label.textContent=name;
+    const status=d.createElement('span');status.className='adt-loader__status';status.textContent=this.words.preparing;
+    const bar=d.createElement('div');bar.className='adt-loader__bar';
+    const ring=d.createElement('div');ring.className='workspace-approach';ring.setAttribute('aria-hidden','true');
+    if(mark)ring.append(mark);
+    inner.append(ring,label,bar,status);box.append(inner);
+    return box;
+  }
+  close(){
+    this.visit=null;
+    this.toolbar.reset();
+    this.clearFailure();
+    const wasOpen=this.isOpen;
+    if(this.current)this.opened.get(this.current)?.studio?.deactivate?.();
+    this.root.hidden=true;this.current=null;this.item=null;
+    if(wasOpen){soundCue('trn.leave',{},this.document);this.onClose?.();}
+  }
+  // Studios are kept while the operator stays in their domain, so going back to the
+  // cards and returning shows the same unsaved work. Moving to another domain lets them
+  // go: destroyed, their page removed, nothing of theirs left waiting.
+  releaseOtherDomains(domain){
+    for(const [key,entry] of [...this.opened]){
+      if(!entry.domain||entry.domain===domain||key===this.current)continue;
+      this.drop(key,entry);
+    }
+  }
+  // No more pages than `keep`: the oldest go, never the page in hand. Their unsaved work goes with them, which is
+  // what a browser that would otherwise close the whole page leaves room for.
+  trim(){
+    for(const [key,entry] of [...this.opened]){
+      if(this.opened.size<=this.keep)break;
+      if(key!==this.current)this.drop(key,entry);
+    }
+  }
+  // A kept page let go: destroyed, its page and its slots in the bar removed.
+  drop(key,entry){
+    this.opened.delete(key);entry.studio?.destroy?.();entry.host.remove();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();
+  }
+  // Which studios are kept, by domain: for the lifecycle check and the tests.
+  kept(){return [...this.opened].map(([key,entry])=>({key,domain:entry.domain,active:key===this.current}));}
+  destroy(){
+    this.visit=null;
+    this.toolbar.reset();
+    this.clearFailure();
+    if(this.directoryTransition){
+      this.directoryTransition.skipTransition();this.clearDirectoryTransition();
+    }
+    for(const entry of this.opened.values()){entry.studio?.destroy?.();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();}
+    this.opened.clear();this.root.hidden=true;delete this.root.dataset.layout;
+    this.document.removeEventListener?.('aerodt-theme',this.themeChanged);
+    this.document.removeEventListener?.(LANGUAGE_EVENT,this.languageChanged);
+  }
+}

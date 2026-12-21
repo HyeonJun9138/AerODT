@@ -68,9 +68,59 @@
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/amvlab_evtol/asset.json",
       "model": "aircraft/civilian/amvlab_evtol/model.glb",
-      "thumbnail": "aircraft/civilian/amvlab_evtol/thumbnail.jpg",
+      "thumbnail": "aircraft/civilian/amvlab_evtol/thumbnail_flight_018ae051c19e.jpg",
       "attribution": "aircraft/civilian/amvlab_evtol/attribution.txt",
       "sha256": "fb6e73357e2b5c68d49c42f2726f7a8b985b91e5fe1680cd438d2ccab77191ba"
+    },
+    {
+      "asset_id": "drone_hex_pro",
+      "title": "Six-rotor survey platform",
+      "category": "aircraft/civilian",
+      "metadata": "aircraft/civilian/drone_hex_pro/asset.json",
+      "model": "aircraft/civilian/drone_hex_pro/model.glb",
+      "thumbnail": "aircraft/civilian/drone_hex_pro/thumbnail.jpg",
+      "attribution": "aircraft/civilian/drone_hex_pro/attribution.txt",
+      "sha256": "2d150fa5397946df3a5c85302557b14048e65c07cb27eb6ec57588374a827d29"
+    },
+    {
+      "asset_id": "drone_high_wing",
+      "title": "High-wing electric trainer",
+      "category": "aircraft/civilian",
+      "metadata": "aircraft/civilian/drone_high_wing/asset.json",
+      "model": "aircraft/civilian/drone_high_wing/model.glb",
+      "thumbnail": "aircraft/civilian/drone_high_wing/thumbnail.jpg",
+      "attribution": "aircraft/civilian/drone_high_wing/attribution.txt",
+      "sha256": "152f3331dc45bad2afad28c9bd25083371f87bb9a2eeead99fe7299fd873c383"
+    },
+    {
+      "asset_id": "drone_kp2_mini",
+      "title": "KP-2 Mini white joined-wing tiltrotor",
+      "category": "aircraft/civilian",
+      "metadata": "aircraft/civilian/drone_kp2_mini/asset.json",
+      "model": "aircraft/civilian/drone_kp2_mini/model.glb",
+      "thumbnail": "aircraft/civilian/drone_kp2_mini/thumbnail.jpg",
+      "attribution": "aircraft/civilian/drone_kp2_mini/attribution.txt",
+      "sha256": "52ce063fd2aefce7a8f9d1dccb7a38b28079e65c5eb88fd7e72640eb7789cc80"
+    },
+    {
+      "asset_id": "drone_powered_glider",
+      "title": "Electric touring glider",
+      "category": "aircraft/civilian",
+      "metadata": "aircraft/civilian/drone_powered_glider/asset.json",
+      "model": "aircraft/civilian/drone_powered_glider/model.glb",
+      "thumbnail": "aircraft/civilian/drone_powered_glider/thumbnail.jpg",
+      "attribution": "aircraft/civilian/drone_powered_glider/attribution.txt",
+      "sha256": "05bea1756c65cb11dd075fde94a44a03c1cfd0d821ea139ff2e4fda31f167dbb"
+    },
+    {
+      "asset_id": "drone_vtol_pusher",
+      "title": "Lift-and-cruise mapping UAV",
+      "category": "aircraft/civilian",
+      "metadata": "aircraft/civilian/drone_vtol_pusher/asset.json",
+      "model": "aircraft/civilian/drone_vtol_pusher/model.glb",
+      "thumbnail": "aircraft/civilian/drone_vtol_pusher/thumbnail.jpg",
+      "attribution": "aircraft/civilian/drone_vtol_pusher/attribution.txt",
+      "sha256": "12be70c2278f6b80c2ce290fb3179313394e72e6555dad3efde477e6a1f8ffa9"
     },
     {
       "asset_id": "joby_s4",
@@ -78,7 +128,7 @@
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/joby_s4/asset.json",
       "model": "aircraft/civilian/joby_s4/model.glb",
-      "thumbnail": "aircraft/civilian/joby_s4/thumbnail.jpg",
+      "thumbnail": "aircraft/civilian/joby_s4/thumbnail_flight_5ac0c3a2c4bc.jpg",
       "attribution": "aircraft/civilian/joby_s4/attribution.txt",
       "sha256": "0f73ce4a33c724dd80ee67e40eb8bdb7a1c0907f6b0e53eee470d1e3edd6a682"
     },
@@ -88,9 +138,19 @@
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/kp2a/asset.json",
       "model": "aircraft/civilian/kp2a/model.glb",
-      "thumbnail": "aircraft/civilian/kp2a/thumbnail.jpg",
+      "thumbnail": "aircraft/civilian/kp2a/thumbnail_flight_105952eb048c.jpg",
       "attribution": "aircraft/civilian/kp2a/attribution.txt",
       "sha256": "86ed3f279648204da03017b02f9907ec45f994052434b5ffe122f6b665814c90"
+    },
+    {
+      "asset_id": "kp2a_skid",
+      "title": "KP2A-SKID UAM airframe",
+      "category": "aircraft/civilian",
+      "metadata": "aircraft/civilian/kp2a_skid/asset.json",
+      "model": "aircraft/civilian/kp2a_skid/flight_kp2a_skid_model.glb",
+      "thumbnail": "aircraft/civilian/kp2a_skid/thumbnail_flight_8b7a09ec2108.jpg",
+      "attribution": "aircraft/civilian/kp2a_skid/attribution.txt",
+      "sha256": "7b43d0eba3cafa97284c78d0c81dd420eccdab875db58abae07d72e7f3bda286"
     },
     {
       "asset_id": "projectairsim_airtaxi",
@@ -103,6 +163,16 @@
       "sha256": "f952934ade8037dd3df433159d531c829a8d5280ac0721ba1788ded6fbb4a1af"
     },
     {
+      "asset_id": "volocity",
+      "title": "Volocopter VoloCity",
+      "category": "aircraft/civilian",
+      "metadata": "aircraft/civilian/volocity/asset.json",
+      "model": "aircraft/civilian/volocity/flight_volocity_batched_model.glb",
+      "thumbnail": "aircraft/civilian/volocity/thumbnail_flight_52aa7661d7aa.jpg",
+      "attribution": "aircraft/civilian/volocity/attribution.txt",
+      "sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043"
+    },
+    {
       "asset_id": "x_57",
       "title": "X-57",
       "category": "aircraft/civilian",
@@ -111,6 +181,16 @@
       "thumbnail": "aircraft/civilian/x_57/thumbnail.jpg",
       "attribution": "aircraft/civilian/x_57/attribution.txt",
       "sha256": "f7e36ef23425ab2aae808a2f19883b8d52a5c8b46fb7d92deb3449431f04333a"
+    },
+    {
+      "asset_id": "ew_uav_like",
+      "title": "전자전 무인기 (LOWUS 기체)",
+      "category": "aircraft/military",
+      "metadata": "aircraft/military/ew_uav_like/asset.json",
+      "model": "aircraft/military/ew_uav_like/model.glb",
+      "thumbnail": "aircraft/military/ew_uav_like/thumbnail.jpg",
+      "attribution": "aircraft/military/ew_uav_like/attribution.txt",
+      "sha256": "e4fc007de2deb75482783e04866b368fac450326488e7dc60094d82ea464f9ca"
     },
     {
       "asset_id": "global_hawk",
@@ -123,6 +203,326 @@
       "sha256": "75b62cc2fa101fc517b8be4ebe79a7cc5206bcce38efbf104dde7414c810b667"
     },
     {
+      "asset_id": "kf21_like",
+      "title": "KF-21 보라매",
+      "category": "aircraft/military",
+      "metadata": "aircraft/military/kf21_like/asset.json",
+      "model": "aircraft/military/kf21_like/model.glb",
+      "thumbnail": "aircraft/military/kf21_like/thumbnail.jpg",
+      "attribution": "aircraft/military/kf21_like/attribution.txt",
+      "sha256": "a6af295c5c05d658b54d5c106805b273476545ea4c70dee9ddb13afb761e3213"
+    },
+    {
+      "asset_id": "lowus_like",
+      "title": "저피탐 무인편대기 (LOWUS형)",
+      "category": "aircraft/military",
+      "metadata": "aircraft/military/lowus_like/asset.json",
+      "model": "aircraft/military/lowus_like/model.glb",
+      "thumbnail": "aircraft/military/lowus_like/thumbnail.jpg",
+      "attribution": "aircraft/military/lowus_like/attribution.txt",
+      "sha256": "b1ea16840e66307bfb89c1ac0aa3b043bab2ebde50dd9e12758f4eae2fc8cda3"
+    },
+    {
+      "asset_id": "rq4_global_hawk",
+      "title": "RQ-4 글로벌호크",
+      "category": "aircraft/military",
+      "metadata": "aircraft/military/rq4_global_hawk/asset.json",
+      "model": "aircraft/military/rq4_global_hawk/model.glb",
+      "thumbnail": "aircraft/military/rq4_global_hawk/thumbnail.jpg",
+      "attribution": "aircraft/military/rq4_global_hawk/attribution.txt",
+      "sha256": "c504c915dae24cd26d6b8aedbbe367f874c5840f982ccc7000de6fd851fabf8a"
+    },
+    {
+      "asset_id": "swarm_drone",
+      "title": "군집 소형 무인기 (발사관형 배회 드론)",
+      "category": "aircraft/military",
+      "metadata": "aircraft/military/swarm_drone/asset.json",
+      "model": "aircraft/military/swarm_drone/model.glb",
+      "thumbnail": "aircraft/military/swarm_drone/thumbnail.jpg",
+      "attribution": "aircraft/military/swarm_drone/attribution.txt",
+      "sha256": "7ced53810dc751cc5b40da190748a8b64b09d153479c14faea9aa25408a4b6ea"
+    },
+    {
+      "asset_id": "aa_gun_like",
+      "title": "고정고사포 (4연장 고사기관총 진지)",
+      "category": "ground/military",
+      "metadata": "ground/military/aa_gun_like/asset.json",
+      "model": "ground/military/aa_gun_like/model.glb",
+      "thumbnail": "ground/military/aa_gun_like/thumbnail.jpg",
+      "attribution": "ground/military/aa_gun_like/attribution.txt",
+      "sha256": "a98fdc78516736113c624b1e95c98dafa01932f3a5ee334a57576e458839d652"
+    },
+    {
+      "asset_id": "apc_like",
+      "title": "장갑차 (8륜 장갑차형)",
+      "category": "ground/military",
+      "metadata": "ground/military/apc_like/asset.json",
+      "model": "ground/military/apc_like/model.glb",
+      "thumbnail": "ground/military/apc_like/thumbnail.jpg",
+      "attribution": "ground/military/apc_like/attribution.txt",
+      "sha256": "80c133328781bd7ac47af376ae2b7891b17fdf5d68f2f3087cf0c26f84018462"
+    },
+    {
+      "asset_id": "command_post_like",
+      "title": "전방 지휘소",
+      "category": "ground/military",
+      "metadata": "ground/military/command_post_like/asset.json",
+      "model": "ground/military/command_post_like/model.glb",
+      "thumbnail": "ground/military/command_post_like/thumbnail.jpg",
+      "attribution": "ground/military/command_post_like/attribution.txt",
+      "sha256": "433099782d48f32d4094c9e1591bd8ef96d5a301c6f7a2d056ffe6ff72d1721c"
+    },
+    {
+      "asset_id": "datalink_jammer_like",
+      "title": "데이터링크 재밍 차량",
+      "category": "ground/military",
+      "metadata": "ground/military/datalink_jammer_like/asset.json",
+      "model": "ground/military/datalink_jammer_like/model.glb",
+      "thumbnail": "ground/military/datalink_jammer_like/thumbnail.jpg",
+      "attribution": "ground/military/datalink_jammer_like/attribution.txt",
+      "sha256": "a99877a3816b562c94560a83e1d6bae43b03a162a7a2cc88ab6bffae4bb8c284"
+    },
+    {
+      "asset_id": "gnss_jammer_like",
+      "title": "GNSS 재밍 차량",
+      "category": "ground/military",
+      "metadata": "ground/military/gnss_jammer_like/asset.json",
+      "model": "ground/military/gnss_jammer_like/model.glb",
+      "thumbnail": "ground/military/gnss_jammer_like/thumbnail.jpg",
+      "attribution": "ground/military/gnss_jammer_like/attribution.txt",
+      "sha256": "34ca2412b7c58520d0420b0dd764150defdc89bfd21ba849592558aa27960c6a"
+    },
+    {
+      "asset_id": "howitzer_like",
+      "title": "곡사포 (궤도형 자주곡사포)",
+      "category": "ground/military",
+      "metadata": "ground/military/howitzer_like/asset.json",
+      "model": "ground/military/howitzer_like/model.glb",
+      "thumbnail": "ground/military/howitzer_like/thumbnail.jpg",
+      "attribution": "ground/military/howitzer_like/attribution.txt",
+      "sha256": "98492fb3708e8875bb741b065ac0bbd59bc7a15d7d5c8410878b53b9d70fefc1"
+    },
+    {
+      "asset_id": "infantry_squad_like",
+      "title": "경계초소 (감시탑 초소)",
+      "category": "ground/military",
+      "metadata": "ground/military/infantry_squad_like/asset.json",
+      "model": "ground/military/infantry_squad_like/model.glb",
+      "thumbnail": "ground/military/infantry_squad_like/thumbnail.jpg",
+      "attribution": "ground/military/infantry_squad_like/attribution.txt",
+      "sha256": "b882d94cc9c831ab972acd9fb71578e45100ae2ad85b2fb82c808b5cab946cdc"
+    },
+    {
+      "asset_id": "lra_gun_like",
+      "title": "산악 포대 기지 (자주포)",
+      "category": "ground/military",
+      "metadata": "ground/military/lra_gun_like/asset.json",
+      "model": "ground/military/lra_gun_like/model.glb",
+      "thumbnail": "ground/military/lra_gun_like/thumbnail.jpg",
+      "attribution": "ground/military/lra_gun_like/attribution.txt",
+      "sha256": "fd95e76963890d4533b003b9dd3fb99b5a3b28d5bf4407b0c7af9407c19fa7de"
+    },
+    {
+      "asset_id": "lra_mrl_like",
+      "title": "산악 포대 기지 (로켓 발사대)",
+      "category": "ground/military",
+      "metadata": "ground/military/lra_mrl_like/asset.json",
+      "model": "ground/military/lra_mrl_like/model.glb",
+      "thumbnail": "ground/military/lra_mrl_like/thumbnail.jpg",
+      "attribution": "ground/military/lra_mrl_like/attribution.txt",
+      "sha256": "7d3525d14be8a360a44ec967ccdb59c33ad8d3e58ea36410ef999b5c34197b38"
+    },
+    {
+      "asset_id": "manpads_team_like",
+      "title": "휴대용 방공조",
+      "category": "ground/military",
+      "metadata": "ground/military/manpads_team_like/asset.json",
+      "model": "ground/military/manpads_team_like/model.glb",
+      "thumbnail": "ground/military/manpads_team_like/thumbnail.jpg",
+      "attribution": "ground/military/manpads_team_like/attribution.txt",
+      "sha256": "23c9917e21c4e558048a5688def16dad5c477610d2fc1a3112af94798d719c0a"
+    },
+    {
+      "asset_id": "mrl_truck_like",
+      "title": "방사포 (6륜 차량 다연장로켓)",
+      "category": "ground/military",
+      "metadata": "ground/military/mrl_truck_like/asset.json",
+      "model": "ground/military/mrl_truck_like/model.glb",
+      "thumbnail": "ground/military/mrl_truck_like/thumbnail.jpg",
+      "attribution": "ground/military/mrl_truck_like/attribution.txt",
+      "sha256": "1c73530aed6d14cb6b2e14c347da9d3af5b2913217c3348dc0daf4f298f0e5ff"
+    },
+    {
+      "asset_id": "sam_battery_c_like",
+      "title": "이동식 방공포대 C형",
+      "category": "ground/military",
+      "metadata": "ground/military/sam_battery_c_like/asset.json",
+      "model": "ground/military/sam_battery_c_like/model.glb",
+      "thumbnail": "ground/military/sam_battery_c_like/thumbnail.jpg",
+      "attribution": "ground/military/sam_battery_c_like/attribution.txt",
+      "sha256": "fb836fbe2ef9009d4e1c2660d15453a6c849153efafa64e52bc8187c9e15fc16"
+    },
+    {
+      "asset_id": "sam_site_a_like",
+      "title": "방공기지 A형",
+      "category": "ground/military",
+      "metadata": "ground/military/sam_site_a_like/asset.json",
+      "model": "ground/military/sam_site_a_like/model.glb",
+      "thumbnail": "ground/military/sam_site_a_like/thumbnail.jpg",
+      "attribution": "ground/military/sam_site_a_like/attribution.txt",
+      "sha256": "69b0ecc4e29d09d339c2ea31e0a6e5b2ade5088a53b64dee61b531395d1dac9f"
+    },
+    {
+      "asset_id": "sam_site_b_like",
+      "title": "장거리 방공기지 B형",
+      "category": "ground/military",
+      "metadata": "ground/military/sam_site_b_like/asset.json",
+      "model": "ground/military/sam_site_b_like/model.glb",
+      "thumbnail": "ground/military/sam_site_b_like/thumbnail.jpg",
+      "attribution": "ground/military/sam_site_b_like/attribution.txt",
+      "sha256": "1817a7b32ec3439a7ccafb5056de090c72bda4aabac70f7cdaffd9ee95066f1b"
+    },
+    {
+      "asset_id": "tank_like",
+      "title": "전차 (주력전차형)",
+      "category": "ground/military",
+      "metadata": "ground/military/tank_like/asset.json",
+      "model": "ground/military/tank_like/model.glb",
+      "thumbnail": "ground/military/tank_like/thumbnail.jpg",
+      "attribution": "ground/military/tank_like/attribution.txt",
+      "sha256": "b5ffedb35254844d1185b0c4b46421a2982b2d95de1df50156140a594d9653ce"
+    },
+    {
+      "asset_id": "tel_ballistic_like",
+      "title": "이동식 탄도미사일 발사대 (8x8 TEL)",
+      "category": "ground/military",
+      "metadata": "ground/military/tel_ballistic_like/asset.json",
+      "model": "ground/military/tel_ballistic_like/model.glb",
+      "thumbnail": "ground/military/tel_ballistic_like/thumbnail.jpg",
+      "attribution": "ground/military/tel_ballistic_like/attribution.txt",
+      "sha256": "9094ff20e5858d1f26e60466f8ec4448f41683544535ec4236a995013e3dc27a"
+    },
+    {
+      "asset_id": "arm_like",
+      "title": "대레이더 미사일 (ARM)",
+      "category": "munitions/military",
+      "metadata": "munitions/military/arm_like/asset.json",
+      "model": "munitions/military/arm_like/model.glb",
+      "thumbnail": "munitions/military/arm_like/thumbnail.jpg",
+      "attribution": "munitions/military/arm_like/attribution.txt",
+      "sha256": "282e76cab9ebf63a464921e9f73d46b268e276f569ace53c1959c5438828b2cd"
+    },
+    {
+      "asset_id": "atgm_like",
+      "title": "공대지 대전차 미사일",
+      "category": "munitions/military",
+      "metadata": "munitions/military/atgm_like/asset.json",
+      "model": "munitions/military/atgm_like/model.glb",
+      "thumbnail": "munitions/military/atgm_like/thumbnail.jpg",
+      "attribution": "munitions/military/atgm_like/attribution.txt",
+      "sha256": "eee29669ab49e7006fde69ccbe75fc7671baff960ce22a039f3bee5f0f1b7b14"
+    },
+    {
+      "asset_id": "standoff_missile_like",
+      "title": "원거리 공대지 미사일",
+      "category": "munitions/military",
+      "metadata": "munitions/military/standoff_missile_like/asset.json",
+      "model": "munitions/military/standoff_missile_like/model.glb",
+      "thumbnail": "munitions/military/standoff_missile_like/thumbnail.jpg",
+      "attribution": "munitions/military/standoff_missile_like/attribution.txt",
+      "sha256": "6413cc74804ee52fa1a4c3fe14c04987a47743fb7552ca84a321d054fae16584"
+    },
+    {
+      "asset_id": "aam_short_like",
+      "title": "단거리 공대공 미사일",
+      "category": "munitions/military",
+      "metadata": "munitions/military/aam_short_like/asset.json",
+      "model": "munitions/military/aam_short_like/model.glb",
+      "thumbnail": "munitions/military/aam_short_like/thumbnail.jpg",
+      "attribution": "munitions/military/aam_short_like/attribution.txt",
+      "sha256": "9db142113d245842aaf61fe2da59fec9ccaa266e4adbcbd6c43f098c66338de8"
+    },
+    {
+      "asset_id": "guided_bomb_like",
+      "title": "유도폭탄",
+      "category": "munitions/military",
+      "metadata": "munitions/military/guided_bomb_like/asset.json",
+      "model": "munitions/military/guided_bomb_like/model.glb",
+      "thumbnail": "munitions/military/guided_bomb_like/thumbnail.jpg",
+      "attribution": "munitions/military/guided_bomb_like/attribution.txt",
+      "sha256": "a501c43309e0bdbdf130f35100057da8a1cc688e7b914b89dae4de09025fcf27"
+    },
+    {
+      "asset_id": "sam_missile_c_like",
+      "title": "방공 미사일 C형",
+      "category": "munitions/military",
+      "metadata": "munitions/military/sam_missile_c_like/asset.json",
+      "model": "munitions/military/sam_missile_c_like/model.glb",
+      "thumbnail": "munitions/military/sam_missile_c_like/thumbnail.jpg",
+      "attribution": "munitions/military/sam_missile_c_like/attribution.txt",
+      "sha256": "6c67f61cd4c75c2ce90aeac8135add1aaa16cd33f8a8cf5fb0bb9612f0524799"
+    },
+    {
+      "asset_id": "aam_long_like",
+      "title": "장거리 공대공 미사일",
+      "category": "munitions/military",
+      "metadata": "munitions/military/aam_long_like/asset.json",
+      "model": "munitions/military/aam_long_like/model.glb",
+      "thumbnail": "munitions/military/aam_long_like/thumbnail.jpg",
+      "attribution": "munitions/military/aam_long_like/attribution.txt",
+      "sha256": "adc30d2790c32008b2b98b92775eae5a131f1138e6a2d65d96584dd0a2294a40"
+    },
+    {
+      "asset_id": "aam_red_like",
+      "title": "적 공대공 미사일",
+      "category": "munitions/military",
+      "metadata": "munitions/military/aam_red_like/asset.json",
+      "model": "munitions/military/aam_red_like/model.glb",
+      "thumbnail": "munitions/military/aam_red_like/thumbnail.jpg",
+      "attribution": "munitions/military/aam_red_like/attribution.txt",
+      "sha256": "7d2802e1dddcd34fbf603bf5c484992ad4996f1f6866a50c45a65c5debe1eddb"
+    },
+    {
+      "asset_id": "rocket70_like",
+      "title": "70mm 공대지 로켓 (2.75인치)",
+      "category": "munitions/military",
+      "metadata": "munitions/military/rocket70_like/asset.json",
+      "model": "munitions/military/rocket70_like/model.glb",
+      "thumbnail": "munitions/military/rocket70_like/thumbnail.jpg",
+      "attribution": "munitions/military/rocket70_like/attribution.txt",
+      "sha256": "7d8f5e4f0a59927fff5bd0be6aef3c2951340888c12c5203f2555f1b4977fd2c"
+    },
+    {
+      "asset_id": "manpads_missile_like",
+      "title": "휴대용 방공 미사일",
+      "category": "munitions/military",
+      "metadata": "munitions/military/manpads_missile_like/asset.json",
+      "model": "munitions/military/manpads_missile_like/model.glb",
+      "thumbnail": "munitions/military/manpads_missile_like/thumbnail.jpg",
+      "attribution": "munitions/military/manpads_missile_like/attribution.txt",
+      "sha256": "a40e355c6754d383e840a6a755f7043621360815f55f0e5d12229a7320479835"
+    },
+    {
+      "asset_id": "sam_missile_a_like",
+      "title": "방공 미사일 A형",
+      "category": "munitions/military",
+      "metadata": "munitions/military/sam_missile_a_like/asset.json",
+      "model": "munitions/military/sam_missile_a_like/model.glb",
+      "thumbnail": "munitions/military/sam_missile_a_like/thumbnail.jpg",
+      "attribution": "munitions/military/sam_missile_a_like/attribution.txt",
+      "sha256": "378c132bd598b76d1a9d934b40df6eb7d6ffbe1a6d870f1f5eed55f7756c7999"
+    },
+    {
+      "asset_id": "sam_missile_b_like",
+      "title": "장거리 방공 미사일 B형",
+      "category": "munitions/military",
+      "metadata": "munitions/military/sam_missile_b_like/asset.json",
+      "model": "munitions/military/sam_missile_b_like/model.glb",
+      "thumbnail": "munitions/military/sam_missile_b_like/thumbnail.jpg",
+      "attribution": "munitions/military/sam_missile_b_like/attribution.txt",
+      "sha256": "cad23115cc9584c76d83c5bfa1a1d264cc3099fdc6f57789858ee5c264c80c62"
+    },
+    {
       "asset_id": "ace",
       "title": "Advanced Composition Explorer",
       "category": "spacecraft/satellites",
@@ -130,7 +530,7 @@
       "model": "spacecraft/satellites/ace/model.glb",
       "thumbnail": "spacecraft/satellites/ace/thumbnail.jpg",
       "attribution": "spacecraft/satellites/ace/attribution.txt",
-      "sha256": "b03a394e57b6af3a1f3700f450d94a67dd3eaec8a00e125d2d005bd1359b6e9c"
+      "sha256": "76b7321d9d60d7b7d796830a3e9445829bafb78a6b3b3292992693ea01835e80"
     },
     {
       "asset_id": "acrimsat",
@@ -140,7 +540,7 @@
       "model": "spacecraft/satellites/acrimsat/model.glb",
       "thumbnail": "spacecraft/satellites/acrimsat/thumbnail.jpg",
       "attribution": "spacecraft/satellites/acrimsat/attribution.txt",
-      "sha256": "afa7d056e9415c4fb85dfff0727a71c088f721876fd7b539eaed4c5e5cd18de7"
+      "sha256": "8c8d764af392a19679cbf2f08607e1f56c888fcad5d37290fbaf466815534018"
     },
     {
       "asset_id": "aim",
@@ -150,7 +550,7 @@
       "model": "spacecraft/satellites/aim/model.glb",
       "thumbnail": "spacecraft/satellites/aim/thumbnail.jpg",
       "attribution": "spacecraft/satellites/aim/attribution.txt",
-      "sha256": "6e5b3d6bcfc7c75c33eac80b81771d413fcb265e4a3eaebaecabf34e8ff7e614"
+      "sha256": "a90e504dcacec48252cd7d7333ee3ac575a293937f96fdeaf87a0601542d888b"
     },
     {
       "asset_id": "aqua",
@@ -160,7 +560,7 @@
       "model": "spacecraft/satellites/aqua/model.glb",
       "thumbnail": "spacecraft/satellites/aqua/thumbnail.jpg",
       "attribution": "spacecraft/satellites/aqua/attribution.txt",
-      "sha256": "f0761181a1d378b6b3e270e8eee8bf20c241b7d577933630369b0cffd4b521e1"
+      "sha256": "76928a64d8bf631f6dcab1d664037a7d8b92b893ea9d5dffb8d3bafe3e3ff2df"
     },
     {
       "asset_id": "aquarius",
@@ -170,7 +570,7 @@
       "model": "spacecraft/satellites/aquarius/model.glb",
       "thumbnail": "spacecraft/satellites/aquarius/thumbnail.jpg",
       "attribution": "spacecraft/satellites/aquarius/attribution.txt",
-      "sha256": "dc81055c83e5da56d3ae57f4c967010be64ad5d01cee4cdb0a88c85c2b628116"
+      "sha256": "1d00ff7541b0f7e112248634f8e90f73f8462085699ba1370031e284929708d7"
     },
     {
       "asset_id": "aura",
@@ -180,7 +580,7 @@
       "model": "spacecraft/satellites/aura/model.glb",
       "thumbnail": "spacecraft/satellites/aura/thumbnail.jpg",
       "attribution": "spacecraft/satellites/aura/attribution.txt",
-      "sha256": "99d46cd9af551c7511befe47d3f24b9b957da6a9dc35a0e29fc784db9f55b381"
+      "sha256": "4c79768632bc3c74d8258b9d7f7652252e0168d26414224677b8c00f2f09d3f5"
     },
     {
       "asset_id": "calipso",
@@ -190,7 +590,7 @@
       "model": "spacecraft/satellites/calipso/model.glb",
       "thumbnail": "spacecraft/satellites/calipso/thumbnail.jpg",
       "attribution": "spacecraft/satellites/calipso/attribution.txt",
-      "sha256": "4abd7708d0f2629baf3e58e9d5df634c34692365791e58a7795742854e53de1d"
+      "sha256": "7470f5c89d21dc921fed9ad07f6e36fa6c8f04cb80797783b66c0f9a9f9c65fb"
     },
     {
       "asset_id": "chandra",
@@ -200,7 +600,7 @@
       "model": "spacecraft/satellites/chandra/model.glb",
       "thumbnail": "spacecraft/satellites/chandra/thumbnail.jpg",
       "attribution": "spacecraft/satellites/chandra/attribution.txt",
-      "sha256": "9383f44fc4c6eba73c40b0c2cfe33c08c90f1fb5230274bfdaa98e0c9f116a34"
+      "sha256": "93f748556675407fbe989aab68874542fb4e33265ff90d6cf60ba04877de1b3d"
     },
     {
       "asset_id": "cloudsat",
@@ -210,7 +610,7 @@
       "model": "spacecraft/satellites/cloudsat/model.glb",
       "thumbnail": "spacecraft/satellites/cloudsat/thumbnail.jpg",
       "attribution": "spacecraft/satellites/cloudsat/attribution.txt",
-      "sha256": "293aab60f12decc020fe7e19ddd0837b0643067425a4ad09f01ffd8a380e7423"
+      "sha256": "86a888bc90825a236f9c268fe3564eba827048f710f06f1f84d688eb470a61db"
     },
     {
       "asset_id": "cluster_ii",
@@ -220,7 +620,7 @@
       "model": "spacecraft/satellites/cluster_ii/model.glb",
       "thumbnail": "spacecraft/satellites/cluster_ii/thumbnail.jpg",
       "attribution": "spacecraft/satellites/cluster_ii/attribution.txt",
-      "sha256": "8ae96a980eba8857be28784c30cec61e20becf56ab2f3bfa6c2540607c610893"
+      "sha256": "884a558e94a9b79e0e4d96a45ae3f74f20e37674355e6b106552a8c11bd1056f"
     },
     {
       "asset_id": "cnofs",
@@ -230,7 +630,7 @@
       "model": "spacecraft/satellites/cnofs/model.glb",
       "thumbnail": "spacecraft/satellites/cnofs/thumbnail.jpg",
       "attribution": "spacecraft/satellites/cnofs/attribution.txt",
-      "sha256": "2d4f6c296b59daa80b668c8d51481771648964bfa41c88fbf232c44f19618fbb"
+      "sha256": "a31a2a4f51c787716da99e7a4f7d5c9ec6af3b33f62fdc846ddf5b2b7f0d3f47"
     },
     {
       "asset_id": "cubesat_1u",
@@ -240,7 +640,7 @@
       "model": "spacecraft/satellites/cubesat_1u/model.glb",
       "thumbnail": "spacecraft/satellites/cubesat_1u/thumbnail.jpg",
       "attribution": "spacecraft/satellites/cubesat_1u/attribution.txt",
-      "sha256": "bae308ea2e33778c93675909f7dc2e0d5d6916cd685668a463566c61224b1e85"
+      "sha256": "1f86671c154cbffd44a7c83dc0f428862790601b81ccbb3e4e1483b3b14e784a"
     },
     {
       "asset_id": "cubesat_2u",
@@ -250,7 +650,7 @@
       "model": "spacecraft/satellites/cubesat_2u/model.glb",
       "thumbnail": "spacecraft/satellites/cubesat_2u/thumbnail.jpg",
       "attribution": "spacecraft/satellites/cubesat_2u/attribution.txt",
-      "sha256": "30633496ef3aea790ec00782772757c78744ccaf08c9322eca380a6c4ad57ec9"
+      "sha256": "8a8e1c1b3b15bd70342f28d1027750efa18f5f774d2a8b0747ad4ddccebb3315"
     },
     {
       "asset_id": "cygnss",
@@ -260,7 +660,7 @@
       "model": "spacecraft/satellites/cygnss/model.glb",
       "thumbnail": "spacecraft/satellites/cygnss/thumbnail.jpg",
       "attribution": "spacecraft/satellites/cygnss/attribution.txt",
-      "sha256": "830321f2d30099b4355f835d7ae5a2ab1f9f91c292dd01dfc008b8d4bf64c962"
+      "sha256": "aff7be8600cefade4f97727160f060281048cb3a3c029f9bf7f4956a39395fcf"
     },
     {
       "asset_id": "dscovr",
@@ -270,7 +670,7 @@
       "model": "spacecraft/satellites/dscovr/model.glb",
       "thumbnail": "spacecraft/satellites/dscovr/thumbnail.jpg",
       "attribution": "spacecraft/satellites/dscovr/attribution.txt",
-      "sha256": "265b703538b635128ffa32bc9f4d7b528ba6900e9ac1fbcf201dcdd54a5dadae"
+      "sha256": "0f1c6acd65ad7daaebf901986ee04d3f1ee84562d31e55e9c874ae32a18860c7"
     },
     {
       "asset_id": "eo_1",
@@ -280,7 +680,7 @@
       "model": "spacecraft/satellites/eo_1/model.glb",
       "thumbnail": "spacecraft/satellites/eo_1/thumbnail.jpg",
       "attribution": "spacecraft/satellites/eo_1/attribution.txt",
-      "sha256": "2d26422a45147e86c93c535979b1d9ae16d34fc0171f661dec051bca61c14a74"
+      "sha256": "1e6e831de5f0cfe150982572338c465765e04e3af7522a27b79d2ece06b3d9aa"
     },
     {
       "asset_id": "fermi",
@@ -290,7 +690,7 @@
       "model": "spacecraft/satellites/fermi/model.glb",
       "thumbnail": "spacecraft/satellites/fermi/thumbnail.jpg",
       "attribution": "spacecraft/satellites/fermi/attribution.txt",
-      "sha256": "d345f3b0595f7792f699acf33b28d7401cb53cc2a20b735bca00e95644e3813c"
+      "sha256": "0585d1ed333dbb90de71a317658c60be32bec1dcfb3a055b53dc554c11a02a75"
     },
     {
       "asset_id": "fuse",
@@ -300,7 +700,7 @@
       "model": "spacecraft/satellites/fuse/model.glb",
       "thumbnail": "spacecraft/satellites/fuse/thumbnail.jpg",
       "attribution": "spacecraft/satellites/fuse/attribution.txt",
-      "sha256": "056c26e4f48bc362790ebc42c7c85101037c92b4f50a313bbe2783fc7004cdf8"
+      "sha256": "3524cdcfc5ae96360dc43ef6d5b9d81c92b912ca30da6042de6f215d33f807f0"
     },
     {
       "asset_id": "geotail",
@@ -310,7 +710,7 @@
       "model": "spacecraft/satellites/geotail/model.glb",
       "thumbnail": "spacecraft/satellites/geotail/thumbnail.jpg",
       "attribution": "spacecraft/satellites/geotail/attribution.txt",
-      "sha256": "3b39a3fc157731421869dab707dd5c4d3d829ab0b727b2a6cc8bc211fd96a8ad"
+      "sha256": "c32c07e88fffad31a7b79d2e9645e9b89bef13c26fcae98513cc05740df46605"
     },
     {
       "asset_id": "goes",
@@ -320,7 +720,7 @@
       "model": "spacecraft/satellites/goes/model.glb",
       "thumbnail": "spacecraft/satellites/goes/thumbnail.jpg",
       "attribution": "spacecraft/satellites/goes/attribution.txt",
-      "sha256": "e2f690d3d59e101d6a75a8b0bdcbe1cf9f58a058d01eaceede8557460a6e9101"
+      "sha256": "66e3fac9d0624c7690eac21f9763d46a95cd1bf80755f1d961725a9b4a9bf674"
     },
     {
       "asset_id": "gpm",
@@ -330,7 +730,7 @@
       "model": "spacecraft/satellites/gpm/model.glb",
       "thumbnail": "spacecraft/satellites/gpm/thumbnail.jpg",
       "attribution": "spacecraft/satellites/gpm/attribution.txt",
-      "sha256": "7068c880770bb2ac936e804a1af48e564c90b829ff884c405a4759e8da9e693e"
+      "sha256": "38b36c44df2e9affb828ab8a34ce3b1cec1ac812821af21082e3cbbf043a6830"
     },
     {
       "asset_id": "grace",
@@ -340,7 +740,7 @@
       "model": "spacecraft/satellites/grace/model.glb",
       "thumbnail": "spacecraft/satellites/grace/thumbnail.jpg",
       "attribution": "spacecraft/satellites/grace/attribution.txt",
-      "sha256": "b376141db89a708acac65484b69ffafe36bbed00709f73c1c9d48cc3d5e3e499"
+      "sha256": "1003d93652ce959b4d7704743854d58b7e5723235f7f3c01043d9d06ad60f8c7"
     },
     {
       "asset_id": "hete_2",
@@ -350,7 +750,7 @@
       "model": "spacecraft/satellites/hete_2/model.glb",
       "thumbnail": "spacecraft/satellites/hete_2/thumbnail.jpg",
       "attribution": "spacecraft/satellites/hete_2/attribution.txt",
-      "sha256": "f514f7cff65c0d4d565408b3f6ba113c4a3b97321a3fe770c89f67820e83922c"
+      "sha256": "8eb17e47d7cd6709ac250fbacbdf2525592ac44ab663e2e5c62a4ece7fe8626e"
     },
     {
       "asset_id": "hinode",
@@ -360,7 +760,7 @@
       "model": "spacecraft/satellites/hinode/model.glb",
       "thumbnail": "spacecraft/satellites/hinode/thumbnail.jpg",
       "attribution": "spacecraft/satellites/hinode/attribution.txt",
-      "sha256": "104f23212d379541990c28b26999db3bcfb2ef0731285f2366219e5438e125e6"
+      "sha256": "af792a0de6342ce681b767c3b57803c839b8e14a0424ef92e733cf19dcdab149"
     },
     {
       "asset_id": "hubble",
@@ -370,7 +770,7 @@
       "model": "spacecraft/satellites/hubble/model.glb",
       "thumbnail": "spacecraft/satellites/hubble/thumbnail.jpg",
       "attribution": "spacecraft/satellites/hubble/attribution.txt",
-      "sha256": "e5ba4de15c7d359ac8fa1ab7e286aff42dec09c0fadae3db99252587f39fa384"
+      "sha256": "567933d3f488c78feaaf19fc00a7c11b0e386d92da9f4adb2b5436b1a453ea30"
     },
     {
       "asset_id": "ibex",
@@ -380,7 +780,7 @@
       "model": "spacecraft/satellites/ibex/model.glb",
       "thumbnail": "spacecraft/satellites/ibex/thumbnail.jpg",
       "attribution": "spacecraft/satellites/ibex/attribution.txt",
-      "sha256": "6ce15c60467673f599c7085ed5152a07d0335628109741848ce64835e3786406"
+      "sha256": "ce5b8fc0811f461cd178cd22d43a952a2a3da86bd6e7c208f55cca3fd77d02d9"
     },
     {
       "asset_id": "icecube",
@@ -390,7 +790,7 @@
       "model": "spacecraft/satellites/icecube/model.glb",
       "thumbnail": "spacecraft/satellites/icecube/thumbnail.jpg",
       "attribution": "spacecraft/satellites/icecube/attribution.txt",
-      "sha256": "7ad1a4be4beb2c1b62b6fc48a9538db6c914d871099681745e188deb1925f31a"
+      "sha256": "87b78f93469a3c03611851129f494f766af4a7a9f3fce155e9ee3d282296a76f"
     },
     {
       "asset_id": "icesat",
@@ -400,7 +800,7 @@
       "model": "spacecraft/satellites/icesat/model.glb",
       "thumbnail": "spacecraft/satellites/icesat/thumbnail.jpg",
       "attribution": "spacecraft/satellites/icesat/attribution.txt",
-      "sha256": "8843f2a22fd0f836b9d2374f60909276d28cb6909ca36f52db82fe01684958b1"
+      "sha256": "2af5e3df32abc32e1632b050453c4f00573ada83cac7b375055d6be1c8335c41"
     },
     {
       "asset_id": "icesat_2",
@@ -410,7 +810,7 @@
       "model": "spacecraft/satellites/icesat_2/model.glb",
       "thumbnail": "spacecraft/satellites/icesat_2/thumbnail.jpg",
       "attribution": "spacecraft/satellites/icesat_2/attribution.txt",
-      "sha256": "e7d260d69852fcd3367c8e7a3c236f8c0551c591abc5a8e8f42c0356a2eebf38"
+      "sha256": "a4bca6026196181574ad8d1bd76e10fc4a60f89e614254831f81b2c0c133a7e0"
     },
     {
       "asset_id": "iss",
@@ -420,7 +820,7 @@
       "model": "spacecraft/satellites/iss/model.glb",
       "thumbnail": "spacecraft/satellites/iss/thumbnail.jpg",
       "attribution": "spacecraft/satellites/iss/attribution.txt",
-      "sha256": "2ba4427413b0dd89a33d2acaf962dea8a96a3b1d8dceda05cc7aad547ffd3d16"
+      "sha256": "acbc590d780a8c9335cb65570fbba186a3c61e19ef83d7392da2d5cf080b1c95"
     },
     {
       "asset_id": "jason",
@@ -430,7 +830,7 @@
       "model": "spacecraft/satellites/jason/model.glb",
       "thumbnail": "spacecraft/satellites/jason/thumbnail.jpg",
       "attribution": "spacecraft/satellites/jason/attribution.txt",
-      "sha256": "11196765008ba79b4ed5f034a2858aae5d3c5615d6ad6f2ce20710e010ca263c"
+      "sha256": "e1c12a0653d19802d71f5b7878e4cbf6db2ede7a0ae84ee6ffbb382b4bbae92a"
     },
     {
       "asset_id": "jason_2",
@@ -440,7 +840,7 @@
       "model": "spacecraft/satellites/jason_2/model.glb",
       "thumbnail": "spacecraft/satellites/jason_2/thumbnail.jpg",
       "attribution": "spacecraft/satellites/jason_2/attribution.txt",
-      "sha256": "d04c5213ac2a154cc93b1a04f796b568917faf7a9775cbee47f2e026f6f0dd68"
+      "sha256": "2f9274a6fc577b4b40f054fa526f4d3bb8a1c555cb787f68d144a5f3bbdd92b0"
     },
     {
       "asset_id": "kepler",
@@ -450,7 +850,7 @@
       "model": "spacecraft/satellites/kepler/model.glb",
       "thumbnail": "spacecraft/satellites/kepler/thumbnail.jpg",
       "attribution": "spacecraft/satellites/kepler/attribution.txt",
-      "sha256": "382014d90e2cf3e1f23e931d233547e652fe3629fddfb5acb8a99e2ceb72ff19"
+      "sha256": "a60ab5b0e56c6708b4156e4ae5a45af604ea1b6d3e4679fa0c1a7c0c8205b902"
     },
     {
       "asset_id": "landsat_1_3",
@@ -460,7 +860,7 @@
       "model": "spacecraft/satellites/landsat_1_3/model.glb",
       "thumbnail": "spacecraft/satellites/landsat_1_3/thumbnail.jpg",
       "attribution": "spacecraft/satellites/landsat_1_3/attribution.txt",
-      "sha256": "5f4dc16afe9cfabe09dd8d622b1f4f90aee915794b345523a8c1688c59726626"
+      "sha256": "11910149a99d787407fdf6a94f6edbe937f324bb9aeb710a9ff663e2c602bec8"
     },
     {
       "asset_id": "landsat_4_5",
@@ -470,7 +870,7 @@
       "model": "spacecraft/satellites/landsat_4_5/model.glb",
       "thumbnail": "spacecraft/satellites/landsat_4_5/thumbnail.jpg",
       "attribution": "spacecraft/satellites/landsat_4_5/attribution.txt",
-      "sha256": "f3724faa1a110f6d18a1fa1914a96e92b9e67ba84201a9cf2315b24f1b531474"
+      "sha256": "09e21ea01d1ddd5aca1c91f765b84502dd04e6841854bf58e0bb78bc9a33f3df"
     },
     {
       "asset_id": "landsat_7",
@@ -480,7 +880,7 @@
       "model": "spacecraft/satellites/landsat_7/model.glb",
       "thumbnail": "spacecraft/satellites/landsat_7/thumbnail.jpg",
       "attribution": "spacecraft/satellites/landsat_7/attribution.txt",
-      "sha256": "0ecb0a11a405d6f21a9cca60a65fdbaaaf1d00e026de50ad55e9074279829687"
+      "sha256": "3759ba2954b1a70b9a491d85ab1668a2db3fff14bbfdb200eef3fc86a2737647"
     },
     {
       "asset_id": "landsat_8",
@@ -490,7 +890,7 @@
       "model": "spacecraft/satellites/landsat_8/model.glb",
       "thumbnail": "spacecraft/satellites/landsat_8/thumbnail.jpg",
       "attribution": "spacecraft/satellites/landsat_8/attribution.txt",
-      "sha256": "8b599e867be20589cd35e55ed1d46da104299b430b1827b548a25d3fad0a314d"
+      "sha256": "877378939d5d25811f63dfb579d5574d41f52ecd44496089760f6c7e96b4a1be"
     },
     {
       "asset_id": "mir",
@@ -500,7 +900,7 @@
       "model": "spacecraft/satellites/mir/model.glb",
       "thumbnail": "spacecraft/satellites/mir/thumbnail.jpg",
       "attribution": "spacecraft/satellites/mir/attribution.txt",
-      "sha256": "afd22638606c5545f6f730f4c663640912b17cedd1f677ca4e8cf01b6d4819e4"
+      "sha256": "e0dbf777aade6463bca81200efea948b9d0a7994ab87fed33ad8d677430f05e7"
     },
     {
       "asset_id": "mirata",
@@ -510,7 +910,7 @@
       "model": "spacecraft/satellites/mirata/model.glb",
       "thumbnail": "spacecraft/satellites/mirata/thumbnail.jpg",
       "attribution": "spacecraft/satellites/mirata/attribution.txt",
-      "sha256": "a384c73031c6fe2130e5ad0367487f81bf64c5cf56cbe20b1694c373af3baa12"
+      "sha256": "be401a5a82cfc7d81c8b746b6c613fedcaaaab7d670d6895afad2625b0605283"
     },
     {
       "asset_id": "mms",
@@ -520,7 +920,7 @@
       "model": "spacecraft/satellites/mms/model.glb",
       "thumbnail": "spacecraft/satellites/mms/thumbnail.jpg",
       "attribution": "spacecraft/satellites/mms/attribution.txt",
-      "sha256": "e3688a8db82f1918c3b4525f4ceed08b614a3a2c5be09ade5711baba30262eef"
+      "sha256": "79dbaba8668fdc80147ec32f8d0ff27015e41028cd6f279400caa9fe5488ec5a"
     },
     {
       "asset_id": "oco_2",
@@ -530,7 +930,7 @@
       "model": "spacecraft/satellites/oco_2/model.glb",
       "thumbnail": "spacecraft/satellites/oco_2/thumbnail.jpg",
       "attribution": "spacecraft/satellites/oco_2/attribution.txt",
-      "sha256": "5aba302aaf91fe1a915f1121683aca6ef7ad65d7a82dad65f363361e5009b1ef"
+      "sha256": "1e7d524758fcbb227fa58cb4823484b1b23926100aacc8b5ff8516f13ea21657"
     },
     {
       "asset_id": "poes",
@@ -540,7 +940,7 @@
       "model": "spacecraft/satellites/poes/model.glb",
       "thumbnail": "spacecraft/satellites/poes/thumbnail.jpg",
       "attribution": "spacecraft/satellites/poes/attribution.txt",
-      "sha256": "30a8bfdb6585bb87e27d8a847046a55f8c299456e3752d1b00786942c59035aa"
+      "sha256": "259ef8928d2cf86de7d383a4c82304722d5e0d8b2a72c974955da285528a8b4d"
     },
     {
       "asset_id": "polar",
@@ -550,7 +950,7 @@
       "model": "spacecraft/satellites/polar/model.glb",
       "thumbnail": "spacecraft/satellites/polar/thumbnail.jpg",
       "attribution": "spacecraft/satellites/polar/attribution.txt",
-      "sha256": "0ffe9e41f6686db7dcaf3144f967f0f419e72b6a90218d955b1654cf0478801d"
+      "sha256": "3a1c59717f1dd4378b138a702025d1a279d4b20f9ed15cb3d4322e95cf4e3d44"
     },
     {
       "asset_id": "quikscat",
@@ -560,7 +960,7 @@
       "model": "spacecraft/satellites/quikscat/model.glb",
       "thumbnail": "spacecraft/satellites/quikscat/thumbnail.jpg",
       "attribution": "spacecraft/satellites/quikscat/attribution.txt",
-      "sha256": "fb95529d5402f705e4650e66b58c9e02b4ec3eff967d38f0dcbb7b35069cd734"
+      "sha256": "69a1ad7eabe74ad7aa5cda7deee4312f2a231cf1f8b30082b3ee7ebb18441122"
     },
     {
       "asset_id": "radarsat_1",
@@ -570,7 +970,7 @@
       "model": "spacecraft/satellites/radarsat_1/model.glb",
       "thumbnail": "spacecraft/satellites/radarsat_1/thumbnail.jpg",
       "attribution": "spacecraft/satellites/radarsat_1/attribution.txt",
-      "sha256": "db609daaf38354f67d73f412e44d78642383de157f0e2d1de85c3614562cb86f"
+      "sha256": "3ffb1d366a93250c8aba60f01db222cf8992ae5db14ed52f76d86afa8497e033"
     },
     {
       "asset_id": "rhessi",
@@ -580,7 +980,7 @@
       "model": "spacecraft/satellites/rhessi/model.glb",
       "thumbnail": "spacecraft/satellites/rhessi/thumbnail.jpg",
       "attribution": "spacecraft/satellites/rhessi/attribution.txt",
-      "sha256": "7760caeeb166179c8aaecb8699a157274090b624c4d0994a751255c2545df894"
+      "sha256": "00836dc3b6fada886b60fead919fd5252944072c0e1efa9aac53e96eb12e4ac7"
     },
     {
       "asset_id": "roman",
@@ -590,7 +990,7 @@
       "model": "spacecraft/satellites/roman/model.glb",
       "thumbnail": "spacecraft/satellites/roman/thumbnail.jpg",
       "attribution": "spacecraft/satellites/roman/attribution.txt",
-      "sha256": "f92b52b780eb0754a9ccefcec394194361fca59396b409e510beb7226326b471"
+      "sha256": "bbdfb4972ccc3475efa82142b482397879e40dde1b2639bf790357e46823d80d"
     },
     {
       "asset_id": "sac_c",
@@ -600,7 +1000,7 @@
       "model": "spacecraft/satellites/sac_c/model.glb",
       "thumbnail": "spacecraft/satellites/sac_c/thumbnail.jpg",
       "attribution": "spacecraft/satellites/sac_c/attribution.txt",
-      "sha256": "cf1e9ad3923ded6f6157ec06b545de50840b5b7c9526d0a9bda8be1f021ca745"
+      "sha256": "1cf724b5488739b588ad00e56a9bb8aad384672ff1f1b55f1141838d49643e01"
     },
     {
       "asset_id": "sdo",
@@ -610,7 +1010,7 @@
       "model": "spacecraft/satellites/sdo/model.glb",
       "thumbnail": "spacecraft/satellites/sdo/thumbnail.jpg",
       "attribution": "spacecraft/satellites/sdo/attribution.txt",
-      "sha256": "8ce4607bd65f098eee22f02717a182d6721610c940a961511dfbca832a3eda95"
+      "sha256": "c85329eafeb831374d13925a660d500e9e50eba2202e96046c06526b92e493fb"
     },
     {
       "asset_id": "seastar",
@@ -620,7 +1020,7 @@
       "model": "spacecraft/satellites/seastar/model.glb",
       "thumbnail": "spacecraft/satellites/seastar/thumbnail.jpg",
       "attribution": "spacecraft/satellites/seastar/attribution.txt",
-      "sha256": "e737d18316ebdd6d4703cb2b9545e9996fe0e72dc81a805a10ecc84542a85918"
+      "sha256": "7bc8359e2404ce124d65d1c45e7ec7c954362de7af10d851f8846e72692917b4"
     },
     {
       "asset_id": "sentinel_6",
@@ -630,7 +1030,7 @@
       "model": "spacecraft/satellites/sentinel_6/model.glb",
       "thumbnail": "spacecraft/satellites/sentinel_6/thumbnail.jpg",
       "attribution": "spacecraft/satellites/sentinel_6/attribution.txt",
-      "sha256": "cd257b8d63deef018d0227fa6c4bcb29974f257073c4d4f92abd557098b3d580"
+      "sha256": "401c3757a080461efc7488857d1784bde8c4531eb86fcf3fa9f596b5f1f5871b"
     },
     {
       "asset_id": "skylab",
@@ -640,7 +1040,7 @@
       "model": "spacecraft/satellites/skylab/model.glb",
       "thumbnail": "spacecraft/satellites/skylab/thumbnail.jpg",
       "attribution": "spacecraft/satellites/skylab/attribution.txt",
-      "sha256": "6246d3ba63a5950688020609a123c67816b15df1b8b155b43bd8e6a9da8f5b44"
+      "sha256": "cadd5213a7a94e1fdaf46575291275d310c9a06fe97b187354b88ee5124cae5f"
     },
     {
       "asset_id": "soho",
@@ -650,7 +1050,7 @@
       "model": "spacecraft/satellites/soho/model.glb",
       "thumbnail": "spacecraft/satellites/soho/thumbnail.jpg",
       "attribution": "spacecraft/satellites/soho/attribution.txt",
-      "sha256": "fac23d6f1032bf08833b08d81a9c945f81e2883ca974f37ff7d99fb94a320d93"
+      "sha256": "5203ad8ace73e30326c7a00705eee96787ef0cb3de68bf6fec8c3ce6b9a7d874"
     },
     {
       "asset_id": "sorce",
@@ -660,7 +1060,7 @@
       "model": "spacecraft/satellites/sorce/model.glb",
       "thumbnail": "spacecraft/satellites/sorce/thumbnail.jpg",
       "attribution": "spacecraft/satellites/sorce/attribution.txt",
-      "sha256": "8ec505080199227d25897f5157f4cd87e60092d69b16079deb3ca32caa2ce10d"
+      "sha256": "19cb5cc89f352a0795695d13ef14553e4b9456100f89b10d0b539d2c337354cc"
     },
     {
       "asset_id": "spitzer",
@@ -670,7 +1070,7 @@
       "model": "spacecraft/satellites/spitzer/model.glb",
       "thumbnail": "spacecraft/satellites/spitzer/thumbnail.jpg",
       "attribution": "spacecraft/satellites/spitzer/attribution.txt",
-      "sha256": "fa0b7c89fd2c8632d981d3a0ad471dc70620dda4e663788409b251e0f6e6f558"
+      "sha256": "b02dc2960b2ad9c1cf1a589191008ab793e7d5b12a8fa22b80290d1882b0d59b"
     },
     {
       "asset_id": "ssl_1300",
@@ -680,7 +1080,17 @@
       "model": "spacecraft/satellites/ssl_1300/model.glb",
       "thumbnail": "spacecraft/satellites/ssl_1300/thumbnail.jpg",
       "attribution": "spacecraft/satellites/ssl_1300/attribution.txt",
-      "sha256": "63cd644d67ee49ab79e313bb6cb0495e9f6072d421a84e116c2c3f9c40bf9c0c"
+      "sha256": "09229827ee3620e184a6f8bc412b10166a78ed41b194f40f3750ba8505ded977"
+    },
+    {
+      "asset_id": "starlink_v2_mini",
+      "title": "Starlink V2 Mini",
+      "category": "spacecraft/satellites",
+      "metadata": "spacecraft/satellites/starlink_v2_mini/asset.json",
+      "model": "spacecraft/satellites/starlink_v2_mini/model.glb",
+      "thumbnail": "spacecraft/satellites/starlink_v2_mini/thumbnail.jpg",
+      "attribution": "spacecraft/satellites/starlink_v2_mini/attribution.txt",
+      "sha256": "7c43c8efb9bae0c6520637a71a0524f17ea9d4fb6cb01a1c5f16297795d358f3"
     },
     {
       "asset_id": "stereo",
@@ -690,7 +1100,7 @@
       "model": "spacecraft/satellites/stereo/model.glb",
       "thumbnail": "spacecraft/satellites/stereo/thumbnail.jpg",
       "attribution": "spacecraft/satellites/stereo/attribution.txt",
-      "sha256": "0215f18b40bebb3652398b60e51cb5d8c6a4100a33a6a31768b9087d6239d9bf"
+      "sha256": "d3818280eb12d9ed285e3a2c2af97762bf667c757ffa84b01c022e77e7973331"
     },
     {
       "asset_id": "suomi_npp",
@@ -700,7 +1110,7 @@
       "model": "spacecraft/satellites/suomi_npp/model.glb",
       "thumbnail": "spacecraft/satellites/suomi_npp/thumbnail.jpg",
       "attribution": "spacecraft/satellites/suomi_npp/attribution.txt",
-      "sha256": "885278277ed8fa864368803b7da2046292754bff01033055d56fe86e8b951ee4"
+      "sha256": "443b34284ecd21893b385fc8d29df54880780803d7e4e46f0c1e6178baf7ad1f"
     },
     {
       "asset_id": "suzaku",
@@ -710,7 +1120,7 @@
       "model": "spacecraft/satellites/suzaku/model.glb",
       "thumbnail": "spacecraft/satellites/suzaku/thumbnail.jpg",
       "attribution": "spacecraft/satellites/suzaku/attribution.txt",
-      "sha256": "cf8432fb9127b4cb7b4ef72d12ccb8aec76f225d4e6cea96dbe53a72b0b129ac"
+      "sha256": "003d1c831081897f3347bfa5006e6be32396e2fdaec720c76fce4822d904dee7"
     },
     {
       "asset_id": "swas",
@@ -720,7 +1130,7 @@
       "model": "spacecraft/satellites/swas/model.glb",
       "thumbnail": "spacecraft/satellites/swas/thumbnail.jpg",
       "attribution": "spacecraft/satellites/swas/attribution.txt",
-      "sha256": "c1d58e66cb2f1185fc98b5941cbfeb3dbdb453b817a87f95e6bf8d176630f5a1"
+      "sha256": "281c15e497bd2085ca8125fa9da2b8b59b0bad7cf89fbf8d68ab30f00a3f51c1"
     },
     {
       "asset_id": "swift",
@@ -730,7 +1140,7 @@
       "model": "spacecraft/satellites/swift/model.glb",
       "thumbnail": "spacecraft/satellites/swift/thumbnail.jpg",
       "attribution": "spacecraft/satellites/swift/attribution.txt",
-      "sha256": "e7074fe1590550747fbcd6803b0c6086b4f57cafd8e3d93789f0b0b7e59b0372"
+      "sha256": "ab67f431fb30a03bec3731134e5a07925cc5faecc000f2d1ee1ffc316953b74d"
     },
     {
       "asset_id": "tdrs",
@@ -740,7 +1150,7 @@
       "model": "spacecraft/satellites/tdrs/model.glb",
       "thumbnail": "spacecraft/satellites/tdrs/thumbnail.jpg",
       "attribution": "spacecraft/satellites/tdrs/attribution.txt",
-      "sha256": "4508756798d827722608aa9001925f01ce6409b9e0fd910eacfde9c061139b9e"
+      "sha256": "7161e6b83904558411446664225bb5f8289b84ed460056d70e20128e628d25f4"
     },
     {
       "asset_id": "terra",
@@ -750,7 +1160,7 @@
       "model": "spacecraft/satellites/terra/model.glb",
       "thumbnail": "spacecraft/satellites/terra/thumbnail.jpg",
       "attribution": "spacecraft/satellites/terra/attribution.txt",
-      "sha256": "015d7b3b1dd3dc5f5473d7cbf6825f0c8d31cafce4ba3efcc72ba4e5296dafbf"
+      "sha256": "e43759835fce23f0ec77dd3493b12d7cf33f2642de192a353e461b4901284280"
     },
     {
       "asset_id": "tess",
@@ -760,7 +1170,7 @@
       "model": "spacecraft/satellites/tess/model.glb",
       "thumbnail": "spacecraft/satellites/tess/thumbnail.jpg",
       "attribution": "spacecraft/satellites/tess/attribution.txt",
-      "sha256": "2b82a0191af6f06081368bb59d6cbb63b13ad8f019cd7ad08229e911e5b9ee6a"
+      "sha256": "1c9a9a9f8c7a556482ee35c37309ecb160bb028130390c445f9ab6002667520a"
     },
     {
       "asset_id": "themis",
@@ -770,7 +1180,7 @@
       "model": "spacecraft/satellites/themis/model.glb",
       "thumbnail": "spacecraft/satellites/themis/thumbnail.jpg",
       "attribution": "spacecraft/satellites/themis/attribution.txt",
-      "sha256": "2dfe2a2e07de211f6686adbb612c09c5dfac62a397cb88343f119c2124d818e3"
+      "sha256": "c8cc21799bd4ad841d3a831752ef8bf6c592d3a898e0eed4b1f3328507945580"
     },
     {
       "asset_id": "toms",
@@ -780,7 +1190,7 @@
       "model": "spacecraft/satellites/toms/model.glb",
       "thumbnail": "spacecraft/satellites/toms/thumbnail.jpg",
       "attribution": "spacecraft/satellites/toms/attribution.txt",
-      "sha256": "36578255a65849073c12d596d255a2fc2042730576bfb433bb9073eb66d287d2"
+      "sha256": "46d2c1b59acc0dd64c0b31a3932e7feb54b0036d8bc1eda7b98c36991f5a8103"
     },
     {
       "asset_id": "topex",
@@ -790,7 +1200,7 @@
       "model": "spacecraft/satellites/topex/model.glb",
       "thumbnail": "spacecraft/satellites/topex/thumbnail.jpg",
       "attribution": "spacecraft/satellites/topex/attribution.txt",
-      "sha256": "e5ff3cae87bbdc59c07a626bea1907aa24678038e1431ff703e85fe9d5c88c0c"
+      "sha256": "9abd3c0a6a9b8bb04b762ddbafa96292c87427069659887a3650c953a9bdb28e"
     },
     {
       "asset_id": "trmm",
@@ -800,7 +1210,7 @@
       "model": "spacecraft/satellites/trmm/model.glb",
       "thumbnail": "spacecraft/satellites/trmm/thumbnail.jpg",
       "attribution": "spacecraft/satellites/trmm/attribution.txt",
-      "sha256": "2d285eef6c6d16616ef97c0686900f874b08263faae31e8d6bcd6df2c81c6a1d"
+      "sha256": "f415a9c468ff8627e101ca9753183130faa2313731efb40bfeafa11a23ece30e"
     },
     {
       "asset_id": "van_allen",
@@ -810,7 +1220,7 @@
       "model": "spacecraft/satellites/van_allen/model.glb",
       "thumbnail": "spacecraft/satellites/van_allen/thumbnail.jpg",
       "attribution": "spacecraft/satellites/van_allen/attribution.txt",
-      "sha256": "be9ed53e1452c615750e8d2f977a168eb95216cb82fb698c16d5e08cb4b891f0"
+      "sha256": "7bfcd0773b27d9916521359320fa62d6818063ba28ed58f700dd125c23974846"
     },
     {
       "asset_id": "wind",
@@ -820,7 +1230,7 @@
       "model": "spacecraft/satellites/wind/model.glb",
       "thumbnail": "spacecraft/satellites/wind/thumbnail.jpg",
       "attribution": "spacecraft/satellites/wind/attribution.txt",
-      "sha256": "59ddb3072cae38e3c8dc71cea8887f2db51a609251080add6c940241e1e7526f"
+      "sha256": "2c6b22b87c661394e3197e2febeaaae0dc262f4bab24dba69dc604ded4d64e5d"
     },
     {
       "asset_id": "wire",
@@ -830,7 +1240,7 @@
       "model": "spacecraft/satellites/wire/model.glb",
       "thumbnail": "spacecraft/satellites/wire/thumbnail.jpg",
       "attribution": "spacecraft/satellites/wire/attribution.txt",
-      "sha256": "adffb87ebd6d884f47b8d82b0aa8c37f72dc1c72bf532ba4117a94c392f6b2d0"
+      "sha256": "5afc2d0f3f6753cd969378044090b55f6a95c8548c990e869f65960fd1aa6761"
     },
     {
       "asset_id": "wmap",
@@ -840,7 +1250,7 @@
       "model": "spacecraft/satellites/wmap/model.glb",
       "thumbnail": "spacecraft/satellites/wmap/thumbnail.jpg",
       "attribution": "spacecraft/satellites/wmap/attribution.txt",
-      "sha256": "e229741cec91e370cbc8be74bf41b66eff4f164ca18b0e08dbd6d6ed4f59aeca"
+      "sha256": "295a4f73edc6d4fbb85151128a6b576a7ba826d5b7f9a3c57a80e3cdb5aeb1a1"
     },
     {
       "asset_id": "kenney_blocky_person_b",

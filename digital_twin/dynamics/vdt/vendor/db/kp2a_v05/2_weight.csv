@@ -1,0 +1,9 @@
+parameter,value,unit,description,note
+ixx,3056.8830,kg.m2,Moment of inertia Ixx,VFDS mass_balance
+iyy,4725.0840,kg.m2,Moment of inertia Iyy,VFDS mass_balance
+izz,4395.4800,kg.m2,Moment of inertia Izz,VFDS mass_balance
+ixy,0.0000,kg.m2,Product of inertia Ixy,VFDS mass_balance
+ixz,-1354.0000,kg.m2,Product of inertia Ixz,VFDS mass_balance
+iyz,0.0000,kg.m2,Product of inertia Iyz,VFDS mass_balance
+mtow,2192.7600,kg,Maximum Takeoff Weight,Initial draft uses VFDS emptywt
+emptywt,2192.7600,kg,Empty weight,VFDS mass_balance

@@ -1,21 +1,192 @@
-.tt-dialog{width:min(1550px,97vw);max-width:97vw;height:94vh;max-height:94vh;box-sizing:border-box;background:#0c1721;color:#e6edf3;border:1px solid #385264;border-radius:12px;padding:16px;overflow:hidden;font:12px system-ui;z-index:10000;display:none;grid-template-rows:auto auto minmax(200px,1fr) 172px auto;gap:10px}.tt-dialog[open]{display:grid}.tt-dialog::backdrop{background:#030b13c9}.tt-dialog *{box-sizing:border-box}.tt-dialog h2{font-size:23px;margin:2px 0;font-weight:650;letter-spacing:-.5px}.tt-dialog h2 span{font:9px ui-monospace,monospace;letter-spacing:1.5px;color:#77d0c4;border:1px solid #28584e;border-radius:4px;padding:4px 7px;vertical-align:middle;margin-left:8px}.tt-dialog small{color:#8fa6b7;font-size:10px}.tt-header{display:flex;align-items:center;justify-content:space-between;gap:16px}.tt-header>div>small{letter-spacing:2px;font-size:9px}.tt-header>strong{margin-left:auto;color:#82d0c3;font-size:11px;font-weight:500}.tt-dialog button,.tt-dialog input,.tt-dialog select{font:inherit;background:#172835;color:#dce8f0;border:1px solid #334c5e;border-radius:5px;padding:6px 9px;max-width:100%;min-width:0}.tt-dialog button{cursor:pointer;white-space:nowrap}.tt-dialog button:hover:not(:disabled){border-color:#69b6b8;background:#203845}.tt-dialog button:disabled{opacity:.35;cursor:default}.tt-dialog [data-tt=start]{background:#1c635d;border-color:#337f76;color:#f0fffb}.tt-dialog [data-tt=close]{background:transparent}.tt-toolbar{display:flex;gap:8px;align-items:center;background:#12212d;border:1px solid #233847;border-radius:7px;padding:7px 10px;position:relative;z-index:5}.tt-switch{display:flex;align-items:center;gap:5px;white-space:nowrap;margin-right:8px}.tt-switch input{accent-color:#53c4b4}.tt-model-label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;color:#9bb0bf}.tt-model-label select{width:min(300px,100%)}.tt-settings{position:relative}.tt-dialog summary{cursor:pointer;color:#a9bdcb;font-size:11px;white-space:nowrap}.tt-settings-body{position:absolute;right:0;top:29px;width:320px;background:#152735;border:1px solid #456071;box-shadow:0 10px 35px #0008;padding:14px;border-radius:8px;display:grid;gap:10px}.tt-settings label{display:grid;grid-template-columns:100px 1fr;align-items:center;gap:8px}.tt-settings small{line-height:1.6}.tt-layout{display:grid;grid-template-columns:minmax(0,1fr) 276px;gap:10px;min-height:0}.tt-stage{position:relative;min-height:0;min-width:0;background:#071019;border:1px solid #293e4e;border-radius:8px;overflow:hidden}.tt-preview{position:absolute;inset:0}.tt-map-heading{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:6px;pointer-events:none;font:10px ui-monospace,monospace;letter-spacing:.8px}.tt-map-heading span:last-child{color:#a7c7c9;font:11px system-ui;letter-spacing:0;background:#0c1923ce;padding:5px 7px;border-radius:4px}.tt-map-tools{position:absolute;top:12px;right:12px;display:flex;gap:5px}.tt-map-tools button,.tt-map-tools select{background:#122532eb;font-size:10px}.tt-map-footer{position:absolute;bottom:30px;left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;font-size:10px;color:#abc3ce;pointer-events:none;text-shadow:0 1px 3px #000}.tt-attribution{position:absolute;bottom:3px;left:10px;right:10px;font-size:9px;color:#7b96a7;display:flex;gap:8px;max-height:24px;overflow:auto}.tt-attribution a{color:#9fc9d2}.tt-monitor{display:grid;grid-template-rows:1.2fr .65fr 1.25fr;gap:8px;min-height:0;overflow:auto}.tt-card{background:#12212d;border:1px solid #263b4a;border-radius:7px;padding:10px 12px;min-height:0}.tt-dialog h3{font-size:11px;font-weight:600;margin:0 0 7px;color:#cedbe5;display:flex;align-items:center;justify-content:space-between}.tt-card h3>span{font-size:9px;color:#879dac;font-weight:400}.tt-card [data-status=receiving]{color:#73d2b9}.tt-card [data-status=stale]{color:#e3b168}.tt-attitude{display:flex;align-items:center;gap:14px;margin-bottom:5px}.tt-horizon{width:83px;height:68px;position:relative;overflow:hidden;border-radius:50%;border:2px solid #435b6c;flex-shrink:0;background:#142333}.tt-horizon-plane{position:absolute;inset:-55px;transform-origin:center}.tt-sky{height:50%;background:#244b65;border-bottom:1px solid #b7d1da}.tt-ground{height:50%;background:#604b38}.tt-horizon-reference{position:absolute;top:26px;left:11px;color:#ffda71;letter-spacing:2px;font-size:14px;text-shadow:0 1px 2px #000}.tt-horizon-wait{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;color:#deeaf1;background:#09172599}.tt-horizon-wait:empty{display:none}.tt-axis-values{font:12px/1.75 ui-monospace,monospace;white-space:pre;color:#d4e2ea}.tt-applied{font:9px/1.6 ui-monospace,monospace;color:#97b1c1;margin-top:3px;white-space:nowrap}.tt-accel-values{font:11px/1.9 ui-monospace,monospace;color:#d4e2ea;white-space:nowrap}.tt-gps-card dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 8px;font-size:10px}.tt-gps-card dt{color:#8fa6b7}.tt-gps-card dd{margin:0;text-align:right;color:#d9e5ee;font-variant-numeric:tabular-nums}.tt-telemetry{background:#101f2b;border:1px solid #263b4a;border-radius:8px;padding:9px 12px;min-width:0;position:relative}.tt-flow{display:flex;align-items:center;gap:16px;border-bottom:1px solid #253949;padding-bottom:8px;margin-bottom:7px;font-size:10px;color:#a9c0cc}.tt-flow>div{display:flex;gap:12px;align-items:center}.tt-flow small{font-size:8px;letter-spacing:1.4px;color:#73bcb9}.tt-flow>[data-tt=flow-state]{color:#c0cfda;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tt-isolation{margin-left:auto;white-space:nowrap;color:#708d9e;font-size:9px}.tt-bottom-grid{display:grid;grid-template-columns:1fr 1fr 300px;gap:16px;min-width:0}.tt-chart-card{min-width:0}.tt-chart-card h3{font-size:10px;margin:0}.tt-chart-card h3 small{font-size:8px}.tt-chart-card b{padding-left:6px}.tt-roll{color:#61d8d3}.tt-pitch{color:#f4c879}.tt-yaw{color:#a99cff}.tt-chart{height:85px;min-width:0;display:grid;place-items:center;color:#657f92;font-size:10px}.tt-chart svg{width:100%;height:100%;overflow:hidden}.tt-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:7px 10px}.tt-metrics>div{display:flex;flex-direction:column;gap:2px;min-width:0}.tt-metrics small{font-size:8px;white-space:nowrap}.tt-metrics strong{font:12px ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis}.tt-network details{margin-top:7px}.tt-network summary{font-size:9px}.tt-raw-popover{position:absolute;right:10px;bottom:35px;width:min(520px,80vw);max-height:350px;overflow:auto;background:#101d28;border:1px solid #476174;box-shadow:0 0 35px #0009;border-radius:8px;padding:12px;z-index:8}.tt-raw-popover pre{font:10px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.tt-history-status{font-size:9px;color:#e4b87e;position:absolute;bottom:3px;left:12px}.tt-dialog [role=alert]{color:#ffaf97;font-size:11px;margin:0}.tt-dialog [role=alert]:empty{display:none}.tt-dialog :focus-visible{outline:2px solid #81d9e4;outline-offset:2px}
-@media(max-width:1000px){.tt-dialog{padding:10px;gap:8px}.tt-layout{grid-template-columns:minmax(0,1fr) 248px}.tt-bottom-grid{grid-template-columns:1fr 1fr 245px;gap:9px}.tt-card{padding:8px}.tt-isolation{display:none}.tt-applied{font-size:8px}.tt-model-label{font-size:0}.tt-model-label select{font-size:11px}.tt-map-footer span:last-child{display:none}}
-@media(max-width:720px){.tt-dialog{overflow:auto;height:96vh;max-height:96vh;grid-template-rows:auto auto 440px auto auto}.tt-header>strong{display:none}.tt-toolbar{flex-wrap:wrap}.tt-model-label{min-width:150px}.tt-layout{grid-template-columns:1fr;grid-template-rows:260px auto}.tt-monitor{grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr;overflow:auto}.tt-card{min-width:160px}.tt-attitude{gap:6px}.tt-horizon{width:55px;height:55px}.tt-axis-values{font-size:9px}.tt-bottom-grid{grid-template-columns:1fr 1fr}.tt-network{grid-column:1/-1}.tt-metrics{grid-template-columns:repeat(6,1fr)}.tt-telemetry{min-height:210px}.tt-flow{display:block}.tt-flow>span{display:block;margin-top:5px}.tt-settings-body{right:0}.tt-applied{white-space:normal}}
-/* Compact sensor cards keep every measured field visible at 1280 × 720. */
-.tt-monitor{grid-template-rows:auto auto minmax(0,1fr);gap:6px;overflow:hidden}.tt-card{padding:7px 10px;overflow:hidden}.tt-card h3{margin-bottom:4px}.tt-attitude{gap:12px;margin-bottom:3px}.tt-horizon{width:62px;height:54px}.tt-horizon-reference{top:18px;left:5px;font-size:12px}.tt-axis-values{font-size:11px;line-height:1.55}.tt-card>small{font-size:9px}.tt-applied{font-size:8px;line-height:1.5;margin-top:1px}.tt-accel-values{font-size:10px;line-height:1.7}.tt-gps-card dl{gap:4px 7px;font-size:10px;line-height:1.3}.tt-flow{gap:12px}.tt-flow>div{gap:8px}.tt-flow .tt-source-note{font-size:8px;max-width:90px;line-height:1.35;white-space:normal;color:#758d9e}.tt-flow .tt-flow-nodes{gap:5px;flex-shrink:0}.tt-flow-nodes>span{padding:4px 7px;border:1px solid #2e4454;border-radius:4px;color:#7893a4;background:#152632;white-space:nowrap;font-size:9px}.tt-flow-nodes>span[data-active=true]{border-color:#39786d;color:#9bdbc8;background:#163932}.tt-flow-nodes>b{font-weight:400;color:#587381}.tt-flow-nodes[data-pulse=a]>span[data-active=true]{animation:tt-packet-a .42s ease-out 1}.tt-flow-nodes[data-pulse=b]>span[data-active=true]{animation:tt-packet-b .42s ease-out 1}.tt-flow-nodes[data-pulse]>*:nth-child(3){animation-delay:35ms}.tt-flow-nodes[data-pulse]>*:nth-child(5){animation-delay:70ms}.tt-flow>[data-tt=flow-state]{font-size:9px}.tt-isolation{font-size:8px}.tt-flow-nodes[data-pulse=none]>span{animation:none}
-@keyframes tt-packet-a{0%{box-shadow:0 0 0 1px #88f1cd;background:#286151}100%{box-shadow:0 0 0 0 transparent}}
-@keyframes tt-packet-b{0%{box-shadow:0 0 0 1px #88f1cd;background:#286151}100%{box-shadow:0 0 0 0 transparent}}
-@media(prefers-reduced-motion:reduce){.tt-flow-nodes[data-pulse]>span{animation:none!important}}
-@media(max-width:1000px){.tt-flow .tt-source-note{display:none}.tt-monitor{gap:5px}.tt-card{padding:6px 8px}.tt-gps-card dl{font-size:9px}}
-@media(max-width:720px){.tt-monitor{grid-template-rows:1fr;overflow:auto}.tt-flow .tt-flow-nodes{display:inline-flex;margin-top:5px}.tt-gps-card dl{gap:3px}.tt-isolation{display:none}}
+/* 기체 연결 시험 (TwinningTestPanel.frame(), opened from Live Twinning): the dialog frame of the receiver that the
+   동기화 설정 page frames for itself (link_test_studio.css). Every rule is under .tt-dialog, so the pages that use the same
+   short class names (VertiSim's terminal, the 동기화 설정 page) are not styled from here. Tokens only (tokens.css): the
+   dialog follows the theme; the map under it and the attitude ball are flight displays and keep the flight set. */
+.tt-dialog{box-sizing:border-box;width:min(1680px,calc(100vw - 48px));height:min(1040px,calc(100dvh - 48px));max-width:none;max-height:none;
+  margin:auto;padding:0;overflow:hidden;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1);box-shadow:var(--adt-shadow-overlay);
+  font-family:var(--adt-font);font-size:var(--adt-text-small);line-height:var(--adt-leading);-webkit-font-smoothing:antialiased}
+.tt-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.tt-dialog::backdrop{background:var(--adt-color-scrim)}
+.tt-dialog *{box-sizing:border-box}
+.tt-dialog [hidden]{display:none!important}
+.tt-dialog :where(h2,h3,p,dl,dd,ul,pre){margin:0}
+.tt-dialog :where(button,input,select){font-family:inherit}
+.tt-dialog :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.tt-dialog h3{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2);letter-spacing:0}
+.tt-dialog details>summary{list-style:none;cursor:pointer}
+.tt-dialog details>summary::-webkit-details-marker{display:none}
+.tt-dialog details[open]>summary .adt-icon{transform:rotate(180deg)}
 
-/* One chip per sender, above the map footer. Hidden with a single sender:
-   a chooser with one option is furniture. */
-.tt-devices{position:absolute;left:12px;bottom:52px;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 24px);z-index:2}
-.tt-devices[hidden]{display:none}
-.tt-device{font:10px/1 ui-monospace,monospace;padding:5px 9px;border-radius:5px;max-width:190px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#122532eb}
-.tt-device[aria-pressed=true]{border-color:#69b6b8;background:#1c635dcc;color:#f0fffb}
-.tt-device[data-status=receiving]{box-shadow:inset 3px 0 0 #73d2b9}
-.tt-device[data-status=stale]{box-shadow:inset 3px 0 0 #e3b168}
-.tt-device[data-status=gone]{opacity:.55;box-shadow:inset 3px 0 0 #8b6a6a}
+/* The bar: the name and the aircraft; 연결 설정; where the receiver stands, 시험 모드 and the two actions; × at its end. */
+.tt-dialog .tt-head{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0;min-height:var(--adt-bar-height);
+  padding:0 var(--adt-space-2) 0 var(--adt-space-4);border-bottom:1px solid var(--adt-color-border)}
+.tt-dialog .tt-title{flex:none;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);white-space:nowrap}
+/* The name holds the focus the dialog opens with (frame(): autofocus); it is not a control, so it draws no ring. */
+.tt-dialog .tt-title:focus{outline:none}
+.tt-dialog .tt-asset{flex:0 1 auto;width:clamp(160px,18vw,260px);margin-left:var(--adt-space-2)}
+.tt-dialog .tt-head__spacer{flex:1 1 0;min-width:0}
+.tt-dialog .tt-divider{flex:none;width:1px;height:20px;background:var(--adt-color-border)}
+.tt-dialog .tt-status{flex:0 1 auto;min-width:0}
+.tt-dialog .tt-mode{flex:none;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium)}
+.tt-dialog .tt-settings{position:relative;flex:none}
+.tt-dialog .tt-settings>summary{color:var(--adt-color-text-2)}
+.tt-dialog .tt-settings[open]>summary{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.tt-dialog .tt-settings__body{position:absolute;right:0;top:calc(100% + var(--adt-space-2));z-index:8;display:grid;gap:var(--adt-space-2);width:296px;
+  padding:var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+.tt-dialog .tt-field{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:var(--adt-space-2);color:var(--adt-color-text-2)}
+.tt-dialog .tt-field :is(input,select){width:100%}
+.tt-dialog .tt-settings__body>.adt-btn{justify-self:start}
+
+/* The map fills the dialog under the bar; the instruments stand beside it. */
+.tt-dialog .tt-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(256px,22%,320px);min-width:0;min-height:0}
+.tt-dialog .tt-stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:var(--adt-flight-ground)}
+.tt-dialog .tt-preview{position:absolute;inset:0}
+/* Over the top of the map, one column: the map's own tools at its left (back to the GPS position, the view, who is
+   sending and what the map shows), and under them, however many rows they take, the line of what went wrong. */
+.tt-dialog .tt-overlay{position:absolute;top:var(--adt-space-3);left:var(--adt-space-3);right:var(--adt-space-3);z-index:3;display:grid;justify-items:start;
+  gap:var(--adt-space-3);pointer-events:none}
+.tt-dialog .tt-map-tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--adt-space-2);min-width:0;max-width:100%}
+.tt-dialog .tt-map-tools>*{pointer-events:auto}
+.tt-dialog .tt-map-tools :is(.adt-btn,.adt-select),.tt-dialog .tt-map-state,.tt-dialog .tt-device{background:var(--adt-color-surface-overlay);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.tt-dialog .tt-map-tools .adt-btn:hover{border-color:var(--adt-color-accent)}
+.tt-dialog .tt-map-tools .adt-select{width:auto}
+.tt-dialog .tt-map-state{display:inline-flex;align-items:center;min-height:var(--adt-control-s);padding:0 var(--adt-space-3);border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-control);font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap}
+.tt-dialog .tt-map-state[title]:not([title=""]){cursor:help}
+.tt-dialog .tt-map-state:empty{display:none}
+.tt-dialog .tt-devices{display:flex;flex-wrap:wrap;gap:var(--adt-space-2);min-width:0}
+.tt-dialog .tt-devices:empty{display:none}
+.tt-dialog .tt-device{min-height:var(--adt-control-s);max-width:200px;padding:0 var(--adt-space-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);color:var(--adt-color-text-1);
+  font:var(--adt-weight-medium) var(--adt-text-small) var(--adt-font-mono)}
+.tt-dialog .tt-device[aria-pressed=true]{border-color:var(--adt-color-accent);background:var(--adt-color-accent);color:var(--adt-color-on-accent)}
+.tt-dialog .tt-device[data-status=receiving]{box-shadow:inset 3px 0 0 var(--adt-color-status-ok)}
+.tt-dialog .tt-device[data-status=stale]{box-shadow:inset 3px 0 0 var(--adt-color-status-caution)}
+/* A sender that went away: a dashed edge and quieter words, not a faded chip (faded words go under 4.5:1 over a bright map). */
+.tt-dialog .tt-device[data-status=gone]{border-style:dashed;box-shadow:inset 3px 0 0 var(--adt-color-status-idle)}
+.tt-dialog .tt-device[data-status=gone]:not([aria-pressed=true]){border-color:var(--adt-color-border-strong);color:var(--adt-color-text-2)}
+/* What went wrong: one line under the map's tools, until it has passed (say()); the receiver's own words on hover. */
+.tt-dialog .tt-error{justify-self:center;max-width:min(480px,100%);display:flex;align-items:center;min-height:var(--adt-control-s);pointer-events:auto;
+  padding:var(--adt-space-1) var(--adt-space-3);border:1px solid var(--adt-color-status-danger);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);
+  font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-status-danger);word-break:keep-all;cursor:help}
+.tt-dialog .tt-error:empty{display:none}
+/* The credits stay in the dialog, which covers the sidebar's 출처 (DESIGN.md 출처): Cesium's logo where Cesium draws it,
+   and a quiet 출처 that opens the model's credit and every credit of the map (listCredits). */
+.tt-dialog .tt-credits{position:absolute;left:var(--adt-space-3);bottom:var(--adt-space-3);z-index:3;display:flex;align-items:center;gap:var(--adt-space-2);
+  max-width:calc(100% - var(--adt-space-6))}
+.tt-dialog .tt-credits__engine .cesium-widget-credits{position:static;display:flex;align-items:center;padding:0;text-shadow:none}
+.tt-dialog .tt-credits__engine :is(.cesium-credit-textContainer,.cesium-credit-expand-link){display:none!important}
+.tt-dialog .tt-credits__engine img{display:block;width:auto;height:16px}
+.tt-dialog .tt-credits__list{display:grid;gap:var(--adt-space-1)}
+.tt-dialog .tt-credits__list>:empty{display:none}
+.tt-dialog .tt-credits__providers{display:grid;gap:var(--adt-space-1);padding:0;list-style:none}
+.tt-dialog .tt-credits__list a{color:var(--adt-color-text-1);text-decoration:underline;text-underline-offset:2px}
+.tt-dialog .tt-credits__list img{max-height:16px;vertical-align:middle}
+
+/* 자세 · 가속도 · GPS: sections of one column beside the map, no box inside the box */
+.tt-dialog .tt-instruments{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto;border-left:1px solid var(--adt-color-border)}
+.tt-dialog .tt-card{display:grid;align-content:start;gap:var(--adt-space-2);min-width:0;padding:var(--adt-space-3) var(--adt-space-4)}
+.tt-dialog .tt-card+.tt-card{border-top:1px solid var(--adt-color-border)}
+.tt-dialog .tt-card h3{display:flex;align-items:baseline;justify-content:space-between;gap:var(--adt-space-2)}
+.tt-dialog .tt-card h3>span{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tt-dialog .tt-card [data-status=receiving]{color:var(--adt-color-status-ok)}
+.tt-dialog .tt-card [data-status=stale]{color:var(--adt-color-status-caution)}
+.tt-dialog .tt-attitude{display:flex;align-items:center;gap:var(--adt-space-4)}
+/* The attitude ball is an instrument: the flight set in both themes. */
+.tt-dialog .tt-horizon{position:relative;flex:none;width:64px;height:64px;overflow:hidden;border-radius:50%;border:1px solid var(--adt-color-border-strong);
+  background:var(--adt-flight-ground)}
+.tt-dialog .tt-horizon-plane{position:absolute;inset:-56px;transform-origin:center}
+.tt-dialog .tt-sky{height:50%;background:var(--adt-flight-sky);border-bottom:1px solid var(--adt-flight-horizon)}
+.tt-dialog .tt-ground{height:50%;background:var(--adt-flight-earth)}
+.tt-dialog .tt-horizon-reference{position:absolute;inset:0;width:100%;height:100%;fill:var(--adt-flight-symbol);stroke:var(--adt-flight-symbol)}
+.tt-dialog .tt-horizon-reference path{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.tt-dialog .tt-horizon-wait{position:absolute;inset:0;display:grid;place-items:center;background:var(--adt-flight-surface);color:var(--adt-flight-text-1);
+  font-size:var(--adt-text-meta);text-align:center}
+.tt-dialog .tt-horizon-wait:empty{display:none}
+/* 롤, 피치 and 요 end before the first tab stop, so the figures after the tab line up. */
+.tt-dialog .tt-axis-values{font-size:var(--adt-text-body);line-height:1.6;white-space:pre;tab-size:40px;font-variant-numeric:tabular-nums}
+.tt-dialog .tt-applied{overflow:hidden;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums;white-space:nowrap;
+  text-overflow:ellipsis;cursor:help}
+.tt-dialog .tt-applied:empty{display:none}
+.tt-dialog .tt-accel-values{font:var(--adt-text-small)/1.5 var(--adt-font-mono);white-space:pre;font-variant-numeric:tabular-nums}
+.tt-dialog .tt-card__note{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.tt-dialog .tt-kv{gap:var(--adt-space-1) var(--adt-space-3);font-size:var(--adt-text-small)}
+.tt-dialog .tt-kv dd{white-space:nowrap}
+
+/* Under the map and the instruments: the way the data came, then the last minute and the receiver's figures. */
+.tt-dialog .tt-telemetry{display:grid;gap:var(--adt-space-3);min-width:0;padding:var(--adt-space-3) var(--adt-space-4);border-top:1px solid var(--adt-color-border)}
+.tt-dialog .tt-flow{display:flex;align-items:center;gap:var(--adt-space-3);min-width:0}
+.tt-dialog .tt-flow>h3{flex:none;cursor:help}
+.tt-dialog .tt-flow-nodes{display:flex;align-items:center;flex:none;gap:var(--adt-space-2)}
+.tt-dialog .tt-flow-nodes>span{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--adt-space-2);border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-tag);color:var(--adt-color-text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tt-dialog .tt-flow-nodes>span[data-active=true]{border-color:var(--adt-color-status-ok);color:var(--adt-color-status-ok)}
+.tt-dialog .tt-flow-nodes>b{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3)}
+.tt-dialog .tt-flow-state{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.tt-dialog .tt-history-status{margin-left:auto;white-space:nowrap;color:var(--adt-color-status-caution);cursor:help}
+.tt-dialog :is(.tt-flow-state,.tt-history-status):empty{display:none}
+/* The receiver stretches each minute's drawing to its box (400 × 86 units): the charts stop at 520 px wide so their figures
+   are not drawn much wider than tall, and the figures beside them take what is left. */
+.tt-dialog .tt-charts{display:grid;grid-template-columns:minmax(0,520px) minmax(0,520px) minmax(240px,1fr);gap:var(--adt-space-6);min-width:0}
+.tt-dialog .tt-chart-card{display:grid;gap:var(--adt-space-1);min-width:0}
+.tt-dialog .tt-chart-card h3{display:flex;align-items:baseline;gap:var(--adt-space-2);white-space:nowrap}
+.tt-dialog .tt-chart-card h3 small{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3)}
+.tt-dialog .tt-chart-card h3 b{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold)}
+.tt-dialog .tt-series-0{color:var(--adt-color-accent)}
+.tt-dialog .tt-series-1{color:var(--adt-color-status-ok)}
+.tt-dialog .tt-series-2{color:var(--adt-color-role)}
+/* The receiver draws each minute into a stretched drawing: its lines keep their width and its figures the meta size. */
+.tt-dialog .tt-chart{display:grid;place-items:center;height:88px;min-width:0;color:var(--adt-color-text-3)}
+.tt-dialog .tt-chart svg{display:block;width:100%;height:100%;overflow:hidden}
+.tt-dialog .tt-chart-grid{stroke:var(--adt-color-border);vector-effect:non-scaling-stroke}
+.tt-dialog .tt-chart-label{fill:var(--adt-color-text-3);font-family:var(--adt-font);font-size:var(--adt-text-meta)}
+.tt-dialog .tt-chart-series{vector-effect:non-scaling-stroke}
+.tt-dialog .tt-chart-series-0{stroke:var(--adt-color-accent)}
+.tt-dialog .tt-chart-series-1{stroke:var(--adt-color-status-ok)}
+.tt-dialog .tt-chart-series-2{stroke:var(--adt-color-role)}
+.tt-dialog .tt-network{display:grid;align-content:start;gap:var(--adt-space-2);min-width:0}
+.tt-dialog .tt-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--adt-space-2) var(--adt-space-3)}
+.tt-dialog .tt-metrics>div{display:grid;min-width:0}
+.tt-dialog .tt-metrics small{overflow:hidden;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);white-space:nowrap;text-overflow:ellipsis}
+.tt-dialog .tt-metrics strong{overflow:hidden;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);white-space:nowrap;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums}
+.tt-dialog .tt-raw{position:relative}
+.tt-dialog .tt-raw>summary{width:fit-content;color:var(--adt-color-text-2)}
+.tt-dialog .tt-raw[open]>summary{color:var(--adt-color-text-1)}
+.tt-dialog .tt-raw__body{position:absolute;right:0;bottom:calc(100% + var(--adt-space-2));z-index:8;width:min(520px,70vw);max-height:min(360px,50vh);overflow:auto;
+  padding:var(--adt-space-2) var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+.tt-dialog .tt-raw__body pre{margin-bottom:var(--adt-space-2);font:var(--adt-text-meta)/1.5 var(--adt-font-mono);color:var(--adt-color-text-1);white-space:pre-wrap;overflow-wrap:anywhere}
+.tt-dialog .tt-raw__body pre:last-child{margin-bottom:0}
+.tt-dialog .tt-raw__body pre:empty{display:none}
+
+/* A narrow window takes the instruments under the map, side by side. A low one scrolls the dialog under its bar rather
+   than squeezing the instruments into a sliver; the map keeps at least 240 px. (The charts keep their height: their
+   figures are drawn in the receiver's 86-unit drawing, so a lower chart would draw them under 11 px.) */
+@media(max-width:960px){
+  .tt-dialog{width:calc(100vw - 24px);height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+  .tt-dialog[open]{grid-template-rows:auto minmax(min-content,1fr) auto}
+  .tt-dialog .tt-head{position:sticky;top:0;z-index:9;flex-wrap:wrap;padding-block:var(--adt-space-2);background:var(--adt-color-surface-overlay-solid)}
+  .tt-dialog .tt-main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(240px,1fr) auto}
+  .tt-dialog .tt-instruments{flex-direction:row;overflow:auto hidden;border-left:0;border-top:1px solid var(--adt-color-border)}
+  .tt-dialog .tt-card{flex:1 0 240px}
+  .tt-dialog .tt-card+.tt-card{border-top:0;border-left:1px solid var(--adt-color-border)}
+  .tt-dialog .tt-charts{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tt-dialog .tt-network{grid-column:1/-1}
+}
+/* The dialog arrives as a floating panel does, and each new packet answered lights the way it came, only where motion is
+   allowed; with motion reduced nothing moves. */
+@media(prefers-reduced-motion:no-preference){
+  .tt-dialog[open]{animation:tt-in var(--adt-motion-panel) var(--adt-ease)}
+  .tt-dialog .tt-flow-nodes[data-pulse=a]>span[data-active=true]{animation:tt-packet-a var(--adt-motion-page) var(--adt-ease) 1}
+  .tt-dialog .tt-flow-nodes[data-pulse=b]>span[data-active=true]{animation:tt-packet-b var(--adt-motion-page) var(--adt-ease) 1}
+  .tt-dialog .tt-flow-nodes[data-pulse]>:nth-child(3){animation-delay:35ms}
+  .tt-dialog .tt-flow-nodes[data-pulse]>:nth-child(5){animation-delay:70ms}
+}
+@keyframes tt-in{from{opacity:0;transform:translateY(6px)}}
+@keyframes tt-packet-a{0%{box-shadow:0 0 0 2px var(--adt-color-status-ok)}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes tt-packet-b{0%{box-shadow:0 0 0 2px var(--adt-color-status-ok)}100%{box-shadow:0 0 0 0 transparent}}

@@ -3,9 +3,11 @@ import copy, hashlib, json, shutil, math
 from pathlib import Path
 from split_rotor_nodes import read_glb,write_glb
 from cabin_geometry import rounded_box
-from build_uam_cabins import LAYOUTS as ALL_LAYOUTS,LIB,ROOT
+from build_uam_cabins import LAYOUTS as ALL_LAYOUTS,BUILT_ELSEWHERE,LIB,ROOT
 # X-57 is also a NASA aircraft: keep its assets untouched.
-LAYOUTS={k:v for k,v in ALL_LAYOUTS.items() if k != "x_57"}
+# Not the NASA X-57, and not an aircraft built elsewhere now: `build` edits the file asset.json flies, which for
+# the KP-2A is the current flight visual, not this chain's rig.
+LAYOUTS={k:v for k,v in ALL_LAYOUTS.items() if k != "x_57" and k not in BUILT_ELSEWHERE}
 VERSION='premium_cabin_20260917'
 BACKUP=ROOT/'project_support/cockpit_work/premium_20260917/originals'
 

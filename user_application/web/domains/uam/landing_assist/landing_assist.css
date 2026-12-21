@@ -1,0 +1,429 @@
+/* OperationalTwin · 착륙 보조 (DESIGN.md "바깥과 안"). The cabin display is the scene: the touch screen stands in the
+   middle of what the floating panels leave free, as large as fits at its own proportions, dark in both themes like every
+   flight display. 인식 and 시나리오 float at its right, the playback under it (shell/scene_panels.js). Training and
+   verification are laid out on the page's ground. The frame's tokens everywhere; the display keeps its own dark palette
+   (--cd-*) and the training chart its two series (--la-series-*). Widths follow the page, not the window. */
+.la-root{--la-series-1:#3987e5;--la-series-2:#d95926;position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;
+  container:la-page/inline-size;font-size:var(--adt-text-small);line-height:var(--adt-leading);color:var(--adt-color-text-1)}
+:root[data-theme="light"] .la-root{--la-series-1:#2a78d6;--la-series-2:#eb6834}
+.la-root *{box-sizing:border-box}
+.la-root [hidden],.la-panel-toggles[hidden],.la-showing[hidden]{display:none!important}
+.la-root :where(h3,h4,p,ol,ul,dl,dd){margin:0}
+.la-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+
+/* The bar: the frame's one bar. A bare host without the frame keeps the same parts in a bar of its own. */
+.la-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:var(--adt-toolbar-height);padding:8px 16px;border-bottom:1px solid var(--adt-color-border)}
+.la-bar__spacer{flex:1}
+.la-bar__end{display:flex;align-items:center;gap:8px;min-width:0}
+/* What the display is showing: a quiet chip, its words only, for it is not a status. */
+.la-showing{max-width:min(360px,34cqi);color:var(--adt-color-text-2)}
+.la-showing::before{display:none}
+
+/* The three views fill everything under the bar; one at a time. */
+.la-body{position:relative;flex:1;min-height:0;overflow:hidden}
+.la-view{display:none;position:absolute;inset:0;min-height:0}
+.la-root[data-view=cabin] .la-cabin,.la-root[data-view=train] .la-train,.la-root[data-view=verify] .la-verify{display:block}
+.la-empty,.la-hint{font-size:var(--adt-text-small);line-height:var(--adt-leading);color:var(--adt-color-text-3)}
+.la-note{font-size:var(--adt-text-small);color:var(--adt-color-text-2);cursor:help}
+.la-actions{display:flex;flex-wrap:wrap;gap:8px}
+.la-field{display:grid;grid-template-columns:72px minmax(0,1fr) 20px;align-items:center;gap:8px;font-size:var(--adt-text-body);color:var(--adt-color-text-2)}
+.la-number{width:100%;text-align:right}
+.la-unit{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+
+/* ---- 객실 화면: the device in the middle of what the panels leave free; the playback floats under it */
+.la-cabin{--adt-dock-right:clamp(288px,25cqi,344px)}
+.la-device{position:absolute;top:12px;left:12px;right:12px;bottom:calc(var(--adt-control-m) + 42px);display:flex;align-items:center;justify-content:center;
+  container:la-device/size}
+.la-cabin:has(>.adt-docks[data-right="open"]) .la-device{right:calc(var(--adt-dock-right) + 24px)}
+/* 인식 keeps its height; 시나리오 takes what is left of the dock and scrolls inside. */
+.la-cabin .adt-float[data-panel="ai"]{flex-shrink:0}
+/* The cabin's touch screen: dark in both themes (a flight display), the frame's sizes and corners. Its ground, words,
+   lines and pressed faces are the flight set (tokens.css --adt-flight-*); its glass, lighter over the camera's
+   picture, and its brighter status colours are the device's own. */
+.cd-screen{position:relative;width:min(100cqw,calc(100cqh*16/10));aspect-ratio:16/10;border-radius:var(--adt-radius-panel);overflow:hidden;background:var(--adt-flight-ground);
+  box-shadow:0 0 0 6px #10141b,0 0 0 7px rgba(255,255,255,.08),0 18px 48px rgba(0,0,0,.45);color:var(--adt-flight-text-1);font-size:var(--adt-text-strong);
+  container:cd-screen/inline-size;
+  --cd-glass:rgba(12,17,26,.68);--cd-line:var(--adt-flight-border);--cd-ok:#3ccf8e;--cd-caution:#f0b429;--cd-danger:#ff5e48;--cd-info:#7cc4ff;
+  --cd-text-1:var(--adt-flight-text-1);--cd-text-2:var(--adt-flight-text-2);--cd-text-3:var(--adt-flight-text-3);
+  --cd-press:var(--adt-flight-raised);--cd-press-strong:var(--adt-flight-raised-hover)}
+.cd-map{position:absolute;inset:0}
+.cd-map .cesium-viewer,.cd-map .cesium-widget,.cd-map canvas{width:100%;height:100%}
+/* The imagery's credits are not on the display: they are in the frame's 출처 (shell/scene_credits.js). */
+.cd-map .cesium-viewer-bottom,.cd-map .cesium-widget-credits{display:none}
+.cd-full{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:var(--adt-pill-height);height:var(--adt-pill-height);
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  color:var(--cd-text-1);cursor:pointer}
+.cd-full:hover{background:var(--cd-press-strong)}
+.cd-screen:fullscreen{width:100vw;height:100vh;aspect-ratio:auto;border-radius:0;box-shadow:none}
+.cd-top{position:absolute;left:16px;right:16px;top:16px;display:flex;align-items:flex-start;gap:12px;pointer-events:none}
+.cd-top>*{pointer-events:auto}
+.cd-status{display:flex;align-items:center;gap:12px;min-width:220px;padding:8px 16px 8px 12px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);
+  background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+.cd-status__dot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--cd-caution);box-shadow:0 0 0 4px rgba(240,180,41,.18)}
+.cd-status[data-tone=ok] .cd-status__dot{background:var(--cd-ok);box-shadow:0 0 0 4px rgba(60,207,142,.2)}
+.cd-status[data-tone=danger] .cd-status__dot{background:var(--cd-danger);box-shadow:0 0 0 4px rgba(255,94,72,.25)}
+.cd-status[data-tone=danger]{border-color:rgba(255,94,72,.6)}
+.cd-status__text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cd-status__text strong{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
+.cd-status__text span{font-size:var(--adt-text-small);color:var(--cd-text-2);font-variant-numeric:tabular-nums}
+.cd-alerts{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.cd-alert{max-width:100%;padding:8px 14px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd-alert[data-level=warning]{background:rgba(160,36,24,.82);border-color:rgba(255,120,100,.7)}
+.cd-alert[data-level=caution]{color:#ffd77a}
+.cd-alert[data-level=advisory]{color:#cfe3f5;font-weight:var(--adt-weight-medium)}
+@keyframes cd-in{from{opacity:0;transform:translateY(-4px)}}
+.cd-sensors{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+/* Before the first frame there is no sensor to list and no rate or decision height to say: no empty glass, no lone rule. */
+.cd-sensors:empty,.cd-height__rate:empty,.cd-height__decision:empty{display:none}
+.cd-sensor{display:flex;align-items:center;gap:8px;font-size:var(--adt-text-small);color:var(--cd-text-2);white-space:nowrap}
+.cd-sensor i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--cd-ok)}
+/* Late is a ring, failed is a struck-out name: the shape says it as well as the colour. */
+.cd-sensor[data-tone=caution] i{box-sizing:border-box;background:transparent;border:2px solid var(--cd-caution)}
+.cd-sensor[data-tone=danger] i{background:var(--cd-danger)}
+.cd-sensor[data-tone=danger] span{color:#ff9c8c;text-decoration:line-through}
+.cd-height{position:absolute;left:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;min-width:96px;padding:12px 16px;
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  font-variant-numeric:tabular-nums}
+.cd-height__label{font-size:var(--adt-text-small);color:var(--cd-text-3)}
+.cd-height strong{font-size:var(--adt-text-display);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
+.cd-height__rate{font-size:var(--adt-text-body);color:var(--cd-text-2)}
+.cd-height__decision{margin-top:6px;padding-top:6px;border-top:1px solid var(--cd-line);font-size:var(--adt-text-small);color:var(--cd-text-3)}
+.cd-height[data-below=true] .cd-height__decision{color:var(--cd-info)}
+.cd-bottom{position:absolute;left:16px;right:16px;bottom:32px;z-index:3;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:12px;pointer-events:none}
+.cd-bottom>*{pointer-events:auto}
+.cd-views{display:flex;gap:4px;padding:4px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+.cd-views button{min-width:48px;min-height:var(--adt-pill-height);padding:0 12px;border:0;border-radius:var(--adt-radius-control);background:transparent;color:var(--cd-text-2);
+  font:inherit;font-size:var(--adt-text-body);cursor:pointer}
+.cd-views button:hover{background:var(--cd-press);color:var(--cd-text-1)}
+.cd-views button[aria-pressed=true]{background:rgba(124,196,255,.22);color:#fff}
+.cd-advice{justify-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:260px;max-width:100%;padding:8px 24px;
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  text-align:center}
+.cd-advice strong{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold)}
+.cd-advice span{font-size:var(--adt-text-body);color:var(--cd-text-2);font-variant-numeric:tabular-nums}
+.cd-advice[data-tone=ok] strong{color:var(--cd-ok)}
+.cd-advice[data-tone=caution] strong{color:var(--cd-caution)}
+.cd-advice[data-tone=danger]{border-color:rgba(255,94,72,.7);background:rgba(90,20,14,.78)}
+.cd-advice[data-tone=danger] strong{color:#ffb3a6}
+/* What the deck's colours mean, under the advice, on a strip of the display's glass so it reads over any imagery.
+   A key is a cell of the grid: square. */
+.cd-legend{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:flex;gap:16px;padding:2px 10px;border-radius:var(--adt-radius-tag);
+  background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  font-size:var(--adt-text-small);color:var(--cd-text-2);pointer-events:none;white-space:nowrap}
+/* In the browser's full screen the sidebar's 출처 is out of sight: the credits keep to the display's corner, small, in one
+   line (Cesium's logo, then the providers' own words); the words give way first. */
+.cd-screen>.la-credit{position:absolute;right:12px;bottom:6px;z-index:4;display:flex;align-items:center;gap:8px;max-width:calc(50% - 260px);
+  padding:2px 8px;border-radius:var(--adt-radius-tag);background:var(--cd-glass);font-size:var(--adt-text-meta);line-height:1.5;
+  color:var(--cd-text-2);white-space:nowrap}
+.cd-screen>.la-credit .cesium-widget-credits{position:static;flex:none;display:flex;align-items:center;padding:0;font-size:inherit;color:inherit;text-shadow:none}
+.cd-screen>.la-credit .cesium-credit-expand-link{display:none!important}
+.cd-screen>.la-credit img{max-height:16px;vertical-align:middle}
+.cd-screen>.la-credit ul{min-width:0;margin:0;padding:0;list-style:none;overflow:hidden;text-overflow:ellipsis}
+.cd-screen>.la-credit li{display:inline}
+.cd-screen>.la-credit li+li::before{content:", "}
+.cd-screen>.la-credit a{color:var(--cd-text-1)}
+.cd-key{display:inline-flex;align-items:center;gap:6px}
+.cd-key::before{content:"";width:12px;height:10px;border-radius:0;border:1px solid rgba(255,255,255,.35)}
+.cd-key--fresh::before{background:transparent}
+.cd-key--remembered::before{background:rgba(120,132,150,.55)}
+.cd-key--unknown::before{background:repeating-linear-gradient(135deg,rgba(236,180,74,.8) 0 2px,rgba(14,18,26,.7) 2px 5px)}
+.cd-key--obstacle::before{background:rgba(255,94,72,.8)}
+.cd-key--generated::before{background:rgba(176,140,255,.3);border-color:rgba(176,140,255,.95);border-style:dashed}
+.cd-tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.cd-tag{position:absolute;left:0;top:0;padding:4px 8px;border:1px solid rgba(240,180,41,.6);border-radius:var(--adt-radius-control);background:rgba(12,17,26,.78);color:#ffe2a3;
+  font:inherit;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);white-space:nowrap;pointer-events:auto;cursor:pointer;will-change:transform}
+.cd-tag[data-tone=danger]{border-color:rgba(255,94,72,.8);color:#ffc0b5}
+.cd-tag[data-remembered=true]{opacity:.6;border-style:dashed}
+.cd-popover{position:absolute;right:16px;bottom:112px;width:272px;padding:12px 16px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:rgba(12,17,26,.86);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+.cd-popover__head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cd-popover__head strong{font-size:var(--adt-text-title)}
+.cd-popover__close{display:grid;place-items:center;width:var(--adt-control-m);height:var(--adt-control-m);border:0;border-radius:var(--adt-radius-control);background:var(--cd-press);
+  color:var(--cd-text-1);cursor:pointer}
+.cd-popover dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:var(--adt-text-body)}
+.cd-popover dt{color:var(--cd-text-3)}.cd-popover dd{margin:0;color:var(--cd-text-1);font-variant-numeric:tabular-nums}
+.cd-bars{display:flex;flex-direction:column;gap:4px;margin-top:12px;padding-top:12px;border-top:1px solid var(--cd-line)}
+.cd-bar{display:grid;grid-template-columns:64px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:var(--adt-text-small);color:var(--cd-text-2);font-variant-numeric:tabular-nums}
+.cd-bar__track{height:6px;border-radius:var(--adt-radius-pill);background:rgba(255,255,255,.12);overflow:hidden}
+.cd-bar__track i{display:block;height:100%;border-radius:inherit;background:var(--cd-info)}
+.cd-bar span:last-child{text-align:right;color:var(--cd-text-1)}
+/* Waiting for the approach: a word and the frame's thin loading bar, in the display's own colours. A failure keeps the word only. */
+.cd-wait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:8px;max-width:calc(100% - 32px);padding:12px 16px;
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  font-size:var(--adt-text-body);text-align:center}
+.cd-wait__bar{display:block;width:96px;height:3px;overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--cd-line)}
+.cd-wait__bar::after{content:"";display:block;width:40%;height:100%;border-radius:inherit;background:var(--cd-info);animation:adt-loader-sweep 1.2s ease-in-out infinite alternate}
+.cd-wait[title]:not([title=""]) .cd-wait__bar{display:none}
+
+/* The playback: a floating bar of its own under the display (shell/scene_panels.js' bottom dock), never put away. */
+.la-cabin .adt-dock--bottom>.la-transport{--adt-float-width:960px;flex-direction:row;align-items:center;gap:12px;max-height:none;padding:8px 12px}
+.la-play{flex:none}
+.la-time{flex:none;min-width:40px;font-family:var(--adt-font-mono);font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.la-time--end{text-align:right}
+.la-scrub{position:relative;flex:1 1 auto;min-width:96px;height:var(--adt-control-m)}
+.la-scrub__ready{position:absolute;left:0;bottom:8px;width:0;height:4px;border-radius:var(--adt-radius-pill);background:var(--adt-color-accent-soft)}
+.la-scrub__marks{position:absolute;inset:0;pointer-events:none}
+/* 결심 and 착지 over the bar: a name and a tick; a name near an end keeps inside the bar. */
+.la-mark{position:absolute;top:0;bottom:12px;width:0}
+.la-mark::after{content:"";position:absolute;left:0;top:15px;bottom:0;width:1px;background:var(--adt-color-border-strong)}
+.la-mark__label{position:absolute;top:0;left:0;transform:translateX(-50%);font-size:var(--adt-text-meta);line-height:14px;color:var(--adt-color-text-2);white-space:nowrap}
+.la-mark[data-edge=end] .la-mark__label{transform:translateX(-100%)}
+.la-mark[data-edge=start] .la-mark__label{transform:none}
+.la-scrub input{position:absolute;left:0;right:0;bottom:0;width:100%;height:20px;margin:0;accent-color:var(--adt-color-accent)}
+.la-transport .adt-seg{flex:none}
+.la-transport .adt-seg button{padding:0 8px}
+
+/* 인식: the model, its make-up as tags, and what each stage made of the frame on the display */
+.la-ai{display:flex;flex-direction:column;gap:12px;min-width:0}
+.la-model-select{width:100%}
+.la-stack{display:flex;flex-wrap:wrap;gap:4px;cursor:help}
+.la-stack:empty{display:none}
+.la-stack__part{display:inline-flex;align-items:baseline;gap:6px;min-height:24px;padding:2px 8px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
+  background:var(--adt-color-surface-raised);font-size:var(--adt-text-small);color:var(--adt-color-text-1);white-space:nowrap}
+.la-stack__key{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.la-pipe{display:flex;flex-direction:column;padding:0;list-style:none}
+.la-pipe li{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:baseline;gap:8px;padding:4px 0 4px 16px;font-size:var(--adt-text-small)}
+.la-pipe li::before{content:"";position:absolute;left:2px;top:11px;width:7px;height:7px;border-radius:50%;background:var(--adt-color-accent)}
+.la-pipe li+li::after{content:"";position:absolute;left:5px;top:-8px;width:1px;height:18px;background:var(--adt-color-border-strong)}
+.la-pipe__label{color:var(--adt-color-text-2);white-space:nowrap}
+.la-pipe__value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-1);font-variant-numeric:tabular-nums}
+.la-pipe__time{font-family:var(--adt-font-mono);font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.la-pipe li[data-stage=generate]::before{background:#b08cff}
+.la-truth{align-self:flex-start}
+
+/* 시나리오: the conditions stay at the top, two to a row; the approaches scroll under them */
+.adt-float__body:has(>.la-scenario-panel){display:flex;flex-direction:column;overflow:hidden}
+.la-scenario-panel{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+.la-conditions{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:8px 14px;border-bottom:1px solid var(--adt-color-border)}
+.la-conditions .adt-check{min-width:0}
+.la-conditions .adt-check span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.la-fault{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;min-height:var(--adt-control-m);
+  font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
+.la-scenarios{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:6px}
+.la-scenario{flex:none;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 10px;border:1px solid transparent;border-radius:var(--adt-radius-control);background:transparent;
+  color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer}
+.la-scenario strong{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
+.la-scenario span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.la-scenario:hover{background:var(--adt-color-surface-raised-hover)}
+.la-scenario[aria-pressed=true]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
+
+/* ---- 학습 · 검증: laid out on the page's ground (no box round a box), in a column no wider than reads well */
+.la-train,.la-verify{overflow:auto}
+.la-train__grid,.la-verify__grid{display:grid;gap:32px;align-items:start;max-width:1600px;margin:0 auto;padding:24px}
+.la-train__grid{grid-template-columns:minmax(232px,272px) minmax(0,1fr) minmax(248px,296px)}
+.la-verify__grid{grid-template-columns:minmax(260px,320px) minmax(0,1fr)}
+.la-train__main,.la-verify__side{display:flex;flex-direction:column;gap:24px;min-width:0}
+.la-train__main>.la-section+.la-section,.la-verify__side>.la-section+.la-section{padding-top:24px;border-top:1px solid var(--adt-color-border)}
+.la-section{display:flex;flex-direction:column;gap:12px;min-width:0}
+.la-section>h3,.la-section__head h3{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.la-section__head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px}
+.la-section__head .adt-seg button:disabled{opacity:.45;cursor:default}
+.la-progress{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.la-progress__bar{grid-column:1/-1;height:6px;overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--adt-color-border)}
+.la-progress__bar i{display:block;width:0;height:100%;border-radius:inherit;background:var(--adt-color-accent)}
+.la-progress__time{font-family:var(--adt-font-mono);font-variant-numeric:tabular-nums}
+/* The loss chart: drawn at the width it has, so its figures stay at the frame's sizes. */
+.la-chart__body{position:relative}
+.la-svg{display:block;width:100%;height:auto}
+.la-svg__grid{stroke:var(--adt-color-border);stroke-width:1}
+.la-svg__tick{font-size:var(--adt-text-meta);fill:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.la-svg__line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.la-svg__line--1{stroke:var(--la-series-1)}.la-svg__line--2{stroke:var(--la-series-2)}
+.la-svg__cross{stroke:var(--adt-color-text-3);stroke-width:1}
+.la-legend{display:flex;gap:16px;margin-bottom:6px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.la-legend__item{display:inline-flex;align-items:center;gap:6px}
+.la-legend__item::before{content:"";width:14px;height:2px;border-radius:var(--adt-radius-pill)}
+.la-legend__item--1::before{background:var(--la-series-1)}.la-legend__item--2::before{background:var(--la-series-2)}
+.la-tip{position:absolute;top:32px;display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);font-size:var(--adt-text-small);color:var(--adt-color-text-1);pointer-events:none;font-variant-numeric:tabular-nums}
+.la-tip__row{color:var(--adt-color-text-2)}
+.la-tip__row--1::before,.la-tip__row--2::before{content:"";display:inline-block;width:10px;height:2px;margin-right:6px;vertical-align:middle}
+.la-tip__row--1::before{background:var(--la-series-1)}.la-tip__row--2::before{background:var(--la-series-2)}
+.la-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.la-tile{display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.la-tile__label{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.la-tile__value{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;color:var(--adt-color-text-1)}
+.la-tile__note{font-size:var(--adt-text-small);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.la-model-list{display:flex;flex-direction:column;gap:8px}
+.la-model{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.la-model:hover{border-color:var(--adt-color-border-strong)}
+.la-model[aria-current=true]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
+.la-model__head{display:flex;flex-direction:column;gap:2px}
+.la-model__head strong{font-size:var(--adt-text-body)}
+.la-model__head span,.la-model__figures{display:flex;gap:12px;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.la-model__actions{display:flex;flex-wrap:wrap;gap:4px;margin:0 -8px}
+.la-model__parts{display:flex;flex-wrap:wrap;gap:4px}
+.la-model__parts span{padding:0 6px;border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-tag);font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.la-compare{display:flex;flex-direction:column;gap:16px}
+.la-compare__title,.la-table--compare caption,.la-confusion caption{caption-side:top;padding:0 0 6px;text-align:left;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
+.la-table--compare :is(td,thead th){text-align:right;font-variant-numeric:tabular-nums}
+/* The row's name stays a table cell (its rule lines up with the row's); the tag of the one in use follows it. */
+.la-table--compare tbody th{font-weight:var(--adt-weight-medium);white-space:nowrap}
+.la-table--compare tbody th em{display:inline-block;margin-left:8px;padding:0 6px;border-radius:var(--adt-radius-tag);background:var(--adt-color-accent-soft);
+  color:var(--adt-color-text-1);font-style:normal;font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);line-height:18px;vertical-align:1px}
+.la-table--compare tr[data-chosen=true] td{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.la-confusion{align-self:flex-start;border-collapse:separate;border-spacing:2px;font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+.la-confusion th{padding:4px 8px;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);white-space:nowrap}
+.la-confusion tbody th{text-align:right}
+/* Shaded by the row's share, never past a tint the text colour reads on (4.5:1 in both themes). */
+.la-confusion td{width:64px;height:32px;border-radius:var(--adt-radius-tag);text-align:center;color:var(--adt-color-text-1);
+  background:color-mix(in srgb,var(--la-series-1) calc(var(--share)*45%),var(--adt-color-surface-page))}
+.la-confusion td[data-strong=true]{font-weight:var(--adt-weight-semibold)}
+.la-confusion td:hover{outline:2px solid var(--adt-color-border-strong)}
+.la-arch{display:flex;flex-direction:column;gap:16px}
+.la-net__head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:var(--adt-text-body)}
+.la-net__head span{font-size:var(--adt-text-small);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.la-net__chain{display:flex;flex-wrap:wrap;gap:4px 12px}
+.la-block{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;min-height:var(--adt-control-m);padding:2px 8px;
+  border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-page);font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.la-block strong{font-size:var(--adt-text-body);color:var(--adt-color-text-1);font-variant-numeric:tabular-nums}
+.la-block:hover{border-color:var(--adt-color-accent);background:var(--adt-color-surface-raised-hover)}
+.la-block+.la-block::before{content:"";position:absolute;left:-10px;top:50%;width:8px;height:1px;background:var(--adt-color-border-strong)}
+.la-block--io{border-style:dashed;background:transparent;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+
+/* 검증: the run and its summary beside the results by approach */
+.la-verify__models{display:flex;flex-direction:column}
+.la-table-wrap{min-width:0;overflow-x:auto}
+.la-summary{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--adt-color-border)}
+.la-summary:first-of-type{padding-top:0;border-top:0}
+.la-summary__head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.la-summary__score{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
+.la-summary__checks{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:0;list-style:none;font-size:var(--adt-text-small)}
+.la-summary__checks li{display:flex;justify-content:space-between;gap:8px;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.la-summary__checks li[data-ok=false] span:last-child{color:var(--adt-color-status-danger);font-weight:var(--adt-weight-semibold)}
+.la-table{width:100%;border-collapse:collapse;font-size:var(--adt-text-small)}
+.la-table :is(th,td){padding:6px 8px;border-bottom:1px solid var(--adt-color-border);text-align:left;vertical-align:top}
+.la-table thead th{color:var(--adt-color-text-2);font-weight:var(--adt-weight-semibold);white-space:nowrap}
+.la-table tbody th{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1);white-space:nowrap}
+.la-table__model{color:var(--adt-color-text-2);white-space:nowrap}
+.la-table tbody tr:hover td{background:var(--adt-color-surface-raised-hover)}
+.la-check{min-width:88px}
+.la-check__mark{display:block;font-weight:var(--adt-weight-semibold);white-space:nowrap}
+.la-check[data-state=true] .la-check__mark{color:var(--adt-color-status-ok)}
+.la-check[data-state=true] .la-check__mark::before{content:"✓ "}
+.la-check[data-state=false] .la-check__mark{color:var(--adt-color-status-danger)}
+.la-check[data-state=false] .la-check__mark::before{content:"✕ "}
+.la-check[data-state=skip] .la-check__mark{color:var(--adt-color-text-3)}
+.la-check__value{display:block;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+/* A narrower page: the models go under the training, then one column. */
+@container la-page (max-width:1180px){
+  .la-train__grid{grid-template-columns:minmax(232px,272px) minmax(0,1fr)}
+  .la-train__models{grid-column:1/-1}
+}
+/* Too narrow for the results beside the run (nine columns): the run and its summary above, the results the whole width
+   under them, and the summary's models side by side. */
+@container la-page (max-width:1400px){
+  .la-verify__grid{grid-template-columns:minmax(0,1fr)}
+  .la-verify__side{display:grid;grid-template-columns:minmax(248px,300px) minmax(0,1fr);gap:32px;align-items:start}
+  .la-verify__side>.la-section+.la-section{padding-top:0;border-top:0}
+  .la-verify__summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px 32px;align-content:start}
+  .la-verify__summary>h3{grid-column:1/-1}
+  .la-verify__summary>.la-summary{padding:0;border-top:0}
+}
+@container la-page (max-width:760px){.la-train__grid,.la-verify__grid,.la-verify__side{grid-template-columns:minmax(0,1fr)}}
+
+/* The things to show, behind one button (a row of six covered the advice on a small cabin screen). */
+.cd-layers{position:relative}
+.cd-layers__toggle{display:flex;align-items:center;gap:8px;min-height:var(--adt-pill-height);padding:0 16px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);
+  background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));color:var(--cd-text-1);font:inherit;font-size:var(--adt-text-body);cursor:pointer}
+.cd-layers__toggle:hover{background:var(--cd-press-strong)}
+.cd-layers__toggle[aria-expanded=true]{background:rgba(12,17,26,.9);border-color:var(--cd-info);color:#fff}
+.cd-layers__menu{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;flex-direction:column;gap:2px;min-width:176px;padding:6px;
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:rgba(12,17,26,.9);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+.cd-layers__menu[hidden]{display:none}
+.cd-layers__menu button{position:relative;min-height:var(--adt-pill-height);padding:0 12px 0 36px;border:0;border-radius:var(--adt-radius-control);background:transparent;
+  color:var(--cd-text-2);font:inherit;font-size:var(--adt-text-body);text-align:left;cursor:pointer}
+.cd-layers__menu button:hover{background:var(--cd-press);color:var(--cd-text-1)}
+.cd-layers__menu button::before{content:"";position:absolute;left:12px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:var(--adt-radius-tag);
+  border:1.5px solid rgba(255,255,255,.45)}
+.cd-layers__menu button[aria-pressed=true]{color:#fff}
+.cd-layers__menu button[aria-pressed=true]::before{background:var(--cd-info);border-color:var(--cd-info)}
+
+/* A small display (a narrow page, or the panels beside it) keeps every part, smaller, and nothing overlaps. */
+@container cd-screen (max-width:640px){
+  .cd-top{left:12px;right:12px;top:12px;gap:8px}
+  .cd-status{min-width:0;gap:8px;padding:6px 12px 6px 8px}
+  .cd-status__dot{width:10px;height:10px}
+  .cd-status__text strong{font-size:var(--adt-text-title)}
+  .cd-sensors{gap:2px;padding:6px 8px}
+  .cd-sensor{font-size:var(--adt-text-meta)}
+  .cd-height{left:12px;min-width:0;padding:8px 12px}
+  .cd-height strong{font-size:var(--adt-text-page)}
+  .cd-bottom{left:12px;right:12px;bottom:28px;gap:8px}
+  .cd-views button{min-width:36px;min-height:var(--adt-control-m);padding:0 8px}
+  .cd-advice{min-width:0;padding:6px 12px}
+  .cd-advice strong{font-size:var(--adt-text-title)}
+  .cd-advice span{font-size:var(--adt-text-small)}
+  .cd-layers__toggle{min-height:var(--adt-control-m);padding:0 10px}
+  .cd-layers__toggle span{display:none}
+  .cd-full{right:12px;width:var(--adt-control-m);height:var(--adt-control-m)}
+  .cd-legend{bottom:4px;gap:12px;font-size:var(--adt-text-meta)}
+  .cd-popover{right:12px;bottom:84px;max-height:calc(100% - 96px);overflow:auto}
+  /* Six things in one column were taller than a small display: two columns, the frame's control height. */
+  .cd-layers__menu{display:grid;grid-template-columns:repeat(2,auto);width:max-content;min-width:0}
+  .cd-layers__menu button{min-height:var(--adt-control-m)}
+}
+/* A phone's display (under 420 px wide, 2026-12-16): the same parts again, tighter, so the height, the views and the
+   advice keep apart and the sensors stay clear of the full screen button; the height reads in two rows (name and
+   figure, rate and decision height) and a picked thing's card takes the display, over everything on it. */
+@container cd-screen (max-width:420px){
+  .cd-top{left:8px;right:8px;top:8px;gap:6px}
+  .cd-status{gap:6px;padding:4px 8px 4px 6px}
+  .cd-status__text strong{font-size:var(--adt-text-strong)}
+  .cd-status__text span{font-size:var(--adt-text-meta)}
+  .cd-alert{padding:4px 8px;font-size:var(--adt-text-small)}
+  .cd-sensors{flex:none;gap:0;padding:4px 6px}
+  .cd-sensor{gap:6px;line-height:1.2}
+  .cd-height{display:grid;grid-template-columns:auto auto;align-items:baseline;gap:0 6px;left:8px;padding:6px 8px}
+  .cd-height strong{font-size:var(--adt-text-title)}
+  .cd-height__rate{font-size:var(--adt-text-small)}
+  .cd-height__decision{margin:0;padding:0;border:0;font-size:var(--adt-text-meta)}
+  .cd-bottom{left:8px;right:8px;bottom:24px;gap:6px}
+  .cd-views{gap:2px;padding:2px}
+  .cd-views button{min-width:32px;min-height:var(--adt-control-s);padding:0 6px;font-size:var(--adt-text-small)}
+  .cd-advice{padding:4px 8px}
+  .cd-advice strong{font-size:var(--adt-text-strong)}
+  .cd-advice span{font-size:var(--adt-text-meta)}
+  .cd-layers__toggle{min-height:var(--adt-control-s);padding:0 6px}
+  .cd-layers__menu{padding:4px}
+  .cd-layers__menu button{min-height:var(--adt-control-s);padding-left:30px;font-size:var(--adt-text-small)}
+  .cd-layers__menu button::before{left:9px}
+  .cd-full{right:8px;width:var(--adt-control-s);height:var(--adt-control-s)}
+  .cd-legend{gap:6px;padding:1px 4px}
+  .cd-key{gap:4px}
+  .cd-popover{top:8px;right:8px;bottom:8px;z-index:5;width:min(272px,calc(100% - 16px));max-height:none;padding:8px 12px}
+}
+
+/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): 인식, 시나리오 and the playback are one sheet
+   along the foot of the page (design_system/studio.css). While they are, landing_assist_studio.js watchSheet marks the
+   display's place (data-sheet) with how much the sheet covers (--la-sheet): the display takes the width and stands in
+   what the sheet leaves above it, and the playback's scrubber takes a row of its own. The sheet stops short of the
+   display at the page's full width (16:10 of the width less its margins), and the playback never gives way in it. */
+.la-cabin[data-sheet=true] .la-device,.la-cabin[data-sheet=true]:has(>.adt-docks[data-right="open"]) .la-device{right:12px;bottom:calc(var(--la-sheet,0px) + 12px)}
+.la-cabin[data-sheet=true]>.adt-docks{max-height:min(62%,calc(100% - 72px - var(--app-credit-room,0px)),calc(100% - (100cqw - 24px) * .625 - 32px - var(--app-credit-room,0px)))}
+.la-cabin[data-sheet=true]>.adt-docks>.adt-dock--bottom{flex-shrink:0}
+.la-cabin[data-sheet=true] .adt-float[data-panel="ai"]{flex-shrink:1}
+.la-cabin[data-sheet=true] .adt-dock--bottom>.la-transport{flex-wrap:wrap;row-gap:4px}
+.la-cabin[data-sheet=true] .la-scrub{order:-1;flex-basis:100%}
+.la-cabin[data-sheet=true] .la-time--end{margin-left:auto}
+/* A phone on its side: the playback starts clear of the credit line at the bottom left (shell/app_sidebar.css). */
+@media (max-height:500px) and (pointer:coarse) and (min-width:640.02px){
+  .la-cabin .adt-docks .adt-dock--bottom{left:calc(var(--app-credit-room,0px) + 8px)}
+}
+
+/* Things arrive and answer the pointer only where motion is allowed; the loading bar breathes in place otherwise. */
+@media(prefers-reduced-motion:no-preference){
+  .cd-alert,.cd-popover,.cd-layers__menu:not([hidden]){animation:cd-in var(--adt-motion-panel) var(--adt-ease)}
+  .la-progress__bar i{transition:width var(--adt-motion-panel) var(--adt-ease)}
+  .cd-full,.cd-views button,.cd-layers__toggle,.cd-layers__menu button,.la-scenario,.la-model,.la-block{
+    transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
+}
+@media(prefers-reduced-motion:reduce){.cd-wait__bar::after{animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto}}
+/* English (2026-11-28, shell/interior_language.js sets lang="en"): label columns sized for Korean grow for English. */
+html[lang="en"] .la-pipe li{grid-template-columns:112px minmax(0,1fr) auto}
+html[lang="en"] .cd-bar{grid-template-columns:88px minmax(0,1fr) 40px}
+html[lang="en"] .la-field{grid-template-columns:96px minmax(0,1fr) 20px}

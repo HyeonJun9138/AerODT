@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "solution": "uam",
+  "domain": "library",
+  "home_domain": "uam",
+  "order": 90,
+  "entry": "studio",
+  "label": "Library",
+  "icon": "cube",
+  "line": "AAM 기체, 항공기, 사람, 버티포트 시설 3D 모델",
+  "time": "보기",
+  "needs_link": false,
+  "requires": [
+    "model_gallery",
+    "shell"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "view",
+      "label": "보기",
+      "items": [
+        {
+          "id": "viewer",
+          "label": "3D 모델",
+          "opens": "model_gallery",
+          "module": "model_gallery",
+          "icon": "cube",
+          "line": "조명과 배경 전환, 이미지와 영상 저장",
+          "groups": [
+            "uam",
+            "aircraft",
+            "people",
+            "facility"
+          ]
+        }
+      ]
+    }
+  ]
+}

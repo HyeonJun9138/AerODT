@@ -32,16 +32,28 @@ re-timed plan is what gets stored with the run. Energy is then the plan's power
 model over the real durations — the flight's own clock, not a nominal one.
 """
 import copy
+import json
 import math
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
+from digital_twin.contracts import flight_weather as station
 from digital_twin.simulation import flight_simulation
 from digital_twin.model_library.flight_plan import HOVER_CAPTURE_M, ROUTE_CAPTURE_M, waypoint_capture_m
+from digital_twin.dynamics.civil import aam_for_plan
+from communication.python.native_model_artifacts import artifact_path
+from communication.external.actuator_observation import validate_actuator_observation
 
 ENGINE = "native-fastphysics-simpleflight"
+VDT_ENGINE = "vdt-jsbsim-aerodt"
+VDT_ENGINES = ("vdt_jsbsim",)
+VDT_PACKAGE_ID = "vdt_kp2"
+# Same text in and out as the C++ runner (user_application/uam_mission/vdt_route_runner.py).
+VDT_RUNNER_MODULE = "user_application.uam_mission.vdt_route_runner"
+ROOT = Path(__file__).resolve().parents[2]
 GROUND_ENGINE = flight_simulation.ENGINE
 RUNNER_NAME = "aerodt_uam_flight_runner"
 RUNNER_ENV = "AERODT_UAM_FLIGHT_RUNNER"
@@ -65,6 +77,22 @@ RATE_RANGE_HZ = flight_simulation.RATE_RANGE_HZ
 
 
 # ---------------------------------------------------------------- the binary
+
+def _single_flight(plan):
+    """The catalogue's single-flight dynamics for this plan's aircraft when they are a VDT plant, else None."""
+    from digital_twin.dynamics import resolve_flight
+    asset = (plan.get('aircraft') or {}).get('asset_id')
+    if not asset:
+        return None
+    selected = resolve_flight("aam", asset, use="single")
+    return selected if selected.engine in VDT_ENGINES else None
+
+
+def single_mass_kg(selected):
+    """The mass the VDT airframe of a single flight flies at."""
+    from digital_twin.model_library.vdt_kp2 import definition
+    return definition(selected.model).mass
+
 
 def runner_path(root=None, explicit=None):
     """Where the built runner is, or None when nothing has been built.
@@ -154,6 +182,18 @@ def _capture_for(leg, path, at):
     return waypoint_capture_m(leg["kind"] == "vertical", rise)
 
 
+def departure_heading(ground_legs):
+    """Use the last taxi heading, before any rounding of the geographic path."""
+    for leg in reversed(ground_legs):
+        headings = (leg.get('ground_motion') or {}).get('headings_deg') or []
+        if headings and math.isfinite(headings[-1]):
+            return headings[-1] % 360.0
+        endpoint = flight_simulation.along_leg(leg, 1.0)
+        if endpoint and endpoint['heading_deg'] is not None:
+            return endpoint['heading_deg']
+    return 0.0
+
+
 def arrival_heading_of(plan):
     """Use the arrival taxi's first tangent, not a straight line to its gate."""
     block = air_block(plan)
@@ -175,7 +215,7 @@ def arrival_heading_of(plan):
 
 
 def render_input(points, *, step_s=DEFAULT_STEP_S, emit_s=0.2, timeout_s=MINIMUM_TIMEOUT_S,
-                 initial_yaw_deg=0.0, landing_yaw_deg=None):
+                 initial_yaw_deg=0.0, landing_yaw_deg=None, flight_weather=None):
     """The runner's stdin: its settings, then the waypoints, then `run`."""
     lines = [f"step {step_s:g}", f"emit {emit_s:g}", f"capture {ROUTE_CAPTURE_M:g}",
              f"timeout {timeout_s:g}"]
@@ -183,6 +223,8 @@ def render_input(points, *, step_s=DEFAULT_STEP_S, emit_s=0.2, timeout_s=MINIMUM
         raise ValueError("initial_yaw: finite angle required")
     lines.append(f"initial_yaw {initial_yaw_deg:g}")
     lines.append("smooth_flight 1")
+    if flight_weather is not None:
+        lines.append("weather_v1 " + " ".join(map(str, station.wire_values(flight_weather))))
     if landing_yaw_deg is not None:
         if not math.isfinite(landing_yaw_deg):
             raise ValueError("landing_yaw: finite angle required")
@@ -217,6 +259,8 @@ def parse_output(text):
                 "rotor_radps": values[15] if len(values) > 15 else None,
                 "control_surface_deg": tuple(float(v) for v in fields[17:21]) if len(fields)>=21 else None,
             })
+        elif fields[0] == "actuators" and flown:
+            flown[-1]['actuator_observation'] = validate_actuator_observation(json.loads(line.split(' ', 1)[1]))
         elif fields[0] == "done" and len(fields) >= 4:
             ending = {"reached": int(fields[1]), "total": int(fields[2]), "elapsed_s": float(fields[3])}
         elif fields[0] == "error":
@@ -299,6 +343,7 @@ def _place(flown, points, origin, start_s, minimum_leg=0):
         **({"rotor_radps": round(flown["rotor_radps"], 2)}
            if flown.get("rotor_radps") is not None else {}),
         "control_surface_deg": flown.get("control_surface_deg"),
+        "actuator_observation": flown.get("actuator_observation"),
         "speed_mps": round(flown["speed_mps"], 2),
         "grounded": flown["grounded"],
         "battery_pct": 0.0, "distance_done_m": 0.0,   # filled in once the plan is re-timed
@@ -468,9 +513,22 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
     points, origin = waypoints_of(plan)
     if not points:
         raise ValueError("plan: the airborne legs have no waypoints")
-    binary = runner_path(root, runner)
-    if binary is None:
-        raise ValueError("engine: the native flight runner is not built")
+    if runner is None and not (plan.get('aircraft') or {}).get('flight_model'):
+        raise ValueError('flight_model: 이전 계획에는 동역학과 제어기 정보가 없습니다. 계획을 다시 생성하세요.')
+    selected_model = aam_for_plan(plan) if (plan.get('aircraft') or {}).get('flight_model') else None
+    weather = station.normalize((plan.get("request") or {}).get("flight_weather"))
+    # One aircraft flown alone uses the catalogue's single-flight dynamics: the VDT plant for KP-2A
+    # (ADR 20261214_kp2a_dynamics_tiers), the aircraft's own package for the rest.
+    single = _single_flight(plan) if selected_model and runner is None else None
+    if single is not None:
+        command = [sys.executable, "-m", VDT_RUNNER_MODULE]
+    else:
+        binary = (artifact_path('flight_runner', selected_model.package.native_variant, root,
+                                **({"weather": True} if weather is not None else {}))
+                  if selected_model and runner is None else runner_path(root, runner))
+        if binary is None:
+            raise ValueError("engine: the native flight runner is not built")
+        command = [str(binary)]
 
     legs = plan["legs"]
     planned_air_s = legs[last_air]["end_s"] - legs[first_air]["start_s"]
@@ -488,17 +546,13 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
         previous = point
     timeout_s = max(MINIMUM_TIMEOUT_S, planned_air_s * TIMEOUT_MARGIN,
                     guidance_s * TIMEOUT_MARGIN)
-    initial_yaw = 0.0
-    for leg in reversed(legs[:first_air]):
-        endpoint = flight_simulation.along_leg(leg, 1.0)
-        if endpoint and endpoint['heading_deg'] is not None:
-            initial_yaw = endpoint['heading_deg']
-            break
+    initial_yaw = departure_heading(legs[:first_air])
     stdin = render_input(points, step_s=step_s, emit_s=1.0 / rate, timeout_s=timeout_s,
+                         flight_weather=weather,
                          initial_yaw_deg=initial_yaw, landing_yaw_deg=arrival_heading_of(plan))
     try:
-        finished = subprocess.run([str(binary)], input=stdin, capture_output=True, text=True,
-                                  timeout=max(120.0, timeout_s))
+        finished = subprocess.run(command, input=stdin, capture_output=True, text=True,
+                                  timeout=max(120.0, timeout_s), cwd=str(ROOT) if single is not None else None)
     except subprocess.TimeoutExpired:
         raise ValueError("engine: the native flight runner did not finish in time") from None
     except OSError as error:
@@ -506,8 +560,19 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
     flown, ending, problem = parse_output(finished.stdout)
     if problem:
         raise ValueError(f"engine: {problem}")
+    if weather is not None and not finished.stdout.startswith("weather_v1 "):
+        raise ValueError("flight_weather: 출발 기상을 지원하는 비행 엔진을 다시 빌드하세요.")
     if not flown or ending is None:
         raise ValueError("engine: the native flight runner produced no states")
+    first_observation = next((row["actuator_observation"] for row in flown if "actuator_observation" in row), None)
+    if single is not None:
+        # The VDT runner reports the VDT airframe it flew, never the fleet package's identity.
+        if (not isinstance(first_observation, dict) or first_observation.get("package_id") != VDT_PACKAGE_ID
+                or first_observation.get("mass_kg") != single_mass_kg(single)):
+            raise ValueError(f"flight_model: {single.model} VDT 비행 기록이 선택한 기체와 다릅니다.")
+    elif selected_model and runner is None:
+        # The launch pose precedes integration. Only subsequent samples carry measurements.
+        selected_model.check_observation(first_observation)
     if ending["reached"] < ending["total"]:
         raise ValueError(f"engine: the flight reached only {ending['reached']} of "
                          f"{ending['total']} waypoints")
@@ -563,8 +628,9 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
     for state in states:
         stages[state["stage"]] = stages.get(state["stage"], 0) + 1
     summary = {
-        "engine": ENGINE, "ground_engine": GROUND_ENGINE, "rate_hz": rate,
-        "physics_step_s": step_s, "physics_elapsed_s": round(ending["elapsed_s"], 2),
+        "engine": VDT_ENGINE if single is not None else ENGINE, "ground_engine": GROUND_ENGINE, "rate_hz": rate,
+        "physics_step_s": single.step_s if single is not None else step_s,
+        "physics_elapsed_s": round(ending["elapsed_s"], 2),
         "waypoints": ending["total"], "states": len(states),
         "duration_s": round(states[-1]["t"], 1),
         "flight_duration_s": round(flown_s, 1),
@@ -581,5 +647,10 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
         "distance_m": states[-1]["distance_done_m"],
         "stage_states": stages,
     }
+    if single is not None:
+        summary["dynamics"] = single.reference()
+    if weather is not None:
+        summary.update(flight_weather=weather,
+                       departure_density_kgpm3=float(finished.stdout.splitlines()[0].split()[1]))
     return {"schema_version": flight_simulation.SCHEMA_VERSION, "states": states,
             "summary": summary, "plan": retimed}

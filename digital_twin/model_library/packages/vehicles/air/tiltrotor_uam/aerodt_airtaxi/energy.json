@@ -1,12 +1,12 @@
 {
-  "model_id": "aerodt_representative_energy_v1",
-  "basis": "Engineering estimate, not manufacturer-calibrated. Seat classes are representative, not specifications of their visual assets.",
+  "model_id": "aerodt_representative_energy_v3",
+  "basis": "Engineering estimate, not manufacturer-calibrated. Since 2026-12-14 a seat class is one airframe at its true cabin (2 air taxi, 4 KP-2A, 6 AMVLab, pilot not counted), and each pack moved with its airframe: 110, 150 and 200 kWh, the packs v1 gave the same airframes as the 4, 6 and 8-seat classes.",
   "sources": [
     "https://www.ti.com/document-viewer/lit/html/SSZTA38/GUID-C54412B5-F5CE-4A85-A58C-61F29F501C0C",
     "https://ntrs.nasa.gov/citations/20230011630"
   ],
-  "limitations": "SOC-domain CC/CV-like approximation; no cell voltage, thermal, aging or rotor electrical power measurements. Record-only, never flightworthy endurance evidence.",
-  "capacity_kwh_by_seats": {"2": 70.0, "4": 110.0, "6": 150.0, "8": 200.0},
+  "limitations": "SOC-domain CC/CV-like approximation; no cell voltage, thermal, aging or rotor electrical power measurements. 600 kW and 6C are simulator assumptions for turnaround studies, not certified aircraft ratings.",
+  "capacity_kwh_by_seats": {"2": 110.0, "4": 150.0, "6": 200.0},
   "reference_capacity_kwh": 110.0,
   "reference_mass_kg": 1600.0,
   "passenger_mass_kg": 90.0,
@@ -14,8 +14,8 @@
   "reference_cruise_mps": 45.0,
   "power_kw": {"gate_out": 12.0, "gate_in": 12.0, "takeoff": 320.0, "climb": 240.0, "cruise": 130.0, "descent": 110.0, "landing": 300.0, "hold": 320.0},
   "auxiliary_kw": 1.5,
-  "charger_kw": 150.0,
-  "max_charge_c": 1.5,
+  "charger_kw": 600.0,
+  "max_charge_c": 6.0,
   "charge_efficiency": 0.92,
   "taper_start_pct": 80.0,
   "taper_end_fraction": 0.1,

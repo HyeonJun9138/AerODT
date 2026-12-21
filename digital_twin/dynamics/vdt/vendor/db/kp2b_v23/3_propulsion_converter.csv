@@ -1,0 +1,7 @@
+﻿parameter,value,unit,description,note
+name,,-,Converter model name
+type,,-,Converter type
+resistance_mosfet,,Ohm,Resistance of the MOSFET
+resistance_diode,,Ohm,Resistance of the diode
+voltage_drop_diode,,V,Voltage drop across the diode
+inductance,,H,Inductance of the converter

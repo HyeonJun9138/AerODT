@@ -29,6 +29,12 @@ class MultirotorCascadeController final {
   void Reset();
   // Keep proportional/derivative continuity while this controller is inactive.
   void ClearHorizontalVelocityIntegral() noexcept;
+  // The pusher supplies forward acceleration. The quad lift group retains
+  // attitude and vertical-speed control as aerodynamic lift grows or decays.
+  [[nodiscard]] ControlAxes UpdateLiftCruise(const VelocityYawRateGoalNed& goal,
+      const contracts::VehicleState& state, std::chrono::nanoseconds step,
+      bool cruise, const SimpleFlightParameters& flight, double forward_wind_mps,
+      double wing_lift_fraction_of_max_thrust);
   [[nodiscard]] MultirotorCascadeOutput Update(
       const PositionYawRateGoalNed& goal,
       const contracts::VehicleState& state,

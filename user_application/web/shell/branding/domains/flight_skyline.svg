@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1004 628" width="1004" height="628" fill="none">
+  <title>Simulation · Seoul approach</title>
+  <defs>
+    <linearGradient id="distance" x2="0" y2="1">
+      <stop stop-color="#468ac3" stop-opacity="0"/>
+      <stop offset=".67" stop-color="#468ac3" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#468ac3" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="river" x2="0" y2="1">
+      <stop stop-color="#559ccd" stop-opacity=".52"/>
+      <stop offset=".74" stop-color="#5e97c2" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#5e97c2" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edges">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".10" stop-color="#fff"/>
+      <stop offset=".90" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="fade"><path fill="url(#edges)" d="M0 0H1004V628H0Z"/></mask>
+    <g id="fix" stroke="#3584cb" fill="#ecf8ff">
+      <circle r="22" opacity=".24" fill="#85c6ff" stroke-width="4"/>
+      <circle r="11" stroke-width="6"/>
+    </g>
+  </defs>
+  <g mask="url(#fade)">
+    <path fill="url(#distance)" d="M0 20H1004V628H0Z"/>
+    <path fill="#86afcc" opacity=".33" d="M0 484L34 458L117 429L154 446L180 445L247 475L318 466L416 494L512 502L567 491L639 459L665 466L716 455L789 478L825 463L912 445L937 453L1004 410V547H0Z"/>
+    <path fill="url(#river)" transform="translate(0 48) scale(1 .92)" d="M0 422h43v43h14v-29h31v42h14v-53h9l3-49h-6v-21h-4v-6h10l2-50h4l2 50h10v6h-4v21h-6l3 49h11v53h23v-16h23v40h12v-21h22v38h24v-45h30v31h43v-25h37v16h43v-32h18v-18h21v63h17v-39h37v30h29v-72h11v-13h26v34h30v30h13v-28h13v-53h37v81h10v-36h20v41h18v-86h33v30h16v-19h23v-30h24v81h16v-62h39v31h28q0-111 17-151l7-6q17 54 20 158h18v-24h22v-33h24v87h26v-30h38v176H0Z"/>
+    <path fill="url(#river)" opacity=".73" d="M0 510H20v-35h35v58h14v-39h54v9h20v-26h31v36h38v-32h8v-10h34v52h25v-21h17v-19h21v55h54v-36h22v-28h20v45h25v39h38v-76h45v52h12v-33h38v-25h19v-37h32v54h15v-25h30v69h24v-36h21v-51h35v65h15v-24h27v-20h19v-28h15v34h21v-28h25v25h46v-15h20v33h41v-23h35V621H0Z"/>
+    <path d="M-15 584L343 544Q399 538 462 540L619 543Q660 544 700 520L1030 374" stroke="#3188cf" stroke-width="6.8" stroke-linejoin="round"/>
+    <use href="#fix" x="111" y="570"/><use href="#fix" x="619" y="543"/><use href="#fix" x="929" y="419"/>
+  </g>
+</svg>

@@ -1,13 +1,11 @@
-// Presentation only: work percentages come from LoadingPhases. The finish
-// animation catches up to completed work, holds it long enough to be read, then
-// hands over to the map (onLeave) and fades away over the map's arrival instead
-// of cutting to it.
-const COMPLETE_HOLD_MS = 900;
-const HAND_OVER_MS = 900;
-// Reduced motion keeps a longer, calmer read and a short fade, but still hands
-// the arrival to the map rather than cutting to it.
-const REDUCED_MOTION_HOLD_MS = 2000;
-const REDUCED_MOTION_HAND_OVER_MS = 400;
+// A completed launch hands over immediately. Only a degraded launch has
+// a warning to read before the next screen appears.
+const WARNING_HOLD_MS = 900;
+const REDUCED_MOTION_WARNING_MS = 2000;
+const HAND_OVER_MS = 240;
+const REDUCED_MOTION_HAND_OVER_MS = 80;
+// How long a finished screen waits for the one that follows before it leaves regardless.
+const NEXT_SCREEN_PATIENCE_MS = 10000;
 const bounded=value=>Number.isFinite(value)?Math.max(0,Math.min(100,value)):0;
 
 export class LoadingScreen {
@@ -24,7 +22,7 @@ export class LoadingScreen {
   }
   draw(value) {
     this.shown=value;
-    // Do not invalidate the clipped text for invisible sub-pixel progress or
+    // Do not repaint the path for invisible sub-pixel progress or
     // write its accessible value on every animation frame.
     const painted=Math.floor(value*100)/100;
     if(painted!==this.painted){
@@ -44,21 +42,28 @@ export class LoadingScreen {
     if(this.frame!==null)this.cancelFrame(this.frame);
     this.frame=null;
   }
-  finish(percent,message,{reducedMotion=false,onLeave=()=>{}}={}) {
+  // `holdMs` replaces how long the finished screen is held before the hand-over: an arrival
+  // for a change of domain (shell/home_transitions.js) has nothing on it to be read.
+  // `until` settles once the screen that follows can be drawn. Leaving sooner uncovers what
+  // lies under both, the bare map with its first-generation menu.
+  finish(percent,message,{reducedMotion=false,holdMs,until,onLeave=()=>{}}={}) {
     // Late completion reports must not restart the entry flight or its fade.
     if(this.disposed || this.root.dataset.phase!=='loading')return;
     this.cancel();
     const target=bounded(percent),from=Math.min(this.shown,target);
-    const duration=Math.min(700,Math.max(220,(target-from)*7));
+    const warning=target<100?(reducedMotion?REDUCED_MOTION_WARNING_MS:WARNING_HOLD_MS):0;
+    const hold=Number.isFinite(holdMs)&&holdMs>=0?holdMs:warning;
+    const duration=Math.min(240,Math.max(80,(target-from)*2.4));
     const animate=!reducedMotion && target>from;
     this.draw(animate?from:target);this.root.hidden=false;
     this.status.textContent=message;this.root.setAttribute('aria-busy','false');
     this.root.dataset.phase=animate?'settling':'ready';this.retry.hidden=true;
     const generation=this.generation;
-    let handedOver=false;
+    let handedOver=false,arrived=until===undefined;
+    if(!arrived)Promise.resolve(until).catch(()=>{}).then(()=>{arrived=true;});
     const entryFailed=()=>{
       if(this.disposed || generation!==this.generation)return;
-      this.fail('지도를 여는 중 문제가 발생했습니다. 다시 시도해 주세요.',this.shown);
+      this.fail('지도 열기 실패, 다시 시도 필요',this.shown);
     };
     const handOver=()=>{
       if(handedOver)return;handedOver=true;
@@ -79,7 +84,7 @@ export class LoadingScreen {
           const t=Math.min(1,elapsed/duration);
           this.draw(from+(target-from)*(1-(1-t)**2));
           if(t===1){this.draw(target);this.root.dataset.phase='ready';elapsed=0;}
-        }else if(this.root.dataset.phase==='ready' && elapsed>=(reducedMotion?REDUCED_MOTION_HOLD_MS:COMPLETE_HOLD_MS)){
+        }else if(this.root.dataset.phase==='ready' && elapsed>=hold && (arrived || elapsed>=hold+NEXT_SCREEN_PATIENCE_MS)){
           // The map starts moving as the veil starts lifting, so it is already
           // arriving by the time it can be seen.
           this.root.dataset.phase='leaving';elapsed=0;handOver();

@@ -132,3 +132,33 @@ test('a row inside a neighbouring corridor is given up to it as far as the bisec
   assert.equal(line.length, 5);
   assert.equal(line[0][2], A.height); assert.equal(line[4][2], B.height); close(line[2][2], (A.height + B.height) / 2, 1e-9);
 });
+
+test('a terminal fan seats on the hover ring, widens outwards and retains the flight profile', async () => {
+  const {terminalFan} = await import('../../../../digital_twin/visualization/web/route_geometry.js');
+  const radius = 14;
+  assert.equal(terminalFan(A, A, radius), null);
+  assert.equal(terminalFan(A, {...A, longitude: A.longitude + .0001}, radius), null);
+  for (const [pad, other] of [[A, B], [B, A]]) {
+    const fan = terminalFan(pad, other, radius);
+    const width = fan.stride, last = fan.positions.length - width;
+    const local = ([longitude, latitude]) => localVector(pad, {longitude, latitude});
+    const span = i => Math.abs(local(fan.positions[i]).north - local(fan.positions[i + width - 1]).north);
+    assert.ok(span(last) > span(0) * 2 && span(last) < 200);
+    for (const point of fan.positions.slice(0, width)) {
+      const {east, north} = local(point);
+      close(Math.hypot(east, north), radius, .001);
+      close(point[2], pad.height);
+    }
+    assert.deepEqual(fan.path[0], [pad.longitude, pad.latitude, pad.height]);
+    assert.deepEqual(fan.path.at(-1), [other.longitude, other.latitude, other.height]);
+    for (let i = 0; i <= last; i += width) {
+      const centre = fan.positions[i + (width - 1) / 2];
+      assert.deepEqual(centre, fan.path[1 + i / width]);
+      if (i) close(centre[2], pad.height + (other.height - pad.height) * heightProfile(Math.abs(local(centre).east) / 3000), .001);
+      assert.equal(fan.edge[i], -1);
+      assert.equal(fan.edge[i + width - 1], 1);
+    }
+    assert.ok(fan.indices.every(i => i >= 0 && i < fan.positions.length));
+    assert.ok(fan.positions.flat().every(Number.isFinite));
+  }
+});

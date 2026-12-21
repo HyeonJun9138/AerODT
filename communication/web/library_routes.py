@@ -33,4 +33,13 @@ def create_library_router(library):
         except ValueError as error:
             return invalid(error)
 
+    # A source the collector has stopped asking (an answer that will not change by asking again) is asked once more
+    # because a person says so: nothing is set, so this is not a setting.
+    @router.post("/api/library/sources/{source_id}/retry")
+    async def retry_source(source_id: str):
+        try:
+            return await run_in_threadpool(library.retry, source_id)
+        except ValueError as error:
+            return invalid(error)
+
     return router

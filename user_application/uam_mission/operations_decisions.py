@@ -71,4 +71,4 @@ def summarize(source, sorties):
         'hold_reasons': [dict(reason=k, count=v) for k,v in reasons.most_common()],
         'recent': sorted(decisions, key=lambda e:(e['time_s'], e.get('event_sequence',0)), reverse=True)[:150],
         'coverage': 'recorded_events_only',
-        'notes': '보호 시간은 상승·접근 경로 예약 시간이며 패드 점유율이 아닙니다. 대기 판단 횟수는 대기 기체 수와 다릅니다.'})
+        'notes': '보호 시간은 상승과 접근 경로 예약 시간이며 패드 점유율이 아닙니다. 대기 판단 횟수는 대기 기체 수와 다릅니다.'})

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "source": "portraits.png",
+  "sha256": "9e0509f70ad8ac18900bbde8b98085f6e719050b8473a4fc71b4b3163d2e3ff2",
+  "generator": "OpenAI built-in image_gen",
+  "purpose": "Original, generated reference material for the civilian cast. Offline projection only. All figures are fictional.",
+  "prompt": "Use case: photorealistic-natural\nAsset type: a single square 4 by 4 texture reference atlas for fully original 3D characters in a civil aviation simulator in Seoul. Studio photography in uniform flat diffuse light, 2048 by 2048 or higher.\nComposition: EXACTLY FOUR ROWS AND FOUR COLUMNS of equally sized square close-up passport photos. Exactly 16 distinct fictional Korean people, one in each cell, specified below. Fill canvas edge to edge, no gaps, no dividers. Every face dead-on perfectly frontal, eyes level looking straight to camera, identical large head framing from the top of the hair to just below the chin. No tilt. Each face fills the cell, hairline and chin fully visible. Ears clear of hair if possible. Everyone fully dressed, collars may be just visible. Uniform warm light-gray backdrop in all cells. A calm, attentive expression with relaxed, closed lips, slightly friendly mouth corners. Natural complexions, real pores, texture, subtle asymmetry, different face shapes, distinct noses and lips, dark brown eyes, fine eyebrows. No retouching or beauty smoothing. Flat cross-polarized almost shadowless frontal light for a diffuse texture. No harsh shadows, glamor lighting, glare, hats, devices, eyewear, or bangs over eyebrows. Hair brushed back from face. No famous or existing identities.\nRow one left to right: a professional 38 year old man with a side part, a 31 year old woman with long dark brown hair, a lean 24 year old young man with dark short hair, a 27 year old woman with a brown bob.\nRow two: a broad-faced suntanned 58 year old man with greying hair and crow's feet, a 41 year old poised woman with hair tied back, a slim 29 year old man with a soft jaw, a dignified 66 year old woman with short wavy silver hair.\nRow three: a sturdy 36 year old male ground crew worker, a 29 year old female ground crew worker with tied back hair, a 30 year old female receptionist with a narrow face and pulled-back hair, a clean-shaven 42 year old male pilot with a square jaw and neat side part.\nRow four: a 45 year old male airport employee with cropped black hair, an eight year old boy in a red hoodie, a seven year old girl in a yellow sweater with short dark hair, a five year old boy in a blue striped t-shirt. Ordinary family passengers in a school photo style for these last three cells. Keep the same face size and same straight-on framing in every cell.\nNo text, numbers, captions, watermarks, badges or symbols anywhere. Strict contact sheet grid.",
+  "size_px": [1254, 1254],
+  "columns": [
+    "eye_l_x",
+    "eye_l_y",
+    "eye_r_x",
+    "eye_r_y",
+    "nose_x",
+    "nose_y",
+    "mouth_x",
+    "mouth_y",
+    "mouth_half_width",
+    "chin_y"
+  ],
+  "landmarks_px": {
+    "person_01": [127, 143, 202, 143, 165, 200, 164, 235, 35, 291],
+    "person_02": [439, 146, 514, 145, 476, 204, 479, 235, 35, 291],
+    "person_03": [747, 139, 826, 139, 790, 194, 789, 229, 36, 281],
+    "person_04": [1062, 149, 1140, 149, 1104, 206, 1104, 239, 35, 292],
+    "person_05": [124, 445, 203, 444, 164, 504, 166, 538, 38, 602],
+    "person_06": [443, 451, 518, 451, 481, 511, 481, 541, 34, 596],
+    "person_07": [752, 445, 831, 444, 794, 502, 794, 536, 35, 590],
+    "person_08": [1065, 457, 1140, 454, 1103, 514, 1108, 548, 33, 606],
+    "ground_crew_01": [125, 754, 203, 754, 164, 807, 165, 837, 35, 894],
+    "ground_crew_02": [439, 763, 516, 764, 477, 822, 478, 852, 34, 910],
+    "staff_01": [750, 767, 828, 766, 791, 826, 790, 857, 34, 912],
+    "pilot_01": [1067, 760, 1147, 760, 1107, 817, 1109, 850, 36, 907],
+    "officer_01": [126, 1057, 208, 1060, 168, 1116, 168, 1153, 37, 1213],
+    "child_01": [439, 1082, 516, 1080, 481, 1132, 480, 1163, 35, 1217],
+    "child_02": [755, 1089, 827, 1089, 793, 1138, 792, 1169, 33, 1219],
+    "child_03": [1068, 1086, 1143, 1085, 1106, 1130, 1106, 1161, 33, 1218]
+  }
+}

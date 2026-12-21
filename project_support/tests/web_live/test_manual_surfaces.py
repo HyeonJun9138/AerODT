@@ -1,3 +1,6 @@
+import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 import unittest,math
 from communication.python.manual_runtime import ManualRuntime
 from user_application.uam_mission.manual_surfaces import contact_decks

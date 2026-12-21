@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1004" height="628" viewBox="-24 -92 1004 628" fill="none" stroke="#0965ad" stroke-linecap="round" stroke-linejoin="round">
+  <title>KP-2A · Design study</title>
+  <!-- The shell traces the two named groups with normalized stroke lengths. -->
+  <!-- Projected stations in the same view as the KP-2A in the Aircraft chooser. -->
+  <defs>
+    <pattern id="minor" width="22" height="22" patternUnits="userSpaceOnUse">
+      <path d="M22 0H0V22" stroke="#429edc" stroke-width="1.8" opacity=".4"/>
+    </pattern>
+    <pattern id="major" width="110" height="110" patternUnits="userSpaceOnUse">
+      <rect width="110" height="110" stroke="#3485c3" stroke-width="1.8" fill="url(#minor)"/>
+    </pattern>
+    <radialGradient id="fade">
+      <stop offset=".54" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="edge"><ellipse cx="478" cy="217" rx="720" ry="405" fill="url(#fade)"/></mask>
+    <linearGradient id="skin" x2=".2" y2="1">
+      <stop stop-color="#f5fcff"/><stop offset=".48" stop-color="#aedfff"/><stop offset="1" stop-color="#53b4ee"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".25" y2="1">
+      <stop stop-color="#57b9ee"/><stop offset=".58" stop-color="#167abc"/><stop offset="1" stop-color="#0b487e"/>
+    </linearGradient>
+    <g id="rotor" stroke-dasharray="none">
+      <ellipse rx="107" ry="28" stroke-width="2.5" fill="#74c3ff" fill-opacity=".12" stroke-dasharray="9 7"/>
+      <path d="M-3 -5L-100 -17Q-112 -11 -89 -9L-4 6M4 4L102 15Q107 10 82 7L8 -4M-2 4L-50 23Q-44 27 -28 21L9 5M-1 -4L47 -21Q51 -26 30 -22L-9 -6" fill="#398fd0" stroke-width="3"/>
+      <path d="M-20 6Q-19 -27 -3 -36Q11 -40 18 6Q0 15 -20 6Z" fill="url(#glass)" stroke-width="3"/>
+      <path d="M-9 -5Q-9 -23 -4 -29" stroke="#c9edff" stroke-width="2"/>
+    </g>
+    <g id="wheel" stroke-dasharray="none" stroke-width="5">
+      <path d="M6 -44V-17L0 -6" stroke-width="10"/>
+      <ellipse rx="12" ry="17" transform="rotate(24)" fill="#318bcc"/><ellipse rx="5" ry="9" transform="rotate(24)" fill="white" stroke-width="3"/>
+    </g>
+  </defs>
+  <rect x="-23" y="-91" width="1002" height="626" stroke="none" fill="url(#major)" mask="url(#edge)" opacity=".44"/>
+  <g id="guides" stroke="#218cca" stroke-width="2.7">
+    <path pathLength="1" d="M160 108V-68M946 152V-68M136 -50H966M149 -39L171 -61M935 -39L957 -61M53 104V396M37 126H86M37 376H232M43 136L63 116M43 386L63 366M212 450V496M825 364V496M191 478H847M202 488L222 468M815 488L835 468"/>
+    <path d="M75 414L758 92M61 62L920 381M405 -15V455" stroke-dasharray="20 8 4 8" opacity=".62"/>
+  </g>
+  <g id="airframe" stroke-width="4.4" fill="url(#skin)">
+    <!-- Far hoop, wing and boom -->
+    <path pathLength="1" d="M153 114L220 13Q228 -1 252 0L547 12Q563 11 566 32L591 158L539 176L517 24L274 8L195 122Z"/>
+    <path pathLength="1" d="M159 107L224 8L274 8L198 119Z" fill="#2784bd"/>
+    <path pathLength="1" d="M546 32L565 34L591 157L567 164Z" fill="#3187be"/>
+    <path pathLength="1" d="M165 118L200 106L425 195L286 230L207 157Z"/>
+    <path pathLength="1" d="M106 144Q237 147 405 119Q448 116 434 145Q407 165 124 184L92 181Z"/>
+    <path pathLength="1" fill="none" d="M125 160L421 134M193 139L265 135M313 131L373 128" stroke-width="2.3"/>
+    <path pathLength="1" d="M87 129L141 127L132 184L88 182Z"/>
+    <use href="#rotor" transform="translate(113 119) scale(.98)"/>
+    <use href="#rotor" transform="translate(412 111) scale(.82)"/>
+    <use href="#wheel" x="484" y="390"/>
+    <path pathLength="1" fill="none" d="M476 359Q469 333 432 319" stroke-width="10"/>
+    <use href="#wheel" x="218" y="417"/><use href="#wheel" x="232" y="423"/>
+    <!-- Fuselage, windshield and section lines -->
+    <path pathLength="1" d="M182 343Q139 303 188 246Q221 204 330 186L601 159Q635 161 592 185L493 308Q457 337 299 374Q225 390 182 343Z"/>
+    <path pathLength="1" d="M213 366Q277 401 488 302L573 189Q470 221 369 285Z" fill="#6cb8e7" stroke-width="2"/>
+    <path pathLength="1" d="M195 237Q251 287 375 245L369 310Q330 318 264 364Q232 383 180 343Q139 300 195 237Z" fill="url(#glass)"/>
+    <path pathLength="1" fill="none" d="M196 247Q168 285 183 321M213 245Q186 282 195 339M285 266L268 357M325 260L319 328M167 291Q238 316 371 281" stroke="#a3e4ff" stroke-width="2.4"/>
+    <path pathLength="1" fill="none" d="M239 217Q290 206 322 258M279 202Q345 192 375 245M354 187Q437 184 460 227M401 181Q478 175 503 211M462 175Q532 172 548 195M273 366Q318 382 404 342M298 346L321 368M338 324L365 357M372 308L400 348" stroke-width="2.1"/>
+    <!-- Near closed wing and motor beam -->
+    <path pathLength="1" d="M542 168L694 61Q719 42 748 55L942 150Q957 155 949 174L863 331Q850 354 820 356L379 244L423 220L839 331L918 166L716 69L577 166Z"/>
+    <path pathLength="1" d="M565 151L703 56L716 69L577 166L550 168Z" fill="#329bd9"/>
+    <path pathLength="1" d="M839 331L918 166L912 157L938 149Q960 149 946 180L860 332Q846 354 821 356L809 348Z" fill="url(#glass)"/>
+    <path pathLength="1" fill="none" d="M700 61L930 169L845 337L441 233M594 263L570 291M651 278L626 305M705 294L680 320M755 308L730 333M799 321L775 345M786 78L761 91M839 104L814 115M888 128L866 141" stroke-width="2.4"/>
+    <path pathLength="1" d="M399 264L665 206Q738 191 712 229Q691 250 401 320Z"/>
+    <path pathLength="1" fill="none" d="M405 286L705 213M451 264L463 305M603 227L617 258" stroke-width="2.6"/>
+    <path pathLength="1" d="M376 250L431 254L426 308L397 322L368 311Z"/>
+    <path pathLength="1" fill="none" d="M404 265L397 320M419 277L413 302" stroke-width="2"/>
+    <use href="#rotor" transform="translate(701 193) scale(.98)"/>
+    <use href="#rotor" transform="translate(405 241) scale(1.28)"/>
+  </g>
+</svg>

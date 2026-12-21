@@ -3,7 +3,23 @@ uvicorn[standard]>=0.48,<1
 httpx>=0.28,<1
 sgp4>=2.24,<3
 numpy>=2,<3
+jsbsim==1.2.3
 pytest>=8.3,<9
 texture2ddecoder==1.0.6
+astc-encoder-py==0.1.12
 Pillow>=11.3,<12
+zstandard>=0.23,<1
+imageio-ffmpeg>=0.6,<0.7
+onnxruntime-directml>=1.24.4,<2; sys_platform == "win32" and platform_machine == "AMD64"
+onnx==1.17.0; sys_platform == "win32" and platform_machine == "AMD64"
+onnxruntime>=1.20,<2; sys_platform != "win32" or platform_machine != "AMD64"
+openvino==2026.5.0; sys_platform == "win32" and platform_machine == "AMD64"
 psutil>=7.2,<8
+python-docx>=1.2,<2
+matplotlib>=3.10,<4
+rasterio>=1.4,<1.6
+shapely>=2,<3
+mapbox-vector-tile>=2.2,<3
+pmtiles>=3.4,<4
+certifi>=2024.7.4
+playwright>=1.60,<2

@@ -13,6 +13,16 @@ test('steady instrument updates reuse glyphs and never detach the SVG tree',()=>
  assert.equal(parent.children[1].textContent,'WP 1');
 });
 
+test('a recycled ground symbol drops obsolete attributes as its meaning changes',()=>{
+ const parent=new FakeElement('g');
+ paintCockpitMarks(fakeDocument,parent,[['circle',{'data-ground-occupant':'U1',cx:3,cy:4}]]);
+ const ring=parent.children[0];
+ paintCockpitMarks(fakeDocument,parent,[['circle',{cx:2,cy:3}]]);
+ assert.equal(parent.children[0],ring);
+ assert.equal(ring.getAttribute('data-ground-occupant'),null);
+ assert.equal(ring.getAttribute('cx'),'2');
+});
+
 test('reordering, empty data and shrinking traffic retain no visible stale glyphs',()=>{
  const parent=new FakeElement('g');
  paintCockpitMarks(fakeDocument,parent,[['line',{x1:0}],['text',{text:'old'}]]);

@@ -1,0 +1,7 @@
+{
+  "light":      {"cpus": 1, "memory_mib": 1536, "physics_workers": 1, "tabs": 2},
+  "drone":      {"cpus": 2, "memory_mib": 2048, "physics_workers": 1, "tabs": 2},
+  "vdt":        {"cpus": 2, "memory_mib": 4096, "physics_workers": 1, "tabs": 2},
+  "integrated": {"cpus": 4, "memory_mib": 8192, "physics_workers": 3, "tabs": 3},
+  "vision":     {"cpus": 4, "memory_mib": 8192, "physics_workers": 2, "tabs": 2}
+}

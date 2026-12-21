@@ -1,13 +1,20 @@
 // Local camera input only: independent of simulation time and playback speed.
 const KEYS=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','KeyX']);
 const editable=element=>Boolean(element?.closest?.('input,textarea,select,[contenteditable],[role="textbox"],[role="combobox"]'));
+// Work windows use open shadow roots. From the document, both the key target and
+// activeElement can be the window host while its nickname input has focus.
+function focusedElement(document) {
+  let node=document.activeElement;
+  while(node?.shadowRoot?.activeElement)node=node.shadowRoot.activeElement;
+  return node;
+}
 export class KeyboardNavigation {
   constructor({enabled,height,move,document=globalThis.document,window=globalThis.window,now=()=>performance.now()}) {
     Object.assign(this,{enabled,height,move,document,window,now});this.keys=new Set();this.reset();
     this.down=event=>{
-      if(event.ctrlKey||event.altKey||event.metaKey||event.isComposing){this.reset();return;}
+      if(event.defaultPrevented||event.ctrlKey||event.altKey||event.metaKey||event.isComposing||event.keyCode===229){this.reset();return;}
       if(!KEYS.has(event.code))return;
-      if(!this.allowed(event.target)){this.reset();return;}
+      if(!this.allowed(event.composedPath?.()[0]??event.target)){this.reset();return;}
       event.preventDefault();if(!this.keys.size)this.stamp=this.now();this.keys.add(event.code);
     };
     this.up=event=>{this.keys.delete(event.code);if(!this.keys.size)this.reset();};
@@ -16,8 +23,8 @@ export class KeyboardNavigation {
     document.addEventListener('focusin',this.focus);document.addEventListener('visibilitychange',this.blur);
     window.addEventListener('blur',this.blur);
   }
-  allowed(target=this.document.activeElement) {
-    return !this.document.hidden && this.enabled() && !editable(target) && !editable(this.document.activeElement) &&
+  allowed(target) {
+    return !this.document.hidden && this.enabled() && !editable(target) && !editable(focusedElement(this.document)) &&
       !this.document.querySelector('dialog[open],[aria-modal="true"]:not([hidden])');
   }
   reset(){this.keys.clear();this.stamp=null;this.gain=0;}

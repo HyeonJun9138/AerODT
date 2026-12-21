@@ -9,7 +9,7 @@ from data.python.aerodt.data.run_logger import RunLogger
 
 class ManualFlight:
     def __init__(self,plan,origin,runtime,workspace,decks=None,elevation=None,records=()):
-        self.plan=plan;self.origin=origin;self.runtime=runtime;self.battery=float(plan['totals']['battery_start_pct']);self.last_time=0;self.low=False
+        self.plan=plan;self.origin=origin;self.runtime=runtime;self.battery=float(plan['totals']['battery_start_pct']);self.last_time=0;self.ground_time_offset=0;self.low=False
         self.autopilot=ManualAutopilot(plan,origin);self.hold=ManualHold();self.last_elapsed=.05
         self.elevation=elevation;self.position=origin;self.records=tuple(records);self.decks=decks or []
         self.ground=ManualGround(plan,self.records,self.decks,origin,Path(__file__).resolve().parents[2]);self.observation=None;self.command={}
@@ -27,7 +27,7 @@ class ManualFlight:
                 self.autopilot.engage(self.observation)
                 # One at a time. The route autopilot flies the plan and a hold
                 # stops the aircraft where it is; both write the same stick.
-                self.hold.disable('AP 사용 · 유지 해제')
+                self.hold.disable('AP 사용, 유지 해제')
             else:self.autopilot.disable()
             accepted=True;message=self.autopilot.reason
         except ValueError as error:accepted=False;message=str(error)
@@ -46,7 +46,7 @@ class ManualFlight:
             if mode=='off':self.hold.disable()
             else:
                 self.hold.engage(mode,self.observation,self.command,ground_locked=self.ground.locked)
-                if self.autopilot.enabled:self.autopilot.disable('유지 사용 · AP 해제')
+                if self.autopilot.enabled:self.autopilot.disable('유지 사용, AP 해제')
             accepted=True;message=self.hold.reason
         except ValueError as error:accepted=False;message=str(error)
         if self.observation:self.observation={**self.observation,'hold':self.hold.snapshot(),'autopilot':self.autopilot.snapshot()}
@@ -63,7 +63,7 @@ class ManualFlight:
             raise ValueError('지상 절차를 완료하고 문을 닫은 뒤 다음 비행을 준비하세요')
         self.plan=plan
         self.autopilot=ManualAutopilot(plan,self.origin)
-        self.hold.disable('다음 비행 준비 · 유지 해제')
+        self.hold.disable('다음 비행 준비, 유지 해제')
         self.ground.next_plan(plan,advice)
         self.observation={**self.observation,
             'passengers':int(plan.get('vehicle',{}).get('passengers') or 0),
@@ -121,17 +121,21 @@ class ManualFlight:
             writer=getattr(self.runtime,'guidance',None)
             if writer:writer(guidance is not None,*(goal or (0,0,0)))
             s=self.runtime.step(command['throttle'],command['roll'],command['pitch'],command['flight_mode']=='fixed_wing',steps,yaw=command.get('yaw',0))
-        elapsed=s[0]-self.last_time;self.last_time=s[0];self.last_elapsed=elapsed or self.last_elapsed
+        elapsed=s[0]+self.ground_time_offset-self.last_time;self.last_time=s[0]+self.ground_time_offset;self.last_elapsed=elapsed or self.last_elapsed
         # Disclosure: representative energy estimate, not an aircraft-specific pack model.
         collective=getattr(self.runtime,'collective',lambda:None)()
         energy_throttle=command['throttle'] if collective is None else collective
         self.battery=max(0,self.battery-elapsed*(.01+.035*energy_throttle))
         grounded=bool(s[12])
         lon,lat,alt=self.origin
-        sample={'time_s':s[0],'position':{'longitude':lon+s[2]/(6371000*math.cos(math.radians(lat)))*180/math.pi,'latitude':lat+s[1]/6371000*180/math.pi,'altitude_m':alt-s[3]},
+        sample={'time_s':self.last_time,'position':{'longitude':lon+s[2]/(6371000*math.cos(math.radians(lat)))*180/math.pi,'latitude':lat+s[1]/6371000*180/math.pi,'altitude_m':alt-s[3]},
             'heading_deg':s[7]%360,'pitch_deg':s[8],'roll_deg':s[9],'tilt_deg':s[10],'rotor_radps':s[11],'speed_mps':math.hypot(*s[4:7]),'velocity_ned_mps':list(s[4:7]),'battery_pct':self.battery,
             'stage':'gate_out' if grounded else 'cruise','mode':'fixed_wing' if s[10]>80 else 'transition' if s[10]>1 else 'multirotor','airborne':not grounded,'passengers':self.plan['vehicle']['passengers'],'capacity':self.plan['vehicle']['capacity'],'remaining_s':0,'done':False,'manual':True,'energy_estimated':True,'stage_label':'지상' if grounded else '수동 비행'}
         sample['autopilot']=self.autopilot.snapshot();sample['hold']=self.hold.snapshot()
+        reader=getattr(self.runtime,'actuator_observation',None)
+        if reader:
+            actuators=reader()
+            if actuators is not None:sample['actuator_observation']=actuators
         reader=getattr(self.runtime,'collective',None)
         if reader:sample['throttle']=reader()
         reader=getattr(self.runtime,'control_surfaces',None)
@@ -152,7 +156,53 @@ class ManualFlight:
         self.logger.log('manual_initialization_sample' if initializing else 'manual_sample',
                         '초기 지상 접촉 확인' if initializing else '수동 비행 상태',
                         data={'pilot_command':pilot_command.as_dict(),'sample':sample})
-        if self.battery<=20 and not self.low:self.low=True;self.logger.log('battery_low','배터리 부족 기록 — 강제 추락 없음',level='warning')
+        self._record_low_battery()
+        return sample
+    def _record_low_battery(self):
+        if self.battery<=20 and not self.low:
+            self.low=True
+            self.logger.log('battery_low','배터리 부족 기록 — 강제 추락 없음',level='warning')
+    def advance_ground(self,seconds):
+        """Advance a locked stand procedure on server time without moving the aircraft.
+
+        Browser commands and frames may stop while the tab is hidden. Ground
+        crew and an attached charger must not stop with them; the native pose
+        and control state do stop, including while pilot input is paused.
+        """
+        if seconds<=0 or not self.observation or not self.ground.locked:return None
+        start,end=self.last_time,self.last_time+seconds
+        operation=self.ground.operation
+        charging_s=0.0;before_charge_s=seconds;after_charge_s=0.0
+        if operation.get('charge_requested_s') is not None and operation.get('socket'):
+            connected=operation['start_s']+operation['charge_at_s']
+            disconnected=operation.get('release_s',end)
+            charging_s=max(0.0,min(end,disconnected)-max(start,connected))
+            if charging_s:
+                before_charge_s=max(0.0,min(end,connected)-start)
+                after_charge_s=max(0.0,seconds-before_charge_s-charging_s)
+        # The session's existing ground estimate uses .01 %/s auxiliaries and
+        # power/capacity/36 %/s while charging. Split at connection/release so
+        # a long background gap never credits minutes before the cable arrived.
+        self.battery=max(0.0,self.battery-.01*before_charge_s)
+        self._record_low_battery()
+        if charging_s:
+            aircraft=self.plan.get('aircraft',{});capacity=float(aircraft.get('battery_capacity_kwh') or 100)
+            power=float(aircraft.get('charge_power_kw') or 60)
+            self.battery=min(100.0,self.battery+charging_s*power/capacity/36)
+        self.battery=max(0.0,self.battery-.01*after_charge_s)
+        self._record_low_battery()
+        self.ground_time_offset+=seconds;self.last_time=end
+        sample={**self.observation,'time_s':end,'battery_pct':self.battery}
+        ground=self.ground.snapshot(sample,self.command)
+        sample['ground_handling']=ground
+        if 'passengers_remaining' in ground:sample['passengers']=ground['passengers_remaining']
+        if ground['locked']:
+            sample['stage']='charge';sample['stage_label']=ground['label']
+        else:
+            sample['stage']='gate_out';sample['stage_label']='지상'
+        self.observation=sample
+        self.logger.log('manual_ground_elapsed','지상 절차 시간 경과',
+                        data={'elapsed_s':seconds,'charged_s':charging_s,'sample':sample})
         return sample
     def close(self,status='stopped'):
         try:self.runtime.close()

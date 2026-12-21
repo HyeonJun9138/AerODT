@@ -57,8 +57,35 @@
     "preview_note": "Default full-scene thumbnail has a small silhouette. Dedicated framing/scale review recommended; browser loading is not a visual-quality certification."
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "be9ed53e1452c615750e8d2f977a168eb95216cb82fb698c16d5e08cb4b891f0",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "array_back": 1,
+      "black_kapton": 3,
+      "black_paint": 4,
+      "dark_metal": 1,
+      "gold_foil": 4,
+      "grey_paint": 1,
+      "optics": 1,
+      "radiator": 1,
+      "silver_foil": 5,
+      "solar_cells": 9,
+      "white_paint": 2
+    },
+    "texture_coordinates": {
+      "primitives": 21,
+      "before": 305151,
+      "after": 305151
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "van_allen",
@@ -66,8 +93,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 933260,
-    "sha256": "be9ed53e1452c615750e8d2f977a168eb95216cb82fb698c16d5e08cb4b891f0"
+    "bytes": 850020,
+    "sha256": "7bfcd0773b27d9916521359320fa62d6818063ba28ed58f700dd125c23974846"
   },
   "geometry": {
     "meshes": 32,
@@ -79,7 +106,7 @@
     ],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 258842
+    "rendered_triangles": 112674
   },
   "validation": {
     "container": "passed",
@@ -88,12 +115,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "be9ed53e1452c615750e8d2f977a168eb95216cb82fb698c16d5e08cb4b891f0"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "7bfcd0773b27d9916521359320fa62d6818063ba28ed58f700dd125c23974846"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 1965,
-    "sha256": "4cf2b4cbaa2ed629e54780517873877518710e78f335a9447a43b881bc0794ad"
+    "bytes": 14261,
+    "sha256": "92a3fcd5e12f0e486b9b5e2c507588eb60a3995ce8995aa60b590d43d6e03756"
   }
 }

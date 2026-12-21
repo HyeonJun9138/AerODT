@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "solution": "flight_test_twin",
+  "domain": "uam",
+  "order": 2,
+  "entry": "modes",
+  "default_mode": "vdt",
+  "label": "VehicleTwin",
+  "icon": "plane",
+  "line": "KP-2 모델 구성과 모의비행, 실기체 연결 및 감시",
+  "time": "실시간",
+  "needs_link": false,
+  "requires": [
+    "vehicle_vdt",
+    "aircraft_model",
+    "runtime",
+    "mission_model",
+    "model_configuration",
+    "twinning",
+    "recording",
+    "shell",
+    "visualization"
+  ],
+  "optional": [
+    "observation_model"
+  ],
+  "stages": [
+    {
+      "id": "simulation",
+      "label": "모의비행",
+      "items": [
+        {
+          "id": "vdt",
+          "label": "비행 시뮬레이션",
+          "opens": "vehicle_vdt",
+          "module": "vehicle_vdt",
+          "icon": "plane",
+          "line": "KP-2A와 KP-2C 수동 비행, 자동 시험 비행, 제어기 튜닝"
+        }
+      ]
+    },
+    {
+      "id": "link",
+      "label": "연결",
+      "items": [
+        {
+          "id": "link_test",
+          "label": "동기화 설정",
+          "opens": "link_test",
+          "module": "twinning",
+          "icon": "link",
+          "line": "기체 연결, 파츠별 움직임 확인"
+        },
+        {
+          "id": "monitor",
+          "label": "실시간 모니터링",
+          "opens": "vehicle_monitor",
+          "module": "twinning",
+          "icon": "globe",
+          "line": "연결한 기체의 지도와 계기 감시"
+        }
+      ]
+    },
+    {
+      "id": "compare",
+      "label": "비교",
+      "items": [
+        {
+          "id": "residual",
+          "label": "모델 비교",
+          "module": "twinning",
+          "line": "실측 상태와 모델 예측의 잔차 비교",
+          "icon": "compare",
+          "use_now": "동기화 설정의 수신 상태"
+        }
+      ]
+    },
+    {
+      "id": "record",
+      "label": "기록",
+      "items": [
+        {
+          "id": "history",
+          "label": "수신 기록",
+          "module": "recording",
+          "line": "시험 비행 수신 이력과 실행 기록",
+          "icon": "history",
+          "use_now": "동기화 설정의 최근 60초 기록"
+        }
+      ]
+    }
+  ]
+}

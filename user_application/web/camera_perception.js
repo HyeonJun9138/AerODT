@@ -165,7 +165,7 @@ export class PerceptionTracks {
   entity(track, clock) {
     return {
       entity_id: track.id,
-      name: `${track.label} 인식 #${track.track_id} · ${Math.round(track.range_m)} m · ${Math.round(track.confidence * 100)}%`,
+      name: `${track.label} 인식 #${track.track_id}, ${Math.round(track.range_m)} m, ${Math.round(track.confidence * 100)}%`,
       kind: track.kind,
       latitude_deg: track.latitude_deg, longitude_deg: track.longitude_deg, altitude_m: track.altitude_m,
       position_ecef_m: track.position_ecef_m.slice(),

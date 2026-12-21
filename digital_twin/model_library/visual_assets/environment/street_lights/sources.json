@@ -1,0 +1,28 @@
+{
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "description": "Street lamps and directional light effects derived from road geometry. All lighting is simulated.",
+  "roads": {
+    "capital": {
+      "count": 88742,
+      "sha256": "46939bb66337ad494428e899864a657afc8c5a142f882ff946a266adad52c7fb"
+    },
+    "ulsan": {
+      "count": 22596,
+      "sha256": "5e1826231d0ee01bfd68a090c7cb61b10ca96af78fd93cf4939b9ac6ee127133"
+    }
+  },
+  "regions": {
+    "capital": {
+      "count": 594134,
+      "sha256": "49e4e726f991a3317803fc441ae95f727695cfd74638320bab0ef307c61ca5a3"
+    },
+    "ulsan": {
+      "count": 132811,
+      "sha256": "91a474734587e04c7a780f8dc9ff66a1a637ce6f4c9fd4cfb6b4e34722f63112"
+    }
+  }
+}

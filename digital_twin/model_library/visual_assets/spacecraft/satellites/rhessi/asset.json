@@ -23,8 +23,29 @@
   },
   "aliases": [],
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "7760caeeb166179c8aaecb8699a157274090b624c4d0994a751255c2545df894",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "aluminium": 5,
+      "gold_foil": 1,
+      "grey_paint": 9,
+      "solar_cells": 2,
+      "white_paint": 18
+    },
+    "texture_coordinates": {
+      "primitives": 3,
+      "before": 9552,
+      "after": 9552
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "rhessi",
@@ -32,8 +53,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 230764,
-    "sha256": "7760caeeb166179c8aaecb8699a157274090b624c4d0994a751255c2545df894"
+    "bytes": 237768,
+    "sha256": "00836dc3b6fada886b60fead919fd5252944072c0e1efa9aac53e96eb12e4ac7"
   },
   "geometry": {
     "meshes": 1,
@@ -45,7 +66,7 @@
     ],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 23384
+    "rendered_triangles": 23320
   },
   "validation": {
     "container": "passed",
@@ -54,12 +75,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "7760caeeb166179c8aaecb8699a157274090b624c4d0994a751255c2545df894"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "00836dc3b6fada886b60fead919fd5252944072c0e1efa9aac53e96eb12e4ac7"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 7964,
-    "sha256": "b36f43301fd17a1ab59575a42774cb27519494e429e8ccc6522d3be2c16c4183"
+    "bytes": 6838,
+    "sha256": "d01696c4fc39ec772b057c490f9cebbfe1fbc8b6694a68263afac99f5ff9e5aa"
   }
 }

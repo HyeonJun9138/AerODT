@@ -31,9 +31,7 @@ export class CameraRangeMotion {
     // Accumulate same-direction input, but reverse from the displayed distance,
     // not from an unseen goal. A reverse wheel immediately cancels auto-approach.
     const base = this.active && Math.sign(delta) === this.direction ? this.target : current;
-    const gain = focusRange > 0
-      ? .0015 + clamp(Math.log(base / (focusRange * 5)) * .0009, 0, .006)
-      : .0015;
+    const gain = .0012 + (focusRange > 0 ? clamp(Math.log(base / (focusRange * 5)) * .0009, 0, .006) : 0);
     let target = base * Math.exp(-clamp(delta, -240, 240) * gain);
     if (delta > 0 && focusRange > 0 && base > focusRange * 8 && target <= Math.max(20_000, focusRange * 100)) {
       target = focusRange;
@@ -54,7 +52,7 @@ export class CameraRangeMotion {
     if (Math.abs(error) < 1e-5) {
       const target = this.target; this.cancel(); return target;
     }
-    const step = clamp(error * -Math.expm1(-dt / 180), -dt * .012, dt * .012);
+    const step = clamp(error * -Math.expm1(-dt / 230), -dt * .009, dt * .009);
     return current * Math.exp(step);
   }
 }

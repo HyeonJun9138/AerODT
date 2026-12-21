@@ -63,6 +63,99 @@ def test_closed_and_stale_resources_are_not_assumed_free():
     assert not psu._stands.free("VP1", "G2", "F")
 
 
+def test_operator_prefers_working_power_for_reserve_only_with_an_equally_clear_exit():
+    operators, _ = connected()
+    offers = [
+        {"stand": "G2", "exit_access": (False, 0), "charger_id": None},
+        {"stand": "G1", "exit_access": (False, 0), "charger_id": "C1"},
+    ]
+    def choose(port, offers, *, needs_charge, wants_charge=False, reserve_arrivals=0):
+        return operators.recommend_arrival_gate(port, offers, needs_charge=needs_charge,
+                   wants_charge=wants_charge, reserve_arrivals=reserve_arrivals)
+    assert choose("VP1", offers, needs_charge=False)["stand"] == "G2"
+    assert choose("VP1", offers, needs_charge=True)["stand"] == "G1"
+    assert choose("VP1", offers, needs_charge=False, wants_charge=True)["stand"] == "G1"
+    assert choose("VP1", offers, needs_charge=False, wants_charge=True, reserve_arrivals=1)["stand"] == "G2"
+    extra = dict(offers[1], stand='G3', charger_id='C3')
+    assert choose("VP1", offers+[extra], needs_charge=False, wants_charge=True, reserve_arrivals=1)["stand"] == "G1"
+    assert choose("VP1", offers+[offers[1]], needs_charge=False, wants_charge=True, reserve_arrivals=1)["stand"] == "G2"
+    offers[1]["exit_access"] = (True, -5.)
+    assert choose("VP1", offers, needs_charge=True)["stand"] == "G2"
+    offers[1].update(exit_access=(False, 0), charger_id=None)
+    assert choose("VP1", offers, needs_charge=True)["stand"] == "G2"
+
+
+def test_reported_charger_outage_stops_current_and_rechecks_occupancy_before_reconnecting():
+    from digital_twin.simulation import scenario_energy
+
+    operators = VertiportOperators(VERTIPORTS)
+    engine = ScenarioEngine(schedule_of(row("F1", "A1", "VP1", "VP2", "06:31:00")),
+                            vertiports=VERTIPORTS, network=NETWORK, vertiport_operators=operators)
+    try:
+        now = engine.time_s
+        a = engine.aircraft["A1"]
+        a.battery_pct = 10.
+        a.energy.flight_id = "F1"
+        a.energy.parked_at = now - a.energy.profile["connect_delay_s"] - 10.
+        scenario_energy.advance(engine, a, now, 1)
+        assert a.energy.connection["charger_id"] == "C1"
+        assert a.energy.charge_power_kw > 0
+        charged = a.energy.charged_kwh
+        operators.set_operational_state("VP1", "charger", "C1", "maintenance", now_s=now+1)
+        scenario_energy.advance(engine, a, now+1, 1)
+        assert a.energy.connection is None and a.energy.charge_state == "unavailable"
+        assert a.energy.charged_kwh == charged and a.energy.power_kw == 0
+        operators.set_operational_state("VP1", "charger", "C1", "available", now_s=now+2)
+        operators.reserve("VP1", "charger", "C1", "other-flight", now_s=now+2)
+        scenario_energy.advance(engine, a, now+2, 1)
+        assert a.energy.charged_kwh == charged
+        operators.release_reservation("VP1", "charger", "C1", "other-flight", now_s=now+3)
+        operators.observe_occupancy("VP1", "charger", "C1", "other-aircraft", now_s=now+3)
+        scenario_energy.advance(engine, a, now+3, 1)
+        assert a.energy.connection is None and a.energy.charged_kwh == charged
+        operators.observe_occupancy("VP1", "charger", "C1", None, now_s=now+4)
+        scenario_energy.advance(engine, a, now+20, 1)  # facility report expired
+        assert a.energy.connection is None and a.energy.charged_kwh == charged
+        operators.heartbeat(now+21)
+        scenario_energy.advance(engine, a, now+21, 1)
+        assert a.energy.connection["charger_id"] == "C1"
+        assert a.energy.charged_kwh > charged
+    finally:
+        engine.close()
+
+
+@pytest.mark.parametrize('future_soc, expect_power', [(15., False), (60., True)])
+def test_landed_aircraft_uses_last_charging_gate_only_if_unallocated_inbound_reserve_allows(future_soc, expect_power):
+    operators = VertiportOperators(VERTIPORTS)
+    schedule = schedule_of(row('F1','A1','VP1','VP2','06:31:00', arrival_stand='G1'),
+                           row('F2','A2','VP1','VP2','06:34:00', stand='G2', arrival_stand='G2'))
+    engine = ScenarioEngine(schedule, vertiports=VERTIPORTS, network=NETWORK, vertiport_operators=operators)
+    try:
+        now = engine.time_s
+        for gate in ('C1','C2','C3'):
+            operators.set_operational_state('VP2', 'charger', gate, 'maintenance', now_s=now)
+        for flight in engine.flights.values():
+            a = engine.aircraft[flight['aircraft_id']]
+            a.flight, a.route = flight, engine.route(flight)
+            a.battery_pct = 70.
+            a.clearance = engine.psu.request_arrival(flight_id=flight['flight_id'], vertiport='VP2',
+                fato='F2', stand=flight['arrival_stand'], earliest_s=now+20, now_s=now, defer_stand=True)
+        first, later = engine.aircraft['A1'], engine.aircraft['A2']
+        first.index = first.route.landing_index + 1
+        first.phase = 'gate_in'
+        first.place(*first.route.phases[first.index].points[0], 0.)
+        first.clearance.used_s = now
+        later.phase = 'descent'
+        later.clearance.arrival_forecast = {'touchdown_soc_pct':future_soc}
+        engine._assign_landed_gates(now)
+        event = next(e for e in engine.events if e['kind'] == 'arrival_gate_assigned')
+        assert event['reserve_arrivals'] == (0 if expect_power else 1)
+        assert (first.clearance.stand == 'G4') == expect_power
+        assert (event['charger_id'] == 'C4') == expect_power
+    finally:
+        engine.close()
+
+
 def test_one_vertiport_cannot_change_another_vertiports_resource():
     operators, _ = connected()
     with pytest.raises(KeyError):

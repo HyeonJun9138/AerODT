@@ -1,0 +1,11 @@
+{
+  "package-id": "aerodt.vehicle.air.multirotor.hex_pro",
+  "version": "1.0.0",
+  "model": "model.json",
+  "scene": "scene.jsonc",
+  "sensors": "sensors.jsonc",
+  "physics": "fast-physics",
+  "controller": "simple-flight",
+  "airframe": "hexarotor-x",
+  "note": "Illustrative civil aircraft. Uncalibrated propeller, inertia and aerodynamic parameters."
+}

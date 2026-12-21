@@ -14,6 +14,92 @@ test('footprint attribution remains visible without relying on the selected imag
 
 // ---------------------------------------------------------------- imagery
 
+test('foreground photo preparation shares imagery with the terrain and releases its own references on a source change',()=>{
+  const {C,viewer,layers}=imageryHarness();
+  C.Cartesian2=class{constructor(x,y){Object.assign(this,{x,y});}};
+  C.ImageryState={FAILED:5,INVALID:6};
+  C.Ellipsoid={WGS84:{}};
+  C.Rectangle.contains=()=>true;
+  C.Cartographic={fromCartesian:p=>p};
+  viewer.scene.frameState={context:{}};
+  viewer.canvas={clientWidth:1200,clientHeight:800};
+  layers.add({aerodtRole:'world_imagery'});
+  const national=new VWorldImagery(C,viewer);national.apply('vworld_satellite');
+  const layer=national.layers[0],seen=[],requested=[];
+  layer.imageryProvider={rectangle:{},tilingScheme:{positionToTileXY:(p,level)=>({x:level,y:p.latitude<600?1:2})}};
+  layer.getImageryFromCache=(x,y,level)=>{
+    const image={x,y,level,referenceCount:1,processStateMachine(frame,projection,skip){
+      if(skip||this.request)return;
+      requested.push(this);this.request={cancel:()=>{this.canceled=true;}};
+    },releaseReference(){this.referenceCount--;}};
+    seen.push(image);return image;
+  };
+  const camera={positionCartographic:{height:800},pickEllipsoid:p=>({longitude:p.x,latitude:p.y})};
+  national.prepareForeground(camera,0,true);
+  assert.equal(requested.length,1);assert.equal(requested[0].level,11);
+  national.prepareForeground(camera,16,true);
+  assert.equal(requested.length,1,'foreground preparation uses at most one independent imagery slot');
+  requested[0].texture={width:256};requested[0].request=null;
+  national.prepareForeground(camera,33,true);
+  assert.equal(requested.length,2);assert.equal(requested[1].level,15);
+  requested[1].referenceCount++; // the terrain now wants the same imagery
+  national.apply('world_imagery');
+  assert.equal(requested[1].canceled,undefined,'leave the terrain\'s request alone');
+  assert.equal(requested[1].referenceCount,1);
+  assert.ok(seen.filter(i=>i!==requested[1]).every(i=>i.referenceCount===0));
+});
+
+test('failed preview tiles yield to other foreground photos and a hidden map cancels only its own request',()=>{
+  const {C,viewer,layers}=imageryHarness();
+  C.Cartesian2=class{};C.Cartographic={fromCartesian:p=>p};
+  C.Ellipsoid={WGS84:{}};C.Rectangle.contains=()=>true;C.ImageryState={FAILED:5,INVALID:6};
+  viewer.canvas={clientWidth:1000,clientHeight:600};viewer.scene.frameState={context:{}};
+  const camera={positionCartographic:{height:700},pickEllipsoid:p=>p};
+  layers.add({aerodtRole:'world_imagery'});
+  const maps=new VWorldImagery(C,viewer);maps.apply('vworld_satellite');
+  const layer=maps.layers[0],seen=[];
+  layer.imageryProvider={rectangle:{},tilingScheme:{positionToTileXY:p=>({x:p.x,y:p.y})}};
+  layer.getImageryFromCache=(x,y,level)=>{
+    const tile={level,referenceCount:1,processStateMachine(){this.request={cancel:()=>{this.canceled=true;}};},
+      releaseReference(){this.referenceCount--;}};
+    if(level===11)tile.state=C.ImageryState.FAILED;
+    seen.push(tile);return tile;
+  };
+  maps.prepareForeground(camera,0,true);
+  const pending=seen.filter(tile=>tile.request);assert.equal(pending.length,1);assert.equal(pending[0].level,15);
+  layer.show=false;
+  maps.prepareForeground(camera,33,true);
+  assert.ok(seen.every(tile=>tile.referenceCount===0));assert.equal(pending[0].canceled,true);
+  delete C.ImageryState;layer.show=true;
+  const before=seen.length;
+  maps.prepareForeground(camera,120,true);
+  assert.equal(seen.length,before,'an engine without imagery state support keeps native streaming');
+  maps.destroy();assert.ok(seen.every(tile=>tile.referenceCount===0));
+});
+
+test('detaching a national layer without destroying it stops preview requests until the layer returns',()=>{
+  const {C,viewer,layers}=imageryHarness();
+  let removed;layers.layerRemoved={addEventListener(fn){removed=fn;return ()=>{removed=null;};}};
+  layers.contains=layer=>layers.items.includes(layer);
+  C.Cartesian2=class{};C.Cartographic={fromCartesian:p=>p};
+  C.Ellipsoid={WGS84:{}};C.Rectangle.contains=()=>true;C.ImageryState={FAILED:5,INVALID:6};
+  viewer.canvas={clientWidth:1000,clientHeight:600};viewer.scene.frameState={context:{}};
+  const camera={positionCartographic:{height:700},pickEllipsoid:p=>p};
+  layers.add({aerodtRole:'world_imagery'});
+  const maps=new VWorldImagery(C,viewer);maps.apply('vworld_satellite');
+  const layer=maps.layers[0],images=[];
+  layer.imageryProvider={rectangle:{},tilingScheme:{positionToTileXY:()=>({x:1,y:1})}};
+  layer.getImageryFromCache=()=>{
+    const image={referenceCount:1,processStateMachine(){},releaseReference(){this.referenceCount--;}};
+    images.push(image);return image;
+  };
+  maps.prepareForeground(camera,0,true);assert.equal(images.length,2);
+  layers.remove(layer,false);removed(layer);assert.ok(images.every(image=>image.referenceCount===0));
+  maps.prepareForeground(camera,300,true);assert.equal(images.length,2);
+  layers.add(layer);maps.prepareForeground(camera,600,true);assert.equal(images.length,4);
+  maps.destroy();assert.equal(removed,null);assert.ok(images.every(image=>image.referenceCount===0));
+});
+
 function imageryHarness() {
   const created = [];
   const C = {
@@ -23,7 +109,7 @@ function imageryHarness() {
     WebMercatorTilingScheme: class {},
     Credit: class {constructor(text) {this.text = text;}},
   };
-  const layers = {items: [], get length() {return this.items.length;},
+  const layers = {items: [], get length() {return this.items.length;}, get(index) {return this.items[index];},
     add(layer, index) {this.items.splice(index ?? this.items.length, 0, layer);},
     remove(layer) {this.items = this.items.filter(item => item !== layer);}};
   let renders = 0;
@@ -31,17 +117,152 @@ function imageryHarness() {
   return {C, viewer, layers, created, renders: () => renders};
 }
 
+function photoSurface(){
+  const {C,viewer,layers}=imageryHarness();
+  const rectangle=(west,south,east,north)=>({west,south,east,north});
+  C.Rectangle.intersection=(a,b,result={})=>{
+    if(a.east<=b.west||a.west>=b.east||a.north<=b.south||a.south>=b.north)return undefined;
+    return Object.assign(result,rectangle(Math.max(a.west,b.west),Math.max(a.south,b.south),Math.min(a.east,b.east),Math.min(a.north,b.north)));
+  };
+  C.Cartesian4=class{constructor(x,y,z,w){Object.assign(this,{x,y,z,w});}};
+  C.TileImagery=class{
+    constructor(image,textureCoordinateRectangle,useWebMercatorT){Object.assign(this,{loadingImagery:image,textureCoordinateRectangle,useWebMercatorT});}
+    freeResources(){this.readyImagery.releaseReference();}
+  };
+  C.ImageryState={READY:4};
+  layers.add({aerodtRole:'world_imagery'});
+  const maps=new VWorldImagery(C,viewer);maps.apply('vworld_satellite');
+  const layer=maps.layers[0];layer.alpha=1;
+  layer.imageryProvider={tilingScheme:{rectangleToNativeRectangle:r=>rectangle(r.west,r.south**2,r.east,r.north**2)}};
+  layer._calculateTextureTranslationAndScale=(_,entry)=>({from:entry.readyImagery});
+  function image(level,rect,width=256){
+    return {imageryLayer:layer,state:4,level,rectangle:rect,textureWebMercator:{width},referenceCount:1,
+      addReference(){this.referenceCount++;},releaseReference(){this.referenceCount--;}};
+  }
+  const ground=rectangle(0,0,4,3),fine=image(15,rectangle(1,1,2,2)),native={readyImagery:image(10,ground),useWebMercatorT:true};
+  const label={readyImagery:{imageryLayer:{}}},tile={rectangle:ground,data:{imagery:[native,label]}};
+  maps.foreground=new Map([['photo',fine]]);
+  viewer.scene.globe={_surface:{_tilesToRender:[tile]}};
+  return {maps,layer,tile,fine,native,label,image,rectangle,C};
+}
+
+test('a prepared photo draws on coarse real terrain using its Mercator coordinates under labels and yields to native detail',()=>{
+  const {maps,tile,fine,native,label,C}=photoSurface();
+  maps.showForeground(0);
+  const entry=tile.data.imagery[1];
+  assert.deepEqual(tile.data.imagery,[native,entry,label]);
+  assert.deepEqual(entry.textureCoordinateRectangle,new C.Cartesian4(.25,1/9,.5,4/9));
+  assert.equal(entry.textureTranslationAndScale.from,fine);assert.equal(fine.referenceCount,2);
+  native.readyImagery.level=16;maps.showForeground(200);
+  assert.deepEqual(tile.data.imagery,[native,label]);
+  assert.equal(fine.referenceCount,1);
+});
+
+test('a missing photo or faded layer only draws the fallback, and terrain eviction releases a binding just once',()=>{
+  const {maps,layer,tile,fine,native,label}=photoSurface();
+  fine.textureWebMercator.width=1;maps.showForeground(0);assert.deepEqual(tile.data.imagery,[native,label]);
+  fine.textureWebMercator.width=256;layer.alpha=.6;maps.showForeground(200);assert.deepEqual(tile.data.imagery,[native,label]);
+  layer.alpha=1;maps.showForeground(400);assert.equal(fine.referenceCount,2);
+  const freed=tile.data.imagery.splice(1,1)[0];freed.freeResources();
+  tile.data=undefined;maps.clearForeground();assert.equal(fine.referenceCount,0);
+  maps.clearForeground();assert.equal(fine.referenceCount,0);
+});
+
+test('a native photo on a second imagery row uses its existing sampler while the other row refines',()=>{
+  const {maps,tile,fine,native,label}=photoSurface();
+  const secondRow={readyImagery:fine,useWebMercatorT:true};
+  tile.data.imagery.splice(1,0,secondRow);
+  maps.showForeground(0);
+  assert.deepEqual(tile.data.imagery,[native,secondRow,label]);assert.equal(fine.referenceCount,1);
+});
+
+test('a drawable parent keeps its photo until it leaves the screen or real native detail replaces it',()=>{
+  const {maps,tile,fine,native,label}=photoSurface(),surface=maps.viewer.scene.globe._surface;
+  let fallback=false;
+  surface._tileProvider={aerodtGlobeTileRetention:{isDrawingFallback:t=>fallback&&t===tile}};
+  maps.showForeground(0);
+  const bound=tile.data.imagery[1];assert.equal(fine.referenceCount,2);
+  fallback=true;surface._tilesToRender=[];
+  maps.showForeground(400);
+  assert.deepEqual(tile.data.imagery,[native,bound,label]);
+  maps.showForeground(1100);
+  assert.deepEqual(tile.data.imagery,[native,bound,label]);
+  fallback=false;maps.showForeground(1170);
+  assert.deepEqual(tile.data.imagery,[native,label]);assert.equal(fine.referenceCount,1);
+  maps.showForeground(1200);
+  assert.deepEqual(tile.data.imagery,[native,label],'a fallback never acquires a new binding');
+  surface._tilesToRender=[tile];maps.showForeground(1300);
+  assert.equal(fine.referenceCount,2);
+  surface._tilesToRender=[];fallback=true;native.readyImagery.level=16;maps.showForeground(1400);
+  assert.deepEqual(tile.data.imagery,[native,label],'native detail immediately supersedes a held photo');
+});
+
+test('resampling across a tile edge and idle time keep the visible photo through partial or transparent replacement',()=>{
+  const {maps,tile,fine,native,label,C}=photoSurface();
+  maps.showForeground(0);const bound=tile.data.imagery[1];
+  fine.releaseReference();maps.foreground=null;
+  native.readyImagery.level=16;native.readyImagery.textureWebMercator.width=1;
+  maps.showForeground(6200);assert.deepEqual(tile.data.imagery,[native,bound,label]);
+  native.readyImagery.textureWebMercator.width=256;
+  native.textureCoordinateRectangle=new C.Cartesian4(0,0,.3,1);
+  maps.showForeground(6500);assert.deepEqual(tile.data.imagery,[bound,native,label],'new detail draws above the retained photo in the part it covers');
+  native.textureCoordinateRectangle=new C.Cartesian4(0,0,1,1);
+  maps.showForeground(6900);assert.deepEqual(tile.data.imagery,[native,label]);assert.equal(fine.referenceCount,0);
+});
+
+test('a decoded ancestor can bridge a pending photo and a replacement terrain tile without another request',()=>{
+  const {maps,tile,fine,native,image,rectangle}=photoSurface(),surface=maps.viewer.scene.globe._surface;
+  const pending=image(16,fine.rectangle);pending.state=0;pending.parent=fine;
+  maps.foreground=new Map([['next',pending]]);maps.showForeground(0);
+  assert.equal(tile.data.imagery[1].readyImagery,fine);
+  // The visible terrain splits after preview requests have gone idle.
+  maps.foreground=null;
+  const child={rectangle:rectangle(1,1,2,2),data:{imagery:[{...native}]}};
+  surface._tilesToRender=[child];maps.showForeground(100);
+  assert.equal(child.data.imagery[1].readyImagery,fine);
+  assert.equal(tile.data.imagery.some(e=>e.aerodtForeground),false);assert.equal(fine.referenceCount,2);
+  maps.clearForeground();assert.equal(fine.referenceCount,1);
+});
+
 test('a V-World provider asks the dashboard relay for Korea only, at the levels the service has', () => {
   const {C, created} = imageryHarness();
   createProvider(C, 'Satellite', 'jpeg');
   const options = created[0];
-  assert.equal(options.url, '/api/visualization/vworld/tiles/Satellite/{z}/{y}/{x}.jpeg');
-  assert.equal(tileUrl('Base', 'png'), '/api/visualization/vworld/tiles/Base/{z}/{y}/{x}.png');
+  assert.equal(options.url, '/api/visualization/vworld/tiles/Satellite/{z}/{y}/{x}.jpeg?v=2');
+  assert.equal(tileUrl('Base', 'png'), '/api/visualization/vworld/tiles/Base/{z}/{y}/{x}.png?v=2');
   assert.equal(options.minimumLevel, 6); assert.equal(options.maximumLevel, 19);
   assert.deepEqual(options.rectangle, {west: KOREA.west, south: KOREA.south, east: KOREA.east, north: KOREA.north});
   assert.ok(options.hasAlphaChannel, 'a clear tile lets the world imagery through');
   assert.match(options.credit.text, /브이월드/);
   assert.ok(!options.url.includes('vworld.kr'), 'the browser never talks to V-World itself');
+});
+
+test('a stalled national image yields to a visible base and returns only for the same source',async()=>{
+  const {C,viewer,layers}=imageryHarness();
+  const base={aerodtRole:'world_imagery',show:false};
+  layers.add(base);
+  const maps=new VWorldImagery(C,viewer);
+  maps.apply('vworld_hybrid');
+  const [photo,labels]=maps.layers;
+  photo.show=labels.show=true;
+  let resolve,count=0;
+  photo.stopTileRecovery.stalledProbe=()=>()=>new Promise(done=>{resolve=done;count++;});
+  maps.deferStalledTiles();assert.equal(photo.show,true,'keep the only visible imagery');
+  base.show=true;maps.deferStalledTiles();
+  assert.equal(photo.show,false);assert.equal(labels.show,true);assert.equal(base.show,true);
+  const due=photo.recoveryProbe.next;
+  maps.updateOverview(9000,due-1);assert.equal(count,0);
+  viewer.scene.globe={tilesLoaded:false};
+  maps.updateOverview(9000,due);assert.equal(count,0,'let the base settle first');
+  viewer.scene.globe.tilesLoaded=true;
+  maps.updateOverview(9000,due);maps.updateOverview(9000,due+1500);assert.equal(count,1);
+  resolve(false);await flush();assert.equal(photo.show,false);
+  maps.updateOverview(9000,due+2000);resolve(true);await flush();
+  assert.equal(photo.show,true);assert.equal(photo.recoveryProbe,null);
+  maps.deferStalledTiles();maps.updateOverview(9000,photo.recoveryProbe.next);
+  maps.apply('world_imagery');resolve(true);await flush();
+  assert.equal(photo.show,false);assert.deepEqual(layers.items,[base]);
+  maps.destroy();
 });
 
 test('the chosen layers sit right above the base imagery and below what came after it', () => {
@@ -50,7 +271,7 @@ test('the chosen layers sit right above the base imagery and below what came aft
   const imagery = new VWorldImagery(C, viewer, {style: layer => styled.push(layer)});
   assert.equal(imagery.apply('vworld_satellite'), true, 'remembered before the base exists');
   assert.equal(layers.length, 0, 'nothing is placed on an empty stack');
-  const base = {name: 'base'}, labels = {name: 'labels'};
+  const base = {name: 'base', aerodtRole: 'world_imagery'}, labels = {name: 'labels', aerodtRole: 'place_labels'};
   layers.add(base); layers.add(labels);
   imagery.apply(imagery.source, {force: true});
   assert.deepEqual(layers.items.map(item => item.name ?? item.provider.options.url.split('/')[5]), ['base', 'Satellite', 'labels']);
@@ -62,7 +283,57 @@ test('the chosen layers sit right above the base imagery and below what came aft
   assert.deepEqual(layers.items.map(item => item.name), ['base', 'labels'], 'back to the world imagery alone');
   imagery.apply('nonsense');
   assert.equal(imagery.source, 'world_imagery');
-  assert.deepEqual(Object.keys(VWORLD_SOURCES), ['vworld_satellite', 'vworld_hybrid', 'vworld_base', 'vworld_midnight']);
+  assert.deepEqual(Object.keys(VWORLD_SOURCES), ['vworld_satellite', 'vworld_hybrid', 'vworld_base', 'vworld_midnight', 'ngii_ortho']);
+});
+
+test('the national layers find the base by its role, whatever arrived first', () => {
+  const {C, viewer, layers} = imageryHarness();
+  const imagery = new VWorldImagery(C, viewer, {overlays: {}});
+  const labels = {name: 'labels', aerodtRole: 'place_labels'};
+  layers.add(labels);
+  imagery.apply('vworld_satellite');
+  assert.deepEqual(layers.items.map(item => item.name ?? 'Satellite'), ['labels'], 'the place names are not the base');
+  const base = {name: 'base', aerodtRole: 'world_imagery'};
+  layers.add(base);
+  imagery.apply(imagery.source, {force: true});
+  assert.deepEqual(layers.items.map(item => item.name ?? 'Satellite'), ['labels', 'base', 'Satellite'],
+    'above the base even though it came after the names');
+  layers.add({name: 'space', aerodtRole: 'space_day'}, 0);
+  imagery.apply('vworld_satellite', {force: true});
+  assert.deepEqual(layers.items.map(item => item.name ?? 'Satellite'), ['space', 'labels', 'base', 'Satellite'],
+    'a layer slid underneath does not push the national layer below the base');
+});
+
+test('only the world backdrop under an already drawn satellite photo requests coarser texels',()=>{
+  const {C,viewer,layers}=imageryHarness();
+  const terrain={getLevelMaximumGeometricError:level=>2**(-level)};
+  const original=function(tile,provider,index){
+    assert.equal(this,world);assert.equal(index,3);
+    return provider.getLevelMaximumGeometricError(tile.level);
+  };
+  const world={aerodtRole:'world_imagery',_createTileImagerySkeletons:original};
+  layers.add(world);
+  const national=new VWorldImagery(C,viewer);
+  national.apply('vworld_satellite');
+  const photo=national.layers[0],rect={west:1,south:.5,east:1.1,north:.6};
+  const tile={level:15,rectangle:rect,parent:{level:14,data:{imagery:[]}}};
+  const error=()=>world._createTileImagerySkeletons(tile,terrain,3);
+  assert.equal(error(),2**-15,'full fallback while the national photo is loading');
+  const picture={imageryLayer:photo,rectangle:rect,textureWebMercator:{width:256}};
+  tile.parent.data.imagery.push({readyImagery:picture});
+  assert.equal(error(),2**-13,'one background image serves a four by four area');
+  photo.alpha=.5;assert.equal(error(),2**-15,'the backdrop matters while the national layer fades');
+  photo.alpha=1;
+  picture.rectangle={...rect,west:1.01};assert.equal(error(),2**-15,'coverage edges retain full detail');
+  picture.rectangle=rect;picture.textureWebMercator.width=1;
+  assert.equal(error(),2**-15,'the transparent relay fallback proves no coverage');
+  picture.textureWebMercator.width=256;
+  let reinserted=false;
+  const add=layers.add;layers.add=function(layer,index){if(layer===world)reinserted=true;add.call(this,layer,index);};
+  national.apply('world_imagery');
+  assert.deepEqual(layers.items,[world]);
+  assert.equal(world._createTileImagerySkeletons,original);
+  assert.ok(reinserted,'resident terrain tiles request full world detail after switching back');
 });
 
 // ---------------------------------------------------------------- building cells
@@ -644,4 +915,56 @@ test('a vertiport that moves takes its building with it, at once - and only the 
   assert.deepEqual([here.state, there.state, far.state], ['ready', 'waiting', 'ready']);
   layer.setCleared([], overlaps);
   assert.equal(there.state, 'waiting', 'nothing more to do');
+});
+
+test('only a fully drawn, sharp world image replaces the square sea tiles of the opening photo layer',()=>{
+  const {C,viewer,layers}=imageryHarness();
+  const base={aerodtRole:'world_imagery',show:true,alpha:1,aerodtGlobalPhoto:true};
+  layers.add(base);
+  const maps=new VWorldImagery(C,viewer);
+  maps.apply('vworld_satellite',{overview:true});
+  const photo=maps.layers[0];photo.alpha=1;
+  const entry=(imageryLayer,level,width=256)=>({readyImagery:{imageryLayer,level,textureWebMercator:{width}}});
+  const world=entry(base,9),world2=entry(base,9,1);
+  const tiles=[world,world2].map(e=>({data:{imagery:[e,entry(photo,9)]}}));
+  viewer.scene.globe={_surface:{_tilesToRender:tiles}};
+  let now=0;
+  function over(h,n=25){for(let i=0;i<n;i++)maps.updateOverview(h,now+=40);return photo.alpha;}
+  assert.equal(over(120000),1,'one-pixel error placeholders cannot hide good images');
+  world2.readyImagery.textureWebMercator.width=256;
+  world2.readyImagery.level=7;
+  assert.equal(over(120000),1,'do not trade sharpness for continuity');
+  world2.readyImagery.level=9;
+  assert.ok(over(120000,5)>0&&photo.alpha<1,'no single-frame switch');
+  assert.equal(over(120000),0);
+  assert.equal(over(68000),0);assert.equal(over(16500),0);
+  assert.ok(over(10300)>0&&photo.alpha<1);
+  assert.equal(over(850),1,'restore the unmodified local high-detail layer');
+  base.aerodtGlobalPhoto=false;
+  assert.equal(over(120000),1,'Natural Earth and offline backups never replace the national imagery');
+  base.aerodtGlobalPhoto=true;
+  assert.equal(over(67000),0);
+  base.show=false;assert.equal(over(67000,1),1);
+  base.show=true;
+  maps.apply('vworld_hybrid');
+  const labels=maps.layers[1];labels.alpha=.83;
+  maps.updateOverview(80000,now+=80);
+  assert.equal(labels.alpha,.83);
+  maps.apply('vworld_satellite');
+  const manual=maps.layers[0];manual.alpha=1;
+  for(const t of tiles)t.data.imagery[1]=entry(manual,9);
+  over(90000);
+  assert.equal(manual.alpha,1,'preserve explicit changes of source');
+});
+
+test('weather grading distinguishes photographs, line maps and hybrid annotation without changing the provider',async()=>{
+  const {C,viewer,layers}=imageryHarness();
+  layers.add({aerodtRole:'world_imagery'});
+  const photo=new VWorldImagery(C,viewer,{overlays:{ngii_ortho:async()=>({})}});
+  for(const [source,expected] of [['vworld_hybrid',[true,false]],['vworld_satellite',[true]],
+    ['vworld_midnight',[false]],['vworld_base',[false]],['ngii_ortho',[true,true]]]){
+    photo.apply(source);await flush();
+    assert.deepEqual(photo.layers.map(k=>k.aerodtPhoto),expected);
+    assert.ok(photo.layers.every(k=>k.aerodtRole==='vworld'));
+  }
 });

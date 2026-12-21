@@ -92,10 +92,10 @@ test('stopping ends the timer, and starting twice does not double the polling', 
 
 test('the page watches for other people, pauses when hidden and lets go on the way out', () => {
   const app = readFileSync(new URL('../../../../user_application/web/app.js', import.meta.url), 'utf8');
-  assert.match(app, /new ChangeWatch\(\{read:\(\)=>getJSON\('\/api\/simulation\/revision'\)/, 'it asks for the revision, not the data');
+  assert.match(app, /new ChangeWatch\(\{read:\(\)=>getOperatingJSON\('\/api\/operations\/context\/revision'\)/, 'it asks for the current workspace revision, not the data');
   assert.match(app, /simulationPanel\.refresh\(\)/);
   assert.match(app, /routePanel\.refresh\(\)/);
-  assert.match(app, /document\.hidden\)changeWatch\.stop\(\);else changeWatch\.start\(\)/, 'a hidden tab stops polling');
+  assert.match(app, /activeDomain!=='uam'\|\|document\.hidden\|\|mapRested\)changeWatch\.stop\(\);else changeWatch\.start\(\)/, 'another domain, hidden tab or covered map stops polling');
   assert.match(app, /pagehide'[\s\S]{0,160}changeWatch\.stop\(\)/, 'and the page lets go on the way out');
   // It watches stored data, not the map: a globe that never loads must not stop
   // the panels hearing about somebody else's work.

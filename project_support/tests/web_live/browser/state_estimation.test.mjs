@@ -163,13 +163,13 @@ test('the prediction details name the model, the span and what the path is not',
   assert.match(value('turn'), /3\.0°\/s 우선회/);
   assert.match(value('climb'), /-2\.5/);
   assert.match(value('age'), /12/);
-  assert.match(view.note, /선회 보정 외삽으로 앞으로/, 'the particle follows the model name');
+  assert.match(view.note, /선회 보정 외삽으로 계산한 앞으로/, 'the particle follows the model name');
   assert.match(view.note, /15초/);
-  assert.match(view.note, /제출된 비행계획이나 측정된 궤적이 아니며/, 'a projection says so where it is read');
+  assert.match(view.note, /제출된 비행계획이나 측정 궤적 아님/, 'a projection says so where it is read');
   const straight = describeTrajectory({...prediction(), summary: {...prediction().summary, turn_rate_dps: 0}});
   assert.match(straight.fields.find(f => f.key === 'turn').value, /직진/);
   const cut = describeTrajectory({...prediction(), summary: {...prediction().summary, truncated: true}});
-  assert.match(cut.note, /유효 한계에서 잘렸습니다/);
+  assert.match(cut.note, /유효 한계에서 잘림/);
 });
 
 test('a model name takes the particle its last letter calls for', () => {
@@ -239,7 +239,7 @@ test('driven by the display clock itself, the path keeps step with the aircraft 
 
 test('the page stores the estimator choice with the other live settings and hands the map the switch', () => {
   assert.match(panel, /DISPLAY_SOURCES = new Set\(\[[^\]]*'trajectory_prediction'/, 'the choice is applied to the map as well as stored');
-  assert.match(app, /id==='trajectory_prediction'\)liveGlobe\?\.setTrajectoryPrediction\(enabled\)/);
+  assert.match(app, /id==='trajectory_prediction'\)liveGlobe\?\.setTrajectoryPrediction\(!operationsMap\.active&&enabled\)/);
   // A satellite always has an orbit; an aircraft and a UAM each have their own
   // switch, because they are different predictions with different models.
   assert.match(globe, /supports:entity=>entity\?\.kind==='satellite'/);

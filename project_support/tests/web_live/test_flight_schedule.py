@@ -33,8 +33,33 @@ def read(*rows, vertiports=("VP001", "VP002", "VP003")):
     return flight_schedule.read_schedule(text, vertiports=[{"id": item} for item in vertiports])
 
 
+@pytest.mark.parametrize("value", ["-1", "0", "101", "NaN", "inf", "invalid"])
+def test_invalid_dispatch_energy_rejects_the_file_instead_of_skipping_a_leg(value):
+    text = HEADER + ",required_departure_soc_pct\n" + row() + "," + value
+    with pytest.raises(ValueError, match="필요 출발 잔량"):
+        flight_schedule.read_schedule(text)
+    assert "required_departure_soc_pct" not in read(row())["flights"][0]
+
+
+def test_an_explicit_aam_model_survives_read_and_cannot_change_between_legs():
+    header = HEADER + ",aircraft_asset_id"
+    schedule = flight_schedule.read_schedule("\n".join([header, row() + ",joby_s4",
+        row(flight="F2", origin="VP002", destination="VP001", off="07:20", touchdown="07:45",
+            in_block="07:50", turnaround="08:02") + ","]))
+    assert schedule["aircraft"][0]["asset_id"] == "joby_s4"
+    assert {f["asset_id"] for f in schedule["flights"]} == {"joby_s4"}
+    assert schedule["aircraft"][0]["type_id"] == "a4"
+    model, = flight_schedule.summary(schedule)["by_aircraft_model"]
+    assert (model["asset_id"], model["flights"], model["passengers"]) == ("joby_s4", 2, 4)
+    with pytest.raises(ValueError, match="서로 다른"):
+        flight_schedule.read_schedule("\n".join([header, row() + ",joby_s4", row(flight="F2") + ",x_57"]))
+    for invalid in ("volocity", "not_an_asset", "nasa_qsmr", "amvlab_evtol"):
+        with pytest.raises(ValueError, match="기종과 좌석"):
+            flight_schedule.read_schedule(header + "\n" + row() + "," + invalid)
+
+
 def test_a_day_is_read_into_flights_aircraft_and_the_window_it_runs_in():
-    schedule = read(row(), row(flight="FPL000002", aircraft="UAM0002", seats=8, off="07:10:00",
+    schedule = read(row(), row(flight="FPL000002", aircraft="UAM0002", seats=6, off="07:10:00",
                               touchdown="07:30:00", in_block="07:35:00", turnaround="07:50:00"))
     assert [flight["flight_id"] for flight in schedule["flights"]] == ["FPL000001", "FPL000002"]
     assert schedule["date"] == "2026-10-10"
@@ -46,26 +71,27 @@ def test_a_day_is_read_into_flights_aircraft_and_the_window_it_runs_in():
     assert schedule["vertiports"] == ["VP001", "VP002"]
     assert schedule["problem_count"] == 0
     # The same bytes give the same identity, so reloading a file is recognisable.
-    assert schedule["schedule_id"] == read(row(), row(flight="FPL000002", aircraft="UAM0002", seats=8,
+    assert schedule["schedule_id"] == read(row(), row(flight="FPL000002", aircraft="UAM0002", seats=6,
                                                      off="07:10:00", touchdown="07:30:00", in_block="07:35:00",
                                                      turnaround="07:50:00"))["schedule_id"]
 
 
 def test_the_cabin_decides_the_airframe_and_how_it_flies():
-    """Four cabins, four airframes, so a size is something an operator can tell
-    apart on the map.
+    """Three cabins, three airframes, so a size is something an operator can tell
+    apart on the map. Since 2026-12-14 each is the passengers its airframe seats
+    at true size: the air taxi two, KP-2A four, AMVLab six.
 
     How large each is *drawn* is not decided here: the display draws the asset
     the visual library holds, at the size that library gives it."""
     assets = {item["seats"]: flight_schedule.seat_class(item["seats"])["asset_id"]
               for item in flight_schedule.SEAT_CLASSES}
-    assert len(set(assets.values())) == 4, "a cabin size an operator can tell apart on the map"
+    assert assets == {2: "projectairsim_airtaxi", 4: "kp2a", 6: "amvlab_evtol"}
     # A size between the classes flies in the next one up, and one above them all
     # still flies rather than being refused.
     assert flight_schedule.seat_class(3)["seats"] == 4
-    assert flight_schedule.seat_class(40)["seats"] == 8
+    assert flight_schedule.seat_class(40)["seats"] == 6
     # A bigger cabin is heavier: it cruises slower and takes longer to turn round.
-    small, large = flight_schedule.seat_class(2), flight_schedule.seat_class(8)
+    small, large = flight_schedule.seat_class(2), flight_schedule.seat_class(6)
     assert small["cruise_speed_mps"] > large["cruise_speed_mps"]
     assert small["turnaround_seconds"] < large["turnaround_seconds"]
 
@@ -141,6 +167,25 @@ def test_what_cannot_be_flown_is_refused_by_name():
         flight_schedule.read_schedule("")
 
 
+def test_an_eight_seat_day_from_before_flies_in_the_largest_cabin_and_says_so_once():
+    """There is no eight-seat class since 2026-12-14. An older day's eight-seat
+    flights fly in the biggest airframe and sell its cabin, and the file is told
+    once rather than once a flight."""
+    schedule = read(row(), *(row(flight=f"FPL00010{n}", aircraft=f"UAM010{n}", seats=8, passengers=7,
+                                 off=f"06:4{n}:00") for n in range(3)))
+    largest = flight_schedule.LARGEST_SEAT_CLASS
+    eights = [flight for flight in schedule["flights"] if flight["flight_id"].startswith("FPL0001")]
+    assert len(eights) == 3
+    assert {(f["seats"], f["seat_class"], f["passengers"], f["asset_id"]) for f in eights} == {
+        (largest["seats"], largest["seats"], largest["seats"], largest["asset_id"])}
+    assert schedule["problem_count"] == 1
+    assert schedule["problems"][0].startswith("3편") and "FPL000100" in schedule["problems"][0]
+    # More people than the file's own seats is still its own fault, said for that flight.
+    over = read(row(flight="FPL000200", seats=8, passengers=9))
+    assert over["flights"][0]["passengers"] == largest["seats"]
+    assert over["problem_count"] == 2 and any("FPL000200: 탑승객" in problem for problem in over["problems"])
+
+
 def test_more_passengers_than_seats_is_corrected_and_said():
     schedule = read(row(seats=4, passengers=9))
     assert schedule["flights"][0]["passengers"] == 4
@@ -149,12 +194,12 @@ def test_more_passengers_than_seats_is_corrected_and_said():
 
 
 def test_the_summary_is_what_a_panel_says_before_anything_is_flown():
-    schedule = read(row(seats=2, passengers=2), row(flight="FPL000002", aircraft="UAM0002", seats=8,
+    schedule = read(row(seats=2, passengers=2), row(flight="FPL000002", aircraft="UAM0002", seats=6,
                                                     passengers=6, off="06:40:00"))
     summary = flight_schedule.summary(schedule)
     assert summary["flights"] == 2 and summary["aircraft"] == 2
-    assert summary["passengers"] == 8 and summary["seats"] == 10
-    assert [item["seats"] for item in summary["by_seat_class"]] == [2, 8]
+    assert summary["passengers"] == 8 and summary["seats"] == 8
+    assert [item["seats"] for item in summary["by_seat_class"]] == [2, 6]
     assert summary["by_seat_class"][0]["asset_id"] != summary["by_seat_class"][1]["asset_id"]
     # How large each airframe is drawn belongs to the visual library, not here:
     # the schedule names the asset and says nothing about its size. The empty map

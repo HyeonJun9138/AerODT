@@ -23,8 +23,25 @@
   },
   "aliases": [],
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "5f4dc16afe9cfabe09dd8d622b1f4f90aee915794b345523a8c1688c59726626",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "authored": 1
+    },
+    "texture_coordinates": {
+      "primitives": 0,
+      "before": 0,
+      "after": 0
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "landsat_1_3",
@@ -32,8 +49,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 16351272,
-    "sha256": "5f4dc16afe9cfabe09dd8d622b1f4f90aee915794b345523a8c1688c59726626"
+    "bytes": 16351248,
+    "sha256": "11910149a99d787407fdf6a94f6edbe937f324bb9aeb710a9ff663e2c602bec8"
   },
   "geometry": {
     "meshes": 1,
@@ -52,12 +69,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 1,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "5f4dc16afe9cfabe09dd8d622b1f4f90aee915794b345523a8c1688c59726626"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "11910149a99d787407fdf6a94f6edbe937f324bb9aeb710a9ff663e2c602bec8"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 11805,
-    "sha256": "f53dfced80c8e21d1bcbb38cdb99ed83dcc863d9ea78de1c267c2bc42856ad71"
+    "bytes": 9123,
+    "sha256": "9897bff14ff5644fe056ddb5f27875749a321cb65f829cb7ebf30abdaccd7453"
   }
 }

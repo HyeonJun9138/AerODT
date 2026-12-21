@@ -2,13 +2,15 @@
 import math
 import pytest
 from communication.python.native_pilot import NativePilotLibrary
+from user_application.uam_mission.ground_control import VertiportGroundControl
 from user_application.uam_mission.scenario_pilots import ScenarioPilots
 from digital_twin.simulation.scenario_engine import ScenarioEngine
 from project_support.tests.web_live.test_fato_assignment import multi_engine
 from project_support.tests.web_live.test_scenario_engine import schedule_of, row
 
 
-def test_four_shared_fatos_complete_native_flights_with_frozen_routes_and_observed_release():
+@pytest.mark.parametrize("controlled", [False, True])
+def test_four_shared_fatos_complete_native_flights_with_frozen_routes_and_observed_release(controlled):
     base, _ = multi_engine()
     ports=list(base._vertiports.values())
     schedule=schedule_of(*[row(f'F{i}',f'A{i}','VP1','VP2','06:31:00',stand=f'G{i}',arrival_stand=f'G{i}')
@@ -17,18 +19,25 @@ def test_four_shared_fatos_complete_native_flights_with_frozen_routes_and_observ
         library=NativePilotLibrary()
     except (OSError,RuntimeError):
         pytest.skip('Native pilot library unavailable')
-    engine=ScenarioEngine(schedule,vertiports=ports,network=base._network,pilots=ScenarioPilots(library,workers=2))
+    engine=ScenarioEngine(schedule,vertiports=ports,network=base._network,pilots=ScenarioPilots(library,workers=2),
+                          ground_control=VertiportGroundControl() if controlled else None)
     assigned, previous = {}, {}
     minimum = math.inf
     try:
-        for _ in range(3000):
-            engine.advance(engine.time_s+2)
+        for _ in range(30000 if controlled else 3000):
+            if controlled:
+                engine.advance_playback(engine.time_s+.2)
+            else:
+                engine.advance(engine.time_s+2)
             airborne=[]
             # A pad changes in flight only by an explicit PSU reassignment,
             # which the day records; it never drifts silently.
             reassigned={e['flight_id'] for e in engine.events if e['kind']=='arrival_reassigned'}
             for a in engine.aircraft.values():
                 assert not a.failed, engine.problems
+                if a.instruction.get('merge_traffic'):
+                    assert a.phase == 'gate_out' and not a.airborne and not a.pilot_active
+                    assert abs(a.speed_mps) < .001
                 if a.flight:
                     pair=(a.flight['departure_fato'],a.flight['arrival_fato'])
                     assigned.setdefault(a.flight['flight_id'],pair)
@@ -54,6 +63,15 @@ def test_four_shared_fatos_complete_native_flights_with_frozen_routes_and_observ
         assert len([e for e in engine.events if e['kind']=='takeoff'])==4
         assert len([e for e in engine.events if e['kind']=='touchdown'])==4
         assert any(e.get('outcome')=='hold' and e.get('blockers') for e in engine.events)
+        waits = [e for e in engine.events if e['kind']=='traffic_advisory' and e.get('outcome')=='hold']
+        assert waits
+        takeoff = {e['flight_id']: e['time_s'] for e in engine.events if e['kind']=='takeoff'}
+        for wait in waits:
+            assert wait['time_s'] < takeoff[wait['flight_id']]
+            assert all(takeoff[item['flight_id']] <= wait['time_s'] for item in wait['blockers'])
+            assert any(e['kind']=='traffic_advisory' and e.get('action')=='clear'
+                       and e['flight_id']==wait['flight_id'] and wait['time_s'] <= e['time_s'] <= takeoff[e['flight_id']]
+                       for e in engine.events)
         assert len({p[1] for p in assigned.values()})>1, assigned
         print({'completed':4,'simulated_s':round(engine.time_s-engine.opens_s,1),
                'minimum_sampled_airborne_distance_m':round(minimum,1),'assignments':assigned,

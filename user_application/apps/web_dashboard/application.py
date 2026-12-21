@@ -15,22 +15,13 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
-
-class RevalidatedStaticFiles(StaticFiles):
-    """Browser modules import each other by bare path, so every file must be
-    revalidated on load: a heuristically cached importer next to a freshly edited
-    dependency fails the whole boot. The ETag keeps a revalidation a 304."""
-
-    def file_response(self, *args, **kwargs):
-        response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "no-cache"
-        return response
+from foundation.steady_clock import steady_seconds
 from communication.web.response_compression import TileAwareGZipMiddleware
-from communication.web.visual_static import BufferedModelFiles
+from communication.web.visual_static import BufferedModelFiles, RevalidatedStaticFiles
+from user_application.apps.web_dashboard.resource_budget import resource_budgets
 from ai_pnp.domains.uam.uam_prediction import UamPredictionRunner, COMPARISON_ID
 
 from communication.external.aircraft_window import ViewWindow
@@ -38,8 +29,10 @@ from communication.external.aircraft.opensky_source import OpenSkySource
 from communication.external.satellite.celestrak_source import CelesTrakSource, NotModified
 from communication.external.weather_source import OpenMeteoSource
 from communication.web.live_routes import create_router
+from communication.web.live_presence import LivePresence, ScopedWires
+from communication.web.satellite_detail import Focus as SatelliteFocus, SATELLITE_WIRE_SECONDS, SatelliteDetail
 from communication.web.wire_snapshot import encode_snapshot
-from data.ingestion.collection_guard import CollectionGuard, UNGUARDED
+from data.ingestion.collection_guard import CollectionGuard, UNGUARDED, machine_schedule_path
 from data.ingestion.source_records import SourceRecords
 from data.settings.source_settings import SourceSettings
 from data.python.aerodt.data.run_logger import RunLogger
@@ -47,12 +40,15 @@ from data.ingestion.operational_audit import AuditJournal, AuditRecords
 import uuid
 from digital_twin.contracts.live import CAPABILITIES, SourceStatus
 from digital_twin.model_library import ai_models, uam_prediction_catalog
+from digital_twin.simulation.scenario_engine import FORECAST_PHASES
 from digital_twin.live_twin.domains.aircraft.model_setup import load_definitions
 from digital_twin.live_twin.weather_conditions import read_conditions
 from digital_twin.live_twin.composition.state_synchronization import LiveSynchronizer
 from digital_twin.model_library.visual_matching import SatelliteModelMatcher
 from user_application.apps.web_dashboard.library_settings import (BINDINGS, LibraryPolicy, describe_library,
-                                                                  retry_delay_seconds, validate_settings)
+                                                                  retry_delay_seconds, validate_settings,
+                                                                  PROVIDER_DAILY_BYTES, PROVIDER_DAILY_LIMIT,
+                                                                  PROVIDER_SPACING)
 from digital_twin.live_twin.twin_state_update import prepare
 from digital_twin.runtime.real_time_twin.world import TwinWorld
 
@@ -74,6 +70,9 @@ class SourceBinding:
     # A bootstrap source this one replaces once it has delivered: the saved GP
     # shows satellites immediately, and both carrying them would double them.
     supersedes: str = ""
+    # What the download just made weighed (bytes, wire_bytes, format, ...), for
+    # the schedule's daily allowance and the log.
+    transfer: Callable[[], dict] | None = None
 
 
 def _read_config_document(path):
@@ -100,19 +99,27 @@ def load_config(path=None):
     return config
 
 
+def address_schedule_paths():
+    """This computer's one request schedule for a provider that counts by address, and the repository's copy of it."""
+    return (machine_schedule_path(), ROOT / "data/workspace/collection/guard.json")
+
+
 def published_asset_ids():
     from digital_twin.model_library.visual_catalog import read_visual_catalog
     catalogue = read_visual_catalog(ROOT / "digital_twin/model_library/visual_assets")
     return {asset["asset_id"] for asset in catalogue["assets"]}
 
 
-def create_app(config=None, *, sources=None):
+def create_app(config=None, *, sources=None, _shared=None):
     include_physical = sources is None or bool(config and 'physical_uam_url' in config)
     settings = load_config()
     settings.update(config or {})
+    budgets = _shared.budgets if _shared else resource_budgets(settings, module_mounts=3)
     tick = max(.01, float(settings["tick_seconds"]))
     world = TwinWorld()
-    records = SourceRecords(settings.get("cache_directory") or ROOT / "data/workspace/live_ingestion")
+    workspaces = None
+    records = (_shared.records if _shared else
+               SourceRecords(settings.get("cache_directory") or ROOT / "data/workspace/live_ingestion"))
     # Acquisition policy the operator owns: stored by Data, read live by the collector.
     workspace_directory = Path(settings.get("workspace_directory") or ROOT / "data/workspace")
     # The default demonstration is durable source data, while the editable copy
@@ -126,8 +133,35 @@ def create_app(config=None, *, sources=None):
         )
     settings_store = SourceSettings(workspace_directory / "settings/sources.json")
     # One schedule for every process on this machine: a restart or a second
-    # dashboard must not turn one provider's poll into several.
-    guard = CollectionGuard(settings.get("collection_guard") or workspace_directory / "collection/guard.json")
+    # dashboard must not turn one provider's poll into several. The repository's
+    # workspace shares it with every other checkout on this computer
+    # (machine_schedule_path) and keeps its own older file in step, so a run
+    # that only knows that file still sees the claims. A test's own workspace,
+    # or an explicit path, keeps a schedule of its own.
+    if settings.get("collection_guard"):
+        guard_paths = (Path(settings["collection_guard"]),)
+    elif workspace_directory.resolve() == (ROOT / "data/workspace").resolve():
+        guard_paths = (machine_schedule_path(), workspace_directory / "collection/guard.json")
+    else:
+        guard_paths = (workspace_directory / "collection/guard.json",)
+    guard = CollectionGuard(guard_paths[0], mirrors=guard_paths[1:], spacing=PROVIDER_SPACING,
+                            daily_limit=PROVIDER_DAILY_LIMIT, daily_bytes=PROVIDER_DAILY_BYTES)
+    # A provider that counts what one address asks of it (PROVIDER_SPACING) is
+    # asked on this computer's one schedule whatever workspace the run keeps. A
+    # check server or a second dashboard with a workspace of its own used to
+    # keep a schedule of its own too, and so asked CelesTrak beside the server
+    # that was already asking: two downloads of one update from one address.
+    # The repository's own copy is read with it because a sandboxed run sees a
+    # private %LOCALAPPDATA% and would otherwise miss the claims. Sources handed
+    # in (tests, stand-ins) never leave the machine and keep the schedule above.
+    address_guard = guard
+    if sources is None and len(guard_paths) == 1 and not settings.get("collection_guard"):
+        shared_paths = address_schedule_paths()
+        address_guard = CollectionGuard(shared_paths[0], mirrors=shared_paths[1:], spacing=PROVIDER_SPACING,
+                                        daily_limit=PROVIDER_DAILY_LIMIT, daily_bytes=PROVIDER_DAILY_BYTES)
+
+    def schedule_of(source_id):
+        return address_guard if source_id in PROVIDER_SPACING else guard
     library = LibraryPolicy(settings_store.read())
     library_write_lock=threading.Lock()
     uam_predictor = UamPredictionRunner(ROOT / uam_prediction_catalog.DEFAULT_PACKAGE)
@@ -159,10 +193,13 @@ def create_app(config=None, *, sources=None):
         return (window.reported_view() or settings['aircraft_bounds']) if library.follow_view("satellite") else None
 
     from data.ingestion.aircraft_prediction_history import AircraftPredictionHistory
+    # Which domain each live stream listener is showing (communication/web/live_presence.py):
+    # what is sent to it, and whether satellites are derived at all, follow from it.
+    presence = LivePresence(eager=_shared is None)
     synchronizer = LiveSynchronizer(load_definitions(), retention_seconds=library.retention(),
                                     prediction_history=AircraftPredictionHistory(),
                                     matcher=SatelliteModelMatcher(available=published_asset_ids()),
-                                    view=satellite_view,
+                                    view=satellite_view, wanted=presence.wanted,
                                     # Read each tick, so choosing another model
                                     # or switching estimation off applies at once.
                                     estimation=library.estimation)
@@ -181,10 +218,15 @@ def create_app(config=None, *, sources=None):
 
     if sources is None:
         sources = []
-        if settings["celestrak_enabled"]:
-            source = CelesTrakSource(settings["celestrak_group"], validator=lambda: guard.validator("celestrak"))
+        # AERODT_CELESTRAK=off: this process never asks CelesTrak and draws from
+        # the saved copy. The tests set it (project_support/tests/web_live/conftest.py):
+        # the defaults turn the provider on, so a test that built the app without
+        # naming its sources sent a real request from this address on every run.
+        if settings["celestrak_enabled"] and os.environ.get("AERODT_CELESTRAK", "").strip().lower() != "off":
+            source = CelesTrakSource(settings["celestrak_group"], validator=lambda: address_guard.validator("celestrak"))
             sources.append(SourceBinding("celestrak", "celestrak_gp", source.fetch, settings["celestrak_poll_seconds"],
-                persist=True, supersedes="celestrak_saved", validator=lambda gp=source: gp.last_modified))
+                persist=True, supersedes="celestrak_saved", validator=lambda gp=source: gp.last_modified,
+                transfer=lambda gp=source: gp.last_transfer))
         else:
             statuses["celestrak"] = SourceStatus("celestrak", "disabled", message="위성 공급자 비활성")
         credentials = (os.environ.get("AERODT_OPENSKY_CLIENT_ID"), os.environ.get("AERODT_OPENSKY_CLIENT_SECRET"))
@@ -214,20 +256,39 @@ def create_app(config=None, *, sources=None):
     for source in sources:
         statuses[source.id] = SourceStatus(source.id, "connecting", message="연결 중")
 
-    # One derived wire string per sequence. It has no mutable/authoritative state.
-    wire_json = encode_snapshot(world.snapshot(), CAPABILITIES)
+    # One derived wire string per sequence and audience, encoded only for the audiences
+    # listening (and on demand for /api/live/snapshot). It has no mutable/authoritative state.
+    # The satellite audience gets its view's share of the sky, compact, once a
+    # second (communication/web/satellite_detail.py); the twin keeps every orbit.
+    satellite_focus = SatelliteFocus()
+    wires = ScopedWires(lambda snapshot, rate, **options: encode_snapshot(snapshot, CAPABILITIES, rate, **options),
+                        present={"satellite": SatelliteDetail(view_window.reported_view, satellite_focus)},
+                        repeat_seconds={"uam": .5},
+                        hold_seconds={"satellite": SATELLITE_WIRE_SECONDS})
+    wires.publish(world.snapshot())
     # Stream clients wake on each new wire string instead of polling on a timer.
     updated = asyncio.Event()
 
-    def payload():
-        return wire_json
+    def payload(scope=None):
+        return wires.payload(scope)
 
     async def wait_for_change():
         await updated.wait()
 
     def trajectory(entity_id):
+        # Asking for a path is picking the object: the satellite stream keeps it
+        # whatever share of the sky the view gets.
+        satellite_focus.note(entity_id)
         snapshot = world.snapshot()
         entity = next((item for item in snapshot.entities if item.entity_id == entity_id), None)
+        # An aircraft is forecast from its climb-out to the end of its cruise
+        # and no further (FORECAST_PHASES). Answering with nothing is what this
+        # already does wherever a path cannot be served, and the display knows
+        # the same rule, so it does not ask in these phases either. A source that
+        # reports no phase at all (Physical telemetry) is not second-guessed.
+        phase = getattr(entity, "flight_phase", None) if entity is not None else None
+        if entity is not None and entity.kind == "uam" and phase is not None and phase not in FORECAST_PHASES:
+            return None
         chosen = library.estimation()
         learned_id = chosen.get('uam_prediction_model')
         if (entity is not None and entity.kind=='uam'
@@ -259,7 +320,7 @@ def create_app(config=None, *, sources=None):
             path = synchronizer.trajectory(prediction_seed, entity.state_time, intent=captured['intent'])
             if path is not None:
                 path['summary']['observation_age_seconds'] = max(0, entity.state_time-entity.observation_time)
-                path['note'] = 'Physical 모사 센서 기반 예측 · ' + path.get('note', '')
+                path['note'] = 'Physical 모사 센서 기반 예측, ' + path.get('note', '')
             return None if path is None else dict(path, epoch=snapshot.epoch)
         if entity is not None and entity.kind == "uam" and scenario_session is not None:
             captured = scenario_session.prediction_input(entity_id)
@@ -267,6 +328,18 @@ def create_app(config=None, *, sources=None):
                 entity, intent = captured
         path = None if entity is None else synchronizer.trajectory(entity, entity.state_time, intent=intent)
         return None if path is None else dict(path, epoch=snapshot.epoch)
+
+    def timed_trajectory(entity_id):
+        # The same answer; with AERODT_HEARTBEAT_TIMING=1 its wall and CPU time are counted.
+        timing = scenario_session.timing if scenario_session is not None else None
+        if timing is None:
+            return trajectory(entity_id)
+        began, cpu = timing.clock(), time.thread_time()
+        try:
+            return trajectory(entity_id)
+        finally:
+            timing.add('request.trajectory', timing.clock() - began)
+            timing.add('request.trajectory_cpu', time.thread_time() - cpu)
 
     def weather_conditions():
         record = records.latest("open_meteo")
@@ -281,19 +354,56 @@ def create_app(config=None, *, sources=None):
 
     from user_application.apps.web_dashboard.twinning_test import TwinningTestSession
     twinning_test = TwinningTestSession(catalog, audit=audit)
+    # The SDC verification environment of the satellite domain: its own run, apart from the live World.
+    from user_application.apps.web_dashboard.sdc_session import SdcSession
+    sdc_session = SdcSession(audit=audit)
+
+    def resume_source(source_id):
+        """The operator has looked at a stopped source and asks for it again, from the window that shows it.
+
+        Only the host collects, so the press is handed to the host whichever simulation workspace it came from: a
+        workspace's own Library switch is that workspace's setting and never reached the collector, which left a
+        stop standing with nothing on the page able to clear it (CelesTrak, 2026-11-26 to 12-19). What is cleared
+        and what is kept are collection_guard.resume's: the stop and the backoff go, the provider's spacing stays.
+        """
+        if _shared:
+            return _shared.resume_source(source_id)
+        if not schedule_of(source_id).stopped(source_id):
+            return False
+        schedule_of(source_id).resume(source_id)
+        held = records.latest(source_id)
+        statuses[source_id] = SourceStatus(source_id, "connecting", held.received_time if held else None, "다시 연결 중")
+        audit('source_resumed', source=source_id, outcome='operator_retry')
+        LOGGER.warning("Source %s: 정지 해제, 다시 연결", source_id)
+        waker = resumed.get(source_id)
+        if waker:
+            # The press comes on a worker thread; the collector's loop is told so it looks now, not at its next look.
+            waker[0].call_soon_threadsafe(waker[1].set)
+        return True
+
+    # Per source: the collector's loop and the event that ends its wait while stopped (resume_source).
+    resumed = {}
 
     async def poll(source):
         failures = 0
+        wake = asyncio.Event()
+        resumed[source.id] = (asyncio.get_running_loop(), wake)
         # A stop survives a restart on purpose: the process is not the client,
-        # the address is. Only the operator switching the source off and on
-        # again says a person has looked.
+        # the address is. Only the operator says a person has looked: 재연결 in
+        # the window that shows the source (resume_source), or the host's own
+        # Library switch off and on again.
         paused = False
-        schedule = guard if source.provenance != "fixture" else UNGUARDED
+        schedule = schedule_of(source.id) if source.provenance != "fixture" else UNGUARDED
         if source.persist:
             try:
                 restored = await asyncio.to_thread(records.restore, source.id)
                 if restored:
                     statuses[source.id] = SourceStatus(source.id, "stale", restored.received_time, "이전 수집 자료; 갱신 시도 중")
+                    # A schedule that lost the request (cleaned, new, another
+                    # computer's copy) learns it from the copy we hold, so the
+                    # provider is not asked again inside its interval.
+                    await asyncio.to_thread(schedule.remember_success, source.id, restored.received_time,
+                                            library.interval(source.id) or source.interval_seconds)
             except (ValueError, OSError, KeyError):
                 statuses[source.id] = SourceStatus(source.id, "connecting", message="캐시를 사용할 수 없어 새 자료 요청")
         while True:
@@ -313,22 +423,47 @@ def create_app(config=None, *, sources=None):
             if stopped:
                 held = records.latest(source.id)
                 statuses[source.id] = SourceStatus(source.id, "stopped", held.received_time if held else None,
-                    f"공급자 응답 {stopped} · 자동 재시도 중지 · Library에서 수집을 껐다 켜면 다시 시도합니다")
-                await asyncio.sleep(5)
+                    f"공급자 응답 {stopped}, 자동 재시도 중지, 재연결로 다시 시도")
+                try:
+                    await asyncio.wait_for(wake.wait(), 5)
+                except asyncio.TimeoutError:
+                    pass
+                wake.clear()
                 continue
+            current = statuses.get(source.id)
+            if current is not None and current.status == "stopped":
+                # The stop was cleared between two looks (재연결, or another process): it is being asked again.
+                statuses[source.id] = SourceStatus(source.id, "connecting", current.updated_at, "다시 연결 중")
             # The schedule is shared, so another process, or this one before it
             # was restarted, may already have used the slot.
             if not await asyncio.to_thread(schedule.claim, source.id, delay):
                 wait = await asyncio.to_thread(schedule.seconds_until_allowed, source.id)
+                if source.persist:
+                    # The slot went to another process on this computer. What it
+                    # downloaded is on disk: used here too, instead of an older
+                    # copy standing until this process wins a slot of its own.
+                    shared_copy = await asyncio.to_thread(records.refresh, source.id)
+                    if shared_copy:
+                        statuses[source.id] = SourceStatus(source.id, "ready", shared_copy.received_time,
+                                                           "같은 컴퓨터의 다른 실행이 받은 자료 사용")
+                        LOGGER.info("Source %s: 다른 실행이 받은 자료 사용, 공급자 요청 없음", source.id)
+                        if source.supersedes and await asyncio.to_thread(records.discard, source.supersedes):
+                            statuses.pop(source.supersedes, None)
                 current = statuses.get(source.id)
                 # Only when this run has nothing better to say. A status from an
-                # actual attempt is more use than the clock.
-                if current is None or current.status == "connecting":
+                # actual attempt is more use than the clock; "paused" is not one
+                # once the source is on again, and a copy restored from disk says
+                # how long it will stand in.
+                if current is None or current.status in ("connecting", "paused", "stale"):
                     state = await asyncio.to_thread(schedule.state, source.id)
                     held = records.latest(source.id)
-                    before = f"이전 실행에서 {int(state['failures'])}회 실패 · " if state.get("failures") else ""
-                    statuses[source.id] = SourceStatus(source.id, "waiting",
-                        held.received_time if held else None, f"{before}다음 시도까지 {round(wait / 60)}분")
+                    before = f"이전 실행에서 {int(state['failures'])}회 실패, " if state.get("failures") else ""
+                    if current is not None and current.status == "stale":
+                        statuses[source.id] = SourceStatus(source.id, "stale", current.updated_at,
+                            f"이전 수집 자료, {before}다음 요청까지 {round(wait / 60)}분")
+                    else:
+                        statuses[source.id] = SourceStatus(source.id, "waiting",
+                            held.received_time if held else None, f"{before}다음 시도까지 {round(wait / 60)}분")
                 await asyncio.sleep(min(5, max(1, wait)))
                 continue
             correlation = uuid.uuid4().hex
@@ -351,6 +486,18 @@ def create_app(config=None, *, sources=None):
                 await asyncio.to_thread(schedule.record_success, source.id, delay)
                 if source.validator:
                     await asyncio.to_thread(schedule.record_validator, source.id, source.validator())
+                cost = source.transfer() if source.transfer else None
+                if cost:
+                    # Counted against the day's allowance, and written down: how much
+                    # this address takes from the provider is otherwise a guess.
+                    await asyncio.to_thread(schedule.record_transfer, source.id, cost.get("bytes", 0))
+                    day = await asyncio.to_thread(schedule.received_bytes, source.id)
+                    if run_log:
+                        await asyncio.to_thread(run_log.log, 'source_transfer', '공급자 자료 수신량',
+                                                data={'source': source.id, **cost, 'day_bytes': day})
+                    LOGGER.info("Source %s: %s %s개, %.1f MB(전송 %.1f MB %s), 최근 24시간 %.1f MB", source.id,
+                                cost.get("format", ""), cost.get("records", ""), cost.get("bytes", 0) / 1e6,
+                                cost.get("wire_bytes", 0) / 1e6, cost.get("encoding") or "비압축", day / 1e6)
                 if source.supersedes and await asyncio.to_thread(records.discard, source.supersedes):
                     statuses.pop(source.supersedes, None)
             except asyncio.CancelledError:
@@ -368,33 +515,40 @@ def create_app(config=None, *, sources=None):
             except Exception as error:
                 failures += 1
                 code = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+                # What the provider answered, when it answered (communication/external/provider_reply.py).
+                reply = getattr(error, 'reply', None)
                 audit('source_error', correlation_id=correlation, source=source.id,
-                      outcome='failed', status=code, error_type=type(error).__name__)
+                      outcome='failed', status=code, error_type=type(error).__name__, reply=reply)
                 delay = retry_delay_seconds(library.interval(source.id) or source.interval_seconds, failures, code)
                 message = f"공급자 HTTP {code}" if code else f"공급자 연결 실패 ({type(error).__name__})"
                 stopped = await asyncio.to_thread(schedule.record_failure, source.id, delay, code)
                 if stopped:
-                    message = f"{message} · 자동 재시도 중지 · Library에서 수집을 껐다 켜면 다시 시도합니다"
+                    message = f"{message}, 자동 재시도 중지, 재연결로 다시 시도"
                     statuses[source.id] = SourceStatus(source.id, "stopped",
                         records.latest(source.id).received_time if records.latest(source.id) else None, message)
-                    LOGGER.warning("Source %s stopped: %s", source.id, message)
+                    # What the provider said goes into the record with the stop: it is the only account of why
+                    # (the 403 of 2026-11-26 left none, and three weeks later nobody could say what it was).
+                    if run_log:
+                        await asyncio.to_thread(run_log.log, 'source_stopped', message, level='warning', data={'source': source.id, 'reply': reply})
+                    LOGGER.warning("Source %s stopped: %s%s", source.id, message, f", 응답: {reply}" if reply else "")
                     continue
-                message = f"{message} · {failures}회 연속 · {round(delay / 60)}분 뒤 재시도"
+                message = f"{message}, {failures}회 연속, {round(delay / 60)}분 뒤 재시도"
                 if failures >= 3 and code is None:
                     # Packets going nowhere, not a service answering with an
                     # error: the operator needs to look at the address itself.
-                    message += " · 주소 차단 여부 확인 필요"
+                    message += ", 주소 차단 여부 확인 필요"
                 old = records.latest(source.id)
                 statuses[source.id] = SourceStatus(source.id, "error", old.received_time if old else None, message)
                 if run_log:
-                    await asyncio.to_thread(run_log.log, 'source_error', message, level='warning', data={'source': source.id})
-                LOGGER.warning("Source %s: %s", source.id, message)
+                    await asyncio.to_thread(run_log.log, 'source_error', message, level='warning', data={'source': source.id, 'reply': reply})
+                LOGGER.warning("Source %s: %s%s", source.id, message, f", 응답: {reply}" if reply else "")
             await asyncio.sleep(delay)
 
     # Assigned once the vertiports and the route network exist, below. The loop
     # above reads it every tick, so a day loaded later is picked up without a
     # restart, and no day at all leaves the live clock alone.
     scenario_session = None
+    integrated_operations_runner = None
     from user_application.apps.web_dashboard.domains.uam.input.physical_input import PhysicalInput
     from data.settings.physical_source import PhysicalSourceSettings
     from data.settings.uam_alignment import UamAlignmentSettings
@@ -410,7 +564,14 @@ def create_app(config=None, *, sources=None):
 
     async def update_once():
         """One tick of the twin: move the clock, synchronise, put it on the wire."""
-        nonlocal wire_json, clock_source, background_synced_at
+        nonlocal clock_source, background_synced_at
+        if _shared:
+            # Only acquisition is shared. Never inherit a different clock or scenario status.
+            for name in _shared.feeds:
+                if name in _shared.statuses:
+                    statuses[name] = _shared.statuses[name]
+                else:
+                    statuses.pop(name, None)
         # A scheduled day, when one is being flown, owns the twin's clock: the
         # sky drawn over it is the sky of the day in question, and the aircraft
         # on it are the day's rather than the ones outside the window now. The
@@ -423,9 +584,13 @@ def create_app(config=None, *, sources=None):
         scenario = scenario_session
         scenario_time = None
         scenario_entities, scenario_rate = (), 1.0
+        timing = scenario.timing if scenario is not None else None
+        began = timing.clock() if timing is not None else None
         if scenario is not None:
             try:
                 scenario_time, scenario_entities, scenario_rate = await asyncio.to_thread(scenario.advance_view)
+                if began is not None:
+                    began = timing.lap('app.advance_view_call', began)
                 statuses.pop('scenario', None)
             except Exception as error:
                 statuses['scenario'] = SourceStatus('scenario', 'error',
@@ -487,15 +652,27 @@ def create_app(config=None, *, sources=None):
                              for entity in world.snapshot().entities if held(entity))
             snapshot = world.rebase(entities, target, tuple(statuses.values()))
             LOGGER.error("Synchronization failed: %s", type(error).__name__)
+        if began is not None:
+            began = timing.lap('app.commit', began)
         try:
             risk_predictor.observe(snapshot)
         except (ValueError,TypeError,AttributeError,RuntimeError):
             # Display inference must not stop authoritative flight publication.
             LOGGER.warning('Risk observation input rejected; world publication continues')
-        wire_json = await asyncio.to_thread(encode_snapshot, snapshot, CAPABILITIES,
-                                          scenario_rate if scenario_time is not None else None)
+        if began is not None:
+            began = timing.lap('app.risk', began)
+        # Encoded for the audiences listening now; with nobody on the stream, not at all.
+        rate = scenario_rate if scenario_time is not None else None
+        prepared = {}
+        for scope in presence.scopes():
+            prepared[scope] = await asyncio.to_thread(wires.encode, snapshot, scope, rate)
+            if began is not None:
+                began = timing.lap(f'app.encode.{scope or "all"}', began)
+        wires.publish(snapshot, rate, prepared)
         updated.set()
         updated.clear()
+        if began is not None:
+            timing.lap('app.publish', began)
 
     async def update():
         """The twin's heartbeat. Nothing above this restarts it.
@@ -506,10 +683,25 @@ def create_app(config=None, *, sources=None):
         good snapshot with nothing anywhere saying why, which looks exactly like
         a twin that is simply very calm.
         """
+        # AERODT_HEARTBEAT_TIMING=1: one run-log line a second of where the heartbeats went.
+        timing = scenario_session.timing if scenario_session is not None else None
+        timed_at = steady_seconds()
+        unattended = getattr(app.state, "unattended", None)
+        last_view = None
         while True:
-            started = time.monotonic()
+            started = steady_seconds()
             try:
+                # A disconnected tab lives until the workspace timeout. Check for
+                # a returning viewer every tick without rebuilding its stationary
+                # fleet ten times a second. Keep the host and active flights live.
+                if (unattended and last_view is not None and started - last_view < 1.
+                        and not physical_input.active and scenario_session is not None
+                        and scenario_session.stationary_view and unattended()
+                        and not app.state.has_background_jobs()):
+                    await asyncio.sleep(min(tick, .1))
+                    continue
                 await update_once()
+                last_view = started
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -518,17 +710,38 @@ def create_app(config=None, *, sources=None):
                     message=f"트윈 갱신 오류 ({type(error).__name__})")
             else:
                 statuses.pop("twin_update", None)
+                # What the heartbeat cost: the day plays no faster than this computer keeps up.
+                if scenario_session is not None and scenario_session.showing:
+                    scenario_session.note_heartbeat(steady_seconds() - started)
             cadence = min(tick, .1) if physical_input.active or (scenario_session is not None and scenario_session.showing) else tick
-            await asyncio.sleep(max(.005, cadence - (time.monotonic() - started)))
+            if timing is not None:
+                timing.add('app.update_once', steady_seconds() - started)
+                if started - timed_at >= 1.0 and run_log is not None:
+                    timed_at = started
+                    # A diagnostic line that cannot be written must not end the heartbeat.
+                    try:
+                        await asyncio.to_thread(run_log.log, 'heartbeat_timing', 'one second of heartbeats',
+                                                data=dict(timing.take(), scopes=list(presence.counts())))
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as error:
+                        LOGGER.warning('Heartbeat timing not written: %s', type(error).__name__)
+            # By the fine clock: the coarse one reads how long a tick took in steps of 15.6 ms, and
+            # the wait after it was out by as much (foundation/steady_clock.py).
+            await asyncio.sleep(max(.005, cadence - (steady_seconds() - started)))
 
     @asynccontextmanager
     async def lifespan(app):
-        nonlocal wire_json, run_log, operational_audit
+        nonlocal run_log, operational_audit
         workspace = Path(settings.get('workspace_directory') or ROOT / 'data/workspace')
         run_log = await asyncio.to_thread(RunLogger, workspace, 'web_dashboard',
-            {'sources': [source.id for source in sources], 'fixture': any(source.provenance == 'fixture' for source in sources)})
+            {'sources': [source.id for source in sources], 'fixture': any(source.provenance == 'fixture' for source in sources),
+             'resource_budgets': budgets})
         operational_audit = await asyncio.to_thread(AuditJournal, run_log.run_dir)
         await asyncio.to_thread(run_log.log, 'started', 'Web Live Twin started; source status is authoritative')
+        if scenario_session is not None:
+            # Every collector pass the day's tick runs, with how long it stopped the process.
+            scenario_session.on_collect = lambda record: run_log.log('collector_pass', 'collector pass', data=record)
         if settings.get('saved_satellites'):
             from data.ingestion.saved_gp import load_saved_gp
             saved = await asyncio.to_thread(load_saved_gp, settings['saved_satellites'])
@@ -537,17 +750,63 @@ def create_app(config=None, *, sources=None):
             from datetime import datetime, timezone
             collected = datetime.fromtimestamp(saved.received_time, timezone.utc).isoformat()
             statuses[saved.source] = SourceStatus(saved.source, 'cached', saved.received_time,
-                f'저장 궤도 기반 계산 · 수집 {collected} · API 요청 중지')
+                f'저장 궤도 기반 계산, 수집 {collected}, API 요청 중지')
         world.replace((), time.time(), tuple(statuses.values()))
-        wire_json = encode_snapshot(world.snapshot(), CAPABILITIES)
+        wires.publish(world.snapshot())
         jobs = [asyncio.create_task(poll(source)) for source in sources]
+        if workspaces is not None:
+            jobs.append(asyncio.create_task(workspaces.reap()))
         jobs.append(asyncio.create_task(update()))
         jobs.append(asyncio.create_task(physical_input.run()))
         jobs.append(asyncio.create_task(physical_operations.run()))
+        # The shared relay prepares both flight choosers once, after startup.
+        # platform.json: vworld_prefetch_radius_m (0 turns it off), _delay_s.
+        prefetch_radius = float(settings.get('vworld_prefetch_radius_m', 1500) or 0)
+        if prefetch_radius > 0:
+            from communication.external.vworld_prefetch import VWorldPrefetch
+            from communication.external.vworld_texture import ASTC_INSTALLED
+            app.state.vworld_prefetch = VWorldPrefetch(vworld_tiles, codec='bc', radius_m=prefetch_radius,
+                                                       webp_radius_m=500, astc_radius_m=500 if ASTC_INSTALLED else 0)
+
+            def flight_places():
+                from user_application.drone_mission.places import place_summaries
+                ports = vertiport_records.list()
+                try:
+                    fields = place_summaries(ROOT / 'data/simulation/drone')
+                except (OSError, ValueError, KeyError, TypeError):
+                    LOGGER.warning('Drone sites unavailable for V-World prefetch')
+                    fields = []
+                return list(dict.fromkeys(
+                    (r['longitude'], r['latitude']) for r in [*ports, *fields]
+                    if isinstance(r.get('longitude'), (int, float)) and isinstance(r.get('latitude'), (int, float))))
+
+            async def prefetch_flight_places():
+                await asyncio.sleep(float(settings.get('vworld_prefetch_delay_s', 60)))
+                places = await asyncio.to_thread(flight_places)
+                await asyncio.to_thread(run_log.log, 'vworld_prefetch_started', 'V-World 3D around vertiports and flight sites',
+                                        data={'places': len(places), 'radius_m': prefetch_radius})
+                status = await app.state.vworld_prefetch.run(places)
+                await asyncio.to_thread(run_log.log, 'vworld_prefetch_finished', 'V-World 3D around vertiports and flight sites',
+                                        data=dict(status))
+
+            jobs.append(asyncio.create_task(prefetch_flight_places()))
+        if not _shared:
+            hangar.controllers.start()
         try:
             yield
         finally:
+            if not _shared:
+                await asyncio.to_thread(hangar.controllers.close)
+            if workspaces is not None:
+                await workspaces.close()
+            app.state.landing_assist.close()
             await twinning_test.stop()
+            await sdc_session.close()
+            if getattr(app.state, 'mumt_session', None) is not None:
+                await app.state.mumt_session.close()
+            if getattr(app.state, 'mumt_air_session', None) is not None:
+                await app.state.mumt_air_session.close()
+            await asyncio.to_thread(comm_geography.close)
             for job in jobs:
                 job.cancel()
             await asyncio.gather(*jobs, return_exceptions=True)
@@ -555,22 +814,50 @@ def create_app(config=None, *, sources=None):
             await asyncio.to_thread(camera_detector.close)
             await asyncio.gather(*(endpoint.aclose() for endpoint in cesium_endpoints))
             if scenario_session is not None:
-                scenario_session.close()
-            if local_dem is not None:
+                await asyncio.to_thread(plan_generator.close)
+                await asyncio.to_thread(scenario_session.close, release_day=True)
+            if integrated_operations_runner is not None:
+                await asyncio.to_thread(integrated_operations_runner.close)
+            if not _shared and local_dem is not None:
                 local_dem.close()
-            if conditioned_dem is not None:
+            if not _shared and conditioned_dem is not None:
                 conditioned_dem.close()
             await asyncio.to_thread(operational_audit.close)
             await asyncio.to_thread(run_log.log, 'audit_closed', 'Operational I/O journal closed', data=operational_audit.health())
             await asyncio.to_thread(run_log.finish, 'stopped')
 
     app = FastAPI(title="AeroDT Live Twin", lifespan=lifespan)
+    # Public asset prefixes never match the API. Dispatch them before visiting
+    # every domain router for each imported module, model, and texture.
+    if _shared is None:
+        module_cache = budgets['module_cache_bytes'] // 3
+        for route, directory in (("/static", "user_application/web"),
+                ("/visualization", "digital_twin/visualization/web"),
+                ("/communication", "communication/browser"),
+                ("/visual-assets", "digital_twin/model_library/visual_assets"),
+                # Earth and sky images for the satellite view, built locally by
+                # project_support/tools/visual_assets/build_space_assets.py (not in Git).
+                ("/space-assets", "data/workspace/space_assets/web")):
+            files = BufferedModelFiles if route == '/visual-assets' else RevalidatedStaticFiles
+            if route == '/visual-assets':
+                options = dict(cache_bytes=budgets['model_cache_bytes'],
+                               file_bytes=budgets['model_file_bytes'])
+            else:
+                options = dict(cache_bytes=module_cache if route != '/space-assets' else 0)
+            app.mount(route, files(directory=ROOT / directory, check_dir=False, **options), name=route[1:])
+
     from communication.web.domains.uam.camera_detection_routes import create_camera_detection_router
     app.include_router(create_camera_detection_router(camera_detector.predict, camera_detector.describe, camera_detector.release))
     app.state.camera_detector = camera_detector
     from communication.web.domains.uam.twinning_test_routes import create_twinning_test_router
     app.include_router(create_twinning_test_router(twinning_test))
     app.state.twinning_test = twinning_test
+    from communication.web.domains.satellite.sdc_routes import create_sdc_router
+    from digital_twin.simulation.sdc.missions import run_missions
+    from digital_twin.simulation.sdc.orbit_design import analyse as analyse_orbit_design
+    app.include_router(create_sdc_router(sdc_session, analyse_orbit_design,
+                                         ROOT / 'digital_twin/simulation/sdc/standin_functions.py', missions=run_missions))
+    app.state.sdc_session = sdc_session
     app.add_middleware(TileAwareGZipMiddleware)
     from communication.web.domains.uam.audit_routes import OperationalAuditMiddleware, create_audit_router
     app.add_middleware(OperationalAuditMiddleware, audit=audit)
@@ -580,63 +867,151 @@ def create_app(config=None, *, sources=None):
     app.state.physical_input = physical_input
     from communication.web.domains.uam.physical_uam_routes import create_physical_uam_router
     app.include_router(create_physical_uam_router(physical_input))
-    app.include_router(create_router(payload, catalog, min(settings["stream_seconds"], .1), wait_for_change, trajectory,
-        report_view=view_window.report, audit=audit))
+    app.include_router(create_router(payload, catalog, min(settings["stream_seconds"], .1), wait_for_change, timed_trajectory,
+        report_view=view_window.report, audit=audit, presence=presence))
 
-    from communication.web.building_routes import create_building_router
-    from communication.external.cesium_buildings import BuildingEndpoint
-    from communication.web.terrain_routes import create_terrain_router
-    from communication.external.cesium_terrain import TerrainEndpoint
-    from data.terrain.local_dem import LocalDem
-    from digital_twin.visualization.local_terrain import LocalTerrainTiles
-    from communication.web.local_terrain_routes import create_local_terrain_router
-    local_dem = None
-    local_package = Path(settings.get("local_dem_directory") or workspace_directory / "terrain/user_dem")
-    try:
-        local_dem = LocalDem(local_package)
-    except (OSError, ValueError, KeyError, TypeError):
-        pass  # Optional package: never fail the global dashboard or expose a local path.
-    local_tiles = LocalTerrainTiles(local_dem) if local_dem else None
-    app.include_router(create_local_terrain_router(local_tiles))
-    # Separate optional visual data: never replace the manual-flight elevation source.
-    conditioned_dem = None
-    conditioned_path = settings.get('conditioned_dem_directory')
-    if conditioned_path:
+    if _shared:
+        local_package, local_dem, bare_earth_dem = _shared.local_package, _shared.local_dem, _shared.bare_earth_dem
+        local_tiles, conditioned_tiles = _shared.local_tiles, _shared.conditioned_tiles
+        orthophoto, vworld = _shared.orthophoto, _shared.vworld
+        cesium_endpoints = ()
+    else:
+        from communication.web.building_routes import create_building_router
+        from communication.external.cesium_buildings import BuildingEndpoint
+        from communication.web.terrain_routes import create_terrain_router
+        from communication.external.cesium_terrain import TerrainEndpoint
+        from data.terrain.local_dem import LocalDem
+        from digital_twin.visualization.local_terrain import LocalTerrainTiles
+        from communication.web.local_terrain_routes import create_local_terrain_router
+        local_dem = None
+        local_package = Path(settings.get("local_dem_directory") or workspace_directory / "terrain/user_dem")
         try:
-            conditioned_dem = LocalDem(ROOT / conditioned_path)
+            local_dem = LocalDem(local_package)
         except (OSError, ValueError, KeyError, TypeError):
-            LOGGER.warning('Conditioned DEM unavailable; World Terrain remains available')
-    conditioned_tiles = LocalTerrainTiles(conditioned_dem) if conditioned_dem else None
-    app.include_router(create_local_terrain_router(conditioned_tiles, source='conditioned'))
-    cesium_endpoints = []
-    token = os.environ.get('AERODT_CESIUM_ION_TOKEN')
-    for enabled, adapter, router in (
-            (settings.get('buildings_enabled'), BuildingEndpoint, create_building_router),
-            (settings.get('terrain_enabled', settings.get('buildings_enabled')), TerrainEndpoint, create_terrain_router)):
-        endpoint = adapter(token) if enabled and token else None
-        if endpoint is not None:
-            cesium_endpoints.append(endpoint)
-        app.include_router(router(endpoint.fetch if endpoint else None))
+            pass  # Optional package: never fail the global dashboard or expose a local path.
+        local_tiles = LocalTerrainTiles(local_dem) if local_dem else None
+        app.include_router(create_local_terrain_router(local_tiles))
+        # Separate optional visual data: never replace the manual-flight elevation source.
+        conditioned_dem = None
+        conditioned_path = settings.get('conditioned_dem_directory')
+        if conditioned_path:
+            try:
+                conditioned_dem = LocalDem(ROOT / conditioned_path)
+            except (OSError, ValueError, KeyError, TypeError):
+                LOGGER.warning('Conditioned DEM unavailable; World Terrain remains available')
+        conditioned_tiles = LocalTerrainTiles(conditioned_dem) if conditioned_dem else None
+        app.include_router(create_local_terrain_router(conditioned_tiles, source='conditioned'))
+        # FABDEM supplies map terrain and ground elevations for simulated route planning.
+        bare_earth_dem = None
+        bare_earth_path = settings.get('bare_earth_dem_directory')
+        if bare_earth_path:
+            try:
+                bare_earth_dem = LocalDem(ROOT / bare_earth_path)
+            except (OSError, ValueError, KeyError, TypeError):
+                LOGGER.warning('Bare-earth DEM unavailable; World Terrain remains available')
+        shore = ROOT / 'digital_twin/model_library/visual_assets/environment/street_lights/han_banks.bin'
+        bare_tiles = LocalTerrainTiles(bare_earth_dem, shore_path=shore) if bare_earth_dem else None
+        app.include_router(create_local_terrain_router(bare_tiles, source='bare_earth'))
+        # MUMT (ADR 20261119_mumt_domain): mission plans on the bare-earth ground, read only for heights.
+        from communication.web.domains.mumt.mission_routes import create_mumt_mission_router
+        from communication.web.domains.mumt.run_routes import create_mumt_run_router
+        from data.simulation.mumt_mission_records import MumtMissionRecords
+        from user_application.apps.web_dashboard.domains.mumt.planning import MumtPlanning
+        from user_application.apps.web_dashboard.domains.mumt.session import MumtSession
+        mumt_planning = MumtPlanning(MumtMissionRecords(workspace_directory, examples=ROOT / 'data/simulation/examples/mumt'),
+                                     dem=bare_earth_dem)
+        app.include_router(create_mumt_mission_router(mumt_planning))
+        # 임무 수행: one run at a time; DSS_KU run folders copied under the workspace carry out as they are.
+        app.state.mumt_session = MumtSession(mumt_planning, workspace_directory / 'mumt/runs',
+                                             ground=mumt_planning.ground if bare_earth_dem else None)
+        app.include_router(create_mumt_run_router(app.state.mumt_session))
+        # FighterSim (ADR 20261120_mumt_air_teaming): fighter–UAV teaming scenarios, one at a time.
+        from communication.web.domains.mumt.air_routes import create_mumt_air_router
+        from user_application.apps.web_dashboard.domains.mumt.air_session import AirTeamingSession
+        app.state.mumt_air_session = AirTeamingSession(ROOT / 'data/simulation/examples/mumt_air',
+                                                       ground=mumt_planning.ground if bare_earth_dem else None,
+                                                       geoid=mumt_planning.geoid if bare_earth_dem else None)
+        app.include_router(create_mumt_air_router(app.state.mumt_air_session))
+        # Downloaded orthophoto sheets (ADR 20261119_orthophoto_imagery): display only.
+        from data.imagery.orthophoto_tiles import OrthophotoTiles
+        from communication.web.orthophoto_routes import create_orthophoto_router
+        orthophoto = None
+        if settings.get('orthophoto_package'):
+            try:
+                orthophoto = OrthophotoTiles(ROOT / settings['orthophoto_package'])
+            except (OSError, ValueError, RuntimeError):
+                LOGGER.warning('Orthophoto package unavailable; V-World imagery remains')
+        app.include_router(create_orthophoto_router(orthophoto))
+        cesium_endpoints = []
+        token = os.environ.get('AERODT_CESIUM_ION_TOKEN')
+        for enabled, adapter, router in (
+                (settings.get('buildings_enabled'), BuildingEndpoint, create_building_router),
+                (settings.get('terrain_enabled', settings.get('buildings_enabled')), TerrainEndpoint, create_terrain_router)):
+            endpoint = adapter(token) if enabled and token else None
+            if endpoint is not None:
+                cesium_endpoints.append(endpoint)
+            app.include_router(router(endpoint.fetch if endpoint else None))
 
-    # V-World relays national imagery tiles and building cells with the key kept here.
-    from communication.web.vworld_routes import create_vworld_router
-    from communication.external.vworld import VWorldClient
-    from data.ingestion.vworld_tiles import VWorldTileRecords
-    vworld_tile_records = VWorldTileRecords(workspace_directory / 'cache/vworld_3d')
-    vworld_key = os.environ.get('AERODT_VWORLD_API_KEY')
-    vworld = VWorldClient(vworld_key, settings.get('vworld_domain') or f"http://{settings['host']}:{settings['port']}", tile_records=vworld_tile_records) \
-        if settings.get('vworld_enabled') and vworld_key else None
-    if vworld is not None:
-        cesium_endpoints.append(vworld)
-    # Public textured tiles have no key parameter. This does NOT enable WMTS,
-    # footprints or airspace without their own configured credential.
-    vworld_tiles = vworld or VWorldClient(None, "", public_tiles_only=True, tile_records=vworld_tile_records)
-    if vworld is None:
-        cesium_endpoints.append(vworld_tiles)
-    app.include_router(create_vworld_router(vworld, tiles_client=vworld_tiles))
+        # V-World relays national imagery tiles and building cells with the key kept here.
+        from communication.web.vworld_routes import create_vworld_router
+        from communication.external.vworld import VWorldClient
+        from communication.external.vworld_texture_worker import TextureWorkerPool
+        from data.ingestion.vworld_tiles import VWorldTileRecords
+        vworld_tile_records = VWorldTileRecords(workspace_directory / 'cache/vworld_3d')
+        # Facade texture conversion runs in child processes: it holds the GIL, and
+        # in this process it stalled the event loop and the simulation per tile.
+        vworld_texture_workers = TextureWorkerPool()
+        vworld_key = os.environ.get('AERODT_VWORLD_API_KEY')
+        tile_options = dict(tile_records=vworld_tile_records, texture_workers=vworld_texture_workers,
+                            tiles_cache_bytes=budgets['tile_cache_bytes'],
+                            imagery_cache_bytes=budgets['imagery_cache_bytes'],
+                            imagery_cache_entries=budgets['imagery_cache_entries'])
+        vworld = VWorldClient(vworld_key, settings.get('vworld_domain') or f"http://{settings['host']}:{settings['port']}",
+                              **tile_options) \
+            if settings.get('vworld_enabled') and vworld_key else None
+        if vworld is not None:
+            cesium_endpoints.append(vworld)
+        # Public textured tiles have no key parameter. This does NOT enable WMTS,
+        # footprints or airspace without their own configured credential.
+        vworld_tiles = vworld or VWorldClient(None, "", public_tiles_only=True, **tile_options)
+        if vworld is None:
+            cesium_endpoints.append(vworld_tiles)
+        app.include_router(create_vworld_router(vworld, tiles_client=vworld_tiles))
 
-    from communication.web.weather_routes import create_weather_router
-    app.include_router(create_weather_router(weather_conditions))
+        @app.get("/api/visualization/vworld/prefetch", include_in_schema=False)
+        async def vworld_prefetch_status():
+            # Shared prefetch progress (see lifespan); display data only.
+            prefetch = getattr(app.state, "vworld_prefetch", None)
+            return {"enabled": prefetch is not None, **(dict(prefetch.status) if prefetch else {})}
+
+        from communication.web.weather_routes import create_weather_router
+        app.include_router(create_weather_router(weather_conditions))
+        from communication.web.domains.uam.operations_watch_routes import create_operations_watch_router, watch_weather
+        seoul_weather = OpenMeteoSource(dict(lamin=37.47, lamax=37.63, lomin=126.86, lomax=127.12))
+        ulsan_weather = OpenMeteoSource(dict(lamin=35.42, lamax=35.66, lomin=129.12, lomax=129.48))
+        app.include_router(create_operations_watch_router(
+            workspace_directory / "aam_watch", watch_weather(seoul_weather, read_conditions),
+            ulsan_weather=watch_weather(ulsan_weather, read_conditions)))
+
+    from user_application.flight_lab.hangar import Hangar
+    from user_application.flight_lab.route import fly as fly_electric
+    from communication.web.flight_lab import DesignIdentity, create_flight_lab_router
+    from data.simulation.electric_designs import ElectricDesigns
+    hangar = (_shared.hangar if _shared else
+              Hangar(ElectricDesigns(workspace_directory / "simulation/flight_lab.sqlite")))
+    if not _shared:
+        app.state.controller_server = hangar.controllers
+        app.include_router(create_flight_lab_router(hangar))
+    from user_application.apps.web_dashboard.domains.drone import drone_router
+    app.include_router(drone_router(ROOT, workspace_directory, flights_only=bool(_shared), hangar=hangar,
+                                    elevation_msl=bare_earth_dem.sample_msl if bare_earth_dem else None))
+    from user_application.apps.web_dashboard.domains.uam.vehicle_vdt import vehicle_vdt_router
+    background_jobs = []
+    app.include_router(vehicle_vdt_router(ROOT, workspace_directory, background_jobs=background_jobs))
+    # Landing assist (ADR 20261123_uam_landing_assist): OperationalTwin's cabin display, training, verification.
+    from user_application.apps.web_dashboard.domains.uam.landing_assist import landing_assist_router
+    landing_router, app.state.landing_assist = landing_assist_router(workspace_directory)
+    app.include_router(landing_router)
 
     # The data library: what the operator decided about each source, and what
     # each source is doing right now. Storage is Data's, policy is applied live.
@@ -658,11 +1033,6 @@ def create_app(config=None, *, sources=None):
                 if status is not None:
                     reported.append({"id": source["id"], "status": status.status, "message": status.message,
                                      "updated_at": status.updated_at})
-                elif source["id"] == "clouds":
-                    # Imagery is drawn by the browser, so the honest state is what was chosen.
-                    on = bool(library.values.get("clouds", {}).get("enabled"))
-                    reported.append({"id": "clouds", "status": "ready" if on else "disabled",
-                                     "message": "지도에 표시 중" if on else "표시 꺼짐", "updated_at": None})
                 elif source["id"] == "state_estimation":
                     # The estimator is not fed by a provider: what it is doing is
                     # the model it is running.
@@ -687,10 +1057,10 @@ def create_app(config=None, *, sources=None):
                                    f"{picked.get('requires', '조건 미상')}가 필요해 공급자 항공기에는 적용되지 않습니다")
                     else:
                         status = "ready"
-                        message = f"{drawing.get('label', drawing['model_id'])} · {int(chosen['prediction_seconds'])}초"
+                        message = f"{drawing.get('label', drawing['model_id'])}, {int(chosen['prediction_seconds'])}초"
                         if drawing['model_id'] == 'gru_direct_v1_1':
-                            message = ('보정 입력 기반 GRU · 최대 15초 · 첫 관측 이후 3초 필요 · '
-                                       '관측 경과 45초 이상 중단 · 보정 입력 정확도 미검증')
+                            message = ('보정 입력 기반 GRU, 최대 15초, 첫 관측 이후 3초 필요, '
+                                       '관측 경과 45초 이상 중단, 보정 입력 정확도 미검증')
                     reported.append({"id": source["id"], "status": status, "message": message, "updated_at": None})
                 elif source["id"] == "uam_prediction":
                     # A UAM's prediction does not depend on the estimator: the
@@ -713,27 +1083,31 @@ def create_app(config=None, *, sources=None):
                 elif source["id"] == "risk_prediction":
                     model=risk_description();enabled=library.values['risk_prediction']['enabled']
                     reported.append({'id':'risk_prediction','status':('ready' if model['ready'] else 'unavailable') if enabled else 'disabled',
-                        'message':('선택 기체 주변만 계산 · 2D 연구용 / 충돌 확률 아님' if model['ready'] else model['reason']) if enabled else 'AI 위험 예측 꺼짐', 'updated_at':None})
+                        'message':('선택 기체 주변만 계산, 2D 연구용 / 충돌 확률 아님' if model['ready'] else model['reason']) if enabled else 'AI 위험 예측 꺼짐', 'updated_at':None})
                 elif source["id"] in ("terrain", "buildings", "imagery"):
                     # Which provider is chosen decides which credential has to be there.
                     chosen = library.values.get(source["id"], {}).get("provider", "")
-                    if source["id"] == "imagery":
+                    if source["id"] == "imagery" and chosen == "ngii_ortho":
+                        configured = orthophoto is not None
+                        message = (f"정사영상 {orthophoto.metadata()['sheets']}장, 그 밖은 브이월드" if configured
+                                   else "정사영상 없음, 브이월드 위성영상으로 표시")
+                    elif source["id"] == "imagery":
                         configured = vworld is not None or not chosen.startswith("vworld")
                         message = "지도에 표시 중" if configured else "브이월드 인증 설정 필요 (vworld.json)"
                     elif source["id"] == "terrain" and chosen == "local_dem":
                         configured = local_tiles is not None
-                        message = "로컬 DEM 준비됨 · 범위 밖 Cesium (별도 인증 필요)" if configured else "로컬 DEM 없음 · Cesium으로 대체"
+                        message = "로컬 DEM 준비됨, 범위 밖 Cesium (별도 인증 필요)" if configured else "로컬 DEM 없음, Cesium으로 대체"
                     elif source['id'] == 'terrain' and chosen == 'conditioned_dem':
                         configured = conditioned_tiles is not None
-                        message = '보정 DEM 준비됨 · 범위 밖 Cesium' if configured else '보정 DEM 없음 · Cesium으로 대체'
+                        message = '보정 DEM 준비됨, 범위 밖 Cesium' if configured else '보정 DEM 없음, Cesium으로 대체'
                     elif source["id"] == "buildings" and chosen == "vworld_3d":
                         configured = True
                         message = "공개 정밀 3D 타일 사용 가능 (지역별 구축 범위 상이)"
                     elif source["id"] == "buildings" and chosen == "vworld_hybrid":
                         configured = vworld is not None
-                        message = ("근거리 공개 실사 3D · 원거리 단순 건물 사용 가능 (실사 구축 범위 상이)"
+                        message = ("근거리 공개 실사 3D, 원거리 단순 건물 사용 가능 (실사 구축 범위 상이)"
                                    if configured else
-                                   "근거리 공개 실사 3D 사용 가능 · 원거리 단순 건물은 브이월드 인증 설정 필요 (vworld.json)")
+                                   "근거리 공개 실사 3D 사용 가능, 원거리 단순 건물은 브이월드 인증 설정 필요 (vworld.json)")
                     elif source["id"] == "buildings" and chosen == "vworld":
                         configured = vworld is not None
                         message = "브이월드 연결됨" if configured else "브이월드 인증 설정 필요 (vworld.json)"
@@ -756,6 +1130,15 @@ def create_app(config=None, *, sources=None):
                 settled = validate_settings(body, base={"sources": library.values})
                 settings_store.write(settled)
                 library.apply(settled)
+            return self.describe()
+
+        def retry(self, source_id):
+            # By the collector's own name (celestrak) or the library source it fills (satellite).
+            collectors = [source_id] if source_id in BINDINGS else [key for key, bound in BINDINGS.items() if bound == source_id]
+            if not collectors:
+                raise ValueError(f"{source_id}: 다시 연결할 수 있는 자료가 아닙니다")
+            for collector in collectors:
+                resume_source(collector)
             return self.describe()
 
     app.include_router(create_library_router(Library()))
@@ -799,7 +1182,13 @@ def create_app(config=None, *, sources=None):
     vertiport_records = VertiportRecords(
         Path(settings.get('workspace_directory') or ROOT / 'data/workspace') / 'simulation/vertiports.json')
 
+    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import LayoutTemplates, SavedLayouts
+    layout_templates = _shared.layout_templates if _shared else LayoutTemplates()
+
     class Vertiports:
+        def __init__(self):
+            self.layouts = SavedLayouts(vertiport_records, self.wire, templates=layout_templates)
+
         @staticmethod
         def wire(record):
             # Saved definitions may predate later fields; validation fills the defaults.
@@ -807,7 +1196,7 @@ def create_app(config=None, *, sources=None):
             return dict(definition, layout=generate_layout(definition))
 
         def list(self):
-            return [self.wire(record) for record in vertiport_records.list()]
+            return self.layouts.read()
 
         def get(self, identifier):
             record = vertiport_records.get(identifier)
@@ -847,13 +1236,14 @@ def create_app(config=None, *, sources=None):
         return {"locked": locked, "state": state, "message":
                 "시뮬레이션 진행 중에는 이착륙 높이를 변경할 수 없습니다. 시뮬레이션을 종료한 뒤 수정해 주세요." if locked else ""}
 
-    app.include_router(create_simulation_router(Vertiports(), edit_state=vertiport_edit_state))
+    vertiports = Vertiports()
+    app.include_router(create_simulation_router(vertiports, edit_state=vertiport_edit_state))
 
     # The demand setup's starting point: how much of a day belongs to each deck,
     # from the travel-demand shares we were given. Read-only; what the operator
     # changes rides in the request the panel builds.
     from communication.web.domains.uam.demand_routes import create_demand_router
-    app.include_router(create_demand_router(Vertiports().list))
+    app.include_router(create_demand_router(vertiports.list))
 
     # Routes: waypoints and segment links between them and the vertiports'
     # FATOs. Data owns the file, the model library validates and derives the
@@ -865,7 +1255,6 @@ def create_app(config=None, *, sources=None):
     from digital_twin.model_library import route_network
     route_records = RouteRecords(
         Path(settings.get('workspace_directory') or ROOT / 'data/workspace') / 'simulation/routes.json')
-    vertiports = Vertiports()
 
     class Routes:
         @staticmethod
@@ -969,6 +1358,17 @@ def create_app(config=None, *, sources=None):
 
     app.include_router(create_revision_router(simulation_revision))
 
+    from data.reports.design_report_files import DesignReportFiles
+    from communication.web.domains.uam.design_report_routes import create_design_report_router
+    from user_application.apps.web_dashboard.domains.uam.design_reports import DesignReports
+    design_reports = DesignReports(
+        vertiports=vertiports.list, nodes=route_records.nodes, links=route_records.links,
+        version=lambda: (vertiport_records.version, route_records.version),
+        files=DesignReportFiles(workspace_directory / 'reports/design'),
+        boundaries_path=ROOT / 'user_application/web/domains/uam/planning/geography/korea_cities_20260701.json',
+        audit=audit)
+    app.include_router(create_design_report_router(design_reports))
+
     # Airspace: prohibited, restricted and danger areas and the rest of the
     # national aeronautical map, fetched once a day and kept in the workspace.
     # Without a credential the map is told so and shows nothing.
@@ -980,8 +1380,9 @@ def create_app(config=None, *, sources=None):
     if not airspace_config.get('provider'):
         airspace_config['provider'] = 'vworld' if os.environ.get('AERODT_VWORLD_API_KEY') else 'wfs'
     airspace_key = os.environ.get('AERODT_VWORLD_API_KEY') if airspace_config['provider'] == 'vworld' else os.environ.get('AERODT_DATAGO_SERVICE_KEY')
-    airspace = None
-    if settings.get('airspace_enabled', True) and airspace_key and (airspace_config['provider'] == 'vworld' or airspace_config.get('url')):
+    airspace = _shared.airspace if _shared else None
+    if not _shared and settings.get('airspace_enabled', True) and airspace_key and (
+            airspace_config['provider'] == 'vworld' or airspace_config.get('url')):
         airspace = AirspaceSource(airspace_config, airspace_key,
                                   Path(settings.get('workspace_directory') or ROOT / 'data/workspace') / 'airspace',
                                   domain=settings.get('vworld_domain') or 'localhost')
@@ -1011,16 +1412,96 @@ def create_app(config=None, *, sources=None):
     app.state.operating_profile = operating_profile
     app.include_router(create_operating_profile_router(operating_profile))
 
+    # The home screen's catalogue: which solutions this installation can open,
+    # read from the solution and module manifests. Read only.
+    from communication.web.solution_routes import create_solution_router
+    from user_application.solutions import registry as solution_registry
+    app.include_router(create_solution_router(
+        lambda: solution_registry.describe(runtime_only=settings.get("runtime_only", False))))
+
+    # The vertiport studio: hand-drawn decks, run full to read their capacity.
+    # It keeps its own studies and never touches the map vertiports or a run.
+    from communication.web.domains.uam.vertiport_studio_routes import create_vertiport_studio_router
+    from data.simulation.vertiport_design_records import VertiportDesignRecords
+    from user_application.uam_mission.vertiport_studio import VertiportStudio
+    app.include_router(create_vertiport_studio_router(VertiportStudio(
+        VertiportDesignRecords(workspace_directory / 'simulation/vertiport_studies.json'),
+        # Its presets are the map's installed vertiports, read (never written) as the map has them.
+        installed=lambda: vertiports.list())))
+
+    # The route studio: a drawn route network and a day of point traffic over it.
+    # It may read the stored map network as a starting copy; it never writes to it.
+    from communication.web.domains.uam.route_studio_routes import create_route_studio_router
+    from data.simulation.route_catalog_records import RouteCatalogRecords
+    from data.simulation.study_records import StudyRecords
+    from user_application.uam_mission.route_studio import RouteStudio
+    route_studies = StudyRecords(workspace_directory / 'simulation/route_studies.json', 'RD')
+    route_studio = RouteStudio(
+        route_studies,
+        existing=lambda: (vertiports.list(), Routes().network()),
+        catalog_records=RouteCatalogRecords(ROOT / 'data/simulation/examples', workspace_directory))
+    app.include_router(create_route_studio_router(route_studio))
+
+    from communication.web.domains.uam.comm_studio_routes import create_comm_studio_router
+    from data.terrain.radio_area import RadioAreas
+    from user_application.uam_mission.comm_studio import CommStudio
+    from user_application.uam_mission.comm_geography import CommGeography
+
+    def prepare_radio_area(identifier, name, bounds):
+        from user_application.uam_mission.radio_area_import import prepare_area
+        return prepare_area(workspace_directory, identifier, name, bounds, dem_directory=local_package,
+                            mbtiles_path=settings.get('radio_mbtiles_path'))
+
+    comm_areas = RadioAreas(workspace_directory)
+    comm_geography = CommGeography(comm_areas, ROOT / 'user_application/web/domains/uam/planning/geography/korea_cities_20260701.json',
+                                   vertiports.list, prepare_radio_area)
+
+    # A portable dashboard export may already contain our pinned Cesium distribution.
+    # Serve only its engine assets. Operator files elsewhere in an export stay private.
+    from user_application.apps.web_dashboard.comm_map_assets import mount_comm_map_assets
+    comm_engine_base = (_shared.comm_engine_base if _shared else
+                        mount_comm_map_assets(app, workspace_directory, settings.get('radio_cesium_directory')))
+
+    @app.get("/api/v1/comm-studio/globe")
+    async def comm_globe():
+        return {"schema_version": 1, "engine_base_url": comm_engine_base, "vworld_buildings": bool(vworld)}
+
+    def comm_networks():
+        yield 'active', '저장 지도', Routes().network()
+        for study in route_studies.list():
+            yield study['id'], study['name'], study['network']
+
+    app.include_router(create_comm_studio_router(CommStudio(
+        comm_areas, StudyRecords(workspace_directory / 'simulation/comm_studies.json', 'CS'),
+        comm_networks), comm_geography))
+
+    # The PSU lab: a written rulebook answers every clash of a day of point traffic.
+    # It reads route networks (the stored map and the saved route studies) and writes only its own studies.
+    from communication.web.domains.uam.psu_lab_routes import create_psu_lab_router
+    from data.settings.decision_settings import DecisionSettings
+    from user_application.uam_mission.psu_lab import PsuLab
+    decision_store = DecisionSettings(workspace_directory / "settings/decisions.json")
+
+    def psu_networks():
+        yield 'active', '기존 시뮬레이션 환경', lambda: route_studio.existing()['network']
+        for study in route_studies.list():
+            yield study['id'], study['name'], lambda study=study: study['network']
+
+    psu_lab = PsuLab(StudyRecords(workspace_directory / 'simulation/psu_studies.json', 'PL'),
+                    psu_networks, policy=decision_store.read)
+    app.include_router(create_psu_lab_router(psu_lab))
+
     planning = FlightPlanning(vertiports=vertiports.list, network=Routes().network,
                               plans=FlightPlans(simulation_directory / 'plans'),
-                              profile=operating_profile.read)
-    execution = FlightExecution(planning=planning, runs=flight_runs, root=ROOT,
+                              profile=operating_profile.read, hangar=hangar)
+    execution = FlightExecution(planning=planning, runs=flight_runs, root=ROOT, electric=fly_electric,
                                 engine=str(settings.get('flight_engine') or 'auto').strip().lower())
     app.state.flight_runs = flight_runs
     app.state.flight_planning = planning
     app.state.flight_execution = execution
     app.include_router(create_plan_router(planning))
     from communication.web.domains.uam.manual_routes import create_manual_router
+    from user_application.uam_mission.vehicle_execution import VehiclePilotLibraries, manual_for_plan
     from data.simulation.manual_prediction_history import ManualPredictionHistory
     manual_prediction_history = ManualPredictionHistory()
     # The day is built further down, so it is reached through app.state rather
@@ -1030,9 +1511,11 @@ def create_app(config=None, *, sources=None):
     # both be driving them, so whoever has the twin holds it here.
     from user_application.uam_mission.twin_custody import TwinCustody
     twin_custody_holder = app.state.twin_custody = TwinCustody()
-    app.include_router(create_manual_router(planning, ROOT / 'data/workspace', manual_prediction_history,
+    app.include_router(create_manual_router(planning, workspace_directory, manual_prediction_history,
+                                            elevation=local_dem.sample if local_dem else None,
                                             scenario=lambda: getattr(app.state, 'scenario_session', None),
-                                            custody=twin_custody_holder))
+                                            custody=twin_custody_holder,
+                                            runtime_factory=lambda yaw, plan: manual_for_plan(yaw, plan, ROOT)))
     from user_application.uam_mission.replay_prediction import ReplayPrediction
     replay_prediction = ReplayPrediction(flight_runs, uam_predictor, library.estimation, synchronizer.trajectory, manual_prediction_history)
     app.include_router(create_run_router(execution, replay_prediction))
@@ -1044,31 +1527,53 @@ def create_app(config=None, *, sources=None):
     # above this ground.
     from communication.web.domains.uam.scenario_routes import create_scenario_router
     from communication.web.domains.uam.decision_routes import create_decision_router
-    from data.settings.decision_settings import DecisionSettings
     from user_application.uam_mission.scenario_session import ScenarioSession
     scenario_routes = Routes()
-    # The decision charts' numbers. One file, beside the source settings: what
-    # the operator changed survives a restart, and clearing it goes back to the
-    # values the code was written with.
-    decision_store = DecisionSettings(workspace_directory / "settings/decisions.json")
-    from communication.python.native_pilot import NativePilotLibrary
     from user_application.uam_mission.scenario_pilots import ScenarioPilots
 
     def scenario_pilots(policy=None):
         try:
-            return ScenarioPilots(NativePilotLibrary(), workers=settings.get('scenario_physics_workers'),
-                                  policy=(policy or {}).get('pilot'))
+            return ScenarioPilots.for_operating_day(VehiclePilotLibraries(ROOT), budgets,
+                                                    (policy or {}).get('pilot'))
         except (RuntimeError, OSError) as error:
             raise ValueError(str(error)) from error
+
+    from digital_twin.model_library.operations_buildings import OperationsBuildings
+
+    def operations_obstacles(ports):
+        return OperationsBuildings(ROOT / "data/simulation/operations_buildings.zip", ports)
+
+    from user_application.uam_mission.operations_elevation import OperationsElevation
+
+    from user_application.uam_mission.turnaround_planning import PlanningSurvey
+
+    operations_elevation = OperationsElevation(local_dem, bare_earth_dem)
+
+    def planning_survey(ports):
+        return PlanningSurvey(ports, operations_elevation, operations_obstacles(ports),
+                              decision_store.read().get("pilot", {}), operating_profile.read())
 
     scenario_session = ScenarioSession(pilots_factory=scenario_pilots, provisional_names=("지점 20",),
         policy=lambda: decision_store.read(),
         vertiports=vertiports.list, network=scenario_routes.network,
-        elevation=(local_dem.sample if local_dem else None),
+        elevation=operations_elevation, obstacles_for=operations_obstacles,
         profile=operating_profile.read,
         directory=simulation_directory / 'scenarios', log_workspace=workspace_directory,
-        custody=twin_custody_holder)
+        custody=twin_custody_holder, manage_process_gc=_shared is None)
     app.state.scenario_session = scenario_session
+    from communication.web.domains.uam.integrated_operations_routes import create_integrated_operations_router
+    from user_application.uam_mission.integrated_operations import IntegratedOperations
+    from user_application.uam_mission.integrated_operations_plan import OperationsPlanner
+    from user_application.uam_mission.integrated_operations_run import OperationsRunner
+
+    integrated_operations_runner = OperationsRunner(
+        scenario_pilots, elevation=operations_elevation, obstacles_for=operations_obstacles,
+        policy=decision_store.read, profile=operating_profile.read, workspace=workspace_directory)
+    operations_planner = OperationsPlanner(route_studio, psu_lab, survey_factory=planning_survey,
+        max_requests=integrated_operations_runner.max_flights, max_aircraft=integrated_operations_runner.max_aircraft)
+    app.include_router(create_integrated_operations_router(
+        IntegratedOperations(operations_planner, integrated_operations_runner)))
+
     from communication.web.domains.uam.analysis_routes import create_analysis_router
     from data.simulation.operations_records import OperationsRecords
     from user_application.apps.web_dashboard.domains.uam.operations.physical_operations import PhysicalOperations
@@ -1085,7 +1590,7 @@ def create_app(config=None, *, sources=None):
         source = simulation_directory / "examples" / "fpl_all.csv"
         if not source.is_file():
             raise ValueError("예시 비행계획 FPL_all.csv 파일이 없습니다")
-        return scenario_session.load(source.read_bytes(), name="예시 비행계획 · FPL_all.csv")
+        return scenario_session.load(source.read_bytes(), name="예시 비행계획 FPL_all.csv")
 
     app.include_router(create_scenario_router(scenario_session, load_example=load_example_scenario))
 
@@ -1102,14 +1607,33 @@ def create_app(config=None, *, sources=None):
     # on its own thread and reports how far along it is, because building a day
     # takes longer than a request may wait.
     from communication.web.domains.uam.plan_generation_routes import create_plan_generation_router
-    from user_application.uam_mission.plan_generation import PlanGenerator
+    from user_application.uam_mission.plan_generation import PlanGenerator, PreparationStale
 
-    def apply_generated_plan(text, summary, *, on_progress=None):
-        name = f"생성된 비행계획 · {summary.get('flights', 0)}편"
-        return scenario_session.load(text.encode('utf-8'), name=name, on_progress=on_progress)
+    def apply_generated_plan(text, summary, *, on_progress=None, request=None, verify_review=None):
+        name = f"생성된 비행계획, {summary.get('flights', 0)}편"
+        return scenario_session.load(text.encode('utf-8'), name=name, on_progress=on_progress,
+                                     daily_request=request, verify_review=verify_review)
+
+    # The same load in its two halves, so a schedule under review can have its
+    # day built while the operator reads it and put on the decks when asked.
+    def prepare_generated_plan(text, summary, *, on_progress=None, request=None, verify_review=None):
+        name = f"생성된 비행계획, {summary.get('flights', 0)}편"
+        return scenario_session.prepare(text.encode('utf-8'), name=name, on_progress=on_progress,
+                                        daily_request=request, verify_review=verify_review)
+
+    def publish_prepared_plan(prepared, *, verify_review=None):
+        # A day flies the decision rules it was built with; rules saved since
+        # then mean it has to be built again, exactly as a fresh load would.
+        if prepared.policy != scenario_session.policy_now():
+            raise PreparationStale("운항 판단 기준이 바뀌었습니다")
+        return scenario_session.publish(prepared, verify_review=verify_review)
 
     plan_generator = PlanGenerator(vertiports=vertiports.list, network=scenario_routes.network,
-                                   profile=operating_profile.read, apply=apply_generated_plan)
+                                   profile=operating_profile.read, apply=apply_generated_plan,
+                                   prepare=prepare_generated_plan, publish=publish_prepared_plan,
+                                   survey_factory=planning_survey,
+                                   basis=lambda: (vertiport_records.version, route_records.version,
+                                                  operating_profile.read(), decision_store.read().get("pilot", {})))
     app.state.plan_generator = plan_generator
     app.include_router(create_plan_generation_router(plan_generator))
 
@@ -1132,14 +1656,69 @@ def create_app(config=None, *, sources=None):
                       flight_runs=flight_runs, scenario=scenario_session)
     app.include_router(create_export_router(exports))
 
-    @app.get("/", include_in_schema=False)
-    async def index():
-        return FileResponse(ROOT / "user_application/web/index.html")
+    if _shared:
+        def has_background_jobs():
+            job = app.state.landing_assist.active_job
+            return (plan_generator.running or (job is not None and job.state == "running")
+                    or any(running() for running in background_jobs))
+        app.state.has_background_jobs = has_background_jobs
+        return app
 
-    for route, directory in (("/static", "user_application/web"),
-            ("/visualization", "digital_twin/visualization/web"),
-            ("/communication", "communication/browser"),
-            ("/visual-assets", "digital_twin/model_library/visual_assets")):
-        files = BufferedModelFiles if route == '/visual-assets' else RevalidatedStaticFiles
-        app.mount(route, files(directory=ROOT / directory, check_dir=False), name=route[1:])
+    from types import SimpleNamespace
+    from communication.web.simulation_workspace import SimulationWorkspaceRouting, set_dashboard_profile
+    from data.simulation.workspace_seed import simulation_workspace
+    from user_application.apps.web_dashboard.simulation_workspaces import SimulationWorkspaces
+
+    # Only the host owns map clients, acquisition and large, read-only packages.
+    shared = SimpleNamespace(
+        budgets=budgets, records=records, statuses=statuses, feeds=set(statuses) | {"celestrak_saved"},
+        resume_source=resume_source,
+        local_package=local_package, local_dem=local_dem, bare_earth_dem=bare_earth_dem,
+        local_tiles=local_tiles, conditioned_tiles=conditioned_tiles, orthophoto=orthophoto,
+        vworld=vworld, airspace=airspace, comm_engine_base=comm_engine_base, layout_templates=layout_templates,
+        hangar=hangar)
+
+    def build_simulation(key):
+        directory = simulation_workspace(workspace_directory, key)
+        config = dict(settings, workspace_directory=str(directory), saved_satellites="",
+                      vworld_prefetch_radius_m=0, physical_uam_url="")
+        simulation = create_app(config, sources=(), _shared=shared)
+        simulation.state.unattended = lambda: workspaces.unattended(key)
+        # Materialize lazy included routes in this construction worker.
+        # Calling matches does not execute an endpoint or start the lifespan.
+        for route in simulation.routes:
+            route.matches({"type": "http", "path": "/api/health", "method": "GET", "root_path": ""})
+        return simulation
+
+    workspaces = SimulationWorkspaces(build_simulation, limit=settings["simulation_workspace_limit"],
+                                     idle_seconds=settings["simulation_workspace_idle_seconds"])
+    app.state.simulation_workspaces = workspaces
+    app.add_middleware(SimulationWorkspaceRouting, pool=workspaces)
+    app.add_middleware(DesignIdentity, owner=hangar.owner, private_worker=settings.get("private_design_volume", False))
+    from communication.web.research_access import ResearchAccess
+    from user_application.apps.simulation_host.research_pin import ResearchPin
+    research_path = Path(settings.get("research_pin_file") or os.environ.get("AERODT_RESEARCH_PIN_FILE")
+                         or workspace_directory / "settings/research_pin.json")
+    app.add_middleware(ResearchAccess, pin=ResearchPin(research_path),
+                       required=bool(settings.get("private_design_volume") or research_path.is_file()))
+
+    from user_application.apps.simulation_host.release import CHANNEL, ServerNotice
+    app.notice = ServerNotice()
+
+    @app.websocket(CHANNEL)
+    async def server_notice(socket: WebSocket):
+        scheme = "https" if socket.url.scheme == "wss" else "http"
+        if socket.headers.getlist("origin") != [f"{scheme}://{socket.headers['host']}"]:
+            return await socket.close(code=1008)
+        await app.notice.subscribe(socket)
+
+    @app.get("/", include_in_schema=False)
+    async def index(request: Request):
+        # The page pins matching JS/CSS revisions. Reusing an old HTML document
+        # with fresh modules produces a half-styled, unusable workspace.
+        response = FileResponse(ROOT / "user_application/web/index.html",
+                                headers={"Cache-Control": "no-store"})
+        return set_dashboard_profile(request, response)
+
+    app.state.resource_budgets = budgets
     return app

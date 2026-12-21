@@ -14,7 +14,7 @@ using namespace aerodt::digital_twin::simulation::actuation;
 using aerodt::foundation::math::Quaternion;
 
 void Near(double actual, double expected, double tolerance, const char* label) {
-  if (std::abs(actual - expected) > tolerance) {
+  if (!std::isfinite(actual) || std::abs(actual - expected) > tolerance) {
     std::cerr << label << ": expected " << expected << ", got " << actual << '\n';
     throw std::runtime_error("Actuator parity assertion failed.");
   }
@@ -47,6 +47,29 @@ void TestUamRotorConstantsAndFilter() {
   }
 }
 
+void TestRotorTelemetryMatchesAppliedLoads() {
+  const auto rotation = Quaternion::FromAxisAngle({0., -1., 0.}, .74);
+  for (const auto turn : {RotorTurningDirection::clockwise, RotorTurningDirection::counter_clockwise}) {
+    for (const double ratio : {0., .72, 1., 1.13}) {
+      RotorActuator rotor(UamRotor(turn));
+      rotor.SetTilt(rotation);
+      rotor.SetAirDensityRatio(ratio);
+      const auto actual = rotor.Update(.65, std::chrono::milliseconds(4));
+      const auto steady = rotor.PredictSteadyOutput(actual.filtered_control, rotation, ratio);
+      for (const auto& r : {actual, steady}) {
+        Near(r.thrust_n, rotor.MaxThrustN() * actual.filtered_control * ratio, 1e-10, "thrust at local density");
+        Near(r.thrust_n, r.force_body_n.Norm(), 1e-10, "thrust along tilted axis");
+        Near(r.reaction_torque_nm, static_cast<int>(turn) * r.torque_body_nm.Norm(), 1e-10, "shaft torque");
+        Near(r.rotating_speed_radps, actual.rotating_speed_radps, 1e-10, "steady shaft speed");
+        Near(r.power_w, std::abs(r.reaction_torque_nm) * actual.rotating_speed_radps, 1e-9, "shaft power");
+      }
+      rotor.SetFaulted(true);
+      const auto failed = rotor.Update(.8, std::chrono::milliseconds(4));
+      Near(failed.thrust_n + failed.rotating_speed_radps + failed.power_w, 0., 0., "failed rotor");
+    }
+  }
+}
+
 void TestTiltRotatesRotorWrench() {
   TiltActuator tilt({
       .angle_min_rad = 0.0,
@@ -67,6 +90,55 @@ void TestTiltRotatesRotorWrench() {
   }
 }
 
+void TestTiltTravelAndReversal() {
+  using namespace std::chrono;
+  // The aft Joby pair has mirrored hinges. Accelerate, reverse under load,
+  // reach both stops and hold a partial angle without chatter.
+  for (int ms : {4, 6, 20}) {
+    const double dt = ms / 1000.;
+    for (double sign : {1., -1.}) {
+      TiltActuator hinge({.angle_max_rad = 1.5, .smoothing_time_constant_s = .09,
+                          .maximum_rate_radps = .6, .angle_sign = sign,
+                          .maximum_acceleration_radps2 = 1.5});
+      double previous = 0., rate = 0.;
+      auto move = [&](double command, int n) {
+        for (int i = 0; i < n; ++i) {
+          const auto out = hinge.Update(command, milliseconds(ms));
+          const double angle = sign * out.angle_rad;
+          const double next = (angle - previous) / dt;
+          Near(out.rate_radps, sign * next, 1e-10, "measured hinge speed with local shaft sign");
+          if (!(angle >= 0. && angle <= 1.5 && std::abs(next) <= .6 + 1e-10 &&
+                std::abs(next - rate) <= 1.5 * dt + 1e-10)) {
+            throw std::runtime_error("Tilt travel, velocity or acceleration exceeded");
+          }
+          previous = angle;
+          rate = next;
+        }
+      };
+      move(1., 600 / ms);
+      Near(rate, .6, 1e-9, "nacelle reaches rated speed");
+      move(-1., 1);
+      Near(rate, .6 - 1.5 * dt, 1e-9, "reversal brakes before changing direction");
+      move(0., 4000 / ms);
+      Near(previous, 0., 1e-9, "vertical stop");
+      move(1.1, 6000 / ms);
+      Near(previous, 1.5, 1e-9, "forward stop");
+      move(.397, 5000 / ms);
+      Near(previous, .397 * 1.5, 1e-9, "partial tilt hold");
+      move(1., 500 / ms);
+      hinge.Reset(.25);
+      const auto out = hinge.Update(0., milliseconds(ms));
+      Near(sign * out.angle_rad, .375 - 1.5 * dt * dt, 1e-10, "reset clears rate");
+    }
+  }
+  for (double bad : {0., -1., std::numeric_limits<double>::quiet_NaN()}) {
+    try {
+      TiltActuator invalid({.maximum_acceleration_radps2 = bad});
+      throw std::runtime_error("Invalid tilt acceleration accepted");
+    } catch (const std::invalid_argument&) {}
+  }
+}
+
 void TestRotorWrenchAggregation() {
   std::array<RotorOutput, 2> outputs{};
   outputs[0].position_body_m = {1.0, 0.0, 0.0};
@@ -76,6 +148,23 @@ void TestRotorWrenchAggregation() {
   const auto wrench = AggregateRotorWrench(outputs.data(), outputs.size(), Quaternion{});
   Near(wrench.force_ned_n.z, -20.0, 1e-12, "aggregate force");
   Near(wrench.torque_body_nm.y, 0.0, 1e-12, "balanced pitch torque");
+}
+
+void TestOffsetHingeRotatesTheThrustApplicationPoint() {
+  using aerodt::foundation::math::Vector3;
+  auto parameters = UamRotor(RotorTurningDirection::clockwise);
+  parameters.position_body_m = {.54, -.53, -.45};
+  parameters.tilt_hinge_body_m = Vector3{.52, -.53, -.38};
+  RotorActuator rotor(parameters);
+  const auto tilt = Quaternion::FromAxisAngle({0, -1, 0}, std::acos(-1.0) / 2);
+  rotor.SetTilt(tilt);
+  auto output = rotor.Update(1.0, std::chrono::seconds(1));
+  Near(output.position_body_m.x, .59, 1e-12, "offset hub advances at forward tilt");
+  Near(output.position_body_m.z, -.36, 1e-12, "offset hub drops at forward tilt");
+  const auto predicted = rotor.PredictSteadyOutput(1, tilt, 1);
+  Near(predicted.position_body_m.z, output.position_body_m.z, 1e-12, "mixer and physics use the same hub");
+  const auto wrench = AggregateRotorWrench(&output, 1, Quaternion{});
+  Near(wrench.torque_body_nm.y, -.36 * output.thrust_n, 1e-8, "correct forward thrust pitch moment");
 }
 
 void TestControlSurfaceFilterAndAngle() {
@@ -93,8 +182,11 @@ void TestControlSurfaceFilterAndAngle() {
 
 int main() {
   TestUamRotorConstantsAndFilter();
+  TestRotorTelemetryMatchesAppliedLoads();
   TestTiltRotatesRotorWrench();
+  TestTiltTravelAndReversal();
   TestRotorWrenchAggregation();
+  TestOffsetHingeRotatesTheThrustApplicationPoint();
   TestControlSurfaceFilterAndAngle();
   std::cout << "AERODT_ACTUATOR_PARITY=PASS\n";
   return 0;

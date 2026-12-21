@@ -1,0 +1,335 @@
+{
+ "_comment": "KP-2C VDT flight on the pad (python plant, standard tuning) and its instruments meta, captured 2026-11-29 for vdt_instruments_presets.test.mjs; the test derives the other states from these.",
+ "meta": {
+  "setup": null,
+  "presets": [
+   {
+    "id": "precision",
+    "name": "정밀 추종",
+    "name_en": "Precision",
+    "summary": "기준을 넘침 없이 바짝 따름 · 비행시험·설계용",
+    "summary_en": "Tracks references tightly without overshoot, for flight tests and design"
+   },
+   {
+    "id": "comfort",
+    "name": "승객 편안",
+    "name_en": "Comfort",
+    "summary": "흔들림 적은 촬영·탑재물 비행",
+    "summary_en": "Smooth flight for cameras and payloads"
+   },
+   {
+    "id": "agile",
+    "name": "극한 기동",
+    "name_en": "Agile",
+    "summary": "가장 빠른 틸팅, 42° 급선회, 최대 상승",
+    "summary_en": "Fastest conversion, 42° turns, maximum climb"
+   },
+   {
+    "id": "gust",
+    "name": "강풍 대응",
+    "name_en": "Strong wind",
+    "summary": "돌풍 속 고도·위치 유지 강화",
+    "summary_en": "Holds height and position harder in gusts"
+   },
+   {
+    "id": "high_speed",
+    "name": "고속 순항",
+    "name_en": "High speed",
+    "summary": "23 m/s 순항, 스포츠 최대 29 m/s",
+    "summary_en": "Cruise at 23 m/s, up to 29 m/s in Sport"
+   }
+  ],
+  "defaults": {
+   "attitude_radps": 4.8,
+   "yaw_radps": 2.6,
+   "damping": 0.95,
+   "velocity_gain": 1.1,
+   "vertical_gain": 1.7,
+   "tilt_rate_deg_s": 12
+  },
+  "physics_step_s": 0.004,
+  "control_step_s": 0.02
+ },
+ "state": {
+  "time_s": 0.0,
+  "altitude_m": 0.0,
+  "north_m": 0.0,
+  "east_m": 0.0,
+  "north_mps": -7.125141151771925e-05,
+  "east_mps": -0.00019630741935932377,
+  "climb_mps": 0.03227781183795713,
+  "heading_deg": 250.00000052888458,
+  "roll_deg": 4.975274212960461e-05,
+  "pitch_deg": -0.08596072184609485,
+  "grounded": true,
+  "front_tilt_deg": 90.0,
+  "flight_regime": "hover",
+  "airspeed_mps": 0.03227848742301663,
+  "wing_lift_n": -3.0850850647343307e-05,
+  "rotors_rpm": [
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "battery_pct": 100.0,
+  "sensors": {
+   "imu": {
+    "specific_force_mps2": [
+     -0.040436254306455255,
+     -3.782171243883419e-05,
+     -19.893627082425763
+    ],
+    "angular_velocity_radps": [
+     -1.762731003328745e-05,
+     -0.0003884955485839064,
+     -4.407711149109312e-05
+    ]
+   },
+   "gps": {
+    "latitude_deg": 37.499999999117506,
+    "geocentric_latitude_deg": 37.314295556328645,
+    "longitude_deg": 127.11999999332848,
+    "altitude_m": 25.359601069723954,
+    "has_3d_fix": true,
+    "velocity_ned_mps": [
+     -6.990531004671839e-05,
+     -0.00019889361106027517,
+     -0.03222480573530453
+    ]
+   },
+   "barometer": {
+    "pressure_pa": 101020.62301003565,
+    "altitude_m": 25.413210474839886,
+    "temperature_c": 15.137340750720021
+   },
+   "magnetometer": {
+    "field_body_ut": [
+     -7.5331121325919215,
+     25.125945952926585,
+     -17.334627387612443
+    ],
+    "heading_deg": 253.31052963553418
+   }
+  },
+  "vdt": {
+   "model": "kp2c_v21",
+   "powertrain": "python",
+   "aero": {
+    "alpha_deg": -89.71526112036032,
+    "beta_deg": 0.00028158521836255573,
+    "qbar_pa": 0.0006366138893895943,
+    "rho_kg_m3": 1.2220240540258616,
+    "tas_mps": 0.03227848742301663,
+    "lift_n": -3.0850850647343307e-05,
+    "drag_n": 0.0008226813226443891,
+    "force_body_n": [
+     2.6762064038300594e-05,
+     -3.949854198273821e-06,
+     0.0008228244609992525
+    ],
+    "moment_body_nm": [
+     -9.234333270872041e-07,
+     0.00020902875672631512,
+     -4.9315546069870236e-08
+    ]
+   },
+   "wind": {
+    "profile": "steady",
+    "ned_mps": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "speed_mps": 0.0,
+    "from_deg": 0.0,
+    "up_mps": -0.0
+   },
+   "drives": [
+    {
+     "target_rpm": 0.0,
+     "target_thrust_n": 0.0,
+     "duty": 0.0,
+     "voltage_v": 0.0,
+     "current_a": 0.0,
+     "back_emf_v": 0.0,
+     "torque_nm": 0.0,
+     "electrical_w": 0.0,
+     "shaft_w": 0.0,
+     "bus_current_a": 0.0,
+     "inverter_current_a": 0.0,
+     "inverter_drop_v": 0.0,
+     "pwm_us": 0.0,
+     "limited": false,
+     "rpm": 0.0,
+     "motor_rpm": 0.0,
+     "thrust_n": 0.0,
+     "advance_ratio": 0.07883321091091205,
+     "blade_deg": 5.4,
+     "tip_mach": 9.41745933020089e-05,
+     "ct": 0.06173133871991987,
+     "induced_mps": 0.0,
+     "prop_torque_nm": -0.0,
+     "prop_load_w": 3.207019019363486e-10
+    },
+    {
+     "target_rpm": 0.0,
+     "target_thrust_n": 0.0,
+     "duty": 0.0,
+     "voltage_v": 0.0,
+     "current_a": 0.0,
+     "back_emf_v": 0.0,
+     "torque_nm": 0.0,
+     "electrical_w": 0.0,
+     "shaft_w": 0.0,
+     "bus_current_a": 0.0,
+     "inverter_current_a": 0.0,
+     "inverter_drop_v": 0.0,
+     "pwm_us": 0.0,
+     "limited": false,
+     "rpm": 0.0,
+     "motor_rpm": 0.0,
+     "thrust_n": 0.0,
+     "advance_ratio": 0.08003161320002111,
+     "blade_deg": 5.4,
+     "tip_mach": 9.56062113584722e-05,
+     "ct": 0.06167860901919907,
+     "induced_mps": 0.0,
+     "prop_torque_nm": -0.0,
+     "prop_load_w": 3.2079931161961493e-10
+    },
+    {
+     "target_rpm": 0.0,
+     "target_thrust_n": 0.0,
+     "duty": 0.0,
+     "voltage_v": 0.0,
+     "current_a": 0.0,
+     "back_emf_v": 0.0,
+     "torque_nm": 0.0,
+     "electrical_w": 0.0,
+     "shaft_w": 0.0,
+     "bus_current_a": 0.0,
+     "inverter_current_a": 0.0,
+     "inverter_drop_v": 0.0,
+     "pwm_us": 0.0,
+     "limited": false,
+     "rpm": 0.0,
+     "motor_rpm": 0.0,
+     "thrust_n": 0.0,
+     "advance_ratio": 0.07883448086545826,
+     "blade_deg": 5.4,
+     "tip_mach": 9.417611039679064e-05,
+     "ct": 0.06173128284191984,
+     "induced_mps": 0.0,
+     "prop_torque_nm": 0.0,
+     "prop_load_w": 3.2070200516201105e-10
+    },
+    {
+     "target_rpm": 0.0,
+     "target_thrust_n": 0.0,
+     "duty": 0.0,
+     "voltage_v": 0.0,
+     "current_a": 0.0,
+     "back_emf_v": 0.0,
+     "torque_nm": 0.0,
+     "electrical_w": 0.0,
+     "shaft_w": 0.0,
+     "bus_current_a": 0.0,
+     "inverter_current_a": 0.0,
+     "inverter_drop_v": 0.0,
+     "pwm_us": 0.0,
+     "limited": false,
+     "rpm": 0.0,
+     "motor_rpm": 0.0,
+     "thrust_n": 0.0,
+     "advance_ratio": 0.08003034324547491,
+     "blade_deg": 5.4,
+     "tip_mach": 9.560469426369047e-05,
+     "ct": 0.0616786648971991,
+     "induced_mps": 0.0,
+     "prop_torque_nm": 0.0,
+     "prop_load_w": 3.207992083939526e-10
+    }
+   ],
+   "battery": {
+    "soc_pct": 100.0,
+    "voltage_v": 25.04,
+    "current_a": 0.0,
+    "cell_v": 3.13,
+    "cell_ocv_v": 3.13,
+    "capacity_ah": 10.0,
+    "energy_wh": 0.0,
+    "power_w": 0.0,
+    "loss_w": 0.0,
+    "cell_temperature_c": 20.0,
+    "enabled": true
+   },
+   "rates_deg_s": [
+    3.285655294612094e-05,
+    -0.029036700111580938,
+    4.2277063981278095e-07
+   ],
+   "tilt_from_vertical_deg": [
+    0.0,
+    0.0
+   ],
+   "surface_deg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "surface_cmd_deg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "gear_wow": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "control": {
+    "roll_ref_deg": 0.0,
+    "pitch_ref_deg": 0.0,
+    "heading_ref_deg": 250.00000052888458,
+    "climb_ref_mps": 0.0,
+    "speed_ref_mps": 0.0,
+    "tilt_ref_deg": 0.0,
+    "tilt_limit": "none",
+    "preset": null,
+    "solved": true,
+    "residual": 0.0,
+    "gains": {
+     "attitude_radps": 4.8,
+     "yaw_radps": 2.6,
+     "damping": 0.95,
+     "velocity_gain": 1.1,
+     "vertical_gain": 1.7,
+     "tilt_rate_deg_s": 12
+    },
+    "manual_tilt_deg": null
+   },
+   "reference_shift_chords": 0.0,
+   "raw": {}
+  },
+  "mode": "normal",
+  "phase": "ready",
+  "paused": false,
+  "gimbal_deg": -12.0,
+  "cruise_requested": false,
+  "distance_m": 0.0,
+  "obstacle": null,
+  "photos": 0,
+  "recording": false,
+  "mission": {
+   "index": 0,
+   "complete": false,
+   "photo_ready": false,
+   "precision_outbound": false,
+   "test_phase": "idle",
+   "metrics": {},
+   "failure_reason": null
+  }
+ }
+}

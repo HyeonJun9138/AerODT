@@ -1,0 +1,17 @@
+﻿parameter,value,unit,description,note
+name,NSR35,-,Battery model name,Samsung INR2170050S
+batt_type,NSR35,-,Battery type,
+cell_type,c21700,-,cell type (c21700 or c18650)
+pack_number,4,-,Parallel battery packs on shared BLDC bus,e.g 2 x 7S1P packs
+pack_config,1S1P,-,pack configuration
+module_config,7S1P,-,module configuration
+cell_radius,0.05,m,Radius of cell
+cell_height,0.05,m,Height of cell
+capacity,10,Ah,Maximum capacity of the battery
+cutoffvoltage,2.8,V,Cutoff voltage of battery cell
+resistance,0.0015,Ohm,Internal resistance of the battery cell
+crate_max,35,C,Maximum discharge rate of the battery
+heat_capacity,830.0,J/(kg·K),Specific heat capacity of the battery
+heat_transfer,7.17,W/(m·K),Thermal conductivity of the battery
+temperature,25,C,Initial temperature of battery
+voc,prop/table_Voc.csv,table1d,Open circuit voltage

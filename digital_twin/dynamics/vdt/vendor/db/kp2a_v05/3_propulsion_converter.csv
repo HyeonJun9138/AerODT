@@ -1,0 +1,7 @@
+parameter,value,unit,description,note
+name,KP2A,-,Converter model name,Preliminary Phase 14.1 value
+type,buck DC-DC,-,Converter type,From FlyML sandbox VFDS conv_KP2A.xml
+resistance_mosfet,0.29,Ohm,Resistance of the MOSFET,Preliminary converter value
+resistance_diode,0.142,Ohm,Resistance of the diode,Preliminary converter value
+voltage_drop_diode,2.2,V,Voltage drop across the diode,Preliminary converter value
+inductance,0.0,H,Inductance of the converter,Not present in VFDS converter source; revisit in Phase 14.3

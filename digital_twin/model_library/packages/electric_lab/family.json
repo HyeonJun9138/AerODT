@@ -1,0 +1,445 @@
+{
+  "schema_version": 1,
+  "layouts": {
+    "quadrotor-x": [
+      4,
+      0,
+      false
+    ],
+    "hexarotor-x": [
+      6,
+      0,
+      false
+    ],
+    "vtol-front-tiltrotor": [
+      4,
+      2,
+      false
+    ],
+    "vtol-quad-tiltrotor": [
+      4,
+      4,
+      false
+    ],
+    "vtol-joby-tiltrotor": [
+      6,
+      6,
+      false
+    ],
+    "vtol-octo-tiltrotor": [
+      8,
+      8,
+      false
+    ],
+    "vtol-quad-pusher": [
+      4,
+      0,
+      true
+    ]
+  },
+  "limits": {
+    "fin_ratio": [
+      0.04,
+      0.32
+    ],
+    "dihedral_deg": [
+      -4,
+      12
+    ],
+    "seats": [
+      0,
+      18
+    ],
+    "mtow_kg": [
+      0.15,
+      15000
+    ],
+    "length_m": [
+      0.09,
+      28
+    ],
+    "width_m": [
+      0.036,
+      5
+    ],
+    "span_m": [
+      0.16,
+      42
+    ],
+    "area_m2": [
+      0,
+      145
+    ],
+    "diameter_m": [
+      0.075,
+      10
+    ],
+    "motor_kw": [
+      0.012,
+      2300
+    ],
+    "battery_kwh": [
+      0.008,
+      2600
+    ],
+    "cruise_mps": [
+      3,
+      115
+    ],
+    "wing_pct": [
+      24,
+      65
+    ],
+    "wing_height": [
+      0.07,
+      0.94
+    ],
+    "sweep_deg": [
+      -10,
+      24
+    ],
+    "tail_ratio": [
+      0.1,
+      0.44
+    ],
+    "cg_pct": [
+      32,
+      57
+    ],
+    "incidence_deg": [
+      -3,
+      8
+    ],
+    "response": [
+      0.35,
+      1.75
+    ],
+    "damping": [
+      0.35,
+      1.7
+    ],
+    "velocity_gain": [
+      0.5,
+      3
+    ],
+    "tilt_rate": [
+      5,
+      45
+    ]
+  },
+  "defaults": {
+    "fin_ratio": 0.17,
+    "dihedral_deg": 3,
+    "wing_pct": 42,
+    "wing_height": 0.73,
+    "sweep_deg": 5,
+    "tail_ratio": 0.22,
+    "cg_pct": 43,
+    "incidence_deg": 2,
+    "skin": "#e7edf1",
+    "response": 1,
+    "damping": 0.85,
+    "velocity_gain": 1.6,
+    "tilt_rate": 14
+  },
+  "presets": [
+    {
+      "id": "alto",
+      "ko": "6축 분산 틸트",
+      "en": "Six tilting rotors",
+      "reference": "Joby S4",
+      "design": {
+        "name": "ALTO 5",
+        "airframe": "vtol-joby-tiltrotor",
+        "seats": 5,
+        "mtow_kg": 2220,
+        "length_m": 7.7,
+        "width_m": 1.79,
+        "span_m": 13.6,
+        "area_m2": 20.6,
+        "diameter_m": 2.52,
+        "motor_kw": 216,
+        "battery_kwh": 168,
+        "cruise_mps": 61,
+        "accent": "#196ab1"
+      }
+    },
+    {
+      "id": "nori",
+      "ko": "촬영용 쿼드",
+      "en": "Camera quad",
+      "reference": "AeroDT Camera",
+      "design": {
+        "name": "NORI S",
+        "airframe": "quadrotor-x",
+        "seats": 0,
+        "mtow_kg": 1.45,
+        "length_m": 0.265,
+        "width_m": 0.135,
+        "span_m": 0.478,
+        "area_m2": 0,
+        "diameter_m": 0.246,
+        "motor_kw": 0.19,
+        "battery_kwh": 0.081,
+        "cruise_mps": 13,
+        "accent": "#15827b",
+        "shell": "camera"
+      }
+    },
+    {
+      "id": "porter",
+      "ko": "화물 헥사",
+      "en": "Cargo hex",
+      "reference": "AeroDT Hex Pro",
+      "design": {
+        "name": "PORTER 6",
+        "airframe": "hexarotor-x",
+        "seats": 0,
+        "mtow_kg": 35,
+        "length_m": 0.78,
+        "width_m": 0.46,
+        "span_m": 1.68,
+        "area_m2": 0,
+        "diameter_m": 0.744,
+        "motor_kw": 2.35,
+        "battery_kwh": 2.24,
+        "cruise_mps": 16,
+        "accent": "#ce6a21",
+        "shell": "hex"
+      }
+    },
+    {
+      "id": "kite",
+      "ko": "장거리 측량",
+      "en": "Survey VTOL",
+      "reference": "NASA Lift + Cruise",
+      "design": {
+        "name": "KITE VT",
+        "airframe": "vtol-quad-pusher",
+        "seats": 0,
+        "mtow_kg": 18,
+        "length_m": 1.89,
+        "width_m": 0.24,
+        "span_m": 3.16,
+        "area_m2": 1.08,
+        "diameter_m": 0.63,
+        "motor_kw": 1.94,
+        "battery_kwh": 1.08,
+        "cruise_mps": 25,
+        "accent": "#27679e"
+      }
+    },
+    {
+      "id": "lumi",
+      "ko": "2인승 멀티로터",
+      "en": "Two-seat multirotor",
+      "reference": "NASA Quadrotor",
+      "design": {
+        "name": "LUMI 2",
+        "airframe": "quadrotor-x",
+        "seats": 2,
+        "mtow_kg": 735,
+        "length_m": 3.72,
+        "width_m": 1.47,
+        "span_m": 7.08,
+        "area_m2": 0,
+        "diameter_m": 3.18,
+        "motor_kw": 95,
+        "battery_kwh": 49,
+        "cruise_mps": 22,
+        "accent": "#198080"
+      }
+    },
+    {
+      "id": "han",
+      "ko": "전방 틸트",
+      "en": "Front tilt",
+      "reference": "Archer Midnight",
+      "design": {
+        "name": "HAN 4",
+        "airframe": "vtol-front-tiltrotor",
+        "seats": 4,
+        "mtow_kg": 1710,
+        "length_m": 6.93,
+        "width_m": 1.68,
+        "span_m": 13.4,
+        "area_m2": 20.2,
+        "diameter_m": 3.1,
+        "motor_kw": 226,
+        "battery_kwh": 133,
+        "cruise_mps": 54,
+        "accent": "#7d5dbc"
+      }
+    },
+    {
+      "id": "mira",
+      "ko": "전체 틸트",
+      "en": "Full tilt",
+      "reference": "NASA Tiltrotor",
+      "design": {
+        "name": "MIRA 4",
+        "airframe": "vtol-quad-tiltrotor",
+        "seats": 4,
+        "mtow_kg": 1950,
+        "length_m": 7.54,
+        "width_m": 1.76,
+        "span_m": 13.8,
+        "area_m2": 21.3,
+        "diameter_m": 3.4,
+        "motor_kw": 258,
+        "battery_kwh": 148,
+        "cruise_mps": 58,
+        "accent": "#2164a3"
+      }
+    },
+    {
+      "id": "terra",
+      "ko": "리프트 + 푸셔",
+      "en": "Lift + pusher",
+      "reference": "BETA ALIA",
+      "design": {
+        "name": "TERRA 5",
+        "airframe": "vtol-quad-pusher",
+        "seats": 5,
+        "mtow_kg": 2350,
+        "length_m": 8.88,
+        "width_m": 1.9,
+        "span_m": 15.8,
+        "area_m2": 25.6,
+        "diameter_m": 3.84,
+        "motor_kw": 292,
+        "battery_kwh": 188,
+        "cruise_mps": 62,
+        "accent": "#be5728"
+      }
+    },
+    {
+      "id": "orion",
+      "ko": "대형 분산 틸트",
+      "en": "Regional tilt",
+      "reference": "NASA Multi-Tiltrotor",
+      "design": {
+        "name": "ORION 8",
+        "airframe": "vtol-octo-tiltrotor",
+        "seats": 8,
+        "mtow_kg": 4220,
+        "length_m": 11.5,
+        "width_m": 2.14,
+        "span_m": 19.3,
+        "area_m2": 37,
+        "diameter_m": 3.32,
+        "motor_kw": 338,
+        "battery_kwh": 313,
+        "cruise_mps": 72,
+        "accent": "#136873"
+      }
+    },
+    {
+      "id": "kp2a",
+      "ko": "전방 틸트 · 차륜",
+      "en": "Front tilt · Wheels",
+      "reference": "KP-2A",
+      "design": {
+        "airframe": "vtol-front-tiltrotor",
+        "seats": 4,
+        "mtow_kg": 2192.76,
+        "length_m": 6.83,
+        "width_m": 1.58,
+        "span_m": 10,
+        "area_m2": 17.6311,
+        "diameter_m": 2.288,
+        "motor_kw": 324,
+        "battery_kwh": 164,
+        "cruise_mps": 59,
+        "accent": "#163864",
+        "wing_pct": 32,
+        "cg_pct": 40,
+        "wing_height": 0.93,
+        "sweep_deg": 12,
+        "dihedral_deg": 0,
+        "tilt_rate": 8,
+        "shell": "kp2a",
+        "name": "KP-2A"
+      }
+    },
+    {
+      "id": "kp2a_skid",
+      "ko": "전방 틸트 · 스키드",
+      "en": "Front tilt · Skids",
+      "reference": "KP-2A SKID",
+      "design": {
+        "airframe": "vtol-front-tiltrotor",
+        "seats": 4,
+        "mtow_kg": 2192.76,
+        "length_m": 6.83,
+        "width_m": 1.58,
+        "span_m": 10,
+        "area_m2": 17.6311,
+        "diameter_m": 2.288,
+        "motor_kw": 324,
+        "battery_kwh": 164,
+        "cruise_mps": 59,
+        "accent": "#163864",
+        "wing_pct": 32,
+        "cg_pct": 40,
+        "wing_height": 0.93,
+        "sweep_deg": 12,
+        "dihedral_deg": 0,
+        "tilt_rate": 8,
+        "shell": "kp2a_skid",
+        "name": "KP-2A SKID"
+      }
+    },
+    {
+      "id": "kp2c",
+      "ko": "소형 결합익",
+      "en": "Joined-wing UAV",
+      "reference": "KP-2C",
+      "design": {
+        "airframe": "vtol-front-tiltrotor",
+        "seats": 0,
+        "mtow_kg": 4.52,
+        "length_m": 1.376,
+        "width_m": 0.318,
+        "span_m": 2,
+        "area_m2": 0.696,
+        "diameter_m": 0.4064,
+        "motor_kw": 0.46,
+        "battery_kwh": 0.233,
+        "cruise_mps": 22,
+        "accent": "#163864",
+        "wing_pct": 32,
+        "cg_pct": 40,
+        "wing_height": 0.93,
+        "sweep_deg": 12,
+        "dihedral_deg": 0,
+        "tilt_rate": 16,
+        "shell": "kp2c",
+        "name": "KP-2C"
+      }
+    },
+    {
+      "id": "compact",
+      "ko": "소형 촬영 쿼드",
+      "en": "Compact quad",
+      "reference": "AeroDT Compact",
+      "design": {
+        "airframe": "quadrotor-x",
+        "seats": 0,
+        "mtow_kg": 0.68,
+        "length_m": 0.16,
+        "width_m": 0.074,
+        "span_m": 0.35,
+        "area_m2": 0,
+        "diameter_m": 0.1825,
+        "motor_kw": 0.105,
+        "battery_kwh": 0.046,
+        "cruise_mps": 11,
+        "accent": "#206eac",
+        "skin": "#c7cbcc",
+        "shell": "compact",
+        "name": "AeroDT Compact"
+      }
+    }
+  ]
+}

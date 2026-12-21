@@ -97,8 +97,8 @@ class OperationsRehearsal:
         if len(self.requests)+len(facilities)*2 > 200:
             raise RehearsalError(409, '연습 요청 한도를 초과합니다.')
         for i, facility in enumerate(facilities):
-            self.add(member, facility, 'departure', f'DEMO {101+i*2}', '출발 순서 검토 예시 · 실제 비행계획 아님')
-            self.add(member, facility, 'arrival', f'DEMO {102+i*2}', '접근 요청 예시 · FATO 수용 여부 확인 필요')
+            self.add(member, facility, 'departure', f'DEMO {101+i*2}', '출발 순서 검토 예시, 실제 비행계획 아님')
+            self.add(member, facility, 'arrival', f'DEMO {102+i*2}', '접근 요청 예시, FATO 수용 여부 확인 필요')
 
     def report(self, token, facility_id, note):
         member = self.member(token)

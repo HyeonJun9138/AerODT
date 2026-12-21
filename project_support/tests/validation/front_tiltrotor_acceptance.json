@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "step_command_time_s": 40.0,
+  "settling_hold_s": 5.0,
+  "settling_fraction": 0.05,
+  "altitude": {"overshoot_percent": 10.0, "settling_time_s": 20.0},
+  "velocity_yaw": {"overshoot_percent": 20.0, "settling_time_s": 25.0},
+  "transition": {
+    "max_altitude_error_m": 5.0,
+    "final_altitude_error_m": 1.0,
+    "final_velocity_error_mps": 0.25,
+    "full_tilt_min_deg": 89.0,
+    "full_tilt_hold_s": 5.0,
+    "return_tilt_max_deg": 1.0,
+    "forward_mode_entries": 1,
+    "reverse_mode_entries": 1
+  }
+}

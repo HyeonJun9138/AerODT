@@ -102,6 +102,23 @@ void TestTangentialFrictionMatchesProjectAirSimDirection() {
 }  // namespace
 
 int main() {
+  // With inertia and mass scaled together, a contact impulse must yield the
+  // same velocity change. A 1,600 kg sideslip must not create kinetic energy.
+  VehicleState impact;
+  impact.orientation_body_to_ned=Quaternion::FromRollPitchYaw(.1,0,.7);
+  impact.linear_velocity_ned_mps={.7,.3,.6};
+  ContactParameters physical{.restitution=.1,.friction=.5,.physical_impulse_units=true};
+  auto contact=GroundContact();
+  const auto light=CalculateCollisionResponse(std::chrono::milliseconds(4),impact,contact,
+      1.,Matrix3::Diagonal(2.4,3.5,5.5),physical);
+  const auto inertia=Matrix3::Diagonal(3840.,5600.,8800.);
+  const auto heavy=CalculateCollisionResponse(std::chrono::milliseconds(4),impact,contact,1600.,inertia,physical);
+  Near((light.linear_velocity_ned_mps-heavy.linear_velocity_ned_mps).Norm(),0,1e-12,"mass invariant linear impulse");
+  Near((light.angular_velocity_body_radps-heavy.angular_velocity_body_radps).Norm(),0,1e-12,"mass invariant angular impulse");
+  const double before=800*impact.linear_velocity_ned_mps.NormSquared();
+  const double after=800*heavy.linear_velocity_ned_mps.NormSquared()+
+      .5*heavy.angular_velocity_body_radps.Dot(inertia*heavy.angular_velocity_body_radps);
+  if(!(after<before))throw std::runtime_error("Physical contact added kinetic energy");
   TestGroundedStateMatchesProjectAirSimBaseline();
   TestGroundLatchAndLandingClassification();
   TestVerticalBounceMatchesProjectAirSimBaseline();

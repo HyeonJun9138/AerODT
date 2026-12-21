@@ -50,7 +50,7 @@ def test_a_feed_says_which_model_it_fills_and_where_its_state_comes_from():
     assert model_of("uam") == "asset_states" and model_of("satellite") == "asset_states"
     assert model_of("aircraft") == "asset_states"
     assert model_of("airspace") == "traffic_airspace"
-    assert model_of("weather") == "environment" and model_of("clouds") == "environment"
+    assert model_of("weather") == "environment"
     # The UAM acquisition source now comes from a separately executing publisher.
     assert origin_of("uam") == "physical_emulation"
     assert origin_of("aircraft") == "external_api"

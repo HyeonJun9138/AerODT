@@ -1,0 +1,46 @@
+{
+  "en": {
+    "common": [
+      "/static/language/en/supplement.json",
+      "/static/language/en/shell.json",
+      "/static/language/en/shared.json",
+      "/static/language/en/root_map_a.json",
+      "/static/language/en/root_map_b.json",
+      "/static/language/en/visualization.json",
+      "/static/language/en/uam_server_b.json"
+    ],
+    "uam": [
+      "/static/language/en/uam_operations.json",
+      "/static/language/en/root_operations.json",
+      "/static/language/en/uam_planning.json",
+      "/static/language/en/root_planning.json",
+      "/static/language/en/uam_integrated_operations.json",
+      "/static/language/en/uam_analysis.json",
+      "/static/language/en/uam_prediction.json",
+      "/static/language/en/root_prediction.json",
+      "/static/language/en/uam_cockpit.json",
+      "/static/language/en/root_cockpit.json",
+      "/static/language/en/uam_audio.json",
+      "/static/language/en/uam_live_twinning.json",
+      "/static/language/en/uam_operational_twin.json",
+      "/static/language/en/uam_landing_assist.json",
+      "/static/language/en/uam_comm_studio.json",
+      "/static/language/en/uam_psu_lab.json",
+      "/static/language/en/uam_studio_kit.json",
+      "/static/language/en/uam_route_studio.json",
+      "/static/language/en/uam_vertiport_studio.json",
+      "/static/language/en/uam_server_a.json",
+      "/static/language/en/uam_server_c.json",
+      "/static/language/en/uam_vehicle_vdt.json"
+    ],
+    "satellite": [
+      "/static/language/en/satellite.json",
+      "/static/language/en/satellite_server.json",
+      "/static/language/en/satellite_odt.json"
+    ],
+    "library": [
+      "/static/language/en/library.json",
+      "/static/language/en/library_assets.json"
+    ]
+  }
+}

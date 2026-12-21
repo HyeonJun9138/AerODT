@@ -77,7 +77,7 @@ test('the live panel draws actual geography and switches role without replacing 
 });
 test('disabled prediction does not call model endpoints; example mode is explicit and isolated',async()=>{
   const {view,calls}=setup({enabled:false});view.open();try{await settle();assert.equal(calls.filter(c=>c.url.includes('/trajectory/')).length,0);
-    assert.match(view.mapStatus.textContent,/꺼져/);view.setExample(true);assert.match(view.mapStatus.textContent,/EXAMPLE/);
+    assert.match(view.mapStatus.textContent,/꺼짐/);view.setExample(true);assert.match(view.mapStatus.textContent,/EXAMPLE/);
     assert.equal(view.data,view.exampleData);view.setExample(false);await settle();assert.equal(view.data.snapshot,sample.snapshot);assert.equal(view.example,false);
     assert.equal(calls.some(c=>c.options?.method&&c.options.method!=='GET'),false);
   }finally{view.destroy();}
@@ -113,7 +113,7 @@ test('a new epoch discards old results and hidden documents do not start inferen
 });
 test('stale live observations hide future paths and never turn no-data into a clear-airspace claim',async()=>{
   let now=1000000;const {view}=setup({now:()=>now});view.open();try{await settle();now+=9000;view.paint();assert.match(view.mapStatus.textContent,/수신 지연/);
-    assert.equal(view.root.querySelectorAll('.pred-future-line').length,0);assert.match(view.feed.textContent,/기다립니다/);
+    assert.equal(view.root.querySelectorAll('.pred-future-line').length,0);assert.match(view.feed.textContent,/연결 대기/);
   }finally{view.destroy();}
 });
 test('Prediction is connected to the rail, shared live snapshots, settings and lifecycle',()=>{

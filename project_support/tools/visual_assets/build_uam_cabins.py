@@ -125,7 +125,13 @@ def add_cabin(d,b,asset_id):
  d['scenes'][d.get('scene',0)]['nodes'].append(cabin)
  return dict(schema_version=1,viewpoints=viewpoints,occupant_nodes=occupants,occupant_default_scale=.0001,eye=eye,forward=[1,0,0],up=[0,1,0],passenger_seats=layout['capacity'],screens=screens,interior='flight_model.glb: AeroDT_Cabin; illustrative geometry fitted to glazing envelope, not certified dimensions',coordinate_frame='flight_glb_scene_before_display_scale',seat_nodes=['Cabin_passenger_%02d'%(j+1) for j in range(layout['capacity'])])
 
+# Aircraft whose flight visual this chain no longer builds. Their LAYOUTS entry stays: the seat unit, floor and eye
+# are what the newer cabin tools still measure in.
+#   kp2a (2026-11-30): `build` wrote the six-seat kp2a/flight_model.glb and pointed asset.json at it. The KP-2A is
+#   built by build_kp2a_refined_visual.py and build_kp2a_cockpit.py from model.glb and detailed_cabin_model.glb.
+BUILT_ELSEWHERE=frozenset({'kp2a'})
 def build(asset_id):
+ assert asset_id not in BUILT_ELSEWHERE,f'{asset_id} is not built by this chain any more'
  directory=LIB/asset_id;meta_path=directory/'asset.json';meta=json.loads(meta_path.read_text(encoding='utf-8'))
  backup=BACKUP/asset_id;backup.mkdir(parents=True,exist_ok=True)
  source=directory/meta.get('flight_visual',meta['model'])['path']
@@ -149,8 +155,8 @@ def build(asset_id):
  meta_path.write_text(json.dumps(meta,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
  return profile
 if __name__=='__main__':
- profiles={asset_id:build(asset_id) for asset_id in LAYOUTS}
+ profiles={asset_id:build(asset_id) for asset_id in LAYOUTS if asset_id not in BUILT_ELSEWHERE}
  (BACKUP.parent/'profiles.json').write_text(json.dumps(profiles,indent=2)+'\n',encoding='utf-8')
- print('Built five non-accumulating visual-only cabins; source models retained.')
+ print(f'Built {len(profiles)} non-accumulating visual-only cabins; source models retained.')
 
 

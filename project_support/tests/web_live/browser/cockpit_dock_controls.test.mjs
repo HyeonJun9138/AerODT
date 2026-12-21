@@ -41,6 +41,16 @@ test('a picker shows what is selected; an action and a setting do not pretend to
   assert.equal(dock.pause.textContent, '입력 정지');
 });
 
+test('the console explains the active screen controls on touch devices', () => {
+  const dock = new CockpitConsole({document: fakeDocument});
+  const controls = {...CONTROLS, source:'screen'};
+  dock.update({controls});
+  assert.equal(dock.sourceValue.textContent,'3D 스틱');
+  dock.update({controls:{...controls,touchSticks:true}});
+  assert.equal(dock.sourceValue.textContent,'터치 스틱');
+  assert.match(dock.inputGuide.textContent,/출력만 유지/);
+});
+
 test('input, flight mode and pause share one simulation row without MFD or throttle controls', () => {
  const dock=new CockpitConsole({document:fakeDocument});
  const row=dock.controlsRoot.querySelector('.cockpit-simulation-row');
@@ -99,7 +109,7 @@ test('the panels that cover the view can be closed from themselves', () => {
   // Reaching back down to the handle a panel was opened from is the one thing
   // nobody tries, so both the dock and the joystick window carry their own ×.
   const panel = readFileSync(new URL('../../../../user_application/web/domains/uam/cockpit/cockpit_panel.js', import.meta.url), 'utf8');
-  assert.match(panel, /this\.dockClose=this\.button\('×','dock-close',\(\)=>this\.setDockExpanded\(false\)\)/);
+  assert.match(panel, /this\.dockClose=iconLabel\(this\.document,this\.button\('','dock-close',\(\)=>this\.setDockExpanded\(false\)\),'close'\)/);
   assert.match(panel, /aria-label','조작 패널 닫기'/);
   assert.match(panel, /class:'cockpit-dock-head'/, 'and it sits in a header of its own');
 

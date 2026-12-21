@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>AeroDT</title>
+  <link rel="icon" href="/account/brand.webp">
+  <link rel="stylesheet" href="/account/tokens.css">
+  <link rel="stylesheet" href="/account/server_notice.css">
+  <script type="module" src="/account/server_notice.js"></script>
+  <link rel="stylesheet" href="/view/player.css">
+  <script type="module" src="/view/player.js"></script>
+</head>
+<body>
+  <main>
+    <canvas id="display" tabindex="0" aria-label="AeroDT 시뮬레이션 화면"></canvas>
+    <div id="opening"><img src="/account/wordmark.webp" alt="AeroDT">
+      <p id="status" role="status">실행 환경에 연결하고 있습니다</p>
+      <button id="retry" hidden>다시 연결</button>
+    </div>
+  </main>
+  <nav aria-label="실행 환경">
+    <span id="link">연결 중</span>
+    <button id="other" hidden>보조 창</button>
+    <button id="dismiss" hidden>보조 창 닫기</button>
+    <span class="space"></span>
+    <input id="typing" type="text" autocomplete="off" aria-label="한글 입력" placeholder="한글 입력">
+    <a id="download" href="/api/v1/host/flight-log" download hidden>최근 비행 CSV</a>
+    <button id="full">전체 화면</button>
+    <a href="/account" target="_blank" rel="noopener">내 계정</a>
+  </nav>
+</body>
+</html>

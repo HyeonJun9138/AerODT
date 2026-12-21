@@ -1,0 +1,17 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AeroDT · 전방 틸트 연구 비행</title>
+<link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#182b39;font:15px 'Segoe UI','Malgun Gothic',sans-serif}
+header{padding:20px 28px;border-bottom:1px solid #dbe3e8;display:flex;justify-content:space-between;gap:24px}h1{font-size:22px;margin:0 0 6px}p{margin:0;color:#4d6574;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;height:calc(100vh - 165px);min-height:380px}#scene{position:relative;background:white}aside{border-left:1px solid #dbe3e8;padding:24px;overflow:auto}h2{font-size:14px;margin:20px 0 12px}dl{display:grid;grid-template-columns:1fr 1fr;gap:12px 6px;font-size:14px}dt{color:#526776}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}#rotors{font-size:13px;line-height:1.9;white-space:pre-line}footer{padding:16px 28px;display:flex;gap:10px;align-items:center;border-top:1px solid #dbe3e8}button{font:inherit;padding:8px 13px;border:1px solid #aec0ce;border-radius:7px;background:#f5f9fc;color:#193a4e;cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid #218cbd}input{min-width:100px;flex:1}#status{font-size:12px;max-width:360px}#credits{font-size:10px;color:#6d7f8b}#export{display:none}@media(max-width:800px){main{grid-template-columns:minmax(0,1fr) 220px}header{padding:14px}footer{padding:10px;flex-wrap:wrap}aside{padding:12px}}
+main{grid-template-rows:minmax(0,1fr)}#scene{min-width:0;min-height:0;overflow:hidden}#scene .cesium-widget,#scene canvas{display:block;width:100%;height:100%}
+#track{width:100%;height:auto;border:1px solid #dbe3e8;border-radius:7px}select{font:inherit;padding:8px;border:1px solid #aec0ce;border-radius:7px;background:#f5f9fc}#route-name{font-size:12px;margin:8px 0}#time{min-width:100px}aside h2:first-child{margin-top:0}
+@media(max-width:700px){header{flex-wrap:wrap;gap:8px}main{height:auto;grid-template-columns:1fr;grid-template-rows:350px auto}aside{border-left:0;border-top:1px solid #dbe3e8;overflow:visible}#track{max-width:480px}footer{flex-wrap:wrap}}
+</style>
+<header><div><h1 id="vehicle-title">AeroDT · 기체 비행 검토</h1><p id="vehicle-details">FastPhysics / SimpleFlight · 실제 native 로그 재생</p></div><div><p id="run">로그 읽는 중</p><p id="topology">각 로터 실측 각도 / 회전수</p></div></header>
+<main><div id="scene" aria-label="기체 3D 비행 관측"></div><aside><h2>계획 경로와 실제 궤적</h2><p id="route-name"></p><canvas id="track" width="480" height="280" aria-label="회색 계획 경로와 파란 실제 비행 궤적"></canvas><h2>비행 관측</h2><dl id="values"></dl><h2>로터별 실제 상태</h2><div id="rotors"></div><h2>기록</h2><p id="status" role="status">Cesium 모델 준비 중</p><div id="credits"></div></aside></main>
+<footer><button id="play">재생</button><label>재생 속도 <select id="speed"><option value="1">1× 실제 시간</option><option value="4">4×</option><option value="8">8×</option></select></label><button id="hover">호버</button><button id="middle">중간 틸트</button><button id="cruise">순항</button><input id="time" aria-label="비행 시각" type="range" min="0" max="1" step="0.2" value="0"><button id="capture">현재 화면 저장</button><button id="record">전체 비행 영상 저장 · 선택 속도</button></footer>
+<canvas id="export" width="1280" height="720"></canvas>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Cesium.js"></script>
+<script type="module" src="front_tiltrotor_review.js"></script></html>

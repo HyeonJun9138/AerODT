@@ -79,14 +79,14 @@
     "rendered_triangles": 12840
   },
   "thumbnail": {
-    "path": "thumbnail_flight_0ce97b03c466.jpg",
-    "bytes": 30381,
-    "sha256": "0ce97b03c466c29f3ad9875d957c565563883065c891587de16351594bbdf3cf",
-    "source_model_sha256": "2e65d06d13935607ee1f3d71f3777179898fb87426afee8e022cc625a6ce4c1f",
+    "path": "thumbnail_flight_5ac0c3a2c4bc.jpg",
+    "bytes": 45193,
+    "sha256": "5ac0c3a2c4bcb3eb63d75ddefc92f19dc4c8985797c74c5a8ebef596f891a165",
+    "source_model_sha256": "d96d1d70879ca6c6b0ebafdf694739c9af66b851b8093db6e3bbcc7e3267cc55",
     "variant": "flight",
     "width": 960,
     "height": 640,
-    "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
+    "view": "fitted front three-quarter"
   },
   "rotors": {
     "note": "The six lift/cruise propellers, each given its own node by split_rotor_nodes.py. Each rotor is five blades on one hub, found as connected geometry and confirmed to sit at a single radius (0.0496 in model units) about that hub. The blades are thin along their own Y, so the spin is a rotation about that axis inside the node.",
@@ -158,8 +158,8 @@
     "tilt_note": "The six nacelles tilt on the real S4, but this export welded them into the airframe: only the blades were separable. Tilting blades whose nacelles cannot follow would swing them out of their mounts, so no tilt is declared here. Recovering it needs the nacelles exported as their own parts."
   },
   "flight_visual": {
-    "path": "cabin_section_fitted_model.glb",
-    "sha256": "b3c7ada36d3a5076ac19d74390dad7365d833170a1a79f4a874e5b3b9815f87a",
+    "path": "flight_joby_s4_batched_model.glb",
+    "sha256": "d96d1d70879ca6c6b0ebafdf694739c9af66b851b8093db6e3bbcc7e3267cc55",
     "source_sha256": "0f73ce4a33c724dd80ee67e40eb8bdb7a1c0907f6b0e53eee470d1e3edd6a682",
     "rotors": {
       "axis": "y",
@@ -244,123 +244,265 @@
           {
             "name": "Joby_wing_surface_1",
             "axis": [
-              0.9770441363566055,
-              0.006538361745081128,
-              0.21293662305217864
+              0.987763,
+              -0.077332,
+              0.13544
             ],
             "mix": {
               "roll": 1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "Joby_wing_surface_2",
             "axis": [
-              0.9843441562172713,
-              0.01301830854103772,
-              0.17577572575198883
+              0.990733,
+              -0.000257,
+              0.135825
             ],
             "mix": {
               "roll": 1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "Joby_wing_surface_3",
             "axis": [
-              0.9940138536758956,
-              0.009279181461090271,
-              0.10885933810108954
+              0.990641,
+              0.013231,
+              0.135847
             ],
             "mix": {
               "roll": 1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "Joby_wing_surface_4",
             "axis": [
-              0.9951908697465868,
-              -0.008945846505657704,
-              -0.09754539765324453
+              0.990641,
+              -0.013231,
+              -0.135847
             ],
             "mix": {
               "roll": -1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "Joby_wing_surface_5",
             "axis": [
-              0.9770440941963258,
-              -0.0065384441897633205,
-              -0.21293681396991684
+              0.987763,
+              0.077332,
+              -0.13544
             ],
             "mix": {
               "roll": -1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "Joby_wing_surface_6",
             "axis": [
-              0.9843441202886051,
-              -0.013018412214654052,
-              -0.17577591927411856
+              0.990733,
+              0.000257,
+              -0.135825
             ],
             "mix": {
               "roll": -1
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "Joby_ruddervator_-1",
             "axis": [
-              0.9760502567200038,
-              -0.21700812318289642,
-              0.015276479615782917
+              0.865084,
+              -0.367765,
+              0.341144
             ],
             "mix": {
               "pitch": -1,
               "yaw": -0.7
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           },
           {
             "name": "Joby_ruddervator_1",
             "axis": [
-              0.9766641219312704,
-              0.21422356630243095,
-              -0.015344594256246612
+              0.865084,
+              0.367765,
+              -0.341144
             ],
             "mix": {
               "pitch": -1,
               "yaw": 0.7
             },
             "limit_deg": 20,
-            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+            "geometry_basis": "Lofted with the wing and tail (build_joby_airframe.py): the surface is the aft 30 % of the section between ribs, hinged on a line at mid-thickness just behind the cove; a visual hinge, not manufacturer data"
           }
         ],
         "telemetry": "control_surface_deg: left/right aileron and elevator runtime angles; yaw is visual demand, not a measured rudder actuator. Older samples use attitude proxy."
       }
     },
-    "note": "AirTaxi-matched display extent; -Z nose normalized to +X. Front four tilt forward and rear pair backward; front disc hubs aligned to pod-tip hinges with short connecting necks. Pearl-white body, dark authored windows, wing control surfaces neutralized. Visual geometry only, not engineering joint data. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
-    "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
-    "validation": "gltf-passed",
-    "display_extent_m": 10.8,
-    "bytes": 2131400,
-    "measured_extent_m": 7.351877379,
-    "seats": 2,
-    "size_basis": "2인승 운항용 대표 크기: 길이 5.837 m, 높이 2.922 m, 스팬 10.8 m. GLB 실측 최대 변 7.351877379 m에 균일 배율 1.469013 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 제원이나 실기체 좌석 배치를 뜻하지 않는다. 탑승객 키 1.65~1.85 m를 기준으로 비교; 카메라 거리에 따라 기체를 확대하지 않는다.",
-    "control_surface_geometry": "20260917 recut: fixed supports, narrow hinge rails, swept/dihedral axes; existing cabin retained",
-    "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only"
+    "note": "Exterior drawn again as lofted surfaces on the acquired model's skeleton (build_joby_airframe.py, joby_airframe_geometry.py): superellipse fuselage on the acquired shell's envelope, gull wing and V tail with aerofoil sections and separate control surfaces, tilting pods and inboard heads as bodies of revolution, five-blade propellers with twist and drooped tips, faired tricycle gear, see-through tinted glazing in a black canopy band, pearl white over graphite, N542AJ-inspired lettering. The cabin, cockpit, occupants and every rig node are the cabin rig's (flight_joby_s4_cabin_model.glb). Rotors authored up (VTOL); the display tilts them. Static meshes are grouped by material and motion boundary for the flight display. A display model from public pictures, not manufacturer geometry.",
+    "purpose": "Joby S4 visual for dedicated six-rotor simulation and ground playback",
+    "validation": "passed",
+    "display_extent_m": 13.9,
+    "bytes": 12288060,
+    "measured_extent_m": 7.324883,
+    "seats": 4,
+    "size_basis": "4인승(조종사 1 + 승객 4) 운항 크기, 조비 S4 공개 제원(동체 길이 약 6.4 m, 날개 약 10.7 m)에 맞춤: 기체 6.44 x 10.64 m(길이 x 폭, 로터 제외), 전체 길이 7.67 m, 높이 3.72 m, 전체 폭 13.90 m(로터 원판 포함). GLB 실측 최대 변 7.324883 m에 균일 배율 1.897641 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 형상이 아닌 표시용 모델이다. 탑승객은 키 1.65~1.85 m의 실물 크기로 앉는다; 카메라 거리에 따라 기체를 확대하지 않는다.",
+    "control_surface_geometry": "20261125 lofted with the wing and tail; hinge lines and axes from the loft",
+    "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only",
+    "cabin_people": {
+      "version": "cabin_people_20261123",
+      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "seat_m": 0.356,
+      "reach_m": 0.42,
+      "passengers": {
+        "Cabin_occupant_01": {
+          "figure": "aerodt_person_02",
+          "triangles": 16286
+        },
+        "Cabin_occupant_02": {
+          "figure": "aerodt_person_07",
+          "triangles": 15990
+        },
+        "Cabin_occupant_03": {
+          "figure": "aerodt_person_05",
+          "triangles": 15674
+        },
+        "Cabin_occupant_04": {
+          "figure": "aerodt_person_01",
+          "triangles": 15810
+        }
+      },
+      "pilot": {
+        "node": "Cabin_occupant_pilot",
+        "figure": "aerodt_pilot_01",
+        "triangles": 16122
+      },
+      "seat_top_units": 0.1879,
+      "seat_rule": "kp2a_cushion",
+      "source": "flight_joby_s4_cabin_model.glb",
+      "source_sha256": "fe92fee77780f387ef9c438668f32e1dc1827dec146aab2c2fa42f0486250dad"
+    },
+    "realistic_cabin": {
+      "version": "realistic_cabins_20261123",
+      "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+      "source": "flight_joby_s4_refined_model.glb",
+      "source_sha256": "52b87fdda3267f720e09e8d6b6f070bba449b7b506d8b0e6d9dc4beb017b385f",
+      "scale_of_kp2a": 0.75,
+      "seats": [
+        "Cabin_pilot",
+        "Cabin_passenger_01",
+        "Cabin_passenger_02"
+      ],
+      "seat_top_units": 0.1488,
+      "note": "KP-2A contoured seats and the KP-2A cockpit module transplanted into the shared cabin kit of this airframe; exterior, glazing, rig and the kit floor and lining unchanged. Illustrative, not a certified interior."
+    },
+    "distant_path": "flight_joby_s4_exterior_lod_model.glb",
+    "distant_sha256": "bdb4129219ffae19da7326e2d8e030436d83c29ecbf98b42d5761105feedc12b",
+    "distant_bytes": 1133208,
+    "distant_articulated": true,
+    "airframe": {
+      "version": "joby_airframe_20261125",
+      "tool": "project_support/tools/visual_assets/build_joby_airframe.py",
+      "source": "flight_joby_s4_cabin_model.glb",
+      "source_sha256": "4905d5a8618d43f8b92c17916314b290930ac7054d1a7f90ff1083b886960e3b",
+      "exterior_triangles": 119400,
+      "old_exterior_primitives_removed": 81,
+      "old_exterior_nodes_removed": 26,
+      "interior_vertices_drawn_inside_the_skin": {
+        "Cockpit_KP2A_static": 22
+      },
+      "model": "flight_joby_s4_airframe_model.glb",
+      "model_sha256": "9ca66657da0eea42f7d74e60220d26445db2affe7194a94d4e8bd4dbd9a2c2df",
+      "batched": {
+        "active_before": 125,
+        "active_after": 123,
+        "groups": 1
+      },
+      "far": {
+        "detail": 0.42,
+        "triangles": 30120
+      },
+      "glazing": "see-through (alpha 0.80) on the flown model, opaque on the far one"
+    },
+    "cabin_refit": {
+      "version": "fleet_cabins_20261214",
+      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "nodes_added": [
+        "Cabin_passenger_03",
+        "Cabin_occupant_03",
+        "Cabin_passenger_04",
+        "Cabin_occupant_04"
+      ],
+      "source": "flight_joby_s4_cabin_model.glb",
+      "source_sha256": "fe92fee77780f387ef9c438668f32e1dc1827dec146aab2c2fa42f0486250dad",
+      "passengers": 4,
+      "seats_taken_out": [],
+      "before": {
+        "display_extent_m": 10.8,
+        "measured_extent_m": 7.351877379,
+        "seats": 2,
+        "figure_scale": 0.561
+      },
+      "seat_unit_m": 0.575,
+      "seat_unit": 0.30301,
+      "across": 0.85,
+      "floor": 0.37,
+      "floor_span": [
+        -0.52,
+        1.02
+      ],
+      "pilot": 0.5,
+      "rows": [
+        0.08,
+        -0.335
+      ],
+      "pair_z": 0.155,
+      "kit_triangles_taken_out": {
+        "detailed_cabin_20260923": 6406
+      },
+      "kit_pieces_raised": {
+        "detailed_cabin_20260923": 1
+      },
+      "clearance_to_skin_m": {
+        "Cabin_pilot": 0.1268,
+        "Cabin_passenger_01": 0.0642,
+        "Cabin_passenger_02": 0.0642,
+        "Cabin_passenger_03": 0.008,
+        "Cabin_passenger_04": 0.008,
+        "Cabin_occupant_01": 0.0996,
+        "Cabin_occupant_02": 0.0955,
+        "Cabin_occupant_03": 0.0557,
+        "Cabin_occupant_04": 0.0555,
+        "Cabin_occupant_pilot": 0.0096
+      },
+      "cockpit": {
+        "scale": [
+          0.71161,
+          0.71161,
+          0.71161
+        ],
+        "scale_by_eye": 1.05732,
+        "outside_share": 0.0013922728854855553
+      },
+      "skin": "joby_airframe_geometry (the exterior publish_joby_airframe.py draws)",
+      "written": {
+        "path": "flight_joby_s4_cabin_model.glb",
+        "sha256": "4905d5a8618d43f8b92c17916314b290930ac7054d1a7f90ff1083b886960e3b",
+        "bytes": 9260172
+      }
+    }
   },
   "cockpit": {
     "schema_version": 1,
@@ -369,32 +511,74 @@
         "id": "seat_01",
         "label": "승객석 1",
         "eye": [
-          0.3144,
-          0.7707999999999999,
-          0
+          0.0612,
+          0.9455,
+          -0.155
         ],
-        "occupant_node": "Cabin_occupant_01"
+        "occupant_node": "Cabin_occupant_01",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       },
       {
         "id": "seat_02",
         "label": "승객석 2",
         "eye": [
-          -0.1056,
-          0.7707999999999999,
-          0
+          0.0596,
+          0.9851,
+          0.155
         ],
-        "occupant_node": "Cabin_occupant_02"
+        "occupant_node": "Cabin_occupant_02",
+        "forward": [
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "seat_03",
+        "label": "승객석 3",
+        "eye": [
+          -0.3563,
+          0.9728,
+          -0.155
+        ],
+        "occupant_node": "Cabin_occupant_03",
+        "forward": [
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "seat_04",
+        "label": "승객석 4",
+        "eye": [
+          -0.3584,
+          0.9903,
+          0.155
+        ],
+        "occupant_node": "Cabin_occupant_04",
+        "forward": [
+          1,
+          0,
+          0
+        ]
       }
     ],
     "occupant_nodes": [
       "Cabin_occupant_01",
-      "Cabin_occupant_02"
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04"
     ],
     "occupant_default_scale": 0.0001,
     "eye": [
-      0.68,
-      0.77,
-      0
+      0.4754,
+      0.9938,
+      0.0
     ],
     "forward": [
       1,
@@ -406,37 +590,179 @@
       1,
       0
     ],
-    "passenger_seats": 2,
+    "passenger_seats": 4,
     "screens": [
       {
         "id": "pfd",
         "center": [
-          1.0544,
-          0.614,
-          -0.13275
+          0.8312,
+          0.61692,
+          -0.14731
         ],
-        "width": 0.118,
-        "height": 0.108,
+        "width": 0.13094,
+        "height": 0.10247,
         "right": [
-          0,
-          0,
-          1
+          0.0,
+          0.0,
+          1.0
         ],
         "up": [
-          0,
-          1,
-          0
+          0.20791,
+          0.97815,
+          0.0
         ]
       },
       {
         "id": "nav",
         "center": [
-          1.0544,
-          0.614,
-          0
+          0.8312,
+          0.61692,
+          0.0
         ],
-        "width": 0.118,
-        "height": 0.108,
+        "width": 0.13094,
+        "height": 0.10247,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      },
+      {
+        "id": "system",
+        "center": [
+          0.8312,
+          0.61692,
+          0.14731
+        ],
+        "width": 0.13094,
+        "height": 0.10247,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      }
+    ],
+    "interior": "Pilot and four passengers in two forward-facing rows, full-size people, fitted to the redrawn Joby S4 fuselage. Illustrative, not the manufacturer's interior.",
+    "coordinate_frame": "flight_glb_scene_before_display_scale",
+    "seat_nodes": [
+      "Cabin_passenger_01",
+      "Cabin_passenger_02",
+      "Cabin_passenger_03",
+      "Cabin_passenger_04"
+    ],
+    "interior_refinement": "detailed_cabin_20260923; PBR upholstery, instrument bezels and batched trim; display-only, not certified",
+    "ground_door": {
+      "boarding_access": "exterior_only",
+      "nodes": {
+        "right": "Ground_door_left",
+        "left": "Ground_door_right"
+      },
+      "nodes_note": "The glTF node names are inverted against the airframe: every node the original author named L sits at negative z and every R at positive z (the position lights settle it), while build_ground_doors.py named the negative-z hatch \"right\". These keys are the side of the aircraft, so they are mapped across the names rather than to them. Rebuilding with the corrected tool names the nodes properly and this mapping becomes name-for-name.",
+      "forward_m": 0.13283488623640818,
+      "right_m": 0.859614281136843,
+      "height_m": 0.7211036681405014,
+      "open_deg": 78,
+      "purpose": "illustrative side hatch; not certified geometry",
+      "ground_footprint": {
+        "version": "aircraft_ground_footprint_20261123",
+        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "band_m": [
+          0.05,
+          2.0
+        ],
+        "frame": "[forward, right] in drawn metres from the model origin",
+        "source_sha256": "d96d1d70879ca6c6b0ebafdf694739c9af66b851b8093db6e3bbcc7e3267cc55",
+        "pieces": [
+          [
+            [
+              -3.781,
+              -0.161
+            ],
+            [
+              -3.28,
+              -0.967
+            ],
+            [
+              -0.408,
+              -1.033
+            ],
+            [
+              -0.051,
+              -1.032
+            ],
+            [
+              2.365,
+              -0.565
+            ],
+            [
+              2.715,
+              -0.312
+            ],
+            [
+              2.715,
+              0.342
+            ],
+            [
+              2.415,
+              0.544
+            ],
+            [
+              -0.051,
+              1.062
+            ],
+            [
+              -0.408,
+              1.063
+            ],
+            [
+              -3.28,
+              0.998
+            ],
+            [
+              -3.781,
+              0.191
+            ]
+          ],
+          [
+            [
+              0.192,
+              5.09
+            ],
+            [
+              0.642,
+              5.09
+            ],
+            [
+              0.642,
+              5.54
+            ],
+            [
+              0.192,
+              5.54
+            ]
+          ]
+        ]
+      }
+    },
+    "pilot_node": "Cabin_occupant_pilot",
+    "controls": {
+      "stick": {
+        "anchor": [
+          0.55012,
+          0.55716,
+          0.25262
+        ],
         "right": [
           0,
           0,
@@ -448,15 +774,12 @@
           0
         ]
       },
-      {
-        "id": "system",
-        "center": [
-          1.0544,
-          0.614,
-          0.13275
+      "throttle": {
+        "anchor": [
+          0.55012,
+          0.55857,
+          -0.25262
         ],
-        "width": 0.118,
-        "height": 0.108,
         "right": [
           0,
           0,
@@ -468,25 +791,181 @@
           0
         ]
       }
-    ],
-    "interior": "flight_model.glb: AeroDT_Cabin; illustrative geometry fitted to glazing envelope, not certified dimensions",
-    "coordinate_frame": "flight_glb_scene_before_display_scale",
-    "seat_nodes": [
-      "Cabin_passenger_01",
-      "Cabin_passenger_02"
-    ],
-    "interior_refinement": "premium_cabin_20260917; contoured seats, matte trim, shallow bins, emissive light strips; display-only",
-    "ground_door": {
-      "nodes": {
-        "right": "Ground_door_left",
-        "left": "Ground_door_right"
+    },
+    "cockpit_module": {
+      "version": "kp2a_cockpit_20261121",
+      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "scale_m_per_unit": 1.79546,
+      "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
+      "transplant": {
+        "version": "realistic_cabins_20261123",
+        "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+        "scale": [
+          0.71161,
+          0.71161,
+          0.71161
+        ],
+        "translation": [
+          -0.8055,
+          -0.02138,
+          0.0
+        ],
+        "room_across_units": 0.3204,
+        "from_eye": [
+          0.4754,
+          0.9938,
+          0.0
+        ],
+        "old_dash_box": [
+          [
+            0.916,
+            0.406,
+            -0.276
+          ],
+          [
+            1.216,
+            0.958,
+            0.276
+          ]
+        ],
+        "kit_screens": [
+          {
+            "id": "pfd",
+            "center": [
+              1.0544,
+              0.614,
+              -0.13275
+            ],
+            "width": 0.118,
+            "height": 0.108,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          },
+          {
+            "id": "nav",
+            "center": [
+              1.0544,
+              0.614,
+              0
+            ],
+            "width": 0.118,
+            "height": 0.108,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          },
+          {
+            "id": "system",
+            "center": [
+              1.0544,
+              0.614,
+              0.13275
+            ],
+            "width": 0.118,
+            "height": 0.108,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          }
+        ],
+        "scale_by_eye": 1.05732,
+        "outside_share": 0.00139,
+        "fit_tried": [
+          [
+            1.0573,
+            0.4521
+          ],
+          [
+            1.0256,
+            0.4156
+          ],
+          [
+            0.9948,
+            0.4104
+          ],
+          [
+            0.965,
+            0.3989
+          ],
+          [
+            0.936,
+            0.3919
+          ],
+          [
+            0.908,
+            0.3853
+          ],
+          [
+            0.8807,
+            0.3846
+          ],
+          [
+            0.8543,
+            0.3463
+          ],
+          [
+            0.8287,
+            0.1208
+          ],
+          [
+            0.8038,
+            0.009
+          ],
+          [
+            0.7797,
+            0.0031
+          ],
+          [
+            0.7563,
+            0.0028
+          ],
+          [
+            0.7336,
+            0.0021
+          ],
+          [
+            0.7116,
+            0.0014
+          ]
+        ],
+        "placed_again": {
+          "version": "fleet_cabins_20261214",
+          "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+          "skin": "JobySkin"
+        }
       },
-      "nodes_note": "The glTF node names are inverted against the airframe: every node the original author named L sits at negative z and every R at positive z (the position lights settle it), while build_ground_doors.py named the negative-z hatch \"right\". These keys are the side of the aircraft, so they are mapped across the names rather than to them. Rebuilding with the corrected tool names the nodes properly and this mapping becomes name-for-name.",
-      "forward_m": 0.10283087720688168,
-      "right_m": 0.6925543001458386,
-      "height_m": 0.5582247619802148,
-      "open_deg": 78,
-      "purpose": "illustrative side hatch; not certified geometry"
+      "cockpit_sha256": "fc5ffd3df1cfeee63f7dbc1debbcefa1b48712af7951c3d8442c8823b937b623",
+      "removed_meshes_of": [
+        "Cabin_screen_pfd",
+        "Cabin_screen_nav",
+        "Cabin_screen_system",
+        "Cabin_sidestic_base",
+        "Cabin_sidestick"
+      ],
+      "old_panel_triangles": 10054,
+      "overhead_left_out_triangles": 6566
     }
   }
 }

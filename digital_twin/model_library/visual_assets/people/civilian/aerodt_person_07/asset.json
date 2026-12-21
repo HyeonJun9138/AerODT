@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "asset_id": "aerodt_person_07",
+  "category": "people/civilian",
+  "purpose": "visual_only",
+  "title": "AeroDT Traveller, white T-shirt",
+  "representation": "representative",
+  "aliases": [
+    "passenger_07"
+  ],
+  "source": {
+    "provider": "AeroDT",
+    "url": "https://github.com/",
+    "original_file": "project_support/tools/visual_assets/build_people.py",
+    "version": "aerodt_people_20261213_r7"
+  },
+  "rights": {
+    "label": "project-authored",
+    "url": "https://github.com/",
+    "credit": "AeroDT",
+    "public_export": true,
+    "note": "Original AeroDT mesh and animation. Fictional face material from an OpenAI image_gen reference. See cast_reference/projection.json with the builder."
+  },
+  "model": {
+    "path": "model.glb",
+    "bytes": 693164,
+    "sha256": "877d7234512ad171b73ab52c8f41423ba381e24028596801ebb2fc1672014fb0"
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 17047,
+    "sha256": "4867f377d0902f27767efa5f5fcf99ec621e3350faac8508e4abd4bc23d66bb9"
+  },
+  "conversion": {
+    "operation": "generated",
+    "note": "Built by project_support/tools/visual_assets/build_people.py (aerodt_people_20261213_r7)."
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_scope": "Loaded, skinned and animated in the dashboard's Cesium view; see the development log.",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "display": {
+    "scale_basis": "Authored in metres at the figure's own stature.",
+    "browser_measured_extent": 1.75,
+    "native_height": 1.75,
+    "reference_height_m": 1.75,
+    "forward_axis": "+Z",
+    "role": "passenger"
+  },
+  "geometry": {
+    "meshes": 1,
+    "materials": 2,
+    "animations": 3,
+    "skins": 1,
+    "joints": 20,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; the figure faces +Z; feet at y = 0",
+    "physical_dimensions_verified": false,
+    "rendered_triangles": 15990,
+    "vertices": 8471
+  },
+  "animation_clips": [
+    "walk",
+    "idle",
+    "sit"
+  ],
+  "walk": {
+    "speed_mps": 1.15,
+    "cycle_s": 0.9855,
+    "stride_m": 1.1333
+  },
+  "seat_height_m": 0.45
+}

@@ -63,32 +63,32 @@ class ZipArchive:
 # file, `format` decides the extension and the media type.
 EXPORTS = [
     {"id": "vertiports", "label": "버티포트 설계", "stem": "vertiports", "format": "json",
-     "note": "저장된 버티포트 정의와 각 판의 생성된 배치(FATO·게이트·유도로·충전시설). "
+     "note": "저장된 버티포트 정의와 각 판의 생성된 배치(FATO, 게이트, 유도로, 충전시설). "
              "정의만 저장되고 배치는 읽을 때마다 다시 생성되므로, 정의를 그대로 다시 넣으면 같은 판이 나옵니다."},
     {"id": "routes", "label": "항로 설계", "stem": "routes", "format": "json",
-     "note": "지점(위경도·고도)과 구간(방향·종류·회랑 폭), 그리고 버티포트에서 유도되는 FATO 끝점. "
+     "note": "지점(위경도와 고도)과 구간(방향, 종류, 회랑 폭), 그리고 버티포트에서 유도되는 FATO 끝점. "
              "FATO 끝점은 저장되는 값이 아니라 버티포트에서 계산된 것이라 참고용으로 함께 담습니다."},
     {"id": "network", "label": "전체 묶음 (스케줄링 전달용)", "stem": "network", "format": "json",
-     "note": "버티포트와 항로를 한 파일로. 스케줄링·비행계획 담당자에게 넘기는 형태이며, "
+     "note": "버티포트와 항로를 한 파일로. 스케줄링과 비행계획 담당자에게 넘기는 형태이며, "
              "각 필드의 뜻은 project_support/docs/uam_network_data_handoff.md에 적혀 있습니다."},
     {"id": "flight_run", "label": "비행 시뮬레이션 기록", "stem": "flight-run", "format": "zip",
      "note": "가장 최근 시뮬레이션 비행의 ZIP 기록입니다. 비행 정보와 계획, 매 틱 상태를 담되, "
              "긴 비행의 상태는 8 MiB 이하 JSONL 조각으로 나눕니다. 압축을 풀어 필요한 조각만 분석할 수 있습니다."},
     {"id": "airspace", "label": "공역 (GeoJSON)", "stem": "airspace", "format": "geojson",
-     "note": "지도에 그리는 비행금지·제한·위험구역과 관제권 등을 GeoJSON으로. "
+     "note": "지도에 그리는 비행금지, 제한, 위험구역과 관제권 등을 GeoJSON으로. "
              "QGIS 같은 GIS 도구에서 바로 열립니다. 공역 자료를 받아둔 뒤에만 내려받을 수 있습니다."},
     # What a replayed day produced. Taken while the day is still running, these
     # are of everything up to that moment rather than of a finished run.
-    {"id": "scenario_flights", "label": "비행계획 재생 · 편별 결과", "stem": "scenario-flights", "format": "csv",
+    {"id": "scenario_flights", "label": "비행계획 재생, 편별 결과", "stem": "scenario-flights", "format": "csv",
      "file": "flights.csv",
-     "note": "재생한 비행계획의 편마다 한 줄. 계획된 출발·착륙 시각과 실제로 그렇게 된 시각, 그 차이, "
+     "note": "재생한 비행계획의 편마다 한 줄. 계획된 출발, 착륙 시각과 실제로 그렇게 된 시각, 그 차이, "
              "PSU가 준 착륙 번호와 대기한 시간, 그리고 항로가 없어 직항 회랑으로 날았는지가 들어 있습니다. "
              "엑셀에서 바로 열립니다."},
-    {"id": "scenario_tracks", "label": "비행계획 재생 · 항적", "stem": "scenario-tracks", "format": "jsonl",
+    {"id": "scenario_tracks", "label": "비행계획 재생, 항적", "stem": "scenario-tracks", "format": "jsonl",
      "file": "tracks.jsonl",
-     "note": "비행 중인 기체의 1초 간격 위치·고도·기수·속도와 그때의 비행 단계. 한 줄에 한 표본이라 "
+     "note": "비행 중인 기체의 1초 간격 위치, 고도, 기수, 속도와 그때의 비행 단계. 한 줄에 한 표본이라 "
              "큰 파일도 줄 단위로 읽을 수 있습니다. 주기 중인 기체는 기록하지 않습니다."},
-    {"id": "scenario_holds", "label": "비행계획 재생 · PSU 대기", "stem": "scenario-holds", "format": "json",
+    {"id": "scenario_holds", "label": "비행계획 재생, PSU 대기", "stem": "scenario-holds", "format": "json",
      "file": "holds.json",
      "note": "착륙을 기다린 편마다 어느 버티포트에서 몇 번으로, 얼마나 기다렸는지. 대기 시간 시각화의 "
              "입력으로 쓰려고 통계와 함께 담습니다."},
@@ -177,17 +177,17 @@ class Exports:
             if kind == "routes":
                 network = self._routes()
                 nodes, links = len(network.get("nodes") or ()), len(network.get("links") or ())
-                return f"지점 {nodes}개 · 구간 {links}개", nodes > 0 or links > 0
+                return f"지점 {nodes}개, 구간 {links}개", nodes > 0 or links > 0
             if kind == "network":
                 network = self._routes()
-                return (f"버티포트 {len(self._vertiports())}개 · 지점 {len(network.get('nodes') or ())}개 · "
+                return (f"버티포트 {len(self._vertiports())}개, 지점 {len(network.get('nodes') or ())}개, "
                         f"구간 {len(network.get('links') or ())}개"), True
             if kind == "flight_run":
                 latest = self._latest_run()
                 if latest is None:
                     return "기록된 비행 없음", False
                 summary = latest.get("summary") or {}
-                return f"{latest.get('label') or latest.get('run_id')} · 상태 {summary.get('states', 0)}개", True
+                return f"{latest.get('label') or latest.get('run_id')}, 상태 {summary.get('states', 0)}개", True
             collection = self._airspace_collection()
             if collection is None:
                 return "공역 자료 없음 (인증 설정 필요)", False

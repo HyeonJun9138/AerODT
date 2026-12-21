@@ -48,7 +48,7 @@ export function paintBoard(canvas, board, {title = '', now = ''} = {}) {
     ink.fillStyle = INK.dim;
     // A board that is blank is broken; a board that says it has nothing is a
     // board. The day is loaded from a file, so "none" is an ordinary state.
-    ink.fillText(board ? '예정된 운항이 없습니다' : '운항 계획을 불러오는 중', PAD_X, HEAD_H + 30);
+    ink.fillText(board ? '예정 운항 없음' : '운항 계획 불러오는 중', PAD_X, HEAD_H + 30);
     return 0;
   }
   const fits = Math.floor((BOARD_H - HEAD_H - 8) / ROW_H);
@@ -88,8 +88,8 @@ export function gateSigns(board) {
   const signs = new Map();
   for (const row of board?.departures ?? []) {
     if (!row?.gate || signs.has(row.gate)) continue;   // the soonest wins; rows arrive in time order
-    signs.set(row.gate, `${row.gate} · ${row.time} ${row.counterpart_name || row.counterpart || ''}`
-      + ` · ${row.status_text ?? ''}`);
+    signs.set(row.gate, `${row.gate} ${row.time} ${row.counterpart_name || row.counterpart || ''}`
+      + ` ${row.status_text ?? ''}`);
   }
   return signs;
 }

@@ -184,7 +184,7 @@ test('selected-aircraft details show a matching three-pattern legend and remove 
     panel.setTrajectory(h.layer.path);
     const swatches=nodes['trajectory-detail'].querySelectorAll('.prediction-swatch');
     assert.equal(swatches.length,3);assert.deepEqual(swatches.map(n=>n.dataset.pattern),['solid','dashed','dotted']);
-    assert.match(nodes['trajectory-detail'].textContent,/단기.*10초/);assert.match(nodes['trajectory-note'].textContent,/정확도를 보장하지/);
+    assert.match(nodes['trajectory-detail'].textContent,/단기.*10초/);assert.match(nodes['trajectory-note'].textContent,/정확도 보장 아님/);
     const rows=nodes['trajectory-detail'].children;panel.setTrajectory(h.layer.path);
     assert.equal(nodes['trajectory-detail'].children[0],rows[0],'polling reuses legend rows');
     panel.setTrajectory(null);assert.equal(nodes.trajectory.hidden,true);assert.equal(nodes['trajectory-detail'].children.length,0);
@@ -298,13 +298,17 @@ test('a slow refresh exposes its pending age but does not flood the details pane
   assert.ok(h.summaries.length-count<=5,'details update at most four times per second, not at render frequency');
 });
 
+// The mismatched phase has to be one a forecast is still served in (the anchor
+// is on its cruise, the answers say climb): from the approach down nothing is
+// requested at all, which is a different rule, covered by
+// prediction_phase_window.test.mjs.
 test('stale phase responses cannot bypass the 5 Hz limit while the telemetry stream catches up',async()=>{
-  let calls=0;const h=harness(async()=>{calls++;return comparison({phase:'hold'});});
+  let calls=0;const h=harness(async()=>{calls++;return comparison({phase:'climb'});});
   await h.layer.show(entity('u'));
   for(let n=1;n<=60;n++){h.clock.value=n*1000/60;await h.layer.update();}
   assert.ok(calls<=6,`old-context responses requested ${calls} in one second`);
   assert.equal(h.lines().length,0,'the mismatch is still never displayed');
-  h.at.phase='hold';h.clock.value=1200;await h.layer.update();assert.equal(h.lines().length,6);
+  h.at.phase='climb';h.clock.value=1200;await h.layer.update();assert.equal(h.lines().length,6);
 });
 
 test('HTTP failure is disclosed even when the displayed state clock is paused',async t=>{

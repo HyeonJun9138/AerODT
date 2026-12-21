@@ -32,7 +32,7 @@ export class UamPredictionControls {
     this.master.disabled=!v||this.busy;this.master.setAttribute('aria-checked',String(Boolean(v?.enabled)));
     for(const [key,button] of this.buttons){button.disabled=!v||!v.enabled||!comparison||this.busy;button.setAttribute('aria-pressed',String(v?.[key]!==false));}
     this.settings.disabled=this.busy;
-    this.note.textContent=this.failed?'저장하지 못했습니다. 다시 시도해 주세요.':this.busy?'예측 표시 설정 적용 중…':!v?'예측 설정 불러오는 중…':
-      comparison?'선택 UAM · Live Twin과 동기화 · 경로 표시만 선택':'개별 예측 모델 사용 중 · 구간 변경은 예측 모델 설정에서';
+    this.note.textContent=this.failed?'저장 실패, 다시 시도 필요':this.busy?'예측 표시 설정 적용 중…':!v?'예측 설정 불러오는 중…':
+      comparison?'선택 UAM, Live Twin과 동기화, 경로 표시만 선택':'개별 예측 모델 사용 중, 구간 변경은 예측 모델 설정에서';
   }
 }

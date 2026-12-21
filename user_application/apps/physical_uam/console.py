@@ -11,6 +11,7 @@ import time
 from data.simulation.physical_console import PhysicalConsoleFiles
 from data.terrain.local_dem import LocalDem
 from digital_twin.model_library import flight_schedule,route_network
+from digital_twin.model_library import vehicle_flight_models
 from digital_twin.model_library.vertiport_layout import validate_definition,generate_layout
 from digital_twin.simulation.scenario_engine import ScenarioEngine,Phase,Route
 from digital_twin.simulation.decision_policy import validate as validate_policy
@@ -45,7 +46,7 @@ def validate_saved(saved):
         if not isinstance(points,list) or not 2<=len(points)<=4096:raise ValueError('구간별 경로점은 2~4096개여야 합니다.')
         normalized=[]
         for point in points:
-            if not isinstance(point,(list,tuple)) or len(point)!=3:raise ValueError('경로점은 위도·경도·고도 세 값입니다.')
+            if not isinstance(point,(list,tuple)) or len(point)!=3:raise ValueError('경로점은 위도, 경도, 고도 세 값입니다.')
             normalized.append([number(point[0],-85,85,'위도'),number(point[1],-180,180,'경도'),number(point[2],-500,10000,'고도')])
         p['points']=normalized
         Phase(**p)
@@ -175,7 +176,7 @@ class PhysicalConsole:
             if item['kind']=='json':
                 saved=validate_saved(json.loads(raw))
                 if config['flight_id']!=saved['flight']['flight_id']:raise ValueError('비행 식별자가 맞지 않습니다.')
-                note='해석된 JSON은 포함된 항로·고도를 그대로 사용합니다. 환경 변경은 CSV 계획에 적용됩니다.'
+                note='해석된 JSON은 포함된 항로와 고도를 그대로 사용합니다. 환경 변경은 CSV 계획에 적용됩니다.'
             else:
                 ports,network=self.env(environment)
                 schedule=flight_schedule.read_schedule(raw,vertiports=ports)
@@ -192,12 +193,14 @@ class PhysicalConsole:
                     route=engine.route(flight)
                     if not route:raise ValueError('선택 비행의 경로를 해석할 수 없습니다.')
                     saved={'schema_version':1,'source':'Physical local plan/environment',
+                        'flight_model':vehicle_flight_models.model(route.flight_model).reference(),
+                        'visual_asset_id':flight.get('asset_id') or flight_schedule.seat_class(flight['seats'])['asset_id'],
                         'flight':flight,'pilot_policy':engine.policy['pilot'],'departure':route.departure,'arrival':route.arrival,
                         'heading_deg':engine._stand_place(flight['origin'],flight['departure_stand'])[3],
                         'phases':[{'stage':p.stage,'label':p.label,'points':p.points,'duration_s':p.duration_s,'speed_mps':p.speed_mps,'detail':p.detail} for p in route.phases]}
                 finally:engine.close()
                 saved=validate_saved(saved)
-                note='현재 선택한 환경에서 항로·DEM·FATO 고도를 다시 계산했습니다.'
+                note='현재 선택한 환경에서 항로, DEM, FATO 고도를 다시 계산했습니다.'
             clock=playback_clock(config,saved['flight'],time.time())
             return {'settings':config,'environment':environment,'saved':saved,'clock':clock,'note':note}
 

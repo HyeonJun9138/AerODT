@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<electric_engine name="KDE5215">
+    <motor_type>BLDC</motor_type>
+    <motor_model>ECM</motor_model>
+    <kv>435.00</kv>
+    <kt>0.022</kt>
+    <resistance>0.031</resistance>
+    <current_idle>1.4</current_idle>
+    <current_peak>72.0</current_peak>
+    <inductance>0.0001</inductance>
+<power unit="WATTS">3196.7999999999997</power></electric_engine>

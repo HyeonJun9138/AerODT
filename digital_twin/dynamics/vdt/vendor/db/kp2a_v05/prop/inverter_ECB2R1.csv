@@ -1,0 +1,16 @@
+parameter,value,unit,description,note
+name,ECB2R1,-,Inverter model name,VFDS invt_ECB2R1
+type,AVG,-,Inverter type,Average inverter
+current_max,400,A,Maximum current,Inline VFDS aircraft ESC limit
+voltage_max,1000,V,Maximum voltage,Inline VFDS aircraft ESC limit
+voltage_nominal,800,V,Nominal voltage,Inline VFDS aircraft ESC limit
+resistance,0.003,Ohm,Overall resistance,Inline VFDS aircraft ESC limit
+voltage_drop_mosfet,2.5,V,MOSFET voltage drop,VFDS inverter file
+voltage_drop_diode,0.7,V,Diode voltage drop,VFDS inverter file
+resistance_mosfet,0.0021,Ohm,MOSFET resistance,VFDS inverter file
+resistance_diode,0.002,Ohm,Diode resistance,VFDS inverter file
+switch_energy_on,31.2,mJ,Turn-on switching energy,VFDS inverter file
+switch_energy_off,16.0,mJ,Turn-off switching energy,VFDS inverter file
+switch_freq,10000,Hz,Switching frequency,Preliminary Phase 14.1 value; revisit in Phase 14.3
+MinPWM,1000,us,Minimum PWM,FlyML schema compatibility
+MaxPWM,2000,us,Maximum PWM,FlyML schema compatibility

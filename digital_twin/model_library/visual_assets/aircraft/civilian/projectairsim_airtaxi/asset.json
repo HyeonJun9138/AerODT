@@ -76,10 +76,10 @@
     "rendered_triangles": 51744
   },
   "thumbnail": {
-    "path": "thumbnail_flight_7673c02f716e.jpg",
-    "bytes": 48080,
-    "sha256": "7673c02f716e9d8f1d3ded0cc00182323d053fb25789f93eb1e36b0f19e3a045",
-    "source_model_sha256": "f952934ade8037dd3df433159d531c829a8d5280ac0721ba1788ded6fbb4a1af",
+    "path": "thumbnail_flight_02d0e7922c96.jpg",
+    "bytes": 52042,
+    "sha256": "02d0e7922c96f7770d59bcdd3ead47964073f1ad870209cf9c9831c4b7e4c510",
+    "source_model_sha256": "2b980f4392284aa405ef23d029effc102f8c960e8652a2b2c6717e3d9c7316f7",
     "variant": "flight",
     "width": 960,
     "height": 640,
@@ -135,10 +135,32 @@
   },
   "flight_visual": {
     "purpose": "visual_only cabin and original AirTaxi rig",
-    "validation": "gltf-passed",
-    "path": "turnaround_model.glb",
-    "sha256": "25766db2fbce62d925454825e9a7210d35f6427a65dd3f4ef8a40cda10a79dc9",
-    "bytes": 10302768,
+    "validation": "pending",
+    "path": "flight_projectairsim_airtaxi_cabin_model.glb",
+    "sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
+    "bytes": 15427552,
+    "distant_path": "flight_projectairsim_airtaxi_exterior_lod_model.glb",
+    "distant_sha256": "05b90aeafa926f9a84f30a917a3cffcbd4f03940c171b9b8a050dc386b25904a",
+    "distant_bytes": 3625232,
+    "distant_articulated": true,
+    "exterior_lod": {
+      "version": "airtaxi_exterior_20261217",
+      "tool": "project_support/tools/visual_assets/build_airtaxi_exterior_lod.cjs",
+      "source": "flight_projectairsim_airtaxi_cabin_model.glb",
+      "source_sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
+      "primitives": 10,
+      "primitives_removed": 126,
+      "nodes": 13,
+      "materials": [
+        "AirTaxi_Glass",
+        "AirTaxi_Paint"
+      ],
+      "texture_sides": {
+        "base": 2048,
+        "other": 1024
+      },
+      "note": "Paint and glazing of the flight rig on its own nodes; the cabin, the people and the cockpit are left to the rig."
+    },
     "source_sha256": "f952934ade8037dd3df433159d531c829a8d5280ac0721ba1788ded6fbb4a1af",
     "rotors": {
       "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, digital_twin/model_library/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
@@ -189,10 +211,74 @@
       }
     },
     "note": "Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
-    "display_extent_m": 12.0,
-    "measured_extent_m": 8.123138783,
-    "seats": 4,
-    "size_basis": "4인승 운항용 대표 크기: 길이 9.766 m, 높이 4.257 m, 스팬 12.0 m. GLB 실측 최대 변 8.123138783 m에 균일 배율 1.477261 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 제원이나 실기체 좌석 배치를 뜻하지 않는다. 탑승객 키 1.65~1.85 m를 기준으로 비교; 카메라 거리에 따라 기체를 확대하지 않는다."
+    "display_extent_m": 10.86064,
+    "measured_extent_m": 7.351877,
+    "seats": 2,
+    "size_basis": "2인승(조종사 1 + 승객 2) 운항 크기: 기체 9.17 x 4.68 m(길이 x 폭, 로터 제외), 전체 길이 9.20 m, 높이 4.26 m, 전체 폭 10.86 m(로터 원판 포함). GLB 실측 최대 변 7.351877 m에 균일 배율 1.477261 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 형상이 아닌 표시용 모델이다. 탑승객은 키 1.65~1.85 m의 실물 크기로 앉는다; 카메라 거리에 따라 기체를 확대하지 않는다.",
+    "cabin_people": {
+      "version": "cabin_people_20261123",
+      "tool": "project_support/tools/visual_assets/cabin_people.py",
+      "seat_m": 0.44,
+      "reach_m": 0.42,
+      "passengers": {
+        "Cabin_occupant_01": {
+          "figure": "aerodt_person_03",
+          "triangles": 14298
+        },
+        "Cabin_occupant_02": {
+          "figure": "aerodt_person_04",
+          "triangles": 15742
+        }
+      },
+      "pilot": {
+        "node": "Cabin_occupant_pilot",
+        "figure": "aerodt_pilot_01",
+        "triangles": 13992
+      },
+      "seat_top_units": 0.2976,
+      "seat_rule": "kp2a_cushion"
+    },
+    "realistic_cabin": {
+      "version": "realistic_cabins_20261123",
+      "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+      "source": "entry_cabin_model.glb",
+      "source_sha256": "e09a8c7f381b4ea0da04d90139e893061c8ff62b7f5cf07312379906bccebdb0",
+      "scale_of_kp2a": 1.5,
+      "seats": [
+        "Cabin_pilot",
+        "Cabin_passenger_01",
+        "Cabin_passenger_02",
+        "Cabin_passenger_03",
+        "Cabin_passenger_04"
+      ],
+      "seat_top_units": 0.2976,
+      "note": "KP-2A contoured seats and the KP-2A cockpit module transplanted into the shared cabin kit of this airframe; exterior, glazing, rig and the kit floor and lining unchanged. Illustrative, not a certified interior."
+    },
+    "cabin_refit": {
+      "version": "fleet_cabins_20261214",
+      "tool": "project_support/tools/visual_assets/refit_uam_cabins.py",
+      "nodes_added": [],
+      "source": "flight_projectairsim_airtaxi_cabin_model.glb",
+      "source_sha256": "445622e15468c1477c4e852cb93c25f3772907e5b32d9df479e7c979cd63d7c1",
+      "passengers": 2,
+      "seats_taken_out": [
+        "Cabin_occupant_03",
+        "Cabin_occupant_04",
+        "Cabin_passenger_03",
+        "Cabin_passenger_04"
+      ],
+      "before": {
+        "display_extent_m": 12,
+        "measured_extent_m": 8.123138783,
+        "seats": 4,
+        "figure_scale": 1.0
+      },
+      "written": {
+        "path": "flight_projectairsim_airtaxi_cabin_model.glb",
+        "sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
+        "bytes": 15427552
+      }
+    }
   },
   "cockpit": {
     "schema_version": 1,
@@ -201,48 +287,36 @@
         "id": "seat_01",
         "label": "승객석 1",
         "eye": [
-          0.4788,
-          1.5215999999999998,
+          0.5354,
+          1.595,
           -0.4455
         ],
-        "occupant_node": "Cabin_occupant_01"
+        "occupant_node": "Cabin_occupant_01",
+        "forward": [
+          -1,
+          0,
+          0
+        ]
       },
       {
         "id": "seat_02",
         "label": "승객석 2",
         "eye": [
-          0.4788,
-          1.5215999999999998,
+          0.5292,
+          1.4985,
           0.4455
         ],
-        "occupant_node": "Cabin_occupant_02"
-      },
-      {
-        "id": "seat_03",
-        "label": "승객석 3",
-        "eye": [
-          -0.3212,
-          1.5215999999999998,
-          -0.4455
-        ],
-        "occupant_node": "Cabin_occupant_03"
-      },
-      {
-        "id": "seat_04",
-        "label": "승객석 4",
-        "eye": [
-          -0.3212,
-          1.5215999999999998,
-          0.4455
-        ],
-        "occupant_node": "Cabin_occupant_04"
+        "occupant_node": "Cabin_occupant_02",
+        "forward": [
+          -1,
+          0,
+          0
+        ]
       }
     ],
     "occupant_nodes": [
       "Cabin_occupant_01",
-      "Cabin_occupant_02",
-      "Cabin_occupant_03",
-      "Cabin_occupant_04"
+      "Cabin_occupant_02"
     ],
     "occupant_default_scale": 0.0001,
     "eye": [
@@ -260,37 +334,323 @@
       1,
       0
     ],
-    "passenger_seats": 4,
+    "passenger_seats": 2,
     "screens": [
       {
         "id": "pfd",
         "center": [
-          2.0548,
-          1.388,
-          -0.5670000000000001
+          2.13051,
+          1.29637,
+          -0.56767
         ],
-        "width": 0.264,
-        "height": 0.216,
+        "width": 0.2646,
+        "height": 0.23919,
         "right": [
-          0,
-          0,
-          1
+          0.0,
+          0.0,
+          1.0
         ],
         "up": [
-          0,
-          1,
-          0
+          0.20791,
+          0.97815,
+          0.0
         ]
       },
       {
         "id": "nav",
         "center": [
-          2.0548,
-          1.388,
+          2.13051,
+          1.29637,
           -0.27
         ],
-        "width": 0.264,
-        "height": 0.216,
+        "width": 0.2646,
+        "height": 0.23919,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      },
+      {
+        "id": "system",
+        "center": [
+          2.13051,
+          1.29637,
+          0.02767
+        ],
+        "width": 0.2646,
+        "height": 0.23919,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      }
+    ],
+    "interior": "Two-place illustrative cabin (the forward club row) fitted to the Project AirSim AirTaxi shell.",
+    "coordinate_frame": "flight_glb_scene_before_display_scale",
+    "seat_nodes": [
+      "Cabin_passenger_01",
+      "Cabin_passenger_02"
+    ],
+    "interior_refinement": "detailed_cabin_20260923; PBR upholstery, instrument bezels and batched trim; display-only, not certified",
+    "charging_port": {
+      "forward_m": -2.45,
+      "right_m": 1.418,
+      "height_m": 1.4,
+      "worker_forward_m": -0.52
+    },
+    "ground_door": {
+      "nodes": {
+        "right": "Ground_door_left",
+        "left": "Ground_door_right"
+      },
+      "nodes_note": "The glTF node names are inverted against the airframe: every node the original author named L sits at negative z and every R at positive z (the position lights settle it), while build_ground_doors.py named the negative-z hatch \"right\". These keys are the side of the aircraft, so they are mapped across the names rather than to them. Rebuilding with the corrected tool names the nodes properly and this mapping becomes name-for-name.",
+      "forward_m": -0.10340830342058678,
+      "right_m": 1.645015085394359,
+      "height_m": 1.0754463555741025,
+      "open_deg": 78,
+      "purpose": "illustrative side hatch; not certified geometry",
+      "cabin_path": {
+        "floor_height_m": 1.0857871859161612,
+        "walk_height_m": 1.6,
+        "walk_width_m": 0.43,
+        "seat_approaches_m": [
+          [
+            0.11818091819495634,
+            -0.658119988198163
+          ],
+          [
+            0.11818091819495634,
+            0.658119988198163
+          ]
+        ]
+      },
+      "ground_footprint": {
+        "version": "aircraft_ground_footprint_20261123",
+        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "band_m": [
+          0.05,
+          2.0
+        ],
+        "frame": "[forward, right] in drawn metres from the model origin",
+        "source_sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
+        "pieces": [
+          [
+            [
+              -3.776,
+              -0.649
+            ],
+            [
+              -3.573,
+              -1.11
+            ],
+            [
+              -2.309,
+              -1.84
+            ],
+            [
+              2.226,
+              -2.816
+            ],
+            [
+              3.849,
+              -2.795
+            ],
+            [
+              4.57,
+              -0.7
+            ],
+            [
+              4.621,
+              0.375
+            ],
+            [
+              4.4,
+              3.28
+            ],
+            [
+              4.047,
+              3.284
+            ],
+            [
+              -2.311,
+              1.822
+            ],
+            [
+              -3.524,
+              1.196
+            ],
+            [
+              -3.776,
+              0.683
+            ]
+          ],
+          [
+            [
+              1.322,
+              -3.817
+            ],
+            [
+              1.425,
+              -4.604
+            ],
+            [
+              1.636,
+              -4.97
+            ],
+            [
+              1.951,
+              -5.23
+            ],
+            [
+              3.353,
+              -5.374
+            ],
+            [
+              3.76,
+              -5.367
+            ],
+            [
+              4.371,
+              -4.799
+            ],
+            [
+              4.374,
+              -4.44
+            ],
+            [
+              2.163,
+              -2.53
+            ],
+            [
+              1.803,
+              -2.533
+            ],
+            [
+              1.595,
+              -2.737
+            ],
+            [
+              1.331,
+              -3.3
+            ]
+          ],
+          [
+            [
+              1.441,
+              3.041
+            ],
+            [
+              1.648,
+              2.684
+            ],
+            [
+              1.956,
+              2.43
+            ],
+            [
+              2.364,
+              2.427
+            ],
+            [
+              4.514,
+              4.066
+            ],
+            [
+              4.513,
+              4.425
+            ],
+            [
+              4.259,
+              4.988
+            ],
+            [
+              3.647,
+              5.401
+            ],
+            [
+              2.568,
+              5.459
+            ],
+            [
+              2.31,
+              5.408
+            ],
+            [
+              1.64,
+              4.994
+            ],
+            [
+              1.331,
+              4.324
+            ]
+          ],
+          [
+            [
+              3.522,
+              -2.782
+            ],
+            [
+              3.972,
+              -3.232
+            ],
+            [
+              4.322,
+              -3.232
+            ],
+            [
+              4.322,
+              -2.882
+            ],
+            [
+              4.272,
+              -2.782
+            ],
+            [
+              3.922,
+              -2.432
+            ],
+            [
+              3.522,
+              -2.432
+            ]
+          ]
+        ],
+        "skids_m": [
+          [
+            -2.549,
+            -2.341,
+            3.817,
+            -2.121
+          ],
+          [
+            -2.549,
+            2.121,
+            3.817,
+            2.341
+          ]
+        ]
+      }
+    },
+    "pilot_node": "Cabin_occupant_pilot",
+    "controls": {
+      "stick": {
+        "anchor": [
+          1.47441,
+          1.15685,
+          0.2405
+        ],
         "right": [
           0,
           0,
@@ -302,15 +662,12 @@
           0
         ]
       },
-      {
-        "id": "system",
-        "center": [
-          2.0548,
-          1.388,
-          0.027000000000000024
+      "throttle": {
+        "anchor": [
+          1.47441,
+          1.16017,
+          -0.7805
         ],
-        "width": 0.264,
-        "height": 0.216,
         "right": [
           0,
           0,
@@ -322,27 +679,116 @@
           0
         ]
       }
-    ],
-    "interior": "flight_model.glb: AeroDT_Cabin; illustrative geometry fitted to glazing envelope, not certified dimensions",
-    "coordinate_frame": "flight_glb_scene_before_display_scale",
-    "seat_nodes": [
-      "Cabin_passenger_01",
-      "Cabin_passenger_02",
-      "Cabin_passenger_03",
-      "Cabin_passenger_04"
-    ],
-    "interior_refinement": "premium_cabin_20260917; contoured seats, matte trim, shallow bins, emissive light strips; display-only",
-    "ground_door": {
-      "nodes": {
-        "right": "Ground_door_left",
-        "left": "Ground_door_right"
+    },
+    "cockpit_module": {
+      "version": "kp2a_cockpit_20261121",
+      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "scale_m_per_unit": 1.79546,
+      "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
+      "transplant": {
+        "version": "realistic_cabins_20261123",
+        "tool": "project_support/tools/visual_assets/build_realistic_cabins.py",
+        "scale": [
+          1.66102,
+          1.66102,
+          1.43804
+        ],
+        "translation": [
+          -1.68983,
+          -0.19356,
+          -0.27
+        ],
+        "room_across_units": 0.6252,
+        "from_eye": [
+          1.3,
+          1.7,
+          -0.27
+        ],
+        "old_dash_box": [
+          [
+            1.872,
+            0.792,
+            -0.822
+          ],
+          [
+            2.472,
+            1.896,
+            0.282
+          ]
+        ],
+        "kit_screens": [
+          {
+            "id": "pfd",
+            "center": [
+              2.0548,
+              1.388,
+              -0.5670000000000001
+            ],
+            "width": 0.264,
+            "height": 0.216,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          },
+          {
+            "id": "nav",
+            "center": [
+              2.0548,
+              1.388,
+              -0.27
+            ],
+            "width": 0.264,
+            "height": 0.216,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          },
+          {
+            "id": "system",
+            "center": [
+              2.0548,
+              1.388,
+              0.027000000000000024
+            ],
+            "width": 0.264,
+            "height": 0.216,
+            "right": [
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
+            ]
+          }
+        ]
       },
-      "nodes_note": "The glTF node names are inverted against the airframe: every node the original author named L sits at negative z and every R at positive z (the position lights settle it), while build_ground_doors.py named the negative-z hatch \"right\". These keys are the side of the aircraft, so they are mapped across the names rather than to them. Rebuilding with the corrected tool names the nodes properly and this mapping becomes name-for-name.",
-      "forward_m": -0.07386307387184772,
-      "right_m": 1.8452699261231702,
-      "height_m": 1.0784008785289763,
-      "open_deg": 78,
-      "purpose": "illustrative side hatch; not certified geometry"
+      "cockpit_sha256": "fc5ffd3df1cfeee63f7dbc1debbcefa1b48712af7951c3d8442c8823b937b623",
+      "removed_meshes_of": [
+        "Cabin_screen_pfd",
+        "Cabin_screen_nav",
+        "Cabin_screen_system",
+        "Cabin_sidestic_base",
+        "Cabin_sidestick"
+      ],
+      "old_panel_triangles": 9662,
+      "overhead_left_out_triangles": 6566
     }
   }
 }

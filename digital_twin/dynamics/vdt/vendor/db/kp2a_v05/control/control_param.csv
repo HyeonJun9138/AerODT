@@ -1,0 +1,152 @@
+name,value,type,unit,description
+MC_ARM_LENGTH,3.35,float,-,Approximate KP2A rotor arm for initial control scaling
+MC_ATT_HZ,250,float,-,-
+MC_DTERM_CUTOFF_HZ,50,float,-,-
+MC_FZ_MAX,29378.90,float,-,KP2A 0 deg pitch hover sweep maximum vertical thrust evidence
+MC_FZ_MIN,0,float,-,-
+MC_KQ,2.67e-06,float,-,-
+MC_KT,0.000116,float,-,-
+MC_LAND_ENABLE,true,bool,-,-
+MC_LAND_IDLE_FZ,5,float,-,-
+MC_LAND_RAMP_S,0.5,float,-,-
+MC_LAND_SETTLE_S,0.3,float,-,-
+MC_LAND_VZ_TRIGGER,0.05,float,-,-
+MC_MASS,2192.76,float,-,Full-scale KP2A mass for Phase 14.5 control baseline
+MC_OMEGA_MAX,600,float,-,-
+MC_PITCHRATE_D,0.106,float,-,-
+MC_PITCHRATE_I,5.56,float,-,-
+MC_PITCHRATE_P,6.75,float,-,-
+MC_PITCH_P,5.07,float,-,-
+MC_POS_HZ,50,float,-,-
+MC_POS_XY_P,1,float,-,-
+MC_POS_Z_P,1,float,-,-
+MC_RATE_HZ,250,float,-,-
+MC_RATE_I_MAX_DEG,18,float,-,-
+MC_RATE_OUT_MAX,1,float,-,-
+MC_RATE_SP_MAX_DEG,106,float,-,-
+MC_ROLLRATE_D,0.0775,float,-,-
+MC_ROLLRATE_I,5.82,float,-,-
+MC_ROLLRATE_P,5.57,float,-,-
+MC_ROLL_P,3.98,float,-,-
+MC_STICK_PITCH_DEG,20,float,-,-
+MC_STICK_ROLL_DEG,20,float,-,-
+MC_STICK_YAW_RATE_DEG,45,float,-,-
+MC_TAKEOFF_CLEARANCE_S,0.25,float,-,-
+MC_TAKEOFF_ENABLE,true,bool,-,-
+MC_TAKEOFF_FZ_MULT,1.15,float,-,-
+MC_TAKEOFF_RAMP_S,0.8,float,-,-
+MC_TAKEOFF_VZ_TRIGGER,-0.05,float,-,-
+MC_THROTTLE_MIN,0,float,-,-
+MC_THR_HOVER_EMPIRICAL,21503.63,float,-,KP2A weight-equivalent hover force baseline from Phase 14.4
+MC_THR_MAX_MULT,2,float,-,-
+MC_TILT_MAX_DEG,35,float,-,-
+MC_VEL_HZ,100,float,-,-
+MC_VEL_I_MAX,1.85,float,-,-
+MC_VEL_XY_D,0,float,-,-
+MC_VEL_XY_I,0,float,-,-
+MC_VEL_XY_MAX,5,float,-,-
+MC_VEL_XY_P,1.06,float,-,-
+MC_VEL_Z_D,0,float,-,-
+MC_VEL_Z_FF,1,float,-,-
+MC_VEL_Z_I,4.8,float,-,-
+MC_VEL_Z_MAX,3,float,-,-
+MC_VEL_Z_P,8.01,float,-,-
+MC_YAWRATE_D,0.04,float,-,-
+MC_YAWRATE_I,0,float,-,-
+MC_YAWRATE_P,10.42,float,-,-
+MC_YAW_FF_MAX,0.344,float,-,-
+MC_YAW_P,2.585,float,-,-
+FW_AIRSPEED_TRIM,60.0,float,m/s,KP2A initial fixed-wing trim airspeed for manual testing
+FW_AIRSPEED_MIN,30.0,float,m/s,KP2A initial minimum fixed-wing airspeed
+FW_AIRSPEED_MAX,70.0,float,m/s,KP2A initial maximum fixed-wing command airspeed
+FW_AIRSPEED_SCALE_MIN,0.25,float,-,KP2A conservative lower dynamic-pressure gain scale
+FW_AIRSPEED_SCALE_MAX,2.0,float,-,KP2A conservative upper dynamic-pressure gain scale
+FW_BANK_MAX_DEG,30.0,float,deg,KP2A Phase 14.5 manual fixed-wing bank limit for stronger joystick response
+FW_SURFACE_MAX_DEG,20.0,float,deg,KP2A Phase 14.5 surface command limit matched to aileron authority
+FW_MANUAL_PITCH_MAX_DEG,15.0,float,deg,KP2A Phase 14.5 manual fixed-wing pitch stick limit
+FW_THROTTLE_TRIM,0.75,float,-,KP2A initial cruise throttle trim
+FW_THROTTLE_MIN,0.10,float,-,KP2A initial fixed-wing minimum throttle
+FW_THROTTLE_MAX,1.0,float,-,KP2A fixed-wing maximum throttle
+FW_RATE_SP_MAX_DEG,120.0,float,deg/s,KP2A Phase 14.5 fixed-wing rate setpoint limit
+FW_RATE_OUT_MAX,1.0,float,-,KP2A Phase 14.5 normalized rate output limit
+FW_RATE_I_MAX,0.15,float,rad/s,KP2A conservative fixed-wing rate integrator clamp
+FW_DTERM_CUTOFF_HZ,12.0,float,Hz,KP2A conservative fixed-wing D-term cutoff
+FW_ROLLRATE_P,0.450,float,-,KP2A Phase 14.5 roll-rate proportional gain for manual response
+FW_ROLLRATE_I,0.040,float,-,KP2A Phase 14.5 roll-rate integral gain
+FW_ROLLRATE_D,0.025,float,-,KP2A Phase 14.5 roll-rate derivative gain
+FW_PITCHRATE_P,0.850,float,-,KP2A Phase 14.5 pitch-rate proportional gain for manual response
+FW_PITCHRATE_I,0.010,float,-,KP2A Phase 14.5 pitch-rate integral gain
+FW_PITCHRATE_D,0.070,float,-,KP2A Phase 14.5 pitch-rate derivative gain
+FW_YAWRATE_P,0.020,float,-,KP2A Phase 14.5 yaw-rate proportional gain
+FW_YAWRATE_I,0.000,float,-,KP2A conservative yaw-rate integral gain
+FW_YAWRATE_D,0.0005,float,-,KP2A conservative yaw-rate derivative gain
+FW_ROLL_P,2.20,float,-,KP2A Phase 14.5 roll attitude gain for manual response
+FW_PITCH_P,3.00,float,-,KP2A Phase 14.5 pitch attitude gain for manual response
+FW_YAW_DAMPING_P,0.35,float,-,KP2A Phase 14.5 yaw damping gain
+FW_TURN_COORD_GAIN,0.45,float,-,KP2A Phase 14.5 coordinated-turn feed-forward
+FW_PITCH_TRIM_DEG,-2.0,float,deg,KP2A initial cruise pitch trim for manual testing
+FW_PITCH_MIN_DEG,-8.0,float,deg,KP2A initial TECS minimum pitch command
+FW_PITCH_MAX_DEG,12.0,float,deg,KP2A initial TECS maximum pitch command
+FW_CLIMB_RATE_MAX,3.0,float,m/s,KP2A initial conservative climb-rate command
+FW_SINK_RATE_MAX,3.0,float,m/s,KP2A initial conservative sink-rate command
+FW_TECS_TOTAL_P,0.00012,float,-,KP2A conservative TECS total-energy proportional gain
+FW_TECS_TOTAL_I,0.0000015,float,-,KP2A conservative TECS total-energy integral gain
+FW_TECS_BALANCE_P,0.00015,float,-,KP2A conservative TECS balance proportional gain
+FW_TECS_BALANCE_I,0.0000012,float,-,KP2A conservative TECS balance integral gain
+FW_TECS_HDOT_P,0.015,float,-,KP2A conservative height-rate damping gain
+FW_TECS_VA_P,0.008,float,-,KP2A conservative airspeed damping gain
+FW_TECS_I_MAX,2000.0,float,m2/s2,KP2A initial TECS integrator clamp
+FW_L1_PERIOD,35.0,float,s,KP2A conservative fixed-wing L1 period placeholder
+FW_L1_DAMPING,0.80,float,-,KP2A fixed-wing L1 damping placeholder
+FW_WP_ACCEPT_RADIUS,250.0,float,m,"KP2A mission placeholder, not Phase 14.5.1 validated"
+FW_TURN_ANTICIPATION_M,500.0,float,m,"KP2A mission placeholder, not Phase 14.5.1 validated"
+TR_ARSP_BLEND,15.0,float,m/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Airspeed at which blending begins)
+TR_ARSP_TRANS,22.0,float,m/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Airspeed for full FW transition)
+TR_B_TRANS_SP,15.0,float,m/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Back-transition airspeed threshold)
+TR_FW_MIN_ALT,20.0,float,m,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Minimum altitude before front transition is allowed)
+TR_FRONT_TRANS_TIMEOUT,20.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Front transition watchdog timeout)
+TR_FRONT_TILT_DELAY_S,0.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Delay before front-transition nacelle tilt starts)
+TR_FRONT_TILT_TIME_S,22.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Duration of smooth front-transition tilt schedule)
+TR_FRONT_FW_SWITCH_TILT_NORM,0.95,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Minimum normalized front tilt before FW completion)
+TR_FRONT_FW_MIN_ARSP,22.0,float,m/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Minimum airspeed before FW completion)
+TR_FRONT_MC_ROLL_W,0.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC roll differential axis weight during front transition)
+TR_FRONT_MC_PITCH_W,1.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC pitch differential axis weight during front transition)
+TR_FRONT_MC_YAW_W,0.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC yaw differential axis weight during front transition)
+TR_FRONT_MC_DIFF_W0,1.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC differential authority at front-transition lambda zero)
+TR_FRONT_MC_DIFF_W1,0.4,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC differential authority at front-transition lambda one)
+TR_FRONT_FW_SURF_W0,0.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (FW surface authority at front-transition lambda zero)
+TR_FRONT_FW_SURF_W1,1.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (FW surface authority at front-transition lambda one)
+TR_FRONT_FW_THR_W0,0.2,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (FW tiltable throttle authority at front-transition lambda zero)
+TR_FRONT_FW_THR_W1,1.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (FW tiltable throttle authority at front-transition lambda one)
+TR_FRONT_FW_PITCH_SP_DEG,0.0,float,deg,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (FW pitch setpoint during front transition before TECS handoff)
+TR_TILT_RATE_MAX,20.0,float,deg/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Maximum nacelle tilt rate)
+TR_REAR_MOT_OFF_L,0.75,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Legacy lambda threshold to start disabling rear motors)
+TR_REAR_MOT_FADE_START_L,0.75,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Lambda where rear motor fade starts in front transition)
+TR_REAR_MOT_FADE_END_L,1.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Lambda where rear motors are fully off in front transition)
+TR_B_TRANS_THR,0.25,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Throttle level for MC rotors during back transition)
+TR_BACK_DECEL_SP_MPS2,-1.5,float,m/s2,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Target forward deceleration during back transition)
+TR_BACK_DECEL_PITCH_FF_DEG,9.0,float,deg,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Feed-forward pitch-up command for back-transition deceleration)
+TR_BACK_DECEL_PITCH_P_DEG,1.2,float,deg/(m/s2),KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Back-transition deceleration pitch proportional gain)
+TR_BACK_DECEL_PITCH_I_DEG,0.10,float,deg/(m/s),KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Back-transition deceleration pitch integral gain)
+TR_BACK_DECEL_PITCH_LIM_DEG,15.0,float,deg,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Back-transition pitch command limit)
+TR_BACK_DECEL_FILTER_TAU_S,0.35,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Low-pass time constant for dVa/dt deceleration feedback)
+TR_BACK_TILT_TIME_S,2.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Back-transition nacelle return schedule time)
+TR_BACK_TILT_RATE_MAX,70.0,float,deg/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Maximum nacelle tilt rate during back transition)
+TR_BACK_MC_IDLE_S,1.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Delay before ramping MC throttle authority in back transition)
+TR_BACK_MC_RAMP_S,2.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC throttle authority ramp time during back transition)
+TR_BACK_MC_IDLE_THR,0.05,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Minimum rotor idle command during back transition spinup)
+TR_BACK_MC_ROLL_W,0.8,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC roll differential weight after back-transition spinup)
+TR_BACK_MC_PITCH_W,0.8,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC pitch differential weight after back-transition spinup)
+TR_BACK_MC_YAW_W,0.25,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC yaw differential weight after delayed back-transition spinup)
+TR_BACK_MC_YAW_DELAY_S,3.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Delay before MC yaw authority enters during back transition)
+TR_BACK_MC_YAW_RAMP_S,5.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (MC yaw authority ramp time during back transition)
+TR_BACK_FW_SURF_MIN_W,1.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Minimum FW surface weight after MC authority ramps in)
+TR_BACK_FW_SURF_FADE_LOW_ARSP,8.0,float,m/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Airspeed where FW surface weight reaches minimum during back transition)
+TR_BACK_FW_SURF_FADE_HIGH_ARSP,15.0,float,m/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Airspeed where FW surface weight stays full during back transition)
+TR_BACK_FW_THR,0.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (FW throttle command during back-transition deceleration)
+TR_BACK_MIN_TIME_S,6.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Minimum back-transition time before MC completion is allowed)
+TR_BACK_COMPLETE_ARSP,8.0,float,m/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Maximum airspeed allowed for MC completion)
+TR_BACK_COMPLETE_TILT_DEG,89.0,float,deg,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Minimum tilt angle allowed for MC completion)
+TR_BACK_COMPLETE_RATE_DPS,60.0,float,deg/s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Maximum body-rate magnitude allowed for MC completion)
+TR_FRONT_TRANS_THR,0.0,float,-,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Legacy forward thrust bias during transition)
+TR_FRONT_TRANS_THR_RAMP_T,2.0,float,s,KP2A placeholder copied from KP2B; transition not validated in Phase 14.5.1 (Forward thrust bias ramp time)

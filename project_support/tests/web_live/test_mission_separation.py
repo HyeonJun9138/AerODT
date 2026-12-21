@@ -16,7 +16,7 @@ from user_application.uam_mission.flight_planning import FlightPlanning
 from user_application.uam_mission.flight_execution import FlightExecution
 from project_support.tests.web_live.test_flight_plan import NETWORK, VERTIPORTS
 
-REQUEST = {'from_vertiport': 'VP1', 'to_vertiport': 'VP2', 'passengers': 3}
+REQUEST = {'from_vertiport': 'VP1', 'to_vertiport': 'VP2', 'passengers': 2}  # the default air taxi seats two since 2026-12-14
 
 
 def setup(tmp_path, engine='kinematic', native=None, kinematic=None):
@@ -32,6 +32,30 @@ def setup(tmp_path, engine='kinematic', native=None, kinematic=None):
     return TestClient(app), planning, execution, shelf, records, network
 
 
+@pytest.mark.parametrize('mode', ['autopilot', 'manual'])
+def test_skid_exterior_survives_preview_and_preparation(tmp_path, mode):
+    http, planning, execution, _, _, _ = setup(tmp_path)
+    request = dict(REQUEST, visual_asset_id='kp2a_skid', passengers=4, control_mode=mode)
+    with http:
+        options = http.get('/api/simulation/plans/options').json()['visual_models']
+        by_id = {model['id']: model for model in options}
+        skid = by_id['kp2a_skid']
+        assert skid['passenger_capacity'] == 4
+        assert skid['flight_model'] == by_id['kp2a']['flight_model']
+        preview = http.post('/api/simulation/plans/preview', json=request)
+        made = http.post('/api/simulation/plans', json=request)
+        assert preview.status_code == 200 and made.status_code == 201
+        saved = planning.get(made.json()['plan_id'])['plan']
+        for plan in (preview.json()['plan'], saved):
+            assert plan['request']['visual_asset_id'] == plan['aircraft']['asset_id'] == 'kp2a_skid'
+            assert plan.get('control_mode', 'autopilot') == mode
+            assert plan['aircraft']['flight_model'] == skid['flight_model']
+            assert plan['vehicle']['passengers'] == plan['vehicle']['capacity'] == 4
+            assert [leg['stage'] for leg in plan['legs'] if leg.get('ground_motion')] == ['gate_out', 'gate_in']
+        assert http.post('/api/simulation/plans', json=dict(request, passengers=5)).status_code == 422
+        assert not execution.list()
+
+
 def test_preparing_does_not_execute_and_readback_survives_restart(tmp_path):
     def forbidden(*args, **kwargs):
         pytest.fail('planning must not run physics')
@@ -43,7 +67,7 @@ def test_preparing_does_not_execute_and_readback_survives_restart(tmp_path):
     assert FlightPlans(shelf.directory).get(document['plan_id']) == document
     assert http.get('/api/simulation/plans/' + document['plan_id']).json() == document
     document['plan']['vehicle']['passengers'] = 999
-    assert planning.get(document['plan_id'])['plan']['vehicle']['passengers'] == 3
+    assert planning.get(document['plan_id'])['plan']['vehicle']['passengers'] == 2
 
 
 def test_execution_uses_frozen_intent_not_the_current_editor(tmp_path):
@@ -106,15 +130,32 @@ def test_legacy_fly_also_preserves_intent_and_runs_have_distinct_pilots(tmp_path
     b = second['plan']['execution']
     assert a['plan_id'] == b['plan_id']
     assert a['pilot_id'] != b['pilot_id'] and a['vehicle_instance_id'] != b['vehicle_instance_id']
-    assert planning.get(a['plan_id'])['plan']['vehicle']['passengers'] == 3
+    assert planning.get(a['plan_id'])['plan']['vehicle']['passengers'] == 2
+
+
+def test_auto_keeps_the_selected_flight_model_when_native_is_unavailable(tmp_path):
+    def unavailable(*args, **kwargs):
+        raise ValueError('engine: unavailable')
+    _, planning, execution, *_ = setup(tmp_path, engine='auto', native=unavailable)
+    prepared = planning.prepare(REQUEST)
+    assert prepared['plan']['aircraft']['flight_model']
+    with pytest.raises(ValueError, match='engine: unavailable'):
+        execution.fly({'plan_id': prepared['plan_id'], 'rate_hz': 2})
+    assert execution.list() == []
+    assert planning.get(prepared['plan_id']) == prepared
 
 
 def test_auto_fallback_discloses_failure_and_explicit_native_does_not_fallback(tmp_path):
     def unavailable(*args, **kwargs):
         raise ValueError('engine: unavailable')
-    _, planning, execution, *_ = setup(tmp_path, engine='auto', native=unavailable)
-    prepared = planning.prepare(REQUEST)
+    _, planning, execution, shelf, *_ = setup(tmp_path, engine='auto', native=unavailable)
+    # The pre-binding archive format had no selected model. New plans always
+    # carry a binding and must fail closed (ADR 20261007_vehicle_model_bindings).
+    legacy = copy.deepcopy(planning.prepare(REQUEST)['plan'])
+    legacy['aircraft'].pop('flight_model')
+    prepared = shelf.create(legacy)
     result = execution.fly({'plan_id': prepared['plan_id'], 'rate_hz': 2})
+    assert result['run']['summary']['engine'] == 'kinematic-plan-integrator'
     assert result['run']['summary']['engine_note'] == 'engine: unavailable'
     execution.engine = 'native'
     with pytest.raises(ValueError, match='unavailable'):
@@ -138,9 +179,9 @@ def test_damaged_and_traversal_plans_are_not_executed(tmp_path):
 def test_parallel_preparation_has_no_shared_mutable_state(tmp_path):
     _, planning, execution, *_ = setup(tmp_path)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        documents = list(pool.map(lambda count: planning.prepare(dict(REQUEST, passengers=count)), range(4)))
-    assert len({d['plan_id'] for d in documents}) == 4
-    assert [planning.get(d['plan_id'])['plan']['vehicle']['passengers'] for d in documents] == list(range(4))
+        documents = list(pool.map(lambda count: planning.prepare(dict(REQUEST, passengers=count)), range(3)))
+    assert len({d['plan_id'] for d in documents}) == 3
+    assert [planning.get(d['plan_id'])['plan']['vehicle']['passengers'] for d in documents] == list(range(3))
     assert execution.list() == []
 
 

@@ -1,3 +1,4 @@
+import {workspaceUrl} from '../../../shell/simulation_workspace.js';
 import {ManualFlightPanel} from './manual_flight_panel.js?v=20260918-pause-recovery';
 import {ManualFlightDisplay} from './manual_flight_display.js?v=20260918-turn-continuity';
 // How many commands may be unanswered at once. With one, a reply that arrived
@@ -6,6 +7,7 @@ import {ManualFlightDisplay} from './manual_flight_display.js?v=20260918-turn-co
 // rate fell from 20 Hz to about 12. Two keeps the cadence without giving up the
 // back-pressure that stops an unanswered client filling the socket.
 const COMMANDS_IN_FLIGHT=2;
+const CONTROL_MS=50;
 // The socket has to be kept alive from a worker, not from the page's own timer.
 // While the tab is hidden the panel suspends input on purpose and only
 // keepalives are left flowing -- but the interval that sends them is a page
@@ -34,6 +36,7 @@ export class ManualFlightSession {
    if(!this.socket||this.socket.readyState!==WebSocket.OPEN||!this.plan)return null;
    const input=this.panel.input,locked=this.display?.latest?.ground_handling?.locked;
    return {...this.lastCommand,entity_id:this.twin?`scenario:${this.twin}`:'preview:selected-flight',active:input.active,throttle:this.display?.latest?.autopilot?.enabled?(this.display.latest.throttle??input.throttle):input.throttle,mode:input.mode,source:input.source,enabled:input.active&&!locked,
+    touchSticks:Boolean(this.panel.touch),
     autopilot:this.display?.latest?.autopilot,autopilotPending:Boolean(this.autopilotPending),autopilotSupported:this.capabilities?.includes('autopilot_v1'),
     hold:this.display?.latest?.hold,holdPending:Boolean(this.holdPending),
     pending:Boolean(this.groundPending),error:this.groundError,groundChargeSupported:this.capabilities?.includes('ground_handling_v2'),groundProcedureSeparated:this.capabilities?.includes('ground_handling_v3'),groundSupported:this.capabilities?.includes('ground_handling_v1'),nextFlightSupported:this.capabilities?.includes('next_flight_v1')};
@@ -60,19 +63,24 @@ export class ManualFlightSession {
    if(message.request_id!==this.autopilotPending)return;
    clearTimeout(this.autopilotTimer);this.autopilotPending=null;
    if(message.sample)this.display.push(message.sample,performance.now());
+   // A switch, heard as the one it became once the far end has said so (sound plan 10.8):
+   // the press alone does not know. A refusal is the notice below, as before.
+   if(message.accepted)this.onSound?.(this.autopilotWanted?'ui.on':'ui.off');
    if(message.message)this.notify(message.message);
   }
   setAutopilot(enabled){
    if(this.autopilotPending||!this.readControls()?.autopilotSupported||this.socket?.readyState!==1)return;
-   const id=`ap-${++this.groundSequence}`;this.autopilotPending=id;
+   const id=`ap-${++this.groundSequence}`;this.autopilotPending=id;this.autopilotWanted=Boolean(enabled);
    this.socket.send(JSON.stringify({type:'autopilot',enabled:Boolean(enabled),request_id:id}));
-   this.autopilotTimer=setTimeout(()=>{if(this.autopilotPending===id){this.autopilotPending=null;this.notify('AP 응답 지연 · 상태를 확인하세요');}},5000);
+   this.autopilotTimer=setTimeout(()=>{if(this.autopilotPending===id){this.autopilotPending=null;this.notify('AP 응답 지연, 상태 확인 필요');}},5000);
   }
   handleHoldAck(message){
    if(message.request_id!==this.holdPending)return;
    clearTimeout(this.holdTimer);this.holdPending=null;
    if(message.sample)this.display.push(message.sample,performance.now());
-   this.onSound?.(message.accepted?'received':'error');
+   // A hold is a switch too, on the console or on the stick: accepted, it is heard as the
+   // switch it turned rather than as an answer, so one press makes one sound. A refusal keeps its error.
+   const cue=message.accepted?this.holdCue:'error';if(cue)this.onSound?.(cue);
    if(message.message)this.notify(message.message);
   }
   // A hold is a toggle on a stick button: pressing the one that is already on
@@ -82,19 +90,21 @@ export class ManualFlightSession {
    if(this.holdPending||this.socket?.readyState!==1)return;
    const engaged=this.display?.latest?.hold?.mode;
    const wanted=mode==='off'||mode===engaged?'off':mode;
+   // Letting go of a hold that was never on changes nothing, and is not heard.
+   this.holdCue=wanted!=='off'?'ui.on':engaged&&engaged!=='off'?'ui.off':null;
    const id=`hold-${++this.groundSequence}`;this.holdPending=id;
    this.socket.send(JSON.stringify({type:'hold',mode:wanted,request_id:id}));
-   this.holdTimer=setTimeout(()=>{if(this.holdPending===id){this.holdPending=null;this.notify('유지 응답 지연 · 상태를 확인하세요');}},5000);
+   this.holdTimer=setTimeout(()=>{if(this.holdPending===id){this.holdPending=null;this.notify('유지 응답 지연, 상태 확인 필요');}},5000);
   }
  ground(action){
    if(this.groundPending)return;
-   if(!this.readControls()?.groundSupported){this.groundError='서버 재시작 후 지상 조작을 사용할 수 있습니다';return;}
-   if(['open_door','close_door','reopen'].includes(action)&&!this.readControls()?.groundProcedureSeparated){this.groundError='서버 재시작 후 분리된 문·하차 조작을 사용할 수 있습니다';return;}
-   if(action==='charge'&&!this.readControls()?.groundChargeSupported){this.groundError='서버 재시작 후 개별 충전 요청을 사용할 수 있습니다';return;}
-   if(action==='next_flight'&&!this.readControls()?.nextFlightSupported){this.groundError='서버 재시작 후 다음 비행 이어가기를 사용할 수 있습니다';return;}
+   if(!this.readControls()?.groundSupported){this.groundError='서버 재시작 후 지상 조작 사용 가능';return;}
+   if(['open_door','close_door','reopen'].includes(action)&&!this.readControls()?.groundProcedureSeparated){this.groundError='서버 재시작 후 분리된 문과 하차 조작 사용 가능';return;}
+   if(action==='charge'&&!this.readControls()?.groundChargeSupported){this.groundError='서버 재시작 후 개별 충전 요청 사용 가능';return;}
+   if(action==='next_flight'&&!this.readControls()?.nextFlightSupported){this.groundError='서버 재시작 후 다음 비행 이어가기 사용 가능';return;}
    const id=`ground-${++this.groundSequence}`;this.groundPending=id;this.groundError=null;
    this.socket.send(JSON.stringify({type:'ground',action,request_id:id}));this.onSound?.('request');
-   clearTimeout(this.groundTimer);this.groundTimer=setTimeout(()=>{if(this.groundPending===id){this.groundPending=null;this.groundError='응답 지연 · 상태 확인 후 다시 요청하세요';this.onSound?.('error');}},5000);
+   clearTimeout(this.groundTimer);this.groundTimer=setTimeout(()=>{if(this.groundPending===id){this.groundPending=null;this.groundError='응답 지연, 상태 확인 후 재요청';this.onSound?.('error');}},5000);
   }
  // What the service is saying to this pilot, for the cockpit to draw. Null
  // when this is a flight of its own: there is no service to talk to, and an
@@ -113,13 +123,15 @@ export class ManualFlightSession {
    if(twin!==this.twin||generation!==this.generation)return;
    const key=JSON.stringify([body.flight_id,body.instruction?.action,body.procedure?.phase,body.procedure?.state,
     body.departure?.state,body.departure?.status,Boolean(body.departure),body.arrival?.state,body.arrival?.status,Boolean(body.arrival),Boolean(body.hold),body.violations?.length,body.next_flight?.flight_id]);
-   if(announce||(this.advisorySoundKey&&key!==this.advisorySoundKey&&Date.now()-(this.lastSoundReply??0)>600))this.onSound?.('received');
-   this.advisorySoundKey=key;
    this.advisory=body;this.psuReceivedAt=Date.now();this.psuError=null;
-   this.announceApproach(body);
+   // A hold the approach announces is this reading's one sound: the changed instruction behind
+   // it is the same news, and a caution with an answer over it is neither.
+   const held=this.announceApproach(body);
+   if(!held&&(announce||(this.advisorySoundKey&&key!==this.advisorySoundKey&&Date.now()-(this.lastSoundReply??0)>600)))this.onSound?.('received');
+   this.advisorySoundKey=key;
   }catch{
    // A day that went away is worth saying once, not every second.
-   if(twin===this.twin&&generation===this.generation){this.psuError='PSU 상태를 읽지 못했습니다';if(announce)this.onSound?.('error');}
+   if(twin===this.twin&&generation===this.generation){this.psuError='PSU 상태 읽기 실패';if(announce)this.onSound?.('error');}
   }finally{this.psuReading=false;}
  }
  // The two moments a holding pilot needs told rather than shown: the service
@@ -127,37 +139,42 @@ export class ManualFlightSession {
  // else about the hold is on the PSU screen to be read at leisure -- these two
  // are worth a sound, because a pilot watching the aircraft is not watching a
  // clock. Said once each, so neither becomes background noise.
+ // Answers whether what it said was a hold.
  announceApproach(body){
   if(body?.procedure?.version>=2){
-   const p=body.procedure;
+   const p=body.procedure;let held=false;
    const key=body.stale||body.error||(body.clock&&body.clock.state!=='playing')?null:`${p.stage}:${p.next?.kind}:${Boolean(p.next?.enabled)}`;
    if(key&&key!==this.approachSaid?.key){
-    if(p.next?.kind==='arrival'&&p.next.enabled){this.onSound?.('received');this.notify('접근 순번 요청 기준에 도달했습니다 · 지금 PSU에 요청하세요');}
-    else if(p.next?.kind==='approach'&&p.next.enabled){this.onSound?.('received');this.notify('접근 허가를 요청할 수 있습니다 · 허가 전 접근 금지');}
+    if(p.next?.kind==='arrival'&&p.next.enabled){this.onSound?.('received');this.notify('접근 순번 요청 기준 도달, 지금 PSU에 요청');}
+    else if(p.next?.kind==='approach'&&p.next.enabled){this.onSound?.('received');this.notify('접근 허가 요청 가능, 허가 전 접근 금지');}
     else if(p.stage==='접근 허가'||p.stage==='착륙 허가'||p.stage==='접근 보류'||p.stage==='착륙 허가 보류'){
-     this.onSound?.('received');this.notify(`${p.stage} · ${p.text}`);
+     // A clearance is an answer. A clearance withheld is a caution (sound plan 10.8): it
+     // used to sound the same as the clearance it took away.
+     held=p.stage.endsWith('보류');
+     this.onSound?.(held?'ntf.caution':'received');this.notify(`${p.stage}: ${p.text}`);
     }
    }
-   this.approachSaid={key};return;
+   this.approachSaid={key};return held;
   }
   const arrival=body?.arrival;
   if(!arrival||Number.isFinite(arrival.released_s)||!Number.isFinite(arrival.eat_s)){
-   this.approachSaid=null;return;
+   this.approachSaid=null;return false;
   }
   const revision=arrival.eat_revision??0;
   if(this.approachSaid&&this.approachSaid.revision!==revision){
    const moved=Math.round(arrival.eat_moved_s??0);
    this.onSound?.('received');
-   this.notify(`접근 시각 수정 · ${moved>0?`${moved}초 늦춰짐`:`${-moved}초 당겨짐`}`);
+   this.notify(`접근 시각 수정: ${moved>0?`${moved}초 늦춰짐`:`${-moved}초 당겨짐`}`);
   }
   const now=body?.procedure?.timeline?.now_s;
   const left=Number.isFinite(now)?arrival.eat_s-now:null;
   const near=left!=null&&left<=APPROACH_CALL_S;
   if(near&&!this.approachSaid?.near){
    this.onSound?.('received');
-   this.notify(left>0?`접근 검토 예상까지 ${Math.max(0,Math.round(left))}초`:'접근 검토 예상 시각입니다 · 허가를 확인하세요');
+   this.notify(left>0?`접근 검토 예상까지 ${Math.max(0,Math.round(left))}초`:'접근 검토 예상 시각 도달, 허가 확인 필요');
   }
   this.approachSaid={revision,near:Boolean(near||this.approachSaid?.near&&left!=null&&left<=APPROACH_CALL_S)};
+  return false;
  }
  async requestPsu(kind){
   if(kind==='refresh'){this.psuRequestError=null;return this.pollPsu(true);}
@@ -173,9 +190,9 @@ export class ManualFlightSession {
    if(!answer.ok)throw new Error(body.message||(typeof body.detail==='string'?body.detail:null)||`PSU 요청 실패 (HTTP ${answer.status})`);
    if(twin!==this.twin||generation!==this.generation)return null;
    this.psuAnswer={kind,...body};this.lastSoundReply=Date.now();this.onSound?.(['rejected','denied','error'].includes(body.state)?'error':'received');
-   if(body.reason)this.notify(`PSU · ${body.reason}`);
+   if(body.reason)this.notify(`PSU: ${body.reason}`);
    return body;
-  }catch(error){if(twin===this.twin&&generation===this.generation){this.onSound?.('error');this.psuRequestError=`요청 결과 확인 실패: ${error.message} · 지시 새로 확인을 눌러 접수 여부를 확인하세요`;}return null;}
+  }catch(error){if(twin===this.twin&&generation===this.generation){this.onSound?.('error');this.psuRequestError=`요청 결과 확인 실패: ${error.message}, 지시 새로 확인으로 접수 여부 확인 필요`;}return null;}
   finally{if(twin===this.twin&&generation===this.generation){this.psuPending=null;await this.pollPsu();}}
  }
  async start({plan_id,plan,aircraft_id}){
@@ -184,11 +201,11 @@ export class ManualFlightSession {
   this.twin=aircraft_id??null;this.lastCommand=null;this.advisory=null;this.advisorySoundKey=null;this.lastSoundReply=0;this.psuReceivedAt=null;this.psuAnswer=null;this.psuError=null;this.psuRequestError=null;this.psuPending=null;this.psuSequence=0;this.displayed=null;this.targetSample=null;this.groundSequence=0;this.groundPending=null;this.groundError=null;this.capabilities=[];this.panel.input.setThrottle(0);this.panel.input.setMode('multirotor');
   const point=plan.legs[0].path[0],decks=await this.contactDecks();
   if(generation!==this.generation)throw new Error('수동 시작 취소');
-  const url=new URL('/api/simulation/manual',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:';
+  const url=workspaceUrl(new URL('/api/simulation/manual',location.href));url.protocol=location.protocol==='https:'?'wss:':'ws:';
   const socket=this.socket=new WebSocket(url);let ready=false;
   return await new Promise((resolve,reject)=>{
    this.cancelStart=()=>{clearTimeout(timeout);reject(new Error('수동 시작 취소'));};
-   const timeout=setTimeout(()=>{if(generation!==this.generation)return;if(!ready){reject(new Error('수동 엔진 연결 시간 초과. 서버 재시작과 native 빌드를 확인하세요.'));this.stop(false);}},12000);
+   const timeout=setTimeout(()=>{if(generation!==this.generation)return;if(!ready){reject(new Error('수동 엔진 연결 시간 초과, 서버 재시작과 native 빌드 확인 필요'));this.stop(false);}},12000);
    socket.onopen=()=>socket.send(JSON.stringify(this.twin?{aircraft_id:this.twin,altitude_m:point[2],contact_decks:decks}:{plan_id,altitude_m:point[2],contact_decks:decks}));
    socket.onmessage=event=>{
     if(generation!==this.generation)return;
@@ -198,14 +215,18 @@ export class ManualFlightSession {
      // The day built the real plan for this flight; the page started from a
      // stand-in with just the stand in it, so take the real one now.
      if(message.plan)this.plan=message.plan;
-     ready=true;this.running=true;clearTimeout(timeout);this.run_id=message.run_id;this.display.reset(message.sample,performance.now());this.displayed=message.sample;this.onSample(message.sample);this.onTelemetry(message.sample);this.panel.open();this.panel.input.active=false;this.panel.setStatus('preparing','준비 중','조종석 준비 중 · 입력 잠금');
+     ready=true;this.running=true;clearTimeout(timeout);this.run_id=message.run_id;this.display.reset(message.sample,performance.now());this.displayed=message.sample;this.onSample(message.sample);this.onTelemetry(message.sample);this.panel.open();this.panel.input.active=false;this.panel.setStatus('preparing','준비 중','조종석 준비 중, 입력 잠금');
      Promise.resolve().then(()=>this.onReady()).then(()=>{if(generation!==this.generation)return;this.preparing=false;this.cancelStart=null;this.resume();resolve(message);}).catch(error=>{if(generation!==this.generation)return;reject(error);this.notify(error.message);this.stop();});
-     this.last=performance.now();this.lastSend=0;this.sequence=0;this.inFlight=0;this.lastAck=performance.now();this.lastControl=performance.now();this.transport=setInterval(()=>this.sendControls(),50);this.startHeartbeat();
+     this.last=performance.now();this.lastSend=0;this.sequence=0;this.inFlight=0;
+     this.lastAck=this.lastControl=this.last;
+     this.controlDue=this.lastControl+CONTROL_MS;
+     this.transport=setInterval(()=>this.sendDueControls(),CONTROL_MS);
+     this.startHeartbeat();
      // The service answers in seconds, not frames: a second is often enough to
      // see a hold appear and slow enough not to ask a running day 20 times a second.
      if(this.twin){this.pollPsu();this.psuTimer=setInterval(()=>this.pollPsu(),1000);}
      this.loop();
-    }else if(message.type==='resumed'){this.inFlight=0;if(!this.resumePending)return;this.resumePending=false;this.autoRecovery=false;this.pauseReason=null;this.pauseAcknowledged=false;this.lastAck=performance.now();this.panel.input.start();this.panel.setStatus('active','조작 중','조작 중 · 방향키 지상 이동 / Q·E 회전 / W·S 스로틀');}
+    }else if(message.type==='resumed'){this.inFlight=0;if(!this.resumePending)return;this.resumePending=false;this.autoRecovery=false;this.pauseReason=null;this.pauseAcknowledged=false;this.lastAck=performance.now();this.panel.input.start();this.panel.setStatus('active','조작 중','조작 중: 방향키 지상 이동, Q/E 회전, W/S 스로틀');}
     else if(message.type==='state'){this.inFlight=Math.max(0,this.inFlight-1);this.lastAck=performance.now();if(this.display.latest?.autopilot?.enabled&&!message.sample?.autopilot?.enabled)this.notify(message.sample?.autopilot?.message??'AP 해제');this.display.push(message.sample,performance.now());if(performance.now()-(this.lastTelemetry??-Infinity)>=100){this.lastTelemetry=performance.now();this.onTelemetry(message.sample);}}
      else if(message.type==='ground_ack'){
       if(message.request_id!==this.groundPending)return;
@@ -219,25 +240,26 @@ export class ManualFlightSession {
      else if(message.type==='paused'){this.inFlight=0;this.handlePaused(message);}
     else if(message.type==='error'){const error=new Error(message.message);this.notify(error.message);if(!ready)reject(error);this.stop();}
    };
-   socket.onerror=()=>{if(generation!==this.generation)return;if(!ready){clearTimeout(timeout);reject(new Error('수동 서버 연결 실패. 변경한 서버를 재시작해 주세요.'));this.stop(false);}};
+   socket.onerror=()=>{if(generation!==this.generation)return;if(!ready){clearTimeout(timeout);reject(new Error('수동 서버 연결 실패, 변경한 서버 재시작 필요'));this.stop(false);}};
    socket.onclose=()=>{
     clearTimeout(timeout);
     // A close this side asked for bumps the generation first, so reaching here
     // means the far end went away on its own.
     if(generation!==this.generation)return;
-    if(!ready){reject(new Error('수동 세션 연결이 종료되었습니다.'));return;}
-    this.panel.input.active=false;this.panel.setStatus('closed','종료됨','연결 종료 · 계획에서 다시 실행하세요');
+    if(!ready){reject(new Error('수동 세션 연결 종료'));return;}
+    this.panel.input.active=false;this.panel.setStatus('closed','종료됨','연결 종료, 계획에서 다시 실행');
     if(this.frame)cancelAnimationFrame(this.frame);clearInterval(this.transport);
     // The session is over, so the mode is over. Leaving the strip up said
     // 종료됨 and still offered a button, over a workspace that stayed put
     // away -- which is what read as 종료 doing nothing.
-    this.notify('수동 세션 연결이 종료되었습니다.');
+    this.notify('수동 세션 연결 종료');
     this.stop();
    };
   });
  }
  loop(){
   const now=performance.now();
+  this.sendDueControls(now);
   const sample=this.display.sample(now,this.panel.input.active,this.lastCommand);
   if(sample){this.displayed=sample;this.onSample(sample);}
   // Unconditional, unlike the sample above: a person standing on the deck
@@ -265,19 +287,31 @@ export class ManualFlightSession {
   if(now-(this.lastSend??-Infinity)<HEARTBEAT_MS/2)return;    // commands already say we are here
   this.lastHeartbeat=now;this.socket.send(JSON.stringify({type:'keepalive'}));
  }
+ // A busy page can deliver frames while starving its timer for several ticks.
+ // Whichever callback reaches the deadline first reads the current controls.
+ // Keep the timer for slow or absent frames, with no queue of missed inputs.
+ sendDueControls(now=performance.now()){
+  if(this.transport==null||this.socket?.readyState!==1||now+1<this.controlDue)return;
+  this.controlDue=now-this.controlDue>=CONTROL_MS ? now+CONTROL_MS :
+   Math.max(this.controlDue+CONTROL_MS,now+CONTROL_MS/2);
+  this.sendControls();
+ }
  sendControls(){
   if(this.preparing){this.keepAlive();return;}
   const now=performance.now(),dt=(now-this.lastControl)/1000;this.lastControl=now;
   if(this.inFlight>0&&now-(this.lastAck??now)>2000&&this.panel.input.active)this.panel.input.suspend('transport');
   this.recoverTransport();
-  let command=this.panel.tick(dt);
+  const sample=this.display?.latest;
+  const handsOff=Boolean(sample?.ground_handling?.locked || this.groundPending ||
+    sample?.autopilot?.enabled || this.autopilotPending);
+  let command=this.panel.tick(dt,handsOff);
   command=this.panel.input.groundIdle(command,now-(this.lastAck??-Infinity)<=500?this.display?.latest:null,dt);
    if(this.display?.latest?.ground_handling?.locked&&command){this.panel.input.keys.clear();this.panel.input.setThrottle(0);this.panel.releaseStick();this.panel.input.setYaw(0);command={...command,throttle:0,roll:0,pitch:0,yaw:0,flight_mode:'multirotor'};}
    this.lastCommand=command;
   if(!command&&this.socket?.readyState===1&&now-(this.lastHeartbeat??0)>1000){this.lastHeartbeat=now;this.socket.send(JSON.stringify({type:'keepalive'}));}
   if(command&&this.inFlight<COMMANDS_IN_FLIGHT&&this.socket?.readyState===1){this.inFlight++;this.lastSend=now;this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));}
  }
- resume(){if(this.preparing)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','연결 중','입력 연결 중…');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','종료됨','연결 종료 · 계획에서 다시 실행하세요');}
+ resume(){if(this.preparing)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','연결 중','입력 연결 중…');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','종료됨','연결 종료, 계획에서 다시 실행');}
  // Intentional pause and temporary back-pressure must not share a recovery policy.
  handlePaused(message){
   if(this.resumePending)return; // Older queued pause replies cannot cancel a newer resume.
@@ -285,7 +319,7 @@ export class ManualFlightSession {
   if(input.active&&!this.pauseReason)this.autoRecovery=true;
   this.pauseAcknowledged=true;this.lastAck=performance.now();
   input.active=false;input.keys.clear();
-  this.panel.setStatus('held','대기',this.autoRecovery?'응답 지연 · 연결 확인 후 자동 복귀':message.reason??'일시정지 · 재개를 눌러주세요');
+  this.panel.setStatus('held','대기',this.autoRecovery?'응답 지연, 연결 확인 후 자동 복귀':message.reason??'일시정지, 눌러서 재개');
   this.recoverTransport();
  }
  recoverTransport(){
@@ -299,6 +333,7 @@ export class ManualFlightSession {
   this.resume();
  }
  pause(reason='user'){
+  this.panel.touch?.enable(false);
   this.resumePending=false;this.pauseAcknowledged=false;
   this.autoRecovery=reason==='transport'||(reason==='focus'&&this.autoRecovery);
   this.pauseReason=reason;

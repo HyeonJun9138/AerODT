@@ -1,6 +1,10 @@
 // A projective map keeps HTML instruments on their actual GLB screen corners.
 const finiteVector=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
 const positive=v=>Number.isFinite(v)&&v>0;
+export function panelSurfaces(profile) {
+  const panel = profile?.cockpit_module;
+  return [...(profile?.screens ?? []), panel?.lower_display, panel?.standby_display].filter(Boolean);
+}
 export function screenCorners(s){
  if(!s||!finiteVector(s.center,3)||!positive(s.width)||!positive(s.height))return null;
  const r=s.right??[0,0,1],u=s.up??[0,1,0];

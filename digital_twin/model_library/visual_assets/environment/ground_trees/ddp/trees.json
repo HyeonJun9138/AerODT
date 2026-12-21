@@ -1,0 +1,23 @@
+{
+ "schema_version": 1,
+ "version": "a478667b26c9",
+ "trees": 6175,
+ "forest_trees": 1447,
+ "hill_mounds": 97863,
+ "draws": 1855,
+ "tiles": 766,
+ "bytes": 9341560,
+ "kit": "shared/kit_4f14c751ba.bin",
+ "kit_bytes": 5458176,
+ "kinds": {
+  "zelkova": 1245,
+  "broadleaf": 1786,
+  "ginkgo": 475,
+  "pine": 405,
+  "small": 844,
+  "shrub": 140,
+  "grass": 1280,
+  "mound": 0
+ },
+ "credit": "AeroDT 나무 (OSM, 항공사진, 브이월드 3D), 껍질 Poly Haven CC0"
+}

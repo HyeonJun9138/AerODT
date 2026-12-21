@@ -4,7 +4,7 @@ import {FakeElement, fakeDocument} from './fake_dom.mjs';
 import {DecisionPanel, wrap} from '../../../../user_application/web/domains/uam/operations/decision_panel.js';
 
 const CHARTS = [
-  {id: 'psu', name: 'PSU · 착륙 순서', role: 'psu', summary: '먼저 물은 편이 먼저 내린다.', entry: 'ask',
+  {id: 'psu', name: 'PSU 착륙 순서', role: 'psu', summary: '먼저 물은 편이 먼저 내린다.', entry: 'ask',
    nodes: [{id: 'ask', kind: 'start', text: '요청', next: 'pad'},
            {id: 'pad', kind: 'decision', text: '패드가 비었나?', yes: 'clear', no: 'hold'},
            {id: 'clear', kind: 'end', text: '진입'},
@@ -80,14 +80,16 @@ test('clicking a decision shows the numbers that decision turns on, and nothing 
   assert.equal(panel.detail.querySelectorAll('.dc-row').length, 2, 'both belong to that branch');
   panel.selected = 'clear';
   panel.draw();
-  assert.match(panel.detail.textContent, /조정할 값이 없습니다/,
+  assert.match(panel.detail.textContent, /조정할 값 없음/,
     'a step with no numbers says so rather than showing an empty list');
+  assert.doesNotMatch(panel.detail.textContent, /니다/, 'in a few words, not a sentence');
 });
 
 test('a moved value is held until it is saved, and the window says which', async () => {
   const {panel, written} = panelWith();
   await panel.open();
-  assert.match(panel.status.textContent, /모두 기본값/);
+  assert.equal(panel.status.textContent, '기본값', 'at the defaults a quiet chip, not a sentence');
+  assert.equal(panel.status.getAttribute('data-state'), 'default');
   assert.equal(panel.saveButton.disabled, true);
 
   const gap = rowFor(panel, 'gap_s').querySelector('.dc-slider');
@@ -104,7 +106,7 @@ test('a moved value is held until it is saved, and the window says which', async
   assert.equal(written[0].psu.gap_s, 150);
   assert.equal(written[0].pilot.brake, .7, 'the charts nobody touched are sent unchanged');
   assert.equal(panel.dirty, false);
-  assert.match(panel.status.textContent, /1개 항목이 바뀐/);
+  assert.equal(panel.status.textContent, '기본값과 다른 항목 1개');
 });
 
 test('dragging a slider moves its own readout without redrawing the chart under the finger', async () => {
@@ -147,10 +149,10 @@ test('a tab counts what has been moved on the chart behind it', async () => {
 test('reset puts everything back and says so', async () => {
   const {panel, written} = panelWith({saved: {psu: {gap_s: 240}}});
   await panel.open();
-  assert.match(panel.status.textContent, /1개 항목이 바뀐/);
+  assert.equal(panel.status.textContent, '기본값과 다른 항목 1개');
   await panel.reset();
   assert.equal(written[0], 'reset');
-  assert.match(panel.status.textContent, /모두 기본값/);
+  assert.equal(panel.status.textContent, '기본값');
   assert.match(rowFor(panel, 'gap_s').textContent, /90 초/);
 });
 
@@ -161,7 +163,11 @@ test('a value the operator cannot change mid-flight says when it takes effect', 
   panel.draw();
   const row = rowFor(panel, 'brake');
   assert.equal(row.getAttribute('data-scope'), 'native');
-  assert.match(row.textContent, /이미 떠 있는 기체는/);
+  // The scope is a word on the row; when it takes effect is said on hover, not as a sentence on every row.
+  const scope = row.querySelector('.dc-scope');
+  assert.equal(scope.textContent, '물리');
+  assert.match(scope.getAttribute('title'), /이미 떠 있는 기체는/);
+  assert.doesNotMatch(row.textContent, /니다/);
   assert.match(panel.appliesTo.textContent, /다음 재생/);
 });
 
@@ -169,8 +175,36 @@ test('a failure to read says so instead of drawing an empty chart', async () => 
   const document = {...fakeDocument, body: new FakeElement('body')};
   const panel = new DecisionPanel({document, api: {read: async () => {throw new Error('HTTP 503');}}});
   await panel.open();
-  assert.match(panel.flow.textContent, /HTTP 503/);
-  assert.match(panel.status.textContent, /HTTP 503/);
+  // One short line, with what the server answered on hover.
+  assert.equal(panel.flow.textContent, '의사결정 수신 실패');
+  assert.match(panel.flow.querySelector('.dc-note').getAttribute('title'), /HTTP 503/);
+  assert.equal(panel.status.textContent, '의사결정 수신 실패');
+  assert.match(panel.status.title, /HTTP 503/);
+});
+
+test('an answer with no chart in it is said once, and the window does not repeat its own name', async () => {
+  const document = {...fakeDocument, body: new FakeElement('body')};
+  const panel = new DecisionPanel({document, api: {read: async () => null}});
+  await panel.open();
+  assert.equal(panel.flow.textContent, '의사결정 수신 없음', 'not 불러오는 중 for ever');
+  assert.equal(panel.status.textContent, '', 'and no 기본값 for charts that never came');
+  assert.equal(panel.root.querySelector('h2'), null, 'the title bar names the window; its head does not say it again');
+  assert.equal(panel.root.querySelector('.dc-head').children[0], panel.tabs, 'the head row holds the tabs');
+  panel.close();
+});
+
+test('what a chart and a value are for is said on hover, not in small print', async () => {
+  const {panel} = panelWith();
+  await panel.open();
+  const psuTab = panel.tabs.children.find(tab => tab.textContent.includes('PSU'));
+  assert.equal(psuTab.getAttribute('title'), '먼저 물은 편이 먼저 내린다.', 'the chart summary is its tab\'s hover');
+  assert.doesNotMatch(panel.flow.textContent, /먼저 물은/, 'and not a line under the drawing');
+  const row = rowFor(panel, 'gap_s');
+  assert.equal(row.querySelector('.dc-label').getAttribute('title'), '연속 착륙 사이의 시간');
+  assert.equal(row.querySelector('.dc-note'), null, 'no note under the slider');
+  assert.equal(row.querySelector('.dc-scope').textContent, '다음 재생');
+  assert.match(row.querySelector('.dc-scope').getAttribute('title'), /다음 재생/);
+  panel.close();
 });
 
 test('long text wraps inside its shape rather than running out of it', () => {

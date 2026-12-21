@@ -21,7 +21,7 @@ const STATE_LABEL = {
 };
 // Drawn by the map rather than collected by the server: the panel stores the
 // choice and hands the whole set of values to the map, not just a switch.
-const DISPLAY_SOURCES = new Set(['terrain', 'buildings', 'clouds', 'imagery',
+const DISPLAY_SOURCES = new Set(['terrain', 'buildings', 'imagery',
   'trajectory_prediction', 'uam_prediction', 'risk_prediction']);
 const BOUND_FIELDS = [['lamin', '남'], ['lamax', '북'], ['lomin', '서'], ['lomax', '동']];
 
@@ -29,7 +29,11 @@ export function describeState(state) {
   if (!state) return '상태 없음';
   const label = STATE_LABEL[state.status] ?? state.status;
   if (!state.message || state.message === label) return label;
-  return `${label} · ${state.message}`;
+  return `${label}: ${state.message}`;
+}
+// The status word alone, for a line that has no room for the server's own words.
+export function stateLabel(state) {
+  return state ? STATE_LABEL[state.status] ?? state.status : '상태 없음';
 }
 
 // Field name in the form: one flat namespace, so reading it back needs no tree walk.
@@ -105,7 +109,7 @@ export class LibraryPanel {
   render(body) {
     this.body = body;
     body.textContent = '';
-    body.append(this.el('p', {class: 'sim-empty', text: '자료 공급자 상태와 수집 설정을 확인하고 있습니다.'}));
+    body.append(this.el('p', {class: 'sim-empty', text: '불러오는 중'}));
     this.ready = this.load(body);
   }
   async load(body) {
@@ -113,7 +117,7 @@ export class LibraryPanel {
     try {
       description = await this.api.describe();
     } catch {
-      this.notify('error', '자료 설정을 불러오지 못했습니다.');
+      this.notify('error', '자료 설정 수신 실패');
       return;
     }
     if (this.body !== body) return;
@@ -207,7 +211,7 @@ export class LibraryPanel {
           onclick: () => this.toggleGroup(group.id)},
           this.el('strong', {text: group.label}),
           this.groupState(group, sources, states),
-          this.el('span', {class: 'library-chevron', 'aria-hidden': 'true', text: '⌄'})),
+          this.el('span', {class: 'library-chevron', 'aria-hidden': 'true'})),
         inside));
     }
     this.error = this.el('p', {class: 'sim-error', role: 'alert', id: 'library-error'});
@@ -270,7 +274,7 @@ export class LibraryPanel {
     // rather than leaving the operator to infer it from the provider's name.
     if (source.origin) {
       details.insertBefore(this.el('p', {class: 'library-note library-origin',
-        text: `${source.origin.label} · ${source.origin.note}`}), details.firstChild);
+        text: `${source.origin.label}: ${source.origin.note}`}), details.firstChild);
     }
     const head = this.el('button', {type: 'button', class: 'library-head', id: `library-${source.id}-head`,
       'aria-expanded': String(opened), 'aria-controls': `library-${source.id}-body`,
@@ -280,7 +284,7 @@ export class LibraryPanel {
         this.el('strong', {text: source.label}),
         this.el('span', {class: 'library-provider', text: source.provider ?? ''})),
       this.el('span', {class: 'library-state', 'data-status': state?.status ?? 'unknown', text: describeState(state)}),
-      settable ? this.el('span', {class: 'library-chevron', 'aria-hidden': 'true', text: '⌄'}) : null);
+      settable ? this.el('span', {class: 'library-chevron', 'aria-hidden': 'true'}) : null);
     return this.el('section', {class: 'library-card', id: `library-${source.id}`, 'data-open': String(opened)}, head, details);
   }
 
@@ -295,7 +299,7 @@ export class LibraryPanel {
       this.exportsError = null;
     } catch {
       this.exports = null;
-      this.exportsError = '내려받을 수 있는 자료를 확인하지 못했습니다.';
+      this.exportsError = '내려받기 자료 확인 실패';
     }
     this.drawExports();
   }
@@ -304,8 +308,8 @@ export class LibraryPanel {
     if (!host) return;
     host.textContent = '';
     if (this.exportsError) {host.append(this.el('p', {class: 'sim-error', text: this.exportsError})); return;}
-    if (this.exports === null) {host.append(this.el('p', {class: 'library-note', text: '확인하는 중입니다.'})); return;}
-    if (!this.exports.length) {host.append(this.el('p', {class: 'library-note', text: '내려받을 자료가 없습니다.'})); return;}
+    if (this.exports === null) {host.append(this.el('p', {class: 'library-note', text: '불러오는 중'})); return;}
+    if (!this.exports.length) {host.append(this.el('p', {class: 'library-note', text: '내려받을 자료 없음'})); return;}
     for (const item of this.exports) host.append(this.exportCard(item));
   }
   exportCard(item) {
@@ -330,7 +334,7 @@ export class LibraryPanel {
         this.el('span', {class: 'library-provider', text: (item.format ?? '').toUpperCase()})),
       this.el('span', {class: 'library-state', 'data-status': item.available === false ? 'disabled' : 'ready',
         text: item.summary ?? ''}),
-      this.el('span', {class: 'library-chevron', 'aria-hidden': 'true', text: '⌄'}));
+      this.el('span', {class: 'library-chevron', 'aria-hidden': 'true'}));
     return this.el('section', {class: 'library-card library-export', id: `library-export-${item.id}`,
       'data-open': String(opened)}, head, details);
   }
@@ -376,7 +380,7 @@ export class LibraryPanel {
       if (this.body && this.description) this.draw();
       if (display) this.applyDisplay([id]);
       return true;
-    } catch {this.notify('error', '자료 설정을 적용하지 못했습니다.'); return false;}
+    } catch {this.notify('error', '자료 설정 적용 실패'); return false;}
   }
   // Which model does a job is chosen in the AI library, not from a list of
   // names: the window shows what each model is for and what it needs. The
@@ -387,7 +391,7 @@ export class LibraryPanel {
     const offered = field.job === 'prediction' && library.same_as_estimation
       ? [{model_id: library.same_as_estimation, label: '추정 모델과 동일', family: 'follow',
           function: '궤적 예측', application: '기체', scope: '추정과 같음', ready: true,
-          note: '상태 추정이 쓰는 모델을 그대로 씁니다.', requires: '추가 조건 없음'}, ...models]
+          note: '상태 추정 모델 그대로 사용', requires: '추가 조건 없음'}, ...models]
       : models;
     const held = this.el('input', {type: 'hidden', name: key(source.id, field.name), value: String(value ?? '')});
     held.value = String(value ?? '');
@@ -463,10 +467,10 @@ export class LibraryPanel {
       this.take(answer);
       this.error.textContent = '';
       this.applyDisplay(Object.keys(patch.sources));
-      this.notify('ready', '자료 설정을 적용했습니다.');
+      this.notify('ready', '자료 설정 적용 완료');
       this.draw();
     } catch (error) {
-      this.error.textContent = error?.data?.message ?? '설정을 적용하지 못했습니다. 서버 연결을 확인하세요.';
+      this.error.textContent = error?.data?.message ?? '설정 적용 실패, 서버 연결 확인 필요';
     }
   }
   // The live state changes without the operator touching anything.

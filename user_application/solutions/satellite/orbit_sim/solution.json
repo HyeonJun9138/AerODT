@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "solution": "orbit_sim",
+  "domain": "satellite",
+  "order": 2,
+  "entry": "modes",
+  "label": "OrbitSim",
+  "icon": "globe",
+  "line": "궤도와 위성군 설계, 운용 모사 검증",
+  "time": "설계와 분석",
+  "needs_link": false,
+  "requires": [
+    "sdc_simulation_models",
+    "sdc_run",
+    "sdc_verification",
+    "sdc_state_coupling",
+    "orbit_studio",
+    "shell",
+    "visualization",
+    "odt_scenario"
+  ],
+  "optional": [
+    "isdc_concept"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "design",
+      "label": "설계",
+      "items": [
+        {
+          "id": "orbit",
+          "label": "궤도 설계",
+          "opens": "orbit_design",
+          "module": "orbit_studio",
+          "icon": "globe",
+          "line": "위성군 궤도 설계, 접속과 재방문, 음영 분석"
+        },
+        {
+          "id": "scenario",
+          "label": "운용 시나리오",
+          "opens": "odt_scenario",
+          "module": "odt_scenario",
+          "icon": "timeline",
+          "line": "정상 3종, 비정상 8종 단계별 재생"
+        },
+        {
+          "id": "operations",
+          "label": "통합 운용 시뮬레이션",
+          "opens": "sdc_operations",
+          "module": "sdc_run",
+          "icon": "network",
+          "line": "위성군 전체 모사 운용, 요구사항 판정"
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "label": "자료",
+      "items": [
+        {
+          "id": "isdc_concept",
+          "label": "ISDC 위성 노드",
+          "opens": "isdc_concept",
+          "module": "isdc_concept",
+          "icon": "layers",
+          "line": "구조와 DT, 운용 시나리오, SW 동작, SW 시퀀스, DT 단계 시퀀스"
+        }
+      ]
+    }
+  ]
+}

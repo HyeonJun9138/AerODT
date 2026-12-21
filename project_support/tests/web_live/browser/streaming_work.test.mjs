@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EntityScene,MODEL_PREPARATION_TIMEOUT_MS} from '../../../../digital_twin/visualization/web/entity_scene.js';
-import {yieldTerrainWork} from '../../../../digital_twin/visualization/web/terrain_work_yield.js';
+import {terrainWorkQueue,yieldTerrainWork} from '../../../../digital_twin/visualization/web/terrain_work_yield.js';
 
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 function event() {
@@ -36,6 +36,33 @@ test('prewarm serializes fetch, GPU readiness and warm drawing, not just a resol
   assert.equal(models[0].readyEvent.listeners.size,0);
   assert.equal(models[0].errorEvent.listeners.size,0);
   models[1].readyEvent.raise();scene.settleWarmAssets(Infinity);await scene.warmQueue;
+});
+
+test('only the first matching full aircraft can take a warmed model, after its textures arrive',async t=>{
+  const {scene,models}=fixture(t);
+  scene.warmAsset('a');await flush();
+  const model=models[0],file={uri:'/a.glb',scale:1},entry=scene.warmed.get('a');
+  model.ready=true;model.readyEvent.raise();entry.textureReady=false;
+  scene.settleWarmAssets(Infinity);
+  assert.equal(scene.takeWarmAsset('a',file),null);
+  entry.textureReady=true;scene.settleWarmAssets(Infinity);await scene.warmQueue;
+  assert.equal(scene.takeWarmAsset('a',{...file,distant:true}),null);
+  assert.equal(scene.takeWarmAsset('a',{...file,scale:2}),null);
+  assert.equal(scene.takeWarmAsset('a',{...file,uri:'/other.glb'}),null);
+  assert.equal(scene.takeWarmAsset('a',file),model);
+  assert.equal(scene.takeWarmAsset('a',file),null);
+  scene.destroy();assert.ok(!model.destroyed,'ownership moved to the visible layer');
+});
+
+test('scenario warm-up resolves the versioned cockpit URI before fetching a rig',async t=>{
+  const {scene,calls,models}=fixture(t);
+  let done;
+  scene.prepareFlightAssets(new Promise(resolve=>{done=resolve;}));
+  scene.assets.get('a').flight_visual={uri:'/cabin.glb'};
+  scene.warmAsset('a');await flush();assert.equal(calls.length,0);
+  scene.assets.get('a').flight_visual.uri='/cabin.glb?v=2';
+  done();await flush();await flush();assert.deepEqual(calls,['/cabin.glb?v=2']);
+  models[0].readyEvent.raise();scene.settleWarmAssets(Infinity);await scene.warmQueue;
 });
 
 test('failed GPU preparation releases its model and advances the queue',async t=>{
@@ -87,4 +114,27 @@ test('simultaneous DEM continuations get separate paint opportunities with hidde
   assert.equal(frames.size,1);
   t.mock.timers.tick(100);await Promise.all([a,b]);
   assert.deepEqual(resumed,['a','b']);assert.equal(frames.size,0);
+});
+
+test('a work queue with a budget blends work as it comes while the window lasts, then waits for the next',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const frames=[];let clock=0;const resumed=[];
+  const saved=globalThis.requestAnimationFrame;
+  t.after(()=>{if(saved===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=saved;});
+  globalThis.requestAnimationFrame=fn=>{frames.push(fn);return frames.length;};
+  const yieldWork=terrainWorkQueue({budgetMs:4,windowMs:16,now:()=>clock});
+  // Each continuation takes the milliseconds it is given.
+  const work=(name,ms)=>yieldWork().then(()=>{resumed.push(name);clock+=ms;});
+  const all=[work('a',1),work('b',1),work('c',3),work('d',1)];
+  assert.deepEqual(resumed,[],'nothing runs in the task that queued it');
+  t.mock.timers.tick(0);await flush();
+  assert.deepEqual(resumed,['a','b','c'],'a, b and c run at once inside 4 ms; c runs past it and d waits');
+  assert.equal(frames.length,0,'no paint is waited for');
+  t.mock.timers.tick(10);await flush();
+  assert.deepEqual(resumed,['a','b','c'],'the rest of the 16 ms window is left to drawing');
+  clock=16;t.mock.timers.tick(1);await flush();await Promise.all(all);
+  assert.deepEqual(resumed,['a','b','c','d'],'the next window takes it');
+  // In a window with budget left, new work runs at once.
+  const late=work('e',0);t.mock.timers.tick(0);await late;
+  assert.equal(resumed.at(-1),'e');assert.equal(frames.length,0);
 });

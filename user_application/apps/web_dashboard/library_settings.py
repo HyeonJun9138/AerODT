@@ -37,8 +37,6 @@ DEFAULTS = {
     # propagated and drawn each second.
     "satellite": {"enabled": False, "poll_seconds": 7200, "follow_view": True},
     "weather": {"enabled": True, "poll_seconds": 900},
-    # Imagery is not fetched until it is asked for.
-    "clouds": {"enabled": False, "product": "himawari_infrared", "opacity": 0.9, "refresh_seconds": 600},
     "uam": {"enabled": True},
     # Two different jobs, kept apart because they are: filling the gap between
     # observations is what the twin's own state is made of, and drawing where
@@ -53,7 +51,11 @@ DEFAULTS = {
                        "short_enabled": True, "mid_enabled": True, "long_enabled": True},
     "terrain": {"enabled": True, "provider": "world_terrain"},
     "buildings": {"enabled": True, "provider": "osm", "quality": "balanced", "opacity": 0.9, "distance": "auto",
-                  "tint": "neutral", "brightness": 1.0},
+                  "tint": "neutral", "brightness": 1.0,
+                  # V-World precise 3D stands at sea-level heights on V-World's
+                  # own DEM; the map's terrain is ellipsoidal and SRTM-based.
+                  # Metres the tileset is raised (Seoul measured 31.8-35.1 m).
+                  "vworld_height_offset": 32},
     # Which imagery draws Korea; the world imagery stays underneath either way.
     "imagery": {"provider": "world_imagery"},
 }
@@ -62,12 +64,11 @@ LIMITS = {
     "aircraft": {"poll_seconds": (30, 3600), "retention_seconds": (60, 3600), "bounds_span": (0.05, 25.0)},
     "satellite": {"poll_seconds": (3600, 86400)},
     "weather": {"poll_seconds": (300, 86400)},
-    "clouds": {"opacity": (0.1, 1.0), "refresh_seconds": (300, 21600)},
     "trajectory_prediction": {"seconds": (5, 120)},
     "uam_prediction": {"seconds": (10, 240)},
     # The old floor was 0.35 because nobody expected less to be wanted. An
     # operator who wants a hint of a city rather than a city is entitled to ask.
-    "buildings": {"opacity": (0.1, 1.0), "brightness": (0.35, 1.6)},
+    "buildings": {"opacity": (0.1, 1.0), "brightness": (0.35, 1.6), "vworld_height_offset": (-50, 100)},
 }
 # The hues the building layers offer. Kept beside the other building choices so
 # the wire describes them; the drawing itself is in building_appearance.js, and
@@ -82,59 +83,69 @@ BUILDING_TINTS = [
     {"id": "ink", "label": "짙은 청색"},
 ]
 BUILDING_QUALITIES = [
-    {"id": "compact", "label": "가볍게 (96 MB)", "note": "표시 거리는 유지하고 원거리 상세도와 타일 캐시를 줄입니다."},
-    {"id": "balanced", "label": "균형 (192 MB)", "note": "가까운 건물은 선명하게, 먼 건물은 낮은 상세도로 표시합니다. 권장 설정입니다."},
-    {"id": "wide", "label": "정밀 (256 MB)", "note": "더 선명한 모델과 큰 타일 캐시를 사용합니다. 표시 거리는 따로 선택합니다."},
+    {"id": "compact", "label": "가볍게 (96~384 MB)", "note": "표시 거리는 유지하고 원거리 상세도와 타일 캐시를 줄입니다. 실사 건물은 384 MB입니다."},
+    {"id": "balanced", "label": "균형 (192~768 MB)", "note": "가까운 건물은 선명하게, 먼 건물도 넓게 표시합니다. 실사 건물은 768 MB입니다."},
+    {"id": "wide", "label": "정밀 (256 MB~1 GB)", "note": "더 선명한 모델과 큰 타일 캐시를 사용합니다. 실사 건물은 1 GB이며 표시 거리는 따로 선택합니다."},
 ]
 BUILDING_DISTANCES = [
-    {"id": "auto", "label": "자동 (높이·시야에 맞춤)", "note": "확대하면 8 km, 축소하면 최대 40 km 반경으로 점진적으로 넓어집니다."},
+    {"id": "auto", "label": "자동 (높이와 시야에 맞춤)", "note": "확대하면 8 km, 축소하면 최대 40 km 반경으로 점진적으로 넓어집니다."},
     {"id": "near", "label": "주변 8 km", "note": "화면이 향하는 지표 주변의 최대 반경입니다."},
     {"id": "city", "label": "도시 20 km", "note": "도시 전체를 낮은 상세도와 거리 안개로 표시합니다."},
     {"id": "metro", "label": "광역 40 km", "note": "넓은 시야용입니다. 먼 곳은 단순화하며 최초 로딩이 길어질 수 있습니다."},
-]
-CLOUD_PRODUCTS = [
-    {"id": "himawari_infrared", "label": "Himawari 적외 (동아시아 · 10분 · 주야)",
-     "note": "밤에도 구름이 보입니다. 위성이 보는 반구만 덮습니다."},
-    {"id": "himawari_visible", "label": "Himawari 가시 (동아시아 · 10분 · 주간)",
-     "note": "낮에는 더 또렷하지만 해가 진 쪽은 보이지 않습니다."},
-    {"id": "modis", "label": "MODIS 구름량 (전 지구 · 일별)",
-     "note": "극궤도 위성이 하루에 만든 전 지구 합성이라 실시간은 아닙니다."},
 ]
 # Display providers the operator may choose. V-World imagery and footprints
 # need the local vworld.json key; the separate public textured tiles do not.
 PROVIDERS = {
     "terrain": [
         {"id": "world_terrain", "label": "Cesium World Terrain", "note": "기존 전 세계 지형"},
+        {"id": "bare_earth_dem", "label": "맨땅 지형 (FABDEM, 건물과 숲 제거)",
+         "note": "건물과 숲을 걷어 낸 30 m 지형입니다. 도심 지면의 요철이 줄고 브이월드 건물은 지오이드 높이만큼 올려 지면에 맞춥니다. "
+                 "남한 밖은 Cesium을 씁니다. 비상업 연구용(CC BY-NC-SA 4.0)이며 물리 지면 판정은 바꾸지 않습니다."},
         {"id": "conditioned_dem", "label": "보정 DEM 사용",
-         "note": "공항·수면·완만한 지면의 요철을 사전 보정한 30m급 지형입니다. 범위 밖은 Cesium을 사용하며 물리 지면 판정은 변경하지 않습니다."},
+         "note": "공항, 수면, 완만한 지면의 요철을 사전 보정한 30m급 지형입니다. 범위 밖은 Cesium을 사용하며 물리 지면 판정은 변경하지 않습니다."},
         {"id": "local_dem", "label": "로컬 DEM 우선 + 범위 밖 Cesium",
          "note": "사용자 30m급 DEM. EGM96 높이 기준 가정으로 보정하며 범위 경계는 혼합합니다. 원자료 정확도 개선을 보장하지 않습니다."},
     ],
     "buildings": [
         {"id": "osm", "label": "Cesium OSM Buildings (전 세계)",
          "note": "OpenStreetMap 건물을 3D 타일로 받습니다. Cesium ion 인증이 필요합니다."},
-        {"id": "vworld", "label": "브이월드 건물 (국토교통부 · 국내)",
-         "note": "건축물 도형과 층수·높이로 세웁니다. 브이월드 키가 필요하며 국내만 덮습니다."},
+        {"id": "vworld", "label": "브이월드 건물 (국토교통부, 국내)",
+         "note": "건축물 도형과 층수, 높이로 세웁니다. 브이월드 키가 필요하며 국내만 덮습니다."},
         {"id": "vworld_3d", "label": "브이월드 정밀 3D (실사 텍스처)",
           "note": "외벽 사진이 있는 정밀 건물과 교량입니다. 사진 해상도와 표시 범위를 제한하며 지역별 구축 범위와 촬영 시점이 다릅니다."},
-        {"id": "vworld_hybrid", "label": "브이월드 혼합 (가까이 실사 · 멀리 단순)",
-         "note": "가까운 곳은 공개 실사 3D로, 먼 곳과 실사 미구축 지역은 도형·높이 기반 단순 건물로 표시합니다. 단순 건물에는 브이월드 키가 필요합니다."},
+        {"id": "vworld_hybrid", "label": "브이월드 혼합 (가까이 실사, 멀리 단순)",
+         "note": "가까운 곳은 공개 실사 3D로, 먼 곳과 실사 미구축 지역은 도형, 높이 기반 단순 건물로 표시합니다. 단순 건물에는 브이월드 키가 필요합니다."},
     ],
     "imagery": [
         {"id": "world_imagery", "label": "Esri World Imagery (전 세계)",
          "note": "지금까지의 위성 영상입니다."},
         {"id": "vworld_satellite", "label": "브이월드 위성영상 (국내)",
-         "note": "국내는 브이월드 항공·위성 영상, 밖은 World Imagery입니다."},
+         "note": "국내는 브이월드 항공과 위성 영상, 밖은 World Imagery입니다."},
+        {"id": "ngii_ortho", "label": "정사영상 25 cm (국토지리정보원, 받은 지역)",
+         "note": "받아 둔 도엽 안은 이 컴퓨터의 정사영상, 그 밖은 브이월드 위성영상입니다."},
         {"id": "vworld_hybrid", "label": "브이월드 위성 + 지명 (국내)",
-         "note": "위성영상 위에 브이월드의 도로·지명을 겹칩니다."},
+         "note": "위성영상 위에 브이월드의 도로와 지명을 겹칩니다."},
         {"id": "vworld_base", "label": "브이월드 일반지도 (국내)",
-         "note": "도로·지명 중심의 지도입니다."},
+         "note": "도로, 지명 중심의 지도입니다."},
         {"id": "vworld_midnight", "label": "브이월드 야간지도 (국내)",
          "note": "어두운 배경의 지도라 항로와 기체가 잘 보입니다."},
     ],
 }
 # Which collector each source drives. A binding with no policy runs unchanged.
 BINDINGS = {"opensky": "aircraft", "celestrak": "satellite", "open_meteo": "weather"}
+# What the providers themselves ask, below anything Library may set, held by the
+# collection schedule through restarts, other checkouts and switching a source
+# off and on (data/ingestion/collection_guard.py). CelesTrak publishes GP data
+# every two hours and asks to be downloaded once per update; it enforces that on
+# large lists such as `active` (celestrak.org/usage-policy.php). The daily count
+# is a backstop for anything that slips past the spacing, not the schedule.
+PROVIDER_SPACING = {"celestrak": 7200}
+PROVIDER_DAILY_LIMIT = {"celestrak": 12}
+# CelesTrak also blocks an address for how much it downloads in a day (100 MB by its
+# usage policy). Twelve downloads of `active` are about 31 MB as CSV and 86 MB as
+# JSON; the allowance sits between the two, so the day stays well inside the
+# provider's line even if it answers in the larger format.
+PROVIDER_DAILY_BYTES = {"celestrak": 60_000_000}
 
 _BOUND_RANGE = {"lamin": (-90, 90), "lamax": (-90, 90), "lomin": (-180, 180), "lomax": (-180, 180)}
 
@@ -159,7 +170,7 @@ GROUPS = [
     # fills the gaps between observations, and the prediction drawn for one
     # selected object. Which model does each is chosen from the AI library.
     {"id": "ai_models", "section": "live", "kind": "sources", "always": True,
-     "label": "AI 모델 · 추정과 예측",
+     "label": "AI 모델, 추정과 예측",
      "note": "관측 사이를 메우는 상태 추정과, 앞길을 그리는 예측정보 생성. 추정은 트윈의 상태 자체가 되고 "
              "예측은 화면에만 있습니다. 예측은 항공기와 UAM을 따로 고릅니다. 항공기는 관측만으로 앞을 "
              "내다보고, UAM은 남은 임무 경로를 알고 있어 쓸 수 있는 모델이 다릅니다."},
@@ -212,6 +223,8 @@ def describe_library(values=None):
          ]},
         {"id": "satellite", "label": "위성", "provider": "CelesTrak GP",
          "note": "꺼져 있으면 저장된 궤도 자료로 계산합니다. 켜면 실제 요청을 보냅니다. "
+                 "CelesTrak은 2시간마다 자료를 바꾸고 그 사이 두 번 받으면 막으므로, 수신 주기를 더 짧게 정하거나 "
+                 "껐다 켜도 이 컴퓨터 전체에서 2시간에 한 번, 하루 12번까지만 요청합니다. "
                  "'지도 화면 따라가기'를 켜면 화면에서 보이는 하늘에 뜬 위성만 계산해 보냅니다"
                  "(궤도 자료는 전부 그대로 두고 계산량만 줄입니다). 끄면 전 궤도를 매 초 계산합니다.",
          "fields": [
@@ -221,24 +234,14 @@ def describe_library(values=None):
              {"name": "follow_view", "kind": "toggle", "label": "지도 화면 따라가기"},
          ]},
         {"id": "weather", "label": "기상", "provider": "Open-Meteo",
-         "note": "인증키 없이 현재 수신 범위의 중심과 네 모서리를 한 번의 요청으로 받습니다. 구름량·시정·바람·기온입니다.",
+         "note": "인증키 없이 현재 수신 범위의 중심과 네 모서리를 한 번의 요청으로 받습니다. 구름량, 시정, 바람, 기온입니다.",
          "fields": [
              {"name": "enabled", "kind": "toggle", "label": "수집"},
              {"name": "poll_seconds", "kind": "number", "label": "수신 주기", "unit": "초",
               "min": LIMITS["weather"]["poll_seconds"][0], "max": LIMITS["weather"]["poll_seconds"][1], "step": 60},
          ]},
-        {"id": "clouds", "label": "구름 영상", "provider": "NASA EOSDIS GIBS",
-         "note": "지도 위에 덮는 위성 영상입니다. 표시 설정이며 켜야 타일을 받습니다. 설정에서도 켜고 끌 수 있습니다.",
-         "fields": [
-             {"name": "enabled", "kind": "toggle", "label": "표시"},
-             {"name": "product", "kind": "choice", "label": "자료", "choices": [dict(item) for item in CLOUD_PRODUCTS]},
-             {"name": "opacity", "kind": "number", "label": "진하기", "unit": "0~1",
-              "min": LIMITS["clouds"]["opacity"][0], "max": LIMITS["clouds"]["opacity"][1], "step": 0.05},
-             {"name": "refresh_seconds", "kind": "number", "label": "갱신 주기", "unit": "초",
-              "min": LIMITS["clouds"]["refresh_seconds"][0], "max": LIMITS["clouds"]["refresh_seconds"][1], "step": 60},
-         ]},
         {"id": "uam", "label": "UAM Physical 센서", "provider": "외부 Physical 모사 API",
-         "note": "GNSS · AHRS · 기압 고도 · IMU · 기체 상태를 수신합니다. Simulation 재생 중에는 수신을 잠시 멈추고, 종료하면 현재 시각으로 다시 연결합니다.",
+         "note": "GNSS, AHRS, 기압 고도, IMU, 기체 상태를 수신합니다. Simulation 재생 중에는 수신을 잠시 멈추고, 종료하면 현재 시각으로 다시 연결합니다.",
          "fields": [{"name": "enabled", "kind": "toggle", "label": "실시간 UAM 센서 수신"}]},
         {"id": "state_estimation", "label": "상태 추정", "provider": _model_label("state_estimation", values),
          "note": "항공기 관측은 25~45초에 한 번 도착합니다. 그 사이를 고른 모델로 메워야 기체가 끊기지 않고 움직이고, "
@@ -290,9 +293,8 @@ def describe_library(values=None):
                     {"name": "provider", "kind": "choice", "label": "지형 자료", "choices": PROVIDERS["terrain"]}]},
         {"id": "buildings", "label": "건물", "provider": _provider_label("buildings", values),
          "note": "화면이 향하는 지표를 중심으로 표시합니다. 줌아웃해도 유지하며 먼 곳은 단순하고 옅게 처리합니다. "
-                  "도시·광역 보기는 OSM 또는 정밀 3D를 사용하세요. 도형을 쌓은 브이월드 건물은 요청량을 제한한 근거리 대안입니다. "
-                  "진하기를 낮추면 매끄럽게 비칩니다. 실사 사진은 90% 이상에서 불투명 경로를 사용합니다. "
-                  "색조와 밝기는 높이별 음영 위에 곱해집니다. 어느 건물이 높은지는 그대로 두고 도시의 색만 바꿉니다.",
+                  "도시와 광역 보기는 OSM 또는 정밀 3D를 사용하세요. 도형을 쌓은 브이월드 건물은 요청량을 제한한 근거리 대안입니다. "
+                  "진하기를 낮추면 매끄럽게 비칩니다. 실사 사진은 90% 이상에서 불투명 경로를 사용합니다.",
          "fields": [{"name": "enabled", "kind": "toggle", "label": "표시"},
                     {"name": "provider", "kind": "choice", "label": "자료",
                      "choices": [dict(item) for item in PROVIDERS["buildings"]]},
@@ -302,7 +304,10 @@ def describe_library(values=None):
                      "min": LIMITS["buildings"]["opacity"][0], "max": LIMITS["buildings"]["opacity"][1], "step": .05},
                     {"name": "tint", "kind": "choice", "label": "건물 색조", "choices": BUILDING_TINTS},
                     {"name": "brightness", "kind": "number", "label": "건물 밝기", "unit": "0~1",
-                     "min": LIMITS["buildings"]["brightness"][0], "max": LIMITS["buildings"]["brightness"][1], "step": .05}]},
+                     "min": LIMITS["buildings"]["brightness"][0], "max": LIMITS["buildings"]["brightness"][1], "step": .05},
+                    {"name": "vworld_height_offset", "kind": "number", "label": "브이월드 정밀 3D 높이 보정", "unit": "m",
+                     "min": LIMITS["buildings"]["vworld_height_offset"][0],
+                     "max": LIMITS["buildings"]["vworld_height_offset"][1], "step": .5}]},
         {"id": "imagery", "label": "지도 영상", "provider": _provider_label("imagery", values),
          "note": "지구를 덮는 영상입니다. 브이월드 영상은 국내만 덮고 그 밖은 World Imagery가 보입니다.",
          "fields": [{"name": "provider", "kind": "choice", "label": "자료",
@@ -408,8 +413,6 @@ def validate_settings(raw, base=None):
                 if merged[key] not in (5,10,15):raise ValueError(f"{field}: 5, 10, 15초 중 선택하세요")
             elif key == "model":
                 merged[key] = _choice(given[key], field, MODEL_CHOICES[source])
-            elif key == "product":
-                merged[key] = _choice(given[key], field, [item["id"] for item in CLOUD_PRODUCTS])
             elif key == "provider":
                 merged[key] = _choice(given[key], field, [item["id"] for item in PROVIDERS[source]])
             elif key == "quality":

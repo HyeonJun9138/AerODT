@@ -1,0 +1,9 @@
+parameter,value,unit,description,note
+name,FLAME80A,-,Inverter model name,Wolfspeed ECB2R1M12YM3
+type,AVG,-,'Inverter type','Average Inverter'
+current_max,120,A,Maximum current,assumed
+voltage_max,44.4,V,Maximum voltage,assumed
+voltage_nominal,27.4,V,Nominal voltage,normal operating voltage
+resistance,0.003,Ohm,overall resistance,assumed
+MinPWM,1000,us,Minimum PWM,
+MaxPWM,2000,us,Maximum PWM,

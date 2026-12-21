@@ -12,9 +12,14 @@ AERODT_EXPORT_SOURCE_FBX set.
 
 import json
 import os
+import sys
 import traceback
+from pathlib import Path
 
 import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kp2a_source_parts import optional_kp2a_selection
 
 IMPORT_ROOT = "/Game/AeroDTImport"
 
@@ -69,7 +74,14 @@ def rebuild_as_actors(source, name):
     reduce_percent = float(os.environ.get("AERODT_EXPORT_REDUCE_TO_PERCENT", "0"))
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     spawned, parts, reduced = [], [], set()
-    for index, component in enumerate(source.get_components_by_class(unreal.MeshComponent)):
+    components = source.get_components_by_class(unreal.MeshComponent)
+    selected = optional_kp2a_selection(
+        [component.get_name() for component in components],
+        enabled=os.environ.get("AERODT_EXPORT_KP2A_PARTS") == "1")
+    for index, component in enumerate(components):
+        if selected is not None and component.get_name() not in selected:
+            parts.append({"component": component.get_name(), "excluded": True})
+            continue
         if any(token.lower() in component.get_name().lower() for token in excluded):
             parts.append({"component": component.get_name(), "excluded": True})
             continue

@@ -11,14 +11,14 @@ test('background refresh preserves edits and saves validated settings',async t=>
   update(status());const input=parent.querySelectorAll('input').find(x=>x.getAttribute('aria-label')==='누락 예측 한도 (초)');
   input.value='3';input.oninput();update(status());assert.equal(input.value,'3');
   const apply=parent.querySelectorAll('button').find(x=>x.textContent==='정렬 설정 적용');
-  await apply.onclick();assert.match(parent.textContent,/저장·적용했습니다/);
+  await apply.onclick();assert.match(parent.textContent,/저장과 적용 완료/);
   assert.equal(JSON.parse(fetch.mock.calls[0].arguments[1].body).coast_seconds,3);
 });
 test('failed save keeps edits and displays failure without a success message',async t=>{
   t.mock.method(globalThis,'fetch',async()=>({ok:false,json:async()=>({message:'범위 오류'})}));
   globalThis.document=fakeDocument;const parent=new FakeElement('div'),update=mountAlignment(parent);update(status());
   const apply=parent.querySelectorAll('button').find(x=>x.textContent==='정렬 설정 적용');
-  await apply.onclick();assert.match(parent.textContent,/범위 오류/);assert.doesNotMatch(parent.textContent,/저장·적용했습니다/);
+  await apply.onclick();assert.match(parent.textContent,/범위 오류/);assert.doesNotMatch(parent.textContent,/저장과 적용 완료/);
 });
 test('frozen state explains why motion stops and keeps original GNSS distinct',()=>{
   globalThis.document=fakeDocument;

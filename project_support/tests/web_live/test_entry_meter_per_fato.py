@@ -65,6 +65,33 @@ def test_the_switch_puts_the_whole_port_back_in_one_queue():
         e.close()
 
 
+def test_port_queue_protects_a_delayed_taxi_and_a_shorter_following_flight():
+    e = engine(policy={'psu': {'entry_per_fato': False, 'entry_spacing_s': 300.,
+                               'arrival_sequence_policy': 'reserve'}})
+    try:
+        a, b, f, g, first, second = two_pads(e)
+        now = e.time_s
+        assert e._meter_arrival_entry(a, f, first, now)
+        # A later booking from a different stand already committed to taxi.
+        # Its nominal arrival is far enough away for a short leg to cut in.
+        b.flight, b.route, b.phase, b.index = g, second, 'gate_out', 0
+        b.departed_s = now - 20
+        e._entry_forecasts[g['flight_id']] = dict(key=('VP2',), entry_s=now+1200, departure_s=now-20)
+        e._remaining_native = lambda other: 1000.
+        assert not e._meter_arrival_entry(a, f, first, now)
+        assert a.phase == 'parked'
+        # Actual takeoff alone is not enough. Leave the full gap to the
+        # previous flight's projected touchdown, including a holding delay.
+        b.phase = 'cruise'
+        at = e._entry_forecasts[f['flight_id']]['departure_s']
+        slot = e._preview_arrival_entry(a, f, first, at)
+        assert slot['entry_s'] + slot['landing_offset_s'] >= at + 1000 + 300
+        b.phase = 'gate_in'
+        assert e._meter_arrival_entry(a, f, first, at)
+    finally:
+        e.close()
+
+
 def test_the_switch_sits_on_the_entry_meter_and_defaults_on():
     psu = next(chart for chart in decision_policy.CHARTS if chart['id'] == 'psu')
     entry = next(p for p in psu['parameters'] if p['id'] == 'entry_per_fato')

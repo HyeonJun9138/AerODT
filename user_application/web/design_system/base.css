@@ -1,0 +1,206 @@
+/* Shared parts built only from tokens.css. Rules for using them: DESIGN.md. */
+.adt-ambient{
+  background:
+    radial-gradient(ellipse 60% 55% at 6% 96%,var(--adt-ambient-1),transparent 70%),
+    radial-gradient(ellipse 55% 50% at 96% 4%,var(--adt-ambient-2),transparent 70%),
+    radial-gradient(ellipse 45% 40% at 78% 104%,var(--adt-ambient-3),transparent 70%),
+    var(--adt-color-bg);
+  color:var(--adt-color-text-1);
+}
+
+/* Buttons: primary (one per screen), secondary, quiet, icon */
+.adt-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--adt-space-2);
+  min-height:var(--adt-control-m);padding:0 14px;border-radius:var(--adt-radius-control);
+  border:1px solid var(--adt-color-border);background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);
+  font:inherit;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:1.3;white-space:nowrap;cursor:pointer;
+  transition:background var(--adt-motion-hover) ease,border-color var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease}
+.adt-btn:hover{background:var(--adt-color-surface-raised-hover);border-color:var(--adt-color-border-strong)}
+.adt-btn:active{background:var(--adt-color-surface-pressed)}
+@media(prefers-reduced-motion:no-preference){.adt-btn:active:not(:disabled){transform:scale(.98)}}
+.adt-btn[aria-pressed="true"]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
+.adt-btn--primary{background:var(--adt-color-accent);border-color:transparent;color:var(--adt-color-on-accent);font-weight:var(--adt-weight-semibold);
+  box-shadow:var(--adt-shadow-primary)}
+.adt-btn--primary:active{background:var(--adt-color-accent-hover)}
+.adt-btn--primary:disabled{box-shadow:none}
+.adt-btn--primary:hover{background:var(--adt-color-accent-hover);border-color:transparent}
+.adt-btn--quiet{background:transparent;border-color:transparent}
+.adt-btn--quiet:hover{background:var(--adt-color-surface-raised-hover);border-color:transparent}
+.adt-btn--s{min-height:var(--adt-control-s);padding:0 10px;font-size:var(--adt-text-small)}
+.adt-icon-btn{width:var(--adt-control-m);padding:0}
+.adt-btn--s.adt-icon-btn{width:var(--adt-control-s)}
+/* Disabled reads as switched off, never as a faded colour of its own. */
+.adt-btn:disabled{opacity:.5;cursor:default}
+.adt-btn--primary:disabled{opacity:1;background:var(--adt-color-surface-raised);border-color:var(--adt-color-border);color:var(--adt-color-text-3)}
+.adt-btn:disabled:hover{background:var(--adt-color-surface-raised);border-color:var(--adt-color-border)}
+.adt-btn--quiet:disabled:hover{background:transparent;border-color:transparent}
+.adt-btn .adt-icon,.adt-icon{width:18px;height:18px;flex:none}
+.adt-btn--s .adt-icon{width:16px;height:16px}
+.adt-btn:focus-visible,.adt-seg button:focus-visible,.adt-check input:focus-visible,.adt-switch:focus-visible,
+.adt-input:focus-visible,.adt-select:focus-visible,.adt-sources>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.adt-card:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px;border-color:transparent}
+
+/* Segmented choice: a sunken track, the chosen one a raised thumb */
+.adt-seg{display:inline-flex;align-items:center;padding:2px;gap:2px;border-radius:var(--adt-radius-control);
+  border:1px solid var(--adt-color-border);background:var(--adt-color-track)}
+.adt-seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;padding:0 12px;border:0;
+  border-radius:var(--adt-radius-tag);background:transparent;color:var(--adt-color-text-2);
+  font:inherit;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);white-space:nowrap;cursor:pointer;
+  transition:background var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease,box-shadow var(--adt-motion-hover) ease}
+.adt-seg button:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.adt-seg button[aria-pressed="true"],.adt-seg button[aria-selected="true"]{background:var(--adt-color-thumb);color:var(--adt-color-text-1);
+  font-weight:var(--adt-weight-semibold);box-shadow:var(--adt-shadow-thumb)}
+.adt-seg button:disabled{opacity:.45;cursor:default}
+.adt-seg .adt-icon{width:16px;height:16px}
+
+/* Card: icon, title, one line. The whole card is the control. */
+.adt-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;
+  padding:18px 18px 16px;border-radius:var(--adt-radius-panel);border:1px solid var(--adt-color-border);
+  background:var(--adt-color-surface-page);color:var(--adt-color-text-1);text-align:left;font:inherit;cursor:pointer;
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-raised);word-break:keep-all;
+  transition:background var(--adt-motion-hover) ease,border-color var(--adt-motion-hover) ease,transform var(--adt-motion-hover) ease}
+.adt-card:hover{background:var(--adt-color-surface-page-hover);border-color:var(--adt-color-accent);transform:translateY(-2px)}
+.adt-card:active{transform:none}
+.adt-card[data-state="planned"],.adt-card[data-state="not_installed"]{border-style:dashed}
+.adt-card__icon{width:28px;height:28px;color:var(--adt-color-accent);margin-bottom:6px}
+.adt-card__title{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:1.35}
+.adt-card__line{font-size:var(--adt-text-small);line-height:1.5;color:var(--adt-color-text-2)}
+
+/* State word with a shape, never colour alone */
+.adt-state{display:inline-flex;align-items:center;gap:6px;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);line-height:1.4;color:var(--adt-color-text-3)}
+.adt-state::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;border:1.5px solid currentColor;box-sizing:border-box}
+.adt-state[data-state="ready"]{color:var(--adt-color-status-ok)}
+.adt-state[data-state="ready"]::before{background:currentColor}
+.adt-state[data-state="needs_link"]{color:var(--adt-color-status-caution)}
+.adt-state[data-state="not_installed"]::before,.adt-state[data-state="planned"]::before{border-style:dashed;border-radius:2px}
+
+/* Chip: a short status in a pill. data-tone picks the status colour; the word says it too. */
+.adt-chip{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0 10px;border-radius:var(--adt-radius-pill);
+  border:1px solid var(--adt-color-border);background:var(--adt-color-surface-raised);color:var(--adt-color-text-2);
+  font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.adt-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none;opacity:.9}
+.adt-chip[data-tone="ok"]{color:var(--adt-color-status-ok)}
+.adt-chip[data-tone="caution"]{color:var(--adt-color-status-caution)}
+.adt-chip[data-tone="danger"]{color:var(--adt-color-status-danger)}
+/* A failure says so with a shape too: a square, not the round dot of the other states (DESIGN.md 글). */
+.adt-chip[data-tone="danger"]::before{border-radius:1px}
+.adt-chip[data-tone="info"]{color:var(--adt-color-status-info)}
+.adt-chip[data-tone="idle"]::before{background:transparent;border:1.5px solid currentColor;box-sizing:border-box}
+
+/* Fields: label above, control below. Inputs and selects share one box. */
+.adt-field{display:grid;gap:6px;min-width:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.adt-field>span:first-child{font-weight:var(--adt-weight-medium)}
+.adt-input,.adt-select{box-sizing:border-box;min-width:0;height:var(--adt-control-m);padding:0 10px;border:1px solid var(--adt-color-field-border);
+  border-radius:var(--adt-radius-control);background:var(--adt-color-field);color:var(--adt-color-text-1);
+  font:inherit;font-size:var(--adt-text-body);font-variant-numeric:tabular-nums;
+  transition:border-color var(--adt-motion-hover) ease}
+.adt-input--s,.adt-select--s{height:var(--adt-control-s);padding:0 8px;font-size:var(--adt-text-small)}
+.adt-input:hover,.adt-select:hover{border-color:var(--adt-color-border-strong)}
+.adt-input:disabled,.adt-select:disabled{opacity:.5}
+
+/* Check and radio: the box takes the accent, the words keep the text colour */
+.adt-check{display:inline-flex;align-items:center;gap:8px;min-height:var(--adt-control-s);color:var(--adt-color-text-1);
+  font-size:var(--adt-text-body);line-height:1.35;cursor:pointer}
+.adt-check input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--adt-color-accent);cursor:pointer}
+.adt-check:has(input:disabled){color:var(--adt-color-text-3);cursor:default}
+
+/* Switch: a button role="switch" holding <i></i> as its track */
+.adt-switch{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--adt-control-s);padding:0;border:0;
+  background:transparent;color:var(--adt-color-text-1);font:inherit;font-size:var(--adt-text-body);text-align:left;cursor:pointer}
+/* The knob is solid in both themes (a see-through knob vanished on the dark track): the panel's colour off, the
+   colour that reads on the accent when on. The same as the map's switches. */
+.adt-switch i{position:relative;display:block;width:32px;height:18px;flex:none;border-radius:var(--adt-radius-pill);
+  background:var(--adt-color-text-3);transition:background var(--adt-motion-hover) ease}
+.adt-switch i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-thumb);transition:transform var(--adt-motion-panel) var(--adt-ease)}
+.adt-switch[aria-checked="true"] i,.adt-switch[aria-pressed="true"] i{background:var(--adt-color-accent)}
+.adt-switch[aria-checked="true"] i::after,.adt-switch[aria-pressed="true"] i::after{transform:translateX(14px);background:var(--adt-color-on-accent)}
+
+/* Key and value rows for inspectors */
+.adt-kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0;font-size:var(--adt-text-body)}
+.adt-kv dt{color:var(--adt-color-text-2)}
+.adt-kv dd{margin:0;color:var(--adt-color-text-1);text-align:right;font-variant-numeric:tabular-nums}
+
+/* Section heading inside a panel */
+.adt-section-title{margin:0;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2);letter-spacing:0}
+
+/* Empty state: one mark, one short line */
+.adt-empty{display:grid;justify-items:center;align-content:center;gap:8px;padding:24px 16px;text-align:center;
+  color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
+.adt-empty .adt-icon{width:24px;height:24px}
+
+/* Sources: what a map or data set must credit, folded behind one small button */
+.adt-sources{position:relative;font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.adt-sources>summary{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 8px;border-radius:var(--adt-radius-pill);
+  border:1px solid var(--adt-color-border);background:var(--adt-color-surface-overlay-solid);list-style:none;cursor:pointer;user-select:none}
+.adt-sources>summary::-webkit-details-marker{display:none}
+.adt-sources>summary:hover{color:var(--adt-color-text-1);border-color:var(--adt-color-border-strong)}
+.adt-sources[open]>div{position:absolute;bottom:calc(100% + 6px);z-index:5;width:max-content;max-width:min(520px,80vw);padding:10px 12px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-overlay-solid);
+  box-shadow:var(--adt-shadow-overlay);line-height:1.6;color:var(--adt-color-text-2)}
+.adt-sources--end[open]>div{right:0}
+
+/* Tooltip (shell/tooltip.js): what a title says, in the app's own bubble. Inverse of the theme, small, quick. */
+.adt-tip{position:fixed;top:0;left:0;z-index:2147483000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));padding:5px 9px;
+  border-radius:var(--adt-radius-control);background:var(--adt-color-tip);color:var(--adt-color-on-tip);box-shadow:var(--adt-shadow-overlay);
+  font-family:var(--adt-font);font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);line-height:1.45;letter-spacing:0;
+  white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere;pointer-events:none;opacity:0;-webkit-font-smoothing:antialiased}
+.adt-tip[hidden]{display:none}
+.adt-tip[data-show]{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+  .adt-tip{transform:translateY(3px);transition:opacity var(--adt-motion-hover) ease,transform var(--adt-motion-hover) var(--adt-ease)}
+  .adt-tip[data-side="above"]{transform:translateY(-3px)}
+  .adt-tip[data-show]{transform:none}
+}
+
+/* Tool bar: the one line at the top of a page (DESIGN.md 작업실 틀 2). It wraps instead of overlapping. */
+.adt-toolbar{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:var(--adt-toolbar-height);
+  padding:8px 12px;border-bottom:1px solid var(--adt-color-border)}
+.adt-toolbar__title{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.adt-toolbar__spacer{flex:1 1 0;min-width:0}
+
+/* A chip whose words may be longer than its place: the words end in an ellipsis, the dot stays. */
+.adt-chip--fit{max-width:100%;min-width:0}
+.adt-chip--fit>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* Words for screen readers only. An icon button names itself with aria-label; this is for longer text. */
+.adt-visually-hidden{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Loading: the mark of what is opening, its name, a thin bar. One look everywhere. */
+.adt-loader{display:grid;justify-items:center;align-content:center;gap:12px;min-height:100%;padding:24px;color:var(--adt-color-text-1)}
+.adt-loader__mark{width:48px;height:48px;color:var(--adt-color-accent)}
+.adt-loader__label{margin:0;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1);font-variant-numeric:tabular-nums}
+.adt-loader__bar{width:min(100%,168px);height:4px;overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--adt-color-border)}
+.adt-loader__bar::after{content:"";display:block;width:40%;height:100%;border-radius:inherit;
+  background:linear-gradient(90deg,var(--adt-color-accent),var(--adt-color-status-info),var(--adt-color-accent));
+  animation:adt-loader-sweep 1.2s ease-in-out infinite alternate}
+@keyframes adt-loader-sweep{to{transform:translateX(150%)}}
+@keyframes adt-loader-breathe{from{opacity:.35}to{opacity:1}}
+
+@media(prefers-reduced-motion:reduce){
+  .adt-card,.adt-btn,.adt-seg button,.adt-switch i,.adt-switch i::after{transition:none}.adt-card:hover{transform:none}
+  /* Still moving, in place: a loader that stands perfectly still reads as one that stopped. */
+  .adt-loader__bar::after{animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto}
+}
+@media(forced-colors:active){.adt-card,.adt-btn,.adt-input,.adt-select{border:1px solid ButtonText}}
+
+/* A control whose face is a line icon (shell/icons.js iconLabel): the icon alone, or the icon and then its word.
+   Zero specificity on the layout, so a panel that lays its button out itself keeps its own rule. */
+:where([data-line-icon]:not([hidden])){display:inline-flex;align-items:center;justify-content:center}
+[data-line-icon]>.adt-icon{width:14px;height:14px;flex:none;vertical-align:-2px}
+[data-face="both"]>.adt-icon{margin-right:6px}
+[data-face="icon"]{line-height:0}
+
+/* Touch screens (2026-12-16, phones and tablets): a control answers a tap with its own pressed state, not the browser's
+   grey flash; holding a finger on it shows its name (shell/tooltip.js), not a text selection or a link callout. */
+@media(hover:none) and (pointer:coarse){
+  :where(button,[role=button],[role=tab],[role=switch],a,summary,.adt-btn,.adt-chip){
+    -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+}
+
+/* Opened from its icon (a home screen, a desktop: shell/home_install.js). A phone keeps the page inside the screen's
+   safe area and shows what is behind the page in the bands it leaves beside a notch and under the home bar: the
+   frame's colour, not the browser's white. */
+@media (display-mode:standalone),(display-mode:fullscreen){
+  html{background:var(--adt-color-frame)}
+}

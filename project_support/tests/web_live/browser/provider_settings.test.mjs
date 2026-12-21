@@ -42,11 +42,13 @@ test('a refused change goes back to what the server holds', async () => {
   assert.equal(row.value, 'osm', 'an unknown stored value falls back to the first choice');
 });
 
-test('the settings panel holds terrain, imagery and building providers under the map display switches', () => {
+test('the settings panel groups terrain, imagery and building providers under map sources', () => {
   const app = readFileSync(new URL('app.js', web), 'utf8');
   assert.match(app, /providerSetting\(\{document,id:'imagery-provider'/);
   assert.match(app, /providerSetting\(\{document,id:'building-provider'/);
-  assert.match(app, /displaySettings\.append\(providerRows\.terrain\.row,providerRows\.imagery\.row,providerRows\.buildings\.row\)/);
+  // The three kinds a person chooses, then how strongly the buildings are drawn: all a person sets about the map's data.
+  assert.match(app, /\$\('map-sources'\)\.append\(providerRows\.terrain\.row,providerRows\.imagery\.row,providerRows\.buildings\.row,buildingOpacityRow\.row\)/);
+  assert.doesNotMatch(app, /\$\('building-settings'\)/);
   assert.match(app, /libraryPanel\.setField\('imagery','provider',value\)/);
   assert.match(app, /setBuildingsProvider\(values\?\.provider\)/);
   assert.match(app, /setImagerySource\(values\?\.provider\)/);

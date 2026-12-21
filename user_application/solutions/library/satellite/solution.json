@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "solution": "satellite",
+  "domain": "library",
+  "home_domain": "satellite",
+  "order": 90,
+  "entry": "studio",
+  "label": "Library",
+  "icon": "cube",
+  "line": "위성과 우주정거장 3D 모델",
+  "time": "보기",
+  "needs_link": false,
+  "requires": [
+    "model_gallery",
+    "shell"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "view",
+      "label": "보기",
+      "items": [
+        {
+          "id": "viewer",
+          "label": "3D 모델",
+          "opens": "model_gallery",
+          "module": "model_gallery",
+          "icon": "cube",
+          "line": "조명과 배경 전환, 이미지와 영상 저장",
+          "groups": [
+            "satellite"
+          ]
+        }
+      ]
+    }
+  ]
+}

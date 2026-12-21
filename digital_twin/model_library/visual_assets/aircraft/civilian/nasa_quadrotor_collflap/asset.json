@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "asset_id": "nasa_quadrotor_collflap",
-  "title": "NASA Quadrotor 기준기체 (콜렉티브·플랩)",
+  "title": "NASA Quadrotor 기준기체 (콜렉티브, 플랩)",
   "category": "aircraft/civilian",
   "purpose": "visual_only",
   "representation": "specific",
@@ -41,7 +41,7 @@
     "origin": "Visual footprint centre at ground level; not a mass-property or CG definition"
   },
   "geometry": {
-    "meshes": 22,
+    "meshes": 49,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
@@ -64,8 +64,8 @@
   },
   "model": {
     "path": "model.glb",
-    "bytes": 1345632,
-    "sha256": "0eb79d949fb7b8fe68b412d771fa598d97db4a766c8307a6b6aa3f8bfb55d16e"
+    "bytes": 1595100,
+    "sha256": "2368f8b10823cc60ae27d08e9de7ff58ab17c0983109458020a8228615cced78"
   },
   "validation": {
     "container": "passed",
@@ -73,10 +73,11 @@
     "gltf_errors": 0,
     "gltf_warnings": 0,
     "browser": "passed",
-    "browser_sha256": "0eb79d949fb7b8fe68b412d771fa598d97db4a766c8307a6b6aa3f8bfb55d16e",
-    "browser_scope": "Manual Three.js exterior inspection of 9 models; Cesium 1.143 using production loadVisualModel and RotorSpin loaded 9 models with no missing rig nodes. Hover/cruise inspected for multi-tiltrotor, tiltduct and tiltwing. Not an actual flight mission or all-seat cockpit acceptance.",
+    "browser_sha256": "2368f8b10823cc60ae27d08e9de7ff58ab17c0983109458020a8228615cced78",
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
     "http_model_and_thumbnail_sha256": "passed",
-    "physical_dimensions_verified": false
+    "physical_dimensions_verified": false,
+    "gltf_validator_version": "2.0.0-dev.3.10"
   },
   "rotors": {
     "axis": "y",
@@ -326,10 +327,35 @@
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 47111,
-    "sha256": "703fdcd5627db13c57420853135b75e68f1075af3ef5e3929d33b5bd9b379a24",
+    "bytes": 16747,
+    "sha256": "558c7826aaa41fb5850028f8833d658d6d98f98faf5edae96e86b423dcf3d331",
     "width": 760,
     "height": 428,
-    "view": "Repaired model, manual browser studio render; no GLB loaded by the library shelf"
+    "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
+  },
+  "refine": {
+    "tool": "project_support/tools/visual_assets/refine_nasa_airframes.py",
+    "version": "nasa_livery_20261130",
+    "source_sha256": "84ec0d64c6cf08810baab2d47787e41d82f74395a10ad55cf203a05f11d9da4d",
+    "livery": {
+      "after": "EHang 216 and air-ambulance multirotors: white with a crimson belly",
+      "colours": {
+        "body": "#f5f5f3",
+        "belly": "#c21f32",
+        "stripe": "#c21f32",
+        "accent": "#c21f32",
+        "boom": "#f5f5f3",
+        "nacelle": "#2b2f34"
+      },
+      "window_frames": "dark",
+      "blade_tips": "#f5f5f3",
+      "marks": "none: no maker, operator or NASA insignia"
+    },
+    "rotors": "Blades redrawn from blade count, declared diameter and the measured phase of the source blades; node names, frames and turn directions unchanged.",
+    "triangles": {
+      "before": 53024,
+      "after": 75026
+    },
+    "tilt": []
   }
 }

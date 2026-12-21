@@ -1,0 +1,52 @@
+<?xml version='1.0' encoding='utf-8'?>
+<propeller name="Propeller">
+	<ixx unit="KG*M2"> 0.000452 </ixx>
+	<diameter unit="IN"> 16.0 </diameter>
+	<numblades> 2 </numblades>
+	<minpitch> 5.4 </minpitch>
+	<maxpitch> 5.4 </maxpitch>
+	<minrpm> 0 </minrpm>
+	<maxrpm> 10000 </maxrpm>
+
+	<table name="C_THRUST" type="internal">
+		<tableData>
+			0.00	0.0645
+			0.05	0.0630
+			0.10	0.0608
+			0.15	0.0578
+			0.20	0.0540
+			0.25	0.0494
+			0.30	0.0440
+			0.35	0.0378
+			0.40	0.0308
+			0.45	0.0230
+			0.50	0.0145
+			0.55	0.0051
+			0.60	-0.0051
+			0.65	-0.0161
+			0.70	-0.0279
+			0.75	-0.0404
+		</tableData>
+	</table>
+
+	<table name="C_POWER" type="internal">
+		<tableData>
+			0.00	0.0229
+			0.05	0.0235
+			0.10	0.0238
+			0.15	0.0239
+			0.20	0.0237
+			0.25	0.0232
+			0.30	0.0225
+			0.35	0.0215
+			0.40	0.0203
+			0.45	0.0187
+			0.50	0.0169
+			0.55	0.0149
+			0.60	0.0126
+			0.65	0.0100
+			0.70	0.0071
+			0.75	0.0040
+		</tableData>
+	</table>
+</propeller>

@@ -44,11 +44,12 @@ def replay_intent(entity, plan, row):
             pairs=pairs[along_leg(leg,row.get('f',0))['index']:]
         points.extend(PredictionWaypoint((a[1],a[0],a[2]),(b[1],b[0],b[2]),float(leg.get('speed_mps',0)),leg['stage']) for a,b in pairs)
         if leg.get('stage')=='landing': break
-    return UamPredictionIntent(entity.entity_id,entity.state_time,entity.entity_id,entity.flight_phase,tuple(points),index)
+    return UamPredictionIntent(entity.entity_id,entity.state_time,entity.entity_id,entity.flight_phase,tuple(points),index,
+                               max_speed_mps=max([1.,*(p.speed_mps for p in points)]))
 
 
 MANUAL_NOTE = ('수동 비행 관측 이력과 계획 경로를 조건으로 한 예측입니다. '
-               '경로 복귀를 가정한 조건부 예측이며 현재 속도의 직선 연장이 아닙니다. 경로 기준 구간은 관측 위치·이동 방향·최근 진행에서 추정하며 조종사의 실제 목표나 향후 입력을 알 수 없습니다.')
+               '경로 복귀를 가정한 조건부 예측이며 현재 속도의 직선 연장이 아닙니다. 경로 기준 구간은 관측 위치, 이동 방향, 최근 진행에서 추정하며 조종사의 실제 목표나 향후 입력을 알 수 없습니다.')
 
 
 def manual_reference(entity, plan, previous=None):
@@ -105,7 +106,8 @@ def manual_reference(entity, plan, previous=None):
         if leg.get('stage') == 'landing':
             break
     return UamPredictionIntent(entity.entity_id, entity.state_time, entity.entity_id,
-                               entity.flight_phase, tuple(points), index)
+                               entity.flight_phase, tuple(points), index,
+                               max_speed_mps=max([1.,*(p.speed_mps for p in points)]))
 
 
 class ReplayPrediction:

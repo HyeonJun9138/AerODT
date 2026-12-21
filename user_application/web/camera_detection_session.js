@@ -1,7 +1,7 @@
 // One bounded request, paired with its exact captured frame. No simulation truth
-// enters this client; results from previous targets or switches are discarded.
+// enters this client; results from previous targets or switches are discarded. A browser has crypto.randomUUID only on a secure address: from the server's plain http address the session names itself another way (2026-12-16).
 export class CameraDetectionSession {
- constructor({request,release=()=>{},onResult=()=>{},onStatus=()=>{},now=()=>Date.now(),makeId=()=>crypto.randomUUID()}={}){
+ constructor({request,release=()=>{},onResult=()=>{},onStatus=()=>{},now=()=>Date.now(),makeId=()=>globalThis.crypto?.randomUUID?.()??`camera-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}={}){
   Object.assign(this,{request,release,onResult,onStatus,now,makeId});this.enabled=false;this.generation=0;this.sequence=0;this.last=-Infinity;this.pending=null;
  }
  invalidate(){

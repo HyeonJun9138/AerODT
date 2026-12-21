@@ -1,18 +1,40 @@
 """Read-only render projection of the existing visual asset library."""
+import hashlib
 import json
 import math
 from pathlib import Path
+
+
+# Public names are independent of delivery IDs and of the stored source artwork.
+KP2_NAMES = {"kp2a": "KP2A", "kp2a_skid": "KP2A-SKID", "drone_kp2_mini": "KP2C"}
+
+
+def display_files(asset):
+    """Pair a library mesh with its own preview, including the as-built KP2C."""
+    if asset.get("asset_id") == "drone_kp2_mini":
+        visual = asset["vdt_visual"]
+        return visual, visual["preview"]
+    return asset["model"], asset.get("thumbnail") or {}
 
 
 def cockpit_profile(value):
     """Reject malformed view geometry rather than moving a camera to NaN."""
     def vector(v):
         return isinstance(v,list) and len(v)==3 and all(isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x) for x in v)
+
+    def usable_frame(forward, up):
+        if not vector(forward) or not vector(up):
+            return False
+        lengths = math.hypot(*forward), math.hypot(*up)
+        if min(lengths) <= 1e-10:
+            return False
+        fx, fy, fz = (component / lengths[0] for component in forward)
+        ux, uy, uz = (component / lengths[1] for component in up)
+        return math.hypot(fy*uz-fz*uy, fz*ux-fx*uz, fx*uy-fy*ux) > 1e-10
+
     if not isinstance(value,dict) or value.get('schema_version')!=1:
         return None
-    if not all(vector(value.get(k)) for k in ('eye','forward','up')):
-        return None
-    if not all(sum(x*x for x in value[k])>1e-9 for k in ('forward','up')):
+    if not vector(value.get('eye')) or not usable_frame(value.get('forward'), value.get('up')):
         return None
     screens=value.get('screens',[])
     if not isinstance(screens,list) or not screens:
@@ -24,6 +46,11 @@ def cockpit_profile(value):
             return None
         if not all(vector(screen[k]) for k in ('right','up') if k in screen):
             return None
+    if 'viewpoints' in value:
+        seats = value['viewpoints'] if isinstance(value['viewpoints'], list) else []
+        valid = [seat for seat in seats if isinstance(seat, dict) and vector(seat.get('eye'))
+                 and usable_frame(seat.get('forward', value['forward']), seat.get('up', value['up']))]
+        return {**value, 'viewpoints': valid}
     return value
 
 
@@ -45,7 +72,8 @@ def read_visual_catalog(root):
         rights=meta.get('rights',{})
         if rights.get('public_export') is not True:
             continue
-        model=safe(path.parent.relative_to(root)/meta['model']['path'])
+        mesh,thumbnail=display_files(meta)
+        model=safe(path.parent.relative_to(root)/mesh['path'])
         if not model.is_file():
             continue
         kind=('person' if meta['category'].startswith('people/') else
@@ -56,7 +84,7 @@ def read_visual_catalog(root):
             'uri':'/visual-assets/'+model.relative_to(root).as_posix(),
             'metadata_uri':'/visual-assets/'+path.relative_to(root).as_posix(),
             'size_m':size,'temporary':False,'representative':True,
-            'title':meta.get('title',meta['asset_id']),
+            'title':KP2_NAMES.get(meta['asset_id'],meta.get('title',meta['asset_id'])),
             'attribution':'; '.join(str(rights.get(key,'')) for key in ('credit','label','url'))}
         # A flight-only rig never replaces the acquired library model. Source
         # bytes and original appearance remain available to other consumers.
@@ -73,12 +101,41 @@ def read_visual_catalog(root):
                     'size_m': flight.get('display_extent_m', size)}
                 if flight.get('measured_extent_m'):
                     entry['flight_visual']['measured_m'] = flight['measured_extent_m']
+                # An articulated landing gear (struts, links, wheels, light) the display can pose: gear_pose.js.
+                gear = flight.get('landing_gear')
+                if isinstance(gear, dict) and gear.get('legs'):
+                    entry['flight_visual']['landing_gear'] = gear
+                if flight.get('distant_path'):
+                    distant_path = safe(path.parent.relative_to(root) / flight['distant_path'])
+                    if distant_path.is_file():
+                        entry['flight_visual']['distant_uri'] = '/visual-assets/' + distant_path.relative_to(root).as_posix()
+                        if flight.get('distant_articulated') is True:
+                            # Older articulated exteriors omitted the exposure surfaces.
+                            rig = flight['rotors']
+                            omitted = () if flight.get('distant_rotor_exposure') else (
+                                'blur_node', 'blade_node', 'exposure_channel')
+                            entry['flight_visual']['distant_rotors'] = {
+                                'axis': rig['axis'],
+                                'nodes': [{k: v for k, v in node.items() if k not in omitted}
+                                          for node in rig['nodes']],
+                                'tilt': {k: v for k, v in rig['tilt'].items() if k != 'links'},
+                            }
+                            if (flight.get('compact_path') and flight.get('distant_rotor_exposure') is True
+                                    and flight.get('distant_sha256')
+                                    and flight.get('compact_source_sha256') == flight['distant_sha256']):
+                                compact = safe(path.parent.relative_to(root) / flight['compact_path'])
+                                try:
+                                    valid = (compact.is_file() and compact.stat().st_size == flight.get('compact_bytes')
+                                             and hashlib.sha256(compact.read_bytes()).hexdigest() == flight.get('compact_sha256'))
+                                except OSError:
+                                    valid = False
+                                if valid:
+                                    entry['flight_visual']['compact_uri'] = '/visual-assets/' + compact.relative_to(root).as_posix()
         cockpit=cockpit_profile(meta.get('cockpit'))
         if cockpit is not None:
             entry['cockpit']=cockpit
         # The picture the library already produced during review. Browsing the
         # inventory should not have to download and render every model.
-        thumbnail=meta.get('thumbnail') or {}
         if thumbnail.get('path'):
             picture=safe(path.parent.relative_to(root)/thumbnail['path'])
             if picture.is_file():

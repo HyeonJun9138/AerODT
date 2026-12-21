@@ -38,9 +38,11 @@ test('collapse is display-only and hidden contents are removed from keyboard nav
 
 test('Escape only folds this bar and moves focus out of the hidden body',()=>{
   const {view}=harness();let stopped=0,focused=0;
-  view.content.contains=()=>true;view.collapseButton.focus=()=>focused++;
+  view.content.contains=()=>true;view.mini.querySelector('#flight-mini-expand').focus=()=>focused++;
   view.root.onkeydown({key:'Escape',stopPropagation:()=>stopped++});
   assert.equal(stopped,1);assert.equal(focused,1);assert.equal(view.collapsed,true);
+  view.content.contains=()=>false;view.mini.contains=()=>true;view.collapseButton.focus=()=>focused++;
+  view.setCollapsed(false);assert.equal(focused,2);
 });
 
 test('minimised, one flight collapses to the same row a whole day does',()=>{
@@ -94,7 +96,7 @@ test('the small row drives the same replay as the full one',()=>{
   assert.deepEqual(calls.filter(call=>call[0]==='skip').map(call=>call[1]),[-10,10]);
   // And both say the same thing about what the replay is doing.
   view.transport({playing:true,speed:6,following:true});
-  assert.equal(host.querySelector('#flight-mini-play').textContent,'⏸');
+  assert.equal(host.querySelector('#flight-mini-play').getAttribute('data-line-icon'),'pause');
   assert.equal(host.querySelector('#flight-mini-rate').textContent,'×6');
   assert.equal(host.querySelector('#flight-mini-follow').getAttribute('aria-pressed'),'true');
   view.update(sample(15,1));
@@ -159,17 +161,22 @@ test('resizing a paused bar reveals the active phase and releases its observer',
     observe(node){this.node=node;}
     disconnect(){this.disconnected=true;}
   }
-  const document={...fakeDocument,defaultView:{ResizeObserver:Observer}};
+  const measurements=new Map();
+  const body={style:{setProperty:(key,value)=>measurements.set(key,value),removeProperty:key=>measurements.delete(key)}};
+  const document={...fakeDocument,body,defaultView:{ResizeObserver:Observer}};
   const view=new FlightControlBar({document,host:new FakeElement('div')});
   view.show(PLAN,{run_id:'first'},recorded,'source');view.update(sample(15,1));
   view.timeline.clientWidth=300;view.timeline.scrollWidth=700;view.timeline.scrollLeft=0;
   view.timeline.getBoundingClientRect=()=>({left:0,right:300,width:300});
   view.phaseButtons[1].getBoundingClientRect=()=>({left:400,right:500,width:100});
   const scroll=[];view.timeline.scrollTo=options=>scroll.push(options.left);
+  view.surface.getBoundingClientRect=()=>({height:101.4});
   observers[0].callback();assert.deepEqual(scroll,[300]);
+  assert.equal(measurements.get('--flight-console-height'),'102px');
   view.setCollapsed(true);observers[0].callback();assert.equal(scroll.length,1);
   view.show(PLAN,{run_id:'second'},recorded,'source');assert.equal(observers[0].disconnected,true);
   view.destroy();assert.equal(observers[1].disconnected,true);
+  assert.equal(measurements.size,0);
 });
 
 test('floating geometry is scoped, collapsible, keyboard accessible and motion-reduced',()=>{
@@ -180,24 +187,22 @@ test('floating geometry is scoped, collapsible, keyboard accessible and motion-r
   assert.match(css,/order:3;flex-direction:row;flex:1 0 100%/,'narrow header status gets its own row');
 });
 
-test('the console sits on the line the day\'s console uses, in the same material',()=>{
+test('the recorded clock is at the bottom, clear of the live clock and aircraft dashboard',()=>{
   const css=readFileSync(new URL('../../../../user_application/web/flight_control_bar.css',import.meta.url),'utf8');
   const shell=readFileSync(new URL('../../../../user_application/web/styles.css',import.meta.url),'utf8');
   const day=readFileSync(new URL('../../../../user_application/web/scenario_control.css',import.meta.url),'utf8');
-  // The same line under the target chips the scheduled day's console uses, the
-  // same left edge, and it moves with the drawer just as that one does.
+  // The same left edge as the day, and it moves with the drawer.
   assert.match(css,/\.flight-console\{[^}]*left:calc\(var\(--left-offset\) \+ var\(--edge\)\)/);
   assert.match(day,/\.scenario-console\{[^}]*left:calc\(var\(--left-offset\) \+ var\(--edge\)\)/,
     'the rule the day\'s console uses');
-  assert.match(css,/\.flight-console\{[^}]*top:calc\(var\(--edge\) \+ var\(--top-bar\) \+ 6px\)/);
+  assert.match(css,/\.flight-console\{[^}]*bottom:max\(12px,env\(safe-area-inset-bottom\)\)/);
   assert.match(day,/\.scenario-console\{[^}]*top:calc\(var\(--edge\) \+ var\(--top-bar\) \+ 6px\)/);
   assert.match(css,/\.flight-console\{[^}]*justify-content:center/,'centred on that line, like the other');
   assert.match(css,/\.flight-console\{[^}]*transition:left \.22s ease/,'and slides with the drawer');
   assert.doesNotMatch(css,/--credits-reserve/,'nothing left down by the map credits');
-  assert.doesNotMatch(css,/\.flight-console\{[^}]*bottom:/,'and nothing anchored to the bottom edge');
+  assert.match(css,/\.flight-console\{bottom:calc\(var\(--aircraft-dashboard-height/);
   assert.match(css,/\.flight-console-surface\{width:min\(880px,100%\)/,'and the surface caps its own width');
-  // A narrow screen has no room beside the chips, so it spans the width below them.
-  assert.match(css,/@media\(max-width:700px\)\{\.flight-console\{left:10px;right:10px;top:68px\}/);
+  assert.match(css,/@media\(max-width:700px\)\{\.flight-console\{left:calc\(var\(--left-offset\) \+ 8px\);right:8px\}/);
   // Material: the shared glass, not a colour of its own.
   assert.match(css,/\.flight-console-surface\{[^}]*background:var\(--panel-glass\)/);
   assert.match(css,/\.flight-console-surface\{[^}]*border:1px solid var\(--glass-border\)/);
@@ -250,4 +255,80 @@ test('closing works from the expanded row as well as the minimised one',()=>{
   single.root.querySelector('#flight-console-dismiss').click();
   assert.equal(closed, 1);
   assert.equal(host.children.length, 0);
+});
+
+test('time and transport agree at first frame, pause, completion and rewind',()=>{
+  const {host,view}=harness();
+  const status=()=>host.querySelector('#plan-transport-state').textContent;
+  const paint=(playing,t,leg)=>{view.transport({playing,speed:1,following:true});view.update(sample(t,leg));};
+  paint(false,0,0);assert.equal(status(),'재생 준비');assert.equal(view.playButton.getAttribute('data-line-icon'),'play');
+  paint(true,1,0);assert.equal(status(),'재생 중');assert.equal(view.playButton.getAttribute('data-line-icon'),'pause');
+  assert.equal(view.miniPlay.getAttribute('aria-label'),'일시정지');
+  paint(false,3,0);assert.equal(status(),'일시정지');
+  paint(false,30,2);assert.equal(status(),'재생 완료');
+  paint(false,0,0);assert.equal(status(),'재생 준비');
+  const css=readFileSync(new URL('../../../../user_application/web/flight_control_bar.css',import.meta.url),'utf8');
+  assert.doesNotMatch(css,/content:\s*['"]\s*진행 중/);
+  view.destroy();
+});
+
+test('folded replay keeps play and time at hand and the other controls in a keyboard disclosure',()=>{
+  const {view}=harness();view.setCollapsed(true);
+  const more=view.mini.querySelector('details'),label=more?.querySelector('summary');
+  assert.ok(label);assert.ok(more.querySelector('#flight-mini-dismiss'));
+  assert.equal(more.querySelector('#flight-mini-play'),null);
+  let focused=0,stopped=0;label.focus=()=>focused++;more.open=true;
+  view.root.onkeydown({key:'Escape',stopPropagation:()=>stopped++});
+  assert.equal(more.open,false);assert.equal(focused,1);assert.equal(stopped,1);
+  more.open=true;view.setCollapsed(false);assert.equal(more.open,false);
+  assert.equal(view.collapsed,false);
+});
+
+test('replay and return to the scenario do not share the same upper left docking point',()=>{
+  const read=path=>readFileSync(new URL('../../../../user_application/web/'+path,import.meta.url),'utf8');
+  const tools=read('domains/uam/integrated_operations/workspace_tools.css');
+  assert.match(tools,/:has\(\.sc-recover\)[^{]*> \.cockpit-toolbar\s*\{[^{]*112px/);
+  assert.match(tools,/#camera button\s*\{[^}]*min-height:28px/);
+  assert.match(read('flight_control_bar.css'),/#plan-scrub\{[^}]*height:28px/);
+  assert.match(read('main_workspace.css'),/\.mw-modes \.mw-mode\{min-height:28px/);
+});
+
+test('one route offers explicit speeds, phases and actions without pausing, resetting or seeking', () => {
+  const calls = [];
+  const {view,host} = harness({speeds:[1,2,4,10,30], setRate:n=>calls.push(n), toggle:()=>calls.push('play')});
+  view.transport({playing:true, speed:4, following:false});
+  const byId = id =>host.querySelector('#'+id);
+  const rate = byId('plan-rate'), speeds = byId('plan-speeds'), tools = byId('plan-tools');
+  assert.equal(speeds.hidden, true);
+  rate.click();
+  assert.equal(byId('plan-speed-4').getAttribute('aria-pressed'),'true');
+  assert.equal(speeds.hidden,false);
+  byId('plan-show-steps').click();
+  assert.equal(speeds.hidden,true);
+  assert.equal(view.content.hidden,false);
+  byId('plan-more').click();
+  assert.equal(view.content.hidden,true);
+  assert.equal(tools.hidden,false);
+  view.root.onkeydown({key:'Escape',stopPropagation(){}});
+  assert.equal(tools.hidden,true);
+  assert.equal(view.collapsed,false);
+  assert.deepEqual(calls,[]);
+  rate.click();byId('plan-speed-10').click();
+  assert.deepEqual(calls,[10]);
+  assert.equal(speeds.hidden,true);
+  rate.click();view.setCollapsed(true);
+  assert.equal(speeds.hidden,true);
+  assert.equal(rate.getAttribute('aria-expanded'),'false');
+});
+
+test('mobile map controls clear the whole expanded playback area and group adjustments under View',()=>{
+  const read=path=>readFileSync(new URL('../../../../user_application/web/'+path,import.meta.url),'utf8');
+  const page=read('index.html'),nav=page.match(/<nav id="camera"[\s\S]*?<\/nav>/)?.[0]??'';
+  assert.match(nav,/<details id="camera-height"[^>]+hidden>/);
+  assert.match(nav,/<summary id="camera-height-toggle"/);
+  for(const id of ['camera-lower','camera-raise','camera-height-reset','camera-height-value']){
+    assert.equal(page.split(`id="${id}"`).length,2);
+    assert.ok(nav.includes(`id="${id}"`));
+  }
+  assert.match(read('flight_control_bar.css'),/:has\(#flight-console:not\(\[hidden\]\)\) #camera\{[^}]*--flight-console-height/);
 });

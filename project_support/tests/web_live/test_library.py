@@ -39,7 +39,7 @@ def test_building_distance_migrates_old_settings_without_changing_provider_or_de
     # A setting that did not exist when this file was written arrives at its
     # default, and everything the operator did choose is left exactly as it was.
     assert settings["sources"]["buildings"] == {**old["sources"]["buildings"], "distance": "auto",
-                                                "tint": "neutral", "brightness": 1.0}
+                                                "tint": "neutral", "brightness": 1.0, "vworld_height_offset": 32}
     for distance in ("auto", "near", "city", "metro"):
         settings = validate_settings({"sources": {"buildings": {"distance": distance}}}, base=settings)
         store = SourceSettings(tmp_path / "sources.json")
@@ -53,7 +53,7 @@ def test_building_distance_migrates_old_settings_without_changing_provider_or_de
 def test_defaults_describe_every_source_the_operator_can_touch():
     described = describe_library()
     ids = [source["id"] for source in described["sources"]]
-    assert ids == ["aircraft", "satellite", "weather", "clouds", "uam", "state_estimation", "trajectory_prediction",
+    assert ids == ["aircraft", "satellite", "weather", "uam", "state_estimation", "trajectory_prediction",
                     "risk_prediction", "uam_prediction", "terrain", "buildings", "imagery"]
     for source in described["sources"]:
         assert source["label"] and isinstance(source["fields"], list)
@@ -127,7 +127,7 @@ def test_library_api_reports_state_and_applies_changes(tmp_path):
     with TestClient(app) as client:
         described = client.get("/api/library/sources").json()
         assert described["schema_version"] == 1
-        assert [source["id"] for source in described["sources"]] == ["aircraft", "satellite", "weather", "clouds", "uam", "state_estimation", "trajectory_prediction",
+        assert [source["id"] for source in described["sources"]] == ["aircraft", "satellite", "weather", "uam", "state_estimation", "trajectory_prediction",
                     "risk_prediction", "uam_prediction", "terrain", "buildings", "imagery"]
         assert described["values"]["aircraft"]["poll_seconds"] == 45
         states = {state["id"]: state for state in described["state"]}
@@ -182,7 +182,7 @@ def test_every_source_belongs_to_a_declared_group_so_the_panel_can_fold_them():
     # comes from: other traffic under 교통·공역, our own assets under 자산 상태.
     assert placed["aircraft"] == "asset_states"
     assert placed["satellite"] == "asset_states" and placed["uam"] == "asset_states"
-    assert placed["weather"] == "environment" and placed["clouds"] == "environment"
+    assert placed["weather"] == "environment"
     assert placed["terrain"] == "display"
     assert {"exports", "models"} <= set(groups), "the downloads and the model shelf are folds of their own"
 

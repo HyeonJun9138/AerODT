@@ -9,10 +9,10 @@ export const VERSION = 1;
 // reports where it is rather than which way it was pushed, so it is shaped
 // differently from the three that spring back to centre.
 export const AXIS_FUNCTIONS = [
-  ['roll', '롤 · 좌우 기울기'],
-  ['pitch', '피치 · 앞뒤 기울기'],
-  ['yaw', '요 · 기수 회전'],
-  ['throttle', '스로틀 · 출력'],
+  ['roll', '롤 (좌우 기울기)'],
+  ['pitch', '피치 (앞뒤 기울기)'],
+  ['yaw', '요 (기수 회전)'],
+  ['throttle', '스로틀 (출력)'],
 ];
 
 // What a button may be made to do. `precision` is held rather than pressed --
@@ -30,10 +30,10 @@ export const BUTTON_ACTIONS = [
   ['view_zoom_in', '시야 확대'],
   ['view_zoom_out', '시야 축소'],
   ['precision', '미세 조종 (누르는 동안)'],
-  ['hold_altitude', '고도 유지 켜기 · 끄기'],
-  ['hold_position', '위치 유지 켜기 · 끄기'],
+  ['hold_altitude', '고도 유지 켜고 끄기'],
+  ['hold_position', '위치 유지 켜고 끄기'],
   ['hold_off', '유지 해제'],
-  ['pause', '일시정지 · 재개'],
+  ['pause', '일시정지와 재개'],
 ];
 export const HELD_ACTIONS = new Set(['view_up','view_down','view_left','view_right','precision', 'view_zoom_in', 'view_zoom_out']);
 

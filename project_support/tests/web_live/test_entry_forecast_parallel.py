@@ -69,7 +69,7 @@ def test_many_requests_are_rehearsed_together_and_report_real_completions(monkey
     routes = [Route(i * .001) for i in range(8)]
     progress = []
     started = time.perf_counter()
-    answers = p.estimate_many([(r, 90.) for r in routes], on_progress=lambda d, t: progress.append((d, t)))
+    answers = p.precise_estimate_many([(r, 90.) for r in routes], on_progress=lambda d, t: progress.append((d, t)))
     wall = time.perf_counter() - started
     assert answers == [120.] * 8
     assert progress == [(i, 8) for i in range(0, 9)], 'zero then one update per completed native rehearsal'
@@ -80,13 +80,13 @@ def test_many_requests_are_rehearsed_together_and_report_real_completions(monkey
 def test_identical_requests_fly_once_and_the_cache_answers_the_rest(monkeypatch):
     p, forecast = pilots(monkeypatch)
     same = Route(.01)
-    answers = p.estimate_many([(same, 45.), (same, 45.), (same, 45.0004), (Route(.02), 45.)])
+    answers = p.precise_estimate_many([(same, 45.), (same, 45.), (same, 45.0004), (Route(.02), 45.)])
     assert answers == [120., 120., 120., 120.]
     # Two keys: equal geometry shares, and heading is intentionally rounded.
     assert len(forecast.calls) == 2, forecast.calls
     # And the single-request path reads the same cache afterwards.
     forecast.calls.clear()
-    assert p.estimate_to_entry(same, 45.) == 120.
+    assert p.precise_estimate_to_entry(same, 45.) == 120.
     assert forecast.calls == []
 
 
@@ -95,7 +95,7 @@ def test_arrival_fato_suffixes_share_the_forecast_that_stops_before_descent(monk
     first, second = Route(.01), Route(.01)
     second.phases[3] = Phase('descent', [(37.51, 127.05, 300.), (37.52, 127.06, 35.)])
     progress = []
-    answers = p.estimate_many([(first, 45.), (second, 45.)],
+    answers = p.precise_estimate_many([(first, 45.), (second, 45.)],
                               on_progress=lambda done, total: progress.append((done, total)))
     assert answers == [120., 120.]
     assert len(forecast.calls) == 1, 'arrival geometry begins after the forecast has already ended'
@@ -114,20 +114,20 @@ def test_a_failed_rehearsal_is_none_for_that_flight_and_stops_nothing_else(monke
         except RuntimeError:
             return None
     monkeypatch.setattr(p, '_forecast_entry', rehearsal)
-    answers = p.estimate_many([(Route(.01), 0.), (bad, 0.), (Route(.02), 0.)])
+    answers = p.precise_estimate_many([(Route(.01), 0.), (bad, 0.), (Route(.02), 0.)])
     assert answers == [90., None, 90.]
-    assert p.estimate_to_entry(bad, 0.) is None, 'the failure is remembered, not retried on every departure'
+    assert p.precise_estimate_to_entry(bad, 0.) is None, 'the failure is remembered, not retried on every departure'
 
 
 def test_cached_duplicates_report_the_one_unique_rehearsal_as_done(monkeypatch):
     p, forecast = pilots(monkeypatch)
     route = Route(.05)
-    p.estimate_to_entry(route, 10.)
+    p.precise_estimate_to_entry(route, 10.)
     progress = []
-    assert p.estimate_many([(route, 10.), (route, 10.)], on_progress=lambda d, t: progress.append((d, t))) == [120., 120.]
+    assert p.precise_estimate_many([(route, 10.), (route, 10.)], on_progress=lambda d, t: progress.append((d, t))) == [120., 120.]
     assert progress == [(1, 1)]
     assert len(forecast.calls) == 1
-    assert p.estimate_many([]) == []
+    assert p.precise_estimate_many([]) == []
 
 
 def test_the_engine_warms_the_day_through_the_batch_and_reports_forecast_routes(monkeypatch):
@@ -163,16 +163,17 @@ def test_the_engine_warms_the_day_through_the_batch_and_reports_forecast_routes(
     events = []
     engine._warm_entry_estimates(lambda phase, done, total: events.append((phase, done, total)))
     assert len(engine.pilots.batches) == 1 and len(engine.pilots.batches[0]) == 2
-    # Two real forecast routes are reported.  The aircraft with no descent is
-    # not presented as completed work, and the count cannot finish early.
-    assert events == [('forecast', 1, 2), ('forecast', 2, 2)]
+    # Three aircraft have a first flight to initialise. Only two need a descent
+    # forecast. The idle tail contributes to neither progress counter.
+    assert events == [('initialize', 0, 3), ('initialize', 1, 3), ('initialize', 2, 3),
+                      ('initialize', 3, 3), ('forecast', 1, 2), ('forecast', 2, 2)]
 
 
 def test_the_single_forecast_still_works_and_caps_its_cache(monkeypatch):
     p, forecast = pilots(monkeypatch)
-    p._entry_estimates = {('k%d' % i,): 1. for i in range(1024)}
-    assert p.estimate_to_entry(Route(.07), 0.) == 120.
-    assert len(p._entry_estimates) == 1, 'a full cache is cleared before the new entry'
+    p._precise_entry_estimates = {('k%d' % i,): 1. for i in range(1024)}
+    assert p.precise_estimate_to_entry(Route(.07), 0.) == 120.
+    assert len(p._precise_entry_estimates) == 1, 'a full precision cache is cleared before the new entry'
 
 
 def test_cached_entry_lookup_never_starts_a_rehearsal(monkeypatch):
@@ -181,7 +182,7 @@ def test_cached_entry_lookup_never_starts_a_rehearsal(monkeypatch):
     try:
         assert p.cached_entry_estimate(route,45) is None
         assert not forecast.calls
-        assert p.estimate_to_entry(route,45)==120
+        assert p.precise_estimate_to_entry(route,45)==120
         assert p.cached_entry_estimate(route,45)==120
         assert len(forecast.calls)==1
     finally:
@@ -275,12 +276,12 @@ def test_prepare_starts_the_rehearsal_beside_the_day_and_answers_once_it_lands(m
     p, forecast = pilots(monkeypatch, cost_s=.05)
     route = Route(.03)
     try:
-        assert p.prepare_entry_estimate(route, 45.) is False, 'not prepared yet: started, not flown here'
+        assert p.prepare_precise_entry(route, 45.) is False, 'not prepared yet: started, not flown here'
         assert p.cached_entry_estimate(route, 45.) is None
         deadline = time.time() + 3
-        while not p.prepare_entry_estimate(route, 45.) and time.time() < deadline:
+        while not p.prepare_precise_entry(route, 45.) and time.time() < deadline:
             time.sleep(.01)
-        assert p.prepare_entry_estimate(route, 45.) is True
+        assert p.prepare_precise_entry(route, 45.) is True
         assert p.cached_entry_estimate(route, 45.) == 120.
         assert len(forecast.calls) == 1, 'asked many times, flown once'
     finally:

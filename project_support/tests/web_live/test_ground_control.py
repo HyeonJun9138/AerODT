@@ -136,6 +136,46 @@ def test_unrelated_routes_and_ports_are_parallel():
     assert all(r.stop_distance_m == 100 for r in result.values())
 
 
+def test_distant_same_port_observation_is_skipped_but_boundary_still_uses_exact_check(monkeypatch):
+    from digital_twin.model_library import ground_routes
+    control = VertiportGroundControl()
+    a = request('A')
+    original = ground_routes.RouteGeometry.occupied_intervals
+    calls = []
+    def counted(self, other, *args, **kwargs):
+        calls.append(other.points)
+        return original(self, other, *args, **kwargs)
+    monkeypatch.setattr(ground_routes.RouteGeometry, 'occupied_intervals', counted)
+    distant = GroundObservation('D', 'V', (10000., 10000.), 7.)
+    assert control.authorize([a], [distant], 0)['A'].stop_distance_m == 100
+    assert not calls
+    near = GroundObservation('N', 'V', (50., 14.), 7.)
+    control.authorize([a], [near], 1)
+    assert calls, 'a point at the collision radius must reach the exact geometry check'
+
+
+def test_departure_review_drops_distant_points_before_geometry_but_checks_a_moving_blocker(monkeypatch):
+    from user_application.uam_mission import ground_control as module
+    layout = dict(nodes=[{'id': 'G', 'position_m': [0., 0.]}, {'id': 'F', 'position_m': [40., 0.]}],
+                  edges=[{'from': 'G', 'to': 'F', 'length_m': 40.}],
+                  gates=[{'id': 'G'}], fatos=[{'id': 'F'}])
+    control = VertiportGroundControl()
+    control.configure_vertiport('V', layout, radius_m=1.)
+    calls = []
+    original = module.route_geometry
+    monkeypatch.setattr(module, 'route_geometry', lambda points: calls.append(points) or original(points))
+
+    def check(point):
+        blocker = GroundObservation('B', 'V', point, 1.)
+        return control.propose_routes('V', 'G', 'F', aircraft_id='A', radius_m=1., observations=[blocker])[0]
+
+    assert check((40., 400.)).clear
+    assert all(len(points) > 1 for points in calls)
+    result = check((2., 20.))
+    assert not result.clear and result.blocked_by == ('B',)
+    assert check((40., 400.)).clear
+
+
 def test_arrival_priority_aging_and_order_invariance():
     a = request('A', ((-50., 0.), (50., 0.)))
     b = request('B', ((0., -50.), (0., 50.)), arrival=True)
@@ -460,6 +500,29 @@ def test_registered_identical_and_reversed_route_do_not_create_self_conflict():
     result = control.authorize([a], [GroundObservation('P', 'V', (20., 0.))], 0)['A']
     assert result.stop_distance_m == pytest.approx(55.99)
     assert result.blocked_by == ('P',)
+
+
+def test_current_position_hold_preserves_blocker_without_scanning_future_intersections(monkeypatch):
+    from digital_twin.model_library.ground_routes import RouteGeometry
+
+    control = VertiportGroundControl()
+    moving = request('A', ((0., 0.), (100., 0.)), distance_m=30.)
+    crossing = ((40., -50.), (40., 50.))
+    control.configure_routes('V', (crossing,))
+    calls = []
+    original = RouteGeometry.occupied_intervals
+
+    def counted(route, other, *args):
+        calls.append(other.points)
+        return original(route, other, *args)
+
+    monkeypatch.setattr(RouteGeometry, 'occupied_intervals', counted)
+    occupied = GroundObservation('P', 'V', (40., 0.), 7.)
+    held = control.authorize([moving], [occupied], 0.)['A']
+    assert held.stop_distance_m == moving.distance_m and held.speed_limit_mps == 0.
+    assert held.blocked_by == ('P',)
+    assert calls == [(occupied.point_m,)]
+    assert control.authorize([moving], [], 1.)['A'].stop_distance_m == 100.
 
 
 def test_registered_shared_corridors_do_not_lock_a_clear_route_or_other_port():

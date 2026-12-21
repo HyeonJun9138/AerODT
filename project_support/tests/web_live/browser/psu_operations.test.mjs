@@ -39,13 +39,44 @@ test('selection shows traffic reason and keeps map navigation an explicit action
  view.inspector.querySelector('.psu-track-button').click();assert.deepEqual(nav,['UAM0']);
  view.update(data,{}, {error:'offline'});assert.match(view.health.textContent,/수신 지연/);assert.match(view.inspector.textContent,/최근 확인/);
 });
+test('selected arrival shows its assigned PSU bay coordinates and height',()=>{
+ const {view}=make(),data=snapshot();
+ Object.assign(data.arrivals[0].instruction,{holding_slot:'VP0/F1/B2',holding_target:[37.51724,127.02312,158.7]});
+ view.update(data,{});view.flightRows.querySelector('button').click();
+ assert.match(view.inspector.textContent,/VP0\/F1\/B2.*37.51724.*127.02312.*159 m/);
+});
+test('forecast distinguishes per-pad landing order from request number and missing energy from zero',()=>{
+ const {view}=make(),data=snapshot(),row=data.arrivals[0];
+ row.sequence=7;
+ row.arrival_forecast={order:2,expected_wait_s:76.8,touchdown_soc_pct:18.24,reserve_soc_pct:20,critical_soc_pct:10,reason:'예비 잔량 확보'};
+ view.update(data,{});view.selectFlight(row.flight_id);
+ assert.match(view.inspector.textContent,/접수 번호 #7/);
+ assert.match(view.inspector.textContent,/예상 접지 순서 · F1 2번째/);
+ assert.match(view.inspector.textContent,/예상 추가 대기 77초 · 예상 접지 잔량 18.2%/);
+ assert.match(view.flightRows.textContent,/패드 내 예상 2번째/);
+ assert.match(view.flightRows.textContent,/추가 대기 77초/);
+ assert.match(view.flightRows.textContent,/예상 접지 잔량 18.2%/);
+ assert.match(view.inspector.textContent,/예비 잔량 기준 20% 미달 예상/);
+ row.arrival_forecast.touchdown_soc_pct=7.8;
+ row.arrival_forecast.group_warning='현재 가능한 모든 순서에서 한 편 이상 위험 잔량 미달 예상';view.update(data,{});
+ assert.match(view.inspector.textContent,/위험 잔량 기준 10% 미달 예상/);
+ assert.match(view.inspector.textContent,/F1 · 현재 가능한 모든 순서/);
+ delete row.arrival_forecast.group_warning;
+ row.arrival_forecast.touchdown_soc_pct=null;view.update(data,{});
+ assert.match(view.inspector.textContent,/예상 접지 잔량 미산출/);
+ assert.doesNotMatch(view.inspector.textContent,/미달 예상/);
+ row.phase='gate_in';view.update(data,{});
+ assert.match(view.inspector.textContent,/최근 접지 예측/);assert.doesNotMatch(view.flightRows.textContent,/패드 내 예상 2번째/);
+ view.destroy();
+});
 test('sidebar stays a short summary; full operational data opens in Control Panel',()=>{
  const document={...fakeDocument,body:new FakeElement('body')},side=new FakeElement('aside');
  const session={data:{facilities:{},requests:[],history:[],server_time:0},subscribe:()=>()=>{},online:true};
  const panel=new PsuPanel({document,session});panel.decks=snapshot();panel.render(side);
  assert.equal(side.querySelectorAll('.psu-side-port').length,3);assert.equal(side.querySelector('input'),null);assert.equal(side.querySelector('table'),null);
- side.querySelector('.stakeholder-launch').click();assert.equal(panel.workspace,'live');assert.equal(panel.operations.flightRows.children.length,20);
- panel.practiceTab.click();assert.equal(panel.liveHost.inert,true);assert.equal(panel.practice.hidden,false);panel.destroy();
+ side.querySelector('.stakeholder-launch').click();assert.equal(panel.workspace,'live');assert.equal(panel.monitor.list.children.length,45);
+ panel.detailTab.click();assert.equal(panel.operations.flightRows.children.length,20);
+ panel.liveTab.click();assert.equal(panel.liveHost.inert,true);assert.equal(panel.monitor.node.hidden,false);panel.destroy();
 });
 test('failed polling retains the last real snapshot and late reads cannot revive destroyed views',async()=>{
  let fail=false,resolve;const session={data:{facilities:{},requests:[]},subscribe:()=>()=>{}};
@@ -59,6 +90,30 @@ test('closing resources and returning to all decks clears the old deck and polli
  await Promise.resolve();await Promise.resolve();assert.equal(detail.id,'VP0');detail.close();assert.equal(view.mode,'flow');
  view.setMode('deck');await Promise.resolve();await Promise.resolve();assert.equal(detail.id,'VP0');
  view.update(snapshot(),{});assert.equal(detail.id,null);assert.equal(detail.timer,null);view.destroy();
+});
+test('selected vertiport shows its full-day schedule with filters and bounded rows',async()=>{
+ const document={...fakeDocument,body:new FakeElement('body')},reads=[];
+ const rows=Array.from({length:65},(_,i)=>({time_s:3600+i*60,time:'01:00',direction:i%2?'arrival':'departure',
+   flight_id:`F${i}`,aircraft_id:`A${i}`,counterpart:'VP2',counterpart_name:'천호',gate:'G1',fato:'F1',status:'scheduled',status_text:'예정'}));
+ const view=new PsuOperations({document,scheduleApi:async id=>{reads.push(id);return {vertiport_id:id,date:'2026-10-10',clock:'01:00',movements:rows};}});
+ view.render(document.body);view.update(snapshot(),{VP0:'여의도'},{deckId:'VP0'});view.setMode('schedule');
+ await Promise.resolve();assert.deepEqual(reads,['VP0']);assert.equal(view.scheduleRows.children.length,40);
+ assert.match(view.scheduleNote.textContent,/계획 65건/);view.scheduleNext.click();assert.equal(view.scheduleRows.children.length,25);
+ view.scheduleFilters.querySelector('[data-filter=arrival]').click();assert.equal(view.scheduleRows.children.length,32);
+ view.scheduleSearchBox.oninput({target:{value:'F1'}});assert.equal(view.scheduleRows.children.length,6);
+ view.setMode('flow');assert.equal(view.scheduleTimer,null);view.destroy();
+});
+test('clicking a PSU port opens its day view before resource detail',async()=>{
+ const document={...fakeDocument,body:new FakeElement('body')},side=new FakeElement('aside');
+ const session={data:{facilities:{},requests:[],history:[],server_time:0},subscribe:()=>()=>{},online:true};
+ const panel=new PsuPanel({document,session,api:{vertiportSchedule:async id=>({vertiport_id:id,movements:[]})}});
+ panel.decks=snapshot();panel.render(side);panel.open();
+ panel.detailTab.click();panel.operations.deckList.querySelector('.psu-port-row').click();
+ assert.equal(panel.deckId,'VP6');assert.equal(panel.operations.mode,'schedule');
+ assert.equal(panel.operations.scheduleHost.hidden,false);
+ panel.openDeck('VP6');assert.equal(panel.deckId,'VP6');
+ await Promise.resolve();assert.equal(panel.operations.scheduleData.vertiport_id,'VP6');
+ panel.destroy();
 });
 test('late layout and occupancy responses cannot overwrite a newer deck or restart closed polling',async()=>{
  const layouts={},reads={};const detail=new DeckDetail({document:fakeDocument,api:{vertiport:id=>new Promise(r=>layouts[id]=r),occupancy:id=>new Promise(r=>reads[id]=r)}});
@@ -74,7 +129,7 @@ test('PSU ground status ignores stale landing or holding permission and separate
  const row={state:'cleared',phase:'gate_in',ground_waiting:true,
    instruction:{action:'ground_wait',reason:'도착 기체 통과 대기',clearance:'hold'}};
  assert.deepEqual(clearanceState(row),{id:'ground_wait',label:'지상 대기'});
- assert.deepEqual(clearanceState({...row,ground_waiting:false}),{id:'taxi',label:'지상 이동 · 감속'});
+ assert.deepEqual(clearanceState({...row,ground_waiting:false}),{id:'taxi',label:'지상 이동 감속'});
  assert.equal(clearanceState({phase:'gate_out',instruction:{clearance:'land'}}).id,'taxi');
  assert.equal(clearanceState({...row,state:'refused'}).id,'refused');
 });
@@ -87,8 +142,8 @@ test('PSU inspector exposes ground reason, blocker and planned versus assigned g
      wait_seconds:8,stop_distance_m:27.5,distance_m:25,updated_s:999}};
  view.update(data,{});view.selectFlight('FL0');
  assert.match(view.inspector.textContent,/지상 대기/);assert.match(view.inspector.textContent,/도착 기체 통과 대기/);
- assert.match(view.inspector.textContent,/UAM0070/);assert.match(view.inspector.textContent,/계획 Gate/);
- assert.match(view.inspector.textContent,/G1/);assert.match(view.inspector.textContent,/배정 Gate/);
+ assert.match(view.inspector.textContent,/UAM0070/);assert.match(view.inspector.textContent,/계획 주기장/);
+ assert.match(view.inspector.textContent,/G1/);assert.match(view.inspector.textContent,/배정 주기장/);
  assert.match(view.inspector.textContent,/G4/);assert.match(view.inspector.textContent,/계획 Gate 실제 점유/);
  assert.deepEqual(nav,[]);assert.doesNotMatch(view.inspector.textContent,/대기 유지/);
  view.update(data,{}, {error:'offline'});

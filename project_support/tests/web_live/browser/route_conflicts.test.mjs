@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {darkCss} from './css_text.mjs';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
 import {RouteCard} from '../../../../user_application/web/domains/uam/planning/route_card.js';
 import {RoutePanel, fixedSegment, problemText, conflictText, drawnColourNote, linkFromForm, CONFLICT_BATCH} from '../../../../user_application/web/domains/uam/planning/route_panel.js';
@@ -9,7 +10,7 @@ import {FALLBACK_OPTIONS} from '../../../../user_application/web/domains/uam/pla
 
 const web = new URL('../../../../user_application/web/', import.meta.url);
 const app = readFileSync(new URL('app.js', web), 'utf8');
-const css = readFileSync(new URL('styles.css', web), 'utf8');
+const css = darkCss(readFileSync(new URL('styles.css', web), 'utf8'));
 
 const seoul = {latitude: 37.53, longitude: 126.93};
 const fatos = [
@@ -60,7 +61,7 @@ test('a FATO fixes the run: climbing away from one, descending into one; the for
   assert.deepEqual(linkFromForm({from: 'fato:vp-1:F1', to: 'rn-a', segment: 'C'}).definition, {from: 'fato:vp-1:F1', to: 'rn-a', segment: 'C'});
   assert.match(problemText('from: this FATO does not take off'), /이륙용이 아닌 FATO/);
   assert.match(problemText('segment: a route leaves a FATO climbing (C)'), /상승/);
-  assert.match(conflictText(report(1)), /⚠ 건물 충돌 1동 · 가장 가까운 타워 87 m \(지붕 112 m\) · 경로 85 m · 여유 -27 m/);
+  assert.match(conflictText(report(1)), /⚠ 건물 충돌 1동, 가장 가까운 타워 87 m \(지붕 112 m\), 경로 85 m, 여유 -27 m/);
   assert.match(conflictText(report(0, 2)), /△ 건물 근접 2동/);
   assert.match(conflictText(report(0)), /여유 충분/);
 });
@@ -73,7 +74,7 @@ test('linking from a take-off FATO offers only the climb; a both-role FATO switc
   const parts = () => card.root.querySelectorAll('.route-part');
   assert.deepEqual(parts().map(p => p.getAttribute('aria-disabled')), [null, 'true', 'true'], 'cruise and descent are locked');
   assert.deepEqual(parts().map(p => (p.attributes.class ?? '').includes('route-locked')), [false, true, true]);
-  assert.match(card.root.textContent, /FATO에서 출발하는 구간은 상승\(C·D·E\)만/);
+  assert.match(card.root.textContent, /FATO에서 출발하는 구간은 상승\(C, D, E\)만/);
   parts().find(p => p.getAttribute('data-segment') === 'F').click(); await settle();
   assert.equal(calls.createdLinks.length, 0, 'a locked run does nothing when clicked');
   parts().find(p => p.getAttribute('data-segment') === 'C').click(); await settle();
@@ -87,7 +88,7 @@ test('linking from a take-off FATO offers only the climb; a both-role FATO switc
   uses[1].checked = true; uses[1].onchange();
   assert.equal(card.root.querySelector('.route-picked').getAttribute('data-segment'), 'G', 'landing: the descent is the run');
   assert.deepEqual(parts().map(p => p.getAttribute('aria-disabled')), ['true', 'true', null]);
-  assert.match(card.root.textContent, /FATO로 들어오는 구간은 강하\(G·H·I\)만/);
+  assert.match(card.root.textContent, /FATO로 들어오는 구간은 강하\(G, H, I\)만/);
   parts().find(p => p.getAttribute('data-segment') === 'G').click(); await settle();
   assert.deepEqual(calls.createdLinks[1], {from: 'rn-b', to: 'fato:vp-2:F1', segment: 'G'});
 });
@@ -98,10 +99,10 @@ test('editing a FATO link keeps its run locked and shows why a stored one no lon
   panel.render(body); panel.activate(); await panel.ready; await settle();
   assert.match(body.querySelector('#route-summary').textContent, /FATO 불일치 1/);
   panel.mapClick({hit: {kind: 'link', id: 'rl-9'}, screen: {x: 0, y: 0}});
-  assert.match(card.root.querySelector('.route-problem').textContent, /상승\(C·D·E\)이어야 합니다/);
+  assert.match(card.root.querySelector('.route-problem').textContent, /상승\(C, D, E\) 필요, 저장 시 상승으로 수정/);
   assert.equal(card.root.querySelector('[name=segment]').value, 'C', 'the form already holds the run the FATO fixes');
   assert.deepEqual(card.root.querySelectorAll('.route-part').map(p => p.getAttribute('aria-disabled')), [null, 'true', 'true']);
-  assert.match(card.root.textContent, /상승\(C·D·E\)으로 고정/);
+  assert.match(card.root.textContent, /상승\(C, D, E\)으로 고정/);
   card.root.querySelector('form').submit(); await settle();
   assert.deepEqual(calls.updatedLinks[0], ['rl-9', {from: 'fato:vp-2:F1', to: 'rn-a', segment: 'C', name: '잠실 F1 → 진입'}], 'saving fixes it');
 });
@@ -117,7 +118,7 @@ test('the check sends the links in batches, draws each answer as it lands, sums 
   assert.deepEqual(calls.conflicts.map(b => b.links.length), [CONFLICT_BATCH, 2], 'two batches');
   assert.equal(events.conflicts.length, 2, 'the map heard each batch');
   assert.equal(panel.conflicts.get('rl-0').collisions, 1);
-  assert.match(body.querySelector('#route-summary').textContent, /건물 충돌 1구간 · 근접 1구간 \(검사 10\)/);
+  assert.match(body.querySelector('#route-summary').textContent, /건물 충돌 1구간, 근접 1구간 \(검사 10\)/);
   assert.match(events.notices.at(-1)[1], /충돌 1구간, 근접 1구간 \(10구간 검사\)/);
   assert.equal(body.querySelector('#route-check').disabled, false);
   assert.equal(body.querySelector('#route-check').textContent, '건물 충돌 검사');
@@ -135,7 +136,7 @@ test('without building data the check says what is missing, and a link that goes
     conflicts: () => {throw Object.assign(new Error('HTTP 404'), {status: 404, data: {error: 'buildings_not_configured'}});}});
   panel.render(body); panel.activate(); await panel.ready; await settle();
   body.querySelector('#route-check').click(); await settle();
-  assert.match(events.notices.at(-1)[1], /브이월드 건물 자료가 필요합니다/);
+  assert.match(events.notices.at(-1)[1], /브이월드 건물 자료 필요/);
   assert.equal(panel.checking, null);
   panel.conflicts.set('rl-1', report(1));
   state.links = [];
@@ -188,7 +189,7 @@ test('the layer paints what the check said: red through a building, amber close 
   const marks = entities.values.filter(e => e.label && !e.aerodtRoute?.kind?.startsWith('node') && e.point && e.aerodtRoute?.kind === 'link');
   assert.equal(marks.length, 2, 'the worst building under each link is marked');
   const worst = marks.find(m => m.aerodtRoute.id === 'rl-1');
-  assert.match(worst.label.text, /⚠ 건물 충돌 · 타워 87 m\n경로 85 m · 여유 -27 m/);
+  assert.match(worst.label.text, /⚠ 건물 충돌, 타워 87 m\n경로 85 m, 여유 -27 m/);
   assert.equal(worst.position.z, 112, 'on the building top');
   assert.match(marks.find(m => m.aerodtRoute.id === 'rl-2').label.text, /△ 건물 근접/);
   assert.equal(entities.values.length, before + 4, 'a marker and a drop line each');
@@ -243,8 +244,8 @@ test('the card says which colour the map is using, and why it is not the segment
   const near = {collisions: 0, tight: 2, buildings: [{name: '타워', height_m: 73, top_m: 73, path_m: 103, clearance_m: 29}]};
   const hit = {collisions: 1, tight: 0, buildings: [{name: '타워', height_m: 73, top_m: 73, path_m: 60, clearance_m: -4}]};
   assert.match(drawnColourNote(near, 'G'), /건물 근접 경고색\(연한 빨강\)/);
-  assert.match(drawnColourNote(near, 'G'), /강하 색으로 돌아옵니다/, 'and which colour it will go back to');
-  assert.match(drawnColourNote(hit, 'C'), /건물 충돌 경고색\(진한 빨강\).*상승 색으로 돌아옵니다/);
+  assert.match(drawnColourNote(near, 'G'), /강하 색으로 복귀/, 'and which colour it will go back to');
+  assert.match(drawnColourNote(hit, 'C'), /건물 충돌 경고색\(진한 빨강\).*상승 색으로 복귀/);
   // Folded letters read as the run that flies them.
   assert.match(drawnColourNote(near, 'H'), /강하 색/);
   // Nothing to explain when the segment's own colour is what is drawn.

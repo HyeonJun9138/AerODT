@@ -105,9 +105,12 @@ if ($Handoff) {
     # Workspace simulation definitions and operator settings are durable input,
     # not disposable output. In particular, never remove vertiports.json,
     # routes.json or simulation/examples. Clean only known regenerated data.
+    # The request schedule (collection) and the saved provider copies
+    # (live_ingestion) are not regenerated for free: they can only come back by
+    # asking the provider again, and losing them is how CelesTrak came to be
+    # asked twice inside its interval and the satellites vanished (2026-11-20,
+    # ADR 20261120_provider_request_guard). They stay.
     Remove-RepositoryDirectory "data\workspace\cache"
-    Remove-RepositoryDirectory "data\workspace\collection"
-    Remove-RepositoryDirectory "data\workspace\live_ingestion"
     Remove-RepositoryDirectory "data\workspace\logs"
     Remove-RepositoryDirectory "data\workspace\performance"
     Remove-RepositoryDirectory "data\workspace\physical_uam"

@@ -1,0 +1,576 @@
+{
+  "schema_version": 1,
+  "vertical_datum": "egm96",
+  "blend_degrees": 0.02,
+  "tiles": [
+    {
+      "file": "n38_e126.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 39.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        38.0,
+        127.0,
+        39.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "c34abf8be7c77f14358bc3786e180d8f419b0499e61010b8f73d4c4e53b4778b",
+      "source_name": "N38E126_FABDEM_V1-2.tif",
+      "source_sha256": "3d552257bbcc9e7979e2a876977ffb9494f426ebc74855dcc4ff61c2b85ba61c"
+    },
+    {
+      "file": "n38_e127.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 39.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        38.0,
+        128.0,
+        39.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "50db0bf2b159eaac491fbedab08b87987cef768641964f81940165254289558f",
+      "source_name": "N38E127_FABDEM_V1-2.tif",
+      "source_sha256": "832977f5cc0174c23af39eb767a90e0324e762450138d9cf7f0f9a560c4a3f7d"
+    },
+    {
+      "file": "n38_e128.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 39.0,
+      "dx": 0.00027777777777778173,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        38.0,
+        129.0,
+        39.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "2500276067289f6384d6a55df6f8849e3aec2495692e05fd9e024e3587caa330",
+      "source_name": "N38E128_FABDEM_V1-2.tif",
+      "source_sha256": "aaf5410c82f831f52c46daf550f7cf8f8aca8475755240ad7762154816909bac"
+    },
+    {
+      "file": "n37_e124.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 124.0,
+      "north": 38.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        124.0,
+        37.0,
+        125.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "65143b8407074058b4887ebbcca3aace627369b2bb72a8b8e80c0888aeedd8b5",
+      "source_name": "N37E124_FABDEM_V1-2.tif",
+      "source_sha256": "805fa06e2e3086ad10784400e4596339d68d81fef56a5f9358300de9c0910a01"
+    },
+    {
+      "file": "n37_e125.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 125.0,
+      "north": 38.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        125.0,
+        37.0,
+        126.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "328f5c9c3245dde77458f0719d7ec6490b981a372cd527141da8d1c33134b1ee",
+      "source_name": "N37E125_FABDEM_V1-2.tif",
+      "source_sha256": "dd73970296fd16fc191d70fba52a9acfeb1a25120fd4b84e81ada5c76d4430d2"
+    },
+    {
+      "file": "n37_e126.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 38.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        37.0,
+        127.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "b755a046563a9c17e10729d82629de3a390283b4032ff4ebec998528df244012",
+      "source_name": "N37E126_FABDEM_V1-2.tif",
+      "source_sha256": "c9eab34603f3bc8200ba78c7f4a5224c57b4f2662f7cd4a13e462c02786de04b"
+    },
+    {
+      "file": "n37_e127.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 38.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        37.0,
+        128.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "610d23dda3668b68814aedf14de6d16c21efbe3f506e7b35a295df7b4899d258",
+      "source_name": "N37E127_FABDEM_V1-2.tif",
+      "source_sha256": "55a36559c83df1e6848f60a4acf9cc15a522e7ef8508679b948a11522b2c1b14"
+    },
+    {
+      "file": "n37_e128.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 38.0,
+      "dx": 0.00027777777777778173,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        37.0,
+        129.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "2d508965c29c2204849b985d097f15c04ae4adaf603e6469be12c2715b3e3f95",
+      "source_name": "N37E128_FABDEM_V1-2.tif",
+      "source_sha256": "eae6b89cb45051f58c08f040dd884614d6e66f49cec349c72acf6161f1bf9f1f"
+    },
+    {
+      "file": "n37_e129.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 129.0,
+      "north": 38.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        129.0,
+        37.0,
+        130.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "3d454f300e2e38c15081b5fc3e1bd6263415f2d8f6e75fbd68645deece4b4b7e",
+      "source_name": "N37E129_FABDEM_V1-2.tif",
+      "source_sha256": "ba629173805690e83a33ec320f9773b6ce1ea5c81379d3ddec912946fe826f2b"
+    },
+    {
+      "file": "n37_e130.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 130.0,
+      "north": 38.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        130.0,
+        37.0,
+        131.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "1906a05719e9d3492a13db3f8d0e2bcfbb2308566fcf1abb6712a62330036e55",
+      "source_name": "N37E130_FABDEM_V1-2.tif",
+      "source_sha256": "38ed6553ea1d17d4188e0d767a4461d239ec2c781ada600590ae17539b945d3e"
+    },
+    {
+      "file": "n37_e131.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 131.0,
+      "north": 38.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        131.0,
+        37.0,
+        132.0,
+        38.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "75c1c54da0bcf0b58c5ac94e549396e4637308615ee8517dc6a229572232b4fc",
+      "source_name": "N37E131_FABDEM_V1-2.tif",
+      "source_sha256": "f6e5a972e42ac87530f7f7c6f9b6edd9a00d085dafa998bf5260e3e467731b28"
+    },
+    {
+      "file": "n36_e125.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 125.0,
+      "north": 37.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        125.0,
+        36.0,
+        126.0,
+        37.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "626993c03de14aab970e75d0835f860ce9661fdde3ec9ee737e575f2f0078589",
+      "source_name": "N36E125_FABDEM_V1-2.tif",
+      "source_sha256": "6b1334dc548715e960f6b0f5ab3ab99d2fb85880d7349dce75b2f67ad1e309ac"
+    },
+    {
+      "file": "n36_e126.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 37.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        36.0,
+        127.0,
+        37.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "c757a1db7d00f01b09916d3da1a8a37ee9cd9d4fa922be3b79229da6866e2ab3",
+      "source_name": "N36E126_FABDEM_V1-2.tif",
+      "source_sha256": "f8e3da68639a810b4db22ea9ecca47e3ebaccf7224d9bebf06d54e3377befd7b"
+    },
+    {
+      "file": "n36_e127.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 37.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        36.0,
+        128.0,
+        37.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "960c5642f34702e1abbc8375f2100054999eaaa0eb7937e19115240a7fd40cca",
+      "source_name": "N36E127_FABDEM_V1-2.tif",
+      "source_sha256": "97882869a2f29a1e8a9ef965ab973bbcba1fddefe8e7e6994592bb32cfbc5c3d"
+    },
+    {
+      "file": "n36_e128.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 37.0,
+      "dx": 0.00027777777777778173,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        36.0,
+        129.0,
+        37.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "644b65e5d266f6dfb09d2bab1aaf8f46dfa228eec6a5b3256e32e88599486443",
+      "source_name": "N36E128_FABDEM_V1-2.tif",
+      "source_sha256": "fad0afc361ca0ed923ae7466f5d0bb7b9e9371cc95e8e2b250395343a8f85766"
+    },
+    {
+      "file": "n36_e129.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 129.0,
+      "north": 37.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        129.0,
+        36.0,
+        130.0,
+        37.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "f86c7128a3f5578c446de0f03f0d29867f9cdded6c9f58d2e81e43ccef2cba4f",
+      "source_name": "N36E129_FABDEM_V1-2.tif",
+      "source_sha256": "95a5458029f9086d2fd86ad36f30882a6b0ad3dc905c1ce5561f5c0c11df60ab"
+    },
+    {
+      "file": "n35_e125.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 125.0,
+      "north": 36.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        125.0,
+        35.0,
+        126.0,
+        36.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "6a27abf3f9fa7f446e7429590b1a9085e015000309314d70e28f81f7b53c31b2",
+      "source_name": "N35E125_FABDEM_V1-2.tif",
+      "source_sha256": "d24af2a1489fdc210754c8fd32d468c1173190f1b9dc5a09f6ab9ef7d07968a5"
+    },
+    {
+      "file": "n35_e126.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 36.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        35.0,
+        127.0,
+        36.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "afb643eb67950f757b7defc3a77bdcac42a4326816f0fe1409ee8796a28f25bb",
+      "source_name": "N35E126_FABDEM_V1-2.tif",
+      "source_sha256": "90a5dc86d4606e05c1f903b05f4b580af07d1d2c665c0fa7e4007cd39392c2e4"
+    },
+    {
+      "file": "n35_e127.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 36.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        35.0,
+        128.0,
+        36.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "992206f1caa5169fc20cf1512b75202233be92b08bc8f1456c6fdf34cd48855e",
+      "source_name": "N35E127_FABDEM_V1-2.tif",
+      "source_sha256": "da910d44ca67c3cbacb6a127906094be630d2bb462099d167655ab6461ba0eb3"
+    },
+    {
+      "file": "n35_e128.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 36.0,
+      "dx": 0.00027777777777778173,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        35.0,
+        129.0,
+        36.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "3373d80a17cc3347dd41ffda831923868e0740d6e0d33cc99529c410212d93af",
+      "source_name": "N35E128_FABDEM_V1-2.tif",
+      "source_sha256": "b82ebe166ca551dc469943fb9aaca71f34f96c0a188ecee2a6e4a269bb66ff2b"
+    },
+    {
+      "file": "n35_e129.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 129.0,
+      "north": 36.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        129.0,
+        35.0,
+        130.0,
+        36.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "2e861fb5bd9a31aff438885e5947cc94dcfe05326d6f5d489119e84ed00388f6",
+      "source_name": "N35E129_FABDEM_V1-2.tif",
+      "source_sha256": "df415a434c3a6bd2fa1f437829e17b86c8f355a978c5cef5c4dfefc58d8552da"
+    },
+    {
+      "file": "n34_e125.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 125.0,
+      "north": 35.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        125.0,
+        34.0,
+        126.0,
+        35.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "37278ac53b740e11373e9889a0e67e1040a584e5154f5c038934620e11abea27",
+      "source_name": "N34E125_FABDEM_V1-2.tif",
+      "source_sha256": "095ca99bca011bab40f99e8106914ad98eac9a8c73116ac585f86f1f50de5a2f"
+    },
+    {
+      "file": "n34_e126.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 35.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        34.0,
+        127.0,
+        35.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "dc2b5f2841aedf071e88756e1b664ec1c2ea94e17f0122e5b9ea2b30705018cd",
+      "source_name": "N34E126_FABDEM_V1-2.tif",
+      "source_sha256": "6f72eb973d72cd9b97294e4289216a73739ec6723a090e9162af1951bae44524"
+    },
+    {
+      "file": "n34_e127.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 127.0,
+      "north": 35.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        127.0,
+        34.0,
+        128.0,
+        35.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "f3a633f708c466cb7a4f3754f143854230a1574f7fcf6634f3c6b8c8864badc8",
+      "source_name": "N34E127_FABDEM_V1-2.tif",
+      "source_sha256": "3cdfcff0cfc35ccafb7dc9d3b2c41356b3046b624854cda39cc73c6a0d96ed94"
+    },
+    {
+      "file": "n34_e128.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 35.0,
+      "dx": 0.00027777777777778173,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        34.0,
+        129.0,
+        35.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "d3ef9af24052233d38212cf0185f28ad9081c5c839f5d19a66ea368da7b875ca",
+      "source_name": "N34E128_FABDEM_V1-2.tif",
+      "source_sha256": "1a150f64f1d7ab45c9815f79f252852cdd2fb05ab53404fb62e16ef7df65970e"
+    },
+    {
+      "file": "n33_e126.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 126.0,
+      "north": 34.0,
+      "dx": 0.0002777777777777778,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        126.0,
+        33.0,
+        127.0,
+        34.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "4f12dff5cc608adca33e9e9edbda7bd6f5c2aee18a4bdc4a6efd5307b6b3a7e2",
+      "source_name": "N33E126_FABDEM_V1-2.tif",
+      "source_sha256": "973e500a3f65cc613e7d3fd1a7b1d280ad9b1a80d5cf2dd3464e7463f9054884"
+    },
+    {
+      "file": "n33_e128.bin",
+      "dtype": "float32",
+      "width": 3601,
+      "height": 3601,
+      "west": 128.0,
+      "north": 34.0,
+      "dx": 0.00027777777777778173,
+      "dy": 0.0002777777777777778,
+      "bounds": [
+        128.0,
+        33.0,
+        129.0,
+        34.0
+      ],
+      "nodata": -9999.0,
+      "sha256": "e0e8a2fc2c9b7b2c51b95b8634fa8a00d31941d1f5c3ccd3ef67a9dce6b09c9b",
+      "source_name": "N33E128_FABDEM_V1-2.tif",
+      "source_sha256": "a2502c7ac68b4da99ee5ca05ee4c72ead4da9f654b3c77fc87c2e15e7f7017e0"
+    }
+  ],
+  "geoid": {
+    "file": "geoid.bin",
+    "dtype": "float32",
+    "width": 1440,
+    "height": 721,
+    "west": -180.0,
+    "north": 90.0,
+    "dx": 0.25,
+    "dy": 0.25,
+    "bounds": [
+      -180.0,
+      -90.0,
+      179.75,
+      90.0
+    ],
+    "nodata": null,
+    "sha256": "24f948714a6e1e53af83fed5c1337359f2d2b6b95cfc57c93053bcc9e61bb01c"
+  },
+  "geoid_source": "https://cdn.proj.org/us_nga_egm96_15.tif (NGA/PROJ, Public Domain)",
+  "credit": "FABDEM V1-2 (University of Bristol, Fathom; CC BY-NC-SA 4.0) · Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018",
+  "source": {
+    "dataset": "FABDEM V1-2",
+    "doi": "10.5523/bris.s5hqmjcdj8yo2ibzi9b4ew3sn",
+    "url": "https://data.bris.ac.uk/data/dataset/s5hqmjcdj8yo2ibzi9b4ew3sn",
+    "licence": "CC BY-NC-SA 4.0 (non-commercial; commercial use needs a licence from Fathom)"
+  },
+  "surface": "bare_earth",
+  "datum_note": "FABDEM 높이는 EGM2008 지오이드 기준(정표고)입니다. 타원체고는 EGM96 지오이드로 더해 만듭니다(h = H + N). 건물·수목을 제거한 30 m 지형이며 측량 지형이 아닙니다.",
+  "version": "2e9345bdb764fdd3"
+}

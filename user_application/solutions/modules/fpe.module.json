@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "module": "fpe",
+  "label": "FPE 갈래 예측",
+  "group": "judgement",
+  "thesis_block": "FPE",
+  "status": "planned",
+  "summary": "같은 시점에서 다른 결정으로 이어 돌린 갈래와 문제 탐지",
+  "requires": [],
+  "owns": [
+    "ai_pnp/fpe"
+  ],
+  "must_not_import": []
+}

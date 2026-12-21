@@ -31,6 +31,25 @@ function screenOf() {
     waiting: () => pending.size};
 }
 
+test('the seat cover follows only the assigned visual and releases it after a fade or failure', () => {
+  const images=[];
+  const document={...fakeDocument,defaultView:{matchMedia:()=>({matches:true})},
+    createElement(tag){const el=fakeDocument.createElement(tag);if(tag==='img')images.push(el);return el;}};
+  const screen=new CockpitEntryScreen({document,host:document.createElement('div')});
+  screen.show({...ASSIGNMENT,asset_id:'joby_s4'});
+  assert.match(images[0].src,/\/rotors\/joby_s4\.webp$/);
+  const late=images[0].onload;
+  screen.show({...ASSIGNMENT,asset_id:'kp2a_skid'});
+  images[1].onload();late();
+  assert.match(screen.art.children[0].src,/\/rotors\/kp2a_skid\.webp$/);
+  screen.show(ASSIGNMENT);
+  assert.equal(screen.art.children.length,0);
+  screen.show({...ASSIGNMENT,asset_id:'amvlab_evtol'});
+  images[2].onload();screen.fail('연결 종료');
+  assert.equal(screen.art.children.length,0);
+  screen.destroy();
+});
+
 test('the screen names the flight being taken and starts at the first phase', () => {
   const {screen} = screenOf();
   assert.equal(screen.visible, false, '무엇도 배정되기 전에는 떠 있지 않는다');
@@ -72,9 +91,9 @@ test('it comes down once the seat is taken', () => {
 test('a failure says so and then clears itself, so nothing can leave the map covered', () => {
   const {screen, run, waiting} = screenOf();
   screen.show(ASSIGNMENT);
-  screen.fail('배정 기체의 모델 준비 시간이 초과되었습니다.');
+  screen.fail('배정 기체 모델 준비 시간 초과');
   assert.equal(screen.root.getAttribute('data-phase'), 'error');
-  assert.match(screen.step.textContent, /시간이 초과/);
+  assert.match(screen.step.textContent, /시간 초과/);
   assert.equal(screen.visible, true, '읽을 시간은 준다');
   run(2500);
   run(300);

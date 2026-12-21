@@ -1,6 +1,6 @@
 // Presentation of the manual session's server-owned ground procedure.
 // No wall-clock progress, polling or modification of aircraft state.
-import {PassengerBoardingLayer} from './passenger_boarding.js';
+import {PassengerBoardingLayer,BoardingSteps} from './passenger_boarding.js';
 import {cablePrimitive,CABLE_RADIUS_M} from './charging_cables.js';
 export function turnaroundVisual(sample){
  const g=sample?.ground_handling;if(!g?.position||!g.start_s&&g.start_s!==0)return null;
@@ -12,13 +12,20 @@ export function turnaroundVisual(sample){
  return {g,elapsed,open,progress,cable};
 }
 export class ManualTurnaround{
- constructor(C,viewer,{assets,warning=()=>{}}){Object.assign(this,{C,viewer,assets,warning});this.scene=viewer.scene;this.owned=[];}
+ constructor(C,viewer,{assets,warning=()=>{}}){Object.assign(this,{C,viewer,assets,warning});this.scene=viewer.scene;this.steps=new BoardingSteps(C,this.scene);}
  clear(){
   this.people?.destroy();this.worker?.destroy();this.people=this.worker=null;this.operation=null;
   if(this.cable)this.scene.primitives.remove(this.cable);this.cable=null;this.cableKey=null;
-  for(const e of this.owned)this.viewer.entities.remove(e);this.owned=[];
-  for(const node of this.doors??[])if(node&&!node.isDestroyed?.()){node.matrix=node.originalMatrix;node.aerodtTurnaroundAngle=undefined;}
-  this.doors=null;this.doorModel=null;this.anchor=null;
+  this.steps.destroy();this.stepPath=null;
+  this.releaseDoors();this.anchor=null;
+ }
+ releaseDoors(){
+  if(this.doorModel&&!this.doorModel.isDestroyed?.()){
+   for(const node of this.doors)if(node&&!node.isDestroyed?.()){node.matrix=node.originalMatrix;node.aerodtTurnaroundAngle=undefined;}
+   // Replay may resume at the same passenger time it left when manual took over.
+   this.doorModel.aerodtDoorKey=undefined;
+  }
+  this.doors=null;this.doorModel=null;
  }
  update(sample,model,asset,plan,shown){
   const C=this.C,v=turnaroundVisual(sample),g=v?.g;
@@ -28,26 +35,24 @@ export class ManualTurnaround{
   if(this.operation!==key){
    this.clear();this.operation=key;
    const makePlan=(walk,start)=>({vehicle:plan.vehicle,alighting:walk,legs:[{stage:'charge',start_s:start,path:[[...g.position]]}]});
-   if(g.walk?.count&&Number.isFinite(alightingStart))this.people=new PassengerBoardingLayer(C,this.scene,makePlan(g.walk,alightingStart),this.assets,this.warning);
+   if(g.walk?.count&&Number.isFinite(alightingStart))this.people=new PassengerBoardingLayer(C,this.scene,makePlan(g.walk,alightingStart),this.assets,this.warning,{steps:false});
    if(g.crew_path){
     const distance=Math.max(.01,g.crew_walk_s*.9),schedule={count:1,path:g.crew_path,distances_m:[0,distance],walk_mps:.9,walk_s:g.crew_walk_s,enter_s:5,duration_s:g.crew_walk_s+5,release_s:[0],asset_id:'kenney_blocky_person_q',height_m:1.75};
-    this.worker=new PassengerBoardingLayer(C,this.scene,makePlan(schedule,g.start_s+g.crew_start_s),this.assets,this.warning);
+    this.worker=new PassengerBoardingLayer(C,this.scene,makePlan(schedule,g.start_s+g.crew_start_s),this.assets,this.warning,{role:'crew'});
    }
    const sill=asset?.cockpit?.ground_door?.height_m;
-   if(sill>0&&g.door&&C.Transforms.headingPitchRollQuaternion){
+   if(sill>0&&g.door){
     const h=g.heading_deg*Math.PI/180;
-    for(let i=0;i<5;i++){
-     const right=g.door_side*(.13+i*.26),height=Math.max(.08,sill*(1-i/5));
-     const at=C.Cartesian3.fromDegrees(g.door[0]+Math.cos(h)*right/(111320*Math.cos(g.door[1]*Math.PI/180)),g.door[1]-Math.sin(h)*right/111320,g.position[2]+height/2);
-     this.owned.push(this.viewer.entities.add({position:at,orientation:C.Transforms.headingPitchRollQuaternion(at,new C.HeadingPitchRoll(h-Math.PI/2,0,0)),box:{dimensions:new C.Cartesian3(.70,.28,height),material:C.Color.fromCssColorString('#707f86')},show:false}));
-    }
+    const lateral=1.3*g.door_side;
+    const foot=[g.door[0]+Math.cos(h)*lateral/(111320*Math.cos(g.door[1]*Math.PI/180)),g.door[1]-Math.sin(h)*lateral/111320];
+    this.stepPath={alighting:true,path:g.walk?.path??[g.door,foot],door_height_m:sill,door_side:g.door_side};
    }
   }
   this.people?.update(sample.time_s,shown);this.worker?.update(sample.time_s,shown&&g.phase!=='released');
-  for(const step of this.owned)step.show=shown&&v.open>.6;
+  this.steps.update(this.stepPath,g.position[2],shown&&v.open>.6);
   const spec=asset?.cockpit?.ground_door;
   if(model?.ready&&spec){
-   if(this.doorModel!==model){this.doors=['right','left'].map(side=>model.getNode(spec.nodes[side]));this.doorModel=model;}
+   if(this.doorModel!==model){this.releaseDoors();this.doors=['right','left'].map(side=>model.getNode(spec.nodes[side]));this.doorModel=model;}
    for(const [i,node] of (this.doors??[]).entries())if(node){
     // Index 0 is the starboard hatch; a positive angle swings its free edge
     // outward. Same sign as showDoors in cabin_passengers.js.

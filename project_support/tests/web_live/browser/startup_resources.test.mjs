@@ -10,7 +10,7 @@ test('initial API requests start while the renderer is still downloading',async(
     loadEngine:({signal})=>{assert.equal(signal,controller.signal);calls.push('engine');return new Promise(r=>ready=r);},
     loadJSON:async(url,{signal})=>{assert.equal(signal,controller.signal);calls.push(url);return url;}});
   const result=await resources.data;
-  assert.deepEqual(calls,['engine','/api/visual-assets','/api/live/snapshot']);
+  assert.deepEqual(calls,['engine','/api/visual-assets','/api/live/snapshot?scope=none']);
   assert.ok(result.every(item=>item.status==='fulfilled'));
   ready();await resources.engine;
 });
@@ -33,6 +33,25 @@ function harness(){
   return {script,scope,controller,start,timeout:()=>timer(),state:()=>({cleared,appended,removed})};
 }
 
+test('Cesium material checks can run without advertising a worker canvas on WebKit',async()=>{
+  const h=harness(),pending=h.start();
+  h.scope.Cesium={VERSION:'1.143.0'};
+  h.script.onload();await pending;
+  assert.equal({} instanceof h.scope.OffscreenCanvas,false);
+  assert.notEqual(typeof h.scope.OffscreenCanvas,'function');
+  assert.equal(Object.keys(h.scope).includes('OffscreenCanvas'),false);
+  const native=class Canvas{};
+  h.scope.OffscreenCanvas=native;
+  await h.start();
+  assert.equal(h.scope.OffscreenCanvas,native);
+  for(const version of ['1.143.0','1.144.0']){
+    const next=harness();
+    next.scope.Cesium={VERSION:version};
+    await next.start();
+    assert.equal(typeof next.scope.OffscreenCanvas,version==='1.143.0'?'object':'undefined');
+  }
+});
+
 test('engine success cleans its callbacks and timeout before returning',async()=>{
   const h=harness(),pending=h.start();h.scope.Cesium={};h.script.onload();await pending;
   assert.equal(h.script.onload,null);assert.equal(h.script.onerror,null);
@@ -43,7 +62,7 @@ test('engine success cleans its callbacks and timeout before returning',async()=
 test('timeout, abort and network errors clean up; late success cannot recover a failed load',async()=>{
   for(const reason of ['timeout','abort','network']){
     const h=harness(),pending=h.start(),late=h.script.onload;
-    const rejected=assert.rejects(pending,/시간이 초과|취소|불러오지/);
+    const rejected=assert.rejects(pending,{timeout:/엔진 연결 시간 초과/,abort:/취소/,network:/엔진 수신 실패/}[reason]);
     if(reason==='timeout')h.timeout();else if(reason==='abort')h.controller.abort();else h.script.onerror();
     await rejected;h.scope.Cesium={};late();
     assert.deepEqual(h.state(),{cleared:1,appended:1,removed:1});
@@ -100,7 +119,7 @@ test('stylesheet success retains applied CSS and releases callbacks, timeout and
 for(const reason of ['network','abort','timeout']){
   test(`stylesheet ${reason} failure removes the link; late onload cannot restore an abandoned boot`,async()=>{
     const h=stylesheetHarness(),pending=h.start(),lateLoad=h.link.onload;
-    const expected={network:/스타일을 불러오지/,abort:/취소/,timeout:/스타일 연결 시간이 초과/};
+    const expected={network:/스타일 수신 실패/,abort:/취소/,timeout:/스타일 연결 시간 초과/};
     const rejected=assert.rejects(pending,expected[reason]);
     if(reason==='network')h.link.onerror();else if(reason==='abort')h.controller.abort();else h.timeout();
     await rejected;lateLoad();h.controller.abort();h.timeout();

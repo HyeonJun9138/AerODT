@@ -74,11 +74,11 @@ export class ManualAssignmentPanel {
         await this.assign();
       } else if (!this.assignment && this.request.want && !this.waiting) {
         this.waiting = true;
-        this.notify('warning', `수동 배정 대기 · ${this.describe()} 조건의 출발 예정편이 없습니다. 기체·출발지를 확인하거나 시간이 진행될 때까지 기다려 주세요.`);
+        this.notify('warning', `수동 배정 대기: ${this.describe()} 조건의 출발 예정편 없음, 기체와 출발지 확인 또는 시간 진행 대기`);
       }
     } catch (error) {
-      const reason=error?.message||'수동 배정 후보를 읽지 못했습니다';
-      if(this.refused!==reason){this.refused=reason;this.notify('warning',`수동 배정 확인 실패 · ${reason}`);}
+      const reason=error?.message||'배정 후보 읽기 실패';
+      if(this.refused!==reason){this.refused=reason;this.notify('warning',`수동 배정 확인 실패: ${reason}`);}
       this.offers = {models: [], flights: []};
     } finally {
       this.busy = false;
@@ -97,15 +97,15 @@ export class ManualAssignmentPanel {
       const flight = answer.flight ?? {};
       // Dropping the day to real time is done for the operator rather than
       // asked about, so it is at least said out loud.
-      this.notify('ready', `수동 비행 배정 · ${answer.aircraft_id} · ${flight.origin ?? '—'} → ${flight.destination ?? '—'}`
-        + (answer.restored_speed ? ` · 배속 ×1 (종료 시 ×${answer.restored_speed} 복구)` : ''));
+      this.notify('ready', `수동 비행 배정: ${answer.aircraft_id}, ${flight.origin ?? '—'} → ${flight.destination ?? '—'}`
+        + (answer.restored_speed ? `, 배속 ×1 (종료 시 ×${answer.restored_speed} 복구)` : ''));
       await this.onAssigned(answer);
       return answer;
     } catch (error) {
       // Said once. The next beat will try again, and a message a second is not
       // information, it is noise.
-      const reason = error.message || '배정하지 못했습니다';
-      if (this.refused !== reason) {this.refused = reason; this.notify('warning', `수동 비행 배정 실패 · ${reason}`);}
+      const reason = error.message || '사유 미제공';
+      if (this.refused !== reason) {this.refused = reason; this.notify('warning', `수동 비행 배정 실패: ${reason}`);}
       return null;
     }
   }
@@ -122,6 +122,6 @@ export class ManualAssignmentPanel {
   // The day handed it back some other way -- the flight ended, the console was
   // closed. This follows rather than holding a stale assignment.
   forget() {this.assignment = null; this.last = null;}
-  describe() {return this.request?.want ? `${seatsOf(this.request)} · ${this.request.vertiport ?? '아무 출발지'}` : '';}
+  describe() {return this.request?.want ? `${seatsOf(this.request)}, ${this.request.vertiport ?? '아무 출발지'}` : '';}
   destroy() {this.assignment = null;}
 }

@@ -1,0 +1,359 @@
+/* Home, the ring of domain cards (shell/domain_carousel.js). Each domain carries
+   its tone inline (--tone, DOMAIN_CARDS). Moves between screens are in home_transitions.css. */
+@property --domain-turn{syntax:'<number>';inherits:true;initial-value:0}
+
+.domain-stage{display:none}
+#home[data-picking="domain"] .domain-stage{display:flex;flex-direction:column;align-items:center;
+  gap:clamp(var(--adt-space-4),3.6vh,var(--adt-space-8));width:100%;min-width:0;overflow-x:clip}
+#home[data-picking="domain"] .home-picker{display:none}
+.domain-title{margin:0;font-size:var(--adt-text-display);font-weight:var(--adt-weight-semibold);
+  line-height:var(--adt-leading-tight);letter-spacing:-.025em;text-align:center;color:var(--adt-color-text-1)}
+
+.domain-ring{position:relative;width:100%;height:var(--card-h);perspective:1600px;
+  --card-h:clamp(310px,54vh,520px);--card-w:min(calc(var(--card-h)*.92),27vw)}
+
+/* The cards at the sides stand behind this box's own plane; it must not take their presses. */
+.domain-ring__cards{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none;--domain-turn:0}
+.domain-card{pointer-events:auto}
+
+/* Each card stands at its own angle on the ring, with one equal step per domain. */
+.domain-card{--a:calc((var(--i) - var(--domain-turn))*360deg/var(--domain-count,3));--tone:var(--adt-color-accent);
+  position:absolute;left:calc(50% - var(--card-w)/2);top:0;box-sizing:border-box;width:var(--card-w);height:var(--card-h);
+  transform:translateX(calc(sin(var(--a))*var(--card-w)*1.12)) translateZ(calc((cos(var(--a)) - 1)*225px)) rotateY(calc(sin(var(--a))*-19deg));
+  display:flex;flex-direction:column;align-items:flex-start;gap:var(--adt-space-1);
+  padding:clamp(var(--adt-space-4),2vw,var(--adt-space-8));overflow:hidden;isolation:isolate;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:radial-gradient(120% 78% at 50% 8%,color-mix(in srgb,var(--tone) 20%,transparent),transparent 74%),var(--adt-color-surface-overlay-solid);
+  box-shadow:var(--adt-shadow-raised);color:var(--adt-color-text-1);font:inherit;text-align:start;cursor:pointer;
+  filter:grayscale(1)}
+.domain-card[data-slot="back"]{pointer-events:none;visibility:hidden}
+/* Let the button own the press, including the picture and wordmark. */
+.domain-card>*{pointer-events:none}
+/* What is not in front is dimmed by a veil of the page's own ground, not by letting the page
+   show through: a card passing behind another on its way round must not be seen through it. */
+.domain-card::before{content:"";position:absolute;z-index:1;inset:0;background:var(--adt-color-bg);opacity:.5;pointer-events:none}
+.domain-card__name,.domain-card__line,.domain-card__state{position:relative;z-index:2}
+.domain-card:is(:hover,:focus-visible):not([data-slot="front"])::before{opacity:.26}
+.domain-card:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-1px}
+
+/* Only the one in front is in colour. */
+.domain-card[data-slot="front"]::before{opacity:0}
+.domain-card[data-slot="front"]{filter:none;
+  border-color:color-mix(in srgb,var(--tone) 36%,var(--adt-color-border));
+  box-shadow:0 20px 56px -32px color-mix(in srgb,var(--tone) 56%,transparent),var(--adt-shadow-overlay)}
+.domain-card[data-slot="front"][data-state="ready"]:is(:hover,:focus-visible){
+  border-color:color-mix(in srgb,var(--tone) 72%,var(--adt-color-border))}
+.domain-card[data-slot="front"]:not([data-state="ready"]){cursor:default;border-style:dashed}
+
+.domain-card__art{position:relative;flex:1;min-height:0;width:100%;margin-bottom:var(--adt-space-3)}
+.domain-card__art::before{content:"";position:absolute;z-index:-1;inset:-6% -4%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--tone) 22%,transparent),transparent)}
+.domain-card__art img{position:absolute;inset:0 -4%;width:108%;height:100%;object-fit:contain;user-select:none;
+  filter:drop-shadow(0 12px 12px color-mix(in srgb,var(--adt-color-scrim) 62%,transparent))}
+.domain-card__art img[data-vehicle=uam]{inset:0 auto auto -4%;width:98%;height:66%}
+.domain-card__art img[data-vehicle=drone]{inset:auto -2% 0 auto;width:56%;height:41%}
+.domain-card__name{font-size:clamp(var(--adt-text-display),2.5vw,36px);font-weight:var(--adt-weight-bold);
+  line-height:1.2;letter-spacing:-.03em;word-break:keep-all}
+.domain-card__line{font-size:var(--adt-text-strong);line-height:var(--adt-leading);color:var(--adt-color-text-2);
+  word-break:keep-all;text-wrap:balance}
+.domain-card__state{margin-top:var(--adt-space-3)}
+.domain-card[data-state="ready"] .domain-card__state{display:none}
+.domain-card[data-domain=drone] .domain-card__name{font-size:clamp(18px,2.05vw,32px)}
+.domain-card[data-slot=front] .domain-card__line{color:var(--adt-color-text-1)}
+.domain-card:not([data-slot="front"]) .domain-card__line{color:var(--adt-color-text-2)}
+.domain-card__open{display:none}
+.domain-card[data-slot="front"][data-state="ready"] .domain-card__open{
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:var(--adt-control-m);
+  box-sizing:border-box;width:100%;margin-top:var(--adt-space-3);padding:0 12px;
+  font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);
+  background:var(--adt-color-accent);color:var(--adt-color-on-accent);border-radius:var(--adt-radius-control)}
+.domain-card__open::after{content:"";width:6px;height:6px;transform:rotate(45deg);border-top:1.5px solid;border-right:1.5px solid}
+.domain-card:hover .domain-card__open{background:var(--adt-color-accent-hover)}
+.domain-card[data-slot="front"] .domain-card__art{
+  --sweep:color-mix(in srgb,var(--tone) 42%,transparent);
+  --grid:color-mix(in srgb,var(--tone) 14%,transparent)}
+.domain-card[data-slot="front"] .domain-card__art::before{
+  inset:-24% -20% -12%;
+  background:linear-gradient(to right,var(--grid) 1px,transparent 1px) center / 32px 32px,
+    linear-gradient(var(--grid) 1px,transparent 1px) center / 32px 32px,
+    radial-gradient(closest-side,color-mix(in srgb,var(--tone) 28%,transparent),transparent);
+  mask-image:radial-gradient(ellipse 64% 60% at center,var(--adt-color-text-1) 18%,transparent)}
+.domain-card[data-slot="front"] .domain-card__art::after{
+  content:"";position:absolute;z-index:-1;top:50%;left:50%;width:87%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;
+  background:repeating-conic-gradient(var(--sweep) 0deg .48deg,transparent .48deg 10deg);
+  mask-image:radial-gradient(closest-side,transparent 91%,var(--adt-color-text-1) 92%);
+  border:1px solid color-mix(in srgb,var(--tone) 28%,transparent)}
+.domain-title{display:flex;align-items:center;justify-content:center;gap:var(--adt-space-4)}
+/* Non-interactive heading announced after a pointer transition. Actual buttons keep their focus ring. */
+.domain-title[tabindex="-1"]:focus{outline:none}
+.domain-title::before,.domain-title::after{content:"";width:clamp(24px,5vw,72px);height:1px;
+  background:linear-gradient(to right,transparent,var(--adt-color-border-strong))}
+.domain-title::after{transform:rotate(180deg)}
+@media (min-width:700px) and (max-width:960px),(max-width:375px){
+  .domain-card .domain-card__state{font-size:var(--adt-text-meta)}
+  .domain-card[data-slot="front"][data-state="ready"] .domain-card__open{font-size:var(--adt-text-small);min-height:28px;padding:0 8px;gap:6px;bottom:9px}
+  .domain-card__line{font-size:var(--adt-text-body)}
+}
+.domain-arrow.adt-btn{position:absolute;top:50%;z-index:3;width:var(--adt-pill-height);height:var(--adt-pill-height);translate:0 -50%;
+  background:var(--adt-color-surface-page);box-shadow:var(--adt-shadow-thumb);border-color:transparent}
+.domain-arrow--previous{left:max(4px,calc(50% - var(--card-w)*1.5 - 76px))}
+.domain-arrow--next{right:max(4px,calc(50% - var(--card-w)*1.5 - 76px))}
+.domain-arrow.adt-btn:hover{background:var(--adt-color-surface-page-hover);border-color:var(--adt-color-border)}
+.domain-arrow:is(:hover,:focus-visible) .domain-chevron{color:var(--adt-color-accent)}
+
+/* The rear member of a four-card ring is invisible. Name every stop in the navigation. */
+.domain-dots{display:flex;justify-content:center;gap:clamp(var(--adt-space-1),1vw,var(--adt-space-4));
+  border-bottom:1px solid var(--adt-color-border);max-width:100%}
+.domain-dot{position:relative;min-height:var(--adt-pill-height);padding:0 clamp(var(--adt-space-3),1.5vw,var(--adt-space-6));
+  border:0;background:none;cursor:pointer;color:var(--adt-color-text-2);font:inherit;font-size:var(--adt-text-strong);
+  font-weight:var(--adt-weight-semibold);border-radius:var(--adt-radius-control)}
+.domain-dot[aria-pressed="true"]{color:var(--adt-color-accent)}
+.domain-dot::before{content:"";position:absolute;inset:auto 0 -1px;height:3px;border-radius:var(--adt-radius-tag)}
+.domain-dot[aria-pressed="true"]::before{background:currentColor}
+.domain-dot:hover{background:var(--adt-color-surface-raised)}
+.domain-dot:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+
+#home:not([data-level="modes"]) .home-heading{display:flex;flex-direction:column;align-items:center}
+/* The way back up to the domains: a key hint at the top left, beside the logo, as on a
+   selection screen (2026-11-19, the operator's choice). Its key is shown while Escape does the
+   same, that is while no workspace is open behind home. */
+.domain-back{display:none;align-items:center;gap:var(--adt-space-2);box-sizing:border-box;min-height:var(--adt-control-m);
+  margin-left:var(--adt-space-3);padding:var(--adt-space-1) var(--adt-space-3) var(--adt-space-1) var(--adt-space-1);
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-page);
+  color:var(--adt-color-text-2);font:inherit;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);line-height:1;cursor:pointer}
+#home:is([data-level="solutions"],[data-level="modes"]):not([data-picking]) .domain-back{display:inline-flex}
+#home[data-picking="domain"]:has(.domain-stage[data-aircraft]) .domain-back{display:inline-flex}
+#home .home-top .domain-back{min-height:40px;padding-inline:var(--adt-space-3);font-size:14px}
+#home .home-top .domain-back__key{order:1}
+@media(pointer:coarse){
+  #home .home-top .domain-back{min-height:44px;min-width:114px;justify-content:center}
+  #home .home-top .domain-back__key{display:none}
+}
+/* One way back for the whole of home: with the pill in place the modes' own button stands down (it stays in the
+   page as what the pill presses). */
+#home:has(.domain-back) .home-back.adt-btn{display:none}
+.domain-back__key{display:inline-grid;place-items:center;min-width:30px;height:22px;padding:0 6px;box-sizing:border-box;
+  border:1px solid var(--adt-color-border);border-bottom-width:2px;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-raised);
+  color:var(--adt-color-text-1);font:inherit;font-size:11px;font-weight:650;letter-spacing:.03em}
+#home[data-returning="true"] .domain-back__key{display:none}
+#home[data-returning="true"] .domain-back{padding-left:8px}
+.domain-back__arrow{display:inline-flex;color:var(--adt-color-accent)}
+.domain-back__arrow .domain-chevron{width:16px;height:16px}
+.domain-back__label{white-space:nowrap}
+.domain-back:is(:hover,:focus-visible){color:var(--adt-color-text-1);border-color:color-mix(in srgb,var(--adt-color-accent) 50%,var(--adt-color-border))}
+.domain-back:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+
+/* The domain the list of solutions is of: the picture and name its card carried here. Every
+   domain's are in the header; the one home lists is shown. */
+.domain-hero{display:none;--hero-h:clamp(88px,16vh,168px)}
+#home[data-level="solutions"] .domain-hero{display:flex;flex-direction:column;align-items:center;gap:var(--adt-space-3);margin-bottom:var(--adt-space-1)}
+.domain-hero__art{display:flex;justify-content:center;align-items:center;height:var(--hero-h)}
+.domain-hero__art img{display:none;height:var(--hero-h);width:auto;max-width:min(360px,72vw);object-fit:contain;user-select:none;pointer-events:none;
+  filter:drop-shadow(0 12px 12px color-mix(in srgb,var(--adt-color-scrim) 65%,transparent))}
+.domain-hero__names{display:grid;place-items:center}
+.domain-hero__name{display:none;font-size:var(--adt-text-display);font-weight:var(--adt-weight-bold);line-height:1.2;letter-spacing:-.02em;color:var(--adt-color-text-1)}
+#home[data-home-domain="uam"] .domain-hero [data-domain="uam"],
+#home[data-home-domain="drone"] .domain-hero [data-domain="drone"],
+#home[data-home-domain="satellite"] .domain-hero [data-domain="satellite"],
+#home[data-home-domain="cinema"] .domain-hero [data-domain="cinema"],
+#home[data-home-domain="mumt"] .domain-hero [data-domain="mumt"]{display:block}
+
+/* What is asked before a change of domain closes the work of another one: floating over the
+   cards, in front of the one it is about. It is out of the flow, so the ring and the title stay
+   exactly where they were (the operator, 2026-11-19); the ring dims softly behind it. */
+.domain-confirm{position:absolute;left:50%;top:50%;z-index:6;translate:-50% -50%;width:max-content;
+  display:flex;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box;max-width:min(460px,calc(100vw - 32px));
+  padding:16px 22px 18px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:var(--adt-color-surface-overlay);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  box-shadow:var(--adt-shadow-overlay);text-align:center}
+.domain-stage[data-asking] .domain-ring::after{content:'';position:absolute;inset:-10% -4%;z-index:5;pointer-events:none;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--adt-color-bg) 62%,transparent),transparent)}
+.domain-confirm[hidden]{display:none}
+.domain-confirm__title{margin:0;font-size:15px;font-weight:600;color:var(--adt-color-text-1)}
+.domain-confirm__line{margin:0;font-size:12.5px;line-height:1.5;color:var(--adt-color-text-2);word-break:keep-all}
+.domain-confirm__actions{display:flex;gap:8px;margin-top:8px}
+.domain-confirm__yes,.domain-confirm__no{min-width:84px}
+.domain-stage[data-asking] .domain-dots{visibility:hidden}
+
+/* Carried back by a card, the ring is already turned to it: nothing turns on the way in. */
+.domain-stage[data-instant] .domain-ring__cards,.domain-stage[data-instant] .domain-card,
+.domain-stage[data-instant] .domain-card::before{transition:none}
+
+@media(max-width:960px){
+  .domain-ring{--card-h:clamp(296px,41vw,360px)}
+  .domain-card__line{font-size:var(--adt-text-body)}
+  .domain-card__name{font-size:var(--adt-text-page)}
+  .domain-card{padding:var(--adt-space-4)}
+  .domain-arrow.adt-btn{width:var(--adt-control-m);height:var(--adt-control-m)}
+}
+@media(max-width:699px){
+  .domain-ring{--card-h:clamp(284px,50vh,392px);--card-w:min(calc(100vw - 136px),calc(var(--card-h)*.9))}
+  .domain-card:not([data-slot="front"]){visibility:hidden}
+  .domain-arrow--previous{left:calc(50% - var(--card-w)/2 - 48px)}
+  .domain-arrow--next{right:calc(50% - var(--card-w)/2 - 48px)}
+}
+@media(max-width:900px){
+  .domain-title{font-size:var(--adt-text-page)}
+  .domain-hero{--hero-h:72px}
+  #home[data-level="solutions"] .domain-hero{flex-direction:row;gap:var(--adt-space-4)}
+  .domain-hero__art img{max-width:38vw}
+  .domain-hero__name{font-size:var(--adt-text-page)}
+  .domain-back{margin-left:0}
+}
+@media(max-width:420px){
+  .domain-ring{--card-h:clamp(254px,100vw,356px);--card-w:calc(100vw - 136px)}
+  .domain-dot{padding:0 6px;font-size:var(--adt-text-small);min-width:0;word-break:keep-all}
+  .domain-card[data-domain=drone] .domain-card__name{font-size:var(--adt-text-title)}
+  .domain-card__line{font-size:var(--adt-text-body)}
+}
+@media(max-height:660px){
+  .domain-ring{--card-h:clamp(245px,50vh,320px)}
+  .domain-card{padding:var(--adt-space-4)}
+  .domain-card__art{margin-bottom:var(--adt-space-1)}
+  .domain-card__state{margin-top:var(--adt-space-2)}
+  .domain-card[data-slot=front][data-state=ready] .domain-card__open{min-height:var(--adt-control-s);margin-top:var(--adt-space-1)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .domain-ring__cards{transition:--domain-turn calc(var(--adt-motion-page) + var(--adt-motion-hover)) var(--adt-ease)}
+  .domain-card{transition:filter var(--adt-motion-page) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease),translate var(--adt-motion-panel) var(--adt-ease)}
+  .domain-card::before{transition:opacity var(--adt-motion-page) var(--adt-ease)}
+  .domain-card__art img{transition:scale var(--adt-motion-panel) var(--adt-ease)}
+  .domain-card[data-slot="front"][data-state="ready"]:hover{translate:0 -4px}
+  .domain-card[data-slot="front"][data-state="ready"]:hover .domain-card__art img{scale:1.035}
+  .domain-card[data-slot="front"][data-state="ready"]:active{scale:.98}
+  .domain-card::after,.domain-back__arrow{transition:translate var(--adt-motion-hover) var(--adt-ease)}
+  .domain-card[data-slot="front"][data-state="ready"]:hover::after{translate:3px 0}
+  .domain-dot,.domain-back{transition:color var(--adt-motion-hover) var(--adt-ease),background-color var(--adt-motion-hover) var(--adt-ease)}
+  .domain-back:is(:hover,:focus-visible) .domain-back__arrow{translate:-3px 0}
+  /* Shown afresh, the cards gather into their ring: the front one rises, the others come out
+     from behind it once it is opaque, so they are never seen through it. */
+  #home[data-ring-arrival] .domain-card[data-slot="front"]{animation:domain-front-arrive var(--adt-motion-page) var(--adt-ease) backwards}
+  #home[data-ring-arrival] .domain-card[data-slot="left"]{animation:domain-left-arrive var(--adt-motion-page) var(--adt-motion-hover) var(--adt-ease) backwards}
+  #home[data-ring-arrival] .domain-card[data-slot="right"]{animation:domain-right-arrive var(--adt-motion-page) var(--adt-motion-hover) var(--adt-ease) backwards}
+  #home[data-ring-arrival] :is(.domain-title,.domain-dots,.domain-arrow){animation:domain-fade-in var(--adt-motion-panel) var(--adt-motion-hover) var(--adt-ease) backwards}
+  .domain-confirm:not([hidden]){animation:domain-confirm-in var(--adt-motion-panel) var(--adt-ease) backwards}
+  .domain-stage[data-asking] .domain-ring::after{animation:domain-fade-in var(--adt-motion-panel) var(--adt-ease) backwards}
+}
+@keyframes domain-front-arrive{0%{opacity:0;translate:0 28px;scale:.96}30%{opacity:1}}
+@keyframes domain-left-arrive{from{opacity:0;translate:calc(var(--card-w)*.55) 0}}
+@keyframes domain-right-arrive{from{opacity:0;translate:calc(var(--card-w)*-.55) 0}}
+@keyframes domain-fade-in{from{opacity:0}}
+@keyframes domain-confirm-in{from{opacity:0;scale:.96}}
+@media(forced-colors:active){.domain-card{border:1px solid ButtonText}.domain-card[data-slot="front"]{outline:2px solid Highlight}}
+/* A touch screen has no keyboard to press: the key marks beside the way back and the search go (2026-12-16). */
+@media(hover:none) and (pointer:coarse){.domain-back__key,#home .task-search kbd{display:none}}
+
+/* Aircraft stages share the same KP-2 perspective across all four cards. */
+.aircraft-choices,
+.domain-stage[data-aircraft] :is(.domain-ring__cards,.domain-arrow,.domain-dots){display:none}
+.domain-stage[data-aircraft] .domain-ring{height:auto;max-height:62dvh;overflow-y:auto;perspective:none}
+.domain-stage[data-aircraft] .aircraft-choices{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.25vw,22px);
+  max-width:1480px;width:min(96vw,100%);box-sizing:border-box;margin:auto;padding:8px 10px 18px;
+}
+.aircraft-choice{
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr) 20px;align-items:stretch;text-align:start;
+  gap:8px;padding:clamp(14px,1.55vw,24px);border:1px solid var(--adt-color-border);
+  color:var(--adt-color-text-1);font:inherit;background:var(--adt-color-surface-overlay-solid);
+  border-radius:var(--adt-radius-panel);cursor:pointer;transition:border-color .16s,background .16s;
+}
+.aircraft-choice:disabled{cursor:default;opacity:.5}
+.aircraft-choice:not(:disabled):focus-visible{border-color:var(--adt-color-accent)}
+@media(hover:hover){
+  .aircraft-choice:not(:disabled):hover{border-color:var(--adt-color-accent);
+    background:color-mix(in srgb,var(--adt-color-accent) 7%,var(--adt-color-surface-overlay-solid))}
+}
+.aircraft-choice__art{grid-column:1/-1;height:clamp(126px,27vh,298px);display:grid;place-items:center;overflow:hidden;
+  container-type:size;grid-template:100% / 100%;pointer-events:none;
+  border-radius:var(--adt-radius-control);background:radial-gradient(ellipse,color-mix(in srgb,var(--adt-color-accent) 16%,transparent),transparent 74%)}
+/* Fit one 1004 × 628 illustration board, including the diagram's dimension lines.
+   The airframe occupies 955 units. The pressure image already includes its wake margins. */
+.aircraft-choice__art img,.aircraft-choice__art .kp2-drafting,.aircraft-choice__art::before{
+  grid-area:1/1;min-width:0;min-height:0;width:100%;width:min(100%,160cqh);height:100%;object-fit:contain
+}
+.aircraft-choice[data-domain=drone] .aircraft-choice__art::before,
+.aircraft-choice[data-domain=uam] .aircraft-choice__art::before{
+  content:"";background:var(--flight-scene) center/contain no-repeat
+}
+.aircraft-choice[data-domain=drone]{--flight-scene:url("./branding/domains/pilot_attitude.svg")}
+.aircraft-choice[data-domain=uam]{--flight-scene:url("./branding/domains/flight_skyline.svg")}
+.aircraft-choice:is([data-domain=drone],[data-domain=uam]) .aircraft-choice__art img{
+  width:95.1%;width:min(95.1%,152cqh);
+  filter:drop-shadow(0 5px 4px color-mix(in srgb,var(--adt-color-scrim) 30%,transparent))
+}
+.aircraft-choice[data-domain=flight_lab] .aircraft-choice__art img{translate:.8% 0}
+:root:not([data-theme=light]) .aircraft-choice__art::before{filter:brightness(1.44)}
+:root:not([data-theme=light]) .aircraft-choice__art img{
+  filter:brightness(1.08) drop-shadow(0 0 1px color-mix(in srgb,var(--adt-color-accent) 40%,transparent))
+}
+/* The card and the arrival use the same motion. Only animate the card being
+   explored. In particular a keyboard focus left on a sibling must stay still. */
+@media(prefers-reduced-motion:no-preference){
+  @media(hover:hover){
+    .aircraft-choices:not([data-keyboard]) .aircraft-choice:not(:disabled):hover{--preview:var(--preview-on);--passage:kp2-passage;--paper:kp2-paper}
+  }
+  .aircraft-choices[data-keyboard] .aircraft-choice:not(:disabled):focus-visible{
+    --preview:var(--preview-on);--passage:kp2-passage;--paper:kp2-paper
+  }
+  .aircraft-choice[data-domain=flight_design]{--preview-on:kp2-ink}
+  .aircraft-choice[data-domain=flight_design] .aircraft-choice__art:has(.kp2-drafting) img{
+    animation:var(--adt-motion-entry) ease-in-out both var(--paper,none)
+  }
+  .aircraft-choice__art .kp2-drafting{
+    animation:var(--adt-motion-entry) ease-in-out both var(--preview,none)
+  }
+  .aircraft-choice[data-domain=flight_lab]{--preview-on:url("../domains/flight_lab/kp2_wind.svg")}
+  .aircraft-choice[data-domain=flight_lab] .aircraft-choice__art::after{
+    content:"";grid-area:1/1;width:min(100%,160cqh);height:100%;translate:.8% 0;
+    background:var(--preview,none) center/contain no-repeat
+  }
+  .aircraft-choice[data-domain=drone]{--preview-on:kp2-bank}
+  .aircraft-choice[data-domain=uam]{--preview-on:kp2-cruise}
+  .aircraft-choice:is([data-domain=drone],[data-domain=uam]) .aircraft-choice__art img{
+    transform-origin:48% 52%;
+    animation:var(--preview,none) var(--adt-motion-hover-flight) ease-in-out infinite
+  }
+  .aircraft-choice[data-domain=uam] .aircraft-choice__art::before{
+    animation:var(--passage,none) var(--adt-motion-orbit) ease-in-out infinite
+  }
+}
+.aircraft-choice__name{font-size:clamp(16px,1.49vw,26px);word-break:keep-all;line-height:1.22;letter-spacing:-.03em;font-weight:var(--adt-weight-bold);margin-top:8px}
+.aircraft-choice__line{grid-column:1/-1;font-size:var(--adt-text-strong);color:var(--adt-color-text-2);word-break:keep-all;line-height:1.5}
+.aircraft-choice__arrow{display:flex;grid-area:2/2;align-self:center;margin-top:8px}
+.aircraft-choice__arrow svg{width:20px;height:20px}
+#home[data-home-domain=flight_lab] .domain-hero [data-domain=flight_lab]{display:block}
+@media(max-height:530px){
+  #home[data-picking="domain"]:has(.domain-stage[data-aircraft]) .home-shell{gap:6px;padding-block:8px}
+  #home[data-picking="domain"]:has(.domain-stage[data-aircraft]) .home-main{padding-bottom:0}
+  #home[data-picking="domain"] .domain-stage[data-aircraft]{gap:8px}
+  .domain-stage[data-aircraft] .aircraft-choices{gap:10px;padding:4px 8px}
+  .aircraft-choice{padding:10px 12px;gap:5px}
+  .aircraft-choice__art{height:clamp(58px,calc(55dvh - 100px),145px)}
+  .aircraft-choice__name{font-size:17px;margin-top:0}
+  .aircraft-choice__arrow{margin-top:0}
+  .aircraft-choice__line{font-size:12px;line-height:1.3}
+}
+@media(min-width:480px) and (max-width:555px) and (max-height:530px){
+  .aircraft-choice{padding:8px;gap:4px}
+  .aircraft-choice__name{font-size:16px}
+  .aircraft-choice__art{height:clamp(48px,calc(52dvh - 109px),120px)}
+}
+@media(max-width:479px),(max-width:760px) and (min-height:531px){
+  .domain-stage[data-aircraft] .aircraft-choices{grid-template-columns:1fr;width:min(100%,540px);gap:8px;padding:4px 8px}
+  .aircraft-choice{display:grid;grid-template-columns:28% 1fr 14px;grid-template-rows:1fr 1fr;column-gap:12px;row-gap:2px;padding:10px}
+  .aircraft-choice__art{grid-column:1;grid-row:span 2;height:clamp(64px,12dvh,100px);align-self:center}
+  .aircraft-choice__name{margin:0;align-self:end;font-size:18px}
+  .aircraft-choice__line{grid-column:2;font-size:12px;line-height:1.3}
+  .aircraft-choice__arrow{margin-top:0;position:static;grid-area:1/3/3/4;align-self:center;justify-self:center}
+}
+@media(max-width:479px) and (max-height:530px){
+  .domain-stage[data-aircraft] .aircraft-choices{gap:6px;padding-block:2px}
+  .aircraft-choice{padding-block:5px;grid-template-rows:auto auto}
+  .aircraft-choice__name{font-size:16px}
+  .aircraft-choice__art{height:clamp(38px,10dvh,52px)}
+}
+
+@media(min-width:761px) and (max-width:1050px) and (min-height:531px){
+  .domain-stage[data-aircraft] .aircraft-choices{grid-template-columns:repeat(2,1fr)}
+  .aircraft-choice__art{height:clamp(60px,max(13dvh,31dvh - 120px),184px)}
+}

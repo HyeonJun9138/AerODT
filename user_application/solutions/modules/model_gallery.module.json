@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "module": "model_gallery",
+  "label": "Cinema",
+  "group": "presentation",
+  "thesis_block": "시각 자산 라이브러리",
+  "summary": "Cinema에서 3D 모델 조작과 촬영 구도 정렬, 지구·달·우주 배경과 조명, 버티포트 배치, 모터 고장 연출, 투명 이미지와 시점별 캡처, 화면 녹화와 비행 영상 묶음 저장",
+  "requires": [
+    "visualization",
+    "shell"
+  ],
+  "owns": [
+    "digital_twin/model_library/visual_assets/gallery_index.json",
+    "project_support/tests/visual_assets/test_gallery_index.py",
+    "project_support/tests/web_live/browser/model_gallery.test.mjs",
+    "project_support/tests/web_live/browser/model_gallery_motion.test.mjs",
+    "project_support/tools/visual_assets/build_gallery_index.py",
+    "user_application/solutions/library",
+    "user_application/web/library",
+    "user_application/web/shell/branding/domains/cinema.webp",
+    "user_application/web/shell/branding/domains/library.webp"
+  ],
+  "must_not_import": [
+    "user_application.uam_mission",
+    "digital_twin.runtime",
+    "digital_twin.simulation"
+  ],
+  "status": "available"
+}

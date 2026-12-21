@@ -16,6 +16,17 @@ test('the measured Gwanghwamun DEM/World Terrain mismatch lands exactly on the p
   near(physical+deckSurfaceOffset(layout,rendered,physical,at(physical)),rendered+.03);
 });
 
+test('platform-only watch recordings retain terrain height on hilly approaches, not at cruise',()=>{
+  const top=102.39,legacy=layout.platform.height_m;
+  near(deckSurfaceOffset(layout,top,legacy,at(legacy,0),1800),top+.03-legacy);
+  near(deckSurfaceOffset(layout,top,legacy,at(legacy+44,281),1800),top+.03-legacy);
+  near(deckSurfaceOffset(layout,top,legacy,at(legacy+300,281),1800),0);
+  near(deckSurfaceOffset(layout,top,legacy,at(legacy+44,1800),1800),0);
+  // Absolute-height records and other simulator views keep the usual short blend.
+  near(deckSurfaceOffset(layout,top,94,at(104,600),1800),0);
+  near(deckSurfaceOffset(layout,top,legacy,at(legacy+44,600)),0);
+});
+
 test('registration works on higher, lower, zero and manual-height decks, without changing dimensions',()=>{
   for(const top of [0,30,95.09,300,-5]){
     near(94+deckSurfaceOffset(layout,top,94,at(94)),top+.03);

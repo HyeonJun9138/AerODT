@@ -8,7 +8,7 @@ test('pilot sidebar and console open radar for the current pilot aircraft withou
   const view=new PilotPanel({document,api:{read:async()=>null},onRisk:id=>opened.push(id)});
   try{
     const body=new FakeElement('div');await view.render(body);view.operations.selected='UAM22';
-    body.querySelectorAll('button').find(button=>button.textContent==='주변 교통 레이더 ↗').click();
+    body.querySelectorAll('button').find(button=>button.textContent==='주변 교통 레이더').click();
     view.open();view.operations.selected='UAM33';
     view.console.querySelectorAll('button').find(button=>button.textContent==='주변 레이더').click();
     assert.deepEqual(opened,['UAM22','UAM33']);

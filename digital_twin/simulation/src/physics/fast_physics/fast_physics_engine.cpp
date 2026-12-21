@@ -57,6 +57,7 @@ void ValidateContactInput(
 
 FastPhysicsEngine::FastPhysicsEngine(FastPhysicsParameters parameters)
     : parameters_(parameters), inverse_inertia_(parameters.inertia_body_kg_m2.Inverse()) {
+  parameters_.aerodynamic_environment.Validate();
   if (!std::isfinite(parameters_.mass_kg) || parameters_.mass_kg <= 0.0) {
     throw std::invalid_argument("FastPhysics mass must be finite and greater than zero.");
   }
@@ -234,10 +235,7 @@ bool FastPhysicsEngine::IsGrounded() const noexcept { return is_grounded_; }
 
 void FastPhysicsEngine::SetAerodynamicEnvironment(
     const aerodynamics::AerodynamicEnvironment& environment) {
-  if (!std::isfinite(environment.air_density_kgpm3) || environment.air_density_kgpm3 < 0.0 ||
-      !environment.wind_velocity_ned_mps.IsFinite()) {
-    throw std::invalid_argument("Aerodynamic environment must be finite and non-negative.");
-  }
+  environment.Validate();
   parameters_.aerodynamic_environment = environment;
 }
 

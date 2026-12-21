@@ -60,3 +60,87 @@ def test_the_version_pair_identifies_the_digest(tmp_path):
     ports.create(definition('봉천'))
     assert remembered() != first and remembered() == stamp_of(ports, routes)
     assert len(seen) == 2
+
+
+def test_generated_decks_are_built_once_and_never_shared_mutably(tmp_path):
+    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import SavedLayouts
+
+    records = VertiportRecords(tmp_path / 'decks.json')
+    versions = []
+
+    def place(row):
+        versions.append(records.version)
+        return dict(row, layout={"taxi": [{"id": 44}]})
+
+    decks = SavedLayouts(records, place)
+    assert decks.read() == []
+    port = records.create(definition("첫 기지"))
+    a = decks.read()
+    a[0]["fatos"][0]["role"] = "changed"
+    a[0]["layout"]["taxi"].clear()
+    b = decks.read()
+    assert b[0]["layout"]["taxi"] == [{"id": 44}]
+    assert b[0]["fatos"][0]["role"] == "takeoff"
+    assert versions == [1]
+    records.update(port["id"], definition("이동", longitude=128))
+    assert decks.read()[0]["longitude"] == 128 and versions == [1, 2]
+    records.delete(port["id"])
+    assert decks.read() == []
+
+
+def test_unversioned_or_changing_decks_never_publish_an_older_layout():
+    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import SavedLayouts
+
+    class Source:
+        value = 1
+
+        def list(self):
+            return [{"x": self.value}]
+
+    source = Source()
+    decks = SavedLayouts(source, dict)
+    assert decks.read() == [{"x": 1}]
+    source.value = 2
+    assert decks.read() == [{"x": 2}]
+
+    def place(row):
+        if row["x"] == 2:
+            source.version += 1
+            source.value = 3
+        return row
+
+    source.version = 1
+    decks = SavedLayouts(source, place)
+    assert decks.read() == [{"x": 2}]
+    assert decks.read() == [{"x": 3}]
+
+
+def test_private_decks_reuse_only_identical_content_and_never_share_mutations():
+    from user_application.apps.web_dashboard.domains.uam.operations.saved_layouts import LayoutTemplates, SavedLayouts
+
+    class Source:
+        version = 1
+        name = 'A'
+
+        def list(self):
+            return [{'id': 'VP001', 'name': self.name}]
+
+    templates = LayoutTemplates()
+    seen = []
+
+    def build(row):
+        seen.append(row['name'])
+        return dict(row, layout={'lanes': [1]})
+
+    a, b = Source(), Source()
+    first = SavedLayouts(a, build, templates=templates)
+    other = SavedLayouts(b, build, templates=templates)
+    first.read()[0]['layout']['lanes'].clear()
+    assert other.read()[0]['layout']['lanes'] == [1] and seen == ['A']
+    a.version += 1
+    a.name = 'B'
+    assert first.read()[0]['name'] == 'B'
+    b.version += 1
+    b.name = 'C'
+    assert other.read()[0]['name'] == 'C'
+    assert first.read()[0]['name'] == 'B' and seen == ['A', 'B', 'C']

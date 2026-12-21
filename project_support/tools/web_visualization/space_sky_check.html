@@ -1,0 +1,38 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>Space sky check</title>
+<link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css">
+<style>html,body{margin:0;height:100%;background:#000;color:#ddd;font:12px sans-serif}#view{position:absolute;inset:0}#state{position:absolute;left:8px;top:8px;z-index:2}</style>
+<div id="view"></div><pre id="state">loading</pre>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Cesium.js"></script>
+<script type="module">
+// Compare catalogue points, the earlier image sky and Cesium's Tycho-2 sky
+// from the same direction.
+const C=Cesium,state=document.getElementById('state');
+const viewer=new C.Viewer('view',{globe:false,baseLayer:false,skyAtmosphere:false,animation:false,timeline:false,baseLayerPicker:false,
+  geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
+const scene=viewer.scene;scene.sun.show=false;scene.moon.show=false;
+viewer.clock.shouldAnimate=false;viewer.clock.currentTime=C.JulianDate.fromIso8601('2026-11-19T09:00:00Z');
+const {StarField,loadStarCatalog}=await import('/visualization/star_field.js');
+const ours=new StarField(C);
+ours.setCatalog(await loadStarCatalog());
+const skies={ours,cesium:C.SkyBox.createEarthSkyBox()};
+const manifest=await fetch('/space-assets/manifest.json').then(response=>response.ok?response.json():null);
+if(manifest?.sky?.faces){
+  const sources=Object.fromEntries(Object.entries(manifest.sky.faces).map(([face,file])=>[face,'/space-assets/'+file]));
+  skies.previous=new C.SkyBox({sources});
+}
+window.useSky=name=>{scene.skyBox=skies[name];scene.requestRender();return name;};
+window.pointAt=(raDeg,decDeg,fovDeg=40)=>{
+  const ra=C.Math.toRadians(raDeg),dec=C.Math.toRadians(decDeg);
+  const teme=new C.Cartesian3(Math.cos(dec)*Math.cos(ra),Math.cos(dec)*Math.sin(ra),Math.sin(dec));
+  const toFixed=C.Transforms.computeTemeToPseudoFixedMatrix(viewer.clock.currentTime);
+  const direction=C.Matrix3.multiplyByVector(toFixed,teme,new C.Cartesian3());
+  const pole=C.Matrix3.multiplyByVector(toFixed,C.Cartesian3.UNIT_Z,new C.Cartesian3());
+  const right=C.Cartesian3.normalize(C.Cartesian3.cross(direction,pole,new C.Cartesian3()),new C.Cartesian3());
+  const up=C.Cartesian3.normalize(C.Cartesian3.cross(right,direction,new C.Cartesian3()),new C.Cartesian3());
+  viewer.camera.frustum.fov=C.Math.toRadians(fovDeg);
+  viewer.camera.setView({destination:new C.Cartesian3(0,0,4e7),orientation:{direction,up}});
+  scene.requestRender();return [raDeg,decDeg];
+};
+useSky('ours');pointAt(101.287,-16.716);
+state.textContent='ready';window.skyCheckReady=true;
+</script></html>

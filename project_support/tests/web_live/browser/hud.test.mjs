@@ -18,3 +18,9 @@ test('clock is explicit UTC and advances independently of last data snapshot', (
   assert.equal(hud.formatUtcClock(Date.UTC(2026,8,8,23,59,59)), '2026-09-08 23:59:59 UTC');
   assert.equal(hud.formatUtcClock(Date.UTC(2026,8,9)), '2026-09-09 00:00:00 UTC');
 });
+
+test('a Korean operating day has one timezone in the day clock and the individual flight archive', () => {
+  const time = Date.parse('2026-12-12T21:33:37.801Z');
+  assert.equal(hud.formatKstClock(time), '2026-12-13 06:33:37 KST');
+  assert.equal(hud.formatUtcClock(time), '2026-12-12 21:33:37 UTC');
+});

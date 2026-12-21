@@ -16,7 +16,7 @@ ROOT = "."
 
 
 def plan():
-    asked = fp.validate_request({"from_vertiport": "VP1", "to_vertiport": "VP2", "passengers": 3},
+    asked = fp.validate_request({"from_vertiport": "VP1", "to_vertiport": "VP2", "passengers": 2},
                                 fp.plan_options(VERTIPORTS, NETWORK))
     return fp.build_plan(asked, VERTIPORTS, NETWORK)
 
@@ -292,3 +292,21 @@ def test_the_run_says_which_engine_it_was_and_how_far_it_differed_from_the_plan(
     assert summary["native_states"] > summary["kinematic_states"] / 10
     assert summary["waypoints"] == len(native.waypoints_of(made)[0])
     assert summary["max_speed_mps"] > 10 and summary["max_tilt_deg"] > 85
+
+def test_flight_weather_is_versioned_bounded_and_explicit_on_the_wire():
+    from digital_twin.contracts.flight_weather import normalize
+    weather = {"version": 1, "temperature_c": -2, "pressure_hpa": 1008.2, "wind_north_mps": 1.2,
+               "wind_east_mps": -4, "rain_mm_h": 0, "snow_water_mm_h": 1.5}
+    assert normalize(None) is None and normalize(weather) == weather
+    assert normalize(weather) is not weather
+    args = dict(step_s=0.004, emit_s=0.2, timeout_s=90)
+    assert "weather_v1" not in native.render_input([], **args)
+    explicit = native.render_input([], flight_weather=weather, **args)
+    row = next(line for line in explicit.splitlines() if line.startswith("weather_v1 "))
+    assert list(map(float, row.split()[1:])) == [-2, 1008.2, 1.2, -4, 0, 1.5]
+    for bad in ({}, True, [], {**weather, "version": True}, {**weather, "version": 2},
+                {**weather, "wind_east_mps": 12}, {**weather, "rain_mm_h": float("nan")},
+                {**weather, "temperature_c": "0"}, {**weather, "pressure_hpa": 0},
+                {**weather, "gust": 8}, {**weather, "snow_water_mm_h": -0.1}):
+        with pytest.raises(ValueError, match="flight_weather"):
+            native.render_input([], flight_weather=bad, **args)

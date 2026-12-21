@@ -10,7 +10,8 @@
 // It also works out the landing queue. The list of who is waiting is on the
 // screen already; what is not is the *order*, and the order is the whole point
 // of a queue. Given as numbers it has to be reassembled in the head every time.
-import {observedStandState,taxiRuns} from './vertiport_operations.js';
+import {observedStandState,reportedResourceStates,taxiRuns} from './vertiport_operations.js';
+import {reportedArrivalOrder} from './domains/uam/operations/pilot_decision.js';
 
 // How soon a booking counts as coming up rather than merely later. A pad the
 // next arrival has in three minutes is not free in any sense an operator cares
@@ -39,8 +40,13 @@ export function resourceStates(deck, resources = []) {
   const inbound = [...(deck.inbound ?? []), ...(deck.holding ?? [])];
   const movements = deck.movements ?? [];
   const splitStands=Object.hasOwn(deck,'stand_reservations');
+  const reported = reportedResourceStates(deck, resources, now, SOON_S);
 
   for (const resource of resources) {
+    if (reported.has(resource.key)) {
+      states.set(resource.key, reported.get(resource.key));
+      continue;
+    }
     if (resource.kind === 'gate') {
       if(splitStands){
         states.set(resource.key,observedStandState(resource.id,deck.stands,deck.stand_reservations));
@@ -82,7 +88,7 @@ export function resourceStates(deck, resources = []) {
   // topology decides which edges a run crosses, so this follows the layout
   // rather than colouring every taxiway whenever anything is moving.
   for (const movement of movements) {
-    if (!movement.on_ground || !movement.from || !movement.to) continue;
+    if (!movement.on_ground || movement.taxiing === false || !movement.from || !movement.to) continue;
     for (const edge of taxiRuns(resources, movement.from, movement.to)) {
       const already = states.get(edge.key);
       states.set(edge.key, {state: already?.state === 'occupied' ? 'conflict' : 'occupied',
@@ -109,14 +115,17 @@ export function landingQueue(deck) {
   const rows = [...(deck.holding ?? []), ...(deck.inbound ?? [])].filter(inFlight).map(row => ({
     aircraft_id: row.aircraft_id, flight_id: row.flight_id, phase: row.phase,
     sequence: Number.isFinite(row.sequence) ? row.sequence : null,
+    order: reportedArrivalOrder(row), fato: row.clearance?.fato ?? null,
     holding: Boolean(row.holding), stand: row.stand ?? null,
     origin: row.origin ?? null,
     wait_s: Math.max(0, Number(row.hold_seconds) || 0),
   }));
-  // By landing number, because that is the order the service actually gave. An
-  // aircraft with no number yet has not asked, so it goes to the back - it is
-  // not ahead of anybody, whatever its distance says.
-  rows.sort((a, b) => (a.sequence ?? Infinity) - (b.sequence ?? Infinity)
+  // A forecast ranks the arrivals of a single pad. Older recordings only
+  // contain the order in which the requests were received.
+  rows.sort((a, b) => Number(b.order!==null)-Number(a.order!==null)
+    || (a.order!==null&&b.order!==null
+      ? String(a.fato??'').localeCompare(String(b.fato??''),undefined,{numeric:true}) || a.order-b.order : 0)
+    || (a.sequence ?? Infinity) - (b.sequence ?? Infinity)
     || (b.wait_s - a.wait_s)
     || String(a.aircraft_id).localeCompare(String(b.aircraft_id)));
   const longest = Math.max(1, ...rows.map(row => row.wait_s));

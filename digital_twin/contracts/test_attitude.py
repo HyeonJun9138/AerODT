@@ -27,6 +27,16 @@ class GpsObservation:
 
 
 @dataclass(frozen=True)
+class VehicleObservation:
+    """What a vehicle reports about itself in one message: named raw readings
+    (outputs in microseconds, shaft speeds in rpm and so on), not yet read as
+    the parts of any particular airframe. `group` is the message it came in."""
+    observed_at_unix_ms: int
+    group: str
+    readings: tuple
+
+
+@dataclass(frozen=True)
 class TestAttitude:
     device_id: str
     seq: int
@@ -38,3 +48,4 @@ class TestAttitude:
     acceleration: AccelerationObservation | None = None
     gps: GpsObservation | None = None
     version: int = 1
+    vehicle: VehicleObservation | None = None

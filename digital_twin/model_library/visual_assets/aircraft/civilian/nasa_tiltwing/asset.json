@@ -41,7 +41,7 @@
     "origin": "Visual footprint centre at ground level; not a mass-property or CG definition"
   },
   "geometry": {
-    "meshes": 43,
+    "meshes": 69,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
@@ -64,8 +64,8 @@
   },
   "model": {
     "path": "model.glb",
-    "bytes": 4093848,
-    "sha256": "7a01d971a09358b177edce8d3fef34b5fed1c2de3c247c305d2981d578178cb9"
+    "bytes": 2776952,
+    "sha256": "c2078afa0454f1b1442fe2e9d7444040077ef136dbd20d8c16157bf3931b860c"
   },
   "validation": {
     "container": "passed",
@@ -73,10 +73,11 @@
     "gltf_errors": 0,
     "gltf_warnings": 0,
     "browser": "passed",
-    "browser_sha256": "7a01d971a09358b177edce8d3fef34b5fed1c2de3c247c305d2981d578178cb9",
-    "browser_scope": "Manual Three.js exterior inspection of 9 models; Cesium 1.143 using production loadVisualModel and RotorSpin loaded 9 models with no missing rig nodes. Hover/cruise inspected for multi-tiltrotor, tiltduct and tiltwing. Not an actual flight mission or all-seat cockpit acceptance.",
+    "browser_sha256": "c2078afa0454f1b1442fe2e9d7444040077ef136dbd20d8c16157bf3931b860c",
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
     "http_model_and_thumbnail_sha256": "passed",
-    "physical_dimensions_verified": false
+    "physical_dimensions_verified": false,
+    "gltf_validator_version": "2.0.0-dev.3.10"
   },
   "rotors": {
     "axis": "y",
@@ -89,7 +90,7 @@
         "turn": -1,
         "hub": [
           2.54290595241655,
-          2.541632712908375,
+          2.961632712908375,
           2.1660520954278257
         ],
         "side": "right",
@@ -108,7 +109,7 @@
         "turn": -1,
         "hub": [
           2.12853035241655,
-          2.541632712908375,
+          2.961632712908375,
           4.364769567427826
         ],
         "side": "right",
@@ -127,7 +128,7 @@
         "turn": -1,
         "hub": [
           1.7132494964165503,
-          2.651760000908375,
+          3.071760000908375,
           6.5701499674278265
         ],
         "side": "right",
@@ -146,7 +147,7 @@
         "turn": 1,
         "hub": [
           2.54290595241655,
-          2.541632712908375,
+          2.961632712908375,
           -2.3513033605721745
         ],
         "side": "left",
@@ -165,7 +166,7 @@
         "turn": 1,
         "hub": [
           2.1285303524165498,
-          2.541632712908375,
+          2.961632712908375,
           -4.550020832572175
         ],
         "side": "left",
@@ -184,7 +185,7 @@
         "turn": 1,
         "hub": [
           1.7132494964165494,
-          2.651760000908375,
+          3.071760000908375,
           -6.755401232572175
         ],
         "side": "left",
@@ -428,10 +429,74 @@
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 47287,
-    "sha256": "37177c165426c056b83b3fefec7481193973c0268d55268dc6f5cace1b29b45e",
+    "bytes": 28658,
+    "sha256": "127824da50401d4ebc551da6c71b87bcd27af09e2ed6f661ce424cdb0a5f687a",
     "width": 760,
     "height": 428,
-    "view": "Repaired model, manual browser studio render; no GLB loaded by the library shelf"
+    "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
+  },
+  "refine": {
+    "tool": "project_support/tools/visual_assets/refine_nasa_airframes.py",
+    "version": "nasa_livery_20261130",
+    "source_sha256": "043ca2d3fb761b529ebd228271023af84395be6670a8fb3e0ecfd85bfab7ca5c",
+    "livery": {
+      "after": "Airbus A3 Vahana: white over graphite with an orange flash",
+      "colours": {
+        "body": "#f2f3f4",
+        "belly": "#3a3f46",
+        "stripe": "#e8672c",
+        "accent": "#e8672c",
+        "boom": "#f2f3f4",
+        "nacelle": "#3a3f46"
+      },
+      "window_frames": "dark",
+      "blade_tips": null,
+      "marks": "none: no maker, operator or NASA insignia"
+    },
+    "rotors": "Blades redrawn from blade count, declared diameter and the measured phase of the source blades; node names, frames and turn directions unchanged.",
+    "triangles": {
+      "before": 167490,
+      "after": 138728
+    },
+    "tilt": [
+      {
+        "hinge": "AeroDT_MainWing_Tilt",
+        "pivot_moved_m": 0.42,
+        "raised_m": 0.42,
+        "pivot_m": [
+          1.386,
+          3.072,
+          -0.093
+        ],
+        "hardware": [
+          "saddle",
+          "spindle",
+          "bearing_a",
+          "bearing_b"
+        ]
+      },
+      {
+        "hinge": "AeroDT_RearLeft_Tilt",
+        "pivot_moved_m": 0.246,
+        "raised_m": 0.0,
+        "pivot_m": [
+          -2.964,
+          4.067,
+          1.444
+        ],
+        "hardware": []
+      },
+      {
+        "hinge": "AeroDT_RearRight_Tilt",
+        "pivot_moved_m": 0.246,
+        "raised_m": 0.0,
+        "pivot_m": [
+          -2.964,
+          4.067,
+          -1.629
+        ],
+        "hardware": []
+      }
+    ]
   }
 }

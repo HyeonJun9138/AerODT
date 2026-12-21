@@ -1,0 +1,193 @@
+/* VehicleTwin · 실시간 모니터링. The map fills the page; the view and where the link stands are in the studio's bar, and
+   the instruments float over the map as panels (shell/scene_panels.js, DESIGN.md "바깥과 안"). The panels follow the
+   theme as the bar does (user request 2026-12-04): in the light theme they are the frame's own light glass, in the dark
+   theme the map's place points the shared tokens at the flight set (tokens.css), so the panels, their heads and their
+   buttons draw dark. The attitude ball keeps the instrument colours in both. No colour of its own: sizes, corners, type,
+   motion and colour are all tokens. */
+.vm-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;container:vm/inline-size;
+  font-size:var(--adt-text-small);line-height:var(--adt-leading)}
+.vm-root [hidden]{display:none!important}
+.vm-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.vm-root h3{margin:0;font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-3)}
+.vm-root dl{margin:0}
+
+/* Without the studio (a test's bare host) the view and the link's chip stand in a bar of the page's own. */
+.vm-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:var(--adt-toolbar-height);padding:8px 12px;border-bottom:1px solid var(--adt-color-border)}
+.vm-bar__spacer{flex:1}
+.vm-link{font-weight:var(--adt-weight-semibold);cursor:help}
+
+/* The map's place. Panels at the sides give way to the drive panel along the foot (its height:
+   vehicle_monitor_studio.js). An instrument's marks are --vm-line, its tracks --vm-faint. */
+.vm-body{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--adt-flight-ground);
+  --vm-line:color-mix(in srgb,var(--adt-color-text-1) 45%,transparent);--vm-faint:var(--adt-color-border);
+  --adt-dock-left:clamp(304px,26cqi,320px);--adt-dock-right:clamp(288px,24cqi,308px);--vm-left:0px;--vm-right:0px;--vm-drive:212px;
+  color:var(--adt-color-text-1)}
+/* The dark theme: the flight set, whose glass is dense enough for its words to hold over a bright map. */
+:root:not([data-theme=light]) .vm-body{color-scheme:dark;
+  --adt-color-surface-overlay:var(--adt-flight-surface);--adt-color-surface-float:var(--adt-flight-surface);--adt-color-surface-overlay-solid:var(--adt-flight-surface-strong);
+  --adt-color-frame:var(--adt-flight-surface-strong);
+  --adt-color-surface-raised:var(--adt-flight-raised);--adt-color-surface-raised-hover:var(--adt-flight-raised-hover);--adt-color-surface-pressed:var(--adt-flight-pressed);
+  --adt-color-border:var(--adt-flight-border);--adt-color-border-strong:var(--adt-flight-border-strong);
+  --adt-color-text-1:var(--adt-flight-text-1);--adt-color-text-2:var(--adt-flight-text-2);--adt-color-text-3:var(--adt-flight-text-3);
+  --adt-color-accent:var(--adt-flight-accent);--adt-color-accent-hover:var(--adt-flight-accent-hover);--adt-color-on-accent:var(--adt-flight-on-accent);
+  --adt-color-accent-soft:var(--adt-flight-accent-soft);--adt-color-focus:var(--adt-flight-focus);
+  --adt-color-status-ok:var(--adt-flight-ok);--adt-color-status-caution:var(--adt-flight-caution);--adt-color-status-danger:var(--adt-flight-danger);
+  --adt-color-status-info:var(--adt-flight-info);--adt-color-status-idle:var(--adt-flight-idle);
+  --adt-color-field:var(--adt-flight-field);--adt-color-field-border:var(--adt-flight-field-border);
+  --adt-color-track:var(--adt-flight-track);--adt-color-thumb:var(--adt-flight-thumb);
+  --adt-shadow-overlay:var(--adt-flight-shadow);--adt-shadow-thumb:var(--adt-flight-shadow-thumb);
+  --vm-line:var(--adt-flight-line);--vm-faint:var(--adt-flight-faint)}
+.vm-body:has(>.adt-docks[data-left=open]){--vm-left:calc(var(--adt-dock-left) + 24px)}
+.vm-body:has(>.adt-docks[data-right=open]){--vm-right:calc(var(--adt-dock-right) + 24px)}
+.vm-body .adt-docks[data-bottom] .adt-dock--bottom{left:0;right:0}
+.vm-body .adt-docks[data-bottom=open] :is(.adt-dock--left,.adt-dock--right){bottom:calc(var(--vm-drive) + 12px)}
+.vm-body .adt-float[data-panel=drive]{width:auto;max-width:100%}
+.vm-map{position:absolute;inset:0}
+.vm-stage{position:absolute;inset:0;z-index:15;pointer-events:none}
+/* The map's own tools at its top left: back to the first view, and what of the map is missing. */
+.vm-tools{position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:8px}
+.vm-tools>*{pointer-events:auto}
+.vm-tools .adt-btn{background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.vm-tools .adt-btn:hover{border-color:var(--adt-color-accent)}
+.vm-tools__state{display:inline-flex;align-items:center;min-height:var(--adt-control-s);padding:0 10px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  background:var(--adt-color-surface-float);font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap}
+.vm-tools__state:empty{display:none}
+/* The heading tape at the top of the free map: as wide as there is room for, up to its scale, and never scaled down. */
+.vm-heading{position:absolute;top:12px;left:calc(var(--vm-left) + 12px);right:calc(var(--vm-right) + 12px);box-sizing:border-box;
+  width:min(384px,calc(100% - var(--vm-left) - var(--vm-right) - 24px));margin:0 auto;display:grid;justify-items:center;padding:4px 12px 6px;overflow:hidden;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.vm-heading svg{display:block;width:100%;height:42px;overflow:hidden}
+.vm-heading .vm-scale text{text-anchor:middle}
+.vm-heading strong{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
+/* With nothing arriving the map says so once, in its middle above the vehicle (the view keeps the vehicle at its
+   centre); the bar's chip says why. */
+.vm-note{position:absolute;top:24%;left:calc(var(--vm-left) + 12px);right:calc(var(--vm-right) + 12px);width:max-content;
+  max-width:calc(100% - var(--vm-left) - var(--vm-right) - 24px);margin:0 auto;display:flex;align-items:center;min-height:var(--adt-control-m);padding:0 16px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);
+  font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);pointer-events:auto;cursor:help}
+
+/* The instruments' drawing: marks in the line colour, figures in the type sizes, the pointer in the accent. */
+.vm-root svg text{font-family:var(--adt-font);font-variant-numeric:tabular-nums;fill:var(--adt-color-text-2)}
+.vm-scale path{stroke:var(--vm-line);stroke-width:1.2;fill:none}
+.vm-scale text{font-size:var(--adt-text-meta)}
+.vm-pointer{fill:var(--adt-color-accent)}
+[data-live=false] .vm-scale,[data-live=false] .vm-pointer{opacity:.3}
+
+/* 자세·속도 and 고도·상승률 */
+.vm-flight,.vm-height{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.vm-height{gap:10px}
+.vm-tape,.vm-climb{display:grid;justify-items:center;gap:2px}
+.vm-tape>span,.vm-climb>span{font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap}
+.vm-tape svg{width:64px;height:220px;overflow:hidden;border-block:1px solid var(--vm-faint)}
+.vm-tape strong,.vm-climb strong{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
+.vm-tape small,.vm-climb small{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.vm-attitude{display:grid;justify-items:center;gap:8px}
+.vm-attitude svg{width:200px;height:200px;overflow:visible}
+.vm-sky{fill:var(--adt-flight-sky)}
+.vm-earth{fill:var(--adt-flight-earth)}
+.vm-horizon-line{stroke:var(--adt-flight-horizon);stroke-width:1.5}
+.vm-ladder path{stroke:var(--adt-flight-horizon);stroke-width:1.2}
+.vm-root .vm-ladder text{font-size:var(--adt-text-meta);fill:var(--adt-flight-horizon)}
+.vm-bezel{fill:none;stroke:var(--vm-line);stroke-width:1.5}
+.vm-roll-scale path{stroke:var(--vm-line);stroke-width:1.5}
+.vm-roll-pointer{fill:var(--adt-color-accent)}
+.vm-aircraft{fill:none;stroke:var(--adt-flight-symbol);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.vm-aircraft-dot{fill:var(--adt-flight-symbol)}
+[data-live=false] :is(.vm-sky,.vm-earth,.vm-ladder,.vm-horizon-line,.vm-roll-pointer,.vm-aircraft,.vm-aircraft-dot){opacity:.25}
+.vm-attitude dl,.vm-position{display:grid;grid-template-columns:auto auto;gap:4px 12px;font-size:var(--adt-text-small)}
+.vm-attitude dt,.vm-position dt{color:var(--adt-color-text-2)}
+.vm-attitude dd,.vm-position dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.vm-climb svg{width:20px;height:220px}
+.vm-climb__track{stroke:var(--vm-faint);stroke-width:2;fill:none}
+.vm-climb__value{stroke:var(--adt-color-accent);stroke-width:6;stroke-linecap:round;fill:none}
+/* A bar or arc of no length still draws its round cap: with no reading it is not drawn at all. */
+.vm-climb[data-live=false] .vm-climb__value,.vm-rotor__value[data-live=false]{opacity:0}
+.vm-position{align-self:flex-end}
+
+/* 추진·조종면·전원: one row along the foot of the map, the groups side by side; a narrow map takes them on two rows. */
+.vm-drive{display:flex;align-items:stretch;flex-wrap:wrap;row-gap:12px}
+.vm-group{display:grid;align-content:start;gap:8px;padding:0 16px;min-width:0}
+.vm-group:first-child{padding-left:0}
+.vm-group:last-child{padding-right:0}
+.vm-group+.vm-group{border-left:1px solid var(--vm-faint)}
+/* A narrow map (under 960, where only one side panel stands) takes the groups on two rows: the propulsion above, the
+   surfaces and the power under it, so no row starts with a divider. */
+@container vm (max-width:959px){
+  .vm-drive{display:grid;grid-template-columns:auto auto;justify-content:start}
+  .vm-group:first-child{grid-column:1/-1;padding-right:0}
+  .vm-group:nth-child(2){padding-left:0;border-left:0}
+}
+.vm-rotors{display:flex;align-items:flex-start;gap:8px}
+.vm-rotor{display:grid;justify-items:center;gap:2px;width:78px}
+.vm-rotor__dial{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:72px;height:72px}
+.vm-rotor__dial svg{position:absolute;inset:0;width:100%;height:100%}
+.vm-rotor__dial strong{position:relative;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
+.vm-rotor__dial small{position:relative;font-size:var(--adt-text-meta);line-height:var(--adt-leading-tight);color:var(--adt-color-text-3)}
+.vm-rotor__track{fill:none;stroke:var(--vm-faint);stroke-width:6;stroke-linecap:round}
+.vm-rotor__value{fill:none;stroke:var(--adt-color-accent);stroke-width:6;stroke-linecap:round}
+.vm-rotor>span,.vm-tilt span,.vm-surface span{font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap}
+.vm-rotor__note{min-height:16px;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vm-tilt{display:grid;justify-items:center;gap:2px;width:58px;padding-top:8px}
+.vm-tilt svg{width:48px;height:40px}
+.vm-tilt__arc{fill:none;stroke:var(--vm-faint);stroke-width:2}
+.vm-tilt__mast{stroke:var(--adt-color-accent);stroke-width:3;stroke-linecap:round}
+.vm-tilt__mast[data-live=false]{stroke:var(--adt-color-status-idle);opacity:.5}
+.vm-tilt circle{fill:var(--adt-color-text-2)}
+.vm-tilt strong,.vm-surface strong{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
+.vm-surfaces{display:grid;gap:6px}
+.vm-surface{display:grid;grid-template-columns:86px 72px 48px;align-items:center;gap:8px}
+.vm-surface svg{width:72px;height:14px;overflow:visible}
+.vm-surface__track{stroke:var(--vm-line);stroke-width:1.2;fill:none}
+.vm-surface__mark{fill:var(--adt-color-accent)}
+.vm-surface__mark[data-live=false]{fill:var(--adt-color-status-idle);opacity:.5}
+.vm-surface strong{text-align:right}
+.vm-battery{display:grid;gap:6px;width:128px}
+.vm-battery strong{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
+.vm-battery svg{width:100%;height:10px}
+.vm-battery__track{fill:var(--vm-faint)}
+.vm-battery__value{fill:var(--adt-color-status-ok);transform-origin:0 0;transform:scaleX(0)}
+.vm-battery span{font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+
+/* 수신 항목: the last seconds of arrivals, and the streams being heard, busiest first */
+.vm-heard{display:grid;gap:8px;min-width:0}
+.vm-activity{display:block;width:100%;height:18px}
+.vm-activity rect{fill:var(--adt-color-accent);opacity:.85}
+.vm-streams{display:grid;gap:4px;min-width:0}
+.vm-stream{display:grid;grid-template-columns:minmax(0,1fr) 64px 44px;align-items:center;gap:8px;font-size:var(--adt-text-meta)}
+.vm-stream span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-2)}
+.vm-stream i{height:4px;border-radius:var(--adt-radius-pill);background:linear-gradient(90deg,var(--adt-color-accent) calc(var(--share)*100%),var(--vm-faint) 0)}
+.vm-stream[data-status=stale] i{background:var(--adt-color-status-caution);opacity:.5}
+.vm-stream small{font-size:var(--adt-text-meta);text-align:right;color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.vm-empty{padding:8px 0}
+
+/* A reading eases to the next one rather than stepping; with motion reduced it steps. */
+@media(prefers-reduced-motion:no-preference){
+  [data-vm=heading-tape],[data-vm=speed-tape],[data-vm=altitude-tape],[data-vm=horizon],[data-vm=roll-pointer],.vm-tilt__mast,.vm-surface__mark,.vm-battery__value{transition:transform 110ms linear}
+  .vm-rotor__value{transition:stroke-dasharray 110ms linear}
+}
+
+/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): the panels are one sheet along the foot of the
+   map (design_system/studio.css), so nothing stands at its sides. While they are, vehicle_monitor_studio.js watchSheet
+   marks the map's place (data-sheet) with how much the sheet covers (--vm-sheet). The heading tape (74 px) takes the row
+   under the map's own tools, and the map, as tall as its place, moves up by half of what the sheet covers past the
+   tape's rows, so the vehicle it keeps at its centre stands between the tape and the sheet at the size it always has;
+   under the sheet's foot is the page's own ground. The quiet line stands just above the sheet, and the drive panel's
+   groups go one under another, the rotors' dials four to a row. */
+.vm-body[data-sheet=true],.vm-body[data-sheet=true]:has(>.adt-docks[data-left=open]),.vm-body[data-sheet=true]:has(>.adt-docks[data-right=open]){
+  --vm-left:0px;--vm-right:0px;--vm-heading-top:calc(12px + var(--adt-control-s) + 8px);background:transparent}
+.vm-body[data-sheet=true] .vm-map{top:min(0px,calc((var(--vm-heading-top) + 74px - var(--vm-sheet,0px)) / 2));bottom:auto;height:100%}
+.vm-body[data-sheet=true] .vm-heading{top:var(--vm-heading-top)}
+.vm-body[data-sheet=true] .vm-note{top:auto;bottom:calc(var(--vm-sheet,0px) + 12px)}
+.vm-body[data-sheet=true] .adt-float[data-panel=drive]{width:100%}
+.vm-body[data-sheet=true] .vm-drive{display:grid;grid-template-columns:minmax(0,1fr)}
+.vm-body[data-sheet=true] :is(.vm-group,.vm-group:first-child,.vm-group:last-child){padding:0}
+.vm-body[data-sheet=true] .vm-group+.vm-group{padding-top:12px;border-left:0;border-top:1px solid var(--vm-faint)}
+.vm-body[data-sheet=true] .vm-rotors{flex-wrap:wrap}
+.vm-body[data-sheet=true] .vm-rotor{width:72px}
+/* A short screen (a phone on its side): the tapes show less of their scale, never smaller type, so the panels fit. */
+@media (max-height:500px){
+  .vm-tape svg,.vm-climb svg{height:200px}
+}
+/* A phone on its side: the frame ends the left panel above the credit line (design_system/studio.css). */

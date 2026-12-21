@@ -1,0 +1,1736 @@
+{
+  "title": "KP2A-SKID UAM airframe",
+  "source": {
+    "provider": "operator/DTAM project",
+    "url": "",
+    "revision": "local working copy, 2026-09-09",
+    "original_file": "Content/KP2A/KP2A_Blueprint.uasset, the blueprint that composes the vehicle from its fuselage, wing, booms, tilt rotors, gear and lights (UE 5.2 copy; the DTAMFramework copy is saved by UE 5.5)",
+    "note": "KP-2A airframe on skids in the KP-2A digital twin report livery; derived by project_support/tools/visual_assets/build_kp2a_skid_visual.py, KP-2A files unchanged.",
+    "derived_from": "kp2a"
+  },
+  "rights": {
+    "label": "operator-owned",
+    "url": "",
+    "credit": "AeroDT operator / DTAM project (materials carry KADA and VIBUM logos)",
+    "public_export": true,
+    "note": "Confirmed by the operator as their own asset on 2026-09-09, so AeroDT may publish it. Third-party marks inside the liveries (KADA, VIBUM) belong to their owners."
+  },
+  "representation": "specific",
+  "aliases": [
+    "kp2a_skid",
+    "kp2a-skid",
+    "kp2a skid"
+  ],
+  "display": {
+    "native_extent": 10.17715502,
+    "reference_extent_m": 10.18,
+    "scale_basis": "export bounding box 7.75 (X, longitudinal) x 4.12 (Y, vertical) x 10.18 (Z, span), treated as metres because the source is the operator's own model and the proportions match a UAM of this class; not checked against a drawing",
+    "forward_axis": "unverified (longitudinal axis is X; nose direction not established)",
+    "up_axis": "+Y",
+    "extent": {
+      "x": 7.747795284458045,
+      "y": 4.12299752,
+      "z": 10.17715502
+    },
+    "part_count": 1,
+    "browser_measured_extent": 10.17715502
+  },
+  "conversion": {
+    "operation": "unreal_gltf_export",
+    "tool": "project_support/tools/visual_assets/export_unreal_asset_gltf.py",
+    "note": "Unreal glTF exporter output, unmodified. Textures written as JPEG quality 85 by the exporter. Exported part by part from the blueprint, each mesh component replaced by an actor at the same world transform with the same material overrides, because exporting the blueprint actor itself writes the node tree without geometry. The body carries MI_CarPaint_White and the canopy MI_Glass_Windshield_Tinted, so the livery is the operator's own rather than a placeholder. Six internal battery components were left out: they are 85% of the source triangles and are never seen from outside. The remaining static meshes were reduced to 30% and exported from that level of detail; materials were baked to 512 px sets. Geometry was reduced to 30% of the source triangle count by the Unreal mesh reducer and exported from that level of detail. Repairs after export, none of which move a vertex: dropped 1 primitives that the reducer emptied; repaired 42 degenerate tangents; removed 4 unreferenced accessors and 4 buffer views.",
+    "material_slots": [
+      "AircraftLight_Green",
+      "AircraftLight_Red",
+      "AircraftLight_White",
+      "BasicShapeMaterial",
+      "MI_CarPaint_Blue",
+      "MI_CarPaint_KP2_Black_Inst",
+      "MI_CarPaint_Silver",
+      "MI_CarPaint_White",
+      "MI_Glass_Windshield_Tinted",
+      "MI_Metal_Frosted",
+      "MI_Metal_Painted",
+      "MI_Metal_Painted_Blue",
+      "MI_Metal_Painted_Red",
+      "MI_Metal_Steel",
+      "MI_Plastic_Clean",
+      "MI_Plastic_Rough",
+      "MI_Plastic_Satin",
+      "MI_Rubber_Rough"
+    ],
+    "repairs": [
+      "dropped 1 primitives that the reducer emptied",
+      "repaired 42 degenerate tangents",
+      "removed 4 unreferenced accessors and 4 buffer views"
+    ]
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0,
+    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
+    "browser_sha256": "7b43d0eba3cafa97284c78d0c81dd420eccdab875db58abae07d72e7f3bda286"
+  },
+  "schema_version": 1,
+  "asset_id": "kp2a_skid",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "flight_kp2a_skid_model.glb",
+    "bytes": 39569628,
+    "sha256": "7b43d0eba3cafa97284c78d0c81dd420eccdab875db58abae07d72e7f3bda286"
+  },
+  "geometry": {
+    "meshes": 140,
+    "materials": 89,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; forward unverified (longitudinal axis is X; nose direction not established), up +Y (declared by the intake spec)",
+    "physical_dimensions_verified": false,
+    "rendered_triangles": 883496
+  },
+  "thumbnail": {
+    "path": "thumbnail_flight_8b7a09ec2108.jpg",
+    "bytes": 58034,
+    "sha256": "8b7a09ec210862bc134a7083327f02bc42d7e6fb01280b7e11e0e0df89dfe062",
+    "source_model_sha256": "7b43d0eba3cafa97284c78d0c81dd420eccdab875db58abae07d72e7f3bda286",
+    "variant": "flight",
+    "width": 960,
+    "height": 640,
+    "view": "fitted front three-quarter",
+    "renderer": "render_aircraft_views.cjs (three.js in headless Edge)"
+  },
+  "rotors": {
+    "note": "The four propellers of the operator's own airframe, named CW and CCW in the blueprint they were exported from. Each disc is thin along its own Y (propeller meshes about 2.10 x 0.30-0.61 x 2.19 m), so the spin is a rotation about that axis inside the node; the front pair's nodes carry a quarter turn of their own for the tilt, which applying the spin inside the node leaves untouched.",
+    "axis": "y",
+    "turn_sign": "1 turns the way a right hand turns about +Y, which reads counter-clock-wise from above; -1 is clock-wise.",
+    "nodes": [
+      {
+        "name": "AeroDTExport_kari_kp2a_23_KP2A_PublicParts_PropellerA_CW_L",
+        "turn": -1,
+        "declared": "clock-wise (named in the blueprint)"
+      },
+      {
+        "name": "AeroDTExport_kari_kp2a_24_KP2A_PublicParts_PropellerA_CCW_R",
+        "turn": 1,
+        "declared": "counter-clock-wise (named in the blueprint)"
+      },
+      {
+        "name": "AeroDTExport_kari_kp2a_25_KP2A_PublicParts_PropellerB_CCW_L",
+        "turn": 1,
+        "stop_at_tilt_deg": 85,
+        "declared": "counter-clock-wise (named in the blueprint)"
+      },
+      {
+        "name": "AeroDTExport_kari_kp2a_26_KP2A_PublicParts_PropellerB_CW_R",
+        "turn": -1,
+        "stop_at_tilt_deg": 85,
+        "declared": "clock-wise (named in the blueprint)"
+      }
+    ],
+    "tilt": {
+      "note": "Only the forward pair tilts. The blueprint this was exported from carries TiltServoMain and TiltServoSub bones for the CW_L and CCW_R rotors alone, with the TiltRotor and TiltRotorCover meshes beside them; the rear PropellerB rotors have no servo and stay lifting, which is how a KP-2A is arranged. The hinge is the airframe's lateral axis, which is glTF Z, turning negatively so the discs face the nose.",
+      "axis": "z",
+      "sign": -1,
+      "frame": "parent",
+      "zero": "0 is rotors up; 90 is fully forward.",
+      "range_deg": [
+        0,
+        90
+      ],
+      "nodes": [
+        "AeroDTExport_kari_kp2a_01_KP2A_TiltRotor_L",
+        "AeroDTExport_kari_kp2a_02_KP2A_TiltRotor_R",
+        "AeroDTExport_kari_kp2a_09_KP2A_Parts_KP2A_TiltRotorCover_R",
+        "AeroDTExport_kari_kp2a_10_KP2A_Parts_KP2A_TiltRotorCover_L",
+        "AeroDTExport_kari_kp2a_23_KP2A_PublicParts_PropellerA_CW_L",
+        "AeroDTExport_kari_kp2a_24_KP2A_PublicParts_PropellerA_CCW_R"
+      ]
+    }
+  },
+  "flight_visual": {
+    "path": "flight_kp2a_skid_model.glb",
+    "sha256": "7b43d0eba3cafa97284c78d0c81dd420eccdab875db58abae07d72e7f3bda286",
+    "distant_path": "flight_kp2a_skid_exterior_lod_model.glb",
+    "distant_sha256": "ebd1cbb73657628480b276505f6009842aaa2c1188f51fe8a9df76ae6c4b9d97",
+    "distant_bytes": 9203108,
+    "source_sha256": "86ed3f279648204da03017b02f9907ec45f994052434b5ffe122f6b665814c90",
+    "rotors": {
+      "axis": "y",
+      "nodes": [
+        {
+          "name": "AeroDTExport_kari_kp2a_23_KP2A_PublicParts_PropellerA_CW_L",
+          "turn": -1,
+          "declared": "clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerA_CW_L_motion_blur",
+          "blade_node": "KP2A_PropellerA_CW_L_blades",
+          "exposure_channel": 0
+        },
+        {
+          "name": "AeroDTExport_kari_kp2a_24_KP2A_PublicParts_PropellerA_CCW_R",
+          "turn": 1,
+          "declared": "counter-clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerA_CCW_R_motion_blur",
+          "blade_node": "KP2A_PropellerA_CCW_R_blades",
+          "exposure_channel": 1
+        },
+        {
+          "name": "AeroDTExport_kari_kp2a_25_KP2A_PublicParts_PropellerB_CCW_L",
+          "turn": 1,
+          "stop_at_tilt_deg": 85,
+          "declared": "counter-clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerB_CCW_L_motion_blur",
+          "blade_node": "KP2A_PropellerB_CCW_L_blades",
+          "exposure_channel": 2
+        },
+        {
+          "name": "AeroDTExport_kari_kp2a_26_KP2A_PublicParts_PropellerB_CW_R",
+          "turn": -1,
+          "stop_at_tilt_deg": 85,
+          "declared": "clock-wise (named in the blueprint)",
+          "blur_node": "KP2A_PropellerB_CW_R_motion_blur",
+          "blade_node": "KP2A_PropellerB_CW_R_blades",
+          "exposure_channel": 3
+        }
+      ],
+      "tilt": {
+        "axis": "z",
+        "sign": -1,
+        "frame": "parent",
+        "nodes": [
+          {
+            "name": "KP2_front_L",
+            "axis": "z",
+            "sign": -1,
+            "offset_deg": 90
+          },
+          {
+            "name": "KP2_front_R",
+            "axis": "z",
+            "sign": -1,
+            "offset_deg": 90
+          }
+        ],
+        "links": [
+          {
+            "id": "L_main",
+            "side": "L",
+            "style": "ema",
+            "fixed": [
+              1.8169384529622747,
+              1.5590555377053952,
+              -1.810032894990564
+            ],
+            "moving_at_cruise": [
+              2.0958239958904286,
+              1.6110398121257306,
+              -1.810032894990564
+            ],
+            "pivot": [
+              2.146937494406025,
+              1.6840374531483953,
+              -1.624032894990564
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "KP2A_L_ema_main_body",
+            "piston_node": "KP2A_L_ema_main_rod",
+            "rod_length": 0.19,
+            "tube": [
+              0.085,
+              0.236
+            ]
+          },
+          {
+            "id": "L_standby",
+            "side": "L",
+            "style": "ema",
+            "fixed": [
+              1.8169384529622747,
+              1.5590555377053952,
+              -1.438032894990564
+            ],
+            "moving_at_cruise": [
+              2.0958239958904286,
+              1.6110398121257306,
+              -1.438032894990564
+            ],
+            "pivot": [
+              2.146937494406025,
+              1.6840374531483953,
+              -1.624032894990564
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "KP2A_L_ema_standby_body",
+            "piston_node": "KP2A_L_ema_standby_rod",
+            "rod_length": 0.19,
+            "tube": [
+              0.085,
+              0.236
+            ]
+          },
+          {
+            "id": "R_main",
+            "side": "R",
+            "style": "ema",
+            "fixed": [
+              1.8169384529622747,
+              1.5590555377053952,
+              1.812578817369046
+            ],
+            "moving_at_cruise": [
+              2.0958239958904286,
+              1.6110398121257306,
+              1.812578817369046
+            ],
+            "pivot": [
+              2.146937494406025,
+              1.6840374531483953,
+              1.626578817369046
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "KP2A_R_ema_main_body",
+            "piston_node": "KP2A_R_ema_main_rod",
+            "rod_length": 0.19,
+            "tube": [
+              0.085,
+              0.236
+            ]
+          },
+          {
+            "id": "R_standby",
+            "side": "R",
+            "style": "ema",
+            "fixed": [
+              1.8169384529622747,
+              1.5590555377053952,
+              1.4405788173690461
+            ],
+            "moving_at_cruise": [
+              2.0958239958904286,
+              1.6110398121257306,
+              1.4405788173690461
+            ],
+            "pivot": [
+              2.146937494406025,
+              1.6840374531483953,
+              1.626578817369046
+            ],
+            "tilt_sign": 1,
+            "barrel_node": "KP2A_R_ema_standby_body",
+            "piston_node": "KP2A_R_ema_standby_rod",
+            "rod_length": 0.19,
+            "tube": [
+              0.085,
+              0.236
+            ]
+          }
+        ],
+        "joint": {
+          "basis": "front_tiltrotor_uam 1,600 kg, rotors D 2.845 m at 1,600 rpm, tilt 0-90 deg at 5 deg/s; display geometry at the true size (0.758 of the 13.2 m layout)",
+          "thrust_offset_m": 0.078,
+          "rotor_angular_momentum_Nms": 1441,
+          "hinge_moment": {
+            "hover": {
+              "parts_kNm": {
+                "thrust": 0.488,
+                "weight": 0.135,
+                "gyroscopic": 0.865,
+                "aerodynamic": 0.3
+              },
+              "limit_kNm": 1.787
+            },
+            "transition": {
+              "parts_kNm": {
+                "thrust": 0.396,
+                "weight": 0.572,
+                "gyroscopic": 0.648,
+                "aerodynamic": 0.5
+              },
+              "limit_kNm": 2.117
+            },
+            "cruise": {
+              "parts_kNm": {
+                "thrust": 0.07,
+                "weight": 0.809,
+                "gyroscopic": 0.432,
+                "aerodynamic": 0.2
+              },
+              "limit_kNm": 1.511
+            }
+          },
+          "design_limit_kNm": 2.2,
+          "design_ultimate_kNm": 3.3,
+          "actuator": {
+            "arms_m": {
+              "hover": 0.086,
+              "transition": 0.121,
+              "cruise": 0.085
+            },
+            "limit_force_kN": 20.7,
+            "ultimate_force_kN": 31.1,
+            "each_holds_full_load": true,
+            "screw": "24 x 3.8 mm ball screw, power-off brake",
+            "buckling_kN_at_full_extension": 56.0,
+            "buckling_margin": 0.8
+          },
+          "bearing": {
+            "type": "PTFE-lined spherical plain, bore 38 mm",
+            "limit_radial_kN": 9.0,
+            "static_rating_kN": 172.2
+          },
+          "spindle": {
+            "section": "Ti-6Al-4V tube OD 38 / ID 26 mm",
+            "ultimate_bending_MPa": 303,
+            "ultimate_torsion_MPa": 393,
+            "margin_bending": 1.97,
+            "margin_torsion": 0.4
+          },
+          "note": "Visual engineering estimate sized from the physics package; not a certified design.",
+          "geometry_m": {
+            "horn_radius": 0.121,
+            "horn_angle_deg_at_cruise": 235.0,
+            "fixed_trunnion_from_axis": [
+              -0.4489,
+              -0.17
+            ],
+            "stroke": 0.171,
+            "pin_to_pin": [
+              0.386,
+              0.557
+            ],
+            "bearing_spacing": 0.378
+          },
+          "nacelle": {
+            "version": "kp2a_tilt_nacelle_20261124",
+            "drum_radius_m": 0.1428,
+            "cradle_radius_m": 0.1571,
+            "drum_gap_m": 0.0143,
+            "narrow_half_width_m": 0.1646,
+            "note": "Front tilt nacelle cowl and boom-tip cradle (kp2a_tilt_nacelle.py): the cowl's aft end is a drum about the tilt axis and its upper surface stays within the drum radius where tilting carries it toward the boom, so it turns 0-90 degrees inside the boom tip's concave face."
+          }
+        }
+      },
+      "control_surfaces": {
+        "source": "native_actuator_with_visual_yaw",
+        "nodes": [
+          {
+            "name": "KP2_control_surface_0",
+            "axis": [
+              0.1761444686460227,
+              -0.0070757247100724395,
+              0.9843388950383081
+            ],
+            "mix": {
+              "roll": 1
+            },
+            "limit_deg": 20,
+            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+          },
+          {
+            "name": "KP2_control_surface_1",
+            "axis": [
+              -0.38290201246172756,
+              0.7077444094131488,
+              0.5937035453803452
+            ],
+            "mix": {
+              "pitch": -1,
+              "yaw": 0.7
+            },
+            "limit_deg": 20,
+            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+          },
+          {
+            "name": "KP2_control_surface_2",
+            "axis": [
+              0.382901970292764,
+              -0.7077443419097267,
+              0.59370365304644
+            ],
+            "mix": {
+              "pitch": -1,
+              "yaw": -0.7
+            },
+            "limit_deg": 20,
+            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+          },
+          {
+            "name": "KP2_control_surface_3",
+            "axis": [
+              -0.1761443122148748,
+              0.007075723940948361,
+              0.9843389230367048
+            ],
+            "mix": {
+              "roll": -1
+            },
+            "limit_deg": 20,
+            "geometry_basis": "Inspected livery/panel edges and trailing-edge geometry; fitted visual hinge, not manufacturer data"
+          }
+        ],
+        "telemetry": "control_surface_deg: left/right aileron and elevator runtime angles; yaw is visual demand, not a measured rudder actuator. Older samples use attitude proxy."
+      }
+    },
+    "note": "Front assemblies authored horizontal: +90 deg at VTOL, 0 deg at cruise. Pivot from source TiltServoMain; True-size display extent (VDT DB kp2a_v04 span 10.0 m). Rear rotors remain vertical. Original KADA/VIBUM PNGs retained; enlarged side marks below canopy and two horizontal top rows use the user display layout. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Cockpit glazing: slate-blue tint, alpha 0.36, with a dielectric clear coat. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained. Static meshes are grouped by material and motion boundary for the flight display. KP-2A surface/mechanism/door detail; booms in the wing paint with fillets into the wing; five blades per rotor shaped from a hover rotor design (kp2a_propeller_blades.py); front tilt cowl and boom-tip cradle checked through 0-90 degrees (kp2a_tilt_nacelle.py); KADA/VIBUM marks not drawn on KP2A-SKID. KP2A-SKID: wheeled gear replaced by tubular skids on four struts; pearl white without blue, slate lower fuselage, teal cheat line, white spinners and cowls; cabin and rig are the KP-2A's.",
+    "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
+    "validation": "passed",
+    "display_extent_m": 10.0,
+    "bytes": 39569628,
+    "measured_extent_m": 7.351877379,
+    "seats": 4,
+    "size_basis": "실제 크기(VehicleTwin 과 같은 크기): 스팬 10.0 m, 길이 7.609 m, 높이 4.051 m. GLB 실측 최대 변 7.351877379 m 에 균일 배율 1.360197 적용, 기준은 VDT DB kp2a_v04 스팬 10.0 m. 운항 화면, AAM 조종 연습, VehicleTwin, Library 공통. 객실은 조종사 1 + 승객 4, 탑승객 모형 1.0 배(키 1.64~1.78 m). 카메라 거리에 따라 기체를 확대하지 않는다.",
+    "control_surface_geometry": "20260917 recut: fixed supports, narrow hinge rails, swept/dihedral axes; existing cabin retained",
+    "cabin_envelope_fit": "20260917-v2: inset local transverse sections from indexed shell triangles; static interior only; original inner plastic liner inset to resolve exterior intersections",
+    "source_cabin_sha256": "35ba64bc279433e0fdb7e9474211c3b7882bb9bfc6935caba336c852b96008d7",
+    "visual_refinement": "kp2a_20261124; layered paint, booms painted like the wing with fillets into it, blades shaped from a hover rotor design (ideal twist, CT/sigma chord, cambered sections), a round front tilt cowl whose drum turns in a boom-tip cradle between rounded fork lugs, contoured cabin, painted hinge fairings and flush paddle handles on the doors, side marks aft of the doors, beacons, antennas, pitot and static ports, and an engineered front tilt joint (boom fork on spherical bearings, hollow Ti spindle, dual EMAs); KP2A-SKID: skids and report livery (kp2a_skid_20261124)",
+    "inherited_normals_repaired": 2567,
+    "distant_articulated": true,
+    "distant_rotor_exposure": true,
+    "cabin_lining": {
+      "version": "kp2a_cabin_lining_20261122",
+      "material": "KP2A_cabin_headliner",
+      "inner_skin": {
+        "triangles": 514,
+        "primitives": 6,
+        "nodes": 5
+      },
+      "aft_bulkhead": {
+        "x": -0.6,
+        "rim_points": 120,
+        "triangles": 1980
+      }
+    },
+    "cabin_liner": {
+      "version": "kp2a_cabin_liner_20261123",
+      "tool": "project_support/tools/visual_assets/kp2a_cabin_liner.py",
+      "stations": 130,
+      "angles": 182,
+      "inset": 0.012,
+      "waist_deg": 103.0,
+      "pieces": {
+        "KP2A_cabin_liner_fixed": {
+          "triangles": 28124,
+          "by_finish": {
+            "KP2A_cabin_liner_lower": 11366,
+            "KP2A_cabin_liner_strip": 668,
+            "KP2A_cabin_liner_upper": 16090
+          }
+        },
+        "KP2A_cabin_liner_door_right": {
+          "triangles": 778,
+          "by_finish": {
+            "KP2A_cabin_liner_lower": 416,
+            "KP2A_cabin_liner_strip": 100,
+            "KP2A_cabin_liner_upper": 262
+          }
+        },
+        "KP2A_cabin_liner_door_left": {
+          "triangles": 776,
+          "by_finish": {
+            "KP2A_cabin_liner_lower": 412,
+            "KP2A_cabin_liner_strip": 100,
+            "KP2A_cabin_liner_upper": 264
+          }
+        }
+      },
+      "replaced_faces": {
+        "detailed_cabin_20260923_lining_80": 156,
+        "detailed_cabin_20260923_lining_81": 41,
+        "KP2A_fixed_sill_left_liner": 27,
+        "KP2A_fixed_sill_right_liner": 27,
+        "KP2A_passenger_ceiling": 632,
+        "detailed_cabin_20260923_lining_467": 49,
+        "detailed_cabin_20260923_lining_468": 44,
+        "detailed_cabin_20260923": 3758
+      },
+      "aft_bulkhead": {
+        "x": -0.6,
+        "triangles": 2520
+      },
+      "lamps": {
+        "triangles": 1256
+      }
+    },
+    "baggage_bay": {
+      "version": "kp2a_baggage_bay_20261214",
+      "tool": "project_support/tools/visual_assets/kp2a_baggage_bay.py",
+      "divider": {
+        "x": [
+          -0.045,
+          -0.013
+        ],
+        "top_y": 0.8596,
+        "width": 0.9295
+      },
+      "tie_down_rings": 4,
+      "luggage": [
+        {
+          "kind": "case",
+          "at": [
+            -0.352,
+            -0.142
+          ],
+          "turn_deg": 3.0,
+          "finish": "KP2A_baggage_case_dark"
+        },
+        {
+          "kind": "case",
+          "at": [
+            -0.35,
+            0.146
+          ],
+          "turn_deg": -4.0,
+          "finish": "KP2A_baggage_case_light"
+        },
+        {
+          "kind": "holdall",
+          "at": [
+            -0.162,
+            0.02
+          ],
+          "turn_deg": 84.0,
+          "finish": "KP2A_baggage_leather"
+        }
+      ]
+    },
+    "interior_finish": {
+      "version": "kp2a_interior_finish_20261123",
+      "tool": "project_support/tools/visual_assets/kp2a_interior_finish.py",
+      "materials": [
+        "KP2A_cabin_aluminium",
+        "KP2A_cabin_bag",
+        "KP2A_cabin_carpet",
+        "KP2A_cabin_case_dark",
+        "KP2A_cabin_case_light",
+        "KP2A_cabin_insert",
+        "KP2A_cabin_leather",
+        "KP2A_cabin_liner",
+        "KP2A_cabin_lower",
+        "KP2A_cabin_piping",
+        "KP2A_cabin_rubber",
+        "KP2A_cabin_shell",
+        "KP2A_cabin_trim",
+        "KP2A_cabin_webbing",
+        "ck_glare",
+        "ck_leather",
+        "ck_shell"
+      ],
+      "maps": {
+        "brushed": {
+          "tile_mm": 110.0,
+          "pixels": 512
+        },
+        "carpet": {
+          "tile_mm": 190.0,
+          "pixels": 512
+        },
+        "cloth": {
+          "tile_mm": 48.0,
+          "pixels": 512
+        },
+        "grain": {
+          "tile_mm": 70.0,
+          "pixels": 512
+        },
+        "leather": {
+          "tile_mm": 96.0,
+          "pixels": 512
+        },
+        "perforated": {
+          "tile_mm": 80.0,
+          "pixels": 512
+        },
+        "suede": {
+          "tile_mm": 120.0,
+          "pixels": 512
+        },
+        "webbing": {
+          "tile_mm": 47.0,
+          "pixels": 512
+        }
+      },
+      "light": {
+        "parts": 94,
+        "triangles_before": 109595,
+        "triangles": 221126,
+        "vertices": 139624,
+        "faces_divided_for_light": 44096,
+        "vertices_under_other_parts": 20445,
+        "coarsest_edge": 0.11,
+        "finest_edge": 0.014,
+        "rays_per_vertex": 1024,
+        "bounces": 2,
+        "exposed": 0.22,
+        "gamma": 0.68,
+        "percentiles": {
+          "5": 0.0,
+          "25": 0.002,
+          "50": 0.0207,
+          "75": 0.0727,
+          "95": 0.2171,
+          "99": 0.5082
+        },
+        "direct_share": 0.679
+      },
+      "retired_materials": [
+        "Cabin_clothing",
+        "Cabin_cushion",
+        "Cabin_cushion",
+        "Cabin_light",
+        "Cabin_light",
+        "Cabin_metal",
+        "Cabin_metal",
+        "Cabin_screen",
+        "Cabin_screen",
+        "Cabin_seat",
+        "Cabin_seat",
+        "Cabin_skin",
+        "Cabin_trim",
+        "Cabin_trim",
+        "KP2A_baggage_case_dark",
+        "KP2A_baggage_case_light",
+        "KP2A_baggage_leather",
+        "KP2A_cabin_headliner",
+        "KP2A_cabin_insert",
+        "KP2A_cabin_leather",
+        "KP2A_cabin_shell",
+        "KP2A_cabin_stitch",
+        "KP2A_nacelle_satin_enamel",
+        "MI_Metal_Frosted",
+        "MI_Plastic_Clean",
+        "MI_Rubber_Rough",
+        "Premium_belt",
+        "Premium_carpet",
+        "Premium_diffuser",
+        "Premium_insert",
+        "Premium_leather",
+        "Premium_led",
+        "Premium_liner",
+        "Premium_metal",
+        "Premium_seam",
+        "Premium_shell",
+        "ck_glare",
+        "ck_leather",
+        "ck_shell",
+        "detailed_cabin_20260923_belt",
+        "detailed_cabin_20260923_carpet",
+        "detailed_cabin_20260923_insert",
+        "detailed_cabin_20260923_leather",
+        "detailed_cabin_20260923_liner",
+        "detailed_cabin_20260923_metal",
+        "detailed_cabin_20260923_panel",
+        "detailed_cabin_20260923_rubber",
+        "detailed_cabin_20260923_shell",
+        "detailed_cabin_20260923_stitch"
+      ],
+      "note": "Cabin and cockpit surfaces carry maps drawn at the material's real size and, in COLOR_0, the daylight that reaches each vertex through the glazing (direct and two bounces). The display multiplies it into the base colour. COLOR_1 on illuminated interior surfaces encodes the overhead and panel floodlight contribution as 2 * (1 - RGB), independent of daylight. Illustrative finishes."
+    },
+    "cabin_people": {
+      "version": "kp2a_cabin_people_20261214",
+      "tool": "project_support/tools/visual_assets/kp2a_cabin_people.py",
+      "seat_top_m": 0.27,
+      "reach_m": 0.42,
+      "pilot_reach_m": 0.42,
+      "figure_scale": 1.0,
+      "passengers": {
+        "Cabin_occupant_01": {
+          "figure": "aerodt_person_02",
+          "triangles": 16286,
+          "crown_m": 1.126,
+          "material": "KP2A_occupant_01"
+        },
+        "Cabin_occupant_02": {
+          "figure": "aerodt_person_05",
+          "triangles": 15674,
+          "crown_m": 1.174,
+          "material": "KP2A_occupant_02"
+        },
+        "Cabin_occupant_03": {
+          "figure": "aerodt_person_01",
+          "triangles": 15810,
+          "crown_m": 1.205,
+          "material": "KP2A_occupant_03"
+        },
+        "Cabin_occupant_04": {
+          "figure": "aerodt_person_07",
+          "triangles": 15990,
+          "crown_m": 1.196,
+          "material": "KP2A_occupant_04"
+        }
+      },
+      "pilot": {
+        "node": "Cabin_occupant_pilot",
+        "figure": "aerodt_pilot_01",
+        "triangles": 19960,
+        "eye": [
+          1.776047,
+          1.3628,
+          0.0
+        ],
+        "material": "KP2A_occupant_pilot"
+      },
+      "cast_version": "aerodt_people_20261213_r7"
+    },
+    "boom_fairing": {
+      "version": "kp2a_boom_fairing_20261124",
+      "fillet_radius_model": 0.055,
+      "leading_edge_taper": 0.18,
+      "trailing_edge_taper": 0.3,
+      "booms": {
+        "R": {
+          "node": "KP2A_boom_R_wing_fillet",
+          "strips": {
+            "outboard_upper": {
+              "x_trailing": 0.2394,
+              "x_leading": 1.1514,
+              "stations": 115
+            },
+            "outboard_lower": {
+              "x_trailing": 0.2394,
+              "x_leading": 1.1514,
+              "stations": 115
+            },
+            "inboard_upper": {
+              "x_trailing": 0.2714,
+              "x_leading": 1.2794,
+              "stations": 127
+            },
+            "inboard_lower": {
+              "x_trailing": 0.2714,
+              "x_leading": 1.2794,
+              "stations": 127
+            }
+          },
+          "triangles": 14400
+        },
+        "L": {
+          "node": "KP2A_boom_L_wing_fillet",
+          "strips": {
+            "inboard_upper": {
+              "x_trailing": 0.2714,
+              "x_leading": 1.2794,
+              "stations": 127
+            },
+            "inboard_lower": {
+              "x_trailing": 0.2714,
+              "x_leading": 1.2794,
+              "stations": 127
+            },
+            "outboard_upper": {
+              "x_trailing": 0.2394,
+              "x_leading": 1.1514,
+              "stations": 115
+            },
+            "outboard_lower": {
+              "x_trailing": 0.2394,
+              "x_leading": 1.1514,
+              "stations": 115
+            }
+          },
+          "triangles": 14400
+        }
+      }
+    },
+    "propeller_blades": {
+      "version": "kp2a_propeller_blades_20261124",
+      "blades": 5,
+      "tip_radius_m": 1.4946,
+      "hover_thrust_per_rotor_n": 3922.7,
+      "disk_loading_n_m2": 559.0,
+      "hover_rpm": 1120.0,
+      "tip_speed_mps": 175.3,
+      "tip_mach": 0.515,
+      "induced_velocity_mps": 15.1,
+      "inflow_ratio": 0.0991,
+      "thrust_coefficient": 0.01485,
+      "solidity_075": 0.1276,
+      "blade_loading_ct_sigma": 0.1164,
+      "design_cl": 0.698,
+      "design_alpha_deg": 4.02,
+      "pitch_deg": {
+        "0.25R": 25.64,
+        "0.50R": 15.23,
+        "0.75R": 11.54,
+        "1.00R": 9.68
+      },
+      "chord_m": {
+        "0.25R": 0.1179,
+        "0.40R": 0.1569,
+        "0.75R": 0.1198,
+        "0.95R": 0.0986
+      },
+      "thickness_ratio": {
+        "0.30R": 0.2,
+        "0.70R": 0.12,
+        "1.00R": 0.08
+      },
+      "note": "Blade-element hover sizing: momentum inflow (kappa 1.15) gives the ideal twist, pitch = atan(lambda/x) + design alpha; chord from blade loading CT/sigma; NACA four-digit sections 4.5 % camber, 20 % thick at the cuff to 2 % camber, 8 % thick at the tip; straight radial quarter-chord line, round shank inside the spinner, elliptic tip. Collective shown at hover.",
+      "rotors": {
+        "PropellerA_CW_L": {
+          "turn": -1,
+          "tip_radius_local": 1.1523,
+          "blade_plane_y_local": 0.2632,
+          "azimuth_deg": 33.12,
+          "vertices": 6980,
+          "triangles": 13600
+        },
+        "PropellerA_CCW_R": {
+          "turn": 1,
+          "tip_radius_local": 1.1545,
+          "blade_plane_y_local": 0.2632,
+          "azimuth_deg": -33.83,
+          "vertices": 6980,
+          "triangles": 13600
+        },
+        "PropellerB_CCW_L": {
+          "turn": 1,
+          "tip_radius_local": 1.1524,
+          "blade_plane_y_local": 0.2632,
+          "azimuth_deg": -34.04,
+          "vertices": 6980,
+          "triangles": 13600
+        },
+        "PropellerB_CW_R": {
+          "turn": -1,
+          "tip_radius_local": 1.1535,
+          "blade_plane_y_local": 0.2632,
+          "azimuth_deg": 34.01,
+          "vertices": 6980,
+          "triangles": 13600
+        }
+      },
+      "sized_at_display_m": 13.2,
+      "drawn_tip_radius_m": 1.1323
+    },
+    "surface_finish": {
+      "version": "kp2a_surface_finish_20261125",
+      "materials": {
+        "MI_CarPaint_White": {
+          "base": [
+            0.8,
+            0.815,
+            0.825,
+            1
+          ],
+          "metallic": 0.1,
+          "roughness": 0.3,
+          "flake_normal_scale": 0.3,
+          "clearcoat_roughness": 0.035,
+          "flake_tile_m": 0.035,
+          "uv_per_m": 0.722
+        },
+        "MI_CarPaint_Blue": {
+          "base": [
+            0.8,
+            0.815,
+            0.825,
+            1
+          ],
+          "metallic": 0.1,
+          "roughness": 0.3,
+          "flake_normal_scale": 0.3,
+          "clearcoat_roughness": 0.035,
+          "flake_tile_m": 0.035,
+          "uv_per_m": 0.2699
+        },
+        "KP2A_SKID_pearl_trim": {
+          "base": [
+            0.8,
+            0.815,
+            0.825,
+            1
+          ],
+          "metallic": 0.06,
+          "roughness": 0.26,
+          "flake_normal_scale": 0.22,
+          "clearcoat_roughness": 0.03,
+          "flake_tile_m": 0.035,
+          "uv_per_m": 2.1761
+        },
+        "KP2A_SKID_lower_slate": {
+          "base": [
+            0.03,
+            0.05,
+            0.064,
+            1
+          ],
+          "metallic": 0.38,
+          "roughness": 0.36,
+          "flake_normal_scale": 0.7,
+          "clearcoat_roughness": 0.04,
+          "flake_tile_m": 0.035,
+          "uv_per_m": 0.1501
+        },
+        "KP2A_SKID_cheat_line_teal": {
+          "base": [
+            0.012,
+            0.27,
+            0.3,
+            1
+          ],
+          "metallic": 0.3,
+          "roughness": 0.3,
+          "flake_normal_scale": 0.45,
+          "clearcoat_roughness": 0.035,
+          "flake_tile_m": 0.035,
+          "uv_per_m": 0.1511
+        },
+        "MI_Glass_Windshield_Tinted": {
+          "roughness": 0.04,
+          "clearcoat_roughness": 0.015
+        },
+        "KP2A_satin_carbon_blade": {
+          "twill_normal": true,
+          "clearcoat_roughness": 0.08
+        }
+      },
+      "rivets": {
+        "rivets": 501,
+        "rows": 20,
+        "pitch_m": 0.03
+      },
+      "occlusion": {
+        "primitives": 53,
+        "triangles_before": 89577,
+        "triangles_after": 182339,
+        "rays_per_vertex": 128,
+        "reach_m": 0.61,
+        "refine_edge_m": 0.022,
+        "refine_when_occlusion_differs_by": 0.07,
+        "strength": 0.85,
+        "floor": 0.4
+      }
+    },
+    "exterior_trim": {
+      "version": "kp2a_exterior_trim_20261125",
+      "marks": {
+        "KP2A_LogoDecal_2_GEN_VARIABLE_restored": {
+          "centre_file": [
+            -0.43,
+            0.94
+          ],
+          "width_m": 1.224,
+          "height_m": 0.277,
+          "side": "port"
+        },
+        "KP2A_LogoDecal_1_GEN_VARIABLE_restored": {
+          "centre_file": [
+            -0.43,
+            0.94
+          ],
+          "width_m": 1.251,
+          "height_m": 0.201,
+          "side": "starboard"
+        }
+      },
+      "fittings": {
+        "beacons": [
+          [
+            -1.05,
+            1.699,
+            0.0
+          ],
+          [
+            -0.35,
+            0.543,
+            0.0
+          ]
+        ],
+        "pitot_root": [
+          1.93,
+          0.93,
+          0.552
+        ],
+        "charge_door_file": [
+          -1.14,
+          -1.0,
+          1.035,
+          1.125
+        ]
+      },
+      "doors": "painted streamlined hinge fairings split at the pin line; flush paddle handle in a hairline gap with finger pocket and keyed lock; EXIT placard"
+    },
+    "landing_gear": {
+      "skid_track_m_file": 1.4,
+      "skid_radius_file": 0.03,
+      "skid_x_file": [
+        -0.36,
+        2.23
+      ],
+      "toe_rise_file": 0.135,
+      "struts": [
+        {
+          "x": 1.52,
+          "side": "L",
+          "top": [
+            1.52,
+            0.5507,
+            -0.395
+          ],
+          "foot": [
+            1.55,
+            0.056,
+            -0.7
+          ]
+        },
+        {
+          "x": 0.08,
+          "side": "L",
+          "top": [
+            0.08,
+            0.5562,
+            -0.395
+          ],
+          "foot": [
+            0.05,
+            0.056,
+            -0.7
+          ]
+        },
+        {
+          "x": 1.52,
+          "side": "R",
+          "top": [
+            1.52,
+            0.5497,
+            0.395
+          ],
+          "foot": [
+            1.55,
+            0.056,
+            0.7
+          ]
+        },
+        {
+          "x": 0.08,
+          "side": "R",
+          "top": [
+            0.08,
+            0.5562,
+            0.395
+          ],
+          "foot": [
+            0.05,
+            0.056,
+            0.7
+          ]
+        }
+      ],
+      "ground_datum_y": 0.0,
+      "units": "file",
+      "legs": [
+        {
+          "name": "skids",
+          "piston": "KP2A_SKID_gear",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "static": 0.008,
+          "max": 0.018,
+          "wheels": [],
+          "links": {}
+        }
+      ],
+      "modelled": "unloaded, skids on the ground datum; the runtime lifts the skid node and lowers the body",
+      "kind": "skid",
+      "removed_nodes": [
+        "KP2A_gear_fairings",
+        "KP2A_gear_nose_steering_collar",
+        "KP2A_gear_nose_link_upper_bar",
+        "KP2A_gear_nose_link_lower_bar",
+        "KP2A_gear_nose_rims",
+        "KP2A_gear_nose_tyres",
+        "KP2A_gear_nose_axle",
+        "KP2A_gear_nose_axle_housing",
+        "KP2A_gear_nose_rod",
+        "KP2A_gear_taxi_light_lens_dark",
+        "KP2A_gear_taxi_light_lens_on",
+        "KP2A_gear_nose_light_housing",
+        "KP2A_gear_nose_cylinder",
+        "KP2A_gear_main_L_link_lugs",
+        "KP2A_gear_main_L_link_upper_bar",
+        "KP2A_gear_main_L_link_lower_bar",
+        "KP2A_gear_main_L_brake_disc",
+        "KP2A_gear_main_L_rim",
+        "KP2A_gear_main_L_tyre",
+        "KP2A_gear_main_L_brake",
+        "KP2A_gear_main_L_axle",
+        "KP2A_gear_main_L_foot",
+        "KP2A_gear_main_L_rod",
+        "KP2A_gear_main_L_cylinder",
+        "KP2A_gear_main_R_link_lugs",
+        "KP2A_gear_main_R_link_upper_bar",
+        "KP2A_gear_main_R_link_lower_bar",
+        "KP2A_gear_main_R_brake_disc",
+        "KP2A_gear_main_R_rim",
+        "KP2A_gear_main_R_tyre",
+        "KP2A_gear_main_R_brake",
+        "KP2A_gear_main_R_axle",
+        "KP2A_gear_main_R_foot",
+        "KP2A_gear_main_R_rod",
+        "KP2A_gear_main_R_cylinder"
+      ]
+    },
+    "variant_of": {
+      "asset_id": "kp2a",
+      "flight_sha256": "afe48090652441442942e879fe4671f12abfaacd626bdcc95212c9ae190e6d83"
+    },
+    "livery": {
+      "pearl": [
+        0.84,
+        0.86,
+        0.88,
+        1
+      ],
+      "lower_slate": [
+        0.03,
+        0.046,
+        0.055,
+        1
+      ],
+      "cheat_line_teal": [
+        0.035,
+        0.42,
+        0.44,
+        1
+      ],
+      "boundary_plane_file": {
+        "y_at_x0": 0.835,
+        "slope": -0.016,
+        "stripe": 0.016
+      },
+      "painted_nodes": [
+        "AeroDTExport_kari_kp2a_14_KP2A_Parts_KP2A_Body",
+        "KP2A_door_panel_left",
+        "KP2A_door_panel_right",
+        "KP2A_fixed_sill_left",
+        "KP2A_fixed_sill_right",
+        "KP2A_hinge_fixed_left",
+        "KP2A_hinge_fixed_right",
+        "KP2A_hinge_moving_left",
+        "KP2A_hinge_moving_right"
+      ],
+      "white_spinners": [
+        "AeroDTExport_kari_kp2a_23_KP2A_PublicParts_PropellerA_CW_L",
+        "AeroDTExport_kari_kp2a_24_KP2A_PublicParts_PropellerA_CCW_R",
+        "AeroDTExport_kari_kp2a_25_KP2A_PublicParts_PropellerB_CCW_L",
+        "AeroDTExport_kari_kp2a_26_KP2A_PublicParts_PropellerB_CW_R",
+        "KP2A_PropellerB_CCW_L_black_cap",
+        "KP2A_PropellerB_CW_R_black_cap"
+      ],
+      "white_cowls": [
+        "KP2A_L_tilt_cowl",
+        "KP2A_R_tilt_cowl"
+      ],
+      "blue_panels": "pearl white",
+      "hidden_marks": [
+        "KP2A_LogoDecal_2_GEN_VARIABLE_restored",
+        "KP2A_LogoDecal_1_GEN_VARIABLE_restored",
+        "KP2A_Top_KADA_restored",
+        "KP2A_Top_VIBUM_restored"
+      ],
+      "source": "KP-2A 디지털트윈모델링 (KADA, 2026-09-22) renders"
+    }
+  },
+  "cockpit": {
+    "schema_version": 1,
+    "viewpoints": [
+      {
+        "id": "seat_01",
+        "label": "승객석 1",
+        "eye": [
+          1.249114,
+          1.387576,
+          -0.279
+        ],
+        "occupant_node": "Cabin_occupant_01",
+        "forward": [
+          -1,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "seat_02",
+        "label": "승객석 2",
+        "eye": [
+          1.247804,
+          1.418792,
+          0.279
+        ],
+        "occupant_node": "Cabin_occupant_02",
+        "forward": [
+          -1,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "seat_03",
+        "label": "승객석 3",
+        "eye": [
+          0.204772,
+          1.439041,
+          -0.279
+        ],
+        "occupant_node": "Cabin_occupant_03",
+        "forward": [
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "seat_04",
+        "label": "승객석 4",
+        "eye": [
+          0.203226,
+          1.433436,
+          0.279
+        ],
+        "occupant_node": "Cabin_occupant_04",
+        "forward": [
+          1,
+          0,
+          0
+        ]
+      }
+    ],
+    "occupant_nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04"
+    ],
+    "occupant_default_scale": 0.0001,
+    "eye": [
+      1.776047,
+      1.3628,
+      0.0
+    ],
+    "forward": [
+      1,
+      0,
+      0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "passenger_seats": 4,
+    "screens": [
+      {
+        "id": "pfd",
+        "center": [
+          2.3,
+          1.087,
+          -0.207
+        ],
+        "width": 0.184,
+        "height": 0.144,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      },
+      {
+        "id": "nav",
+        "center": [
+          2.3,
+          1.087,
+          0.0
+        ],
+        "width": 0.184,
+        "height": 0.144,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      },
+      {
+        "id": "system",
+        "center": [
+          2.3,
+          1.087,
+          0.207
+        ],
+        "width": 0.184,
+        "height": 0.144,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      }
+    ],
+    "interior": "flight_kp2a_batched_model.glb: AeroDT_Cabin; illustrative geometry fitted to glazing envelope, not certified dimensions",
+    "coordinate_frame": "flight_glb_scene_before_display_scale",
+    "seat_nodes": [
+      "Cabin_passenger_01",
+      "Cabin_passenger_02",
+      "Cabin_passenger_03",
+      "Cabin_passenger_04"
+    ],
+    "interior_refinement": "kp2a_20261123; four seats in two rows facing each other, contoured boarding floor and central aisle, baggage bay behind the second row",
+    "ground_door": {
+      "nodes": {
+        "right": "Ground_door_left",
+        "left": "Ground_door_right"
+      },
+      "nodes_note": "The glTF node names are inverted against the airframe: every node the original author named L sits at negative z and every R at positive z (the position lights settle it), while build_ground_doors.py named the negative-z hatch \"right\". These keys are the side of the aircraft, so they are mapped across the names rather than to them. Rebuilding with the corrected tool names the nodes properly and this mapping becomes name-for-name.",
+      "forward_m": 0.5780836350915965,
+      "right_m": 0.7481082336479485,
+      "height_m": 1.0065456234536034,
+      "open_deg": 96,
+      "purpose": "illustrative side hatch; not certified geometry",
+      "cabin_path": {
+        "floor_height_m": 0.8691657478200712,
+        "walk_height_m": 1.15,
+        "walk_width_m": 0.42,
+        "entry_waypoints_m": [
+          [
+            0.5780836350915965,
+            0.6800983942254077,
+            1.0065456234536034
+          ],
+          [
+            0.8433220088395056,
+            0.6800983942254077,
+            1.0065456234536034
+          ],
+          [
+            0.8433220088395056,
+            0.37813470718932674,
+            1.0065456234536034
+          ],
+          [
+            0.8433220088395056,
+            0.24483542192114677,
+            0.8691657478200712
+          ]
+        ],
+        "seat_approaches_m": [
+          [
+            1.3329928526817991,
+            -0.3794949039777776
+          ],
+          [
+            1.3329928526817991,
+            0.3794949039777776
+          ],
+          [
+            0.6460934745141373,
+            -0.3794949039777776
+          ],
+          [
+            0.6460934745141373,
+            0.3794949039777776
+          ]
+        ],
+        "boarding": {
+          "version": 1,
+          "run_m": 1.68,
+          "treads": 6,
+          "step_s": 0.51,
+          "aisle_mps": 0.62,
+          "seat_s": 1.55,
+          "seat_top_m": 0.269863,
+          "seats": [
+            {
+              "figure": "aerodt_person_02",
+              "forward_m": 1.670246,
+              "right_m": -0.379495,
+              "facing_deg": 180
+            },
+            {
+              "figure": "aerodt_person_05",
+              "forward_m": 1.670246,
+              "right_m": 0.379495,
+              "facing_deg": 180
+            },
+            {
+              "figure": "aerodt_person_01",
+              "forward_m": 0.30884,
+              "right_m": -0.379495,
+              "facing_deg": 0
+            },
+            {
+              "figure": "aerodt_person_07",
+              "forward_m": 0.30884,
+              "right_m": 0.379495,
+              "facing_deg": 0
+            }
+          ]
+        }
+      },
+      "ground_footprint": {
+        "version": "aircraft_ground_footprint_20261213",
+        "tool": "project_support/tools/visual_assets/aircraft_ground_footprint.py",
+        "band_m": [
+          0.05,
+          2.0
+        ],
+        "frame": "[forward, right] in drawn metres from the model origin",
+        "source_sha256": "7b43d0eba3cafa97284c78d0c81dd420eccdab875db58abae07d72e7f3bda286",
+        "pieces": [
+          [
+            [
+              -2.989,
+              -0.052
+            ],
+            [
+              -0.49,
+              -0.994
+            ],
+            [
+              0.283,
+              -1.008
+            ],
+            [
+              3.039,
+              -1.001
+            ],
+            [
+              3.536,
+              -0.428
+            ],
+            [
+              3.627,
+              -0.275
+            ],
+            [
+              3.643,
+              0.105
+            ],
+            [
+              3.556,
+              0.353
+            ],
+            [
+              3.041,
+              1.001
+            ],
+            [
+              0.283,
+              1.008
+            ],
+            [
+              -0.49,
+              0.994
+            ],
+            [
+              -2.862,
+              0.092
+            ]
+          ]
+        ]
+      }
+    },
+    "controls": {
+      "stick": {
+        "anchor": [
+          1.905,
+          0.813,
+          0.305
+        ],
+        "right": [
+          0,
+          0,
+          1
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "throttle": {
+        "anchor": [
+          1.905,
+          0.815,
+          -0.305
+        ],
+        "right": [
+          0,
+          0,
+          1
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    "cockpit_module": {
+      "version": "kp2a_cockpit_20261121",
+      "tool": "project_support/tools/visual_assets/build_kp2a_cockpit.py",
+      "design_eye": [
+        1.87597,
+        1.35316,
+        0.0
+      ],
+      "layout_eye": [
+        1.8,
+        1.14,
+        0.0
+      ],
+      "scale_m_per_unit": 1.360197,
+      "panel_origin": [
+        2.3,
+        1.087,
+        0.0
+      ],
+      "overhead_shift": [
+        0.13,
+        0.105,
+        0.0
+      ],
+      "lower_display": {
+        "id": "console",
+        "center": [
+          2.27473,
+          0.95129,
+          0.1035
+        ],
+        "width": 0.368,
+        "height": 0.072,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ],
+        "overlay_offset": 0.00018
+      },
+      "standby_display": {
+        "id": "standby",
+        "center": [
+          2.27258,
+          0.9681,
+          -0.255
+        ],
+        "width": 0.062,
+        "height": 0.058,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ]
+      },
+      "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
+      "cockpit_sha256": "968dfb1ab894f004937c7ddac040ca7b73aa1ad2e34371c82bfd9f0e8706d596",
+      "removed": {
+        "meshes_of": [
+          "Cabin_screen_pfd",
+          "Cabin_screen_nav",
+          "Cabin_screen_system",
+          "Cabin_sidestic_base",
+          "KP2A_sidestick_mount",
+          "KP2A_sidestick_boot",
+          "KP2A_sidestick_grip",
+          "KP2A_instrument_fascia",
+          "KP2A_cockpit_switchgear"
+        ],
+        "old_panel_triangles": 10753
+      },
+      "kit_screens": [
+        {
+          "id": "pfd",
+          "center": [
+            2.3012,
+            0.932,
+            -0.207
+          ],
+          "width": 0.184,
+          "height": 0.144,
+          "right": [
+            0,
+            0,
+            1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "nav",
+          "center": [
+            2.3012,
+            0.932,
+            0.0
+          ],
+          "width": 0.184,
+          "height": 0.144,
+          "right": [
+            0,
+            0,
+            1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "id": "system",
+          "center": [
+            2.3012,
+            0.932,
+            0.207
+          ],
+          "width": 0.184,
+          "height": 0.144,
+          "right": [
+            0,
+            0,
+            1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ]
+        }
+      ]
+    },
+    "pilot_node": "Cabin_occupant_pilot"
+  }
+}

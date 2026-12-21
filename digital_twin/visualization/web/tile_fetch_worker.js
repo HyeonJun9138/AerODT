@@ -1,0 +1,92 @@
+// The map's V-World building tile requests, run off the main thread.
+// Protocol (see offthread_tile_fetch.js):
+//   in:  {id, url, responseType: 'arraybuffer'|'text', headers} | {id, abort: true}
+//   out: {id, status, body, timing} | {id, status, error: true, body, headers, timing} | {id, error: true, network: true}
+// The body of an ArrayBuffer response is transferred, not copied.
+const controllers = new Map();
+
+// Keep only the two most recent areas. A miss never waits for an index,
+// and a new destination cancels any obsolete speculative request.
+const indexes = new Map();
+let preparing;
+async function prepareIndex(path) {
+  if (preparing?.path === path || indexes.get(path)?.until > performance.now()) return;
+  preparing?.controller.abort();
+  const controller = new AbortController();
+  preparing = {path, controller};
+  try {
+    const response = await fetch(path, {mode: 'same-origin', signal: controller.signal});
+    if (response.status !== 200) return;
+    const entries = await response.json();
+    if (controller.signal.aborted || !entries || Object.keys(entries).length > 48) return;
+    const age = Number(response.headers.get('age')) || 0;
+    indexes.set(path, {entries, until: performance.now() + Math.max(0, 3600 - age) * 1000});
+    if (indexes.size > 2) indexes.delete(indexes.keys().next().value);
+  } catch {
+    // Older servers and interrupted visits still use ordinary tile URLs.
+  } finally {
+    if (preparing?.controller === controller) preparing = null;
+  }
+}
+
+function indexedText(url) {
+  if (!indexes.size || !url.includes('.json')) return;
+  const target = new URL(url);
+  if (target.origin !== self.location.origin || !target.pathname.endsWith('.json')) return;
+  const key = target.pathname + target.search;
+  for (const {entries, until} of indexes.values()) {
+    if (until > performance.now() && Object.hasOwn(entries, key) && typeof entries[key] === 'string') return entries[key];
+  }
+}
+
+const headerText = headers => {
+  let text = '';
+  for (const [name, value] of headers) text += `${name}: ${value}\r\n`;
+  return text;
+};
+
+// The request's resource timing, for the map's streaming diagnostics. Read
+// once and cleared, so the worker's timing buffer never fills.
+function timingOf(url) {
+  try {
+    const entry = performance.getEntriesByName(url, 'resource').at(-1);
+    performance.clearResourceTimings();
+    return entry ? {name: entry.name, duration: entry.duration, transferSize: entry.transferSize, responseStatus: entry.responseStatus} : null;
+  } catch {
+    return null;
+  }
+}
+
+self.onmessage = async ({data}) => {
+  if (data.index) return prepareIndex(data.index);
+  const {id} = data;
+  if (data.abort) {
+    controllers.get(id)?.abort();
+    controllers.delete(id);
+    return;
+  }
+  const text = indexedText(data.url);
+  if (text !== undefined) {
+    const body = data.responseType === 'arraybuffer' ? new TextEncoder().encode(text).buffer : text;
+    self.postMessage({id, status: 200, body, indexHit: true}, body instanceof ArrayBuffer ? [body] : []);
+    return;
+  }
+  const controller = new AbortController();
+  controllers.set(id, controller);
+  try {
+    const response = await fetch(data.url, {headers: data.headers ?? undefined, signal: controller.signal, credentials: 'same-origin'});
+    const {status} = response;
+    const body = status === 204 ? undefined : data.responseType === 'arraybuffer' ? await response.arrayBuffer() : await response.text();
+    if (controller.signal.aborted) return;
+    const transfer = body instanceof ArrayBuffer ? [body] : [];
+    if (status < 200 || status >= 300) {
+      self.postMessage({id, status, error: true, body, headers: headerText(response.headers), timing: timingOf(data.url)}, transfer);
+    } else {
+      self.postMessage({id, status, body, timing: timingOf(data.url)}, transfer);
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) self.postMessage({id, error: true, network: true, reason: String(error?.message ?? error).slice(0, 160)});
+  } finally {
+    controllers.delete(id);
+  }
+};

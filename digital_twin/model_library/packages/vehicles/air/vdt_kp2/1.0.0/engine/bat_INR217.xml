@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='utf-8'?>
+<batt name="INR217">
+	<soc> 1.00 </soc>
+	<pack_number> 1 </pack_number>
+	<module_parallel> 2 </module_parallel>
+	<module_series> 6 </module_series>
+	<cell_parallel> 24 </cell_parallel>
+	<cell_series> 35 </cell_series>
+	<cell>
+		<cell_type> c21700 </cell_type>
+		<capacity> 5.00 </capacity>
+		<cutoffvoltage> 2.80 </cutoffvoltage>
+		<resistance> 0.0015 </resistance>
+		<crate_max> 35.00 </crate_max>
+		<heat_capacity> 830.000 </heat_capacity>
+		<heat_transfer> 7.170 </heat_transfer>
+		<table name="V_oc" type="internal">
+			<tableData>
+				0.00	2.8934
+				0.05	3.1068
+				0.10	3.2693
+				0.16	3.3799
+				0.21	3.4541
+				0.26	3.5091
+				0.32	3.5574
+				0.37	3.6052
+				0.42	3.6541
+				0.47	3.7031
+				0.53	3.7514
+				0.58	3.7993
+				0.63	3.8485
+				0.68	3.9002
+				0.74	3.9540
+				0.79	4.0059
+				0.84	4.0492
+				0.90	4.0797
+				0.95	4.1068
+				1.00	4.1753
+			</tableData>
+		</table>
+	</cell>
+</batt>

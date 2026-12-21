@@ -39,9 +39,34 @@ struct ManualVerticalParameters {
   double command_acceleration{};
   double climb_speed{};
   double descent_speed{};
+  double minimum_collective{0.02};
+  double maximum_collective{0.35};
 };
 
+struct ManualControlParameters {
+  // Disabled for the preserved 10 kg manual bridge.
+  bool physical_attitude{};
+  double collective_slew_per_s{0.15};
+  double cruise_reference_speed_mps{80.0};
+  double neutral_brake_gain_per_s{};
+  double maximum_brake_angle_rad{};
+};
+
+// Physical-unit guidance settings; opt-in controller only, legacy gains untouched.
+struct ModelBasedControlParameters {
+  double horizontal_velocity_gain_per_s{0.35};
+  double vertical_velocity_gain_per_s{0.8};
+  double horizontal_acceleration_limit_mps2{2.5};
+  double vertical_acceleration_limit_mps2{3.0};
+  double hover_attitude_frequency_radps{2.0};
+  double wing_attitude_frequency_radps{0.7};
+  double yaw_frequency_radps{1.0};
+  double damping_ratio{1.0};
+  double reference_rate_limit_radps{0.3};
+};
 struct SimpleFlightParameters {
+  ManualControlParameters manual_control;
+  ModelBasedControlParameters model_based;
   ManualVerticalParameters manual_vertical;
   CascadeParameters multirotor;
   CascadeParameters fixed_wing;

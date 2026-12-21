@@ -6,10 +6,14 @@ import gzip
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-from communication.external.vworld import TILE_LAYERS, TILE_LEVELS, TRANSPARENT_PNG
+from communication.external.vworld import (
+    IMAGERY_EMPTY_SECONDS, IMAGERY_RETRY_SECONDS, TILE_LAYERS, TILE_LEVELS, TRANSPARENT_PNG, ImageryUnavailable,
+    TILE_URL_VERSIONS,
+)
 
 TILE_CACHE = "public, max-age=86400"
 CELL_CACHE = "private, max-age=3600"
+MESH_CACHE = "private, max-age=86400"
 NO_STORE = {"Cache-Control": "no-store"}
 
 
@@ -50,12 +54,15 @@ def create_vworld_router(client, *, tiles_client=None):
             answer = await client.tile(layer, level, row, column)
         except ValueError:
             return JSONResponse({"error": "Unknown tile"}, 404, headers=NO_STORE)
-        except Exception:
+        except Exception as error:
             # Never relay upstream URLs, bodies or the key.
-            return JSONResponse({"error": "Tile provider unavailable"}, 503, headers=NO_STORE)
+            delay = error.retry_after if isinstance(error, ImageryUnavailable) else IMAGERY_RETRY_SECONDS
+            return JSONResponse({"error": "Tile provider unavailable"}, 503,
+                                headers={**NO_STORE, "Retry-After": str(delay)})
         if answer is None:
             # Outside the service area: a clear tile lets the world imagery show through.
-            return Response(TRANSPARENT_PNG, media_type="image/png", headers={"Cache-Control": TILE_CACHE})
+            return Response(TRANSPARENT_PNG, media_type="image/png",
+                            headers={"Cache-Control": f"public, max-age={IMAGERY_EMPTY_SECONDS}"})
         content, kind = answer
         return Response(content, media_type=kind, headers={"Cache-Control": TILE_CACHE})
 
@@ -71,19 +78,38 @@ def create_vworld_router(client, *, tiles_client=None):
             return JSONResponse({"error": "Building provider unavailable"}, 503, headers=NO_STORE)
         return JSONResponse({"schema_version": 1, **cell}, headers={"Cache-Control": CELL_CACHE})
 
+    @router.get("/api/visualization/vworld/3d-index/{east}/{north}.json", include_in_schema=False)
+    async def first_view(request: Request, east: int, north: int, codec: str = "webp"):
+        if _cross_origin(request):
+            return JSONResponse({"error": "Same-origin access required"}, 403, headers=NO_STORE)
+        try:
+            payload = await tiles_client.tile_index(east, north, codec) if tiles_client else None
+        except ValueError:
+            return JSONResponse({"error": "Unknown map cell"}, 400, headers=NO_STORE)
+        if payload is None:
+            return Response(status_code=204, headers=NO_STORE)
+        return await encoded_response(request, payload, CELL_CACHE)
+
     @router.get("/api/visualization/vworld/3d/{path:path}", include_in_schema=False)
-    async def tiles3d(request: Request, path: str, texture: str = "full"):
+    async def tiles3d(request: Request, path: str, texture: str = "full", codec: str = "webp"):
         if _cross_origin(request):
             return JSONResponse({"error": "Same-origin access required"}, 403, headers=NO_STORE)
         if tiles_client is None:
             return JSONResponse({"error": "V-World not configured"}, 404, headers=NO_STORE)
         try:
-            payload = await tiles_client.tiles3d_payload(path, texture=texture)
+            payload = await tiles_client.tiles3d_payload(path, texture=texture, codec=codec)
         except ValueError:
             return JSONResponse({"error": "Unknown 3D tile"}, 404, headers=NO_STORE)
         except Exception:
             return JSONResponse({"error": "3D tile provider unavailable"}, 503, headers=NO_STORE)
-        headers = {"Cache-Control": CELL_CACHE, "X-Content-Type-Options": "nosniff",
+        # Reuse today's facade bytes across visits. Traversal documents and
+        # clients without the current mesh version still revalidate hourly.
+        versions = TILE_URL_VERSIONS[codec]
+        versioned = path.endswith(".b3dm") and request.query_params.get("v") == versions["mesh"]
+        return await encoded_response(request, payload, MESH_CACHE if versioned else CELL_CACHE)
+
+    async def encoded_response(request, payload, policy):
+        headers = {"Cache-Control": policy, "X-Content-Type-Options": "nosniff",
                    "Vary": "Accept-Encoding", "ETag": payload.etag}
         tags = [tag.strip().removeprefix('W/') for tag in request.headers.get('if-none-match', '').split(',')]
         if '*' in tags or payload.etag.removeprefix('W/') in tags:

@@ -4,6 +4,27 @@
 // with `on` is assigned as a handler, everything else becomes an attribute.
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
+// A textContent assignment removes and inserts children. On the flight HUD
+// that re-evaluates ancestor :has() rules across the studio for every digit.
+// Preserve a single live text node. Initial, empty and mixed labels still
+// use normal textContent semantics, including :empty and language changes.
+export function updateReadout(node, value) {
+  const next = String(value ?? '');
+  const first = node.firstChild;
+  if (next && first?.nodeType === 3 && !first.nextSibling) {
+    if (first.data !== next) first.data = next;
+  } else if (node.textContent !== next) node.textContent = next;
+}
+
+export function updateAttribute(node, name, value) {
+  const next = String(value);
+  if (node.getAttribute(name) !== next) node.setAttribute(name, next);
+}
+
+export function updateField(target, key, value) {
+  if (target[key] !== value) target[key] = value;
+}
+
 export function buildElement(document, tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {

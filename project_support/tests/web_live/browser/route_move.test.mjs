@@ -198,11 +198,11 @@ async function layerWith() {
 test('the map draws the point it is leaving faint and a ghost where it would land', async () => {
   const {layer, entities} = await layerWith();
   const marker = layer.markers.get('rn-a').entity;
-  assert.equal(marker.point.color.alpha, 1, 'solid while it stands still');
+  assert.equal(marker.point.outlineColor.alpha, 1, 'its ring is solid while it stands still');
   const before = entities.values.length;
 
   assert.equal(layer.moveNode('rn-a', {latitude: 37.54, longitude: 126.94, height: 20}), true);
-  assert.ok(layer.markers.get('rn-a').entity.point.color.alpha < .5, 'the old place goes faint');
+  assert.ok(layer.markers.get('rn-a').entity.point.outlineColor.alpha < .5, 'the old place goes faint');
   const added = entities.values.length - before;
   assert.equal(added, 3, 'a ghost, a line back to where it stands, and its drop to the ground');
   const ghost = entities.values.at(-3);
@@ -222,7 +222,7 @@ test('the map draws the point it is leaving faint and a ghost where it would lan
 
   assert.equal(layer.moveNode(null, null), true);
   assert.equal(entities.values.length, before, 'putting it down clears the ghost');
-  assert.equal(layer.markers.get('rn-a').entity.point.color.alpha, 1, 'and the point is solid again');
+  assert.equal(layer.markers.get('rn-a').entity.point.outlineColor.alpha, 1, 'and the point is solid again');
 });
 
 test('the page hands the cursor to the map and the map to the layer', () => {

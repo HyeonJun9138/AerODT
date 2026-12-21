@@ -19,6 +19,18 @@ export class TerrainDetail {
   static floor(height,base=2) {
     return base+Math.max(0,Math.min(1,(height-3000)/7000));
   }
+  reset() {
+    this.error=this.base;this.congestedSince=null;this.idleSince=null;this.lastNavigation=null;
+    return this.error;
+  }
+  // Keep the coarse parents through a pause between wheel events, then spread
+  // the next levels of ground imagery across a second instead of one frame.
+  navigationWeight(moving,now) {
+    if(moving)this.lastNavigation=now;
+    if(this.lastNavigation==null)return 0;
+    const progress=Math.min(1,Math.max(0,(now-this.lastNavigation-150)/1000));
+    return 1-progress*progress*(3-2*progress);
+  }
   // pending: tiles still to load for the current view; height: view altitude.
   observe(pending,height,now) {
     const floor=TerrainDetail.floor(height,this.base);

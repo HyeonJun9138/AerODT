@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LiveGlobe} from '../../../../digital_twin/visualization/web/globe.js';
 import {selectedSoundSample} from '../../../../user_application/web/domains/uam/audio/entity_sound_controls.js';
+test('the cabin preview relinquishes only its own flight-preload frustum',()=>{
+ const scene={},camera={},pose={};const g=Object.assign(Object.create(LiveGlobe.prototype),{viewer:{scene,camera},
+  preloadDestination:p=>{assert.equal(p,pose);scene.preloadFlightCullingVolume={};},clearPreload(){scene.preloadFlightCullingVolume=undefined;}});
+ const flight=scene.preloadFlightCullingVolume={flight:true};g.prepareCabinView(pose,0);assert.equal(scene.preloadFlightCullingVolume,flight);
+ scene.preloadFlightCullingVolume=undefined;g.prepareCabinView(pose,10);assert.ok(g.cabinPreload);g.finishCabinPreload();
+ assert.ok(!scene.preloadFlightCullingVolume);g.prepareCabinView(pose,20);scene.preloadFlightCullingVolume=flight;g.finishCabinPreload();
+ assert.equal(scene.preloadFlightCullingVolume,flight);
+});
 test('external tracking exit also closes cockpit and resets the camera frame',()=>{
  let exited=0;
  const g={cockpit:{active:true,exit:()=>exited++},cameraSpring:{reset(){}},destinationPreparation:{cancel(){}},clearPreload(){},motion:{cancel(){}},viewer:{camera:{cancelFlight(){},lookAtTransform(){}}},C:{Matrix4:{IDENTITY:[]}}};

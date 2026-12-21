@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <optional>
 #include <vector>
+#include "aerodt/digital_twin/contracts/wrench.hpp"
 
 namespace aerodt::digital_twin::simulation::control::simple_flight {
 
@@ -19,6 +20,11 @@ struct ControlAxes {
   // Synchronous nacelles during assisted approach; yaw still uses the rotor
   // torque pairs in the multirotor matrix, not extra differential nacelle tilt.
   bool collective_tilt_only{false};
+  // Physical-unit request used only by a geometry-aware mixer policy.
+  std::optional<contracts::Wrench> wrench_request;
+  bool rotor_cutoff{};
+  // Independent forward propulsion on the lift-and-cruise airframe.
+  double pusher_throttle{};
 };
 
 struct MixerParameters {

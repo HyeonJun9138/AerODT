@@ -15,7 +15,7 @@ export function predictionExample(){
     entities.push(entity);
     const predictions=[['uam_route_mlp_short',10],['uam_route_mlp_mid',90],['uam_route_mlp_long',240]].map(([model,seconds])=>({model_id:model,status:'ready',horizon_seconds:seconds,
       path:{schema_version:1,kind:'aircraft',entity_id:entity.entity_id,epoch,continuity_id:1,flight_phase:'cruise',reference_frame:'ecef_m',
-        summary:{model},note:'개념 시연용 합성 경로 · 실제 AI 추론 아님',points:Array.from({length:25},(_,i)=>{const time=i*seconds/24,u=time/90;
+        summary:{model},note:'개념 시연용 합성 경로 (실제 AI 추론 아님)',points:Array.from({length:25},(_,i)=>{const time=i*seconds/24,u=time/90;
           return [now+time,...geoToEcef(lat+(toLat-lat)*u,lon+(toLon-lon)*u,height+(id==='03'?-20:8)*u)];})}}));
     forecasts.set(entity.entity_id,checkedForecast({schema_version:2,kind:'uam_prediction_comparison',entity_id:entity.entity_id,epoch,continuity_id:1,flight_phase:'cruise',generated_at:now,predictions},entity,epoch));
   }

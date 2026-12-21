@@ -108,14 +108,83 @@ void TestInvalidSurfaceIsRejected() {
   if (!rejected) throw std::runtime_error("Negative lifting-surface area was accepted.");
 }
 
+void TestSurfaceFlowForAllocation() {
+  const AerodynamicEnvironment air{.air_density_kgpm3 = 1.13, .wind_velocity_ned_mps = {-4., 2., -.5}};
+  const Quaternion attitude = Quaternion::FromRollPitchYaw(.32, -.03, .7);
+  auto wing = AirTaxiLeftWing();
+  wing.parameters.control_drag_per_rad = -.13;
+  auto tail = wing;
+  tail.origin_body_m = {-3.2, .12, -.2};
+  tail.orientation_surface_to_body = Quaternion::FromRollPitchYaw(1.57, .03, 0.);
+  for (auto v : {air.wind_velocity_ned_mps, Vector3{-21., -6., 0.}, Vector3{53., 4., 15.}, Vector3{48., 36., -2.}}) {
+    const auto wing_flow = PrepareSurfaceFlow(wing, attitude, v, air);
+    const auto tail_flow = PrepareSurfaceFlow(tail, attitude, v, air);
+    for (double deflection : {-.4, 0., .31}) {
+      wing.control_angle_rad = deflection;
+      tail.control_angle_rad = -.6 * deflection;
+      const auto full = CalculateLiftDragWrench({wing, tail}, attitude, v, air);
+      aerodt::digital_twin::contracts::Wrench predicted{};
+      wing_flow.At(wing.control_angle_rad).AddTo(predicted);
+      tail_flow.At(tail.control_angle_rad).AddTo(predicted);
+      Near((predicted.force_ned_n - full.force_ned_n).Norm(), 0, 0, "prepared surface force");
+      Near((predicted.torque_body_nm - full.torque_body_nm).Norm(), 0, 0, "prepared torque order");
+    }
+  }
+}
+
+void TestStationWeatherAndAltitude() {
+  using aerodt::digital_twin::simulation::aerodynamics::FlightWeather;
+  FlightWeather station;
+  Near(station.AtHeight(0).air_density_kgpm3, 1.225, 1e-12, "standard station");
+  Near(station.AtHeight(1000).air_density_kgpm3, 1.112, .001, "1000 m troposphere");
+  station.temperature_c = 35;
+  station.pressure_hpa = 980;
+  station.wind_north_mps = 4;
+  Near(station.AtHeight(0).air_density_kgpm3, 1.225 * (980 / 1013.25) * (288.15 / 308.15),
+       1e-12, "warm low-pressure launch");
+  Near(station.AtHeight(800).wind_velocity_ned_mps.x, 4, 1e-12, "north wind component");
+  station.rain_mm_h = -1;
+  try { (void)station.AtHeight(0); } catch (const std::invalid_argument&) { return; }
+  throw std::runtime_error("Negative precipitation accepted.");
+}
+
+void TestMomentumOnExposedFaces() {
+  using aerodt::digital_twin::simulation::aerodynamics::FlightWeather;
+  // 36 mm/h = .01 kg/(m2 s), 3 m2, downward speed 6.5 m/s.
+  auto faces = ProjectAirSimDragFixture();
+  faces[1].position_body_m = {2,0,0};
+  const auto rain = FlightWeather{.rain_mm_h = 36}.AtHeight(0);
+  auto wet = CalculateDragFaceWrench({}, faces, {}, rain);
+  Near(wet.force_ned_n.z, .195, 1e-12, "rainfall at rest");
+  Near(wet.torque_body_nm.y, -.39, 1e-12, "offset roof impact");
+  const auto snow = FlightWeather{.snow_water_mm_h = 3.6}.AtHeight(0);
+  Near(CalculateDragFaceWrench({}, faces, {}, snow).force_ned_n.z,
+       .0036, 1e-12, "snow water equivalent");
+  auto dry = AerodynamicEnvironment{};
+  const Vector3 falling{0,0,6.5};
+  wet = CalculateDragFaceWrench(falling, faces, {}, rain);
+  Near(wet.force_ned_n.z, CalculateDragFaceWrench(falling, faces, {}, dry).force_ned_n.z,
+       1e-12, "no impact at matched fall speed");
+  const Quaternion pitch = Quaternion::FromAxisAngle({0,1,0}, std::acos(-1.) / 2);
+  Near(CalculateDragFaceWrench({}, faces, pitch, rain).force_ned_n.Norm(),
+       0., 1e-12, "vertical roof with no horizontal motion");
+  faces = {{.outward_normal_body={1,0,0}, .area_m2=2}};
+  const auto windy = FlightWeather{.wind_north_mps=7, .rain_mm_h=36}.AtHeight(0);
+  Near(CalculateDragFaceWrench({20,0,0}, faces, {}, windy).force_ned_n.x,
+       -2 * 13 * 13 * .01 / 6.5, 1e-12, "relative forward impact");
+}
+
 }  // namespace
 
 int main() {
+  TestStationWeatherAndAltitude();
+  TestMomentumOnExposedFaces();
   TestDragMatchesProjectAirSimBaseline();
   TestWindUsesRelativeAirspeed();
   TestAirTaxiWingAtZeroGeometricAngle();
   TestControlSurfaceChangesLiftAndPitchMoment();
   TestInvalidSurfaceIsRejected();
+  TestSurfaceFlowForAllocation();
   std::cout << "AERODT_AERODYNAMICS_PARITY=PASS\n";
   return 0;
 }

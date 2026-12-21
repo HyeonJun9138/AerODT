@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "kind": "masked_directional_material",
+  "reach": 4,
+  "labels": {
+    "5": {
+      "weights": [
+        -0.342362,
+        -0.15814,
+        -3.213243,
+        0.96568,
+        -1.190817,
+        -1.056518,
+        -1.191136
+      ],
+      "validation_p90_rgb": 57.338
+    },
+    "6": {
+      "weights": [
+        -2.445221,
+        -0.435427,
+        -3.312752,
+        1.439109,
+        -0.388857,
+        -1.896693,
+        -1.052083
+      ],
+      "validation_p90_rgb": 38.5
+    },
+    "10": {
+      "weights": [
+        -2.098773,
+        -0.781657,
+        -3.06087,
+        1.182762,
+        -0.111549,
+        -2.738396,
+        -0.525523
+      ],
+      "validation_p90_rgb": 20.867
+    }
+  },
+  "dataset": "20261203T201947Z-3e1b52ae",
+  "capture_sha256": "57eb26ddf63c601832abe843feaea2210d209aa0c3c18e4af6bec7618f89bbf2",
+  "independent_test": {
+    "exposures": 90,
+    "blocks": 5,
+    "materials": {
+      "5": {
+        "samples": 12585,
+        "learned": 18.258,
+        "inverse_distance": 19.227,
+        "nearest": 20.86
+      },
+      "6": {
+        "samples": 13245,
+        "learned": 11.47,
+        "inverse_distance": 11.972,
+        "nearest": 13.731
+      },
+      "10": {
+        "samples": 10906,
+        "learned": 5.914,
+        "inverse_distance": 6.136,
+        "nearest": 7.238
+      }
+    }
+  }
+}

@@ -74,6 +74,8 @@ class PhysicalSensors:
             else:
                 values={'flight_phase':phase,'tilt_deg':state['tilt_deg'],'rotor_radps':state['rotor_radps'],
                         'grounded':state['grounded'],'route_target_index':state['route_target_index']}
+                if state.get('actuator_observation') is not None:
+                    values['actuator_observation']=state['actuator_observation']
                 uncertainty={};frame='onboard_report';units='deg,rad/s'
             if demo:
                 biased=biased_measurement(sensor,state,force,body_rates)

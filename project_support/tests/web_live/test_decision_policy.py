@@ -106,3 +106,30 @@ def test_approach_horizontal_speed_and_descent_rate_are_saved_independently(tmp_
     assert saved['approach_horizontal_speed_mps'] == 12.0
     assert saved['descent_rate_mps'] == 2.54
     assert saved['landing_rate_mps'] == before['landing_rate_mps']
+
+
+def test_psu_patch_changes_only_supplied_owned_settings(tmp_path):
+    api, store = client(tmp_path)
+    api.put('/api/decisions', json={'psu': {'approach_capacity': 5}, 'pilot': {'arrival_request_lead_s': 210}})
+    response = api.patch('/api/decisions', json={'psu': {'landing_staging_wait_s': 45}})
+    assert response.status_code == 200
+    values = response.json()['values']
+    assert values['psu']['landing_staging_wait_s'] == 45
+    assert values['psu']['approach_capacity'] == 5
+    assert values['pilot']['arrival_request_lead_s'] == 210
+    assert store.read() == values
+    assert api.patch('/api/decisions', json={'psu': {'arrival_request_lead_s': 240}}).status_code == 422
+
+
+def test_arrival_policy_migrates_old_files_and_persists_each_operator_choice(tmp_path):
+    api, store = client(tmp_path)
+    store.write({"psu": {"approach_capacity": 4}})
+    assert api.get("/api/decisions").json()["values"]["psu"]["arrival_sequence_policy"] == "balanced"
+    for mode in ("reserve", "balanced", "eta"):
+        response = api.patch("/api/decisions", json={"psu": {"arrival_sequence_policy": mode}})
+        assert response.status_code == 200
+        assert store.read()["psu"]["arrival_sequence_policy"] == mode
+        assert store.read()["psu"]["approach_capacity"] == 4
+    for invalid in ("unknown", [], False):
+        assert api.patch("/api/decisions", json={"psu": {"arrival_sequence_policy": invalid}}).status_code == 422
+    assert store.read()["psu"]["arrival_sequence_policy"] == "eta"

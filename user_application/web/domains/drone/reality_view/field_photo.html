@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상허기념도서관 현장 사진과 3D</title>
+<link rel="icon" href="../../../shell/branding/ailabs.svg"><link rel="stylesheet" href="../../../design_system/tokens.css">
+<link rel="stylesheet" href="../../../design_system/base.css">
+<link rel="stylesheet" href="./reality_view.css">
+<script type="importmap">{"imports":{"three":"/api/v1/drone/camera-renderer/0.180.0/build/three.module.js","three/addons/":"/api/v1/drone/camera-renderer/0.180.0/examples/jsm/"}}</script>
+<script type="module" src="./field_photo.js"></script></head>
+<body class="field-photo-page">
+<header><a href="/#/drone/ai_labs/reality_view"><img src="../../../shell/branding/ailabs.svg" width="26" height="26" alt="AI Labs"><span data-en="Drone Reality View">드론 리얼리티 뷰</span></a></header>
+<main>
+  <div class="field-photo-heading"><div><h1 data-en="Sanghuh Memorial Library">상허기념도서관</h1><p data-en="Konkuk University, Seoul">건국대학교 서울캠퍼스</p></div>
+    <label class="adt-field"><span data-en="Location">장소</span><select id="site-landmark" class="adt-select adt-select--s"><option value="library" data-en="Sanghuh Memorial Library">상허기념도서관</option><option value="arts" data-en="Art &amp; Design Building">예술문화관</option></select></label>
+    <label class="adt-field"><span data-en="Field photograph">현장 사진</span><select id="site-exposure" class="adt-select adt-select--s"><option value="front" data-en="2025, front">2025년 정면</option><option value="oblique" data-en="2011, oblique">2011년 사선</option></select></label>
+  </div>
+  <div class="field-photo-modes adt-seg" role="group" aria-label="View">
+    <button id="site-compare" type="button" aria-pressed="true" data-en="Compare with photograph">사진 대조</button>
+    <button id="site-orbit" type="button" aria-pressed="false" disabled data-en="Orbit the model">모델 돌려보기</button>
+    <button id="site-monument" type="button" aria-pressed="false" disabled data-en="Orbit the monument">광장 동상 돌려보기</button>
+    <button id="site-entrance" type="button" aria-pressed="false" hidden disabled data-en="Orbit the ground-floor entrance">1층 입구 돌려보기</button>
+  </div>
+  <figure><div class="field-photo-stage" id="site-stage" data-mode="compare" style="--split:50%;--ratio:1.5">
+    <img id="site-reference" alt="상허기념도서관 현장 사진">
+    <canvas id="site-model" tabindex="-1" aria-label="3D 모델"></canvas>
+    <span class="field-photo-label original" data-en="Field photo">현장 사진</span>
+    <span class="field-photo-label model" id="site-model-label">현장 배경 + 3D</span>
+    <div class="field-photo-rule" aria-hidden="true"></div>
+  </div>
+  <figcaption><label id="site-divider"><span data-en="Comparison divider">비교 경계</span><input id="site-split" type="range" min="0" max="100" value="50" step="1"></label>
+  <span id="site-orbit-hint" hidden data-en="Drag or use arrow keys to orbit. Scroll to zoom.">드래그 또는 방향키로 회전, 휠로 확대</span>
+  <span id="site-status" role="status"></span></figcaption></figure>
+  <footer><span id="site-credit"></span>, <a id="site-source" target="_blank" rel="noopener" data-en="Original photograph">원본 사진</a>, <a id="site-license" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, <a href="/visual-assets/environment/urban_photography/attribution.md" target="_blank" rel="noopener" data-en="Model and survey credits">모델과 측량 출처</a></footer>
+</main></body></html>

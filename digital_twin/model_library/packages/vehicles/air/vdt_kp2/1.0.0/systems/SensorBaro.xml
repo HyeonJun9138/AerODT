@@ -1,0 +1,61 @@
+<?xml version='1.0' encoding='utf-8'?>
+<system name="Barometer Sensors">
+    <function name="atmosphere/temp_C">
+        <product>
+            <sum>
+                <property>atmosphere/T-R</property>
+                <value>-491.67</value>
+            </sum>
+            <value>0.5555555555555556</value>
+        </product>
+    </function>
+
+    <channel name="Barometer Sensor">
+        <sensor name="sensor/baro/temp_C">
+            <input>atmosphere/temp_C</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.01</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/baro/temp_C</output>
+        </sensor>
+
+        <sensor name="sensor/baro/press_static_psf">
+            <input>atmosphere/P-psf</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.00</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1.0</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/baro/press_static_psf</output>
+        </sensor>
+
+        <sensor name="sensor/baro/press_alt">
+            <input>atmosphere/pressure-altitude</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.00</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/baro/press_alt</output>
+        </sensor>
+    </channel>
+
+    <channel name="Airspeed Sensor">
+        <sensor name="sensor/baro/press_dynamic_psf">
+            <input>aero/qbar-psf</input>
+            <lag>0</lag>
+            <noise distribution="GAUSSIAN" variation="PERCENT">0.00</noise>
+            <drift_rate>0</drift_rate>
+            <gain>1.0</gain>
+            <bias>0</bias>
+            <delay>0</delay>
+            <output>sensor/baro/press_dynamic_psf</output>
+        </sensor>
+    </channel>
+
+</system>

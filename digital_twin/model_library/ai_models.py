@@ -48,7 +48,7 @@ UAM_PREDICTION = "uam_prediction"
 # Which kind of object a job is about.
 AIRCRAFT, UAM = "aircraft", "uam"
 JOB_TARGET = {ESTIMATION: AIRCRAFT, PREDICTION: AIRCRAFT, UAM_PREDICTION: UAM}
-APPLICATION_LABEL = {(AIRCRAFT,): "항공기", (UAM,): "UAM", (AIRCRAFT, UAM): "항공기 · UAM"}
+APPLICATION_LABEL = {(AIRCRAFT,): "항공기", (UAM,): "UAM", (AIRCRAFT, UAM): "항공기, UAM"}
 JOBS = {
     RISK_PREDICTION: {"id":RISK_PREDICTION,"label":"주변 교통 위험 예측",
         "note":"PRISM 2D 다중 경로와 불확실성을 표시합니다. 경로 확률은 충돌 확률이 아니며 자동 회피를 지시하지 않습니다."},

@@ -4,6 +4,7 @@ import math
 from digital_twin.model_library import flight_plan, scheduled_route
 from digital_twin.model_library.ground_routes import route_geometry
 from digital_twin.simulation import psu_sequencing
+from digital_twin.simulation.mission_phases import Phase, Route
 
 REVIEW_SECONDS = 5.0
 SWITCH_GAIN_SECONDS = 15.0
@@ -11,7 +12,6 @@ SWITCH_GAIN_SECONDS = 15.0
 
 def candidate_route(engine, aircraft, fato, stand, cache):
     """Preserve the existing entry and flown prefix, replace only its terminal branch."""
-    from digital_twin.simulation.scenario_engine import Phase, Route
     old=aircraft.route;d=old.descent_index
     descent=old.phases[d]
     anchor=tuple(descent.detail.get('psu_rejoin',descent.points[0]))
@@ -49,7 +49,7 @@ def candidate_route(engine, aircraft, fato, stand, cache):
         tail[0]=Phase(first.stage,first.label,[bay,*approach],first.duration_s+extra,first.speed_mps,
             dict(first.detail,psu_rejoin=anchor,psu_direct=direct,psu_inbound=descent.detail.get('psu_inbound',anchor)))
     result=Route(('arrival-choice',aircraft.flight['flight_id'],fato,stand,anchor),
-        [*old.phases[:d],*tail],base.arrival,old.departure)
+        [*old.phases[:d],*tail],base.arrival,old.departure,old.flight_model)
     result.boarding,result.alighting=old.boarding,base.alighting;result.direct=old.direct
     cache[key]=(flight,result)
     return cache[key]
@@ -74,7 +74,10 @@ def review(engine, aircraft, now, ground_observations=None):
     state=engine._arrival_reviews.setdefault(owner,{'next_s':-math.inf,'routes':{}})
     if now<state['next_s']:return False
     state['next_s']=now+REVIEW_SECONDS
-    if not getattr(getattr(engine.pilots,'library',None),'arrival_reassignment_capable',False):
+    capability=getattr(engine.pilots,'can_replace_arrival',None)
+    capable=(capability(aircraft.aircraft_id) if callable(capability) else
+             getattr(getattr(engine.pilots,'library',None),'arrival_reassignment_capable',False))
+    if not capable:
         engine._decision(now,aircraft.flight,'arrival_allocate','retained','착륙 자원 재평가에는 native ABI 6이 필요합니다')
         return False
     port=aircraft.flight['destination'];policy=engine.policy['pilot']
@@ -139,23 +142,23 @@ def review(engine, aircraft, now, ground_observations=None):
             # A continuously drifting ETA alone is not a resource decision.
             row['reason']='후보 사용 가능'
     if not candidates:
-        engine._decision(now,aircraft.flight,'arrival_allocate','hold','사용 가능한 FATO·주기장·출구 조합 없음',candidates=report)
+        engine._decision(now,aircraft.flight,'arrival_allocate','hold','사용 가능한 FATO, 주기장, 출구 조합 없음',candidates=report)
         return False
     best=min(candidates,key=lambda item:item[:5]);score,_,_,fato,stand,eta,f,replacement=best
     if (fato==c.fato and stand==c.stand) or score+SWITCH_GAIN_SECONDS>=current_score:
-        engine._decision(now,aircraft.flight,'arrival_allocate','retained','현재 착륙 배정 유지 · 변경 이득 부족',candidates=report)
+        engine._decision(now,aircraft.flight,'arrival_allocate','retained','현재 착륙 배정 유지, 변경 이득 부족',candidates=report)
         return False
     if fato==c.fato:
         accepted=engine._retarget_arrival_gate(aircraft,stand)
         engine._decision(now,aircraft.flight,'arrival_allocate','selected' if accepted else 'retained',
-            '같은 FATO의 주기장·출구 재평가',candidates=report,arrival_fato=fato,arrival_stand=stand)
+            '같은 FATO의 주기장과 출구 재평가',candidates=report,arrival_fato=fato,arrival_stand=stand)
         return accepted
     before=(c.fato,c.stand)
     try:
         accepted=engine.psu.reassign_arrival(owner,fato,stand,eta,now,
             lambda:engine.pilots.replace_arrival(aircraft.aircraft_id,replacement))
     except (RuntimeError,ValueError,OSError) as error:
-        engine._decision(now,aircraft.flight,'arrival_allocate','retained','착륙 경로 갱신 실패 · 기존 배정 유지',error=str(error))
+        engine._decision(now,aircraft.flight,'arrival_allocate','retained','착륙 경로 갱신 실패, 기존 배정 유지',error=str(error))
         return False
     if not accepted:
         engine._decision(now,aircraft.flight,'arrival_allocate','retained','현재 목표 이후의 접근 경로만 변경 가능',candidates=report)

@@ -1,0 +1,56 @@
+{
+ "schema_version": 1,
+ "version": "ec1d05c06334",
+ "items": [
+  {
+   "kind": "landmark",
+   "name": "가빛",
+   "height_m": 27.0,
+   "ground_h": 26.6,
+   "north_m": 213.1,
+   "east_m": 13.6
+  },
+  {
+   "kind": "landmark",
+   "name": "채빛",
+   "height_m": 21.0,
+   "ground_h": 26.71,
+   "north_m": 293.9,
+   "east_m": 105.7
+  },
+  {
+   "kind": "landmark",
+   "name": "솔빛",
+   "height_m": 13.0,
+   "ground_h": 26.58,
+   "north_m": 303.8,
+   "east_m": 7.4
+  },
+  {
+   "kind": "landmark",
+   "name": "도교",
+   "height_m": 2.55,
+   "ground_h": 26.42,
+   "north_m": 254.49,
+   "east_m": 60.77
+  },
+  {
+   "kind": "landmark",
+   "name": "도교",
+   "height_m": 2.55,
+   "ground_h": 26.51,
+   "north_m": 268.12,
+   "east_m": 9.84
+  },
+  {
+   "kind": "landmark",
+   "name": "도교",
+   "height_m": 2.55,
+   "ground_h": 26.44,
+   "north_m": 299.42,
+   "east_m": 50.88
+  }
+ ],
+ "source": "https://www.somesevit.co.kr/kr/company/facilities.do",
+ "credit": "AeroDT. 건물대장 위치와 외곽을 기준으로 생김새와 재질을 재구성한 모형."
+}

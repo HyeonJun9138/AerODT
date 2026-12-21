@@ -1,0 +1,9 @@
+﻿parameter,value,unit,description,note
+wingarea,0.8544,m2,Wing area,
+wingspan,2.0000,m,Wingspan,
+chord,0.2695,m,Chord,
+htailarea,0.1977,m2,HTail area,
+htailarm,1.0100,m,HTail arm,
+vtailarea,0.1384,m2,VTail area,
+vtailarm,0.8000,m,VTail arm,
+

@@ -23,7 +23,7 @@ class PhysicalConnection:
             'physical_url':f'http://127.0.0.1:{self.link.local_port}',
             'twin_url':f"http://{config.get('host','')}:{config.get('web_port',8766)}" if config.get('host') else None,
             'receiver_url':f"http://127.0.0.1:{config.get('forward_port',18770)}",
-            'protocol':'HTTP/JSON · SSH 암호화 터널 · Twin이 약 0.1초 간격으로 조회'}
+            'protocol':'HTTP/JSON, SSH 암호화 터널, Twin이 약 0.1초 간격으로 조회'}
 
     async def diagnose(self):
         self.check={'checked_at':time.time(),'twin_api':False,'this_publisher':False,'receiving':False}
@@ -46,13 +46,13 @@ class PhysicalConnection:
             self.check['received_aircraft']=sum(item.get('process_id')==current for item in result.get('aircraft',[]))
             self.check['fresh_aircraft']=sum(item.get('process_id')==current and item.get('measurement_age_s',999)<=2 for item in result.get('aircraft',[]))
             if self.check['receiving']:self.message='이 PC의 센서를 Twin이 수신 중입니다.'
-            elif result.get('simulation_suspended'):self.message='터널 정상 · Twin이 Simulation 모드여서 수신을 쉬고 있습니다.'
-            elif not result.get('enabled'):self.message='터널 정상 · Twin에서 UAM 수신을 켜 주세요.'
-            elif result.get('source_url') and result['source_url']!=expected:self.message='터널 정상 · Twin의 센서 API 주소가 다릅니다. 적용 · 연결로 맞춰 주세요.'
-            else:self.message='터널 정상 · 이 PC의 최신 센서 수신을 기다립니다. Play 상태를 확인해 주세요.'
+            elif result.get('simulation_suspended'):self.message='터널 정상, Twin이 Simulation 모드여서 수신을 쉬고 있습니다.'
+            elif not result.get('enabled'):self.message='터널 정상, Twin에서 UAM 수신을 켜 주세요.'
+            elif result.get('source_url') and result['source_url']!=expected:self.message='터널 정상, Twin의 센서 API 주소가 다릅니다. 적용 후 연결로 맞춰 주세요.'
+            else:self.message='터널 정상, 이 PC의 최신 센서 수신을 기다립니다. Play 상태를 확인해 주세요.'
             self.state='connected'
         except (httpx.HTTPError,ValueError,KeyError,TypeError):
-            self.state='error';self.message='Twin 상태 확인 실패 · 연결 대상과 Twin 실행 상태를 확인해 주세요.'
+            self.state='error';self.message='Twin 상태 확인 실패, 연결 대상과 Twin 실행 상태를 확인해 주세요.'
         return self.describe()
 
     async def connect(self,value,*,persist=True):
@@ -75,7 +75,7 @@ class PhysicalConnection:
                     try:await self.link.request('/api/live/uam/source',payload={'source_url':prior_source})
                     except (ValueError,httpx.HTTPError):rollback_note=' 대상 Twin의 이전 센서 주소 복구를 확인하지 못했습니다.'
                 await self.link.close();self.config=old
-                self.state='error';self.message=str(error) if isinstance(error,ValueError) else 'Twin 연결 설정 실패 · 대상 서버의 최신 연결 API와 실행 상태를 확인해 주세요.'
+                self.state='error';self.message=str(error) if isinstance(error,ValueError) else 'Twin 연결 설정 실패, 대상 서버의 최신 연결 API와 실행 상태를 확인해 주세요.'
                 if had_link:
                     try:await self.link.connect(old);self.message+=' 기존 터널은 복구했습니다.'
                     except ValueError:self.message+=' 기존 터널도 연결되지 않습니다.'
@@ -86,7 +86,7 @@ class PhysicalConnection:
     async def disconnect(self):
         async with self.lock:
             config=dict(self.config,auto_connect=False);self.files.save('connection',config);self.config=config
-            await self.link.close();self.state='disconnected';self.message='연결 해제됨 · 이 PC의 비행과 센서 생성은 계속됩니다.';self.check={}
+            await self.link.close();self.state='disconnected';self.message='연결 해제됨, 이 PC의 비행과 센서 생성은 계속됩니다.';self.check={}
             return self.describe()
 
     async def suspend(self):

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "module": "flight_lab",
+  "label": "Flight Lab",
+  "group": "twin",
+  "thesis_block": "Electric aircraft design and flight test",
+  "summary": "전기 수직이착륙기 형상 설계, 설계별 제어기와 동역학, 풍동 및 임무 시험",
+  "requires": ["aircraft_model", "model_configuration", "runtime", "shell", "visualization", "recording", "drone_sim"],
+  "owns": [
+    "digital_twin/model_library/electric_visual.py",
+    "digital_twin/model_library/electric_airframes.py",
+    "digital_twin/model_library/electric_finishes.py",
+    "digital_twin/model_library/electric_components.py",
+    "digital_twin/simulation/control/simple_flight/electric_design.py",
+    "digital_twin/simulation/electric_loads.py",
+    "digital_twin/runtime/electric_lab",
+    "ai_eng/flight_lab",
+    "data/simulation/electric_designs.py",
+    "data/simulation/controller_queue.py",
+    "communication/web/flight_lab.py",
+    "user_application/flight_lab",
+    "user_application/solutions/uam/flight_lab",
+    "user_application/web/domains/flight_lab",
+    "project_support/tests/web_live/browser/flight_lab.test.mjs",
+    "project_support/docs/adr/20261219_electric_flight_lab.md"
+  ],
+  "must_not_import": ["user_application.apps.web_dashboard", "digital_twin.simulation.mumt"],
+  "status": "available"
+}

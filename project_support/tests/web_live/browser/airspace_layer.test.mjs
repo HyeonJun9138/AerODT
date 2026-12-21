@@ -11,8 +11,11 @@ const globe = readFileSync(new URL('../../digital_twin/visualization/web/globe.j
 const selection = readFileSync(new URL('selection_panel.js', web), 'utf8');
 // Resolve the browser's served import URLs for Node without changing panel code.
 const panelSource=selection.replace("'./entity_details.js'",JSON.stringify(new URL('entity_details.js',web).href))
+  .replace("'./dom_builder.js'",JSON.stringify(new URL('dom_builder.js',web).href))
  .replace("'/visualization/model_preview.js'",JSON.stringify(new URL('../../digital_twin/visualization/web/model_preview.js',web).href))
- .replace("'/visualization/entity_labels.js'",JSON.stringify(new URL('../../digital_twin/visualization/web/entity_labels.js',web).href));
+ .replace("'/visualization/entity_labels.js'",JSON.stringify(new URL('../../digital_twin/visualization/web/entity_labels.js',web).href))
+ .replace("'/visualization/visual_variants.js'",JSON.stringify(new URL('../../digital_twin/visualization/web/visual_variants.js',web).href))
+ .replace("'./physical_uam_panel.js'",JSON.stringify(new URL('physical_uam_panel.js',web).href));
 const {SelectionPanel}=await import(`data:text/javascript;base64,${Buffer.from(panelSource).toString('base64')}`);
 
 class Cartesian3 {constructor(x, y) {this.x = x; this.y = y;} static fromDegreesArray(flat) {const out = []; for (let i = 0; i < flat.length; i += 2) out.push(new Cartesian3(flat[i], flat[i + 1])); return out;}}
@@ -184,7 +187,7 @@ test('empty, hidden and malformed rings create no render or interaction surface'
 });
 test('the display switch and source loading remain; airspace no longer steals hover or clicks',()=>{
  assert.match(html,/<button id="airspace"[^>]*aria-pressed="false"/);
- assert.match(app,/for\(const id of \['sunlight','buildings','terrain','place-names','airspace','clouds'\]\)/);
+ assert.match(html.match(/<section id="map-visibility"[\s\S]*?<\/section>/)[0],/id="airspace"/);
  assert.match(app,/getJSON\('\/api\/airspace'\)/);assert.match(app,/localStorage\.setItem\('aerodt\.airspace'/);
  assert.match(app,/state==='unconfigured'/);assert.match(globe,/this\.airspaceLayer=new AirspaceLayer\(C,v\)/);
  assert.match(globe,/setAirspaceEnabled\(enabled\)/);assert.match(globe,/this\.airspaceLayer\?\.destroy\(\)/);

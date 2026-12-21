@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {fakeDocument} from './fake_dom.mjs';
+import {CockpitConsole} from '../../../../user_application/web/domains/uam/cockpit/cockpit_console.js';
 import {pilotGuidance, PSU_STEPS} from '../../../../user_application/web/domains/uam/operations/psu_pilot_guidance.js';
 
 // Every stage told the pilot what to press *now* and nothing said what it was
@@ -51,7 +53,7 @@ test('the pilot procedure enables the request; distance only enriches the cue', 
   assert.match(near.prompt, /요청/);
   assert.equal(near.urgent, false);
   const late = pilotGuidance(flying(ARRIVAL), {distanceM: 4200});
-  assert.match(late.prompt, /늦습니다/);
+  assert.match(late.prompt, /요청 지연/);
   assert.equal(late.urgent, true);
 });
 
@@ -80,5 +82,8 @@ test('the panel separates the one action from the two that are not', () => {
   // row's first button, which then spanned both columns and stacked the two.
   assert.match(css, /\.cockpit-mfd-actions > button:first-child\{grid-column:1 \/ -1/);
   // The prompt takes the directive's line rather than stacking on it.
-  assert.match(source, /psuDirective\.hidden=false/);
+  const panel = new CockpitConsole({document:fakeDocument});
+  panel.psuDirective.hidden = true;
+  panel.updatePsu(flying(ARRIVAL));
+  assert.equal(panel.psuDirective.hidden, false);
 });

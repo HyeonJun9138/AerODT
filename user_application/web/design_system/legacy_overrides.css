@@ -1,0 +1,5 @@
+/* Hand-written light-theme values for palette variables the pre-2026-11 panels read
+   from :root. They are set on :root so they inherit into the panels' shadow trees;
+   a rule aimed at an element inside a panel would not reach it. Generated stand-ins
+   for plain literals and panel-local palettes are in light_legacy.css. */
+:root[data-theme="light"]{--vp-editor-surface:#e6edf2;--vp-editor-accent:#0b6fb8;--vp-editor-muted:#3f505d;--vp-editor-fill:#c9d7e0}/* the place menu keeps its own dark island */

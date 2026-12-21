@@ -3,7 +3,9 @@ add_library(aerodt_simulation STATIC
   src/actuation/rotor_actuator.cpp
   src/actuation/tilt_actuator.cpp
   src/aerodynamics/aerodynamic_model.cpp
+  src/aerodynamics/fixed_wing_aerodynamics.cpp
   src/contact/contact_response.cpp
+  src/control/simple_flight/model_based_tiltrotor_controller.cpp
   src/control/simple_flight/airframe.cpp
   src/control/simple_flight/flight_mode_transition.cpp
   src/control/simple_flight/ground_truth_state_estimator.cpp
@@ -11,6 +13,8 @@ add_library(aerodt_simulation STATIC
   src/control/simple_flight/multirotor_mixer.cpp
   src/control/simple_flight/pid_controller.cpp
   src/control/simple_flight/simple_flight_mixer.cpp
+  src/control/simple_flight/wrench_mixer.cpp
+  src/control/simple_flight/front_tiltrotor_controller.cpp
   src/control/simple_flight/simple_flight_parameters.cpp
   src/control/simple_flight/tiltrotor_cascade_controller.cpp
   src/control/simple_flight/tiltrotor_fixed_wing_controller.cpp

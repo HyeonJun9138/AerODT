@@ -1,0 +1,96 @@
+@import url('./facility_catalog.css');
+/* Route studio. It shares the vertiport studio's frame (.vs-*); this adds the map. Tokens only. */
+.rs-root{--rs-land:#17222a;--rs-land-edge:rgba(150,175,190,.28);--rs-grid:rgba(160,185,200,.06);--rs-cruise:#7fb7d6;--rs-water:#0f171c}
+:root[data-theme="light"] .rs-root{--rs-land:#f6f8f9;--rs-land-edge:rgba(20,33,43,.26);--rs-grid:rgba(20,33,43,.06);--rs-cruise:#2f7fb0;--rs-water:#e3eaee}
+.rs-root .vs-board{background:var(--rs-water)}
+.rs-map{display:block;width:100%;height:100%;touch-action:none;user-select:none;cursor:default}
+.rs-map[data-tool=vertiport],.rs-map[data-tool=waypoint],.rs-map[data-tool=connect]{cursor:crosshair}
+.rs-map:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+/* A click on the map draws no ring (an SVG's own focus style would frame the whole scene in a dark line). */
+.rs-map:focus:not(:focus-visible){outline:none}
+.rs-map line,.rs-map circle,.rs-map rect,.rs-map path{vector-effect:non-scaling-stroke}
+.rs-grid{stroke:var(--rs-grid);stroke-width:1}
+.rs-land{fill:var(--rs-land);stroke:var(--rs-land-edge);stroke-width:1;fill-rule:evenodd}
+.rs-place{fill:var(--adt-color-text-3);text-anchor:middle;font-family:var(--adt-font);pointer-events:none;opacity:.7}
+.rs-link{stroke-linecap:round;fill:none}
+.rs-link--F{stroke:var(--rs-cruise);stroke-width:3;opacity:.85}
+.rs-link--C{stroke:var(--adt-color-status-ok);stroke-width:2;stroke-dasharray:6 4}
+.rs-link--G{stroke:var(--adt-color-status-caution);stroke-width:2;stroke-dasharray:6 4}
+.rs-link[data-selected]{stroke:var(--adt-color-accent);stroke-width:5;opacity:1}
+.rs-link[data-load=on]{stroke:color-mix(in srgb,var(--adt-color-status-danger) calc(var(--rs-load)*100%),var(--rs-cruise));
+  stroke-width:calc(2.5px + var(--rs-load)*7px);opacity:1;stroke-dasharray:none}
+.rs-waypoint{fill:var(--rs-water);stroke:var(--adt-color-text-2);stroke-width:1.8}
+.rs-waypoint[data-flagged]{stroke:var(--adt-color-status-caution)}
+.rs-waypoint[data-selected],.rs-fix[data-selected]{stroke:var(--adt-color-accent);stroke-width:3;fill:var(--adt-color-accent-soft)}
+.rs-fix{stroke-width:1.6;fill:var(--rs-water)}
+.rs-fix--exit{stroke:var(--adt-color-status-ok)}
+.rs-fix--entry{stroke:var(--adt-color-status-caution)}
+.rs-vertiport{fill:var(--adt-color-surface-raised);stroke:var(--adt-color-text-1);stroke-width:1.8}
+.rs-vertiport[data-flagged]{stroke:var(--adt-color-status-caution);stroke-width:2.6}
+.rs-vertiport[data-selected]{stroke:var(--adt-color-accent);stroke-width:3;fill:var(--adt-color-accent-soft)}
+.rs-vertiport[data-hover]{stroke:var(--adt-color-accent);stroke-width:3}
+.rs-vertiport-h{fill:none;stroke:var(--adt-color-text-1);stroke-width:1.8;pointer-events:none}
+.rs-label{fill:var(--adt-color-text-1);text-anchor:middle;font-family:var(--adt-font);font-weight:600;pointer-events:none;
+  paint-order:stroke;stroke:var(--rs-water);stroke-linejoin:round}
+.rs-label--small{font-weight:500;fill:var(--adt-color-text-2)}
+.rs-length{fill:var(--adt-color-text-2);text-anchor:middle;font-family:var(--adt-font);pointer-events:none;paint-order:stroke;stroke:var(--rs-water);stroke-linejoin:round}
+.rs-bearing{stroke-width:1.6}
+.rs-bearing--departure{stroke:var(--adt-color-status-ok)}
+.rs-bearing--approach{stroke:var(--adt-color-status-caution);stroke-dasharray:6 4}
+.rs-handle{fill:var(--adt-color-surface-raised);stroke-width:2;cursor:grab}
+.rs-handle--departure{stroke:var(--adt-color-status-ok)}
+.rs-handle--approach{stroke:var(--adt-color-status-caution)}
+.rs-rubber{stroke:var(--adt-color-accent);stroke-width:1.5;stroke-dasharray:6 4}
+.rs-aircraft{fill:var(--adt-color-text-1);stroke:var(--rs-water);stroke-width:1.25}
+.rs-aircraft[data-layer="1"]{fill:var(--adt-color-accent)}
+.rs-aircraft[data-layer="2"]{fill:var(--adt-color-status-ok)}
+.rs-aircraft[data-layer="3"]{fill:var(--adt-color-status-caution)}
+.rs-aircraft[data-state=hold]{stroke:var(--adt-color-status-caution);stroke-width:2.5}
+.rs-aircraft[data-state^="taxi"]{stroke:var(--adt-color-accent);stroke-width:2;fill:var(--adt-color-surface-raised)}
+.rs-scale line{stroke:var(--adt-color-text-2);stroke-width:2}
+.rs-scale text{fill:var(--adt-color-text-2);text-anchor:middle;font-family:var(--adt-font)}
+/* The cruise layers of the replayed aircraft: a legend among the map's own tools, top left */
+.rs-layer-key{display:flex;align-items:center;gap:12px;min-height:var(--adt-control-s);padding:0 10px;border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-2);font-size:var(--adt-text-small);white-space:nowrap}
+.rs-layer-key span{display:inline-flex;align-items:center;gap:4px}
+.rs-layer-key span::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--adt-color-text-1)}
+.rs-layer-key [data-layer="1"]::before{background:var(--adt-color-accent)}
+.rs-layer-key [data-layer="2"]::before{background:var(--adt-color-status-ok)}
+.rs-layer-key [data-layer="3"]::before{background:var(--adt-color-status-caution)}
+/* The map's data credit: shown in the frame's 출처 (shell/scene_credits.js), never on the map */
+.rs-sources{margin:0;font-size:var(--adt-text-small);line-height:1.6;color:var(--adt-color-text-2)}
+.rs-sources a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.rs-root .rs-time{width:9.5rem;max-width:100%;min-width:min(8rem,100%);text-align:center;padding-inline:8px}
+.rs-root .rs-time::-webkit-datetime-edit{padding:0}
+.rs-root .rs-time::-webkit-calendar-picker-indicator{margin:0}
+.rs-weights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+.rs-weights .vs-field__label{overflow:hidden;text-overflow:ellipsis}
+.rs-weights .vs-input{width:64px}
+
+/* The three things to do, in order: rows of the network overview, each a way to its tool */
+.rs-steps{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.rs-step__button{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:32px;padding:4px 8px;
+  border:0;border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer;
+  transition:background var(--adt-motion-hover) var(--adt-ease)}
+.rs-step__button:hover{background:var(--adt-color-surface-raised-hover)}
+.rs-step__button:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.rs-step__index{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--adt-color-surface-pressed);
+  color:var(--adt-color-text-2);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold)}
+.rs-step[data-done=true] .rs-step__index{background:var(--adt-color-status-ok);color:var(--adt-color-on-accent)}
+.rs-step__label{font-weight:var(--adt-weight-medium)}
+.rs-step__note{color:var(--adt-color-text-2);font-size:var(--adt-text-small);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.rs-list__row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;padding:4px 10px;border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-control);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;
+  transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease)}
+.rs-list__row:hover{background:var(--adt-color-surface-raised-hover);border-color:var(--adt-color-border-strong)}
+.rs-list__row:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.rs-list__name{overflow:hidden;font-weight:var(--adt-weight-semibold);white-space:nowrap;text-overflow:ellipsis}
+.rs-list__note{color:var(--adt-color-text-3);font-size:var(--adt-text-small);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rs-picked:empty{display:none}
+.rs-pane-actions{display:flex;flex-wrap:wrap;gap:8px}
+/* 교통 설정 on the page: the actions close the form, under all its columns, as far from the cards as they are apart (the
+   cards' own margins end with their columns). */
+.rs-form>.rs-pane-actions{column-span:all;margin-top:var(--adt-space-4)}
+@media (prefers-reduced-motion:reduce){.rs-step__button,.rs-list__row{transition:none}}

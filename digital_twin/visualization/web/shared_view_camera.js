@@ -44,8 +44,12 @@ const LABELS={front:'FWD',right:'RGT',rear:'AFT',left:'LFT',down:'DOWN',around:'
 // The lens as authored: the same wide angle the second context drew with.
 export const LENS_FOV_DEG=95;
 // The camera may not be put off for longer than this whatever the frames are
-// doing: past it, a frame is spent on it even if that frame runs long.
-export const MAX_WAIT_MS=1500;
+// doing: past it, a frame is spent on it even if that frame runs long. A lens
+// frame measured 8 ms (15 ms at most) at 3440x1271 over the V-World city,
+// while a slow map (14 FPS) never left room for it, so the old 1.5 s ceiling
+// was the only thing drawing it: about 0.7 fps. 400 ms keeps it at 2.5 fps or
+// better for a few milliseconds on one frame in twelve.
+export const MAX_WAIT_MS=400;
 // Room left in the display interval after the map's own render for the extra
 // one to fit without the frame running over. Frame times are a little noisy,
 // so a small margin is kept.
@@ -113,7 +117,7 @@ export class SharedViewCamera {
     if(mode!==this.mode)this.clear();
     this.mode=['front','rear','left','right','down','around'].includes(mode)?mode:'front';
     this.enabled=true;this.last=-Infinity;this.generation++;
-    this.onStatus({text:'기체 시점 준비 · 지도 장면 공유',age:'LOADING'});
+    this.onStatus({text:'기체 시점 준비, 지도 장면 공유',age:'LOADING'});
   }
   clear(){const c=this.canvas.getContext?.('2d');if(c){c.fillStyle='#08131b';c.fillRect(0,0,this.canvas.width,this.canvas.height);}}
   // Called once per map frame, after the map has rendered.
@@ -154,15 +158,18 @@ export class SharedViewCamera {
     if(!this.enabled||this.canvas.ownerDocument?.hidden)return;
     if(!frame?.matrix||!frame.profile){this.onStatus({text:'기체 시점 수신 대기',age:'WAITING'});return;}
     const g=this.globe,C=g.C,v=g.viewer,scene=v.scene,camera=v.camera;
-    if(C.SceneMode&&scene.mode!==C.SceneMode.SCENE3D){this.onStatus({text:'3D 지구 보기에서만 외부 카메라를 그립니다',age:'WAITING'});return;}
+    if(C.SceneMode&&scene.mode!==C.SceneMode.SCENE3D){this.onStatus({text:'외부 카메라는 3D 지구 보기 전용',age:'WAITING'});return;}
     const source=v.canvas,width=source.width,height=source.height;
     if(!(width>0&&height>0)){this.onStatus({text:'카메라 표시 영역 준비 중',age:'WAITING'});return;}
     const ctx=this.canvas.getContext?.('2d');if(!ctx)return;
     const mode=this.mode,started=this.now();this.last=now;
     const normal=mode==='around'?scene.globe?.ellipsoid?.geodeticSurfaceNormal?.(new C.Cartesian3(frame.matrix[12],frame.matrix[13],frame.matrix[14])):null;
     let pose=airframeCameraPose(frame.matrix,frame.profile,mode,frame.radius,normal?[normal.x,normal.y,normal.z]:null);
-    if(!pose){this.onStatus({text:'기체 시점 자세를 만들지 못했습니다',age:'WAITING'});return;}
+    if(!pose){this.onStatus({text:'기체 시점 자세 계산 실패',age:'WAITING'});return;}
     pose=protectCameraSurface(C,{...pose,mode},frame,scene.globe,scene.globe);
+    // The lens uses this same scene but silences its render events. Queue its
+    // candidate pose now; the map frame will attach any new GLB later.
+    g.vertiportLayer?.noteFacilityLens?.(new C.Cartesian3(...pose.position),now);
     const crop=cropForAspect(width,height,this.canvas.width,this.canvas.height);
     const fov=frustumFovForCrop(LENS_FOV_DEG,width,height,crop);
     const saved={position:C.Cartesian3.clone(camera.positionWC),direction:C.Cartesian3.clone(camera.directionWC),up:C.Cartesian3.clone(camera.upWC),
@@ -173,11 +180,19 @@ export class SharedViewCamera {
     const own=frame.model??g.items?.get(frame.entityId)?.model,hideOwn=mode==='down'&&own&&!own.isDestroyed?.();
     const ownShown=hideOwn?own.show:undefined;
     const silenced=this.silence(scene,camera);
-    let ok=false;
+    const resumeGlobeTiles=g.globeTileRetention?.pauseForAuxiliary?.();
+    let ok=false,restoreTraffic=null;
     try{
       if(hideOwn)own.show=false;
+      restoreTraffic=g.entityScene?.showCameraTraffic?.(pose,frame.entityId,now)??null;
       camera.setView({destination:new C.Cartesian3(...pose.position),orientation:{direction:new C.Cartesian3(...pose.direction),up:new C.Cartesian3(...pose.up)},endTransform:C.Matrix4.IDENTITY});
       camera.frustum.fov=fov;camera.frustum.near=.15;
+      // The listeners that place the rain, the water and the lamp fields by
+      // where the eye is are silenced with the rest, so they are placed for
+      // the lens here (globe.js bindView). Left at the operator's eye, the
+      // lens saw no rain of its own, and the pools of light on a deck lay
+      // off their lamps by the distance between the two eyes.
+      g.bindView?.(now);
       // No `initializeFrame` here: that is the map's input step (tweens, the
       // screen-space controller, camera change events) and it has already run
       // for this frame. Running it again would apply the operator's drag to
@@ -187,12 +202,17 @@ export class SharedViewCamera {
       ok=true;
     }catch(error){
       console.warn('[SharedViewCamera]',error);
-      this.onStatus({text:'영상 오류 · '+String(error?.message??error),age:'NO VIDEO'});
+      this.onStatus({text:'영상 오류: '+String(error?.message??error),age:'NO VIDEO'});
     }finally{
-      if(hideOwn)own.show=ownShown;
-      camera.frustum.fov=saved.fov;camera.frustum.near=saved.near;
-      camera.setView({destination:saved.position,orientation:{direction:saved.direction,up:saved.up},endTransform:saved.transform});
-      this.restore(scene,camera,silenced);
+      resumeGlobeTiles?.();
+      try{restoreTraffic?.();}catch(error){console.warn('[SharedViewCamera] traffic cleanup',error);}
+      try{
+        if(hideOwn)own.show=ownShown;
+        camera.frustum.fov=saved.fov;camera.frustum.near=saved.near;
+        camera.setView({destination:saved.position,orientation:{direction:saved.direction,up:saved.up},endTransform:saved.transform});
+        // ...and back for the map's own eye, whose frame follows in this task.
+        try{g.bindView?.(now);}catch(error){console.warn('[SharedViewCamera] view binding',error);}
+      }finally{this.restore(scene,camera,silenced);}
     }
     if(!ok)return;
     this.frameNumber++;
@@ -207,7 +227,7 @@ export class SharedViewCamera {
     this.stats={fps,ms:Math.round(this.cost),last:Math.round(ms),duty:Math.round(fps*this.cost/10)};
     this.onStatus({fps:this.stats.fps,ms:this.stats.ms,last:this.stats.last,duty:this.stats.duty,
       age:frame.stale?'HELD POSE':'● 3D LIVE',
-      text:frame.stale?'오래된 기체 위치 · 마지막 시점 유지':mode==='around'?'기체 상공 탑뷰 · 지도 장면 공유':'기체 장착 시점 · 지도 장면 공유'});
+      text:frame.stale?'오래된 기체 위치, 마지막 시점 유지':mode==='around'?'기체 상공 탑뷰, 지도 장면 공유':'기체 장착 시점, 지도 장면 공유'});
   }
   stop(){this.cancelScheduled();this.enabled=false;this.generation++;this.last=-Infinity;this.updatedAt=undefined;this.mainRenderMs=NaN;}
   attach(canvas){this.canvas=canvas;this.clear();}

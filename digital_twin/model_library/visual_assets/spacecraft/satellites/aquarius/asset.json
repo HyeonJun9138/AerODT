@@ -55,8 +55,34 @@
     "browser_measured_extent": 10.663592440956563
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "surface_finish",
+    "tool": "project_support/tools/visual_assets/satellite_finishes.py",
+    "rules": "project_support/tools/visual_assets/satellite_finishes.json",
+    "source_sha256": "dc81055c83e5da56d3ae57f4c967010be64ad5d01cee4cdb0a88c85c2b628116",
+    "source_conversion": {
+      "operation": "none",
+      "note": "Original GLB bytes preserved."
+    },
+    "finishes": {
+      "aluminium": 2,
+      "array_back": 1,
+      "black_paint": 3,
+      "gold_foil": 30,
+      "grey_paint": 5,
+      "mirror": 1,
+      "optics": 1,
+      "silver_foil": 4,
+      "solar_cells": 9,
+      "white_paint": 13
+    },
+    "texture_coordinates": {
+      "primitives": 43,
+      "before": 245604,
+      "after": 245604
+    },
+    "removed_nodes": [],
+    "removed_animations": [],
+    "note": "Surfaces re-finished for display: crinkled gold and silver blankets, glossy cells in a cell grid, paint and bare metal, by material name and colour. Vertex positions, nodes and animations are the original's unless listed as removed; faces that take a tiling texture have their vertices split where the projection changes. Transmission, specular, IOR and sheen extensions and emission were removed. Not an optical or thermal property claim."
   },
   "schema_version": 1,
   "asset_id": "aquarius",
@@ -64,8 +90,8 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 1137428,
-    "sha256": "dc81055c83e5da56d3ae57f4c967010be64ad5d01cee4cdb0a88c85c2b628116"
+    "bytes": 972996,
+    "sha256": "1d00ff7541b0f7e112248634f8e90f73f8462085699ba1370031e284929708d7"
   },
   "geometry": {
     "meshes": 1,
@@ -77,7 +103,7 @@
     ],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 121163
+    "rendered_triangles": 118518
   },
   "validation": {
     "container": "passed",
@@ -86,12 +112,12 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "dc81055c83e5da56d3ae57f4c967010be64ad5d01cee4cdb0a88c85c2b628116"
+    "browser_scope": "three.js in headless Edge: scene load (Draco decoder), shader compilation and the library thumbnail (satellite_thumbnails.mjs, the model page's orbit look). Not a scale, attitude or optical certification.",
+    "browser_sha256": "1d00ff7541b0f7e112248634f8e90f73f8462085699ba1370031e284929708d7"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 11498,
-    "sha256": "4eb19e524cb048377954e523dc92597e31fc2f0ccd0996bae9ed5e88e040a339"
+    "bytes": 12992,
+    "sha256": "ee47bd93a9257eac786dbe6a23a5b615c0f0ee22be1664d8ae861ab99f073091"
   }
 }

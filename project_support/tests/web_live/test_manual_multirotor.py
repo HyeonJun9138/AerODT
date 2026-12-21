@@ -1,5 +1,7 @@
 import math
 import pytest
+pytestmark = pytest.mark.usefixtures("legacy_manual_model")
+
 from communication.python.manual_runtime import ManualRuntime
 
 def fly(m,seconds,**command):

@@ -1,0 +1,283 @@
+/* SDC · 통합 운용 시뮬레이션 / 하이브리드 운용. One tool bar along the top of the page (the run); under it the
+   constellation fills the page and everything else stands on glass over it. Tokens only. The four --so-* colours of
+   who runs a satellite are the scene's own (orbit_scene.js) and are set by the page.
+   Widths follow the page, not the window: the page shares the window with the workspace sidebar. */
+.so-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;container:so-page/inline-size;
+  font-size:var(--adt-text-small);line-height:var(--adt-leading)}
+.so-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.so-root h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1);white-space:nowrap}
+.so-root h4{margin:0;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
+/* A reset that any rule below may undo: :where() carries no weight of its own. */
+.so-root :where(p,dl,dd,ul,ol){margin:0;padding:0;list-style:none}
+.so-root code{font-family:var(--adt-font-mono);font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.so-root a.adt-btn{text-decoration:none}
+.so-root .adt-btn{white-space:nowrap}
+/* Named for the reader of the page, not drawn: the page's own title already says what this is. */
+.so-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.so-panel{pointer-events:auto;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1)}
+.so-count{min-width:0;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.so-quiet{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+.so-notice{font-size:var(--adt-text-small);color:var(--adt-color-status-danger);word-break:keep-all}
+.so-notice:empty{display:none}
+.so-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
+  font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);white-space:nowrap;cursor:help}
+.so-root :is(.so-fleet__scroll,.so-tab,.so-events,.so-bindings,.so-faults){scrollbar-width:thin;scrollbar-color:var(--adt-color-border-strong) transparent}
+
+/* Who runs a satellite: the scene's colour as a dot, always beside the word. */
+.so-dot{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--adt-color-status-idle);box-shadow:0 0 0 1px var(--adt-color-border-strong)}
+.so-dot[data-look=sim]{background:var(--so-sim,var(--adt-color-status-idle))}
+.so-dot[data-look=em]{background:var(--so-em,var(--adt-color-status-idle))}
+.so-dot[data-look=sw]{background:var(--so-sw,var(--adt-color-status-idle))}
+.so-dot[data-look=dead]{background:var(--so-dead,var(--adt-color-status-danger))}
+.so-who{display:inline-flex;align-items:center;gap:6px;min-width:0}
+
+/* 시뮬레이션 실행: in the frame's bar (DESIGN.md "바깥과 안"); where the run stands beside the title, the state and the
+   controls at the end. A bare host without the frame keeps the same parts in a bar of its own. */
+.so-bar{flex:none;position:relative;z-index:3;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0;
+  min-height:var(--adt-toolbar-height);padding:8px 16px;border-bottom:1px solid var(--adt-color-border)}
+.so-run{display:flex;align-items:center;gap:12px;min-width:0}
+.so-run__end{gap:8px}
+.so-run__block{display:grid;gap:2px;min-width:0}
+.so-run__time strong{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums;white-space:nowrap}
+.so-run__time span,.so-run__progress span{font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.so-run__progress{width:clamp(112px,12cqi,168px);gap:6px}
+.so-meter{height:4px;border-radius:var(--adt-radius-pill);background:var(--adt-color-border);overflow:hidden}
+.so-meter i{display:block;height:100%;background:var(--adt-color-accent);transform-origin:0 50%;transform:scaleX(0)}
+.so-run__spacer{flex:1}
+.so-run__state{font-weight:var(--adt-weight-semibold)}
+.so-run__controls{display:flex;align-items:center;gap:8px}
+.so-run__controls [data-armed=true]{border-color:var(--adt-color-status-danger);color:var(--adt-color-status-danger)}
+.so-run__speed{display:inline-flex;align-items:center;gap:8px;font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap}
+.so-run__select{width:84px}
+
+/* The scene fills the page; the panels float over it (shell/scene_panels.js, design_system/studio.css). */
+.so-body{position:relative;flex:1;min-height:0;overflow:hidden;--adt-dock-left:clamp(300px,27cqi,344px);--adt-dock-right:clamp(300px,28cqi,392px)}
+.so-scene{position:absolute;inset:0}
+
+/* 실행 구성 · 실행 대상 연결 · 통합 상태 */
+.so-config{display:grid;gap:12px;min-width:0}
+.so-config .so-run__record{justify-self:start}
+.so-config>.so-binding{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--adt-color-border)}
+.so-binding{display:grid;gap:8px;min-width:0}
+.so-binding[hidden]{display:none}
+.so-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:baseline}
+.so-fact{display:contents}
+.so-facts dt{color:var(--adt-color-text-2);white-space:nowrap}
+.so-facts dd{display:flex;align-items:baseline;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
+.so-facts dd>*{overflow:hidden;text-overflow:ellipsis}
+/* The five seats in one row, each with what fills it. A stand-in is drawn with a broken edge, a supplied model with a whole one. */
+.so-fact--seats{grid-column:1/-1;display:grid;gap:4px}
+.so-facts .so-fact--seats dd{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible}
+.so-seat{display:grid;justify-items:center;min-width:0;padding:4px 0;border:1px dashed var(--adt-color-border-strong);border-radius:var(--adt-radius-tag);
+  font-size:var(--adt-text-meta);line-height:var(--adt-leading-tight);white-space:nowrap}
+.so-seat[data-standin=false]{border-style:solid;border-color:var(--adt-color-accent)}
+.so-seat b{font-weight:var(--adt-weight-semibold)}
+.so-seat i{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-style:normal;color:var(--adt-color-text-2)}
+.so-binding__head{display:flex;align-items:center;gap:8px;min-width:0;min-height:var(--adt-control-s)}
+.so-binding__head h3{flex:1;min-width:0}
+.so-binding__head h3 .so-count{overflow:hidden;text-overflow:ellipsis}
+.so-binding__row{display:flex;align-items:center;gap:8px;min-width:0}
+.so-binding__actions{display:flex;justify-content:flex-end;gap:8px}
+.so-binding__row .adt-seg button{padding:0 8px}
+.so-binding__row .so-binding__host{flex:1;width:0;min-width:0;font-family:var(--adt-font-mono);font-size:var(--adt-text-small)}
+.so-binding__row .so-binding__port{flex:none;width:72px;text-align:right}
+.so-bindings{display:grid;gap:2px;max-height:80px;overflow:auto;margin:0 -6px}
+.so-bindings:empty{display:none}
+.so-bound{display:grid;grid-template-columns:48px 42px minmax(0,1fr) auto;align-items:center;gap:6px;width:100%;min-height:24px;padding:0 6px;border:0;
+  border-radius:var(--adt-radius-tag);background:transparent;color:inherit;font:inherit;font-size:var(--adt-text-small);font-variant-numeric:tabular-nums;text-align:left;cursor:pointer}
+.so-bound code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* In a flush panel: the names of the columns stay put and the rows scroll under them. */
+.so-fleet{display:grid;grid-template-rows:auto minmax(0,1fr);gap:2px;min-height:0;max-height:100%;padding:6px 8px 8px}
+.adt-float__body:has(>.so-fleet){display:flex;flex-direction:column;overflow:hidden}
+/* A list of thirty is long: it keeps to the upper part of the scene and scrolls, so the globe stays in sight. When
+   실행 구성 or 실행 대상 연결 shares the left side, the list gives way first; they keep what they hold. */
+.so-body .adt-float[data-panel="fleet"]{flex:0 1 auto;min-height:140px;max-height:min(100%,max(280px,58%))}
+.so-body .adt-dock--left>.adt-float:not([data-panel="fleet"]){flex-shrink:0;max-height:52%}
+.adt-float__body>.so-fleet{flex:1 1 auto}
+/* The names of the columns stand above the list and keep the same room for a scrollbar, so the two always line up. */
+.so-fleet__scroll,.so-sat--head{scrollbar-gutter:stable;scrollbar-width:thin}
+.so-fleet__scroll{min-height:0;overflow:hidden auto}
+.so-fleet__list{display:grid;align-content:start;gap:1px}
+.so-fleet__note{padding:6px}
+.so-fleet__note[hidden]{display:none}
+/* Six columns, each as wide as the widest thing it holds: SAT-120, a mark and a word of two letters, 100%, 4000/4000, a word, and the name 대기/선별. */
+.so-sat{display:grid;grid-template-columns:44px 40px 34px minmax(56px,1fr) 26px 48px;align-items:center;gap:5px;width:100%;min-height:24px;padding:0 6px;border:0;
+  border-radius:var(--adt-radius-tag);background:transparent;color:inherit;font:inherit;font-size:var(--adt-text-small);font-variant-numeric:tabular-nums;text-align:left;white-space:nowrap;cursor:pointer}
+.so-sat>:nth-child(n+3){text-align:right}
+.so-sat--head{width:auto;min-height:20px;overflow:hidden;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);cursor:default}
+:is(.so-sat,.so-bound):not(.so-sat--head):hover{background:var(--adt-color-surface-raised-hover)}
+:is(.so-sat,.so-bound)[aria-pressed=true]{background:var(--adt-color-accent-soft);box-shadow:inset 2px 0 0 var(--adt-color-accent)}
+:is(.so-sat,.so-bound):focus-visible{outline-offset:-2px}
+.so-sat[data-alive=false]>:nth-child(n+3){color:var(--adt-color-text-3)}
+.so-sat [data-low=true]{color:var(--adt-color-status-caution);font-weight:var(--adt-weight-semibold)}
+
+/* 운용 시각화: the globe's own tools and the colours of who runs a satellite at its top left; what is said about the run
+   at its top centre. The credits are not here: they are in the frame's 출처 (shell/scene_credits.js). */
+.so-stage{position:absolute;inset:0;z-index:25;pointer-events:none}
+.so-stage__tools{position:absolute;top:12px;left:12px;right:12px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;pointer-events:none}
+.so-stage__tools>*{pointer-events:auto}
+.so-stage__tools .adt-btn{background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.so-stage__tools .adt-btn:hover{border-color:var(--adt-color-accent)}
+.so-legend{display:flex;align-items:center;gap:12px;min-height:var(--adt-control-s);padding:0 10px;font-size:var(--adt-text-small);white-space:nowrap}
+.so-legend li{display:inline-flex;align-items:center;gap:6px}
+.so-scene-state{display:inline-flex;align-items:center;min-height:var(--adt-control-s);padding:0 10px;font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap}
+.so-scene-state:empty{display:none}
+.so-stage__notice{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;min-height:var(--adt-control-s);
+  padding:4px 12px;max-width:min(520px,60%);pointer-events:auto}
+/* A sheet that opens from the globe's 시각화 button stays inside the page and above the panels. */
+.so-root .space-view-pop{max-height:min(560px,calc(100dvh - 190px));z-index:30}
+
+/* 위성: 상태, 임무, 결과 분석, as tall as what it holds (a flush panel) */
+.so-right{display:flex;flex-direction:column;min-width:0;min-height:0;max-height:100%}
+.adt-float__body:has(>.so-right){display:flex;flex-direction:column;overflow:hidden}
+.so-root .so-tabs{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 12px 0}
+.so-tab{min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:8px;padding:12px 14px}
+.so-tab>h4{margin-top:4px}
+.so-root .so-empty{padding:8px 0 2px}
+.so-detail{display:grid;gap:8px;min-width:0}
+.so-detail__head{display:flex;align-items:center;gap:8px}
+.so-detail__head strong{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.so-detail__head span{color:var(--adt-color-text-2)}
+.so-detail__binding{display:grid;gap:8px;padding-top:8px;border-top:1px solid var(--adt-color-border)}
+.so-rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:baseline}
+.so-rows dt{color:var(--adt-color-text-2);white-space:nowrap}
+.so-rows dd{min-width:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.so-table{width:100%;border-collapse:collapse;table-layout:auto;font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+.so-table :is(th,td){padding:4px 6px 4px 0;text-align:left;white-space:nowrap;font-weight:var(--adt-weight-medium);border-bottom:1px solid var(--adt-color-border)}
+.so-table td{font-weight:400}
+.so-table :is(th,td):last-child{padding-right:0}
+.so-table thead th{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.so-table tbody th{font-weight:var(--adt-weight-semibold)}
+.so-table .so-num{text-align:right}
+/* The one column that gives way: it takes what the others leave and cuts its words short. */
+.so-table .so-clip{width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis}
+.so-table__empty td{padding:8px 0;color:var(--adt-color-text-3);text-align:left!important}
+.so-link-state{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.so-link-state::before{content:"";flex:none;box-sizing:border-box;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--adt-color-status-idle)}
+.so-link-state:is([data-state=up],[data-state=active],[data-state=connected])::before{border-color:var(--adt-color-status-ok);background:var(--adt-color-status-ok)}
+.so-link-state[data-state=active]{font-weight:var(--adt-weight-semibold)}
+.so-link-state[data-state=connecting]::before{border-color:var(--adt-color-status-caution);border-style:dashed}
+.so-link-state:is([data-state=fault],[data-state=error])::before{border-color:var(--adt-color-status-danger);background:var(--adt-color-status-danger);border-radius:0}
+.so-link-state:is([data-state=fault],[data-state=error]){color:var(--adt-color-status-danger)}
+.so-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.so-tiles--4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.so-tile{display:grid;gap:2px;min-width:0;padding:6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.so-tile span{font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.so-tile strong{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
+.so-verdict{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--adt-control-m);padding:4px 12px;border:1px solid var(--adt-color-border);
+  border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.so-verdict h4{color:var(--adt-color-text-1)}
+.so-verdict .so-judged{font-size:var(--adt-text-strong)}
+.so-root .so-h4-tagged{display:flex;align-items:center;justify-content:space-between;gap:8px}
+/* A verdict is a word and a shape; the colour only repeats them. */
+.so-judged{display:inline-flex;align-items:center;gap:6px;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);white-space:nowrap;color:var(--adt-color-text-3)}
+.so-judged::before{content:"";flex:none;box-sizing:border-box;width:8px;height:8px;border:1.5px dashed currentColor;border-radius:0}
+.so-judged[data-status=PASS]{color:var(--adt-color-status-ok)}
+.so-judged[data-status=PASS]::before{border-style:solid;border-radius:50%;background:currentColor}
+.so-judged[data-status=FAIL]{color:var(--adt-color-status-danger)}
+.so-judged[data-status=FAIL]::before{border-style:solid;border-radius:0;background:currentColor}
+.so-judged[data-status=INVALID]{color:var(--adt-color-status-caution)}
+.so-requirements{display:grid;gap:0}
+.so-requirement{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--adt-color-border)}
+.so-requirement__name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.so-requirement__figures{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.so-requirement__figures strong{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+/* 결과 분석: a mission, what it measured and each of its checks under it */
+.so-mission__name{display:flex;align-items:baseline;gap:8px;min-width:0}
+.so-mission__name b{flex:none;font-weight:var(--adt-weight-semibold)}
+.so-mission__name span{overflow:hidden;text-overflow:ellipsis}
+.so-mission__figure{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+/* A mission's figures go on to a second line when the panel is narrow (or the words longer, in English). */
+.so-missions .so-requirement__figures{flex-wrap:wrap;row-gap:2px;white-space:normal}
+.so-checks{grid-column:1/-1;display:grid;gap:6px;margin-top:4px;padding-left:10px;border-left:2px solid var(--adt-color-border)}
+/* One check: what was checked over what the run gave, the verdict beside both. Nothing is cut short. */
+.so-check{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:1px;align-items:center;font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.so-check__name{grid-column:1;grid-row:1;overflow-wrap:anywhere}
+.so-check__value{grid-column:1;grid-row:2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--adt-color-text-1)}
+.so-check .so-judged{grid-column:2;grid-row:1/span 2;font-size:var(--adt-text-meta)}
+.so-missions__note:empty{display:none}
+/* 위성 시뮬레이션's scenario: chosen beside the title; under 임무, its story as the run tells it and its fault plan. */
+/* A tight line takes its room from the scenario's name first (it ends in an ellipsis and is told in full under 임무),
+   and only then from the progress words. */
+.so-run__pick{display:inline-flex;flex:0 999 auto;min-width:72px}
+/* As wide as the scenario it shows, so the run's progress beside it keeps its words. */
+.so-run__scenario{width:auto;field-sizing:content;min-width:0;max-width:clamp(136px,16cqi,204px);text-overflow:ellipsis}
+.so-story{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.so-story>h4{margin-top:4px}
+:is(.so-run__pick,.so-story,.so-fact)[hidden]{display:none}
+.so-plan__fault{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;min-width:0}
+.so-plan__fault b{font-weight:var(--adt-weight-semibold)}
+.so-plan-lines{display:grid;gap:2px}
+.so-plan-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+:is(.so-plan-line time,.so-story tbody th){font-variant-numeric:tabular-nums}
+
+/* 장애 주입: no taller than what it holds */
+.so-dock{display:grid;gap:8px;min-width:0}
+.so-dock__head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.so-fault{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.so-fault .so-fault__target{flex:1 1 112px;min-width:0}
+.so-fault__duration{display:inline-flex;align-items:center;gap:6px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.so-fault__duration .so-fault__seconds{width:64px;text-align:right}
+.so-faults{display:grid;gap:6px;max-height:64px;overflow:auto}
+.so-faults:empty{display:none}
+.so-fault-chip{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;min-height:var(--adt-control-s);padding-left:8px;
+  border:1px solid var(--adt-color-status-danger);border-radius:var(--adt-radius-control);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums;white-space:nowrap}
+.so-fault-chip>span{overflow:hidden;text-overflow:ellipsis}
+.so-fault-chip .adt-btn{min-height:26px}
+/* 이벤트 기록: under the globe, newest first */
+.so-log{display:grid;gap:6px;min-width:0}
+.so-events{overflow:auto;display:grid;align-content:start;font-size:var(--adt-text-small)}
+.so-events li{display:grid;grid-template-columns:76px 60px minmax(0,1fr);align-items:center;gap:8px;min-height:24px}
+.so-events li.so-quiet{display:block;min-height:0}
+.so-events time{color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.so-events b{font-weight:var(--adt-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.so-events li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.so-events li:is([data-type^="fault."],[data-type="data.lost"],[data-type="storage.overflow"],[data-type="transfer.aborted"],[data-type="command.rejected"],[data-type="power.low"]) b{color:var(--adt-color-status-caution)}
+
+/* A figure eases to the next reading and a row answers the pointer; with motion reduced both step. */
+@media(prefers-reduced-motion:no-preference){
+  .so-meter i{transition:transform var(--adt-motion-panel) linear}
+  :is(.so-sat,.so-bound){transition:background var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
+}
+@media(max-height:820px){
+  .so-sat:not(.so-sat--head),.so-bound{min-height:22px}
+}
+/* In the frame's bar the run gives way first on a narrow page: the UTC line, then the progress bar's words. */
+/* 112 px holds the longest words, "100.0 %, total 06:00:00" (96 px cut them from 10 % on). */
+@container studio-bar (max-width:1180px){.so-run__time span{display:none}.so-run__progress{width:112px}}
+/* The run fills this bar (시나리오, 모사 시각 and 진행 beside the title; the state, the speed and the time controls at its
+   end), so the panels' names stand beside their icons only where the whole line still fits with them. Below that the
+   buttons are their icons, as on any narrower bar (design_system/studio.css), and the line is not folded into the
+   menu for want of the names (2026-12-20: at 1280 px it was, the names needing 320 px the line did not have). */
+@container studio-bar (max-width:1500px){
+  .studio-shell__bar>.studio-shell__tools>.studio-shell__slot:has(>.so-run__end) .adt-float-toggle__label{display:none}
+  .studio-shell__bar>.studio-shell__tools>.studio-shell__slot:has(>.so-run__end) .adt-float-toggle{width:var(--adt-control-s);padding:0}
+}
+@container studio-bar (max-width:980px){.so-run__progress{display:none}}
+/* English (2026-11-28, shell/interior_language.js sets lang="en"): the columns were sized for the Korean words. */
+.so-sat>*,.so-run__progress span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[lang="en"] .so-sat{grid-template-columns:44px 34px 34px minmax(48px,1fr) 48px 44px}
+/* The run clock keeps its width; the progress words give way first (a longer English title leaves less room). */
+.so-run__time{flex:none}
+.so-run__progress{min-width:72px;flex:0 1 auto}
+/* A bar short of room folds the run into its menu (shell/studio_toolbar.js): there the state, the speed and the time
+   controls take as many lines as the menu needs, so 시작 is never cut at its edge. */
+.studio-tools-popover :is(.so-run__end,.so-run__controls){flex-wrap:wrap}
+/* A finger is wider than a pointer (2026-12-16 user request "모바일 버전 화면에도"): a row of a list is as tall as a
+   compact control. */
+@media (pointer:coarse){
+  .so-sat:not(.so-sat--head),.so-bound{min-height:var(--adt-control-s)}
+}
+/* A phone shows one panel at a time (shell/scene_panels.js): none gives way to 통합 상태, so none keeps to half its side. */
+@media (max-width:640px),(max-height:500px) and (pointer:coarse){
+  .so-body .adt-dock--left>.adt-float:not([data-panel="fleet"]){max-height:100%}
+}
+/* A phone held upright: every panel is one sheet along the foot (design_system/studio.css), and while one is open the
+   globe is drawn in the room above it (--so-sheet, sdc_operations_studio.js watchSheet; unmeasured, the most the sheet
+   can take). The sheet stands 8 px over the credit line. */
+@media (max-width:640px){
+  .so-body:has(>.adt-docks .adt-float:not([hidden])) .so-scene{bottom:calc(var(--so-sheet,min(62%,calc(100% - 72px))) + var(--app-credit-room,0px) + var(--adt-space-2))}
+  /* What is said about the run stands under the globe's tools, not over them. */
+  .so-stage__notice{top:calc(var(--adt-control-s) + var(--adt-space-6));max-width:calc(100% - 24px)}
+}

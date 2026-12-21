@@ -215,7 +215,7 @@ test('satellite trajectory details state the orbit shape and that it is computed
   assert.match(value('inclination'),/51\.6/);
   assert.match(value('epoch_age'),/12\.5|12/);
   assert.match(view.note,/계산|전파/);
-  assert.match(view.note,/실제 측정 궤적이 아닙니다/,'the computed path disclaims being a measurement');
+  assert.match(view.note,/실제 측정 궤적 아님/,'the computed path disclaims being a measurement');
 });
 
 test('only objects with a propagated orbit get a path, and none is requested for the rest',async()=>{
@@ -310,4 +310,43 @@ test('a UAM taxiing or lifting off has no predicted path, and gets one from the 
   at.phase='gate_in';clock=300000;await layer.update(clock);
   assert.equal(layer.polylines.values.length,0,'and taken away again on the ground at the far end');
   assert.equal(summaries.at(-1),null);
+});
+
+// The orbit's served points are two seconds apart and the straight line between
+// two of them sags below the orbit the satellite is drawn on; followed at 300 m
+// the line was seen riding up and down past the satellite (2026-11-20).
+test('seen from close by, an orbit line runs through the satellite where it is drawn',async()=>{
+  const {layer,lines}=harness(async()=>path(5));
+  const drawn=[7000001.5,1.7,1.2];  // between the points at t=101 and t=102, off their straight line
+  layer.anchor=()=>({time:101.5,position:drawn,displayPosition:drawn});
+  layer.viewer.camera={positionWC:{x:7000301.5,y:1.7,z:1.2}};  // 300 m away
+  await layer.show(entity());
+  assert.equal(layer.follow(),true,'redrawn while followed close by');
+  const positions=lines()[1].positions;
+  assert.equal(positions.length,6,'one point more than was served');
+  assert.deepEqual(positions[2],{x:drawn[0],y:drawn[1],z:drawn[2]},'the satellite is a point of its own line');
+  assert.deepEqual(lines()[0].positions,positions,'the faint copy follows it too');
+});
+
+test('from far away the served orbit is drawn as it came and left alone',async()=>{
+  const {layer,lines}=harness(async()=>path(5));
+  const drawn=[7000001.5,1.7,1.2];
+  layer.anchor=()=>({time:101.5,position:drawn,displayPosition:drawn});
+  layer.viewer.camera={positionWC:{x:9e7,y:0,z:0}};
+  await layer.show(entity());
+  assert.equal(layer.follow(),false,'nothing to redraw');
+  assert.equal(lines()[1].positions.length,5);
+  layer.viewer.camera.positionWC={x:7000101.5,y:1.7,z:1.2};
+  assert.equal(layer.follow(),true);assert.equal(lines()[1].positions.length,6);
+  layer.viewer.camera.positionWC={x:9e7,y:0,z:0};
+  assert.equal(layer.follow(),true,'leaving puts the served line back, once');
+  assert.equal(lines()[1].positions.length,5);
+  assert.equal(layer.follow(),false);
+});
+
+test("an orbit point at the satellite's own time is replaced, not doubled",()=>{
+  const points=[[1,0,0,0],[2,1,0,0],[3,2,0,0]];
+  assert.deepEqual(TrajectoryLayer.through(points,{time:2,displayPosition:[1,1,0]}),[[1,0,0,0],[2,1,1,0],[3,2,0,0]]);
+  assert.equal(TrajectoryLayer.through(points,{time:9,displayPosition:[1,1,0]}),points,'outside the served span nothing is added');
+  assert.equal(TrajectoryLayer.through(points,{time:2,displayPosition:null}),points);
 });

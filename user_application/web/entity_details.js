@@ -1,4 +1,4 @@
-import {describePilotDecision} from './pilot_decision.js';
+import {describePilotDecision,reportedArrivalOrder} from './domains/uam/operations/pilot_decision.js';
 export {describePilotDecision};
 const finite=value=>typeof value==='number' && Number.isFinite(value);
 const formats=new Map();
@@ -23,17 +23,17 @@ function representation(entity,asset) {
 
   if(!asset)return entity.visual_match==='none'
 
-    ? '연결된 시각 모델 없음 · 로켓 본체/파편은 점으로만 표시'
+    ? '연결된 시각 모델 없음, 로켓 본체/파편은 점으로만 표시'
 
     : '연결된 시각 모델 없음';
 
-  if(asset.temporary)return '임시 대표 형상 · 실제 대상 형상 아님 · 렌더링 이미지';
+  if(asset.temporary)return '임시 대표 형상, 실제 대상 형상 아님 (렌더링 이미지)';
 
-  if(entity.visual_match==='exact')return '해당 대상의 대표 모델 · 렌더링 이미지이며 실제 촬영 이미지나 현재 자세가 아님';
+  if(entity.visual_match==='exact')return '해당 대상의 대표 모델 (렌더링 이미지, 실제 촬영 이미지나 현재 자세 아님)';
 
-  if(entity.visual_match==='series')return '동일 계열 모델 · 세부 형상은 실제 대상과 다를 수 있으며 실제 촬영 이미지가 아님';
+  if(entity.visual_match==='series')return '동일 계열 모델 (세부 형상은 실제 대상과 다를 수 있음, 실제 촬영 이미지 아님)';
 
-  return '대표 형상 · 실제 기종/위성과의 일치 미확인 · 렌더링 이미지';
+  return '대표 형상, 실제 기종/위성과의 일치 미확인 (렌더링 이미지)';
 
 }
 
@@ -53,7 +53,7 @@ export function describeEntity(entity,asset) {
 
     name:entity.name || entity.entity_id || '이름 없음',kind:satellite?'SATELLITE':entity.kind==='uam'?'UAM':'AIRCRAFT',
 
-    quality:entity.quality==='stale'?(satellite?'오래된 상태':'오래된 상태 · 추정 정지'):['valid','nominal'].includes(entity.quality)?'유효 상태':'상태 확인 필요',
+    quality:entity.quality==='stale'?(satellite?'오래된 상태':'오래된 상태, 추정 정지'):['valid','nominal'].includes(entity.quality)?'유효 상태':'상태 확인 필요',
 
     representation:representation(entity,asset),
 
@@ -123,19 +123,19 @@ export function describeFlightReadouts(entity) {
 
   const cards=[
 
-    metric('altitude',entity.estimation?'고도 · 보정 상태':'고도 · 원본 상태',finite(entity.altitude_m)?entity.altitude_m/(satellite?1000:1):null,satellite?1:0,satellite?'km':'m',
+    metric('altitude',entity.estimation?'고도 (보정 상태)':'고도 (원본 상태)',finite(entity.altitude_m)?entity.altitude_m/(satellite?1000:1):null,satellite?1:0,satellite?'km':'m',
 
-      satellite?'지표면 높이(AGL) 아님':finite(entity.altitude_m)?`${number(entity.altitude_m/0.3048,0)} ft · AGL 아님`:'고도 미수신'),
+      satellite?'지표면 높이(AGL) 아님':finite(entity.altitude_m)?`${number(entity.altitude_m/0.3048,0)} ft, AGL 아님`:'고도 미수신'),
 
-    metric('speed',entity.source==='replay'?'기록 속력':'속력 · ECEF',finite(speed)?speed*(satellite?0.001:3.6):null,satellite?2:0,satellite?'km/s':'km/h',
+    metric('speed',entity.source==='replay'?'기록 속력':'속력 (ECEF)',finite(speed)?speed*(satellite?0.001:3.6):null,satellite?2:0,satellite?'km/s':'km/h',
 
-      satellite?'관성계 궤도 속력 아님':finite(speed)?`${number(speed,1)} m/s · ${number(speed/0.514444,0)} kt`:'속도 미수신'),
+      satellite?'관성계 궤도 속력 아님':finite(speed)?`${number(speed,1)} m/s, ${number(speed/0.514444,0)} kt`:'속도 미수신'),
 
     {...metric('heading',attitude?'기수 방위':'지상 진행 방향',heading,0,'°',
 
-      finite(heading)?['N · 북','NE · 북동','E · 동','SE · 남동','S · 남','SW · 남서','W · 서','NW · 북서'][Math.round(heading/45)%8]:'방위 미제공'),angle:heading},
+      finite(heading)?['N 북','NE 북동','E 동','SE 남동','S 남','SW 남서','W 서','NW 북서'][Math.round(heading/45)%8]:'방위 미제공'),angle:heading},
 
-    uam?metric('rotor','로터 회전수',finite(entity.rotor_radps)?entity.rotor_radps*60/(2*Math.PI):null,0,'rpm',entity.provenance==='physical_emulation'?'Physical 기체 보고':'시뮬레이션 상태값'):
+    uam?metric('rotor','로터 회전수',finite(entity.rotor_radps)?entity.rotor_radps*60/(2*Math.PI):null,0,'rpm',entity.provenance==='physical_emulation'?'실제 기체 보고':'시뮬레이션 상태값'):
       satellite?metric('epoch','궤도 기준 경과',epochAge,1,'h',finite(epochAge)&&epochAge<0?'기준 시각 이전의 계산':'현재 계산 시각 기준'):
 
         metric('age','관측 경과',age,0,'s','상태 시각 − 관측 시각'),
@@ -144,7 +144,7 @@ export function describeFlightReadouts(entity) {
 
   const provenance=entity.provenance;
 
-  const source=provenance==='physical_emulation'?'Physical 센서 · 모사':provenance==='fixture'?'시험 입력':provenance==='simulation'||entity.derivation==='simulated'?'시뮬레이션':
+  const source=provenance==='physical_emulation'?'실제 기체 센서 (모사)':provenance==='fixture'?'시험 입력':provenance==='simulation'||entity.derivation==='simulated'?'시뮬레이션':
     satellite?'궤도 계산':entity.derivation==='estimated'?'관측 기반 추정':provenance==='cached'?'저장 데이터':
 
       ['observed','observation'].includes(entity.derivation)||provenance==='live'?'관측 데이터':'출처 확인 필요';
@@ -152,10 +152,11 @@ export function describeFlightReadouts(entity) {
   // The battery the day's energy model carries for a scheduled UAM: a
   // representative estimate, said so, and absent for anything else.
   const battery=uam&&finite(entity.battery_pct)?{pct:entity.battery_pct,value:number(entity.battery_pct,0),state:entity.charge_state??null,
-    sub:`${CHARGE_STATE_LABEL[entity.charge_state]??'충전기 미연결'} · 추정값`}:null;
+    sub:`${CHARGE_STATE_LABEL[entity.charge_state]??'충전기 미연결'} (추정값)`}:null;
+  const stage = uam && entity.source === 'scenario' ? scheduledStage : missionStage;
   return {cards,source,battery,quality:entity.quality==='stale'?'오래된 상태':['valid','nominal'].includes(entity.quality)?'상태 수신':'상태 확인 필요',
 
-    phase:entity.flight_phase?missionStage(entity.flight_phase):satellite?'궤도 전파':source,
+    phase:entity.flight_phase?stage(entity.flight_phase):satellite?'궤도 전파':source,
 
     attitude:attitude?[
 
@@ -174,11 +175,19 @@ export function describeFlightReadouts(entity) {
 
 
 const MISSION_STEPS=['지상','이륙','상승','순항','접근','착륙','도착'];
-export const CHARGE_STATE_LABEL={disconnected:'충전기 미연결',connecting:'주기장 연결 준비',charging:'충전 중',complete:'충전 완료',unavailable:'충전기 없음'};
+export const CHARGE_STATE_LABEL={disconnected:'충전기 미연결',connecting:'충전기 연결 중',charging:'충전 중',complete:'충전 완료',unavailable:'충전기 이용 불가'};
 
 const STEP_INDEX={parked:0,gate_out:0,takeoff:1,climb:2,cruise:3,descent:4,hold_exit:4,hold:4,hold_return:4,landing:5,gate_in:6,charge:6};
 
 
+
+function standStatus({state,remaining,completed}){
+  const charge=state.energy?.charge_state;
+  if(['connecting','charging','complete','unavailable'].includes(charge))return CHARGE_STATE_LABEL[charge];
+  if(remaining>0)return '다음 비행 대기';
+  if(!state.pilot_failed&&remaining===0&&completed>0)return '운항 완료';
+  return '대기 중';
+}
 
 // A compact projection of the received mission, not a second flight state.
 
@@ -194,10 +203,13 @@ export function describeMissionOverview(detail) {
 
   const aboard=finite(state.on_board)?state.on_board:finite(state.passengers)?state.passengers:null;
 
-  const sequence=detail.clearance?.sequence??state.sequence;
+  const clearance=detail.clearance??state.clearance;
+  const sequence=clearance?.sequence??state.sequence;
+  const order=reportedArrivalOrder(state,clearance);
+  const arrivalInfo=order?`${clearance.fato??'패드'} 예상 ${order}번째`:finite(sequence)&&sequence>0?`접수 ${sequence}번`:'미배정';
 
   const holding=describePilotDecision(detail).waiting;
-  const phase=missionStage(state.phase);
+  const phase=scheduledStage(state.phase);
 
   const seconds=adherence?.remaining_s;
 
@@ -205,17 +217,17 @@ export function describeMissionOverview(detail) {
 
   return {
 
-    from:state.flight_id?(plan?.origin_name||state.origin||'출발지 미제공'):(state.vertiport||'위치 미제공'),
+    from:active?(plan?.origin_name||state.origin||'출발지 미제공'):(detail.standPortName||state.vertiport||'위치 미제공'),
 
-    to:state.flight_id?(plan?.destination_name||state.destination||'도착지 미제공'):(state.stand||'주기 위치 미제공'),
+    to:active?(plan?.destination_name||state.destination||'도착지 미제공'):(state.stand||'주기 위치 미제공'),
 
-    routeLabel:state.flight_id?'비행 구간':'주기 위치',
+    routeLabel:active?'비행 구간':'주기 위치',separator:active?'→':'·',
 
     phase,mode:flightMode(state),holding,
 
     steps:MISSION_STEPS.map((label,i)=>({label:holding&&i===index?'체공':label,state:i===index?'current':i<index?'past':'next'})),
 
-    progress:!active?'다음 임무 대기':finite(adherence?.progress)?`${Math.round(Math.max(0,Math.min(1,adherence.progress))*100)}%`:'진행률 미제공',
+    progress:!active?standStatus(detail):finite(adherence?.progress)?`${Math.round(Math.max(0,Math.min(1,adherence.progress))*100)}%`:'진행률 미제공',
 
     eta:!active?'':finite(seconds)?`착륙까지 ${seconds>0?Math.max(1,Math.round(seconds/60))+'분':'0분'}`:'잔여 시간 미제공',
 
@@ -230,17 +242,18 @@ export function describeMissionOverview(detail) {
     occupancy:seats>0&&aboard!==null?Math.max(0,Math.min(1,aboard/seats)):null,
 
     sequence:finite(sequence)&&sequence>0?`${sequence}번`:'미배정',
+    arrivalInfo,
 
     remaining:finite(detail.remaining)?`${detail.remaining}편`:'미제공',
 
-    flow:flow&&['boarding','alighting'].includes(flow.phase)?`${flow.phase==='boarding'?'탑승 중':'하기 중'} · ${finite(flow.moved)?flow.moved:'—'} / ${finite(flow.count)?flow.count:'—'}명`:'',
+    flow:flow&&['boarding','alighting'].includes(flow.phase)?`${flow.phase==='boarding'?'탑승 중':'하기 중'} ${finite(flow.moved)?flow.moved:'—'} / ${finite(flow.count)?flow.count:'—'}명`:'',
 
-    warning:state.pilot_failed?'조종사 실행 오류 · 상태 확인 필요':holding?
+    warning:state.pilot_failed?'조종사 실행 오류, 상태 확인 필요':holding?
 
-      [describePilotDecision(detail).reason,finite(sequence)&&sequence>0?`착륙 ${sequence}순위`:null,
-        state.hold_seconds>0?`${number(state.hold_seconds,0)}초 대기`:null].filter(Boolean).join(' · '):
+      [describePilotDecision(detail).reason,arrivalInfo==='미배정'?null:arrivalInfo,
+        state.hold_seconds>0?`${number(state.hold_seconds,0)}초 대기`:null].filter(Boolean).join(', '):
 
-      state.direct?'직항 회랑 사용 · 설계 항로 없음':'',
+      state.direct?'직항 회랑 사용, 설계 항로 없음':'',
 
     failed:Boolean(state.pilot_failed),
 
@@ -268,9 +281,9 @@ const SPOKEN_CODA = new Set(['m', 'M', 'n', 'N', '3', '6', '0']);
 
 export const MISSION_PHASE = {
 
-  parked: '주기', gate_out: '지상 이동 (출발)', takeoff: '이륙', climb: '상승 · 전환',
+  parked: '주기', gate_out: '지상 이동 (출발)', takeoff: '이륙', climb: '상승 전환',
 
-  cruise: '순항', descent: '강하 · 전환', hold_exit: '역천이 · 대기 이동', hold: 'PSU 대기',
+  cruise: '순항 구간', descent: '강하 전환', hold_exit: '역천이, 대기 이동', hold: 'PSU 대기',
 
   hold_return: '접근 복귀', landing: '착륙', gate_in: '지상 이동 (도착)', charge: '충전',
 
@@ -293,6 +306,9 @@ export const MISSION_STAGE = {
 export function missionPhase(phase) {return MISSION_PHASE[phase] ?? phase ?? '정보 없음';}
 
 export function missionStage(phase) {return MISSION_STAGE[phase] ?? missionPhase(phase);}
+
+// The mission's en-route leg also covers rotor-assisted bends and transitions.
+function scheduledStage(phase) {return phase === 'cruise' ? '항로 비행' : missionStage(phase);}
 
 
 
@@ -351,7 +367,7 @@ export function describeMission(detail) {
 
   const flight = detail.flight ?? null;
 
-  const clearance = detail.clearance ?? null;
+  const clearance = detail.clearance ?? state.clearance ?? null;
 
   const adherence = state.adherence ?? null;
 
@@ -361,7 +377,7 @@ export function describeMission(detail) {
   const holding = describePilotDecision(detail).waiting;
   const fields = [
 
-    {key: 'stage', label: '임무 상태', value: missionStage(state.phase)},
+    {key: 'stage', label: '임무 상태', value: scheduledStage(state.phase)},
 
     {key: 'phase', label: '비행 단계', value: missionPhase(state.phase)},
 
@@ -371,15 +387,15 @@ export function describeMission(detail) {
 
   if(state.energy){
     const e=state.energy;
-    const charging={disconnected:'연결 안 됨',connecting:'주기장 연결 준비',charging:'충전 중',complete:'목표 충전 완료 · 연결 유지',unavailable:'충전기 없음'};
-    const warning={normal:'정상',low:'잔량 낮음',critical:'잔량 매우 낮음',depleted:'잔량 소진 · 가상 비행 유지'};
-    fields.push({key:'battery',label:'배터리 잔량 (추정)',value:`${number(e.soc_pct,1,'%')} · ${number(e.remaining_kwh,1,' kWh')} / ${number(e.capacity_kwh,0,' kWh')}`},
+    const charging={disconnected:'연결 안 됨',connecting:'충전기 연결 중',charging:'충전 중',complete:'목표 충전 완료, 연결 유지',unavailable:'충전기 없음'};
+    const warning={normal:'정상',low:'잔량 낮음',critical:'잔량 매우 낮음',depleted:'잔량 소진, 가상 비행 유지'};
+    fields.push({key:'battery',label:'배터리 잔량 (추정)',value:`${number(e.soc_pct,1,'%')} (${number(e.remaining_kwh,1,' kWh')} / ${number(e.capacity_kwh,0,' kWh')})`},
       {key:'energy_power',label:'소비 / 충전 전력',value:e.power_kw<0?`충전 ${number(e.charge_power_kw,1,' kW')}`:`소비 ${number(e.power_kw,1,' kW')}`},
       {key:'energy_charge',label:'충전 연결',value:charging[e.charge_state]??'—'},
       {key:'energy_used',label:'이번 비행 사용량',value:number(e.flight_used_kwh,2,' kWh')},
-      {key:'energy_warning',label:'배터리 정책',value:`${warning[e.warning]??'—'} · 부족 시 기록만, 추락 미적용`},
+      {key:'energy_warning',label:'배터리 정책',value:`${warning[e.warning]??'—'} (부족 시 기록만, 추락 미적용)`},
       {key:'energy_deficit',label:'0% 이후 부족 에너지',value:number(e.deficit_kwh,2,' kWh')},
-      {key:'energy_basis',label:'에너지 모델',value:'대표 기체 추정 · 온도/열화/실측 전력 미반영'});
+      {key:'energy_basis',label:'에너지 모델',value:'대표 기체 추정 (온도/열화/실측 전력 미반영)'});
   }
 
   if (state.flight_id) {
@@ -394,7 +410,7 @@ export function describeMission(detail) {
 
     fields.push({key: 'stand', label: '주기 위치',
 
-      value: `${state.vertiport ?? '?'} ${state.stand ?? ''}`.trim()});
+      value: `${detail.standPortName || state.vertiport || '?'} ${state.stand ?? ''}`.trim()});
 
   }
 
@@ -410,7 +426,7 @@ export function describeMission(detail) {
 
         (finite(adherence.remaining_s) && adherence.remaining_s > 0
 
-          ? ` · 착륙까지 ${Math.max(1, Math.round(adherence.remaining_s / 60))}분` : '')});
+          ? `, 착륙까지 ${Math.max(1, Math.round(adherence.remaining_s / 60))}분` : '')});
 
     const said = adherenceText(adherence);
 
@@ -424,7 +440,7 @@ export function describeMission(detail) {
 
   const aboard = finite(state.on_board) ? state.on_board : state.passengers;
 
-  fields.push({key: 'seats', label: '좌석 · 탑승', value: `${finite(state.seats)?state.seats+'석':'좌석 미제공'} · ${finite(aboard)?aboard+'명':'탑승 미제공'}`});
+  fields.push({key: 'seats', label: '좌석과 탑승', value: `${finite(state.seats)?state.seats+'석':'좌석 미제공'}, ${finite(aboard)?aboard+'명':'탑승 미제공'}`});
 
   if (flow && (flow.phase === 'boarding' || flow.phase === 'alighting')) {
 
@@ -466,11 +482,14 @@ export function describeMission(detail) {
 
   if (sequence) {
 
-    fields.push({key: 'sequence', label: '착륙 순번', value: `${sequence}번`});
+    fields.push({key: 'sequence', label: '접수 번호', value: `${sequence}번`});
 
     if (clearance?.reason) fields.push({key: 'clearance', label: 'PSU 응답', value: clearance.reason});
 
   }
+
+  const order=reportedArrivalOrder(state,clearance);
+  if(order) fields.push({key:'arrival_order',label:'예상 접지 순서',value:`${clearance.fato??'패드'} ${order}번째`});
 
   if (state.hold_seconds > 0) {
 
@@ -504,7 +523,7 @@ export function describeMission(detail) {
 
     title: '임무 상태',
 
-    stage: missionStage(state.phase),
+    stage: scheduledStage(state.phase),
 
     mode: flightMode(state),
 
@@ -516,8 +535,8 @@ export function describeMission(detail) {
     fields,
 
     note: holding
-      ? '체공 지시가 적용된 시뮬레이션 상태입니다. 현재 판단과 수신된 사유는 조종사 판단에서 확인할 수 있습니다.'
-      : '재생 중인 비행계획의 현재 상태입니다. 관측값이 아니라 시뮬레이션 결과입니다.',
+      ? '체공 지시 적용, 시뮬레이션 상태 (판단과 사유는 조종사 판단 참조)'
+      : '재생 중인 비행계획의 현재 상태, 시뮬레이션 결과(관측값 아님)',
 
   };
 
@@ -567,11 +586,11 @@ function describePrediction(path) {
 
     title:'예상 경로',
 
-    note:s.basis?path.note:`${withInstrumental(s.model_label || s.model || '추정 모델')} 앞으로 ${number(s.seconds,0,'초')}를 계산한 예상 경로입니다. `
+    note:s.basis?path.note:`${withInstrumental(s.model_label || s.model || '추정 모델')} 계산한 앞으로 ${number(s.seconds,0,'초')} 예상 경로, `
 
-      +'제출된 비행계획이나 측정된 궤적이 아니며, 관측된 속도가 그대로 이어진다고 본 결과입니다.'
+      +'관측 속도 유지 가정, 제출된 비행계획이나 측정 궤적 아님'
 
-      +(s.truncated?' 추정 유효 한계에서 잘렸습니다.':''),
+      +(s.truncated?', 추정 유효 한계에서 잘림':''),
 
     fields:[
 
@@ -585,7 +604,7 @@ function describePrediction(path) {
 
       ...(s.basis==='mission_intent'?[{key:'phase',label:'반영한 비행 단계',value:missionPhase(s.flight_phase)},
 
-        {key:'intent',label:'예측 기준',value:s.holding?'현재 대기 지점 유지':'남은 경유점 · 단계별 속도'}]:
+        {key:'intent',label:'예측 기준',value:s.holding?'현재 대기 지점 유지':'남은 경유점과 단계별 속도'}]:
 
         s.basis==='provider_corrected'?[]:[{key:'turn',label:'선회율',value:turn}]),
       {key:'climb',label:'상승률',value:number(s.climb_mps,1,' m/s')},
@@ -617,10 +636,10 @@ export function tooltipPosition(pointer,viewport,size) {
 export function describeTrajectory(path) {
   if(path?.kind==='uam_prediction_comparison' && Array.isArray(path.predictions))return {
     title:'UAM 학습 예측 비교',
-    note:'같은 기준 시각의 독립된 학습 예측입니다. 선의 끝 숫자는 현재부터 남은 시간이 아니라 예측 기준부터의 구간입니다. '
-      +'이미 지난 구간만 표시 시각에 맞춰 잘라내며 예측 좌표는 옮기지 않습니다. '
-      +'실제 비행 궤적이나 운항 지시가 아니며 현재 UAM에 대한 정확도를 보장하지 않습니다. '
-      +(typeof path.input_quality==='string'?path.input_quality:path.predictions.find(p=>p.path?.summary?.note)?.path.summary.note??''),
+    note:['같은 기준 시각의 독립 학습 예측, 선 끝 숫자는 예측 기준부터의 구간(남은 시간 아님)',
+      '지난 구간만 표시 시각에 맞춰 자름, 예측 좌표 이동 없음',
+      '실제 비행 궤적이나 운항 지시 아님, 현재 UAM 정확도 보장 아님',
+      typeof path.input_quality==='string'?path.input_quality:path.predictions.find(p=>p.path?.summary?.note)?.path.summary.note??''].filter(Boolean).join(', '),
     fields:[...path.predictions.map(entry=>({key:entry.model_id,label:`${entry.label} +${entry.horizon_seconds}초`,
       color:entry.color,pattern:entry.pattern,
       value:(entry.visible===false?'숨김 / ':'')+(entry.status==='warming_up'
@@ -629,9 +648,9 @@ export function describeTrajectory(path) {
         +(entry.reason?` — ${entry.reason}`:''),
     })),{key:'generated_at',label:'공통 기준 시각',value:date(path.generated_at)},
     ...(path.display?[
-      {key:'refresh',label:'예측 갱신',value:(path.display.delayed?'갱신 지연 · 남은 유효 구간만 표시':'갱신 정상')
-        +(finite(path.display.response_ms)?` · 응답 ${number(path.display.response_ms,0,' ms')}`:'')},
-      {key:'forecast_age',label:'예측 기준 경과',value:`${number(path.display.age_seconds,1,' s')} · 표시 시계 기준`},
+      {key:'refresh',label:'예측 갱신',value:(path.display.delayed?'갱신 지연, 남은 유효 구간만 표시':'갱신 정상')
+        +(finite(path.display.response_ms)?`, 응답 ${number(path.display.response_ms,0,' ms')}`:'')},
+      {key:'forecast_age',label:'예측 기준 경과',value:`${number(path.display.age_seconds,1,' s')} (표시 시계 기준)`},
     ]:[])],
   };
   if(!path || !path.summary)return null;
@@ -645,7 +664,7 @@ export function describeTrajectory(path) {
 
     title:'궤도',
 
-    note:'저장된 궤도 요소를 SGP4로 전파한 계산 경로입니다. 실제 측정 궤적이 아닙니다.',
+    note:'저장된 궤도 요소의 SGP4 전파 계산 경로, 실제 측정 궤적 아님',
 
     fields:[
 

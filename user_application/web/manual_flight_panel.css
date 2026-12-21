@@ -52,3 +52,85 @@ body[data-scenario-console] .manual-toolbar{top:calc(var(--scenario-console-heig
 .manual-locate{position:fixed;right:18px;top:100px;z-index:46;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #6fffe080;border-radius:9px;background:#163c3dee;color:#9dffe8;font:600 12px 'Segoe UI','Malgun Gothic',sans-serif;box-shadow:0 4px 16px #0004;cursor:pointer}
 .manual-locate[hidden]{display:none!important}.manual-locate:hover{background:#205653}.manual-locate:focus-visible{outline:2px solid #6fffe0;outline-offset:3px}
 @media(max-width:600px){.manual-locate{top:76px;right:10px;padding:9px 11px}}
+
+.manual-touch{
+  position:fixed;
+  z-index:45;
+  inset:0 0 calc(var(--aircraft-dashboard-height,0px) + 10px) var(--left-offset,0px);
+  pointer-events:none;
+}
+.manual-touch[hidden], .manual-touch [hidden]{display:none!important}
+.manual-touch .touch-sticks{--stick-size:clamp(88px,min(26vw,30dvh),162px)}
+.manual-touch__tools{
+  position:absolute;
+  inset:auto auto max(12px,env(safe-area-inset-bottom)) 50%;
+  transform:translateX(-50%);
+  display:grid;
+  justify-items:center;
+  gap:6px;
+  white-space:nowrap;
+}
+.manual-touch__power{
+  color:var(--adt-flight-text-1);
+  background:var(--adt-flight-surface);
+  border:1px solid var(--adt-flight-border);
+  font-variant-numeric:tabular-nums;
+  border-radius:var(--adt-radius-pill);
+  padding:4px 8px;
+  font-size:var(--adt-text-small);
+}
+.manual-touch .manual-touch__toggle{
+  pointer-events:auto;
+  min-height:42px;
+  padding-inline:9px;
+  font-size:var(--adt-text-small);
+  background:var(--adt-color-surface-float);
+}
+.manual-touch .manual-touch__toggle[aria-pressed=true]{color:var(--adt-color-accent);border-color:var(--adt-color-accent)}
+.manual-touch .manual-touch__toggle[aria-pressed=true]::before{content:'✓'}
+body[data-focus] .manual-touch{left:0}
+@media(max-width:559px){
+  body:not([data-focus]) .manual-touch{bottom:calc(var(--aircraft-dashboard-height,0px) + 10px + var(--app-credit-room,0px))}
+}
+@media(max-width:420px){
+  .manual-touch .touch-sticks{--stick-size:clamp(76px,24vw,98px);left:8px;right:8px}
+  .manual-touch .manual-touch__toggle{padding-inline:5px}
+}
+
+/* The general map controls and the pilot's right thumb occupy the same
+   corner. In the cockpit use the dashboard's view menu. */
+body:has(> .manual-touch[data-pilot=true]) #camera,
+body.cockpit-active:has(> .manual-touch[data-pilot=true]) .manual-locate{display:none}
+body:has(> .manual-touch[data-pilot=true]) .aircraft-dashboard[data-manual=true]{
+  & .cockpit-dock-body{max-width:100%;box-sizing:border-box}
+  & :is(.cockpit-control-context,.cockpit-control-help,.cockpit-input-guide,.cockpit-pick-label){color:var(--adt-color-text-2)}
+  & :is(.cockpit-pick-value,.cockpit-control-state){color:var(--adt-color-accent)}
+  & .manual-status{color:var(--adt-color-text-1)}
+  & .manual-state[data-state=held] .manual-status{color:var(--adt-color-status-caution)}
+  & .manual-badge{display:none}
+  & .adb-manual button{min-height:36px}
+  &:has(.adb-menu[open],.cockpit-toolbar[data-expanded=true]){z-index:46}
+}
+@media(max-width:1024px), (max-height:540px){
+  body:has(> .manual-touch[data-pilot=true]){
+    &[data-app-sidebar][data-app-surface=map]:not([data-focus]) .aircraft-dashboard[data-manual=true][data-open=true]{
+      right:calc(var(--right-offset,0px) + var(--edge));
+    }
+    & .aircraft-dashboard[data-manual=true][data-minimised=true]{
+      & .adb-surface{padding:6px 8px;gap:6px;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity actions"}
+      & .adb-actions{flex-wrap:nowrap;gap:5px}
+      & .adb-manual{flex:0 0 auto;border:none;padding:0}
+      & .adb-controls .cockpit-dock-handle, & .adb-menu>summary{min-height:36px}
+    }
+  }
+  body:not(.cockpit-active):has(> .manual-touch[data-pilot=true]) .manual-locate{top:60px}
+}
+@container aircraft-strip (max-width:535px){
+  body:has(> .manual-touch[data-pilot=true]) .aircraft-dashboard[data-manual=true][data-minimised=true]{
+    & .adb-surface{grid-template-columns:minmax(0,1fr);grid-template-areas:"actions"}
+    & .adb-identity{display:none}
+    & .adb-actions{flex-wrap:wrap;justify-content:center}
+    & .adb-manual{order:1;margin:0}
+    & .adb-manual button{padding-inline:6px}
+  }
+}

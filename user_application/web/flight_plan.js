@@ -32,7 +32,7 @@ export const deckOf = datum => (typeof datum === 'string' && datum.startsWith('d
 // platform; a deck that has not been placed yet falls back to the terrain
 // under it plus the platform height the plan carries, so a flight is never
 // left at sea level waiting for a layer.
-export async function resolvePlan(plan, {groundHeights = async () => null, deckTop = () => null} = {}) {
+export async function resolvePlan(plan, {groundHeights = async () => null, deckTop = () => null, requireTerrain=false} = {}) {
   if (!plan?.legs?.length) return plan ?? null;
   const points = [];
   for (const leg of plan.legs) for (const point of leg.path ?? []) points.push({longitude: point[0], latitude: point[1]});
@@ -46,13 +46,16 @@ export async function resolvePlan(plan, {groundHeights = async () => null, deckT
   const legs = plan.legs.map(leg => ({...leg, path: (leg.path ?? []).map(point => {
     const [longitude, latitude, designed, datum] = point;
     const ground = Number.isFinite(grounds?.[index]) ? grounds[index] : 0;
+    const missing=requireTerrain&&!Number.isFinite(grounds?.[index]);
     index++;
     const deck = deckOf(datum);
     if (deck !== null) {
       const placed = deckTop(deck);
+      if(missing&&!Number.isFinite(placed))throw Error('이착륙장 높이 미확인');
       const base = Number.isFinite(placed) ? placed : ground + (deckHeights.get(deck) ?? 0);
       return [longitude, latitude, base + designed, datum];
     }
+    if(missing&&datum!=='msl')throw Error('지형 높이 미확인');
     return [longitude, latitude, datum === 'msl' ? designed : ground + designed, datum];
   })}));
   return {...plan, legs, resolved: true};
@@ -141,6 +144,18 @@ export function legAt(plan, seconds) {
 // through it, so the plan's few points are resolved once and every state is
 // placed against them — sampling the ground under thousands of states would
 // cost more than the flight.
+function designDrives(visual, state) {
+  if (!visual || !Array.isArray(state.rotors_rpm) || state.rotors_rpm.length !== visual.propellers?.length) return;
+  const rotors = {};
+  for (const [i,rpm] of state.rotors_rpm.entries()) {
+    const id = visual.propellers[i].node;
+    const tilts = visual.tilt?.nodes?.some(hinge => hinge.name === 'Tilt_' + i);
+    rotors[id] = {speed_radps:rpm*Math.PI/30,tilt_actual_rad:tilts ? state.tilt_deg*Math.PI/180 : 0};
+  }
+  return {airframe:visual.flight_model?.airframe,package_id:visual.id,
+    package_version:visual.flight_model?.revision,physics_time_s:state.t,rotors};
+}
+
 export function readRun(plan, states) {
   const legs = plan?.legs ?? [];
   return (states ?? []).map((state,index) => {
@@ -168,6 +183,7 @@ export function readRun(plan, states) {
       // Nothing here invents one: a state without rotors carries none, and the
       // display says so by falling back to an indication.
       control_surface_deg: state.control_surface_deg,
+      actuator_observation: state.actuator_observation ?? designDrives(plan?.aircraft?.electric_visual,state),
       rotor_radps: state.rotor_radps,
       rotor_visual_radps: state.rotor_visual_radps,
       motor_state: state.motor_state,
@@ -230,6 +246,11 @@ export function sampleRun(recorded, seconds) {
     pitch_rate_deg_s:mix(before.pitch_rate_deg_s??0,after.pitch_rate_deg_s??0),
     yaw_rate_deg_s:mix(before.yaw_rate_deg_s??0,after.yaw_rate_deg_s??0),
     control_surface_deg: interpolateSurfaceAngles(before.control_surface_deg,after.control_surface_deg,within),
+    // A measured rotor/tilt packet stays a real sample, not a fabricated
+    // average tilt for every rotor or an interpolated physics observation.
+    actuator_observation: within===1?after.actuator_observation:before.actuator_observation,
+    next_actuator_observation: after.actuator_observation,
+    actuator_fraction: within===1?0:within,
     tilt_deg: mix(before.tilt_deg, after.tilt_deg),
     rotor_visual_radps: Number.isFinite(before.rotor_visual_radps ?? before.rotor_radps)
       && Number.isFinite(after.rotor_visual_radps ?? after.rotor_radps)
@@ -310,7 +331,7 @@ export function groundMotionAt(profile,seconds) {
 export function groundHeadingAt(profile,fraction,seconds) {
   const h=profile.headings_deg,d=profile.distances_m,a=profile.heading_alignment;
   if(!h?.length)return null;
-  if(a && seconds<a.duration_s){const t=Math.max(0,seconds)/a.duration_s;return mixHeading(a.from_deg,h[0],t*t*(3-2*t));}
+  if(a && seconds<(a.start_s??0)+a.duration_s){const t=Math.max(0,seconds-(a.start_s??0))/a.duration_s;return mixHeading(a.from_deg,h[0],t*t*(3-2*t));}
   const distance=clamp(fraction,0,1)*d.at(-1);let lo=0,hi=d.length-1;
   while(hi-lo>1){const m=(lo+hi)>>1;if(d[m]<=distance)lo=m;else hi=m;}
   return mixHeading(h[lo],h[hi],(distance-d[lo])/(d[hi]-d[lo]));

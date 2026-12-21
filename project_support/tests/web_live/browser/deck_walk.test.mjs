@@ -4,8 +4,13 @@ import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../../../../user_application/web/domains/uam/cockpit/deck_walk.js',import.meta.url),'utf8');
 assert.match(source,/from '\/visualization\/walk_camera\.js'/,'browser imports use the served mount, not the repository path');
 const walkUrl=new URL('../../../../digital_twin/visualization/web/walk_camera.js',import.meta.url).href;
+// What the walk asks to be heard goes through shell/sound/cue.js, a sibling file to the browser. A data: module
+// has no siblings, so that one is named whole as well.
+assert.match(source,/from '\.\.\/\.\.\/\.\.\/shell\/sound\/cue\.js'/,'the sound request is the shared one');
+const cueUrl=new URL('../../../../user_application/web/shell/sound/cue.js',import.meta.url).href;
 const {DeckWalk}=await import('data:text/javascript;base64,'+Buffer.from(
-  source.replace("'/visualization/walk_camera.js'",JSON.stringify(walkUrl))).toString('base64'));
+  source.replace("'/visualization/walk_camera.js'",JSON.stringify(walkUrl))
+    .replace("'../../../shell/sound/cue.js'",JSON.stringify(cueUrl))).toString('base64'));
 
 // The server owns whether the pilot is out of the aircraft. This makes the view
 // agree with that answer rather than keeping a second one -- which matters most
@@ -24,6 +29,10 @@ function harness({decks = [DECK]} = {}) {
   const asked = [];
   let answer = {board: {clock: '07:30', departures: [], arrivals: [], waiting: {G1: 4}}};
   const view = {addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name)};
+  // The page the walk is on: what it asks to be heard arrives here as events (shell/sound/cue.js).
+  const cues = [];
+  class Heard {constructor(type, init) {this.type = type; this.detail = init?.detail;}}
+  view.document = {defaultView: {CustomEvent: Heard}, dispatchEvent: event => {cues.push(event.detail); return true;}};
   const inputs = {enableRotate: true, enableTranslate: true, enableZoom: true, enableTilt: true, enableLook: true};
   const C = {Cartesian3: {clone: v => ({...v}), fromDegrees: (lon, lat, h) => ({lon, lat, h})},
     Matrix4: {IDENTITY: 'I', clone: m => m}, Math: {toRadians: d => d * Math.PI / 180}};
@@ -38,7 +47,7 @@ function harness({decks = [DECK]} = {}) {
     showTerminal: (id, on) => {interiors.push([id, on]); return true;},
     readLife: id => {asked.push(id); return Promise.resolve(answer);},
     showLife: (...args) => {lives.push(args); return args[2] ? 4 : 0;}});
-  return {walk, set: next => {ground = next;}, listeners, views, notices, boarded, inputs, exits,
+  return {walk, set: next => {ground = next;}, listeners, views, notices, boarded, inputs, exits, cues,
     interiors, lives, asked, reply: next => {answer = next;}};
 }
 
@@ -129,7 +138,7 @@ test('a deck the page has not received is said, not walked on', () => {
   h.set(OUT);
   assert.equal(h.walk.sync(0), false);
   assert.equal(h.walk.walking, false);
-  assert.match(h.notices.at(-1), /데크를 찾지 못했습니다/);
+  assert.match(h.notices.at(-1), /내려설 데크 찾기 실패/);
 });
 
 test('keys pressed before stepping out cannot carry into the first frame', () => {
@@ -179,6 +188,7 @@ test('changing floor is said, because the stairs are the one thing with no butto
   for (let t = 50; t <= 1500 && h.walk.level === 0; t += 50) h.walk.sync(t);
   assert.equal(h.walk.level, -1, '계단으로 내려간다');
   assert.match(h.notices.at(-1), /터미널 층/);
+  assert.deepEqual(h.cues.at(-1), {kind: 'ntf.info'}, '층이 바뀐 것은 소리로도 알린다');
   assert.equal(h.walk.camera.pose.height, 95.4, '아래층 바닥 높이');
 });
 
@@ -230,4 +240,29 @@ test('a deck with no day loaded still gets its interior, just an empty board', a
   await settle();
   assert.equal(h.walk.walking, true);
   assert.deepEqual(h.lives.at(-1), ['VP1', null, {}]);
+});
+
+// 2026-12-09 sound plan, table 10.8: out of the seat and back into it sound as they do from the cockpit.
+test('leaving the seat and taking it again are heard once each, when the view changes hands', () => {
+  const h = harness();
+  h.set({phase: 'charging', crew_can_leave: true}); h.walk.sync(0);
+  assert.deepEqual(h.cues, [], '기체 안에서는 조용하다');
+  h.set(OUT); h.walk.sync(0); h.walk.sync(50);
+  assert.deepEqual(h.cues, [{variant: 'out', kind: 'trn.seat'}], '내릴 때 한 번');
+  h.listeners.get('keydown')({code: 'KeyE', preventDefault() {}});
+  assert.equal(h.boarded.length, 1);
+  assert.equal(h.cues.length, 1, 'E는 요청일 뿐이다: 요청은 제 소리가 따로 있다');
+  h.set({phase: 'idle'}); h.walk.sync(100); h.walk.sync(150);
+  assert.deepEqual(h.cues, [{variant: 'out', kind: 'trn.seat'}, {kind: 'trn.seat'}], '탈 때 한 번');
+});
+
+test('a deck that cannot be stood on and a walk taken down with the page make no sound', () => {
+  const none = harness({decks: []});
+  none.set(OUT); none.walk.sync(0);
+  assert.deepEqual(none.cues, []);
+  const h = harness();
+  h.set(OUT); h.walk.sync(0); h.cues.length = 0;
+  h.walk.destroy();
+  assert.equal(h.walk.walking, false);
+  assert.deepEqual(h.cues, [], '페이지가 닫히며 앉히는 것은 탑승이 아니다');
 });

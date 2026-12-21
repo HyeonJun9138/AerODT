@@ -1,5 +1,6 @@
 """Static visual packages must remain original, valid and independent of physics."""
 import json
+import hashlib
 import math
 from pathlib import Path
 import struct
@@ -14,6 +15,43 @@ def catalog():
     assert (ASSETS / "catalog.json").is_file(), "visual catalogue not generated"
     from digital_twin.model_library.visual_catalog import read_visual_catalog
     return read_visual_catalog(ASSETS)
+
+
+def test_kp2a_distant_flight_visual_is_published_and_distinct():
+    entry = next(asset for asset in catalog()["assets"] if asset["asset_id"] == "kp2a")
+    flight = entry["flight_visual"]
+    assert flight["distant_uri"].endswith("flight_kp2a_exterior_lod_model.glb")
+    assert flight["distant_uri"] != flight["uri"]
+    model = ASSETS / flight["distant_uri"].removeprefix("/visual-assets/")
+    assert model.is_file()
+    metadata = json.loads((model.parent / "asset.json").read_text(encoding="utf-8"))["flight_visual"]
+    assert hashlib.sha256(model.read_bytes()).hexdigest() == metadata["distant_sha256"]
+    assert model.stat().st_size == metadata["distant_bytes"]
+
+
+def test_only_articulated_exteriors_receive_the_reduced_motion_spec(tmp_path):
+    from digital_twin.model_library.visual_catalog import read_visual_catalog
+
+    meta = json.loads((ASSETS / 'aircraft/civilian/kp2a/asset.json').read_bytes())
+    flight = meta['flight_visual']
+    flight.pop('distant_articulated', None)
+    flight.pop('distant_rotor_exposure', None)
+    for filename in (meta['model']['path'], flight['path'], flight['distant_path']):
+        (tmp_path / filename).touch()
+    (tmp_path / 'catalog.json').write_text(json.dumps({'assets': [{'metadata': 'asset.json'}]}))
+    def load():
+        (tmp_path / 'asset.json').write_text(json.dumps(meta), encoding='utf-8')
+        return read_visual_catalog(tmp_path)['assets'][0]['flight_visual']
+
+    assert 'distant_rotors' not in load()
+    flight['distant_articulated'] = True
+    reduced = load()['distant_rotors']
+    assert [n['name'] for n in reduced['nodes']] == [n['name'] for n in flight['rotors']['nodes']]
+    assert reduced['tilt']['nodes'] == flight['rotors']['tilt']['nodes']
+    assert 'control_surfaces' not in reduced and 'links' not in reduced['tilt']
+    assert all('blur_node' not in n and 'blade_node' not in n for n in reduced['nodes'])
+    flight['distant_rotor_exposure'] = True
+    assert load()['distant_rotors']['nodes'] == flight['rotors']['nodes']
 
 
 def test_catalog_metadata_and_ownership():
@@ -88,6 +126,9 @@ def test_generation_is_reproducible(tmp_path):
 # 8.12 m, and every airframe used to declare the same 8.123 m display extent -
 # so an eight-seater was drawn the size of a two-seater, and narrower than a
 # four-seater. Each airframe now says what its own class measures.
+# Since 2026-12-14 each is drawn at its own true size (refit_uam_cabins.py): a Joby
+# S4 is 13.9 m across with its rotors and the 2-seat AirTaxi 10.86 m, so the size no
+# longer follows the seat count; the measurement is of the file the page draws.
 def test_each_cabin_class_declares_its_own_drawn_size_against_the_rig_it_measures():
     from digital_twin.model_library.flight_schedule import SEAT_CLASSES
     assets = {asset["asset_id"]: asset for asset in catalog()["assets"]}
@@ -109,9 +150,7 @@ def test_each_cabin_class_declares_its_own_drawn_size_against_the_rig_it_measure
         height = rig_height(item["asset_id"]) * drawn / measured
         assert 2.4 <= height <= 5.5, f'{item["asset_id"]}: drawn {height:.2f} m tall'
         sizes.append((item["seats"], drawn))
-    assert [size for _seats, size in sizes] == sorted(size for _seats, size in sizes), \
-        f"a bigger cabin is drawn as the bigger aircraft: {sizes}"
-    assert sizes[-1][1] >= sizes[0][1] * 1.4, f"and visibly so: {sizes}"
+    assert len({size for _seats, size in sizes}) == len(sizes), f"each class its own size: {sizes}"
     # Every rig is drawn larger than the file, because every one of them is
     # authored smaller than the aircraft it stands for.
     for item in SEAT_CLASSES:
@@ -124,14 +163,31 @@ def rig_height(asset_id):
     return rig_extent(asset_id, axis=1)
 
 
-def rig_extent(asset_id, axis=None):
+def test_x57_flight_lod_uses_the_scaled_rig_extent_not_the_unscaled_library_asset():
+    assets = {asset["asset_id"]: asset for asset in catalog()["assets"]}
+    x57 = assets["x_57"]
+    flight = x57["flight_visual"]
+    actual = rig_extent("x_57", filename="turnaround_model.glb")
+    assert 8 < actual < 20
+    assert abs(flight["measured_m"] - actual) < .02
+    assert abs(flight["size_m"] - actual) < .02
+    assert x57["size_m"] > flight["size_m"] * 20, "the original library model is still in source inches"
+
+
+def rig_extent(asset_id, axis=None, filename=None):
     """The longest side of that airframe's flight rig, from the file itself.
 
     `axis` picks one instead: 0 is the body length, 1 the height, 2 the span,
-    which is how the rigs are authored (forward +X, up +Y).
+    which is how the rigs are authored (forward +X, up +Y). The file is the
+    flight visual its asset.json names: the one the page draws. (It was
+    `flight_model.glb`, the September rig, where an airframe kept one; the
+    AirTaxi's is 8.12 units across against the 7.35 of the cabin model drawn
+    in its place, so it was drawn 10.86 m while its record said 12. 2026-12-14.)
     """
-    import itertools
-    path = ASSETS / "aircraft/civilian" / asset_id / "flight_model.glb"
+    folder = ASSETS / "aircraft/civilian" / asset_id
+    if filename is None:
+        filename = json.loads((folder / "asset.json").read_bytes())["flight_visual"]["path"]
+    path = folder / filename
     body = path.read_bytes()
     document = json.loads(body[20:20 + struct.unpack_from("<I", body, 12)[0]])
     nodes, meshes, accessors = document["nodes"], document["meshes"], document["accessors"]
@@ -153,18 +209,31 @@ def rig_extent(asset_id, axis=None):
     def times(a, b):
         return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
 
+    # The vertices themselves, not their accessor's box: a box turned with its node (the AirTaxi's ducts lean 30
+    # degrees) reaches further than anything drawn in it, and the record's measure is of what is drawn.
+    import numpy as np
+    chunk = 20 + struct.unpack_from("<I", body, 12)[0]
+    binary = body[chunk + 8:chunk + 8 + struct.unpack_from("<I", body, chunk)[0]]
+
+    def positions(accessor):
+        view = document["bufferViews"][accessor["bufferView"]]
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        stride = view.get("byteStride") or 12
+        rows = np.frombuffer(binary, np.uint8, (accessor["count"] - 1) * stride + 12, start)
+        return np.lib.stride_tricks.as_strided(rows, (accessor["count"], 12), (stride, 1)).copy().view("<f4").reshape(-1, 3)
+
     def walk(index, parent):
         node = nodes[index]
         world = times(parent, matrix_of(node))
         if "mesh" in node:
             for primitive in meshes[node["mesh"]]["primitives"]:
                 accessor = accessors[primitive["attributes"]["POSITION"]]
-                if "min" not in accessor:
+                if not accessor["count"]:
                     continue
-                for corner in itertools.product(*zip(accessor["min"], accessor["max"])):
-                    for i in range(3):
-                        value = sum(world[i][j] * corner[j] for j in range(3)) + world[i][3]
-                        low[i], high[i] = min(low[i], value), max(high[i], value)
+                m = np.array(world)
+                points = positions(accessor) @ m[:3, :3].T + m[:3, 3]
+                for i in range(3):
+                    low[i], high[i] = min(low[i], float(points[:, i].min())), max(high[i], float(points[:, i].max()))
         for child in node.get("children", ()):
             walk(child, world)
 

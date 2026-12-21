@@ -48,8 +48,17 @@ def test_published_evtol_pair_has_same_finish_and_valid_digests():
         document = json.loads(binary[20:20+size])
         material = next(m for m in document['materials'] if m['name'] == 'evtol_mat')
         materials.append(material)
-        assert material['extensions']['KHR_materials_specular']['specularFactor'] == .25
         assert 'KHR_materials_specular' in document['extensionsUsed']
-    assert materials[0] == materials[1]
+        if key == 'flight_visual' and 'exterior_refine' in meta[key]:
+            # the flight model's paint was refined after (refine_amvlab_exterior.py, 2026-11-24): clear-coated
+            assert material['extensions']['KHR_materials_specular']['specularFactor'] == .5
+            assert material['extensions']['KHR_materials_clearcoat']['clearcoatFactor'] > 0
+            assert 'KHR_materials_clearcoat' in document['extensionsUsed']
+        else:
+            assert material['extensions']['KHR_materials_specular']['specularFactor'] == .25
+    if 'exterior_refine' not in meta['flight_visual']:
+        assert materials[0] == materials[1]
+    else:
+        assert materials[0]['pbrMetallicRoughness']['baseColorTexture'] == materials[1]['pbrMetallicRoughness']['baseColorTexture']
     assert meta['flight_visual']['source_sha256'] == meta['model']['sha256']
     assert meta['thumbnail']['source_model_sha256'] == meta['flight_visual']['sha256']

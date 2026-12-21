@@ -1,0 +1,32 @@
+{
+ "schema_version": 1,
+ "version": "2c37ccb95c46",
+ "items": [
+  {
+   "kind": "landmark",
+   "name": "올림픽공원 플라자",
+   "height_m": 13.2,
+   "ground_h": 37.6,
+   "north_m": 29.18,
+   "east_m": -75.91
+  },
+  {
+   "kind": "landmark",
+   "name": "올림픽공원 플라자",
+   "height_m": 9.9,
+   "ground_h": 37.35,
+   "north_m": -59.87,
+   "east_m": 18.01
+  },
+  {
+   "kind": "landmark",
+   "name": "올림픽공원 플라자",
+   "height_m": 8.6,
+   "ground_h": 37.46,
+   "north_m": -78.29,
+   "east_m": -34.35
+  }
+ ],
+ "source": "올림픽공원 평화의 광장 건물대장과 공원 전경",
+ "credit": "AeroDT. 건물대장 위치와 외곽을 기준으로 생김새와 재질을 재구성한 모형."
+}

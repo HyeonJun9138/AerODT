@@ -87,7 +87,7 @@ def test_disabled_package_and_provider_settings():
     with pytest.raises(ValueError):validate_settings({'sources':{'terrain':{'provider':'file:///private'}}})
     terrain=next(s for s in describe_library()['sources'] if s['id']=='terrain')
     choices=next(f for f in terrain['fields'] if f['name']=='provider')['choices']
-    assert {c['id'] for c in choices}=={'world_terrain','local_dem','conditioned_dem'}
+    assert {c['id'] for c in choices}=={'world_terrain','bare_earth_dem','local_dem','conditioned_dem'}
     assert next(c for c in choices if c['id']=='conditioned_dem')['label']=='보정 DEM 사용'
     assert validate_settings({'sources':{'terrain':{'provider':'conditioned_dem'}}})['sources']['terrain']['provider']=='conditioned_dem'
 
@@ -140,3 +140,175 @@ def test_app_missing_conditioned_package_does_not_break_dashboard(tmp_path):
     with TestClient(app) as client:
         assert client.get('/api/visualization/terrain/conditioned').json()['enabled'] is False
         assert client.get('/api/visualization/terrain/conditioned/12/1/1').status_code==404
+
+
+def test_sample_batch_round_trips_same_highest_detail_heights_and_weights(tmp_path):
+    dem = package(tmp_path, missing=True)
+    try:
+        tiles = LocalTerrainTiles(dem)
+        app = FastAPI()
+        app.include_router(create_local_terrain_router(tiles, source='bare_earth'))
+        client = TestClient(app)
+        base = '/api/visualization/terrain/bare_earth'
+        x, y = int(306.5 / (180 / 2**14)), int(52.5 / (180 / 2**14))
+        url = base + '/samples/1'
+        pairs = [(x + i, y - 1) for i in reversed(range(12))]
+        xy = ','.join(f'{a}.{b}' for a, b in pairs)
+        assert client.get(base).json()['sample_batch'] == 1
+        response = client.get(url, params={'v': 'test', 'xy': xy})
+        assert response.status_code == 200
+        assert response.headers['cache-control'] == 'private, max-age=3600'
+        assert response.headers['x-content-type-options'] == 'nosniff'
+        assert response.content == b''.join(client.get(f'{base}/14/{a}/{b}').content for a, b in pairs)
+        assert len(response.content) == 12 * 65 * 65 * 8
+        assert client.get(url, params={'v': 'v0', 'xy': xy}).status_code == 409
+        assert client.get(url, params={'xy': xy}).status_code == 409
+        for bad in ['', xy+f',{x}.{y}', '0.0,', '../0.0', '1.2.3', '-1.0', '32768.0', '1.16384',
+                    '1.2,1.2', '1.0,1.2,foo', '1.5/1', '1.'+'9'*210]:
+            assert client.get(url, params={'v': 'test', 'xy': bad}).status_code == 400, bad
+        assert client.get(url, params={'v': 'test', 'xy': f'{x}.{y},0.0'}).status_code == 204
+        for headers in ({'Origin': 'https://elsewhere.test'}, {'Sec-Fetch-Site': 'cross-site'}):
+            assert client.get(url, params={'v': 'test', 'xy': xy}, headers=headers).status_code == 403
+    finally:
+        dem.close()
+
+
+def test_sample_batch_handles_unavailable_package_without_returning_a_partial_tile():
+    class Broken:
+        def metadata(self):
+            return {'version': 'test', 'max_level': 14}
+
+        def tile(self, *args):
+            raise OSError('missing')
+
+    app = FastAPI()
+    app.include_router(create_local_terrain_router(None))
+    app.include_router(create_local_terrain_router(Broken(), source='conditioned'))
+    client = TestClient(app)
+    for source, code in [('local', 404), ('conditioned', 503)]:
+        response = client.get(f'/api/visualization/terrain/{source}/samples/1?v=test&xy=1.2,2.3')
+        assert response.status_code == code
+        assert not response.content
+
+
+def test_operations_clearance_matches_individual_samples_across_raster_edges(tmp_path):
+    pytest.importorskip("numpy")
+    from user_application.uam_mission.operations_elevation import OperationsElevation
+
+    dem = package(tmp_path)
+    try:
+        height = OperationsElevation(dem, None)
+        for y, x in ((37.5, 126.5), (37.0, 126.1), (37.99, 126.99), (38.1, 127.2)):
+            r, c = round(y*3600), round(x*3600)
+            for extent in (1, 9, 70):
+                bounds = r-extent, r+extent, c-extent, c+extent
+                points = [dem.sample(col/3600, row/3600)
+                          for row in range(r-extent, r+extent+1) for col in range(c-extent, c+extent+1)]
+                expected = max((z for z, covered in points if covered), default=-float("inf"))
+                missing = any(not covered for _, covered in points)
+                assert height.terrain_window(*bounds, 3600) == (expected, missing)
+    finally:
+        dem.close()
+
+
+def test_operations_elevation_fills_only_holes_from_the_second_dem(tmp_path):
+    pytest.importorskip("numpy")
+    from user_application.uam_mission.operations_elevation import OperationsElevation
+
+    second = tmp_path / "second"
+    second.mkdir()
+    first_dem, next_dem = package(tmp_path, missing=True), package(second)
+    try:
+        terrain = OperationsElevation(first_dem, next_dem)
+        assert terrain(126.5, 37.5) == (145., 1.)
+        assert terrain.terrain_window(135000, 135000, 455400, 455400, 3600) == (145., False)
+        assert terrain.terrain_window(135000, 135000, 453600, 453600, 3600) == (-float("inf"), True)
+    finally:
+        first_dem.close()
+        next_dem.close()
+
+
+def test_operations_terrain_reuses_exact_posts_without_crossing_sources_or_remembering_errors():
+    from user_application.uam_mission.operations_elevation import OperationsElevation
+
+    class Dem:
+        def __init__(self, offset):
+            self.calls = 0
+            self.offset = offset
+
+        def sample(self, lon, lat):
+            self.calls += 1
+            if self.calls == 1:
+                raise OSError("read interrupted")
+            return (self.offset + lon, .75) if lat > 0 else (0., 0.)
+
+    first, second = Dem(12.), Dem(14.)
+    for source in (first, second):
+        lookup = OperationsElevation(source)
+        with pytest.raises(OSError):
+            lookup(127., 37.)
+        for _ in range(4):
+            for lon in (127., 127.000000001):
+                assert lookup(lon, 37.) == (source.offset + lon, .75)
+            assert lookup(127., -37.) == (0., 0.)
+        assert source.calls == 4, "one transient error, then one sample for each exact coordinate"
+
+
+def test_sparse_route_cells_are_byte_identical_to_their_north_west_tile_grid(tmp_path):
+    # Include the DEM feather, a missing source and non-contiguous coordinates.
+    dem = package(tmp_path, missing=True)
+    try:
+        tiles = LocalTerrainTiles(dem)
+        app = FastAPI()
+        app.include_router(create_local_terrain_router(tiles, source='bare_earth'))
+        client = TestClient(app)
+        base = '/api/visualization/terrain/bare_earth'
+        assert client.get(base).json()['sample_cells'] == 1
+        x, y = int(306.5 / (180 / 2**14)), int(52.5 / (180 / 2**14))
+        cells = [(x, y, 3, 54), (x, y, 0, 63), (x, y, 63, 0), (x-14, y-13, 34, 21), (x-45, y-35, 18, 0)]
+        cells.extend((x+i//5, y-19, i, 63-i) for i in range(59))
+        url = base+'/cells/1'
+        seq = ','.join('.'.join(map(str,c)) for c in cells)
+        def request(xy=seq, version='test', **kwargs):
+            return client.get(url, params={'v':version,'xy':xy}, **kwargs)
+        response = request()
+        assert response.status_code == 200
+        assert response.headers['cache-control'] == 'private, max-age=3600'
+        assert response.headers['x-content-type-options'] == 'nosniff'
+        assert not tiles.cache
+        assert len(response.content) == 64*32
+        for i,(a,b,c,r) in enumerate(cells):
+            grid = tiles.tile(14,a,b)
+            expected = []
+            for j in [0,65*65]:
+                for idx in [0,1,65,66]:
+                    k = 4*(j+r*65+c+idx)
+                    expected.append(grid[k:k+4])
+            assert response.content[32*i:32*i+32] == b''.join(expected)
+        assert request(version='other').status_code == 409
+        assert request('0.0.0.0').content == struct.pack('<8f',*([0]*8))
+        for bad in ['', seq+f',{x}.{y}.12.33','1.2.3.4,','1.2.3.64','1.2.64.0','1.2.-1.3',
+                    '1.2.3.4,1.2.3.4','1.2.3.4,1.2.3','32768.0.0.0','1.16384.1.1','../x','0.0.0.'+'1'*2048]:
+            assert request(bad).status_code == 400,bad
+        for headers in ({'Origin':'https://other.test'}, {'Sec-Fetch-Site':'cross-site'}):
+            assert request(headers=headers).status_code == 403
+    finally:
+        dem.close()
+
+
+def test_local_cells_work_without_numpy_or_partial_results():
+    class Scalar:
+        def sample(self,lon,lat):
+            return lon-lat,.5
+    values = struct.unpack('<8f',LocalTerrainTiles(Scalar()).cells([(0,0,63,63)]))
+    assert values[:4] == pytest.approx((-270+126*180/2**20,-270+127*180/2**20,-270+127*180/2**20,-270+128*180/2**20))
+    assert values[4:] == (.5,)*4
+    class Missing:
+        def metadata(self):return {'version':'1','max_level':14,'width':65}
+        def cells(self, requests):raise OSError('unavailable')
+    app = FastAPI()
+    app.include_router(create_local_terrain_router(None))
+    app.include_router(create_local_terrain_router(Missing(), source='conditioned'))
+    for name,status in [('local',404),('conditioned',503)]:
+        r = TestClient(app).get('/api/visualization/terrain/'+name+'/cells/1?v=1&xy=0.0.0.0')
+        assert r.status_code == status and not r.content

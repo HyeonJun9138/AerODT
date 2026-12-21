@@ -1,0 +1,527 @@
+{
+  "version": 1,
+  "usage": "Held-out annotated interiors in two rectilinear campus photographs. No measured depth or flight attitude.",
+  "adaptation": "Resized to 1280 pixels wide, re-encoded and EXIF removed. Photo derivatives remain CC BY-SA 4.0.",
+  "photos": [
+    {
+      "id": "ilgam_lake",
+      "title": "Ilgam Lake",
+      "file": "ilgam_lake.jpg",
+      "author": "Konkukeditor",
+      "captured": "2011-08-25",
+      "camera": "Canon EOS-1Ds Mark III",
+      "source": "https://commons.wikimedia.org/wiki/File:Ilgam_Lake.jpg",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "original_width": 5616,
+      "original_height": 3744,
+      "original_sha256": "818badd34b5838fda4331d24cfe6717b2dd8a7056683dc2370c00279a794cf16",
+      "sha256": "cb06894d8a81034de3558749d7b2ae67b813cdc0b8b5c7460e5c6b16a2c653ef",
+      "focal_mm": 16,
+      "assumed_sensor_width_mm": 36,
+      "assumed_height_pitch_roll": [
+        14,
+        0,
+        5
+      ],
+      "coordinate_grid": [
+        800,
+        533
+      ],
+      "interior_polygons": {
+        "sky": [
+          [
+            [
+              12,
+              12
+            ],
+            [
+              786,
+              12
+            ],
+            [
+              786,
+              160
+            ],
+            [
+              570,
+              174
+            ],
+            [
+              471,
+              196
+            ],
+            [
+              195,
+              209
+            ],
+            [
+              12,
+              210
+            ]
+          ]
+        ],
+        "water": [
+          [
+            [
+              55,
+              332
+            ],
+            [
+              191,
+              308
+            ],
+            [
+              330,
+              310
+            ],
+            [
+              396,
+              291
+            ],
+            [
+              583,
+              293
+            ],
+            [
+              696,
+              310
+            ],
+            [
+              710,
+              347
+            ],
+            [
+              693,
+              366
+            ],
+            [
+              561,
+              350
+            ],
+            [
+              454,
+              367
+            ],
+            [
+              333,
+              365
+            ],
+            [
+              170,
+              351
+            ],
+            [
+              48,
+              352
+            ]
+          ]
+        ],
+        "building": [
+          [
+            [
+              650,
+              197
+            ],
+            [
+              710,
+              187
+            ],
+            [
+              709,
+              246
+            ],
+            [
+              648,
+              248
+            ]
+          ],
+          [
+            [
+              535,
+              214
+            ],
+            [
+              580,
+              208
+            ],
+            [
+              579,
+              223
+            ],
+            [
+              534,
+              227
+            ]
+          ],
+          [
+            [
+              199,
+              249
+            ],
+            [
+              240,
+              243
+            ],
+            [
+              240,
+              258
+            ],
+            [
+              198,
+              264
+            ]
+          ]
+        ],
+        "tree": [
+          [
+            [
+              375,
+              246
+            ],
+            [
+              397,
+              239
+            ],
+            [
+              465,
+              237
+            ],
+            [
+              502,
+              249
+            ],
+            [
+              497,
+              273
+            ],
+            [
+              370,
+              277
+            ]
+          ],
+          [
+            [
+              27,
+              460
+            ],
+            [
+              51,
+              448
+            ],
+            [
+              82,
+              459
+            ],
+            [
+              78,
+              479
+            ],
+            [
+              36,
+              491
+            ]
+          ]
+        ],
+        "road": [
+          [
+            [
+              332,
+              471
+            ],
+            [
+              650,
+              474
+            ],
+            [
+              786,
+              481
+            ],
+            [
+              785,
+              514
+            ],
+            [
+              326,
+              508
+            ]
+          ]
+        ],
+        "car": [
+          [
+            [
+              441,
+              448
+            ],
+            [
+              452,
+              440
+            ],
+            [
+              473,
+              439
+            ],
+            [
+              483,
+              446
+            ],
+            [
+              484,
+              453
+            ],
+            [
+              443,
+              453
+            ]
+          ],
+          [
+            [
+              508,
+              447
+            ],
+            [
+              520,
+              440
+            ],
+            [
+              536,
+              441
+            ],
+            [
+              546,
+              448
+            ],
+            [
+              544,
+              455
+            ],
+            [
+              509,
+              455
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "id": "sanghuh_library",
+      "title": "Sanghuh Memorial Library",
+      "file": "sanghuh_library.jpg",
+      "author": "Konkukeditor",
+      "captured": "2011-08-24",
+      "camera": "Nikon D3",
+      "source": "https://commons.wikimedia.org/wiki/File:Sanghuh_Memorial_Library.jpg",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "original_width": 4256,
+      "original_height": 2505,
+      "original_sha256": "fb8d107e9a5faa3738f53d2aac04b7a1b89f977f700d8ff68e4dfcbfec5dfa7d",
+      "sha256": "828982010ed01dff7d32b62cecd2ac020dc1b9931cc27fc742d7e05e10c4d66e",
+      "focal_mm": 24,
+      "assumed_sensor_width_mm": 36,
+      "assumed_height_pitch_roll": [
+        1.7,
+        0,
+        -5
+      ],
+      "coordinate_grid": [
+        800,
+        471
+      ],
+      "interior_polygons": {
+        "sky": [
+          [
+            [
+              12,
+              12
+            ],
+            [
+              784,
+              12
+            ],
+            [
+              782,
+              131
+            ],
+            [
+              669,
+              161
+            ],
+            [
+              500,
+              194
+            ],
+            [
+              357,
+              223
+            ],
+            [
+              192,
+              241
+            ],
+            [
+              15,
+              234
+            ]
+          ]
+        ],
+        "building": [
+          [
+            [
+              436,
+              271
+            ],
+            [
+              638,
+              240
+            ],
+            [
+              638,
+              272
+            ],
+            [
+              612,
+              303
+            ],
+            [
+              437,
+              331
+            ]
+          ],
+          [
+            [
+              479,
+              224
+            ],
+            [
+              707,
+              176
+            ],
+            [
+              742,
+              169
+            ],
+            [
+              743,
+              176
+            ],
+            [
+              499,
+              235
+            ]
+          ],
+          [
+            [
+              728,
+              236
+            ],
+            [
+              752,
+              227
+            ],
+            [
+              779,
+              249
+            ],
+            [
+              779,
+              296
+            ],
+            [
+              745,
+              304
+            ]
+          ]
+        ],
+        "tree": [
+          [
+            [
+              69,
+              300
+            ],
+            [
+              85,
+              294
+            ],
+            [
+              101,
+              302
+            ],
+            [
+              117,
+              291
+            ],
+            [
+              136,
+              323
+            ],
+            [
+              130,
+              379
+            ],
+            [
+              74,
+              395
+            ],
+            [
+              49,
+              361
+            ]
+          ],
+          [
+            [
+              275,
+              307
+            ],
+            [
+              308,
+              313
+            ],
+            [
+              326,
+              305
+            ],
+            [
+              348,
+              343
+            ],
+            [
+              347,
+              370
+            ],
+            [
+              278,
+              368
+            ]
+          ],
+          [
+            [
+              658,
+              306
+            ],
+            [
+              681,
+              289
+            ],
+            [
+              697,
+              306
+            ],
+            [
+              703,
+              351
+            ],
+            [
+              679,
+              372
+            ],
+            [
+              661,
+              367
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

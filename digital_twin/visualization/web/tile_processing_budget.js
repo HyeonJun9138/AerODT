@@ -21,24 +21,62 @@
 // is always made, whatever the allowance, so a single tile can never wait
 // forever because it costs more than the budget on its own.
 //
-// Display only: every tile is still loaded, in the same order, at the same
-// detail; only the frame it is finished in moves.
+// Display only: every tile retains its detail. Deferred tiles get FIFO turns
+// so a partially processed head cannot monopolize the allowance indefinitely.
 export const DEFAULT_TILE_PROCESS_BUDGET_MS = 3;
+
+// The map and the drone share the handheld request window and FIFO below.
+// A camera turn can expose many cached tiles in one frame. Give input and
+// aircraft drawing first use of the next few frames when the view falls
+// behind. Neither tile resolution nor the simulation clock is changed.
+export function paceMapUploads(tileset, moving, now, recentMs, frameInfo) {
+  if (!tileset?.aerodtTileWindow) return;
+  if (!moving || !tileset.show) {
+    tileset.aerodtBusyTurn = false;
+    tileset.aerodtTurnUntil = 0;
+    return;
+  }
+  const interval = Math.max(1000 / 30, frameInfo?.periodMs || 0);
+  if (recentMs > interval * 1.25 || frameInfo?.cpuMs > interval * .8) {
+    // The wide-area map needs more headroom to finish a sweep than chase
+    // view. Halving its queue leaves work for the next camera pass.
+    tileset.aerodtTurnPacing??={slots:Math.ceil(tileset.aerodtTileWindow*.75),ms:2};
+    tileset.aerodtTurnUntil = now + 240;
+  }
+  tileset.aerodtBusyTurn = now < (tileset.aerodtTurnUntil ?? 0);
+}
 
 export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_MS, clock = () => performance.now()} = {}) {
   const proto = C?.Cesium3DTile?.prototype;
   if (!proto || typeof proto.process !== 'function') return null;
   if (proto.aerodtTileBudget) return proto.aerodtTileBudget;
   const original = proto.process;
-  const allowance = Math.max(0, Number(budgetMs) || 0);
-  const frame = {key: undefined, spent: 0, calls: 0};
+  const usual = Math.max(0, Number(budgetMs) || 0);
+  let allowance = usual;
+  const frames = new WeakMap(), fallbackContext = {};
   const stats = {processed: 0, deferred: 0, frames: 0};
   proto.process = function (tileset, frameState) {
-    // Two scenes (the map and the airframe camera) count frames separately,
-    // so a change of key is a new frame for whichever scene is asking.
+    // Independent scenes can have identical frame numbers.
+    const context = frameState?.context ?? fallbackContext;
+    let frame = frames.get(context);
+    if (!frame) {frame = {key: undefined, spent: 0, calls: 0, serial: 0, pending: new Map()}; frames.set(context, frame);}
     const key = frameState?.frameNumber ?? frameState;
-    if (key !== frame.key) {frame.key = key; frame.spent = 0; frame.calls = 0; stats.frames++;}
-    if (frame.calls > 0 && frame.spent >= allowance) {stats.deferred++; return undefined;}
+    if (key !== frame.key) {
+      // Drop tiles no longer visited (camera moved or content was evicted).
+      for (const [tile, seen] of frame.pending) if (seen < frame.serial) frame.pending.delete(tile);
+      frame.turn = frame.pending.keys().next().value;
+      frame.key = key; frame.spent = 0; frame.calls = 0; frame.serial++; stats.frames++;
+    }
+    // A partially processed first tile can spend the allowance EVERY frame.
+    // FIFO debt gives later tiles their turn instead of starving forever.
+    // A phone turning through several blocks may already be missing frames.
+    // Keep the next upload in FIFO order without throttling other scenes.
+    const slice=tileset?.aerodtBusyTurn?Math.min(tileset.aerodtTurnPacing?.ms??1,allowance):allowance;
+    if ((frame.calls === 0 && frame.turn && frame.turn !== this) ||
+        (frame.calls > 0 && frame.spent >= slice)) {
+      frame.pending.set(this, frame.serial); stats.deferred++; return undefined;
+    }
+    frame.pending.delete(this);
     const started = clock();
     try {
       return original.call(this, tileset, frameState);
@@ -49,8 +87,14 @@ export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_
     }
   };
   const budget = {
-    budgetMs: allowance,
+    get budgetMs() {return allowance;},
     stats() {return {...stats};},
+    // Another allowance for a while (behind a loading screen nobody is watching frames, and the
+    // tiles are wanted sooner); with nothing, the usual one again.
+    allow(ms) {
+      const wanted = Number(ms);
+      allowance = Number.isFinite(wanted) && wanted >= 0 ? wanted : usual;
+    },
     // Back to Cesium's own loop; nothing that was deferred is lost, it is
     // simply finished the next time the queue is walked.
     release() {

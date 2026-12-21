@@ -32,7 +32,7 @@ test('the tools card is pushed up to stay inside a short window once its real he
 test('with no measurement yet the guess still keeps the card on screen', () => {
   const menu = new PlaceMenu({document: fakeDocument, mount: new FakeElement('body'), viewport: () => ({width: 1200, height: 400})});
   const card = menu.open({screen: {x: 0, y: 380}, values: {}, options: {}, limits: {}});
-  assert.equal(card.style.top, '50px', '400 - 340 - 10');
+  assert.equal(card.style.top, '10px', 'the tall editor starts inside the viewport and scrolls within its CSS height limit');
   menu.close();
 });
 

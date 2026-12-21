@@ -12,3 +12,8 @@ export class NoticeFeed {
 export function formatUtcClock(time=Date.now()) {
   return new Date(time).toISOString().slice(0,19).replace('T',' ')+' UTC';
 }
+
+// Plans use Korean civil time even when the browser runs in another timezone.
+export function formatKstClock(time) {
+  return new Date(time + 9 * 3600_000).toISOString().slice(0,19).replace('T',' ')+' KST';
+}

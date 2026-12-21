@@ -47,6 +47,30 @@ def test_a_flight_far_out_or_long_gone_is_not_on_the_board():
     assert tb.board(gone, {}, "VP1", NOW)["departures"] == []
 
 
+def test_day_schedule_includes_past_and_future_with_completed_outcomes():
+    day = [flight("F9", "VP1", "VP2", NOW + 5 * 3600),
+           flight("F8", "VP2", "VP1", NOW - 5 * 3600)]
+    result = tb.day_schedule(day, {}, "VP1", NOW, {"F8": "in_block"})
+    assert [(row["flight_id"], row["direction"], row["status"])
+            for row in result["movements"]] == [
+                ("F8", "arrival", "arrived"), ("F9", "departure", "scheduled")]
+    assert tb.board(day, {}, "VP1", NOW)["arrivals"] == []
+    assert tb.day_schedule(day, {}, "VP3", NOW)["movements"] == []
+
+
+def test_day_schedule_distinguishes_actual_stand_and_airborne_times():
+    plan = [flight('F1', 'VP1', 'VP2', 0)]
+    times = {'F1': {'off_block': 17, 'takeoff': 122, 'touchdown': 912, 'in_block': 1064}}
+    dep = tb.day_schedule(plan, {}, 'VP1', 800, flight_times=times)['movements'][0]
+    assert (dep['time_s'], dep['atd_s'], dep['actual_takeoff_s']) == (0, 17, 122)
+    assert dep['ata_s'] is None and dep['actual_touchdown_s'] is None
+    arr = tb.day_schedule(plan, {}, 'VP2', 1100, {'F1': 'in_block'}, times)['movements'][0]
+    assert (arr['time_s'], arr['ata_s'], arr['actual_touchdown_s']) == (1020, 1064, 912)
+    assert arr['atd_s'] == 17
+    missing = tb.day_schedule(plan, {}, 'VP2', 1100, {'F1': 'in_block'})['movements'][0]
+    assert missing['ata_s'] is None and missing['atd_s'] is None
+
+
 @pytest.mark.parametrize("state,expected", [
     (None, "scheduled"),
     ({"phase": "parked"}, "scheduled"),

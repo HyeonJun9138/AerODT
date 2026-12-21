@@ -1,0 +1,73 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>KP2A exterior inspection</title>
+<link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css">
+<style>html,body,#view{width:100%;height:100%;margin:0;overflow:hidden;background:#90a3af}#tools{position:absolute;z-index:3;left:12px;top:12px;background:#182936de;color:#e8f2f5;padding:9px;font:13px sans-serif;border-radius:7px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:96vw}#tools[hidden]{display:none!important}button{padding:6px;background:#36516a;color:white;border:1px solid #7893a5;border-radius:4px}.cesium-viewer-bottom{display:none}</style></head>
+<body><div id="view"></div><div id="tools"><b>KP2A 시각 검증</b><span id="status">로드 중</span>
+<button data-view="overview">전체</button><button data-view="side">측면</button><button data-view="door">우측 문</button><button data-view="door_port">좌측 문</button><button data-view="cabin">객실</button><button data-view="pilot">조종석</button><button data-view="motor">틸트 접합부</button><button data-view="underside">하부</button><button data-view="front">전방</button>
+<button data-tilt="0">0°</button><button data-tilt="45">45°</button><button data-tilt="90">90°</button><button data-rpm="0">정지</button><button data-rpm="300">고속</button><button id="door">문 열기</button><button data-gear="air">기어 공중</button><button data-gear="touchdown">접지</button><button data-gear="taxi">택시 선회</button><button data-gear="liftoff">이륙</button></div>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Cesium.js"></script><script type="module">
+import {RotorSpin} from '/visualization/rotor_spin.js';
+import {GearPose} from '/visualization/gear_pose.js';
+import {showCabin,showDoors} from '/visualization/cabin_passengers.js';
+const C=window.Cesium,params=new URLSearchParams(location.search),base='/library/aircraft/civilian/kp2a/';
+const meta=await fetch(base+'asset.json').then(r=>r.json());
+const viewer=new C.Viewer('view',{baseLayer:false,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,selectionIndicator:false,infoBox:false,skyBox:false,shouldAnimate:false});
+viewer.scene.globe.show=false;viewer.scene.skyAtmosphere.show=false;viewer.scene.backgroundColor=C.Color.fromCssColorString('#8fa8b7');viewer.scene.highDynamicRange=true;
+viewer.scene.light=new C.DirectionalLight({direction:new C.Cartesian3(-.25,.3,-.9),intensity:1.8});
+const frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(127,37,100));
+const point=p=>C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(p[0],-p[2],p[1]),new C.Cartesian3());
+const modelPath=params.has('before')?'detailed_cabin_model.glb':meta.flight_visual.path;
+const model=await C.Model.fromGltfAsync({url:base+modelPath+'?v='+meta.flight_visual.sha256,modelMatrix:frame,upAxis:C.Axis.Y,forwardAxis:C.Axis.X,incrementallyLoadTextures:false,imageBasedLighting:new C.ImageBasedLighting({imageBasedLightingFactor:new C.Cartesian2(1,1)})});
+viewer.scene.primitives.add(model);const spin=new RotorSpin(C,meta.flight_visual.rotors);let tilt=0,rpm=0,opened=0,doorSide=1,errors=[];
+viewer.scene.renderError.addEventListener((_,error)=>{errors.push(error.message);document.querySelector('#status').textContent='RENDER ERROR '+error.message});
+const cameraPresets={overview:[[7.3,4.3,8],[0,1,0]],side:[[.4,2.6,8.2],[.2,1.3,0]],door:[[1.5,1.20,2.25],[.4,1.02,.45]],motor:[[3.8,2.35,3.05],[2.25,1.67,1.63]],motor_port:[[3.8,2.35,-3.05],[2.25,1.67,-1.63]],rear_motor:[[-2.4,2.65,2.95],[-1.26,1.76,1.63]],rear_port:[[-2.4,2.65,-2.95],[-1.26,1.76,-1.63]],motor_base:[[3.05,.98,2.8],[2.18,1.62,1.63]],underside:[[.2,-2.0,4.5],[.2,1,0]],front:[[6.0,2.4,.1],[1.2,1.5,0]]};
+Object.assign(cameraPresets,{
+  door_port:[[1.5,1.20,-2.25],[.4,1.02,-.45]],
+  door_entry:[[-1.03,1.22,2.02],[.42,1.02,.55]],
+  door_port_entry:[[-1.03,1.22,-2.02],[.42,1.02,-.55]],
+  cabin:[[1.246,1.174,0],[.246,1.074,0]],
+  facing_seats:[[.44,1.34,0],[1.29,1.01,0]],
+  seat_detail:[[1.19,1.15,.012],[.56,.82,-.2484]],
+  pilot:[meta.cockpit.eye,[2.34,.96,0]],
+});
+const interiors=new Set(['cabin','facing_seats','seat_detail','pilot']);
+function setView(name){const [eye,target]=cameraPresets[name]??cameraPresets.overview;const destination=point(eye),aim=point(target),up=C.Cartesian3.normalize(C.Cartesian3.subtract(point([0,1,0]),point([0,0,0]),new C.Cartesian3()),new C.Cartesian3());viewer.camera.frustum.near=interiors.has(name)?.025:.10;viewer.camera.frustum.fov=C.Math.toRadians(name==='pilot'?76:60);viewer.camera.setView({destination,orientation:{direction:C.Cartesian3.normalize(C.Cartesian3.subtract(aim,destination,new C.Cartesian3()),new C.Cartesian3()),up}});viewer.scene.requestRender();}
+function setTilt(degrees){tilt=degrees;spin.advance(0,rpm,degrees*Math.PI/180,rpm>0);viewer.scene.requestRender();}
+function setRpm(radps){rpm=radps;spin.advance(1/60,rpm,tilt*Math.PI/180,rpm>0);viewer.scene.requestRender();}
+function setDoor(value,side=doorSide){opened=Number(value);doorSide=side;showDoors(C,model,meta.cockpit,{open:opened,side:doorSide});viewer.scene.requestRender();}
+function setPassengers(seats){showCabin(C,model,meta.cockpit,seats);viewer.scene.requestRender();}
+function doorAngles(){return Object.fromEntries(Object.entries(meta.cockpit.ground_door.nodes).map(([side,name])=>{
+ const node=model.getNode(name);if(!node)return [side,null];
+ const localDelta=C.Matrix4.multiply(C.Matrix4.inverse(node.originalMatrix,new C.Matrix4()),node.matrix,new C.Matrix4());
+ return [side,Math.round(Math.atan2(localDelta[8],localDelta[0])*180/Math.PI*100)/100];
+}));}
+await new Promise((resolve,reject)=>{if(model.ready)return resolve();const remove=viewer.scene.postRender.addEventListener(()=>{if(model.ready){remove();resolve()}if(errors.length){remove();reject(Error(errors.join('; ')))}})});
+spin.attach(model);
+const gear=new GearPose(C,meta.flight_visual.landing_gear,1);gear.attach(model);let gearInputNow={wow:true,speed_mps:0,yaw_rate_rad_s:0,light:false},drop=0;
+// Advance the gear `seconds` at 60 Hz with the given input (a touchdown flag applies to the first step only).
+function stepGear(seconds,input={}){
+  const {touchdown,...rest}=input;gearInputNow={...gearInputNow,...rest,touchdown:false};let first=true;
+  for(let t=0;t<seconds-1e-9;t+=1/60){drop=gear.update(1/60,{...gearInputNow,touchdown:first&&Boolean(touchdown)});first=false;}
+  if(seconds<=0)drop=gear.update(0,gearInputNow);
+  model.modelMatrix=C.Matrix4.multiplyByTranslation(frame,new C.Cartesian3(0,0,-drop),new C.Matrix4());
+  viewer.scene.requestRender();return {drop,...gear.state};
+}
+let gearLoop=null;
+function playGear(kind){
+  cancelAnimationFrame(gearLoop);let t=0;
+  const plans={air:()=>({wow:false,speed_mps:0,light:false}),touchdown:()=>({wow:true,speed_mps:0,light:true,touchdown:t===0,sink_mps:.9}),
+    taxi:()=>({wow:true,speed_mps:2.2,yaw_rate_rad_s:.25,light:true}),liftoff:()=>({wow:t<.4,speed_mps:0,light:true})};
+  const tick=()=>{const input=plans[kind]();const first=input.touchdown;delete input.touchdown;stepGear(1/60,{...input,touchdown:first});t+=1/60;if(t<4)gearLoop=requestAnimationFrame(tick);};
+  tick();
+}
+stepGear(0);
+setView(params.get('view')||'overview');setTilt(Number(params.get('tilt')||0));setRpm(Number(params.get('rpm')||0));
+document.querySelector('#status').textContent='Cesium '+C.VERSION+' · '+meta.flight_visual.bytes+' B';
+for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>setView(button.dataset.view);
+for(const button of document.querySelectorAll('[data-tilt]'))button.onclick=()=>setTilt(Number(button.dataset.tilt));
+for(const button of document.querySelectorAll('[data-rpm]'))button.onclick=()=>setRpm(Number(button.dataset.rpm));
+for(const button of document.querySelectorAll('[data-gear]'))button.onclick=()=>playGear(button.dataset.gear);
+document.querySelector('#door').onclick=()=>{setDoor(!opened);document.querySelector('#door').textContent=opened?'문 닫기':'문 열기'};
+if(params.get('chrome')==='0')document.querySelector('#tools').hidden=true;
+window.qa={viewer,model,spin,gear,stepGear,meta,variant:params.has('before')?'before':'refined',setView,setTilt,setRpm,setDoor,setPassengers,get state(){return {tilt,rpm,opened,doorAngles:doorAngles(),errors,ready:model.ready,blur:meta.flight_visual.rotors.nodes.map(n=>model.getNode(n.blur_node)?.show),links:meta.flight_visual.rotors.tilt.links.map(l=>Boolean(model.getNode(l.barrel_node)&&model.getNode(l.piston_node)))}}};
+window.ready=true;
+</script></body></html>

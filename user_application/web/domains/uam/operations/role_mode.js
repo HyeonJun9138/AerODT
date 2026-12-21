@@ -17,14 +17,14 @@ export function roleModeLabel(member, facilities = {}) {
   const who = String(member.name || '운영자');
   if (member.role !== 'vertiport') return `${ROLE_NAMES[member.role]} 모드 : ${who}`;
   const where = facilities[member.facility_id];
-  return `버티포트 모드 : ${who}${where ? ` · ${where}` : ''}`;
+  return `버티포트 모드 : ${who}${where ? `, ${where}` : ''}`;
 }
 
 // What is said when another party's screen is asked for while a seat is held.
 // It names the way out, because a mode with no visible exit reads as a fault.
 export function refusalFor(member) {
   const name = ROLE_NAMES[member?.role] ?? '운영';
-  return `${name} 모드입니다. 다른 이해관계자 화면을 보려면 먼저 접속을 해제하세요.`;
+  return `${name} 모드, 접속을 해제한 뒤 다른 이해관계자 화면 열기`;
 }
 
 // A seat is the same seat while the role, the facility and the name are; the
@@ -61,7 +61,7 @@ export function heldRow(document, session, {onLeave = () => {}} = {}) {
   const update = () => {
     const member = session.member;
     const label = roleModeLabel(member, session.data?.facilities ?? {});
-    who.textContent = label ? `${label} · 접속 중` : '';
+    who.textContent = label ? `${label} 접속 중` : '';
     leave.disabled = Boolean(session.mutating);
     row.hidden = !member;
     if (member) row.removeAttribute('hidden'); else row.setAttribute('hidden', '');

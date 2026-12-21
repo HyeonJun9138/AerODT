@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {cableGeometry, cablePrimitive, tubeMesh, boxMesh, ChargingCables, CABLE_RADIUS_M, CABLE_SIDES, PLUG_SIZE_M, CABINET_BODY_HALF}
   from '../../../../digital_twin/visualization/web/charging_cables.js';
 import {uamPhaseName} from '../../../../digital_twin/visualization/web/entity_labels.js';
+import {cableHandling,crewPlace} from '../../../../digital_twin/visualization/web/scenario_passengers.js';
 
 const METRES_PER_DEGREE = 111319.49;
 // Every triangle of a mesh must wind counter-clockwise seen from outside (its
@@ -141,6 +142,64 @@ test('the primitive carries the tube and a plug that sits against the fuselage, 
   assert.equal(outwardWinding(meshOf(plug.geometry)), 0, 'and so is the plug: its frame is right-handed whichever way the cable arrives');
   const mirrored = cablePrimitive(C, cableGeometry({...entity, charging_connection: {...entity.charging_connection, longitude_deg: 126.9999}}, 0));
   assert.equal(outwardWinding(meshOf(mirrored.geometryInstances[1].geometry)), 0, 'from the other side too');
+});
+
+test('one stand cable follows the crew clock across pickup, seating, removal and stow, even when the battery clock leads', () => {
+  const e={...entity,entity_id:'scenario:A'},c=e.charging_connection;
+  const at=x=>[127+x/eastScale,37], post=at(2), home=at(15);
+  const move=(action,t0,t1,a,b)=>({action,t0,t1,path:[a,b],d:[0,metres(a,b)]});
+  const still=(action,t0,t1)=>({action,t0,t1,path:[post],d:[0],heading:270});
+  const row={aircraft_id:'A',vertiport:c.vertiport_id,charger_id:c.charger_id,connection:c,cabinet:[c.longitude_deg,c.latitude_deg],
+    port:at(.9),spot:home,deck_m:50,segments:[move('out',0,10,home,at(8)),move('walk',10,16,at(8),post),
+      still('plug',16,22),move('back',22,36,post,home),move('return',78,92,home,post),still('unplug',92,98),
+      move('stow',98,104,post,at(8)),move('home',104,114,at(8),home)]};
+  const {C,made}=engine(),live=new Set(),primitives={add(v){live.add(v);return v;},remove(v){return live.delete(v);}};
+  const layer=new ChargingCables(C,{scene:{primitives}});
+  const cabinet={longitude:127.000104,latitude:37,altitude:71.6,side:2,heading_deg:35};
+  layer.cabinet=()=>cabinet;
+  const item={entity:e,lod:'model',model:{show:true}},fixed=cableGeometry(e,20,cabinet);
+  let previous=null;
+  for(let i=0;i<116*30;i++){
+    const t=i/30, place=crewPlace(row,t), pose=cableHandling(row,t,70);
+    pose.hand=[place.longitude,place.latitude,70.83];
+    item.entity={...e,charging_connection:t<13 || t>95&&t<103?null:c};
+    const g=cableGeometry(item.entity,20,cabinet,pose);
+    layer.update([item],()=>true,()=>20,new Map([['A',pose]]));
+    assert.equal(live.size,g?1:0);
+    if(g){
+      assert.deepEqual(g.outlet,fixed.outlet);
+      if(t>=22&&t<=92)assert.deepEqual(g.port,fixed.port,'stays seated while the worker waits and walks back');
+      if(t>=11&&t<16 || t>98&&t<103)assert.ok(metres(g.port,pose.hand)<1e-5 && Math.abs(g.port[2]-pose.hand[2])<1e-8);
+      if(previous)assert.ok(Math.hypot(metres(g.port,previous),g.port[2]-previous[2])<.25,'no endpoint jump');
+    }else assert.ok(t<10.2 || t>103.8,'does not disappear during insertion or unplugging');
+    previous=g?.port;
+    if(i%7===0)layer.retain([item.entity]);
+    assert.equal(live.size,g?1:0,'the faster snapshot stream cannot remove a carried cable');
+  }
+  assert.ok(made.length>1);
+  const legacy={...row,connection:undefined};
+  const pose=cableHandling(legacy,14,70);pose.hand=[...at(4),70.83];
+  assert.ok(cableGeometry({...e,charging_connection:null},20,cabinet,pose),'a saved walk before charging began');
+  const taxi={...e,flight_phase:'gate_out',longitude_deg:127.0004,charging_connection:null};
+  const loose=cableGeometry(taxi,20,cabinet,cableHandling(row,85,70));
+  assert.ok(metres(loose.port,row.port)<.001 && loose.port[2]<70.05,'a departing aircraft leaves the loose end on its stand');
+  assert.equal(cableGeometry(taxi,20,cabinet),null,'a departing aircraft alone never carries a stand cable');
+});
+
+test('the seated cable keeps the bends the worker laid around the equipment, and reels them in on the way back',()=>{
+  const c=entity.charging_connection,point=(e,n)=>[127+e/eastScale,37+n/METRES_PER_DEGREE];
+  const path=[point(8,0),point(6,2),point(2,2),point(1.6,0)];
+  const d=[0];for(let i=1;i<path.length;i++)d.push(d.at(-1)+metres(path[i],path[i-1]));
+  const row={connection:c,port:point(.9,0),deck_m:50,segments:[
+    {action:'walk',t0:0,t1:10,path,d},{action:'plug',t0:10,t1:16},{action:'unplug',t0:40,t1:46},
+    {action:'stow',t0:46,t1:56}]};
+  const geom=(t,hand)=>{const pose=cableHandling(row,t,50);pose.hand=hand;return cableGeometry(entity,0,null,pose);};
+  const seated=geom(23),end=geom(16);
+  assert.deepEqual(seated.points,end.points);
+  for(const p of path.slice(1,-1))assert.ok(seated.points.some(v=>metres(p,v)<.001 && Math.abs(v[2]-50-CABLE_RADIUS_M)<.001));
+  const early=geom(2,[...path[1],50.8]),late=geom(54,[...path[1],50.8]);
+  assert.deepEqual(early.points,late.points);
+  assert.ok(!late.points.some(v=>metres(path[2],v)<.001));
 });
 
 test('the layer keeps one primitive per charging aircraft, rebuilds only when the route moves, and never creates another WebGL context', () => {

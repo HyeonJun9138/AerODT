@@ -1,0 +1,170 @@
+{
+  "title": "Lift-and-cruise mapping UAV",
+  "source": {
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "project_support/tools/visual_assets/build_civilian_airframes.py"
+  },
+  "rights": {
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
+    "public_export": true,
+    "note": "Original parametric geometry, finishes and markings authored for AeroDT."
+  },
+  "representation": "mission_visualization",
+  "aliases": [],
+  "display": {
+    "up_axis": "+Y",
+    "forward_axis": "+Z",
+    "right_axis": "-X",
+    "origin": "body centre",
+    "reference_extent_m": 2.206,
+    "extent": {
+      "width_x": 2.206,
+      "height_y": 0.541252,
+      "length_z": 1.708423
+    },
+    "ground_clearance_m": 0.22,
+    "scale_basis": "Original design dimensions in metres.",
+    "wing_span_m": 2.2,
+    "browser_measured_extent": 2.206
+  },
+  "rotors": {
+    "axis": "y",
+    "nodes": [
+      {
+        "name": "DRONE_ROTOR_FL",
+        "axis": "y",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_FR",
+        "axis": "y",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_RL",
+        "axis": "y",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_RR",
+        "axis": "y",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_PUSHER",
+        "axis": "z",
+        "turn": 1
+      }
+    ]
+  },
+  "moving_parts": {
+    "propellers": [
+      {
+        "node": "DRONE_ROTOR_FL",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_FR",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RL",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": 1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_ROTOR_RR",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "turn": -1,
+        "role": "propeller"
+      },
+      {
+        "node": "DRONE_PUSHER",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "turn": 1,
+        "role": "propeller"
+      }
+    ],
+    "camera": {
+      "node": "DRONE_GIMBAL",
+      "pitch_axis": [
+        1,
+        0,
+        0
+      ],
+      "forward_axis": [
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "conversion": {
+    "operation": "procedural_build",
+    "tool": "project_support/tools/visual_assets/build_civilian_airframes.py",
+    "note": "Original airframe, articulated propulsion and civil livery."
+  },
+  "schema_version": 1,
+  "asset_id": "drone_vtol_pusher",
+  "category": "aircraft/civilian",
+  "purpose": "visual_only",
+  "model": {
+    "path": "model.glb",
+    "bytes": 466812,
+    "sha256": "75a9f760a124e522b8ee8daf04e0bbb77e9ac7693ae3a63459c73ff40b9eb69b"
+  },
+  "geometry": {
+    "meshes": 7,
+    "materials": 17,
+    "animations": 0,
+    "skins": 0,
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
+    "physical_dimensions_verified": false,
+    "triangles": 16410
+  },
+  "validation": {
+    "container": "passed",
+    "gltf_validator": "passed",
+    "browser": "passed",
+    "browser_sha256": "75a9f760a124e522b8ee8daf04e0bbb77e9ac7693ae3a63459c73ff40b9eb69b",
+    "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
+    "gltf_validator_version": "2.0.0-dev.3.10",
+    "gltf_errors": 0,
+    "gltf_warnings": 0
+  },
+  "thumbnail": {
+    "path": "thumbnail.jpg",
+    "bytes": 13309,
+    "sha256": "ef06efd96cb4b193ffee4a247b7b02ecbb1418262b5c204f76f90aeb7ea4cde2"
+  }
+}

@@ -46,6 +46,31 @@ def test_the_operating_window_takes_only_its_share_of_the_whole_day():
     assert trips[6] < trips[8], "the half hour of the 06 hour carries less than a whole busy one"
 
 
+@pytest.mark.parametrize(("start", "end"), [(23 * 60, 60), (6 * 60 + 45, 6 * 60 + 15)])
+def test_midnight_preserves_hourly_volume_and_separates_repeated_clock_hours(start, end):
+    weights = [{"vertiport": p, "departure_share": 1, "arrival_share": 1} for p in ("A", "B")]
+    plan = demand_profile.demand_plan(daily_trips=12000, weights=weights,
+        pairs=[{"from": "A", "to": "B"}], start_minutes=start, end_minutes=end)
+    by_clock = demand_profile.hourly_trips(12000, start, end)
+    assert sum(by_clock.values()) == demand_profile.window_demand(12000, start, end)
+    for hour, count in by_clock.items():
+        assert sum(row["passengers"] for row in plan["rows"] if row["hour"] == hour) == count
+    assert max(row["service_hour"] for row in plan["rows"]) == (end - 1) // 60 + 24
+    answer = flight_scheduler.schedule(demand=plan["rows"], fleet=[], stands={}, timing=timing,
+                                       start_minutes=start, end_minutes=end)
+    assert answer["summary"]["unserved_passengers"] == sum(by_clock.values())
+
+
+def test_one_way_corridor_does_not_reverse_unreachable_passengers():
+    weights = [{"vertiport": p, "departure_share": 1, "arrival_share": 1} for p in ("A", "B")]
+    plan = demand_profile.demand_plan(daily_trips=20000, weights=weights, pairs=[{"from": "A", "to": "B"}],
+        start_minutes=6*60, end_minutes=9*60, available_legs=[("A", "B")])
+    assert plan["summary"]["redistributed_demand_passengers"] == 0
+    assert {row["from"] for row in plan["rows"]} == {"A"}
+    assert {row["from"] for row in plan["lost_rows"]} == {"B"}
+    assert sum(row["passengers"] for row in plan["lost_rows"]) == plan["summary"]["network_lost_demand_passengers"]
+
+
 def test_the_default_seoul_demand_keeps_closed_hour_demand_out_of_the_schedule():
     assert demand_profile.window_demand(67_500, 6 * 60 + 30, 21 * 60 + 30) == 53_537
     assert sum(demand_profile.hourly_trips(67_500, 6 * 60 + 30, 21 * 60 + 30).values()) == 53_537

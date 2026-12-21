@@ -56,6 +56,16 @@ struct RoutePilotProfile {
   std::optional<double> landing_yaw_deg;  // Arrival taxi tangent; absent keeps legacy guidance.
   bool terminal_landing{};  // Explicit destination deck may differ from departure elevation.
   RoutePilotTuning tuning{};
+  double rotor_supported_turn_speed_mps{};
+  // Model-specific guidance capability. Zero retains the legacy turn policy.
+  double turn_lateral_acceleration_mps2{};
+  double minimum_wing_turn_speed_mps{};
+  // Model-specific fixed-hold velocity feedback; zero preserves old profiles.
+  double hold_velocity_damping{};
+  // Velocity response allowance for braking into a stop or a rotor-supported turn.
+  double horizontal_braking_response_s{};
+  // Keep a rotor-assisted turn through short gaps and budget the descent during braking.
+  bool coordinate_turn_braking{};
 };
 
 struct GroundThrottleGoal {
@@ -118,10 +128,17 @@ class RoutePilot final {
   // One altitude goal for a moving transition hold; never a copy of runtime state.
   std::optional<double> approach_hold_down_m;
   std::optional<foundation::math::Vector3> hold_position;
+  std::optional<double> hold_entry_down_m;
+  bool hold_descent_ready{};
+  bool braking_on_wing_for_hold{};
   double traffic_right_m{}, traffic_right_target_m{}, traffic_speed_factor{1.0};
   // Hold reversal until speed recovers OR actual reverse tilt completes;
   // rearming then leaves forward-transition speed gating to SimpleFlight.
   bool wing_lost{};
+  // A low-speed rotor-supported turn must not simultaneously request wing flight.
+  bool rotor_turn_requested{};
+  // Retain recovery intent until the same ordered corner is actually captured.
+  bool recovering_missed_turn{};
 };
 
 }  // namespace aerodt::user_application::uam_mission

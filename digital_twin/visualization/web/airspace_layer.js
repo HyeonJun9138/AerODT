@@ -11,7 +11,7 @@ export const KIND_STYLE = {
   ua: {color: '#7fe9a5', label: '초경량비행장치공역', outline: .7},
   military: {color: '#c58cff', label: '군작전구역', outline: .6},
   training: {color: '#b39dff', label: '훈련구역', outline: .6},
-  corridor: {color: '#7fe9f5', label: '시계비행로·한강회랑', outline: .8},
+  corridor: {color: '#7fe9f5', label: '시계비행로, 한강회랑', outline: .8},
   other: {color: '#a9c3cd', label: '기타 공역', outline: .6},
 };
 // Kinds too large to read as zones over a city: drawn only if asked for.

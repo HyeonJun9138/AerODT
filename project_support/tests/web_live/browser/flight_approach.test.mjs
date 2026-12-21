@@ -53,6 +53,16 @@ test('the approach is flown, not jumped: one eased flight and nothing before it'
   assert.equal(await arrival, true);
 });
 
+test('the first exterior view fits the model without using a stale or invalid span',()=>{
+  for(const [size_m,range] of [[10,55],[12,66],[0,180],[NaN,180],[1,44],[45,180]]){
+    const {globe,flights}=harness();
+    globe.flightLayer={asset:()=>({size_m})};
+    globe.flyToFlightSmoothly(SAMPLE);
+    assert.equal(flights[0].options.offset.range,range);
+    flights[0].options.complete();
+  }
+});
+
 test('a longer way to come takes longer, within bounds anyone would sit through',()=>{
   const take = distance => {const {globe, flights} = harness({distance});
     globe.flyToFlightSmoothly(SAMPLE); return flights[0].options.duration;};

@@ -71,6 +71,15 @@ test('non-rigid poses do not reuse a rigid projection',()=>{
  const {v,counts}=fixture();v.project(0);v.matrix[0]=2;v.camera.update({matrix:v.matrix,scale:1});v.project(700);
  const n=counts().projections;v.project(710);assert.ok(counts().projections>n);
 });
+test('all glass corners are projected before changing visibility or styles on any instrument',()=>{
+ const {v}=fixture(),order=[],projection=v.globe.C.SceneTransforms.worldToWindowCoordinates;
+ v.profile.screens.push({...v.profile.screens[0],id:'nav'});
+ const element=()=>({style:new Proxy({},{set(o,k,value){order.push('write');o[k]=value;return true;}})});
+ v.panel.screens={pfd:element(),nav:element()};
+ v.globe.C.SceneTransforms.worldToWindowCoordinates=(...args)=>{order.push('project');return projection(...args);};
+ v.project(0);assert.equal(order.filter(x=>x==='project').length,8);
+ assert.ok(order.indexOf('write')>order.lastIndexOf('project'));
+});
 
 test('console text coalesces frames but permission, pending, phase and time rewind repaint immediately',()=>{
  const v=Object.create(CockpitView.prototype);let paints=0;

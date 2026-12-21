@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectView,projectMap,categoryRange,groundMarkerPixels,screenCell,nearLabelPolicy} from '../../../../digital_twin/visualization/web/render_policy.js';
+import {projectView,projectMap,categoryRange,groundMarkerPixels,screenCell,nearLabelPolicy,inLabelBand} from '../../../../digital_twin/visualization/web/render_policy.js';
 const view={x:0,y:0,z:0,dx:0,dy:0,dz:1,rx:1,ry:0,rz:0,ux:0,uy:1,uz:0,width:1280,height:720,tanHalf:1,aspect:1280/720};
 test('projection rejects the rear and screen exterior without allocating vectors',()=>{
  const out={};assert.equal(projectView({x:0,y:0,z:-10},view,out),false);
@@ -70,4 +70,11 @@ test('a marker with a size on the ground shrinks as the camera pulls back, and s
  assert.equal(groundMarkerPixels(120,0,clamp),9,'a scale that is not known yet draws the symbol');
  assert.equal(groundMarkerPixels(120,NaN,clamp),9);
  assert.equal(groundMarkerPixels(NaN,20,clamp),9);
+});
+
+test('satellites are not named on their own: the pointer names the one it is on',()=>{
+ // The band still exists so its boundaries hold for whatever else it covers.
+ assert.equal(nearLabelPolicy(600000).kind,'satellite');
+ assert.equal(inLabelBand('satellite','satellite'),false);
+ assert.equal(inLabelBand('aircraft','aircraft'),true,'aircraft names are unchanged');
 });

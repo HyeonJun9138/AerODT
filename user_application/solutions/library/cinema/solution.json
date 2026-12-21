@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "solution": "cinema",
+  "domain": "library",
+  "home_domain": "cinema",
+  "order": 1,
+  "entry": "studio",
+  "label": "Cinema",
+  "icon": "camera",
+  "line": "3D 모델 촬영 및 비행 영상 제작",
+  "needs_link": false,
+  "requires": ["model_gallery", "shell"],
+  "library": false,
+  "stages": [{
+    "id": "shoot",
+    "label": "촬영",
+    "items": [{
+      "id": "viewer",
+      "label": "Cinema",
+      "opens": "model_gallery",
+      "module": "model_gallery",
+      "icon": "camera",
+      "line": "이미지 캡처, 화면 녹화, 구간별 비행 영상",
+      "groups": ["uam", "drone", "aircraft", "satellite", "people", "facility"]
+    }]
+  }]
+}

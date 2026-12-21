@@ -32,16 +32,19 @@ export async function arriveAtManualAircraft({aircraftId,getGlobe,isCurrent=()=>
    // Selecting is what the cockpit reads, and it is also what keeps the model
    // from being retired while it loads. On its own it moves no camera.
    g.select(id);selected=true;onProgress('기체 모델 준비 중');
-  }else if(g.selected!==id){throw new Error('대상 변경으로 수동 기체 진입을 취소했습니다.');}
+  }else if(g.selected!==id){throw new Error('대상 변경으로 수동 기체 진입 취소');}
   g.prepareModel?.(id);
   if(g.cockpit?.usable(item)){
    current();
    // Set the framing and land it in the same breath, under the screen.
    g.focus(true);g.finishApproach?.();
    if(!g.cockpit.enter())throw new Error('배정 기체 조종석 진입 실패');
+   await g.waitForActiveView?.({isCurrent:()=>isCurrent()&&g.selected===id&&g.cockpit.active!==false,
+     timeoutMs:Math.min(8000,Math.max(1,deadline-now())),onStatus:onProgress});
+   current();
    onProgress('조종석 준비 완료');return id;
   }
   await wait(100);
  }
- current();throw new Error(selected?'배정 기체의 모델 준비 시간이 초과되었습니다.':'배정 기체를 지도에서 받지 못했습니다. 다중 운항 연결 상태를 확인하세요.');
+ current();throw new Error(selected?'배정 기체 모델 준비 시간 초과':'배정 기체 지도 수신 실패, 다중 운항 연결 상태 확인 필요');
 }

@@ -113,21 +113,21 @@ class ManualHold:
         if self.mode == OFF or not sample or not self.target:
             return None
         if not sample.get('airborne'):
-            self.disable('착지 · 유지 해제')
+            self.disable('착지, 유지 해제')
             return None
         mode = sample.get('mode')
         if self.mode == POSITION and mode != 'multirotor':
-            self.disable('비행 모드 전환 · 유지 해제')
+            self.disable('비행 모드 전환, 유지 해제')
             return None
         # Which axes this hold owns, and therefore which ones the pilot touching
         # means they have taken the aircraft back.
         sticks = ('roll', 'pitch') if self.mode == POSITION else () if mode == 'multirotor' else ('pitch',)
         if any(abs(command.get(key, 0) or 0) > RELEASE for key in sticks):
-            self.disable('직접 조종 입력 · 유지 해제')
+            self.disable('직접 조종 입력, 유지 해제')
             return None
         owns_throttle = self.mode == POSITION or mode == 'multirotor'
         if owns_throttle and abs(float(command.get('throttle') or 0) - self.entry_throttle) > THROTTLE_RELEASE:
-            self.disable('스로틀 조작 · 유지 해제')
+            self.disable('스로틀 조작, 유지 해제')
             return None
         step = clamp(float(dt) if dt and math.isfinite(dt) else .05, .004, .5)
         flown = dict(command)

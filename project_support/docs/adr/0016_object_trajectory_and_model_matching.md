@@ -30,3 +30,8 @@ Data는 원본 GP와 항공기 응답만 보유한다. Live Twin이 경로와 �
 - `visual_match`는 wire v1에 추가된 선택 필드다. 기존 소비자는 무시해도 되며 transport projection의 정적 metadata로 전달된다.
 - 항공기는 공급자 상태에 기종 정보가 없어 대표 A320 형상을 유지한다. 기종 매칭은 별도 자료가 필요하다.
 - 규칙 출처: `D:\ICDCDT`의 `user_application/web/assets/models/manifest.json`과 `scripts/orbit/satellite_models.js`. 모델 파일 자체는 이미 수집된 AeroDT 자산을 사용하며 새로 복사하지 않았다.
+
+## 변경 (2026-11-20)
+
+- `^STARLINK` 계열 규칙의 모델을 권리 검토 대기인 `starlink_flat`에서 `starlink_v2_mini`로 바꿨다. 이 모델은 공개 치수(몸체 4.1 m, 날개 폭 약 30 m, 면적 116 m²)로 AeroDT가 직접 만든 것이라 공개 후보에 들어 있다(`project_support/tools/visual_assets/build_starlink_v2_mini.py`). 이전에는 Starlink가 LEO 대표인 EO-1로 그려졌다.
+- V1.5 등 이전 세대도 같은 모델로 그린다. 배정 품질은 계열 대표(`representative`)이며 개별 위성의 세대를 식별했다는 뜻이 아니다. 세대별 모델은 이름이나 NORAD 번호로 세대를 가를 믿을 만한 규칙이 생기면 나눈다.

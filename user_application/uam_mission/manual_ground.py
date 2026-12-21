@@ -48,6 +48,7 @@ class ManualGround:
             if path.is_file():
                 meta=json.loads(path.read_text(encoding='utf-8'));door=meta.get('cockpit',{}).get('ground_door')
                 if door:self.door=door
+                elif meta.get('cockpit'):self.door['walk_visible']=False
 
     @property
     def locked(self):return self.operation is not None and not self.released
@@ -136,10 +137,10 @@ class ManualGround:
         if self.psu is not None and not self.psu['reported']:return False,'PSU GATE 도착 보고 접수 후 하차할 수 있습니다'
         if not sample or sample.get('airborne') is not False:return False,'착륙 후 도착 GATE에 정차하세요'
         if sample.get('speed_mps',math.inf)>.15:return False,'기체가 정지한 뒤 하차할 수 있습니다'
-        if command.get('throttle',1)>.001 or any(abs(command.get(k,0))>.001 for k in ('roll','pitch','yaw')):return False,'스로틀 0 · 스틱 중립으로 놓으세요'
+        if command.get('throttle',1)>.001 or any(abs(command.get(k,0))>.001 for k in ('roll','pitch','yaw')):return False,'스로틀 0, 스틱 중립으로 놓으세요'
         if sample.get('rotor_radps',math.inf)>2:return False,'로터가 완전히 멈추기를 기다리세요'
         found,reason=self.location(sample)
-        return bool(found),reason or 'GATE 정차 확인 · 하차 가능'
+        return bool(found),reason or 'GATE 정차 확인, 하차 가능'
 
     def request(self,action,request_id,sample,command):
         if not isinstance(request_id,str) or not 1<=len(request_id)<=80:raise ValueError('request_id')
@@ -164,7 +165,7 @@ class ManualGround:
                 self.operation.pop('disconnect_s',None)
                 self.released=False;self.notice=None
                 self.move_door(True,sample)
-            message='문을 엽니다 · 진행 중인 하차와 충전 상태는 유지됩니다'
+            message='문을 엽니다. 진행 중인 하차와 충전 상태는 유지됩니다'
         elif action=='disembark':
             # Compatibility: an older cockpit can still send one combined
             # request. New cockpits open the door first and send this separately.
@@ -186,17 +187,17 @@ class ManualGround:
             message='문을 열고 하차를 시작합니다'
         elif action=='charge':
             state=self.snapshot(sample,command)
-            if state['phase']!='awaiting_charge':return self.remember(request_id,False,'문 열기·하차 완료 후 충전을 요청하세요')
+            if state['phase']!='awaiting_charge':return self.remember(request_id,False,'문 열기와 하차 완료 후 충전을 요청하세요')
             if not self.operation['socket']:return self.remember(request_id,False,'배정 GATE에 충전 시설이 없습니다')
             if sample.get('airborne') is not False or sample.get('speed_mps',math.inf)>.15 or sample.get('rotor_radps',math.inf)>2:
-                return self.remember(request_id,False,'정차·로터 정지 후 충전을 요청하세요')
+                return self.remember(request_id,False,'정차와 로터 정지 후 충전을 요청하세요')
             if command.get('throttle',1)>.001 or any(abs(command.get(k,0))>.001 for k in ('roll','pitch','yaw')):
-                return self.remember(request_id,False,'스로틀 0 · 스틱 중립으로 놓으세요')
+                return self.remember(request_id,False,'스로틀 0, 스틱 중립으로 놓으세요')
             if not self.location(sample)[0]:return self.remember(request_id,False,'배정 GATE 상면 정차를 확인하세요')
             op=self.operation;t=sample['time_s']-op['start_s']
             op['charge_requested_s']=sample['time_s'];op['crew_start_s']=t
             op['charge_at_s']=t+op['crew_walk_s']+4
-            message='충전 연결 요청 접수 · 직원 이동 후 케이블을 연결합니다'
+            message='충전 연결 요청 접수, 직원 이동 후 케이블을 연결합니다'
         elif action=='crew_out':
             # Once the cable is on and the battery is taking it, the aircraft is
             # doing nothing that needs a person in the seat: the stick is
@@ -213,11 +214,12 @@ class ManualGround:
             self.operation.pop('crew_out_s',None)
             message='조종석으로 돌아왔습니다'
         elif action=='close_door':
-            self.snapshot(sample,command)
+            state=self.snapshot(sample,command)
             if not self.operation:return self.remember(request_id,False,'먼저 문을 여세요')
             if self.crew_outside:return self.remember(request_id,False,'조종석으로 돌아온 뒤 문을 닫으세요')
+            if state.get('door_passage_occupied'):return self.remember(request_id,False,'승객이 출입구와 계단을 벗어난 뒤 문을 닫으세요')
             self.move_door(False,sample)
-            message='문을 닫습니다 · 충전 연결과 지상 절차는 유지됩니다'
+            message='문을 닫습니다. 충전 연결과 지상 절차는 유지됩니다'
         elif action=='release':
             state=self.snapshot(sample,command)
             # Closing the door and giving the stick back to an empty seat is how
@@ -227,7 +229,7 @@ class ManualGround:
                 return self.remember(request_id,False,'문이 완전히 열린 상태에서 닫을 수 있습니다')
             self.operation['release_s']=sample['time_s']
             self.operation['disconnect_s']=3 if self.operation['charge_requested_s'] is not None else 0
-            message='충전 케이블 분리 · 문 닫기' if self.operation['disconnect_s'] else '문을 닫습니다'
+            message='충전 케이블 분리, 문 닫기' if self.operation['disconnect_s'] else '문을 닫습니다'
         else:return self.remember(request_id,False,'지원하지 않는 지상 명령')
         return self.remember(request_id,True,message)
 
@@ -240,18 +242,17 @@ class ManualGround:
         (layout,gate,p),_=self.location(sample);heading=sample['heading_deg'];end=self.plan['arrival']
         count=int(self.plan['vehicle']['passengers']);datum='deck:'+end['vertiport']
         taxi={'path':[[*offset(p,heading,-1,0)[:2],p[2],datum],[*p,datum]]}
-        walk=prepare(layout,gate['id'],count,taxi,alighting=True,door=self.door)
+        walk=prepare(layout,gate['id'],count,taxi,alighting=True,door=self.door,stand_position=p)
         if count and not walk:raise ValueError('탑승 시설 동선 없음')
         f=layout['frame'];point=lambda local:[f['longitude']+local[0]/(111320*math.cos(math.radians(f['latitude']))),f['latitude']+local[1]/111320,p[2]]
         target=walk['path'][-1] if walk else point(gate['center_m'])
         h=math.radians(heading);side=1 if (target[0]-p[0])*math.cos(math.radians(p[1]))*math.cos(h)-(target[1]-p[1])*math.sin(h)>=0 else -1
         door=offset(p,heading,self.door['forward_m'],side*self.door['right_m'])
         if walk:
-            walk=copy.deepcopy(walk);walk['path'][0]=door[:2];
-            step=offset(door,heading,0,side*1.3)
-            walk['path'][1]=step[:2];walk.pop('path_height_offsets_m',None);walk['path_altitudes_m']=[p[2]+self.door['height_m'],p[2]]+[p[2]]*(len(walk['path'])-2);marks=[0.]
-            for a,b in zip(walk['path'],walk['path'][1:]):marks.append(marks[-1]+distance(a,b))
-            walk['distances_m']=marks;walk['walk_s']=marks[-1]/walk['walk_mps'];walk['duration_s']=max(walk['release_s'])+walk['walk_s']+walk['enter_s']+1
+            side=walk['door_side']
+            door=[*walk['path'][0],p[2]]
+            for track in [walk, *walk.get('passenger_routes', [])]:
+                track['path_altitudes_m']=[p[2]+h for h in track['path_height_offsets_m']]
         charger=next((c for c in layout.get('chargers',[]) if c.get('gate')==gate['id']),None)
         socket=point(charger['center_m']) if charger else None
         right=self.door['right_m'];port=offset(p,heading,self.door['forward_m'],side*right,.85)
@@ -282,7 +283,7 @@ class ManualGround:
         if self.operation is not None and self.operation.get('release_s') is None and self.strayed(sample):
             self.operation=None;self.released=False
             self.notice=((sample or {}).get('time_s',0),
-                         'GATE를 벗어나 지상 절차를 중단했습니다 · 다시 정차한 뒤 요청하세요')
+                         'GATE를 벗어나 지상 절차를 중단했습니다. 다시 정차한 뒤 요청하세요')
         # A notice raised where there was no clock (sync_psu) is stamped here.
         if self.notice and self.notice[0] is None:
             self.notice=((sample or {}).get('time_s',0),self.notice[1])
@@ -313,13 +314,16 @@ class ManualGround:
             # animation. New close_door never comes through this path.
             door_open=max(0,1-max(0,sample['time_s']-release-op['disconnect_s'])/2)
             door_state='open' if sample['time_s']-release<op['disconnect_s'] else 'closing' if door_open>0 else 'closed'
-        labels={'opening':'문 여는 중','door_open':'문 열림 · 승객 하차 요청 대기','door_closed':'문 닫힘 · 다시 열어 하차할 수 있습니다','alighting':'승객 하차 · 시설로 이동','awaiting_charge':'하차 완료 · 충전 연결 요청을 기다립니다','connecting':'지상 직원 · 케이블 운반 / 연결','charging':'충전 중','complete':'하차 완료 · 충전 시설 없음','disconnecting':'충전 케이블 분리 중','closing':'문 닫는 중','released':'지상 절차 완료'}
+        labels={'opening':'문 여는 중','door_open':'문 열림, 승객 하차 요청 대기','door_closed':'문 닫힘, 다시 열어 하차할 수 있습니다','alighting':'승객 하차, 시설로 이동','awaiting_charge':'하차 완료, 충전 연결 요청을 기다립니다','connecting':'지상 직원, 케이블 운반 / 연결','charging':'충전 중','complete':'하차 완료, 충전 시설 없음','disconnecting':'충전 케이블 분리 중','closing':'문 닫는 중','released':'지상 절차 완료'}
         outside=self.crew_outside
         alighting_done=alighting_start is not None and sample['time_s']>=alighting_end
+        clear_s=(op.get('walk') or {}).get('door_clear_s')
+        passage_occupied=alighting_start is not None and clear_s is not None and sample['time_s']<alighting_start+clear_s
         return self.scheduled({**op,'crew_path':op['crew_path'] if op['charge_requested_s'] is not None else None,
-                'elapsed_s':t,'phase':phase,'label':('데크에 내려 있음 · '+labels[phase]) if outside else labels[phase],
+                'elapsed_s':t,'phase':phase,'label':('데크에 내려 있음, '+labels[phase]) if outside else labels[phase],
                 'crew_outside':outside,'crew_can_leave':phase in ('charging','complete') and not outside,
-                'reopen_allowed':phase=='released','door_control_available':True,'door_state':door_state,
+                'reopen_allowed':phase=='released','door_control_available':not passage_occupied,'door_state':door_state,
+                'door_passage_occupied':passage_occupied,
                 'alight_allowed':phase=='door_open','alighting_done':alighting_done,
                 'turnaround_complete':door_state=='closed' and alighting_done,
                 # Where a person steps down to, in the aircraft's own frame. The

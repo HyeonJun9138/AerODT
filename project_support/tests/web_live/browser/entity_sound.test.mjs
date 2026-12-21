@@ -65,6 +65,25 @@ test('audio is lazy, bounded, fades between targets and releases its context',as
   audio.update(null);assert.ok(audio.voices.every(v=>v.output.gain.value===0));
   await audio.destroy();assert.equal(c.state,'closed');assert.ok(c.nodes.filter(n=>n.started).every(n=>n.stopped));
 });
+test('a resting map\'s sound sleeps once faded; an interface effect wakes it only for its own length',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  const c=new Context(),audio=new SelectedEntityAudio({createContext:()=>c});
+  await audio.enable();audio.update({entity:uam,distance:5});assert.equal(c.state,'running');
+  audio.update(null);audio.setResting(true);
+  assert.equal(c.state,'running','the scene fades before the context sleeps');
+  t.mock.timers.tick(1500);await flush();assert.equal(c.state,'suspended');
+  await audio.setHidden(true);await audio.setHidden(false);
+  assert.equal(c.state,'suspended','showing the tab again does not wake a resting map');
+  const before=audio.effects[0].gain.gain.events.length;
+  assert.equal(audio.playEffect('click'),true);await flush();
+  assert.equal(c.state,'running','a click on home or in a studio still sounds');
+  assert.ok(audio.effects[0].gain.gain.events.length>before);
+  t.mock.timers.tick(1500);await flush();assert.equal(c.state,'suspended','and the context sleeps again after it');
+  audio.setResting(false);await flush();assert.equal(c.state,'running','uncovering the map wakes it for good');
+  t.mock.timers.tick(5000);await flush();assert.equal(c.state,'running');
+  await audio.destroy();
+});
 test('unsupported or rejected audio activation remains muted',async()=>{
   const audio=new SelectedEntityAudio({createContext:()=>{throw Error('unsupported');}});
   assert.equal(await audio.enable(),false);assert.equal(audio.enabled,false);
@@ -98,6 +117,49 @@ test('controls default on, unlock on interaction, persist mute, and stop polling
   assert.ok(saved.some(([k,v])=>k==='aerodt.sound.enabled.v1'&&v==='false'));await controls.destroy();assert.equal(listeners.size,0);
 });
 
+test('a map drag can start before unlocking audio, and an empty scene starts no scene sources',async()=>{
+  const elements=Object.fromEntries(['sound-toggle','sound-volume','sound-volume-value','sound-status'].map(id=>[id,{setAttribute(){}}]));
+  const listeners=new Map(),document={hidden:false,getElementById:id=>elements[id],addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)};
+  let contexts=0,buffers=0;
+  const c=new Context(),allocate=c.createBuffer.bind(c);
+  c.createBuffer=(...args)=>{buffers++;return allocate(...args);};
+  const audio=new SelectedEntityAudio({createContext:()=>{contexts++;return c;}}),gesture={isTrusted:true,target:{},pointerId:1,detail:1,button:0,clientX:20,clientY:20};
+  const controls=new EntitySoundControls({document,audio,readSample:()=>null,storage:{getItem:()=>null}});
+  try {
+    const fire=(type,changes={})=>listeners.get(type)?.({...gesture,...changes});
+    for(const button of [1,2,0]){
+      fire('pointerdown',{button});
+      fire('pointermove',{clientX:80,button});
+      fire('pointerup',{button}); // the drag can even return to where it began
+      fire('click',{button});
+      assert.equal(contexts,0,'a camera gesture must not open the audio device, including at release');
+    }
+    for(const key of ['w','ArrowLeft','q'])fire('keydown',{key});
+    assert.equal(contexts,0,'camera keys keep the device unopened');
+    controls.setResting(true);
+    fire('pointerdown');fire('pointerup');fire('click');
+    assert.equal(contexts,0,'a covered map has nothing to unlock for a background gesture');
+    controls.setResting(false);
+    fire('click',{isTrusted:false});
+    assert.equal(contexts,0);
+    fire('pointerdown');fire('pointerup');
+    assert.equal(contexts,0,'a release alone is not an activation');
+    fire('click');
+    await controls.activation;
+    assert.equal(audio.enabled,true);
+    assert.equal(buffers,0,'a silent city overview requires no aircraft noise');
+    assert.equal(audio.playEffect('click'),true);
+    assert.equal(buffers,0,'a UI click needs no city sound graph');
+    audio.update({nearby:[],environment:{speed:0}});
+    // The bed's own noise and the slow wander that moves its gusts (2026-12-09: no longer a sine).
+    assert.equal(buffers,2);
+    assert.equal(audio.voices.length,0,'an ambient bed requires no aircraft synthesizers');
+    audio.update({entity:uam,distance:10,environment:{speed:0}});
+    assert.ok(audio.voices[audio.active].output.gain.value>0);
+    assert.equal(buffers,2,'the aircraft reuses the noise buffer');
+  } finally {await controls.destroy();}
+});
+
 test('real display buffers cannot turn absent RPM into a measured zero, and preview takes focus',()=>{
   const samples=new DisplaySamples(),entity={...uam,rotor_radps:null,tilt_deg:null,position_ecef_m:[10,20,30]};
   samples.replace({sequence:1,state_time:100,entities:[entity]},100000);samples.position('u1',100000);
@@ -116,6 +178,15 @@ test('partial context setup failure closes the failed graph and can be retried',
   assert.equal(await audio.enable(),false);assert.equal(bad.state,'closed');
   assert.equal(await audio.enable(),true);audio.update({entity:uam,distance:100});assert.equal(audio.voices.length,2);
   await audio.destroy();
+});
+
+test('a failed first scene allocation releases the audio device and a later gesture can retry',async()=>{
+  const bad=new Context(),good=new Context();bad.createBuffer=()=>{throw Error('out of memory');};
+  let created=0;const audio=new SelectedEntityAudio({createContext:()=>++created===1?bad:good});
+  await audio.enable();audio.update({entity:uam,distance:10});
+  assert.equal(bad.state,'closed');assert.equal(audio.enabled,false);
+  assert.equal(await audio.enable(),true);audio.update({entity:uam,distance:10});
+  assert.ok(audio.voices[audio.active].output.gain.value>0);await audio.destroy();
 });
 
 test('single cockpit keeps replay sound without an external tracking anchor',()=>{
@@ -185,4 +256,45 @@ test('saved mute prevents default activation',async()=>{
  const el={setAttribute(){}};const document={hidden:false,getElementById:()=>el,addEventListener(){},removeEventListener(){}};
  const a=new SelectedEntityAudio({createContext:()=>new Context()}),controls=new EntitySoundControls({document,audio:a,readSample:()=>null,storage:{getItem:k=>k==='aerodt.sound.enabled.v1'?'false':null,setItem(){}}});
  assert.equal(controls.preferred,false);assert.equal(await controls.activate(),false);assert.equal(a.enabled,false);await controls.destroy();
+});
+
+test('a trusted lift from zero master volume activates once and respects a saved mute',async()=>{
+ for(const [preferred,mirror] of [[true,false],[true,true],[false,true]]){
+   const elements=Object.fromEntries(['sound-toggle','sound-volume','sound-volume-value','sound-status'].map(id=>[id,{setAttribute(){}}]));
+   const listeners=new Map(),document={hidden:false,getElementById:id=>elements[id],addEventListener:(k,v)=>listeners.set(k,v),removeEventListener(){}};
+   let contexts=0;
+   const audio=new SelectedEntityAudio({createContext:()=>{contexts++;return new Context();}});
+   const storage={getItem:key=>key==='aerodt.sound.volume.v1'?'0':String(preferred)};
+   const controls=new EntitySoundControls({document,audio,readSample:()=>null,storage});
+   try{
+     const set=(value,isTrusted)=>{elements['sound-volume'].value=value;elements['sound-volume'].oninput({isTrusted});};
+     assert.equal(await controls.activate(),false);
+     set('10',false);assert.equal(contexts,0);set('0',true);
+     if(mirror){
+       listeners.get('input')?.({isTrusted:true,target:{dataset:{settingsSourceId:'sound-volume'},value:'25'}});
+       set('25',false);await Promise.resolve(); // the settings window forwards a synthetic event to the source control
+     }else set('25',true);
+     set('35',true);await controls.activation;
+     assert.equal(audio.enabled,preferred);assert.equal(contexts,preferred?1:0);assert.equal(audio.volume,.35);
+   }finally{await controls.destroy();}
+ }
+});
+
+test('the sound line is a state in a few words, with what it means on hover',async()=>{
+ const elements=Object.fromEntries(['sound-toggle','sound-volume','sound-volume-value','sound-status'].map(id=>[id,{value:'45',setAttribute(){}}]));
+ const document={hidden:false,getElementById:id=>elements[id],addEventListener(){},removeEventListener(){}};
+ let preferred='false';
+ const audio=new SelectedEntityAudio({createContext:()=>new Context()});
+ const controls=new EntitySoundControls({document,audio,readSample:()=>null,storage:{getItem:key=>key==='aerodt.sound.enabled.v1'?preferred:null,setItem(){}}});
+ const status=elements['sound-status'];
+ try{
+   assert.equal(status.textContent,'음소거');assert.equal(status.title,'사운드 버튼으로 켜기');
+   controls.preferred=true;controls.paint();
+   assert.equal(status.textContent,'사운드 켜짐, 시작 대기');assert.match(status.title,/Enter 또는 Space/);
+   await controls.activate();controls.sample=null;controls.paint();
+   assert.equal(status.textContent,'재생 대기');assert.match(status.title,/3D 시점/);
+   controls.sample={entity:{...uam,kind:'aircraft'},nearby:[]};controls.paint();
+   assert.equal(status.textContent,'항공기 대표 합성음');assert.match(status.title,/다를 수 있음/);
+   for(const text of [status.textContent,'음소거','재생 대기'])assert.doesNotMatch(text,/습니다|하세요|세요\./,'no sentence on the line');
+ }finally{await controls.destroy();}
 });

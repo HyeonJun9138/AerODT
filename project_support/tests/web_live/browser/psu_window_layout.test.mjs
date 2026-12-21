@@ -9,8 +9,8 @@ test('managed PSU distributes window height through console and content',()=>{
  }
  assert.match(body('.ww-content>.psu-control.ww-managed>.psu-console-content'),/flex:1/);
 });
-test('managed PSU live and practice areas use remaining height instead of viewport caps',()=>{
- for(const child of ['.psu-live-workspace','.psu-practice']){
+test('managed PSU overview and detail use remaining height instead of viewport caps',()=>{
+ for(const child of ['.psu-live-workspace','.psu-monitor']){
   const rule=body('.ww-content>.psu-control.ww-managed '+child);
   for(const property of ['flex:1','height:auto','min-height:0','max-height:none'])assert.ok(rule.includes(property),property);
  }

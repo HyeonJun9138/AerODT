@@ -11,11 +11,12 @@ from digital_twin.simulation import flight_simulation, native_flight_engine
 
 
 class FlightExecution:
-    def __init__(self, *, planning, runs, root, engine='auto', native=None, kinematic=None):
+    def __init__(self, *, planning, runs, root, engine='auto', native=None, kinematic=None, electric=None):
         self.planning, self.runs, self.root = planning, runs, root
         self.engine = engine if engine in ('auto', 'native', 'kinematic') else 'auto'
         self._native = native or native_flight_engine.run
         self._kinematic = kinematic or flight_simulation.run
+        self._electric = electric
         # Current dashboard is a single-flight batch tool. Keep expensive native
         # jobs bounded while HTTP reads and the live twin remain responsive.
         self._calculation = threading.BoundedSemaphore(1)
@@ -69,11 +70,20 @@ class FlightExecution:
         }
         rate = body.get('rate_hz', flight_simulation.DEFAULT_RATE_HZ)
         flown, refused = None, None
-        if self.engine != 'kinematic':
+        weather = (plan.get('request') or {}).get('flight_weather')
+        if (plan.get("aircraft") or {}).get("electric_visual"):
+            if self._electric is None:
+                raise ValueError("electric_design: 비행 시험실의 전기 비행 모델이 설치되지 않았습니다.")
+            spec = self.planning.electric_design(plan["aircraft"]["asset_id"])
+            flown = self._electric(plan, spec, rate)
+        elif weather is not None and self.engine == 'kinematic':
+            raise ValueError('flight_weather: 기상 모사에는 네이티브 비행 엔진이 필요합니다.')
+        if flown is None and self.engine != 'kinematic':
             try:
                 flown = self._native(plan, rate, root=self.root)
             except ValueError as problem:
-                if self.engine == 'native':
+                if (weather is not None or self.engine == 'native' or (plan.get('aircraft') or {}).get('flight_model')
+                        or str(problem).startswith('flight_model:')):
                     raise
                 # Existing auto fallback policy is preserved and disclosed.
                 refused = str(problem)

@@ -157,7 +157,7 @@ class Rig:
         write_glb(dest, self.doc, self.bin)
         compact = self.directory / 'flight_compact.glb'
         subprocess.run(['node', str(Path(__file__).with_name('prepare_flight_mesh.mjs')), str(dest), str(compact), 'floor',
-                        *(['airtaxi'] if self.meta['asset_id'] in ('kp2a', 'amvlab_evtol', 'joby_s4') else [])], check=True)
+                        *(['airtaxi'] if self.meta['asset_id'] in ('amvlab_evtol', 'joby_s4') else [])], check=True)
         compact.replace(dest)
         rig = {'axis': 'y', 'nodes': self.spin, 'tilt': {'axis': 'z', 'sign': -1, 'frame': 'parent', 'nodes': self.tilt}}
         rig['control_surfaces']={'source':'attitude_proxy_not_actuator_telemetry','nodes':self.controls}
@@ -258,36 +258,6 @@ def joby():
     d['nodes'][0]['rotation'] = [0, -math.sqrt(.5), 0, math.sqrt(.5)]
     d['nodes'][0]['translation'] = [-4.08, 1.953, 0]
     r.finish('AirTaxi-matched display extent; -Z nose normalized to +X. Front four tilt forward and rear pair backward; front disc hubs aligned to pod-tip hinges with short connecting necks. Pearl-white body, dark authored windows, wing control surfaces neutralized. Visual geometry only, not engineering joint data.')
-
-
-def kp2():
-    r = Rig('kp2a'); d = r.doc
-    bake_rest_skins(r)
-    from restore_kp2_decals import restore
-    print('KP2 decals:', restore(r))
-    scene = d['scenes'][d.get('scene', 0)]
-    controls=[]
-    # The export already supplies four distinct FlightSurface primitives.
-    for i,p in enumerate(list(d['meshes'][0]['primitives'])):
-        attrs={k:read_accessor(d,r.bin,a) for k,a in p['attributes'].items()}
-        ps=attrs['POSITION'];edge=max(v[0] for v in ps)
-        leading=[v for v in ps if v[0]>=edge-.04]
-        pivot=[sum(v[a] for v in leading)/len(leading) for a in range(3)]
-        indices=[v[0] for v in read_accessor(d,r.bin,p['indices'])]
-        mesh=r.submesh(p,attrs,indices,set(range(len(ps))),pivot)
-        side=1 if pivot[2]>0 else -1
-        wing=i in (0,3)
-        controls.append(register(r,f'KP2_control_surface_{i}',mesh,pivot,[0,0 if wing else side*.85,1],
-            {'roll':-side} if wing else {'pitch':-1,'yaw':side*.7}))
-    d['nodes'][0].pop('mesh',None);scene['nodes'].extend(controls)
-    for side, sign in [('L', -1), ('R', 1)]:
-        ids = [25 if side == 'L' else 50, 77 if side == 'L' else 76]
-        ids += [n for n in (98, 99, 100, 101, 104, 105, 108, 109, 112, 113) if d['nodes'][n]['name'].endswith('_'+side)]
-        h = r.hinge('KP2_front_'+side, [1.7112711, .0951081, sign*2.2499001], ids, 'z', -1, 90)
-        scene['nodes'] = [n for n in scene['nodes'] if n not in ids]+[h]
-    r.spin = copy.deepcopy(r.meta['rotors']['nodes'])
-    # Rest of the aircraft, including aft vertical rotors, remains unchanged.
-    r.finish('Front assemblies authored horizontal: +90 deg at VTOL, 0 deg at cruise. Pivot from source TiltServoMain; AirTaxi-matched display extent. Rear rotors remain vertical. Original KADA/VIBUM PNGs retained; enlarged side marks below canopy and two horizontal top rows use the user display layout.')
 
 
 def evtol():
@@ -426,5 +396,8 @@ def x57():
     r.finish('Hypothetical wing-tip VTOL conversion, not real X-57 capability. Twelve inboard propellers rotate only at tilt >=85 deg by user display policy; not actual X-57 high-lift operation. Synthetic pearl-white livery and dark cabin glazing. Original NASA model preserved; .0254 visual scale retained.')
 
 
+# The KP-2A left this chain on 2026-11-30: `kp2()` wrote the six-seat `kp2a/flight_model.glb` and pointed
+# asset.json's flight_visual at it. Its flight visual is built from model.glb and detailed_cabin_model.glb by
+# build_kp2a_refined_visual.py and build_kp2a_cockpit.py (ADR 20261126_drone_vdt_kp2.md, 2026-11-30).
 if __name__ == '__main__':
-    joby(); kp2(); evtol(); x57()
+    joby(); evtol(); x57()

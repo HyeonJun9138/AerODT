@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>업데이트 중 · AeroDT</title>
+<style>
+{{tokens}}
+* { box-sizing:border-box }
+body { margin:0; padding:var(--adt-space-4); display:grid; place-items:center; min-height:100vh; min-height:100dvh;
+  font:16px/1.6 system-ui,sans-serif; word-break:keep-all; color:var(--adt-color-text-1);
+  background:radial-gradient(ellipse at 20% 0%,var(--adt-ambient-3),transparent 66%),var(--adt-color-bg) }
+main { width:min(100%,30rem); padding:clamp(22px,5vw,40px); background:var(--adt-color-frame);
+  border:1px solid var(--adt-color-border); border-radius:var(--adt-radius-panel); box-shadow:var(--adt-shadow-overlay) }
+strong { color:var(--adt-color-accent); font-size:22px; font-style:italic; letter-spacing:-.04em }
+h1 { font-size:clamp(22px,5vw,28px); margin:var(--adt-space-6) 0 var(--adt-space-1); letter-spacing:-.035em }
+p,dt { margin:0; color:var(--adt-color-text-2); font-size:14px }
+dl { padding:var(--adt-space-4) 0; margin:var(--adt-space-6) 0; border-block:1px solid var(--adt-color-border);
+  display:grid; grid-template-columns:auto 1fr; gap:var(--adt-space-2); align-items:center }
+dd { margin:0; text-align:right; font-size:14px; font-variant-numeric:tabular-nums }
+#elapsed { font-weight:650; font-size:22px; color:var(--adt-color-accent) }
+a { color:var(--adt-color-accent); font-size:14px; text-underline-offset:4px }
+</style>
+</head>
+<body>
+<main>
+<strong>AeroDT</strong>
+<h1>서버 업데이트 중입니다</h1>
+<p>잠시만 기다려 주세요. 서버가 준비되면 자동으로 로그인 화면이 열립니다.</p>
+<dl>
+<dt>시작 시각</dt><dd>{{started}}</dd>
+<dt>경과 시간</dt><dd id="elapsed" role="timer">00:00:00</dd>
+</dl>
+<a href="/">다시 접속하기</a>
+</main>
+<script>
+const start = Date.now() - {{elapsed}};
+document.querySelector('dd').textContent = '{{started}}'.slice(0,19).replace('T', ' ') + ' KST';
+function showTime() {
+  const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
+  document.querySelector('#elapsed').textContent = [Math.floor(s/3600),Math.floor(s/60)%60,s%60]
+    .map(n => String(n).padStart(2,'0')).join(':');
+}
+showTime();
+setInterval(showTime, 1000);
+async function check() {
+  try {
+    const r = await fetch('/healthz', {cache:'no-store',credentials:'omit'});
+    if (r.ok && (await r.json()).live === true) return location.replace('/');
+  } catch {}
+  setTimeout(check,3000);
+}
+setTimeout(check,3000);
+</script>
+</body>
+</html>

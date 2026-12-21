@@ -10,6 +10,7 @@ ACCEL_MPS2 = 0.6
 LATERAL_MPS2 = 0.5
 CORNER_TRIM_M = 2.0
 YAW_RATE_DPS = 10.0
+TAXI_START_STOP_HOLD_S = 8.0
 
 
 def turn_delta(a, b):
@@ -105,8 +106,8 @@ def heading_at(profile, fraction, seconds):
     headings=profile.get('headings_deg')
     if not headings:return None
     alignment=profile.get('heading_alignment')
-    if alignment and seconds<alignment['duration_s']:
-        t=max(0.0,seconds)/alignment['duration_s'];ease=t*t*(3-2*t)
+    if alignment and seconds<alignment.get('start_s',0)+alignment['duration_s']:
+        t=max(0.0,seconds-alignment.get('start_s',0))/alignment['duration_s'];ease=t*t*(3-2*t)
         return (alignment['from_deg']+turn_delta(alignment['from_deg'],headings[0])*ease)%360
     import bisect
     distances=profile['distances_m'];distance=max(0,min(1,fraction))*distances[-1]
@@ -115,13 +116,15 @@ def heading_at(profile, fraction, seconds):
     return (headings[i]+turn_delta(headings[i],headings[i+1])*f)%360
 
 
-def align_start(leg, heading):
+def align_start(leg, heading, *, start_s=0):
     """Reserve stopped time to align after actual touchdown, before taxi motion."""
     profile=leg.get('ground_motion')
     if not profile or not profile.get('headings_deg'):return
     duration=max(.1,1.5*abs(turn_delta(heading,profile['headings_deg'][0]))/YAW_RATE_DPS)
     profile['heading_alignment']={'from_deg':heading,'duration_s':duration}
-    extra=max(0,duration+1-profile['times_s'][0])
+    if start_s:
+        profile['heading_alignment']['start_s']=start_s
+    extra=max(0,start_s+duration+1-profile['times_s'][0])
     profile['times_s']=[t+extra for t in profile['times_s']]
     leg['duration_s']=math.ceil((leg['duration_s']+extra)*10)/10
 

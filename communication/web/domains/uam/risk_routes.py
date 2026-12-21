@@ -46,7 +46,7 @@ def create_risk_router(predict, read_settings, write_settings, describe_model, p
                 if not math.isfinite(value) or not low<=value<=high:raise ValueError(field)
                 if field=='horizon_s' and value not in (5,10,15):raise ValueError(field)
                 options[field]=value
-        except (ValueError,TypeError):return response({'message':'반경·고도·시간 범위를 확인하세요.'},422)
+        except (ValueError,TypeError):return response({'message':'반경, 고도, 시간 범위를 확인하세요.'},422)
         # No inference queue behind another viewer: clients retry on their next poll.
         if not busy.acquire(blocking=False):return response({'message':'주변 예측 계산 중입니다.'},503)
         try:
