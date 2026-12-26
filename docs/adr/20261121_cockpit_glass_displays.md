@@ -19,7 +19,7 @@
    화면 속 숫자의 **의미는 그대로**다. 속도는 비행 기록의 지상속도이며 대기속도가 아니라서 이름표가 `GS`이고 아래 기준 표시(`SPD GS` /
    `SPD REC` / `SPD ECEF`)와 "Not airspeed" 설명이 남는다. 고도 기준을 모르면 `ALT REF ?`이다. 속도 구간(V-speed)이나 선택 고도·선택
    방위 표지는 모델이나 상태에 근거 값이 없어 그리지 않는다.
-3. **계산을 그림에서 떼어 낸다.** `cockpit_scales.js`는 단위 집합, 띠 눈금 위치, 수직속도 비율, 지구 고정 속도에서 지상 진행 방향(track)과
+3. **계산을 그림에서 떼어 낸다.** `cockpit_scales.js`(지금은 `platform/web/flight_instruments.js`)는 단위 집합, 띠 눈금 위치, 수직속도 비율, 지구 고정 속도에서 지상 진행 방향(track)과
    비행경로각을 뽑는 식, 항로 편차 막대를 숫자로만 다룬다(시험 `cockpit_scales.test.mjs`).
 4. **새로 그리는 값은 기존 입력에서만 나온다.** 비행경로 표지와 진행 방향 표지는 `velocity_ecef_mps`에서 얻고, 대기 중에는 지상속도 8 m/s
    (약 15 kt) 미만이면 비행경로각을 그리지 않는다. `cockpit_state.js`가 관측 위치 기준으로 `track_deg`, `flight_path_deg`를 더해 준다(기존

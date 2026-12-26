@@ -62,6 +62,8 @@ def test_maintenance_serves_no_forms_and_yields_the_port(tmp_path):
     "solutions/satellite/profiles/orbit_sim/solution.json",
     "platform/modules/orbit_studio.module.json",
     "engine/contracts/include/aerodt/engine/contracts/state_snapshot.hpp",
+    "data/terrain/local_dem.py",
+    "third_party/pybind11/include/pybind11/pybind11.h",
 ])
 def test_release_counts_updates_once_and_skips_restarts(tmp_path, relative):
     from server.simulation_host.release import release_version
@@ -76,6 +78,31 @@ def test_release_counts_updates_once_and_skips_restarts(tmp_path, relative):
     assert release_version(tmp_path) == f"{release.BASE}.1"
     page.write_text("third")
     assert release_version(tmp_path) == f"{release.BASE}.2"
+
+
+def test_reworded_notes_are_not_published_again(tmp_path):
+    """A note is known by the checksum of its words: a server that published it before it got other words only takes the new words."""
+    import hashlib
+    import json
+    from pathlib import Path
+    import sqlite3
+    from server.simulation_host.release import NOTES, register_release
+    path = tmp_path / NOTES
+    path.parent.mkdir(parents=True)
+    path.write_bytes((Path(__file__).resolve().parents[2] / NOTES).read_bytes())
+    version, shown = register_release(tmp_path)
+    notes = {hashlib.sha256(json.dumps(note, sort_keys=True).encode()).hexdigest(): note for note in json.loads(path.read_bytes())}
+    assert set(release._REWORDED.values()) <= set(notes)
+    with sqlite3.connect(tmp_path / "data/workspace/settings/web_release_8766.sqlite3") as db:
+        for old, new in release._REWORDED.items():
+            db.execute("UPDATE release_history SET note='{}', note_hash=? WHERE note_hash=?", (bytes.fromhex(old), bytes.fromhex(new)))
+        db.execute("UPDATE release SET digest=x'00'")
+        before, = db.execute("SELECT count(*) FROM release_history").fetchone()
+    after, now_shown = register_release(tmp_path)
+    assert int(after.rsplit(".", 1)[1]) == int(version.rsplit(".", 1)[1]) + 1       # the build changed, no note is new
+    with sqlite3.connect(tmp_path / "data/workspace/settings/web_release_8766.sqlite3") as db:
+        assert db.execute("SELECT count(*) FROM release_history").fetchone() == (before + 1,)
+        assert not db.execute("SELECT count(*) FROM release_history WHERE note='{}'").fetchone()[0]
 
 
 def test_release_migrates_and_publishes_only_reviewed_notes(tmp_path, monkeypatch):
@@ -318,3 +345,29 @@ def test_restart_never_forces_termination_during_operator_data_work(tmp_path, mo
         with pytest.raises(RuntimeError):
             restart.restart_existing(tmp_path, 8766, "127.0.0.1", timeout=.1)
     assert not process.killed
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='the priorities of Windows')
+def test_a_server_started_by_the_scheduled_look_is_no_background_program(tmp_path):
+    """The scheduler runs the look below normal and behind everybody at the disk; what it starts must not stay there."""
+    report = ('import ctypes; me = ctypes.c_void_p(-1); disk = ctypes.c_ulong(9); '
+              'ctypes.windll.ntdll.NtQueryInformationProcess(me, 33, ctypes.byref(disk), 4, None); '
+              'print(ctypes.windll.kernel32.GetPriorityClass(me), disk.value)')
+    look = tmp_path / 'look.py'
+    look.write_text(f'''
+import sys
+import psutil
+sys.path.insert(0, {str(Path(__file__).resolve().parents[2])!r})
+from tools import server_watch
+me = psutil.Process()
+me.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+me.ionice(psutil.IOPRIO_LOW)
+server_watch.PYTHON = sys.executable
+with open(sys.argv[1], 'wb') as output:
+    started, _ = server_watch.spawn(['-S', '-c', {report!r}], output)
+    started.wait(30)
+''', encoding='utf-8')
+    subprocess.run([sys.executable, str(look), str(tmp_path / 'answer.txt')], check=True, timeout=60)
+    priority, disk = map(int, (tmp_path / 'answer.txt').read_text().split())
+    assert priority not in (psutil.BELOW_NORMAL_PRIORITY_CLASS, psutil.IDLE_PRIORITY_CLASS)
+    assert disk == int(psutil.IOPRIO_NORMAL)

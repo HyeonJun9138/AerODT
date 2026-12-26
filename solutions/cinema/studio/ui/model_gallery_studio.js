@@ -56,7 +56,7 @@ export class ModelGalleryStudio{
     makeStage=(options)=>import('./model_stage.js').then(({ModelStage})=>new ModelStage(options)),groups=null,
     // handheld: the page runs in a phone or tablet browser (the page says so: visualization/memory_class.js) and the
     // stage keeps a handheld page's budget (model_stage.js STAGE_BUDGET).
-    handheld=false,listPorts=null,flightOptions=null,previewPlan=null,listDesigns=null,initialDesign=null,
+    handheld=false,listPorts=null,flightOptions=null,previewPlan=null,listDesigns=null,
     makeSound=options=>new StageSound(options)}={}){
     // `groups`: the groups of the index this page shows, as the Library of a home domain names them; none, all of them.
     Object.assign(this,{document,window,host,fetch,style,runtime,muxer,storage,makeStage,groups});
@@ -68,7 +68,6 @@ export class ModelGalleryStudio{
     // A look the operator picked is kept; until then each kind of model opens in the look that suits it.
     this.settings={...DEFAULT_SETTINGS,...(saved.settings??{}),turntable:false,...POSE_SETTINGS};
     this.lookChosen=Boolean(saved.lookChosen);this.wanted=saved.asset??null;this.wantedVariant=saved.variant??null;
-    if(initialDesign){this.wanted=initialDesign;this.wantedVariant=null;}
     this.save={guides:true,still:'uhd',stillQuality:'standard',film:'fhd',filmQuality:'standard',fps:30,seconds:8,
       journey:'hd',clear:false,detail:true,...(saved.save??{}),view:'current'};
     this.job=null;
@@ -217,7 +216,7 @@ export class ModelGalleryStudio{
     this.paintAvailability();
   }
   wiperField(label){
-    const h=this.h.bind(this),auto=h('option',{value:'auto',text:'자동 · 대기'});
+    const h=this.h.bind(this),auto=h('option',{value:'auto',text:'자동 (대기)'});
     const select=h('select',{class:'adt-select adt-select--s','aria-label':label,
       onchange:()=>this.setMotion({wiper:select.value})},auto,
       h('option',{value:'low',text:'저속'}),h('option',{value:'high',text:'고속'}),h('option',{value:'off',text:'끄기'}));
@@ -226,7 +225,7 @@ export class ModelGalleryStudio{
   paintWipers(){
     const {weather,landscape,background,wiper}=this.settings;
     const outdoor=landscape!=='studio'&&background==='look';
-    const auto=outdoor&&weather==='rain'?'자동 · 비':outdoor&&weather==='snow'?'자동 · 눈':'자동 · 대기';
+    const auto=outdoor&&weather==='rain'?'자동 (비)':outdoor&&weather==='snow'?'자동 (눈)':'자동 (대기)';
     const field=this.motion.wiper;
     field.node.hidden=!this.facts?.motion?.wiper;
     if(field.auto.textContent!==auto)field.auto.textContent=auto;
@@ -559,8 +558,8 @@ export class ModelGalleryStudio{
     }
     const layout=this.ports.find(p=>p.id===origin)?.layout;
     fill(this.placement,layout?[
-      ...layout.gates.map(g=>({id:'gate:'+g.id,name:'GATE · '+g.id})),
-      ...layout.fatos.map(f=>({id:'pad:'+f.id,name:'FATO · '+f.id})),
+      ...layout.gates.map(g=>({id:'gate:'+g.id,name:'GATE '+g.id})),
+      ...layout.fatos.map(f=>({id:'pad:'+f.id,name:'FATO '+f.id})),
       ...(this.to.select.value?[{id:'taxi',name:'지상 이동'}]:[]),
     ]:[]);
   }
@@ -1015,7 +1014,7 @@ export class ModelGalleryStudio{
   async routeFor(from,to,asset){
     if(!from||!to||!this.previewPlan)throw new Error('연결된 버티포트 없음');
     const model=this.network?.visual_models?.find(m=>m.id===asset.id);
-    if(asset.group==='lab'&&!model)throw new Error('비행체 분석에서 설계 조건과 저장 버전을 확인하세요.');
+    if(asset.group==='lab'&&!model)throw new Error('설계 조건 미충족 또는 이전 저장 버전');
     const {plan}=await this.previewPlan({from_vertiport:from.id,to_vertiport:to.id,
       from_gate:this.departGate.select.value,to_gate:this.arriveGate.select.value,
       passengers:asset.group==='drone'?0:Math.min(2,model?.passenger_capacity??2),

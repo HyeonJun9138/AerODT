@@ -3,16 +3,16 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/simulation/sensors/native_sensor_suite.hpp"
+#include "aerodt/engine/simulation/sensors/native_sensor_suite.hpp"
 
 namespace {
 
-using aerodt::digital_twin::contracts::VehicleState;
-using aerodt::digital_twin::simulation::sensors::CameraSensorParameters;
-using aerodt::digital_twin::simulation::sensors::GpsSensorParameters;
-using aerodt::digital_twin::simulation::sensors::ImuSensorParameters;
-using aerodt::digital_twin::simulation::sensors::NativeSensorSuite;
-using aerodt::digital_twin::simulation::sensors::NativeSensorSuiteParameters;
+using aerodt::engine::contracts::VehicleState;
+using aerodt::engine::simulation::sensors::CameraSensorParameters;
+using aerodt::engine::simulation::sensors::GpsSensorParameters;
+using aerodt::engine::simulation::sensors::ImuSensorParameters;
+using aerodt::engine::simulation::sensors::NativeSensorSuite;
+using aerodt::engine::simulation::sensors::NativeSensorSuiteParameters;
 
 void Near(double actual, double expected, double tolerance, const char* label) {
   if (std::abs(actual - expected) > tolerance) {

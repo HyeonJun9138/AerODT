@@ -1,10 +1,12 @@
 #pragma once
+
+#include <numbers>
 #include "../0.1.0/front_tiltrotor_config.hpp"
 
 // Retain the validated research dynamics/gains; add the manual-input and
 // physical ground-contact policy without modifying the 0.1.0 baseline.
 inline void ApplyFrontTiltrotorOperationalConfig(
-    aerodt::digital_twin::runtime::UamRuntimeConfig& c) {
+    aerodt::engine::runtime::UamRuntimeConfig& c) {
   ApplyFrontTiltrotorConfig(c);
   c.package_version = "0.2.0";
   c.controller_id = "front-tiltrotor-wrench-v3";

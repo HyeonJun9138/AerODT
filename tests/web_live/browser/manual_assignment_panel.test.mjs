@@ -56,7 +56,7 @@ test('a matching flight standing ready is taken without anything to press', asyn
   assert.deepEqual(calls[1], ['assign', {seats: 4, vertiport: 'VP1', flight_id: 'F1'}]);
   assert.deepEqual(calls[2], ['assigned', 'A1'], '그리고 조종석으로 넘긴다');
   assert.equal(made.assignment.aircraft_id, 'A1');
-  assert.match(said.at(-1)[1], /수동 비행 배정: A1, VP1 → VP2/);
+  assert.match(said.at(-1)[1], /수동 비행 배정: A1, VP1 출발, VP2 도착/);
 });
 
 test('waiting is the ordinary state, and it is not asked about twice a second', async () => {

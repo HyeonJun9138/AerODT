@@ -20,7 +20,7 @@ from data.terrain.local_dem import LocalDem
 
 
 KOREA_TILEMAKER_SHA256 = "7dc7a55435547bed8f68a1e314b8e9f62b76d9cdc98c17a021b390697fb438eb"
-OSM_CREDIT = "© OpenStreetMap contributors · OpenMapTiles schema · Tilemaker"
+OSM_CREDIT = "© OpenStreetMap contributors, OpenMapTiles schema, Tilemaker"
 OSM_URL = "https://www.openstreetmap.org/copyright"
 SRTM_URL = "https://doi.org/10.5066/F7PR7TFT"
 MAX_TILES = 100
@@ -75,13 +75,13 @@ def sample_local_terrain(workspace,bounds,cols,rows,*,allow_surface=False,dem_di
             if any(v is None for v in heights):
                 continue
             is_srtm = "srtm" in str(meta.get("credit","")).casefold()
-            source = {"provider":"local_dem", "label":"로컬 지면고" if ground else "로컬 표면고 · 근사",
+            source = {"provider":"local_dem", "label":"로컬 지면고" if ground else "로컬 표면고 (근사)",
                       "surface_type":"bare_earth" if ground else "surface_approximation",
                       "attribution":meta.get("credit","사용자 제공 로컬 DEM"),
                       "vertical_datum":"WGS84 ellipsoid", "source_vertical_datum":meta["vertical_datum"],
                       "version":meta.get("version"), "manifest_sha256":hashlib.sha256(manifest.read_bytes()).hexdigest(),
                       "note":"로컬 지면고를 원 격자에서 보간했습니다." if ground else
-                             "표면고에는 건물·수목 잔차와 시각 보정이 남아 건물 높이가 이중 반영될 수 있습니다."}
+                             "표면고에는 건물과 수목의 잔차, 시각 보정이 남아 건물 높이가 이중 반영될 수 있습니다."}
             if is_srtm:
                 source.update(url=SRTM_URL,native_resolution_m=30)
             return heights,source
@@ -231,12 +231,12 @@ def local_buildings(workspace,bounds,*,mbtiles_path=None):
                          "basis":"render" if height is not None else "unknown", "name":name,
                          "rings":[[list(p) for p in ring.coords] for ring in (polygon.exterior,*polygon.interiors)]})
     outlines.sort(key=lambda o:o["id"])
-    source = {"provider":"local_mbtiles", "label":"로컬 3D 건물 · OpenMapTiles",
+    source = {"provider":"local_mbtiles", "label":"로컬 3D 건물 (OpenMapTiles)",
               "url":"https://openmaptiles.org/schema/#building",
               "attribution":meta["attribution"] if declared else OSM_CREDIT,
-              "license":"ODbL 1.0" if declared else "사용자 보유 로컬 자료 · 원본 패키지의 재배포 조건 미기재",
+              "license":"ODbL 1.0" if declared else "사용자 보유 로컬 자료, 원본 패키지의 재배포 조건 미기재",
               "license_url":OSM_URL, "snapshot":{"sha256":digest,"tile_count":count,"zoom":z},
               "feature_count":len(outlines), "road_count":len(roads),
-              "note":"3D 표현용 render_height에는 태그·층수 환산이 섞입니다. 미기재 및 기본 한 층(3.66 m)은 미상입니다. "
+              "note":"3D 표현용 render_height에는 태그와 층수 환산이 섞입니다. 미기재 및 기본 한 층(3.66 m)은 미상입니다. "
                      "도형은 지도용으로 단순화되어 있고 타일 경계에서 같은 높이로 맞닿는 건물이 합쳐질 수 있습니다."}
     return outlines,roads,source

@@ -15,7 +15,7 @@
 
 ## 실제 화면
 
-`project_support/tools/web_visualization/vertiport_studio_screens.mjs`가 헤드리스 Edge에서 별도 포트(18850) 서버의
+`tools/web_visualization/vertiport_studio_screens.mjs`가 헤드리스 Edge에서 별도 포트(18850) 서버의
 작업실을 실제 마우스·키 입력으로 조작했다. 저장 요청은 서버로 보내지 않았다(템플릿·점검·분석 요청 9건만 통과,
 그 밖의 쓰기 7건은 차단). 페이지 오류 0, 콘솔 오류 0, 14장.
 보존: `data/workspace/logs/runs/20261118T095014Z-vertiport-studio/`(마지막 실행).

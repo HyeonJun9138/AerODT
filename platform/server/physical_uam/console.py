@@ -10,10 +10,11 @@ import time
 
 from data.simulation.physical_console import PhysicalConsoleFiles
 from data.terrain.local_dem import LocalDem
+from foundation.plain import plain
 from models import flight_schedule,route_network
 from models import vehicle_flight_models
 from models.vertiport_layout import validate_definition,generate_layout
-from engine.simulation.scenario_engine import ScenarioEngine,Phase,Route
+from engine.simulation.scenario_engine import ScenarioEngine,Phase
 from engine.simulation.decision_policy import validate as validate_policy
 
 KST=timezone(timedelta(hours=9))
@@ -186,7 +187,11 @@ class PhysicalConsole:
                 if config['terrain']=='dem' and not self.dem:raise ValueError('가져온 DEM이 없습니다. 평탄 시험환경을 선택해 주세요.')
                 elevation=self.dem.sample if config['terrain']=='dem' else lambda lat,lon:config['flat_height_m']
                 from solutions.aam.integrated_operations.mission.vertiport_operator import VertiportOperators
-                engine=ScenarioEngine(dict(schedule,flights=[flight]),vertiports=ports,network=network,
+                # This flight alone, by an aircraft that stands where it begins.
+                aircraft=[dict(row,home=flight['origin'],stand=flight['departure_stand'],flights=[flight['flight_id']],
+                               first_off_block_s=flight['off_block_s'],size_changes=[])
+                          for row in schedule['aircraft'] if row['aircraft_id']==flight['aircraft_id']]
+                engine=ScenarioEngine(dict(schedule,flights=[flight],aircraft=aircraft),vertiports=ports,network=network,
                     elevation=elevation,profile=self.profile,policy=self.policy,provisional_names=('지점 20',),
                     vertiport_operators=VertiportOperators(ports))
                 try:
@@ -195,9 +200,9 @@ class PhysicalConsole:
                     saved={'schema_version':1,'source':'Physical local plan/environment',
                         'flight_model':vehicle_flight_models.model(route.flight_model).reference(),
                         'visual_asset_id':flight.get('asset_id') or flight_schedule.seat_class(flight['seats'])['asset_id'],
-                        'flight':flight,'pilot_policy':engine.policy['pilot'],'departure':route.departure,'arrival':route.arrival,
+                        'flight':flight,'pilot_policy':plain(engine.policy['pilot']),'departure':dict(route.departure or {}),'arrival':dict(route.arrival or {}),
                         'heading_deg':engine._stand_place(flight['origin'],flight['departure_stand'])[3],
-                        'phases':[{'stage':p.stage,'label':p.label,'points':p.points,'duration_s':p.duration_s,'speed_mps':p.speed_mps,'detail':p.detail} for p in route.phases]}
+                        'phases':[{'stage':p.stage,'label':p.label,'points':[list(point) for point in p.points],'duration_s':p.duration_s,'speed_mps':p.speed_mps,'detail':dict(p.detail)} for p in route.phases]}
                 finally:engine.close()
                 saved=validate_saved(saved)
                 note='현재 선택한 환경에서 항로, DEM, FATO 고도를 다시 계산했습니다.'

@@ -89,18 +89,18 @@
 :host input[type=range]{accent-color:var(--adt-color-accent)}
 
 /* ---- Switches between views: the .adt-seg look --------------------------------------------- */
-:host :is(.sim-purpose-tabs,.sim-tabs,.plan-tabs,.sim-categories,.psu-workspace-tabs,.psu-view-tabs,.oa-tabs,.oa-subtabs,.dc-tabs){
+:host :is(.sim-tabs,.plan-tabs,.sim-categories,.psu-workspace-tabs,.psu-view-tabs,.oa-tabs,.oa-subtabs,.dc-tabs){
   display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px;width:auto;max-width:100%;box-sizing:border-box;
   padding:2px;margin:0 0 var(--adt-space-4);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
   background:var(--adt-color-track);box-shadow:none}
-:host :is(.sim-purpose-tab,.sim-tab,.plan-tabs button,.sim-category,.psu-workspace-tabs button,.psu-view-tabs button,.oa-tabs button,.oa-subtab,.dc-tab){
+:host :is(.sim-tab,.plan-tabs button,.sim-category,.psu-workspace-tabs button,.psu-view-tabs button,.oa-tabs button,.oa-subtab,.dc-tab){
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:0;min-height:var(--adt-control-s);
   padding:0 12px;margin:0;border:0;border-radius:var(--adt-radius-tag);background:transparent;color:var(--adt-color-text-2);box-shadow:none;
   font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);line-height:1.3;white-space:nowrap;word-break:keep-all;cursor:pointer;
   transition:background var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease}
-:host :is(.sim-purpose-tab,.sim-tab,.plan-tabs button,.sim-category,.psu-workspace-tabs button,.psu-view-tabs button,.oa-tabs button,.oa-subtab,.dc-tab):hover{
+:host :is(.sim-tab,.plan-tabs button,.sim-category,.psu-workspace-tabs button,.psu-view-tabs button,.oa-tabs button,.oa-subtab,.dc-tab):hover{
   background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
-:host :is(.sim-purpose-tab[aria-pressed=true],.sim-tab[aria-selected=true],.plan-tabs button[aria-selected=true],.sim-category[aria-pressed=true],
+:host :is(.sim-tab[aria-selected=true],.plan-tabs button[aria-selected=true],.sim-category[aria-pressed=true],
   .psu-workspace-tabs button[aria-selected=true],.psu-view-tabs button[aria-selected=true],.oa-tabs button[aria-selected=true],
   .oa-subtab[aria-current=page],.dc-tab[aria-selected=true]){
   background:var(--adt-color-thumb);color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);box-shadow:var(--adt-shadow-thumb)}
@@ -142,10 +142,8 @@
 :host .oa-kpi small,:host .oa-section-head>span,:host .oa-eyebrow,:host .oa-hour-pick,:host .oa-filter-label{font-size:var(--adt-text-meta)}
 
 /* ---- Simulation: 단일 비행 / 다중 비행 ------------------------------------------------------ */
-:host #drawer-body[data-simulation-flow=detail]>.sim-purpose-tabs{align-self:flex-start;margin:var(--adt-space-3) var(--adt-space-4) 0}
 /* 크게 보기: a form keeps one readable column (760) in the middle of the wide window; its scroll bar stays at the edge.
    Beside the map the window is narrower than the column and nothing changes. */
-:host #drawer-body[data-simulation-flow=detail]>.sim-purpose-tabs{margin-inline:max(var(--adt-space-4),calc((100% - 760px) / 2))}
 :host #drawer-body[data-simulation-flow=detail]>.sim-flow-detail{padding-inline:max(var(--adt-space-4),calc((100% - 760px) / 2))}
 :host #drawer-body:has(>.library-group){padding-inline:max(var(--adt-space-4),calc((100% - 760px) / 2))}
 :host .sim-flow-detail{padding:var(--adt-space-4)}
@@ -358,10 +356,12 @@
 :host .dm-head[aria-expanded=true] .dm-title{color:var(--adt-color-accent)}
 :host .dm-head .dm-title{flex-shrink:0}
 :host .dm-head .dm-sum{white-space:normal;overflow-wrap:anywhere;text-align:right;line-height:1.45}
-:host .dm-head{scroll-margin-top:60px}
+:host .dm-head{scroll-margin-top:var(--adt-space-3)}
 :host .dm-actions{gap:var(--adt-space-2);margin-top:var(--adt-space-3)}
 :host .dm-manual-want{font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
-:host .dm-manual-field{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+:host .dm-manual-field{flex:1 1 160px;min-width:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+:host .dm-manual-field>span{flex:none;white-space:nowrap}
+:host .dm-manual-field select{flex:1;min-width:0}
 /* 고급 설정 is the last section of the column: a fold between hairlines, not a box. */
 :host .sim-advanced-settings{margin:0;border:0;border-top:1px solid var(--adt-color-border);border-bottom:1px solid var(--adt-color-border);border-radius:0;background:transparent}
 :host .sim-advanced-settings>summary,:host .dm-planning-advanced>summary{padding:0 var(--adt-space-2);font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-1)}
@@ -775,7 +775,6 @@
   align-items:center;gap:var(--adt-space-1) var(--adt-space-3);min-height:var(--adt-control-m);margin:0;padding:2px 0;
   font-size:var(--adt-text-body);line-height:1.35;color:var(--adt-color-text-1);white-space:normal}
 :is(#main-workspace,.ww-content) .ww-settings-window :is(.setting-row-range,.sound-settings label){grid-template-columns:var(--settings-name) minmax(0,1fr) 44px}
-:is(#main-workspace,.ww-content) .ww-settings-window .setting-row-number{grid-template-columns:minmax(0,1fr) 88px auto}
 /* The look's rows stand on the same columns as every other row. (The weather's own rule, written for the panel this
    window replaced, gave it a narrower gap: its choices started eight pixels left of the rows around it.) Its seven
    choices are as wide as their words and share what is left, so the longest (구름 조금) is not the one that is cut. */
@@ -796,15 +795,11 @@ html:lang(en) :is(#main-workspace,.ww-content) .ww-settings-window .scene-look .
   padding:0 8px;border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);background:var(--adt-color-field);color:var(--adt-color-text-1);
   color-scheme:inherit;font:inherit;font-size:var(--adt-text-body);text-overflow:ellipsis;cursor:pointer;transition:border-color var(--adt-motion-hover) var(--adt-ease)}
 :is(#main-workspace,.ww-content) .ww-settings-window .setting-row select option{background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
-:is(#main-workspace,.ww-content) .ww-settings-window .setting-row-number input[type=number]{box-sizing:border-box;width:100%;height:var(--adt-control-m);min-height:var(--adt-control-m);
-  padding:0 8px;border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);background:var(--adt-color-field);color:var(--adt-color-text-1);
-  font:inherit;font-size:var(--adt-text-small);text-align:right;font-variant-numeric:tabular-nums}
 :is(#main-workspace,.ww-content) .ww-settings-window :is(.setting-row select,.setting-row input):hover:not(:disabled){border-color:var(--adt-color-border-strong)}
 :is(#main-workspace,.ww-content) .ww-settings-window :is(.setting-row,.sound-settings) input[type=range]{box-sizing:border-box;width:100%;min-width:0;height:20px;margin:0;
   accent-color:var(--adt-color-accent);cursor:pointer}
 :is(#main-workspace,.ww-content) .ww-settings-window :is(.setting-value,.sound-settings output,.flight-weather .wx-summary){min-width:0;text-align:right;font-size:var(--adt-text-body);
   font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
-:is(#main-workspace,.ww-content) .ww-settings-window .setting-row-number .setting-value{text-align:left}
 :is(#main-workspace,.ww-content) .ww-settings-window :is(select,input,button,summary):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
 
 /* One of a few: the .adt-seg look, a sunken track with the chosen one raised. */
@@ -839,7 +834,7 @@ html:lang(en) :is(#main-workspace,.ww-content) .ww-settings-window .scene-look .
     flex:1 0 auto;min-width:max-content;min-height:calc(var(--adt-control-m) - 6px);padding-inline:6px}
 }
 @container display-options (max-width:270px){
-  :is(#main-workspace,.ww-content) .ww-settings-window .setting-row:not(.setting-row-number,.setting-row-range):has(select){
+  :is(#main-workspace,.ww-content) .ww-settings-window .setting-row:not(.setting-row-range):has(select){
     grid-template-columns:minmax(0,1fr)}
 }
 
@@ -862,7 +857,6 @@ html:lang(en) :is(#main-workspace,.ww-content) .ww-settings-window .scene-look .
 :is(#main-workspace,.ww-content) .ww-settings-window .sound-settings{margin:var(--adt-space-1) 0 0;padding:0;border:0}
 @media(prefers-reduced-motion:reduce){:is(#main-workspace,.ww-content) .ww-settings-window *{transition:none!important}}
 
-/* Opening the list needs only the manifests. Load states on graph or replay. */
 :host #plan-monitor-slot:not(:empty){margin-block:var(--adt-space-2)}
 :host .plan-playback-actions #plan-monitor-slot:empty{display:none}
 :host .plan-playback-actions:has(button){display:flex;flex-wrap:wrap;gap:var(--adt-space-2);margin-top:var(--adt-space-2)}
@@ -870,185 +864,6 @@ html:lang(en) :is(#main-workspace,.ww-content) .ww-settings-window .scene-look .
   flex:1 1 140px;min-width:0;margin:0;padding:0;border:0}
 :host .plan-playback-actions button{width:100%;min-height:var(--adt-control-m);height:auto;
   padding:var(--adt-space-1) var(--adt-space-2);white-space:normal;line-height:1.35}
-:host #drawer-body[data-simulation-flow=detail]>.sim-purpose-tabs{display:flex;align-self:stretch;box-sizing:border-box;
-  width:auto;max-width:none;gap:var(--adt-space-1)}
-:host .sim-purpose-tabs .sim-purpose-tab{flex:1 1 0;justify-content:center;min-height:32px;min-width:0;
-  padding-inline:var(--adt-space-2);white-space:normal;line-height:1.35;word-break:keep-all}
-/* One aircraft, with a choice of controls or test conditions. The map route
-   has its own aircraft list, so it stays separate from the selected model. */
-:host #plan-slot.sim-aircraft-desk{container:aircraft-desk/inline-size;display:grid;gap:var(--adt-space-3);min-width:0}
-:host .sim-aircraft-desk h3{font:inherit;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);
-  color:var(--adt-color-text-1);margin:0}
-:host .sim-aircraft-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--adt-space-2)}
-:host .sim-aircraft-choices:empty,:host .sim-flight-modes:empty{display:none}
-:host .sim-aircraft-choices .sim-aircraft-choice{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--adt-space-2);
-  min-width:0;height:auto;padding:var(--adt-space-2) 0;background:var(--adt-color-surface-raised);
-  color:var(--adt-color-text-1);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
-  font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
-:host .sim-aircraft-choice img{width:94%;height:clamp(54px,10vh,88px);object-fit:contain;pointer-events:none}
-:host .sim-aircraft-choice[aria-pressed=true]{
-  background:var(--adt-color-accent-soft);color:var(--adt-color-accent);
-  border-color:var(--adt-color-accent);box-shadow:inset 0 0 0 1px var(--adt-color-accent)}
-:host .sim-aircraft-choice{position:relative}
-:host .sim-aircraft-choice[aria-pressed=true] span{font-weight:var(--adt-weight-bold)}
-:host .sim-aircraft-choice .adt-icon{display:none}
-:host .sim-aircraft-choice[aria-pressed=true] .adt-icon{display:block;position:absolute;
-  top:var(--adt-space-1);right:var(--adt-space-1);border-radius:50%;background:var(--adt-color-surface-raised)}
-:host .sim-flight-modes{display:grid;gap:var(--adt-space-2)}
-:host .sim-aircraft-desk button.sim-flight-action{
-  display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:auto;align-items:center;gap:var(--adt-space-3);
-  width:100%;min-width:0;height:auto;padding:var(--adt-space-3);text-align:start;
-  white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.42;
-  background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);
-  border-radius:var(--adt-radius-control);border:1px solid var(--adt-color-border)}
-:host .sim-flight-action .adt-icon{color:var(--adt-color-accent)}
-:host .sim-flight-action strong{display:block;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-:host .sim-flight-action small,:host .sim-aircraft-status{display:block;font-size:var(--adt-text-small);
-  font-weight:400;color:var(--adt-color-text-2);margin:2px 0 0}
-:host .sim-aircraft-picker{display:grid;gap:var(--adt-space-2);min-width:0}
-:host .sim-aircraft-more{display:inline-flex;align-items:center;gap:var(--adt-space-1);justify-self:start;
-  min-height:var(--adt-control-s);padding:0 var(--adt-space-2);background:transparent;border:0;
-  color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
-:host .sim-aircraft-more:hover{color:var(--adt-color-accent)}
-:host .sim-aircraft-more[aria-expanded=true] .adt-icon{transform:rotate(180deg)}
-:host .sim-aircraft-concepts[hidden],:host .sim-flight-limit[hidden]{display:none}
-/* A way of flying the chosen aircraft does not have: in its place, switched off, with why on the button. */
-:host .sim-flight-limit{white-space:nowrap;padding:2px var(--adt-space-2);border-radius:999px;
-  border:1px solid var(--adt-color-border);background:var(--adt-color-surface);color:var(--adt-color-text-2);
-  font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
-:host .sim-aircraft-desk button.sim-flight-action:disabled{opacity:1;cursor:default;
-  background:var(--adt-color-surface);color:var(--adt-color-text-3)}
-:host .sim-aircraft-desk button.sim-flight-action:disabled :is(.adt-icon,small){color:var(--adt-color-text-3)}
-:host .sim-aircraft-desk button.sim-flight-action:disabled:hover{border-color:var(--adt-color-border);
-  background:var(--adt-color-surface)}
-/* 동시 접속 비행: the count of pilots flying now beside its name, and the nickname asked for in place. */
-:host .sim-together-wrap{display:grid;gap:var(--adt-space-2);min-width:0}
-:host .sim-together-count{justify-self:end;white-space:nowrap;padding:2px var(--adt-space-2);
-  border-radius:999px;border:1px solid var(--adt-color-border);background:var(--adt-color-surface);
-  color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);
-  font-variant-numeric:tabular-nums}
-:host .sim-together-count[data-state=active]{color:var(--adt-color-accent);border-color:var(--adt-color-accent);
-  background:var(--adt-color-accent-soft)}
-:host .sim-together-entry:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
-  gap:var(--adt-space-2);padding:var(--adt-space-2) var(--adt-space-3);border:1px solid var(--adt-color-accent);
-  border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
-:host .sim-together-entry label{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-:host .sim-together-entry input{min-width:0;width:100%}
-:host .sim-aircraft-desk button:is(.sim-aircraft-choice,.sim-flight-action):hover{
-  border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
-@container aircraft-desk (max-width:330px){
-  :host .sim-aircraft-choices{gap:var(--adt-space-1)}
-  :host .sim-aircraft-choice span{font-size:var(--adt-text-meta);white-space:normal}
-  :host .sim-aircraft-choice img{height:58px}
-  :host .sim-aircraft-desk button.sim-flight-action{gap:var(--adt-space-2);padding:var(--adt-space-2)}
-}
-@container aircraft-desk (max-width:230px){
-  :host .sim-aircraft-desk button.sim-flight-action{grid-auto-flow:row}
-  :host .sim-flight-action .adt-icon:last-child{display:none}
-  :host .sim-flight-limit{grid-column:2;justify-self:start}
-  :host .sim-flight-action small{font-size:var(--adt-text-meta)}
-  :host .sim-flight-action strong{font-size:var(--adt-text-body)}
-  :host .sim-together-count{grid-column:2;justify-self:start}
-}
-:host #plan-history.flight-records{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--adt-space-3);
-  border-top:none;margin:0;padding:0;line-height:var(--adt-leading);color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
-:host .record-search,:host .record-actions,:host .record-values,:host .record-reference{
-  display:flex;gap:var(--adt-space-2);align-items:center}
-:host .record-search input{flex:1 1 0;min-width:0}
-:host .record-list{display:grid;gap:var(--adt-space-2)}
-:host .record-list .record-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
-  gap:var(--adt-space-2);padding:var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel)}
-:host .record-list .record-row[data-selected=true]{border-color:var(--adt-color-accent)}
-:host .record-comparison,:host .record-list{min-width:0;overflow-wrap:anywhere}
-:host .flight-records :is(.record-comparison,.record-list,[aria-live]):empty{display:none}
-:host .record-route strong,:host .record-reference strong{display:block;font-size:var(--adt-text-strong)}
-:host .record-actions{gap:var(--adt-space-1)}
-:host .record-actions button,:host .record-more{min-height:34px;font:inherit;padding:0 var(--adt-space-3);cursor:pointer;
-  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);color:var(--adt-color-text-1);background:var(--adt-color-surface-raised)}
-:host .record-actions .record-open,:host .record-pick[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
-:host .record-actions button:enabled:hover,:host .record-more:hover{border-color:var(--adt-color-accent)}
-:host .record-actions button:disabled{cursor:default;color:var(--adt-color-text-3)}
-:host .record-aircraft,:host .record-values{grid-column:1/-1}
-:host .record-aircraft,:host .record-status,:host .record-values,:host .record-comparison p{
-  margin:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-:host .record-values{flex-wrap:wrap;padding-top:var(--adt-space-2);border-top:1px solid var(--adt-color-border)}
-:host .record-values b{color:var(--adt-color-text-1);font-variant-numeric:tabular-nums}
-:host .record-values,:host .record-aircraft{justify-content:space-between;flex-wrap:wrap;gap:var(--adt-space-2)}
-:host .record-values>span,:host .record-aircraft{display:flex;align-items:baseline}
-:host .record-values>span{gap:var(--adt-space-1);white-space:nowrap}
-:host .record-model{display:block;font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
-:host .record-engine{display:block;line-height:1.35}
-:host .record-reference>div{min-width:0}
-:host .record-reference button{flex-shrink:0}
-:host .record-comparison .record-engine-note{padding:var(--adt-space-2);margin:var(--adt-space-2) 0;background:var(--adt-color-field);border-left:2px solid var(--adt-color-role);color:var(--adt-color-text-1)}
-:host .record-comparison{container:record-details / inline-size;padding:var(--adt-space-3);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-raised)}
-:host .record-reference{margin-bottom:var(--adt-space-2)}
-:host .record-reference b{color:var(--adt-color-accent)}
-:host .record-reference button{margin-left:auto;width:32px;min-height:32px;padding:0;font-size:var(--adt-text-title)}
-:host .record-comparison table{width:100%;border-collapse:collapse;table-layout:fixed;
-  font-size:var(--adt-text-small);font-variant-numeric:tabular-nums;line-height:var(--adt-leading);margin-bottom:var(--adt-space-2)}
-:host .record-comparison :is(td,th){padding:6px 2px;text-align:right;border-bottom:1px solid var(--adt-color-border)}
-:host .record-comparison th:first-child{width:38%;text-align:left}
-:host .record-comparison th small{margin-left:var(--adt-space-1)}
-:host .record-comparison td:last-child{font-weight:var(--adt-weight-bold);color:var(--adt-color-accent)}
-@media(max-width:540px){
-  :host .record-list .record-row{grid-template-columns:minmax(0,1fr)}
-  :host .record-row .record-actions{grid-row:4}
-  :host .record-row .record-actions button{flex:1;min-height:40px}
-  :host .sim-purpose-tabs .sim-purpose-tab{padding-inline:var(--adt-space-1);min-height:38px}
-}
-
-:host .record-selected:empty,:host .record-profile-status:empty{display:none}
-:host .record-comparison:focus-visible,:host .record-profile:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
-:host .record-chart{margin-top:var(--adt-space-3)}
-:host #record-show-profiles{width:100%;min-height:var(--adt-control-m);color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
-:host .record-profile{display:grid;gap:var(--adt-space-2);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
-:host .record-profile .record-profile-choices{display:flex;width:100%;min-width:0}
-:host .record-profile-choices button{flex:1 1 0;min-width:0;padding:0 4px;white-space:normal;font-size:var(--adt-text-small);min-height:var(--adt-control-s)}
-:host .record-profile-legend,:host .record-profile-values,:host .record-profile-values b,:host .record-profile-axis{
-  display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2)}
-:host .record-profile-values{flex-wrap:wrap;gap:var(--adt-space-4)}
-:host .record-profile [data-series=A]{color:var(--adt-color-accent)}
-:host .record-profile [data-series=B],:host .record-reference:nth-child(2) b{color:var(--adt-color-role)}
-:host .record-profile-values b{white-space:pre}
-:host .record-profile-values small{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
-:host .record-profile-legend>span{flex:none;white-space:nowrap}
-:host .record-profile-choices button{overflow-wrap:normal;word-break:keep-all}
-:host .record-profile-values b:before{content:"";display:inline-block;width:18px;border-top:2px solid currentColor}
-:host .record-profile-values b[data-series=B]:before{border-top-style:dashed}
-:host .record-profile-graph{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--adt-space-2);
-  padding:var(--adt-space-3) var(--adt-space-2) var(--adt-space-2);border-radius:var(--adt-radius-control);
-  color:var(--adt-color-text-2);background:var(--adt-color-field);font-size:var(--adt-text-meta)}
-:host .record-profile-graph>svg{display:block;width:100%;height:122px;overflow:visible;cursor:crosshair;
-  background:linear-gradient(var(--adt-color-border) 1px,transparent 1px) 0 0/100% 50%,
-    linear-gradient(90deg,var(--adt-color-border) 1px,transparent 1px) 0 0/25% 100%;
-  border-bottom:1px solid var(--adt-color-border);border-right:1px solid var(--adt-color-border)}
-:host .record-profile-graph path{stroke:currentColor;stroke-width:2;stroke-linejoin:round}
-:host .record-profile-graph path[data-series=B]{stroke-dasharray:5 3}
-:host .record-profile-cursor{stroke:var(--adt-color-text-1);stroke-width:1.2;pointer-events:none}
-:host .record-profile-scale{display:flex;flex-direction:column;justify-content:space-between;text-align:right;margin:-.5em 0;line-height:1}
-:host .record-profile-graph input[type=range]{grid-column:2;width:100%;height:28px;min-height:0;cursor:ew-resize;
-  margin:0;padding:0;border:0;background:transparent;accent-color:var(--adt-color-accent)}
-:host .record-profile-axis{grid-column:2}
-:host .record-profile-axis strong{font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
-@container record-details (max-width:330px){
-  :host .record-profile .record-profile-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,72px),1fr))}
-  :host .record-profile-choices:has(button:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
-  :host .record-profile-values{gap:var(--adt-space-1) var(--adt-space-2)}
-  :host .record-comparison table{table-layout:auto}
-  :host .record-comparison td{white-space:nowrap}
-  :host .record-comparison th:first-child{width:auto}
-}
-@container record-details (max-width:239px){
-  :host .record-comparison :is(table,thead,tbody){display:block}
-  :host .record-comparison tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  :host .record-comparison th:first-child{grid-column:1/-1;border:0;color:var(--adt-color-text-2);padding-bottom:0}
-  :host .record-comparison :is(td,th:not(:first-child)){padding-inline:0;white-space:nowrap}
-  :host .record-profile-choices button{padding-inline:2px}
-  :host .record-profile-axis{grid-column:1/-1}
-}
-
 /* Flight setup. The selected page and table fill the room below the tabs.
    Short viewports can scroll the page without squeezing the controls. */
 :host #drawer-body[data-flight-setup=multi] .sim-flow-detail{padding-block:var(--adt-space-3);scrollbar-gutter:auto}
@@ -1079,6 +894,7 @@ html:lang(en) :is(#main-workspace,.ww-content) .ww-settings-window .scene-look .
 :host .dm-more{display:grid;flex:none;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:var(--adt-space-2)}
 :host .dm-more .sim-readiness{margin:0}
 :host .dm-more .sim-advanced-settings{border:0}
+:host .dm-more .sim-advanced-body .dm-body{padding-top:var(--adt-space-2)}
 :host .dm-more .sim-advanced-settings>summary{min-height:36px}
 :host .dm-more:has(details[open]){grid-template-columns:1fr}
 :host .dm-guided~.dm-actions{display:flex;flex:none;align-items:stretch;flex-wrap:wrap;margin:0}

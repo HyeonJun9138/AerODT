@@ -39,7 +39,6 @@ export const NODE_HOLLOW_FROM = .7;
 // puts it in the frame's depth, where the haze can find it) and thin.
 export const FILL_ALPHA = .22;
 export const FILL_ALPHA_HOVER = .4;
-export const FILL_ALPHA_SELECTED = .52;
 export const LINE_WIDTH = 2.4;
 export const LINE_ALPHA = 1;
 // The darker line of its own colour a link is drawn over, this much wider on

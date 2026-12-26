@@ -336,8 +336,8 @@
     },
     {
       "id": "kp2a",
-      "ko": "전방 틸트 · 차륜",
-      "en": "Front tilt · Wheels",
+      "ko": "전방 틸트, 차륜",
+      "en": "Front tilt, wheels",
       "reference": "KP-2A",
       "design": {
         "airframe": "vtol-front-tiltrotor",
@@ -364,8 +364,8 @@
     },
     {
       "id": "kp2a_skid",
-      "ko": "전방 틸트 · 스키드",
-      "en": "Front tilt · Skids",
+      "ko": "전방 틸트, 스키드",
+      "en": "Front tilt, skids",
       "reference": "KP-2A SKID",
       "design": {
         "airframe": "vtol-front-tiltrotor",

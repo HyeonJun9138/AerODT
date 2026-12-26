@@ -2,7 +2,7 @@
   "site_id": "konkuk_campus",
   "courses": {
     "campus_landing_route": {
-      "label": "건국대 이륙·일감호 경유·카메라 착륙",
+      "label": "건국대 이륙, 일감호 경유, 카메라 착륙",
       "label_en": "Konkuk takeoff, lakeside transit and camera landing",
       "traffic_profile": "lakeside",
       "cruise_height_m": 38,
@@ -40,7 +40,7 @@
       }
     },
     "campus_arts": {
-      "label": "예술문화관 공중정원·서측 골목 왕복",
+      "label": "예술문화관 공중정원, 서측 골목 왕복",
       "label_en": "Art & Design Building sky garden and west street",
       "cruise_height_m": 15,
       "return_along_path": true,
@@ -48,7 +48,7 @@
       "camera_track_ne_m": [[176.99,-515.11],[184.74,-512.26],[192.90,-512.09],[199.12,-514.39],[211.08,-546.86],[227.96,-592.69],[239.16,-623.94]]
     },
     "campus_street_users": {
-      "label": "건국대 보행자·자전거 관측 왕복",
+      "label": "건국대 보행자, 자전거 관측 왕복",
       "label_en": "Konkuk pedestrian and bicycle observation flight",
       "cruise_height_m": 4.5,
       "return_along_path": true,
@@ -56,7 +56,7 @@
       "spans": [["way/375884123", 1, 0]]
     },
     "campus_library": {
-      "label": "상허기념도서관 정면·광장 왕복",
+      "label": "상허기념도서관 정면, 광장 왕복",
       "label_en": "Sanghuh Library forecourt round trip",
       "cruise_height_m": 8,
       "return_along_path": true,
@@ -64,7 +64,7 @@
       "spans": [["vworld/library_forecourt", 0, 10]]
     },
     "campus_library_corner": {
-      "label": "상허기념도서관 정면·서측·뒤편 왕복",
+      "label": "상허기념도서관 정면, 서측, 뒤편 왕복",
       "label_en": "Library front, west and rear elevations",
       "cruise_height_m": 17,
       "return_along_path": true,

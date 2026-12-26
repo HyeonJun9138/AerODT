@@ -1,8 +1,8 @@
-#include "aerodt/digital_twin/runtime/simulation_clock.hpp"
+#include "aerodt/engine/runtime/simulation_clock.hpp"
 
 #include <stdexcept>
 
-namespace aerodt::digital_twin::runtime {
+namespace aerodt::engine::runtime {
 
 SimulationClock::SimulationClock(std::chrono::nanoseconds step) : step_(step) {
   if (step_.count() <= 0) {
@@ -22,4 +22,4 @@ foundation::time::SimulationTime SimulationClock::Now() const noexcept { return 
 
 std::chrono::nanoseconds SimulationClock::Step() const noexcept { return step_; }
 
-}  // namespace aerodt::digital_twin::runtime
+}  // namespace aerodt::engine::runtime

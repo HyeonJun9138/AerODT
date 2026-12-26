@@ -1,5 +1,5 @@
 """A durable FIFO per installation. Never expose another owner's study or aircraft."""
-from contextlib import closing
+from contextlib import closing, suppress
 import json
 import secrets
 import sqlite3
@@ -17,7 +17,10 @@ class ControllerQueue:
         db.execute("""CREATE TABLE IF NOT EXISTS controller_study(
             id TEXT PRIMARY KEY, owner TEXT NOT NULL, aircraft TEXT NOT NULL, name TEXT NOT NULL,
             revision INTEGER NOT NULL, status TEXT NOT NULL, created REAL NOT NULL,
-            started REAL, touched REAL, lease TEXT, progress TEXT, result TEXT, mail TEXT)""")
+            started REAL, touched REAL, lease TEXT, progress TEXT, result TEXT, mail TEXT, model TEXT)""")
+        if not any(column["name"]=="model" for column in db.execute("PRAGMA table_info(controller_study)")):
+            with suppress(sqlite3.OperationalError):  # studies from before 26 December 2026; another connection may be faster
+                db.execute("ALTER TABLE controller_study ADD COLUMN model TEXT")
         db.execute("""CREATE INDEX IF NOT EXISTS studies_by_owner ON controller_study(owner,created)""")
         return db
 
@@ -60,6 +63,11 @@ class ControllerQueue:
                       (status,time.time(),json.dumps(progress) if progress else None,
                        json.dumps(result,allow_nan=False) if result else None,job["id"],job["lease"])).rowcount>0
 
+    def fly_with(self,job,model):
+        """The aerodynamic model of this study: {"source", "stamp"}."""
+        with closing(self.open()) as db,db:
+            db.execute("UPDATE controller_study SET model=? WHERE id=? AND lease=?",(json.dumps(model),job["id"],job["lease"]))
+
     def mail_status(self,job,status):
         with closing(self.open()) as db,db:
             db.execute("UPDATE controller_study SET mail=? WHERE id=? AND lease=?",(status,job["id"],job["lease"]))
@@ -94,7 +102,7 @@ class ControllerQueue:
                 wait+=remaining
                 ahead[row["id"]]=dict(position=pos+1,eta=wait)
             jobs=[]
-            for row in db.execute("""SELECT id,aircraft,name,revision,created,status,progress,touched,mail
+            for row in db.execute("""SELECT id,aircraft,name,revision,created,status,progress,touched,mail,model
                     FROM controller_study WHERE owner=? ORDER BY rowid DESC LIMIT 24""",(owner,)):
                 jobs.append({**row,"progress":json.loads(row["progress"] or '{}'),**ahead.get(row["id"],{})})
             return dict(jobs=jobs,queued=sum(r["status"]=="queued" for r in current),

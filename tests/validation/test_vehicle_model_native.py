@@ -4,6 +4,7 @@ import json
 import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import shutil
 import pytest
 
 from data.python.aerodt.data.run_logger import RunLogger
@@ -117,18 +118,13 @@ def test_interleaved_civil_aircraft_preserve_every_sample_when_speed_changes():
 
 
 @pytest.mark.parametrize("kind", ["manual", "pilot"])
-def test_rejects_incorrectly_packaged_library_before_flying(monkeypatch, kind):
-    from solutions.aam.integrated_operations.mission import vehicle_execution
+def test_rejects_incorrectly_packaged_library_before_flying(monkeypatch, tmp_path, kind):
     from communication.python.native_model_artifacts import artifact_path
 
     # A deployment error put a six-rotor DLL under a quad's name.
-    wrong = artifact_path(kind, "joby_tiltrotor", ROOT)
-    # Accept the same optional weather selector as the real artifact lookup.
-    def wrong_package(requested_kind, variant, root, *, weather=False):
-        assert requested_kind == kind and variant == "front_tiltrotor_operational"
-        return wrong
-
-    monkeypatch.setattr(vehicle_execution, "artifact_path", wrong_package)
+    right, wrong = (artifact_path(kind, variant, ROOT) for variant in ("front_tiltrotor_operational", "joby_tiltrotor"))
+    shutil.copyfile(wrong, tmp_path / right.name)
+    monkeypatch.setenv("AERODT_NATIVE_MODEL_DIRECTORY", str(tmp_path))
     with pytest.raises(ValueError, match="flight_model.*front_tilt1600"):
         if kind == "pilot":
             VehiclePilotLibraries(ROOT).for_model("front_tilt1600")

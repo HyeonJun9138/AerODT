@@ -18,6 +18,11 @@ from typing import Any
 CONSOLE_LEVELS = ("warning", "error", "critical")
 
 
+def operating_system():
+    """Its name. The first question of a process can take seconds on a busy Windows computer: ask it where nobody waits."""
+    return platform.platform()
+
+
 class RunLogger:
     """한 번의 실행을 독립 폴더에 JSONL과 manifest로 기록한다."""
 
@@ -44,7 +49,7 @@ class RunLogger:
             "status": "running",
             "started_at": timestamp.isoformat(),
             "host": {
-                "platform": platform.platform(),
+                "platform": operating_system(),
                 "python": sys.version.split()[0],
             },
             "metadata": metadata,
@@ -60,6 +65,19 @@ class RunLogger:
         component: str | None = None,
         data: dict[str, Any] | None = None,
     ) -> None:
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":")) if data else ""
+        self.log_text(event, message, text, level=level, component=component)
+
+    def log_text(
+        self,
+        event: str,
+        message: str,
+        data: str = "",
+        *,
+        level: str = "info",
+        component: str | None = None,
+    ) -> None:
+        """`data`가 이미 JSON 글자일 때 쓰는 log. C++ 계산이 만든 표본을 다시 풀지 않는다."""
         record = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": level,
@@ -67,9 +85,8 @@ class RunLogger:
             "event": event,
             "message": message,
         }
-        if data:
-            record["data"] = data
-        line = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
+        line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+        line = f'{line[:-1]},"data":{data}}}\n' if data else line + "\n"
         with self._write_lock:
             if self._stream.closed:
                 self._stream = self.events_path.open("a", encoding="utf-8", buffering=1)

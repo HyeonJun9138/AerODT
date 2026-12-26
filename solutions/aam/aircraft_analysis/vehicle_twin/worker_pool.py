@@ -1,6 +1,7 @@
 """A few flight worker processes, kept for the length of one batch of jobs."""
 
 import json
+import logging
 import os
 from pathlib import Path
 import queue
@@ -20,7 +21,8 @@ def default_workers():
 
 class WorkerPool:
     """Jobs go to whichever process is free. `on_progress(job, message)` and `on_done(job, result, error)` are
-    called from the pool's threads; `stop()` ends the processes and fails what was still waiting."""
+    called from the pool's threads; `stop()` ends the processes and fails what was still waiting. An error in
+    either is logged and costs only that one report: the job counts as answered and the next one is flown."""
 
     def __init__(self, size=None, on_progress=None, on_done=None, log=None):
         self.size = size or default_workers()
@@ -86,9 +88,17 @@ class WorkerPool:
                 process.kill()
         return process
 
+    @staticmethod
+    def _report(listener, *arguments):
+        """Tell the owner of the pool; what goes wrong there must not end the thread that flies the next jobs."""
+        try:
+            listener(*arguments)
+        except Exception:
+            logging.getLogger(__name__).exception("a flight worker's report could not be taken in")
+
     def _answer(self, job, result, error):
         try:
-            self.on_done(job, result, error)
+            self._report(self.on_done, job, result, error)
         finally:
             with self.idle:
                 self.pending -= 1
@@ -107,7 +117,7 @@ class WorkerPool:
                     continue
                 message = json.loads(line[len(MARK):])
                 if message["kind"] == "progress":
-                    self.on_progress(job, message)
+                    self._report(self.on_progress, job, message)
                 elif message["kind"] == "result":
                     return message["result"], None, False
                 elif message["kind"] == "error":

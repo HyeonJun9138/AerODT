@@ -1,8 +1,11 @@
 """Dependency closure and asset portability of the explicit front-tilt export."""
 import importlib.util
 import json
+import re
 from pathlib import Path
 import struct
+import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -27,7 +30,14 @@ def test_portable_source_model_and_visual_closure(tmp_path):
     assert provenance["model"] == "front_tiltrotor_uam/0.2.0"
     for relative, entry in provenance["files"].items():
         assert exporter.digest(destination / relative) == entry["sha256"]
-    contract = "include/aerodt/digital_twin/contracts/state_snapshot.hpp"
+    # Whoever gets the package has neither AeroDT nor its compiled extension.
+    subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {str(destination / 'python')!r}); import kp2a"],
+                   cwd=tmp_path, check=True)
+    sources = [name for name in provenance["files"] if name.endswith((".cpp", ".hpp"))]
+    assert "source/models/packages/vehicles/air/kp2a_tiltrotor_uam/0.1.0/kp2a_tiltrotor_config.hpp" in sources
+    assert not [name for name in sources if re.search(r"/bindings/|/aerodt/engine/simulation/[^/]+$|/aerodt/foundation/(numeric|records)/", name)], \
+        "the calculations of an operating day stay at home"
+    contract = "include/aerodt/engine/contracts/state_snapshot.hpp"
     bundle_path = f"source/engine/contracts/{contract}"
     assert provenance["files"][bundle_path]["source"] == f"engine/contracts/{contract}"
     assert provenance["files"]["source/engine/contracts/CMakeLists.txt"]["source"] == "engine/contracts/CMakeLists.txt"

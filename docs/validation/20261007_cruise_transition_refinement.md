@@ -109,19 +109,19 @@
 PowerShell에서 저장소 루트를 기준으로 실행한다.
 
 ```powershell
-$env:AERODT_NATIVE_MODEL_DIRECTORY=(Resolve-Path project_support/build/front_tilt/bin/Release).Path
-project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/validation/test_cruise_transition_native.py project_support/tests/validation/test_short_corner_native.py project_support/tests/validation/test_vehicle_model_native.py -q
-project_support/environment/web_venv/Scripts/python.exe project_support/tools/run_front_tiltrotor_validation.py --executable project_support/build/front_tilt/user_application/apps/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe --model front_tiltrotor_operational
-project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/vehicle_binding_fleet_probe.py --restrict
+$env:AERODT_NATIVE_MODEL_DIRECTORY=(Resolve-Path data/workspace/build/front_tilt/bin/Release).Path
+data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/validation/test_cruise_transition_native.py tests/validation/test_short_corner_native.py tests/validation/test_vehicle_model_native.py -q
+data/workspace/environment/web_venv/Scripts/python.exe tools/run_front_tiltrotor_validation.py --executable data/workspace/build/front_tilt/platform/server/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe --model front_tiltrotor_operational
+data/workspace/environment/web_venv/Scripts/python.exe tests/validation/vehicle_binding_fleet_probe.py --restrict
 ```
 
-그래프 재생성은 `project_support/tests/validation/plot_transition_refinement.py`
+그래프 재생성은 `tests/validation/plot_transition_refinement.py`
 의 `--before`, `--after`, `--output`, `--stem`에 해당 원시 로그 폴더를 지정한다.
 전체 경로의 명령/실측 틸트·4개 로터 추력·조종면도 생성된다. 응답별
 고도·속도·자세 명령/실측 및 날개 양력·pitch 모멘트·잔차 그래프는
-`project_support/tools/evaluate_vehicle_probe.py <개별 response run>`으로 재생성한다.
+`tools/evaluate_vehicle_probe.py <개별 response run>`으로 재생성한다.
 
-배포 위치는 `project_support/build/aerodt/windows-release/bin/vehicle_models`다.
+배포 위치는 `data/workspace/build/aerodt/windows-release/bin/vehicle_models`다.
 기존 bundle을 같은 상위 폴더의 `vehicle_models_before_20261007T095643Z-d2a4bd2f`
 로 보존한 뒤 검증된 폴더를 교체했다. 새 프로세스의 기본 선택 경로·1600 kg·
 4로터/2틸트와 새 SHA256을 확인했다. 진행 중인 PID 16584는 재시작하지 않았고

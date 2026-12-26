@@ -199,11 +199,11 @@ test('the studio shell opens one page a mode, keeps it, and hands the way back',
   assert.equal(shell.can({opens:'vertiport'}),true);assert.equal(shell.can({opens:'simulation'}),false);
   assert.equal(await shell.open(solution,{id:'x',label:'없음',opens:'simulation'}),null);assert.equal(root.hidden,true);
   const first=await shell.open(solution,{id:'vertiport',label:'버티포트',opens:'vertiport'});
-  assert.equal(root.hidden,false);assert.equal(title.textContent,'버티포트 설계');assert.equal(back.querySelector('span').textContent,'작업 목록');
-  assert.equal(back.title,'AAM 작업 목록으로');
+  assert.equal(root.hidden,false);assert.equal(title.textContent,'버티포트 설계');assert.equal(back.querySelector('span').textContent,'운용');
+  assert.equal(back.title,'운용으로 돌아가기');
   await shell.open(solution,{id:'routes',label:'운항 항로',opens:'routes'});
-  assert.equal(back.querySelector('span').textContent,'작업 목록');
-  assert.equal(back.title,'AAM 작업 목록으로');
+  assert.equal(back.querySelector('span').textContent,'운용');
+  assert.equal(back.title,'운용으로 돌아가기');
   assert.equal(body.children.length,2);assert.deepEqual(body.children.map(c=>c.hidden),[true,false]);
   assert.equal(await shell.open(solution,{id:'vertiport',label:'버티포트',opens:'vertiport'}),first,'the same page comes back, not a new one');
   assert.equal(made.length,2);assert.deepEqual(body.children.map(c=>c.hidden),[false,true]);

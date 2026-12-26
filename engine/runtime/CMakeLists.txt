@@ -81,3 +81,13 @@ if(AERODT_BUILD_TESTS)
   target_link_libraries(aerodt_model_based_control_tests PRIVATE AeroDT::Runtime)
   add_test(NAME aerodt_model_based_control_tests COMMAND aerodt_model_based_control_tests)
 endif()
+
+aerodt_calculations(vehicle_runtime LIBRARIES
+  AeroDT::ContractRecords
+  AeroDT::DaySimulation
+  AeroDT::FlightControl
+  AeroDT::Foundation
+  AeroDT::Models
+  AeroDT::Runtime
+  AeroDT::Simulation
+)

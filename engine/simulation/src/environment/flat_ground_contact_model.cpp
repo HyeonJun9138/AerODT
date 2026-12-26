@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/environment/flat_ground_contact_model.hpp"
+#include "aerodt/engine/simulation/environment/flat_ground_contact_model.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::environment {
+namespace aerodt::engine::simulation::environment {
 
 FlatGroundContactModel::FlatGroundContactModel(FlatGroundParameters parameters)
     : parameters_(parameters) {
@@ -43,4 +43,4 @@ contracts::ContactObservation FlatGroundContactModel::Observe(
   };
 }
 
-}  // namespace aerodt::digital_twin::simulation::environment
+}  // namespace aerodt::engine::simulation::environment

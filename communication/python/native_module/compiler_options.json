@@ -1,0 +1,5 @@
+{
+  "cl": ["/nologo", "/c", "/std:c++20", "/EHsc", "/MD", "/fp:precise", "/utf-8", "/bigobj", "/W4", "/wd4100", "/wd4127", "/external:W0",
+         "/DNDEBUG", "/O2", "/permissive-", "/Zc:__cplusplus"],
+  "g++": ["-c", "-std=c++20", "-fPIC", "-ffp-contract=off", "-O2", "-Wall", "-Wextra", "-fvisibility=hidden"]
+}

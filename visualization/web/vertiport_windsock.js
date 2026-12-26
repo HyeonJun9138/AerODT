@@ -2,7 +2,7 @@
 // of the building. Only the swivel, bridle and fabric turn in the wind.
 import {FULL_WIND_MPS, SOCK, sockSegments} from './drone_windsock.js';
 import {DEFAULT_SCENE_LOOK, skyConditions} from './scene_look.js';
-import {structureFragment, surfaceWeather} from './vertiport_materials.js?v=20261123-light';
+import {structureFragment, surfaceWeather} from './vertiport_materials.js';
 
 const SCALE = 1.2, BRIDLE = 0.5, SIDES = 24;
 const STEP = SCALE * SOCK.length / SOCK.stripes;

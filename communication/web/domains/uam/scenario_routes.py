@@ -7,7 +7,7 @@ aircraft or one deck when the operator opens it.
 """
 import asyncio
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 # A flight plan file. Comfortably above the 191 KB day this was built for and
 # far below anything that would take a noticeable time to parse.
@@ -169,51 +169,52 @@ def create_scenario_router(session, *, load_example=None):
             return invalid(error)
         return JSONResponse(answer, headers={"Cache-Control": "no-store"})
 
+    # ---- the panels: the text is made in C++ and passed on as it is ---------
+    def sent(text):
+        return missing() if text is None else Response(text, media_type="application/json",
+                                                       headers={"Cache-Control": "no-store"})
+
+    async def panel(name, identifier=""):
+        return sent(await asyncio.to_thread(session.panel_text, name, identifier))
+
     @router.get("/api/simulation/scenario/events")
     async def events(since: int = 0, limit: int = 200):
-        return JSONResponse({"since": since, "events": await asyncio.to_thread(session.events, since, min(limit, 1000))},
-                            headers={"Cache-Control": "no-store"})
+        return sent('{"since":%d,"events":%s}' % (
+            since, await asyncio.to_thread(session.events_text, since, min(limit, 1000))))
 
     @router.get("/api/simulation/scenario/holds")
     async def holds():
-        return JSONResponse({"holds": await asyncio.to_thread(session.holds)}, headers={"Cache-Control": "no-store"})
+        return sent('{"holds":%s}' % await asyncio.to_thread(session.panel_text, "holds"))
 
     @router.get("/api/simulation/scenario/flights/{flight_id}")
     async def flight(flight_id: str):
-        found = await asyncio.to_thread(session.flight, flight_id)
-        return missing() if found is None else JSONResponse(found, headers={"Cache-Control": "no-store"})
+        return await panel("flight", flight_id)
 
     @router.get("/api/simulation/scenario/aircraft/{aircraft_id}")
     async def aircraft(aircraft_id: str):
-        found = await asyncio.to_thread(session.aircraft, aircraft_id)
-        return missing() if found is None else JSONResponse(found, headers={"Cache-Control": "no-store"})
+        return await panel("aircraft", aircraft_id)
 
     @router.get("/api/simulation/scenario/aircraft/{aircraft_id}/track")
     async def track(aircraft_id: str):
         """The path this airframe has flown on the flight being watched."""
-        found = await asyncio.to_thread(session.track, aircraft_id)
-        return missing() if found is None else JSONResponse(found, headers={"Cache-Control": "no-store"})
+        return await panel("track", aircraft_id)
 
     @router.get("/api/simulation/scenario/passengers")
     async def passengers():
         """Everybody walking to or from an aircraft on a deck right now."""
-        found = await asyncio.to_thread(session.passengers)
-        return missing() if found is None else JSONResponse(found, headers={"Cache-Control": "no-store"})
+        return await panel("passengers")
 
     @router.get("/api/simulation/scenario/pilots")
     async def pilots():
-        return JSONResponse(await asyncio.to_thread(session.pilot_operations),
-                            headers={"Cache-Control": "no-store"})
+        return await panel("pilots")
 
     @router.get("/api/simulation/scenario/vertiports")
     async def vertiports():
-        found = await asyncio.to_thread(session.vertiport_summary)
-        return missing() if found is None else JSONResponse(found, headers={"Cache-Control": "no-store"})
+        return await panel("vertiports")
 
     @router.get("/api/simulation/scenario/vertiports/{vertiport_id}")
     async def vertiport(vertiport_id: str):
-        found = await asyncio.to_thread(session.vertiport, vertiport_id)
-        return missing() if found is None else JSONResponse(found, headers={"Cache-Control": "no-store"})
+        return await panel("vertiport", vertiport_id)
 
     @router.get("/api/simulation/scenario/recording")
     async def recording():

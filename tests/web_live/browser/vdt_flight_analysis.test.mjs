@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TRACE_CHARTS, TRACE_CONTEXT, TRACE_LAYOUTS, VdtTelemetry, telemetryExport} from '../../../solutions/aam/flight_simulation/ui/vdt_telemetry.js';
+import {TRACE_CHARTS, TRACE_CONTEXT, TRACE_LAYOUTS, VdtTelemetry, telemetryExport, vdtSolver} from '../../../solutions/aam/flight_simulation/ui/vdt_telemetry.js';
 import {boundedTimeRange, tracePixels, zoomTimeRange} from '../../../solutions/aam/flight_simulation/ui/vdt_time_plot.js';
 
 const {state: fixture} = JSON.parse(readFileSync(new URL('vdt_instruments_fixture.json', import.meta.url), 'utf8'));
@@ -151,3 +151,8 @@ test('a missing selected record must never silently substitute another case',asy
   assert.equal(analysis.primary,null);
 });
 
+
+test('the dynamics are named by the engine that flies them, not by the language around it', () => {
+  assert.equal(vdtSolver('python', {model: 'KP2A', step_s: .002}), 'JSBSim / KP2A / 2 ms');
+  assert.equal(vdtSolver('vdt_dynamic'), 'VDT Dynamic');
+});

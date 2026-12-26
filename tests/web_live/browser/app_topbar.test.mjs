@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {miniDocument,build,miniEvent,FakeObserver} from './shell_dom.mjs';
 import {AppTopbar,NodeLoans,railPlan,railOpen,railLabel} from '../../../platform/web/shell/app_topbar.js';
-import {AppSidebar,FOLD_SHORTCUT,isFoldKey,rowsSignature,sidebarGroups} from '../../../platform/web/shell/app_sidebar.js';
+import {AppSidebar,FOLD_SHORTCUT,isFoldKey,rowsSignature} from '../../../platform/web/shell/app_sidebar.js';
+import {workspaceSections} from '../../../platform/web/domains/workspace_tasks.js';
 
 const web=new URL('../../../platform/web/',import.meta.url);
 const read=name=>readFileSync(browserResourceFile('/static/'+ name),'utf8');
@@ -192,17 +193,19 @@ test('the sidebar follows the current task across products and remembers the des
   fixture.window.matchMedia=()=>media;
   const {sidebar,values}=sidebarOn(fixture);
   sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  const [ops,design,vdt]=sidebar.sections.values();
-  assert.deepEqual([...sidebar.sections.keys()],['featured','design','results']);
+  // The three parts of AAM; this installation has no 설계.
+  const [vdt,ops]=sidebar.sections.values();
+  assert.deepEqual([...sidebar.sections.keys()],['drone','uam']);
+  assert.equal(sidebar.domainButton.textContent,'AAM');
   assert.ok(!sidebar.root.textContent.includes('기체 연결 시험'));
-  assert.equal(design.list.hidden,true);
   assert.ok(!sidebar.root.textContent.includes('모델 비교'));
-  assert.deepEqual(sidebar.wayBack(),{label:'작업 목록',title:'AAM 작업 목록으로'});
+  assert.deepEqual(sidebar.wayBack(),{label:'운용',title:'운용으로 돌아가기'});
   assert.equal(ops.list.hidden,false);assert.equal(vdt.list.hidden,true);
   vdt.toggle.click();assert.equal(ops.list.hidden,true);assert.equal(vdt.list.hidden,false);
   sidebar.render();assert.equal(vdt.list.hidden,false,'a refresh preserves the operator’s choice');
   sidebar.show({surface:'studio',solution:catalog.solutions[1],item:catalog.solutions[1].stages[0].items[0]});
   assert.equal(vdt.toggle.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(sidebar.wayBack(),{label:'비행 시뮬레이션',title:'비행 시뮬레이션으로 돌아가기'});
   sidebar.toggle(false);
   media.matches=true;media.change();assert.equal(sidebar.collapsed,true);
   sidebar.toggle();assert.equal(sidebar.collapsed,false);
@@ -332,7 +335,9 @@ test('on a map the sidebar lists no tools (they are in the bar), keeps its rows 
   assert.equal(made,0);
   assert.equal(sidebar.topbar.root.querySelector('[data-for="mode-analysis"]').getAttribute('aria-pressed'),'true');
   // The rows are made again when the catalogue's set of rows changes, and only then.
-  assert.notEqual(rowsSignature('uam',sidebarGroups(catalog,'uam')),rowsSignature('uam',sidebarGroups({solutions:catalog.solutions.slice(0,1)},'uam')));
+  const signature=solutions=>rowsSignature('aam',workspaceSections({solutions},'uam','ko'));
+  assert.equal(signature(catalog.solutions),signature(structuredClone(catalog.solutions)));
+  assert.notEqual(signature(catalog.solutions),signature([]));
 });
 
 test("the map's credits are lent to the 출처 list while the map is in sight and go back where they stood when it leaves",()=>{
@@ -467,9 +472,10 @@ test('arrow keys walk the rows past the ones that are off; Ctrl+\\ folds the sid
   const press=(target,key,extra={})=>{const event=miniEvent('keydown',{key,...extra});target.dispatchEvent(event);return event;};
   const rows=[...sidebar.root.querySelectorAll('.app-sidebar__domain,.app-sidebar__row')];
   const words=()=>document.activeElement.textContent;
-  rows[1].focus();assert.equal(words(),'AAM 통합 시뮬레이션');
+  const starts=rows.findIndex(row=>row.textContent==='다수 비행');
+  rows[starts].focus();
   assert.equal(press(document.activeElement,'ArrowDown').defaultPrevented,true);assert.equal(words(),'버티포트 설계');
-  press(document.activeElement,'ArrowDown');assert.equal(words(),'비행체 성능 시험 결과');
+  press(document.activeElement,'ArrowDown');assert.equal(words(),'운항 결과 조회');
   press(document.activeElement,'ArrowDown');assert.equal(words(),'밝은 화면','the planned rows are passed by');
   press(document.activeElement,'ArrowUp');press(document.activeElement,'Home');assert.equal(document.activeElement,sidebar.domainButton);
   press(document.activeElement,'End');assert.equal(document.activeElement,sidebar.creditButton,'the 출처 line is the last row');

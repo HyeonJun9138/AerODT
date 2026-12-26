@@ -3,7 +3,7 @@ import {OperationsDiagnostics} from './operations_diagnostics.js';
 import {buildElement as el} from '../../../../../platform/web/dom_builder.js';
 import {iconLabel} from '../../../../../platform/web/shell/icons.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
-import {hourlyChart,rankingChart,holdRankingChart,value,minutes,percent,clock} from './operations_charts.js';
+import {hourlyChart,rankingChart,holdRankingChart,value,minutes,percent,clock,withCommas} from './operations_charts.js';
 
 const BASE='/api/simulation/analysis';
 const STATES={completed:'착륙 완료',active:'운항 중',scheduled:'예정',overdue:'미출발',cancelled:'취소',failed:'비행 오류'};
@@ -14,11 +14,11 @@ const GROUPS=[
 ];
 function recordLabel(record) {
   const date=record.date||'날짜 미상';
-  const at=Number.isFinite(record.observed_s) ? `${date} · ${clock(record.observed_s)}까지` : date;
-  if (Number.isFinite(record.flights) && (!record.name || /^생성된 비행계획,/.test(record.name))) {
-    return `${at} · 계획 ${value(record.flights)}편`;
+  const at=Number.isFinite(record.observed_s) ? `${date}, ${clock(record.observed_s)}까지` : date;
+  if (Number.isFinite(record.flights) && (!record.name || /^생성된 비행계획,/.test(withCommas(record.name)))) {
+    return `${at}, 계획 ${value(record.flights)}편`;
   }
-  return `${at} · ${record.name||'운항 기록'}`;
+  return `${at}, ${record.name||'운항 기록'}`;
 }
 
 // A repeat run can leave a short checkpoint from the next day above a full day.
@@ -143,7 +143,7 @@ export class OperationsAnalysis {
     const source=m.source_label||(m.source_kind==='physical'?'실시간 운항':m.recorded?'저장한 운항':'시뮬레이션');
     const dated=m.recorded && this.records.some(r=>r.id===this.recording && r.date===m.date && r.observed_s===m.observed_s);
     const when=dated?[]:[m.date||'날짜 미상',`${clock(m.observed_s)} 기준`];
-    return [source,...when,status,m.stale&&'수신 지연 (마지막 기록)',m.legacy&&'이전 기록'].filter(Boolean).join(' · ');
+    return [source,...when,status,m.stale&&'수신 지연 (마지막 기록)',m.legacy&&'이전 기록'].filter(Boolean).join(', ');
   }
   kpis(items,small=false){return this.e('div',{class:`oa-kpis${small?' oa-kpis-small':''}`},...items.map(([label,n,unit,action])=>{
     const tag=action?'button':'div';return this.e(tag,{class:'oa-kpi',...(action?{type:'button',onclick:action,'data-focus':label}:{})},
@@ -217,7 +217,7 @@ export class OperationsAnalysis {
         this.e('div',{},this.e('h2',{text:'운항 결과'})),
         this.button('×',()=>this.close(),{'aria-label':'운항 분석 상세 닫기',class:'oa-close',...(this.workspaceHost?{hidden:true}:{})})),
         this.e('div',{class:'oa-toolbar'},this.mainSelect,this.button('새로고침',()=>{void this.loadRecords();void this.refresh();void this.diagnostics.refresh(true);}),
-          this.e('a',{class:'oa-export',href:`${BASE}/export?${this.query()}`,text:'CSV 내려받기'})),
+          this.e('a',{class:'oa-export',download:'',href:`${BASE}/export?${this.query()}`,text:'CSV 내려받기'})),
         this.statusNode,this.errorNode,this.tabs,this.subtabs,this.context,this.content);
       if(this.workspaceHost)this.workspaceHost.replaceChildren(this.window);
       else this.doc.body.append(this.window);
@@ -276,7 +276,7 @@ export class OperationsAnalysis {
     this.open(prior.tab,{preserveHistory:true});
   }
   emptyReport(){
-    if(!this.report&&!this.error)return this.note('운항 기록을 불러오는 중입니다.');
+    if(!this.report&&!this.error)return this.note('불러오는 중');
     const days=this.recording==='current'&&!this.error?recentDays(this.records):[];
     const box=this.e('section',{class:'oa-start'},
       this.e('h3',{text:days.length?'저장한 운항 일정 열기':this.error?'운항 기록 확인 불가':'분석 자료 없음',
@@ -327,13 +327,13 @@ export class OperationsAnalysis {
     const r=this.report,t=r.totals;
     this.content.append(this.kpis([
       ['계획 / 도착',`${value(t.planned)} / ${value(t.completed)}`,'착륙한 비행편 기준'],
-      ['정시 도착률',percent(t.on_time_pct),`${value(t.on_time_count)} / ${value(t.on_time_denominator)}편 · 지연 5분 이내`],
+      ['정시 도착률',percent(t.on_time_pct),`${value(t.on_time_count)} / ${value(t.on_time_denominator)}편, 지연 5분 이내`],
       ['평균 도착 지연',minutes(t.arrival_delay.mean_s),'일찍 도착하면 지연 0분'],
       ['배정 인원 합계',value(t.transported_passengers),'도착한 편의 배정 인원 (명)'],
-    ]),this.card('시간대별 계획과 실제 착륙',['시간을 선택해 비행편 보기','기준 시각 이후의 계획은 아직 평가하지 않습니다.'],
+    ]),this.card('시간대별 계획과 실제 착륙',['시간당 편수','기준 시각 이후의 계획은 아직 평가하지 않습니다.'],
       hourlyChart(this.doc,r.hourly,r.meta.observed_s,hour=>this.drill({hour}))),
       this.e('div',{class:'oa-grid-2'},
-        this.card('도착 지연 분포',['지연 시간을 골라 비행편 보기',`착륙한 편 기준 · 지연 95백분위 ${minutes(t.arrival_delay.p95_s)}`],rankingChart(this.doc,r.delay_bins.map((b,i)=>({...b,id:i})),{
+        this.card('도착 지연 분포',['지연 시간별 편수',`착륙한 편 기준, 지연 95백분위 ${minutes(t.arrival_delay.p95_s)}`],rankingChart(this.doc,r.delay_bins.map((b,i)=>({...b,id:i})),{
           label:b=>b.label,metric:b=>b.count,onPick:b=>this.drill({delay_bin:b.id}),limit:5})),
         this.card('시간대별 대기 지시',['지시 구간을 기체별로 더한 시간 (분)','대기 지시부터 해제 또는 착륙까지의 합계로, 기체가 계산한 공중 대기와 다를 수 있습니다.'],rankingChart(this.doc,[...r.hourly].filter(h=>h.hold_aircraft_minutes>0).sort((a,b)=>b.hold_aircraft_minutes-a.hold_aircraft_minutes),{
           label:h=>`${Math.floor(h.hour_s/3600)}시`,metric:h=>h.hold_aircraft_minutes,format:n=>`${value(n,1)}`,onPick:h=>this.drill({hold_hour:Math.floor(h.hour_s/3600)}),limit:6}))),
@@ -348,7 +348,7 @@ export class OperationsAnalysis {
       hold:'기체별 공중 대기는 비행 중 누적한 시간입니다. 시간대별 대기 지시는 대기 시작부터 해제 또는 착륙까지의 기록을 더합니다.',
     };
     for(const [key,text] of Object.entries(r.definitions))details.append(this.note(definitions[key]||text));
-    details.append(this.note(`착륙한 편 기준 · 지연 95백분위 ${minutes(t.arrival_delay.p95_s)}`));
+    details.append(this.note(`착륙한 편 기준, 지연 95백분위 ${minutes(t.arrival_delay.p95_s)}`));
     details.append(this.note('P95는 작은 값부터 정렬했을 때 95% 지점의 값입니다.'));
     if(r.meta.legacy)details.append(this.note('이전 기록에 탑승객 자료가 없어 배정 인원을 계산할 수 없습니다.'));
     this.content.append(details);
@@ -396,7 +396,7 @@ export class OperationsAnalysis {
   }
   renderFleet(){
     const fleet=[...this.report.aircraft].sort((a,b)=>b.hold_total_s-a.hold_total_s);
-    this.content.append(this.card('기체별 누적 공중 대기시간',['상위 15대 · 막대를 눌러 비행편 보기','막대 구간에 마우스를 올리면 비행편과 대기 시간이 표시됩니다.'],
+    this.content.append(this.card('기체별 누적 공중 대기시간',['상위 15대, 막대를 눌러 비행편 보기','막대 구간에 마우스를 올리면 비행편과 대기 시간이 표시됩니다.'],
       holdRankingChart(this.doc,fleet,{segmentsFor:a=>a.hold_sorties??this.holdBreakdown.get(a.id),onPick:a=>this.drill({aircraft:a.id})})),
       this.card('기체별 운항 내역',['평균 대기는 대기 발생 편 기준','공중 대기와 출발 지연 별도 표시, 평균 대기는 대기 발생 편 기준'],
       this.table(['기체','계획 / 완료','운항 중','도착편 배정 인원','누적 공중 대기','대기 평균 / P95','평균 출발 지연','정시 도착률'],
@@ -508,7 +508,7 @@ export class OperationsAnalysis {
       minutes(r.arrival_delta_s),minutes(r.hold_s),value(r.passengers)]),{stack:true});
     this.rowsNode.replaceChildren(this.heading(`총 ${value(data.total)}편`,data.pages>1?`${data.page} / ${data.pages} 페이지`:''),list);
     if(data.pages>1)this.rowsNode.append(this.e('div',{class:'oa-pagination'},prev,next));
-    if(!data.rows.length)this.rowsNode.append(this.note('조건에 맞는 비행편이 없습니다.'));
+    if(!data.rows.length)this.rowsNode.append(this.note('조건에 맞는 비행편 없음'));
     this.restoreFocus(this.rowsNode,focused);
   }
   eventList(events,main=false){
@@ -562,12 +562,12 @@ export class OperationsAnalysis {
         this.heading(`${r.flight_id} (${r.aircraft_id})`,STATES[r.status]),
         this.note(`${this.portName(r.origin)} → ${this.portName(r.destination)}, 배정 인원 ${value(r.passengers)}명`),
         ...(failure?[this.e('p',{class:'oa-error oa-failure',text:
-          [clock(failure.time_s),failure.reason||'비행 오류'].join(' · ')})]:[]),
+          [clock(failure.time_s),withCommas(failure.reason)||'비행 오류'].join(', ')})]:[]),
         this.table(['운항 시점','계획','실제','차이'],[
           ['주기장 출발',clock(r.planned_departure_s),clock(r.actual_departure_s),minutes(r.departure_delta_s)],
           ['착륙',clock(r.planned_arrival_s),clock(r.actual_arrival_s),minutes(r.arrival_delta_s)],
           ['주기장 도착',clock(r.planned_in_block_s),clock(r.actual_in_block_s),'—']],{stack:true}),
-        this.note(`이착륙장 계획 → 배정 · 출발 ${r.planned_departure_fato||'—'} → ${r.departure_fato||'—'}, 도착 ${r.planned_arrival_fato||'—'} → ${r.arrival_fato||'—'}`),
+        this.note(`이착륙장 계획 → 배정: 출발 ${r.planned_departure_fato||'—'} → ${r.departure_fato||'—'}, 도착 ${r.planned_arrival_fato||'—'} → ${r.arrival_fato||'—'}`),
         Object.assign(this.note(`누적 공중 대기 ${minutes(r.hold_s)}`),{title:'음수는 예정보다 빠른 시각을 뜻합니다.'}),
         this.eventList(events.filter(event=>MILESTONES.has(event.kind)),true),log);
       if(log.open)log.querySelector('.oa-events').scrollTop=scroll;

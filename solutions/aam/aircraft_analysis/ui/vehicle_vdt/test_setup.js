@@ -1,7 +1,7 @@
 // Each row owns its mission profile, wind, parameter sweeps and repeats. The aircraft and the run mode apply to the batch.
 import {duration} from './ui_kit.js';
 import {interiorText} from '../../../../../platform/web/shell/interior_language.js';
-import {drawProfile, drawWindRose, procedureLevels} from './profile_diagram.js';
+import {drawProfile, drawWindRose, procedureLevels, profileHeight} from './profile_diagram.js';
 import {vdtSolver} from '../../../flight_simulation/ui/vdt_telemetry.js';
 
 const WIND_FROM = [
@@ -9,7 +9,7 @@ const WIND_FROM = [
   {id: 0, name: '북풍 0°'}, {id: 180, name: '남풍 180°'},
   {id: 315, name: '북서풍 315°'}, {id: 225, name: '남서풍 225°'}, {id: 45, name: '북동풍 45°'}, {id: 135, name: '남동풍 135°'},
 ];
-const RATE = 25; // Initial estimate until the server measures flight time per wall second.
+const RATE = 150; // How many seconds of flight a worker calculates in one second.
 const UNITS = {transition_altitude_m: 'm', cruise_altitude_m: 'm', arrival_altitude_m: 'm',
   height_change_m: 'm', hover_s: '초', cruise_speed_mps: 'm/s'};
 const PROFILE_LABELS = {transition_altitude_m: '첫 정지 비행 고도', hover_s: '정지 비행 시간', height_shape: '전환 중 고도', height_change_m: '고도 변화량',
@@ -122,7 +122,7 @@ export class TestSetup {
       // A height under what the buildings past the deck allow is flown at that height instead (route_obstacles.py).
       case 'transition_altitude_m': return o.transition_altitudes_m.map(value => {
         const lowest = this.lowestTransition();
-        return {id: value, name: lowest > value ? `${value} m → ${lowest} m` : value + ' m'};
+        return {id: value, name: lowest > value ? `${value} m, 적용 ${lowest} m` : value + ' m'};
       });
       case 'cruise_altitude_m': return metres(o.cruise_altitudes_m);
       case 'arrival_altitude_m': return metres(o.arrival_altitudes_m);
@@ -154,7 +154,7 @@ export class TestSetup {
     return this.rowValues(row, key).map(value => choices.find(item => item.id === value)?.name ?? this.valueLabel(key, value));
   }
   valueLabel(key, value) {
-    if (key === 'transition_altitude_m' && value < this.lowestTransition()) return `${value} m → ${this.lowestTransition()} m`;
+    if (key === 'transition_altitude_m' && value < this.lowestTransition()) return `${value} m, 적용 ${this.lowestTransition()} m`;
     return UNITS[key] ? value + ' ' + UNITS[key] : value;
   }
   write(key, value) {
@@ -205,7 +205,7 @@ export class TestSetup {
       const values = terms.map(Number);
       const error = terms.some((term, i) => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(term) || !(low <= values[i] && values[i] <= high))
         ? '입력 범위 ' + limits : values.length > max ? `한 항목에 최대 ${max}개`
-        : new Set(values).size !== values.length ? '중복된 값을 확인하세요.' : '';
+        : new Set(values).size !== values.length ? '중복된 값' : '';
       validity(error);
       if (error) {
         row.invalidNumbers.set(key, {text: input.value, error}); this.updateRow(row); this.paintCount(); return;
@@ -288,7 +288,7 @@ export class TestSetup {
     if (!this.selected) {
       this.figure = this.rose = null;
       editor.append(kit.card('fs-test__empty', kit.heading('timeline', '비행 경로'),
-        kit.el('p', null, '조건을 추가해 비행 경로와 바람을 설정하세요.')));
+        kit.el('p', null, '조건 추가 후 비행 경로와 바람 설정')));
       this.selectArea('profile');
       return;
     }
@@ -299,7 +299,7 @@ export class TestSetup {
     if (this.destinations.length > 1) {
       const choices = this.destinations.map(id => {
         const item = this.studio.catalog.test.routes[id];
-        return {id, name: item.destination_name, tip: item.via.join(' → ')};
+        return {id, name: item.destination_name, tip: item.via.join(', ')};
       });
       const select = kit.select(choices, this.destination, value => {
         this.destination = value; this.repaint(); this.routeSelect?.focus();
@@ -309,7 +309,7 @@ export class TestSetup {
       route.append(select);
     } else route.append(kit.el('strong', null, names.destination));
     route.append(kit.el('span', null, (this.route.length_m / 1000).toFixed(1) + ' km'));
-    if (this.route.via?.length) route.append(kit.hint(this.route.via.join(' → ') + ' 경유'));
+    if (this.route.via?.length) route.append(kit.hint(this.route.via.join(', ') + ' 경유'));
     const buildings = this.route.buildings;
     if (buildings?.tallest?.length) {
       const top = buildings.tallest[0];
@@ -340,10 +340,10 @@ export class TestSetup {
     this.figure = kit.el('div', 'fs-prof-wrap');
     if (this.window?.ResizeObserver) {
       this.figureResize ??= new this.window.ResizeObserver(entries => {
-        const entry = entries.find(e => e.target === this.figure);
-        const width = Math.round(entry?.contentRect.width ?? 0);
-        if (!width || width === this.figureWidth) return;
-        this.figureWidth = width;
+        const box = entries.find(e => e.target === this.figure)?.contentRect;
+        const width = Math.round(box?.width ?? 0), height = Math.round(box?.height ?? 0);
+        if (!width || width === this.figureWidth && height === this.figureHeight) return;
+        Object.assign(this, {figureWidth: width, figureHeight: height});
         this.drawRoute();
       });
       this.figureResize.observe(this.figure);
@@ -367,7 +367,7 @@ export class TestSetup {
         this.choice('hover_s', '정지 비행 시간', '순항 전환 전에 제자리에서 머무는 시간')),
       this.group('순항 전환', custom && this.choice('height_shape', '전환 중 고도', '로터를 기울일 때 고도를 바꾸는 방식'),
         shaped ? this.choice('height_change_m', '고도 변화량', 'T2와 T3는 순항 고도에서 벗어나는 높이, T4는 전환 중 바뀌는 높이. 출발과 도착에 함께 적용') : null,
-        this.choice('method', '전환 방식', '로터와 기수 중 어느 쪽을 먼저 기울이는지 정합니다.'),
+        this.choice('method', '전환 방식', '먼저 기울이는 쪽, 로터 또는 기수'),
         this.choice('pace', '전환 속도', '전환 중 가속도와 로터를 기울이는 속도')),
       this.group('순항', this.choice('cruise_altitude_m', '순항 고도', 'T1~T3에서 순항 전환을 시작하는 고도'),
         this.choice('cruise_speed_mps', '순항 속도')),
@@ -454,7 +454,7 @@ export class TestSetup {
       this.updateRow(row); list.append(line);
     }
     const panel = kit.card('fs-test__conditions', kit.heading('list', '시험 조건', this.addButton));
-    panel.append(this.rows.length ? list : kit.el('p', 'fs-conditions__empty', '등록된 시험 조건이 없습니다.'));
+    panel.append(this.rows.length ? list : kit.el('p', 'fs-conditions__empty', '등록된 시험 조건 없음'));
     return panel;
   }
 
@@ -541,8 +541,7 @@ export class TestSetup {
     name.oninput = () => {this.name = name.value;};
     this.summary = kit.el('dl', 'fs-plan-sum');
     const runBody = kit.el('div', 'fs-runset');
-    this.runEffect=kit.el('p','fs-run-effect');
-    runBody.append(kit.field('실행 방식', mode), this.runEffect, kit.field('시험 이름', name), this.summary);
+    runBody.append(kit.field('실행 방식', mode), kit.field('시험 이름', name), this.summary);
     const run = kit.card('fs-test__run', kit.heading('play', '실행'), runBody);
     // 4. What is flown: the aircraft's configuration and controller, as the model step left them.
     const catalog = this.studio.catalog;
@@ -564,12 +563,12 @@ export class TestSetup {
     const craft = kit.el('div', 'fs-craft');
     craft.append(kit.field('기체', kit.el('strong', 'fs-craft__name', this.studio.modelName)),
       kit.field('AeroDB', source),
-      kit.field('제어기', this.controllerSelect, '기체 설정에서 제어기를 조정하거나 불러올 수 있습니다.'),
+      kit.field('제어기', this.controllerSelect, '제어기 조정과 가져오기는 제어기 튜닝 단계'),
       kit.field('동역학 실행기', engine));
     if (this.studio.model === 'kp2a_v04') {
       const setup = this.studio.models.setup;
       const trim = setup.aero !== setup.model && !setup.aerodb ? kit.el('strong', 'fs-craft__name', '원본 모멘트표') : aero;
-      trimField = kit.field('공력 보정', trim, 'KP-2A 기체와 그 기체용 공력표에 추정 피치 트림을 적용합니다.');
+      trimField = kit.field('공력 보정', trim, 'KP-2A 기체와 그 공력표에 추정 피치 트림 적용');
       craft.append(trimField);
     }
     showSource();
@@ -592,7 +591,7 @@ export class TestSetup {
     const chosen = studio.controllerFor();
     host.replaceChildren(kit.select([{id: '', name: '기본 제어기'}, ...list.map(item => ({id: item.id, name: item.name + (item.matches ? '' : ' (다른 구성)')}))],
       list.some(item => item.id === chosen) ? chosen : '', value => {
-        studio.controllers.set(studio.model, value || null);
+        studio.useController(studio.model, value || null);
         if (studio.models.section === 'controller' && studio.models.panel) studio.controllerPanel.refresh();
       }, {label: '제어기'}));
   }
@@ -623,8 +622,8 @@ export class TestSetup {
     const presets = this.options.presets, plan = this.plan, cruise = plan.cruise_altitude_m;
     for (const [i, note] of (this.procedureNotes ?? []).entries()) {
       const p = procedureLevels(plan, presets, i === 1);
-      if (!p) {note.textContent = i ? '도착 고도와 전환 방식을 지정합니다.' : '전환할 높이와 고도 변화를 지정합니다.'; note.title = ''; continue;}
-      const heights = (a, b) => (a === b ? String(a) : `${a} → ${b}`) + ' m';
+      if (!p) {note.textContent = ''; note.title = ''; continue;}
+      const heights = (a, b) => (a === b ? String(a) : `${a}에서 ${b}`) + ' m';
       const sequence = i ? [`고정익 ${heights(cruise, p.wingEntry)}`, `착륙 전환 ${heights(p.wingEntry, p.rotorEnd)}`,
         `${p.id === 'T4' ? '로터 전진 하강' : '로터'} ${heights(p.rotorEnd, plan.arrival_altitude_m)}`]
         : [`정지 비행 ${p.hover} m`, ...(p.id === 'T4' ? [`로터 전진 상승 ${heights(p.hover, p.rotorEnd)}`] : []),
@@ -635,9 +634,11 @@ export class TestSetup {
     }
     this.drawRoute();
   }
+  // The picture lies in its frame, which takes the height the desk has left over (flight_sim.css).
   drawRoute() {
+    this.figure?.style.setProperty('min-height', profileHeight(this.figureWidth ?? 1000) + 'px');
     this.figure?.replaceChildren(drawProfile(this.kit.document, this.plan, {names: this.routeNames,
-      presets: this.options.presets, width: this.figureWidth, onSpan: id => this.selectPart(id)}));
+      presets: this.options.presets, width: this.figureWidth, height: this.figureHeight, onSpan: id => this.selectPart(id)}));
   }
   destroy() {
     this.figureResize?.disconnect();
@@ -667,13 +668,10 @@ export class TestSetup {
       const flights = this.combinations(row) * row.repeats;
       for (let i = 0; i < flights; i++) lanes[lanes.indexOf(Math.min(...lanes))] += seconds;
     }
-    return Math.max(...lanes) + (visual ? 0 : 3);
+    return Math.max(...lanes);
   }
 
   paintCount() {
-    if(this.runEffect)this.runEffect.textContent=this.mode==='visual'
-      ?'화면에서 자동 이륙합니다. 완료된 비행은 시험 목록에서 확인하세요.'
-      :'화면을 나가도 계산이 계속됩니다. 시험 목록에서 진행 상황과 결과를 확인하세요.';
     const kit = this.kit, total = this.total(), over = total > this.limits.max_cases;
     const invalid = this.rows.find(row => row.invalidNumbers.size);
     if (this.phases) {
@@ -684,19 +682,21 @@ export class TestSetup {
         button.title = error ? '입력 확인' : '';
       }
     }
-    const time = total && !over && !invalid ? '약 ' + duration(this.expectedSeconds()) : '—';
+    // A calculation of some seconds is over before its length is read: only a longer one says how long.
+    const length = total && !over && !invalid ? this.expectedSeconds() : 0;
+    const time = length >= 10 ? '약 ' + duration(length) : '';
     if (this.summary) {
       this.summary.replaceChildren();
       const row = (term, value) => {const pair = kit.el('div'); pair.append(kit.el('dt', null, term), kit.el('dd', null, value)); this.summary.append(pair);};
       row('시험 조건', this.rows.length + '개');
       row('시험 수', total + '건');
       row(this.mode === 'visual' ? '3D 동시 비행' : '동시 계산', (this.mode === 'visual' ? Math.min(1, total) : Math.min(this.limits.workers, total)) + '건');
-      row(this.mode === 'visual' ? '비행 시간 합계' : '예상 소요', time);
+      if (time) row(this.mode === 'visual' ? '비행 시간 합계' : '예상 소요', time);
       this.summary.dataset.over = String(over);
     }
     if (this.studio.testMeta) this.studio.testMeta.textContent = invalid ? (invalid.name.trim() || `조건 ${invalid.number}`) + ' 입력 확인'
       : over ? `시험 ${total}건, 한 번에 ${this.limits.max_cases}건까지`
-      : total ? `시험 ${total}건, ${time}` : '시험 조건을 추가하세요';
+      : total ? `시험 ${total}건${time && ', ' + time}` : '시험 조건 없음';
     if (this.studio.startButton) this.studio.startButton.disabled = Boolean(this.studio.busy) || !this.canStart();
   }
 

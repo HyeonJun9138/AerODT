@@ -131,7 +131,7 @@ def create_flight_lab_router(hangar):
 
     @router.post("/{action}")
     async def run(action: str, request: Request):
-        if action not in ("examine", "preview", "portrait", "save", "archive", "avl", "optimize", "suggest", "trial", "tune", "qualify"):
+        if action not in ("examine", "preview", "portrait", "save", "archive", "avl", "model", "optimize", "suggest", "response", "trial", "tune", "qualify"):
             return Response(status_code=404)
         origin = request.headers.get("origin")
         if origin and urlsplit(origin).netloc != request.headers.get("host"):

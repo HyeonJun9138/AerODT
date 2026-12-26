@@ -5,6 +5,7 @@ operator's own machine rather than the server's disk. That is what
 `Content-Disposition: attachment` does: the browser writes the body to its own
 downloads folder under the name given here. Nothing is written on the server.
 """
+import asyncio
 import json
 
 from fastapi import APIRouter
@@ -21,12 +22,13 @@ def create_export_router(exports):
 
     @router.get("/api/library/exports")
     async def list_exports():
-        return JSONResponse(exports.describe(), headers=_NO_STORE)
+        # In a thread of its own: the summary of a day waits for the tick that is flying it, and the socket loop must not.
+        return JSONResponse(await asyncio.to_thread(exports.describe), headers=_NO_STORE)
 
     @router.get("/api/library/exports/{kind}")
     async def download(kind: str):
         try:
-            built = exports.build(kind)
+            built = await asyncio.to_thread(exports.build, kind)
         except ValueError as error:
             return JSONResponse({"schema_version": 1, "error": "unknown_export", "message": str(error)},
                                 status_code=404, headers=_NO_STORE)
@@ -47,7 +49,10 @@ def create_export_router(exports):
         # A long flight's archive is a bounded iterator.  ZIP must finish
         # before it can be read, but its spooled body is streamed to the
         # browser rather than copied into one response-sized byte string.
-        if media_type == "application/zip":
+        # The tracks of a day are hundreds of megabytes and come from their file.
+        if not isinstance(document, (str, bytes, bytearray, dict, list)):
+            if (length := getattr(document, "bytes", None)) is not None:
+                headers["Content-Length"] = str(length)
             return StreamingResponse(document, media_type=media_type, headers=headers)
         # A document that is already text — a CSV, a line-delimited log — is
         # sent as it is. Only a structure is encoded.

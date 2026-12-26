@@ -13,14 +13,14 @@
 | 관심사 | 책임과 현재 위치 | 향후 위성 확장 시 지킬 경계 |
 |---|---|---|
 | 이해관계자 및 조작 화면 | `solutions/aam/integrated_operations/ui/operations` | 위성 운영자, 임무 요청자, 지상국 담당 화면은 Satellite 내부에서 별도 정의 |
-| 임무계획과 단계 | `solutions/aam/integrated_operations/mission`, 웹의 `uam/planning` | 위성 임무의 목표와 일정은 응용 계층. 동역학 엔진을 화면 안에 구현하지 않음 |
+| 임무계획과 단계 | `solutions/aam/integrated_operations/mission`, 화면은 `solutions/aam/integrated_operations/ui/planning` | 위성 임무의 목표와 일정은 응용 계층. 동역학 엔진을 화면 안에 구현하지 않음 |
 | 물리 계산 | `engine/simulation`의 기존 FastPhysics/SimpleFlight | 이번에는 우주 동역학 엔진을 추가하지 않음. 향후 추가 전 입력/출력 계약과 검증 기준 필요 |
 | 정적 모델 | `models/packages` | 질량, 관성, 센서 등은 버전 가능한 모델 패키지. 운용 구성과 혼합 금지 |
 | 현재 상태 | `engine/runtime` 및 기존 live-twin 경로 | 브라우저 도메인마다 현재 상태 저장소를 새로 만들지 않음 |
 | 외부 자료 | `communication/external/aircraft`, `communication/external/satellite` | 공급자에 따라 `opensky_source.py` 또는 `celestrak_source.py`를 직접 사용 |
 | 기존 궤도 표시 계산 | `engine/live_twin/domains/satellite` | SGP4 표시 계산은 Satellite가 소유하며 새 우주 동역학 엔진을 의미하지 않음 |
 | 실시간 상태 동기화 | `engine/live_twin/composition` | UAM/항공기/위성 결과를 읽기 전용으로 합치며 현재 상태를 별도로 소유하지 않음 |
-| 분석 및 예측 화면 | `uam/analysis`, `uam/prediction` | UAM 운항 지표를 위성 지표로 재명명하지 않음. 위성용은 현재 미구현 |
+| 분석 및 예측 화면 | `solutions/aam/integrated_operations/ui`의 `analysis`, `prediction` | UAM 운항 지표를 위성 지표로 재명명하지 않음. 위성용은 현재 미구현 |
 | 기록과 재생 | `data` | 도메인 태그/스키마 변경이 필요해지면 별도 ADR과 호환 시험 후 도입 |
 | 시각화 | `visualization/web` | Cesium 렌더링은 공용. 해당 계층의 대규모 이동은 이번 범위 밖 |
 

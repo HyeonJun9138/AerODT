@@ -381,11 +381,10 @@ export class ScheduleGantt {
         context.textAlign = 'left';
         context.fillStyle = c.text; context.font = `600 12px ${c.font}`;
         const label=interiorText(row.label),stats=interiorText(`기체 ${row.aircraft}대, 비행 ${row.flights}편`);
-        const nameWidth=context.measureText(label).width,room=GUTTER_WIDTH-20;
-        const stack=nameWidth+10+context.measureText(stats).width>room;
-        context.fillText(label,12,stack?middle-6:middle,room);
+        const room=GUTTER_WIDTH-20;
+        context.fillText(label,12,middle-6,room);
         context.fillStyle = c.soft; context.font = `500 11px ${c.font}`;
-        context.fillText(stats,stack?12:22+nameWidth,stack?middle+7:middle,room);
+        context.fillText(stats,12,middle+7,room);
         continue;
       }
       const focused=row.bars.includes(this.selected)||row.bars.includes(this.hover);

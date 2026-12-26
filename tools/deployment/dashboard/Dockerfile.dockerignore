@@ -10,10 +10,10 @@
 !visualization/**
 !intelligence/**
 !solutions/**
+!third_party/**
 !platform/modules/*.module.json
 !platform/server/**
 !platform/web/**
-!configs/missions/**
 !configs/simulation/**
 !configs/web_dashboard/default.json
 !configs/web_dashboard/platform.json

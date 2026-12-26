@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
+from communication.python.vdt_control import VdtSimpleFlight  # noqa: E402
 import engine.dynamics as dynamics  # noqa: E402
 from engine.dynamics.multirotor import MultirotorPlant, load  # noqa: E402
 from engine.dynamics.multirotor.battery import Battery  # noqa: E402
@@ -128,11 +129,7 @@ def test_one_rotor_model_gives_thrust_from_speed_and_speed_from_thrust(airframe)
 
 def test_the_attitude_law_is_simpleflights(airframe):
     law = AttitudeLaw(tuple(airframe.inertia.ravel()))
-    try:
-        from communication.python.vdt_control import VdtSimpleFlight
-        native = VdtSimpleFlight(tuple(airframe.inertia.ravel()))
-    except OSError:
-        pytest.skip("aerodt_vdt_control 라이브러리가 없습니다.")
+    native = VdtSimpleFlight(tuple(airframe.inertia.ravel()))
     rng = np.random.default_rng(7)
     for _ in range(50):
         args = (tuple(rng.normal(0, 0.4, 3)), tuple(rng.normal(0, 0.3, 3)), tuple(rng.normal(0, 0.3, 3)),

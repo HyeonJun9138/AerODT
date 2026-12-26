@@ -67,13 +67,19 @@ export function gridShader(g){
   vec3 capSpeed(vec3 v){
     return v*min(1.,speedCap*inversesqrt(max(.00001,dot(v,v))));
   }
+  // Direct3D drops the low bits when it stores a float in a half-float
+  // target. Repeated in every pass, that slows the whole flow. Round to
+  // the nearest 11 significant bits first, so the write is exact.
+  vec4 stored(vec4 v){
+    return intBitsToFloat((floatBitsToInt(v)+0x1000)&~0x1FFF);
+  }
   `;
 }
 
 export const initialise=`
 void main(){
   ivec3 p=cell(ivec2(gl_FragCoord.xy));
-  gl_FragColor=vec4(solid(p)?vec3(0):wind*openFaces(p),0.);
+  gl_FragColor=stored(vec4(solid(p)?vec3(0):wind*openFaces(p),0.));
 }`;
 
 export const predict=`
@@ -81,16 +87,19 @@ void main(){
   ivec3 p=cell(ivec2(gl_FragCoord.xy));
   if(solid(p)){gl_FragColor=vec4(0);return;}
   if(outer(p)){
-    // Prescribe incoming velocity and let outflow convect freely.
+    // Prescribe incoming velocity and let outflow convect freely. Air
+    // that turns back in through a face the wind leaves by brings the
+    // wind's crossflow, not a copy of the wake beside it.
     ivec3 q=clamp(p,ivec3(1),dims-2);
-    bool entering=dot(vec3(q-p),wind)>0.;
-    gl_FragColor=vec4(entering?wind:fetchCell(velocity,q).xyz,0.);
+    vec3 inward=vec3(q-p),free=fetchCell(velocity,q).xyz;
+    if(dot(inward,free)>0.)free=mix(wind,free,abs(inward));
+    gl_FragColor=stored(vec4(dot(inward,wind)>0.?wind:free,0.));
     return;
   }
   vec3 a=fromIndex(vec3(p));
   vec3 u=centred(velocity,vec3(p));
   vec3 mid=centred(velocity,toIndex(a-.5*stepH*u));
-  gl_FragColor=vec4(volume(velocity,toIndex(a-stepH*mid)).xyz,0.);
+  gl_FragColor=stored(vec4(volume(velocity,toIndex(a-stepH*mid)).xyz,0.));
 }`;
 
 // Reversing the advection step estimates numerical diffusion. Limit the
@@ -138,25 +147,57 @@ void main(){
   // Explicit subgrid mixing with a bounded, grid-scaled viscosity.
   u+=.009*mixing;
   u+=diskForce(pos);
-  gl_FragColor=vec4(capSpeed(u)*openFaces(p),0.);
+  gl_FragColor=stored(vec4(capSpeed(u)*openFaces(p),0.));
 }`;
 
 // Packed (old pressure, face divergence, impermeable). The *same*
 // face/centre differences are used in D, G and the Poisson stencil D G.
+// An outer cell holds the pressure of the open boundary: ambient where
+// air leaves. Air drawn in through a face the wind leaves by starts from
+// rest outside, so it arrives lower by its own dynamic pressure. Held at
+// ambient it would gain energy on the way in, and an eddy of the wake
+// turning back at the outlet would grow until the whole flow broke up.
 export const divergence=`
 uniform sampler2D provisional;
 uniform float reusePressure;
 void main(){
   ivec3 p=cell(ivec2(gl_FragCoord.xy));
   if(solid(p)){gl_FragColor=vec4(0,0,1,0);return;}
+  if(outer(p)){
+    ivec3 q=clamp(p,ivec3(1),dims-2);
+    vec3 inward=normalize(vec3(q-p));
+    float entry=dot(inward,wind)>0.?0.:max(0.,dot(inward,fetchCell(provisional,q).xyz));
+    gl_FragColor=stored(vec4(-.5*stepH*entry*entry,0.,0.,0.));
+    return;
+  }
   vec3 plus=fetchCell(provisional,p).xyz;
   vec3 minus=vec3(fetchCell(provisional,p-iX).r,fetchCell(provisional,p-iY).g,fetchCell(provisional,p-iZ).b);
   float rhs=dot(plus-minus,1./cellSize(vec3(p)));
-  gl_FragColor=vec4(fetchCell(velocity,p).w*reusePressure,rhs,0.,0.);
+  gl_FragColor=stored(vec4(fetchCell(velocity,p).w*reusePressure,rhs,0.,0.));
 }`;
 
+// Chebyshev weights for `count` Jacobi sweeps, as [carry, gain] pairs.
+// The diagonally scaled Poisson operator has eigenvalues in (0, 2]. One
+// solve leaves at most `leftover` of any error from the upper end down
+// to the lowest eigenvalue this count can reach, cell-to-cell noise
+// included. Smoother errors shrink more slowly. The next step starts from
+// this pressure, and that loop is stable only below a leftover of 0.34.
+export function sweepWeights(count,leftover=.12){
+  const ratio=Math.cosh(Math.acosh(1/leftover)/count),edge=2*(ratio-1)/(ratio+1);
+  const weights=[[0,1/(1+edge/2)]];
+  for(let i=1,r=1/ratio;i<count;i++){
+    const next=1/(2*ratio-r);
+    weights.push([next*r,2*next/(1-edge/2)]);
+    r=next;
+  }
+  return weights;
+}
+
+// The fourth channel keeps the previous iterate, so the acceleration
+// costs no extra pass.
 export const jacobi=`
 uniform sampler2D poisson;
+uniform vec2 sweep;
 float neighbor(ivec2 uv,float c){
   vec3 v=texelFetch(poisson,uv,0).xyz;
   return mix(v.x,c,v.z);
@@ -165,7 +206,8 @@ void main(){
   ivec3 p=cell(ivec2(gl_FragCoord.xy));
   ivec2 uv=ivec2(gl_FragCoord.xy);
   vec4 old=texelFetch(poisson,uv,0);
-  if(outer(p)||old.z>.5){gl_FragColor=vec4(0,0,old.z,0);return;}
+  // Solid cells hold zero and outer cells the boundary pressure.
+  if(outer(p)||old.z>.5){gl_FragColor=vec4(old.x,0,old.z,0);return;}
   float a=old.x;
   vec3 c=vec3(p),size=cellSize(c);
   vec3 plus=1./(size*faceSpacing(c)),minus=1./(size*faceSpacing(c-1.));
@@ -174,7 +216,8 @@ void main(){
   vec3 west=vec3(neighbor(uv-iX.xy,a),neighbor(uv-iY.xy,a),neighbor(pixel(p-iZ),a));
   float sum=dot(east,plus)+dot(west,minus);
   float diagonal=dot(plus+minus,vec3(1));
-  gl_FragColor=vec4(mix(a,(sum-old.y)/diagonal,.81),old.yz,0.);
+  float relaxed=(sum-old.y)/diagonal;
+  gl_FragColor=stored(vec4(a+sweep.x*(a-old.w)+sweep.y*(relaxed-a),old.yz,a));
 }`;
 
 export const project=`
@@ -184,8 +227,43 @@ void main(){
   vec3 v=fetchCell(provisional,p).xyz;
   float a=fetchCell(poisson,p).x;
   vec3 grad=vec3(fetchCell(poisson,p+iX).x,fetchCell(poisson,p+iY).x,fetchCell(poisson,p+iZ).x)-a;
-  gl_FragColor=solid(p)?vec4(0):vec4(capSpeed(v-grad/faceSpacing(vec3(p)))*openFaces(p),a);
+  gl_FragColor=solid(p)?vec4(0):stored(vec4(capSpeed(v-grad/faceSpacing(vec3(p)))*openFaces(p),a));
 }`;
+
+// Pressure in Pa for the paint on the airframe. The solid is a staircase
+// of cells and each step leaves a stripe in the pressure beside it.
+// Average every fluid cell with the fluid among its 26 neighbours, twice.
+// Solid cells take no part, so nothing leaks through a thin wing. The
+// second channel marks the cells that hold a value. The second pass is
+// its own program, so the first never has its own target bound as input.
+const softened=again=>`
+${again?'uniform sampler2D rough;':''}
+void main(){
+  ivec3 p=cell(ivec2(gl_FragCoord.xy));
+  gl_FragColor=vec4(0);
+  if(solid(p))return;
+  vec2 sum=vec2(0);
+  for(int k=0;k<27;k++){
+    ivec3 d=ivec3(k%3,k/3%3,k/9)-1;
+    ivec3 q=p+d;
+    float w=float((2-abs(d.x))*(2-abs(d.y))*(2-abs(d.z)));
+    ${again?'sum+=w*fetchCell(rough,q).xy;':'if(!solid(q))sum+=w*vec2(pressureUnit*fetchCell(velocity,q).w,1.);'}
+  }
+  gl_FragColor=stored(vec4(sum.x/sum.y,1.,0.,0.));
+}`;
+export const soften=softened(false),softenAgain=softened(true);
+
+// Colour of a pressure as a share of the range, in display space. The
+// paint and the scale in the corner of the view draw the same ramp. This
+// file loads no renderer, so the scale can read it without one.
+export const pressureTints={low:[.025,.29,.84],none:[.92,.95,.96],high:[.94,.19,.055]};
+
+// The range shown on the scale. A round number, so the quarter marks
+// are round as well.
+export function pressureRange(pa){
+  const decade=10**Math.floor(Math.log10(Math.max(1,pa)));
+  return Math.round(decade*[1,1.2,1.6,2,2.4,3,4,5,6,8,10].find(k=>k*decade>=pa*.999));
+}
 
 // Disk quadrature uses the resolved velocity before the next momentum
 // source. Iterate the constant-power operating point with the incident
@@ -193,7 +271,7 @@ void main(){
 export const measure=`
 uniform sampler2D lastLoads,taps;
 uniform vec4 rated[${maxDisks}];
-uniform float rho,shaftFactor,relax;
+uniform float rho,shaftFactor,relax,settle;
 uniform bool feedback;
 uniform ivec2 tapCount;
 void main(){
@@ -208,7 +286,12 @@ void main(){
       ivec4 q=ivec4(texelFetch(taps,ivec2(k,row),0));
       sum+=fetchCell(velocity,q.xyw).w-fetchCell(velocity,q.xzw).w;
     }
-    gl_FragColor=vec4(pressureUnit*sum/float(max(1,count)),float(count),0,0);
+    // Keep a running mean beside the instantaneous value, with the
+    // weight it has gathered so far. Vortex shedding makes a single
+    // step of a pressure tap row too unsteady to read.
+    float now=pressureUnit*sum/float(max(1,count));
+    vec4 before=texelFetch(lastLoads,ivec2(j,0),0);
+    gl_FragColor=vec4(now,float(count),mix(before.z,now,settle),mix(before.w,1.,settle));
     return;
   }
   vec3 d=axis[j].xyz;

@@ -216,37 +216,37 @@ def test_presets_change_only_in_settled_manual_flight():
         flight.close()
 
 
-def test_a_wing_borne_change_needs_the_new_presets_speed_window(monkeypatch):
-    # The rule is judged on a held wing-borne state: the window edges come from the package, so a change of the
-    # conversion does not move the case out of a few frames of real flight.
+def test_a_wing_borne_change_needs_the_new_presets_speed_window():
     flight = flight_for("kp2c_v21", "free")
     try:
         profile = flight.runtime.model.profile
-        preset = profile["tuning_presets"]["agile"]
-        values = {**profile, **preset.get("profile", {})}
-        handling = {**profile["handling"]["normal"], **preset.get("handling", {}).get("normal", {})}
-        lowest, highest = 1.1 * values["full_tilt_mps"], values["cruise_mps"] + handling["speed_up_mps"] + 2
-        held = flight.runtime.observe()
-        held.update(grounded=False, front_tilt_deg=0.0, roll_deg=0.0, climb_mps=0.0)
-
-        def allowed(airspeed, reference):
-            state = copy.deepcopy(held)
-            state["airspeed_mps"], state["vdt"]["control"]["speed_ref_mps"] = airspeed, reference
-            monkeypatch.setattr(flight.runtime, "observe", lambda: state)
-            return flight._preset_refusal(preset) is None
-
-        monkeypatch.setattr(flight, "phase", "flying")
-        assert flight.mode == "normal"
-        assert not allowed(lowest - 0.3, lowest - 0.3) and allowed(lowest + 0.3, lowest + 0.3)
-        assert allowed(highest - 0.3, highest - 0.3) and not allowed(highest + 0.3, highest + 0.3)
-        assert not allowed(lowest + 1.0, lowest + 4.5), "more than 3 m/s from the speed reference"
-        # A malformed package entry is refused for its format before the wing-borne window reads it.
-        monkeypatch.setitem(profile["tuning_presets"], "broken", {"name": "x", "profile": [], "handling": None})
-        allowed(lowest + 1.0, lowest + 1.0)
+        # A malformed preset is refused for its format, before anything of the flight is looked at.
+        flight.extra_presets = {"broken": {"name": "x", "profile": [], "handling": None}}
         with pytest.raises(ValueError, match="튜닝 프리셋 형식을 확인하세요"):
             flight.action("preset", "broken")
+        flight.action("takeoff")
+        for _ in range(1000):
+            if flight.step(.04)["phase"] == "flying":
+                break
+        for _ in range(100):
+            state = flight.step(.04)
+        flight.action("cruise", True)
+        lowest = 1.1 * {**profile, **profile["tuning_presets"]["agile"].get("profile", {})}["full_tilt_mps"]
+        for _ in range(3000):
+            state = flight.step(.04)
+            if state["front_tilt_deg"] <= .5 and abs(state["roll_deg"]) < 5 and abs(state["climb_mps"]) < 1:
+                break
+        # On the wing, but still far from the speed it was asked to fly.
+        assert state["front_tilt_deg"] <= .5
+        if state["airspeed_mps"] < lowest or abs(state["airspeed_mps"] - state["vdt"]["control"]["speed_ref_mps"]) > 3:
+            with pytest.raises(ValueError, match="순항 속도가 안정되고"):
+                flight.action("preset", "agile")
+        for _ in range(1500):
+            state = flight.step(.04)
+        assert state["airspeed_mps"] > lowest
+        flight.action("preset", "agile")
+        assert flight.runtime.controller.preset == "agile"
     finally:
-        monkeypatch.undo()
         flight.close()
 
 
@@ -298,7 +298,7 @@ def test_an_automatic_test_keeps_its_preset():
 def scripted_trace(preset):
     """Take-off climb, a hover translation and the start of a manual conversion, with one preset."""
     flight = flight_for("kp2c_v21", "free")
-    trace = []
+    trace, pushed = [], False
     try:
         if preset:
             flight.apply_tuning("probe", preset)
@@ -307,8 +307,9 @@ def scripted_trace(preset):
             state = flight.step(0.04)
             trace.append((round(state["altitude_m"], 6), round(state["north_mps"], 6), round(state["east_mps"], 6),
                           round(state["front_tilt_deg"], 6)))
-            if state["phase"] == "flying" and not flight.controls.forward and i < 250:
+            if state["phase"] == "flying" and not pushed and i < 250:
                 flight.set_input({"forward": 0.6})
+                pushed = True
             if i == 250:
                 flight.clear_input()
                 flight.action("cruise", True)

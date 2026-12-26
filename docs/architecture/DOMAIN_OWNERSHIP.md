@@ -18,18 +18,18 @@ communication/
 engine/live_twin/
   domains/
     aircraft/       # 일반 항공기 관측 모델과 GRU 예측
-    uam/            # UAM 센서 정렬·융합과 임무 의도 궤적
+    uam/            # UAM 센서 정렬, 융합과 임무 의도 궤적
     satellite/      # 위성 가시성 및 SGP4 표시 궤적
   kinematics/       # UAM과 항공기가 같은 의미로 쓰는 ECEF 운동 계산
   composition/      # 여러 도메인의 읽기 전용 결과를 스냅샷으로 조립
 
-intelligence/prediction/uam/  # UAM 특징·학습 궤적·위험 예측·카메라 탐지
+intelligence/prediction/uam/  # UAM 특징, 학습 궤적, 위험 예측, 카메라 탐지
 
 solutions/
-  aam/aircraft_design/            # 설계
-  aam/aircraft_analysis/          # 비행체 분석
-  aam/flight_simulation/          # 비행과 조종
-  aam/integrated_operations/      # 임무 단계, 운항과 교통관리
+  aam/aircraft_design/            # 설계: 형상 설계, 6자유도 모델
+  aam/aircraft_analysis/          # 설계: 제어기 튜닝, 검증 비행. 연구실: 가상 풍동, 추력 시험
+  aam/flight_simulation/          # 비행 시뮬레이션: 자유 비행, 동시 접속 비행
+  aam/integrated_operations/      # 운용, 그리고 지도에서 하는 계획 비행과 비행 기록
   satellite/                      # 궤도 설계, 임무 시뮬레이션과 검증
   cinema/                         # 촬영 및 내보내기
 platform/
@@ -66,7 +66,7 @@ UAM 경로 예측은 [추론 구현 검증 규칙](../adr/20261221_canonical_pyt
 
 ```text
 engine/contracts/sdc.py             # 다른 팀의 모델 다섯과 운용 기능이 앉는 자리
-solutions/satellite/mission_simulation/              # 궤도 기하, 기준 모사 모델·운용 기능, 실행 구성, 검증, 궤도 설계 분석
+solutions/satellite/mission_simulation/              # 궤도 기하, 기준 모사 모델, 운용 기능, 실행 구성, 검증, 궤도 설계 분석
 solutions/satellite/verification/runtime/run.py           # 한 번의 검증 실행: 그 실행의 현재 상태의 유일한 소유자
 communication/sdc_link.py                 # 실행 대상(EM, 검증용 PC)과의 회선, 운용 연동 규격 v1
 communication/web/domains/satellite/      # /api/sdc

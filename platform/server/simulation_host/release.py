@@ -22,6 +22,26 @@ BASE = "0.8"
 # The notes file is append-only across minor versions. Start numbering each series at
 # its first published note, independent of whether this machine ran older releases.
 _SERIES_START = {"0.8": "93ae3df6d78085a19ec6c143225a84a9a0fc85841f306ea00f0acaadd2c5cb09"}
+# A note is known by the checksum of its words. These notes got other words after they had been published (26 December 2026:
+# commas instead of middle dots): {published: as the file has it now}. They are not published a second time.
+_REWORDED = {
+    "ea297d6973e4eb1bcd8b5b6b8c7d70a3cad061c80fda0eba8a414e2b1b7af620":
+        "049bfee90d5d5ec227f4ba348c1f44673275780a549b0db71b1229f17830dcee",
+    "362585840d1e77f13ae5efaeba6031fb4dcb6662161fd3d4ff8a5a929624d5fa":
+        "b9348c71374b0390d4505f2795b7c30885d796fbea4aaa8429aeb01bd6db9b0d",
+    "5cac9471322adbb481ba5cfd671433121c069a1510f1ebf46ca223dd697423e1":
+        "6005ad21108cb5141c3ed3a5029fb5754284b841f5c3261daa4ecf877df0ea66",
+    "86dc41558f303bc42bb16f0e49ba496e38f40ee4a62f2af201166615fddc8a4e":
+        "0820a71a5aee64c996ed0f78e5611733e8a11bf0338b88699ae2b24d2d7e004b",
+    "9ce69941dc769b608ba802d3bba2e7f1a54a65cbec2f7fe8ef67b607c99a25bc":
+        "ca39058cf43b16e7950f9ad2d52fdd6df4cbc5847b675204c5f8fdf78402a4b3",
+    "ce7dd69359e80df6570b1de0b2ec3ec97ff639ee9971fa3250c1cadeb0f378b3":
+        "3636695a5d4c496b027c5f3191a9f67ae3f389db1fd506be78cbe1286c1115d2",
+    "1d8160524b325d7a1968d977fca895de0f06d5b5eae1de2ce155f7dcb14aacf4":
+        "52e2898593ea8039e93a3985761b6ca6026af14b16c2e7ea35abd8e191a704d2",
+    "6f338372cc96723be2b08350cffd3e84975d2921de04bf2d44cdf8b35e70ca53":
+        "cdfb44585d728e1e7792e9061649a9ace544dadca3955fba75a2b8cfb963594b",
+}
 COUNTDOWN = 10
 CHANNEL = "/ws/server-notice"
 
@@ -32,7 +52,7 @@ NOTES = "configs/simulation_host/updates.json"
 AREAS = {
     "models": ("기체와 시뮬레이션 모델", "Aircraft and simulation models"),
     "scene": ("지도와 3D 화면", "Maps and 3D scenes"),
-    "drone": ("조종 연습", "Pilot Training"),
+    "drone": ("비행 시뮬레이션", "Flight Simulation"),
     "uam": ("AAM 운항", "AAM operations"),
     "ui": ("화면과 조작", "Interface and controls"),
     "engine": ("시뮬레이션 엔진", "Simulation engine"),
@@ -60,7 +80,7 @@ def _build(root):
     folders = ("foundation", "engine", "solutions", "models", "intelligence", "visualization",
                "communication", "platform", "configs",
                "data/python", "data/settings", "data/simulation", "data/include", "data/src",
-               "data/ingestion", "data/imagery", "data/reports")
+               "data/ingestion", "data/imagery", "data/reports", "data/terrain", "third_party")
 
     def add(path, name):
         nonlocal manifest
@@ -117,7 +137,7 @@ def public_notes(raw):
                 not all(isinstance(lines, list) and 1 <= len(lines) <= 6 and
                         all(isinstance(line, str) and line.strip() and len(line) <= 160 for line in lines)
                         for lines in item.values()) or len(item["ko"]) != len(item["en"])):
-            raise ValueError("updates.json의 한국어·영어 공개 안내를 확인하세요.")
+            raise ValueError("updates.json의 한국어와 영어 공개 안내를 확인하세요.")
     return entries
 
 
@@ -160,7 +180,13 @@ def register_release(root, port=8766):
         patch = row[1] if row else -1
         if not row or row[0] != digest:
             previous = db.execute("SELECT parts FROM release_parts WHERE base=?", (BASE,)).fetchone()
+            now = {hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest(): item for item in notes}
+            for old, new in _REWORDED.items():
+                if new in now:
+                    db.execute("UPDATE release_history SET note=? WHERE note_hash=?",
+                               (json.dumps(now[new], ensure_ascii=False), bytes.fromhex(old)))
             seen = {key for key, in db.execute("SELECT note_hash FROM release_history WHERE base=?", (BASE,))}
+            seen |= {bytes.fromhex(new) for old, new in _REWORDED.items() if bytes.fromhex(old) in seen}
             pending = []
             for key, item in _series_notes(notes):
                 if key not in seen:

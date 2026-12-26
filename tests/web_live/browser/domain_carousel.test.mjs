@@ -57,7 +57,7 @@ function ring(options={}){
 
 test('AAM uses the shared back control and restores one level by button or Escape',()=>{
   const routes=[],focused=[];
-  const choices={solutions:[...catalog.solutions,{domain:'uam',home_domain:'flight_lab',id:'flight_lab',state:'ready'}]};
+  const choices={solutions:[...catalog.solutions,{domain:'uam',home_domain:'flight_design',id:'flight_design',state:'ready'}]};
   const {carousel,root,card,bar,logo,spacer}=ring({catalog:choices,hooks:{cards:SOLUTION_CARDS,onShow:id=>routes.push(id)}});
   root.open=true;
   carousel.show();
@@ -67,13 +67,13 @@ test('AAM uses the shared back control and restores one level by button or Escap
   root.scrollTop=77;
   card('aam').onclick({detail:1});
   assert.equal(carousel.stage.dataset.aam,'true');
-  assert.equal(carousel.title.textContent,'AAM · Advanced Air Mobility');
+  assert.equal(carousel.title.textContent,'AAM');
   assert.equal(root.scrollTop,0);
   assert.equal(focused.at(-1),'heading');
   carousel.keys({target:carousel.title,key:'ArrowRight',preventDefault(){}});
   assert.equal(focused.at(-1),'flight_design');
   carousel.keys({target:carousel.choices.get('flight_design'),key:'ArrowRight',preventDefault(){}});
-  assert.equal(focused.at(-1),'flight_lab');
+  assert.equal(focused.at(-1),'drone');
   carousel.back.onclick();
   assert.equal(carousel.stage.dataset.aam,undefined);
   card('aam').onclick({detail:0});
@@ -90,24 +90,40 @@ test('AAM uses the shared back control and restores one level by button or Escap
   assert.match(css,/@media\(pointer:coarse\)\{\s*#home \.home-top \.domain-back\{min-height:44px/);
 });
 
-test('Aircraft Design expands the same drawing and hands it to the standalone studio once',async()=>{
-  const {root,carousel,stored,switched,moves,entered}=ring({hooks:{cards:SOLUTION_CARDS}});
+test('설계 expands the same drawing and opens in the page, once and without a reload',async()=>{
+  let arrival;
+  const {root,carousel,stored,switched,moves,entered}=ring({hooks:{cards:SOLUTION_CARDS,prepareDomain:(id,stage)=>{
+    arrival=[id,stage.dataset.domain,stage.children[0].src,stage.children[1].textContent];
+  }}});
   root.open=true;
   carousel.show({domain:'flight_design'});
   const card=carousel.subcards.find(c=>c.id==='flight_design');
   const first=carousel.enter(card);
   assert.equal(await carousel.enter(card),false);
   assert.equal(await first,true);
-  assert.deepEqual(moves,['departing']);
-  assert.deepEqual(switched,['flight_design']);
-  assert.deepEqual(entered,[]);
-  const note=JSON.parse(stored.get(ARRIVAL_KEY));
-  assert.equal(note.domain,'flight_design');
-  assert.equal(note.art,new URL(domainArt('flight_design')).pathname);
-  assert.equal(note.label,'비행체 설계');
+  assert.deepEqual(moves,['departing','arriving']);
+  assert.deepEqual(switched,[],'nothing reloads');
+  assert.equal(stored.get(ARRIVAL_KEY),undefined);
+  assert.deepEqual(entered,['flight_design']);
+  assert.deepEqual(arrival,['flight_design','flight_design',domainArt('flight_design'),'설계']);
 });
 
-test('the KP-2 sequence keeps the training artwork and route without a legacy heading',async()=>{
+test('the three cards of AAM and 연구실, which is a button beside them',()=>{
+  for(const language of ['ko','en']){
+    let asked=0;
+    const {root,carousel,card,entered}=ring({language,hooks:{cards:SOLUTION_CARDS,onResearch:()=>{asked++;}}});
+    root.open=true;carousel.show();card('aam').onclick({detail:1});
+    const names=language==='ko'?['설계','비행 시뮬레이션','운용']:['Design','Flight simulation','Operations'];
+    assert.deepEqual([...carousel.choices.keys()],['flight_design','drone','uam']);
+    [...carousel.choices.values()].forEach((button,at)=>assert.ok(button.textContent.includes(names[at]),names[at]));
+    assert.equal(carousel.lab.textContent,language==='ko'?'연구실':'Research Lab');
+    assert.ok(![...carousel.choices.values()].includes(carousel.lab));
+    carousel.lab.onclick();
+    assert.equal(asked,1);assert.deepEqual(entered,[],'the number is asked first');
+  }
+});
+
+test('the KP-2 sequence keeps the flight artwork and route without a legacy heading',async()=>{
   let arrival;
   const {carousel,root,card,entered}=ring({hooks:{cards:SOLUTION_CARDS,prepareDomain:(id,stage)=>{
     arrival=[id,stage.dataset.domain,stage.children[0].src];
@@ -116,7 +132,7 @@ test('the KP-2 sequence keeps the training artwork and route without a legacy he
   carousel.show();
   card('aam').onclick({detail:1});
   const pictures=[...carousel.choices.values()].map(button=>button.children[0].children[0].src);
-  assert.deepEqual(pictures,['flight_design','flight_lab','uam','uam'].map(domainArt));
+  assert.deepEqual(pictures,['flight_design','uam','uam'].map(domainArt));
   assert.ok(read('domains/flight_lab/plan.svg').includes('KP-2A'));
   for(const stem of ['pilot_attitude','flight_skyline']){
     assert.ok(css.includes('branding/domains/'+stem+'.svg'));
@@ -128,13 +144,13 @@ test('the KP-2 sequence keeps the training artwork and route without a legacy he
   await carousel.enter(training);
   assert.deepEqual(arrival,['drone','drone',domainArt('uam')]);
   assert.deepEqual(entered,['drone']);
-  assert.notEqual(domainArt('drone'),pictures[2]);
+  assert.notEqual(domainArt('drone'),pictures[1]);
 });
 
 test('the three operating domains and Cinema have distinct pictures and tones',()=>{
   // The product lines (2026-12-03): AAM and Drone keep the ids their solutions run under; each Library is a solution.
   assert.deepEqual(DOMAIN_CARDS.map(card=>card.id),['uam','drone','satellite','cinema']);
-  assert.deepEqual(DOMAIN_CARDS.map(card=>card.label.ko),['AAM','조종 연습','Satellite','Cinema']);
+  assert.deepEqual(DOMAIN_CARDS.map(card=>card.label.ko),['운용','비행 시뮬레이션','Satellite','Cinema']);
   for(const card of DOMAIN_CARDS){
     assert.ok(existsSync(web(`shell/branding/domains/${card.id}.webp`)),`${card.id} has a picture`);
     assert.ok(card.line.ko&&card.line.en&&card.label.en);
@@ -142,7 +158,7 @@ test('the three operating domains and Cinema have distinct pictures and tones',(
     assert.match(domainArt(card.id),new RegExp(`/shell/branding/domains/${card.id}\\.webp$`));
   }
   assert.deepEqual(DOMAIN_CARDS.filter(card=>card.beside).map(card=>card.id),[]);
-  assert.equal(DOMAINS.uam.label,'AAM');assert.equal(DOMAINS.drone.label,'Pilot Training');
+  assert.equal(DOMAINS.uam.label,'AAM');assert.equal(DOMAINS.drone.label,'Flight simulation');
   assert.deepEqual(Object.keys(DOMAINS).sort(),['drone','satellite','uam']);
   assert.deepEqual(DOMAINS.drone.kinds,[]);
 });

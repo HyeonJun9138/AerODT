@@ -226,6 +226,22 @@ def test_cancel_during_worker_start_does_not_send_detection(monkeypatch):
     assert sent == [{'operation': 'release', 'session_id': 'session-1'}]
 
 
+def test_the_worker_keeps_its_settings_in_its_own_environment(monkeypatch, tmp_path):
+    # Without the folder the library writes `Ultralytics/settings.json` into the program's root.
+    from server.web_dashboard import camera_detection_process as module
+    started = {}
+    class Process:
+        stdout = ()
+        def __init__(self, command, **options): started.update(options, command=command)
+        def poll(self): return None
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.setattr(module.subprocess, 'Popen', Process)
+    module.CameraDetectionProcess('python')._start()
+    folder = tmp_path / 'data/workspace/environment/camera_detection/config'
+    assert folder.is_dir() and started['env']['YOLO_CONFIG_DIR'] == str(folder)
+    assert started['env']['YOLO_OFFLINE'] == 'true' and started['env']['YOLO_AUTOINSTALL'] == 'false'
+
+
 def test_cancel_during_decode_releases_existing_worker_session(monkeypatch):
     from server.web_dashboard import camera_detection_process as module
     entered, finish = threading.Event(), threading.Event()

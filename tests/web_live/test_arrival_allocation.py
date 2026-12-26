@@ -93,6 +93,7 @@ def test_only_landing_capable_pads_and_explicit_connected_terminal_branches_are_
     for pad in e._layout('VP2')['fatos']:
         if pad['id']=='F2':pad['role']='takeoff'
     e._network['links']=[link for link in e._network['links'] if link['to']!='fato:VP2:F3']
+    e._vertiports,e._network=e._vertiports,e._network
     assert arrival_allocation.review(e,a,e.time_s)
     assert a.clearance.fato=='F4'
     assert a.flight['route_path'][1:-1]==path[1:-1]

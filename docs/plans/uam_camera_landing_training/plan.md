@@ -19,7 +19,7 @@
 
 ## 무엇을 이어받는가
 
-기존 `landing_assist`는 접근 1회당 파일 하나를 기록하고 학습·검증을 실행한다. 파일의 핵심 배열은 64×64 셀의 특징과 시뮬레이터 정답이다. 기존 학습/검증 분할은 파일 목록의 뒤쪽을 유보한다. 새 RGB 실험은 원본 픽셀과 촬영 시각이 필요하고, 같은 원본에서 파생한 접근 전체를 묶어 훈련·검증·시험으로 나눠야 한다. 기존 명령과 모델은 회귀 비교에 쓴다. 실행 기록은 같은 Data 계층의 `RunLogger`를 쓴다. [격자 데이터 기록](../../../../solutions/aam/flight_simulation/landing_assist/dataset.py) · [기존 학습](../../../../solutions/aam/flight_simulation/landing_assist/learning.py) · [시나리오 검증](../../../../solutions/aam/flight_simulation/landing_assist/verification.py) · [실행 기록](../../../../data/python/aerodt/data/run_logger.py)
+기존 `landing_assist`는 접근 1회당 파일 하나를 기록하고 학습·검증을 실행한다. 파일의 핵심 배열은 64×64 셀의 특징과 시뮬레이터 정답이다. 기존 학습/검증 분할은 파일 목록의 뒤쪽을 유보한다. 새 RGB 실험은 원본 픽셀과 촬영 시각이 필요하고, 같은 원본에서 파생한 접근 전체를 묶어 훈련·검증·시험으로 나눠야 한다. 기존 명령과 모델은 회귀 비교에 쓴다. 실행 기록은 같은 Data 계층의 `RunLogger`를 쓴다. [격자 데이터 기록](../../../solutions/aam/flight_simulation/landing_assist/dataset.py) · [기존 학습](../../../solutions/aam/flight_simulation/landing_assist/learning.py) · [시나리오 검증](../../../solutions/aam/flight_simulation/landing_assist/verification.py) · [실행 기록](../../../data/python/aerodt/data/run_logger.py)
 
 ## 세션 사이에서 고정할 자료
 
@@ -40,7 +40,7 @@
 - 각 세션은 자기 작업지에 지정된 구현·시험 파일을 소유한다. 입력·예측 형식의 기준은 세션 1 한 곳, 공용 실행 진입점의 작성자는 세션 6 한 곳이다. 병렬 작업 중 형식 보완이 필요하면 1의 계약·예제·호환 시험을 먼저 반영하고 변경된 버전을 소비한다.
 - 원본·가중치·대량 산출물은 `data/workspace`에 둔다. 실행마다 `data/workspace/logs/runs/<run-id>/manifest.json`에 연결하고 그 실행의 `handoff.json`에 세션 번호, 입력/출력 경로와 SHA-256, 형식 버전, 실제 재현 명령, 시험 수·실패·미측정 항목을 기록한다. 자료 해시는 상대 경로와 파일 내용을 정해진 순서로 계산한다. 실행 ID나 생성한 시각이 달라도 같은 자료를 확인할 수 있다.
 - 후속 세션은 선행 작업지의 **인계 기록**에서 실행 ID를 찾고 경로·해시를 확인한다. 다른 체크아웃이면 코드 변경과 함께 필요한 로컬 산출물도 받거나, 기록된 명령으로 같은 자료를 재생성한다. 공유 파일을 합칠 때에는 1의 계약, 2·5, 3·4, 마지막으로 6의 통합 변경 순으로 반영한다.
-- 이미 소유자가 있는 경로는 기존 모듈을 따른다. 실제 생긴 공통 테스트 폴더를 한 번 등록하고, 공용 소유 명세·개발 로그를 합칠 때는 각 세션의 추가 항목을 모두 보존한다. [착륙 보조 모듈](../../../../user_application/solutions/modules/landing_assist.module.json) · [저장소 경계](../../architecture/BOUNDARIES.md)
+- 이미 소유자가 있는 경로는 기존 모듈을 따른다. 실제 생긴 공통 테스트 폴더를 한 번 등록하고, 공용 소유 명세·개발 로그를 합칠 때는 각 세션의 추가 항목을 모두 보존한다. [착륙 보조 모듈](../../../platform/modules/landing_assist.module.json) · [저장소 경계](../../architecture/BOUNDARIES.md)
 
 각 세션은 자기 작업지의 인계 기록을 채운다. 6이 이 기록과 산출물을 확인한 뒤 아래 전체 체크리스트를 갱신한다.
 

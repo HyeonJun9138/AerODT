@@ -89,14 +89,8 @@ def drone_router(root, workspace, *, flights_only=False, elevation_msl=None, han
         return values
 
     def check_native(family, model, native, log):
-        binding = resolve_flight(family, model["id"])
         actual = native.model_info()
-        if actual is None:
-            if len(native.observe()["rotors_rpm"]) != binding.rotor_count:
-                raise ValueError("flight_model: 드론 로터 개수가 맞지 않습니다.")
-            log.log("native_model", "Legacy library supplies rotor count only", data={"verified": False})
-            return
-        binding.check_native(actual)
+        resolve_flight(family, model["id"]).check_native(actual)
         log.log("native_model", "Verified compiled aircraft", data={"verified": True, **actual})
 
     def open_flight(request):
@@ -208,7 +202,7 @@ def drone_router(root, workspace, *, flights_only=False, elevation_msl=None, han
             if request.get("urban_trial")=="street_pass" and model["id"]=="camera" and scenario["id"]=="free":
                 return UrbanObservationFlight(native,{**site,"buildings":[]},model,scenario,mode=mode,logger=log)
             return DroneFlight(native, site, model, scenario, mode=mode, logger=log,
-                               fixed_area=bool(trial), surroundings=surroundings)
+                                     fixed_area=bool(trial), surroundings=surroundings)
         except (RuntimeError, ValueError, OSError) as error:
             if native is not None:
                 native.close()

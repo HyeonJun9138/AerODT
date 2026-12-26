@@ -98,6 +98,7 @@ def test_real_yeouido_offline_regeneration_uses_ellipsoidal_ground_and_tagged_ro
     def unexpected_fetch(*_args, **_kwargs):
         pytest.fail("Rebuilding from the source cache made a network request")
     monkeypatch.setattr(importer, "fetch_terrain_window", unexpected_fetch)
+    monkeypatch.setattr(importer, "overture_release", unexpected_fetch)
     monkeypatch.setattr(importer, "overture_tiles", unexpected_fetch)
     actual = importer.build(tmp_path, "yeouido")
     assert actual == dest.get("yeouido") == source.get("yeouido")
@@ -164,13 +165,32 @@ def test_public_overture_height_and_missing_height_survive_offline_tile_replay(i
         feature("a", 40, {"height": 22, "@height_source": "OpenStreetMap"}),
         feature("b", 160, {"height": 10, "@height_source": "estimated"}),
         feature("c", 280, {})]}, default_options={"y_coord_down": True})
-    monkeypatch.setattr(importer, "overture_tiles", lambda b: [("buildings", x, y, gzip.compress(blob))])
+    monkeypatch.setattr(importer, "overture_release", lambda: "2026-12-16.0")
+    monkeypatch.setattr(importer, "overture_tiles", lambda b, release: [("buildings", x, y, gzip.compress(blob))])
     shapes, roads, meta = importer.overture_features(tmp_path, (west, south, east, north))
     assert {(s["basis"], s["height_m"]) for s in shapes} == {("tag", 22), ("source", 10), ("unknown", None)}
     assert all((s["rings"][0][0][1] > (north+south)/2) for s in shapes)
     assert meta["provider"] == "overture" and meta["license"] == "ODbL 1.0" and roads == []
-    monkeypatch.setattr(importer, "overture_tiles", lambda _: pytest.fail("cache miss"))
+    assert meta["snapshot"]["version"] == "2026-12-16.0" and meta["snapshot"]["url"].endswith("/tiles/2026-12-16.0/")
+    # Made again when that release is long gone: from the tiles that were kept.
+    for name in ("overture_release", "overture_tiles"):
+        monkeypatch.setattr(importer, name, lambda *_: pytest.fail("cache miss"))
     assert (shapes, roads, meta) == importer.overture_features(tmp_path, (west, south, east, north))
+
+
+def test_the_newest_overture_release_is_taken_because_older_ones_are_removed(monkeypatch):
+    from io import BytesIO
+    from communication.external.geospatial import radio_geodata
+    listing = "<ListBucketResult><Prefix>tiles/</Prefix>{}</ListBucketResult>"
+    folder = "<CommonPrefixes><Prefix>tiles/{}/</Prefix></CommonPrefixes>"
+    answers = [listing.format("".join(map(folder.format, ("2026-12-16.0", "2026-12-16.1", "2026-11-18.0", "notes")))), listing.format("")]
+    asked = []
+    monkeypatch.setattr(radio_geodata, "urlopen", lambda req, timeout: asked.append(req.full_url) or BytesIO(answers.pop(0).encode()))
+    assert radio_geodata.overture_release() == "2026-12-16.1"
+    with pytest.raises(OSError, match="no release"):
+        radio_geodata.overture_release()
+    assert all("prefix=tiles/" in url for url in asked) and len(asked) == 2
+    assert radio_geodata.overture_url("2026-12-16.1").endswith(".amazonaws.com/tiles/2026-12-16.1/")
 
 
 def test_surface_fallback_omits_roof_cells_to_avoid_counting_buildings_twice(importer, tmp_path, monkeypatch):

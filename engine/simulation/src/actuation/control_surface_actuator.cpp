@@ -1,12 +1,12 @@
-#include "aerodt/digital_twin/simulation/actuation/control_surface_actuator.hpp"
+#include "aerodt/engine/simulation/actuation/control_surface_actuator.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::actuation {
+namespace aerodt::engine::simulation::actuation {
 
 ControlSurfaceActuator::ControlSurfaceActuator(ControlSurfaceParameters parameters)
-    : parameters_(parameters) {
+    : parameters_(parameters), lag_(parameters.smoothing_time_constant_s) {
   if (!std::isfinite(parameters_.rotation_rate_rad_per_unit) ||
       !std::isfinite(parameters_.smoothing_time_constant_s) ||
       parameters_.smoothing_time_constant_s < 0.0) {
@@ -28,16 +28,11 @@ ControlSurfaceOutput ControlSurfaceActuator::Update(
     throw std::invalid_argument("Control-surface update input is invalid.");
   }
 
-  if (parameters_.smoothing_time_constant_s == 0.0) {
-    filtered_control_ = control;
-  } else {
-    const double alpha = std::exp(-dt / parameters_.smoothing_time_constant_s);
-    filtered_control_ = filtered_control_ * alpha + control * (1.0 - alpha);
-  }
+  filtered_control_ = lag_.Follow(filtered_control_, control, dt);
   return {
       .filtered_control = filtered_control_,
       .angle_rad = parameters_.rotation_rate_rad_per_unit * filtered_control_,
   };
 }
 
-}  // namespace aerodt::digital_twin::simulation::actuation
+}  // namespace aerodt::engine::simulation::actuation

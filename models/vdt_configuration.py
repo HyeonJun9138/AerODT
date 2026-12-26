@@ -108,7 +108,7 @@ def _validate_db(db, reference):
         raise ValueError("이름과 형식이 있는 AeroDB v1 JSON 파일이 필요합니다.")
     grids = db["coefficients"]
     if not isinstance(grids, dict) or grids.keys() != reference.keys():
-        raise ValueError("AeroDB의 기본 공력·조종면·감쇠 계수 목록을 확인하세요.")
+        raise ValueError("AeroDB의 기본 공력, 조종면, 감쇠 계수 목록을 확인하세요.")
     total = 0
     for key, grid in grids.items():
         if not isinstance(grid, dict) or set(grid) != {"rows", "columns", "values"}:

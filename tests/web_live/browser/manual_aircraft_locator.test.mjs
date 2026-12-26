@@ -14,7 +14,9 @@ test('only leased aircraft gets pilot label and colour; release and reassignment
 test('find-own-aircraft action remains independent of dashboard and closes with session',()=>{
  const document={...fakeDocument,body:new FakeElement('body')},actions=[];
  const p=new ManualFlightPanel({document,target:null,onAction:a=>actions.push(a)});
- assert.equal(p.locate.hidden,true);p.open();assert.equal(p.locate.hidden,false);assert.equal(p.locate.parent,document.body);
+ // The flight begins in the seat, with the aircraft in the picture: it stands only while the camera is elsewhere.
+ assert.equal(p.locate.hidden,true);p.open();assert.equal(p.locate.hidden,true);assert.equal(p.locate.parent,document.body);
+ p.setInView(true);assert.equal(p.locate.hidden,true);p.setInView(false);assert.equal(p.locate.hidden,false);
  p.locate.onclick({});assert.deepEqual(actions,['find_aircraft']);assert.equal(p.input.active,true);
  p.close();assert.equal(p.locate.hidden,true);p.destroy();assert.ok(!document.body.children.includes(p.locate));
 });

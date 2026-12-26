@@ -1,8 +1,15 @@
 import {buildElement, updateReadout} from '../../../../../platform/web/dom_builder.js';
-import {ManualFlightInput} from './manual_flight_input.js?v=20260918-pause-recovery';
-import {JoystickSetupPanel} from '../../../../../platform/web/joystick_setup_panel.js?v=20260917-hardware';
-import {TouchSticks, prefersTouch, WING_MARKS} from '../../../../../platform/web/shell/touch_sticks.js';
+import {ManualFlightInput,LEVER,flightState} from './manual_flight_input.js';
+import {JoystickSetupPanel} from '../../../../../platform/web/joystick_setup_panel.js';
+import {TouchSticks, prefersTouch, HOVER_MARKS, WING_MARKS} from '../../../../../platform/web/shell/touch_sticks.js';
+const {FLIGHT_KEYS,FLIGHT_STATES}=await import(import.meta.url.startsWith('file:')
+  ? '../../../../../visualization/web/flight_views.js' : '/visualization/flight_views.js');
 
+const STICKS={
+  multirotor:{names:[['상승','하강','왼쪽 회전','오른쪽 회전','고도와 회전'],['전진','후진','왼쪽 이동','오른쪽 이동','전후와 좌우']],marks:HOVER_MARKS},
+  fixed_wing:{names:[['출력 증가','출력 감소','왼쪽 회전','오른쪽 회전','출력과 회전'],
+    ['기수 내림','기수 들기','왼쪽 기울임','오른쪽 기울임','피치와 롤']],marks:WING_MARKS},
+};
 // Presentation and input only; the caller sends commands and supplies snapshots.
 export class ManualFlightPanel {
   constructor({document=globalThis.document,target=globalThis.window,onCommand=()=>{},onPause=()=>{},onExit=()=>{},onResume=()=>{},
@@ -33,17 +40,23 @@ export class ManualFlightPanel {
       if(!this.input.active)onResume();this.root?.focus?.({preventScroll:true});this.paint();
     }},e('option',{value:'keyboard',text:'키보드'}),e('option',{value:'screen',text:'화면'}),e('option',{value:'joystick',text:'조이스틱'}));this.source.value='keyboard';
     this.mode=e('select',{'aria-label':'비행 모드',title:'비행 모드: X 멀티로터, Z 고정익',onchange:()=>{this.input.setMode(this.mode.value);if(!this.input.active)onResume();this.root?.focus?.({preventScroll:true});}},e('option',{value:'multirotor',text:'멀티로터'}),e('option',{value:'fixed_wing',text:'고정익'}));
+    // T and its button: where the aircraft is, and what the press does. Too low for the wing it says from what height.
+    this.wingState=e('span',{class:'manual-phase'});
+    this.held=e('span',{class:'manual-held',hidden:''});
+    this.wingWord=e('span');
+    this.wing=button('',()=>{if(this.input.turnWing())onAction('wing');this.root?.focus?.({preventScroll:true});this.paint();},{class:'manual-wing'});
+    this.wing.append(this.wingWord,e('kbd',{text:'T'}));
     this.root=e('section',{class:'manual-flight-panel',hidden:'',tabindex:'-1','aria-label':'수동 비행 조작'},
       // Settings do not belong on the operations strip. Which device is flying
       // the aircraft, and which flight mode it is in, are set at the flight
       // console -- the strip says what the aircraft is doing and how to stop.
       // The selects still exist, unmounted: they are the console's handles.
-      e('div',{class:'manual-toolbar'},this.stateChip,button('종료',()=>onExit(),{class:'manual-exit',title:'수동 조작 종료'})));
+      e('div',{class:'manual-toolbar'},this.stateChip,this.wingState,this.held,this.wing,this.exit=button('종료',()=>onExit(),{class:'manual-exit',title:'수동 조작 종료'})));
     // One path decides the label, so the chip never shows a state nobody set.
     // `idle` is not `held`: there is no session yet, so there is nothing to
     // resume and the chip is a label until one starts.
     this.setStatus('idle','대기','수동 입력 대기, 계획에서 수동 실행 시 시작');
-    this.locate=button('내 기체 찾기',()=>{onAction('find_aircraft');this.focusControls();},{class:'manual-locate',hidden:'','aria-label':'내 조종 기체 찾기',title:'현재 조종 기체 확대, 외부 시점 추적'});
+    this.locate=button('기체 찾기',()=>{onAction('find_aircraft');this.focusControls();},{class:'manual-locate',hidden:'','aria-label':'내 조종 기체 찾기',title:'카메라를 이 기체로 이동'});
     document.body.append(this.root,this.locate);this.paint();
     this.visibility=()=>{if(document.hidden)this.input.blur();else this.input.focus();};document.addEventListener?.('visibilitychange',this.visibility);
   }
@@ -63,6 +76,13 @@ export class ManualFlightPanel {
     updateReadout(this.status,resumable?'재개':text);
     this.stateChip.setAttribute('title',detail||text);
     this.stateChip.setAttribute('aria-label',`수동 조작: ${text}${resumable?', 눌러서 재개':''}`);
+  }
+  // `false`: in the air before the permission to leave. No automatic pilot of the day could fly it on, so it is landed first.
+  allowExit(allowed){
+    if(this.exit.disabled===!allowed)return;
+    this.exit.disabled=!allowed;
+    this.exit.textContent=allowed?'종료':'착륙 후 종료';
+    this.exit.setAttribute('title',allowed?'수동 조작 종료':'이동 허가 전 이륙, 착륙 후 종료');
   }
   // The window is built the first time a stick is asked for, so a page that
   // never uses one never carries it.
@@ -122,11 +142,10 @@ export class ManualFlightPanel {
       onChange:axes=>{
         if(input.source!=='screen')return;
         input.setYaw(axes?.lx ?? 0);
-        input.setThrottleRate(axes?.ly ?? 0);
+        input.setLift(axes?.ly ?? 0);
         input.setStick(axes?.rx ?? 0,-(axes?.ry ?? 0));
       }});
-    this.touch.describe(['출력 증가','출력 감소','왼쪽 회전','오른쪽 회전','출력과 회전'],
-      ['기수 내림','기수 들기','왼쪽 기울임','오른쪽 기울임','피치와 롤']);this.touch.mark(...WING_MARKS);
+    this.stickMode=null;this.paintSticks();
     this.power=el('output',{class:'manual-touch__power','aria-live':'off'});
     this.touchToggle=el('button',{type:'button',class:'adt-btn manual-touch__toggle',text:'터치 스틱',
       onclick:()=>{
@@ -162,16 +181,50 @@ export class ManualFlightPanel {
     const pressed=String(screen);
     if(this.touchToggle.getAttribute('aria-pressed')!==pressed)this.touchToggle.setAttribute('aria-pressed',pressed);
     if(!show)return;
-    const label='출력 '+Math.round(this.input.throttle*100)+'%';
-    updateReadout(this.power,label);
+    updateReadout(this.power,this.heldSpeed(this.document.documentElement?.lang==='en'?'en':'ko')
+      ||'출력 '+Math.round(this.input.throttle*100)+'%');
   }
-  releaseStick(){this.touch?.cancel();this.input.setStick(0,0);this.input.setThrottleRate(0);}
+  releaseStick(){this.touch?.cancel();this.input.setStick(0,0);this.input.setThrottleRate(0);this.input.setLift(0);}
+  // What a push does is drawn and named for the way the aircraft flies now, as in the flight room.
+  paintSticks(){
+    if(!this.touch||this.stickMode===this.input.mode)return;
+    this.stickMode=this.input.mode;
+    const {names,marks}=STICKS[this.stickMode];
+    this.touch.describe(...names);this.touch.mark(...marks);
+  }
   paint(){
     if(this.mode.value!==this.input.mode)this.mode.value=this.input.mode;
+    this.paintWing();
+    this.paintSticks();
     if(this.touch)this.syncTouch();
   }
+  // The way back to the aircraft stands on the map only while the camera is somewhere else.
+  setInView(inView){
+    const hide=Boolean(this.root.hidden||inView);
+    if(this.locate.hidden!==hide)this.locate.hidden=hide;
+  }
+  // On the wing the lever sets a speed, and the flight says which one it keeps.
+  heldSpeed(language){
+    const {mode,motion}=this.input;
+    if(mode!=='fixed_wing'||!(motion?.held>0))return '';
+    return language==='en'?`Holds ${Math.round(motion.held)} m/s`:`유지 속도 ${Math.round(motion.held)} m/s`;
+  }
+  paintWing(){
+    const {mode,motion,wingReady}=this.input,row=FLIGHT_KEYS.find(key=>key.id==='cruise');
+    const language=this.document.documentElement?.lang==='en'?'en':'ko';
+    const word=wingReady?(mode==='fixed_wing'?row.wing:row.vertical)[0][language]
+      :language==='en'?`From ${LEVER.rise_m} m`:`고도 ${LEVER.rise_m} m부터`;
+    updateReadout(this.wingState,FLIGHT_STATES[flightState(mode,motion?.tilt)][language]);
+    updateReadout(this.wingWord,word);
+    // Between the touch sticks it stands already.
+    const speed=this.touch&&!this.touch.root.hidden?'':this.heldSpeed(language);
+    updateReadout(this.held,speed);
+    if(this.held.hidden!==!speed)this.held.hidden=!speed;
+    const off=!wingReady||!this.input.active;
+    if(this.wing.disabled!==off)this.wing.disabled=off;
+  }
   open(){
-    this.root.hidden=false;this.locate.hidden=false;this.root.focus?.({preventScroll:true});
+    this.root.hidden=false;this.locate.hidden=true;this.root.focus?.({preventScroll:true});
     this.setupTouch();this.input.start();this.setStatus('preparing','준비 중','수동 입력 활성, 전환 요청은 엔진에서 판정');this.paint();
   }
   // While the joystick window is open it owns the keyboard: pulling focus back

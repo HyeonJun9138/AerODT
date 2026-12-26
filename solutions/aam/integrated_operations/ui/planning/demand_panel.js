@@ -27,7 +27,7 @@ const STEPS = [['scope', '버티포트 범위'], ['demand', '수요'], ['hours',
 // true of the plan rather than of a flight that does not exist yet.
 const BASIC_TITLES={scope:'버티포트 선택',links:'연결 확인',demand:'스케줄링',hours:'운항 시간',fleet:'기체 배치'};
 const ADVANCED_TITLES={seed:'배정 번호',planning:'시간표 규칙',manual:'수동 비행'};
-const NEXT_LABEL={links:'다음 · 연결 확인',demand:'다음 · 스케줄링',hours:'다음 · 운항 시간',fleet:'다음 · 기체 배치'};
+const NEXT_LABEL={links:'다음: 연결 확인',demand:'다음: 스케줄링',hours:'다음: 운항 시간',fleet:'다음: 기체 배치'};
 const MANUAL_SEATS = [['', '아무 기체'], ['2', '2인'], ['4', '4인'], ['6', '6인']];
 
 const count = value => Number(value ?? 0).toLocaleString('ko-KR');
@@ -100,7 +100,10 @@ export class DemandPanel {
     const records=Array.isArray(answer)?answer:answer?.vertiports??[];
     this.records=records.filter(record=>record?.layout);
     const live=new Set(this.records.map(record=>record.id));
-    this.state={...this.state,distances,scope:this.state.scope.filter(id=>live.has(id))};
+    // A busy server can answer with a list that lacks decks for a moment. What was chosen comes back with its deck.
+    const chosen=[...new Set([...this.state.scope,...(this.missingScope??[])])];
+    this.missingScope=chosen.filter(id=>!live.has(id));
+    this.state={...this.state,distances,scope:chosen.filter(id=>live.has(id))};
     this.listState='ready';
   }
   render(root) {
@@ -262,10 +265,24 @@ export class DemandPanel {
     this.repaint();
     const target=this.root?.querySelector(focus?'#dm-head-'+focus:'#demand-summary');
     target?.focus?.({preventScroll:true});
-    target?.scrollIntoView?.({block:'nearest'});
+    target?.scrollIntoView?.({block:this.advancedOpen?'start':'nearest'});
+  }
+  // The step of the guided list that is on show. It stays while a section of 고급 설정 is open under it, so the window
+  // has no empty part and the vertiports can be chosen beside the wish to fly one aircraft by hand.
+  get basicStep(){
+    return this.viewMode!=='custom'||this.open in BASIC_TITLES?this.open:this.lastBasic??'scope';
+  }
+  // 운항 중 한 대 탑승: the section 수동 비행. Asked for before the day, the aircraft is wanted at once; in a day that
+  // runs the pilot first says which one, since it is handed over with the choice.
+  showRide(running=false){
+    if(!running&&!this.manualRequest().want){
+      this.state={...this.state,manual:{...this.manualRequest(),want:true}};
+      this.onManualRequest(this.manualRequest());
+    }
+    this.showStep('manual');
   }
   setScrapping(active,redraw=true) {
-    const wanted = Boolean(active) && this.open === 'scope';
+    const wanted = Boolean(active) && this.basicStep === 'scope';
     if (wanted === this.scrapping) return;
     this.scrapping = wanted;
     // Each open work window has its own instance of this form. End selection
@@ -294,10 +311,14 @@ export class DemandPanel {
     if (scope.has(id)) scope.delete(id); else scope.add(id);
     this.setScope(scope);
   }
-  setScope(ids) {this.state = {...this.state, scope: [...ids]}; this.scopeChanged();}
+  setScope(ids) {
+    this.state = {...this.state, scope: [...ids]};
+    if (!this.state.scope.length) this.missingScope = [];  // everything taken out on purpose
+    this.scopeChanged();
+  }
   scopeChanged(){
     if(!this.root)return;
-    if(this.viewMode!=='custom'||this.open!=='scope'||!this.refreshScope){this.repaint();return;}
+    if(this.viewMode!=='custom'||this.basicStep!=='scope'||!this.refreshScope){this.repaint();return;}
     this.refreshScope();
     this.paintFigures();
     if(this.error)this.error.textContent='';
@@ -312,7 +333,7 @@ export class DemandPanel {
     // only while the pairs are on screen, because the vertiports are being
     // picked out of it in the first step too.
     this.onQuiet(this.viewMode !== 'example');
-    const showing = this.viewMode !== 'example' && this.open === (this.viewMode==='custom'?'links':'demand') && this.state.scope.length >= 2;
+    const showing = this.viewMode !== 'example' && this.basicStep === (this.viewMode==='custom'?'links':'demand') && this.state.scope.length >= 2;
     this.onDemandEditor(showing ? {onPair: pair => this.cutPair(pair.key)} : null);
     this.onPairs(showing ? allPairs(this.state.scope, this.state) : [], {focus: showing ? this.focused : null});
   }
@@ -392,7 +413,7 @@ export class DemandPanel {
       const current = this.open;
       const steps = Object.keys(BASIC_TITLES).map((id,index,ids) =>
         this.step(id,index+1,BASIC_TITLES[id],summaries[id](),
-          current===id?bodies[id]():null,ids[index+1]));
+          this.basicStep===id?bodies[id]():null,ids[index+1]));
       this.readiness=this.readinessSection();
       const advanced = this.el('details', {class:'sim-advanced-settings', id:'sim-advanced-settings',
         open: this.advancedOpen ? '' : undefined,
@@ -404,7 +425,8 @@ export class DemandPanel {
         }},
         this.el('summary', {text:'고급 설정'}),
         this.el('div',{class:'sim-advanced-body'}, ...Object.entries(ADVANCED_TITLES).map(([id,title],i) =>
-          this.step(id,i+1,title,summaries[id](),current===id?bodies[id]():null))));
+          // While a day runs the choice counts at once: the next flight that fits it is flown by hand.
+          this.step(id,i+1,id==='manual'&&this.controlOpen()?'수동 비행 배정':title,summaries[id](),current===id?bodies[id]():null))));
       advanced.open = this.advancedOpen;
       shell.append(this.el('div',{class:'dm-wizard'},...steps),
         this.el('div',{class:'dm-more'},this.readiness,advanced));
@@ -509,9 +531,9 @@ export class DemandPanel {
       const excluded = summary.planning_exclusions ?? [];
       if (excluded.length) {
         section.append(this.el('div', {class:'dm-plan-warn'},
-          this.el('strong', {text:`요청 ${count(summary.requested_flights)}편 · 확정 ${count(summary.flights)}편 · 제외 ${count(excluded.length)}편`}),
+          this.el('strong', {text:`요청 ${count(summary.requested_flights)}편, 확정 ${count(summary.flights)}편, 제외 ${count(excluded.length)}편`}),
           ...excluded.map(row => this.el('div', {},
-            this.el('span', {text:`${row.flight_id} · ${row.origin} → ${row.destination} · `}),
+            this.el('span', {text:`${row.flight_id}, ${row.origin} → ${row.destination}: `}),
             this.el('span', {text:`최종 주기 ${count(row.required)}대, 주기장 ${count(row.capacity)}곳`})
           ))));
       }
@@ -645,7 +667,7 @@ export class DemandPanel {
     }
   }
   step(id, index, title, summary, children, next) {
-    const open = this.open === id;
+    const open = this.open === id || this.viewMode === 'custom' && this.basicStep === id;
     const said = this.el('span', {class: 'dm-sum', text: summary});
     this.summaryNodes?.set(id, said);
     const guided=this.viewMode==='custom' && id in BASIC_TITLES;
@@ -724,7 +746,7 @@ export class DemandPanel {
     rows.push(control('turnaround_recovery_s', '다음 비행 전 추가 대기', '충전과 승객 처리 후 추가하는 시간 (120초 = 2분)\n반복 운항은 도착지에서 이어지며, 기체별 준비 및 회복 완료와 주기장 충전 완료 중 늦은 시각에 다음 편 배정\n대표 에너지 모델의 20% 예비잔량을 남길 수 없는 편은 미수송 수요로 표시'));
     const advanced = this.el('details', {class: 'dm-planning-advanced'}, this.el('summary', {text: '단계별 최소 시간',
       title: '계산시간이 입력값보다 짧을 때만 하한 적용, 순항은 항로별 계산값 유지\n값은 물리 비행 실측이 아닌 현재 모델의 계획 계산 결과'}));
-    for (const [key, label] of [['gate_out','출발 지상이동'],['takeoff','수직 이륙'],['climb','상승 및 정천이'],['descent','강하 및 역천이'],['landing','수직 착륙'],['gate_in','도착 지상이동']]) {
+    for (const [key, label] of [['gate_out','출발 지상이동'],['takeoff','수직 이륙'],['climb','상승 전환'],['descent','강하 전환'],['landing','수직 착륙'],['gate_in','도착 지상이동']]) {
       advanced.append(control(key, label, `모델 평균 ${p.phase_mean_s?.[key] ?? '—'}초, 서버 기준${this.planningDefaults?.phase_floor_s?.[key] ?? '—'}초`, true));
     }
     rows.push(advanced, this.button('dm-planning-reset', '계획 기준만 기본값으로', () => {
@@ -856,7 +878,8 @@ export class DemandPanel {
       const error=rangeError(this.state.range);
       const limited=allPairs(scope,this.state).filter(pair=>outsideRange(pair.key,this.state)).length;
       result.textContent=error || (!distances?'항로 정보를 불러오지 못했습니다.':
-        this.state.range?`거리 조건에서 제외한 구간 ${limited}쌍`:'양방향의 최단 항로가 모두 범위 안에 있어야 연결됩니다.');
+        this.state.range?`거리 조건에서 제외한 구간 ${limited}쌍`:'');
+      result.hidden=!result.textContent;
       result.setAttribute('data-error',String(Boolean(error||!distances)));
     };
     const field=key=>this.number('demand-distance-'+key,range?.[key]??'',{min:0,step:'any',oninput:()=>{
@@ -884,9 +907,7 @@ export class DemandPanel {
     }));
     const table=this.el('div',{class:'dm-table',id:'demand-pair-table'});
     redraw();
-    return [rule,result,tools,this.el('p',{class:'dm-note',text:this.focused?
-      `${this.known(this.focused).name}에서 연결할 구간을 선택하세요.`:
-      '지도에서 선을 누르거나 목록에서 버티포트를 골라 연결을 바꿀 수 있습니다.'}),table];
+    return [rule,result,tools,...(this.focused?[this.el('p',{class:'dm-note',text:`${this.known(this.focused).name} 연결 구간`})]:[]),table];
   }
 
   connectionRows() {
@@ -947,7 +968,6 @@ export class DemandPanel {
       slider,
       this.el('div',{class:'dm-presets'},...[1,25,50,75,100].map(p=>this.el('button',{
         type:'button',class:'adt-btn adt-btn--s',text:p+'%',onclick:()=>{number.value=String(p);set(p);}}))),
-      this.el('p',{class:'dm-note',text:'충전기와 운반차 이용 시간, 지상 이동을 반영해 시간표를 만듭니다. 운항 시간 안에 태울 수 있는 인원에 이 비율을 적용합니다.'}),
       this.el('div',{class:'dm-figure'},this.el('span',{text:'예상 수요'}),this.demandFigure));
     this.paintDemand();
     return [section];
@@ -1064,7 +1084,7 @@ export class DemandPanel {
         type:'button',class:'adt-btn adt-btn--s',text:`${pct}%`,onclick:()=>{percent.value=String(pct);setPercent(pct);}}))),
       this.el('div',{class:'dm-benchmark'},this.el('span',{text:'시험 최대'}),
         this.el('strong',{id:'demand-capacity-result',text:estimate?
-          `${count(estimate.reference_passengers)}명 · ${count(estimate.reference_flights)}편`:'계산 전'})),
+          `${count(estimate.reference_passengers)}명, ${count(estimate.reference_flights)}편`:'계산 전'})),
       this.el('button',{type:'button',id:'demand-capacity-check',class:'adt-btn',text:'수송력 계산',
         onclick:()=>void this.calculateCapacity()}),
       this.el('p',{class:'dm-note',text:optimize?
@@ -1175,11 +1195,11 @@ export class DemandPanel {
     if(release)release.value=this.state.operating.demand_release??'spread';
     return [
       this.el('div', {class: 'dm-inline'},
-        this.field('운영 시작', this.el('input', {type: 'time', id: 'demand-start', value: this.state.operating.start,
+        this.field('운항 시작', this.el('input', {type: 'time', id: 'demand-start', value: this.state.operating.start,
           oninput: event => set({start: event.target.value})})),
-        this.field('운영 종료', this.el('input', {type: 'time', id: 'demand-end', value: this.state.operating.end,
+        this.field('운항 종료', this.el('input', {type: 'time', id: 'demand-end', value: this.state.operating.end,
           oninput: event => set({end: event.target.value})}))),
-      this.el('div', {class: 'dm-figure'}, this.el('span', {text: '운영 시간'}), this.hoursFigure),
+      this.el('div', {class: 'dm-figure'}, this.el('span', {text: '운항 시간'}), this.hoursFigure),
       ...(release?[this.field('시간대 수요 배치',release)]:[]),
     ];
   }
@@ -1218,6 +1238,12 @@ export class DemandPanel {
     const asked = this.state.manual ?? {};
     return {want: Boolean(asked.want), seats: asked.seats || null, vertiport: asked.vertiport || null};
   }
+  // The flight by hand is over, and the wish for it: the next one is asked for with one press again.
+  manualOver() {
+    if (!this.manualRequest().want) return;
+    this.state = {...this.state, manual: {...this.manualRequest(), want: false}};
+    this.repaint();
+  }
   manualSummary() {
     const asked = this.manualRequest();
     if (!asked.want) return '수동 비행 없음, 전부 자동 비행';
@@ -1252,7 +1278,7 @@ export class DemandPanel {
     return [
       this.el('label', {class: 'dm-manual-want',
         title: '새 계획에서 선택한 인승과 출발지의 첫 편을 가능한 이른 시간에 우선 배치\n수요, 항로, 자원 조건 유지, 기존 계획은 변경 없음\n수동 조종 중 배속 ×1'}, want,
-        this.el('span', {text: '이 하루에서 한 대를 직접 조종'})),
+        this.el('span', {text: '한 대 직접 조종'})),
       this.el('div', {class: 'dm-manual-row'},
         this.el('label', {class: 'dm-manual-field'}, this.el('span', {text: '기체'}), seats),
         this.el('label', {class: 'dm-manual-field'}, this.el('span', {text: '출발지'}), port))];
@@ -1295,12 +1321,7 @@ export class DemandPanel {
     this.fleetFigure = this.el('strong', {id: 'demand-fleet-total', text: `${totals.aircraft}대, ${count(totals.seats)}석`});
     return [
       this.el('div', {class: 'dm-inline'}, this.field('채우기', fill), this.field('버티포트당 대수', per), this.field('일괄 기종', seat)),
-      ...(fleet.seat_class===AAM_MIX?[this.el('p',{class:'dm-note',
-        text:'16대 중 2인승 1대, 4인승 6대, 6인승 9대를 시설에 맞춰 배치합니다.'})]:[]),
-      ...(fleet.fill==='arrival_space'||fleet.fill==='all'?[this.el('p',{class:'dm-note',
-        text:fleet.fill==='arrival_space'?
-          '주기장이 두 곳 이상이면 도착용 한 곳을 비웁니다. 직접 수정한 배치는 유지합니다.':
-          '모든 주기장을 채우면 양쪽 기체가 동시에 출발할 수 없는 구간은 편성되지 않을 수 있습니다.'})]:[]),
+      ...(fleet.fill==='all'?[this.el('p',{class:'dm-note',text:'빈 주기장이 없는 구간의 편성 제외 가능'})]:[]),
       this.tools(Object.assign(this.button('demand-fleet-apply', '일괄 적용 (개별 수정 초기화)', () => setFleet({overrides: {}})), {title: FLEET_HINT})),
       this.el('div', {class: 'dm-figure'}, this.el('span', {text: '배치 합계'}), this.fleetFigure),
       this.table('demand-fleet-table', [head, ...rows], '버티포트 미선택'),
@@ -1347,7 +1368,7 @@ export class DemandPanel {
       const info=this.estimate();
       const label=this.root.querySelector('#dm-demand-label');
       if(label)label.textContent=info?'목표 인원':'목표 비율';
-      output.textContent=info?`${count(info.reference_passengers)}명 · ${count(info.reference_flights)}편`:'계산 전';
+      output.textContent=info?`${count(info.reference_passengers)}명, ${count(info.reference_flights)}편`:'계산 전';
     }
     if (this.weightFigure) this.weightFigure.textContent = describeWeights(this.weightRows());
     if (this.hoursFigure) this.hoursFigure.textContent = describeHours(this.state.operating);
@@ -1416,7 +1437,7 @@ export class DemandPanel {
         this.reviewId = answer.review_id;
         this.appliedReviewId = null;
         const flights=answer.summary?.flights;
-        this.say(Number.isFinite(flights)?`시간표 완성 · ${count(flights)}편`:'시간표를 만들었습니다.');
+        this.say(Number.isFinite(flights)?`시간표 완성, ${count(flights)}편`:'시간표를 만들었습니다.');
         try {this.reviewStorage?.setItem('aerodt.uam.schedule_review_id',this.reviewId);} catch {}
         this.repaint();
         await this.onReviewReady(reveal=>{
@@ -1603,6 +1624,7 @@ export class DemandPanel {
     this.probe=null;
     this.state = {...this.defaults(), weight_defaults, hourly_departure_pct, od_redistribution_rate, distances,
       schedule_planning: structuredClone(this.planningDefaults ?? null)};
+    this.missingScope=[];
     this.focused = null; this.result = null; this.open = 'scope';this.lastBasic='scope';this.advancedOpen=false;this.scopeQuery='';this.scopePicked=false;
     this.setScrapping(false,false);
     this.repaint();

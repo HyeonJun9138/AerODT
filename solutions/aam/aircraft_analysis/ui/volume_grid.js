@@ -151,13 +151,19 @@ export function volumeInputs(g,stats,result,field,design){
     dt:.78*h/bound,limit:1.9*bound,floor:setup?.ground?setup.floor:2};
 }
 
-export function volumeReadings({drives,span,parked},pixels){
-  let count=0,total=0,flow=0;
+// `alone` is the thrust the same rear disks have in free air, away from
+// the other rotors, the airframe and the floor. It is known only while
+// the grid trims the disk loads. Tap rows also carry a running mean.
+export function volumeReadings({drives,span,parked,feedback},pixels){
+  let count=0,total=0,flow=0,alone=0;
   drives.forEach((d,i)=>{
     if(parked||d.front)return;
-    count++;total+=pixels[i*4]*Math.PI*(d.radius*span)**2;flow+=pixels[i*4+1];
+    const area=Math.PI*(d.radius*span)**2;
+    count++;total+=pixels[i*4]*area;flow+=pixels[i*4+1];alone+=d.pressure*area;
   });
   const k=4*drives.length;
-  return {through:count?flow/count:null,thrust:count?total:null,
-    wing:pixels[k+1]?pixels[k]:null,tail:pixels[k+5]?pixels[k+4]:null};
+  const tap=i=>pixels[i+1]?{now:pixels[i],mean:pixels[i+3]>0?pixels[i+2]/pixels[i+3]:pixels[i]}:null;
+  const wing=tap(k),tail=tap(k+4);
+  return {through:count?flow/count:null,thrust:count?total:null,alone:count&&feedback&&alone>0?alone:null,
+    wing:wing?wing.now:null,tail:tail?tail.now:null,wingMean:wing?wing.mean:null,tailMean:tail?tail.mean:null};
 }

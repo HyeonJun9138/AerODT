@@ -2,6 +2,7 @@
 // the room of its longest form, so the panel never changes size (2026-12-17 user request "고정크기").
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {fakeDocument} from './fake_dom.mjs';
 
@@ -10,7 +11,7 @@ registerHooks({resolve(specifier, context, next) {
   return next(specifier.startsWith('/visualization/') ?
     new URL('visualization/web/' + specifier.slice(15), repo).href : specifier, context);
 }});
-const {weatherReadout} = await import(new URL('solutions/aam/flight_simulation/ui/drone_weather.js', repo).href);
+const {precipitationSetting, weatherReadout} = await import(new URL('solutions/aam/flight_simulation/ui/drone_weather.js', repo).href);
 const SKY = {name: '낮, 맑음', visibility: '시정 60 km'};
 const wind = (speed_mps, from_deg, up, profile) => ({speed_mps, from_deg, ned_mps: [0, 0, -up], profile});
 const parts = readout => {
@@ -33,6 +34,21 @@ test('a shifting wind keeps the room of the longest form of every reading, in bo
       }
     }
     assert.equal(p.line.dataset.shifting, 'true');
+  }
+});
+
+test('rain and snow have one name in the flight rooms and in the weather of the map, short enough for one line', () => {
+  const english = JSON.parse(readFileSync(new URL('platform/web/language/en/uam_integrated_operations.json', repo), 'utf8'));
+  const map = readFileSync(new URL('solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js', repo), 'utf8');
+  for (const weather of ['rain', 'snow']) {
+    const [ko, en] = ['ko', 'en'].map(language => {
+      const setting = precipitationSetting(fakeDocument, language);
+      setting.paint({weather});
+      return setting.row.children[0].textContent;
+    });
+    assert.ok(map.includes(`_mm_h','${ko}','mm/h'`), ko);
+    assert.ok(ko.length <= 9 && en.length <= 12, ko + ' ' + en);
+    if (weather === 'snow') assert.equal(english[ko], en);
   }
 });
 
@@ -61,7 +77,7 @@ test('the words of a steady wind are what they were', () => {
     assert.equal(line.textContent, words);
   }
   assert.equal(readout.update(wind(7.42, 45, 1.5), SKY, '기체 위치의 바람', 'ko'), '북동풍 045° 7.4 m/s ↑ 1.5 m/s');
-  assert.equal(readout.button.getAttribute('aria-label'), '날씨와 바람. 기체 위치의 바람 · 낮, 맑음 · 시정 60 km · 북동풍 045° 7.4 m/s ↑ 1.5 m/s');
+  assert.equal(readout.button.getAttribute('aria-label'), '날씨와 바람. 기체 위치의 바람, 낮, 맑음, 시정 60 km, 북동풍 045° 7.4 m/s ↑ 1.5 m/s');
 });
 
 test('the arrow turns without touching the words', () => {

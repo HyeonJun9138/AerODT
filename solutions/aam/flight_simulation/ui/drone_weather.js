@@ -47,7 +47,7 @@ export function precipitationSetting(document, language) {
       row.hidden=!SCENE_WEATHER[value.weather]?.station;
       if (row.hidden) return;
       const snow=value.weather==='snow';
-      title.textContent=snow ? (en?'Snow (water equivalent)':'강설량 (물 환산)') : (en?'Rainfall':'강우량');
+      title.textContent=snow ? (en?'Snow (water)':'강설 (물 환산)') : (en?'Rainfall':'강우량');
       for (const control of [input,slider]) {
         control.max=snow?'15':'100';
         control.value=String(amount(value));
@@ -109,7 +109,7 @@ export function weatherReadout(document, open) {
     write(weather,sky.name);
     write(visibility,sky.visibility);
     const reading=direction.textContent+' '+speed.textContent+(vertical.textContent?' '+vertical.textContent+' m/s':'');
-    const title=source+' · '+sky.name+' · '+sky.visibility+' · '+reading;
+    const title=source+', '+sky.name+', '+sky.visibility+', '+reading;
     if(title!==lastTitle){
       lastTitle=title;
       button.setAttribute('aria-label',(en?'Weather and wind. ':'날씨와 바람. ')+title);

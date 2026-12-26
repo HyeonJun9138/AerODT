@@ -51,8 +51,8 @@ test('forecast distinguishes per-pad landing order from request number and missi
  row.arrival_forecast={order:2,expected_wait_s:76.8,touchdown_soc_pct:18.24,reserve_soc_pct:20,critical_soc_pct:10,reason:'예비 잔량 확보'};
  view.update(data,{});view.selectFlight(row.flight_id);
  assert.match(view.inspector.textContent,/접수 번호 #7/);
- assert.match(view.inspector.textContent,/예상 접지 순서 · F1 2번째/);
- assert.match(view.inspector.textContent,/예상 추가 대기 77초 · 예상 접지 잔량 18.2%/);
+ assert.match(view.inspector.textContent,/예상 접지 순서: F1 2번째/);
+ assert.match(view.inspector.textContent,/예상 추가 대기 77초, 예상 접지 잔량 18.2%/);
  assert.match(view.flightRows.textContent,/패드 내 예상 2번째/);
  assert.match(view.flightRows.textContent,/추가 대기 77초/);
  assert.match(view.flightRows.textContent,/예상 접지 잔량 18.2%/);
@@ -60,7 +60,7 @@ test('forecast distinguishes per-pad landing order from request number and missi
  row.arrival_forecast.touchdown_soc_pct=7.8;
  row.arrival_forecast.group_warning='현재 가능한 모든 순서에서 한 편 이상 위험 잔량 미달 예상';view.update(data,{});
  assert.match(view.inspector.textContent,/위험 잔량 기준 10% 미달 예상/);
- assert.match(view.inspector.textContent,/F1 · 현재 가능한 모든 순서/);
+ assert.match(view.inspector.textContent,/F1: 현재 가능한 모든 순서/);
  delete row.arrival_forecast.group_warning;
  row.arrival_forecast.touchdown_soc_pct=null;view.update(data,{});
  assert.match(view.inspector.textContent,/예상 접지 잔량 미산출/);

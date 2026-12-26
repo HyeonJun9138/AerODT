@@ -2,10 +2,10 @@
 // The evaluation process keeps simulator object IDs and geometry on its side.
 import fs from 'node:fs';
 import readline from 'node:readline';
-import {MetricProjection,SpatialTracks,addBirdObservations} from '../../visualization/web/fisheye_spatial.js';
-import {lampObservations} from '../../visualization/web/camera_lamp_observations.js';
-import {instanceCrops} from '../../visualization/web/camera_instance_geometry.js';
-import {roadUserObservation} from '../../visualization/web/camera_road_user_range.js';
+import {MetricProjection,SpatialTracks,addBirdObservations} from '../../../visualization/web/fisheye_spatial.js';
+import {lampObservations} from '../../../visualization/web/camera_lamp_observations.js';
+import {instanceCrops} from '../../../visualization/web/camera_instance_geometry.js';
+import {roadUserObservation} from '../../../visualization/web/camera_road_user_range.js';
 
 let group,projection,tracker;
 const input=readline.createInterface({input:process.stdin,crlfDelay:Infinity});

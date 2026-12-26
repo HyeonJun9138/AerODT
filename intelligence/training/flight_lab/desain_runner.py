@@ -1,9 +1,13 @@
 """Local DESAIN adapter. Runs in the operator's isolated ML interpreter, never in the web process."""
 import json
 import math
-import os
 from pathlib import Path
+import re
 import sys
+
+# A cabin with a slim tail, as shares of its length and of its largest radius: the body of the KP-2A that DESAIN keeps.
+BODY = ((0., 0.), (.05, .64), (.1, .84), (.15, .94), (.2, .985), (.25, 1.), (.5, 1.), (.55, .99), (.6, .955), (.65, .9),
+        (.7, .79), (.75, .65), (.8, .49), (.85, .345), (.9, .25), (.95, .196), (1., .177))
 
 
 def input_files(d, r, folder):
@@ -65,6 +69,62 @@ def input_files(d, r, folder):
     (folder/"config.json").write_text(json.dumps(cfg),encoding="utf8")
 
 
+def cross_flow(fineness):
+    """What a body of this length to diameter keeps of the cross flow of an endless one: k2 - k1 of an ellipsoid, Munk 1924.
+    A ball keeps nothing; a body as short as that counts as one a little longer."""
+    e = math.sqrt(1-1/max(fineness,1.05)**2)
+    log = math.log((1+e)/(1-e))
+    along = 2*(1-e*e)/e**3*(log/2-e)
+    across = 1/e**2-(1-e*e)/(2*e**3)*log
+    return across/(2-across)-along/(2-along)
+
+
+def body_outline(d, r):
+    """AVL's BFIL: from the tail over the top to the nose and back below. AVL counts with slender bodies, so the cross section
+    is reduced by what a short one loses."""
+    length, diameter = d["length_m"], math.sqrt(d["width_m"]*r["geometry"]["height_m"])
+    radius = diameter/2*math.sqrt(cross_flow(length/diameter))
+    points = [(x*length, share*radius) for x,share in BODY]
+    rows = [(x,z) for x,z in reversed(points)]+[(x,-z) for x,z in points[1:]]
+    return "body\n"+"".join(f"{x:.6f} {z:.6f}\n" for x,z in rows)
+
+
+def lattice(body, root, folder):
+    """All AVL says about wing, tail and body in balance at the cruise speed. None when it finds no balance, or one whose
+    numbers its table has no room for."""
+    sys.path.insert(0,str(root))
+    from acgen import Aircraft
+    d,r = body["design"],body["report"]
+    input_files(d,r,folder)
+    text = (folder/"study.avl").read_text(encoding="ascii")
+    (folder/"study.avl").write_text(text.replace("SURFACE\n","BODY\nBody\n28 1.0\nBFIL\nbody.dat\nSURFACE\n",1),encoding="ascii")
+    aircraft = Aircraft(str(folder))
+    sections,hinges,shift = aircraft.geometry([0.]*len(aircraft.names))
+    mass = aircraft.mass_model(sections,shift)
+    flight = folder/"flight"
+    flight.mkdir()
+    (flight/"body.dat").write_text(body_outline(d,r),encoding="ascii")
+    found = aircraft.run_avl(str(flight),aircraft.avl_text(sections,hinges,mass["cg"]),mass,aircraft.v_cruise,False)
+    if found is None:
+        return None
+    printed = (flight/"st.txt").read_text()
+    def value(name):
+        return float(re.search(rf"(?<![\w']){name}\s*=\s*(\S+)",printed)[1])
+    try:
+        terms = {name:value(name) for name in ("Alpha","CLtot","elevator","CLa","e","Cma","CYb","Clb","Cnb","Clp","Cnp","Cmq","Clr","Cnr")}
+        terms.update(Cld_aileron=value("Cld01"),Cmd_elevator=value("Cmd02"),Cnd_rudder=value("Cnd03"))
+    except ValueError:            # stars instead of a number: a body many times longer than the wing is deep
+        return None
+    def mode(name):
+        # DESAIN writes a frequency of zero when a mode has fallen apart into two that do not swing.
+        damping,frequency = float(found[name+"_z"]),float(found[name+"_w"])
+        return dict(damping=damping,frequency_radps=frequency) if frequency else None
+    modes = dict(short_period=mode("sp"),phugoid=mode("ph"),dutch_roll=mode("dr"),
+                 roll_s=None if found["coupled"] else float(found["roll_tau"]),
+                 spiral_per_s=None if found["coupled"] else float(found["spiral"]))
+    return dict(terms=terms,modes=modes)
+
+
 def mark(candidate):
     # Stream only the candidate and scalar scores. Solver logs and working files
     # never pass through the web connection.
@@ -118,7 +178,9 @@ def run(body,root,folder):
 if __name__=="__main__":
     request=json.load(sys.stdin)
     root=Path(sys.argv[1])
-    if "verify" in request:
+    if request.get("lattice"):
+        result=lattice(request,root,Path.cwd())
+    elif "verify" in request:
         result=[]
         for j,case in enumerate(request["verify"]):
             work=Path.cwd()/("check_%02d"%j)

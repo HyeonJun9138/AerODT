@@ -10,7 +10,7 @@ import pytest
 
 from engine.contracts.live import CAPABILITIES
 from engine.live_twin.twin_models import (FEEDS, MODEL_IDS, ORIGINS, TWIN_MODELS, describe_models,
-                                                describe_origin, model_of, origin_of)
+                                                describe_origin, origin_of)
 from server.web_dashboard.library_settings import GROUPS, describe_library
 
 
@@ -47,16 +47,14 @@ def test_state_arriving_and_conclusions_drawn_from_it_are_told_apart():
 def test_a_feed_says_which_model_it_fills_and_where_its_state_comes_from():
     # Everything whose state is tracked as an object is one model, whoever owns
     # it; the airspace those objects fly through is a different one.
-    assert model_of("uam") == "asset_states" and model_of("satellite") == "asset_states"
-    assert model_of("aircraft") == "asset_states"
-    assert model_of("airspace") == "traffic_airspace"
-    assert model_of("weather") == "environment"
+    assert FEEDS["uam"]["model"] == FEEDS["satellite"]["model"] == FEEDS["aircraft"]["model"] == "asset_states"
+    assert FEEDS["airspace"]["model"] == "traffic_airspace"
+    assert FEEDS["weather"]["model"] == "environment"
     # The UAM acquisition source now comes from a separately executing publisher.
     assert origin_of("uam") == "physical_emulation"
     assert origin_of("aircraft") == "external_api"
     assert describe_origin("uam")["label"] == ORIGINS["physical_emulation"]["label"]
     # A feed nobody has placed still lands somewhere rather than disappearing.
-    assert model_of("something_new") in MODEL_IDS
     assert origin_of("something_new") in ORIGINS
 
 
@@ -65,7 +63,7 @@ def test_a_physical_feed_has_somewhere_to_land_before_one_exists():
     # joins the model its simulated stand-in already fills. Nothing about the
     # grouping has to change when it does.
     assert "physical" in ORIGINS and ORIGINS["physical"]["label"]
-    assert model_of("uam") == "asset_states", "which is where a real one would report"
+    assert FEEDS["uam"]["model"] == "asset_states", "which is where a real one would report"
     assert all(feed["model"] in MODEL_IDS for feed in FEEDS.values())
     assert all(feed["origin"] in ORIGINS for feed in FEEDS.values())
 

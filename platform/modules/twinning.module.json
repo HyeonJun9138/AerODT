@@ -7,7 +7,12 @@
   "summary": "물리 연동 입력, 정렬, 상태 추정, 현재 상태",
   "requires": [
     "observation_model",
-    "prediction"
+    "prediction",
+    "contracts",
+    "environment_model",
+    "foundation",
+    "recording",
+    "visualization"
   ],
   "owns": [
     "engine/live_twin",
@@ -15,10 +20,29 @@
     "data/ingestion",
     "communication/external/physical_uam.py",
     "communication/twinning_tcp.py",
+    "engine/contracts/device_observation.py",
     "communication/mavlink_wire.py",
     "communication/mavlink_udp.py",
     "solutions/aam/integrated_operations/ui/live_twinning",
-    "solutions/aam/integrated_operations/ui/operational_twin"
+    "solutions/aam/integrated_operations/ui/operational_twin",
+    "communication/external/actuator_observation.py",
+    "communication/external/bindings",
+    "communication/external/include",
+    "communication/external/physical_clock.py",
+    "communication/external/physical_link.py",
+    "communication/external/physical_operations.py",
+    "communication/external/physical_polls.py",
+    "communication/external/src",
+    "data/settings/physical_source.py",
+    "data/settings/uam_alignment.py",
+    "engine/runtime/twinning_test.py",
+    "models/bindings/uam_alignment.cpp",
+    "models/include/aerodt/models/uam_alignment.hpp",
+    "models/src/uam_alignment.cpp",
+    "models/uam_alignment.py",
+    "platform/server/web_dashboard/domains/uam/input",
+    "platform/server/web_dashboard/domains/uam/operations/physical_operations.py",
+    "platform/server/web_dashboard/twinning_test.py"
   ],
   "must_not_import": [
     "solutions.aam.integrated_operations.mission",

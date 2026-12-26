@@ -69,7 +69,6 @@ DEFAULT = {
         {'id': 'REQ-07', 'name': '실행 대상 응답 누락', 'kpi': 'target_missing_pct', 'compare': '<=', 'threshold': 5.0, 'unit': '%'},
     ],
 }
-DELIVERY_DEADLINE_S = 1800.0
 
 
 def default_configuration():
@@ -227,5 +226,7 @@ def validate(config):
         if not isinstance(requirement, dict) or requirement.get('compare') not in ('>=', '<='):
             raise ValueError('요구사항: compare는 >= 또는 <=여야 합니다.')
         _identifier(requirement.get('id'), '요구사항 id')
+        if isinstance(requirement.get('kpi'), (dict, list)):
+            raise ValueError('요구사항: kpi는 지표 이름이어야 합니다.')
         _number(requirement.get('threshold'), -1e9, 1e9, '요구사항 기준값')
     return merged

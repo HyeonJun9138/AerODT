@@ -60,10 +60,9 @@ TWIN_MODELS = [
      "waiting": "상황 판단이 아직 없어 경보를 만들지 않습니다. 수집 상태는 각 자료 카드에 그대로 나옵니다."},
 ]
 MODEL_IDS = tuple(model["id"] for model in TWIN_MODELS)
-DEFAULT_MODEL = "asset_states"
 
 # Which model each feed fills, and where that feed's state comes from. A feed
-# added without an entry here still lands somewhere rather than disappearing.
+# without an entry here is still said to come from DEFAULT_ORIGIN.
 FEEDS = {
     # Everything whose state is tracked as an object, whoever owns it: our own
     # vehicles and the traffic around them are the same kind of state, and the
@@ -74,10 +73,6 @@ FEEDS = {
     "airspace": {"model": "traffic_airspace", "origin": "external_api"},
     "weather": {"model": "environment", "origin": "external_api"},
 }
-
-
-def model_of(feed_id):
-    return (FEEDS.get(feed_id) or {}).get("model", DEFAULT_MODEL)
 
 
 def origin_of(feed_id):

@@ -60,4 +60,4 @@ leg의 추가 선택 필드 `ground_motion`은 times_s, distances_m, speeds_mps�
 - 실제 touchdown 방향이 첫 taxi 방향과 다르면 ground_motion.heading_alignment의 from_deg/duration_s로 정지 중 smoothstep 정렬한다. 최고 변화율이 10도/초 이내가 되도록 1.5*각도/10초를 예약하고 이동 시작까지 1초 여유를 둔다. 부족한 최초 hold는 늘려 계획과 charge-relative 하차 시각을 함께 재시간화한다.
 - motor lifecycle은 표시용 로터 idle/shutdown만 담당한다. 네이티브 공중 동역학/제어/계산 순서는 변경하지 않는다. 지상 바퀴 물리 및 타이어 모델을 새로 구현한 것은 아니다.
 
-검증 도구: `python -m project_support.tools.web_visualization.taxi_heading_check 20260910T062202Z-556aed7a`. 원본 저장 실행은 보존하고 workspace/visualization_checks/taxi_heading에 비교 실행을 만든다. 해당 경로 최대 heading/선분 차이 57.994→5.750도, 최대 yaw rate 10도/초 유지, 입고 taxi 82.4→105.5초. 유한 선분을 접선으로 보간하기 때문에 차이가 정확히 0은 아니다. 실제 Cesium 모형을 코너 전/중/후 시점에서 확인했으며 Unreal/실세계 지상 동역학 검증은 아니다.
+검증 도구: `python -m tools.web_visualization.taxi_heading_check 20260910T062202Z-556aed7a`. 원본 저장 실행은 보존하고 workspace/visualization_checks/taxi_heading에 비교 실행을 만든다. 해당 경로 최대 heading/선분 차이 57.994→5.750도, 최대 yaw rate 10도/초 유지, 입고 taxi 82.4→105.5초. 유한 선분을 접선으로 보간하기 때문에 차이가 정확히 0은 아니다. 실제 Cesium 모형을 코너 전/중/후 시점에서 확인했으며 Unreal/실세계 지상 동역학 검증은 아니다.

@@ -4,19 +4,19 @@
 #include <numbers>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/simulation/contact/contact_response.hpp"
+#include "aerodt/engine/simulation/contact/contact_response.hpp"
 
 namespace {
 
-using aerodt::digital_twin::contracts::VehicleState;
-using aerodt::digital_twin::contracts::Wrench;
-using aerodt::digital_twin::simulation::contact::CalculateCollisionResponse;
-using aerodt::digital_twin::simulation::contact::CalculateGroundedState;
-using aerodt::digital_twin::contracts::ContactObservation;
-using aerodt::digital_twin::simulation::contact::ContactParameters;
-using aerodt::digital_twin::simulation::contact::IsLandingCollision;
-using aerodt::digital_twin::simulation::contact::NeedsCollisionResponse;
-using aerodt::digital_twin::simulation::contact::ShouldRemainGrounded;
+using aerodt::engine::contracts::VehicleState;
+using aerodt::engine::contracts::Wrench;
+using aerodt::engine::simulation::contact::CalculateCollisionResponse;
+using aerodt::engine::simulation::contact::CalculateGroundedState;
+using aerodt::engine::contracts::ContactObservation;
+using aerodt::engine::simulation::contact::ContactParameters;
+using aerodt::engine::simulation::contact::IsLandingCollision;
+using aerodt::engine::simulation::contact::NeedsCollisionResponse;
+using aerodt::engine::simulation::contact::ShouldRemainGrounded;
 using aerodt::foundation::math::Matrix3;
 using aerodt::foundation::math::Quaternion;
 

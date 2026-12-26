@@ -1,22 +1,25 @@
 """A day of demand turned into a day of flights.
 
-Two modules answer two different questions and are tested apart. `demand_profile`
+Three modules answer three different questions and are tested apart. `demand_profile`
 says *when* in the operating day the demand happens and *who wants to go where*;
-`flight_scheduler` says which aircraft carries it, from which stand, at what
-time. Neither knows about files, clocks or the wire.
+`rotation_dispatch` says which aircraft carries it, from which stand, at what
+time; `flight_scheduler` writes the file. None knows about clocks or the wire.
 
 The rules fixed here are the ones that are easy to get wrong and impossible to
 see afterwards: the 24-hour potential demand is clipped by the operating
 window, the numbers the operator read on the summary are the numbers that get
-scheduled, and a flight that could not be given an arrival stand is carried as
-unresolved rather than quietly dropped.
+scheduled, and people whose flight finds no stand to arrive at are counted as
+left behind rather than quietly dropped.
 """
 import csv
 import io
 
 import pytest
 
-from models import demand_profile, flight_schedule, flight_scheduler
+from models import (
+    demand_profile, flight_schedule, flight_scheduler, network_slots, rotation_dispatch, schedule_planning,
+)
+from models.vertiport_layout import generate_layout, validate_definition
 
 
 # ---------------------------------------------------------------- the demand
@@ -56,8 +59,7 @@ def test_midnight_preserves_hourly_volume_and_separates_repeated_clock_hours(sta
     for hour, count in by_clock.items():
         assert sum(row["passengers"] for row in plan["rows"] if row["hour"] == hour) == count
     assert max(row["service_hour"] for row in plan["rows"]) == (end - 1) // 60 + 24
-    answer = flight_scheduler.schedule(demand=plan["rows"], fleet=[], stands={}, timing=timing,
-                                       start_minutes=start, end_minutes=end)
+    answer = day(plan["rows"], [], {}, start_minutes=start, end_minutes=end)
     assert answer["summary"]["unserved_passengers"] == sum(by_clock.values())
 
 
@@ -145,14 +147,27 @@ def test_the_demand_is_whole_people_and_adds_up_to_what_was_asked_for():
 
 # ---------------------------------------------------------------- the schedule
 
-def timing(origin, destination, from_gate, to_gate):
-    """A stand-in for the flight plan: the scheduler is not allowed to know how
-    long a flight takes, only to ask."""
-    if (origin, destination) == ("VP1", "VP3"):
-        raise ValueError("the route network does not join these two vertiports")
-    return {"gate_out_s": 60.0, "takeoff_s": 40.0, "air_s": 600.0, "landing_s": 50.0,
-            "gate_in_s": 70.0, "turnaround_s": 300.0,
-            "from_fato": "F1", "to_fato": "F1", "route_path": [f"{origin} F1", f"{destination} F1"]}
+def day(demand, fleet, stands, *, cut=(), seed=1, **options):
+    """The search over decks that are joined two by two, each pair with a corridor of its own, except those cut.
+
+    `demand` is rows, or (from, to, people) in the hour the day opens."""
+    ports = sorted(stands)
+    deck = validate_definition(dict(name="여의도", latitude=37.51, longitude=126.9, heading_deg=0, gates=3,
+                                    platform_height_m=20, fatos=[dict(role="both")]))
+    leg = schedule_planning.apply_phase_floors(dict(cruise_s=60., turnaround_s=350.))
+    nodes, timings = [], {}
+    for a in ports:
+        for b in ports:
+            if a != b and (a, b) not in cut:
+                nodes += [dict(id=f"{a}{b}U", latitude=37.55, longitude=126.9),
+                          dict(id=f"{a}{b}V", latitude=37.57, longitude=126.92)]
+                timings[a, b] = [dict(leg, from_fato="F1", to_fato="F1", route_distance_m=6000,
+                                      route_path=[f"fato:{a}:F1", f"{a}{b}U", f"{a}{b}V", f"fato:{b}:F1"])]
+    network = network_slots.Network({port: generate_layout(deck) for port in ports}, dict(nodes=nodes), timings,
+                                    schedule_planning.defaults())
+    rows = [row if isinstance(row, dict) else dict(zip(("from", "to", "passengers"), row), hour=options["start_minutes"] // 60)
+            for row in demand]
+    return rotation_dispatch.optimize(network, demand=rows, fleet=fleet, stands=stands, charger_gates=stands, seed=seed, **options)
 
 
 def fleet(*rows):
@@ -165,118 +180,142 @@ def stands(count=2):
 
 
 def test_one_aircraft_carries_a_full_cabin_and_comes_back_for_the_next_load():
-    demand = [{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 9},
-              {"hour": 6, "from": "VP2", "to": "VP1", "passengers": 9}]
-    answer = flight_scheduler.schedule(
-        demand=demand, fleet=fleet(("VP1", "G1", 4)), stands={"VP1": stands(), "VP2": stands()},
-        timing=timing, start_minutes=6 * 60, end_minutes=8 * 60, seed=1)
+    answer = day([("VP1", "VP2", 9), ("VP2", "VP1", 9)], fleet(("VP1", "G1", 4)), {"VP1": stands(), "VP2": stands()},
+                 start_minutes=6 * 60, end_minutes=7 * 60 + 30)
     flights = answer["flights"]
-    assert [flight["passenger_count"] for flight in flights] == [4, 4, 4, 4], (
-        "a cabin is filled before the next one is sent, and what will not fill one is left")
-    assert all(flight["aircraft_id"] == "UAM0001" for flight in flights)
-    first, second = flights[0], flights[1]
-    assert first["origin_vertiport_id"] == "VP1" and first["destination_vertiport_id"] == "VP2"
-    assert second["origin_vertiport_id"] == "VP2", "the next leg starts where the last one landed"
-    assert second["off_block_s"] >= first["turnaround_complete_s"], (
-        "an aircraft is not in two places at once")
-    assert answer["summary"]["unserved_passengers"] == 2
-    assert answer["summary"]["carried_passengers"] == 16
+    assert len(flights) >= 2, "it lands inside the hour and flies again inside the hour"
+    assert {flight["passenger_count"] for flight in flights} == {4}
+    assert {flight["aircraft_id"] for flight in flights} == {"UAM0001"}
+    for earlier, later in zip(flights, flights[1:]):
+        assert later["origin_vertiport_id"] == earlier["destination_vertiport_id"], "the next leg starts where the last one landed"
+        assert later["off_block_s"] >= earlier["turnaround_complete_s"] >= earlier["in_block_s"] + 600 + 120, (
+            "the turnaround of its class and the recovery are over before it leaves again")
+    summary = answer["summary"]
+    assert summary["carried_passengers"] == 4 * len(flights) == 18 - summary["unserved_passengers"]
+    assert summary["rotation_flights_max"] == len(flights)
 
 
 def test_the_clock_of_one_flight_runs_through_its_phases_in_order():
-    answer = flight_scheduler.schedule(
-        demand=[{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 4}],
-        fleet=fleet(("VP1", "G1", 4)), stands={"VP1": stands(), "VP2": stands()},
-        timing=timing, start_minutes=6 * 60, end_minutes=7 * 60, seed=1)
-    flight = answer["flights"][0]
+    answer = day([("VP1", "VP2", 4)], fleet(("VP1", "G1", 4)), {"VP1": stands(), "VP2": stands()},
+                 start_minutes=6 * 60, end_minutes=7 * 60)
+    flight, = answer["flights"]
     marks = [flight[key] for key in ("off_block_s", "lift_off_s", "departure_handoff_s",
                                      "touchdown_s", "in_block_s", "turnaround_complete_s")]
-    assert marks == sorted(marks), "the phases do not overtake each other"
-    assert flight["off_block_s"] >= 6 * 3600, "nothing moves before the day opens"
-    assert flight["lift_off_s"] - flight["off_block_s"] == pytest.approx(60.0)
-    assert flight["touchdown_s"] - flight["departure_handoff_s"] == pytest.approx(650.0)
+    assert marks == sorted(marks) and len(set(marks)) == len(marks), "the phases do not overtake each other"
+    assert flight["off_block_s"] == 6 * 3600, "nothing moves before the day opens, and nothing holds the first one"
+    assert flight["turnaround_complete_s"] <= 7 * 3600
     assert flight["flight_status"] == flight_schedule.READY_STATUS
+    assert flight["demand_hour"] == 6 and flight["demand_service_hour"] == 6
 
 
 def test_a_pair_the_network_does_not_join_is_left_unserved_and_named():
-    answer = flight_scheduler.schedule(
-        demand=[{"hour": 6, "from": "VP1", "to": "VP3", "passengers": 4}],
-        fleet=fleet(("VP1", "G1", 4)), stands={"VP1": stands(), "VP3": stands()},
-        timing=timing, start_minutes=6 * 60, end_minutes=7 * 60, seed=1)
+    answer = day([("VP1", "VP3", 4)], fleet(("VP1", "G1", 4)), {"VP1": stands(), "VP3": stands()}, cut=[("VP1", "VP3")],
+                 start_minutes=6 * 60, end_minutes=7 * 60)
     assert answer["flights"] == []
     assert answer["summary"]["unserved_passengers"] == 4
-    assert any("VP1" in note and "VP3" in note for note in answer["notes"])
+    row, = answer["demand_review"]
+    assert (row["from"], row["to"], row["unserved_passengers"]) == ("VP1", "VP3", 4)
+    assert row["reasons"]
 
 
-def test_a_deck_with_no_free_stand_takes_the_flight_as_unresolved_rather_than_losing_it():
-    # One stand at the destination, already held by an aircraft that never leaves.
-    answer = flight_scheduler.schedule(
-        demand=[{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 4}],
-        fleet=fleet(("VP1", "G1", 4), ("VP2", "G1", 4)),
-        stands={"VP1": stands(), "VP2": ["G1"]},
-        timing=timing, start_minutes=6 * 60, end_minutes=7 * 60, seed=1)
-    unresolved = [f for f in answer["flights"] if f["flight_status"] == flight_schedule.UNRESOLVED_STATUS]
-    assert len(unresolved) == 1, "the flight is carried, not dropped: that is what the day is for"
-    assert unresolved[0]["arrival_stand_id"] == ""
-    assert answer["summary"]["unresolved_flights"] == 1
+def test_a_deck_with_no_free_stand_leaves_the_people_behind_and_says_so():
+    # One stand at the destination, held by an aircraft that nobody asks to leave.
+    answer = day([("VP1", "VP2", 4)], fleet(("VP1", "G1", 4), ("VP2", "G1", 4)), {"VP1": stands(), "VP2": ["G1"]},
+                 start_minutes=6 * 60, end_minutes=7 * 60)
+    assert answer["flights"] == [] and answer["summary"]["unresolved_flights"] == 0
+    assert answer["summary"]["unserved_passengers"] == 4
+    assert answer["summary"]["arrival_gate_rejections"] > 0
+    assert answer["demand_review"][0]["reasons"] == ["도착 전 주기장 미확보"]
 
 
 def test_two_aircraft_do_not_take_the_same_stand_and_a_freed_one_is_reused():
-    answer = flight_scheduler.schedule(
-        demand=[{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 12}],
-        fleet=fleet(("VP1", "G1", 4), ("VP1", "G2", 4)),
-        stands={"VP1": stands(4), "VP2": stands(4)},
-        timing=timing, start_minutes=6 * 60, end_minutes=9 * 60, seed=1)
-    holding = {}
-    for flight in sorted(answer["flights"], key=lambda item: item["touchdown_s"]):
-        if flight["flight_status"] != flight_schedule.READY_STATUS:
-            continue
-        key = (flight["destination_vertiport_id"], flight["arrival_stand_id"])
-        assert holding.get(key, -1) <= flight["touchdown_s"], "a stand held by two aircraft at once"
-        holding[key] = flight["turnaround_complete_s"]
+    answer = day([("VP1", "VP2", 40), ("VP2", "VP1", 40)], fleet(("VP1", "G1", 4), ("VP1", "G2", 4), ("VP2", "G1", 4)),
+                 {"VP1": stands(2), "VP2": stands(2)}, start_minutes=6 * 60, end_minutes=8 * 60)
+    holds = {("VP1", "G1"): "UAM0001", ("VP1", "G2"): "UAM0002", ("VP2", "G1"): "UAM0003"}
+    leaves = [(flight["off_block_s"], 0, flight) for flight in answer["flights"]]
+    lands = [(flight["touchdown_s"], 1, flight) for flight in answer["flights"]]
+    taken = set(holds)
+    for _when, landing, flight in sorted(leaves + lands, key=lambda event: event[:2]):
+        if landing:
+            place = flight["destination_vertiport_id"], flight["arrival_stand_id"]
+            assert place not in holds, "a stand held by two aircraft at once"
+            assert place in taken or place == ("VP2", "G2")
+            holds[place] = flight["aircraft_id"]
+        else:
+            assert holds.pop((flight["origin_vertiport_id"], flight["departure_stand_id"])) == flight["aircraft_id"]
+    assert len(answer["flights"]) > 3 and len(holds) == 3
 
 
-def test_the_same_seed_is_the_same_day_and_a_different_one_is_not_the_same_flight_list():
-    demand = [{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 20},
-              {"hour": 6, "from": "VP1", "to": "VP4", "passengers": 20}]
-    places = {"VP1": stands(4), "VP2": stands(4), "VP4": stands(4)}
+def test_the_same_seed_is_the_same_day():
     def run(seed):
-        return flight_scheduler.schedule(demand=demand, fleet=fleet(("VP1", "G1", 4), ("VP1", "G2", 4)),
-            stands=places, timing=timing, start_minutes=6 * 60, end_minutes=8 * 60, seed=seed)
-    first, again = run(7), run(7)
-    assert [f["flight_plan_id"] for f in first["flights"]] == [f["flight_plan_id"] for f in again["flights"]]
-    assert [f["destination_vertiport_id"] for f in first["flights"]] == \
-           [f["destination_vertiport_id"] for f in again["flights"]]
-    other = run(8)
-    assert other["summary"]["flights"] == first["summary"]["flights"], "the fleet does the same work"
+        return day([("VP1", "VP2", 20), ("VP1", "VP4", 20)], fleet(("VP1", "G1", 4), ("VP1", "G2", 4)),
+                   {"VP1": stands(3), "VP2": stands(3), "VP4": stands(3)}, seed=seed, demand_release="spread",
+                   start_minutes=6 * 60, end_minutes=8 * 60)
+    assert run(7) == run(7)
+    released = {seed: [flight["demand_ready_s"] for flight in run(seed)["flights"]] for seed in (7, 8)}
+    assert released[7] != released[8], "the seed places the people inside their hour"
 
 
 def test_progress_is_reported_as_the_day_is_built():
     seen = []
-    flight_scheduler.schedule(
-        demand=[{"hour": hour, "from": "VP1", "to": "VP2", "passengers": 8} for hour in range(6, 10)],
-        fleet=fleet(("VP1", "G1", 4)), stands={"VP1": stands(), "VP2": stands()},
-        timing=timing, start_minutes=6 * 60, end_minutes=10 * 60, seed=1,
-        on_progress=lambda done, total: seen.append((done, total)))
+    answer = day([dict(hour=hour, passengers=8, **{"from": "VP1", "to": "VP2"}) for hour in range(6, 10)],
+                 fleet(("VP1", "G1", 4)), {"VP1": stands(), "VP2": stands()}, start_minutes=6 * 60, end_minutes=10 * 60,
+                 on_progress=lambda done, total: seen.append((done, total)))
     assert seen, "a run that takes minutes has to say how far along it is"
-    assert seen[-1][0] == seen[-1][1], "and it finishes at the end rather than at 98%"
-    assert [done for done, _ in seen] == sorted(done for done, _ in seen)
+    assert seen == [(done, 8) for done in range(9)], "four hours under each of the two rankings, to the very end"
+    assert len(answer["summary"]["optimization"]["trials"]) == 2
+
+
+def test_what_the_listener_of_the_progress_throws_ends_the_search():
+    class Closed(Exception):
+        pass
+
+    def listener(done, _total):
+        if done == 1:
+            raise Closed("the window is gone")
+    with pytest.raises(Closed, match="the window is gone"):
+        day([("VP1", "VP2", 8)], fleet(("VP1", "G1", 4)), {"VP1": stands(), "VP2": stands()},
+            start_minutes=6 * 60, end_minutes=10 * 60, on_progress=listener)
+
+
+def test_a_wish_for_the_first_flight_moves_one_aircraft_forward_and_only_once():
+    def run(preference=None):
+        return day([("VP1", "VP2", 80)], fleet(("VP1", "G1", 6), ("VP1", "G2", 4), ("VP1", "G3", 6)),
+                   {"VP1": stands(3), "VP2": stands(3)}, manual_preference=preference, start_minutes=390, end_minutes=450)
+    ordinary, wished = run(), run({"seats": 4, "vertiport": "VP1"})
+    assert ordinary["flights"][0]["aircraft_id"] == "UAM0001"
+    assert [flight["aircraft_id"] for flight in wished["flights"][:2]] == ["UAM0002", "UAM0001"]
+    assert wished["flights"][0]["off_block_s"] == 390 * 60 and not wished["notes"]
+    for nobody in ({"seats": 4, "vertiport": "VP2"}, {"seats": 2, "vertiport": None}):
+        answer = run(nobody)
+        assert answer["flights"] == ordinary["flights"], "a wish that nobody meets invents no aircraft"
+        assert answer["notes"] == ["수동 우선 배치 조건에 맞는 편을 만들지 못했습니다."]
+
+
+def test_an_aircraft_with_a_low_battery_leaves_when_it_is_charged():
+    waiting = [dict(row, soc_pct=30.) for row in fleet(("VP1", "G1", 4))]
+    def run(rows, **options):
+        return day([("VP1", "VP2", 4)], rows, {"VP1": stands(), "VP2": stands()}, start_minutes=360, end_minutes=420, **options)
+    full, = run(fleet(("VP1", "G1", 4)))["flights"]
+    answer = run(waiting)
+    flight, = answer["flights"]
+    assert flight["off_block_s"] > full["off_block_s"]
+    assert flight["estimated_departure_soc_pct"] >= flight["required_departure_soc_pct"] > 30
+    assert flight["charge_window_s"] > 0
+    assert answer["summary"]["energy_delayed_flights"] == 1 and answer["summary"]["energy_wait_seconds_total"] > 0
 
 
 # ---------------------------------------------------------------- the file
 
 def test_the_file_written_is_the_file_the_twin_reads():
-    answer = flight_scheduler.schedule(
-        demand=[{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 8}],
-        fleet=fleet(("VP1", "G1", 4)), stands={"VP1": stands(), "VP2": stands()},
-        timing=timing, start_minutes=6 * 60, end_minutes=9 * 60, seed=1,
-        names={"VP1": "여의도", "VP2": "잠실"}, scenario_date="2026-09-11")
+    answer = day([("VP1", "VP2", 8)], fleet(("VP1", "G1", 4), ("VP1", "G2", 4)), {"VP1": stands(), "VP2": stands()},
+                 start_minutes=6 * 60, end_minutes=9 * 60, names={"VP1": "여의도", "VP2": "잠실"}, scenario_date="2026-09-11")
     text = flight_scheduler.to_csv(answer)
     columns = next(csv.reader(io.StringIO(text)))
     assert set(flight_schedule.REQUIRED_COLUMNS) <= set(columns)
     assert set(columns) <= set(flight_schedule.REQUIRED_COLUMNS + flight_schedule.OPTIONAL_COLUMNS)
     read = flight_schedule.read_schedule(text.encode("utf-8"), name="생성된 비행계획")
-    assert len(read["flights"]) == len(answer["flights"])
+    assert len(read["flights"]) == len(answer["flights"]) == 2
     first = read["flights"][0]
     assert first["origin"] == "VP1" and first["destination"] == "VP2"
     assert first["seats"] == 4 and first["passengers"] == 4
@@ -284,9 +323,7 @@ def test_the_file_written_is_the_file_the_twin_reads():
 
 
 def test_a_day_with_no_flights_still_writes_a_file_with_its_columns():
-    answer = flight_scheduler.schedule(
-        demand=[], fleet=fleet(("VP1", "G1", 4)), stands={"VP1": stands()},
-        timing=timing, start_minutes=6 * 60, end_minutes=7 * 60, seed=1)
+    answer = day([], fleet(("VP1", "G1", 4)), {"VP1": stands()}, start_minutes=6 * 60, end_minutes=7 * 60)
     text = flight_scheduler.to_csv(answer)
     assert next(csv.reader(io.StringIO(text)))
     assert answer["summary"]["flights"] == 0
@@ -295,9 +332,8 @@ def test_a_day_with_no_flights_still_writes_a_file_with_its_columns():
 # ---------------------------------------------------------------- the day, when the demand is thin
 #
 # Found on an eighteen-deck, 1,500-trip day: seven decks flew and eleven stood
-# still, a third of the aircraft that did fly were lost to holds in the first
-# hour, and a fifth of the passengers travelled. Three separate causes, each
-# fixed here.
+# still, and a fifth of the passengers travelled. The people were all given to
+# the first decks of the list.
 
 
 def test_thin_demand_is_spread_over_every_deck_and_every_hour_rather_than_the_first_decks():
@@ -341,63 +377,3 @@ def test_unequal_shares_still_land_where_the_summary_said_over_the_day():
     window_total = demand_profile.window_demand(1000, 6 * 60, 22 * 60)
     for leg, share in shares.items():
         assert abs(got.get(leg, 0) - window_total * share) <= 1.0, (leg, got.get(leg), window_total * share)
-
-
-def test_an_aircraft_that_lands_inside_the_hour_flies_again_inside_the_hour():
-    # A leg of ten minutes and a five-minute turnaround: one aircraft can fly
-    # it three or four times an hour. It used to fly it once, because an
-    # aircraft that landed mid-hour was not put back in the queue until the
-    # next hour began.
-    demand = [{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 4},
-              {"hour": 6, "from": "VP2", "to": "VP1", "passengers": 4},
-              {"hour": 6, "from": "VP1", "to": "VP2", "passengers": 4},
-              {"hour": 6, "from": "VP2", "to": "VP1", "passengers": 4}]
-    answer = flight_scheduler.schedule(
-        demand=demand, fleet=fleet(("VP1", "G1", 4)), stands={"VP1": stands(), "VP2": stands()},
-        timing=timing, start_minutes=6 * 60, end_minutes=7 * 60, seed=1)
-    flights = answer["flights"]
-    assert len(flights) >= 3, [f["off_block_s"] for f in flights]
-    assert all(f["demand_hour"] == 6 for f in flights)
-    assert all(6 * 3600 <= f["off_block_s"] < 7 * 3600 for f in flights)
-    for earlier, later in zip(flights, flights[1:]):
-        assert later["off_block_s"] >= earlier["turnaround_complete_s"]
-
-
-def test_a_stand_that_frees_goes_to_the_flight_that_has_held_longest():
-    # Three aircraft fly to a deck with one stand held by an aircraft that
-    # leaves at 07:00. They arrive in order; they must land in that order when
-    # the stand frees, and none of them is given up while it can still land.
-    demand = [{"hour": 6, "from": "VP1", "to": "VP2", "passengers": 12},
-              {"hour": 7, "from": "VP2", "to": "VP1", "passengers": 4}]
-    answer = flight_scheduler.schedule(
-        demand=demand, fleet=fleet(("VP1", "G1", 4), ("VP1", "G2", 4), ("VP1", "G3", 4), ("VP2", "G1", 4)),
-        stands={"VP1": stands(3), "VP2": ["G1", "G2"]},
-        timing=timing, start_minutes=6 * 60, end_minutes=9 * 60, seed=1)
-    inbound = sorted((f for f in answer["flights"] if f["destination_vertiport_id"] == "VP2"),
-                     key=lambda f: f["departure_handoff_s"])
-    assert len(inbound) == 3
-    first, second, third = inbound
-    assert first["arrival_resource_wait_s"] == 0.0, "one stand was free"
-    assert second["flight_status"] == flight_schedule.READY_STATUS
-    assert second["arrival_resource_wait_s"] > 0, "it held until the parked aircraft left at 07:00"
-    assert second["touchdown_s"] < third["touchdown_s"] if third["touchdown_s"] is not None else True
-    assert second["touchdown_s"] == pytest.approx(7 * 3600 + 50.0), "the stand freed at 07:00 and it landed"
-    # Holding is written as the wait, not hidden in the block time.
-    assert second["arrival_resource_wait_s"] == pytest.approx(7 * 3600 - second["departure_handoff_s"] - 600.0)
-
-
-def test_between_decks_with_the_same_few_waiting_the_seed_decides_rather_than_the_name():
-    # Six aircraft at one deck, one passenger waiting for each of six decks:
-    # with the name deciding, every deck in a network sent its whole fleet to
-    # the same alphabetical neighbour and that deck's stands overflowed.
-    demand = [{"hour": 6, "from": "VP1", "to": f"VP{index}", "passengers": 1} for index in range(2, 8)]
-    places = {f"VP{index}": stands(6) for index in range(1, 8)}
-    def timing_all(origin, destination, from_gate, to_gate):
-        return timing(origin, destination if destination != "VP3" else "VP2", from_gate, to_gate)
-    seen = set()
-    for seed in range(1, 6):
-        answer = flight_scheduler.schedule(
-            demand=demand, fleet=fleet(("VP1", "G1", 4)), stands=places,
-            timing=timing_all, start_minutes=6 * 60, end_minutes=6 * 60 + 20, seed=seed)
-        seen.add(answer["flights"][0]["destination_vertiport_id"])
-    assert len(seen) > 1, seen

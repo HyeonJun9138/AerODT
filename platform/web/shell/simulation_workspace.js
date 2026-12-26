@@ -44,27 +44,41 @@ export function workspaceUrl(url, win = globalThis) {
   return url;
 }
 
-export function bindWorkspace(win, slot) {
-  if (win.aerodtWorkspace) return;
+function localApi(input, scope) {
+  const url = new URL(input?.url ?? input, scope.location.href);
+  return url.origin === scope.location.origin && url.pathname.startsWith('/api/')
+    && !url.pathname.startsWith('/api/visualization/') ? url : null;
+}
+
+function bindRequests(scope, slot) {
   if (!/^(t\d{1,4}|[a-f0-9]{32})$/.test(slot)) throw new Error('잘못된 시뮬레이션 창 정보');
-  Object.defineProperty(win, 'aerodtWorkspace', {value:slot});
-  const localApi = input => {
-    const url = new URL(input?.url ?? input, win.location.href);
-    return url.origin === win.location.origin && url.pathname.startsWith('/api/')
-      && !url.pathname.startsWith('/api/visualization/') ? url : null;
-  };
+  Object.defineProperty(scope, 'aerodtWorkspace', {value:slot});
   // Install before domain clients capture fetch. Preserve the console lease,
   // abort signal, upload body and any headers supplied by a Request.
-  const send = win.fetch.bind(win);
-  win.fetch = (input, init) => {
-    if (!localApi(input)) return send(input, init);
+  const send = scope.fetch.bind(scope);
+  scope.fetch = (input, init) => {
+    if (!localApi(input, scope)) return send(input, init);
     const headers = new Headers(init?.headers ?? input?.headers);
     headers.set(HEADER, slot);
     return send(input, {...init, headers});
   };
+}
+
+// A worker sends its own requests and sees nothing of the page that started it. The page starts it at
+// workspaceUrl(new URL(its file, import.meta.url)); called first, this gives its requests the page's slot.
+export function joinWorkspace(scope = globalThis) {
+  const slot = new URLSearchParams(scope.location?.search).get(QUERY);
+  if (slot && !scope.aerodtWorkspace) bindRequests(scope, slot);
+}
+
+export function bindWorkspace(win, slot) {
+  if (win.aerodtWorkspace) return;
+  bindRequests(win, slot);
   function download(event) {
-    const link = event.target.closest?.('a[href]');
-    const url = link && localApi(link.href);
+    // A window with a shadow root shows its host as the target: the link is the first one on the way of the click.
+    const link = (event.composedPath?.() ?? [event.target]).find(node => node.matches?.('a[href]'))
+      ?? event.target.closest?.('a[href]');
+    const url = link && localApi(link.href, win);
     if (url) link.href = workspaceUrl(url, win).href;
   }
   win.document.addEventListener('click', download, true);

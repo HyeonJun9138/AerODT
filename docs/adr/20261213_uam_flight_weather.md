@@ -36,8 +36,9 @@
 ## 실행 경계
 
 - 새 단일 비행과 수동 비행은 계획을 만들 때 `request.flight_weather`를 보관한다. 저장된 계획은 실행 시 덮어쓰지 않는다. 단일 비행은 정상 완료 시 결과에 출발 밀도도 남긴다. 기상 선택 시 운동학 재생으로 자동 전환하지 않는다.
-- 하루 운항은 `/api/simulation/scenario/control`에서 제어권 확인 후 처음 보낸 `play`의 `flight_weather`를 기록한다. 정지 후 이어서 볼 때는 바뀌지 않고 하루가 이어질 때도 유지한다. 초기화는 새 출발을 준비한다. 별도 연구용 `/api/v1/integrated-operations/start`에서는 보관한 계획 사본에만 기상을 적용하며 해당 실행의 재생 초기화는 조건을 유지한다.
+- 하루 운항은 `/api/simulation/scenario/control`에서 제어권 확인 후 처음 보낸 `play`의 `flight_weather`를 기록한다. 정지 후 이어서 볼 때는 바뀌지 않고 하루가 이어질 때도 유지한다. 초기화는 새 출발을 준비한다. 별도 연구용 `/api/v1/integrated-operations/start`에서는 보관한 계획 사본에만 기상을 적용하며 해당 실행의 재생 초기화는 조건을 유지한다(이 주소는 2026-12-24 정리 때 뺐다).
 - 원래 설정과 모델 고정값은 그대로 둔다. 운항 중인 핸들이 없을 때만 샘플을 바인딩한다. 동일한 출발 기상을 실제 조종과 경로 사전 비행에 전달하고 예상 시간 캐시 키를 분리한다. 평상시의 명목 시간표와 지상 점유 시간은 별개다.
 - C++ 실행기에서 선택 행 `weather_v1 T P N E R S`를 한 번 받고 적용 시 `weather_v1 rho`를 처음에 출력한다. 오류나 누락은 결과로 인정하지 않는다. 기존 행 형식은 유지된다.
 - 선택형 C 심볼 `aerodt_pilot_create_weather_v1`은 기존 tuned 인수 뒤에 `const double* weather, int count`를 덧붙인다. `aerodt_manual_create_weather_v1`은 yaw 뒤에 같은 두 인수를 받는다. 길이는 6이다. 기존 ABI 번호와 상태 배열은 바뀌지 않는다. 틸트 계측 v1의 표시 명령만 계약상 0…1로 제한한다. 과거 모델의 방향 트림이 음수여도 원본 목표각·실제 각도·각속도와 물리는 그대로다.
 - `cmake --install <build> --config Release --prefix project_support/build/aerodt/windows-release --component uam_weather`로 기상용 4종 × 3개 실행 파일을 `bin/vehicle_models/flight_weather_v1`에 설치한다. 기상 미지정 시 이전 검색 순서를 유지한다. 명시한 `AERODT_NATIVE_MODEL_DIRECTORY`는 항상 우선이다. 선택한 모델의 설치본이 확장을 지원하지 않으면 준비 단계에서 알린다.
+- 2026-12-25부터 비행 모델 폴더는 `bin/vehicle_models` 하나다. 모든 모델이 기상을 받으므로 따로 설치하지 않는다(`tools/build_native.py`가 채운다).

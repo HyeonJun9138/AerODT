@@ -216,7 +216,7 @@ export class Tunnel{
     const prepare=()=>{
       this.idle=null;
       if(!this.running||this.model!==model||this.surface.root||this.stand||
-        this.sample||this.proposal||!this.stats.tunnel.speed)return;
+        this.sample||!this.stats.tunnel.speed)return;
       this.surface.setup(model,this.d,this.stats.geometry,false);
       this.surface.request(this.stats,0,0,false,null,true);
       // Overlap the one-time hull raster and program link with the
@@ -258,35 +258,10 @@ export class Tunnel{
   look(id){
     this.navigation.look(id,this.rig?.mesh??this.model);
   }
-  async prepareProposal(bytes){
-    const {scene}=await new GLTFLoader().parseAsync(bytes,'');
-    if(this.disposed){release(scene);return;}
-    this.clearProposal();
-    scene.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;});
-    this.proposal=scene;
-    this.aircraft.add(scene);
-    this.chooseProposal(true);
-  }
-  chooseProposal(after){
-    if(!this.proposal)return;
-    this.castDirty=true;
-    this.proposal.visible=after;
-    this.model.visible=!after;
-    this.dirty=true;
-  }
-  clearProposal(){
-    if(!this.proposal)return;
-    this.aircraft.remove(this.proposal);
-    release(this.proposal);
-    this.castDirty=true;
-    this.proposal=null;
-    this.model.visible=true;
-    this.dirty=true;
-  }
   async load(bytes,d,stats,token){
     const {scene:model}=await new GLTFLoader().parseAsync(bytes,'');
     if(this.disposed||!token()){release(model);return;}
-    this.volume.clear();this.clearProposal();this.surface.reset();this.traceSource=null;
+    this.volume.clear();this.surface.reset();this.traceSource=null;
     this.wakeSource=null;if(this.wake.key)this.wake.clear();
     const reset=this.d?.airframe!==d.airframe||!this.model;
     if(this.model){this.aircraft.remove(this.model);release(this.model);}

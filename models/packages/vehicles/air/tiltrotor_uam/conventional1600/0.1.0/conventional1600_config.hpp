@@ -1,8 +1,10 @@
 #pragma once
+
+#include <chrono>
 #include "../../representative1600_v77/representative_config_v77.hpp"
 
 // Operational automatic/manual selection. The paper/reference H2 stays frozen.
-inline void ApplyConventional1600Config(aerodt::digital_twin::runtime::UamRuntimeConfig& c) {
+inline void ApplyConventional1600Config(aerodt::engine::runtime::UamRuntimeConfig& c) {
   ApplyRepresentativeConfig(c);
   c.package_id="aerodt.vehicle.air.tiltrotor_uam.conventional1600";
   c.package_version="0.1.0";

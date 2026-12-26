@@ -99,7 +99,7 @@ test('3D to 2D levels the camera first, then morphs, locks the map north-up and 
  assert.equal(level.destination.height,5000,'top-down at the distance already on screen: the camera height when nothing is picked under the centre');
  assert.equal(scene.mode,SceneMode.SCENE3D,'no morph until the camera is vertical');
  finishFlights();await flush();
- assert.equal(scene.mode,SceneMode.MORPHING);assert.equal(scene.lastDuration,1.1);
+ assert.equal(scene.mode,SceneMode.MORPHING);assert.equal(scene.lastDuration,0,'a timed morph ends over the whole earth at 0, 0');
  scene.completeMorph();
  assert.equal(await pending,true);
  assert.equal(globe.sceneMode,'2d');assert.equal(globe.transitioning,false);
@@ -109,20 +109,22 @@ test('3D to 2D levels the camera first, then morphs, locks the map north-up and 
  assert.equal(globe.surface.anchor,null,'the building gate waits for the map terrain, not the globe anchor');
 });
 
-test('the free watch map preserves the region and horizontal scale in both directions',async()=>{
- const {globe,camera,scene}=harness();
- globe.watchActive=true;
- camera.frustum.fovy=Math.PI/2;camera.frustum.aspectRatio=1.5;
+for(const watching of [false,true])test(`the ${watching?'watch':'operations'} map preserves the region and horizontal scale in both directions`,async()=>{
+ const {globe,camera,scene,finishFlights,flush}=harness();
+ globe.watchActive=watching;
+ Object.assign(camera.frustum,{fovy:Math.PI/2,aspectRatio:1.5,near:.1,far:1e10});
  const toMap=globe.setSceneMode('2d');
+ finishFlights();await flush();
  assert.equal(scene.lastDuration,0);scene.completeMorph();await toMap;
  assert.equal(camera.lastSetView.longitude,.1);
  assert.equal(camera.lastSetView.latitude,.2);
  assert.ok(Math.abs(camera.lastSetView.height-15000)<1e-6);
- camera.frustum.left=-7500;camera.frustum.right=7500;
+ Object.assign(camera.frustum,{left:-7500,right:7500,near:1,far:5e8});
  const toGlobe=globe.setSceneMode('3d');
  scene.completeMorph();await toGlobe;
  assert.ok(Math.abs(camera.lastSetView.height-5000)<1e-6);
  assert.equal(camera.lastSetView.longitude,.1);
+ assert.deepEqual([camera.frustum.near,camera.frustum.far],[.1,1e10],'the globe gets its own depth range back');
 });
 
 test('an already vertical camera skips the levelling flight',async()=>{
@@ -165,7 +167,7 @@ test('a pursuit survives the mode change, re-anchored at the scale on screen',as
  assert.equal(await pending,true);
  assert.equal(globe.tracking,true);
  assert.deepEqual(camera.lastTarget,{x:0,y:0,z:0});
- assert.deepEqual(camera.lastOffset,{x:0,y:0,z:1000},'the map is centred on the object at the current width');
+ assert.deepEqual(camera.lastOffset,{x:0,y:0,z:10000},'the map is centred on the object at the distance on screen');
 });
 
 test('while a transition runs the frame leaves the camera alone and input is ignored',async()=>{

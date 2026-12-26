@@ -4,7 +4,7 @@ import {ApronUpload,APRON_PIXELS} from './apron_upload.js';
 import {skyVector} from './kp2_optics.js';
 import {paintApron, rotateLayout} from './vertiport_paint.js';
 import {shellMesh, rotatePoint, rotationOf, boundsOf, cornerRadius, roundedOutline} from './vertiport_shell.js';
-import {SUN_SHADING} from './vertiport_materials.js?v=20261123-light';
+import {SUN_SHADING} from './vertiport_materials.js';
 
 const segmentDistance=(p,a,b)=>{const x=b[0]-a[0],y=b[1]-a[1],n=x*x+y*y,t=n?Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/n)):0;return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y);};
 function inside(p,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;}

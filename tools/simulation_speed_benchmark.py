@@ -241,7 +241,7 @@ def load_models(libraries, flights):
         if selected.model in models:
             continue
         lib = libraries.for_model(selected.model)
-        models[selected.model] = dict(selected.reference(), abi=lib.abi, path=str(lib.lib._name))
+        models[selected.model] = dict(selected.reference(), abi=lib.abi, path=str(lib.path))
     abis = {entry["abi"] for entry in models.values()}
     return dict(native_libraries=models, native_abi=next(iter(abis)) if len(abis) == 1 else None,
                 native_library=next(iter(models.values()))["path"] if len(models) == 1 else None)
@@ -295,6 +295,7 @@ def _integrated_case(context, args, record_root):
     from data.simulation.operations_records import OperationsHistory
     from solutions.aam.integrated_operations.mission.vehicle_execution import VehiclePilotLibraries
     from engine.simulation.scenario_engine import ScenarioEngine
+    from foundation.plain import plain
     from solutions.aam.integrated_operations.mission.ground_control import VertiportGroundControl
     from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
     from solutions.aam.integrated_operations.mission.scenario_session import ScenarioRecorder
@@ -321,7 +322,7 @@ def _integrated_case(context, args, record_root):
         preparation_s = time.perf_counter() - started
         if not args.no_record:
             recorder = ScenarioRecorder(record_root, "offline_benchmark", workspace=record_root,
-                                        policy=engine.policy)
+                                        policy=plain(engine.policy))
         requested_s = engine.time_s
         next_track = engine.time_s + 1.
         history = OperationsHistory()
@@ -359,7 +360,7 @@ def _integrated_case(context, args, record_root):
                     if sequence > diagnostic_sequence:
                         recorder.diagnostic(diagnostic)
                         diagnostic_sequence = sequence
-                peak_queue = max(peak_queue, recorder._queue.qsize())
+                peak_queue = max(peak_queue, recorder.pending)
 
         def capture_phase(label):
             nonlocal warmup_summary, warmup_state_sha256
@@ -389,7 +390,7 @@ def _integrated_case(context, args, record_root):
                               "rows": recorder.rows if recorder else 0,
                               "events": recorder.events if recorder else 0,
                               "queue_peak_observed": peak_queue,
-                              "queue_end_before_drain": recorder._queue.qsize() if recorder else 0},
+                              "queue_end_before_drain": recorder.pending if recorder else 0},
                 **selection,
                 "logical_step_max_s": .2, "native_integrator_step_s": .004,
                 "scenario_kind": "real_115_aircraft_offline_engine_psu_ground_record_no_http_or_web"}

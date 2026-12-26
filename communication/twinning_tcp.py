@@ -5,7 +5,7 @@ import math
 import re
 import time
 from collections import deque
-from engine.contracts.test_attitude import TestAttitude, AccelerationObservation, GpsObservation
+from engine.contracts.device_observation import AccelerationObservation, DeviceObservation, GpsObservation
 
 MAX_LINE = 4096
 
@@ -67,8 +67,8 @@ def parse_message(raw):
                     altitude, reference, horizontal, vertical)
             if values[0] is None and acceleration is None and gps is None:
                 raise ValueError('sensor_required')
-        return TestAttitude(device, v['seq'], v['sent_at_unix_ms'], *values,
-                            attitude_time, acceleration, gps, v['version'])
+        return DeviceObservation(device, v['seq'], v['sent_at_unix_ms'], *values,
+                                 attitude_time, acceleration, gps, v['version'])
     except (KeyError, TypeError, UnicodeError, json.JSONDecodeError, OverflowError) as error:
         raise ValueError('invalid_message') from error
 

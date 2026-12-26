@@ -1,3 +1,4 @@
+import {covers} from './owned_files.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -352,7 +353,7 @@ test('the bare engine draws what it always drew, and the new marks belong to the
   assert.equal(scene.primitives.values[0].appearance.plain, true);
   assert.equal(entities.values.find(entity => entity.polyline && entity.aerodtRoute?.id === 'rl-1').aerodtCased, undefined);
   const spec = JSON.parse(readFileSync(new URL('../../../platform/modules/visualization.module.json', import.meta.url), 'utf8'));
-  assert.ok(spec.owns.includes('visualization/web'));
+  assert.ok(covers(spec.owns, 'visualization/web/route_layer.js'));
   assert.ok(spec.owns.includes('tests/web_live/browser/route_marks.test.mjs'));
 });
 

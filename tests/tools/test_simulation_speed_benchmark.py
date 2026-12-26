@@ -16,7 +16,7 @@ def test_benchmark_loads_each_selected_package_once_without_a_fleet_wide_default
 
     def choose(model):
         opened.append(model)
-        return SimpleNamespace(abi=7, lib=SimpleNamespace(_name=model + ".dll"))
+        return SimpleNamespace(abi=7, path=model + ".dll")
 
     libraries = SimpleNamespace(for_model=choose)
     flights = [{"asset_id": asset} for asset in ("kp2a", "joby_s4", "kp2a")]

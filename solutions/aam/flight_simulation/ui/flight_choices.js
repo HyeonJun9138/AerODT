@@ -1,4 +1,5 @@
 import {labId} from '../../../../platform/web/shell/flight_lab_link.js';
+import {conceptName} from '../../integrated_operations/ui/planning/single_flight_aircraft.js';
 
 // A small projection of the same catalog that the selected flight will validate again.
 // Neither a flight, a 3D viewer nor a control connection is started here.
@@ -6,6 +7,41 @@ import {labId} from '../../../../platform/web/shell/flight_lab_link.js';
 export function flightCatalogUrl(family,site){
   const url='/api/v1/drone/config'+(family==='multirotor'?'?include_aam=true':'?family='+family);
   return site&&family==='multirotor'?url+'&site='+encodeURIComponent(site):url;
+}
+
+// The first visit begins with KP2A at the Jamsil vertiport. There the KP-2 line flies from its gate with the change to
+// cruise (vehicle_vdt); at every other place it practises vertical flight like the rest of the shelf.
+export const FIRST_PLACE='vertiport_vp002';
+const FIRST_MODEL='kp2a';
+
+// How an aircraft is flown (DESIGN 2.3). An aircraft that cannot be flown one way is grey there and says why.
+const WAYS=[['free','자유 비행','Free flight'],['plan','계획 비행','Planned flight'],['together','동시 접속 비행','Shared flight']];
+const LIMITS={free:['계획 비행 전용','Planned flight only'],plan:['계획 비행 미지원','No planned flight'],together:['KP2 계열 전용','KP2 line only']};
+const PLANNED=new Set(['kp2a','projectairsim_airtaxi','joby_s4','amvlab_evtol']);
+export const TOGETHER_URL='/api/v1/uam/vehicle-twin/vdt/together';
+const PLAN_OPTIONS_URL='/api/simulation/plans/options';
+export const NICKNAME_KEY='aerodt.together.nickname';
+export const NICKNAME_MAX=20;
+// What was chosen last in this browser: the way and the aircraft, a design of one's own also by its name, because every
+// save of it has another id. The place has a name of its own, the room keeps it too.
+const CHOICE_KEY='aerodt.flight.choice.v1';
+function kept(storage){
+  try{
+    const saved=JSON.parse((storage??globalThis.localStorage)?.getItem(CHOICE_KEY)??'null');
+    return saved&&typeof saved==='object'?{way:String(saved.way??''),modelId:String(saved.modelId??''),
+      ...(typeof saved.exterior==='string'?{exterior:saved.exterior}:{}),...(typeof saved.name==='string'?{name:saved.name}:{})}:null;
+  }catch{return null;}
+}
+function keep(value,storage){
+  try{(storage??globalThis.localStorage)?.setItem(CHOICE_KEY,JSON.stringify(value));}catch{/* not kept */}
+}
+export function rememberedNickname(storage){
+  try{return String((storage??globalThis.localStorage)?.getItem(NICKNAME_KEY)??'').slice(0,NICKNAME_MAX);}catch{return '';}
+}
+export function rememberNickname(value,storage){
+  const name=String(value??'').replace(/\s+/gu,' ').trim().slice(0,NICKNAME_MAX);
+  try{(storage??globalThis.localStorage)?.setItem(NICKNAME_KEY,name);}catch{/* not kept */}
+  return name;
 }
 
 // The flying place last chosen in this browser: the flight room keeps it under the same name (drone_studio.js).
@@ -42,10 +78,13 @@ export function placeChoices(sites,en,storage){
     &&typeof site.name==='string'&&site.name.trim());
   if(listed.length<2)return null;
   const home=(listed.find(site=>site.home)??listed[0]).id,kept=rememberedPlace(storage);
+  const first=listed.some(site=>site.id===FIRST_PLACE)?FIRST_PLACE:home;
   return {
-    title:en?'Choose a place':'장소 선택',home,portTitle:en?'Choose a vertiport':'버티포트 선택',
-    portRestriction:en?'Vertical takeoff aircraft only':'수직 이착륙 기체 전용',
-    selected:listed.some(site=>site.id===kept)?kept:home,
+    title:en?'Choose a place':'장소 선택',home,
+    fieldTitle:en?'Airfield and Seoul landmarks':'비행장과 서울 명소',
+    portArea:area=>({'수도권':'수도권 버티포트','Seoul Area':'Seoul vertiports','Seoul area':'Seoul vertiports'})[area]??area,
+    restriction:en?'Vertical takeoff aircraft only':'수직 이착륙 기체 전용',
+    selected:listed.some(site=>site.id===kept)?kept:first,
     remember:id=>rememberPlace(id,storage),
     items:listed.map(site=>{
       const name=en?site.name_en||site.name:site.name,area=placeArea(site,en);
@@ -57,23 +96,29 @@ export function placeChoices(sites,en,storage){
   };
 }
 
-export async function loadFlightChoices(tasks,language,signal,request=globalThis.fetch){
+// The AAM line-up in the order of its shelf; an aircraft that is not named here stands at its end.
+const AAM_ORDER=['kp2a','projectairsim_airtaxi','joby_s4','amvlab_evtol','volocity'];
+export const aamPlace=id=>{const at=AAM_ORDER.indexOf(id);return at<0?AAM_ORDER.length:at;};
+export async function loadFlightChoices(tasks,language,signal,request=globalThis.fetch,storage){
   if(signal?.aborted)return null;
-  const en=language==='en';
+  const en=language==='en',word=pair=>pair[en?1:0];
   let sites=null;
   const groups=[
-    {id:'vertical',label:en?'Drones':'드론',items:[]},
-    {id:'aam',label:en?'AAM aircraft':'AAM 비행체',items:[]},
-    {id:'runway',label:en?'Fixed wing':'고정익',items:[]},
     {id:'lab',label:en?'My designs':'내 설계',items:[]},
+    {id:'aam',label:'AAM',items:[]},
+    {id:'vertical',label:en?'Drones':'드론',items:[]},
+    {id:'runway',label:en?'Fixed wing':'고정익',items:[]},
   ];
+  const [lab,aam,vertical,runway]=groups;
+  const answer=async url=>{
+    const deadline=AbortSignal.timeout(6000);
+    const response=await request(url,{signal:signal?AbortSignal.any([signal,deadline]):deadline});
+    return response.ok?response.json():null;
+  };
   const read=async(opens,family)=>{
     const task=tasks.find(t=>t.open&&t.item?.opens===opens);
     if(!task)return;
-    const deadline=AbortSignal.timeout(6000);
-    const response=await request(flightCatalogUrl(family),{signal:signal?AbortSignal.any([signal,deadline]):deadline});
-    if(!response.ok)return;
-    const {models,sites:listed,vertiport_sites:ports}=await response.json();
+    const {models,sites:listed,vertiport_sites:ports}=await answer(flightCatalogUrl(family))??{};
     if(!Array.isArray(models)||signal?.aborted)return;
     if(family==='multirotor')sites=Array.isArray(ports)?[...(listed??[]),...ports]:listed;
     const seen=new Set();
@@ -86,16 +131,21 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
         ||typeof model.name!=='string'||!model.name.trim()||typeof model.preview_url!=='string'
         ||!allowed(model))continue;
       seen.add(model.id);
-      const group=groups[owned?3:family==='conventional'?2:model.aam_practice?1:0];
+      const group=owned?lab:family==='conventional'?runway:model.aam_practice?aam:vertical;
       const hint=family==='conventional'?(en?'Runway takeoff':'활주 이륙'):
           (en?'Vertical takeoff and landing':'수직 이착륙');
+      // The KP-2 line has the VDT flight at Jamsil, and is the only one that flies together with others.
+      const vdt=family==='multirotor'&&model.dynamics?.engine==='vdt_jsbsim'&&model.aam_practice?model.dynamics.model:null;
       const looks=Array.isArray(model.exteriors)&&model.exteriors.length?model.exteriors:[model];
       for(const look of looks){
         if(!look)continue;
         const name=en?look.name_en||look.name:look.name;
         if(typeof name!=='string'||!name.trim()||typeof look.preview_url!=='string'||
            !allowed(look))continue;
+        const plan=owned||PLANNED.has(model.id)?model.id+(look.exterior==='skid'?'_skid':''):null;
         group.items.push({task,modelId:model.id,exterior:look.exterior,name,hint,homeOnly:family==='conventional',
+          plan,vdt:vdt?{id:vdt,exterior:look.exterior}:null,
+          limits:{plan:plan?'':word(LIMITS.plan),together:vdt?'':word(LIMITS.together)},
           purpose:en?model.purpose_en:model.purpose,preview:look.preview_url,modelUrl:look.model_url??model.model_url,
           keywords:[name,name.replace(/^KP2/,'KP-2'),model.id,model.id==='kp2_mini'?'KP-2 Mini KP2 Mini 목재':'',
             group.label,hint,model.aam_practice?'AAM 조종 연습 AAM practice':''].filter(Boolean).join(' ')});
@@ -104,11 +154,78 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
   };
   // Keep available families if one site cannot be read.
   await Promise.allSettled([read('drone_flight','multirotor'),read('drone_conventional','conventional')]);
-  const ready=[groups[3],...groups.slice(0,3)].filter(group=>group.items.length);
-  return !signal?.aborted&&ready.length?{
+  aam.items=aam.items.map((item,index)=>[item,index]).sort((a,b)=>aamPlace(a[0].modelId)-aamPlace(b[0].modelId)||a[1]-b[1]).map(([item])=>item);
+  const ready=groups.filter(group=>group.items.length);
+  if(signal?.aborted||!ready.length)return null;
+  const items=()=>ready.flatMap(group=>group.items);
+  const planTask=tasks.find(t=>t.open&&t.item?.opens==='flight_plan');
+  const togetherTask=tasks.find(t=>t.open&&t.item?.opens==='vehicle_vdt'&&t.panel==='together');
+  const vdtTask=tasks.find(t=>t.open&&t.item?.opens==='vehicle_vdt'&&!t.panel);
+  const offered={free:true,plan:Boolean(planTask),together:Boolean(togetherTask&&items().some(item=>item.vdt))};
+  const last=kept(storage);
+  let concepts=null;
+  const choices={
     title:en?'Choose an aircraft':'기체 선택',
     placeholder:en?'Search aircraft or tasks':'기체 또는 작업 검색',
     groups:ready,
-    places:placeChoices(sites,en),
-  }:null;
+    places:placeChoices(sites,en,storage),
+    ways:WAYS.filter(([id])=>offered[id]).map(([id,...names])=>({id,label:word(names)})),
+    way:last&&offered[last.way]?last.way:'free',
+    // What the shelf opens with: the last choice, KP2A on a first visit.
+    first:items().find(item=>last&&item.modelId===last.modelId&&item.exterior===last.exterior)
+      ??items().find(item=>last&&item.modelId===last.modelId)??lab.items.find(item=>last&&item.name===last.name)
+      ??items().find(item=>item.modelId===FIRST_MODEL)??ready[0].items[0],
+    // A concept aircraft chosen last stands in no line-up: it is asked for like one that a search found.
+    wish:last?.way==='plan'&&!items().some(item=>item.modelId===last.modelId||item.name===last.name)?{modelId:last.modelId,concept:true}:undefined,
+    remember:(way,item)=>keep({way,modelId:item.modelId,...(item.exterior?{exterior:item.exterior}:{}),
+      ...(lab.items.includes(item)?{name:item.name}:{})},storage),
+    // Which installed screen a way of flying an aircraft from a place opens.
+    taskFor:(way,item,place)=>way==='plan'?planTask:way==='together'?togetherTask
+      :item.vdt&&vdtTask&&(place??FIRST_PLACE)===FIRST_PLACE?vdtTask:item.task,
+    limitOf:(way,item)=>item.limits?.[way]??'',
+    // The same for whoever comes without the shelf (an address, a reload): the last choice where it belongs to the
+    // screen asked for, else the first aircraft that does.
+    opening(way,opens){
+      const placeFor=item=>opens==='vehicle_vdt'?FIRST_PLACE:item.homeOnly?choices.places?.home:choices.places?.selected;
+      const item=[choices.first,...items()].find(one=>!choices.limitOf(way,one)&&choices.taskFor(way,one,placeFor(one))?.item?.opens===opens);
+      if(!item)return null;
+      const site=placeFor(item);
+      return {modelId:item.modelId,exterior:item.exterior,modelUrl:item.modelUrl,name:item.name,preview:item.preview,way,
+        ...(site?{site}:{}),...(item.vdt?{vdt:item.vdt}:{}),...(way==='together'?{nickname:rememberedNickname(storage)}:{})};
+    },
+    togetherPlace:FIRST_PLACE,
+    together:{
+      label:en?'Nickname':'닉네임',max:NICKNAME_MAX,value:rememberedNickname(storage),
+      remember:value=>rememberNickname(value,storage),
+      title:en?'Departure gates':'출발 게이트',
+      free:count=>en?(count===1?'1 free gate':count+' free gates'):'빈 게이트 '+count+'곳',
+      summary:async stop=>{
+        const response=await request(TOGETHER_URL,{signal:stop});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        const body=await response.json();
+        return {count:Number(body.count)||0,capacity:Number(body.capacity)||0,pilots:Array.isArray(body.pilots)?body.pilots:[]};
+      },
+      say:summary=>!summary?(en?'Connection not checked':'접속 확인 불가')
+        :summary.capacity&&summary.count>=summary.capacity?(en?'No free gate':'빈 게이트 없음')
+        :en?(summary.count===1?'1 online':summary.count+' online'):'접속 '+summary.count+'명',
+    },
+    // The planned flight's own list is read when that way is chosen: its concept aircraft, and which designs it can fly.
+    conceptTitle:en?'Concept aircraft':'개념 기체',
+    concepts:()=>concepts??=(async()=>{
+      const options=await answer(PLAN_OPTIONS_URL).catch(()=>null);
+      const planned=Array.isArray(options?.visual_models)?options.visual_models:null;
+      if(!planned){concepts=null;return [];}
+      const known=new Map(planned.map(model=>[model.id,model]));
+      for(const item of items())if(item.plan&&!known.has(item.plan)){item.plan=null;item.limits.plan=word(LIMITS.plan);}
+      const shown=new Set(items().map(item=>item.plan).filter(Boolean));
+      return planned.filter(model=>!shown.has(model.id)&&model.electric_design!==true&&/^[a-z0-9_]{1,64}$/.test(model.id??''))
+        .map(model=>{
+          const name=conceptName(model.name,language);
+          return {task:planTask,modelId:model.id,name,concept:true,plan:model.id,limits:{plan:'',free:word(LIMITS.free),together:word(LIMITS.together)},
+            preview:'/visual-assets/aircraft/civilian/'+model.id+'/practice.webp',
+            hint:en?'Planned flight':'계획 비행',keywords:[name,model.id,en?'Concept aircraft':'개념 기체'].join(' ')};
+        });
+    })(),
+  };
+  return choices;
 }

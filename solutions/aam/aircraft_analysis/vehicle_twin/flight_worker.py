@@ -15,8 +15,11 @@ import sys
 import time
 import traceback
 
+from foundation.native import load
+
+_native = load("flight_worker")
 MARK = "@@aerodt "
-STEP_S = 0.04
+STEP_S = _native.STEP_S
 
 
 def say(**message):
@@ -58,36 +61,18 @@ class Workshop:
 
     def case(self, job):
         """Fly one test case to its end and store its record. Answers the case's short result."""
-        from .flight_profile import MAX_FLIGHT_S
         from .flight_record import FlightRecord
         flight = self.flight(job, job["plan"])
         record = FlightRecord(flight.profile["mass_kg"])
-        began, told = time.perf_counter(), 0.0
-        started_ms = time.time_ns() // 1_000_000
+        began, started_ms = time.perf_counter(), time.time_ns() // 1_000_000
+        tell = lambda time_s, stage: say(kind="progress", job=job["job"], time_s=round(time_s, 1), stage=stage)
         try:
-            flight.step(STEP_S)
-            flight.action("takeoff")
-            state = flight.snapshot()
-            try:
-                while state["time_s"] < MAX_FLIGHT_S:
-                    state = flight.step(STEP_S)
-                    record.sample(state)
-                    stage = state["mission"]["test_phase"]
-                    if stage in ("complete", "failed"):
-                        break
-                    now = time.perf_counter()
-                    if now - told > 0.5:
-                        told = now
-                        say(kind="progress", job=job["job"], time_s=round(state["time_s"], 1), stage=stage)
-            except RuntimeError as error:
-                # The dynamics left the finite range: the flight ends there, as a failed one.
-                state = dict(state, mission=dict(state["mission"], test_phase="failed", failure_reason="diverged"))
-                job = dict(job, note=str(error))
+            mission, diverged = _native.fly_case(flight, record, tell)
             execution = dict(worker_pid=os.getpid(), started_ms=started_ms, finished_ms=time.time_ns() // 1_000_000)
-            result = record.result(state, dict(index=job["index"], label=job.get("label", ""), plan=job["plan"], wind=job["wind"],
+            result = record.result(dict(mission=mission), dict(index=job["index"], label=job.get("label", ""), plan=job["plan"], wind=job["wind"],
                                                changes=job.get("changes", {}), repeat=job.get("repeat", 0), model=job["model"],
                                                condition_index=job.get("condition_index", 0), destination=flight.site["route"]["destination"],
-                                               execution=execution, note=job.get("note")))
+                                               execution=execution, note=job.get("note") if diverged is None else diverged))
             relabel_power_limit(result)
             Path(job["out"]).write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             return dict(case_summary(result, time.perf_counter() - began), execution=execution)
@@ -107,10 +92,7 @@ def relabel_power_limit(result):
     """A flight that sank to the ground with its drives at their limits ran out of power, and is said so."""
     if result["failure"] != "unexpected_ground" or not result["rows"]:
         return
-    at = result["columns"].index("drives_limited")
-    end = result["rows"][-1][0]
-    last = [row[at] for row in result["rows"] if row[0] >= end - 8]
-    if last and sum(1 for value in last if value and value >= 3) >= 0.5 * len(last):
+    if _native.sank_at_drive_limits(result["rows"], result["columns"].index("drives_limited")):
         result["failure"], result["failure_name"] = "power_limit", "출력 한계로 강하"
 
 

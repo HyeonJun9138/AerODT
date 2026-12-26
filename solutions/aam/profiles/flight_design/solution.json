@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "solution": "flight_design",
+  "domain": "uam",
+  "home_domain": "flight_design",
+  "order": 1,
+  "entry": "modes",
+  "default_mode": "shape",
+  "label": "설계",
+  "icon": "plane",
+  "line": "기체 형상, 비행 모델, 제어기와 검증 비행",
+  "needs_link": false,
+  "requires": [
+    "flight_lab",
+    "vehicle_vdt",
+    "shell"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "steps",
+      "label": "설계 단계",
+      "items": [
+        {
+          "id": "shape",
+          "label": "형상 설계",
+          "opens": "flight_design",
+          "module": "flight_lab",
+          "icon": "plane",
+          "line": "기체 형상과 부품 배치"
+        },
+        {
+          "id": "model",
+          "label": "6자유도 모델",
+          "opens": "flight_design",
+          "module": "flight_lab",
+          "icon": "orbit",
+          "line": "공력 계수와 6자유도 비행 모델"
+        },
+        {
+          "id": "control",
+          "label": "제어기 튜닝",
+          "opens": "flight_design",
+          "module": "flight_lab",
+          "icon": "sliders",
+          "line": "제어기 게인 튜닝과 비교"
+        },
+        {
+          "id": "check",
+          "label": "검증 비행",
+          "opens": "flight_design",
+          "module": "flight_lab",
+          "icon": "check",
+          "line": "조건별 기동 시험과 통과 여부"
+        }
+      ]
+    }
+  ]
+}

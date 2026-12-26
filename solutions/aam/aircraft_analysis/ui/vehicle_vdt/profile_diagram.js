@@ -76,12 +76,13 @@ function deck(document, x, name, ground, pad, anchor) {
 }
 
 // Adapt the plot to the actual editor width. The five horizontal spans are schematic.
-// Heights use one linear scale even when two labels need separate callouts.
-export function drawProfile(document, plan, {names, onSpan, presets, width = 1000} = {}) {
+// Heights use one linear scale even when two labels need separate callouts. A card with room to spare gives a `height`.
+export const profileHeight = width => Math.max(188, Math.min(296, Math.round(width * .31)));
+export function drawProfile(document, plan, {names, onSpan, presets, width = 1000, height = 0} = {}) {
   const geometry = profileGeometry(plan, presets), {x, points, out, back, start, conversion, reverse} = geometry;
   const ceiling = Math.max(1, ...points.map(point => point[1]));
   const w = Math.max(186, Math.min(1160, Math.round(width)));
-  const h = Math.max(188, Math.min(296, Math.round(w * .31)));
+  const h = Math.max(profileHeight(w), height);
   const compact = w < 620, small = w < 380, ground = h - 32, top = compact ? 46 : 48;
   const left = w < 300 ? 54 : compact ? 66 : 82, right = w - (small ? 18 : compact ? 34 : 60);
   const xOf = px => left + (px - LEFT) / (RIGHT - LEFT) * (right - left);

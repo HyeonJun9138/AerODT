@@ -17,7 +17,7 @@ export function motorLabels(parts,table,facing){
   const front=mean(0),right=mean(1);
   const corners=axes.map(([x,y])=>x>front?(y>right?'전방 우':'전방 좌'):(y>right?'후방 우':'후방 좌'));
   if(new Set(corners).size!==4)return numbers;
-  return numbers.map((id,i)=>id+' · '+corners[i]);
+  return numbers.map((id,i)=>id+' ('+corners[i]+')');
 }
 
 const vertex=`

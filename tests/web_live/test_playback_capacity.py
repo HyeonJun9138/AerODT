@@ -211,16 +211,11 @@ def test_whole_decision_ticks_do_not_make_a_healthy_playback_look_slow(tmp_path,
 
 
 def test_measuring_a_view_excludes_its_own_variable_work_and_pairs_matching_costs(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    import time
-    from solutions.aam.integrated_operations.mission import scenario_session
-
     session, clock = playing(tmp_path, 4)
     try:
         # New views start 120 ms apart. Each fits by itself even as the number
         # of decisions and the cost of preparing the next view change.
-        monkeypatch.setattr(scenario_session, 'time', SimpleNamespace(
-            perf_counter=clock, monotonic=time.monotonic, time=time.time))
+        session.work_clock = clock
         advance = session.engine.advance_playback
 
         def timed_step(target):

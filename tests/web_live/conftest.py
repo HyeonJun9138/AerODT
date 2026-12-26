@@ -18,8 +18,6 @@ import pytest
 @pytest.fixture
 def legacy_manual_model(monkeypatch):
     """Old response regressions explicitly select the preserved 10 kg DLL."""
-    preset = 'windows-release' if sys.platform == 'win32' else 'linux-release'
-    name = 'aerodt_uam_manual_v12.dll' if sys.platform == 'win32' else 'libaerodt_uam_manual_v12.so'
-    path = ROOT / 'data/workspace/build/aerodt' / preset / 'bin' / name
-    assert path.is_file(), f'Build the legacy manual regression library: {path}'
+    from communication.python.native_model_artifacts import artifact_path
+    path = artifact_path('manual', 'v12')
     monkeypatch.setenv('AERODT_UAM_MANUAL_LIBRARY', str(path))

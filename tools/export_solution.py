@@ -4,7 +4,10 @@ The modules a solution requires come from its profile in ``solutions/``.
 Every path those modules own is copied, then the Python files they import from
 this repository are added until the set is closed. Each owned Python module is
 then imported from the bundle in an isolated interpreter, so the bundle is known
-to stand on its own as far as Python goes. C++ sources are copied, not built.
+to stand on its own as far as Python goes. A package from outside that is not
+installed here (torch, cv2) is named and is no fault of the bundle. Calculations
+in C++ come with their sources and with the library built from them, which those
+imports load.
 
 usage:
   python tools/export_solution.py --solution uam/design_analysis [--with-optional]
@@ -17,6 +20,7 @@ import argparse
 import ast
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -25,7 +29,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from foundation import native  # noqa: E402
 from solutions import registry  # noqa: E402
+from tools import build_calculation  # noqa: E402
 
 LAYERS = {
     "foundation", "communication", "data", "engine", "models", "intelligence", "visualization",
@@ -114,6 +120,38 @@ def closure(seed):
     return chosen
 
 
+def calculations(path):
+    """The names a Python file asks `foundation.native.load` for."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    loaders = {alias.asname or alias.name for node in ast.walk(tree)
+               if isinstance(node, ast.ImportFrom) and node.module == "foundation.native"
+               for alias in node.names if alias.name == "load"}
+    return {node.args[0].value for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in loaders
+            and node.args and isinstance(node.args[0], ast.Constant)}
+
+
+def native_files(paths):
+    """The C++ these Python files load: what it is made of, and the library built from it."""
+    queue = [name for path in paths if path.suffix == ".py" and not path.is_relative_to(ROOT / "tests")
+             for name in calculations(path)]
+    if not queue:
+        return set()
+    roots = build_calculation.include_roots()
+    bindings = {path.stem: path for root in roots for path in (root.parent / "bindings").glob("*.cpp")}
+    chosen = {}
+    while queue:
+        name = queue.pop()
+        if name in bindings and name not in chosen:
+            chosen[name] = bindings[name]
+            # A binding names the ones whose types it hands out.
+            for others in re.findall(r'AERODT_PYTHON_BINDING\(\w+,([^)]*)\)', bindings[name].read_text(encoding="utf-8")):
+                queue += re.findall(r'"(\w+)"', others)
+    sources = build_calculation.closure([build_calculation.MODULE / "src/module.cpp", *chosen.values()], roots)
+    library = [path for path in native.library_paths()[-1:] if path.is_relative_to(ROOT)]
+    return set().union(*sources.values(), library)
+
+
 def module_names(paths):
     names = []
     vdt_delivery = ROOT / "engine/dynamics/vdt/vendor"
@@ -147,6 +185,17 @@ def check_imports(bundle, names):
     if run.returncode != 0:
         return {"_interpreter": run.stderr[-500:]}
     return json.loads(run.stdout.strip().splitlines()[-1])
+
+
+def packages_lacking(imports):
+    """{package: modules that need it} of the imports that fail only because a package from outside is not installed here."""
+    own = LAYERS | {path.stem for path in (ROOT / "engine/dynamics/vdt/vendor").glob("*")}
+    lacking = {}
+    for name, said in imports.items():
+        found = re.fullmatch(r"ModuleNotFoundError: No module named '([\w.]+)'", said)
+        if found and (package := found[1].partition(".")[0]) not in own:
+            lacking.setdefault(package, []).append(name)
+    return lacking
 
 
 def commit():
@@ -204,6 +253,7 @@ def main(argv=None):
         for owned_path in manifest_of(module)["owns"]:
             owned.update(files_under(owned_path))
     files = closure(owned)
+    files |= native_files(files)
     out = Path(args.out) if args.out else ROOT / "data/workspace/exports" / name
     if out.exists():
         shutil.rmtree(out)
@@ -223,18 +273,22 @@ def main(argv=None):
 
     owned_names = module_names(p for p in owned)
     imports = check_imports(out, owned_names)
-    failed = {k: v for k, v in imports.items() if v != "ok"}
+    lacking = packages_lacking(imports)
+    failed = {k: v for k, v in imports.items() if v != "ok" and not any(k in names for names in lacking.values())}
     body = {
         "schema_version": 1, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": commit(), "solution": args.solution, "modules": included, "planned_not_included": planned,
         "files": [{"path": p.relative_to(ROOT).as_posix(), "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
                    "role": "owned" if p in owned else "dependency"} for p in sorted(files)],
-        "import_check": {"python": sys.version.split()[0], "modules": len(imports), "failed": failed},
+        "import_check": {"python": sys.version.split()[0], "modules": len(imports), "failed": failed,
+                         "packages_not_here": lacking},
     }
     (out / "bundle.json").write_text(json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"out": str(out), "modules": included, "planned_not_included": planned,
                       "files": len(files), "owned": len(owned), "imports_checked": len(imports),
                       "imports_failed": len(failed)}, ensure_ascii=False))
+    for package, names in sorted(lacking.items()):
+        print(f"  needs {package}, which this Python does not have: {len(names)} modules, {names[0]} first")
     for key, value in list(failed.items())[:10]:
         print(f"  import failed: {key}: {value}")
     return 0 if not failed else 1

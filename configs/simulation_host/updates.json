@@ -104,7 +104,7 @@
   {
     "ko": [
       "다수 운용에서 출발 약 10분 전부터 승객이 엘리베이터로 올라와 대기합니다. 조종사가 먼저 탑승하고 도우미가 계단 전개와 승하차에 맞춰 안내합니다.",
-      "버티포트를 선택하면 출도착 안내판과 지상 현황이 함께 열립니다. 출발·도착을 골라 보거나 위로 스크롤해 지난 편의 실제 시각을 확인할 수 있습니다."
+      "버티포트를 선택하면 출도착 안내판과 지상 현황이 함께 열립니다. 출발과 도착을 골라 보거나 위로 스크롤해 지난 편의 실제 시각을 확인할 수 있습니다."
     ],
     "en": [
       "Passengers take the lift about ten minutes before departure in fleet operations. The pilot boards first. Staff guide boarding and exit as the stairs deploy.",
@@ -161,7 +161,7 @@
   },
   {
     "ko": [
-      "비행 시험실에서 KP-2A, KP-2C와 쿼드·헥사로터 등 13개 기본 기체를 선택할 수 있습니다.",
+      "비행 시험실에서 KP-2A, KP-2C, 쿼드로터, 헥사로터 등 13개 기본 기체를 선택할 수 있습니다.",
       "주익 위치와 각도에 맞춰 동체 창, 붐과 모터 배치를 개선했습니다.",
       "풍동에서 기체 단면을 따라 계산한 추정 압력과 연무를 보고, 기준을 고정해 조건별 압력 곡선을 비교할 수 있습니다.",
       "설계 탭에서 AI 최적화 전후의 기체와 AVL 해석 결과를 같은 시점에서 비교하고 적용할 수 있습니다.",
@@ -182,7 +182,7 @@
       "비행 시험실에 들어갈 때 KP‑2A를 감싸는 바람이 흐릅니다. 동작 줄이기를 켜면 정지 그림이 표시됩니다.",
       "풍동에서 동체, 주익, 꼬리날개, 붐, 로터별로 유선과 연무를 볼 수 있습니다. 받음각이나 틸트를 조절하는 동안에도 흐름이 갱신됩니다.",
       "추력 시험에서 모터를 직접 선택하고 전력 또는 모터당 추력을 설정할 수 있습니다. 정지, 호버, 최대 출력, 0→100% 자동 시험을 지원합니다.",
-      "회전면의 평균 압력차, 추력 방향과 후류를 보면서 수직·전방 추력과 소비 전력 추정치를 확인할 수 있습니다."
+      "회전면의 평균 압력차, 추력 방향과 후류를 보면서 수직 추력과 전방 추력, 소비 전력 추정치를 확인할 수 있습니다."
     ],
     "en": [
       "Air flows around the KP‑2A on entry to Flight Lab. Reduced motion keeps the image still.",
@@ -195,7 +195,7 @@
     "ko": [
       "풍동의 ‘송풍 + 추력’에서 풍속, 받음각, 모터 전력과 틸트를 함께 조절하고 로터 간섭과 지면 효과를 비교할 수 있습니다.",
       "‘전방 후류’로 앞 모터의 공기 흐름만 보거나 ‘후류 영향 Δp’로 앞 모터를 껐을 때와의 표면 압력 차이를 확인하세요.",
-      "틸트 왕복 후 주익·미익의 압력과 뒤 로터의 유입·추력 변화가 가장 컸던 각도로 돌아갈 수 있습니다. 모터를 누르면 개별 추정값이 보입니다.",
+      "틸트 왕복 후 주익과 미익의 압력, 뒤 로터의 유입과 추력 변화가 가장 컸던 각도로 돌아갈 수 있습니다. 모터를 누르면 개별 추정값이 보입니다.",
       "유선이 주익과 모터 덮개를 통과하지 않도록 기체 형상에 맞춰 경로를 보정하고, 표면 근처에서는 연무 폭을 줄였습니다."
     ],
     "en": [
@@ -249,7 +249,7 @@
   },
   {
     "ko": [
-      "풍동에서 앞·뒤·왼쪽·오른쪽·위·아래를 고르거나 좌우각과 상하각을 조합해 바람이 오는 방향을 정할 수 있습니다.",
+      "풍동에서 앞, 뒤, 왼쪽, 오른쪽, 위, 아래를 고르거나 좌우각과 상하각을 조합해 바람이 오는 방향을 정할 수 있습니다.",
       "풍향에 따라 연무, 유선, 단면 압력과 로터 후류가 바뀝니다. 좌우 날개 단면을 비교할 수 있고 아래에서 송풍하면 지면 효과가 잠시 꺼집니다."
     ],
     "en": [
@@ -323,7 +323,7 @@
     "ko": [
       "궤도 설계에서 임무 도면 5종으로 시작하거나 여러 요구사항을 조합해 사용자 정의 임무를 이 브라우저에 저장할 수 있습니다.",
       "위성 수와 분석 기간을 정하면 각 배치의 계산값과 미달 항목, 추천 이유를 비교하고 도면을 눌러 3D 지구에서 확인할 수 있습니다.",
-      "주간·야간 통과와 관측 후 지상국에 처음 연결될 때까지의 대기를 분석하며 위성 중계 허용 여부를 선택할 수 있습니다."
+      "주간, 야간 통과와 관측 후 지상국에 처음 연결될 때까지의 대기를 분석하며 위성 중계 허용 여부를 선택할 수 있습니다."
     ],
     "en": [
       "Start with one of five mission blueprints in Orbit Design, or combine requirements and save a custom mission in this browser.",
@@ -418,7 +418,7 @@
   {
     "ko": [
       "풍동에서 양쪽 날개 끝과 프롭 뒤의 3D 후류를 유선과 연무로 볼 수 있습니다. 받음각과 틸트에 따라 흐름이 달라집니다.",
-      "송풍과 추력을 함께 켜면 앞 모터에 따른 주익·꼬리날개의 압력 변화와 뒤 로터의 유입 속도 변화를 한 화면에서 비교할 수 있습니다.",
+      "송풍과 추력을 함께 켜면 앞 모터에 따른 주익과 꼬리날개의 압력 변화와 뒤 로터의 유입 속도 변화를 한 화면에서 비교할 수 있습니다.",
       "풍동 진입 시 조명과 재질을 나눠 준비하고 틸트가 변할 때 단면 계산을 반복하는 부담을 줄였습니다."
     ],
     "en": [
@@ -450,7 +450,7 @@
   {
     "ko": [
       "비행 시험실에서 기체 주위 3D 격자의 속도와 압력을 GPU로 계산합니다. 로터와 날개에서 발생한 와류가 뒤로 이동하는 모습을 볼 수 있습니다.",
-      "풍동과 추력을 함께 시험할 때 주익·미익의 압력차, 뒤 로터 통과 속도와 추력을 확인할 수 있습니다. 3D 압력 화면에서 기체를 누르면 그 지점의 압력이 표시됩니다.",
+      "풍동과 추력을 함께 시험할 때 주익과 미익의 압력차, 뒤 로터 통과 속도와 추력을 확인할 수 있습니다. 3D 압력 화면에서 기체를 누르면 그 지점의 압력이 표시됩니다.",
       "GPU 3D 격자에서 해상도를 선택할 수 있습니다. 지원하지 않는 환경에서는 기존 유선 모형이 작동합니다."
     ],
     "en": [
@@ -565,6 +565,134 @@
     ],
     "en": [
       "Flight tests, satellite design and route prediction now use the same components on fresh installations and after server restarts."
+    ]
+  },
+  {
+    "ko": [
+      "풍동 3D 격자의 정확도를 높였습니다. 전진과 측풍 조건에서 단독 로터의 통과 속도가 운동량 이론과 5 % 이내로 맞습니다.",
+      "압력 눈금을 ±2,400 Pa처럼 읽기 쉬운 값으로 맞추고, 유선과 와류 구름의 색 범례를 더했습니다.",
+      "측정값을 항목별 칸으로 나누고, 작은 창에서도 범례와 눈금이 겹치지 않게 정리했습니다.",
+      "표면 압력 색의 계단 무늬를 없애고 3D 격자의 스텝당 계산 시간을 11~17 % 줄였습니다."
+    ],
+    "en": [
+      "Improved the accuracy of the wind tunnel's 3D grid. Flow through a single rotor in forward and edgewise flight now matches momentum theory within 5%.",
+      "The pressure scale now ends on round values such as ±2,400 Pa, and a colour key names the flow lines and the vortex cloud.",
+      "Readings are laid out in labelled cells, and the key and the scale no longer overlap in small windows.",
+      "Removed the stair-step pattern from the surface pressure colours and cut the 3D grid's time per step by 11 to 17%."
+    ]
+  },
+  {
+    "ko": [
+      "AAM 운항, 비행 시험, 위성과 드론의 계산을 C++로 옮겨 재생과 분석이 빨라졌습니다. 결과 수치는 그대로입니다.",
+      "비행체가 많은 시간대에도 선택한 배속을 더 오래 유지하고, 화면을 여러 개 열어도 지도와 현황판이 매끄럽게 움직입니다.",
+      "대규모 스케줄 생성, 버티포트 수용량, 전파 환경과 운항 결과 보고서의 계산 시간이 줄었습니다.",
+      "저장된 운항 기록과 계정, 설정은 그대로 사용할 수 있습니다."
+    ],
+    "en": [
+      "Calculations for AAM operations, flight tests, satellites and drones now run in C++, so playback and analysis are faster. Results stay the same.",
+      "The selected playback speed holds longer at busy hours, and the map and status panels stay smooth with several screens open.",
+      "Large timetables, vertiport capacity, radio coverage and operations reports take less time to calculate.",
+      "Saved operation records, accounts and settings keep working."
+    ]
+  },
+  {
+    "ko": [
+      "디스크가 가득 차 기록이 실패해도 진행 중인 운항을 종료하거나 다음 날로 넘길 수 있습니다.",
+      "운항을 처음부터 다시 시작하면 대기 구역과 이륙 패드 배정도 함께 초기화됩니다.",
+      "경로 예측 모델을 불러오는 데 오래 걸려도 예측이 꺼지지 않고, 불러오는 중이라고 표시합니다.",
+      "위성 시뮬레이션이 계산 오류로 멈추면 사유와 함께 일시정지로 표시합니다."
+    ],
+    "en": [
+      "An operation can now be ended or carried over to the next day even when recording fails because the disk is full.",
+      "Restarting an operation from the beginning also clears the holding bays and pad assignments.",
+      "Route prediction stays available when its model takes long to load, and shows that it is loading.",
+      "When a satellite simulation stops on a calculation error, it is shown as paused together with the reason."
+    ]
+  },
+  {
+    "ko": [
+      "지도를 2D로 바꾸거나 3D로 돌아와도 보던 곳과 확대 정도가 그대로 유지됩니다.",
+      "수동 조종과 기체 카메라 창의 글자가 밝은 테마에서도 또렷하게 보입니다.",
+      "VertiSim과 TrafficSim의 위쪽 막대와 내 기체 찾기 단추가 다른 단추와 겹치지 않습니다.",
+      "건물 충돌 검사가 실패하면 그 사유를 경로 창에 표시합니다.",
+      "운항이 진행 중이어도 위성 모니터링에서 현재 위성을 볼 수 있습니다.",
+      "수동 비행의 자동 조종이 급하게 꺾이는 곳에서 먼저 속도를 줄이고 미리 선회해 고도를 유지합니다."
+    ],
+    "en": [
+      "Switching the map between 2D and 3D keeps the place and the zoom you were looking at.",
+      "Texts in the Manual control and Aircraft camera windows are easy to read in the light theme.",
+      "The top bars of VertiSim and TrafficSim and the Find my aircraft button no longer overlap other buttons.",
+      "When the building collision check fails, the route window shows the reason.",
+      "Satellite monitoring shows the current satellites even while an operation is running.",
+      "In manual flights the autopilot slows down and turns early at sharp corners, so the aircraft keeps its height."
+    ]
+  },
+  {
+    "ko": [
+      "비행 기록을 저장하지 못하면 운항 제어 창에 바로 경고를 표시합니다.",
+      "주기장이 20개보다 많은 버티포트는 기존 형식으로 내보낼 때 줄이지 않고 사유를 알립니다.",
+      "의사결정 차트에서 결과에 영향이 없던 설정 세 가지를 뺐습니다."
+    ],
+    "en": [
+      "When flight records cannot be saved, the operation control window shows a warning right away.",
+      "A vertiport with more than 20 stands is no longer cut down on export to the existing format; the reason is shown instead.",
+      "Three settings that had no effect on the result were removed from the decision charts."
+    ]
+  },
+  {
+    "ko": [
+      "드론 리얼리티 뷰의 차량과 보행자 인식, 실사화, GPS 끊김 위치 보정이 로그인한 화면에서도 동작합니다."
+    ],
+    "en": [
+      "Vehicle and pedestrian recognition, the photorealistic picture and position correction without GPS work on signed-in screens of the drone reality view."
+    ]
+  },
+  {
+    "ko": [
+      "AAM을 설계, 비행 시뮬레이션, 운용의 세 갈래로 정리했습니다. 가상 풍동과 추력 시험은 연구실로 옮겼습니다.",
+      "설계는 형상 설계, 6자유도 모델, 제어기 튜닝, 검증 비행의 네 단계로 이어집니다.",
+      "6자유도 모델 화면을 추가했습니다. AVL이 형상을 스스로 해석하고, 튜닝과 시험 비행이 그 값을 씁니다.",
+      "좌석이 있는 내 설계에 조종석 시점과 화면 세 개를 추가했습니다.",
+      "시점의 이름, 순서와 조종 키를 모든 화면에서 맞췄습니다. 사람이 타는 기체는 조종석, 드론은 추적에서 시작합니다.",
+      "비행 조건과 비행 기록을 독립된 화면으로 바꾸고, 기록 두 건을 나란히 비교할 수 있게 했습니다."
+    ],
+    "en": [
+      "AAM is now in three parts: design, flight simulation and operations. The wind tunnel and thrust tests moved to the laboratory.",
+      "Design runs in four steps: shape, 6-DOF model, controller tuning and test flights.",
+      "A page for the 6-DOF model was added. AVL examines the shape by itself, and tuning and test flights use its values.",
+      "Your own designs with seats now have a cockpit view with three screens.",
+      "View names, their order and the flight keys are the same everywhere. Aircraft with seats start in the cockpit, drones in the chase view.",
+      "Flight conditions and flight records are now pages of their own, and two records can be compared side by side."
+    ]
+  },
+  {
+    "ko": [
+      "자유 비행에서 KP2A, Joby S4, 에어택시, AMVLab 6인승과 날개가 있는 내 설계가 모든 비행 장소에서 T 키로 순항에 들어가고 수직 비행으로 돌아옵니다.",
+      "순항에 들어가기 전에 앞쪽 산과 건물 높이를 확인해 먼저 상승하고, 넘을 수 없는 비탈 앞에서는 멈춥니다.",
+      "초속 9 m가 넘는 옆바람에서도 착륙과 이륙점 복귀가 패드에서 끝납니다.",
+      "지도에서 모는 비행도 비행실과 같은 시점, 조종 키, 사진과 녹화를 씁니다.",
+      "다수 비행에서 한 대를 직접 몰고 돌려주면 배터리와 충전이 그대로 이어집니다.",
+      "기체 카메라를 켜면 지형과 건물이 바로 보입니다."
+    ],
+    "en": [
+      "In free flight the KP2A, Joby S4, the air taxi, the AMVLab 6-seater and your own winged designs change to cruise with the T key and back at every place.",
+      "Before cruise the aircraft looks at the hills and buildings ahead and climbs first; in front of slopes too steep to climb it stops.",
+      "Landing and the way home now end on the pad even in side winds of more than 9 m/s.",
+      "Flights on the map use the same views, flight keys, photos and films as the flight room.",
+      "An aircraft of the day that was flown by hand keeps its battery level and its charging when it is given back.",
+      "The onboard camera shows the ground and buildings from its first picture."
+    ]
+  },
+  {
+    "ko": [
+      "자유 비행에서 에어택시를 손으로 올리는 속도를 이륙할 때와 같게 맞췄습니다.",
+      "바람 변화가 기체의 순항 한계를 넘으면 순항에 들어가지 않고 사유를 알립니다.",
+      "지도에서 기수를 돌리는 키를 누른 채 이륙해도 기체가 바로 떠오릅니다."
+    ],
+    "en": [
+      "In free flight an air taxi climbs by hand as fast as it takes off.",
+      "When the changes of the wind are beyond what the aircraft can cruise in, it stays in vertical flight and says why.",
+      "On the map the aircraft lifts off at once also while a key that turns the nose is held."
     ]
   }
 ]

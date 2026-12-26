@@ -42,7 +42,7 @@ test('manual dock labels owner, hides playback, and shows the same input setting
  const panel=new CockpitPanel({document:fakeDocument}),dock=new CockpitConsole({document:fakeDocument});
  panel.setPlayback({enabled:true});panel.setManualMode(true);dock.updateControls({entity_id:'scenario:A7',enabled:true,active:true,source:'keyboard',mode:'multirotor'});
  assert.equal(panel.dockTitle.textContent,'수동 조종');assert.equal(panel.playbackGroup.hidden,true);assert.equal(dock.controlOwner.textContent,'배정 기체 A7');assert.equal(dock.controlsRoot.hidden,false);
- assert.match(dock.inputGuide.textContent,/W\/S/);panel.close();assert.equal(panel.toolbar.hidden,false);
+ assert.match(dock.inputGuide.textContent,/W S상승, 하강/);assert.match(dock.inputGuide.textContent,/T순항으로 전환/);panel.close();assert.equal(panel.toolbar.hidden,false);
  panel.setPlayback({enabled:true,manualFleet:true,canToggle:true,canRate:false,time:'06:30:00'});
  assert.equal(panel.playbackGroup.hidden,false);assert.match(panel.playbackToggle.textContent,/시뮬레이션 재생/);
  panel.setManualMode(true);assert.equal(panel.playbackGroup.hidden,false);

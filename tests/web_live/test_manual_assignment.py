@@ -63,6 +63,16 @@ def test_a_day_already_at_real_time_is_left_alone():
     assert session.status()["speed"] == 1
 
 
+def test_the_battery_is_one_number_for_the_day_and_for_the_person_who_flies():
+    session, _ = loaded()
+    session.play()
+    mine = session.assign_manual(vertiport="VP1")["aircraft_id"]
+    assert session.manual_battery(mine) == session.engine.aircraft[mine].battery_pct, "그날의 잔량으로 시작한다"
+    session.manual_battery(mine, 47.5)
+    session.release_manual(mine)
+    assert session.engine.aircraft[mine].battery_pct == 47.5, "조종석이 잰 잔량으로 이어 간다"
+
+
 def test_the_wire_offers_airframes_and_flights_and_hands_one_over():
     session, _ = loaded()
     session.play()

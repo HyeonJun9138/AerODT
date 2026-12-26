@@ -376,7 +376,7 @@ export function operatingTrips(daily, operating = {}, hourlyDeparturePct = []) {
 }
 export function describeHours(operating = {}) {
   const minutes = operatingMinutes(operating);
-  if (!minutes) return '운영 시간 없음';
+  if (!minutes) return '운항 시간 없음';
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
   return `${operating.start}–${operating.end} (${hours}시간${rest ? ` ${rest}분` : ''})`;
 }
@@ -511,7 +511,7 @@ export function buildRequest(state, vertiports = []) {
     if(!Number.isSafeInteger(passengers)||passengers<1)errors.push('운항 시간 내 승객 수를 1명 이상 입력하세요');
   } else if (!Number.isSafeInteger(trips)||trips <= 0) errors.push('하루 수요 0, 기준 교통량과 전환률 또는 이용객 수 확인 필요');
   const minutes = operatingMinutes(state.operating);
-  if (!minutes) errors.push('운영 시작과 종료 시각 확인 필요');
+  if (!minutes) errors.push('운항 시작과 종료 시각 확인 필요');
   if (state.seed?.mode === 'fixed' && resolveSeed(state.seed) === null) errors.push('시드는 1 이상 정수 필요');
   const rows = fleetRows(scope.map(id => known.get(id)), state.fleet);
   if (scope.length >= 2 && !fleetTotals(rows).aircraft) errors.push('배치된 기체 없음, 초기 상태에서 기체 배치 필요');
@@ -524,8 +524,8 @@ export function buildRequest(state, vertiports = []) {
     const p = state.schedule_planning;
     const labels = {fato_headway_s: '동일 FATO 사용 간격', arrival_entry_headway_s: '공유 도착 진입 간격',
       native_air_allowance_s: 'native 비행시간 보정', turnaround_recovery_s: '다음 운항 전 회복여유',
-      gate_out: '출발 지상이동', takeoff: '수직 이륙', climb: '상승 및 정천이',
-      descent: '강하 및 역천이', landing: '수직 착륙', gate_in: '도착 지상이동'};
+      gate_out: '출발 지상이동', takeoff: '수직 이륙', climb: '상승 전환',
+      descent: '강하 전환', landing: '수직 착륙', gate_in: '도착 지상이동'};
     for (const [key, value] of Object.entries({fato_headway_s: p.fato_headway_s,
       arrival_entry_headway_s: p.arrival_entry_headway_s, native_air_allowance_s: p.native_air_allowance_s,
       turnaround_recovery_s: p.turnaround_recovery_s, ...p.phase_floor_s})) {

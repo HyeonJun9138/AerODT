@@ -55,7 +55,7 @@ test('a track draws a pilot DELAY_MS behind their newest report, in this page\'s
 });
 
 test('a pilot\'s status is said in the operations map\'s words, without a middle dot', () => {
-  assert.equal(peers.peerStatus(pose(0, {stage: 'taxi_out'})), '지상 이동 (출발)');
+  assert.equal(peers.peerStatus(pose(0, {stage: 'taxi_out'})), '출발 지상이동');
   assert.equal(peers.peerStatus(pose(0, {stage: 'carrier', carrier: {phase: 'secured'}})), '스키드 체결');
   assert.equal(peers.peerStatus(pose(0, {stage: 'air', grounded: false})), '비행 중');
   assert.equal(peers.peerStatus(pose(0, {stage: null})), '지상 대기');

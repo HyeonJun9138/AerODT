@@ -12,7 +12,7 @@ const phases={
 export function fleetStatus(row,english){
   const key=row.phase==='parked'&&phases[row.chargeState]?row.chargeState:row.phase;
   const label=phases[key]?.[english?1:0]??row.phase;
-  return Number.isFinite(row.battery)?label+' · '+Math.round(row.battery)+'%':label;
+  return Number.isFinite(row.battery)?label+', '+Math.round(row.battery)+'%':label;
 }
 const weatherNames={sun:'Clear',partly:'Partly cloudy',cloud:'Cloudy',snow:'Snow',rain:'Rain',fog:'Fog',storm:'Storm',unknown:'Unknown'};
 const cityNames={'여의도':'Yeouido','잠실':'Jamsil','상암':'Sangam','용산':'Yongsan','목동':'Mokdong','미아':'Mia',
@@ -199,7 +199,7 @@ export function watchPanel(document,english){
     w.profile.setAttribute('d','M0 60'+path+'L'+minutes+' 60Z');
     show('plan',number(day.flights.length)+t('편 계획',' planned'));
     show('since',clockText(day.start,true)+t('부터',' KST'));
-    show('source',t('대표 계획 시뮬레이션 · ','Simulated plan · ')+day.aircraft+t('대',' aircraft')+' · '+Object.keys(day.ports).length+t('개 버티포트',' ports')+' · '+day.plan);
+    show('source',t('대표 계획 시뮬레이션, ','Simulated plan, ')+day.aircraft+t('대',' aircraft')+', '+Object.keys(day.ports).length+t('개 버티포트',' ports')+', '+day.plan);
     actions.peak.title=clockText(day.start+60*day.airborne.indexOf(max),true)+' KST';
     w.ticks.replaceChildren();
     for(let i=0;i<=8;i++){
@@ -266,8 +266,8 @@ export function watchPanel(document,english){
       const item=document.createElement('button'),tag=document.createElement('span'),name=document.createElement('b'),line=document.createElement('small');
       item.dataset.id=row.flight.id;item.setAttribute('aria-pressed',String(row===selected));
       name.textContent=row.flight.aircraft;tag.textContent=fleetStatus(row,english);
-      line.textContent=row.phase==='parked'?day.ports[row.flight.destination].name+' · '+row.flight.stand:
-        route(day,row.flight)+' · '+row.flight.id;
+      line.textContent=row.phase==='parked'?day.ports[row.flight.destination].name+', '+row.flight.stand:
+        route(day,row.flight)+', '+row.flight.id;
       item.append(name,tag,line);return item;
     });
     w.rows.replaceChildren(...rows);
@@ -281,10 +281,10 @@ export function watchPanel(document,english){
     const wind=Number.isFinite(speed)&&speed>=0?direction+speed.toFixed(1)+' m/s':t('바람 미수신','Wind unavailable');
     const observed=Number.isFinite(point?.observed_ms)?clockText(point.observed_ms/1000+32400,true)+' KST':'';
     const sky=names[city]+' '+condition;
-    const detail=point?[wind,observed].filter(Boolean).join(' · '):'';
-    const text=[sky,detail].filter(Boolean).join(' · ');
+    const detail=point?[wind,observed].filter(Boolean).join(', '):'';
+    const text=[sky,detail].filter(Boolean).join(', ');
     const badge=w[city+'Weather'];
-    set(badge,condition+(point&&!point.stale?' · '+wind:''));
+    set(badge,condition+(point&&!point.stale?', '+wind:''));
     badge.title=text;
     if(active){
       show('sky',sky);show('wind',detail);

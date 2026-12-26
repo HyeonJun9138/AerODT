@@ -55,8 +55,8 @@ cruise 요청은 원래 66.88 m/s(약130 kt), 상승 leg의 wing 요청은 47.33
 - 조회/계획 보존/그래프: `data/workspace/logs/runs/20261007T101628Z-cdbbd826`
 - 이전 DLL 비행 원시 로그: `20261007T101640Z-fba3bca9`
 - 보정 DLL 비행 원시 로그: `20261007T101640Z-603681e3`
-- 재현 코드: `project_support/tests/validation/probe_waypoint_capture.py`
-- 그래프 생성 코드: `project_support/tests/validation/plot_transition_refinement.py`
+- 재현 코드: `tests/validation/probe_waypoint_capture.py`
+- 그래프 생성 코드: `tests/validation/plot_transition_refinement.py`
 - 실행본 조회 코드: `project_support/transition_refinement_work/inspect_running_revision.py`
 
 `generated-flight-plan.csv`의 1,141편을 보존했으며 SHA256은

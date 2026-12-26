@@ -166,7 +166,7 @@ def main():
     args = parser.parse_args()
     fleet = Fleet(args.aircraft)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(fleet))
-    print('P2D reference sender %s · %d aircraft · http://%s:%d' % (fleet.process_id, fleet.count, args.host, args.port))
+    print('P2D reference sender %s, %d aircraft, http://%s:%d' % (fleet.process_id, fleet.count, args.host, args.port))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

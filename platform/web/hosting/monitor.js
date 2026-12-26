@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const theme=resolveTheme({stored:readStoredTheme(),prefersLight:matchMedia('(prefers-color-scheme: light)').matches});
 document.documentElement.dataset.theme=theme;
 if(theme==='light')$('brand').src='/account/brand.webp';
-const scenes={home:'홈·대기',map:'통합 지도',fleet:'다수 운항',flight:'단일 비행',vdt:'비행체 성능 시험',drone:'드론·AAM',runway:'고정익',stream:'서버 화면',other:'기타 화면'};
+const scenes={home:'홈 대기',map:'통합 지도',fleet:'다수 운항',flight:'계획 비행',vdt:'KP2 비행',drone:'비행 시뮬레이션',runway:'고정익',stream:'서버 화면',other:'기타 화면'};
 const qualities={auto:'자동',low:'경량',medium:'균형',high:'고화질'};
 const presets={balanced:'균형',quality:'고화질',fleet:'다수 비행체',custom:'사용자 지정'};
 const reportErrors={network:'연결 오류',timeout:'시간 초과',rate:'전송 간격 제한',format:'형식 오류',unavailable:'수신부 일시 중단',http:'HTTP 오류'};
@@ -44,7 +44,7 @@ function list(){
     if(filter && !(filter==='slow'?slow(r):reception(r)[1]===filter))return false;
     return [r.ip,r.device,r.os,r.browser,r.id.slice(-4),scenes[r.latest?.scene]].join(' ').toLowerCase().includes(query);
   });
-  write('count',connections.filter(r=>reception(r)[1]==='online').length+'개 수신 중 · '+rows.length+'개 표시');
+  write('count',connections.filter(r=>reception(r)[1]==='online').length+'개 수신 중, '+rows.length+'개 표시');
   const target=$('sessions'), ids=new Set(rows.map(r=>r.id));
   for(const [key,button] of buttons)if(!ids.has(key)){button.remove();buttons.delete(key);}
   if(!ids.has(selected)){
@@ -70,7 +70,7 @@ function list(){
     const first=node('div',null,'line'),second=node('small',null,'line'),last=node('small',null,'line');
     const flag=node('span',status);
     if(key==='online')flag.dataset.tone='ok';
-    first.append(node('strong',row.device+' · '+(scenes[sample?.scene]??'접속')),flag);
+    first.append(node('strong',row.device+', '+(scenes[sample?.scene]??'접속')),flag);
     second.append(node('span',address(row)),node('span','#'+row.id.slice(-4)));
     const fps=node('span',sample?value(sample.fps,' FPS')+'  /  '+ms(sample.frame_p95):'측정값 없음');
     if(slow(row))fps.dataset.tone='warn';
@@ -109,7 +109,7 @@ function chart(id,field){
   add('path',{d});
 }
 
-const groups={model:'3D 모델',imagery:'배경 지도',terrain:'지형',city:'건물·3D 타일',texture:'텍스처'};
+const groups={model:'3D 모델',imagery:'배경 지도',terrain:'지형',city:'건물, 3D 타일',texture:'텍스처'};
 let before=null,chosen=null,older=false;
 function resetRange(){before=chosen=null;older=false;history=[];}
 function bytes(n){
@@ -155,9 +155,9 @@ function pipeline(row){
     return el;
   };
   $('pipeline').replaceChildren(
-    card('기체 준비 p95',ms(row.model_p95),'준비 '+value(row.model_ready,'대')+' · 실패 '+value(row.model_failed,'건')),
+    card('기체 준비 p95',ms(row.model_p95),'준비 '+value(row.model_ready,'대')+', 실패 '+value(row.model_failed,'건')),
     card('지면 대기 최대',value(row.ground_peak,'개'),'대기 '+ms(row.ground_ms)),
-    card('건물 대기 최대',value(row.city_peak,'개'),'대기 '+ms(row.city_ms)+' · 처리 중 최대 '+value(row.processing_peak,'개')),
+    card('건물 대기 최대',value(row.city_peak,'개'),'대기 '+ms(row.city_ms)+', 처리 중 최대 '+value(row.processing_peak,'개')),
     card('그리기 명령 최대',value(row.commands,'개'),'기체 준비 중 최대 '+value(row.model_peak,'대')));
   const rows=[];
   for(const [name,title]of Object.entries(groups)){
@@ -171,10 +171,10 @@ function pipeline(row){
     if(r.errors)tr.lastChild.dataset.tone='warn';
     rows.push(tr);
   }
-  const note=row.city_ready!=null?'건물 타일 로드 '+row.city_ready+'개 · 해제 '+row.city_evicted+'개 · 실패 '+row.city_failed+'건':'';
+  const note=row.city_ready!=null?'건물 타일 로드 '+row.city_ready+'개, 해제 '+row.city_evicted+'개, 실패 '+row.city_failed+'건':'';
   const codec=({astc:'ASTC 4×4',bc:'BC',webp:'WebP'})[row.city_codec];
-  const textures=codec?'건물 '+codec+' · 텍스처 '+value(row.city_texture_mib,' MiB')+
-    (row.city_paced_frames?' · 업로드 분산 '+row.city_paced_frames+'프레임':''):'';
+  const textures=codec?'건물 '+codec+', 텍스처 '+value(row.city_texture_mib,' MiB')+
+    (row.city_paced_frames?', 업로드 분산 '+row.city_paced_frames+'프레임':''):'';
   const files=rows.length?'요청 시간 단위 ms':row.resources?'이 구간에 완료된 파일 요청 없음':'요청 시간 정보 미제공';
   write('resourceHint',[note,textures,files].filter(Boolean).join('   /   '));
   $('files').hidden=!rows.length;
@@ -214,32 +214,32 @@ function paint(){
   const details=history.find(x=>x.seen===chosen)??history.at(-1);
   const data=details??r.latest??{}, streaming=data.scene==='stream';
   const [status,flag]=reception(r);
-  write('device',r.device+' · '+(scenes[data.scene]??'로그인')+'  #'+r.id.slice(-4));
-  write('health',chosen||before?'기록 · '+time(data.seen??r.seen):status+' · '+time(r.seen));
+  write('device',r.device+', '+(scenes[data.scene]??'로그인')+'  #'+r.id.slice(-4));
+  write('health',chosen||before?'기록 '+time(data.seen??r.seen):status+', '+time(r.seen));
   $('health').dataset.tone=!chosen&&!before&&flag==='online'?'ok':'';
-  const meta=[address(r),r.os,r.browser,(r.kind==='developer'?'개발자':'회원')+(streaming?' · 화면 전송':' · 기기 렌더링'),
+  const meta=[address(r),r.os,r.browser,(r.kind==='developer'?'개발자':'회원')+(streaming?', 화면 전송':', 기기 렌더링'),
     r.latest?(data.standalone?'홈 화면 앱':'브라우저'):null,
-    data.width?data.width+'×'+data.height+' · DPR '+data.dpr:null,qualities[data.quality],
+    data.width?data.width+'×'+data.height+', DPR '+data.dpr:null,qualities[data.quality],
     date.format(r.opened*1000)+' 접속', r.ended?time(r.ended)+' 종료':null];
   $('meta').replaceChildren(...meta.filter(Boolean).map(text=>node('span',text)));
   write('fps',value(data.fps));
   write('resolution',data.render_width?'그리기 '+data.render_width+'×'+data.render_height:'구간 표본 대기');
   write('gap',ms(data.frame_p95));
-  write('miss',r.latest?'50ms 초과 '+value(data.gaps,'회')+' · 최대 '+ms(data.frame_max):'—');
+  write('miss',r.latest?'50ms 초과 '+value(data.gaps,'회')+', 최대 '+ms(data.frame_max):'—');
   write('input',ms(data.input_p95));
-  write('draw',(streaming?'디코딩·표시 ':'그리기 ')+ms(data.draw_p95));
+  write('draw',(streaming?'디코딩과 표시 ':'그리기 ')+ms(data.draw_p95));
   write('rtt',ms(data.rtt));
   write('connection',[data.network && data.network.toUpperCase()+'급',
-    data.downlink!=null && data.downlink+' Mbps 추정'].filter(Boolean).join(' · ')||'망 추정치 미제공');
+    data.downlink!=null && data.downlink+' Mbps 추정'].filter(Boolean).join(', ')||'망 추정치 미제공');
   const notes=[];
   if(!r.enabled)notes.push('이 로그인에서는 성능 공유를 해제했습니다.');
   else if(!r.latest)notes.push('앱에서 첫 구간을 보내면 측정값이 표시됩니다.');
   else{
     if(!chosen&&!before&&flag!=='online')notes.push('마지막 수신값입니다.');
-    if(data.lost)notes.push('통계 요청 '+data.lost+'회 실패'+(data.report_error?' · '+reportErrors[data.report_error]:''));
+    if(data.lost)notes.push('통계 요청 '+data.lost+'회 실패'+(data.report_error?', '+reportErrors[data.report_error]:''));
     if(data.duration)notes.push((data.duration/1000).toFixed(1)+'초 측정');
     if(data.rested)notes.push('일시정지 절전 '+data.rested+'프레임');
-    if(data.packets)notes.push((streaming?'화면':'상태')+' 수신 '+data.packets+'회 · 수신 간격 p95 '+ms(data.packet_p95));
+    if(data.packets)notes.push((streaming?'화면':'상태')+' 수신 '+data.packets+'회, 수신 간격 p95 '+ms(data.packet_p95));
     if(data.tiles>0)notes.push('대기 타일 '+data.tiles+'개');
     if(data.stops||data.jumps)notes.push('표시 시계 정지 '+data.stops+'회, 도약 '+data.jumps+'회');
   }
@@ -248,13 +248,13 @@ function paint(){
   $('latest').disabled=!before&&!chosen;
   $('export').disabled=!history.length;
   pipeline(details);
-  write('span',history.length?time(history[0].seen)+' – '+time(history.at(-1).seen)+' · '+history.length+'개 구간':'최근 120개 구간 · ms');
+  write('span',history.length?time(history[0].seen)+' – '+time(history.at(-1).seen)+', '+history.length+'개 구간':'최근 120개 구간 (ms)');
   chart('fpsChart','fps');chart('frameChart','frame_p95');chart('rttChart','rtt');
   const body=document.createDocumentFragment();
   for(const row of [...history].reverse()){
     const tr=node('tr');
     const motion=['vdt','drone','fleet','runway','flight'].includes(row.scene);
-    const values=[time(row.seen),row.active?scenes[row.scene]+(row.rested?' · 절전':''):'백그라운드',qualityLabel(row),row.fps,value(row.gaps,'회'),row.model_p95,row.ground_peak,row.city_peak,
+    const values=[time(row.seen),row.active?scenes[row.scene]+(row.rested?', 절전':''):'백그라운드',qualityLabel(row),row.fps,value(row.gaps,'회'),row.model_p95,row.ground_peak,row.city_peak,
       row.draw_p95,row.input_p95,row.packet_p95,row.rtt,motion?value(row.stops)+' / '+value(row.jumps):'—'];
     for(const [i,v]of values.entries()){
       const td=node('td',v??'—');

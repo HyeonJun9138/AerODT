@@ -13,6 +13,7 @@ from functools import lru_cache
 import io
 from itertools import product
 import json
+import logging
 import re
 import shutil
 import threading
@@ -24,7 +25,7 @@ from models.vdt_kp2 import PACKAGE, PROFILES, TRANSITION_MODES
 
 from .flight_profile import DEFAULT_PLAN, HEIGHT_SHAPES, PACES, check_plan
 from .transition_procedures import procedure_ids, procedure_levels
-from .flight_record import COLUMNS, FAILURES, last_flight_stage
+from .flight_record import COLUMNS, last_flight_stage
 from .flight_worker import case_summary, relabel_power_limit
 from .flights import AERO_SETUPS, POWERTRAINS, RecordedFlight, make_flight, route_description, vertiport_files
 from .seoul_site import DESTINATION_ID, TEST_DESTINATIONS, cached_site
@@ -35,8 +36,6 @@ MAX_CASES = 240
 MAX_REPEATS = 30
 MAX_VALUES = 12
 IDENT = re.compile(r"T[0-9]{8}-[0-9]{6}-[0-9a-f]{4}")
-# How much faster than its own clock one flight is computed, until this machine has shown its own figure.
-ASSUMED_RATE = 25.0
 PLAN_WORDS = dict(transition_altitude_m=("천이 고도", "m"), hover_s=("호버 시간", "s"), height_shape=("천이 중 고도", ""),
                   height_change_m=("고도 변화량", "m"), method=("천이 방식", ""), pace=("천이 속도", ""),
                   cruise_altitude_m=("순항 고도", "m"), cruise_speed_mps=("순항 속도", "m/s"), return_method=("복귀 방식", ""),
@@ -238,8 +237,7 @@ class FlightTests:
         cases = live["test"]["cases"]
         done = [c for c in cases if c["status"] in ("done", "error")]
         flown = sum(c.get("sim_s", 0) for c in done)
-        spent = sum(c.get("wall_s", 0) for c in done)
-        rate = flown / spent if spent > 1 else ASSUMED_RATE
+        elapsed = time.monotonic() - live["began"]
         remaining = 0.0
         shares = []
         for case in cases:
@@ -249,17 +247,18 @@ class FlightTests:
             elif case["status"] == "running":
                 share = min(0.98, live["times"].get(case["index"], 0.0) / expected)
                 shares.append(share)
+                flown += share * expected
                 remaining += expected * (1 - share)
             else:
                 shares.append(0.0)
                 remaining += expected
         queued = sum(1 for c in cases if c["status"] == "pending")
         running = sum(1 for c in cases if c["status"] == "running")
-        parallel = max(1, min(self.workers, queued + running))
+        # How long it still takes is said from this test's own pace; before there is one, nothing is said.
+        left = remaining * elapsed / flown if live["pool"] and flown > 0 and elapsed > 1 else None
         return dict(share=sum(shares) / len(shares) if shares else 1.0, done=len(done), total=len(cases),
                     running=running, queued=queued, workers=self.workers,
-                    eta_s=round(remaining / (rate * parallel), 1) if live["pool"] else None,
-                    elapsed_s=round(time.monotonic() - live["began"], 1),
+                    eta_s=None if left is None else round(left, 1), elapsed_s=round(elapsed, 1),
                     stages={str(c["index"]): live["stages"].get(c["index"]) for c in cases if c["status"] == "running"})
 
     def case(self, identifier, index):
@@ -449,9 +448,14 @@ class FlightTests:
                 if case["status"] == "running":
                     case["status"] = "pending"
             test.update(status="stopped" if stopped else "done", finished_at=_now())
-            self._write(test)
-            if self.live.get(identifier) is live:
-                del self.live[identifier]
+            try:
+                self._write(test)
+            except OSError:
+                # The file still says "running", which is shown as interrupted, and the test can be flown again.
+                logging.getLogger(__name__).exception("the end of flight test %s could not be written", identifier)
+            finally:
+                if self.live.get(identifier) is live:
+                    del self.live[identifier]
 
     def stop(self, identifier):
         with self.lock:
@@ -527,8 +531,3 @@ def _screen_flight(workspace, metadata, site, model, package, **options):
     except Exception as error:
         log.finish("failed", str(error))
         raise
-
-
-def failure_words():
-    return dict(FAILURES, power_limit="출력 한계로 강하", error="계산 오류")
-

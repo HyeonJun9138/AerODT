@@ -82,5 +82,4 @@ def test_a_reserved_holding_bay_still_decides_the_way_home():
     assert bay is not None
     # Having been sent somewhere to wait, what is left is the way back to the
     # approach and in -- not the straight line it would have flown.
-    engine._remaining_step_cache = None
     assert engine._remaining_native(aircraft) != pytest.approx(direct)

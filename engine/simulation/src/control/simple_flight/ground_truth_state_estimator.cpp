@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 
 GroundTruthStateEstimator::GroundTruthStateEstimator(
     const contracts::VehicleState& state)
@@ -56,4 +56,4 @@ foundation::math::Vector3 GroundTruthStateEstimator::TransformNedToBody(
   return state_.orientation_body_to_ned.Normalized().Conjugate().Rotate(value_ned);
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

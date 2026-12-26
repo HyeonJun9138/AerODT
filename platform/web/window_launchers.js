@@ -1,9 +1,9 @@
 import {copyPanel,repeatPanel,createPanel} from './panel_instances.js';
-import {WorkWindows} from './work_windows.js?v=20260930-env-editor-4';
+import {WorkWindows} from './work_windows.js';
 import {ModelLibrary} from './model_library.js';
 import {AiModelLibrary} from './ai_model_library.js';
 import {RouteCard} from '../../solutions/aam/integrated_operations/ui/planning/route_card.js';
-import {PlaceMenu} from './place_menu.js?v=20260930-env-editor-4';
+import {PlaceMenu} from './place_menu.js';
 import {SettingsWindows} from './settings_windows.js';
 
 export function installWindowLaunchers({document,workspace,mainWorkspace,focusMode,sources:s,onSimulationActive,onOperationsPanel=()=>{},onSample,onPlan,onFollow}){
@@ -44,21 +44,14 @@ export function installWindowLaunchers({document,workspace,mainWorkspace,focusMo
    const r=copyPanel(s.routePanel,{card:routeCard});
    const d=environmentOnly?null:copyPanel(s.demandPanel);
    let p;
-   if(!environmentOnly)p=copyPanel(s.planPanel,{demandPanel:d,onSample:sample=>onSample(p,sample),onPlan:plan=>onPlan?.(p,plan),onFollow:(sample,options)=>onFollow?.(p,sample,options),
-     // Only hand off the editor that submitted this run. A slow response must
-     // never dismiss a different page or start the recording for the operator.
-     onReplayReady:(controls,origin)=>{
-       if(!['single','records'].includes(c.flow)||origin!==p.body||!mainWorkspace?.isVisible?.(node))return;
-       mainWorkspace.minimize({focus:false});
-       controls.playButton?.focus?.({preventScroll:true});
-     }});
+   if(!environmentOnly)p=copyPanel(s.planPanel,{demandPanel:d,onSample:sample=>onSample(p,sample),onPlan:plan=>onPlan?.(p,plan),onFollow:(sample,options)=>onFollow?.(p,sample,options)});
    const syncSize=()=>{
      node.dataset.simulationFlow=environmentOnly?'network':c.flow;
      if(!environmentOnly)onOperationsPanel(c.flow);
      mainWorkspace?.updateLayout?.();
    };
-   c=copyPanel(s.simulationPanel,{environmentOnly,routePanel:r,planPanel:p??null,card,placeMenu:menu,onFlowChange:syncSize});
-   let body=null;const controller={selectView:view=>c.selectFlow(view),render:host=>{body=host;c.render(host);syncSize();},setAssets:catalog=>p?.setAssets(catalog),activate:()=>{if(!c.body&&body)c.render(body);syncSize();onSimulationActive(c,p??null);c.armMap();},escape:()=>c.escape(),
+   c=copyPanel(s.simulationPanel,{environmentOnly,routePanel:r,planPanel:p??null,card,placeMenu:menu});
+   let body=null;const controller={render:host=>{body=host;c.render(host);syncSize();},setAssets:catalog=>p?.setAssets(catalog),activate:()=>{if(!c.body&&body)c.render(body);syncSize();onSimulationActive(c,p??null);c.armMap();},escape:()=>c.escape(),
      deactivate:()=>c.leave(),close:()=>{c.leave();c.body=null;},destroy:()=>{c.leave();p?.destroy();routeCard.close();card.close();menu.close?.();},panel:c,plan:p??null};
    if(work.assets)p?.setAssets(work.assets);return controller;
  };

@@ -2,6 +2,9 @@
 // flights kept the down lens (generative_view_page.js captureDownLens, quality 0.92), and sent with the aircraft's
 // attitude and height to the server's visual position fix; its answer goes back to the page. On the page's thread the
 // browser encodes a JPEG only in the gaps between frames (photoreal_worker.js).
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+// The requests below are answered for the window that opened them.
+joinWorkspace();
 const QUALITY = .92;
 let encoder = null;
 

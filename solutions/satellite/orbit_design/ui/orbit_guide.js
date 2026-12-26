@@ -97,7 +97,7 @@ export class OrbitGuide{
     });
     return h('section',{class:'od-step'},
       h('h3',{text:'위성을 어떻게 배치할까요?'}),
-      this.compareButton=this.planner.button('배치 계산·비교',()=>this.planner.run(),true),
+      this.compareButton=this.planner.button('배치 계산과 비교',()=>this.planner.run(),true),
       h('div',{class:'od-patterns'},...this.patternButtons),
       h('p',{class:'od-note',text:'균등 배치는 위성 수와 간격을, 근접 편대는 두 쌍의 간격을 조정합니다.'}),
       this.keep=h('button',{type:'button',class:'adt-btn adt-btn--s',text:'현재 배치 유지',onclick:()=>this.go(this.state()?3:4)}));

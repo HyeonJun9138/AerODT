@@ -295,10 +295,10 @@ test('the studio has a terminal mode that builds the floor as a tycoon game and 
 
 test('the terminal turns its view with icon buttons, and its 동선 choice shows the whole short name with the note in its tooltip',async()=>{
   const {TerminalTycoon,shortLabel}=await import('../../../solutions/aam/integrated_operations/ui/vertiport_studio/terminal_tycoon.js');
-  assert.equal(shortLabel('식음·상점 뒤에 보안 검색 (연구의 동선)'),'식음·상점 뒤에 보안 검색');
-  assert.equal(shortLabel('보안 검색 뒤에 식음·상점 (공항식)'),'보안 검색 뒤에 식음·상점');
+  assert.equal(shortLabel('식음, 상점 뒤에 보안 검색 (연구의 동선)'),'식음, 상점 뒤에 보안 검색');
+  assert.equal(shortLabel('보안 검색 뒤에 식음, 상점 (공항식)'),'보안 검색 뒤에 식음, 상점');
   assert.equal(shortLabel('보안 검색'),'보안 검색','a name with no note is kept');
-  const screening=[{id:'after_amenities',label:'식음·상점 뒤에 보안 검색 (연구의 동선)'},{id:'before_amenities',label:'보안 검색 뒤에 식음·상점 (공항식)'}];
+  const screening=[{id:'after_amenities',label:'식음, 상점 뒤에 보안 검색 (연구의 동선)'},{id:'before_amenities',label:'보안 검색 뒤에 식음, 상점 (공항식)'}];
   // The play button's word is its first child (terminal_tycoon.js renderPlaybar).
   const document={...fakeDocument,createElement:tag=>Object.defineProperty(new FakeElement(tag),'firstChild',{get(){return this.children[0]??null;}})};
   const tycoon=new TerminalTycoon({host:new FakeElement('div'),document,window:{},api:{},screening,studio:{design:()=>({stands:[]})},
@@ -316,8 +316,8 @@ test('the terminal turns its view with icon buttons, and its 동선 choice shows
   tycoon.renderSide();
   const order=tycoon.side.querySelectorAll('select').find(select=>select.getAttribute('aria-label')==='여객 동선');
   assert.deepEqual(order.children.map(option=>[option.textContent,option.getAttribute('title')]),
-    [['식음·상점 뒤에 보안 검색','식음·상점 뒤에 보안 검색 (연구의 동선)'],['보안 검색 뒤에 식음·상점','보안 검색 뒤에 식음·상점 (공항식)']]);
-  assert.equal(order.getAttribute('title')??order.title,'식음·상점 뒤에 보안 검색 (연구의 동선)','the whole name of the choice in its tooltip');
+    [['식음, 상점 뒤에 보안 검색','식음, 상점 뒤에 보안 검색 (연구의 동선)'],['보안 검색 뒤에 식음, 상점','보안 검색 뒤에 식음, 상점 (공항식)']]);
+  assert.equal(order.getAttribute('title')??order.title,'식음, 상점 뒤에 보안 검색 (연구의 동선)','the whole name of the choice in its tooltip');
   assert.match(order.parent.className,/tt-field--choice/,'its row gives the choice the room its short label leaves');
   assert.match(read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css'),/\.tt-field--choice\{grid-template-columns:auto minmax\(0,1fr\)\}/);
   tycoon.destroy();

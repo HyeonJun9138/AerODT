@@ -2,7 +2,7 @@
 import asyncio
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 
 def create_revision_router(revision):
@@ -77,7 +77,8 @@ def create_simulation_router(vertiports, edit_state=None):
             body = await body_of(request)
             blocked = locked_response()
             if blocked is not None: return blocked
-            return {"schema_version": 1, "vertiport": vertiports.create(body)}
+            # In a thread of its own, like the next two: it waits for the day that is being flown, and the socket loop must not.
+            return {"schema_version": 1, "vertiport": await asyncio.to_thread(vertiports.create, body)}
         except PermissionError as error:
             return JSONResponse({"schema_version": 1, "error": "simulation_running", "message": str(error)}, status_code=409)
         except ValueError as error:
@@ -96,7 +97,7 @@ def create_simulation_router(vertiports, edit_state=None):
             body = await body_of(request)
             blocked = locked_response()
             if blocked is not None: return blocked
-            record = vertiports.update(identifier, body)
+            record = await asyncio.to_thread(vertiports.update, identifier, body)
         except PermissionError as error:
             return JSONResponse({"schema_version": 1, "error": "simulation_running", "message": str(error)}, status_code=409)
         except ValueError as error:
@@ -110,12 +111,12 @@ def create_simulation_router(vertiports, edit_state=None):
         blocked = locked_response()
         if blocked is not None: return blocked
         try:
-            deleted = vertiports.delete(identifier)
+            deleted = await asyncio.to_thread(vertiports.delete, identifier)
         except PermissionError as error:
             return JSONResponse({"schema_version": 1, "error": "simulation_running", "message": str(error)}, status_code=409)
         if not deleted:
             return JSONResponse({"schema_version": 1, "error": "unknown_vertiport"}, status_code=404)
-        return JSONResponse(None, status_code=204)
+        return Response(status_code=204)
 
     return router
 
@@ -181,42 +182,42 @@ def create_route_router(routes, place_lookup=None, conflicts=None):
     @router.post("/api/simulation/routes/nodes", status_code=201)
     async def create_node(request: Request):
         try:
-            return {"schema_version": 1, "node": routes.create_node(await body_of(request))}
+            return {"schema_version": 1, "node": await asyncio.to_thread(routes.create_node, await body_of(request))}
         except ValueError as error:
             return invalid(error)
 
     @router.put("/api/simulation/routes/nodes/{identifier}")
     async def update_node(identifier: str, request: Request):
         try:
-            record = routes.update_node(identifier, await body_of(request))
+            record = await asyncio.to_thread(routes.update_node, identifier, await body_of(request))
         except ValueError as error:
             return invalid(error)
         return unknown("node") if record is None else {"schema_version": 1, "node": record}
 
     @router.delete("/api/simulation/routes/nodes/{identifier}")
     async def delete_node(identifier: str):
-        removed = routes.delete_node(identifier)
+        removed = await asyncio.to_thread(routes.delete_node, identifier)
         return unknown("node") if removed is None else {"schema_version": 1, "removed_links": removed}
 
     @router.post("/api/simulation/routes/links", status_code=201)
     async def create_link(request: Request):
         try:
-            return {"schema_version": 1, "link": routes.create_link(await body_of(request))}
+            return {"schema_version": 1, "link": await asyncio.to_thread(routes.create_link, await body_of(request))}
         except ValueError as error:
             return invalid(error)
 
     @router.put("/api/simulation/routes/links/{identifier}")
     async def update_link(identifier: str, request: Request):
         try:
-            record = routes.update_link(identifier, await body_of(request))
+            record = await asyncio.to_thread(routes.update_link, identifier, await body_of(request))
         except ValueError as error:
             return invalid(error)
         return unknown("link") if record is None else {"schema_version": 1, "link": record}
 
     @router.delete("/api/simulation/routes/links/{identifier}", status_code=204)
     async def delete_link(identifier: str):
-        if not routes.delete_link(identifier):
+        if not await asyncio.to_thread(routes.delete_link, identifier):
             return unknown("link")
-        return JSONResponse(None, status_code=204)
+        return Response(status_code=204)
 
     return router

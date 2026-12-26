@@ -4,7 +4,7 @@ import {AppTopbar,NodeLoans} from './app_topbar.js';
 import {SimulationDisplay} from './simulation_display.js';
 import {workspaceSections,workspaceLabel,taskBack} from '../domains/workspace_tasks.js';
 import {LANGUAGE_EVENT,readHomeLanguage,shellWords,homeWords} from './home_language.js';
-import {homeDomainOf,solutionsOf} from './home_domain.js';
+import {isAam,partOf} from './home_domain.js';
 import {SoundPanel} from './sound/sound_panel.js';
 import {SOUND_WORDS} from './sound/sound_settings.js';
 import {HomeInstall} from './home_install.js';
@@ -26,9 +26,9 @@ import {FullScreen} from './full_screen.js';
 // changes, so a row stays the same element while it is pointed at or pressed.
 export const SIDEBAR_KEY='aerodt.sidebar.v1';
 // Home domains (shell/home_domain.js) whose workspaces carry the sidebar.
-export const SIDEBAR_DOMAINS=Object.freeze(['uam','drone','satellite']);
-const DOMAIN={uam:{icon:'plane'},drone:{icon:'drone'},satellite:{icon:'satellite'}};
-const OPENABLE=new Set(['ready','needs_link']);
+// The parts of AAM share one: wherever one is in them, the same rows stand there (domains/workspace_tasks.js).
+export const SIDEBAR_DOMAINS=Object.freeze(['uam','drone','flight_design','flight_lab','satellite']);
+const DOMAIN={aam:{icon:'plane'},satellite:{icon:'satellite'}};
 const WATCHED=['aria-expanded','aria-pressed','aria-current','aria-label','data-work-active','data-state','disabled','hidden','title'];
 // Folding from anywhere: Ctrl+\ (Cmd+\ on a Mac). No page and no map shortcut uses it.
 export const FOLD_SHORTCUT='Ctrl+\\';
@@ -36,34 +36,32 @@ export const isFoldKey=event=>Boolean(event&&(event.ctrlKey||event.metaKey)&&!ev
   (event.code==='Backslash'||event.key==='\\'));
 const ROW_KEYS=new Set(['ArrowDown','ArrowUp','Home','End']);
 
-export const solutionItems=solution=>(solution?.stages??[]).flatMap(stage=>stage.items??[]);
-// Which rows a home domain shows: the solutions home lists under it, in their order, each with its studios.
-export function sidebarGroups(catalog,domain){
-  return solutionsOf(catalog,domain)
-    .map(solution=>{
-      const open=solution.entry!=='planned'&&OPENABLE.has(solution.state);
-      return {solution,open,modes:solution.entry==='modes',
-        items:solutionItems(solution).map(item=>({item,open:open&&(solution.entry!=='modes'||item.state==='ready')}))};
-    });
-}
 export function readCollapsed(storage,width=1440){
   try{const stored=storage?.getItem(SIDEBAR_KEY);if(stored==='collapsed')return true;if(stored==='expanded')return false;}catch{}
   return width<=1280;
 }
-// What the rows of a domain are made of. The same text means the same rows: they are brought up to date in place.
-export function rowsSignature(domain,groups,language='ko'){
-  return JSON.stringify([domain,language,groups.map(group=>[group.solution.id,group.solution.label,group.solution.line??'',group.solution.icon??'',
-    group.open,group.modes,group.items.map(({item,open})=>[item.id,item.label,item.opens??'',item.icon??'',open])])]);
+// What the rows are made of. The same text means the same rows: they are brought up to date in place.
+export function rowsSignature(field,sections,language='ko'){
+  return JSON.stringify([field,language,sections.map(section=>[section.id,section.title,section.icon,
+    section.rows.map(task=>[task.key,task.label,task.icon,task.state,task.item?.opens??''])])]);
 }
-// Which row is the place in sight.
-export function rowKey(group,item=null){return group.modes&&item?`${group.solution.id}/${item.id}`:group.solution.id;}
+const screenKey=(solution,item)=>[solution?.domain,solution?.id,item?.id].filter(Boolean).join('/');
+// Which row is the place in sight: a screen's own row, the row of one view of it (`panel`), or the row that stands
+// for several rooms (자유 비행).
+export function rowInSight(tasks,{solution,item=null,panel=null,as=null}={}){
+  // `as`: the item whose row stands for a screen that has none of its own.
+  const screen=screenKey(solution,as??item);
+  const here=tasks.filter(task=>task.screens?.includes(screen)||screenKey(task.solution,task.item)===screen);
+  return (here.find(task=>(task.panel??null)===(panel??null))??here.find(task=>!task.panel)??here[0])?.key??null;
+}
 
 export class AppSidebar{
   constructor({document=globalThis.document,window=globalThis.window,storage=globalThis.localStorage,catalog=()=>null,
-    rail=null,footer=[],onOpenMode=()=>{},onOpenSolution=()=>{},onHome=()=>{},onDomains=()=>{},onTheme=()=>{},onBack=null,sound=null,install=null,
-    fullScreen=null}){
+    rail=null,footer=[],onOpenMode=()=>{},onOpenSolution=()=>{},onOpenList=()=>{},onHome=()=>{},onDomains=()=>{},onTheme=()=>{},onBack=null,sound=null,install=null,
+    fullScreen=null,labOpen=()=>false}){
     // sound: the page's one set of sound settings (shell/sound/sound_settings.js). With it the foot carries a 소리 row.
-    Object.assign(this,{document,window,storage,catalog,rail,footer,onOpenMode,onOpenSolution,onHome,onDomains,onTheme,onBack,sound});
+    // labOpen: whether the number of 연구실 has been given; its rows stand here only then.
+    Object.assign(this,{document,window,storage,catalog,rail,footer,onOpenMode,onOpenSolution,onOpenList,onHome,onDomains,onTheme,onBack,sound,labOpen});
     // What this device can do to keep the app at hand (shell/home_install.js). Made now, not when the sidebar is first
     // shown: a browser's offer to install comes once, soon after the page has loaded.
     this.install=install??new HomeInstall({window,document,onChange:()=>this.paintFoot()});
@@ -100,7 +98,7 @@ export class AppSidebar{
   }
   icon(name,size=18){return iconNode(this.document,name,{size,className:'app-sidebar__icon'});}
   get words(){return shellWords[this.language]??shellWords.ko;}
-  name(solution,item=null){return workspaceLabel(this.language,solution,item);}
+  name(solution,item=null,panel=null){return workspaceLabel(this.language,solution,item,panel);}
   // The home changed its language: every word of the sidebar and the bar is written again.
   setLanguage(language){
     language=language==='en'?'en':'ko';if(language===this.language)return;
@@ -202,13 +200,13 @@ export class AppSidebar{
   }
   get shown(){return Boolean(this.root&&!this.root.hidden);}
   // Where the operator is: a studio page, or a map workspace (the rail's tools belong to it).
-  show({surface,solution,item=null}){
+  show({surface,solution,item=null,panel=null,as=null}){
     if(!this.root)this.mount();
-    if(!SIDEBAR_DOMAINS.includes(homeDomainOf(solution))){this.hide();return false;}
+    if(!SIDEBAR_DOMAINS.includes(partOf(solution,item))){this.hide();return false;}
     if(this.narrow?.matches&&(this.context?.solution?.id!==solution.id||this.context?.item?.id!==item?.id)){
       this.collapsed=true;this.paintFold();
     }
-    this.context={surface,solution,item};
+    this.context={surface,solution,item,panel,as};
     const body=this.document.body;
     body.dataset.appSidebar=this.collapsed?'collapsed':'expanded';body.dataset.appSurface=surface;
     this.root.hidden=false;this.render();this.paintSurface();
@@ -226,14 +224,15 @@ export class AppSidebar{
     this.paintSurface();
   }
   // The map and studios return to the same place.
-  wayBack(){return taskBack(this.language,this.context?.solution);}
+  wayBack(){return taskBack(this.language,this.context?.solution,this.context?.item);}
   // The map is in sight: shown beside the sidebar, not under a studio, not put away by 시야 집중.
   get onMap(){return Boolean(this.shown&&this.context?.surface==='map'&&!this.document.body?.hasAttribute?.('data-focus'));}
   // On the map its bar stands and its credits are in the 출처 list; anywhere else both go back where they were.
   paintSurface(){
     this.dockCredits();
     if(this.onMap){
-      this.topbar.show({solution:this.context.solution,item:this.context.item,name:this.name(this.context.solution,this.context.item),back:this.wayBack()});
+      const {solution,item,panel}=this.context;
+      this.topbar.show({solution,item,name:this.name(solution,item,panel),back:this.wayBack()});
       this.lendMapCredits();
     }else{
       this.topbar.hide();
@@ -283,30 +282,27 @@ export class AppSidebar{
   }
   render(){
     if(!this.root||!this.context)return;
-    const {solution:current,item:currentItem}=this.context,domain=homeDomainOf(current);
-    this.paintDomain(domain);
-    const catalog=this.catalog(),groups=sidebarGroups(catalog,domain),signature=rowsSignature(domain,groups,this.language);
+    const part=partOf(this.context.solution,this.context.item),field=isAam(part)?'aam':part;
+    this.paintDomain(field);
+    const sections=workspaceSections(this.catalog(),field,this.language,{research:isAam(part)&&this.labOpen()});
+    const signature=rowsSignature(field,sections,this.language);
     if(signature!==this.signature){
       // The row that had focus keeps it when the rows are made again.
       const focused=this.document.activeElement,keep=focused&&this.list.contains?.(focused)?focused.dataset?.key??null:null;
-      this.signature=signature;this.build(groups,workspaceSections(catalog,domain,this.language));this.currentRow=null;
+      this.signature=signature;this.build(sections);this.currentRow=null;
       if(keep)[...this.rows.values()].find(row=>row.button.dataset.key===keep)?.button.focus?.({preventScroll:true});
     }
     // What each row stands for now, and which one is the place in sight, written where they stand.
-    const here=current.id;
-    const key=rowKey({solution:current,modes:current.entry==='modes'},currentItem);
+    const tasks=sections.flatMap(section=>section.rows),key=rowInSight(tasks,this.context);
     if(this.currentRow!==key){
       this.currentRow=key;this.expandGroup(this.rows.get(key)?.section);
     }
-    for(const group of groups){
-      const items=group.modes?group.items.map(({item})=>item):[null];
-      for(const item of items){
-        const row=this.rows.get(rowKey(group,item));if(!row)continue;
-        Object.assign(row,{group,item:item??{id:group.solution.id,label:group.solution.label,icon:group.solution.icon}});
-        const now=group.solution.id===here&&(!group.modes||currentItem?.id===item.id);
-        if(now&&row.button.getAttribute('aria-current')!=='page')row.button.setAttribute('aria-current','page');
-        else if(!now&&row.button.getAttribute('aria-current')!==null)row.button.removeAttribute('aria-current');
-      }
+    for(const task of tasks){
+      const row=this.rows.get(task.key);if(!row)continue;
+      row.task=task;
+      const now=task.key===key;
+      if(now&&row.button.getAttribute('aria-current')!=='page')row.button.setAttribute('aria-current','page');
+      else if(!now&&row.button.getAttribute('aria-current')!==null)row.button.removeAttribute('aria-current');
     }
     this.paintFoot();
   }
@@ -317,14 +313,11 @@ export class AppSidebar{
     this.domainButton.replaceChildren(this.icon(meta.icon,18),this.h('span',{class:'app-sidebar__label',text:label}),this.icon('switch',16));
     this.domainButton.title=this.words.domain;this.domainButton.setAttribute('aria-label',`${label}, ${this.words.domain}`);
   }
-  build(groups,sections){
-    const h=this.h.bind(this),nodes=[],bySolution=new Map(groups.map(g=>[g.solution,g]));
+  build(sections){
+    const h=this.h.bind(this),nodes=[];
     this.rows=new Map();this.sections=new Map();
     for(const {id,title,icon,rows} of sections){
-      const children=rows.map(task=>{
-        const {solution,item}=task;
-        return this.row(bySolution.get(solution),item??{id:solution.id,label:solution.label,icon:solution.icon},task,id);
-      });
+      const children=rows.map(task=>this.row(task,id));
       if(id==='library'&&children.length===1){
         nodes.push(h('section',{class:'app-sidebar__group app-sidebar__group--single'},h('ul',{},...children)));
         continue;
@@ -348,18 +341,20 @@ export class AppSidebar{
       list.hidden=!open;
     }
   }
-  row(group,item,{open,label,icon:taskIcon,state,history},section){
-    const h=this.h.bind(this),key=rowKey(group,group.modes?item:null);
+  row(task,section){
+    const h=this.h.bind(this),{open,label,state,key}=task;
     const soon=state==='locked'||state==='not_installed'?homeWords[this.language][state]:this.words.soon;
-    const icon=this.icon(taskIcon||item.icon||group.solution.icon||'dot',18);
     const button=h('button',{type:'button',class:'app-sidebar__row',title:open?label:`${label} (${soon})`,'aria-label':open?label:`${label}, ${soon}`,
-      'data-state':open?null:state,'data-mode':item.id,'data-key':key,disabled:!open},
-      icon,h('span',{class:'app-sidebar__label',text:label}),open?null:h('span',{class:'app-sidebar__soon',text:soon}));
-    const row={button,group,item,section};this.rows.set(key,row);
-    // The row asks what it stands for when it is pressed, so a row kept across places opens the right one.
+      'data-state':open?null:state,'data-mode':task.item?.id??task.solution.id,'data-key':key,disabled:!open},
+      this.icon(task.icon||'dot',18),h('span',{class:'app-sidebar__label',text:label}),open?null:h('span',{class:'app-sidebar__soon',text:soon}));
+    const row={button,task,section};this.rows.set(key,row);
+    // The row asks what it stands for when it is pressed, so a row kept across places opens the right one. 자유 비행
+    // leads to the page with the aircraft also from one of its own rooms.
     if(open)button.onclick=()=>{
+      const {solution,item,panel,list,way}=row.task;
+      if(list)return this.onOpenList(list,way&&{way});
       if(button.getAttribute('aria-current')==='page')return;
-      if(row.group.modes)this.onOpenMode(row.group.solution,row.item,history?'tests':undefined);else this.onOpenSolution(row.group.solution);
+      if(solution.entry==='modes')this.onOpenMode(solution,item,panel??undefined);else this.onOpenSolution(solution);
     };
     return h('li',{},button);
   }

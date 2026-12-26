@@ -6,6 +6,9 @@ import {wideLampEvidence,wideTreeEvidence} from '/visualization/camera_street_la
 import {LandingOptics,LandingVehicleEvidence} from '/visualization/landing_optics.js';
 import {metricAndPhysicalCameras} from './lateral_camera_projection.js';
 import {LandingCamera,lensRgbTile} from './landing_camera.js';
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+// The requests below are answered for the window that opened them.
+joinWorkspace();
 
 const trafficType='application/vnd.aerodt.traffic-tiles.v1';
 const detailType='application/vnd.aerodt.optical-planes.v1';

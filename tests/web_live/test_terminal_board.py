@@ -5,6 +5,8 @@ rule that turns a phase and a clock into a word has to hold on its own. It is
 also what says how many people are standing at which gate, so a status that is
 too generous fills a lounge that is empty in real life.
 """
+from collections import UserDict
+
 import pytest
 
 from models import terminal_board as tb
@@ -147,6 +149,32 @@ def test_rubbish_in_the_day_is_skipped_rather_than_raising():
            {"flight_id": "F7", "origin": "VP1", "destination": "VP2"}]
     view = tb.board(day, {}, "VP1", NOW)
     assert [row["flight_id"] for row in view["departures"]] == ["F1"]
+
+
+def test_a_flight_that_only_reads_like_a_dict_is_on_the_board():
+    # The engine may hand over records of its own instead of dicts. A board that
+    # skips them as rubbish is empty all day and nobody hears of an error.
+    day = UserDict({row["flight_id"]: UserDict(row) for row in DAY})
+    live = UserDict(F3=UserDict(phase="gate_out", skid_carrier=UserDict(phase="secured")))
+    plain = {"F3": {"phase": "gate_out", "skid_carrier": {"phase": "secured"}}}
+    assert tb.board(day, live, "VP1", NOW) == tb.board(DAY, plain, "VP1", NOW)
+    assert tb.day_schedule(day, live, "VP1", NOW) == tb.day_schedule(DAY, plain, "VP1", NOW)
+    assert tb.board(day, live, "VP1", NOW)["departures"][0]["status"] == "boarding"
+
+
+def test_a_day_that_changes_while_it_is_read_keeps_its_text_whole():
+    day = [flight(f"F{index}", "VP1", "VP" + str(index + 10), NOW + index) for index in range(1, 9)]
+
+    class Live:
+        """Answers like a dict, and what the flights say is replaced meanwhile, as another thread might."""
+        def get(self, identifier, default=None):
+            for row in day:
+                row.update({name: "x" * 60 for name, value in row.items() if isinstance(value, str) and name != "origin"})
+            return {"phase": "parked"}
+
+    first = tb.day_schedule(day, Live(), "VP1", NOW)["movements"][0]
+    assert first["flight_id"] in ("F1", "x" * 60) and first["counterpart"] in ("VP11", "x" * 60)
+    assert first["counterpart_name"] in ("VP11역", "x" * 60) and first["gate"] in ("G1", "x" * 60)
 
 
 def test_the_board_is_capped_and_the_cap_keeps_the_soonest():

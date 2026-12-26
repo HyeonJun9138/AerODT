@@ -13,6 +13,7 @@ from models.ground_motion import ACCEL_MPS2
 from models.terminal_paths import segment_distance
 from engine.simulation import holding_queue
 from engine.simulation.holding_queue import HoldingQueue, relative, clip_height, paused_return_yields
+from engine.simulation.mission_phases import Phase, Route
 from engine.simulation.psu_sequencing import VertiportResourceMonitor
 from engine.simulation.terminal_reservations import TerminalReservations
 from engine.contracts.vertiport_resources import VertiportResourceReport, VertiportResourceState
@@ -245,37 +246,35 @@ def test_taxi_step_scans_far_fewer_knots():
 
 # ---- terminal_reservations.blockers -------------------------------------------
 
-class Route:
-    def __init__(self, key):
-        self.key = key
+def climbing(key, east_m):
+    """A route whose climb goes north, that far east of the pad."""
+    longitude = 127. + east_m / (111320. * math.cos(math.radians(37.5)))
+    return Route(key, [Phase('climb', 'climb', [(37.5, longitude, 20.), (37.51, longitude, 300.)], 60.)], {}, {})
 
 
-def test_terminal_blockers_are_remembered_until_a_claim_changes(monkeypatch):
-    asked = []
-    def overlap(self, route, kind, other, other_kind):
-        asked.append((route.key, kind, other.key, other_kind))
-        return {'where': route.key + '/' + other.key} if route.key[0] == other.key[0] else None
-    monkeypatch.setattr(TerminalReservations, 'overlap', overlap)
+def test_terminal_blockers_are_remembered_until_a_claim_changes():
     terminal = TerminalReservations(50., 20.)
     a = {'flight_id': 'A', 'origin': 'VP1', 'destination': 'VP2', 'departure_fato': 'F1', 'arrival_fato': 'F2'}
     b = {'flight_id': 'B', 'origin': 'VP1', 'destination': 'VP2', 'departure_fato': 'F1', 'arrival_fato': 'F2'}
-    assert terminal.acquire(a, Route('x1'), 'departure') == []
-    first = terminal.blockers(b, Route('x2'), 'departure')
-    assert first == [{'where': 'x2/x1', 'flight_id': 'A', 'operation': 'departure', 'vertiport': 'VP1', 'fato': 'F1'}]
-    asked.clear()
-    second = terminal.blockers(b, Route('x2'), 'departure')
-    assert second == first and asked == [], 'the same question is answered from memory'
+    assert terminal.acquire(a, climbing('x1', 0.), 'departure') == []
+    first = terminal.blockers(b, climbing('x2', 10.), 'departure')
+    assert first == [{'reason': 'terminal_paths_overlap', 'horizontal_m': 10., 'vertical_gap_m': 0., 'stages': ['climb', 'climb'],
+                      'flight_id': 'A', 'operation': 'departure', 'vertiport': 'VP1', 'fato': 'F1'}]
+    second = terminal.blockers(b, climbing('x2', 900.), 'departure')
+    assert second == first, 'a route is known by its key: the same question is answered from memory'
     second[0]['fato'] = 'edited'
-    assert terminal.blockers(b, Route('x2'), 'departure')[0]['fato'] == 'F1', 'a caller editing an answer edits nothing kept'
-    assert terminal.blockers(b, Route('y2'), 'departure') == [] and asked, 'another route is another question'
-    asked.clear()
+    assert terminal.blockers(b, climbing('x2', 10.), 'departure')[0]['fato'] == 'F1', 'a caller editing an answer edits nothing kept'
+    assert terminal.blockers(b, climbing('y2', 900.), 'departure') == [], 'another route is another question'
     assert terminal.release('A', 'departure') is True
-    assert terminal.blockers(b, Route('x2'), 'departure') == [], 'a released claim no longer blocks: the remembered answer went with it'
+    assert terminal.blockers(b, climbing('x2', 10.), 'departure') == [], 'a released claim no longer blocks: the remembered answer went with it'
     assert terminal.release('A', 'departure') is False
-    terminal.acquire(a, Route('x1'), 'departure')
-    assert terminal.blockers(b, Route('x2'), 'departure') == first and asked, 'a new claim is asked about again'
+    terminal.acquire(a, climbing('x1', 0.), 'departure')
+    assert terminal.blockers(b, climbing('x2', 10.), 'departure') == first, 'a new claim blocks again'
+    terminal.acquire(a, climbing('z1', 900.), 'departure')
+    assert terminal.blockers(b, climbing('x2', 10.), 'departure') == [], 'a claim that takes another route is asked about again'
+    terminal.acquire(a, climbing('x1', 0.), 'departure')
     terminal.enabled = False
-    assert terminal.blockers(b, Route('x2'), 'departure') == []
+    assert terminal.blockers(b, climbing('x2', 10.), 'departure') == []
 
 
 # ---- psu_sequencing.VertiportResourceMonitor ----------------------------------

@@ -1,6 +1,6 @@
 import {workspaceUrl} from '../../../../../platform/web/shell/simulation_workspace.js';
-import {ManualFlightPanel} from './manual_flight_panel.js?v=20260918-pause-recovery';
-import {ManualFlightDisplay} from './manual_flight_display.js?v=20260918-turn-continuity';
+import {ManualFlightPanel} from './manual_flight_panel.js';
+import {ManualFlightDisplay} from './manual_flight_display.js';
 // How many commands may be unanswered at once. With one, a reply that arrived
 // just after a tick cost the whole next tick, so the gap the server steps by
 // doubled and a turn came in lumps; at a 60 ms round trip the effective control
@@ -19,6 +19,17 @@ const CONTROL_MS=50;
 const HEARTBEAT_MS=4000;
 // How long before the issued approach time the cockpit says so out loud.
 const APPROACH_CALL_S=60;
+// What the keys read of the flight before they move the lever: the climb, the height over the place of departure, the
+// height over a deck of this flight while the aircraft is near one of the two, and the speed the wing is to keep.
+export function motionOf(sample,plan){
+ const at=sample?.position;
+ if(!at)return null;
+ const ends=[plan?.legs?.[0]?.path?.[0],plan?.legs?.at?.(-1)?.path?.at?.(-1)].filter(point=>point?.length>2);
+ const away=point=>Math.hypot((point[0]-at.longitude)*111320*Math.cos(at.latitude*Math.PI/180),(point[1]-at.latitude)*111320);
+ const near=ends.find(point=>away(point)<120);
+ return {airborne:sample.airborne,tilt:sample.tilt_deg,climb:-(sample.velocity_ned_mps?.[2]??0),
+  rise:ends[0]?at.altitude_m-ends[0][2]:NaN,height:near?at.altitude_m-near[2]:NaN,held:sample.actuator_observation?.commanded_speed_mps??null};
+}
 let heartbeatSource=null;
 function heartbeatWorker(){
  // Anywhere without workers -- a test, a locked-down page -- simply keeps the
@@ -262,6 +273,7 @@ export class ManualFlightSession {
   this.sendDueControls(now);
   const sample=this.display.sample(now,this.panel.input.active,this.lastCommand);
   if(sample){this.displayed=sample;this.onSample(sample);}
+  this.panel.allowExit?.(!this.twin||!sample?.airborne||this.advisory?.departed!==false);
   // Unconditional, unlike the sample above: a person standing on the deck
   // is still walking on the frames where the aircraft's interpolation had
   // nothing new to say, and their camera must never stall.
@@ -302,10 +314,12 @@ export class ManualFlightSession {
   if(this.inFlight>0&&now-(this.lastAck??now)>2000&&this.panel.input.active)this.panel.input.suspend('transport');
   this.recoverTransport();
   const sample=this.display?.latest;
+  this.panel.input.motion=motionOf(sample,this.plan);
   const handsOff=Boolean(sample?.ground_handling?.locked || this.groundPending ||
     sample?.autopilot?.enabled || this.autopilotPending);
   let command=this.panel.tick(dt,handsOff);
   command=this.panel.input.groundIdle(command,now-(this.lastAck??-Infinity)<=500?this.display?.latest:null,dt);
+  command=this.panel.input.liftStraight(command,this.display?.latest);
    if(this.display?.latest?.ground_handling?.locked&&command){this.panel.input.keys.clear();this.panel.input.setThrottle(0);this.panel.releaseStick();this.panel.input.setYaw(0);command={...command,throttle:0,roll:0,pitch:0,yaw:0,flight_mode:'multirotor'};}
    this.lastCommand=command;
   if(!command&&this.socket?.readyState===1&&now-(this.lastHeartbeat??0)>1000){this.lastHeartbeat=now;this.socket.send(JSON.stringify({type:'keepalive'}));}

@@ -34,11 +34,11 @@ export class CockpitEntryScreen {
     this.fill = el('i', {class: 'cockpit-entry-fill'});
     this.step = el('p', {class: 'cockpit-entry-step'});
     this.note = el('p', {class: 'cockpit-entry-note', text: NOTE});
-    this.root = el('section', {id: 'cockpit-entry', hidden: '', 'data-phase': 'preparing',
+    this.root = el('section', {id: 'cockpit-entry', class: 'adt-ambient', hidden: '', 'data-phase': 'preparing',
       'aria-label': '조종석 준비', 'aria-live': 'polite', 'aria-busy': 'false'},
       el('div', {class: 'cockpit-entry-frame'},
         this.art,
-        el('p', {class: 'cockpit-entry-eyebrow', text: 'MANUAL FLIGHT'}),
+        el('p', {class: 'cockpit-entry-eyebrow', text: '수동 비행'}),
         this.callsign, this.route,
         el('div', {class: 'cockpit-entry-rule'}, this.fill),
         this.step, this.note));
@@ -51,14 +51,24 @@ export class CockpitEntryScreen {
   // what the wait is for.
   show(assignment = {}) {
     this.stopView?.();
-    this.stopView = playRotorView(this.document, assetRotorView(assignment.asset_id), image => {
-      if (image) this.art.replaceChildren(image);
-      else this.art.replaceChildren();
-    });
+    const id = assignment.asset_id, turning = assetRotorView(id);
+    this.art.replaceChildren();
+    if (turning) {
+      this.stopView = playRotorView(this.document, turning, image => {
+        if (image) this.art.replaceChildren(image);
+        else this.art.replaceChildren();
+      });
+    } else if (id) {
+      // The concept aircraft of a day have a still picture, the one of the shelf.
+      const still = buildElement(this.document, 'img', {class: 'cockpit-entry-still', alt: '',
+        src: `/visual-assets/aircraft/civilian/${id}/practice.webp`, onerror: () => still.remove()});
+      this.art.append(still);
+      this.stopView = () => this.art.replaceChildren();
+    }
     const flight = assignment.flight ?? {};
     const pair = [flight.origin, flight.destination].filter(Boolean);
     this.callsign.textContent = assignment.aircraft_id ?? '';
-    this.route.textContent = [pair.length === 2 ? `${pair[0]} → ${pair[1]}` : '', assignment.label ?? '']
+    this.route.textContent = [pair.length === 2 ? `${pair[0]} 출발, ${pair[1]} 도착` : '', assignment.label ?? '']
       .filter(Boolean).join(', ');
     this.fraction = 0;
     this.fill.style.width = '0%';
@@ -101,8 +111,7 @@ export class CockpitEntryScreen {
     this.fadeTimer = later(() => {this.fadeTimer = null; this.hide();}, FAIL_MS);
   }
 
-  // A fade rather than a cut, because what is behind it is already the cockpit:
-  // one dark surface into another, with nothing to flinch at. Somewhere without
+  // A fade rather than a cut: what is behind it is already the cockpit. Somewhere without
   // a timer to hang the fade on it simply goes, so a stripped page or a test can
   // never be left with the screen up.
   hide() {

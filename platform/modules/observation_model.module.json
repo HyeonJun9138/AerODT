@@ -8,7 +8,9 @@
   "requires": [
     "aircraft_model",
     "mission_model",
-    "role_agent_fm"
+    "role_agent_fm",
+    "day_engine",
+    "foundation"
   ],
   "owns": [
     "engine/simulation/physical_sensors.py",
@@ -18,7 +20,31 @@
     "solutions/aam/integrated_operations/mission/ground_crew.py",
     "models/packages/uam_known_bias",
     "models/packages/physical_uam_sensors",
-    "models/packages/uam_sensor_alignment"
+    "models/packages/uam_sensor_alignment",
+    "engine/simulation/bindings/physical_sensor_bias.cpp",
+    "engine/simulation/bindings/physical_sensors.cpp",
+    "engine/simulation/bindings/sensor_packets.hpp",
+    "engine/simulation/bindings/manual_altitude.cpp",
+    "engine/simulation/include/aerodt/engine/simulation/manual_altitude.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/physical_sensor_bias.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/physical_sensors.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/sensors",
+    "engine/simulation/src/manual_altitude.cpp",
+    "engine/simulation/src/physical_sensor_bias.cpp",
+    "engine/simulation/src/physical_sensors.cpp",
+    "engine/simulation/src/sensors",
+    "models/bindings/sensor_calibration.cpp",
+    "models/detection_models/flying_objects_v1",
+    "models/include/aerodt/models/sensor_calibration.hpp",
+    "models/sensor_calibration.py",
+    "models/src/sensor_calibration.cpp",
+    "solutions/aam/integrated_operations/mission/bindings/ground_crew.cpp",
+    "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/ground_crew.hpp",
+    "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/ground_crew_records.hpp",
+    "solutions/aam/integrated_operations/mission/src/ground_crew.cpp",
+    "solutions/aam/integrated_operations/mission/src/ground_crew_post.cpp",
+    "solutions/aam/integrated_operations/mission/src/ground_crew_walks.cpp",
+    "solutions/aam/integrated_operations/mission/src/ground_crew_walks.hpp"
   ],
   "must_not_import": [
     "intelligence",

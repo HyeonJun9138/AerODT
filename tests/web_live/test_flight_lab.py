@@ -17,6 +17,7 @@ from server.simulation_host.research_pin import configure
 from server.web_dashboard.application import create_app
 from solutions.aam.aircraft_design import desain
 from solutions.aam.aircraft_analysis import trials
+from solutions.aam.aircraft_analysis.hangar import Hangar
 
 LAB = "/api/v1/flight-lab/"
 ROOT = Path(__file__).resolve().parents[2]
@@ -164,6 +165,22 @@ def test_simultaneous_revision_writes(tmp_path):
     for n in range(21):
         repo.record("one", first["id"], {"n": n})
     assert [v["n"] for v in repo.tests("one", first["id"])] == list(range(20, 0, -1))
+
+
+def test_the_flights_of_a_shape_are_found_behind_many_of_other_shapes(tmp_path):
+    # Three other shapes were tried on the way, twenty flights each, and the first one was taken again: its own flights were gone.
+    repo = ElectricDesigns(tmp_path / "shapes.sqlite")
+    hangar = Hangar(repo)
+    hangar.owner.set("one")
+    saved = repo.save("one", ALTO)
+    for n in range(5):
+        repo.record("one", saved["id"], dict(n=n))
+    for span_m in (13., 14., 15.):
+        saved = repo.save("one", dict(ALTO, span_m=span_m), saved["id"])
+        for _ in range(20):
+            repo.record("one", saved["id"], dict(n=99))
+    saved = repo.save("one", dict(ALTO, accent="#cc3344"), saved["id"])
+    assert [row["n"] for row in hangar.tests(saved["id"])] == [4, 3, 2, 1, 0]
 
 
 @pytest.mark.parametrize("aircraft", [ALTO, {k:v for k,v in QUAD.items() if k!="shell"},

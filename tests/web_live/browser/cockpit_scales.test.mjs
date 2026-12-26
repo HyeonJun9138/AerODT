@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {UNIT_SETS, unitSet, tapeMarks, vsiFraction, formatSpeed, formatAltitude, formatVertical, localVelocity, courseDeviation, angleDelta, FLIGHT_PATH_MIN_MPS}
-  from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_scales.js';
+  from '../../../platform/web/flight_instruments.js';
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
 

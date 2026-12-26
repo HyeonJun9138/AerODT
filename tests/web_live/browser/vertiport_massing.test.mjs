@@ -1,3 +1,4 @@
+import {covers} from './owned_files.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
@@ -298,6 +299,6 @@ test('every part has a colour in every character, and the layer wires the finer 
   assert.match(layer, /joinMeshes\(ground, massing \? massingMesh\(layout, shell, massing\.plan\) : null, profile\)/);
   assert.match(layer, /id: prefix \+ 'mass', polygon/);
   const spec = JSON.parse(readFileSync(new URL('../../../platform/modules/visualization.module.json', import.meta.url), 'utf8'));
-  assert.ok(spec.owns.includes('visualization/web'), 'the module that owns the map owns this');
+  assert.ok(covers(spec.owns, 'visualization/web/vertiport_massing.js'), 'the module that owns the map owns this');
   assert.ok(spec.owns.includes('tests/web_live/browser/vertiport_massing.test.mjs'));
 });

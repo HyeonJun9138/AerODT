@@ -1,6 +1,8 @@
 """GET /api/v1/solutions: what the home screen is told about each solution."""
 import json
+import re
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,8 +29,28 @@ def test_runtime_catalog_still_requires_actual_code_and_assets(tmp_path):
     assert runtime().installed
     assert not registry.load_modules(tmp_path, tmp_path)["demo"].installed
 
+
+def test_the_server_image_holds_every_module(tmp_path):
+    """In an empty folder everything a module needs at run time is missing: exactly that has to be copied into the image."""
+    deployment = ROOT / "tools/deployment/dashboard"
+    text = (deployment / "Dockerfile").read_text(encoding="utf-8")
+    copied = [source for line in re.findall(r"^COPY (?!--from)(.+)$", text.split(" AS dashboard\n")[1], re.M) for source in line.split()[:-1]]
+    rules = [line for line in (deployment / "Dockerfile.dockerignore").read_text(encoding="utf-8").splitlines()
+             if line not in ("", "**") and not line.startswith("#")]
+    sent = [rule[1:].removesuffix("**") for rule in rules if rule.startswith("!")]
+    kept_back = [rule.removeprefix("**/").removesuffix("/") for rule in rules if rule.startswith("**/")]
+    needed = {(name, path) for name, module in registry.load_modules(tmp_path, runtime_only=True).items() for path in module.missing}
+    assert len(needed) > 500
+    for places in (copied, sent):  # a folder is there as soon as one of its files is
+        assert not sorted((name, path) for name, path in needed if not any(
+            path == place or place.startswith(path + "/") or (place.endswith("/") and f"{path}/".startswith(place)) for place in places))
+    assert not sorted((name, path) for name, path in needed
+                      if any(fnmatch(part, pattern) for part in path.split("/") for pattern in kept_back))
+
+
 # Work surfaces the browser shell knows how to open (shell/stage_rail.js).
-SURFACES = {"environment", "simulation", "stakeholders", "prediction", "analysis", "live", "library", "vertiport", "routes", "infrastructure", "psu", "operations", "operations_watch", "link_test", "operational_twin", "landing_assist", "vehicle_monitor", "vehicle_vdt", "orbit_design", "sdc_operations", "sdc_hybrid", "sdc_sync", "isdc_concept", "odt_scenario", "drone_flight", "drone_conventional", "drone_reality_view", "model_gallery"}
+SURFACES = {"environment", "simulation", "stakeholders", "prediction", "analysis", "live", "library", "vertiport", "routes", "infrastructure", "psu", "operations", "operations_watch", "link_test", "operational_twin", "landing_assist", "vehicle_monitor", "vehicle_vdt", "orbit_design", "sdc_operations", "sdc_hybrid", "sdc_sync", "isdc_concept", "odt_scenario", "drone_flight", "drone_conventional", "drone_reality_view", "model_gallery",
+            "flight_design", "flight_plan", "flight_records", "operations_flight"}
 STATES = {"ready", "needs_link", "not_installed", "planned"}
 # An item may also be locked: the feature exists but is being reshaped for that solution.
 ITEM_STATES = STATES | {"locked"}
@@ -36,7 +58,8 @@ ITEM_STATES = STATES | {"locked"}
 
 def test_profile_groups_preserve_existing_selector_and_storage_ids():
     expected = {
-        "aam": {("uam", "design_analysis"), ("uam", "flight_lab"), ("uam", "flight_test_twin"),
+        "aam": {("uam", "design_analysis"), ("uam", "flight_design"), ("uam", "flight_map"),
+                ("uam", "flight_lab"), ("uam", "flight_test_twin"),
                 ("uam", "learning_lab"), ("uam", "operations_twin"), ("drone", "flight_sim"),
                 ("drone", "ai_labs"), ("library", "uam"), ("library", "drone")},
         "satellite": {("satellite", "orbit_sim"), ("satellite", "satellite_observation"),
@@ -101,10 +124,19 @@ def test_cinema_is_installed_alongside_the_legacy_collection_entries():
     homes = {}
     for solution in solutions:
         homes.setdefault(solution["home_domain"], []).append(solution)
-    assert set(homes) == {"uam", "drone", "satellite", "cinema", "flight_lab"}
+    assert set(homes) == {"uam", "drone", "satellite", "cinema", "flight_design", "flight_lab"}
     [lab] = homes.pop("flight_lab")
-    assert (lab["domain"], lab["entry"], lab["state"]) == ("uam", "studio", "ready")
-    assert lab["stages"][0]["items"][0]["opens"] == "flight_lab"
+    assert (lab["domain"], lab["entry"], lab["state"], lab["default_mode"]) == ("uam", "modes", "ready", "tunnel")
+    assert [(item["id"], item["opens"], item["state"]) for item in lab["stages"][0]["items"]] == [
+        ("tunnel", "flight_lab", "ready"), ("thrust", "flight_lab", "ready")]
+    [design] = homes.pop("flight_design")
+    assert (design["domain"], design["entry"], design["state"], design["default_mode"]) == ("uam", "modes", "ready", "shape")
+    assert [(item["id"], item["opens"], item["state"]) for item in design["stages"][0]["items"]] == [
+        (step, "flight_design", "ready") for step in ("shape", "model", "control", "check")]
+    planned = next(s for s in homes["drone"] if s["id"] == "flight_map")
+    assert (planned["domain"], planned["entry"], planned["state"], planned["default_mode"]) == ("uam", "modes", "ready", "plan")
+    assert [(item["id"], item["opens"], item["state"]) for item in planned["stages"][0]["items"]] == [
+        ("plan", "flight_plan", "ready"), ("records", "flight_records", "ready"), ("flight", "operations_flight", "ready")]
     [cinema] = homes.pop("cinema")
     assert (cinema["domain"], cinema["entry"], cinema["state"]) == ("library", "studio", "ready")
     assert cinema["stages"][0]["items"][0]["opens"] == "model_gallery"

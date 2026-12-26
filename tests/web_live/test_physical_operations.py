@@ -1,3 +1,4 @@
+import os
 import asyncio
 from copy import deepcopy
 import json
@@ -134,3 +135,19 @@ def test_operations_http_and_read_views_have_no_mutation_endpoints(tmp_path):
             assert (await c.post('/api/v1/operations',json={'action':'clear'})).status_code==405
             assert (await c.get('/api/v1/operations?after=-1')).status_code==422
     asyncio.run(run())
+
+
+def test_the_revision_of_the_rules_names_what_is_loaded_and_flown(tmp_path,monkeypatch):
+    from foundation.native import library_paths
+    from solutions.aam.integrated_operations.mission.operating_revision import operating_revision
+    for name in ('AERODT_UAM_PILOT_LIBRARY','AERODT_UAM_MANUAL_LIBRARY','AERODT_UAM_FLIGHT_RUNNER'):monkeypatch.delenv(name,raising=False)
+    monkeypatch.setenv('AERODT_NATIVE_MODEL_DIRECTORY',str(tmp_path))
+    ending={'nt':('','.dll')}.get(os.name,('lib','.so'))
+    model=tmp_path/f'{ending[0]}aerodt_uam_pilot_made{ending[1]}';model.write_bytes(b'one')
+    (tmp_path/'aerodt_uam_pilot_made.replaced').write_bytes(b'old')
+    first=operating_revision()
+    assert model.name in first['files'] and 'aerodt_uam_pilot_made.replaced' not in first['files']
+    assert {path.name for path in library_paths()}<={name.rsplit('/',1)[-1] for name in first['files']}
+    assert operating_revision()==first
+    model.write_bytes(b'two')
+    assert operating_revision()['revision']!=first['revision']

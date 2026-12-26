@@ -106,10 +106,3 @@ class PrismPredictor(nn.Module):
             "mode_logits": self.mode_head(feat),   # [B,K]
             "type_logits": self.type_head(feat),   # [B,C]
         }
-
-    def count_parameters(self) -> int:
-        return sum(p.numel() for p in self.parameters() if p.requires_grad)
-
-
-def build_model(model_cfg: dict) -> PrismPredictor:
-    return PrismPredictor(model_cfg)

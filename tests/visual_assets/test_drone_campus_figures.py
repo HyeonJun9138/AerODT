@@ -76,7 +76,7 @@ def test_registered_camera_depth_preserves_the_front_surface_and_rejects_hidden_
 
 def test_engineering_windows_keep_physical_depth_and_the_road_uses_the_native_centerline():
     survey = json.loads((ASSETS / "engineering_frontages.json").read_bytes())
-    site = json.loads((ASSETS.parents[4] / "data/simulation/drone/konkuk_campus.json").read_bytes())
+    site = json.loads((ASSETS.parents[3] / "data/simulation/drone/konkuk_campus.json").read_bytes())
     road = survey["road"]
     path = next(way for way in site["paths"] if way["osm"] == road["osm"])
     assert {tuple(v) for v in (road["start"], road["end"])} == set(map(tuple, path["points"][:2]))

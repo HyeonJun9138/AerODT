@@ -1,0 +1,26 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>Library stage review</title>
+<script type="importmap">{"imports":{"three":"/vendor/build/three.module.js","three/addons/":"/vendor/examples/jsm/"}}</script>
+<style>html,body{margin:0;height:100%;background:#080e13}#host{position:absolute;inset:0}canvas{display:block;width:100%;height:100%}</style></head>
+<body><div id="host"></div><script type="module">
+// The stage of the Cinema studio alone, for looking at a look (python tools/visual_assets/preview_server.py).
+// /stage_review.html?asset=kp2a&look=showroom&theme=light
+import {loadThree} from '/solutions/cinema/studio/ui/three_runtime.js';
+import {ModelStage} from '/solutions/cinema/studio/ui/model_stage.js';
+import {lookSettings,DEFAULT_SETTINGS} from '/solutions/cinema/studio/ui/stage_looks.js';
+const q=new URLSearchParams(location.search),host=document.getElementById('host');
+const index=await (await fetch('/visual-assets/gallery_index.json')).json();
+const parts=await loadThree();
+const stage=new ModelStage({parts,host,window,document});
+stage.setTheme(q.get('theme')??'dark');
+const fit=()=>stage.setSize(host.clientWidth,host.clientHeight);fit();addEventListener('resize',fit);
+const show=async(id,variant)=>{const asset=index.assets.find(a=>a.id===id);const v=asset.variants.find(x=>x.id===variant)??asset.variants[0];window.facts=await stage.load(asset,v);return window.facts;};
+stage.set({...DEFAULT_SETTINGS,...lookSettings(q.get('look')??'studio')});
+stage.start();
+const probe=()=>{const before=stage.settings.background;stage.set({background:'clear'});stage.sample(0);stage.present();
+  const c=document.createElement('canvas');c.width=stage.width;c.height=stage.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(stage.canvas,0,0);
+  const d=x.getImageData(0,0,c.width,c.height).data;let n=0,sum=0,clip=0,r=0,g=0,b=0;
+  for(let i=0;i<d.length;i+=4){if(d[i+3]<250)continue;const l=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];n++;sum+=l;r+=d[i];g+=d[i+1];b+=d[i+2];if(l>247)clip++;}
+  stage.set({background:before});return {pixels:n,mean:Math.round(sum/n),rgb:[r,g,b].map(v=>Math.round(v/n)),clipped:+(clip/n*100).toFixed(1)};};
+Object.assign(window,{stage,index,show,lookSettings,DEFAULT_SETTINGS,probe,ready:false});
+await show(q.get('asset')??'kp2a',q.get('variant'));window.ready=true;
+</script></body></html>

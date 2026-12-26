@@ -12,7 +12,7 @@ const html=readFileSync(new URL('index.html',web),'utf8');
 const source=readFileSync(new URL('selection_panel.js',web),'utf8').replace(/from '([^']+)'/g,(_,path)=>
   `from '${path.startsWith('/visualization/')?new URL(path.slice(15),visual).href:browserResourceFile('/static/'+ path).href}'`);
 const {SelectionPanel}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const entity={entity_id:'scenario:UAM7',name:'UAM7 · FPL42',source:'scenario',kind:'uam',quality:'nominal',
+const entity={entity_id:'scenario:UAM7',name:'UAM7, FPL42',source:'scenario',kind:'uam',quality:'nominal',
   provenance:'simulation',derivation:'simulated',orientation_source:'attitude',latitude_deg:37.5,longitude_deg:126.9,
   altitude_m:304.8,velocity_ecef_mps:[30,40,0],heading_deg:55,pitch_deg:1,roll_deg:-2,tilt_deg:90,
   rotor_radps:200,flight_phase:'cruise',state_time:100,observation_time:100};
@@ -265,7 +265,7 @@ test('the parked summary explains the charger state and keeps a location if no d
   const state={phase:'parked',stand:'G3',vertiport:'VP001'};
   const at=energy=>({standPortName:'여의도',state:{...state,energy},remaining:0,completed:1});
   const view=describeMissionOverview(at({charge_state:'charging'}));
-  assert.equal(view.from,'여의도');assert.equal(view.to,'G3');assert.equal(view.separator,'·');
+  assert.equal(view.from,'여의도');assert.equal(view.to,'G3');assert.equal(view.separator,'|');
   assert.equal(describeMission(at({})).fields.find(row=>row.key==='stand').value,'여의도 G3');
   assert.equal(describeMissionOverview({state}).from,'VP001');
   for(const [charge_state,message] of Object.entries({connecting:'충전기 연결 중',charging:'충전 중',complete:'충전 완료',unavailable:'충전기 이용 불가'})){

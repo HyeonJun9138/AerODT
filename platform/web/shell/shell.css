@@ -20,7 +20,7 @@
 .home-back.adt-btn[hidden]{display:none}
 .home-back__arrow{flex:none;color:var(--adt-color-accent)}
 #home[data-catalog-error] .home-shell :is(.home-main .home-heading,.home-top .domain-back){display:none}
-#home[data-catalog-error] .home-status{order:-1;color:var(--adt-color-status-danger)}
+#home:is([data-catalog-error],[data-open-error]) .home-status{order:-1;color:var(--adt-color-status-danger)}
 #home[data-catalog-error] .home-cards{display:flex;justify-content:center}
 /* A solution has its own directory of studios. Keep the solution catalogue as tiles. */
 #home[data-level="modes"] .home-picker{display:grid;grid-template-columns:minmax(min-content,.8fr) minmax(0,1.8fr);
@@ -294,15 +294,16 @@
   html[data-picker-transition] #home[data-level="modes"] .home-title:not(:has(.studio-brand__name)),
   html[data-picker-transition] #home[data-level="modes"] .home-title .studio-brand__name{view-transition-name:studio-title}
   html[data-picker-transition] #home :is([data-morph-card],.home-title) .studio-brand__mark{view-transition-name:studio-mark}
+  /* The list may stand over an open studio: of the two only the list, which is seen, has the names then. */
   html[data-studio-transition] #home,
-  html[data-studio-transition] #studio-shell{view-transition-name:studio-content}
+  html[data-studio-transition]:not(:has(#home[open])) #studio-shell{view-transition-name:studio-content}
   html[data-studio-transition] [data-studio-target],
-  html[data-studio-transition] .studio-shell__body{view-transition-name:studio-surface}
+  html[data-studio-transition]:not(:has(#home[open])) .studio-shell__body{view-transition-name:studio-surface}
   html[data-studio-transition] #home [data-studio-target]:focus-visible{outline:none}
   html[data-studio-transition] [data-studio-target] .studio-brand__name,
-  html[data-studio-transition] .studio-shell__title .studio-brand__name{view-transition-name:studio-title}
+  html[data-studio-transition]:not(:has(#home[open])) .studio-shell__title .studio-brand__name{view-transition-name:studio-title}
   html[data-studio-transition] [data-studio-target] .studio-brand__mark,
-  html[data-studio-transition] .studio-shell__title .studio-brand__mark{view-transition-name:studio-mark}
+  html[data-studio-transition]:not(:has(#home[open])) .studio-shell__title .studio-brand__mark{view-transition-name:studio-mark}
   html[data-studio-transition]::view-transition{background:var(--adt-color-bg)}
   html:is([data-picker-transition],[data-studio-transition])::view-transition{pointer-events:none}
   html:is([data-picker-transition],[data-studio-transition])::view-transition-group(studio-surface),

@@ -25,7 +25,7 @@ export class VertiportPanel {
   get liveSource(){
     const state=this.live??this.schedule;
     if(!state?.clock)return this.reading?'수신 중':'미연결';
-    return (state.source==='physical'?'Physical ':'시뮬레이션 ')+state.clock+(state.stale?' · 수신 지연':'');
+    return (state.source==='physical'?'Physical ':'시뮬레이션 ')+state.clock+(state.stale?', 수신 지연':'');
   }
   // Both snapshots are read for the same deck. A new selection invalidates
   // both promises, even if the first request returns after the second one.
@@ -236,7 +236,7 @@ export class VertiportPanel {
     if(resource){
       const state=states?.get(resource.key);
       detail.textContent=[RESOURCE_NAMES[resource.kind]+' '+resource.id,STATUS[state?.state??'unknown'],
-        ...(state?.occupants??[]),state?.activity,state?.reason].filter(Boolean).join(' · ');
+        ...(state?.occupants??[]),state?.activity,state?.reason].filter(Boolean).join(', ');
     }
     schedule.paint();
     const {details,activeBoard}=this.monitor;

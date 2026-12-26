@@ -143,6 +143,26 @@ def test_cache_refresh_and_generation_change(tmp_path):
     session.data['meta']['scenario_id']='day-2';reports.summary();assert session.calls==3
 
 
+def test_a_stored_recording_is_read_again_only_when_its_files_change(tmp_path):
+    day=source();identifier=day['meta']['scenario_id'];write_operations(tmp_path/identifier,day)
+    records=OperationsRecords(tmp_path);read=records.read;reads=[]
+    records.read=lambda name:(reads.append(name),read(name))[1]
+    now=[0];reports=OperationsReports(Session(),records,clock=lambda:now[0])
+    first=reports.report(identifier);now[0]=10
+    assert reports.report(identifier) is first and reads==[identifier]
+    day['plans'][0]['aircraft_id']='another';write_operations(tmp_path/identifier,day)
+    second=reports.report(identifier);assert second is not first and len(reads)==2
+    # A day that is still flown: its events grow, and its checkpoint is written again now and then.
+    (tmp_path/identifier/'events.jsonl').write_text('{}\n',encoding='utf-8');now[0]=20
+    assert reports.report(identifier) is second
+    now[0]=30;day['plans'][0]['aircraft_id']='third';write_operations(tmp_path/identifier,day);third=reports.report(identifier)
+    day['plans'][0]['aircraft_id']='fourth';write_operations(tmp_path/identifier,day);now[0]=34
+    assert reports.report(identifier) is third and len(reads)==3
+    now[0]=36;assert reports.report(identifier) is not third and len(reads)==4
+    now[0]=50;(tmp_path/identifier/'operations.json').unlink();(tmp_path/identifier/'events.jsonl').unlink()
+    with pytest.raises((OSError,ValueError)):reports.report(identifier)
+
+
 def test_csv_formula_neutralization_and_numeric_time_units(tmp_path):
     session=Session();session.data['plans'][0]['aircraft_id']='=1+1'
     reports=OperationsReports(session,OperationsRecords(tmp_path))

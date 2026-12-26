@@ -4,6 +4,7 @@
 // chase and overhead views are cameras, and keep the narrower picture they were composed for.
 // Presentation only: nothing here touches the flight.
 import {CHASE, HeadingSpring} from './chase_follow.js';
+import {CHASE_WAY_KEY, chaseWay} from './flight_views.js';
 
 // Horizontal angle for the pilot's view (the larger side of the picture, as Cesium reads it).
 export const GROUND_FOV_DEG = 90;
@@ -74,7 +75,23 @@ const clampShare = (value, limit) => Math.max(-limit, Math.min(limit, value));
 // 'heading' turns with it on a spring arm and puts it low in the clear part of the picture; 'free' keeps its own
 // bearing over the ground while the aircraft yaws under it. A drone yaws quicker than an air taxi, so its spring is
 // stiffer: a 90°/s pirouette is followed about 30° late, and a 2 Hz yaw ripple is kept to a fifth of itself.
-export const DRONE_CHASE_KEY = 'aerodt.drone.chaseStyle';
+// The choice is the map's too: one name for every flight (flight_views.js). What was chosen here before that is read once.
+const OLD_CHASE_KEY = 'aerodt.drone.chaseStyle';
+export function readChaseWay(storage) {
+  try {
+    const old = storage?.getItem(OLD_CHASE_KEY);
+    if (old) {
+      storage.removeItem(OLD_CHASE_KEY);
+      if (!storage.getItem(CHASE_WAY_KEY)) storage.setItem(CHASE_WAY_KEY, chaseWay(old));
+    }
+    return chaseWay(storage?.getItem(CHASE_WAY_KEY));
+  } catch {
+    return chaseWay(null);   // a private window keeps nothing
+  }
+}
+export function saveChaseWay(storage, way) {
+  try {storage?.setItem(CHASE_WAY_KEY, chaseWay(way));} catch { /* not kept */ }
+}
 export const DRONE_CHASE_OMEGA = 6;
 const wrapDegrees = degrees => degrees - 360 * Math.round(degrees / 360);
 // Looking steeply down or up there is no lower middle of the picture to keep: the shift fades out from 45° to 75°.
@@ -108,6 +125,21 @@ export class ChaseOrbit {
       this.pivotUp = this.targetPivotUp = span > 6 ? .038 : .01;
       this.flightRange = Math.max(this.range, span * (vdt ? 2.65 : 2.4));
     }
+  }
+
+  // The view comes back from another one: at once where it stands by now, with the heading of now. What the orbit was
+  // still easing to when it was left (the move from the stand, an old heading) is no swing round the aircraft later.
+  // `flying`: the aircraft left its stand while it was seen from its seat, and nobody told this view.
+  arrive(flying = false) {
+    if (flying) this.trackFlight();
+    if (this.onStand) return;
+    this.spring.reset();
+    this.tracking = false;
+    this.azimuth = this.targetAzimuth;
+    this.elevation = this.targetElevation;
+    this.range = this.targetRange;
+    this.pivotUp = this.targetPivotUp;
+    this.pivotSide = this.targetPivotSide;
   }
 
   // A change of way keeps the picture where it is: the bearing is carried across, and to the heading the camera then

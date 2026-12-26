@@ -14,7 +14,7 @@
 // has loaded — or if it fails — the marker point carries it, so the flight is
 // never invisible.
 import {showCabin,showDoors,cabinAt,manualCabinAt} from './cabin_passengers.js';
-import {ManualTurnaround} from './manual_turnaround.js?v=20260921-fleet-ground';
+import {ManualTurnaround} from './manual_turnaround.js';
 import {plannedSkidPose,SkidCarrier} from './skid_carrier.js';
 import {loadVisualModel,visualModelScale} from './visual_asset_loader.js';
 import {stageAirframe} from './parallel_shader_compile.js';
@@ -24,6 +24,8 @@ import {GearPose,gearInput} from './gear_pose.js';
 import {ControlSurfacePose} from './control_surface_pose.js';
 import {PassengerBoardingLayer, boardingWindow, walkersAt} from './passenger_boarding.js';
 import {composeAircraftLabel,uamPhaseName} from './entity_labels.js';
+import {NameplateCollection,PLATE_HEIGHT,PLATE_PADDING} from './entity_nameplates.js';
+import {handheld} from './memory_class.js';
 export const STAGE_COLORS = {
   gate_out: '#7fe0a3', takeoff: '#6edc96', climb: '#ffb457', cruise: '#7fe9f5',
   descent: '#a5c8ff', landing: '#78beff', gate_in: '#7fe0a3', charge: '#ffd166',
@@ -38,9 +40,6 @@ export const MODEL_HEADING_OFFSET_DEG = 90;
 // this camera distance it goes, with the rest of the UAM network.
 export const VISIBLE_METRES = 260000;
 export const LABEL_FAR_METRES = VISIBLE_METRES;
-// Screen-space typography, like the live aircraft/satellite labels. Distance
-// controls visibility/fade, never the legibility of an individual character.
-export function flightLabelScale() {return 1;}
 // Support points measured on both grounded KP-2 flight GLBs at a 13.2 m
 // span (+X nose, +Z up). The culling sphere includes the full span in every
 // direction and can put a cruise label hundreds of pixels below the wheels.
@@ -57,8 +56,8 @@ function kp2LabelBounds(span) {
 }
 const BOX_CORNERS = [-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>({x,y,z}))));
 // CSS pixels (not drawing-buffer pixels) keep placement stable at every DPR.
-export function flightLabelOffset(C, scene, model, position, result = new C.Cartesian2(), scratch = {}, extent = null, scale = 1, lines = 1) {
-  result.x=0; result.y=-16*scale;
+export function flightLabelOffset(C, scene, model, position, result = new C.Cartesian2(), scratch = {}, extent = null) {
+  result.x=0; result.y=-16;
   scratch.obscured=false;
   scratch.profileProjected=false;
   if (!model?.ready || !model.show || !position || !C.SceneTransforms?.worldToWindowCoordinates) return result;
@@ -91,15 +90,14 @@ export function flightLabelOffset(C, scene, model, position, result = new C.Cart
   }
   if (!Number.isFinite(top)) return result;
   result.x=centre.x-origin.x;
-  result.y=Math.max((30+Math.max(0,lines-1)*18)*scale,top-12*scale)-origin.y;
+  result.y=Math.max(30,top-12)-origin.y;
   const width=scene.canvas?.clientWidth,height=scene.canvas?.clientHeight;
   if(width>0 && height>0){
-    const pad=8,half=(scratch.labelWidth??96)*scale/2;
-    const rows=(22+Math.max(0,lines-1)*18)*scale;
+    const pad=8,half=(scratch.labelWidth??96)/2;
     const x=Math.min(width-pad-half,Math.max(pad+half,centre.x));
     // When zoomed beyond the KP-2 roofline, yield instead of flipping under the aircraft.
-    const y=profile || top-12*scale>=pad+rows ? top-12*scale : bottom+12*scale+rows;
-    scratch.obscured=width<2*(half+pad)||y>height-pad||y<pad+rows||
+    const y=profile || top-12>=pad+PLATE_HEIGHT ? top-12 : bottom+12+PLATE_HEIGHT;
+    scratch.obscured=width<2*(half+pad)||y>height-pad||y<pad+PLATE_HEIGHT||
       left>width||rightEdge<0||top>height||bottom<0;
     if(!scratch.obscured){
       result.x=x-origin.x;result.y=y-origin.y;
@@ -110,7 +108,7 @@ export function flightLabelOffset(C, scene, model, position, result = new C.Cart
 }
 
 function syncLabelVisibility(layer) {
-  const label=(layer.flightName??layer.vehicle?.marker)?.label;
+  const label=layer.flightName?.label;
   if(label)label.show=!layer.cockpitLabelsHidden&&layer.visible&&layer.display?.aircraft!==false&&Boolean(layer.labelHasText);
 }
 
@@ -151,6 +149,7 @@ export class FlightLayer {
   constructor(C, viewer, {assets = () => null, onWarning = () => {}, deferLabelLayout = false,
     clock = () => (globalThis.performance?.now?.() ?? Date.now())} = {}) {
     this.C = C; this.entities = viewer.entities; this.scene = viewer.scene;
+    this.plateHost=handheld()?viewer.container??null:null;
     this.assets = assets; this.onWarning = onWarning;this.turnaround=new ManualTurnaround(C,viewer,{assets,warning:onWarning});
     this.plan = null; this.owned = []; this.vehicle = null; this.visible = true;
     this.model = null; this.modelLoading = false; this.modelFailed = false;
@@ -162,7 +161,7 @@ export class FlightLayer {
     // playing at sixteen times speed does not spin them sixteen times faster.
     this.rotors = null; this.rotorSpec = null; this.rotorsChecked = false; this.spunAt = 0;
     this.clock = clock;
-    this.labelOffset=new C.Cartesian2(0,-16); this.labelScratch={};
+    this.labelOffset=new C.Cartesian2(0,-16); this.labelScratch={}; this.statusWord=word=>word;
     // Camera changes must reposition the name even when playback is paused.
     this.removeLabelFrame=this.scene.preRender?.addEventListener(()=>{
       if(!this.vehicle&&!this.model)return;
@@ -204,11 +203,9 @@ export class FlightLayer {
     this.flightName=null;this.labelScratch={};
     for (const entity of this.owned) this.entities.remove(entity);
     this.owned = []; this.vehicle = null; this.sample = null;
-    this.markerPosition=null;this.markerColor=null;this.manualLabel=null;this.pointFollowsModel=false;
+    this.markerPosition=null;this.markerColor=null;this.pointFollowsModel=false;
     this.lastLabelX=undefined; this.lastLabelY=undefined;
-    this.lastLabelScale=undefined; this.lastLabelShown=undefined;
-    this.lastLabelText=undefined; this.labelHasText=undefined;
-    this.labelLineCount=1;
+    this.lastLabelShown=undefined; this.labelHasText=undefined;
     this.labelBoundsAbort?.abort(); this.labelBoundsAbort=null; this.labelExtent=null;
     this.rotors?.detach();
     if (this.model) {this.models.remove(this.model); this.model = null;}
@@ -222,7 +219,9 @@ export class FlightLayer {
     if(personal?.id===wanted && /^lab_[0-9a-f]{24}$/.test(wanted)){
       const uri='/api/v1/flight-lab/models/'+wanted+'.glb';
       if(personal.model_url!==uri)return null;
+      // With seats the design has a cockpit; a plan made before 26 December 2026 has none in its record.
       return {id:wanted,uri,size_m:personal.extent_m,label_bounds:personal.label_bounds,
+        ...(personal.cockpit?{cockpit:personal.cockpit}:{}),
         rotors:{electric:true,axis:'y',tilt:personal.tilt,
         nodes:personal.propellers.map(({node,turn})=>({name:node,turn}))}};
     }
@@ -346,31 +345,28 @@ export class FlightLayer {
     // height over the city reads at a glance.
     const start = this.plan.legs?.[0]?.path?.[0] ?? [0, 0, 0];
     const at = C.Cartesian3.fromDegrees(start[0], start[1], start[2]);
-    const nameStyle={text: this.plan.vehicle?.id ?? 'UAM', font: '600 12px sans-serif',
-      fillColor: this.color('#ffffff', 1), outlineColor: this.color('#06121a', .9), outlineWidth: 3,
-      style: C.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: C.VerticalOrigin.BOTTOM,
-      horizontalOrigin: C.HorizontalOrigin?.CENTER, showBackground: true,
-      backgroundColor: this.color('#071923', .78), backgroundPadding: new C.Cartesian2(8,5),
-      pixelOffset: new C.Cartesian2(0, -16), disableDepthTestDistance: 0,
-      distanceDisplayCondition: new C.DistanceDisplayCondition(0, LABEL_FAR_METRES)};
     this.vehicle = {
       marker: this.add({position: at, aerodtFlight: {kind: 'vehicle', plan: this.plan.vehicle?.id},
         point: {pixelSize: VEHICLE_PIXELS, color: this.color('#ffffff', 1),
           outlineColor: this.color('#06121a', .9), outlineWidth: 2,
-          disableDepthTestDistance: 0, distanceDisplayCondition: this.within()},
-        label: C.LabelCollection ? undefined : nameStyle}),
+          disableDepthTestDistance: 0, distanceDisplayCondition: this.within()}}),
       drop: this.add({polyline: {positions: [at, at], width: 1.5,
         material: C.PolylineDashMaterialProperty
           ? new C.PolylineDashMaterialProperty({color: this.color('#ffffff', .5), dashLength: 10})
           : this.color('#ffffff', .5),
         arcType: C.ArcType?.NONE, distanceDisplayCondition: this.within()}}),
     };
-    // Entity labels sample their world position on the data-source tick,
-    // before a late pose can reach the model. A native label takes its
-    // position directly and still obeys depth, distance and marker picking.
-    if(C.LabelCollection){
-      this.names??=this.models.add(new C.LabelCollection({scene:this.scene}));
-      const label=this.names.add({...nameStyle,id:this.vehicle.marker,position:at});
+    // Its name is the plate the aircraft of a day carry. An entity's label samples its world position on the
+    // data-source tick, before a late pose can reach the model; the plate takes its position directly and still
+    // obeys depth, distance and marker picking.
+    if(C.BillboardCollection){
+      if(!this.names){
+        this.names=new NameplateCollection(C,{scene:this.scene,document:globalThis.document,overlay:this.plateHost});
+        this.names.setStatusWords(this.statusWord);
+        this.models.add(this.names.billboards);
+      }
+      const label=this.names.add({text:this.callsign,id:this.vehicle.marker,position:at,
+        pixelOffset:new C.Cartesian2(0,-16),disableDepthTestDistance:0});
       this.flightName={label,get position(){return label.position;}};
     }
     this.applyDisplay();
@@ -416,28 +412,29 @@ export class FlightLayer {
       position];
     return true;
   }
+  // The aircraft by its name on the shelf, as the bar says it; a plan's own id stands there only without one.
+  get callsign() {return this.shownName??this.plan?.vehicle?.id??'UAM';}
+  setFlightName(name) {
+    if((name||null)===(this.shownName??null))return;
+    this.shownName=name||null;
+    if(this.plan)this.updateLabelText();
+  }
+  // The words of the status in the language of the page, as on the plates of a day.
+  setStatusWords(translate) {this.statusWord=translate;this.names?.setStatusWords(translate);}
   updateLabelText() {
-    // Cesium rasterizes newly assigned glyphs even when a label is hidden.
+    // A new text draws a new picture even when the plate is hidden.
     // Use the latest sample once when the exterior becomes visible again.
     if(this.cockpitLabelsHidden)return;
-    const marker=this.flightName??this.vehicle?.marker;if(!marker?.label)return;
+    const label=this.flightName?.label;if(!label)return;
     const leg=this.sample?.manual?null:boardingWindow(this.plan,this.sample?.time_s);
     const boarding=leg?.active?walkersAt(leg.schedule,leg.elapsed_s):null;
     const status=boarding?.active
       ? `${leg.phase==='alighting'?'하차, 시설 이동':'탑승'} ${boarding.boarded}/${boarding.total}명`
-      : this.sample?.stage_label??uamPhaseName(this.sample?.stage);
-    const base=composeAircraftLabel(this.plan?.vehicle?.id??'UAM',status,this.display);
-    const text=this.sample?.manual?`내 조종 ${base||this.plan?.vehicle?.id||'UAM'}`:base;
-    const manual=Boolean(this.sample?.manual);
-    if(this.manualLabel!==manual&&this.C?.Color?.fromCssColorString){
-      marker.label.fillColor=manual?this.C.Color.fromCssColorString('#6fffe0'):this.C.Color.WHITE;
-      this.manualLabel=manual;
-    }
-    if(this.lastLabelText!==text){
-      marker.label.text=text;this.lastLabelText=text;this.labelLineCount=text.split('\n').length;
-      if(this.labelScratch)this.labelScratch.labelWidth=20+Math.max(...text.split('\n').map(line=>line.length*12));
-    }
-    this.labelHasText=Boolean(text);
+      // The words of a day of many aircraft; a flight by hand has no stage and says that it is one.
+      : (this.sample?.manual?'':uamPhaseName(this.sample?.stage))||this.sample?.stage_label;
+    const base=composeAircraftLabel(this.callsign,status,this.display);
+    label.text=this.sample?.manual?`내 조종 ${base||this.callsign}`:base;
+    this.labelHasText=Boolean(label.text);
   }
   syncFlightPoint(){
     const point=this.vehicle?.marker?.point;
@@ -456,21 +453,22 @@ export class FlightLayer {
     this.scene.requestRender?.();
   }
   updateLabelLayout() {
-    const marker=this.flightName??this.vehicle?.marker;
-    if (!marker || !this.visible || !this.sample || this.cockpitLabelsHidden) return;
+    const label=this.flightName?.label;
+    if (!label || !this.visible || !this.sample || this.cockpitLabelsHidden) return;
     const at=this.sample.position;
     const position=this.markerPosition??this.C.Cartesian3.fromDegrees(at.longitude,at.latitude,at.altitude_m,undefined,this.labelScratch.anchor);
     this.labelScratch.anchor=position;
-    const scale=flightLabelScale(this.C,this.scene,position,this.labelScratch);
-    const offset=flightLabelOffset(this.C,this.scene,this.modelFailed?null:this.model,position,this.labelOffset,this.labelScratch,this.labelExtent,scale,this.labelLineCount??1);
-    const shown=!this.labelScratch.obscured&&(this.labelHasText??(this.display?.labels!==false)) && this.display?.aircraft!==false;
-    if(this.flightName)alignFlightName(this.C,this.scene,marker.label,position,offset,this.labelScratch,shown&&this.labelScratch.profileProjected);
-    if(this.lastLabelScale!==scale) {marker.label.scale=scale;this.lastLabelScale=scale;}
-    if(this.lastLabelShown!==shown) {marker.label.show=shown;this.lastLabelShown=shown;}
-    // Avoid reassigning unchanged graphics properties on a stationary frame.
-    if (this.lastLabelX!==offset.x || this.lastLabelY!==offset.y) {
-      marker.label.pixelOffset=new this.C.Cartesian2(offset.x,offset.y);
-      this.lastLabelX=offset.x; this.lastLabelY=offset.y;
+    const wide=this.labelScratch.labelWidth=label.size.width,eye=this.scene.camera?.positionWC;
+    const offset=flightLabelOffset(this.C,this.scene,this.modelFailed?null:this.model,position,this.labelOffset,this.labelScratch,this.labelExtent);
+    const shown=!this.labelScratch.obscured&&(this.labelHasText??(this.display?.labels!==false))&&this.display?.aircraft!==false&&
+      !(eye&&Math.hypot(eye.x-position.x,eye.y-position.y,eye.z-position.z)>LABEL_FAR_METRES);
+    alignFlightName(this.C,this.scene,label,position,offset,this.labelScratch,shown&&this.labelScratch.profileProjected);
+    if(this.lastLabelShown!==shown) {label.show=shown;this.lastLabelShown=shown;}
+    // A plate begins at its left end: its middle stands over the aircraft. Unchanged properties are not written again.
+    const x=offset.x-Math.round(wide/2)+PLATE_PADDING.x;
+    if (this.lastLabelX!==x || this.lastLabelY!==offset.y) {
+      label.pixelOffset=new this.C.Cartesian2(x,offset.y);
+      this.lastLabelX=x; this.lastLabelY=offset.y;
     }
   }
   // Unlike propeller exposure, wheel travel must follow the recorded clock.
@@ -629,6 +627,7 @@ export class FlightLayer {
   destroy() {
     this.removeLabelFrame?.(); this.removeLabelFrame=null;
     this.clear(); this.plan = null;
-    if (this.models) {this.scene.primitives.remove(this.models); this.models = null;this.names=null;}
+    this.names?.destroy();this.names=null;
+    if (this.models) {this.scene.primitives.remove(this.models); this.models = null;}
   }
 }

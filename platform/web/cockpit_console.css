@@ -34,7 +34,7 @@
 .cockpit-operation-controls[hidden]{display:none}
 .cockpit-simulation-row{display:grid;grid-template-columns:1fr 1.15fr auto;gap:6px;align-items:center}
 .cockpit-simulation-row button{width:100%;justify-content:center}
-.cockpit-operation-controls>.cockpit-dock-setting{margin-top:10px}
+.cockpit-operation-controls>.cockpit-dock-setting{margin:10px 6px 0 0}
 .cockpit-console .cockpit-screen-title{height:30px;margin-bottom:6px;gap:8px}
 .cockpit-console .cockpit-screen-title small{display:none}
 .cockpit-ground-heading{min-height:30px}
@@ -85,6 +85,8 @@
 .cockpit-control-help{margin-top:12px;border-top:1px solid #95b6c12b;padding-top:10px;font-size:12px;color:#c1d1da}
 .cockpit-control-help summary{cursor:pointer;min-height:24px}
 .cockpit-input-guide{line-height:1.9;padding:8px 0 2px;color:#aebfca;max-width:100%;overflow-wrap:anywhere}
+.cockpit-key-row{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:baseline;gap:10px;line-height:1.7}
+.cockpit-key-row kbd{font:inherit;font-weight:650;white-space:nowrap}
 .cockpit-toolbar .cockpit-simulation-row{gap:8px}
 .cockpit-toolbar .cockpit-simulation-row button{min-height:42px}
 @media(max-width:480px){.cockpit-control-context{align-items:flex-start;flex-direction:column;gap:4px}}
@@ -273,3 +275,13 @@
 .cockpit-console[data-focused=true] .wx-components,.cockpit-console[data-focused=true] .wx-scene{min-height:54px}
 .cockpit-console:not([data-focused=true]) .cockpit-turnaround-mfd{grid-column:2;grid-row:1}
 .cockpit-console:not([data-focused=true]) .cockpit-psu-mfd{grid-column:3;grid-row:1}
+
+/* 수동 조종 on the white window of the light theme: the text colours of the design system. */
+:root[data-theme="light"] .cockpit-operation-controls{
+  & .cockpit-control-context{color:var(--adt-color-text-1)}
+  & :is(.cockpit-control-help,.cockpit-input-guide,.cockpit-pick-label){color:var(--adt-color-text-2)}
+  & :is(.cockpit-pick-value,.cockpit-control-state){color:var(--adt-color-accent)}
+  & .cockpit-pick:disabled .cockpit-pick-value{color:var(--adt-color-text-2)}
+  & .cockpit-pick-next{border-color:var(--adt-color-text-2)}
+  & .cockpit-control-help{border-top-color:var(--adt-color-border)}
+}

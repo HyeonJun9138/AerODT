@@ -1,6 +1,6 @@
 #pragma once
 #include <stdexcept>
-#include "aerodt/digital_twin/runtime/uam_runtime_config.hpp"
+#include "aerodt/engine/runtime/uam_runtime_config.hpp"
 #if defined(AERODT_MODEL_front_tiltrotor_operational)
 #include "models/packages/vehicles/air/front_tiltrotor_uam/0.2.0/front_tiltrotor_operational_config.hpp"
 #elif defined(AERODT_MODEL_front_tiltrotor)
@@ -17,7 +17,7 @@
 #include "models/packages/vehicles/air/kp2a_tiltrotor_uam/0.1.0/kp2a_tiltrotor_config.hpp"
 #endif
 
-inline void ApplySelectedVehicleConfig(aerodt::digital_twin::runtime::UamRuntimeConfig& c) {
+inline void ApplySelectedVehicleConfig(aerodt::engine::runtime::UamRuntimeConfig& c) {
 #if defined(AERODT_MODEL_front_tiltrotor_operational)
   ApplyFrontTiltrotorOperationalConfig(c);
 #elif defined(AERODT_MODEL_front_tiltrotor)
@@ -39,11 +39,11 @@ inline void ApplySelectedVehicleConfig(aerodt::digital_twin::runtime::UamRuntime
 
 // Shared versioned input for the single-flight CLI and both C ABI extensions.
 // The legacy constructors do not call this function.
-inline aerodt::digital_twin::simulation::aerodynamics::FlightWeather
+inline aerodt::engine::simulation::aerodynamics::FlightWeather
 ReadFlightWeatherV1(const double* values, int count) {
   if (!values || count != 6)
     throw std::invalid_argument("weather_v1 requires six station values");
-  aerodt::digital_twin::simulation::aerodynamics::FlightWeather station{
+  aerodt::engine::simulation::aerodynamics::FlightWeather station{
       .temperature_c = values[0], .pressure_hpa = values[1],
       .wind_north_mps = values[2], .wind_east_mps = values[3],
       .rain_mm_h = values[4], .snow_water_mm_h = values[5]};

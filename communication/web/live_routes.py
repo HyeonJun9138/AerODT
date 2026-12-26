@@ -78,6 +78,17 @@ def create_router(snapshot_payload, asset_catalog, interval_seconds=1, wait_for_
     `/ws/live?scope=uam|satellite|none`, and `snapshot_payload(scope)` gives that audience's
     wire string. Without it, or without a scope, a stream carries every entity as before."""
     router = APIRouter()
+    encoded = (None, b"")
+
+    def asset_catalog_body():
+        # The catalogue stays the same object until a file it was made from changes, and so does its text.
+        nonlocal encoded
+        catalog = asset_catalog()
+        made_from, body = encoded
+        if made_from is not catalog:
+            body = JSONResponse(catalog).body
+            encoded = (catalog, body)
+        return body
 
     @router.post("/api/live/view", include_in_schema=False)
     async def view(request: Request):
@@ -109,7 +120,7 @@ def create_router(snapshot_payload, asset_catalog, interval_seconds=1, wait_for_
 
     @router.get("/api/visual-assets")
     async def assets():
-        return asset_catalog()
+        return Response(content=await run_in_threadpool(asset_catalog_body), media_type="application/json")
 
     @router.get("/api/live/trajectory/{entity_id}")
     async def entity_trajectory(entity_id: str):

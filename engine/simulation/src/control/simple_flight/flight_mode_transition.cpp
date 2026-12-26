@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/flight_mode_transition.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/flight_mode_transition.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 
 FlightModeTransition::FlightModeTransition(FlightModeTransitionParameters parameters)
     : parameters_(parameters) {
@@ -74,4 +74,4 @@ FlightModeTransitionOutput FlightModeTransition::State() const noexcept {
   };
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

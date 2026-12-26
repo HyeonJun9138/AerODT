@@ -107,10 +107,12 @@ def test_separate_fatos_never_share_physical_occupancy_by_distance():
     try:
         layout['fatos'] = [{'id': 'F1', 'center_m': [0., 0.]},
                            {'id': 'F2', 'center_m': [.01, 0.]}]
+        e._vertiports = e._vertiports
         assert e._same_fato(vp, 'F1', 'F1')
         assert not e._same_fato(vp, 'F1', 'F2'), 'distance cannot merge distinct resources'
     finally:
         layout['fatos'] = original
+        e._vertiports = e._vertiports
         e.close()
 
 

@@ -17,7 +17,7 @@ PACKAGE = ROOT / 'models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi'
 def test_full_power_cruise_deceleration_and_return_to_ground():
     runtime = ManualRuntime()
     try:
-        assert 'v12' in runtime.lib._name
+        assert 'v12' in runtime.path
         for _ in range(100):
             sample = runtime.step(.36)
         for _ in range(900):

@@ -1,6 +1,9 @@
 """Run with python main.py -m server.web_dashboard from the repository."""
 import argparse
 import uvicorn
+from foundation import native
+if __name__ == '__main__' and not native.prepare():  # the imports below load the calculations
+    raise SystemExit(1)
 from communication.web.domains.drone.camera_websocket import CameraWebSocketProtocol
 from server.web_dashboard.application import ROOT, create_app, load_config
 from server.simulation_host.desktop import local_portal

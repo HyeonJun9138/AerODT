@@ -1,5 +1,7 @@
 """Building clearance on the offset lane, over phase joins and at the FATO."""
+import gc
 import math
+import weakref
 
 import pytest
 
@@ -140,3 +142,20 @@ def test_batched_clearance_preserves_scalar_coverage_if_acceleration_is_unavaila
     clearance = RouteClearance(None, lambda lat, lon, _: 185. if lat > 0 and lon < 0 else 2.,
                                150, terrain_window=unavailable)
     assert clearance.ground_peak(0., 0., 15, 0.) == (185., False)
+
+
+def test_a_survey_does_not_keep_the_one_alive_who_owns_it_and_is_asked_by_it():
+    class Owner(Buildings):
+        def ground(self, latitude, longitude, fallback):
+            return 30.
+
+        def window(self, south, north, west, east, posts_per_degree):
+            return 30., False
+
+    owner = Owner([(2993, 155, 205)])
+    owner.clearance = RouteClearance(owner, owner.ground, 150, terrain_window=owner.window)
+    owner.clearance.protect(_phases(), 30, {'takeoff': 30, 'landing': 30})
+    gone = weakref.ref(owner)
+    del owner
+    gc.collect()
+    assert gone() is None

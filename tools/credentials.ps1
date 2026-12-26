@@ -82,7 +82,7 @@ foreach ($key in $keys) {
     Write-Host "[$($key.Name)] $($key.Purpose)"
     foreach ($name in $key.Env) {
         $value = [Environment]::GetEnvironmentVariable($name)
-        $state = if ($value) { "설정됨 · $(Get-Fingerprint $value)" } else { '없음' }
+        $state = if ($value) { "설정됨, $(Get-Fingerprint $value)" } else { '없음' }
         Write-Host "  환경변수 $name : $state"
     }
     $path = Join-Path $store $key.File

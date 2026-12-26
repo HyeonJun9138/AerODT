@@ -55,7 +55,7 @@ test('a new socket after server restart accepts reset epoch while late old-socke
   const sockets=[],timers=[],received=[];
   class Socket {constructor(){sockets.push(this);}close(){this.onclose?.();}receive(s){this.onmessage({data:JSON.stringify(s)});}}
   const client=new clients.WorkerTrackingClient({url:'ws://local',WorkerClass:null,WebSocketClass:Socket,
-    setTimer:fn=>timers.push(fn),clearTimer:()=>{},onSnapshot:s=>received.push(s)});
+    setTimer:(fn,ms)=>ms<20000&&timers.push(fn),clearTimer:()=>{},onSnapshot:s=>received.push(s)});
   client.start();sockets[0].receive(era(5,100,18000));sockets[0].close();timers.shift()();
   sockets[1].receive(era(0,101,19000));sockets[0].receive(era(6,102,20000));sockets[1].receive(era(0,102,19001));
   assert.deepEqual(received.map(s=>[s.epoch,s.sequence]),[[5,100],[0,101],[0,102]]);client.stop();
@@ -63,7 +63,7 @@ test('a new socket after server restart accepts reset epoch while late old-socke
 test('worker restart stream supersedes old floor messages and resets facade acceptance exactly once',()=>{
   const sockets=[],timers=[],messages=[];
   class Socket {constructor(){sockets.push(this);}close(){this.onclose?.();}receive(s){this.onmessage({data:JSON.stringify(s)});}}
-  const session=new sessions.TrackingWorkerSession({WebSocketClass:Socket,setTimer:fn=>timers.push(fn),clearTimer:()=>{},postMessage:m=>messages.push(m)});
+  const session=new sessions.TrackingWorkerSession({WebSocketClass:Socket,setTimer:(fn,ms)=>ms<20000&&timers.push(fn),clearTimer:()=>{},postMessage:m=>messages.push(m)});
   session.start({url:'ws://local'});sockets[0].receive(era(5,100,18000));
   const first=messages.find(m=>m.type==='snapshot');session.handle({type:'ack',ticket:first.ticket});
   sockets[0].close();timers.shift()();sockets[1].receive(era(0,1,19000));
@@ -150,7 +150,7 @@ function makeSession() {
   const sockets=[],messages=[],timers=[];
   class Socket {constructor(){sockets.push(this);} close(){this.onclose?.();} receive(value){this.onmessage?.({data:JSON.stringify(value)});} }
   const session=new sessions.TrackingWorkerSession({postMessage:(message,transfer)=>messages.push(structuredClone(message,{transfer:transfer??[]})),
-    WebSocketClass:Socket,setTimer:fn=>(timers.push(fn),timers.length),clearTimer:()=>{}});
+    WebSocketClass:Socket,setTimer:(fn,ms)=>ms<20000?timers.push(fn):null,clearTimer:()=>{}});
   session.handle({type:'start',url:'ws://local/ws/live',sequence:-1,state_time:-Infinity});
   return {session,sockets,messages,timers,frames:()=>messages.filter(message=>message.type==='snapshot')};
 }
@@ -185,6 +185,22 @@ test('malformed wire input reports an error and a later valid message still arri
   const {sockets,messages,frames}=makeSession();sockets[0].onmessage({data:'{bad'});
   assert.ok(messages.some(message=>message.type==='status' && message.status==='error'));
   sockets[0].receive(snapshot());assert.equal(frames().length,1);
+});
+
+test('a connection that stays silent is made anew, and a slow line waits longer each time',()=>{
+  const sockets=[],timers=new Map(),said=[],received=[];let id=0;
+  class Socket {constructor(){sockets.push(this);}close(){this.closed=true;this.onclose?.();}receive(s){this.onmessage({data:JSON.stringify(s)});}}
+  const run=ms=>{const [key,timer]=[...timers].find(([,t])=>t.ms===ms);timers.delete(key);timer.fn();};
+  const waits=()=>[...timers.values()].map(t=>t.ms);
+  const client=new TrackingClient({url:'ws://local',WebSocketClass:Socket,onSnapshot:s=>received.push(s.sequence),onStatus:state=>said.push(state),
+    setTimer:(fn,ms)=>{timers.set(++id,{fn,ms});return id;},clearTimer:key=>timers.delete(key)});
+  client.start();assert.deepEqual(waits(),[20000],'also while it is still connecting');
+  sockets[0].onopen();run(20000);
+  assert.ok(sockets[0].closed);assert.equal(said.at(-1),'stale');assert.deepEqual(waits(),[1000]);
+  run(1000);assert.deepEqual(waits(),[40000]);sockets[0].receive(snapshot(9));assert.deepEqual(received,[]);
+  sockets[1].receive(snapshot(1));sockets[1].receive(snapshot(2));
+  assert.deepEqual(received,[1,2]);assert.deepEqual(waits(),[20000],'one watch, short again after an answer');
+  sockets[1].close();assert.equal(timers.size,1);client.stop();assert.equal(timers.size,0);
 });
 
 function makeClient(override={}) {

@@ -1,6 +1,6 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/airframe.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/airframe.hpp"
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 
 AirframeTopology TopologyOf(Airframe airframe) noexcept {
   switch (airframe) {
@@ -68,4 +68,4 @@ std::optional<Airframe> ParseAirframe(std::string_view name) noexcept {
   return std::nullopt;
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

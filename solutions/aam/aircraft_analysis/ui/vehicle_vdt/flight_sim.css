@@ -5,7 +5,7 @@
   --fs-rotor: #19a979; --fs-convert: #945ecf; --fs-wing: #0b84cc;
   --fs-gap: clamp(12px, 1.1cqi, 20px); --fs-pad: clamp(14px, 1.3cqi, 24px);
   container: fs-desk / inline-size;
-  display: flex; flex-direction: column; height: 100%; min-width: 0; overflow: hidden;
+  position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; overflow: hidden;
   color: var(--adt-color-text-1); background: var(--adt-color-bg); font-size: var(--adt-text-body);
 }
 .fs-root[hidden], .fs-pane[hidden], .fs-model[hidden], .fs-status:empty { display: none; }
@@ -104,7 +104,7 @@
 .fs-chip[aria-pressed=true] { color: var(--adt-color-accent); border-color: var(--adt-color-accent); background: var(--adt-color-accent-soft); font-weight: 600; }
 .fs-meter { width: min(360px, 70%); height: 6px; overflow: hidden; border-radius: var(--adt-radius-pill); background: var(--adt-color-track); }
 .fs-meter i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--adt-color-accent); }
-.fs-root .adt-loader__mark svg, .fs-dialog .adt-loader__mark svg { width: 48px; height: 48px; }
+.fs-root .adt-loader__mark svg { width: 48px; height: 48px; }
 
 /* 1. The two ways to fly. */
 .fs-root[data-view=mode] .fs-pane { display: grid; }
@@ -158,10 +158,12 @@
 .fs-recent__counts { display: flex; gap: 4px; }
 
 /* 2. The flight test's setup. */
-.fs-test { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 29%, 650px); gap: var(--fs-gap); align-items: start; }
+.fs-test { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 29%, 650px); gap: var(--fs-gap); align-items: start; min-height: 100%; }
 .fs-test__editor, .fs-test__sidebar { display: grid; min-width: 0; gap: var(--fs-gap); align-items: start; }
-.fs-test__editor { grid-template-columns: minmax(0, 1fr); }
-.fs-test__condition { min-width: 0; }
+.fs-test__editor { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); align-self: stretch; }
+/* The condition is as high as the desk; the picture of the route has what the fields leave over. */
+.fs-test__condition { display: grid; min-width: 0; align-self: stretch; }
+.fs-test__profile { display: flex; flex-direction: column; }
 .fs-test [hidden] { display: none; }
 .fs-editor-switch { justify-self: start; max-width: 100%; flex-wrap: wrap; }
 .fs-editor-switch button { flex: 1 0 auto; }
@@ -223,8 +225,8 @@
 .fs-procedures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 8px 18px; margin-bottom: 12px; }
 .fs-procedure-note { display: flex; flex-wrap: wrap; gap: 2px 6px; color: var(--adt-color-text-2); font-size: var(--adt-text-meta); line-height: 1.45; }
 .fs-procedure-note span + span::before { content: '›'; margin-right: 6px; }
-.fs-prof-wrap { container: fs-chart / inline-size; border: 1px solid var(--adt-color-border); border-radius: var(--adt-radius-control); background: var(--adt-color-field); overflow: hidden; }
-.fs-prof { display: block; width: min(100%, 1160px); height: auto; margin-inline: auto; }
+.fs-prof-wrap { position: relative; flex: 1 0 auto; max-height: 560px; container: fs-chart / inline-size; border: 1px solid var(--adt-color-border); border-radius: var(--adt-radius-control); background: var(--adt-color-field); overflow: hidden; }
+.fs-prof { position: absolute; inset: 0; display: block; width: min(100%, 1160px); height: 100%; margin-inline: auto; }
 .fs-prof__band { opacity: .09; }
 .fs-prof__band[data-carry=rotor], .fs-legend [data-carry=rotor]::before { fill: var(--fs-rotor); background: var(--fs-rotor); }
 .fs-prof__band[data-carry=transition], .fs-legend [data-carry=transition]::before { fill: var(--fs-convert); background: var(--fs-convert); }
@@ -469,32 +471,35 @@
 .fs-picker__item input { margin: 0; }
 .fs-picker .adt-btn { justify-self: end; }
 
-/* The controller section of the model configuration, and its tuning dialog. */
-.fs-ctl { display: grid; gap: 14px; }
+/* The controller: what it flies with on the left, which one and its tuning on the right. */
+.fs-ctl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 28px; align-items: start; }
+.fs-ctl__side { display: grid; gap: 22px; min-width: 0; }
+.fs-ctl__use, .fs-ctl__tuning, .fs-tune { display: grid; gap: 14px; min-width: 0; }
+.fs-ctl__tuning { padding-top: 18px; border-top: 1px solid var(--adt-color-border); }
 .fs-ctl .vdt-label { min-width: 0; }
 .fs-ctl__actions { gap: 6px; }
-.fs-ctl__actions > :nth-child(2) { margin-left: auto; }
 .fs-ctl .vdt-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.fs-gains { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 8px; }
-.fs-gain { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 12px; background: var(--adt-color-field); border: 1px solid transparent; border-radius: var(--adt-radius-control); }
-.fs-gain[data-changed=true] { border-color: var(--adt-color-accent); background: var(--adt-color-accent-soft); }
-.fs-gain__name { color: var(--adt-color-text-2); font-size: var(--adt-text-small); font-weight: 550; }
-.fs-gain__value { font-size: var(--adt-text-page); font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fs-gain__value small { color: var(--adt-color-text-3); font-size: var(--adt-text-small); font-weight: 500; }
-.fs-gain__ratio { display: grid; gap: 5px; margin-top: 2px; color: var(--adt-color-text-2); font-size: var(--adt-text-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fs-ratio { position: relative; display: block; width: 100%; height: 6px; border-radius: var(--adt-radius-pill); background: var(--adt-color-track); }
-.fs-ratio::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 12px; background: var(--adt-color-text-3); }
-.fs-ratio i { position: absolute; top: 0; height: 100%; border-radius: inherit; background: var(--adt-color-accent); }
-.fs-dialog { width: min(560px, 92vw); }
-.fs-dialog h2 { margin: 0 0 16px; font-size: var(--adt-text-title); }
-.fs-dialog__form { display: grid; gap: 16px; }
+.fs-gains { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.fs-gains :is(th, td) { padding: 0 0 0 16px; height: 46px; border-bottom: 1px solid var(--adt-color-border); text-align: right; font-weight: 400; white-space: nowrap; }
+.fs-gains thead th { height: 34px; color: var(--adt-color-text-2); font-size: var(--adt-text-small); font-weight: 550; border-color: var(--adt-color-border-strong); }
+.fs-gains :is(th, td):first-child { padding-left: 0; text-align: left; }
+.fs-gains :is(th, td):nth-child(2) { width: 42%; }
+.fs-gains td:nth-child(n+4) { color: var(--adt-color-text-2); }
+.fs-gain__value { font-size: var(--adt-text-title); font-weight: 650; }
+.fs-gain__value small { color: var(--adt-color-text-2); font-size: var(--adt-text-small); font-weight: 400; }
+.fs-gains tr[data-changed=true] .fs-gain__value { color: var(--adt-color-accent); }
+.fs-ratio { position: relative; display: block; width: 100%; height: 10px; border-radius: var(--adt-radius-pill); background: var(--adt-color-track); }
+.fs-ratio::after { content: ""; position: absolute; left: 50%; top: -4px; width: 1.5px; height: 18px; background: var(--adt-color-text-2); }
+.fs-ratio i { position: absolute; top: 0; left: 0; height: 100%; border-radius: inherit; background: var(--adt-color-text-3); }
+.fs-gains tr[data-changed=true] .fs-ratio i { background: var(--adt-color-accent); }
 .fs-dialog__meta { margin: 0; color: var(--adt-color-text-2); font-size: var(--adt-text-small); font-variant-numeric: tabular-nums; }
-.fs-dialog__actions { justify-content: flex-end; margin-top: 18px; }
-.fs-tune { min-height: 300px; }
-.fs-tune h3 { margin: 0; font-size: var(--adt-text-title); }
-.fs-tune__stage { margin: 0; color: var(--adt-color-text-2); font-size: var(--adt-text-body); min-height: 1.4em; }
-.fs-tune__best { margin: 0; color: var(--adt-color-accent); font-size: var(--adt-text-strong); font-weight: 650; min-height: 1.4em; font-variant-numeric: tabular-nums; }
-.fs-tune--done { display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; }
+.fs-tune :is(p, h3) { margin: 0; }
+.fs-tune__label { font-weight: 650; }
+.fs-tune__stage { color: var(--adt-color-text-2); min-height: 1.4em; }
+.fs-tune .fs-run__eta:empty, .fs-tune__best:empty { display: none; }
+.fs-tune__best { color: var(--adt-color-accent); font-size: var(--adt-text-strong); font-weight: 650; font-variant-numeric: tabular-nums; }
+@container fs-desk (max-width: 860px) { .fs-ctl { grid-template-columns: minmax(0, 1fr); } .fs-ctl__side { order: -1; } }
+@container fs-desk (max-width: 520px) { .fs-gains :is(th, td):is(:nth-child(2), :nth-child(4)) { display: none; } }
 
 @container fs-desk (max-width: 1100px) {
   .fs-results__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -502,7 +507,7 @@
   .fs-figtable--cases th,.fs-figtable--cases td { padding-inline: 8px; }
 }
 @container fs-desk (max-width: 920px) {
-  .fs-test { grid-template-columns: minmax(0, 1fr); }
+  .fs-test { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .fs-test__sidebar { display: contents; }
   .fs-test__conditions { grid-row: 1; }
   .fs-test__run { grid-row: 3; }
@@ -535,7 +540,6 @@
   .fs-mode:active { transform: scale(.995); }
 }
 
-.fs-run-effect { margin: 0; color: var(--adt-color-text-2); font-size: 12px; line-height: 1.45; }
 .drs-readiness { margin: var(--adt-space-2) 0; display: grid; gap: var(--adt-space-1); font-size: var(--adt-text-small); }
 .drs-readiness > div { display: flex; gap: 4px; align-items: baseline; justify-content: space-between; }
 .drs-readiness dd { margin: 0; color: var(--adt-color-text-3); font-variant-numeric: tabular-nums; }
@@ -588,17 +592,15 @@
 }
 
 .fs-history__empty{
-  --tone:var(--fs-wing);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-  align-items:center;gap:var(--adt-space-6);padding:var(--fs-pad);
+  --tone:var(--fs-wing);display:grid;grid-template-columns:minmax(0,640px);
+  align-content:center;justify-content:center;gap:var(--adt-space-4);padding:var(--fs-pad);text-align:center;
   border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
   background:var(--adt-color-surface-raised);word-break:keep-all
 }
 .fs-history__empty .fs-mode__art{grid-column:auto;margin:0}
 .fs-history__empty p{line-height:1.6;color:var(--adt-color-text-2);margin:var(--adt-space-3) 0 var(--adt-space-4)}
-@container (max-width:720px){
-  .fs-history__empty{grid-template-columns:minmax(0,1fr)}
-  .fs-history__empty .fs-mode__art{grid-row:1}
-}
+.fs-history__empty .fs-mode__art{grid-row:1}
+.fs-history__empty .adt-btn{margin-top:var(--adt-space-4)}
 
 /* Phones and tablets (2026-12-16 user request "모바일 버전 화면에도"): a finger finds the numbered steps and a graph's
    value chips; on a short screen (a phone on its side) the results scroll as one page, not a box in a box. */
@@ -610,49 +612,19 @@
   .fs-results{height:auto;min-height:0}
   .fs-results__view{overflow:visible}
 }
-/* 계획 비행 (plan_setup.js): the model page's layout, with the flight's conditions and what it is expected to be. */
-.fs-root[data-view=plan] .fs-pane { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.fs-plan { flex: 1; min-height: 0; height: auto; }
-.fs-plan .vdt-head { justify-content: space-between; }
-.fs-plan__concept { width: 100%; }
-.fs-plan .vdt-specs .fs-plan__model { grid-column: 1 / -1; }
-.fs-plan .vdt-specs .fs-plan__model dd { font-size: var(--adt-text-strong); white-space: normal; }
-.fs-plan__fields { display: grid; gap: var(--adt-space-4); }
-.fs-plan__modes { justify-self: start; }
-.fs-plan__modes button { min-width: 112px; }
-.fs-plan__route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: var(--adt-space-2); }
-.fs-plan__conditions input.adt-input { width: min(100%, 180px); font-variant-numeric: tabular-nums; }
-.fs-plan__state { margin-left: auto; color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
-.fs-plan__state[data-error=true] { color: var(--adt-color-status-danger); }
-.fs-plan__map {
-  display: grid; place-items: center; min-height: 190px; border-radius: var(--adt-radius-control);
-  background: color-mix(in srgb, var(--adt-color-accent) 5%, var(--adt-color-field));
-}
-.fs-plan__map .adt-empty { margin: 0; }
-.fs-plan__sketch { display: block; width: 100%; height: auto; max-height: 280px; }
-.fs-plan__sketch polyline { stroke: var(--adt-color-accent); stroke-width: 3; }
-.fs-plan__end circle { fill: var(--adt-color-accent); }
-.fs-plan__end[data-tone=to] circle { fill: var(--adt-color-role, var(--adt-color-accent)); }
-.fs-plan__letter { fill: var(--adt-color-on-accent); font-size: 12px; font-weight: 700; }
-.fs-plan__place { fill: var(--adt-color-text-1); font-size: 13px; font-weight: 650; }
-.fs-plan__north { fill: var(--adt-color-text-3); font-size: 11px; font-weight: 650; }
-.fs-plan__measures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--adt-space-2); margin: 0; }
-.fs-plan__measures > div { min-width: 0; padding: var(--adt-space-3); border-radius: var(--adt-radius-control); background: var(--adt-color-field); }
-.fs-plan__measures dt { color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
-.fs-plan__measures dd { margin: 3px 0 0; font-size: var(--adt-text-page); font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fs-plan__stages { display: flex; gap: 3px; min-width: 0; margin: 0; padding: 0; list-style: none; }
-.fs-plan__stages[hidden] { display: none; }
-.fs-plan__stage {
-  display: grid; flex: 1 1 64px; gap: 2px; min-width: 0; padding-top: 9px; overflow: hidden;
-  border-top: 5px solid var(--stage); color: var(--adt-color-text-2); font-size: var(--adt-text-small);
-}
-.fs-plan__stage span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fs-plan__stage b { color: var(--adt-color-text-1); font-variant-numeric: tabular-nums; }
-@container vdt-card (max-width: 560px) {
-  .fs-plan__measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fs-plan__stages { flex-wrap: wrap; row-gap: var(--adt-space-2); }
-}
-@container vdt-card (max-width: 380px) {
-  .fs-plan__route { grid-template-columns: minmax(0, 1fr); }
-  .fs-plan__swap { justify-self: start; }
+/* The desk's own small windows (ui_kit.js sheet): the tuning at the page's side, a question under its button. */
+.fs-root, .vdt-model { position: relative; }
+.fs-sheet { position: absolute; z-index: 30; top: 12px; right: 12px; width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  background: var(--adt-color-surface-overlay-solid); }
+.fs-sheet > .adt-float__body { padding: 16px; }
+.fs-sheet--ask { width: min(340px, calc(100% - 24px)); }
+.fs-sheet--ask form, .fs-sheet--ask > .adt-float__body { display: grid; gap: 14px; }
+.fs-sheet--ask .vdt-controls { justify-content: flex-end; }
+.fs-sheet--ask p { margin: 0; }
+.fs-sheet .vdt-label { display: grid; gap: 6px; }
+.fs-sheet .adt-input { width: 100%; }
+.fs-ready { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; }
+.fs-ready__art :is(canvas, img) { display: block; width: min(620px, 80vw); height: auto; }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  .fs-sheet { inset: auto 0 0; width: 100%; max-height: min(88%, 640px); border-radius: var(--adt-radius-panel) var(--adt-radius-panel) 0 0; }
 }

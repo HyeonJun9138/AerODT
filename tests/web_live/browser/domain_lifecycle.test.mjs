@@ -74,7 +74,7 @@ test('a studio still loading when its domain is left is destroyed as soon as it 
   resolve(late);assert.equal(await loading,null);assert.equal(late.destroyed,true);
 });
 
-test('the live stream reconnects to the scope of the domain on screen and keeps its floor',()=>{
+test('the live stream reconnects to the scope of the domain on screen and starts its clock afresh',()=>{
   const workers=[];
   class Worker{constructor(url,options){this.url=url;this.options=options;this.messages=[];workers.push(this);}postMessage(message){this.messages.push(message);}terminate(){this.terminated=true;}}
   const client=new WorkerTrackingClient({url:'ws://local/ws/live?scope=none',WorkerClass:Worker,onSnapshot(){}});
@@ -85,7 +85,7 @@ test('the live stream reconnects to the scope of the domain on screen and keeps 
   assert.equal(workers[0].terminated,true);assert.equal(workers.length,2);
   const start=workers[1].messages.find(message=>message.type==='start');
   assert.equal(start.url,'ws://local/ws/live?scope=satellite');
-  assert.deepEqual([start.epoch,start.sequence,start.state_time],[3,41,100],'nothing older than what was shown is accepted');
+  assert.deepEqual([start.epoch,start.sequence,start.state_time],[0,-1,-Infinity],'the sky of now may be earlier than the day that was shown');
   client.stop();client.setUrl('ws://local/ws/live?scope=uam');
   assert.equal(workers.length,2,'a stopped client only remembers the address');
   assert.equal(client.options.url,'ws://local/ws/live?scope=uam','the fallback transport reads it too');

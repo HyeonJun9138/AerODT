@@ -9,7 +9,7 @@ import {join, resolve} from 'node:path';
 
 const [base, directory, mode] = process.argv.slice(2);
 const without = mode === 'without';
-const {chromium} = createRequire(import.meta.url)('C:/AeroDT/data/workspace/environment/visual_assets/node_modules/playwright');
+const {chromium} = createRequire(new URL('../../data/workspace/environment/visual_assets/package.json', import.meta.url))('playwright');
 const out = resolve(directory);
 await mkdir(out, {recursive: true});
 const browser = await chromium.launch({channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization']});

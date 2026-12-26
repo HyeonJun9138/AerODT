@@ -26,6 +26,13 @@ class FlightPlanning:
                 pass
         raise ValueError("visual_asset_id: 저장된 설계를 찾을 수 없습니다.")
 
+    def planned_design(self, plan):
+        """The design a stored plan flies: with AVL's values as they were when it was made, or with the formulas."""
+        aircraft = plan["aircraft"]
+        solution = aircraft["electric_visual"].get("aerodynamics")
+        spec = self.electric_design(aircraft["asset_id"])
+        return dict(spec, aerodynamics=solution) if solution else spec
+
     def build(self, body):
         if not isinstance(body, dict):
             raise ValueError('plan: JSON object expected')
@@ -33,12 +40,14 @@ class FlightPlanning:
         visual, spec = None, None
         key = body.get("visual_asset_id")
         if isinstance(key, str) and key.startswith("lab_"):
-            spec = self.electric_design(key)
+            spec = self._hangar.flown(self.electric_design(key))
             visual = next((m for m in self._hangar.aam_models() if m["id"] == key), None)
             if not visual:
-                raise ValueError("visual_asset_id: 비행체 분석에서 최신 설계의 조건을 확인하세요.")
+                raise ValueError("visual_asset_id: 설계 조건 미충족, 설계에서 확인 필요")
             if body.get("control_mode") == "manual":
-                raise ValueError("control_mode: 직접 조종하려면 드론 비행장을 선택하세요.")
+                raise ValueError("control_mode: 내 설계 기체는 자동 비행 전용")
+            if "aerodynamics" in spec:
+                visual = dict(visual, aerodynamics=spec["aerodynamics"])  # the plan flies with it whatever is found later
         request = flight_plan.validate_request(body, flight_plan.plan_options(records, net), electric=visual)
         plan = flight_plan.build_plan(request, records, net,
                                       electric=visual, design=spec,

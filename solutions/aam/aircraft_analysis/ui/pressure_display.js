@@ -1,4 +1,5 @@
 import {gridOptions,volumeNote} from './volume_display.js';
+import {pressureTints} from './volume_projection.js';
 import {inflowScale,inflowColours} from './disk_inflow.js';
 import {wakeGrid} from './section_wake.js';
 import {wakePlane} from './wake_sections.js';
@@ -27,7 +28,7 @@ export function visualization(v){
   const volume=v.stage.volume;
   const gpu=v.flow&&volume?.enabled&&!v.inSection;
   const groups=[['overview',t('간결하게','Compact')],['all',t('전체','All')],['body',t('동체','Body')]];
-  if(r.geometry.wing)groups.push(['wing',t('주익 · 날개 끝','Wing and tips')],['tail',t('꼬리날개','Tail')]);
+  if(r.geometry.wing)groups.push(['wing',t('주익과 날개 끝','Wing and tips')],['tail',t('꼬리날개','Tail')]);
   groups.push(['boom',t('붐','Arms')],['rotor',t('로터','Rotors')]);
   const thrust=v.spin&&v.drive?.power>0;
   const front=thrust&&r.geometry.motors.some((m,i)=>m.x>0&&!m.pusher&&isDriven(m,i,v.drive.target));
@@ -36,24 +37,15 @@ export function visualization(v){
   const modes=[['line',t('유선','Lines')],['smoke',t('연무','Smoke')]];
   modes.push(['off',t('끄기','Off')]);
   const selector=choices('tracer',modes,v.flow?v.flowStyle:'off','fl-flow-style');
-  return selector+(v.spin?'':check(gpu?t('표면 압력','Surface pressure'):t('표면 압력 · Cp','Surface pressure · Cp'),v.pressure,'pressure'))+
+  return selector+(v.spin?'':check(gpu?t('표면 압력','Surface pressure'):t('표면 압력 (Cp)','Surface pressure (Cp)'),v.pressure,'pressure'))+
     (!v.spin&&v.pressure&&gpu?choices('map',[['grid',t('3D 압력','3D pressure')],['cp',t('압력계수 Cp','Pressure Cp')]],volume.pressure?'grid':'cp'):'')+
     (v.flow&&!v.inSection?gridOptions(t,volume):'')+
     (v.flow&&wind&&!['front','rotor'].includes(v.rake)?'<div class="fl-wake-label"></div>':'')+
     (v.flow&&(wind||front)?`<label class="fl-text fl-drive fl-subject">${t('표시 영역','Show')}
       <select data-choice="rake">${(wind?groups:[groups[1],groups.at(-1)]).map(([id,label])=>
         '<option value="'+id+'" '+(id===v.rake?'selected':'')+'>'+label+'</option>').join('')}</select></label>`:'')+
-    (gpu?volumeNote(t,v.rake):'')+
-    (!gpu&&v.flow&&wind&&v.rake==='wing'?
-      hint(t('청록과 주황은 날개 끝에서 반대로 감기는 흐름입니다. 뒤에서 보면 회전이 더 잘 보입니다.',
-        'Cyan and amber indicate opposite rotation at the wingtips. Orbit behind the aircraft to see the roll-up.')):'')+
-    (!gpu&&v.flow&&thrust&&['overview','all','rotor','front'].includes(v.rake)?
-      hint(t('프롭 끝에서 풀리는 선은 같은 회전 위상에서 본 후류입니다. 청록과 주황은 축 주위의 반대 회전입니다.','Tip trails show one rotor phase. Cyan and amber indicate opposite rotation about the shaft.')):'')+
-    (v.flow&&v.rake==='front'?hint(t('앞 모터의 유선만 표시합니다. 다른 모터와 압력 계산은 그대로 유지합니다.',
-      'Only front paths are shown. Other motors and pressure calculations remain active.')):'')+
-    (v.flow&&disk&&v.rake!=='front'?hint(thrust?t('회전면으로 들어오는 공기와 모터 후류를 표시합니다.','Showing disk inflow and the downstream wake.'):
-      wind?t('모터 정지 · 회전면 근처의 송풍만 표시합니다.','Motors off · ambient flow near the disks.'):
-      t('송풍이나 모터를 켜면 흐름이 보입니다.','Run the blower or the motors to see flow.')):'');
+    (gpu?volumeNote(t):'')+
+    (v.flow&&disk&&v.rake!=='front'&&!thrust&&!wind?hint(t('송풍과 모터 정지','Blower and motors off')):'');
 }
 
 // Integrate along the projected chord, including the short cosine-spaced
@@ -96,7 +88,7 @@ export function chordProfile(t,p,base){
   }).join('');
   const title=p.wing?t('주익 단면','Wing section'):t('동체 단면','Body section');
   return `<figure class="fl-plot fl-cp-plot">
-    <figcaption>${title} · Cp <span>${t('중심에서','Offset')} ${smart(Math.abs(p.offset))} m</span></figcaption>
+    <figcaption>${title} Cp <span>${t('중심에서','Offset')} ${smart(Math.abs(p.offset))} m</span></figcaption>
     <div><aside><span>−${h}</span><span>+${high}</span></aside>
       <svg viewBox="0 0 295 100" preserveAspectRatio="none" role="img" aria-label="${title} Cp">
         <path d="M2 8H293 M2 93H293 M75 8V93 M147 8V93 M220 8V93" stroke="currentColor" opacity=".14"/>
@@ -125,16 +117,17 @@ function comparison(t,base,now){
       if(typeof n==='boolean'||n==null)return n?'ON':'OFF';
       return smart(n*f)+unit;
     };
-    return line(label,value(base[key])+' <em>→</em> '+value(now[key]));
+    return line(label,value(base[key])+t('에서',' to')+' '+value(now[key]));
   }).join('');
 }
 
 // Cold GPU rasterization of the multi-stop gradient can stall the first
 // pressure frame. Draw the same scale once into a small CPU-backed strip.
+const hex=c=>'#'+c.map(v=>Math.round(255*v).toString(16).padStart(2,'0')).join('');
 const scales={
   cp:[[0,'#192eb0'],[1/3,'#0f87fc'],[.5,'#0ddbe3'],[2/3,'#96eba3'],[5/6,'#ffc42e'],[1,'#ef2619']],
   disk:[[0,'#28a4ff'],[.5,'#49efcc'],[1,'#ff972f']],
-  change:[[0,'#064ad6'],[.37,'#7899e5'],[.5,'#ebf2f5'],[.63,'#ef8a80'],[1,'#f0300e']]
+  signed:[[0,hex(pressureTints.low)],[.5,hex(pressureTints.none)],[1,hex(pressureTints.high)]]
 };
 function scaleStrip(canvas){
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -160,8 +153,28 @@ function refresh(node,html){
   markup.set(node,html);
 }
 
+// The signed pressure maps colour by the square root of the value, so
+// small pressures stay visible. The strip is even in colour and a
+// quarter of the range falls halfway to each end. A range that is not a
+// round number marks the round value nearest its quarter, at the place
+// that value has on the strip.
+export function signedMarks(scale){
+  const quarter=scale/4,decade=10**Math.floor(Math.log10(quarter));
+  const inner=decade*[1,1.2,1.25,1.5,2,2.5,3,4,5,6,7.5,8,10].reduce((a,b)=>
+    Math.abs(b*decade-quarter)<Math.abs(a*decade-quarter)?b:a);
+  const mark=x=>smart(x,Number.isInteger(x)?0:1),at=.5*Math.sqrt(inner/scale);
+  return [[0,'−'+mark(scale)],[.5-at,'−'+mark(inner)],[.5,'0'],[.5+at,'+'+mark(inner)],[1,'+'+mark(scale)]];
+}
+
+function signedLegend(title,scale){
+  return `<b>${title} (Pa)</b>
+    <canvas class="fl-gradient" data-scale="signed" width="512" height="1" aria-hidden="true"></canvas>
+    <div class="fl-ticks fl-marks">${signedMarks(scale).map(([at,label])=>
+      `<span style="--at:${+at.toFixed(4)}">${label}</span>`).join('')}</div>`;
+}
+
 function cpLegend(t,updating){
-  return `<b>${updating?t('다시 계산 중','Updating'):t('압력계수','Pressure coefficient')} · Cp</b>
+  return `<b>${updating?t('다시 계산 중','Updating'):t('압력계수','Pressure coefficient')} (Cp)</b>
     <canvas class="fl-gradient" data-scale="cp" width="512" height="1" aria-hidden="true"></canvas>
     <div class="fl-ticks"><span>−2</span><span>−1</span><span>0</span><span>+1</span></div>`;
 }
@@ -179,12 +192,10 @@ export function showSurface(v){
     const label=cut?.horizontal?t('수평 단면','Horizontal cut'):cut?.wing?t('주익','Wing'):
       cut?.role==='tail'?t('꼬리날개','Tail'):cut?.role==='boom'?t('붐','Boom'):t('동체','Body');
     const description=analysis?.busy?t('단면 계산 중','Computing section'):cut?
-      label+t(' · 청록과 주황은 반대 방향의 단면 와류입니다.',' · Cyan and amber show opposite rotation in this slice.'):
-      t('현재 방향에서 사용할 수 있는 단면이 없습니다.','No usable section in this direction.');
+      label+t(', 와류 색은 회전 방향',', vortex colour by rotation'):
+      t('현재 방향의 단면 없음','No section in this direction');
     refresh(node,(stage?.volume?.enabled&&!v.inSection?'':hint(description))+(cut&&v.inSection?
-      line(t('2D 모형 레이놀즈수','2D model Reynolds number'),wakeGrid(cut.loop,cut.speed).re)+
-      hint(t('단면 유입 속도를 기준으로 한 저레이놀즈수 근사입니다. 기체의 힘과 압력은 별도로 계산합니다.',
-        'Low-Re estimate using the in-plane inflow. Aircraft forces and pressures are evaluated independently.')):''));
+      line(t('2D 모형 레이놀즈수','2D model Reynolds number'),wakeGrid(cut.loop,cut.speed).re):''));
   }
   if(v.inSection){bar.hidden=true;return;}
   if(v.piece){
@@ -195,7 +206,7 @@ export function showSurface(v){
   if(stage&&r&&v.tab==='thrust'&&v.stand?.diskPressure){
     const peak=r.disk_loading*r.thrust_weight;
     bar.hidden=false;
-    refresh(bar,`<b>${t('회전면 평균 압력차','Mean disk pressure jump')} · Δp</b>
+    refresh(bar,`<b>${t('회전면 평균 압력차','Mean disk pressure jump')} (Δp)</b>
       <canvas class="fl-gradient" data-scale="disk" width="512" height="1" aria-hidden="true"></canvas>
       <div class="fl-ticks"><span>0</span><span>${smart(peak/2)}</span><span>${smart(peak)} Pa</span></div>`);
     return;
@@ -203,9 +214,7 @@ export function showSurface(v){
   if(v.tab==='flight'){
     const scale=stage?.surface.result?.pressureScale;
     bar.hidden=!(stage?.replay&&v.flightPressure&&scale&&stage.surface.painted);
-    if(!bar.hidden)refresh(bar,`<b>${t('대기압 대비','Gauge pressure')} · Δp</b>
-      <canvas class="fl-gradient" data-scale="change" width="512" height="1" aria-hidden="true"></canvas>
-      <div class="fl-ticks"><span>−${scale}</span><span>0</span><span>+${scale} Pa</span></div>`);
+    if(!bar.hidden)refresh(bar,signedLegend(t('대기압 대비 Δp','Gauge pressure Δp'),scale));
     return;
   }
   const active=stage&&v.tab==='tunnel'&&v.pressure;
@@ -213,19 +222,14 @@ export function showSurface(v){
   const stopped=!r?.tunnel?.dynamic_pa,updating=analysis?.busy;
   bar.hidden=!active||!data||data.failed||data.still||stopped&&!data.noWind;
   if(!bar.hidden&&stage.volume?.painted){
-    const scale=stage.volume.solver.u.rangePa.value;
-    refresh(bar,`<b>${t('3D 격자 압력','3D gauge pressure')} · Pa</b>
-      <canvas class="fl-gradient" data-scale="change" width="512" height="1" aria-hidden="true"></canvas>
-      <div class="fl-ticks"><span>−${scale}</span><span>0</span><span>+${scale}</span></div>`);
+    refresh(bar,signedLegend(t('3D 격자 압력','3D grid pressure'),stage.volume.range));
   }else if(!bar.hidden&&analysis.difference){
     const {front,scale}=data.impact;
     const disk=data.impact.rear.some(m=>m.inflow)?
-      `<b>${t('뒤 로터 유입 변화','Rear inflow')} · |ΔV|</b>
+      `<b>${t('뒤 로터 유입 변화','Rear inflow')} (|ΔV|)</b>
        <span class="fl-gradient" style="background:linear-gradient(90deg,${inflowColours.join(',')})"></span>
        <div class="fl-ticks"><span>0</span><span>ΔV</span><span>${inflowScale(data.propulsion)} m/s</span></div>`:'';
-    refresh(bar,`<b>${front?t('앞 모터 영향','Front effect'):t('모터 영향','Motor effect')} · Δp</b>
-      <canvas class="fl-gradient" data-scale="change" width="512" height="1" aria-hidden="true"></canvas>
-      <div class="fl-ticks"><span>−${scale}</span><span>0</span><span>+${scale} Pa</span></div>`+disk);
+    refresh(bar,signedLegend(front?t('앞 모터 영향 Δp','Front effect Δp'):t('모터 영향 Δp','Motor effect Δp'),scale)+disk);
   }else if(!bar.hidden){
     refresh(bar,cpLegend(t,updating));
   }
@@ -240,11 +244,9 @@ export function showSurface(v){
   const now=pressureReference(v);
   if(!now){
     refresh(tools,'');
-    section.innerHTML=hint(stopped&&v.spin?t('무풍에서는 모터가 만든 표면 압력 변화만 Pa로 표시합니다. 송풍을 켜면 Cp도 볼 수 있습니다.',
-      'At zero wind only motor-induced pressure changes are shown in Pa. Enable wind to see Cp.'):stopped?t('풍속이 0이면 압력계수를 정의할 수 없습니다. 송풍을 켜세요.',
-      'Cp is undefined at zero wind. Turn on the blower.'):data?.failed?
-        t('연결된 외피 단면을 계산할 수 없습니다. 형상을 확인하세요.','Unable to resolve the outer skin. Check geometry.'):
-        t('단면을 계산하고 있습니다.','Solving sections…'));
+    section.innerHTML=hint(stopped&&v.spin?t('무풍, 표면 압력 변화만 Pa로 표시','Still air, pressure change in Pa only'):stopped?t('무풍, 압력계수 없음','Still air, no Cp'):data?.failed?
+        t('외피 단면 계산 불가, 형상 확인 필요','Outer skin not resolved, check the shape'):
+        t('단면 계산 중','Solving sections'));
     return;
   }
   const stall=r.geometry.wing&&Math.abs(r.tunnel.alpha+v.d.incidence_deg)>11;
@@ -254,7 +256,7 @@ export function showSurface(v){
   const usable=selected.mean!=null,paired=base?.mean!=null&&usable;
   analysis.locate(v.cpBase||v.cpStation?selected.z:null);
   const meanLabel=t('평균 압력차','Mean pressure difference');
-  const means=(paired?num(base.mean)+' <em>→</em> ':'')+num(selected.mean)+' Pa';
+  const means=(paired?num(base.mean)+t('에서',' to')+' ':'')+num(selected.mean)+' Pa';
   const button=btn('cp-base',v.cpBase?t('비교 해제','Clear reference'):t('기준 고정','Pin reference'),'','',
     `aria-pressed="${!!v.cpBase}"`);
   refresh(tools,`<div class="fl-row">${button}${btn('cp-plot',t('단면 압력','Section plot'),'chart')}</div>`+
@@ -263,21 +265,17 @@ export function showSurface(v){
     [stationKey(p),p.wing?(data.inlet?t(p.z<0?'좌 ':'우 ',p.z<0?'L ':'R '):'')+
       num(100*Math.abs(p.fraction),0)+'%':t('동체','Body')]);
   section.innerHTML=(analysis.difference?
-    hint(t('빨강은 압력 증가, 파랑은 감소입니다. 회색은 비교 불가 영역입니다. 단면 그래프는 현재 Cp입니다.',
-      'Red indicates a rise and blue a drop in pressure. Grey is unavailable. Section curves show current Cp.')):
-    hint(t('표면을 누르면 Cp와 대기압 대비 차이를 표시합니다. 해석 한계를 넘는 저압부는 색상만 표시하며, 회색은 값이 없는 영역입니다.',
-    'Select a surface for Cp and gauge pressure. Suction beyond the model limit is shown in colour only. Grey indicates missing data.')))+
-    (data.inlet?hint(t('옆바람과 수직풍은 단면 근사입니다. 큰 각도에서 박리와 역류는 해석하지 않습니다.',
-      'Section estimates omit separation and reverse flow at high angles.')):'')+
-    (stall?`<div class="fl-warnings">${t('큰 받음각에서는 박리와 실속 때문에 오차가 커질 수 있습니다.',
-      'High incidence can cause separation and stall, outside this model.')}</div>`:'')+
+    hint(t('빨강 압력 증가, 파랑 감소, 회색 비교 불가','Red rise, blue drop, grey not compared')):
+    hint(t('회색 영역 값 없음','Grey, no data')))+
+    (data.inlet?hint(t('옆바람과 수직풍 단면 근사, 박리와 역류 제외','Section estimates, without separation and reverse flow')):'')+
+    (stall?`<div class="fl-warnings">${t('큰 받음각, 박리와 실속 미반영','High incidence, separation and stall not modelled')}</div>`:'')+
     (stations.length>1?choices('cp-station',stations,stationKey(selected)):'')+
     chordProfile(t,selected,base)+
     (usable?line(t('아랫면 − 윗면 평균','Mean lower − upper'),means):
-      hint(t('이 단면에는 계산 범위를 벗어난 값이 있어 평균을 생략합니다.','Some samples are outside the valid range. Mean unavailable.')))+
-    (v.cpBase?(base?comparison(t,v.cpBase,now):hint(t('같은 위치의 기준 단면이 없습니다.','No reference at this station.'))):'')+
-    hint(t(`${data.sections}개 단면 · ${num(data.panels,0)}개 패널 · 정상 비점성 근사`,
-           `${data.sections} sections · ${num(data.panels,0)} panels · steady inviscid approximation`));
+      hint(t('계산 범위를 벗어난 단면, 평균 없음','Outside the valid range, no mean')))+
+    (v.cpBase?(base?comparison(t,v.cpBase,now):hint(t('같은 위치의 기준 단면 없음','No reference at this station'))):'')+
+    hint(t(`${data.sections}개 단면, ${num(data.panels,0)}개 패널, 정상 비점성 근사`,
+           `${data.sections} sections, ${num(data.panels,0)} panels, steady inviscid approximation`));
 }
 
 export function showProbe(v,p){
@@ -285,19 +283,19 @@ export function showProbe(v,p){
   if(!node)return;
   node.hidden=!p||(v.tab==='flight'?!v.flightPressure:(!v.pressure&&p.motor==null)||v.tab!=='tunnel');
   if(node.hidden)return;
-  if(p.volumePa!=null)node.innerHTML=`<b>${num(p.volumePa,1)} Pa</b><span>${v.t('3D 격자 압력','3D gauge pressure')}</span>`;
-  else if(p.limited)node.innerHTML=`<b>${v.tab==='flight'?'Δp':'Cp'} · ${v.t('해석 범위 밖','Outside model range')}</b>
+  if(p.volumePa!=null)node.innerHTML=`<b>${num(p.volumePa,1)} Pa</b><span>${v.t('3D 격자 압력','3D grid pressure')}</span>`;
+  else if(p.limited)node.innerHTML=`<b>${v.tab==='flight'?'Δp':'Cp'}, ${v.t('해석 범위 밖','Outside model range')}</b>
     <span>${v.t('색상만 표시','Colour only')}</span>`;
   else if(v.tab==='flight')node.innerHTML=`<b>Δp ${num(p.cp,1)} Pa</b><span>${v.t('대기압 대비','Gauge pressure')}</span>`;
   else if(p.motor!=null){
     const {propulsion,impact}=v.stage.surface.result;
     const m=propulsion.disks[p.motor],rear=impact.rear.find(a=>a.index===p.motor);
     const t=v.t;
-    node.innerHTML=`<b>M${p.motor+1} · ${t('추력','Thrust')} ${smart(m.thrust)} N</b>
+    node.innerHTML=`<b>M${p.motor+1}, ${t('추력','Thrust')} ${smart(m.thrust)} N</b>
       <span>${t('회전면 압력차','Disk Δp')} ${smart(m.pressure)} Pa</span>
       <span>${t('유도속도','Induced speed')} ${smart(m.vi)} m/s</span>`+
       (rear&&propulsion.setup.interact?
-        `<span>${t('앞 모터 영향','Front effect')} · ${smart(rear.incoming,2)} m/s</span>
+        `<span>${t('앞 모터 영향','Front effect')} ${smart(rear.incoming,2)} m/s</span>
         <b>ΔT ${rear.thrust>.0005?'+':''}${smart(rear.thrust)} N</b>`:'');
   }else if(p.difference)node.innerHTML=
     `<b>Δp ${p.cp>0?'+':''}${num(p.cp,1)} Pa</b><span>${v.stage.surface.result.impact.front?

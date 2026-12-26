@@ -13,9 +13,9 @@
 ## 자동 시험
 
 ```powershell
-node --test --test-reporter=tap project_support/tests/web_live/browser/*.test.mjs
-project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/web_live/test_scenario_session.py project_support/tests/web_live/test_plan_generation.py -q
-ctest --test-dir project_support/build/front_tilt -C Release -R 'uam_mission|uam_flight_runner' --output-on-failure
+node --test --test-reporter=tap tests/web_live/browser/*.test.mjs
+data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/web_live/test_scenario_session.py tests/web_live/test_plan_generation.py -q
+ctest --test-dir data/workspace/build/front_tilt -C Release -R 'uam_mission|uam_flight_runner' --output-on-failure
 ```
 
 - Node: 2,592개 중 2,583 PASS, 기존 실패 9개. 변경 전 10개 실패명을 비교했으며 신규 실패는 없다. 계획 채택을 잘못 `app.js`에서 찾던 검사를 실제 소유자인 DemandPanel 경로에 맞춰 수정했다.

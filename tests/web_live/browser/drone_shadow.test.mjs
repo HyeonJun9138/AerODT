@@ -314,7 +314,8 @@ test('the scene draws it in both pictures as one rectangle each, and has no shad
   assert.match(cast, /C\.Matrix3\.fromHeadingPitchRoll\(angles, this\.shadowBody\)/, 'the attitude the model itself is turned by');
   assert.match(cast, /const \[east, north\] = cast \? cast\.centre : figure\.at;\s+onto = plane\(this\.shadowPlane\(east, north\)\);/,
     'ground that answers wrong for a moment, or an aircraft set down elsewhere, does not leave it without a shadow for good');
-  assert.match(scene, /if \(this\.shadowShown && !this\.warmingField\) shadow\.place\(this\.shadowMatrix, this\.shadowLevel, this\.shadowDarkness\);\s+else shadow\.hide\(\);/);
+  assert.match(scene, /cast = !this\.warmingField && !this\.probing;/, 'no shadow before its aircraft is there');
+  assert.match(scene, /if \(this\.shadowShown && cast\) shadow\.place\(this\.shadowMatrix, this\.shadowLevel, this\.shadowDarkness\);\s+else shadow\.hide\(\);/);
   assert.match(scene, /for \(const shadow of this\.shadows\) shadow\.destroy\(\);/);
 });
 

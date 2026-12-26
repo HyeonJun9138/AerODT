@@ -179,7 +179,17 @@ export class AirframeCamera {
     const layers=Array.from({length:source.imageryLayers.length},(_,i)=>source.imageryLayers.get(i)).filter(l=>l.show&&l.imageryProvider).slice(0,5);
     const same=this.imagery?.length===layers.length&&layers.every((l,i)=>this.imagery[i]===l);
     if(!same){w.imageryLayers.removeAll(true);this.imagery=layers;for(const layer of layers)w.imageryLayers.add(new C.ImageryLayer(layer.imageryProvider,{alpha:layer.alpha,brightness:layer.brightness,contrast:layer.contrast,saturation:layer.saturation}));}
-    w.scene.globe.enableLighting=source.scene.globe.enableLighting;
+    this.syncLight(source.scene,w.scene);
+  }
+  // The light of the map, which stands for the time of day that the map shows. Lit by the sun of the clock the lens
+  // saw a black sky with stars over a map in daylight, and the detector took a quarter of that picture for an aircraft.
+  syncLight(map,own){
+    if(map.light&&own.light!==map.light)own.light=map.light;
+    for(const name of ['enableLighting','dynamicAtmosphereLighting','dynamicAtmosphereLightingFromSun','vertexShadowDarkness'])
+      if(map.globe[name]!==undefined&&own.globe[name]!==map.globe[name])own.globe[name]=map.globe[name];
+    if(map.atmosphere&&own.atmosphere)own.atmosphere.dynamicLighting=map.atmosphere.dynamicLighting;
+    if(map.skyAtmosphere&&own.skyAtmosphere)own.skyAtmosphere.atmosphereLightIntensity=map.skyAtmosphere.atmosphereLightIntensity;
+    for(const disc of ['sun','moon'])if(map[disc]&&own[disc])own[disc].show=map[disc].show;
   }
   loadBuildings(){
     const source=buildingSourceFor(this.globe.buildingProvider,this.globe.buildingsEnabled);

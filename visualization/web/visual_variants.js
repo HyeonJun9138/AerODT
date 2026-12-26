@@ -22,5 +22,3 @@ export function displayAssetId(entity, assets) {
   const pick = variants[fnv1a(String(entity.entity_id ?? '')) % variants.length];
   return !assets || assets.has?.(pick) ? pick : id;
 }
-
-export const visualVariants = VARIANTS;

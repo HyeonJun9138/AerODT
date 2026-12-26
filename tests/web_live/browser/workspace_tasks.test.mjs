@@ -2,76 +2,100 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-import {workspaceTasks,directoryTasks,directoryPanel,taskGroups,matchTask,workspaceSections,workspaceLabel,taskBack} from '../../../platform/web/domains/workspace_tasks.js';
+import {workspaceTasks,directoryTasks,researchTasks,partRows,searchTasks,taskGroups,matchTask,workspaceSections,workspaceLabel,pageTitle,taskBack} from '../../../platform/web/domains/workspace_tasks.js';
 import {ICON_NAMES} from '../../../platform/web/shell/icons.js';
 import {TaskDirectory} from '../../../platform/web/shell/task_directory.js';
 import {parseRoute,formatRoute} from '../../../platform/web/shell/route.js';
 import {HomeScreen} from '../../../platform/web/shell/home_screen.js';
+import {partOf} from '../../../platform/web/shell/home_domain.js';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 
-import {solutionProfiles} from './solution_profiles.mjs';
+import {solutionCatalog} from './solution_profiles.mjs';
 
-function specs(domain){
-  return solutionProfiles().filter(s=>s.domain===domain).map(s=>{
-    for(const stage of s.stages)for(const item of stage.items)item.state??=item.opens?'ready':'planned';
-    return {...s,state:s.entry==='planned'?'planned':s.needs_link?'needs_link':'ready'};
-  });
-}
-const catalog={solutions:[...['uam','drone','satellite'].flatMap(specs),...['uam','drone','satellite'].map(id=>({
-  domain:'library',id,home_domain:id,entry:'studio',state:'ready',label:'Library',order:90,
-  stages:[{items:[{id:'viewer',opens:'model_gallery',state:'ready'}]}],
-}))]};
+const catalog=solutionCatalog();
 
-test('a previously served flight catalogue uses the training name without changing its link',()=>{
+const at=(id,item)=>{
+  const solution=catalog.solutions.find(s=>s.id===id&&s.domain!=='library');
+  return [solution,solution.stages.flatMap(stage=>stage.items).find(i=>i.id===item)];
+};
+
+test('AAM is parted into making one aircraft, flying one and operating many, with the names of 26 December 2026',()=>{
+  const names=(part,language='ko')=>partRows(catalog,part,language).map(task=>task.label);
+  assert.deepEqual(names('flight_design'),['형상 설계','6자유도 모델','제어기 튜닝','검증 비행']);
+  assert.deepEqual(names('drone'),['자유 비행','계획 비행','동시 접속 비행','비행 기록']);
+  assert.deepEqual(names('uam'),['다수 비행','실시간 모니터링','버티포트 설계','항로 설계','통신 범위 분석','관제 규칙 비교','운항 중 한 대 탑승','운항 결과 조회']);
+  assert.deepEqual(names('flight_design','en'),['Airframe design','6-DOF model','Controller tuning','Verification flight']);
+  assert.deepEqual(names('drone','en'),['Free flight','Planned flight','Shared flight','Flight records']);
+  for(const part of ['flight_design','drone','uam','flight_lab'])for(const language of ['ko','en'])
+    assert.equal(new Set(names(part,language)).size,names(part,language).length,part);
+});
+
+test('a served catalogue without the new entries still names its flight rooms',()=>{
   const old={domain:'drone',id:'flight_sim',label:'DroneSim',line:'Saved aircraft'};
-  assert.equal(workspaceLabel('ko',old),'조종 연습');
-  assert.equal(workspaceLabel('en',old),'Pilot Training');
-  assert.equal(taskBack('ko',old).title,'조종 연습 작업 목록으로');
-  assert.equal(taskBack('en',old).title,'Back to Pilot Training tasks');
+  assert.equal(workspaceLabel('ko',old),'비행 시뮬레이션');
+  assert.equal(workspaceLabel('en',old),'Flight simulation');
   assert.equal(old.label,'DroneSim');
-  assert.equal(catalog.solutions.find(s=>s.domain==='drone'&&s.id==='flight_sim').label,'조종 연습');
+  assert.equal(catalog.solutions.find(s=>s.domain==='drone'&&s.id==='flight_sim').label,'비행 시뮬레이션');
+});
+
+test('back is always the page above',()=>{
+  const back=(language,id,item)=>{const way=taskBack(language,...at(id,item));return [way.label,way.title];};
+  assert.deepEqual(back('ko','flight_design','control'),['AAM','AAM으로 돌아가기']);
+  assert.deepEqual(back('ko','flight_sim','fly'),['비행 시뮬레이션','비행 시뮬레이션으로 돌아가기']);
+  assert.deepEqual(back('ko','flight_test_twin','vdt'),['비행 시뮬레이션','비행 시뮬레이션으로 돌아가기']);
+  assert.deepEqual(back('ko','flight_map','records'),['비행 시뮬레이션','비행 시뮬레이션으로 돌아가기']);
+  assert.deepEqual(back('ko','design_analysis','operations'),['운용','운용으로 돌아가기']);
+  assert.deepEqual(back('ko','flight_lab','tunnel'),['연구실','연구실로 돌아가기']);
+  assert.deepEqual(back('ko','flight_test_twin','link_test'),['연구실','연구실로 돌아가기']);
+  assert.deepEqual(back('en','flight_design','shape'),['AAM','Back to AAM']);
+  assert.deepEqual(back('en','design_analysis','psu'),['Operations','Back to Operations']);
+  assert.equal(taskBack('ko',{domain:'unknown'}),null);
+});
+
+test('the bar of 설계 names the page, not one of its steps',()=>{
+  assert.equal(pageTitle('ko',...at('flight_design','control')),'설계');
+  assert.equal(pageTitle('en',...at('flight_design','shape')),'Design');
+  assert.equal(pageTitle('ko',...at('flight_test_twin','vdt'),'together'),'동시 접속 비행');
+  const [solution,item]=at('flight_design','control');
+  assert.equal(pageTitle('ko',solution,{...item,opens:'flight_lab'}),'제어기 튜닝','a step done in another room keeps its name');
 });
 
 test('each installed workspace has one destination, product names and Korean or English task names find it',()=>{
-  for(const domain of ['uam','drone','satellite']){
+  const parts=['uam','drone','flight_design','flight_lab','satellite'],seen=new Set();
+  for(const part of parts){
     const snapshot=JSON.stringify(catalog);
-    const tasks=workspaceTasks(catalog,domain,'ko'),english=workspaceTasks(catalog,domain,'en');
+    const tasks=workspaceTasks(catalog,part,'ko'),english=workspaceTasks(catalog,part,'en');
     assert.equal(JSON.stringify(catalog),snapshot);
     assert.equal(tasks.length,new Set(tasks.map(t=>t.key)).size);
     assert.deepEqual(tasks.map(t=>t.key),english.map(t=>t.key));
-    assert.ok(english.every(t=>!/[가-힣]/.test(t.label+t.hint)),domain);
-    const entries=tasks.filter(t=>!t.panel);
-    assert.equal(entries.filter(t=>t.solution.domain==='library').length,1);
-    assert.equal(entries.find(t=>t.solution.domain==='library').solution.id,domain);
-    for(const s of catalog.solutions.filter(s=>(s.home_domain??s.domain)===domain)){
-      const listed=entries.filter(t=>t.solution===s);
-      if(!['ready','needs_link'].includes(s.state)){assert.deepEqual(listed,[]);continue;}
-      if(s.entry!=='modes'){assert.equal(listed.length,1);continue;}
-      for(const item of s.stages.flatMap(stage=>stage.items)){
-        const row=listed.find(t=>t.item===item);
-        if(!item.opens||item.state!=='ready'){assert.equal(row,undefined,item.id);continue;}
-        assert.ok(row,item.id);
-        assert.equal(row.open,item.state==='ready'&&s.state!=='planned',item.id);
-        if(row.open)assert.ok(matchTask(row,s.label));
-      }
-    }
+    assert.ok(english.every(t=>!/[가-힣]/.test(t.label+t.hint)),part);
+    assert.ok(tasks.every(t=>t.open&&t.item?t.item.state==='ready'&&Boolean(t.item.opens):t.open));
+    for(const task of tasks)seen.add([task.solution.domain,task.solution.id,task.item?.id].join('/'));
     assert.ok(taskGroups(tasks,'ko').every(group=>group.rows.length&&group.title));
   }
+  // The gallery of an older installation is listed under its field.
+  for(const domain of ['uam','drone','satellite'])
+    assert.equal(workspaceTasks(catalog,domain).filter(t=>t.solution.domain==='library').length,1);
+  // Every screen that can be opened is on one of the lists; the flight on the map is reached by starting one.
+  for(const s of catalog.solutions.filter(s=>s.entry==='modes'&&['ready','needs_link'].includes(s.state)))
+    for(const item of s.stages.flatMap(stage=>stage.items)){
+      const listed=seen.has([s.domain,s.id,item.id].join('/'));
+      assert.equal(listed,Boolean(item.opens)&&item.state==='ready'&&item.opens!=='operations_flight',s.id+'/'+item.id);
+    }
   const tasks=workspaceTasks(catalog,'uam','ko');
-  assert.ok(tasks.find(t=>t.item?.opens==='vehicle_vdt').group!=='link');
   assert.ok(['link_test','vehicle_monitor','operational_twin'].every(name=>tasks.find(t=>t.item?.opens===name).group==='research'));
   assert.equal(tasks.find(t=>matchTask(t,'VertiSim')).label,'버티포트 설계');
-  assert.ok(matchTask(tasks.find(t=>t.group==='workspace'),'kp 2'));
   assert.ok(matchTask(tasks.find(t=>t.item?.opens==='vehicle_monitor'),'실기체'));
   assert.equal(tasks.find(t=>t.solution.id==='learning_lab'),undefined);
+  assert.equal(workspaceTasks(catalog,'drone').find(t=>t.item?.opens==='vehicle_vdt').part,'drone','the KP-2 desk flies one aircraft');
 });
 
 test('workspace titles are nouns and previous search terms still select the same tools',()=>{
   for(const [domain,opens,title,old,oldEnglish] of [
     ['uam','vertiport','버티포트 설계','버티포트 설계하기','Design a vertiport'],
     ['uam','routes','항로 설계','항로 설계하기','Design routes'],
-    ['drone','drone_flight','수직 이착륙','수직 이륙하기','Take off vertically'],
-    ['drone','drone_conventional','활주 이륙','활주로에서 이륙하기','Use a runway'],
+    ['drone','drone_flight','자유 비행','수직 이륙하기','Take off vertically'],
+    ['drone','drone_conventional','자유 비행','활주로에서 이륙하기','Use a runway'],
     ['satellite','satellite_observation','위성 모니터링','위성 추적하기','Track satellites'],
     ['satellite','orbit_design','궤도 설계','궤도 설계하기','Design orbits'],
   ]){
@@ -85,23 +109,19 @@ test('workspace titles are nouns and previous search terms still select the same
   }
 });
 
-test('only reports get map shortcuts and a locked or missing map has no start action',()=>{
-  const make=(state='ready',itemState='ready',domain='uam')=>({solutions:[{
-    id:'design_analysis',label:'OpsSim',domain,entry:'modes',state,
+test('the map with many aircraft is one row to begin a day, one to ride along, one for its results',()=>{
+  const make=(state='ready',itemState='ready')=>({solutions:[{
+    id:'design_analysis',label:'OpsSim',domain:'uam',entry:'modes',state,
     stages:[{items:[{id:'operations',label:'통합 운용',state:itemState,opens:'operations'}]}],
   }]});
-  const shortcuts=(c,domain='uam')=>workspaceTasks(c,domain,'ko').filter(t=>t.panel);
-  assert.deepEqual(shortcuts(make()).map(t=>t.panel).sort(),['analysis','records']);
+  assert.deepEqual(workspaceTasks(make(),'uam').map(t=>[t.panel,t.group]),[['multi','featured'],['ride','operations'],['analysis','operations']]);
   const starts=c=>directoryTasks(c,'uam').filter(t=>t.group==='featured');
-  assert.deepEqual(starts(make()).map(t=>t.key),['uam/design_analysis/operations']);
+  assert.deepEqual(starts(make()).map(t=>t.key),['uam/design_analysis/operations/multi']);
   for(const c of [make('not_installed'),make('planned'),make('ready','locked'),make('ready','planned'),null]){
-    assert.deepEqual(shortcuts(c),[]);
-    assert.deepEqual(starts(c),[]);
-    assert.ok(!workspaceTasks(c,'uam','ko').some(t=>t.open));
+    assert.deepEqual(workspaceTasks(c,'uam'),[]);assert.deepEqual(starts(c),[]);
   }
-  assert.deepEqual(shortcuts(make('ready','ready','satellite'),'satellite'),[]);
   const missing=make();missing.solutions[0].stages=[];
-  assert.deepEqual(shortcuts(missing),[]);
+  assert.deepEqual(workspaceTasks(missing,'uam'),[]);
 });
 
 test('a task opens the catalogue item once, sends only a panel choice, and rejects old or disallowed choices',async()=>{
@@ -115,13 +135,15 @@ test('a task opens the catalogue item once, sends only a panel choice, and rejec
   home.domain='uam';await home.load();home.show();
   const tasks=workspaceTasks(catalog,'uam','ko');
   assert.equal(home.openTask({...tasks[0],key:'uam/learning_lab'}),false);
-  assert.equal(home.openTask(workspaceTasks(catalog,'drone','ko')[0]),false);
-  const task=tasks.find(t=>t.panel==='records');
+  assert.equal(home.openTask(workspaceTasks(catalog,'satellite','ko')[0]),false,'another field is not opened from here');
+  const lab=workspaceTasks(catalog,'flight_lab','ko')[0];
+  assert.equal(home.openTask(lab),false,'연구실 stays behind its number');
+  const task=tasks.find(t=>t.panel==='analysis');
   assert.equal(home.openTask(task),true);
   assert.equal(home.openTask(task),false);
   assert.deepEqual(calls,[]);
   swaps[0]();swaps[0]();
-  assert.deepEqual(calls,[['design_analysis','operations','records']]);
+  assert.deepEqual(calls,[['design_analysis','operations','analysis']]);
   home.show();
   assert.equal(home.openTask(task),true);
   home.destroy();swaps[1]();
@@ -133,7 +155,6 @@ test('결과 분석 at the satellite home opens the constellation run on its res
   const row=tasks.find(task=>task.panel==='verification');
   assert.deepEqual([row.key,row.label,row.hint,row.group,row.icon,row.item.opens,Boolean(row.lead)],
     ['satellite/orbit_sim/operations/verification','결과 분석','임무 완주 여부, 소요시간, 복구 시간','results','chart','sdc_operations',false]);
-  assert.equal(directoryPanel(row,''),'verification');
   const run=tasks.find(task=>task.item?.opens==='sdc_operations'&&!task.panel);
   assert.deepEqual([run.label,run.lead],['위성 시뮬레이션',true]);
   const english=directoryTasks(catalog,'satellite','en').find(task=>task.key===row.key);
@@ -144,30 +165,50 @@ test('결과 분석 at the satellite home opens the constellation run on its res
   assert.match(app,/if\(item\.opens==='sdc_operations'&&panel==='verification'\)\{\s*return studioShell\.open\(solution,item,\{onReady:studio=>studio\.showResults\(\)\}\);/);
 });
 
-test('the sidebar lists each real destination once and returns to its own field, including a gallery',()=>{
-  for(const field of ['uam','drone','satellite'])for(const language of ['ko','en']){
-    const sections=workspaceSections(catalog,field,language),items=sections.flatMap(section=>section.rows);
-    assert.deepEqual(items.map(t=>t.key).sort(),workspaceTasks(catalog,field,language).filter(t=>!t.panel&&t.group!=='research').map(t=>t.key).sort());
-    assert.deepEqual(workspaceSections(catalog,field,language,{research:true}).flatMap(g=>g.rows.map(t=>t.key)).sort(),
-      workspaceTasks(catalog,field,language).filter(t=>!t.panel).map(t=>t.key).sort());
-    for(const {solution,item,label} of items){
-      if(item?.opens==='vehicle_vdt')assert.equal(label,language==='ko'?'비행체 성능 시험 결과':'Aircraft test results');
-      else assert.equal(workspaceLabel(language,solution,item),label);
-      assert.equal(taskBack(language,solution).label,language==='ko'?'작업 목록':'Tasks');
-    }
-    if(field==='uam'){
-      const first=sections[0].rows;
-      assert.equal(first[0].item.opens,'operations');
-      assert.ok(sections.find(s=>s.id==='results').rows.some(t=>t.item.opens==='vehicle_vdt'));
-      assert.equal(items.filter(t=>t.item?.opens==='operations').length,1);
-      assert.ok(!items.some(t=>t.item?.opens==='operational_twin'));
-    }
+test('the sidebar of AAM is the same in all its parts, 연구실 joins it once it is open',()=>{
+  for(const language of ['ko','en']){
+    const sections=workspaceSections(catalog,'uam',language);
+    assert.deepEqual(sections.map(section=>section.title),language==='ko'?['설계','비행 시뮬레이션','운용']:['Design','Flight simulation','Operations']);
+    for(const field of ['aam','drone','flight_design','flight_lab'])
+      assert.deepEqual(workspaceSections(catalog,field,language).flatMap(s=>s.rows.map(t=>t.key)),sections.flatMap(s=>s.rows.map(t=>t.key)),field);
+    const open=workspaceSections(catalog,'drone',language,{research:true});
+    assert.equal(open.at(-1).title,language==='ko'?'연구실':'Research Lab');
+    assert.deepEqual(open.at(-1).rows.map(t=>t.key),researchTasks(catalog,language).map(t=>t.key));
+    const rows=sections.flatMap(section=>section.rows);
+    assert.equal(rows.length,new Set(rows.map(t=>t.key)).size);
+    assert.ok(!rows.some(t=>t.group==='research'||t.panel==='ride'));
   }
-  assert.equal(taskBack('ko',{domain:'unknown'}),null);
+  const free=workspaceSections(catalog,'uam').find(s=>s.id==='drone').rows[0];
+  assert.deepEqual([free.label,free.list,free.screens],['자유 비행','drone',['drone/flight_sim/fly','drone/flight_sim/conventional','uam/flight_test_twin/vdt']]);
+  const satellite=workspaceSections(catalog,'satellite').flatMap(section=>section.rows);
+  assert.deepEqual(satellite.map(t=>t.key).sort(),workspaceTasks(catalog,'satellite').filter(t=>!t.panel&&t.group!=='research').map(t=>t.key).sort());
+});
+
+test('one search finds the tasks of all three parts, the old names of the pages included',()=>{
+  const found=(word,field='uam')=>searchTasks(catalog,field).filter(task=>matchTask(task,word)).map(task=>[task.where,task.label]);
+  const first=(word,field)=>found(word,field)[0];
+  for(const field of ['uam','drone']){
+    assert.deepEqual(first('비행체 설계',field),['설계','형상 설계']);
+    assert.deepEqual(first('조종 연습',field),['비행 시뮬레이션','자유 비행']);
+    assert.ok(found('단일 비행',field).some(row=>row[1]==='계획 비행'));
+    assert.deepEqual(first('비행체 성능 시험',field),['설계','검증 비행']);
+    assert.deepEqual(first('통합 운항',field),['운용','다수 비행']);
+    assert.ok(found('시뮬레이션 시작',field).some(row=>row[1]==='다수 비행')&&found('시뮬레이션 시작',field).some(row=>row[1]==='계획 비행'));
+    assert.ok(found('비행체 분석',field).some(row=>row[0]==='연구실'&&row[1]==='가상 풍동')&&found('비행체 분석',field).some(row=>row[1]==='제어기 튜닝'));
+    assert.deepEqual(found('풍동',field),[['연구실','가상 풍동'],['연구실','추력 시험']]);
+    assert.ok(found('VDT',field).some(row=>row[1]==='자유 비행'));
+    for(const word of ['Aircraft Design','Aircraft Analysis','Integrated Operations','Pilot Training','single flight','Aircraft performance test','Start simulation','wind tunnel'])
+      assert.ok(found(word,field).length,word);
+  }
+  const lab=searchTasks(catalog,'uam').filter(task=>task.where==='연구실');
+  assert.ok(lab.length===2&&lab.every(task=>task.asks),'the rows of 연구실 ask for the number');
+  assert.ok(!found('기체 연결 시험').length,'what is on trial is not named outside 연구실');
+  assert.ok(searchTasks(catalog,'satellite').every(task=>partOf(task.solution,task.item)==='satellite'&&!task.where));
 });
 
 test('directory and search rows use the sidebar action icon, including branded studios and research',()=>{
-  const directory=new TaskDirectory({root:new FakeElement('dialog'),document:fakeDocument,browse:new FakeElement('div')});
+  const root=new FakeElement('dialog');root.querySelector=()=>new FakeElement('div');
+  const directory=new TaskDirectory({root,document:fakeDocument,browse:new FakeElement('div')});
   directory.icon=(name,size)=>{
     const svg=new FakeElement('svg');
     svg.setAttribute('data-name',name);svg.setAttribute('width',String(size));
@@ -199,41 +240,40 @@ test('home starts with actions, locked shared research and a single consistent p
   for(const field of ['uam','drone','satellite']){
     const {root,cards,title,browse,actions,directory,allow}=render(field);
     const names=parent=>parent.querySelectorAll('button').map(n=>n.getAttribute('data-task')).filter(Boolean);
+    const groups=()=>cards.querySelectorAll('.task-group').map(group=>[group.getAttribute('data-group'),group.children[0].textContent,...names(group)]);
     assert.equal(browse.querySelectorAll('[data-browse=products]').length,0);
     assert.equal(names(browse).filter(k=>k==='library/'+field).length,1);
     assert.equal(names(cards).filter(k=>k.startsWith('library/')).length,0);
     assert.ok(!root.textContent.includes('Twin'));
-    assert.ok(!/단일 비행|다중 비행|운항 지도|준비 중|비행 시험과 기록/.test(root.textContent));
+    assert.ok(!/단일 비행|다중 비행|조종 연습|통합 운항|비행체|운항 지도|준비 중/.test(root.textContent));
     assert.ok(!names(cards).some(k=>/reality|landing/.test(k)));
-    assert.equal(names(cards).filter(k=>k.endsWith('/vertiport')).length,field==='uam'?1:0);
     if(field==='uam'){
-      assert.equal(title.textContent,'AAM');
-      const design=cards.querySelector('[data-group=design]');
-      assert.equal(design.children[0].textContent,'운항 설계');
-      assert.deepEqual(names(design.children[1]),['vertiport','routes','infrastructure','psu'].map(k=>'uam/design_analysis/'+k));
-      assert.deepEqual(names(actions),['uam/design_analysis/operations','uam/design_analysis/operations_watch']);
-      assert.equal(actions.textContent,'시뮬레이션 시작실시간 운항 모니터링');
-      assert.doesNotMatch(root.textContent,/한 편 비행|고정밀 비행|하루 운항 짜기/);
-      assert.match(cards.textContent,/운항 설계.*시험 및 분석.*비행체 성능 시험 결과.*비행 기록 조회.*운항 결과 조회/);
+      assert.equal(title.textContent,'운용');
+      assert.deepEqual(groups(),[
+        ['design','버티포트와 항로 설계','uam/design_analysis/vertiport','uam/design_analysis/routes'],
+        ['network','통신과 관제 분석','uam/design_analysis/infrastructure','uam/design_analysis/psu'],
+        ['operations','운항','uam/design_analysis/operations/ride','uam/design_analysis/operations/analysis']]);
+      assert.deepEqual(names(actions),['uam/design_analysis/operations/multi','uam/design_analysis/operations_watch']);
+      assert.equal(actions.textContent,'다수 비행실시간 모니터링');
+      assert.match(cards.textContent,/운항 중 한 대 탑승.*운항 결과 조회/);
       assert.doesNotMatch(cards.textContent,/실시간 연결|기체 연결 시험|운항 서버 연결/);
-      assert.equal(names(cards).filter(x=>x.endsWith('/vdt')).length,1);
-      assert.ok(!names(cards).includes('uam/design_analysis/operations'));
-      assert.ok(!/KP-2/.test(actions.textContent));
     }
     if(field==='drone'){
-      assert.equal(title.textContent,'조종 연습');
-      assert.equal(render(field,catalog,'en').title.textContent,'Pilot Training');
-      assert.equal(browse.querySelector('[data-research=open]').textContent,'연구');
-      assert.doesNotMatch(root.textContent,/Drone|연습실|연구실/);
-      assert.equal(actions.querySelectorAll('button').length,1);
-      assert.equal(actions.textContent,'시작');
+      assert.equal(title.textContent,'비행 시뮬레이션');
+      assert.equal(render(field,catalog,'en').title.textContent,'Flight simulation');
+      assert.equal(browse.querySelector('[data-research=open]').textContent,'연구실');
+      assert.doesNotMatch(root.textContent,/Drone|연습실/);
+      // How it is flown is a switch over the button; the shelf comes with the aircraft (drone_flight_choices).
+      assert.equal(actions.textContent,'시작비행 기록');
+      assert.deepEqual(names(actions).slice(1),['uam/flight_map/records']);
+      assert.deepEqual(groups(),[]);
     }
     if(field==='satellite'){
       assert.ok(!cards.textContent.includes('모델 탐색'));
-      // The simulation leads and monitoring stands beside it, as in AAM.
+      // The simulation leads and monitoring stands beside it.
       assert.deepEqual(names(actions),['satellite/orbit_sim/operations','satellite/satellite_observation']);
-      // Only simulation stays public. Hardware connections require Research.
-      assert.deepEqual(cards.querySelectorAll('.task-group').map(group=>[group.getAttribute('data-group'),group.children[0].textContent,...names(group)]),[
+      // Only simulation stays public. Hardware connections require 연구실.
+      assert.deepEqual(groups(),[
         ['space_design','운용 설계','satellite/orbit_sim/orbit','satellite/orbit_sim/scenario'],
         ['results','시험 및 분석','satellite/orbit_sim/operations/verification']]);
       assert.equal(actions.textContent,'위성 시뮬레이션위성 모니터링');
@@ -247,10 +287,12 @@ test('home starts with actions, locked shared research and a single consistent p
     allow();
     browse.querySelector('[data-research=open]').click();await Promise.resolve();
     assert.equal(root.dataset.research,'true');
-    assert.equal(names(cards).length,8);
+    assert.equal(title.textContent,'연구실');
+    assert.deepEqual(names(cards).slice(0,2),['uam/flight_lab/tunnel','uam/flight_lab/thrust']);
+    assert.equal(names(cards).length,10);
     assert.doesNotMatch(root.textContent,/버티포트/);
     assert.ok(names(cards).some(k=>k.startsWith('drone/')));
-    assert.equal(names(cards).filter(k=>k.startsWith('uam/')).length,4);
+    assert.equal(names(cards).filter(k=>k.startsWith('uam/')).length,6);
     assert.equal(names(cards).filter(k=>k.startsWith('satellite/')).length,3);
     directory.input.value='실사화';directory.filter();
     assert.equal(names(cards).length,1);
@@ -263,7 +305,7 @@ test('home starts with actions, locked shared research and a single consistent p
   }
   const stripped=structuredClone(catalog);
   for(const s of stripped.solutions){
-    if(s.domain==='drone')s.state='not_installed';
+    if(s.domain==='drone'||s.id==='flight_lab')s.state='not_installed';
     for(const i of s.stages.flatMap(st=>st.items))if(['landing_assist','link_test','vehicle_monitor','operational_twin',
       'sdc_sync','sdc_hybrid','isdc_concept'].includes(i.opens))i.state='locked';
   }
@@ -272,39 +314,39 @@ test('home starts with actions, locked shared research and a single consistent p
   assert.match(partial.cards.querySelector('[data-group=design]').textContent,/버티포트/);
 });
 
-test('a single start works in both languages and searches still reach the intended editor or test',()=>{
-  for(const language of ['ko','en']){
-    const rows=directoryTasks(catalog,'uam',language);
-    const start=rows.find(row=>row.key==='uam/design_analysis/operations');
-    const monitor=rows.find(row=>row.key==='uam/design_analysis/operations_watch');
-    assert.deepEqual(rows.filter(t=>t.group==='featured'),[start,monitor]);
-    assert.equal(monitor.label,language==='ko'?'실시간 운항 모니터링':'Live flight monitor');
-    assert.equal(start.label,language==='ko'?'시뮬레이션 시작':'Start simulation');
-    assert.equal(start.icon,'start');
-    assert.equal(rows.filter(t=>t.item?.opens==='operations'&&!t.panel).length,1);
-    assert.ok(!rows.some(t=>['multi','single'].includes(t.panel)));
-    const testFlight=rows.find(row=>row.item?.opens==='vehicle_vdt');
-    assert.equal(testFlight.label,language==='ko'?'비행체 성능 시험 결과':'Aircraft test results');
-    assert.equal(testFlight.history,true);
-    assert.ok(matchTask(start,'비행체 성능 시험'));
-    assert.ok(matchTask(testFlight,'기체 시험 결과 보기'));
-    for(const term of ['고정밀 비행하기','High-fidelity flight','KP2','KP2A-SKID','기체 성능 시험하기','Test aircraft performance','Aircraft performance test','공력']){
-      assert.ok(matchTask(start,term));
-      assert.ok(!matchTask(testFlight,term));
-    }
-    const standalone=directoryTasks({solutions:catalog.solutions.filter(s=>s.id!=='design_analysis')},'uam',language);
-    const desk=standalone.find(t=>t.item?.opens==='vehicle_vdt');
-    assert.equal(desk.label,language==='ko'?'비행체 성능 시험':'Aircraft performance test');
-    assert.ok(!desk.history);
-    const noDesk=directoryTasks({solutions:catalog.solutions.filter(s=>s.id!=='flight_test_twin')},'uam',language);
-    assert.ok(!noDesk.some(t=>matchTask(t,'고정밀 비행하기')));
-    for(const term of ['시뮬레이션 시작하기','Start simulation','한 편 비행하기','비행 계획','하루 운항','스케줄링','Plan a day','single flight']){
-      assert.ok(matchTask(start,term),term);
-    }
-  }
+test('연구실 opened from the cards of AAM is a list of its own and is left to the cards',()=>{
+  const root=new FakeElement('dialog'),cards=new FakeElement('div'),title=new FakeElement('h2'),line=new FakeElement('p');
+  const browse=new FakeElement('div'),actions=new FakeElement('div');
+  root.append(browse,title,line,actions,cards);root.open=true;
+  root.querySelector=selector=>selector==='[data-task-actions]'?actions:null;
+  const left=[],directory=new TaskDirectory({root,document:fakeDocument,cards,title,line,browse,unlock:async()=>true,
+    onChange:()=>{},onOpen:()=>{},onLeave:()=>left.push('cards')});
+  directory.render({domain:'flight_lab',language:'ko',catalog});
+  assert.equal(root.dataset.research,'true');assert.equal(title.textContent,'연구실');
+  assert.equal(browse.querySelector('[data-research=close]').hidden,true,'the header has the way back');
+  assert.equal(directory.leaveResearch(),true);
+  assert.deepEqual(left,['cards']);
 });
 
-test('home opens the simulator once and a specific search can still target either setup tab',async()=>{
+test('a row of another part leads there: 자유 비행 to its page, a room of 연구실 only after the number',async()=>{
+  const root=new FakeElement('dialog'),cards=new FakeElement('div'),title=new FakeElement('h2'),line=new FakeElement('p');
+  const browse=new FakeElement('div'),actions=new FakeElement('div');
+  root.append(browse,title,line,actions,cards);root.open=true;
+  root.querySelector=selector=>selector==='[data-task-actions]'?actions:null;
+  const lists=[],opened=[];let allowed=false,asked=0;
+  const directory=new TaskDirectory({root,document:fakeDocument,cards,title,line,browse,
+    unlock:async()=>{asked++;return allowed;},onChange:()=>{},onOpen:task=>opened.push(task.key),onList:(field,pick)=>lists.push([field,pick])});
+  directory.render({domain:'uam',language:'ko',catalog});
+  const row=key=>directory.rows.find(task=>task.key===key);
+  await directory.press(row('drone/free'));
+  await directory.press(directory.rows.find(task=>task.panel==='together'));
+  assert.deepEqual(lists,[['drone',{way:'free'}],['drone',{way:'together'}]],'both are chosen on the page of the flights');
+  await directory.press(row('uam/flight_design/control'));assert.deepEqual(opened,['uam/flight_design/control']);
+  await directory.press(row('uam/flight_lab/tunnel'));assert.equal(asked,1);assert.equal(opened.length,1);
+  allowed=true;await directory.press(row('uam/flight_lab/tunnel'));assert.deepEqual(opened.slice(1),['uam/flight_lab/tunnel']);
+});
+
+test('home opens the map with the day, the ride and the results, each once',async()=>{
   const root=new FakeElement('dialog'),cards=new FakeElement('div'),browse=new FakeElement('div'),actions=new FakeElement('div');
   const heading=new FakeElement('h2'),line=new FakeElement('p');
   root.append(browse,heading,line,actions,cards);
@@ -317,32 +359,18 @@ test('home opens the simulator once and a specific search can still target eithe
     loadCatalog:async()=>catalog,navigateMode:(_,swap)=>swap(),
     onMode:(solution,item,panel)=>calls.push([item.opens,panel]),transitionMs:0});
   home.domain='uam';await home.load();
-  const start=directoryTasks(catalog,'uam').find(t=>t.group==='featured');
-  for(const [query,panel] of [['',null],['시간표','multi'],['한 편','single'],['비행 계획','single'],['schedule','multi'],['운항 일정','multi'],['KP2','single']]){
-    home.show();home.directory.input.value=query;home.directory.filter();
-    assert.equal(home.openTask(start),true);
-    assert.deepEqual(calls.pop(),['operations',panel]);
+  const rows=searchTasks(catalog,'uam');
+  for(const [key,opens,panel] of [['uam/design_analysis/operations/multi','operations','multi'],['uam/design_analysis/operations/ride','operations','ride'],
+    ['uam/design_analysis/operations/analysis','operations','analysis'],['uam/flight_map/plan','flight_plan',null],
+    ['uam/flight_map/records','flight_records',null],['uam/flight_design/check','flight_design',null],['uam/flight_test_twin/vdt/together','vehicle_vdt','together']]){
+    home.show();
+    assert.equal(home.openTask(rows.find(task=>task.key===key)),true,key);
+    assert.deepEqual(calls.pop(),[opens,panel]);
   }
-  home.show();const history=directoryTasks(catalog,'uam').find(row=>row.history);
-  assert.equal(home.openTask(history),true);
-  assert.deepEqual(calls.pop(),['vehicle_vdt','tests']);
   home.destroy();
 });
 
-test('an operations address keeps the chosen action without opening arbitrary panels or other modes',()=>{
-  const base={view:'workspace',domain:'uam',solution:'design_analysis',item:'operations'};
-  const path='#/uam/design_analysis/operations';
-  for(const panel of ['single','multi','records','analysis']){
-    assert.equal(formatRoute({...base,panel}),path+'/'+panel);
-    assert.deepEqual(parseRoute(path+'/'+panel),{...base,panel});
-  }
-  assert.deepEqual(parseRoute(path),base);
-  for(const suffix of ['apply','start','multi/run','<xyz>'])assert.deepEqual(parseRoute(path+'/'+suffix),base);
-  assert.equal(formatRoute({...base,item:'routes',panel:'multi'}),'#/uam/design_analysis/routes');
-  assert.equal(parseRoute('#/uam/design_analysis/routes/single').panel,undefined);
-});
-
-test('choosing a single flight hides the other console’s schedule even before a local replay exists',async()=>{
+test('a single flight on the map hides the other console\u2019s schedule even before a local replay exists',async()=>{
   const {isolateScheduledTraffic}=await import('../../../platform/web/domains/workspace_tasks.js');
   for(const panel of ['single','records']){
     assert.equal(isolateScheduledTraffic(panel,false),true);
@@ -352,182 +380,4 @@ test('choosing a single flight hides the other console’s schedule even before 
     assert.equal(isolateScheduledTraffic(panel,false),false);
     assert.equal(isolateScheduledTraffic(panel,true),true);
   }
-});
-
-test('the back button identifies the shared research list even when the tool belongs to another field', () => {
-  for (const language of ['ko', 'en']) {
-    const lab = directoryTasks(catalog, 'drone', language).filter(t => t.group === 'research');
-    assert.equal(lab.length, 8);
-    assert.ok(lab.every(t=>t.item?.opens!=='vertiport'));
-    const design=workspaceSections(catalog,'uam',language).find(section=>section.id==='design');
-    const port=design.rows.find(t=>matchTask(t,'VertiSim'));
-    assert.equal(port.item.opens,'vertiport');
-    assert.equal(taskBack(language,port.solution,port.item).label,language==='ko'?'작업 목록':'Tasks');
-    for (const {solution, item} of lab) {
-      const back = taskBack(language, solution, item);
-      assert.equal(back.label, language === 'ko' ? '연구' : 'Research');
-      assert.ok(back.title.includes(back.label));
-    }
-  }
-});
-
-test('model search selects the right takeoff family and only Start can open it',async()=>{
-  const root=new FakeElement('dialog'),cards=new FakeElement('div'),browse=new FakeElement('div'),actions=new FakeElement('div');
-  root.append(browse,cards,actions);root.open=true;
-  root.querySelector=selector=>selector==='[data-task-actions]'?actions:null;
-  const calls=[],signals=[];let send;
-  const directory=new TaskDirectory({root,document:fakeDocument,cards,title:new FakeElement('h2'),line:new FakeElement('p'),browse,
-    onOpen:(task,choice)=>calls.push([task.item.opens,choice.modelId]),
-    loadChoices:(domain,tasks,language,signal)=>{
-      signals.push(signal);
-      return new Promise(resolve=>{send=()=>resolve({title:'기체 선택',placeholder:'기체 검색',groups:[
-        {id:'vertical',label:'드론',items:[{modelId:'kp2_mini',name:'KP-2 Mini',hint:'수직 이륙',task:tasks.find(t=>t.item?.opens==='drone_flight')}]},
-        {id:'fixed',label:'고정익',items:[{modelId:'kp2_mini',name:'KP-2 Mini',hint:'활주로',task:tasks.find(t=>t.item?.opens==='drone_conventional')}]},
-      ]});});
-    }});
-  directory.render({domain:'drone',language:'ko',catalog});
-  const previous=send,oldStart=actions.querySelector('button');
-  oldStart.click();assert.deepEqual(calls,[]);
-  directory.render({domain:'drone',language:'en',catalog});
-  assert.equal(signals[0].aborted,true);previous();await Promise.resolve();
-  assert.equal(cards.querySelector('[data-model=kp2_mini]'),null);
-  send();await directory.choicesReady;
-  const start=actions.querySelector('button');
-  assert.equal(actions.textContent,'Start');
-  oldStart.click();assert.deepEqual(calls,[]);
-  start.click();assert.deepEqual(calls.pop(),['drone_flight','kp2_mini']);
-  assert.equal(cards.querySelectorAll('[data-model=kp2_mini]').length,1);
-  directory.input.value='kp2 mini';directory.filter();
-  const matches=cards.querySelectorAll('[data-model=kp2_mini]');
-  assert.equal(matches.length,2);
-  matches[1].click();assert.deepEqual(calls,[]);
-  assert.equal(directory.input.value,'');
-  assert.equal(actions.hidden,false);
-  assert.equal(cards.querySelector('[data-pick=fixed]').getAttribute('aria-pressed'),'true');
-  start.click();assert.deepEqual(calls,[['drone_conventional','kp2_mini']]);
-  let focused=false;directory.input.focus=()=>{focused=true;};
-  directory.clear();assert.equal(focused,true);
-  directory.cancelChoices();matches[0].click();start.click();
-  assert.equal(calls.length,1);
-});
-
-test('a failed list retries in place and a runway-only list starts the available model',async()=>{
-  const root=new FakeElement('dialog'),actions=new FakeElement('div'),calls=[];
-  root.querySelector=s=>s==='[data-task-actions]'?actions:null;
-  const render=()=>directory.render({catalog,domain:'drone',language:'ko'});
-  let requests=0;
-  const directory=new TaskDirectory({root,document:fakeDocument,browse:new FakeElement('div'),
-    cards:new FakeElement('div'),title:new FakeElement('h2'),line:new FakeElement('p'),
-    onChange:render,onOpen:(task,choice)=>calls.push([task.item.opens,choice.modelId]),
-    loadChoices:async(_domain,tasks)=>{
-      if(!requests++)throw Error('offline');
-      const task=tasks.find(t=>t.item?.opens==='drone_conventional');
-      return {title:'기체 선택',placeholder:'기체 검색',groups:[{id:'runway',label:'고정익',
-        items:[{task,modelId:'powered_glider',name:'모터 글라이더',hint:'활주로 이륙'}]}]};
-    }});
-  render();await directory.choicesReady;
-  assert.equal(actions.textContent,'다시 시도');
-  actions.querySelector('button').click();await directory.choicesReady;
-  assert.deepEqual(calls,[]);
-  assert.equal(actions.textContent,'시작');
-  assert.match(directory.line.textContent,/모터 글라이더.*활주로/);
-  actions.querySelector('button').click();
-  assert.deepEqual(calls,[['drone_conventional','powered_glider']]);
-});
-
-test('returning from a direct flight restores that aircraft only while its task still has focus',async()=>{
-  const key='drone/flight_sim/fly',modelId='kp2_mini',doc={};
-  const button=dataset=>({dataset,focus(){doc.activeElement=this;}});
-  const task=button({task:key}),runway=button({choice:'drone/flight_sim/conventional',model:modelId});
-  const choice=button({choice:key,model:modelId}),search=button({});
-  const home=Object.assign(Object.create(HomeScreen.prototype),{root:{open:true},document:doc,
-    directory:{active:true,lastKey:key},buttons:()=>[task,runway,choice]});
-  for(const action of ['back','type','leave','rebuild']){
-    let resolve;
-    home.lastChoice={key,modelId};home.root.open=true;
-    home.directory.choicesReady=new Promise(done=>{resolve=done;});
-    home.focusChoice('fly');
-    assert.equal(doc.activeElement,task);
-    if(action==='type')search.focus();
-    if(action==='leave')home.root.open=false;
-    if(action==='rebuild')home.directory.choicesReady=Promise.resolve();
-    resolve();await Promise.resolve();
-    assert.equal(doc.activeElement,action==='back'?choice:action==='type'?search:task,action);
-  }
-});
-
-test('cards select without opening, keep the selection on hover and ignore stale image loads',async()=>{
-  const root=new FakeElement('dialog'),cards=new FakeElement('div'),browse=new FakeElement('div');
-  const art=new FakeElement('span'),defaultImage=new FakeElement('img'),actions=new FakeElement('div');
-  art.append(defaultImage);root.append(browse,art,cards);
-  root.querySelector=s=>s==='[data-task-actions]'?actions:s==='.domain-hero__art'?art:null;
-  const opened=[];
-  const directory=new TaskDirectory({root,document:fakeDocument,cards,browse,title:new FakeElement('h2'),line:new FakeElement('p'),
-    onOpen:(_task,choice)=>opened.push(choice.name),loadChoices:async(_domain,tasks)=>{
-      const task=tasks.find(t=>t.item?.opens==='drone_flight');
-      const choice=name=>({name,task,preview:'/visual-assets/aircraft/civilian/'+name+'/practice.webp',modelId:name});
-      return {title:'기체',placeholder:'기체 검색',groups:[
-        {id:'vertical',label:'드론',items:[choice('Mini')]},
-        {id:'aam',label:'AAM',items:[choice('AirTaxi'),choice('Joby')]}]};
-    }});
-  directory.render({catalog,domain:'drone',language:'ko'});await directory.choicesReady;
-  const drone=cards.querySelector('[data-model=Mini]');
-  assert.equal(drone.getAttribute('aria-pressed'),'true');
-  const stale=directory.previewImage;
-  cards.querySelector('[data-pick=aam]').click();
-  const first=directory.previewImage;first.onload();stale.onload?.();
-  assert.equal(art.children[0],defaultImage);
-  assert.match(directory.line.textContent,/AirTaxi/);assert.doesNotMatch(directory.line.textContent,/Mini/);
-  const joby=cards.querySelector('[data-model=Joby]');
-  joby.onpointermove?.({pointerType:'mouse'});joby.onfocus?.();assert.equal(directory.previewImage,first);
-  joby.click();const next=directory.previewImage;
-  next.onload();assert.match(directory.line.textContent,/Joby/);
-  assert.equal(art.querySelector('.task-preview').querySelector('img'),next);
-  const taxi=cards.querySelector('[data-model=AirTaxi]');
-  taxi.onpointermove?.({pointerType:'mouse'});taxi.onfocus?.();
-  assert.equal(joby.getAttribute('aria-pressed'),'true');
-  assert.equal(taxi.getAttribute('aria-pressed'),'false');
-  assert.equal(directory.previewImage,next);
-  assert.deepEqual(opened,[]);
-  actions.querySelector('button').click();assert.deepEqual(opened,['Joby']);
-  taxi.click();
-  directory.previewImage.onerror();assert.equal(art.children.length,1);
-  assert.match(directory.line.textContent,/AirTaxi/);
-  joby.click();const late=directory.previewImage;
-  directory.cancelChoices();late.onload?.();joby.click();
-  assert.equal(art.children.length,1);assert.equal(directory.previewImage,null);
-});
-
-test('Home passes the exact exterior or runway aircraft to the studio only on Start',async()=>{
-  const root=new FakeElement('dialog'),actions=new FakeElement('div'),cards=new FakeElement('div');
-  const nodes={'.home-title':new FakeElement('h2'),'[data-home-line]':new FakeElement('p'),
-    '[data-home-cards]':cards,'[data-task-browse]':new FakeElement('div'),'[data-task-actions]':actions};
-  root.querySelector=selector=>nodes[selector]??null;
-  root.showModal=()=>{root.open=true;};root.close=()=>{root.open=false;};
-  const opened=[];
-  const home=new HomeScreen({root,document:{...fakeDocument,documentElement:{dataset:{}}},
-    transitionMs:0,loadCatalog:async()=>catalog,onMode:(_s,item,_p,choice)=>opened.push([item.opens,choice]),
-    loadChoices:async (_domain,tasks)=>{
-      const group=(id,page,models)=>({id,label:id,items:models.map(([modelId,exterior])=>({
-        name:exterior||modelId,modelId,exterior,task:tasks.find(t=>t.item?.opens===page),
-        modelUrl:'/planes/'+(exterior||modelId),preview:'/preview/'+(exterior||modelId),
-      }))});
-      return {title:'기체 선택',placeholder:'기체 검색',groups:[
-        group('aam','drone_flight',[['kp2a','wheels'],['kp2a','skid']]),
-        group('runway','drone_conventional',[['kp2_mini'],['high_wing']])]};
-    }});
-  home.domain='drone';await home.load();home.show();await home.directory.choicesReady;
-  cards.querySelector('[data-exterior=skid]').click();
-  assert.equal(root.open,true);assert.deepEqual(opened,[]);
-  actions.querySelector('button').click();
-  assert.deepEqual(opened.pop(),['drone_flight',{modelId:'kp2a',exterior:'skid',name:'skid',modelUrl:'/planes/skid',preview:'/preview/skid'}]);
-  home.show();await home.directory.choicesReady;
-  assert.equal(cards.querySelector('[data-exterior=skid]').getAttribute('aria-pressed'),'true');
-  cards.querySelector('[data-pick=runway]').click();
-  cards.querySelector('[data-model=high_wing]').click();
-  assert.equal(root.open,true);assert.deepEqual(opened,[]);
-  actions.querySelector('button').click();
-  assert.equal(opened.length,1);assert.equal(opened[0][0],'drone_conventional');
-  assert.equal(opened[0][1].modelId,'high_wing');
-  home.destroy();
 });

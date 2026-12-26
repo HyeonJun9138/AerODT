@@ -83,6 +83,27 @@ def test_the_cells_a_link_may_touch_cover_its_strip_and_a_request_is_validated()
         assert str(error.value).startswith(field + ":")
 
 
+def link_at(latitude, **changes):
+    ends = {end: {**LINK[end], 'latitude': latitude} for end in ('from', 'to')}
+    return {**LINK, **ends, **changes}
+
+
+@pytest.mark.parametrize('links, field', [
+    ([link_at(90)], 'links[0]'), ([link_at(-90)], 'links[0]'), ([link_at(89.9999)], 'links[0]'),
+    ([LINK, {**LINK, 'to': {**LINK['to'], 'longitude': -120.0, 'latitude': 30.0}}], 'links[1]'),
+    ([{**LINK, 'width_m': 1e12}], 'links[0].width_m'), ([LINK, {**LINK, 'width_m': 5000.1}], 'links[1].width_m'),
+    ([{**LINK, 'to': {**LINK['to'], 'longitude': 128.5, 'latitude': 39.0}}] * 3, 'links[2]')])
+def test_a_link_over_too_much_ground_is_refused_before_its_cells_are_listed(links, field):
+    with pytest.raises(ValueError) as error:
+        rc.validate_request({'links': links})
+    assert str(error.value).startswith(field + ': ') and str(error.value).endswith('니다.')
+
+
+def test_a_link_as_wide_as_the_editor_allows_and_one_far_north_are_checked():
+    links = rc.validate_request({'links': [{**LINK, 'width_m': 5000}, link_at(89.99), link_at(85)]})
+    assert [len(rc.cells_for_link(link)) < 50_000 for link in links] == [True] * 3
+
+
 # ------------------------------------------------------------------ the FATO fixes the segment
 
 def test_a_route_leaves_a_fato_climbing_and_meets_one_descending():
@@ -208,12 +229,12 @@ def test_a_building_a_vertiport_deck_stands_on_is_not_measured():
             "grounds": [0., 0.]}
     both = rc.check_link(link, [under, beside])
     assert both["checked"] == 2 and both["collisions"] == 2, both
-    cleared = rc.check_link(link, [under, beside], 0.01, [deck])
+    cleared = rc.check_link(link, [under, beside], cleared=[deck])
     assert cleared["checked"] == 1, 'the host building is not even looked at'
     assert cleared["collisions"] == 1, 'and the neighbour is still measured'
     assert len(cleared["buildings"]) == 1
     # Nothing cleared is the behaviour that was there before.
-    assert rc.check_link(link, [under, beside], 0.01, []) == both
+    assert rc.check_link(link, [under, beside], cleared=[]) == both
 
 
 def test_deck_outlines_are_validated_like_everything_else_on_the_wire():
@@ -266,3 +287,41 @@ def test_missing_or_failed_terrain_is_not_reported_as_checked():
         assert report['terrain_min_clearance_m'] is None
     parsed = rc.validate_request({'links': [{**LINK, 'terrain_available': False}]})
     assert parsed[0]['terrain_available'] is False
+
+
+def test_a_building_on_the_border_of_two_cells_counts_once():
+    from models import route_conflicts as rc
+    cells = rc.cells_for_link(LINK)[:2]
+    tall, nameless = box(126.975, 37.56, id="tall", height_m=95.0), box(126.976, 37.56, id="")
+    found = rc.buildings_under(cells, {cell: {"buildings": [tall, nameless]} for cell in cells})
+    assert [building["id"] for building in found] == ["tall", "", ""]
+    assert rc.buildings_under(cells, {cells[0]: None}) == []
+
+
+def test_an_edit_that_waits_does_not_hold_up_the_server():
+    """The six edits run in a thread: whoever holds the records for a moment must not stop the pictures of everybody."""
+    import asyncio
+    import threading
+
+    import httpx
+    free = threading.Event()
+
+    class Waiting:
+        def __getattr__(self, name):
+            def edit(*_given):
+                assert free.wait(10), name
+                return {"id": name}
+            return edit
+
+    async def ask():
+        app = FastAPI()
+        app.include_router(create_route_router(Waiting(), None, None))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            path = "/api/simulation/routes"
+            edits = [asyncio.create_task(client.request(method, f"{path}/{kind}{one}", json={}))
+                     for kind in ("nodes", "links") for method, one in (("POST", ""), ("PUT", "/a"), ("DELETE", "/a"))]
+            await asyncio.sleep(.1)  # with an edit on the loop this would not come back
+            assert not any(edit.done() for edit in edits)
+            free.set()
+            return [answer.status_code for answer in await asyncio.gather(*edits)]
+    assert asyncio.run(ask()) == [201, 200, 200, 201, 200, 204]

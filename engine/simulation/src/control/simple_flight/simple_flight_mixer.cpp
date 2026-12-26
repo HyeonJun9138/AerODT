@@ -1,8 +1,8 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/simple_flight_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/simple_flight_mixer.hpp"
 #include <stdexcept>
 #include <type_traits>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 namespace {
 
 std::variant<TiltrotorMixer, MultirotorMixer, WrenchMixer> MakeMixer(Airframe airframe,
@@ -46,4 +46,4 @@ WrenchAllocation SimpleFlightMixer::AllocateWrench(const contracts::Wrench& requ
   return Geometry().Allocate(request, feedback, tilt_command, rotor_cutoff);
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

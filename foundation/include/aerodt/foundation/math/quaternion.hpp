@@ -34,15 +34,10 @@ struct Quaternion {
     return {w, -x, -y, -z};
   }
 
-  [[nodiscard]] Vector3 Rotate(const Vector3& vector) const {
-    const Quaternion unit = Normalized();
-    const Quaternion pure{0.0, vector.x, vector.y, vector.z};
-    const Quaternion rotated = unit * pure * unit.Conjugate();
-    return {rotated.x, rotated.y, rotated.z};
-  }
+  [[nodiscard]] Vector3 Rotate(const Vector3& vector) const;
 
   [[nodiscard]] bool IsFinite() const noexcept {
-    return std::isfinite(w) && std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
+    return Finite(w) && Finite(x) && Finite(y) && Finite(z);
   }
 
   [[nodiscard]] static Quaternion FromAxisAngle(
@@ -52,17 +47,68 @@ struct Quaternion {
     return {std::cos(half_angle), unit_axis.x * sine, unit_axis.y * sine, unit_axis.z * sine};
   }
 
+  // Cosine and sine of half an angle, the form in which the rotation below takes it.
+  // A search that varies the pitch alone keeps those of roll and yaw.
+  struct HalfAngle {
+    explicit HalfAngle(double angle_rad) noexcept
+        : cosine(std::cos(angle_rad * 0.5)), sine(std::sin(angle_rad * 0.5)) {}
+    double cosine, sine;
+  };
+
   // Body-to-NED rotation from roll, pitch and yaw applied in ZYX order: the
   // inverse of the roll/pitch/yaw read back by the SimpleFlight ground-truth
   // estimator, and the same formula the model package compiler uses.
   [[nodiscard]] static Quaternion FromRollPitchYaw(
-      double roll_rad, double pitch_rad, double yaw_rad) noexcept {
-    const double cr = std::cos(roll_rad * 0.5), sr = std::sin(roll_rad * 0.5);
-    const double cp = std::cos(pitch_rad * 0.5), sp = std::sin(pitch_rad * 0.5);
-    const double cy = std::cos(yaw_rad * 0.5), sy = std::sin(yaw_rad * 0.5);
+      const HalfAngle& roll, const HalfAngle& pitch, const HalfAngle& yaw) noexcept {
+    const double cr = roll.cosine, sr = roll.sine;
+    const double cp = pitch.cosine, sp = pitch.sine;
+    const double cy = yaw.cosine, sy = yaw.sine;
     return {cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy,
             cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy};
   }
+  [[nodiscard]] static Quaternion FromRollPitchYaw(
+      double roll_rad, double pitch_rad, double yaw_rad) noexcept {
+    return FromRollPitchYaw(HalfAngle(roll_rad), HalfAngle(pitch_rad), HalfAngle(yaw_rad));
+  }
 };
+
+// A rotation normalised once, for turning many vectors.
+class UnitRotation {
+ public:
+  UnitRotation() = default;
+  explicit UnitRotation(const Quaternion& rotation)
+      : unit_(rotation.Normalized()), back_(unit_.Conjugate()) {}
+
+  // unit * {0, v} * back, written out; the scalar part of the result is not needed.
+  [[nodiscard]] Vector3 Of(const Vector3& v) const noexcept {
+    const Quaternion& q = unit_;
+    const Quaternion& r = back_;
+    const double w = q.w * 0.0 - q.x * v.x - q.y * v.y - q.z * v.z;
+    const double x = q.w * v.x + q.x * 0.0 + q.y * v.z - q.z * v.y;
+    const double y = q.w * v.y - q.x * v.z + q.y * 0.0 + q.z * v.x;
+    const double z = q.w * v.z + q.x * v.y - q.y * v.x + q.z * 0.0;
+    return {w * r.x + x * r.w + y * r.z - z * r.y,
+            w * r.y - x * r.z + y * r.w + z * r.x,
+            w * r.z + x * r.y - y * r.x + z * r.w};
+  }
+  [[nodiscard]] UnitRotation Inverse() const noexcept {
+    UnitRotation inverse;
+    inverse.unit_ = back_;
+    inverse.back_ = unit_;
+    return inverse;
+  }
+  [[nodiscard]] const Quaternion& Unit() const noexcept { return unit_; }
+
+ private:
+  Quaternion unit_{}, back_{};
+};
+
+inline Vector3 Quaternion::Rotate(const Vector3& vector) const {
+  return UnitRotation(*this).Of(vector);
+}
+
+[[nodiscard]] inline bool SameBits(const Quaternion& a, const Quaternion& b) noexcept {
+  return SameBits(a.w, b.w) && SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z);
+}
 
 }  // namespace aerodt::foundation::math

@@ -3,7 +3,7 @@ import {coefficientPlot} from './coefficient_plot.js';
 import {exportComponent, readAeroXml, replaceComponent} from './model_files.js';
 import {aircraftPortrait} from './aircraft_portrait.js';
 import {dynamicsLoop} from './dynamics_loop.js';
-import {API} from './ui_kit.js';
+import {API, Kit} from './ui_kit.js';
 import {aircraftKey, RETIRED} from '../../../integrated_operations/ui/planning/single_flight_aircraft.js';
 
 // Map cards and the setup desk share the same catalogue and exterior keys. A retired aircraft is not offered
@@ -72,23 +72,24 @@ export function curveAxes(section, key, grid) {
   if (key === 'V_oc') return {x:'충전율', y:'개방회로 전압 [V]', xMark:'충전율', xUnit:'', yMark:'Voc'};
   if (section === 'propeller') return {x:'전진비 J', y:tables[key] + ' ' + plain(key), xMark:'J', xUnit:'', yMark:plain(key)};
   const y = (names[axis] ?? axis) + '계수 ' + plain(key);
-  if (grid.columns.length) return {x:'받음각 α [°]', y, xMark:'α', xUnit:'°', yMark:plain(key)};
-  return {x:(surfaces[surface] ?? '조종면') + ' 변위 [°]', y, xMark:'δ', xUnit:'°', yMark:plain(key)};
+  if (grid.columns.length) return {x:'받음각 α (°)', y, xMark:'α', xUnit:'°', yMark:plain(key)};
+  return {x:(surfaces[surface] ?? '조종면') + ' 변위 (°)', y, xMark:'δ', xUnit:'°', yMark:plain(key)};
 }
 
 // The model configuration of the flight simulation (flight_sim_studio.js): the aircraft, its data and the
 // store of named configurations. `extras` are sections another part draws
 // ({id, icon, label, badge?(), render(panel)}); `onBusy(busy)` hears when a check is under way;
-// `onChange()` hears when the aircraft or its data changed.
+// `onChange()` hears when the aircraft or its data changed, `onKept()` when the list of kept set-ups is drawn: whether
+// something is unsaved stands there, and in the bar of 설계.
 export class VdtModelStudio {
-  constructor({document, window, host, extras = [], onBusy = () => {}, onChange = () => {}, onError = () => {}}) {
-    Object.assign(this, {document, window, host, extras, onBusy, onChange, onError});
+  constructor({document, window, host, extras = [], onBusy = () => {}, onChange = () => {}, onKept = () => {}, onError = () => {}}) {
+    Object.assign(this, {document, window, host, extras, onBusy, onChange, onKept, onError});
     this.drafts = new Map();
     this.validated = new Map();
     this.applied = new Map();
     this.names = new Map();
     this.savedCopies = new Map();
-    this.views = {}; this.generation = 0;
+    this.views = {}; this.generation = 0; this.kit = new Kit(document);
     this.section = 'overview';
   }
   el(tag, cls, text) {
@@ -350,9 +351,9 @@ export class VdtModelStudio {
     const model = this.catalog.models.find(m => m.id === this.model);
     const specs = this.el('dl','vdt-specs');
     for (const [label,value,unit] of [
-      ['날개폭',span_m,'m'], ['공허 질량',values.mass ?? fields.mass.value,'kg'],
+      ['날개 폭',span_m,'m'], ['이륙 중량',values.mass ?? fields.mass.value,'kg'],
       [fields.area.label,values.area ?? fields.area.value,fields.area.unit], ['평균 공력시위',chord_m,'m'],
-      ['로터 지름',model.rotor_diameter_m,'m'], ['순항 속도',model.speed_mps,'m/s'],
+      ['프로펠러 직경',model.rotor_diameter_m,'m'], ['순항 속도',model.speed_mps,'m/s'],
     ]) {
       if (value == null) continue;
       const pair = this.el('div'), dd = this.el('dd','',pretty(value));
@@ -389,16 +390,20 @@ export class VdtModelStudio {
     }
     rows.append(row('기본 설정', this.pristine && !this.savedName, () => this.applyFile(fresh(this.model),'')));
     for (const entry of list) {
-      const remove = this.button('', () => this.removeDialog(entry.name), 'trash', false, '저장본 삭제');
+      const remove = this.button('', event => this.removeDialog(entry.name, event.currentTarget), 'trash', false, '저장본 삭제');
       remove.className += ' adt-btn--quiet vdt-lib__remove'; remove.dataset.removePreset = '';
       rows.append(row(entry.name, this.savedName === entry.name, () => this.applyFile(entry.setup, entry.name), remove));
     }
     const actions = this.el('div','vdt-controls');
-    actions.append(this.button('새로 저장', () => this.saveDialog(),'save'),
-      this.fileButton('가져오기', data => this.applyFile(data,''), {label:'설정 가져오기'}),
+    actions.append(this.button('새로 저장', event => this.saveDialog(event.currentTarget),'save'),
+      this.fileButton('가져오기', data => {
+        if (!this.data[data?.model]) throw new Error('기체 설정 파일 아님');
+        return this.applyFile(data,'');
+      }, {label:'설정 가져오기'}),
       this.button('내보내기', () => this.download(this.setup,this.model+'-setup.json'),'download',false,'설정 내보내기'));
     wrap.append(rows, actions);
     if(!this.pristine || (!this.savedName && this.savedCopies.has(this.model)))wrap.append(this.draftChanges());
+    this.onKept();
     return wrap;
   }
   draftChanges() {
@@ -445,31 +450,53 @@ export class VdtModelStudio {
       this.render(); this.note(name ? name+' 불러옴' : '구성 불러옴');
     });
   }
-  saveDialog() {
-    const d = this.el('dialog','vdt-dialog'), form = this.el('form');
+  // What this aircraft can be flown with: the program's own data first, then the configurations kept in this browser.
+  setups() {return [{name: '', setup: fresh(this.model)}, ...this.stores()];}
+  get edited() {return Boolean(this.setup) && !this.pristine && !this.savedName;}
+  // A name nobody has taken yet, for a configuration kept without asking.
+  freeName() {
+    const taken = new Set(this.stores().map(entry => entry.name)), base = this.aircraft.name + ' 시험 구성';
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = base + ' ' + n;
+    return name;
+  }
+  keep(name = this.freeName()) {
+    return this.task('구성 확인 중…',async current => {
+      await this.preview(this.setup); if (!current()) return;
+      try {this.window.localStorage.setItem(presetKey(this.model,name), JSON.stringify(this.setup));}
+      catch {throw new Error('브라우저 저장 공간 부족, 구성 내보내기로 파일 저장');}
+      this.savedCopies.set(this.model,{name,setup:clone(this.setup)});
+      this.savedName = name; this.render(); this.note(name+' 저장됨');
+    });
+  }
+  // The same without the server's look at it, for a page that is going: it is looked at when the set-up is opened again.
+  stow() {
+    try {this.window.localStorage.setItem(presetKey(this.model,this.freeName()), JSON.stringify(this.setup));} catch {}
+  }
+  // A question of the page itself, under the button that asked it.
+  question(title, anchor) {
+    this.asked?.close();
+    const node = this.asked = this.kit.sheet(this.root, title, {anchor, className: 'fs-sheet--ask', onClose: () => {if (this.asked === node) this.asked = null;}});
+    return node;
+  }
+  saveDialog(anchor) {
+    const d = this.question('설정 저장', anchor), form = this.el('form');
     const label = this.el('label','vdt-label','설정 이름'), input = this.el('input','adt-input');
-    input.required = true; input.maxLength = 64; input.value = this.savedName || this.aircraft.name + ' 시험 구성';
+    input.required = true; input.maxLength = 64; input.value = this.savedName || this.freeName();
     label.append(input);
     const actions = this.el('div','vdt-controls');
     const ok = this.button('저장', null,'save',true); ok.type = 'submit';
     actions.append(this.button('취소',()=>d.close()),ok);
-    form.append(this.el('h2','','설정 저장'),label,actions);
+    form.append(label,actions);
     form.onsubmit = e => {
       e.preventDefault(); const name = input.value.trim(); if (!name) {input.focus();return;}
-      d.close();
-      this.task('구성 확인 중…',async current => {
-        await this.preview(this.setup); if (!current()) return;
-        try {this.window.localStorage.setItem(presetKey(this.model,name), JSON.stringify(this.setup));}
-        catch {throw new Error('브라우저 저장 공간 부족, 구성 내보내기로 파일 저장');}
-        this.savedCopies.set(this.model,{name,setup:clone(this.setup)});
-        this.savedName = name; this.render(); this.note(name+' 저장됨');
-      });
+      d.close(); void this.keep(name);
     };
-    d.append(form); this.root.append(d); d.onclose = () => d.remove(); d.showModal(); input.select();
+    d.body.append(form); d.place(); input.focus?.(); input.select();
   }
-  removeDialog(name) {
-    const d=this.el('dialog','vdt-dialog'), actions=this.el('div','vdt-controls');
-    const cancel=this.button('취소',()=>d.close());
+  removeDialog(name, anchor) {
+    const d = this.question('저장본 삭제', anchor), actions = this.el('div','vdt-controls');
+    const cancel = this.button('취소',()=>d.close());
     actions.append(cancel,this.button('저장본 삭제',()=>{
       try {
         this.window.localStorage.removeItem(presetKey(this.model,name));
@@ -477,8 +504,7 @@ export class VdtModelStudio {
       if(this.savedCopies.get(this.model)?.name===name)this.savedCopies.delete(this.model);
       d.close();if (this.savedName===name) this.savedName='';this.render();this.note(name+' 저장본 삭제됨');
     },'trash'));
-    d.append(this.el('h2','','저장본 삭제'),this.el('p','',name),actions);
-    this.root.append(d);d.onclose=()=>d.remove();d.showModal();cancel.focus();
+    d.body.append(this.el('p','',name),actions); d.place(); cancel.focus();
   }
   // A file brought in: the button says the short word, its tooltip and the input's name say which file.
   fileButton(title, read, {xml = false, label = title} = {}) {
@@ -629,7 +655,7 @@ export class VdtModelStudio {
       if (inverter.length) this.panel.append(this.sub('인버터',base.inverter),grid(inverter));
     } else this.panel.append(grid(entries));
     if (group === 'airframe') {
-      this.panel.append(this.sub('관성 모멘트 [kg·m²]'));
+      this.panel.append(this.sub('관성 모멘트 (kg·m²)'));
       this.facts(Object.entries(base.inertia_kg_m2).map(([key,v])=>{
         const mark = this.el('span','vdt-sym','I'); mark.append(this.el('sub','',key.slice(1)));
         return [mark,pretty(v)];
@@ -804,7 +830,7 @@ export class VdtModelStudio {
   deactivate() {
     if (!this.active) return;
     this.active=false;this.generation++;this.busy=this.content.inert=false;this.abort.abort();
-    this.root.querySelector('dialog[open]')?.close();
+    this.asked?.close();
     this.plot?.stop();this.plot=null;this.panel=null;this.note();
   }
   destroy() {this.deactivate();this.root.remove();}

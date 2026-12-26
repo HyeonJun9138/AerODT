@@ -1,6 +1,7 @@
 import {nativeCameraTile,drawPhysicalCameras} from './lateral_camera_projection.js';
 import {iconSvg} from '../../../../../platform/web/shell/icons.js';
 import {currentTheme} from '../../../../../platform/web/design_system/theme.js';
+import {workspaceUrl} from '../../../../../platform/web/shell/simulation_workspace.js';
 const ko=['','보행자','승용차','새','나무','건물','','','가로등','자전거','킥보드','배송 탑차','버스','드론','개','어린이'];
 const en=['','Pedestrian','Car','Bird','Tree','Building','','','Street lamp','Bicyclist','Scooter rider','Van','Bus','Drone','Dog','Child'];
 const vehicles=new Set([2,11,12]);
@@ -415,7 +416,7 @@ export class StreetPanel {
     const coords=[pose.east_m,pose.height_m,pose.north_m,pose.heading_deg,pose.pitch_deg,pose.roll_deg,pose.time_s];
     if(!coords.every(Number.isFinite)||pose.rig?.mounts?.length!==4)return;
     if(!this.terrainWorker){
-      const worker=this.terrainWorker=new Worker(new URL('./terrain_stereo_worker.js',import.meta.url),{type:'module'});
+      const worker=this.terrainWorker=new Worker(workspaceUrl(new URL('./terrain_stereo_worker.js',import.meta.url)),{type:'module'});
       worker.onmessage=({data})=>{
         if(this.terrainWorker!==worker)return;
         if(data.error){this.terrainFailure(data.error);return;}

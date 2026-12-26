@@ -12,7 +12,8 @@
     "role_seat",
     "route_studio",
     "shell",
-    "vertiport_studio"
+    "vertiport_studio",
+    "foundation"
   ],
   "owns": [
     "engine/simulation/managed_traffic.py",
@@ -20,7 +21,12 @@
     "solutions/aam/integrated_operations/mission/psu_lab.py",
     "solutions/aam/integrated_operations/mission/psu_rule_cards.py",
     "communication/web/domains/uam/psu_lab_routes.py",
-    "solutions/aam/integrated_operations/ui/psu_lab"
+    "solutions/aam/integrated_operations/ui/psu_lab",
+    "engine/simulation/bindings/managed_traffic.cpp",
+    "engine/simulation/include/aerodt/engine/simulation/managed_traffic.hpp",
+    "engine/simulation/src/managed_traffic.cpp",
+    "engine/simulation/src/managed_traffic_day.cpp",
+    "engine/simulation/src/managed_traffic_report.cpp"
   ],
   "must_not_import": [
     "engine.simulation.scenario_engine",

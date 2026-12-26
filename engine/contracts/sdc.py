@@ -8,27 +8,25 @@ view they are given and the commands they return are then the same values carrie
 (communication/sdc_link.py, wire version 1).
 
 Values cross these seats as plain mappings of JSON types, because the same values are
-recorded and sent on the wire. The keys are fixed here.
+recorded and sent on the wire. The keys are fixed in include/aerodt/engine/contracts/sdc.hpp,
+where the twin reads and writes them. The protocols below say what a model or an operating
+function written in Python answers to; one that does can take the seat as it is.
 """
 from typing import Mapping, Protocol, Sequence
 
-# Who produced a value in the integrated state.
-SOURCE_SIMULATION = 'sim'
-SOURCE_EM = 'em'
-SOURCE_SOFTWARE = 'sw'
-SOURCES = (SOURCE_SIMULATION, SOURCE_EM, SOURCE_SOFTWARE)
+from foundation.native import load
 
-# What an operating function may ask the twin to carry out, and the keys each carries.
-COMMANDS = {
-    # observation analysis: the verdict on one scene. It may carry `alert`, 'urgent' or 'normal': the scene shows
-    # an event, and a small kept datum telling of it is made on this satellite with that priority.
-    'analyse': ('data_id', 'keep'),
-    'replicate': ('data_id', 'to'),       # storage placement: copy to another satellite
-    'send': ('data_id', 'to'),            # transmission control / tasking: hand over to a neighbour or a ground station
-    'drop': ('data_id',),                 # storage placement: release this satellite's copy
-}
+_native = load('sdc')
+
+# Who produced a value in the integrated state: 'sim', 'em' or 'sw'.
+SOURCES = _native.SOURCES
+SOURCE_SIMULATION, SOURCE_EM, SOURCE_SOFTWARE = SOURCES
+
+# What an operating function may ask the twin to carry out, and the keys each carries: 'analyse' (the verdict
+# on one scene; it may carry `alert`, 'urgent' or 'normal'), 'replicate', 'send' and 'drop'.
+COMMANDS = _native.COMMANDS
 # The four operating functions a command is attributed to.
-FUNCTIONS = ('mission_composition', 'observation_analysis', 'storage_placement', 'transmission_control')
+FUNCTIONS = _native.FUNCTIONS
 
 
 class SatelliteModel(Protocol):
@@ -41,6 +39,9 @@ class CommunicationModel(Protocol):
     """Contact opportunities, delay and loss: the state of every link at a time."""
 
     def links(self, time_s: float, satellites: Mapping[str, Mapping]) -> Sequence[Mapping]: ...
+
+    # The satellites that have a link with each other, up or not, each pair once.
+    pairs: Sequence[tuple[str, str]]
 
     def next_ground_contact_s(self, satellite_id: str, time_s: float) -> float | None: ...
 

@@ -48,6 +48,23 @@ def test_import_failure_keeps_last_valid_plan(tmp_path,saved):
     result=c.import_file(json.dumps(altered).encode(),'new.json','plan')
     assert c.catalog(result['plan_id'])['flights'][0]['aircraft_id']=='OTHER1'
 
+def test_a_flight_of_a_csv_plan_is_prepared_and_saved(tmp_path,saved):
+    """The route is made of C++ records: what is saved of it has to be plain."""
+    example=ROOT/'data/simulation/examples/seoul_uam'
+    (tmp_path/'simulation/examples').mkdir(parents=True)
+    for name in ('vertiports.json','routes.json'):(tmp_path/'simulation'/name).write_bytes((example/name).read_bytes())
+    lines=(example/'examples/fpl_all.csv').read_text(encoding='utf-8-sig').splitlines()
+    (tmp_path/'simulation/examples/fpl_all.csv').write_text('\n'.join(lines[:2])+'\n',encoding='utf-8')
+    c=PhysicalConsole(tmp_path,saved)
+    plan=next(p for p in c.describe()['plans'] if p['kind']=='csv')
+    flight=next(f for f in c.catalog(plan['id'])['flights'] if not f.get('route_error'))
+    prepared=c.prepare({'plan_id':plan['id'],'flight_id':flight['flight_id'],'terrain':'flat','scope':'single'})
+    assert {'takeoff','cruise','landing'}<={p['stage'] for p in prepared['saved']['phases']}
+    c.commit(prepared)
+    kept=c.files.read('active_flight',None)
+    assert validate_saved(kept)==kept==json.loads(json.dumps(prepared['saved']))
+    assert kept['flight']['flight_id']==flight['flight_id']
+
 class FakePilot:
     def __init__(self,*args):self.elapsed=0.;self.prediction_points=();self.origin=(37,127,20);self.closed=False
     def advance(self,dt):
@@ -99,3 +116,20 @@ def test_elapsed_metadata_validation_remains_backwards_compatible():
     p['flight_elapsed_s']=120;validate_packet(p,1000.1)
     p['flight_elapsed_s']=float('nan')
     with pytest.raises(ValueError):validate_packet(p,1000.1)
+
+
+def test_a_later_flight_of_an_aircraft_can_be_flown_alone(tmp_path,saved):
+    from models import flight_schedule
+    example=ROOT/'data/simulation/examples/seoul_uam'
+    (tmp_path/'simulation').mkdir(parents=True)
+    for name in ('vertiports.json','routes.json'):(tmp_path/'simulation'/name).write_bytes((example/name).read_bytes())
+    raw=(example/'examples/fpl_all.csv').read_bytes()
+    c=PhysicalConsole(tmp_path,saved)
+    plan=c.import_file(raw,'day.csv','plan')['plan_id']
+    schedule=flight_schedule.read_schedule(raw,vertiports=c.env(c.environment)[0])
+    row=next(row for row in schedule['aircraft'] if len(row['flights'])>2)
+    flight=next(f for f in schedule['flights'] if f['flight_id']==row['flights'][1])
+    assert flight['origin']!=row['home']
+    prepared=c.prepare({'plan_id':plan,'flight_id':flight['flight_id'],'terrain':'flat','scope':'single'})
+    assert prepared['saved']['flight']['flight_id']==flight['flight_id']
+    assert {'takeoff','cruise','landing'}<={p['stage'] for p in prepared['saved']['phases']}

@@ -175,15 +175,19 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
   const handle = {
     stats() {return {...stats};},
     deferred(gl) {return contexts.get(gl)?.deferred??0;},
-    warm(gl,shader,frame){
+    // One link a frame, or as many as fit into `spendMs`: where a person waits for the aircraft and nothing moves.
+    warm(gl,shader,frame,spendMs=0){
       if(!shader||shader._program)return true;
       const state=stateOf(gl);
       if(!state)return true;
-      if(!ready(gl,state,shader,false,frame)||state.linkedFrame===frame)return false;
+      const again=state.linkedFrame===frame;
+      if(!ready(gl,state,shader,false,frame)||again&&!(state.linkedMs<spendMs))return false;
+      const began=now();
       ready(gl,state,shader);
       // Cesium's public getter initializes and reflects the native program.
       // Share the native link slot with geometry already on screen.
       void shader.vertexAttributes;
+      state.linkedMs=(again?state.linkedMs:0)+now()-began;
       state.linkedFrame=frame;
       return true;
     },
@@ -430,7 +434,7 @@ function collectParts(model,update,frame,transparentParts){
 
 // Stage the whole airframe in the main context. The low-detail exterior or glyph
 // remains visible until all material programs for this view can draw together.
-export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs}={}){
+export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs,spendMs}={}){
   const compiler=C?.DrawCommand?.prototype.aerodtParallelCompile,gl=scene?.context?._gl;
   if(!compiler?.warm||!gl?.getExtension?.('KHR_parallel_shader_compile')||typeof model.update!=='function')return false;
   const update=model.update,programs=new Set();
@@ -501,7 +505,7 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
     }
     if(!programs.size)return;
     let ready=!next;
-    for(const program of programs)if(!compiler.warm(gl,program,frame.frameNumber))ready=false;
+    for(const program of programs)if(!compiler.warm(gl,program,frame.frameNumber,spendMs))ready=false;
     if(ready&&visible&&scene.shadowMap?.enabled&&scene.shadowMap.darkness>=.999){
       primed??=new Set();
       ready=primeDepth(C,list,start,primed);

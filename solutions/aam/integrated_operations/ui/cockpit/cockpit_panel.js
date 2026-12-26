@@ -1,7 +1,7 @@
 import {flightProgress,navClock,navDuration} from './cockpit_flight_progress.js';
 import {routeGuidance,angleDelta} from './cockpit_route.js';
 import {fitGroundRangeKm,GROUND_RANGES_KM,surfaceOrigin,surfaceDistance} from './cockpit_surface.js';
-import {buildFlightDisplay,buildNavigationDisplay,buildCameraDisplay,paintAttitude,paintInstruments,paintScales,PFD} from './cockpit_instruments.js?v=20261121-displays';
+import {buildFlightDisplay,buildNavigationDisplay,buildCameraDisplay,paintAttitude,paintInstruments,paintScales,PFD} from './cockpit_instruments.js';
 import {formatSpeed,formatAltitude,formatVertical,localVelocity,unitSet,batteryLevel} from '../../../../../platform/web/flight_instruments.js';
 import {CockpitPropulsion} from './cockpit_propulsion.js';
 import {buildElement, updateReadout as write, updateAttribute as attr, updateField} from '../../../../../platform/web/dom_builder.js';
@@ -81,10 +81,10 @@ export class CockpitPanel {
     this.unitsButton = this.button('', 'units', () => this.setUnits(this.units === 'si' ? 'aviation' : 'si'));
     this.screens.pfd.querySelector('.cockpit-mfd-tools').append(this.unitsButton);
     this.setUnits(this.units, false);
+    // The pointer stays with the panel; a key pressed on one of its buttons goes on to the views and the pause of the flight.
     for (const node of [this.root,this.toolbar,this.viewControls,this.displayControls,...Object.values(this.screens)]) {
       node.onpointerdown=stop; node.onclick=stop; node.ondblclick=stop;
       node.onwheel=event=>{stop(event);event.preventDefault?.();};
-      node.onkeydown=event=>{if(event.key!=='Escape')stop(event);};
     }
     // Use the glass as a large touch target. Its own controls keep their actions.
     for (const [id,screen] of Object.entries(this.screens)) {

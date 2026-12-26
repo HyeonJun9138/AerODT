@@ -1,6 +1,9 @@
 import {CockpitWeather} from './cockpit_weather.js';
-import {pilotGuidance,operationClock,PSU_PILOT_HELP,PSU_STEPS} from '../operations/psu_pilot_guidance.js?v=20260921-pilot-arrival';
+import {pilotGuidance,operationClock,PSU_PILOT_HELP,PSU_STEPS} from '../operations/psu_pilot_guidance.js';
 import {buildElement as el,updateReadout as set,updateField,updateAttribute as attribute} from '../../../../../platform/web/dom_builder.js';
+import {iconLabel} from '../../../../../platform/web/shell/icons.js';
+const {FLIGHT_KEYS,FLIGHT_STATES}=await import(import.meta.url.startsWith('file:')
+  ? '../../../../../visualization/web/flight_views.js' : '/visualization/flight_views.js');
 export const CONSOLE_WIDTH=1727,CONSOLE_HEIGHT=374,CONSOLE_FOCUS_WIDTH=740,CONSOLE_FOCUS_HEIGHT=460;
 export function consoleSurface(profile){
  const authored=profile?.cockpit_module?.lower_display;
@@ -8,12 +11,22 @@ export function consoleSurface(profile){
  const n=profile?.screens?.find(s=>s.id==='nav');if(!n)return null;
  return {...n,id:'console',center:n.center.map((x,i)=>x-(n.up??[0,1,0])[i]*n.height*.96+(n.right??[0,0,1])[i]*n.width*.50),width:n.width*2.10,height:n.height*.72};
 }
+// The keys that fly on the map, with their words for the way the aircraft flies now.
+const MAP_KEYS=['power','yaw','yaw_near','move','height','cruise','fine','pause','photo','film','nose','views','leave'];
+export function keyGuide(mode,language='ko'){
+ const wing=mode==='fixed_wing';
+ return FLIGHT_KEYS.filter(row=>MAP_KEYS.includes(row.id)).flatMap(row=>{
+  const words=(wing?row.wing:row.vertical).map(word=>word[language]);
+  if(words.length<row.keys.length)return [[row.keys.join(' '),words[0]]];
+  return row.id==='views'||row.id==='move'?row.keys.map((key,i)=>[key,words[i]]):[[row.keys.join(' '),words.join(', ')]];
+ });
+}
 const phaseIndex=phase=>phase==='door_open'?0:phase==='awaiting_charge'?1:['opening','alighting','connecting','charging','complete'].indexOf(phase);
 // MFD actions stay with their displays. Only simulation input/session settings
 // are mounted in the application dock; the runtime still owns ground procedures.
 export class CockpitConsole{
  constructor({document,onControl=()=>{},onGround=()=>{},onFocus=()=>{},onPsu=()=>{}}){
-  this.onControl=onControl;this.onGround=onGround;this.onFocus=onFocus;const e=(tag,a,...c)=>el(document,tag,a,...c);
+  this.document=document;this.onControl=onControl;this.onGround=onGround;this.onFocus=onFocus;const e=(tag,a,...c)=>el(document,tag,a,...c);
   const button=(text,fn)=>e('button',{type:'button',text,onclick:event=>{event.stopPropagation?.();fn();}});
   // A control that carries a value is not the same thing as a control that
   // does something, and neither is a setting that opens a window. In one flat
@@ -27,14 +40,15 @@ export class CockpitConsole{
   };
   [this.source,this.sourceValue]=picker('입력',()=>onControl('source',['keyboard','screen','joystick'][(['keyboard','screen','joystick'].indexOf(this.state?.source)+1)%3]));
   attribute(this.source,'aria-label','조작 입력 방식, 눌러서 변경');
-  [this.mode,this.modeValue]=picker('모드',()=>onControl('mode',this.state?.mode==='fixed_wing'?'multirotor':'fixed_wing'));
-  attribute(this.mode,'aria-label','비행 모드, 눌러서 변경');
+  [this.mode,this.modeValue]=picker('비행 상태',()=>onControl('mode',this.state?.mode==='fixed_wing'?'multirotor':'fixed_wing'));
+  attribute(this.mode,'aria-label','비행 상태, 눌러서 전환');
   // One of two, chosen like a segment (sound plan 10.8). The nacelles are heard turning as before.
   // The autopilot and the two holds are answered by the far end and heard then
   // (manual_flight_session.js); the ground and PSU requests have their own sending sound.
   attribute(this.mode,'data-sound','ui.tab');
   this.tune=button('조이스틱 설정',()=>onControl('tune'));this.tune.className='cockpit-dock-setting';
-  this.findAircraft=button('내 기체 찾기',()=>{if(!this.findAircraft.disabled)onControl('find_aircraft');});this.findAircraft.className='cockpit-dock-setting';
+  this.findAircraft=button('기체 찾기',()=>{if(!this.findAircraft.disabled)onControl('find_aircraft');});this.findAircraft.className='cockpit-dock-setting';
+  iconLabel(this.document??globalThis.document,this.tune,'sliders','조이스틱 설정');iconLabel(this.document??globalThis.document,this.findAircraft,'locate','기체 찾기');
   this.pause=button('일시정지',()=>onControl(this.state?.active?'pause':'resume'));this.pause.className='cockpit-dock-act';
   this.doorAction='open_door';
   this.ground=button('문 열기',()=>{if(!this.ground.disabled)onGround(this.doorAction);});
@@ -157,7 +171,7 @@ export class CockpitConsole{
    set(this.psuState,'PSU 미연결');set(this.psuFlight,'—');set(this.psuConnection,'연결 없음');
    set(this.psuDepartNote,'이 비행에 연결된 PSU 운항 절차 없음');
    set(this.psuNextText,'비행 계획과 기체 상태 확인');
-   set(this.psuNotice,'단일 비행과 관찰 모드 공용 화면, 허가 임의 표시 없음');
+   set(this.psuNotice,'계획 비행과 관찰 모드 공용 화면, 허가 임의 표시 없음');
    set(this.psuDue,'');updateField(this.psuClockRow,'hidden',true);updateField(this.psuPrompt,'hidden',true);updateField(this.psuDirective,'hidden',false);
    set(this.psuArriveNote,'');set(this.psuHistory,'PSU 교신 없음');
    set(this.psuTakeoff,'미정');set(this.psuLanding,'미정');
@@ -219,13 +233,16 @@ export class CockpitConsole{
   if(key===this.controlPaintKey)return;
   this.controlPaintKey=key;
   this.controlsRoot.hidden=!manual;
-  set(this.controlOwner,controls?.entity_id?.startsWith('scenario:')?`배정 기체 ${controls.entity_id.slice(9)}`:'단일 비행의 내 기체');
+  set(this.controlOwner,controls?.entity_id?.startsWith('scenario:')?`배정 기체 ${controls.entity_id.slice(9)}`:'내 기체');
   set(this.controlState,controls?.viewingOther?'다른 기체 관찰 중, 조종 대상 유지':controls?.active?(enabled?'입력 연결됨':'지상 절차 진행 중'):'입력 일시정지');
-  set(this.inputGuide,touch?'왼쪽 스틱으로 출력과 회전을, 오른쪽 스틱으로 피치와 롤을 조절합니다. 손을 떼면 출력만 유지됩니다.':
-    controls?.source==='joystick'?'장치 설정에서 축과 버튼 확인':screen?'조종석의 3D 스틱과 스로틀 레버 드래그':'방향키: 피치와 롤 또는 지상 이동, Q/E: 회전, W/S: 스로틀, Shift: 미세 조작, X/Z: 멀티로터/고정익');
+  const e=(...node)=>el(this.document,...node),language=this.document.documentElement?.lang==='en'?'en':'ko';
+  if(touch||screen||controls?.source==='joystick')set(this.inputGuide,touch?(controls?.mode==='fixed_wing'?'왼쪽 스틱 출력과 회전, 오른쪽 스틱 피치와 롤':'왼쪽 스틱 고도와 회전, 오른쪽 스틱 전후와 좌우'):
+    screen?'조종석의 3D 스틱과 스로틀 레버 끌기':'축과 버튼은 조이스틱 설정에서 확인');
+  else this.inputGuide.replaceChildren(...keyGuide(controls?.mode,language).map(([keys,word])=>
+    e('div',{class:'cockpit-key-row'},e('kbd',{text:keys}),e('span',{text:word}))));
   set(this.pause,controls?.active?'입력 정지':'입력 재개');this.pause.disabled=!manual;
   set(this.sourceValue,touch?'터치 스틱':controls?.source==='joystick'?'조이스틱':screen?'3D 스틱':'키보드');
-  set(this.modeValue,controls?.mode==='fixed_wing'?'고정익':'멀티로터');
+  set(this.modeValue,FLIGHT_STATES[controls?.mode==='fixed_wing'?'cruise':'vertical'][language]);
   this.source.disabled=this.mode.disabled=!enabled;this.tune.disabled=!manual;
   this.tune.hidden=!manual;
   this.findAircraft.hidden=!manual;this.findAircraft.disabled=!manual;

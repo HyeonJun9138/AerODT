@@ -1,4 +1,4 @@
-import {CockpitThrottle,throttleFrame,leverMatrix} from './cockpit_throttle.js?v=20260921-left-throttle';
+import {CockpitThrottle,throttleFrame,leverMatrix} from './cockpit_throttle.js';
 import {controlMesh} from './cockpit_control_mesh.js';
 import {inceptorFrame,stickAngles} from './cockpit_inceptors.js';
 const ID='cockpit-stick';

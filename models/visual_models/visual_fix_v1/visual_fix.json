@@ -6,7 +6,7 @@
   "code": "intelligence/training/drone_urban/visual_fix (bev.py, matcher.py, localize.py); live worker intelligence/inference/drone/visual_fix_view.py",
   "adr": "docs/adr/20261213_gps_denied_visual_position_fix.md",
   "maps_folder": "data/workspace/datasets/drone_urban/20261213-visual-fix",
-  "composition": "final-clean of the visual fix ADR (2026-12-13 16:41) with its aerial photograph matcher changed for photo-clean-aug (18:34): the vector map's layers weigh the particles first, then the aerial photograph, whose matcher also searches wide when the filter is lost; neither ever saw the unseen block, not even in pseudo views. The final-b pair is kept in before-final-clean/, the photo-clean matcher in before-photo-clean-aug/.",
+  "composition": "final-clean of the visual fix ADR (2026-12-13 16:41) with its aerial photograph matcher changed for photo-clean-aug (18:34): the vector map's layers weigh the particles first, then the aerial photograph, whose matcher also searches wide when the filter is lost; neither ever saw the unseen block, not even in pseudo views.",
   "matchers": [
     {
       "checkpoint": "layers.pt",
@@ -19,7 +19,7 @@
       "map": "photo",
       "source": "results/models/photo-clean-aug.pt of data/workspace/logs/runs/20261213-visual-fix (aerial photograph, photo-clean learned on for 5000 more steps with appearance.py changes on 70% of the training views, unseen block kept out even of pseudo views, 2026-12-13 18:34)",
       "evaluation": "with layers-clean and the bias motion, flights 8 to 11: original views unseen block 0.44 m on average (photo-clean 0.47), campus 0.31 m (0.30), lakeside 0.24 to 0.31 m (0.24 to 0.29); under strong appearance changes (a real camera or another day's photographs) unseen block 0.83 to 0.51 m and 0.59 to 0.44 m on two days, campus 0.49 to 0.32 m and 0.38 to 0.31 m; alone, unseen block within 1 m 91.7% (photo-clean 91.1%). One overcast 42 m flight under strong change jumped once to 39 m and came back (95% 3.6 m)",
-      "replaced": "photo-clean.pt, sha256 b9fd0f9559c83ea84780c87ed53f83841bd489b0ccac74fd825adcabda18467e, kept in before-photo-clean-aug/photo-clean.pt",
+      "replaced": "photo-clean.pt, sha256 b9fd0f9559c83ea84780c87ed53f83841bd489b0ccac74fd825adcabda18467e",
       "sha256": "153fd309cb749db70ef4179817809f1ea05395027e3b53af62261ecf778072a4"
     }
   ],

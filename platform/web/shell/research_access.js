@@ -2,6 +2,14 @@ import {iconNode} from './icons.js';
 
 let pending,closing,until=0;
 export const researchOpen=()=>Date.now()<until;
+// A room opened by its address is left by loading the program: 연구실 stays open on the way to its list, this once.
+export const carryResearch=(history,address)=>history.replaceState({research:until},'',address);
+export function carriedResearch(history){
+  const at=Number(history?.state?.research);
+  if(!at)return false;
+  history.replaceState(null,'');until=at;
+  return researchOpen();
+}
 export function lockResearch(){
   if(!until)return;
   until=0;
@@ -14,12 +22,12 @@ export function requestResearch(document,language){
   const modal=document.createElement('dialog');
   modal.className='research-access';modal.setAttribute('aria-labelledby','research-title');
   const form=document.createElement('form');
-  const title=document.createElement('h2');title.id='research-title';title.textContent=t('연구','Research');
+  const title=document.createElement('h2');title.id='research-title';title.textContent=t('연구실','Research Lab');
   const label=document.createElement('label');label.htmlFor='research-code';
-  label.textContent=t('접근 비밀번호 네 자리를 입력하세요.','Enter the four-digit access PIN.');
+  label.textContent=t('비밀번호 네 자리','Four-digit password');
   const input=document.createElement('input');
   Object.assign(input,{id:'research-code',type:'password',inputMode:'numeric',maxLength:4,
-    autoComplete:'off',pattern:'[0-9]{4}',required:true,placeholder:'····',autofocus:true});
+    autoComplete:'off',pattern:'[0-9]{4}',required:true,placeholder:'••••',autofocus:true});
   const status=document.createElement('p');status.role='status';status.setAttribute('aria-live','polite');
   const actions=document.createElement('div');
   const back=document.createElement('button'),unlock=document.createElement('button');
@@ -51,10 +59,10 @@ export function requestResearch(document,language){
         if(response.ok&&(await response.json()).open===true&&modal.open){
           passed=true;modal.close();return;
         }
-        status.textContent=response.status===429?t('1분 뒤에 다시 시도하세요.','Try again in one minute.'):
-          response.status===403?t('비밀번호가 일치하지 않습니다.','Incorrect PIN.'):
-          t('연구 기능의 접근 설정을 확인하세요.','Check the research access settings.');
-      }catch{status.textContent=t('연결을 확인하고 다시 시도하세요.','Check the connection and try again.');}
+        status.textContent=response.status===429?t('1분 뒤 다시 시도','Try again in one minute'):
+          response.status===403?t('비밀번호 불일치','Wrong password'):
+          t('연구실 접근 설정 없음','Research Lab access is not set up');
+      }catch{status.textContent=t('연결 실패, 다시 시도','Connection failed, try again');}
       input.value='';input.disabled=false;input.focus();
     };
   });

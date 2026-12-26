@@ -22,7 +22,7 @@ export const STREET_LEVELS={
   district:{scale:10,base:1024},
   near:{scale:2,base:2560},
 };
-export const STREET_SIDE=512, STREET_INNER=508;
+export const STREET_INNER=508;
 const slot=i=>(i%3+3)%3;
 export function streetPatch(level,x,y) {
   const {base,scale}=STREET_LEVELS[level],city=level==='city';

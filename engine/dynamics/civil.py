@@ -5,12 +5,17 @@ exterior in the VTOL room do not have the same active axes or physics clock.
 Only immutable package descriptions are cached here.
 """
 
+from copy import deepcopy
 from dataclasses import dataclass
 from functools import lru_cache
 
+from foundation.native import load
 from models import vehicle_flight_models as models
 from models.compiler.compile_uam_package import load_jsonc
 from . import _catalog, binding
+
+# How the air taxis fly and whether a compiled model is the one it is asked for: src/civil.cpp.
+_native = load('civil')
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,30 +57,7 @@ class AamBinding(FlightBinding):
 
     def check_observation(self, actual, *, first_tick=False):
         """A renamed DLL must not fly another aircraft under the requested model's label."""
-        expected = self.package
-        fields = ("package_id", "package_version", "controller_id", "airframe", "mass_kg")
-        if (not isinstance(actual, dict) or actual.get("schema_version") != 1
-                or any(actual.get(k) != getattr(expected, k) for k in fields)
-                or not self._matches_actuators(actual.get("rotors"), actual.get("tilts"))
-                or (first_tick and actual.get("physics_time_s") != self.step_s)):
-            raise ValueError(f"flight_model: {self.model} 모델 패키지와 실행 파일이 일치하지 않습니다.")
-
-    def _matches_actuators(self, rotors, tilts):
-        expected = self.package
-        if (not isinstance(rotors, dict) or rotors.keys() != expected.rotor_ids
-                or not isinstance(tilts, dict) or len(tilts) != self.tilt_count):
-            return False
-        remaining = set(expected.tilting_rotor_ids)
-        for hinge in tilts.values():
-            key = hinge.get("rotor_id") if isinstance(hinge, dict) else None
-            if not isinstance(key, str) or key not in remaining:
-                return False
-            remaining.remove(key)
-            # These fields come from the same sample, including negative rear hinges.
-            if (not isinstance(rotors[key], dict) or hinge.get("actual_rad") is None
-                    or hinge["actual_rad"] != rotors[key].get("tilt_actual_rad")):
-                return False
-        return not remaining
+        _native.check_observation(actual, self.package, self.step_s, first_tick)
 
 
 def _choice(vehicle, which="serving"):
@@ -141,14 +123,18 @@ def _kp2(identifier, powertrain):
     raise ValueError("KP-2 기체를 선택하세요.")
 
 
+@lru_cache(maxsize=1)
+def aam_dynamics():
+    """The engine, controller and tick of the air taxis. The compiled flight models are checked with it."""
+    return _native.AamDynamics(_catalog())
+
+
 @lru_cache(maxsize=16)
 def aam_model(model_id):
     package = models.model(model_id)
-    item = _choice("aam.tiltrotor")
-    if item["engine"] != "native_rigid_body" or item["controller"] != "simple_flight":
-        raise ValueError("flight_model: AAM 실행기와 제어기 연결을 확인하세요.")
-    return AamBinding(item["engine"], package.controller_id, package.id, package.airframe,
-                      package.rotor_count, package.tilt_count, item["step_s"])
+    step_s = aam_dynamics().step_s
+    return AamBinding(binding("aam.tiltrotor")["engine"], package.controller_id, package.id, package.airframe,
+                      package.rotor_count, package.tilt_count, step_s)
 
 
 def aam_for_plan(plan):
@@ -202,6 +188,15 @@ def _python_multirotor(model_id):
     airframe = load(model_id)
     return FlightBinding(item["engine"], item["controller"], model_id, f"multirotor-{airframe.rotor_count}",
                          airframe.rotor_count, 0, float(item.get("step_s", airframe.profile["step_s"])))
+
+
+def hand_cruise(asset_id):
+    """The figures for a hand on the wing of an aircraft that is flown alone, or None: with its entry here for a VDT
+    plant, with its package for a compiled flight model."""
+    entry = _use_entry(asset_id, "single") or {}
+    if entry.get("family", "aam") == "aam":
+        return _for_use(asset_id, "single", None).package.hand_cruise
+    return deepcopy(entry.get("hand_cruise"))
 
 
 def uses_of(asset_id):

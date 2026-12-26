@@ -3,7 +3,7 @@ param([ValidateRange(1024,65535)][int]$Port=18772,[switch]$Idle)
 $ErrorActionPreference='Stop'
 $repository=Split-Path $PSScriptRoot -Parent
 $python=Join-Path $repository 'data/workspace/environment/web_venv/Scripts/python.exe'
-$library=Join-Path $repository 'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_pilot_front_tiltrotor.dll'
+$library=Join-Path $repository 'data/workspace/build/aerodt/windows-release/bin/vehicle_models/aerodt_uam_pilot_front_tiltrotor.dll'
 $flight=Join-Path $repository 'configs/physical_uam/front_tiltrotor_research.json'
 $settings=Join-Path $repository 'data/workspace/front_tiltrotor_physical'
 foreach($required in @($python,$library,$flight)) {

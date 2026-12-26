@@ -50,19 +50,8 @@ export function designSheets(v){
   return `<div class="fl-plans">${rows.map((a,i)=>{
     const summary=i?data.after:data.before;
     const value=ai?'L/D '+num(summary.ld,2):smart(summary.range_km)+' km';
-    const label=esc(titles[i]+' · '+value);
+    const label=esc(titles[i]+', '+value);
     return btn('compare:'+(i?'after':'before'),`<b>${label}</b>${plan(a,scale,ai,summary.stations??v.stats.geometry.motors.map(m=>[m.x,m.y]))}<small>${smart(a.span_m)} m</small>`,
-      '', '', `aria-pressed="${Boolean(after)===!!i}" ${v.designRoom||v.stage?.proposal?'':'disabled'}`);
+      '', '', `aria-pressed="${Boolean(after)===!!i}"`);
   }).join('')}</div>`;
-}
-
-export function compareBar(v){
-  const {t,review:{after,kind,data}}=v;
-  const ai=kind==='optimize';
-  const buttons=[['before',t('현재','Current')],['after',secondLabel(v)]];
-  return `<div class="fl-pair">${buttons.map(([k,label],i)=>{
-    const m=data[k],value=ai?'L/D '+num(m.ld,2):smart(m.range_km)+' km';
-    return btn('compare:'+k,label+' · '+value,'','',`aria-pressed="${!!i===after}"`);
-  }).join('')}</div>`+
-    `<div class="fl-footnote"><span>${t('같은 시점과 축척','Same camera and scale')}</span><span>${t('적용 전 미리보기','Preview only')}</span></div>`;
 }

@@ -17,7 +17,7 @@
 
 import {facadeWall} from './vertiport_shell.js';
 import {RoofWindsock} from './vertiport_windsock.js';
-import {GLASS_ALPHA, LIGHT_ALPHA, structureFragment, sunLit, surfaceWeather} from './vertiport_materials.js?v=20261123-light';
+import {GLASS_ALPHA, LIGHT_ALPHA, structureFragment, sunLit, surfaceWeather} from './vertiport_materials.js';
 
 // A building shorter than this keeps the plain clad wall it has today: below
 // about three storeys there is no room for a colonnade under the deck, and a

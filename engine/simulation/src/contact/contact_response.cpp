@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/contact/contact_response.hpp"
+#include "aerodt/engine/simulation/contact/contact_response.hpp"
 
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::contact {
+namespace aerodt::engine::simulation::contact {
 namespace {
 
 using contracts::VehicleState;
@@ -179,4 +179,4 @@ VehicleState CalculateCollisionResponse(std::chrono::nanoseconds step,
   return next;
 }
 
-}  // namespace aerodt::digital_twin::simulation::contact
+}  // namespace aerodt::engine::simulation::contact

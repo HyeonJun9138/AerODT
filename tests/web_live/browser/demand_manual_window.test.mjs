@@ -36,3 +36,13 @@ test('reading a day in another setup window does not cancel the pending manual r
  await panel.adoptPlan(applied);
  assert.deepEqual(events[1],[applied,{want:true,seats:'6',vertiport:null}]);
 });
+
+test('the wish to fly one aircraft ends with its flight: the box is empty and the next wish is one press', () => {
+ const told=[],panel=new DemandPanel({document:fakeDocument,api:{},onManualRequest:request=>told.push(request)});
+ let drawn=0;panel.repaint=()=>{drawn++;};
+ panel.manualOver();assert.equal(drawn,0,'nothing was wished for');
+ panel.state={...panel.state,manual:{want:true,seats:'6',vertiport:'a'}};
+ panel.manualOver();
+ assert.deepEqual(panel.manualRequest(),{want:false,seats:'6',vertiport:'a'},'the choice of aircraft and place stays');
+ assert.equal(drawn,1);assert.deepEqual(told,[],'the day is not asked for anything');
+});

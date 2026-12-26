@@ -6,6 +6,7 @@ hand used to get a number and nothing else -- "hold 4475 seconds" over open sky,
 with no place to be. The bays are laid out around the arrival's approach entry,
 which a hand-flown aircraft has in its own plan, so there is one to give.
 """
+
 import pytest
 
 from engine.simulation import manual_procedure, manual_takeover, psu_sequencing
@@ -104,6 +105,7 @@ def test_the_cockpit_line_says_the_place_not_only_the_wait():
     assert '대기점에서 대기' in guidance['text'], guidance['text']
     assert guidance['reason'] and '착륙 슬롯까지' not in guidance['reason']
     assert guidance['next']['kind']=='approach' and not guidance['next']['enabled']
+    assert not isinstance(aircraft.hold, dict), 'the guidance above has read a record of C++, a mapping and no dict'
 
 
 def test_an_aircraft_still_on_the_ground_is_not_given_a_bay_in_the_sky():

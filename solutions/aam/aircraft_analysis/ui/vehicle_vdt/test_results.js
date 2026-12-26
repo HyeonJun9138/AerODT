@@ -1,6 +1,6 @@
 // A flight test's results: its cases, the figures of the one chosen, the graph sheets of the record (flight_analysis.js),
 // and one figure across every case. Cases ticked for comparison share the graphs and the figures table.
-import {API, request, number} from './ui_kit.js';
+import {API, askUnder, request, number} from './ui_kit.js';
 import {PALETTE, barPlot} from './series_plot.js';
 import {FlightAnalysis} from './flight_analysis.js';
 import {comparisonCsv, fullTestFile, saveResultFile} from './result_exports.js';
@@ -228,7 +228,7 @@ export class TestResults {
     const meta = [model, test.controller?.name || '기본 제어기'];
     if(!multiple && test.cases.length)meta.push(test.cases[0].label);
     if(!multiple && test.cases[0]?.wind_change_count)meta.push(windChanges(test.cases[0],kit.english));
-    if (route?.destination_name) meta.unshift(route.origin_name + ' → ' + route.destination_name);
+    if (route?.destination_name) meta.unshift(route.origin_name + ' 출발', route.destination_name + ' 도착');
     const context=kit.el('span','fs-results__meta',meta.join(', '));
     if(test.receipt?.aero_name)context.title='AeroDB '+test.receipt.aero_name;
     title.append(context);
@@ -251,7 +251,7 @@ export class TestResults {
     choices.append(all,kit.button('요약 CSV', () => kit.download(`${API}/tests/${test.id}/summary.csv`),
       {icon: 'download', title: '모든 시험의 조건과 지표'}));
     choices.append(selectedCsv);
-    const discard=kit.button('시험 삭제', () => this.remove(), {icon: 'trash',kind: 'quiet',title: '이 시험과 기록 삭제'});
+    const discard=kit.button('시험 삭제', () => {files.open=false;void this.remove(summary);}, {icon: 'trash',kind: 'quiet',title: '이 시험과 기록 삭제'});
     choices.append(discard);
     files.append(summary,choices);
     files.onkeydown=event=>{
@@ -349,7 +349,7 @@ export class TestResults {
       const latest=await request(this.window,`/tests/${id}`,{signal:this.readControl.signal});
       if(root!==this.root||this.testId!==id)return;
       if(latest.status==='running'||remaining(latest).join(',')!==indices.join(',')){
-        this.studio.note('계산 대상이 변경됐습니다. 최신 목록을 확인하세요.',true);
+        this.studio.note('계산 대상 변경, 최신 목록 확인 필요',true);
         await this.load();return;
       }
       await this.studio.computeRest();
@@ -357,17 +357,21 @@ export class TestResults {
     finally{this.resuming=false;}
   }
 
-  async remove() {
+  ask(anchor, asks) {return askUnder(this.studio.root, anchor, asks);}
+  async remove(anchor) {
     const id=this.testId,root=this.root;
-    if(this.removing||!this.window.confirm(`${this.test.name} 시험과 기록 ${this.test.cases.length}건을 삭제할까요? 삭제하면 되돌릴 수 없습니다.`))return;
+    if(this.removing)return;
+    const answer=await this.ask(anchor,{text:`시험과 기록 ${this.test.cases.length}건 영구 삭제`,
+      answers:[['삭제',null,true],['취소']]});
+    if(answer!==0||root!==this.root||id!==this.testId)return;
     this.removing=true;
     try {await request(this.window, `/tests/${id}`, {method: 'DELETE'});}
     catch (error) {if(root===this.root)this.studio.note(error.message, true); return;}
     finally{this.removing=false;}
     if(root!==this.root||id!==this.testId||id!==this.studio.testId)return;
     this.studio.testId = null; this.testId = null;
-    void this.studio.loadRecent();
-    this.studio.show('mode');
+    await this.studio.loadRecent();
+    this.studio.showList();
   }
 
   // A summary already has every measured value. Older servers and retired
@@ -386,7 +390,7 @@ export class TestResults {
   readError(again) {
     const kit=this.kit, row=kit.el('div','fs-retry');
     row.setAttribute('role','alert');
-    row.append(kit.el('p',null,'선택한 시험 기록을 불러오지 못했습니다.'),
+    row.append(kit.el('p',null,'선택한 시험 기록 불러오기 실패'),
       kit.button('다시 시도',again));
     return row;
   }
@@ -430,7 +434,9 @@ export class TestResults {
       });
       const thead = kit.el('thead'); thead.append(head);
       const tbody = kit.el('tbody');
-      const metrics=[...fields.values()].filter(metric=>metric.group===group.id&&!summary?.featured.includes(metric.id));
+      // A quantity that none of these flights has is no row.
+      const known=id=>records.some(record=>Number.isFinite(record?.metrics?.find(item=>item.id===id)?.value));
+      const metrics=[...fields.values()].filter(metric=>metric.group===group.id&&!summary?.featured.includes(metric.id)&&known(metric.id));
       if(!metrics.length)continue;
       for (const metric of metrics) {
         const tr = kit.el('tr');
@@ -454,7 +460,7 @@ export class TestResults {
     if(summary?.lead.children.length)view.prepend(summary.lead);
     if(rows.length!==cases.length)view.prepend(retry);
     if (records[cases.indexOf(this.selected)]?.failure === 'power_limit' && this.test.model === 'kp2c_v21') {
-      view.prepend(kit.el('p', 'fs-results__meta', '접지 직전 8초 중 절반 이상 동안 모터 3개 이상이 출력 한계에 닿았습니다. 시험 설정에서 ‘KP-2C 절전 비행’을 선택하면 30 m에서 순항으로 전환해 착륙 전력을 절약합니다.'));
+      view.prepend(kit.el('p', 'fs-results__meta', '접지 직전 8초, 모터 3개 이상 출력 한계, ‘KP-2C 절전 비행’ 선택 시 착륙 전력 절약'));
     }
   }
 
@@ -480,7 +486,7 @@ export class TestResults {
     const keys = [...new Set(done.flatMap(item => Object.keys(item.metrics ?? {})))];
     const usable=keys.filter(key=>done.some(item=>Number.isFinite(item.metrics?.[key])));
     this.metric = usable.includes(this.metric) ? this.metric : (usable.includes('flight_time_s') ? 'flight_time_s' : usable[0]);
-    if(!this.metric){view.replaceChildren(kit.el('p','adt-empty','비교할 측정값이 없습니다.'));return;}
+    if(!this.metric){view.replaceChildren(kit.el('p','adt-empty','비교할 측정값 없음'));return;}
     const wrap = kit.el('div', 'fs-compare');
     const label = key => names.get(key) ? `${kit.name(names.get(key))}${names.get(key).unit ? ' [' + names.get(key).unit + ']' : ''}` : key;
     const select = kit.select(usable.map(key => ({id: key, name: label(key)})), this.metric, value => {this.metric = value; this.paint();}, {label: '비교할 지표'});

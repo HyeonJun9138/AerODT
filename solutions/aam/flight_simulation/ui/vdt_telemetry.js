@@ -1,6 +1,6 @@
 // Channels are taken from the published VDT snapshot. Derived quantities are named separately.
 export function vdtSolver(drive, binding) {
-  const engine = {python:'JSBSim / Python', kfds:'JSBSim / KFDS', vdt_dynamic:'VDT Dynamic'}[drive];
+  const engine = {python:'JSBSim', kfds:'JSBSim / KFDS', vdt_dynamic:'VDT Dynamic'}[drive];
   const step = Number.isFinite(binding?.step_s) ? (binding.step_s * 1000) + ' ms' : '';
   return [engine ?? drive, binding?.model, step].filter(Boolean).join(' / ');
 }
@@ -68,7 +68,7 @@ const charts = [
         read: s => numeric([s.north_mps, s.east_mps]) ? Math.hypot(s.north_mps, s.east_mps) : null,
       }]],
     ]],
-    ['vertical_speed', '상승·하강률', 'Vertical speed', [
+    ['vertical_speed', '상승률과 하강률', 'Vertical speed', [
       [['climb_mps', '수직속도', 'Vertical speed', 'm/s'], reference('climb_ref_mps', '수직속도 지령', 'Vertical speed target', 'm/s')],
     ]],
     ['attitude', '기체 자세', 'Aircraft attitude', [
@@ -78,7 +78,7 @@ const charts = [
     ['heading', '방위', 'Heading', [
       [['heading_deg', '방위', 'Heading', '°', angular], [...reference('heading_ref_deg', '방위 지령', 'Heading target', '°'), angular]],
     ]],
-    ['rates', '롤·피치·요 각속도', 'Roll, pitch & yaw rates', [
+    ['rates', '롤, 피치, 요 각속도', 'Roll, pitch & yaw rates', [
       [['vdt.rates_deg_s.0', '롤 각속도 p', 'Roll rate p', '°/s']],
       [['vdt.rates_deg_s.1', '피치 각속도 q', 'Pitch rate q', '°/s']],
       [['vdt.rates_deg_s.2', '요 각속도 r', 'Yaw rate r', '°/s']],
@@ -115,7 +115,7 @@ const charts = [
       ['vdt.control.rotor_yaw_share', '로터 요 배분 비율', 'Rotor yaw allocation share', ''],
     ]]],
     ['allocation', '힘 배분 잔차', 'Allocation residual', [[
-      ['vdt.control.residual', '힘·모멘트 배분 잔차', 'Force/moment allocation residual', ''],
+      ['vdt.control.residual', '힘과 모멘트 배분 잔차', 'Force/moment allocation residual', ''],
     ]]],
   ]),
   ...createCharts(aero, [

@@ -131,22 +131,22 @@ roll 30°, 활성 경로구간 거리 150 m, 착륙 수평 오차 0.3 m다. 마�
 저장소 루트의 PowerShell에서 실행한다. 기본 배포 설정은 바뀌지 않는다.
 
 ```powershell
-$py = 'project_support/environment/web_venv/Scripts/python.exe'
-$plot = 'project_support/environment/front_tilt_validation/Scripts/python.exe'
-$dll = 'project_support/build/front_tilt/bin/Release/aerodt_uam_pilot_front_tiltrotor.dll'
-$probe = 'project_support/build/front_tilt/user_application/apps/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe'
+$py = 'data/workspace/environment/web_venv/Scripts/python.exe'
+$plot = 'data/workspace/environment/web_venv/Scripts/python.exe'
+$dll = 'data/workspace/build/front_tilt/bin/Release/aerodt_uam_pilot_front_tiltrotor.dll'
+$probe = 'data/workspace/build/front_tilt/platform/server/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe'
 
-& $py project_support/tools/run_front_tiltrotor_saved_route.py --library $dll --from-port VP001 --to-port VP002
-& $py project_support/tools/run_front_tiltrotor_saved_route.py --library $dll --from-port VP002 --to-port VP001
+& $py tools/run_front_tiltrotor_saved_route.py --library $dll --from-port VP001 --to-port VP002
+& $py tools/run_front_tiltrotor_saved_route.py --library $dll --from-port VP002 --to-port VP001
 # 원시 자료에서 평가·그림을 다시 생성한다.
-& $plot project_support/tools/evaluate_front_tiltrotor_mission.py data/workspace/logs/runs/20261007T032516Z-1a776b7b data/workspace/logs/runs/20261007T032516Z-11c83ae1
-& $plot project_support/tools/evaluate_front_tiltrotor_mission.py data/workspace/logs/runs/20261006T202815Z-c9cc38ac data/workspace/logs/runs/20261007T031824Z-263ace0f --plot data/workspace/logs/runs/20261007T032516Z-1a776b7b/tuning_comparison.png
-& $plot project_support/tools/run_front_tiltrotor_validation.py --executable $probe
-& $py project_support/tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T032516Z-1a776b7b
+& $plot tools/evaluate_front_tiltrotor_mission.py data/workspace/logs/runs/20261007T032516Z-1a776b7b data/workspace/logs/runs/20261007T032516Z-11c83ae1
+& $plot tools/evaluate_front_tiltrotor_mission.py data/workspace/logs/runs/20261006T202815Z-c9cc38ac data/workspace/logs/runs/20261007T031824Z-263ace0f --plot data/workspace/logs/runs/20261007T032516Z-1a776b7b/tuning_comparison.png
+& $plot tools/run_front_tiltrotor_validation.py --executable $probe
+& $py tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T032516Z-1a776b7b
 # 브라우저에서 http://127.0.0.1:18771/ 의 재생/화면 저장/전체 영상 저장을 사용한다.
 
 # 별도 Physical 연구 모델 선택:
-.\project_support\tools\start_front_tiltrotor_physical.ps1 -Idle
+.\tools\start_front_tiltrotor_physical.ps1 -Idle
 ```
 
 기존 모델로 복귀하려면 연구 실행기를 종료하고 기존 실행기를 사용한다.

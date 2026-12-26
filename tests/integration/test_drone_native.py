@@ -1,33 +1,9 @@
-"""Fly the civil profiles through the same native bridge used by the dashboard."""
+"""Fly the civil profiles as the dashboard does."""
 import math
-import os
 
 import pytest
 
-from communication.python import drone_conventional_runtime, drone_runtime
 from communication.python.drone_runtime import DroneRuntime
-
-
-@pytest.mark.parametrize("bridge, example, override", [
-    (drone_runtime, "drone_kp2_airframes", "AERODT_DRONE_LIBRARY"),
-    (drone_conventional_runtime, "drone_kp2_runway", "AERODT_DRONE_CONVENTIONAL_LIBRARY"),
-])
-def test_standard_release_takes_precedence_over_an_old_example_build(tmp_path, monkeypatch, bridge, example, override):
-    monkeypatch.setattr(bridge, "_ROOT", tmp_path)
-    monkeypatch.delenv(override, raising=False)
-    build = tmp_path / "data/workspace/build"
-    old = build / example / "bin" / bridge._library_path().name
-    old.parent.mkdir(parents=True)
-    old.touch()
-    assert bridge._library_path() == old
-
-    preset = "windows-release" if os.name == "nt" else "linux-release"
-    release = build / "aerodt" / preset / "bin" / old.name
-    release.parent.mkdir(parents=True)
-    release.touch()
-    assert bridge._library_path() == release
-    monkeypatch.setenv(override, str(old))
-    assert bridge._library_path() == old
 
 
 @pytest.mark.parametrize("model", ["compact", "camera", "utility"])
@@ -193,21 +169,6 @@ def test_winged_vtols_report_their_control_surfaces_by_package_link():
         turning = state["surfaces_deg"]
         assert state["roll_deg"] > 10
         assert turning["WingL"] < level["WingL"] - 3 and turning["WingR"] < level["WingR"] - 3
-
-
-def test_a_library_without_the_surface_report_still_flies(monkeypatch):
-    released = drone_runtime._library(drone_runtime._library_path())
-
-    class Older:
-        def __getattr__(self, name):
-            if name == "aerodt_drone_surfaces_v5":
-                raise AttributeError(name)
-            return getattr(released, name)
-
-    monkeypatch.setattr(drone_runtime, "_library", lambda path: Older())
-    with DroneRuntime("kp2_mini") as vehicle:
-        state = vehicle.step(0, 0, 2, 0, 2.)
-        assert "surfaces_deg" not in state and state["altitude_m"] > 1 and "nacelles" in state
 
 
 @pytest.mark.parametrize("model", ["compact", "camera", "utility", "hex_pro", "vtol_pusher", "kp2_mini"])

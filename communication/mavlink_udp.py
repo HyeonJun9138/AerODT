@@ -11,8 +11,8 @@ import time
 from collections import deque
 
 from communication.mavlink_wire import frames
-from engine.contracts.test_attitude import (AccelerationObservation, GpsObservation, TestAttitude,
-                                                  VehicleObservation)
+from engine.contracts.device_observation import (AccelerationObservation, DeviceObservation, GpsObservation,
+                                                 VehicleObservation)
 
 # One vehicle is one MAVLink system id. The cap matches the JSON adapter's.
 MAX_LINKS = 4
@@ -99,8 +99,8 @@ def translate(frame, sequence, now_ms):
         readings = (('vtol_state', f['vtol_state']), ('landed_state', f['landed_state']))
     else:
         return None
-    return TestAttitude(device, sequence, now_ms, *angles, now_ms if angles[0] is not None else None,
-                        acceleration, gps, 2, VehicleObservation(now_ms, frame.name, readings))
+    return DeviceObservation(device, sequence, now_ms, *angles, now_ms if angles[0] is not None else None,
+                             acceleration, gps, 2, VehicleObservation(now_ms, frame.name, readings))
 
 
 class MavlinkUdpReceiver:

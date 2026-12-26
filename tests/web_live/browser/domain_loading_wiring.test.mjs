@@ -64,9 +64,10 @@ test('the page prepares each domain from the same page loaders the studios are m
   assert.doesNotMatch(app.slice(app.indexOf('new StudioShell(')),/host=>import\(/,'every studio is made from its loader');
   assert.match(app,/prepareDomain:standDomainLoading,/);
   const loading=app.slice(app.indexOf('const standDomainLoading='),app.indexOf('const openField='));
-  assert.match(loading,/domain==='flight_lab'\|\|domain==='cinema'/);
+  assert.match(app,/const pageCards=\{flight_design:\[[^\]]*\],cinema:\[[^\]]*\]\};/,'설계 and Cinema open a page straight from their card');
+  assert.match(loading,/Object\.hasOwn\(pageCards,domain\)/);
   assert.match(loading,/await expanded;\s+const studio=await openMode\(solution,item,[^\n]*true\);/,
-    'Flight Lab and Cinema wait for the zoom and open under the existing cover');
+    '설계 and Cinema wait for the zoom and open under the existing cover');
   assert.match(loading,/await studio\.firstView;/,'the first model is part of the same wait');
   assert.match(app,/homeTransitions\.keep\(\)/);
 });

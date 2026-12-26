@@ -29,7 +29,7 @@ add_library(AeroDT::Simulation ALIAS aerodt_simulation)
 target_include_directories(aerodt_simulation PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
-target_link_libraries(aerodt_simulation PUBLIC AeroDT::DigitalTwinContracts)
+target_link_libraries(aerodt_simulation PUBLIC AeroDT::Contracts)
 
 if(AERODT_BUILD_TESTS)
   add_executable(aerodt_fast_physics_tests tests/fast_physics_engine_test.cpp)
@@ -70,3 +70,12 @@ if(AERODT_BUILD_TESTS)
   target_link_libraries(aerodt_kinematic_trajectory_tests PRIVATE AeroDT::Simulation)
   add_test(NAME aerodt_kinematic_trajectory_tests COMMAND aerodt_kinematic_trajectory_tests)
 endif()
+
+aerodt_calculations(day_simulation LIBRARIES
+  AeroDT::ContractRecords
+  AeroDT::ElectricModels
+  AeroDT::ExternalLinks
+  AeroDT::Foundation
+  AeroDT::Models
+  AeroDT::Simulation
+)

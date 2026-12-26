@@ -12,7 +12,7 @@ import struct
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from .packages.electric_lab.design import geometry
-from .electric_finishes import pack_finishes
+from .electric_finishes import donor_paint, pack_finishes, split_glass
 
 
 def _lettering(name):
@@ -222,6 +222,7 @@ class Shape:
             drive(self,i,m)
 
     def glb(self):
+        parts,paints=split_glass(self)
         buf=bytearray()
         views,accessors,meshes,materials=[],[],[],[]
         def view(raw):
@@ -239,7 +240,7 @@ class Shape:
                 item.update(min=data.min(axis=0).tolist(),max=data.max(axis=0).tolist())
             accessors.append(item)
             return len(accessors)-1
-        for name,(color,metal,roughness) in self.paints.items():
+        for name,(color,metal,roughness) in paints.items():
             mat=dict(baseColorFactor=_color(color)+[1.],metallicFactor=metal,roughnessFactor=roughness)
             material=dict(name=name,pbrMetallicRoughness=mat,doubleSided=True)
             if name in ("green","red"):
@@ -249,7 +250,7 @@ class Shape:
                 material.update(alphaMode="MASK",alphaCutoff=.32)
             materials.append(material)
         batches={}
-        for node,paint,pos,norm,faces,uv in self.parts:
+        for node,paint,pos,norm,faces,uv in parts:
             batches.setdefault(node,{}).setdefault(paint,[]).append((pos,norm,faces,uv))
         for node,groups in batches.items():
             primitives=[]
@@ -258,14 +259,14 @@ class Shape:
                 offsets=np.cumsum([0]+[len(p) for p in pos])
                 index=np.concatenate([f+i for f,i in zip(indices,offsets)]).ravel()
                 attr=dict(POSITION=accessor(np.vstack(pos),"VEC3"),NORMAL=accessor(np.vstack(norm),"VEC3"))
-                if paint in self.finishes or uv[0] is not None:
+                if donor_paint(paint) in self.finishes or uv[0] is not None:
                     # Fill only generated wing and cut panels sharing the donor's paint.
                     mapped = [u if u is not None else p[:,(0,2)] for p,u in zip(pos,uv)]
                     attr["TEXCOORD_0"]=accessor(np.vstack([a[:,:2] for a in mapped]),"VEC2")
                     if any(a.shape[1]>2 for a in mapped):
                         rgb=np.vstack([a[:,2:] if a.shape[1]>2 else np.ones((len(a),3)) for a in mapped])
                         attr["COLOR_0"]=accessor(rgb,"VEC3")
-                primitives.append(dict(attributes=attr,indices=accessor(index,"SCALAR",True),material=list(self.paints).index(paint)))
+                primitives.append(dict(attributes=attr,indices=accessor(index,"SCALAR",True),material=list(paints).index(paint)))
             self.nodes[node]["mesh"]=len(meshes)
             meshes.append(dict(primitives=primitives))
         png=view(_lettering(self.d["name"]))

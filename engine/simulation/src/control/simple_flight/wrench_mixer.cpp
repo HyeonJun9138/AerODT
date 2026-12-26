@@ -1,17 +1,19 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/wrench_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/wrench_mixer.hpp"
 
-#include "aerodt/digital_twin/simulation/control/simple_flight/bounded_wrench.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/bounded_wrench.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
 #include <memory_resource>
 #include <stdexcept>
 #include <unordered_set>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 namespace {
+using aerodynamics::Moderate;
 using Six = std::array<double, 6>;
 Six Scaled(const contracts::Wrench& w, double force, double moment, double vertical) {
   return {w.force_ned_n.x / force, w.force_ned_n.y / force,
@@ -82,9 +84,70 @@ WrenchMixer::WrenchMixer(WrenchMixerModel model) : model_(std::move(model)) {
     // This solver uses an affine control effectiveness at each measured state.
     if (surface.surface.parameters.control_drag_per_rad != 0)
       throw std::invalid_argument("Nonlinear control drag requires a different allocation policy.");
+    surfaces_.emplace_back(surface.surface);
   }
   if (indices.size() != lim.actuator_count)
     throw std::invalid_argument("Mixer actuator topology has unassigned outputs.");
+  geometry_ = compact::Geometry(model_, rotors_);
+  for (std::size_t i = 0; geometry_.fits && i < geometry_.controls; ++i) {
+    const bool rotor = i < geometry_.rotors;
+    bounds_.lower[i] = rotor ? lim.minimum_rotor_output : lim.minimum_control_output;
+    bounds_.upper[i] = rotor ? lim.maximum_rotor_output : lim.maximum_control_output;
+  }
+}
+
+compact::Geometry::Geometry(const WrenchMixerModel& model, const std::vector<actuation::RotorActuator>& actuators)
+    : rotors(model.rotors.size()), surfaces(model.surfaces.size()), controls(rotors + surfaces), drag_body(model.drag_faces),
+      force_scale(model.force_scale_n), moment_scale(model.moment_scale_nm / model.moment_priority),
+      vertical_priority(model.vertical_priority) {
+  const auto moderate = [](std::initializer_list<double> values) {
+    return std::all_of(values.begin(), values.end(), [](double value) { return Moderate(value); });
+  };
+  if (rotors > kRotors || surfaces > kSurfaces || !drag_body.IsValid() ||
+      !moderate({force_scale, 1.0 / force_scale, moment_scale, 1.0 / moment_scale, vertical_priority})) return;
+  for (const auto& face : model.drag_faces)
+    if (!Moderate(face.position_body_m) || !moderate({face.area_m2, face.drag_factor})) return;
+  settles = true;
+  for (std::size_t i = 0; i < rotors; ++i) {
+    const auto& p = actuators[i].Parameters();
+    const Vector3 hinge_body = p.tilt_hinge_body_m.value_or(p.position_body_m);
+    command[i] = model.rotors[i].command_index;
+    axis.Set(i, p.normal_rotor);
+    hinge.Set(i, hinge_body);
+    hinge_to_hub.Set(i, p.position_body_m - hinge_body);
+    thrust_n[i] = actuators[i].MaxThrustN();
+    torque_nm[i] = actuators[i].MaxTorqueNm() * static_cast<int>(p.turning_direction);
+    if (!Moderate(hinge_body) || !Moderate(p.position_body_m) || !moderate({thrust_n[i], torque_nm[i]})) return;
+    upright_hub.Set(i, hinge_body + (p.position_body_m - hinge_body));
+    settles = settles && settled::MayBeTakenAsUpright(p.normal_rotor, hinge_body, p.position_body_m - hinge_body, thrust_n[i], torque_nm[i]);
+  }
+  for (std::size_t i = 0; i < surfaces; ++i) {
+    const auto& s = model.surfaces[i].surface;
+    const auto& p = s.parameters;
+    const Quaternion& q = s.orientation_surface_to_body;
+    if (!aerodynamics::IsOrdinary(s) || !Moderate(model.surfaces[i].actuator.rotation_rate_rad_per_unit)) return;
+    std::size_t of = 0;
+    while (of < planes && !aerodynamics::InOnePlane(plane[of], s)) ++of;
+    if (of == planes) {
+      const auto unit = [&](const Vector3& v) { const Vector3 turned = q.Rotate(v); return turned / turned.Norm(); };
+      const Vector3 forward = unit(p.forward_surface), upward = unit(p.upward_surface), normal = forward.Cross(upward);
+      axes[planes] = {forward, upward, normal / normal.Norm()};
+      right_angles = right_angles && std::abs(forward.Dot(upward)) < 1e-12;
+      plane[planes++] = s;
+    }
+    plane_of[i] = of;
+    section[i] = p;
+    command[rotors + i] = model.surfaces[i].command_index;
+    center_of_pressure.Set(i, s.origin_body_m + q.Rotate(p.center_of_pressure_surface_m));
+    area_m2[i] = p.area_m2;
+    lift_per_rad[i] = p.control_lift_per_rad;
+    moment_per_rad[i] = p.control_moment_per_rad;
+    rad_per_unit[i] = model.surfaces[i].actuator.rotation_rate_rad_per_unit;
+    steepest_per_rad[i] = std::max(std::abs(p.lift_slope_per_rad), std::abs(p.lift_stall_slope_per_rad)) +
+                          std::max(std::abs(p.drag_slope_per_rad), std::abs(p.drag_stall_slope_per_rad)) +
+                          std::max(std::abs(p.moment_slope_per_rad), std::abs(p.moment_stall_slope_per_rad));
+  }
+  fits = true;
 }
 
 contracts::Wrench WrenchMixer::Predict(const std::vector<double>& commands,
@@ -115,26 +178,127 @@ contracts::Wrench WrenchMixer::Predict(const std::vector<double>& commands,
   return result;
 }
 
-WrenchMixer::TrimSweep::TrimSweep(const WrenchMixer& mixer, const contracts::Wrench& request,
-                                  const MixerFeedback& measured)
-    : mixer_(mixer), request_(request), environment_(mixer.model_.environment), feedback_(measured) {
-  if (feedback_.rotor_rotations.size() != mixer_.rotors_.size())
+bool WrenchMixer::IsCompact(const contracts::Wrench& requested, const MixerFeedback& feedback,
+                            const aerodynamics::AerodynamicEnvironment& environment) const {
+  return IsOrdinary() && environment.IsOrdinary() && Moderate(requested.force_ned_n) && Moderate(requested.torque_body_nm) &&
+         Moderate(feedback.body_to_ned) && Moderate(feedback.velocity_ned_mps) && feedback.rotor_rotations.size() == rotors_.size() &&
+         std::all_of(feedback.rotor_rotations.begin(), feedback.rotor_rotations.end(), [](const auto& rotation) { return Moderate(rotation); });
+}
+
+void WrenchMixer::AllocateCompact(const compact::Condition& condition, const contracts::Wrench& requested,
+                                 const compact::Six& requested_scaled, double tilt, const compact::Bounds& bounds,
+                                 bool marks, WrenchAllocation& out) const {
+  double u[compact::kControls];
+  const auto count = model_.limits.actuator_count;
+  out.solver_converged = condition.Solve(requested_scaled, bounds, u);
+  out.requested = requested;
+  out.commands.assign(count, 0.0);
+  for (std::size_t i = 0; i < geometry_.controls; ++i) out.commands[geometry_.command[i]] = u[i];
+  for (const auto& t : model_.tilts) out.commands[t.command_index] = tilt;
+  if (marks) {
+    out.lower_saturated.assign(count, false);
+    out.upper_saturated.assign(count, false);
+    for (std::size_t i = 0; i < geometry_.controls; ++i) {
+      out.lower_saturated[geometry_.command[i]] = u[i] <= bounds.lower[i] + 1e-6;
+      out.upper_saturated[geometry_.command[i]] = u[i] >= bounds.upper[i] - 1e-6;
+    }
+  }
+  out.predicted = condition.Predict(u);
+  out.residual.force_ned_n = requested.force_ned_n - out.predicted.force_ned_n;
+  out.residual.torque_body_nm = requested.torque_body_nm - out.predicted.torque_body_nm;
+}
+
+WrenchMixer::TrimSweep::TrimSweep(const WrenchMixer& mixer, const contracts::Wrench& request, const MixerFeedback& measured,
+                                  const aerodynamics::AerodynamicEnvironment& environment, const Units& units)
+    : mixer_(mixer), request_(request), environment_(environment), units_(units), compact_(mixer.IsCompact(request, measured, environment)),
+      judges_(compact_ && mixer.geometry_.right_angles && units.force_n > 0. && units.moment_nm > 0.) {
+  if (measured.rotor_rotations.size() != mixer_.rotors_.size())
     throw std::invalid_argument("Invalid trim rotor count.");
   const double density_ratio = environment_.air_density_kgpm3 / 1.225;
+  if (compact_) {
+    nacelles_ = compact::Nacelles(mixer_.geometry_, measured.rotor_rotations, density_ratio);
+    request_scaled_ = compact::Scaled(request_, mixer_.geometry_);
+    relative_velocity_ned_ = measured.velocity_ned_mps - environment_.wind_velocity_ned_mps;
+    moving_ = aerodynamics::SurfaceAir(measured.body_to_ned, measured.velocity_ned_mps, environment_).Moving();
+    return;
+  }
+  feedback_ = measured;
   full_power_.reserve(mixer_.rotors_.size());
   for (std::size_t i = 0; i < mixer_.rotors_.size(); ++i)
     full_power_.push_back(mixer_.rotors_[i].PredictSteadyOutput(1, feedback_.rotor_rotations[i], density_ratio));
 }
 
+WrenchMixer::TrimSweep::View WrenchMixer::TrimSweep::LookAt(const foundation::math::Quaternion& attitude) const {
+  View view{.attitude = attitude};
+  if (!compact_) return view;
+  if (!attitude.IsFinite()) throw std::invalid_argument("Invalid allocation feedback dimensions.");
+  view.body_to_ned = foundation::math::UnitRotation(attitude);
+  if (!judges_) return view;
+  view.glimpse = compact::Glimpse(mixer_.geometry_, request_, relative_velocity_ned_, moving_, environment_, view.body_to_ned);
+  for (std::size_t i = 0; i < std::min(misses_.size(), missed_); ++i) Judge(view, misses_[i]);
+  return view;
+}
+
+void WrenchMixer::TrimSweep::Judge(View& view, const compact::Miss& miss) const {
+  view.least_residual_squared = std::max(view.least_residual_squared,
+      miss.LeastResidualSquared(mixer_.geometry_, mixer_.bounds_, view.glimpse, units_.force_n, units_.moment_nm));
+}
+
 void WrenchMixer::TrimSweep::At(const foundation::math::Quaternion& attitude, WrenchAllocation& result) {
+  if (compact_) {
+    if (!attitude.IsFinite()) throw std::invalid_argument("Invalid allocation feedback dimensions.");
+    const compact::Condition condition(mixer_.geometry_, nacelles_, relative_velocity_ned_, moving_, environment_, attitude, foundation::math::UnitRotation(attitude));
+    return mixer_.AllocateCompact(condition, request_, request_scaled_, 0., mixer_.bounds_, true, result);
+  }
   feedback_.body_to_ned = attitude;
   mixer_.AllocateInto(request_, feedback_, 0., false, environment_, full_power_, result);
+}
+
+bool WrenchMixer::TrimSweep::At(const View& view, WrenchAllocation& result) {
+  if (!compact_) {
+    At(view.attitude, result);
+    return false;
+  }
+  const auto& airframe = mixer_.geometry_;
+  const compact::Condition condition(airframe, nacelles_, relative_velocity_ned_, moving_, environment_, view.attitude, view.body_to_ned);
+  mixer_.AllocateCompact(condition, request_, request_scaled_, 0., mixer_.bounds_, false, result);
+  if (!judges_) return false;
+  const auto force = result.residual.force_ned_n, moment = result.residual.torque_body_nm;
+  const double residual_squared = std::max(force.NormSquared() / (units_.force_n * units_.force_n), moment.NormSquared() / (units_.moment_nm * units_.moment_nm));
+  const auto small = [](double squared, double scale) { return squared < 1e-7 * scale * scale; };
+  if (view.least_residual_squared > .5 * residual_squared ||
+      (!telling_ && small(force.NormSquared(), airframe.force_scale) && small(moment.NormSquared(), airframe.moment_scale))) return false;
+  // The known directions did not tell this residual. The least squares solution cannot move it any further along
+  // the gradient of its own problem, and other attitudes mostly miss the request in the same way.
+  const double vertical = airframe.vertical_priority * airframe.vertical_priority;
+  auto force_body = condition.NedToBody().Of({force.x, force.y, force.z * vertical}) / (airframe.force_scale * airframe.force_scale),
+       torque_body = moment / (airframe.moment_scale * airframe.moment_scale);
+  compact::DropDamping(airframe, nacelles_, mixer_.bounds_, view.glimpse, result.commands, force_body, torque_body);
+  const compact::Miss miss(airframe, nacelles_, mixer_.bounds_, force_body, torque_body);
+  telling_ = miss.LeastResidualSquared(airframe, mixer_.bounds_, view.glimpse, units_.force_n, units_.moment_nm) > .1 * residual_squared;
+  if (telling_) misses_[missed_++ % misses_.size()] = miss;
+  return telling_;
+}
+
+void WrenchMixer::TrimSweep::Reconsider(View& view) const {
+  if (missed_) Judge(view, misses_[(missed_ - 1) % misses_.size()]);
 }
 
 WrenchAllocation WrenchMixer::Allocate(const contracts::Wrench& requested,
                                       const MixerFeedback& feedback, double tilt, bool rotor_cutoff) const {
   WrenchAllocation result;
-  AllocateInto(requested, feedback, tilt, rotor_cutoff, model_.environment, {}, result);
+  const auto& environment = model_.environment;
+  if (tilt >= 0 && tilt <= 1 && IsCompact(requested, feedback, environment)) {
+    auto bounds = bounds_;
+    if (rotor_cutoff) std::fill_n(bounds.lower, geometry_.rotors, 0.0), std::fill_n(bounds.upper, geometry_.rotors, 0.0);
+    const compact::Nacelles nacelles(geometry_, feedback.rotor_rotations, environment.air_density_kgpm3 / 1.225);
+    const compact::Condition condition(geometry_, nacelles, feedback.velocity_ned_mps - environment.wind_velocity_ned_mps,
+        aerodynamics::SurfaceAir(feedback.body_to_ned, feedback.velocity_ned_mps, environment).Moving(), environment,
+        feedback.body_to_ned, foundation::math::UnitRotation(feedback.body_to_ned));
+    AllocateCompact(condition, requested, compact::Scaled(requested, geometry_), tilt, bounds, true, result);
+  } else {
+    AllocateInto(requested, feedback, tilt, rotor_cutoff, environment, {}, result);
+  }
   return result;
 }
 
@@ -175,10 +339,10 @@ void WrenchMixer::AllocateInto(const contracts::Wrench& requested, const MixerFe
   flows.reserve(model_.surfaces.size());
   neutral.reserve(model_.surfaces.size());
   contracts::Wrench wing{};
-  for (const auto& s : model_.surfaces) {
-    flows.push_back(aerodynamics::PrepareSurfaceFlow(s.surface, feedback.body_to_ned,
-        feedback.velocity_ned_mps, environment));
-    neutral.push_back(flows.back().At(0.0 * s.actuator.rotation_rate_rad_per_unit));
+  aerodynamics::SurfaceAir air(feedback.body_to_ned, feedback.velocity_ned_mps, environment);
+  for (std::size_t i = 0; i < surfaces_.size(); ++i) {
+    flows.push_back(air.Of(surfaces_[i]));
+    neutral.push_back(flows.back().At(0.0 * model_.surfaces[i].actuator.rotation_rate_rad_per_unit));
     neutral.back().AddTo(wing);
   }
   const auto drag = aerodynamics::CalculateDragFaceWrench(feedback.velocity_ned_mps,
@@ -242,4 +406,4 @@ void WrenchMixer::AllocateInto(const contracts::Wrench& requested, const MixerFe
   out.residual.force_ned_n = requested.force_ned_n - out.predicted.force_ned_n;
   out.residual.torque_body_nm = requested.torque_body_nm - out.predicted.torque_body_nm;
 }
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

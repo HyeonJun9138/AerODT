@@ -4,17 +4,21 @@
     "quad_tilt1600": {
       "package": "tiltrotor_uam/conventional1600/0.1.0",
       "label": "쿼드 틸트, 1,600 kg",
-      "native_variant": "conventional1600"
+      "native_variant": "conventional1600",
+      "hand_cruise": {"lowest_m": 30, "usual_mps": 55, "slowest_mps": 48, "fastest_mps": 62, "slowest_ground_mps": 47, "turn_mps2": 1.8, "climb_mps": 4, "stop_lag_s": 3, "stop_lag_climbing_s": 0}
     },
     "front_tilt1600": {
       "package": "front_tiltrotor_uam/0.2.0",
       "label": "전방 2로터 틸트, 1,600 kg",
-      "native_variant": "front_tiltrotor_operational"
+      "native_variant": "front_tiltrotor_operational",
+      "hand_turn": {"acceleration_mps2": 1.8, "slowest_mps": 46}
     },
     "joby_tilt6": {
       "package": "joby_tiltrotor_uam/0.1.0",
       "label": "Joby S4, 6로터 틸트",
-      "native_variant": "joby_tiltrotor"
+      "native_variant": "joby_tiltrotor",
+      "hand_turn": {"acceleration_mps2": 1.8, "slowest_mps": 40},
+      "hand_cruise": {"lowest_m": 30, "usual_mps": 46, "slowest_mps": 36, "fastest_mps": 56, "slowest_ground_mps": 0, "turn_mps2": 1.8, "climb_mps": 4, "stop_lag_s": 4, "stop_lag_climbing_s": 2}
     },
     "kp2a_tilt": {
       "package": "kp2a_tiltrotor_uam/0.1.0",
@@ -24,7 +28,9 @@
     "amvlab_tilt8": {
       "package": "amvlab_tiltrotor_uam/0.1.0",
       "label": "AMVLab 6인승, 8로터 틸트",
-      "native_variant": "amvlab_tiltrotor"
+      "native_variant": "amvlab_tiltrotor",
+      "hand_turn": {"acceleration_mps2": 1.8, "slowest_mps": 40},
+      "hand_cruise": {"lowest_m": 30, "usual_mps": 40, "slowest_mps": 34, "fastest_mps": 48, "slowest_ground_mps": 0, "turn_mps2": 1.8, "climb_mps": 4, "stop_lag_s": 5, "stop_lag_climbing_s": 2.5, "in_gusts": 1.25}
     }
   },
   "aircraft": {

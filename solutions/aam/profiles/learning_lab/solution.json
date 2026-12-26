@@ -13,6 +13,7 @@
     "aircraft_model",
     "environment_model",
     "runtime",
+    "day_engine",
     "mission_model",
     "model_configuration",
     "observation_model",

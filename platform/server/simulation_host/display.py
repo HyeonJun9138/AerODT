@@ -9,7 +9,7 @@ import secrets
 import sys
 from urllib.parse import urlsplit
 
-from starlette.requests import HTTPConnection, Request
+from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
@@ -23,7 +23,9 @@ LOG = "/api/v1/host/flight-log"
 FLIGHT_PATH = "/ws/display"
 # Only existing, read-only navigation choices. No parameter may specify a URL or a run.
 ENTRY_ROUTES = frozenset({
+    # The first is where a single flight stood before 26 December 2026; it leads to 비행 시뮬레이션 now (shell/route.js).
     "#/uam/design_analysis/operations/single", "#/uam/design_analysis/operations/multi",
+    "#/uam/flight_map/plan", "#/uam/flight_map/records", "#/drone",
     "#/uam/flight_test_twin/vdt", "#/drone/flight_sim/fly", "#/drone/flight_sim/conventional",
     "#/drone/ai_labs/reality_view",
 })

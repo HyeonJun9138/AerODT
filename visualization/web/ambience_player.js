@@ -9,6 +9,8 @@
 
 const FOLLOW_S = 1.5;
 const IDLE_STOP_S = 6;
+// Birds that a near rotor has sent off stay away this long after it has gone.
+const BIRDS_AWAY_S = 8;
 // A layer asked for at less than this is not worth reading a file for (a sliver of river at the
 // edge of the view): it is taken as silence.
 const LEAST_SHARE = .03;
@@ -145,7 +147,7 @@ export class AmbiencePlayer {
 
   // Birds call now and then. How often is asked of them; which, from where and how near is theirs.
   birds(mix, when, elapsed) {
-    if (mix?.birdsScared) this.birdsQuietUntil = when + 8;
+    if (mix?.birdsScared) this.birdsQuietUntil = when + BIRDS_AWAY_S;
     const rate = mix?.birdsPerMinute ?? 0;
     if (!(rate > 0) || !(elapsed > 0) || when < this.birdsQuietUntil) return;
     if (this.random() >= rate * Math.min(elapsed, .5) / 60) return;

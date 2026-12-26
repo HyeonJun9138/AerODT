@@ -10,12 +10,12 @@
 
 // The 8-seat AMVLab airframe: eight propellers in two rows of four, each on its
 // own nacelle hinge, all swinging forward the same way (ADR 20261125_amvlab_eight_tilt).
-inline void ApplyAmvlabTiltrotorConfig(aerodt::digital_twin::runtime::UamRuntimeConfig& config) {
+inline void ApplyAmvlabTiltrotorConfig(aerodt::engine::runtime::UamRuntimeConfig& config) {
   using aerodt::foundation::math::Matrix3;
   using aerodt::foundation::math::Vector3;
-  using aerodt::digital_twin::simulation::actuation::RotorTurningDirection;
-  using aerodt::digital_twin::simulation::control::simple_flight::Airframe;
-  using aerodt::digital_twin::simulation::control::simple_flight::ControllerKind;
+  using aerodt::engine::simulation::actuation::RotorTurningDirection;
+  using aerodt::engine::simulation::control::simple_flight::Airframe;
+  using aerodt::engine::simulation::control::simple_flight::ControllerKind;
   constexpr double degrees = std::numbers::pi / 180.0;
 
   // AeroDT's operational contact and wrench-allocation settings, as for Joby.
@@ -150,7 +150,7 @@ inline void ApplyAmvlabTiltrotorConfig(aerodt::digital_twin::runtime::UamRuntime
       [](const auto& surface) { return surface.control_actuator_id == "Elevator_actuator"; });
   if (elevator == config.lifting_surfaces.end())
     throw std::logic_error("The AMVLab V tail needs the elevator's actuator settings.");
-  aerodt::digital_twin::runtime::NamedLiftingSurface fin{
+  aerodt::engine::runtime::NamedLiftingSurface fin{
       .link_id = "Tail_Fin", .control_actuator_id = "Rudder_actuator",
       .control_parameters = elevator->control_parameters, .surface = {}};
   fin.surface.origin_body_m = {-5.22, 0, -1.47};

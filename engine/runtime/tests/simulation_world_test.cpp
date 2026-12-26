@@ -4,24 +4,23 @@
 #include <memory>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/runtime/simulation_world.hpp"
-#include "aerodt/digital_twin/simulation/environment/flat_ground_contact_model.hpp"
+#include "aerodt/engine/runtime/simulation_world.hpp"
+#include "aerodt/engine/simulation/environment/flat_ground_contact_model.hpp"
 
 namespace {
 
-using aerodt::digital_twin::contracts::ContactObservation;
-using aerodt::digital_twin::runtime::LoadAeroDTAirTaxiRuntimeConfig;
-using aerodt::digital_twin::runtime::LoadAeroDTQuadrotorRuntimeConfig;
-using aerodt::digital_twin::runtime::SimulationClock;
-using aerodt::digital_twin::runtime::SimulationWorld;
-using aerodt::digital_twin::runtime::TrajectoryActorRuntime;
-using aerodt::digital_twin::runtime::UamVehicleRuntime;
-using aerodt::digital_twin::simulation::control::simple_flight::Airframe;
-using aerodt::digital_twin::simulation::control::simple_flight::PositionYawRateGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::VelocityYawAngleGoalNed;
-using aerodt::digital_twin::simulation::environment::FlatGroundContactModel;
-using aerodt::digital_twin::simulation::trajectory::KinematicTrajectory;
-using aerodt::digital_twin::simulation::trajectory::TrajectorySample;
+using aerodt::engine::contracts::ContactObservation;
+using aerodt::engine::runtime::LoadAeroDTAirTaxiRuntimeConfig;
+using aerodt::engine::runtime::LoadAeroDTQuadrotorRuntimeConfig;
+using aerodt::engine::runtime::SimulationClock;
+using aerodt::engine::runtime::SimulationWorld;
+using aerodt::engine::runtime::TrajectoryActorRuntime;
+using aerodt::engine::runtime::UamVehicleRuntime;
+using aerodt::engine::simulation::control::simple_flight::Airframe;
+using aerodt::engine::simulation::control::simple_flight::PositionYawRateGoalNed;
+using aerodt::engine::simulation::control::simple_flight::VelocityYawAngleGoalNed;
+using aerodt::engine::simulation::environment::FlatGroundContactModel;
+using aerodt::engine::simulation::trajectory::KinematicTrajectory;
 
 void Near(double actual, double expected, double tolerance, const char* label) {
   if (std::abs(actual - expected) > tolerance) {

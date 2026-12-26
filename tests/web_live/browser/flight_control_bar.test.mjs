@@ -26,6 +26,21 @@ test('profile size is bounded, includes endpoints and never creates another cloc
   assert.doesNotMatch(altitudeProfile([{time_s:0,position:{altitude_m:0}}]).path,/NaN|Infinity/);
 });
 
+test('the clock counts the flight the page of its conditions promised, and the charging at the gate by itself',()=>{
+  // 비행 조건 says 예상 총시간 without the charging (plan_setup.js); the strip said a longer total for the same flight.
+  const legs=[...PLAN.legs,{stage:'charge',stage_label:'충전',name:'충전',start_s:30,end_s:90,duration_s:60}];
+  const host=new FakeElement('div'),view=new FlightControlBar({document:fakeDocument,host,actions:{}});
+  view.show({...PLAN,legs,totals:{duration_s:90,flight_duration_s:30}},{run_id:'charged'},recorded,'');
+  const at=(time_s,leg_index,done=false)=>{view.update({...sample(0),time_s,leg_index,done,stage_label:legs[leg_index].stage});
+    return [view.clockText.textContent,view.miniClock.textContent,view.currentStage.textContent];};
+  assert.deepEqual(at(12,1),['0:12 / 0:30','0:12 / 0:30','순항']);
+  assert.deepEqual(at(45,3),['0:15 / 1:00','0:15 / 1:00','충전']);
+  assert.deepEqual(at(90,3,true),['0:30 / 0:30','0:30 / 0:30','비행 완료']);
+  assert.equal(Number(view.scrub.max??view.scrub.getAttribute('max')),90,'the whole record can still be reached');
+  assert.equal(view.playButton.getAttribute('title')??'','','the key is said once the player reports');
+  view.transport({playing:true,speed:4,following:true});assert.equal(view.playButton.getAttribute('title'),'일시정지 (P)');
+});
+
 test('collapse is display-only and hidden contents are removed from keyboard navigation',()=>{
   let calls=0;const {view}=harness({toggle:()=>calls++});
   view.update(sample(12,1));const profile=view.profile;

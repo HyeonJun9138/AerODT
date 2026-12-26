@@ -71,7 +71,7 @@ def test_opposing_cruise_tracks_shift_right_and_merge_at_unchanged_endpoints():
 def library():
     try:
         return NativePilotLibrary()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         pytest.skip("Build aerodt_uam_pilot for native integration tests")
 
 
@@ -140,8 +140,10 @@ def test_closing_console_ends_native_simulation_and_reopening_starts_fresh(libra
     session.load(CSV)
     assert not session.entities()
     session.open_control(); session.play()
-    for _ in range(160):
+    for _ in range(400):  # from the stand to the pad first
         clock.tick(1); session.tick()
+        if session.engine.pilots.flights:
+            break
     assert session.engine.pilots.flights
     session.close_control()
     assert session.state == "finished" and not session.showing and not session.entities()
@@ -169,7 +171,7 @@ def test_parallel_native_pilots_match_serial_samples_and_release_workers(library
             assert [f.result() for f in a] == [f.result() for f in b]
     finally:
         serial.close(); parallel.close()
-    assert parallel._pool is None and not parallel.flights
+    assert parallel.threads() == [] and not parallel.flights
 
 
 def test_native_controls_do_not_catch_up_physics_and_wire_slice_is_bounded(library, monkeypatch):

@@ -99,6 +99,7 @@ def test_a_configuration_is_filled_in_and_what_is_wrong_is_said():
                   {'bindings': {'SAT-99': {'kind': 'em', 'host': '127.0.0.1', 'port': 47001}}},
                   {'bindings': {'SAT-01': {'kind': 'em', 'host': '8.8.8.8', 'port': 47001}}},
                   {'parameters': {'power': {'sails': 1}}},
+                  {'requirements': [{'id': 'R', 'compare': '>=', 'threshold': 1, 'kpi': {}}]},
                   {'constellation': {'layout': 'ring'}}, {'constellation': {'layout': 'orbits'}},
                   {'constellation': {'layout': 'orbits', 'orbits': [{**CLUSTER[0], 'plane': 0}]}},
                   {'constellation': {'layout': 'orbits', 'orbits': [{**CLUSTER[0], 'altitude_km': 100}]}},

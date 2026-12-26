@@ -10,7 +10,8 @@ PC73에서 전달받아 원시 응답을 재현한 `representative1600_v77` H2�
 
 기본 Python 자동/수동 어댑터는 배포된
 `aerodt_uam_pilot_conventional1600.dll` /
-`aerodt_uam_manual_conventional1600.dll`을 우선 선택한다.
+`aerodt_uam_manual_conventional1600.dll`을 읽는다.
+파일이 없으면 다른 기체로 바꾸지 않고 없는 파일의 이름을 알린다.
 명시적 경로 및 `AERODT_UAM_PILOT_LIBRARY` /
 `AERODT_UAM_MANUAL_LIBRARY`가 우선한다.
 실행 중인 서버는 재시작 후 새 모델을 읽는다.

@@ -1,10 +1,10 @@
 #pragma once
 #include <chrono>
 #include <numbers>
-#include "aerodt/digital_twin/runtime/uam_runtime_config.hpp"
+#include "aerodt/engine/runtime/uam_runtime_config.hpp"
 // Single 1,600 kg physical configuration shared by response and mission bridge.
 // Initial state is caller-owned. Control baseline is not an accepted v7.7 candidate.
-inline void ApplyRepresentativeConfig(aerodt::digital_twin::runtime::UamRuntimeConfig& cfg) {
+inline void ApplyRepresentativeConfig(aerodt::engine::runtime::UamRuntimeConfig& cfg) {
   using aerodt::foundation::math::Matrix3;
   constexpr double m=1600.0;
   constexpr double ix=3794.900666666668;

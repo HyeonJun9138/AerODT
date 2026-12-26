@@ -12,7 +12,7 @@
 | 모듈·솔루션 | `user_application/solutions/`의 모듈 명세 21개(의존 선언 `requires` 포함)와 솔루션 명세 5개, 읽기 전용 `GET /api/v1/solutions` | 새 경로 추가 |
 | 역할 자리 | `digital_twin/contracts/role_seats.py` Protocol 네 개(PSU, PIC, VP 지상, VP 자원) | 없음(선언만) |
 | Mission Model | `Phase`, `Route`, `_bearing`을 `scenario_engine.py`에서 `mission_phases.py`로 옮김. 엔진은 같은 이름을 다시 내보냄 | 없음(전후 지문 동일) |
-| 납품 묶음 | `project_support/tools/export_solution.py`: 명세의 `requires`를 따라 묶고 격리 import로 확인 | 도구 추가 |
+| 납품 묶음 | `tools/export_solution.py`: 명세의 `requires`를 따라 묶고 격리 import로 확인 | 도구 추가 |
 | 디자인 시스템 | `design_system/` 토큰(밝은·어두운), 공용 부품, 테마 전환, 어두운 바탕용 로고 | 화면 |
 | 화면 셸 | 입장(은색 도착, 두 테마) → 홈(솔루션 카드) → 작업공간(솔루션 단계 rail), 준비 중 화면, 주소 진입 | 화면 |
 | 이전 패널 | 색 리터럴 1,402종(패널 자체 색 변수 6개 포함)을 `var(--lt-…, 원래 색)`으로 감쌈. 어두운 테마는 그대로, 밝은 테마는 `light_legacy.css`와 손으로 쓴 `legacy_overrides.css` | 밝은 테마만 |
@@ -49,14 +49,14 @@ web_live는 TCP를 쓰는 두 시험이 멈춰 한 번에 돌지 않는다.
 UAM 임무 검증의 실패 1개는
 `test_conventional1600_manual_native.py::test_wing_ap_engage_disengage_preserves_state_and_respects_model_speed`
 (속도 79.96 m/s가 한계 55.25 m/s를 넘음)이다. 이 시험이 읽는 것은 10월 7일에 빌드한
-`project_support/build/front_tilt/bin/Release/aerodt_uam_manual_conventional1600.dll`과 conventional1600 모델
+`data/workspace/build/front_tilt/bin/Release/aerodt_uam_manual_conventional1600.dll`과 conventional1600 모델
 패키지, 시험 파일, 그리고 `communication/python`의 `manual_runtime`·`native_pilot`이며, 모두 개편 브랜치에서
 바뀌지 않았다(`git diff 8cd767d..HEAD`에 해당 경로 없음).
 개편 전 상태에서 이 묶음을 돌린 기록은 없어 전후 대조는 하지 못했다. 네이티브 재빌드는 하지 않았다.
 
 ## 운항 지문
 
-`project_support/tools/scenario_fingerprint.py --hours 1.5`: 서울 예시 시설·항로·일정을 조종사 풀 없이
+`tools/scenario_fingerprint.py --hours 1.5`: 서울 예시 시설·항로·일정을 조종사 풀 없이
 (운동학 모드) 1.5시간 진행하며 5분마다 사건과 요약을 해시한다.
 
 | 구간 | 개편 전(`8cd767d` 작업 트리) | 개편 후 | 사건 수 | 소요 |
@@ -74,7 +74,7 @@ diff에서 기계적으로 대조했다. 엔진에 더한 것은 주석 두 줄�
 
 ## 실제 화면
 
-`project_support/tools/web_visualization/shell_screens.mjs`로 별도 포트(18850)의 서버를 헤드리스 Edge에서
+`tools/web_visualization/shell_screens.mjs`로 별도 포트(18850)의 서버를 헤드리스 Edge에서
 열어, 1280×720 어두운·밝은 테마와 1920×1080 어두운 테마로 32장을 찍었다. POST 등 쓰기 요청(회차마다 12~14건)은
 페이지 밖으로 나가지 않게 막았다. 페이지 오류 0, 콘솔 오류 0. 내장 브라우저에서도 같은 흐름을 눌러 보았다
 (홈 → 설계·분석 → 비행·운항 → 실행 비교(준비 중) → 홈 → 운용 트윈, 주소 `#/satellite/satellite_observation`

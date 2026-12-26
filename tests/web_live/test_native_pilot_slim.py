@@ -1,10 +1,7 @@
-"""The per-step pilot wrapper reuses its read buffers and a per-route segment table,
-and the entry-estimate key keeps each route's geometry walk.
+"""What a pilot answers after each step and how long it expects a route to take.
 
-On legacy DLLs every sample and every key must stay exactly what the previous code produced:
-same values, same types, same failures, same cache contents in the same order.
-The previous code is kept here verbatim as the reference and run side by side
-with the current one.
+Every sample and every estimate must stay exactly what the first, plain Python wrapper produced: same values, same types, same
+failures, and the same estimates kept in the same order. That code is kept here as the reference and flown side by side.
 """
 import ctypes as C
 import math
@@ -15,39 +12,58 @@ from types import SimpleNamespace
 
 import pytest
 
-from communication.python.native_pilot import NativePilot
-from models import vehicle_flight_models
+from communication.python.native_pilot import NativePilot, NativePilotLibrary
 from engine.simulation.mission_phases import Phase, Route
-from solutions.aam.integrated_operations.mission import scenario_pilots
-from solutions.aam.integrated_operations.mission.scenario_pilots import FlightPilot, ScenarioPilots, _segment_table
+from models import vehicle_flight_models
+from solutions.aam.integrated_operations.mission import route_eta
+from solutions.aam.integrated_operations.mission.scenario_pilots import FlightPilot, ScenarioPilots
 from solutions.aam.integrated_operations.mission.vehicle_execution import VehiclePilotLibraries
 
 ROOT = Path(__file__).resolve().parents[2]
+FUNCTIONS = ('abi', 'error', 'create', 'create_tuned', 'create_weather_v1', 'step', 'destroy', 'control_surfaces', 'actuator_observation_v1',
+             'waypoint_start_v1', 'traffic', 'set_landing_yaw', 'guidance_status', 'replace_arrival')
 
 
-def reference_surfaces(native):
-    out=(C.c_double*4)()
-    reader=native.library.surface_reader
-    return tuple(out) if native.handle and reader and reader(native.handle,out,4) else None
+def functions_of(library):
+    """The C functions of a compiled flight model."""
+    lib = C.CDLL(str(library.path))
+    lib.aerodt_pilot_control_surfaces.argtypes = (C.c_void_p, C.POINTER(C.c_double), C.c_int)
+    lib.aerodt_pilot_guidance_status.argtypes = (C.c_void_p, C.POINTER(C.c_int), C.POINTER(C.c_int))
+    lib.aerodt_pilot_guidance_status.restype = C.c_char_p
+    return lib
 
 
-def reference_guidance(native):
-    if not native.handle:
-        raise RuntimeError("pilot is closed")
-    if not native.library.terminal_guidance_capable:
-        return {"available": False, "reason": "unsupported", "waypoint_index": None,
-                "landing_yaw_mutable": None}
+def without(library, *missing):
+    """The same flight model as an older one, without some of its functions."""
+    lib = functions_of(library)
+    return NativePilotLibrary.from_functions(library.abi, {
+        name: C.cast(getattr(lib, f'aerodt_pilot_{name}'), C.c_void_p).value for name in FUNCTIONS if name not in missing})
+
+
+class Reference:
+    """What the first wrapper kept of a flight, around the same compiled flight."""
+
+    def __init__(self, pilot, lib):
+        self.native, self.lib, self.ned = pilot.native, lib, pilot.ned
+        self.origin, self.indices, self.timeout, self.floor = pilot.origin, pilot.indices, pilot.timeout, pilot.floor
+        self.cos_lat = math.cos(math.radians(self.origin[0]))
+        self.hold_s, self.phase_started, self.last_index = pilot.hold_s, pilot.phase_started, pilot.last_index
+
+
+def reference_surfaces(flight):
+    out = (C.c_double*4)()
+    return tuple(out) if flight.lib.aerodt_pilot_control_surfaces(flight.native.handle, out, 4) else None
+
+
+def reference_guidance(flight):
     waypoint, mutable = C.c_int(), C.c_int()
-    reason = native.library.lib.aerodt_pilot_guidance_status(
-        native.handle, C.byref(waypoint), C.byref(mutable))
-    if reason is None:
-        raise native.library.error()
+    reason = flight.lib.aerodt_pilot_guidance_status(flight.native.handle, C.byref(waypoint), C.byref(mutable))
     return {"available": True, "reason": reason.decode("ascii"),
             "waypoint_index": waypoint.value, "landing_yaw_mutable": bool(mutable.value)}
 
 
 def reference_advance(self, seconds, hold=None):
-    """FlightPilot.advance as it was before the slim wrapper (reads through the reference getters)."""
+    """FlightPilot.advance as it was in the beginning (reads through the reference getters)."""
     if hold is not None:
         self.hold_s += seconds
     s = self.native.advance(seconds, None if hold is None else self.ned(hold))
@@ -65,15 +81,14 @@ def reference_advance(self, seconds, hold=None):
             "climb_mps": -s[6], "ground_speed_mps": math.hypot(s[4], s[5]),
             "velocity_ned_mps": (s[4], s[5], s[6]),
             "route_target_index": min(int(s[14]), len(self.indices)-1),
-            "control_surface_deg": reference_surfaces(self.native) if hasattr(self.native,"control_surfaces") else None,
-            "actuator_observation": self.native.actuator_observation() if hasattr(self.native,"actuator_observation") else None,
+            "control_surface_deg": reference_surfaces(self),
+            "actuator_observation": self.native.actuator_observation(),
             "rotor_radps": s[15], "speed_mps": s[12], "grounded": bool(s[13]),
             "north_mps": s[4], "east_mps": s[5],
             "segment_index": self.indices[:int(s[14])].count(index),
             "phase_index": index, "phase_elapsed": s[0]-self.phase_started,
             "done": bool(s[16]), "physics_time_s": s[0],
-            "guidance": reference_guidance(self.native) if hasattr(self.native,'guidance_status') else
-                {'available':False,'reason':'unsupported','waypoint_index':None,'landing_yaw_mutable':None}}
+            "guidance": reference_guidance(self)}
 
 
 def identical(a, b, where='sample'):
@@ -93,16 +108,29 @@ def identical(a, b, where='sample'):
         assert a == b, (where, a, b)
 
 
-def test_segment_table_answers_the_count_it_replaces_for_every_target():
+def test_a_segment_is_the_number_of_waypoints_before_it_in_the_same_phase():
+    """Also for a route that comes back to a phase it had, and for a flight that is past its last waypoint."""
+    class Jumping:
+        """A flight that is wherever the test says."""
+        target = 0
+
+        def advance(self, seconds, hold=None):
+            return (0., 0., 0., -50., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1., float(self.target), 0., 0.)
+
+        def close(self):
+            pass
+
     rng = random.Random(20261123)
-    cases = [[], [0], [3, 3, 3], [1, 2, 2, 3, 3, 3, 9]]
-    cases += [[rng.choice((1, 2, 3, 5, 8)) for _ in range(rng.randint(1, 60))] for _ in range(200)]
-    cases += [sorted(rng.randint(0, 12) for _ in range(rng.randint(1, 80))) for _ in range(200)]
-    for indices in cases:
-        table = _segment_table(indices)
-        assert type(table) is tuple and len(table) == (len(indices) + 1 if indices else 0)
-        for k in range(len(table)):
-            assert table[k] == indices[:k].count(indices[min(k, len(indices) - 1)]), (indices, k)
+    for _ in range(60):
+        phases = [Phase(rng.choice(('takeoff', 'climb', 'cruise', 'descent')), '',
+                        [at(rng.uniform(0, 3000), rng.uniform(0, 3000), 50.) for _ in range(rng.randint(2, 9))], 60, 20.) for _ in range(rng.randint(1, 7))]
+        flight = Jumping()
+        pilot = FlightPilot(SimpleNamespace(create=lambda *given, **more: flight), Route('jumps', phases, {}, {}), 0.)
+        indices = list(pilot.indices)
+        for flight.target in range(len(indices) + 1):
+            sample = pilot.advance(.1)
+            phase = indices[min(flight.target, len(indices) - 1)]
+            assert (sample['phase_index'], sample['segment_index']) == (phase, indices[:flight.target].count(phase)), (indices, flight.target)
 
 
 def at(north, east, altitude):
@@ -156,12 +184,14 @@ def test_native_final_observation_is_captured_even_if_the_last_batch_ends_early(
 
 
 @pytest.mark.parametrize('model', ['quad_tilt1600', 'front_tilt1600', 'joby_tilt6'])
-def test_slim_samples_equal_the_previous_wrapper_step_by_step(model, monkeypatch):
-    library = VehiclePilotLibraries(ROOT)
-    # Exercise the legacy ABI with no physical transition timestamps.
-    monkeypatch.setattr(library.for_model(model), "waypoint_start_reader", None)
+def test_samples_equal_the_first_wrapper_step_by_step(model):
+    # Exercise a library that does not tell when the guidance turned to a waypoint.
+    compiled = VehiclePilotLibraries(ROOT).for_model(model)
+    older = without(compiled, 'waypoint_start_v1')
+    library = SimpleNamespace(for_model=lambda identifier: older)
     current = FlightPilot(library, route(model), 0.0, {}, None)
-    previous = FlightPilot(library, route(model), 0.0, {}, None)
+    flown = FlightPilot(library, route(model), 0.0, {}, None)
+    previous = Reference(flown, functions_of(compiled))
     replaced = False
     try:
         hold = at(1500, 100, 300)
@@ -175,28 +205,27 @@ def test_slim_samples_equal_the_previous_wrapper_step_by_step(model, monkeypatch
                 break
             old = reference_advance(previous, .5, fix)
             identical(new, old)
-            identical(current.native.control_surfaces(), reference_surfaces(previous.native), 'surfaces')
-            identical(current.native.guidance_status(), reference_guidance(previous.native), 'guidance')
+            identical(current.native.control_surfaces(), reference_surfaces(previous), 'surfaces')
+            identical(current.native.guidance_status(), reference_guidance(previous), 'guidance')
             if not replaced and new['phase_index'] == 3 and new['route_target_index'] >= 4:
                 changed = route(model, shift=250.0)
                 accepted = current.replace_arrival(changed)
-                assert previous.replace_arrival(changed) is accepted
+                assert flown.replace_arrival(changed) is accepted
                 replaced = True
-                assert accepted, 'the arrival change must be flown so the rebuilt table is exercised'
-                assert current._segments == _segment_table(current.indices)
+                assert accepted, 'the arrival change must be flown so that its phases are counted'
+                previous.indices = flown.indices
             if new['done']:
                 break
         assert step > 100, 'the comparison must cover the flight, not just its start'
     finally:
         current.close()
-        previous.close()
+        flown.close()
 
 
-def test_reused_buffers_read_as_fresh_ones_when_the_library_writes_less():
-    """A reader that leaves entries untouched must see zeros, as a new buffer gave."""
+def test_what_a_library_does_not_write_reads_as_zero():
     writes = {'surfaces': [(1.5, -2.0, 3.25, 4.0), (7.0, 8.0)], 'guidance': [(5, 1), None]}
 
-    def surface_reader(handle, out, count):
+    def surfaces(handle, out, count):
         values = writes['surfaces'].pop(0)
         for i, value in enumerate(values):
             out[i] = value
@@ -205,39 +234,60 @@ def test_reused_buffers_read_as_fresh_ones_when_the_library_writes_less():
     def guidance(handle, waypoint, mutable):
         values = writes['guidance'].pop(0)
         if values:
-            waypoint.contents.value, mutable.contents.value = values
-        return b'route_tracking'
+            waypoint[0], mutable[0] = values
+        return C.addressof(reason)
 
-    lib = SimpleNamespace(aerodt_pilot_create=lambda *args: 1, aerodt_pilot_destroy=lambda handle: None,
-                          aerodt_pilot_guidance_status=guidance)
-    library = SimpleNamespace(lib=lib, abi=7, tunable=False, terminal_guidance_capable=True,
-                              surface_reader=surface_reader, actuator_reader=None,
-                              error=lambda: RuntimeError('x'))
+    reason, handle, number = C.create_string_buffer(b'route_tracking'), C.c_void_p, C.POINTER(C.c_double)
+    functions = dict(create=C.CFUNCTYPE(handle, number, C.c_int, C.c_double, C.c_double)(lambda *given: 1),
+                     destroy=C.CFUNCTYPE(None, handle)(lambda flight: None),
+                     control_surfaces=C.CFUNCTYPE(C.c_int, handle, number, C.c_int)(surfaces),
+                     guidance_status=C.CFUNCTYPE(handle, handle, C.POINTER(C.c_int), C.POINTER(C.c_int))(guidance))
+    library = NativePilotLibrary.from_functions(7, {name: C.cast(function, handle).value for name, function in functions.items()})
     native = NativePilot(library, [(0, 0, -10, 2, 0, 8)], 0.0, 0.0)
-    assert native.control_surfaces() == (1.5, -2.0, 3.25, 4.0)
-    second = native.control_surfaces()
-    identical(second, (7.0, 8.0, 0.0, 0.0), 'surfaces')
+    first = native.control_surfaces()
+    identical(native.control_surfaces(), (7.0, 8.0, 0.0, 0.0), 'surfaces')
+    assert first == (1.5, -2.0, 3.25, 4.0), 'an answer is a copy: the next one does not change it'
     assert native.guidance_status() == {'available': True, 'reason': 'route_tracking',
                                         'waypoint_index': 5, 'landing_yaw_mutable': True}
     assert native.guidance_status() == {'available': True, 'reason': 'route_tracking',
                                         'waypoint_index': 0, 'landing_yaw_mutable': False}
-    assert isinstance(second, tuple) and second is not native._surfaces, 'answers are copies, never the buffer'
-    native.handle = None
+    native.close()
     assert native.control_surfaces() is None
     with pytest.raises(RuntimeError, match='closed'):
         native.guidance_status()
-    assert scenario_pilots.FlightPilot.advance is not reference_advance
 
 
-def reference_estimate_key(pilots, route, heading):
-    """ScenarioPilots._estimate_key before the per-route memo (verbatim)."""
-    performance = vehicle_flight_models.eta_performance(getattr(route, 'flight_model', None))
-    return (ScenarioPilots._entry_key(route, heading), tuple(sorted(pilots.policy.items())),
-            tuple(sorted(performance.items())))
+def entry_key(route, heading):
+    """What an estimate depends on: the airborne route up to its descent and the heading it is flown from."""
+    end = route.descent_index if route.descent_index is not None else len(route.phases)
+    return (vehicle_flight_models.model(route.flight_model).cache_key if route.flight_model else None,
+            tuple((p.stage, tuple(tuple(point) for point in p.points), p.speed_mps) for p in route.phases[:end]
+                  if p.stage not in ('gate_out', 'gate_in', 'charge', 'parked')), round(heading or 0., 3))
+
+
+class ReferenceEstimates:
+    """The estimates as Python kept them: by the airborne route, the heading and the rules, all of them forgotten at the 1,024th."""
+
+    def __init__(self, policy):
+        self.policy, self.kept = policy, {}
+
+    def key(self, route, heading):
+        return entry_key(route, heading), tuple(sorted(self.policy.items()))
+
+    def estimate(self, route, heading):
+        key = self.key(route, heading)
+        if key not in self.kept:
+            if len(self.kept) >= 1024:
+                self.kept.clear()
+            self.kept[key] = route_eta.remaining_seconds(route, self.policy, heading=heading, end_index=route.descent_index)
+        return self.kept[key]
+
+    def cached(self, route, heading):
+        return self.kept.get(self.key(route, heading))
 
 
 def cruise_route(model, offset):
-    """route() with its cruise moved `offset` metres east, so every offset is a different entry key."""
+    """route() with its cruise moved `offset` metres east, so every offset is another question."""
     base = route(model)
     phases = list(base.phases)
     cruise = phases[3]
@@ -249,45 +299,39 @@ def cruise_route(model, offset):
 POLICY = {'max_speed_mps': 55.0, 'arrival_request_lead_s': 180.0, 'pilot_self_hold': True, 'traffic_right_m': 35}
 
 
-def test_route_key_memo_answers_exactly_the_key_it_replaces():
-    pilots = ScenarioPilots(SimpleNamespace(tunable=False), policy=POLICY)
+def test_an_estimate_is_kept_by_airborne_route_heading_and_rules():
+    pilots, reference = ScenarioPilots(SimpleNamespace(tunable=False), policy=dict(POLICY)), ReferenceEstimates(dict(POLICY))
     routes = [route('quad_tilt1600'), route('front_tilt1600'), route('joby_tilt6'), cruise_route('quad_tilt1600', 7.5),
               Route('unbound', route('quad_tilt1600').phases, {}, {}, None)]
-    nan = float('nan')
-    headings = [0.0, -0.0, 12.3456, 12.3456, None, 5, 5.0, True, nan, nan, 359.9996, 12.3456, -0.0, 0, 0.0]
-    for _ in range(2):
+    headings = [12.3456, 0.0, -0.0, 12.3456, 12.3464, None, 5, 5.0, 359.9996, 12.3456, -0.0, 0, 0.0]
+    for change in ({}, {'max_speed_mps': 40.}, {'traffic_right_m': 36}, {'max_speed_mps': 55.0, 'traffic_right_m': 35}):
+        pilots.policy.update(change)
+        reference.policy.update(change)
         for r in routes:
             for heading in headings:
-                assert repr(pilots._estimate_key(r, heading)) == repr(reference_estimate_key(pilots, r, heading)), (r.key, heading)
-    r = routes[0]
-    assert pilots._estimate_key(r, 12.3456)[0] is pilots._estimate_key(r, 12.3456)[0], 'kept per route and heading'
-    assert pilots._estimate_key(r, nan)[0] is not pilots._estimate_key(r, nan)[0], 'a NaN heading is never reused'
-    for kept_id, (kept_route, _heading, _key) in pilots._route_keys.items():
-        assert id(kept_route) == kept_id, 'the memo holds the route it is keyed by'
+                assert repr(pilots.cached_entry_estimate(r, heading)) == repr(reference.cached(r, heading)), (r.key, heading, change)
+                assert repr(pilots.estimate_to_entry(r, heading)) == repr(reference.estimate(r, heading)), (r.key, heading, change)
     with pytest.raises(ValueError):
-        pilots._estimate_key(Route('bad', r.phases, {}, {}, 'no such aircraft'), 0.0)
+        pilots.estimate_to_entry(Route('bad', routes[0].phases, {}, {}, 'no such aircraft'), 0.0)
 
 
 def test_entry_estimates_fill_and_clear_exactly_as_before():
-    """1100 distinct routes through estimate_to_entry and cached_entry_estimate: the 1024-key clear of the estimate
-    cache, its keys, values and order, and every answer equal the previous key code."""
-    current = ScenarioPilots(SimpleNamespace(tunable=False), policy=POLICY)
-    previous = ScenarioPilots(SimpleNamespace(tunable=False), policy=POLICY)
-    previous._route_entry_key = ScenarioPilots._entry_key
+    """1100 distinct routes: what is known, what is not any more after the 1,024th, and every answer."""
+    pilots, reference = ScenarioPilots(SimpleNamespace(tunable=False), policy=POLICY), ReferenceEstimates(POLICY)
     routes = [cruise_route('quad_tilt1600' if i % 3 else 'front_tilt1600', float(i)) for i in range(1100)]
     headings = (0.0, 90.0, 181.25)
     for i, r in enumerate(routes):
         heading = headings[i % 3]
-        assert repr(current.estimate_to_entry(r, heading)) == repr(previous.estimate_to_entry(r, heading))
+        assert repr(pilots.estimate_to_entry(r, heading)) == repr(reference.estimate(r, heading))
         if i % 7 == 0:
             back = routes[max(0, i - 3)]
-            assert repr(current.cached_entry_estimate(back, heading)) == repr(previous.cached_entry_estimate(back, heading))
-        if i == 1030:
-            assert len(current._entry_estimates) < 1024, 'the cache was cleared at 1024 keys, as before'
-    assert repr(list(current._entry_estimates.items())) == repr(list(previous._entry_estimates.items()))
-    assert len(current._route_keys) <= 1024
+            assert repr(pilots.cached_entry_estimate(back, heading)) == repr(reference.cached(back, heading))
+    known = [pilots.cached_entry_estimate(r, headings[i % 3]) is not None for i, r in enumerate(routes)]
+    assert known == [reference.cached(r, headings[i % 3]) is not None for i, r in enumerate(routes)]
+    assert known[:1024] == [False] * 1024 and all(known[1024:]), 'forgotten all at once, as before'
 
-def test_station_is_in_weather_cache_keys_and_new_pilots_but_not_legacy_calls():
+
+def test_station_is_told_to_estimates_and_new_pilots_but_not_legacy_calls():
     sent = []
     class Stub:
         def create(self, *args, **kwargs):
@@ -297,13 +341,13 @@ def test_station_is_in_weather_cache_keys_and_new_pilots_but_not_legacy_calls():
     made = route('front_tilt1600')
     weather = dict(version=1, temperature_c=-3, pressure_hpa=1010, wind_north_mps=1,
                    wind_east_mps=2, rain_mm_h=0, snow_water_mm_h=2)
-    before = pilots._estimate_key(made, 0.)
+    known = pilots.estimate_to_entry(made, 0.)
     with pytest.raises(ValueError, match='flight_weather'):
         pilots.set_departure_weather(weather, ['kp2a'])
-    assert pilots._estimate_key(made, 0.) == before
+    assert pilots.cached_entry_estimate(made, 0.) == known
     pilots.library.create_weather_v1 = True
     pilots.set_departure_weather(weather, ['kp2a'])
-    assert pilots._estimate_key(made, 0.) != before
+    assert pilots.cached_entry_estimate(made, 0.) is None
     pilots.start('first', made, 0.)
     assert sent == [{'flight_weather': weather}]
     with pytest.raises(ValueError, match='flight_weather'):
@@ -311,5 +355,5 @@ def test_station_is_in_weather_cache_keys_and_new_pilots_but_not_legacy_calls():
     pilots.close()
     pilots.set_departure_weather(None, [])
     pilots.start('old', made, 0.)
-    assert sent[-1] == {} and pilots._estimate_key(made, 0.) == before
+    assert sent[-1] == {} and pilots.estimate_to_entry(made, 0.) == known
     pilots.close()

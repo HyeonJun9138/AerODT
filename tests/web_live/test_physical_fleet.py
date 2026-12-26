@@ -10,7 +10,7 @@ from communication.external.physical_uam import validate_packet
 from data.ingestion.physical_packets import PhysicalPackets
 from data.ingestion.uam_sensor_records import UamSensorRecords
 from engine.simulation.decision_policy import validate
-from engine.simulation.scenario_engine import Phase,Route
+from engine.simulation.scenario_engine import Phase,Route,ScenarioEngine
 from server.physical_uam.fleet import PhysicalFleet
 from server.physical_uam.fleet_pilots import SensorScenarioPilots
 from server.physical_uam.fleet_plan import fleet_clock
@@ -87,16 +87,17 @@ def test_stop_during_whole_schedule_seek_closes_engine_before_single_mode(saved)
         async def until(check):
             # Cold native/route initialization is allowed time on the test host;
             # the assertion is cancellation ownership, not startup throughput.
-            for _ in range(2000):
+            deadline=time.monotonic()+60
+            while time.monotonic()<deadline:
                 if check():return
-                await asyncio.sleep(.005)
+                await asyncio.sleep(.02)  # Windows ends a sleep shorter than its clock step at once
             raise AssertionError(execution.status)
         try:
             execution.command('start',prepared)
             await until(lambda:isinstance(execution.current,PhysicalFleet) and execution.current.engine is not None)
             old=execution.current;old_process=old.process_id
             execution.command('stop');await until(lambda:execution.status['status']=='stopped')
-            assert not old.engine.pilots.flights and old.engine.pilots._pool is None
+            assert not old.engine.pilots.flights and old.engine.pilots.threads() == []
             assert execution.packets.read()['packets']==[]
             execution.command('start',{'saved':saved,'settings':{'scope':'single','time_mode':'now','seed':42,'repeat':False}})
             await until(lambda:execution.status['status']=='running')
@@ -159,3 +160,15 @@ def test_shared_fleet_runs_ground_psu_and_per_aircraft_sensors_without_touching_
         finally:
             if f.engine:f.engine.close()
     asyncio.run(run());assert schedule==original
+
+
+def test_what_a_fleet_shows_stays_as_it_was_while_the_engine_flies_on():
+    # advance gives the lock of Python back, so other tasks read the last overview meanwhile.
+    engine=ScenarioEngine(schedule_of(row('F1','A1','VP1','VP2','06:30:00')),vertiports=VERTIPORTS,network=NETWORK)
+    engine.advance(engine.time_s+200)
+    aircraft=next(iter(engine.aircraft.values()));assert aircraft.airborne
+    shown=[engine.states(),engine.events[-60:],engine.summary(),engine.psu.holds(),engine.psu.statistics(),
+        engine._gate_assignment(aircraft),aircraft.clearance and aircraft.clearance.as_dict(),dict(aircraft.instruction or {}),dict(aircraft.telemetry.get('guidance') or {})]
+    before=deepcopy(shown)
+    engine.advance(engine.time_s+60)
+    assert shown==before and engine.states()!=before[0]

@@ -1,4 +1,4 @@
-import {TrackingClient,validateSnapshot,snapshotAfter} from './tracking_client.js?v=20260911-epoch';
+import {TrackingClient,validateSnapshot,snapshotAfter} from './tracking_client.js';
 import {SnapshotDecoder} from './snapshot_codec.js';
 
 // Compatibility facade for the existing dashboard. Only transport decoding is
@@ -7,7 +7,7 @@ export class WorkerTrackingClient {
   constructor(options) {
     this.options=options;this.url=options.url;this.onSnapshot=options.onSnapshot;this.onStatus=options.onStatus??(()=>{});
     this.WorkerClass=Object.hasOwn(options,'WorkerClass')?options.WorkerClass:globalThis.Worker;
-    this.workerUrl=options.workerUrl??new URL('./tracking_worker.js?v=20260911-epoch',import.meta.url);
+    this.workerUrl=options.workerUrl??new URL('./tracking_worker.js',import.meta.url);
     this.epoch=0;this.streamRevision=0;this.sequence=-1;this.stateTime=-Infinity;this.running=false;this.worker=null;this.fallback=null;
     this.paused=false;this.resuming=false;this.pauseRevision=0;this.pendingSnapshot=null;
     this.transportMode='idle';this.metrics={decodeMs:0,entities:0};
@@ -92,11 +92,12 @@ export class WorkerTrackingClient {
   }
   resetFloor() {this.epoch=0;this.sequence=-1;this.stateTime=-Infinity;this.pendingSnapshot=null;}
   // Another stream to read, such as the scope of the domain now shown (/ws/live?scope=):
-  // a running client reconnects to it and keeps its floor, so nothing older is accepted.
+  // a running client reconnects to it. The new audience has a clock of its own (a scheduled day beside the sky of now),
+  // so the floor of the former one does not hold for it; the former connection is ended and can deliver nothing late.
   setUrl(url) {
     if(url===this.url)return;
     this.url=url;this.options={...this.options,url};
-    if(this.running){this.stop();this.start();}
+    if(this.running){this.stop();this.resetFloor();this.start();}
   }
   stop() {
     this.running=false;

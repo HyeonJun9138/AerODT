@@ -69,3 +69,15 @@ test('report tab belongs only to Env Setting and closes when its owner leaves',(
   p.tab='reports';p.render(new FakeElement('div'));assert.equal(opened,1);assert.equal(p.body.querySelector('#sim-tab-reports')?.textContent,'설계 보고서');
   p.leave();assert.ok(closed);const regular=new SimulationPanel({api:{},document:fakeDocument});assert.equal(regular.designReportPanel,null);
 });
+test('reading the list again keeps the ticks, also those made while it was on its way',async()=>{
+  let answer;const more=[...ports,{id:'VP003',name:'부산',group:'부산'}];
+  const f=fixture();f.panel.render(f.host);await f.panel.ready;
+  f.panel.request=()=>new Promise(resolve=>{answer=resolve;});
+  const loading=f.panel.load();
+  f.panel.selected.delete('VP002');
+  answer({ports:more,max_ports:64,counts:{nodes:2}});await loading;
+  assert.deepEqual([...f.panel.selected],['VP001','VP003']);
+  f.panel.group.value='울산';f.panel.chooseGroup();
+  const again=f.panel.load();answer({ports:more,max_ports:64,counts:{nodes:2}});await again;
+  assert.equal(f.panel.group.value,'울산');assert.deepEqual([...f.panel.selected],['VP001']);
+});

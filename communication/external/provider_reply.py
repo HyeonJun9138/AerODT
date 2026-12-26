@@ -26,17 +26,17 @@ def _readable(text):
 
 
 def describe_reply(response, limit=LIMIT):
-    """`HTTP 200 · text/html · 1234 bytes · <the first words>` for a response in hand."""
+    """`HTTP 200, text/html, 1234 bytes, <the first words>` for a response in hand."""
     content = response.content
     # Enough of the body to find a title, not the whole catalogue; control bytes become spaces.
     words = _readable(content[:limit * 20].decode("utf-8", "replace").translate({c: " " for c in range(32) if c not in (9, 10, 13)}))
     kind = response.headers.get("content-type", "").split(";")[0].strip() or "no content-type"
-    line = f"HTTP {response.status_code} · {kind} · {len(content)} bytes"
+    line = f"HTTP {response.status_code}, {kind}, {len(content)} bytes"
     if not content:
-        return line + " · empty body"
+        return line + ", empty body"
     if len(words) > limit:
         words = words[:limit].rstrip() + "…"
-    return f"{line} · {words}" if words else line
+    return f"{line}, {words}" if words else line
 
 
 def no_reply(seconds):

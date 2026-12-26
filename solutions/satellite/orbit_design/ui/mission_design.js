@@ -7,7 +7,7 @@ export const MISSIONS=[
   {id:'ground',title:'지상국 통신',line:'긴 접속과 짧은 공백',criteria:{contact:360,gap:120},priority:'contact'},
   {id:'relay',title:'위성 간 통신',line:'링크와 지상 도달',criteria:{links:80,reach:5},priority:'links'},
   {id:'sun',title:'주간 관측',line:'햇빛이 드는 시간대',criteria:{duration:20,passes:5},priority:'duration',light:'day'},
-  {id:'urgent',title:'긴급 관측·중계',line:'관측 후 지상 연결',criteria:{revisit:180,wait:30},priority:'wait',relay:true},
+  {id:'urgent',title:'긴급 관측, 중계',line:'관측 후 지상 연결',criteria:{revisit:180,wait:30},priority:'wait',relay:true},
   {id:'custom',title:'사용자 정의',line:'여러 요구사항 조합',criteria:{revisit:180,contact:240},priority:'fleet'},
 ];
 

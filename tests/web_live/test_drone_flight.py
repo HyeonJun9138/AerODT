@@ -632,8 +632,12 @@ def test_aam_practice_native_aircraft_lift_move_pause_land_and_relaunch(ident, r
         flight.clear_input()
         rest = advance(16)
         assert math.hypot(rest["north_mps"], rest["east_mps"]) < .30
-        with pytest.raises(ValueError):
-            flight.action("cruise", True)
+        if ident in ("projectairsim_airtaxi", "joby_s4", "amvlab_evtol"):  # on their wing by hand: test_air_taxi_cruise.py
+            assert model["cruise_supported"] and model["hand_cruise"]["lowest_m"] == 30
+        else:
+            assert "hand_cruise" not in model
+            with pytest.raises(ValueError):
+                flight.action("cruise", True)
         flight.action("land")
         landed = advance(28)
         assert landed["grounded"] and landed["phase"] == "ready"

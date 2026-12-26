@@ -17,16 +17,18 @@ AerODT는 엔진 위에 용도별 솔루션을 조합한다. 이 폴더의 레�
 | `known_violations` | 지금 남아 있는 경계 위반. 개편의 작업 목록이며, 고치면 지운다 |
 
 `tests/integration/test_module_boundaries.py`가 소유 중복, 경로 존재, 금지 import,
-의존 선언 누락을 검사한다. 새 파일을 만들면 어느 모듈의 소유인지 `owns`에 적는다.
+의존 선언 누락을 검사한다. `docs/`, `tests/`, `tools/`, `third_party/` 밖의 모든 파일은 정확히 한 모듈의 소유다. 폴더 전체가 한
+모듈의 것이면 폴더를 적고, 여러 모듈의 파일이 섞인 폴더는 파일마다 적는다. 새 파일을 만들면 어느 모듈의 소유인지 `owns`에 적는다.
+소유가 없는 파일은 시험의 `WITHOUT_A_MODULE`에 적힌 저장소 공통 파일뿐이며, 이 목록에는 더하지 않는다.
 
 ## 솔루션 (`solutions/<group>/profiles/<id>/solution.json`)
 
-홈의 솔루션 선택 화면은 AAM, Satellite, Cinema 세 카드로 구성한다. AAM은 비행체 설계, 비행체 분석, 비행 시뮬레이션, 통합 운항을 포함한다. 런타임과 기존 URL에 쓰이는 `domain`과 `solution`은 각 명세에서 읽는다.
+홈의 솔루션 선택 화면은 AAM, Satellite, Cinema 세 카드로 구성한다. AAM은 설계, 비행 시뮬레이션, 운용으로 나누고, 가상 풍동과 추력 시험, 시험 중인 기능은 연구실 단추 뒤에 둔다(`docs/adr/20261226_aam_frame.md`). 런타임과 기존 URL에 쓰이는 `domain`과 `solution`은 각 명세에서 읽는다.
 
 | 필드 | 뜻 |
 |---|---|
 | `label`, `line`, `icon`, `order` | 카드에 보이는 이름, 한 줄, 아이콘, 순서 |
-| `home_domain` | 홈에서 작업을 묶는 키다. 생략하면 `domain`과 같다. 화면의 카드 이름과 독립적으로 실행 주소·지도·서버 경로의 기존 도메인 식별자를 유지한다. |
+| `home_domain` | 홈에서 작업을 묶는 키다. 생략하면 `domain`과 같다. 화면의 카드 이름과 독립적으로 실행 주소, 지도, 서버 경로의 기존 도메인 식별자를 유지한다. |
 | `requires`, `optional` | 필요한 모듈, 있으면 쓰는 모듈 |
 | `needs_link` | 물리 연결이 있어야 쓸모가 있는가 |
 | `stages[].items[]` | 작업공간 rail의 단계와 항목. `opens`는 작업면(`environment`, `simulation`, `stakeholders`, `prediction`, `analysis`, `live`, `library`, `vertiport`), 없으면 준비 중 화면. `line`과 `use_now`는 준비 중 화면의 한 줄과 대안. `"locked": true`면 보이되 눌리지 않는다(기능은 있으나 그 솔루션에 맞게 다시 담는 중). 지우면 다시 열린다 |
@@ -44,4 +46,5 @@ data\workspace\environment\web_venv\Scripts\python.exe tools\export_solution.py 
 ```
 
 `data/workspace/exports/<name>/`에 모듈의 소유 경로와 그 Python import를 복사하고, 소유 모듈을 격리된
-인터프리터로 import해 `bundle.json`에 결과를 남긴다. C++ 소스는 복사만 하며 빌드하지 않는다.
+인터프리터로 import해 `bundle.json`에 결과를 남긴다. 이 PC에 설치하지 않은 외부 패키지(torch, cv2)는 이름만 알린다. C++ 계산은 소스와 함께, 이 저장소에
+빌드해 둔 확장 모듈도 복사한다. 묶는 동안 새로 빌드하지는 않는다.

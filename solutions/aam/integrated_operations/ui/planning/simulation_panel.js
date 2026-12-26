@@ -6,9 +6,8 @@
 // options, never a copy of map or twin state.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
-import {VertiportHeightEditor} from './vertiport_height_editor.js?v=20260930-env-editor-4';
+import {VertiportHeightEditor} from './vertiport_height_editor.js';
 import {DesignReportPanel} from './design_report_panel.js';
-import {aircraftPicker,flies,limitOf} from './single_flight_aircraft.js';
 
 export const FATO_ROLES = [['takeoff', '이륙'], ['landing', '착륙'], ['both', '이착륙']];
 // Which edge of the deck a FATO stands off, in the vertiport's own frame: the
@@ -34,16 +33,7 @@ export function presetFor(sides) {
 export const CATEGORIES = [['aircraft', '항공기'], ['satellite', '위성'], ['uam', 'UAM']];
 export const UAM_TABS = [['vertiports', '버티포트'], ['routes', '항로'], ['plans', '비행 계획']];
 const PLANS_HINT = '비행 계획 도구 준비 중';
-const SIMULATION_FLOWS = [
-  ['single', '단일 비행', '기체 한 대의 출발지와 도착지를 정합니다.'],
-  ['multi', '다수 비행', '여러 기체의 운항 시간표를 만듭니다.'],
-];
 const ROLE_LABEL = Object.fromEntries(FATO_ROLES);
-// 동시 접속 비행 (2026-12-17): how often the button's count of pilots is asked for, and where this browser keeps
-// the nickname last typed (a convenience of this browser only).
-export const TOGETHER_POLL_MS = 4000;
-const NICKNAME_KEY = 'aerodt.together.nickname';
-const NICKNAME_MAX = 20;
 const LIMITS = {gates: [1, 20], fatos: [1, 8], vehicle_d_m: [4, 30], platform_height_m: [0, 60], group: [1, 40]};
 const PREVIEW_NAME = '새 버티포트';
 const DIMENSION_HINT = '치수 자동 산출: FATO 1.5 D, 게이트 1.2 D, 안전구역 0.25 D';
@@ -94,7 +84,7 @@ export function definitionFromForm(values = {}, options = FALLBACK_OPTIONS) {
   const gates = Number.parseInt(values.gates, 10);
   const carriers = String(values.carrier_count ?? '').trim();
   if (carriers && (!Number.isInteger(Number(carriers)) || +carriers<1 || +carriers>gates))
-    errors.push('장비 대수는 1부터 게이트 수까지 입력하세요.');
+    errors.push('장비 대수 1부터 게이트 수까지');
   if (!Number.isInteger(gates) || gates < limits.gates[0] || gates > limits.gates[1]) errors.push(`게이트 수 ${limits.gates[0]}~${limits.gates[1]} 사이 정수 필요`);
   const patterns = options.patterns ?? FALLBACK_OPTIONS.patterns;
   const pattern = patterns.some(p => p.id === values.pattern) ? values.pattern : (options.defaults?.pattern ?? 'row');
@@ -165,16 +155,16 @@ export class SimulationPanel {
   constructor({api, notify = () => {}, onShow = () => {}, onPreview = () => {}, onFocus = () => {},
     onFollow = () => {}, onFollowMove = () => {}, onEditing = () => {}, rotateLayout = null,
     drawThumbnail = null, pickLocation = null, cancelPick = () => {}, document = globalThis.document,
-    placeMenu = null, resumePick = () => {}, commitPick = () => {}, routePanel = null, planPanel = null, aircraftDesk = null,
-    card = null, domainOnly = null, environmentOnly = false, designReportPanel = null, onVertiportEditor = () => {}, onFlowChange = () => {}, screenOf = () => null,
+    placeMenu = null, resumePick = () => {}, commitPick = () => {}, routePanel = null, planPanel = null,
+    card = null, domainOnly = null, environmentOnly = false, designReportPanel = null, onVertiportEditor = () => {}, screenOf = () => null,
     setTimer = globalThis.setTimeout?.bind(globalThis), clearTimer = globalThis.clearTimeout?.bind(globalThis)}) {
-    Object.assign(this, {api, notify, onShow, onPreview, onFocus, onFollow, onFollowMove, onEditing, rotateLayout, drawThumbnail, pickLocation, cancelPick, document, placeMenu, resumePick, commitPick, routePanel, planPanel, aircraftDesk, card, onVertiportEditor, onFlowChange, screenOf, setTimer, clearTimer});
+    Object.assign(this, {api, notify, onShow, onPreview, onFocus, onFollow, onFollowMove, onEditing, rotateLayout, drawThumbnail, pickLocation, cancelPick, document, placeMenu, resumePick, commitPick, routePanel, planPanel, card, onVertiportEditor, screenOf, setTimer, clearTimer});
     // The last layout the server produced and the definition it answers, so a
     // heading edit can turn it locally before the server confirms.
     this.domainOnly=domainOnly;this.environmentOnly=environmentOnly;this.lastPreview = null;
     this.designReportPanel=environmentOnly?(designReportPanel??new DesignReportPanel({document})):null;
     this.records = []; this.editingId = null; this.category = 'uam';
-    this.tab = environmentOnly ? 'vertiports' : 'plans'; this.flow = environmentOnly ? 'network' : 'single';
+    this.tab = environmentOnly ? 'vertiports' : 'plans'; this.flow = environmentOnly ? 'network' : 'multi';
     this.vertiportDraft = null; this.previewTimer = null; this.body = null;
     this.options = FALLBACK_OPTIONS; this.optionsLoaded = false; this.picking = false; this.ready = Promise.resolve();
     // Design edits preview after a short pause; only the newest answer is shown.
@@ -198,13 +188,8 @@ export class SimulationPanel {
   el(tag, props = {}, ...children) {return buildElement(this.document, tag, props, ...children);}
   // Whatever the current tab holds on the map is let go before another tab,
   // category or section takes the panel: an armed placement, route editing.
-  leave({switching = false} = {}) {
-    if (!switching) {
-      this.aircraftChoices = null;
-      this.planPanel?.demandPanel?.forgetCatalog?.();
-    }
-    this.aircraftLoad?.abort();
-    this.aircraftLoad=null;
+  leave() {
+    this.planPanel?.demandPanel?.forgetCatalog?.();
     if (this.tab === 'vertiports' && this.form_ && this.body?.querySelector?.('#vertiport-form') === this.form_) {
       this.vertiportDraft = {values: this.values(), editingId: this.editingId};
     }
@@ -279,170 +264,6 @@ export class SimulationPanel {
       if (options?.patterns?.length && options?.vehicle_classes?.length) {this.options = {...FALLBACK_OPTIONS, ...options}; this.optionsLoaded = true;}
     } catch {/* the fallback options stay in force */}
   }
-  // The map and the aircraft desk share only a catalogue choice. Neither
-  // selecting a card nor changing a tab can prepare, submit or start a flight.
-  // Every way of flying, the planned flight included, opens on the flight desk with the chosen aircraft
-  // (2026-12-17): the aircraft is one list of AAM airframes, and a way the chosen one cannot fly is switched
-  // off with its reason on the button.
-  async renderAircraft(slot,desk) {
-    this.aircraftLoad?.abort();
-    const load=this.aircraftLoad=new AbortController();
-    const el=this.el.bind(this);
-    const language=this.document.documentElement?.lang==='en'?'en':'ko';
-    const action=(id,icon,title,hint,onclick)=>el('button',{type:'button',id,class:'sim-flight-action',onclick},
-      iconNode(this.document,icon,{size:20}),
-      el('span',{},el('strong',{text:title}),el('small',{text:hint})),
-      el('span',{class:'sim-flight-limit',hidden:''}),
-      iconNode(this.document,'forward',{size:16}));
-    const heading=el('h3',{text:'기체 선택'});
-    const choices=el('div',{class:'sim-aircraft-slot'});
-    const modes=el('div',{class:'sim-flight-modes'});
-    const message=el('p',{role:'status',class:'sim-aircraft-status',text:'기체 목록 불러오는 중…'});
-    slot.className='sim-aircraft-desk';
-    slot.replaceChildren(heading,message,choices,modes);
-    let aircraft;
-    try {aircraft=this.aircraftChoices ?? await desk.list(load.signal);} catch {aircraft=[];}
-    if(load.signal.aborted)return;
-    if(!aircraft?.length){
-      message.textContent='기체 목록을 불러오지 못했습니다.';
-      const retry=el('button',{type:'button',id:'sim-retry-aircraft',text:'다시 불러오기',
-        onclick:()=>{this.ready=this.renderAircraft(slot,desk);}});
-      modes.append(retry);
-      return;
-    }
-    this.aircraftChoices=aircraft;
-    message.remove();
-    const ways=[];
-    // A way the chosen aircraft cannot fly stays in its place, switched off, with why on its own button.
-    const paint=()=>{
-      for(const {way,button,limit} of ways){
-        const reason=limitOf(this.aircraft,way,language);
-        const mark=button.querySelector('.sim-flight-limit');
-        mark.textContent=reason;mark.hidden=!reason;
-        if(reason)mark.removeAttribute('hidden');else mark.setAttribute('hidden','');
-        button.title=reason;
-        if(limit)limit(Boolean(reason));else button.disabled=Boolean(reason);
-      }
-    };
-    const requested=desk.initialDesign?.();
-    if(requested)this.aircraft=aircraft.find(row=>row.owned&&row.plan===requested)??this.aircraft;
-    const picker=aircraftPicker(this.document,{aircraft,selected:this.aircraft,language,
-      onSelect:row=>{this.aircraft=row;paint();}});
-    this.aircraft=picker.value;
-    choices.append(picker.node);
-    const launch=mode=>event=>{
-      if(load.signal.aborted||!flies(this.aircraft,mode))return;
-      const trigger=event.currentTarget;
-      const {key,id,exterior,plan,name,preview}=this.aircraft;
-      desk.open({key,id,exterior,plan,name,preview,mode,...(mode==='together'?{nickname:event.nickname??''}:{})},selection=>{
-        if(load.signal.aborted)return;
-        const back=selection&&aircraft.find(row=>selection.key?row.key===selection.key
-          :row.id===selection.id&&row.exterior===selection.exterior);
-        if(back){this.aircraft=picker.select(back,{silent:true});paint();}
-        trigger?.focus?.({preventScroll:true});
-      });
-    };
-    const together=this.togetherAction(action,launch,load.signal,desk);
-    const manual=action('sim-manual','yoke','자유 비행','실시간 비행 데이터 확인 및 기체 조종',launch('manual'));
-    const auto=action('sim-auto','chart','조건별 시험','항로 및 바람 조건별 자동 비행 결과 비교',launch('auto'));
-    const plan=action('sim-plan-route','route','계획 비행','출발지와 도착지 사이 자동 또는 수동 비행',launch('plan'));
-    ways.push({way:'together',button:[...together.children][0],limit:together.limit},
-      {way:'manual',button:manual},{way:'auto',button:auto},{way:'plan',button:plan});
-    modes.append(together,manual,auto,plan);
-    paint();
-  }
-  // 동시 접속 비행: the free flight with the other pilots on this server, each from a gate near the others. The
-  // button carries how many fly now; choosing it asks for a nickname in place (any text), then opens as the free
-  // flight does.
-  togetherAction(action,launch,signal,desk){
-    const el=this.el.bind(this);
-    const count=el('span',{class:'sim-together-count','aria-live':'polite',text:'접속 확인 중'});
-    const button=action('sim-together','people','동시 접속 비행','주변 버티포트 게이트 출발, 다른 조종사 기체 표시',()=>open());
-    button.className+=' sim-together';
-    [...button.children].at(-1).before(count);
-    let limited=false,full=false;
-    const apply=()=>{
-      button.disabled=enter.disabled=limited||full;
-      if(limited&&!form.hidden){form.hidden=true;button.setAttribute('aria-expanded','false');}
-    };
-    let saved='';
-    try{saved=this.document.defaultView?.localStorage?.getItem(NICKNAME_KEY)??'';}catch{}
-    const input=el('input',{type:'text',id:'sim-together-nickname',class:'adt-input',maxlength:String(NICKNAME_MAX),
-      autocomplete:'nickname',placeholder:'아무 이름',value:saved});
-    const enter=el('button',{type:'submit',class:'adt-btn adt-btn--primary',text:'입장'});
-    const form=el('form',{class:'sim-together-entry',hidden:'','aria-label':'동시 접속 비행 닉네임'},
-      el('label',{for:'sim-together-nickname',text:'닉네임'}),input,enter);
-    const wrap=el('div',{class:'sim-together-wrap'},button,form);
-    const go=launch('together');
-    function open(){
-      form.hidden=false;
-      button.setAttribute('aria-expanded','true');
-      input.focus({preventScroll:true});
-      input.select?.();
-    }
-    form.onsubmit=event=>{
-      event.preventDefault();
-      const nickname=input.value.replace(/\s+/gu,' ').trim().slice(0,NICKNAME_MAX);
-      try{this.document.defaultView?.localStorage?.setItem(NICKNAME_KEY,nickname);}catch{}
-      go({currentTarget:button,nickname});
-    };
-    input.onkeydown=event=>{
-      if(event.key!=='Escape')return;
-      event.stopPropagation();
-      if(event.isComposing||event.keyCode===229)return;
-      event.preventDefault();
-      form.hidden=true;
-      button.setAttribute('aria-expanded','false');
-      button.focus({preventScroll:true});
-    };
-    button.setAttribute('aria-expanded','false');
-    const paint=summary=>{
-      if(!summary){count.textContent='접속 확인 불가';count.dataset.state='unknown';return;}
-      count.textContent=`접속 ${summary.count}명`;
-      count.dataset.state=summary.count?'active':'empty';
-      const names=(summary.pilots??[]).map(row=>row.nickname).join(', ');
-      count.title=names?`비행 중: ${names}`:'';
-      full=Boolean(summary.capacity&&summary.count>=summary.capacity);
-      if(full)count.textContent=`접속 ${summary.count}명, 빈 게이트 없음`;
-      apply();
-    };
-    wrap.limit=on=>{limited=on;apply();};
-    // Asked for while the button is on the panel; the panel's leaving (the load's abort) stops it.
-    let started=false,timer=null;
-    signal.addEventListener('abort',()=>this.clearTimer?.(timer),{once:true});
-    const poll=async()=>{
-      if(signal.aborted||(started&&!wrap.isConnected))return;
-      started=true;
-      let summary=null;
-      try{summary=await desk.together(signal);}catch{summary=null;}
-      if(signal.aborted)return;
-      paint(summary);
-      timer=this.setTimer?.(()=>void poll(),TOGETHER_POLL_MS);
-    };
-    if(desk.together)void poll();
-    else paint(null);
-    return wrap;
-  }
-  get flows(){
-    const api=this.planPanel?.api;
-    const setup=this.desk
-      ?[['single','단일 비행','동시 접속 비행, 자유 비행, 조건별 시험 및 계획 비행'],SIMULATION_FLOWS[1]]
-      :SIMULATION_FLOWS;
-    return api?.runs&&api.run&&api.states?[...setup,['records','비행 기록','저장한 비행을 다시 보거나 두 기록을 비교합니다.']]:setup;
-  }
-  // Switching editors never loads a shared plan or starts the simulator.
-  selectFlow(id) {
-    if (this.environmentOnly) return false;
-    if (!this.flows.some(([flow]) => flow === id)) return false;
-    if (id === this.flow) return true;
-    const body = this.body;
-    if (body) this.leave({switching:true});
-    this.flow = id;
-    this.tab = 'plans';
-    if (body) this.render(body);
-    this.onFlowChange(id);
-    return true;
-  }
   render(body) {
     this.body = body;
     body.textContent = '';
@@ -464,30 +285,8 @@ export class SimulationPanel {
       this.ready = Promise.resolve();
       return;
     }
-    this.desk=this.environmentOnly?null:this.aircraftDesk?.();
-    const title = this.environmentOnly ? '운용 환경' : this.flows.find(([id])=>id===this.flow)?.[1] ?? '운항 계획';
+    const title = this.environmentOnly ? '운용 환경' : '다수 비행';
     const detail = this.el('section', {class: 'sim-flow-detail', 'aria-label': title});
-    if (!this.environmentOnly) {
-      const choices = this.el('div', {class: 'sim-purpose-tabs', role: 'group', 'aria-label': '비행 작업 선택'});
-      for (const [id, label, hint] of this.flows) choices.append(this.el('button', {
-        type: 'button', class: 'sim-purpose-tab', id: `sim-flow-${id}`, 'aria-description': hint,
-        // These are built again on every change, so a press cannot be heard by what it did to
-        // the button (shell/sound/press_cues.js): each names its sound, the one showing none.
-        'data-sound': this.flow === id ? 'none' : 'ui.tab',
-        'aria-pressed': String(this.flow === id), text: label, onclick: () => {
-          if(this.selectFlow(id))this.body?.querySelector('#sim-flow-'+id)?.focus?.({preventScroll:true});
-        }}));
-      body.append(choices);
-      const activeDay=['single','records'].includes(this.flow)&&this.planPanel?.twinBusy?.();
-      if(activeDay){
-        body.append(this.el('aside',{class:'sim-active-day'},
-          this.el('span',{text:activeDay}),
-          this.el('button',{type:'button',id:'sim-return-day',text:'다수 비행으로 돌아가기',onclick:()=>{
-            this.selectFlow('multi');
-            this.body?.querySelector('#sim-flow-multi')?.focus?.({preventScroll:true});
-          }})));
-      }
-    }
     body.append(detail);
     if (this.tab !== 'plans') {
       const tabs = this.el('div', {class: 'sim-tabs', role: 'tablist', 'aria-label': '시설과 항로 편집'});
@@ -523,11 +322,6 @@ export class SimulationPanel {
       }
       const slot = this.el('div', {id: 'plan-slot'});
       this.planPanel.setPurpose?.(this.flow);
-      if(this.flow==='single' && this.desk){
-        detail.append(slot);
-        this.ready=this.renderAircraft(slot,this.desk);
-        return;
-      }
       detail.append(slot);
       this.ready = this.planPanel.render(slot);
       return;

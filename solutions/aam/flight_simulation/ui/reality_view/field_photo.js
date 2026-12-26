@@ -8,6 +8,8 @@ import {artsRoof,artsTrees,artsCoordinates} from '/visualization/konkuk_arts.js'
 import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
 import {readStoredTheme,resolveTheme} from '../../../../../platform/web/design_system/theme.js';
 import {creditInFrame} from './companion_credits.js';
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+joinWorkspace();
 
 const el=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);

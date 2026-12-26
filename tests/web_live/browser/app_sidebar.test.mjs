@@ -3,36 +3,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
-import {AppSidebar,sidebarGroups,readCollapsed,SIDEBAR_DOMAINS,SIDEBAR_KEY} from '../../../platform/web/shell/app_sidebar.js';
+import {AppSidebar,rowInSight,readCollapsed,SIDEBAR_DOMAINS,SIDEBAR_KEY} from '../../../platform/web/shell/app_sidebar.js';
 import {AppTopbar} from '../../../platform/web/shell/app_topbar.js';
+import {workspaceSections} from '../../../platform/web/domains/workspace_tasks.js';
+import {solutionCatalog} from './solution_profiles.mjs';
 
 const web=new URL('../../../platform/web/',import.meta.url);
 const read=name=>readFileSync(platformWebResource(name),'utf8');
-const catalog={solutions:[
-  {id:'learning_lab',domain:'uam',order:4,state:'ready',entry:'planned',label:'AILabs',stages:[]},
-  {id:'design_analysis',domain:'uam',order:1,state:'ready',entry:'modes',label:'OpsSim',stages:[{id:'modes',items:[
-    {id:'vertiport',label:'VertiSim',opens:'vertiport',state:'ready'},{id:'operations',label:'가상 통합 운용',opens:'operations',state:'ready'}]}]},
-  {id:'flight_test_twin',domain:'uam',order:2,state:'needs_link',entry:'modes',label:'VehicleTwin',stages:[{id:'link',items:[
-    {id:'link_test',label:'동기화 설정',opens:'link_test',state:'ready'},{id:'residual',label:'모델 비교',state:'planned'}]}]},
-  {id:'flight_sim',domain:'drone',order:1,state:'ready',entry:'modes',label:'DroneSim',stages:[]},
-  {id:'ai_labs',domain:'drone',order:2,state:'ready',entry:'modes',label:'AI Labs',stages:[]},
-  // Each home domain's Library runs in the library domain and is listed last under its card.
-  {id:'uam',domain:'library',home_domain:'uam',order:90,state:'ready',entry:'studio',label:'Library',stages:[]},
-  {id:'drone',domain:'library',home_domain:'drone',order:90,state:'ready',entry:'studio',label:'Library',stages:[]},
-]};
+const catalog=solutionCatalog();
 function railButton(id,label){
   const button=new FakeElement('button');button.id=id;button.setAttribute('id',id);button.className='rail-button';
   const span=new FakeElement('span');span.textContent=label;button.append(span);return button;
 }
 
-test("the sidebar lists a domain's solutions in catalogue order, each with its studios",()=>{
-  const groups=sidebarGroups(catalog,'uam');
-  assert.deepEqual(groups.map(group=>group.solution.id),['design_analysis','flight_test_twin','learning_lab','uam']);
-  assert.deepEqual(groups[0].items.map(row=>[row.item.id,row.open]),[['vertiport',true],['operations',true]]);
-  assert.deepEqual(groups[1].items.map(row=>[row.item.id,row.open]),[['link_test',true],['residual',false]],'a planned studio is listed, not opened');
-  assert.equal(groups[2].open,false,'a planned solution is listed, not opened');
-  // By home domain (ADR 20261203_home_domains): Drone lists DroneSim and AI Labs, then its own Library.
-  assert.deepEqual(sidebarGroups(catalog,'drone').map(group=>[group.solution.domain,group.solution.id]),[['drone','flight_sim'],['drone','ai_labs'],['library','drone']]);
+test('the sidebar names the page in sight, whichever way it was opened',()=>{
+  const rows=workspaceSections(catalog,'uam','ko').flatMap(section=>section.rows);
+  const label=(id,item,panel,domain='uam')=>{
+    const solution=catalog.solutions.find(s=>s.id===id&&s.domain===domain);
+    const key=rowInSight(rows,{solution,item:solution.stages.flatMap(stage=>stage.items).find(i=>i.id===item),panel});
+    return rows.find(row=>row.key===key)?.label;
+  };
+  assert.equal(label('flight_design','control'),'제어기 튜닝');
+  assert.equal(label('flight_sim','fly',null,'drone'),'자유 비행');
+  assert.equal(label('flight_sim','conventional',null,'drone'),'자유 비행');
+  assert.equal(label('flight_test_twin','vdt'),'자유 비행');
+  assert.equal(label('flight_test_twin','vdt','together'),'동시 접속 비행');
+  assert.equal(label('design_analysis','operations','multi'),'다수 비행');
+  assert.equal(label('design_analysis','operations','analysis'),'운항 결과 조회');
+  assert.equal(label('design_analysis','operations_watch'),'실시간 모니터링');
+  assert.equal(label('flight_map','records'),'비행 기록');
 });
 
 test('the original credit button belongs below Home on a phone map and returns when the surface changes',()=>{
@@ -89,8 +88,8 @@ test('the fold is a browser-local preference, folded at first only on narrow scr
   assert.equal(readCollapsed({getItem(){throw new Error('blocked');}},1280),true,'blocked storage still decides');
 });
 
-test('AAM, Drone and Satellite carry the sidebar',()=>{
-  assert.deepEqual([...SIDEBAR_DOMAINS],['uam','drone','satellite']);
+test('every part of AAM and Satellite carry the sidebar',()=>{
+  assert.deepEqual([...SIDEBAR_DOMAINS],['uam','drone','flight_design','flight_lab','satellite']);
 });
 
 // On a map the rail's tools stand in the map's bar (shell/app_topbar.js), no longer as rows under the workspace's row.
@@ -109,10 +108,10 @@ test('a bar button on a map presses the rail button it stands for, so the rail k
 test('the app shows the sidebar beside studios and map workspaces, in place of the rail',()=>{
   const app=read('app.js'),css=read('shell/app_sidebar.css'),html=read('index.html'),shell=read('shell/studio_shell.js');
   assert.match(app,/new AppSidebar\(/);
-  assert.match(app,/onOpen:\(solution,item\)=>appSidebar\?\.show\(\{surface:'studio',solution,item\}\)/,'a studio carries it');
+  assert.match(app,/onOpen:\(solution,item,panel\)=>\{?[^\n]*appSidebar\?\.show\(\{surface:'studio',solution,item,panel\}\)/,'a studio carries it');
   assert.match(app,/appSidebar\?\.show\(mapContext\)/,'a map workspace carries it');
   assert.match(app,/mainWorkspace\.rail=\{getBoundingClientRect:/,'the work page is laid out beside it');
-  assert.match(shell,/this\.onOpen\?\.\(solution,item\)/);
+  assert.match(shell,/this\.onOpen\?\.\(solution,item,[^)]*\)/);
   assert.match(css,/body\[data-app-sidebar\]\[data-app-surface="map"\] #rail\{display:none\}/,'the rail it stands in for is hidden');
   assert.match(css,/body\[data-app-sidebar\] #studio-shell\{left:var\(--app-sidebar-width\)/,'studios start beside it');
   assert.ok(html.indexOf('shell/app_sidebar.css')>html.indexOf('workspace_tools.css'),'its rules follow the map-workspace rules');
@@ -227,25 +226,18 @@ test('a local flyout gets the first Escape while the simulation fills the screen
 });
 
 
-test('the folded flight shortcut uses its task icon and name without the packaging name',async()=>{
-  const {AppSidebar}=await import(new URL('shell/app_sidebar.js',web).href);
-  const bar=new AppSidebar({document:fakeDocument,window:{},storage:null});
-  const group=sidebarGroups(catalog,'uam')[1], icons=[];
-  bar.icon=name=>{icons.push(name);return new FakeElement('svg');};
-  const row=bar.row(group,{id:'vdt',opens:'vehicle_vdt',icon:'plane'},
-      {open:true,label:'비행체 성능 시험',product:'VehicleTwin',icon:'yoke'},'results');
-  assert.equal(row.querySelector('button').getAttribute('title'),'비행체 성능 시험');
-  assert.deepEqual(icons,['yoke']);
-});
-
-test('the integrated sidebar links to aircraft test history without a duplicate mode selector',async()=>{
-  const {AppSidebar}=await import(new URL('shell/app_sidebar.js',web).href);
-  const calls=[],bar=new AppSidebar({document:fakeDocument,window:{},storage:null,
-    onOpenMode:(_solution,item,target)=>calls.push([item.id,target])});
-  const group={solution:{id:'flight_test_twin'},modes:true};
-  bar.icon=()=>new FakeElement('svg');
-  const row=bar.row(group,{id:'vdt',opens:'vehicle_vdt'},
-    {open:true,label:'비행체 성능 시험 결과',icon:'yoke',history:true},'results');
-  row.querySelector('button').click();
-  assert.deepEqual(calls,[['vdt','tests']]);
+test('a folded row keeps its icon and name, one of 자유 비행 leads to its page and the rest open their screen',()=>{
+  const lists=[],opened=[];
+  const bar=new AppSidebar({document:fakeDocument,window:{},storage:null,onOpenList:(field,pick)=>lists.push([field,pick?.way]),
+    onOpenMode:(solution,item,panel)=>opened.push([solution.id,item.id,panel??null])});
+  const icons=[];bar.icon=name=>{icons.push(name);return new FakeElement('svg');};
+  const sections=workspaceSections(catalog,'uam','ko'),rows=sections.flatMap(section=>section.rows);
+  const press=label=>{
+    const row=bar.row(rows.find(task=>task.label===label),'drone'),button=row.querySelector('button');
+    assert.equal(button.getAttribute('title'),label);button.click();
+  };
+  press('자유 비행');press('동시 접속 비행');press('비행 기록');press('다수 비행');
+  assert.deepEqual(lists,[['drone','free'],['drone','together']]);
+  assert.deepEqual(opened,[['flight_map','records',null],['design_analysis','operations','multi']]);
+  assert.equal(icons.length,4);
 });

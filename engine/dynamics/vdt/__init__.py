@@ -4,8 +4,9 @@
 what it is). Nothing in it is edited here. What AeroDT adds stands beside it: `loader` imports it, `database`
 reads its aircraft, `plant` flies its six-degree-of-freedom model, `controller` flies it with the delivery's own
 control law, `fast` replaces its slowest arithmetic with the same arithmetic done quicker, checked against it.
-`runtime` flies it with AeroDT's own control law instead: `definition` describes its aircraft to that law, `drive`
-turns the law's rotor thrusts into the plant's throttles, and `aerodt_control.json` holds what differs on this plant.
+The calculation itself is C++ (`native_plant` opens the plant, `runtime` flies it with AeroDT's own control law, `definition`
+describes its aircraft to that law); `plant`, `fast` and `loader` remain to prove it against the delivery.
+`aerodt_control.json` holds what differs on this plant.
 """
 
 from .controller import KafcController, VdtMission

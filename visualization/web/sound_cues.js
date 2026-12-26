@@ -59,7 +59,6 @@ const table = {
 const steps = [1, 2, 4, 6, 8, 10];
 const stepNotes = ["D5", "E5", "Fs5", "A5", "B5", "D6"];
 const picks = { vertiport: ["D5", "A5"], aircraft: ["A5", "D6"], route: ["E5", "B5"] };
-export const cueIds = Object.freeze(Object.keys(table));
 export function cueInfo(id, options = {}) {
   if (!Object.hasOwn(table, id)) throw new RangeError("Unknown AerODT sound " + id);
   let [duration, peakDb, label] = table[id];
@@ -432,45 +431,4 @@ export function renderCue(id, options = {}) {
   const scale = max > 0 ? db(info.peakDb) / max : 0;
   for (let i = 0; i < out.length; i++) out[i] *= scale;
   return out;
-}
-// Pass a context created by the host's user gesture, and its chosen mixer bus.
-// Return the source so the host can stop it while hiding or disposing a scene.
-export function playCue(context, destination, id, options = {}) {
-  if (id === "trn.fly" && Number.isFinite(options.distanceM) && options.distanceM < 500)
-    return null;
-  const data = renderCue(id, { ...options, sampleRate: context.sampleRate });
-  const buffer = context.createBuffer(1, data.length, context.sampleRate);
-  buffer.copyToChannel(data, 0);
-  const src = context.createBufferSource(),
-    gain = context.createGain();
-  src.buffer = buffer;
-  src.playbackRate.value = Math.pow(2, clamp(options.pitchSemitones ?? 0, -0.15, 0.15) / 12);
-  gain.gain.value = db(clamp(options.gainDb ?? 0, -80, 6));
-  const spatial = id === "ui.pick" || id.startsWith("evt.");
-  const pan =
-    spatial && typeof context.createStereoPanner === "function"
-      ? context.createStereoPanner()
-      : null;
-  if (pan) {
-    const limit = id === "ui.pick" ? 0.3 : 1;
-    pan.pan.value = clamp(options.pan ?? 0, -limit, limit);
-    // Match the centered reference WAV on each speaker through an equal-power panner.
-    gain.gain.value *= Math.SQRT2;
-  }
-  src.connect(gain);
-  if (pan) {
-    gain.connect(pan);
-    pan.connect(destination);
-  } else gain.connect(destination);
-  src.addEventListener(
-    "ended",
-    () => {
-      src.disconnect();
-      gain.disconnect();
-      if (pan) pan.disconnect();
-    },
-    { once: true },
-  );
-  src.start(options.when ?? context.currentTime);
-  return src;
 }

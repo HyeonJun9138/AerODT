@@ -31,6 +31,9 @@ export class VertiportFacilityDetail {
     return C.Model.fromGltfAsync({url:facilityUrl(descriptor.kind),customShader:this.shader,
       modelMatrix:matrix,forwardAxis:C.Axis.X,upAxis:C.Axis.Y,id:descriptor.id,
       minimumPixelSize:0,runAnimations:false,shadows:C.ShadowMode?.ENABLED,
+      // A cabinet on a deck needs no reflection of its surroundings: the dynamic
+      // environment map Cesium would render for it compiles a convolution program
+      // that measured 0.9 s the first time such a model came into view.
       environmentMapOptions:{enabled:false},incrementallyLoadTextures:false,show:false});
   }
   signature(d) {

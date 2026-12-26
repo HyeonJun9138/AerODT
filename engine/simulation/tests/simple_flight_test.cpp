@@ -1,33 +1,32 @@
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/simulation/control/simple_flight/flight_mode_transition.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/multirotor_cascade_controller.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/pid_controller.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/simple_flight_parameters.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/tiltrotor_cascade_controller.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/tiltrotor_fixed_wing_controller.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/tiltrotor_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/flight_mode_transition.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/multirotor_cascade_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/pid_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/simple_flight_parameters.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/tiltrotor_cascade_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/tiltrotor_fixed_wing_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/tiltrotor_mixer.hpp"
 
 namespace {
 
-using aerodt::digital_twin::simulation::control::simple_flight::ControlAxes;
-using aerodt::digital_twin::simulation::control::simple_flight::FlightMode;
-using aerodt::digital_twin::simulation::control::simple_flight::FlightModeTransition;
-using aerodt::digital_twin::simulation::control::simple_flight::GroundTruthStateEstimator;
-using aerodt::digital_twin::simulation::control::simple_flight::LoadSimpleFlightParameters;
-using aerodt::digital_twin::simulation::control::simple_flight::MultirotorCascadeController;
-using aerodt::digital_twin::simulation::control::simple_flight::PidController;
-using aerodt::digital_twin::simulation::control::simple_flight::PidParameters;
-using aerodt::digital_twin::simulation::control::simple_flight::PositionYawRateGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::TiltrotorMixer;
-using aerodt::digital_twin::simulation::control::simple_flight::TiltrotorCascadeController;
-using aerodt::digital_twin::simulation::control::simple_flight::TiltrotorFixedWingController;
-using aerodt::digital_twin::simulation::control::simple_flight::VelocityYawAngleGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::VelocityYawRateGoalNed;
+using aerodt::engine::simulation::control::simple_flight::FlightMode;
+using aerodt::engine::simulation::control::simple_flight::FlightModeTransition;
+using aerodt::engine::simulation::control::simple_flight::GroundTruthStateEstimator;
+using aerodt::engine::simulation::control::simple_flight::LoadSimpleFlightParameters;
+using aerodt::engine::simulation::control::simple_flight::MultirotorCascadeController;
+using aerodt::engine::simulation::control::simple_flight::PidController;
+using aerodt::engine::simulation::control::simple_flight::PositionYawRateGoalNed;
+using aerodt::engine::simulation::control::simple_flight::TiltrotorMixer;
+using aerodt::engine::simulation::control::simple_flight::TiltrotorCascadeController;
+using aerodt::engine::simulation::control::simple_flight::TiltrotorFixedWingController;
+using aerodt::engine::simulation::control::simple_flight::VelocityYawAngleGoalNed;
+using aerodt::engine::simulation::control::simple_flight::VelocityYawRateGoalNed;
 
 void Near(double actual, double expected, double tolerance, const char* label) {
   if (std::abs(actual - expected) > tolerance) {
@@ -167,7 +166,7 @@ void TestTiltrotorFlightModeTransition() {
 }
 
 void TestGroundTruthEstimatorMatchesNedBodyConvention() {
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::VehicleState;
   using aerodt::foundation::math::Quaternion;
   constexpr double kPi = 3.141592653589793238462643383279502884;
   VehicleState state;
@@ -216,7 +215,7 @@ void TestTypedParametersApplyLegacyDefaultsAndOverrides() {
 }
 
 void TestMultirotorPositionCascadeMatchesLegacyAxisMath() {
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::VehicleState;
   constexpr double kPi = 3.141592653589793238462643383279502884;
   const auto parameters = LoadSimpleFlightParameters({}, false);
   MultirotorCascadeController controller(parameters.multirotor);
@@ -245,7 +244,7 @@ void TestMultirotorPositionCascadeMatchesLegacyAxisMath() {
 }
 
 void TestMultirotorVelocityCascadeMatchesLegacyAxisMath() {
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::VehicleState;
   constexpr double kPi = 3.141592653589793238462643383279502884;
   const auto parameters = LoadSimpleFlightParameters({}, false);
   MultirotorCascadeController controller(parameters.multirotor);
@@ -271,7 +270,7 @@ void TestMultirotorVelocityCascadeMatchesLegacyAxisMath() {
 void TestHorizontalVelocityErrorDoesNotCommandVerticalThrust() {
   auto parameters = LoadSimpleFlightParameters({}, false).multirotor;
   for (double pitch : {-0.5, 0.5}) {
-    aerodt::digital_twin::contracts::VehicleState state{};
+    aerodt::engine::contracts::VehicleState state{};
     state.orientation_body_to_ned = aerodt::foundation::math::Quaternion::FromAxisAngle(
         {0, 1, 0}, pitch);
     state.linear_velocity_ned_mps = {4, 0, 0};
@@ -322,7 +321,7 @@ void TestRotorAssistIsOptInBoundedAndReturnsToVertical() {
   parameters.rotor_assist_maximum_rad = 14 * pi / 180;
   parameters.rotor_assist_rate_radps = 2 * pi / 180;
   TiltrotorCascadeController controller(parameters);
-  aerodt::digital_twin::contracts::VehicleState state{};
+  aerodt::engine::contracts::VehicleState state{};
   VelocityYawAngleGoalNed goal{.velocity_ned_mps = {10, 0, 0}};
   auto output = controller.Update(goal, false, state, std::chrono::seconds(1));
   Near(output.controls.tilt, 0, 1e-12, "hover does not opt into rotor assist");
@@ -367,7 +366,7 @@ void TestInactiveRotorVelocityIntegralDoesNotWindUpOnTheWing() {
   parameters.transition_duration = std::chrono::milliseconds(100);
   parameters.multirotor.velocity.pid[1].integral_gain = 0.04;
   TiltrotorCascadeController controller(parameters);
-  aerodt::digital_twin::contracts::VehicleState state{};
+  aerodt::engine::contracts::VehicleState state{};
   state.linear_velocity_ned_mps = {30, 0, 0};
   VelocityYawAngleGoalNed goal{.velocity_ned_mps = {31, 0, 0}};
   for (int i = 0; i < 1000; ++i)
@@ -379,7 +378,7 @@ void TestInactiveRotorVelocityIntegralDoesNotWindUpOnTheWing() {
 }
 
 void TestTiltrotorFixedWingVelocityControllerMatchesLegacyMath() {
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::VehicleState;
   const auto parameters = LoadSimpleFlightParameters(
       {{"FW_PITCH_MAX", 0.262},
        {"FW_Z_VEL_P", 0.07},
@@ -411,7 +410,7 @@ void TestTiltrotorFixedWingVelocityControllerMatchesLegacyMath() {
 }
 
 void TestTiltrotorFixedWingYawUsesShortestPathAndVerticalGuard() {
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::VehicleState;
   using aerodt::foundation::math::Quaternion;
   constexpr double kPi = 3.141592653589793238462643383279502884;
   TiltrotorFixedWingController controller(
@@ -446,7 +445,7 @@ void TestTiltrotorFixedWingYawUsesShortestPathAndVerticalGuard() {
 }
 
 void TestTiltrotorControllerBlendsBothBranchesAfterSpeedConfirmation() {
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::VehicleState;
   const auto parameters = LoadSimpleFlightParameters(
       {{"FW_AIRSPD_STALL", 2.0}, {"FW_Z_VEL_P", 0.07}}, true);
   TiltrotorCascadeController controller(parameters);
@@ -503,7 +502,7 @@ void TestStartupEnvelopeIsOptionalAndResettable() {
   parameters.startup_initial_throttle = 0.08;
   parameters.startup_ramp = std::chrono::seconds(4);
   TiltrotorCascadeController controller(parameters);
-  aerodt::digital_twin::contracts::VehicleState state;
+  aerodt::engine::contracts::VehicleState state;
   VelocityYawAngleGoalNed goal;
   const auto first = controller.Update(goal, false, state, std::chrono::seconds(1));
   const double u = 0.25;

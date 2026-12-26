@@ -46,8 +46,8 @@
    - 바뀐 차례:
      - 처음: 항공사진 하나(photo-all)
      - 16:25: 주 세션이 final-b를 최종 구성으로 적은 뒤(메모리, PLAN.md 15:31) final-b(layers-all, photo-all)
-     - 16:45: 재학습 세션의 요청으로 final-clean. final-b 두 파일은 묶음의 `before-final-clean/`에 있다.
-     - 18:35: 재학습 세션의 요청으로 항공사진 매칭만 photo-clean-aug(sha256 153fd309…). photo-clean은 묶음의 `before-photo-clean-aug/`에 있다.
+     - 16:45: 재학습 세션의 요청으로 final-clean. final-b 두 파일은 묶음의 `before-final-clean/`에 두었다(2026-12-24 정리 때 뺐다).
+     - 18:35: 재학습 세션의 요청으로 항공사진 매칭만 photo-clean-aug(sha256 153fd309…). photo-clean은 묶음의 `before-photo-clean-aug/`에 두었다(2026-12-24 정리 때 뺐다).
    - 지도: `data/workspace/datasets/drone_urban/20261213-visual-fix`의 `map_layers.npy`, `map_photo.npy`, `map.json`.
    - 매칭을 바꾸거나 더할 때는 `matchers`의 줄만 고친다. 근거마다 한 장의 매칭이 한 번씩 늘어난다(GPU에서 둘이면 한 장 28~34 ms).
 6. 화면 규칙: 한 틀 안, 짧은 명사형, 부드러운 표식.

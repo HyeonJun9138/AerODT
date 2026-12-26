@@ -25,6 +25,14 @@ test('the flight room state reaches the cockpit displays as measured, and what i
   assert.equal(seatState({vdt: {battery: {soc_pct: 55}}, battery_pct: 99}).telemetry.battery_soc_pct, 55);
 });
 
+test('an air taxi flown by hand shows its seat the tilt it reports, and in the hover the one its rotors were measured at', () => {
+  const hinge = degrees => ({rotor_id: 'r', actual_rad: degrees * Math.PI / 180}), tilts = {left: hinge(40), right: hinge(44)};
+  const shown = seatState({flight_regime: 'transition_to_cruise', tilt_deg: 41, actuator_observation: {tilts}}).telemetry;
+  assert.deepEqual([shown.tilt_deg, shown.flight_phase], [41, 'transition_to_cruise']);
+  assert.ok(Math.abs(seatState({actuator_observation: {tilts}}).telemetry.tilt_deg - 42) < 1e-9);
+  assert.equal(seatState({actuator_observation: {tilts: {}}}).telemetry.tilt_deg, undefined, 'rotors that do not tilt have none');
+});
+
 function rig() {
   const calls = [];
   const view = {camera: {active: false}, hardware: {active: true, levels: {panel: 2}},

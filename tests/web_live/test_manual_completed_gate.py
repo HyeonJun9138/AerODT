@@ -48,6 +48,28 @@ def test_reassigned_gate_survives_completion_poll_and_turnaround_sync():
     assert manual.advisory(e,'A1')['procedure']['arrival_gate']=='G2'
 
 
+def test_given_back_at_its_gate_the_day_charges_it_for_its_next_flight():
+    from engine.simulation import scenario_energy
+    e,a=assigned(row('F1','A1','VP1','VP2','06:30:00',arrival_stand='G1'))
+    manual.request(e,'A1','departure')
+    dep=procedure.pad_point(e,a.flight,'departure');place(e,a,(dep[0],dep[1],dep[2]+100),True)
+    e.policy['pilot']['arrival_request_lead_s']=1800
+    manual.request(e,'A1','report_airborne');manual.request(e,'A1','arrival',eta_s=120)
+    predict(e,a);assert manual.request(e,'A1','approach')['state']=='granted'
+    pad=procedure.pad_point(e,a.flight,'arrival');place(e,a,(pad[0],pad[1],pad[2]+15),True)
+    assert manual.request(e,'A1','landing')['state']=='granted'
+    place(e,a,pad);assert manual.request(e,'A1','report_landed')['state']=='accepted'
+    place(e,a,e._stand_place('VP2',a.clearance.stand))
+    assert manual.request(e,'A1','report_gate')['state']=='accepted'
+    a.battery_pct=40
+    scenario_energy.advance(e,a,e.time_s+600,600)
+    assert a.battery_pct==40, 'in the hand of its pilot it asks for the charger itself'
+    assert manual.release(e,'A1') is True
+    assert a.energy.parked_at==e.time_s and a.energy.charge_state=='connecting'
+    scenario_energy.advance(e,a,e.time_s+1200,600)
+    assert a.energy.connection is not None and a.battery_pct>40
+
+
 def test_gate_report_uses_ground_contact_not_the_unrelated_vertical_datum():
     e,a=assigned(row('F1','A1','VP1','VP2','06:30:00',arrival_stand='G1'))
     manual.request(e,'A1','departure')

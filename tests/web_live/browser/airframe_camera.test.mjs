@@ -127,3 +127,21 @@ test('zero-size source canvas waits without consuming reconnect attempts or copy
  assert.equal(resized,1);assert.equal(c.enabled,true);assert.ok(c.widget);
  assert.equal(c.retryCount,undefined);assert.equal(states.at(-1).age,'WAITING');
 });
+
+test('the lens is lit by the light of the map and not by the sun of the clock',()=>{
+ const light={direction:{x:0,y:0,z:-1}};
+ const map={light,globe:{enableLighting:true,dynamicAtmosphereLighting:true,dynamicAtmosphereLightingFromSun:false},
+  atmosphere:{dynamicLighting:2},skyAtmosphere:{atmosphereLightIntensity:50},sun:{show:false},moon:{show:false}};
+ const own={light:{sun:true},globe:{enableLighting:false,dynamicAtmosphereLighting:true,dynamicAtmosphereLightingFromSun:true},
+  atmosphere:{dynamicLighting:0},skyAtmosphere:{atmosphereLightIntensity:1},sun:{show:true},moon:{show:true}};
+ new AirframeCamera({},{},()=>{}).syncLight(map,own);
+ assert.equal(own.light,light);
+ assert.deepEqual(own.globe,map.globe);
+ assert.equal(own.atmosphere.dynamicLighting,2);
+ assert.equal(own.skyAtmosphere.atmosphereLightIntensity,50);
+ assert.deepEqual([own.sun.show,own.moon.show],[false,false]);
+ // A map without a light of its own leaves the lens as it is.
+ const bare={globe:{enableLighting:false}},kept={light:{sun:true},globe:{enableLighting:true}};
+ new AirframeCamera({},{},()=>{}).syncLight(bare,kept);
+ assert.deepEqual(kept,{light:{sun:true},globe:{enableLighting:false}});
+});

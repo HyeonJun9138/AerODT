@@ -216,12 +216,23 @@ test('in DroneSim each rotor is drawn from its own reading: the blades dissolve 
   });
 });
 
-test('listed without its sweeps, the VoloCity keeps solid blades: the field puts no shader on the model', () => {
+test('listed without its sweeps, the VoloCity keeps solid blades: the field puts no rotor shader on the model', async () => {
   // A server started before the sweeps were published (2026-12-16) lists the aircraft without `rotor_optics`, while
   // the exterior it points at already tags its blades for the wide shader. The small-drone shaft shader reads those
   // tags as its own sweeps and discards every blade (seen on the real screen: spinners and no blades at the hover).
   const scene = readFileSync(new URL('../../../solutions/aam/flight_simulation/ui/drone_scene.js', import.meta.url), 'utf8');
-  assert.match(scene, /customShader: model\.electric_design \|\| \(model\.aam_practice && !model\.aam_rotors && !model\.rotor_optics\) \? undefined : this\.propellers\.shader,/);
+  assert.match(scene, /const plain = model\.electric_design \|\| \(model\.aam_practice && !model\.aam_rotors && !model\.rotor_optics\);/);
+  assert.match(scene, /this\.aircraftShader = \(plain \? undefined : this\.propellers\.shader\) \?\? /);
+  assert.match(scene, /customShader: this\.aircraftShader,/);
+  // With a seat it gets the shader of the shell instead: it changes something only while somebody sits inside, and drops no blade,
+  // which is lacquered and solid: the back of a pane, and a lamp that shines at its full.
+  const {seatGlassShader} = await import('../../../solutions/aam/flight_simulation/ui/seat_glass.js');
+  const windows = seatGlassShader({CustomShader: class { constructor(options) { Object.assign(this, options); } }, UniformType: {FLOAT: 'float'}});
+  const [, body] = windows.fragmentShaderText.match(/clearSeatGlass\([^)]*\) \{\s*([\s\S]*)/);
+  assert.ok(body.startsWith('if (u_seat < .5) return;'));
+  assert.deepEqual(body.match(/if \(.*\) discard;/g), ['if (material.alpha < .99 && !gl_FrontFacing) discard;',
+    'if (max(material.emissive.r, material.emissive.g) > .99 && eye_m > 1.5 && eye_m < 3.) discard;']);
+  assert.ok(body.indexOf('#else') > 0 && body.indexOf('#else') < body.indexOf('eye_m'), 'the second is not even built for lacquered parts');
   // The tags that make the guard necessary: every blade is on a rotor channel at or above the shaft shader's first slot.
   const record = flight.rotors.nodes;
   assert.equal(record.length, 18);

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {FlightKeyboard, flightAxes, interpolateFlight, movementKey, onboardAttitude, viewKey} from '../../../solutions/aam/flight_simulation/ui/drone_controls.js';
+import {FlightKeyboard, fineKey, flightAxes, interpolateFlight, movementKey, onboardAttitude} from '../../../solutions/aam/flight_simulation/ui/drone_controls.js';
 
 test('wind and rotor clearance use the pose time across fast replay reports', () => {
   const frame = (time_s, east, clearance) => ({time_s, heading_deg:0, vdt:{
@@ -191,9 +191,31 @@ test('opposites cancel immediately and a new direction replaces a previous short
   assert.equal(axes().climb,0);
 });
 
-test('the four camera keys follow the displayed order',()=>{
-  assert.deepEqual(['Digit1','Digit2','Digit3','Digit4'].map(viewKey),['ground','chase','fpv','top']);
-  assert.equal(viewKey('Digit5'),null);
+test('Shift flies a quarter of the way, in either order with the key it goes with', () => {
+  const {keyboard, axes, advance} = pilotKeyboard({family:'multirotor'});
+  assert.ok(fineKey('ShiftLeft') && fineKey('ShiftRight') && !fineKey('KeyW') && !movementKey('ShiftLeft'));
+  keyboard.press('ShiftLeft');
+  assert.equal(axes(), undefined, 'nothing to fly yet, nothing sent');
+  keyboard.press('ArrowUp');
+  assert.equal(axes().forward, .25);
+  keyboard.release('ShiftLeft');
+  assert.equal(axes().forward, 1);
+  advance(300);
+  keyboard.press('ShiftRight');
+  assert.equal(axes().forward, .25);
+  keyboard.releaseAll();
+  assert.deepEqual(axes(), {forward:0, right:0, climb:0, yaw:0});
+});
+
+test('Z and X climb and descend on the wing as they do in vertical flight, W and S change the speed', () => {
+  const {keyboard, axes} = pilotKeyboard({family:'multirotor'});
+  for (const profile of ['multirotor', 'cruise']) {
+    keyboard.setProfile(profile);
+    keyboard.press('KeyZ'); assert.deepEqual(axes(), {forward:0, right:0, climb:1, yaw:0}); keyboard.releaseAll();
+    keyboard.press('KeyX'); assert.deepEqual(axes(), {forward:0, right:0, climb:-1, yaw:0}); keyboard.releaseAll();
+  }
+  keyboard.press('KeyW'); assert.deepEqual(axes(), {forward:1, right:0, climb:0, yaw:0}); keyboard.releaseAll();
+  keyboard.press('KeyS'); assert.deepEqual(axes(), {forward:-1, right:0, climb:0, yaw:0});
 });
 
 test('DroneSim pitch and throttle reach their respective hover and wing axes, including a held key during conversion', () => {
@@ -212,9 +234,9 @@ test('DroneSim pitch and throttle reach their respective hover and wing axes, in
   keyboard.releaseAll();
   keyboard.setProfile('conventional');
   keyboard.press('KeyW');
-  keyboard.press('KeyX');
-  assert.equal(axes().forward, 0, 'legacy throttle and its opposite cancel');
-  keyboard.release('KeyX');
+  keyboard.press('KeyS');
+  assert.equal(axes().forward, 0, 'throttle and its opposite cancel');
+  keyboard.release('KeyS');
   advance(100);
   assert.equal(axes().forward, 1);
   keyboard.releaseAll();

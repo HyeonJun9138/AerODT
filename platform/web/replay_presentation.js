@@ -1,9 +1,9 @@
 // Read-only replay presentation. The PlanPanel remains the sole playback clock.
-export function replayDisplayEntity({plan,run,sample:s}) {
+export function replayDisplayEntity({plan,run,sample:s,name}) {
  if(!s?.position||!run?.run_id)return null;
  const lat=s.position.latitude*Math.PI/180,lon=s.position.longitude*Math.PI/180;
  const e2=6.69437999014e-3,n=6378137/Math.sqrt(1-e2*Math.sin(lat)**2),h=s.position.altitude_m;
- return {entity_id:`replay:${run.run_id}`,name:plan?.vehicle?.id??'UAM',kind:'uam',source:'replay',provenance:'simulation',derivation:'simulated',quality:'nominal',
+ return {entity_id:`replay:${run.run_id}`,name:name||(plan?.vehicle?.id??'UAM'),kind:'uam',source:'replay',provenance:'simulation',derivation:'simulated',quality:'nominal',
   visual_asset_id:plan?.aircraft?.asset_id,model_id:'recorded_flight',state_time:s.time_s,observation_time:s.time_s,received_time:s.time_s,continuity_id:0,
   position_ecef_m:[(n+h)*Math.cos(lat)*Math.cos(lon),(n+h)*Math.cos(lat)*Math.sin(lon),(n*(1-e2)+h)*Math.sin(lat)],
   velocity_ecef_mps:null,recorded_speed_mps:s.speed_mps,
@@ -11,14 +11,15 @@ export function replayDisplayEntity({plan,run,sample:s}) {
   battery_pct:s.battery_pct,tilt_deg:s.tilt_deg,rotor_radps:s.rotor_radps,orientation_source:'attitude',flight_phase:s.stage};
 }
 export class ReplayPresentation {
- constructor({getJSON,postJSON,onDetails=()=>{},onSnapshot=()=>{},onPrediction=()=>{},onError=()=>{}}){
-  Object.assign(this,{getJSON,postJSON,onDetails,onSnapshot,onPrediction,onError});this.epoch=0;this.serial=0;this.lastRequest=-Infinity;
+ // `nameOf(plan)`: the aircraft by its name on the shelf.
+ constructor({getJSON,postJSON,onDetails=()=>{},onSnapshot=()=>{},onPrediction=()=>{},onError=()=>{},nameOf=()=>''}){
+  Object.assign(this,{getJSON,postJSON,onDetails,onSnapshot,onPrediction,onError,nameOf});this.epoch=0;this.serial=0;this.lastRequest=-Infinity;
  }
  update(state){
   const old=this.state,next=state?.run?.run_id;
   const reset=next!==old?.run?.run_id || (state?.sample&&old?.sample&&(state.sample.time_s<old.sample.time_s||state.sample.stage!==old.sample.stage));
   if(reset){this.serial++;this.controller?.abort();this.controller=null;this.pending=false;this.epoch++;this.prediction=null;this.onPrediction(null);this.onSnapshot(null);this.lastRequest=-Infinity;}
-  this.state=state;this.entity=replayDisplayEntity(state??{});
+  this.state=state;this.entity=replayDisplayEntity({...state,name:this.nameOf(state?.plan)});
   if(!this.entity){if(this.selected)this.onDetails(null);this.selected=false;return;}
   if(this.selected)this.onDetails(this.entity,state);
  }

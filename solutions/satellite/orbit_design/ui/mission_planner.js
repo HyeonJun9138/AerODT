@@ -7,7 +7,7 @@ import {MISSIONS,METRICS,missionPlan,needs,planError,savedPlans,storePlans,candi
 const number=input=>input.value.trim()===''?NaN:Number(input.value);
 const display=n=>figure(n,Number.isInteger(n)?0:1);
 const unitTitle=m=>m.minimise?'작을수록 좋음':'클수록 좋음';
-const dailyNote='하루 통과·접속 시간은 24시간 환산값이며 횟수와 공백은 분석 기간 기준입니다.';
+const dailyNote='하루 통과 시간과 접속 시간은 24시간 환산값이며 횟수와 공백은 분석 기간 기준입니다.';
 const storageOf=st=>{try{return st.window?.localStorage;}catch{return null;}};
 const option=(h,value,text)=>h('option',{value,text});
 const own=(obj,key)=>Object.hasOwn(obj,key);
@@ -78,7 +78,7 @@ export class MissionPlanner{
     this.name=h('input',{class:'adt-input adt-input--s',type:'text',maxLength:50,placeholder:'임무 이름','aria-label':'임무 이름',
       oninput:()=>{this.plan.name=this.name.value;this.message.textContent='';this.confirmName='';}});
     this.saveButton=this.button('저장',()=>this.save());
-    this.light=this.select('통과 시간대',[['all','주·야간'],['day','주간'],['night','야간']],v=>this.update('light',v));
+    this.light=this.select('통과 시간대',[['all','주야간'],['day','주간'],['night','야간']],v=>this.update('light',v));
     this.route=this.select('지상 연결 방식',[['direct','직접 연결'],['relay','위성 중계 허용']],v=>this.update('relay',v==='relay'));
     this.add=this.select('요구사항 추가',[],key=>{
       if(!own(METRICS,key))return;
@@ -86,7 +86,7 @@ export class MissionPlanner{
       this.inputs[key].focus?.();
     });
     this.priority=this.select('우선순위',[],v=>this.update('priority',v));
-    this.start=this.button('배치 계산·비교',()=>this.run(),true);
+    this.start=this.button('배치 계산과 비교',()=>this.run(),true);
     return h('section',{class:'od-step od-requirements'},
       h('div',{class:'od-heading'},h('h3',{text:'임무 요구사항'}),this.title=h('strong')),
       h('div',{class:'od-line'},this.name,this.saveButton),
@@ -270,7 +270,7 @@ export class MissionPlanner{
     const errors=rows.filter(r=>r.error);
     const context=Object.keys(this.sites).filter(key=>needs(p,key))
       .map(key=>this.studio.configuration[key+'s']?.find(item=>item.id===p[key])?.name??p[key]);
-    if(needs(p,'target'))context.push({all:'주·야간',day:'주간',night:'야간'}[p.light]);
+    if(needs(p,'target'))context.push({all:'주야간',day:'주간',night:'야간'}[p.light]);
     if(own(p.criteria,'wait'))context.push(p.relay?'위성 중계 허용':'직접 연결');
     this.board.replaceChildren(h('div',{class:'od-heading'},h('h3',{text:'배치 비교'}),h('strong',{text:`${p.hours}시간 분석`})),
       h('div',{class:'od-geometry'},...context.map(text=>h('span',{text}))),

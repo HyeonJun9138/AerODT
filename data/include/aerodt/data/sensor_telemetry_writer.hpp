@@ -5,7 +5,7 @@
 #include <fstream>
 #include <mutex>
 
-#include "aerodt/digital_twin/contracts/sensor_frame.hpp"
+#include "aerodt/engine/contracts/sensor_frame.hpp"
 
 namespace aerodt::data {
 
@@ -26,7 +26,7 @@ class SensorTelemetryWriter final {
   SensorTelemetryWriter(const SensorTelemetryWriter&) = delete;
   SensorTelemetryWriter& operator=(const SensorTelemetryWriter&) = delete;
 
-  void Write(const digital_twin::contracts::SensorFrame& frame);
+  void Write(const engine::contracts::SensorFrame& frame);
   void Flush();
   [[nodiscard]] const std::filesystem::path& Path() const noexcept;
   [[nodiscard]] SensorTelemetryCounts Counts() const;

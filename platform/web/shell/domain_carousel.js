@@ -17,8 +17,8 @@
 // gets the domain ready (shell/domain_loading.js), and the solutions arrive from there.
 import {arrivalStage,morph,rememberArrival,riseCards} from './home_transitions.js';
 import {iconSvg} from './icons.js';
-import {trainingLabel} from './home_language.js';
-import {homeDomainOf} from './home_domain.js';
+import {shellWords} from './home_language.js';
+import {homeDomainOf,isAam} from './home_domain.js';
 import {soundCue} from './sound/cue.js';
 
 const STYLE=new URL('./domain_carousel.css',import.meta.url).href;
@@ -26,43 +26,41 @@ export const domainArt=id=>id==='flight_design'?new URL('../../../solutions/aam/
   id==='flight_lab'?new URL('../../../solutions/aam/aircraft_analysis/ui/kp2_flow.png',import.meta.url).href:
   new URL(`./branding/domains/${id==='aam'?'uam':id}.webp`,import.meta.url).href;
 
-// Training shares the KP-2 artwork through its loading transition. The existing flight route is unchanged.
+// The flight card shares the KP-2 artwork through its loading transition.
 const cardArt=card=>domainArt(card.art??card.id);
+const called=id=>({ko:shellWords.ko.domains[id],en:shellWords.en.domains[id]});
 
-// The product lines (2026-12-03, the operator's grouping; ADR 20261203_home_domains). A card's id is the home domain
-// its solutions name (shell/home_domain.js): AAM keeps the id `uam` its solutions and addresses run under. Drone holds
-// the flight simulators and AI Labs. Cinema opens the combined model studio.
+// A card's id is the field its solutions name (shell/home_domain.js). The ids stay as they are in addresses, pictures
+// and stored choices, whatever the card is called: `drone` is 비행 시뮬레이션, `uam` is 운용. Cinema opens the combined
+// model studio.
 export const DOMAIN_CARDS=Object.freeze([
-  Object.freeze({id:'uam',tone:'#0b84cc',label:{ko:'AAM',en:'AAM'},line:{ko:'AAM 운항 모니터링 및 시뮬레이션',en:'AAM operations monitoring and simulation'}}),
-  Object.freeze({id:'drone',tone:'#138fba',label:trainingLabel,line:{ko:'직접 조종과 임무 연습',en:'Hands-on flight and mission practice'}}),
+  Object.freeze({id:'uam',tone:'#0b84cc',label:called('uam'),line:{ko:'버티포트와 항로, 다수 비행, 실시간 모니터링',en:'Vertiports and routes, multiple flights, live monitoring'}}),
+  Object.freeze({id:'drone',tone:'#138fba',label:called('drone'),line:{ko:'기체 한 대의 자유 비행과 계획 비행',en:'Free and planned flights of one aircraft'}}),
   Object.freeze({id:'satellite',tone:'#6a62d8',label:{ko:'Satellite',en:'Satellite'},line:{ko:'위성 궤도 모니터링 및 시뮬레이션',en:'Satellite orbit monitoring and simulation'}}),
   Object.freeze({id:'cinema',tone:'#d88031',label:{ko:'Cinema',en:'Cinema'},line:{ko:'3D 모델 촬영 및 비행 영상 제작',en:'3D model capture and flight video production'}}),
 ]);
 
-// AAM contains four tasks. Only the tasks open workspaces with their existing runtime IDs.
+// AAM in three parts (2026-12-26, docs/adr/20261226_aam_frame.md): one aircraft is made, one is flown, many are
+// operated. 연구실 is a button beside the cards, not a fourth one.
 export const AAM_CARDS=Object.freeze([
-  {id:'flight_design',tone:'#1878bb',label:{ko:'비행체 설계',en:'Aircraft Design'},
-    line:{ko:'기체 도면 · 3D 설계와 최적화',en:'Draw, model and optimize an aircraft'}},
-  {id:'flight_lab',tone:'#1abac1',label:{ko:'비행체 분석',en:'Aircraft Analysis'},
-    line:{ko:'가상 풍동 · 공력, 성능 및 제어기 분석',en:'Virtual wind tunnel, performance and control analysis'}},
-  {...DOMAIN_CARDS[1],art:'uam',label:{ko:'비행 시뮬레이션',en:'Flight Simulation'},
-    line:{ko:'비행체 직접 조종 · 임무 연습',en:'Manual flight and mission practice'}},
-  {...DOMAIN_CARDS[0],label:{ko:'통합 운항',en:'Integrated Operations'},
-    line:{ko:'항로와 버티포트 · 단일 및 다수 비행',en:'Routes, vertiports and fleet operations'}}
+  {id:'flight_design',tone:'#1878bb',label:called('flight_design'),
+    line:{ko:'기체 형상, 비행 모델, 제어기와 검증 비행',en:'Airframe, flight model, controller, test flights'}},
+  {...DOMAIN_CARDS[1],art:'uam'},
+  DOMAIN_CARDS[0],
 ]);
 // The three top-level solutions shown on home.
 export const SOLUTION_CARDS=Object.freeze([
   {id:'aam',tone:'#0b84cc',label:{ko:'AAM',en:'AAM'},
-    line:{ko:'비행체 설계 · 분석 · 시뮬레이션 · 운항',en:'Design, analysis, simulation and operations'}},
+    line:{ko:'설계, 비행 시뮬레이션, 운용',en:'Design, flight simulation, operations'}},
   ...DOMAIN_CARDS.filter(card=>card.id==='satellite'||card.id==='cinema')
 ]);
 
 export const domainWords={
   ko:{title:'솔루션 선택',previous:'이전 솔루션',next:'다음 솔루션',ready:'사용 가능',planned:'준비 중',open:'시작',
-    back:'솔루션 선택',backLabel:'솔루션 선택으로 돌아가기',backSolutions:'작업 목록',backSolutionsLabel:'작업 목록으로 돌아가기',
+    back:'솔루션 선택',backLabel:'솔루션 선택으로 돌아가기',backAam:'AAM',backAamLabel:'AAM으로 돌아가기',backSolutions:'작업 목록',backSolutionsLabel:'작업 목록으로 돌아가기',
     switchTitle:label=>`${label} 솔루션으로 바꿀까요?`,switchYes:'바꾸기',switchNo:'취소'},
   en:{title:'Select a solution',previous:'Previous solution',next:'Next solution',ready:'Available',planned:'Coming soon',open:'Start',
-    back:'Solutions',backLabel:'Back to solutions',backSolutions:'Tasks',backSolutionsLabel:'Back to tasks',
+    back:'Solutions',backLabel:'Back to solutions',backAam:'AAM',backAamLabel:'Back to AAM',backSolutions:'Tasks',backSolutionsLabel:'Back to tasks',
     switchTitle:label=>`Switch to the ${label} solution?`,switchYes:'Switch',switchNo:'Cancel'},
 };
 
@@ -70,7 +68,6 @@ const OPENABLE=new Set(['ready','needs_link']);
 const RING_ARRIVAL_MS=1200;
 // A domain can be entered when the catalogue has at least one solution listed under it that opens.
 export function domainState(catalog,id){
-  if(id==='flight_design')return domainState(catalog,'flight_lab');
   if(id==='aam')return AAM_CARDS.some(c=>domainState(catalog,c.id)==='ready')?'ready':'planned';
   return (catalog?.solutions??[]).some(solution=>homeDomainOf(solution)===id&&solution.entry!=='planned'&&OPENABLE.has(solution.state))?'ready':'planned';
 }
@@ -103,13 +100,13 @@ export class DomainCarousel{
   // another one, or nothing; `onSwitch(domain)` then opens the page again for it.
   constructor({root,document=root?.ownerDocument??globalThis.document,cards=DOMAIN_CARDS,catalog=()=>null,language=()=>'ko',
     onEnter=()=>{},onShow=()=>{},current=()=>null,atSolutions=()=>true,canLeaveSolutions=()=>true,style=loadDomainStyle,
-    confirmSwitch=()=>null,onSwitch=()=>{},transition=morph,storage=sessionStore(),prepareDomain=null,now=()=>Date.now(),
+    confirmSwitch=()=>null,onSwitch=()=>{},onResearch=null,transition=morph,storage=sessionStore(),prepareDomain=null,now=()=>Date.now(),
     setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}={}){
     // `current` says whose solutions the home screen lists now: the ring is shown from that card.
     // `prepareDomain(domain, stage, {since, expanded})` can fetch immediately and defer
     // GPU work until the card fills the screen. It resolves when the screen may give way.
     Object.assign(this,{root,document,cards,catalog,language,onEnter,onShow,current,atSolutions,canLeaveSolutions,style,
-      confirmSwitch,onSwitch,transition,storage,prepareDomain,now,setTimer,clearTimer});
+      confirmSwitch,onSwitch,onResearch,transition,storage,prepareDomain,now,setTimer,clearTimer});
     // How many cards the ring has been turned on by; the card in front is this modulo the count.
     this.turn=0;this.nodes=new Map();this.stage=null;this.back=null;this.hero=null;
     this.subcards=cards.some(c=>c.id==='aam')?AAM_CARDS:[];
@@ -247,6 +244,15 @@ export class DomainCarousel{
       ring.append(row);
     }
     stage.append(this.title,ring,this.dots);
+    if(this.subcards.length&&this.onResearch){
+      // 연구실, beside the three cards and behind its number (shell/research_access.js).
+      this.lab=this.el('button','task-button task-button--gallery aam-lab');
+      this.lab.type='button';this.lab.setAttribute('data-sound','ui.tab');
+      this.labName=this.el('span');
+      this.lab.innerHTML=iconSvg('lab',{size:18,className:'adt-icon'});this.lab.append(this.labName);
+      this.lab.onclick=()=>{if(!this.departing&&!this.asking)this.onResearch();};
+      this.title.after?.(this.lab);
+    }
     stage.addEventListener?.('keydown',this.keys);
     const main=this.root.querySelector('.home-main'),picker=this.root.querySelector('.home-picker');
     if(picker)picker.before(stage);else main.append(stage);
@@ -270,7 +276,7 @@ export class DomainCarousel{
         if(this.atModes)this.root.querySelector('[data-home-back]')?.click();else this.goBack();
       };
       const Observer=this.document.defaultView?.MutationObserver;
-      if(Observer){this.levelWatch=new Observer(()=>this.paintBack());this.levelWatch.observe(this.root,{attributes:true,attributeFilter:['data-level']});}
+      if(Observer){this.levelWatch=new Observer(()=>this.paintBack());this.levelWatch.observe(this.root,{attributes:true,attributeFilter:['data-level','data-picking','data-home-domain']});}
       const spacer=this.root.querySelector('.home-top__spacer'),first=heading.children[0];
       if(spacer)spacer.before(back);else if(first)first.before(back);else heading.append(back);
       const hero=this.hero=this.el('div','domain-hero');
@@ -294,7 +300,7 @@ export class DomainCarousel{
   render(){
     if(!this.stage)return;
     const words=this.words,language=this.language(),count=this.cards.length,front=this.frontIndex,catalog=this.catalog();
-    this.title.textContent=this.branch?'AAM · Advanced Air Mobility':words.title;this.stage.setAttribute('aria-label',this.title.textContent);
+    this.title.textContent=this.branch?shellWords[language==='en'?'en':'ko'].domains.aam:words.title;this.stage.setAttribute('aria-label',this.title.textContent);
     for(const card of this.subcards){
       const node=this.choices.get(card.id);
       node.parts.name.textContent=this.label(card);
@@ -302,6 +308,10 @@ export class DomainCarousel{
       node.parts.line.textContent=node.disabled?words.planned:card.line[language]??card.line.ko;
       const hero=this.heroNames?.get(card.id);
       if(hero)hero.textContent=card.id==='uam'?'Advanced Air Mobility':this.label(card);
+    }
+    if(this.labName){
+      this.labName.textContent=shellWords[language==='en'?'en':'ko'].domains.flight_lab;
+      this.lab.hidden=domainState(catalog,'flight_lab')!=='ready';
     }
     this.dots.setAttribute('aria-label',words.title);
     for(const side of ['previous','next']){this.arrows[side].setAttribute('aria-label',words[side]);this.arrows[side].title=words[side];}
@@ -397,7 +407,6 @@ export class DomainCarousel{
   // opens over the whole screen first and the solutions arrive from there once it is ready.
   enter(card){
     this.dismiss();
-    if(card.id==='flight_design'&&this.onSwitch)return this.depart(card);
     if(typeof this.prepareDomain!=='function'){
       this.transition(this.document,'entering',()=>{
         this.onEnter(card.id);
@@ -466,7 +475,9 @@ export class DomainCarousel{
     this.mount();
     if(this.root.dataset.catalogError){this.hide();return;}
     const fresh=!this.active;
-    const branch=this.subcards.some(c=>c.id===domain)?domain:null;
+    // AAM itself and 연구실, which has no card, lead to the three cards as well.
+    const branch=!this.subcards.length?null:this.subcards.some(c=>c.id===domain)?domain:
+      domain==='aam'||isAam(domain)?this.subcards[0].id:null;
     this.setAamTask(branch);
     const index=this.cards.findIndex(card=>card.id===(branch?'aam':domain));
     if(index>=0)this.turnTo(index);
@@ -483,10 +494,13 @@ export class DomainCarousel{
   }
   hide(){delete this.root.dataset.picking;this.root.setAttribute('aria-labelledby','home-title');}
   get atModes(){return this.root.dataset.level==='modes';}
-  // The pill names where it goes: the domains from a list of solutions, the solutions from a list of modes.
+  // The pill names where it goes: the three cards of AAM from a list of one of them, the solutions from the cards and
+  // from another field's list, the list from a solution's modes.
   paintBack(){
     if(!this.back)return;
-    const words=this.words,[name,label]=this.atModes&&!this.active?[words.backSolutions,words.backSolutionsLabel]:[words.back,words.backLabel];
+    const words=this.words,list=!this.active&&this.subcards.length&&isAam(this.current());
+    const [name,label]=this.atModes&&!this.active?[words.backSolutions,words.backSolutionsLabel]:
+      list?[words.backAam,words.backAamLabel]:[words.back,words.backLabel];
     if(this.backLabel.textContent!==name)this.backLabel.textContent=name;
     this.back.setAttribute('aria-label',label);this.back.title=label;
   }
@@ -499,6 +513,6 @@ export class DomainCarousel{
     this.levelWatch?.disconnect();this.levelWatch=null;
     this.stage?.remove();this.back?.remove();this.hero?.remove();this.stage=null;this.back=null;this.hero=null;this.nodes=new Map();
     if(this.previewKeys)this.root.removeEventListener?.('keydown',this.previewKeys,true);
-    this.row=null;this.choices.clear();
+    this.row=null;this.lab=null;this.labName=null;this.choices.clear();
   }
 }

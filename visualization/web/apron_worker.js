@@ -1,6 +1,6 @@
 // Same paint, dimensions, glyphs and colours as the ordinary full-size
 // apron. Read only the rows requested by the render thread.
-import {paintApron} from './vertiport_paint.js?v=20260917-pilot-detail';
+import {paintApron} from './vertiport_paint.js';
 import {bottomUpRows} from './apron_upload.js';
 
 let canvas;

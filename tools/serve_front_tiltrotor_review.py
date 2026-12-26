@@ -33,7 +33,7 @@ def main():
             if route=='/review.json':return self.send(payload)
             bases={'/visualization/':ROOT/'visualization/web','/kp2a/':ROOT/'models/visual_assets/aircraft/civilian/kp2a',
                    '/airtaxi/':ROOT/'models/visual_assets/aircraft/civilian/projectairsim_airtaxi',
-                   '/':ROOT/'solutions/aam/integrated_operations/ui/analysis'}
+                   '/':ROOT/'tools/flight_models/review'}
             for prefix,base in bases.items():
                 if route.startswith(prefix):
                     suffix=route[len(prefix):] or 'front_tiltrotor_review.html';file=(base/suffix).resolve()

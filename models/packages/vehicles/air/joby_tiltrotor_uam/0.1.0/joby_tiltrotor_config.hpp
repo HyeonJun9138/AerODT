@@ -6,12 +6,12 @@
 
 #include "../../front_tiltrotor_uam/0.2.0/front_tiltrotor_operational_config.hpp"
 
-inline void ApplyJobyTiltrotorConfig(aerodt::digital_twin::runtime::UamRuntimeConfig& config) {
+inline void ApplyJobyTiltrotorConfig(aerodt::engine::runtime::UamRuntimeConfig& config) {
   using aerodt::foundation::math::Matrix3;
   using aerodt::foundation::math::Vector3;
-  using aerodt::digital_twin::simulation::actuation::RotorTurningDirection;
-  using aerodt::digital_twin::simulation::control::simple_flight::Airframe;
-  using aerodt::digital_twin::simulation::control::simple_flight::ControllerKind;
+  using aerodt::engine::simulation::actuation::RotorTurningDirection;
+  using aerodt::engine::simulation::control::simple_flight::Airframe;
+  using aerodt::engine::simulation::control::simple_flight::ControllerKind;
   constexpr double degrees = std::numbers::pi / 180.0;
 
   // Start with AeroDT's operational contact and wrench control settings.

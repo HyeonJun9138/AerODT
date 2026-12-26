@@ -8,6 +8,7 @@ things: the forward pass is the one PyTorch would compute, the model is only
 offered for prediction once its normalization is answered, and the checkpoint on
 disk is the one that was measured.
 """
+import hashlib
 import json
 import math
 import struct
@@ -57,7 +58,7 @@ def test_the_model_is_in_the_library_with_its_contract_and_is_ready_to_run(deliv
     assert contract["rate_hz"] == 5.0 and contract["input_points"] == 16 and contract["output_points"] == 75
     assert contract["input_seconds"] == 3.0 and contract["output_seconds"] == 15.0
     assert contract["frame"] == "local_enu_m"
-    assert catalog.weights_digest(delivered["weights"]) == SHA256, "the measured checkpoint, unchanged"
+    assert hashlib.sha256(Path(delivered["weights"]).read_bytes()).hexdigest() == SHA256, "the measured checkpoint, unchanged"
     # The run folder answered the normalization, so it can be asked to predict.
     assert delivered["ready"] is True
     assert delivered["missing"] == []
@@ -195,28 +196,6 @@ def test_the_history_must_be_sixteen_points_at_five_hertz():
     broken[3, 1] = np.nan
     with pytest.raises(ValueError, match="finite"):
         gru.validate_history(broken, times)
-
-
-def test_a_track_collects_a_history_and_starts_again_after_a_gap():
-    track = gru.TrackHistory()
-    positions, times = history()
-    for index in range(15):
-        assert track.observe("uam-1", positions[index], times[index]) is None, "not three seconds yet"
-    full = track.observe("uam-1", positions[15], times[15])
-    assert full is not None and len(full[0]) == 16 and full[1][-1] == times[15]
-    # A missed second is a new history, not a bridged one.
-    assert track.observe("uam-1", positions[15], times[15] + 1.0) is None
-    # Objects do not share a history, and one that goes is forgotten.
-    track.observe("uam-2", positions[0], times[0])
-    assert track.observe("uam-1", positions[0], times[0] + 1.2) is None
-    track.keep(["uam-2"])
-    assert set(track._tracks) == {"uam-2"}
-    track.forget("uam-2")
-    assert track._tracks == {}
-    # A bad value clears rather than poisons.
-    track.observe("uam-3", positions[0], times[0])
-    assert track.observe("uam-3", (1.0, float("nan"), 3.0), times[1]) is None
-    assert "uam-3" not in track._tracks
 
 
 def test_a_predicted_path_hangs_off_the_last_observation(delivered):

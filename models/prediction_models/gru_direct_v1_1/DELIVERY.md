@@ -264,6 +264,6 @@ class TrackAdapter:
 다른 센서 오차·실기체·다른 기체에서 같은 정확도가 나온다고 보장하지 않습니다.
 예측 경로는 안전 보장 영역이나 비행 제어 명령이 아닙니다.
 
-구현 근거: [public 입력 validator](../../../contracts/v1/simulation.py),
-[checkpoint 로딩·Predictor](../../runtime/v1/simulation_inference.py),
-[V1.1 모델·정규화 복원](model.py), [학습 데이터 처리](data.py).
+구현 근거는 전달한 프로젝트의 파일이다. public 입력 validator `contracts/v1/simulation.py`,
+checkpoint 로딩·Predictor `runtime/v1/simulation_inference.py`,
+V1.1 모델·정규화 복원 `model.py`, 학습 데이터 처리 `data.py`.

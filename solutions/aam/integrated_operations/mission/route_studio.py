@@ -99,7 +99,12 @@ class RouteStudio:
         return {"deck": route_design.facility_deck(port), "kind": port.get("deck_kind", "generated")}
 
     def export(self, body):
-        return route_design.to_existing(route_design.validate(self._object(body).get("network")))
+        network = route_design.validate(self._object(body).get("network"))
+        # The stored form of a vertiport holds a number of stands and no drawing: more than the layout can place would be lost.
+        for port in network["vertiports"]:
+            if port["stands"] > vertiport_layout.MAX_GATES:
+                route_design.facility_deck({key: value for key, value in port.items() if key not in ("deck", "deck_kind")})
+        return route_design.to_existing(network)
 
     def _study(self, body):
         body = self._object(body)

@@ -17,9 +17,9 @@ test('the first screen is the ring of domains, and an address still goes where i
   assert.match(app,/const domains=new DomainCarousel\(\{root:\$\('home'\),document,catalog:\(\)=>home\.catalog,language:\(\)=>home\.language,current:\(\)=>home\.domain,/);
   // No address: the domains. A domain's address: its solutions. A solution's: as before.
   assert.match(app,/const named=!wanted&&route\.domain&&route\.domain!=='aam'&&catalog&&domainState\(catalog,route\.domain\)==='ready'\?route\.domain:null;/);
-  assert.match(app,/hideDomainReveal\(\);home\.show\(\);\s+if\(!wanted&&!named\)domains\.show\(route\.domain==='aam'\?\{domain:'flight_lab'\}:undefined\);/);
+  assert.match(app,/hideDomainReveal\(\);home\.show\(\);\s+if\(lab\)goList\('flight_lab'\);\s+else if\(!wanted&&!named\)domains\.show\(route\.domain==='aam'\?\{domain:'aam'\}:undefined\);/);
   // The card a solution's address lists it under (ADR 20261203_home_domains).
-  assert.match(app,/if\(wanted\)home\.domain=homeDomainOf\(wanted\);/);
+  assert.match(app,/const part=partOf\(wanted,mode\);\s+if\(wanted\)home\.domain=part;/);
   // The stylesheets are waited for before the first card is seen.
   assert.match(app,/const domainStyle=Promise\.all\(\[domains\.prepare\(\),homeTransitions\.prepare\(\)\]\);/);assert.match(app,/await domainStyle;/);
   assert.match(app,/window\.addEventListener\('pagehide',\(\)=>domains\.destroy\(\),\{once:true\}\);/);
@@ -29,13 +29,15 @@ test('the first screen is the ring of domains, and an address still goes where i
 test('entering a domain only lists its solutions; changing domain over an open workspace asks on the page first',()=>{
   const enter=app.slice(app.indexOf('onEnter:domain=>{'),app.indexOf("window.addEventListener('pagehide',()=>domains.destroy()"));
   assert.match(enter,/home\.domain=domain;domains\.hide\(\);home\.setStatus\(\);home\.render\(\);/);
-  assert.match(enter,/if\(!home\.canReturn\(\)\)writeRoute\(\{view:'home',domain\}\);/);
+  assert.match(enter,/writeRoute\(\{view:'home',domain\}\);\s*home\.focusChoice\(\);/);
   assert.doesNotMatch(enter,/activateDomain|fetch\(|localStorage|window\.confirm|location\.reload/,'no domain is started, nothing is remembered, nothing reloads');
   // The question is the ring's own, on the page; the reload comes only after its yes.
-  assert.match(app,/const openField=\(\)=>entered\?activeDomain:studioShell\.isOpen\?homeDomainOf\(studioShell\.solution\):null;/);
-  assert.match(app,/confirmSwitch:domain=>openField\(\)&&openField\(\)!==domain[^;]*서버 공유 시뮬레이션은 유지'\s+:null,/);
+  assert.match(app,/const openField=\(\)=>entered\?activeDomain:studioShell\.isOpen\?partOf\(studioShell\.solution,studioShell\.item\):null;/);
+  // The parts of AAM are one field: nobody is asked between them.
+  assert.match(app,/confirmSwitch:domain=>openField\(\)&&!sameField\(openField\(\),domain\)[^;]*서버 공유 시뮬레이션은 유지'\s+:null,/);
   const change=app.slice(app.indexOf('onSwitch:domain=>{'),app.indexOf('onEnter:domain=>{'));
-  assert.match(change,/history\.replaceState\(null,'',formatRoute\(\{view:'home',domain\}\)\);/);
+  assert.match(change,/:\{view:'home',domain\};/);
+  assert.match(change,/history\.replaceState\(null,'',formatRoute\(page\)\);/);
   assert.match(change,/location\.reload\(\);/);
   assert.match(app,/atSolutions:\(\)=>!home\.modesOf,canLeaveSolutions:\(\)=>!home\.canReturn\(\),/);
   assert.match(app,/:\{view:'home',domain:home\.domain\}\);/,'leaving a solution\'s modes keeps the domain in the address');
@@ -64,10 +66,31 @@ test('the start waits for the stylesheets home is drawn with, and has asked for 
 
 test('home fades away from the work it was opened over instead of vanishing',()=>{
   assert.match(app,/\$\('home'\)\.querySelector\('\[data-home-close\]'\)\.onclick=\(\)=>\{if\(home\.canReturn\(\)\)void home\.dismiss\(\);\};/);
-  assert.match(app,/canReturn:\(\)=>entered\|\|studioShell\.isOpen/,'a studio can also be returned to before a map is active');
-  assert.match(home,/async dismiss\(\)\{[\s\S]*?if\(!await this\.leave\(\)\|\|this\.disposed\)return false;\s*this\.close\(\);return true;/);
+  assert.match(app,/canReturn:\(\)=>studioShell\.isOpen\|\|entered&&!\(mapContext\?\.item\?\.opens==='operations_flight'&&!planPanel\.displayedPlan\)/,'a studio can also be returned to before a map is active, a flight on the map while there is one');
+  assert.match(home,/async dismiss\(\)\{[\s\S]*?if\(!await this\.leave\(\)\|\|this\.disposed\)return false;\s*this\.close\(\);this\.onDismiss\(\);return true;/);
   assert.match(home,/else if\(this\.canReturn\(\)\)void this\.dismiss\(\);/);
   assert.match(home,/this\.root\.dataset\.homeDomain=this\.domain\?\?'uam';/,'the domain header shows the domain listed');
+});
+
+test('the address says the page in front: a list over an open page has its own, and the page has its back when the list goes',()=>{
+  // Opened from 설계 the list of 비행 시뮬레이션 kept the address of 설계, and a reload led back there.
+  assert.doesNotMatch(app,/canReturn\(\)\)writeRoute/,'no list leaves the address of the page under it');
+  const between=(from,to)=>app.slice(app.indexOf(from),app.indexOf(to,app.indexOf(from)));
+  const written=[],page=(id,item,panel)=>({solution:{domain:'uam',id},item:{id:item},panel});
+  const run=(studioShell,mapContext,home)=>new Function('writeRoute','studioShell','mapContext','home','domains',
+    between('const listAddress=','const goList=')+between('const goList=','const goAbove=')+';return {goList,addressBelow};')(
+    route=>written.push(route),studioShell,mapContext,home,{hide(){}});
+  const home={domain:'uam',showTasks(domain){this.domain=domain;}};
+  const design=page('flight_design','check');
+  let way=run({isOpen:true,...design,visit:{returnTo:null,panel:null}},null,home);
+  way.goList('drone');way.addressBelow();
+  assert.deepEqual(written,[{view:'home',domain:'drone'},{view:'workspace',domain:'uam',solution:'flight_design',item:'check',panel:null}]);
+  // 연구실 stands at the address of the cards; the map's own window comes back with its panel.
+  written.length=0;way=run({isOpen:false},page('design_analysis','operations','multi'),home);
+  way.goList('flight_lab');way.addressBelow();
+  assert.deepEqual(written,[{view:'home',domain:'aam'},{view:'workspace',domain:'uam',solution:'design_analysis',item:'operations',panel:'multi'}]);
+  written.length=0;run({isOpen:false},null,home).addressBelow();assert.deepEqual(written,[]);
+  assert.match(app,/onDismiss:\(\)=>addressBelow\(\),/);
 });
 
 test('the home screen lists the solutions of the domain it was given',()=>{
@@ -93,14 +116,14 @@ function firstPaint(stored,{now=50_000,studio='',language='ko',hash='',design=fa
 
 test('Aircraft Design keeps its drawing and entry time across a reload',()=>{
   const options={studio:'flight_lab',design:true};
-  for(const stored of [undefined,JSON.stringify({at:49000,domain:'flight_design',label:'비행체 설계',
+  for(const stored of [undefined,JSON.stringify({at:49000,domain:'flight_design',label:'설계',
     art:'/static/domains/flight_lab/plan.svg',tone:'#1878bb'})]){
     const {stage,placed}=firstPaint(stored,options);
     assert.equal(placed,1);
     assert.equal(stage.getAttribute('data-domain'),'flight_design');
     assert.equal(stage.getAttribute('data-arrival-at'),stored?'49000':'50000');
     assert.equal(stage.children[0].src,stored?'/static/domains/flight_lab/plan.svg':'/solutions/aam/aircraft_design/ui/plan.svg');
-    assert.equal(stage.children[1].textContent,'비행체 설계');
+    assert.equal(stage.children[1].textContent,'설계');
   }
 });
 
@@ -147,7 +170,7 @@ test('a direct flight lab bookmark has the same single KP2 cover as the AAM card
     assert.equal(placed,1);
     assert.equal(stage.getAttribute('data-domain'),'flight_lab');
     assert.equal(stage.children[0].src,'/solutions/aam/aircraft_analysis/ui/kp2_flow.png');
-    assert.equal(stage.children[1].textContent,language==='ko'?'비행체 분석':'Aircraft Analysis');
+    assert.equal(stage.children[1].textContent,language==='ko'?'가상 풍동':'Virtual wind tunnel');
   }
   assert.equal(firstPaint(undefined,{studio:'comm'}).placed,0);
 });

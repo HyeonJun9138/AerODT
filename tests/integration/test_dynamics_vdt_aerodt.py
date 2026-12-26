@@ -16,9 +16,10 @@ sys.path.insert(0, str(ROOT))
 from communication.python.vdt_control import VdtSimpleFlight  # noqa: E402
 from engine.dynamics.vdt import VdtPlant, setup_refusal  # noqa: E402
 from engine.dynamics.vdt.definition import VdtDefinition, profile, vdt_aircraft  # noqa: E402
-from engine.dynamics.vdt.drive import RotorDrive  # noqa: E402
 from engine.dynamics.vdt.runtime import VdtRuntime  # noqa: E402
 from models.vdt_kp2 import SURFACES, definition  # noqa: E402
+# The same flight with the delivery itself as its plant, for what is measured on the objects of the delivery.
+from tests.native_parity.vdt_python_runtime import RotorDrive, VdtRuntime as DeliveryRuntime  # noqa: E402
 
 AIRCRAFT = ("kp2a_v04", "kp2c_v21")
 
@@ -46,7 +47,7 @@ def test_vdt_control_stays_inside_both_actuator_and_aerodynamic_travel(identifie
 
 @pytest.mark.parametrize("identifier", AIRCRAFT)
 def test_vdt_surface_motion_respects_travel_time_inside_control_samples(identifier):
-    r = VdtRuntime(identifier, VdtSimpleFlight, dt=.005)
+    r = DeliveryRuntime(identifier, VdtSimpleFlight, dt=.005)
     try:
         # Isolate the plant by applying opposite stops, as during a ground-trim reversal.
         original = r.controller.update
@@ -63,6 +64,26 @@ def test_vdt_surface_motion_respects_travel_time_inside_control_samples(identifi
             assert data["surface_cmd_deg"] == pytest.approx([target, -target, target])
             reached = 230. * .005 * min(i + 1, 7 - i)
             assert data["surface_deg"] == pytest.approx([reached, -reached, reached], abs=1.e-9)
+    finally:
+        r.close()
+
+
+@pytest.mark.parametrize("identifier", ["kp2a_v04", "kp2c_v21"])
+def test_flown_surfaces_follow_their_command_at_the_speed_of_the_servo(identifier):
+    r = VdtRuntime(identifier, VdtSimpleFlight, dt=.005, wind_ned_mps=(4., -3., 0.), wind_profile="gust")
+    try:
+        before, behind = (0., 0., 0.), 0
+        for i in range(8000):
+            if i == 1000:
+                r.set_cruise(True)
+            side = 1. if i // 200 % 2 else -1.
+            data = r.step(0., 0., 3. if i < 1000 else 0., 25. * side, .005)["vdt"]
+            expected = [now + min(max(command - now, -230. * .005), 230. * .005)
+                        for now, command in zip(before, data["surface_cmd_deg"])]
+            assert data["surface_deg"] == pytest.approx(expected, abs=1.e-9)
+            before = data["surface_deg"]
+            behind += before != data["surface_cmd_deg"]
+        assert behind
     finally:
         r.close()
 
@@ -109,7 +130,7 @@ def test_light_vdt_hover_does_not_cycle_the_tail_between_stops_in_weak_flow():
 def test_rate_damping_survives_reverse_flow_and_preserves_the_nominal_airframe(identifier):
     import numpy as np
 
-    runtime = VdtRuntime(identifier, VdtSimpleFlight)
+    runtime = DeliveryRuntime(identifier, VdtSimpleFlight)
     try:
         aero = runtime.plant.fdm.aircraft.aero
         # Turn off all control increments and subtract the static moment.
@@ -133,7 +154,7 @@ def test_rate_damping_survives_reverse_flow_and_preserves_the_nominal_airframe(i
 def test_kp2c_uncontrolled_tumble_does_not_inject_unbounded_roll_and_yaw_energy():
     from math import isfinite, sin
 
-    runtime = VdtRuntime("kp2c_v21", VdtSimpleFlight)
+    runtime = DeliveryRuntime("kp2c_v21", VdtSimpleFlight)
     try:
         # Exercise the adapted plant directly. No pilot, limit on attitude
         # or substitute trajectory is allowed to hide a loss of damping.
@@ -161,7 +182,7 @@ def test_surface_authority_matches_the_delivered_body_wrench_at_the_cg(identifie
     """The roll and yaw axes change during braking, including in reverse flow."""
     import numpy as np
 
-    runtime = VdtRuntime(identifier, VdtSimpleFlight)
+    runtime = DeliveryRuntime(identifier, VdtSimpleFlight)
     try:
         model = runtime.model
         aero = runtime.plant.fdm.aircraft.aero
@@ -365,8 +386,9 @@ def test_full_headwind_alignment_does_not_add_crosswind_damping_for_pure_drag():
 
 
 def test_flare_trim_scales_with_height_and_prevailing_wind_without_moving_the_pad():
-    from solutions.aam.flight_simulation.mission.vdt_seoul_route import flare_velocity
+    from foundation.native import load
 
+    flare_velocity = load('vdt_flight').flare_velocity
     trim = profile("kp2c_v21")["turbulence_flare"]
     assert flare_velocity(.3, .1, (0., 0., 0.), 0., trim) == (.3, .1)
     assert flare_velocity(.3, .1, (0., 9., 0.), 8., trim) == (.3, .1)
@@ -380,7 +402,7 @@ def test_closing_one_flight_releases_the_plant_and_per_rotor_objects_while_keepi
 
     flight = VdtRuntime("kp2c_v21", VdtSimpleFlight)
     record = flight.step(0., 0., 1., 0., .04)
-    refs = [weakref.ref(obj) for obj in (flight.plant.fdm, *flight.propellers, *flight.gears)]
+    refs = [weakref.ref(flight.plant)]  # which owns everything of the aircraft
     flight.close()
     flight.close()
     gc.collect()
@@ -388,6 +410,35 @@ def test_closing_one_flight_releases_the_plant_and_per_rotor_objects_while_keepi
     assert record["time_s"] == .04 and len(record["vdt"]["drives"]) == 4
     with pytest.raises(RuntimeError):
         flight.step(0., 0., 1., 0., .04)
+
+
+def test_a_flight_closed_by_another_thread_during_a_step_ends_without_harm():
+    import gc
+    import threading
+    import weakref
+
+    flight = VdtRuntime("kp2c_v21", VdtSimpleFlight)
+    ref, errors, begun = weakref.ref(flight.plant), [], threading.Event()
+
+    def fly():
+        begun.set()
+        try:
+            while True:
+                flight.step(0., 0., 1., 0., 2.)
+        except RuntimeError as error:
+            errors.append(str(error))
+
+    thread = threading.Thread(target=fly)
+    thread.start()
+    begun.wait()
+    flight.close()
+    thread.join(60)
+    assert not thread.is_alive() and len(errors) == 1
+    for call in (lambda: flight.charge_on_deck(1.), lambda: flight.change_wind((1., 0., 0.), "steady"), flight.observe, flight.observe_native):
+        with pytest.raises(RuntimeError):
+            call()
+    gc.collect()
+    assert ref() is None
 
 
 @pytest.mark.parametrize("identifier", AIRCRAFT)
@@ -416,7 +467,7 @@ def test_eight_speed_and_partitioned_ticks_have_the_same_motor_feedback(identifi
 def test_propulsion_uses_local_flow_at_each_hinge_not_total_airspeed(identifier):
     # Bench condition in FRD. The wind is purely sideways, the aircraft is
     # climbing at 3 m/s and yawing right. Only the forward shaft sees u-r*y.
-    runtime = VdtRuntime(identifier, VdtSimpleFlight)
+    runtime = DeliveryRuntime(identifier, VdtSimpleFlight)
     try:
         plant = runtime.plant
         plant.reset(altitude_m=100, wind_ned_mps=(0, -12, 0))
@@ -430,7 +481,7 @@ def test_propulsion_uses_local_flow_at_each_hinge_not_total_airspeed(identifier)
 
 
 def test_axial_drive_limits_and_telemetry_follow_each_rotor_on_a_windy_pad():
-    runtime = VdtRuntime("kp2a_v04", VdtSimpleFlight, wind_ned_mps=(-12., 0., 0.))
+    runtime = DeliveryRuntime("kp2a_v04", VdtSimpleFlight, wind_ned_mps=(-12., 0., 0.))
     try:
         s = runtime.feedback()
         # The two upright disks are not advancing through the 12 m/s headwind.
@@ -515,7 +566,7 @@ def test_the_runtime_answers_as_kp2_runtime_and_holds_a_hover(identifier):
 
 
 def test_live_pack_limit_respects_voltage_reserve_and_pack_current():
-    runtime = VdtRuntime("kp2c_v21", VdtSimpleFlight)
+    runtime = DeliveryRuntime("kp2c_v21", VdtSimpleFlight)
     try:
         battery = runtime.plant.fdm.vars["battery"]
         pack = runtime.observe()["vdt"]["battery"]
@@ -541,8 +592,6 @@ def test_native_variable_pitch_solver_preserves_every_speed_search():
     eps = plant.fdm.aircraft.rotors["rotor1"]["eps"]
     reference, fast = RotorDrive(eps), RotorDrive(eps)
     fast.prepare(law)
-    if not hasattr(law.library, "aerodt_vdt_rotor_limit_v1"):
-        pytest.skip("Installed SimpleFlight library predates the variable-pitch solver")
     assert fast.solver is not None
     rng = random.Random(1645)
     conditions = [(0., 0., 1.225, 866., 1.), (20., 10., 1.1, 0., 1.), (0., 0., 1.2, 866., 0.)]

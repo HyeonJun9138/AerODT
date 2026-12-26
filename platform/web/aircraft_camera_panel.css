@@ -33,3 +33,21 @@
 .ac-intruder:focus-visible{outline:2px solid #ffd9a0;outline-offset:2px}
 .ac-intruder:active{background:#ffb35c3a}
 .ac-intruder-status{margin-left:auto;font-size:10.5px;color:#ffb35c;font-variant-numeric:tabular-nums}
+
+/* On the white window of the light theme the words take the text colours of the design system. The picture stays dark. */
+:root[data-theme="light"] .aircraft-camera-panel{
+  color:var(--adt-color-text-1);
+  & .ac-name{color:var(--adt-color-text-2);opacity:1}
+  & button{border-color:var(--adt-color-border);background:var(--adt-color-surface-raised)}
+  & button:hover{background:var(--adt-color-accent-soft)}
+  & .ac-intruder:hover{color:var(--adt-color-text-1)}
+  & button:focus-visible{outline-color:var(--adt-color-focus)}
+  & .ac-ai::before{background:var(--adt-color-text-2)}
+  & :is(.ac-ai,.ac-direction)[aria-pressed=true]{color:var(--adt-color-text-1);background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent)}
+  & .ac-ai[aria-pressed=true]::before{background:var(--adt-color-status-ok)}
+  & .ac-direction span:first-child{color:var(--adt-color-accent)}
+  & :is(.ac-aircraft,.ac-intruder-label,.ac-status){color:var(--adt-color-text-2)}
+  & .ac-status{border-top-color:var(--adt-color-border)}
+  & .ac-perf{color:var(--adt-color-status-ok)}
+  & .ac-intruder-status{color:var(--adt-color-status-caution)}
+}

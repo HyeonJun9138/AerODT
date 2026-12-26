@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/tiltrotor_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/tiltrotor_mixer.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 
 const TiltrotorMixer::MixerMatrix TiltrotorMixer::kMultirotorMatrix{{
     {-0.5, 0.5, 0.5, 1.0, 0.0},
@@ -51,26 +51,35 @@ TiltrotorMixer::TiltrotorMixer(MixerParameters parameters) : parameters_(paramet
 }
 
 std::vector<double> TiltrotorMixer::Mix(const ControlAxes& controls) const {
+  const Outputs output = MixBlended(Blended(controls.allocation_blend.value_or(controls.tilt)), controls);
+  return {output.begin(), output.begin() + static_cast<std::ptrdiff_t>(parameters_.actuator_count)};
+}
+
+TiltrotorMixer::MixerMatrix TiltrotorMixer::Blended(double blend) const {
+  if (!std::isfinite(blend)) throw std::invalid_argument("SimpleFlight mixer controls must be finite.");
+  blend = std::clamp(blend, 0.0, 1.0);
+  MixerMatrix matrix;
+  for (std::size_t actuator = 0; actuator < matrix.size(); ++actuator)
+    for (std::size_t axis = 0; axis < matrix[actuator].size(); ++axis)
+      matrix[actuator][axis] = kMultirotorMatrix[actuator][axis] * (1.0 - blend) + kFixedWingMatrix[actuator][axis] * blend;
+  return matrix;
+}
+
+TiltrotorMixer::Outputs TiltrotorMixer::MixBlended(const MixerMatrix& matrix, const ControlAxes& controls) const {
   if (!std::isfinite(controls.roll) || !std::isfinite(controls.pitch) ||
       !std::isfinite(controls.yaw) || !std::isfinite(controls.throttle) ||
-      !std::isfinite(controls.tilt) ||
-      (controls.allocation_blend && !std::isfinite(*controls.allocation_blend))) {
+      !std::isfinite(controls.tilt)) {
     throw std::invalid_argument("SimpleFlight mixer controls must be finite.");
   }
 
+  Outputs output{};
   const double tilt = std::clamp(controls.tilt, 0.0, 1.0);
-  const double blend = std::clamp(controls.allocation_blend.value_or(tilt), 0.0, 1.0);
-  const std::array<double, 5> input{
-      controls.roll, controls.pitch, controls.yaw, controls.throttle, tilt};
-  std::vector<double> output(parameters_.actuator_count, 0.0);
   for (std::size_t actuator = 0; actuator < parameters_.actuator_count; ++actuator) {
-    for (std::size_t axis = 0; axis < input.size(); ++axis) {
-      if (controls.collective_tilt_only && actuator >= 4 && actuator < 8 && axis == 2)
-        continue;  // Yaw remains on rotor torque pairs; nacelles move together.
-      const double coefficient = kMultirotorMatrix[actuator][axis] * (1.0 - blend) +
-                                 kFixedWingMatrix[actuator][axis] * blend;
-      output[actuator] += coefficient * input[axis];
-    }
+    const MixerRow& row = matrix[actuator];
+    double sum = 0.0 + row[0] * controls.roll + row[1] * controls.pitch;
+    // Yaw remains on rotor torque pairs where the nacelles move together.
+    if (!(controls.collective_tilt_only && actuator >= 4 && actuator < 8)) sum += row[2] * controls.yaw;
+    output[actuator] = sum + row[3] * controls.throttle + row[4] * tilt;
   }
 
   const auto rotor_end = output.begin() + static_cast<std::ptrdiff_t>(parameters_.rotor_count);
@@ -86,11 +95,11 @@ std::vector<double> TiltrotorMixer::Mix(const ControlAxes& controls) const {
     for (std::size_t rotor = 0; rotor < parameters_.rotor_count; ++rotor) output[rotor] /= scale;
   }
 
-  for (std::size_t actuator = parameters_.rotor_count; actuator < output.size(); ++actuator) {
+  for (std::size_t actuator = parameters_.rotor_count; actuator < parameters_.actuator_count; ++actuator) {
     output[actuator] = std::clamp(output[actuator], parameters_.minimum_control_output,
                                  parameters_.maximum_control_output);
   }
   return output;
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

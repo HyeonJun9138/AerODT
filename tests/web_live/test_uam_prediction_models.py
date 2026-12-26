@@ -46,15 +46,15 @@ def test_the_three_horizons_are_listed_even_when_nothing_is_installed(tmp_path):
 
 
 def test_an_installed_model_says_what_it_needs_and_why_it_still_cannot_run(tmp_path):
-    """The weights arrived; how the pieces compose did not. Two readings of the
-    same tensors give different answers, so it says so instead of guessing."""
+    """The weights arrived; the proof that they answer as their author's did not."""
     described = uam.describe_models(package(tmp_path))
     assert uam.installed(tmp_path) == 3
     short = described[0]
     assert short["installed"] is True
     assert short["ready"] is False
-    assert "1,280" in short["reason"], "the gap is named, not hand-waved"
-    assert "RouteMlpTrajectoryRegressor" in short["reason"], "and so is what would close it"
+    assert short["reason"] == "원본 입출력 및 현재 가중치 검증이 필요합니다."
+    compared = next(model for model in ai_models.describe_ai_models(uam_root=tmp_path) if model["model_id"] == uam.COMPARISON_ID)
+    assert compared["reason"] == short["reason"], "the three at once wait for the same thing"
     # What it must be given, in the operator's words.
     requirement = uam.requirement_text(short)
     assert "25점" in requirement and "9.6초" in requirement and "48구간" in requirement

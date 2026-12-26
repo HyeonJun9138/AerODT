@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -6,17 +7,17 @@
 #include <stdexcept>
 
 #include "aerodt/data/run_recorder.hpp"
-#include "aerodt/digital_twin/runtime/uam_runtime_config.hpp"
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/simple_flight_mixer.hpp"
+#include "aerodt/engine/runtime/uam_runtime_config.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/simple_flight_mixer.hpp"
 #include "models/packages/vehicles/air/front_tiltrotor_uam/0.1.0/front_tiltrotor_config.hpp"
 #include "models/packages/vehicles/air/front_tiltrotor_uam/0.2.0/front_tiltrotor_operational_config.hpp"
 #include "models/packages/vehicles/air/joby_tiltrotor_uam/0.1.0/joby_tiltrotor_config.hpp"
 #include "models/packages/vehicles/air/tiltrotor_uam/conventional1600/0.1.0/conventional1600_config.hpp"
 
-using namespace aerodt::digital_twin::runtime;
-using namespace aerodt::digital_twin::simulation::control::simple_flight;
+using namespace aerodt::engine::runtime;
+using namespace aerodt::engine::simulation::control::simple_flight;
 using aerodt::foundation::math::Quaternion;
 
 namespace {
@@ -207,7 +208,7 @@ int main(int argc, char** argv) {
          {"controller", config.controller_id}, {"pitch_search_deg", "[-20,20]; coarse 0.5, refine 0.01"},
          {"force_tolerance_n", "5"}, {"moment_tolerance_nm", "5"},
          {"roll_yaw_deg", "0"}, {"mass_kg", "1600"}, {"air_density_kgpm3", "1.225"}});
-    const aerodt::digital_twin::contracts::Wrench request{
+    const aerodt::engine::contracts::Wrench request{
       .force_ned_n = config.fast_physics.gravity_ned_mps2 * -config.fast_physics.mass_kg};
     int feasible_count = 0;
     for (double speed : {0., 10., 20., 30., 40., 50., 55.}) {

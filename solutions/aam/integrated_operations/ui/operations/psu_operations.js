@@ -243,15 +243,15 @@ export class PsuOperations {
         [assignment.planned_stand??'미제공','계획 주기장'],[assignment.assigned_stand??'미확보','배정 주기장']]
         .map(([value,label])=>e('div',{},e('small',{text:label}),e('strong',{text:value})))),
       ...(forecast?[e('div',{class:'psu-arrival-forecast'},
-        e('strong',{text:`${ground||r.released_s!=null?'최근 접지 예측':'예상 접지 순서'} · ${r.fato}${Number.isInteger(forecast.order)?` ${forecast.order}번째`:''}`}),
-        e('p',{class:'ops-note',text:`예상 추가 대기 ${Number.isFinite(forecast.expected_wait_s)?Math.round(forecast.expected_wait_s)+'초':'미산출'} · 예상 접지 잔량 ${Number.isFinite(soc)?soc.toFixed(1)+'%':'미산출'}`}),
+        e('strong',{text:`${ground||r.released_s!=null?'최근 접지 예측':'예상 접지 순서'}: ${r.fato}${Number.isInteger(forecast.order)?` ${forecast.order}번째`:''}`}),
+        e('p',{class:'ops-note',text:`예상 추가 대기 ${Number.isFinite(forecast.expected_wait_s)?Math.round(forecast.expected_wait_s)+'초':'미산출'}, 예상 접지 잔량 ${Number.isFinite(soc)?soc.toFixed(1)+'%':'미산출'}`}),
         ...(risk?[e('strong',{text:risk})]:[]),
-        ...(forecast.group_warning?[e('p',{class:'ops-note',text:`${r.fato} · ${forecast.group_warning}`})]:[]),
+        ...(forecast.group_warning?[e('p',{class:'ops-note',text:`${r.fato}: ${forecast.group_warning}`})]:[]),
         ...(forecast.reason?[e('p',{class:'ops-note',text:forecast.reason})]:[]))]:[]),
       e('p',{class:'psu-instruction','data-state':s.id,text:this.stale?`수신 지연, 최근 확인한 지시: ${reason}`:reason}),
       ...(i.holding_slot && Array.isArray(i.holding_target) && i.holding_target.length===3 &&
           i.holding_target.every(Number.isFinite) ? [e('p',{class:'ops-note',
-        text:`PSU 대기점 ${i.holding_slot} · 위도 ${i.holding_target[0].toFixed(5)}°, 경도 ${i.holding_target[1].toFixed(5)}°, 타원체고 ${Math.round(i.holding_target[2])} m`})] : []),
+        text:`PSU 대기점 ${i.holding_slot}, 위도 ${i.holding_target[0].toFixed(5)}°, 경도 ${i.holding_target[1].toFixed(5)}°, 타원체고 ${Math.round(i.holding_target[2])} m`})] : []),
       ...decision.fields.filter(field=>diagnosticKeys.has(field.key)).map(field=>
         e('p',{class:'ops-note',text:`${field.label}: ${field.value}`})),
       ...(groundForecast(r,now)?[e('p',{class:'ops-note',text:groundForecast(r,now)})]:[]),

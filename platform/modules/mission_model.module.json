@@ -8,7 +8,8 @@
   "requires": [
     "aircraft_model",
     "environment_model",
-    "model_configuration"
+    "model_configuration",
+    "foundation"
   ],
   "owns": [
     "engine/simulation/mission_phases.py",
@@ -16,7 +17,36 @@
     "engine/simulation/route_clearance.py",
     "tests/validation/test_route_building_clearance.py",
     "models/flight_plan.py",
-    "tests/visual_assets/test_aircraft_ground_footprint.py"
+    "tests/visual_assets/test_aircraft_ground_footprint.py",
+    "engine/simulation/bindings/mission_phases.cpp",
+    "engine/simulation/bindings/route_clearance.cpp",
+    "models/bindings/flight_plan.cpp",
+    "models/include/aerodt/models/boarding_records.hpp",
+    "models/include/aerodt/models/flight_plan.hpp",
+    "models/include/aerodt/models/height_datum.hpp",
+    "models/include/aerodt/models/layout_records.hpp",
+    "models/src/flight_plan.cpp",
+    "models/src/flight_plan_records.cpp",
+    "engine/simulation/bindings/skid_transport.cpp",
+    "engine/simulation/include/aerodt/engine/simulation/mission_phases.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/route_clearance.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/route_key.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/skid_transport.hpp",
+    "engine/simulation/src/mission_phases.cpp",
+    "engine/simulation/src/route_clearance.cpp",
+    "engine/simulation/src/route_clearance_plan.cpp",
+    "engine/simulation/src/route_key.cpp",
+    "engine/simulation/src/skid_transport.cpp",
+    "engine/simulation/src/skid_transport_bays.cpp",
+    "models/bindings/passenger_boarding.cpp",
+    "models/include/aerodt/models/passenger_boarding.hpp",
+    "models/passenger_boarding.py",
+    "models/src/passenger_boarding.cpp",
+    "models/src/passenger_boarding_crew.cpp",
+    "models/src/passenger_boarding_records.cpp",
+    "models/src/passenger_boarding_walks.cpp",
+    "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/uam_mission_sequencer.hpp",
+    "solutions/aam/integrated_operations/mission/src/uam_mission_sequencer.cpp"
   ],
   "must_not_import": [
     "server",

@@ -21,57 +21,6 @@ def multiply(a, b):
     return [[sum(a[i][k]*b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
 
 
-def bake_rest_skins(r):
-    """Bake the actual exported rest pose, not an assumed identity bind pose."""
-    d = r.doc
-    parents = {c: i for i, n in enumerate(d['nodes']) for c in n.get('children', [])}
-    cache = {}
-    def world(i):
-        if i in cache: return cache[i]
-        n = d['nodes'][i]; x, y, z, w = n.get('rotation', [0, 0, 0, 1])
-        m = [[1-2*y*y-2*z*z, 2*x*y-2*z*w, 2*x*z+2*y*w, 0],
-             [2*x*y+2*z*w, 1-2*x*x-2*z*z, 2*y*z-2*x*w, 0],
-             [2*x*z-2*y*w, 2*y*z+2*x*w, 1-2*x*x-2*y*y, 0], [0, 0, 0, 1]]
-        if 'matrix' in n: m = [[n['matrix'][c*4+a] for c in range(4)] for a in range(4)]
-        else:
-            for a in range(3):
-                for c, scale in enumerate(n.get('scale', [1, 1, 1])): m[a][c] *= scale
-                m[a][3] = n.get('translation', [0, 0, 0])[a]
-        cache[i] = multiply(world(parents[i]), m) if i in parents else m
-        return cache[i]
-    for n in d['nodes']:
-        if 'skin' not in n: continue
-        assert not any(k in n for k in ('matrix', 'translation', 'rotation', 'scale'))
-        skin = d['skins'][n['skin']]
-        ib = read_accessor(d, r.bin, skin['inverseBindMatrices'])
-        matrices = [multiply(world(j), [[v[c*4+a] for c in range(4)] for a in range(4)]) for j, v in zip(skin['joints'], ib)]
-        for p in d['meshes'][n['mesh']]['primitives']:
-            attrs = p['attributes']; joints = read_accessor(d, r.bin, attrs['JOINTS_0']); weights = read_accessor(d, r.bin, attrs['WEIGHTS_0'])
-            for key in ('POSITION', 'NORMAL'):
-                values = read_accessor(d, r.bin, attrs[key]); out = []
-                for v, js, ws in zip(values, joints, weights):
-                    total = sum(ws); assert total > 0
-                    # Export bones have orthogonal rotations and uniform scale.
-                    # Normals use inverse-scale rotations, then renormalize.
-                    result = [0., 0., 0.]
-                    for j, weight in zip(js, ws):
-                        if not weight: continue
-                        m = matrices[j]
-                        scale2 = sum(m[a][0]**2 for a in range(3))
-                        for a in range(3):
-                            value = sum(m[a][c]*v[c] for c in range(3))
-                            value = value + m[a][3] if key == 'POSITION' else value/max(scale2, 1e-16)
-                            result[a] += value*weight/total
-                    if key == 'NORMAL':
-                        length = math.sqrt(sum(v*v for v in result)) or 1
-                        result = [v/length for v in result]
-                    out.append(result)
-                attrs[key] = add_accessor(d, r.bin, out, kind='VEC3', component=5126, target=34962)
-            for key in list(attrs):
-                if key.startswith(('JOINTS_', 'WEIGHTS_')): del attrs[key]
-        n.pop('skin'); n.pop('children', None)
-
-
 class Rig:
     def __init__(self, identifier, source=None):
         self.directory = LIB / identifier

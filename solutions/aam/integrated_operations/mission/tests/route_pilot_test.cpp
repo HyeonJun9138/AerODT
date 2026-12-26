@@ -1,14 +1,14 @@
-#include "aerodt/user_application/uam_mission/route_pilot.hpp"
+#include "aerodt/solutions/aam/mission/route_pilot.hpp"
 
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
 
-using namespace aerodt::user_application::uam_mission;
-using aerodt::digital_twin::contracts::VehicleState;
-using aerodt::digital_twin::simulation::control::simple_flight::
+using namespace aerodt::solutions::aam::mission;
+using aerodt::engine::contracts::VehicleState;
+using aerodt::engine::simulation::control::simple_flight::
     PositionYawRateGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::
+using aerodt::engine::simulation::control::simple_flight::
     VelocityYawAngleGoalNed;
 
 void Require(bool condition, const char* message) {

@@ -1,7 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
 
 // Read-only display telemetry. The first three channels are measured actuator
 // angles. Channel four is the measured rudder angle where the aircraft has a
@@ -11,7 +11,7 @@
 struct SurfaceTelemetry {
   std::array<double, 4> degrees{};
   bool valid{};
-  void Capture(const aerodt::digital_twin::runtime::UamTickResult& tick) {
+  void Capture(const aerodt::engine::runtime::UamTickResult& tick) {
     int found=0;
     bool rudder=false;
     for (const auto& surface : tick.control_surfaces) {

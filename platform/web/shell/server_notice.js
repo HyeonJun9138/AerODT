@@ -1,16 +1,25 @@
 // One idle, receive-only connection per document. No polling on the flight loop.
-let socket, retry, tick, panel, pending, deadline;
+let socket, retry, tick, panel, pending, deadline, placing;
 let delay = 1000;
+let met = false; // this page has spoken with a server before
 
 function showNotice() {
   const box = document.createElement('div');
   box.className = 'server-notice';
   box.setAttribute('role', 'alert');
   box.innerHTML = '<b role="timer"></b><div><strong></strong><small></small><a hidden>다시 접속</a></div>';
-  document.body.append(box);
+  place(box);
+  clearInterval(placing);
+  placing = setInterval(place, 1000, box);
   const link = box.querySelector('a');
   link.href = '/';
   return {box, link, count: box.querySelector('b'), title: box.querySelector('strong'), detail: box.querySelector('small')};
+}
+
+// A modal window (home, a cover) hides and locks whatever stands outside it: the notice goes with the one in front.
+function place(box) {
+  const front = document.elementFromPoint(window.innerWidth / 2, 1)?.closest('dialog') ?? document.body;
+  if (box.parentNode !== front && !box.contains(front)) front.append(box);
 }
 
 function countdown() {
@@ -69,6 +78,28 @@ if (trigger && historyDialog) {
   historyDialog.addEventListener('keydown', event => event.stopPropagation());
 }
 
+function signInAgain(version) {
+  clearTimeout(tick);
+  pending = null;
+  met = true;
+  panel ??= showNotice();
+  panel.count.hidden = false;
+  panel.count.textContent = '✓';
+  panel.title.textContent = '서버가 준비되었습니다';
+  panel.detail.textContent = 'AeroDT v' + version + ', 다시 로그인해 주세요.';
+  panel.link.hidden = false;
+}
+
+// A server that went without a word (a crash, the computer started again) comes back without this page's sign-in, and
+// every press would fail with a reason of its own. Asked once for each connection found again.
+async function askSignIn(version) {
+  const generation = visit;
+  try {
+    const response = await fetch('/api/v1/host/session', {cache:'no-store', signal:AbortSignal.timeout(4000)});
+    if (response.status === 401 && generation === visit && !pending) signInAgain(version);
+  } catch { /* Gone again: the next connection asks. */ }
+}
+
 function update({version, state, remaining_ms, updates}) {
   document.querySelectorAll('[data-server-version]').forEach(el => { el.textContent = 'v' + version; });
   if (state === 'ready') {
@@ -77,14 +108,12 @@ function update({version, state, remaining_ms, updates}) {
       trigger.disabled = false;
       if (historyDialog.open) showHistory();
     }
-    if (!pending) return;
-    clearTimeout(tick);
-    pending = null;
-    panel.count.hidden = false;
-    panel.count.textContent = '✓';
-    panel.title.textContent = '서버가 준비되었습니다';
-    panel.detail.textContent = 'AeroDT v' + version + ' · 다시 로그인해 주세요.';
-    panel.link.hidden = false;
+    if (!pending) {
+      if (met && trigger) void askSignIn(version);
+      met = true;
+      return;
+    }
+    signInAgain(version);
     return;
   }
   if (state !== 'restart' && state !== 'shutdown') return;
@@ -96,8 +125,8 @@ function update({version, state, remaining_ms, updates}) {
   panel.count.hidden = false;
   panel.link.hidden = true;
   panel.title.textContent = state === 'restart' ? '잠시 후 서버가 재시작됩니다' : '잠시 후 서버가 종료됩니다';
-  panel.detail.textContent = (state === 'restart' ? '사유 · 업데이트' : '사유 · 운영자 종료') +
-    '　|　현재 v' + version + ' · 작업을 저장해 주세요.';
+  panel.detail.textContent = (state === 'restart' ? '사유: 업데이트' : '사유: 운영자 종료') +
+    '　|　현재 v' + version + ', 작업을 저장해 주세요.';
   countdown();
 }
 
@@ -118,7 +147,7 @@ async function reconnect() {
       function elapsed() {
         const s = Math.floor((performance.now() - since) / 1000);
         const duration = [Math.floor(s/3600), Math.floor(s/60)%60, s%60].map(n => String(n).padStart(2,'0')).join(':');
-        panel.detail.textContent = '시작 ' + info.started.slice(11,19) + ' KST · 경과 ' + duration;
+        panel.detail.textContent = '시작 ' + info.started.slice(11,19) + ' KST, 경과 ' + duration;
         tick = setTimeout(elapsed, 1000);
       }
       clearTimeout(tick);
@@ -156,9 +185,11 @@ window.addEventListener('pagehide', () => {
   visit++;
   clearTimeout(retry);
   clearTimeout(tick);
+  clearInterval(placing);
   socket?.close();
   socket = null;
   historyDialog?.close();
   panel?.box.remove();
   panel = pending = null;
+  met = false;
 });

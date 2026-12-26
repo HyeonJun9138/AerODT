@@ -171,7 +171,7 @@ test('wingborne the same hands show other things: the left one more and less pow
   controls.destroy();
 });
 
-test('the rooms say what the hands do as the aircraft changes: hovering, then wingborne; the cockpit is wingborne',()=>{
+test('the rooms and the map say what the hands do as the aircraft changes: hovering, then wingborne',()=>{
   const room=read('solutions/aam/flight_simulation/ui/drone_studio.js');
   assert.match(room,/import \{TouchSticks, prefersTouch, HOVER_MARKS, WING_MARKS\} from '\.\.\/\.\.\/\.\.\/\.\.\/platform\/web\/shell\/touch_sticks\.js';/);
   assert.match(room,/const TAXI_MARKS = \[HOVER_MARKS\[0\],HOVER_MARKS\[0\]\];/,'either hand drives and turns on deck');
@@ -182,8 +182,8 @@ test('the rooms say what the hands do as the aircraft changes: hovering, then wi
   const marked=room.match(/const PILOT_MARKS = \{(.*)\};/)[1].split(',').map(part=>part.trim().split(':')[0]);
   assert.deepEqual(guides.sort(),marked.sort());
   const cockpit=read('solutions/aam/integrated_operations/ui/cockpit/manual_flight_panel.js');
-  assert.match(cockpit,/import \{TouchSticks, prefersTouch, WING_MARKS\} from '\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/platform\/web\/shell\/touch_sticks\.js';/);
-  assert.match(cockpit,/'피치와 롤'\]\);this\.touch\.mark\(\.\.\.WING_MARKS\);/);
+  assert.match(cockpit,/import \{TouchSticks, prefersTouch, HOVER_MARKS, WING_MARKS\} from '\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/platform\/web\/shell\/touch_sticks\.js';/);
+  assert.match(cockpit,/'전후와 좌우'\]\],marks:HOVER_MARKS\}/);assert.match(cockpit,/'피치와 롤'\]\],marks:WING_MARKS\}/);
 });
 
 test('the mark the thumb is pushed towards lights, with the word above saying the same, and both rest when it is let go',()=>{
@@ -222,6 +222,6 @@ test('a plain disc with its marks: no ring of ticks, no cross hairs, and the wor
   assert.match(read('platform/web/shell/touch_sticks.js'),/\},marks,thumb\);/);
   const cockpit=read('solutions/aam/integrated_operations/ui/cockpit/manual_flight_panel.js');
   assert.match(cockpit,/'왼쪽 회전','오른쪽 회전','출력과 회전'\]/);assert.match(cockpit,/'왼쪽 기울임','오른쪽 기울임','피치와 롤'\]/);
-  const words=[...cockpit.matchAll(/this\.touch\.describe\(([\s\S]*?)\);/g)].map(match=>match[1]).join('');
+  const words=cockpit.match(/const STICKS=\{[\s\S]*?\n\};/)[0];
   assert.ok(words.length>40&&!words.includes('·'),'no middle dot between words');
 });

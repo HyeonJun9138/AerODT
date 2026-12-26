@@ -110,7 +110,7 @@ def main() -> None:
         / "simulation"
         / "include"
         / "aerodt"
-        / "digital_twin"
+        / "engine"
         / "simulation"
     )
     require(
@@ -180,7 +180,7 @@ def main() -> None:
             / "runtime"
             / "include"
             / "aerodt"
-            / "digital_twin"
+            / "engine"
             / "runtime"
             / "uam_vehicle_runtime.hpp"
         ).is_file(),
@@ -192,8 +192,9 @@ def main() -> None:
             / "solutions/aam/integrated_operations/mission"
             / "include"
             / "aerodt"
-            / "user_application"
-            / "uam_mission"
+            / "solutions"
+            / "aam"
+            / "mission"
             / "uam_mission_sequencer.hpp"
         ).is_file(),
         "native UAM mission sequencer is missing",

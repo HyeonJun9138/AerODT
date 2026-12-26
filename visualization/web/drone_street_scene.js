@@ -926,7 +926,6 @@ export class DroneStreetScene {
     };
     now(step);
   }
-  setWide(wide){this.wide=wide;this.zoomGoal=null;this.camera.zoom=1;this.draw();}
   // The marks are dressed for what they lie on (the map by day or by night, or a photograph of the scene) and for
   // how far off they are seen (drone_flight_ribbon.js).
   dressMarks(){

@@ -14,7 +14,7 @@ from test_paused_queue_escape import stopped_leader, point
 def test_native_follower_vacates_future_corridor_before_leader_resumes_without_infringement(reverse, record_property):
     try:
         lib = NativePilotLibrary()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         pytest.skip('native pilot library unavailable')
     q, initial = stopped_leader()
     rejoin, escape = point(1000, 0), point(200, 200)

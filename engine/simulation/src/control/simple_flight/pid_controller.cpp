@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/pid_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/pid_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 
 PidController::PidController(PidParameters parameters) : parameters_(parameters) {
   if (!std::isfinite(parameters_.proportional_gain) ||
@@ -75,4 +75,4 @@ double PidController::Output() const noexcept { return output_; }
 
 double PidController::IntegralTerm() const noexcept { return integral_term_; }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

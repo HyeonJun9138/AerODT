@@ -6,6 +6,7 @@ import {CameraSurfaceMaterial,CameraTexturePixels} from '/visualization/camera_s
 import {addFacadeStereo,stereoBaseline,StereoExposureReader} from '/visualization/camera_facade_stereo.js';
 import {sourcePixels,SurfacePhotoInspector} from './surface_photo_inspector.js';
 import {expandOpticalPlanes,openWideTrafficPhoto} from '/communication/drone_camera_stream.js';
+import {workspaceUrl} from '../../../../../platform/web/shell/simulation_workspace.js';
 const api='/api/v1/drone/urban';
 const opticalRgba='application/vnd.aerodt.optical-rgba.v1';
 const opticalPlanes='application/vnd.aerodt.optical-planes.v1';
@@ -245,7 +246,7 @@ export class UrbanPerceptionPanel {
           const model=(await response.json()).campus;
           if(epoch!==this.epoch)return;
           if(!calibratedFor(model,sample.observation.rig))throw Error('Camera calibration mismatch');
-          const worker=this.liveWorker=new Worker(new URL('./live_street_worker.js',import.meta.url),{type:'module'});
+          const worker=this.liveWorker=new Worker(workspaceUrl(new URL('./live_street_worker.js',import.meta.url)),{type:'module'});
           this.liveFrames=new Map();this.activeModel=model;
           this.liveRoadMap=this.roadMapFor?.(sample.observation)??null;
           const checked=key=>model[key]?.source_sha256===model.sha256?model[key]:null;
@@ -914,7 +915,7 @@ export class UrbanPerceptionPanel {
   async nativeBirds(){
     const bitmap=await createImageBitmap(this.exposure);
     if(this.dead){bitmap.close();return [];}
-    this.worker??=new Worker(new URL('./bird_detail_worker.js',import.meta.url),{type:'module'});
+    this.worker??=new Worker(workspaceUrl(new URL('./bird_detail_worker.js',import.meta.url)),{type:'module'});
     return new Promise(resolve=>{
       const finish=birds=>{clearTimeout(timer);this.finishWorker=null;resolve(birds);};
       const timer=setTimeout(()=>{this.detailError='Worker timed out';this.worker?.terminate();this.worker=null;finish([]);},12000);

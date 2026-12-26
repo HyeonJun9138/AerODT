@@ -93,7 +93,7 @@ export async function fullTestFile(window, id, definition, format, signal, progr
         first = false;
       }
     } else if (response.status !== 404 || item.status === 'done') {
-      throw new Error(`${item.index + 1}번 시험 기록을 읽을 수 없습니다 (HTTP ${response.status})`);
+      throw new Error(`${item.index + 1}번 시험 기록 읽기 실패 (HTTP ${response.status})`);
     }
     entries.push({item, file: csv ? file : null});
     progress(entries.length, test.cases.length);

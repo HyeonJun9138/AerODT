@@ -1,4 +1,4 @@
-"""Exercise the production WebGL2 projection on two in-line actuator disks, offline."""
+"""Exercise the production WebGL2 projection offline: two in-line actuator disks, and the open boundary."""
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -76,9 +76,57 @@ RUN = """async fitted => {
 }"""
 
 
-@pytest.mark.parametrize("fitted", [False, True], ids=["uniform", "stretched"])
-def test_downstream_disk_responds_after_forward_drive_starts(fitted):
-    """Another motor must not receive the steady analytical solution on the first step."""
+# One hovering rotor in still air. Air enters by the top and the sides and leaves below.
+# Returns, for every outer cell in the middle of a face, what the boundary holds and what it
+# should hold given the flow beside it.
+OPEN = """async () => {
+  const T = await import('three');
+  const {VolumeSolver} = await import('/volume_solver.js');
+  const {volumeGrid, voxelHull, volumeInputs} = await import('/volume_grid.js');
+  const {solveDrives, rotorSetup} = await import('/powered_wake.js');
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2');
+  if (!gl?.getExtension('EXT_color_buffer_float')) return null;
+  const renderer = new T.WebGLRenderer({canvas, context: gl});
+  const stats = {geometry:{extent_m:8, clearance_m:1, motors:[{tilt:true,x:0,y:0,z:0,spin:1}]},
+      rho:1.225, disk_loading:220, thrust_weight:1.65, tunnel:{speed:0}};
+  const design = {length_m:6,diameter_m:2,motor_kw:28};
+  const pose = {alpha:0,tilt:0};
+  const field = solveDrives(rotorSetup(design,stats,0,0,{power:75,target:'all'}));
+  const grid = volumeGrid(32), {nx,ny,nz,cols,width,height} = grid;
+  const flow = new VolumeSolver(renderer,grid,voxelHull(grid,[]));
+  try{
+    await flow.prepare();
+    const dt = volumeInputs(grid,stats,pose,field,design).dt;
+    for(let i=0;i<90;i++)flow.advance(dt,stats,pose,field,'overview',false,design);
+    const read = async target=>{
+      const raw = await renderer.readRenderTargetPixelsAsync(target,0,0,width,height,new Uint16Array(4*width*height));
+      return Float32Array.from(raw,T.DataUtils.fromHalfFloat);
+    };
+    // After a step: its result, the state it started from, the advected and the provisional velocity.
+    const [now,before,advected,provisional] = [await read(flow.state),await read(flow.next),await read(flow.predictor),await read(flow.interim)];
+    const at = (x,y,z)=>4*(x+(z%cols)*nx+width*(y+Math.floor(z/cols)*ny));
+    const size = [nx,ny,nz], cells = [];
+    for(let axis=0;axis<3;axis++)for(const side of [0,1]){
+      const [a,b] = [0,1,2].filter(k=>k!==axis);
+      for(let i=1;i<size[a]-1;i++)for(let j=1;j<size[b]-1;j++){
+        const p=[0,0,0], q=[0,0,0];
+        p[a]=q[a]=i;p[b]=q[b]=j;p[axis]=side?size[axis]-1:0;q[axis]=side?size[axis]-2:1;
+        const inward = side?-1:1, outer = at(...p), inner = at(...q);
+        const entry = Math.max(0,inward*provisional[inner+axis]);
+        cells.push({axis,side,held:now[outer+3],expected:-.5*flow.u.stepH.value*entry*entry,entry,
+          entering:inward*before[inner+axis]>0,
+          crossflow:Math.hypot(advected[outer+a],advected[outer+b]),inside:Math.hypot(before[inner+a],before[inner+b]),
+          normal:advected[outer+axis],copied:before[inner+axis]});
+      }
+    }
+    return {cells,error:gl.getError()};
+  }finally{flow.dispose();renderer.dispose();}
+}"""
+
+
+def evaluate(script, arg=None):
+    """Run a script against the lab's own modules on a blank page. Skip where that is not possible."""
     pw = pytest.importorskip("playwright.sync_api")
     if not (THREE / "three.module.js").is_file():
         pytest.skip("Requires Three from the visual assets environment")
@@ -105,13 +153,20 @@ def test_downstream_disk_responds_after_forward_drive_starts(fitted):
             errors = []
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
             page.goto("http://localhost/")
-            result = page.evaluate(RUN, fitted)
+            result = page.evaluate(script, arg)
             if result is None:
                 pytest.skip("Requires floating point WebGL2 render targets")
             assert not errors
         finally:
             browser.close()
     assert result["error"] == 0
+    return result
+
+
+@pytest.mark.parametrize("fitted", [False, True], ids=["uniform", "stretched"])
+def test_downstream_disk_responds_after_forward_drive_starts(fitted):
+    """Another motor must not receive the steady analytical solution on the first step."""
+    result = evaluate(RUN, fitted)
     assert result["center"] == pytest.approx(12 if fitted else 8, abs=0.025)
     on, off = result["on"], result["off"]
     assert on[0] == off[0]
@@ -119,3 +174,27 @@ def test_downstream_disk_responds_after_forward_drive_starts(fitted):
     assert on[-1]["through"] > off[-1]["through"] + 0.4
     assert on[-1]["thrust"] < off[-1]["thrust"] - 3
     assert abs(on[-1]["wing"] - off[-1]["wing"]) > 0.5
+
+
+def test_air_drawn_in_through_the_open_boundary_gains_no_energy():
+    """Entering air arrives below ambient pressure by its dynamic pressure and without the wake's crossflow.
+
+    With ambient pressure and a copy of the inside velocity there, air gains energy on its way in.
+    An eddy of the wake that turns back at the outlet then grows until the whole flow breaks up,
+    as it did after the rotors stopped or the pitch changed.
+    """
+    cells = evaluate(OPEN)["cells"]
+    drawn = [c for c in cells if c["entry"] > 0.05]
+    leaving = [c for c in cells if c["entry"] == 0]
+    assert len(drawn) > 200 and len(leaving) > 50
+    # Below ambient by the dynamic pressure of the entering air, ambient where it leaves.
+    for c in drawn:
+        assert c["held"] == pytest.approx(c["expected"], rel=4e-3)
+    assert all(c["held"] == 0 for c in leaving)
+    # The rotor pushes air down: in by the top, out by the bottom under the disk.
+    assert max(c["entry"] for c in cells if c["axis"] == 1 and c["side"] == 1) > 0.05
+    assert any(c["entry"] == 0 for c in cells if c["axis"] == 1 and c["side"] == 0)
+    # Entering air brings the wind's crossflow, here none, and keeps its own speed through the face.
+    entering = [c for c in cells if c["entering"]]
+    assert any(c["inside"] > 0.02 for c in entering)
+    assert all(c["crossflow"] == 0 and c["normal"] == c["copied"] for c in entering)

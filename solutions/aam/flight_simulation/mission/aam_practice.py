@@ -1,20 +1,25 @@
 """Civil AAM hand-flying practice on the drone field, using installed aircraft packages."""
 import json
+from math import isfinite
 import re
-from math import cos, isfinite, pi, radians, sin
 
 from communication.python.manual_runtime import ManualRuntime
 from communication.python.native_model_artifacts import artifact_path
 from engine.dynamics import resolve_flight
+from engine.dynamics.civil import hand_cruise
 from engine.dynamics.multirotor.runtime import WIND_PROFILES
-from engine.runtime.vdt_kp2 import wind_at
+from foundation.native import load
 from models.visual_catalog import KP2_NAMES
 
-from .aam_practice_multirotor import MultirotorPracticeRuntime, is_python_multirotor
+from .aam_practice_multirotor import is_python_multirotor, multirotor_practice
 from .aam_practice_multirotor import practice_model as multirotor_practice_model
-from .aam_practice_vdt import VdtPracticeRuntime, definition_of, is_vdt
-from .flight import clamp
+from .aam_practice_vdt import definition_of, is_vdt, vdt_practice
 
+_native = load("practice_aircraft")
+
+# By hand on the rotors, at the highest sensitivity. The usual one climbs at about 2.2 m/s: 이륙 asks for 2.1 m/s, and KP-2A has 3 in its
+# VDT room as well. With 0.8 somebody who held W for ten seconds saw nothing happen.
+CLIMB_MPS = 3.
 
 # A native model can have more than one exterior. The flight always uses its original binding.
 AIRCRAFT = {
@@ -24,13 +29,11 @@ AIRCRAFT = {
     "amvlab_evtol": ("AMVLab 6인승", "AMVLab 6-seat"),
     "volocity": ("VoloCity", "VoloCity"),
 }
-# Practice aircraft flown by a Python plant that takes the field's velocity intent directly.
-PYTHON_PRACTICE = (VdtPracticeRuntime, MultirotorPracticeRuntime)
 
 
 def _binding(identifier, root):
-    """The single-flight dynamics of a practice aircraft, and its manual library (None for a Python plant: VDT, or
-    the multirotor plant of the VoloCity)."""
+    """The single-flight dynamics of a practice aircraft, and its manual library (None for a plant of the program: VDT, or
+    the multirotor of the VoloCity)."""
     if identifier not in AIRCRAFT:
         raise ValueError("조종 연습 기체를 다시 선택하세요.")
     binding = resolve_flight("aam", identifier, use="single")
@@ -38,7 +41,7 @@ def _binding(identifier, root):
         return binding, None
     if binding.package.visual_asset_id != identifier:
         raise ValueError("기체와 비행 모델이 일치하지 않습니다.")
-    return binding, artifact_path("manual", binding.package.native_variant, root, practice_wind=True)
+    return binding, artifact_path("manual", binding.package.native_variant, root)
 
 
 def _check_native(binding, path):
@@ -121,148 +124,47 @@ def practice_models(root):
         except (ValueError, KeyError, AttributeError, OSError, RuntimeError, TypeError, ZeroDivisionError):
             # Optional aircraft must not break the base six-aircraft simulator.
             continue
+        # Figures for a hand on the wing: T leads from the hover to the cruise and back.
+        hand = hand_cruise(identifier)
         base = f"/visual-assets/aircraft/civilian/{identifier}"
         look = dict(model_url=f"{base}/{visual['path']}?v={sha[:12]}", preview_url=f"{base}/{preview}")
         if identifier == "kp2a":
             look.update(_kp2a_looks(folder, visual, look))
+        # A seat to look out of: the room reads the record in the asset.json beside the model (drone_scene.js).
+        seat = {"cockpit": True} if (meta.get("cockpit") or {}).get("eye") else {}
         yield {
             "id": identifier, "name": name, "name_en": name_en, "aam_practice": True,
-            "purpose": f"{binding.rotor_count}로터 · 수직 비행 연습",
-            "purpose_en": f"{binding.rotor_count} rotors · vertical flight practice",
+            "purpose": f"{binding.rotor_count}로터, " + ("수직 비행과 순항" if hand else "수직 비행 연습"),
+            "purpose_en": f"{binding.rotor_count} rotors, " + ("vertical flight and cruise" if hand else "vertical flight practice"),
             **({"wind_profiles": list(WIND_PROFILES)} if windy else {}),
             "mass_kg": definition_of(binding).mass if vdt else binding.package.mass_kg, "dynamics": binding.reference(),
             # A VDT airframe reports the speed its rotors really turn at: the field's sound takes the rotor from it,
             # as the VDT room does (drone_sound_model.js), so KP-2A is the same aircraft to the ear in both.
             **(_vdt_rotor(binding) if vdt else {}),
-            **look, "aam_rotors": rig, "propellers": propellers,
+            **look, **seat, "aam_rotors": rig, "propellers": propellers,
             "clearance_m": 0., "span_m": span, "rotor_span_m": span,
             "visual_scale": scale, "model_yaw_offset_deg": -90, "minimum_pixel_size": 0,
             "collision_radius_m": span / 2,
             "camera_offset_m": [span * .32, span * .1], "camera_hfov_deg": 78,
             # Practice stick limits and the same estimated endurance display as
             # the drone field. No physical package parameters are overridden.
-            "speed_mps": 5., "climb_mps": .8, "descent_mps": .6, "yaw_rate_deg_s": 12.,
-            "takeoff_height_m": 3., "endurance_minutes": 30, "energy_estimated": True,
+            "speed_mps": 5., "climb_mps": CLIMB_MPS, "descent_mps": .6, "yaw_rate_deg_s": 12.,
+            "takeoff_height_m": 3., "endurance_minutes": 30, "energy_estimated": not vdt,
+            **({"cruise_supported": True, "cruise_height_m": 3., "cruise_speed_mps": hand["usual_mps"], "hand_cruise": hand,
+                "practice_note": "수직 비행과 순항, 배터리" + ("는 동역학 계산값" if vdt else " 잔량은 추정치"),
+                "practice_note_en": "Vertical flight and cruise. Battery charge is " +
+                                    ("calculated by the dynamics." if vdt else "estimated.")} if hand else {}),
         }
 
 
-class AamPractice:
-    """Map the field's velocity intent to the native pilot's normalized sticks.
+def AamPractice(identifier, *, heading_deg, root, wind_ned_mps=(0., 0., 0.), wind_profile="steady"):
+    """The practice aircraft of the field: velocity, climb and turn rate in, one report a step out.
 
-    The only integration and current aircraft state are in ManualRuntime. A
-    zero-step read is a fresh observation from the same handle. No replay,
-    parallel clock, guidance override, or secondary dynamics is involved.
-    """
-
-    def __init__(self, identifier, *, heading_deg, root, wind_ned_mps=(0., 0., 0.), wind_profile="steady"):
-        self.binding, path = _binding(identifier, root)
-        if path is None:
-            runtime = MultirotorPracticeRuntime if is_python_multirotor(self.binding) else VdtPracticeRuntime
-            self.native = runtime(self.binding, heading_deg=heading_deg, wind_ned_mps=wind_ned_mps,
-                                  wind_profile=wind_profile)
-            return
-        self.native = ManualRuntime(heading_deg, path)
-        try:
-            # Ground contact and actuator observations start at the first
-            # native tick. Start the flight clock at this settled sample.
-            self.origin_s = self.native.step(steps=1)[0]
-            self.binding.check_observation(self.native.actuator_observation(), first_tick=True)
-            if self.live_wind or any(wind_ned_mps) or wind_profile != "steady":
-                self.change_wind(wind_ned_mps, wind_profile)
-        except Exception:
-            self.close()
-            raise
-
-    def close(self):
-        self.native.close()
-
-    # Older manual libraries can still fly, without advertising unsupported changes.
-    @property
-    def live_wind(self):
-        return getattr(self.native, "live_wind", None)
-
-    @property
-    def wind_ned_mps(self):
-        if not self.live_wind:
-            raise AttributeError("wind_ned_mps")
-        return self.native.wind_ned_mps if isinstance(self.native, PYTHON_PRACTICE) else self.base_wind
-
-    @property
-    def wind_profile(self):
-        if not self.live_wind:
-            raise AttributeError("wind_profile")
-        return self.native.wind_profile if isinstance(self.native, PYTHON_PRACTICE) else self.profile
-
-    @property
-    def local_wind_ned_mps(self):
-        if isinstance(self.native, VdtPracticeRuntime):
-            return self.native.runtime.wind
-        if isinstance(self.native, MultirotorPracticeRuntime):
-            return self.native.runtime.plant.wind
-        return self.applied_wind
-
-    def set_wind(self, velocity):
-        self.change_wind(velocity, "steady")
-
-    def change_wind(self, base, profile):
-        if not self.live_wind:
-            raise ValueError("설치된 기체 모델이 바람 변경을 지원하지 않습니다.")
-        if profile not in WIND_PROFILES or len(base) != 3 or not all(map(isfinite, base)):
-            raise ValueError("바람 설정을 확인하세요.")
-        if isinstance(self.native, PYTHON_PRACTICE):
-            self.native.change_wind(base, profile)
-            return
-        self.native.set_wind(base)
-        self.base_wind = self.applied_wind = tuple(base)
-        self.profile = profile
-        self.wind_start_s = self.native.step(steps=0)[0]
-
-    def observe(self):
-        if isinstance(self.native, PYTHON_PRACTICE):
-            return self.native.observe()
-        return self._report(self.native.step(steps=0))
-
-    def _report(self, sample):
-        actuators = self.native.actuator_observation()
-        self.binding.check_observation(actuators)
-        rpm = [abs(part["speed_radps"]) * 30 / pi for part in actuators["rotors"].values()]
-        return {
-            "time_s": sample[0] - self.origin_s, "north_m": sample[1], "east_m": sample[2], "altitude_m": -sample[3],
-            "north_mps": sample[4], "east_mps": sample[5], "climb_mps": -sample[6],
-            "heading_deg": sample[7] % 360, "pitch_deg": sample[8], "roll_deg": sample[9],
-            "grounded": bool(sample[12]), "rotors_rpm": rpm, "flight_regime": "hover",
-            "actuator_observation": actuators,
-            "wing_lift_n": 0., "sensors": {}, "energy_estimated": True,
-        }
-
-    def step(self, north_mps, east_mps, climb_mps, yaw_rate_deg_s, elapsed_s):
-        if isinstance(self.native, PYTHON_PRACTICE):
-            return self.native.step(north_mps, east_mps, climb_mps, yaw_rate_deg_s, elapsed_s)
-        if not all(isfinite(v) for v in (north_mps, east_mps, climb_mps, yaw_rate_deg_s, elapsed_s)):
-            raise ValueError("유한한 조종 입력이 필요합니다.")
-        ticks = round(elapsed_s / self.binding.step_s)
-        if not 1 <= ticks <= 25 or abs(ticks * self.binding.step_s - elapsed_s) > 1.e-9:
-            raise ValueError("기체의 물리 계산 간격과 일치하지 않습니다.")
-        sample = self.native.step(steps=0)
-        if self.live_wind and self.profile != "steady":
-            local = wind_at(self.base_wind, self.profile, sample[0] - self.wind_start_s)
-            if local != self.applied_wind:
-                self.native.set_wind(local)
-                self.applied_wind = local
-        heading = radians(sample[7])
-        dn, de = north_mps - sample[4], east_mps - sample[5]
-        ahead = dn * cos(heading) + de * sin(heading)
-        right = de * cos(heading) - dn * sin(heading)
-        # Hand controller fine band: 10% neutral, 7..13% graded vertical
-        # speed. Let the native altitude hold and ground contact own the rest.
-        throttle = .10
-        if abs(climb_mps) > .001:
-            demand = clamp(climb_mps / (.8 if climb_mps > 0 else .6), -1., 1.)
-            throttle += (.002 if demand > 0 else -.002) + .028 * demand
-        if sample[12] and climb_mps <= 0:
-            throttle = 0.
-            right = ahead = yaw_rate_deg_s = 0.
-        roll = clamp(.29 * right - .055 * sample[9], -.8, .8)
-        pitch = clamp(-.29 * ahead - .055 * sample[8], -.65, .65)
-        yaw = clamp(yaw_rate_deg_s / 12., -1., 1.)
-        return self._report(self.native.step(throttle, roll, pitch, steps=ticks, yaw=yaw))
+    Flown in C++ (practice_aircraft.hpp) on the only runtime of the flight: the VDT plant (KP-2A), the multirotor plant
+    (VoloCity) or, through the stick of a hand, the manual library of the aircraft. Older manual libraries still fly, without
+    a wind that changes."""
+    binding, path = _binding(identifier, root)
+    if path is not None:
+        return _native.StickPractice(ManualRuntime(heading_deg, path), binding.package, binding.step_s, wind_ned_mps, wind_profile, CLIMB_MPS)
+    runtime = multirotor_practice if is_python_multirotor(binding) else vdt_practice
+    return runtime(binding, heading_deg=heading_deg, wind_ned_mps=wind_ned_mps, wind_profile=wind_profile)

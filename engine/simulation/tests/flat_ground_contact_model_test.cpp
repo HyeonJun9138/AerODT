@@ -1,4 +1,4 @@
-#include "aerodt/digital_twin/simulation/environment/flat_ground_contact_model.hpp"
+#include "aerodt/engine/simulation/environment/flat_ground_contact_model.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -7,9 +7,8 @@
 
 namespace {
 
-using aerodt::digital_twin::contracts::VehicleState;
-using aerodt::digital_twin::simulation::environment::FlatGroundContactModel;
-using aerodt::digital_twin::simulation::environment::FlatGroundParameters;
+using aerodt::engine::contracts::VehicleState;
+using aerodt::engine::simulation::environment::FlatGroundContactModel;
 
 void Require(bool condition, const char* message) {
   if (!condition) throw std::runtime_error(message);

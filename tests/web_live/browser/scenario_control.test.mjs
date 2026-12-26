@@ -330,12 +330,12 @@ test('the last cancelled flights do not keep a day running or appear as arrivals
     send({state:'playing',flights:5,flights_completed:2,cancelled:2,active:1,airborne:1,passengers_carried:3});
     assert.match(figures().passengers,/비행 중인 기체/);
     assert.match(figures().completed,/2편 취소/);
-    assert.match(summary(),/지상 0대 · 비행 1대/);
+    assert.match(summary(),/지상 0대, 비행 1대/);
     send({active:0,airborne:0,flights_completed:3,charging_aircraft:4});
     assert.equal(phase(),'충전 중');
-    assert.equal(summary(),'3편 도착 · 2편 취소 · 충전 4대');
+    assert.equal(summary(),'3편 도착, 2편 취소, 충전 4대');
     send({charging_aircraft:0});
-    assert.equal(phase(),'운항 마무리');assert.equal(summary(),'3편 도착 · 2편 취소');
+    assert.equal(phase(),'운항 마무리');assert.equal(summary(),'3편 도착, 2편 취소');
     send({flights_completed:0,cancelled:5});
     assert.equal(summary(),'5편 모두 취소');assert.equal(phase(),'운항 마무리');
     send({state:'finished'});
@@ -362,7 +362,7 @@ test('day figures show hold time and playback speed before advanced rendering in
     assert.ok(info.querySelector('#scenario-speed-max'));
     assert.match(info.textContent,/FastPhysics/);
     assert.equal(mount.querySelector('.sc-engine-note').hidden,true);
-    assert.equal(mount.querySelector('.sc-day').textContent,'2026-10-10 · 2,212편');
+    assert.equal(mount.querySelector('.sc-day').textContent,'2026-10-10, 2,212편');
     assert.match(mount.querySelector('#scenario-figures').textContent,/12.7초.*9건.*2분 10초/);
     control.status={...control.status,active:0,flights_completed:2212,charging_aircraft:2};
     control.paint();
@@ -385,7 +385,7 @@ test('a day between final arrival and rollover explains the wait without masking
   send({state:'playing',aircraft:16,finished:16,active:0,flights:8,flights_completed:8,
     time_s:27000,closes_s:26602,daily_repeat:true,charging_aircraft:1});
   assert.equal(label(),'충전 중');
-  assert.equal(line(),'8편 도착 · 충전 1대');
+  assert.equal(line(),'8편 도착, 충전 1대');
   assert.match(note(),/다음 날/);
   send({state:'paused'});
   assert.equal(label(),'일시정지 중');assert.match(line(),/8편 도착/);
@@ -399,7 +399,7 @@ test('a day between final arrival and rollover explains the wait without masking
   send({next_day_planning:false,state:'finished',next_day_error:'계획 오류'});
   assert.match(note(),/계획 오류/);
   send({next_day_error:'',state:'playing',flights_completed:7,charging_aircraft:4,active:1});
-  assert.equal(label(),'진행 중');assert.match(line(),/지상 1대 · 비행 0대/);
+  assert.equal(label(),'진행 중');assert.match(line(),/지상 1대, 비행 0대/);
   send({flights:0,flights_completed:0,active:0});
   assert.equal(label(),'진행 중');assert.doesNotMatch(line(),/도착/);
   control.stop();
@@ -416,6 +416,25 @@ test('the console shows next-day planning and a stopped planning error', async (
     next_day_error: '배정 가능한 편이 없습니다'};
   control.paint();
   assert.match(mount.querySelector('.sc-engine-note').textContent, /다음 날 계획 실패/);
+  control.stop();
+});
+
+test('rows the disk refuses are said once and stay readable on the console', async () => {
+  const {control, mount, messages, settle} = harness();
+  await control.open(); await settle();
+  const alert = mount.querySelector('#scenario-alert'), line = mount.querySelector('#scenario-record-error');
+  const poll = change => {control.status = {...control.status, ...change}; control.announce(control.status); control.paint();};
+  poll({state: 'playing', recording: {rows: 40, events: 2, write_errors: 0}});
+  assert.equal(alert.hidden, true); assert.equal(line.textContent, '');
+  const before = messages.length;
+  poll({recording: {rows: 40, events: 2, write_errors: 3}});
+  poll({recording: {rows: 40, events: 2, write_errors: 1200}});
+  assert.deepEqual(messages.slice(before), [['warning', '비행 기록 저장 실패, 저장 공간 확인']]);
+  assert.equal(alert.hidden, false); assert.equal(line.textContent, '비행 기록 저장 실패 1,200회, 저장 공간 확인');
+  poll({next_day_error: '계획 오류'});
+  assert.match(alert.textContent, /다음 날 계획 실패: 계획 오류/); assert.match(alert.textContent, /저장 실패 1,200회/);
+  poll({next_day_error: '', recording: {rows: 0, events: 0, write_errors: 0}});
+  assert.equal(alert.hidden, true, 'the next day begins with files of its own');
   control.stop();
 });
 
@@ -520,6 +539,23 @@ test('the picture and the recording are of the screen, and the map takes them', 
   assert.equal(control.recording, false);
   assert.deepEqual(messages.filter(([kind]) => kind === 'record').map(([, action]) => action),
     ['start', 'stop']);
+  // The key C has one name everywhere, and P does what the button in sight does.
+  assert.equal(mount.querySelector('#scenario-capture').textContent, '사진');
+  assert.equal(control.filmed, '');
+  control.recording = true; control.recordingFrom = Date.now() - 65000;
+  assert.equal(control.filmed, '01:05');
+  control.recording = false;
+  const pressed = [];
+  control.play = async () => {pressed.push('play');}; control.pause = async () => {pressed.push('pause');};
+  control.playButton.hidden = false; control.playButton.disabled = false; control.pauseButton.hidden = true;
+  assert.equal(control.togglePlay(), true);
+  control.playButton.hidden = true; control.pauseButton.hidden = false; control.pauseButton.disabled = false;
+  control.togglePlay();
+  control.pauseButton.disabled = true; assert.equal(control.togglePlay(), false);
+  assert.deepEqual(pressed, ['play', 'pause']);
+  // A single flight has no day to name its files by.
+  assert.match(control.fileStem(), /^aerodt_/); control.fileName = () => 'aerodt_flight_20261226_101500';
+  assert.equal(control.fileStem(), 'aerodt_flight_20261226_101500'); control.fileName = () => '';
   // Closing a console that is recording saves what it has rather than losing it.
   const second = harness();
   await second.control.open();
@@ -705,7 +741,7 @@ test('the plan names resource exclusions before opening the controls', async () 
   await panel.loadPlan(file());
   await settle();
   const text=body.querySelector('#demand-plan').textContent;
-  assert.match(text,/요청 948편 · 확정 947편 · 제외 1편/);
+  assert.match(text,/요청 948편, 확정 947편, 제외 1편/);
   assert.match(text,/FPL001953.*VP015 → VP013.*최종 주기 10대.*주기장 8곳/);
   assert.doesNotMatch(text,/도착 미정 비행/);
 });
@@ -783,7 +819,7 @@ test('the page wires the console to the map, and the styles exist', () => {
   assert.match(app, /onControlPanel:async\(plan,manual\)=>\{/);
   assert.match(app, /manualAssignment\.setRequest\(manual\);\s*const status=await scenarioControl\.open\(plan\.scenario_id\);/);
   assert.match(app, /mainWorkspace\.active\?\.kind==='work-simulation'\)mainWorkspace\.minimize\(\);/);
-  assert.match(app, /if\(planPanel\.displayedPlan\)\{[\s\S]{0,240}?현재 비행을 닫은 뒤 다수 비행/);
+  assert.match(app, /if\(planPanel\.displayedPlan\)\{[\s\S]{0,240}?현재 비행 종료 후 다수 비행/);
   assert.match(app, /setModelSpans\(answer\?\.schedule\?\.model_spans\)/);
   // The map takes the picture off its own canvas in the frame it draws.
   assert.match(globe, /captureImage\(name='aerodt\.png'\)/);
@@ -1094,11 +1130,11 @@ test('recovery, opening and exit identify an automatically generated schedule on
   const {control,mount,messages,settle}=harness({status:async()=>current,control:async()=>current});
   try{
     await control.offerResume();
-    assert.equal(mount.querySelector('.sc-recover-name').textContent,'2026-10-10 · 2,212편');
+    assert.equal(mount.querySelector('.sc-recover-name').textContent,'2026-10-10, 2,212편');
     await control.open();await settle();
-    assert.equal(messages.at(-1)[1],'2026-10-10 · 2,212편 재생 준비');
+    assert.equal(messages.at(-1)[1],'2026-10-10, 2,212편 재생 준비');
     control.requestEnd();
-    assert.match(mount.querySelector('#scenario-end-prompt').textContent,/2026-10-10 · 2,212편 운항 기록/);
+    assert.match(mount.querySelector('#scenario-end-prompt').textContent,/2026-10-10, 2,212편 운항 기록/);
     for(const id of ['scenario-end','scenario-mini-close']){
       assert.match(mount.querySelector('#'+id).textContent,/운항 끝내기/);
     }
@@ -1106,7 +1142,7 @@ test('recovery, opening and exit identify an automatically generated schedule on
     assert.doesNotMatch(mount.querySelector('#scenario-end-prompt').textContent,/생성된 비행계획/);
     control.status={...current,name:'한강 노선'};
     control.paint();
-    assert.equal(mount.querySelector('.sc-day').textContent,'2026-10-10 · 한강 노선');
+    assert.equal(mount.querySelector('.sc-day').textContent,'2026-10-10, 한강 노선');
     control.requestEnd();
     assert.match(mount.querySelector('#scenario-end-prompt').textContent,/한강 노선 운항 기록/);
   }finally{control.destroy();}
@@ -1290,7 +1326,7 @@ test('the clock rail shows scheduled time and totals independently of completed 
     assert.equal(control.closes.textContent,'19:10:36');
     control.status={...STATUS,state:'playing',active:6,flights_completed:52,progress:.414};
     control.paint();
-    assert.match(line.textContent,/지상 6대 · 비행 0대/);
+    assert.match(line.textContent,/지상 6대, 비행 0대/);
     assert.match(line.textContent,/완료 52 \/ 947편/);
     assert.equal(track.getAttribute('aria-valuenow'),'41.4');
     assert.equal(control.progressBar.style.width,'41.4%');
@@ -1309,13 +1345,13 @@ test('the opening minutes show elapsed time and separate taxiing from flying bef
       control.paint();
     };
     paint(114,0);
-    assert.equal(control.activity.textContent,'지상 5대 · 비행 0대');
+    assert.equal(control.activity.textContent,'지상 5대, 비행 0대');
     assert.equal(control.completion.textContent,'완료 0 / 2,016편');
     assert.equal(control.progressValue.textContent,'0.21%');
     assert.equal(control.progressTrack.getAttribute('aria-valuenow'),'0.21');
     assert.equal(control.progressBar.style.width,'0.21%');
-    paint(125,1);assert.equal(control.activity.textContent,'지상 4대 · 비행 1대');
-    paint(135,5);assert.equal(control.activity.textContent,'지상 0대 · 비행 5대');
+    paint(125,1);assert.equal(control.activity.textContent,'지상 4대, 비행 1대');
+    paint(135,5);assert.equal(control.activity.textContent,'지상 0대, 비행 5대');
     paint(145,undefined);assert.equal(control.activity.textContent,'운항 중 5대');
     assert.deepEqual(sent,[{action:'open_control'}]);
   }finally{control.destroy();}

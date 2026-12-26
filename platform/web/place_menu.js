@@ -7,7 +7,7 @@
 // reports every change straight back to it under the form's own field names,
 // so the form stays the single description of the vertiport being placed.
 import {buildElement} from './dom_builder.js';
-import {VertiportHeightEditor} from '../../solutions/aam/integrated_operations/ui/planning/vertiport_height_editor.js?v=20260930-env-editor-4';
+import {VertiportHeightEditor} from '../../solutions/aam/integrated_operations/ui/planning/vertiport_height_editor.js';
 
 // Field names, shared with the vertiport form; the menu never invents one.
 export const HEIGHT_FIELD = 'platform_height_m';

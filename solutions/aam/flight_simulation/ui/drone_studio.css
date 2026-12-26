@@ -156,7 +156,7 @@
   color: var(--adt-color-text-3);
   font-size: var(--adt-text-small);
 }
-.drs-pop > .adt-btn, .drs-viewbar .adt-btn {
+.drs-pop > .adt-btn {
   width: 100%; min-height: var(--adt-control-m); justify-content: flex-start; gap: 10px; padding-inline: 10px;
 }
 .drs-pop .adt-btn:is([aria-pressed="true"], [data-on="true"]) {
@@ -168,15 +168,6 @@
 .drs-pop > .adt-btn[aria-pressed="true"]::after { background: var(--adt-color-accent); border-color: transparent; }
 .drs-pop .adt-float-toggle__label { display: inline; }
 .drs-pop button svg { color: var(--adt-color-text-2); }
-.drs-viewbar { display: grid; gap: 2px; }
-.drs-viewbar button::before {
-  content: attr(aria-keyshortcuts); display: grid; place-items: center; flex: none; width: 21px; height: 21px;
-  border: 1px solid var(--adt-color-border); border-radius: 5px; color: var(--adt-color-text-2); font-size: var(--adt-text-small);
-}
-.drs-viewbar button[aria-pressed="true"]::after {
-  content: ""; width: 10px; height: 5px; margin-inline-start: auto; transform: rotate(-45deg);
-  border-bottom: 2px solid var(--adt-color-accent); border-left: 2px solid var(--adt-color-accent);
-}
 .drs-camera-adjust, .drs-chase-pivot, .drs-pilot-view__group {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; max-width: 100%;
 }
@@ -193,15 +184,11 @@
 .drs-pilot-view__look .drs-camera-adjust__label { width: 100%; }
 .drs-pilot-view output { min-width: 5ch; }
 .drs-chase-pivot output { min-width: 6ch; }
-/* 자유 시점 or 진행 방향 고정 for the chase view, under the views in the view menu (drone_view_angle.js). */
-.drs-chase-style { display: grid; gap: 6px; margin-top: 6px; padding: 8px 4px 2px; border-top: 1px solid var(--adt-color-border); font-size: var(--adt-text-small); }
-.drs-chase-style__label { font-weight: var(--adt-weight-medium); color: var(--adt-color-text-2); }
-.drs-chase-style .adt-seg { display: flex; }
-.drs-chase-style .adt-seg button { flex: 1; }
 
 /* ---- the scene's layers: the field, over it in the onboard view the camera's picture, the dip between the two */
 .drs-picture { z-index: 2; background: var(--drs-picture); }
-.drs-studio:not([data-view="fpv"]) .drs-picture { display: none; }
+.drs-studio:not([data-view="fpv"]) .drs-picture:not([data-waiting="true"]) { display: none; }
+.drs-picture[data-waiting="true"] { visibility: hidden; pointer-events: none; }
 /* The floating panels over the field (design_system/studio.css): the camera keeps its size and the sight gives way;
    the sight belongs to the pilot's own view. */
 .drs-stage .adt-float[data-panel="camera"] { flex: none; }
@@ -337,14 +324,6 @@
 .drs-seg-fill { display: flex; width: 100%; box-sizing: border-box; }
 .drs-seg-fill > button { flex: 1 1 0; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
 .drs-model-groups { width: 100%; }
-.drs-model-groups button:first-child { flex-grow: .72; }
-.drs-practice-note {
-  margin: 0;
-  font-size: var(--adt-text-small);
-  color: var(--drs-text-2);
-  word-break: keep-all;
-  line-height: 1.55;
-}
 .drs-model[data-group="aam"] { min-height: 48px; gap: 6px; grid-template-columns: 64px minmax(0, 1fr) auto; }
 .drs-model[data-group="aam"] img { width: 64px; height: 38px; border-radius: 4px; }
 .drs-models { display: grid; gap: 2px; }
@@ -445,7 +424,7 @@
   .drs-pilot-key.adt-btn { min-height: 44px; }
 }
 .drs-vtol-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
-.drs-vtol-controls .drs-regime { grid-column: 1 / -1; }
+.drs-vtol-controls .drs-regime, .drs-vtol-controls .drs-wing-line { grid-column: 1 / -1; }
 .drs-vtol-controls button:only-of-type { grid-column: 1 / -1; }
 .drs-vtol-controls .adt-btn { word-break: keep-all; min-width: 0; height: auto; min-height: var(--adt-control-s); padding-inline: 5px; white-space: normal; }
 .drs-transition-controls { grid-column: 1 / -1; display: grid; gap: var(--adt-space-1); }
@@ -459,7 +438,9 @@
 .drs-playback .adt-seg { grid-area: 1 / 2 / 3; }
 .drs-playback output { grid-area: 2 / 1; color: var(--drs-text-3); font-size: var(--adt-text-meta); }
 .drs-playback output:empty { display: none; }
-.drs-regime { color: var(--drs-text-2); font-size: var(--adt-text-small); }
+.drs-playback:has(output:empty) .adt-seg { grid-row: 1; }
+.drs-regime, .drs-wing-line { color: var(--drs-text-2); font-size: var(--adt-text-small); font-variant-numeric: tabular-nums; }
+.drs-regime { color: var(--drs-text); font-weight: 600; }
 /* A flight test flown on the screen (VehicleTwin): which case it is, and the ways out of watching the rest. */
 .drs-test {
   display: grid;
@@ -1010,8 +991,10 @@
   & .drs-metric strong { font-size: var(--adt-text-strong); }
   & .drs-metric span { white-space: normal; }
 }
+@container studio-bar (max-width: 980px) {
+  .drs-bar-views .drs-location:not(.drs-craft) { display: none; }
+}
 @container studio-bar (max-width: 1180px) {
-  .drs-bar-views .drs-location { display: none; }
   .drs-bar-tools .drs-disclosure > svg:first-child { display: none; }
 }
 #studio-shell .studio-shell__tools:has(.studio-shell__slot:not([hidden]) [data-flight-menu="controls"]) {
@@ -1030,7 +1013,7 @@
 }
 @container studio-bar (max-width: 760px) {
   #studio-shell .studio-shell__title:has(~ .studio-shell__views .drs-disclosure) { display: none; }
-  .drs-disclosure:is([data-flight-menu="view"], [data-flight-menu="aircraft"]) .drs-disclosure__label { display: none; }
+  .drs-disclosure:is([data-flight-menu="view"], [data-flight-menu="aircraft"]) .drs-disclosure__label, .drs-craft { display: none; }
   .drs-disclosure { padding-inline: 7px; gap: 4px; }
   .drs-bar-views { gap: 4px; }
 }

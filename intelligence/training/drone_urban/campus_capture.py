@@ -186,6 +186,7 @@ def source_fingerprint():
         ROOT / "data/simulation/drone/konkuk_campus.json",
         ROOT / "data/simulation/drone/konkuk_observation_courses.json",
         ROOT / "engine/simulation/campus_street_traffic.py",
+        *(ROOT / "engine/simulation/src").glob("campus_street_traffic*.cpp"),
         optics / "drone_urban_world.js",
         optics / "fisheye_cube_bounds.js",
         *(

@@ -95,7 +95,7 @@ test('ground-track orientation is display-only and fixtures cannot be labelled l
 test('transport reconnects once, drops old sequences and stops cleanly', () => {
  const sockets=[];const timers=[];const received=[];
  class Socket { constructor(){sockets.push(this);} close(){this.onclose?.();} }
- const client=new TrackingClient({url:'ws://example/ws/live',WebSocketClass:Socket,setTimer:fn=>(timers.push(fn),timers.length),clearTimer:()=>{},onSnapshot:s=>received.push(s)});
+ const client=new TrackingClient({url:'ws://example/ws/live',WebSocketClass:Socket,setTimer:(fn,ms)=>ms<20000?timers.push(fn):null,clearTimer:()=>{},onSnapshot:s=>received.push(s)});
  client.start(); sockets[0].onopen();
  sockets[0].onmessage({data:JSON.stringify({schema_version:1,sequence:2,state_time:1,entities:[],sources:[]})});
  sockets[0].onmessage({data:JSON.stringify({schema_version:1,sequence:1,state_time:1,entities:[],sources:[]})});

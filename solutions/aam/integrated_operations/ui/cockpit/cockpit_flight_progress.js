@@ -73,5 +73,5 @@ export function flightProgress(entity,mission,{stale=false,cue=routeGuidance(ent
  const now=timing.now_s,takeoff=timing.actual_takeoff_s,landed=timing.actual_landing_s;
  const elapsed=finite(now)&&finite(takeoff)&&now>=takeoff?Math.max(0,(finite(landed)&&landed<=now?landed:now)-takeoff):null;
  return {remaining,ete,eta:finite(ete)&&finite(now)?now+ete:null,elapsed,speed,
-  note:operational?'PSU ROUTE ETA':blocked??'LIVE GS / ROUTE END · NO HOLD / LANDING ALLOWANCE'};
+  note:operational?'PSU ROUTE ETA':blocked??'LIVE GS / ROUTE END, NO HOLD / LANDING ALLOWANCE'};
 }

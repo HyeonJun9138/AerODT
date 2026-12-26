@@ -73,9 +73,8 @@ class FlightExecution:
         weather = (plan.get('request') or {}).get('flight_weather')
         if (plan.get("aircraft") or {}).get("electric_visual"):
             if self._electric is None:
-                raise ValueError("electric_design: 비행체 분석의 전기 비행 모델이 설치되지 않았습니다.")
-            spec = self.planning.electric_design(plan["aircraft"]["asset_id"])
-            flown = self._electric(plan, spec, rate)
+                raise ValueError("electric_design: 내 설계 기체의 비행 모델 미설치")
+            flown = self._electric(plan, self.planning.planned_design(plan), rate)
         elif weather is not None and self.engine == 'kinematic':
             raise ValueError('flight_weather: 기상 모사에는 네이티브 비행 엔진이 필요합니다.')
         if flown is None and self.engine != 'kinematic':

@@ -16,7 +16,8 @@ from fastapi import FastAPI, WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 from communication.web import flight_session
-from communication.web.domains.drone.flight_routes import CATCH_UP_STEPS, PERIOD_S, create_drone_router
+from communication.web.domains.drone.flight_routes import create_drone_router
+from communication.web.flight_session import CATCH_UP_STEPS, PERIOD_S
 from foundation.steady_clock import FixedStepSchedule, steady_seconds
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -149,7 +150,7 @@ def test_campus_camera_steps_and_keeps_imu_while_its_first_network_report_is_hel
                 closed.set()
 
         class Socket:
-            headers = {}
+            headers, scope = {}, {}
 
             async def accept(self):
                 pass

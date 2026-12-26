@@ -79,14 +79,14 @@ export function describePilotDecision(detail) {
     const expected=[];
     if(finite(report.expected_wait_s))expected.push(`추가 대기 ${Math.round(report.expected_wait_s)}초`);
     if(finite(report.touchdown_soc_pct))expected.push(`접지 잔량 ${decimal(report.touchdown_soc_pct)}%`);
-    if(expected.length)add('pilot_readback','조종사 복창',[`${report.fato} ${order}번째`,...expected].join(' · '));
+    if(expected.length)add('pilot_readback','조종사 복창',[`${report.fato} ${order}번째`,...expected].join(', '));
     if(words(report.reason))add('pilot_energy','조종사 잔량 판단',report.reason);
     if(['reserve','critical'].includes(report.level)&&finite(report.critical_hold_budget_s)&&finite(report.critical_soc_pct))
       add('hold_budget','위험 잔량까지 허용되는 추가 대기',`${Math.floor(report.critical_hold_budget_s)}초 (기준 ${decimal(report.critical_soc_pct)}%)`);
   }
   const pair=instruction.traffic_order;
   if(airborne&&words(instruction.traffic_id)&&pair?.fato&&Number.isInteger(pair.own_order)&&Number.isInteger(pair.other_order))
-    add('traffic_order','합류 판단에 사용한 순서',`${pair.fato} · 현재 기체 ${pair.own_order}번째 · ${instruction.traffic_id} ${pair.other_order}번째`);
+    add('traffic_order','합류 판단에 사용한 순서',`${pair.fato}, 현재 기체 ${pair.own_order}번째, ${instruction.traffic_id} ${pair.other_order}번째`);
   if(airborne&&CLEARANCES[instruction.clearance])add('clearance','PSU 지시',
     [CLEARANCES[instruction.clearance],words(instruction.clearance_reason)].filter(Boolean).join(', '));
   if(ACTIONS[instruction.action]&&words(instruction.reason)&&source==='PSU')add('traffic','교통 대응',instruction.reason);

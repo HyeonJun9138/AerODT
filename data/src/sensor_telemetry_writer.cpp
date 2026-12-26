@@ -2,40 +2,25 @@
 
 #include <iomanip>
 #include <stdexcept>
-#include <string_view>
+
+#include "record_text.hpp"
 
 namespace aerodt::data {
 namespace {
 
-std::string Escape(std::string_view value) {
-  std::string escaped;
-  escaped.reserve(value.size());
-  for (const char ch : value) {
-    switch (ch) {
-      case '\\': escaped += "\\\\"; break;
-      case '"': escaped += "\\\""; break;
-      case '\n': escaped += "\\n"; break;
-      case '\r': escaped += "\\r"; break;
-      case '\t': escaped += "\\t"; break;
-      default: escaped += ch; break;
-    }
-  }
-  return escaped;
-}
-
 template <typename Vector>
 void WriteVector(std::ostream& output, const Vector& value) {
-  output << '[' << value.x << ',' << value.y << ',' << value.z << ']';
+  output << '[' << Number{value.x} << ',' << Number{value.y} << ',' << Number{value.z} << ']';
 }
 
 template <typename Quaternion>
 void WriteQuaternion(std::ostream& output, const Quaternion& value) {
-  output << '[' << value.w << ',' << value.x << ',' << value.y << ','
-         << value.z << ']';
+  output << '[' << Number{value.w} << ',' << Number{value.x} << ',' << Number{value.y} << ','
+         << Number{value.z} << ']';
 }
 
 void WriteHeader(std::ostream& output,
-                 const digital_twin::contracts::SensorSampleHeader& header) {
+                 const engine::contracts::SensorSampleHeader& header) {
   output << "\"sensor_id\":\"" << Escape(header.sensor_id)
          << "\",\"entity_id\":\"" << Escape(header.entity_id)
          << "\",\"sequence\":" << header.sequence
@@ -61,7 +46,7 @@ SensorTelemetryWriter::~SensorTelemetryWriter() noexcept {
 }
 
 void SensorTelemetryWriter::Write(
-    const digital_twin::contracts::SensorFrame& frame) {
+    const engine::contracts::SensorFrame& frame) {
   if (frame.Empty()) return;
   const std::scoped_lock lock(mutex_);
   output_ << "{\"schema_version\":1,\"time_ns\":"
@@ -87,9 +72,9 @@ void SensorTelemetryWriter::Write(
     if (index != 0) output_ << ',';
     output_ << '{';
     WriteHeader(output_, sample.header);
-    output_ << ",\"latitude_deg\":" << sample.latitude_deg
-            << ",\"longitude_deg\":" << sample.longitude_deg
-            << ",\"altitude_m\":" << sample.altitude_m
+    output_ << ",\"latitude_deg\":" << Number{sample.latitude_deg}
+            << ",\"longitude_deg\":" << Number{sample.longitude_deg}
+            << ",\"altitude_m\":" << Number{sample.altitude_m}
             << ",\"velocity_ned_mps\":";
     WriteVector(output_, sample.velocity_ned_mps);
     output_ << ",\"has_3d_fix\":" << (sample.has_3d_fix ? "true" : "false")
@@ -107,11 +92,11 @@ void SensorTelemetryWriter::Write(
     WriteQuaternion(output_, sample.orientation_camera_to_ned);
     output_ << ",\"width_px\":" << sample.width_px
             << ",\"height_px\":" << sample.height_px
-            << ",\"horizontal_fov_deg\":" << sample.horizontal_fov_deg
-            << ",\"focal_length_x_px\":" << sample.focal_length_x_px
-            << ",\"focal_length_y_px\":" << sample.focal_length_y_px
-            << ",\"principal_point_x_px\":" << sample.principal_point_x_px
-            << ",\"principal_point_y_px\":" << sample.principal_point_y_px
+            << ",\"horizontal_fov_deg\":" << Number{sample.horizontal_fov_deg}
+            << ",\"focal_length_x_px\":" << Number{sample.focal_length_x_px}
+            << ",\"focal_length_y_px\":" << Number{sample.focal_length_y_px}
+            << ",\"principal_point_x_px\":" << Number{sample.principal_point_x_px}
+            << ",\"principal_point_y_px\":" << Number{sample.principal_point_y_px}
             << ",\"enabled_image_types\":[";
     for (std::size_t type_index = 0;
          type_index < sample.enabled_image_types.size(); ++type_index) {

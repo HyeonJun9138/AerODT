@@ -68,7 +68,7 @@ export class PsuPanel {
   get stale(){return Boolean(this.decksError||this.decks?.stale||(this.receivedAt&&Date.now()-this.receivedAt>12000));}
   get stamp(){
     const tag=this.decks?(this.decks.source==='physical'?'Physical ':'시뮬레이션 ')+(this.decks.clock??'—'):'운항 대기';
-    return this.stale?'수신 지연 · '+tag:tag;
+    return this.stale?'수신 지연, '+tag:tag;
   }
   drawDecks(status=regionStatus(this.decks,this.environment)){
     if(!this.side)return;
@@ -84,8 +84,8 @@ export class PsuPanel {
         onclick:()=>this.openDeck(row.vertiport_id)},e('strong',{text:p.name}),
         e('span',{text:p.wait?'대기 '+p.wait+'대':'운항 '+p.active+'대','data-waiting':String(p.wait>0)}));
     }));
-    this.sideNote.textContent=this.stale?'수신 지연 · 마지막 확인 상태':this.decks?
-      '운용 '+ports.length+'곳 · 대기 발생 '+ports.filter(p=>p.wait).length+'곳':'비행계획 수신 대기';
+    this.sideNote.textContent=this.stale?'수신 지연, 마지막 확인 상태':this.decks?
+      '운용 '+ports.length+'곳, 대기 발생 '+ports.filter(p=>p.wait).length+'곳':'비행계획 수신 대기';
   }
   openDeck(id){
     // Selecting an already selected port keeps its schedule open; the explicit
@@ -136,7 +136,7 @@ export class PsuPanel {
     }
     groups.forEach((g,i)=>{
       const option=this.areaSelect.children[i];
-      const text=this.decks?g.name+' · 대기 '+g.wait+'대':g.name;
+      const text=this.decks?g.name+', 대기 '+g.wait+'대':g.name;
       if(option.textContent!==text)option.textContent=text;
     });
     if(this.areaSelect.value!==chosen)this.areaSelect.value=chosen??'';
@@ -181,7 +181,7 @@ export class PsuPanel {
       scheduleApi:this.api.vertiportSchedule,onDeck:id=>this.openDeck(id),onFlight:row=>this.onFocus(row)});
     this.operations.render(this.liveHost);
     this.liveTab=this.button('권역 현황',()=>this.setWorkspace('live'),{role:'tab'});
-    this.detailTab=this.button('접근·일정·데크',()=>this.setWorkspace('detail'),{role:'tab'});
+    this.detailTab=this.button('접근, 일정, 데크',()=>this.setWorkspace('detail'),{role:'tab'});
     this.body=e('div',{class:'psu-console-content'},e('div',{class:'psu-workspace-nav'},this.areaBar,
       e('div',{class:'psu-workspace-tabs',role:'tablist','aria-label':'PSU 운영 영역'},this.liveTab,this.detailTab),
       this.clock,!host&&this.onDecisions?iconLabel(this.document,this.button('',()=>this.onDecisions(),{class:'psu-chart-link'}),'branch','의사결정 차트'):null),

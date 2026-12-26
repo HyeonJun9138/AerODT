@@ -7,7 +7,8 @@ import math
 import time
 import uuid
 from engine.simulation.physical_sensors import PhysicalSensors
-from engine.simulation.scenario_engine import ScenarioEngine,GROUND_PHASES
+from engine.simulation.scenario_engine import ScenarioEngine
+from foundation.plain import plain
 from solutions.aam.integrated_operations.mission.ground_control import VertiportGroundControl
 from solutions.aam.integrated_operations.mission.vertiport_operator import VertiportOperators
 from .fleet_pilots import SensorScenarioPilots
@@ -253,7 +254,7 @@ class PhysicalFleet:
         elapsed=time.monotonic()-self.rate_anchor[0]
         factor=(self.engine.time_s-self.rate_anchor[1])/elapsed if elapsed>0 and not self.wait_s else 0.
         self.overview={'scope':'fleet','summary':summary,'aircraft':states,'vertiports':ports,'events':self.engine.events[-60:],
-            'policy':self.engine.policy,'scenario_id':self.status['mission_id'],'real_time_factor':factor}
+            'policy':plain(self.engine.policy),'scenario_id':self.status['mission_id'],'real_time_factor':factor}
         self.truth={'aircraft':[dict(s,provenance='validation_only_ground_truth') for s in states]}
         self.status.update(fleet=summary,real_time_factor=factor,phase=f"공중 {summary['airborne']}대, 그중 대기 {summary['holding']}대")
         if self.step_timings:

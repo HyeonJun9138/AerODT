@@ -33,6 +33,10 @@ the aircraft already in the air keep the numbers they launched with, which is
 the truthful behaviour anyway: you do not re-tune an aircraft mid-approach.
 """
 
+import hashlib
+import json
+from collections.abc import Mapping
+
 from models.flight_plan import ROUTE_CAPTURE_M
 
 SCHEMA_VERSION = 1
@@ -236,7 +240,7 @@ PILOT_PARAMETERS = [{'id': 'arrival_request_lead_s', 'label': '접근 순번 요
      "note": "이전 연구 모델의 호환 설정입니다. 기체별 모델을 선택한 운항은 운용 설정의 구간 속도를 따릅니다."},
     {"id": "precision_capture_m", "label": "정밀 경유점 반경", "unit": "m", "node": "reached",
      "min": 1, "max": 60, "step": 1, "default": 8.0, "scope": "live",
-     "note": "수직 이착륙의 획득 반경 상한. 순항은 단일 비행과 같은 선회 경유점 반경을 쓴다."},
+     "note": "수직 이착륙의 획득 반경 상한. 순항은 계획 비행과 같은 선회 경유점 반경을 쓴다."},
     {"id": "turn_capture_m", "label": "선회 경유점 반경", "unit": "m", "node": "reached",
      "min": 10, "max": 400, "step": 5, "default": ROUTE_CAPTURE_M, "scope": "live",
      "note": "WP 좌우 통과 여유의 목표값이며 강제 한계가 아니다. 150m 전에 선회를 시작하라는 뜻이 아니다. 속도와 각도로 선회하고 필요하면 더 크게 통과한다. 이미 지난 상승 경유점을 잡으려고 되돌아가지 않고, "
@@ -258,7 +262,7 @@ PILOT_PARAMETERS = [{'id': 'arrival_request_lead_s', 'label': '접근 순번 요
      "note": "역천이를 이 시간만큼 앞당겨 시작한다. 작동기 천이가 12초라 그보다는 커야 한다. "
              "고정익 감속 구간과 별도로 마지막 역천이에 필요한 거리를 확보한다."},
     {"id": "reverse_margin_m", "label": "역천이 여유 거리", "unit": "m", "node": "brake",
-     "min": 0, "max": 1000, "step": 10, "default": 100.0, "scope": "native",
+     "min": 10, "max": 1000, "step": 10, "default": 100.0, "scope": "native",
      "note": "위 계산에 더하는 여유."},
     {"id": "reverse_brake_span", "label": "감속 거리를 역천이에 포함", "kind": "toggle", "node": "brake",
      "default": True, "scope": "native",
@@ -314,7 +318,7 @@ VERTIPORT_NODES = [
     {"id": "release", "kind": "action", "text": "패드 이탈 확인 후 해제한다", "next": "unload"},
     {"id": "keep", "kind": "action", "text": "주기장에 들어갈 때까지 패드를 점유한다", "next": "unload"},
     {"id": "unload", "kind": "action", "text": "승객이 내린다",
-     "detail": "내리는 시간은 계획의 도보 구간에서 오고, 아래 값이 그 하한이다", "next": "ready"},
+     "detail": "내리는 시간은 계획의 도보 구간에서 온다", "next": "ready"},
     {"id": "ready", "kind": "decision", "text": "재정비가 끝났나?",
      "detail": "좌석 등급이 정하는 재정비 시간과 하기 시간 중 긴 쪽", "yes": "free", "no": "occupied"},
     {"id": "occupied", "kind": "end", "text": "주기장 점유 — 다음 도착은 다른 주기장을 받는다"},
@@ -325,13 +329,6 @@ VERTIPORT_PARAMETERS = [
     {"id": "release_pad_at_touchdown", "label": "패드 이탈 후 조기 해제", "kind": "toggle",
      "node": "pad_free", "default": True, "scope": "live", "source": "psu",
      "note": "PSU 차트와 같은 값이다. 어느 쪽에서 바꿔도 같이 바뀐다."},
-    {"id": "alighting_min_s", "label": "최소 하기 시간", "unit": "초", "node": "unload",
-     "min": 0, "max": 300, "step": 1, "default": 8.0, "scope": "live",
-     "note": "계획이 도보 구간을 만들지 못한 편의 하한. 도착이 즉시 끝나지 않도록 한다."},
-    {"id": "turnaround_scale", "label": "재정비 시간 배율", "unit": "×", "node": "ready",
-     "min": 0.2, "max": 3.0, "step": 0.05, "default": 1.0, "scope": "live",
-     "note": "좌석 등급별 재정비 시간(2석 8분, 4석 10분, 6석 12분, 8석 15분)에 곱한다. "
-             "줄이면 같은 기체로 하루에 더 많이 난다. 운항사 차트에도 같은 값이 보인다."},
     {"id": "reassign_stand", "label": "빈 주기장으로 재배정", "kind": "toggle", "node": "ready",
      "default": True, "scope": "live", "source": "psu",
      "note": "끄면 계획된 주기장이 빌 때까지 기다린다. PSU 차트와 같은 값이다."},
@@ -360,13 +357,6 @@ AIRLINE_NODES = [
 ]
 
 AIRLINE_PARAMETERS = [
-    {"id": "turnaround_scale", "label": "재정비 시간 배율", "unit": "×", "node": "ready",
-     "min": .2, "max": 3.0, "step": .05, "default": 1.0, "scope": "live", "source": "vertiport",
-     "note": "좌석 등급별 재정비 시간(2석 8분, 4석 10분, 6석 12분, 8석 15분)에 곱한다. "
-             "데크 차트와 같은 값이다 — 재정비는 데크 위에서 일어나고 그 시간을 쓰는 것은 운항사다."},
-    {"id": "departure_lead_s", "label": "출발 허가 요청 여유", "unit": "초", "node": "permit",
-     "min": 0, "max": 600, "step": 10, "default": 0.0, "scope": "live",
-     "note": "유도로에 나가기 전에 이만큼 미리 묻는다. 0이면 출발 시각에 맞춰 묻는다."},
     {"id": "fato_departure_separation_s", "label": "연속 출발 간격", "unit": "초", "node": "permit",
      "min": 15, "max": 600, "step": 5, "default": 60.0, "scope": "live", "source": "psu",
      "note": "PSU 차트와 같은 값이다."},
@@ -429,23 +419,24 @@ def validate(values):
     A value outside its range is clamped rather than refused: the operator's
     intent is legible - they wanted it as far that way as it goes - and refusing
     the whole save because one field was typed a digit too long loses the other
-    fifteen they meant.
+    fifteen they meant. A rule this program does not know is passed over, so that
+    a plan stored by an earlier version opens (UNREAD).
     """
     answer = defaults()
     # Older saved files kept this pilot trigger under PSU.  Preserve the
     # operator's value while moving its ownership to the pilot chart.
-    if (isinstance(values, dict) and isinstance(values.get("psu"), dict)
+    if (isinstance(values, Mapping) and isinstance(values.get("psu"), Mapping)
             and "arrival_request_lead_s" in values["psu"]
-            and not (isinstance(values.get("pilot"), dict)
+            and not (isinstance(values.get("pilot"), Mapping)
                      and "arrival_request_lead_s" in values["pilot"])):
         parameter = next(p for p in PILOT_PARAMETERS
                          if p["id"] == "arrival_request_lead_s")
         answer["pilot"]["arrival_request_lead_s"] = _one(
             parameter, values["psu"]["arrival_request_lead_s"])
-    if isinstance(values, dict):
+    if isinstance(values, Mapping):
         for chart in CHARTS:
             given = values.get(chart["id"])
-            if not isinstance(given, dict):
+            if not isinstance(given, Mapping):
                 continue
             for parameter in chart["parameters"]:
                 if parameter["id"] in given and not parameter.get("source"):
@@ -455,6 +446,18 @@ def validate(values):
     for chart_id, name, source in MIRRORS:
         answer[chart_id][name] = answer[source][name]
     return answer
+
+
+# Shown until 2026-12-26 and never read by a calculation. The records of C++ keep them at these values.
+UNREAD = {"airline": {"turnaround_scale": 1.0, "departure_lead_s": 0.0},
+          "vertiport": {"alighting_min_s": 8.0, "turnaround_scale": 1.0}}
+
+
+def policy_id(values):
+    """The name of these checked rules in the events of a day. The unread ones count with their first
+    values, so the same rules have the same name as in the days recorded before."""
+    whole = {role: {**rules, **UNREAD.get(role, {})} for role, rules in values.items()}
+    return hashlib.sha256(json.dumps(whole, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def describe(values=None):

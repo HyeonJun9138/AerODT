@@ -16,7 +16,7 @@ from shapely.ops import unary_union
 
 SOURCE_URL = "https://raw.githubusercontent.com/vuski/admdongkor/7360288277dfd12d74e54b959c59bdd66f852e3a/ver20260701/HangJeongDong_ver20260701.geojson"
 SOURCE_SHA256 = "c01ef44a0eb00978662ba7a6240ccb1da287fb52abd85104a1758969d391132f"
-ATTRIBUTION = "통계청 통계지리정보서비스(SGIS) 공공누리 제1유형 행정동 경계 / 가공 vuski/admdongkor (CC BY 4.0) / AeroDT 시·군 통합 및 표시용 단순화"
+ATTRIBUTION = "통계청 통계지리정보서비스(SGIS) 공공누리 제1유형 행정동 경계 / 가공 vuski/admdongkor (CC BY 4.0) / AeroDT 시, 군 통합 및 표시용 단순화"
 
 
 def city_name(properties):

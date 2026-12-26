@@ -1,88 +1,54 @@
-set(profile_file "${PROJECT_SOURCE_DIR}/models/packages/vehicles/air/multirotor/aerodt_quadrotor/civil_profiles.json")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${profile_file}")
-file(READ "${profile_file}" profiles)
-set(profile_rows "")
-set(pilot_rows "")
-function(append_pilot_response model fields)
-  set(row "  {.id = \"${model}\"")
-  foreach(field acceleration_mps2 brake_mps2 vertical_mps2 yaw_acceleration_deg_s2)
-    string(JSON value GET "${fields}" ${field})
-    string(APPEND row ", .${field} = ${value}")
-  endforeach()
-  string(JSON value ERROR_VARIABLE missing GET "${fields}" cruise_lateral_acceleration_mps2)
-  if(NOT missing)
-    string(APPEND row ", .cruise_lateral_acceleration_mps2 = ${value}")
-  endif()
-  set(pilot_rows "${pilot_rows}${row}},\n" PARENT_SCOPE)
-endfunction()
-
-string(JSON model_count LENGTH "${profiles}" models)
-math(EXPR last_index "${model_count} - 1")
-foreach(i RANGE 0 ${last_index})
-  string(JSON model MEMBER "${profiles}" models ${i})
-  string(APPEND profile_rows "  {.id = \"${model}\"")
-  foreach(field mass_kg motor_diagonal_m lateral_hub_fraction body_clearance_m
-                prop_diameter_m max_rpm motor_response_s max_tilt_deg)
-    string(JSON value GET "${profiles}" models ${model} ${field})
-    string(APPEND profile_rows ", .${field} = ${value}")
-  endforeach()
-  string(APPEND profile_rows "},\n")
-  string(JSON response GET "${profiles}" models ${model} pilot-response)
-  append_pilot_response(${model} "${response}")
-endforeach()
-file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/drone_profiles.inc" CONTENT "${profile_rows}")
-set(instruments "")
-foreach(field barometer_interval_ms magnetometer_interval_ms rangefinder_interval_ms
-              rangefinder_max_m field_north_ut field_down_ut)
-  string(JSON value GET "${profiles}" instruments ${field})
-  string(APPEND instruments "  .${field} = ${value},\n")
-endforeach()
-file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/drone_instruments.inc" CONTENT "${instruments}")
-
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-set(package_compiler "${PROJECT_SOURCE_DIR}/models/compiler/compile_uam_package.py")
-set(package_root "${PROJECT_SOURCE_DIR}/models/packages/vehicles/air/multirotor")
-set(civil_airframe_sources "")
-foreach(model hex_pro vtol_pusher kp2_mini)
-  set(package "${package_root}/${model}")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${package}/model.json")
-  file(READ "${package}/model.json" model_definition)
-  string(JSON response GET "${model_definition}" pilot-response)
-  append_pilot_response(${model} "${response}")
-  set(generated "${CMAKE_CURRENT_BINARY_DIR}/${model}.cpp")
-  if(model STREQUAL "hex_pro")
-    set(loader LoadCivilHexRuntimeConfig)
-  elseif(model STREQUAL "vtol_pusher")
-    set(loader LoadCivilPusherRuntimeConfig)
-  else()
-    set(loader LoadKp2MiniRuntimeConfig)
-  endif()
-  add_custom_command(OUTPUT "${generated}" VERBATIM
-    COMMAND "${Python3_EXECUTABLE}" "${package_compiler}" --package "${package}"
-            --output "${generated}" --symbol "${loader}"
-    DEPENDS "${package_compiler}" "${package}/manifest.jsonc" "${package}/model.json"
-            "${package}/scene.jsonc" "${package}/sensors.jsonc")
-  list(APPEND civil_airframe_sources "${generated}")
+set(packages "${PROJECT_SOURCE_DIR}/models/packages/vehicles/air")
+set(compiler "${PROJECT_SOURCE_DIR}/models/compiler")
+
+# The figures of the drones and of the runway aircraft (drone_conventional) as tables that their sources include.
+set(tables "")
+foreach(table drone_profiles pilot_response drone_instruments conventional_profiles runway_rotors)
+  list(APPEND tables "${CMAKE_CURRENT_BINARY_DIR}/${table}.inc")
 endforeach()
-file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pilot_response.inc" CONTENT "${pilot_rows}")
-add_library(aerodt_drone_runtime SHARED drone_runtime.cpp civil_instruments.cpp ${civil_airframe_sources})
-add_library(AeroDT::DroneRuntime ALIAS aerodt_drone_runtime)
-if(UNIX)
-  set_target_properties(aerodt_simulation aerodt_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
-endif()
-target_link_libraries(aerodt_drone_runtime PRIVATE AeroDT::Runtime)
-target_include_directories(aerodt_drone_runtime PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-add_library(aerodt_vdt_control SHARED vdt_control.cpp)
-add_library(AeroDT::VdtControl ALIAS aerodt_vdt_control)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
-  # Preserve the individual rounding steps of the Python rotor tables.
-  target_compile_options(aerodt_vdt_control PRIVATE -ffp-contract=off)
-endif()
-target_include_directories(aerodt_vdt_control PRIVATE
-  "${PROJECT_SOURCE_DIR}/foundation/include" "${PROJECT_SOURCE_DIR}/engine/simulation/include")
-set_target_properties(aerodt_vdt_control PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<0:>"
-  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<0:>")
-set_target_properties(aerodt_drone_runtime PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<0:>"
-  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<0:>")
+set(drone_models hex_pro vtol_pusher kp2_mini)
+set(figures "${packages}/multirotor/aerodt_quadrotor/civil_profiles.json" "${packages}/civil_fixed_wing/1.0.0/profiles.json")
+foreach(model IN LISTS drone_models)
+  list(APPEND figures "${packages}/multirotor/${model}/model.json")
+endforeach()
+add_custom_command(OUTPUT ${tables} VERBATIM
+  COMMAND "${Python3_EXECUTABLE}" "${compiler}/compile_civil_profiles.py" --output "${CMAKE_CURRENT_BINARY_DIR}"
+  DEPENDS "${compiler}/compile_civil_profiles.py" ${figures})
+add_custom_target(aerodt_civil_tables DEPENDS ${tables})
+
+# The drones that are a model package of their own, each with its loader.
+set(hex_pro_loader LoadCivilHexRuntimeConfig)
+set(vtol_pusher_loader LoadCivilPusherRuntimeConfig)
+set(kp2_mini_loader LoadKp2MiniRuntimeConfig)
+set(airframes "")
+foreach(model IN LISTS drone_models)
+  set(package "${packages}/multirotor/${model}")
+  set(generated "${CMAKE_CURRENT_BINARY_DIR}/${model}.cpp")
+  add_custom_command(OUTPUT "${generated}" VERBATIM
+    COMMAND "${Python3_EXECUTABLE}" "${compiler}/compile_uam_package.py" --package "${package}"
+            --output "${generated}" --symbol "${${model}_loader}"
+    DEPENDS "${compiler}/compile_uam_package.py" "${package}/manifest.jsonc" "${package}/model.json"
+            "${package}/scene.jsonc" "${package}/sensors.jsonc")
+  list(APPEND airframes "${generated}")
+endforeach()
+
+# The sensors on board and their record, shared with the runway aircraft.
+add_library(aerodt_civil_instruments STATIC civil_instruments.cpp sensor_record.cpp)
+add_library(AeroDT::CivilInstruments ALIAS aerodt_civil_instruments)
+add_dependencies(aerodt_civil_instruments aerodt_civil_tables)
+target_link_libraries(aerodt_civil_instruments PUBLIC AeroDT::Simulation)
+target_include_directories(aerodt_civil_instruments
+  PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
+# The flight model: linked into the extension that Python loads.
+add_library(aerodt_civil_drone STATIC drone_runtime.cpp civil_drone.cpp ${airframes})
+add_library(AeroDT::CivilDrone ALIAS aerodt_civil_drone)
+add_dependencies(aerodt_civil_drone aerodt_civil_tables)
+target_link_libraries(aerodt_civil_drone PUBLIC AeroDT::Runtime AeroDT::CivilInstruments)
+target_include_directories(aerodt_civil_drone PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
+set_target_properties(aerodt_simulation aerodt_runtime aerodt_civil_instruments aerodt_civil_drone PROPERTIES
+  POSITION_INDEPENDENT_CODE ON)
+
+aerodt_calculations(drone_flights LIBRARIES AeroDT::CivilDrone)

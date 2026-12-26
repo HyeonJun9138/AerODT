@@ -61,7 +61,7 @@ export function schedulePanel(document,t){
     el('div',{class:'aw-plan-ports'},select,detail),el('div',{class:'aw-plan-search'},query,hour),
     el('div',{class:'aw-line','aria-live':'polite'},heading,total),
     el('div',{class:'aw-plan-columns'},el('span',{text:t('계획 시각','Planned'),title:t('출발 / 착륙','Dep / Land')}),
-      el('span',{text:t('노선 · 편명 / 기체','Route · Flight / Aircraft')}),el('span',{text:t('상태','Status')})),
+      el('span',{text:t('노선, 편명 / 기체','Route, flight / aircraft')}),el('span',{text:t('상태','Status')})),
     list,el('div',{class:'aw-plan-pages'},prev,counter,next));
 
   function refresh(){
@@ -77,7 +77,7 @@ export function schedulePanel(document,t){
     const visible=rows.slice(page*PAGE,(page+1)*PAGE);
     const date=new Date((dayIndex+Number(nextDay))*DAY*1000).toISOString().slice(5,10).replace('-','.');
     const title=nextDay?t('다음 운항일','Next service day'):t('운항일','Service day');
-    updateReadout(heading,title+' · '+date+' KST');
+    updateReadout(heading,title+' '+date+' KST');
     updateReadout(total,rows.length.toLocaleString('en-US')+t('편',' flights'));
     prev.disabled=page===0;next.disabled=page+1>=pages;
     updateReadout(counter,(pages?page+1:0)+' / '+pages);
@@ -92,8 +92,8 @@ export function schedulePanel(document,t){
     }
     list.replaceChildren(...visible.map((f,i)=>el('div',{class:'aw-plan-row','data-status':status[i]},
       el('div',{},el('b',{text:time(f.scheduled)}),el('small',{text:time(f.planned_landing)})),
-      el('div',{},el('strong',{text:(f.ferry?t('회송 · ','Ferry · '):'')+area.ports[f.origin].name+' → '+area.ports[f.destination].name}),
-        el('small',{text:f.id+' · '+f.aircraft})),
+      el('div',{},el('strong',{text:(f.ferry?t('회송, ','Ferry, '):'')+area.ports[f.origin].name+' → '+area.ports[f.destination].name}),
+        el('small',{text:f.id+', '+f.aircraft})),
       el('span',{text:statuses[status[i]]},status[i]==='parked'&&el('small',{text:clockText(f.in_block),title:f.stand})))));
   }
   const view={node,reset(){
@@ -106,7 +106,7 @@ export function schedulePanel(document,t){
       area=day;view.reset();
       const options=Object.entries(day.ports).sort((a,b)=>a[1].name.localeCompare(b[1].name));
       select.replaceChildren(el('option',{value:'',text:t('모든 버티포트','All vertiports')}),
-        ...options.map(([id,p])=>el('option',{value:id,text:p.name+' · '+id})));
+        ...options.map(([id,p])=>el('option',{value:id,text:p.name+', '+id})));
       const hours=day.flights.filter(f=>Number.isFinite(f.scheduled)).map(f=>Math.floor(f.scheduled/3600));
       hour.replaceChildren(el('option',{value:'',text:t('모든 시간','All hours')}),
         ...[...new Set(hours)].sort((a,b)=>a-b).map(h=>el('option',{value:h%24,text:time(h*3600)+'–'+time(h*3600+3540)})));

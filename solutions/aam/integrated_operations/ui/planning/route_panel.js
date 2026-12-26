@@ -318,6 +318,7 @@ export class RoutePanel {
     // Measuring the ground along every link takes a moment of its own, so the
     // panel says it is busy from the click, not from the first batch.
     this.checking = {done: 0, total: null};
+    if (this.error) this.error.textContent = '';
     this.showSummary();
     let request;
     try {request = await this.conflictRequest(ids);} catch {request = null;}
@@ -342,7 +343,13 @@ export class RoutePanel {
     this.showSummary();
     if (failed) {
       const missing = failed?.data?.error === 'buildings_not_configured' || failed?.status === 404;
-      this.notify('error', missing ? '건물 충돌 검사 불가, 브이월드 건물 자료 필요 (vworld.json)' : '건물 충돌 검사 실패, 서버 연결 확인 필요');
+      // A 422 is the server's own sentence about these links ("links[0]: 구간이 ... 넓어 ..."); the field name is not for the reader.
+      const reason = failed?.status === 422 && String(failed.data?.message ?? '').replace(/^[\w.[\]]+: /, '');
+      const said = missing ? '건물 충돌 검사 불가, 브이월드 건물 자료 필요 (vworld.json)'
+        : reason ? `건물 충돌 검사 실패, ${reason}` : '건물 충돌 검사 실패, 서버 연결 확인 필요';
+      this.notify('error', said);
+      // The list of notices may be closed: the panel whose button was pressed says it too.
+      if (!ids && this.error) this.error.textContent = said;
       return false;
     }
     const checked = links.map(link => this.conflicts.get(link.id)).filter(Boolean);

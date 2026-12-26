@@ -25,6 +25,9 @@ class ElectricDesigns:
                 owner TEXT NOT NULL, id TEXT NOT NULL, stamp TEXT NOT NULL,
                 brief TEXT NOT NULL, PRIMARY KEY (owner, id, stamp)
             );
+            CREATE TABLE IF NOT EXISTS electric_aero (
+                shape_key TEXT PRIMARY KEY, stamp TEXT NOT NULL, engine TEXT NOT NULL, result TEXT NOT NULL
+            );
         """)
         return db
 
@@ -104,7 +107,33 @@ class ElectricDesigns:
                 """, (owner, ident, owner, ident))
 
     def tests(self, owner, ident):
-        self.read(owner, ident)
+        """The flights of every revision of this design, the latest first, each with the design it was flown with."""
+        root = self.read(owner, ident)["root"]
         with closing(self._open()) as db:
-            return [dict(saved=t, **json.loads(b)) for t,b in db.execute(
-                "SELECT stamp,brief FROM electric_test WHERE owner=? AND id=? ORDER BY stamp DESC", (owner,ident))]
+            return [dict(saved=row["stamp"], revision=row["rev"], design=json.loads(row["spec"]), **json.loads(row["brief"]))
+                    for row in db.execute("""SELECT t.stamp, t.brief, d.rev, d.spec FROM electric_test AS t
+                        JOIN electric_design AS d ON d.owner=t.owner AND d.id=t.id
+                        WHERE t.owner=? AND d.root=? ORDER BY t.stamp DESC""", (owner, root))]
+
+    def revisions(self, owner, idents):
+        """{id: row} of these designs, replaced and archived ones included."""
+        if not owner or not self.path.is_file():
+            return {}
+        with closing(self._open()) as db:
+            rows = (db.execute("SELECT * FROM electric_design WHERE owner=? AND id=?", (owner, ident)).fetchone()
+                    for ident in set(idents))
+            return {row["id"]: self._row(row) for row in rows if row}
+
+    # What AVL has found, by shape. No owner: nobody's name or design is in it.
+
+    def aerodynamics(self, shapes, engine):
+        if not self.path.is_file():
+            return {}
+        with closing(self._open()) as db:
+            rows = (db.execute("SELECT * FROM electric_aero WHERE shape_key=? AND engine=?", (shape, engine)).fetchone()
+                    for shape in shapes)
+            return {row["shape_key"]: dict(json.loads(row["result"]), stamp=row["stamp"]) for row in rows if row}
+
+    def keep_aerodynamics(self, shape, stamp, engine, result):
+        with closing(self._open()) as db, db:
+            db.execute("INSERT OR REPLACE INTO electric_aero VALUES (?,?,?,?)", (shape, stamp, engine, result))

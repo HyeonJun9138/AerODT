@@ -17,7 +17,7 @@
 // These are display meshes in local metres (east, north, up from the ground
 // the building stands on), built once per design and afterwards only placed.
 
-import {entranceOf, perimeterOf, podiumHeight, pushRing, ringOf} from './vertiport_base.js?v=20261119-architecture';
+import {entranceOf, perimeterOf, podiumHeight, pushRing, ringOf} from './vertiport_base.js';
 import {FACADE_BURY_M, facadePlan} from './vertiport_shell.js';
 
 // The lowest deck that has a storey under it worth setting back: below this a

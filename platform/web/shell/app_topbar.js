@@ -194,7 +194,8 @@ export class AppTopbar{
   // One flight on the map takes the bar as a flight room's does (2026-12-17): its own way back, what stands beside
   // the title (the aircraft, the viewpoint) and that flight's controls first in the one menu. The windows of the
   // whole day's operations and the long settings are left out of the menu meanwhile (app_sidebar.css).
-  // `flight`: {back: {label, title, go}, views: [nodes], controls: [nodes]}; null hands the bar back.
+  // `flight`: {back: {label, title, go}, title (a name of its own), views: [nodes], controls: [nodes]}; null hands
+  // the bar back.
   setFlight(flight){
     if(!this.root)this.mount();
     this.flight=flight??null;
@@ -206,6 +207,7 @@ export class AppTopbar{
     this.flightList.hidden=!flight?.controls?.length;
     this.showToolList(false);
     this.paintBack(this.ownBack);
+    if(this.ownTitle)this.paintTitle(...this.ownTitle);
     this.scheduleFit?.();
   }
   showToolList(open,restore=false){
@@ -251,7 +253,8 @@ export class AppTopbar{
     text(this.backLabel,back.label);put(this.back,'title',back.title??back.label);put(this.back,'aria-label',back.title??back.label);
   }
   paintTitle(solution,item,name=null){
-    const label=name??item?.label??solution?.label??'',key=`${solution?.id??''}/${item?.id??''}/${label}`;
+    this.ownTitle=[solution,item,name];
+    const label=this.flight?.title??name??item?.label??solution?.label??'',key=`${solution?.id??''}/${item?.id??''}/${label}`;
     if(this.titleKey===key)return;
     this.titleKey=key;
     const brand=studioBrand(this.document,item?.opens??solution?.id,label);
@@ -309,7 +312,7 @@ export class AppTopbar{
       text(this.moreLabel,operations?this.translate('컨트롤'):name||label);
       text(this.moreHeading,label);
       put(this.closeControls,'aria-label',this.translate('닫기'));
-      put(this.morePanel,'aria-label',label);put(this.moreButton,'aria-label',!operations&&name?label+' · '+name:label);
+      put(this.morePanel,'aria-label',label);put(this.moreButton,'aria-label',!operations&&name?label+', '+name:label);
       put(this.moreButton,'title',label);put(this.moreButton,'data-active',name?'true':null);
     }
     for(const [button,node] of this.syncFoot())pairs.set(button,node);

@@ -5,8 +5,6 @@ import pytest
 
 from data.ingestion.source_records import SourceRecords
 from engine.live_twin.composition.state_synchronization import LiveSynchronizer
-from engine.live_twin.perception_track_fusion import process as fuse
-from engine.live_twin.situation_assessment import process as assess
 from engine.runtime.real_time_twin.world import TwinWorld
 
 
@@ -90,13 +88,6 @@ def test_runtime_is_immutable_and_time_is_monotonic():
     with pytest.raises(ValueError):
         world.replace(states, 104, ())
     assert world.snapshot() is snapshot
-
-
-def test_extensions_do_not_claim_fusion_or_safety():
-    for extension in (fuse, assess):
-        result = extension(())
-        assert result.enabled is False
-        assert result.result is None
 
 
 def test_expired_aircraft_leave_current_world_not_grow_forever():

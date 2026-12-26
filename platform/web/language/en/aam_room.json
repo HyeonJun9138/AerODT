@@ -1,0 +1,16 @@
+{
+  "정밀 조작": "Fine control",
+  "이륙 후 고도 {} m 이상에서 순항으로 전환하세요.": "Take off and climb to {} m or more, then change to cruise.",
+  "자유 비행에서 순항으로 전환하세요.": "Cruise is part of free flight only.",
+  "이 기체에서는 순항 전환을 사용할 수 없습니다.": "This aircraft has no change to cruise.",
+  "설치된 기체 모델이 순항을 지원하지 않습니다.": "The installed aircraft model has no cruise.",
+  "진행 방향의 건물이나 지형이 비행 고도 한도보다 높습니다. 기수를 돌린 뒤 순항으로 전환하세요.": "Buildings or terrain ahead are above the height limit. Turn the nose, then change to cruise.",
+  "바람 변화가 순항 한계를 넘습니다. 풍속을 낮춘 뒤 순항으로 전환하세요.": "The wind changes too much for the wing. Set a lower wind speed, then change to cruise.",
+  "아래에 건물이 있어 착륙할 수 없습니다. 위치를 옮긴 뒤 착륙하세요.": "A building stands below, no landing. Move to another place, then land.",
+  "이 지점은 지면이 이륙장보다 높아 착륙할 수 없습니다. 이륙점 복귀를 사용하세요.": "The ground here is higher than the pad, no landing. Use Return to home.",
+  "직선 복귀에 필요한 높이가 비행 고도 한도를 넘습니다. 다른 위치에서 복귀를 시도하세요.": "The straight way home needs more height than the limit. Return from another place.",
+  "{} 아래에서 벗어난 후 이륙점 복귀를 요청하세요.": "Fly out from under {}, then use Return to home.",
+  "이륙하려면 착륙 상태와 배터리 잔량을 확인하세요.": "Take-off needs the aircraft on the ground and charge in the battery.",
+  "충돌 후에는 비행을 다시 시작하세요.": "Start the flight again after a collision.",
+  "재개한 뒤 조종하세요.": "Resume the flight first."
+}

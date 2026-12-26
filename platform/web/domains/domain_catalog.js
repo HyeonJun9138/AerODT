@@ -2,7 +2,7 @@
 export const DOMAINS = Object.freeze({
   uam: Object.freeze({id:'uam',label:'AAM',kinds:['uam','aircraft','bird','drone'],sound:true}),
   satellite: Object.freeze({id:'satellite',label:'Satellite',kinds:['satellite'],sound:false}),
-  drone: Object.freeze({id:'drone',label:'Pilot Training',kinds:[],sound:false}),
+  drone: Object.freeze({id:'drone',label:'Flight simulation',kinds:[],sound:false}),
 });
 const SHARED_SOURCES = new Set(['terrain','imagery','weather']);
 export function sourceAllowed(domain,id){

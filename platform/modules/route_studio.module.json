@@ -4,13 +4,14 @@
   "label": "TrafficSim",
   "group": "judgement",
   "thesis_block": "Evaluation / 항로 설계",
-  "summary": "시설·항로를 선택하고 비행계획, 기단, 지상 자원과 회랑 고도층에 따른 운항 실적을 분석한다",
+  "summary": "시설과 항로를 선택하고 비행계획, 기단, 지상 자원과 회랑 고도층에 따른 운항 실적을 분석한다",
   "requires": [
     "environment_model",
     "recording",
     "role_agent_fm",
     "shell",
-    "vertiport_studio"
+    "vertiport_studio",
+    "foundation"
   ],
   "owns": [
     "models/route_design.py",
@@ -20,7 +21,30 @@
     "engine/simulation/route_surface.py",
     "solutions/aam/integrated_operations/mission/route_studio.py",
     "communication/web/domains/uam/route_studio_routes.py",
-    "solutions/aam/integrated_operations/ui/route_studio"
+    "solutions/aam/integrated_operations/ui/route_studio",
+    "engine/simulation/bindings/route_airspace.cpp",
+    "engine/simulation/bindings/route_claims.hpp",
+    "engine/simulation/bindings/route_fleet.cpp",
+    "engine/simulation/bindings/route_ports.hpp",
+    "engine/simulation/bindings/route_surface.cpp",
+    "engine/simulation/bindings/route_traffic.cpp",
+    "engine/simulation/include/aerodt/engine/simulation/route_airspace.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/route_fleet.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/route_surface.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/route_traffic.hpp",
+    "engine/simulation/src/route_airspace.cpp",
+    "engine/simulation/src/route_fleet.cpp",
+    "engine/simulation/src/route_surface.cpp",
+    "engine/simulation/src/route_traffic.cpp",
+    "engine/simulation/src/route_traffic_day.cpp",
+    "engine/simulation/src/route_traffic_report.cpp",
+    "models/bindings/route_design.cpp",
+    "models/include/aerodt/models/route_design.hpp",
+    "models/src/route_design.cpp",
+    "models/src/route_design_catalog.cpp",
+    "models/src/route_design_deck.cpp",
+    "models/src/route_design_fields.hpp",
+    "models/src/route_design_graph.cpp"
   ],
   "must_not_import": [
     "engine.simulation.scenario_engine",

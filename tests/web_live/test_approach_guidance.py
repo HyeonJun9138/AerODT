@@ -85,10 +85,11 @@ def test_moving_approach_keeps_rotor_mode_through_an_intermediate_corner():
 
 @pytest.mark.parametrize('abi', [1, 2])
 def test_explicit_approach_setting_is_not_silently_ignored_by_old_abi(abi):
-    from types import SimpleNamespace
-    old = SimpleNamespace(abi=abi, tunable=abi >= 2,
-        lib=SimpleNamespace(aerodt_pilot_create=lambda *a: None),
-        error=lambda: RuntimeError('legacy creation was called'))
+    import ctypes
+    number = ctypes.POINTER(ctypes.c_double)
+    legacy = ctypes.CFUNCTYPE(ctypes.c_void_p, number, ctypes.c_int, ctypes.c_double, ctypes.c_double)(lambda *a: None)
+    old = NativePilotLibrary.from_functions(abi, {'create': ctypes.cast(legacy, ctypes.c_void_p).value})
+    assert old.abi == abi and old.tunable is (abi >= 2)
     numbers = tuning_array(decision_policy.validate({})['pilot'])
     with pytest.raises(RuntimeError, match='재빌드'):
         NativePilot(old, [(0, 0, -10, 2, 0, 8)], 0, 0, numbers)

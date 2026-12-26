@@ -16,8 +16,8 @@ const KEEP_MS = 2000;
 const PLATE_RISE_M = 1.2;
 
 const GROUND_WORDS = {
-  gate: '지상 대기', boarding: '탑승 중', boarded: '탑승 완료', taxi_out: '지상 이동 (출발)', departure: '이륙 준비',
-  taxi_in: '지상 이동 (도착)', unload: '지상 대기', alighting: '하차 중', service: '지상 지원', charging: '충전 중',
+  gate: '지상 대기', boarding: '탑승 중', boarded: '탑승 완료', taxi_out: '출발 지상이동', departure: '이륙 준비',
+  taxi_in: '도착 지상이동', unload: '지상 대기', alighting: '하차 중', service: '지상 지원', charging: '충전 중',
   requested: '충전 중', charged: '충전 완료', settling: '착륙', arrival: '착륙', away: '착륙',
 };
 const CARRIER_WORDS = {

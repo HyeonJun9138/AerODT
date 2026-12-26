@@ -6,12 +6,14 @@ for by its id; an id that is not listed is refused, so a request can never name 
 """
 
 import json
-from math import cos, hypot, isfinite, radians, sin, sqrt
 
+from foundation.native import load
 from models import gwanghwamun, peace_gate, sebitseom
-from foundation.geodesy import A, E2
 
-from .scenarios import contains
+_native = load('places')
+# Optional local map data around a simulator field. No network lookups. Calculated in C++: src/flight_surroundings.cpp.
+FlightSurroundings = _native.FlightSurroundings
+SHAPES = {shape.NAME: shape for shape in (peace_gate, gwanghwamun, *sebitseom.ISLANDS)}
 
 INDEX = "places.json"
 # What a chooser shows of a place, without the record's ground, buildings and missions.
@@ -20,55 +22,7 @@ SUMMARY = ("name", "name_en", "short", "short_en", "area", "area_en", "highlight
 
 def building_shapes(site):
     """Bind a detailed obstacle to its register entry, independent of the register's sort order."""
-    shapes = {"olympic_park": (peace_gate,), "gwanghwamun_square": (gwanghwamun,),
-              "banpo_hangang": sebitseom.ISLANDS}
-    linked = {}
-    for shape in shapes.get(site.get("id"), ()):
-        for roof in site.get("buildings", ()):
-            if contains(roof["footprint"], shape.NORTH, shape.EAST):
-                linked[id(roof)] = shape
-                break
-    return linked
-
-
-class FlightSurroundings:
-    """Optional local map data around a simulator field. No network lookups."""
-
-    def __init__(self, site, *, elevation_msl=None, roof_agl=None):
-        self.elevation_msl, self.roof_agl = elevation_msl, roof_agl
-        self.radius = site["range_m"]
-        self.gridded = bool(site.get("terrain"))
-        origin = site["origin"]
-        self.altitude = origin["orthometric_height_m"]
-        self.lat, self.lon = origin["latitude"], origin["longitude"]
-        # Same WGS84 local north/east metres as the field's 30 m survey.
-        latitude = radians(self.lat)
-        normal = 1 - E2 * sin(latitude) ** 2
-        self.north_scale = normal ** 1.5 / (radians(A) * (1 - E2))
-        self.east_scale = sqrt(normal) / (radians(A) * cos(latitude))
-
-    def rise(self, north, east):
-        if self.elevation_msl is None:
-            return None
-        outside = hypot(north, east) - self.radius
-        if outside <= 0:
-            return None
-        height = self.elevation_msl(self.lon + east * self.east_scale, self.lat + north * self.north_scale)
-        if height is None or not isfinite(height):
-            return None
-        rise = height - self.altitude
-        # The original home field has a level pad without a survey grid.
-        # Join that plane to the regional ground over one survey interval.
-        if not self.gridded and outside < 30.:
-            t = outside / 30.
-            rise *= t * t * (3. - 2. * t)
-        return rise
-
-    def roof(self, north, east, reach):
-        if self.roof_agl is None or hypot(north, east) <= self.radius:
-            return 0.
-        height = self.roof_agl(self.lat + north * self.north_scale, self.lon + east * self.east_scale, reach)
-        return height if height is not None and isfinite(height) and height > 0. else 0.
+    return {id(site["buildings"][index]): SHAPES[name] for index, name in _native.landmarks(site)}
 
 
 def read_index(fields):

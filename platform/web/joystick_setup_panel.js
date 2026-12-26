@@ -5,7 +5,7 @@
 // of the device, so the same stick plugged in next week comes back tuned.
 import {buildElement} from './dom_builder.js';
 import {AXIS_FUNCTIONS, BUTTON_ACTIONS, defaultProfile, loadProfile, saveProfile,
-  mapPad, movedAxis, pressedButton, normaliseProfile} from './joystick_profile.js?v=20260917-hardware';
+  mapPad, movedAxis, pressedButton, normaliseProfile} from './joystick_profile.js';
 
 const VIEW_KINDS = [['buttons', '버튼 (4방향)'], ['axes', '축 (아날로그)'], ['hat', 'POV (단일 축)'], ['none', '사용 안 함']];
 const percent = value => `${Math.round(value * 100)}%`;

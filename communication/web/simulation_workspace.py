@@ -43,7 +43,7 @@ def _simulation_path(path):
     family, _, resource = path[5:].partition("/")
     if family == "v1":
         return resource.partition("/")[0] in {
-            "drone", "uam", "integrated-operations", "comm-studio",
+            "drone", "uam", "comm-studio",
             "psu-lab", "vertiport-studio", "route-studio",
         }
     return family in {

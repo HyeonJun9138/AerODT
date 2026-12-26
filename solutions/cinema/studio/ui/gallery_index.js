@@ -12,8 +12,8 @@ export function withPersonalAircraft(index,models){
     &&m.model_url==='/api/v1/flight-lab/models/'+m.id+'.glb'&&m.preview_url==='/api/v1/flight-lab/models/'+m.id+'.png');
   if(!owned.length)return index;
   const assets=owned.map(m=>({
-    group:'lab',id:m.id,title:m.name,set:'내 설계 Aircraft Analysis',metres:true,extent_m:m.extent_m,forward:'+X',
-    provider:'AerODT · 비행체 분석',rights:{label:'내 설계'},public:false,thumbnail:m.preview_url,ready:m.ready,
+    group:'lab',id:m.id,title:m.name,set:'AAM 설계',metres:true,extent_m:m.extent_m,forward:'+X',
+    provider:'AerODT 설계',rights:{label:'내 설계'},public:false,thumbnail:m.preview_url,ready:m.ready,
     spin:{nodes:m.propellers},motion:{tilt:(m.tilt?.nodes??[]).map(({name,axis,sign})=>({node:name,axis,sign}))},
     variants:[{id:m.id,label:'R'+m.revision,uri:m.model_url,clips:[]}],
   }));
@@ -29,7 +29,7 @@ export function scopeIndex(index,groups){
 }
 
 const matches=(asset,words)=>{
-  const text=`${asset.title} ${asset.id} ${asset.set??''}`.toLowerCase();
+  const text=`${asset.title} ${asset.id} ${asset.set??''}${asset.group==='lab'?' '+GROUP_LABELS.lab:''}`.toLowerCase();
   const clean=s=>s.replace(/[-_‑]/gu,'');
   const compact=clean(text);
   return words.every(word=>text.includes(word)||(clean(word)&&compact.includes(clean(word))));

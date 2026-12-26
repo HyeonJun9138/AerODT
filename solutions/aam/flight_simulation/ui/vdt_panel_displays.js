@@ -161,7 +161,7 @@ function primary(c,state,units) {
   text(c,'GROUND SPEED',264,259,12,CYAN);
   const ground=Math.hypot(state?.north_mps,state?.east_mps);
   text(c,formatSpeed(ground,units)+' '+s.speed.label,264,279,17);
-  footer(c,'PFD','PRIMARY FLIGHT',s.speed.label+' · '+s.altitude.label);
+  footer(c,'PFD','PRIMARY FLIGHT',s.speed.label+', '+s.altitude.label);
 }
 function rangeText(m) {return !finite(m)?'—':m<1000?Math.round(m)+' m':number(m/1000,m<10000?1:0)+' km';}
 function navigation(c,state,scenario,units,northUp) {
@@ -210,7 +210,7 @@ function navigation(c,state,scenario,units,northUp) {
   text(c,mode,8,265,12,DIM);text(c,bearing(h),195,265,16,INK,'right');
   line(c,206,53,206,276);
   if (taxi) {
-    field(c,'TAXI TO',goal+' · '+rangeText(taxi.remaining_m),218,69,174,PLAN);
+    field(c,'TAXI TO',goal+', '+rangeText(taxi.remaining_m),218,69,174,PLAN);
     text(c,taxi.blocked?'TAXIWAY EDGE':taxi.can_dock?'STOPPED':'MANUAL TAXI',218,114,13,taxi.blocked?AMBER:DIM);
   } else {
     field(c,complete?'ARRIVAL':wp?'ACTIVE LEG':'REFERENCE',wp?dest:'HOME PAD',218,69,174,wp?PLAN:INK);

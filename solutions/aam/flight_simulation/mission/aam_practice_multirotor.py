@@ -10,10 +10,11 @@ turns its rotors as the package does, so a renumbered exterior is left out rathe
 """
 
 import json
-from math import isfinite, pi
+from math import pi
 import re
 
 from engine.dynamics.multirotor.runtime import WIND_PROFILES
+from foundation.native import load
 
 ENGINES = ("multirotor_python",)
 
@@ -74,7 +75,7 @@ def practice_model(identifier, name, name_en, binding, root):
         "rotor_blades": int(airframe.data["rotors"]["blades"]), "rotor_diameter_m": 2. * airframe.rotors.radius,
         "hover_rpm": round(airframe.hover_speed() * 30. / pi, 1),
         # The onboard camera is the pilot's own eye where the exterior has a cockpit: heard from inside the cabin.
-        **({"onboard_view": "cabin"} if cockpit_eye else {}),
+        **({"onboard_view": "cabin", "cockpit": True} if cockpit_eye else {}),
         # Each rotor's parked sweep and the camera exposure it was drawn for: the field draws a turning rotor as
         # video shows one, each from its own reading (drone_scene.js sweepOptics).
         **_rotor_optics(rig, propellers),
@@ -95,53 +96,11 @@ def _rotor_optics(rig, propellers):
                              "sweeps": sweeps}}
 
 
-class MultirotorPracticeRuntime:
-    """observe() and step() in the AAM practice report, from one MultirotorRuntime this object owns. The wind is the
-    runtime's: a base wind and a profile, changed in flight (`live_wind`)."""
-
-    live_wind = True
-
-    def __init__(self, binding, *, heading_deg, wind_ned_mps=(0.0, 0.0, 0.0), wind_profile="steady"):
-        from engine.dynamics.multirotor.runtime import MultirotorRuntime
-        if not is_python_multirotor(binding):
-            raise ValueError("조종 연습 멀티로터 실행기를 확인하세요.")
-        self.binding = binding
-        self.runtime = MultirotorRuntime(binding.model, heading_deg=heading_deg, wind_ned_mps=wind_ned_mps,
-                                         wind_profile=wind_profile)
-        self.origin_s = self.runtime.observe()["time_s"]
-
-    @property
-    def wind_ned_mps(self):
-        return self.runtime.wind_ned_mps
-
-    @property
-    def wind_profile(self):
-        return self.runtime.wind_profile
-
-    def set_wind(self, velocity):
-        self.runtime.set_wind(velocity)
-
-    def change_wind(self, base, profile):
-        self.runtime.change_wind(base, profile)
-
-    def close(self):
-        if self.runtime is not None:
-            self.runtime.close()
-            self.runtime = None
-
-    def observe(self):
-        return self._report(self.runtime.observe())
-
-    def step(self, north_mps, east_mps, climb_mps, yaw_rate_deg_s, elapsed_s):
-        if not all(isfinite(v) for v in (north_mps, east_mps, climb_mps, yaw_rate_deg_s, elapsed_s)):
-            raise ValueError("유한한 조종 입력이 필요합니다.")
-        ticks = round(elapsed_s / self.binding.step_s)
-        if not 1 <= ticks <= 25 or abs(ticks * self.binding.step_s - elapsed_s) > 1.e-9:
-            raise ValueError("기체의 물리 계산 간격과 일치하지 않습니다.")
-        return self._report(self.runtime.step(north_mps, east_mps, climb_mps, yaw_rate_deg_s, elapsed_s))
-
-    def set_failed_rotors(self, rotors, *, seized=False):
-        return self._report(self.runtime.set_failed_rotors(rotors, seized=seized))
-
-    def _report(self, s):
-        return dict(s, time_s=s["time_s"] - self.origin_s, sensors={}, energy_estimated=False)
+def multirotor_practice(binding, *, heading_deg, wind_ned_mps=(0.0, 0.0, 0.0), wind_profile="steady"):
+    """observe() and step() in the AAM practice report, from one MultirotorRuntime it owns (practice_aircraft.hpp). The wind
+    is the runtime's: a base wind and a profile, changed in flight."""
+    from engine.dynamics.multirotor.runtime import MultirotorRuntime
+    if not is_python_multirotor(binding):
+        raise ValueError("조종 연습 멀티로터 실행기를 확인하세요.")
+    runtime = MultirotorRuntime(binding.model, heading_deg=heading_deg, wind_ned_mps=wind_ned_mps, wind_profile=wind_profile)
+    return load("practice_aircraft").MultirotorPractice(runtime, binding.step_s)

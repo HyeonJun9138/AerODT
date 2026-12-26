@@ -1,41 +1,68 @@
 // A presentation of the server catalogue. An entry here can name a screen, never
 // install it, unlock it, or register a second route. No domain is started by browsing.
-import {homeDomainOf,solutionsOf} from '../shell/home_domain.js';
+import {AAM_PARTS,isAam,partOf} from '../shell/home_domain.js';
 import {homeCardText,shellWords} from '../shell/home_language.js';
 
 const groups = {
-  design: ['운항 설계','Operations design','layers'],
-  // The same group for satellites, which are operated (운용), not flown on a route (운항).
+  step: ['설계 단계','Design steps','plane'],
+  flight: ['비행','Flight','plane'],
+  design: ['버티포트와 항로 설계','Vertiport and route design','vertiport'],
+  network: ['통신과 관제 분석','Radio and traffic rule analysis','antenna'],
+  operations: ['운항','Flight operations','plane'],
+  // Satellites are operated (운용), not flown on a route (운항).
   space_design: ['운용 설계','Operations design','layers'],
   results: ['시험 및 분석','Testing & analysis','chart'],
   link: ['실시간 연결','Live connections','link'],
-  research: ['연구','Research','lab'],
+  research: ['연구실','Research Lab','lab'],
   library: ['3D 모델','3D models','cube'],
   other: ['기타 도구','Other tools','list'],
 };
 
 // Columns are group, Korean and English titles, descriptions, and search-only
 // aliases. Earlier task names should still find the same catalogue entry.
+const free=['featured','자유 비행','Free flight','기체와 장소를 골라 직접 조종','Pick an aircraft and a place, then fly by hand',
+  '조종 연습 Pilot Training DroneSim 단일 비행 기체 한 대 single flight 수직 이착륙 수직 이륙하기 Take off vertically 활주 이륙 활주로에서 이륙하기 Use a runway 에어택시 AAM KP2 Joby AMVLab'];
+// The four parts of a table are the parts of the program (shell/home_domain.js partOf). A row is found by
+// `solution/item` first, then by the screen the item opens.
 const pages = {
+  flight_design: {
+    'flight_design/shape':['step','형상 설계','Airframe design','기체 형상과 부품 배치','Airframe shape and parts',
+      '비행체 설계 Aircraft Design 기체 설계 설계 도면 최적화 내 설계 새 설계 my designs'],
+    'flight_design/model':['step','6자유도 모델','6-DOF model','공력 계수와 6자유도 비행 모델','Aerodynamic coefficients and the flight model',
+      '비행체 설계 Aircraft Design 비행 모델 공력 AVL 6DOF 모델 구성 기체 설정 VDT'],
+    'flight_design/control':['step','제어기 튜닝','Controller tuning','제어기 게인 튜닝과 비교','Tune the controller gains and compare',
+      '비행체 설계 Aircraft Design 비행체 분석 Aircraft Analysis 정밀 튜닝 자동 튜닝 게인 사용 제어기 PID VDT'],
+    'flight_design/check':['step','검증 비행','Verification flight','조건별 시험 비행과 통과 여부','Test flights by condition and their results',
+      '비행체 설계 Aircraft Design 비행체 분석 Aircraft Analysis 비행체 성능 시험 비행체 성능 시험 결과 Aircraft performance test 조건별 시험 기체 시험 결과 보기 최근 시험 시험 기록 test results 기체 성능 시험하기 고정밀 비행 시뮬레이션 VDT'],
+  },
+  drone: {
+    vehicle_vdt:[...free.slice(0,5),free[5]+' KP-2A KP2A KP2A-SKID KP-2C 기체 시험 제어기 고정밀 비행하기 고정밀 비행 시뮬레이션 High-fidelity flight VDT VehicleTwin'],
+    drone_flight:free,
+    drone_conventional:free,
+    flight_plan:['way','계획 비행','Planned flight','출발지와 도착지 사이 자동 비행, 수동 비행','Automatic or manual flight between two vertiports',
+      '단일 비행 비행 계획 기체 비행 한 편 한 편 비행하기 기체 한 대 single flight flight plan fly one route 시뮬레이션 시작 Start simulation'],
+    flight_records:['way','비행 기록','Flight records','비행 재생 및 기록 간 비교','Flight replay and record comparison',
+      '비행 기록 조회 비행 기록 보기 Review flights 비행 기록 비교와 재생 replay'],
+    drone_reality_view:['research','드론 영상 실사화','Drone view reconstruction','광각 영상과 3D 도심 재구성 결과 비교','Wide-angle footage and 3D city reconstruction','드론 영상 실사화하기 Reconstruct a drone view'],
+  },
   uam: {
-    operations:['workspace','AAM 통합 시뮬레이션','AAM simulator','단일 비행 및 다수 비행 설정','Single-flight and multi-flight setup'],
-    operations_watch:['featured','실시간 모니터링 현황','Live operations status','현재 시각에 맞춘 수도권 대표 계획의 운항 현황과 분석','Monitor a representative day of Seoul flights in sync with the current time','실시간 운항 모니터링 Live flight monitor'],
-    vehicle_vdt:['results','비행체 성능 시험','Aircraft performance test','직접 조종 및 조건별 비행 성능 비교','Manual flight and performance comparisons across conditions',
-      '기체 성능 시험하기 Test aircraft performance KP-2A KP2A-SKID KP-2C KP2 기체 시험 제어기 공력 고정밀 비행하기 고정밀 비행 시뮬레이션 High-fidelity flight VDT'],
-    landing_assist:['research','착륙 영상 분석','Landing video analysis','조종석 시야 및 사각지대 확인','Cockpit visibility and blind spots','착륙 영상 분석하기 Analyze landing footage'],
+    operations_watch:['featured','실시간 모니터링','Live monitoring','현재 시각에 맞춘 수도권 대표 계획의 운항 현황과 분석','A representative day of Seoul flights in step with the current time',
+      '실시간 모니터링 현황 실시간 운항 모니터링 Live flight monitor Live operations status'],
     vertiport:['design','버티포트 설계','Vertiport design','배치별 이착륙 처리량 비교','Throughput by layout','버티포트 설계하기 Design a vertiport 이착륙장 주기장 pads gates'],
     routes:['design','항로 설계','Route design','경유지 연결 및 노선별 교통량 분석','Waypoint connections and route traffic','항로 설계하기 Design routes'],
-    infrastructure:['design','통신 범위 분석','Radio coverage analysis','비행 고도별 통신 가능 구역','Radio coverage by flight altitude','통신 범위 확인하기 Check radio coverage'],
-    psu:['design','관제 규칙 비교','Traffic rule comparison','관제 규칙별 운항 영향 분석','Operational impact of traffic rules','관제 규칙 비교하기 Compare traffic rules'],
+    infrastructure:['network','통신 범위 분석','Radio coverage analysis','비행 고도별 통신 가능 구역','Radio coverage by flight altitude','통신 범위 확인하기 Check radio coverage'],
+    psu:['network','관제 규칙 비교','Traffic rule comparison','관제 규칙별 운항 영향 분석','Operational impact of traffic rules','관제 규칙 비교하기 Compare traffic rules'],
+    landing_assist:['research','착륙 영상 분석','Landing video analysis','조종석 시야 및 사각지대 확인','Cockpit visibility and blind spots','착륙 영상 분석하기 Analyze landing footage'],
     link_test:['link','기체 연결 시험','Aircraft connection test','실기체 데이터 수신 확인','Aircraft data reception checks','기체 연결 확인하기 Test a connection'],
     vehicle_monitor:['link','기체 상태 모니터링','Aircraft monitoring','실기체 위치 및 계기 정보','Live aircraft position and instruments','기체 상태 보기 Monitor an aircraft'],
     operational_twin:['link','운항 서버 연결','Operations server connection','기체별 실시간 위치 및 상태 비교','Live position and status across the fleet','운항 서버 연결하기 Connect a fleet feed'],
   },
-  drone: {
-    drone_flight:['featured','수직 이착륙','Vertical takeoff and landing','드론과 AAM 비행체의 수직 이착륙 시뮬레이션','Vertical flight with drones and AAM aircraft',
-      '수직 이륙하기 Take off vertically 에어택시 AAM KP2 Joby AMVLab'],
-    drone_conventional:['featured','활주 이륙','Runway takeoff','고정익 비행체의 활주로 이륙 시뮬레이션','Fixed-wing takeoff from a runway','활주로에서 이륙하기 Use a runway'],
-    drone_reality_view:['research','드론 영상 실사화','Drone view reconstruction','광각 영상과 3D 도심 재구성 결과 비교','Wide-angle footage and 3D city reconstruction','드론 영상 실사화하기 Reconstruct a drone view'],
+  // 연구실 opens with its two rows of the wind tunnel; the rows of the other parts marked research follow them.
+  flight_lab: {
+    'flight_lab/tunnel':['research','가상 풍동','Virtual wind tunnel','공력 시험, 송풍과 추력, 비행과 바람','Aerodynamic tests, fan and thrust, flight and wind',
+      '비행체 분석 Aircraft Analysis 풍동 wind tunnel 공력 와류 압력 바람'],
+    'flight_lab/thrust':['research','추력 시험','Thrust test','로터와 모터의 추력, 토크, 소비 전력','Thrust, torque and power of a rotor and its motor',
+      '비행체 분석 Aircraft Analysis 풍동 wind tunnel 로터 프로펠러 모터 배터리 추력대'],
   },
   satellite: {
     satellite_observation:['featured','위성 모니터링','Satellite monitoring','위성의 현재 위치 및 궤도 확인','Current satellite positions and orbits','위성 추적 위성 추적하기 Satellite tracking Track satellites'],
@@ -49,7 +76,8 @@ const pages = {
 };
 // Use the same action symbol in the directory, search results and sidebar.
 const actionIcons=new Map([
-  ['vehicle_vdt','yoke'],['routes','route'],['infrastructure','antenna'],['psu','split'],
+  ['vehicle_vdt','yoke'],['drone_flight','yoke'],['drone_conventional','yoke'],['flight_plan','route'],['flight_records','history'],
+  ['routes','route'],['infrastructure','antenna'],['psu','split'],
   ['vehicle_monitor','monitor'],['landing_assist','focus'],['drone_reality_view','image'],
   ['orbit_design','orbit'],['odt_scenario','timeline'],
 ]);
@@ -58,46 +86,50 @@ export function workspaceIcon(solution,item){
   return actionIcons.get(item?.opens??solution?.id)??item?.icon??solution?.icon??'layers';
 }
 
-// Both setup tabs belong to the same simulator. Preserve earlier terms for
-// deliberate searches without adding a second launch button or a new route.
-const startLabels=['시뮬레이션 시작','Start simulation'];
-// The constellation run is the satellite simulation at home, as the AAM simulator is there; the studio keeps its
-// own name in the sidebar. Orbit design feeds it, as the vertiport and route designs feed the AAM simulator.
+// The constellation run is the satellite simulation at home; the studio keeps its own name in the sidebar.
 const simulationLabels=['위성 시뮬레이션','Satellite simulation'];
-const setupTerms={
-  single:['비행 계획','기체 비행','한 편','한 편 비행하기','단일 비행','기체 한 대','single flight','flight plan','fly one route'],
-  multi:['다수 비행','multiple flights','운항 일정','하루 운항','하루 운항 짜기','시간표','스케줄링','여러 기체','다중 비행','plan a day','schedule','fleet'],
+// One screen can be the way to several tasks: each is a row of its own, named by what the row adds to the address
+// or asks the screen to open with (`panel`). A null panel is the screen's own row.
+const views = {
+  operations:[
+    ['multi','featured','다수 비행','Multiple flights','버티포트 선택부터 하루 운항 시뮬레이션까지','From the vertiports to a simulated day of flights','start',
+      '통합 운항 AAM 통합 시뮬레이션 AAM simulator Integrated Operations OpsSim 시뮬레이션 시작 시뮬레이션 시작하기 Start simulation 운항 일정 하루 운항 하루 운항 짜기 시간표 스케줄링 여러 기체 다중 비행 plan a day schedule fleet'],
+    ['ride','operations','운항 중 한 대 탑승','Fly one of many','다수 비행 가운데 한 대를 직접 조종','Take one aircraft of the day by hand','yoke',
+      '수동 비행 수동 비행 배정 조종석 탑승 cockpit manual flight'],
+    ['analysis','operations','운항 결과 조회','Operations results','운항 편수 및 지연 원인 분석','Flight totals and causes of delays','chart',
+      '운항 결과 보기 Review operations 운항 분석 operations analysis'],
+  ],
+  vehicle_vdt:[
+    [null],
+    ['together','way','동시 접속 비행','Shared flight','같은 버티포트에서 여러 사람이 함께 비행','Several people flying from the same vertiport','people',
+      '닉네임 여러 사람 멀티 multiplayer nickname KP2A KP2A-SKID'],
+  ],
+  // The constellation run's 결과 분석 tab, a row of its own under 시험 및 분석: the representative missions.
+  sdc_operations:[
+    ['verification','results','결과 분석','Results analysis','임무 완주 여부, 소요시간, 복구 시간','Mission completion, duration and recovery time','chart',
+      '결과 분석 보기 Review results 대표 임무 완주 복구 검증 시험 결과 verification'],
+    [null],
+  ],
+  // The flight itself has no row: it is reached by starting a planned one, or by a record's 다시 보기.
+  operations_flight:[],
 };
-export function directoryPanel(task,query){
-  if(task.history)return 'tests';
-  if(task.group!=='featured'||task.item?.opens!=='operations')return task.panel;
-  const text=searchable(query);
-  const found=Object.keys(setupTerms).filter(id=>setupTerms[id].some(term=>text.includes(searchable(term))));
-  if(!found.length&&task.aircraftSearch&&text&&task.aircraftSearch.includes(text))return 'single';
-  return found.length===1?found[0]:null;
-}
-
-const shortcuts = [
-  ['records','results','비행 기록 조회','Flight records','비행 재생 및 기록 간 비교','Flight replay and record comparison','history','비행 기록 보기 Review flights 비행 기록 비교와 재생 replay'],
-  ['analysis','results','운항 결과 조회','Operations results','운항 편수 및 지연 원인 분석','Flight totals and causes of delays','chart','운항 결과 보기 Review operations 운항 분석 operations analysis'],
-];
-// The constellation run's 결과 분석 tab, a row of its own under 시험 및 분석: the representative missions.
-const spaceShortcuts = [
-  ['verification','results','결과 분석','Results analysis','임무 완주 여부, 소요시간, 복구 시간','Mission completion, duration and recovery time','chart',
-    '결과 분석 보기 Review results 대표 임무 완주 복구 검증 시험 결과 verification'],
-];
 const gallery=['library','3D 모델','3D models','모델 형상 확인 및 이미지 저장','Model inspection and image export','3D 모델 보기 View 3D models'];
-export const taskDomains=Object.freeze(Object.keys(pages));
+// The fields of home with a list of tasks. 설계 is a page of its own and is opened by its card.
+export const taskDomains=Object.freeze(['uam','drone','satellite']);
 
 export const domainPresentation={
   uam:{
-    ko:['AAM','AAM 운항 모니터링 및 시뮬레이션'],
-    en:['AAM','AAM operations monitoring and simulation'],
+    ko:[shellWords.ko.domains.uam,'버티포트와 항로, 다수 비행, 실시간 모니터링'],
+    en:[shellWords.en.domains.uam,'Vertiports and routes, multiple flights, live monitoring'],
   },
   drone:{
     ko:[shellWords.ko.domains.drone,'기체 목록 불러오는 중…'],
     en:[shellWords.en.domains.drone,'Loading aircraft…'],
     choiceStart:{ko:'시작',en:'Start'},
+  },
+  flight_lab:{
+    ko:[shellWords.ko.domains.flight_lab,'가상 풍동과 시험 중인 기능'],
+    en:[shellWords.en.domains.flight_lab,'Virtual wind tunnel and features on trial'],
   },
   satellite:{
     ko:['Satellite','위성 궤도 모니터링 및 시뮬레이션'],
@@ -107,23 +139,51 @@ export const domainPresentation={
 
 function pageCopy(solution,item){
   if(solution.domain==='library'&&solution.entry==='studio'&&solution.id!=='cinema')return gallery;
-  const copy=pages[homeDomainOf(solution)]?.[item?.opens??solution.id];
+  const table=pages[partOf(solution,item)];
+  const copy=table?.[solution.id+'/'+item?.id]??table?.[item?.opens??solution.id];
   return copy?.[0]==='link'?['research',...copy.slice(1),'실시간 연결 Live connections']:copy;
 }
+const viewCopy=(item,panel)=>{
+  const view=panel&&(views[item?.opens]??[]).find(([id])=>id===panel);
+  if(!view)return null;
+  const [,group,ko,en,hint,detail,icon,alias]=view;
+  return {copy:[group,ko,en,hint,detail,alias],icon};
+};
+// The map opens with the setup for many aircraft; its other face is the day's results.
+const ownPanel=item=>item?.opens==='operations'?'multi':null;
 
 export const researchTask=(solution,item)=>pageCopy(solution,item)?.[0]==='research';
 
-export function workspaceLabel(language,solution,item=null){
-  return pageCopy(solution,item)?.[language==='en'?2:1]??homeCardText(language,solution,item)[0];
+export function workspaceLabel(language,solution,item=null,panel=null){
+  const copy=viewCopy(item,panel??ownPanel(item))?.copy??pageCopy(solution,item);
+  return copy?.[language==='en'?2:1]??homeCardText(language,solution,item)[0];
 }
 
+// What stands in the bar of a page: its own name, 설계 for the page whose steps stand beside it in the bar, and for the
+// KP-2 desk the way it was opened in (`panel`).
+export const pageTitle=(language,solution,item,panel=null)=>item?.opens==='flight_design'?
+  shellWords[language==='en'?'en':'ko'].domains.flight_design:
+  // The page 계획 비행 is set up on; the flight itself, on the map, carries the name of the way.
+  item?.opens==='flight_plan'?(language==='en'?'Flight setup':'비행 조건'):
+  workspaceLabel(language,solution,item,item?.opens==='vehicle_vdt'?panel:null);
+
+// The way back is the page above: the list of the part a screen belongs to, the three cards above a list and above
+// 설계, and 연구실's own list for its rows.
+const toward=name=>{
+  const last=name.charCodeAt(name.length-1)-0xac00,end=last>=0&&last<11172?last%28:1;
+  return name+(end===0||end===8?'로':'으로');
+};
 export function taskBack(language,solution,item=null){
-  const domain=homeDomainOf(solution);
-  if(!taskDomains.includes(domain))return null;
-  if(pageCopy(solution,item)?.[0]==='research')return language==='en'
-    ?{label:'Research',title:'Back to Research'}:{label:'연구',title:'연구로 돌아가기'};
-  const field=shellWords[language].domains[domain];
-  return language==='en'?{label:'Tasks',title:'Back to '+field+' tasks'}:{label:'작업 목록',title:field+' 작업 목록으로'};
+  const part=partOf(solution,item);
+  if(!part||(!taskDomains.includes(part)&&!isAam(part)))return null;
+  const en=language==='en',names=shellWords[language].domains;
+  if(pageCopy(solution,item)?.[0]==='research')return en
+    ?{label:names.flight_lab,title:'Back to '+names.flight_lab}:{label:names.flight_lab,title:toward(names.flight_lab)+' 돌아가기'};
+  if(isAam(part)){
+    const name=names[part==='flight_design'?'aam':part];
+    return en?{label:name,title:'Back to '+name}:{label:name,title:toward(name)+' 돌아가기'};
+  }
+  return en?{label:'Tasks',title:'Back to '+names[part]+' tasks'}:{label:'작업 목록',title:names[part]+' 작업 목록으로'};
 }
 
 export const searchable=text=>String(text??'').normalize('NFKC').toLowerCase().replace(/[\s_\-‑–]/gu,'');
@@ -131,72 +191,75 @@ export function matchTask(task,query){
   return String(query??'').trim().split(/\s+/u).every(word=>task.search.includes(searchable(word)));
 }
 
-export function workspaceTasks(catalog,domain,language='ko'){
-  if(!taskDomains.includes(domain))return [];
+const partFields=Object.freeze([...taskDomains,'flight_design','flight_lab']);
+// Every task of one part, in the order of its solutions: what is installed and can be opened, nothing else.
+export function workspaceTasks(catalog,part,language='ko'){
+  if(!partFields.includes(part))return [];
   const en=language==='en',rows=[];
-  for(const solution of solutionsOf(catalog,domain)){
+  const solutions=(catalog?.solutions??[]).map((solution,index)=>({solution,index}))
+    .sort((a,b)=>(a.solution.order??99)-(b.solution.order??99)||a.index-b.index).map(entry=>entry.solution);
+  for(const solution of solutions){
     const items=(solution.stages??[]).flatMap(stage=>stage.items??[]);
     const available=solution.entry!=='planned'&&['ready','needs_link'].includes(solution.state);
     const modes=solution.entry==='modes';
     const [product]=homeCardText(language,solution);
     for(const item of modes&&items.length?items:[null]){
+      if(partOf(solution,item)!==part)continue;
       const open=available&&(modes?item?.state==='ready'&&Boolean(item.opens):
         solution.entry!=='studio'||items.some(entry=>entry.state==='ready'&&entry.opens));
       if(!open)continue;
       const [name,line]=homeCardText(language,solution,item);
-      const info=pageCopy(solution,item);
-      const add=(copy,panel=null,icon=null)=>{
+      for(const [panel] of views[item?.opens]??[[null]]){
+        const {copy=pageCopy(solution,item),icon=null}=viewCopy(item,panel)??{};
         const group=copy?.[0]??'other';
         const label=copy?.[en?2:1]??name,hint=copy?.[en?4:3]??line;
         const key=[solution.domain,solution.id,item?.id,panel].filter(Boolean).join('/');
         const search=searchable([label,hint,product,name,line,solution.label,solution.id,item?.label,
           ...(copy??[]),...homeCardText('en',solution,item)].join(' '));
-        rows.push({key,solution,item,panel,group,product,label,hint,search,open,
-          icon:icon??workspaceIcon(solution,item),
-          state:'ready'});
-      };
-      if(domain==='uam'&&item?.opens==='operations'){
-        for(const [panel,section,ko,eng,hint,detail,icon,alias] of shortcuts)add([section,ko,eng,hint,detail,alias],panel,icon);
+        rows.push({key,part:group==='research'?'flight_lab':part,solution,item,panel,group,product,label,hint,search,open,
+          icon:icon??workspaceIcon(solution,item),state:'ready'});
       }
-      if(domain==='satellite'&&item?.opens==='sdc_operations'){
-        for(const [panel,section,ko,eng,hint,detail,icon,alias] of spaceShortcuts)add([section,ko,eng,hint,detail,alias],panel,icon);
-      }
-      add(info);
     }
-  }
-  // When both tools are present, aircraft setup belongs to the simulator.
-  // The desk's other job is reviewing saved tests, at home and in the sidebar.
-  const simulator=rows.find(row=>row.group==='workspace');
-  const desk=rows.find(row=>row.item?.opens==='vehicle_vdt');
-  if(simulator&&desk){
-    simulator.aircraftSearch=desk.search;
-    simulator.search+=desk.search;
-    const labels=['비행체 성능 시험 결과','Aircraft test results'];
-    const hints=['조건별 시험 결과 및 통과 여부','Test outcomes and pass rates by condition'];
-    desk.label=labels[en?1:0];desk.hint=hints[en?1:0];desk.history=true;
-    desk.search=searchable([...labels,...hints,desk.product,desk.solution.label,'기체 시험 결과 보기 Review aircraft tests 최근 시험 시험 기록 test results'].join(' '));
   }
   return rows;
 }
 
-// One action at home, one workspace in the sidebar. Both use the same
-// installed catalogue key, including when the operator returns from the map.
+// 연구실: one list behind one number, reached from every field.
+export function researchTasks(catalog,language='ko'){
+  return ['flight_lab',...taskDomains].flatMap(part=>workspaceTasks(catalog,part,language)).filter(task=>task.group==='research');
+}
+
+// The list of a field and, behind the number, 연구실. The field's first action comes first. `flight_lab` is the
+// list of 연구실 by itself, as the three cards of AAM open it.
 export function directoryTasks(catalog,domain,language='ko'){
+  if(domain==='flight_lab')return researchTasks(catalog,language);
   if(!taskDomains.includes(domain))return [];
-  const local=workspaceTasks(catalog,domain,language);
-  const research=taskDomains.flatMap(field=>field===domain?local:workspaceTasks(catalog,field,language))
-    .filter(task=>task.group==='research');
-  const tasks=local.filter(task=>task.group!=='research').map(task=>{
-    if(task.item?.opens==='operations_watch')return {...task,label:language==='en'?'Live flight monitor':'실시간 운항 모니터링'};
-    if(task.item?.opens==='sdc_operations'&&!task.panel)return {...task,label:simulationLabels[language==='en'?1:0],lead:true,icon:'start',
-      search:task.search+searchable(simulationLabels.join(' '))};
-    if(task.group!=='workspace')return task;
-    const label=startLabels[language==='en'?1:0];
-    const aliases=[...startLabels,'시뮬레이션 시작하기',...setupTerms.single,...setupTerms.multi].join(' ');
-    return {...task,label,group:'featured',icon:'start',search:task.search+searchable(aliases)};
-  });
-  // Home reads the same in every field: the simulation first, monitoring beside it.
-  return [...tasks.filter(task=>task.lead),...tasks.filter(task=>!task.lead),...research];
+  const tasks=workspaceTasks(catalog,domain,language).filter(task=>task.group!=='research').map(task=>
+    task.item?.opens==='sdc_operations'&&!task.panel?{...task,label:simulationLabels[language==='en'?1:0],lead:true,icon:'start',
+      search:task.search+searchable(simulationLabels.join(' '))}:task.panel==='multi'?{...task,lead:true}:task);
+  return [...tasks.filter(task=>task.lead),...tasks.filter(task=>!task.lead),...researchTasks(catalog,language)];
+}
+
+// The rows of one part as the side bar lists them. Every aircraft flies freely from one page, so the rooms that fly
+// it are one row, 자유 비행, which leads to that page (`list`). 동시 접속 비행 is chosen there too, with the nickname.
+export function partRows(catalog,part,language='ko'){
+  const rows=workspaceTasks(catalog,part,language).filter(task=>!['research','library'].includes(task.group));
+  const flown=rows.filter(task=>part==='drone'&&task.group==='featured');
+  if(!flown.length)return [...rows.filter(task=>task.group==='featured'),...rows.filter(task=>task.group!=='featured')];
+  const first={...flown[0],key:'drone/free',list:'drone',way:'free',screens:flown.map(task=>task.key),hint:flown[0].hint,
+    search:flown.map(task=>task.search).join(' ')};
+  const order=['plan','together','records'],place=task=>order.indexOf(task.panel??task.item?.id);
+  return [first,...rows.filter(task=>task.group!=='featured').sort((a,b)=>place(a)-place(b))
+    .map(task=>task.panel==='together'?{...task,list:'drone',way:'together'}:task)];
+}
+
+// What the search of one field finds: in AAM the rows of all three parts and the two of 연구실 that used to be a card
+// of their own (`asks`: the number comes first); in another field its own. `where` says which part a row belongs to.
+export function searchTasks(catalog,domain,language='ko'){
+  if(!isAam(domain))return directoryTasks(catalog,domain,language).filter(task=>task.group!=='research');
+  const names=shellWords[language].domains;
+  return [...AAM_PARTS.flatMap(part=>partRows(catalog,part,language).map(task=>({...task,where:names[part]}))),
+    ...workspaceTasks(catalog,'flight_lab',language).map(task=>({...task,where:names.flight_lab,asks:true}))];
 }
 
 export function taskGroups(tasks,language='ko'){
@@ -205,22 +268,26 @@ export function taskGroups(tasks,language='ko'){
   })).filter(group=>group.rows.length);
 }
 
-const mainSection={
-  uam:['시뮬레이션','Simulation','plane'],
-  drone:['비행','Flight','drone'],
-  satellite:['모니터링과 시뮬레이션','Monitoring & simulation','satellite'],
-};
+const partIcons={flight_design:'cube',drone:'yoke',uam:'layers',flight_lab:'lab'};
+const satelliteSection=['모니터링과 시뮬레이션','Monitoring & simulation','satellite'];
 
-// Shortcuts that open a panel on the same map belong on the map's toolbar.
-// Every workspace itself is reachable once, with the same words used at home.
+// The side bar. AAM is one place: the same three parts wherever one is in it, and 연구실 below them while it is open.
+// Another field lists its own workspaces, each once; a panel of a screen is no second entry there.
 export function workspaceSections(catalog,domain,language='ko',{research=false}={}){
+  if(isAam(domain)){
+    const names=shellWords[language].domains;
+    const sections=AAM_PARTS.map(part=>({id:part,title:names[part],icon:partIcons[part],
+      rows:partRows(catalog,part,language).filter(task=>task.panel!=='ride')}));
+    if(research)sections.push({id:'flight_lab',title:names.flight_lab,icon:partIcons.flight_lab,rows:researchTasks(catalog,language)});
+    return sections.filter(section=>section.rows.length);
+  }
   const rows=workspaceTasks(catalog,domain,language).filter(t=>!t.panel&&(research||t.group!=='research'));
   const sections=taskGroups(rows,language);
-  const primary=rows.filter(t=>t.group==='workspace').concat(rows.filter(t=>t.group==='featured'));
+  const primary=rows.filter(t=>t.group==='featured');
   if(!primary.length)return sections;
-  const [ko,en,icon]=mainSection[domain];
+  const [ko,en,icon]=satelliteSection;
   const first={id:'featured',title:language==='en'?en:ko,icon,rows:primary};
-  return [first,...sections];
+  return [first,...sections.filter(section=>section.id!=='featured')];
 }
 
 // An external schedule can arrive while editing. Isolate it from a single

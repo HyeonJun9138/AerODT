@@ -44,8 +44,10 @@ test('the seat cover follows only the assigned visual and releases it after a fa
   assert.match(screen.art.children[0].src,/\/rotors\/kp2a_skid\.webp$/);
   screen.show(ASSIGNMENT);
   assert.equal(screen.art.children.length,0);
+  screen.show({...ASSIGNMENT,asset_id:'nasa_lift_cruise'});
+  assert.match(screen.art.children[0].src??screen.art.children[0].getAttribute('src'),/\/nasa_lift_cruise\/practice\.webp$/,'a concept aircraft has the picture of the shelf');
   screen.show({...ASSIGNMENT,asset_id:'amvlab_evtol'});
-  images[2].onload();screen.fail('연결 종료');
+  images.at(-1).onload();screen.fail('연결 종료');
   assert.equal(screen.art.children.length,0);
   screen.destroy();
 });
@@ -56,7 +58,7 @@ test('the screen names the flight being taken and starts at the first phase', ()
   screen.show(ASSIGNMENT);
   assert.equal(screen.visible, true);
   assert.equal(screen.callsign.textContent, 'UAM0013');
-  assert.match(screen.route.textContent, /VP002 → VP011/);
+  assert.match(screen.route.textContent, /VP002 출발, VP011 도착/);
   assert.match(screen.route.textContent, /6인승/, '어떤 기체를 기다리는지도 말한다');
   assert.equal(screen.root.getAttribute('aria-busy'), 'true');
   assert.equal(screen.fill.style.width, '0%');

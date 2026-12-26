@@ -6,10 +6,14 @@
   "thesis_block": "SDC 디지털 트윈 / 시험 및 검증",
   "summary": "시험 기록에서 성능을 산출하고 요구사항을 판정한다. 표본이 없는 값은 통과가 아니다",
   "requires": [
-    "sdc_simulation_models"
+    "sdc_simulation_models",
+    "foundation"
   ],
   "owns": [
-    "solutions/satellite/mission_simulation/verification.py"
+    "solutions/satellite/mission_simulation/verification.py",
+    "solutions/satellite/mission_simulation/bindings/satellite_verification.cpp",
+    "solutions/satellite/mission_simulation/include/aerodt/solutions/satellite/mission_simulation/verification.hpp",
+    "solutions/satellite/mission_simulation/src/verification.cpp"
   ],
   "must_not_import": [
     "engine.runtime",

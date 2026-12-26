@@ -18,6 +18,8 @@ import dataclasses
 import threading
 import time
 
+from engine.contracts.live_entities import LiveEntities
+
 # The kinds each dashboard domain draws (platform/web/domains/domain_catalog.js).
 SCOPE_KINDS = {
     "uam": frozenset({"uam", "aircraft", "bird", "drone"}),
@@ -41,7 +43,10 @@ def scoped_snapshot(snapshot, scope):
     if scope is None:
         return snapshot
     kinds = SCOPE_KINDS[scope]
-    return dataclasses.replace(snapshot, entities=tuple(e for e in snapshot.entities if e.kind in kinds))
+    entities = snapshot.entities
+    if isinstance(entities, LiveEntities):
+        return dataclasses.replace(snapshot, entities=entities.only(kinds))
+    return dataclasses.replace(snapshot, entities=tuple(e for e in entities if e.kind in kinds))
 
 
 class LivePresence:
@@ -111,7 +116,8 @@ class ScopedWires:
 
     Two per-audience options (ADR 20261120_satellite_view_detail):
     ``present[scope]`` turns the scoped snapshot into what that audience is sent
-    and the extra encoding options for it (satellite_detail.SatelliteDetail);
+    and the extra encoding options for it (satellite_detail.SatelliteDetail,
+    where ``clock_rate`` replaces the rate of the snapshot);
     ``hold_seconds[scope]`` keeps that audience's string for so long, so a 10 Hz
     tick does not rebuild a once-a-second sky ten times. A held string is the
     same object, so the stream does not send it twice.
@@ -165,7 +171,7 @@ class ScopedWires:
             wire = self._encode(view, clock_rate)
         else:
             view, options = present(view)
-            wire = self._encode(view, clock_rate, **options)
+            wire = self._encode(view, options.pop("clock_rate", clock_rate), **options)
         if hold:
             with self._lock:
                 self._held[scope] = (self._clock(), epoch, clock_rate, wire)

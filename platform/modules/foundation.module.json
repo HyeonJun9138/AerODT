@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "module": "foundation",
+  "label": "Foundation",
+  "group": "engine",
+  "summary": "어디에도 기대지 않는 바탕: 수와 난수, 기록 형식, 좌표, C++ 계산을 불러오는 자리",
+  "requires": [],
+  "owns": [
+    "foundation",
+    "intelligence/__init__.py"
+  ],
+  "must_not_import": [
+    "server",
+    "communication",
+    "engine",
+    "models",
+    "solutions",
+    "intelligence",
+    "visualization",
+    "data"
+  ],
+  "status": "available"
+}

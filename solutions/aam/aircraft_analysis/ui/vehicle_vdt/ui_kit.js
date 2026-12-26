@@ -2,8 +2,18 @@
 // (base.css), made the same way each time. A word that needs explaining carries a "?" whose tooltip says it
 // (shell/tooltip.js shows a `title`); nothing is explained in a line of its own.
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
+import {escapeText as esc} from '../instruments.js';
 
 export const API = '/api/v1/uam/vehicle-twin/vdt';
+
+// Where a small window stands: under what opened it, inside the page that holds both.
+export function placeUnder(host, anchor, node) {
+  const page = host.getBoundingClientRect(), from = anchor.getBoundingClientRect();
+  const left = Math.max(8, Math.min(from.left - page.left, page.width - node.offsetWidth - 8));
+  const below = from.bottom - page.top + 6;
+  const top = below + node.offsetHeight + 8 > page.height ? Math.max(8, from.top - page.top - node.offsetHeight - 6) : Math.max(8, below);
+  node.style.left = left + 'px'; node.style.top = top + 'px'; node.style.right = 'auto'; node.style.bottom = 'auto';
+}
 
 export class Kit {
   constructor(document) {this.document = document;}
@@ -107,6 +117,27 @@ export class Kit {
     node.append(name, ...end.filter(Boolean));
     return node;
   }
+  // A small window of the page itself (.adt-float): at the page's side, or under the button that asked for it. Nothing
+  // behind it is blocked, Escape closes it, and what had the focus gets it back. `node.held` keeps it open.
+  sheet(host, title, {anchor, className = '', onClose} = {}) {
+    const node = this.el('section', 'adt-float fs-sheet' + (className ? ' ' + className : ''));
+    const head = this.el('header', 'adt-float__head'), body = this.el('div', 'adt-float__body');
+    const before = this.document.activeElement;
+    node.setAttribute('role', 'dialog'); node.setAttribute('aria-label', title);
+    head.append(this.el('h2', 'adt-float__title', title), this.button('', () => node.close(), {icon: 'close', kind: 'quiet', title: '닫기'}));
+    node.append(head, body);
+    node.body = body; node.open = true;
+    node.close = () => {
+      if (!node.open) return;
+      node.open = false; node.remove(); onClose?.();
+      if (before?.isConnected) before.focus?.({preventScroll: true});
+    };
+    node.onkeydown = event => {if (event.key === 'Escape' && !node.held) {event.stopPropagation(); node.close();}};
+    host.append(node);
+    // On a phone every window comes up from the lower edge (flight_sim.css).
+    node.place = () => {if (anchor?.isConnected && host.clientWidth > 640) placeUnder(host, anchor, node);};
+    return node;
+  }
   card(className, ...children) {
     const node = this.el('section', 'fs-card' + (className ? ' ' + className : ''));
     node.append(...children.filter(Boolean));
@@ -115,7 +146,9 @@ export class Kit {
   download(href, name) {
     const a = this.el('a');
     a.href = href; a.download = name ?? '';
-    a.click();
+    // In the page while it is clicked: the page gives links to the server the name of its simulation window on the way.
+    a.hidden = true; this.document.body.append(a);
+    a.click(); a.remove();
   }
 }
 
@@ -142,3 +175,28 @@ export function duration(seconds) {
 
 export const number = (value, digits = 1) => value == null || !Number.isFinite(value) ? '—'
   : Number(value).toLocaleString('ko-KR', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+
+// A question opens right under what was pressed. One stands at a time; Escape and a press elsewhere mean the last answer,
+// which changes nothing.
+export function askUnder(host,anchor,{text,answers,signal}){
+  host.querySelector('.fd-ask')?.answer?.();
+  const document=host.ownerDocument,box=document.createElement('div');
+  box.className='adt-float fd-ask';box.setAttribute('role','group');box.setAttribute('aria-label',text);
+  box.innerHTML=`<p>${esc(text)}</p><div>${answers.map(([label,,main],i)=>
+    `<button type="button" class="adt-btn${main?' adt-btn--primary':i===answers.length-1?' adt-btn--quiet':''}" data-answer="${i}">${esc(label)}</button>`).join('')}</div>`;
+  const over=new AbortController();
+  return new Promise(done=>{
+    const answer=box.answer=(index=answers.length-1)=>{
+      if(over.signal.aborted)return;
+      over.abort();box.remove();answers[index][1]?.();done(index);
+    };
+    const opts={signal:over.signal};
+    box.addEventListener('click',event=>{const i=event.target.closest('[data-answer]')?.dataset.answer;if(i!==undefined)answer(Number(i));},opts);
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();answer();anchor?.focus?.();}},{...opts,capture:true});
+    document.addEventListener('pointerdown',event=>{if(!box.contains(event.target)&&!anchor?.contains?.(event.target))answer();},{...opts,capture:true});
+    signal?.addEventListener('abort',()=>answer(),opts);
+    host.append(box);
+    if(anchor?.getBoundingClientRect)placeUnder(host,anchor,box);
+    (box.querySelector('.adt-btn--primary')??box.querySelector('button')).focus({preventScroll:true});
+  });
+}

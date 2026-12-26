@@ -2,7 +2,7 @@
 
 Named scenarios are for the cabin display and the verification set; ``random_scenario`` draws the
 varied ones training learns from. A scenario is a description (``ScenarioSpec``); ``build`` turns it
-into the scene, the approach and the conditions for one run.
+into the scene, the approach and the conditions for one run (in C++: src/scenarios.cpp).
 """
 from __future__ import annotations
 
@@ -11,9 +11,13 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from foundation.native import load
+
 from .approach import ApproachProfile
-from .scene import DeckScene, debris, drone, ground_vehicle, parked_aircraft, person, structure_object
+from .scene import DeckScene
 from .sensors import Conditions
+
+_native = load('landing_assist_scenarios')
 
 
 @dataclass(frozen=True)
@@ -21,7 +25,7 @@ class ScenarioSpec:
     id: str
     label: str
     line: str
-    hazards: tuple[dict, ...] = ()      # objects placed by makers below, as plain dictionaries
+    hazards: tuple[dict, ...] = ()      # objects ``build`` places on the deck, as plain dictionaries
     course_deg: float = 0.
     wind_mps: float = 3.
     conditions: Conditions = field(default_factory=Conditions)
@@ -89,25 +93,6 @@ def with_conditions(spec, overrides):
     return replace(spec, conditions=replace(current, **values))
 
 
-def _hazard(identifier, item):
-    kind = item["kind"]
-    appear = float(item.get("appear_s", -math.inf))
-    vanish = float(item.get("vanish_s", math.inf))
-    if kind == "person":
-        return person(identifier, [tuple(row) for row in item["path"]], appear_s=appear, vanish_s=vanish)
-    if kind == "vehicle":
-        return ground_vehicle(identifier, [tuple(row) for row in item["path"]], appear_s=appear, vanish_s=vanish)
-    if kind == "aircraft":
-        return parked_aircraft(identifier, float(item["x"]), float(item["y"]), float(item.get("yaw", 0.)))
-    if kind == "debris":
-        size = tuple(item.get("size", (.55, .42, .3)))
-        return debris(identifier, float(item["x"]), float(item["y"]), size=size,
-                      yaw_deg=float(item.get("yaw", 20.)), appear_s=appear)
-    if kind == "drone":
-        return drone(identifier, [tuple(row) for row in item["path"]], appear_s=appear, vanish_s=vanish)
-    raise ValueError(f"알 수 없는 물체 종류입니다: {kind}")
-
-
 @dataclass(frozen=True)
 class BuiltScenario:
     spec: ScenarioSpec
@@ -117,12 +102,8 @@ class BuiltScenario:
 
 
 def build(spec, site):
-    rng = np.random.default_rng(spec.seed)
-    objects = [structure_object(100 + k, item) for k, item in enumerate(site.structures)]
-    objects += [_hazard(1 + k, item) for k, item in enumerate(spec.hazards)]
-    approach = ApproachProfile(course_deg=spec.course_deg, wind_mps=spec.wind_mps,
-                               wind_phase=float(rng.uniform(0, 2 * math.pi)))
-    return BuiltScenario(spec, DeckScene(site, objects), approach, spec.conditions)
+    scene, approach = _native.build(spec.hazards, spec.course_deg, spec.wind_mps, spec.seed, site)
+    return BuiltScenario(spec, scene, approach, spec.conditions)
 
 
 def random_scenario(seed, site):

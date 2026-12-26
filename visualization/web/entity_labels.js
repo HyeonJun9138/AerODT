@@ -6,12 +6,12 @@ export function mapEntityName(entity) {
 }
 
 // Use the published mission phase, never infer flight intent from speed/tilt.
-const UAM_PHASES={parked:'주기',gate_out:'지상 이동 (출발)',takeoff:'이륙',climb:'상승',
+const UAM_PHASES={parked:'주기',gate_out:'출발 지상이동',takeoff:'이륙',climb:'상승',
   cruise:'순항',descent:'접근',hold_exit:'체공 진입',hold:'체공',hold_return:'접근 재개',
-  landing:'착륙',gate_in:'지상 이동 (도착)',charge:'충전'};
+  landing:'착륙',gate_in:'도착 지상이동',charge:'충전'};
 // Every word the status line can be, for whatever draws it apart from the name (entity_nameplates.js).
 const CARRIER_PHASES={approach:'KADA 장비 접근',engage:'스키드 결합',lift:'기체 인양',loaded:'KADA 지상 이송',
-  secured:'스키드 체결 · 승객 탑승',lower:'기체 내림',release:'스키드 분리',clear:'KADA 장비 복귀'};
+  secured:'스키드 체결, 승객 탑승',lower:'기체 내림',release:'스키드 분리',clear:'KADA 장비 복귀'};
 export const UAM_STATUS_WORDS=new Set([...Object.values(UAM_PHASES),...Object.values(CARRIER_PHASES),'항로 비행','충전 완료','충전 중','지상 대기','지상 이동 감속']);
 export function uamPhaseName(phase,state={}) {
   if(phase==='cruise'&&state.source==='scenario')return '항로 비행';

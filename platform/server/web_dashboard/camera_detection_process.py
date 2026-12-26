@@ -34,7 +34,11 @@ class CameraDetectionProcess:
         if self.process is not None and self.process.poll() is None: return
         self.loaded = False
         self.responses = queue.Queue(maxsize=1)
-        environment = {**os.environ, 'YOLO_AUTOINSTALL': 'false', 'YOLO_CONFIG_DIR': str(ROOT / 'data/workspace/environment/camera_detection/config')}
+        # The tracker's library keeps a settings file. Where the folder named to it is missing, it makes one of its own
+        # in the program's root; and it looks for a network each time it is opened, which this worker never needs.
+        settings = ROOT / 'data/workspace/environment/camera_detection/config'
+        settings.mkdir(parents=True, exist_ok=True)
+        environment = {**os.environ, 'YOLO_AUTOINSTALL': 'false', 'YOLO_OFFLINE': 'true', 'YOLO_CONFIG_DIR': str(settings)}
         self.process = subprocess.Popen([self.python, '-u', '-m', 'intelligence.prediction.uam.flying_object_detection'], cwd=ROOT,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8',
             env=environment, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

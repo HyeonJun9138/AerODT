@@ -1,4 +1,7 @@
 import {BirdDetailSampler,inferBirdDetail} from '/visualization/bird_detail.js';
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+// The requests below are answered for the window that opened them.
+joinWorkspace();
 const sampler=new BirdDetailSampler();
 let selected,model,atlas,context;
 onmessage=async({data:{bitmap,run}})=>{

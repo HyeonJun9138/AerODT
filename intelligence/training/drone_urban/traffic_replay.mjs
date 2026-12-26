@@ -17,7 +17,7 @@ import readline from 'node:readline';
 import {registerHooks} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const web = pathToFileURL(path.join(root, 'visualization/web') + path.sep);
 const browser = pathToFileURL(path.join(root, 'communication/browser') + path.sep);
 const three = pathToFileURL(path.join(root, 'data/workspace/environment/visual_assets/node_modules/three') + path.sep);

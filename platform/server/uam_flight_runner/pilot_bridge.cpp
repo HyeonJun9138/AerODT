@@ -10,9 +10,9 @@
 #include <string>
 #include <type_traits>
 #include <vector>
-#include "aerodt/user_application/uam_mission/route_pilot.hpp"
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
-#include "aerodt/digital_twin/simulation/environment/flat_ground_contact_model.hpp"
+#include "aerodt/solutions/aam/mission/route_pilot.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/simulation/environment/flat_ground_contact_model.hpp"
 #include "selected_vehicle_config.hpp"
 
 #ifdef _WIN32
@@ -21,10 +21,10 @@
 #define API extern "C" __attribute__((visibility("default")))
 #endif
 namespace {
-using namespace aerodt::user_application::uam_mission;
-using namespace aerodt::digital_twin::runtime;
-using namespace aerodt::digital_twin::simulation::control::simple_flight;
-using aerodt::digital_twin::simulation::environment::FlatGroundContactModel;
+using namespace aerodt::solutions::aam::mission;
+using namespace aerodt::engine::runtime;
+using namespace aerodt::engine::simulation::control::simple_flight;
+using aerodt::engine::simulation::environment::FlatGroundContactModel;
 using aerodt::foundation::math::Vector3;
 constexpr double step = 0.004;
 constexpr double pi = 3.14159265358979323846;
@@ -71,10 +71,11 @@ struct Flight {
   std::vector<double> waypoint_starts{0.0};
   double blend{}, tilt{}, maximum_tilt{}, rotor{}, remainder{};
   bool failed{};
+  double full_thrust_n{};
 
   Flight(const double* points, int size, double yaw, double arrival_yaw,
          const double* tuning = nullptr, int tuning_size = 0,
-         std::optional<aerodt::digital_twin::simulation::aerodynamics::FlightWeather> weather = {}) {
+         std::optional<aerodt::engine::simulation::aerodynamics::FlightWeather> weather = {}) {
     if (!points || size < 1 || size > 4096 || !std::isfinite(yaw) || !std::isfinite(arrival_yaw))
       throw std::invalid_argument("invalid flight profile");
     auto config = LoadAeroDTAirTaxiRuntimeConfig();
@@ -84,9 +85,15 @@ struct Flight {
     config.simple_flight.startup_ramp = std::chrono::seconds(4);
     ApplySelectedVehicleConfig(config);
     config.flight_weather = weather;
+    // No output of this library holds them.
+    config.sensors.sampled = false;
+    config.front_tilt_control.report_wing_lift = false;
+    config.report_rotor_vectors = false;
     config.initial_position_ned_m.z = -config.body_ground_clearance_m;
     config.initial_orientation_body_to_ned = {.w=std::cos(yaw*pi/360), .x=0, .y=0, .z=std::sin(yaw*pi/360)};
     runtime = std::make_unique<UamVehicleRuntime>(std::move(config));
+    for (const auto& r : runtime->Config().rotors)
+      full_thrust_n += aerodt::engine::simulation::actuation::RotorActuator(r.parameters).MaxThrustN();
     origin = runtime->State().position_ned_m;
     std::vector<RouteWaypoint> waypoints;
     for (int i=0; i<size; ++i) {
@@ -128,7 +135,7 @@ struct Flight {
       const bool departure = pilot->WaypointIndex()==0;
       const bool arrival = pilot->WaypointIndex()+1==count &&
           std::hypot(state.position_ned_m.x-destination.x,state.position_ned_m.y-destination.y)<20;
-      aerodt::digital_twin::contracts::ContactObservation contact{};
+      aerodt::engine::contracts::ContactObservation contact{};
       if (departure || arrival) {
         FlatGroundContactModel ground({.ground_plane_down_m=arrival ? destination.z-origin.z : 0.0,
                                        .body_ground_clearance_m=runtime->Config().body_ground_clearance_m});
@@ -141,11 +148,8 @@ struct Flight {
         if constexpr(std::is_same_v<T,GroundThrottleGoal>) {
           ControlAxes controls{.throttle=goal.throttle};
           if (UsesWrenchAllocation(runtime->Config().airframe)) {
-            double maximum = 0;
-            for (const auto& r : runtime->Config().rotors)
-              maximum += aerodt::digital_twin::simulation::actuation::RotorActuator(r.parameters).MaxThrustN();
-            controls.wrench_request = aerodt::digital_twin::contracts::Wrench{
-              .force_ned_n=state.orientation_body_to_ned.Rotate({0,0,-goal.throttle*maximum})};
+            controls.wrench_request = aerodt::engine::contracts::Wrench{
+              .force_ned_n=state.orientation_body_to_ned.Rotate({0,0,-goal.throttle*full_thrust_n})};
           }
           tick = runtime->Advance(controls,contact);
         }

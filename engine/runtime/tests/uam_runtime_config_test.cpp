@@ -2,7 +2,7 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/runtime/uam_runtime_config.hpp"
+#include "aerodt/engine/runtime/uam_runtime_config.hpp"
 
 namespace {
 
@@ -16,7 +16,7 @@ void Near(double actual, double expected, double tolerance, const char* label) {
 }  // namespace
 
 int main() {
-  const auto config = aerodt::digital_twin::runtime::LoadAeroDTAirTaxiRuntimeConfig();
+  const auto config = aerodt::engine::runtime::LoadAeroDTAirTaxiRuntimeConfig();
   if (config.package_id != "aerodt.vehicle.air.tiltrotor_uam.airtaxi" ||
       config.package_version != "0.2.2" ||
       config.entity_id != "UAM1" ||

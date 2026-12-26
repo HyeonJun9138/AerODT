@@ -103,6 +103,7 @@ test('docked analysis has one view and pauses requests while hidden without losi
     view.activateWorkspace();await settle();assert.equal(view.filters.hour,0);assert.ok(calls.length>paused);
     view.choose('archive');await settle();assert.equal(view.filters.hour,-1);assert.match(view.context.textContent,/기록 변경, 필터 초기화/);
     assert.match(view.window.querySelector('.oa-export').getAttribute('href'),/recording=archive/);
+    assert.equal(view.window.querySelector('.oa-export').getAttribute('download'),'','a refused file never replaces the page');
     view.unmountWorkspace();const closed=calls.length;await view.refresh();assert.equal(calls.length,closed);
   }finally{view.destroy();}
 });
@@ -373,7 +374,7 @@ test('returning from an event that left the live list takes the keyboard to sear
 
 test('a decision opens its own flight with one action, while server traffic is opt-in',async()=>{
   const data=summary(),row=report.sorties[0];
-  const stand='접지 순서 GATE 배정 G2, 지상경로 1안, 예상 지상 주행 163초, 예비 잔량 기준 이하 · 가용 충전기 C2';
+  const stand='접지 순서 GATE 배정 G2, 지상경로 1안, 예상 지상 주행 163초, 예비 잔량 기준 이하, 가용 충전기 C2';
   const hold='연계 출발편 FPL000006 준비 대기 (GATE 유지)';
   data.decisions={total:1,hold_reasons:[{reason:hold,count:1}],recent:[{
     flight_id:row.flight_id,node:'arrival_gate_after_touchdown',outcome:'assigned',time_s:26001,reason:stand,
@@ -485,4 +486,11 @@ test('only the visible report controls the background traffic, including minimiz
     view.open();view.close();
     assert.deepEqual(sources.slice(-2),['physical','current']);
   }finally{view.destroy();}
+});
+
+test('a reason recorded with a middle dot reads like one recorded with a comma',async()=>{
+  const {decisionText}=await import('../../../solutions/aam/integrated_operations/ui/analysis/operations_flows.js');
+  assert.equal(decisionText('접근 진행 \u00b7 도착 예측 갱신'),'접근 중, 도착 예정 시각 갱신');
+  assert.equal(decisionText('접근 진행, 도착 예측 갱신'),'접근 중, 도착 예정 시각 갱신');
+  assert.equal(decisionText('배정 \u00b7 확인'),'배정, 확인');
 });

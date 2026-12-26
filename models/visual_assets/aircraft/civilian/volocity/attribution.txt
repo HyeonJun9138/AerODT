@@ -1,5 +1,5 @@
 Volocopter VoloCity display model
-Drawn by AeroDT (procedural geometry: project_support/tools/visual_assets/volocity_airframe_geometry.py and
+Drawn by AeroDT (procedural geometry: tools/visual_assets/volocity_airframe_geometry.py and
 build_volocity_airframe.py) from the published dimensions of the 2019 design release and public pictures. No
 manufacturer or third-party model file was used, bought or downloaded.
 

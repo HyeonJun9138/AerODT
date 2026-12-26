@@ -52,7 +52,7 @@ def main():
               'waypoints':pilot.waypoints,'direct':route.direct,'speed_ceiling_mps':args.speed,
               'elevation':str(args.dem) if args.dem else 'existing engine deck fallback; no local DEM',
               'physics_step_s':.004,'observation_step_s':args.observation_step,
-              'phases':[{'stage':x.stage,'points':x.points,'speed_mps':x.speed_mps} for x in route.phases]}
+              'phases':[{'stage':x.stage,'points':[list(point) for point in x.points],'speed_mps':x.speed_mps} for x in route.phases]}
     logger=RunLogger(ROOT/'data/workspace',args.run_name,metadata)
     for name,body in sources.items():(logger.run_dir/(name+'.json')).write_bytes(body)
     (logger.run_dir/'route.json').write_text(json.dumps(metadata,indent=2),encoding='utf-8')

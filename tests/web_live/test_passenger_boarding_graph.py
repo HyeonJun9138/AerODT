@@ -1,16 +1,16 @@
-"""The passengers' walk across a deck is worked out once per deck, not per flight.
+"""The walk across a deck is the shortest one, whichever way it is searched for.
 
-Profiling a 306-pair day put 81 of 81 seconds in this module: every plan
-rebuilt the whole visibility graph of the deck's shelters and cabinets - tens
-of thousands of segment tests - although the deck is the same for every flight
-that uses it. The graph is now per deck geometry and the finished walk per
-deck, stand and approach; a plan only ever joins its own two ends to a graph
-that already exists. The answers are the same, to the metre and the second.
+Most walks are found by looking only at the neighbourhood of their two ends
+(`_short_deck_walk`); the search over the whole deck (`_whole_deck_walk`) is
+for the others. Both give the same walk, down to which of two equally short
+ones, and no answer depends on the walks that were asked for before it.
 """
+import copy
 import math
 import pytest
 
-from models import passenger_boarding as pb
+from models import flight_plan as fp, passenger_boarding as pb
+from models.vertiport_layout import generate_layout, validate_definition
 
 
 def brute_route(start, end, obstacles, bounds):
@@ -61,7 +61,6 @@ def deck(count=12):
 
 def test_the_graph_route_finds_the_same_length_walk_as_the_full_search():
     obstacles, bounds = deck()
-    pb._GRAPHS.clear()
     for start, end in [((-55., -40.), (55., 40.)), ((-55., 0.), (0., 42.)), ((10., -44.), (-58., 30.)), ((0., 0.), (1., 1.))]:
         expected = brute_route(start, end, obstacles, bounds)
         got = pb.route(start, end, obstacles, bounds)
@@ -72,23 +71,14 @@ def test_the_graph_route_finds_the_same_length_walk_as_the_full_search():
             assert not any(pb.crosses(a, b, box) for box in obstacles)
 
 
-def test_distant_aircraft_pieces_need_no_clipping_and_near_edges_keep_the_original_walk(monkeypatch):
+def test_distant_aircraft_pieces_change_nothing_and_near_edges_keep_the_original_walk():
     bounds = (-10, -10, 10, 10)
     centred = ((-2, 0), (0, -2), (2, 0), (0, 2))
     distant = ((18, 20), (20, 18), (22, 20), (20, 22))
-    clipped = []
-    original = pb.crosses_ring
-
-    def counted(a, b, ring):
-        clipped.append(ring)
-        return original(a, b, ring)
-
-    monkeypatch.setattr(pb, 'crosses_ring', counted)
     for height, detour in [(0, [(0, -2)]), (2, []), (2 - 0.2e-6, []), (2 - 2e-6, [(0, 2)])]:
         start, end = (-7, height), (7, height)
         assert pb.route(start, end, [], bounds, (centred, distant)) == [start, *detour, end]
-    assert centred in clipped
-    assert distant not in clipped
+        assert pb.route(start, end, [], bounds, (centred,)) == [start, *detour, end]
 
 
 def test_crowded_deck_keeps_the_full_walk_and_falls_back_for_a_long_detour():
@@ -99,8 +89,7 @@ def test_crowded_deck_keeps_the_full_walk_and_falls_back_for_a_long_detour():
     for height in (2, 24):
         ring = ((-1, -height), (1, -height), (1, height), (-1, height))
         rings = [ring, *remote]
-        graph = pb.deck_graph([], bounds)
-        expected = pb._visibility_route(start, end, [], bounds, rings, graph)
+        expected = pb._whole_deck_walk(start, end, [], bounds, rings)
         assert pb.crew_walk(start, end, [], bounds, rings) == expected
         assert pb.crew_walk(start, end, [], bounds, iter(rings)) == expected
         if height == 2:
@@ -132,106 +121,61 @@ def test_boarding_on_a_large_deck_keeps_the_full_graphs_exact_tie_break():
     boxes = [(x, 30, x + 2, 33) for x in range(-30, 31, 6)]
     boxes.append((-1, -3, 1, 3))
     rings = (((2, 0), (3, -1), (4, 0), (3, 1)),)
-    graph = pb.deck_graph(boxes, bounds)
     for start, end in [((-7, 0), (6, 0)), ((6, 0), (-7, 0)), ((-7, 3), (6, 3))]:
-        expected = pb._visibility_route(start, end, boxes, bounds, rings, graph)
+        expected = pb._whole_deck_walk(start, end, boxes, bounds, rings)
         assert pb._short_deck_walk(start, end, boxes, bounds, rings) == expected
         assert pb.route(start, end, boxes, bounds, rings) == expected
 
 
-def test_the_deck_graph_is_built_once_and_a_walk_then_costs_only_its_own_two_ends():
-    obstacles, bounds = deck()
-    pb._GRAPHS.clear()
-    calls = {'n': 0}
-    original = pb.crosses
-    def counting(a, b, box):
-        calls['n'] += 1
-        return original(a, b, box)
-    pb.crosses = counting
-    try:
-        pb.route((-55., -40.), (55., 40.), obstacles, bounds)
-        first = calls['n']
-        calls['n'] = 0
-        pb.route((-50., 30.), (50., -30.), obstacles, bounds)
-        second = calls['n']
-    finally:
-        pb.crosses = original
-    assert len(pb._GRAPHS) == 1
-    # Two ends against every corner is a small fraction of every corner
-    # against every other corner.
-    assert second < first / 8, f'{second} tests after the graph exists, {first} to build it'
+def test_a_walk_does_not_depend_on_the_walks_asked_for_before_it():
+    asked = [(start, end, *deck(count)) for count in (12, 8, 3)
+             for start, end in [((-55., -40.), (55., 40.)), ((-50., 30.), (50., -30.)), ((-55., 0.), (0., 42.))]]
+    walks = [pb.route(*walk) for walk in asked]
+    assert [pb.route(*walk) for walk in reversed(asked)] == walks[::-1]
 
 
-def test_out_of_bounds_ends_are_refused_before_any_graph_is_built():
+def test_out_of_bounds_ends_are_refused():
     obstacles, bounds = deck()
-    pb._GRAPHS.clear()
     try:
         pb.route((-100., 0.), (0., 0.), obstacles, bounds)
     except ValueError as error:
         assert '데크를 벗어' in str(error)
     else:
         raise AssertionError('accepted a walk off the deck')
-    assert not pb._GRAPHS
 
 
-def test_graphs_and_walks_are_bounded_caches():
-    pb._GRAPHS.clear()
-    for k in range(pb._GRAPH_LIMIT + 5):
-        pb.deck_graph([(k, 0., k + 1., 1.)], (-10., -10., 100., 10.))
-    assert len(pb._GRAPHS) == pb._GRAPH_LIMIT
-    assert pb._WALK_LIMIT >= 256, 'a day of flights between a couple of dozen decks fits'
+def test_repeated_flights_get_the_same_schedule_without_sharing_its_points():
+    layout = generate_layout(validate_definition({
+        'name': 'test', 'latitude': 37.5, 'longitude': 127, 'heading_deg': 37, 'gates': 3, 'platform_height_m': 20,
+        'fatos': [{'role': 'takeoff'}, {'role': 'landing'}]}))
+    gate = layout['gates'][0]['id']
+    leg = fp._ground_leg('gate_out', 'test', fp.taxi_path(layout, gate, layout['fatos'][0]['id']), 'deck:VP', fp.AIRCRAFT)
+    first = pb.prepare(layout, gate, 2, copy.deepcopy(leg))
+    kept = copy.deepcopy(first)
+    assert first['crew'] and len(first['crew']['path']) > 2
+    for walk in (first, first['crew'], first['lounge']):
+        walk['path'][0][0] = walk['distances_m'][0] = 1000.0
+    assert pb.prepare(layout, gate, 2, copy.deepcopy(leg)) == kept
 
 
-def test_repeated_flights_reuse_crew_walk_without_sharing_projected_points(monkeypatch):
-    route_calls = []
-    original = pb.route
-
-    def counted(*args, **kwargs):
-        route_calls.append(args[:2])
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(pb, 'route', counted)
-    # the stair hand from their place in a lounge (two steps out of its door), round a parked aircraft, to the stair
-    home = {'spot': (-9.5, 1.5), 'way': [(-9.0, 1.5), (-8.5, 1.5)], 'bearing_deg': 90.0}
-    step, door = (3.5, 1.5), (4.5, 1.5)
-    forward, right, bounds = (0.0, 1.0), (1.0, 0.0), (-10.0, -10.0, 10.0, 10.0)
-    rings = (((-1.0, -1.0), (1.0, -1.0), (1.0, 3.0), (-1.0, 3.0)),)
-    pb._crew_walk.cache_clear()
-    first = pb._crew(home, step, door, forward, right, 1, [], bounds, rings, list)
-    assert first and len(first['path']) > 2
-    reference = first['path'][0].copy()
-    first['path'][0][0] = 1000.0
-    first['distances_m'][0] = 1000.0
-    second = pb._crew(home, step, door, forward, right, 1, [], bounds, rings,
-                      lambda point: [point[0] + 20, point[1]])
-    assert len(route_calls) == 1
-    assert second['path'][0] == [reference[0] + 20, reference[1]]
-    assert second['distances_m'][0] == 0.0
-    assert second['face'] == [door[0] + 20, door[1]]
-    without_aircraft = pb._crew(home, step, door, forward, right, 1, [], bounds, (), list)
-    assert len(route_calls) == 2
-    assert len(without_aircraft['path']) == 4, 'its place, the two steps out of the door, and straight to the stair'
+def test_a_parked_aircraft_lengthens_the_walk_of_the_stair_hand():
+    # from their place in a lounge (two steps out of its door), round a parked aircraft, to beside the stair
+    home, post, bounds = {'spot': (-9.5, 1.5), 'way': [(-9.0, 1.5), (-8.5, 1.5)]}, (4.0, 2.8), (-10.0, -10.0, 10.0, 10.0)
+    aircraft = ((-1.0, -1.0), (1.0, -1.0), (1.0, 3.0), (-1.0, 3.0))
+    straight = pb.crew_way(home, post, [], bounds)
+    assert straight == [home['spot'], *home['way'], post], 'its place, the two steps out of the door, and straight to the stair'
+    assert length(pb.crew_way(home, post, [], bounds, (aircraft,))) > length(straight)
 
 
-def test_short_boarding_walks_do_not_build_visibility_for_the_rest_of_the_deck(monkeypatch):
+def test_short_boarding_walks_do_not_look_at_the_rest_of_the_deck():
     bounds = (-120, -100, 120, 100)
     gates = [(x, 35, x + 3, 39) for x in range(-80, 81, 10)]
     # Include a boundary through the search window with all four corners outside.
     gates.extend([(-1, -2, 1, 2), (-2, 9, 2, 35), (-80, -9, 80, -8)])
     ring = ((4, 0), (5, -1), (6, 0), (5, 1))
     start, end = (-8, 0), (8, 0)
-    full = pb.deck_graph(gates, bounds)
-    expected = pb._visibility_route(start, end, gates, bounds, (ring,), full)
-    pb._GRAPHS.clear()
-    visits = []
-    original = pb.crosses
-
-    def check(a, b, box):
-        visits.append(box)
-        return original(a, b, box)
-
-    monkeypatch.setattr(pb, 'crosses', check)
+    expected = pb._whole_deck_walk(start, end, gates, bounds, (ring,))
     assert pb.route(start, end, gates, bounds, (ring,)) == expected
-    assert not set(gates[:-3]).intersection(visits)
-    assert gates[-1] in visits
-    assert len(pb._GRAPHS) == 0, "per-walk windows must not evict full deck graphs"
+    assert pb._short_deck_walk(start, end, gates, bounds, (ring,)) == expected, 'the neighbourhood is enough'
+    assert pb.route(start, end, gates[-3:], bounds, (ring,)) == expected, 'the boxes farther away change nothing'
+    assert pb.route(start, end, gates[:-3], bounds, (ring,)) != expected, 'the near ones do'

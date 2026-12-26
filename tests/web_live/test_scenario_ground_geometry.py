@@ -1,21 +1,18 @@
 """Reuse only static taxi geometry, never a live obstruction decision."""
-from types import SimpleNamespace
-
 import pytest
 
 from engine.contracts.ground_operations import GroundObservation
-from engine.simulation.scenario_engine import Phase, Route, ScenarioEngine
+from engine.simulation.scenario_engine import Aircraft, Phase, Route, ScenarioEngine
 
 
 def approach():
-    engine = object.__new__(ScenarioEngine)
-    engine._vertiports = {
+    engine = ScenarioEngine.bare(_vertiports={
         'V': {'layout': {'frame': {'latitude': 37., 'longitude': 127.}}},
         'W': {'layout': {'frame': {'latitude': 38., 'longitude': 127.}}},
-    }
+    })
     phase = Phase('gate_in', 'taxi', [(37., 127., 20.), (37.001, 127., 20.)], 30., 4.)
-    aircraft = SimpleNamespace(aircraft_id='A', flight={'destination': 'V'},
-                               phase='landing', ground=None)
+    aircraft = Aircraft(dict(aircraft_id='A', seats=4, type_id='a4', home='W', stand='G1', flights=[]))
+    aircraft.flight, aircraft.phase = {'destination': 'V'}, 'landing'
     obstacle = GroundObservation('B', 'V', (50., 0.), 7.)
     return engine, aircraft, phase, obstacle
 
@@ -37,15 +34,13 @@ def test_repeated_gate_checks_do_not_reproject_an_unchanged_path(monkeypatch):
     assert len(projected) == len(phase.points), 'unchanged route projected more than once'
 
 
-@pytest.mark.parametrize('mutable_points', [False, True])
-def test_in_place_path_edits_invalidate_projection(mutable_points):
+@pytest.mark.parametrize('one_by_one', [False, True])
+def test_in_place_path_edits_invalidate_projection(one_by_one):
     engine, aircraft, phase, obstacle = approach()
-    if mutable_points:
-        phase.points = [list(point) for point in phase.points]
     assert engine._gate_path_blockers(aircraft, phase, [obstacle]) == ['B']
-    if mutable_points:
-        for point in phase.points:
-            point[1] += .01
+    if one_by_one:
+        for index, (lat, lon, alt) in enumerate(phase.points):
+            phase.points[index] = (lat, lon + .01, alt)
     else:
         phase.points[:] = [(lat, lon + .01, alt) for lat, lon, alt in phase.points]
     assert engine._gate_path_blockers(aircraft, phase, [obstacle]) == []
@@ -56,8 +51,10 @@ def test_frame_change_does_not_reuse_the_previous_local_path():
     assert engine._gate_path_blockers(aircraft, phase, [obstacle]) == ['B']
     frame = engine._vertiports['V']['layout']['frame']
     frame['longitude'] += .01
+    engine._vertiports = engine._vertiports
     assert engine._gate_path_blockers(aircraft, phase, [obstacle]) == []
     frame['longitude'] -= .01
+    engine._vertiports = engine._vertiports
     assert engine._gate_path_blockers(aircraft, phase, [obstacle]) == ['B']
 
 
@@ -73,9 +70,10 @@ def test_one_phase_used_in_another_vertiport_uses_that_frame():
 
 def test_taxi_progress_is_rechecked_against_the_same_geometry():
     engine, aircraft, phase, obstacle = approach()
-    phase.detail['ground_motion'] = {'distances_m': [0., 100.]}
+    phase.detail['ground_motion'] = {'times_s': [0., 10.], 'distances_m': [0., 100.],
+                                     'headings_deg': [0., 0.]}
     aircraft.phase = 'gate_in'
-    aircraft.route = SimpleNamespace(phases=[phase])
+    aircraft.route = Route('path', [phase], {}, {})
     aircraft.index = 0
     aircraft.ground = {'distance_m': 0.}
     assert engine._gate_path_blockers(aircraft, phase, [obstacle]) == ['B']

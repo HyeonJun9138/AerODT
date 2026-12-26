@@ -216,7 +216,8 @@ def test_the_wire_flies_a_plan_stores_it_and_replays_it(tmp_path):
         assert window["states"] and all(10 <= state["t"] <= 20 for state in window["states"])
         assert http.get("/api/simulation/runs/nothing/states").status_code == 404
         assert http.get("/api/simulation/runs/nothing").status_code == 404
-        assert http.delete(f"/api/simulation/runs/{run_id}").status_code == 204
+        gone = http.delete(f"/api/simulation/runs/{run_id}")
+        assert (gone.status_code, gone.content) == (204, b''), 'an answer without content sends none'
         assert http.get("/api/simulation/runs").json()["runs"] == []
         assert http.delete(f"/api/simulation/runs/{run_id}").status_code == 404
 

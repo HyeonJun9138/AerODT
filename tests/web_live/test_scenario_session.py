@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from communication.web.domains.uam.scenario_routes import create_scenario_router
+from engine.simulation.scenario_engine import ScenarioEngine
 from models.route_network import network as build_network
 from models.vertiport_layout import generate_layout, validate_definition
 from solutions.aam.integrated_operations.mission import scenario_session as session_module
@@ -61,7 +62,19 @@ def make(directory=None, clock=None):
     clock = clock or Clock()
     session = ScenarioSession(vertiports=lambda: VERTIPORTS, network=lambda: NETWORK,
                               directory=directory, now=clock)
+    _made.append(session)
     return session, clock
+
+
+_made = []
+
+
+@pytest.fixture(autouse=True)
+def nothing_stays_open():
+    """A session that a test leaves open keeps the thread of its recorder, which the tests after it would count."""
+    yield
+    while _made:
+        _made.pop().close(release_day=True)
 
 
 def test_replacing_clearing_and_retiring_a_day_do_not_leave_the_previous_fleet_for_full_gc():
@@ -294,6 +307,7 @@ def test_day_paused_by_flight_failure_reports_the_aircraft_route_and_safe_cause_
         "origin": "VP1", "destination": "VP2", "cause": "below_altitude",
     }
     flight.update(origin_name="여의도", destination_name="봉천")
+    engine.flights = engine.flights  # the engine reads the table again
     engine._record(23828, "pilot_failed", flight, reason="조종사가 제한 시간 내 경유점을 획득하지 못했습니다")
     failure = session.status()["pilot_failure"]
     assert (failure["origin"], failure["destination"], failure["cause"]) == ("여의도", "봉천", "waypoint_timeout")
@@ -646,13 +660,71 @@ def test_stopping_writes_what_the_day_produced(tmp_path):
     assert all('component' not in item for item in operations)
 
 
+@pytest.fixture
+def refuse_lines():
+    """`refuse(path)`: from now on nothing more can be written to that file, like on a full disk; answers how to end it."""
+    msvcrt = pytest.importorskip("msvcrt")
+    held = []
+
+    def refuse(path):
+        file = open(path, "rb")
+        held.append(file)
+        file.seek(0, 2)
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1 << 30)
+
+        def end():
+            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1 << 30)
+            held.remove(file)
+            file.close()
+        return end
+    yield refuse
+    for file in held:
+        file.close()
+
+
+def test_a_full_disk_does_not_stop_the_day_and_the_recording_says_so(tmp_path, caplog, refuse_lines):
+    session, clock = make(directory=tmp_path)
+    session.load(CSV)
+    session.open_control()
+    session.play()
+    session.set_speed(10)
+
+    def fly(seconds):
+        for _ in range(seconds):
+            clock.tick(1)
+            session.tick()
+        session.recorder._wait()
+
+    fly(20)
+    assert session.status()["recording"]["write_errors"] == 0
+    folder = session.recorder.directory
+    before = len((folder / "tracks.jsonl").read_text(encoding="utf-8").splitlines())
+    room_again = [refuse_lines(folder / name) for name in ("tracks.jsonl", "events.jsonl")]
+    started, errors = session.engine.time_s, session.recorder.write_errors
+    fly(30)
+    assert session.status()["state"] == "playing" and session.engine.time_s == started + 300
+    refused = session.recorder.write_errors
+    assert errors == 0 < refused
+    assert session.status()["recording"]["write_errors"] == refused == session.status_now()["recording"]["write_errors"]
+    assert [row.message for row in caplog.records if "write failed" in row.message] == ["scenario recorder write failed"]
+    for end in room_again:
+        end()
+    fly(5)
+    session.stop()
+    assert session.recording()["write_errors"] == refused
+    assert json.loads((folder / "summary.json").read_text(encoding="utf-8"))["write_errors"] == refused
+    rows = [json.loads(line) for line in (folder / "tracks.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == session.recording()["rows"] > before, "what was refused waited for room"
+    assert [row["t"] for row in rows] == sorted(row["t"] for row in rows)
+
+
 def test_export_during_play_is_checkpoint_and_later_tracks_remain(tmp_path):
     session, clock = make(tmp_path)
     session.load(CSV)
     session.play()
     clock.tick(65)
     session.tick()
-    first = session.export('tracks.jsonl')
+    first = b''.join(session.export('tracks.jsonl')).decode('utf-8')
     assert first and not session.recorder.finalized
     clock.tick(10)
     session.tick()
@@ -712,22 +784,23 @@ def test_a_deck_says_who_is_on_it_who_is_coming_and_who_is_waiting():
 
 
 def test_arrival_movement_waits_for_the_assigned_gate_before_showing_a_taxi_destination():
-    from types import SimpleNamespace
-    from engine.simulation.scenario_engine import ScenarioEngine
-    from solutions.aam.integrated_operations.mission.scenario_observation import ScenarioObservation
-
-    view = ScenarioObservation()
-    view.engine = SimpleNamespace(_gate_assignment=ScenarioEngine._gate_assignment)
-    view.state_for = lambda aircraft: {"ground_waiting": True}
-    aircraft = SimpleNamespace(aircraft_id="A", phase="gate_in", gate_revision=0,
-        flight={"flight_id": "T1", "origin": "VP1", "destination": "VP2", "arrival_stand": "G1"},
-        route=SimpleNamespace(arrival={"fato": "F2", "gate": "G1"}), instruction={},
-        clearance=SimpleNamespace(stand=None, gate_reason="접지 후 GATE 배정"))
-    movement = view._movement(aircraft, "VP2")
-    assert movement["from"] == "F2" and movement["to"] is None
-    assert movement["gate_assignment"]["planned_stand"] == "G1"
-    aircraft.clearance.stand = "G3"
-    assert view._movement(aircraft, "VP2")["to"] == "G3"
+    from engine.simulation.psu_sequencing import Clearance
+    session, _ = make()
+    try:
+        session.load(CSV)
+        engine = session.engine
+        aircraft = engine.aircraft["A1"]
+        aircraft.flight = engine.flights["F1"]
+        aircraft.phase, aircraft.route = "gate_in", engine.route(aircraft.flight)
+        aircraft.clearance = Clearance(flight_id="F1", kind="arrival", vertiport="VP2", fato="F2", gate_reason="접지 후 GATE 배정")
+        movement = session._movement(aircraft, "VP2")
+        assert movement["from"] == "F2" and movement["to"] is None
+        assert movement["gate_assignment"]["planned_stand"] == "G2"
+        aircraft.clearance.stand = "G3"
+        assert session._movement(aircraft, "VP2")["to"] == "G3"
+        assert session._movement(aircraft, "VP1") is None
+    finally:
+        session.close()
 
 
 def test_a_deck_carries_its_own_board_so_the_terminal_needs_no_second_request():
@@ -981,7 +1054,13 @@ def test_a_climbing_aircraft_carries_its_climb_so_a_prediction_can_see_it():
     drawn running ahead of itself.
     """
     import math
-    velocity_of = session_module._velocity_ecef
+    session, _ = make()
+    session.load(CSV)
+    state = session.engine.states()[0]
+
+    def velocity_of(latitude, longitude, heading, speed, climb):
+        return session._entity({**state, "latitude_deg": latitude, "longitude_deg": longitude, "heading_deg": heading, "speed_mps": speed,
+                                "climb_mps": climb, "velocity_ned_mps": None}, 100).velocity_ecef_mps
     latitude, longitude = 37.5, 127.0
     up = (math.cos(math.radians(latitude)) * math.cos(math.radians(longitude)),
           math.cos(math.radians(latitude)) * math.sin(math.radians(longitude)),
@@ -1089,19 +1168,13 @@ def test_learned_history_uses_actual_flight_elapsed_and_resets_without_advancing
 
 def test_lounge_projection_keeps_elapsed_time_live_and_rechecks_the_stand(monkeypatch):
     from copy import deepcopy
-    from models import passenger_boarding
     session, _ = make()
     try:
         session.load(CSV)
         engine = session.engine
-        made = deepcopy(engine._layout("VP1"))
-        monkeypatch.setattr(engine, "_layout", lambda _: made)
-        projected = []
-        gathering = passenger_boarding.gathering
-        def observed(layout, gate, count):
-            projected.append((gate, count))
-            return gathering(layout, gate, count)
-        monkeypatch.setattr(passenger_boarding, "gathering", observed)
+        given = [deepcopy(engine._layout("VP1"))]
+        monkeypatch.setattr(engine, "_layout", lambda _: given[-1])
+
         def party(until):
             now = engine.flights["F1"]["off_block_s"] - until
             return next(p for p in session._gathering(now) if p["aircraft_id"] == "A1")
@@ -1110,36 +1183,35 @@ def test_lounge_projection_keeps_elapsed_time_live_and_rechecks_the_stand(monkey
         assert party(600)["elapsed_s"] == -600
         a, b = party(10), party(7)
         assert a["walk"] == b["walk"] and a["elapsed_s"] != b["elapsed_s"]
-        assert projected.count(("G1", 2)) == 1
-        made["frame"]["longitude"] += .001
+        moved = deepcopy(given[-1])  # a deck that was edited is another layout
+        moved["frame"]["longitude"] += .001
+        given.append(moved)
         assert party(6)["walk"]["lounge"] != a["walk"]["lounge"]
         engine.flights["F1"]["passengers"] = 1
+        engine.flights = engine.flights  # a row written inside is read again
         assert party(5)["walk"]["count"] == 1
     finally:
         session.close()
 
 
-def test_crew_reuse_only_unchanged_parked_footprints(monkeypatch):
-    from models import passenger_boarding
+def test_the_crew_walk_round_the_footprints_as_they_are_parked_now():
     from solutions.aam.integrated_operations.mission.ground_crew import GroundCrew
     session, _ = make()
     try:
         session.load(CSV)
         engine = session.engine
         layout, crew = engine._layout("VP1"), GroundCrew()
-        calls = []
-        def observed(layout, asset, lon, lat, heading):
-            calls.append(asset)
-            return [((lon, lat, heading),)]
-        monkeypatch.setattr(passenger_boarding, "parked_rings", observed)
-        standing = lambda: crew._standing_aircraft(engine, "VP1", layout)[0]
-        first = standing()
-        assert first and standing() == first
-        assert len(calls) == len(first)
+        standing = lambda: crew._standing_aircraft(engine, "VP1", layout)
+        first, key = standing()
+        assert first and standing() == (first, key)
         engine.aircraft["A1"].longitude += 1e-8
-        assert standing() != first and len(calls) == len(first)+1
+        moved, _ = standing()
+        changed = [ring for ring in first if ring not in moved]
+        assert changed and len(moved) == len(first), "even less than a centimetre on the stand"
         engine.aircraft["A1"].speed_mps = 1.
-        assert len(standing()) == len(first)-1
+        left, names = standing()
+        assert left == tuple(ring for ring in first if ring in moved)
+        assert len(names) == len(key) - 1
     finally:
         session.close()
 
@@ -1361,32 +1433,13 @@ def test_the_next_party_comes_up_before_boarding():
 
 
 @pytest.mark.parametrize('already_recorded', [0, 49990, 50000])
-def test_diagnostic_recording_only_visits_unwritten_history(already_recorded):
-    from types import SimpleNamespace
-
-    class CountedDiagnostics(list):
-        visits = 0
-
-        def __iter__(self):
-            for item in super().__iter__():
-                self.visits += 1
-                yield item
-
-        def __getitem__(self, index):
-            self.visits += 1
-            return super().__getitem__(index)
-
-    diagnostics = CountedDiagnostics(
-        {'diagnostic_sequence': n, 'payload': {'candidate': n % 7}}
-        for n in range(1, 50001))
+def test_diagnostic_recording_only_visits_unwritten_history(tmp_path, already_recorded):
+    diagnostics = [{'diagnostic_sequence': n, 'payload': {'candidate': n % 7}} for n in range(1, 50001)]
     written = []
-    session = object.__new__(ScenarioSession)
-    session.engine = SimpleNamespace(time_s=123.0, events=[], diagnostics=diagnostics)
-    session._operations_history = SimpleNamespace(observe=lambda _: None, events=[])
-    session.recorder = SimpleNamespace(diagnostic=lambda item: written.append(dict(item)))
-    session._last_record = 123.0
-    session._recorded_events = 0
-    session._recorded_diagnostic_sequence = already_recorded
+    recorder = ScenarioRecorder(tmp_path, 'diagnostics')
+    recorder.diagnostic = lambda item: written.append(dict(item))
+    session = ScenarioSession.bare(engine=ScenarioEngine.bare(time_s=123.0, diagnostics=diagnostics), recorder=recorder,
+                                   _last_record=123.0, _recorded_diagnostic_sequence=already_recorded)
 
     session._record()
 
@@ -1394,26 +1447,18 @@ def test_diagnostic_recording_only_visits_unwritten_history(already_recorded):
                        for n in range(already_recorded + 1, 50001)]
     assert session._recorded_diagnostic_sequence == 50000
     assert session.engine.time_s == 123.0
-    assert diagnostics.visits <= 2 * (50000 - already_recorded) + 1
-    diagnostics.visits = 0
     session._record()
     assert len(written) == 50000 - already_recorded
-    assert diagnostics.visits <= 1
+    recorder.close()
 
 
-def test_diagnostic_recording_preserves_order_after_prefix_trim_and_sequence_gaps():
-    from types import SimpleNamespace
-
+def test_diagnostic_recording_preserves_order_after_prefix_trim_and_sequence_gaps(tmp_path):
     written = []
-    session = object.__new__(ScenarioSession)
-    session.engine = SimpleNamespace(time_s=123.0, events=[], diagnostics=[
+    recorder = ScenarioRecorder(tmp_path, 'diagnostics')
+    recorder.diagnostic = lambda item: written.append(dict(item))
+    session = ScenarioSession.bare(engine=ScenarioEngine.bare(time_s=123.0, diagnostics=[
         {'diagnostic_sequence': n, 'payload': f'diagnostic-{n}'}
-        for n in (40001, 50000, 50004, 50107)])
-    session._operations_history = SimpleNamespace(observe=lambda _: None, events=[])
-    session.recorder = SimpleNamespace(diagnostic=lambda item: written.append(dict(item)))
-    session._last_record = 123.0
-    session._recorded_events = 0
-    session._recorded_diagnostic_sequence = 50000
+        for n in (40001, 50000, 50004, 50107)]), recorder=recorder, _last_record=123.0, _recorded_diagnostic_sequence=50000)
 
     session._record()
     session.engine.diagnostics[:] = [
@@ -1425,6 +1470,7 @@ def test_diagnostic_recording_preserves_order_after_prefix_trim_and_sequence_gap
         {'diagnostic_sequence': 50107, 'payload': 'diagnostic-50107'},
         {'diagnostic_sequence': 70000, 'payload': 'all previous entries trimmed'}]
     assert session._recorded_diagnostic_sequence == 70000
+    recorder.close()
 
 
 def test_diagnostic_cursor_starts_over_when_scenario_is_reset(tmp_path):

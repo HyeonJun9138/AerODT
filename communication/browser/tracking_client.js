@@ -9,11 +9,14 @@ export function snapshotAfter(snapshot,previous) {
   const time=previous.state_time??previous.stateTime??-Infinity;
   return snapshot.state_time>=time && (snapshot.state_time>time || snapshot.sequence>(previous.sequence??-1));
 }
+// The server repeats an unchanged state every 3 s (live_routes.py). A connection silent for this long has lost
+// an answer and is made anew. Each silence in a row waits twice as long, so a slow line still gets its first state.
+const SILENT_MS = 20000;
 export class TrackingClient {
   constructor({url, onSnapshot, onStatus = () => {}, onReset = () => {}, WebSocketClass = globalThis.WebSocket,
-    setTimer = globalThis.setTimeout.bind(globalThis), clearTimer = globalThis.clearTimeout.bind(globalThis)}) {
-    Object.assign(this, {url, onSnapshot, onStatus, onReset, WebSocketClass, setTimer, clearTimer});
-    this.epoch = 0; this.sequence = -1; this.stateTime = -Infinity; this.running = false; this.attempt = 0; this.timer = null;
+    setTimer = globalThis.setTimeout.bind(globalThis), clearTimer = globalThis.clearTimeout.bind(globalThis), silentMs = SILENT_MS}) {
+    Object.assign(this, {url, onSnapshot, onStatus, onReset, WebSocketClass, setTimer, clearTimer, silentMs});
+    this.epoch = 0; this.sequence = -1; this.stateTime = -Infinity; this.running = false; this.attempt = 0; this.timer = null; this.watch = null; this.silences = 0;
   }
   accept(snapshot) {
     if (!validateSnapshot(snapshot)) { this.onStatus('error', '잘못된 snapshot'); return; }
@@ -26,9 +29,11 @@ export class TrackingClient {
     this.timer = null; this.onStatus('connecting', '실시간 연결 중');
     const socket = this.socket = new this.WebSocketClass(this.url);
     let first=true;
+    this.listen(socket);
     socket.onopen = () => { if(this.socket!==socket || !this.running)return;this.attempt = 0; this.onStatus('ready', '실시간 연결'); };
     socket.onmessage = event => {
       if(this.socket!==socket || !this.running)return;
+      this.silences=0;this.listen(socket);
       try {
         const snapshot=JSON.parse(event.data);
         if(validateSnapshot(snapshot)){
@@ -47,9 +52,22 @@ export class TrackingClient {
     socket.onerror = () => {if(this.socket===socket && this.running)this.onStatus('error', '연결 오류');};
     socket.onclose = () => {
       if (this.socket!==socket || !this.running || this.timer !== null) return;
-      this.onStatus('stale', '연결 끊김, 재연결 중');
-      this.timer = this.setTimer(() => this.connect(), Math.min(30000, 1000 * 2 ** this.attempt++));
+      this.reconnect();
     };
   }
-  stop() { this.running = false; if (this.timer !== null) this.clearTimer(this.timer); this.timer = null; this.socket?.close(); }
+  reconnect() {
+    this.quiet();this.onStatus('stale', '연결 끊김, 재연결 중');
+    this.timer = this.setTimer(() => this.connect(), Math.min(30000, 1000 * 2 ** this.attempt++));
+  }
+  // Waits for the next message of this socket, from its first attempt to connect on.
+  listen(socket) {
+    this.quiet();
+    this.watch = this.setTimer(() => {
+      this.watch = null;
+      if (this.socket !== socket || !this.running || this.timer !== null) return;
+      this.silences++;this.socket = null;socket.close();this.reconnect();
+    }, this.silentMs * 2 ** Math.min(this.silences, 3));
+  }
+  quiet() { if (this.watch !== null) this.clearTimer(this.watch); this.watch = null; }
+  stop() { this.running = false; this.quiet(); if (this.timer !== null) this.clearTimer(this.timer); this.timer = null; this.socket?.close(); }
 }

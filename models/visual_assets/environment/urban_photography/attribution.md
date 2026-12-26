@@ -48,7 +48,7 @@ Marcopolis가 직접 찍고 2008년 2월 1일 공개한 정면과 서쪽 사선 
 
 같은 촬영본의 횡단보도 12곳에서 흰색 도색선 145개의 중심·폭·길이·색과 인접 아스팔트색을 읽었다. 등록된 원본 타일의 CRC32가 맞을 때 해당 부분의 경계를 복원한다. 원본의 공간 표본 간격은 약 24 cm다. 위치와 색을 읽을 수 있었던 도색선에만 보정을 적용한다. [도색선별 측정값](campus_street_survey.json)
 
-`ground_detail/`의 타일별 PNG는 같은 측량에서 온 횡단보도 도색선, 일감호 도로의 중앙선, 연석, 주차선의 위치와 보도블록 구역을 z19 타일 좌표로 담는다. 항공사진의 화소는 저장하지 않는다. 도색선과 중앙선이 아스팔트보다 몇 배 밝은지는 원본 타일에서 읽어 `ground_detail/index.json`에 적었고, 원본 타일의 CRC32가 측량 기록과 맞을 때만 만든다. 25 cm보다 정밀한 항공사진은 공개가 제한되어 있어 브이월드 z19보다 고운 공개 원본은 쓰지 않았다. [만드는 도구](../../../../../project_support/tools/visual_assets/build_campus_ground_detail.py), [결정 기록](../../../../../project_support/docs/adr/20261211_campus_ground_detail.md)
+`ground_detail/`의 타일별 PNG는 같은 측량에서 온 횡단보도 도색선, 일감호 도로의 중앙선, 연석, 주차선의 위치와 보도블록 구역을 z19 타일 좌표로 담는다. 항공사진의 화소는 저장하지 않는다. 도색선과 중앙선이 아스팔트보다 몇 배 밝은지는 원본 타일에서 읽어 `ground_detail/index.json`에 적었고, 원본 타일의 CRC32가 측량 기록과 맞을 때만 만든다. 25 cm보다 정밀한 항공사진은 공개가 제한되어 있어 브이월드 z19보다 고운 공개 원본은 쓰지 않았다. [만드는 도구](../../../../tools/visual_assets/build_campus_ground_detail.py), [결정 기록](../../../../docs/adr/20261211_campus_ground_detail.md)
 
 세 차종은 tevy가 CC0 1.0으로 배포한 v1의 실제 치수 3D 모델이다. 각 차종의 LOD1·LOD2에서 경량화된 근거리용·원거리용 GLB를 만들고 관찰자와 네 카메라에 같은 모델을 사용한다. [Family Sedan](https://tevy.dev/models/family-sedan) · [Five-Door Hatchback](https://tevy.dev/models/hatchback) · [Mid-Size SUV](https://tevy.dev/models/suv) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
@@ -70,7 +70,7 @@ Marcopolis가 직접 찍고 2008년 2월 1일 공개한 정면과 서쪽 사선 
 
 ## 버스·승합차·자전거
 
-tevy의 CC0 1.0 배포본 v1에서 차체, 좌석, 창, 휠과 재질을 가져왔다. 버스와 승합차는 캠퍼스에 배치한 대표 차종이다. 세 자산은 원본의 미터 단위, 움직이는 축과 방향을 유지한다. 배포용 파일에서는 메시를 해제하고 재질 이미지를 PNG로 변환했다. 원본 GLB의 SHA-256은 변환 도구에서 검증한다. [변환 도구](../../../../../project_support/tools/visual_assets/prepare_campus_traffic.mjs) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+tevy의 CC0 1.0 배포본 v1에서 차체, 좌석, 창, 휠과 재질을 가져왔다. 버스와 승합차는 캠퍼스에 배치한 대표 차종이다. 세 자산은 원본의 미터 단위, 움직이는 축과 방향을 유지한다. 배포용 파일에서는 메시를 해제하고 재질 이미지를 PNG로 변환했다. 원본 GLB의 SHA-256은 변환 도구에서 검증한다. [변환 도구](../../../../tools/visual_assets/prepare_campus_traffic.mjs) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
 | 파일 | 원본 |
 | --- | --- |
@@ -88,4 +88,4 @@ Microsoft Rocketbox의 민간인 세 모델에서 원래 옷, 머리카락, 피�
 | `pedestrian_mei.glb` | Mei, Microsoft Female Adult 03 |
 | `pedestrian_priya.glb` | Priya, Microsoft Female Adult 08 |
 
-`sparrow.glb`는 같은 라이브러리의 참새 FBX와 1024² 깃털 색·법선 맵을 사용한다. FBX2glTF v0.9.7로 관절과 피부 가중치를 옮기고 접힌 날개와 다리의 원래 리그에 날갯짓을 작성했다. 원본 파일은 준비 디렉터리에 두며 변환기는 SHA-256을 검사한다. 두 MIT 고지는 배포 자산에 포함한다. [참새 원본](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animals/Bird_Sparrow_01) · [변환 도구](../../../../../project_support/tools/visual_assets/prepare_campus_figures.mjs) · [라이선스](rocketbox_license.txt)
+`sparrow.glb`는 같은 라이브러리의 참새 FBX와 1024² 깃털 색·법선 맵을 사용한다. FBX2glTF v0.9.7로 관절과 피부 가중치를 옮기고 접힌 날개와 다리의 원래 리그에 날갯짓을 작성했다. 원본 파일은 준비 디렉터리에 두며 변환기는 SHA-256을 검사한다. 두 MIT 고지는 배포 자산에 포함한다. [참새 원본](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animals/Bird_Sparrow_01) · [변환 도구](../../../../tools/visual_assets/prepare_campus_figures.mjs) · [라이선스](rocketbox_license.txt)

@@ -3,6 +3,9 @@
 // page's thread the browser encodes a JPEG only in the gaps between frames, which kept a 320 x 512 picture some 35 ms
 // in the encoder while the flight was being drawn.
 import {sendPicture} from './photoreal_layer.js';
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+// The requests below are answered for the window that opened them.
+joinWorkspace();
 
 const encoders = [];
 

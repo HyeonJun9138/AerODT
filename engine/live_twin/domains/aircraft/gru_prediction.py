@@ -17,6 +17,7 @@ and answers a path, in the same local ENU metres it was given.
 import json
 import math
 import struct
+from pathlib import Path
 
 # The contract the delivered model was trained to; it is fixed, not a setting.
 INPUT_POINTS = 16
@@ -37,7 +38,7 @@ def load_weights(path):
     """
     import numpy as np
 
-    raw = open(path, "rb").read()
+    raw = Path(path).read_bytes()
     if len(raw) < 8:
         raise ValueError("weights: file too small")
     length = struct.unpack("<Q", raw[:8])[0]
@@ -171,45 +172,6 @@ def validate_history(positions_m, times_s):
     return positions, times
 
 
-class TrackHistory:
-    """The last 16 observations of each object, ready when a full 3 s has arrived.
-
-    A gap, a jump in time or a bad value clears the object's history rather than
-    bridging it: the model was given real observations in training and is not
-    told which of ours were invented.
-    """
-
-    def __init__(self, points=INPUT_POINTS, step_seconds=STEP_SECONDS, tolerance=STEP_TOLERANCE_S):
-        self.points = points
-        self.step_seconds = step_seconds
-        self.tolerance = tolerance
-        self._tracks = {}
-
-    def forget(self, object_id):
-        self._tracks.pop(object_id, None)
-
-    def keep(self, object_ids):
-        """Drop every object not in `object_ids`."""
-        keep = set(object_ids)
-        self._tracks = {key: value for key, value in self._tracks.items() if key in keep}
-
-    def observe(self, object_id, position_enu_m, time_s):
-        """Add one observation; answer the full history when there is one, else None."""
-        point = tuple(float(value) for value in position_enu_m)
-        moment = float(time_s)
-        if len(point) != 3 or not all(math.isfinite(value) for value in point) or not math.isfinite(moment):
-            self.forget(object_id)
-            return None
-        track = self._tracks.setdefault(object_id, [])
-        if track and abs(moment - track[-1][0] - self.step_seconds) > self.tolerance:
-            track.clear()
-        track.append((moment, point))
-        del track[:-self.points]
-        if len(track) < self.points:
-            return None
-        return ([value[1] for value in track], [value[0] for value in track])
-
-
 def predict_path(model, positions_m, times_s):
     """One object's next 15 seconds from its last 16 observations.
 
@@ -217,8 +179,6 @@ def predict_path(model, positions_m, times_s):
     Returns absolute ENU positions, the times they belong to, and the relative
     displacements the model actually produced.
     """
-    import numpy as np
-
     positions, times = validate_history(positions_m, times_s)
     anchor, anchor_time = positions[-1], times[-1]
     relative = model.predict_relative((positions - anchor)[None], (times - anchor_time)[None])[0]

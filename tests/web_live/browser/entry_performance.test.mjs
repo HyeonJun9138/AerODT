@@ -7,14 +7,14 @@ import {CameraRenderBudget} from '../../../visualization/web/render_budget.js';
 
 test('home and independent studios defer the hidden map, but the first map is prepared under cover',()=>{
  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
- assert.ok(app.includes('const deferGlobe=!requiresSharedGlobe(parseRoute(location.hash))'));
+ assert.ok(app.includes('const deferGlobe=!requiresSharedGlobe(startRoute)')&&app.includes('const startRoute=parseRoute(location.hash);'));
  const boot=app.slice(app.indexOf('const ensureSharedMap='),app.indexOf('const entryLocks='));
  assert.ok(boot.includes('if(!deferGlobe)await ensureSharedMap()'));
  assert.ok(boot.includes('if(deferGlobe&&operationsMap.active)return'));
  const activate=app.slice(app.indexOf('const activateDomain=async'),app.indexOf('let entered=false'));
  assert.match(activate,/mapRest\.hold\(\)[\s\S]*coverDomain\(\)[\s\S]*await ensureSharedMap\(\)[\s\S]*activeDomain=id/);
  assert.ok(activate.includes('hideDomainReveal();throw error'));
- assert.match(app,/await activateDomain\(solution\.domain\)[\s\S]*?await globe\.waitForInitialView\(\{[^}]*includeFleet:true/);
+ assert.match(app,/await activateDomain\(domain\)[\s\S]*?await globe\.waitForInitialView\(\{[^}]*includeFleet:true/);
 });
 
 test('covered preparation does not restore layers before the visible flight',async()=>{

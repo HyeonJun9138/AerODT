@@ -213,7 +213,7 @@ def run_case(config):
         write_json(logger.run_dir/'result.json', result)
         write_json(logger.run_dir/'final_conflicts.json', final_conflicts)
         (logger.run_dir/'schedule.csv').write_text(schedule_csv, encoding='utf-8-sig')
-        write_json(logger.run_dir/'routes.json', {str(k):[{'stage':p.stage,'points':p.points} for p in r.phases] for k,r in engine._routes.items()})
+        write_json(logger.run_dir/'routes.json', {str(k):[{'stage':p.stage,'points':[list(point) for point in p.points]} for p in r.phases] for k,r in engine._routes.items()})
         logger.finish('completed')
         (OUT/'native').mkdir(exist_ok=True)
         write_json(OUT/'native'/f'{name}.json', result)

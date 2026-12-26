@@ -2,7 +2,6 @@
 import math
 import re
 import time
-import httpx
 from .actuator_observation import validate_actuator_observation
 
 SENSORS={'gnss','ahrs','barometer','imu','vehicle'}

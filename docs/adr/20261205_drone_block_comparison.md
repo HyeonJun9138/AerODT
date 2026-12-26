@@ -72,7 +72,7 @@ DJI Mavic 3 Enterprise의 양안 감지 시스템은 전·후방 수평 90°, �
 
 HTTP `POST /api/v1/drone/urban/wide-traffic?frame=<uint32>`는 2열 3행 JPEG 한 장(상·하, 좌·우, 전·후)을 받는다. 응답 JSON은 동일한 `frame`, 가중치의 SHA-256, `rows`를 담는다. 한 행은 렌즈 번호, 분류 번호, 신뢰도, 정규화된 가시 영역 `left,top,right,bottom`, 추정 차체 중심의 `u,v`, 광학 중심에서의 거리(m), 렌즈 기준 기수각의 사인·코사인 순이다. 요청에는 비행 시뮬레이터의 객체 위치나 목록을 넣지 않는다. 서비스는 모의 항법 자세·렌즈 보정·노면 접촉과 이 측정값을 결합해 좌표를 복원한다. 겹치는 렌즈의 박스에 서로의 3D 중심이 투영될 때만 같은 검출로 합친다.
 
-MobileNetV3 기반 중심점 검출기는 보행자·승용차·새·배송 탑차·버스·주변 드론에 대해 한 번의 여섯 장 배치 추론을 한다. 흰색 탑차는 별도 클래스 11이다. 오프라인 수변도로 촬영은 가시 픽셀 마스크와 시뮬레이터 위치를 학습 정답에만 사용한다. 학습·검증·시험 도로 구간 사이에 간격을 뒀다. 가중치, 데이터 수, 클래스별 임곗값과 단일 사진 평가 결과는 [모델 명세](../../../digital_twin/model_library/detection_models/wide_traffic_v1/wide_traffic.json)에 있다. 재학습 진입점은 `python -m ai_eng.drone_urban.wide_traffic_capture` 및 `python -m ai_eng.drone_urban.wide_traffic_training`이다.
+MobileNetV3 기반 중심점 검출기는 보행자·승용차·새·배송 탑차·버스·주변 드론에 대해 한 번의 여섯 장 배치 추론을 한다. 흰색 탑차는 별도 클래스 11이다. 오프라인 수변도로 촬영은 가시 픽셀 마스크와 시뮬레이터 위치를 학습 정답에만 사용한다. 학습·검증·시험 도로 구간 사이에 간격을 뒀다. 가중치, 데이터 수, 클래스별 임곗값과 단일 사진 평가 결과는 첫 판(`wide_traffic_v1`)의 모델 명세에 적었다(첫 판은 2026-12-24 정리 때 뺐다. 지금 쓰는 판은 `models/detection_models/wide_traffic_v8`이다). 재학습 진입점은 `python -m ai_eng.drone_urban.wide_traffic_capture` 및 `python -m ai_eng.drone_urban.wide_traffic_training`이다.
 
 수변도로의 실시간 촬영은 가까운 장면과 모든 이동 객체를 매 노출마다 여섯 렌즈의 실제 광학 중심에서 그린다. 56 m 밖의 고정 지도 형상은 색과 깊이를 저장하고 기체가 2 m를 이동하거나 타일이 바뀌면 갱신한다. 각 렌즈의 시점에서 이 배경의 깊이를 재투영하여 건물에 가린 물체를 처리한다. 렌더러의 깊이 버퍼는 서비스 인식 입력에 포함하지 않는다. `build_wide_traffic_lods.cjs`는 차량과 드론의 원본으로부터 바퀴·로터 관절을 보존한 실시간 표시 모델을 만든다.
 

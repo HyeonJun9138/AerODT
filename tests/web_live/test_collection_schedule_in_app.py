@@ -326,6 +326,30 @@ def test_the_tests_themselves_never_ask_celestrak(tmp_path, monkeypatch):
     assert built == [] and app is not None
 
 
+def test_a_process_that_never_asks_draws_the_satellites_an_earlier_run_saved(tmp_path):
+    """AERODT_CELESTRAK=off (conftest.py): a trial beside the server in use shows the satellites of the copy it was given."""
+    from data.ingestion.source_records import SourceRecords
+    from server.web_dashboard.fixture_source import SatelliteFixture
+    import asyncio
+    satellites_on(tmp_path)
+    given = {"workspace_directory": str(tmp_path), "cache_directory": str(tmp_path / "live_ingestion"),
+             "tick_seconds": .02, "vworld_prefetch_radius_m": 0, "saved_satellites": ""}
+    with TestClient(create_app(dict(given))) as client:
+        assert status_of(client, "celestrak")["status"] == "disabled"
+    rows, received = asyncio.run(SatelliteFixture(count=6).fetch()), time.time() - 3 * 3600
+    SourceRecords(tmp_path / "live_ingestion").register("celestrak", rows, received, format="celestrak_gp", persist=True)
+    with TestClient(create_app(dict(given))) as client:
+        said = status_of(client, "celestrak")
+        assert said["status"] == "cached" and abs(said["updated_at"] - received) < 1 and "API 요청 중지" in said["message"]
+        assert wait_for(lambda: sum(entity["kind"] == "satellite" for entity in
+                                    client.get("/api/live/snapshot").json()["entities"]) == 6, 10)
+    (tmp_path / "live_ingestion/celestrak.json").write_text("{broken", encoding="utf-8")
+    for old in (tmp_path / "live_ingestion/archive").glob("*"):
+        old.unlink()
+    with TestClient(create_app(dict(given))) as client:
+        assert status_of(client, "celestrak")["status"] == "disabled", "a damaged copy never stops a start"
+
+
 def test_a_process_that_did_not_get_the_slot_draws_from_what_the_other_one_downloaded(tmp_path):
     """Two servers on one computer share the schedule, so one of them downloads each update. The other went on
     drawing its older copy until it won a slot itself, which it might never do."""

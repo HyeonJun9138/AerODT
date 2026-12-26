@@ -60,7 +60,7 @@ test('a cockpit that was never entered is not moved by either kind of exit', () 
 });
 
 function viewStub(camera) {
-  return {camera, hideScreens() {}, showOccupants() {}, restoreNameplates() {}, model: null,
+  return {camera, hideScreens() {}, showOccupants() {}, restoreNameplates() {}, wearSeatShell() {}, model: null,
     entityId: 'uam1', single: false, singlePlan: null, drag: null, panel: {close() {}},
     button: {textContent: '', setAttribute() {}}, lastState: 0,
     document: {body: {classList: {remove() {}}}},

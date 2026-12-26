@@ -1,6 +1,9 @@
-"""Bounded read-only access to daily analysis inputs and older flight records."""
+"""Bounded read-only access to daily analysis inputs and older flight records.
+
+`OperationsHistory` retains the facts of the running day as the engine's short list of events rolls over. It is C++:
+include/aerodt/data/simulation/operations_history.hpp.
+"""
 import csv
-import copy
 import json
 import math
 import os
@@ -8,6 +11,10 @@ import re
 import uuid
 from datetime import date
 from pathlib import Path
+
+from foundation.native import load
+
+OperationsHistory = load('operations_history').OperationsHistory
 
 MAX_BYTES = 32 * 1024 * 1024
 # A real 100-aircraft daily archive already exceeds the old generic 32 MiB
@@ -21,35 +28,6 @@ MAX_EVENTS = 2000000
 
 class OperationsSizeLimitError(ValueError):
     """The complete analysis document cannot fit the bounded JSON archive."""
-
-
-class OperationsHistory:
-    """Retain daily facts as the engine's short inspection ring rolls over."""
-    def __init__(self):
-        self.events, self.last, self.index = [], None, 0
-        self.flight_outcomes = {}
-        self.flight_times = {}
-
-    def observe(self, events):
-        start = self.index
-        if self.last is not None and (start > len(events) or events[start-1] is not self.last):
-            start = next((i+1 for i in range(len(events)-1, -1, -1) if events[i] is self.last), 0)
-        added = copy.deepcopy(events[start:])
-        self.events.extend(added)
-        for event in added:
-            flight, kind = event.get('flight_id'), event.get('kind')
-            if not flight:
-                continue
-            if kind in ('in_block', 'cancelled'):
-                self.flight_outcomes[flight] = kind
-            if kind in ('off_block', 'takeoff', 'touchdown', 'in_block'):
-                moment = event.get('time_s')
-                if type(moment) in (int, float) and math.isfinite(moment) and moment >= 0:
-                    # Keep the first observation even after the event ring rolls over.
-                    self.flight_times.setdefault(flight, {}).setdefault(kind, moment)
-        self.index = len(events)
-        self.last = events[-1] if events else None
-        return self.events
 
 
 def _summary_index(source):
@@ -283,6 +261,22 @@ class OperationsRecords:
             if len(results) >= 100:
                 break
         return results
+
+    def stamp(self, identifier):
+        """Changes whenever a file changes that `read` would look at, and with no other file."""
+        path = self.path(identifier)
+
+        def one(name):
+            try:
+                file = (path / name).stat()
+            except OSError:
+                return None
+            return file.st_size, file.st_mtime_ns, file.st_ino
+
+        whole, failed = one('operations.json'), one('analysis_error.json')
+        if whole and not failed:
+            return str(path), whole  # A day that is still flown adds to its other files all the time.
+        return (str(path), whole, failed, *map(one, ('summary.json', 'flights.csv', 'events.jsonl')))
 
     def read(self, identifier):
         path = self.path(identifier)

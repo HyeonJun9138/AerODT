@@ -1,9 +1,9 @@
 """Prediction-path reuse must give exactly the answers of the code it replaced.
 
 Four changes are checked against verbatim copies of the code they replaced:
-the pilot-policy items in the per-step ETA key are reused while the policy is
-unchanged; the final-gate ETA without a holding reservation is the step's own
-ETA entry; the final-gate flag behind an arrival-gate deadline is computed only
+an ETA kept within a step is the one that would be worked out anew; the
+final-gate ETA without a holding reservation is the step's own ETA entry; the
+final-gate flag behind an arrival-gate deadline is computed only
 once the gate check reads that deadline; and traffic awareness computes each
 pair's offset, velocity and closest approach once per call.
 """
@@ -15,40 +15,12 @@ from types import SimpleNamespace
 import pytest
 
 from engine.simulation import psu_sequencing
-from engine.simulation.scenario_engine import Phase, Route, ScenarioEngine
+from engine.simulation.scenario_engine import Aircraft, Phase, Route, ScenarioEngine
 from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
 from solutions.aam.integrated_operations.mission import traffic_awareness
 from solutions.aam.integrated_operations.mission.traffic_awareness import (
     TrafficAwareness, arrival_priority, arriving, relative, resumed_approach, velocity)
 from test_scenario_engine import engine_of, row
-
-
-def reference_key(engine, aircraft):
-    """The per-step ETA key as _remaining_native built it before, verbatim."""
-    policy = engine.policy['pilot']
-    reservation = ()
-    psu = getattr(engine, 'psu', None)
-    flight = getattr(aircraft, 'flight', None)
-    if psu is not None and flight:
-        reservation = tuple((psu.waiting.reservations.get(flight['flight_id']) or {}).get('rejoin',()))
-    return (aircraft.route, aircraft.index, aircraft.latitude, aircraft.longitude,
-            aircraft.altitude, int(aircraft.telemetry.get('segment_index', 0)),
-            tuple(aircraft.telemetry.get('velocity_ned_mps') or ()),
-            aircraft.telemetry.get('tilt_deg'), getattr(aircraft, 'heading', 0.),
-            tuple(sorted(policy.items())),
-            policy['approach_horizontal_speed_mps'], policy['landing_rate_mps'],
-            policy['descent_rate_mps'], policy['climb_rate_mps'],
-            reservation)
-
-
-def reference_remaining(engine, aircraft):
-    cache = getattr(engine, '_remaining_step_cache', None)
-    if cache is None:
-        return engine._compute_remaining_native(aircraft)
-    key = reference_key(engine, aircraft)
-    if key not in cache:
-        cache[key] = engine._compute_remaining_native(aircraft)
-    return cache[key]
 
 
 def reference_final(engine, aircraft):
@@ -63,101 +35,65 @@ PILOT = {'approach_horizontal_speed_mps': 10., 'landing_rate_mps': 1.2, 'descent
          'pilot_self_hold': True, 'hold_speed_mps': 8.}
 
 
-def counting_engine(seed_policy):
-    engine = object.__new__(ScenarioEngine)
-    engine.policy = {'pilot': dict(seed_policy)}
-    engine.psu = SimpleNamespace(waiting=SimpleNamespace(reservations={}))
-    calls = []
-    # The value tells how many calculations ran before it: equal answer
-    # sequences mean the cache hit and missed at exactly the same calls.
-    engine._compute_remaining_native = lambda aircraft: calls.append(1) or float(len(calls))
-    return engine, calls
-
-
 def simple_route(key='r'):
     cruise = Phase('cruise', 'route', [(37., 127., 300.), (37.01, 127., 300.), (37.02, 127., 300.)], 80., 50.)
     landing = Phase('landing', 'land', [(37.02, 127., 300.), (37.02, 127., 0.)], 30., 1.)
     return Route(key, [cruise, landing], {}, {})
 
 
-def test_policy_items_are_reused_only_while_the_policy_compares_equal():
+def test_a_kept_eta_is_the_one_worked_out_anew_whatever_changed():
     rng = random.Random(20261123)
-    new, new_calls = counting_engine(PILOT)
-    old, old_calls = counting_engine(PILOT)
-    old._remaining_native = lambda aircraft: reference_remaining(old, aircraft)
-    aircraft = {side: SimpleNamespace(route=simple_route(), flight={'flight_id': 'F'}, index=0, latitude=37.,
-                                      longitude=127., altitude=300., heading=0., telemetry={'segment_index': 0})
-                for side in ('new', 'old')}
-    engines = {'new': new, 'old': old}
-    nan = {'new': float('nan'), 'old': float('nan')}
-    answers = {'new': [], 'old': []}
+    engine = ScenarioEngine.bare(policy={'pilot': dict(PILOT)})
+    work_out, calls = engine._compute_remaining_native, []
+    engine._compute_remaining_native = lambda *args, **kwargs: calls.append(1) or work_out(*args, **kwargs)
+    a = Aircraft(dict(aircraft_id='A', seats=4, type_id='t', home='V', stand='G1', flights=['F']))
+    a.route, a.flight, a.latitude, a.longitude, a.altitude = simple_route(), {'flight_id': 'F'}, 37., 127., 300.
+    a.heading, a.telemetry = 0., {'segment_index': 0}
+    seen = set()
     for _ in range(4000):
-        choice = rng.randrange(17)
+        choice = rng.randrange(13)
         value = rng.choice((1., 2., 2.5, 10.))
         name = rng.choice(sorted(PILOT))
-        extra = rng.choice(('x', 'y', 'z'))
         position = rng.uniform(-1e-3, 1e-3)
         flag = rng.random() < .5
-        segment = rng.randrange(2)
-        for side in ('new', 'old'):
-            engine, a = engines[side], aircraft[side]
-            pilot = engine.policy['pilot']
-            if choice == 0:
-                pilot[name] = value
-            elif choice == 1 and isinstance(pilot.get(name), float) and float(pilot[name]).is_integer():
-                pilot[name] = int(pilot[name])  # equal value, other type
-            elif choice == 2 and name in pilot and not isinstance(pilot[name], bool):
-                pilot[name] = float(str(pilot[name]))  # equal value, new object
-            elif choice == 3:
-                pilot[extra] = value
-            elif choice == 4:
-                pilot.pop(extra, None)
-            elif choice == 5:
-                pilot['nan'] = nan[side]  # the same NaN object stays equal by identity
-            elif choice == 6:
-                nan[side] = float('nan')  # a new NaN object never equals the old one
-                pilot['nan'] = nan[side]
-            elif choice == 7:
-                engine.policy = {'pilot': dict(pilot)}
-            elif choice == 8:
-                engine.policy['pilot'] = dict(pilot)
-            elif choice == 9:
-                a.latitude = 37. + position
-            elif choice == 10:
-                a.telemetry = dict(a.telemetry, segment_index=segment)
-            elif choice == 11:
-                a.telemetry = dict(a.telemetry, velocity_ned_mps=[value, 0., 0.] if flag else None)
-            elif choice == 12:
-                a.route = simple_route()
-            elif choice == 13:
-                engine.psu.waiting.reservations = ({'F': {'rejoin': (37., 127., value), 'state': 'assigned'}}
-                                                   if flag else {})
-            elif choice == 14:
-                engine._remaining_step_cache = {}
-            elif choice == 15:
-                engine._remaining_step_cache = None
-            else:
-                a.heading = value
-            # The same random draws drove both sides; draw nothing per side.
-        for side in ('new', 'old'):
-            engine, a = engines[side], aircraft[side]
-            cache = getattr(engine, '_remaining_step_cache', None)
-            before = None if cache is None else len(cache)
-            answers[side].append(engine._remaining_native(a))
-            if side == 'new' and cache is not None and len(cache) != before:
-                # A miss stores the key: it must equal the sorted-policy key.
-                assert list(cache)[-1] == reference_key(engine, a)
-    assert answers['new'] == answers['old']
-    assert len(new_calls) == len(old_calls)
-    assert len(new_calls) < 4000  # the run exercised hits, not only misses
+        pilot = engine.policy['pilot']
+        if choice == 0:
+            pilot[name] = value
+        elif choice == 1 and isinstance(pilot.get(name), float) and float(pilot[name]).is_integer():
+            pilot[name] = int(pilot[name])  # equal value, other type
+        elif choice == 2 and name in pilot and not isinstance(pilot[name], bool):
+            pilot[name] = float(str(pilot[name]))  # equal value, new object
+        elif choice == 3:
+            engine.policy = {'pilot': dict(pilot)}
+        elif choice == 4:
+            engine.policy['pilot'] = dict(pilot)
+        elif choice == 5:
+            a.latitude = 37. + position
+        elif choice == 6:
+            a.telemetry = dict(a.telemetry, segment_index=rng.randrange(2))
+        elif choice == 7:
+            a.telemetry = dict(a.telemetry, velocity_ned_mps=[value, 0., 0.] if flag else None)
+        elif choice == 8:
+            a.route = simple_route()
+        elif choice == 9:
+            engine.psu.waiting.reservations.clear()
+            if flag:
+                engine.psu.waiting.reservations['F'] = {'rejoin': (37., 127., value), 'state': 'assigned'}
+        elif choice == 10:
+            engine._remaining_step_cache = {}
+        elif choice == 11:
+            engine._remaining_step_cache = None
+        else:
+            a.heading = value
+        expected = work_out(a)
+        assert engine._remaining_native(a) == expected
+        seen.add(expected)
+    assert len(calls) < 4000  # some were kept
+    assert len(seen) > 100
 
 
 def native_like_engine(pilots, guard):
-    engine = object.__new__(ScenarioEngine)
-    engine.policy = {'pilot': dict(PILOT), 'psu': {'final_guard_s': guard}}
-    engine.psu = SimpleNamespace(waiting=SimpleNamespace(reservations={}))
-    engine.pilots = pilots
-    return engine
+    return ScenarioEngine.bare(policy={'pilot': dict(PILOT), 'psu': {'final_guard_s': guard}}, pilots=pilots)
 
 
 def eta_route(key='eta'):
@@ -204,7 +140,7 @@ def test_final_gate_eta_without_a_reservation_is_the_steps_own_eta(estimator):
                 engine._remaining_step_cache = None if mode == 0 else {}
                 if mode == 2:
                     # Earlier in the step something already asked for this ETA.
-                    reference_remaining(engine, aircraft)
+                    engine._remaining_native(aircraft)
             if rng.random() < .1:
                 new._remaining_native = lambda aircraft: -1e9  # an instance override is never consulted
             got, expected = new._at_final_gate(a), reference_final(old, twin)
@@ -296,9 +232,9 @@ def test_refresh_predictions_reads_the_final_flag_only_through_the_deadline(monk
         engine.ground_control = engine.ground_control or SimpleNamespace(release=lambda *a, **k: None)
         engine.policy['psu']['predictive_arrivals'] = True
         calls = []
-        real = ScenarioEngine._at_final_gate
-        monkeypatch.setattr(ScenarioEngine, '_at_final_gate',
-                            lambda self, aircraft: calls.append(aircraft.aircraft_id) or real(self, aircraft))
+        real = engine._at_final_gate
+        monkeypatch.setattr(engine, '_at_final_gate',
+                            lambda aircraft: calls.append(aircraft.aircraft_id) or real(aircraft))
         engine._remaining_step_cache = {}
         engine._refresh_predictions(engine.time_s)
         assert calls == []
@@ -515,13 +451,11 @@ class ReferenceTrafficAwareness:
 
 
 def strict(value):
-    """Type- and order-strict form: dict order, list/tuple, float repr, bool/int/None distinguished."""
+    """Order-strict form: dict order, list/tuple, float repr, bool/None distinguished. 0 and 0.0 are one number."""
     if isinstance(value, bool):
         return ('bool', value)
-    if isinstance(value, int):
-        return ('int', value)
-    if isinstance(value, float):
-        return ('float', repr(value))
+    if isinstance(value, (int, float)):
+        return ('number', repr(float(value)))
     if isinstance(value, str) or value is None:
         return (type(value).__name__, value)
     if isinstance(value, dict):
@@ -584,7 +518,7 @@ def previous_commands(rng, rows, now):
     return previous
 
 
-def test_traffic_pair_terms_give_the_original_commands_exactly():
+def test_traffic_awareness_gives_the_original_commands_exactly():
     rng = random.Random(1123)
     seen = set()
     for case in range(700):
@@ -594,8 +528,6 @@ def test_traffic_pair_terms_give_the_original_commands_exactly():
                       pilot_self_hold=rng.random() < .85, traffic_clear_s=8.0,
                       traffic_avoidance=rng.random() < .98)
         rows = traffic_rows(rng, rng.randrange(2, 28))
-        if rng.random() < .05:
-            rows.append(rows[0])  # the same observation twice
         now = 100.
         new, old = TrafficAwareness(), ReferenceTrafficAwareness()
         new.previous = previous_commands(rng, rows, now)
@@ -615,7 +547,7 @@ def test_traffic_pair_terms_give_the_original_commands_exactly():
     assert {'monitor', 'yield', 'recover', 'slow', 'avoid_right', 'wait_clear'} <= seen
 
 
-def test_traffic_pair_terms_match_engine_shaped_rows_of_a_congested_step():
+def test_traffic_awareness_reads_engine_shaped_rows_of_a_congested_step():
     """Rows carrying telemetry keys as _refresh_predictions builds them, far and near traffic."""
     rng = random.Random(45)
     rows = []
@@ -635,12 +567,6 @@ def test_traffic_pair_terms_match_engine_shaped_rows_of_a_congested_step():
         assert strict(new.previous) == strict(old.previous)
 
 
-def test_traffic_awareness_never_reads_a_lone_row_position():
-    assert TrafficAwareness().commands([{'aircraft_id': 'A', 'phase': 'cruise'}], {}, 0.) == {}
-    row = {'aircraft_id': 'A', 'phase': 'cruise'}
-    assert TrafficAwareness().commands([row, row], {}, 0.) == {}
-
-
 def test_closest_keeps_its_evaluation():
     rng = random.Random(3)
     for _ in range(2000):
@@ -648,27 +574,3 @@ def test_closest_keeps_its_evaluation():
         horizon = rng.choice((35., 0., -1., 5.))
         own = rng.choice((None, (rng.uniform(-50., 50.), rng.uniform(-50., 50.), rng.uniform(-3., 3.))))
         assert strict(traffic_awareness.closest(a, b, horizon, own)) == strict(reference_closest(a, b, horizon, own))
-
-
-def test_manoeuvre_screen_skips_only_traffic_that_stays_clear():
-    """Head-on geometry makes the skip bound tight: sweep across it, metre by fraction of a metre."""
-    lat = 37.5
-    scale = 111320*math.cos(math.radians(lat))
-    for horizon in (35., 20., 0.):
-        for own_speed, other_speed in ((30., 30.), (60., 10.), (5., 0.)):
-            for lateral in (0., 3., 40.):
-                for rise in (0., 44.9, 45.1):
-                    threshold = 120.+horizon*(own_speed+other_speed)
-                    for step in range(-200, 201):
-                        distance = threshold+step*.05
-                        own = {'aircraft_id': 'A', 'phase': 'cruise', 'latitude_deg': lat, 'longitude_deg': 127.,
-                               'altitude_m': 300., 'north_mps': 0., 'east_mps': 0., 'climb_mps': 0., 'speed_mps': 0.}
-                        other = {'aircraft_id': 'B', 'phase': 'cruise', 'latitude_deg': lat+distance/111320,
-                                 'longitude_deg': 127.+lateral/scale, 'altitude_m': 300.+rise,
-                                 'north_mps': -other_speed, 'east_mps': 0., 'climb_mps': 0., 'speed_mps': other_speed}
-                        proposed = (own_speed, 0., 0.)
-                        terms = traffic_awareness._PairTerms([own, other], horizon, 120., 45.)
-                        expected = (reference_closest(own, other, horizon, proposed)[1] >= min(
-                                        120., reference_closest(own, other, horizon)[1])
-                                    or reference_closest(own, other, horizon, proposed)[2] >= 45.)
-                        assert terms.keeps_clear(0, 1, proposed) is expected

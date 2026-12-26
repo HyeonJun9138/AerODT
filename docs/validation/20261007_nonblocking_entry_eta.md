@@ -28,16 +28,12 @@
 ## 재현 명령
 
 ```powershell
-project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/probe_forecast_warmup.py --source-run data/workspace/logs/runs/20261007T080428Z-b3dba244 --native-directory project_support/build/aerodt/windows-release/bin/vehicle_models
-project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/vehicle_binding_fleet_probe.py --restrict
-project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/web_live/test_fast_entry_eta.py project_support/tests/web_live/test_entry_forecast_parallel.py project_support/tests/web_live/test_scenario_static_eta.py project_support/tests/web_live/test_scenario_eta_cache.py project_support/tests/web_live/test_vehicle_model_bindings.py project_support/tests/web_live/test_plan_generation.py -q -p no:cacheprovider
-node --test project_support/tests/web_live/browser/*.test.mjs
+data/workspace/environment/web_venv/Scripts/python.exe tests/validation/vehicle_binding_fleet_probe.py --restrict
+data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/web_live/test_fast_entry_eta.py tests/web_live/test_entry_forecast_parallel.py tests/web_live/test_scenario_static_eta.py tests/web_live/test_scenario_eta_cache.py tests/web_live/test_vehicle_model_bindings.py tests/web_live/test_plan_generation.py -q -p no:cacheprovider
+node --test tests/web_live/browser/*.test.mjs
 ```
 
-정밀 연구 batch가 필요할 때만 첫 명령에 `--precision`을 추가한다. 프로그램에서는
-`precise_estimate_to_entry`로 필요한 경로만 요청할 수 있다. 캐시는 로드한 세션
-안에서 성공과 실패를 재사용한다. 별도 스레드의 완료 결과를 다시 요청해도 같은
-native 작업을 중복 시작하지 않는 시험을 포함한다.
+첫 명령이던 `probe_forecast_warmup.py`와 정밀 연구 계산은 2026-12-25에 뺐다. 위의 측정값은 그때 도구로 잰 것이다.
 
 ## 증거
 

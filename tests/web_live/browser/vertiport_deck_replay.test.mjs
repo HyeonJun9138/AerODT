@@ -1,3 +1,4 @@
+import {covers} from './owned_files.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {emptyDesign,addItem,updateItem} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/design_model.js';
@@ -39,7 +40,7 @@ test('all selectable GLBs, authored rotor nodes, projections and credits are pre
   const owns=[...studio.owns,...studio.requires.flatMap(id=>manifest(id).owns)];
   for(const spec of AIRCRAFT_VISUALS){
     const dir='models/visual_assets/aircraft/civilian/'+spec.id+'/';
-    for(const file of [spec.file,'asset.json','attribution.txt'])assert.ok(owns.includes(dir+file));
+    for(const file of [spec.file,'asset.json','attribution.txt'])assert.ok(covers(owns,dir+file));
     const meta=JSON.parse(readFileSync(new URL(dir+'asset.json',repo)));
     assert.equal(meta.rights.public_export,true);
     assert.equal(spec.file,spec.useFlightRig?meta.flight_visual.path:meta.model.path);

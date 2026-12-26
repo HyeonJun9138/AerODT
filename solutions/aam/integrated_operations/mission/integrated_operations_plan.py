@@ -1,4 +1,4 @@
-"""Compose a TrafficSim study and a PSUSim rulebook into a native flight schedule."""
+"""Compose a TrafficSim study and a PSUSim rulebook into a native flight schedule (used by tools/record_aam_region.py and its test only)."""
 from __future__ import annotations
 
 import csv
@@ -83,7 +83,7 @@ def _region_network(network, region):
     members = {port["id"] for port in network["vertiports"]
                if port.get("definition", {}).get("group", "").startswith(groups)}
     subset = route_design.catalog_subset(network, members)
-    return {**subset, "name": f"{EXISTING_NAME} · {name}"}
+    return {**subset, "name": f"{EXISTING_NAME}, {name}"}
 
 
 def _network_error(network):

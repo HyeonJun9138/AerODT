@@ -10,14 +10,14 @@ import {cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './v
 import {DeckLights, elevationOf, lampsFor} from './deck_lights.js';
 import {boundsOf, cornerRadius, offsetOutline, outlineTexture,
   roundedOutline, rotatePoints, shellMesh} from './vertiport_shell.js';
-import {BaseStructures, baseMesh, basePlan, cladHeight, lowBaseMesh, pushRing} from './vertiport_base.js?v=20261119-architecture';
-import {buildingProfile, elevationAtlas, paintElevations} from './vertiport_architecture.js?v=20261119-architecture';
+import {BaseStructures, baseMesh, basePlan, cladHeight, lowBaseMesh, pushRing} from './vertiport_base.js';
+import {buildingProfile, elevationAtlas, paintElevations} from './vertiport_architecture.js';
 import {massingColour, massingMesh, massingPlan, siteSeed} from './vertiport_massing.js';
-import {LitImageMaterialProperty, litImageReady, sunLit} from './vertiport_materials.js?v=20261123-light';
+import {LitImageMaterialProperty, litImageReady, sunLit} from './vertiport_materials.js';
 import {VertiportPilotDetail} from './vertiport_pilot_detail.js';
-import {TerminalShells} from './terminal_shell.js?v=20260922-terminal';
-import {gateSigns, paintBoard, peopleOn} from './terminal_board.js?v=20260922-life';
-import {TerminalPeople} from './terminal_people.js?v=20260922-life';
+import {TerminalShells} from './terminal_shell.js';
+import {gateSigns, paintBoard, peopleOn} from './terminal_board.js';
+import {TerminalPeople} from './terminal_people.js';
 
 export {rotateLayout};
 
@@ -63,15 +63,9 @@ const DIM_ALPHA = 0.3;
 // How far the cladding stands clear of the mass it covers, so the two never
 // fight for the same pixels.
 const FACADE_OFFSET_METRES = 0.08;
-// The bright edge that makes a small cabinet read as a building from above.
-const CHARGER_EDGE = '#7fe9f5';
-// The people side: a glazed edge barrier with a metal rail, the stair and lift
-// head that goes down into the building, and the two colours a terminal uses to
-// tell boarding from arriving.
+// The people side: a glazed edge barrier with a metal rail.
 const BARRIER_GLASS = '#9fd8e6';
 const BARRIER_RAIL = '#dfe6ea';
-const BOARDING_COLOR = '#2f7f5f';
-const BOARDING_EDGE = '#d8f3e5';
 // The name beside the far marker, at the size it was designed at; the display
 // setting scales it and every other name together.
 const MARKER_LABEL_SIZE = 12;

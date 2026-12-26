@@ -3,6 +3,7 @@ import pytest
 from dataclasses import replace
 from fastapi.testclient import TestClient
 from server.web_dashboard.application import create_app
+from intelligence.prediction.uam.risk_prediction import MODEL_STARTING
 from server.web_dashboard.domains.uam.prediction.risk_model_setup import prediction_python
 from test_prism_risk import snapshot
 
@@ -18,6 +19,9 @@ def test_risk_api_runs_actual_weights_without_torch_in_web_process(tmp_path):
         # Explicit test-only snapshots above; no lifespan or flight/collector starts.
         client=TestClient(app)
         result=client.get('/api/prediction/risk?entity_id=own').json()
+        for _ in range(9):  # a busy computer loads the model for longer than one question waits
+            if result['reason']!=MODEL_STARTING:break
+            result=client.get('/api/prediction/risk?entity_id=own').json()
         assert result['status']=='ready',result
         assert len(result['tracks'][0]['prediction']['branches'])==3
         assert len(result['tracks'][0]['prediction']['branches'][0]['points'])==30

@@ -17,7 +17,7 @@ const plates = () => new NameplateCollection(C, {document: null});
 test('a plate reads the name and the status apart, and knows a status shown alone from a name', () => {
   assert.deepEqual(plateParts('UAM0069\n주기'), {name: 'UAM0069', status: '주기', owned: false});
   assert.deepEqual(plateParts('UAM0069'), {name: 'UAM0069', status: '', owned: false});
-  assert.deepEqual(plateParts('지상 이동 (출발)'), {name: '', status: '지상 이동 (출발)', owned: false});
+  assert.deepEqual(plateParts('출발 지상이동'), {name: '', status: '출발 지상이동', owned: false});
   assert.deepEqual(plateParts('내 조종 UAM0001\n순항'), {name: '내 조종 UAM0001', status: '순항', owned: true});
   // Every status the map can write is known here, or it would be drawn as a name.
   for (const phase of ['parked', 'gate_out', 'takeoff', 'climb', 'cruise', 'descent', 'hold_exit', 'hold', 'hold_return', 'landing', 'gate_in', 'charge']) {
@@ -29,7 +29,7 @@ test('a plate reads the name and the status apart, and knows a status shown alon
   assert.equal(enRoute,'항로 비행');
   assert.equal(plateParts(enRoute).status,enRoute);
   assert.equal(statusTone(enRoute),'flying');
-  assert.deepEqual(['순항', '지상 이동 (도착)', '체공', '충전 중', '충전 완료', '주기'].map(statusTone),
+  assert.deepEqual(['순항', '도착 지상이동', '체공', '충전 중', '충전 완료', '주기'].map(statusTone),
     ['flying', 'ground', 'waiting', 'charging', 'ready', 'idle']);
 });
 
@@ -38,7 +38,7 @@ test('one line tall whatever it says, and as wide as its two halves', () => {
   const both = collection.measure('UAM0069\n주기'), name = collection.measure('UAM0069'), status = collection.measure('주기');
   assert.deepEqual([both.height, name.height, status.height], [PLATE_HEIGHT, PLATE_HEIGHT, PLATE_HEIGHT]);
   assert.ok(both.width > name.width && both.width > status.width && both.width < name.width + status.width);
-  assert.ok(collection.measure('UAM0069\n지상 이동 (출발)').width > both.width);
+  assert.ok(collection.measure('UAM0069\n출발 지상이동').width > both.width);
   assert.deepEqual(collection.measure(''), {width: 0, height: 0});
 });
 
@@ -57,12 +57,14 @@ test('it stands where a label stood: text, place, fade and visibility reach both
   assert.deepEqual([name.color.alpha, status.color.alpha], [.25, .25]);
   plate.show = false; assert.deepEqual([name.show, status.show], [false, false]);
   plate.show = true; assert.deepEqual([name.show, status.show], [true, true]);
+  const nudge = {x: .01, y: 0, z: 0}; plate.eyeOffset = nudge;
+  assert.deepEqual([name.eyeOffset, status.eyeOffset], [nudge, nudge]);
   const moved = {x: 4, y: 5, z: 6}; plate.position = moved;
   assert.equal(name.position, moved); assert.equal(status.position, moved);
 
   // A new status is a new picture on the same billboard; the name half is untouched.
   const nameImage = name.imageKey, statusImage = status.imageKey;
-  plate.text = 'UAM0069\n지상 이동 (출발)';
+  plate.text = 'UAM0069\n출발 지상이동';
   assert.equal(collection.billboards.values.length, 2);
   assert.equal(name.imageKey, nameImage); assert.notEqual(status.imageKey, statusImage);
   // Name only: the status half goes, and the name closes its own right end.
@@ -96,5 +98,12 @@ test('the canvas measures translated status captions without changing flight pha
   assert.equal(collection.generation,version+1);
   collection.setStatusWords(word=>word);
   assert.equal(plate.size.width,before);
+  // One's own flight, and a status with numbers in it: asked for once, whatever is drawn how often.
+  const own=collection.add({text:'내 조종 KP2A\n탑승 1/2명'}),asked=[];
+  collection.setStatusWords(text=>{asked.push(text);return text.replace(/^내 조종 (.+)/,'My control: $1').replace(/^탑승 (.+)명$/,'$1 on board');});
+  for(let turn=0;turn<3;turn++){own.text='내 조종 KP2A';own.text='내 조종 KP2A\n탑승 1/2명';}
+  assert.deepEqual([collection.layout(own.text).name,collection.word('탑승 1/2명')],['My control: KP2A','1/2 on board']);
+  assert.equal(asked.length,new Set(asked).size);
+  assert.ok(!asked.includes('UAM0039'),'a tail number is no word');
   collection.destroy();
 });

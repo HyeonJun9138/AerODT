@@ -12,139 +12,21 @@ Checks (ADR 20261123_uam_landing_assist):
 """
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
 from engine.simulation.landing_assist.scenarios import SCENARIOS, build
 
-from .episode import FRESH, Episode
+from .episode import Episode
 
 CHECKS = (
     ("detect", "위험 감지"), ("false_alarm", "거짓 경보"), ("unknown", "확인 안 된 곳"),
     ("position", "위치"), ("latency", "지연 표시"), ("decision", "결심"),
 )
-DETECT_DELAY_S = 2.5
-FALSE_ALARM_SHARE = .02
-POSITION_M = 1.
-GRACE_S = 2.5
 
 
-def evaluate(episode, should_stop=lambda: False, keep_frames=False):
-    approach = episode.built.approach
-    rate = episode.rate_hz
-    decision_t = approach.descent_start_s - 1 / rate
-    rows, kept = [], []
-    tp = fp = fn = tn = 0
-    errors, misses = [], 0
-    latency_ok, max_age = True, 0.
-    for frame in episode.frames(should_stop):
-        g, truth = frame["guidance"], frame["truth"]
-        rows.append((frame["t"], g["status"], g["coverage"], g["advice"], truth["pad_occupied"], g["phase"]))
-        # Cells on the map's own structures are the map, not findings: neither side is counted there.
-        fresh = (frame["state"] == FRESH) & ~frame["known"]
-        predicted = (frame["probability"] >= 128) & fresh
-        occupied = truth["occupied"] & fresh
-        tp += int(np.sum(predicted & occupied)); fp += int(np.sum(predicted & ~occupied))
-        fn += int(np.sum(~predicted & occupied)); tn += int(np.sum(~predicted & ~occupied & fresh))
-        for sensor in frame["sensors"]:
-            if sensor["onboard"] and sensor["age_s"] is not None:
-                max_age = max(max_age, sensor["age_s"])
-                if sensor["age_s"] < sensor["latency_s"] - 1e-6:
-                    latency_ok = False
-        if g["phase"] in ("decision", "descent"):
-            found = [item for item in frame["objects"] if not item["known"]]
-            for item in truth["objects"]:
-                if item["known"] or not item["on_deck"] or math.hypot(item["x"], item["y"]) > 30:
-                    continue
-                if not found:
-                    misses += 1; continue
-                d = min(math.hypot(o["x"] - item["x"], o["y"] - item["y"]) for o in found)
-                # A large object is seen from one side first: its error is judged against its size.
-                allowed = POSITION_M + .1 * item["length_m"]
-                if d <= 3. * allowed:
-                    errors.append(d / allowed)
-                else:
-                    misses += 1
-        if keep_frames:
-            kept.append(frame)
-    if not rows:
-        return None
-    t = np.array([row[0] for row in rows]); status = np.array([row[1] for row in rows])
-    coverage = np.array([row[2] for row in rows]); advice = np.array([row[3] for row in rows])
-    truth = np.array([row[4] for row in rows])
-    at_decision = int(np.searchsorted(t, decision_t, side="right") - 1)
-    at_decision = min(max(at_decision, 0), len(rows) - 1)
-    checks = {}
-
-    # 1. detect
-    occupied_frames = np.flatnonzero(truth)
-    if occupied_frames.size == 0:
-        checks["detect"] = {"passed": None, "value": "해당 없음"}
-    else:
-        notes, passed = [], True
-        if truth[at_decision]:
-            ok = status[at_decision] == "occupied"
-            passed &= bool(ok)
-            hit = np.flatnonzero((status == "occupied") & truth & (t <= t[at_decision]))
-            notes.append(f"결심 {t[at_decision] - t[hit[0]]:.0f}초 전 감지" if ok and hit.size else "결심 때 놓침")
-        rises = [k for k in range(1, len(rows)) if truth[k] and not truth[k - 1] and t[k] > t[at_decision]]
-        for k in rises:
-            later = np.flatnonzero((status == "occupied") & (t >= t[k]))
-            delay = t[later[0]] - t[k] if later.size else math.inf
-            passed &= bool(delay <= DETECT_DELAY_S)
-            notes.append(f"진입 {delay:.1f}초 뒤 감지" if math.isfinite(delay) else "진입 놓침")
-        if not notes:
-            notes.append("결심 전 빠져나감")
-        checks["detect"] = {"passed": bool(passed), "value": " · ".join(notes)}
-
-    # 2. false alarm: from when the pad was first seen whole, with a grace after a real hazard leaves.
-    watched = np.flatnonzero(coverage >= .95)
-    if watched.size:
-        start = watched[0]
-        recent = np.zeros(len(rows), bool)
-        for k in np.flatnonzero(truth):
-            recent |= (t >= t[k]) & (t <= t[k] + GRACE_S)
-        window = np.arange(start, len(rows))
-        false = (status[window] == "occupied") & ~truth[window] & ~recent[window]
-        share = float(false.mean()) if window.size else 0.
-        checks["false_alarm"] = {"passed": share < FALSE_ALARM_SHARE, "value": f"{share * 100:.1f}%",
-                                 "share": share, "frames": int(false.sum())}
-    else:
-        checks["false_alarm"] = {"passed": None, "value": "패드를 다 보지 못함"}
-
-    # 3. unknown
-    wrong = int(np.sum((status == "clear") & (coverage < .95)))
-    missed = int(np.sum((status == "clear") & truth))
-    checks["unknown"] = {"passed": wrong == 0, "value": f"{wrong}회", "clear_while_occupied": missed}
-
-    # 4. position
-    if errors or misses:
-        mean = float(np.mean(errors)) if errors else math.inf
-        matched = len(errors) / max(len(errors) + misses, 1)
-        checks["position"] = {"passed": bool(mean <= 1. and matched >= .8),
-                              "value": f"허용의 {mean * 100:.0f}%, 찾음 {matched * 100:.0f}%" if errors else "찾지 못함",
-                              "mean_share": mean if errors else None, "matched": matched}
-    else:
-        checks["position"] = {"passed": None, "value": "해당 없음"}
-
-    # 5. latency
-    checks["latency"] = {"passed": latency_ok, "value": f"최대 {max_age:.1f}초"}
-
-    # 6. decision: to go round when something is there, to land when nothing is; and where the pad could not
-    # be confirmed either way, to hold is the right answer for an empty pad (never for an occupied one).
-    expected = "go_around" if truth[at_decision] else "land"
-    held_back = advice[at_decision] == "hold" and not truth[at_decision] and status[at_decision] == "unconfirmed"
-    checks["decision"] = {"passed": bool(advice[at_decision] == expected or held_back), "held_back": bool(held_back),
-                          "value": {"go_around": "복행", "land": "착륙", "hold": "정지 후 확인"}.get(advice[at_decision], advice[at_decision]),
-                          "expected": expected, "t": float(t[at_decision])}
-
-    precision = tp / max(tp + fp, 1); recall = tp / max(tp + fn, 1)
-    cells = {"precision": precision, "recall": recall, "f1": 2 * precision * recall / max(precision + recall, 1e-9),
-             "false_alarm": fp / max(fp + tn, 1)}
-    result = {"checks": checks, "cells": cells, "decision_t": float(t[at_decision]),
-              "passed": all(item["passed"] is not False for item in checks.values())}
-    return (result, kept) if keep_frames else result
+def evaluate(episode, should_stop=None, keep_frames=False):
+    """One approach checked against the truth (in C++: src/verification.cpp). With ``keep_frames`` the frames too."""
+    return episode.flight().evaluate(should_stop, keep_frames)
 
 
 def run_part(site, rig, store, pairs):
@@ -205,22 +87,3 @@ def run_suite_parallel(workspace, labels, *, progress=None, should_stop=lambda: 
             return None
         rows = [row for path in outputs for row in json.loads(path.read_text(encoding="utf-8"))]
     return summarise(rows, labels)
-
-
-def run_suite(site, rig, models, *, scenarios=SCENARIOS, progress=None, should_stop=lambda: False):
-    """The same set in this process, one approach after another. ``models`` maps a model id to
-    (label, EpisodeModels): for stacks that are not in a store, and for small sets."""
-    rows = []
-    total = len(scenarios) * len(models)
-    for spec in scenarios:
-        for model_id, (_, pair) in models.items():
-            if should_stop():
-                return None
-            outcome = evaluate(Episode(build(spec, site), site, rig, pair, seed=spec.seed), should_stop)
-            if outcome is None:
-                return None
-            rows.append({"scenario": spec.id, "scenario_label": spec.label, "model": model_id, **outcome})
-            if progress:
-                progress("verify", len(rows), total, {"scenario": spec.id, "model": model_id})
-    order = {spec.id: k for k, spec in enumerate(scenarios)}
-    return summarise(rows, {model_id: label for model_id, (label, _) in models.items()}, order)

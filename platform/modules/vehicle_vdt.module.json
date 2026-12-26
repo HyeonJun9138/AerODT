@@ -5,7 +5,17 @@
   "group": "twin",
   "thesis_block": "Model Configuration / Virtual Flight Test",
   "summary": "KP-2 공력 및 전동계 DB 구성, 잠실 버티포트 수동 비행, 임무 프로파일 자동 시험 비행과 제어기 튜닝",
-  "requires": ["aircraft_model", "model_configuration", "drone_sim", "environment_model", "mission_model", "recording", "runtime", "shell"],
+  "requires": [
+    "aircraft_model",
+    "model_configuration",
+    "drone_sim",
+    "environment_model",
+    "mission_model",
+    "recording",
+    "runtime",
+    "shell",
+    "foundation"
+  ],
   "owns": [
     "solutions/aam/aircraft_analysis/ui/vehicle_vdt",
     "solutions/aam/aircraft_analysis/vehicle_twin",
@@ -22,10 +32,14 @@
     "docs/adr/20261213_vehicle_test_metrics.md",
     "tests/integration/test_vehicle_twin_flight_tests.py",
     "tests/integration/test_vehicle_twin_gate.py",
+    "tests/integration/test_vehicle_twin_worker_failures.py",
     "docs/adr/20261216_vehicle_twin_gate.md",
     "tests/web_live/browser/vehicle_flight_sim.test.mjs",
     "tools/web_visualization/drone_vdt_check.mjs"
   ],
-  "must_not_import": ["communication.external.physical_uam", "communication.mavlink_udp"],
+  "must_not_import": [
+    "communication.external.physical_uam",
+    "communication.mavlink_udp"
+  ],
   "status": "available"
 }

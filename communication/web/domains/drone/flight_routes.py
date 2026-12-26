@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, WebSocket
 
 from communication.web.domains.drone.camera_stream import add_camera_stream
-from communication.web.flight_session import CATCH_UP_STEPS, PERIOD_S, serve_flight
+from communication.web.flight_session import serve_flight
 
 
 def create_drone_router(catalog, open_flight, camera_recordings=None, *, lifespan=None):

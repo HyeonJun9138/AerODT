@@ -136,7 +136,7 @@ export class VdtAnalysis {
 
     ui.board = this.el('div', undefined, 'vdt-analysis-board');
     ui.grid = this.el('div', undefined, 'vdt-charts');
-    ui.empty = this.el('p', this.text('그래프 선택에서 보고 싶은 신호를 고르세요.', 'Choose a chart or an individual signal.'), 'vdt-analysis-empty');
+    ui.empty = this.el('p', this.text('그래프 선택에서 표시할 신호 선택', 'Choose a chart or an individual signal.'), 'vdt-analysis-empty');
     ui.picker = this.buildPicker();
     ui.board.append(ui.grid, ui.picker);
     ui.caption = this.el('div', undefined, 'vdt-analysis-caption');
@@ -152,8 +152,8 @@ export class VdtAnalysis {
     ui.strip = strip;
     ui.toolbar = toolbar;
     ui.waiting = this.el('div', undefined, 'vdt-analysis-wait');
-    ui.waiting.append(this.el('strong', this.text('첫 비행 데이터를 기다리고 있습니다', 'Waiting for flight data')),
-      this.el('span', this.text('조종에서 비행을 시작하면 실시간 그래프가 나타납니다.', 'Start a flight in Controls to see live charts.')),
+    ui.waiting.append(this.el('strong', this.text('첫 비행 데이터 대기 중', 'Waiting for flight data')),
+      this.el('span', this.text('비행 시작 후 실시간 그래프 표시', 'Live charts after the flight starts')),
       this.button('조종 화면으로', 'Back to controls', () => {
         this.instruments.close();
         const studio = this.instruments.studio;
@@ -247,7 +247,7 @@ export class VdtAnalysis {
       }
       sections.push(set);
     }
-    choices.replaceChildren(...(sections.length ? sections : [this.el('p', this.text('일치하는 신호가 없습니다.', 'No matching signals.'))]));
+    choices.replaceChildren(...(sections.length ? sections : [this.el('p', this.text('일치하는 신호 없음', 'No matching signals.'))]));
   }
 
   showRaw(id) {

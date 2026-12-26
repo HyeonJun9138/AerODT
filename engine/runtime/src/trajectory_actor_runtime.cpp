@@ -1,9 +1,9 @@
-#include "aerodt/digital_twin/runtime/trajectory_actor_runtime.hpp"
+#include "aerodt/engine/runtime/trajectory_actor_runtime.hpp"
 
 #include <stdexcept>
 #include <utility>
 
-namespace aerodt::digital_twin::runtime {
+namespace aerodt::engine::runtime {
 
 TrajectoryActorRuntime::TrajectoryActorRuntime(
     std::string entity_id, simulation::trajectory::KinematicTrajectory trajectory)
@@ -39,4 +39,4 @@ bool TrajectoryActorRuntime::HasEnded(foundation::time::SimulationTime now) cons
   return trajectory_.HasEnded(now);
 }
 
-}  // namespace aerodt::digital_twin::runtime
+}  // namespace aerodt::engine::runtime

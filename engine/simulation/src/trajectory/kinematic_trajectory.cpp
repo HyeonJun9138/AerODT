@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/trajectory/kinematic_trajectory.hpp"
+#include "aerodt/engine/simulation/trajectory/kinematic_trajectory.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::trajectory {
+namespace aerodt::engine::simulation::trajectory {
 namespace {
 
 constexpr double kTwoPi = 6.283185307179586476925286766559;
@@ -141,4 +141,4 @@ std::vector<TrajectorySample> DeriveVelocities(std::vector<TrajectorySample> sam
   return samples;
 }
 
-}  // namespace aerodt::digital_twin::simulation::trajectory
+}  // namespace aerodt::engine::simulation::trajectory

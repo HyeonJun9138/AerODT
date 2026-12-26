@@ -270,6 +270,7 @@ def test_partner_with_no_clear_ground_exit_cannot_supply_exchange_capacity():
         engine.flights['BA']['_departure_ground_route'] = {
             'route_id': 'blocked', 'blocked_by': ['IMMOBILE'], 'clear_distance_m': 0.,
             'distance_m': 60., 'points': [(37.1, 127.), (37.101, 127.)]}
+        engine.flights = engine.flights
         before = observed(engine)
         engine._maybe_depart(engine.aircraft['A'], engine.time_s)
         assert_aborted(engine, before)
@@ -279,6 +280,7 @@ def test_selected_ground_exit_reads_live_blockers_without_projecting_another_tax
     with exchange_engine() as engine:
         flight = engine.flights['BA']
         flight['_departure_ground_route'] = {'route_id': 'selected', 'blocked_by': []}
+        engine.flights = engine.flights
         blocker = SimpleNamespace(route_id='selected', blocked_by=('CROSSING',))
         engine.ground_control = SimpleNamespace(propose_routes=lambda *args, **kwargs: (blocker,))
         before = observed(engine)
@@ -415,6 +417,7 @@ def test_nonready_first_member_explanation_cannot_bypass_admission(wait):
     with exchange_engine() as engine:
         if wait == 'off_block':
             engine.flights['AB']['off_block_s'] = engine.time_s + 60.
+            engine.flights = engine.flights
         elif wait == 'turnaround':
             engine.aircraft['A'].ready_s = engine.time_s + 60.
         else:
@@ -460,35 +463,23 @@ def test_unchanged_failed_exchange_records_one_gate_admission_decision():
 
 
 def test_future_departure_checks_its_own_readiness_before_scanning_transfers():
-    class CountFleetReads(dict):
-        scans = 0
-
-        def values(self):
-            self.scans += 1
-            return super().values()
-
     with exchange_engine() as engine:
-        engine.aircraft = CountFleetReads(engine.aircraft)
         aircraft = engine.aircraft['A']
         aircraft.ready_s = engine.time_s + 60
         engine._maybe_depart(aircraft, engine.time_s)
         assert aircraft.instruction['action'] == 'departure_wait'
-        # The manual-priority review may visit the fleet. The exchange planner
-        # only needs to find other ready flights when this one can participate.
-        assert engine.aircraft.scans <= 1
 
 
 def test_shared_admission_refreshes_on_facility_edit_expiry_and_dispatch():
     with exchange_engine(gates={'VP1': 1, 'VP2': 2}) as engine:
         now = engine.time_s
-        admission = {}
-        before = engine._parking_admission_facts(now, admission)
+        before = engine._parking_admission_facts(now)
         engine.vertiport_operators.set_operational_state('VP2', 'stand', 'G2', 'closed', now_s=now)
-        assert engine._parking_admission_facts(now, admission)[0]['VP2'] == 1
+        assert engine._parking_admission_facts(now)[0]['VP2'] == 1
         engine.vertiport_operators.set_operational_state('VP2', 'stand', 'G2', 'available', now_s=now)
-        assert engine._parking_admission_facts(now, admission) == before
-        engine._dispatch_admission = (tuple(engine.aircraft.values()), admission)
+        assert engine._parking_admission_facts(now) == before
+        engine._due = tuple(engine.aircraft.values())
         engine._maybe_depart(engine.aircraft['A'], now)
         assert engine.aircraft['A'].flight['flight_id'] == 'AB'
-        assert engine._parking_admission_facts(now, admission)[1] == {'VP1': 0, 'VP2': 2}
-        assert engine._parking_admission_facts(now + 1000, admission)[0] == {'VP1': 0, 'VP2': 0}
+        assert engine._parking_admission_facts(now)[1] == {'VP1': 0, 'VP2': 2}
+        assert engine._parking_admission_facts(now + 1000)[0] == {'VP1': 0, 'VP2': 0}

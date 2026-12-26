@@ -1,15 +1,14 @@
 """Shared operation of the KADA carriers on the scheduled fleet's real taxi legs."""
 from copy import deepcopy
 from dataclasses import asdict
-from types import SimpleNamespace
 import math
 
 import pytest
 
-from engine.contracts.ground_operations import GroundObservation, GroundRequest
+from engine.contracts.ground_operations import GroundObservation, GroundRequest, MovementAuthority
 from models.ground_routes import route_geometry
 from models.vertiport_layout import carrier_count
-from engine.simulation.scenario_engine import ScenarioEngine
+from engine.simulation.scenario_engine import Aircraft, ScenarioEngine
 from engine.simulation.skid_transport import (
     CARRY_MPS, EMPTY_RADIUS_M, LIFT_M, CarrierRouteUnavailable, EmptyRun, SkidTransfer, carrier_bays, skid_variant,
 )
@@ -26,8 +25,7 @@ def test_two_skids_one_wheeled_across_both_decks():
     schedule = schedule_of(*(row("K"+key, key, "VP1", "VP2", "06:10:00", stand=f"G{i}", arrival_stand=f"G{i}")
                              for i, key in enumerate(ids, 1)))
     engine = ScenarioEngine(schedule, vertiports=VERTIPORTS, network=NETWORK, ground_control=VertiportGroundControl())
-    session = object.__new__(ScenarioSession)
-    session.engine = engine
+    session = ScenarioSession.bare(engine=engine)
     stages = {}
     for _ in range(1100):
         engine.advance(engine.time_s+1.)
@@ -148,16 +146,16 @@ def test_shared_unit_queue_delays_actual_departure_and_holds_the_door_until_secu
 
 
 def test_touchdown_precedes_an_older_departure_and_uses_the_nearest_free_bay():
-    engine = object.__new__(ScenarioEngine)
-    engine._vertiports = {p["id"]:p for p in VERTIPORTS}
-    engine._carrier_bays = {}
+    engine = ScenarioEngine.bare(_vertiports={p["id"]:p for p in VERTIPORTS})
     engine._record = lambda *args, **kw: None
     def request(key, inbound):
         route = ((14.69,18.), (-4.51,18.), (-4.51,30.6), (-18.91,30.6))
-        return SimpleNamespace(aircraft_id=key, phase="gate_in" if inbound else "gate_out", failed=False,
-            heading=180., flight={"flight_id":key}, ground=dict(vertiport="VP1", carrier_gate="G4",
-            requested_s=10. if inbound else 1., authority=True, carrier_wait_s=0., boarding_s=0.,
-            path_m=route if inbound else route[::-1]))
+        aircraft = Aircraft(dict(aircraft_id=key, seats=4, type_id="a4", home="VP1", stand="G4", flights=[key]))
+        aircraft.phase, aircraft.heading, aircraft.flight = "gate_in" if inbound else "gate_out", 180., {"flight_id":key}
+        aircraft.ground = dict(vertiport="VP1", carrier_gate="G4",
+            requested_s=10. if inbound else 1., authority=MovementAuthority(0., 0.), carrier_wait_s=0., boarding_s=0.,
+            path_m=route if inbound else route[::-1])
+        return aircraft
     landing, departure = request("L",True), request("D",False)
     engine.aircraft={"D":departure, "L":landing}
     engine._dispatch_carriers(12., ())

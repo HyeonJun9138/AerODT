@@ -194,6 +194,32 @@ test('a live camera drag catches up within the next frames without changing the 
   }
 });
 
+test('back from another view the camera stands behind the aircraft at once, with the heading of now', () => {
+  const orbit = new ChaseOrbit({span_m: 14}, {onStand: true}), state = {heading_deg: 40, north_m: 0, east_m: 0, altitude_m: 120};
+  orbit.advance(.03); orbit.eye(state, 0);
+  orbit.arrive();
+  assert.equal(orbit.onStand, true, 'the look at the parked aircraft stays');
+  orbit.trackFlight();                 // the pilot sits in the cockpit from here on: the orbit is not advanced
+  const later = {...state, heading_deg: 250};
+  orbit.arrive(); orbit.advance(.03);
+  const behind = orbit.eye(later, 60000), next = orbit.eye(later, 60030);
+  assert.ok(Math.hypot(next.east_m - behind.east_m, next.north_m - behind.north_m) < 1e-6);
+  const bearing = Math.atan2(behind.east_m, behind.north_m) * 180 / Math.PI, back = (250 + 180) % 360;
+  assert.ok(Math.abs(((bearing - back) % 360 + 540) % 360 - 180) < 1e-6, `${bearing} for ${back}`);
+  orbit.drag(120, 0, 120);             // turned by hand, it comes back as the hand left it
+  orbit.arrive();
+  assert.equal(orbit.azimuth, orbit.targetAzimuth);
+  assert.notEqual(orbit.azimuth, 0);
+  // Seen from its seat from the stand into the air: the view behind it hears of the flight when it is chosen.
+  const taken = new ChaseOrbit({span_m: 13.9}, {onStand: true});
+  taken.arrive();
+  assert.equal(taken.onStand, true, 'on the stand it is looked at from the nose');
+  taken.arrive(true);
+  assert.equal(taken.onStand, false);
+  assert.equal(taken.azimuth, 0);
+  assert.equal(taken.range, taken.flightRange);
+});
+
 test('interrupting the takeoff sweep starts from the view under the hand', () => {
   for (const change of [o=>o.drag(3,0), o=>o.zoom(.98), o=>o.raise(1), o=>o.pan(3,1,.001), o=>o.centrePivot()]) {
     const orbit=new ChaseOrbit(airframe,{onStand:true});

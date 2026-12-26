@@ -11,7 +11,11 @@
   ],
   "owns": [
     "engine/contracts/role_seats.py",
-    "engine/simulation/decision_policy.py"
+    "engine/simulation/decision_policy.py",
+    "data/settings/decision_settings.py",
+    "engine/simulation/bindings/decision_policy.cpp",
+    "engine/simulation/include/aerodt/engine/simulation/decision_policy.hpp",
+    "engine/simulation/src/decision_policy.cpp"
   ],
   "must_not_import": [
     "server",

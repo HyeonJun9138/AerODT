@@ -1,19 +1,20 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <charconv>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
+#include <system_error>
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
 
 // The scalar reports overall tilt progress for the legacy state/status fields.
 // Opposite hinge directions cancel in a signed mean. Individual signed
 // angles remain available in the actuator observation below.
 [[nodiscard]] inline double MeanTiltMagnitudeRad(
-    const aerodt::digital_twin::runtime::UamTickResult& tick) {
+    const aerodt::engine::runtime::UamTickResult& tick) {
   if (tick.tilts.empty()) return 0.0;
   double total = 0.0;
   for (const auto& tilt : tick.tilts) total += std::abs(tilt.value.angle_rad);
@@ -23,8 +24,8 @@
 // Read-only observations at the external adapter, never an alternate state owner.
 struct ActuatorTelemetry {
   std::string json;
-  void Capture(const aerodt::digital_twin::runtime::UamTickResult& tick,
-               const aerodt::digital_twin::runtime::UamRuntimeConfig& config,
+  void Capture(const aerodt::engine::runtime::UamTickResult& tick,
+               const aerodt::engine::runtime::UamRuntimeConfig& config,
                double operating_speed = 0, double commanded_speed = 0) {
     // A flight owns its buffer. Keep the 17-digit, round-trip numeric
     // contract without repeatedly constructing locale-dependent streams.

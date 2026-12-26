@@ -2,7 +2,6 @@
 from types import SimpleNamespace
 
 from tests.web_live.test_fato_assignment import multi_engine
-from engine.simulation import scenario_engine as scenario_module
 
 
 def test_final_commit_is_idempotent_and_respects_physical_occupant():
@@ -85,12 +84,12 @@ def test_full_initial_approach_geometry_does_not_claim_fato():
         engine.close()
 
 
-def test_committed_landing_survives_later_gate_shortage(monkeypatch):
+def test_committed_landing_survives_later_gate_shortage():
     engine, aircraft, flight = ready_final_engine()
     try:
         engine._fly_native(aircraft, engine.time_s, .2)
         authorized = aircraft.clearance.final_authorized_s
-        monkeypatch.setattr(scenario_module.arrival_allocation, 'review', lambda *args: None)
+        engine._review_arrival_allocation = lambda *args: None
         engine.ground_control = SimpleNamespace()
         engine._ensure_arrival_gate = lambda *args, **kwargs: False
 
@@ -181,6 +180,7 @@ def test_late_eta_cannot_guide_a_lower_arrival_under_a_descending_pad_owner():
         engine.psu.waiting.release(flight['flight_id'])
         aircraft.clearance.holding_assignment = None
         engine.flights['IN'] = dict(flight, flight_id='IN', aircraft_id='LEAD')
+        engine.flights = engine.flights
         engine.aircraft['LEAD'] = SimpleNamespace(
             flight=engine.flights['IN'], airborne=True, altitude=241., latitude=lat, longitude=lon,
             next_flight=1, flights=['IN'], aircraft_id='LEAD', phase='landing',

@@ -52,3 +52,42 @@ def test_active_order_and_identity_follow_completion_forget_and_reset():
     service.forget('missing')
     service.reset()
     assert service.clearances(active_only=True) == service.clearances() == ()
+
+
+def test_a_flight_that_is_forgotten_gives_its_pad_back():
+    service = psu.PsuSequencer()
+    departure(service, 'A', 100.)
+    service.request_arrival(flight_id='B', vertiport='V', fato='G', stand=None, earliest_s=200., now_s=100., defer_stand=True)
+    service.forget('A')
+    service.forget('B')
+    assert not service.pad('V', 'F').slots and not service.pad('V', 'G').slots
+    assert departure(service, 'C', 100.).cleared_s == 100.
+
+
+def test_a_departure_that_asks_again_at_another_pad_has_a_permit_for_that_pad():
+    service = psu.PsuSequencer()
+    permit = departure(service, 'A', 100.)
+    again = service.request_departure(flight_id='A', vertiport='V', fato='G', earliest_s=110., now_s=105.)
+    assert again is permit and (permit.vertiport, permit.fato) == ('V', 'G')
+    assert not service.pad('V', 'F').slots
+    assert [slot[2] for slot in service.pad('V', 'G').slots] == ['A']
+    service.complete('A', psu.DEPARTURE, 130.)
+    assert not service.pad('V', 'G').slots
+
+
+def test_a_departure_that_has_to_wait_for_another_pad_frees_the_first():
+    service = psu.PsuSequencer()
+    permit = departure(service, 'A', 100.)
+    blockers = [{'flight_id': 'B', 'reason': 'waiting_arrival_priority'}]
+    review = service.authorize_departure(flight_id='A', vertiport='V', fato='G', earliest_s=110., now_s=105., blockers=blockers)
+    assert not review.granted and (permit.vertiport, permit.fato) == ('V', 'G')
+    assert not service.pad('V', 'F').slots and not service.pad('V', 'G').slots
+    assert departure(service, 'C', 105.).cleared_s == 105.
+
+
+def test_a_departure_that_has_begun_keeps_its_pad():
+    service = psu.PsuSequencer()
+    permit = departure(service, 'A', 100.)
+    service.mark_used('A', psu.DEPARTURE, 101.)
+    assert service.request_departure(flight_id='A', vertiport='V', fato='G', earliest_s=110., now_s=105.) is permit
+    assert permit.fato == 'F'

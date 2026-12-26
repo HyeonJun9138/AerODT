@@ -2,11 +2,13 @@ import * as T from 'three';
 import {FlowBudget,FlowTimer} from './volume_budget.js';
 import {volumePressure} from './volume_pressure.js';
 import {volumeInputs,volumeReadings} from './volume_grid.js';
-import {gridShader,maxDisks,samples,initialise,predict,correct,divergence,jacobi,project,measure} from './volume_projection.js';
+import {gridShader,maxDisks,samples,sweepWeights,initialise,predict,correct,divergence,jacobi,project,measure,soften,softenAgain,pressureRange} from './volume_projection.js';
 import {seedPlan,parcels,history,transport,ribbons,ink,cores,mist} from './volume_trails.js';
 
 const screen=`void main(){gl_Position=vec4(position.xy,0.,1.);}`;
 const modes=['overview','body','wing','tail','rotor','front','all','boom'];
+// Pressure sweeps per step. The first two steps start from no pressure.
+const sweeps=sweepWeights(10),firstSweeps=sweepWeights(26);
 
 // No 3D texture is read back. All time levels and tracer paths live on
 // the device. Only the two sets of pressure taps and disk means leave it.
@@ -26,8 +28,12 @@ export class VolumeSolver{
     };
     this.state=target();this.next=target();this.predictor=target();this.interim=target();
     this.poisson=target();this.other=target();
+    // Pressure for the paint and the probe, renewed once a frame.
+    this.surface=target();
     this.loads=target(maxDisks+2,1,T.FloatType);this.previous=target(maxDisks+2,1,T.FloatType);
-    this.paths=target(parcels,history);this.old=target(parcels,history);
+    // Parcel positions need more than the 11 bits of a half float. A step
+    // moves a parcel by less than one stored increment of its position.
+    this.paths=target(parcels,history,T.FloatType);this.old=target(parcels,history,T.FloatType);
     const emitters=own(new T.DataTexture(new Float32Array(parcels*2),parcels,1,T.RGFormat,T.FloatType));
     const hull=own(new T.DataTexture(mask,width,height,T.RedFormat));
     hull.needsUpdate=true;
@@ -42,16 +48,20 @@ export class VolumeSolver{
     const list=()=>Array.from({length:maxDisks},()=>new T.Vector4());
     const entries={velocity:null,provisional:null,poisson:null,predictor:null,lastLoads:null,
       taps,hull,trails:null,loads:null,tapCount:new Int32Array(counts),
-      wind:new T.Vector3(),deck:new T.Vector4(),rho:1,feedback:false,shaftFactor:1,
+      wind:new T.Vector3(),deck:new T.Vector4(),rho:1,feedback:false,shaftFactor:1,settle:1,
       hub:list(),axis:list(),rated:list(),emitters,diskCount:0,stepH:1,
-      pressureUnit:1,reusePressure:0,speedCap:1,screenY:1,relax:0,rake:0,frameSeed:0,smoke:false,qScale:1};
+      pressureUnit:1,reusePressure:0,sweep:new T.Vector2(),speedCap:1,screenY:1,pixelRatio:1,relax:0,rake:0,
+      frameSeed:0,smoke:false,qScale:1,rough:null,surface:this.surface.texture,
+      // A finer grid takes shorter steps. Keep a pathline about as long
+      // against the aircraft by storing a point every few steps.
+      stride:Math.max(1,Math.round(grid.n/48)),shift:true};
     const uniforms=this.u=Object.fromEntries(Object.entries(entries).map(([k,value])=>[k,{value}]));
     this.skin=own(volumePressure(grid,uniforms));
     const header=gridShader(grid);
     this.camera=new T.Camera();
     const square=own(new T.PlaneGeometry(2,2));
     this.stages={};
-    for(const [name,fragment] of Object.entries({initialise,predict,correct,divergence,jacobi,project,measure,transport})){
+    for(const [name,fragment] of Object.entries({initialise,predict,correct,divergence,jacobi,project,measure,transport,soften,softenAgain})){
       const shader=own(new T.ShaderMaterial({uniforms,vertexShader:screen,fragmentShader:header+fragment,
         depthWrite:false,depthTest:false,toneMapped:false}));
       const mesh=new T.Mesh(square,shader);
@@ -109,8 +119,9 @@ export class VolumeSolver{
     u.deck.value.set(Math.sin(alpha),Math.cos(alpha),0,-grid.n*floor);
     u.speedCap.value=limit;u.diskCount.value=drives.length;
     u.qScale.value=(.037*limit)**2;
-    u.rangePa.value=Math.max(1,Math.round(Math.max(.5*rho*wind.reduce((s,v)=>s+v*v,0),
-      ...drives.map(d=>d.pressure))));
+    u.rangePa.value=pressureRange(Math.max(.5*rho*wind.reduce((s,v)=>s+v*v,0),...drives.map(d=>d.pressure)));
+    // Tap means restart when the rows move to other slots of the load texture.
+    if(drives.length!==this.slots){this.slots=drives.length;this.fresh=true;}
     drives.forEach(({position,axis,radius,spin,pressure,vi,axial,edge},j)=>{
       const c=grid.origin;
       u.hub.value[j].set(c[0]-.5+position[0]*grid.n,c[1]-.5+position[1]*grid.n,c[2]-.5+position[2]*grid.n,radius*grid.n);
@@ -123,6 +134,9 @@ export class VolumeSolver{
     u.velocity.value=this.state.texture;
     u.lastLoads.value=this.previous.texture;
     u.relax.value=1-Math.exp(-inputs.dt*Math.max(1,inputs.limit*.48)/(inputs.span*.15));
+    // Average the pressure taps over about three passes of the air along the aircraft.
+    u.settle.value=this.fresh?1:1-Math.exp(-inputs.dt*inputs.limit/(5.7*inputs.span));
+    this.fresh=false;
     u.reusePressure.value=this.steps?Math.min(1.5,.976*this.unit/u.pressureUnit.value):0;
     this.unit=u.pressureUnit.value;
     this.run('measure',this.loads);
@@ -132,7 +146,8 @@ export class VolumeSolver{
     this.run('correct',this.interim);
     u.provisional.value=this.interim.texture;
     this.run('divergence',this.poisson);
-    for(let i=0;i<(this.steps<2?26:14);i++){
+    for(const [carry,gain] of this.steps<2?firstSweeps:sweeps){
+      u.sweep.value.set(carry,gain);
       u.poisson.value=this.poisson.texture;
       this.run('jacobi',this.other);
       [this.poisson,this.other]=[this.other,this.poisson];
@@ -143,6 +158,7 @@ export class VolumeSolver{
     [this.previous,this.loads]=[this.loads,this.previous];
     u.velocity.value=this.state.texture;
     u.frameSeed.value=this.steps%8192;
+    u.shift.value=this.steps%u.stride.value===0;
     u.trails.value=this.old.texture;
     this.run('transport',this.paths);
     [this.paths,this.old]=[this.old,this.paths];
@@ -160,13 +176,13 @@ export class VolumeSolver{
           this.readings=volumeReadings(cfg,pixels);
       }).catch(()=>{this.readings=null;}).finally(()=>{this.reading=false;});
   }
-  advance(dt,stats,result,field,rake,smoke,design){
+  advance(dt,stats,result,field,rake,smoke,design,paint){
     const {u,renderer}=this;
     if(field!==this.lastField||result!==this.lastResult||stats!==this.lastStats)this.update(stats,result,field,design);
     const r=modes.indexOf(rake);
     this.cloud.visible=r===0||r===6;
     this.group.visible=true;
-    u.smoke.value=smoke;u.screenY.value=renderer.domElement.height;
+    u.smoke.value=smoke;u.screenY.value=renderer.domElement.height;u.pixelRatio.value=renderer.getPixelRatio();
     const previous=renderer.getRenderTarget(),clear=renderer.autoClear;
     try{
       renderer.autoClear=false;
@@ -177,6 +193,7 @@ export class VolumeSolver{
       const drives=this.inputs.parked&&rake!=='rotor'&&rake!=='boom'?[]:this.inputs.drives;
       if(!this.steps||r!==u.rake.value||drives.length!==this.emitCount){
         const plan=seedPlan(rake,drives);
+        this.kinds=[...new Set(plan.map(pair=>pair[0]))].sort();
         this.emitCount=drives.length;
         const seeds=u.emitters.value;
         plan.forEach((pair,i)=>seeds.image.data.set(pair,i*2));
@@ -192,6 +209,12 @@ export class VolumeSolver{
       try{
         this.passes=this.budget.submit(planned,this.substep);
       }finally{this.timer.end(this.passes);}
+      if(paint){
+        // Between steps the predictor target is free to hold the first pass.
+        this.run('soften',this.predictor);
+        u.rough.value=this.predictor.texture;
+        this.run('softenAgain',this.surface);
+      }
       const now=performance.now();
       if(this.lastFrame&&now-this.lastFrame<250){
         this.wall+=(now-this.lastFrame)*.001;

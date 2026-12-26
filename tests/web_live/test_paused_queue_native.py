@@ -14,7 +14,7 @@ from test_paused_queue_claims import magok_pair
 def test_native_stopped_returns_resume_in_proximity_order_without_an_observed_infringement(reverse):
     try:
         lib = NativePilotLibrary()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         pytest.skip('native pilot library unavailable')
     q, initial, rejoin = magok_pair()
     pilots, observations = {}, []

@@ -72,4 +72,4 @@
 `comparison.json`을 둔다.
 재생 도구는 `project_support/tools/freeze_uam_comparison.py`,
 `calibrate_native_uam.py`, `calibrate_uam_energy.py`,
-`compare_uam_timetable.py`다.
+`compare_uam_timetable.py`다(첫째와 넷째는 2026-12-24 정리 때 뺐고, 보정 도구 두 개는 `tools`에 남아 있다).

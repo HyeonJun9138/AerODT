@@ -28,7 +28,6 @@ SCHEMA_VERSION = 1
 # Where the imported package lives. It is a workspace package like the terrain
 # one: large, delivered, and not something the repository carries.
 DEFAULT_PACKAGE = Path("data/workspace/prediction/uam_route_mlp")
-PACKAGE_FILE = "package.json"
 MANIFEST_FILE = "manifest.json"
 WEIGHTS_FILE = "model.safetensors"
 
@@ -65,11 +64,7 @@ FUTURE_STEPS = 25
 
 MISSING_PACKAGE = ("모델 파일이 아직 들어와 있지 않습니다. "
                    "tools/import_uam_prediction_models.py 로 한 번 옮기면 됩니다.")
-MISSING_FORWARD = ("전달된 가중치만으로는 각 부분이 어떤 순서로 이어지는지 정해지지 않습니다. "
-                   "출력단 입력 1,280 = 상태 1,024 + 128 + 128인데, 그 두 128이 무엇인지와 "
-                   "경로 문맥이 25개 출력에 공통인지 출력마다 다른지가 가중치만으로는 갈리지 않습니다. "
-                   "원 프로젝트의 RouteMlpTrajectoryRegressor 구현이나, 확인용 입출력 예제 한 쌍이 "
-                   "있으면 바로 돌릴 수 있습니다.")
+MISSING_VALIDATION = "원본 입출력 및 현재 가중치 검증이 필요합니다."
 
 
 def package_path(root=None):
@@ -167,8 +162,7 @@ def describe_model(model, root=None):
         "installed": present,
         "scores": _scores(manifest),
         "ready": ready,
-        "reason": '' if ready else (MISSING_PACKAGE if not present else (
-            '원본 입출력 및 현재 가중치 검증이 필요합니다.' if (manifest or {}).get('validation') else MISSING_FORWARD)),
+        "reason": '' if ready else (MISSING_VALIDATION if present else MISSING_PACKAGE),
     }
     return described
 

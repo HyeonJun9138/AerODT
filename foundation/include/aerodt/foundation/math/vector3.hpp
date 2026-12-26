@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "aerodt/foundation/math/finite.hpp"
+
 namespace aerodt::foundation::math {
 
 struct Vector3 {
@@ -40,7 +42,7 @@ struct Vector3 {
   [[nodiscard]] constexpr double NormSquared() const noexcept { return Dot(*this); }
   [[nodiscard]] double Norm() const noexcept { return std::sqrt(NormSquared()); }
   [[nodiscard]] bool IsFinite() const noexcept {
-    return std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
+    return Finite(x) && Finite(y) && Finite(z);
   }
 };
 

@@ -2,7 +2,10 @@
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import threading
+import time
 
 
 # Public names are independent of delivery IDs and of the stored source artwork.
@@ -54,14 +57,49 @@ def cockpit_profile(value):
     return value
 
 
+def _stamp(path):
+    """Size and time of a file, None when it is not there."""
+    try:
+        found=os.stat(path)
+    except OSError:
+        return None
+    return found.st_size,found.st_mtime_ns
+
+
+_kept=None  # (root, {file: stamp}, catalogue) of the library read last
+_reading=threading.Lock()
+
+
 def read_visual_catalog(root):
+    """The catalogue of the library at `root`, for reading only: everybody is given the same object.
+
+    It is made again when a file it was made from, or looked for in vain, has changed, come or gone.
+    """
+    global _kept
     root = Path(root).resolve()
+    with _reading:
+        if _kept is not None and _kept[0]==root and all(_stamp(path)==stamp for path,stamp in _kept[1].items()):
+            return _kept[2]
+        # Each file is stamped before it is read: a change during the reading is seen the next time.
+        seen={}
+        began=time.time_ns()
+        catalogue=_make_catalog(root,seen)
+        # A file written just now may be written again within the same tick of the file system's clock: read it again next time.
+        settled=all(stamp is None or abs(began-stamp[1])>2_000_000_000 for stamp in seen.values())
+        _kept=(root,seen,catalogue) if settled else None
+        return catalogue
+
+
+def _make_catalog(root,seen):
+    def stamped(path):
+        seen[str(path)]=_stamp(path)
+        return path
     def safe(relative):
         path=(root/relative).resolve()
         if not path.is_relative_to(root):
             raise ValueError('Visual asset path escapes library')
-        return path
-    document=json.loads((root/'catalog.json').read_text(encoding='utf-8'))
+        return stamped(path)
+    document=json.loads(stamped(root/'catalog.json').read_text(encoding='utf-8'))
     assets=[]
     for entry in document['assets']:
         if 'metadata' not in entry:
@@ -161,7 +199,7 @@ def read_visual_catalog(root):
         assets.append(entry)
     # Original fallback assets have their own procedural schema; do not overwrite
     # the acquired 86-asset inventory or pretend their metadata formats are equal.
-    procedural=root/'procedural_catalog.json'
+    procedural=stamped(root/'procedural_catalog.json')
     if procedural.is_file():
         entries=json.loads(procedural.read_text(encoding='utf-8'))['assets']
         ids={a['asset_id'] for a in assets}

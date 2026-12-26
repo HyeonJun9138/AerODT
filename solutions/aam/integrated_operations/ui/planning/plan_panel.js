@@ -3,11 +3,10 @@
 // traffic clearance. In particular, player pause must never mean airborne hold.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
-import {mountFlightRecords,replayable} from './flight_records.js';
 import {planReview} from './plan_review.js';
-import {clock, readRun, resolvePlan, sampleRun, totalSeconds} from '../../../../../platform/web/flight_plan.js';
-import {FlightControlBar} from '../../../../../platform/web/flight_control_bar.js?v=20260914-single-cockpit';
-export {MODE_LABEL, BATTERY_LOW_PCT, BATTERY_CAUTION_PCT, batteryLevel} from '../../../../../platform/web/flight_control_bar.js?v=20260914-single-cockpit';
+import {clock, readRun, replayable, resolvePlan, sampleRun, totalSeconds} from '../../../../../platform/web/flight_plan.js';
+import {FlightControlBar} from '../../../../../platform/web/flight_control_bar.js';
+export {MODE_LABEL, BATTERY_LOW_PCT, BATTERY_CAUTION_PCT, batteryLevel} from '../../../../../platform/web/flight_control_bar.js';
 
 // The player advances on animation frames rather than on a timer: a flight
 // stepped ten times a second reads as a stutter however smooth the path is,
@@ -15,6 +14,9 @@ export {MODE_LABEL, BATTERY_LOW_PCT, BATTERY_CAUTION_PCT, batteryLevel} from '..
 // moves it every frame the map draws instead.
 export const SPEEDS = [1, 2, 4, 10, 30];
 export const DEFAULT_SPEED = 4;
+// The one place of the server's flight calculation: how often it is asked for again, how long an answer has to last
+// until it is said to be computing, and when the waiting ends.
+const PLACE = Object.freeze({again_ms: 600, said_ms: 1500, limit_ms: 180000});
 const CLEAR_NOTE = '현재 계획 선택과 재생 제거, 저장된 계획과 실행 기록은 유지';
 // The arrivals a departure can actually be flown to, as the server worked out.
 export function arrivalsFor(options, departure) {
@@ -34,19 +36,20 @@ export function firstFlyablePair(options) {
 
 export class PlanPanel {
   constructor({api, notify = () => {}, document = globalThis.document, onPlan = () => {},
-    onSample = () => {}, onFocus = () => {}, onFollow = () => {}, onFocusMode = () => {}, onCockpit = () => {}, onManual = null, onManualStop = () => {}, twinBusy = () => null, controlHost = document.body,
+    onSample = () => {}, onFocus = () => {}, onFollow = () => {}, onFocusMode = () => {}, onCockpit = () => {}, onManual = null, onManualStop = () => {}, onDismiss = null, twinBusy = () => null, controlHost = document.body,
     groundHeights = async () => null, deckTop = () => null, demandPanel = null, onReplayReady = null,
     onPickFlightRoute = null, onFlightEndpoints = null,
     departure = () => ({}), waitForScene = null, requireTerrain = false,
     setTimer = globalThis.requestAnimationFrame?.bind(globalThis),
     clearTimer = globalThis.cancelAnimationFrame?.bind(globalThis),
+    later = (run, ms) => globalThis.setTimeout(run, ms),
     now = () => (globalThis.performance?.now?.() ?? Date.now())}) {
-    Object.assign(this, {api, notify, document, onPlan, onSample, onFocus, onFollow, onFocusMode, onCockpit, onManual, onManualStop, twinBusy, groundHeights, deckTop,
+    Object.assign(this, {api, notify, later, document, onPlan, onSample, onFocus, onFollow, onFocusMode, onCockpit, onManual, onManualStop, onDismiss, twinBusy, groundHeights, deckTop,
       demandPanel, onReplayReady, onPickFlightRoute, onFlightEndpoints, departure, waitForScene,requireTerrain,setTimer, clearTimer, now});
     // Whether the camera rides with the aircraft, like tracking a live one.
     this.following = false;
     this.controls = new FlightControlBar({document, host: controlHost, actions: {
-      toggle: () => this.toggle(), stop: () => this.stop(), dismiss: () => this.clearFlight(),
+      toggle: () => this.toggle(), stop: () => this.stop(), dismiss: () => (this.onDismiss ? this.onDismiss() : this.clearFlight()),
       reopen:api.run?id=>this.openRun(id):null,
       seek: time => {this.pause(); this.seek(time);}, scrub: time => this.seek(time),
       skip: delta => this.seek(this.time + delta),
@@ -76,9 +79,9 @@ export class PlanPanel {
   // keeps its two tabs for legacy callers; selecting a button only changes
   // the editor and never treats that choice as an execution command.
   setPurpose(purpose) {
-    if (!['single', 'multi', 'records', 'example', 'custom'].includes(purpose)) return false;
+    if (!['single', 'multi', 'example', 'custom'].includes(purpose)) return false;
     this.purpose = purpose;
-    this.activeTab = purpose === 'single'||purpose === 'records' ? 'single' : 'multi';
+    this.activeTab = purpose === 'single' ? 'single' : 'multi';
     if (this.demandPanel) this.demandPanel.viewMode = purpose === 'example' ? 'example' : 'custom';
     return true;
   }
@@ -97,18 +100,6 @@ export class PlanPanel {
     this.monitorSlot = this.el('div', {id: 'plan-monitor-slot'});
     this.progress=this.el('p',{id:'plan-progress',role:'status',text:this.progressText??''});
     this.history=this.el('div',{id:'plan-history'});
-    if(this.purpose==='records'){
-      if(!this.building)this.progress.textContent='';
-      this.demandPanel?.deactivate();
-      const records=this.history;
-      records.className='flight-records';
-      body.append(this.error,this.progress,this.monitorSlot,records);
-      if(this.recorded&&!this.building)this.drawMonitorLink();
-      this.ready=mountFlightRecords({document:this.document,host:records,list:()=>this.api.runs(),
-        readSeries:this.api.states?id=>this.api.states(id):null,
-        onOpen:id=>this.openRun(id),current:()=>!this.destroyed&&this.body===body&&this.history===records});
-      return this.ready;
-    }
     this.paintHistory();
     // What cancelling keeps is said on hover; the line under the button only reports what was done.
     this.clearButton = this.el('button', {type: 'button', id: 'plan-clear', class: 'plan-clear', title: CLEAR_NOTE,
@@ -285,10 +276,10 @@ export class PlanPanel {
       const shared = model.dynamics_asset_id && model.dynamics_asset_id !== model.id;
       const parts = [flight.label, Number.isInteger(flight.rotor_count) && `로터 ${flight.rotor_count}개`,
         `틸트 구동기 ${flight.tilt_count}개`, '속도는 운용 설정 적용'];
-      const version = flight.package_version ? ` · 모델 ${flight.package_version}` : '';
+      const version = flight.package_version ? `, 모델 ${flight.package_version}` : '';
       description.append(this.el('details', {class:'plan-specs'},
         this.el('summary',{text:shared ? '대표 기체 동역학 적용' : '기체 사양 보기'}),
-        this.el('p', {class: 'plan-dynamics-note', text: parts.filter(Boolean).join(' · ')}),
+        this.el('p', {class: 'plan-dynamics-note', text: parts.filter(Boolean).join(', ')}),
         this.el('small', {text: `제어기 ${flight.controller_id}${version}`})));
     }
     this.modelPreview.append(description);
@@ -310,7 +301,7 @@ export class PlanPanel {
   // restores its own path, independently of changes to the form.
   previewEndpoints(){
     if(!this.onFlightEndpoints)return;
-    const active=this.body && !this.destroyed && this.activeTab==='single' && this.purpose!=='records'
+    const active=this.body && !this.destroyed && this.activeTab==='single'
       && !this.building && !this.displayedPlan;
     const from=active && this.formSlot?.querySelector('[name=from_vertiport]')?.value;
     const to=active && this.formSlot?.querySelector('[name=to_vertiport]')?.value;
@@ -341,7 +332,7 @@ export class PlanPanel {
           if(!site || !arrivalsFor(this.options,id).length)return '여기서는 출발할 수 없습니다. 다른 곳을 선택하세요.';
           origin=origin ? null : site;
           this.onFlightEndpoints?.({from:origin?.id??null,to:null});
-          return origin ? `${origin.name||origin.id} 출발 · 도착지 선택` : title;
+          return origin ? `${origin.name||origin.id} 출발, 도착지 선택` : title;
         }
         if(!site || !arrivalsFor(this.options,origin.id).some(p=>p.id===id))
           return '연결된 항로가 없습니다. 다른 도착지를 선택하세요.';
@@ -563,11 +554,13 @@ export class PlanPanel {
   async launch(request,{onStage=()=>{}}={}) {
     const stopped=()=>Object.assign(Error('비행 준비 취소'),{cancelled:true});
     if(this.destroyed)throw stopped();
-    if(this.preparing||this.building)throw Error('다른 비행을 준비하는 중입니다.');
+    if(this.preparing||this.building)throw Error('다른 비행 준비 중');
     const busy=this.twinBusy?.();
     if(busy)throw Error(busy);
     this.error??=this.el('p');
     this.pause();this.onManualStop();
+    // A recording put aside gives its place to this flight. The map is often ready before the plan and would bring it back.
+    if(this.replayHidden)this.plan=this.run=this.recorded=null;
     const epoch=++this.requestEpoch;
     const manual=request?.control_mode==='manual';
     this.controlMode=manual?'manual':'autopilot';
@@ -581,10 +574,10 @@ export class PlanPanel {
       try{answer=await this.api.prepare({...this.departure(),...request,...(manual?{control_mode:'manual'}:{})});}
       catch(failure){
         if(this.destroyed||epoch!==this.requestEpoch)throw stopped();
-        throw Error(failure?.data?.message??'비행 계획을 저장하지 못했습니다.');
+        throw Error(failure?.data?.message??'비행 계획 저장 실패');
       }finally{if(epoch===this.requestEpoch)this.preparing=false;}
       if(this.destroyed||epoch!==this.requestEpoch)throw stopped();
-      if(!answer?.plan_id||!answer?.plan)throw Error('비행 계획 응답이 올바르지 않습니다.');
+      if(!answer?.plan_id||!answer?.plan)throw Error('비행 계획 응답 오류');
       this.prepared=answer;
       let shown=manual?await this.seat():await this.execute({create:answer.plan_id});
       // The first drawing of an aircraft can outlast the scene's wait. The saved record is stood on the map once
@@ -594,7 +587,7 @@ export class PlanPanel {
         shown=await this.execute(this.retry);
       }
       if(shown===undefined)throw stopped();
-      if(!shown||(!manual&&this.replayHidden))throw Error(this.error.textContent||'비행 화면을 열지 못했습니다.');
+      if(!shown||(!manual&&this.replayHidden))throw Error(this.error.textContent||'비행 화면 열기 실패');
       return {plan:this.plan,run:this.run};
     }finally{if(this.stage===onStage)this.stage=null;}
   }
@@ -609,10 +602,10 @@ export class PlanPanel {
       const {runs}=await this.api.runs(signal);
       const matches=runs.filter(r=>r.summary?.execution?.plan_id===planId);
       if(matches.length===1)return matches[0].run_id;
-      if(matches.length>1)throw Error('같은 계획의 기록이 여러 건입니다. 운항 기록에서 선택하세요.');
+      if(matches.length>1)throw Error('같은 계획의 기록 여러 건, 비행 기록에서 선택');
       if(n<20)await this.waitForRun(signal);
     }
-    throw Error('완료된 기록이 아직 없습니다. 잠시 후 기록을 확인하세요.');
+    throw Error('완료된 기록 없음, 잠시 후 비행 기록에서 확인');
   }
 
   waitForRun(signal){
@@ -626,8 +619,27 @@ export class PlanPanel {
 
   async readRecord(runId){
     const [data,series]=await Promise.all([this.api.run(runId),this.api.states(runId)]);
-    if(data?.run?.run_id!==runId||series?.run_id!==runId)throw Error('요청한 운항 기록과 응답이 일치하지 않습니다.');
+    if(data?.run?.run_id!==runId||series?.run_id!==runId)throw Error('요청한 기록과 다른 응답');
     return {...data,states:series.states};
+  }
+
+  // 다시 보기 (2026-12-26): a stored record stood on the map under the caller's cover. Answers when it is there and
+  // throws with the reason when it is not, as launch() does.
+  async replay(runId,{onStage=()=>{}}={}) {
+    const stopped=()=>Object.assign(Error('기록 열기 취소'),{cancelled:true});
+    if(this.destroyed)throw stopped();
+    if(this.preparing||this.building)throw Error('다른 비행 준비 중');
+    const busy=this.twinBusy?.();
+    if(busy)throw Error(busy);
+    this.error??=this.el('p');
+    this.controlMode='autopilot';this.prepared=null;this.preparedValues=null;this.clearMessage=null;
+    this.stage=onStage;
+    try{
+      const shown=await this.execute({runId},{archive:true});
+      if(shown===undefined)throw stopped();
+      if(!shown||this.replayHidden)throw Error(this.error.textContent||'기록 화면 열기 실패');
+      return {plan:this.plan,run:this.run};
+    }finally{if(this.stage===onStage)this.stage=null;}
   }
 
   openRun(runId) {
@@ -638,7 +650,7 @@ export class PlanPanel {
   }
 
   paintHistory(){
-    if(!this.api.run||!this.history||this.purpose==='records')return;
+    if(!this.api.run||!this.history)return;
     const box=this.history;
     box.textContent='';
     const button=(id,text,onclick)=>this.el('button',{type:'button',id,text,onclick});
@@ -650,12 +662,12 @@ export class PlanPanel {
         const {runs}=await this.api.runs();
         if(this.history!==box||this.destroyed)return;
         const batch=runs.filter(replayable);
-        if(!batch.length)rows.textContent='저장된 자동 비행 기록이 없습니다.';
+        if(!batch.length)rows.textContent='저장된 자동 비행 기록 없음';
         else for(const run of batch){
           const item=button('plan-open-'+run.run_id,run.label||run.run_id,()=>this.openRun(run.run_id));
           item.append(this.el('small',{text:run.run_id}));rows.append(item);
         }
-      }catch{if(this.history===box)rows.textContent='기록 목록을 읽지 못했습니다. 다시 시도하세요.';}
+      }catch{if(this.history===box)rows.textContent='기록 목록 읽기 실패, 다시 시도';}
       finally{toggle.disabled=false;}
     });
     toggle.setAttribute('aria-expanded','false');if(!this.purpose)box.append(toggle);
@@ -738,6 +750,22 @@ export class PlanPanel {
     this.drawMonitor();
   }
 
+  // The server computes one flight at a time. While the calculation of a start that was called off, or of another
+  // visitor, still holds the place, this start asks again until it is free. Null when it was called off itself.
+  async flown(plan_id,current) {
+    const since=this.now();
+    for(let refused=false;;refused=true) {
+      let asking=true;
+      if(refused)this.later(()=>{if(asking&&current())this.stage?.('fly');},PLACE.said_ms);
+      else this.stage?.('fly');
+      try{return await this.api.fly({plan_id});}
+      catch(error){if(error.data?.error!=='run_busy'||this.now()-since>PLACE.limit_ms)throw error;}
+      finally{asking=false;}
+      if(current())this.stage?.('wait');
+      await new Promise(done=>this.later(done,PLACE.again_ms));
+      if(!current())return null;
+    }
+  }
   async execute(request,{archive=false}={}) {
     const origin=this.body;
     this.onManualStop();this.pause();
@@ -750,9 +778,10 @@ export class PlanPanel {
     try {
       let answer=request.answer;
       if(request.create){
-        this.describe('계획 확인 완료, 비행 계산 결과 대기 중');this.stage?.('fly');
+        this.describe('계획 확인 완료, 비행 계산 결과 대기 중');
         try{
-          answer=await this.api.fly({plan_id:request.create});
+          answer=await this.flown(request.create,current);
+          if(!current())return;
           if(!answer?.run?.run_id)throw Error('기록 미확인');
         }catch(error){
           if(!current())return;
@@ -775,9 +804,9 @@ export class PlanPanel {
       const expected=request.create??request.planId;
       const received=answer.run.summary?.execution?.plan_id;
       if(expected&&received&&expected!==received){
-        recovery={planId:expected};throw Error('계획 번호가 일치하지 않습니다.');
+        recovery={planId:expected};throw Error('계획 번호 불일치');
       }
-      if(!answer.plan?.legs?.length||!answer.states?.length)throw Error('기록에 비행 단계 또는 상태가 없습니다.');
+      if(!answer.plan?.legs?.length||!answer.states?.length)throw Error('기록에 비행 단계 또는 상태 없음');
       this.lastRunId=answer.run.run_id;
       this.describe('운항 기록 확인 완료, 지형 높이 확인 중');this.stage?.('terrain');
       // A retry reads this exact saved run. Keep the immutable response only
@@ -800,14 +829,14 @@ export class PlanPanel {
       this.describe('재생 준비 완료');
       this.onReplayReady?.(this.controls,origin);
       const summary=this.run.summary??{};
-      this.notify('ready',`재생 준비 완료, ${this.plan.departure?.name} → ${this.plan.arrival?.name}`
+      this.notify('ready',`재생 준비 완료, ${this.plan.departure?.name} 출발, ${this.plan.arrival?.name} 도착`
         +`, 상태 ${summary.states??recorded.length}개 (${summary.rate_hz??'?'} Hz), 저장 ${this.run.run_id}`);
       return true;
     }catch(error){
       if(!current())return;
       this.cancelStaged();if(!archive)this.retry=recovery;
       this.describe(recovery?.planId?'계산 결과 미확인':recovery?'저장 기록 유지':'');
-      this.error.textContent=error.name==='AbortError'?'장면 전환으로 표시를 취소했습니다.':error.message;
+      this.error.textContent=error.name==='AbortError'?'장면 전환으로 표시 취소':error.message;
       this.notify('warning',this.error.textContent);
       return false;
     }finally{
@@ -861,7 +890,7 @@ export class PlanPanel {
   }
   play() {
     if (this.destroyed || this.building || this.replayHidden || !this.recorded?.length || this.timer !== null) return;
-    if (this.time >= totalSeconds(this.plan)) this.time = 0;
+    if (sampleRun(this.recorded, this.time)?.done) this.time = 0;
     this.lastTick = this.now();
     this.timer = this.setTimer(() => this.tick());
     this.showTransport();
@@ -888,7 +917,7 @@ export class PlanPanel {
     this.time = Math.min(total, this.time + elapsed * this.speed);
     const sample = this.emit();
     // The flight ends where it ends; it does not loop on its own.
-    if (sample?.done) {this.pause(); return;}
+    if (sample?.done) {this.time = total; this.pause(); return;}
     if (this.timer !== null) this.timer = this.setTimer(() => this.tick());
   }
   seek(seconds) {

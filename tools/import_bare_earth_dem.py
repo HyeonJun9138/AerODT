@@ -35,7 +35,7 @@ import numpy as np
 import rasterio
 
 NAME = re.compile(r'^N(?P<lat>\d{2})E(?P<lon>\d{3})_FABDEM_V1-2\.tif$')
-CREDIT = ('FABDEM V1-2 (University of Bristol, Fathom; CC BY-NC-SA 4.0) · Produced using Copernicus WorldDEM-30 '
+CREDIT = ('FABDEM V1-2 (University of Bristol, Fathom; CC BY-NC-SA 4.0), Produced using Copernicus WorldDEM-30 '
           '© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018')
 SOURCE = {'dataset': 'FABDEM V1-2', 'doi': '10.5523/bris.s5hqmjcdj8yo2ibzi9b4ew3sn',
           'url': 'https://data.bris.ac.uk/data/dataset/s5hqmjcdj8yo2ibzi9b4ew3sn',
@@ -142,7 +142,7 @@ def build(source, geoid, output):
         'geoid': geoid_grid, 'geoid_source': 'https://cdn.proj.org/us_nga_egm96_15.tif (NGA/PROJ, Public Domain)',
         'credit': CREDIT, 'source': SOURCE, 'surface': 'bare_earth',
         'datum_note': 'FABDEM 높이는 EGM2008 지오이드 기준(정표고)입니다. 타원체고는 EGM96 지오이드로 더해 만듭니다(h = H + N). '
-                      '건물·수목을 제거한 30 m 지형이며 측량 지형이 아닙니다.',
+                      '건물, 수목을 제거한 30 m 지형이며 측량 지형이 아닙니다.',
     }
     manifest['version'] = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:16]
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding='utf-8')

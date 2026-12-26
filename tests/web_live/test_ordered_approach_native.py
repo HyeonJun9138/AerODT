@@ -2,6 +2,12 @@
 import math
 import pytest
 from communication.python.native_pilot import NativePilotLibrary
+from tests.web_live.guidance_models import FLEET, GENERAL, flight_model
+
+
+@pytest.fixture(scope='module', params=[GENERAL, FLEET])
+def library(request):
+    return flight_model(request.param)
 
 
 def points(side=1, speed=10):
@@ -11,10 +17,10 @@ def points(side=1, speed=10):
 
 
 @pytest.mark.parametrize('side,speed', [(1,10),(-1,4)])
-def test_short_high_corner_descends_before_handoff_and_lands(side,speed):
+def test_short_high_corner_descends_before_handoff_and_lands(library,side,speed):
     profile=points(side,10)
     frozen=tuple(profile)
-    p=NativePilotLibrary().create(profile,0,90,[.7,.35,8,20,100,1,8,2.54,1.2,.6,1,1,8,23,26,speed,.7])
+    p=library.create(profile,0,90,[.7,.35,8,20,100,1,8,2.54,1.2,.6,1,1,8,23,26,speed,.7])
     entered={};samples=[];reverse=0
     try:
         for _ in range(35000):
@@ -34,10 +40,10 @@ def test_short_high_corner_descends_before_handoff_and_lands(side,speed):
     finally:p.close()
 
 
-def test_hold_release_on_next_approach_leg_does_not_fly_back_to_old_entry():
+def test_hold_release_on_next_approach_leg_does_not_fly_back_to_old_entry(library):
     route = [(0,0,-30,2,0,8), (1000,0,-300,30,1,60),
              (1600,0,-150,10,0,1), (1800,0,-30,10,0,60), (1800,0,0,2,0,8)]
-    pilot = NativePilotLibrary().create(route, 0, 0)
+    pilot = library.create(route, 0, 0)
     try:
         for _ in range(2500):
             sample = pilot.advance(.2)
@@ -61,8 +67,8 @@ def test_hold_release_on_next_approach_leg_does_not_fly_back_to_old_entry():
         pilot.close()
 
 
-def test_landing_yaw_capability_changes_intent_without_resetting_physics():
-    p=NativePilotLibrary().create(points(),0,0)
+def test_landing_yaw_capability_changes_intent_without_resetting_physics(library):
+    p=library.create(points(),0,0)
     try:
         before=p.advance(2)
         assert hasattr(p,'set_landing_yaw'), 'ABI must expose checked landing yaw update'
@@ -106,10 +112,10 @@ def test_abi4_remains_usable_but_reports_unsupported_new_capabilities():
     finally:p.close()
 
 
-def test_level_g_leg_prepares_speed_for_a_short_steep_successor_without_lowering_altitude():
+def test_level_g_leg_prepares_speed_for_a_short_steep_successor_without_lowering_altitude(library):
     route=[(0,0,-30,2,0,8),(1000,0,-300,45,1,150),(3000,0,-300,45,1,150),
            (3300,0,-300,10,0,60),(3350,0,-30,10,0,60),(3350,0,0,2,0,8)]
-    p=NativePilotLibrary().create(route,0,90)
+    p=library.create(route,0,90)
     level=[]
     try:
         for _ in range(30000):
@@ -123,11 +129,11 @@ def test_level_g_leg_prepares_speed_for_a_short_steep_successor_without_lowering
 
 
 @pytest.mark.parametrize('side,speed,held,deck',[(1,10,False,0),(-1,4,True,40),(1,10,True,80)])
-def test_ordered_s_approach_preserves_height_after_hold_and_precise_raised_deck(side,speed,held,deck):
+def test_ordered_s_approach_preserves_height_after_hold_and_precise_raised_deck(library,side,speed,held,deck):
     route=[(0,0,-30,2,0,8),(1000,0,-300,45,1,150),(3000,0,-300,45,1,150),
            (3100,0,-220,10,0,60),(3100,side*100,-150,10,0,60),
            (3200,side*100,-deck-30,10,0,60),(3200,side*100,-deck,2,0,8)]
-    p=NativePilotLibrary().create(route,0,90,[.7,.35,8,20,100,1,8,2.54,1.2,.6,1,1,8,23,26,speed,.7])
+    p=library.create(route,0,90,[.7,.35,8,20,100,1,8,2.54,1.2,.6,1,1,8,23,26,speed,.7])
     last=0;reverse=0.;did_hold=False;max_down=0.;max_speed=0.;start={}
     try:
         for _ in range(45000):
@@ -158,12 +164,12 @@ def test_ordered_s_approach_preserves_height_after_hold_and_precise_raised_deck(
 
 @pytest.mark.parametrize('angle', [135,-135,170,-170])
 @pytest.mark.parametrize('speed', [4,10])
-def test_short_sharp_g_preview_and_handoff_are_geometrically_compatible(angle,speed):
+def test_short_sharp_g_preview_and_handoff_are_geometrically_compatible(library,angle,speed):
     radians=math.radians(angle)
     end=(3025+25*math.cos(radians),25*math.sin(radians))
     route=[(0,0,-30,2,0,8),(1000,0,-300,45,1,150),(3000,0,-300,45,1,150),
            (3025,0,-150,10,0,60),(*end,-30,10,0,60),(*end,0,2,0,8)]
-    p=NativePilotLibrary().create(route,0,90,[.7,.35,8,20,100,1,8,2.54,1.2,.6,1,1,8,23,26,speed,.7])
+    p=library.create(route,0,90,[.7,.35,8,20,100,1,8,2.54,1.2,.6,1,1,8,23,26,speed,.7])
     reverse=0.;maximum_down=0.;previous_idx=0;handoff=None
     try:
         for _ in range(30000):

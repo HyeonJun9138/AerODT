@@ -17,9 +17,9 @@ import path from 'node:path';
 import readline from 'node:readline';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {leastCostAssignment as assign} from '../../visualization/web/least_cost_assignment.js';
+import {leastCostAssignment as assign} from '../../../visualization/web/least_cost_assignment.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../..');
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../../..');
 const web = pathToFileURL(path.join(root, 'visualization/web') + path.sep);
 const get = name => import(new URL(name, web));
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));

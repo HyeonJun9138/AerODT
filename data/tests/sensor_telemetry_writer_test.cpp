@@ -1,13 +1,14 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
 #include "aerodt/data/sensor_telemetry_writer.hpp"
 
 void TestSensorTelemetryWriter() {
-  namespace contracts = aerodt::digital_twin::contracts;
+  namespace contracts = aerodt::engine::contracts;
   const auto path = std::filesystem::temp_directory_path() /
                     "aerodt_sensor_telemetry_test.jsonl";
   std::filesystem::remove(path);
@@ -43,11 +44,15 @@ void TestSensorTelemetryWriter() {
         .enabled_image_types = {0, 2},
     });
     writer.Write(frame);
+    // A sensor without an answer: JSON knows no "nan".
+    frame.gps.front().altitude_m = std::numeric_limits<double>::quiet_NaN();
+    frame.imu.front().specific_force_sensor_mps2 = {std::numeric_limits<double>::infinity(), 0.0, 1.5};
+    writer.Write(frame);
     writer.Flush();
     counts = writer.Counts();
   }
-  if (counts.frames != 1 || counts.imu != 1 || counts.gps != 1 ||
-      counts.cameras != 1) {
+  if (counts.frames != 2 || counts.imu != 2 || counts.gps != 2 ||
+      counts.cameras != 2) {
     throw std::runtime_error("Telemetry writer sample counts are incorrect.");
   }
   std::ifstream stream(path);
@@ -58,6 +63,13 @@ void TestSensorTelemetryWriter() {
       text.find("\"has_3d_fix\":true") == std::string::npos ||
       text.find("\"enabled_image_types\":[0,2]") == std::string::npos) {
     throw std::runtime_error("Telemetry writer omitted a native sensor field.");
+  }
+  if (text.find("\"altitude_m\":42,") == std::string::npos ||
+      text.find("\"altitude_m\":null,") == std::string::npos ||
+      text.find("[null,0,1.5]") == std::string::npos ||
+      text.find("nan") != std::string::npos ||
+      text.find("inf") != std::string::npos) {
+    throw std::runtime_error("Telemetry writer wrote a number that JSON does not know.");
   }
   std::filesystem::remove(path);
 }

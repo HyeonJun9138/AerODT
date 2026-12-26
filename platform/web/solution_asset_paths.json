@@ -55,6 +55,11 @@
     "file": false
   },
   {
+    "previous": "/static/domains/aircraft_design",
+    "current": "/solutions/aam/aircraft_design/ui",
+    "file": false
+  },
+  {
     "previous": "/static/domains/flight_lab",
     "current": "/solutions/aam/aircraft_analysis/ui",
     "file": false

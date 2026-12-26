@@ -116,13 +116,6 @@ class SourceStatus:
 
 
 @dataclass(frozen=True)
-class ExtensionOutcome:
-    enabled: bool = False
-    result: object = None
-    reason: str = "not_implemented"
-
-
-@dataclass(frozen=True)
 class Snapshot:
     schema_version: int
     sequence: int

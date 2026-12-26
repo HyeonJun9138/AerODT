@@ -1,20 +1,20 @@
 #include "surface_telemetry.hpp"
 #include "actuator_telemetry.hpp"
 #include "selected_vehicle_config.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/manual_vertical_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/manual_vertical_controller.hpp"
 #include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
-#include "aerodt/digital_twin/simulation/environment/flat_ground_contact_model.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/simulation/environment/flat_ground_contact_model.hpp"
 #ifdef _WIN32
 #define API extern "C" __declspec(dllexport)
 #else
 #define API extern "C" __attribute__((visibility("default")))
 #endif
-using namespace aerodt::digital_twin;
+using namespace aerodt::engine;
 namespace {
 constexpr double pi=3.141592653589793,dt=.004;
 thread_local std::string failure;
@@ -28,7 +28,9 @@ struct Manual {
  std::unique_ptr<runtime::UamVehicleRuntime> vehicle;
  SurfaceTelemetry surfaces;
  ActuatorTelemetry actuators;
- bool wing_assist{};
+ static constexpr double goal_lead=5;       // m/s, a little more than the goal is ahead while the aircraft brakes as asked (4.3)
+ static constexpr double hand_back_speed=7; // m/s, with which some travel is still asked for; in 12 m/s of wind the stick can fly it
+ bool wing_assist{},allocates{};
  double wing_heading{},wing_speed{};
  simulation::control::simple_flight::ManualVerticalController vertical_controller;
  // Manual cruise convenience: capture altitude only with a centred pitch
@@ -59,7 +61,9 @@ struct Manual {
   auto c=runtime::LoadAeroDTAirTaxiRuntimeConfig();
   c.flight_weather = weather;
   ApplySelectedVehicleConfig(c);
+  c.sensors.sampled=false;c.front_tilt_control.report_wing_lift=false;c.report_rotor_vectors=false; // no output of this library holds them
   operating_speed=c.simple_flight.manual_control.cruise_reference_speed_mps;
+  c.simple_flight.model_based.transition_by_air_speed=true; // a hand leaves for the wing when the air carries it
   c.step=std::chrono::milliseconds(4);c.initial_position_ned_m.z=-c.body_ground_clearance_m;c.initial_orientation_body_to_ned={.w=std::cos(yaw*pi/360),.x=0,.y=0,.z=std::sin(yaw*pi/360)};
   // Read the compiled model, not a second copy of aircraft thrust or mass.
   double vertical_thrust=0;
@@ -151,6 +155,10 @@ struct Manual {
      const double speed_target=requested?(guided?guidance_speed:operating_speed*std::sqrt(input[0])):0.;
      commanded_speed=speed_target;
      wing_speed+=std::clamp(speed_target-wing_speed,-1.5*dt,1.5*dt);
+     // Called back, the goal waits for the aircraft. Such a controller turns the nose to the heading of the hover as soon as no travel
+     // is asked for: with 10 m/s of way left and wind from the side an AMVLab could not hold that heading, refused every attitude
+     // that would brake and flew on. In 31 of 264 ways back it had not stopped after two minutes.
+     if(!requested&&allocates)wing_speed=std::max(wing_speed,std::hypot(v.x,v.y)-goal_lead);
      if(guided){wing_heading=guidance_heading;hold_down=guidance_down;}
      else wing_heading=std::remainder(wing_heading+dt*(stick_yaw*.21+
        std::tan(stick_roll*.12)*cfg.fast_physics.gravity_ned_mps2.Norm()/std::max(15.,std::hypot(v.x,v.y))),2*pi);
@@ -161,7 +169,16 @@ struct Manual {
       .yaw_angle_ned_rad=wing_heading};
      auto result=vehicle->AdvanceVelocityGoal(goal,requested,ground.Observe(s));
      collective=result.controller_output.throttle;tilt=result.controller_output.tilt;
-     if(!requested&&actual_tilt<1&&std::hypot(v.x,v.y)<.05&&wing_speed<.1){wing_assist=false;altitude_hold=false;}
+     allocates=bool(result.allocation);
+     // With its rotors upright and its speed all but gone the stick has the aircraft again. Of a controller that allocates a wrench
+     // no standstill is awaited: against 10 m/s of wind the last 3.6 m/s took minutes for the same reason. The stick just brakes.
+     const bool slow=allocates?std::hypot(v.x,v.y)<hand_back_speed:std::hypot(v.x,v.y)<.05&&wing_speed<.1;
+     if(!requested&&actual_tilt<1&&slow){
+      wing_assist=false;altitude_hold=false;
+      // A controller that allocates a wrench reports no throttle. The lever goes on from the thrust it hovers with, not from none:
+      // from none the aircraft fell until the lever had caught up (Joby S4 32 m, AMVLab 24 m, KP-2A 4 m).
+      if(result.allocation)collective=hover_collective;
+     }
      return result;
     }
     // Neutral attitude assistance brakes residual drift through real bank/pitch.

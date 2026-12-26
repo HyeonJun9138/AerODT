@@ -1,18 +1,14 @@
-import {btn,fold,check,choices,field,hint,num,smart,stats,stages} from './instruments.js';
+import {btn,fold,check,choices,field,line,num,smart,stats,stages} from './instruments.js';
 import {windControls,inletLabel} from './wind_controls.js';
 import {flightForces} from './flight_flow.js';
 
 export function weatherInputs(v){
   const {t,book,weather,options}=v;
-  const summary=weather.speed?inletLabel(t,weather)+' · '+num(weather.speed)+' m/s':t('무풍','Calm');
+  const summary=weather.speed?inletLabel(t,weather)+', '+num(weather.speed)+' m/s':t('무풍','Calm');
   const controls=field({...v,options:{wind_speed_mps:weather.speed}},'wind_speed_mps')+
-    windControls({t,inlet:weather},true)+field(v,'height')+
-    hint(t('풍향은 출발 때 기수 기준으로 고정됩니다. 비행 중에는 제어기가 모터별 추력을 조절합니다.',
-      'Wind stays fixed relative to the initial heading. The flight controller adjusts each motor.'))+
-    (options.case==='gust'?hint(t('호버 중 선택한 방향에서 4.5초간 7 m/s를 더합니다.',
-      'Adds 7 m/s from the selected direction for 4.5 s in hover.')):'');
+    windControls({t,inlet:weather},true)+field(v,'height');
   if(!book.directional_wind)return '';
-  return (v.trial?hint(summary+' · '+t('변경하면 재생이 끝납니다.','Editing ends playback.')):'')+controls;
+  return (v.trial?line(t('바람','Wind'),summary):'')+controls;
 }
 
 export function flightReadings(v){
@@ -26,9 +22,7 @@ export function flightReadings(v){
     (v.stage?'<div class="fl-display-options">'+check(t('추력 벡터','Thrust vectors'),v.flightArrows,'flight:arrows')+
       check(t('표면 압력','Pressure'),v.flightPressure,'flight:pressure')+'</div>'+
       choices('tracer',[['smoke',t('연무','Smoke')],['line',t('유선','Traces')],['off',t('흐름 끄기','Hide flow')]],
-        v.flow?v.flowStyle:'off'):'')+
-    hint(t('추력은 기체 기준입니다. 압력과 유선은 비행 기록으로 추정합니다.',
-      'Thrust uses body axes. Pressure and traces are estimated from flight samples.'))+'</div>');
+        v.flow?v.flowStyle:'off'):'')+'</div>');
 }
 
 // Score the held-altitude portions only. A departure starts at ground
@@ -44,7 +38,7 @@ export function flightMoment(v){
   if(index<0||Math.abs(offset)<.05)return '';
   const f=frames[index];
   const label=t('최대 고도 편차','Peak height error')+' '+(offset>0?'+':'')+num(offset,1)+' m';
-  const moment=stages(t)[f.stage]+' · '+num(f.time_s)+' s';
+  const moment=stages(t)[f.stage]+', '+num(f.time_s)+' s';
   return btn('inspect:'+index,'<span>'+label+'</span><small>'+moment+'</small>','chart','fl-wide fl-moment',
     'title="'+t('이 시점에서 일시정지','Pause at this sample')+'"');
 }

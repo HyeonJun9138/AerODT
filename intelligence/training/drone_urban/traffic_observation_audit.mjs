@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {leastCostAssignment as assign} from '../../visualization/web/least_cost_assignment.js';
+import {leastCostAssignment as assign} from '../../../visualization/web/least_cost_assignment.js';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const web = pathToFileURL(path.join(root, 'visualization/web') + path.sep);
 const get = name => import(new URL(name, web));
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));

@@ -14,6 +14,7 @@
     "vehicle_vdt",
     "aircraft_model",
     "runtime",
+    "day_engine",
     "mission_model",
     "model_configuration",
     "twinning",

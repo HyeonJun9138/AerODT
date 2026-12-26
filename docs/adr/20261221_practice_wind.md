@@ -22,6 +22,8 @@ KP-2A, VoloCity는 기존 런타임을 쓴다. AirTaxi, Joby S4, AMVLab은 수�
   수동 비행 타깃을 빌드한 후 `cmake --install <build> --component practice_wind --prefix <release>`로
   `bin/vehicle_models/practice_wind_v1`에 별도 설치할 수 있다. 기존 배포 파일과
   명시적으로 지정한 시험용 라이브러리 경로는 보존한다.
+- 2026-12-25부터 비행 모델 폴더는 `bin/vehicle_models` 하나다. 바람을 받는 수동 비행 라이브러리도
+  `tools/build_native.py`가 이 폴더에 놓으며 `practice_wind_v1`은 읽지 않는다.
 
 ## 검증
 

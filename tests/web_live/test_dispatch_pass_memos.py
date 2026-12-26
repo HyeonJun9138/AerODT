@@ -1,14 +1,11 @@
 """The departure dispatch pass keeps answers for one pass; they must change nothing.
 
-`ScenarioEngine._dispatch_memo_open` keeps, for one dispatch pass only, answers
-the pass would otherwise work out again and again while no aircraft moves: the
-ready departures, the parking facts, the manual-priority scan and (in later
-steps) proposals, previews, bays and terminal blockers. These tests build two
-identical engines from the same random day, run the same dispatch passes on
-both, one with the memos (and the check mode that recomputes every kept answer
-the original way) and one without, and require every observable piece of
-simulation state to stay identical. Smaller tests pin the bookkeeping the memos
-rely on.
+While no aircraft moves, the engine keeps which departures are ready and how
+many stands are free. These tests build two identical engines from the same
+random day, run the same dispatch passes on both, one with the kept answers and
+one that works everything out for every aircraft, and require every observable
+piece of simulation state to stay identical. Smaller tests pin the bookkeeping
+the traffic manager relies on.
 """
 import random
 
@@ -16,7 +13,6 @@ import pytest
 
 from models import flight_schedule, route_network, vertiport_layout
 from engine.simulation import decision_policy, psu_sequencing, rotation_parking
-from engine.simulation import scenario_engine
 from engine.simulation.scenario_engine import PHASE_PARKED, ScenarioEngine
 from solutions.aam.integrated_operations.mission.ground_control import VertiportGroundControl
 from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
@@ -91,7 +87,7 @@ def build_engine(seed, policy=None, gates=3, aircraft=9):
                           vertiport_operators=VertiportOperators(records))
 
 
-def dispatch_pass(engine, now, *, memo, check=False):
+def dispatch_pass(engine, now, *, shared):
     """The dispatch section of `_step_observations` (and the `_step` bookkeeping
     around it), run on its own so no native flight is needed."""
     engine.time_s = now
@@ -99,24 +95,23 @@ def dispatch_pass(engine, now, *, memo, check=False):
         engine.psu.resource_monitor.advance(now)
     if engine.vertiport_operators is not None:
         engine.vertiport_operators.heartbeat(now)
-    engine._remaining_step_cache, engine._holding_network_step_cache = {}, {}
+    engine._remaining_step_cache = {}
     try:
         due = tuple(a for a in engine.aircraft.values()
                     if a.phase == PHASE_PARKED and not a.external and not a.failed
                     and a.next_flight < len(a.flights) and
                     (engine.flights.get(a.flights[a.next_flight]) or {}).get('off_block_s', now) <= now)
-        engine._dispatch_admission = (due, {})
+        # With the list of who is due the answers of a pass are kept until something
+        # is written; without it every aircraft works everything out for itself.
+        engine._due = due if shared else None
         engine._dispatch_ground = tuple(engine._ground_observations()) if engine.ground_control else None
-        engine._dispatch_memo = engine._dispatch_memo_open(check=check) if memo else None
         for aircraft in engine.aircraft.values():
             if (aircraft.phase == PHASE_PARKED and not aircraft.external
                     and not aircraft.failed and not aircraft.finished):
                 engine._maybe_depart(aircraft, now)
-        engine._dispatch_memo_close(finished=True)
     finally:
-        engine._remaining_step_cache = engine._holding_network_step_cache = None
-        engine._dispatch_ground = engine._dispatch_admission = None
-        engine._dispatch_memo_close()
+        engine._remaining_step_cache = None
+        engine._dispatch_ground = engine._due = None
 
 
 def observed(engine):
@@ -195,9 +190,8 @@ def crowd_bays(engine, rng):
 
 @pytest.mark.parametrize('policy', sorted(POLICIES))
 @pytest.mark.parametrize('seed', [3, 11, 28, 40])
-@pytest.mark.parametrize('check', [False, True])
 @pytest.mark.parametrize('crowded', [False, True])
-def test_kept_answers_leave_every_dispatch_pass_unchanged(policy, seed, check, crowded):
+def test_kept_answers_leave_every_dispatch_pass_unchanged(policy, seed, crowded):
     size = {'gates': 3, 'aircraft': 9} if seed % 2 else {'gates': 4, 'aircraft': 12}
     kept = build_engine(seed, POLICIES[policy], **size)
     original = build_engine(seed, POLICIES[policy], **size)
@@ -210,8 +204,8 @@ def test_kept_answers_leave_every_dispatch_pass_unchanged(policy, seed, check, c
         now = kept.time_s
         for index in range(60):
             now += 0.2 if index % 4 else 17.0
-            dispatch_pass(kept, now, memo=True, check=check)
-            dispatch_pass(original, now, memo=False)
+            dispatch_pass(kept, now, shared=True)
+            dispatch_pass(original, now, shared=False)
             assert observed(kept) == observed(original), f'pass {index} at {now}'
             if index % 9 == 8:
                 make_airborne(kept, rng_kept)
@@ -221,53 +215,6 @@ def test_kept_answers_leave_every_dispatch_pass_unchanged(policy, seed, check, c
     finally:
         kept.close()
         original.close()
-
-
-def test_memos_live_only_inside_the_pass_and_a_replaced_method_switches_them_off():
-    engine = build_engine(5)
-    try:
-        seen = []
-        ready = engine._ready_departure
-
-        def watch(aircraft, now):
-            seen.append(engine._dispatch_memo)
-            return ready(aircraft, now)
-        assert engine._dispatch_memo is None
-        dispatch_pass(engine, engine.time_s + 30., memo=True)
-        assert engine._dispatch_memo is None
-        engine._ready_departure = watch
-        dispatch_pass(engine, engine.time_s + 30., memo=True)
-        assert seen and all(memo is None for memo in seen)
-    finally:
-        engine.close()
-
-
-def test_a_wrong_kept_answer_is_caught_by_the_check():
-    engine = build_engine(7)
-    try:
-        now = engine.time_s + 200.
-        engine.time_s = now
-        due = tuple(a for a in engine.aircraft.values() if a.phase == PHASE_PARKED)
-        engine._dispatch_admission = (due, {})
-        engine._dispatch_ground = tuple(engine._ground_observations())
-        engine._dispatch_memo = engine._dispatch_memo_open(check=True)
-        engine._remaining_step_cache, engine._holding_network_step_cache = {}, {}
-        first = next(a for a in due if engine._ready_departure(a, now))
-        engine._maybe_depart(first, now)
-        memo = engine._dispatch_memo
-        if memo['candidates'] is None:
-            pytest.skip('no ready set was kept')
-        kept_due, kept_now, candidates = memo['candidates']
-        memo['candidates'] = (kept_due, kept_now, dict(list(candidates.items())[1:]))
-        memo['stale'].clear()
-        other = next(a for a in due if a.phase == PHASE_PARKED and a is not first
-                     and engine._ready_departure(a, now))
-        with pytest.raises(AssertionError, match='dispatch memo candidates'):
-            engine._maybe_depart(other, now)
-    finally:
-        engine._dispatch_admission = engine._dispatch_ground = None
-        engine._dispatch_memo_close()
-        engine.close()
 
 
 def test_one_kind_reads_match_the_combined_permit_index():
@@ -382,104 +329,75 @@ def _terminal_route(rng, name):
                  {'fato': 'F1'}, {'fato': 'F1'})
 
 
-@pytest.mark.parametrize('limit', [3, 8192])
-@pytest.mark.parametrize('check', [False, True])
-def test_terminal_answers_in_a_pass_match_reading_every_claim(limit, check):
-    """Answers, claims and kept answers stay identical; the pair-geometry cache too, except in the
-    check mode, whose second reading of every claim may refill a cache that was emptied meanwhile."""
+def _read_again(kept, flight, route):
+    """What a new book with the same claims answers, having nothing remembered."""
     from engine.simulation.terminal_reservations import TerminalReservations
+    fresh = TerminalReservations(kept.horizontal_m, kept.vertical_m, kept.enabled, assume_mixed_separated=kept.assume_mixed_separated,
+                                 assume_distinct_fatos_separated=kept.assume_distinct_fatos_separated)
+    for name, claim in kept.claims.items():
+        fresh.claims[name] = claim
+    return fresh.blockers(flight, route, 'departure')
+
+
+def _terminal_book(rng, limit, count):
+    """Reservations that remember at most `limit` answers, with a few claims, and `count` flights with their routes."""
+    from engine.simulation.terminal_reservations import TerminalReservations
+    kept = TerminalReservations(120., 45., assume_mixed_separated=rng.random() < .4,
+                                assume_distinct_fatos_separated=rng.random() < .5)
+    kept.geometry_limit, kept.blockers_limit = limit, max(2, limit)
+    routes = [_terminal_route(rng, f'R{index}') for index in range(count)]
+    flights = [{'flight_id': f'F{index}', 'origin': rng.choice('VW'), 'destination': rng.choice('VW'),
+                'departure_fato': rng.choice(('F1', 'F2')), 'arrival_fato': rng.choice(('F1', 'F2'))}
+               for index in range(count)]
+    for index in range(rng.randrange(0, 6)):
+        kept.acquire(flights[index], routes[index], rng.choice(('departure', 'arrival')))
+    return kept, routes, flights
+
+
+@pytest.mark.parametrize('limit', [3, 8192])
+def test_remembered_terminal_answers_match_reading_every_claim(limit):
     rng = random.Random(21 + limit)
     for _ in range(80):
-        flags = dict(assume_mixed_separated=rng.random() < .4,
-                     assume_distinct_fatos_separated=rng.random() < .5)
-        whole, split = TerminalReservations(120., 45., **flags), TerminalReservations(120., 45., **flags)
-        for terminal in (whole, split):
-            terminal.geometry_limit, terminal.blockers_limit = limit, max(2, limit)
-        routes = [_terminal_route(rng, f'R{index}') for index in range(10)]
-        flights = [{'flight_id': f'F{index}', 'origin': rng.choice('VW'), 'destination': rng.choice('VW'),
-                    'departure_fato': rng.choice(('F1', 'F2')), 'arrival_fato': rng.choice(('F1', 'F2'))}
-                   for index in range(10)]
-        for index in range(rng.randrange(0, 6)):
-            kind = rng.choice(('departure', 'arrival'))
-            assert split.acquire(flights[index], routes[index], kind) == whole.acquire(
-                flights[index], routes[index], kind)
-        split.begin_pass(check=check)
+        kept, routes, flights = _terminal_book(rng, limit, 10)
         for _ in range(60):
             action, index = rng.random(), rng.randrange(10)
             flight = flights[index]
+            name = (flight['flight_id'], 'departure')
             route = routes[rng.randrange(10)] if rng.random() < .2 else routes[index]
-            if action < .5:
-                assert split.blockers(flight, route, 'departure') == whole.blockers(flight, route, 'departure')
-            elif action < .75:
-                assert split.acquire(flight, route, 'departure') == whole.acquire(flight, route, 'departure')
-            elif action < .9:
-                assert (split.release(flight['flight_id'], 'departure')
-                        == whole.release(flight['flight_id'], 'departure'))
+            claims = list(kept.claims)
+            if action < .55:
+                assert kept.blockers(flight, route, 'departure') == _read_again(kept, flight, route)
+            elif action < .8:
+                expected = _read_again(kept, flight, route)
+                assert kept.acquire(flight, route, 'departure') == expected
+                if not expected and name not in claims:
+                    claims.append(name)
             else:
-                split.confirm(flight['flight_id'], 'departure')
-            assert list(split.claims) == list(whole.claims)
-            if not check:
-                assert list(split._geometry) == list(whole._geometry), 'the same pair geometry is read and kept'
-            assert list(split._blockers) == list(whole._blockers)
-        split.end_pass()
-
-
-def test_the_end_of_a_pass_notices_a_standing_claim_that_moved():
-    from engine.simulation.terminal_reservations import TerminalReservations
-    rng = random.Random(2)
-    terminal = TerminalReservations(120., 45., assume_distinct_fatos_separated=True)
-    flight = {'flight_id': 'F1', 'origin': 'V', 'destination': 'W', 'departure_fato': 'F1', 'arrival_fato': 'F1'}
-    terminal.claims[('F0', 'departure')] = {'route': _terminal_route(rng, 'R0'), 'vertiport': 'V', 'fato': 'F2'}
-    terminal.begin_pass(check=True)
-    assert terminal.acquire(flight, _terminal_route(rng, 'R1'), 'departure') == []
-    terminal.confirm('F1', 'departure')
-    terminal.end_pass(check=True)
-    terminal.begin_pass(check=True)
-    terminal.release('F0', 'departure')
-    with pytest.raises(AssertionError, match='terminal claims'):
-        terminal.end_pass(check=True)
+                assert kept.release(*name) == (name in claims)
+                claims = [claim for claim in claims if claim != name]
+            assert list(kept.claims) == claims
 
 
 @pytest.mark.parametrize('limit', [3, 40, 8192])
 def test_terminal_answers_follow_the_bundle_attempts_of_a_pass(limit):
     """The pass pattern: members acquire in turn while others ask, then all commit or all withdraw."""
-    from engine.simulation.terminal_reservations import TerminalReservations
     rng = random.Random(40 + limit)
     for _ in range(30):
-        flags = dict(assume_mixed_separated=rng.random() < .4,
-                     assume_distinct_fatos_separated=rng.random() < .5)
-        whole, split = TerminalReservations(120., 45., **flags), TerminalReservations(120., 45., **flags)
-        for terminal in (whole, split):
-            terminal.geometry_limit, terminal.blockers_limit = limit, max(2, limit)
-        routes = [_terminal_route(rng, f'R{index}') for index in range(14)]
-        flights = [{'flight_id': f'F{index}', 'origin': rng.choice('VW'), 'destination': rng.choice('VW'),
-                    'departure_fato': rng.choice(('F1', 'F2')), 'arrival_fato': rng.choice(('F1', 'F2'))}
-                   for index in range(14)]
-        for index in range(rng.randrange(0, 6)):
-            kind = rng.choice(('departure', 'arrival'))
-            assert split.acquire(flights[index], routes[index], kind) == whole.acquire(
-                flights[index], routes[index], kind)
-        split.begin_pass(check=False)
+        kept, routes, flights = _terminal_book(rng, limit, 14)
         for _ in range(30):
-            prepared = []
+            before, prepared = list(kept.claims), []
             for member in rng.sample(range(14), rng.randrange(1, 4)):
-                if (flights[member]['flight_id'], 'departure') in whole.claims:
+                if (flights[member]['flight_id'], 'departure') in kept.claims:
                     continue
                 for asked in rng.sample(range(14), 3):
-                    assert (split.blockers(flights[asked], routes[asked], 'departure')
-                            == whole.blockers(flights[asked], routes[asked], 'departure'))
-                answer = split.acquire(flights[member], routes[member], 'departure')
-                assert answer == whole.acquire(flights[member], routes[member], 'departure')
-                if not answer:
+                    assert kept.blockers(flights[asked], routes[asked], 'departure') == _read_again(kept, flights[asked], routes[asked])
+                expected = _read_again(kept, flights[member], routes[member])
+                assert kept.acquire(flights[member], routes[member], 'departure') == expected
+                if not expected:
                     prepared.append(member)
-                assert list(split._geometry) == list(whole._geometry)
             if rng.random() < .3:
-                for member in prepared:
-                    split.confirm(flights[member]['flight_id'], 'departure')
+                before += [(flights[member]['flight_id'], 'departure') for member in prepared]
             else:
                 for member in reversed(prepared):
-                    assert (split.release(flights[member]['flight_id'], 'departure')
-                            == whole.release(flights[member]['flight_id'], 'departure'))
-            assert list(split.claims) == list(whole.claims)
-            assert list(split._blockers) == list(whole._blockers)
-        split.end_pass(check=True)
+                    assert kept.release(flights[member]['flight_id'], 'departure')
+            assert list(kept.claims) == before

@@ -1,9 +1,9 @@
-#include "aerodt/digital_twin/runtime/simulation_world.hpp"
+#include "aerodt/engine/runtime/simulation_world.hpp"
 
 #include <stdexcept>
 #include <utility>
 
-namespace aerodt::digital_twin::runtime {
+namespace aerodt::engine::runtime {
 
 SimulationWorld::SimulationWorld(std::chrono::nanoseconds step) : clock_(step) {}
 
@@ -103,4 +103,4 @@ std::size_t SimulationWorld::VehicleCount() const noexcept { return vehicles_.si
 
 std::size_t SimulationWorld::TrajectoryActorCount() const noexcept { return actors_.size(); }
 
-}  // namespace aerodt::digital_twin::runtime
+}  // namespace aerodt::engine::runtime

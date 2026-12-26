@@ -73,6 +73,11 @@ def coating(b, form, label, mat, role=None):
     return finish(b,key,form,mat)
 
 
+# The instrument panel of these forms is recessed behind the tapered windscreen, by a part of the height.
+_RECESSED = {"cruise", "tilt"}
+_RECESS = np.array([.12,.072,0.])
+
+
 def interior(b, form, transform):
     # Fitted cabin meshes are a separate source from the light exterior LOD.
     # Keep the seat group below the glazing; never add its hidden passengers.
@@ -87,22 +92,26 @@ def interior(b, form, transform):
             if not name.endswith(("_cushion","_back_shell","_back_pad","_headrest","_pan","_pedestal")):
                 continue
         pos, norm = transform(v,n)
-        if form in ("cruise", "tilt") and name.startswith(("Cabin_panel", "Cabin_screen")):
-            # Recess the instrument panel behind the tapered windscreen.
-            pos[:,2] *= .60
-            pos[:,:2] -= np.array([.12,.072])*b.g["height_m"]
-            norm = unit(norm/[1.,1.,.60])
+        if form in _RECESSED and name.startswith(("Cabin_panel", "Cabin_screen")):
+            pos = pos-_RECESS*b.g["height_m"]
+            if name.startswith("Cabin_panel"):
+                # Narrower, so that its ends stay inside the skin. The screens keep their width and fill it.
+                pos[:,2] *= .60
+                norm = unit(norm/[1.,1.,.60])
+        # The panel stands behind the two small displays under the screens as well (cockpit_console.js).
+        if name == "Cabin_panel":
+            pos[pos[:,1] < pos[:,1].mean(),1] -= .18*np.ptp(pos[:,1])
+        elif name == "Cabin_dashboard_pedestal":
+            pos[:,2] *= 1.21
+            norm = unit(norm/[1.,1.,1.21])
         b.parts.append((node,coating(b,form,label,mat),pos,norm,f,uv))
 
 
-def kp_cabin(b, form, body, gear, sleeve):
+def kp_fit(d, g, form):
+    """The donor's body stretched over this design: how its points move, and the three factors."""
     ref = JOINED[form]
-    d, g = b.d,b.g
     length, width, height = d["length_m"],d["width_m"],g["height_m"]
     sx, sy, sz = length/ref["length"],height/ref["height"],width/ref["beam"]
-    ground = g["clearance_m"]
-    # Preserve the tyre section even when the cabin is stretched. Blend
-    # into the original strut attachment above the axle, at the belly.
     def transform(v,n):
         x,y,z = v.T
         xx = (x-ref["center"])*sx
@@ -110,7 +119,16 @@ def kp_cabin(b, form, body, gear, sleeve):
         if g["wing"]:
             yy -= .213*height*_blend((-xx/length-.18)/.25)
         return np.column_stack((xx,yy,(z-.00127)*sz)),unit(n/[sx,sy,sz])
+    return transform,(sx,sy,sz)
 
+
+def kp_cabin(b, form, body, gear, sleeve):
+    ref = JOINED[form]
+    d, g = b.d,b.g
+    transform,(sx,sy,_) = kp_fit(d,g,form)
+    ground = g["clearance_m"]
+    # Preserve the tyre section even when the cabin is stretched. Blend
+    # into the original strut attachment above the axle, at the belly.
     for item, masks in zip(_library(form)[1],_mounts(form)):
         joint,_,label,paint,v,n,f,uv,mat = item
         if joint or masks[0].all():
@@ -171,9 +189,8 @@ def wheeled_gear(b, gear, form, scale):
         b.parts.append((gear,key,np.column_stack((xx,yy,zz)),n,f,uv))
 
 
-def nasa_cabin(b, form, body, gear, sleeve):
+def nasa_fit(d, g, form):
     center,l,w,belly,roof = _CABINS[form]
-    d,g = b.d,b.g
     h = g["height_m"]
     scale = np.array([d["length_m"]/l,h/(roof-belly),d["width_m"]/w])
     def transform(v,n):
@@ -181,6 +198,14 @@ def nasa_cabin(b, form, body, gear, sleeve):
         if g["wing"] and form!="urban":
             pos[:,1] -= .17*h*_blend((-pos[:,0]/d["length_m"]-.18)/.25)
         return pos,unit(n/scale)
+    return transform,scale
+
+
+def nasa_cabin(b, form, body, gear, sleeve):
+    _,_,_,belly,_ = _CABINS[form]
+    d,g = b.d,b.g
+    h = g["height_m"]
+    transform,scale = nasa_fit(d,g,form)
 
     roles = {"NASA_Glazing":"canopy","NASA_Livery_body":"shell","NASA_Livery_Pillar":"pillar",
              "NASA_Livery_belly":"belly","NASA_Livery_stripe":"trim","NASA_Livery_boom":"sponson",
@@ -207,12 +232,60 @@ def nasa_cabin(b, form, body, gear, sleeve):
     interior(b,form,transform)
 
 
+def body_form(d, g):
+    """Whose body the design wears."""
+    return d.get("body_style") or ("kp2a" if d["seats"]==4 else "urban" if not g["wing"] else
+                                   "cruise" if g["pusher"] else "tilt")
+
+
+# How far the pilot's eye is behind the screens in the metres of the donor, before the back of his seat. A large cabin does not
+# lengthen his arm. The screens are 28 degrees below the horizon, as in the finished cockpit of KP-2A.
+_REACH = {"interior": .60, "tilt": .70, "cruise": .72, "urban": .75}
+_ARM_M = .76
+_BELOW = math.tan(math.radians(28.))
+# The column of the weather and its gap, of the width of the lower display (cockpit_console.css: 550 + 24 of 1727 px).
+_WEATHER_PART = 574/1727
+
+
+def cockpit_record(d, g):
+    """Where the pilot of this design sits and the three screens before him, as `cockpit` of a model's asset.json has it.
+
+    In the frame of the model: forward, up, right in metres. None without seats."""
+    if not d["seats"]:
+        return None
+    form = body_form(d,g)
+    if form in JOINED:
+        source_form = "interior"
+        transform,scale = kp_fit(d,g,form)
+    else:
+        source_form = form
+        transform,scale = nasa_fit(d,g,form)
+    screens = []
+    for name,_,_,v,n,_,_ in pieces(source_form):
+        if not name.startswith("Cabin_screen_"):
+            continue
+        pos,_ = transform(v,n)
+        if form in _RECESSED:
+            pos = pos-_RECESS*g["height_m"]
+        low,high = pos.min(axis=0),pos.max(axis=0)
+        # Upright glass, its face towards the seats.
+        screens.append(dict(id=name.removeprefix("Cabin_screen_"),
+                            center=[float(low[0]),float((low[1]+high[1])/2),float((low[2]+high[2])/2)],
+                            width=float(high[2]-low[2]),height=float(high[1]-low[1]),right=[0.,0.,1.],up=[0.,1.,0.]))
+    nav = next(s for s in screens if s["id"]=="nav")
+    middle = nav["center"]
+    reach = min(_ARM_M,_REACH[source_form]*float(scale[0]))
+    # The lower display (cockpit_console.css) has three parts, and the first, the weather, is the KP2A's alone. No lever
+    # stands before this panel: the two others are in the middle under the screens.
+    width = 2.1*nav["width"]
+    lower = dict(nav,id="console",center=[middle[0],middle[1]-.96*nav["height"],middle[2]-_WEATHER_PART/2*width],width=width,height=.72*nav["height"])
+    return dict(schema_version=1,eye=[middle[0]-reach,middle[1]+_BELOW*reach,0.],
+                forward=[1.,0.,0.],up=[0.,1.,0.],passenger_seats=d["seats"],screens=screens,cockpit_module=dict(lower_display=lower))
+
+
 def cabin(b):
     d,g = b.d,b.g
-    form = d.get("body_style")
-    if not form:
-        form = ("kp2a" if d["seats"]==4 else "urban" if not g["wing"] else
-                "cruise" if g["pusher"] else "tilt")
+    form = body_form(d,g)
     body,gear = b.node("Fuselage",0),b.node("Gear",0)
     sleeve = None
     if g["wing"]:

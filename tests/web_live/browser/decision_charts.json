@@ -872,7 +872,7 @@
     "step": 1,
     "default": 8.0,
     "scope": "live",
-    "note": "수직 이착륙의 획득 반경 상한. 순항은 단일 비행과 같은 선회 경유점 반경을 쓴다."
+    "note": "수직 이착륙의 획득 반경 상한. 순항은 계획 비행과 같은 선회 경유점 반경을 쓴다."
    },
    {
     "id": "turn_capture_m",
@@ -939,7 +939,7 @@
     "label": "역천이 여유 거리",
     "unit": "m",
     "node": "brake",
-    "min": 0,
+    "min": 10,
     "max": 1000,
     "step": 10,
     "default": 100.0,
@@ -1148,31 +1148,6 @@
   ],
   "parameters": [
    {
-    "id": "turnaround_scale",
-    "label": "재정비 시간 배율",
-    "unit": "×",
-    "node": "ready",
-    "min": 0.2,
-    "max": 3.0,
-    "step": 0.05,
-    "default": 1.0,
-    "scope": "live",
-    "source": "vertiport",
-    "note": "좌석 등급별 재정비 시간(2석 8분, 4석 10분, 6석 12분, 8석 15분)에 곱한다. 데크 차트와 같은 값이다 — 재정비는 데크 위에서 일어나고 그 시간을 쓰는 것은 운항사다."
-   },
-   {
-    "id": "departure_lead_s",
-    "label": "출발 허가 요청 여유",
-    "unit": "초",
-    "node": "permit",
-    "min": 0,
-    "max": 600,
-    "step": 10,
-    "default": 0.0,
-    "scope": "live",
-    "note": "유도로에 나가기 전에 이만큼 미리 묻는다. 0이면 출발 시각에 맞춰 묻는다."
-   },
-   {
     "id": "fato_departure_separation_s",
     "label": "연속 출발 간격",
     "unit": "초",
@@ -1231,7 +1206,7 @@
     "id": "unload",
     "kind": "action",
     "text": "승객이 내린다",
-    "detail": "내리는 시간은 계획의 도보 구간에서 오고, 아래 값이 그 하한이다",
+    "detail": "내리는 시간은 계획의 도보 구간에서 온다",
     "next": "ready"
    },
    {
@@ -1263,30 +1238,6 @@
     "scope": "live",
     "source": "psu",
     "note": "PSU 차트와 같은 값이다. 어느 쪽에서 바꿔도 같이 바뀐다."
-   },
-   {
-    "id": "alighting_min_s",
-    "label": "최소 하기 시간",
-    "unit": "초",
-    "node": "unload",
-    "min": 0,
-    "max": 300,
-    "step": 1,
-    "default": 8.0,
-    "scope": "live",
-    "note": "계획이 도보 구간을 만들지 못한 편의 하한. 도착이 즉시 끝나지 않도록 한다."
-   },
-   {
-    "id": "turnaround_scale",
-    "label": "재정비 시간 배율",
-    "unit": "×",
-    "node": "ready",
-    "min": 0.2,
-    "max": 3.0,
-    "step": 0.05,
-    "default": 1.0,
-    "scope": "live",
-    "note": "좌석 등급별 재정비 시간(2석 8분, 4석 10분, 6석 12분, 8석 15분)에 곱한다. 줄이면 같은 기체로 하루에 더 많이 난다. 운항사 차트에도 같은 값이 보인다."
    },
    {
     "id": "reassign_stand",

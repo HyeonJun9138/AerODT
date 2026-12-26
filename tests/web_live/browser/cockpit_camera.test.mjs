@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CockpitCamera, fixedPilotView, PilotHead} from '../../../visualization/web/cockpit_camera.js';
+import {CockpitCamera, firstLook, fixedPilotView, freeMiddle, PilotHead, shiftLens} from '../../../visualization/web/cockpit_camera.js';
 const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 class V {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});} static clone(p){return new V(p.x,p.y,p.z);}}
 const C={Cartesian3:V,SceneMode:{SCENE3D:3},Matrix4:{IDENTITY:identity,clone:m=>[...m]}};
@@ -181,3 +181,75 @@ test('KP-2 overhead preloading and handoff share the pilot eye, pitch and zoom w
  assert.equal(f.cockpit.preset,'pilot');near(f.camera.frustum.fov,78*Math.PI/180);
 });
 
+// Three screens 0.6 m ahead of the eye, `drop` metres under it, 0.18 m high.
+const panel=drop=>({eye:[0,1,0],forward:[1,0,0],up:[0,1,0],
+ screens:[-.25,0,.25].map((side,i)=>({id:'s'+i,center:[.6,1-drop,side],width:.2,height:.18}))});
+test('the first look shows the three screens whole and keeps the horizon in the picture',()=>{
+ const RAD=Math.PI/180,high=firstLook(panel(.25),1.4,-20*RAD,78);
+ near(high.pitch,-20*RAD);assert.equal(high.fov,78);
+ for(const aspect of [1.4,1.55,1.7]){
+  const low=firstLook(panel(.62),aspect,-20*RAD,78),half=Math.tan(low.fov*RAD/2)/aspect,bottom=Math.atan2(-.71,.6);
+  assert.ok(low.pitch<-20*RAD&&low.fov<=88);
+  assert.ok(Math.tan(low.pitch-bottom)<half,'the lower edge of the screens');
+  assert.ok(Math.tan(-low.pitch)<half,'the horizon');
+ }
+ for(const [drop,wider] of [[.35,true],[.62,false]]){
+  const lying=firstLook(panel(drop),2.6,-20*RAD,78),half=Math.tan(lying.fov*RAD/2)/2.6;
+  assert.ok(Math.tan(-lying.pitch)<half,'a low window keeps the horizon');
+  assert.equal(lying.fov>78,wider,'the angle widens only where the screens fit then');
+ }
+ near(firstLook(profile,1.4).pitch,-22*RAD);
+ const head=new PilotHead(10,-20);head.showScreens(panel(.62),1.7,78);
+ const fitted=head.pitch;assert.ok(fitted<-20*RAD&&head.fov>78);
+ head.showScreens(panel(.62),1.2,78);assert.ok(head.pitch>fitted,'the first look follows the shape of the window');
+ head.drag(10,10);const seen=head.pitch;head.showScreens(panel(.62),1.7,78);assert.equal(head.pitch,seen,'the pilot looks by himself');
+});
+
+test('a seat beside the middle of its panel turns the head until the screens are whole',()=>{
+ const RAD=Math.PI/180,beside={...panel(.25),eye:[0,1,-.3]},look=firstLook(beside,1.6,-20*RAD,78),edge=Math.tan(39*RAD);
+ assert.ok(look.yaw>0&&look.yaw<20*RAD,'to the right, where the screens are, and no further than they need');
+ assert.ok(look.reach*1.1<edge&&firstLook(panel(.25),1.6,-20*RAD,78).yaw===0);
+ near(firstLook({...beside,eye:[0,1,.3]},1.6,-20*RAD,78).yaw,-look.yaw);
+ assert.equal(firstLook(beside,.46,-20*RAD,78).yaw,0,'on a phone they do not fit, the head stays');
+ const head=new PilotHead(10,-20);head.showScreens(beside,1.6,78);assert.equal(head.yaw,look.yaw);
+ const f=fixture();f.cockpit.enter({entityId:'uam1',profile:beside});assert.ok(f.cockpit.yaw>0);
+ f.cockpit.look(100,0);f.cockpit.resetLook();assert.ok(f.cockpit.yaw>0&&f.cockpit.yaw<20*RAD);
+});
+
+test('on the map the screens stand beside the open window as well',()=>{
+ const f=fixture(),window={left:780,right:1200,top:200,bottom:740};
+ f.cockpit.C={...C,PerspectiveFrustum:class {clone(){}}};f.viewer.canvas={clientWidth:1200,clientHeight:800};
+ f.cockpit.enter({entityId:'uam1',profile:panel(.25)});
+ const at=(now,windows)=>{f.cockpit.update({matrix:identity,scale:1,epoch:1,now,windows});return f.camera.frustum.shift??0;};
+ assert.equal(at(0,[]),0);
+ const first=at(16,[window]);assert.ok(first<0&&first>-.1,'it moves there');
+ let now=16;while(now<2000)at(now+=16,[window]);
+ const free=freeMiddle([window],1200,800,f.cockpit.reach,f.camera.frustum);
+ assert.ok(free<-.2);near(at(now,[window]),free);
+ while(now<4000)at(now+=16,[]);
+ assert.equal(at(now,[]),0,'and back when the window is closed');
+});
+
+test('the seat\'s middle moves beside a window that reaches down to the screens',()=>{
+ const window={left:12,right:274,top:12,bottom:697},chip={left:960,right:1180,top:12,bottom:66};
+ assert.equal(freeMiddle([],1192,848),0);assert.equal(freeMiddle([chip],1192,848),0);
+ near(freeMiddle([window,chip],1192,848),274/1192);
+ near(freeMiddle([window,{left:930,right:1180,top:12,bottom:700}],1192,848),(274+930)/1192-1);
+ assert.equal(freeMiddle([{left:0,right:390,top:300,bottom:700}],390,700),0,'a sheet leaves no side');
+ const lens={fov:78*Math.PI/180,aspectRatio:.75},half=Math.tan(39*Math.PI/180)*.75;
+ near(freeMiddle([window],768,1024,.5,lens),1-.5*1.06/half);
+ assert.equal(freeMiddle([window],768,1024,2,lens),0);
+});
+
+test('a shifted lens keeps its share of the picture through every near wall and every clone',()=>{
+ class PerspectiveFrustum {
+  constructor(){Object.assign(this,{fov:1.2,aspectRatio:1.5,near:.1,xOffset:0});}
+  clone(to=new PerspectiveFrustum()){to.fov=this.fov;to.aspectRatio=this.aspectRatio;to.near=this.near;return to;}
+ }
+ const C={PerspectiveFrustum},lens=new PerspectiveFrustum();
+ shiftLens(C,lens,0);assert.equal(lens.xOffset,0);
+ shiftLens(C,lens,.25);near(lens.xOffset,-.25*Math.tan(.6)*.1);
+ const wall=lens.clone();wall.near=40;near(wall.xOffset,-.25*Math.tan(.6)*40);
+ new PerspectiveFrustum().clone(wall);assert.equal(wall.xOffset+0,0,'the next picture drawn with the same clone is straight');
+ shiftLens(C,lens,0);assert.equal(lens.xOffset+0,0);assert.equal(lens.clone(wall).xOffset+0,0);
+});

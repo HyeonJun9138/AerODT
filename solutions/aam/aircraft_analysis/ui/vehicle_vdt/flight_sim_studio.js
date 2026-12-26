@@ -4,7 +4,6 @@
 //   자유 비행: 모드 → 모델 구성 → 비행 (잠실 버티포트에서 직접 조종)
 //   동시 접속 비행: 자유 비행과 같은 단계, 비행 화면에서 같은 서버의 다른 조종사와 함께 (drone/together_link.js)
 //   조건별 시험: 모드 → 모델 구성 → 시험 설정 → 실행 → 결과 (잠실에서 시험별 도착지까지)
-//   계획 비행: 모드 → 비행 조건 → 비행 (고른 두 버티포트 사이, 지도에서 자동 재생 또는 수동 조종; plan_setup.js)
 //
 // One frame (DESIGN.md "한 틀"): the steps stand beside the page's name, the one main action at the bar's end.
 import {Kit, API, request, duration} from './ui_kit.js';
@@ -12,18 +11,17 @@ import {VdtModelStudio, aircraftOptions} from './model_studio.js';
 import {ControllerPanel} from './controller_panel.js';
 import {TestSetup} from './test_setup.js';
 import {TestResults, caseOutcome} from './test_results.js';
-import {PlanSetup} from './plan_setup.js';
 import {profileSketch, pilotSketch} from './profile_diagram.js';
 import {prefersTouch} from '../../../../../platform/web/shell/touch_sticks.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {SimulationDisplay} from '../../../../../platform/web/shell/simulation_display.js';
+import {openDesign} from '../../../../../platform/web/shell/flight_lab_link.js';
 
 const STYLE = new URL('./flight_sim.css', import.meta.url).href;
 const STEPS = {
   manual: [['mode', '모드'], ['model', '기체 설정'], ['flight', '비행']],
   together: [['mode', '모드'], ['model', '기체 설정'], ['flight', '비행']],
   auto: [['mode', '모드'], ['model', '기체 설정'], ['test', '시험 조건'], ['run', '실행'], ['results', '결과']],
-  plan: [['mode', '모드'], ['plan', '비행 조건'], ['flight', '비행']],
 };
 const testFilters=[['all','전체 결과'],['passed','모두 통과'],['failed','실패 포함'],['running','진행 중'],['stopped','중단']];
 function matchesTest(test,filter){
@@ -35,29 +33,20 @@ function matchesTest(test,filter){
 }
 const testTerm=text=>String(text??'').normalize('NFKC').toLowerCase().replace(/[\s_\-‑–]/gu,'');
 const clone = value => JSON.parse(JSON.stringify(value));
+// The controller chosen for an aircraft, kept on this computer: 설계 chooses it, the flight room flies with it.
+const CHOSEN = 'aerodt.vehicletwin.kp2.controller.v1/';
 
 // The names of the ways to fly, as the AAM simulation panel says them (2026-12-17).
-export const MODE_NAMES = {manual: '자유 비행', together: '동시 접속 비행', auto: '조건별 시험', plan: '계획 비행'};
+export const MODE_NAMES = {manual: '자유 비행', together: '동시 접속 비행', auto: '조건별 시험'};
 const NICKNAME_MAX = 20;
-
-// How many pilots fly the free flight together on this server now: {count, capacity, pilots}.
-export async function togetherSummary(read,signal) {
-  return read(API+'/together',{signal});
-}
-
-export async function flightAircraft(read,signal) {
-  const catalog=await read(API+'/config',{signal});
-  return aircraftOptions(catalog).map(({id,look})=>({
-    id,exterior:look.exterior,name:look.name,preview:look.preview_url,
-  }));
-}
 
 export class FlightSimStudio {
   // `openFlight(host, prepared, onConfigure)` opens the flight display; `loading` is the app's full-screen loading
-  // ({show(text, options), say(text, share), hide()}), absent in a bare host. `plan` is the map's planned flight
-  // ({aircraft(signal), options(), preview(request), start(request, {aircraft})}), absent where there is no map.
-  constructor({document, window, host, openFlight, loading = null, plan = null}) {
-    Object.assign(this, {document, window, host, openFlight, loading, plan});
+  // ({show(text, options), say(text, share), hide()}), absent in a bare host.
+  // `onView(view)` hears which page of the desk stands, when the list of tests is new and when the set-up is changed, kept
+  // or opened: 설계 shows them in its own bar.
+  constructor({document, window, host, openFlight, loading = null, onView = () => {}}) {
+    Object.assign(this, {document, window, host, openFlight, loading, onView});
     this.kit = new Kit(document);
     this.mode = null; this.view = 'mode';
     this.controllers = new Map();   // model id -> the stored controller chosen for it, or null for the package's own
@@ -74,7 +63,7 @@ export class FlightSimStudio {
     }
     const kit = this.kit, frame = this.frame = this.host.studioFrame ?? null;
     this.root = kit.el('section', 'fs-root');
-    this.root.setAttribute('aria-label', kit.english ? 'Aircraft performance test' : '비행체 성능 시험');
+    this.root.setAttribute('aria-label', kit.english ? 'Flight simulation' : '비행 시뮬레이션');
     this.pane = kit.el('div', 'fs-pane');
     this.modelHost = kit.el('div', 'fs-model');
     this.status = kit.el('p', 'fs-status'); this.status.setAttribute('role', 'status');
@@ -93,7 +82,7 @@ export class FlightSimStudio {
         this.paintActions();
       },
       onError: message => this.note(message, true),
-      onChange: () => this.modelChanged()});
+      onChange: () => this.modelChanged(), onKept: () => this.onView(this.view)});
     this.active = true;
     this.document.addEventListener?.('visibilitychange', this.visibility);
     this.show('mode');
@@ -104,7 +93,20 @@ export class FlightSimStudio {
 
   get model() {return this.models.model;}
   get modelName() {return this.models.aircraft?.name ?? '';}
-  controllerFor(model = this.model) {return this.controllers.get(model) ?? null;}
+  controllerFor(model = this.model) {
+    // Read each time: 설계 and the flight room are two desks that stay open, and the last choice holds on both.
+    try {this.controllers.set(model, this.window.localStorage.getItem(CHOSEN + model) || null);} catch { /* no storage: the choice of this visit */ }
+    return this.controllers.get(model) ?? null;
+  }
+  useController(model, id) {
+    this.controllers.set(model, id);
+    try {
+      if (id) this.window.localStorage?.setItem(CHOSEN + model, id);
+      else this.window.localStorage?.removeItem(CHOSEN + model);
+    } catch { /* no storage: kept for this visit */ }
+  }
+  // The page a flight goes back to: its conditions, the aircraft it was started with, or the model configuration.
+  get before() {return this.mode === 'auto' ? 'test' : this.direct ? 'ready' : 'model';}
   note(message = '', error = false) {this.status.textContent = message; this.status.dataset.error = String(error);}
   modelChanged() {
     if (!this.catalog) {
@@ -124,7 +126,7 @@ export class FlightSimStudio {
   paintSteps() {
     const kit = this.kit;
     this.steps.replaceChildren();
-    if (this.view === 'flight' || (!this.mode && this.view === 'mode')) return;
+    if (this.direct || this.view === 'flight' || (!this.mode && this.view === 'mode')) return;
     const steps = STEPS[this.mode ?? 'manual'];
     const at = steps.findIndex(([id]) => id === this.view);
     const destinations=[];
@@ -138,9 +140,7 @@ export class FlightSimStudio {
       if (index === at) step.setAttribute('aria-current', 'step');
       step.dataset.done = String(index < at);
       const hasTest = this.mode === 'auto' && Boolean(this.testId);
-      // A planned flight's first step is the map's own panel: the frame's way back leads there.
-      const reachable = this.mode === 'plan' ? false
-        : hasTest || index < at || (id === 'model' && this.mode && this.view === 'mode');
+      const reachable = hasTest || index < at || (id === 'model' && this.mode && this.view === 'mode');
       step.disabled = index === at || !reachable || (this.view === 'run' && !this.reviewingRun);
       step.onclick = () => this.show(id, {reviewRun: id === 'run'});
       this.steps.append(step);
@@ -159,14 +159,10 @@ export class FlightSimStudio {
   paintActions() {
     const kit = this.kit, busy = Boolean(this.busy);
     const actions = [];
-    if (this.view === 'model' && (this.mode === 'manual' || this.mode === 'together')) {
+    if (this.view === 'ready' || (this.view === 'model' && (this.mode === 'manual' || this.mode === 'together'))) {
       actions.push(kit.button('비행 화면 열기', () => this.startManual(), {icon: 'forward', kind: 'primary', small: false}));
     } else if (this.view === 'model' && this.mode === 'auto') {
       actions.push(kit.button('시험 조건', () => this.show('test'), {icon: 'forward', kind: 'primary', small: false}));
-    } else if (this.view === 'plan') {
-      const start = kit.button('시뮬레이션 시작', () => this.startPlan(), {icon: 'play', kind: 'primary', small: false});
-      start.disabled = !this.planSetup?.ready;
-      actions.push(start);
     } else if (this.view === 'test') {
       this.testMeta = kit.el('span', 'adt-bar-meta fs-test-meta');
       this.startButton = kit.button('시험 시작', () => this.startTest(), {icon: 'play', kind: 'primary', small: false});
@@ -174,7 +170,7 @@ export class FlightSimStudio {
       this.testSetup?.paintCount();
     } else if (this.view === 'run') {
       if(this.pollProblem){
-        actions.push(kit.button('시험 목록',()=>this.show('mode'),{icon:'list',small:false}));
+        actions.push(kit.button('시험 목록',()=>this.show('mode',{history:true}),{icon:'list',small:false}));
         if(this.pollProblem==='retry')actions.push(kit.button('다시 조회',()=>this.poll(),{icon:'link',small:false}));
       }else actions.push(this.reviewingRun ? kit.button('결과 보기', () => this.show('results'), {icon: 'forward', small: false})
         : kit.button('중단', () => this.stopTest(), {icon: 'stop', small: false}));
@@ -194,11 +190,17 @@ export class FlightSimStudio {
     this.show('mode',{history:true});
   }
 
+  // Behind a test that is gone: the others, or the conditions of a new one.
+  showList() {
+    if (!this.tests?.length) {this.newTest(); return;}
+    this.openHistory();
+    if (this.frame?.key === 'flight_design') this.mode = 'auto';
+  }
+
   show(view, {reviewRun = false, history = false} = {}) {
     if (!this.active) return;
     if (this.view === 'model' && view === 'test' && !this.models.validate()) return;
     if (this.view === 'results' && view !== 'results') this.results?.leave();
-    if (this.view === 'plan' && view !== 'plan') this.planSetup?.leave();
     const finishing = view === 'results' && this.flight?.state?.time_s > 0
       ? this.flight.test?.cases[this.flight.caseIndex]?.index : undefined;
     if (view !== 'flight') this.leaveFlight();
@@ -216,7 +218,7 @@ export class FlightSimStudio {
     if (model && this.models.data && !this.models.panel) this.models.render();
     if (view !== 'flight') this.pane.scrollTop = 0;
     if (view === 'mode') this.paintMode();
-    else if (view === 'plan') this.paintPlan();
+    else if (view === 'ready') this.paintReady();
     else if (view === 'test') this.paintTest();
     else if (view === 'run') {
       this.runView = null;
@@ -226,44 +228,61 @@ export class FlightSimStudio {
     else if (view === 'results') this.paintResults(finishing);
     this.paintSteps();
     this.paintActions();
+    this.onView(view);
   }
 
   // The map has already asked for the mode. Verify against the desk's live
   // catalogue and keep existing model drafts. This only opens configuration.
   // `nickname` is what a 동시 접속 비행 pilot is called on the others' screens (any text, one line).
-  configureFlight({id, exterior, mode, nickname, key}) {
-    // 계획 비행 needs no VDT model: it opens at once with the aircraft chosen on the map.
-    if(mode==='plan'){
-      if(!this.active||this.busy||!this.plan||(this.view==='run'&&!this.reviewingRun))return false;
-      this.pendingFlight=null;this.testId=null;this.nickname='';
-      this.planChoice={key};
-      this.mode='plan';
-      this.show('plan');
-      return true;
-    }
+  // `start` goes straight into the flight room (비행 시뮬레이션 has chosen everything); without it the model configuration
+  // opens first.
+  configureFlight({id, exterior, mode, nickname, start = false}) {
     if(!this.active||this.busy||!['manual', 'together', 'auto'].includes(mode))return false;
     if(!this.catalog){
-      this.pendingFlight={id,exterior,mode,nickname};
+      this.pendingFlight={id,exterior,mode,nickname,start};
       return false;
     }
     if(this.view==='run'&&!this.reviewingRun)return false;
     const valid=aircraftOptions(this.catalog).some(row=>row.id===id&&row.look.exterior===exterior);
     if(!valid){
-      this.show('mode');
-      this.note('기체 목록이 변경되었습니다. 기체를 다시 선택하세요.',true);
+      this.direct=false;this.show('mode');
+      this.note('기체 목록 변경됨, 다시 선택 필요',true);
       return false;
     }
     this.models.selectAircraft(id,exterior);
     if(this.model!==id||this.models.aircraft?.exterior!==exterior)return false;
     this.testId=null;
     this.nickname=mode==='together'?String(nickname??'').replace(/\s+/gu,' ').trim().slice(0,NICKNAME_MAX):'';
-    this.choose(mode);
+    this.direct=Boolean(start)&&mode!=='auto';
+    if(!this.direct){this.choose(mode);return true;}
+    this.mode=mode;
+    this.show('ready');
+    void this.startManual();
     return true;
   }
 
+  // The aircraft about to be flown, seen when the room could not be opened or was left: one press opens it again.
+  paintReady() {
+    const kit = this.kit, wrap = kit.el('div', 'fs-ready'), art = kit.el('div', 'fs-ready__art');
+    void this.models.preparePortrait()?.then?.(canvas => {
+      if (!art.isConnected) return;
+      if (canvas) {art.append(canvas); return;}
+      const photo = kit.el('img'); photo.src = this.models.aircraft?.preview_url ?? ''; photo.alt = ''; art.append(photo);
+    });
+    wrap.append(art, kit.el('h2', 'fs-modes__title', this.modelName));
+    this.pane.replaceChildren(wrap);
+  }
+
   choose(mode) {
+    this.direct = false;
     this.mode = mode;
     this.show('model');
+  }
+
+  // 설계 has the aircraft in the steps before: a new test begins with its conditions there.
+  newTest() {
+    if (this.frame?.key !== 'flight_design') {this.choose('auto'); return;}
+    this.mode = 'auto'; this.show('test');
   }
 
   paintMode() {
@@ -276,10 +295,9 @@ export class FlightSimStudio {
       return;
     }
     const title=kit.el('header','fs-modes__heading');
-    title.append(kit.el('h2','fs-modes__title','비행 방식 선택'),
-      kit.el('p',null,'자유 비행 또는 조건별 자동 비행을 통한 성능 평가'));
+    title.append(kit.el('h2','fs-modes__title','비행 방식 선택'));
     const cards = kit.el('div', 'fs-modes__cards');
-    const card = (mode, name, line, sketch) => {
+    const card = (mode, name, line, sketch, next, press) => {
       const node = kit.el('button', 'fs-mode');
       node.type = 'button'; node.dataset.mode = mode;
       // A card chosen is heard as the home's cards are.
@@ -288,19 +306,20 @@ export class FlightSimStudio {
       node.onpointerenter = node.onfocus = () => this.models.preparePortrait();
       const art = kit.el('div', 'fs-mode__art'); art.append(sketch);
       const go=kit.el('span','fs-mode__go');
-      go.append(kit.el('span',null,'기체 선택'),kit.icon('forward',16)??'');
+      go.append(kit.el('span',null,next),kit.icon('forward',16)??'');
       node.append(kit.el('strong', null, name), kit.el('span', 'fs-mode__line', line), go, art);
-      node.onclick = () => this.choose(mode);
+      node.onclick = press;
       return node;
     };
     const touch = prefersTouch(this.document.defaultView);
     cards.append(
       card('manual', MODE_NAMES.manual, touch ? '화면 스틱 조종 및 실시간 비행 데이터 확인' :
-        '키보드 또는 화면 스틱 조종 및 실시간 비행 데이터 확인', pilotSketch(this.document, touch)),
-      card('auto', MODE_NAMES.auto, '항로 및 바람 조건별 자동 비행 결과 비교', profileSketch(this.document)));
+        '키보드 또는 화면 스틱 조종 및 실시간 비행 데이터 확인', pilotSketch(this.document, touch), '기체 선택', () => this.choose('manual')),
+      // The tests have one place, step 4 of 설계.
+      card('auto', MODE_NAMES.auto, '항로 및 바람 조건별 자동 비행 결과 비교', profileSketch(this.document), '설계, 검증 비행',
+        () => openDesign(this.window, 'test', this.models.aircraft?.exterior === 'skid' ? 'KP2A-SKID' : 'KP2A')));
     wrap.append(title, cards);
-    this.recent = kit.el('section', 'fs-recent');
-    wrap.append(this.recent);
+    this.recent = null;
     this.pane.replaceChildren(wrap);
     if (!this.catalog && this.models?.status?.dataset.error === 'true') {
       this.note(this.models.status.textContent, true);
@@ -311,7 +330,6 @@ export class FlightSimStudio {
         if (!this.catalog && this.active) this.paintMode();
       }, {icon:'undo'}));
     }
-    this.paintRecent();
   }
 
   async loadRecent() {
@@ -322,6 +340,7 @@ export class FlightSimStudio {
       const data = await request(this.window, '/tests', {signal});
       if (signal.aborted) return;
       this.tests = data.tests;
+      this.onView(this.view);
     } catch (error) {
       if(signal.aborted)return;
       this.recentError=true;
@@ -335,7 +354,7 @@ export class FlightSimStudio {
     if(!this.recent)return;
     this.recent.replaceChildren();
     if(this.history&&this.recentError){
-      this.recent.append(kit.el('p','adt-empty','시험 기록을 불러오지 못했습니다.'),
+      this.recent.append(kit.el('p','adt-empty','시험 목록 열기 실패'),
         kit.button('다시 불러오기',()=>this.loadRecent(),{icon:'undo'}));
       return;
     }
@@ -343,9 +362,8 @@ export class FlightSimStudio {
       if(!this.history)return;
       if(!this.tests){this.recent.append(kit.el('p','adt-empty','시험 기록 불러오는 중…'));return;}
       const empty=kit.el('div','fs-history__empty'),copy=kit.el('div');
-      copy.append(kit.el('h2','fs-modes__title','저장된 성능 시험 결과가 없습니다.'),
-        kit.el('p',null,'항로 및 바람 조건별 자동 비행 결과 비교'),
-        kit.button('새 시험 설정',()=>this.choose('auto'),{icon:'plus',kind:'primary',small:false}));
+      copy.append(kit.el('h2','fs-modes__title','저장된 시험 없음'),
+        kit.button('새 시험',()=>this.newTest(),{icon:'plus',kind:'primary',small:false}));
       const art=kit.el('div','fs-mode__art');art.setAttribute('aria-hidden','true');
       art.append(profileSketch(this.document));empty.append(copy,art);this.recent.append(empty);
       return;
@@ -358,8 +376,7 @@ export class FlightSimStudio {
     const select=kit.select(testFilters,this.recentFilter??'all',value=>{
       this.recentFilter=value;this.recentLimit=8;render();
     },{label:'시험 결과 필터'});
-    header.append(kit.el('h3',null,this.history?'비행체 성능 시험 결과':'최근 시험'),count,search,select);
-    if(this.history)header.append(kit.button('새 시험 설정',()=>this.choose('auto'),{icon:'plus'}));
+    header.append(kit.el('h3',null,'시험 목록'),count,search,select,kit.button('새 시험',()=>this.newTest(),{icon:'plus'}));
     const list=kit.el('div','fs-recent__list');
     const more=kit.button('더 보기',()=>{
       const first=this.recentLimit??8;this.recentLimit=first+8;render();
@@ -374,7 +391,7 @@ export class FlightSimStudio {
       count.textContent=matches.length+' / '+tests.length;
       more.hidden=matches.length<=limit;
       list.replaceChildren(...matches.slice(0,limit).map(row=>makeRow(row.test)));
-      if(!matches.length)list.append(kit.el('p','adt-empty','조건에 맞는 시험이 없습니다.'));
+      if(!matches.length)list.append(kit.el('p','adt-empty','조건에 맞는 시험 없음'));
     };
     search.oninput=()=>{this.recentQuery=search.value;this.recentLimit=8;render();};
     const dates = new Intl.DateTimeFormat(this.document.documentElement?.lang === 'en' ? 'en-US' : 'ko-KR',
@@ -397,37 +414,6 @@ export class FlightSimStudio {
     render();
   }
 
-  // --- planned flight --------------------------------------------------------------------------------------
-  paintPlan() {
-    this.planSetup ??= new PlanSetup({kit: this.kit, window: this.window, service: this.plan,
-      onChange: () => {if (this.view === 'plan') this.paintActions();}});
-    if (this.planChoice) {this.planSetup.choose(this.planChoice); this.planChoice = null;}
-    this.pane.replaceChildren(this.planSetup.render());
-  }
-
-  // One press: the map saves the plan, flies it (or seats the pilot) and stands it on the globe behind the
-  // loading cover; this page stays as it is until the flight is there, or says why it is not.
-  async startPlan() {
-    const setup = this.planSetup;
-    if (!setup || this.busy || this.view !== 'plan') return;
-    const request = setup.request();
-    if (!request) {this.note(setup.problem ?? '', true); return;}
-    this.busy = this.pane.inert = this.steps.inert = true;
-    this.note(); this.paintActions();
-    try {await this.plan.start(request, {aircraft: setup.aircraft});}
-    catch (error) {if (this.active && !error?.cancelled) this.note(error?.message || '비행을 시작하지 못했습니다.', true);}
-    finally {
-      this.busy = this.pane.inert = this.steps.inert = false;
-      if (this.active) this.paintActions();
-    }
-  }
-
-  // The aircraft in hand, for the map's panel to show again on the way back.
-  chosenAircraft() {
-    if (this.mode === 'plan') return this.planSetup?.aircraft ? {key: this.planSetup.aircraft.key} : null;
-    return this.model ? {id: this.model, exterior: this.models.aircraft?.exterior} : null;
-  }
-
   paintTest() {
     this.testSetup ??= new TestSetup({kit: this.kit, window: this.window, studio: this});
     this.pane.replaceChildren(this.testSetup.render());
@@ -440,7 +426,7 @@ export class FlightSimStudio {
 
   // --- flying ----------------------------------------------------------------------------------------------
   flightCover(current,visual=false) {
-    const expected=visual?'test':'model';
+    const expected=visual?'test':this.before;
     const attempt={submitted:false};
     const cancel=()=>{
       if(!current()||this.view!==expected||!this.models.busy)return;
@@ -452,7 +438,7 @@ export class FlightSimStudio {
       this.busy=this.pane.inert=this.steps.inert=false;
       this.paintActions();
       this.loading?.hide();
-      this.note(attempt.submitted?'비행 화면 열기를 취소했습니다. 저장된 시험은 최근 시험에서 확인하세요.':'');
+      this.note(attempt.submitted?'비행 화면 열기 취소, 시험 목록에 저장됨':'');
       this.actions.querySelector('button')?.focus?.();
     };
     this.loading?.show('비행 시뮬레이션 준비 중…',{model:this.modelName,modelUrl:this.models.aircraft?.model_url,
@@ -465,14 +451,21 @@ export class FlightSimStudio {
       const setup = clone(this.models.setup);
       this.flightCover(current);
       let receipt;
-      try {receipt = await this.models.preview(setup);}
+      try {
+        // A controller chosen earlier may be gone by now.
+        if (this.direct && this.controllerFor()) await this.controllerPanel.load();
+        receipt = await this.models.preview(setup);
+      }
       catch (error) {
         if (current()) this.loading?.hide();
         throw error;
       }
       // A 동시 접속 flight is the free flight with its seat in the room, taken when the flight room opens.
       const together = this.mode === 'together' ? {together: {nickname: this.nickname ?? ''}} : {};
-      if (current()) await this.enterFlight({setup, receipt, controller: this.controllerFor(), ...together}, current);
+      // The room's row 설정 changes between the kept configurations without leaving it.
+      const kept = this.direct ? {setups: this.models.setups(), setupName: this.models.savedName ?? '',
+        preview: setup => this.models.preview(setup)} : {};
+      if (current()) await this.enterFlight({setup, receipt, controller: this.controllerFor(), ...kept, ...together}, current);
     });
   }
 
@@ -494,7 +487,7 @@ export class FlightSimStudio {
       const exterior = this.models.aircraft?.exterior;
       const configure = selectedExterior => {
         if (!this.active || this.stage !== stage || this.view !== 'flight') return;
-        this.show(prepared.test ? 'test' : 'model');
+        this.show(prepared.test ? 'test' : this.before);
         // A gear change in the flight view is still the same physical draft.
         if (!prepared.test && selectedExterior && selectedExterior !== this.models.aircraft?.exterior) {
           this.models.selectAircraft(this.model, selectedExterior);
@@ -503,7 +496,7 @@ export class FlightSimStudio {
         this.steps.tabIndex = -1;
         this.steps.focus({preventScroll:true});
       };
-      const flight = await this.openFlight(stage, {...prepared, catalog, ...(exterior ? {exterior} : {}), flightUrl: API + '/flight'}, configure);
+      const flight = await this.openFlight(stage, {...prepared, catalog, ...(exterior ? {exterior} : {}), flightUrl: API + '/flight'}, this.direct ? null : configure);
       if (!current()) {flight.destroy(); stage.remove(); return false;}
       this.flight = flight;
       const live=()=>current() && this.stage===stage;
@@ -529,7 +522,7 @@ export class FlightSimStudio {
       return true;
     } catch (error) {
       if (!current()||this.stage!==stage)return false;
-      if(this.view==='flight')this.show(prepared.test?'test':'model');
+      if(this.view==='flight')this.show(prepared.test?'test':this.before);
       else this.leaveFlight();
       this.loading?.hide();
       throw error;
@@ -636,7 +629,7 @@ export class FlightSimStudio {
         if(terminal||failures>=4){
           this.pollProblem=terminal?'terminal':'retry';
           const denied=[401,403].includes(error.status);
-          this.note(id+' / '+(missing?'시험을 찾을 수 없습니다':denied?'조회 권한을 확인하세요':terminal?error.message:'진행 상태 미확인')+last,true);
+          this.note(id+' / '+(missing?'시험 없음':denied?'조회 권한 없음':terminal?error.message:'진행 상태 미확인')+last,true);
           this.paintActions();
         }else{
           const seconds=2**failures++;
@@ -692,7 +685,8 @@ export class FlightSimStudio {
     if (this.reviewingRun) details.push({done: '완료', stopped: '중단', interrupted: '중단', pending: '대기', running: '계산 중'}[test.status] ?? test.status);
     else {
       if (progress.running != null && progress.queued != null) details.push(`계산 중 ${progress.running}건, 대기 ${progress.queued}건`);
-      if (progress.eta_s != null) details.push(`남은 시간 약 ${duration(progress.eta_s)}`);
+      // A wait of some seconds is over before it is read.
+      if (progress.eta_s >= 10) details.push(`남은 시간 약 ${duration(progress.eta_s)}`);
     }
     view.eta.textContent = details.join(' / ');
     for (const item of test.cases) {
@@ -725,20 +719,18 @@ export class FlightSimStudio {
     else if (this.view === 'test' && !this.testSetup.controllerSelect.firstElementChild) void this.testSetup.paintControllers();
     if (this.view === 'run') this.poll();
     if (this.view === 'results') this.paintResults();
-    if (this.view === 'plan') this.paintPlan();
   }
 
   deactivate() {
     this.pendingFlight=null;
     if (!this.active) return;
-    if (this.view === 'flight') this.show(this.mode === 'auto' ? 'test' : 'model');
+    if (this.view === 'flight') this.show(this.before);
     else this.leaveFlight();
     this.active = false;
     this.document.removeEventListener?.('visibilitychange', this.visibility);
     this.busy = this.pane.inert = this.steps.inert = false;
     this.stopPolling();
     this.results?.leave();
-    this.planSetup?.leave();
     this.controllerPanel.stop();
     this.models.deactivate();
     this.loading?.hide();

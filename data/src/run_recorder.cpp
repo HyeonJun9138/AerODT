@@ -8,50 +8,16 @@
 #include <string_view>
 #include <utility>
 
+#include "record_text.hpp"
+
 namespace aerodt::data {
 namespace {
 
-std::string Escape(std::string_view value) {
-  std::string escaped;
-  escaped.reserve(value.size());
-  for (const char ch : value) {
-    switch (ch) {
-      case '\\': escaped += "\\\\"; break;
-      case '"': escaped += "\\\""; break;
-      case '\n': escaped += "\\n"; break;
-      case '\r': escaped += "\\r"; break;
-      case '\t': escaped += "\\t"; break;
-      default: escaped += ch; break;
-    }
-  }
-  return escaped;
-}
-
-std::string Timestamp(std::chrono::system_clock::time_point point) {
-  const auto value = std::chrono::system_clock::to_time_t(point);
-  std::tm utc{};
-#ifdef _WIN32
-  gmtime_s(&utc, &value);
-#else
-  gmtime_r(&value, &utc);
-#endif
-  std::ostringstream output;
-  output << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ");
-  return output.str();
-}
-
 std::string MakeRunId(std::chrono::system_clock::time_point now) {
-  const auto value = std::chrono::system_clock::to_time_t(now);
-  std::tm utc{};
-#ifdef _WIN32
-  gmtime_s(&utc, &value);
-#else
-  gmtime_r(&value, &utc);
-#endif
   std::mt19937 generator(std::random_device{}());
   std::uniform_int_distribution<unsigned int> distribution(0, 0xffffffff);
   std::ostringstream output;
-  output << std::put_time(&utc, "%Y%m%dT%H%M%SZ") << '-' << std::hex
+  output << Timestamp(now, "%Y%m%dT%H%M%SZ") << '-' << std::hex
          << std::setw(8) << std::setfill('0') << distribution(generator);
   return output.str();
 }
@@ -176,12 +142,12 @@ void RunRecorder::WriteManifest(std::string_view status, std::string_view error)
     throw std::runtime_error("Unable to flush AeroDT run manifest.");
   }
 
+  // The new description takes the place of the old one in one step: there is always one of them.
   std::error_code filesystem_error;
-  std::filesystem::remove(manifest_path_, filesystem_error);
-  filesystem_error.clear();
   std::filesystem::rename(temporary, manifest_path_, filesystem_error);
   if (filesystem_error) {
-    std::filesystem::remove(temporary);
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
     throw std::runtime_error("Unable to publish AeroDT run manifest: " +
                              filesystem_error.message());
   }

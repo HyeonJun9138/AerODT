@@ -1,7 +1,12 @@
-add_library(aerodt_digital_twin_contracts INTERFACE)
-add_library(AeroDT::DigitalTwinContracts ALIAS aerodt_digital_twin_contracts)
+add_library(aerodt_contracts INTERFACE)
+add_library(AeroDT::Contracts ALIAS aerodt_contracts)
 
-target_include_directories(aerodt_digital_twin_contracts INTERFACE
+target_include_directories(aerodt_contracts INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
-target_link_libraries(aerodt_digital_twin_contracts INTERFACE AeroDT::Foundation)
+target_link_libraries(aerodt_contracts INTERFACE AeroDT::Foundation)
+
+aerodt_calculations(contract_records LIBRARIES
+  AeroDT::Contracts
+  AeroDT::Foundation
+)

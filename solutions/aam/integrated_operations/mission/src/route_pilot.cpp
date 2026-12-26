@@ -1,4 +1,4 @@
-#include "aerodt/user_application/uam_mission/route_pilot.hpp"
+#include "aerodt/solutions/aam/mission/route_pilot.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace aerodt::user_application::uam_mission {
+namespace aerodt::solutions::aam::mission {
 namespace {
 using foundation::math::Vector3;
 constexpr double kLandedRadiusM = 20.0;
@@ -59,14 +59,6 @@ constexpr double kCaptureGain = 0.10;
   return length > 1 ? std::acos(std::clamp((a.x*b.x+a.y*b.y)/length,-1.,1.)) : 0;
 }
 
-// A circular fly-by must fit both the waypoint's passage radius and the room
-// shared with adjacent bends. Adjacent tangent lengths share each leg, so a
-// small kink on a short leg does not reserve half that leg unnecessarily.
-struct TurnPlan {
-  double speed{}, radius{}, tangent{}, angle{};
-  bool rotor_supported{};
-  [[nodiscard]] bool StopsAtVertex() const { return rotor_supported && radius == 0; }
-};
 [[nodiscard]] TurnPlan PlanTurn(const RoutePilotProfile& profile, std::size_t index,
                                 double active_leg_speed) {
   // Plan a geometric corner from the same vertex speed on both sides of its
@@ -114,9 +106,6 @@ struct TurnPlan {
   const double speed = std::min(requested_speed,wing_speed);
   const double planned_radius = speed*speed/profile.turn_lateral_acceleration_mps2;
   return {speed,planned_radius,planned_radius*tangent,angle};
-}
-[[nodiscard]] double CornerSpeed(const RoutePilotProfile& profile, std::size_t index, double speed) {
-  return PlanTurn(profile,index,speed).speed;
 }
 
 // Track the tangent of a feasible rounded corner, with gentle radial error
@@ -181,6 +170,13 @@ RoutePilot::RoutePilot(RoutePilotProfile profile)
     throw std::invalid_argument("invalid geometric turn capability");
 }
 
+TurnPlan RoutePilot::PlannedTurn(std::size_t corner, double leg_speed) {
+  for (const auto& known : known_turns)
+    if (known.corner == corner && foundation::math::SameBits(known.leg_speed, leg_speed)) return known.plan;
+  known_turns.push_back({corner, leg_speed, PlanTurn(options, corner, leg_speed)});
+  return known_turns.back().plan;
+}
+
 bool RoutePilot::LandingYawMutable() const noexcept {
   return !IsComplete() && index + 1 < options.waypoints.size();
 }
@@ -212,6 +208,7 @@ bool RoutePilot::ReplaceArrival(std::size_t expected_index, std::size_t first,
   auto replacement = std::vector<RouteWaypoint>(options.waypoints.begin(), options.waypoints.begin()+first);
   replacement.insert(replacement.end(), suffix.begin(), suffix.end());
   options.waypoints.swap(replacement);
+  known_turns.clear();
   options.landing_yaw_deg = std::remainder(landing_yaw, 360.0);
   return true;
 }
@@ -237,11 +234,11 @@ void RoutePilot::SetHold(std::optional<Vector3> position) {
 }
 
 RoutePilotCommand RoutePilot::Update(
-    const digital_twin::contracts::VehicleState& state, bool grounded,
+    const engine::contracts::VehicleState& state, bool grounded,
     double blend, double observed_tilt_deg) {
-  using digital_twin::simulation::control::simple_flight::
+  using engine::simulation::control::simple_flight::
       PositionYawRateGoalNed;
-  using digital_twin::simulation::control::simple_flight::
+  using engine::simulation::control::simple_flight::
       VelocityYawAngleGoalNed;
   using foundation::math::Vector3;
   if (IsComplete()) return {};
@@ -328,7 +325,7 @@ RoutePilotCommand RoutePilot::Update(
       target.fixed_wing && (index + 1 >= options.waypoints.size() ||
                             !options.waypoints[index + 1].fixed_wing);
   const bool fly_through = index > 0 && target.fixed_wing && !last_winged;
-  const auto current_turn = fly_through ? PlanTurn(options,index,target.speed_mps) : TurnPlan{};
+  const auto current_turn = fly_through ? PlannedTurn(index,target.speed_mps) : TurnPlan{};
   const auto& previous =
       index > 0 ? options.waypoints[index - 1].position_ned_m : origin_ned_m;
   const auto leg = target.position_ned_m - previous;
@@ -420,15 +417,13 @@ RoutePilotCommand RoutePilot::Update(
       // A fly-by crosses the bisector of the incoming/outgoing legs rather
       // than the vertex itself. Only the next ordered leg participates; a
       // nearby crossing or an unrelated route cannot steal progress.
-      const auto outgoing = options.waypoints[index + 1].position_ned_m - target.position_ned_m;
-      const double next_length = std::hypot(outgoing.x, outgoing.y);
-      if (leg_length > 1.0 && next_length > 1.0) {
-        const double bx = leg.x / leg_length + outgoing.x / next_length;
-        const double by = leg.y / leg_length + outgoing.y / next_length;
+      if (leg_length > 1.0 && outgoing_length > 1.0) {
+        const double bx = leg.x / leg_length + outgoing.x / outgoing_length;
+        const double by = leg.y / leg_length + outgoing.y / outgoing_length;
         const double passed = -to_target.x * bx - to_target.y * by;
         reached = reached || ((index != 1 || departure_aligned) &&
             std::hypot(bx, by) > 0.2 && passed >= 0.0 && horizontal_range <= flyby_envelope);
-        const double next_along = (-to_target.x*outgoing.x-to_target.y*outgoing.y)/next_length;
+        const double next_along = (-to_target.x*outgoing.x-to_target.y*outgoing.y)/outgoing_length;
         if (rounded_passage && !reached && passed >= 0 && next_along > current_turn.tangent &&
             horizontal_range > flyby_envelope) {
           // A clearance interruption can leave an uncaptured corner behind
@@ -505,6 +500,7 @@ RoutePilotCommand RoutePilot::Update(
       approach_hold_down_m.reset();
     }
     ++index;
+    known_turns.clear();
     return {};
   }
   if (options.smooth_flight) {
@@ -528,9 +524,9 @@ RoutePilotCommand RoutePilot::Update(
     if (target.fixed_wing) {
       for (std::size_t next = index + 1;
            next < options.waypoints.size() && options.waypoints[next].fixed_wing; ++next) {
-        const auto leg = options.waypoints[next].position_ned_m -
-                         options.waypoints[next - 1].position_ned_m;
-        stopping_range += std::hypot(leg.x, leg.y);
+        const auto fixed_wing_leg = options.waypoints[next].position_ned_m -
+                                     options.waypoints[next - 1].position_ned_m;
+        stopping_range += std::hypot(fixed_wing_leg.x, fixed_wing_leg.y);
       }
     }
     // Look ahead along the existing route, not a straight-line shortcut.
@@ -548,7 +544,7 @@ RoutePilotCommand RoutePilot::Update(
     if (follow_corridor && (!current_turn.StopsAtVertex() || along + lookahead_distance < leg_length)) {
       double lookahead = lookahead_distance;
       double left = std::max(0.0, leg_length - std::clamp(along, 0.0, leg_length));
-      const auto previous_turn = index>1 ? PlanTurn(options,index-1,target.speed_mps) : TurnPlan{};
+      const auto previous_turn = index>1 ? PlannedTurn(index-1,target.speed_mps) : TurnPlan{};
       const bool finish_turn = previous_turn.radius>0 && along<previous_turn.tangent;
       const bool start_turn = current_turn.radius>0 &&
           along>=leg_length-current_turn.tangent-horizontal_speed*kLateralDampingSeconds;
@@ -572,7 +568,7 @@ RoutePilotCommand RoutePilot::Update(
           // Keep the first successor's aim inside the same capture geometry;
           // retain the legacy wing-only preview and all passage tolerances.
           const bool tight = options.turn_lateral_acceleration_mps2 <= 0 ||
-              CornerSpeed(options,index,target.speed_mps) < options.minimum_wing_turn_speed_mps;
+              PlannedTurn(index,target.speed_mps).speed < options.minimum_wing_turn_speed_mps;
           const double next_distance = tight ? std::min(lookahead, flyby_capture_m*.5) : lookahead;
           aim = target.position_ned_m + segment * (std::min(left, next_distance) / left);
           break;
@@ -689,14 +685,14 @@ RoutePilotCommand RoutePilot::Update(
            options.waypoints[corner + 1].fixed_wing && distance < braking_horizon; ++corner) {
         const auto incoming = options.waypoints[corner].position_ned_m -
             (corner ? options.waypoints[corner - 1].position_ned_m : origin_ned_m);
-        const auto outgoing = options.waypoints[corner + 1].position_ned_m -
-                              options.waypoints[corner].position_ned_m;
-        const double a = std::hypot(incoming.x, incoming.y), b = std::hypot(outgoing.x, outgoing.y);
+        const auto leaving = options.waypoints[corner + 1].position_ned_m -
+                             options.waypoints[corner].position_ned_m;
+        const double a = std::hypot(incoming.x, incoming.y), b = std::hypot(leaving.x, leaving.y);
         if (a > 1.0 && b > 1.0) {
           const double angle = std::acos(std::clamp(
-              (incoming.x * outgoing.x + incoming.y * outgoing.y) / (a * b), -1.0, 1.0));
+              (incoming.x * leaving.x + incoming.y * leaving.y) / (a * b), -1.0, 1.0));
           if (angle > (options.turn_lateral_acceleration_mps2>0 ? .01 : kTurnThresholdRad)) {
-            const auto turn = PlanTurn(options,corner,target.speed_mps);
+            const auto turn = PlannedTurn(corner,target.speed_mps);
             const double turn_speed = turn.speed;
             if (turn.rotor_supported) {
               // Budget the physical reversal before reaching the tight bend.
@@ -735,7 +731,7 @@ RoutePilotCommand RoutePilot::Update(
           const double angle = std::acos(std::clamp(
               (incoming.x * leg.x + incoming.y * leg.y) / (length * leg_length), -1.0, 1.0));
           if (angle > (options.turn_lateral_acceleration_mps2>0 ? .01 : kTurnThresholdRad)) {
-            const auto turn = PlanTurn(options,index-1,target.speed_mps);
+            const auto turn = PlannedTurn(index-1,target.speed_mps);
             const double turn_speed = turn.speed;
             const double recovery_distance = turn.radius>0 ? turn.tangent+horizontal_speed*kLateralDampingSeconds
                 : std::min(900.0, horizontal_speed*(7.0+5.0*std::tan(std::min(angle,2.8)*.5)));
@@ -991,4 +987,4 @@ RoutePilotCommand RoutePilot::Update(
   return {goal, target.fixed_wing};
 }
 
-}  // namespace aerodt::user_application::uam_mission
+}  // namespace aerodt::solutions::aam::mission

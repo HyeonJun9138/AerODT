@@ -1,17 +1,26 @@
-"""Simulation setup and operating profiles for the civil drone domain."""
+"""Simulation setup and operating profiles for the civil drone domain.
+
+The pilot's modes, the wind a pilot sets and the angles of the KP2C's panels are calculated in C++: src/mission_catalog.cpp."""
 
 import json
-from math import cos, radians, sin
 
 from engine.dynamics import resolve_flight
+from foundation.native import load
 from models.visual_catalog import KP2_NAMES, display_files
 from .scenarios import departure_path, scenario_catalog
 
+_native = load('mission_catalog')
+wind_ned = _native.wind_ned
+kp2c_runway_panels = _native.kp2c_runway_panels
+kp2c_field_panels = _native.kp2c_field_panels
+# How far each of the KP2C's panels turns either way (deg): the as-built aircraft's stops (vdt_kp2 `surface_limits_deg`).
+KP2C_PANEL_STOPS_DEG = _native.KP2C_PANEL_STOPS_DEG
 
+# With the share of the aircraft's own speed, climb and turn rate that a full stick asks for.
 MODES = {
-    "cinema": {"name": "시네마", "name_en": "Cine", "horizontal": .28, "vertical": .42, "yaw": .40},
-    "normal": {"name": "일반", "name_en": "Normal", "horizontal": .62, "vertical": .72, "yaw": .67},
-    "sport": {"name": "스포츠", "name_en": "Sport", "horizontal": 1., "vertical": 1., "yaw": 1.},
+    "cinema": {"name": "시네마", "name_en": "Cine", **_native.mode_limits("cinema")},
+    "normal": {"name": "일반", "name_en": "Normal", **_native.mode_limits("normal")},
+    "sport": {"name": "스포츠", "name_en": "Sport", **_native.mode_limits("sport")},
 }
 
 # Operating limits and representative pack endurance. The native airframe
@@ -89,40 +98,12 @@ def kp2c_appearance(asset):
 # axis the asset records puts every panel's trailing edge down, so each panel takes its own channel as it is.
 # The precision flight keeps its flight model's three channels (vdt_flight.py SURFACE_BINDINGS).
 KP2C_PANELS = ("KP2_control_surface_0", "KP2_control_surface_3", "KP2_control_surface_2", "KP2_control_surface_1")
-# How far each panel turns either way (deg): the as-built aircraft's stops (vdt_kp2 `surface_limits_deg`).
-KP2C_PANEL_STOPS_DEG = (20., 20., 23., 23.)
 
 
 def kp2c_panel_hinges(asset):
     """The display's hinge for each panel: its node, the axis in the node's frame and its place in `surface_deg`."""
     axes = {hinge["name"]: hinge["axis"] for hinge in asset["vdt_visual"]["control_surfaces"]}
     return [dict(node=name, axis=axes[name], channel=channel, sign=1) for channel, name in enumerate(KP2C_PANELS)]
-
-
-def kp2c_runway_panels(loads):
-    """The panels' angles for the runway flight model's three surfaces (`runway_loads`). Its positive aileron
-    rolls right, elevator raises the nose and rudder turns the nose right. The V tail's two panels share the
-    elevator and take the rudder opposite ways: nose right is the left panel up and the right one down."""
-    aileron, elevator, rudder = loads["aileron_deg"], loads["elevator_deg"], loads["rudder_deg"]
-    angles = (aileron, -aileron, -elevator - rudder, -elevator + rudder)
-    return [max(-stop, min(stop, angle)) for angle, stop in zip(angles, KP2C_PANEL_STOPS_DEG)]
-
-
-def kp2c_field_panels(surfaces, airspeed_mps, wing_speed_mps):
-    """The panels' angles for the field (vertical takeoff) flight model's three surfaces (`surfaces_deg`): one on
-    each wing and one tail surface, each positive when it takes lift off, its trailing edge up. That model turns
-    the nose with its rotors, so both ruddervators follow the one tail surface.
-
-    The model's allocation drives all three hard, to their stops for seconds at a time, at speeds where they
-    carry almost nothing: on the pad and hovering in a wind, moving off in a hover, the ends of a conversion.
-    A panel is therefore drawn by what it does in the air: below the speed at which the wing takes over
-    (`wing_speed_mps`, the package's attached-flow speed) its angle is scaled by the dynamic pressure it has of
-    what it has at that speed, and from there up it is the model's angle.
-    The model's surfaces also travel further (32 deg) than the as-built aircraft's: the drawn panel stops where
-    the aircraft's does."""
-    carried = min(1., (airspeed_mps / wing_speed_mps) ** 2)
-    angles = (-surfaces["WingL"], -surfaces["WingR"], -surfaces["Elevator"], -surfaces["Elevator"])
-    return [max(-stop, min(stop, carried * angle)) for angle, stop in zip(angles, KP2C_PANEL_STOPS_DEG)]
 
 
 def _aircraft(asset_root, identifier, settings, physical, family):
@@ -199,19 +180,3 @@ def select_flight(values, request):
     if model is None or scenario is None or not isinstance(mode, str) or mode not in values["modes"]:
         raise ValueError("선택한 기체, 임무 또는 비행 모드를 찾을 수 없습니다.")
     return model, scenario, mode
-
-
-def wind_ned(wind):
-    """The air's velocity (north, east, down) in m/s for a flight's wind setting: the earlier
-    on/off light wind, or {speed_mps, from_deg} - a speed up to 15 m/s blowing from a bearing."""
-    if isinstance(wind, bool):
-        return (2.6, -.9, 0.) if wind else (0., 0., 0.)
-    if not isinstance(wind, dict):
-        raise ValueError("바람 설정 형식이 올바르지 않습니다.")
-    speed, origin = wind.get("speed_mps", 0), wind.get("from_deg", 0)
-    if not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in (speed, origin)):
-        raise ValueError("바람 설정 형식이 올바르지 않습니다.")
-    if not 0 <= speed <= 15 or not -360 <= origin <= 720:
-        raise ValueError("풍속은 0~15 m/s, 풍향은 0~360°로 정하세요.")
-    bearing = radians(origin)
-    return (-speed * cos(bearing), -speed * sin(bearing), 0.)

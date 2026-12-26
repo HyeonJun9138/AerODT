@@ -145,7 +145,7 @@ export class PredictionPanel {
     const visible=entities.filter(item=>this.role==='psu'||distance(item,scope.center)<=scope.radius);
     const ready=entities.filter(item=>matchingForecast(forecasts.get(item.entity_id),item,epoch)&&pathFor(forecasts.get(item.entity_id),this.horizon,now));
     const events=predictionEvents({entities,forecasts,now,horizon:this.horizon,role:this.role,target:scope.target,epoch});
-    this.root.setAttribute('data-example',String(this.example));this.sourceTag.textContent=this.example?'EXAMPLE (개념 시연)':this.stale?'수신 대기 / 지연':this.replaySnapshot?'REPLAY (단일 비행)':entities.some(x=>x.source==='physical_uam')?'PHYSICAL (모사 센서)':'TWIN (현재 상태)';
+    this.root.setAttribute('data-example',String(this.example));this.sourceTag.textContent=this.example?'EXAMPLE (개념 시연)':this.stale?'수신 대기 / 지연':this.replaySnapshot?'REPLAY (계획 비행)':entities.some(x=>x.source==='physical_uam')?'PHYSICAL (모사 센서)':'TWIN (현재 상태)';
     this.modeButtons[0].textContent=this.replaySnapshot?'기록 재생':'실시간';
     this.modeButtons.forEach((button,i)=>button.setAttribute('aria-pressed',String(this.example===Boolean(i))));
     for(const button of this.roleTabs.children){const active=button.getAttribute('data-role')===this.role;button.setAttribute('aria-selected',String(active));button.setAttribute('tabindex',active?'0':'-1');}

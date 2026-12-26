@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/multirotor_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/multirotor_mixer.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 
 // ProjectAirSim SimpleFlight Mixer.hpp, QuadX: rotor order FRONT_R, REAR_L,
 // FRONT_L, REAR_R (the package's actuator-order carries the same order).
@@ -81,4 +81,4 @@ std::vector<double> MultirotorMixer::Mix(const ControlAxes& controls) const {
   return output;
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

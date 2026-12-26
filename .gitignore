@@ -53,7 +53,12 @@ visualization/unreal/
 *.avi
 *.mkv
 *.m4v
+# The recorded flight that the sample of the reality view plays: it was lost once because of the lines above.
+!/solutions/aam/flight_simulation/ui/reality_view/street_cameras.mp4
 *.dpapi
 .env
 .env.*
 !.env.example
+
+# Inputs taken from a flown day (tests/native_parity/real_day.py).
+/tests/native_parity/captured/

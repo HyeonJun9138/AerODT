@@ -15,7 +15,7 @@ void TestJsonlRunLogger() {
   std::filesystem::remove(path);
   {
     aerodt::data::JsonlRunLogger logger(path);
-    logger.Write({.component = "test", .event = "escape", .message = "line\n\"quoted\""});
+    logger.Write({.component = "test", .event = "escape", .message = "line\n\"quoted\"\x01"});
   }
   std::ifstream input(path);
   const std::string content((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
@@ -23,7 +23,7 @@ void TestJsonlRunLogger() {
   if (content.find("\"component\":\"test\"") == std::string::npos) {
     throw std::runtime_error("JSONL component was not written.");
   }
-  if (content.find("line\\n\\\"quoted\\\"") == std::string::npos) {
+  if (content.find("line\\n\\\"quoted\\\"\\u0001") == std::string::npos) {
     throw std::runtime_error("JSONL message was not escaped.");
   }
   std::filesystem::remove(path);

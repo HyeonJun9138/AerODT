@@ -1,4 +1,4 @@
-#include "aerodt/digital_twin/simulation/sensors/native_sensor_suite.hpp"
+#include "aerodt/engine/simulation/sensors/native_sensor_suite.hpp"
 
 #include <cmath>
 #include <numbers>
@@ -6,7 +6,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace aerodt::digital_twin::simulation::sensors {
+namespace aerodt::engine::simulation::sensors {
 namespace {
 
 constexpr double kEarthEquatorialRadiusM = 6378137.0;
@@ -55,6 +55,7 @@ contracts::SensorFrame NativeSensorSuite::Update(
     throw std::invalid_argument("Native sensor publication requires an entity ID.");
   }
   contracts::SensorFrame frame{.time = state.time};
+  if (!parameters_.sampled) return frame;
 
   const foundation::math::Vector3 gravity_ned{0.0, 0.0,
                                                parameters_.gravity_mps2};
@@ -187,4 +188,4 @@ void NativeSensorSuite::Validate() const {
   }
 }
 
-}  // namespace aerodt::digital_twin::simulation::sensors
+}  // namespace aerodt::engine::simulation::sensors

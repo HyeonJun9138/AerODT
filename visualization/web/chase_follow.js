@@ -2,10 +2,10 @@
 // the aircraft is going, from a little above and behind it with the aircraft in the lower middle of the picture, on a
 // spring arm that keeps its small oscillations off the picture).
 //
-//   free     the camera keeps its own bearing over the ground and the operator turns it by hand, as it always did.
-//   heading  the camera turns with the aircraft. It eases in behind it and a little above, and puts it in the lower
-//            middle of what the panels leave uncovered. A turn made by hand is kept relative to the aircraft, so a
-//            side view stays a side view through a turn.
+//   heading  the camera turns with the aircraft: what a first visit gets. It eases in behind it and a little above,
+//            and puts it in the lower middle of what the panels leave uncovered. A turn made by hand is kept
+//            relative to the aircraft, so a side view stays a side view through a turn.
+//   free     the camera keeps its own bearing over the ground and the operator turns it by hand.
 //
 // The heading the camera turns with goes through a critically damped spring (the rotation lag of a game's spring
 // arm): a turn is followed a moment late and never overshot, and the yaw ripple of a flown aircraft (a controller
@@ -15,9 +15,10 @@
 // The heading is the one the aircraft is drawn with (its nose): an aircraft goes where its nose points, and a hover
 // or a slow drift backwards then never swings the camera round to the front. Display only: nothing here touches the
 // flight.
+import {CHASE_WAYS, CHASE_WAY_KEY, chaseWay} from './flight_views.js';
 
-export const FOLLOW_STYLES = Object.freeze(['free', 'heading']);
-export const FOLLOW_STYLE_KEY = 'aerodt.camera.followStyle';
+export const FOLLOW_STYLES = Object.freeze(CHASE_WAYS.map(way => way.id));
+export const FOLLOW_STYLE_KEY = CHASE_WAY_KEY;
 export const CHASE = Object.freeze({
   omega: 4,            // rad/s: a 1 Hz yaw ripple is kept to 0.29 of itself and 2 Hz to 0.09; a 10°/s turn lags 5°
   elevation_deg: 15,   // the chase view looks at the aircraft from this far above level
@@ -27,7 +28,7 @@ export const CHASE = Object.freeze({
   step_s: 0.1,         // the longest step taken at once: after a stall the spring and the lift catch up gradually
 });
 const RAD = Math.PI / 180;
-export const followStyle = value => FOLLOW_STYLES.includes(value) ? value : 'free';
+export const followStyle = chaseWay;
 const wrap = degrees => degrees - 360 * Math.round(degrees / 360);
 const near = (a, b) => Boolean(a && b) && Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.y - b.y) < 1e-3 && Math.abs(a.z - b.z) < 1e-3;
 

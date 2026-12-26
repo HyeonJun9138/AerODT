@@ -284,7 +284,7 @@ test('a schedule just made is heard finished once, before its window opens; look
   panel.reviewWindow.close();
 });
 
-test('the buttons of planning that are heard say so on themselves: the request, and the flow tabs', async () => {
+test('the buttons of planning that are heard say so on themselves: the request; the window of a day has no tabs to hear', async () => {
   const {document} = hearing();
   const summary = new DemandSummary({document, mount: document.body});
   const window = summary.open({trips: 10, weights: [], fleet: {rows: [], totals: {}}}, {generate: async () => null});
@@ -292,15 +292,11 @@ test('the buttons of planning that are heard say so on themselves: the request, 
   assert.equal(window.querySelector('#demand-summary-close').getAttribute('data-sound'), null, 'the workspace says the window closing');
   summary.destroy();
 
-  // The flow tabs are built again on every change, so each names its sound and the one showing none.
   const planPanel = {api: {options: async () => ({reachable: {}})}, setPurpose() {}, render: slot => slot.append(new FakeElement('div')), deactivate() {}};
   const panel = new SimulationPanel({api: {list: async () => ({vertiports: []})}, document, planPanel, domainOnly: 'uam'});
   const body = new FakeElement('div');
   panel.render(body); await panel.ready;
-  const marks = () => body.querySelectorAll('.sim-purpose-tab').map(tab => [tab.getAttribute('aria-pressed'), tab.getAttribute('data-sound')]);
-  assert.deepEqual(marks(), [['true', 'none'], ['false', 'ui.tab']]);
-  body.querySelector('#sim-flow-multi').click();
-  assert.deepEqual(marks(), [['false', 'ui.tab'], ['true', 'none']]);
+  assert.equal(body.querySelectorAll('.sim-purpose-tab').length, 0);
 });
 
 // ---- the operation console (10.7) ------------------------------------------------------------------------
@@ -331,11 +327,11 @@ async function operating(first = {}, {capture = true} = {}) {
 }
 
 test('statusMarks reads what of a status is worth a sound', () => {
-  assert.deepEqual(statusMarks(null), {finished: false, error: false, failed: false, limit: null});
-  assert.deepEqual(statusMarks({state: 'finished', next_day_error: '게이트 미확인', pilot_failures: 2, speed_limited: true, scenario_id: 'd1', requested_speed: 8}),
-    {finished: true, error: true, failed: true, limit: 'd1|8'});
+  assert.deepEqual(statusMarks(null), {finished: false, error: false, failed: false, unwritten: false, limit: null});
+  assert.deepEqual(statusMarks({state: 'finished', next_day_error: '게이트 미확인', pilot_failures: 2, speed_limited: true, scenario_id: 'd1', requested_speed: 8, recording: {write_errors: 3}}),
+    {finished: true, error: true, failed: true, unwritten: true, limit: 'd1|8'});
   assert.deepEqual(statusMarks({state: 'playing', next_day_error: '', pilot_failures: 0, speed_limited: false}),
-    {finished: false, error: false, failed: false, limit: null});
+    {finished: false, error: false, failed: false, unwritten: false, limit: null});
 });
 
 test('each press on the console is heard as one thing: start, off, tick, a step of the ladder, a switch', async () => {

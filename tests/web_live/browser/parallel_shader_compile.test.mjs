@@ -620,3 +620,19 @@ test('stage the pick shader for the active view and follow a depth change during
  step(3,false);
  assert.equal(ready,1);
 });
+
+test('where a person waits for the aircraft a frame links as many finished programs as fit into the time given',()=>{
+  let clock=0;
+  const {C}=cesium(),gl=glWith(),compiler=compileShadersInParallel(C,{now:()=>clock});
+  const shaders=Array.from({length:6},()=>{
+    const s=shaderProgram();
+    Object.defineProperty(s,'vertexAttributes',{get(){this._program={};clock+=3;return {};}});
+    return s;
+  });
+  const frame=(number,spendMs)=>shaders.map(s=>compiler.warm(gl,s,number,spendMs));
+  assert.deepEqual(frame(1,8),[false,false,false,false,false,false]);
+  for(const call of gl.calls)if(call[0]==='link')gl.done.add(call[1]);
+  assert.deepEqual(frame(2,8),[true,true,true,false,false,false],'3 ms each: the third begins before 8 ms are over');
+  assert.deepEqual(frame(3),[true,true,true,true,false,false],'without a time it is one a frame');
+  compiler.release();
+});

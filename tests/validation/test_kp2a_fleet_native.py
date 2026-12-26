@@ -95,8 +95,7 @@ def kp2a_seats():
 
 def fly(points, *, weather=None, landing_yaw=0.0):
     wire = [dict(zip(("north_m", "east_m", "down_m", "speed_mps", "fixed_wing", "capture_m"), p)) for p in points]
-    runner = artifact_path("flight_runner", vehicle_flight_models.model(MODEL).native_variant,
-                           **({"weather": True} if weather else {}))
+    runner = artifact_path("flight_runner", vehicle_flight_models.model(MODEL).native_variant)
     stdin = engine.render_input(wire, emit_s=.2, timeout_s=1800, initial_yaw_deg=0, landing_yaw_deg=landing_yaw,
                                 flight_weather=weather)
     done = subprocess.run([str(runner)], input=stdin, capture_output=True, text=True, timeout=300)

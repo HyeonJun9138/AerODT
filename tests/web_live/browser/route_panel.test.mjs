@@ -448,3 +448,22 @@ test('while adding, the cursor asks for the locality ahead of the click, at most
   panel.setAdding(false);
   assert.equal(events.editing[events.editing.length - 1].onMove, null);
 });
+
+test('a refused building check says why in the words of the server',async()=>{
+  const {panel,body,events,settle}=harness();
+  panel.render(body);panel.activate();await panel.ready;await settle();
+  panel.conflictRequest=async()=>({links:[{id:'rl-1'}],cleared:[]});
+  const refuse=async(status,data)=>{
+    panel.api.conflicts=async()=>{throw Object.assign(new Error('x'),{status,data});};
+    assert.equal(await panel.checkConflicts(),false);
+    assert.equal(body.querySelector('#route-error').textContent,events.notices.at(-1)[1],'the panel says it as well');
+    return events.notices.at(-1);
+  };
+  const reason='구간이 지나는 지역이 너무 넓어 건물을 확인할 수 없습니다.';
+  assert.deepEqual(await refuse(422,{error:'invalid_definition',field:'links[0]',message:'links[0]: '+reason}),['error','건물 충돌 검사 실패, '+reason]);
+  assert.deepEqual(await refuse(422,{message:'links[2].width_m: 폭은 5,000 m까지 입력할 수 있습니다.'}),['error','건물 충돌 검사 실패, 폭은 5,000 m까지 입력할 수 있습니다.']);
+  assert.match((await refuse(503,{error:'building_provider_unavailable'}))[1],/서버 연결 확인 필요/);
+  assert.match((await refuse(404,{error:'buildings_not_configured'}))[1],/vworld\.json/);
+  panel.api.conflicts=async()=>({links:{'rl-1':{collisions:0,tight:0}}});
+  assert.equal(await panel.checkConflicts(),true);assert.equal(body.querySelector('#route-error').textContent,'');
+});

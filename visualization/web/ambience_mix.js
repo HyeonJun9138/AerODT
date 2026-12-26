@@ -34,9 +34,8 @@ const SKY_HEIGHT = [[150, 0], [600, 1], [3000, 1], [4000, 0]];
 export const DAYLIGHT = Object.freeze({morning: 1, noon: .6, afternoon: .7, sunset: .45, night: 0});
 export const DUSK = Object.freeze({sunset: .5, night: 1});
 export const BIRDS_PER_MINUTE = 9;
-// A rotor turning this near sends the birds off, and they stay away this long after it has gone.
+// A rotor turning this near sends the birds off.
 export const BIRD_SCARE_M = 60;
-export const BIRD_RETURN_S = 8;
 
 export function heightBands(heightM) {
   const h = finite(heightM) ? Math.max(0, heightM) : Infinity;

@@ -51,8 +51,8 @@ export function driveBar(t){
   const items=[[t('풍속','Wind'),'speed','m/s'],[t('수직 추력','Vertical thrust'),'up','N'],
     [t('전방 추력','Forward thrust'),'forward','N'],[t('입력 전력','Input power'),'kw','kW']];
   return `<div class="fl-inflight">${items.map(([label,k,unit])=>fact(label,`<output data-reading="${k}">–</output>`,unit)).join('')}</div>
-    <div class="fl-footnote fl-wake-key"><span>${t('정상상태 추정 · 기체 기준','Steady estimates · body axes')}</span>
-    <span>${t('드래그 회전 · 스크롤 확대','Drag to orbit · Scroll to zoom')}</span></div>`;
+    <div class="fl-footnote fl-wake-key"><span>${t('정상상태 추정, 기체 기준','Steady estimates, body axes')}</span>
+    <span>${t('드래그 회전, 스크롤 확대','Drag to orbit, scroll to zoom')}</span></div>`;
 }
 
 const readoutLayout=new WeakMap();
@@ -79,7 +79,7 @@ export function updatePowered(v){
     return;
   }
   const hasRear=impact?.front&&f.setup.interact;
-  const heading=impact?.front?t('앞 모터 정지 대비 · 정상상태','Front off comparison · steady'):
+  const heading=impact?.front?t('앞 모터 정지 대비, 정상상태','Front off comparison, steady'):
     t('모터를 껐을 때와 비교','Compared with motors off');
   const wing=impact?.wing,tail=impact?.tail;
   const columns=[];
@@ -102,7 +102,7 @@ export function updatePowered(v){
     readoutLayout.set(slot,layout);
     slot.innerHTML=`<div class="fl-wake-title"><b>${heading}</b><span>${status}</span></div>`+
       stats(columns)+(rear?line(t('뒤 로터 합산 추력 변화','Rear thrust change'),rear):'')+
-      (data.noWind?hint(t('무풍 · 표면 압력 변화 Δp','Still air · pressure change Δp')):'');
+      (data.noWind?hint(t('무풍, 표면 압력 변화 Δp','Still air, pressure change Δp')):'');
   }
   if(!busy)showTiltHistory(v,data);
   if(!table||!summary||!table.parentElement.open)return;
@@ -110,18 +110,12 @@ export function updatePowered(v){
   const rows=f.disks.map(m=>`<tr><th scope="row">M${m.i+1}</th>
     <td>${smart(m.thrust)}</td><td>${smart(m.vi)}</td><td>${smart(m.exposure??0)}</td><td>${smart(m.pressure)}</td></tr>`).join('');
   const coverage=[wing,tail].filter(Boolean).map(s=>s.coverage);
-  table.innerHTML=hint(t('화면에서 모터를 누르면 해당 회전면의 추력과 유입 변화를 확인할 수 있습니다.',
-    'Pick a motor in the tunnel for its disk thrust and inflow change.'))+`<table><thead><tr><th></th><th>${t('추력','Thrust')}</th><th>${t('유도','Induced')}</th>
-      <th>${t('간섭','Other')}</th><th>Δp</th></tr></thead><tbody>${rows}</tbody></table>`+
-    hint(t('추력 N · 유도속도와 다른 모터에서 온 평균 유속 m/s · 회전면 평균 압력차 Pa',
-      'Thrust in N, induced and other-rotor speed in m/s, mean disk pressure jump in Pa.'))+
+  table.innerHTML=`<table><thead><tr><th></th><th>${t('추력','Thrust')} (N)</th><th>${t('유도','Induced')} (m/s)</th>
+      <th>${t('간섭','Other')} (m/s)</th><th>Δp (Pa)</th></tr></thead><tbody>${rows}</tbody></table>`+
     (f.setup.ground?line(t('최저 로터 중심 높이','Lowest hub'),smart(Math.min(...f.disks.map(m=>m.height)))+' m'):'')+
     (coverage.length?line(t('날개별 최소 유효 면적','Min. wing coverage'),num(Math.min(...coverage)*100,1)+'%'):'')+
-    (f.residual>.01?hint(t('로터 유입이 수렴하지 않아 오차가 커질 수 있습니다.','Rotor inflow is not fully converged.')):'')+
-    hint(t('지면 여유는 기체·회전면 안전 간격에 더하는 높이입니다. |Δp|는 같은 송풍에서 주익 또는 미익 표면의 평균 절대 압력 변화입니다.',
-      'Extra gap raises the airframe above the clearance limit. |Δp| averages absolute surface changes at equal wind.'))+
-    hint(t('로터 간섭은 다른 로터의 후류를 각 회전면 유입에 반영합니다. 박리·실속과 역류, 개별 블레이드 하중은 해석하지 않습니다.',
-      'Interference includes other rotors in disk inflow. Separation, stall, reverse inflow and individual blade loads are unresolved.'));
+    (f.residual>.01?hint(t('로터 유입 미수렴, 오차 증가 가능','Rotor inflow not converged, larger error possible')):'')+
+    line(t('해석 제외','Not modelled'),t('박리, 실속, 역류, 블레이드별 하중','Separation, stall, reverse inflow, blade loads'));
 }
 
 export function changeDrive(v,el,final){
@@ -133,7 +127,7 @@ export function changeDrive(v,el,final){
     if(!['power','gap'].includes(key)||el.type==='number'&&!final)return;
     if(!el.value||!el.validity.valid){
       el.value=Math.min(v.drive[key],Number(el.max));
-      v.notify(v.t('허용 범위를 확인하세요.','Check the limits.')+' 0–'+el.max,true);
+      v.notify(v.t('허용 범위','Limits')+' 0~'+el.max,true);
       return;
     }
     v.drive[key]=Number(el.value);

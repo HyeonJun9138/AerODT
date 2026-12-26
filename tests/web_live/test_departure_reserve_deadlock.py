@@ -48,6 +48,7 @@ def test_real_vp002_close_fatos_remain_independent_resources():
         e._layout('VP1')['fatos']=[dict(id=id,role=role,center_m=xy) for id,role,xy in [
             ('F1','takeoff',[-17.869,7.585]),('F2','landing',[-5.095,-24.032]),
             ('F3','takeoff',[26.522,-11.258]),('F4','landing',[13.748,20.359])]]
+        e._vertiports=e._vertiports  # what was written inside is read again
         assert not e._same_fato('VP1','F1','F2')
         for pad in ('F2','F4'):
             result=e._arrival_departure_capacity('VP1',pad,'arrival',e.time_s)
@@ -63,6 +64,7 @@ def test_dedicated_landing_is_not_subject_to_neighbouring_shared_pool_quota():
         e._layout('VP1')['fatos']=[
             {'id':'F1','role':'both','center_m':[0,0]},
             {'id':'F2','role':'landing','center_m':[20,0]}]
+        e._vertiports=e._vertiports
         result=e._arrival_departure_capacity('VP1','F2','arrival',e.time_s)
         assert result.granted and result.required==0
         assert result.reason=='겸용 FATO 보호 대상 없음'

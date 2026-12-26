@@ -12,8 +12,9 @@
 const seatsOf = request => (request?.seats ? `${request.seats}인` : '아무 기체');
 
 export class ManualAssignmentPanel {
-  constructor({api, onAssigned = () => {}, onReleased = () => {}, notify = () => {}} = {}) {
-    Object.assign(this, {api, onAssigned, onReleased, notify});
+  // `place(id)`: a vertiport by its name.
+  constructor({api, onAssigned = () => {}, onReleased = () => {}, notify = () => {}, place = id => id} = {}) {
+    Object.assign(this, {api, onAssigned, onReleased, notify, place});
     this.offers = {models: [], flights: []};
     this.assignment = null;
     this.request = {want: false};
@@ -97,7 +98,7 @@ export class ManualAssignmentPanel {
       const flight = answer.flight ?? {};
       // Dropping the day to real time is done for the operator rather than
       // asked about, so it is at least said out loud.
-      this.notify('ready', `수동 비행 배정: ${answer.aircraft_id}, ${flight.origin ?? '—'} → ${flight.destination ?? '—'}`
+      this.notify('ready', `수동 비행 배정: ${answer.aircraft_id}, ${flight.origin ? this.place(flight.origin) : '—'} 출발, ${flight.destination ? this.place(flight.destination) : '—'} 도착`
         + (answer.restored_speed ? `, 배속 ×1 (종료 시 ×${answer.restored_speed} 복구)` : ''));
       await this.onAssigned(answer);
       return answer;
@@ -122,6 +123,6 @@ export class ManualAssignmentPanel {
   // The day handed it back some other way -- the flight ended, the console was
   // closed. This follows rather than holding a stale assignment.
   forget() {this.assignment = null; this.last = null;}
-  describe() {return this.request?.want ? `${seatsOf(this.request)}, ${this.request.vertiport ?? '아무 출발지'}` : '';}
+  describe() {return this.request?.want ? `${seatsOf(this.request)}, ${this.request.vertiport ? this.place(this.request.vertiport) : '아무 출발지'}` : '';}
   destroy() {this.assignment = null;}
 }

@@ -7,7 +7,7 @@ close together it fires constantly, and the hold it produces looks exactly like
 every other hold on the screen. Turning it off leaves pad occupancy, landing
 headway and stand egress deciding, so what is left can be read for what it is.
 """
-from engine.simulation import decision_policy
+from engine.simulation import decision_policy, mission_phases
 from engine.simulation.terminal_reservations import TerminalReservations
 
 
@@ -16,26 +16,19 @@ def flight(identifier, origin='VP015', destination='VP001', departure='F1', arri
             'departure_fato': departure, 'arrival_fato': arrival}
 
 
-class Phase:
-    def __init__(self, stage, points):
-        self.stage, self.points = stage, points
-
-
-class Route:
+def route(stage, points):
     """Enough of a route for the reservation service: the volume it passes.
 
     Only the climb-out and the descent are protected volumes, so those are the
-    stages the stub carries.
+    stages it carries.
     """
-    def __init__(self, stage, points):
-        self.phases = [Phase(stage, points)]
-        self.key = (stage, tuple(points))
+    return mission_phases.Route((stage, tuple(points)), [mission_phases.Phase(stage, stage, points, 60.)], {}, {})
 
 
 def crossing():
     """A departure climbing out of VP015 F1 and an arrival descending across it."""
-    up = Route('climb', [(37.5200, 127.0000, 0.0), (37.5210, 127.0000, 300.0)])
-    across = Route('descent', [(37.5205, 126.9990, 320.0), (37.5205, 127.0010, 60.0)])
+    up = route('climb', [(37.5200, 127.0000, 0.0), (37.5210, 127.0000, 300.0)])
+    across = route('descent', [(37.5205, 126.9990, 320.0), (37.5205, 127.0010, 60.0)])
     return up, across
 
 
@@ -93,7 +86,7 @@ def test_right_hand_research_assumption_skips_only_mixed_airborne_route_overlap(
     up, across = crossing()
     # The arrival pad itself is beyond the protected radius; the high-altitude
     # crossing remains subject to the explicit research assumption.
-    across = Route('descent', [*across.phases[0].points[:-1], (37.5205,127.0030,60.0)])
+    across = route('descent', [*across.phases[0].points[:-1], (37.5205,127.0030,60.0)])
     book = TerminalReservations(120,45,assume_mixed_separated=True)
     book.acquire(flight('OUT'),up,'departure')
     incoming=flight('IN',origin='VP001',destination='VP015')
@@ -117,7 +110,7 @@ def test_engine_defaults_to_explicit_right_hand_assumption_without_disabling_pad
 
 def test_distinct_fatos_can_share_an_approach_wp_but_same_pad_still_queues():
     up, _ = crossing()
-    far_pad = Route('climb', [(37.5200,127.0030,0.0), up.phases[0].points[-1]])
+    far_pad = route('climb', [(37.5200,127.0030,0.0), up.phases[0].points[-1]])
     book=TerminalReservations(120,45,assume_distinct_fatos_separated=True)
     book.acquire(flight('A',departure='F1'),up,'departure')
     assert book.blockers(flight('B',departure='F3'),far_pad,'departure') == []
@@ -128,9 +121,9 @@ def test_distinct_fatos_can_share_an_approach_wp_but_same_pad_still_queues():
 def test_close_distinct_fatos_keep_research_separation_assumptions():
     # A nearby different FATO does not reserve the whole terminal volume.
     # Actual pad occupants and final landing authority are checked separately.
-    up = Route('climb', [(37.5640769,126.7907875,12),
+    up = route('climb', [(37.5640769,126.7907875,12),
                          (37.5640769,126.7907875,100)])
-    down = Route('landing', [(37.5643833,126.7907807,100),
+    down = route('landing', [(37.5643833,126.7907807,100),
                              (37.5643833,126.7907807,12)])
     book = TerminalReservations(120,45,assume_mixed_separated=True,
                                  assume_distinct_fatos_separated=True)
@@ -140,11 +133,10 @@ def test_close_distinct_fatos_keep_research_separation_assumptions():
 
 
 def test_initial_arrival_prefix_still_leaves_a_departure_gap():
-    up = Route('climb', [(37.5640769,126.7907875,12),
+    up = route('climb', [(37.5640769,126.7907875,12),
                          (37.5640769,126.7907875,100)])
-    prefix = Route('descent', [(37.566,126.792,150),
+    prefix = route('descent', [(37.566,126.792,150),
                                (37.565,126.791,110)])
-    prefix.terminal_scope = 'initial'
     book = TerminalReservations(120,45,assume_mixed_separated=True,
                                  assume_distinct_fatos_separated=True)
     incoming = flight('IN',origin='OTHER',destination='VP015',arrival='F1')

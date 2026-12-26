@@ -8,6 +8,8 @@ fails, and a listed one that has gone fails too, so the list stays true.
 """
 import ast
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -69,12 +71,54 @@ def test_module_imports_stay_inside_its_boundary(module):
     assert not known - found, f"fixed violations still listed in {module['module']}: {sorted(known - found)}"
 
 
+# Files that belong to no module. Nothing is added here: a new file gets a line in the module it belongs to.
+WITHOUT_A_MODULE = {
+    # the repository itself
+    ".clang-format", ".gitattributes", ".gitignore", "AGENTS.md", "CMakeLists.txt", "CMakePresets.json", "CONTRIBUTING.md",
+    "LICENSE", "NOTICE.txt", "README.md", "main.py",
+    # rules for the agents that work in a folder; the server image leaves them out
+    "communication/AGENTS.md", "intelligence/prediction/uam/AGENTS.md", "platform/server/web_dashboard/AGENTS.md",
+    "platform/web/AGENTS.md",
+    # the bench of the real aircraft; the server image leaves them out, and a module without its files is not installed
+    "configs/physical_uam/connection.json", "configs/physical_uam/conventional1600_research.json",
+    "configs/physical_uam/front_tiltrotor_research.json",
+}
+
+
+def program_files():
+    """Every file of the program: neither documents nor tests nor tools nor code from outside nor the data in data/workspace."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard", "-z", "--", ".", ":!data/workspace"], capture_output=True)
+    if listed.returncode:
+        pytest.skip("not a git checkout")
+    for name in listed.stdout.decode("utf-8").split("\0"):
+        parts = name.split("/")
+        if name and parts[0] not in ("docs", "tests", "tools", "third_party") and "tests" not in parts and (ROOT / name).is_file():
+            yield name
+
+
+def owners_of(name, owner):
+    parts = name.split("/")
+    return [(path, owner[path]) for end in range(1, len(parts) + 1) if (path := "/".join(parts[:end])) in owner]
+
+
 def test_each_path_belongs_to_one_module():
     owner = {}
     for module in manifests():
         for owned in module.get("owns", []):
             assert owned not in owner, f"{owned} is owned by {owner[owned]} and {module['module']}"
             owner[owned] = module["module"]
+    inside = {path: found[:-1] for path in owner if len(found := owners_of(path, owner)) > 1}
+    assert not inside, f"paths inside a folder that is owned already: {inside}"
+
+
+def test_each_file_belongs_to_one_module():
+    owner = {owned: module["module"] for module in manifests() for owned in module.get("owns", [])}
+    files = set(program_files())
+    without = {name for name in files if not owners_of(name, owner)}
+    assert not without - WITHOUT_A_MODULE, f"no platform/modules/*.module.json owns {sorted(without - WITHOUT_A_MODULE)}"
+    assert not WITHOUT_A_MODULE - without, f"owned or gone, take it off the list: {sorted(WITHOUT_A_MODULE - without)}"
 
 
 def test_available_modules_own_paths_that_exist():

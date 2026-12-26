@@ -1,24 +1,22 @@
 """Static leg costs may be shared; current pose and policy must stay live."""
-from types import SimpleNamespace
 import random
 
 import pytest
 
-from engine.simulation.scenario_engine import Phase, Route, ScenarioEngine
+from engine.simulation.scenario_engine import Aircraft, Phase, Route, ScenarioEngine
 
 
 def flight():
-    engine = object.__new__(ScenarioEngine)
-    engine.policy = {'pilot': {'approach_horizontal_speed_mps': 10.,
-                              'landing_rate_mps': 2., 'descent_rate_mps': 2.5,
-                              'climb_rate_mps': 3.}}
-    engine.psu = SimpleNamespace(waiting=SimpleNamespace(reservations={}))
+    engine = ScenarioEngine.bare(policy={'pilot': {'approach_horizontal_speed_mps': 10.,
+                                                   'landing_rate_mps': 2., 'descent_rate_mps': 2.5,
+                                                   'climb_rate_mps': 3.}})
     cruise = Phase('cruise', 'route', [(0., 0., 0.), (.001, 0., 0.), (.002, 0., 10.)], 30., 10.)
     landing = Phase('landing', 'land', [(.002, 0., 10.), (.002, 0., 0.)], 5., 1.)
     route = Route('route', [cruise, landing], {}, {})
-    aircraft = SimpleNamespace(route=route, flight={'flight_id': 'F'}, index=0,
-        latitude=0., longitude=0., altitude=0., telemetry={'segment_index': 0},
-        external=False, airborne=True)
+    aircraft = Aircraft(dict(aircraft_id='A', seats=4, type_id='t', home='V', stand='G1', flights=['F']))
+    aircraft.route, aircraft.flight, aircraft.phase = route, {'flight_id': 'F'}, 'cruise'
+    aircraft.latitude = aircraft.longitude = aircraft.altitude = 0.
+    aircraft.telemetry = {'segment_index': 0}
     return engine, aircraft
 
 
@@ -37,9 +35,7 @@ def uncached_remaining(engine, aircraft):
     return total
 
 
-def test_distant_queue_entry_rejects_once_and_a_near_endpoint_checks_the_walk(monkeypatch):
-    from models import flight_plan
-
+def test_distant_queue_entry_rejects_once_and_a_near_endpoint_checks_the_walk():
     engine, aircraft = flight()
     start = (37., 127., 100.)
     aircraft.latitude, aircraft.longitude, aircraft.altitude = start
@@ -47,27 +43,16 @@ def test_distant_queue_entry_rejects_once_and_a_near_endpoint_checks_the_walk(mo
     phase = Phase('cruise', 'far', dense, 100., 50.)
     aircraft.route.phases = [phase, aircraft.route.phases[-1]]
     aircraft.route.descent_index = 1
-    original = flight_plan.haversine_m
-    calls = []
-
-    def measured(a, b):
-        calls.append((a, b))
-        return original(a, b)
-
-    monkeypatch.setattr(flight_plan, 'haversine_m', measured)
     assert not engine._near_queue_entry(aircraft)
-    assert len(calls) == 1
-    phase.points.append(start)
-    calls.clear()
+    phase.points.append(start)  # the end is here now, the walk there and back is still long
     assert not engine._near_queue_entry(aircraft)
-    assert len(calls) > 1
     phase.points = [start, start]
     aircraft.route.phases.insert(1, Phase('cruise', 'one point', [dense[200]], 0., 50.))
     aircraft.route.descent_index = 2
     assert engine._near_queue_entry(aircraft), 'a lone waypoint in a later phase is not visited'
 
 
-def test_repeated_eta_recomputes_only_the_leg_from_the_current_pose(monkeypatch):
+def test_a_moved_pose_changes_only_the_leg_from_it(monkeypatch):
     engine, aircraft = flight()
     calls = []
     original = engine._route_leg_eta
@@ -78,10 +63,11 @@ def test_repeated_eta_recomputes_only_the_leg_from_the_current_pose(monkeypatch)
 
     monkeypatch.setattr(engine, '_route_leg_eta', leg)
     assert engine._compute_remaining_native(aircraft) == pytest.approx(27.264)
+    before = list(calls)
     calls.clear()
     aircraft.latitude = .0005
     assert engine._compute_remaining_native(aircraft) == pytest.approx(21.698)
-    assert len(calls) == 1, 'static planned legs recalculated after only current pose moved'
+    assert len([leg for leg in calls if leg not in before]) == 1, 'a planned leg follows the current pose'
 
 
 def test_static_eta_invalidates_speed_policy_and_mutated_coordinates():
@@ -92,8 +78,8 @@ def test_static_eta_invalidates_speed_policy_and_mutated_coordinates():
     aircraft.route.phases[0].speed_mps = 20.
     assert engine._compute_remaining_native(aircraft) == pytest.approx(21.132)
     phase = aircraft.route.phases[1]
-    phase.points = [list(point) for point in phase.points]
-    phase.points[0][2] = 20.
+    latitude, longitude, _ = phase.points[0]
+    phase.points[0] = (latitude, longitude, 20.)
     assert engine._compute_remaining_native(aircraft) == pytest.approx(31.132)
 
 

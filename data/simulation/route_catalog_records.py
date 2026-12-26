@@ -13,12 +13,12 @@ class RouteCatalogRecords:
         for folder in sorted(self.examples.glob("*")):
             ports, routes = folder / "vertiports.json", folder / "routes.json"
             if ports.is_file() and routes.is_file():
-                sources[f"example/{folder.name}"] = (f"배포 예제 · {folder.name}", ports, routes, False)
+                sources[f"example/{folder.name}"] = (f"배포 예제: {folder.name}", ports, routes, False)
         for ports in sorted(self.documents.glob("*/inputs/design_figure_snapshot.json")):
             routes = ports.with_name("routes.json")
             if routes.is_file():
                 name = ports.parent.parent.name
-                sources[f"snapshot/{name}"] = (f"보존 설계 · {name}", ports, routes, True)
+                sources[f"snapshot/{name}"] = (f"보존 설계: {name}", ports, routes, True)
         return sources
 
     def read(self, key):

@@ -1,5 +1,4 @@
 import math
-from types import SimpleNamespace as NS
 from solutions.aam.integrated_operations.mission.scenario_observation import ScenarioObservation, marshaller_post, _segment_distance
 
 
@@ -40,28 +39,16 @@ def test_post_moves_outside_the_whole_lounge_footprint():
 def test_actual_aircraft_footprint_suppresses_fixed_post():
     """An aircraft standing on the marshaller's post (manual taxi can stray off the graph) keeps the marshaller in the
     lounge: nobody walks out to stand in traffic (ground_crew.py)."""
-    from models import flight_plan
-    from models.vertiport_layout import generate_layout, validate_definition
-    l = generate_layout(validate_definition({'name': 'V', 'latitude': 37.0, 'longitude': 127.0, 'heading_deg': 0, 'gates': 2,
-                                             'platform_height_m': 20, 'fatos': [{'role': 'takeoff'}, {'role': 'landing'}]}))
-    gate = l['gates'][0]
-    lat, lon = flight_plan._local_to_global(l['frame'], *gate['center_m'])
-    idle = NS(parked_at=None, charge_state='disconnected')
-
-    def aircraft(name, phase, lat, lon, speed):
-        return NS(phase=phase, flight={'origin': 'V', 'destination': 'W', 'flight_id': 'F' + name}, stand=gate['id'],
-                  latitude=lat, longitude=lon, airborne=False, speed_mps=speed, instruction={}, aircraft_id=name, elapsed=0.0,
-                  route=None, passengers=0, clearance=None, vertiport='V', heading=0.0, asset_id='kp2a', energy=idle,
-                  unloading=None)
-    a = aircraft('A', 'gate_out', lat, lon, 1.0)
-    e = NS(aircraft={'A': a}, _vertiports={'V': {'layout': l}}, _layout=lambda _: l, _ground_radius=lambda _: 7,
-           _deck_height=lambda _: 10)
+    from test_scenario_engine import engine_of, row
+    e = engine_of(row('F1', 'A', 'VP1', 'VP2', '06:10:00', stand='G1'), row('F2', 'B', 'VP1', 'VP2', '07:10:00', stand='G2'))
+    a, b = e.aircraft['A'], e.aircraft['B']
+    a.phase, a.flight, a.route, a.passengers, a.speed_mps = 'gate_out', e.flights['F1'], None, 0, 1.
     observation = ScenarioObservation(); observation.engine = e
-    marshal = lambda: next((r for r in observation._ground_crew(0) if r['owner'] == f"marshaller:V:{gate['id']}"), None)
+    marshal = lambda: next((r for r in observation._ground_crew(0) if r['owner'] == 'marshaller:VP1:G1'), None)
     out = marshal()['segments']
     assert [s['action'] for s in out][:1] == ['out'] and out[-1]['t1'] is None, 'out to the post, there until the taxi is over'
     post = out[-1]['path'][0]
     assert post == out[0]['path'][-1]
-    e.aircraft['B'] = aircraft('B', 'parked', post[1], post[0], 0.0)
+    b.longitude, b.latitude = post
     observation = ScenarioObservation(); observation.engine = e
     assert marshal() is None, 'an aircraft on the post: the marshaller stays in their place in the lounge'

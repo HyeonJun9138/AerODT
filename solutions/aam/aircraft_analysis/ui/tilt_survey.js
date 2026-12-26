@@ -61,7 +61,7 @@ export function showTiltHistory(v,data){
   box.hidden=!v.survey||v.survey.points.size<2;
   if(box.hidden)return;
   const head=box.querySelector('summary');
-  const label=t('틸트별 영향','Tilt effects')+' · '+num(v.survey.low,1)+'° – '+num(v.survey.high,1)+'°';
+  const label=t('틸트별 영향','Tilt effects')+' '+num(v.survey.low,1)+'° – '+num(v.survey.high,1)+'°';
   if(head.textContent!==label)head.textContent=label;
   // Wait for the stop before building the graph. This also leaves
   // keyboard focus on the chosen peak when its pressure map comes back.
@@ -75,9 +75,7 @@ export function showTiltHistory(v,data){
   body.innerHTML=peaks.map(p=>`<button type="button" data-do="tilt-at:${p.angle}" data-measure="${p.k}">
     <span>${labels[p.k]}</span>${sparkline(p,data.tilt)}
     <strong>${smart(p.value)} ${units[p.k]}</strong><b>${num(p.angle,1)}°</b></button>`).join('')+
-    hint(peaks.length?t('변화가 가장 컸던 각도로 이동합니다. 각 그래프는 0–90° 구간에서 개별 눈금을 사용합니다.',
-      'Select a peak to revisit its angle. Each 0–90° curve uses its own scale.'):
-      t('측정 구간에서 뚜렷한 변화가 없습니다.','No significant changes in this pass.'));
+    (peaks.length?'':hint(t('뚜렷한 변화 없음','No significant change')));
   if(active)body.querySelector('[data-measure="'+active+'"]')?.focus({preventScroll:true});
 }
 

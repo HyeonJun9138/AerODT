@@ -4,7 +4,6 @@ from contextlib import contextmanager, ExitStack
 import errno
 from ipaddress import IPv4Address
 import json
-from pathlib import Path
 import socket
 import time
 

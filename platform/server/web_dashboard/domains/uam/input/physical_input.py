@@ -1,18 +1,22 @@
-"""Acquisition lifecycle and read-only prediction composition for external UAMs."""
+"""Acquisition lifecycle and read-only prediction composition for external UAMs.
+
+The step of the picture and the track are calculated in C++ (src/physical_input.cpp)."""
 import asyncio
 import threading
 import time
 import httpx
-from intelligence.prediction.uam.uam_features import feature_sample
+from foundation.native import load
 from communication.external.physical_uam import fetch_packets,validate_packet
 from communication.external.physical_polls import PhysicalPolls
 from communication.external.physical_clock import PhysicalClock
 from data.ingestion.uam_sensor_records import UamSensorRecords
-from data.simulation.prediction_history import PredictionHistory
+from data.simulation.prediction_history import ReceivedFlightHistory
 from engine.contracts.live import SourceStatus
 from models.uam_alignment import validate,MODEL
-from engine.live_twin.domains.uam.sensor_fusion import estimate,prediction_intent
+from engine.live_twin.domains.uam.sensor_fusion import FUSION,prediction_intent
 from engine.live_twin.domains.uam.sensor_calibration import calibration_detail
+
+_native=load('physical_input')
 
 
 class PhysicalInput:
@@ -20,7 +24,7 @@ class PhysicalInput:
         self.source_store=source_store;self.generation=0
         if source_store:url=source_store.read(url)
         self.url=url;self.enabled=enabled;self.simulation_showing=simulation_showing;self.statuses=statuses
-        self.records=UamSensorRecords();self.history=PredictionHistory(max_entities=128);self.lock=threading.RLock()
+        self.records=UamSensorRecords();self.history=ReceivedFlightHistory(max_entities=128);self.lock=threading.RLock()
         self.alignment_store=alignment_store;self.world_snapshot=world_snapshot
         try:self.alignment=validate(alignment_store.read() if alignment_store else {})
         except ValueError:self.alignment=validate({})
@@ -83,7 +87,9 @@ class PhysicalInput:
                         for packet in body['packets']:
                             try:validate_packet(packet,now-self.clock_offset)
                             except (ValueError,KeyError,TypeError,OverflowError):self.records.rejected+=1;continue
-                            if not self.records.register(packet,now,clock_offset_s=self.clock_offset,clock_uncertainty_s=self.clock_uncertainty,unordered=body.get('shards',1)>1):continue
+                            try:self.records.register(packet,now,clock_offset_s=self.clock_offset,clock_uncertainty_s=self.clock_uncertainty,unordered=body.get('shards',1)>1)
+                            # Half a character in a text nobody checks.
+                            except UnicodeError:self.records.rejected+=1
                         self.records.account_coalesced(body.get('coalesced_packets',0),missing_before)
                     latest=self.records.latest_observation_time()
                     fresh=now-latest<=2
@@ -98,26 +104,8 @@ class PhysicalInput:
 
     def entities(self,target,previous):
         if not self.active or not self.enabled() or self.simulation_showing():return ()
-        old={e.entity_id:e for e in previous};result=[];policy=self.alignment
-        with self.lock,self.records.borrow_for_estimation() as records:
-            for key,record in records:
-                entity=estimate(record,target,old.get(key),policy)
-                if entity is None:continue
-                result.append(entity)
-                # Feature history is past accepted, stabilized World output.
-                # A rejected fix or outage is never labeled as a new observation.
-                if entity.estimation.mode not in ('filtered','aligned','reacquired'):continue
-                # Include the bounded World interpolation between sensor reports,
-                # while preserving the actual observation_time on the entity.
-                p=record['packet'];intent=prediction_intent(entity,record)
-                context=(p['process_id'],p['mission_id'],record['continuity'])
-                prior=self.history.latest(key,context)
-                elapsed=p.get('flight_elapsed_s',entity.state_time-p['mission_started_at']-record.get('clock_offset_s',0))
-                sample=feature_sample(entity,intent,elapsed,prior)
-                if sample and intent.waypoints:
-                    point=intent.waypoints[0]
-                    self.history.append(key,context,entity.state_time,sample,target_key=(intent.target_index,point.start,point.end,point.speed_mps))
-        return tuple(result)
+        with self.lock:
+            return _native.entities(FUSION,self.records,self.history,target,previous,self.alignment)
 
     def alignment_status(self):
         entities=[e for e in self.world_snapshot().entities if e.source=='physical_uam' and e.estimation] if self.world_snapshot else []
@@ -160,12 +148,13 @@ class PhysicalInput:
         if not self.active or not self.enabled() or self.simulation_showing():return False
         record=self.records.read(captured['entity'].entity_id)
         if not record:return False
-        p=record['packet'];old=captured['intent']
+        p=record['packet'];old=captured['intent'];phase=p['intent']['phase']
         return ((p['process_id'],p['mission_id'],record['continuity'])==captured['context']
-                and p['intent']['target_index']==old.target_index and p['intent']['phase']==old.phase
+                and p['intent']['target_index']==old.target_index and (phase if isinstance(phase,str) else '')==old.phase
                 and time.time()-(record.get('aligned_sensors',p['sensors']).get('gnss',{}).get('sample_time',0)+record.get('clock_offset_s',0))<=2)
 
-    def describe(self):
+    def describe(self,operations=None):
+        """`operations`: the status of the day, for a caller on the event loop who has asked for it elsewhere."""
         items=[];now=time.time();current=self.current_entities()
         for key,record in self.records.read():
             p=record['packet'];gnss=record.get('aligned_sensors',p['sensors']).get('gnss',{})
@@ -182,7 +171,8 @@ class PhysicalInput:
                 'counters':self.records.counters(),'provenance':'physical_emulation','server_time':now,'source_url':self.url,'alignment':self.alignment_status(),
                 'clock':{'offset_s':self.clock_offset,'uncertainty_s':self.clock_uncertainty,
                          'sampled_at':self.clock_sampled_at,'corrections':self.clock_corrections},
-                'operations':self.operation_status() if hasattr(self,'operation_status') else None}
+                'operations':operations if operations is not None else
+                    self.operation_status() if hasattr(self,'operation_status') else None}
 
     def detail(self,entity_id):
         record=self.records.read(entity_id)
@@ -212,17 +202,6 @@ class PhysicalInput:
 
     def track(self,entity_id):
         if not self.active or not self.enabled() or self.simulation_showing():return None
-        points=[];previous=None;seen=None;mission=None
-        for record in self.records.past(entity_id):
-            p=record['packet'];gnss=record.get('aligned_sensors',p['sensors']).get('gnss')
-            if not gnss or gnss['sample_time']==seen:continue
-            observed=gnss['sample_time']+record.get('clock_offset_s',0)
-            current=estimate(record,observed,previous,self.alignment)
-            if current is None:continue
-            if current.estimation and current.estimation.mode in ('outlier_rejected','frozen'):
-                previous=current;seen=gnss['sample_time'];continue
-            if current.discontinuity:points=[]
-            points.append([current.longitude_deg,current.latitude_deg,current.altitude_m,observed])
-            previous=current;seen=gnss['sample_time'];mission=p['mission_id']
-        return {'entity_id':entity_id,'flight_id':mission,'flying':bool(previous and previous.flight_phase!='parked'),
+        points,mission,flying=_native.track(FUSION,self.records,entity_id,self.alignment)
+        return {'entity_id':entity_id,'flight_id':mission,'flying':flying,
                 'points':points,'source':'stabilized_sensor_history','note':'최근 40초의 보정된 관측, 이상치와 긴 누락 구간은 연결 안 함'}

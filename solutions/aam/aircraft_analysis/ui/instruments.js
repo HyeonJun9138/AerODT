@@ -24,20 +24,20 @@ export const hint=t=>`<p class="fl-hint">${t}</p>`;
 export const check=(t,on,action)=>`<button type="button" class="fl-check" role="switch" aria-checked="${on}" data-do="${action}"><span>${t}</span><i></i></button>`;
 export const layoutNames=t=>({
   'quadrotor-x':t('쿼드로터','Quadrotor'),'hexarotor-x':t('헥사로터','Hexarotor'),
-  'vtol-front-tiltrotor':t('전방 틸트 · 4축','Front tilt · 4'),
-  'vtol-quad-tiltrotor':t('전체 틸트 · 4축','All tilt · 4'),
-  'vtol-joby-tiltrotor':t('전체 틸트 · 6축','All tilt · 6'),
-  'vtol-octo-tiltrotor':t('전체 틸트 · 8축','All tilt · 8'),
+  'vtol-front-tiltrotor':t('전방 틸트, 4축','Front tilt, 4 rotors'),
+  'vtol-quad-tiltrotor':t('전체 틸트, 4축','All tilt, 4 rotors'),
+  'vtol-joby-tiltrotor':t('전체 틸트, 6축','All tilt, 6 rotors'),
+  'vtol-octo-tiltrotor':t('전체 틸트, 8축','All tilt, 8 rotors'),
   'vtol-quad-pusher':t('리프트 + 푸셔','Lift + pusher')
 });
 export const stages=t=>({mission:t('전체 임무','Full mission'),takeoff:t('수직 이륙','Vertical takeoff'),
-  transition:t('전환','Transition'),cruise:t('순항','Cruise'),reverse:t('역전환','Reverse tilt'),
-  landing:t('수직 착륙','Vertical landing'),oei:t('모터 고장 · OEI','One motor out'),gust:t('돌풍','Gust'),
+  transition:t('순항 전환','To cruise'),cruise:t('순항','Cruise'),reverse:t('착륙 전환','To landing'),
+  landing:t('수직 착륙','Vertical landing'),oei:t('모터 고장 (OEI)','One motor out'),gust:t('돌풍','Gust'),
   step:t('횡이동','Side step'),accelerate:t('가속','Accelerate'),decelerate:t('감속','Decelerate')});
 
 export function inputs(t){
   return {
-    seats:[t('좌석 수','Seats'),'',1],mtow_kg:[t('최대이륙중량','MTOW'),'kg',.01],length_m:[t('동체 길이','Body length'),'m',.01],
+    seats:[t('좌석 수','Seats'),'',1],mtow_kg:[t('최대 이륙 중량','MTOW'),'kg',.01],length_m:[t('동체 길이','Body length'),'m',.01],
     width_m:[t('동체 폭','Body width'),'m',.005],span_m:[t('날개 폭','Wingspan'),'m',.01],
     area_m2:[t('주익 면적','Wing area'),'m²',.005],wing_pct:[t('주익 위치','Wing station'),'%',.1],
     wing_height:[t('주익 설치 높이','Mount height'),'%',.01],sweep_deg:[t('후퇴각','Sweep'),'°',.1],
@@ -70,14 +70,17 @@ export function field(lab,k){
   const lo=k==='area_m2'&&d.airframe.startsWith('vtol-') ? .025 : bound;
   const title=k==='span_m'&&!d.area_m2?t('모터 대각 거리','Motor diagonal'):label;
   const accuracy=x=>Number((x*factor).toFixed(5));
+  // An area has two decimals, as in the tables. The design keeps its own number until another one is typed.
+  const shown=k==='area_m2'&&value>=1?Number(value.toFixed(2)):accuracy(value);
   // A useful drag scale around the aircraft size. Numeric input retains the full SI envelope.
   const ranged=hi/Math.max(lo,.01)>100&&min===undefined&&k!=='seats';
-  const low=ranged?Math.max(lo,value*.54):lo;
-  const high=ranged?Math.min(hi,value*1.62):hi;
   const interval=ranged?(value>=100?1:value>=15?.1:value>=2?.01:.001):step;
+  // The slider counts from its low end: on the grid of its steps a dragged value is a round number.
+  const low=ranged?Math.max(lo,Math.round(value*.54/interval)*interval):lo;
+  const high=ranged?Math.min(hi,value*1.62):hi;
   return `<div class="fl-field"><label for="fl-${k}">${title}</label><input type="range" data-key="${k}" aria-label="${title}"
     min="${accuracy(low)}" max="${accuracy(high)}" step="${accuracy(interval)}" value="${accuracy(value)}" data-factor="${factor}">
-    <div><input id="fl-${k}" type="number" inputmode="decimal" min="${accuracy(lo)}" max="${accuracy(hi)}" value="${accuracy(value)}"
+    <div><input id="fl-${k}" type="number" inputmode="decimal" min="${accuracy(lo)}" max="${accuracy(hi)}" value="${shown}"
       data-factor="${factor}" step="any" data-key="${k}"><span>${unit}</span></div></div>`;
 }
 
@@ -102,13 +105,13 @@ export function graph(title,series,{unit='',labels=[],focus=-1,x='',ends=null,pl
 }
 
 export function warnings(t){
-  return {rotors:t('회전면이 겹칩니다. 직경을 줄이거나 간격을 넓히세요.','Disks overlap. Reduce propeller diameter or increase spacing.'),
-    body:t('동체와 날개 비율을 확인하세요.','Check body and wing proportions.'),
-    loading:t('중량 초과입니다. 배터리 용량이나 좌석 수를 줄이세요.','Overweight. Reduce battery capacity or seats.'),
-    seats:t('선택한 좌석 수에 비해 동체가 작습니다.','Increase body size to fit these seats.'),
-    hover:t('이륙 추력 여유가 작습니다. 모터 출력이나 직경을 늘리세요.','Increase power or disk area for takeoff.'),
-    wing:t('날개 가로세로비를 3~22로 맞추세요.','Keep wing aspect ratio between 3 and 22.'),
-    stall:t('실속 속도에 가깝습니다. 주익 면적이나 순항 속도를 키우세요.','Increase wing area or cruise speed for stall margin.'),
-    trim:t('정적 여유가 권장 범위 밖입니다. 주익과 무게중심을 조정하세요.','Review CG and wing station for static margin.'),
-    power:t('순항 출력이 부족합니다. 속도를 낮추거나 출력을 늘리세요.','Reduce speed or increase drive power for cruise.')};
+  return {rotors:t('회전면 겹침, 직경 축소 또는 간격 확대 필요','Disks overlap: smaller propellers or wider spacing'),
+    body:t('동체와 날개 비율 확인 필요','Body and wing proportions to check'),
+    loading:t('중량 초과, 배터리 용량 또는 좌석 수 축소 필요','Overweight: smaller battery or fewer seats'),
+    seats:t('좌석 수에 비해 작은 동체','Body too small for the seats'),
+    hover:t('이륙 추력 여유 부족, 모터 출력 또는 직경 확대 필요','Low takeoff thrust margin: more power or disk area'),
+    wing:t('날개 가로세로비 범위 밖 (3~22)','Wing aspect ratio outside 3 to 22'),
+    stall:t('실속 속도 근접, 주익 면적 또는 순항 속도 확대 필요','Close to stall: more wing area or cruise speed'),
+    trim:t('정적 여유 권장 범위 밖, 주익과 무게중심 조정 필요','Static margin outside the advised range: wing and CG'),
+    power:t('순항 출력 부족, 속도 축소 또는 출력 확대 필요','Short of cruise power: lower speed or more power')};
 }

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "solution": "flight_map",
+  "domain": "uam",
+  "home_domain": "drone",
+  "order": 3,
+  "entry": "modes",
+  "default_mode": "plan",
+  "label": "비행 시뮬레이션",
+  "icon": "route",
+  "line": "출발지와 도착지 사이의 계획 비행과 비행 기록",
+  "needs_link": false,
+  "requires": [
+    "environment_model",
+    "runtime",
+    "day_engine",
+    "mission_model",
+    "model_configuration",
+    "recording",
+    "evaluation",
+    "shell",
+    "visualization",
+    "integrated_operations",
+    "vehicle_vdt"
+  ],
+  "library": false,
+  "stages": [
+    {
+      "id": "flight",
+      "label": "계획 비행",
+      "items": [
+        {
+          "id": "plan",
+          "label": "계획 비행",
+          "opens": "flight_plan",
+          "module": "integrated_operations",
+          "icon": "route",
+          "line": "출발지와 도착지 사이 자동 비행, 수동 비행"
+        },
+        {
+          "id": "records",
+          "label": "비행 기록",
+          "opens": "flight_records",
+          "module": "integrated_operations",
+          "icon": "history",
+          "line": "비행 재생과 기록 비교"
+        },
+        {
+          "id": "flight",
+          "label": "계획 비행",
+          "opens": "operations_flight",
+          "module": "integrated_operations",
+          "icon": "plane",
+          "line": "지도 위의 계획 비행"
+        }
+      ]
+    }
+  ]
+}

@@ -1,9 +1,9 @@
-#include "aerodt/digital_twin/runtime/uam_runtime_config.hpp"
+#include "aerodt/engine/runtime/uam_runtime_config.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::runtime {
+namespace aerodt::engine::runtime {
 simulation::control::simple_flight::WrenchMixerModel
 BuildWrenchMixerModel(const UamRuntimeConfig& c) {
   simulation::control::simple_flight::WrenchMixerModel m;
@@ -40,4 +40,4 @@ BuildWrenchMixerModel(const UamRuntimeConfig& c) {
   }
   return m;
 }
-}  // namespace aerodt::digital_twin::runtime
+}  // namespace aerodt::engine::runtime

@@ -1,10 +1,10 @@
 import {CAMPUS_GROUND_COLOR, mountDroneCampus, runwayPoint} from '/visualization/drone_campus.js';
 import {mountDroneField, northEast} from '/visualization/drone_field.js';
-import {compileShadersInParallel, prelinkEnvironment, prepareTranslucency, stageReflections} from '/visualization/parallel_shader_compile.js';
+import {compileShadersInParallel, prelinkEnvironment, prepareTranslucency, stageAirframe, stageReflections} from '/visualization/parallel_shader_compile.js';
 import {keepEnvironmentMapWorkInItsScene} from '/visualization/environment_map_queue.js';
 import {FrameCadence} from '/visualization/frame_cadence.js';
 import {releaseWidgetContext} from '/visualization/webgl_release.js';
-import {CockpitCamera, fixedPilotView, PilotHead} from '/visualization/cockpit_camera.js';
+import {CockpitCamera, easeMiddle, fixedPilotView, PilotHead, shiftLens} from '/visualization/cockpit_camera.js';
 import {cabinLightFunction, CabinLight} from '/visualization/cockpit_displays.js';
 import {panelSurfaces, screenCorners, screenTransform} from '/visualization/cockpit_projection.js';
 import {EmbeddedCockpit} from '../../integrated_operations/ui/cockpit/embedded_cockpit.js';
@@ -41,6 +41,7 @@ import {GearPose} from '/visualization/gear_pose.js';
 import {DECK_CONTACT_CLEARANCE_M} from '/visualization/vertiport_layer.js';
 import {SiteVertiports, deckDisc} from './site_vertiports.js';
 import {GateScene, gateCamera} from './vdt_gate_scene.js';
+import {lookThroughGlass, seatGlassShader, seatGlassUniforms, withSeatGlass} from './seat_glass.js';
 
 // Cesium gives the aircraft one material shader in both exterior and pilot views.
 const KP2A_SHADER = `${cabinLightFunction}
@@ -59,9 +60,9 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 // channel of the wide set. Without that record (the catalogue of a server started before the sweeps were published,
 // 2026-12-16) the blades turn as before, but only with no shader on the model: the small-drone shaft shader reads
 // this exterior's blade tags as its own sweeps and draws no blades at all (selectModel leaves the shader off).
-function sweepOptics(optics) {
+function sweepOptics(C, optics) {
   if (!optics?.sweeps?.length || !(optics.blades > 0)) return undefined;
-  return {bladeCount: optics.blades, shader: wideRotorExposureShader,
+  return {bladeCount: optics.blades, shader: withSeatGlass(wideRotorExposureShader), airframeUniforms: seatGlassUniforms(C),
     exposure: (speed, blades) => rotorExposure(speed, blades, optics.shutter_s),
     wide: {uniform: WIDE_EXPOSURE_UNIFORM, channels: WIDE_ROTOR_CHANNELS}};
 }
@@ -80,6 +81,7 @@ const ENTRY_WAIT_MS = 30000;
 // Buildings that land are finished this much a frame behind the loading screen, where nobody is
 // watching the frames (in flight: tile_processing_budget.js's 3 ms).
 const LOADING_TILE_BUDGET_MS = 14;
+const WHOLE_WAIT_MS = 8000;  // the longest wait for all parts of an aircraft: then it is shown as far as it can draw
 const FIELD_HEIGHT_TOLERANCE_M = .4;
 const TERRAIN_SHADOW_LIFT_M = .065, FLAT_SHADOW_LIFT_M = .029;
 // The ground under the shadow is taken as a plane: its slope is measured over this many metres, again
@@ -243,12 +245,7 @@ export class DroneScene {
         return ()=>{stop();release?.();};
       });
       this.lightingLinks.push(this.map.scene.primitives.primitiveAdded.addEventListener(primitive=>{
-        if (!this.drone || primitive.id!==this.drone || !(primitive instanceof C.Model) ||
-            !this.preparing) return;
-        this.probing=primitive;
-        stageReflections(C,primitive,()=>{
-          if(this.probing===primitive)this.probing=null;
-        },undefined,this.probeLoading);
+        if (this.drone && primitive.id===this.drone && primitive instanceof C.Model) this.stageAircraft(primitive);
       }));
     }
     this.campuses = this.terrain ? [
@@ -960,11 +957,11 @@ export class DroneScene {
 
   // Before a viewer's picture, once its camera is set: that viewer's shadow, where this frame cast it.
   showShadow(index) {
-    const contact = this.gearShadows?.[index];
-    if (contact && this.gearShade > 0 && !this.warmingField) contact.place(this.gearMatrix, .8, this.gearShade);
+    const contact = this.gearShadows?.[index], cast = !this.warmingField && !this.probing;  // no shadow before its aircraft
+    if (contact && this.gearShade > 0 && cast) contact.place(this.gearMatrix, .8, this.gearShade);
     else contact?.hide();
     const shadow = this.shadows[index];
-    if (this.shadowShown && !this.warmingField) shadow.place(this.shadowMatrix, this.shadowLevel, this.shadowDarkness);
+    if (this.shadowShown && cast) shadow.place(this.shadowMatrix, this.shadowLevel, this.shadowDarkness);
     else shadow.hide();
   }
 
@@ -1041,12 +1038,38 @@ export class DroneScene {
     return viewer;
   }
 
+  // The aircraft comes whole: a part whose shader is not linked yet would be left out of the picture, and the aircraft
+  // stand there without its wing or fuselage. It is held back until all of them can draw, WHOLE_WAIT_MS at the longest.
+  stageAircraft(primitive) {
+    const C = this.C, scene = this.map.scene;
+    this.probing = primitive;
+    clearTimeout(this.wholeTimer);
+    const whole = () => {
+      if (this.probing !== primitive) return;
+      this.probing = null;
+      clearTimeout(this.wholeTimer);
+      scene.requestRender();
+    };
+    const parts = () => {
+      const update = primitive.update;
+      if (this.probing !== primitive) return;
+      if (!stageAirframe(C, scene, primitive, whole, {spendMs: 8})) return whole();
+      this.wholeTimer = setTimeout(() => {
+        if (this.probing !== primitive || primitive.isDestroyed?.()) return;
+        primitive.update = update;
+        whole();
+      }, WHOLE_WAIT_MS);
+    };
+    if (this.preparing) stageReflections(C, primitive, parts, undefined, this.probeLoading);
+    else parts();
+  }
+
   aircraftReady() {
     // ModelVisualizer puts the entity-backed Model in the scene with the entity as its id.
     const primitives = this.map.scene.primitives;
     for (let index = 0; index < primitives.length; index++) {
       const primitive = primitives.get(index);
-      if (primitive.id === this.drone) return primitive.ready === true && primitive !== this.probing;
+      if (primitive.id === this.drone) return primitive.ready === true && (primitive !== this.probing || !this.drone.show);
     }
     return false;
   }
@@ -1148,13 +1171,18 @@ export class DroneScene {
     const C = this.C;
     if (!this.chaseOrbit || this.model.id !== model.id) {
       this.chaseOrbit = new ChaseOrbit(model, {vdt: this.vdt, onStand: true, style: this.chaseStyle});
-      if (this.vdt || model.aam_practice) {
+      // Trees stand close to this pad where the camera of a large aircraft would be: it is looked at from the other side.
+      if (this.site?.id === 'gwanghwamun_square' && model.span_m > 6) {
+        this.chaseOrbit.azimuth = this.chaseOrbit.targetAzimuth = -this.chaseOrbit.azimuth;
+      }
+      if (this.vdt || model.cockpit) {
         this.pilotMatrix ??= new C.Matrix4();
         this.pilotRotation ??= new C.Matrix3();
         this.pilotHead = new PilotHead(model.span_m, model.id === 'kp2c_v21' ? 0 : -20);
       }
     }
     this.probing = null;
+    clearTimeout(this.wholeTimer);
     this.model = model;
     for (const view of this.campuses ?? []) view.practiceGuide?.(Boolean(model.aam_practice));
     this.resetSight();
@@ -1218,19 +1246,22 @@ export class DroneScene {
     }
     if (model.gimbal_node) transforms[model.gimbal_node] = {rotation: new C.CallbackProperty(() => C.Quaternion.fromAxisAngle(
       C.Cartesian3.UNIT_X, C.Math.toRadians((this.pose?.pitch_deg ?? 0) - (this.pose?.gimbal_deg ?? -12))), false)};
+    // A practice aircraft listed without its sweeps carries no small-drone shafts either: solid blades, and no shader but the
+    // one that clears the windows from the seat.
+    const plain = model.electric_design || (model.aam_practice && !model.aam_rotors && !model.rotor_optics);
+    this.aircraftShader = (plain ? undefined : this.propellers.shader) ?? (model.cockpit ? this.seatGlass ??= seatGlassShader(C) : undefined);
     this.drone = this.map.entities.add({
       position: new C.CallbackProperty(() => this.dronePosition, false),
       orientation: new C.CallbackProperty(() => this.droneOrientation, false),
       model: {uri: model.model_url, scale: model.visual_scale ?? 1, nodeTransformations: transforms,
         imageBasedLightingFactor: this.aircraftFill,
-        // A practice aircraft listed without its sweeps carries no small-drone shafts either: no shader, solid blades.
-        customShader: model.electric_design || (model.aam_practice && !model.aam_rotors && !model.rotor_optics) ? undefined : this.propellers.shader,
+        customShader: this.aircraftShader,
         minimumPixelSize: new C.CallbackProperty(() => model.minimum_pixel_size ?? (this.view === 'ground' ? 0 : 11), false),
         maximumScale: Math.max(3.5, model.visual_scale ?? 1), silhouetteColor: C.Color.fromCssColorString('#d0f1f7'),
         silhouetteSize: 0, runAnimations: false, shadows: C.ShadowMode.DISABLED},
     });
     this.chooseShadow(model);
-    if (this.vdt || model.aam_practice) this.selectPilotEye(model);
+    if (this.vdt || model.cockpit) this.selectPilotEye(model);
     if (this.vdt) this.loadAirframeRig(model);
   }
 
@@ -1248,7 +1279,7 @@ export class DroneScene {
       shutterFunction:rotorShutterFunction,
       vertexShader: model.rotor_blur === false ? overheadVertexShader : undefined,
       shader: model.rotor_blur === false ? KP2A_SHADER : undefined,
-    } : sweepOptics(model.rotor_optics));
+    } : sweepOptics(C, model.rotor_optics));
   }
 
   // Both KP-2A exteriors publish the rotor sweeps and landing gear in their flight_visual record.
@@ -1334,14 +1365,19 @@ export class DroneScene {
     this.trimmedCabin=null;
     this.gateProfile=null;
     this.bodyCorners=null;
+    this.seatAspect = null;
     const [forward, up] = model.camera_offset_m;
     // The uncrewed aircraft uses a level virtual eye at its camera mount, in flight-frame metres.
     this.pilotView = fixedPilotView(this.C, {eye: [forward, up, 0], forward: [1, 0, 0], up: [0, 1, 0]});
     this.drone.show = this.view !== 'pilot';
-    if (model.id !== 'kp2a_v04' && !model.aam_practice) return;
+    if (model.id !== 'kp2a_v04' && !model.cockpit) return;
+    // The record of the seat comes with an own design; an aircraft of the program has it in the asset.json beside its model.
+    const own = typeof model.cockpit === 'object' ? model.cockpit : null;
     const request = this.cockpitRequest = new AbortController();
     const url = new URL('asset.json', new URL(model.model_url, document.baseURI));
-    fetch(url, {signal: request.signal}).then(response => response.ok ? response.json() : null).then(asset => {
+    const record = own ? Promise.resolve({cockpit: own})
+      : fetch(url, {signal: request.signal}).then(response => response.ok ? response.json() : null);
+    record.then(asset => {
       if (request.signal.aborted || this.closed) return;
       this.setBodyBounds(asset?.display?.extent);
       this.gateProfile=asset?.cockpit;
@@ -1356,9 +1392,10 @@ export class DroneScene {
         this.cockpit = new EmbeddedCockpit({C: this.C, viewer: this.map, host: this.map.container,
           Camera: CockpitCamera, screenCorners, screenTransform, document, setPanelState: applyPanelState});
         this.cockpitSeat = {profile, assetId: model.id, scale: model.visual_scale ?? 1};
+        this.seatAspect = null;
         this.cabinLight = new CabinLight(this.C, this.vdt ? this.propellers.shader : null);
-        // Practice rigs own their rotor exposure and weather shader for the whole flight.
-        this.cabinLight.keepShader = Boolean(model.aam_practice);
+        // Practice rigs own their rotor exposure and weather shader for the whole flight, an own design its materials.
+        this.cabinLight.keepShader = !this.vdt;
         this.onCabin?.(panelSurfaces(profile).map(surface => surface.id));
         this.drone.show = true;
       }
@@ -1470,10 +1507,12 @@ export class DroneScene {
     } else {
       this.transition = null;
     }
+    if (view === 'chase') this.chaseOrbit?.arrive(this.pose?.grounded === false);
     const parkedAtPilot = view === 'fpv' && this.view === 'ground';
     if (this.view === 'pilot') {
       this.cockpit?.leave();
       this.cabinLight?.hide();
+      lookThroughGlass(this.aircraftShader, false);
       if (this.cockpit) applyPanelState(this.droneModel(),{inside:false});
     }
     this.view = view;
@@ -1562,9 +1601,14 @@ export class DroneScene {
   fitAngle(time) {
     const seconds = this.fovAt === null ? 0 : Math.max(0, time - this.fovAt) / 1000;
     this.fovAt = time;
-    this.fovDeg = easedFov(this.fovDeg, this.view, seconds, this.reducedMotion, this.groundFov, this.pilotFov, this.vdt);
+    this.fovDeg = easedFov(this.fovDeg, this.view, seconds, this.reducedMotion, this.groundFov,
+      this.pilotHead?.fov || this.pilotFov, this.vdt);
     const lens=this.map.camera.frustum;
     lens.fov = this.C.Math.toRadians(this.fovDeg);
+    // In the seat the screens stand beside an open window, not under it (drone_studio.js measures the free part).
+    const middle = this.view === 'pilot' ? this.seatMiddle ?? 0 : 0;
+    this.seatShift = easeMiddle(this.seatShift, middle, this.reducedMotion ? 0 : seconds);
+    shiftLens(this.C, lens, this.seatShift);
     if(!Number.isFinite(lens.near) || (!this.vdt && !this.chaseWindow && !this.chasePitch))return;
     // Pitch the observer toward the clear part of the scene. Cesium's split
     // frusta can discard yOffset even if screen-space projection honours it.
@@ -1585,12 +1629,18 @@ export class DroneScene {
     const {site, map, C} = this;
     this.fitAngle(time);
     if (this.view === 'pilot') {
+      const {aspectRatio} = map.camera.frustum;
+      if (this.cockpit && this.seatAspect !== aspectRatio) {
+        this.seatAspect = aspectRatio;
+        this.pilotHead.showScreens(this.cockpitSeat.profile, aspectRatio, this.pilotFov ?? this.fovDeg);
+      }
       const eye = this.pilotView(this.pilotMatrix, this.pilotHead);
       map.camera.setView({destination: eye.position, orientation: {direction: eye.direction, up: eye.up}});
       if (this.cockpit && this.aircraftReady()) {
         // Panel lighting and the warning lamps follow the cockpit's own switches and state.
         this.cockpit.seat({...this.cockpitSeat, model: this.droneModel(), matrix: this.pilotMatrix});
         this.cabinLight.update(this.drone.model, this.cockpit.panelLight);
+        lookThroughGlass(this.aircraftShader, true);
         this.cockpit.update(state, time);
       }
       return;
@@ -1822,7 +1872,7 @@ export class DroneScene {
       stage: state.ground_service?.stage ?? null,
       tilt: (state.vdt ?? state.nacelles)?.tilt_from_vertical_deg ?? [], rpm: state.rotors_rpm ?? [],
       carrier: state.ground_service?.carrier ?? null};
-    if (this.vdt || (model.aam_practice && this.view === 'pilot')) {
+    if (this.vdt || (model.cockpit && this.view === 'pilot')) {
       // The seat uses the flight frame (+X nose, +Z up). The entity's mount correction below is for its GLB.
       C.Matrix4.fromRotationTranslation(C.Matrix3.fromQuaternion(this.droneOrientation, this.pilotRotation),
         this.dronePosition, this.pilotMatrix);
@@ -1909,7 +1959,32 @@ export class DroneScene {
       this.feedFrame = null;
       this.cockpitVideo = null;
       this.previewDrawMs = 0;
+      this.readyFeed(state, time);
     }
+  }
+
+  // The onboard camera has a scene of its own, with its own ground and buildings, and those come only while it is drawn.
+  // Asked for in flight it stood there without any ground for three seconds and with plain blocks for eight (2026-12-26).
+  // While nobody looks at it, it is drawn unseen: eight times a second until all is in, then every two seconds. The first
+  // look waits until the picture in front has what it needs. A handheld keeps the memory for the one picture it shows.
+  get readiesFeed() { return Boolean(this.city && !HAND); }
+
+  readyFeed(state, time) {
+    if (!this.readiesFeed || this.preparing || this.transition || this.terrainPressure || state.paused) return;
+    this.readyFrom ??= time;
+    const {feed} = this, city = this.buildings[1], began = this.readiedAt !== undefined;
+    if (!began && time - this.readyFrom < 6000 && !(this.buildings[0].settled && groundIn(this.map.scene.globe))) return;
+    if (time - (this.readiedAt ?? -Infinity) < (this.feedReady ? 2000 : 125) || feed.canvas.clientWidth === 0) return;
+    this.readiedAt = time;
+    // Between two levels of the buildings nothing is on its way for a moment: all is in when ten looks in a row say so.
+    const whole = city.settled && groundIn(feed.scene.globe) && (city.ready || !city.enabled);
+    this.readyLooks = whole ? (this.readyLooks ?? 0) + 1 : 0;
+    if (this.readyLooks >= 10 || time - this.readyFrom > 60000) this.feedReady = true;
+    this.feedCamera(state);
+    this.showShadow(1);
+    this.detail[1].update(sceneAir(state, this.wind, time).seconds);
+    feed.resize();
+    feed.render();
   }
 
   // The depth query uses the aircraft and camera from the same finished picture.
@@ -1990,8 +2065,16 @@ export class DroneScene {
     return this.feed.canvas;
   }
 
+  // The camera's window may have opened with this very press: the size of its picture is known a frame later.
+  async feedShown() {
+    for (let frame = 0; frame < 30 && !this.closed && this.feed.canvas.clientWidth === 0; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  }
+
   async photograph(state, keepResolution) {
     const feed = this.feed;
+    if (feed.canvas.clientWidth === 0) await this.feedShown();
     const prior = feed.resolutionScale;
     const display = this.displays?.[1];
     try {
@@ -2020,6 +2103,7 @@ export class DroneScene {
     this.closed = true;
     this.surround.stop();
     this.shadowRequest?.abort();
+    clearTimeout(this.wholeTimer);
     for (const stop of this.lightingLinks ?? []) stop?.();
     for (const display of this.displays ?? []) display.destroy();
     this.mapGate.release();

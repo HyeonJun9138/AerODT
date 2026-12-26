@@ -1,4 +1,5 @@
 """Digital-side telemetry and validated, persisted sensor-alignment settings."""
+import asyncio
 import ipaddress
 import re
 from fastapi import APIRouter,Request
@@ -28,7 +29,12 @@ def source_address(url):
 def create_physical_uam_router(feed):
     router=APIRouter()
     @router.get('/api/live/uam')
-    async def status():return JSONResponse(feed.describe(),headers={'Cache-Control':'no-store'})
+    async def status():
+        # The day's status may wait for the step that is being flown, so a worker thread asks for it. The rest is written by
+        # the event loop and read on it.
+        ask=getattr(feed,'operation_status',None)
+        operations=await asyncio.to_thread(ask) if ask else None
+        return JSONResponse(feed.describe(operations),headers={'Cache-Control':'no-store'})
     @router.get('/api/live/uam/calibration-example')
     async def calibration_example():return JSONResponse(feed.calibration_example(),headers={'Cache-Control':'no-store'})
     @router.get('/api/live/uam/alignment')

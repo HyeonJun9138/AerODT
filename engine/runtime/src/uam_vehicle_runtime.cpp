@@ -1,17 +1,29 @@
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
+
+#include "aerodt/engine/simulation/actuation/settled_nacelle.hpp"
 
 #include <cmath>
 #include <algorithm>
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
-namespace aerodt::digital_twin::runtime {
+namespace aerodt::engine::runtime {
 namespace {
 
 constexpr double kSeaLevelAirDensityKgM3 = 1.225;
+
+// The velocity that brings an aircraft with a velocity controller to a position.
+[[nodiscard]] simulation::control::simple_flight::VelocityYawAngleGoalNed VelocityTowards(
+    const simulation::control::simple_flight::PositionYawRateGoalNed& goal, const contracts::VehicleState& state) {
+  const auto left_m = goal.position_ned_m - state.position_ned_m;
+  const double yaw_rad = simulation::control::simple_flight::GroundTruthStateEstimator(state).RollPitchYawRad().z;
+  return {.velocity_ned_mps = {std::clamp(.25 * left_m.x, -6., 6.), std::clamp(.25 * left_m.y, -6., 6.),
+                               std::clamp(.25 * left_m.z, -2.5, 2.5)},
+          .yaw_angle_ned_rad = yaw_rad + 2 * goal.yaw_rate_body_radps};
+}
 
 }  // namespace
 
@@ -138,6 +150,7 @@ void UamVehicleRuntime::Reset(const contracts::VehicleState& state) {
   if(model_based_controller_)model_based_controller_->Reset();
   if (front_tilt_controller_) front_tilt_controller_->Reset();
   front_tilt_diagnostics_.reset();
+  model_based_diagnostics_.reset();
   for (auto& rotor : rotors_) rotor.Reset();
   for (auto& tilt : tilts_) tilt.Reset();
   for (std::size_t index = 0; index < control_surfaces_.size(); ++index) {
@@ -190,21 +203,14 @@ UamTickResult UamVehicleRuntime::AdvancePositionGoal(
   auto sensors = sensors_.Update(config_.entity_id, state);
   PrepareControllerPath(ControllerPath::position);
   if (front_tilt_controller_) {
-    using namespace simulation::control::simple_flight;
-    const auto e = goal.position_ned_m - state.position_ned_m;
-    const auto yaw = GroundTruthStateEstimator(state).RollPitchYawRad().z;
-    VelocityYawAngleGoalNed velocity{.velocity_ned_mps={std::clamp(.25*e.x,-6.,6.),std::clamp(.25*e.y,-6.,6.),std::clamp(.25*e.z,-2.5,2.5)},
-        .yaw_angle_ned_rad=yaw+2*goal.yaw_rate_body_radps};
+    const auto velocity = VelocityTowards(goal, state);
     auto feedback = ActuatorFeedback();
     auto out = front_tilt_controller_->Update(velocity, false, state, feedback, config_.step, mixer_);
     front_tilt_diagnostics_ = out;
     return FinishTick(out.controls, out.transition, state, std::move(sensors), std::move(feedback));
   }
   if(model_based_controller_){
-    using namespace simulation::control::simple_flight;
-    const auto e=goal.position_ned_m-state.position_ned_m;
-    const auto yaw=GroundTruthStateEstimator(state).RollPitchYawRad().z;
-    VelocityYawAngleGoalNed velocity{.velocity_ned_mps={std::clamp(.25*e.x,-6.,6.),std::clamp(.25*e.y,-6.,6.),std::clamp(.25*e.z,-2.5,2.5)},.yaw_angle_ned_rad=yaw+2*goal.yaw_rate_body_radps};
+    const auto velocity = VelocityTowards(goal, state);
     auto out=model_based_controller_->Update(velocity,false,state,actual_tilt_rad_,config_.step);
     model_based_diagnostics_=out;
     return FinishTick(out.controls,out.transition,state,std::move(sensors));
@@ -343,34 +349,46 @@ void UamVehicleRuntime::FinishTickInto(
   actual_tilt_rad_ = 0.;
   for (std::size_t i = 0; i < tilts_.size(); ++i) {
     auto& tilt = result.tilts[i];
-    tilt.id = config_.tilts[i].id;
+    if (tilt.id != config_.tilts[i].id) tilt.id = config_.tilts[i].id;  // the output may come from another airframe
     tilt.value = tilts_[i].Update(commands[tilt_commands_[i]], config_.step);
     rotors_[tilt_targets_[i]].SetTilt(tilt.value.rotation);
-    actual_tilt_rad_ += std::abs(tilt.value.angle_rad);
+    if (model_based_controller_) actual_tilt_rad_ += std::abs(tilt.value.angle_rad);
   }
   if (!tilts_.empty()) actual_tilt_rad_ /= tilts_.size();
 
   const double density_ratio = Environment().air_density_kgpm3 / kSeaLevelAirDensityKgM3;
+  using simulation::actuation::RotorActuator;
+  namespace settled = simulation::actuation::settled;
+  const bool upright = !config_.report_rotor_vectors && settled::PlainDensity(density_ratio) &&
+      std::all_of(rotors_.begin(), rotors_.end(), [](const RotorActuator& rotor) { return rotor.IsSettled(); });
+  bool certain = true;
   simulation::actuation::RotorWrenchSum sum;
   result.rotors.resize(rotors_.size());
   for (std::size_t i = 0; i < rotors_.size(); ++i) {
     auto& rotor = result.rotors[i];
-    rotor.id = config_.rotors[i].id;
+    if (rotor.id != config_.rotors[i].id) rotor.id = config_.rotors[i].id;
     rotors_[i].SetAirDensityRatio(density_ratio);
-    rotor.value = rotors_[i].Update(commands[rotor_commands_[i]], config_.step);
+    rotor.value = rotors_[i].Update(commands[rotor_commands_[i]], config_.step, upright ? RotorActuator::Loads::as_if_upright : RotorActuator::Loads::exact);
+    certain = certain && settled::PlainCommand(rotor.value.filtered_control);
     sum.Add(rotor.value);
   }
 
   result.control_surfaces.resize(control_surfaces_.size());
   for (std::size_t i = 0; i < control_surfaces_.size(); ++i) {
     auto& surface = result.control_surfaces[i];
-    surface.id = config_.lifting_surfaces[i].control_actuator_id;
+    if (surface.id != config_.lifting_surfaces[i].control_actuator_id) surface.id = config_.lifting_surfaces[i].control_actuator_id;
     surface.value = control_surfaces_[i].Update(commands[surface_commands_[i]], config_.step);
     physics_.SetControlSurfaceAngle(i, surface.value.angle_rad);
   }
 
   pending_wrench_ = sum.Resolve(state.orientation_body_to_ned);
-  result.state = {.entity_id = config_.entity_id, .vehicle = state, .is_grounded = physics_.IsGrounded()};
+  if (upright && !(certain && settled::IsCertain(pending_wrench_, state.orientation_body_to_ned))) {
+    simulation::actuation::RotorWrenchSum exact;
+    for (const auto& rotor : rotors_) exact.Add(rotor.Exact());
+    pending_wrench_ = exact.Resolve(state.orientation_body_to_ned);
+  }
+  if (result.state.entity_id != config_.entity_id) result.state.entity_id = config_.entity_id;
+  result.state.vehicle = state; result.state.is_grounded = physics_.IsGrounded();
   result.sensors = std::move(sensors);
   result.controller_output = controls;
   result.transition = transition;
@@ -495,4 +513,4 @@ void UamVehicleRuntime::ValidateAndIndexTopology() {
   }
 }
 
-}  // namespace aerodt::digital_twin::runtime
+}  // namespace aerodt::engine::runtime

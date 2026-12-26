@@ -15,7 +15,7 @@ AeroDT의 비행 동역학이 모이는 한곳이다. 어떤 기체를 어떤 �
 | AMVLab | 3,200 kg | `amvlab_tiltrotor_uam/0.1.0` (추정) | FastPhysics `amvlab_tilt8` + 8로터 틸트 제어기 | 같음 | 같음 | 4 ms | 78배 |
 | X-57, NASA Lift+Cruise | 1,600 kg | 대표 형상 `front_tilt1600` (KP-2A의 이전 모델) | FastPhysics + 전방 틸트 제어기 | 같음 | 같음 | 4 ms | 121배 |
 | NASA 개념기 나머지 | 1,600 kg, 2,400 kg | 대표 형상 `quad_tilt1600`, `joby_tilt6` | FastPhysics | 같음 | 같음 | 4 ms | |
-| VoloCity | 패키지 값 | `multirotor/volocity` | Python 멀티로터 (`multirotor_python`, DroneSim AAM 조종 연습) | 같음 | 같음 | 10 ms | |
+| VoloCity | 패키지 값 | `multirotor/volocity` | 고정 피치 멀티로터 (`multirotor_python`, DroneSim AAM 조종 연습) | 같음 | 같음 | 10 ms | |
 | Multi-Rotor Sim 드론 (소형, 촬영, 다목적, 헥사, 리프트 푸셔, KP2C) | 0.28 ~ 4.8 kg | `multirotor/*` 패키지 | FastPhysics + SimpleFlight (DroneSim) | | | 3 ms, KP2C 6 ms | |
 | 활주 기체 (고익 훈련기, 동력 글라이더, KP2C 활주) | 1.65 ~ 3.9 kg | `civil_fixed_wing/1.0.0` | FastPhysics + 활주 조종면 (DroneSim) | | | 2 ms | |
 | 위성 | | | 궤도 설계(2체, J2), 실시간 SGP4 | | | | |
@@ -35,6 +35,7 @@ engine/dynamics/
   civil.py          AAM, 멀티로터, 활주 기체와 KP-2의 패키지 선택과 바이너리 대조, 쓰임새(use)별 선택
   kp2_observation.py  KP-2 VDT 표본을 AAM 구동기 관측(actuator_observation v1)으로
   plant.py          모든 엔진의 공통 규약: Plant, FlightState (SI, NED, 기체축 FRD)
+  include/ src/ bindings/  위 Python 파일들이 부르는 C++ 계산. vdt와 multirotor에도 따로 있다
   vdt/              KADA VDT 납품본
     vendor/         납품본 그대로 (손으로 고치지 않음)
     MANIFEST.json   출처, 선언 버전, 기체, 파일별 SHA-256
@@ -47,8 +48,8 @@ engine/dynamics/
     definition.py   납품 DB를 AeroDT 제어 법칙이 읽는 기체 정의로
     drive.py        제어 법칙의 로터 추력을 플랜트의 스로틀로, 로터 날개 피치표
     aerodt_control.json  AeroDT 기체와 납품 DB의 연결, 이 플랜트에서 달라지는 제어 값과 그 이유
-  multirotor/       고정 피치 멀티로터 6자유도 (Python, numpy로 전 로터 한 번에)
-    airframe.py     패키지(model_library/packages/vehicles/air/multirotor/<id>/)에서 질량, 관성, 로터, 모터, 배터리
+  multirotor/       고정 피치 멀티로터 6자유도 (C++, 전 로터 한 번에)
+    airframe.py     패키지(models/packages/vehicles/air/multirotor/<id>/)에서 질량, 관성, 로터, 모터, 배터리
     rotor.py        고정 피치 로터(블레이드 요소와 축 방향 운동량)와 직결 모터
     battery.py      개방 전압과 내부 저항의 배터리
     plant.py        MultirotorPlant: 공통 규약, 로터 속도 지령, 고장 주입(set_failed_rotors)
@@ -58,7 +59,7 @@ engine/dynamics/
 
 ## 고정 피치 멀티로터 (`multirotor_python`, 2026-12-14)
 
-C++ 컴파일러가 없어 네이티브 비행 모델에 새 기체를 넣을 수 없을 때 쓰는 Python 엔진이다. 첫 기체는 VoloCity(18로터, 기체 DB와 근거는 `model_library/packages/vehicles/air/multirotor/volocity/README.md`). 제어기는 `simulation/control/simple_flight/multirotor_controller.py`(속도 P 루프와 질량으로 힘, SimpleFlight 자세 법칙, 전 로터 가중 최소제곱 배분)이고, `VdtSimpleFlight`(C++ 자세 법칙)를 넣어도 같은 비행이 나온다.
+로터 개수와 배치를 기체 패키지에서 읽어 비행하는 엔진이다. 패키지를 더하면 C++를 다시 빌드하지 않고 비행할 수 있다. 계산은 `multirotor/src`의 C++이고 Python 파일은 패키지를 읽어 넘긴다. 첫 기체는 VoloCity다(18로터, 기체 DB와 근거는 [VoloCity 패키지](../../models/packages/vehicles/air/multirotor/volocity/README.md)). 제어기는 `engine/simulation/control/simple_flight/multirotor_controller.py`(속도 P 루프와 질량으로 힘, SimpleFlight 자세 법칙, 전 로터 가중 최소제곱 배분)이고, `VdtSimpleFlight`(C++ 자세 법칙)를 넣어도 같은 비행이 나온다.
 
 ```python
 from engine.dynamics.multirotor.runtime import MultirotorRuntime
@@ -87,12 +88,12 @@ data/workspace/environment/web_venv/Scripts/python.exe tools/update_vdt.py "<납
 
 ## 쓰는 법
 
-운용 화면과 임무는 비행 방식과 기체 ID로 구성을 고른다. 한 외형을 여러 방식으로 운용할 수
+저장소 루트에서 가상환경의 Python으로 실행한다. 운용 화면과 임무는 비행 방식과 기체 ID로 구성을 고른다. 한 외형을 여러 방식으로 운용할 수
 있으므로 외형 이름만으로 로터 수나 힌지 상태를 정하지 않는다. `reference()`에는 실제로 선택된
 동역학 모델과 제어기, 계산 간격과 가동 축 개수가 들어간다.
 
 ```python
-from digital_twin import dynamics
+from engine import dynamics
 
 aam = dynamics.resolve_flight("aam", "kp2a")
 mini = dynamics.resolve_flight("multirotor", "kp2_mini")
@@ -105,7 +106,7 @@ print(twin.reference())
 납품본 자체를 비교할 때는 `plant()`에 DB 이름을 넘긴다.
 
 ```python
-from digital_twin import dynamics
+from engine import dynamics
 from engine.dynamics.vdt import KafcController
 
 plant = dynamics.plant("vdt_python", "kp2b_v23")      # 기체 DB 이름
@@ -135,7 +136,7 @@ runtime.close()
 |---|---|---|---|
 | `vdt_python` | 6자유도 | `engine/dynamics/vdt` | VehicleTwin, DroneSim VDT (실행기 선택 "신규 VDT 동역학") |
 | `multirotor_python` | 6자유도 | `engine/dynamics/multirotor` | DroneSim AAM 조종 연습 (VoloCity) |
-| `vdt_jsbsim` | 6자유도 | `engine/runtime/vdt_kp2.py`, `simulation/vdt_electric.py`, `model_library/vdt_kp2.py` | VehicleTwin, DroneSim VDT, KP-2A의 DroneSim AAM 조종 연습과 운항 단일 비행(`solutions/aam/integrated_operations/mission/vdt_route_runner.py`) |
+| `vdt_jsbsim` | 6자유도 | `engine/runtime/vdt_kp2.py`, `engine/simulation/vdt_electric.py`, `models/vdt_kp2.py` | VehicleTwin, DroneSim VDT, KP-2A의 DroneSim AAM 조종 연습과 운항 단일 비행(`solutions/aam/integrated_operations/mission/vdt_route_runner.py`) |
 | `native_rigid_body` | 6자유도 | `engine/simulation/src` (C++ FastPhysics, 공력, 구동기, 접지) | UAM 네이티브 임무, DroneSim |
 | `plan_kinematic` | 기구학 | `engine/simulation/flight_simulation.py` | UAM 운항 |
 | `orbit_design` | 궤도 | `solutions/satellite/mission_simulation/orbit.py` | 위성 SDC 설계 |
@@ -150,16 +151,16 @@ runtime.close()
 
 ## 민간 기체 검증 (2026-12-13)
 
-좌우 틸트 목표와 실제 각도·각속도, 로터별 유입속도와 전동계 상태는 물리 시각으로 기록한다.
+좌우 틸트 목표와 실제 각도, 각속도, 로터별 유입속도와 전동계 상태는 물리 시각으로 기록한다.
 배속은 고정 간격 계산을 묶어 진행하며 부하가 크면 실효 배속이 낮아진다.
 운항표는 0.2초마다 운항 판단을 하고, AAM은 4 ms마다 적분한다. 기체가 다음 비행 단계로
 넘어간 시각은 네이티브 조종기의 해당 단계 첫 경유점 지령 시각이다. 배속을 비교할 때는
-물리 시각과 상태·이벤트 해시를 확인한다.
+물리 시각과 상태, 이벤트 해시를 확인한다.
 [민간 비행 동역학 결정 기록](../../docs/adr/20261213_civil_flight_dynamics.md)에
 기체별 주기, 단위, 패키지, 관측 계약, 호환 방식과 재현 명령이 있다.
 
 - `tools/verify_vehicle_twin_dynamics.py`는 기본 `route`에서 서울 시험 97건,
-  `--suite handling`에서 천이·상승 응답·경로·선회 60건을 실행한다. `--powertrain`으로 전동계를 선택한다.
+  `--suite handling`에서 천이, 상승 응답, 경로, 선회 60건을 실행한다. `--powertrain`으로 전동계를 선택한다.
   각 실행의 `flight_matrix.json`에 판정, 실패 단계, 최소 전압, 패드 오차와 기록 해시가 남는다.
 - 난류는 시드에 따라 기체가 호버를 유지할 수 있는 시간과 접지 후 표류가 달라진다. 특히 가벼운
   KP-2C의 전압 제한과 브레이크 없는 바퀴를 고려해 사용한 시드와 실패 단계도 함께 비교한다.

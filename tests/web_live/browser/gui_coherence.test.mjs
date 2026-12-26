@@ -3,7 +3,7 @@ import {platformWebResource} from './web_resource_paths.mjs';
 // 2026-11-29 user request: back controls in one place and shape, icons of one set, more motion.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {ICON_NAMES,iconSvg} from '../../../platform/web/shell/icons.js';
 import {domainWords} from '../../../platform/web/shell/domain_carousel.js';
 import {shellWords} from '../../../platform/web/shell/home_language.js';
@@ -20,8 +20,8 @@ test('home has one way back: the pill beside the logo names where it goes, from 
   }
   // From the modes it presses the home screen's own control, so the transition and the focus stay the home's.
   assert.match(source,/if\(this\.atModes\)this\.root\.querySelector\('\[data-home-back\]'\)\?\.click\(\);else this\.goBack\(\);/);
-  assert.match(source,/attributeFilter:\['data-level'\]/);
-  assert.match(source,/this\.atModes&&!this\.active\?\[words\.backSolutions,words\.backSolutionsLabel\]:\[words\.back,words\.backLabel\]/);
+  assert.match(source,/attributeFilter:\['data-level','data-picking','data-home-domain'\]/);
+  assert.match(source,/this\.atModes&&!this\.active\?\[words\.backSolutions,words\.backSolutionsLabel\]:\s*list\?\[words\.backAam,words\.backAamLabel\]:\[words\.back,words\.backLabel\]/);
   // The modes' own button stands down while the pill is there.
   assert.match(css,/#home:has\(\.domain-back\) \.home-back\.adt-btn\{display:none\}/);
 });
@@ -34,11 +34,12 @@ test('a map workspace goes up from the first place of its bar, as a studio does'
   // One flight on the map may stand its own way back there for as long as it has the bar (setFlight).
   assert.match(bar,/const shown=Boolean\(back\?\.label&&\(this\.flight\?\.back\?\.go\|\|this\.onBack\)\);/);
   // A map and a studio in a supported field return to one shared task directory.
-  assert.match(sidebar,/return taskBack\(this\.language,this\.context\?\.solution\);/);
+  assert.match(sidebar,/return taskBack\(this\.language,this\.context\?\.solution,this\.context\?\.item\);/);
   assert.match(sidebar,/back:this\.wayBack\(\)/);
   assert.match(app,/onBack:showWorkspaceTasks,/);
-  assert.match(app,/home\.showTasks\(homeDomainOf\(solution\)\?\?home\.domain,item\?\.id,solution\);/);
-  assert.match(app,/home\.showTasks\(field,item\.id,solution\);\s*if\(!entered\)writeRoute\(\{view:'home',domain:home\.domain\}\);\s*return;/);
+  assert.match(app,/const showWorkspaceTasks=\(\)=>\{[\s\S]{0,400}?goAbove\(solution,item\);/);
+  // Up is the page above: the list of the part, or the three cards for a page that a card opens.
+  assert.match(app,/const goAbove=\(solution,item\)=>\{\s*const part=partOf\(solution,item\)\?\?home\.domain;\s*if\(part==='flight_design'\|\|part==='cinema'\)goCards\(part\);\s*else goList\(part,\{modeId:item\?\.id,solution\}\);/);
   for(const language of ['ko','en'])assert.equal(typeof shellWords[language].backSolutions,'function');
   // The studio's back and the map's are the same chevron of the icon set.
   assert.match(iconSvg('back'),/M14\.5 5\.5 8 12l6\.5 6\.5/);
@@ -175,4 +176,16 @@ test('the words the server puts on screen join with commas or 와/과, not with 
   }
   // The cockpit's short phase reads both the old separator and the comma that replaced it.
   assert.match(read('domains/uam/cockpit/cockpit_panel.js'),/phase\.split\(\/\\s\*\[·•\]\\s\*\|, \/\)\[0\]/);
+});
+
+test('the words the C++ puts on screen have no middle dot either, only units such as N·m',()=>{
+  const root=new URL('../../../',import.meta.url),dotted=[];
+  for(const area of ['communication','data','engine','foundation','intelligence','models','platform','solutions'])
+    for(const name of readdirSync(new URL(area,root),{recursive:true})){
+      if(!/\.[ch]pp$/.test(name)||/(^|[\\/])(tests|node_modules|vendor)[\\/]/.test(name))continue;
+      for(const line of readFileSync(new URL(`${area}/${name.replaceAll('\\','/')}`,root),'utf8').split('\n'))
+        // also written as an escape; the districts of the demand are named as in the files they came with
+        if(/·|\\u00b7|\\xc2\\xb7/i.test(line.replaceAll('N·m','').replaceAll('기체·분',''))&&!/^ {4}\{"[^"]+", "[^"]+", 0\.\d+, 0\.\d+\},$/.test(line))dotted.push(`${name}: ${line.trim().slice(0,80)}`);
+    }
+  assert.deepEqual(dotted,[]);
 });

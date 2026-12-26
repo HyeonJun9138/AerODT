@@ -9,7 +9,7 @@ import {describeFlightReadouts} from '../../../platform/web/entity_details.js';
 // the bottom rather than the whole inspection drawer, with the drawer and a
 // window one press away.
 
-const entity={entity_id:'scenario:UAM7',name:'UAM7 · FPL42',source:'scenario',kind:'uam',quality:'nominal',
+const entity={entity_id:'scenario:UAM7',name:'UAM7, FPL42',source:'scenario',kind:'uam',quality:'nominal',
   provenance:'simulation',derivation:'simulated',orientation_source:'attitude',latitude_deg:37.5,longitude_deg:126.9,
   altitude_m:304.8,velocity_ecef_mps:[30,40,0],heading_deg:55,pitch_deg:1,roll_deg:-2,tilt_deg:90,
   rotor_radps:200,flight_phase:'cruise',state_time:100,observation_time:100,battery_pct:63.4,charge_state:'disconnected'};
@@ -334,7 +334,7 @@ test('a parked aircraft is at a stand, not flying a route to that stand',()=>{
   dashboard.show({...entity,flight_phase:'parked',charge_state:'charging'});
   dashboard.setMission({state,standPortName:'여의도',completed:1,remaining:0});
   assert.equal(dashboard.root.querySelector('.adb-from').textContent,'여의도');
-  assert.equal(dashboard.root.querySelector('.adb-arrow').textContent,'·');
+  assert.equal(dashboard.root.querySelector('.adb-arrow').textContent,'|');
   assert.equal(dashboard.root.querySelector('.adb-to').textContent,'G3');
   assert.equal(dashboard.root.querySelector('.adb-progress').hidden,true);
   assert.equal(dashboard.root.querySelector('.adb-eta').textContent,'충전 중');

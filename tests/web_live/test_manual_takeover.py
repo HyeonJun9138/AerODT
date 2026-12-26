@@ -49,6 +49,37 @@ def test_only_an_aircraft_still_standing_can_be_handed_over():
         manual_takeover.hand_over(engine, "A9")
 
 
+def test_the_number_of_seats_counts_as_the_page_sends_it():
+    # The list of choices on the page sends text, "4".
+    engine = day()
+    seats = engine.aircraft["A1"].seats
+    for asked in (seats, str(seats), f" {seats} ", float(seats), None, "", 0):
+        assert len(manual_takeover.candidates(engine, seats=asked)) == 1, asked
+    for asked in (seats+1, str(seats+1), 10**30, .5, "0"):  # half a seat is a wish too, and no aircraft fits it
+        assert manual_takeover.candidates(engine, seats=asked) == [], asked
+    with pytest.raises(ValueError, match="invalid literal"):
+        manual_takeover.candidates(engine, seats="many")
+    # Nobody to compare it with: nothing to refuse.
+    manual_takeover.hand_over(engine, "A1")
+    assert manual_takeover.candidates(engine, seats="many") == []
+    # Handed back is what has this name; a page that sends anything else hears that nothing was.
+    assert [manual_takeover.release(engine, name) for name in ("A9", 5, 10**30, float("nan"), None)] == [False]*5
+    assert manual_takeover.release(engine, "A1") is True
+
+
+def test_the_estimate_of_a_pilot_counts_as_text_too():
+    asked = []
+    for eta in (600, "600", " 6e2 "):
+        engine = day()
+        manual_takeover.hand_over(engine, "A1")
+        asked.append(manual_takeover.request(engine, "A1", "arrival", eta_s=eta)["state"])
+    assert asked == ["hold"]*3  # not in the air yet, and that is all there is to say about it
+    with pytest.raises(ValueError, match="could not convert string to float: 'soon'"):
+        manual_takeover.request(engine, "A1", "arrival", eta_s="soon")
+    # A report has no estimate: nobody reads what stands there.
+    assert "state" in manual_takeover.request(engine, "A1", "report_airborne", eta_s="soon", reference_message_id=5)
+
+
 def test_a_handed_over_aircraft_is_not_started_by_the_schedule_and_is_not_walked():
     engine = day()
     manual_takeover.hand_over(engine, "A1")
@@ -79,8 +110,7 @@ def test_a_handed_over_aircraft_is_not_started_by_the_schedule_and_is_not_walked
     assert manual_takeover.place(engine, "A1", latitude=float("nan"), longitude=126.9, altitude=1.0) is False
     assert aircraft.latitude == pytest.approx(37.53)
 
-    # Handing it back leaves the day where the person left it, and the airframe
-    # is an ordinary one again.
+    # Handed back it is an ordinary airframe again.
     assert manual_takeover.release(engine, "A1") is True
     assert aircraft.external is None
     assert manual_takeover.release(engine, "A1") is False
@@ -233,3 +263,28 @@ def test_candidates_choose_earliest_off_block_after_seat_filter():
     engine.aircraft['A3'].seats=4
     assert [r['flight_id'] for r in manual_takeover.candidates(engine,seats=6)]==['FIRST','LATE']
     assert manual_takeover.candidates(engine)[0]['flight_id']=='OTHER'
+
+
+def test_given_back_before_the_permission_it_stands_at_its_gate_and_waits_for_its_turn():
+    # Nobody could fly it on from where a hand has left it: the day has no route for it yet, and it would hang in the air.
+    engine = day()
+    aircraft = engine.aircraft["A1"]
+
+    def pose():
+        return aircraft.latitude, aircraft.longitude, aircraft.altitude, aircraft.heading
+
+    def put(north_deg, height_m, airborne):
+        manual_takeover.hand_over(engine, "A1")
+        manual_takeover.place(engine, "A1", latitude=gate[0] + north_deg, longitude=gate[1], altitude=gate[2] + height_m,
+                              heading=77., step=1., airborne=airborne, speed_mps=9.)
+        assert aircraft.airborne is airborne and pose() != gate
+        assert manual_takeover.release(engine, "A1") is True
+
+    gate = pose()
+    for beside in ((.001, 60., True), (.0003, 0., False)):  # taken off without asking, or landed 33 m beside its gate
+        put(*beside)
+        assert pose() == gate and aircraft.phase == "parked" and aircraft.speed_mps == aircraft.climb_mps == 0
+    put(.000005, 0., False)  # half a metre: it stands at its gate, as the hand has parked it
+    assert aircraft.latitude == gate[0] + .000005 and aircraft.heading == 77. and aircraft.phase == "parked"
+    run_to(engine, engine.time_s + 1800)
+    assert aircraft.next_flight == 1  # its turn has come

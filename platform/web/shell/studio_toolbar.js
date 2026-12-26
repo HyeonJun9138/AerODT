@@ -4,8 +4,9 @@
 import {iconNode} from './icons.js';
 
 const designPages=new Set(['routes','infrastructure','psu','vertiport']);
-// Flight rooms have their own controls popover and fixed screen actions.
-const flightPages=new Set(['vehicle_vdt','drone_flight','drone_conventional']);
+// Flight rooms have their own controls popover and fixed screen actions. 설계 folds its four steps into a select itself.
+// 비행 조건 and 비행 기록 have one or two buttons, which stay in sight on a phone.
+const flightPages=new Set(['vehicle_vdt','drone_flight','drone_conventional','flight_design','flight_plan','flight_records']);
 
 export class StudioToolbar {
   constructor(document,bar,title,views,tools){

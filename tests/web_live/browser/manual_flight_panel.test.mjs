@@ -1,8 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fakeDocument,FakeElement} from './fake_dom.mjs';
+import {LEVER} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_input.js';
 import {ManualFlightPanel} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_panel.js';
-test('manual panel keeps command ownership outside the view and preserves retained throttle without side overlays',()=>{const sent=[];const document={...fakeDocument,body:new FakeElement('body')};const panel=new ManualFlightPanel({document,target:null,onCommand:c=>sent.push(c)});panel.open();panel.input.setThrottle(.4);panel.tick(.02);assert.equal(sent[0].throttle,.4);assert.equal(panel.root.querySelector('.manual-throttle'),null);assert.equal(panel.root.querySelector('.manual-direction'),null);assert.equal(panel.root.hidden,false);panel.close();assert.equal(panel.tick(.02),null);assert.equal(panel.root.hidden,true);panel.destroy();});
+test('manual panel keeps command ownership outside the view and preserves retained throttle without side overlays',()=>{const sent=[];const document={...fakeDocument,body:new FakeElement('body')};const panel=new ManualFlightPanel({document,target:null,onCommand:c=>sent.push(c)});panel.open();panel.input.setSource('screen');panel.input.setThrottle(.4);panel.tick(.02);assert.equal(sent[0].throttle,.4);assert.equal(panel.root.querySelector('.manual-throttle'),null);assert.equal(panel.root.querySelector('.manual-direction'),null);assert.equal(panel.root.hidden,false);panel.close();assert.equal(panel.tick(.02),null);assert.equal(panel.root.hidden,true);panel.destroy();});
 test('screen mode softens intermediate stick input and releases it completely',()=>{const document={...fakeDocument,body:new FakeElement('body')};const p=new ManualFlightPanel({document,target:null});p.open();p.source.value='screen';p.source.onchange();assert.equal(p.input.source,'screen');p.input.setStick(.5,.5);const c=p.tick(.01);assert.ok(c.roll>0&&c.roll<.5);assert.equal(c.roll,c.pitch);p.releaseStick();assert.equal(p.tick(.01).roll,0);p.destroy();});
 
 test('a touch pilot can move both sticks, lose authority and switch back without replaying a drag',()=>{
@@ -13,6 +14,7 @@ test('a touch pilot can move both sticks, lose authority and switch back without
   assert.equal(p.input.source,'screen');
   assert.equal(p.touchHost.hidden,true);
   p.setStatus('active','조작 중');
+  p.input.motion={airborne:true,height:60,rise:60,climb:0};
   p.tick(.05);
   const push=()=>p.touch.pads.forEach(({disc},i)=>{
     disc.getBoundingClientRect=()=>({top:0,left:0,width:100,height:100});
@@ -24,10 +26,10 @@ test('a touch pilot can move both sticks, lose authority and switch back without
   assert.ok(flying.throttle>0&&flying.roll>0&&flying.pitch<0&&flying.yaw>0);
   const locked=p.tick(.05,true);
   assert.equal(p.touchHost.hidden,true);
-  assert.equal(locked.throttle,flying.throttle);
+  assert.equal(locked.throttle,LEVER.hold,'let go, the aircraft holds its height');assert.ok(flying.throttle>LEVER.hold);
   assert.ok(!locked.yaw&&!locked.pitch&&!locked.roll);
   push();
-  assert.equal(p.tick(.05).throttle,flying.throttle);
+  assert.equal(p.tick(.05).throttle,LEVER.hold,'a push made while the sticks were away does nothing');
   push();
   p.touchToggle.onclick();
   assert.equal(p.input.source,'keyboard');
@@ -84,7 +86,15 @@ test('the operations strip says what the aircraft is doing, and never how it is 
   // Which device is flying it, and which flight mode it is in, are settings.
   // They belong at the flight console; this strip is read during operation.
   assert.deepEqual([...toolbar.children].map(node=>node.className||node.tagName),
-    ['manual-state','manual-exit']);
+    ['manual-state','manual-phase','manual-held','manual-wing','manual-exit']);
+  // Where the aircraft is between hovering and the wing, and T: from too low a height the button says from which.
+  assert.equal(toolbar.querySelector('.manual-phase').textContent,'수직 비행');
+  panel.input.active=true;panel.input.motion={airborne:true,tilt:0,climb:0,rise:4};panel.paint();
+  assert.equal(toolbar.querySelector('.manual-wing').disabled,true);assert.match(toolbar.querySelector('.manual-wing').textContent,/^고도 15 m부터/);
+  panel.input.motion={airborne:true,tilt:0,climb:0,rise:40};panel.paint();
+  assert.equal(toolbar.querySelector('.manual-wing').disabled,false);assert.match(toolbar.querySelector('.manual-wing').textContent,/^순항으로 전환/);
+  toolbar.querySelector('.manual-wing').onclick();assert.equal(panel.input.mode,'fixed_wing');
+  assert.match(toolbar.querySelector('.manual-wing').textContent,/^수직 비행으로 전환/);
   assert.equal(toolbar.querySelector('select'),null,'no input device on the strip');
   assert.doesNotMatch(toolbar.textContent,/키보드|조이스틱|화면|멀티로터|고정익/);
   // The selects still exist unmounted: they are the console's handles onto the
@@ -106,4 +116,18 @@ test('the operations strip says what the aircraft is doing, and never how it is 
   assert.match(css,/\[data-manual=true\]\[data-minimised=true\] \.adb-surface\{grid-template-columns:minmax\(0,1fr\) max-content\}/);
   assert.match(css,/\.adb-manual \.manual-toolbar select\{[^}]*min-width:\d/,'a select never shrinks to its arrow');
   panel.destroy();
+});
+
+test('in the air before the permission to leave the way out is grey and says that the aircraft is landed first',()=>{
+  const left=[];
+  const panel=new ManualFlightPanel({document:{...fakeDocument,body:new FakeElement('body')},target:null,onExit:()=>left.push(1)});
+  assert.equal(panel.exit.textContent,'종료');
+  panel.allowExit(false);
+  assert.equal(panel.exit.disabled,true);
+  assert.equal(panel.exit.textContent,'착륙 후 종료');
+  panel.allowExit(true);
+  assert.equal(panel.exit.disabled,false);
+  assert.equal(panel.exit.textContent,'종료');
+  panel.exit.onclick();
+  assert.deepEqual(left,[1]);
 });

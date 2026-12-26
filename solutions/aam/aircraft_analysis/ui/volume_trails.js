@@ -1,6 +1,12 @@
 // GPU pathlines carry the history of individual parcels. When a parcel
 // leaves the volume or hits the wall its new head never joins the old tail.
 export const parcels=960,history=72;
+// Display colours of a pathline by where its parcel was released, and
+// of the vortex cloud by its sense of rotation. The key above the view
+// draws the same colours.
+export const lineTints={free:[.71,.9,.98],surface:[.28,.92,1],rotor:[1,.66,.23]};
+export const cloudTints={minus:[.06,.79,1],plus:[1,.47,.116]};
+const vec=c=>'vec3('+c.join(',')+')';
 
 // Use consecutive instances; thinning a cyclic emitter list by a fixed
 // stride can discard every parcel belonging to three of four motors.
@@ -24,7 +30,8 @@ export function seedPlan(rake,drives){
 export const transport=`
 uniform sampler2D trails,taps,emitters;
 uniform ivec2 tapCount;
-uniform int rake;
+uniform int rake,stride;
+uniform bool shift;
 uniform float frameSeed;
 float randomValue(float x){
   vec3 h=fract((x+vec3(.1,.2,.3))*vec3(.1031,.1030,.0973));
@@ -61,11 +68,11 @@ vec3 seedPoint(int id,float u,float v,float f){
 }
 void main(){
   ivec2 uv=ivec2(gl_FragCoord.xy);
-  if(uv.y>0){gl_FragColor=texelFetch(trails,uv-ivec2(0,1),0);return;}
+  if(uv.y>0){gl_FragColor=texelFetch(trails,uv-ivec2(0,shift?1:0),0);return;}
   int id=uv.x;
   vec4 old=texelFetch(trails,uv,0);
   float key=float(id)+.37*frameSeed;
-  float life=104.+148.*randomValue(float(id)*.913);
+  float life=float(stride)*(104.+148.*randomValue(float(id)*.913));
   vec3 mid=old.xyz+.5*stepH*centred(velocity,toIndex(old.xyz));
   vec3 p=old.xyz+stepH*centred(velocity,toIndex(mid));
   ivec3 nextCell=ivec3(floor(toIndex(p)+.5));
@@ -78,7 +85,8 @@ void main(){
 export const ribbons=`
 uniform sampler2D trails,emitters;
 uniform bool smoke;
-uniform float screenY;
+uniform int stride;
+uniform float screenY,pixelRatio;
 varying vec4 colour;
 varying float widthCoord;
 void main(){
@@ -87,7 +95,10 @@ void main(){
   vec4 a=texelFetch(trails,ivec2(id,k),0),b=texelFetch(trails,ivec2(id,k+1),0);
   int kind=int(texelFetch(emitters,ivec2(id,0),0).x);
   bool rotor=kind==2;
-  if(b.w<.5||abs(a.w-b.w-1.)>.1||length(a.xyz-b.xyz)>2.1){
+  // Two stored points of one parcel are one stride of steps apart, and
+  // the head is at most that far ahead. Any other age gap is a new release.
+  float steps=a.w-b.w,gap=float(stride);
+  if(b.w<.5||steps<.5||(k>0?abs(steps-gap)>.1:steps>gap+.1)||length(a.xyz-b.xyz)>2.1*steps){
     gl_Position=vec4(2.,2.,2.,1.);return;
   }
   vec4 p=modelViewMatrix*vec4((a.xyz-origin)/resolution,1.);
@@ -97,13 +108,13 @@ void main(){
   float side=corner==0||corner==3||corner==5?-1.:1.;
   float t=(float(k)+(first?0.:1.))/${history-1}.;
   vec4 start=first?p:q;
-  float px=max(.0001,-start.z)*2./(screenY*projectionMatrix[1][1]);
-  float radius=smoke?max(.003,.011*t):max(px*.86,.00065);
+  float px=pixelRatio*max(.0001,-start.z)*2./(screenY*projectionMatrix[1][1]);
+  float radius=smoke?max(.003,.011*t):max(px*1.2,.0009);
   start.xy+=side*vec2(-dir.y,dir.x)*radius+dir*(first?1.:-1.)*min(.0005,.4*px);
   gl_Position=projectionMatrix*start;
   widthCoord=side;
-  float opacity=(1.-smoothstep(.06,1.,t))*smoothstep(0.,.09,length(a.xyz-b.xyz));
-  vec3 tint=rotor?vec3(1.,.66,.23):(kind==1?vec3(.28,.92,1.):vec3(.71,.9,.98));
+  float opacity=(1.-smoothstep(.06,1.,t))*smoothstep(0.,.09,length(a.xyz-b.xyz)/steps);
+  vec3 tint=rotor?${vec(lineTints.rotor)}:(kind==1?${vec(lineTints.surface)}:${vec(lineTints.free)});
   colour=vec4(tint,opacity*(smoke?.24:.88));
 }`;
 export const ink=`
@@ -138,7 +149,7 @@ void main(){
   gl_PointSize=clamp(1.32*screenY*projectionMatrix[1][1]/(resolution*max(.01,-point.z)),2.,110.);
   vec3 curl=vec3(dy.z-dz.y,dz.x-dx.z,dx.y-dy.x);
   float strength=abs(curl.x)>abs(curl.y)?curl.x:-curl.y;
-  vec3 shade=mix(vec3(.06,.79,1.),vec3(1.,.47,.116),smoothstep(-.2,.2,strength));
+  vec3 shade=mix(${vec(cloudTints.minus)},${vec(cloudTints.plus)},smoothstep(-.2,.2,strength));
   colour=vec4(shade,power*(smoke?.22:.124));
 }`;
 export const mist=`

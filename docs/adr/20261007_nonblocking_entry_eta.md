@@ -27,23 +27,11 @@ PSU 출발 순서 계산을 위한 접근 시작점 ETA가 `ScenarioPilots._fore
 - 실제 native 비행의 시작/적분/제어/actuator 갱신 및 PSU 허가·실제 점유·간격 규칙은
   기존 경로를 사용한다. ETA는 순서 판단 입력이며 착륙 허가나 비행 가능 증명이 아니다.
 
-## 명시적 정밀 계산 API와 캐시
+## 정밀 계산 (2026-12-25에 뺌)
 
-`ScenarioPilots.precise_estimate_to_entry(route, heading)` 또는
-`precise_estimate_many(requests)`는 필요할 때 별도로 호출하는 blocking 연구 API다.
-`prepare_precise_entry(route, heading)`는 비동기 요청/완료 확인이다. 기본 초기화와
-출발 admission에서는 호출하지 않는다. 정밀 작업은 최대 4 worker로 제한하며
-이는 운용 속도나 실제 비행 physics worker 수를 제한하는 설정이 아니다.
-
-정밀 성공/실패와 빠른 추정은 별도 캐시에 보관한다. 키는 모델 패키지·제어기,
-접근 전 경로·속도·출발 방위, 조종 정책, 추정 계수를 포함한다. 동일 세션의 같은
-요청과 진행 중 요청은 재사용한다. 캐시는 현재 `ScenarioPilots`/로드한 DLL 수명에
-한정되며 서버 재시작 간 영속 캐시는 아니다. 다른 빌드의 결과를 자동 재사용하지 않는다.
-정밀 실패 `None`은 반복 계산하지 않고, 기본 admission은 유한한 명목 ETA를 사용한다.
-
-재현 도구 `probe_forecast_warmup.py`는 기본 fast 모드에서 정밀 호출을 금지하고
-실제 수행 시간을 기록한다. `--precision`을 명시해야 정밀 batch를 수행한다.
-`--source-run`은 보존된 입력을 재사용하며 운영 서버에 제어 요청을 보내지 않는다.
+처음에는 경로를 네이티브 모델로 미리 비행해 보는 연구용 정밀 계산(`precise_estimate_to_entry`,
+`precise_estimate_many`, `prepare_precise_entry`)과 재현 도구 `probe_forecast_warmup.py`를 함께 두었다.
+프로그램에서 쓰는 곳이 없어 2026-12-25에 계산과 도구를 모두 뺐다. 명목 추정은 그대로이며, 필요하면 Git 기록에서 찾는다.
 
 ## 검증과 한계
 

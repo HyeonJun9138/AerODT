@@ -90,7 +90,7 @@ export function paintGate(studio,state) {
   const moving = stage === 'taxi_out' || stage === 'taxi_in';
   const reverse = stage === 'taxi_in' || stage === 'arrival';
   const target = t('게이트 ','Gate ') + gate, pad = 'FATO '+(fato??'');
-  write(ui.route,handling ? t('KADA 지상 이동장비','KADA skid carrier') : charging && charger ? target+' · '+charger : stage==='away' ? t('재이륙 가능','Takeoff available') :
+  write(ui.route,handling ? t('KADA 지상 이동장비','KADA skid carrier') : charging && charger ? target+', '+charger : stage==='away' ? t('재이륙 가능','Takeoff available') :
     reverse ? pad+' → '+gate : ['gate','boarded','taxi_out'].includes(stage) ? target+' → '+fato :
     ['departure','settling'].includes(stage) ? pad : target);
   write(ui.load, handling ? Math.round(carrier.lift_m*1000)+' mm' : charging ? state.battery_pct.toFixed(2)+'%' : passengers ?
@@ -108,33 +108,33 @@ export function paintGate(studio,state) {
     case 'carrier':
       if (carrier.phase==='secured') {
         primary = ['board','승객 탑승','Board passengers'];
-        note = t('지면에서 체결했습니다. 탑승이 끝나면 기체를 인양합니다.','Secured on the ground. Lifting starts after boarding.');
+        note = t('체결 완료, 탑승 후 기체 인양','Secured, lifting starts after boarding');
       } else if (carrier.phase==='loaded') {
         primary = carrier.inbound ? toGate : toPad;
-        note = t('인양 완료. 직접 조종을 선택한 뒤 방향키나 스틱을 움직이세요.','Lift complete. Select Drive and use arrows or sticks.');
+        note = t('인양 완료, 직접 조종 뒤 방향키나 스틱으로 이동','Lift complete, drive with the arrows or sticks');
       } else {
         const moving=carrier.phase==='approach' || carrier.phase==='clear';
-        const range=moving ? Math.hypot(carrier.north_m,carrier.east_m).toFixed(1)+' m · ' : '';
-        note = carrier.equipment + ' · ' + range + t(remaining+'초 남음',remaining+' s left');
+        const range=moving ? Math.hypot(carrier.north_m,carrier.east_m).toFixed(1)+' m, ' : '';
+        note = carrier.equipment + ', ' + range + t(remaining+'초 남음',remaining+' s left');
       }
       break;
     case 'gate':
       if (carrier) {
         primary = call;
-        note = passengers ? t('탑승 전 장비를 호출해 스키드를 체결하세요.','Call the carrier to secure the skids before boarding.') :
-          t('장비가 접근해 기체를 인양합니다.','The carrier will approach and lift the aircraft.');
+        note = passengers ? t('탑승 전 장비 호출, 스키드 체결','Call the carrier to secure the skids before boarding') :
+          t('장비 접근 후 기체 인양','The carrier approaches and lifts the aircraft');
         break;
       }
       if (passengers) {
         primary = ['board','승객 탑승','Board passengers'];
-        note = t('탑승이 끝나면 FATO로 이동할 수 있습니다.','Board passengers before taxiing to the FATO.');
+        note = t('탑승 후 FATO로 이동','Board passengers before taxiing to the FATO');
         break;
       }
       // An empty aircraft needs no boarding command.
     case 'boarded':
       primary = carrier ? call : toPad;
-      note = carrier ? t('KADA 지상 이동장비가 스키드를 들어 올립니다.','The KADA carrier will lift the skids.') :
-        t('직접 운전해 이륙 위치와 방향을 정하세요.','Drive to your chosen takeoff position and heading.');
+      note = carrier ? t('KADA 지상 이동장비로 스키드 인양','The KADA carrier lifts the skids') :
+        t('직접 운전으로 이륙 위치와 방향 결정','Drive to your takeoff position and heading');
       break;
     case 'taxi_out': case 'taxi_in': {
       const d = g.drive;
@@ -149,24 +149,24 @@ export function paintGate(studio,state) {
         const direct = gateTakeoff(state);
         const ready = direct ? t('이륙 가능','Ready for takeoff') :
           carrier ? t('장비 분리 가능','Release carrier') : t('주차 가능','Ready to park');
-        note = goal+' · '+heading+' · '+ready;
+        note = goal+', '+heading+', '+ready;
         if (direct) secondary = ['dock','주차 완료','Finish parking'];
         else primary = carrier ? ['dock','장비 분리','Release carrier'] : ['dock','주차 완료','Finish parking'];
       } else if (d.remaining_m <= radius) {
-        note = goal+' · '+distance+' · '+t('조종을 놓고 정지하세요','Release controls to stop');
+        note = goal+', '+distance+', '+t('조종을 놓고 정지','Release controls to stop');
       } else {
-        note = d.blocked ? t('유도로 경계 · 반대로 이동하세요','Taxiway edge · reverse') :
-          goal+' · '+distance+' · '+direction+' '+Math.round(d.bearing_deg)+'° · '+d.speed_mps.toFixed(1)+' m/s';
+        note = d.blocked ? t('유도로 경계, 반대로 이동','Taxiway edge, reverse') :
+          goal+', '+distance+', '+direction+' '+Math.round(d.bearing_deg)+'°, '+d.speed_mps.toFixed(1)+' m/s';
       }
       break;
     }
     case 'departure':
-      note = t('이륙 버튼 또는 스페이스 키로 이륙하세요.','Select Take off or press Space.');
+      note = t('이륙 버튼 또는 Space로 이륙','Take off with the button or Space');
       secondary = carrier ? ['call_carrier','게이트 복귀 장비 호출','Call for gate return'] : ['taxi_in','게이트 복귀','Back to gate'];
       break;
     case 'arrival':
       primary = carrier ? call : toGate;
-      if (carrier) note = t('게이트 이동을 위해 KADA 장비를 호출하세요.','Call the KADA carrier to return to the gate.');
+      if (carrier) note = t('KADA 장비 호출 후 게이트로 이동','Call the KADA carrier to return to the gate');
       break;
     case 'unload': primary = ['alight','승객 하차','Disembark']; break;
     case 'service':
@@ -174,30 +174,30 @@ export function paintGate(studio,state) {
       if (charger) {secondary = primary; primary = ['charge','충전 요청','Request charging'];}
       break;
     case 'requested':
-      note = t('KFDS는 요청만 접수하며 배터리 잔량은 변경하지 않습니다.','KFDS accepts the request only. Charge level is unchanged.');
+      note = t('KFDS 요청 접수, 배터리 잔량은 그대로','KFDS accepts the request, charge level unchanged');
       secondary = ['disconnect','요청 종료','Close request'];
       break;
     case 'charging': case 'charged':
       primary = ['disconnect',stage==='charged'?'충전기 분리':'충전 중지 및 분리','Disconnect charger'];
       break;
-    case 'settling': note = t('기체가 정지하면 착륙 위치를 확인합니다.','Checking the landing area once stopped.'); break;
-    case 'away': note = t('게이트 이용은 운용 중인 버티포트의 FATO에 착륙하세요.','Land on an active vertiport FATO for gate service.'); break;
+    case 'settling': note = t('정지 후 착륙 위치 확인','Checking the landing area once stopped'); break;
+    case 'away': note = t('게이트 이용은 버티포트 FATO에 착륙 후','Land on a vertiport FATO for gate service'); break;
     default:
-      note = (moving ? Math.hypot(state.north_mps,state.east_mps).toFixed(1)+' m/s · ' : '') +
+      note = (moving ? Math.hypot(state.north_mps,state.east_mps).toFixed(1)+' m/s, ' : '') +
         t(remaining+'초 남음',remaining+' s left');
   }
   if (carrier?.phase==='clear' && !handling) {
     // The rig is still moving home. Only another dispatch has to wait.
     if (primary?.[0]==='call_carrier') primary=null;
     if (secondary?.[0]==='call_carrier') secondary=null;
-    if (stage==='departure') note=t('이륙 가능 · 장비 자동 복귀 중','Ready for takeoff · Carrier returning');
-    else if (stage==='gate' || stage==='arrival') note=t('장비 자동 복귀 후 다시 호출할 수 있습니다.','Call again when the carrier is back.');
+    if (stage==='departure') note=t('이륙 가능, 장비 자동 복귀 중','Ready for takeoff, carrier returning');
+    else if (stage==='gate' || stage==='arrival') note=t('장비 자동 복귀 후 다시 호출 가능','Call again when the carrier is back');
   }
   // Never present a timed tow on an older connection as a manual command.
   if (studio.legacyTow && [primary,secondary].some(op=>op?.[0]==='taxi_out' || op?.[0]==='taxi_in')) {
     primary=secondary=null;
-    note=t('직접 운전은 서버 갱신 후 다시 접속하면 사용할 수 있습니다.',
-      'Reconnect after the server update to drive manually.');
+    note=t('직접 운전은 서버 갱신 후 다시 접속해 사용',
+      'Reconnect after the server update to drive manually');
   }
   field(ui.detail,'hidden',!note);
   write(ui.detail,note);

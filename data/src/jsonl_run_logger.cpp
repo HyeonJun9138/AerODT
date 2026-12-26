@@ -1,42 +1,10 @@
 #include "aerodt/data/jsonl_run_logger.hpp"
 
-#include <iomanip>
-#include <sstream>
 #include <stdexcept>
 
+#include "record_text.hpp"
+
 namespace aerodt::data {
-namespace {
-
-std::string Escape(std::string_view value) {
-  std::string escaped;
-  escaped.reserve(value.size());
-  for (const char ch : value) {
-    switch (ch) {
-      case '\\': escaped += "\\\\"; break;
-      case '"': escaped += "\\\""; break;
-      case '\n': escaped += "\\n"; break;
-      case '\r': escaped += "\\r"; break;
-      case '\t': escaped += "\\t"; break;
-      default: escaped += ch; break;
-    }
-  }
-  return escaped;
-}
-
-std::string Timestamp(std::chrono::system_clock::time_point point) {
-  const auto value = std::chrono::system_clock::to_time_t(point);
-  std::tm utc{};
-#ifdef _WIN32
-  gmtime_s(&utc, &value);
-#else
-  gmtime_r(&value, &utc);
-#endif
-  std::ostringstream output;
-  output << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ");
-  return output.str();
-}
-
-}  // namespace
 
 JsonlRunLogger::JsonlRunLogger(const std::filesystem::path& path) {
   if (path.has_parent_path()) {
@@ -56,6 +24,10 @@ void JsonlRunLogger::Write(const RunEvent& event) {
           << "\",\"event\":\"" << Escape(event.event)
           << "\",\"message\":\"" << Escape(event.message) << "\"}\n";
   stream_.flush();
+  if (!stream_) {
+    stream_.clear();  // The next line is tried again: the disk may have room by then.
+    throw std::runtime_error("Unable to append to the AeroDT run log.");
+  }
 }
 
 }  // namespace aerodt::data

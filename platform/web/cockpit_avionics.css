@@ -66,9 +66,7 @@
 .cockpit-toolbar .cockpit-pick:disabled .cockpit-pick-value{color:#b8c7cf}
 /* A chevron, because the value is the current one and pressing gives the next. */
 .cockpit-pick-next{width:6px;height:6px;flex:none;border-right:1.5px solid #7f96a2;border-bottom:1.5px solid #7f96a2;transform:rotate(-45deg);margin-left:1px}
-.cockpit-toolbar .cockpit-dock-setting{color:#9fbecb}
-.cockpit-toolbar .cockpit-dock-setting:before{content:'';display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;background:currentColor;
-  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 8.5A3.5 3.5 0 1 0 12 15.5 3.5 3.5 0 1 0 12 8.5M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-3.8l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h3.8l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat}
+.cockpit-toolbar .cockpit-dock-setting{display:inline-flex;align-items:center;gap:6px;color:#9fbecb}
 .cockpit-toolbar .cockpit-dock-setting[hidden]{display:none}
 .cockpit-dock-readout{font-size:10px;font-weight:600;letter-spacing:.4px;color:#8fa7b3}
 .cockpit-toolbar .cockpit-control-value{font:600 13px/1 Consolas,monospace;font-variant-numeric:tabular-nums;color:#9defd2;min-width:4.2em}

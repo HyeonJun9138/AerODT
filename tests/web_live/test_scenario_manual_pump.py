@@ -17,7 +17,6 @@ import time
 
 import pytest
 
-from solutions.aam.integrated_operations.mission import scenario_session as session_module
 from solutions.aam.integrated_operations.mission.scenario_session import MANUAL_ADVICE_INTERVAL_S
 from tests.web_live.test_scenario_session import CSV, make
 
@@ -196,15 +195,15 @@ def test_a_pose_arriving_mid_drain_is_kept_rather_than_swallowed(monkeypatch):
     # its own pop simply waits for the next tick.
     session, clock, aircraft_id = flying()
     mailbox = id(session._manual_poses)
-    seen, real = [], session_module.manual_takeover.place
+    seen, real = [], session._place_pose
 
-    def place(engine, identifier, **pose):
+    def place(identifier, pose):
         seen.append(id(session._manual_poses))
         if len(seen) == 1:                     # a cockpit message, mid-drain
             session.place_manual(identifier, **{**POSE, "latitude": 39.5, "altitude": 300.0})
-        return real(engine, identifier, **pose)
+        return real(identifier, pose)
 
-    monkeypatch.setattr(session_module.manual_takeover, "place", place)
+    monkeypatch.setattr(session, "_place_pose", place)
 
     assert session.place_manual(aircraft_id, **POSE) is True
     clock.tick(.5)
@@ -274,13 +273,13 @@ def test_advice_refreshes_once_an_interval_and_only_for_a_watched_cockpit(monkey
     other = session.assign_manual(vertiport="VP1")["aircraft_id"]
     assert other != watched
 
-    asked, real = [], session_module.manual_takeover.advisory
+    asked, real = [], session._advice_now
 
-    def advisory(engine, identifier, **kwargs):
+    def advisory(identifier):
         asked.append(identifier)
-        return real(engine, identifier, **kwargs)
+        return real(identifier)
 
-    monkeypatch.setattr(session_module.manual_takeover, "advisory", advisory)
+    monkeypatch.setattr(session, "_advice_now", advisory)
 
     session.manual_watch(watched)
     assert asked == [watched], "조종석이 붙는 순간 한 번 계산한다"

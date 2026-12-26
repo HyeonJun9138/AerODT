@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-import {startWorkspace, bindWorkspace, workspaceUrl} from '../../../platform/web/shell/simulation_workspace.js';
+import {readdirSync, readFileSync} from 'node:fs';
+import {startWorkspace, bindWorkspace, joinWorkspace, workspaceUrl} from '../../../platform/web/shell/simulation_workspace.js';
 import {socketUrl} from '../../../communication/browser/drone_camera_stream.js';
 
 function tab({held, memory = new Map(), navigation = 'navigate'} = {}) {
@@ -81,6 +82,15 @@ test('only local API calls carry the slot and console headers and cancellation s
   assert.equal(link.href,'http://dashboard.test:8766/api/sdc/record?format=json&adt_workspace=t2');
 });
 
+test('a download inside a window with a shadow root carries the slot too', ()=>{
+  const win=tab();
+  bindWorkspace(win,'t4');
+  const link={href:'/api/simulation/analysis/export?recording=current',matches:selector=>selector==='a[href]'};
+  // Outside the shadow root the target is its host, which has no link around it.
+  win.events.get('click')({target:{closest:()=>null},composedPath:()=>[{},link,{matches:()=>false},win]});
+  assert.equal(link.href,'http://dashboard.test:8766/api/simulation/analysis/export?recording=current&adt_workspace=t4');
+});
+
 test('the camera receiver and live worker retain the launching workspace and original query', ()=>{
   const win=tab();
   bindWorkspace(win,'t3');
@@ -91,6 +101,43 @@ test('the camera receiver and live worker retain the launching workspace and ori
   const socket=socketUrl('/api/v1/drone/reality-view/pair/receiver',page,receiver.aerodtWorkspace);
   assert.equal(socket.href,'ws://dashboard.test:8766/api/v1/drone/reality-view/pair/receiver?adt_workspace=t3');
   assert.equal(workspaceUrl(new URL('ws://dashboard.test/ws/live?scope=uam'),win).search,'?scope=uam&adt_workspace=t3');
+});
+
+test('a worker asks the server with the slot of the page that started it', async()=>{
+  const page=tab();
+  bindWorkspace(page,'t5');
+  const started=workspaceUrl(new URL('/solutions/camera_worker.js',page.location),page);
+  const sent=[], worker={location:started,fetch:(input,init)=>{sent.push([input,init]);}};
+  joinWorkspace(worker);
+  worker.fetch('/api/v1/drone/urban/wide-traffic?frame=3',{method:'POST',headers:{'Content-Type':'image/jpeg'}});
+  worker.fetch('/api/visualization/vworld/tiles/1');
+  assert.equal(sent[0][1].headers.get('X-AeroDT-Workspace'),'t5');
+  assert.equal(sent[0][1].headers.get('Content-Type'),'image/jpeg');
+  assert.equal(sent[1][1],undefined);
+  // A worker started by a page without a slot asks as before.
+  const plain={location:new URL('/solutions/camera_worker.js',page.location),fetch:worker.fetch}, before=plain.fetch;
+  joinWorkspace(plain);
+  assert.equal(plain.fetch,before);
+});
+
+test('every worker that asks behind the research lock carries the slot', ()=>{
+  const root=new URL('../../../',import.meta.url), read=path=>readFileSync(path,'utf8');
+  const locked=/_DEDICATED = \(([^)]*)\)/.exec(read(new URL('communication/web/research_access.py',root)))[1].match(/\/api\/[^"]+/g);
+  assert.ok(locked.includes('/api/v1/drone/urban'));
+  const workers=['communication','platform/web','solutions','visualization'].flatMap(folder=>
+    readdirSync(new URL(folder+'/',root),{recursive:true,withFileTypes:true})
+      .filter(entry=>entry.isFile() && entry.name.endsWith('_worker.js')));
+  // The photograph's address stands in the module that the worker shares with the page.
+  const asking=workers.filter(entry=>entry.name==='photoreal_worker.js'
+    || locked.some(address=>read(`${entry.parentPath}/${entry.name}`).includes(address)));
+  assert.ok(asking.some(entry=>entry.name==='live_street_worker.js'));
+  for (const {name,parentPath} of asking) {
+    assert.match(read(`${parentPath}/${name}`),/^joinWorkspace\(\);$/m,name);
+    const starts=readdirSync(parentPath).filter(file=>file.endsWith('.js')).flatMap(file=>
+      read(`${parentPath}/${file}`).match(new RegExp(`new Worker\\(.{0,20}new URL\\(['"]\\./${name}`,'g')) ?? []);
+    assert.ok(starts.length,name);
+    for (const start of starts) assert.match(start,/workspaceUrl\(/,name);
+  }
 });
 
 test('native member keeps the account entry without a developer monitor', async()=>{

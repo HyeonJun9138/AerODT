@@ -86,6 +86,28 @@ test('VDT advances facility loading only for the rendered views and waits for th
   assert.deepEqual(calls.at(-1), [1,60,60]);
 });
 
+test('the scene of the onboard camera is drawn unseen until all of it is in, then now and then', () => {
+  const drawn = [], ground = {tilesLoaded: true, _surface: {_tileLoadQueueHigh: [], _tileLoadQueueMedium: [], _tileLoadQueueLow: []}};
+  const city = {settled: false, ready: false, enabled: true}, feed = {canvas: {clientWidth: 800}, scene: {globe: ground}, resize() {}, render: () => drawn.push(now)};
+  let now = 0;
+  const scene = Object.assign(Object.create(DroneScene.prototype), {city: true, buildings: [{settled: true}, city], map: {scene: {globe: ground}}, feed,
+    detail: [null, {update() {}}], wind: null, feedCamera() {}, showShadow() {}});
+  const look = seconds => {const before = drawn.length; for (const end = now + seconds * 1000; now < end; now += 33) scene.readyFeed({}, now); return drawn.length - before;};
+  assert.ok(look(2) > 12, 'looked at often while its buildings are on the way');
+  Object.assign(city, {settled: true, ready: true});
+  look(2);
+  const later = look(10);
+  assert.ok(later >= 4 && later <= 6, `every two seconds once all is in: ${later}`);
+  for (const rest of [{preparing: true}, {transition: {}}, {terrainPressure: true}]) {
+    const busy = Object.assign(Object.create(scene), rest);
+    now += 5000; busy.readyFeed({}, now);
+  }
+  scene.readyFeed({paused: true}, now += 5000);
+  feed.canvas.clientWidth = 0;
+  scene.readyFeed({}, now += 5000);
+  assert.equal(drawn.at(-1) < now - 15000, true, 'not while the room is prepared, short of time or paused, nor without a place on the page');
+});
+
 test('VDT removes host buildings from both photo views, including a tileset that arrives after the outlines', async t => {
   const latitude = 37.515, origin = 127.075, destination = 127.025, marker = 127.045;
   const layout = longitude => ({frame: {longitude, latitude}, platform: {corners_m: [[-20,-20],[20,-20],[20,20],[-20,20]]}});
@@ -570,7 +592,7 @@ function studio({frame = true, family = 'multirotor', practice = false, touch = 
   const s = new DroneStudio({document, window, host, family, onConfigure});
   s.config = config(family);
   if (practice) for (const id of ['projectairsim_airtaxi', 'joby_s4']) {
-    s.config.models.push({...s.config.models[0], id, name:id, aam_practice:true, mass_kg:1600, span_m:12});
+    s.config.models.push({...s.config.models[0], id, name:id, aam_practice:true, cockpit:true, mass_kg:1600, span_m:12});
   }
   if (family === 'vdt') Object.assign(s.config.models[0], {id:s.modelId, cruise_supported:true});
   s.build();
@@ -916,9 +938,13 @@ test('VDT pilot button and shortcut use a separate zoom from the observer, gimba
   const groundUpdates = [];
   s.scene = {reducedMotion:true, setView() {}, setGroundFov: value => groundUpdates.push(value)};
   assert.equal(p.pilotControls.hidden, true);
-  assert.equal(p.views.get('pilot').getAttribute('aria-keyshortcuts'), '5');
-  s.keydown({code:'Digit5', target:p.map, preventDefault(){}, stopPropagation(){}});
+  assert.deepEqual([...p.views].map(([id, button]) => [id, button.getAttribute('aria-keyshortcuts')]),
+    [['pilot', '1'], ['chase', '2'], ['fpv', '3'], ['ground', '4'], ['top', '5']]);
+  s.keydown({code:'Digit1', target:p.map, preventDefault(){}, stopPropagation(){}});
   assert.equal(s.view, 'pilot');
+  s.keydown({code:'Escape', target:p.map, preventDefault(){}, stopPropagation(){}});
+  assert.equal(s.view, 'chase', 'Esc leaves the seat');
+  s.keydown({code:'Digit1', target:p.map, preventDefault(){}, stopPropagation(){}});
   assert.equal(p.pilotControls.hidden, false);
   assert.equal(p.views.get('pilot').getAttribute('aria-pressed'), 'true');
   const wheel = (deltaY, ctrlKey = false, target = p.map) => {
@@ -943,7 +969,11 @@ test('VDT pilot button and shortcut use a separate zoom from the observer, gimba
   const drone = new DroneStudio({document:s.document,window:s.window,host:new Element('div')});
   assert.equal(drone.fov, 90);
   const regular = studio().s;
-  assert.equal(regular.panel.views.has('pilot'), false);
+  assert.equal(regular.panel.views.get('pilot').hidden, true, 'a drone leaves the seat out and the others keep their numbers');
+  regular.keydown({code:'Digit1', target:regular.panel.map, preventDefault(){}, stopPropagation(){}});
+  assert.equal(regular.view, 'chase');
+  regular.keydown({code:'Digit5', target:regular.panel.map, preventDefault(){}, stopPropagation(){}});
+  assert.equal(regular.view, 'top');
   assert.deepEqual([Number(regular.panel.fov.min),Number(regular.panel.fov.max)], [60,140]);
 });
 
@@ -992,9 +1022,10 @@ test('DroneSim buttons send the same axes as keys and release each pointer indep
     power.onpointerdown(finger(10)); yawLeft.onpointerdown(finger(11));
     assert.deepEqual(sent.at(-1), {forward:family === 'conventional' ? 1 : 0, right:0, climb:family === 'conventional' ? 0 : 1, yaw:-1});
     assert.equal(power.getAttribute('aria-pressed'), 'true');
+    // Z climbs however the aircraft flies: W's twin in vertical flight, on the wing that of the hand that pulls.
     s.keyboard.press('KeyZ');
     power.onlostpointercapture(finger(10)); yawLeft.onpointercancel(finger(11));
-    assert.equal(power.getAttribute('aria-pressed'), 'true');
+    assert.equal(buttons.get(family === 'conventional' ? 'ArrowDown' : 'KeyW').getAttribute('aria-pressed'), 'true');
     assert.equal(yawLeft.getAttribute('aria-pressed'), 'false');
     s.releaseKeys();
     assert.equal(power.getAttribute('aria-pressed'), 'false');
@@ -1044,8 +1075,8 @@ test('fixed-wing pedals are visible as yaw and send only yaw, including their al
       assert.equal(buttons.get('KeyA').getAttribute('aria-label'), 'A/Q 왼쪽 회전');
       assert.match(s.panel.pilotHint.textContent, /A\/D.*←\/→.*방향/);
     } else if (family === 'vdt') {
-      assert.equal(buttons.get('ArrowRight').getAttribute('aria-label'), '→ 오른쪽 기울임');
-      assert.match(s.panel.pilotHint.textContent, /Q\/E로 기수를 돌리고 ←\/→로 기체를 기울/);
+      assert.equal(buttons.get('ArrowRight').getAttribute('aria-label'), '→ 우선회');
+      assert.match(s.panel.pilotHint.textContent, /Q\/E 기수, ←\/→ 기울기/);
       s.keyboard.press('KeyQ');
       assert.deepEqual(inputs.at(-1), {forward:0, right:1, climb:0, yaw:-1});
       s.keyboard.release('ArrowRight');
@@ -1058,7 +1089,10 @@ test('fixed-wing pedals are visible as yaw and send only yaw, including their al
       assert.match(s.panel.pilotHint.textContent, /지금은 회전할 때 기체도 함께 기울/);
       assert.equal(buttons.get('ArrowRight').getAttribute('aria-label'), '→ 우선회');
     } else {
-      assert.match(s.panel.pilotHint.textContent, /회전할 때 기체가 자동으로 기울/);
+      assert.equal(s.panel.pilotHint.textContent, '키를 놓으면 고도와 속도 유지');
+      s.state = {...s.state, climbs_over:true};
+      s.syncPilot();
+      assert.equal(s.panel.pilotHint.textContent, '전방 지형과 건물 위로 상승 중', 'why it climbs without a key');
     }
   }
 });
@@ -1076,7 +1110,7 @@ test('a held key and an immediate reversal stay synchronized with T, stale repor
   assert.deepEqual(sent.slice(-2), [{type:'action',action:'cruise',value:true},
     {type:'input',input:{forward:1,right:0,climb:0,yaw:0}}]);
   assert.equal(w.getAttribute('aria-label'), 'W 가속');
-  assert.match(s.panel.help.textContent, /↑ ↓하강 경로 \/ 상승 경로/);
+  assert.match(s.panel.help.textContent, /↑ ↓하강 \/ 상승/);
   s.syncPilot(); // last hover frame was already in transit
   assert.equal(w.getAttribute('aria-label'), 'W 가속');
   s.toggleCruise();
@@ -1210,7 +1244,7 @@ test('practice adds a pilot seat only on crewed aircraft, and keeps the repeater
   assert.ok(pilot.hidden);
   s.selectModel('joby_s4');
   assert.equal(pilot.hidden,false);
-  s.keydown({code:'Digit5',target:s.panel.map,preventDefault(){},stopPropagation(){}});
+  s.keydown({code:'Digit1',target:s.panel.map,preventDefault(){},stopPropagation(){}});
   assert.equal(s.view,'pilot');
   s.selectModel(drone);
   assert.ok(pilot.hidden);
@@ -1300,7 +1334,7 @@ test('VDT uses the aircraft handling limits and shows the fixed-wing pitch keys'
   assert.match(buttons[1].title, /상승 14°.*하강 8°.*1\.40×/);
   assert.match(s.buildHelp().textContent, /W S상승 \/ 하강/);
   s.state = {cruise_requested:true};
-  assert.match(s.buildHelp().textContent, /↑ ↓하강 경로 \/ 상승 경로/);
+  assert.match(s.buildHelp().textContent, /↑ ↓하강 \/ 상승/);
 });
 
 test('VDT wind setup sends the selected profile and displays its peak speed', () => {
@@ -1308,9 +1342,7 @@ test('VDT wind setup sends the selected profile and displays its peak speed', ()
   const s = new DroneStudio({document, window, host:new Element('div'), family:'vdt'});
   s.config = config();
   s.buildWind();
-  assert.deepEqual(s.panel.windSpeeds.map(b => b.textContent), ['0', '3', '6', '9', '12', '15']);
-  assert.ok(s.panel.windSpeeds.every(b => b.getAttribute('aria-label').includes(b.textContent + ' m/s')));
-  s.panel.windSpeeds.at(-1).click();
+  s.useWind({speed_mps:15, from_deg:270});
   s.panel.windProfile.value = 'veer';
   s.panel.windProfile.onchange();
   assert.deepEqual(s.windSetting(), {speed_mps:15, from_deg:270, profile:'veer'});
@@ -1320,6 +1352,11 @@ test('VDT wind setup sends the selected profile and displays its peak speed', ()
   ordinary.buildWind();
   assert.equal(ordinary.panel.windProfile, undefined);
   assert.deepEqual(ordinary.windSetting(), {speed_mps:3, from_deg:270});
+  // One row of winds at every place; the number is in its tooltip.
+  for (const room of [s, ordinary]) {
+    assert.deepEqual(room.panel.windSpeeds.map(b => b.textContent), ['무풍', '약함', '보통', '강함']);
+    assert.deepEqual(room.panel.windSpeeds.map(b => b.getAttribute('aria-label').match(/[\d.]+ m\/s/)[0]), ['0 m/s', '3 m/s', '6 m/s', '9 m/s']);
+  }
 });
 
 test('the VDT takeoff action follows flight readiness when a gust unloads a wheel', () => {
@@ -1484,11 +1521,16 @@ test('in the studio frame the field fills the page: where and which view beside 
   const {s, views, tools, asked} = studio();
   assert.equal(asked(), 1, 'the page asks for the whole place under the bar');
   assert.equal(s.root.querySelector('.drs-bar'), null, 'no second bar inside the page');
+  assert.equal(s.root.getAttribute('aria-label'), '비행 시뮬레이션', 'read aloud under the name it has in the side bar');
   assert.deepEqual(views.children.map(node => node.className), ['drs-bar-views']);
-  assert.equal(views.querySelector('.drs-location').textContent, '광나루 한강드론장');
+  assert.deepEqual(views.querySelectorAll('.drs-location').map(node => node.textContent), [s.label(s.model), '광나루 한강드론장'],
+    'what flies, and where');
   assert.ok(views.contains(s.flightMenus.view.button));
-  assert.deepEqual(s.flightMenus.view.body.querySelector('.drs-viewbar').children.map(button => [button.textContent, button.getAttribute('aria-pressed')]),
-    [['육안', 'false'], ['추적', 'true'], ['기체 카메라', 'false'], ['상공', 'false']]);
+  const shown = s.flightMenus.view.body.querySelector('.flight-views').children;
+  assert.deepEqual(shown.map(button => [button.textContent, button.getAttribute('aria-pressed')]),
+    [['조종석', 'false'], ['추적', 'true'], ['기체 카메라', 'false'], ['육안', 'false'], ['상공', 'false']]);
+  assert.deepEqual(shown.map(button => Boolean(button.hidden)),
+    [true, false, false, false, false], 'a drone has no seat');
   // The panels' buttons first (the flight's leading), a divider, then the view's own tools and the help.
   assert.deepEqual(tools.children.slice(0,3).map(node => node.className), ['adt-float-toggles', 'adt-bar-divider drs-bar-divider', 'drs-bar-tools']);
   assert.equal(tools.children[3], s.flightMenus.controls.button);
@@ -1840,7 +1882,7 @@ test('minimal setup keeps the field clear, useful readouts arrive with the fligh
 test('aircraft groups remember the last choice and only practice flights suppress wind and sensors', () => {
   const {s} = studio({practice:true}), p = s.panel;
   assert.equal(p.modelGroups.length, 2);
-  const [drone, practice] = p.modelGroups;
+  const [practice, drone] = p.modelGroups;
   assert.equal(p.models.get('joby_s4').hidden, true);
   assert.equal(p.models.get('camera').hidden, false);
   s.windSpeed = 'light';
@@ -1849,7 +1891,6 @@ test('aircraft groups remember the last choice and only practice flights suppres
   assert.equal(s.modelId, 'projectairsim_airtaxi');
   assert.equal(p.models.get('camera').hidden, true);
   assert.equal(p.models.get('joby_s4').hidden, false);
-  assert.equal(p.practiceNote.hidden, false);
   assert.equal(p.sensorsToggle.hidden, true);
   assert.equal(p.weather.hidden, true);
   assert.equal(s.windSetting().speed_mps, 0);
@@ -1881,7 +1922,7 @@ test('switching an exterior keeps start disabled until the selected model is vis
     selectModel(){}, setScenario(){}, setWind(){},
     waitForAircraft(signal) {return new Promise((resolve, reject) => loads.push({resolve, reject, signal}));},
   };
-  p.modelGroups[1].onclick();
+  p.modelGroups[0].onclick();
   assert.equal(p.connect.disabled, true);
   assert.equal(p.swap.hidden, false);
   p.models.get('joby_s4').onclick();
@@ -1891,7 +1932,7 @@ test('switching an exterior keeps start disabled until the selected model is vis
   loads[1].resolve(); await Promise.resolve();
   assert.equal(p.connect.disabled, false);
   assert.equal(p.swap.hidden, true);
-  p.modelGroups[0].onclick();
+  p.modelGroups[1].onclick();
   loads[2].reject(new Error('unavailable')); await Promise.resolve();
   assert.equal(p.connect.disabled, true);
   assert.equal(p.connectionError.hidden, false);
@@ -2110,6 +2151,7 @@ test('manual gate uses the same ground action on touch and desktop and keeps Spa
   assert.equal(p.touchTakeoff.hidden,false);
   assert.match(p.touchState.textContent,/이륙 가능/);
   p.touchTakeoff.click();
+  s.state.time_s=2;
   s.takeoffOrLand();
   assert.deepEqual(sent.splice(0),[['takeoff'],['takeoff']]);
   delete drive.dock_radius_m;
@@ -2313,7 +2355,7 @@ test('runway controls explain the exact block and never send a disabled takeoff 
     s.state={phase:'ready',grounded:true,on_runway:true,along_runway_m:137.43,heading_deg:16,north_mps:0,east_mps:0,altitude_m:0,time_s:0,...changes};
     s.syncPilot();s.paintHud(s.state);
   };
-  for(const [block,explanation] of [['short_runway',/활주로.*짧/],['battery',/배터리/],['heading',/출발 방향/],['off_runway',/활주로 안/]]){
+  for(const [block,explanation] of [['short_runway',/활주로 부족/],['battery',/배터리/],['heading',/활주로 방향/],['off_runway',/활주로 안/]]){
     show({departure_assist_block:block});
     assert.equal(p.takeoff.disabled,true);
     assert.match(p.pilotHint.textContent,explanation);
@@ -2354,13 +2396,187 @@ test('the active mode, tilt angle and next conversion read separately in the pil
   s.paintConversion(state);
   assert.match(s.panel.regime.textContent,/수직 비행.*틸트.*0°/);
   assert.match(s.panel.regime.title,/수직.*0°.*90°/);
-  assert.match(s.panel.cruise.textContent,/4 m부터 순항/);
+  assert.equal(s.panel.cruise.textContent,'고도 4 m부터');
   s.paintConversion({...state,altitude_m:8,vdt:null});
-  assert.equal(s.panel.cruise.textContent,'순항으로 전환 (T)');
+  assert.equal(s.panel.cruise.textContent,'순항으로 전환');
+  assert.equal(s.panel.cruise.dataset.shortcut,'T');
   s.paintConversion({...state,altitude_m:8,cruise_requested:true});
   assert.match(s.panel.cruise.textContent,/수직 비행으로/);
   s.paintConversion({...state,altitude_m:8,flight_regime:'cruise',vdt:{tilt_from_vertical_deg:[89,88]}});
-  assert.match(s.panel.regime.textContent,/고정익 순항.*틸트.*좌 89°.*우 88°/);
+  assert.match(s.panel.regime.textContent,/^순항.*틸트.*좌 89°.*우 88°/);
+  s.paintConversion({...state,altitude_m:8,flight_regime:'transition_to_cruise',vdt:{tilt_from_vertical_deg:[40,40]}});
+  assert.equal(s.panel.regime.textContent,'천이 중, 틸트 40°');
+  assert.equal(s.panel.wingLine.hidden,true);
+});
+
+test('an air taxi says the height its own flight gives, what it holds on the wing and how far it needs to stop',()=>{
+  const {s}=studio({practice:true});
+  s.selectModel('joby_s4');
+  Object.assign(s.model,{cruise_supported:true,cruise_height_m:3,hand_cruise:{lowest_m:30}});
+  s.updateSetup();
+  s.socket={readyState:s.window.WebSocket.OPEN};s.send=()=>{};
+  s.state={phase:'flying',altitude_m:2,flight_regime:'hover',tilt_deg:0,mission:{}};
+  s.paintConversion(s.state);
+  assert.equal(s.panel.cruise.textContent,'고도 3 m부터');
+  assert.equal(s.canConvert,false);
+  s.state={...s.state,altitude_m:2.98};
+  s.paintConversion(s.state);
+  assert.equal(s.canConvert,true,'the height a take-off ends at is kept to a hand\'s breadth, not to the millimetre');
+  s.state={...s.state,altitude_m:3.1};
+  s.paintConversion(s.state);
+  assert.equal(s.panel.cruise.textContent,'순항으로 전환');
+  assert.equal(s.canConvert,true);
+  s.state={...s.state,altitude_m:40,flight_regime:'cruise',cruise_requested:true,speed_goal_mps:46,stopping_way_m:743.2};
+  s.paintConversion(s.state);
+  assert.equal(s.panel.wingLine.hidden,false);
+  assert.equal(s.panel.wingLine.textContent,'유지 속도 46 m/s, 정지 거리 740 m');
+  s.scenarioId='waypoints';
+  s.paintConversion({...s.state,cruise_requested:false});
+  assert.equal(s.panel.cruise.textContent,'자유 비행 전용');
+  s.scenarioId='free';
+  delete s.model.cruise_supported;delete s.model.hand_cruise;
+  s.updateSetup();
+  assert.equal(s.panel.vtolControls.hidden,true,'an aircraft without a wing to fly on has no such button');
+});
+
+test('the KP-2 room flies the set-up chosen in it: the start waits for the server, a refusal keeps the one before',async()=>{
+  const {window,document}=page();
+  const s=new DroneStudio({document,window,host:new Element('div'),family:'vdt',prepared:{setup:{model:'kp2a_v04'}}});
+  const asked=[],answers=[];
+  const kept={version:1,model:'kp2a_v04',values:{mass:2300}};
+  s.prepared={setup:{model:'kp2a_v04'},receipt:{aero_name:'기본 DB',revision:'a',mass_kg:2192.76},
+    setups:[{name:'',setup:{model:'kp2a_v04'}},{name:'무거운 기체',setup:kept}],
+    preview:setup=>{asked.push(setup);const answer=Promise.withResolvers();answers.push(answer);return answer.promise;}};
+  s.config={models:[{id:'kp2a_v04',mass_kg:2192.76}]};
+  s.panel={connect:{},connectionError:{},aeroData:{},aeroName:document.createElement('strong'),mass:document.createElement('span')};
+  s.padReady=true;s.cue=()=>{};
+  const row=s.buildSetupChoice(),select=s.panel.setupSelect;
+  assert.equal(row.children[0].textContent,'설정');
+  Object.assign(s.panel,{wind:{},windSpeeds:[],scenarioSelect:{},modelGroups:[],models:new Map(),launchButtons:[],setup:{querySelectorAll:()=>[]}});
+  s.lockSetup(true);
+  assert.equal(select.disabled,true,'the flight being made ready flies what stands there');
+  s.lockSetup(false);
+  assert.equal(select.disabled,false);
+  assert.deepEqual(select.children.map(option=>[option.value,option.textContent]),[['','기본'],['무거운 기체','무거운 기체']]);
+  select.value='무거운 기체';
+  const change=s.chooseSetup(select.value);
+  assert.equal(s.panel.connect.disabled,true,'not with values the server has not read');
+  assert.deepEqual(asked,[kept]);
+  answers[0].resolve({aero_name:'시험 DB',revision:'b',mass_kg:2300});
+  await change;
+  assert.equal(s.panel.connect.disabled,false);
+  assert.deepEqual([s.prepared.setup,s.prepared.setupName,s.config.models[0].mass_kg],[kept,'무거운 기체',2300]);
+  assert.deepEqual([s.panel.aeroName.textContent,s.panel.mass.textContent],['시험 DB','2,300 kg']);
+  select.value='';
+  const refused=s.chooseSetup('');
+  answers[1].reject(new Error('구성 데이터 불러오기 실패'));
+  await refused;
+  assert.deepEqual([s.prepared.setupName,select.value,s.panel.connect.disabled],['무거운 기체','무거운 기체',false]);
+  assert.deepEqual([s.panel.connectionError.hidden,s.panel.connectionError.textContent],[false,'구성 데이터 불러오기 실패']);
+});
+
+test('an air taxi that waits of its own accord says why, once; a take-off pressed twice is asked for once',()=>{
+  const {s}=studio({practice:true});
+  const sockets=[],sent=[],cues=[];
+  s.window.location={href:'http://127.0.0.1:8766/'};
+  s.window.WebSocket=class{static OPEN=1;constructor(){this.readyState=1;sockets.push(this);}send(text){sent.push(JSON.parse(text));}close(){}};
+  s.connect();
+  const [socket]=sockets,told=message=>socket.onmessage({data:JSON.stringify(message)});
+  const wind={speed_mps:0,from_deg:0};
+  const sample=more=>({type:'state',frame:1,state:{time_s:1,phase:'ready',grounded:true,mission:{index:0},wind,wind_target:wind,...more}});
+  s.cue=name=>cues.push(name);
+  s.scene={clearFlight(){},setScenario(){},setWaypoint(){},setWind(){},setView(){},reducedMotion:true};
+  told({type:'ready',run_id:'one'});
+  told(sample());
+  const actions=()=>sent.filter(message=>message.type==='action').map(message=>message.action);
+  s.takeoffOrLand();
+  told(sample({time_s:1.1}));
+  s.takeoffOrLand();
+  assert.deepEqual(actions(),['takeoff'],'the server would refuse the second');
+  told(sample({time_s:2.2}));
+  s.takeoffOrLand();
+  assert.deepEqual(actions(),['takeoff','takeoff'],'it still stands: asked again');
+  told({type:'ready',run_id:'two'});
+  told(sample({time_s:2.4}));
+  s.takeoffOrLand();
+  assert.equal(actions().length,3,'the next flight counts anew');
+
+  const notice=s.panel.notice,air={phase:'flying',grounded:false};
+  for(const [why,words] of [['high_ground',/높은 지면, 착륙 불가/],['way_home',/직선 복귀 고도/],['closed_ahead',/전방 지형/]]){
+    told(sample({...air,time_s:60}));
+    notice.textContent='';cues.length=0;
+    told(sample({...air,time_s:61,stays_for:why}));
+    assert.match(notice.textContent,words);
+    assert.ok(cues.includes('ntf.error'));
+    notice.textContent='';
+    told(sample({...air,time_s:62,stays_for:why}));
+    assert.equal(notice.textContent,'',why+': said once');
+  }
+  s.destroy();
+});
+
+test('what a mission asks is said in short noun phrases, with the radius it is flown in',()=>{
+  const {s}=studio();
+  s.config.site.range_m=220;
+  s.config.scenarios.push({id:'waypoints',name:'경유점',description:'공중 경유점을 번호 순서대로 통과',waypoints:[]});
+  const says=(id,language)=>{s.scenarioId=id;s.language=language;s.updateSetup();return s.panel.scenarioSelect.title;};
+  assert.match(says('free','ko'),/^자유롭게, 비행장 밖 비행 가능, /);
+  assert.match(says('waypoints','ko'),/통과, 이륙점에서 훈련 반경 220 m, /);
+  for(const id of ['free','waypoints'])assert.doesNotMatch(says(id,'ko'),/니다|세요|\./);
+  assert.match(says('waypoints','en'),/Training radius 220 m/);
+});
+
+test('the view chosen over the first case of a test stays for the next ones, a flight by hand begins with its own',()=>{
+  const {s}=studio({practice:true}),sockets=[];
+  s.window.location={href:'http://127.0.0.1:8766/'};
+  s.window.WebSocket=class{static OPEN=1;constructor(){this.readyState=1;sockets.push(this);}send(){}close(){}};
+  s.scene={clearFlight(){},setScenario(){},setWaypoint(){},setWind(){},setView(){},reducedMotion:true};
+  const ready=ticket=>{s.socket=null;s.connect(ticket);sockets.at(-1).onmessage({data:JSON.stringify({type:'ready',run_id:'r'+sockets.length})});return s.view;};
+  s.caseIndex=0;s.chooseView('ground');
+  assert.equal(ready({id:'job',case:0}),'chase');
+  s.chooseView('top');
+  for(const index of [1,2]){s.caseIndex=index;assert.equal(ready({id:'job',case:index}),'top','case '+(index+1));}
+  assert.equal(ready(),'chase','by hand each flight begins with its first view');
+  s.destroy();
+});
+
+test('in English the server\'s refusals of a flight by hand are said in English',async()=>{
+  const {Phrasebook}=await import(new URL('platform/web/shell/interior_language.js',repo).href);
+  const book=new Phrasebook(JSON.parse(readFileSync(new URL('platform/web/language/en/aam_room.json',repo),'utf8')));
+  const words=/invalid_argument\((?:landmark\.shape->Name\(\) \+ )?"([^"]*[가-힣][^"]*)"(?: \+ std::to_string\([^"]*\) \+ "([^"]*)")?/g;
+  let counted=0;
+  for(const file of ['drone_flight.cpp','wing_guidance.cpp']){
+    const source=readFileSync(new URL('solutions/aam/flight_simulation/mission/src/'+file,repo),'utf8');
+    for(const [whole,text,rest] of source.matchAll(words)){
+      if(text.startsWith('알 수 없는'))continue;  // no button sends it
+      const said=(whole.includes('Name()')?'잠실대교':'')+text+(rest===undefined?'':'30'+rest);
+      const english=book.translate(said);
+      assert.ok(english!==said&&!/[가-힣]/.test(english.replace('잠실대교','')),said+' -> '+english);
+      counted+=1;
+    }
+  }
+  assert.ok(counted>=9,String(counted));
+});
+
+test('a flight by hand begins in the seat, as soon as its cabin has come; a drone\'s begins behind it',()=>{
+  const {s}=studio({practice:true});
+  s.scene={setView(){},reducedMotion:true,hasCabin:false};
+  s.socket={readyState:s.window.WebSocket.OPEN};s.state={phase:'ready',grounded:true,mission:{}};
+  s.chooseView('top');
+  s.showFirstView();
+  assert.equal(s.view,'chase','a drone');
+  s.selectModel('joby_s4');
+  s.model.cockpit=true;
+  s.showFirstView();
+  assert.equal(s.view,'chase','the cabin is on its way');
+  s.cabinReady();
+  assert.equal(s.view,'pilot');
+  s.scene.hasCabin=true;
+  s.chooseView('chase');
+  s.cabinReady();
+  assert.equal(s.view,'chase','a view chosen since then stays');
+  s.showFirstView();
+  assert.equal(s.view,'pilot');
 });
 
 test('no text caret stands on the scene: the stage hands down a transparent one, and fields keep theirs', () => {
@@ -2375,4 +2591,67 @@ test('no text caret stands on the scene: the stage hands down a transparent one,
   assert.match(css, /\.drs-stage :is\(input, textarea, select, \[contenteditable\]:not\(\[contenteditable="false"\]\)\) \{ caret-color: auto; \}/);
   assert.ok(rule('drs-sight-ring').includes('border-radius: 50%'), 'the rule of the ring was read');
   assert.doesNotMatch(rule('drs-sight-ring'), /caret-color/, 'the ring takes the colour of the stage');
+});
+
+test('a changed aircraft and its shadow come whole: nothing is shown until every part can draw, and nobody waits for ever', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  let linked = false;
+  const commands = ['fuselage', 'wing'].map(() => ({pass: 8, shaderProgram: {}}));
+  class DrawCommand {}
+  DrawCommand.prototype.aerodtParallelCompile = {warm: () => linked};
+  const C = {DrawCommand, Pass: {OPAQUE: 8, TRANSLUCENT: 9}};
+  const aircraft = {show: true}, placed = [];
+  const scene = Object.create(DroneScene.prototype), shadow = {place: () => placed.push('shadow'), hide: () => placed.push('none')};
+  const primitives = {list: [], get length() {return this.list.length;}, get(index) {return this.list[index];}};
+  Object.assign(scene, {C, drone: aircraft, probing: null, preparing: false, shadowShown: true, shadows: [shadow],
+    map: {scene: {context: {_gl: {getExtension: () => ({})}}, updateDerivedCommands() {}, requestRender() {}, primitives}}});
+  class Model {
+    id = aircraft; ready = true;
+    update(frame) {frame.commandList.push(...commands);}
+  }
+  const arrive = () => {
+    const model = new Model();
+    primitives.list = [model];
+    scene.stageAircraft(model);
+    return () => {const frame = {passes: {render: true}, commandList: [], frameNumber: 1}; model.update(frame); return frame.commandList.length;};
+  };
+  const drawn = arrive();
+  assert.equal(drawn(), 0, 'no part alone');
+  assert.equal(scene.aircraftReady(), false);
+  scene.showShadow(0);
+  assert.deepEqual(placed, ['none'], 'and no shadow before its aircraft');
+  linked = true;
+  assert.equal(drawn(), 2);
+  assert.equal(scene.aircraftReady(), true);
+  scene.showShadow(0);
+  assert.deepEqual(placed, ['none', 'shadow']);
+
+  linked = false;
+  const late = arrive();
+  assert.equal(late(), 0);
+  t.mock.timers.tick(8000);
+  assert.equal(late(), 2, 'a driver that never ends its work: shown as far as it can draw');
+  assert.equal(scene.aircraftReady(), true);
+
+  arrive();
+  aircraft.show = false;
+  assert.equal(scene.aircraftReady(), true, 'out of the seat it is not drawn: nobody waits for its parts');
+});
+
+test('a photo with the camera window closed waits for the size of the window it opens', async () => {
+  const kept = globalThis.requestAnimationFrame, sizes = [];
+  const canvas = {clientWidth: 0, width: 0, height: 0, toBlob: done => done(canvas.width ? {size: canvas.width} : null)};
+  const scene = Object.create(DroneScene.prototype);
+  let frames = 0;
+  globalThis.requestAnimationFrame = next => {if (++frames === 2) canvas.clientWidth = 260; queueMicrotask(next);};
+  Object.assign(scene, {closed: false, displays: [null, {setCapture: width => sizes.push(width)}],
+    feed: {canvas, resolutionScale: 1, forceResize() {}},
+    cameraCanvas() {canvas.width = canvas.clientWidth * 5; canvas.height = 720; return canvas;}});
+  try {
+    assert.deepEqual(await scene.photograph({}, false), {blob: {size: 1300}, width: 1300, height: 720});
+    assert.equal(frames, 2);
+    assert.deepEqual(sizes, [1280, undefined], 'the picture of the window is small again');
+  } finally {
+    globalThis.requestAnimationFrame = kept;
+  }
 });

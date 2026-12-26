@@ -6,7 +6,8 @@
   "thesis_block": "Model Configuration",
   "summary": "모델 데이터베이스, 선택, 바인딩",
   "requires": [
-    "aircraft_model"
+    "aircraft_model",
+    "foundation"
   ],
   "owns": [
     "engine/dynamics/__init__.py",
@@ -18,7 +19,19 @@
     "models/vehicle_flight_models.py",
     "models/uam_operating_profile.py",
     "models/compiler",
-    "models/packages/vehicles/air/flight_model_bindings.json"
+    "models/packages/vehicles/air/flight_model_bindings.json",
+    "engine/dynamics/bindings/civil.cpp",
+    "engine/dynamics/include/aerodt/engine/dynamics/civil.hpp",
+    "engine/dynamics/src/civil.cpp",
+    "models/bindings/uam_operating_profile.cpp",
+    "models/bindings/vehicle_flight_models.cpp",
+    "models/include/aerodt/models/uam_operating_profile.hpp",
+    "models/include/aerodt/models/vehicle_flight_models.hpp",
+    "models/src/uam_operating_profile.cpp",
+    "models/src/vehicle_flight_models.cpp",
+    "data/settings/operating_profile_settings.py",
+    "models/CMakeLists.txt",
+    "models/README.md"
   ],
   "must_not_import": [
     "server",

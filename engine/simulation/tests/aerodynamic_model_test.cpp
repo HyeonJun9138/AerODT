@@ -1,17 +1,19 @@
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
-#include "aerodt/digital_twin/simulation/aerodynamics/aerodynamic_model.hpp"
+#include "aerodt/engine/simulation/aerodynamics/aerodynamic_model.hpp"
 
 namespace {
 
-using aerodt::digital_twin::simulation::aerodynamics::AerodynamicEnvironment;
-using aerodt::digital_twin::simulation::aerodynamics::CalculateDragFaceWrench;
-using aerodt::digital_twin::simulation::aerodynamics::CalculateLiftDragWrench;
-using aerodt::digital_twin::simulation::aerodynamics::DragFace;
-using aerodt::digital_twin::simulation::aerodynamics::LiftingSurface;
+using aerodt::engine::simulation::aerodynamics::AerodynamicEnvironment;
+using aerodt::engine::simulation::aerodynamics::CalculateDragFaceWrench;
+using aerodt::engine::simulation::aerodynamics::CalculateLiftDragWrench;
+using aerodt::engine::simulation::aerodynamics::DragFace;
+using aerodt::engine::simulation::aerodynamics::LiftingSurface;
 using aerodt::foundation::math::Quaternion;
 using aerodt::foundation::math::Vector3;
 
@@ -108,6 +110,37 @@ void TestInvalidSurfaceIsRejected() {
   if (!rejected) throw std::runtime_error("Negative lifting-surface area was accepted.");
 }
 
+// Of several faults the first one checked is named, an orientation without length last, and none in still air.
+void TestFirstFaultIsNamed() {
+  const auto expect = [](const LiftingSurface& surface, const Vector3& velocity, const std::string& text,
+                         const Quaternion& body_to_ned = {}, const AerodynamicEnvironment& air = {}) {
+    std::string said;
+    try {
+      static_cast<void>(CalculateLiftDragWrench({surface}, body_to_ned, velocity, air));
+    } catch (const std::invalid_argument& error) {
+      said = error.what();
+    }
+    if (said != text) throw std::runtime_error("Another fault is named: " + said);
+  };
+  const Vector3 ahead{10., 0., 0.};
+  LiftingSurface surface = AirTaxiLeftWing();
+  expect(surface, ahead, "");
+  surface.orientation_surface_to_body = {1e-16, 0., 0., 0.};
+  expect(surface, {}, "");
+  expect(surface, ahead, "Quaternion norm must be non-zero.");
+  // A long attitude makes up for it as far as the plane goes, not for the arm of the forces.
+  expect(surface, ahead * -1., "", {1e3, 0., 0., 0.});
+  expect(surface, ahead, "Quaternion norm must be non-zero.", {1e3, 0., 0., 0.});
+  expect(surface, ahead, "Quaternion norm must be non-zero.", {1e3, 0., 0., 0.}, {.air_density_kgpm3 = 0.});
+  surface.control_angle_rad = std::numeric_limits<double>::infinity();
+  expect(surface, {}, "");
+  expect(surface, ahead, "Lifting-surface parameters must be finite and valid.");
+  surface.parameters.upward_surface = {};
+  expect(surface, ahead, "Lifting-surface upward direction must be finite and non-zero.");
+  surface.parameters.forward_surface = {};
+  expect(surface, ahead, "Lifting-surface forward direction must be finite and non-zero.");
+}
+
 void TestSurfaceFlowForAllocation() {
   const AerodynamicEnvironment air{.air_density_kgpm3 = 1.13, .wind_velocity_ned_mps = {-4., 2., -.5}};
   const Quaternion attitude = Quaternion::FromRollPitchYaw(.32, -.03, .7);
@@ -123,7 +156,7 @@ void TestSurfaceFlowForAllocation() {
       wing.control_angle_rad = deflection;
       tail.control_angle_rad = -.6 * deflection;
       const auto full = CalculateLiftDragWrench({wing, tail}, attitude, v, air);
-      aerodt::digital_twin::contracts::Wrench predicted{};
+      aerodt::engine::contracts::Wrench predicted{};
       wing_flow.At(wing.control_angle_rad).AddTo(predicted);
       tail_flow.At(tail.control_angle_rad).AddTo(predicted);
       Near((predicted.force_ned_n - full.force_ned_n).Norm(), 0, 0, "prepared surface force");
@@ -132,8 +165,42 @@ void TestSurfaceFlowForAllocation() {
   }
 }
 
+// Surfaces that follow each other in one plane share its flow. Each one alone has to give the same loads.
+void TestSurfacesShareTheirPlane() {
+  const AerodynamicEnvironment air{.air_density_kgpm3 = 1.05, .wind_velocity_ned_mps = {3., -1., .2}};
+  auto left = AirTaxiLeftWing(), right = left, fin = left;
+  right.origin_body_m = {0., 1., .1};
+  right.control_angle_rad = .2;
+  fin.orientation_surface_to_body = Quaternion::FromRollPitchYaw(1.57, 0., 0.);
+  for (const auto& velocity : {Vector3{}, Vector3{-9., 0., 1.}, Vector3{41., 3., -2.}}) {
+    const Quaternion attitude = Quaternion::FromRollPitchYaw(-.1, .07, 2.);
+    aerodt::engine::contracts::Wrench each{};
+    for (const auto& surface : {left, right, fin, right})
+      PrepareSurfaceFlow(surface, attitude, velocity, air).At(surface.control_angle_rad).AddTo(each);
+    const auto together = CalculateLiftDragWrench({left, right, fin, right}, attitude, velocity, air);
+    Near((each.force_ned_n - together.force_ned_n).Norm(), 0, 0, "force of surfaces in one plane");
+    Near((each.torque_body_nm - together.torque_body_nm).Norm(), 0, 0, "torque of surfaces in one plane");
+  }
+}
+
+// UnitRotation writes the quaternion product out. It has to give the bits of the product.
+void TestTurningAVector() {
+  using aerodt::foundation::math::UnitRotation;
+  for (int k = 0; k < 1000; ++k) {
+    const Quaternion turn{std::cos(k * .37), std::sin(k * 1.3), std::cos(k * 2.1), std::sin(k * .71) * 3.};
+    const Vector3 vector{k * .77 - 300., k % 7 ? std::exp(k * .01) : 0., 1. / (k + 1)};
+    const Quaternion unit = turn.Normalized();
+    const Quaternion product = unit * Quaternion{0., vector.x, vector.y, vector.z} * unit.Conjugate();
+    const Vector3 turned = turn.Rotate(vector);
+    if (turned.x != product.x || turned.y != product.y || turned.z != product.z)
+      throw std::runtime_error("Rotation differs from the quaternion product.");
+    const Vector3 back = UnitRotation(turn).Inverse().Of(vector), conjugate = unit.Conjugate().Rotate(vector);
+    Near((back - conjugate).Norm(), 0., 1e-9, "turning back");
+  }
+}
+
 void TestStationWeatherAndAltitude() {
-  using aerodt::digital_twin::simulation::aerodynamics::FlightWeather;
+  using aerodt::engine::simulation::aerodynamics::FlightWeather;
   FlightWeather station;
   Near(station.AtHeight(0).air_density_kgpm3, 1.225, 1e-12, "standard station");
   Near(station.AtHeight(1000).air_density_kgpm3, 1.112, .001, "1000 m troposphere");
@@ -149,7 +216,7 @@ void TestStationWeatherAndAltitude() {
 }
 
 void TestMomentumOnExposedFaces() {
-  using aerodt::digital_twin::simulation::aerodynamics::FlightWeather;
+  using aerodt::engine::simulation::aerodynamics::FlightWeather;
   // 36 mm/h = .01 kg/(m2 s), 3 m2, downward speed 6.5 m/s.
   auto faces = ProjectAirSimDragFixture();
   faces[1].position_body_m = {2,0,0};
@@ -184,7 +251,10 @@ int main() {
   TestAirTaxiWingAtZeroGeometricAngle();
   TestControlSurfaceChangesLiftAndPitchMoment();
   TestInvalidSurfaceIsRejected();
+  TestFirstFaultIsNamed();
   TestSurfaceFlowForAllocation();
+  TestSurfacesShareTheirPlane();
+  TestTurningAVector();
   std::cout << "AERODT_AERODYNAMICS_PARITY=PASS\n";
   return 0;
 }

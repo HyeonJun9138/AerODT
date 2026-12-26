@@ -120,18 +120,18 @@ Physical 검증은 두 모델을 각각 native로 60초 진행하여 생성한 �
 
 ```powershell
 Set-Location C:\AeroDT
-$py = 'project_support/environment/web_venv/Scripts/python.exe'
+$py = 'data/workspace/environment/web_venv/Scripts/python.exe'
 $cmake = 'C:/Program Files/Microsoft Visual Studio/2022/Preview/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
 $ctest = $cmake.Replace('cmake.exe','ctest.exe')
 $env:PYTHONUTF8 = '1'
-& $cmake --build project_support/build/front_tilt --config Release --parallel
-& $ctest --test-dir project_support/build/front_tilt -C Release --output-on-failure
-& $py -m pytest project_support/tests/validation/test_vehicle_model_native.py -q -s
-& $py -m pytest project_support/tests/web_live/test_vehicle_model_bindings.py project_support/tests/web_live/test_arrival_retarget_native.py -q
-& $py project_support/tests/validation/vehicle_binding_fleet_probe.py --restrict
-& $py project_support/tests/validation/vehicle_operating_speed_probe.py --knots 130
-& $py project_support/tests/validation/plot_vehicle_operating_speed.py data/workspace/logs/runs/20261007T072534Z-170f125c data/workspace/logs/runs/20261007T072556Z-70699690 --output data/workspace/logs/runs/20261007T070037Z-5373722c/operator_speed_comparison.png
-node --test project_support/tests/web_live/browser/*.test.mjs
+& $cmake --build data/workspace/build/front_tilt --config Release --parallel
+& $ctest --test-dir data/workspace/build/front_tilt -C Release --output-on-failure
+& $py -m pytest tests/validation/test_vehicle_model_native.py -q -s
+& $py -m pytest tests/web_live/test_vehicle_model_bindings.py tests/web_live/test_arrival_retarget_native.py -q
+& $py tests/validation/vehicle_binding_fleet_probe.py --restrict
+& $py tests/validation/vehicle_operating_speed_probe.py --knots 130
+& $py tests/validation/plot_vehicle_operating_speed.py data/workspace/logs/runs/20261007T072534Z-170f125c data/workspace/logs/runs/20261007T072556Z-70699690 --output data/workspace/logs/runs/20261007T070037Z-5373722c/operator_speed_comparison.png
+node --test tests/web_live/browser/*.test.mjs
 ```
 
 위 native 검사는 기본 배포 bundle을 사용한다. 빌드 폴더를 직접 시험하려면 현재
@@ -141,7 +141,7 @@ PowerShell 세션에 `AERODT_NATIVE_MODEL_DIRECTORY`를 해당 `bin/Release` 절
 ## 적용 및 기존 모델 선택
 
 6개 모델별 pilot/manual DLL 및 flight runner EXE를
-`project_support/build/aerodt/windows-release/bin/vehicle_models`에 배치했고 빌드본과
+`data/workspace/build/aerodt/windows-release/bin/vehicle_models`에 배치했고 빌드본과
 SHA256을 대조했다. 기존 실행 중인 프로세스가 사용하는 바이너리는 덮어쓰지 않았다.
 운영 8766 서버 PID 45964와 사용자의 일시정지 운항(공중 9대)을 유지했다.
 새 버전은 운항을 마친 뒤 서버 재시작 및 새 계획 생성부터 적용된다.
@@ -149,7 +149,7 @@ SHA256을 대조했다. 기존 실행 중인 프로세스가 사용하는 바이
 ```powershell
 # 사용 중인 운항을 종료한 뒤 실행
 Set-Location C:\AeroDT
-& project_support/environment/web_venv/Scripts/python.exe -m user_application.apps.web_dashboard.launcher --restart
+& data/workspace/environment/web_venv/Scripts/python.exe main.py --restart
 ```
 
 새 화면에서 KP2A를 고르면 전방 틸트, AirTaxi를 포함한 다른 기체를 고르면 쿼드

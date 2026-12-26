@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 from select import select
-import socket
 import subprocess
 import sys
 import threading

@@ -1,4 +1,4 @@
 AeroDT (modelled from published SpaceX and press figures)
 
-Built in AeroDT part by part by project_support/tools/visual_assets/build_starlink_v2_mini.py; no third-party 3D model, texture or photograph is copied into it, so AeroDT may publish it. It depicts a real company's satellite: SpaceX and Starlink are trademarks of their owner, the model carries no logo, and no endorsement is implied.
+Built in AeroDT part by part by tools/visual_assets/build_starlink_v2_mini.py; no third-party 3D model, texture or photograph is copied into it, so AeroDT may publish it. It depicts a real company's satellite: SpaceX and Starlink are trademarks of their owner, the model carries no logo, and no endorsement is implied.
 Changes: built from published figures; see asset.json source.references.

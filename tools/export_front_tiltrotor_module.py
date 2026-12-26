@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,9 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = Path(__file__).with_suffix("")
 AIR = Path("models/packages/vehicles/air")
+APP = Path("platform/server/uam_flight_runner")
+MODULES = ("foundation", "engine/contracts", "engine/simulation", "engine/runtime",
+           "solutions/aam/integrated_operations/mission")
 
 
 def digest(path):
@@ -23,6 +27,32 @@ def digest(path):
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def flight_sources():
+    """The C++ files of the flight libraries, their runner and their native tests, and every header they include.
+
+    The build files of the five modules also name the calculations of the program itself (aerodt_calculations);
+    those are no part of a flight and stay out of the package.
+    """
+    waiting = [ROOT / APP / name for name in ("main.cpp", "pilot_bridge.cpp", "manual_bridge.cpp")]
+    waiting += (TEMPLATE / "source").glob("*.cpp")
+    for module in MODULES:
+        build = re.sub(r"^aerodt_calculations\([^)]*\)", "", (ROOT / module / "CMakeLists.txt").read_text(encoding="utf-8"), flags=re.M)
+        waiting += [ROOT / module / name for name in re.findall(r"\b(?:src|tests)/[\w/]+\.cpp", build)]
+    folders = [ROOT / module / "include" for module in MODULES] + [ROOT]
+    found = set()
+    while waiting:
+        path = waiting.pop().resolve()
+        if path in found:
+            continue
+        found.add(path)
+        for name in re.findall(r'^\s*#\s*include\s*"([^"]+)"', path.read_text(encoding="utf-8"), re.M):
+            header = next((folder / name for folder in (path.parent, *folders) if (folder / name).is_file()), None)
+            if header is None:
+                raise FileNotFoundError(f"{path.relative_to(ROOT).as_posix()} includes {name}, which is nowhere")
+            waiting.append(header)
+    return sorted(path for path in found if not path.is_relative_to(TEMPLATE))
 
 
 def stage(destination):
@@ -39,14 +69,10 @@ def stage(destination):
     # Only native module sources, headers and their existing tests. No deployment,
     # training environment, recorded fleet data, credentials or absolute-path cache.
     # Use the repository's native source layout so each exported build file remains intact.
-    for module in ("foundation", "engine/contracts", "engine/simulation", "engine/runtime",
-                   "solutions/aam/integrated_operations/mission"):
-        source_root = ROOT / module
-        for path in source_root.rglob("*"):
-            rel = path.relative_to(source_root)
-            if path.is_file() and (rel.as_posix() == "CMakeLists.txt" or
-                    rel.parts[0] in ("include", "src", "tests") and path.suffix in (".hpp", ".cpp", ".h")):
-                copy(path, Path("source") / module / rel)
+    for module in MODULES:
+        copy(ROOT / module / "CMakeLists.txt", Path("source") / module / "CMakeLists.txt")
+    for path in flight_sources():
+        copy(path, Path("source") / path.relative_to(ROOT))
     for package in ("tiltrotor_uam/aerodt_airtaxi", "multirotor/aerodt_quadrotor",
                     "tiltrotor_uam/representative1600_v77",
                     "front_tiltrotor_uam/0.1.0", "front_tiltrotor_uam/0.2.0",
@@ -57,11 +83,6 @@ def stage(destination):
                 copy(path, Path("source") / path.relative_to(ROOT))
     compiler = Path("models/compiler/compile_uam_package.py")
     copy(ROOT / compiler, Path("source") / compiler)
-    app = Path("platform/server/uam_flight_runner")
-    for name in ("main.cpp", "pilot_bridge.cpp", "manual_bridge.cpp", "selected_vehicle_config.hpp",
-                 "actuator_telemetry.hpp", "surface_telemetry.hpp"):
-        copy(ROOT / app / name, Path("source") / app / name)
-    copy(ROOT / "communication/python/native_pilot.py", Path("python/kp2a/native_pilot.py"))
     copy(ROOT / "data/python/aerodt/data/run_logger.py", Path("python/kp2a/run_logger.py"))
     for name in ("rotor_observation_pose.js", "rotor_spin.js", "rotor_linkage.js"):
         copy(ROOT / "visualization/web" / name, Path("viewer") / name)

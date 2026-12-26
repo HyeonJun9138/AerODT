@@ -16,7 +16,7 @@
 // drag is VDT's). Two simplifications of this fleet tier, each recorded in vdt_extraction.json beside the
 // VDT value it replaces: the rotor hubs at the CG height (VDT: 1.04 m above it) and those control surfaces.
 // With the VDT's own, the controller's trim saturated the surfaces in transition and held the tilt.
-inline void ApplyKp2aTiltrotorConfig(aerodt::digital_twin::runtime::UamRuntimeConfig& c) {
+inline void ApplyKp2aTiltrotorConfig(aerodt::engine::runtime::UamRuntimeConfig& c) {
   using aerodt::foundation::math::Matrix3;
   using aerodt::foundation::math::Vector3;
   constexpr double degrees = std::numbers::pi / 180.0;

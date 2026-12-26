@@ -24,6 +24,7 @@ export class DesignReportPanel {
   el(tag,props={},...children){return buildElement(this.document,tag,props,...children);}
   render(host) {
     this.deactivate();this.active=true;this.host=host;host.textContent='';
+    this.ports=[];this.selected=new Set();
     this.document.addEventListener?.('visibilitychange',this.visibility);
     this.document.defaultView?.addEventListener('pagehide',this.pagehide);
     this.kind=this.el('select',{'aria-label':'보고서 종류',id:'design-report-kind'},
@@ -55,11 +56,13 @@ export class DesignReportPanel {
     try {
       const data=await this.request('/catalog',{signal:controller.signal});
       if(!this.active||sequence!==this.sequence)return;
+      // A list read anew must not take back what was ticked before it or while it was on its way: only new ports are added.
+      const before=new Set((this.ports??[]).map(p=>p.id)),group=this.group.value;
+      this.selected=new Set(data.ports.map(p=>p.id).filter(id=>!before.has(id)||this.selected.has(id)));
       this.ports=data.ports;this.maxPorts=data.max_ports;this.nodeCount=data.counts.nodes;
-      this.selected=new Set(this.ports.map(p=>p.id));
       this.group.textContent='';this.group.append(this.el('option',{value:'',text:'전체 그룹'}));
       for(const name of [...new Set(this.ports.map(p=>p.group||'미분류'))].sort())this.group.append(this.el('option',{value:name,text:name}));
-      this.group.value='';this.paintList();this.status.textContent='';
+      this.group.value=this.ports.some(p=>(p.group||'미분류')===group)?group:'';this.paintList();this.status.textContent='';
     } catch(error) {if(sequence===this.sequence&&this.active&&!controller.signal.aborted)this.status.textContent=error.message;}
   }
   chooseGroup() {

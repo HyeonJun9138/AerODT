@@ -10,7 +10,7 @@ target_include_directories(aerodt_data PUBLIC
 )
 target_link_libraries(aerodt_data PUBLIC
   AeroDT::Foundation
-  AeroDT::DigitalTwinContracts
+  AeroDT::Contracts
 )
 
 if(AERODT_BUILD_TESTS)

@@ -15,6 +15,7 @@ from models import ground_routes as geometry
 from server.physical_uam.fleet import PhysicalFleet
 from server.physical_uam.operations import FleetObservation
 from solutions.aam.integrated_operations.mission.scenario_observation import ScenarioObservation
+from tests.web_live.ground_route_scan import cells, near_route, segments
 from tests.web_live.test_physical_operations import journal
 from collections import deque
 from zlib import crc32
@@ -46,7 +47,7 @@ def test_point_broadphase_matches_exact_sweep_including_clipped_and_tangent_path
         if case%3==0:point=(points[0][0]+radius,points[0][1])
         start=rng.random()*route.length_m;end=rng.uniform(start,route.length_m)
         expected=[]
-        for _,a,b,origin,span in geometry._segments(route):
+        for _,a,b,origin,span in segments(route):
             if origin+span<start-geometry._EPS or origin>end+geometry._EPS:continue
             interval=geometry._circle_interval(a,b,point,radius)
             if interval is not None:
@@ -71,12 +72,11 @@ def test_cached_static_range_union_matches_flat_cells_for_sliding_boundaries():
     for _ in range(15):
         route=geometry.route_geometry(tuple((rng.uniform(-30,30),rng.uniform(-30,30)) for _ in range(18)))
         other=geometry.route_geometry(tuple((rng.uniform(-30,30),rng.uniform(-30,30)) for _ in range(26)))
-        radius=geometry._route_cache_clearance(7.)
-        groups=geometry._cells_by_other_segment(route,other,radius)
-        for first in range(len(groups)):
-            for last in range(first,len(groups)):
-                expected=geometry._merge((lo,hi) for group in groups[first:last+1] for _,lo,hi in geometry._CELL.iter_unpack(group))
-                assert geometry._segment_range_intervals(route,other,radius,first,last)==expected
+        touched=cells(route,other,geometry._route_cache_clearance(7.))
+        for first in range(len(other.points)-1):
+            for last in range(first,len(other.points)-1):
+                part=(0.,None,other.distances[first],other.distances[last])
+                assert route.occupied_intervals(other,7.,*part)==near_route(route,other,7.,*part,touched=touched)
         assert hash(route)==hash(geometry.RouteGeometry(route.points,route.distances,route.bounds))
 
 
@@ -169,19 +169,15 @@ def test_invalid_worker_counts_are_rejected(workers):
 
 
 def test_fleet_view_matches_shared_flight_details_without_per_aircraft_event_rescan():
-    class Clearance:
-        def as_dict(self):return {'stand':'G1'}
-    aircraft={f'A{i}':SimpleNamespace(aircraft_id=f'A{i}',ready_s=1.3,completed=2,flights=[1,2,3],next_flight=2) for i in range(10)}
-    events=[{'flight_id':f'F{i%10}','value':i} for i in range(1000)]
-    flights={f'F{i}':{'flight_id':f'F{i}'} for i in range(10)}
-    states=[{'aircraft_id':f'A{i}','flight_id':f'F{i}'} for i in range(10)]
-    engine=SimpleNamespace(aircraft=aircraft,events=events,flights=flights,psu=SimpleNamespace(clearance=lambda _:Clearance()))
-    engine._state=lambda a:states[int(a.aircraft_id[1:])]
-    engine.flight_detail=lambda id:{'flight':dict(flights[id]),'clearance':Clearance().as_dict(),'events':[e for e in events if e['flight_id']==id][-20:]}
+    from test_scenario_engine import engine_of,row
+    engine=engine_of(*(row(f'F{i}',f'A{i}','VP1','VP2',f'06:1{i}:00',stand=f'G{i+1}',arrival_stand=f'G{i+1}') for i in range(4)))
+    while engine.time_s<engine.opens_s+900 and not any(a.flight for a in engine.aircraft.values()):engine.advance(engine.time_s+2)
+    for i in range(200):engine._record(engine.time_s+i,'note',engine.flights[f'F{i%4}'],value=i)
     standard=ScenarioObservation();standard.engine=engine
-    fleet=SimpleNamespace(engine=engine,status={'status':'running'})
-    fast=FleetObservation(fleet,states)
-    for id in aircraft:assert fast.aircraft(id)==standard.aircraft(id)
+    states=engine.states();fast=FleetObservation(SimpleNamespace(engine=engine,status={'status':'running'}),states)
+    assert any(state['flight_id'] for state in states)
+    for id in engine.aircraft:assert fast.aircraft(id)==standard.aircraft(id)
+    assert fast.vertiport_summary()==standard.vertiport_summary() and fast.passengers()==standard.passengers()
 
 
 def test_receiver_separates_source_work_from_post_publication_transport():

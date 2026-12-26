@@ -1,9 +1,9 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/simple_flight_parameters.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/simple_flight_parameters.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 namespace {
 
 constexpr double kPi = 3.141592653589793238462643383279502884;
@@ -296,4 +296,4 @@ SimpleFlightParameters LoadSimpleFlightParameters(
   return result;
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

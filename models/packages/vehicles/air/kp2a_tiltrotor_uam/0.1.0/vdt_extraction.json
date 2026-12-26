@@ -6,7 +6,7 @@
     "reader": "models.vdt_kp2.definition",
     "files": {
       "models/packages/vehicles/air/vdt_kp2/1.0.0/aircraft/kp2a_v04/kp2a_v04.xml": "aea9c2f0043016c5ed4b2a96f73f6819a48765150f3772d48ebc8083d14b9621",
-      "models/packages/vehicles/air/vdt_kp2/1.0.0/profiles.json": "aa26fdd2f84bede814067906587439889dd90fdfed94941699198c482b54ed1d",
+      "models/packages/vehicles/air/vdt_kp2/1.0.0/profiles.json": "85548ccdcd7aafa0545c454dfa8dc33c86d4cbb34bb413651b5eecaaa3722ec2",
       "models/packages/vehicles/air/vdt_kp2/1.0.0/engine/prop_X57CR18.xml": "2580cd79b8f2b821d19b997f7c52b8aec6c125a4aa687cb7af51b27048fbb0fa",
       "models/packages/vehicles/air/vdt_kp2/1.0.0/engine/motor_EMRAX348.xml": "f08f53ff10c7b985e5ca88d1f2e65068f4e8c1ebfee10255a268288b90683cfe",
       "models/packages/vehicles/air/vdt_kp2/1.0.0/engine/bat_INR217.xml": "87c688faae90246231b1a0e7386a5a10229161b6fbf8a1bf2a522ea3f6ecbf1c"

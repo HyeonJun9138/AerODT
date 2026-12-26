@@ -58,6 +58,38 @@ def finish(builder, key, form, material):
     return key
 
 
+# The inner skin of the windows, a paint of its own where a donor's pane has two.
+_INNER = "canopy_inner"
+
+
+def donor_paint(paint):
+    return "canopy" if paint == _INNER else paint
+
+
+def split_glass(builder):
+    """The parts and paints of a design, the inner skin of its windows apart from the tinted outer one.
+
+    From outside a window looks as before: the outer skin takes the tint of both. The pilot looks through the inner one,
+    and the view from the seat leaves out what it sees from behind (seat_glass.js)."""
+    glass = [part for part in builder.parts if part[1] == "canopy"]
+    if not glass or not builder.d["seats"]:
+        return builder.parts, builder.paints
+    inside = np.concatenate([pos for _,_,pos,*_ in glass]).mean(axis=0)*[1.,1.,0.]
+    parts = [part for part in builder.parts if part[1] != "canopy"]
+    paints = builder.paints
+    for node, paint, pos, norm, faces, uv in glass:
+        corners = pos[faces]
+        facing = np.cross(corners[:,1]-corners[:,0], corners[:,2]-corners[:,0])
+        inner = np.einsum("ij,ij->i", facing, corners.mean(axis=1)-inside) < 0
+        area = np.linalg.norm(facing, axis=1)
+        if area[inner].sum() < .2*area.sum():
+            return builder.parts, builder.paints
+        parts.append((node, paint, pos, norm, faces[~inner], uv))
+        parts.append((node, _INNER, pos, norm, faces[inner], uv))
+        paints = dict(paints, **{_INNER: paints["canopy"]})
+    return parts, paints
+
+
 def pack_finishes(builder, materials, view, meta):
     """Remap texture indices into this design only. The registration already occupies slot 0."""
     packed = {}
@@ -83,8 +115,10 @@ def pack_finishes(builder, materials, view, meta):
             meta["textures"].append(entry)
         ref["index"] = packed[key]
 
+    # One skin of glass lets .36 of the light through, a pane of two its square.
+    split = any(mat["name"] == _INNER for mat in materials)
     for mat in materials:
-        key = mat["name"]
+        key = donor_paint(mat["name"])
         if key not in builder.finishes:
             continue
         form, index = builder.finishes[key]
@@ -94,10 +128,12 @@ def pack_finishes(builder, materials, view, meta):
             pbr["baseColorFactor"] = mat["pbrMetallicRoughness"]["baseColorFactor"]
         if key == "canopy" and form.startswith("kp2a"):
             # A darker tint keeps the seat backs readable against the studio.
-            pbr["baseColorFactor"] = [x*.39 for x in pbr["baseColorFactor"][:3]]+[.64]
+            pbr["baseColorFactor"] = [x*.39 for x in pbr["baseColorFactor"][:3]]+[1-.36**2 if split else .64]
             mat["alphaMode"] = "BLEND"
         elif original.get("alphaMode") == "BLEND" and pbr.get("baseColorFactor",[1]*4)[3] < 1:
             mat["alphaMode"] = "BLEND"
+        if mat["name"] == _INNER:
+            pbr["baseColorFactor"][3] = .06
         mat["pbrMetallicRoughness"] = pbr
         for field in ("baseColorTexture","metallicRoughnessTexture"):
             if field in pbr:

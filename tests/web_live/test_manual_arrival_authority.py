@@ -175,6 +175,7 @@ def test_final_hold_names_the_same_pad_and_blocking_aircraft():
     p=procedure.pad_point(e,a.flight,'arrival');place(e,a,(p[0],p[1],p[2]+15),True)
     e.flights['OTHER']={'flight_id':'OTHER','aircraft_id':'UAM0057',
                         'origin':a.clearance.vertiport,'destination':'VP9'}
+    e.flights=e.flights  # C++ reads the table when it is set, not every time somebody writes into it
     e._active_pads[(a.clearance.vertiport,a.clearance.fato)]='OTHER'
     answer=manual.request(e,'A1','landing')
     assert answer['state']=='hold'

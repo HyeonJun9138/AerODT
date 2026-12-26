@@ -189,7 +189,6 @@ def test_one_read_of_the_fleet_serves_the_track_and_the_wire(tmp_path):
         assert len(reads) == 1 and len(written) == 1, "a recorded heartbeat reads the fleet once"
         assert entities == session.entities(), "the wire is what a fresh read gives"
         assert entities == session._entities_from(written[0], epoch)
-        assert session._view_states is None, "nothing of this heartbeat is left for another"
         reads.clear()
         clock.tick(.01)  # .08 s of day: not yet a track row
         session.advance_view()
@@ -204,7 +203,6 @@ def test_a_heartbeat_without_its_own_track_reads_the_fleet_afresh(tmp_path):
         clock.tick(.125)
         session.advance_view()
         session.pause()
-        session._view_states = [{"left": "over"}]  # whatever an earlier tick left behind
         epoch, entities, rate = session.advance_view()
         assert rate == 0.0 and entities == session.entities()
     finally:

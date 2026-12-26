@@ -27,12 +27,17 @@ class OperationsReports:
             return self._report_locked(recording)
 
     def _report_locked(self, recording):
+        running = recording == 'current'
         stamp = (getattr(self.session, 'analysis_cache_key', self.session.analysis_stamp)()
-                 if recording == 'current' else recording)
+                 if running else self.records.stamp(recording))
         key = (recording, stamp)
-        if self._cached is not None and key == self._key and self.clock()-self._at < 5:
-            return self._cached
-        source = self.session.analysis_input() if recording == 'current' else self.records.read(recording)
+        if self._cached is not None:
+            recent = self.clock()-self._at < 5
+            # The running day moves on without a new stamp. A recording is the same until its files change, and those of
+            # a day that is still written change all the time: it is not read more often than every five seconds either.
+            if (key == self._key and recent) if running else (key == self._key or recent and recording == self._key[0]):
+                return self._cached
+        source = self.session.analysis_input() if running else self.records.read(recording)
         if source:
             # analysis_input/read return an owned immutable capture, not runtime state.
             source = {**source, 'meta':{**source['meta'], 'source_kind':self.source_kind}}
@@ -87,7 +92,7 @@ class OperationsReports:
         report = self.report(recording)
         if report is None:
             return None
-        row = next((r for r in report['sorties'] if r['flight_id'] == flight_id), None)
+        row = report['sorties'].find(flight_id)
         return {'schema_version': 1, 'meta': report['meta'], 'row': row} if row else None
 
     def export(self, recording='current'):
@@ -102,7 +107,7 @@ class OperationsReports:
                   'energy_used_kwh', 'energy_deficit_kwh', 'charge_grid_kwh', 'battery_min_pct')
         writer = csv.writer(stream)
         writer.writerow(fields)
-        for row in report['sorties']:
+        for values in report['sorties'].table(fields):
             writer.writerow([("'"+value if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')) else value)
-                             for value in (row.get(field) for field in fields)])
+                             for value in values])
         return '\ufeff' + stream.getvalue()

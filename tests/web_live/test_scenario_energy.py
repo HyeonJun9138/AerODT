@@ -154,6 +154,7 @@ def test_no_charger_means_no_invented_charge(monkeypatch):
     a.battery_pct = 40
     a.energy.parked_at = engine.time_s-60
     monkeypatch.setitem(engine._layout(a.vertiport), 'chargers', [])
+    engine._vertiports = engine._vertiports  # what was written inside is read again
     # Prevent departure, without treating low charge as a flight inhibitor.
     a.ready_s = engine.time_s+1000
     engine.advance(engine.time_s+60)
@@ -175,8 +176,7 @@ def test_live_contract_and_archive_carry_energy_and_shortfalls(tmp_path):
     engine.advance(engine.time_s+120)
     state = engine._state(a)
     # _entity only needs surface reference resolution from the engine.
-    session = object.__new__(ScenarioSession)
-    session.engine = engine
+    session = ScenarioSession.bare(engine=engine)
     entity = asdict(session._entity(state, engine.time_s))
     assert entity['charging_connection']['charger_id']
     source = capture(engine, engine.schedule, 'battery-day')
@@ -208,7 +208,7 @@ def test_native_flight_reports_forecast_to_psu_and_continues_on_empty_battery(mo
     from tests.web_live.test_scenario_engine import VERTIPORTS, NETWORK, schedule_of
     try:
         library = NativePilotLibrary()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         pytest.skip('Native pilot not built')
     engine = ScenarioEngine(schedule_of(row('F1','A1','VP1','VP2','06:30:00')),
                             vertiports=VERTIPORTS, network=NETWORK, pilots=ScenarioPilots(library))

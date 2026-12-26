@@ -1,4 +1,5 @@
 """Operator-installed DESAIN and AVL. API input never selects programs, paths or filenames."""
+from contextlib import contextmanager
 from pathlib import Path
 import json
 import os
@@ -11,6 +12,8 @@ from models.packages.electric_lab.design import design, report
 
 ROOT=Path(__file__).resolve().parents[3]
 RUNNER=ROOT/"intelligence/training/flight_lab/desain_runner.py"
+# Who worked out a lattice solution, and how. Solutions of another engine are not used again.
+LATTICE="AVL 3.52, body reduced after Munk"
 _GATE=BoundedSemaphore(1)
 
 
@@ -36,7 +39,7 @@ def installation():
 def _solve(command, work, env, payload, progress):
     checking = "verify" in payload
     phase = "verify" if checking else "generate"
-    total = len(payload["verify"]) if checking else 11 if payload["optimize"] else 1
+    total = len(payload["verify"]) if checking else 11 if payload.get("optimize") else 1
     completed = work/"completed"
     completed.write_bytes(b"")
     previous = 0
@@ -89,14 +92,17 @@ def _solve(command, work, env, payload, progress):
     return result
 
 
-def analyze(d,rho,optimize,progress=None):
+def _installed():
     pair=installation()
     if not pair:
         raise ValueError("이 서버에 DESAIN과 AVL이 설정되지 않았습니다.")
-    r=report(d,rho)
-    if not r["geometry"]["wing"] or "wing" in r["warnings"]:
-        raise ValueError("AVL에는 유효한 주익 형상이 필요합니다.")
-    if not _GATE.acquire(blocking=False):
+    return pair
+
+
+@contextmanager
+def _solver(pair,progress=None,patience_s=0.):
+    """solve(payload) in the isolated interpreter, one shape at a time. A second one is refused after `patience_s`."""
+    if not _GATE.acquire(timeout=patience_s):
         raise BlockingIOError("다른 형상을 해석하고 있습니다. 잠시 후 다시 시도하세요.")
     try:
         home,python=pair
@@ -104,33 +110,50 @@ def analyze(d,rho,optimize,progress=None):
             "SYSTEMROOT","WINDIR","TEMP","TMP","PATH","LOCALAPPDATA","USERPROFILE","APPDATA","HOMEDRIVE","HOMEPATH"}}
         with tempfile.TemporaryDirectory(prefix="adt_avl_") as work:
             env.update(OMP_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1",MKL_NUM_THREADS="1",TEMP=work,TMP=work)
-            def solve(payload):
-                command=[str(python),"-I","-B","-X","utf8",str(RUNNER),str(home)]
-                return _solve(command,Path(work),env,payload,progress)
-            values=solve(dict(design=d,report=r,optimize=optimize))
-            if not values:
-                raise ValueError("AVL이 이 조건에서 균형점을 찾지 못했습니다.")
-            accepted=[(values[0]["metrics"],d)]
-            verify=[]
-            for item in values[1:]:
-                try:
-                    x=design(item["design"])
-                except ValueError:
-                    continue
-                stats=report(x,rho)
-                if stats["ready"]:
-                    verify.append((item["metrics"]["step"],dict(design=x,report=stats,optimize=False)))
-            # Projecting DESAIN sections into the editable taper, CG and tail
-            # ratios changes the AVL input. Score exactly the design a user saves.
-            if verify:
-                checked=solve(dict(verify=[case for _,case in verify]))
-                for (step,case),metrics in zip(verify,checked,strict=True):
-                    if metrics:
-                        accepted.append((dict(metrics,step=step),case["design"]))
-        best,x=max(accepted,key=lambda a:(a[0]["feasible"],a[0]["score"],a[0]["ld"]))
-        return dict(engine="DESAIN PPO + AVL" if optimize else "AVL",before=accepted[0][0],after=best,
-                    design=x,history=[a for a,_ in accepted],evaluations=len(values),verified=len(accepted))
+            command=[str(python),"-I","-B","-X","utf8",str(RUNNER),str(home)]
+            yield lambda payload: _solve(command,Path(work),env,payload,progress)
     except (subprocess.TimeoutExpired,OSError) as error:
         raise ValueError("AVL 실행 시간 또는 설치 위치를 확인하세요.") from error
     finally:
         _GATE.release()
+
+
+def analyze(d,rho,optimize,progress=None):
+    pair=_installed()
+    r=report(d,rho)
+    if not r["geometry"]["wing"] or "wing" in r["warnings"]:
+        raise ValueError("AVL에는 유효한 주익 형상이 필요합니다.")
+    # AVL looks at every new shape by itself, which takes less than a second: no reason to send somebody away.
+    with _solver(pair,progress,patience_s=3.) as solve:
+        values=solve(dict(design=d,report=r,optimize=optimize))
+        if not values:
+            raise ValueError("AVL이 이 조건에서 균형점을 찾지 못했습니다.")
+        accepted=[(values[0]["metrics"],d)]
+        verify=[]
+        for item in values[1:]:
+            try:
+                x=design(item["design"])
+            except ValueError:
+                continue
+            stats=report(x,rho)
+            if stats["ready"]:
+                verify.append((item["metrics"]["step"],dict(design=x,report=stats,optimize=False)))
+        # Projecting DESAIN sections into the editable taper, CG and tail
+        # ratios changes the AVL input. Score exactly the design a user saves.
+        if verify:
+            checked=solve(dict(verify=[case for _,case in verify]))
+            for (step,case),metrics in zip(verify,checked,strict=True):
+                if metrics:
+                    accepted.append((dict(metrics,step=step),case["design"]))
+    best,x=max(accepted,key=lambda a:(a[0]["feasible"],a[0]["score"],a[0]["ld"]))
+    return dict(engine="DESAIN PPO + AVL" if optimize else "AVL",before=accepted[0][0],after=best,
+                design=x,history=[a for a,_ in accepted],evaluations=len(values),verified=len(accepted))
+
+
+def lattice(d):
+    """AVL's `terms` and `modes` of a winged design at sea level, for solutions/aam/aircraft_analysis/aerodynamics.py.
+
+    None when AVL finds no balance at the cruise speed. Waits while another shape is worked out. AVL always gets the report
+    of the formulas (drag, inertia), so its own answer never comes back to it."""
+    with _solver(_installed(),patience_s=100.) as solve:
+        return solve(dict(design=d,report=report(d),lattice=True))

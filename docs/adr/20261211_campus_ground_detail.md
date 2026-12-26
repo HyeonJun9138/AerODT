@@ -213,7 +213,7 @@ v7의 가중치에서 8,000단계를 이어 학습했다(`wide_traffic_retrainin
 | 위치 오차 중앙값(차량, 보행자) | 0.39, 0.34 m → 0.20, 0.18 m |
 | 새 | 0.03/0.03 → 0.08/0.10(그려지는 새가 늘며 번호 바뀜도 늘어남) |
 
-- 설치: `wide_traffic_v8/high_altitude_trained/`(학습한 그래프 `wide_traffic_high.onnx`, 그 등록과 문턱). v8의 `high_altitude_vehicles`가 그 폴더를 가리키고 학습 높이(`heights_m: [25, 45]`)를 적는다. 아침의 `high_altitude_v8`과 옛 `high_altitude`는 그대로 두었고 바꾸기 전 등록은 `runs/20261212-weekend/high-graph/installed-before/`에 있다. 27 m 아래는 그대로 v8 기본 그래프다.
+- 설치: `wide_traffic_v8/high_altitude_trained/`(학습한 그래프 `wide_traffic_high.onnx`, 그 등록과 문턱). v8의 `high_altitude_vehicles`가 그 폴더를 가리키고 학습 높이(`heights_m: [25, 45]`)를 적는다. 아침의 `high_altitude_v8`과 옛 `high_altitude`는 그대로 두었고(2026-12-24 정리 때 뺐다. 옛 `high_altitude`는 v7 폴더에 있다) 바꾸기 전 등록은 `runs/20261212-weekend/high-graph/installed-before/`에 있다. 27 m 아래는 그대로 v8 기본 그래프다.
 - 학습 현황의 사실 줄은 `27 m 이상 | v8 그래프, 25~45 m 학습`(서버 `detectors()`의 `heights_m`).
 - 확인: 검증 서버 18874에서 고고도 비행 40초 오류 없음, 35초에 지도 객체 86, 인식 24.9 Hz. 시험: `test_drone_urban_perception` 78, `reality_view_one_frame` 15 통과.
 - 이 비행들은 학습 장면과 같은 코스다. 앱도 이 코스를 날기 때문에 쓸모는 그대로이지만, 처음 보는 장소에서의 성능은 시험 구간 점수(0.693)로 본다.

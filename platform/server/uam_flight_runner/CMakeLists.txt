@@ -3,7 +3,7 @@ target_link_libraries(aerodt_uam_flight_runner PRIVATE
   AeroDT::Runtime
   AeroDT::UamMission
 )
-# The simulation engine in digital_twin starts this process, so it has to be
+# The simulation engine starts this process, so it has to be
 # able to find it without knowing which layer's source tree it was built from.
 # A build puts it in one place, named after what it is.
 set_target_properties(aerodt_uam_flight_runner PROPERTIES
@@ -18,7 +18,7 @@ set_target_properties(aerodt_uam_pilot PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# Explicit research selections. Existing loader search paths/default DLL stay unchanged.
+# One library for each aircraft package. v9, v12 and v2 are the general tiltrotor without a package, for the tests of the guidance.
 foreach(model front_tiltrotor representative1600_h2 conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab_tiltrotor kp2a_tiltrotor)
   add_library(aerodt_uam_pilot_${model} SHARED pilot_bridge.cpp)
   target_link_libraries(aerodt_uam_pilot_${model} PRIVATE AeroDT::Runtime AeroDT::UamMission)
@@ -62,20 +62,4 @@ foreach(model conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab
   set_target_properties(aerodt_uam_manual_${model} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-endforeach()
-
-# Practice uses manual wind independently of the station-weather package.
-install(TARGETS aerodt_uam_manual_conventional1600 aerodt_uam_manual_joby_tiltrotor aerodt_uam_manual_amvlab_tiltrotor
-  RUNTIME DESTINATION bin/vehicle_models/practice_wind_v1 COMPONENT practice_wind EXCLUDE_FROM_ALL
-  LIBRARY DESTINATION bin/vehicle_models/practice_wind_v1 COMPONENT practice_wind EXCLUDE_FROM_ALL)
-
-# A station-weather component install updates only the three entry points for each supported model.
-foreach(model conventional1600 front_tiltrotor_operational joby_tiltrotor amvlab_tiltrotor kp2a_tiltrotor)
-  install(TARGETS
-    aerodt_uam_flight_runner_${model}
-    aerodt_uam_pilot_${model}
-    aerodt_uam_manual_${model}
-    RUNTIME DESTINATION bin/vehicle_models/flight_weather_v1 COMPONENT uam_weather EXCLUDE_FROM_ALL
-    LIBRARY DESTINATION bin/vehicle_models/flight_weather_v1 COMPONENT uam_weather EXCLUDE_FROM_ALL
-    ARCHIVE EXCLUDE_FROM_ALL)
 endforeach()

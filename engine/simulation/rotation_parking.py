@@ -3,11 +3,28 @@
 from collections import Counter, defaultdict
 from math import ceil
 
+from foundation.native import load
 from models import flight_plan, flight_schedule
 
+_native = load('rotation_parking')
 
-MAX_PARKING_EXCLUSIONS = 3
 
+def fit_parking(schedule, ports):
+    """Before accepting a plan, find the smallest feasible set of terminal legs to omit.
+
+    Removing a leg leaves the aircraft at its origin. Count that stand too,
+    including when the aircraft will now be idle for the entire day.
+    The same schedule comes back when every aircraft finds a stand.
+    """
+    return _native.fit_parking(schedule, ports)
+
+
+def require_parking(schedule, ports):
+    """The runtime may decline an infeasible plan but cannot rewrite a confirmed one."""
+    _native.require_parking(schedule, ports)
+
+
+# Below: an archive tool that adds empty positioning flights.
 
 def _closing_inventory(schedule, ports):
     capacity = {p['id']: len(p['layout']['gates']) for p in ports
@@ -16,74 +33,6 @@ def _closing_inventory(schedule, ports):
     demand = Counter(flights[a['flights'][-1]]['destination'] if a['flights'] else a['home']
                      for a in schedule['aircraft'])
     return flights, capacity, demand
-
-
-def fit_parking(schedule, ports):
-    """Before accepting a plan, find the smallest feasible set of terminal legs to omit.
-
-    Removing a leg leaves the aircraft at its origin. Count that stand too,
-    including when the aircraft will now be idle for the entire day.
-    """
-    flights, capacity, demand = _closing_inventory(schedule, ports)
-    tails = {a['aircraft_id']: list(a['flights']) for a in schedule['aircraft']}
-
-    def excess():
-        return {p: demand[p]-n for p, n in capacity.items() if demand[p] > n}
-
-    def choose(limit):
-        over = excess()
-        if not over:
-            return []
-        if sum(over.values()) > limit:
-            return None
-        dest = min(over)
-        candidates = [flights[legs[-1]] for legs in tails.values() if legs and
-                      flights[legs[-1]]['destination'] == dest]
-        # Never break a rotation in the middle. Prefer a spare stand, then
-        # an unconfirmed arrival and the latest departure within that class.
-        for f in sorted(candidates, key=lambda r: (
-                demand[r['origin']] >= capacity.get(r['origin'], 0),
-                r['resolved'], -r['off_block_s'], r['flight_id'])):
-            origin, legs = f['origin'], tails[f['aircraft_id']]
-            if (origin not in capacity or origin == dest or
-                    len(legs) > 1 and flights[legs[-2]]['destination'] != origin):
-                continue
-            reason = dict(code='final_stand_capacity', flight_id=f['flight_id'], aircraft_id=f['aircraft_id'],
-                          origin=origin, destination=dest, required=demand[dest], capacity=capacity[dest])
-            legs.pop()
-            demand[origin] += 1
-            demand[dest] -= 1
-            rest = choose(limit-1)
-            if rest is not None:
-                return [reason, *rest]
-            legs.append(f['flight_id'])
-            demand[dest] += 1
-            demand[origin] -= 1
-        return None
-
-    over = excess()
-    if not over:
-        return schedule
-    for size in range(sum(over.values()), MAX_PARKING_EXCLUSIONS+1):
-        excluded = choose(size)
-        if excluded is not None:
-            removed = {item['flight_id'] for item in excluded}
-            remaining = [f for f in schedule['flights'] if f['flight_id'] not in removed]
-            if not remaining:
-                raise ValueError('도착 주기장 부족으로 편성 가능한 운항이 없습니다.')
-            fleet = [dict(a, flights=tails[a['aircraft_id']]) for a in schedule['aircraft']]
-            return dict(schedule, flights=remaining, aircraft=fleet, planning_exclusions=excluded)
-    detail = ', '.join(f'{p} {n}곳 부족' for p, n in sorted(over.items()))
-    raise ValueError(f'최종 주기장 부족 ({detail}). 최대 {MAX_PARKING_EXCLUSIONS}편 제외로 해결되지 않아 '
-                     '계획을 변경하지 않았습니다. 기체 배치나 도착지를 조정하세요.')
-
-
-def require_parking(schedule, ports):
-    """The runtime may decline an infeasible plan but cannot rewrite a confirmed one."""
-    _, capacity, demand = _closing_inventory(schedule, ports)
-    for port, count in capacity.items():
-        if demand[port] > count:
-            raise ValueError(f'{port} 주기장 {count}곳에 {demand[port]}대가 예정되어 있습니다. 편성을 확인하세요.')
 
 
 def connections(network, origin, destination):
@@ -171,79 +120,7 @@ def balance_parking(schedule, ports, network):
     return dict(schedule, flights=trips, aircraft=fleet, window=flight_schedule.window(trips))
 
 
-def terminal_visits(aircraft, flights, capacity):
-    """Only a port that finishes full needs to protect its last transit slot."""
-    final, transient = defaultdict(list), defaultdict(list)
-    for tail in aircraft.values():
-        if not tail.flights:
-            final[tail.vertiport].append(tail)
-        for index, identifier in enumerate(tail.flights):
-            flight = flights.get(identifier)
-            if flight is None:
-                continue
-            if index == len(tail.flights)-1:
-                final[flight['destination']].append(tail)
-            else:
-                transient[flight['destination']].append((tail, index))
-    return {port: (tails, transient[port]) for port, tails in final.items()
-            if len(tails) == capacity.get(port) and transient[port]}
-
-
-def closing_too_soon(visits, flight, aircraft):
-    if aircraft.next_flight != len(aircraft.flights)-1:
-        return False
-    closing = visits.get(flight['destination'])
-    if not closing:
-        return False
-    tails, transit = closing
-    return (all(a is aircraft or a.next_flight >= len(a.flights) for a in tails)
-            and any(a.next_flight <= index for a, index in transit))
-
-
-def strands_transit(visits, aircraft, flights, bundle, capacity, demand):
-    """Can this exchange seal the last way into a port still awaiting a through flight?
-
-    Assume every following departure is ready, including those still flying
-    inbound. Only veto an exchange if even this optimistic gate graph stalls.
-    """
-    protected = set()
-    for port, (tails, transit) in visits.items():
-        pending = sum(a.next_flight < len(a.flights) and a.flights[-1] not in bundle for a in tails)
-        if pending == 1 and any(a.next_flight <= i and a.flights[i] not in bundle for a, i in transit):
-            protected.add(port)
-    if not protected:
-        return False
-
-    after = dict(demand)
-    for identifier in bundle:
-        leg = flights[identifier]
-        after[leg['origin']] -= 1
-        after[leg['destination']] += 1
-    full = {p for p in after if after[p] >= capacity[p]}
-    protected &= full
-    if not protected:
-        return False
-    exits = defaultdict(list)
-    for a in aircraft.values():
-        i = a.next_flight
-        if i < len(a.flights) and a.flights[i] in bundle:
-            i += 1
-        if i < len(a.flights):
-            leg = flights[a.flights[i]]
-            exits[leg['origin']].append((leg['destination'], i == len(a.flights)-1))
-
-    while protected:
-        # A full port without an eligible exit blocks its predecessors.
-        # A cycle of eligible swaps is legal even with no free stand.
-        blocked = set()
-        while True:
-            stuck = {p for p in full - blocked if all(
-                dest in blocked or (final and dest in protected) for dest, final in exits[p])}
-            if not stuck:
-                break
-            blocked.update(stuck)
-        # Let every reachable transit pass before testing the others again.
-        if protected <= blocked:
-            return any(flights[k]['destination'] in blocked for k in bundle)
-        protected &= blocked
-    return False
+# The last way into a port that ends its day exactly full: src/terminal_visits.cpp. The engine asks in C++.
+_visits = load('terminal_visits')
+terminal_visits = _visits.terminal_visits    # (aircraft, flights, capacity)
+strands_transit = _visits.strands_transit    # (visits, aircraft, flights, bundle, capacity, demand)

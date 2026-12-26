@@ -6,19 +6,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {miniDocument,build} from './shell_dom.mjs';
-import {RETIRED,aircraftFor,flies,limitOf,singleFlightAircraft} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_aircraft.js';
-import {FLIGHT_VIEWS,SingleFlightBar} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_bar.js';
-import {CONTROL_MODES,planRequest} from '../../../solutions/aam/aircraft_analysis/ui/vehicle_vdt/plan_setup.js';
+import {PLAN_GROUPS,RETIRED,aircraftFor,calmOnly,conceptName,flies,plannedAircraft,recordedAircraft} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_aircraft.js';
+import {MAP_VIEW,SingleFlightBar} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_bar.js';
+import {CHASE_WAYS,FLIGHT_VIEWS,viewChoices} from '../../../visualization/web/flight_views.js';
+import {CONTROL_MODES,PlanSetup,planRequest} from '../../../solutions/aam/aircraft_analysis/ui/vehicle_vdt/plan_setup.js';
 import {aircraftOptions} from '../../../solutions/aam/aircraft_analysis/ui/vehicle_vdt/model_studio.js';
 import {AppTopbar} from '../../../platform/web/shell/app_topbar.js';
 
 const web=new URL('../../../platform/web/',import.meta.url);
 const read=name=>readFileSync(platformWebResource(name),'utf8');
 
-const LOOKS=[
-  {id:'kp2a_v04',exterior:'wheels',name:'KP2A',preview:'/visual-assets/aircraft/civilian/kp2a/practice.webp'},
-  {id:'kp2a_v04',exterior:'skid',name:'KP2A-SKID',preview:'/visual-assets/aircraft/civilian/kp2a_skid/practice.webp'},
-  {id:'kp2c_v21',exterior:undefined,name:'KP2C',preview:'/x.webp'}];
 const model=(id,name,seats,label)=>({id,name,passenger_capacity:seats,flight_model:{label,rotor_count:4,tilt_count:2}});
 const OPTIONS={
   visual_models:[model('kp2a_skid','KP2A-SKID',4,'KP-2A, VDT 값'),model('projectairsim_airtaxi','AirTaxi',2,'쿼드 틸트, 1,600 kg'),model('x_57','X-57',4,'전방 2로터 틸트'),
@@ -27,39 +24,40 @@ const OPTIONS={
   reachable:{A:['B'],B:['A'],C:[]},defaults:{passengers:2},
 };
 
-test('the single flight lists AAM airframes: the KP-2 line with every way, the others with the planned flight, KP2C gone',()=>{
-  const list=singleFlightAircraft({looks:LOOKS,options:OPTIONS,thumbnail:id=>'/thumb/'+id});
-  assert.deepEqual(list.map(row=>row.name),['KP2A','KP2A-SKID','에어택시','Joby S4','AMVLab 6인승','X-57']);
-  assert.deepEqual(RETIRED,['kp2c_v21']);
-  assert.equal(list.some(row=>row.id==='kp2c_v21'),false);
-  const [wheels,skid,taxi,joby,amv,x57]=list;
-  // The wheeled KP-2A is also the planned flight's KP-2A; it is listed once.
-  assert.deepEqual([wheels.key,wheels.plan,wheels.data,wheels.ways],['kp2a_v04','kp2a',true,['together','manual','auto','plan']]);
-  assert.deepEqual([skid.key,skid.plan,skid.ways],['kp2a_v04:skid','kp2a_skid',['together','manual','auto','plan']]);
-  assert.deepEqual([taxi.key,taxi.id,taxi.plan,taxi.data,taxi.ways],['plan:projectairsim_airtaxi',null,'projectairsim_airtaxi',false,['plan']]);
+test('a planned flight lists its own aircraft by the names of the shelf: AAM, own designs, concept aircraft',()=>{
+  const own={...model('lab_1',' 내 날개',2,'자체 모델'),electric_design:true,preview_url:'/api/v1/flight-lab/models/lab_1.png'};
+  const list=plannedAircraft({...OPTIONS,visual_models:[own,...OPTIONS.visual_models]});
+  assert.deepEqual(list.map(row=>[row.name,row.group]),[['KP2A','aam'],['KP2A-SKID','aam'],['에어택시','aam'],['Joby S4','aam'],
+    ['AMVLab 6인승','aam'],[' 내 날개','own'],['X-57','concept']]);
+  const [wheels,,taxi,joby,amv,mine,x57]=list;
+  assert.deepEqual([wheels.key,wheels.plan,wheels.preview],['kp2a','kp2a','/visual-assets/aircraft/civilian/kp2a/practice.webp']);
   assert.equal(taxi.preview,'/visual-assets/aircraft/civilian/projectairsim_airtaxi/practice.webp');
-  assert.equal(amv.capacity,6);assert.equal(joby.note,'Joby S4, 6로터 틸트');
-  // What is not of the line-up is a concept airframe, after the line-up, with its library picture.
-  assert.deepEqual([x57.concept,x57.preview,taxi.concept],[true,'/thumb/x_57',false]);
-  assert.equal(singleFlightAircraft({looks:LOOKS,options:OPTIONS,language:'en'})[2].name,'AirTaxi');
-  // A way an aircraft does not have says why.
-  assert.equal(flies(joby,'manual'),false);assert.equal(limitOf(joby,'manual'),'KP2 계열 전용');
-  assert.equal(limitOf(skid,'plan'),'');assert.equal(limitOf(wheels,'plan'),'');
-  assert.equal(aircraftFor(list,skid,'plan'),skid);
-  const reverse=singleFlightAircraft({looks:[LOOKS[1],LOOKS[0]],options:OPTIONS});
-  assert.deepEqual(reverse.slice(0,2).map(row=>[row.key,row.plan]),[[skid.key,'kp2a_skid'],[wheels.key,'kp2a']]);
-  const legacy=singleFlightAircraft({looks:LOOKS,options:{visual_models:OPTIONS.visual_models.slice(1)}});
-  assert.equal(limitOf(legacy[1],'plan'),'계획 비행 미지원');
-  assert.equal(aircraftFor(legacy,legacy[1],'plan'),legacy[0]);
-  assert.equal(aircraftFor(list,joby,'plan'),joby);
-  // Either catalogue alone still gives a list.
-  assert.deepEqual(singleFlightAircraft({looks:LOOKS}).map(row=>row.ways.includes('plan')),[false,false]);
-  assert.deepEqual(singleFlightAircraft({options:OPTIONS}).map(row=>row.name).slice(0,2),['에어택시','Joby S4']);
+  assert.equal(x57.preview,'/visual-assets/aircraft/civilian/x_57/practice.webp');
+  assert.equal(mine.preview,own.preview_url);assert.equal(mine.owned,true);assert.equal(amv.capacity,6);
+  assert.equal(plannedAircraft(OPTIONS,'en')[2].name,'AirTaxi');
+  assert.deepEqual(PLAN_GROUPS.map(([id])=>id),['aam','own','concept']);
+  assert.equal(conceptName('NASA Tiltduct (직결)'),'NASA Tiltduct 직결');
+  assert.deepEqual(plannedAircraft({visual_models:[model('nasa_tiltduct_direct','NASA Tiltduct (직결)',4,''),model('nasa_tiltduct_cross','NASA Tiltduct (교차축)',4,'')]},'en')
+    .map(row=>row.name),['NASA Tiltduct direct drive','NASA Tiltduct cross-shaft'],'no Korean on the English page');
+  // Every concept aircraft the server names, by the words the English page has for them.
+  const named=Object.keys(JSON.parse(readFileSync(new URL('../../../platform/web/language/en/uam_server_a.json',import.meta.url),'utf8'))).filter(name=>/^NASA .+\(.+\)$/u.test(name));
+  assert.ok(named.length>=3);
+  for(const name of named)assert.doesNotMatch(conceptName(name,'en'),/[가-힣]/u);
+  assert.ok(flies(joby,'plan'));assert.equal(flies(joby,'manual'),false);
+  assert.equal(aircraftFor(list,joby,'plan'),joby);assert.equal(aircraftFor(list,{key:'gone'},'plan'),wheels);
+  // The automatic flight of the KP-2 line is flown in still air; by hand it takes the wind like the others.
+  assert.deepEqual([calmOnly(wheels,'autopilot'),calmOnly(wheels,'manual'),calmOnly(joby,'autopilot')],[true,false,false]);
+  // A record keeps the library's name with its engine behind it; the list calls the aircraft as the shelf does.
+  assert.deepEqual(recordedAircraft('Joby S4 (Joby S4, 6로터 틸트)',OPTIONS),{name:'Joby S4',preview:joby.preview});
+  assert.deepEqual(recordedAircraft('KP-2A (KP-2A, VDT 값)',OPTIONS),{name:'KP2A',preview:wheels.preview});
+  assert.deepEqual(recordedAircraft('옛 기체 (시험)',OPTIONS),{name:'옛 기체',preview:null});
+  assert.deepEqual(plannedAircraft(null),[]);
 });
 
 test('the flight desk no longer offers the retired aircraft, and its data stays in the catalogue for the saved tests',()=>{
   const catalog={models:[{id:'kp2a_v04',name:'KP2A',exteriors:[{exterior:'wheels',name:'KP2A'},{exterior:'skid',name:'KP2A-SKID'}]},
     {id:'kp2c_v21',name:'KP2C'}]};
+  assert.deepEqual(RETIRED,['kp2c_v21']);
   assert.deepEqual(aircraftOptions(catalog).map(row=>row.key),['kp2a_v04','kp2a_v04:skid']);
   assert.equal(catalog.models.length,2);
   const desk=read('domains/uam/vehicle_vdt/model_studio.js');
@@ -68,13 +66,13 @@ test('the flight desk no longer offers the retired aircraft, and its data stays 
 });
 
 test('the planned flight is asked for with the chosen aircraft, mode, ends and passengers, or says what is missing',()=>{
-  const list=singleFlightAircraft({looks:LOOKS,options:OPTIONS});
+  const list=plannedAircraft(OPTIONS);
   const joby=list.find(row=>row.plan==='joby_s4'),skid=list[1];
   assert.deepEqual(CONTROL_MODES.map(mode=>[mode.id,mode.name]),[['autopilot','자동 비행'],['manual','수동 비행']]);
   assert.deepEqual(planRequest(joby,{control_mode:'autopilot',from:'A',to:'B',passengers:3},OPTIONS),
-    {request:{visual_asset_id:'joby_s4',from_vertiport:'A',to_vertiport:'B',passengers:3}});
+    {request:{visual_asset_id:'joby_s4',from_vertiport:'A',to_vertiport:'B',passengers:3,flight_weather:undefined}});
   assert.deepEqual(planRequest(joby,{control_mode:'manual',from:'A',to:'B',passengers:0},OPTIONS).request,
-    {visual_asset_id:'joby_s4',from_vertiport:'A',to_vertiport:'B',passengers:0,control_mode:'manual'});
+    {visual_asset_id:'joby_s4',from_vertiport:'A',to_vertiport:'B',passengers:0,control_mode:'manual',flight_weather:undefined});
   assert.equal(planRequest(joby,{from:'A',to:'B',passengers:5},OPTIONS).field,'passengers');
   assert.match(planRequest(joby,{from:'A',to:'B',passengers:NaN},OPTIONS).problem,/0명부터 4명/);
   assert.match(planRequest(joby,{from:'C',to:'A',passengers:1},OPTIONS).problem,/출발지와 도착지/);
@@ -84,6 +82,51 @@ test('the planned flight is asked for with the chosen aircraft, mode, ends and p
     assert.equal(request.control_mode??'autopilot',control_mode);
   }
   assert.match(planRequest({plan:null},{from:'A',to:'B',passengers:1},OPTIONS).problem,/계획 비행 기체/);
+});
+
+test('a design saved after the page was read is waited for, no other aircraft is flown in its place',async()=>{
+  const document=miniDocument(),own={...model('lab_1','내 날개',2,'자체 모델'),electric_design:true};
+  let served=OPTIONS,answer=()=>served,changed=0;
+  const service={aircraft:async(_,asked)=>plannedAircraft(await asked),options:async()=>answer(),preview:async()=>null};
+  const window={AbortController,localStorage:{getItem:()=>null,setItem(){}},setTimeout:()=>1,clearTimeout(){}};
+  const kit={document,english:false,button:text=>build(document,['button',{},text])};
+  const setup=new PlanSetup({kit,window,service,choice:{key:'kp2a'},onChange:()=>{changed++;}});
+  // The page's drawing is not what is asked here.
+  setup.paint=()=>{setup.painted=setup.aircraft?.key;};
+  document.body.append(setup.render());await new Promise(done=>setTimeout(done));
+  assert.deepEqual([setup.ready,setup.aircraft.key],[true,'kp2a']);
+  setup.choose({key:'joby_s4'});
+  assert.deepEqual([setup.ready,setup.painted],[true,'joby_s4']);
+  let arrive;served={...OPTIONS,visual_models:[own,...OPTIONS.visual_models]};
+  answer=()=>new Promise(done=>{arrive=()=>done(served);});
+  const before=changed;
+  setup.choose({key:'lab_1'});
+  assert.deepEqual([setup.ready,changed],[false,before+1],'the start is locked until the list has it');
+  document.body.append(setup.render());await Promise.resolve();
+  arrive();await new Promise(done=>setTimeout(done));
+  assert.deepEqual([setup.ready,setup.aircraft.plan,setup.painted],[true,'lab_1',setup.aircraft.key]);
+  setup.leave();
+});
+
+test('after a reload the aircraft and the way of flying are the ones chosen before',async()=>{
+  const document=miniDocument(),kept=new Map(),storage={getItem:key=>kept.get(key)??null,setItem:(key,value)=>kept.set(key,value)};
+  const service={aircraft:async(_,asked)=>plannedAircraft(await asked),options:async()=>OPTIONS,preview:async()=>null};
+  const window={AbortController,localStorage:storage,setTimeout:()=>1,clearTimeout(){}};
+  const kit={document,english:false,button:text=>build(document,['button',{},text])};
+  const open=async()=>{
+    const setup=new PlanSetup({kit,window,service,choice:null,onChange(){}});
+    setup.paint=()=>{};document.body.append(setup.render());await new Promise(done=>setTimeout(done));
+    return setup;
+  };
+  const first=await open();
+  assert.equal(first.aircraft.key,'kp2a');
+  first.choose({key:'joby_s4'});first.draft.control_mode='manual';first.keep();first.leave();
+  const second=await open();
+  assert.deepEqual([second.aircraft.key,second.draft.control_mode],['joby_s4','manual']);
+  second.leave();
+  // An aircraft that is no longer offered leaves the first one of the list.
+  kept.set('aerodt.single.plan.v1',JSON.stringify({key:'gone',control_mode:'manual'}));
+  assert.equal((await open()).aircraft.key,'kp2a');
 });
 
 // The map's bar and its rail, as far as a flight needs them.
@@ -128,47 +171,66 @@ test('one flight takes the map bar as a flight room does, and hands it back as i
   bar.destroy();
 });
 
-test("the flight's bar names its aircraft, offers the flight room's viewpoints and reads what is pressed back from the page",()=>{
+test('the menu of the views is made in one place: the number, the name, and under them the two ways behind the aircraft',()=>{
+  const asked=[];
+  const {views,ways,nodes}=viewChoices(miniDocument(),(ko,en)=>en,{onView:id=>asked.push(id),onWay:id=>asked.push('chase '+id)});
+  assert.deepEqual([...views].map(([id,node])=>[id,node.getAttribute('aria-keyshortcuts'),node.textContent,node.title]),
+    FLIGHT_VIEWS.map(view=>[view.id,view.key,view.en,`${view.en} (${view.key})`]));
+  assert.deepEqual([...ways.values()].map(node=>node.textContent),CHASE_WAYS.map(way=>way.en));
+  assert.deepEqual(nodes.map(node=>[node.className,node.getAttribute('aria-label')]),[['flight-views','Flight views'],['flight-ways','Chase']]);
+  assert.deepEqual([...nodes[0].children],[...views.values()]);
+  views.get('top').onclick();ways.get('free').onclick();
+  assert.deepEqual(asked,['top','chase free']);
+});
+
+test("the flight's bar names its aircraft and offers the one list of views, with the numbers of their keys",()=>{
   const {document,window,rail,timers}=barPage(),calls=[];
   const bar=new AppTopbar({document,window,rail,footer:[],onBack:()=>calls.push('tasks')}).mount();
   bar.show(SHOWN);
-  let view='free',routes=true;
+  let view='chase',way='heading',has=['pilot','chase','fpv','ground','top'];
   const flight=new SingleFlightBar({document,window,topbar:bar,actions:{
-    back:()=>calls.push('back'),view:id=>{calls.push('view:'+id);view=id;},currentView:()=>view,
-    replay:()=>calls.push('replay'),pilot:()=>calls.push('pilot'),data:()=>calls.push('data'),
-    routesShown:()=>routes,toggleRoutes:()=>{routes=!routes;calls.push('routes');}}});
-  assert.deepEqual(FLIGHT_VIEWS.map(([id,name])=>[id,name]),[['free','자유 시점'],['heading','진행 방향 고정'],['cockpit','조종석'],['map','추적 해제']]);
+    back:()=>calls.push('back'),view:id=>{calls.push('view:'+id);view=id;},currentView:()=>view,views:()=>has,
+    chase:id=>{calls.push('chase:'+id);way=id;view='chase';},chaseWay:()=>way,find:()=>calls.push('find')}});
   flight.show({name:'Joby S4'});
-  assert.equal(bar.backLabel.textContent,'단일 비행');
+  assert.equal(bar.backLabel.textContent,'비행 시뮬레이션');
   assert.match(bar.flightViews.textContent,/기체Joby S4/);
-  assert.match(bar.flightViews.textContent,/시점자유 시점/);
-  const controls=()=>bar.flightList.children.map(node=>node.getAttribute('data-flight-control'));
-  assert.deepEqual(controls(),['replay','data','routes']);
+  assert.match(bar.flightViews.textContent,/시점추적/);
+  const rows=()=>flight.menu.querySelector('.flight-views').children.filter(node=>!node.hidden)
+    .map(node=>node.textContent+(node.getAttribute('aria-keyshortcuts')??''));
+  assert.deepEqual(rows(),['조종석1','추적2','기체 카메라3','육안4','상공5','지도로']);
+  // Under the views the two ways of 추적, the one held to the heading first: the list of the flight room, made in one place.
+  const ways=flight.menu.querySelector('.flight-ways').children[1].children,pressed=()=>ways.map(node=>node.getAttribute('aria-pressed'));
+  assert.deepEqual(ways.map(node=>node.textContent),['진행 방향 고정','자유 시점']);
+  assert.deepEqual(CHASE_WAYS.map(one=>one.ko),['진행 방향 고정','자유 시점']);
+  assert.deepEqual(pressed(),['true','false']);
   assert.equal(document.getElementById('single-flight-views').parentNode,document.body);
-  // A viewpoint chosen is asked of the page; what the bar shows is what the page then says.
-  flight.viewItems.get('heading').onclick();
-  assert.deepEqual(calls,['view:heading']);
-  assert.equal(flight.viewName.textContent,'진행 방향 고정');
-  assert.equal(flight.viewItems.get('heading').getAttribute('aria-pressed'),'true');
-  view='cockpit';timers[0]();assert.equal(flight.viewName.textContent,'조종석','the page changed it (the cockpit key)');
-  flight.routes.onclick();assert.equal(flight.routes.getAttribute('aria-pressed'),'false');
-  bar.flightList.children[0].onclick();bar.flightList.children[1].onclick();
-  assert.deepEqual(calls.slice(1),['routes','replay','data']);
+  assert.deepEqual(bar.flightList.children.map(node=>[node.textContent,node.getAttribute('aria-keyshortcuts')]),[['사진C','C'],['녹화V','V']],
+    'the photo and the film of a flight room, and no tool of a day of many aircraft');
+  // A view chosen is asked of the page; what the bar shows is what the page then says.
+  flight.viewItems.get('top').onclick();
+  assert.deepEqual(calls,['view:top']);assert.equal(flight.viewName.textContent,'상공');
+  assert.deepEqual(pressed(),['true','false']);
+  ways[1].onclick();assert.equal(calls.at(-1),'chase:free');assert.equal(flight.viewName.textContent,'추적');
+  assert.deepEqual(pressed(),['false','true']);
+  view='pilot';timers[0]();assert.equal(flight.viewName.textContent,'조종석','the page changed it (key 1)');
+  // An aircraft without a seat leaves a gap: the others keep their numbers.
+  has=['chase','fpv','ground','top'];view='chase';timers[0]();
+  assert.deepEqual(rows(),['추적2','기체 카메라3','육안4','상공5','지도로']);
   bar.back.onclick();assert.equal(calls.at(-1),'back');
-  // A flight flown by hand is seen from its cockpit: its controls are the pilot's, with no viewpoint menu.
-  flight.show({name:'Joby S4',manual:true});
-  assert.deepEqual(controls(),['pilot','data','routes']);
-  assert.equal(document.getElementById('single-flight-views'),null);
-  assert.doesNotMatch(bar.flightViews.textContent,/시점/);
+  // A record played again leads back to the list it was opened from.
+  flight.show({name:'Joby S4',replay:true});
+  assert.equal(bar.backLabel.textContent,'비행 기록');assert.match(bar.root.textContent,/다시 보기/);
   flight.hide();
   assert.equal(bar.flight,null);assert.equal(bar.backLabel.textContent,'작업 목록');
   assert.equal(flight.shown,false);
+  // One aircraft of a day: the same list with 기체 찾기 before it, and the day keeps its own way back.
+  has=['pilot','chase','fpv','ground','top'];
   flight.show({name:'UAM0059',fleet:true});
   assert.equal(bar.backLabel.textContent,'작업 목록');
   assert.equal(bar.root.getAttribute('data-fleet'),'true');
   assert.equal(bar.root.getAttribute('data-flight'),null);
-  assert.equal(bar.flightList.children.length,0);
-  for(const choice of ['free','heading','cockpit','focus','map']){
+  assert.equal(flight.menu.children[0].textContent,'기체 찾기');flight.menu.children[0].onclick();assert.equal(calls.at(-1),'find');
+  for(const choice of [...FLIGHT_VIEWS.map(one=>one.id),MAP_VIEW.id]){
     flight.viewItems.get(choice).onclick();
     assert.equal(calls.at(-1),'view:'+choice);
   }
@@ -177,27 +239,53 @@ test("the flight's bar names its aircraft, offers the flight room's viewpoints a
   bar.destroy();
 });
 
-test('the planned flight starts from the desk in one pass behind its own loading, and the map bar follows the flight',()=>{
-  const app=read('app.js'),studio=read('domains/uam/vehicle_vdt/flight_sim_studio.js'),loading=read('shell/workspace_loading.js');
-  // The desk asks the map; the map covers the screen, launches, closes the desk and plays.
-  assert.match(studio,/plan: \[\['mode', '모드'\], \['plan', '비행 조건'\], \['flight', '비행'\]\]/);
-  assert.match(studio,/kit\.button\('시뮬레이션 시작', \(\) => this\.startPlan\(\)/);
-  assert.match(studio,/await this\.plan\.start\(request, \{aircraft: setup\.aircraft\}\);/);
-  assert.match(app,/const cover=covers\.open\('plan',\{language,manual,detail:aircraft\?\.name\?\?''/);
-  assert.match(app,/await owner\.launch\(request,\{onStage:stage=>cover\.planStage\(stage\)\}\);/);
-  assert.match(app,/studioShell\.close\(\);\s*mainWorkspace\.minimize\(\{focus:false\}\);\s*syncReplayDisplay\(owner,owner\.displayedPlan\);/);
-  assert.match(app,/if\(!manual\)owner\.play\(\);/);
-  assert.match(app,/finally\{cover\.close\(\);releaseMap\(\);\}/);
+test('a single flight is photographed and filmed from its controls, and the bar says how long it films',()=>{
+  const {document,window,rail,timers}=barPage(),calls=[];
+  const bar=new AppTopbar({document,window,rail,footer:[],onBack:()=>{}}).mount();
+  bar.show(SHOWN);
+  let filmed='';
+  const flight=new SingleFlightBar({document,window,topbar:bar,actions:{views:()=>['chase'],currentView:()=>'chase',
+    photo:()=>calls.push('photo'),film:()=>{calls.push('film');filmed=filmed?'':'00:00';},filmed:()=>filmed}});
+  flight.show({name:'KP2A'});
+  const [photo,film]=bar.flightList.children;
+  assert.equal(flight.filmSign.hidden,true);
+  photo.onclick();film.onclick();
+  assert.deepEqual(calls,['photo','film']);
+  assert.equal(flight.filmSign.hidden,false);filmed='00:12';timers[0]();
+  assert.match(flight.filmSign.textContent,/녹화 중00:12/);assert.match(film.textContent,/녹화 종료/);
+  flight.filmSign.onclick();
+  assert.deepEqual(calls,['photo','film','film']);assert.equal(flight.filmSign.hidden,true);assert.match(film.textContent,/^녹화V/);
+  // A flight that is closed while it is filmed keeps what there is.
+  film.onclick();flight.hide();assert.equal(calls.length,5);assert.equal(filmed,'');
+  // One aircraft of a day: the day's console has both, and letting go of the aircraft ends no recording of the day.
+  filmed='00:40';flight.show({name:'UAM0059',fleet:true});
+  assert.equal(bar.flightList.children.length,0);timers.at(-1)();
+  flight.hide();assert.equal(calls.length,5);
+  bar.destroy();
+});
+
+test('a planned flight starts from its page in one press behind one cover, and a replay takes the same way',()=>{
+  const app=read('app.js'),loading=read('shell/workspace_loading.js');
+  const page=read('domains/uam/planning/plan_page.js'),setup=read('domains/uam/vehicle_vdt/plan_setup.js'),records=read('domains/uam/planning/records_page.js');
+  assert.match(page,/시뮬레이션 시작/);
+  assert.match(app,/onStart:\(request,aircraft\)=>startPlannedFlight\(request,\{aircraft\}\)/);
+  assert.match(app,/onReplay:\(run,shown\)=>startReplay\(run,shown\)/);
+  // Both are flown on the map by one function: its cover, the flight, the map, the bar.
+  assert.match(app,/work:\(owner,onStage\)=>owner\.launch\(request,\{onStage\}\)/);
+  assert.match(app,/work:\(owner,onStage\)=>owner\.replay\(run\.run_id,\{onStage\}\)/);
+  assert.equal(app.match(/return flightOnMap\(\{/g).length,2);
+  const onMap=app.slice(app.indexOf('const flightOnMap='),app.indexOf('const startPlannedFlight='));
+  assert.match(onMap,/covers\.open\('plan',/);assert.match(onMap,/cover\.close\(\)/);
   // No review step, no window of its own and no new tab on the way.
-  for(const source of [studio,read('domains/uam/vehicle_vdt/plan_setup.js'),read('domains/uam/planning/single_flight_bar.js')]){
-    assert.doesNotMatch(source,/window\.open\(|showModal\(|target=_blank/);
-    assert.deepEqual(source.split('\n').filter(line=>line.includes('·')),[],'no middle dot');
+  for(const source of [page,setup,records,read('domains/uam/planning/single_flight_bar.js')]){
+    assert.doesNotMatch(source,/window\.open\(|showModal\(|target=_blank|\bconfirm\(/);
+    assert.deepEqual(source.split('\n').filter(line=>line.includes('\u00b7')),[],'no middle dot');
   }
   // The cover's three steps are the plan, the flight (or the pilot's seat) and the scene.
-  assert.match(loading,/\['비행 계획', manual \? '기체 배치' : '비행 계산', '3D 장면'\]/);
-  assert.match(loading,/const current = \{plan: 0, fly: 1, record: 1, terrain: 2, scene: 2, ready: 3\}\[stage\];/);
-  assert.match(loading,/kind === 'plan' \? \(english \? 'Back to flight setup' : '비행 조건으로'\)/);
+  assert.match(loading,/\[replay \? '비행 기록' : '비행 계획', manual \? '기체 배치' : replay \? '지형 높이' : '비행 계산', '3D 지도'\]/);
+  assert.match(loading,/const current = \(replay \? \{plan: 0, fly: 0, record: 0, terrain: 1, scene: 2, ready: 3\}/);
   // The bar is told whenever the flight on the map changes.
   assert.match(app,/function syncReplayDisplay\(owner,plan\)\{[\s\S]{0,200}syncSingleFlightBar\(owner,plan\);/);
-  assert.match(app,/singleFlightBar\.show\(\{manual:!owner\.recorded,/);
+  // An automatic flight and a replay begin behind the aircraft, a flight by hand in its seat.
+  assert.match(onMap,/firstView|chase|pilot/);
 });

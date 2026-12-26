@@ -6,6 +6,7 @@
 // aircraft truly is. The answer is where the pictures put it (site metres), how widely the filter is spread, and how
 // far that is from the truth: the map draws it as a ring (visual_fix_mark.js) and the flight window says the error.
 // The filter starts where GPS last had the aircraft: at the first exposure at least `LOWEST_M` up after it is lost.
+import {workspaceUrl} from '../../../../../platform/web/shell/simulation_workspace.js';
 const PERIOD_MS = 120;
 const LOWEST_M = 3;
 // A first picture waits for the server's worker to start (its matchers and maps, about 3 s with a GPU).
@@ -21,7 +22,7 @@ export class VisualFixLink {
     this.session = typeof session === 'function' ? session : () => session;this.launch = launch;this.onChange = onChange;
     this.on = false;this.episode = 0;this.busy = false;this.sentAt = -Infinity;this.result = null;
     this.status = 'off';this.detail = '';this.started = false;this.lastTime = null;this.retryAt = 0;
-    this.makeWorker = worker ?? (() => new Worker(new URL('./visual_fix_worker.js', import.meta.url), {type: 'module'}));
+    this.makeWorker = worker ?? (() => new Worker(workspaceUrl(new URL('./visual_fix_worker.js', import.meta.url)), {type: 'module'}));
     this.waiting = new Map();this.ids = 0;
   }
   // GPS is lost (true) or back (false).

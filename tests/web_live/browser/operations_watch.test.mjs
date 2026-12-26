@@ -165,15 +165,15 @@ test('watch battery follows the parked charging record through a seek and the ne
     [516,33,'connecting'],[546,33,'charging'],[606,39,'charging'],[690,45,'complete']]};
   const daily={...day,ports:{B:{deck_m:25}},flights:[trip]};
   const at=t=>parkedAt(daily,t,[])[0];
-  assert.equal(fleetStatus(at(700),true),'Charged · 45%');
-  assert.equal(fleetStatus(at(576),false),'충전 중 · 36%');
-  assert.equal(fleetStatus(at(536),false),'연결 중 · 33%');
+  assert.equal(fleetStatus(at(700),true),'Charged, 45%');
+  assert.equal(fleetStatus(at(576),false),'충전 중, 36%');
+  assert.equal(fleetStatus(at(536),false),'연결 중, 33%');
   assert.equal(aircraftState(daily,at(576)).battery_pct,36);
   assert.equal(aircraftState(daily,at(576)).energy.charge_state,'charging');
   assert.equal(at(720),undefined);
   assert.equal(fleetStatus({phase:'parked'},false),'주기 중');
-  assert.equal(fleetStatus({phase:'cruise',battery:0},true),'Cruise · 0%');
-  assert.equal(fleetStatus({phase:'cruise',battery:56.5},false),'순항 · 57%');
+  assert.equal(fleetStatus({phase:'cruise',battery:0},true),'Cruise, 0%');
+  assert.equal(fleetStatus({phase:'cruise',battery:56.5},false),'순항, 57%');
 });
 
 test('watch flight and history use recorded endpoint datums even without a ground sample in the current chunk',()=>{

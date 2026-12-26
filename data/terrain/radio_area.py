@@ -8,12 +8,14 @@ import re
 import tempfile
 import sqlite3
 
+from foundation.recorded_text import with_commas
+
 
 AREAS = {
-    "yeouido_island": ("서울 여의도 전체", "Seoul · Yeouido Island", (126.908, 37.514, 126.946, 37.5375)),
-    "yeouido": ("서울 여의도", "Seoul · Yeouido", (126.919, 37.520, 126.938, 37.533)),
-    "namsan": ("서울 남산 북사면", "Seoul · North Namsan", (126.980, 37.547, 126.995, 37.559)),
-    "ulsan_ujeong": ("울산 우정혁신도시", "Ulsan · Ujeong", (129.299, 35.556, 129.320, 35.569)),
+    "yeouido_island": ("서울 여의도 전체", "Seoul, Yeouido Island", (126.908, 37.514, 126.946, 37.5375)),
+    "yeouido": ("서울 여의도", "Seoul, Yeouido", (126.919, 37.520, 126.938, 37.533)),
+    "namsan": ("서울 남산 북사면", "Seoul, North Namsan", (126.980, 37.547, 126.995, 37.559)),
+    "ulsan_ujeong": ("울산 우정혁신도시", "Ulsan, Ujeong", (129.299, 35.556, 129.320, 35.569)),
 }
 PACKAGE_LIMIT = 16 * 1024 * 1024
 MAX_VIEW_METRES = 12000
@@ -114,6 +116,10 @@ class RadioAreas:
             bounds, payload = rows[0]
             bounds, area = json.loads(bounds), json.loads(payload)
         self._validate_grid(area, area_id, bounds)
+        # An area is kept with what it says of its sources; one imported earlier joined those words with a middle dot.
+        for source in (area.get("sources") or {}).values():
+            source.update({key: with_commas(source[key]) for key in ("label", "attribution", "license", "note")
+                           if isinstance(source.get(key), str)})
         return area
 
     @staticmethod

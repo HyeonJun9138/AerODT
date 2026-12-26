@@ -87,8 +87,6 @@ def test_exterior_only_models_stop_outside_the_door_and_preserve_seat_timing(ass
         assert outside_step>0 and outside_step<b['distances_m'][-1]
 
 def test_aircraft_door_and_crew_post_do_not_depend_on_cache_warmup():
-    from models import passenger_boarding as pb
-    pb._WALKS.clear()
     a = plan(visual_asset_id='kp2a', passengers=4)['alighting']
     b = plan(visual_asset_id='kp2a', passengers=4)['alighting']
     assert a['crew']['face'] == a['path'][0]

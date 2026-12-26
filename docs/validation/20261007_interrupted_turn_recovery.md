@@ -22,7 +22,7 @@
 
 ## 재현과 결과
 
-fixture `project_support/tests/validation/fixtures/kp2a_interrupted_turn.json`은 실제 14점 항로와 PSU 대기 위치를 고정한다. 대기 시작 397.5초, blocked 422.7초, 이동 재개 464.3초, 해제 472.5초를 사건으로 재구성했다. blocked 동안 당시 관측 위치를 hold goal로 전달하는 기존 실행 방식을 재현한다. **80대 전체의 상호작용을 정확히 재생한 시험은 아니다.**
+fixture `tests/validation/fixtures/kp2a_interrupted_turn.json`은 실제 14점 항로와 PSU 대기 위치를 고정한다. 대기 시작 397.5초, blocked 422.7초, 이동 재개 464.3초, 해제 472.5초를 사건으로 재구성했다. blocked 동안 당시 관측 위치를 hold goal로 전달하는 기존 실행 방식을 재현한다. **80대 전체의 상호작용을 정확히 재생한 시험은 아니다.**
 
 | 조건 | 결과 | 근거 run |
 |---|---|---|
@@ -54,15 +54,15 @@ fixture `project_support/tests/validation/fixtures/kp2a_interrupted_turn.json`�
 저장소 루트에서 PowerShell로 실행한다.
 
 ```powershell
-$env:AERODT_NATIVE_MODEL_DIRECTORY=(Resolve-Path project_support/build/front_tilt/bin/Release).Path
-& project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/validation/test_interrupted_turn_native.py -q
-& project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/probe_interrupted_turn.py --fixture project_support/tests/validation/fixtures/kp2a_interrupted_turn.json --library project_support/build/front_tilt/bin/Release/aerodt_uam_pilot_front_tiltrotor_operational.dll
-& project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/plot_interrupted_turn.py --before data/workspace/logs/runs/20261007T113933Z-923f9a06 --after data/workspace/logs/runs/20261007T114256Z-bec3606c --uninterrupted-before data/workspace/logs/runs/20261007T114731Z-bc817d5b --uninterrupted-after data/workspace/logs/runs/20261007T114256Z-1811a280
+$env:AERODT_NATIVE_MODEL_DIRECTORY=(Resolve-Path data/workspace/build/front_tilt/bin/Release).Path
+& data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/validation/test_interrupted_turn_native.py -q
+& data/workspace/environment/web_venv/Scripts/python.exe tests/validation/probe_interrupted_turn.py --fixture tests/validation/fixtures/kp2a_interrupted_turn.json --library data/workspace/build/front_tilt/bin/Release/aerodt_uam_pilot_front_tiltrotor_operational.dll
+& data/workspace/environment/web_venv/Scripts/python.exe tests/validation/plot_interrupted_turn.py --before data/workspace/logs/runs/20261007T113933Z-923f9a06 --after data/workspace/logs/runs/20261007T114256Z-bec3606c --uninterrupted-before data/workspace/logs/runs/20261007T114731Z-bc817d5b --uninterrupted-after data/workspace/logs/runs/20261007T114256Z-1811a280
 ```
 
 ## 적용과 복원
 
-검증한 6파일을 `project_support/build/aerodt/windows-release/bin/vehicle_models`에 반영했다. 이전 파일은 같은 부모의 `vehicle_models_before_20261007T115117Z-4ef7bea1`에 보존했다. 배포 기록과 SHA256은 `data/workspace/logs/runs/20261007T115117Z-4ef7bea1/release_paths.json`에 있다.
+검증한 6파일을 `data/workspace/build/aerodt/windows-release/bin/vehicle_models`에 반영했다. 이전 파일은 같은 부모의 `vehicle_models_before_20261007T115117Z-4ef7bea1`에 보존했다. 배포 기록과 SHA256은 `data/workspace/logs/runs/20261007T115117Z-4ef7bea1/release_paths.json`에 있다.
 
 운영 PID 29436의 로드된 DLL과 실패 상태는 그대로다. **서버 재실행과 시나리오 초기화 후** 새 코드가 적용된다. 실패 플래그만 지우거나 중간 물리 상태를 새로 설정해 계속 진행시키지 않았다. 현재 80대 운항의 진행 상태를 잃는 재시작은 사용자 선택을 남겼다. 원복이 필요하면 서버 종료 상태에서 현재 bundle을 별도 보존하고 위 백업을 `vehicle_models`로 돌린 뒤 재실행한다.
 

@@ -57,7 +57,7 @@ test('motor numbers keep the airframe quadrants when a four-rotor model turns',a
   const parts=[[3,2],[-1,-2],[-1,2],[3,-2]].map(([x,z])=>{
     const node=new T.Group();node.position.set(x,2,z);table.add(node);return {node};
   });
-  assert.deepEqual(motorLabels(parts,table,90),['1 · 전방 우','2 · 후방 좌','3 · 후방 우','4 · 전방 좌']);
+  assert.deepEqual(motorLabels(parts,table,90),['1 (전방 우)','2 (후방 좌)','3 (후방 우)','4 (전방 좌)']);
   assert.deepEqual(motorLabels(parts.slice(0,2),table,90),['1','2']);
 });
 

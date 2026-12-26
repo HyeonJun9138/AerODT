@@ -47,7 +47,7 @@ def test_arriving_and_joining_mid_flight_use_the_destination_datum_not_the_depar
     assert session._entity(state, 1).surface_reference == SurfaceReference('VP2', 110)
     for phase in ['landing', 'gate_in', 'cruise', 'holding']:
         assert session._entity(dict(state, phase=phase), 1).surface_reference == SurfaceReference('VP2', 110)
-    assert session._surface_reference(dict(state, origin=None, destination=None)) is None
+    assert session._entity(dict(state, origin=None, destination=None), 1).surface_reference is None
 
 
 def test_optional_reference_is_serialized_without_rewriting_position():

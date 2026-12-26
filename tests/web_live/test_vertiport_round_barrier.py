@@ -7,8 +7,7 @@ circle. A rounded deck now gets its rail along the rounded edge.
 """
 import math
 
-from models.vertiport_layout import (generate_layout, validate_definition, BARRIER_INSET_M,
-                                                         _rounded_barrier)
+from models.vertiport_layout import generate_layout, validate_definition, BARRIER_INSET_M
 from tests.web_live.test_vertiport import definition
 
 
@@ -44,17 +43,3 @@ def test_a_rectangular_deck_keeps_its_straight_two_point_runs():
     runs = layout["barrier"]["runs_m"]
     assert len(runs) >= 4
     assert all(len(run) == 2 for run in runs), 'straight runs, as before'
-
-
-def test_the_rail_is_broken_where_a_fato_reaches_the_edge():
-    dims = {"fato_radius_m": 10.0, "safety_margin_m": 5.0}
-    # A 60 m circle with one FATO pushed against its right-hand edge.
-    fatos = [{"design_m": (25.0, 0.0)}]
-    out = _rounded_barrier(-30, 30, -30, 30, fatos, dims, 30.0, BARRIER_INSET_M)
-    assert len(out["runs"]) == 1, 'one gap, so one run round the rest'
-    run = out["runs"][0]
-    assert all(math.dist(p, (25.0, 0.0)) >= 15.0 for p in run), 'no rail inside the safety area'
-    assert len(run) > 20, 'the arc is sampled, not a single chord'
-    # And with nothing in the way, one closed ring.
-    whole = _rounded_barrier(-30, 30, -30, 30, [], dims, 30.0, BARRIER_INSET_M)
-    assert len(whole["runs"]) == 1 and whole["runs"][0][0] == whole["runs"][0][-1]

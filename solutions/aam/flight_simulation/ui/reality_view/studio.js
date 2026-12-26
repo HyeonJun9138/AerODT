@@ -135,9 +135,10 @@ export class RealityViewStudio {
 
   address(view) {
     const page = {recordings: 'receiver.html', sample: 'street.html', photos: 'field_photo.html', training: 'urban_report.html'}[view];
-    const url = new URL('./' + page, import.meta.url);
+    // The page asks the server for itself: without the slot of this window the lab is locked to it.
+    const url = workspaceUrl(new URL('./' + page, import.meta.url), this.win);
     url.searchParams.set('lang', this.en ? 'en' : 'ko');
-    if (view === 'recordings') workspaceUrl(url, this.win).searchParams.set('replay', '');
+    if (view === 'recordings') url.searchParams.set('replay', '');
     if (view === 'photos' && this.routeId === 'campus_arts') url.searchParams.set('site', 'arts');
     return url;
   }

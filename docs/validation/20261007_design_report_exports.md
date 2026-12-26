@@ -5,8 +5,8 @@ Env Setting에서 저장된 시설과 항로를 통합 또는 개별 종류의 W
 ## 자동 시험
 
 ```powershell
-project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/web_live/test_design_reports.py project_support/tests/web_live/test_routes.py project_support/tests/web_live/test_exports.py project_support/tests/web_live/test_vertiport.py project_support/tests/validation/test_final_arrival_authority_native.py -q
-node --test project_support/tests/web_live/browser/*.test.mjs
+data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/web_live/test_design_reports.py tests/web_live/test_routes.py tests/web_live/test_exports.py tests/web_live/test_vertiport.py tests/validation/test_final_arrival_authority_native.py -q
+node --test tests/web_live/browser/*.test.mjs
 git diff --check
 ```
 

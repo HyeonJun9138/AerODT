@@ -15,6 +15,7 @@ def engine():
 
 def test_terminal_reason_names_observed_blocker_without_guessing_aircraft_id(engine):
     engine.flights['OTHER'] = {'aircraft_id': 'UAM0003'}
+    engine.flights = engine.flights
     blockers = [dict(flight_id='OTHER', operation='departure', vertiport='VP2', fato='F1')]
     assert engine._terminal_wait_reason(blockers) == 'UAM0003 (VP2 F1) 이륙 경로와 접근 경로 분리 대기'
     blockers[0].update(flight_id='UNKNOWN', operation='arrival')

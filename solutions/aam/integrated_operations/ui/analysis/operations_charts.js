@@ -3,6 +3,8 @@ import {buildElement as el, buildSvg as svg} from '../../../../../platform/web/d
 export const value = (n, digits=0) => Number.isFinite(n) ? n.toLocaleString('ko-KR',{maximumFractionDigits:digits}) : '—';
 export const minutes = n => Number.isFinite(n) ? `${value(n/60,1)}분` : '—';
 export const percent = n => Number.isFinite(n) ? `${value(n,1)}%` : '—';
+// A text of a day or a schedule kept from before 26 December 2026 joined its parts with a middle dot, with or without spaces.
+export const withCommas = text => String(text??'').replace(/\s*\u00b7\s*/g,', ');
 export const clock = n => {
   if(!Number.isFinite(n))return '—';
   const whole=Math.max(0,Math.round(n));
@@ -26,9 +28,9 @@ export function hourlyChart(doc, rows, observed, onPick) {
   rows.forEach((r,i)=>{
     const x=left+i*step, future=r.hour_s>observed;
     if(r.hour_s<=observed&&observed<r.hour_s+3600)graph.append(svg(doc,'rect',{x,y:17,width:step,height:133,fill:'#7fe7df0c'}));
-    for(const [series,offset,color] of [['planned_arrivals',.12,'#718591'],['actual_arrivals',.52,'#79dfd5']]){
+    for(const [series,offset,bar] of [['planned_arrivals',.12,'oa-bar-plan'],['actual_arrivals',.52,'oa-bar-actual']]){
       const h=r[series]/max*126;
-      graph.append(svg(doc,'rect',{x:x+step*offset,y:bottom-h,width:Math.max(1,step*.31),height:h,rx:2,fill:color,opacity:future?.45:1}));
+      graph.append(svg(doc,'rect',{x:x+step*offset,y:bottom-h,width:Math.max(1,step*.31),height:h,rx:2,class:bar,opacity:future?.45:1}));
     }
     if(rows.length<27||i%Math.ceil(rows.length/24)===0)graph.append(svg(doc,'text',{x:x+step/2,y:171,'text-anchor':'middle',class:'oa-axis',text:`${Math.floor(r.hour_s/3600)}`}));
     buttons.append(el(doc,'button',{type:'button',class:'oa-hour-pick',title:`${clock(r.hour_s)} 계획 ${r.planned_arrivals}편, 실제 ${r.actual_arrivals}편`,

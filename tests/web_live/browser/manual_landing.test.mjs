@@ -12,9 +12,9 @@ test('manual samples never rebuild or expose the sea-level drop line',()=>{
  assert.equal(writes,0);assert.equal(drop.show,false);
  layer.moveTo({...sample,manual:false});assert.equal(writes,1);assert.equal(drop.show,true);
 });
-test('fine throttle input retains fractional precision after release',()=>{
- const m=new ManualFlightInput({target:null});m.start();m.setThrottle(.201);m.keys.add('KeyS');
- m.update(.05);assert.ok(Math.abs(m.throttle-.2)<1e-10);m.keys.clear();m.update(.1);assert.ok(Math.abs(m.throttle-.2)<1e-10);
+test('a lever set by hand on the screen keeps its fraction after release',()=>{
+ const m=new ManualFlightInput({target:null});m.start();m.setSource('screen');m.setThrottle(.201);m.setThrottleRate(-1);
+ m.update(.05);const set=m.throttle;assert.ok(set<.201&&set>.18);m.setThrottleRate(0);m.update(.1);assert.equal(m.throttle,set);
 });
 test('contact geometry excludes unresolved deck heights',()=>{
  const layer=Object.create(VertiportLayer.prototype);

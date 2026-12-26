@@ -24,13 +24,13 @@ test('a picker shows what is selected; an action and a setting do not pretend to
   assert.equal(dock.source.className, 'cockpit-pick');
   assert.equal(dock.source.querySelector('.cockpit-pick-label').textContent, '입력');
   assert.equal(dock.sourceValue.textContent, '키보드');
-  assert.equal(dock.mode.querySelector('.cockpit-pick-label').textContent, '모드');
-  assert.equal(dock.modeValue.textContent, '멀티로터');
+  assert.equal(dock.mode.querySelector('.cockpit-pick-label').textContent, '비행 상태');
+  assert.equal(dock.modeValue.textContent, '수직 비행');
   assert.match(dock.source.getAttribute('aria-label'), /눌러서 변경/, 'and says it is the way to change it');
 
   dock.update({controls: {...CONTROLS, source: 'joystick', mode: 'fixed_wing'}});
   assert.equal(dock.sourceValue.textContent, '조이스틱');
-  assert.equal(dock.modeValue.textContent, '고정익');
+  assert.equal(dock.modeValue.textContent, '순항');
   // The label stays put while the value changes: it is a field, not a button
   // whose caption happens to differ.
   assert.equal(dock.source.querySelector('.cockpit-pick-label').textContent, '입력');
@@ -38,6 +38,8 @@ test('a picker shows what is selected; an action and a setting do not pretend to
   // An action is an action, and a setting is marked as one.
   assert.equal(dock.pause.className, 'cockpit-dock-act');
   assert.equal(dock.tune.className, 'cockpit-dock-setting');
+  assert.equal(dock.tune.getAttribute('data-line-icon'), 'sliders');
+  assert.equal(dock.findAircraft.getAttribute('data-line-icon'), 'locate');
   assert.equal(dock.pause.textContent, '입력 정지');
 });
 
@@ -48,7 +50,14 @@ test('the console explains the active screen controls on touch devices', () => {
   assert.equal(dock.sourceValue.textContent,'3D 스틱');
   dock.update({controls:{...controls,touchSticks:true}});
   assert.equal(dock.sourceValue.textContent,'터치 스틱');
-  assert.match(dock.inputGuide.textContent,/출력만 유지/);
+  assert.match(dock.inputGuide.textContent,/왼쪽 스틱 고도와 회전/);
+  dock.update({controls:{...controls,touchSticks:true,mode:'fixed_wing'}});
+  assert.match(dock.inputGuide.textContent,/왼쪽 스틱 출력과 회전/);
+  // By the keyboard every key stands with its word, and the words follow the way the aircraft flies.
+  dock.update({controls:{...controls,source:'keyboard',mode:'multirotor'}});
+  assert.match(dock.inputGuide.textContent,/W S상승, 하강/);assert.match(dock.inputGuide.textContent,/1조종석2추적/);
+  dock.update({controls:{...controls,source:'keyboard',mode:'fixed_wing'}});
+  assert.match(dock.inputGuide.textContent,/W S가속, 감속/);assert.match(dock.inputGuide.textContent,/T수직 비행으로 전환/);
 });
 
 test('input, flight mode and pause share one simulation row without MFD or throttle controls', () => {
@@ -119,5 +128,5 @@ test('the panels that cover the view can be closed from themselves', () => {
   const css = readFileSync(new URL('../../../platform/web/cockpit_avionics.css', import.meta.url), 'utf8');
   assert.match(css, /\.cockpit-pick-value\{[^}]*font-weight:600/, 'the selected value is the loud part');
   assert.match(css, /\.cockpit-pick-label\{[^}]*color:#8fa7b3/, 'and its field name is the quiet part');
-  assert.match(css, /\.cockpit-toolbar \.cockpit-dock-setting:before/, 'a setting is marked as one');
+  assert.match(css, /\.cockpit-toolbar \.cockpit-dock-setting\{display:inline-flex/, 'a setting carries an icon beside its name');
 });

@@ -44,25 +44,25 @@
 #include <string>
 #include <vector>
 #include <type_traits>
-#include "aerodt/user_application/uam_mission/route_pilot.hpp"
+#include "aerodt/solutions/aam/mission/route_pilot.hpp"
 
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
-#include "aerodt/digital_twin/simulation/environment/flat_ground_contact_model.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/simulation/environment/flat_ground_contact_model.hpp"
 
 namespace {
 
-using aerodt::digital_twin::contracts::ContactObservation;
-using aerodt::digital_twin::contracts::VehicleState;
-using aerodt::digital_twin::runtime::LoadAeroDTAirTaxiRuntimeConfig;
-using aerodt::digital_twin::runtime::UamVehicleRuntime;
-using aerodt::digital_twin::simulation::environment::FlatGroundContactModel;
-using aerodt::digital_twin::simulation::control::simple_flight::PositionYawRateGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::VelocityYawAngleGoalNed;
+using aerodt::engine::contracts::ContactObservation;
+using aerodt::engine::contracts::VehicleState;
+using aerodt::engine::runtime::LoadAeroDTAirTaxiRuntimeConfig;
+using aerodt::engine::runtime::UamVehicleRuntime;
+using aerodt::engine::simulation::environment::FlatGroundContactModel;
+using aerodt::engine::simulation::control::simple_flight::PositionYawRateGoalNed;
+using aerodt::engine::simulation::control::simple_flight::VelocityYawAngleGoalNed;
 using aerodt::foundation::math::Vector3;
 
-using aerodt::user_application::uam_mission::RoutePilot;
-using aerodt::user_application::uam_mission::GroundThrottleGoal;
-using Waypoint = aerodt::user_application::uam_mission::RouteWaypoint;
+using aerodt::solutions::aam::mission::RoutePilot;
+using aerodt::solutions::aam::mission::GroundThrottleGoal;
+using Waypoint = aerodt::solutions::aam::mission::RouteWaypoint;
 constexpr double kGroundIdleThrottle = 0.08;
 
 struct Options {
@@ -75,7 +75,7 @@ struct Options {
   double timeout_seconds{1800.0};
   double initial_yaw_deg{0.0};
   bool smooth_flight{false};
-  std::optional<aerodt::digital_twin::simulation::aerodynamics::FlightWeather> flight_weather;
+  std::optional<aerodt::engine::simulation::aerodynamics::FlightWeather> flight_weather;
   bool trace_control{false};  // Optional stderr diagnostics; stdout ABI unchanged.
   std::optional<double> landing_yaw_deg;
   std::vector<Waypoint> waypoints;
@@ -192,7 +192,7 @@ Options ReadOptions(std::istream& input) {
 // The rotor actuators' own turning speed, averaged. What the mixer commanded
 // and the actuators reached, so a display can turn the propellers at the speed
 // the aircraft is really turning them rather than at an invented one.
-[[nodiscard]] double RotorSpeedRadps(const aerodt::digital_twin::runtime::UamTickResult& tick) {
+[[nodiscard]] double RotorSpeedRadps(const aerodt::engine::runtime::UamTickResult& tick) {
   if (tick.rotors.empty()) {
     return 0.0;
   }
@@ -203,7 +203,7 @@ Options ReadOptions(std::istream& input) {
 }
 
 // Report the magnitude actually reached by the tilt actuators.
-[[nodiscard]] double TiltDegrees(const aerodt::digital_twin::runtime::UamTickResult& tick) {
+[[nodiscard]] double TiltDegrees(const aerodt::engine::runtime::UamTickResult& tick) {
   return MeanTiltMagnitudeRad(tick) * (180.0 / 3.14159265358979323846);
 }
 
@@ -242,6 +242,9 @@ int main() {
     }
     // Package startup parameters must agree with the incremental fleet bridge.
     ApplySelectedVehicleConfig(config);
+    config.sensors.sampled = false;  // no output line holds them
+    config.front_tilt_control.report_wing_lift = options.trace_control;
+    config.report_rotor_vectors = false;
     config.flight_weather = options.flight_weather;
     if (options.smooth_flight) config.initial_position_ned_m.z = -config.body_ground_clearance_m;
     if (options.step_seconds > 0.0) config.step = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -305,16 +308,16 @@ int main() {
         contact = ground.Observe(current);
       }
 #endif
-      aerodt::digital_twin::runtime::UamTickResult tick = std::visit([&](const auto& goal) -> aerodt::digital_twin::runtime::UamTickResult {
+      aerodt::engine::runtime::UamTickResult tick = std::visit([&](const auto& goal) -> aerodt::engine::runtime::UamTickResult {
         using T = std::decay_t<decltype(goal)>;
         if constexpr (std::is_same_v<T, GroundThrottleGoal>) {
-          using namespace aerodt::digital_twin::simulation::control::simple_flight;
+          using namespace aerodt::engine::simulation::control::simple_flight;
           ControlAxes controls{.throttle=goal.throttle};
           if (UsesWrenchAllocation(runtime.Config().airframe)) {
             double maximum = 0;
             for (const auto& rotor : runtime.Config().rotors)
-              maximum += aerodt::digital_twin::simulation::actuation::RotorActuator(rotor.parameters).MaxThrustN();
-            controls.wrench_request = aerodt::digital_twin::contracts::Wrench{
+              maximum += aerodt::engine::simulation::actuation::RotorActuator(rotor.parameters).MaxThrustN();
+            controls.wrench_request = aerodt::engine::contracts::Wrench{
               .force_ned_n=state.orientation_body_to_ned.Rotate({0,0,-goal.throttle*maximum})};
           }
           return runtime.Advance(controls, contact);

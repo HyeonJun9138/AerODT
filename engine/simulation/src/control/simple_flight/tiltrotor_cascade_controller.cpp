@@ -1,13 +1,13 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/tiltrotor_cascade_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/tiltrotor_cascade_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <utility>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 
@@ -142,4 +142,4 @@ TiltrotorCascadeOutput TiltrotorCascadeController::Blend(
   };
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

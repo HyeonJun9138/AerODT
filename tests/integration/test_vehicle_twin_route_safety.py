@@ -328,29 +328,30 @@ def test_light_aircraft_reserves_downflow_height_before_sampling_a_gust(intensit
 
 
 def test_turbulent_rollout_and_heading_trim_are_local_to_the_arriving_aircraft():
-    from solutions.aam.flight_simulation.mission.vdt_seoul_route import flare_yaw_rate
+    from foundation.native import load
 
+    flare_yaw_rate = load('vdt_flight').flare_yaw_rate
     wind = dict(speed_mps=9, from_deg=270, kind="turbulence", intensity="severe", seed=3)
     gust = prepare_flight("kp2c_v21", wind=wind)
     calm = prepare_flight("kp2c_v21")
     try:
         trim = gust.turbulence_flare
         assert trim and not calm.turbulence_flare
-        assist = gust.runtime.controller.rollout_trim["crossload"]
+        assist = gust.rollout_crossload
         # The source tires have only half their static grip once sliding.
         # Establish steering before the measured side demand reaches that point.
         low, high = assist["friction_share"]
         assert 0. < low < high < .5 and assist["lateral_only"]
-        assert "crossload" not in calm.runtime.controller.rollout_trim
+        assert not calm.rollout_crossload
         assert "crossload" not in gust.runtime.model.profile["ground_wind_trim"]
         gust._rollout_wind(3., 1.6)
-        assert gust.runtime.controller.rollout_trim["crossload"] == assist
+        assert gust.rollout_crossload == assist
         gust._rollout_wind(.7, -1.6)
-        assert gust.runtime.controller.rollout_trim["crossload"]["heading_gain"] < assist["heading_gain"]
+        assert gust.rollout_crossload["heading_gain"] < assist["heading_gain"]
         gust._rollout_wind(.4, .1)
-        assert gust.runtime.controller.rollout_trim["crossload"]["heading_gain"] < assist["heading_gain"]
+        assert gust.rollout_crossload["heading_gain"] < assist["heading_gain"]
         gust._reset_rollout()
-        assert gust.runtime.controller.rollout_trim["crossload"] == assist
+        assert gust.rollout_crossload == assist
         # Heading errors cross north by the short arc. Keep the incoming yaw
         # command through a lull and when already facing the wind.
         assert flare_yaw_rate(2., 6., 30., 0., trim) == 2.

@@ -1,6 +1,5 @@
 // Project the recorded day into the same scene, aircraft detail and vertiport
 // contracts as multi-flight operations. Never infer unrecorded clearances.
-import {displayEntity} from './integrated_operations_map.js';
 import {clockText} from './watch_day.js';
 
 export function watchSurfaces(day,flight){
@@ -71,6 +70,29 @@ export function aircraftState(day,row){
     ...(row.chargeState?{charge_state:row.chargeState,energy:{charge_state:row.chargeState,soc_pct:row.battery}}:{}),
     speed_mps:row.speed,battery_pct:row.battery,vertiport:inbound?f.destination:outbound?f.origin:null,
     fato:outbound?f.departure_fato:inbound&&!parked?f.arrival_fato:null,stand:inbound?f.stand:outbound?f.departure_stand:null};
+}
+
+function displayEntity(C,craft,time){
+  const {latitude,longitude,altitude_m:altitude=0}=craft;
+  const position=C.Cartesian3.fromDegrees(longitude,latitude,altitude);
+  const heading=craft.heading_deg??craft.heading??0;
+  const yaw=C.Math.toRadians(heading);
+  const speed=craft.speed_mps??0;
+  const [north,east,down]=craft.velocity_ned_mps??[speed*Math.cos(yaw),speed*Math.sin(yaw),-(craft.climb_mps??0)];
+  const velocity=C.Matrix4.multiplyByPointAsVector(C.Transforms.eastNorthUpToFixedFrame(position),
+    new C.Cartesian3(east,north,-down),new C.Cartesian3());
+  return {
+    ...craft,
+    entity_id:'integrated:'+craft.id,
+    name:craft.flight_id?craft.id+', '+craft.flight_id:craft.id,
+    kind:'uam',source:'scenario',provenance:'simulation',
+    state_time:time,observation_time:time,
+    position_ecef_m:[position.x,position.y,position.z],
+    velocity_ecef_mps:[velocity.x,velocity.y,velocity.z],
+    latitude_deg:latitude,longitude_deg:longitude,altitude_m:altitude,
+    heading_deg:heading,orientation_source:craft.airborne?'attitude':'ground_track',
+    flight_phase:craft.phase,visual_asset_id:craft.asset_id,
+  };
 }
 
 export function watchSnapshot(C,day,traffic,time,speed,epoch,sequence){

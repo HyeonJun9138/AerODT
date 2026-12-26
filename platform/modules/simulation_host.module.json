@@ -5,7 +5,17 @@
   "group": "application",
   "thesis_block": "Application / isolated presentation",
   "summary": "로컬 로그인, 회원별 시뮬레이션 실행과 화면 전송, 최근 비행 기록",
-  "requires": ["shell", "runtime", "recording", "drone_sim", "vehicle_vdt", "visualization", "aircraft_model", "flight_lab"],
+  "requires": [
+    "shell",
+    "runtime",
+    "recording",
+    "drone_sim",
+    "vehicle_vdt",
+    "visualization",
+    "aircraft_model",
+    "flight_lab",
+    "dashboard"
+  ],
   "owns": [
     "communication/web/research_access.py",
     "communication/web/simulation_host",

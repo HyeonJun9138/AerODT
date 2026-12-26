@@ -35,6 +35,7 @@ export class TunnelVolume{
   get steps(){return this.solver?.steps??0;}
   get seconds(){return this.solver?.seconds??0;}
   get readings(){return this.active?this.solver?.readings:null;}
+  get range(){return this.solver?.u.rangePa.value??0;}
   fail(e){
     this.clear();this.supported=false;this.enabled=false;
     console.warn('3D flow unavailable',e.message);
@@ -70,7 +71,7 @@ export class TunnelVolume{
     try{
       if(!this.worker&&!this.solver)this.prepare(stage);
       if(this.worker)return false;
-      this.solver.advance(dt,stage.stats,result,field,stage.rake,stage.smoke,stage.d);
+      this.solver.advance(dt,stage.stats,result,field,stage.rake,stage.smoke,stage.d,this.pressure);
       this.solver.u.bodyRotation.value.setFromMatrix4(this.rotation.makeRotationFromQuaternion(this.aircraft.quaternion)).transpose();
       return this.active=true;
     }catch(e){this.fail(e);return false;}

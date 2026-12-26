@@ -42,7 +42,7 @@ function plot(id,data,minute,bars){
     counts.forEach((n,i)=>{
       const m=start+i*60;
       const bar=add('rect',{x:x(m)+3,y:y(n),width:15,height:131-y(n),rx:2});
-      bar.append(add('title',{},dateText(m)+' – '+dateText(m+60)+' · '+n+'회'));
+      bar.append(add('title',{},dateText(m)+' – '+dateText(m+60)+', '+n+'회'));
     });
   }else{
     for(const k of ['cpu','memory','disk']){
@@ -61,7 +61,7 @@ function plot(id,data,minute,bars){
 
 function overview(data){
   const n=Math.floor(data.uptime/60);
-  text('uptime','서버 실행 '+Math.floor(n/60)+'시간 '+n%60+'분 · HTTP 응답 '+fmt(data.responses)+'건 · 5xx 오류 '+fmt(data.errors)+'건');
+  text('uptime','서버 실행 '+Math.floor(n/60)+'시간 '+n%60+'분, HTTP 응답 '+fmt(data.responses)+'건, 5xx 오류 '+fmt(data.errors)+'건');
   text('active-value',fmt(data.sessions));
   text('account-count','등록 계정 '+fmt(data.members)+'개');
   text('login-count',data.performance_bytes==null?'—':fmt(data.history.reduce((n,r)=>n+r.logins,0)));
@@ -79,8 +79,8 @@ function overview(data){
   for(const [key,size] of [['users',data.accounts_bytes],['records',data.performance_bytes]]){
     text(key+'-size',bytes(size));$(key+'-bar').value=total?size/total:0;
   }
-  text('retention','최근 24시간 성능 표본 '+fmt(data.samples)+'개 · 최대 60,000개 보관');
-  text('load-note',data.history.some(r=>r.cpu!=null)?'최근 24시간 · 빈 구간은 기록이 없습니다.':'첫 측정 대기 중');
+  text('retention','최근 24시간 성능 표본 '+fmt(data.samples)+'개, 최대 60,000개 보관');
+  text('load-note',data.history.some(r=>r.cpu!=null)?'최근 24시간, 빈 구간은 기록이 없습니다.':'첫 측정 대기 중');
   plot('load-plot',data.history,Math.floor(data.now/60),false);
   plot('login-plot',data.history,Math.floor(data.now/60),true);
 }
@@ -220,7 +220,7 @@ export async function refreshAdmin(){
 }
 
 export function start(refresh){
-  document.title='관리자 센터 · AeroDT';
+  document.title='관리자 센터 | AeroDT';
   document.querySelector('header .scope').textContent='관리자 센터';
   const tabs=[...$('administration').querySelectorAll('[data-tab]')];
   function show(key){
@@ -242,7 +242,7 @@ export function start(refresh){
       if([401,403].includes(r.status))return location.replace('/account');
       if(!r.ok)throw Error();
       const data=await r.json(),status=value=>value?'정상':'확인 필요';
-      text('db-result',stamp(Date.now()/1000)+' 점검 · 회원 DB '+status(data.accounts)+' · 접속·성능 DB '+status(data.performance));
+      text('db-result',stamp(Date.now()/1000)+' 점검, 회원 DB '+status(data.accounts)+', 접속과 성능 DB '+status(data.performance));
     }catch{text('db-result','DB 점검을 완료하지 못했습니다.');}
     finally{$('check-db').disabled=false;}
   };

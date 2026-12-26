@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "module": "physical_uam",
+  "label": "Physical UAM Server",
+  "group": "application",
+  "summary": "실물 기체를 맡는 따로 도는 서버: 연결, 비행과 편대 실행, 관제 화면",
+  "requires": [
+    "dashboard",
+    "day_engine",
+    "environment_model",
+    "evaluation",
+    "foundation",
+    "model_configuration",
+    "observation_model",
+    "plan_replay",
+    "recording",
+    "role_agent_fm",
+    "role_agent_pic",
+    "role_agent_vp",
+    "role_seat",
+    "runtime",
+    "twinning"
+  ],
+  "owns": [
+    "platform/server/physical_uam"
+  ],
+  "must_not_import": [],
+  "status": "available"
+}

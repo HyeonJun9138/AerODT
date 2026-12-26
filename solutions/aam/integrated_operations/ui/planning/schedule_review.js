@@ -1,5 +1,6 @@
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {ScheduleGantt} from './schedule_gantt.js';
+import {withCommas} from '../analysis/operations_charts.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 
@@ -177,7 +178,7 @@ export class ScheduleReview {
         this.icon('down')),
       h('div',{class:'sr-basis-body'},criteria,
         fleet?.length?h('ul',{class:'sr-placements','aria-label':'버티포트별 기체 배치'},
-          ...fleet.map(r=>h('li',{},h('span',{text:r.name}),h('strong',{text:`${count(r.aircraft)}대 · ${count(r.seats)}석`})))):null,
+          ...fleet.map(r=>h('li',{},h('span',{text:r.name}),h('strong',{text:`${count(r.aircraft)}대, ${count(r.seats)}석`})))):null,
         saveSetup?h('button',{type:'button',class:'adt-btn adt-btn--s',id:'schedule-save-setup',
           title:'설정 저장 (JSON)',onclick:saveSetup},this.icon('download'),h('span',{text:'조건 저장'})):null));
   }
@@ -493,7 +494,7 @@ export class ScheduleReview {
     const body=h('div',{class:'sr-body sr-body--gantt'},
       model.flights?h('div',{class:'sr-chart-bar'},h('strong',{text:this.hasFilters()?
         `기체 ${count(model.aircraft)}대, 비행 ${count(model.flights)}편`:'첫 출발지별 기체'}),
-        legend,h('span',{class:'sr-guide',text:'막대는 주기장 출발부터 도착까지입니다. 선택하면 상세 정보가 열립니다.'}),
+        legend,
         h('div',{class:'sr-zoom'},
           zoom('out','축소','minus',()=>this.gantt.zoom(1/1.5)),
           zoom('fit','전체 보기',null,()=>this.gantt.fit()),
@@ -550,7 +551,6 @@ export class ScheduleReview {
       const info=h('div',{class:'sr-metrics'},metric('조회된 비행',rows.length,'편'));
       if(filtered)info.append(metric('주기장 출발',movements.departures,'편'),metric('착륙',movements.arrivals,'편'));
       top.append(info);
-      if(!filtered)top.append(h('span',{class:'sr-guide',text:'비행편을 선택하면 경로와 시간표를 확인할 수 있습니다.'}));
     }else{
       const only=h('input',{type:'checkbox',id:'schedule-unserved-only',onchange:event=>{
         this.unservedOnly=event.target.checked;this.page=0;this.draw('schedule-unserved-only');
@@ -610,7 +610,7 @@ export class ScheduleReview {
           h('span',{class:'sr-volume'},h('strong',{text:count(row.carried_passengers)}),
             peak?h('progress',{max:peak,value:row.carried_passengers,'aria-label':'구간별 탑승 인원'}):null),
           count(row.unserved_passengers),
-          ...(hasGaps?[gap?this.fixButton(row,(row.reasons??[]).join(', ')||'생성 조건 수정'):'—']:[]))));
+          ...(hasGaps?[gap?this.fixButton(row,withCommas((row.reasons??[]).join(', '))||'생성 조건 수정'):'—']:[]))));
         continue;
       }
       const id=row.flight_plan_id, expanded=this.detail===id;

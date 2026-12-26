@@ -13,6 +13,9 @@ from urllib.request import build_opener, ProxyHandler
 
 import uvicorn
 import psutil
+from foundation import native
+if __name__ == '__main__' and not native.prepare():  # the imports below load the calculations
+    raise SystemExit(1)
 from communication.web.domains.drone.camera_websocket import CameraWebSocketProtocol
 from data.ingestion.saved_gp import load_saved_gp
 from server.web_dashboard.application import ROOT, create_app, load_config
@@ -26,7 +29,6 @@ from server.web_dashboard.credentials import configure_airspace, configure_cesiu
 # this machine answers on. Nothing is sent to the probe address; connecting a
 # datagram socket only picks the interface the default route would use.
 ANY_HOST = ('0.0.0.0', '::', '*')
-LOOPBACK = ('127.0.0.1', 'localhost', '::1')
 
 
 def configured_host(fallback='127.0.0.1'):
@@ -77,7 +79,7 @@ def prepare_config(root=ROOT, port=8766, host=None):
             continue
         config['saved_satellites'] = str(path)
         break
-    if 'saved_satellites' not in config:
+    if 'saved_satellites' not in config and not (directory.parent / 'celestrak.json').is_file():
         print('저장 위성 자료 없음: 첫 CelesTrak 응답이 도착하면 위성이 표시됩니다.')
     for configure, key, label in ((configure_opensky,'opensky_enabled','항공기'),
                                   (configure_cesium,'buildings_enabled','3D 건물'),
@@ -110,7 +112,7 @@ def server_status(port, host='127.0.0.1'):
             page = response.read(8192)
         # Check only complete title markers. The bounded read may split a
         # multibyte character elsewhere in the shell.
-        titles = ('AERODT', 'AeroDT — Live Earth', 'AERODT — Live Twin', '로그인 · AeroDT')
+        titles = ('AERODT', 'AeroDT — Live Earth', 'AERODT — Live Twin', '로그인 | AeroDT', '로그인 \u00b7 AeroDT')
         if (isinstance(health, dict) and health.get('status') == 'ready'
                 and health.get('schema_version') == 1
                 and any(f'<title>{title}</title>'.encode('utf-8') in page for title in titles)):
@@ -134,7 +136,7 @@ def build_parser():
     parser.add_argument('--no-browser',action='store_true',help='자동 브라우저 열기 생략')
     access = parser.add_mutually_exclusive_group()
     access.add_argument('--local-login', dest='local_login', action='store_true', default=True,
-                        help='개발 서버 가입·로그인 및 개발자 화면 (기본값)')
+                        help='개발 서버 가입, 로그인과 개발자 화면 (기본값)')
     access.add_argument('--internal-api', dest='local_login', action='store_false',
                         help='내부 자동 시험용. 루프백에서만 사용 가능하며 --no-browser가 필요합니다.')
     add_network_options(parser)

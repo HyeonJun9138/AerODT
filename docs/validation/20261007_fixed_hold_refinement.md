@@ -21,7 +21,7 @@ clearance hold는 위치 오차로 수평 속도를 만들고 이를0.7m/s²로 
 - 해당 값은 `UamRuntimeConfig`→`RoutePilotProfile`로 전달한다.
   CLI/native bridge가 같은 값을 사용하며 hold 분기 한 곳에서 계산한다.
   C ABI/HTTP/관측 형식은 그대로다. ADR은
-  `project_support/docs/adr/20261007_fixed_hold_velocity_damping.md`다.
+  `docs/adr/20261007_fixed_hold_velocity_damping.md`다.
 - 수직 제어, 기수 유지, 위치·속도·자세 상태, 적분 순서, mixer와 actuator,
   순항·급선회·수동 제어는 변경하지 않았다.10kg/H2/연구 전방0.1.0은
   기본 감쇠0으로 기존 계산을 유지한다.
@@ -92,16 +92,16 @@ clearance hold는 위치 오차로 수평 속도를 만들고 이를0.7m/s²로 
 
 ```powershell
 $env:PYTHONUTF8='1'
-$env:AERODT_NATIVE_MODEL_DIRECTORY=(Resolve-Path project_support/build/front_tilt/bin/Release).Path
-& project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/validation/test_hold_capture_native.py -q -s
-& project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/plot_hold_capture.py --before data/workspace/logs/runs/20261007T110221Z-ff7113bb --after data/workspace/logs/runs/20261007T110439Z-93edf769 --label 'KP2A 1,600 kg'
-& project_support/environment/web_venv/Scripts/python.exe project_support/tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T110439Z-93edf769 --port 18771
+$env:AERODT_NATIVE_MODEL_DIRECTORY=(Resolve-Path data/workspace/build/front_tilt/bin/Release).Path
+& data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/validation/test_hold_capture_native.py -q -s
+& data/workspace/environment/web_venv/Scripts/python.exe tests/validation/plot_hold_capture.py --before data/workspace/logs/runs/20261007T110221Z-ff7113bb --after data/workspace/logs/runs/20261007T110439Z-93edf769 --label 'KP2A 1,600 kg'
+& data/workspace/environment/web_venv/Scripts/python.exe tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T110439Z-93edf769 --port 18771
 ```
 
 ## 반영과 복구
 
 검증한 두 운용 기체의 pilot/manual/runner6파일을
-`project_support/build/aerodt/windows-release/bin/vehicle_models`에 반영했다.
+`data/workspace/build/aerodt/windows-release/bin/vehicle_models`에 반영했다.
 각 SHA256은 새 Release와 같다. 교체 전6파일은 같은 위치의
 `vehicle_models_before_20261007T111358Z-a087a02d`에 보존했다.
 복구는 서버를 정상 종료한 뒤 현재 bundle도 보존하고 이 백업을

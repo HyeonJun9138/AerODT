@@ -171,7 +171,7 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
     // The same environment-map setting as the layers' own models: it is part
     // of the program (a model lit by a rendered cube map is one shader, a
     // model lit by the procedural sky is another), and the facilities and
-    // aircraft draw without one (see vertiport_facilities.js).
+    // aircraft draw without one (see vertiport_facility_detail.js).
     Promise.resolve().then(() => C.Model.fromGltfAsync({url: entry.url, modelMatrix, scale: entry.scale ?? 1, color: entry.color, show: true,
       ...(entry.flight?{forwardAxis:C.Axis?.X,upAxis:C.Axis?.Y}:{}),
       customShader:entry.customShader,

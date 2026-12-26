@@ -1,3 +1,4 @@
+import {covers} from './owned_files.mjs';
 import {browserResourceFile} from './web_resource_paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,8 +23,9 @@ test('the catalogue lists the page after 궤도 설계 and its module owns the f
   const item=solution.stages.find(stage=>stage.id==='design').items.find(item=>item.id==='scenario');
   assert.deepEqual([item.label,item.opens,item.module],['운용 시나리오','odt_scenario','odt_scenario']);
   const module=JSON.parse(readFileSync(repo('platform/modules/odt_scenario.module.json'),'utf8'));
-  assert.ok(module.owns.includes('solutions/satellite/verification/ui/odt/scenario'));
-  assert.ok(module.owns.includes('platform/web/language/en/satellite_odt.json'));
+  assert.ok(covers(module.owns,'solutions/satellite/verification/ui/odt/scenario'));
+  const shell=JSON.parse(readFileSync(repo('platform/modules/shell.module.json'),'utf8'));
+  assert.ok(module.requires.includes('shell')&&covers(shell.owns,'platform/web/language/en/satellite_odt.json'),'the shell has the English of every page');
 });
 
 test('the page phrasebook loads after the Satellite files',()=>{

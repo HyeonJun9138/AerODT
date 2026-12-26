@@ -70,7 +70,7 @@ export class DemandSummary {
     if (view.capacity) {
       const c=view.capacity;
       body.append(this.el('div',{class:'ds-block ds-capacity'},
-        this.el('strong',{text:'예상 최대 탑승 인원'}),this.el('strong',{text:`${count(c.reference_passengers)}명 · ${count(c.reference_flights)}편`}),
+        this.el('strong',{text:'예상 최대 탑승 인원'}),this.el('strong',{text:`${count(c.reference_passengers)}명, ${count(c.reference_flights)}편`}),
         this.el('progress',{max:100,value:c.percent,'aria-label':'수요 (%)'}),
         this.el('p',{class:'ds-note',text:c.reference_passengers?
           `${count(c.reference_passengers)}명 × ${c.percent}% → ${count(c.target_passengers)}명`:
@@ -106,8 +106,8 @@ export class DemandSummary {
     limit('다음 비행 전 추가 대기',planning?.turnaround_recovery_s,defaults?.turnaround_recovery_s,true);
     limit('같은 진입점 사용 간격',planning?.arrival_entry_headway_s,defaults?.arrival_entry_headway_s);
     limit('예상 비행시간 보정',planning?.native_air_allowance_s,defaults?.native_air_allowance_s);
-    for (const [key,label] of Object.entries({gate_out:'출발 지상이동',takeoff:'수직 이륙',climb:'상승 및 정천이',
-      descent:'강하 및 역천이',landing:'수직 착륙',gate_in:'도착 지상이동'}))
+    for (const [key,label] of Object.entries({gate_out:'출발 지상이동',takeoff:'수직 이륙',climb:'상승 전환',
+      descent:'강하 전환',landing:'수직 착륙',gate_in:'도착 지상이동'}))
       limit(label,planning?.phase_floor_s?.[key],defaults?.phase_floor_s?.[key]);
     if (!rows.children.length) row('배정 기준','서버 기본값 사용');
     return this.el('section', {class:'ds-block',id:'demand-summary-planning','aria-label':'시간표 배정 기준'},rows);

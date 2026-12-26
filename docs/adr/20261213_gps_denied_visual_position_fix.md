@@ -272,7 +272,7 @@ photo-clean-aug를 채택(18:35)할 때는 시작 오차 조건을 비교하지 
   - 켜면 비행 페이지가 아래 렌즈 그림과 자세, 고도를 서버로 보낸다(`POST /api/v1/drone/urban/visual-fix`).
   - urban_training 파이썬의 별도 작업자(`ai_pnp/domains/drone/visual_fix_view.py`)가 이 코드의 `filter_steps`와 같은 순서로 한 장씩 처리한다. bev, matcher, localize는 import만 한다.
   - 지도에는 추정 위치의 호박색 고리와 `영상 위치 0.2 m`, 비행 창에는 `오차 0.2 m, 관성 15.0 m`가 보인다.
-- 모델 묶음은 `digital_twin/model_library/visual_models/visual_fix_v1`이다. 16:45부터 구성은 final-clean(layers-clean 다음 photo-clean)이고, 앞의 final-b 두 파일은 묶음의 `before-final-clean/`에 두었다. 18:35부터 항공사진 매칭은 photo-clean-aug이고, photo-clean은 묶음의 `before-photo-clean-aug/`에 두었다. 지도는 위 학습 자료 폴더를 쓴다. 매칭을 바꿀 때는 `visual_fix.json`의 `matchers`만 고친다.
+- 모델 묶음은 `digital_twin/model_library/visual_models/visual_fix_v1`이다. 16:45부터 구성은 final-clean(layers-clean 다음 photo-clean)이고, 앞의 final-b 두 파일은 묶음의 `before-final-clean/`에 두었다. 18:35부터 항공사진 매칭은 photo-clean-aug이고, photo-clean은 묶음의 `before-photo-clean-aug/`에 두었다(두 폴더는 2026-12-24 정리 때 뺐다). 지도는 위 학습 자료 폴더를 쓴다. 매칭을 바꿀 때는 `visual_fix.json`의 `matchers`만 고친다.
 - 앱 헤드리스 시험(일감호 7 m, 28~37초 끊김, 초당 5~7장):
   - 항공사진 하나(photo-all): 영상 위치 평균 0.20~0.29 m, 최대 0.72~1.80 m
   - final-b: 평균 0.21 m, 최대 0.82 m, 한 장 34 ms

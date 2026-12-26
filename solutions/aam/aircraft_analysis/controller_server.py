@@ -7,6 +7,8 @@ import subprocess
 import sys
 import threading
 from data.simulation.controller_queue import ControllerQueue
+from . import step_response
+from .aerodynamics import shape_key
 from .qualification import RUNS
 
 log=logging.getLogger(__name__)
@@ -38,8 +40,25 @@ class ControllerServer:
 
     def status(self):
         data=self.store.list_for(self.hangar.owner.get())
-        return dict(data,runs=RUNS,servers=[dict(name="AerODT · CPU 01",online=bool(
+        self._place(data["jobs"])
+        return dict(data,runs=RUNS,servers=[dict(name="AerODT CPU 01",online=bool(
             self.worker and self.worker.is_alive() and not self.closing.is_set()),running=data["running"])])
+
+    def _place(self,jobs):
+        """Whose study it is. `current`: made with the shape and the model the design has now, whatever its settings."""
+        owner,shelf=self.hangar.owner.get(),self.hangar.lattices
+        studied=self.hangar.records.revisions(owner,[job["aircraft"] for job in jobs])
+        latest={x["root"]:x["design"] for x in self.hangar.records.current(owner)}
+        models={shape:shelf.model(d) for shape,d in {shape_key(d):d for d in latest.values()}.items()}
+        for job in jobs:
+            item=studied.get(job["aircraft"])
+            shape=shape_key(item["design"]) if item else None
+            now=latest.get(item["root"]) if item else None
+            model=models.get(shape)
+            job["root"]=item["root"] if item else None
+            job["model"]=(json.loads(job["model"]) if job["model"] else model if job["status"]=="queued"
+                          else dict(source="formula",stamp=None))
+            job["current"]=bool(now and shape_key(now)==shape and job["model"]==model)
 
     def enqueue(self,key):
         item=self.hangar.get(key)
@@ -51,7 +70,8 @@ class ControllerServer:
         return dict(id=ident,**self.status())
 
     def result(self,key):
-        return self.store.result(self.hangar.owner.get(),key)
+        kept=self.store.result(self.hangar.owner.get(),key)
+        return dict(kept,response=step_response.of_study(kept["report"]))
 
     def _loop(self):
         while not self.closing.is_set():
@@ -68,7 +88,9 @@ class ControllerServer:
         status="failed"
         result=None
         try:
-            item=self.hangar.records.read(job["owner"],job["aircraft"])
+            d=self.hangar.records.read(job["owner"],job["aircraft"])["design"]
+            shelf=self.hangar.lattices
+            self.store.fly_with(job,shelf.model(d))
             env={**os.environ,"OPENBLAS_NUM_THREADS":"1","MKL_NUM_THREADS":"1","OMP_NUM_THREADS":"1",
                  "PYTHONIOENCODING":"utf-8"}
             command=[sys.executable,"-u","-m","solutions.aam.aircraft_analysis.qualification"]
@@ -79,7 +101,7 @@ class ControllerServer:
                 try:
                     if self.closing.is_set():
                         return
-                    child.stdin.write(json.dumps(item["design"]))
+                    child.stdin.write(json.dumps(dict(design=d,aerodynamics=shelf.solution(d))))
                     child.stdin.close()
                     for line in child.stdout:
                         event=json.loads(line)

@@ -62,20 +62,20 @@ PowerShell, 저장소 루트에서:
 ```powershell
 $env:PYTHONUTF8='1'
 # 배포된 두 모델로 현재 로컬 공역 파일에 의존하지 않는 자동 회귀
-& project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/validation/test_short_corner_native.py -q -s
+& data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/validation/test_short_corner_native.py -q -s
 
 # 최종 원시 로그로 비교/actuator 그래프 재생성
-& project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/plot_waypoint_capture.py --before data/workspace/logs/runs/20261007T074750Z-97ea80e9 --quad data/workspace/logs/runs/20261007T075802Z-60e2c881 --front data/workspace/logs/runs/20261007T080152Z-be108b65 --output data/workspace/logs/runs/20261007T080528Z-a3b811c8
+& data/workspace/environment/web_venv/Scripts/python.exe tests/validation/plot_waypoint_capture.py --before data/workspace/logs/runs/20261007T074750Z-97ea80e9 --quad data/workspace/logs/runs/20261007T075802Z-60e2c881 --front data/workspace/logs/runs/20261007T080152Z-be108b65 --output data/workspace/logs/runs/20261007T080528Z-a3b811c8
 
 # 실제 Cesium 원시 로그 재생: http://127.0.0.1:18771/
-& project_support/environment/web_venv/Scripts/python.exe project_support/tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T080152Z-be108b65 --port 18771
+& data/workspace/environment/web_venv/Scripts/python.exe tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T080152Z-be108b65 --port 18771
 ```
 
 `probe_waypoint_capture.py`는 당시 실패 비행과 현재 로컬 route/vertiport 정의로 다시 조립하는 도구다. 공역 설계가 바뀐 뒤에는 고정 fixture `fixtures/short_corner_route.json`을 사용하는 자동 회귀를 이용한다. 4 ms native 적분은 유지하고 0.5초/1초 출력 관측만 사용한다.
 
 ## 배포와 복귀
 
-운항 중 기체가 없는 `idle` 상태를 확인하고, 수정 전 예측 준비 124/140 상태와 저장 파일 해시를 보존했다. 같은 C:\AeroDT 서버 PID37512는 협조 종료 시간 초과 후 기존 launcher의 식별 검사를 거쳐 종료했다. 여섯 모델별 DLL/CLI를 `project_support/build/aerodt/windows-release/bin/vehicle_models`에 배치하고 SHA256을 대조했다. 기존 interpreter/기본 설정으로 실행기 PID29604를 숨김 실행했고, 기존 launcher가 준비된 웹 환경에 위임한 실제 포트8766 서버 PID33108의 health ready를 확인했다. 운용 설정 파일을 바꾸지 않았다.
+운항 중 기체가 없는 `idle` 상태를 확인하고, 수정 전 예측 준비 124/140 상태와 저장 파일 해시를 보존했다. 같은 C:\AeroDT 서버 PID37512는 협조 종료 시간 초과 후 기존 launcher의 식별 검사를 거쳐 종료했다. 여섯 모델별 DLL/CLI를 `data/workspace/build/aerodt/windows-release/bin/vehicle_models`에 배치하고 SHA256을 대조했다. 기존 interpreter/기본 설정으로 실행기 PID29604를 숨김 실행했고, 기존 launcher가 준비된 웹 환경에 위임한 실제 포트8766 서버 PID33108의 health ready를 확인했다. 운용 설정 파일을 바꾸지 않았다.
 
 사용자는 화면을 새로고침하고 계획을 새로 생성한다. 이전 서버의 진행 중 예측 계산은 이어지지 않는다. 기체별 모델 매핑은 KP2A 전방/기타 쿼드 1,600 kg을 유지한다.
 

@@ -1,7 +1,7 @@
 <link rel="stylesheet" href="/account/administration.css">
 <nav id="administration" aria-label="관리 메뉴">
   <button data-tab="overview">서버 현황</button>
-  <button data-tab="performance">접속·성능</button>
+  <button data-tab="performance">접속과 성능</button>
   <button data-tab="members">계정 관리</button>
   <button data-tab="providers">API 관리</button>
 </nav>
@@ -32,7 +32,7 @@
       </div>
     </section>
     <section>
-      <div class="heading"><h2>시간대별 로그인</h2><span>최근 24시간 · 한국 시각</span></div>
+      <div class="heading"><h2>시간대별 로그인</h2><span>최근 24시간, 한국 시각</span></div>
       <svg id="login-plot" role="img" aria-label="시간대별 로그인 횟수"></svg>
       <p>한 번 로그인한 뒤 여러 창을 열어도 1회로 집계합니다.</p>
     </section>
@@ -40,7 +40,7 @@
       <div class="heading"><h2>데이터베이스</h2><span id="db-total"></span><button id="check-db">DB 점검</button></div>
       <div class="size-line"><span>회원 DB</span><b id="users-size"></b></div>
       <progress id="users-bar" max="1"></progress>
-      <div class="size-line"><span>접속·성능 DB</span><b id="records-size"></b></div>
+      <div class="size-line"><span>접속과 성능 DB</span><b id="records-size"></b></div>
       <progress id="records-bar" max="1"></progress>
       <p id="retention"></p>
       <p id="db-result" role="status"></p>

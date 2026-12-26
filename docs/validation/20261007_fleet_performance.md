@@ -84,16 +84,16 @@
 
 ```powershell
 # 개선본의 고정 계획 전체 운항 용량
-project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/probe_fleet_speed.py --library-dir project_support/build/front_tilt/bin/Release --warmup-sim 1200 --measure-sim 60 --profile
+data/workspace/environment/web_venv/Scripts/python.exe tests/validation/probe_fleet_speed.py --library-dir data/workspace/build/front_tilt/bin/Release --warmup-sim 1200 --measure-sim 60 --profile
 
 # 이번 수정 전 원본: 기존 다른 수정까지 되돌리지 않는 별도 보존본
-project_support/environment/web_venv/Scripts/python.exe project_support/tests/validation/probe_fleet_speed.py --library-dir project_support/fleet_speed_work/native_baseline --session-source project_support/performance_diag_work/scenario_session.py.before --engine-source project_support/performance_diag_work/scenario_engine.py.before --warmup-sim 1200 --measure-sim 60
+data/workspace/environment/web_venv/Scripts/python.exe tests/validation/probe_fleet_speed.py --library-dir project_support/fleet_speed_work/native_baseline --session-source project_support/performance_diag_work/scenario_session.py.before --engine-source project_support/performance_diag_work/scenario_engine.py.before --warmup-sim 1200 --measure-sim 60
 
 # 기록한 빌드·물리 회귀
-project_support/environment/web_venv/Scripts/python.exe project_support/fleet_speed_work/validate_native.py
+data/workspace/environment/web_venv/Scripts/python.exe project_support/fleet_speed_work/validate_native.py
 ```
 
-검증한 두 운용 모델의 pilot/manual/runner 6파일을 `project_support/build/aerodt/windows-release/bin/vehicle_models`에 적용하고 SHA256을 확인했다. 이전 bundle은 같은 부모의 `vehicle_models_before_20261007T123817Z-9e4b5108`에 보존했다. Python 변경과 이미 메모리에 로드된 DLL 교체에는 정상 서버 재실행이 필요하다. 적용 직후 기존 시나리오는 같은 ID의 playing·실패 0 상태를 유지했다.
+검증한 두 운용 모델의 pilot/manual/runner 6파일을 `data/workspace/build/aerodt/windows-release/bin/vehicle_models`에 적용하고 SHA256을 확인했다. 이전 bundle은 같은 부모의 `vehicle_models_before_20261007T123817Z-9e4b5108`에 보존했다. Python 변경과 이미 메모리에 로드된 DLL 교체에는 정상 서버 재실행이 필요하다. 적용 직후 기존 시나리오는 같은 ID의 playing·실패 0 상태를 유지했다.
 
 복원할 때는 서버 종료 상태에서 현재 bundle을 별도 보존한 뒤 위 백업을 `vehicle_models` 이름으로 복원한다. 이번 Python 최적화만 되돌릴 때는 두 `*.py.before`와 현재 파일을 대조하고, 이후 추가 변경이 없다면 원래 경로로 복원한다. `git reset`으로 다른 작업까지 되돌리지 않는다. 현재 운항을 보존했으므로 운영 프로세스의 최적화 적용 시점은 다음 정상 서버 재실행이다.
 

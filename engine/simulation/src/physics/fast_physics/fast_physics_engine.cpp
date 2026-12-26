@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/fast_physics/fast_physics_engine.hpp"
+#include "aerodt/engine/simulation/fast_physics/fast_physics_engine.hpp"
 
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::fast_physics {
+namespace aerodt::engine::simulation::fast_physics {
 namespace {
 
 using foundation::math::Quaternion;
@@ -56,7 +56,8 @@ void ValidateContactInput(
 }  // namespace
 
 FastPhysicsEngine::FastPhysicsEngine(FastPhysicsParameters parameters)
-    : parameters_(parameters), inverse_inertia_(parameters.inertia_body_kg_m2.Inverse()) {
+    : parameters_(parameters), inverse_inertia_(parameters.inertia_body_kg_m2.Inverse()), drag_body_(parameters.drag_faces),
+      surfaces_(parameters.lifting_surfaces.begin(), parameters.lifting_surfaces.end()) {
   parameters_.aerodynamic_environment.Validate();
   if (!std::isfinite(parameters_.mass_kg) || parameters_.mass_kg <= 0.0) {
     throw std::invalid_argument("FastPhysics mass must be finite and greater than zero.");
@@ -165,10 +166,10 @@ contracts::VehicleState FastPhysicsEngine::CalculateFreeFlightNext(
       state_.angular_acceleration_body_radps2 * (0.5 * dt);
 
   const contracts::Wrench drag_wrench = aerodynamics::CalculateDragFaceWrench(
-      average_linear_velocity, parameters_.drag_faces, state_.orientation_body_to_ned,
+      average_linear_velocity, drag_body_, state_.orientation_body_to_ned,
       parameters_.aerodynamic_environment);
   const contracts::Wrench lift_drag_wrench = aerodynamics::CalculateLiftDragWrench(
-      parameters_.lifting_surfaces, state_.orientation_body_to_ned, average_linear_velocity,
+      surfaces_, state_.orientation_body_to_ned, average_linear_velocity,
       parameters_.aerodynamic_environment);
   const contracts::Wrench total_wrench{
       .force_ned_n = previous_step_wrench.force_ned_n + drag_wrench.force_ned_n +
@@ -240,13 +241,13 @@ void FastPhysicsEngine::SetAerodynamicEnvironment(
 }
 
 void FastPhysicsEngine::SetControlSurfaceAngle(std::size_t surface_index, double angle_rad) {
-  if (surface_index >= parameters_.lifting_surfaces.size()) {
+  if (surface_index >= surfaces_.size()) {
     throw std::out_of_range("Lifting-surface index is out of range.");
   }
   if (!std::isfinite(angle_rad)) {
     throw std::invalid_argument("Control-surface angle must be finite.");
   }
-  parameters_.lifting_surfaces[surface_index].control_angle_rad = angle_rad;
+  surfaces_[surface_index].surface.control_angle_rad = angle_rad;
 }
 
-}  // namespace aerodt::digital_twin::simulation::fast_physics
+}  // namespace aerodt::engine::simulation::fast_physics

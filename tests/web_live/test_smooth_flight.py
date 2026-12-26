@@ -1,6 +1,8 @@
 """Flight guidance regressions, independent of editable vertiport layouts."""
 import math
 import subprocess
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -71,12 +73,20 @@ def test_arrival_hover_precedes_vertical_descent_and_touchdown_is_real(flight):
     assert flight[-1]["rotor_radps"] > 150, "touchdown is not motor shutdown"
 
 
-def test_account_preserves_native_vertical_motion():
-    plan = {"legs": [{"start_s": 0, "duration_s": 10, "distance_m": 0,
+def test_account_preserves_native_vertical_motion(monkeypatch):
+    plan = {"legs": [{"stage": "descent", "kind": "air", "speed_mps": 20,
+                       "start_s": 0, "end_s": 50, "duration_s": 50, "distance_m": 1000,
                        "battery_start_pct": 100, "battery_end_pct": 99,
-                       "path": [[127, 37, 30, "deck:VP"], [127, 37, 0, "deck:VP"]]}]}
-    state = {"t": 5, "leg": 0, "f": 0.5, "engine": "native", "physics_altitude_m": 18}
-    actual = native._account(state, plan)
+                       "path": [[127, 37, 30, "deck:VP"],
+                                [127, 37 + 1000 / native.METRES_PER_DEGREE, 0, "deck:VP"]]}]}
+    # Half way down the leg the program reports 12 m below the start: 18 m where 15 m was planned.
+    answer = ("state 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 190\n"
+              "state 25 500 0 12 0 0 0 0 0 0 0 0 20 0 0 190\n"
+              "state 50 1000 0 30 0 0 0 0 0 0 0 0 0 1 0 190\n"
+              "done 1 1 50 0.004\n")
+    monkeypatch.setattr(native.subprocess, "run", lambda *asked, **settings: SimpleNamespace(stdout=answer))
+    actual = native.run(plan, runner=sys.executable)["states"][1]
+    assert (actual["t"], actual["f"], actual["physics_altitude_m"]) == (25, 0.5, 18)
     assert actual["planned_altitude_m"] == 15
     assert actual["altitude_m"] == 18
     assert actual["height_error_m"] == 3

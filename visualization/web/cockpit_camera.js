@@ -44,6 +44,91 @@ function worldPose(C,frame,matrix,scale,heightCm=0){
   const raised=heightCm?eye.map((value,i)=>value+up[i]*heightCm/(100*scale)):eye;
   return {position:new C.Cartesian3(...transform(raised,true)),direction:new C.Cartesian3(...d),up:new C.Cartesian3(...cross(r,d))};
 }
+const WIDEST_FIRST_LOOK=90, SKY=3.5*RAD, FRAME=1.06, SIDE=1.12, FLIGHT_BAR_PX=80;
+// The first look from the seat: the horizon is in the picture and the three screens are whole. A panel that lies low
+// takes a lower head, a low window a higher one, and where both do not go together a wider angle; where that does not
+// help either the horizon stays. A seat beside the middle of its panel turns the head towards the screens, no further than
+// they need to be whole and clear of the map's buttons at the edge; where they do not fit the head stays.
+// `foot` is the share of half the picture a bar covers at its lower edge; `reach` is how far the screens go to either
+// side, as a share of the distance ahead.
+export function firstLook(profile,aspect,pitch=DEFAULT_PITCH,fov=DEFAULT_FOV,foot=0){
+  const frame=seatFrame('pilot',profile),look={pitch,fov,yaw:0,reach:0};
+  if(!frame||!(aspect>0))return look;
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const rays=(profile.screens??[]).flatMap(s=>(screenCorners(s)??[]).map(p=>{
+    const ray=corrected(p).map((v,i)=>v-frame.eye[i]);
+    return [dot(ray,frame.forward),dot(ray,frame.right),dot(ray,frame.up)];
+  })).filter(([ahead])=>ahead>0);
+  if(!rays.length)return look;
+  const low=Math.min(...rays.map(([ahead,,up])=>Math.atan2(up,ahead)));
+  const half=wide=>Math.tan(wide*RAD/2)/Math.max(1,aspect);
+  look.pitch=Math.max(pitch,Math.min(0,SKY-Math.atan(half(fov))));
+  for(let wide=fov;wide<=Math.max(fov,WIDEST_FIRST_LOOK);wide++){
+    const lowest=SKY-Math.atan(half(wide)),highest=low+Math.atan(half(wide)*(1-foot)/FRAME);
+    if(lowest>highest)continue;
+    look.pitch=clamp(pitch,lowest,highest);look.fov=wide;
+    break;
+  }
+  const cp=Math.cos(look.pitch),sp=Math.sin(look.pitch);
+  const across=yaw=>{
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),at=rays.map(([ahead,side,up])=>(side*cy-ahead*sy)/((ahead*cy+side*sy)*cp+up*sp));
+    return [Math.min(...at),Math.max(...at)];
+  };
+  const edge=Math.tan(look.fov*RAD/2)*Math.min(1,aspect);
+  let yaw=0,[left,right]=across(0);
+  if(Math.max(-left,right)*FRAME>edge){
+    const step=Math.sign(left+right)*RAD/2,fits=()=>Math.max(-left,right)*SIDE<=edge;
+    while(!fits()&&(left+right)*step>0)[left,right]=across(yaw+=step);
+    if(fits())look.yaw=yaw;else [left,right]=across(0);
+  }
+  look.reach=Math.max(-left,right);
+  return look;
+}
+
+// The middle of the free part of the picture beside the windows that reach down to the seat's screens, as a share of half
+// its width: 0 is the middle of the picture itself. `reach` and the lens keep the last screen inside the picture.
+export function freeMiddle(windows,width,height,reach=0,lens=null){
+  const low=windows.filter(w=>w.bottom>height*.62&&w.right>0&&w.left<width).sort((a,b)=>a.left-b.left);
+  let at=0,from=0,to=0;
+  for(const {left,right} of [...low,{left:width,right:width}]){
+    if(left-at>to-from){from=at;to=left;}
+    at=Math.max(at,right);
+  }
+  if(!(to-from>width*.45))return 0;
+  const half=lens?Math.tan(lens.fov/2)*Math.min(1,lens.aspectRatio):1;
+  const room=lens?Math.max(0,1-reach*FRAME/half):1;
+  return clamp((from+to)/width-1,-room,room);
+}
+
+// The way there takes about a quarter of a second; without `seconds` it is there at once.
+export function easeMiddle(from,to,seconds=0){
+  const rest=seconds>0?(from-to)*Math.exp(-seconds/.12):0;
+  return Math.abs(rest)<5e-4?to:to+rest;
+}
+
+// The lens looks past the middle of the picture. Cesium draws one picture through several near and far walls, each with a
+// clone of the camera's lens; its clone forgets the offset, and the offset is a length on the near wall, another one for
+// each of them. So the lens keeps it as a share of half the picture's width and works out the length itself.
+export function shiftLens(C,lens,shift){
+  if(!shift&&!lens.shift)return;
+  const kind=C.PerspectiveFrustum.prototype;
+  if(!kind.clone.keepsShift){
+    const clone=kind.clone;
+    kind.clone=function(result){
+      const copy=clone.call(this,result);
+      if(this.shift||copy.shift)setShift(copy,this.shift??0);
+      return copy;
+    };
+    kind.clone.keepsShift=true;
+  }
+  setShift(lens,shift);
+}
+function setShift(lens,shift){
+  if(lens.shift===undefined)Object.defineProperty(lens,'xOffset',{configurable:true,enumerable:true,set(){},get(){
+    return -this.shift*Math.tan(this.fov/2)*Math.min(1,this.aspectRatio)*this.near;
+  }});
+  lens.shift=shift;
+}
 function turnHead(head, dx, dy, sensitivity, minPitch, maxPitch) {
   if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(sensitivity)) return;
   const turn = 2 * Math.PI;
@@ -58,9 +143,20 @@ export class PilotHead {
     this.limitCm = 4 * this.stepCm;
     this.heightCm = 0;
     this.faceForward();
-    this.pitch = entryPitchDegrees * RAD;
+    this.pitch = this.entryPitch = entryPitchDegrees * RAD;
+    this.entry = true;
+    this.fov = this.reach = 0;
   }
-  faceForward() { this.yaw = 0; this.pitch = 0; }
+  faceForward() { this.yaw = 0; this.pitch = 0; this.entry = false; }
+  // Until the pilot looks elsewhere the first look fits the picture, whatever its shape.
+  showScreens(profile, aspect, fov) {
+    if (!this.entry) return;
+    const look = firstLook(profile, aspect, this.entryPitch, fov);
+    this.pitch = look.pitch;
+    this.yaw = look.yaw;
+    this.fov = look.fov > fov ? look.fov : 0;
+    this.reach = look.reach;
+  }
   lookAtPanel(profile, scale, aspect, display = 'all') {
     const frame = seatFrame('pilot', profile);
     if (!frame || !(scale > 0) || !Number.isFinite(aspect) || !(aspect > 0)) return null;
@@ -75,6 +171,8 @@ export class PilotHead {
     if (!rays.length) return null;
     this.yaw = 0;
     this.pitch = DEFAULT_PITCH;
+    this.entry = false;
+    this.fov = 0;
     if (display !== 'all') {
       const [ahead,side,up] = fromEye(selected[0].center);
       this.yaw = Math.atan2(side,ahead);
@@ -93,6 +191,7 @@ export class PilotHead {
     return display === 'all' ? Math.max(DEFAULT_FOV,angle) : angle;
   }
   drag(dx, dy, angleRatio = 1) {
+    this.entry = false;
     turnHead(this, dx, dy, .003 * angleRatio, -85 * RAD, 85 * RAD);
   }
   raise(steps) {
@@ -128,7 +227,7 @@ export class CockpitCamera {
   constructor(C,viewer){
     this.C=C;this.viewer=viewer;this.active=false;this.destroyed=false;
     this.entityId=null;this.saved=null;this.epoch=undefined;this.hasEpoch=false;
-    this.yaw=0;this.pitch=DEFAULT_PITCH;this.fov=DEFAULT_FOV;
+    this.yaw=0;this.pitch=DEFAULT_PITCH;this.fov=DEFAULT_FOV;this.reach=this.middle=0;
   }
   available(){return !this.destroyed&&!!this.viewer&&!this.viewer.isDestroyed?.();}
   enter({entityId,profile,spanMeters=10}={}){
@@ -145,13 +244,14 @@ export class CockpitCamera {
       orientation:{direction:this.C.Cartesian3.clone(camera.directionWC),up:this.C.Cartesian3.clone(camera.upWC)},
       endTransform:this.C.Matrix4.clone(camera.transform)};
     camera.cancelFlight();
-    camera.frustum=camera.frustum.clone();camera.frustum.near=0.02;
+    camera.frustum=camera.frustum.clone();camera.frustum.near=0.02;this.middle=0;this.movedAt=undefined;
     for(const key of inputKeys)inputs[key]=false;
     this.profile=profile;this.viewpoint='pilot';this.eye=corrected(profile.eye);Object.assign(this,frame);
     this.entityId=entityId;this.active=true;this.hasEpoch=false;this.headHeight=new PilotHead(spanMeters);this.resetLook();
     return true;
   }
-  update({matrix,scale=1,epoch,continuity=true}={}){
+  // `windows` are the places of the open windows in the picture.
+  update({matrix,scale=1,epoch,continuity=true,windows=[],now=0}={}){
     if(!this.active)return false;
     if(!this.available()){this.active=false;this.saved=null;this.entityId=null;return false;}
     if(this.viewer.scene.mode!==this.C.SceneMode.SCENE3D||continuity===false||
@@ -160,33 +260,50 @@ export class CockpitCamera {
       this.exit();return false;
     }
     this.epoch=epoch;this.hasEpoch=true;
+    // The first look follows the shape of the window until the pilot looks elsewhere.
+    if(this.fitted&&this.fitted!==this.viewer.camera.frustum.aspectRatio)this.resetLook();
     const pose=worldPose(this.C,this,matrix,scale,this.headHeight.heightCm);
     if(!pose){this.exit();return false;}
-    this.viewer.camera.setView({destination:pose.position,
+    const {canvas,camera}=this.viewer,lens=camera.frustum;
+    camera.setView({destination:pose.position,
       orientation:{direction:pose.direction,up:pose.up},endTransform:this.C.Matrix4.IDENTITY});
+    // The screens stand beside the open windows, as in the flight room.
+    const free=this.preset==='pilot'?freeMiddle(windows,canvas?.clientWidth,canvas?.clientHeight,this.reach,lens):0;
+    this.middle=easeMiddle(this.middle,free,(now-(this.movedAt??now))/1000);this.movedAt=now;
+    shiftLens(this.C,lens,this.middle);
     return true;
   }
   look(dx,dy){
     // Leave a few degrees above the overhead switches. Even a pure
     // horizontal drag must preserve the pitch selected by the pilot.
+    this.fitted=0;
     if(this.active)turnHead(this,dx,dy,.003,-55*RAD,(this.preset==='overhead'?75:65)*RAD);
   }
   zoom(delta,deltaMode=0){
     if(!this.active||!this.available()||!Number.isFinite(delta))return;
     const pixels=delta*(deltaMode===1?16:deltaMode===2?800:1);
+    this.fitted=0;
     this.fov=clamp(this.fov+pixels*0.025,35,90);
     this.viewer.camera.frustum.fov=this.fov*RAD;
   }
+  // The bar of the flight stands over the foot of the picture: the three screens end above it.
+  firstLook(profile=this.profile){
+    const {canvas,camera}=this.viewer,height=canvas?.clientHeight;
+    this.fitted=camera.frustum.aspectRatio;
+    return firstLook(profile,camera.frustum.aspectRatio,DEFAULT_PITCH,DEFAULT_FOV,height>500?2*FLIGHT_BAR_PX/height:0);
+  }
   resetLook(){
     this.preset=this.viewpoint;
-    this.yaw=0;this.pitch=DEFAULT_PITCH;this.fov=DEFAULT_FOV;
+    this.yaw=0;this.pitch=DEFAULT_PITCH;this.fov=DEFAULT_FOV;this.fitted=0;
+    if(this.active&&this.available()&&this.viewpoint==='pilot')Object.assign(this,this.firstLook());
     if(this.active&&this.available())this.viewer.camera.frustum.fov=this.fov*RAD;
   }
   setViewpoint(id='pilot'){
     if(!this.active)return false;
     const frame=seatFrame(id,this.profile);
     if(!frame)return false;
-    this.headHeight.heightCm=0;
+    this.headHeight.heightCm=this.fitted=0;
+    if(id==='pilot'&&this.available())Object.assign(frame,this.firstLook());
     Object.assign(this,frame);
     this.preset=id;
     // A change in where the pilot looks is not a change of seat.
@@ -196,6 +313,7 @@ export class CockpitCamera {
   }
   poseForViewpoint(id,matrix,scale=1,profile=this.profile){
     const frame=seatFrame(id,profile);
+    if(id==='pilot'&&frame&&this.available())Object.assign(frame,this.firstLook(profile));
     const pose=frame&&matrix&&Number.isFinite(scale)&&scale>0?worldPose(this.C,frame,matrix,scale):null;
     return pose&&{...pose,fov:frame.fov*RAD,near:.02};
   }

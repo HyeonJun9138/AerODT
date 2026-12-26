@@ -1,7 +1,7 @@
 // Replay exactly the receiver's RGB-only 3D fusion and association on independent held-out exposures.
 import {readFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
-import {MetricProjection,SpatialTracks,levelPoint} from '../../visualization/web/fisheye_spatial.js';
+import {MetricProjection,SpatialTracks,levelPoint} from '../../../visualization/web/fisheye_spatial.js';
 const inputs=createInterface({input:process.stdin,crlfDelay:Infinity});
 let rig,proj,clip,tracker,history,step=0;
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));

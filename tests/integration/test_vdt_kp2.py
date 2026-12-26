@@ -20,7 +20,6 @@ from engine.runtime.vdt_kp2 import FT, SURFACE, SURFACE_LIMIT, Kp2Runtime, wind_
 from tools.import_vdt_kp2 import import_models
 from server.web_dashboard.domains.drone import drone_router
 from solutions.aam.flight_simulation.mission.vdt_flight import VdtFlight, vdt_catalog, vdt_start_heading
-from solutions.aam.flight_simulation.mission.vdt_seoul_route import route_command
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = vdt_catalog(
@@ -276,20 +275,30 @@ def flight_for(model_id, scenario, engine="python", wind=(0.0, 0.0, 0.0), aero_s
     return VdtFlight(runtime, CATALOG["site"], model, mission)
 
 
-@pytest.mark.parametrize("angle,value", [("roll_deg", -91.), ("pitch_deg", 90.)])
-def test_inverted_attitude_ends_the_automatic_procedure_before_touchdown(monkeypatch, angle, value):
+def put(flight, north_m, east_m, height_m, north_mps=0., **attitude):
+    """Somewhere else at once, upright and at rest if nothing else is said: the plant is set to it."""
+    fdm, now = flight.runtime.fdm, flight.runtime.observe()
+    latitude, longitude = fdm["position/lat-geod-deg"], fdm["position/long-gc-deg"]
+    north_m, east_m = north_m - now["north_m"], east_m - now["east_m"]
+    curve = 1 - .00669438 * math.sin(math.radians(latitude)) ** 2
+    fdm["ic/lat-geod-deg"] = latitude + north_m / (111319.49 * (1 - .00669438) / curve ** 1.5)
+    fdm["ic/long-gc-deg"] = longitude + east_m / (111319.49 * math.cos(math.radians(latitude)) / curve ** .5)
+    fdm["ic/h-agl-ft"] = (height_m + 1.5) / .3048
+    fdm["ic/phi-deg"], fdm["ic/theta-deg"] = attitude.get("roll_deg", 0.), attitude.get("pitch_deg", 0.)
+    fdm["ic/psi-true-deg"] = math.degrees(flight.runtime.controller.heading) % 360
+    for axis in ("u", "v", "w"):
+        fdm[f"ic/{axis}-fps"] = 0.
+    fdm["ic/vn-fps"] = north_mps / .3048
+    fdm.run_ic()
+
+
+@pytest.mark.parametrize("attitude", [dict(roll_deg=-100.), dict(roll_deg=179.)])
+def test_inverted_attitude_ends_the_automatic_procedure_before_touchdown(attitude):
     flight = flight_for("kp2c_v21", "conversion")
     try:
         flight.action("takeoff")
         assert not flight.step(2.)["grounded"]
-        advance = flight._advance
-
-        def inverted(command, dt):
-            sample = advance(command, dt)
-            sample[angle] = value
-            return sample
-
-        monkeypatch.setattr(flight, "_advance", inverted)
+        put(flight, 0., 0., 30., **attitude)
         state = flight.step(.04)
         assert state["mission"]["test_phase"] == "failed" and not state["mission"]["complete"]
         assert state["mission"]["failure_reason"] == "attitude_limit"
@@ -297,21 +306,13 @@ def test_inverted_attitude_ends_the_automatic_procedure_before_touchdown(monkeyp
         flight.close()
 
 
-def test_zero_bus_voltage_cannot_pass_a_scripted_flight_even_with_positive_soc(monkeypatch):
+def test_an_empty_battery_cannot_pass_a_scripted_flight():
     flight = flight_for("kp2c_v21", "conversion")
     try:
         flight.action("takeoff")
         assert not flight.step(2.)["grounded"]
-        advance = flight._advance
-
-        def cutoff(command, dt):
-            sample = advance(command, dt)
-            sample["vdt"]["battery"]["voltage_v"] = 0.
-            return sample
-
-        monkeypatch.setattr(flight, "_advance", cutoff)
+        flight.runtime.battery.soc = 0.
         state = flight.step(.04)
-        assert state["battery_pct"] > 4
         assert state["mission"]["test_phase"] == "failed"
         assert state["mission"]["failure_reason"] == "low_battery"
         assert state["phase"] == "landing"
@@ -471,13 +472,9 @@ def test_mini_turns_take_off_and_remain_on_the_pad_in_veering_wind(engine, wind_
 
 @pytest.mark.parametrize("scenario", ["seoul_turn_90", "seoul_turn_135"])
 def test_turn_course_builds_airspeed_upwind_before_a_tailwind_leg(scenario):
-    from solutions.aam.flight_simulation.mission.vdt_seoul_route import _hover_heading
-
     wind = (-9. * math.cos(math.radians(270.)), 9., 0.)
     flight = flight_for("kp2c_v21", scenario, wind=wind, wind_profile="gust")
     try:
-        assert _hover_heading(flight, 31.) % 360. == pytest.approx(270.)
-        assert _hover_heading(flight, 230.) == 230.
         flight.action("takeoff")
         held = []
         for _ in range(23000):
@@ -912,16 +909,14 @@ def test_conversion_attitude_and_surface_handover_in_veering_wind(model, mode):
 def test_arrival_hover_recaptures_clearance_after_a_downdraft():
     flight = flight_for("kp2c_v21", "seoul_turn_135", wind=(0., 6., 0.), wind_profile="veer")
     try:
-        flight.arrival_transition = "climb"
-        flight.arrival_hover_height = 12.
-        flight._stage("arrival_hover", 15.)
-        flight.route_velocity = (15., 0., 0.)
         pad = flight.scenario["waypoints"][-1]
-        state = dict(flight.snapshot(), time_s=16., altitude_m=6.5, climb_mps=-.4, grounded=False,
-                     north_m=pad["north_m"], east_m=pad["east_m"], north_mps=.04, east_mps=.03)
-        _, _, climb, _ = route_command(flight, state)
-        assert flight.arrival_hover_height == pytest.approx(6.4)
-        assert abs(climb) < .1 and flight.test_phase == "arrival_hover"
+        flight.action("transition_mode", dict(direction="reverse", mode="climb"))
+        flight.step(.04)
+        put(flight, pad["north_m"], pad["east_m"], 6.5)
+        flight._continue_at("arrival_hover", len(flight.scenario["waypoints"]) - 1)
+        heights = [flight.step(.04)["altitude_m"] for _ in range(75)]
+        assert flight.test_phase == "arrival_hover"
+        assert 5. < min(heights) and max(heights) < 8.
     finally:
         flight.close()
 
@@ -929,21 +924,18 @@ def test_arrival_hover_recaptures_clearance_after_a_downdraft():
 def test_descending_approach_keeps_its_height_reference_across_reconversion():
     flight = flight_for("kp2c_v21", "seoul_turn_135", wind=(0., 6., 0.), wind_profile="veer")
     try:
-        flight.action("transition_mode", dict(direction="reverse", mode="path"))
-        flight._stage("route_cruise", 10.)
-        flight.cruise_requested = True
-        flight.runtime.set_cruise(True)
-        flight.mission_index = len(flight.scenario["waypoints"]) - 1
         pad = flight.scenario["waypoints"][-1]
-        state = dict(flight.snapshot(), time_s=11., altitude_m=21.7, grounded=False,
-                     north_m=pad["north_m"] + 74., east_m=pad["east_m"], north_mps=-10., east_mps=0.)
-        route_command(flight, state)
+        flight.action("transition_mode", dict(direction="reverse", mode="path"))
+        flight.action("takeoff")
+        flight.step(.04)
+        put(flight, pad["north_m"] + 74., pad["east_m"], 21.7, north_mps=-10.)
+        flight._continue_at("route_cruise", len(flight.scenario["waypoints"]) - 1)
+        flight.step(.04)
         assert flight.test_phase == "recover"
         at_handover = flight.transition.route_height
-        assert at_handover == pytest.approx(16.8 + .065 * 74.)
-        _, _, climb, _ = route_command(flight, state)
-        assert flight.transition.route_height == pytest.approx(at_handover)
-        assert climb < 0.
+        assert at_handover == pytest.approx(16.8 + .065 * 74., abs=.1)
+        flight.step(.04)
+        assert flight.transition.route_height == pytest.approx(at_handover, abs=.1)
     finally:
         flight.close()
 
@@ -1305,7 +1297,8 @@ def test_original_source_vs_packaged_raw_dynamics(model_id, tmp_path):
     import_models(source, tmp_path / "reimport")
     for path in (tmp_path / "reimport").rglob("*"):
         if path.is_file():
-            assert path.read_bytes() == (PACKAGE / path.relative_to(tmp_path / "reimport")).read_bytes()
+            packaged = (PACKAGE / path.relative_to(tmp_path / "reimport")).read_bytes()
+            assert path.read_bytes() == packaged.replace(b"\r\n", b"\n")  # a checkout may have the line ends of Windows
     # The original model's external file/socket declarations are unnecessary for this comparison.
     baseline = tmp_path / "baseline"
     for name in ("engine", "systems"):
@@ -1530,3 +1523,18 @@ def test_return_to_the_hover_keeps_each_rotor_pair_together(model_id):
         assert apart < .08
     finally:
         flight.close()
+
+
+def test_a_flight_closed_while_it_steps_ends_with_a_refusal():
+    """Only the end of a flight may come from elsewhere: here from the air it flies in, as from another thread."""
+    def air(seconds):
+        if seconds > .1:
+            runtime.close()
+        return 0., 0., 0.
+
+    runtime = Kp2Runtime("kp2c_v21", VdtSimpleFlight, wind_field=air)
+    runtime.step(0., 0., 1., 0., .1)
+    with pytest.raises(RuntimeError):
+        runtime.step(0., 0., 1., 0., .2)
+    with pytest.raises(RuntimeError):
+        runtime.observe()

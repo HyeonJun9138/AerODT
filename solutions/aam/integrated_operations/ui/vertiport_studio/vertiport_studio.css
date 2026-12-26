@@ -21,13 +21,17 @@
 .vs-frame{display:flex;align-items:center;gap:8px;min-width:0}
 .vs-frame [hidden]{display:none!important}
 .vs-frame__views{flex:0 1 auto}
-.vs-frame__tools{flex:0 1 auto;justify-content:flex-end}
+.vs-frame__tools{flex:0 1 auto;min-width:min-content;justify-content:flex-end}
+/* A bar short of room shortens the sentence of the state first (whole in its tooltip), then the name of the document. */
+.studio-shell__tools:has(.vs-frame__tools){flex:0 999 auto;min-width:min-content}
+.vs-status-room{display:grid;grid-template-columns:minmax(24px,max-content);min-width:0}
+.vs-status-room:has(>.vs-status:empty){display:none}
 /* The document: its name, ▾ (열기 · 새로 만들기) and 저장, one group */
 .vs-doc{display:flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0}
 .vs-frame .vs-modes{flex:none}
 /* In the bar the name is as wide as its words, so ▾ and 저장 stand right after it. */
 .vs-frame .vs-name{field-sizing:content;width:auto;max-width:clamp(120px,20cqi,280px)}
-.vs-frame .vs-status{flex:0 1 auto;min-width:0}
+.vs-frame .vs-status{min-width:0}
 .vs-frame .vs-check-chip,.vs-frame .adt-btn{flex:none}
 .vs-frame__primary{display:flex;align-items:center;gap:8px}
 .vs-panel-sets{display:flex;align-items:center;gap:2px}

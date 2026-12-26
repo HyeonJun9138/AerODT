@@ -1,6 +1,7 @@
 """The sole authority for this web runtime's current live entity state."""
 import math
 from engine.contracts.live import Snapshot
+from engine.contracts.live_entities import LiveEntities
 
 
 class TwinWorld:
@@ -32,10 +33,15 @@ class TwinWorld:
         return self._commit(entities, state_time, sources, self._snapshot.epoch + 1)
 
     def _commit(self, entities, state_time, sources, epoch):
-        entities = tuple(entities)
-        if len({entity.entity_id for entity in entities}) != len(entities):
+        if isinstance(entities, LiveEntities):  # finished and never changed: kept as it is
+            repeated, finite = entities.repeats_a_name, entities.has_only_finite_places
+        else:
+            entities = tuple(entities)
+            repeated = len({entity.entity_id for entity in entities}) != len(entities)
+            finite = repeated or all(math.isfinite(x) for entity in entities for x in entity.position_ecef_m)
+        if repeated:
             raise ValueError("Duplicate entity ID")
-        if any(not all(math.isfinite(x) for x in entity.position_ecef_m) for entity in entities):
+        if not finite:
             raise ValueError("Non-finite entity position")
         self._snapshot = Snapshot(1, self._snapshot.sequence + 1, state_time,
                                   entities, tuple(sources), epoch)

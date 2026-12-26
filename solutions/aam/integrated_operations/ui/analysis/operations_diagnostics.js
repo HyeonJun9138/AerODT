@@ -1,4 +1,4 @@
-import {value,minutes,clock} from './operations_charts.js';
+import {value,minutes,clock,withCommas} from './operations_charts.js';
 import {renderPlanFit} from './operations_plan_fit.js';
 
 const BASE='/api/simulation/analysis/diagnostics';
@@ -50,7 +50,7 @@ export class OperationsDiagnostics {
   }
   filterTitle(){
     const n=Object.values(this.filters).filter(Boolean).length;
-    return n?`분석 조건 · ${n}개 적용`:'분석 조건';
+    return n?`분석 조건, ${n}개 적용`:'분석 조건';
   }
   async refresh(force=false){
     if(!this.active()||(!force&&(this.pending||this.selected)))return;
@@ -74,8 +74,8 @@ export class OperationsDiagnostics {
     if(!d?.available){this.host.append(v.note(d?'운항 기록 미선택':'불러오는 중'),v.button('진단 다시 불러오기',()=>void this.refresh(true)));return;}
     if(JSON.stringify(this.filters)!==JSON.stringify(this.displayedFilters))this.host.append(v.note('이전 조회 조건의 결과, 새 조건 응답 대기'));
     this.host.append(v.e('div',{class:'oa-toolbar oa-diagnostic-head'},
-      Object.assign(v.note(`${clock(d.meta.observed_s)} 기준 · ${value(d.meta.selected_sorties)}편`),
-      {title:`${d.meta.source_kind||'simulation'} · ${d.meta.snapshot_id}`}),
+      Object.assign(v.note(`${clock(d.meta.observed_s)} 기준, ${value(d.meta.selected_sorties)}편`),
+      {title:`${d.meta.source_kind||'simulation'}, ${d.meta.snapshot_id}`}),
       v.button('JSON 내려받기',()=>void this.download())));
     if(this.tab==='plan_fit')this.host.append(renderPlanFit(v,d,{inspect:id=>void this.inspect(id)}));
     else this.paintDiagnosis(d);
@@ -100,7 +100,7 @@ export class OperationsDiagnostics {
           `${minutes(r.observed.mean_s)} / ${minutes(r.observed.p95_s)}`,minutes(r.observed.max_s),`${r.ongoing_sorties}편`]))));
     for(const f of d.findings){
       const evidence=v.e('details',{},v.e('summary',{text:`근거 ${f.evidence.length}건, 관련 ${f.affected_sorties}편`}),
-        v.table(['사건','시각','순번','편 / 근거'],f.evidence.map(e=>[e.kind,clock(e.time_s),value(e.event_sequence),e.reason||e.flight_id||'—'])),
+        v.table(['사건','시각','순번','편 / 근거'],f.evidence.map(e=>[e.kind,clock(e.time_s),value(e.event_sequence),withCommas(e.reason)||e.flight_id||'—'])),
         ...f.flight_ids.map(id=>v.button(id,()=>void this.inspect(id))));
       this.host.append(v.card(`${LEVEL[f.evidence_level]||f.evidence_level}: ${f.title}`,f.detail,evidence,v.note(f.next_check),v.note(f.limitations)));
     }

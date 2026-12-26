@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import math
 import random
 from functools import partial
 from threading import Thread

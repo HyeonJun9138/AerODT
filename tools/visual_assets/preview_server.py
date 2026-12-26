@@ -12,6 +12,9 @@ from asset_library import ROOT, LIBRARY, safe_path, check_id, write_json
 OUTPUT = ROOT / "data/workspace/visual_assets/browser"
 VENDOR = ROOT / "data/workspace/environment/visual_assets/node_modules/three"
 PREVIEW = Path(__file__).parent / "preview"
+# What a page here can ask for. The studio's stage finds its files under the addresses that the program gives them.
+FOLDERS = {"/library/": LIBRARY, "/visual-assets/": LIBRARY, "/vendor/": VENDOR, "/solutions/cinema/": ROOT / "solutions/cinema",
+           "/visualization/": ROOT / "visualization/web", "/": PREVIEW}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -19,13 +22,12 @@ class Handler(BaseHTTPRequestHandler):
         route = unquote(urlsplit(self.path).path)
         if route == "/favicon.ico":
             self.send_response(204); self.end_headers(); return
-        roots = {"/library/": LIBRARY, "/vendor/": VENDOR, "/": PREVIEW}
         try:
             if route == "/rotor_linkage.js":
                 file = ROOT / "visualization/web/rotor_linkage.js"
             else:
-                prefix = next(p for p in roots if route.startswith(p))
-                file = safe_path(roots[prefix], route[len(prefix):] or "index.html")
+                prefix = next(p for p in FOLDERS if route.startswith(p))
+                file = safe_path(FOLDERS[prefix], route[len(prefix):] or "index.html")
             if not file.is_file():
                 self.send_error(404); return
             content = file.read_bytes()

@@ -139,6 +139,9 @@ body[data-app-sidebar][data-app-surface="map"]:not([data-focus]):has(.app-sideba
 .adb-menu>summary::after{content:' ▴';color:var(--lt-text-b4d4dcff,#b4d4dc)}.adb-menu>summary::-webkit-details-marker{display:none}
 .adb-menu[open]>summary{background:var(--lt-bg-304b58ff,#304b58)}.adb-menu-items{position:absolute;bottom:calc(100% + 8px);left:0;z-index:60;display:grid;gap:6px;min-width:150px;padding:8px;border:1px solid var(--lt-edge-8ca1ac77,#8ca1ac77);border-radius:9px;background:var(--chrome-surface,#556067);box-shadow:0 8px 30px #0005}
 .adb-menu-items .adb-button{text-align:left;min-height:36px}
+/* The bar at the top has the views of a single flight: the strip keeps the places inside the cabin, and no menu without them. */
+.adb-menu-items [data-in-bar=true]{display:none!important}
+.adb-menu[data-in-bar=true]:not(:has(.adb-cockpit-extra>:not([hidden]))){display:none}
 .adb-cockpit-extra:empty,.adb-cockpit-extra:has(>[hidden]){display:none}
 .adb-cockpit-extra .cockpit-dock-group{border-top:1px solid var(--lt-edge-ffffff1c,#ffffff1c);margin-top:3px;padding:10px 0 2px}
 .adb-cockpit-extra .cockpit-dock-group[hidden]{display:none}
@@ -246,6 +249,10 @@ body[data-workspace-mode=operations]:not([data-focus]) .aircraft-dashboard .adb-
 .aircraft-dashboard summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
 .aircraft-dashboard .adb-menu-items{color:var(--adt-color-text-1);background:var(--adt-color-surface-overlay-solid);border-color:var(--adt-color-border);box-shadow:var(--adt-shadow-overlay)}
 .aircraft-dashboard .adb-menu:last-of-type .adb-menu-items{left:auto;right:0}
+/* With a row of its own the buttons stand at the left end of the strip: a menu held at its right edge went under the sidebar. */
+@container aircraft-strip (min-width:621px){
+  .aircraft-dashboard:is([data-manual=true],[data-instruments=true]) .adb-menu:last-of-type .adb-menu-items{left:0;right:auto}
+}
 .aircraft-dashboard .adb-surface:has(.adb-menu[open]){overflow:visible}
 .aircraft-dashboard .adb-value{color:var(--adt-color-text-1)}
 .aircraft-dashboard .adb-instruments[hidden]{display:none}

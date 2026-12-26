@@ -15,8 +15,8 @@ export function articleSelector(v){
   const {piece,t}=v;
   return `<label class="fl-text fl-drive fl-subject">${t('시험 대상','Test object')}
     <select data-article="kind">
-      <option value="aircraft">${esc(v.d.name)} · ${t('기체','Aircraft')}</option>
-      ${Object.entries(subjects(t)).map(([id,name])=>'<option value="'+id+'" '+(piece?.kind===id?'selected':'')+'>'+name+(id==='wing'?' · NACA':'')+'</option>').join('')}
+      <option value="aircraft">${esc(v.d.name)}, ${t('기체','Aircraft')}</option>
+      ${Object.entries(subjects(t)).map(([id,name])=>'<option value="'+id+'" '+(piece?.kind===id?'selected':'')+'>'+name+(id==='wing'?' (NACA)':'')+'</option>').join('')}
     </select></label>`;
 }
 
@@ -49,7 +49,7 @@ export function changeArticle(v,el,commit){
       el.value=a.code;
       const feedback=v.query('#fl-foil-range');
       feedback.classList.add('fl-warnings');
-      feedback.textContent=t('지원하지 않는 번호입니다. '+a.code+' 유지 · 4자리 또는 210·220·230·240·250 계열 · 두께 6~24%',
+      feedback.textContent=t('지원하지 않는 번호, '+a.code+' 유지, 4자리 또는 210, 220, 230, 240, 250 계열, 두께 6~24%',
         'Unsupported section. Kept '+a.code+'. Use four digits or 210/220/230/240/250 with thickness 6–24%.');
       return;
     }
@@ -60,7 +60,7 @@ export function changeArticle(v,el,commit){
   }
   if(!['angle','speed'].includes(key)||el.type==='number'&&!commit)return;
   if(!el.validity.valid||!Number.isFinite(el.valueAsNumber)){
-    el.value=a[key];v.notify(t('범위를 확인하세요.','Check the range.')+' '+el.min+' – '+el.max,true);return;
+    el.value=a[key];v.notify(t('허용 범위','Limits')+' '+el.min+'~'+el.max,true);return;
   }
   a[key]=el.valueAsNumber;
   for(const input of v.root.querySelectorAll('[data-article="'+key+'"]'))if(input!==el)input.value=el.value;
@@ -85,8 +85,8 @@ function sectionInputs({piece:{code},t}){
     ${list.map(id=>'<option value="'+id+'" '+(id===code?'selected':'')+'>NACA '+id+'</option>').join('')}</select></label>
     <label class="fl-text">${t('번호 직접 입력','Custom code')}<input type="text" inputmode="numeric" data-article="code"
       maxlength="5" pattern="[0-9]{4,5}" value="${code}" aria-describedby="fl-foil-range"></label>
-    </div><small id="fl-foil-range" class="fl-hint" role="status">${t('4자리 또는 210·220·230·240·250 계열 · 두께 6~24%',
-    'Four digits or 210/220/230/240/250 · thickness 6–24%')}</small>`;
+    </div><small id="fl-foil-range" class="fl-hint" role="status">${t('4자리 또는 210, 220, 230, 240, 250 계열, 두께 6~24%',
+    'Four digits or 210/220/230/240/250, thickness 6–24%')}</small>`;
 }
 export function specimenPanel(v){
   const {t,piece:a}=v,wing=a.kind==='wing';
@@ -95,7 +95,7 @@ export function specimenPanel(v){
     (['sphere','cylinder'].includes(a.kind)?'':articleField(a,'angle',pitch,wing?-20:-90,wing?24:90,.5,'°'))+
     choices('tracer',[['line',t('유선','Lines')],['smoke',t('연무','Smoke')],['off',t('끄기','Off')]],
       v.flow?v.flowStyle:'off','fl-flow-style')+
-    check(t('표면 압력 · Cp','Surface pressure · Cp'),v.pressure,'pressure')+
+    check(t('표면 압력 (Cp)','Surface pressure (Cp)'),v.pressure,'pressure')+
     '<div class="fl-piece-summary"></div>'+
     '<details class="fl-fold" data-fold="sample"><summary>'+t('계산 기준과 상세 결과','Model and details')+
     '</summary><div class="fl-piece-result"></div></details>';
@@ -104,26 +104,19 @@ export function specimenReadings(v){
   const {t,piece:a}=v,{solution:s}=v.stage.rig;
   const q=.5*v.stats.rho*a.speed*a.speed,wing=a.kind==='wing',hasWind=q>0;
   const cells=[[t('풍속','Wind'),num(a.speed,0),'m/s'],[t('동압','Dynamic pressure'),smart(q),'Pa']];
-  if(wing)cells.push([t('받음각','Incidence'),num(a.angle),'°'],[t('단면 양력계수 · 정상','Steady section lift'),hasWind?num(s.cl,2):'–','Cl']);
+  if(wing)cells.push([t('받음각','Incidence'),num(a.angle),'°'],[t('단면 양력계수 (정상)','Steady section lift'),hasWind?num(s.cl,2):'–','Cl']);
   else cells.push([t('기준 길이','Reference'),1,'m'],[t('공기 밀도','Density'),num(v.stats.rho,3),'kg/m³']);
   const node=v.query('.fl-piece-result'),summary=v.query('.fl-piece-summary');
   if(node&&summary){
     const model=v.stage.wake.grid;
     summary.innerHTML=!hasWind?hint(t('송풍 정지','Blower off')):v.wakeEnabled?
-      hint(t('유동과 함께 중앙 단면의 와류를 표시합니다. 청록과 주황은 서로 반대 방향입니다.','The central wake follows the flow. Cyan and amber indicate opposite rotation.'))+
       line(t('2D 모형 레이놀즈수','2D model Reynolds number'),model?.re??'–'):
       '';
-    if(v.wakeEnabled&&wing&&Math.abs(s.cl)>.025)summary.innerHTML+=hint(t('날개 끝의 두 와류는 서로 반대 방향으로 회전합니다.','The two tip vortices turn in opposite directions.'));
-    if(wing&&hasWind&&Math.abs(a.angle)>=12)summary.innerHTML+=hint(t('큰 받음각에서 실속은 양력계수에 반영되지 않습니다.',
-      'The section lift estimate omits high-angle stall.'));
+    if(wing&&hasWind&&Math.abs(a.angle)>=12)summary.innerHTML+=hint(t('큰 받음각, 실속 미반영','High incidence, stall not modelled'));
     node.innerHTML=(wing&&hasWind?chordProfile(t,s.profile):'')+
-      hint(wing?t('시위 1 m · 폭 4 m. 단면 Cl과 Cp는 정상 패널법으로 추정합니다. 날개 끝은 순환 기반 근사입니다.',
-        '1 m chord · 4 m span. Steady section panels estimate Cl and Cp. Tip roll-up uses estimated circulation.'):
-        a.kind==='sphere'?t('지름 1 m. 구 표면 압력과 양옆 유선은 3차원 포텐셜 유동으로 추정합니다.','1 m diameter. Surface Cp and off-plane paths use potential flow around a sphere.'):
-        t('기준 길이 1 m. 압력과 양옆 유선은 단면 패널법으로 추정합니다. 회색 면은 계산에서 제외됩니다.',
-          '1 m reference length. Section panels estimate pressure and off-plane flow. Grey faces are excluded.'))+
-      hint(t('중앙 단면의 유선과 와류는 저레이놀즈수 모형으로 계산합니다. 3차원 난류나 항력은 예측하지 않습니다.',
-        'A low-Re model drives the midsection wake and its paths. It does not predict full 3D turbulence or drag.'));
+      line(t('크기','Size'),wing?t('시위 1 m, 폭 4 m','1 m chord, 4 m span'):a.kind==='sphere'?t('지름 1 m','1 m diameter'):t('기준 길이 1 m','1 m reference length'))+
+      line(t('표면 압력','Surface pressure'),a.kind==='sphere'?t('3차원 포텐셜 유동','Potential flow around a sphere'):t('단면 패널법','Section panels'))+
+      line(t('후류','Wake'),t('저레이놀즈수 2D 모형','Low-Re 2D model'));
   }
   return '<div class="fl-inflight">'+cells.map(c=>fact(...c)).join('')+'</div>';
 }

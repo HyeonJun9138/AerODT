@@ -5,6 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {MARK_LOOP_MS} from '../../../platform/web/shell/mode_loading_entry.js';
+import {StudioShell} from '../../../platform/web/shell/studio_shell.js';
+import {miniDocument} from './shell_dom.mjs';
 
 const read=path=>readFileSync(browserResourceFile('/static/'+path),'utf8');
 
@@ -15,7 +17,7 @@ test('a mode that opens the shared map is entered from its card, and its screen 
   assert.match(app,/navigateMode:\(item,swap\)=>\{\s*if\(opensSimulation\(item\)\)loadingEntry\.enterFrom\(item,swap\);/);
   const open=app.slice(app.indexOf('const openMode=async'),app.indexOf('const home=new HomeScreen'));
   const shown=open.indexOf("covers.open('operations'"),held=open.indexOf('await loadingEntry.held()');
-  const applied=open.indexOf('applySolution(solution,item,panel)'),revealed=open.indexOf('revealWorkspace(solution.domain)'),closed=open.indexOf('cover.close()');
+  const applied=open.lastIndexOf('applySolution(solution,item,shown)'),revealed=open.indexOf('revealWorkspace(solution.domain)'),closed=open.indexOf('cover.close()');
   assert.ok(shown>=0&&held>shown,'the screen is shown before the entry has anything to hold');
   assert.ok(applied>held&&revealed>held,'the map\'s own entry is not played behind a screen that is still up');
   assert.ok(closed>revealed);
@@ -34,6 +36,29 @@ test('both drone routes keep the mode loader open through scene preparation',()=
   const close=open.indexOf('cover.close()',ready);
   assert.ok(show>=0 && show<mount && mount<model && model<ready && ready<close);
   assert.match(app,/await openMode\(solution,next,'kp2_mini'\)/);
+});
+
+test('a design saved since the flight room was opened is flown in a room made anew, every other aircraft in the one that is there',async()=>{
+  const app=read('app.js'),source=app.slice(app.indexOf('const openDroneStudio=async('),app.indexOf('  // A directory shortcut opens an editor'));
+  const document=miniDocument(),root=document.createElement('dialog');root.hidden=true;
+  for(const name of ['title','body','back','theme']){const part=document.createElement('div');part.setAttribute('data-studio-'+name,'');root.append(part);}
+  const design='lab_'+'a'.repeat(24),served=['kp2a','joby_s4'],failed=[];let made=0;
+  const studioShell=new StudioShell({document,root,directory:document.createElement('div'),pages:{drone_flight:async()=>{
+    made++;
+    const config={models:served.map(id=>({id}))};
+    return {config,modelId:'kp2a',model:{},label:()=>'',async prepare(){},activate(){},deactivate(){},destroy(){},
+      selectModel(id){if(config.models.some(model=>model.id===id))this.modelId=id;}};
+  }}});
+  const cover={active:true,preview(){},detail(){},flightProgress(){},close(){},fail:hint=>failed.push(hint)};
+  const page={window:{},operationsLoading:{open:false},home:{language:'ko'},studioShell,covers:{open:()=>cover},workspaceLabel:()=>'',goAbove(){}};
+  const open=new Function('page','with(page){'+source+'return openDroneStudio;}')(page);
+  const item={id:'practice',opens:'drone_flight',label:'자유 비행'},solution={id:'flight_test_twin',domain:'drone',label:'비행 시뮬레이션',stages:[{items:[item]}]};
+  for(const [id,rooms] of [['kp2a',1],['joby_s4',1],[design,2],['kp2a',2]]){
+    if(id===design)served.push(design);
+    await open(solution,item,{modelId:id});
+    assert.deepEqual([studioShell.opened.get('drone_flight').studio.modelId,made,failed],[id,rooms,[]]);
+    studioShell.close();
+  }
 });
 
 test('the card and the loading screen draw the same mark, on the same square',()=>{
@@ -134,11 +159,14 @@ test('the cover has no invented percentage and only its current flight may updat
 test('KP flight and drone receive separate cancel actions through the shared loading screen',async()=>{
   const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
-  const a=loader.open('vdt',{title:'비행체 성능 시험',label:'준비 중',cancel(){}});
-  assert.equal(get('#operations-loading-return').textContent,'기체 설정으로');
+  const a=loader.open('vdt',{title:'비행 시뮬레이션',label:'준비 중',cancel(){}});
+  assert.equal(get('#operations-loading-return').textContent,'돌아가기','the shelf the flight was started from');
   a.close();
+  const test=loader.open('vdt',{title:'성능 시험',label:'준비 중',visual:true,cancel(){}});
+  assert.equal(get('#operations-loading-return').textContent,'시험 조건으로');
+  test.close();
   const b=loader.open('drone',{title:'Drone',language:'en',label:'Preparing',cancel(){}});
-  assert.equal(get('#operations-loading-return').textContent,'Back to tasks');
+  assert.equal(get('#operations-loading-return').textContent,'Back');
   b.detail('Airport');b.progress(1);
   assert.equal(get('.operations-loading-bar')['aria-valuenow'],'99','ready is signaled by the scene, not the last tile');
   get('#operations-loading-return').onclick();

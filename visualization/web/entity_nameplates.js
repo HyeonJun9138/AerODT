@@ -40,7 +40,7 @@ const OWNED_PREFIX = '내 조종 ';
 // The tone of a status word: what the dot beside it says before it is read.
 const TONES = {
   flying: ['이륙', '상승', '항로 비행', '순항', '접근', '접근 재개', '착륙'],
-  ground: ['지상 이동 (출발)', '지상 이동 (도착)'],
+  ground: ['출발 지상이동', '도착 지상이동'],
   waiting: ['체공 진입', '체공', '지상 대기', '지상 이동 감속'],
   charging: ['충전', '충전 중'],
   ready: ['충전 완료'],
@@ -106,7 +106,7 @@ export class NameplateCollection {
     this.billboards = new C.BillboardCollection(scene ? {scene} : undefined);
     this.layer = null;
     this.plates = new Set(); this.images = new Map(); this.widths = new Map();
-    this.statusWords = new Map();
+    this.words = new Map(); this.translate = text => text;
     this.palette = null; this.generation = 0; this.measurer = null;
     const view = document?.defaultView ?? globalThis;
     // Drawn, not styled: a theme change or a late web font has to be heard.
@@ -181,17 +181,17 @@ export class NameplateCollection {
     this.stopFrame?.(); this.stopFrame = null;
     this.layer?.remove(); this.layer = null;
   }
-  // Store just the finite phase vocabulary. Never translate callsigns, use
-  // rendered text to choose a colour, or run a phrasebook every frame.
+  // What a plate says in the language of the page: a status, and the 내 조종 before a name. Each text is looked up when
+  // it first comes, not every frame. Never translate callsigns or use rendered text to choose a colour.
+  word(text) {
+    if (!this.words.has(text)) this.words.set(text, this.translate(text) || text);
+    return this.words.get(text);
+  }
   setStatusWords(translate) {
-    const next = new Map();
-    for (const phase of UAM_STATUS_WORDS) {
-      const label = translate(phase);
-      if (label && label !== phase) next.set(phase,label);
-    }
-    if (next.size === this.statusWords.size && [...next].every(([k,v]) => this.statusWords.get(k) === v)) return;
-    this.statusWords = next;
-    this.restyle();
+    this.translate = translate;
+    const before = this.words;
+    this.words = new Map();
+    if ([...before].some(([text, said]) => this.word(text) !== said)) this.restyle();
   }
   // The theme changed or the font arrived: every picture is stale. The atlas
   // keeps the old ones (it cannot give them back), which is two small sets.
@@ -236,9 +236,9 @@ export class NameplateCollection {
   }
   // The two halves of a plate and how wide each is.
   layout(text) {
-    const {name, status, owned} = plateParts(text);
+    const {name: said, status, owned} = plateParts(text), name = owned ? this.word(said) : said;
     const nameWidth = name ? PAD + this.textWidth(name, NAME_FONT, 12) + (status ? SEAM : PAD) : 0;
-    const statusWidth = status ? (name ? SEAM : PAD) + DOT + DOT_GAP + this.textWidth(this.statusWords.get(status) ?? status, STATUS_FONT, 11) + PAD : 0;
+    const statusWidth = status ? (name ? SEAM : PAD) + DOT + DOT_GAP + this.textWidth(this.word(status), STATUS_FONT, 11) + PAD : 0;
     return {name, status, owned, nameWidth, statusWidth, width: nameWidth + statusWidth, height: name || status ? PLATE_HEIGHT : 0};
   }
   // The size of the plate a label of this text would be, for laying names out before any is made.
@@ -258,7 +258,7 @@ export class NameplateCollection {
     const view = this.document?.defaultView ?? globalThis;
     const ratio = Math.max(2, Math.ceil(view.devicePixelRatio || 1));
     const width = kind === 'name' ? PAD + this.textWidth(text, NAME_FONT, 12) + (caps === 'left' ? SEAM : PAD)
-      : (caps === 'right' ? SEAM : PAD) + DOT + DOT_GAP + this.textWidth(this.statusWords.get(text) ?? text, STATUS_FONT, 11) + PAD;
+      : (caps === 'right' ? SEAM : PAD) + DOT + DOT_GAP + this.textWidth(this.word(text), STATUS_FONT, 11) + PAD;
     const entry = {id, canvas: context ? canvas : null, width, height: PLATE_HEIGHT};
     this.images.set(id, entry);
     if (!context) return entry;
@@ -298,7 +298,7 @@ export class NameplateCollection {
       context.fillStyle = palette[statusTone(text) === 'ground' ? 'ground_' : statusTone(text)] ?? palette.idle;
       context.beginPath(); context.arc(start + DOT / 2, PLATE_HEIGHT / 2, DOT / 2, 0, Math.PI * 2); context.fill();
       context.font = `${STATUS_FONT} ${palette.font}`; context.fillStyle = palette.status;
-      context.fillText(this.statusWords.get(text) ?? text, start + DOT + DOT_GAP, PLATE_HEIGHT / 2 + .5);
+      context.fillText(this.word(text), start + DOT + DOT_GAP, PLATE_HEIGHT / 2 + .5);
     }
     return entry;
   }
@@ -341,7 +341,7 @@ class Nameplate {
         const C = collection.C;
         part = this.parts[index] = collection.billboards.add({id: this.id, position: this.position_, show: false,
           horizontalOrigin: C.HorizontalOrigin?.LEFT, verticalOrigin: C.VerticalOrigin?.BOTTOM,
-          disableDepthTestDistance: this.depth});
+          disableDepthTestDistance: this.depth, eyeOffset: this.eye});
       }
       if (part.imageKey !== entry.id) {
         part.imageKey = entry.id;
@@ -359,7 +359,7 @@ class Nameplate {
     const {collection} = this, layer = collection.layer;
     if (!layer) return;
     const d = collection.document, palette = collection.colours();
-    const status = layout.status ? collection.statusWords.get(layout.status) ?? layout.status : '';
+    const status = layout.status ? collection.word(layout.status) : '';
     const key = `${collection.generation}|${layout.name}|${status}|${layout.owned ? 1 : 0}${this.marked_ ? 1 : 0}`;
     if (!layout.name && !layout.status) {this.node?.remove(); this.node = null; this.nodeKey = null; return;}
     if (!this.node) {
@@ -415,6 +415,8 @@ class Nameplate {
     for (const part of this.parts) if (part) part.color = colour;
   }
   reveal() {for (const part of this.parts) if (part) part.show = this.shown && Boolean(this.text);}
+  // A shift in the eye plane: it holds the plate of a followed aircraft on whole pixels (flight_layer.js).
+  set eyeOffset(value) {this.eye = value; for (const part of this.parts) if (part) part.eyeOffset = value;}
   get show() {return this.shown;}
   set show(value) {this.shown = Boolean(value); this.reveal();}
   get position() {return this.position_;}

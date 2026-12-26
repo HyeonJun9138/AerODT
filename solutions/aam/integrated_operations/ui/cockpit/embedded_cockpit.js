@@ -10,6 +10,9 @@ const mean = value => {
   return list.length ? list.reduce((a, b) => a + b, 0) / list.length : undefined;
 };
 
+// How far the rotors that tilt were measured from upright, in a flight that says it only on its way to the wing.
+const measuredTilt = actuators => mean(Object.values(actuators?.tilts ?? {}).map(hinge => hinge?.actual_rad * 180 / Math.PI));
+
 // The flight room's state, as the state the cockpit displays read. Only what was measured is
 // passed; the displays dash what is missing.
 export function seatState(state = {}) {
@@ -31,7 +34,8 @@ export function seatState(state = {}) {
   const soc = state.vdt?.battery?.soc_pct ?? state.battery_pct;
   const telemetry = {
     battery_soc_pct: finite(soc) ? soc : undefined, rotor_rpm: mean(state.rotors_rpm),
-    tilt_deg: mean(state.nacelles?.tilt_from_vertical_deg ?? state.vdt?.tilt_from_vertical_deg),
+    tilt_deg: mean(state.nacelles?.tilt_from_vertical_deg ?? state.vdt?.tilt_from_vertical_deg ?? state.tilt_deg)
+      ?? measuredTilt(state.actuator_observation),
     flight_phase: typeof state.flight_regime === 'string' ? state.flight_regime : undefined,
   };
   if (state.vdt?.battery) telemetry.energy = state.vdt.battery;

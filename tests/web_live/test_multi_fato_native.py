@@ -17,7 +17,7 @@ def test_four_shared_fatos_complete_native_flights_with_frozen_routes_and_observ
                            for i in range(1,5)], vertiports=ports)
     try:
         library=NativePilotLibrary()
-    except (OSError,RuntimeError):
+    except (OSError,RuntimeError, ValueError):
         pytest.skip('Native pilot library unavailable')
     engine=ScenarioEngine(schedule,vertiports=ports,network=base._network,pilots=ScenarioPilots(library,workers=2),
                           ground_control=VertiportGroundControl() if controlled else None)

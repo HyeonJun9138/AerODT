@@ -6,6 +6,7 @@
 // dropped. A picture is taken in the shape of the place it fills, with as many pixels as the student's learned
 // picture has (pictureSize). The pictures are encoded, sent and their photographs decoded by a worker of their own
 // (photoreal_worker.js), off the page's thread.
+import {workspaceUrl} from '../../../../../platform/web/shell/simulation_workspace.js';
 const ENDPOINT='/api/v1/drone/urban/photoreal';
 const IN_HAND=2;
 
@@ -100,7 +101,7 @@ export function groundWarp(shown,current){
 
 function startWorker(){
   if(typeof Worker!=='function')return null;
-  try{return new Worker(new URL('./photoreal_worker.js',import.meta.url),{type:'module'});}
+  try{return new Worker(workspaceUrl(new URL('./photoreal_worker.js',import.meta.url)),{type:'module'});}
   catch{return null;}
 }
 

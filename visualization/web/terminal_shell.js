@@ -17,7 +17,7 @@
 // and it is built when the pilot steps out onto the deck rather than when they
 // start down the stairs, which is the one moment they are standing still.
 
-import {terminalFitout} from './terminal_fitout.js?v=20260922-fitout';
+import {terminalFitout} from './terminal_fitout.js';
 
 const PALETTE = {
   floor: '#3c4a52', ceiling: '#1b262c',

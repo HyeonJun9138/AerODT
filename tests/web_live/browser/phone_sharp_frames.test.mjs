@@ -74,7 +74,7 @@ test('the strip writes each of its route lines once a report, with what it will 
   const paint = strip.slice(strip.indexOf('  paintMission() {'), strip.indexOf('  paintMission() {') + 4200);
   assert.equal(paint.match(/text\(this\.timing,/g).length, 1);
   assert.equal(paint.match(/text\(this\.eta,/g).length, 1);
-  assert.match(paint, /text\(this\.timing, replayed \? '' : overview\.timing\);/);
+  assert.match(paint, /text\(this\.timing, replayed \|\| byHand \? '' : overview\.timing\);/);
   assert.match(paint, /const replayed=Boolean\(this\.entity\?\.monitor_replay\)/);
 });
 

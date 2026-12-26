@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "module": "external_sources",
+  "label": "External Sources",
+  "group": "engine",
+  "summary": "바깥에서 받는 자료: 공역, 지형, 건물, 지도 사진, 지명, 날씨, 항공기와 위성의 위치",
+  "requires": [],
+  "owns": [
+    "communication/external/CMakeLists.txt",
+    "communication/external/aircraft",
+    "communication/external/aircraft_window.py",
+    "communication/external/airspace.py",
+    "communication/external/cesium_asset_endpoint.py",
+    "communication/external/cesium_buildings.py",
+    "communication/external/cesium_terrain.py",
+    "communication/external/place_names.py",
+    "communication/external/provider_reply.py",
+    "communication/external/satellite",
+    "communication/external/vworld.py",
+    "communication/external/vworld_far.py",
+    "communication/external/vworld_prefetch.py",
+    "communication/external/vworld_texture.py",
+    "communication/external/vworld_texture_worker.py",
+    "communication/external/weather_source.py",
+    "data/imagery"
+  ],
+  "must_not_import": [
+    "server",
+    "intelligence",
+    "engine.simulation",
+    "solutions"
+  ],
+  "status": "available"
+}

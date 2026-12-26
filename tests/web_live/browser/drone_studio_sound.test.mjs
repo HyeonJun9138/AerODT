@@ -132,12 +132,12 @@ function studio(family = 'multirotor') {
 test('a change of view is heard once, from its button or its number key; the pilot seat is a way in and a way out', () => {
   const {s, heard, key} = studio('vdt');
   assert.deepEqual(heard(), [], 'building the page asks for nothing');
-  s.chooseView('chase');
-  s.chooseView('chase');
-  key('Digit5');
+  s.chooseView('ground');
+  s.chooseView('ground');
+  key('Digit1');
   assert.equal(s.view, 'pilot');
   s.panel.views.get('ground').click();
-  key('Digit1');
+  key('Digit4');
   assert.deepEqual(heard(), ['ui.tab', 'trn.seat', ['trn.seat', {variant: 'out'}]]);
   // The buttons leave the sound to chooseView, or a press would be heard twice.
   for (const button of s.panel.views.values()) assert.equal(button.dataset.sound, 'none');
@@ -172,7 +172,7 @@ test('shell/sound reads each press of the studio as the plan says, and the keys\
   s.selectModel('other');
   assert.deepEqual([...p.models.values()].map(press), ['ui.tick', null]);
   // The segments need no marking: wind, takeoff type, handling and the sky are tabs, silent where already chosen.
-  assert.deepEqual(p.windSpeeds.map(press), ['ui.tab', null, 'ui.tab', 'ui.tab', 'ui.tab', 'ui.tab']);
+  assert.deepEqual(p.windSpeeds.map(press), ['ui.tab', null, 'ui.tab', 'ui.tab']);
   assert.deepEqual(p.launchButtons.map(press), ['ui.tab', 'ui.tab']);
   assert.deepEqual(p.setup.querySelectorAll('[data-flight-mode]').map(press), [null, 'ui.tab']);
   assert.deepEqual(p.lookButtons.map(press).filter(Boolean).length, p.lookButtons.length - 3, 'only the selected time, weather and quality stay silent');

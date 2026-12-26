@@ -17,7 +17,7 @@ import threading
 
 DAY = "day"
 SINGLE = "single"
-LABELS = {DAY: "다중 비행", SINGLE: "단일 비행"}
+LABELS = {DAY: "다수 비행", SINGLE: "계획 비행"}
 
 
 class TwinBusy(ValueError):

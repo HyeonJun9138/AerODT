@@ -7,7 +7,7 @@
 // cabin is behind the glazing; what is left here is the paint and the glass on the same nodes, in the same places,
 // at the same size, so the ducts tilt, the propellers turn and the doors open exactly as on the rig.
 //
-// usage (from C:\AeroDT): node tools/visual_assets/build_airtaxi_exterior_lod.cjs [--check]
+// usage (from the folder of the repository): node tools/visual_assets/build_airtaxi_exterior_lod.cjs [--check]
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');

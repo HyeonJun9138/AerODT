@@ -8,13 +8,18 @@
   "requires": [
     "sdc_simulation_models",
     "sdc_verification",
-    "sdc_state_coupling"
+    "sdc_state_coupling",
+    "foundation",
+    "shell"
   ],
   "owns": [
     "solutions/satellite/verification/runtime",
     "platform/server/web_dashboard/sdc_session.py",
     "communication/web/domains/satellite",
-    "solutions/satellite/verification/ui/sdc/operations"
+    "solutions/satellite/verification/ui/sdc/operations",
+    "solutions/satellite/mission_simulation/bindings/standin_functions.cpp",
+    "solutions/satellite/mission_simulation/missions.py",
+    "solutions/satellite/operations/ui/workspace.js"
   ],
   "must_not_import": [
     "solutions.aam.integrated_operations.mission",

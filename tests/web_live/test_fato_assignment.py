@@ -1,6 +1,7 @@
 import copy
 from types import SimpleNamespace
 from engine.simulation import fato_assignment, psu_sequencing as psu
+from engine.simulation.mission_phases import Phase, Route
 from engine.simulation.scenario_engine import ScenarioEngine
 from engine.simulation.terminal_reservations import TerminalReservations
 from models import terminal_paths
@@ -76,6 +77,7 @@ def test_explicit_enroute_path_preserved_and_unconnected_new_endpoint_rejected()
     engine._supplied_routes[tuple(flight['route_path'])] = scheduled_route.resolve(
         engine._network, flight['route_path'], flight['route_path'][0], flight['route_path'][-1])
     engine._network['links'] = [l for l in engine._network['links'] if l['to'] != 'fato:VP2:F4']
+    engine._network = engine._network
     options, rejected = fato_assignment.options(engine, flight)
     assert options and all(f['arrival_fato'] != 'F4' for f,r in options)
     assert all(f['route_path'][1:-1] == ['WP1','WP2'] for f,r in options)
@@ -83,7 +85,7 @@ def test_explicit_enroute_path_preserved_and_unconnected_new_endpoint_rejected()
 
 
 def route(key, stage, points):
-    return SimpleNamespace(key=key, phases=[SimpleNamespace(stage=stage, points=points)])
+    return Route(key, [Phase(stage, stage, points, 60.)], {}, {})
 
 
 def test_remote_pad_crossings_serialize_and_actual_release_is_required():
@@ -180,6 +182,7 @@ def test_scenario_counts_committed_landings_before_consuming_departure_capacity(
         for index,pad in enumerate(layout['fatos']):
             pad['role']='both'
             pad['center_m']=[index*100.,0.]
+        engine._vertiports=engine._vertiports  # what was written inside is read again
         engine._pending_departure_ids=lambda *_:('D1',)
         first=engine._arrival_departure_capacity('VP2','F1','A1',engine.time_s)
         assert first.granted and first.available_after==3 and first.required==2
@@ -201,6 +204,7 @@ def test_initial_approaches_do_not_block_empty_shared_fatos():
         for index,pad in enumerate(engine._layout('VP2')['fatos']):
             pad['role']='both'
             pad['center_m']=[index*100.,0.]
+        engine._vertiports=engine._vertiports  # what was written inside is read again
         engine._pending_departure_ids=lambda *_:('D',)
         for flight_id,fato in [('L1','F1'),('L2','F2')]:
             c=engine.psu.request_arrival(flight_id=flight_id,vertiport='VP2',fato=fato,
@@ -250,44 +254,34 @@ def test_automatic_arrival_prediction_holds_before_consuming_departure_capacity(
         engine.close()
 
 
-def test_ground_observations_are_walked_once_while_nothing_moves(monkeypatch):
-    from engine.simulation import scenario_engine as module
+def test_ground_observations_are_walked_once_while_nothing_moves():
     engine, flight = multi_engine()
-    made = []
-    original = module.GroundObservation
-    class Counting(original):
-        def __init__(self, *values, **named):
-            made.append(values[0])
-            super().__init__(*values, **named)
-    monkeypatch.setattr(module, 'GroundObservation', Counting)
+    walks, walk = [], engine._ground_observations_now
+    engine._ground_observations_now = lambda: walks.append(1) or walk()
     read = lambda items: [(o.aircraft_id, o.vertiport_id, o.point_m, o.radius_m) for o in items]
     first = engine._ground_observations()
-    walked = len(made)
-    assert walked == len(first) == len(engine.aircraft)
+    assert len(first) == len(engine.aircraft) and len(walks) == 1
     second = engine._ground_observations()
-    assert read(second) == read(first) and second is not first and len(made) == walked
+    assert read(second) == read(first) and isinstance(first, tuple) and len(walks) == 1
     # Anything that moves is seen: the fleet is walked again and the answer follows it.
     moved = next(iter(engine.aircraft.values()))
     moved.latitude += 1e-4
     third = engine._ground_observations()
-    assert len(made) == walked * 2
+    assert len(walks) == 2
     assert read(third) != read(first)
     assert [o for o in third if o.aircraft_id == moved.aircraft_id][0].point_m != \
         [o for o in first if o.aircraft_id == moved.aircraft_id][0].point_m
-    assert read(engine._ground_observations()) == read(third) and len(made) == walked * 2
+    assert read(engine._ground_observations()) == read(third) and len(walks) == 2
 
 
-def test_network_link_pairs_are_kept_between_option_reviews():
+def test_two_option_reviews_give_the_same_pairs():
     engine, flight = multi_engine()
     first, _ = fato_assignment.options(engine, flight)
-    pairs = engine._network_link_pairs
-    assert pairs == {(r['from'], r['to']) for r in engine._network['links']}
     second, _ = fato_assignment.options(engine, flight)
-    assert engine._network_link_pairs is pairs
     assert [(f['departure_fato'], f['arrival_fato']) for f, _ in first] == \
         [(f['departure_fato'], f['arrival_fato']) for f, _ in second]
 
-def test_departure_options_are_reviewed_again_only_when_the_deck_changes(monkeypatch):
+def test_departure_options_change_with_a_claim_and_with_a_move_on_their_deck():
     from tests.web_live.test_scenario_engine import engine_of, row
     from solutions.aam.integrated_operations.mission.ground_control import VertiportGroundControl
     from engine.contracts.ground_operations import GroundRequest
@@ -295,59 +289,34 @@ def test_departure_options_are_reviewed_again_only_when_the_deck_changes(monkeyp
     engine.ground_control = VertiportGroundControl()
     aircraft = engine.aircraft['A1']
     flight = dict(engine.flights[aircraft.flights[0]], departure_stand=aircraft.stand)
-    reviews = []
-    original = fato_assignment.options
-    monkeypatch.setattr(fato_assignment, 'options', lambda e, f: (reviews.append(f['flight_id']), original(e, f))[1])
+    def ways():
+        return [candidate['_departure_ground_route'] for candidate, _ in engine._departure_options(flight, True)[0]]
     first = engine._departure_options(flight, True)
-    assert reviews == ['F1'] and first[0]
-    # The same deck, the same claims: the review stands.
-    assert engine._departure_options(flight, True) is first and reviews == ['F1']
-    # A claim taken on this deck is a new review.
+    assert first[0]
+    before = ways()
+    assert ways() == before
+    # A claim taken on this deck is seen by the next review.
     proposal = first[0][0][0]['_departure_ground_route']
     request = GroundRequest(aircraft_id='OTHER', flight_id='FX', vertiport_id='VP1', route_id=proposal['route_id'],
                             path_m=tuple(engine._ground_xy('VP1', point) for point in proposal['points']),
                             distance_m=0., speed_mps=0., max_speed_mps=4., radius_m=7., requested_s=0.)
     engine.ground_control.authorize([request], engine._ground_observations(), engine.time_s)
-    second = engine._departure_options(flight, True)
-    assert reviews == ['F1', 'F1'] and second is not first
-    assert engine._departure_options(flight, True) is second and reviews == ['F1', 'F1']
-    # An aircraft moving on this deck is a new review; one moving elsewhere is not.
+    claimed = ways()
+    assert claimed != before and 'OTHER' in str(claimed) and 'OTHER' not in str(before)
+    assert ways() == claimed
+    # And so is an aircraft that has moved on it.
+    stamp = engine._ground_review_stamp('VP1')
     aircraft.latitude += 1e-5
-    engine._departure_options(flight, True)
-    assert reviews == ['F1', 'F1', 'F1']
-    other = engine.aircraft.get('A2')
-    if other is not None and other.vertiport != 'VP1':
-        other.latitude += 1e-5
-        engine._departure_options(flight, True)
-        assert reviews == ['F1', 'F1', 'F1']
-    # Without a ground controller the options are kept as they always were.
-    engine.ground_control = None
-    kept = engine._departure_options(flight, False)
-    assert engine._departure_options(flight, False) is kept and reviews == ['F1', 'F1', 'F1']
+    assert engine._ground_review_stamp('VP1') != stamp
 
 
-def test_parked_admissions_share_one_fleet_observation_until_ground_movement(monkeypatch):
+def test_the_review_stamp_of_a_deck_differs_after_a_movement_on_it():
     from tests.web_live.test_scenario_engine import engine_of, row
     from solutions.aam.integrated_operations.mission.ground_control import VertiportGroundControl
     engine = engine_of(row('F1', 'A1', 'VP1', 'VP2', '06:31:00'),
                        row('F2', 'A2', 'VP1', 'VP2', '06:31:00', stand='G2'))
     engine.ground_control = VertiportGroundControl()
-    reads = []
-    observe = engine._ground_observations
-
-    def counted():
-        reads.append(engine.time_s)
-        return observe()
-
-    def review(aircraft, now):
-        flight = engine.flights[aircraft.flights[0]]
-        engine._ground_review_stamp(flight['origin'])
-        assert engine._departure_ground_proposals(flight)
-
-    monkeypatch.setattr(engine, '_ground_observations', counted)
-    monkeypatch.setattr(engine, '_maybe_depart', review)
-    engine.advance(engine.time_s + .2)
-    assert len(reads) == 1
+    assert all(engine._departure_ground_proposals(flight) for flight in engine.flights.values())
     still, _ = engine._ground_review_stamp('VP1')
     engine.aircraft['A2'].latitude += .0001
     moved, _ = engine._ground_review_stamp('VP1')

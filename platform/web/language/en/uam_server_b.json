@@ -47,7 +47,7 @@
   "이전 연구 모델 속도": "Legacy research model speed",
   "이전 연구 모델의 호환 설정입니다. 기체별 모델을 선택한 운항은 운용 설정의 구간 속도를 따릅니다.": "Compatibility setting for the legacy research model. Operations with a per-aircraft model follow the segment speeds in the operations settings.",
   "정밀 경유점 반경": "Precise waypoint radius",
-  "수직 이착륙의 획득 반경 상한. 순항은 단일 비행과 같은 선회 경유점 반경을 쓴다.": "Upper limit of the capture radius for vertical takeoff and landing. Cruise uses the same turn waypoint radius as single flight.",
+  "수직 이착륙의 획득 반경 상한. 순항은 계획 비행과 같은 선회 경유점 반경을 쓴다.": "Upper limit of the capture radius for vertical takeoff and landing. Cruise uses the same turn waypoint radius as single flight.",
   "선회 경유점 반경": "Turn waypoint radius",
   "WP 좌우 통과 여유의 목표값이며 강제 한계가 아니다. 150m 전에 선회를 시작하라는 뜻이 아니다. 속도와 각도로 선회하고 필요하면 더 크게 통과한다. 이미 지난 상승 경유점을 잡으려고 되돌아가지 않고, 다음 경유점을 향하면서 계획 고도는 계속 추종한다. 정밀 경로 일치나 충돌 회피를 보장하지 않는다.": "A target for lateral clearance when passing a WP, not a hard limit. It does not mean starting the turn 150 m early. The aircraft turns by speed and angle and passes wider if needed. It does not go back to capture a climb waypoint already passed; it heads for the next waypoint while still tracking the planned altitude. Precise path matching and collision avoidance are not guaranteed.",
   "감속도": "Deceleration",

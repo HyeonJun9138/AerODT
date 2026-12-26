@@ -160,7 +160,21 @@ def standing_by():
     return [process for process, arguments in ours(STANDBY) if arguments[:1] == [str(PORT)]]
 
 
+def leave_the_background():
+    """What is started from here runs like any program somebody opens. The scheduler puts a look into the background
+    class, behind every other program at the processor, the disk and in memory, and whatever a look starts inherits all
+    three: a server brought back by a look would stay slow for as long as it runs."""
+    if os.name != 'nt':
+        return
+    import ctypes
+    me = psutil.Process()
+    me.nice(psutil.NORMAL_PRIORITY_CLASS)
+    me.ionice(psutil.IOPRIO_NORMAL)
+    ctypes.windll.kernel32.SetProcessInformation(ctypes.c_void_p(-1), 0, ctypes.byref(ctypes.c_ulong(5)), 4)  # memory: normal
+
+
 def spawn(arguments, output):
+    leave_the_background()
     environment = dict(os.environ, PYTHONIOENCODING='utf-8:backslashreplace')
     environment["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT / "platform"), environment.get("PYTHONPATH"))))
     options = dict(cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, env=environment)

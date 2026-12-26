@@ -212,11 +212,6 @@ button.sim-toggle:hover{color:var(--lt-text-e3f1f7ff,#e3f1f7)}
 .setting-row-range>span{flex:0 0 auto;white-space:nowrap}
 .setting-row-range input[type=range]{flex:1 1 auto;min-width:0;height:20px;margin:0;accent-color:var(--lt-text-94cddcff,#94cddc);cursor:pointer}
 .setting-row-range .setting-value{flex:0 0 auto;min-width:34px;text-align:right;font-size:10px;font-weight:600;color:var(--lt-text-a9c3cdff,#a9c3cd);font-variant-numeric:tabular-nums}
-/* A typed quantity: a short field and its unit at the end of the row. */
-.setting-row-number{gap:8px}
-.setting-row-number>span{flex:1 1 auto;min-width:0}
-.setting-row-number input[type=number]{flex:0 0 74px;width:74px;min-height:26px;padding:0 6px;border:1px solid var(--workspace-field-border,var(--lt-edge-95b4c433,#95b4c433));border-radius:var(--workspace-control-radius,7px);background:var(--lt-bg-1f2a3266,#1f2a3266);color:var(--lt-text-eaf3f7ff,#eaf3f7);font-size:11px;text-align:right;font-variant-numeric:tabular-nums}
-.setting-row-number .setting-value{flex:0 0 auto;font-size:10px;font-weight:600;color:var(--lt-text-a9c3cdff,#a9c3cd)}
 /* A layer whose provider is a choice rather than a switch: the select takes
    the width the buttons leave. */
 .setting-row-select>span{white-space:nowrap;flex:none}

@@ -22,11 +22,11 @@ def reply_of(response):
 def test_a_page_is_reported_by_its_title_and_a_text_by_its_first_words():
     page = httpx.Response(200, headers={'content-type': 'text/html; charset=utf-8'},
                           text='<!doctype html><html><head><title>Access   denied &amp; logged</title><style>x{}</style></head><body>go away</body></html>')
-    assert reply_of(page) == f'HTTP 200 · text/html · {len(page.content)} bytes · Access denied & logged'
+    assert reply_of(page) == f'HTTP 200, text/html, {len(page.content)} bytes, Access denied & logged'
     text = httpx.Response(200, headers={'content-type': 'text/plain'}, text='Too many requests.\n\nTry again in two hours.')
     assert reply_of(text).endswith('Too many requests. Try again in two hours.')
     untitled = httpx.Response(502, headers={'content-type': 'text/html'}, text='<html><script>var a=1</script><body><h1>Bad gateway</h1></body></html>')
-    assert reply_of(untitled).endswith('· Bad gateway') and 'var a' not in reply_of(untitled)
+    assert reply_of(untitled).endswith(', Bad gateway') and 'var a' not in reply_of(untitled)
 
 
 def test_the_line_is_short_clean_and_never_fails_on_odd_bytes():
@@ -34,10 +34,10 @@ def test_the_line_is_short_clean_and_never_fails_on_odd_bytes():
     line = reply_of(long)
     assert line.endswith('…') and len(line) < 330 and '\n' not in line
     binary = httpx.Response(200, headers={'content-type': 'application/octet-stream'}, content=bytes(range(256)) * 4)
-    assert reply_of(binary).startswith('HTTP 200 · application/octet-stream · 1024 bytes')
+    assert reply_of(binary).startswith('HTTP 200, application/octet-stream, 1024 bytes')
     assert '\x00' not in reply_of(binary) and '\x1b' not in reply_of(binary)
     assert reply_of(httpx.Response(200)).endswith('empty body')
-    assert reply_of(httpx.Response(503, content=b'x')).startswith('HTTP 503 · no content-type · 1 bytes')
+    assert reply_of(httpx.Response(503, content=b'x')).startswith('HTTP 503, no content-type, 1 bytes')
     assert no_reply(30) == 'no reply within 30 s'
 
 
@@ -49,7 +49,7 @@ def test_a_reply_that_is_not_json_says_what_it_was(monkeypatch):
         asyncio.run(CelesTrakSource().fetch())
     # Asked for as CSV since 2026-12-19: a page is a reply with no objects in it, not a JSON error.
     assert str(raised.value) == 'Empty GP response'
-    assert raised.value.reply.startswith('HTTP 200 · text/html')
+    assert raised.value.reply.startswith('HTTP 200, text/html')
     assert raised.value.reply.endswith('Rate limit exceeded')
 
 

@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from communication.web.domains.uam.manual_routes import _scenario_plan, _share, create_manual_router
+from communication.web.domains.uam.manual_routes import _hand_back, _scenario_plan, _share, create_manual_router
 
 
 ASSIGNMENT = {"aircraft_id": "A1", "asset_id": "asset-x", "stand": "G1",
@@ -78,6 +78,21 @@ class Day:
         self.calls.append("release_manual")
         self.released.append(aircraft_id)
         return {"released": True}
+
+
+def test_the_battery_of_the_day_goes_with_the_flight_and_comes_back_with_it():
+    # The strip shows the day's number before and after the flight and the cockpit's in between: one battery.
+    planning = Planning()
+    _scenario_plan(planning, ASSIGNMENT, 62.5)
+    assert planning.asked["battery_start_pct"] == 62.5
+
+    day = Day()
+    left = []
+    day.manual_battery = lambda aircraft_id, measured_pct=None: left.append((aircraft_id, measured_pct))
+    assert _hand_back(day, "UAM0001", 48.0)
+    assert left == [("UAM0001", 48.0)] and day.released == ["UAM0001"]
+    assert _hand_back(day, "UAM0001")           # nobody sat down: nothing was measured
+    assert len(left) == 1 and len(day.released) == 2
 
 
 def test_the_plan_for_a_handed_over_flight_is_built_from_what_the_day_knows():

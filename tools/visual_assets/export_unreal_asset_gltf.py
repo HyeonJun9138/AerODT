@@ -144,29 +144,6 @@ def spawn_blueprint(asset, name):
     return actor, actors
 
 
-def describe_actor(actor):
-    """What the spawned vehicle is actually made of, for the placement record."""
-    parts = []
-    for component in actor.get_components_by_class(unreal.MeshComponent):
-        mesh = None
-        for prop in ("static_mesh", "skeletal_mesh_asset", "skeletal_mesh"):
-            try:
-                mesh = component.get_editor_property(prop)
-            except Exception:
-                continue
-            if mesh is not None:
-                break
-        materials = []
-        for index in range(component.get_num_materials()):
-            material = component.get_material(index)
-            materials.append(material.get_name() if material else None)
-        parts.append({"component": component.get_name(),
-                      "mesh": mesh.get_name() if mesh else None,
-                      "materials": materials,
-                      "visible": bool(component.is_visible())})
-    return parts
-
-
 def load_mesh(path):
     """A candidate airframe may be authored either way.
 
@@ -180,13 +157,6 @@ def load_mesh(path):
             "%s.%s" % (path, path.rsplit("/", 1)[-1]))
     if not isinstance(asset, (unreal.StaticMesh, unreal.SkeletalMesh, unreal.Blueprint)):
         raise RuntimeError("not a static mesh, skeletal mesh or blueprint: %s" % path)
-    return asset
-
-
-def load_static_mesh(path):
-    asset = load_mesh(path)
-    if not isinstance(asset, unreal.StaticMesh):
-        raise RuntimeError("not a static mesh: %s" % path)
     return asset
 
 

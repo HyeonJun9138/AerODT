@@ -1,4 +1,4 @@
-import {rankingChart,value,minutes,clock} from './operations_charts.js';
+import {rankingChart,value,minutes,clock,withCommas} from './operations_charts.js';
 
 const BASE='/api/simulation/analysis';
 const ROLE={both:'이착륙 공용',takeoff:'이륙 전용',landing:'착륙 전용',unknown:'기록 없음'};
@@ -33,8 +33,9 @@ export function renderFatos(view){
 }
 
 // The recorded reason is the filter key and remains unchanged in exports.
-export function decisionText(reason){
-  if(!reason)return '';
+export function decisionText(recorded){
+  if(!recorded)return '';
+  const reason=withCommas(recorded);
   const known=REASON.get(reason);
   if(known)return known;
   const link=/^연계 출발편 (\S+) 준비 대기 \(GATE 유지\)$/.exec(reason);
@@ -45,7 +46,7 @@ export function decisionText(reason){
   return `착륙 순서에 따라 주기장 ${stand[1]} 배정, 지상 경로 ${stand[2]}안, 예상 이동 ${stand[3]}초${charge}`;
 }
 const REASON=new Map([
-  ['접근 진행 · 도착 예측 갱신','접근 중, 도착 예정 시각 갱신'],
+  ['접근 진행, 도착 예측 갱신','접근 중, 도착 예정 시각 갱신'],
   ['실제 기체의 도착 수요와 연계 출발 준비 확인','도착 예정 기체와 연결편 출발 준비 확인'],
   ['연결 항로와 FATO별 출발 및 진입 대기 비교','항로와 이착륙장별 출발 및 진입 대기 비교'],
   ['목적지 GATE 수용량 및 연계 출발 준비 대기 (GATE 유지)','주기장에서 목적지 주기 공간과 연결편 출발 준비 대기'],
@@ -61,7 +62,7 @@ export function renderFlows(view){
   const records=decisions.recent||[];
   const table=view.table(['운항 시각','비행편','판단 / 결과','이착륙장','사유 / 관련 기체'],records.map(r=>[
     clock(r.time_s),view.button(r.flight_id,()=>view.drill({query:r.flight_id},r.flight_id),{class:'oa-text-button'}),
-    `${NODE[r.node]||r.node} · ${OUTCOME[r.outcome]||r.outcome}`,r.fato||`${r.departure_fato||'—'} → ${r.arrival_fato||'—'}`,
+    `${NODE[r.node]||r.node}, ${OUTCOME[r.outcome]||r.outcome}`,r.fato||`${r.departure_fato||'—'} → ${r.arrival_fato||'—'}`,
     `${decisionText(r.reason)}${r.blockers?.length?` (${r.blockers.map(b=>b.flight_id).join(', ')})`:''}`,
   ]),{stack:true});
   table.setAttribute('class','oa-table-wrap oa-flow-table');
@@ -71,7 +72,7 @@ export function renderFlows(view){
   ]),view.card('대기 사유','같은 사유의 연속 대기는 1회 기록, 판단 횟수와 대기 기체 수는 별개',
     rankingChart(view.doc,decisions.hold_reasons||[],{label:r=>decisionText(r.reason),metric:r=>r.count,limit:12,
       onPick:r=>view.drill({decision_reason:r.reason})})),
-    view.card('운항 판단 기록',records.length?`최근 ${value(records.length)}건 · 편명으로 비행 기록 보기`:'기록된 판단이 없습니다.',table));
+    view.card('운항 판단 기록',records.length?`최근 ${value(records.length)}건, 편명으로 비행 기록 보기`:'기록된 판단이 없습니다.',table));
   // Server traffic can span several runs. Load it only on explicit request.
   if(!view.flowHistory){
     view.flowHost=view.e('section',{class:'oa-card'});

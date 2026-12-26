@@ -21,7 +21,8 @@ from server.web_dashboard.sdc_session import SdcSession
 
 ROOT = Path(__file__).resolve().parents[2]
 FUNCTIONS_SOURCE = ROOT / 'solutions/satellite/mission_simulation/standin_functions.py'
-CLUSTER_SOURCE = ROOT / 'solutions/satellite/mission_simulation/cluster_functions.py'
+MISSION_SIMULATION = ROOT / 'solutions/satellite/mission_simulation'
+CLUSTER_SOURCE = MISSION_SIMULATION / 'src/cluster_functions.cpp'
 MISSION_KEYS = ['id', 'no', 'name', 'kind', 'passed', 'start_s', 'duration_s', 'recovery_s', 'stored_mb', 'sent_mb',
                 'checks', 'events', 'digest', 'same_log']
 CHECKS = {'n2': ['경보가 일반 데이터보다 먼저 도착', '영상 원본은 궤도에 보관'],
@@ -272,8 +273,11 @@ def test_the_default_run_shows_its_functions_what_it_did_before():
 
 
 def test_the_cluster_rules_need_nothing_but_the_view():
-    source = CLUSTER_SOURCE.read_text(encoding='utf-8')
-    assert not [line for line in source.splitlines() if line.startswith(('import ', 'from '))], 'no library at all'
+    header = MISSION_SIMULATION / 'include/aerodt/solutions/satellite/mission_simulation/cluster_functions.hpp'
+    included = {path: re.findall('#include ["<](.+)[">]', path.read_text(encoding='utf-8')) for path in (CLUSTER_SOURCE, header)}
+    own = {path: [name for name in names if '/' in name] for path, names in included.items()}
+    assert own[CLUSTER_SOURCE] == ['aerodt/solutions/satellite/mission_simulation/cluster_functions.hpp']
+    assert own[header] == ['aerodt/engine/contracts/sdc.hpp'], 'the seat they fill, and no library at all'
 
 
 # ---- the API

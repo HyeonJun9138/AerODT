@@ -8,9 +8,10 @@
 // <out>/library_card.png. finish_library_card.py trims it and writes the .webp the card shows.
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {chromium}=require('C:/AeroDT/data/workspace/environment/visual_assets/node_modules/playwright');
+const modules=path.resolve(__dirname,'../../data/workspace/environment/visual_assets/node_modules');
+const {chromium}=require(path.join(modules,'playwright'));
 
-const vendor='C:/AeroDT/data/workspace/environment/visual_assets/node_modules/three';
+const vendor=path.join(modules,'three');
 
 async function render({size}){
   const T=await import('three');

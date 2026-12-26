@@ -103,17 +103,21 @@ def test_what_the_priority_skips_is_a_reservation_and_never_traffic():
     # And the ordinary aircraft is held to that booking as it always was, which
     # is exactly what the hand-flown one is being let out of.
     assert entry(book=True, manual=False) > alone
-    # These two decks are far enough apart that the flying aircraft's own ETA
-    # never conflicts with this one's, so the fixture cannot show the yield --
-    # it can only be shown where the guard is written. It is one condition on
-    # the loop that reads *reservations*; the loop that reads aircraft under way
-    # has none, which is what makes 'never in front of traffic' true.
-    from pathlib import Path
-    source = Path('engine/simulation/scenario_engine.py').read_text(encoding='utf-8')
-    body = source.partition('def _preview_arrival_entry')[2].partition('\n    def ')[0]
-    forecasts, _, traffic = body.partition('for other in self.aircraft.values():')
-    assert 'waiting_only' in forecasts, '예약 루프에 조건이 있다'
-    assert 'waiting_only' not in traffic, '교통 루프에는 조건이 없다'
+
+
+def test_the_hand_flown_aircraft_gives_way_to_one_that_is_flying():
+    # The loop over aircraft under way has no such condition: whoever lands at the same moment goes first.
+    e = engine()
+    try:
+        a, b, f, g, first, second = pair(e)
+        b.external = {'since_s': e.time_s, 'flight_id': g['flight_id'], 'departed': False, 'violations': []}
+        free = e._preview_arrival_entry(b, g, second, e.time_s)
+        a.flight, a.route, a.index, a.phase = f, first, first.landing_index - 1, 'descent'
+        e._remaining_native = lambda aircraft: free['entry_s'] + free['landing_offset_s'] - e.time_s
+        behind = e._preview_arrival_entry(b, g, second, e.time_s)
+        assert behind['entry_s'] > free['entry_s'], '날고 있는 기체 뒤로 간다'
+    finally:
+        e.close()
 
 
 def test_later_ground_departures_cannot_reverse_a_mature_manual_entry_booking():

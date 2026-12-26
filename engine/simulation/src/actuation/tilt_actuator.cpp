@@ -1,12 +1,15 @@
-#include "aerodt/digital_twin/simulation/actuation/tilt_actuator.hpp"
+#include "aerodt/engine/simulation/actuation/tilt_actuator.hpp"
 
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
 
-namespace aerodt::digital_twin::simulation::actuation {
+namespace aerodt::engine::simulation::actuation {
 
-TiltActuator::TiltActuator(TiltParameters parameters) : parameters_(parameters) {
+using foundation::math::SameBits;
+
+TiltActuator::TiltActuator(TiltParameters parameters)
+    : parameters_(parameters), lag_(parameters.smoothing_time_constant_s) {
   const double axis_norm = parameters_.axis.Norm();
   if (axis_norm <= 1e-12 || !parameters_.axis.IsFinite()) {
     throw std::invalid_argument("Tilt axis must be finite and non-zero.");
@@ -32,6 +35,7 @@ void TiltActuator::Reset(double initial_control) {
   if (!std::isfinite(initial_control)) throw std::invalid_argument("Invalid initial tilt.");
   filtered_control_ = std::clamp(initial_control, 0., 1.);
   rate_radps_ = 0.;
+  at_rest_ = false;
 }
 
 TiltOutput TiltActuator::Update(double mapped_control, std::chrono::nanoseconds step) {
@@ -39,16 +43,15 @@ TiltOutput TiltActuator::Update(double mapped_control, std::chrono::nanoseconds 
   if (!std::isfinite(mapped_control) || dt <= 0.0) {
     throw std::invalid_argument("Tilt update input is invalid.");
   }
-  const double previous = filtered_control_;
+  // From the same state the same command leads to the same answer, and nacelles rest for most of a flight.
+  if (at_rest_ && step == last_step_ && SameBits(mapped_control, last_command_)) return last_output_;
+  last_command_ = mapped_control;
+  last_step_ = step;
+  const double previous = filtered_control_, previous_rate = rate_radps_;
   const double acceleration = parameters_.maximum_acceleration_radps2;
   if (std::isfinite(parameters_.maximum_rate_radps) || std::isfinite(acceleration))
     mapped_control = std::clamp(mapped_control, 0.0, 1.0);
-  if (parameters_.smoothing_time_constant_s == 0.0) {
-    filtered_control_ = mapped_control;
-  } else {
-    const double alpha = std::exp(-dt / parameters_.smoothing_time_constant_s);
-    filtered_control_ = filtered_control_ * alpha + mapped_control * (1.0 - alpha);
-  }
+  filtered_control_ = lag_.Follow(filtered_control_, mapped_control, dt);
   const double range = parameters_.angle_max_rad - parameters_.angle_min_rad;
   if (std::isfinite(acceleration) && range > 0) {
     // A discrete stop takes n ticks at rates v, v-a*dt, ..., v-(n-1)*a*dt.
@@ -67,13 +70,15 @@ TiltOutput TiltActuator::Update(double mapped_control, std::chrono::nanoseconds 
     filtered_control_ = std::clamp(filtered_control_, previous - delta, previous + delta);
   }
   const double angle = parameters_.AngleForControl(filtered_control_);
-  return {
+  at_rest_ = SameBits(filtered_control_, previous) && SameBits(rate_radps_, previous_rate);
+  last_output_ = {
       .mapped_control = mapped_control,
       .filtered_control = filtered_control_,
       .angle_rad = angle,
       .rotation = foundation::math::Quaternion::FromAxisAngle(parameters_.axis, angle),
       .rate_radps = (angle - parameters_.AngleForControl(previous)) / dt,
   };
+  return last_output_;
 }
 
-}  // namespace aerodt::digital_twin::simulation::actuation
+}  // namespace aerodt::engine::simulation::actuation

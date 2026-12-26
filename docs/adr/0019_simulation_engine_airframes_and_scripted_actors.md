@@ -41,7 +41,7 @@
 ## 검증
 
 - 새 시험 3개: `airframe_mixer_test`(이름 왕복, QuadX·HexX 행렬이 legacy와 같음, 포화 규칙, 골격별 선택, 잘못된 topology 거부), `kinematic_trajectory_test`(보간·정지·오프셋·짧은 호·loop·속도 유도·거부), `simulation_world_test`(쿼드로터 패키지 컴파일, 쿼드로터가 8초 안에 위치 goal로 상승, 멀티로터의 고정익 요청 무시, 두 개체 lockstep, Reset, 거부 규칙).
-- `project_support/tools/test_structure.ps1`: clean 빌드 후 ctest 16/16(이전 13), 틸트로터 전체 임무 시험 통과, regression 25, architecture PASS.
+- `project_support/tools/test_structure.ps1`: clean 빌드 후 ctest 16/16(이전 13), 틸트로터 전체 임무 시험 통과, regression 25, architecture PASS. 지금은 이 스크립트 대신 `python tools/build_native.py --debug --test`를 쓴다.
 
 ## 한계
 

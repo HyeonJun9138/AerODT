@@ -17,7 +17,7 @@ Live Twinning에 명시적으로 켜는 Twinning Test를 추가한다. 다른 �
   테스트 시작/종료, 시각화 모델 선택. 기존 Data AuditJournal에 연결 활동을 기록한다.
 - `communication/web/twinning_test_routes.py`: 명시적인 start/stop/calibrate와 읽기 전용 status.
 - `user_application/web/twinning_test_panel.js`: 설정과 모니터링 UI.
-- `digital_twin/visualization/web/twinning_preview.js`: 독립 Cesium 모델 표시.
+- `digital_twin/visualization/web/twinning_preview.js`: 독립 Cesium 모델 표시(2026-12-24 정리 때 뺐다. 지금은 `visualization/web/twinning_map.js`가 지도 위에 보여 준다).
   FRD quaternion은 표시 경계에서 X-forward/Y-left/Z-up으로 변환한다.
 
 ## 계약과 수명

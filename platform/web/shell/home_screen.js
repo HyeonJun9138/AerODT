@@ -2,10 +2,11 @@ import {iconNode} from './icons.js';
 import {studioBrand} from './studio_brand.js';
 import {toggleTheme,currentTheme} from '../design_system/theme.js';
 import {LANGUAGE_EVENT,homeCardText,homeWords,readHomeLanguage,rememberHomeLanguage} from './home_language.js';
-import {solutionsOf,homeDomainOf} from './home_domain.js';
+import {solutionsOf,partOf} from './home_domain.js';
 import {TaskDirectory} from './task_directory.js';
 import {dialogEscape} from './dialog_escape.js';
-import {workspaceTasks,directoryTasks,directoryPanel,taskDomains} from '../domains/workspace_tasks.js';
+import {workspaceTasks,directoryTasks,searchTasks,taskDomains} from '../domains/workspace_tasks.js';
+import {researchOpen} from './research_access.js';
 import {soundCue} from './sound/cue.js';
 
 // The entry is also read by older servers that derive state only from installed modules.
@@ -19,12 +20,15 @@ export function solutionsFor(catalog,home){return solutionsOf(catalog,home);}
 // Home: pick what to do. Choosing never starts a run; it opens a workspace.
 // One choice at a time; a failed entry stays on screen with the reason.
 export class HomeScreen{
-  constructor({root,document=globalThis.document,loadCatalog,loadChoices,onCatalogRetry=()=>{},onSelect,onMode=()=>{},navigateMode=(item,swap)=>swap(),onPickerChange=()=>{},onSwitchDomain=()=>{},onAfterClose=()=>{},
+  constructor({root,document=globalThis.document,loadCatalog,loadChoices,onCatalogRetry=()=>{},onSelect,onMode=()=>{},navigateMode=(item,swap)=>swap(),onPickerChange=()=>{},onSwitchDomain=()=>{},onAfterClose=()=>{},onDismiss=()=>{},
+    onList=null,onLeaveResearch=()=>{},
     activeDomain=()=>null,canReturn=()=>Boolean(activeDomain()),storage,transitionMs=200,
     reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches??false,
     setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}){
-    Object.assign(this,{root,document,loadCatalog,onCatalogRetry,onSelect,onMode,navigateMode,onPickerChange,onSwitchDomain,onAfterClose,activeDomain,transitionMs,reducedMotion,setTimer,clearTimer});
+    Object.assign(this,{root,document,loadCatalog,onCatalogRetry,onSelect,onMode,navigateMode,onPickerChange,onSwitchDomain,onAfterClose,onDismiss,activeDomain,transitionMs,reducedMotion,setTimer,clearTimer});
     this.canReturn=canReturn;this.pendingTask=null;
+    // The way from one list to another inside AAM, and out of 연구실 when the cards opened it: app.js says the address.
+    this.onList=onList??((domain,pick)=>this.showTasks(domain,undefined,undefined,pick));this.onLeaveResearch=onLeaveResearch;
     this.catalog=null;this.busy=false;this.disposed=false;this.timer=null;this.finishLeave=null;
     this.storage=storage;this.language=readHomeLanguage(storage);this.notice=null;
     // A solution whose modes are on screen instead of the solution cards.
@@ -61,7 +65,8 @@ export class HomeScreen{
     this.cards=root.querySelector('[data-home-cards]');this.status=root.querySelector('[data-home-status]');
     const browse=root.querySelector('[data-task-browse]');
     if(browse)this.directory=new TaskDirectory({root,document,browse,cards:this.cards,title:this.title,line:this.line,
-      loadChoices,onChange:()=>this.render(),onOpen:(task,choice)=>this.openTask(task,choice)});
+      loadChoices,onChange:()=>this.render(),onOpen:(task,choice)=>this.openTask(task,choice),
+      onList:(domain,pick)=>this.onList(domain,pick),onLeave:()=>this.onLeaveResearch()});
     this.languageButtons=root.querySelectorAll('[data-home-language]');
     for(const button of this.languageButtons)button.onclick=()=>{
       this.language=button.dataset.homeLanguage;
@@ -152,17 +157,19 @@ export class HomeScreen{
       card?.scrollIntoView?.({block:'nearest'});
     });
   }
-  // A new visit must not bring along another domain's search or submenu.
-  showTasks(domain,modeId,solution){
+  // A new visit must not bring along another domain's search or submenu. `pick` is an aircraft or a place already
+  // chosen for it (task_directory.js prefer).
+  showTasks(domain,modeId,solution,pick){
     const directory=this.directory;
     if(directory){
       // Several tasks share one map mode. Come back to the original button if it is still available.
       const choices=workspaceTasks(this.catalog,domain,this.language).filter(task=>task.open&&
         (!solution||task.solution.id===solution.id)&&(task.item?task.item.id===modeId:Boolean(solution)));
-      const current=choices.find(task=>task.key===directory.lastKey)??choices.find(task=>!task.panel);
+      const current=choices.find(task=>task.key===directory.lastKey)??choices.find(task=>!task.panel)??choices[0];
       const lab=current?.group==='research';
       if(lab&&directory.lastKey===current.key)domain=directory.domain;
-      directory.domain=domain;directory.reset(lab);directory.lastKey=current?.key??null;
+      directory.domain=domain;directory.reset(lab||domain==='flight_lab');directory.lastKey=current?.key??null;
+      if(pick)directory.prefer(pick);
     }
     this.domain=domain;this.modesOf=null;
     this.setStatus();this.show({modeId});
@@ -170,12 +177,12 @@ export class HomeScreen{
   openTask(candidate,choice){
     if(!candidate||this.pendingTask||this.busy||this.disposed||!this.root.open||this.modesOf)return false;
     const domain=this.domain??'uam';
-    const task=directoryTasks(this.catalog,domain,this.language).find(t=>t.key===candidate.key);
+    const task=[...directoryTasks(this.catalog,domain,this.language),...searchTasks(this.catalog,domain,this.language)]
+      .find(t=>t.key===candidate.key);
     if(!task?.open||task.solution!==candidate.solution||task.item!==candidate.item)return false;
     if(choice&&!this.directory?.ownsChoice(task,choice))return false;
-    if(task.group==='research'&&!this.directory?.research)return false;
-    const {solution,item}=task;
-    const panel=directoryPanel(task,this.directory?.input?.value);
+    if(task.group==='research'&&!this.directory?.research&&!researchOpen())return false;
+    const {solution,item,panel}=task;
     if(this.directory)this.directory.lastKey=task.key;
     if(!item){void this.choose(solution.domain,solution.id);return true;}
     this.stopPickerAnimation();this.pendingTask=task;
@@ -185,10 +192,10 @@ export class HomeScreen{
       if(this.disposed||!this.root.open||this.modesOf||this.domain!==domain||this.root.dataset.phase==='leaving')return;
       this.lastChoice=choice?{key:task.key,modelId:choice.modelId,exterior:choice.exterior}:null;
       // Where the flight starts, when the choices came with a shelf of places (the drone home).
-      const site=choice?this.directory?.placeOf?.(choice):undefined;
-      const aircraft=choice?.modelUrl||choice?.exterior||site?{
+      const site=choice?this.directory?.placeOf?.(choice):undefined,flight=choice?this.directory?.flightOf?.(choice):null;
+      const aircraft=choice?.modelUrl||choice?.exterior||site||flight?{
         modelId:choice.modelId,exterior:choice.exterior,modelUrl:choice.modelUrl,name:choice.name,preview:choice.preview,
-        ...(site?{site}:{}),
+        ...(site?{site}:{}),...flight,
       }:choice?.modelId;
       this.close();this.onMode(solution,item,panel,aircraft);
     });
@@ -202,6 +209,8 @@ export class HomeScreen{
     if(!this.status)return;
     const text=this.notice?this.words[this.notice.key](this.notice.detail):'';
     if(this.status.textContent!==text)this.status.textContent=text;
+    // What could not be opened is said above the list: below it, a long list hides it.
+    if(this.notice?.key==='openError')this.root.dataset.openError='true';else delete this.root.dataset.openError;
   }
   render(){
     if(!this.cards)return;
@@ -210,7 +219,7 @@ export class HomeScreen{
     if(updates)updates.textContent=this.language==='en'?'Updates':'업데이트 내역';
     this.languageGroup?.setAttribute('aria-label',this.words.language);
     if (this.monitor) {
-      this.monitor.title=this.language==='en'?'Connection and performance monitor':'접속·성능 모니터';
+      this.monitor.title=this.language==='en'?'Connection and performance monitor':'접속과 성능 모니터';
       this.monitor.setAttribute('aria-label',this.monitor.title);
     }
     for(const button of this.languageButtons)button.setAttribute('aria-pressed',String(button.dataset.homeLanguage===this.language));
@@ -288,8 +297,8 @@ export class HomeScreen{
   }
   showModes(solution){
     if(this.disposed||!solution)return;
-    if(this.directory&&taskDomains.includes(homeDomainOf(solution))){
-      this.domain=homeDomainOf(solution);this.directory.reset();this.modesOf=null;this.render();return;
+    if(this.directory&&taskDomains.includes(partOf(solution))){
+      this.domain=partOf(solution);this.directory.reset();this.modesOf=null;this.render();return;
     }
     this.switchPicker(solution);
   }
@@ -409,7 +418,7 @@ export class HomeScreen{
   async dismiss(){
     if(this.busy||this.disposed||!this.root.open||this.root.dataset.phase==='leaving')return false;
     if(!await this.leave()||this.disposed)return false;
-    this.close();return true;
+    this.close();this.onDismiss();return true;
   }
   async choose(domain,id){
     if(this.busy||this.disposed)return false;

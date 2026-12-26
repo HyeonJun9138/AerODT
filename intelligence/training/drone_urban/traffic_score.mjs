@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 import {pathToFileURL} from 'node:url';
-import {leastCostAssignment as assign} from '../../visualization/web/least_cost_assignment.js';
+import {leastCostAssignment as assign} from '../../../visualization/web/least_cost_assignment.js';
 
 const LABEL = {person: 1, car: 2, bird: 3, bicycle: 9, scooter: 10, van: 11, bus: 12, drone: 13, child: 15, parked: 2};
 // Which drawn classes may stand for which true ones, and how far apart they may be drawn and still be the same object.

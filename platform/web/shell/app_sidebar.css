@@ -285,6 +285,11 @@ body[data-scenario-console] #app-topbar #clock[data-mode=scenario]::before{conte
 .app-topbar[data-operations] [data-for="mode-simulation"] .adt-icon{color:inherit}
 .app-topbar[data-operations] [data-for="mode-simulation"]:hover{background:var(--adt-color-accent-hover)}
 .app-topbar[data-operations] [data-for="mode-simulation"][aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent);box-shadow:none}
+/* The one blue button of an open day is on its own strip, the one of the results in their window. */
+.app-topbar[data-operations]:has([data-for="mode-analysis"][aria-pressed=true]) [data-for="mode-simulation"]:not([aria-pressed=true]),
+body[data-scenario] .app-topbar[data-operations] [data-for="mode-simulation"]:not([aria-pressed=true]){background:transparent;color:var(--adt-color-text-1);box-shadow:none}
+.app-topbar[data-operations]:has([data-for="mode-analysis"][aria-pressed=true]) [data-for="mode-simulation"]:not([aria-pressed=true]):hover,
+body[data-scenario] .app-topbar[data-operations] [data-for="mode-simulation"]:not([aria-pressed=true]):hover{background:var(--adt-color-surface-raised-hover)}
 .app-topbar__more{position:relative}
 .app-topbar__more-button{min-height:32px;gap:6px}
 .app-topbar__more-button:is([data-active],[aria-expanded=true]){background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
@@ -477,14 +482,39 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
 .app-topbar__flight .adt-btn[aria-expanded=true]{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
 .app-topbar__flight .adt-btn[aria-expanded=true] .adt-icon:last-child{transform:rotate(180deg)}
 .app-topbar__flight-tag{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 var(--adt-space-2);
-  color:var(--adt-color-text-2);font-size:var(--adt-text-body);white-space:nowrap}
-.app-topbar__flight-tag .adt-icon{color:var(--adt-color-text-3)}
+  min-width:0;color:var(--adt-color-text-2);font-size:var(--adt-text-body);white-space:nowrap}
+/* A long aircraft name ends in an ellipsis on a narrow screen instead of lying over the buttons beside it. */
+.app-topbar__flight-tag .app-topbar__flight-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.app-topbar__flight-tag .adt-icon{flex:none;color:var(--adt-color-text-3)}
 .app-topbar__flight-menu{position:fixed;inset:auto;z-index:110;display:grid;gap:2px;box-sizing:border-box;
   min-width:180px;margin:0;padding:6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
   color:var(--adt-color-text-1);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
 .app-topbar__flight-menu[hidden]{display:none}
 .app-topbar__flight-menu .adt-btn{justify-content:flex-start;gap:10px;min-height:36px;width:100%;font-size:var(--adt-text-body)}
-.app-topbar__flight-menu .adt-btn[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
+.app-topbar__flight-menu .adt-btn[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
+/* The views of a flight, in the menu of the flight room and of the map (visualization/flight_views.js viewChoices). */
+.flight-views{display:grid;gap:2px}
+.flight-views>.adt-btn{width:100%;min-height:var(--adt-control-m);justify-content:flex-start;gap:10px;padding-inline:10px}
+.flight-views>.adt-btn[hidden]{display:none}
+.flight-views>.adt-btn>.adt-icon{flex:none;width:21px}
+.flight-views>[aria-keyshortcuts]::before{content:attr(aria-keyshortcuts);display:grid;place-items:center;flex:none;width:21px;height:21px;
+  border:1px solid var(--adt-color-border);border-radius:5px;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
+.flight-views>[aria-pressed=true]::after{content:"";width:10px;height:5px;margin-inline-start:auto;transform:rotate(-45deg);
+  border-bottom:2px solid var(--adt-color-accent);border-left:2px solid var(--adt-color-accent)}
+.flight-ways{display:grid;gap:6px;margin-top:6px;padding:8px 4px 2px;border-top:1px solid var(--adt-color-border);font-size:var(--adt-text-small)}
+.flight-ways>span{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
+.flight-ways>.adt-seg{display:flex}
+.flight-ways>.adt-seg>button{flex:1;white-space:nowrap}
+.app-topbar__flight-key{min-width:20px;padding:1px 5px;border:1px solid var(--adt-color-border);border-radius:5px;
+  font:inherit;font-size:var(--adt-text-meta);line-height:16px;text-align:center;color:var(--adt-color-text-2)}
+.app-topbar__flight-film{color:var(--adt-color-status-danger);font-variant-numeric:tabular-nums}
+.app-topbar__flight-film[hidden]{display:none}
+/* Where the bar is full, the sign that a flight is filmed hangs under it. */
+@media(max-width:900px){
+  #app-topbar .app-topbar__flight .app-topbar__flight-film:not([hidden]){position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);
+    min-height:36px;padding:0 12px;border:1px solid var(--adt-color-border);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+}
+@media (hover:none) and (pointer:coarse){.app-topbar__flight-key{display:none}}
 @media(max-width:1240px){
   #app-topbar[data-fleet] .app-topbar__flight-tag{display:none}
 }
@@ -513,7 +543,7 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
   & .app-topbar__panel .app-topbar__more-list,
   & .app-topbar__quick>:is([data-for="settings"],[data-for="layer-uam"]){display:none!important}
   /* What is left of the scene's own controls, the weather and the sound, stand side by side under the flight's. */
-  &[data-operations] .app-topbar__panel .app-topbar__quick:not([hidden])>.adt-btn:not([hidden]){grid-column:span 3;flex-direction:row;min-height:42px}
+  &[data-operations] .app-topbar__panel :is(.app-topbar__quick,.app-topbar__flight-list):not([hidden])>.adt-btn:not([hidden]){grid-column:span 3;flex-direction:row;min-height:42px}
   & .app-topbar__flight-list>.adt-btn[aria-pressed=false] svg:first-child{color:var(--adt-color-text-3)}
 }
 @media (max-width:1180px){

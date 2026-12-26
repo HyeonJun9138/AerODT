@@ -25,10 +25,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
-
 from intelligence.prediction.uam.landing_assist import bev_net
-from intelligence.prediction.uam.landing_assist.cell_models import LearnedCellModel, RuleCellModel
+from intelligence.prediction.uam.landing_assist.cell_models import LearnedCellModel
 from intelligence.prediction.uam.landing_assist.objects import OBJECT_CLASSES, LearnedObjectModel, RuleObjectModel
 from intelligence.prediction.uam.landing_assist.observation_grid import FEATURES
 from intelligence.prediction.uam.landing_assist.training import train_cell_model, train_object_model

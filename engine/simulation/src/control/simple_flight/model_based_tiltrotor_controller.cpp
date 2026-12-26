@@ -1,26 +1,33 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/model_based_tiltrotor_controller.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/model_based_tiltrotor_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
-namespace aerodt::digital_twin::simulation::control::simple_flight {
-using foundation::math::Vector3;using foundation::math::Matrix3;using foundation::math::Quaternion;
+namespace aerodt::engine::simulation::control::simple_flight {
+using foundation::math::Vector3;using foundation::math::Matrix3;using foundation::math::Quaternion;using foundation::math::UnitRotation;using lanes::Four;using lanes::Vector4;
 namespace {
 double Limit(double x,double lim){return std::clamp(x,-lim,lim);}
 double Wrap(double x){return std::remainder(x,2*std::numbers::pi);}
 Matrix3 Columns(Vector3 a,Vector3 b,Vector3 c){return {{{a.x,b.x,c.x,a.y,b.y,c.y,a.z,b.z,c.z}}};}
 }
 ModelBasedTiltrotorController::ModelBasedTiltrotorController(ModelBasedTiltrotorParameters model,SimpleFlightParameters p)
- :model_(std::move(model)),parameters_(p),mixer_(model_.mixer),transition_({.stall_speed_mps=p.fixed_wing_stall_speed_mps,.speed_transition_mps=2.5,.confirmation_count=10,.transition_duration=p.transition_duration}){
+ :model_(std::move(model)),parameters_(p),mixer_(model_.mixer),drag_body_(model_.drag_faces),surfaces_(model_.surfaces.begin(),model_.surfaces.end()),transition_({.stall_speed_mps=p.fixed_wing_stall_speed_mps,.speed_transition_mps=2.5,.confirmation_count=10,.transition_duration=p.transition_duration}){
  if(model_.mass_kg<=0||model_.rotors.size()!=4||model_.surfaces.size()!=model_.surface_command_index.size())throw std::invalid_argument("Invalid model-based quad tiltrotor parameters");
  for (const auto& parameters : model_.rotors) {
    const actuation::RotorActuator rotor(parameters);
+   rotor_positions_.Set(sea_level_thrust_n_.size(), parameters.position_body_m);
+   turning_directions_[sea_level_thrust_n_.size()] = static_cast<int>(parameters.turning_direction);
    sea_level_thrust_n_.push_back(rotor.MaxThrustN());
    sea_level_torque_nm_.push_back(rotor.MaxTorqueNm());
  }
  max_thrust_n_.resize(model_.rotors.size());
  max_torque_nm_.resize(model_.rotors.size());
+ using aerodynamics::Moderate;
+ ordinary_ = drag_body_.IsValid() && std::all_of(model_.surfaces.begin(), model_.surfaces.end(), aerodynamics::IsOrdinary) &&
+     std::all_of(model_.surface_angle_per_unit.begin(), model_.surface_angle_per_unit.end(), [](double angle) { return Moderate(angle); }) &&
+     Moderate(model_.mixer.minimum_control_output) && Moderate(model_.mixer.maximum_control_output);
  SetEnvironment(model_.environment);
 }
 
@@ -37,21 +44,66 @@ void ModelBasedTiltrotorController::SetEnvironment(
   }
 }
 void ModelBasedTiltrotorController::Reset(){transition_.Reset();assist_command_rad_=0;has_last_trim_=false;}
-contracts::Wrench ModelBasedTiltrotorController::Wrench(const ControlAxes& c,const Quaternion&q,const Vector3&v,double tilt)const{
- auto u=mixer_.Mix(c);contracts::Wrench w;const auto rot=Quaternion::FromAxisAngle({0,-1,0},tilt);
- for(std::size_t i=0;i<4;++i){const auto n=rot.Rotate(model_.rotors[i].normal_rotor);const auto f=n*(max_thrust_n_[i]*u[i]);w.force_ned_n=w.force_ned_n+q.Rotate(f);w.torque_body_nm=w.torque_body_nm+model_.rotors[i].position_body_m.Cross(f)+n*(max_torque_nm_[i]*u[i]*static_cast<int>(model_.rotors[i].turning_direction));}
- auto surfaces=model_.surfaces;for(std::size_t i=0;i<surfaces.size();++i)surfaces[i].control_angle_rad=u[model_.surface_command_index[i]]*model_.surface_angle_per_unit[i];
- auto aero=aerodynamics::CalculateLiftDragWrench(surfaces,q,v,model_.environment);auto drag=aerodynamics::CalculateDragFaceWrench(v,model_.drag_faces,q,model_.environment);
- w.force_ned_n=w.force_ned_n+aero.force_ned_n+drag.force_ned_n;w.torque_body_nm=w.torque_body_nm+aero.torque_body_nm+drag.torque_body_nm;return w;
+ModelBasedTiltrotorController::Nacelle ModelBasedTiltrotorController::NacelleAt(double tilt) const {
+  const UnitRotation rotation(Quaternion::FromAxisAngle({0, -1, 0}, tilt));
+  const auto axis = [&](std::size_t i) { return rotation.Of(model_.rotors[i].normal_rotor); };
+  return {.matrix = mixer_.Blended(std::clamp(tilt / model_.tilt_max_rad, 0., 1.)),
+          .axis = Vector4::Of(axis(0), axis(1), axis(2), axis(3))};
 }
-Vector3 ModelBasedTiltrotorController::Force(double roll,double pitch,double yaw,double collective,const Vector3&v,double tilt)const{
- ControlAxes c;c.throttle=collective;c.collective_tilt_only=true;c.allocation_blend=std::clamp(tilt/model_.tilt_max_rad,0.,1.);
- return Wrench(c,Quaternion::FromRollPitchYaw(roll,pitch,yaw),v,tilt).force_ned_n;
+void ModelBasedTiltrotorController::Meet(Flow& flow, const Quaternion& body_to_ned, const Vector3& velocity_ned) const {
+  const UnitRotation rotation(body_to_ned);
+  flow.attitude = body_to_ned;
+  flow.velocity_ned = velocity_ned;
+  flow.body_to_ned = lanes::Rotation4(rotation);
+  flow.ordinary = ordinary_ && aerodynamics::Moderate(velocity_ned) && aerodynamics::Moderate(model_.environment.air_density_kgpm3) &&
+      aerodynamics::Moderate(model_.environment.wind_velocity_ned_mps);
+  if (!flow.ordinary) return;
+  flow.surfaces.clear();
+  aerodynamics::SurfaceAir air(body_to_ned, velocity_ned, model_.environment);
+  for (const auto& surface : surfaces_) flow.surfaces.push_back(air.Of(surface));
+  flow.drag = drag_body_.Load(velocity_ned - model_.environment.wind_velocity_ned_mps, rotation, model_.environment);
+}
+std::pair<contracts::Wrench, contracts::Wrench> ModelBasedTiltrotorController::CheckedLoads(const TiltrotorMixer::Outputs& u, const Flow& flow) const {
+  auto surfaces = model_.surfaces;
+  for (std::size_t i = 0; i < surfaces.size(); ++i)
+    surfaces[i].control_angle_rad = u[model_.surface_command_index[i]] * model_.surface_angle_per_unit[i];
+  const auto wing = aerodynamics::CalculateLiftDragWrench(surfaces, flow.attitude, flow.velocity_ned, model_.environment);
+  return {wing, aerodynamics::CalculateDragFaceWrench(flow.velocity_ned, drag_body_, flow.attitude, model_.environment)};
+}
+Vector3 ModelBasedTiltrotorController::Force(const TiltrotorMixer::Outputs& u, const Nacelle& nacelle, const Flow& flow) const {
+  lanes::Vectors<4> each;
+  each.Put(0, flow.body_to_ned.Of(nacelle.axis * (Four::Load(max_thrust_n_.data()) * Four::Load(u.data()))));
+  Vector3 rotors{}, surfaces{};
+  for (std::size_t i = 0; i < 4; ++i) rotors = rotors + each[i];
+  if (!flow.ordinary) {
+    const auto [wing, drag] = CheckedLoads(u, flow);
+    return rotors + wing.force_ned_n + drag.force_ned_n;
+  }
+  for (std::size_t i = 0; i < flow.surfaces.size(); ++i)
+    surfaces = surfaces + flow.surfaces[i].ForceNed(u[model_.surface_command_index[i]] * model_.surface_angle_per_unit[i]);
+  return rotors + surfaces + flow.drag.force_ned_n;
+}
+Vector3 ModelBasedTiltrotorController::Torque(const TiltrotorMixer::Outputs& u, const Nacelle& nacelle, const Flow& flow) const {
+  const Four command = Four::Load(u.data());
+  lanes::Vectors<4> arms, twists;
+  arms.Put(0, rotor_positions_.At(0).Cross(nacelle.axis * (Four::Load(max_thrust_n_.data()) * command)));
+  twists.Put(0, nacelle.axis * (Four::Load(max_torque_nm_.data()) * command * Four::Load(turning_directions_.data())));
+  Vector3 rotors{};
+  contracts::Wrench surfaces{};
+  for (std::size_t i = 0; i < 4; ++i) rotors = rotors + arms[i] + twists[i];
+  if (!flow.ordinary) {
+    const auto [wing, drag] = CheckedLoads(u, flow);
+    return rotors + wing.torque_body_nm + drag.torque_body_nm;
+  }
+  for (std::size_t i = 0; i < flow.surfaces.size(); ++i)
+    flow.surfaces[i].At(u[model_.surface_command_index[i]] * model_.surface_angle_per_unit[i]).AddTo(surfaces);
+  return rotors + surfaces.torque_body_nm + flow.drag.torque_body_nm;
 }
 ModelBasedTiltrotorOutput ModelBasedTiltrotorController::Update(const VelocityYawAngleGoalNed&goal,bool requested,const contracts::VehicleState&s,double tilt,std::chrono::nanoseconds step){
  const double dt=std::chrono::duration<double>(step).count();if(dt<=0||!goal.velocity_ned_mps.IsFinite())throw std::invalid_argument("Invalid model-based goal");
  const auto angles=GroundTruthStateEstimator(s).RollPitchYawRad();const auto v=s.linear_velocity_ned_mps;
- auto tr=transition_.Update(std::hypot(v.x,v.y),requested&&parameters_.fixed_wing_capable,step);
+ const Vector3 air=parameters_.model_based.transition_by_air_speed?model_.environment.wind_velocity_ned_mps:Vector3{};
+ auto tr=transition_.Update(std::hypot(v.x-air.x,v.y-air.y),requested&&parameters_.fixed_wing_capable,step);
  const double b=tr.fixed_wing_blend,actual_blend=std::clamp(tilt/model_.tilt_max_rad,0.,1.);
  double assist=0;if(goal.allow_rotor_tilt_assist&&!requested&&b<.001){double forward=goal.velocity_ned_mps.x*std::cos(angles.z)+goal.velocity_ned_mps.y*std::sin(angles.z);assist=parameters_.rotor_assist_maximum_rad*std::clamp((forward-2)/8,0.,1.);}
  assist_command_rad_+=Limit(assist-assist_command_rad_,parameters_.rotor_assist_rate_radps*dt);
@@ -62,17 +114,24 @@ ModelBasedTiltrotorOutput ModelBasedTiltrotorController::Update(const VelocityYa
  double roll=Limit(angles.x,.5),pitch=Limit(angles.y,.35),collective=.625;
  const double yaw=goal.yaw_angle_ned_rad;
  constexpr double eps=1e-4;
- for(int i=0;i<12;++i){const auto f=Force(roll,pitch,yaw,collective,v,tilt);const auto error=desired_force-f;
+ const Nacelle nacelle=NacelleAt(tilt);
+ const auto lift_at=[&](double throttle){ControlAxes c;c.throttle=throttle;c.collective_tilt_only=true;return mixer_.MixBlended(nacelle.matrix,c);};
+ // Everywhere below the commands are mixed before the air is met, so that of two faults the same one is named.
+ std::optional<Vector3> force_error; // at the final angles, if the balance has seen them
+ for(int i=0;i<12;++i){const auto u=lift_at(collective);Meet(here_,Quaternion::FromRollPitchYaw(roll,pitch,yaw),v);const auto f=Force(u,nacelle,here_);const auto error=desired_force-f;
+  force_error=error;
   if(error.Norm()<.01)break;
-  const auto J=Columns((Force(roll+eps,pitch,yaw,collective,v,tilt)-f)/eps,(Force(roll,pitch+eps,yaw,collective,v,tilt)-f)/eps,(Force(roll,pitch,yaw,collective+eps,v,tilt)-f)/eps);
+  Meet(rolled_,Quaternion::FromRollPitchYaw(roll+eps,pitch,yaw),v);Meet(pitched_,Quaternion::FromRollPitchYaw(roll,pitch+eps,yaw),v);
+  const auto J=Columns((Force(u,nacelle,rolled_)-f)/eps,(Force(u,nacelle,pitched_)-f)/eps,(Force(lift_at(collective+eps),nacelle,here_)-f)/eps);
   if(std::abs(J.Determinant())<1e-6)break;const auto delta=J.Inverse()*error;
   roll=Limit(roll+Limit(delta.x,.12),.5);pitch=Limit(pitch+Limit(delta.y,.12),.35);collective=std::clamp(collective+Limit(delta.z,.15),.001,.999);
+  force_error.reset();
  }
  ControlAxes c;c.tilt=b+(1-b)*assist_command_rad_/model_.tilt_max_rad;c.allocation_blend=actual_blend;c.collective_tilt_only=true;
  const auto q=s.orientation_body_to_ned;auto neutral=c;neutral.throttle=0;
- const auto neutral_w=Wrench(neutral,q,v,tilt);
+ const auto idle=mixer_.MixBlended(nacelle.matrix,neutral);Meet(now_,q,v);const auto neutral_force=Force(idle,nacelle,now_);
  const auto rotor_direction=q.Rotate({std::sin(tilt),0,-std::cos(tilt)});
- c.throttle=std::clamp((desired_force-neutral_w.force_ned_n).Dot(rotor_direction)/total_thrust_n_,0.,1.);
+ c.throttle=std::clamp((desired_force-neutral_force).Dot(rotor_direction)/total_thrust_n_,0.,1.);
  const double wn=tuning.hover_attitude_frequency_radps*(1-actual_blend)+tuning.wing_attitude_frequency_radps*actual_blend;
  const Vector3 omega=s.angular_velocity_body_radps;
  Vector3 reference_rate{};
@@ -85,17 +144,18 @@ ModelBasedTiltrotorOutput ModelBasedTiltrotorController::Update(const VelocityYa
  last_trim_angles_={roll,pitch,yaw};has_last_trim_=true;
  const Vector3 alpha{wn*wn*Wrap(roll-angles.x)+2*tuning.damping_ratio*wn*(reference_rate.x-omega.x),wn*wn*Wrap(pitch-angles.y)+2*tuning.damping_ratio*wn*(reference_rate.y-omega.y),tuning.yaw_frequency_radps*tuning.yaw_frequency_radps*Wrap(yaw-angles.z)+2*tuning.damping_ratio*tuning.yaw_frequency_radps*(reference_rate.z-omega.z)};
  const Vector3 torque=model_.inertia*alpha+omega.Cross(model_.inertia*omega);
- c=AllocateTorque(c,s,tilt,torque);
- return {.controls=c,.transition=tr,.trim_angles_rad={roll,pitch,yaw},.trim_force_error_n=desired_force-Force(roll,pitch,yaw,collective,v,tilt)};
+ c=AllocateTorque(c,nacelle,now_,torque);
+ if(!force_error){const auto u=lift_at(collective);Meet(here_,Quaternion::FromRollPitchYaw(roll,pitch,yaw),v);force_error=desired_force-Force(u,nacelle,here_);}
+ return {.controls=c,.transition=tr,.trim_angles_rad={roll,pitch,yaw},.trim_force_error_n=*force_error};
 }
-ControlAxes ModelBasedTiltrotorController::AllocateTorque(ControlAxes c,const contracts::VehicleState&s,double tilt,const Vector3&torque)const{
- const auto q=s.orientation_body_to_ned;const auto v=s.linear_velocity_ned_mps;
+ControlAxes ModelBasedTiltrotorController::AllocateTorque(ControlAxes c,const Nacelle& nacelle,const Flow& flow,const Vector3&torque)const{
  constexpr double eps=1e-4;
  // Nm per mixer input at measured nacelle angle and dynamic pressure.
- auto mid=c;mid.throttle=.5;const auto base=Wrench(mid,q,v,tilt).torque_body_nm;
+ const auto torque_of=[&](const ControlAxes&axes){return Torque(mixer_.MixBlended(nacelle.matrix,axes),nacelle,flow);};
+ auto mid=c;mid.throttle=.5;const auto base=torque_of(mid);
  auto cr=mid;cr.roll=eps;auto cp=mid;cp.pitch=eps;auto cy=mid;cy.yaw=eps;
- const auto A=Columns((Wrench(cr,q,v,tilt).torque_body_nm-base)/eps,(Wrench(cp,q,v,tilt).torque_body_nm-base)/eps,(Wrench(cy,q,v,tilt).torque_body_nm-base)/eps);
- if(std::abs(A.Determinant())>1e-6){const auto control=A.Inverse()*(torque-Wrench(c,q,v,tilt).torque_body_nm);c.roll=Limit(control.x,1);c.pitch=Limit(control.y,1);c.yaw=Limit(control.z,1);}
+ const auto A=Columns((torque_of(cr)-base)/eps,(torque_of(cp)-base)/eps,(torque_of(cy)-base)/eps);
+ if(std::abs(A.Determinant())>1e-6){const auto control=A.Inverse()*(torque-torque_of(c));c.roll=Limit(control.x,1);c.pitch=Limit(control.y,1);c.yaw=Limit(control.z,1);}
  return c;
 }
 ControlAxes ModelBasedTiltrotorController::UpdateAttitude(const AttitudeThrottleGoal&goal,const contracts::VehicleState&s,double tilt)const{
@@ -111,6 +171,8 @@ ControlAxes ModelBasedTiltrotorController::UpdateAttitude(const AttitudeThrottle
   2*p.damping_ratio*p.yaw_frequency_radps*(goal.yaw_rate_radps-omega.z)};
  ControlAxes c;c.throttle=std::clamp(goal.collective,0.,1.);c.tilt=std::clamp(goal.tilt,0.,1.);
  c.allocation_blend=b;c.collective_tilt_only=true;
- return AllocateTorque(c,s,tilt,model_.inertia*alpha+omega.Cross(model_.inertia*omega));
+ const Nacelle nacelle=NacelleAt(tilt);
+ Flow flow;Meet(flow,s.orientation_body_to_ned,s.linear_velocity_ned_mps);
+ return AllocateTorque(c,nacelle,flow,model_.inertia*alpha+omega.Cross(model_.inertia*omega));
 }
 }

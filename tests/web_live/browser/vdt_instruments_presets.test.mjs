@@ -121,7 +121,7 @@ test('tilt and thrust figures can stack with independent, readable labels and re
     return drawn;
   });
   feed(view,flown());
-  assert.ok(labels[0].some(([s])=>s==='Right · M1'));
+  assert.ok(labels[0].some(([s])=>s==='Right M1'));
   assert.ok(labels[1].some(([s,x])=>s==='Thrust and surfaces'&&x>0&&x<200));
   assert.equal(labels[1].filter(([s])=>/^M[1-4]$/.test(s)).length,4);
   view.open('control');
@@ -140,9 +140,9 @@ test('flight and aerodynamic tables explain units, vectors and states while reta
   state.sensors.fixture={diagnostic:37};
   feed(view,state);
   assert.equal(row(view,'GPS 위도 (°)'),'37.501025');
-  assert.equal(row(view,'IMU 각속도 · X/Y/Z (rad/s)'),'-0.0000421 / -1.40e-8 / 0');
+  assert.equal(row(view,'IMU 각속도, X/Y/Z (rad/s)'),'-0.0000421 / -1.40e-8 / 0');
   assert.equal(row(view,'GPS 위치 측정'),'아니요');
-  assert.match(row(view,'GPS 속도 · 북/동/하 (m/s)'),/\//);
+  assert.match(row(view,'GPS 속도, 북/동/하 (m/s)'),/\//);
   assert.equal(row(view,'sensors.fixture.diagnostic'),'37');
   const sensor=[...view.grid.children].find(node=>node.textContent==='기압고도 (m)');
   assert.equal(sensor.title,'sensors.barometer.altitude_m');
@@ -171,11 +171,11 @@ test('the control readouts name current gains and flight measurements consistent
   assert.equal(row(view,'Landing pad error (m)'),'2.15');
   assert.equal(row(view,'Applied damping ratio'),String(meta.defaults.damping));
   assert.equal(row(view,'Allocation solved'),'Yes');
-  assert.match(row(view,'Available thrust · M1–M4 (N)'),/81.*82.*83.*84/);
+  assert.match(row(view,'Available thrust, M1–M4 (N)'),/81.*82.*83.*84/);
   assert.equal(view.grid.children.filter(e=>e.tagName==='DT'&&/[_✓]/.test(e.textContent)).length,0);
   view.open('flight');
   assert.equal(row(view,'GPS 3D fix'),'Yes');
-  assert.ok(row(view,'IMU angular velocity · X/Y/Z (rad/s)'));
+  assert.ok(row(view,'IMU angular velocity, X/Y/Z (rad/s)'));
 });
 
 test('the live airframe lists actual rotor channels in diagram order and tolerates older records', () => {

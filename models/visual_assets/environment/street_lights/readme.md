@@ -9,8 +9,8 @@
 저장소 밖 또는 작업 데이터 영역에 해당 원본 PBF를 준비한다. 오프라인 생성 환경은 Python 3.12와 osmium 4.4.0을 사용했다. 대시보드 실행에 이 의존성이나 PBF가 필요하지 않다.
 
 ```powershell
-python project_support/tools/visual_assets/build_street_lights.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
-python -m pytest -q project_support/tests/visual_assets/test_street_lights.py
+python tools/visual_assets/build_street_lights.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q tests/visual_assets/test_street_lights.py
 ```
 
 NL01은 이 폴더 안에서만 쓰는 리틀 엔디언 자산 형식이다. 32바이트 헤더는 식별자, 가로 칸 수, 세로 칸 수, 조명 수, 중심 경도·위도를 담는다. 이어지는 32비트 정수 배열은 남서쪽에서 동쪽으로, 다음 줄은 북쪽으로 읽는 4096m 격자의 시작 인덱스이며 맨 뒤에 전체 개수를 둔다. 각 점의 하위 12비트는 동쪽, 다음 12비트는 북쪽 거리(m)이며 상위 8비트는 도로 등급(2), 교량(1), 색상 그룹(3), 점등 태그(1), 예약(1) 순이다.
@@ -24,9 +24,9 @@ RL01은 야간 조명에만 쓰는 간선도로 선분이다. 조명의 방향�
 주요 예외는 [남산서울타워](https://korean.visitseoul.net/attractions/%EB%82%A8%EC%82%B0%EC%84%9C%EC%9A%B8%ED%83%80%EC%9B%8C_/36) 236.7m, [롯데월드타워](https://www.kpf.com/project/lotte-world-tower) 555m, [Three IFC](https://www.ifcseoul.com/en/NE_02_01.asp?list_num=8&num=130) 284m다. 처음 두 건물은 넓은 부속 시설 대신 축을 기준으로 그린다. 외형과 조명은 시각적 근사다. 이미 화면에 올라온 지형 높이를 읽을 수 없을 때는 권역별 기준 높이를 쓴다. 이 레이어는 상세 지도에 빠진 모든 건물을 채우지 않으며 경로 계산, 충돌, 센서 판정 또는 항공장애물 자료로 사용하지 않는다.
 
 ```powershell
-python project_support/tools/visual_assets/build_city_skyline.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
-python -m pytest -q project_support/tests/visual_assets/test_city_skyline.py
-node --test project_support/tests/web_live/browser/city_skyline.test.mjs
+python tools/visual_assets/build_city_skyline.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q tests/visual_assets/test_city_skyline.py
+node --test tests/web_live/browser/city_skyline.test.mjs
 ```
 
 ### 중층 건물과 상세 지도 사이의 전환
@@ -48,7 +48,7 @@ HBR1은 경도 127°, 위도 37.56°의 WGS84 접평면에 맞춘 부호 있는 
 오프라인 재생성에는 Python 3.12, NumPy, osmium 4.4, Shapely 2를 쓴다.
 
 ```powershell
-python project_support/tools/visual_assets/build_han_banks.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
-python -m pytest -q project_support/tests/visual_assets/test_han_banks.py
-node --test project_support/tests/web_live/browser/han_banks.test.mjs
+python tools/visual_assets/build_han_banks.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q tests/visual_assets/test_han_banks.py
+node --test tests/web_live/browser/han_banks.test.mjs
 ```

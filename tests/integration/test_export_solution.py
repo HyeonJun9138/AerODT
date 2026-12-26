@@ -30,6 +30,15 @@ def test_import_probe_accepts_a_relative_export_directory(tmp_path, monkeypatch)
     assert check_imports(target, ["bundle_only"]) == {"bundle_only": "ok"}
 
 
+def test_a_package_that_is_not_installed_here_is_named_and_is_no_fault_of_the_bundle():
+    from tools.export_solution import packages_lacking
+
+    none = "ModuleNotFoundError: No module named "
+    assert packages_lacking({"learning": none + "'torch.nn'", "pictures": none + "'torch'", "flight": "ok",
+                             "forgotten": none + "'engine.flight'", "delivery": none + "'dynamic'",
+                             "broken": "ImportError: cannot import name 'torch'"}) == {"torch": ["learning", "pictures"]}
+
+
 def test_civil_catalog_is_exported_and_vdt_delivery_is_imported_by_its_loader():
     from tools.export_solution import files_under, manifest_of, module_names
 
@@ -59,6 +68,19 @@ def test_export_includes_prediction_proof_and_server_package():
     assert module_parts(server) == ("server", "web_dashboard", "credentials")
     assert ROOT / "platform/server/__init__.py" in closure({server})
     assert resolve("platform") is None
+
+
+def test_a_calculation_in_cpp_brings_its_sources_and_the_built_library():
+    from tools.export_solution import native_files
+
+    files = {path.relative_to(ROOT).as_posix() for path in native_files({ROOT / "engine/simulation/terminal_reservations.py"})}
+    assert {"engine/simulation/bindings/terminal_reservations.cpp", "engine/simulation/src/terminal_reservations.cpp",
+            "engine/simulation/include/aerodt/engine/simulation/terminal_reservations.hpp",
+            "models/src/terminal_paths.cpp", "engine/simulation/bindings/mission_phases.cpp"} <= files
+    assert (ROOT / "engine/live_twin/domains/satellite/src/sgp4_orbit.cpp").is_file()
+    assert "engine/live_twin/domains/satellite/src/sgp4_orbit.cpp" not in files
+    assert any(name.rpartition("/")[2].startswith("aerodt_native.") for name in files)
+    assert native_files({ROOT / "platform/server/web_dashboard/credentials.py"}) == set()
 
 
 def test_a_psu_bundle_brings_its_declared_modules_and_imports_in_isolation(tmp_path):

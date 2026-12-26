@@ -1,4 +1,7 @@
 // This worker receives photographed pixels, semantic masks and navigation samples only.
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+// The requests below are answered for the window that opened them.
+joinWorkspace();
 const side=640, grayCanvas=new OffscreenCanvas(side,side);
 const ctx=grayCanvas.getContext('2d',{alpha:false,willReadFrequently:true});
 let history=[],busy=false,flank=1,generation=0,controller=null,last=-Infinity,lastRequest=null;

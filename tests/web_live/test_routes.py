@@ -108,16 +108,6 @@ def test_the_same_pair_is_not_linked_twice_in_one_direction_but_the_return_is_al
     rn.validate_link({"id": "rl-1", "from": "rn-a", "to": "rn-b", "segment": "G"}, nodes, fatos, existing), "editing itself is fine"
 
 
-def test_the_suggested_segment_follows_the_profile():
-    links = [{"from": "fato:vp-1:F1", "to": "rn-a", "segment": "C"}]
-    assert rn.suggest_segment("fato:vp-1:F1", "rn-a", []) == "C"
-    assert rn.suggest_segment("rn-a", "fato:vp-1:F2", links) == "G"
-    assert rn.suggest_segment("rn-a", "rn-b", links) == "F", "what follows the climb that arrived"
-    assert rn.suggest_segment("rn-b", "rn-c", []) == "F", "nothing known: cruise"
-    older = [{"from": "rn-a", "to": "rn-b", "segment": "E"}]
-    assert rn.suggest_segment("rn-b", "rn-c", older) == "F", "an older letter is read as its run"
-
-
 def test_a_network_drops_links_whose_endpoint_is_gone():
     nodes = [{"id": "rn-a", "name": "A", **SEOUL}]
     links = [{"id": "rl-1", "from": "rn-a", "to": "fato:vp-1:F2", "segment": "I"},
@@ -197,14 +187,16 @@ def test_the_wire_builds_a_route_from_a_take_off_fato_to_a_landing_fato(tmp_path
                                                                         "altitude_m": 400, "altitude_reference": "msl"})
         assert renamed.json()["node"]["altitude_m"] == 400
         # The vertiport goes: its FATOs and the links that used them go with it.
-        assert client.delete(f"/api/simulation/vertiports/{vertiport_id}").status_code == 204
+        gone = client.delete(f"/api/simulation/vertiports/{vertiport_id}")
+        assert (gone.status_code, gone.content) == (204, b''), 'an answer without content sends none'
         network = client.get("/api/simulation/routes").json()
         assert network["fatos"] == [] and [link["id"] for link in network["links"]] == [cruise["id"]] and network["dropped_links"] == 2
         removed = client.delete(f"/api/simulation/routes/nodes/{a}")
         # The cruise link and the stored climb link that was already dangling.
         assert removed.status_code == 200 and removed.json()["removed_links"] == 2
         # The arrival link lost its FATO but is still stored until it is deleted.
-        assert client.delete(f"/api/simulation/routes/links/{arrival['id']}").status_code == 204
+        gone = client.delete(f"/api/simulation/routes/links/{arrival['id']}")
+        assert (gone.status_code, gone.content) == (204, b''), 'an answer without content sends none'
         assert client.delete(f"/api/simulation/routes/links/{arrival['id']}").status_code == 404
         assert client.get("/api/simulation/routes/options").json()["defaults"]["width_m"] == 300
         place = client.get("/api/simulation/routes/place", params={"latitude": 37.5, "longitude": 127})

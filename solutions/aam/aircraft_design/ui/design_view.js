@@ -2,7 +2,7 @@ import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
-function dispose(root){
+export function dispose(root){
   root?.removeFromParent();
   const resources=new Set();
   root?.traverse(o=>{
@@ -13,6 +13,29 @@ function dispose(root){
     }
   });
   for(const r of resources){r.image?.close?.();r.dispose();}
+}
+
+// The light of the drawing room. The softboxes are baked once: their reflections reveal clear coat, glazing and the grain of
+// the blades, also when the camera is still.
+export function studioLight(renderer,scene,{lamps=true}={}){
+  const room=new T.Scene(),pmrem=new T.PMREMGenerator(renderer);
+  room.background=new T.Color(0x788899);
+  const panel=new T.PlaneGeometry();
+  for(const [x,y,z,w,h,power] of [[1,4,0,7,2,5],[-3,1,2,5,1.4,3],[4,1,-3,2,3,3],[0,.6,-4,7,.35,4],[0,-4,0,10,10,.09]]){
+    const light=new T.Mesh(panel,new T.MeshBasicMaterial({color:new T.Color(power,power,power)}));
+    light.position.set(x,y,z);light.scale.set(w,h,1);light.lookAt(0,0,0);room.add(light);
+  }
+  const environment=pmrem.fromScene(room,.03,.05,12);
+  dispose(room);pmrem.dispose();
+  scene.environment=environment.texture;scene.environmentIntensity=.55;
+  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.93;
+  if(!lamps)return environment;
+  scene.add(new T.HemisphereLight(0xe6f3ff,0xbccde1,.91));
+  for(const [x,y,z,p] of [[4,4,-2,1.8],[-2,3,2,1.45],[1,.6,3,.75]]){
+    const lamp=new T.DirectionalLight(0xfff8ef,p);
+    lamp.position.set(x,y,z);scene.add(lamp);
+  }
+  return environment;
 }
 
 // A still drawing needs no animation loop. All changes and orbit gestures
@@ -27,25 +50,7 @@ export class DesignView{
     this.controls.addEventListener('change',()=>this.render());
     this.lens.position.set(3,1.7,-4.2);this.controls.update();
     this.controls.saveState();
-    // Bake once per design view. Softbox reflections reveal clear coat,
-    // glazing and the grain of the blades, also when the camera is still.
-    const room=new T.Scene(),pmrem=new T.PMREMGenerator(renderer);
-    room.background=new T.Color(0x788899);
-    const panel=new T.PlaneGeometry();
-    for(const [x,y,z,w,h,power] of [[1,4,0,7,2,5],[-3,1,2,5,1.4,3],[4,1,-3,2,3,3],[0,.6,-4,7,.35,4],[0,-4,0,10,10,.09]]){
-      const light=new T.Mesh(panel,new T.MeshBasicMaterial({color:new T.Color(power,power,power)}));
-      light.position.set(x,y,z);light.scale.set(w,h,1);light.lookAt(0,0,0);room.add(light);
-    }
-    this.environment=pmrem.fromScene(room,.03,.05,12);
-    dispose(room);pmrem.dispose();
-    this.scene.environment=this.environment.texture;
-    this.scene.environmentIntensity=.55;
-    renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.93;
-    this.scene.add(new T.HemisphereLight(0xe6f3ff,0xbccde1,.91));
-    for(const [x,y,z,p] of [[4,4,-2,1.8],[-2,3,2,1.45],[1,.6,3,.75]]){
-      const lamp=new T.DirectionalLight(0xfff8ef,p);
-      lamp.position.set(x,y,z);this.scene.add(lamp);
-    }
+    this.environment=studioLight(renderer,this.scene);
     element.append(renderer.domElement);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     this.resize=new ResizeObserver(()=>{

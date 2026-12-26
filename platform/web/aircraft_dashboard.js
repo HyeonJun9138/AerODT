@@ -8,7 +8,7 @@
 // It reads what the selection drawer reads - the snapshot entity and the
 // slower mission poll - and never asks the server itself. Nothing here is a
 // second flight state: every number is the one the drawer would show.
-import {describeFlightReadouts, describeMissionOverview, FLIGHT_MODE} from './entity_details.js';
+import {describeFlightReadouts, describeMissionOverview, FLIGHT_MODE, MISSION_STAGE} from './entity_details.js';
 import {iconLabel} from './shell/icons.js';
 import {updateReadout as text, updateAttribute as attribute} from './dom_builder.js';
 
@@ -48,8 +48,8 @@ const conciseLabel = (key, label) => {
 
 export class AircraftDashboard {
   constructor({document = globalThis.document, host = document.body, actions = {}, supportsCamera = () => false,
-      fleetSummary = () => false, onFleet = () => {}, following = () => false, cockpitReady = () => false, followStyle = () => null} = {}) {
-    Object.assign(this, {document, host, actions, supportsCamera, fleetSummary, onFleet, following, cockpitReady, followStyle});
+      fleetSummary = () => false, onFleet = () => {}, following = () => false, cockpitReady = () => false, followStyle = () => null, flownByHand = () => null, viewsInBar = () => false} = {}) {
+    Object.assign(this, {document, host, actions, supportsCamera, fleetSummary, onFleet, following, cockpitReady, followStyle, flownByHand, viewsInBar});
     this.entity = null; this.mission = null; this.root = null; this.minimised = false;
     this.tiles = new Map();
     this.instruments = false;
@@ -93,8 +93,8 @@ export class AircraftDashboard {
     this.buttons = {
       expand: button('expand', '상세 정보', '기체 정보 열기'),
       window: button('window', '별도 창에서 보기', '이 정보를 별도 창으로 띄우기'),
-      focus: button('focus', '위치 찾기', '카메라를 이 대상으로 이동'),
-      follow: button('follow', '따라가기', '카메라가 이 대상을 추적', 'follow', {'aria-pressed': 'false'}),
+      focus: button('focus', '기체 찾기', '카메라를 이 기체로 이동'),
+      follow: button('follow', '추적', '카메라가 이 기체를 추적', 'follow', {'aria-pressed': 'false'}),
       cockpit: button('cockpit', '조종석', '조종석 시야로 전환'),
       camera: button('camera', '기체 영상', '이 기체 탑재 카메라의 실시간 영상 열기'),
       radar: button('radar', '주변 교통', '이 기체 주변 교통 레이더 열기'),
@@ -103,7 +103,7 @@ export class AircraftDashboard {
     for(const [key,action] of Object.entries(this.buttons))iconLabel(this.document,action,icons[key],action.textContent);
     // How the camera follows (chase_follow.js): free, or held to the aircraft's heading. Choosing one also follows.
     this.followStyles = e('div', {class: 'adt-seg adb-follow-style', role: 'group', 'aria-label': '추적 시점', hidden: ''},
-      ...[['free', '자유 시점'], ['heading', '진행 방향 고정']].map(([style, text]) => e('button', {type: 'button',
+      ...[['heading', '진행 방향 고정'], ['free', '자유 시점']].map(([style, text]) => e('button', {type: 'button',
         'data-follow': style, 'aria-pressed': 'false', text, onclick: () => {
           this.finishMenuAction();
           this.actions.followStyle?.(style, this.entity);
@@ -249,6 +249,8 @@ export class AircraftDashboard {
   }
 
   paintTile(key, {label, value, unit = '', sub = '', angle = null, fill = null, level = null}) {
+    // An aircraft flown by hand says its speed now, not the one of a record.
+    if (key === 'speed' && this.ownFlight) label = '속력';
     const held = this.tile(key, label);
     hidden(held.node, false);
     held.fullLabel=label;
@@ -272,15 +274,21 @@ export class AircraftDashboard {
   }
 
   syncFleet(entity){
-    const id=entity?.kind==='uam'&&entity.source==='scenario'&&!this.manualToolbar&&this.fleetSummary()
-      ?entity.entity_id:null;
-    if(id===(this.fleetId??null))return;
-    this.fleetId=id;
-    this.fleetSlot=this.onFleet(id?entity:null);
+    // The bar has the views of an aircraft of the day in either case. Flown by hand, the strip keeps its own buttons.
+    const named=entity?.kind==='uam'&&entity.source==='scenario'&&this.fleetSummary()?entity.entity_id:null;
+    const id=this.manualToolbar?null:named;
+    if(id===(this.fleetId??null)&&named===(this.barId??null))return;
+    const turned=id!==(this.fleetId??null);
+    this.fleetId=id;this.barId=named;
+    const slot=this.onFleet(named?entity:null);
+    this.fleetSlot=id?slot:null;
     this.mountCockpitMenus();
+    if(!turned)return;
     attribute(this.root,'data-fleet',Boolean(id));
     if(!id)this.setInstruments(false);
-    this.setMinimised(Boolean(id));
+    // Folded for an aircraft of a large day, and in the seat until the seat is left.
+    if(!id&&this.seated)this.unfolded=true;
+    this.setMinimised(Boolean(id||this.seated));
     for(const menu of this.menus)hidden(menu,Boolean(id));
   }
 
@@ -300,7 +308,10 @@ export class AircraftDashboard {
     if (this.controls && this.controls.parentNode !== this.controlsHost) this.controlsHost.append(this.controls);
     this.mountCockpitMenus();
     if (changed) {this.closeMenus(); this.mission = null; this.paintMission();}
-    const view = describeFlightReadouts(entity);
+    // Of an aircraft that somebody flies by hand the flight itself knows the battery and who is aboard; what the day
+    // calculates for it is brought up to that only when the day takes it back.
+    const flown = this.ownFlight = this.flownByHand(entity) ?? null;
+    const view = describeFlightReadouts(Number.isFinite(flown?.battery_pct) ? {...entity, battery_pct: flown.battery_pct} : entity);
     text(this.kind, KIND_LABEL[entity.kind] ?? entity.kind ?? '');
     text(this.name, String(entity.name ?? entity.entity_id ?? '').split(/ · |, /)[0]);
     text(this.quality, view.quality);
@@ -312,9 +323,15 @@ export class AircraftDashboard {
       : view.mode === FLIGHT_MODE.multirotor ? '회전익' : view.mode;
     const flight = view.mode === FLIGHT_MODE.fixed_wing ? '고정익 순항'
       : view.mode === FLIGHT_MODE.multirotor ? '회전익 비행' : mode;
-    text(this.phase, enRoute ? flight : view.phase);
+    // Flown by hand: whether it is in the air. Between hovering and the wing it is said beside the button for it.
+    // Down again after that flight it has arrived, while the day still has it before its departure.
+    const leg = this.mission?.state?.flight_id ?? null;
+    if (flown?.airborne) this.up = {id: entity.entity_id, leg: leg ?? this.up?.leg ?? null};
+    const down = flown && !flown.airborne && this.up?.id === entity.entity_id && (leg === null || this.up.leg === null || leg === this.up.leg);
+    this.downByHand = Boolean(down);
+    text(this.phase, flown?.airborne ? '비행 중' : down ? MISSION_STAGE.gate_in : enRoute ? flight : view.phase);
     attribute(this.phase, 'data-phase', entity.flight_phase ?? '');
-    text(this.mode,entity.monitor_replay?(entity.motion_estimated?'기체 동작 추정':'운항 기록 재생'):
+    text(this.mode,flown?'':entity.monitor_replay?(entity.motion_estimated?'기체 동작 추정':'운항 기록 재생'):
       enRoute ? `틸트 ${Math.round(view.tilt)}°` : (scheduled ? mode : view.mode) ?? view.source);
     // The tiles this pass does not paint are hidden after it, rather than every
     // tile being hidden first and most of them shown again a moment later:
@@ -338,6 +355,12 @@ export class AircraftDashboard {
     for (const [key, held] of this.tiles) if (!this.painted.has(key)) hidden(held.node, true);
     this.painted = null;
     hidden(this.buttons.camera, !this.supportsCamera(entity));
+    // The bar at the top has the views of the flight in the middle: here only the places inside the cabin are left.
+    const barred = Boolean(this.viewsInBar(entity));
+    for (const control of [this.buttons.focus, this.buttons.follow, this.buttons.cockpit]) attribute(control, 'data-in-bar', barred);
+    attribute(this.menus[0], 'data-in-bar', barred);
+    const en = this.document.documentElement?.lang === 'en';
+    iconLabel(this.document, this.menus[0].children[0], 'eye', barred ? (en ? 'Cabin' : '기내') : en ? 'Camera' : '시점');
     hidden(this.buttons.cockpit, entity.kind !== 'uam');
     const cockpitDisabled = entity.kind === 'uam' && !this.cockpitReady(entity);
     if (this.buttons.cockpit.disabled !== cockpitDisabled) this.buttons.cockpit.disabled = cockpitDisabled;
@@ -354,7 +377,7 @@ export class AircraftDashboard {
   paintFollowStyle(entity = this.entity) {
     if (!this.followStyles) return;
     const style = entity ? this.followStyle(entity) : null;
-    hidden(this.followStyles, !style);
+    hidden(this.followStyles, !style || Boolean(this.viewsInBar(entity)));
     for (const button of this.followStyles.children) attribute(button, 'aria-pressed', button.getAttribute('data-follow') === style);
   }
 
@@ -367,7 +390,9 @@ export class AircraftDashboard {
 
   paintMission() {
     if (!this.root) return;
-    const overview = describeMissionOverview(this.mission);
+    const flown = this.mission && this.ownFlight, onBoard = flown?.ground_handling?.passengers_remaining ?? flown?.passengers;
+    const overview = describeMissionOverview(Number.isFinite(onBoard)
+      ? {...this.mission, state: {...this.mission.state, on_board: onBoard, passenger_flow: null}} : this.mission);
     hidden(this.route, !overview);
     if (!overview) {
       const passengers=this.tiles.get('passengers');
@@ -377,16 +402,21 @@ export class AircraftDashboard {
     // Use the mission response, never the flight name left by a previous
     // selection. On the ground the second endpoint is the parking stand.
     const flight=this.mission.state.flight_id;
-    text(this.routeTag,flight || overview.routeLabel);
-    attribute(this.routeTag,'title',flight ? overview.routeLabel+' · '+flight : overview.routeLabel);
-    attribute(this.route,'aria-label',overview.routeLabel);
+    // Flown by hand and in the air, the day still has it on its stand: that is where it came from.
+    const away=Boolean(flown?.airborne&&!flight),label=away?'출발 주기장':overview.routeLabel;
+    text(this.routeTag,flight || label);
+    attribute(this.routeTag,'title',flight ? label+', '+flight : label);
+    attribute(this.route,'aria-label',label);
     attribute(this.route,'data-leg',Boolean(flight));
     text(this.routeFrom, overview.from);
     text(this.routeSeparator, overview.separator);
     text(this.routeTo, overview.to);
     attribute(this.routeFrom,'title',overview.from);
     attribute(this.routeTo,'title',overview.to);
-    const percent = parseInt(overview.progress, 10);
+    // The day still has a flight by hand before its departure: its share of the way (0%, 착륙까지 7분) and its delay are
+    // not those of the aircraft that is in the air or has arrived.
+    const byHand = Boolean(flown?.airborne || flown && this.downByHand);
+    const percent = byHand ? NaN : parseInt(overview.progress, 10);
     hidden(this.progress, !Number.isFinite(percent));
     if (Number.isFinite(percent)) {
       attribute(this.progress, 'aria-valuenow', percent);
@@ -404,9 +434,9 @@ export class AircraftDashboard {
     text(this.eta, replayed
       ? (leg?.arrival!=null&&Number.isFinite(this.entity.state_time)&&leg.arrival>this.entity.state_time
         ?'착륙까지 '+Math.ceil((leg.arrival-this.entity.state_time)/60)+'분':'')
-      : [overview.progress, overview.eta].filter(Boolean).join(', '));
-    text(this.timing, replayed ? '' : overview.timing);
-    attribute(this.timing, 'data-available', Number.isFinite(this.mission.state.adherence?.delay_s));
+      : byHand ? '' : [overview.progress, overview.eta].filter(Boolean).join(', '));
+    text(this.timing, replayed || byHand ? '' : overview.timing);
+    attribute(this.timing, 'data-available', !byHand && Number.isFinite(this.mission.state.adherence?.delay_s));
     attribute(this.timing, 'data-level', overview.timingLevel ?? 'neutral');
     text(this.warning, overview.warning ?? '');
     const state=this.mission.state;
@@ -417,6 +447,15 @@ export class AircraftDashboard {
     const aboard=this.document.documentElement?.lang==='en'?overview.passengers.replace(/명$/,''):overview.passengers;
     this.paintTile('passengers', {label: '탑승', value: aboard, sub: overview.flow || (overview.arrivalInfo !== '미배정' ? overview.arrivalInfo : ''),
       fill: Number.isFinite(overview.occupancy) ? overview.occupancy : null});
+  }
+
+  // In the seat the strip folds to its line: it lies over the lower screens of the panel. Unfolded there by hand it
+  // stays so, and leaving the seat brings back what stood before.
+  setSeated(seated) {
+    if (this.seated === seated) return;
+    this.seated = seated;
+    if (seated) {this.unfolded = Boolean(this.root && !this.minimised); if (this.unfolded) this.setMinimised(true);}
+    else if (this.unfolded) {this.unfolded = false; this.setMinimised(false);}
   }
 
   setMinimised(minimised) {
@@ -433,7 +472,7 @@ export class AircraftDashboard {
 
   hide() {
     this.closeMenus();
-    if(this.fleetId)this.syncFleet(null);
+    if(this.fleetId||this.barId)this.syncFleet(null);
     this.entity = null; this.mission = null;
     if (this.controls && this.controls.parentNode === this.controlsHost) this.document.body.append(this.controls);
     if (!this.root) return;

@@ -2,12 +2,14 @@
 
 from functools import lru_cache
 import json
-from math import atan2, cos, degrees, hypot, pi, radians, sin, sqrt
+from math import hypot
 
+from foundation.native import load
 from models.vertiport_layout import generate_layout, validate_definition
 
-WGS84_A = 6378137.0
-WGS84_E2 = 0.0066943799901413165
+_native = load("vertiport_sites")
+# North and east metres of one degree at a latitude, as the KP-2 runtime measures its position.
+metres_per_degree = _native.metres_per_degree
 # The flight's flat ground is the deck it leaves. Neither figure is read by the dynamics beyond the
 # air density of the first metres; the map stands the deck on the terrain it draws.
 GROUND_ELLIPSOID_M, GROUND_ORTHOMETRIC_M = 36.0, 13.0
@@ -21,20 +23,12 @@ ENGLISH = {"여의도": "Yeouido", "잠실": "Jamsil", "상암": "Sangam", "용�
            "신명로": "Sinmyeong-ro", "남창역": "Namchang Station"}
 
 
-def metres_per_degree(latitude):
-    """North and east metres of one degree at a latitude, as the KP-2 runtime measures its position."""
-    normal = 1 - WGS84_E2 * sin(radians(latitude)) ** 2
-    return (pi / 180 * WGS84_A * (1 - WGS84_E2) / normal ** 1.5,
-            pi / 180 * WGS84_A * cos(radians(latitude)) / sqrt(normal))
-
-
 def fato_position(record, role):
     """A FATO of a compiled vertiport, as (latitude, longitude, item). Layout offsets are east and north metres."""
     layout = record["layout"]
     item = next((f for f in layout["fatos"] if f.get("role") == role), layout["fatos"][0])
-    north, east = metres_per_degree(layout["frame"]["latitude"])
-    return (layout["frame"]["latitude"] + item["center_m"][1] / north,
-            layout["frame"]["longitude"] + item["center_m"][0] / east, item)
+    frame = layout["frame"]
+    return *_native.place_on_deck(frame["latitude"], frame["longitude"], *item["center_m"][:2]), item
 
 
 def vertiport_files(root, workspace):
@@ -48,10 +42,11 @@ def nearby_ports(records, start, local, goal=None):
         if record.get("group") != start.get("group"):
             continue
         north, east = local(record["latitude"], record["longitude"])
+        distance, bearing = _native.way_to(north, east)
         role = "origin" if record is start else "destination" if record is goal else "other"
         item = dict(id=record["id"], name=record["name"], name_en=ENGLISH.get(record["name"], record["name"]),
                     latitude=record["latitude"], longitude=record["longitude"], north_m=north, east_m=east,
-                    distance_m=hypot(north, east), bearing_deg=degrees(atan2(east, north)) % 360,
+                    distance_m=distance, bearing_deg=bearing,
                     platform_height_m=record["platform_height_m"], role=role)
         if role != "other":
             # The decks the flight uses are drawn whole, from the layout OpsSim draws (vertiport_layer.js).

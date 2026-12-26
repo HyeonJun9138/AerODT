@@ -9,8 +9,8 @@ import {drawing} from '../../../solutions/aam/aircraft_design/ui/drafting.js';
 import {field,graph,num,designValue,inputs} from '../../../solutions/aam/aircraft_analysis/ui/instruments.js';
 import {withPersonalAircraft} from '../../../solutions/cinema/studio/ui/gallery_index.js';
 import {loadFlightChoices} from '../../../solutions/aam/flight_simulation/ui/flight_choices.js';
-import {singleFlightAircraft} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_aircraft.js';
-import {openDesign,wantedDesign} from '../../../platform/web/shell/flight_lab_link.js';
+import {plannedAircraft} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_aircraft.js';
+import {openDesign,wantedDesign,wantedPick} from '../../../platform/web/shell/flight_lab_link.js';
 import {AAM_CARDS,SOLUTION_CARDS,domainArt} from '../../../platform/web/shell/domain_carousel.js';
 
 import {solveContours,prepareContours} from '../../../solutions/aam/aircraft_analysis/ui/potential_flow.js';
@@ -26,7 +26,7 @@ import {wakeAt,withoutSource} from '../../../solutions/aam/aircraft_analysis/ui/
 import {solveState,projectPressure} from '../../../solutions/aam/aircraft_analysis/ui/surface_sections.js';
 import {prepareModel,surfaceSolution} from '../../../solutions/aam/aircraft_analysis/ui/surface_job.js';
 import {refineSkin} from '../../../solutions/aam/aircraft_analysis/ui/skin_sampling.js';
-import {readProgress} from '../../../solutions/aam/aircraft_analysis/ui/tuning_review.js';
+import {readProgress} from '../../../solutions/aam/aircraft_analysis/ui/progress.js';
 import {canApply} from '../../../solutions/aam/aircraft_analysis/ui/design_comparison.js';
 
 const id='lab_'+'a'.repeat(24);
@@ -35,12 +35,33 @@ const craft={id,name:'한강',revision:2,ready:true,electric_design:true,passeng
   model_url:base+'.glb',preview_url:base+'.png',extent_m:3,
   propellers:[{node:'Rotor_0',axis:'y',turn:-1}],tilt:{nodes:[{name:'Tilt_0',axis:'z',sign:-1}]}};
 
-test('AAM groups design, test, pilot training and flight simulation',()=>{
+test('AAM is parted into design, flight simulation and operations',()=>{
   assert.deepEqual(SOLUTION_CARDS.map(x=>x.id),['aam','satellite','cinema']);
-  assert.deepEqual(AAM_CARDS.map(x=>x.id),['flight_design','flight_lab','drone','uam']);
-  assert.deepEqual(AAM_CARDS.map(x=>x.label.ko),['비행체 설계','비행체 분석','비행 시뮬레이션','통합 운항']);
-  assert.deepEqual(AAM_CARDS.map(x=>x.label.en),['Aircraft Design','Aircraft Analysis','Flight Simulation','Integrated Operations']);
+  assert.deepEqual(AAM_CARDS.map(x=>x.id),['flight_design','drone','uam']);
+  assert.deepEqual(AAM_CARDS.map(x=>x.label.ko),['설계','비행 시뮬레이션','운용']);
+  assert.deepEqual(AAM_CARDS.map(x=>x.label.en),['Design','Flight simulation','Operations']);
   assert.ok(domainArt('flight_lab').endsWith('kp2_flow.png'));
+});
+
+test('what was made in 설계 is picked on the shelf of flights, also after the page is loaded anew',()=>{
+  const store=new Map(),urls=[],heard=[];let reloads=0;
+  const win={sessionStorage:{setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k),getItem:k=>store.get(k)??null},
+    location:{reload(){reloads++;}},history:{replaceState:(_,__,route)=>urls.push(route)}};
+  openDesign(win,'drone','kp2a','skid');
+  assert.deepEqual([urls,reloads],[['#/drone'],1]);
+  assert.deepEqual(wantedPick(win),{modelId:'kp2a',exterior:'skid'},'an aircraft of the program with its exterior');
+  assert.equal(wantedPick(win),null,'once');
+  openDesign(win,'drone',id);
+  assert.deepEqual(wantedPick(win),{modelId:id});
+  // Without an exterior, or for another page, the name of a ready aircraft is no design.
+  openDesign(win,'drone','kp2a');openDesign(win,'test','kp2a','skid');openDesign(win,'drone','../secret','skid');
+  assert.equal(reloads,2);assert.equal(wantedPick(win),null);
+  store.set('aerodt.flight-lab.open.v1',JSON.stringify({target:'drone',id:'kp2a',exterior:'skid',at:Date.now()-130000}));
+  assert.equal(wantedPick(win),null,'expired');
+  // The app around the page takes it over and nothing is loaded anew.
+  const app={...win,CustomEvent:class{constructor(type,init){Object.assign(this,{type},init);}},dispatchEvent(event){heard.push(event.detail);return false;}};
+  openDesign(app,'drone','kp2a','wheels');
+  assert.deepEqual([heard,reloads],[[{target:'drone',id:'kp2a',exterior:'wheels'}],2]);
 });
 
 test('a handoff is addressed to one view in one tab and expires',()=>{
@@ -50,25 +71,37 @@ test('a handoff is addressed to one view in one tab and expires',()=>{
   openDesign(win,'drone','bad-key');
   openDesign(win,'constructor',id);
   assert.equal(urls.length,0);
-  for(const target of ['drone','aam','cinema']){
-    openDesign(win,target,id);
-    assert.equal(wantedDesign(win,'other'),null);
-    assert.equal(wantedDesign(win,target),id);
-    assert.equal(wantedDesign(win,target),null);
-  }
-  assert.deepEqual(urls,['#/drone/flight_sim/fly','#/uam/design_analysis/operations/single','#/library/cinema']);
+  for(const gone of ['aam','cinema'])openDesign(win,gone,id);
+  assert.equal(urls.length,0,'every aircraft is flown from the one flight simulation');
+  openDesign(win,'drone',id);
+  assert.equal(wantedDesign(win,'other'),null);
+  assert.equal(wantedDesign(win,'drone'),id);
+  assert.equal(wantedDesign(win,'drone'),null);
+  assert.deepEqual(urls,['#/drone']);
   openDesign(win,'test','preset_alto');
   assert.equal(wantedDesign(win,'test'),null);
+  openDesign(win,'test',id);openDesign(win,'design',id);
+  assert.deepEqual(urls.splice(1),['#/uam/flight_design/check','#/uam/flight_design']);
+  assert.equal(wantedDesign(win,'design'),id);
   openDesign(win,'design','preset_alto');
   assert.equal(wantedDesign(win,'design'),'preset_alto');
   for(const target of ['design','test']){
     openDesign(win,target,id);
     assert.equal(wantedDesign(win,target),id);
   }
-  openDesign(win,'aam',id);
+  // A page that is there takes the design over; the reload is only for one that is not.
+  let reloads=0;const heard=[];
+  const page={...win,location:{reload(){reloads++;}},CustomEvent:class{constructor(type,init){Object.assign(this,{type},init);}},
+    dispatchEvent(event){heard.push([event.type,event.detail.target]);return !event.cancelable;}};
+  openDesign(page,'drone',id);
+  assert.deepEqual([heard,reloads],[[['aerodt-open-design','drone']],0]);
+  assert.equal(wantedDesign(page,'drone'),id);
+  openDesign({...page,dispatchEvent:()=>true},'drone',id);
+  assert.equal(reloads,1);assert.equal(wantedDesign(page,'drone'),id);
+  openDesign(win,'drone',id);
   const k=store.keys().next().value;
-  store.set(k,JSON.stringify({id,target:'aam',at:Date.now()-121000}));
-  assert.equal(wantedDesign(win,'aam'),null);
+  store.set(k,JSON.stringify({id,target:'drone',at:Date.now()-121000}));
+  assert.equal(wantedDesign(win,'drone'),null);
 });
 
 test('the three destinations select the immutable owner model, and do not expose it as a library asset',async()=>{
@@ -82,7 +115,7 @@ test('the three destinations select the immutable owner model, and do not expose
   assert.equal(asset.variants[0].uri,craft.model_url);
   assert.equal(asset.motion.tilt[0].node,'Tilt_0');
   assert.equal(asset.spin.nodes[0].turn,-1);
-  const [row]=singleFlightAircraft({options:{visual_models:[craft]}});
+  const [row]=plannedAircraft({visual_models:[craft]});
   assert.deepEqual(row.ways,['plan']);
   assert.equal(row.owned,true);
   assert.equal(row.capacity,0);
@@ -114,6 +147,9 @@ test('replay interpolates the short way around north and respects motor failures
 test('wingless and winged controls use different area bounds, and replay has a cursor',()=>{
   const lab={d:{airframe:'vtol-front-tiltrotor',area_m2:12},book:{limits:{area_m2:[0,100]}},options:{},t:ko=>ko};
   assert.match(field(lab,'area_m2'),/type="number"[^>]+min="0\.025"/);
+  // Two decimals, as in the tables; the wing of a small drone keeps its digits.
+  const area=value=>field({...lab,d:{...lab.d,area_m2:value}},'area_m2').match(/type="number"[^>]+value="([^"]+)"/)[1];
+  assert.deepEqual([17.63112,14,.34561].map(area),['17.63','14','0.34561']);
   assert.equal(num(-.00001,2),'0.00');
   assert.match(graph('Height',[[0,0]],{playback:true}),/class="fl-cursor"/);
   assert.doesNotMatch(graph('Lift',[[1,2]]),/fl-cursor/);
@@ -1525,7 +1561,7 @@ test('GPU readouts use signed pressure and aggregate only the rear disks on the 
 });
 
 test('3D flow controls report actual cell count and do not label fallback pressure as GPU data',async()=>{
-  const {gridOptions,volumeLegend}=await import('../../../solutions/aam/aircraft_analysis/ui/volume_display.js');
+  const {gridOptions,volumeLegend,volumeGauges}=await import('../../../solutions/aam/aircraft_analysis/ui/volume_display.js');
   const t=(a,b)=>b,volume={resolution:128,enabled:true,supported:true};
   const {volumeGrid}=await import('../../../solutions/aam/aircraft_analysis/ui/volume_grid.js');
   assert.ok(!gridOptions(t,volume).includes('6,291,456'));
@@ -1536,11 +1572,77 @@ test('3D flow controls report actual cell count and do not label fallback pressu
   assert.ok(selection.includes((grid.width*grid.height).toLocaleString('en-US')));
   assert.ok(selection.includes('78 mm'));
   assert.equal(volumeLegend(t,volume),'');
-  const gauges=volumeLegend(t,{...volume,active:true,steps:16,seconds:.187,
-    readings:{through:7.16,thrust:13508,wing:315,tail:null}});
-  assert.ok(gauges.includes('0.91×'));
-  assert.ok(gauges.includes('7.2')&&gauges.includes('315')&&!gauges.includes('Tail'));
+  const running={...volume,active:true,steps:16,seconds:.187,
+    readings:{through:7.16,thrust:13508,alone:18000,wing:315,wingMean:-298.4,tail:null}};
+  const gauges=volumeLegend(t,running);
+  assert.match(gauges,/data-gauge="rate"><small>Speed<\/small><strong>0\.91<\/strong> ×/);
+  assert.ok(gauges.includes('7.2')&&!gauges.includes('Tail'));
+  // The wing shows its running mean with a true minus sign, the rear
+  // thrust also against the same disks in free air.
+  assert.match(gauges,/data-gauge="wing"><small>Wing Δp<\/small><strong>−298<\/strong> Pa/);
+  assert.match(gauges,/data-gauge="alone"><small>vs\. isolated<\/small><strong>−25<\/strong> %/);
+  assert.deepEqual(volumeGauges(t,running).map(item=>item[0]),['time','rate','wing','through','thrust','alone']);
+  assert.ok(!volumeLegend(t,{...running,readings:{...running.readings,alone:null}}).includes('isolated'));
   assert.doesNotMatch(gridOptions(t,{supported:false}),/select/);
+});
+
+test('the flow key names what the grid draws and sets the vortex cloud apart from the lines',async()=>{
+  const {flowKeys}=await import('../../../solutions/aam/aircraft_analysis/ui/volume_display.js');
+  const t=(a,b)=>b,solver={kinds:[0,1,2],cloud:{visible:true}};
+  const keys=flowKeys(t,{solver},{rake:'overview',wind:true,powered:true});
+  assert.deepEqual(keys.map(k=>k.label),
+    ['Tunnel flow','Wing and tail surface flow','Rotor wake','Vortices, colour by rotation']);
+  assert.ok(keys.slice(0,3).every(k=>/^rgb\(/.test(k.colour)&&!k.colours));
+  assert.equal(new Set(keys.at(-1).colours).size,2);
+  solver.cloud.visible=false;solver.kinds=[2];
+  assert.deepEqual(flowKeys(t,{solver},{rake:'front',wind:false,powered:true}).map(k=>k.label),['Front rotor wake']);
+  assert.deepEqual(flowKeys(t,{solver},{rake:'rotor',wind:false,powered:false}).map(k=>k.label),['Flow through the rotors']);
+  solver.kinds=[0];
+  assert.deepEqual(flowKeys(t,{solver},{rake:'body',wind:false,powered:true}).map(k=>k.label),['Ambient air']);
+  assert.deepEqual(flowKeys(t,null,{}),[]);
+});
+
+test('pressure sweeps damp every error within reach and the pressure scale ends on a round number',async()=>{
+  const {sweepWeights,pressureRange}=await import('../../../solutions/aam/aircraft_analysis/ui/volume_projection.js');
+  // What the sweeps leave of an error with one eigenvalue of the
+  // diagonally scaled Poisson operator, which lies in (0, 2].
+  function left(weights,eigen){
+    let now=1,before=1;
+    for(const [carry,gain] of weights)[now,before]=[now+carry*(now-before)-gain*eigen*now,now];
+    return Math.abs(now);
+  }
+  for(const [count,leftover] of [[10,.12],[26,.12],[14,.2]]){
+    const weights=sweepWeights(count,leftover);
+    assert.equal(weights.length,count);
+    const ratio=Math.cosh(Math.acosh(1/leftover)/count),edge=2*(ratio-1)/(ratio+1);
+    for(let i=0;i<=200;i++)assert.ok(left(weights,edge+(2-edge)*i/200)<=leftover+1e-9);
+    // Smoother errors shrink too, only more slowly.
+    assert.ok(left(weights,edge/4)<1&&left(weights,edge/4)>leftover);
+  }
+  // More sweeps reach smoother errors.
+  assert.ok(left(sweepWeights(26),.01)<left(sweepWeights(10),.01));
+  assert.deepEqual([2273,2132,1911,1000,96,.4].map(pressureRange),[2400,2400,2000,1000,100,1]);
+});
+
+test('the signed pressure scale marks round values at the places the square-root colours give them',async()=>{
+  const {signedMarks}=await import('../../../solutions/aam/aircraft_analysis/ui/pressure_display.js');
+  const {pressureRange}=await import('../../../solutions/aam/aircraft_analysis/ui/volume_projection.js');
+  // A round range puts a quarter of it halfway to each end.
+  assert.deepEqual(signedMarks(2400),[[0,'−2,400'],[.25,'−600'],[.5,'0'],[.75,'+600'],[1,'+2,400']]);
+  for(const pa of [.4,3,9,17,45,96,250,720,2132,4700,9000,60000]){
+    const range=pressureRange(pa),marks=signedMarks(range);
+    assert.deepEqual(marks.map(m=>m[0]),[0,.25,.5,.75,1],`${range}`);
+    // The label is the value itself, not a rounding of it.
+    assert.equal(Number(marks[3][1].replace(/[+,]/g,'')),range/4,`${range}`);
+  }
+  // The surface maps keep ranges that are not round: the ends stay exact and
+  // the inner marks move to a round value.
+  for(const [range,inner] of [[1911,500],[720,200],[955,250],[37,10]]){
+    const marks=signedMarks(range),at=.5*Math.sqrt(inner/range);
+    assert.deepEqual(marks.map(m=>m[1]),['−'+range.toLocaleString('en-US'),'−'+inner,'0','+'+inner,'+'+range.toLocaleString('en-US')]);
+    assert.ok(Math.abs(marks[1][0]-(.5-at))<1e-12&&Math.abs(marks[3][0]-(.5+at))<1e-12);
+    assert.ok(marks[1][0]>.15&&marks[1][0]<.35);
+  }
 });
 
 test('compact GPU seeding covers each disk and both wing banks even for four or six motors',async()=>{

@@ -74,6 +74,11 @@ test('a recorded run is read back and looked up, not re-simulated', () => {
   assert.equal(sampleRun(recorded, -10).time_s, 0);
   assert.equal(sampleRun(recorded, 9999).time_s, 200);
   assert.equal(sampleRun(recorded, 9999).done, true);
+  // The last state can lie a moment behind the plan's rounded total or before it: the clock's end is the end.
+  const late = readRun(PLAN, [...RECORDED.slice(0, -1), {...RECORDED.at(-1), t: 200.04}]);
+  assert.equal(sampleRun(late, 200).done, true);
+  assert.equal(sampleRun(late, 199.9).done, false);
+  assert.equal(sampleRun(readRun(PLAN, RECORDED.slice(0, -1)), 200).done, true);
   assert.equal(sampleRun([], 0), null);
   // Reading back is stateless too.
   assert.deepEqual([0, 40, 120].map(t => sampleRun(recorded, t)),
@@ -210,24 +215,23 @@ const C = {Cartesian3, Cartesian2: class {constructor(x, y) {this.x = x; this.y 
 
 test('the map draws the whole plan once and then only moves the aircraft', () => {
   const entities = new Entities();
-  const layer = new FlightLayer(C, {entities, scene: {primitives: new Primitives()}});
+  const engine = {...C, BillboardCollection: Primitives, Color: {...C.Color, WHITE: {withAlpha: alpha => ({alpha})}}};
+  const layer = new FlightLayer(engine, {entities, scene: {primitives: new Primitives()}});
   assert.equal(layer.show(PLAN), 6, 'a line per leg, including the ones that stand still');
   const lines = entities.values.filter(e => e.polyline && e.aerodtFlight?.kind === 'leg');
   assert.equal(lines.length, 6);
   assert.equal(lines[2].polyline.material.css, STAGE_COLORS.cruise, 'each leg in its own colour');
   assert.equal(lines[0].polyline.distanceDisplayCondition.far, VISIBLE_METRES);
   const marker = entities.values.find(e => e.point);
-  assert.ok(marker && marker.label.text === 'UAM-VP1-VP2');
-  assert.equal(marker.label.showBackground,true);
-  assert.equal(marker.label.backgroundColor.alpha,.78);
-  assert.equal(marker.label.disableDepthTestDistance,0,'boxed flight name still respects opaque occluders');
+  const name = layer.flightName.label;
+  assert.equal(name.text, 'UAM-VP1-VP2');
   const count = entities.values.length;
   // Moving writes positions; nothing is added or removed.
   assert.equal(layer.moveTo(sampleFlight(PLAN, 80)), true);
   assert.equal(entities.values.length, count, 'a played second rebuilds nothing');
   assert.equal(marker.position.x, sampleFlight(PLAN, 80).position.longitude);
   assert.equal(marker.point.color.css, STAGE_COLORS.cruise);
-  assert.match(marker.label.text, /cruise/);
+  assert.match(name.text, /순항/);
   const drop = entities.values.find(e => e.polyline && !e.aerodtFlight);
   assert.equal(drop.polyline.positions[0].z, 0, 'a line down to the ground under it');
   assert.equal(drop.polyline.positions[1].z, marker.position.z);
@@ -365,10 +369,11 @@ test('생성 asks for the flight, draws it on the map and opens the monitor at t
   assert.match(page.querySelector('#plan-source').textContent, /20260910T040506Z-abcd1234/);
   assert.match(notices.at(-1)[1], /저장 20260910T040506Z-abcd1234/);
   assert.equal(samples.at(-1).time_s, 0);
-  assert.match(notices.at(-1)[1], /여의도 → 봉천/);
+  assert.match(notices.at(-1)[1], /여의도 출발, 봉천 도착/);
   assert.equal(page.querySelector('#plan-summary').textContent.includes('탑승 3/4명'), true);
   assert.equal(page.querySelector('#plan-stage').textContent, 'gate_out');
-  assert.equal(page.querySelector('#plan-clock').textContent, '0:00 / 3:20');
+  // The flight of its conditions; the 40 s of charging after it are counted by themselves.
+  assert.equal(page.querySelector('#plan-clock').textContent, '0:00 / 2:40');
   // The vehicle's own readings are the vehicle's to give when it is selected;
   // the console says where the replay is and what it is flying.
   assert.equal(page.querySelector('#plan-battery-text'), null);
@@ -425,6 +430,22 @@ test('playing advances the flight, the monitor follows it and it stops at the en
   assert.equal(panel.timer, null, 'and stops itself there rather than looping');
   assert.equal(samples.at(-1).charging, true, 'the flight ends plugged in at the stand');
   assert.equal(Math.round(samples.at(-1).battery_pct), 100, 'charged back to full');
+});
+
+test('a record whose last state lies a moment behind the planned end says that it is over, and plays again from its start', async () => {
+  const {panel, body, page, advance, settle} = harness();
+  panel.render(body);
+  await panel.ready;
+  await panel.prepare();
+  page.querySelector('#plan-build').click();
+  await settle();
+  panel.recorded = [...panel.recorded.slice(0, -1), {...panel.recorded.at(-1), time_s: 200.04}];
+  panel.seek(199); page.querySelector('#plan-play').click(); advance(5);
+  assert.equal(panel.timer, null);
+  assert.equal(page.querySelector('#plan-transport-state').textContent, '재생 완료');
+  assert.equal(page.querySelector('#plan-play').textContent, '재생');
+  page.querySelector('#plan-play').click(); advance(1);
+  assert.ok(panel.time > 0 && panel.time < 20, 'from the start again');
 });
 
 test('the scrubber, the leg list and the speed button move the same clock', async () => {
@@ -514,7 +535,7 @@ test('the page and the globe carry the flight plan through to the map', () => {
   assert.match(globe, /this\.flightLayer=new FlightLayer\(C,v,\{assets:/, 'the layer is given the asset catalogue');
   assert.match(globe, /deckTopOf\(id\)/, 'and the deck heights a plan is resolved against');
   assert.match(globe, /this\.flightLayer\?\.pick\(/, 'a click on the aircraft is answered');
-  assert.match(app, /groundHeights:\(points,\{signal\}=\{\}\)=>liveGlobe\?liveGlobe\.groundHeights\(points,\{failed:null,signal\}\)/);
+  assert.match(app, /groundHeights:async\(points,\{signal\}=\{\}\)=>\{[\s\S]{0,160}liveGlobe\?liveGlobe\.groundHeights\(points,\{failed:null,signal\}\)/);
   assert.match(app,/waitForScene:async[\s\S]{0,130}flight=globe\.flightLayer[\s\S]{0,90}await flight\.waitForFrame\(\{signal\}\);\s*await globe\.waitForActiveView\(\{signal/);
   assert.match(app, /deckTop:id=>liveGlobe\?\.deckTopOf\(id\)/);
   assert.match(app, /onFlightPick:/, 'the page hears the click');
@@ -921,6 +942,10 @@ test('an unknown terrain height cannot unlock playback or submit a duplicate cal
   await h.panel.build();
   assert.equal(h.asked.length,1);assert.equal(h.panel.plan,null);
   assert.match(h.panel.error.textContent,/높이/);
+  // The map that should give the heights could not be opened: the page says so, not that the ground is unknown.
+  h.panel.groundHeights=async()=>{throw Error('초기 지도 준비 시간 초과');};
+  await h.panel.build();
+  assert.equal(h.asked.length,1);assert.equal(h.panel.plan,null);assert.match(h.panel.error.textContent,/지도 준비 시간 초과/);
   h.panel.groundHeights=async pts=>pts.map(()=>12);
   await h.panel.build();
   assert.equal(h.asked.length,1);assert.ok(h.panel.recorded.length);
@@ -933,69 +958,6 @@ test('a replay that is opened while a manual draft is selected follows its recor
   h.panel.api.states=async()=>({run_id:RUN.run_id,states:RECORDED});
   await h.panel.openRun(RUN.run_id);
   assert.equal(h.followed.at(-1)?.time_s,0);assert.equal(h.frames(),null);
-  h.panel.destroy();
-});
-
-test('browsing and comparing recorded flights reads only summaries and keeps the editor draft',async()=>{
-  const h=harness();await h.panel.render(h.body);
-  h.page.querySelector('#plan-passengers').value='1';
-  const reads=[];
-  const record=(id,speed)=>({run_id:id,created_at:'2026-12-12T16:30:23.781Z',label:'여의도 → 잠실',vehicle:{label:'KP-2A'},
-    summary:{execution:{mode:'batch_precleared'},max_speed_mps:speed,duration_s:123,battery_min_pct:0,
-      engine:id==='a'?'native-fastphysics-simpleflight':'kinematic-plan-integrator',flight_duration_s:id==='a'?67:undefined}});
-  h.panel.api.options=async()=>{throw Error('must not load aircraft');};
-  h.panel.api.runs=async()=>{reads.push('summaries');return {runs:[record('a',21),record('b',29.5),record('c',36),{run_id:'manual',summary:{}}]};};
-  h.panel.api.run=async id=>{reads.push(id);return {run:{...RUN,run_id:id},plan:PLAN};};
-  h.panel.api.states=async id=>({run_id:id,states:RECORDED});
-  assert.equal(h.panel.setPurpose('records'),true);
-  await h.panel.render(h.body);
-  assert.equal(h.panel.draft.passengers,1);
-  assert.equal(h.page.querySelector('#plan-prepare'),null);
-  assert.equal(h.page.querySelector('#plan-open-manual'),null);
-  const teaser=h.page.querySelector('.record-row');
-  assert.match(teaser.textContent,/2026-12-13 01:30:23 KST/);
-  assert.doesNotMatch(teaser.textContent,/FastPhysics|SimpleFlight/);
-  assert.equal(h.page.querySelector('#plan-open-a').textContent,'다시 보기');
-  h.page.querySelector('#record-compare-a').click();
-  h.page.querySelector('#record-compare-b').click();
-  const metrics=h.page.querySelector('#record-metrics').textContent;
-  assert.match(metrics,/\+8\.5/);
-  assert.match(metrics,/총 경과 시간s123\.0123\.00\.0/);
-  assert.match(metrics,/공중 비행 시간s67\.0——/,'an old record without airborne time keeps a gap');
-  assert.match(h.page.querySelector('.record-comparison').textContent,/계산 방식이 다릅니다/);
-  assert.match(h.page.querySelector('.record-comparison').textContent,/FastPhysics/);
-  assert.match(h.page.querySelector('.record-reference').textContent,/KP-2A/);
-  assert.match(h.page.querySelector('.record-row').textContent,/1:07/);
-  assert.match(h.page.querySelector('.record-row').textContent,/2:03/);
-  assert.match(metrics,/—/,'unknown altitude stays unknown');
-  assert.match(metrics,/0\.0/,'zero is data');
-  assert.equal(h.page.querySelector('#record-compare-c').disabled,true);
-  assert.deepEqual(reads,['summaries']);assert.deepEqual(h.asked,[]);
-  const search=h.page.querySelector('#record-search');
-  search.value='없는 기체';search.oninput();assert.equal(h.page.querySelector('#plan-open-a'),null);
-  assert.match(h.page.querySelector('#record-metrics').textContent,/\+8\.5/);
-  search.value='KP-2A';search.oninput();
-  await h.page.querySelector('#plan-open-b').onclick();
-  assert.deepEqual(reads,['summaries','b']);
-  assert.equal(h.panel.run.run_id,'b');assert.equal(h.panel.time,0);assert.equal(h.frames(),null);
-  assert.deepEqual(h.asked,[]);h.panel.destroy();
-});
-
-test('record list differentiates failure, empty, and late responses after leaving',async()=>{
-  const h=harness(),late=Promise.withResolvers();let count=0;
-  h.panel.api.run=()=>{};h.panel.api.runs=async()=>{
-    if(++count===1)throw Error('offline');
-    if(count===2)return {runs:[]};
-    return late.promise;
-  };
-  h.panel.setPurpose('records');await h.panel.render(h.body);
-  assert.match(h.body.textContent,/읽지 못/);
-  await h.page.querySelector('#record-refresh').onclick();
-  assert.match(h.body.textContent,/저장된 자동 비행 기록이 없/);
-  const pending=h.page.querySelector('#record-refresh').onclick();
-  h.panel.deactivate();h.panel.setPurpose('single');await h.panel.render(h.body);
-  late.resolve({runs:[{run_id:'late',summary:{execution:{plan_id:'x'}}}]});await pending;
-  assert.equal(h.page.querySelector('#plan-open-late'),null);assert.ok(h.page.querySelector('#plan-passengers'));
   h.panel.destroy();
 });
 
@@ -1022,7 +984,7 @@ test('single flight shows the current step and reverses only connected pairs wit
   assert.equal(h.preparedAsked.length,1);assert.equal(h.asked.length,0);
 });
 
-test('opening the list leaves replay and the saved draft alone, a failed archive read never retargets its run button',async()=>{
+test('another task leaves replay and the saved draft alone, a failed archive read never retargets its run button',async()=>{
   const h=harness();
   const panel=h.panel;
   panel.setPurpose('single');await panel.render(h.body);await panel.prepare();await panel.build();
@@ -1030,7 +992,7 @@ test('opening the list leaves replay and the saved draft alone, a failed archive
   const time=panel.time,count=h.samples.length,frames=h.frames(),control=h.dock.children[0];
   panel.api.runs=async()=>({runs:[]});panel.api.run=async()=>{throw Error('read failed');};
   panel.api.states=async()=>({states:[]});
-  panel.setPurpose('records');await panel.render(h.body);
+  panel.setPurpose('multi');await panel.render(h.body);
   assert.equal(h.samples.length,count);assert.equal(panel.time,time);assert.equal(h.frames(),frames);
   assert.equal(h.dock.children[0],control);
   await panel.openRun('old');
@@ -1065,15 +1027,14 @@ test('a saved flight has a route sketch and stage times, editing and returning d
   h.panel.destroy();
 });
 
-test('a save finishing on the records tab cannot write status there or unlock a new editor',async()=>{
+test('a save finishing on another task cannot write status there or unlock a new editor',async()=>{
   const h=harness(),answer=Promise.withResolvers();
   h.panel.api.prepare=()=>answer.promise;h.panel.api.runs=async()=>({runs:[]});
   h.panel.setPurpose('single');await h.panel.render(h.body);
   const saving=h.panel.prepare();
-  h.panel.deactivate();h.panel.setPurpose('records');await h.panel.render(h.body);
+  h.panel.deactivate();h.panel.setPurpose('multi');await h.panel.render(h.body);
   answer.resolve({plan_id:'late',plan:PLAN});await saving;
-  assert.equal(h.page.querySelector('#plan-error').textContent,'');
-  assert.equal(h.page.querySelector('#plan-progress').textContent,'');
+  assert.equal(h.page.querySelector('#plan-error')?.textContent||'','');
   h.panel.setPurpose('single');await h.panel.render(h.body);
   assert.equal(h.page.querySelector('#plan-prepare').disabled,false);
   assert.equal(h.page.querySelector('#plan-build').disabled,true);
@@ -1119,6 +1080,28 @@ test('leaving playback for the schedule parks the exact frame and never resumes 
   assert.equal(followed.at(-1).time_s,at);assert.equal(plans.at(-1),panel.plan);
   assert.equal(dock.querySelector('#plan-play').getAttribute('aria-pressed'),'false');
   panel.play();advance(.2);assert.ok(panel.time>at);
+  panel.destroy();
+});
+
+test('a flight started over a recording that was put aside takes its place, also when the map is ready before the plan',async()=>{
+  const request={visual_asset_id:'kp2a',from_vertiport:'VP1',to_vertiport:'VP2',passengers:2};
+  const {panel,plans,asked}=harness();
+  await panel.launch(request);
+  await panel.setReplayVisible(false);
+  const save=panel.api.prepare,drawn=plans.length;
+  let saved;panel.api.prepare=async body=>{await new Promise(done=>{saved=done;});return save(body);};
+  const second=panel.launch(request);
+  await panel.setReplayVisible(true);
+  assert.deepEqual([panel.displayedPlan,plans.slice(drawn).filter(Boolean)],[null,[]],'the recording does not come back');
+  saved();await second;
+  assert.ok(panel.displayedPlan&&panel.recorded&&plans.at(-1));
+  assert.deepEqual([asked.length,panel.preparing,panel.building],[2,false,false],'and the next flight can be started');
+  // One that is refused leaves nothing behind that would stand for a flight.
+  await panel.setReplayVisible(false);
+  panel.api.prepare=async()=>{throw Error('offline');};
+  const refused=panel.launch(request);await panel.setReplayVisible(true);
+  await assert.rejects(refused,/비행 계획 저장 실패/);
+  assert.deepEqual([panel.displayedPlan,panel.recorded,panel.preparing],[null,null,false]);
   panel.destroy();
 });
 
@@ -1208,7 +1191,7 @@ test('a detached route picker and an unavailable map leave the form and unrelate
  assert.equal(stale.pick('VP3'),null);stale.finish();
  panel.setPurpose('single');await panel.render(h.body);
  assert.deepEqual(panel.values(),original);
- panel.setPurpose('records');await panel.render(h.body);assert.equal(views.at(-1),null);
+ panel.setPurpose('multi');await panel.render(h.body);assert.equal(views.at(-1),null);
  assert.equal(page.querySelector('#plan-pick-route'),null);
  assert.deepEqual(h.preparedAsked,[]);assert.deepEqual(h.asked,[]);
 });
@@ -1230,6 +1213,36 @@ test('a launch saves, flies and shows a planned flight in one pass and tells eac
   assert.ok(dock.querySelector('#flight-console'), 'with its playback bar');
   assert.equal(panel.stage, null, 'a later run of the form tells nobody of its stages');
   assert.equal(panel.timer, null, 'playing is the page\'s to start');
+});
+
+test('a flight started while another is computed waits for its turn behind the same cover', async () => {
+  // The calculation of a start that was called off still holds the one place of the server: the next start was refused.
+  const {panel, asked, plans} = harness();
+  const request = {visual_asset_id: 'kp2a', from_vertiport: 'VP1', to_vertiport: 'VP2', passengers: 2};
+  const fly = panel.api.fly, stages = [], waits = [];
+  const busy = () => Object.assign(Error('409'), {status: 409, data: {error: 'run_busy', message: '다른 비행 계산 중, 완료 후 재실행 가능'}});
+  let refusals = 2;
+  panel.later = (run, ms) => {waits.push(ms); if (ms === 600) queueMicrotask(run);};
+  panel.api.fly = async body => {if (refusals-- > 0) throw busy(); return fly(body);};
+  const shown = await panel.launch(request, {onStage: stage => stages.push(stage)});
+  assert.equal(shown.run.run_id, RUN.run_id);
+  assert.deepEqual(stages, ['plan', 'fly', 'wait', 'wait', 'terrain', 'scene']);
+  assert.deepEqual(waits, [600, 1500, 600, 1500], 'asked again, and said to be computing only when the answer lasts');
+  assert.equal(asked.length, 1);
+  // Called off while it waits, it stops asking and puts nothing on the map.
+  const drawn = plans.length;
+  let tries = 0;
+  panel.api.fly = async () => {tries++; throw busy();};
+  panel.later = (run, ms) => {if (ms === 600) {panel.clearFlight(); queueMicrotask(run);}};
+  await assert.rejects(panel.launch(request), error => error.cancelled === true);
+  assert.equal(tries, 1);assert.ok(plans.slice(drawn).every(plan => plan === null));
+  // Any other refusal is said at once, and so is a place that never becomes free.
+  panel.api.fly = async () => {throw Object.assign(Error('409'), {status: 409, data: {error: 'other', message: '계산 불가'}});};
+  await assert.rejects(panel.launch(request), /계산 불가/);
+  let clock = 0;panel.now = () => clock;
+  panel.later = (run, ms) => {clock += 100000; if (ms === 600) queueMicrotask(run);};
+  panel.api.fly = async () => {throw busy();};
+  await assert.rejects(panel.launch(request), /다른 비행 계산 중/);
 });
 
 test('a refused launch says why, leaves nothing on the map and can be asked again', async () => {

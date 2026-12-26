@@ -14,7 +14,7 @@ def test_server_81_has_cpu_headroom_and_three_gib_of_lazy_caches():
     assert budgets['imagery_cache_bytes'] == budgets['model_cache_bytes'] == 512 * MIB
     assert budgets['imagery_cache_entries'] == 32768
     pilots = ScenarioPilots(SimpleNamespace(tunable=False), workers=budgets['scenario_physics_workers'])
-    assert pilots.workers == 24 and pilots._pool is None
+    assert pilots.workers == 24 and pilots.threads() == []
     pilots.close()
 
 

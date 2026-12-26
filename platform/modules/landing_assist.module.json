@@ -4,12 +4,17 @@
   "label": "Landing Assist",
   "group": "twin",
   "thesis_block": "Observation Model / 착륙 보조",
-  "summary": "객실 화면의 재구성 시야, 관측 격자와 인식 모델의 학습·검증",
-  "requires": ["prediction", "recording", "shell", "visualization"],
+  "summary": "객실 화면의 재구성 시야, 관측 격자와 인식 모델의 학습과 검증",
+  "requires": [
+    "prediction",
+    "recording",
+    "shell",
+    "visualization",
+    "contracts",
+    "foundation"
+  ],
   "owns": [
     "models/packages/landing_assist_sensors",
-    "engine/contracts/landing_assist.py",
-    "engine/contracts/landing_camera.py",
     "engine/simulation/landing_assist",
     "intelligence/prediction/uam/landing_assist",
     "solutions/aam/flight_simulation/landing_assist",

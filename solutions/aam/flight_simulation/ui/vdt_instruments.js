@@ -45,28 +45,28 @@ const fmt = n => typeof n==='boolean' ? (n?'●':'○') : readNumber(n);
 // Single values take their names and units from the corresponding chart. Rows
 // combining axes or rotors also state the order of the readings in that row.
 const READOUTS = new Map([
-  ['sensors.imu.specific_force_mps2',['IMU 비력 · X/Y/Z','IMU specific force · X/Y/Z','m/s²']],
-  ['sensors.imu.angular_velocity_radps',['IMU 각속도 · X/Y/Z','IMU angular velocity · X/Y/Z','rad/s']],
-  ['sensors.gps.velocity_ned_mps',['GPS 속도 · 북/동/하','GPS velocity · N/E/D','m/s']],
+  ['sensors.imu.specific_force_mps2',['IMU 비력, X/Y/Z','IMU specific force, X/Y/Z','m/s²']],
+  ['sensors.imu.angular_velocity_radps',['IMU 각속도, X/Y/Z','IMU angular velocity, X/Y/Z','rad/s']],
+  ['sensors.gps.velocity_ned_mps',['GPS 속도, 북/동/하','GPS velocity, N/E/D','m/s']],
   ['sensors.gps.geocentric_latitude_deg',['GPS 지심 위도','GPS geocentric latitude','°']],
-  ['sensors.magnetometer.field_body_ut',['자기장 · X/Y/Z','Magnetic field · X/Y/Z','μT']],
+  ['sensors.magnetometer.field_body_ut',['자기장, X/Y/Z','Magnetic field, X/Y/Z','μT']],
   ['vdt.aero.tas_mps',['진대기속도','True airspeed','m/s']],
   ['vdt.aero.force_body_n',['기체축 공력 X/Y/Z','Body-axis aerodynamic force X/Y/Z','N']],
-  ['vdt.aero.moment_body_nm',['공력 모멘트 · X/Y/Z','Aerodynamic moment · X/Y/Z','N·m']],
+  ['vdt.aero.moment_body_nm',['공력 모멘트, X/Y/Z','Aerodynamic moment, X/Y/Z','N·m']],
   ['vdt.gear_wow',['접지한 착륙장치','Landing gear on ground']],
   ['vdt.rates_deg_s',['롤 / 피치 / 요 각속도','Roll / pitch / yaw rates','°/s']],
-  ['vdt.tilt_from_vertical_deg',['수직 기준 각도 · 왼쪽/오른쪽','Tilt from vertical · left/right','°']],
-  ['vdt.surface_deg',['조종면 · 에일러론/왼쪽/오른쪽','Surfaces · aileron/left/right','°']],
-  ['vdt.control.torque_ref_nm',['목표 모멘트 · 롤/피치/요','Target moment · roll/pitch/yaw','N·m']],
-  ['vdt.control.force_ref_n',['목표 힘 · 전방/오른쪽/아래','Target force · forward/right/down','N']],
-  ['vdt.control.thrust_limit_n',['가용 추력 · M1~M4','Available thrust · M1–M4','N']],
-  ['vdt.control.rotor_fraction',['추력 배분 · M1~M4','Thrust fraction · M1–M4']],
-  ['vdt.control.surface_cmd_norm',['조종면 지령 비율 · 에일러론/왼쪽/오른쪽','Surface command ratio · aileron/left/right']],
+  ['vdt.tilt_from_vertical_deg',['수직 기준 각도, 왼쪽/오른쪽','Tilt from vertical, left/right','°']],
+  ['vdt.surface_deg',['조종면, 에일러론/왼쪽/오른쪽','Surfaces, aileron/left/right','°']],
+  ['vdt.control.torque_ref_nm',['목표 모멘트, 롤/피치/요','Target moment, roll/pitch/yaw','N·m']],
+  ['vdt.control.force_ref_n',['목표 힘, 전방/오른쪽/아래','Target force, forward/right/down','N']],
+  ['vdt.control.thrust_limit_n',['가용 추력, M1~M4','Available thrust, M1–M4','N']],
+  ['vdt.control.rotor_fraction',['추력 배분, M1~M4','Thrust fraction, M1–M4']],
+  ['vdt.control.surface_cmd_norm',['조종면 지령 비율, 에일러론/왼쪽/오른쪽','Surface command ratio, aileron/left/right']],
   ['mission.metrics.peak_climb_mps',['최대 상승률','Peak climb rate','m/s']],
   ['mission.metrics.rise_90_s',['목표 상승률 90% 도달 시간','Time to 90% climb rate','s']],
   ['mission.metrics.integrated_abs_error_m',['상승률 절대 오차 적분','Integrated absolute climb-rate error','m']],
   ['mission.metrics.cruise_airspeed_mps',['순항 대기속도','Cruise airspeed','m/s']],
-  ['mission.metrics.cruise_tilt_deg',['순항 로터 각도 · 수평 기준','Cruise tilt from horizontal','°']],
+  ['mission.metrics.cruise_tilt_deg',['순항 로터 각도, 수평 기준','Cruise tilt from horizontal','°']],
 ]);
 for(const [key,[ko,en,unit]] of Object.entries(GAINS)){
   READOUTS.set('vdt.control.gains.'+key,['적용한 '+ko,'Applied '+en.toLowerCase(),unit]);
@@ -331,11 +331,11 @@ export class VdtInstruments {
     const describe=()=>{
       const key=select.value, full=this.watch.size>=32;
       button.disabled=!key||full||this.watch.has(key);
-      if(!key)caption.textContent=this.meta?this.label('검색 결과가 없습니다.','No matching signals.'):
-        this.label('비행을 시작하면 신호를 고를 수 있습니다.','Start a flight to choose signals.');
-      else if(this.watch.has(key))caption.textContent=key+this.label(' · 이미 추가됨',' · Already added');
-      else if(full)caption.textContent=this.label('32개를 보고 있습니다. 기존 신호를 제거하면 추가할 수 있습니다.',
-        'All 32 slots are used. Remove a signal to add another.');
+      if(!key)caption.textContent=this.meta?this.label('검색 결과 없음','No matching signals'):
+        this.label('비행 시작 후 신호 선택','Signals after the flight starts');
+      else if(this.watch.has(key))caption.textContent=key+this.label(', 이미 추가됨',', already added');
+      else if(full)caption.textContent=this.label('신호 32개 모두 사용 중, 제거 후 추가 가능',
+        'All 32 slots used, remove one to add another');
       else caption.textContent=key;
     };
     const matches=()=>{
@@ -409,7 +409,7 @@ export class VdtInstruments {
     const solver=vdtSolver(drive,binding??{model:v?.aircraft});
     const phase=TEST_PHASES[s?.mission?.test_phase];
     const time=this.telemetry.lastTime;
-    const subtitle=model?[this.telemetry.meta.model_name??model,time!==undefined&&time.toFixed(1)+' s',phase&&this.label(...phase)].filter(Boolean).join(' · '):this.studio.model?.name??'';
+    const subtitle=model?[this.telemetry.meta.model_name??model,time!==undefined&&time.toFixed(1)+' s',phase&&this.label(...phase)].filter(Boolean).join(', '):this.studio.model?.name??'';
     if(model&&this.subtitle.title!==solver)this.subtitle.title=solver;
     updateReadout(this.subtitle,subtitle);
     const status=v?(s.paused?'paused':'live'):(this.telemetry.length?'recorded':'waiting');
@@ -504,7 +504,7 @@ export class VdtInstruments {
     const {text,axis,actual}=this.airframeColors;
     // Front-left is M3, front-right is M1. Each dial is drawn from vertical.
     const radians=angle=>angle*Math.PI/180;
-    for(const [i,x,label] of [[0,22,this.label('왼쪽','Left')+' · M3'],[1,119,this.label('오른쪽','Right')+' · M1']]){
+    for(const [i,x,label] of [[0,22,this.label('왼쪽','Left')+' M3'],[1,119,this.label('오른쪽','Right')+' M1']]){
       const tilt=v.tilt_from_vertical_deg[i],target=v.tilt_target_from_vertical_deg?.[i];
       c.save();c.translate(x,85);c.fillStyle=text;c.fillText(label,-6,-65);
       c.strokeStyle=axis;c.lineWidth=2;c.beginPath();c.arc(0,0,46,-Math.PI/2,0);c.stroke();

@@ -164,7 +164,7 @@ def describe_ai_models(definitions=None, *, uam_root=None):
         'note':'동일한 현재 상태에서 단기(청록), 중기(주황), 장기(보라) 예측을 함께 비교합니다. 입력 근사와 학습 제어기 차이가 있는 연구용 예측입니다.',
         'requires':'실제 비행 상태 이력 9.6초 / 28.8초와 활성 임무 경로',
         'ready':any(m['ready'] for m in delivered),
-        'reason':'' if any(m['ready'] for m in delivered) else '실행할 모델의 원본 구현과 입출력 검증 패키지를 먼저 준비해야 합니다.'})
+        'reason':'' if any(m['ready'] for m in delivered) else delivered[0]['reason']})
     models.extend(_uam(model) for model in delivered)
     from models.prism_2d.catalog import describe_model
     models.append(describe_model())
@@ -191,11 +191,6 @@ def find(model_id, definitions=None, *, uam_root=None):
         return dict(FOLLOW_ESTIMATION)
     return next((model for model in describe_ai_models(definitions, uam_root=uam_root)
                  if model["model_id"] == model_id), None)
-
-
-def choices_for(job, definitions=None, *, uam_root=None):
-    """The ids a setting may hold for that job."""
-    return [model["model_id"] for model in models_for(job, definitions, uam_root=uam_root)]
 
 
 def describe_library(definitions=None, *, uam_root=None):

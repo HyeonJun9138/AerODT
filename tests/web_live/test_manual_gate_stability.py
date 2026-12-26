@@ -5,7 +5,7 @@ different stand the engine retargets the taxi. For an automatic arrival that is
 free -- it re-plans inside the same tick. A person has read the number off the
 panel and is taking the aircraft to it, and the only guard was "not while they
 happen to be rolling", so stopping to read the panel was enough to have the
-gate changed underneath them: 배정 STAND 변경 · G5 → G3, on the ground.
+gate changed underneath them: 배정 STAND 변경, G5 → G3, on the ground.
 """
 from engine.simulation.scenario_engine import ScenarioEngine
 from tests.web_live.test_scenario_engine import schedule_of, row, VERTIPORTS, NETWORK

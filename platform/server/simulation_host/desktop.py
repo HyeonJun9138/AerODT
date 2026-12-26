@@ -146,20 +146,20 @@ def controller_letter(access, job, report):
     if not mail:
         return "unavailable"
     from communication.web.simulation_host.mail import deliver
-    title = f'{job["name"]} · R{job["revision"]}'
+    title = f'{job["name"]} R{job["revision"]}'
     if not report:
-        rows = ["계산이 중단됐습니다. 비행체 분석에서 다시 요청할 수 있습니다."]
+        rows = ["계산이 중단됐습니다. 설계의 제어기 튜닝에서 다시 요청할 수 있습니다."]
     else:
         checks = report["checks"]
-        rows = [f'{report["runs"]}회 비행 · {round(report["elapsed_s"])}초 소요',
+        rows = [f'{report["runs"]}회 비행, {round(report["elapsed_s"])}초 소요',
                 "검증을 통과한 후보가 없습니다." if report["selected"] is None else
-                f'종합 비용 {report["before"]:.3f} → {report["after"]:.3f} · 검증 {sum(x["passed"] for x in checks)}/{len(checks)}',
-                "비행체 분석의 제어 탭에서 결과를 확인하고 적용하세요. 기존 기체는 그대로 유지됩니다."]
+                f'종합 비용 {report["before"]:.3f}에서 {report["after"]:.3f}, 검증 {sum(x["passed"] for x in checks)}/{len(checks)}',
+                "설계의 제어기 튜닝에서 결과를 확인하고 적용하세요. 기존 기체는 그대로 유지됩니다."]
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = mail["sender"], recipient, "AerODT · 제어기 튜닝 결과"
+    msg["From"], msg["To"], msg["Subject"] = mail["sender"], recipient, "AerODT 제어기 튜닝 결과"
     msg.set_content("\n".join([title,*rows]))
     msg.add_alternative('<div style="max-width:460px;padding:24px;border:1px solid #cedce5;border-radius:12px;color:#162f46">'
-        '<b>AerODT · 제어기 튜닝</b><h2>'+escape(title)+'</h2>'+''.join('<p>'+escape(s)+'</p>' for s in rows)+'</div>',subtype="html")
+        '<b>AerODT 제어기 튜닝</b><h2>'+escape(title)+'</h2>'+''.join('<p>'+escape(s)+'</p>' for s in rows)+'</div>',subtype="html")
     deliver(mail,msg)
     return "sent"
 

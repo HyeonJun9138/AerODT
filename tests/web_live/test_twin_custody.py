@@ -43,7 +43,7 @@ def test_one_holder_at_a_time_and_the_refusal_names_who_has_it():
     with pytest.raises(TwinBusy) as refused:
         held.take(SINGLE)
     assert refused.value.holder == DAY
-    assert "다중 비행" in str(refused.value), "무엇이 잡고 있는지 말한다"
+    assert "다수 비행" in str(refused.value), "무엇이 잡고 있는지 말한다"
     assert "먼저 종료" in str(refused.value), "그리고 어떻게 하라고 말한다"
     # A refusal the routes already know how to turn into an answer.
     assert isinstance(refused.value, ValueError)
@@ -78,7 +78,7 @@ def test_a_day_cannot_open_while_a_single_flight_is_flying_it():
     held = TwinCustody()
     held.take(SINGLE)
     session = day_session(held)
-    with pytest.raises(TwinBusy, match="단일 비행"):
+    with pytest.raises(TwinBusy, match="계획 비행"):
         session.open_control()
     assert session.status()["control_open"] is False
 
@@ -106,7 +106,7 @@ def test_a_flight_of_its_own_is_refused_while_a_day_is_driving_and_the_day_s_own
                 ws.send_json({"plan_id": "test", "altitude_m": 30})
                 answer = ws.receive_json()
                 assert answer["type"] == "error"
-                assert "다중 비행" in answer["message"]
+                assert "다수 비행" in answer["message"]
                 assert "먼저 종료" in answer["message"]
             assert held.holder == DAY, "거절은 남의 것을 건드리지 않는다"
 
@@ -130,7 +130,7 @@ def test_a_flight_of_its_own_takes_the_twin_and_gives_it_back_however_it_ends():
             with client.websocket_connect("/api/simulation/manual") as ws:
                 ws.send_json({"plan_id": "test", "altitude_m": 30})
                 assert ws.receive_json()["type"] == "ready"
-                assert held.holder == SINGLE, "단일 비행이 트윈을 잡는다"
+                assert held.holder == SINGLE, "계획 비행이 트윈을 잡는다"
                 ws.send_json({"type": "stop"})
     assert held.holder is None, "끝나면 어떻게 끝났든 돌려준다"
 
@@ -154,7 +154,7 @@ def test_the_wire_answers_a_busy_twin_by_name_rather_than_by_failing():
     client = TestClient(app)
     answer = client.post("/api/simulation/scenario/control", json={"action": "open_control"})
     assert answer.status_code == 422
-    assert "단일 비행" in answer.json()["message"]
+    assert "계획 비행" in answer.json()["message"]
     # And the page can grey the button instead of pressing it to find out.
     assert client.get("/api/simulation/scenario/status").json()["twin_holder"] == SINGLE
-    assert twin_custody.LABELS[SINGLE] == "단일 비행"
+    assert twin_custody.LABELS[SINGLE] == "계획 비행"

@@ -11,7 +11,7 @@ const FIELDS=[
  ['speed','풍속','m/s',0,12],
  ['from','불어오는 방향','°',0,360],
  ['rain_mm_h','강우량','mm/h',0,100],
- ['snow_water_mm_h','강설량 ‧ 물 환산','mm/h',0,15],
+ ['snow_water_mm_h','강설 (물 환산)','mm/h',0,15],
 ];
 const fmt=x=>String(+x.toFixed(2));
 const speed=s=>Math.hypot(s.wind_east_mps,s.wind_north_mps);
@@ -91,8 +91,8 @@ export function flightWeatherSetting({document,presets,validate,conditions,onCha
    toggle.setAttribute('aria-checked',String(active));
    label.textContent=held?(single&&!confirmed?'저장된 비행 기상':'운항에 적용 중'):watching?'현재 운항은 기본 조건':'다음 비행에 반영';
    reset.disabled=!!held;reset.hidden=!!held;error.textContent='';
-   reason.textContent=held?(watching?'운항 초기화 후 변경할 수 있습니다.':'비행 기록을 닫으면 이전 설정으로 돌아갑니다.'):
-     watching?'운항을 초기화하기 전까지 화면에만 반영됩니다.':'풍향은 북쪽 0°, 동쪽 90° 기준입니다.';
+   reason.textContent=held?(watching?'운항 초기화 후 변경 가능':'비행 기록을 닫으면 이전 설정 복원'):
+     watching?'운항 초기화 전까지 화면에만 반영':'풍향: 북쪽 0°, 동쪽 90°';
    const lines=[fmt(s.temperature_c)+' °C',fmt(speed(s))+' m/s'];
    if(s.rain_mm_h>0)lines.push('비 '+fmt(s.rain_mm_h));
    if(s.snow_water_mm_h>0)lines.push('눈 '+fmt(s.snow_water_mm_h));

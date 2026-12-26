@@ -98,7 +98,7 @@ Native contact model
 공통 시계 위의 여러 개체(Simulation Engine의 Temporal State Manager 자리)는 다음과 같다.
 
 ```text
-User/Application (임무·비행계획 스케줄러)
+User/Application (임무, 비행계획 스케줄러)
   -> SimulationWorld (runtime): SimulationClock 한 개, 개체 목록, 개체별 StateSnapshot
      -> UamVehicleRuntime (물리 기체) — application이 넘긴 VehicleStep으로 tick
      -> TrajectoryActorRuntime (궤적 배우) — KinematicTrajectory 표를 시계 시각으로 읽음
@@ -127,8 +127,8 @@ PSU/버티포트 운영자/승객의 후속 계약과 전체 도식은 [비행 �
 다중 비행은 application의 `ScenarioPilots`가 기체별 native `RoutePilot`과
 `UamVehicleRuntime`을 communication C ABI adapter로 연결한다. `ScenarioEngine`은
 계획 시각 도래와 관측 수집을 담당한다. 시설별 `VertiportGroundControl`은 출발
-스탠드에서 FATO까지 최단·차선 유도로 후보와 현재 점유 사실을 제안하고 지상이동
-권한을 발급한다. FATO와 지상경로 후보 비교·출발 충돌 해석·출발 슬롯과 시설 순서는
+스탠드에서 FATO까지 최단, 차선 유도로 후보와 현재 점유 사실을 제안하고 지상이동
+권한을 발급한다. FATO와 지상경로 후보 비교, 출발 충돌 해석, 출발 슬롯과 시설 순서는
 `PsuSequencer`가 소유한다. 비행 목표는 조종사, 물리 상태는 Runtime이 소유한다.
 표시 계층은 관찰된 자세/틸트/회전수만 소비한다. 경로 입력, 우측 오프셋 및 공유 패널
 종료 계약은 [ADR 0040](../adr/0040_native_scheduled_route_pilots.md)에 기록했다.
@@ -141,9 +141,9 @@ PSU/버티포트 운영자/승객의 후속 계약과 전체 도식은 [비행 �
 
 버티포트 자원 경계는 [ADR 0104](../adr/0104_vertiport_resource_reports.md)를 따른다.
 ScenarioEngine은 물리 점유 관측만 시설별 `VertiportOperator`에 전달하고, 운영자는
-버전·순번·유효시간이 있는 `VertiportResourceReport`를 발행한다. PSU는 시설 객체나
+버전, 순번, 유효시간이 있는 `VertiportResourceReport`를 발행한다. PSU는 시설 객체나
 SimulationEngine의 점유 표를 직접 조회하지 않고 `VertiportResourceMonitor`가 받은
-보고로 FATO 가용성과 주기장 점유·예약을 판단한다. PSU의 교통 슬롯과 시설의 자원
+보고로 FATO 가용성과 주기장 점유, 예약을 판단한다. PSU의 교통 슬롯과 시설의 자원
 상태는 서로 다른 상태다.
 
 버티포트 지상경로 제안은 현재 동일 프로세스 typed call이다. 정적 그래프와 실제 위치
@@ -165,14 +165,14 @@ FATO→GATE 경로를 선택한다. GATE가 없으면 실제 기체는 FATO에 �
 출발편에 대해 이륙 가능한 FATO의 50%를 남기는 것이다. 서로 다른 FATO는 중심
 거리에 관계없이 독립 자원으로 세고, 이미 최종 진입한 착륙편과 해당 FATO의 실제
 점유를 함께 센다. 부족하면 Pilot을 기존 FATO 주변 대기층에 유지한다.
-버티포트는 자원 사실을 보고하고 Simulation은 기하·현재 교통 관측을 제공할 뿐 보호
+버티포트는 자원 사실을 보고하고 Simulation은 기하, 현재 교통 관측을 제공할 뿐 보호
 비율과 허가 결과는 PSU가 소유한다. 세부 결정은
 [ADR 0111](../adr/0111_mixed_fato_departure_capacity_reserve.md)을 따른다.
 
 PSU와 조종사, 조종사와 Runtime의 방향별 계약은
 [PSU/Pilot ICD](PSU_PILOT_ICD.md)와
-[ADR 0105](../adr/0105_pilot_psu_runtime_boundaries.md)를 따른다. Pilot→PSU 요청·보고,
-PSU→Pilot 응답·허가·지시, Pilot→Runtime 조종 의도를 서로 다른 typed 계약으로
+[ADR 0105](../adr/0105_pilot_psu_runtime_boundaries.md)를 따른다. Pilot→PSU 요청, 보고,
+PSU→Pilot 응답, 허가, 지시, Pilot→Runtime 조종 의도를 서로 다른 typed 계약으로
 분리한다. PSU가 Simulation이나 actuator를 직접 명령하는 경로는 없다. 수동 축 입력,
 조종 보조와 자동 유도는 생성 방식만 다르며 Pilot→Runtime 경계는 같다.
 
@@ -187,9 +187,9 @@ PSU→Pilot 응답·허가·지시, Pilot→Runtime 조종 의도를 서로 다�
 | Communication | 외부 공급자와 HTTP/WebSocket 프로토콜 경계 | 현재 상태 저장, 임무 로직 |
 | Data | 실행 폴더, JSONL event, 원자적 상태 manifest, 향후 replay | 제어 및 물리 계산 |
 | Digital Twin Contracts | 계층 간 불변 상태 및 contact observation 형식 | 구체 통신 및 파일 형식 |
-| Model Library | 기체 패키지(질량, 공력, actuator, native sensor, SimpleFlight 설정, airframe), 버티포트·항로 규칙 | 실행 생명주기 |
-| Runtime | 기체 현재 상태, model package 조립, 이산 tick 및 sensor phase 순서, SimulationClock·SimulationWorld·궤적 배우 | 통신 및 renderer 구현 세부사항, 임무·스케줄 논리 |
-| Simulation | FastPhysics, 공력·접촉 계산, SimpleFlight core와 골격별 믹서, actuator, ideal sensor 계산, 궤적 표 보간 | 화면 표현과 임무 로직 |
+| Model Library | 기체 패키지(질량, 공력, actuator, native sensor, SimpleFlight 설정, airframe), 버티포트, 항로 규칙 | 실행 생명주기 |
+| Runtime | 기체 현재 상태, model package 조립, 이산 tick 및 sensor phase 순서, SimulationClock, SimulationWorld, 궤적 배우 | 통신 및 renderer 구현 세부사항, 임무, 스케줄 논리 |
+| Simulation | FastPhysics, 공력, 접촉 계산, SimpleFlight core와 골격별 믹서, actuator, ideal sensor 계산, 궤적 표 보간 | 화면 표현과 임무 로직 |
 | Visualization | 불변 snapshot의 CesiumJS 표현, 카메라와 표시 수명주기 | 물리 상태의 권위 있는 소유, simulation tick |
 | User/Application | 임무 sequencer, 조립, CLI, 운용 흐름 | 물리 상태 소유 및 프로토콜 구현 |
 
@@ -221,7 +221,7 @@ Data가 제한된 과거 입력 이력, AI PnP가 미래 예측 결과를 소유
 13. 운용 설정은 versioned deployment config가 소유하며 환경 변수별 사본을 만들지
     않는다.
 
-운항정보 분석은 [ADR 0059](../adr/0059_daily_operations_analysis.md)를 따른다. Data가 과거 운항 사건과 저장 입력을 소유하며 Application은 잠금으로 복사한 계획/실적을 평가한다. Communication과 Web은 읽기 전용 집계를 노출하고 시계·임무·물리 상태를 변경하지 않는다.
+운항정보 분석은 [ADR 0059](../adr/0059_daily_operations_analysis.md)를 따른다. Data가 과거 운항 사건과 저장 입력을 소유하며 Application은 잠금으로 복사한 계획/실적을 평가한다. Communication과 Web은 읽기 전용 집계를 노출하고 시계, 임무, 물리 상태를 변경하지 않는다.
 
 PRISM 주변 교통 레이더는 [ADR 0078](../adr/0078_prism_nearby_risk.md)을 따른다.
 모델 라이브러리가 2D 모델 정의와 가중치, Data가 제한된 관측 이력, AI PnP가

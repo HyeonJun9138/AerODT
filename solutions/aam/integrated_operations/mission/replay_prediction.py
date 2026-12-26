@@ -9,6 +9,7 @@ import hashlib
 import json
 from copy import deepcopy
 from engine.simulation.flight_simulation import along_leg
+from foundation.native import load
 from intelligence.prediction.uam.uam_features import feature_sample, local_position, local_to_ecef
 from intelligence.prediction.uam.uam_prediction import COMPARISON_ID
 from data.simulation.prediction_history import PredictionHistory
@@ -52,62 +53,9 @@ MANUAL_NOTE = ('수동 비행 관측 이력과 계획 경로를 조건으로 한
                '경로 복귀를 가정한 조건부 예측이며 현재 속도의 직선 연장이 아닙니다. 경로 기준 구간은 관측 위치, 이동 방향, 최근 진행에서 추정하며 조종사의 실제 목표나 향후 입력을 알 수 없습니다.')
 
 
-def manual_reference(entity, plan, previous=None):
-    """A geometric reference for a conditional forecast, NOT pilot active intent."""
-    position = local_position(entity.latitude_deg, entity.longitude_deg, entity.altitude_m)
-    candidates = []
-    # Use actual horizontal motion, not a waypoint-hit radius. A missed WP
-    # must not become a target behind an aircraft that has already passed it.
-    heading=math.radians(entity.heading_deg or 0)
-    east,north=math.sin(heading),math.cos(heading)
-    if entity.velocity_ecef_mps is not None:
-        lat,lon=math.radians(entity.latitude_deg),math.radians(entity.longitude_deg)
-        vx,vy,vz=entity.velocity_ecef_mps
-        east=-math.sin(lon)*vx+math.cos(lon)*vy
-        north=-math.sin(lat)*math.cos(lon)*vx-math.sin(lat)*math.sin(lon)*vy+math.cos(lat)*vz
-    speed=math.hypot(east,north)
-    prior=previous.waypoints[0] if previous and previous.waypoints else None
-    floor=None
-    if prior:
-        for i,leg in enumerate(plan.get('legs') or []):
-            for j,(a,b) in enumerate(zip(leg.get('path',[]),leg.get('path',[])[1:])):
-                if tuple(a[1::-1])+tuple(a[2:3])==prior.start and tuple(b[1::-1])+tuple(b[2:3])==prior.end:
-                    floor=(i,j);break
-            if floor is not None:break
-    for index, leg in enumerate(plan.get('legs') or []):
-        if leg.get('stage') in ('charge', 'parked'):
-            continue
-        path = leg.get('path') or []
-        for segment, (a, b) in enumerate(zip(path, path[1:])):
-            start, end = local_position(a[1], a[0], a[2]), local_position(b[1], b[0], b[2])
-            vector = tuple(y-x for x, y in zip(start, end))
-            length = sum(v*v for v in vector)
-            if length < 1e-8:
-                continue
-            if floor is not None and (index,segment)<floor:continue
-            horizontal=vector[0]**2+vector[1]**2
-            along=(sum((position[k]-start[k])*vector[k] for k in (0,1))/horizontal) if horizontal>1 else 0
-            alignment=(east*vector[0]+north*vector[1])/(speed*math.sqrt(horizontal)) if speed>.5 and horizontal>1 else 0
-            if along>1.00001 and alignment>0:continue
-            fraction = max(0, min(1, sum((p-x)*v for p, x, v in zip(position, start, vector))/length))
-            distance = sum((p-(x+fraction*v))**2 for p, x, v in zip(position, start, vector))
-            candidates.append((distance+400*(1-alignment), index, segment))
-    if not candidates:
-        return UamPredictionIntent(entity.entity_id, entity.state_time, entity.entity_id, entity.flight_phase)
-    _, index, segment = min(candidates)
-    points = []
-    for n, leg in enumerate(plan['legs'][index:], index):
-        if leg.get('stage') in ('charge', 'parked'):
-            break
-        path = leg.get('path') or []
-        pairs = list(zip(path, path[1:]))[segment if n == index else 0:]
-        points.extend(PredictionWaypoint((a[1], a[0], a[2]), (b[1], b[0], b[2]),
-                      float(leg.get('speed_mps', 0)), leg.get('stage', 'cruise')) for a, b in pairs)
-        if leg.get('stage') == 'landing':
-            break
-    return UamPredictionIntent(entity.entity_id, entity.state_time, entity.entity_id,
-                               entity.flight_phase, tuple(points), index,
-                               max_speed_mps=max([1.,*(p.speed_mps for p in points)]))
+# manual_reference(entity, plan, previous=None): a geometric reference for a conditional forecast, NOT pilot active intent.
+# C++: include/aerodt/solutions/aam/mission/manual_reference.hpp
+manual_reference = load('manual_reference').manual_reference
 
 
 class ReplayPrediction:

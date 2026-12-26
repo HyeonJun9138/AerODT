@@ -120,3 +120,28 @@ test('the flight displays point the shared tokens at the flight set instead of c
   for(const [own,flight] of [['line','border'],['text-1','text-1'],['text-2','text-2'],['text-3','text-3'],['press','raised'],['press-strong','raised-hover']])
     assert.match(cabin,new RegExp(`--cd-${own}:var\\(--adt-flight-${flight}\\)`),own);
 });
+
+test('the windows for flying by hand and the aircraft camera write in readable colours on white',()=>{
+  for(const [file,parts] of [
+    ['aircraft_camera_panel.css',['.ac-name','.ac-ai','.ac-direction','.ac-status','.ac-perf','.ac-intruder-label','.ac-intruder-status']],
+    ['manual_flight_panel.css',['.manual-status','.manual-badge','.manual-exit','[data-state=active]','[data-state=held]','[data-state=linking]','[data-state=closed]']],
+    ['cockpit_console.css',['.cockpit-control-context','.cockpit-control-help','.cockpit-input-guide','.cockpit-pick-label','.cockpit-pick-value','.cockpit-control-state']]]){
+    const css=read(file),own=css.slice(css.lastIndexOf(':root[data-theme="light"]'));
+    for(const part of parts)assert.ok(own.includes(part),`${file} ${part}`);
+    const named=[...own.matchAll(/[{;]color:([^;}]+)/g)].map(m=>m[1]);assert.ok(named.length);
+    for(const colour of named){
+      const token=/^var\((--adt-color-[a-z0-9-]+)\)$/.exec(colour)?.[1];
+      assert.ok(token&&contrast(light[token],'#ffffff')>=4.5,`${file} ${colour}`);
+    }
+  }
+});
+
+test('내 기체 찾기 lies on the map and under every work window',()=>{
+  const z=Number(/\.manual-locate\{[^}]*z-index:(\d+)/.exec(read('manual_flight_panel.css'))[1]);
+  const first=Number(/style\.zIndex=String\((\d+)\+i\)/.exec(read('window_workspace.js'))[1]);
+  assert.ok(z<first);
+  // On a phone it lay on 운항 끝내기: below the bar of the day, and no later rule for touch takes that back.
+  const css=read('manual_flight_panel.css');
+  assert.match(css,/body\[data-scenario-console\] \.manual-locate\{top:calc\([^}]*--scenario-console-height/);
+  assert.match(css,/body:not\(\.cockpit-active,\[data-scenario-console\]\)[^{]*\.manual-locate\{top:60px\}/);
+});

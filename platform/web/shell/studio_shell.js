@@ -2,9 +2,9 @@ import {iconNode} from './icons.js';
 import {studioBrand} from './studio_brand.js';
 import {StudioToolbar} from './studio_toolbar.js';
 import {toggleTheme,currentTheme} from '../design_system/theme.js';
-import {workspaceIcon,workspaceLabel,taskBack} from '../domains/workspace_tasks.js';
+import {workspaceIcon,workspaceLabel,taskBack,pageTitle} from '../domains/workspace_tasks.js';
 import {LANGUAGE_EVENT,readHomeLanguage,shellWords,homeWords} from './home_language.js';
-import {homeDomainOf} from './home_domain.js';
+import {partOf,sameField} from './home_domain.js';
 import {soundCue} from './sound/cue.js';
 
 // Whose page an opened page is: one page can be opened by several solutions (each domain's Library opens the
@@ -18,8 +18,9 @@ const ownerOf=solution=>solution?`${solution.domain}/${solution.id}`:null;
 export class StudioShell{
   // keep: how many pages stay alive at once. A desktop keeps every page of the domain; a handheld browser, which
   // closes a page that holds too much (visualization/memory_class.js), is given one: the page in hand.
-  constructor({document=globalThis.document,root,directory=null,pages={},onBack=()=>{},onOpen=()=>{},onClose=()=>{},keep=Infinity}){
-    Object.assign(this,{document,root,directory,pages,onBack,onOpen,onClose});
+  // onSelect: a page with steps of its own (설계) turned to another of its solution's items.
+  constructor({document=globalThis.document,root,directory=null,pages={},onBack=()=>{},onOpen=()=>{},onSelect=()=>{},onClose=()=>{},keep=Infinity}){
+    Object.assign(this,{document,root,directory,pages,onBack,onOpen,onSelect,onClose});
     this.keep=Number.isFinite(keep)?Math.max(1,Math.floor(keep)):Infinity;
     this.title=root.querySelector('[data-studio-title]');this.body=root.querySelector('[data-studio-body]');
     this.back=root.querySelector('[data-studio-back]');this.themeButton=root.querySelector('[data-studio-theme]');
@@ -114,7 +115,7 @@ export class StudioShell{
     this.toolbar.label(this.language);
     const {solution,item}=this;
     if(this.title){
-      const label=this.name(solution,item),brand=studioBrand(this.document,item.opens,label);
+      const label=pageTitle(this.language,solution,item,this.visit?.panel),brand=studioBrand(this.document,item.opens,label);
       if(brand)this.title.replaceChildren(brand.mark,brand.name);
       else this.title.textContent=label;
     }
@@ -131,11 +132,21 @@ export class StudioShell{
     this.failure?.host.remove();
     this.failure=null;
   }
+  // The page in sight says which item it shows now: the title, the address and the sidebar follow. Nothing is
+  // opened or made again.
+  select(key,id){
+    if(this.current!==key||!this.item||this.item.id===id)return false;
+    const item=(this.solution?.stages??[]).flatMap(stage=>stage.items??[]).find(entry=>entry.id===id);
+    if(!item)return false;
+    this.item=item;this.paintFrame();this.onOpen?.(this.solution,item,this.visit?.panel);this.onSelect?.(this.solution,item);
+    return true;
+  }
   async open(solution,item,options={}){
     if(!this.can(item))return null;
-    const {backLabel,backTitle,initialModel,returnTo,onReady}=options;
+    // `owner` names whose page this is when several solutions open the same one (the analysis room).
+    const {backLabel,backTitle,initialModel,returnTo,onReady,owner=ownerOf(solution)}=options;
     // The studio can be reused. Its caller and selection belong to this visit.
-    const visit=this.visit={returnTo};
+    const visit=this.visit={returnTo,panel:options.panel??null};
     const ready=async entry=>{
       const studio=await entry.loading;
       if(this.visit===visit&&studio)onReady?.(studio);
@@ -144,7 +155,7 @@ export class StudioShell{
     this.clearFailure();
     this.solution=solution;this.item=item;this.root.hidden=false;this.root.dataset.mode=item.opens;
     this.root.dataset.pageEntry=this.directoryTransition?'morph':'slide';
-    this.onOpen?.(solution,item);
+    this.onOpen?.(solution,item,visit.panel);
     this.backWords={backLabel,backTitle};this.language=readHomeLanguage();
     this.toolbar.watch(item.opens,this.language);
     this.paintFrame();
@@ -156,7 +167,7 @@ export class StudioShell{
     this.current=item.opens;
     let entry=this.opened.get(item.opens);
     // Opened now for another solution than the one it was made for: it is let go and made again for this one.
-    if(entry&&entry.owner!==ownerOf(solution)){this.drop(item.opens,entry);entry=null;}
+    if(entry&&entry.owner!==owner){this.drop(item.opens,entry);entry=null;}
     if(entry){
       // The page in hand is the newest: where only some are kept, it is the last to go.
       this.opened.delete(item.opens);this.opened.set(item.opens,entry);this.trim();
@@ -165,11 +176,12 @@ export class StudioShell{
     const host=this.document.createElement('div');host.className='studio-shell__page';this.body.append(host);
     const slot=()=>{const node=this.document.createElement('div');node.className='studio-shell__slot';return node;};
     const bar={views:slot(),tools:slot()};this.barViews.append?.(bar.views);this.barTools.append?.(bar.tools);
-    // What a page may use of the frame: its two slots in the bar, and scene() to fill everything under the bar.
-    host.studioFrame={views:bar.views,tools:bar.tools,key:item.opens,displayHost:this.bar,
+    // What a page may use of the frame: its two slots in the bar, scene() to fill everything under the bar, and
+    // select(id) to say which of its solution's items is in sight.
+    host.studioFrame={views:bar.views,tools:bar.tools,key:item.opens,displayHost:this.bar,select:id=>this.select(item.opens,id),
       scene:()=>{host.dataset.layout='scene';if(this.current===item.opens)this.paintLayout();}};
-    // `domain` is the home domain the page is kept for (shell/home_domain.js), as the operator moves between the cards.
-    entry={host,bar,studio:null,loading:null,domain:homeDomainOf(solution),owner:ownerOf(solution)};this.opened.set(item.opens,entry);
+    // `domain` is the part the page is kept for (shell/home_domain.js), as the operator moves between the cards.
+    entry={host,bar,studio:null,loading:null,domain:partOf(solution,item),owner};this.opened.set(item.opens,entry);
     // The pages before it go first, so the new page's scene is never built beside theirs.
     this.trim();
     this.paintLayout();
@@ -225,7 +237,7 @@ export class StudioShell{
   }
   loader(item){
     const d=this.document,box=d.createElement('div');box.className='studio-shell__loading';box.setAttribute('role','status');
-    if(this.solution)box.dataset.domain=homeDomainOf(this.solution);
+    if(this.solution)box.dataset.domain=partOf(this.solution,item);
     const inner=d.createElement('div');inner.className='adt-loader';
     const name=this.solution?this.name(this.solution,item):item.label;
     const brand=studioBrand(d,item.opens,name);
@@ -248,12 +260,12 @@ export class StudioShell{
     this.root.hidden=true;this.current=null;this.item=null;
     if(wasOpen){soundCue('trn.leave',{},this.document);this.onClose?.();}
   }
-  // Studios are kept while the operator stays in their domain, so going back to the
-  // cards and returning shows the same unsaved work. Moving to another domain lets them
-  // go: destroyed, their page removed, nothing of theirs left waiting.
+  // Studios are kept while the operator stays in their field, so going back to the
+  // cards and returning shows the same unsaved work. The three parts of AAM are one field. Moving to
+  // another field lets them go: destroyed, their page removed, nothing of theirs left waiting.
   releaseOtherDomains(domain){
     for(const [key,entry] of [...this.opened]){
-      if(!entry.domain||entry.domain===domain||key===this.current)continue;
+      if(!entry.domain||sameField(entry.domain,domain)||key===this.current)continue;
       this.drop(key,entry);
     }
   }
@@ -268,6 +280,12 @@ export class StudioShell{
   // A kept page let go: destroyed, its page and its slots in the bar removed.
   drop(key,entry){
     this.opened.delete(key);entry.studio?.destroy?.();entry.host.remove();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();
+  }
+  // One kept page let go by name, so that the next visit makes it anew (a design handed over is read as it starts).
+  letGo(key){
+    const entry=this.opened.get(key);
+    if(!entry)return false;
+    this.drop(key,entry);return true;
   }
   // Which studios are kept, by domain: for the lifecycle check and the tests.
   kept(){return [...this.opened].map(([key,entry])=>({key,domain:entry.domain,active:key===this.current}));}

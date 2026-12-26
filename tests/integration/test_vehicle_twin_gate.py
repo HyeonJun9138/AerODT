@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from models.ground_motion import turn_delta
+from models.passenger_boarding import door_spec
 from models.vdt_kp2 import PACKAGE
 from engine.runtime.vdt_deck import DeckFrame
 from engine.simulation.skid_transport import CLEAR_M, MANUAL_SPEEDS
@@ -251,7 +252,7 @@ def test_gate_to_gate_with_people_and_pack_charge(catalog):
             flight.action("ground", "charge")
         flight.action("ground", "alight")
         walk = flight.step(.04)["ground_service"]["walk"]
-        assert walk["path"] == flight.stand.walk(2, "kp2a", True, stop)["path"]
+        assert walk["path"] == flight.stand.walk(2, door_spec("kp2a"), True, stop)["path"]
         assert "walk" not in flight.step(.04)["ground_service"]
         parked = until(flight, "service")
         assert parked["ground_service"]["on_board"] == 0

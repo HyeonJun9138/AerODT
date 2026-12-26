@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from models import demand_profile, flight_schedule
+from models import demand_profile, flight_schedule, schedule_planning
 from models.route_network import network as build_network
 from models.vertiport_layout import generate_layout, validate_definition
 from solutions.aam.integrated_operations.mission import plan_generation
@@ -323,16 +323,9 @@ def test_planning_parameters_are_validated_and_used_for_phase_floors():
     }))
     assert asked["planning"]["fato_headway_s"] == 75
     assert asked["planning"]["phase_floor_s"]["gate_out"] == 205
-    timed = plan_generation._leg_seconds({"legs": [
-        {"stage": "gate_out", "duration_s": 10},
-        {"stage": "takeoff", "duration_s": 20},
-        {"stage": "climb", "duration_s": 50},
-        {"stage": "cruise", "duration_s": 100},
-        {"stage": "descent", "duration_s": 50},
-        {"stage": "landing", "duration_s": 30},
-        {"stage": "gate_in", "duration_s": 170},
-        {"stage": "charge", "duration_s": 400},
-    ]}, asked["planning"])
+    timed = schedule_planning.apply_phase_floors(
+        {"gate_out_s": 10, "takeoff_s": 20, "climb_s": 50, "cruise_s": 100, "descent_s": 50, "landing_s": 30,
+         "gate_in_s": 170, "turnaround_s": 400}, asked["planning"])
     assert timed["gate_out_s"] == 205
 
 
@@ -636,12 +629,16 @@ def finished(generator, timeout=60.0):
 
 
 def test_capacity_only_job_reuses_trials_without_publishing_or_overwriting_a_review(monkeypatch):
-    runs = []
-    original = plan_generation.rotation_dispatch.optimize
-    def called(model, **kwargs):
-        runs.append(kwargs["passenger_limits"])
-        return original(model, **kwargs)
-    monkeypatch.setattr(plan_generation.rotation_dispatch, "optimize", called)
+    runs = []  # every complete run of a day, by the name it is announced with
+    original = plan_generation.generate
+    def called(*args, on_progress=None, **kwargs):
+        def heard(percent, phase, message):
+            name = message.split(", ")[0]
+            if phase == "dispatch" and ", " in message and name not in runs:
+                runs.append(name)
+            on_progress(percent, phase, message)
+        return original(*args, on_progress=heard, **kwargs)
+    monkeypatch.setattr(plan_generation, "generate", called)
     gen = plan_generation.PlanGenerator(vertiports=vertiports, network=network,
         apply=lambda *args: pytest.fail("a capacity probe must not publish"))
     gen.start(request(review_only=True))
@@ -657,11 +654,11 @@ def test_capacity_only_job_reuses_trials_without_publishing_or_overwriting_a_rev
     gen.start(capacity_request(60))
     selected = finished(gen)
     assert selected["summary"]["capacity"]["percent"] == 60
-    assert len(runs) == 1 and runs[0] is not None
+    assert runs == ["목표 인원 배정"]
     runs.clear()
     gen.start(capacity_request(60, seed={"mode":"fixed", "value":43}, capacity_only=True))
     assert finished(gen)["state"] == "done"
-    assert len(runs) == 2
+    assert runs == ["수송력 시험 1차", "수송력 시험 2차"]
     with pytest.raises(plan_generation.GenerationError):
         gen.start(request(capacity_only=True))
 

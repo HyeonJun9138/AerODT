@@ -1,6 +1,8 @@
 import {StreetPanel} from './street_panel.js';
 import {readStoredTheme,resolveTheme} from '../../../../../platform/web/design_system/theme.js';
 import {MAP_CREDITS,creditInFrame} from './companion_credits.js';
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+joinWorkspace();
 
 const params=new URLSearchParams(location.search),english=params.get('lang')==='en';
 const text=(ko,en)=>english?en:ko;

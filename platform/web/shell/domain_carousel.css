@@ -243,12 +243,12 @@
 /* A touch screen has no keyboard to press: the key marks beside the way back and the search go (2026-12-16). */
 @media(hover:none) and (pointer:coarse){.domain-back__key,#home .task-search kbd{display:none}}
 
-/* AAM workspaces share the same KP-2 perspective across all four cards. */
+/* The three parts of AAM share the same KP-2 perspective. */
 .aam-choices,
 .domain-stage[data-aam] :is(.domain-ring__cards,.domain-arrow,.domain-dots){display:none}
 .domain-stage[data-aam] .domain-ring{height:auto;max-height:62dvh;overflow-y:auto;perspective:none}
 .domain-stage[data-aam] .aam-choices{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.25vw,22px);
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.5vw,26px);
   max-width:1480px;width:min(96vw,100%);box-sizing:border-box;margin:auto;padding:8px 10px 18px;
 }
 .aam-choice{
@@ -281,7 +281,6 @@
   width:95.1%;width:min(95.1%,152cqh);
   filter:drop-shadow(0 5px 4px color-mix(in srgb,var(--adt-color-scrim) 30%,transparent))
 }
-.aam-choice[data-domain=flight_lab] .aam-choice__art img{translate:.8% 0}
 :root:not([data-theme=light]) .aam-choice__art::before{filter:brightness(1.44)}
 :root:not([data-theme=light]) .aam-choice__art img{
   filter:brightness(1.08) drop-shadow(0 0 1px color-mix(in srgb,var(--adt-color-accent) 40%,transparent))
@@ -301,11 +300,6 @@
   }
   .aam-choice__art .kp2-drafting{
     animation:var(--adt-motion-entry) ease-in-out both var(--preview,none)
-  }
-  .aam-choice[data-domain=flight_lab]{--preview-on:url("../../../solutions/aam/aircraft_analysis/ui/kp2_wind.svg")}
-  .aam-choice[data-domain=flight_lab] .aam-choice__art::after{
-    content:"";grid-area:1/1;width:min(100%,160cqh);height:100%;translate:.8% 0;
-    background:var(--preview,none) center/contain no-repeat
   }
   .aam-choice[data-domain=drone]{--preview-on:kp2-bank}
   .aam-choice[data-domain=uam]{--preview-on:kp2-cruise}
@@ -353,7 +347,13 @@
   .aam-choice__art{height:clamp(38px,10dvh,52px)}
 }
 
-@media(min-width:761px) and (max-width:1050px) and (min-height:531px){
-  .domain-stage[data-aam] .aam-choices{grid-template-columns:repeat(2,1fr)}
-  .aam-choice__art{height:clamp(60px,max(13dvh,31dvh - 120px),184px)}
+/* 연구실 stands at the top right of the three cards, as on the lists below them. */
+.aam-lab,.domain-stage:not([data-aam]) .aam-lab{display:none}
+.domain-stage[data-aam] .aam-lab:not([hidden]){display:inline-flex;align-items:center;gap:var(--adt-space-2);
+  position:absolute;z-index:2;right:max(10px,calc((100% - 1480px)/2 + 10px));top:0}
+.domain-stage[data-aam]{position:relative}
+/* A phone has no room for the title's lines beside the button. */
+@media(max-width:700px){
+  .domain-stage[data-aam] .aam-lab:not([hidden]){top:-4px}
+  .domain-stage[data-aam] .domain-title::before,.domain-stage[data-aam] .domain-title::after{display:none}
 }

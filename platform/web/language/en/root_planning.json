@@ -14,12 +14,12 @@
   "{} 최다 (출발 {}%)": "{} busiest (departure {}%)",
   "{}곳 조정됨": "{} sites adjusted",
   "{}곳 0%": "{} sites at 0%",
-  "운영 시간 없음": "No operating hours",
+  "운항 시간 없음": "No operating hours",
   "{}–{} ({}시간{})": "{}–{} ({} h {})",
   "버티포트 2곳 이상 선택 필요": "Select 2 or more vertiports",
   "연결된 버티포트 쌍 없음, 하나 이상 필요": "No linked vertiport pairs, at least one required",
   "하루 수요 0, 기준 교통량과 전환률 또는 이용객 수 확인 필요": "Daily demand is 0, check baseline traffic and conversion rate or passenger count",
-  "운영 시작과 종료 시각 확인 필요": "Check operating start and end times",
+  "운항 시작과 종료 시각 확인 필요": "Check operating start and end times",
   "시드는 1 이상 정수 필요": "Seed must be an integer of 1 or more",
   "배치된 기체 없음, 초기 상태에서 기체 배치 필요": "No aircraft placed, place aircraft in Initial state",
   "출발 수요 비율 모두 0, 한 곳 이상 필요": "All departure demand shares are 0, at least one site required",
@@ -28,8 +28,6 @@
   "공유 도착 진입 간격": "Shared arrival entry interval",
   "native 비행시간 보정": "native flight time allowance",
   "다음 운항 전 회복여유": "Recovery margin before next flight",
-  "상승 및 정천이": "Climb and forward transition",
-  "강하 및 역천이": "Descent and reverse transition",
   "스케줄링 기준 {}: 0~3600초 입력 필요": "Scheduling criterion {}: enter 0~3600 s",
   "평균 버티포트 = 100%": "average vertiport = 100%"
 }

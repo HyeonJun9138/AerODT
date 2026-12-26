@@ -3,17 +3,17 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/simulation/fast_physics/fast_physics_engine.hpp"
+#include "aerodt/engine/simulation/fast_physics/fast_physics_engine.hpp"
 
 namespace {
 
-using aerodt::digital_twin::contracts::VehicleState;
-using aerodt::digital_twin::contracts::Wrench;
-using aerodt::digital_twin::contracts::ContactObservation;
-using aerodt::digital_twin::simulation::contact::ContactParameters;
-using aerodt::digital_twin::simulation::fast_physics::FastPhysicsEngine;
-using aerodt::digital_twin::simulation::fast_physics::FastPhysicsParameters;
-using aerodt::digital_twin::simulation::aerodynamics::DragFace;
+using aerodt::engine::contracts::VehicleState;
+using aerodt::engine::contracts::Wrench;
+using aerodt::engine::contracts::ContactObservation;
+using aerodt::engine::simulation::contact::ContactParameters;
+using aerodt::engine::simulation::fast_physics::FastPhysicsEngine;
+using aerodt::engine::simulation::fast_physics::FastPhysicsParameters;
+using aerodt::engine::simulation::aerodynamics::DragFace;
 using aerodt::foundation::math::Matrix3;
 
 void Near(double actual, double expected, double tolerance, const char* label) {

@@ -1,5 +1,6 @@
 """Manual simulation wire v1. No hardware commands; each socket owns one runtime."""
 import asyncio
+import json
 import math
 from pathlib import Path
 from fastapi import APIRouter,WebSocket,WebSocketDisconnect
@@ -57,6 +58,11 @@ def validate_command(body):
     if body.get('flight_mode') not in ('fixed_wing','multirotor'):raise ValueError('flight_mode')
     out['flight_mode']=body['flight_mode'];return out
 
+def message_text(message):
+    """A message as JSON text. The sample of a flight writes itself, in C++; everything else is written as send_json would."""
+    return '{'+','.join(f'"{name}":{value.text() if hasattr(value,"text") else json.dumps(value,ensure_ascii=False,separators=(",",":"))}'
+                        for name,value in message.items())+'}'
+
 def _share(scenario,aircraft_id,sample,step,contact_heights=None):
     """Put this pose where the rest of the day can see it.
 
@@ -98,7 +104,14 @@ def _watch(scenario, aircraft_id):
         return False
 
 
-def _hand_back(scenario, aircraft_id):
+def _battery_of(day, aircraft_id, measured_pct=None):
+    """What the day has in the battery of this airframe, or what the cockpit leaves in it. A day with no answer never
+    stops the flight: it then begins with a full battery."""
+    try:return day.manual_battery(aircraft_id,measured_pct)
+    except Exception:return None
+
+
+def _hand_back(scenario, aircraft_id, battery_pct=None):
     """Drop the watch and give the airframe back, in that order, in one hop.
 
     Unwatching first because it also discards a pose the pilot posted that the
@@ -119,6 +132,7 @@ def _hand_back(scenario, aircraft_id):
     if not day:return False
     try:day.manual_unwatch(aircraft_id)
     except Exception:pass
+    if battery_pct is not None:_battery_of(day,aircraft_id,battery_pct)
     try:day.release_manual(aircraft_id)
     except Exception:pass
     return True
@@ -148,7 +162,7 @@ def _sync_ground(scenario, aircraft_id, session):
     session.ground.sync_psu(advice)
 
 
-def _scenario_plan(planning,assignment):
+def _scenario_plan(planning,assignment,battery_pct=None):
     """A real plan for the flight the day gave this pilot.
 
     Built rather than synthesised: the runtime, the ground procedures and the
@@ -162,7 +176,8 @@ def _scenario_plan(planning,assignment):
         'visual_asset_id':assignment.get('asset_id'),
         'seat_capacity':assignment.get('seats',4),
         'from_gate':assignment.get('stand'),'to_gate':flight.get('arrival_stand'),
-        'passengers':int(flight.get('passengers') or 0),'control_mode':'manual'})
+        'passengers':int(flight.get('passengers') or 0),'control_mode':'manual',
+        **({} if battery_pct is None else {'battery_start_pct':battery_pct})})
 
 
 def create_manual_router(planning,workspace,prediction_history=None,scenario=None,custody=None,runtime_factory=None,
@@ -196,9 +211,9 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                 # out of the assignment, so the two belong in one hand-off anyway.
                 def prepare():
                     assignment=day.manual_assignment(twin) if day else None
-                    return (assignment,_scenario_plan(planning,assignment)) if assignment else (None,None)
+                    return (assignment,_scenario_plan(planning,assignment,_battery_of(day,twin))) if assignment else (None,None)
                 assignment,plan=await run_in_threadpool(prepare)
-                if not assignment:raise ValueError('배정받은 기체가 아닙니다. 다중 비행에서 먼저 배정받으세요.')
+                if not assignment:raise ValueError('배정받은 기체가 아닙니다. 다수 비행에서 먼저 배정받으세요.')
                 flown=twin
             else:
                 # A flight of its own drives the twin, so it cannot start while
@@ -248,8 +263,8 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
             if prediction_history is not None:
                 prediction_history.open(session.logger.run_id,plan)
                 prediction_history.append(session.logger.run_id,sample)
-            await ws.send_json({'type':'ready','capabilities':['ground_handling_v1','ground_handling_v2','ground_handling_v3',*(['next_flight_v1'] if flown else []),*(['autopilot_v1'] if getattr(session.runtime,'guidance_writer',None) else [])],'run_id':session.logger.run_id,'sample':sample,
-                **({'plan':plan,'aircraft_id':flown} if flown else {}),'limitations':'버티포트 상면 접촉; 건물 벽 충돌 미지원; AirTaxi 공통 동역학; 배터리 추정'})
+            await ws.send_text(message_text({'type':'ready','capabilities':['ground_handling_v1','ground_handling_v2','ground_handling_v3',*(['next_flight_v1'] if flown else []),*(['autopilot_v1'] if getattr(session.runtime,'guidance_writer',None) else [])],'run_id':session.logger.run_id,'sample':sample,
+                **({'plan':plan,'aircraft_id':flown} if flown else {}),'limitations':'버티포트 상면 접촉; 건물 벽 충돌 미지원; AirTaxi 공통 동역학; 배터리 추정'}))
             # Elapsed time is read from the fine clock. The event loop's own moves in 15.6 ms steps
             # here: by it a pilot who sent a message every 50 ms was advanced 44, 48, 60 or 64 ms a
             # message, and the cockpit, which runs on from the newest sample by the time since it
@@ -321,7 +336,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     else:
                         reply=await run_in_threadpool(session.autopilot_request,body.get('enabled'))
                         sample=reply['sample']
-                    await ws.send_json({'type':'autopilot_ack','request_id':request_id,**reply});continue
+                    await ws.send_text(message_text({'type':'autopilot_ack','request_id':request_id,**reply}));continue
                 if body.get('type')=='hold':
                     # Its own message rather than a flavour of `autopilot`: a
                     # hold is not the route autopilot, it is answered whatever
@@ -330,7 +345,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     request_id=body.get('request_id')
                     reply=await run_in_threadpool(session.hold_request,body.get('mode'))
                     if reply.get('sample'):sample=reply['sample']
-                    await ws.send_json({'type':'hold_ack','request_id':request_id,**reply});continue
+                    await ws.send_text(message_text({'type':'hold_ack','request_id':request_id,**reply}));continue
                 if body.get('type')=='ground':
                     request_id=body.get('request_id')
                     if paused or elapsed>2:
@@ -357,7 +372,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                                     day=scenario() if callable(scenario) else scenario
                                     assignment=day.continue_manual(flown,battery_pct=session.battery) if day else None
                                     if not assignment:raise ValueError('다음 비행 배정을 받지 못했습니다')
-                                    next_plan=_scenario_plan(planning,assignment)
+                                    next_plan=_scenario_plan(planning,assignment,session.battery)
                                     advice=day.manual_advisory(flown)
                                     produced=session.continue_plan(next_plan,advice)
                                     return assignment,next_plan,produced
@@ -371,7 +386,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                             reply=await run_in_threadpool(session.ground_request,body.get('action'),request_id)
                         sample=reply['sample']
                         if flown:await run_in_threadpool(_share,scenario,flown,sample,None)
-                        await ws.send_json({'type':'ground_ack','request_id':request_id,**reply})
+                        await ws.send_text(message_text({'type':'ground_ack','request_id':request_id,**reply}))
                     continue
                 seq=body.get('sequence')
                 if type(seq) is not int or seq<=sequence:raise ValueError('sequence')
@@ -380,7 +395,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                 if paused or elapsed>2.0:
                     paused=True;remainder=0;await ws.send_json({'type':'paused','reason':'입력 지연으로 일시정지'});continue
                 if ground_active:
-                    await ws.send_json({'type':'state','sequence':seq,'sample':sample});continue
+                    await ws.send_text(message_text({'type':'state','sequence':seq,'sample':sample}));continue
                 # Physics advances by the gap between the client's messages, so the
                 # size of each advance is set by network timing. Applying a whole
                 # gap at once made a turn arrive in lumps: measured, the advance
@@ -425,7 +440,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                         return produced
                     sample=advance()
                     if sync_ground:ground_sync_at=now
-                await ws.send_json({'type':'state','sequence':seq,'sample':sample})
+                await ws.send_text(message_text({'type':'state','sequence':seq,'sample':sample}))
         # A socket that went away without saying stop is not the same ending as
         # a pilot who pressed 종료, and the run log could not tell them apart.
         except WebSocketDisconnect:status='disconnected'
@@ -440,7 +455,7 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
             # Handing the airframe back is the day's business, not the socket's,
             # and it has to happen however this ended.
             if flown:
-                try:await run_in_threadpool(_hand_back,scenario,flown)
+                try:await run_in_threadpool(_hand_back,scenario,flown,session.battery if session else None)
                 except Exception:pass
             if session:
                 if prediction_history is not None:prediction_history.close(session.logger.run_id)

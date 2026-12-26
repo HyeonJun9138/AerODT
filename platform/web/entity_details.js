@@ -221,7 +221,7 @@ export function describeMissionOverview(detail) {
 
     to:active?(plan?.destination_name||state.destination||'도착지 미제공'):(state.stand||'주기 위치 미제공'),
 
-    routeLabel:active?'비행 구간':'주기 위치',separator:active?'→':'·',
+    routeLabel:active?'비행 구간':'주기 위치',separator:active?'→':'|',
 
     phase,mode:flightMode(state),holding,
 
@@ -281,11 +281,11 @@ const SPOKEN_CODA = new Set(['m', 'M', 'n', 'N', '3', '6', '0']);
 
 export const MISSION_PHASE = {
 
-  parked: '주기', gate_out: '지상 이동 (출발)', takeoff: '이륙', climb: '상승 전환',
+  parked: '주기', gate_out: '출발 지상이동', takeoff: '이륙', climb: '상승 전환',
 
   cruise: '순항 구간', descent: '강하 전환', hold_exit: '역천이, 대기 이동', hold: 'PSU 대기',
 
-  hold_return: '접근 복귀', landing: '착륙', gate_in: '지상 이동 (도착)', charge: '충전',
+  hold_return: '접근 복귀', landing: '착륙', gate_in: '도착 지상이동', charge: '충전',
 
 };
 

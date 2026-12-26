@@ -7,14 +7,14 @@
     "id": "precision",
     "name": "정밀 추종",
     "name_en": "Precision",
-    "summary": "기준을 넘침 없이 바짝 따름 · 비행시험·설계용",
+    "summary": "기준을 넘침 없이 바짝 따름, 비행시험과 설계용",
     "summary_en": "Tracks references tightly without overshoot, for flight tests and design"
    },
    {
     "id": "comfort",
     "name": "승객 편안",
     "name_en": "Comfort",
-    "summary": "흔들림 적은 촬영·탑재물 비행",
+    "summary": "흔들림 적은 촬영과 탑재물 비행",
     "summary_en": "Smooth flight for cameras and payloads"
    },
    {
@@ -28,7 +28,7 @@
     "id": "gust",
     "name": "강풍 대응",
     "name_en": "Strong wind",
-    "summary": "돌풍 속 고도·위치 유지 강화",
+    "summary": "돌풍 속 고도와 위치 유지 강화",
     "summary_en": "Holds height and position harder in gusts"
    },
    {

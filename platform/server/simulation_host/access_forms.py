@@ -33,7 +33,7 @@ DEVELOPER = """<form action="/account/developer" method="post"><button type="sub
 EYE = """<button type="button" class="reveal" aria-label="비밀번호 표시" aria-pressed="false">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/>
 <circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg></button>"""
-PASSWORD_GUIDE = "영문·숫자·특수기호를 각각 하나 이상 포함해 10자 이상 입력해 주세요. 대문자는 선택 사항입니다."
+PASSWORD_GUIDE = "영문, 숫자, 특수기호를 각각 하나 이상 포함해 10자 이상 입력해 주세요. 대문자는 선택 사항입니다."
 PASSWORD_ATTRIBUTES = (r'minlength="10" pattern="(?=.*[a-zA-Z])(?=.*[0-9])(?=.*[\p{P}\p{S}])\s*\S.{8,}\S\s*" '
                        f'title="{PASSWORD_GUIDE}"')
 PAGESPEC = {
@@ -85,7 +85,7 @@ class Forms:
         if mode in ("join", "password"):
             label = "비밀번호" if mode == "join" else "새 비밀번호"
             body += field("password", label, "password", "10자 이상", "new-password")
-            body += '<p class="password-guide">10자 이상 · 영문·숫자·특수기호 포함<br>대문자는 선택 사항입니다.</p>'
+            body += '<p class="password-guide">영문, 숫자, 특수기호 포함 10자 이상<br>대문자는 선택 사항입니다.</p>'
             body += field("confirm", "비밀번호 확인", "password", "다시 입력", "new-password")
         body += f'<p class="error" role="alert">{escape(error)}</p>'
         body += f'<button type="submit" class="primary">{submit}</button></form>'

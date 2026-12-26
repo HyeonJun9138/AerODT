@@ -18,7 +18,7 @@ export function inletLabel(t,inlet){
   if(name)return t(name[2]+'에서 송풍','From '+name[3].toLowerCase());
   const {azimuth:y,elevation:p}=inlet;
   return [y?t(y<0?'좌':'우',y<0?'L':'R')+Math.abs(y)+'°':'',
-    p?t(p<0?'아래':'위',p<0?'Down':'Up')+Math.abs(p)+'°':''].filter(Boolean).join(' · ');
+    p?t(p<0?'아래':'위',p<0?'Down':'Up')+Math.abs(p)+'°':''].filter(Boolean).join(', ');
 }
 
 export function windControls({t,inlet},flight=false){
@@ -35,8 +35,8 @@ export function windControls({t,inlet},flight=false){
     ${choices('inlet',labels,selected(inlet),'fl-sources')}
     ${angle('azimuth',t('좌우각','Azimuth'),180)}
     ${angle('elevation',t('상하각','Elevation'),90)}
-    <small>${t('왼쪽 − / 오른쪽 + · 아래 − / 위 +','Left − / right + · below − / above +')}</small>
-    ${flight?'':'<p class="fl-hint" data-floor-inlet hidden>'+t('아래에서 불 때는 지면판을 내리고 지면 효과를 끕니다.',
+    <small>${t('왼쪽 − / 오른쪽 +, 아래 − / 위 +','Left − / right +, below − / above +')}</small>
+    ${flight?'':'<p class="fl-hint" data-floor-inlet hidden>'+t('아래쪽 송풍, 지면판 내림, 지면 효과 끔',
       'Wind from below retracts the ground board and suspends ground effect.')+'</p>'}
   </div>`;
 }
@@ -81,7 +81,7 @@ export function changeInlet(v,source,commit=true){
     if(!axes.includes(axis))return;
     if(!source.validity.valid||!Number.isFinite(source.valueAsNumber)){
       source.value=initial[axis];
-      v.notify(v.t('각도를 확인하세요.','Check the angle.')+' '+source.min+'° – '+source.max+'°',true);
+      v.notify(v.t('허용 각도','Limits')+' '+source.min+'°~'+source.max+'°',true);
       return;
     }
     if(axis==='azimuth')azimuth=source.valueAsNumber;

@@ -57,7 +57,7 @@ test = open_scoring_targets(bundle, "test", inputs)  # 예측을 저장한 뒤 �
 
 **좌표와 깊이.** 카메라 광학축은 x 오른쪽, y 아래, z 전방이다. 기체축은 x 앞, y 왼쪽, z 위다. 위치와 깊이의 단위는 m다. 행 우선 4×4 강체 행렬에 열벡터를 곱해 `p_body = T_body_from_camera @ [x_cam, y_cam, z_cam, 1]`을 얻는다. 투영은 역변환으로 카메라 좌표를 구한 뒤 `(x/z, y/z)`에 왜곡과 내부 보정을 적용한다. `pinhole`은 왜곡 목록이 비어 있고, `brown_conrady`는 정규화 좌표에서 방사·접선 계수 `[k1,k2,p1,p2,k3]`를 적용한다. `z_m`는 **각 참조 카메라 자신의 광축 z**다.
 
-기존 네이티브 `CameraStateSample`의 sequence·시각·영상 크기·초점거리·주점은 녹화 어댑터가 대응시킬 수 있다. 이 샘플의 위치와 자세는 NED에 표현한 현재 카메라 상태다. 기체 장착 변환은 고정 보정에서 가져오고, 데크 좌표의 거리점과 native의 현재 자세는 RGB 추론 입력에서 제외한다. [네이티브 카메라 메타데이터](../../../digital_twin/contracts/include/aerodt/digital_twin/contracts/sensor_frame.hpp) · [데크 좌표](../../../digital_twin/contracts/landing_assist.py) · [기존 모사 센서 패키지](../../../digital_twin/model_library/packages/landing_assist_sensors/v1/sensor_rig.json)
+기존 네이티브 `CameraStateSample`의 sequence·시각·영상 크기·초점거리·주점은 녹화 어댑터가 대응시킬 수 있다. 이 샘플의 위치와 자세는 NED에 표현한 현재 카메라 상태다. 기체 장착 변환은 고정 보정에서 가져오고, 데크 좌표의 거리점과 native의 현재 자세는 RGB 추론 입력에서 제외한다. [네이티브 카메라 메타데이터](../../../digital_twin/contracts/include/aerodt/engine/contracts/sensor_frame.hpp) · [데크 좌표](../../../digital_twin/contracts/landing_assist.py) · [기존 모사 센서 패키지](../../../digital_twin/model_library/packages/landing_assist_sensors/v1/sensor_rig.json)
 
 **손계산 예제.** 32×24 영상의 두 카메라는 전방을 보고 초점거리 (20,20) px, 주점 (15,11) px를 쓴다. 오른쪽 센서는 왼쪽에서 광학 x로 0.4 m 떨어져 있다. 기체 좌표 (4, −0.4, −0.2) m인 점은 좌측 광학 좌표 (0.4, 0.2, 4), 우측 (0, 0.2, 4)다. 픽셀은 좌 (17,12), 우 (15,12)이며 같은 점의 RGB는 (245,36,62)다. `20 × 0.4 / (17−15) = 4 m`다.
 

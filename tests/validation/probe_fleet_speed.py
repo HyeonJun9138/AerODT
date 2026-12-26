@@ -3,6 +3,9 @@
 The artificial wall clock requests x4 slices without sleeping. Capacity here is
 not a browser's effective playback rate: HTTP, encoding and rendering are absent.
 Aircraft states are advanced only by ScenarioSession and its native pilots.
+
+The clock of the day is C++ (played_day.cpp), so two versions are two builds: run the
+probe of each checkout. --session-source and --engine-source change the Python around it.
 """
 from __future__ import annotations
 
@@ -28,6 +31,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from data.python.aerodt.data.run_logger import RunLogger
+from foundation.plain import plain
 
 DEFAULT_SCHEDULE = ROOT / 'data/workspace/logs/runs/20261007T101628Z-cdbbd826/generated-flight-plan.csv'
 DEFAULT_MANIFEST = ROOT / 'data/workspace/logs/runs/20261007T080428Z-b3dba244/manifest.json'
@@ -106,9 +110,7 @@ def run_phase(session, clock, duration, deadline, *, monotonic=time.perf_counter
         airborne = sum(a.airborne for a in session.engine.aircraft.values())
         minimum_airborne = min(minimum_airborne, airborne)
         maximum_airborne = max(maximum_airborne, airborne)
-        work_queue = getattr(session.recorder, '_queue', None)
-        if work_queue is not None:
-            sampled_max_writer_backlog = max(sampled_max_writer_backlog, work_queue.qsize())
+        sampled_max_writer_backlog = max(sampled_max_writer_backlog, getattr(session.recorder, 'pending', 0))
     # Include the work asked of the background writer during this window.
     drain_start = monotonic()
     session.recorder._wait()
@@ -132,7 +134,7 @@ def capture(session, directory, label):
                 'states': sorted(session.engine.states(), key=lambda s: s['aircraft_id']),
                 'entities': sorted((asdict(e) for e in session.entities()), key=lambda e: e['entity_id'])}
     events = session._operations_history.events
-    diagnostics = session.engine.diagnostics
+    diagnostics = plain(session.engine.diagnostics)
     write_json(directory / f'{label}_snapshot.json', snapshot)
     write_json(directory / f'{label}_events.json', events)
     write_json(directory / f'{label}_diagnostics.json', diagnostics)
@@ -203,27 +205,12 @@ def run_child(args):
         session.load((inputs / 'schedule.csv').read_text(encoding='utf-8-sig'), name='frozen 1141-flight capacity probe')
         if len(session.engine.aircraft) != 80 or len(session.engine.flights) != 1141:
             raise ValueError('This probe requires the preserved 80-aircraft / 1141-flight schedule')
-        writer_timing = {}
-        profile_writer = [False]
+        writer_rows = None
         if args.profile:
-            for method in ('_write_track', '_write_event', '_write_diagnostic'):
-                original = getattr(session.recorder, method)
-                def profiled_write(*values, _original=original, _method=method):
-                    if not profile_writer[0]:
-                        return _original(*values)
-                    began, cpu_began = time.perf_counter(), time.thread_time()
-                    try:
-                        return _original(*values)
-                    finally:
-                        elapsed, cpu = time.perf_counter() - began, time.thread_time() - cpu_began
-                        row = writer_timing.setdefault(_method, {'calls': 0, 'wall_s': 0.0,
-                            'thread_cpu_s': 0.0, 'max_call_wall_s': 0.0})
-                        row['calls'] += 1
-                        row['wall_s'] += elapsed
-                        row['thread_cpu_s'] += cpu
-                        row['max_call_wall_s'] = max(row['max_call_wall_s'], elapsed)
-                setattr(session.recorder, method, profiled_write)
-        result['writer_profile_scope'] = 'per-job wall and same-thread CPU in final profile window; excludes idle queue waits'
+            from foundation.native import load
+            writer_rows = load('day_recorder').HeartbeatRows()  # the thread that writes is C++ and counts its own pieces
+            session.recorder._measure(writer_rows)
+        result['writer_profile_scope'] = 'wall time of the pieces the recorder wrote in the final profile window; excludes idle queue waits'
         session.open_control()
         session.set_speed(REQUESTED_SPEED)
         session.play()
@@ -232,19 +219,20 @@ def run_child(args):
         for name, duration in (('warmup', args.warmup_sim), ('measured', args.measure_sim),
                                *((('profile', 30.0),) if args.profile else ())):
             profiler = cProfile.Profile() if name == 'profile' else None
-            profile_writer[0] = profiler is not None
             if profiler:
+                writer_rows.take()
                 profiler.enable()
             try:
                 phase = run_phase(session, clock, duration, deadline)
             finally:
                 if profiler:
                     profiler.disable()
-                    profile_writer[0] = False
                     profiler.dump_stats(str(directory / 'profile.pstats'))
                     with (directory / 'profile.txt').open('w', encoding='utf-8') as out:
                         pstats.Stats(profiler, stream=out).sort_stats('cumulative').print_stats()
-                    write_json(directory / 'writer_timing.json', writer_timing)
+                    write_json(directory / 'writer_timing.json', {
+                        name: {'calls': count, 'wall_s': total_ms / 1000, 'max_call_wall_s': longest_ms / 1000}
+                        for name, (count, total_ms, longest_ms) in writer_rows.take().items()})
             phase['instrumented'] = profiler is not None
             result['phases'][name] = phase
             result['captures'][name] = capture(session, directory, name)

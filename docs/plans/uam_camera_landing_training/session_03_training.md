@@ -9,7 +9,7 @@
 3. **한 번의 실험을 재현할 수 있게 한다.** 모델 구성, 분할 해시, seed, 라이브러리·장치, 배치 크기, 학습률, 최적화기, epoch별 train/validation 손실과 클래스 점수를 기록한다. 마지막 체크포인트와 validation이 선택한 최적 가중치를 별도로 보관한다. 동점이면 앞선 epoch를 택한다. 재개에는 최적화기·스케줄러(사용 시)·난수 상태·다음 epoch와 누적 이력이 필요하다. 재개용 epoch 경계를 명시한다. [PyTorch 재현성 지침](https://docs.pytorch.org/docs/stable/notes/randomness.html)
 4. **첫 모델을 고정한다.** 체크포인트 선택 지표는 라벨이 있는 착륙면(표식 포함)·사람·카트의 평균 IoU로 제안하며 한 실행 내에서는 고정한다. 누락 클래스와 분모를 기록하고 선택 지표의 필수 클래스가 비면 성능 선정은 보류한다. 인식 조건·분할·가중치·전처리·클래스 순서·선택 이유·단순 기준선 대비를 모델 카드에 싣는다. 최종 시험 세트로 모델이나 임계값을 고르지 않는다.
 
-추론은 `intelligence/prediction/uam/landing_assist`의 RGB 전용 코드, 실행·학습 조립은 `solutions/aam/flight_simulation/landing_assist`의 독립 학습 코드에 둔다. 기존 훈련기 탐색과 실행 기록 관례를 활용할 수 있다. 운용 프로세스가 시작할 때 학습 라이브러리를 읽는 의존성을 만들지 않는다. 이 세션의 시험 파일은 `test_training.py`다. [기존 학습 조립 코드](../../../../solutions/aam/flight_simulation/landing_assist/learning.py)
+추론은 `intelligence/prediction/uam/landing_assist`의 RGB 전용 코드, 실행·학습 조립은 `solutions/aam/flight_simulation/landing_assist`의 독립 학습 코드에 둔다. 기존 훈련기 탐색과 실행 기록 관례를 활용할 수 있다. 운용 프로세스가 시작할 때 학습 라이브러리를 읽는 의존성을 만들지 않는다. 이 세션의 시험 파일은 `test_training.py`다. [기존 학습 조립 코드](../../../solutions/aam/flight_simulation/landing_assist/learning.py)
 
 ## 시험과 완료 체크리스트
 

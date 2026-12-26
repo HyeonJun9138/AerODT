@@ -3,9 +3,15 @@
   "module": "comm_studio",
   "label": "CommSim",
   "group": "judgement",
-  "thesis_block": "Evaluation / 통신·감시 설비 배치",
+  "thesis_block": "Evaluation / 통신, 감시 설비 배치",
   "summary": "실제 지형과 건물 자료를 이용한 고도별 지상국 배치 연구",
-  "requires": ["recording", "shell", "visualization"],
+  "requires": [
+    "recording",
+    "shell",
+    "visualization",
+    "environment_model",
+    "foundation"
+  ],
   "owns": [
     "data/terrain/radio_area.py",
     "data/terrain/radio_local_sources.py",
@@ -20,8 +26,20 @@
     "solutions/aam/integrated_operations/mission/radio_area_import.py",
     "solutions/aam/integrated_operations/ui/planning/geography/korea_cities_20260701.json",
     "solutions/aam/integrated_operations/ui/comm_studio",
-    "tools/import_radio_area.py"
+    "tools/import_radio_area.py",
+    "engine/simulation/bindings/facade_reflection.cpp",
+    "engine/simulation/bindings/radio_coverage.cpp",
+    "engine/simulation/bindings/radio_records.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/facade_reflection.hpp",
+    "engine/simulation/include/aerodt/engine/simulation/radio_coverage.hpp",
+    "engine/simulation/src/facade_reflection.cpp",
+    "engine/simulation/src/radio_coverage.cpp",
+    "engine/simulation/src/radio_coverage_inputs.cpp"
   ],
-  "must_not_import": ["engine.runtime", "engine.simulation.scenario_engine", "server"],
+  "must_not_import": [
+    "engine.runtime",
+    "engine.simulation.scenario_engine",
+    "server"
+  ],
   "status": "available"
 }

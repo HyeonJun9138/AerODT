@@ -19,7 +19,7 @@ from shapely.geometry import LineString, Polygon, box, shape
 from shapely.ops import polygonize, unary_union
 
 from communication.external.geospatial.radio_geodata import (
-    DTM, GEOID, OVERTURE, OVERTURE_RELEASE, fetch_terrain_window, overture_tiles, tile_lonlat,
+    DTM, GEOID, fetch_terrain_window, overture_release, overture_tiles, overture_url, tile_lonlat,
 )
 from data.terrain.radio_area import AREAS, RadioAreas, atomic_output, is_view_area, validate_custom_area, write_json
 
@@ -176,14 +176,21 @@ def obstacle_grid(roofs, bounds, cols, rows):
     return [None if v < 0 else round(float(v), 2) for v in raster.flat]
 
 
+def kept_overture(cache):
+    """The tiles this area was once made of, whatever release they are from: made again, it stays the same."""
+    return max(cache.glob("overture_*.zip"), default=None)
+
+
 def overture_features(cache, bounds):
     import mapbox_vector_tile
 
-    archive = cache / f"overture_{OVERTURE_RELEASE}.zip"
-    if not archive.is_file():
+    archive = kept_overture(cache)
+    if archive is None:
+        archive = cache / f"overture_{overture_release()}.zip"
         with atomic_output(archive) as temp, ZipFile(temp, "w") as tiles:
-            for theme, x, y, tile in overture_tiles(bounds):
+            for theme, x, y, tile in overture_tiles(bounds, archive.stem.removeprefix("overture_")):
                 tiles.writestr(f"{theme}/{x}/{y}.mvt.gz", tile)
+    release = archive.stem.removeprefix("overture_")
     area = box(*bounds)
     parts, properties, roads = {}, {}, []
     with ZipFile(archive) as tiles:
@@ -223,11 +230,11 @@ def overture_features(cache, bounds):
             outlines.append({"id": "overture/"+key, "rings": [positions(r) for r in (poly.exterior, *poly.interiors)],
                              "height_m": height, "basis": basis, "name": props.get("@name", ""),
                              "geometry_source": props.get("@geometry_source"), "height_source": props.get("@height_source")})
-    meta = {"provider": "overture", "label": "Overture Maps · buildings/transportation", "url": "https://docs.overturemaps.org/attribution/",
-            "attribution": "© OpenStreetMap contributors, Overture Maps Foundation · Qian Shi et al. (2023)",
+    meta = {"provider": "overture", "label": "Overture Maps, buildings/transportation", "url": "https://docs.overturemaps.org/attribution/",
+            "attribution": "© OpenStreetMap contributors, Overture Maps Foundation, Qian Shi et al. (2023)",
             "license": "ODbL 1.0", "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
-            "snapshot": {"url": OVERTURE, "version": OVERTURE_RELEASE, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()},
-            "note": "공개 원본의 건물·건물 부분과 도로. 건물별 height_source에 원 출처를 보존한다. 층수만 있으면 층당 3 m로 환산한다."}
+            "snapshot": {"url": overture_url(release), "version": release, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()},
+            "note": "공개 원본의 건물, 건물 부분과 도로. 건물별 height_source에 원 출처를 보존한다. 층수만 있으면 층당 3 m로 환산한다."}
     return outlines, roads, meta
 
 
@@ -243,7 +250,7 @@ def cached_osm(cache, bounds):
     snapshot = json.loads((cache / "map.source.json").read_bytes())
     snapshot["sha256"] = hashlib.sha256(raw).hexdigest()
     return outlines, roads, {
-        "provider": "osm_snapshot", "label": "OpenStreetMap · 건물 높이", "url": "https://www.openstreetmap.org/copyright",
+        "provider": "osm_snapshot", "label": "OpenStreetMap, 건물 높이", "url": "https://www.openstreetmap.org/copyright",
         "attribution": OSM_CREDIT, "license": "ODbL 1.0",
         "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
         "snapshot": snapshot, "skipped_outside_relations": skipped,
@@ -294,8 +301,8 @@ def terrain_grid(workspace, bounds, cache, dem_directory, size=GRID_SIZE):
         return heights, {**source, "surface_fallback": True}
     heights = [round(float(v), 2) if np.isfinite(v) else None for v in grid.flat]
     source = {
-        "provider": "gedtm30", "label": "GEDTM30 · 30 m DTM", "url": DTM_CITATION,
-        "attribution": "Ho & Hengl (2025), GEDTM30, CC BY 4.0 · NGA EGM2008",
+        "provider": "gedtm30", "label": "GEDTM30, 30 m DTM", "url": DTM_CITATION,
+        "attribution": "Ho & Hengl (2025), GEDTM30, CC BY 4.0, NGA EGM2008",
         "license": "CC BY 4.0", "license_url": "https://creativecommons.org/licenses/by/4.0/",
         "dtm_url": DTM, "geoid_url": GEOID, "geoid_license": "Public Domain", "version": "v20250619",
         "dtm_window_sha256": hashlib.sha256(dtm.read_bytes()).hexdigest(),
@@ -330,7 +337,7 @@ def building_vectors(workspace, cache, bounds, mbtiles_path):
     snapshot = cache / "local_buildings.json.gz"
     if snapshot.is_file():
         return json.loads(gzip.decompress(snapshot.read_bytes()))
-    if not (cache / f"overture_{OVERTURE_RELEASE}.zip").exists():
+    if kept_overture(cache) is None:
         result = local_buildings(workspace, bounds, mbtiles_path=mbtiles_path)
         if result is not None and result[0]:
             with atomic_output(snapshot) as temp:
@@ -356,7 +363,7 @@ def prepare(area_id, name, english, bounds, cache, workspace, dem_directory, mbt
     buildings = {**buildings, "counts": counts, "feature_count": len(outlines), "road_count": len(roads),
                  "coverage_status": "mapped_footprints" if outlines else "no_mapped_footprints",
                  "unknown_cells": obstacles.count(None), "zero_cells": obstacles.count(0.0),
-                 "note": buildings["note"] + " 높이 미상은 null. 0은 등록된 건물 없음. 미등록·신축 건물과 수목이 빠질 수 있고 셀에 닿는 최대 지붕을 사용해 좁은 도로가 가려질 수 있다."}
+                 "note": buildings["note"] + " 높이 미상은 null. 0은 등록된 건물 없음. 미등록, 신축 건물과 수목이 빠질 수 있고 셀에 닿는 최대 지붕을 사용해 좁은 도로가 가려질 수 있다."}
     return {"schema_version": 1, "id": area_id, "name": name, "name_en": english, "bounds": list(bounds),
             "cols": size, "rows": size, "terrain_m": heights, "building_m": obstacles,
             "outlines": outlines, "roads": roads, "sources": {"buildings": buildings, "terrain": {

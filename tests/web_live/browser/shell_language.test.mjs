@@ -50,7 +50,7 @@ test('the sidebar and the studio frame take their names from the home language',
   const read=name=>readFileSync(new URL(`../../../platform/web/shell/${name}`,import.meta.url),'utf8');
   const sidebar=read('app_sidebar.js'),frame=read('studio_shell.js'),home=read('home_screen.js');
   assert.match(sidebar,/addEventListener\(LANGUAGE_EVENT,this\.languageListener\)/);
-  assert.match(sidebar,/rowsSignature\(domain,groups,this\.language\)/,'rows are made again in the new language');
+  assert.match(sidebar,/rowsSignature\(field,sections,this\.language\)/,'rows are made again in the new language');
   assert.match(frame,/addEventListener\?\.\(LANGUAGE_EVENT,this\.languageChanged\)/);
   assert.match(home,/new Event\(LANGUAGE_EVENT,\{detail:\{language:this\.language\}\}\)/,'the home says when its language changes');
 });

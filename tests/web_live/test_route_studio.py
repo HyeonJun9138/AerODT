@@ -266,6 +266,14 @@ def test_the_wire_checks_analyses_copies_the_stored_network_and_keeps_studies(tm
     assert bad.status_code == 422 and bad.json()["field"] == "network"
     exported = client.post("/api/v1/route-studio/export", json={"network": pair()}).json()
     assert len(exported["vertiports"]) == 2 and exported["routes"]["schema_version"] == 1
+    crowded = pair()
+    crowded["vertiports"][1]["stands"] = 20
+    assert client.post("/api/v1/route-studio/export", json={"network": crowded}).json()["vertiports"][1]["gates"] == 20
+    crowded["vertiports"][1]["stands"] = 21
+    refused = client.post("/api/v1/route-studio/export", json={"network": crowded})
+    drawing = client.post("/api/v1/route-studio/footprint", json={"facility": crowded["vertiports"][1]})
+    assert refused.status_code == 422 and refused.json() == drawing.json(), "refused as the drawing refuses it"
+    assert refused.json()["message"].endswith("자동 배치는 주기장 20개까지 지원합니다")
     created = client.post("/api/v1/route-studio/studies", json={"network": pair(), "traffic": {"daily_flights": 300}})
     assert created.status_code == 201 and created.json()["study"]["id"] == "RD001"
     assert client.get("/api/v1/route-studio/studies").json()["studies"][0]["vertiports"] == 2

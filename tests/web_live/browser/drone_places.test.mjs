@@ -107,7 +107,7 @@ test('the aircraft choices carry the places of the rotor catalog, and a runway a
   const choices=await loadFlightChoices([task('drone_flight'),task('drone_conventional')],'ko',undefined,request);
   assert.deepEqual(choices.places.items.map(item=>item.id),SITES.map(site=>site.id));
   const items=choices.groups.flatMap(group=>group.items);
-  assert.deepEqual(items.map(item=>[item.modelId,item.homeOnly]),[['camera',false],['joby_s4',false],['high_wing',true]]);
+  assert.deepEqual(items.map(item=>[item.modelId,item.homeOnly]),[['joby_s4',false],['camera',false],['high_wing',true]]);
   const alone=await loadFlightChoices([task('drone_conventional')],'ko',undefined,request);
   assert.equal(alone.places,null,'the runway catalog lists no places');
 });
@@ -139,23 +139,29 @@ test('Home shows the places under the aircraft, says the choice in its line, and
   home.domain='drone';await home.load();home.show();await home.directory.choicesReady;
   const places=()=>cards.querySelectorAll('.task-place');
   const pressed=()=>places().filter(node=>node.getAttribute('aria-pressed')==='true').map(node=>node.getAttribute('data-place'));
-  assert.deepEqual(places().map(node=>node.getAttribute('data-place')),[...SITES,PORTS[0]].map(site=>site.id));
-  assert.deepEqual(cards.querySelectorAll('.task-places').map(s=>s.getAttribute('aria-label')),['장소 선택','버티포트 선택']);
+  const tab=area=>cards.querySelector('[data-port-area='+area+']');
+  // One shelf: a tab for the airfield and the landmarks and one for each area of vertiports; the tab of the choice is open.
+  assert.deepEqual(cards.querySelectorAll('.task-places').map(s=>s.getAttribute('aria-label')),['장소 선택']);
+  assert.deepEqual(cards.querySelector('.task-places').querySelectorAll('.task-choice-tab').map(node=>node.textContent),['비행장과 서울 명소3','수도권 버티포트1','울산 실증2']);
   assert.equal(cards.querySelector('select'),null);
-  assert.equal(places()[3].querySelector('img').src,placePreview(PORTS[0]));
-  assert.deepEqual(pressed(),['home_field']);
-  assert.equal(line.textContent,'camera, 수직 이륙, 광나루 한강드론장');
-  assert.deepEqual(line.querySelectorAll('.task-selection').map(el=>el.textContent),['camera','수직 이륙','광나루 한강드론장']);
-  assert.doesNotMatch(line.textContent,/·/);
+  // A first visit begins at the Jamsil vertiport.
+  assert.deepEqual(places().map(node=>node.getAttribute('data-place')),['vertiport_vp002']);
+  assert.equal(places()[0].querySelector('img').src,placePreview(PORTS[0]));
+  assert.deepEqual(pressed(),['vertiport_vp002']);
+  assert.equal(line.textContent,'camera, 잠실 버티포트');
+  tab('비행장과 서울 명소').click();
+  assert.deepEqual(places().map(node=>node.getAttribute('data-place')),SITES.map(site=>site.id));
+  assert.deepEqual(pressed(),[],'looking at another tab moves nothing');
+  assert.doesNotMatch(line.textContent,/\u00b7/);
   // Another place: marked, said, kept for the next visit, and no room opened yet.
   places()[2].click();
   assert.deepEqual(pressed(),['seoul_plaza']);
-  assert.equal(line.textContent,'camera, 수직 이륙, 서울광장');
+  assert.equal(line.textContent,'camera, 서울광장');
   assert.equal(rememberedPlace(kept),'seoul_plaza');
   assert.deepEqual(opened,[]);
   // Another aircraft keeps the place.
   cards.querySelector('[data-model=hex_pro]').click();
-  assert.equal(line.textContent,'hex_pro, 수직 이륙, 서울광장');
+  assert.equal(line.textContent,'hex_pro, 서울광장');
   actions.querySelector('button').click();
   assert.deepEqual(opened.pop(),['drone_flight',{modelId:'hex_pro',exterior:undefined,modelUrl:undefined,name:'hex_pro',preview:'/preview/hex_pro',site:'seoul_plaza'}]);
   // A runway aircraft holds the shelf at the home field; the rotor aircraft get their place back.
@@ -163,11 +169,10 @@ test('Home shows the places under the aircraft, says the choice in its line, and
   assert.deepEqual(pressed(),['seoul_plaza']);
   cards.querySelector('[data-pick=runway]').click();
   assert.deepEqual(pressed(),['home_field']);
-  assert.deepEqual(places().map(node=>Boolean(node.disabled)),[false,true,true,true]);
-  assert.equal(cards.querySelector('[data-port-area=수도권]').disabled,true);
+  assert.deepEqual(places().map(node=>Boolean(node.disabled)),[false,true,true]);
   assert.equal(cards.querySelector('.task-ports__note').hidden,false);
-  places()[3].click();
-  assert.equal(line.textContent,'high_wing, 활주로 이륙, 광나루 한강드론장');
+  assert.equal(cards.querySelector('.task-ports__note').textContent,'수직 이착륙 기체 전용');
+  assert.equal(line.textContent,'high_wing, 광나루 한강드론장');
   places()[1].click();
   assert.deepEqual(pressed(),['home_field'],'a place that is locked is not chosen');
   actions.querySelector('button').click();
@@ -175,12 +180,13 @@ test('Home shows the places under the aircraft, says the choice in its line, and
   home.show();await home.directory.choicesReady;
   cards.querySelector('[data-pick=vertical]').click();
   assert.deepEqual(pressed(),['seoul_plaza']);
-  assert.deepEqual(places().map(node=>Boolean(node.disabled)),[false,false,false,false]);
-  const old=places()[3];
+  assert.deepEqual(places().map(node=>Boolean(node.disabled)),[false,false,false]);
+  tab('수도권 버티포트').click();
+  const old=places()[0];
   old.click();
   assert.deepEqual(pressed(),['vertiport_vp002']);
   assert.match(line.textContent,/잠실 버티포트/);
-  cards.querySelector('[data-port-area=울산 실증]').click();
+  tab('울산 실증').click();
   assert.equal(rememberedPlace(kept),'vertiport_vp002','browsing a different region does not move the aircraft');
   const ulsan=cards.querySelector('[data-place=vertiport_vp022]');
   ulsan.querySelector('img').onerror();
@@ -190,15 +196,15 @@ test('Home shows the places under the aircraft, says the choice in its line, and
   assert.equal(rememberedPlace(kept),'vertiport_vp022');
   assert.match(line.textContent,/울산역 버티포트/);
   cards.querySelector('[data-pick=runway]').click();
-  assert.deepEqual(pressed(),['home_field']);
+  assert.equal(line.textContent,'high_wing, 광나루 한강드론장');
   cards.querySelector('[data-pick=vertical]').click();
   assert.deepEqual(pressed(),['vertiport_vp022']);
   actions.querySelector('button').click();
   assert.equal(opened.pop()[1].site,'vertiport_vp022');
   home.show();await home.directory.choicesReady;
-  assert.equal(cards.querySelector('[data-port-area=울산 실증]').getAttribute('aria-pressed'),'true');
+  assert.equal(tab('울산 실증').getAttribute('aria-pressed'),'true');
   assert.deepEqual(pressed(),['vertiport_vp022']);
-  places()[1].click();
+  tab('비행장과 서울 명소').click();places()[1].click();
   assert.deepEqual(pressed(),['yeouido_hangang']);
   home.destroy();
 });
@@ -212,7 +218,7 @@ test('choices without places leave the home as it was: no shelf, and no place in
       items:[{name:'camera',hint:'수직 이륙',modelId:'camera',task:tasks.find(t=>t.item?.opens==='drone_flight'),preview:'/p'}]}]})});
   home.domain='drone';await home.load();home.show();await home.directory.choicesReady;
   assert.equal(cards.querySelectorAll('.task-place').length,0);
-  assert.equal(line.textContent,'camera, 수직 이륙');
+  assert.equal(line.textContent,'camera');
   assert.equal(home.directory.placeOf(),undefined);
   actions.querySelector('button').click();
   assert.equal(opened.pop(),'camera');

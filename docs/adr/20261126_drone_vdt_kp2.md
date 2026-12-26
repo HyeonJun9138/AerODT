@@ -74,6 +74,8 @@ VDT 조종 화면은 전용 Web Worker에서 해당 비행의 WebSocket 하나�
 
 ## 설치와 재현
 
+2026-12-25: 자세 제어 계산은 확장 모듈에 들어 있어 `aerodt_vdt_control`을 따로 빌드하지 않는다.
+
 저장소 루트, 해당 플랫폼의 개발 도구 프롬프트에서 실행한다. Windows 예시이며 원본 바인딩에는 공급자가 제공한 파일에 맞는 Python·플랫폼이 필요하다. Windows x64 / CPython 3.12 조합에서 확인했다.
 
 ```powershell

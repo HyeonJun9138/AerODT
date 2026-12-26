@@ -1,10 +1,10 @@
-#include "aerodt/digital_twin/simulation/aerodynamics/fixed_wing_aerodynamics.hpp"
+#include "aerodt/engine/simulation/aerodynamics/fixed_wing_aerodynamics.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-namespace aerodt::digital_twin::simulation::aerodynamics {
+namespace aerodt::engine::simulation::aerodynamics {
 namespace {
 
 using foundation::math::Vector3;
@@ -99,4 +99,4 @@ contracts::Wrench FixedWingAerodynamics::CalculateWrench(
                                     yaw_moment * p.span_m} * pressure_area};
 }
 
-}  // namespace aerodt::digital_twin::simulation::aerodynamics
+}  // namespace aerodt::engine::simulation::aerodynamics

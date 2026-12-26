@@ -9,9 +9,9 @@
 수직 착륙을 확인했다.** 55 m/s 동적 비행, 바람·고장·모델 불확실성은 미검증이다.
 복수 기체 운항 시험은 최대 틸트 14° 미만의 해당 경로에 한정한다.
 
-통합 증거: [evidence.json](../../../data/workspace/logs/runs/20261006T204137Z-246200a9/evidence.json).
+통합 증거: `data/workspace/logs/runs/20261006T204137Z-246200a9/evidence.json`.
 원시 로그는 각 run의 `events.jsonl`, 실행 조건·지문은 `manifest.json`, 수락 결과는
-`acceptance.json`이다. 실패 기록도 같은 Data 저장소에 보존했다. 아래 run ID는
+`acceptance.json`이다. 이 기록은 시험을 실행한 컴퓨터에 있고 저장소에는 포함되지 않는다. 실패 기록도 같은 Data 저장소에 보존했다. 아래 run ID는
 UTC 이름이며 문서 날짜는 KST다.
 
 ## 기준선과 실행 관계
@@ -21,8 +21,8 @@ UTC 이름이며 문서 날짜는 KST다.
   `dddd0f15d4257d158acdc4c0c9f60bd8664bc0b6`이며 H2 변경은 별도 로컬 변경이었다.
 - C:\AeroDT에 H2 소스를 반영하고 기존 네 로터 틸트의 고도·North·East·yaw·55 m/s
   천이 CSV **5개 전부 바이트 일치**를 확인한 뒤 전방 모델을 개발했다. 최종 빌드에서도
-  동일했다. [SHA-256 대조](../../../data/workspace/logs/runs/20261006T204137Z-246200a9/checks/h2_final_parity.json),
-  [H2 재현 CSV](../../../data/workspace/logs/runs/20261006T204137Z-246200a9/baseline/final_h2_transition.csv).
+  동일했다. SHA-256 대조 (`data/workspace/logs/runs/20261006T204137Z-246200a9/checks/h2_final_parity.json`),
+  H2 재현 CSV (`data/workspace/logs/runs/20261006T204137Z-246200a9/baseline/final_h2_transition.csv`).
 - H2 모델 헤더 지문은 `5e87ca415b3dcb96e823fd30d2f11c8eb574fe21440d2587403eb6812664acce`다.
   기존 논문 원고, FastSim, AI 학습 코드를 변경하지 않았다. 외부 연구 자료는 Git 제외 영역에 보존한다.
 - Desktop의 AeroDT/physical_uam은 구형 10 kg 독립 배포다. 기존 exe·실행기·설정을
@@ -71,7 +71,7 @@ state/wrench 계약에 맞춰 추가한다. 현재 다른 엔진을 가장하는
 공기밀도 1.225 kg/m³, 무풍, roll/yaw 0°, pitch −20~20° 탐색, 잔차 5 N/5 Nm 이하를
 사용했다. 아래 O는 이 정적 모델에서 평형 해를 찾았다는 의미다. 실속 여유·시간 연속 경로와
 외란 안정성까지 보장하지 않는다. 전체 수치와 포화 경계는
-[envelope.csv](../../../data/workspace/logs/runs/20261006T201609Z-a23fb630/envelope.csv)에 있다.
+`data/workspace/logs/runs/20261006T201609Z-a23fb630/envelope.csv`에 있다.
 
 | 속도 m/s \ 전방 틸트 | 0° | 15° | 30° | 45° | 60° | 75° | 90° |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ state/wrench 계약에 맞춰 추가한다. 현재 다른 엔진을 가장하는
 약 7.2 N/45.9 Nm 잔차가 남았다. 55 m/s·0°는 네 로터가 모두 상한이고 약 113.6 N의
 힘 잔차가 남았다. 탐색 범위 밖의 해까지 없다는 증명으로 해석하지 않는다.
 
-![평형 가능 영역](../../../data/workspace/logs/runs/20261006T201609Z-a23fb630/envelope.png)
+평형 가능 영역 (`data/workspace/logs/runs/20261006T201609Z-a23fb630/envelope.png`)
 
 이 결과를 바탕으로 실제 가속과 날개 양력이 확보되는 40 m/s 경로를 검증했다.
 50/55 m/s의 정적 O를 해당 속도의 비행 성공으로 표시하지 않았다.
@@ -112,7 +112,7 @@ state/wrench 계약에 맞춰 추가한다. 현재 다른 엔진을 가장하는
 
 East 최종 오차는 약 0.0274 m/s이다. 허용 범위 안의 오차이며 0으로 표현하지 않는다.
 
-![동일 명령 비교](../../../data/workspace/logs/runs/20261006T204137Z-246200a9/comparison.png)
+동일 명령 비교 (`data/workspace/logs/runs/20261006T204137Z-246200a9/comparison.png`)
 
 ## 천이와 포화
 
@@ -143,8 +143,8 @@ H2의 55 m/s 천이 고도 오차 3.1963 m와 이번 40 m/s의 0.01464 m는 **�
 - 모든 10개 응답의 allocation 비수렴 tick은 0이다. 각 run의 `acceptance.json`에
   로터·조종면별 상/하한 시간을 전부 저장했다. 실제 틸트와 command는 다른 필드다.
 
-![전체 명령과 응답](../../../data/workspace/logs/runs/20261006T201543Z-6ed01303/response.png)
-![개별 추력과 실제 틸트·양력·모멘트·포화](../../../data/workspace/logs/runs/20261006T201543Z-6ed01303/actuators.png)
+전체 명령과 응답 (`data/workspace/logs/runs/20261006T201543Z-6ed01303/response.png`)
+개별 추력과 실제 틸트·양력·모멘트·포화 (`data/workspace/logs/runs/20261006T201543Z-6ed01303/actuators.png`)
 
 ## 실제 운항·관측·화면
 
@@ -173,10 +173,10 @@ coalescing 162건을 숨기지 않았다. 추정 위치 RMSE N/E/height 약 1.19
 아래 영상은 342.176 s 전체 native 로그를 8배속으로 재생한 흰 배경 기체 중심 관측 영상이다.
 물리 계산과 시각 재생은 별도이며 renderer가 runtime을 조종하지 않는다.
 
-- [호버 PNG](../../../data/workspace/logs/runs/20261006T202815Z-c9cc38ac/hover.png)
-- [중간 틸트 PNG](../../../data/workspace/logs/runs/20261006T202815Z-c9cc38ac/middle.png)
-- [순항 PNG](../../../data/workspace/logs/runs/20261006T202815Z-c9cc38ac/cruise.png)
-- [전체 비행 WebM](../../../data/workspace/logs/runs/20261006T202815Z-c9cc38ac/flight.webm)
+- 호버 PNG (`data/workspace/logs/runs/20261006T202815Z-c9cc38ac/hover.png`)
+- 중간 틸트 PNG (`data/workspace/logs/runs/20261006T202815Z-c9cc38ac/middle.png`)
+- 순항 PNG (`data/workspace/logs/runs/20261006T202815Z-c9cc38ac/cruise.png`)
+- 전체 비행 WebM (`data/workspace/logs/runs/20261006T202815Z-c9cc38ac/flight.webm`)
 
 ## 자동시험과 미통과 기록
 
@@ -189,7 +189,7 @@ Release 빌드 성공. CTest 20/20 통과. 관련 Python 54통과·1실패·경�
 
 제어 설정을 패키지로 옮긴 마지막 정리 이후 10개 시험의 모든 tick 메시지를 다시 생성해
 **322,500 tick 전부 바이트 동일**함을 확인했다:
-[재현 대조](../../../data/workspace/logs/runs/20261006T203705Z-fbe7f76f/acceptance.json).
+재현 대조 (`data/workspace/logs/runs/20261006T203705Z-fbe7f76f/acceptance.json`).
 H2의 5개 CSV도 마지막 native 재빌드에서 다시 바이트 동일했다.
 
 다음 개발 중 미통과 자료를 보존했다. 초기 경로/급복귀에서 제어 권한 부족 및 실속 평형
@@ -209,37 +209,34 @@ H2의 5개 CSV도 마지막 native 재빌드에서 다시 바이트 동일했다
 ## 실행·재생성·복귀
 
 아래 명령의 기준 디렉터리는 `C:\AeroDT`다. CMake/CTest/Node가 PATH에 있어야 한다.
-기존 VS 2022 환경, `project_support/environment/web_venv`를 사용한다.
+기존 VS 2022 환경, `data/workspace/environment/web_venv`를 사용한다.
 
 ```powershell
-cmake -S . -B project_support/build/front_tilt -G "Visual Studio 17 2022" -A x64
-cmake --build project_support/build/front_tilt --config Release
-ctest --test-dir project_support/build/front_tilt -C Release --output-on-failure
+cmake -S . -B data/workspace/build/front_tilt -G "Visual Studio 17 2022" -A x64
+cmake --build data/workspace/build/front_tilt --config Release
+ctest --test-dir data/workspace/build/front_tilt -C Release --output-on-failure
 
-$probe = 'project_support/build/front_tilt/user_application/apps/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe'
-$dll = 'project_support/build/front_tilt/bin/Release/aerodt_uam_pilot_front_tiltrotor.dll'
-$python = 'project_support/environment/web_venv/Scripts/python.exe'
-$plotPython = 'project_support/environment/front_tilt_validation/Scripts/python.exe'
-# 새 환경일 때만:
-& $python -m venv project_support/environment/front_tilt_validation
-& $plotPython -m pip install -r project_support/tools/front_tiltrotor_plot_requirements.txt
+$probe = 'data/workspace/build/front_tilt/platform/server/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe'
+$dll = 'data/workspace/build/front_tilt/bin/Release/aerodt_uam_pilot_front_tiltrotor.dll'
+$python = 'data/workspace/environment/web_venv/Scripts/python.exe'
+# 그림에 필요한 matplotlib은 서버 환경에 들어 있다.
+$plotPython = $python
 
-& $python project_support/tools/validate_front_tiltrotor_package.py --probe $probe
-& $plotPython project_support/tools/run_front_tiltrotor_validation.py --executable $probe
-& $python project_support/tools/run_front_tiltrotor_mission.py --library $dll
-& $python project_support/tools/run_front_tiltrotor_mission.py --library $dll --hold
-& $python project_support/tests/validation/front_tiltrotor_operational_probe.py --library $dll
-& $python project_support/tests/validation/front_tiltrotor_operational_probe.py --library $dll --restrict
-& $python project_support/tests/validation/front_tiltrotor_live_probe.py --library $dll
+& $python tools/validate_front_tiltrotor_package.py --probe $probe
+& $plotPython tools/run_front_tiltrotor_validation.py --executable $probe
+& $python tools/run_front_tiltrotor_mission.py --library $dll
+& $python tools/run_front_tiltrotor_mission.py --library $dll --hold
+& $python tests/validation/front_tiltrotor_operational_probe.py --library $dll
+& $python tests/validation/front_tiltrotor_operational_probe.py --library $dll --restrict
+& $python tests/validation/front_tiltrotor_live_probe.py --library $dll
 
 # 명시적 선택 모델로 Physical 콘솔 실행. Ctrl+C로 종료한다.
-.\project_support\tools\start_front_tiltrotor_physical.ps1 -Idle
+.\tools\start_front_tiltrotor_physical.ps1 -Idle
 
 # 기존 원시 로그의 그림만 다시 생성:
-& $plotPython project_support/tools/evaluate_vehicle_probe.py data/workspace/logs/runs/20261006T201543Z-6ed01303
-& $plotPython project_support/tools/plot_front_tiltrotor_envelope.py data/workspace/logs/runs/20261006T201609Z-a23fb630
-& $plotPython project_support/tools/plot_front_tiltrotor_comparison.py --suite data/workspace/logs/runs/20261006T201533Z-cdfd7308 --baseline data/workspace/logs/runs/20261006T204137Z-246200a9/baseline --output data/workspace/logs/runs/20261006T204137Z-246200a9/comparison.png
-& $python project_support/tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261006T202815Z-c9cc38ac
+& $plotPython tools/evaluate_vehicle_probe.py data/workspace/logs/runs/20261006T201543Z-6ed01303
+& $plotPython tools/plot_front_tiltrotor_envelope.py data/workspace/logs/runs/20261006T201609Z-a23fb630
+& $python tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261006T202815Z-c9cc38ac
 ```
 
 연구 Physical은 기본 18772, 흰 배경 검토 화면은 18771 포트다. 기존 8770/8766을

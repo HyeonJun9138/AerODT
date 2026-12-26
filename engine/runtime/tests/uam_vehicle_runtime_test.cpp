@@ -1,17 +1,18 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
 
 namespace {
 
-using aerodt::digital_twin::runtime::LoadAeroDTAirTaxiRuntimeConfig;
-using aerodt::digital_twin::runtime::UamVehicleRuntime;
-using aerodt::digital_twin::simulation::control::simple_flight::ControlAxes;
-using aerodt::digital_twin::simulation::control::simple_flight::FlightMode;
-using aerodt::digital_twin::simulation::control::simple_flight::PositionYawRateGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::VelocityYawAngleGoalNed;
+using aerodt::engine::runtime::LoadAeroDTAirTaxiRuntimeConfig;
+using aerodt::engine::runtime::UamVehicleRuntime;
+using aerodt::engine::simulation::control::simple_flight::ControlAxes;
+using aerodt::engine::simulation::control::simple_flight::FlightMode;
+using aerodt::engine::simulation::control::simple_flight::PositionYawRateGoalNed;
+using aerodt::engine::simulation::control::simple_flight::VelocityYawAngleGoalNed;
 
 void Near(double actual, double expected, double tolerance, const char* label) {
   if (std::abs(actual - expected) > tolerance) {
@@ -99,8 +100,21 @@ void TestPositionGoalRunsControllerInsideNativeTick() {
        "multirotor position controller tilt");
 }
 
+void TestResetForgetsWhatTheControllerReported() {
+  auto config = LoadAeroDTAirTaxiRuntimeConfig();
+  config.model_based_tiltrotor_control = true;
+  UamVehicleRuntime runtime(std::move(config));
+  if (!runtime.AdvancePositionGoal(PositionYawRateGoalNed{.position_ned_m = {0., 0., -10.}}).model_based_diagnostics) {
+    throw std::runtime_error("The model controller did not report what it did.");
+  }
+  runtime.Reset();
+  if (runtime.Advance({.throttle = 0.5}).model_based_diagnostics) {
+    throw std::runtime_error("A new flight reports the controller of the one before.");
+  }
+}
+
 void TestVelocityGoalDrivesNativeTiltrotorTransition() {
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::VehicleState;
   UamVehicleRuntime runtime(LoadAeroDTAirTaxiRuntimeConfig());
   VehicleState state;
   state.position_ned_m.z = -14.0;
@@ -139,8 +153,8 @@ void TestVelocityGoalDrivesNativeTiltrotorTransition() {
 }
 
 void TestRuntimeConsumesTypedContactObservation() {
-  using aerodt::digital_twin::contracts::ContactObservation;
-  using aerodt::digital_twin::contracts::VehicleState;
+  using aerodt::engine::contracts::ContactObservation;
+  using aerodt::engine::contracts::VehicleState;
   UamVehicleRuntime runtime(LoadAeroDTAirTaxiRuntimeConfig());
   VehicleState state;
   state.position_ned_m.z = -3.9;
@@ -229,6 +243,7 @@ int main() {
     TestRuntimePreservesPreviousWrenchOrder();
     TestRuntimeMapsPackageActuatorIds();
     TestResetClearsPendingWrench();
+    TestResetForgetsWhatTheControllerReported();
     TestPositionGoalRunsControllerInsideNativeTick();
     TestVelocityGoalDrivesNativeTiltrotorTransition();
     TestRuntimeConsumesTypedContactObservation();

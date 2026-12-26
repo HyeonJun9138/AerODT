@@ -11,30 +11,29 @@ Stored under `<workspace>/vehicle_twin/controllers/<id>.json`; the file is what 
 
 from datetime import datetime, timezone
 import json
-from math import exp, log
-from random import Random
 import re
 import threading
 import time
 import uuid
 
+from foundation.native import load
 from models.vdt_configuration import materialize, resolve_setup
 from models.vdt_kp2 import PACKAGE, PROFILES, TRANSITION_MODES, definition
-from engine.simulation.control.simple_flight.vdt_controller import LIMITS, Kp2Controller
+from engine.simulation.control.simple_flight.vdt_controller import Kp2Controller
 
 from .flight_profile import check_plan
 from .flights import GAINS, HOLDS
-from .tuning_course import SEGMENTS, course_cost
+from .tuning_course import SEGMENTS
 from .wind_field import check_wind
 from .worker_pool import WorkerPool, default_workers
 
+_native = load("controller_tuning")
 SCHEMA = "aerodt.vdt_controller.v1"
 IDENT = re.compile(r"C[0-9]{8}-[0-9]{6}-[0-9a-f]{4}")
 # What the search may change, each as a share of the aircraft's own value: the control law's gains, and how hard
 # a captured height and a hands-off hover position are held.
 GAIN_WORDS = dict(attitude_radps="자세 응답", yaw_radps="요 응답", damping="감쇠", velocity_gain="속도 이득",
                   vertical_gain="수직 이득", altitude_hold_gain_per_s="고도 유지", position_hold_gain_per_s="위치 유지")
-LOW, HIGH = 0.55, 1.8
 EFFORTS = {
     "quick": dict(name="빠르게", name_en="Quick", generations=3, candidates=8, tip="후보 8개씩 3세대"),
     "standard": dict(name="표준", name_en="Standard", generations=5, candidates=12, tip="후보 12개씩 5세대"),
@@ -47,7 +46,6 @@ WIND_CHOICES = [
     dict(id="turbulence9", name="강한 난류 9 m/s", name_en="Severe turbulence 9 m/s", wind=dict(speed_mps=9, from_deg=300, kind="turbulence", intensity="severe", seed=23)),
     dict(id="gust9", name="돌풍 9 m/s", name_en="Gusts 9 m/s", wind=dict(speed_mps=9, from_deg=120, kind="gust")),
 ]
-ASSUMED_EVALUATION_S = 7.0
 
 
 def _now():
@@ -64,9 +62,7 @@ def tuning_options():
 
 def preset_of(model, factors):
     """The tuning a set of factors stands for, in the control law's own terms."""
-    profile = PROFILES[model]
-    return dict(gains={key: profile[key] * factors[key] for key in GAINS},
-                limits={key: LIMITS[key] * factors[key] for key in HOLDS})
+    return _native.tuning_record({key: PROFILES[model][key] for key in GAINS}, factors)
 
 
 def check_preset(model, preset):
@@ -141,6 +137,7 @@ class ControllerTuning:
         self.root, self.workspace, self.store = root, workspace, store
         self.workers = workers or default_workers()
         self.jobs = {}
+        self.preparing = False
         self.lock = threading.RLock()
 
     def get(self, identifier):
@@ -152,9 +149,9 @@ class ControllerTuning:
             if job["status"] == "running":
                 done, total = job["evaluations_done"], job["evaluations"]
                 spent = time.monotonic() - job["_began"]
-                # Flights a second, from this tuning's own so far; before that, from what one flight usually takes.
-                rate = done / spent if done >= 4 and spent > 1 else self.workers / ASSUMED_EVALUATION_S
-                public.update(share=min(0.99, done / total), elapsed_s=round(spent, 1), eta_s=round((total - done) / rate + 8, 1))
+                # How long it still takes is said from this tuning's own pace; before there is one, nothing is said.
+                left = (total - done) * spent / done if done >= 4 and spent > 1 else None
+                public.update(share=min(0.99, done / total), elapsed_s=round(spent, 1), eta_s=None if left is None else round(left, 1))
             return public
 
     def stop(self, identifier):
@@ -170,8 +167,18 @@ class ControllerTuning:
         if not isinstance(body, dict) or body.get("model") not in PROFILES:
             raise ValueError("KP-2 기체를 선택하세요.")
         with self.lock:
-            if any(job["status"] == "running" for job in self.jobs.values()):
+            if self.preparing or any(job["status"] == "running" for job in self.jobs.values()):
                 raise ValueError("진행 중인 튜닝이 끝난 뒤 시작하세요.")
+            # Building the model package takes a moment without the lock; a second request in that time is refused too.
+            self.preparing = True
+        try:
+            return self._start(body)
+        finally:
+            with self.lock:
+                self.preparing = False
+
+    def _start(self, body):
+        """Prepare the model package and begin the search; the job is entered before the caller lets others in."""
         model = body["model"]
         segments = [key for key in SEGMENTS if key in (body.get("segments") or [])]
         winds = [item for item in WIND_CHOICES if item["id"] in (body.get("winds") or [])]
@@ -224,19 +231,8 @@ class ControllerTuning:
             raise InterruptedError
         return results
 
-    @staticmethod
-    def _cost(results, baseline):
-        costs = []
-        for result, reference in zip(results, baseline):
-            if result is None or result["failed"]:
-                costs.append(50.0)
-            else:
-                costs.append(course_cost(result["metrics"], reference["metrics"]))
-        return sum(costs) / len(costs)
-
     def _run(self, job, spec, recipe, winds, level):
-        model, random = job["model"], Random(20261203)
-        keys = (*GAINS, *HOLDS)
+        model = job["model"]
         try:
             untuned = baseline = self._evaluate(job, spec, winds, [None])[0]
             if any(result["failed"] for result in untuned):
@@ -247,40 +243,25 @@ class ControllerTuning:
                     job["evaluations"] += len(winds)
                 if any(result["failed"] for result in baseline):
                     raise ValueError("기본 구성으로도 평가 비행을 마치지 못했습니다.")
-            first_cost = self._cost(untuned, baseline)
-            best_factors, best_cost = {key: 1.0 for key in keys}, first_cost
+            search = _native.ControllerSearch(_native.mean_course_cost(untuned, baseline))
             with self.lock:
-                job.update(stage="search", stage_name="후보 탐색", untuned_flies=first_cost < 40,
+                job.update(stage="search", stage_name="후보 탐색", untuned_flies=search.untuned_flies,
                            baseline={item["id"]: result["metrics"] for item, result in zip(winds, untuned)})
-            spread = 0.22
             for generation in range(level["generations"]):
-                # Each candidate moves a few of the values and leaves the rest: near a good tuning most
-                # all-at-once moves make something worse.
-                tried = []
-                for _ in range(level["candidates"]):
-                    moved = [key for key in keys if random.random() < 0.4] or [random.choice(keys)]
-                    factors = dict(best_factors)
-                    for key in moved:
-                        factors[key] = min(HIGH, max(LOW, exp(log(best_factors[key]) + spread * random.gauss(0, 1))))
-                    tried.append(factors)
+                tried = search.candidates(level["candidates"])
                 results = self._evaluate(job, spec, winds, [preset_of(model, factors) for factors in tried])
-                costs = [self._cost(result, baseline) for result in results]
-                at = min(range(len(costs)), key=costs.__getitem__)
-                if costs[at] < best_cost:
-                    best_factors, best_cost = tried[at], costs[at]
+                better = search.learn(tried, [_native.mean_course_cost(result, baseline) for result in results])
+                if better is not None:
                     with self.lock:
-                        job["best"] = dict(cost=round(best_cost, 4), factors={k: round(v, 3) for k, v in best_factors.items()},
-                                           by_wind={item["id"]: result["metrics"] for item, result in zip(winds, results[at])})
-                else:
-                    spread *= 0.7
-                spread = max(0.05, spread * 0.85)
+                        job["best"] = dict(cost=round(search.best_cost, 4), factors={k: round(v, 3) for k, v in search.best.items()},
+                                           by_wind={item["id"]: result["metrics"] for item, result in zip(winds, results[better])})
                 with self.lock:
                     job["generation"] = generation + 1
-                    job["history"].append(round(best_cost, 4))
+                    job["history"].append(round(search.best_cost, 4))
             with self.lock:
                 job.update(stage="verify", stage_name="검증 비행")
-            preset = preset_of(model, best_factors)
-            improved = best_cost < 0.99 * first_cost
+            preset = preset_of(model, search.best)
+            improved = search.improved
             flown = self._verify(job, spec, preset) if improved else True
             with self.lock:
                 job["evaluations_done"] = job["evaluations"]
@@ -292,9 +273,9 @@ class ControllerTuning:
             record = dict(schema=SCHEMA, id=job["id"], name=job["name"], model=model, setup_revision=job["receipt"]["revision"],
                           aero_name=job["receipt"]["aero_name"], created_at=_now(), setup=recipe,
                           conditions=dict(segments=job["segments"], winds=job["winds"], effort=job["effort"]),
-                          score=dict(cost=round(best_cost, 4), improvement_pct=round(100 * (1 - best_cost / first_cost), 1),
-                                     untuned_flies=first_cost < 40, history=job["history"],
-                                     factors={k: round(v, 3) for k, v in best_factors.items()},
+                          score=dict(cost=round(search.best_cost, 4), improvement_pct=round(search.improvement_pct, 1),
+                                     untuned_flies=search.untuned_flies, history=job["history"],
+                                     factors={k: round(v, 3) for k, v in search.best.items()},
                                      baseline=job["baseline"], tuned=job["best"]["by_wind"]),
                           preset=preset)
             self.store.save(record)

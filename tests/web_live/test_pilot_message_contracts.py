@@ -46,6 +46,11 @@ def test_manual_exchange_correlates_the_psu_message_and_is_idempotent():
         manual.request(engine, "A1", "arrival", message_id="pilot-1", sequence=1)
     with pytest.raises(ValueError, match="순서"):
         manual.request(engine, "A1", "departure", message_id="pilot-2", sequence=1)
+    # A list is no name. Nothing is noted down for it, so the next message still has its number.
+    for wrong in ([[]], {"id": 1}):
+        with pytest.raises(ValueError, match="문자열"):
+            manual.request(engine, "A1", "hold", message_id=wrong, sequence=2)
+    assert manual.request(engine, "A1", "hold", message_id=[], sequence=2)["psu_message"]["request_message_id"].startswith("pilot")
 
 
 def test_psu_message_cannot_be_used_as_a_vehicle_command():

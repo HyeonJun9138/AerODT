@@ -179,7 +179,7 @@ async function installLoadProbe(experiment={}){
   }
   if(Number.isFinite(experiment.range)||Number.isFinite(experiment.sse)){
     // Cap the textured range (rangeOverride, 500..4000 m) and/or pin its SSE.
-    const m=await import('/visualization/building_streaming.js?v=20260913-focus-budget');
+    const m=await import('/visualization/building_streaming.js');
     const update=m.BuildingTileFocus.prototype.update;
     m.BuildingTileFocus.prototype.update=function(camera,options={}){
       if(!this.textured)return update.call(this,camera,options);
@@ -197,7 +197,7 @@ async function installLoadProbe(experiment={}){
   if(experiment.lodlock){
     // Hold the textured tileset's frame-time LOD escalation at zero (the
     // memory floor and motion relaxation still apply).
-    const m=await import('/visualization/building_streaming.js?v=20260913-focus-budget');
+    const m=await import('/visualization/building_streaming.js');
     const update=m.BuildingTileFocus.prototype.update;
     m.BuildingTileFocus.prototype.update=function(...a){if(this.textured){this.extraError=0;this.slowSince=null;}return update.apply(this,a);};
     applied.lodlock=1;
@@ -300,7 +300,7 @@ async function installLoadProbe(experiment={}){
       terrainReady:Boolean(g.terrain?.ready),height:v.camera.positionCartographic.height};},
     camera:cameraAt,
     async lens(view,count=20){
-      const m=await import('/visualization/shared_view_camera.js?v=20260922-shared-view');
+      const m=await import('/visualization/shared_view_camera.js');
       const canvas=document.createElement('canvas');canvas.width=480;canvas.height=270;
       const statuses=[];const cam=new m.SharedViewCamera(g,canvas,s=>statuses.push(s),{cockpit:true,cleanFrame:true});
       const at=C.Cartesian3.fromDegrees(view.longitude,view.latitude,view.height);

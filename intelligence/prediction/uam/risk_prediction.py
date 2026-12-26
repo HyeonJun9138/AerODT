@@ -4,6 +4,7 @@ from copy import deepcopy
 import math
 from pathlib import Path
 import threading
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -39,6 +40,9 @@ def current_valid(entity,moment):
             (entity.valid_until is None or (finite(entity.valid_until) and entity.valid_until>=moment)))
 
 
+MODEL_STARTING='예측 모델을 불러오는 중입니다.'
+
+
 class RiskPredictionRunner:
     def __init__(self,package_dir=None, *, model_factory=None,availability=None):
         self.package_dir=Path(package_dir or catalog.DEFAULT_PACKAGE)
@@ -50,8 +54,11 @@ class RiskPredictionRunner:
         self._cache=OrderedDict()
         self._cache_epoch=None
 
-    def observe(self,snapshot):
+    def observe(self,snapshot,earlier=()):
+        """`earlier`: (time, entities) of what the day has shown since the last snapshot, the oldest first."""
         # No torch import, model lock or inference in the simulation commit path.
+        for moment,entities in earlier:
+            self.history.observe(SimpleNamespace(state_time=moment,epoch=snapshot.epoch,entities=entities))
         self.history.observe(snapshot)
 
     def predict_injected(self,snapshot,entity_id,body,**options):
@@ -79,7 +86,7 @@ class RiskPredictionRunner:
                 self._cache.move_to_end(key);result=deepcopy(self._cache[key])
             else:
                 result=self._predict(snapshot,entity_id,radius_m,horizon_s,altitude_band_m,enabled)
-                self._cache[key]=deepcopy(result)
+                if result['reason']!=MODEL_STARTING:self._cache[key]=deepcopy(result)  # a day that stands still asks the same again
             if enabled and result['ownship'] is not None:
                 priority=sorted(result['tracks'],key=lambda track:(track['altitude_status']!='inside',track['distance_m']))
                 self.history.lease([entity_id]+[track['entity_id'] for track in priority[:MAX_BATCH]],epoch=snapshot.epoch)
@@ -165,6 +172,9 @@ class RiskPredictionRunner:
             for i,prediction in zip(selected,decoded):
                 result['tracks'][i].update(status='ready',reason='',prediction=prediction)
             result.update(status='ready',reason='')
+        except TimeoutError:  # the worker is still loading the model
+            for i in selected:result['tracks'][i].update(status='warming_up',reason=MODEL_STARTING)
+            result.update(status='warming_up',reason=MODEL_STARTING)
         except (OSError,ValueError,KeyError,TypeError,RuntimeError,ImportError) as error:
             for i in selected:result['tracks'][i].update(status='unavailable',reason=f'모델 실행 오류: {type(error).__name__}')
             result.update(status='unavailable',reason=f'PRISM 실행 오류: {type(error).__name__}')

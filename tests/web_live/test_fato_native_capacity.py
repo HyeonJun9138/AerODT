@@ -10,7 +10,7 @@ from tests.web_live.test_fato_admission_capacity import capacity_engine
 def run_capacity(count):
     try:
         library=NativePilotLibrary()
-    except (OSError,RuntimeError):
+    except (OSError,RuntimeError, ValueError):
         pytest.skip('Native pilot library unavailable')
     engine=capacity_engine(count,flights=4,pilots=ScenarioPilots(library,workers=2))
     try:

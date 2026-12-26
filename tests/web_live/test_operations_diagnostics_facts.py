@@ -1,6 +1,6 @@
 import copy
 import pytest
-from types import SimpleNamespace
+from engine.simulation.scenario_engine import ScenarioEngine
 from diagnostics_samples import source, event, decision
 from solutions.aam.integrated_operations.mission.operations_analysis import build_report, capture
 from solutions.aam.integrated_operations.mission.operations_waits import prepare_facts
@@ -41,8 +41,7 @@ def test_missing_sequence_conflicting_same_tick_is_not_ordered_arbitrarily():
 def test_capture_preserves_existing_optional_plan_fields_without_inventing_them():
     data = source()
     data['plans'][0]['turnaround_s'] = 700
-    engine = SimpleNamespace(time_s=100, opens_s=0, closes_s=900, pilots=[], events=[],
-                             aircraft={}, _vertiports={})
+    engine = ScenarioEngine.bare(time_s=100, opens_s=0, closes_s=900, events=[], aircraft={}, _vertiports={})
     captured = capture(engine, {'flights': data['plans']}, 's')
     assert captured['plans'][0]['turnaround_s'] == 700
     assert captured['plans'][0]['lift_off_s'] is None

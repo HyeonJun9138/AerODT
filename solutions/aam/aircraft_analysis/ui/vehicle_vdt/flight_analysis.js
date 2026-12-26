@@ -86,7 +86,7 @@ export class FlightAnalysis {
     return null;
   }
   unit(id) {return this.columns.get(id)?.unit ?? '';}
-  axisLabel(id) {const unit = this.unit(id); return unit ? `${this.name(id)} [${unit}]` : this.name(id);}
+  axisLabel(id) {const unit = this.unit(id); return unit ? `${this.name(id)} (${unit})` : this.name(id);}
 
   // `records`: the compared cases' records in order; `cases`: their numbers; `selected`: the one chosen.
   render(view, {records, cases, selected, readout, testId}) {
@@ -155,7 +155,7 @@ export class FlightAnalysis {
     };
     const right = kit.el('div', 'fs-an__right');
     const sheetCsv = kit.button('CSV 저장', () => this.saveCsv(), {icon: 'download', title: '표시 중인 그래프와 구간을 CSV로 저장'});
-    right.append(axis, toggle('목표값 표시', 'refs', '실제 측정값과 비교할 목표값을 점선으로 표시합니다.'), toggle('구간 통계', 'stats', '보이는 구간의 최소, 최대, 평균, 지령 대비 RMS 오차'), sheetCsv,
+    right.append(axis, toggle('목표값 표시', 'refs', '목표값 점선 표시'), toggle('구간 통계', 'stats', '보이는 구간의 최소, 최대, 평균, 지령 대비 RMS 오차'), sheetCsv,
       kit.button('그래프 추가', () => this.change(plots => plots.push({ys: []})), {icon: 'plus'}),
       kit.button('', () => {delete this.state.sheets[this.state.sheet]; this.save(); this.paint();}, {icon: 'undo', kind: 'quiet', title: '이 묶음을 처음 구성으로'}),
       kit.hint('그래프 위를 좌우로 끌면 모든 그래프가 그 구간으로 확대, 두 번 누르면 전체. 범례 이름을 누르면 곡선 숨기기, ×는 빼기.'));
@@ -165,7 +165,7 @@ export class FlightAnalysis {
     view.replaceChildren(wrap);
     this.layout().forEach((plot, at) => grid.append(this.card(plot, at)));
     sheetCsv.disabled = !this.plots.some(entry => entry.hasData);
-    if (!this.plots.length) grid.append(kit.el('p','adt-empty','그래프 추가를 눌러 표시할 값을 고르세요.'));
+    if (!this.plots.length) grid.append(kit.el('p','adt-empty','표시할 그래프 없음'));
     this.showSpan(); this.showCursor();
   }
 
@@ -282,11 +282,11 @@ export class FlightAnalysis {
     const shades = !plot.x && !mapped && record ? record.stages.filter(stage => STAGE_TONES[stage.id]).map(stage => ({
       from: this.place(record, stage.start_s), to: this.place(record, stage.end_s), name: names[stage.id]??this.stageNames[stage.id], tone: STAGE_TONES[stage.id]})) : [];
     const units = [...new Set(ys.map(id => this.unit(id)))];
-    const yLabel = mapped ? (kit.english?'North [m]':'북쪽 [m]') : ys.length === 1 ? this.axisLabel(ys[0]) : units.length === 1 && units[0] ? `[${units[0]}]` : '';
+    const yLabel = mapped ? (kit.english?'North (m)':'북쪽 (m)') : ys.length === 1 ? this.axisLabel(ys[0]) : units.length === 1 && units[0] ? `[${units[0]}]` : '';
     const background = mapped && this.route?.line ? [{x: this.route.line.map(point => point[1]), y: this.route.line.map(point => point[0])}] : [];
     const graph = linkedPlot(host, {link: this.link, mode: mapped ? 'map' : plot.x ? 'xy' : 'line', domain: this.domain(), series: curves,
-      xLabel: mapped ? (kit.english?'East [m]':'동쪽 [m]') : this.axisLabel(plot.x ?? this.state.axis), yLabel, shades, background,
-      label: mapped ? '지상 항적' : ys.map(id => this.name(id)).join(', '), empty: ys.length ? (kit.english?'Signal unavailable':'이 기록에 없는 값') : (kit.english?'Select Add signal to start':'값 추가를 눌러 표시할 값을 고르세요.')});
+      xLabel: mapped ? (kit.english?'East (m)':'동쪽 (m)') : this.axisLabel(plot.x ?? this.state.axis), yLabel, shades, background,
+      label: mapped ? '지상 항적' : ys.map(id => this.name(id)).join(', '), empty: ys.length ? (kit.english?'Signal unavailable':'이 기록에 없는 값') : (kit.english?'Select Add signal to start':'값 추가로 표시할 값 선택')});
     const stats = kit.el('table', 'fs-an-stats');
     if (this.state.stats && !mapped && entries.length) figure.append(stats);
     this.plots.push({destroy: graph.destroy, graph, entries, stats, plot, mapped, hasData,

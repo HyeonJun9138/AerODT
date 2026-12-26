@@ -295,7 +295,7 @@ def main():
     version = hashlib.sha256(path.read_bytes() + json.dumps(tiles).encode()).hexdigest()[:12]
     meta = {"schema_version": 1, "version": version, "items": [
         {"kind": "gate", "name": gate.NAME, "height_m": gate.HEIGHT, "ground_h": round(ground, 2),
-         "source": "올림픽공원 안내 및 건물대장의 외곽선 기준. 아치 단면·개구부는 사진으로 추정, 사신도는 재해석.",
+         "source": "올림픽공원 안내 및 건물대장의 외곽선 기준. 아치 단면과 개구부는 사진으로 추정, 사신도는 재해석.",
          "reference": "https://www.ksponco.or.kr/menu.es?mid=a20107010000"}], "credit": "AeroDT"}
     index_path = OUT.parent / "index.json"
     index = json.loads(index_path.read_text(encoding="utf-8"))

@@ -21,6 +21,8 @@ from fastapi.responses import FileResponse
 from foundation.steady_clock import steady_seconds
 from communication.web.response_compression import TileAwareGZipMiddleware
 from communication.web.visual_static import BufferedModelFiles, RevalidatedStaticFiles
+from server.web_dashboard.day_bell import DayBell
+from server.web_dashboard.day_sky import DaySky
 from server.web_dashboard.resource_budget import resource_budgets
 from intelligence.prediction.uam.uam_prediction import UamPredictionRunner, COMPARISON_ID
 
@@ -263,8 +265,9 @@ def create_app(config=None, *, sources=None, _shared=None):
     # The satellite audience gets its view's share of the sky, compact, once a
     # second (communication/web/satellite_detail.py); the twin keeps every orbit.
     satellite_focus = SatelliteFocus()
+    day_sky = DaySky(synchronizer, records)
     wires = ScopedWires(lambda snapshot, rate, **options: encode_snapshot(snapshot, CAPABILITIES, rate, **options),
-                        present={"satellite": SatelliteDetail(view_window.reported_view, satellite_focus)},
+                        present={"satellite": day_sky.presenter(SatelliteDetail(view_window.reported_view, satellite_focus))},
                         repeat_seconds={"uam": .5},
                         hold_seconds={"satellite": SATELLITE_WIRE_SECONDS})
     wires.publish(world.snapshot())
@@ -282,7 +285,8 @@ def create_app(config=None, *, sources=None, _shared=None):
         # whatever share of the sky the view gets.
         satellite_focus.note(entity_id)
         snapshot = world.snapshot()
-        entity = next((item for item in snapshot.entities if item.entity_id == entity_id), None)
+        entity = (next((item for item in snapshot.entities if item.entity_id == entity_id), None)
+                  or day_sky.find(entity_id))
         # An aircraft is forecast from its climb-out to the end of its cruise
         # and no further (FORECAST_PHASES). Answering with nothing is what this
         # already does wherever a path cannot be served, and the display knows
@@ -550,7 +554,6 @@ def create_app(config=None, *, sources=None, _shared=None):
     # above reads it every tick, so a day loaded later is picked up without a
     # restart, and no day at all leaves the live clock alone.
     scenario_session = None
-    integrated_operations_runner = None
     from server.web_dashboard.domains.uam.input.physical_input import PhysicalInput
     from data.settings.physical_source import PhysicalSourceSettings
     from data.settings.uam_alignment import UamAlignmentSettings
@@ -586,9 +589,27 @@ def create_app(config=None, *, sources=None, _shared=None):
         scenario = scenario_session
         scenario_time = None
         scenario_entities, scenario_rate = (), 1.0
+        earlier = ()  # what a day that flies itself has shown since the last commit
         timing = scenario.timing if scenario is not None else None
         began = timing.clock() if timing is not None else None
-        if scenario is not None:
+        if scenario is not None and scenario.flying:
+            # The day flies on a thread of its own: this only takes what it left, and waits for nothing.
+            view = scenario.newest_view()
+            scenario_time, scenario_entities, scenario_rate = view.epoch, view.entities, view.rate
+            earlier = view.passed[:-1]
+            for note in view.notes:
+                LOGGER.warning(note)
+            if view.problem:
+                statuses['scenario'] = SourceStatus('scenario', 'error',
+                    message=f"비행계획 재생 오류 ({view.problem})")
+            else:
+                statuses.pop('scenario', None)
+            scenario.set_listening(bool(presence.scopes()))
+            if scenario.collection_due:
+                await asyncio.to_thread(scenario.collect_garbage)
+            if began is not None:
+                began = timing.lap('app.advance_view_call', began)
+        elif scenario is not None:
             try:
                 scenario_time, scenario_entities, scenario_rate = await asyncio.to_thread(scenario.advance_view)
                 if began is not None:
@@ -623,7 +644,13 @@ def create_app(config=None, *, sources=None, _shared=None):
                 # a jump of days is not a thing to hand the estimator, and the
                 # day supplies its own aircraft.
                 entities = scenario_entities
+                # A satellite page of the same window still gets the sky of now (day_sky.py).
+                if "satellite" not in presence.scopes():
+                    day_sky.put_away()
+                elif day_sky.due():
+                    await asyncio.to_thread(day_sky.refresh)
             else:
+                day_sky.clear()
                 previous = tuple(entity for entity in world.snapshot().entities if entity.source not in ('scenario', 'physical_uam'))
                 # Flight publishing is 10 Hz; orbital/background estimation need
                 # not become ten times more expensive. Reuse the World
@@ -657,7 +684,7 @@ def create_app(config=None, *, sources=None, _shared=None):
         if began is not None:
             began = timing.lap('app.commit', began)
         try:
-            risk_predictor.observe(snapshot)
+            risk_predictor.observe(snapshot, earlier=earlier)
         except (ValueError,TypeError,AttributeError,RuntimeError):
             # Display inference must not stop authoritative flight publication.
             LOGGER.warning('Risk observation input rejected; world publication continues')
@@ -677,6 +704,20 @@ def create_app(config=None, *, sources=None, _shared=None):
             timing.lap('app.publish', began)
 
     async def update():
+        """The twin's heartbeat, by the bell of a day that flies itself."""
+        bell = None
+        if scenario_session is not None and scenario_session.flying:
+            try:
+                bell = DayBell(scenario_session)
+            except OSError as error:  # no sockets left: then by the clock, like a day without a thread
+                LOGGER.warning('The day has no bell: %s', type(error).__name__)
+        try:
+            await beat(bell)
+        finally:
+            if bell is not None:
+                await bell.close()
+
+    async def beat(bell):
         """The twin's heartbeat. Nothing above this restarts it.
 
         Everything downstream — the socket, the snapshot endpoint, the map —
@@ -728,6 +769,9 @@ def create_app(config=None, *, sources=None, _shared=None):
                         raise
                     except Exception as error:
                         LOGGER.warning('Heartbeat timing not written: %s', type(error).__name__)
+            if bell is not None and scenario_session.flying and scenario_session.showing:
+                await bell.heard(.5)
+                continue
             # By the fine clock: the coarse one reads how long a tick took in steps of 15.6 ms, and
             # the wait after it was out by as much (foundation/steady_clock.py).
             await asyncio.sleep(max(.005, cadence - (steady_seconds() - started)))
@@ -744,11 +788,20 @@ def create_app(config=None, *, sources=None, _shared=None):
         if scenario_session is not None:
             # Every collector pass the day's tick runs, with how long it stopped the process.
             scenario_session.on_collect = lambda record: run_log.log('collector_pass', 'collector pass', data=record)
+        saved = None
         if settings.get('saved_satellites'):
             from data.ingestion.saved_gp import load_saved_gp
             saved = await asyncio.to_thread(load_saved_gp, settings['saved_satellites'])
             records.register(saved.source, saved.payload, saved.received_time,
                              format=saved.format, provenance=saved.provenance)
+        elif 'celestrak' in statuses and not any(source.id == 'celestrak' for source in sources):
+            # The provider is off in this process (AERODT_CELESTRAK, celestrak_enabled): nobody will restore
+            # the copy an earlier run saved, and that copy is what there is to draw.
+            try:
+                saved = await asyncio.to_thread(records.restore, 'celestrak')
+            except (ValueError, OSError, KeyError):
+                LOGGER.warning('Saved satellites could not be read', exc_info=True)
+        if saved:
             from datetime import datetime, timezone
             collected = datetime.fromtimestamp(saved.received_time, timezone.utc).isoformat()
             statuses[saved.source] = SourceStatus(saved.source, 'cached', saved.received_time,
@@ -758,6 +811,8 @@ def create_app(config=None, *, sources=None, _shared=None):
         jobs = [asyncio.create_task(poll(source)) for source in sources]
         if workspaces is not None:
             jobs.append(asyncio.create_task(workspaces.reap()))
+        if scenario_session is not None:
+            scenario_session.start_flying(min(tick, .1))
         jobs.append(asyncio.create_task(update()))
         jobs.append(asyncio.create_task(physical_input.run()))
         jobs.append(asyncio.create_task(physical_operations.run()))
@@ -797,6 +852,12 @@ def create_app(config=None, *, sources=None, _shared=None):
         try:
             yield
         finally:
+            if scenario_session is not None:
+                # Before everything else that waits: the thread would go on flying meanwhile.
+                try:
+                    await asyncio.to_thread(scenario_session.stop_flying)
+                except Exception as error:
+                    LOGGER.exception("The day's thread did not end: %s", type(error).__name__)
             if not _shared:
                 await asyncio.to_thread(hangar.controllers.close)
             if workspaces is not None:
@@ -814,8 +875,6 @@ def create_app(config=None, *, sources=None, _shared=None):
             if scenario_session is not None:
                 await asyncio.to_thread(plan_generator.close)
                 await asyncio.to_thread(scenario_session.close, release_day=True)
-            if integrated_operations_runner is not None:
-                await asyncio.to_thread(integrated_operations_runner.close)
             if not _shared and local_dem is not None:
                 local_dem.close()
             if not _shared and conditioned_dem is not None:
@@ -1058,7 +1117,7 @@ def create_app(config=None, *, sources=None, _shared=None):
                                    f"{('선택 기체의 입력 이력 준비 후 계산' if picked.get('ready') else picked.get('reason') or picked.get('requires', '조건 미상'))}")
                     else:
                         status = "ready"
-                        message = (f"{drawing.get('label', drawing['model_id'])} · "
+                        message = (f"{drawing.get('label', drawing['model_id'])}, "
                                    f"{int(chosen.get('uam_prediction_seconds', 60))}초")
                     reported.append({"id": source["id"], "status": status, "message": message, "updated_at": None})
                 elif source["id"] == "risk_prediction":
@@ -1212,7 +1271,8 @@ def create_app(config=None, *, sources=None, _shared=None):
 
     def vertiport_edit_state():
         session = getattr(app.state, "scenario_session", None)
-        state = session.status().get("state", "idle") if session else "idle"
+        # Read without the day's lock: the event loop asks, and must not wait for the step that is being flown.
+        state = session.state if session else "idle"
         locked = state in ("playing", "paused")
         return {"locked": locked, "state": state, "message":
                 "시뮬레이션 진행 중에는 이착륙 높이를 변경할 수 없습니다. 시뮬레이션을 종료한 뒤 수정해 주세요." if locked else ""}
@@ -1237,6 +1297,9 @@ def create_app(config=None, *, sources=None, _shared=None):
     route_records = RouteRecords(
         Path(settings.get('workspace_directory') or ROOT / 'data/workspace') / 'simulation/routes.json')
 
+    # Every request edits in a thread of its own: what one has checked must still hold when it writes.
+    route_edit = threading.Lock()
+
     class Routes:
         @staticmethod
         def endpoints():
@@ -1252,27 +1315,33 @@ def create_app(config=None, *, sources=None, _shared=None):
             return route_network.describe_options()
 
         def create_node(self, body):
-            names = [node["name"] for node in route_records.nodes()]
-            return route_records.create_node(route_network.validate_node(body, names))
+            with route_edit:
+                names = [node["name"] for node in route_records.nodes()]
+                return route_records.create_node(route_network.validate_node(body, names))
 
         def update_node(self, identifier, body):
-            names = [node["name"] for node in route_records.nodes() if node["id"] != identifier]
-            return route_records.update_node(identifier, route_network.validate_node(body, names))
+            with route_edit:
+                names = [node["name"] for node in route_records.nodes() if node["id"] != identifier]
+                return route_records.update_node(identifier, route_network.validate_node(body, names))
 
         def delete_node(self, identifier):
-            return route_records.delete_node(identifier)
+            with route_edit:
+                return route_records.delete_node(identifier)
 
         def create_link(self, body):
-            nodes, fatos = self.endpoints()
-            return route_records.create_link(route_network.validate_link(body, nodes, fatos, route_records.links()))
+            with route_edit:
+                nodes, fatos = self.endpoints()
+                return route_records.create_link(route_network.validate_link(body, nodes, fatos, route_records.links()))
 
         def update_link(self, identifier, body):
-            nodes, fatos = self.endpoints()
-            definition = route_network.validate_link(dict(body, id=identifier), nodes, fatos, route_records.links())
-            return route_records.update_link(identifier, definition)
+            with route_edit:
+                nodes, fatos = self.endpoints()
+                definition = route_network.validate_link(dict(body, id=identifier), nodes, fatos, route_records.links())
+                return route_records.update_link(identifier, definition)
 
         def delete_link(self, identifier):
-            return route_records.delete_link(identifier)
+            with route_edit:
+                return route_records.delete_link(identifier)
 
     place_lookup = PlaceNameLookup() if settings.get("place_names_enabled", True) else None
 
@@ -1288,7 +1357,8 @@ def create_app(config=None, *, sources=None, _shared=None):
         # stands on is not drawn and is not measured; the map and this check
         # then answer the same question about the same city.
         cleared = route_conflicts.validate_cleared(body)
-        wanted = {cell for link in links for cell in route_conflicts.cells_for_link(link)}
+        under = await asyncio.to_thread(lambda: [route_conflicts.cells_for_link(link) for link in links])
+        wanted = {cell for cells_of_link in under for cell in cells_of_link}
         gate = asyncio.Semaphore(6)
 
         async def fetch(cell):
@@ -1297,10 +1367,9 @@ def create_app(config=None, *, sources=None, _shared=None):
 
         cells = dict(await asyncio.gather(*(fetch(cell) for cell in sorted(wanted))))
         report = {}
-        for link in links:
-            buildings = [building for cell in route_conflicts.cells_for_link(link)
-                         for building in (cells.get(cell) or {}).get("buildings", [])]
-            report[link["id"]] = await asyncio.to_thread(route_conflicts.check_link, link, buildings, 0.01, cleared)
+        for link, cells_of_link in zip(links, under):
+            buildings = route_conflicts.buildings_under(cells_of_link, cells)
+            report[link["id"]] = await asyncio.to_thread(route_conflicts.check_link, link, buildings, cleared)
         return {"links": report, "cells": len(wanted), "cleared": len(cleared),
                 "tight_clearance_m": route_conflicts.TIGHT_CLEARANCE_M}
 
@@ -1542,18 +1611,6 @@ def create_app(config=None, *, sources=None, _shared=None):
         directory=simulation_directory / 'scenarios', log_workspace=workspace_directory,
         custody=twin_custody_holder, manage_process_gc=_shared is None)
     app.state.scenario_session = scenario_session
-    from communication.web.domains.uam.integrated_operations_routes import create_integrated_operations_router
-    from solutions.aam.integrated_operations.mission.integrated_operations import IntegratedOperations
-    from solutions.aam.integrated_operations.mission.integrated_operations_plan import OperationsPlanner
-    from solutions.aam.integrated_operations.mission.integrated_operations_run import OperationsRunner
-
-    integrated_operations_runner = OperationsRunner(
-        scenario_pilots, elevation=operations_elevation, obstacles_for=operations_obstacles,
-        policy=decision_store.read, profile=operating_profile.read, workspace=workspace_directory)
-    operations_planner = OperationsPlanner(route_studio, psu_lab, survey_factory=planning_survey,
-        max_requests=integrated_operations_runner.max_flights, max_aircraft=integrated_operations_runner.max_aircraft)
-    app.include_router(create_integrated_operations_router(
-        IntegratedOperations(operations_planner, integrated_operations_runner)))
 
     from communication.web.domains.uam.analysis_routes import create_analysis_router
     from data.simulation.operations_records import OperationsRecords
@@ -1695,8 +1752,9 @@ def create_app(config=None, *, sources=None, _shared=None):
 
     @app.get("/", include_in_schema=False)
     async def index(request: Request):
-        # The page pins matching JS/CSS revisions. Reusing an old HTML document
-        # with fresh modules produces a half-styled, unusable workspace.
+        # Style sheets carry a revision in their address, modules are asked for
+        # again on every load. Reusing an old HTML document with fresh modules
+        # produces a half-styled, unusable workspace.
         response = FileResponse(ROOT / "platform/web/index.html",
                                 headers={"Cache-Control": "no-store"})
         return set_dashboard_profile(request, response)

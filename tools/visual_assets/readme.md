@@ -47,7 +47,7 @@ python tools/visual_assets/finalize_catalog.py
 ```
 
 `export_unreal_vehicle_gltf.py`는 Unreal 안에서 실행되며 `links[].visual`의 링크
-배치(NED m·rpy-deg → Unreal NEU cm·좌수 회전)대로 부품을 놓고 그 선택만 내보낸다.
+배치(NED m, rpy-deg → Unreal NEU cm, 좌수 회전)대로 부품을 놓고 그 선택만 내보낸다.
 텍스처는 exporter가 JPEG 품질 90으로 쓴다. 무손실 PNG로는 41 MB가 나와 라이브러리
 최대 자산의 세 배였다. `import_unreal_vehicle_asset.py`는 내보낸 파일을 **재해석하지
 않고** 측정만 한다. 크기는 bounding box에서, Unreal↔glTF 축 대응은 원점에서 떨어진
@@ -86,12 +86,12 @@ python tools/visual_assets/import_unreal_vehicle_asset.py --export data/workspac
 - `asset_library.py`: GLB 경계 검사, source hash 검사, 위성 alias 보존, 명시적인 웹 호환 보정.
 - `fetch_public_assets.py`: 고정 commit의 NASA/제작자 모델 선별 수집. 실패는 pending으로 기록.
 - `validate_gltf.cjs`: Khronos validator 실행. 오류가 있으면 비정상 종료.
-- `preview_server.py`, `preview/`: 실물 파일의 브라우저 로딩과 기본 장면 렌더링, 썸네일 생성.
+- `preview_server.py`, `preview/`: 실물 파일의 브라우저 로딩과 기본 장면 렌더링, 썸네일 생성. `stage_review.html?asset=kp2a&look=showroom`은 Cinema의 촬영 무대만 띄워 조명과 배경을 살핀다.
 - `finalize_catalog.py`: 현재 checksum과 일치하는 검수 영수증만 반영하고 웹 후보 목록 생성.
 - `export_unreal_vehicle_gltf.py`: Unreal 안에서 model package의 시각 링크를 조립해 glTF로 내보낸다.
-- `import_unreal_vehicle_asset.py`: 내보낸 GLB를 측정해 출처·권리와 함께 라이브러리에 등재한다.
+- `import_unreal_vehicle_asset.py`: 내보낸 GLB를 측정해 출처, 권리와 함께 라이브러리에 등재한다.
 - `export_unreal_asset_gltf.py`: 단일 static mesh(또는 FBX)를 LOD 감축과 함께 내보낸다.
-- `intake/*.json`: 후보 자산의 출처·권리·축·배율을 사람이 적어 두는 입력. 도구가 추정하지 않는다.
+- `intake/*.json`: 후보 자산의 출처, 권리, 축, 배율을 사람이 적어 두는 입력. 도구가 추정하지 않는다.
 
 다시 수집해도 같은 파일은 중복 추가하지 않는다. 다른 내용으로 기존 asset id를
 덮어쓰려 하면 중단한다. 변경된 모델은 새 버전 정책을 검토하고 기존 검증을 재사용하지 않는다.
@@ -162,16 +162,16 @@ CompGeom 결과를 새 MeshGeom으로 모델에 남긴다.** 이 geom은 처음 
 `Mesh`인 geom을 지운 뒤 살아있는 목록으로 플래그를 다시 세운다. 이 처리가 없으면 모든
 부품 파일이 직전까지 누적된 기체 전체를 담는다(sbs 기준 3.29 MB → 0.92 MB 차이).
 
-선언값과 측정값을 섞지 않는다. 허브 위치·블레이드 수·마스트 각도는 모델 파라미터에서
+선언값과 측정값을 섞지 않는다. 허브 위치, 블레이드 수, 마스트 각도는 모델 파라미터에서
 그대로 읽고, 기수 방향과 미터 배율은 OpenVSP가 선언하지 않으므로 추정하지 않는다.
-좌표는 OpenVSP(+X 후방·+Y 우현·+Z 상방)에서 glTF로 (x,y,z)→(y,z,x) 순환 치환한다.
+좌표는 OpenVSP(+X 후방, +Y 우현, +Z 상방)에서 glTF로 (x,y,z)→(y,z,x) 순환 치환한다.
 오른손 좌표계가 유지되며 거울 반전이 없다. 어느 쪽이 기수인지는 여기서 정하지 않는다.
 
 로터 정점은 자기 허브 기준으로 다시 쓰고 허브는 노드가 들고 있어 노드를 돌리면 로터가
 자기 축으로 돈다. 같은 이름 번호를 쓰는 나셀 부품(blades/hub/cowling/EngineGroup)은
 허브에 놓인 `AeroDT_Hinge_rotor_N` 아래로 묶여 함께 기울어진다.
 
-### 캐빈·MFD·도장과 라이브러리 등재
+### 캐빈, MFD, 도장과 라이브러리 등재
 
 ```powershell
 python tools/visual_assets/openvsp_cabin.py --build <작업 폴더>
@@ -182,9 +182,9 @@ python tools/visual_assets/openvsp_register.py --build <작업 폴더의 상위>
 `openvsp_cabin.py`는 네 가지를 순서대로 한다. **측정**: 가장 큰 Fuselage geom을 찾아 길이축
 단면 폭으로 기수 방향을 읽고(꼬리 쪽이 더 가늘다) 캐빈 구간과 바닥 높이를 잡는다.
 **유리**: 창은 동체 자신의 삼각형을 그대로 쓰고 머티리얼만 바꾼다. 정점을 옮기거나 더하거나
-지우지 않으므로 외형은 NASA가 공개한 그대로다. **가구**: 바닥·좌석·탑승자·계기판은 측정한
+지우지 않으므로 외형은 NASA가 공개한 그대로다. **가구**: 바닥, 좌석, 탑승자, 계기판은 측정한
 외피에 맞춰 새로 만든 예시 형상이며 인증 치수가 아니다. **도장**: 부품 이름과 Geom 타입으로
-airframe·rotor·duct·gear·glass·cabin·seat·screen 머티리얼을 배정한다.
+airframe, rotor, duct, gear, glass, cabin, seat, screen 머티리얼을 배정한다.
 
 전면창은 법선 방향이 아니라 **앞좌석보다 앞쪽**이라는 기준으로 고른다. UAM의 뭉툭한 기수에는
 충분히 앞을 향하는 삼각형이 거의 없어 법선으로는 잡히지 않고, 착석 눈높이가 기수 원뿔보다

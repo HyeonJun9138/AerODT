@@ -113,8 +113,7 @@ def recorded_fleet(source, region, ids, rows):
     events.write_text("\n".join(map(json.dumps, retained)))
 
 
-def test_watch_recorder_keeps_observations_and_unassigned_ground_state():
-    from io import StringIO
+def test_watch_recorder_keeps_observations_and_unassigned_ground_state(tmp_path):
     from tools.record_aam_region import replay_pose
     from solutions.aam.integrated_operations.mission.scenario_session import ScenarioRecorder
 
@@ -122,13 +121,12 @@ def test_watch_recorder_keeps_observations_and_unassigned_ground_state():
                                                         roll_deg=-7., throttle=.5))
     pose = replay_pose(None, craft)
     assert pose == dict(rotor_radps=0., tilt_deg=42.123, pitch_deg=1., roll_deg=-7.)
-    recorder = object.__new__(ScenarioRecorder)
-    recorder._tracks = StringIO()
-    recorder._proximity = SimpleNamespace(observe=lambda *args: None)
-    recorder._write_track(15, [dict(aircraft_id="A1", flight_id="F1", phase="climb", latitude_deg=37,
-                                    longitude_deg=127, altitude_m=290, heading_deg=120, speed_mps=10,
-                                    holding=False, replay_pose=pose)])
-    assert json.loads(recorder._tracks.getvalue())["replay_pose"] == pose
+    recorder = ScenarioRecorder(tmp_path, "watched")
+    recorder.track(15, [dict(aircraft_id="A1", flight_id="F1", phase="climb", latitude_deg=37,
+                             longitude_deg=127, altitude_m=290, heading_deg=120, speed_mps=10,
+                             holding=False, replay_pose=pose)])
+    recorder.close()
+    assert json.loads((recorder.directory / "tracks.jsonl").read_text(encoding="utf-8"))["replay_pose"] == pose
     craft.airborne, craft.ground = False, {}
     assert replay_pose(None, craft) == {"skid_carrier": None}
     craft.latitude, craft.longitude, craft.heading = 37., 127., 90.

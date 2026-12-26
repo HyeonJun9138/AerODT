@@ -1,7 +1,4 @@
 """The PSU day view uses a separate, on-demand schedule read."""
-from threading import RLock
-from types import SimpleNamespace
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -59,17 +56,15 @@ def test_actual_times_survive_ring_rollover_without_replacing_first_event():
 def test_scenario_schedule_projects_completed_flight_after_aircraft_reassignment():
     from solutions.aam.integrated_operations.mission.scenario_session import ScenarioSession
 
-    session = ScenarioSession.__new__(ScenarioSession)
-    session._lock = RLock()
-    session._operations_history = OperationsHistory()
-    session.schedule = {'date': '2026-12-17'}
-    flight = {'flight_id': 'F1', 'origin': 'VP1', 'destination': 'VP2',
-              'off_block_s': 130, 'in_block_s': 960}
-    engine = session.engine = SimpleNamespace(aircraft={}, flights=[flight], time_s=200,
-        events=[{'flight_id': 'F1', 'kind': 'off_block', 'time_s': 151}])
+    from test_scenario_engine import engine_of, row
+    engine = engine_of(row('F1', 'A1', 'VP1', 'VP2', '06:10:00'))
+    session = ScenarioSession.bare(schedule=engine.schedule, engine=engine)
+    assert engine.aircraft['A1'].flight is None
+    engine._record(151, 'off_block', engine.flights['F1'])
     departure = session.vertiport_schedule('VP1')['movements'][0]
     assert (departure['atd_s'], departure['ata_s']) == (151, None)
-    engine.time_s = 1100
-    engine.events = [{'flight_id': 'F1', 'kind': 'in_block', 'time_s': 999}]
-    arrival = session.vertiport_schedule('VP2')['movements'][0]
+    engine._record(999, 'in_block', engine.flights['F1'])
+    arrival = session.vertiport_schedule('VP2')
+    assert arrival['date'] == '2026-10-10'
+    arrival = arrival['movements'][0]
     assert (arrival['atd_s'], arrival['ata_s'], arrival['status']) == (151, 999, 'arrived')

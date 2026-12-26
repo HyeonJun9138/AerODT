@@ -127,7 +127,7 @@ export class RouteStudio extends StudioKit{
     this.divider=h('span',{class:'adt-bar-divider vs-frame__divider','aria-hidden':'true'});
     this.frameViews=h('div',{class:'vs-frame vs-frame__views'},
       h('div',{class:'vs-doc'},this.nameInput,this.newButton,this.saveButton,this.catalogButton),this.modes);
-    this.frameTools=h('div',{class:'vs-frame vs-frame__tools'},this.togglesBox,this.divider,this.status,this.checkChip,this.helpButton,
+    this.frameTools=h('div',{class:'vs-frame vs-frame__tools'},this.togglesBox,this.divider,h('span',{class:'vs-status-room'},this.status),this.checkChip,this.helpButton,
       h('div',{class:'vs-frame__primary'},this.runButton));
     if(frame){frame.scene();frame.views.append(this.frameViews);frame.tools.append(this.frameTools);}
     else this.root.append(h('header',{class:'vs-bar'},this.frameViews,h('span',{class:'vs-bar__spacer'}),this.frameTools));

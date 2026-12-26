@@ -10,7 +10,7 @@
 // what changed.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {iconLabel} from '../../../../../platform/web/shell/icons.js';
-import {PilotOperations} from './pilot_operations.js?v=20260911-workspace';
+import {PilotOperations} from './pilot_operations.js';
 
 const number = value => Number(value ?? 0).toLocaleString('ko-KR',
   {minimumFractionDigits: 0, maximumFractionDigits: 2});

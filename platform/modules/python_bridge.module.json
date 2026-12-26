@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "module": "python_bridge",
+  "label": "Python Bridge",
+  "group": "engine",
+  "summary": "C++ 계산을 Python에 잇는 틀: 확장 모듈, 기록과 목록을 사전처럼 보이는 창, 여러 계산이 함께 쓰는 변환",
+  "requires": [],
+  "owns": [
+    "communication/python/native_module"
+  ],
+  "must_not_import": [],
+  "status": "available"
+}

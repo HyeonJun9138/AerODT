@@ -9,12 +9,21 @@
     "aircraft_model",
     "environment_model",
     "mission_model",
-    "model_configuration"
+    "model_configuration",
+    "foundation",
+    "runtime"
   ],
   "owns": [
     "engine/simulation/native_flight_engine.py",
     "solutions/aam/integrated_operations/mission/flight_execution.py",
-    "solutions/aam/integrated_operations/mission/vehicle_execution.py"
+    "solutions/aam/integrated_operations/mission/vehicle_execution.py",
+    "engine/simulation/bindings/native_flight_engine.cpp",
+    "solutions/aam/integrated_operations/mission/bindings/vehicle_execution.cpp",
+    "engine/simulation/include/aerodt/engine/simulation/native_flight_engine.hpp",
+    "engine/simulation/src/native_flight_engine.cpp",
+    "engine/simulation/src/native_flight_engine_text.cpp",
+    "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/vehicle_execution.hpp",
+    "solutions/aam/integrated_operations/mission/src/vehicle_execution.cpp"
   ],
   "must_not_import": [
     "communication.web",

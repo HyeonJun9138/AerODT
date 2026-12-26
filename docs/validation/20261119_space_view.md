@@ -15,7 +15,7 @@ UAM 화면의 모습은 바뀌지 않는다. 위성 도메인에서만 장면 �
 
 ## 구성
 
-- `project_support/tools/visual_assets/build_space_assets.py`: 원본을 받아(약 351MB) `data/workspace/space_assets/web`에 만든다(약 162MB, Git 제외). 별 하늘 6면, 12개월 지구 타일(512px, z=0..4, 적도 16384px), 바다 마스크, 도시 불빛(8192×4096), 구름(4096×2048), `manifest.json`(출처·sha256 포함). EXR은 ZIP 압축 해독을 직접 구현했다(추가 패키지 없음). 12개월 전체에 약 2분 반 걸린다.
+- `tools/visual_assets/build_space_assets.py`: 원본을 받아(약 351MB) `data/workspace/space_assets/web`에 만든다(약 162MB, Git 제외). 별 하늘 6면, 12개월 지구 타일(512px, z=0..4, 적도 16384px), 바다 마스크, 도시 불빛(8192×4096), 구름(4096×2048), `manifest.json`(출처·sha256 포함). EXR은 ZIP 압축 해독을 직접 구현했다(추가 패키지 없음). 12개월 전체에 약 2분 반 걸린다.
 - 서버는 `/space-assets`로 그 폴더를 내준다(`application.py` 정적 경로 한 줄).
 - `digital_twin/visualization/web/space_scene.js`: 들어가고 나가는 단위. 위성 화면에 처음 들어갈 때만 manifest를 묻는다(생성자에서 요청하지 않음). 자산이 없으면 NASA GIBS Blue Marble과 Cesium Tycho-2 하늘로 동작하고, 구름·불빛·반사는 빠진다.
 - `digital_twin/visualization/web/space_shading.js`: 조명 없이 그린 지구 위에 대기 껍질(최대 120km)을 두 번 그린다. 첫 패스는 곱하기로 햇빛·하늘빛·구름 그림자·대기 감쇠를, 둘째 패스는 스크린 합성으로 산란광·구름·도시 불빛·반사·대기광을 더한다. 깊이를 쓰지 않고 깊이 판정만 하므로 위성·궤도·이름표는 바뀌지 않고, 지면 클릭 위치도 그대로다. 태양 쪽 광학 깊이는 채프먼 함수 근사로 구했으며 수치 적분과 비교한 오차는 6% 이내다.

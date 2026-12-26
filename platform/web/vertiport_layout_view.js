@@ -24,7 +24,7 @@ function drawCarriers(svg,s,layout,plan,units,control,font,badges){
   for(const unit of units){
     if(!valid(unit.position_m))continue;
     const id=unit.equipment,label=id.split('-').at(-1),selected=id===control?.selected;
-    const title=label+' '+(selected?'추적 해제':'3D 추적');
+    const title=label+' '+(selected?'추적 중':'추적');
     if(valid(unit.home_m)&&unit.phase!=='parked'){
       const [x,y]=xy(unit.home_m);
       layer.append(s('g',{class:'vp-home-bay',transform:`translate(${x} ${y}) scale(${font})`},

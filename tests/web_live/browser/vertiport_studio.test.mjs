@@ -193,7 +193,7 @@ test('a locked stage item is listed but opens nothing, and a solution can leave 
   const rail=new StageRail({document:fakeDocument,list,existing:id=>buttons.get(id)??null,onHome(){},onPlanned(){planned++;}});
   const nodes=rail.apply({id:'design_analysis',label:'OpsSim',library:false,stages:[{id:'design',label:'설계',items:[
     {id:'vertiport',label:'버티포트',opens:'vertiport',state:'ready',icon:'vertiport'},
-    {id:'simulation',label:'비행·운항',opens:'simulation',state:'locked',icon:'play'}]}]});
+    {id:'simulation',label:'비행, 운항',opens:'simulation',state:'locked',icon:'play'}]}]});
   const shown=nodes.map(node=>node.querySelector?.('.rail-button')).filter(Boolean);
   assert.deepEqual(shown.map(b=>b.id),['mode-home','mode-vertiport','mode-locked-simulation']);
   const locked=shown[2];
@@ -227,7 +227,9 @@ test('in the studio frame the drawing fills the page: the bar holds the document
   const toggles=tools.querySelectorAll('.adt-float-toggle');
   assert.deepEqual(toggles.map(button=>button.title),['3D 미리보기','버티포트','3D 재생','분석 결과','재생']);
   const end=tools.querySelector('.vs-frame__tools');
-  for(const part of [s.status,s.checkChip,s.helpButton])assert.ok(end.children.includes(part));
+  for(const part of [s.checkChip,s.helpButton])assert.ok(end.children.includes(part));
+  // The sentence of the state stands in a room that gives way first, so 프리셋 never slides under the modes.
+  assert.deepEqual(end.querySelector('.vs-status-room').children,[s.status]);
   assert.ok(tools.querySelector('.vs-frame__primary').children.includes(s.runButton));
   // 배치 설계 shows its own two panels, open at first; the analysis' set and its buttons are away.
   assert.deepEqual([s.layoutPanels.group.hidden,s.analysisPanels.group.hidden,s.analysisPanels.root.hidden],[false,true,true]);
@@ -280,6 +282,8 @@ test('the 3D frames the deck in a tall box as in a wide one, and never looks at 
   assert.match(scene,/abovePitch\(centre\[2\]-Math\.abs\(sy\)\*metres,range,this\.height\(\)\+DECK_CLEARANCE_M\)/,'the real 3D keeps the camera over the deck');
   const css=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css');
   assert.doesNotMatch(css,/aspect-ratio:\s*4\s*\/\s*3/,'the box takes its natural size in its panel');
+  assert.match(css,/\.studio-shell__tools:has\(\.vs-frame__tools\)\{flex:0 999 auto;min-width:min-content\}/);
+  assert.match(css,/\.vs-status-room\{display:grid;grid-template-columns:minmax\(24px,max-content\)/);
 });
 
 test('the 3D as the scene frames the built deck into what the panels leave, and turns about its middle there',()=>{
@@ -318,7 +322,7 @@ test('the studio is wired into the page: stylesheet, the studio shell, a lazily 
   assert.match(html,/vertiport_studio\/vertiport_studio\.css/);
   assert.match(html,/<div id="studio-shell" class="adt-ambient" hidden>/);
   assert.doesNotMatch(html,/id="mode-vertiport"/,'the studio is not a rail item of the globe workspace');
-  assert.match(app,/vertiport:\(\)=>import\('\.\.\/\.\.\/solutions\/aam\/integrated_operations\/ui\/vertiport_studio\/vertiport_studio\.js/);assert.match(app,/pages:\{vertiport:host=>pageModules\.vertiport\(\)/);
+  assert.match(app,/vertiport:\(\)=>import\('\.\.\/\.\.\/solutions\/aam\/integrated_operations\/ui\/vertiport_studio\/vertiport_studio\.js/);assert.match(app,/\n\s*vertiport:host=>pageModules\.vertiport\(\)/);
   const studio=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js');
   assert.doesNotMatch(studio,/localStorage|sessionStorage|setInterval/,'the studio keeps nothing in the browser and polls nothing');
   assert.match(studio,/const BASE='\/api\/v1\/vertiport-studio'/);

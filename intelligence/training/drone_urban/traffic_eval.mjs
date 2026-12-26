@@ -16,7 +16,7 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {TrafficScore, summary} from './traffic_score.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../..');
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../../..');
 const runs = path.join(root, 'data/workspace/logs/runs');
 // Two laps of the lakeside block and two passes of its corner, flown on different days of the same detector.
 const STANDARD = ['20261208T170139Z-56c4f9b1/fresh-block', '20261208T113307Z-075eb895/one-block',

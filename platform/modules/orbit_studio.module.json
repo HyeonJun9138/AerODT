@@ -4,16 +4,16 @@
   "label": "Orbit Studio",
   "group": "judgement",
   "thesis_block": "SDC 디지털 트윈 / 실행 구성의 위성군 구성",
-  "summary": "임무 템플릿과 사용자 정의 조건으로 위성군 배치를 계산·비교하고 재방문, 접속, 중계, 음영 조건에 맞는 배치를 추천한다",
+  "summary": "임무 템플릿과 사용자 정의 조건으로 위성군 배치를 계산하고 비교해 재방문, 접속, 중계, 음영 조건에 맞는 배치를 추천한다",
   "requires": [
     "sdc_simulation_models",
     "shell",
     "visualization",
-    "odt_scenario"
+    "odt_scenario",
+    "foundation"
   ],
   "owns": [
-    "solutions/satellite/orbit_design/analysis.py",
-    "solutions/satellite/orbit_design/ui"
+    "solutions/satellite/orbit_design"
   ],
   "must_not_import": [
     "engine.runtime",

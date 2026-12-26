@@ -145,7 +145,7 @@ export class PsuNetwork {
       const direction=Number.isFinite(row.heading_deg)?row.heading_deg:null;
       const marker=s('g',{class:'psu-map-flight',transform:'translate('+x+' '+y+')',
         'data-tone':row.tone,'data-active':String(active),onclick:()=>this.onTrack(row.key)},
-        s('title',{text:row.aircraft_id+' · '+row.title}),s('circle',{r:9,fill:'transparent'}),
+        s('title',{text:row.aircraft_id+', '+row.title}),s('circle',{r:9,fill:'transparent'}),
         active?s('circle',{r:11,class:'psu-map-ring'}):null,
         direction==null?s('circle',{r:4,class:'psu-map-arrow'}):s('path',{class:'psu-map-arrow',d:'M0 -8L5 6L0 3L-5 6Z',transform:'rotate('+direction+')'}));
       if(active){
@@ -176,7 +176,7 @@ export class PsuNetwork {
       const airShare=p.wait?100*p.air/p.wait:0;
       deckPins.push(s('g',{class:'psu-map-port',transform:'translate('+x+' '+y+')',
         'data-active':String(active),'data-wait':String(Boolean(p.wait)),onclick:()=>this.onPort(p.id)},
-        s('title',{text:p.name+' · 공중 대기 '+p.air+' · 지상 대기 '+p.ground}),
+        s('title',{text:p.name+', 공중 대기 '+p.air+', 지상 대기 '+p.ground}),
         s('circle',{r:r+4,fill:'transparent'}),active?s('circle',{r:r+4,class:'psu-map-ring'}):null,
         s('circle',{r,class:'psu-map-site'}),
         p.air?s('circle',{r,class:'psu-map-arc',pathLength:100,'stroke-dasharray':airShare+' 100',transform:'rotate(-90)'}):null,

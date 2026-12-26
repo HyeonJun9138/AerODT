@@ -49,7 +49,7 @@ test('a paced widget draws on its due refreshes only, keeps its own loop, and no
   assert.equal(renders, before + 2, 'given back');
   for (const file of ['visualization/web/globe.js', 'visualization/web/twinning_map.js',
     'visualization/web/model_preview.js', 'solutions/aam/integrated_operations/ui/vertiport_studio/deck_scene3d.js',
-    'solutions/aam/integrated_operations/ui/comm_studio/comm_globe.js', 'solutions/aam/integrated_operations/ui/analysis/front_tiltrotor_review.js']) {
+    'solutions/aam/integrated_operations/ui/comm_studio/comm_globe.js', 'tools/flight_models/review/front_tiltrotor_review.js']) {
     const source = read(file);
     assert.doesNotMatch(source, /targetFrameRate\s*[:=]\s*\d/, `${file} sets no frame-rate gate`);
     assert.match(source, /paceWidget\(/, `${file} is paced`);

@@ -42,3 +42,28 @@ test('an old passenger forecast cannot override capacity, the fleet or the opera
   fresh.state={...fresh.state,demand:{...fresh.state.demand,capacity_pct:41}};
   assert.equal(open().state.demand.capacity_pct,41);
 });
+
+test('a late answer in one planning window keeps what was chosen in another',async()=>{
+  let answer;
+  const storage=memory(),api={demandDefaults:()=>new Promise(resolve=>{answer=resolve;})};
+  const waiting=new DemandPanel({api,document:fakeDocument,storage}),used=panel(storage);
+  const defaults=waiting.readWeightDefaults();
+  used.state={...used.state,scope:['VP001','VP002']};
+  answer({vertiports:[],schedule_planning:{fato_headway_s:85}});await defaults;
+  const next=panel(storage);
+  assert.deepEqual(next.state.scope,['VP001','VP002']);
+  assert.deepEqual(next.state.schedule_planning,{fato_headway_s:85});
+  used.state={...used.state,scope:[]};
+  assert.deepEqual(panel(storage).state.scope,[],'taken out on purpose');
+});
+
+test('a list that lacks decks for a moment takes none of the chosen ones away',()=>{
+  const storage=memory(),planner=panel(storage),decks=ids=>ids.map(id=>({id,layout:{}}));
+  planner.setCatalog(decks(['a','b','c']));
+  planner.state={...planner.state,scope:['a','b']};
+  planner.setCatalog([]);assert.deepEqual(planner.state.scope,[]);
+  planner.setCatalog(decks(['a','b','c']));assert.deepEqual(planner.state.scope,['a','b']);
+  assert.deepEqual(panel(storage).state.scope,['a','b']);
+  planner.setCatalog([]);planner.setScope([]);planner.setCatalog(decks(['a','b']));
+  assert.deepEqual(planner.state.scope,[],'nothing comes back after 모두 해제');
+});

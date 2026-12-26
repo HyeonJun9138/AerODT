@@ -7,7 +7,9 @@
       "/static/language/en/root_map_a.json",
       "/static/language/en/root_map_b.json",
       "/static/language/en/visualization.json",
-      "/static/language/en/uam_server_b.json"
+      "/static/language/en/uam_server_b.json",
+      "/static/language/en/aam_frame.json",
+      "/static/language/en/aam_room.json"
     ],
     "uam": [
       "/static/language/en/uam_operations.json",
@@ -31,7 +33,10 @@
       "/static/language/en/uam_vertiport_studio.json",
       "/static/language/en/uam_server_a.json",
       "/static/language/en/uam_server_c.json",
-      "/static/language/en/uam_vehicle_vdt.json"
+      "/static/language/en/uam_vehicle_vdt.json",
+      "/static/language/en/aam_design.json",
+      "/static/language/en/aam_model.json",
+      "/static/language/en/aam_map.json"
     ],
     "satellite": [
       "/static/language/en/satellite.json",

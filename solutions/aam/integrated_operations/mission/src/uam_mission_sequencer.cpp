@@ -1,14 +1,14 @@
-#include "aerodt/user_application/uam_mission/uam_mission_sequencer.hpp"
+#include "aerodt/solutions/aam/mission/uam_mission_sequencer.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-namespace aerodt::user_application::uam_mission {
+namespace aerodt::solutions::aam::mission {
 namespace {
 
-using digital_twin::simulation::control::simple_flight::FlightMode;
-using digital_twin::simulation::control::simple_flight::PositionYawRateGoalNed;
-using digital_twin::simulation::control::simple_flight::VelocityYawAngleGoalNed;
+using engine::simulation::control::simple_flight::FlightMode;
+using engine::simulation::control::simple_flight::PositionYawRateGoalNed;
+using engine::simulation::control::simple_flight::VelocityYawAngleGoalNed;
 using foundation::math::Vector3;
 
 bool IsFinitePositive(double value) {
@@ -51,7 +51,7 @@ UamMissionSequencer::UamMissionSequencer(UamMissionProfile profile)
 }
 
 void UamMissionSequencer::Reset(
-    const digital_twin::contracts::StateSnapshot& initial_state) {
+    const engine::contracts::StateSnapshot& initial_state) {
   if (!initial_state.vehicle.position_ned_m.IsFinite()) {
     throw std::invalid_argument("UAM mission home position must be finite.");
   }
@@ -62,8 +62,8 @@ void UamMissionSequencer::Reset(
 }
 
 UamMissionCommand UamMissionSequencer::Update(
-    const digital_twin::contracts::StateSnapshot& state,
-    const digital_twin::simulation::control::simple_flight::
+    const engine::contracts::StateSnapshot& state,
+    const engine::simulation::control::simple_flight::
         FlightModeTransitionOutput& transition) {
   if (!initialized_) {
     throw std::logic_error("UAM mission must be reset before update.");
@@ -263,11 +263,11 @@ bool UamMissionSequencer::IsNear(
 }
 
 bool UamMissionSequencer::IsSettledAt(
-    const digital_twin::contracts::VehicleState& state,
+    const engine::contracts::VehicleState& state,
     const foundation::math::Vector3& target) const noexcept {
   return IsNear(state.position_ned_m, target) &&
          state.linear_velocity_ned_mps.Norm() <=
              profile_.waypoint_speed_tolerance_mps;
 }
 
-}  // namespace aerodt::user_application::uam_mission
+}  // namespace aerodt::solutions::aam::mission

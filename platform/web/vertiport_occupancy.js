@@ -30,8 +30,8 @@ const onGround=row=>['parked','gate_out','gate_in','charge'].includes(row.phase)
 const hasGroundDecision=row=>onGround(row)&&(row.ground_waiting===true||['ground_wait','ground_taxi'].includes(row.instruction?.action));
 const PAD_KIND = {arrival: '착륙', departure: '이륙'};
 // What each vertiport stage is, said the way the deck's operator would say it.
-export const PHASE_NAMES = {gate_out: '지상 이동 (주기장 → FATO)', takeoff: '이륙',
-  landing: '착륙', gate_in: '지상 이동 (FATO → 주기장)', charge: '충전'};
+export const PHASE_NAMES = {gate_out: '출발 지상이동', takeoff: '이륙',
+  landing: '착륙', gate_in: '도착 지상이동', charge: '충전'};
 
 export function movementsOf(state = {}) {return listOf(state.movements);}
 

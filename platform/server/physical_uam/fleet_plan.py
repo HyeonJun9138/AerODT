@@ -1,7 +1,6 @@
 """Whole-schedule inputs and independent plan/sensor clock mapping."""
 from copy import deepcopy
 from datetime import datetime,timedelta,timezone
-import math
 from models import flight_schedule
 from engine.simulation import decision_policy
 

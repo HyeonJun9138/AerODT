@@ -16,6 +16,7 @@ from data.python.aerodt.data.run_logger import RunLogger
 from models import flight_plan, vehicle_flight_models
 from models.route_network import network as build_network
 from engine.simulation.scenario_engine import ScenarioEngine
+from foundation.plain import plain
 from tests.web_live.test_scenario_engine import (
     HEADER, row, schedule_of, vertiport,
 )
@@ -68,7 +69,7 @@ def fixture_inputs(count):
 
 
 def write_json(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=plain), encoding='utf-8')
 
 
 @pytest.mark.parametrize('port_count,closure_s,expected_flights', [(2, 0, 4), (3, 180, 3)])

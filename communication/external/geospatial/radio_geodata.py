@@ -1,6 +1,7 @@
 """Read bounded windows from the public GEDTM30, geoid and Overture archives."""
 from functools import lru_cache
 import math
+import re
 from urllib.request import Request, urlopen
 
 import certifi
@@ -11,10 +12,22 @@ DTM = ("https://s3.opengeohub.org/global/edtm/"
        "filtered.dtm_edtm_m_30m_s_20060101_20151231_go_epsg.4326.3855_v20250619.tif")
 GEOID = "https://cdn.proj.org/us_nga_egm08_25.tif"
 
-OVERTURE_RELEASE = "2026-10-21.0"
-OVERTURE = ("https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/"
-            + OVERTURE_RELEASE + "/")
+OVERTURE = "https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/"
 ZOOM = 14
+
+
+def overture_url(release):
+    return f"{OVERTURE}tiles/{release}/"
+
+
+def overture_release():
+    """The newest release. A new one comes every month and only the last two stay, so no name can be written down here."""
+    req = Request(OVERTURE + "?list-type=2&prefix=tiles/&delimiter=/", headers={"User-Agent": "AeroDT/1"})
+    with urlopen(req, timeout=20) as response:
+        names = re.findall(r"<Prefix>tiles/([0-9]{4}-[0-9]{2}-[0-9]{2}[.][0-9]+)/</Prefix>", response.read(1024*1024).decode())
+    if not names:
+        raise OSError("Overture archive names no release")
+    return max(names)
 
 
 def fetch_terrain_window(url, bounds):
@@ -42,8 +55,8 @@ def _tile_of(lon, lat):
     return int((lon+180)/360*width), int((1-math.asinh(math.tan(math.radians(lat)))/math.pi)*width/2)
 
 
-def overture_tiles(bounds):
-    """Read user-selected tiles from the versioned, anonymously accessible ODbL archives."""
+def overture_tiles(bounds, release):
+    """Read user-selected tiles from the anonymously accessible ODbL archives of one release."""
     from pmtiles.reader import Reader
     from pmtiles.tile import Compression
 
@@ -51,7 +64,7 @@ def overture_tiles(bounds):
     left, top = _tile_of(west, north)
     right, bottom = _tile_of(east, south)
     for theme in ("buildings", "transportation"):
-        url = OVERTURE + theme + ".pmtiles"
+        url = overture_url(release) + theme + ".pmtiles"
 
         @lru_cache(maxsize=48)
         def read_range(offset, size):

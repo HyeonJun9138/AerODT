@@ -14,6 +14,7 @@ plan brings at their times. A scenario's run ends where its story is told.
 """
 import asyncio
 import copy
+import logging
 import time
 import uuid
 
@@ -24,11 +25,10 @@ from solutions.satellite.mission_simulation.configuration import default_configu
 
 TICK_S = 0.1
 STEPS_PER_TICK = 240
+STEPS_AT_ONCE = 40  # some 4 ms: between them the server answers others
 SPEEDS = (1, 10, 60, 300, 1200)
 # 자유 운용 runs hours of an orbit; a scenario's story is told within a minute or two and is watched as it goes.
 FREE_SPEED, SCENARIO_SPEED = 60, 1
-# What a person may set by hand in a view before it is sent to a target.
-INJECTABLE = ('battery_soc', 'sunlit', 'compute_busy', 'storage_used_mb', 'next_ground_contact_s')
 
 
 def new_run_id():
@@ -168,10 +168,7 @@ class SdcSession:
                     raise ValueError('단계 수: 1~1000이어야 합니다.')
                 self.playing = False
                 was = self.run.finished
-                for _ in range(count):
-                    if self.run.finished:
-                        break
-                    self._step()
+                self._steps(count)
                 if self.mission is not None and self.run.finished and not was:
                     self.note(self._ending())
             elif action == 'speed':
@@ -206,6 +203,16 @@ class SdcSession:
         for identifier, view in views.items():
             self.links[identifier].send_input(view)
 
+    def _steps(self, count):
+        """Up to `count` steps, until the run is finished. With every satellite simulated they are one call."""
+        if not self.links:
+            (self.run.advance if self.mission is None else self.mission.tell)(count)
+            return
+        for _ in range(count):
+            if self.run.finished:
+                break
+            self._step()
+
     async def _loop(self):
         while True:
             await asyncio.sleep(TICK_S)
@@ -214,17 +221,24 @@ class SdcSession:
             if not self.playing:
                 continue
             async with self.lock:
-                self.debt += elapsed * (1 if self.realtime() else self.speed)
-                steps = min(STEPS_PER_TICK, int(self.debt // self.run.step_s))
-                # A page left in the background must not come back to an hour of catching up.
-                self.debt = min(self.debt - steps * self.run.step_s, self.run.step_s)
-                for _ in range(steps):
+                try:
+                    self.debt += elapsed * (1 if self.realtime() else self.speed)
+                    steps = min(STEPS_PER_TICK, int(self.debt // self.run.step_s))
+                    # A page left in the background must not come back to an hour of catching up.
+                    self.debt = min(self.debt - steps * self.run.step_s, self.run.step_s)
+                    while steps > STEPS_AT_ONCE and not self.run.finished:
+                        self._steps(STEPS_AT_ONCE)
+                        steps -= STEPS_AT_ONCE
+                        await asyncio.sleep(0)
+                    self._steps(steps)
                     if self.run.finished:
-                        break
-                    self._step()
-                if self.run.finished:
-                    self.playing = False
-                    self.note(self._ending())
+                        self.playing = False
+                        self.note(self._ending())
+                except Exception as error:
+                    # The run stands where it failed, and says so: the loop itself goes on for the next start.
+                    self.playing, self.debt = False, 0.0
+                    logging.getLogger(__name__).exception('a step of the satellite run failed')
+                    self.note(f'계산 오류로 일시정지: {str(error) or type(error).__name__}')
 
     async def fault(self, kind, target, duration_s):
         async with self.lock:

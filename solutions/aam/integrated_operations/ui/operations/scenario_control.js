@@ -57,8 +57,8 @@ const count = value => Number(value ?? 0).toLocaleString('ko-KR');
 // The generated name already contains the flight count. Identify the day
 // once in every entry and exit prompt, preserving user-supplied plan names.
 function generatedDay(status) {
-  if (!/^생성된 비행계획, [\d,]+편$/.test(status?.name) || !Number.isFinite(status.flights)) return '';
-  return [status.date, `${count(status.flights)}편`].filter(Boolean).join(' · ');
+  if (!/^생성된 비행계획(?:,| \u00b7) [\d,]+편$/.test(status?.name) || !Number.isFinite(status.flights)) return '';
+  return [status.date, `${count(status.flights)}편`].filter(Boolean).join(', ');
 }
 
 // What the dashboard reads out, in the order an operator scans it. Each is a
@@ -68,26 +68,27 @@ export const FIGURES = [
   {id: 'parked', label: '지상 대기', of: s => count(s.parked), note: s => `전체 ${count(s.aircraft)}대`},
   {id: 'holding', label: '공중 대기', of: s => count(s.holding), note: s => `공중 ${count(s.airborne)}대 중`},
   {id: 'completed', label: '운항 완료', of: s => count(s.flights_completed), note: s => s.cancelled > 0
-    ? `전체 ${count(s.flights)}편 · ${count(s.cancelled)}편 취소` : `전체 ${count(s.flights)}편`},
+    ? `전체 ${count(s.flights)}편, ${count(s.cancelled)}편 취소` : `전체 ${count(s.flights)}편`},
   {id: 'passengers', label: '탑승객', of: s => count(s.passengers_carried), note: () => '비행 중인 기체'},
   {id: 'hold_mean', label: '평균 관제 대기', of: s => duration(s.psu?.hold_seconds_mean),
-    note: s => `${count(s.psu?.held)}건 · 최대 ${duration(s.psu?.hold_seconds_max)}`},
+    note: s => `${count(s.psu?.held)}건, 최대 ${duration(s.psu?.hold_seconds_max)}`},
 ];
 
 // What of a status is heard when it appears (shell/sound): the day over, the next day not
-// planned, a flight failed, a speed this computer does not keep. A limit is of one day at one
+// planned, a flight failed, rows the disk refused, a speed this computer does not keep. A limit is of one day at one
 // asked speed: lifted and laid again a minute later, it is the same one.
+const writeErrors = status => status?.recording?.write_errors ?? 0;
 export function statusMarks(status) {
   return {finished: status?.state === 'finished', error: Boolean(status?.next_day_error),
-    failed: Boolean(status?.pilot_failures),
+    failed: Boolean(status?.pilot_failures), unwritten: writeErrors(status) > 0,
     limit: status?.speed_limited ? `${status.scenario_id}|${status.requested_speed}` : null};
 }
 
 export class ScenarioControl {
   constructor({api, document = globalThis.document, mount = null, notify = () => {},
-    onCapture = null, onRecord = null, onOpen = () => {}, onClose = () => {}, displayClock = () => null,
+    onCapture = null, onRecord = null, fileName = () => '', onOpen = () => {}, onClose = () => {}, displayClock = () => null,
     onStatus = () => {}, onInspectFlight = null, departure = () => ({}), onFocusMode = () => {}, monotonicNow = () => globalThis.performance.now()}) {
-    Object.assign(this, {api, document, mount, notify, onCapture, onRecord, onOpen, onClose, onStatus, onInspectFlight, departure, onFocusMode});
+    Object.assign(this, {api, document, mount, notify, onCapture, onRecord, fileName, onOpen, onClose, onStatus, onInspectFlight, departure, onFocusMode});
     this.status = null; this.root = null; this.timer = null; this.busy = false;
     this.recording = false; this.figures = new Map();
     // Minimised, the console is one row under the clock: the map is what the
@@ -453,12 +454,13 @@ export class ScenarioControl {
     if (from === 'open' || !was) {this.heard = now; return null;}
     if (from === 'answer') {
       this.heard = {finished: now.finished, error: now.error && was.error, failed: now.failed && was.failed,
-        limit: now.limit === null ? null : was.limit};
+        unwritten: now.unwritten && was.unwritten, limit: now.limit === null ? null : was.limit};
       return null;
     }
     const kind = now.error && !was.error ? 'ntf.error'
-      : (now.failed && !was.failed) || (now.limit !== null && now.limit !== was.limit) ? 'ntf.caution'
+      : (now.failed && !was.failed) || (now.unwritten && !was.unwritten) || (now.limit !== null && now.limit !== was.limit) ? 'ntf.caution'
       : now.finished && !was.finished ? 'ntf.end' : null;
+    if (now.unwritten && !was.unwritten) this.notify('warning', '비행 기록 저장 실패, 저장 공간 확인');
     this.heard = {...now, limit: now.limit ?? was.limit};
     if (kind) soundCue(kind, {}, this.document);
     return kind;
@@ -558,12 +560,12 @@ export class ScenarioControl {
 
   // ---- the screen ---------------------------------------------------------
   capture() {
-    if (typeof this.onCapture !== 'function') return this.notify('error', '화면 저장 불가');
+    if (typeof this.onCapture !== 'function') return this.notify('error', '사진 저장 불가');
     const saved = this.onCapture(this.fileStem() + '.png');
     // The shutter is the picture being taken: it is not heard for one that was not.
     if (saved !== false) soundCue('ui.shutter', {}, this.document);
     this.notify(saved === false ? 'error' : 'ok',
-      saved === false ? '화면 저장 실패' : '화면 저장 완료');
+      saved === false ? '사진 저장 실패' : '사진 저장 완료');
   }
   toggleRecording() {
     if (typeof this.onRecord !== 'function') return this.notify('error', '녹화 시작 불가');
@@ -581,7 +583,17 @@ export class ScenarioControl {
     this.paint();
     this.notify('ok', kept ? `녹화 저장 완료 (${kept})` : '녹화 저장 완료');
   }
+  // How long the map has been recorded, or nothing. A single flight on the map has no console: its bar shows this.
+  get filmed() {return this.recording && Number.isFinite(this.recordingFrom) ? elapsedText(Date.now() - this.recordingFrom) : '';}
+  // What the play or the pause button in sight would do.
+  togglePlay() {
+    const button = [this.pauseButton, this.playButton].find(node => node && !node.hidden && !node.disabled);
+    button?.click?.();
+    return Boolean(button);
+  }
   fileStem() {
+    const own = this.fileName();
+    if (own) return own;
     const clock = (this.status?.clock ?? '').replace(/:/g, '');
     return `aerodt_${this.status?.date ?? 'scenario'}_${clock || 'run'}`;
   }
@@ -602,6 +614,7 @@ export class ScenarioControl {
     this.alertFlight = this.el('span', {class:'sc-failed-route'});
     this.alertReason = this.el('span');
     this.alertHelp = this.el('span', {class:'sc-alert-help'});
+    this.alertRecord = this.el('strong', {id:'scenario-record-error'});
     const inspect = () => {
       const id = this.status?.pilot_failure?.flight_id;
       if (!id || !this.status.pilot_failures || !this.onInspectFlight) return this.setMinimised(false);
@@ -611,7 +624,7 @@ export class ScenarioControl {
     this.alertInspect = this.button('scenario-failed-flight', '비행편 확인', inspect, {icon:'chart'});
     this.miniFailure = this.button('scenario-mini-failure', '비행 오류', inspect, {title:'비행편 확인'});
     this.alert = this.el('div', {id:'scenario-alert', role:'status'},
-      this.el('div', {class:'sc-alert-message'}, this.alertTitle, this.alertFlight, this.alertReason, this.alertHelp),
+      this.el('div', {class:'sc-alert-message'}, this.alertTitle, this.alertFlight, this.alertReason, this.alertHelp, this.alertRecord),
       this.alertInspect);
     this.alert.hidden = true;
     const surface = this.el('div', {class: 'sc-surface'},
@@ -734,7 +747,7 @@ export class ScenarioControl {
       {icon:'chart'});
     const more = this.group('more', 'scenario-more', '더보기', this.transport(), {icon:'sliders'});
     this.collapse = this.button('scenario-close', '', () => this.setMinimised(true),
-      {class:'sc-button sc-icon', icon:'minus', 'data-sound':'ui.close', 'aria-label':'제어창 접기', title:'제어창 접기 · 운항 유지'});
+      {class:'sc-button sc-icon', icon:'minus', 'data-sound':'ui.close', 'aria-label':'제어창 접기', title:'제어창 접기, 운항 유지'});
     return this.el('header', {class:'sc-header'},
       this.el('div', {class:'sc-playback',role:'group','aria-label':'재생 제어'},
         this.playButton, this.pauseButton, this.restart, this.speedMenu),
@@ -768,7 +781,7 @@ export class ScenarioControl {
       this.el('span', {class: 'sc-mini-eyebrow', text: '다수 비행'}),
       this.miniClock, this.miniFailure,
       this.miniPlay, this.miniPause, this.miniSpeed, this.miniSpeedActual,
-      this.button('scenario-mini-capture', '', () => this.capture(), {class: 'sc-button sc-icon', icon: 'camera', 'aria-label': '화면 저장', title: '화면 저장'}),
+      this.button('scenario-mini-capture', '', () => this.capture(), {class: 'sc-button sc-icon', icon: 'camera', 'aria-label': '사진', title: '사진'}),
       this.button('scenario-mini-focus-mode', '', () => this.onFocusMode(),
         {class: 'sc-button sc-icon', icon: 'focus', 'data-sound': 'ui.tab', 'aria-label': '시야 집중', title: '시야 집중: 지도만 남김'}),
       this.miniRecord, this.miniRecordBadge,
@@ -803,7 +816,7 @@ export class ScenarioControl {
   transport() {
     const run = action => () => {this.disclose(null, true); action();};
     this.recordButton = this.button('scenario-record', '녹화', run(() => this.toggleRecording()), {icon:'record'});
-    this.captureButton = this.button('scenario-capture', '화면 저장', run(() => this.capture()), {icon:'camera'});
+    this.captureButton = this.button('scenario-capture', '사진', run(() => this.capture()), {icon:'camera'});
     this.stopButton = this.button('scenario-stop', '저장 후 정지', run(() => void this.stopDay()),
       {icon:'stop', title:'결과를 저장하고 현재 계획은 열어 두기', 'data-sound':'ui.off'});
     return this.el('div', {class:'sc-transport'},
@@ -845,7 +858,7 @@ export class ScenarioControl {
     const status = this.status;
     if (!this.root || !status) return;
     this.paintClock();
-    this.setSpeedText(this.dayLabel, generatedDay(status) || [status.date, status.name].filter(Boolean).join(' · '));
+    this.setSpeedText(this.dayLabel, generatedDay(status) || [status.date, status.name].filter(Boolean).join(', '));
     const cancelled = status.cancelled ?? 0;
     const settled = status.flights > 0 && status.active === 0
       && status.flights_completed + cancelled === status.flights;
@@ -885,16 +898,16 @@ export class ScenarioControl {
     let summary = ready ? `기체 ${count(status.aircraft)}대` : `운항 중 ${count(status.active)}대`;
     // Active includes gate and taxi phases. Parked aircraft are not on a flight.
     if(status.active>0 && Number.isInteger(status.airborne) && status.airborne>=0 && status.airborne<=status.active){
-      summary = `지상 ${count(status.active-status.airborne)}대 · 비행 ${count(status.airborne)}대`;
+      summary = `지상 ${count(status.active-status.airborne)}대, 비행 ${count(status.airborne)}대`;
     }
     const completion = ready ? `전체 ${count(status.flights)}편` : `완료 ${arrived} / ${count(status.flights)}편`;
     if (closing || (finished && settled)) {
       const charge = count(status.charging_aircraft);
       if (cancelled === status.flights) summary = `${count(cancelled)}편 모두 취소`;
       else if (cancelled > 0) summary = charging
-        ? `${arrived}편 도착 · ${count(cancelled)}편 취소 · 충전 ${charge}대`
-        : `${arrived}편 도착 · ${count(cancelled)}편 취소`;
-      else summary = charging ? `${arrived}편 도착 · 충전 ${charge}대` : `전체 ${arrived}편 도착`;
+        ? `${arrived}편 도착, ${count(cancelled)}편 취소, 충전 ${charge}대`
+        : `${arrived}편 도착, ${count(cancelled)}편 취소`;
+      else summary = charging ? `${arrived}편 도착, 충전 ${charge}대` : `전체 ${arrived}편 도착`;
     }
     this.setSpeedText(this.activity, summary);
     updateField(this.completion, 'hidden', closing || (finished && settled));
@@ -908,7 +921,7 @@ export class ScenarioControl {
     }
     updateField(this.playButton, 'disabled', playing || status.state === 'finished' || Boolean(status.pilot_failures));
     this.setSpeedText(this.flightModel, status.flight_engine==='native-fastphysics-simpleflight'
-      ? 'FastPhysics + SimpleFlight · 기체마다 항로 중심에서 오른쪽 30 m로 순항합니다. 충돌 회피를 보장하지 않습니다.'
+      ? 'FastPhysics + SimpleFlight. 기체마다 항로 중심에서 오른쪽 30 m로 순항합니다. 충돌 회피를 보장하지 않습니다.'
       : '운동학 연습');
     updateReadout(this.engineNote, status.next_day_error?`다음 날 계획 실패: ${status.next_day_error}`:
       status.next_day_planning?'실제 종료 위치와 배터리 잔량으로 다음 날 계획 계산 중':
@@ -919,17 +932,19 @@ export class ScenarioControl {
         status.daily_repeat ? '준비가 끝나면 다음 날 운항을 자동으로 편성합니다.' : '준비가 끝나면 운항 기록을 저장하고 종료합니다.',
       ].filter(Boolean).join(' ') : '');
     updateField(this.engineNote, 'hidden', !this.engineNote.textContent);
-    updateField(this.overview, 'title', closing ? this.engineNote.textContent : [summary,this.completion.textContent].filter(Boolean).join(' · '));
+    updateField(this.overview, 'title', closing ? this.engineNote.textContent : [summary,this.completion.textContent].filter(Boolean).join(', '));
     updateField(this.pauseButton, 'disabled', !playing);
     const alert = status.pilot_failures || status.next_day_error || status.next_day_planning;
-    updateField(this.alert, 'hidden', !alert);
+    const refused = writeErrors(status);
+    updateField(this.alert, 'hidden', !alert && !refused);
+    this.setSpeedText(this.alertRecord, refused ? `비행 기록 저장 실패 ${count(refused)}회, 저장 공간 확인` : '');
     const failure = status.pilot_failures ? status.pilot_failure : null;
     const reason = failure?.cause === 'below_altitude' ? '기체가 계획 고도보다 낮게 내려갔습니다.' :
       failure?.cause === 'waypoint_timeout' ? '제한 시간 안에 경유점에 도착하지 못했습니다.' :
       failure ? '기체의 비행 계산을 계속할 수 없습니다.' : '';
     this.setSpeedText(this.alertTitle, alert ? this.engineNote.textContent : '');
     this.setSpeedText(this.alertFlight, failure ?
-      `${clockText(failure.time_s)} · ${failure.aircraft_id} (${failure.flight_id}) · ${failure.origin} → ${failure.destination}` : '');
+      `${clockText(failure.time_s)}, ${failure.aircraft_id} (${failure.flight_id}), ${failure.origin} → ${failure.destination}` : '');
     this.setSpeedText(this.alertReason, reason);
     this.setSpeedText(this.alertHelp, status.pilot_failures && !finished ?
       '자동으로 멈췄습니다. 다시 시작하려면 ‘더보기 → 처음으로’를 선택하세요.' : '');
@@ -956,16 +971,16 @@ export class ScenarioControl {
       updateField(this.miniPause, 'disabled', this.pauseButton.disabled);
       const speed = this.requestedSpeed ?? status.speed ?? SPEEDS[0];
       const auto = status.speed_limited && !status.manual_aircraft && this.requestedSpeed == null;
-      const caption = auto ? `요청 ×${status.requested_speed} · 처리 속도에 맞춰 자동 조절 중` : '재생 속도';
+      const caption = auto ? `요청 ×${status.requested_speed}, 처리 속도에 맞춰 자동 조절 중` : '재생 속도';
       this.setSpeedText(this.speedCaption, caption);
       this.setSpeedText(this.miniSpeed, auto ? `자동 ×${speed}` : `×${speed}${this.requestedSpeed ? ' …' : ''}`);
       updateField(this.miniSpeed, 'disabled', Boolean(status.manual_aircraft));
       this.setSpeedText(this.speedMenu, this.miniSpeed.textContent);
       updateField(this.speedMenu, 'disabled', this.miniSpeed.disabled);
       updateAttribute(this.speedMenu,'aria-busy', String(Boolean(this.requestedSpeed)));
-      updateAttribute(this.speedMenu,'aria-label', auto ? `자동 ×${speed} · 요청 ×${status.requested_speed}` : '재생 속도');
+      updateAttribute(this.speedMenu,'aria-label', auto ? `자동 ×${speed}, 요청 ×${status.requested_speed}` : '재생 속도');
       updateField(this.speedMenu, 'title', status.manual_aircraft ? '수동 배정 중 ×1 고정' :
-        auto ? caption : '재생 속도 선택 · 오른쪽 클릭으로 ×1');
+        auto ? caption : '재생 속도 선택, 오른쪽 클릭으로 ×1');
       if (this.speedMenu.disabled && this.expanded === 'speed') this.disclose(null);
       updateField(this.miniSpeed, 'title', status.manual_aircraft?'수동 배정 중 ×1 고정':auto?caption:'재생 배속 변경');
       updateAttribute(this.miniSpeed,'aria-busy', String(Boolean(this.requestedSpeed)));

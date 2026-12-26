@@ -35,7 +35,7 @@ test('a mobile preview can return to Cinema through visibility before pageshow',
   assert.equal(loads,1);
 });
 const catalog={schema_version:1,solutions:[
-  {id:'design_analysis',domain:'uam',label:'설계·분석',line:'가상 운항으로 설계안을 비교합니다',icon:'chart',state:'ready',stages:[]},
+  {id:'design_analysis',domain:'uam',label:'설계, 분석',line:'가상 운항으로 설계안을 비교합니다',icon:'chart',state:'ready',stages:[]},
   {id:'learning_lab',domain:'uam',label:'AI 학습',line:'기록으로 학습합니다',icon:'network',state:'planned',stages:[]},
   {id:'satellite_observation',domain:'satellite',label:'위성 관측',line:'위성 위치와 궤도를 봅니다',icon:'satellite',state:'ready',stages:[]},
 ],modules:[]};
@@ -64,7 +64,7 @@ test('home lists UAM solutions even when opened from another workspace and block
   const cards=s.cards.children;
   assert.deepEqual(cards.map(c=>c.dataset.solution),['design_analysis','learning_lab']);
   assert.equal(s.cards.dataset.count,'2');
-  assert.match(cards[0].getAttribute('aria-label'),/설계·분석\. 가상 운항으로 설계안을 비교합니다\. 사용 가능/);
+  assert.match(cards[0].getAttribute('aria-label'),/설계, 분석\. 가상 운항으로 설계안을 비교합니다\. 사용 가능/);
   assert.equal(cards[1].dataset.state,'planned');
   assert.equal(cards[1].querySelector('.home-card__state').textContent,'준비 중');
   assert.equal(cards[1].disabled,true);
@@ -126,7 +126,9 @@ test('a failed opening stays on home with the reason and can be retried',async()
   await s.screen.load();s.screen.show();
   assert.equal(await s.screen.choose('uam','design_analysis'),false);
   assert.equal(s.root.open,true);assert.match(s.status.textContent,/renderer failed/);
+  assert.equal(s.root.dataset.openError,'true','the reason stands above the list (shell.css)');
   assert.deepEqual(s.cards.children.map(c=>c.disabled),[false,true]);
+  s.screen.setStatus();assert.equal(s.root.dataset.openError,undefined);
 });
 
 test('a solution in another domain asks to switch instead of entering in place',async()=>{
@@ -285,16 +287,16 @@ test('returning restores the exact shortcut and old solution links now land on t
   const {screen}=setup();
   const item={id:'ops',opens:'operations',state:'ready'},solution={domain:'uam',id:'ops_twin',state:'ready',entry:'modes',stages:[{items:[item]}]};
   screen.catalog={solutions:[solution]};screen.domain='uam';
-  const directory=screen.directory={lastKey:'uam/ops_twin/ops/records',reset(research=false){this.research=research;this.lastKey=null;},render:()=>true};
+  const directory=screen.directory={lastKey:'uam/ops_twin/ops/multi',reset(research=false){this.research=research;this.lastKey=null;},render:()=>true};
   screen.show=()=>{};
   screen.showTasks('uam','ops',solution);
-  assert.equal(directory.lastKey,'uam/ops_twin/ops/records');
+  assert.equal(directory.lastKey,'uam/ops_twin/ops/multi');
   screen.switchPicker=()=>{};
   screen.showModes(solution);
   assert.equal(directory.research,false);
   assert.equal(screen.modesOf,null);
   screen.showTasks('uam','ops',solution);
-  assert.equal(directory.lastKey,'uam/ops_twin/ops');
+  assert.equal(directory.lastKey,'uam/ops_twin/ops/multi','the day, where the map says no window');
   screen.showTasks('satellite','ops',solution);
   assert.equal(directory.lastKey,null);
 });

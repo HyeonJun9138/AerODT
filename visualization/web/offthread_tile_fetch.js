@@ -25,7 +25,7 @@ const TIMING_LIMIT = 64;
 
 export function fetchTilesOffThread(C, {
   matches = url => url.includes(VWORLD_TILE_PATH),
-  createWorker = () => new Worker(new URL('./tile_fetch_worker.js?v=20261216-index', import.meta.url)),
+  createWorker = () => new Worker(new URL('./tile_fetch_worker.js', import.meta.url)),
   base = globalThis.location?.href,
 } = {}) {
   const implementations = C?.Resource?._Implementations, RequestErrorEvent = C?.RequestErrorEvent;

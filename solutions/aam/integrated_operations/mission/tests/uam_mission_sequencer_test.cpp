@@ -2,21 +2,21 @@
 #include <stdexcept>
 #include <variant>
 
-#include "aerodt/user_application/uam_mission/uam_mission_sequencer.hpp"
+#include "aerodt/solutions/aam/mission/uam_mission_sequencer.hpp"
 
 namespace {
 
-using aerodt::digital_twin::contracts::StateSnapshot;
-using aerodt::digital_twin::simulation::control::simple_flight::FlightMode;
-using aerodt::digital_twin::simulation::control::simple_flight::
+using aerodt::engine::contracts::StateSnapshot;
+using aerodt::engine::simulation::control::simple_flight::FlightMode;
+using aerodt::engine::simulation::control::simple_flight::
     FlightModeTransitionOutput;
-using aerodt::digital_twin::simulation::control::simple_flight::
+using aerodt::engine::simulation::control::simple_flight::
     PositionYawRateGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::
+using aerodt::engine::simulation::control::simple_flight::
     VelocityYawAngleGoalNed;
-using aerodt::user_application::uam_mission::UamMissionProfile;
-using aerodt::user_application::uam_mission::UamMissionSequencer;
-using aerodt::user_application::uam_mission::UamMissionStage;
+using aerodt::solutions::aam::mission::UamMissionProfile;
+using aerodt::solutions::aam::mission::UamMissionSequencer;
+using aerodt::solutions::aam::mission::UamMissionStage;
 
 void RequireStage(const UamMissionSequencer& mission, UamMissionStage expected) {
   if (mission.Stage() != expected) {

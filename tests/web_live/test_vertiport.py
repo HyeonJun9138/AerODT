@@ -547,7 +547,8 @@ def test_vertiport_api_round_trip_with_layout_and_errors(tmp_path):
         updated = client.put(f"/api/simulation/vertiports/{record['id']}", json=definition(heading_deg=90, gates=2))
         assert updated.status_code == 200 and updated.json()["vertiport"]["layout"]["frame"]["heading_deg"] == 90
         assert client.put("/api/simulation/vertiports/vp-missing", json=definition()).status_code == 404
-        assert client.delete(f"/api/simulation/vertiports/{record['id']}").status_code == 204
+        gone = client.delete(f"/api/simulation/vertiports/{record['id']}")
+        assert (gone.status_code, gone.content) == (204, b''), 'an answer without content sends none'
         assert client.delete(f"/api/simulation/vertiports/{record['id']}").status_code == 404
     saved = json.loads((tmp_path / "simulation/vertiports.json").read_text(encoding="utf-8"))
     assert saved["vertiports"] == []

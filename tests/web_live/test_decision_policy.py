@@ -91,6 +91,16 @@ def test_every_branch_and_parameter_points_somewhere_real():
                            for p in owner["parameters"]), (chart["id"], parameter["id"])
 
 
+def test_three_rules_that_never_did_anything_are_gone_and_old_files_with_them_open(tmp_path):
+    api, _ = client(tmp_path)
+    gone = {"airline": {"turnaround_scale": 2., "departure_lead_s": 120.}, "vertiport": {"alighting_min_s": 30., "turnaround_scale": 2.}}
+    shown = {(chart["id"], parameter["id"]) for chart in decision_policy.CHARTS for parameter in chart["parameters"]}
+    assert not shown & {(chart, name) for chart, names in gone.items() for name in names}
+    assert decision_policy.validate({**gone, "psu": {"approach_capacity": 3}}) == decision_policy.validate({"psu": {"approach_capacity": 3}})
+    answer = api.put("/api/decisions", json={"values": gone})
+    assert answer.status_code == 200 and answer.json()["values"] == decision_policy.defaults()
+
+
 def test_each_chart_names_the_role_that_opens_it():
     roles = {chart["role"] for chart in decision_policy.CHARTS}
     assert roles == {"psu", "pilot", "operator", "vertiport"}
@@ -133,3 +143,16 @@ def test_arrival_policy_migrates_old_files_and_persists_each_operator_choice(tmp
     for invalid in ("unknown", [], False):
         assert api.patch("/api/decisions", json={"psu": {"arrival_sequence_policy": invalid}}).status_code == 422
     assert store.read()["psu"]["arrival_sequence_policy"] == "eta"
+
+
+def test_the_least_reverse_margin_is_one_the_flight_models_take():
+    assert decision_policy.validate({"pilot": {"reverse_margin_m": 0}})["pilot"]["reverse_margin_m"] == 10
+    assert decision_policy.defaults()["pilot"]["reverse_margin_m"] == 100
+
+
+def test_a_rule_nobody_has_set_has_one_value_in_the_chart_and_in_the_engine():
+    from foundation.native import load
+    native = load("decision_policy").PsuPolicy()
+    charted = decision_policy.defaults()["psu"]
+    assert charted["assign_gate_after_touchdown"] is True
+    assert {name: native[name] for name in native.keys()} == {name: charted[name] for name in native.keys()}

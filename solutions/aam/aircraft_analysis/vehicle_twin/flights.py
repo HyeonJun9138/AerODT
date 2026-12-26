@@ -4,9 +4,11 @@ from functools import cached_property
 import json
 from math import atan2, ceil, degrees, hypot
 
+from foundation.native import load
 from models.vdt_kp2 import PROFILES, TRANSITION_MODES
 from engine.simulation.control.simple_flight.vdt_controller import LIMITS
-from solutions.aam.flight_simulation.mission.vdt_flight import AERO_SETUPS, POWERTRAINS, SCENARIOS, VdtFlight, open_kp2, vdt_catalog
+from solutions.aam.flight_simulation.mission.vdt_flight import (AERO_SETUPS, POWERTRAINS, SCENARIOS, VdtFlight,
+                                                                     open_kp2, vdt_catalog)
 from solutions.aam.flight_simulation.mission.vdt_turn_course import plot_path
 from solutions.aam.flight_simulation.mission.vertiport_sites import vertiport_files
 
@@ -18,8 +20,8 @@ from .seoul_site import DESTINATION_ID, TEST_DESTINATIONS, cached_site, route_wa
 from .wind_field import INTENSITIES, KINDS, check_wind, wind_inputs
 
 # What a controller tuning changes: the control law's gains and two of its hold limits.
-GAINS = ("attitude_radps", "yaw_radps", "damping", "velocity_gain", "vertical_gain")
-HOLDS = ("altitude_hold_gain_per_s", "position_hold_gain_per_s")
+_tuning = load("controller_tuning")
+GAINS, HOLDS = _tuning.GAINS, _tuning.HOLDS
 
 
 def twin_catalog(root, workspace, kfds_available=False):
@@ -309,7 +311,7 @@ class RecordedFlight:
 
     def close(self, error=None):
         try:
-            if not self.reported and self.record.rows:
+            if not self.reported and len(self.record):
                 # Left before its end: what was flown is kept, as a flight that was stopped.
                 self._report(self.flight.snapshot())
         finally:

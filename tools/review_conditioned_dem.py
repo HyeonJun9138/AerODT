@@ -148,7 +148,7 @@ def review(directory, baseline=None):
     samples=[]
     for lon,lat in [(126.7906,37.5583),(126.93,37.54),(126.99,37.67),(127.,37.5)]:
         height,weight=dem.sample(lon,lat)
-        grid=next(g for g in dem.tiles if dem._contains(g,lon,lat))
+        grid=next(g for g in dem.tiles if g['bounds'][0]<=lon<=g['bounds'][2] and g['bounds'][1]<=lat<=g['bounds'][3])
         orthometric=dem._sample(grid,lon,lat);undulation=dem._sample(dem.manifest['geoid'],lon,lat)
         assert abs(height-orthometric-undulation)<1e-6 and weight==1
         samples.append(dict(lon=lon,lat=lat,orthometric_m=orthometric,undulation_m=undulation,ellipsoid_m=height))

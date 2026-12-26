@@ -37,7 +37,7 @@ def _routes(networks, areas):
             for area in areas:
                 points = _clip(*ends, area["bounds"])
                 if points:
-                    label = f"{name} · {a.get('name', a['id'])} → {b.get('name', b['id'])}"
+                    label = f"{name}, {a.get('name', a['id'])} → {b.get('name', b['id'])}"
                     catalog.append(dict(id=f"{key}/{link['id']}", name=label, area_id=area["id"], points=points))
     return catalog
 

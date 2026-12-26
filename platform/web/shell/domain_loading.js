@@ -7,7 +7,7 @@
 // the time and the work go by, and its status names what is being prepared. Work that takes
 // longer than the patience does not hold the screen: it carries on behind, and what needs it
 // waits for it there as it would have without this.
-import {homeDomainOf} from './home_domain.js';
+import {partOf} from './home_domain.js';
 
 export const DOMAIN_LOADING_MS=2000;
 export const DOMAIN_LOADING_PATIENCE_MS=8000;
@@ -25,9 +25,9 @@ const OPENABLE=new Set(['ready','needs_link']);
 export function domainModes(catalog,domain){
   const opens=new Set();
   for(const solution of catalog?.solutions??[]){
-    if(homeDomainOf(solution)!==domain||!OPENABLE.has(solution.state))continue;
+    if(!OPENABLE.has(solution.state))continue;
     for(const stage of solution.stages??[])for(const item of stage.items??[])
-      if(item?.state==='ready'&&typeof item.opens==='string')opens.add(item.opens);
+      if(partOf(solution,item)===domain&&item?.state==='ready'&&typeof item.opens==='string')opens.add(item.opens);
   }
   return [...opens];
 }

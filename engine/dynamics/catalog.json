@@ -259,7 +259,29 @@
       "single": {
         "family": "vdt",
         "model": "kp2a_v04",
-        "powertrain": "python"
+        "powertrain": "python",
+        "hand_cruise": {
+          "lowest_m": 30.0,
+          "usual_mps": 59.0,
+          "slowest_mps": 48.0,
+          "fastest_mps": 64.0,
+          "slowest_ground_mps": 0.0,
+          "turn_mps2": 3.2,
+          "climb_mps": 4.0,
+          "stop_lag_s": 0.2,
+          "stop_lag_climbing_s": 0.5,
+          "slow_brake": {
+            "brake_mps2": 0.72,
+            "until_mps": 48.0
+          },
+          "levels_off_m": 0.5,
+          "in_gusts": 1.05,
+          "battery": {
+            "rotors_pct": 10.0,
+            "change_pct": 2.5,
+            "hover_pct_per_s": 0.14
+          }
+        }
       },
       "manual": {
         "family": "aam",

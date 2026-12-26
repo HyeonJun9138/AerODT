@@ -14,14 +14,14 @@
 <link rel="stylesheet" href="/static/design_system/panels.css?v=20261123-unify-1">
 <template id="globe-preloads"><link rel="preconnect" href="https://cesium.com">
 <link rel="preconnect" href="https://services.arcgisonline.com" crossorigin>
-<link rel="modulepreload" href="/static/app.js?v=20261119-map-entry">
+<link rel="modulepreload" href="/static/app.js">
 <link rel="preload" as="script" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Cesium.js">
 <link rel="preload" as="style" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css">
 </template>
 <script>
 if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   document.documentElement.dataset.startStudio='comm';
-}else if(/^#\/(?:uam\/)?(?:flight_lab(?:\/tunnel)?|flight_design)\/?$/.test(location.hash)){
+}else if(/^#\/(?:uam\/)?(?:flight_lab(?:\/(?:tunnel|thrust))?|flight_design(?:\/(?:shape|model|control|check))?)\/?$/.test(location.hash)){
   document.documentElement.dataset.startStudio='flight_lab';
   if(location.hash.includes('flight_design'))document.documentElement.dataset.designRoom='true';
 }else{
@@ -45,7 +45,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <link rel="stylesheet" href="/static/prediction_panel.css?v=20260911-glass-motion">
 <link rel="stylesheet" href="/static/physical_uam.css?v=20260911-list-scroll-v2">
 <link rel="stylesheet" href="/static/sensor_calibration.css?v=20260913-known-bias">
-<link rel="stylesheet" href="/static/cockpit_panel.css?v=20261121-displays">
+<link rel="stylesheet" href="/static/cockpit_panel.css?v=20261226-settings">
 <link rel="stylesheet" href="/static/window_workspace.css?v=20260929-uam-gui-repair-1">
 <link rel="stylesheet" href="/static/main_workspace.css?v=20261123-sheet-1">
 <link rel="stylesheet" href="/static/selection_windows.css?v=20260916-actions">
@@ -57,7 +57,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <link rel="stylesheet" href="/static/manual_flight_panel.css?v=20260917-cockpit-reveal">
 <link rel="stylesheet" href="/static/shell/touch_sticks.css">
 <link rel="stylesheet" href="/static/joystick_setup_panel.css?v=20260917-joystick">
-<link rel="stylesheet" href="/static/cockpit_entry.css?v=20261213-rotors"><link rel="stylesheet" href="/static/domains/domain_shell.css?v=20261118-shell-1">
+<link rel="stylesheet" href="/static/cockpit_entry.css?v=20261226-cover"><link rel="stylesheet" href="/static/domains/domain_shell.css?v=20261118-shell-1">
 <link rel="stylesheet" href="/static/shell/shell.css?v=20261213-rotors">
 <link rel="stylesheet" href="/static/shell/task_directory.css">
 <link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/integrated_operations/workspace_tools.css?v=20261123-sidebar-1">
@@ -177,15 +177,15 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
     <details id="selection-data" class="selection-fold"><summary>위치 및 데이터 <span>좌표 / 출처 / 시각</span></summary><dl id="selected-detail" class="selection-fields"></dl><p class="state-note" title="ECEF 속력은 위성의 관성계 속력과 다름, 지상 진행 방향과 기수 방위 구분 표시, 임무는 별도 조회 주기로 갱신">고도: 원본 상태값(AGL 아님), 속력: ECEF(대기 속도 아님)</p></details>
     <details class="selection-fold asset-credit"><summary>모델 정보 <span>형상 / 출처</span></summary><p id="model-disclaimer"></p><p id="model-attribution"></p></details>
   </div>
-  <div class="actions"><button id="focus">대상 보기</button><button id="track" aria-pressed="false">외부 추적</button><button id="cockpit-view" data-domain-only="uam" aria-pressed="false" disabled title="기종별 모델 준비 후 조종석 시야 전환">조종석</button><button id="camera-live" data-domain-only="uam" class="camera-live" hidden title="이 기체 카메라의 실시간 영상 열기">기체 영상</button><button id="radar-live" data-domain-only="uam" class="radar-live" hidden title="이 기체 주변 교통 레이더 열기">주변 교통 레이더</button></div>
+  <div class="actions"><button id="focus">기체 찾기</button><button id="track" aria-pressed="false">추적</button><button id="cockpit-view" data-domain-only="uam" aria-pressed="false" disabled title="기종별 모델 준비 후 조종석 시야 전환">조종석</button><button id="camera-live" data-domain-only="uam" class="camera-live" hidden title="이 기체 카메라의 실시간 영상 열기">기체 영상</button><button id="radar-live" data-domain-only="uam" class="radar-live" hidden title="이 기체 주변 교통 레이더 열기">주변 교통 레이더</button></div>
 </section>
 <nav id="camera" class="glass" aria-label="카메라 조작">
   <details id="camera-height" hidden>
     <summary id="camera-height-toggle" aria-label="시점 조절" title="시점 조절"></summary>
     <div class="glass" role="group" aria-label="시점 조절">
       <div id="camera-follow" class="adt-seg" role="group" aria-label="추적 시점" hidden>
-        <button type="button" data-follow="free" aria-pressed="true">자유 시점</button>
         <button type="button" data-follow="heading" aria-pressed="false">진행 방향 고정</button>
+        <button type="button" data-follow="free" aria-pressed="true">자유 시점</button>
       </div>
       <div id="camera-orbit" hidden>
         <button type="button" data-side="front">앞에서</button>
@@ -240,8 +240,10 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
       !(age>=0&&age<30000&&note.domain===lab)){
     var english=false;
     try{english=localStorage.getItem('aerodt.home.language.v1')==='en';}catch(error){}
-    note=lab==='flight_design'?{at:Date.now(),domain:lab,label:english?'Aircraft Design':'비행체 설계',
-      art:'/solutions/aam/aircraft_design/ui/plan.svg',tone:'#1878bb'}:{at:Date.now(),domain:'flight_lab',label:english?'Aircraft Analysis':'비행체 분석',
+    var thrust=/\/thrust\/?$/.test(location.hash);
+    note=lab==='flight_design'?{at:Date.now(),domain:lab,label:english?'Design':'설계',
+      art:'/solutions/aam/aircraft_design/ui/plan.svg',tone:'#1878bb'}:{at:Date.now(),domain:'flight_lab',
+      label:thrust?(english?'Thrust test':'추력 시험'):english?'Virtual wind tunnel':'가상 풍동',
       art:'/solutions/aam/aircraft_analysis/ui/kp2_flow.png',tone:'#1abac1'};
   }else if(/^#\/(?:library\/)?cinema(?:\/viewer)?\/?$/.test(globalThis.location?.hash||'')&&
       !(age>=0&&age<30000&&note.domain==='cinema')){
@@ -401,7 +403,7 @@ const moduleTimer=setTimeout(()=>{
 },30000);
 const entry=document.documentElement?.dataset.startStudio==='flight_lab'
   ? '/solutions/aam/aircraft_analysis/ui/entry.js' : document.documentElement?.dataset.startStudio==='comm'
-  ? '/solutions/aam/integrated_operations/ui/comm_studio/entry.js' : '/static/app.js?v=20261119-map-entry';
+  ? '/solutions/aam/integrated_operations/ui/comm_studio/entry.js' : '/static/app.js';
 import(entry).then(()=>clearTimeout(moduleTimer),error=>{
   clearTimeout(moduleTimer);
   console.error('AeroDT startup failed',error);

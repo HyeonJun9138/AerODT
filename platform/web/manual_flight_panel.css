@@ -17,6 +17,16 @@ body[data-focus] .manual-flight-panel{--manual-left:0px}
 .manual-state{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;
   border:1px solid #95b6c14d;background:#ffffff08;color:inherit;font:inherit;line-height:1;white-space:nowrap}
 .manual-state[aria-disabled=true]{cursor:default}
+/* T: where the aircraft is between hovering and the wing, and the button that takes it to the other. */
+.manual-phase{font-size:12px;font-weight:650;white-space:nowrap;min-width:4.6em;text-align:center}
+.manual-held{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--adt-color-text-2)}
+.manual-held[hidden]{display:none}
+/* On a phone the bar has no room for it. */
+@media(max-width:640px){.manual-held{display:none}}
+.manual-wing{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.manual-wing kbd{font:inherit;font-size:11px;font-weight:650;line-height:1;padding:3px 6px;border:1px solid currentColor;border-radius:5px;opacity:.75}
+@media(hover:none) and (pointer:coarse){.manual-wing kbd{display:none}}  /* no keyboard, no key to name */
+.manual-toolbar .manual-wing:disabled{opacity:1;color:var(--adt-color-text-2);background:transparent;border-style:dashed;cursor:default}
 .manual-state[aria-disabled=false]{cursor:pointer}
 .manual-state[aria-disabled=false]:hover{background:#ffd79a26;border-color:#ffcf7acc}
 .manual-badge{font-size:9px;font-weight:700;letter-spacing:1.3px;color:#9fbecb}
@@ -49,9 +59,12 @@ body[data-focus] .manual-flight-panel{--manual-left:0px}
    console already measures itself for everything else that wants that line. */
 body[data-scenario-console] .manual-toolbar{top:calc(var(--scenario-console-height,160px) + 78px)}
 
-.manual-locate{position:fixed;right:18px;top:100px;z-index:46;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #6fffe080;border-radius:9px;background:#163c3dee;color:#9dffe8;font:600 12px 'Segoe UI','Malgun Gothic',sans-serif;box-shadow:0 4px 16px #0004;cursor:pointer}
+/* Under the work windows (z 10 and up), over the map: 수동 조종 has the same button for the time a window lies on it. */
+.manual-locate{position:fixed;right:18px;top:100px;z-index:9;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #6fffe080;border-radius:9px;background:#163c3dee;color:#9dffe8;font:600 12px 'Segoe UI','Malgun Gothic',sans-serif;box-shadow:0 4px 16px #0004;cursor:pointer}
 .manual-locate[hidden]{display:none!important}.manual-locate:hover{background:#205653}.manual-locate:focus-visible{outline:2px solid #6fffe0;outline-offset:3px}
 @media(max-width:600px){.manual-locate{top:76px;right:10px;padding:9px 11px}}
+/* While the bar of a day stands at the top, below it: on a phone the button lay on 운항 끝내기. */
+body[data-scenario-console] .manual-locate{top:calc(var(--map-top,64px) + var(--scenario-console-height,56px) + var(--adt-space-2))}
 
 .manual-touch{
   position:fixed;
@@ -123,7 +136,7 @@ body:has(> .manual-touch[data-pilot=true]) .aircraft-dashboard[data-manual=true]
       & .adb-controls .cockpit-dock-handle, & .adb-menu>summary{min-height:36px}
     }
   }
-  body:not(.cockpit-active):has(> .manual-touch[data-pilot=true]) .manual-locate{top:60px}
+  body:not(.cockpit-active,[data-scenario-console]):has(> .manual-touch[data-pilot=true]) .manual-locate{top:60px}
 }
 @container aircraft-strip (max-width:535px){
   body:has(> .manual-touch[data-pilot=true]) .aircraft-dashboard[data-manual=true][data-minimised=true]{
@@ -133,4 +146,18 @@ body:has(> .manual-touch[data-pilot=true]) .aircraft-dashboard[data-manual=true]
     & .adb-manual{order:1;margin:0}
     & .adb-manual button{padding-inline:6px}
   }
+}
+
+/* The strip and its state on the white surfaces of the light theme: the text colours of the design system. */
+:root[data-theme="light"]{
+  & .manual-flight-panel,& .manual-status{color:var(--adt-color-text-1)}
+  & .manual-state{border-color:var(--adt-color-border-strong)}
+  & .manual-badge,& .manual-state[data-state=closed] .manual-status{color:var(--adt-color-text-2)}
+  & .manual-state[data-state=active] .manual-status{color:var(--adt-color-status-ok)}
+  & .manual-state[data-state=active] .manual-dot{background:var(--adt-color-status-ok)}
+  & .manual-state[data-state=held] .manual-status{color:var(--adt-color-status-caution)}
+  & .manual-state[data-state=held] .manual-dot{background:var(--adt-color-status-caution)}
+  & .manual-state:is([data-state=linking],[data-state=preparing]) .manual-status{color:var(--adt-color-status-info)}
+  & .manual-state:is([data-state=linking],[data-state=preparing]) .manual-dot{background:var(--adt-color-status-info)}
+  & .manual-toolbar :is(.manual-exit,.manual-exit:hover){color:var(--adt-color-status-danger)}
 }

@@ -1,6 +1,7 @@
 """Ground-authority safety contracts, using independent motion sampling."""
 from dataclasses import FrozenInstanceError, replace
 import math
+import random
 import sys
 
 import pytest
@@ -136,41 +137,37 @@ def test_unrelated_routes_and_ports_are_parallel():
     assert all(r.stop_distance_m == 100 for r in result.values())
 
 
-def test_distant_same_port_observation_is_skipped_but_boundary_still_uses_exact_check(monkeypatch):
-    from models import ground_routes
-    control = VertiportGroundControl()
+def test_distant_observation_is_skipped_but_one_that_touches_the_route_never_is():
+    """A quick look drops what is far away. Around the clearance only the exact distance may decide."""
+    rng = random.Random(1224)
     a = request('A')
-    original = ground_routes.RouteGeometry.occupied_intervals
-    calls = []
-    def counted(self, other, *args, **kwargs):
-        calls.append(other.points)
-        return original(self, other, *args, **kwargs)
-    monkeypatch.setattr(ground_routes.RouteGeometry, 'occupied_intervals', counted)
     distant = GroundObservation('D', 'V', (10000., 10000.), 7.)
-    assert control.authorize([a], [distant], 0)['A'].stop_distance_m == 100
-    assert not calls
-    near = GroundObservation('N', 'V', (50., 14.), 7.)
-    control.authorize([a], [near], 1)
-    assert calls, 'a point at the collision radius must reach the exact geometry check'
+    assert VertiportGroundControl().authorize([a], [distant], 0)['A'].stop_distance_m == 100
+    points = [(rng.uniform(-30., 130.), rng.uniform(-30., 30.)) for _ in range(300)]
+    for radius in (13.999, 14.001, 14.999, 15.001):
+        points += [(50., radius), (50., -radius), (-radius, 0.), (100.+radius, 0.), (100.+radius*.6, radius*.8)]
+    for north, east in points:
+        gap = math.dist((north, east), (min(max(north, 0.), 100.), 0.))
+        authority = VertiportGroundControl().authorize([a], [GroundObservation('N', 'V', (north, east), 7.)], 0)['A']
+        if gap < 14.:
+            assert authority.blocked_by == ('N',)
+            assert authority.stop_distance_m == pytest.approx(max(0., north-math.sqrt(14.**2-east**2)-.01), abs=1e-6)
+        else:
+            assert authority.blocked_by == () and authority.stop_distance_m == 100
 
 
-def test_departure_review_drops_distant_points_before_geometry_but_checks_a_moving_blocker(monkeypatch):
-    from solutions.aam.integrated_operations.mission import ground_control as module
+def test_departure_review_drops_distant_points_but_checks_a_moving_blocker():
     layout = dict(nodes=[{'id': 'G', 'position_m': [0., 0.]}, {'id': 'F', 'position_m': [40., 0.]}],
                   edges=[{'from': 'G', 'to': 'F', 'length_m': 40.}],
                   gates=[{'id': 'G'}], fatos=[{'id': 'F'}])
     control = VertiportGroundControl()
     control.configure_vertiport('V', layout, radius_m=1.)
-    calls = []
-    original = module.route_geometry
-    monkeypatch.setattr(module, 'route_geometry', lambda points: calls.append(points) or original(points))
 
     def check(point):
         blocker = GroundObservation('B', 'V', point, 1.)
         return control.propose_routes('V', 'G', 'F', aircraft_id='A', radius_m=1., observations=[blocker])[0]
 
     assert check((40., 400.)).clear
-    assert all(len(points) > 1 for points in calls)
     result = check((2., 20.))
     assert not result.clear and result.blocked_by == ('B',)
     assert check((40., 400.)).clear
@@ -502,26 +499,16 @@ def test_registered_identical_and_reversed_route_do_not_create_self_conflict():
     assert result.blocked_by == ('P',)
 
 
-def test_current_position_hold_preserves_blocker_without_scanning_future_intersections(monkeypatch):
-    from models.ground_routes import RouteGeometry
-
+def test_current_position_hold_preserves_blocker_whatever_crossings_lie_behind_it():
     control = VertiportGroundControl()
     moving = request('A', ((0., 0.), (100., 0.)), distance_m=30.)
     crossing = ((40., -50.), (40., 50.))
     control.configure_routes('V', (crossing,))
-    calls = []
-    original = RouteGeometry.occupied_intervals
-
-    def counted(route, other, *args):
-        calls.append(other.points)
-        return original(route, other, *args)
-
-    monkeypatch.setattr(RouteGeometry, 'occupied_intervals', counted)
     occupied = GroundObservation('P', 'V', (40., 0.), 7.)
     held = control.authorize([moving], [occupied], 0.)['A']
     assert held.stop_distance_m == moving.distance_m and held.speed_limit_mps == 0.
     assert held.blocked_by == ('P',)
-    assert calls == [(occupied.point_m,)]
+    assert held == VertiportGroundControl().authorize([moving], [occupied], 0.)['A']
     assert control.authorize([moving], [], 1.)['A'].stop_distance_m == 100.
 
 
@@ -614,13 +601,11 @@ def test_static_route_cache_reuses_valid_nanometre_projection_jitter():
     from models import ground_routes as geometry
     a = geometry.route_geometry(((-50., 0.), (0., 0.), (50., 0.)))
     b = geometry.route_geometry(((0., -50.), (0., 50.)))
-    geometry._conflict_cells.cache_clear()
-    geometry._static_intervals.cache_clear()
-    a.occupied_intervals(b, 14.25)
-    misses = geometry._conflict_cells.cache_info().misses
+    pairs = geometry.RouteOverlapTable(1 << 20)
+    pairs.occupied_intervals(a, b, 14.25)
     for offset in (1e-9, 2e-9, 3e-9, 4e-9, 5e-9):
-        a.occupied_intervals(b, 14.25+offset)
-    assert geometry._conflict_cells.cache_info().misses == misses
+        pairs.occupied_intervals(a, b, 14.25+offset)
+    assert len(pairs) == 1
 
 
 def test_static_route_cache_reuses_real_curved_phase_progress_projection():
@@ -633,16 +618,15 @@ def test_static_route_cache_reuses_real_curved_phase_progress_projection():
     phase = Phase('gate_in','test',[(p[0],p[1],30.) for p in points],duration,4.,{'ground_motion':profile})
     route = geometry.route_geometry(tuple(xy(p) for p in points))
     crossing = geometry.route_geometry(((-20.,10.), (60.,10.)))
-    geometry._conflict_cells.cache_clear()
-    geometry._static_intervals.cache_clear()
+    pairs = geometry.RouteOverlapTable(1 << 20)
     errors = []
     for i in range(101):
         fraction = i/100.
         error = math.dist(xy(phase.at_fraction(fraction)[:2]), route.point_at(route.length_m*fraction))
         errors.append(error)
-        route.occupied_intervals(crossing,14.25+error)
+        pairs.occupied_intervals(route,crossing,14.25+error)
     assert max(errors) > 1e-6  # Real projection, not only artificial sub-nanometre noise.
-    assert geometry._conflict_cells.cache_info().misses == 1
+    assert len(pairs) == 1
 
 
 @pytest.mark.parametrize('radius', [0., 1e-300, 1e-12, 1e-6, .001, .5, 1., 7., 14.25,
@@ -669,55 +653,16 @@ def test_exact_capsule_and_dynamic_point_footprint_do_not_use_cache_padding():
     assert route.occupied_intervals(point,5.) == ((15.,25.),)
 
 
-def test_cold_conflict_cells_do_not_compute_unused_reverse_projection(monkeypatch):
-    from models import ground_routes as geometry
-    a = geometry.route_geometry(((-20., 0.), (20., 0.)))
-    b = geometry.route_geometry(((0., -20.), (0., 20.)))
-    geometry._conflict_cells.cache_clear()
-    calls = []
-    original = geometry.capsule_interval
-    def counted(*args):
-        calls.append(args)
-        return original(*args)
-    monkeypatch.setattr(geometry, 'capsule_interval', counted)
-    cells = geometry._conflict_cells(a, b, 5.)
-    assert tuple(cell[:4] for cell in cells) == ((0, 0, 15., 25.),)
-    assert len(calls) == 1  # No consumer needs the reverse arc interval.
-
-
-def test_static_segment_bounds_are_reused_across_route_pairs(monkeypatch):
-    from models import ground_routes as geometry
-    a = geometry.route_geometry(((-20., 0.), (0., 0.), (20., 0.)))
-    b = geometry.route_geometry(((0., -20.), (0., 20.)))
-    c = geometry.route_geometry(((5., -20.), (5., 20.)))
-    bounds = geometry._bounded_segments(a)
-    assert bounds is geometry._bounded_segments(a)
-    assert len(bounds) == 2
-    geometry._conflict_cells.cache_clear()
-    def forbidden(*args):
-        raise AssertionError('cold pair must use precomputed segment bounds')
-    monkeypatch.setattr(geometry, '_boxes_apart', forbidden)
-    assert geometry._conflict_cells(a, b, 5.)
-    assert geometry._conflict_cells(a, c, 5.)
-
-
 def test_cold_geometry_matches_original_pair_scan_exactly():
     import random
     from models import ground_routes as geometry
+    from tests.web_live.ground_route_scan import near_route
     rng = random.Random(91643)
     for _ in range(100):
         a = geometry.route_geometry(tuple((rng.uniform(-30, 30), rng.uniform(-30, 30)) for _ in range(5)))
         b = geometry.route_geometry(tuple((rng.uniform(-30, 30), rng.uniform(-30, 30)) for _ in range(6)))
         radius = rng.uniform(.001, 20.)
-        expected = []
-        for i, p, q, origin, span in geometry._segments(a):
-            for j, r, s, _, _ in geometry._segments(b):
-                if geometry._boxes_apart(p, q, r, s, radius):
-                    continue
-                interval = geometry.capsule_interval(p, q, r, s, radius)
-                if interval is not None:
-                    expected.append((i, j, origin+span*interval[0], origin+span*interval[1]))
-        assert tuple(cell[:4] for cell in geometry._conflict_cells(a, b, radius)) == tuple(expected)
+        assert a.occupied_intervals(b, radius) == near_route(a, b, radius)
 
 def test_intersection_egress_retreat_never_revokes_moving_braking_corridor():
     from models import ground_motion
@@ -738,7 +683,7 @@ def test_intersection_egress_retreat_never_revokes_moving_braking_corridor():
     assert distance <= authority.stop_distance_m
     assert 40.-distance > 14.
 
-def test_candidate_paths_are_enumerated_once_per_configured_graph(monkeypatch):
+def test_proposed_paths_stay_until_the_graph_is_configured_again():
     layout = {
         'nodes': [
             {'id': 'G1', 'position_m': [0., 0.]},
@@ -758,25 +703,22 @@ def test_candidate_paths_are_enumerated_once_per_configured_graph(monkeypatch):
     }
     control = VertiportGroundControl()
     control.configure_vertiport('V', layout, radius_m=1.)
-    enumerated = []
-    original = VertiportGroundControl._candidate_paths
-    monkeypatch.setattr(VertiportGroundControl, '_candidate_paths',
-                        staticmethod(lambda nodes, edges, start, goal, limit:
-                                     (enumerated.append((start, goal)), original(nodes, edges, start, goal, limit))[1]))
     blocker = GroundObservation('PARKED', 'V', (0., 10.), 1.)
     first = control.propose_routes('V', 'G1', 'F1', aircraft_id='A', observations=[], radius_m=1.)
     second = control.propose_routes('V', 'G1', 'F1', aircraft_id='B', observations=[blocker], radius_m=1.)
-    # The pair a configuration already walked is never walked again, and the
-    # live blockers are still attached fresh to every proposal.
-    assert enumerated == []
+    # The same paths under the same names, and the live blockers are still attached
+    # fresh to every proposal.
+    assert [p.route_id for p in first] == [p.route_id for p in second]
     assert [p.node_ids for p in first] == [p.node_ids for p in second] == [('G1', 'A', 'F1'), ('G1', 'B', 'C', 'F1')]
     assert first[0].blocked_by == () and second[0].blocked_by == ('PARKED',) and second[1].blocked_by == ()
-    control.propose_routes('V', 'F1', 'G1', aircraft_id='A', observations=[], radius_m=1.)
-    control.propose_routes('V', 'F1', 'G1', aircraft_id='A', observations=[blocker], radius_m=1.)
-    assert enumerated == [('F1', 'G1')]
+    back = control.propose_routes('V', 'F1', 'G1', aircraft_id='A', observations=[], radius_m=1.)
+    assert [p.node_ids for p in back] == [('F1', 'A', 'G1'), ('F1', 'C', 'B', 'G1')]
+    blocked = control.propose_routes('V', 'F1', 'G1', aircraft_id='A', observations=[blocker], radius_m=1.)
+    assert blocked[0].blocked_by == ('PARKED',) and blocked[0].route_id == back[0].route_id
     # A new graph for the same vertiport forgets what was found for the old one.
-    control.configure_vertiport('V', layout, radius_m=1.)
-    control.propose_routes('V', 'F1', 'G1', aircraft_id='A', observations=[], radius_m=1.)
-    assert enumerated.count(('F1', 'G1')) == 2
+    changed = dict(layout, edges=[edge for edge in layout['edges'] if 'A' not in edge.values()])
+    control.configure_vertiport('V', changed, radius_m=1.)
+    assert [p.node_ids for p in control.propose_routes('V', 'F1', 'G1', radius_m=1.)] == [('F1', 'C', 'B', 'G1')]
     control.reset()
-    assert control._candidate_cache == {}
+    with pytest.raises(KeyError):
+        control.propose_routes('V', 'F1', 'G1', radius_m=1.)

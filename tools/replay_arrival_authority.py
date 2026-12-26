@@ -88,7 +88,7 @@ def _read_inputs(snapshot_path: Path):
     files = {name: json.loads((base / f"{name}.json").read_text(encoding="utf-8"))
              for name in ("vertiports", "routes", "decisions", "operating_profile")}
     policy = decision_policy.validate(files["decisions"]["values"])
-    policy_id = hashlib.sha256(json.dumps(policy, sort_keys=True).encode()).hexdigest()[:16]
+    policy_id = decision_policy.policy_id(policy)
     if policy_id != ORIGINAL_POLICY_ID:
         raise ValueError(f"Preserved policy mismatch: {policy_id}")
     return snapshot, files, policy, digest, policy_id

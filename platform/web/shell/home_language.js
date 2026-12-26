@@ -37,7 +37,7 @@ export const homeWords = {
 
 // The outside of every workspace (sidebar, the bar, floating panels' own chrome) speaks the home's language:
 // the same names as the home cards. What a studio shows inside is the studio's own.
-export const trainingLabel = Object.freeze({ko:'조종 연습', en:'Pilot Training'});
+export const flightLabel = Object.freeze({ko:'비행 시뮬레이션', en:'Flight simulation'});
 export const shellWords = {
   ko: {
     home: '홈', homeLabel: '홈, 작업 목록', nav: '작업 탐색', credits: '출처', creditsClose: '출처 닫기', close: '닫기',
@@ -46,7 +46,8 @@ export const shellWords = {
     preparing: '화면 준비 중…', loading: label => `${label} 준비 중`, openFailed: label => `${label} 열기 실패`, backTitle: label => `${label} 모드 선택으로`,
     backSolutions: label => `${label} 솔루션 선택으로`,
     closePanel: title => `${title} 닫기`, panels: '패널', windows: '작업 창', screen: '화면 설정',
-    domains: { uam: 'AAM', drone: trainingLabel.ko, satellite: 'Satellite' }, tools: {},
+    // The parts of AAM and the other fields, as the cards, the side bar and the way back name them.
+    domains: { aam: 'AAM', flight_design: '설계', drone: flightLabel.ko, uam: '운용', flight_lab: '연구실', satellite: 'Satellite' }, tools: {},
   },
   en: {
     home: 'Home', homeLabel: 'Home, tasks', nav: 'Workspaces', credits: 'Credits', creditsClose: 'Close credits', close: 'Close',
@@ -55,7 +56,7 @@ export const shellWords = {
     preparing: 'Preparing workspace…', loading: label => `Preparing ${label}`, openFailed: label => `Could not open ${label}`, backTitle: label => `Back to ${label} modes`,
     backSolutions: label => `Back to ${label} solutions`,
     closePanel: title => `Close ${title}`, panels: 'Panels', windows: 'Work windows', screen: 'Display',
-    domains: { uam: 'AAM', drone: trainingLabel.en, satellite: 'Satellite' },
+    domains: { aam: 'AAM', flight_design: 'Design', drone: flightLabel.en, uam: 'Operations', flight_lab: 'Research Lab', satellite: 'Satellite' },
     // The map bar's buttons stand for the rail's, which are named in Korean: their English names, by that name.
     tools: { '비행 계획': 'Flight plans', '운항 결과': 'Results', '운용 도구': 'Operations', '운용 환경': 'Environment', '시뮬레이션 설정': 'Simulation Setup', '이해관계자': 'Stakeholders', '운항 분석': 'Operations analysis',
       '컨트롤': 'Controls', '비행 컨트롤': 'Flight controls', '닫기': 'Close', '날씨': 'Weather', '날씨와 시간': 'Weather and time',
@@ -71,8 +72,18 @@ export const LANGUAGE_EVENT = 'aerodt-language';
 
 // Only display copy is translated here. The catalogue supplies membership, order and availability.
 const englishCards = {
-  'uam/flight_lab': ['Aircraft Analysis', 'Analyze aerodynamics and performance, tune the controller and run virtual flight tests.'],
-  'uam/flight_lab/tunnel': ['Aircraft Analysis', 'Analyze aerodynamics and performance in the virtual wind tunnel.'],
+  'uam/flight_design': ['Design', 'Airframe, flight model, controller and verification flights.'],
+  'uam/flight_design/shape': ['Airframe design', 'Airframe shape and parts.'],
+  'uam/flight_design/model': ['6-DOF model', 'Aerodynamic coefficients and the flight model.'],
+  'uam/flight_design/control': ['Controller tuning', 'Tune the controller gains and compare.'],
+  'uam/flight_design/check': ['Verification flight', 'Test flights by condition and their results.'],
+  'uam/flight_map': ['Flight simulation', 'Planned flights between two vertiports and their records.'],
+  'uam/flight_map/plan': ['Planned flight', 'Automatic or manual flight between two vertiports.'],
+  'uam/flight_map/records': ['Flight records', 'Flight replay and record comparison.'],
+  'uam/flight_map/flight': ['Planned flight', 'A planned flight on the map.'],
+  'uam/flight_lab': ['Research Lab', 'Virtual wind tunnel and thrust test.'],
+  'uam/flight_lab/tunnel': ['Virtual wind tunnel', 'Aerodynamic tests, fan and thrust, flight and wind.'],
+  'uam/flight_lab/thrust': ['Thrust test', 'Thrust, torque and power of a rotor and its motor.'],
   'uam/design_analysis': ['OpsSim', 'Design and analyze routes, vertiports, and flight operations.'],
   'uam/flight_test_twin': ['VehicleTwin', 'Configure and fly a KP-2 model or monitor a linked aircraft.'],
   'uam/flight_test_twin/vdt': ['Flight Simulation', 'Fly a KP-2 by hand, run automatic flight tests and tune its controller.'],
@@ -97,7 +108,7 @@ const englishCards = {
   'satellite/satellite_twin/hybrid': ['Hybrid Operations', 'Operate the constellation in real time, part by engineering models and part simulated.'],
   'uam/design_analysis/operations': ['Virtual Integrated Operations', 'Combine aircraft, route, and vertiport designs to simulate and evaluate UAM operations.'],
   'uam/design_analysis/operations_watch': ['Live operations status', 'Monitor a representative day of AAM operations at the current time.'],
-  'drone/flight_sim': [trainingLabel.en, 'Choose a multirotor or fixed-wing aircraft to practice vertical or runway takeoff.'],
+  'drone/flight_sim': [flightLabel.en, 'Free and planned flights of one aircraft.'],
   'drone/ai_labs': ['AI Labs', 'Onboard camera perception trials for drones.'],
   'drone/ai_labs/reality_view': ['Drone Reality View', 'Fly the camera quad and inspect four fisheye views, a stitched overhead view and the estimated 3D scene.'],
   'drone/flight_sim/fly': ['Multi-Rotor Sim', 'Take off vertically in a quadcopter, hexacopter, pusher VTOL, or KP‑2 Mini.'],
@@ -127,7 +138,7 @@ export function homeCardText(language, solution, item) {
   const source = item ?? solution;
   // Keep labels consistent with the picker when the catalogue comes from an older server.
   if(!item&&language==='ko'&&solution.domain==='drone'&&solution.id==='flight_sim')
-    return [trainingLabel.ko,source.line??''];
+    return [flightLabel.ko,source.line??''];
   if(!item&&language==='ko'&&solution.domain==='uam'&&solution.id==='operations_twin')
     return [source.label,'운항 서버와 기체 상태 동기화, 착륙 영상 분석'];
   if(!item&&solution.domain==='library'&&['uam','drone','satellite'].includes(solution.id))

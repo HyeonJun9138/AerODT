@@ -5,9 +5,12 @@ runner's lines back into states, a plan re-timed to the flight -- are pure and
 always run. The flight itself needs the runner to have been built, so those
 tests skip where it has not, and say so rather than passing quietly.
 """
-import pytest
+import os
 import subprocess
 
+import pytest
+
+from communication.python.native_model_artifacts import model_folder
 from models import flight_plan as fp
 from engine.simulation import flight_simulation, native_flight_engine as native
 from tests.web_live.test_flight_plan import NETWORK, VERTIPORTS
@@ -175,12 +178,13 @@ def test_a_plan_cannot_be_flown_where_nothing_has_been_built(tmp_path):
         native.run(plan(), root=tmp_path, runner=str(tmp_path / "missing.exe"))
 
 
-def test_the_runner_is_looked_for_where_a_build_leaves_it(tmp_path):
-    made = tmp_path / native.RUNNER_PATHS[0]
-    made.mkdir(parents=True)
-    (made / f"{native.RUNNER_NAME}.exe").write_text("")
-    assert native.runner_path(tmp_path).name.startswith(native.RUNNER_NAME)
-    assert native.available(tmp_path)
+def test_the_runner_is_looked_for_where_a_build_leaves_it(tmp_path, monkeypatch):
+    monkeypatch.delenv(native.RUNNER_ENV, raising=False)
+    assert native.runner_path(tmp_path) is None
+    made = model_folder(tmp_path) / f"aerodt_uam_flight_runner_v2{'.exe' if os.name == 'nt' else ''}"
+    made.parent.mkdir(parents=True)
+    made.write_text("")
+    assert native.runner_path(tmp_path) == made
 
 
 # ---------------------------------------------------------------- re-timing
@@ -310,3 +314,8 @@ def test_flight_weather_is_versioned_bounded_and_explicit_on_the_wire():
                 {**weather, "gust": 8}, {**weather, "snow_water_mm_h": -0.1}):
         with pytest.raises(ValueError, match="flight_weather"):
             native.render_input([], flight_weather=bad, **args)
+
+
+def test_a_route_without_goals_is_refused_and_does_not_end_the_program():
+    with pytest.raises(IndexError):
+        native._segment([], 0, {'north_m': 0., 'east_m': 0., 'down_m': 0.})

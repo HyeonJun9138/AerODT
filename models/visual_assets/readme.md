@@ -41,6 +41,8 @@ Terra 외부 텍스처, A320/GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 
 
 ## 목록
 
+라이브러리를 처음 만들 때의 목록이다. 그 뒤에 더한 드론, 기체, 사람, 시설까지 담은 전체 목록은 `gallery_index.json`이다.
+
 | ID | 이름 | 분류 | 표시 성격 |
 |---|---|---|---|
 | amvlab_a320 | A320 (logo-free) | aircraft/civilian | type_visualization |
@@ -55,11 +57,6 @@ Terra 외부 텍스처, A320/GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 
 | projectairsim_airtaxi | ProjectAirSim AirTaxi (quad tiltrotor UAM) | aircraft/civilian | specific |
 | x_57 | X-57 | aircraft/civilian | mission_visualization |
 | global_hawk | Global Hawk | aircraft/military | research_livery_military_origin |
-| kf21_like | KF-21 보라매 | aircraft/military | mission_visualization |
-| lowus_like | 저피탐 무인편대기 (LOWUS형) | aircraft/military | mission_visualization |
-| ew_uav_like | 전자전 무인기 (LOWUS 기체) | aircraft/military | mission_visualization |
-| swarm_drone | 군집 소형 무인기 (발사관형 배회 드론) | aircraft/military | mission_visualization |
-| rq4_global_hawk | RQ-4 글로벌호크 | aircraft/military | mission_visualization |
 | ace | Advanced Composition Explorer | spacecraft/satellites | mission_visualization |
 | acrimsat | Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A) | spacecraft/satellites | mission_visualization |
 | aim | Aeronomy of Ice in the Mesosphere | spacecraft/satellites | mission_visualization |

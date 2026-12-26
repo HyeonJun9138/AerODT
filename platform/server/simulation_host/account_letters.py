@@ -95,7 +95,7 @@ def _letter(sender, email, name, *, support, one_time=None, initial=False):
         heading = f"{name}님, 임시 비밀번호를 보내드립니다."
         heading_en = f"{name}, here is your one-time password."
         credential = one_time
-        note = "15분간 유효 · Valid for 15 minutes"
+        note = "15분간 유효 (Valid for 15 minutes)"
         credential_html = ('<span class="code" dir="ltr" style="font-family:Consolas,monospace;'
                            'font-size:20px;line-height:26px;color:#005f91;word-break:break-all">'
                            + escape(credential) + '</span>')

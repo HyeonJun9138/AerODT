@@ -1,12 +1,12 @@
-#include "civil_instruments.hpp"
+#include "aerodt/platform/drone_native/civil_instruments.hpp"
 
 #include <chrono>
 #include <cmath>
 #include <numbers>
 
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
 
-namespace aerodt::user_application::drone_native {
+namespace aerodt::platform::drone_native {
 namespace {
 struct InstrumentSettings {
   int barometer_interval_ms, magnetometer_interval_ms, rangefinder_interval_ms;
@@ -27,7 +27,7 @@ double PressurePa(double altitude) {
 }
 }  // namespace
 
-void CivilInstruments::Sample(const digital_twin::contracts::VehicleState& state, double home_msl_m) {
+void CivilInstruments::Sample(const engine::contracts::VehicleState& state, double home_msl_m) {
   const auto elapsed = state.time.elapsed;
   const double seconds = std::chrono::duration<double>(elapsed).count();
   const auto& orientation = state.orientation_body_to_ned;
@@ -37,7 +37,7 @@ void CivilInstruments::Sample(const digital_twin::contracts::VehicleState& state
   }
   if (Due(elapsed, magnetometer.sequence, kSettings.magnetometer_interval_ms)) {
     const auto field = orientation.Conjugate().Rotate({kSettings.field_north_ut, 0, kSettings.field_down_ut});
-    const auto angles = digital_twin::simulation::control::simple_flight::GroundTruthStateEstimator(state).RollPitchYawRad();
+    const auto angles = engine::simulation::control::simple_flight::GroundTruthStateEstimator(state).RollPitchYawRad();
     const auto level = foundation::math::Quaternion::FromRollPitchYaw(angles.x, angles.y, 0).Rotate(field);
     const double heading = std::atan2(-level.y, level.x) * 180 / std::numbers::pi;
     magnetometer = {magnetometer.sequence + 1, seconds, std::fmod(heading + 360, 360),
@@ -50,4 +50,4 @@ void CivilInstruments::Sample(const digital_twin::contracts::VehicleState& state
     rangefinder = {rangefinder.sequence + 1, seconds, valid ? distance : 0.0, valid};
   }
 }
-}  // namespace aerodt::user_application::drone_native
+}  // namespace aerodt::platform::drone_native

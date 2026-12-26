@@ -20,6 +20,10 @@ void TestRunRecorder() {
         workspace, "native-test", {{"physics", "fast-physics"}});
     manifest = recorder.ManifestPath();
     events = recorder.EventsPath();
+    // The new manifest goes over the one of the running run.
+    if (!std::filesystem::is_regular_file(manifest)) {
+      throw std::runtime_error("A running run has no manifest.");
+    }
     recorder.Write({
         .component = "test",
         .event = "started",
@@ -31,6 +35,9 @@ void TestRunRecorder() {
   std::ifstream manifest_stream(manifest);
   const std::string manifest_text((std::istreambuf_iterator<char>(manifest_stream)),
                                   std::istreambuf_iterator<char>());
+  if (std::filesystem::exists(manifest.string() + ".tmp")) {
+    throw std::runtime_error("The temporary manifest was left behind.");
+  }
   std::ifstream event_stream(events);
   const std::string event_text((std::istreambuf_iterator<char>(event_stream)),
                                std::istreambuf_iterator<char>());

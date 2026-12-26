@@ -1,7 +1,16 @@
-"""The runnable mission-conditioned baseline, separate from delivered networks."""
-MODEL_ID = "uam_mission_kinematic_v1"
+"""The runnable mission-conditioned baseline, separate from delivered networks.
+
+The entry of the model library, for the page. The forecast itself is C++
+(engine/live_twin/domains/uam/src/uam_trajectory.cpp) and writes the same
+name and label into its answers, so both come from one header.
+"""
+from foundation.native import load
+
+_native = load("uam_intent_model")
+
+MODEL_ID = _native.MODEL_ID
 MODEL = {
-    "model_id": MODEL_ID, "label": "임무와 비행 단계 예측", "family": "kinematic",
+    "model_id": MODEL_ID, "label": _native.LABEL, "family": "kinematic",
     "function": "궤적 예측", "application": "UAM", "applies_to": ["uam"],
     "scope": "최대 240초", "jobs": ["uam_prediction"], "ready": True, "reason": "",
     "requires": "현재 위치, 실제 속도, 활성 경유점, 비행 단계",

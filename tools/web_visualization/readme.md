@@ -64,8 +64,8 @@ node tools/web_visualization/replay_display_motion.mjs --label after --timing da
 node data/workspace/performance/probe_aircraft_motion.mjs after
 ```
 
-- `replay_live_twin.py`: 25초 주기·12초 지연 관측, 한 번의 수신 누락, 100초 단절이 있는 선회 항공기 하나를 1초 tick으로 Live Twin에 재생한다. stale·정지·점프 tick과 불연속 횟수(부드러움)와 진실 대비 오차(재현 정확도)를 구분해 `data/workspace/performance/live_twin_replay_<label>.json`에 저장한다. `--module`, `--catalog`로 다른 구현을 같은 입력에 적용해 비교한다. 외부 요청은 없다.
-- `replay_display_motion.mjs`: probe가 기록한 실제 도착·상태 시각으로 화면 보간 계층만 재생한다. 움직임은 기록된 항공기 속도로 합성하므로 서버 추정이 아니라 표시 계층의 정지 프레임 비율, 점프, 역행, 표시 지연을 측정한다. `--module`로 이전 구현과 비교하고 `--motion`으로 항공기 속도를 담은 다른 probe 파일을 지정한다.
+- `replay_live_twin.py`: 25초 주기, 12초 지연 관측, 한 번의 수신 누락, 100초 단절이 있는 선회 항공기 하나를 1초 tick으로 Live Twin에 재생한다. stale, 정지, 점프 tick과 불연속 횟수(부드러움)와 진실 대비 오차(재현 정확도)를 구분해 `data/workspace/performance/live_twin_replay_<label>.json`에 저장한다. `--module`, `--catalog`로 다른 구현을 같은 입력에 적용해 비교한다. 외부 요청은 없다.
+- `replay_display_motion.mjs`: probe가 기록한 실제 도착, 상태 시각으로 화면 보간 계층만 재생한다. 움직임은 기록된 항공기 속도로 합성하므로 서버 추정이 아니라 표시 계층의 정지 프레임 비율, 점프, 역행, 표시 지연을 측정한다. `--module`로 이전 구현과 비교하고 `--motion`으로 항공기 속도를 담은 다른 probe 파일을 지정한다.
 - `probe_aircraft_motion.mjs <label>`: 실행 중인 서버의 `/ws/live`를 50초 수신해 도착 간격, 공급자 갱신 간격, stale 비율, 불연속 프레임을 기록한다.
 
 
@@ -79,14 +79,34 @@ node data/workspace/performance/probe_aircraft_motion.mjs after
 ## 상호작용 끊김 프로브 (실제 Chrome)
 
 `interaction_stutter_check.mjs`는 Playwright로 별도 Chrome을 띄워 운영 페이지(`?diagnostics`)를 그대로 조작하며 단계별로 측정한다.
-지도 로딩, 휠 확대/축소, 드래그 회전·기울임, 버티포트로 비행, 버티포트 배치(커서 추종·우클릭 도구·슬라이더), 저장된 버티포트 수정, 항로 편집(호버·지점 추가), 스냅샷 수신 대기, 모델 등장, 기체 카메라 창 순서다.
+지도 로딩, 휠 확대/축소, 드래그 회전, 기울임, 버티포트로 비행, 버티포트 배치(커서 추종, 우클릭 도구, 슬라이더), 저장된 버티포트 수정, 항로 편집(호버, 지점 추가), 스냅샷 수신 대기, 모델 등장, 기체 카메라 창 순서다.
 
 ```bash
 node tools/web_visualization/interaction_stutter_check.mjs --url http://127.0.0.1:8766/?diagnostics --label after --root D:/AeroDT --vertiport VP001
 ```
 
-- `--root`를 주면 `/static`, `/visualization`, `/communication`의 JS/CSS를 그 폴더에서 서빙하므로, 같은 서버·같은 데이터로 두 소스 트리를 비교할 수 있다(운영 페이지의 캐시는 건드리지 않는다).
-- 서버에는 GET과 상태를 바꾸지 않는 두 POST(`/api/simulation/vertiports/preview`, `/api/simulation/routes/conflicts`)만 보낸다. 저장·삭제·시나리오 제어는 204로 막고 횟수를 기록한다.
+- `--root`를 주면 `/static`, `/visualization`, `/communication`의 JS/CSS를 그 폴더에서 서빙하므로, 같은 서버, 같은 데이터로 두 소스 트리를 비교할 수 있다(운영 페이지의 캐시는 건드리지 않는다).
+- 서버에는 GET과 상태를 바꾸지 않는 두 POST(`/api/simulation/vertiports/preview`, `/api/simulation/routes/conflicts`)만 보낸다. 저장, 삭제, 시나리오 제어는 204로 막고 횟수를 기록한다.
 - 단계마다 `postRender` 프레임 간격, `PerformanceObserver` long task, 표시 메서드 실행 시간(`cpu`), WebGL 호출(`glCalls`: `getProgramParameter`가 Direct3D 프로그램 링크 대기)을 남긴다. 결과는 `data/workspace/performance/interaction_stutter_<label>.json`과 단계별 PNG.
 - 이 PC는 원격 데스크톱 32 Hz라 30~32 fps가 상한이다. fps보다 `longTasks`, `frame.maxMs`, `glCalls.getProgramParameter.totalMs`를 비교한다.
-- 패널 버튼(모드·탭·지도에서 선택·항로 추가)은 Playwright 클릭이 5 s 안에 되지 않으면 스크립트 클릭으로 누른다(측정 대상은 표시이지 포인터가 아니다). 그래도 단계가 실패하면 `phases[*].failure`에 남으므로, 수치를 읽기 전에 이 필드와 `mapLoad.resources.slowest[].start`(페이지 시작이 늦은 실행: 서버가 바빴던 것)를 먼저 확인한다.
+- 패널 버튼(모드, 탭, 지도에서 선택, 항로 추가)은 Playwright 클릭이 5 s 안에 되지 않으면 스크립트 클릭으로 누른다(측정 대상은 표시이지 포인터가 아니다). 그래도 단계가 실패하면 `phases[*].failure`에 남으므로, 수치를 읽기 전에 이 필드와 `mapLoad.resources.slowest[].start`(페이지 시작이 늦은 실행: 서버가 바빴던 것)를 먼저 확인한다.
+
+## 모든 화면 기능 둘러보기 (이전 프로그램과 새 프로그램 비교)
+
+`all_screens/tour.py`는 실제 Chrome으로 화면 기능 240여 개를 사용자가 누르는 순서대로 실행하고, 이전 프로그램과 새 프로그램의 결과를 기능별로 나란히 놓는다. 서버는 프로그램마다 별도 포트(18962)와 별도 작업 폴더로 띄우고 끝나면 끈다. 자료 제공처에는 요청하지 않는다.
+
+```bash
+data/workspace/environment/web_venv/Scripts/python.exe tools/web_visualization/all_screens/tour.py --out <폴더>
+```
+
+- 비교 대상 네 가지: 단계마다 읽은 값(fact), 화면에 보이는 모든 글과 단추와 그림, 서버의 모든 응답(백만분의 1 차이까지), 오류와 끊긴 요청. 이전 프로그램을 여러 번 돌려 매번 같았던 것만 기준이다.
+- 기준: `data/workspace/native_parity/screens`의 `old_program.json`과 `old_answers.json.xz`(저장소 밖). 새 기준은 `--twice --old-root <프로그램 폴더>`로 만든다. 그 프로그램을 두 번 동시에 둘러보고 두 번 다 같았던 것만 남긴다. 지금 프로그램을 기준으로 남기려면 `--old-root .`을 준다. `--name old_third --program old`의 결과를 더하려면 `--keep`.
+- 화면에 필요한 자료: `data/workspace/native_parity/screens`의 `extra`(위성 궤도 `saved_gp.json.gz`, 실시간 모니터링의 하루 `aam_watch`, 공역 `airspace`, 지형 `terrain`)와 `orthophoto.mbtiles`(항공 사진)를 있으면 스스로 쓴다. 다른 자료는 `--extra <폴더>`, `--orthophoto <파일>`로 준다. 없으면 그 화면은 자료가 없다고 적고 넘어간다.
+- `--area map cinema`, `--only day.play`, `--program old|new`, `--rest`(안 된 것만), `--compare`(저장된 결과만 비교).
+- `--plant all`: 새 프로그램에 잘못 24가지를 일부러 넣고(`planted.py`) 둘러보기가 알아채는지 확인한다. 소스 파일은 바뀌지 않는다. 하나라도 놓치면 종료 코드 1이다.
+- `gaps.py <프로그램 결과 폴더>`: 화면에 보였지만 한 번도 누르지 않은 단추의 목록.
+- 결과: `<폴더>/RESULT.md`(기능별 표), `result.json`, `sheets/<분야>.jpg`(이전과 새 화면을 나란히 모은 그림). 이전에 되던 기능이 새 프로그램에서 안 되면 종료 코드 1이다.
+- 드론 리얼리티 뷰의 인식 모델이 없는 컴퓨터에서는 비행까지만 확인한다.
+- 비행체 설계의 AVL 해석과 AI 최적화까지 확인하려면 `AERODT_DESAIN_ROOT`와 `AERODT_DESAIN_PYTHON`에 DESAIN 폴더와 그 Python을 지정한 뒤 실행한다. 지정하지 않으면 설치되지 않았다는 화면만 확인한다.
+- AAM 화면에서 착륙과 반납까지 이어지는 네 비행: `--only flights.design flights.joby flights.drone flights.many`. 누른 뒤 첫 그림까지의 시간, 초당 그림 수, 화면이 튄 자리를 함께 적는다. 창 크기는 `AERODT_TOUR_SIZE=1280x720`으로 바꾼다.
+- 새 기능은 `all_screens/areas/<분야>.py`에 장면(`@scene`)과 단계(`t.step`)로 더한다. 작성법은 `steps.py` 머리말에 있다.

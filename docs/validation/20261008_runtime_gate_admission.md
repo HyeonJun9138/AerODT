@@ -14,7 +14,7 @@ VP022/024/025의 실제 GATE 8/8은 유령 점유가 아니다. 실제 점유·�
 
 - 계획/실제 감사: `data/workspace/logs/runs/20261008T051603Z-c1e59e4f/gate_balance.json`
 - 재현 코드: `project_support/gate_deadlock_work/audit_gate_balance.py`
-- 변경 설계: `project_support/docs/adr/20261008_runtime_gate_admission.md`
+- 변경 설계: `docs/adr/20261008_runtime_gate_admission.md`
 
 ## 구현
 
@@ -26,20 +26,20 @@ FATO, 현재 택시 경로, terminal 경로, 도착 대기점과 진입 순서�
 
 ## 자동시험
 
-`project_support/environment/web_venv/Scripts/python.exe -m pytest`로 아래 파일을 함께 실행했다.
+`data/workspace/environment/web_venv/Scripts/python.exe -m pytest`로 아래 파일을 함께 실행했다.
 
 ```text
-project_support/tests/web_live/test_gate_admission.py
-project_support/tests/web_live/test_gate_admission_engine.py
-project_support/tests/web_live/test_psu_sequencing.py
-project_support/tests/web_live/test_departure_reserve_deadlock.py
-project_support/tests/web_live/test_holding_backpressure.py
-project_support/tests/web_live/test_scenario_engine.py
-project_support/tests/web_live/test_fato_resource_utilization.py
-project_support/tests/web_live/test_vertiport_resource_reporting.py
-project_support/tests/web_live/test_vertiport_gate_access.py
-project_support/tests/web_live/test_scenario_session.py
-project_support/tests/web_live/test_ground_operations.py
+tests/web_live/test_gate_admission.py
+tests/web_live/test_gate_admission_engine.py
+tests/web_live/test_psu_sequencing.py
+tests/web_live/test_departure_reserve_deadlock.py
+tests/web_live/test_holding_backpressure.py
+tests/web_live/test_scenario_engine.py
+tests/web_live/test_fato_resource_utilization.py
+tests/web_live/test_vertiport_resource_reporting.py
+tests/web_live/test_vertiport_gate_access.py
+tests/web_live/test_scenario_session.py
+tests/web_live/test_ground_operations.py
 ```
 
 최종 **187 PASS / 20.61초**, 기존 Starlette/httpx deprecation 경고1개.
@@ -57,7 +57,7 @@ assertion의 기준을 낮추지 않았다. 조사 중 발생한 기대값 불�
 ## 실제 물리 비행
 
 ```powershell
-project_support/environment/web_venv/Scripts/python.exe -m pytest project_support/tests/validation/test_gate_admission_native.py -q
+data/workspace/environment/web_venv/Scripts/python.exe -m pytest tests/validation/test_gate_admission_native.py -q
 ```
 
 최종 **2 PASS / 48.12초**. 각 시설에 GATE1개, 실제 ground controller·시설 보고·

@@ -259,7 +259,7 @@ def record(workspace, output, region, requests, seats, *, recover=None, plan_fil
                              done=a.completed, cancelled=a.cancelled, failed=a.failed,
                              battery_pct=round(a.battery_pct, 3), charge_state=a.energy.charge_state,
                              native=a.pilot_active, lat=a.latitude, lon=a.longitude, alt=a.altitude,
-                             instruction=a.instruction, velocity=a.speed_mps,
+                             instruction=dict(a.instruction), velocity=a.speed_mps,
                              gate=a.clearance and a.clearance.stand, hold_s=a.hold_seconds))
         tmp = recorder.directory / 'status.tmp'
         tmp.write_text(json.dumps(dict(summary=state, aircraft=rows, problems=engine.problems[:8]),

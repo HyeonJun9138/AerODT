@@ -2,21 +2,20 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/simulation/control/simple_flight/airframe.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/multirotor_mixer.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/simple_flight_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/airframe.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/multirotor_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/simple_flight_mixer.hpp"
 
 namespace {
 
-using aerodt::digital_twin::simulation::control::simple_flight::Airframe;
-using aerodt::digital_twin::simulation::control::simple_flight::ControlAxes;
-using aerodt::digital_twin::simulation::control::simple_flight::MixerParameters;
-using aerodt::digital_twin::simulation::control::simple_flight::MultirotorMixer;
-using aerodt::digital_twin::simulation::control::simple_flight::ParseAirframe;
-using aerodt::digital_twin::simulation::control::simple_flight::SimpleFlightMixer;
-using aerodt::digital_twin::simulation::control::simple_flight::TiltrotorMixer;
-using aerodt::digital_twin::simulation::control::simple_flight::TopologyOf;
-using aerodt::digital_twin::simulation::control::simple_flight::ToString;
+using aerodt::engine::simulation::control::simple_flight::Airframe;
+using aerodt::engine::simulation::control::simple_flight::ControlAxes;
+using aerodt::engine::simulation::control::simple_flight::MultirotorMixer;
+using aerodt::engine::simulation::control::simple_flight::ParseAirframe;
+using aerodt::engine::simulation::control::simple_flight::SimpleFlightMixer;
+using aerodt::engine::simulation::control::simple_flight::TiltrotorMixer;
+using aerodt::engine::simulation::control::simple_flight::TopologyOf;
+using aerodt::engine::simulation::control::simple_flight::ToString;
 
 void Near(double actual, double expected, double tolerance, const char* label) {
   if (std::abs(actual - expected) > tolerance) {

@@ -19,8 +19,6 @@
   "{} 자원 레이아웃": "{} resource layout",
   "{}, {} → {}, 저장 유도로 경로": "{}, {} → {}, saved taxiway route",
   "설계 축 정렬, 충전 라벨은 외곽 안내선 표시 (실제 시설 위치 변경 없음)": "Aligned to the design axis, charging labels shown on outer leader lines (actual facility positions unchanged)",
-  "지상 이동 (주기장 → FATO)": "Taxi (stand → FATO)",
-  "지상 이동 (FATO → 주기장)": "Taxi (FATO → stand)",
   "접근 중": "On approach",
   "출발지 지상": "On ground at origin",
   "출발": "Departure",

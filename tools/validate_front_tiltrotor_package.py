@@ -12,7 +12,8 @@ PACKAGE=ROOT/'models/packages/vehicles/air/front_tiltrotor_uam/0.1.0'
 def validate(probe):
     manifest=json.loads((PACKAGE/'manifest.json').read_text())
     base=PACKAGE.parents[1]/manifest['base_package']/'representative_config_v77.hpp'
-    if hashlib.sha256(base.read_bytes()).hexdigest()!=manifest['base_header_sha256']:
+    # The text counts, not the line ends a checkout gives it.
+    if hashlib.sha256(base.read_bytes().replace(b'\r\n',b'\n')).hexdigest()!=manifest['base_header_sha256']:
         raise ValueError('Calibrated H2 baseline changed')
     actual=json.loads(subprocess.check_output([str(Path(probe).resolve()),'--describe','front_tiltrotor'],cwd=ROOT,text=True))
     for key in ('package_id','version','airframe','controller','physics','rotor_count','tilt_count','rotor_supported_turn_speed_mps'):

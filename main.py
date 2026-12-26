@@ -17,7 +17,7 @@ def main():
     if not python.is_file():
         python = root / 'data/workspace/environment/web_venv/bin/python'
     if not python.is_file():
-        print('GUI Python environment is missing. See platform/server/web_dashboard/README.md.')
+        print('프로그램이 쓸 Python 환경이 없습니다. README.md의 "새 PC에서 준비하기"를 확인해 주세요.')
         return 1
     try:
         arguments = sys.argv[1:]

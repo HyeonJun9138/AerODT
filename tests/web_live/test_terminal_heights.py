@@ -31,21 +31,22 @@ def test_invalid_terminal_height_is_rejected(key, value):
         record("A", 37, **{key: value})
 
 
-@pytest.mark.parametrize("direct", [False, True])
-def test_shared_fato_uses_departure_and_arrival_heights_without_path_mutation(direct):
+def test_shared_fato_uses_departure_and_arrival_heights_without_path_mutation():
     ports = [record("A", 37, takeoff_height_m=45, landing_height_m=65),
              record("B", 37.05, takeoff_height_m=80, landing_height_m=55)]
     nodes = [dict(id="W", name="W", latitude=37.025, longitude=127,
                   altitude_m=300, altitude_reference="agl")]
     links = [dict(id="L1", **{"from": "fato:A:F1", "to": "W", "segment": "C"}),
-             dict(id="L2", **{"from": "W", "to": "fato:B:F1", "segment": "G"})]
-    network = rn.network(nodes, [] if direct else links, ports)
+             dict(id="L2", **{"from": "W", "to": "fato:B:F1", "segment": "G"}),
+             dict(id="L3", **{"from": "fato:B:F1", "to": "W", "segment": "C"}),
+             dict(id="L4", **{"from": "W", "to": "fato:A:F1", "segment": "G"})]
+    network = rn.network(nodes, links, ports)
     assert network["fatos"][1]["landing_height_m"] == 55
     assert network["fatos"][1]["hover_m"] == 80
-    path = (fp.direct_path if direct else fp.air_path)(network, "fato:A:F1", "fato:B:F1")
+    path = fp.air_path(network, "fato:A:F1", "fato:B:F1")
     assert path["ground"][0]["altitude_m"] == 45
     assert path["ground"][-1]["altitude_m"] == 55
-    reverse = fp.direct_path(network, "fato:B:F1", "fato:A:F1")
+    reverse = fp.air_path(network, "fato:B:F1", "fato:A:F1")
     assert [reverse["ground"][i]["altitude_m"] for i in (0, -1)] == [80, 65]
     # A supplied candidate may have been made before an editor changed heights.
     path["ground"][0]["altitude_m"] = 30
@@ -66,10 +67,11 @@ def test_shared_fato_uses_departure_and_arrival_heights_without_path_mutation(di
 
 
 def test_legacy_endpoint_hover_height_is_preserved():
-    network = {"nodes": [], "links": [], "fatos": [
-        dict(id="fato:A:F1", vertiport="A", latitude=37, longitude=127, hover_m=42),
-        dict(id="fato:B:F1", vertiport="B", latitude=37.05, longitude=127, hover_m=53)]}
-    path = fp.direct_path(network, "fato:A:F1", "fato:B:F1")
+    network = {"nodes": [dict(id="W", name="W", latitude=37.025, longitude=127, altitude_m=300)],
+               "links": [{"from": "fato:A:F1", "to": "W", "segment": "C"}, {"from": "W", "to": "fato:B:F1", "segment": "G"}],
+               "fatos": [dict(id="fato:A:F1", vertiport="A", latitude=37, longitude=127, hover_m=42),
+                         dict(id="fato:B:F1", vertiport="B", latitude=37.05, longitude=127, hover_m=53)]}
+    path = fp.air_path(network, "fato:A:F1", "fato:B:F1")
     assert [path["ground"][i]["altitude_m"] for i in (0, -1)] == [42, 53]
 
 

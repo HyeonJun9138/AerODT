@@ -49,8 +49,7 @@ def load_modules(root: Path = ROOT, folder: Path = MODULE_ROOT, *, runtime_only=
         if runtime_only:
             # The image contains each runtime and its versioned assets. Source
             # checkouts still require every test, design record and build tool.
-            support = ("tests/", "docs/", "tools/",
-                       "tools/deployment/")
+            support = ("tests/", "docs/", "tools/", "pytest.ini")
             owned = [item for item in owned if not item.startswith(support)]
         missing = tuple(item for item in owned if not (root / item).exists())
         status = body.get("status", "available")

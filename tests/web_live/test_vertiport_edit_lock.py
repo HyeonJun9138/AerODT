@@ -23,16 +23,16 @@ def test_unlocked_edit_allows_existing_create():
     app = FastAPI()
     app.include_router(create_simulation_router(Ports(), edit_state=lambda: {'locked': False}))
     assert TestClient(app).post('/api/simulation/vertiports',json={}).status_code == 201
-import threading
 import pytest
+from engine.simulation.scenario_engine import ScenarioEngine
 from solutions.aam.integrated_operations.mission.scenario_session import ScenarioSession
 
 @pytest.mark.parametrize('state',['playing','paused'])
 def test_session_rejects_edit_in_active_states(state):
-    session=object.__new__(ScenarioSession);session._lock=threading.RLock();session.state=state
+    session=ScenarioSession.bare(state=state)
     with pytest.raises(PermissionError):session.edit_infrastructure(lambda:None)
 
 def test_infrastructure_change_blocks_stale_plan_replay():
-    session=object.__new__(ScenarioSession);session._lock=threading.RLock();session.state='ready';session.engine=object()
+    session=ScenarioSession.bare(state='ready',engine=ScenarioEngine.bare())
     assert session.edit_infrastructure(lambda:42)==42
     with pytest.raises(ValueError,match='다시'):session.play()

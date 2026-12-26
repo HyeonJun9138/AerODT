@@ -55,7 +55,7 @@ Communication adapter가 `as_dict`와 `from_dict`를 사용해 같은 내용을 
 | `report_airborne` | 이륙 완료 보고 |
 | `report_landed` | 착륙 완료 보고 |
 | `report_gate` | 도착 GATE 정차 보고 |
-| `acknowledgement` | PSU 메시지 수신·수락 확인 |
+| `acknowledgement` | PSU 메시지 수신, 수락 확인 |
 | `unable` | 지시 수행 불가 보고 |
 
 요청 공통 필드에 `reference_message_id`와 `reason`을 추가한다. 보고는 새로운
@@ -94,11 +94,11 @@ Communication adapter가 `as_dict`와 `from_dict`를 사용해 같은 내용을 
 
 ```text
 Runtime/Simulation -> Vertiport: 실제 지상 위치 관측
-Vertiport -> PSU: 최단·차선 지상경로 제안과 현재 경로 점유 사실
+Vertiport -> PSU: 최단, 차선 지상경로 제안과 현재 경로 점유 사실
 Simulation -> PSU: 실행 가능한 비행 FATO 후보, 터미널 경로 중첩, 현재 교통 관측
 Vertiport -> PSU: VertiportResourceReport
 PSU -> Pilot: 선택된 FATO와 출발 허가 또는 대기 결과
-Pilot -> Runtime: 허가를 반영한 지상이동·이륙 조종 명령
+Pilot -> Runtime: 허가를 반영한 지상이동, 이륙 조종 명령
 ```
 
 `VertiportGroundControl`은 해당 시설의 유도로 그래프에서 최단 경로와, 존재할 경우
@@ -106,8 +106,8 @@ Pilot -> Runtime: 허가를 반영한 지상이동·이륙 조종 명령
 거리와 방해 기체가 붙는다. 이 제안은 이동 허가가 아니며 별도 외부 wire 보고를
 강제하지 않는다. 현재 동일 프로세스에서는 typed 반환값으로 PSU 비교 단계에 전달한다.
 
-`PsuSequencer`가 지상경로 제안과 FATO 후보의 운항 순서를 비교하고, 시설 보고·패드 점유·터미널 경로
-중첩·대기 도착편 우선순위·최소 출발 간격을 해석하며, 최종 출발 슬롯을 허가하거나
+`PsuSequencer`가 지상경로 제안과 FATO 후보의 운항 순서를 비교하고, 시설 보고, 패드 점유, 터미널 경로
+중첩, 대기 도착편 우선순위, 최소 출발 간격을 해석하며, 최종 출발 슬롯을 허가하거나
 대기시킨다. `ScenarioEngine`은 계획 시각을 감지하고 관측 및 버티포트 제안을 전달하며,
 선택된 지상경로를 좌표계에 배치하고 실행한다. 유도로 탐색이나 경로 선택을 하지 않는다.
 PSU의 허가가 반환된 뒤에만 엔진이 해당 결과를 조종사 실행 흐름에 적용한다.
@@ -129,7 +129,7 @@ Simulation은 현재 위치, 비행 단계, 예상 잔여시간과 도착 진입
 
 두 모드는 남은 계획 항로를 따라 계산한 ETA를 공통 입력으로 사용한다. 수동 기체는
 실제 3차원 위치를 아직 지나지 않은 항로 구간에 투영하고, 해당 구간 복귀와 남은
-polyline을 구간별 속도·상승률·강하율로 계산한다. 착륙점까지의 직선거리는 요청
+polyline을 구간별 속도, 상승률, 강하율로 계산한다. 착륙점까지의 직선거리는 요청
 기준으로 사용하지 않는다.
 
 PSU는 요청을 수신한 뒤 도착 순번, FATO와 접근 가능 여부를 판단한다. GATE는 실제
@@ -160,13 +160,13 @@ PSU→Pilot 응답은 `이륙 FATO 보호 대기`이며 Pilot은 기존 대기 �
 | `assisted` | 고도 유지 등 조종 보조 기능의 출력 |
 | `automatic` | 자동 조종사가 만든 유도 출력 |
 
-명령은 식별자, 조종사·기체·비행 식별자, 순번, 발행·만료 시각, 비행 모드와
+명령은 식별자, 조종사, 기체, 비행 식별자, 순번, 발행, 만료 시각, 비행 모드와
 `throttle`, `roll`, `pitch`, `yaw`를 가진다. 자동 유도가 활성화되면
 `PilotGuidanceGoal`에 heading, NED down, 속도 목표를 함께 넣는다. 명령은 현재
 기체 상태가 아니며 Runtime이 명령을 적용한 뒤에도 권위 있는 상태는 Runtime의
 World와 entity에만 존재한다.
 
-대화형 수동 비행과 그 안의 자동조종·고도유지는 현재 이 계약을 사용한다. 기존
+대화형 수동 비행과 그 안의 자동조종, 고도유지는 현재 이 계약을 사용한다. 기존
 native 일정 비행의 `RoutePilotCommand`도 동일한 Pilot에서 Runtime으로의 typed
 직접 호출 경계를 따르지만 C++ 제어 goal variant를 사용하므로 JSON wire 계약으로
 직렬화하지 않는다.

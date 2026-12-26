@@ -1,5 +1,5 @@
 import {diskPose} from './section_geometry.js';
-import {btn,fold,check,choices,graph,hint,icon,line,num,smart} from './instruments.js';
+import {btn,fold,check,choices,graph,icon,line,num,smart} from './instruments.js';
 
 // A fixed, still-air test stand. Project the current design report into
 // the tunnel without advancing a mission or copying its controller state.
@@ -44,17 +44,17 @@ export function targets(g,t){
   g.motors.forEach((m,i)=>{
     const place=m.pusher?t('푸셔','Pusher'):(m.x>0?t('전방','Front'):t('후방','Rear'))+' '+
       (m.y>0?t('우측','right'):t('좌측','left'));
-    list.push([String(i),'M'+(i+1)+' · '+place]);
+    list.push([String(i),'M'+(i+1)+', '+place]);
   });
   return list;
 }
 
 export function tunnelMode(v){
   const {t}=v;
-  const modes=[['tunnel',t('공력 시험','Aero')],['thrust',t('추력 시험','Thrust')]];
-  if(v.stage)modes.splice(1,0,['powered',t('송풍 + 추력','Wind + thrust')]);
-  if(v.book?.directional_wind)modes.push(['airborne',t('비행 + 바람','Flight + wind')]);
-  return choices('tab',modes,v.tab==='tunnel'&&v.spin?'powered':v.tab,'fl-test-mode');
+  const modes=[['tunnel',t('공력 시험','Aero')]];
+  if(v.stage)modes.push(['powered',t('송풍과 추력','Wind and thrust')]);
+  if(v.book?.directional_wind)modes.push(['airborne',t('비행과 바람','Flight and wind')]);
+  return choices('tab',modes,v.tab==='flight'?'airborne':v.spin?'powered':v.tab,'fl-test-mode');
 }
 
 // Keep the newton input usable for both small drones and passenger aircraft.
@@ -72,7 +72,7 @@ export function powerSetting(requested,rated){
 function sweepTitle(s,t){
   if(s.auto)return t('일시 정지','Pause');
   if(s.paused)return t('계속','Resume');
-  return t('0 → 100% 시험','0 → 100% sweep');
+  return t('0에서 100 % 시험','0 to 100% sweep');
 }
 function slider(key,label,value,limit,unit){
   const max=setting(limit,key,limit),now=setting(value,key,limit);
@@ -101,7 +101,7 @@ export function thrustPanel(v){
   const select=`<label class="fl-text fl-drive">${t('구동 대상','Drives')}<select data-stand="target">${options.join('')}</select></label>`;
   const sweep=v.stage?btn('load:sweep',sweepTitle(s,t),
     s.auto?'pause':'play','fl-accent'):'';
-  return tunnelMode(v)+select+
+  return select+
     slider('power',t('입력 전력','Input power'),s.power,100,'%')+
     slider('thrust',t('모터당 추력','Thrust per motor'),load.thrust,load.rated,'N')+
     (g.tilt_count?slider('tilt',t('틸트 각도','Tilt angle'),s.tilt,90,'°'):'')+
@@ -111,20 +111,13 @@ export function thrustPanel(v){
     (v.stage?choices('tracer',[['line',t('유선','Traces')],['smoke',t('연무','Smoke')],['off',t('흐름 끄기','Hide flow')]],
         v.flow?v.flowStyle:'off')+
       '<div class="fl-display-options">'+check(t('추력 벡터','Thrust vectors'),s.arrows,'load:arrows')+
-      check(t('회전면 압력차','Disk Δp'),s.diskPressure,'load:diskPressure')+'</div>'+
-      (v.flow?hint(t('후류의 청록과 주황은 로터 축을 기준으로 서로 반대 방향의 회전입니다.','Cyan and amber mark opposite rotations about the rotor axis.')):''):'')+
+      check(t('회전면 압력차','Disk Δp'),s.diskPressure,'load:diskPressure')+'</div>':'')+
     fold('static',t('추력 곡선과 상세 결과','Thrust curve and details'),`<dl class="fl-stats">${readings.map(([label,key,unit])=>
       `<div><dt>${label}</dt><dd><span data-reading="${key}"></span><small>${unit}</small></dd></div>`).join('')}</dl>
     <div class="fl-thrust-plot">${thrustPlot(v)}</div>`+
     line(t('수직 추력 / 중량','Vertical thrust / weight'),'<span data-reading="ratio"></span>')+
     line(t('모터당 최대 추력','Max thrust per motor'),smart(load.rated)+' N')+
-    line(t('공기 밀도','Air density'),num(r.rho,3)+' kg/m³')+
-    (v.stage?hint(t('회전면을 눌러 모터 하나를 선택하세요. 한 번 더 누르면 전체 모터로 돌아갑니다.',
-      'Select a rotor in the 3D view to isolate it. Select it again to run all motors.')):'')+
-    hint(t('송풍을 끈 고정대에서 모터별 정상 추력을 추정합니다. 호버는 양력 로터를 수직으로 놓고 기체 중량에 맞춥니다.',
-      'Steady estimates on a fixed stand in still air. Hover sets vertical lift equal to aircraft weight.'))+
-    hint(t('후류 속도는 장애물이 없는 먼 하류의 이론값입니다. 지면 효과와 로터 간 간섭은 추력에 반영하지 않습니다.',
-      'Far-wake speed assumes unobstructed flow. The thrust estimate excludes ground effect and rotor interference.')));
+    line(t('공기 밀도','Air density'),num(r.rho,3)+' kg/m³'));
 }
 
 
@@ -164,8 +157,8 @@ export function thrustBar(t,interactive){
   const values=[[t('합력','Resultant'),'net','N'],[t('수직','Vertical'),'up','N'],[t('전방','Forward'),'forward','N'],[t('소비 전력','Power'),'kw','kW']];
   return '<div class="fl-inflight">'+values.map(([label,key,unit])=>
     `<div class="fl-fact"><span>${label}</span><b data-reading="${key}"></b><small>${unit}</small></div>`).join('')+'</div>'+
-    `<div class="fl-footnote"><span>${icon('info')}${t('정지 공기 · 정적 추력 추정','Still air · Static thrust estimate')}</span>
-      ${interactive?'<span>'+t('회전면 선택 · 한 번 더 누르면 전체 구동','Select one rotor · Select again for all')+'</span>':''}</div>`;
+    `<div class="fl-footnote"><span>${icon('info')}${t('정지 공기, 정적 추력 추정','Still air, static thrust estimate')}</span>
+      ${interactive?'<span>'+t('회전면 선택, 한 번 더 누르면 전체 구동','Select one rotor, select again for all')+'</span>':''}</div>`;
 }
 
 export function adjustStand(v,el,final){
@@ -180,7 +173,7 @@ export function adjustStand(v,el,final){
     const load=key==='thrust'?staticThrust(v.d,v.stats,s):null;
     if(!el.value||!el.validity.valid){
       el.value=setting(load?.thrust??s[key],key,load?.rated);
-      v.notify(t('허용 범위를 확인하세요.','Check the limits.')+' 0–'+el.max,true);
+      v.notify(t('허용 범위','Limits')+' 0~'+el.max,true);
       return;
     }
     if(load)s.power=powerSetting(Number(el.value),load.rated);

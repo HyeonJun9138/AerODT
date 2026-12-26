@@ -1,3 +1,5 @@
+import math
+
 from engine.simulation.holding_queue import HoldingQueue,positions,fato_positions,relative,nearby
 
 ANCHOR=(37.5,127.,330.)
@@ -37,23 +39,36 @@ def test_unknown_or_rejected_airspace_is_not_allocated():
     assert q.reserve('a','VP',positions(ANCHOR,INBOUND),ANCHOR,0,120,45,lambda p:False) is None
 
 
-def test_survey_order_uses_current_rank_and_keeps_live_occupancy_outside_the_geometry_cache(monkeypatch):
-    from engine.simulation import holding_queue as h
+def test_survey_order_uses_current_rank_and_keeps_live_occupancy_outside_the_geometry_cache():
+    pad, entry, rejoin = (37., 127., 100.), (37.01, 127., 100.), (37.002, 127., 100.)
+    # Two places around the pad are open: 10 m north of it, 110 m high, and 20 m east of it, 115 m high.
+    open_places = {(10., 0.): 110., (0., 20.): 115.}
+    surveyed = []
 
-    points = [(1, 0, (37., 127., 110.), 2.), (2, 90, (37., 128., 115.), 3.)]
-    monkeypatch.setattr(h, "surveyed_sites", lambda *args: points)
+    def floor(latitude, longitude, radius, open_ground_margin_m=None):
+        surveyed.append((latitude, longitude))
+        if open_ground_margin_m is None:
+            return 0.  # Nothing stands on the way there.
+        north, east, _ = relative(pad, (latitude, longitude, 0.))
+        return next((height for (x, y), height in open_places.items() if math.hypot(north - x, east - y) < 1.), math.inf)
+
     q = HoldingQueue()
 
     def options(rank):
-        return list(q.surveyed_candidates("V", "F", (37., 127., 100.), INBOUND, ANCHOR, rank, 10., 20., 3., None))
+        return list(q.surveyed_candidates("V", "F", pad, entry, rejoin, rank, 10., 20., 3., floor))
 
-    h._ordered_sites.cache_clear()
+    def shown(choice):
+        name, place = choice
+        return name, tuple(round(value, 6) for value in relative(pad, place)[:2]), place[2]
+
     first = options(1)
-    assert first[0] == ("Q1-R1-000", (37., 127., 110.))
-    assert options(1) == first and h._ordered_sites.cache_info().hits == 1
-    assert options(2)[0] == ("Q2-R2-090", (37., 128., 120.))
-    assert options(7)[0] == ("Q7-R2-090", (37., 128., 160.))
+    assert [shown(choice) for choice in first] == [("Q1-R1-000", (10., 0.), 110.), ("Q1-R2-090", (0., 20.), 115.)]
+    asked = len(surveyed)
+    assert options(1) == first and len(surveyed) == asked, "the ground does not move: it is surveyed once"
+    assert shown(options(2)[0]) == ("Q2-R2-090", (0., 20.), 120.)
+    assert shown(options(7)[0]) == ("Q7-R2-090", (0., 20.), 160.)
     assert q.reserve("A", "V", first, ANCHOR, 0., 120., 45., lambda p: True)["target"] == first[0][1]
+    assert options(1) == first, "the survey does not know who waits where"
     assert q.conflicts(first[0][1], ANCHOR, 120., 45., ["A"])
     q.release("A")
     assert not q.conflicts(first[0][1], ANCHOR, 120., 45., ["A"])

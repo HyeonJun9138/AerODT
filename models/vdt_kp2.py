@@ -1,12 +1,20 @@
-"""Read the KP2 aircraft definitions used by both the plant and the controller."""
+"""Read the KP2 aircraft definitions used by both the plant and the controller.
 
-from bisect import bisect_right
+The files of a package are read here. The tables and the aircraft model made of them are C++, and so is everything
+calculated with them: include/aerodt/models/models_vdt_kp2.hpp.
+"""
+
 from copy import deepcopy
 from functools import lru_cache
 import json
 import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
+
+from foundation.native import load
+
+_native = load('models_vdt_kp2')
+bracket = _native.bracket
 
 PACKAGE = Path(__file__).parent / "packages/vehicles/air/vdt_kp2/1.0.0"
 _PACKAGE_PROFILES = json.loads((PACKAGE / "profiles.json").read_text(encoding="utf-8"))
@@ -29,6 +37,12 @@ def _xml_surface_limit_deg(root, name):
     return high
 
 
+def limit(v, lo, hi):
+    """models::Limit for the law and the electric drive while they are Python: five hundred calls in a control step, each
+    of which would take longer on its way into C++ than in here."""
+    return max(lo, min(v, hi))
+
+
 def control_profile(identifier, overrides):
     """Layer one plant's measured/tuned differences over a private copy of the airframe defaults."""
     def apply(base, changes):
@@ -43,37 +57,17 @@ def control_profile(identifier, overrides):
     return merged
 
 
-def limit(v, lo, hi):
-    return max(lo, min(v, hi))
+class Table(_native.BlendTable):
+    """A `table` element of the XML files. Call it with the place on its rows and, if it has any, its columns."""
 
-
-def bracket(grid, value):
-    i = max(0, min(len(grid) - 2, bisect_right(grid, value) - 1))
-    return i, limit((value - grid[i]) / (grid[i + 1] - grid[i]), 0.0, 1.0)
-
-
-class Table:
     def __init__(self, table):
-        rows = [
-            list(map(float, line.split()))
-            for line in table.findtext("tableData").splitlines()
-            if line.strip()
-        ]
-        self.cols = rows.pop(0) if len(rows[0]) != len(rows[1]) else []
-        self.grid = [r[0] for r in rows]
-        self.values = [r[1:] for r in rows]
-
-    def __call__(self, row, col=0):
-        i, f = bracket(self.grid, row)
-        a, b = self.values[i], self.values[i + 1]
-        if not self.cols:
-            return a[0] + f * (b[0] - a[0])
-        j, g = bracket(self.cols, col)
-        v, w = a[j] + g * (a[j + 1] - a[j]), b[j] + g * (b[j + 1] - b[j])
-        return v + f * (w - v)
+        super().__init__([list(map(float, line.split()))
+                          for line in table.findtext("tableData").splitlines() if line.strip()])
 
 
-class Kp2Definition:
+class Kp2Definition(_native.Kp2AircraftModel):
+    """The aircraft of a package: the C++ model, with the profile of its controller and the elements of its electric drive."""
+
     def __init__(self, identifier, package=PACKAGE, *, powertrain="python"):
         self.identifier = identifier
         if powertrain not in ("python", "kfds"):
@@ -83,18 +77,9 @@ class Kp2Definition:
         root = ET.parse(package / "aircraft" / identifier / (identifier + ".xml"))
         self.surface_limits_deg = tuple(_xml_surface_limit_deg(root, name) for name in XML_SURFACES)
         number = lambda path: float(root.findtext(path))
-        self.mass = number("mass_balance/emptywt")
-        self.area, self.span, self.chord = (number("metrics/" + s) for s in ("wingarea", "wingspan", "chord"))
         locations = lambda nodes: [tuple(float(node.findtext(k)) for k in "xyz") for node in nodes]
         (cg,) = locations(root.findall("mass_balance/location[@name='CG']"))
-        hubs = locations(root.findall("propulsion/engine/thruster/location"))
-        self.arms = [(cg[0] - x, y - cg[1], cg[2] - z) for x, y, z in hubs]
         self.senses = tuple(int(node.text) for node in root.findall("propulsion/engine/thruster/sense"))
-        self.clearance = max(
-            cg[2] - p[2] for p in locations(root.findall("ground_reactions/contact/location"))
-        )
-        self.gear_friction = min((float(gear.findtext("static_friction", "0"))
-                                  for gear in root.findall("ground_reactions/contact")), default=0.)
         self.tables = {
             elm.get("name").rsplit("/", 1)[-1]: Table(elm.find("table"))
             for elm in root.findall("aerodynamics/function")
@@ -105,23 +90,37 @@ class Kp2Definition:
         self.motor = component(engine)
         self.inverter = engine.find("esc")
         self.battery = component(root.find("propulsion/battery"))
-        self.capacity_ah = (float(self.battery.findtext("cell/capacity")) *
-                            float(self.battery.findtext("cell_parallel")) *
-                            float(self.battery.findtext("module_parallel")))
         prop = component(engine.find("thruster"))
-        self.blades = int(float(prop.findtext("numblades")))
         diameter = prop.find("diameter")
-        self.diameter = float(diameter.text) * (0.0254 if diameter.get("unit") == "IN" else 1)
-        self.gear = float(prop.findtext("gearratio", "1"))
-        self.prop_inertia = float(prop.findtext("ixx"))
-        self.blade_min, self.blade_max = (float(prop.findtext(s)) for s in ("minpitch", "maxpitch"))
+        gear = float(prop.findtext("gearratio", "1"))
         self.ct, self.cp = (Table(prop.find(f"table[@name='{s}']")) for s in ("C_THRUST", "C_POWER"))
-        self.hover_rps = math.sqrt(
-            self.mass * 9.80665 / (4 * 1.225 * self.diameter**4 * self.ct(0, self.blade_min))
+        super().__init__(
+            mass=number("mass_balance/emptywt"),
+            area=number("metrics/wingarea"),
+            span=number("metrics/wingspan"),
+            chord=number("metrics/chord"),
+            centre_of_gravity=cg,
+            hubs=locations(root.findall("propulsion/engine/thruster/location")),
+            senses=self.senses,
+            wheels=locations(root.findall("ground_reactions/contact/location")),
+            gear_friction=min((float(wheel.findtext("static_friction", "0"))
+                               for wheel in root.findall("ground_reactions/contact")), default=0.),
+            surface_limits_deg=self.surface_limits_deg,
+            tables=self.tables,
+            blades=int(float(prop.findtext("numblades"))),
+            diameter=float(diameter.text) * (0.0254 if diameter.get("unit") == "IN" else 1),
+            gear=gear,
+            prop_inertia=float(prop.findtext("ixx")),
+            blade_min=float(prop.findtext("minpitch")),
+            blade_max=float(prop.findtext("maxpitch")),
+            ct=self.ct,
+            cp=self.cp,
+            motor_rpm_limit=float(self.motor.findtext("rpm_max", str(float(prop.findtext("maxrpm")) * gear))),
+            capacity_ah=(float(self.battery.findtext("cell/capacity")) *
+                         float(self.battery.findtext("cell_parallel")) *
+                         float(self.battery.findtext("module_parallel"))),
         )
-        self.motor_rpm_limit = float(
-            self.motor.findtext("rpm_max", str(float(prop.findtext("maxrpm")) * self.gear))
-        )
+        self.arms = self.rotor_arms()
 
     def estimated_pitch_shift(self, aero_source=None):
         """The fitted clean-wing moment offset belongs to its airframe and AeroDB together."""
@@ -139,16 +138,6 @@ class Kp2Definition:
                 if (curve.grid, curve.cols, curve.values) != (reference.grid, reference.cols, reference.values):
                     return 0.
         return shift
-
-    def surface_slopes(self):
-        # Local d(coefficient)/d(normalized deflection) at neutral.
-        return [
-            [
-                ((t(3) - t(-3)) / 6 * angle if (t := self.tables.get(axis + "_" + suffix)) else 0.0)
-                for axis in ("CD", "CS", "CL", "Cl", "Cm", "Cn")
-            ]
-            for suffix, angle in zip(SURFACES, self.surface_limits_deg)
-        ]
 
 
 @lru_cache(maxsize=6)

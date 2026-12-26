@@ -3,14 +3,13 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "aerodt/digital_twin/simulation/trajectory/kinematic_trajectory.hpp"
+#include "aerodt/engine/simulation/trajectory/kinematic_trajectory.hpp"
 
 namespace {
 
-using aerodt::digital_twin::simulation::trajectory::DeriveVelocities;
-using aerodt::digital_twin::simulation::trajectory::KinematicTrajectory;
-using aerodt::digital_twin::simulation::trajectory::TrajectoryOffsets;
-using aerodt::digital_twin::simulation::trajectory::TrajectorySample;
+using aerodt::engine::simulation::trajectory::DeriveVelocities;
+using aerodt::engine::simulation::trajectory::KinematicTrajectory;
+using aerodt::engine::simulation::trajectory::TrajectorySample;
 using aerodt::foundation::time::SimulationTime;
 
 constexpr double kPi = 3.14159265358979323846;

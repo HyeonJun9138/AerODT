@@ -8,15 +8,16 @@ import pytest
 from solutions.aam.aircraft_analysis.vehicle_twin.wind_field import TurbulentWind
 
 ROOT = Path(__file__).resolve().parents[2]
-MOUNTS = {"/static/": ROOT / "platform/web", "/visualization/": ROOT / "visualization/web"}
+MOUNTS = {"/static/": ROOT / "platform/web", "/platform/web/": ROOT / "platform/web", "/solutions/": ROOT / "solutions",
+          "/visualization/": ROOT / "visualization/web"}
 TYPES = {".js": "text/javascript", ".css": "text/css"}
 PAGE = """<!doctype html><html data-theme="dark"><head>
 <link rel="stylesheet" href="/static/design_system/tokens.css">
 <link rel="stylesheet" href="/static/design_system/base.css">
-<link rel="stylesheet" href="/static/domains/drone/drone_studio.css"></head>
+<link rel="stylesheet" href="/solutions/aam/flight_simulation/ui/drone_studio.css"></head>
 <body style="margin:0"><div class="drs-studio" style="display:flex;width:100vw;height:100vh"><div class="drs-stage"></div></div>
 <script type="module">
-import {weatherReadout} from '/static/domains/drone/drone_weather.js';
+import {weatherReadout} from '/solutions/aam/flight_simulation/ui/drone_weather.js';
 window.readout = weatherReadout(document, () => {});
 document.querySelector('.drs-stage').append(readout.button);
 </script></body></html>"""

@@ -58,11 +58,8 @@ def test_pilot_reports_usable_hold_budget_and_energy_without_granting_movement()
 
 
 def eta_engine():
-    engine=object.__new__(ScenarioEngine)
-    engine.policy={'pilot':{'approach_horizontal_speed_mps':10.,'landing_rate_mps':1.2,
-                            'descent_rate_mps':2.5,'climb_rate_mps':5.}}
-    engine.psu=SimpleNamespace(waiting=SimpleNamespace(reservations={}))
-    return engine
+    return ScenarioEngine.bare(policy={'pilot':{'approach_horizontal_speed_mps':10.,'landing_rate_mps':1.2,
+                                                'descent_rate_mps':2.5,'climb_rate_mps':5.}})
 
 
 def bent_route():

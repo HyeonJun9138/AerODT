@@ -1,5 +1,6 @@
 """Downloads: what the Library offers, what each file contains, and the header
 that makes the browser save it on the computer that asked."""
+import asyncio
 import csv
 import io
 import json
@@ -229,6 +230,19 @@ def test_the_download_is_saved_by_the_computer_that_asked_under_the_name_the_cat
         assert 'filename="aerodt-flight-run-20260910.zip"' in flight.headers["content-disposition"]
         with zipfile.ZipFile(io.BytesIO(flight.content)) as package:
             assert json.loads(package.read("manifest.json"))["run"]["run_id"] == RUN["run_id"]
+
+
+def test_the_list_of_exports_is_made_beside_the_socket_loop():
+    """The summary of a played day waits for the tick that is flying it: the loop that serves everybody must not wait with it."""
+    class Asked:
+        @staticmethod
+        def describe():
+            with pytest.raises(RuntimeError):
+                asyncio.get_running_loop()
+            return {"exports": []}
+
+    with client(Asked()) as http:
+        assert http.get("/api/library/exports").json() == {"exports": []}
 
 
 def test_a_long_run_keeps_its_state_parts_separate_inside_the_zip():

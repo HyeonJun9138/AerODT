@@ -12,7 +12,6 @@ Pure declaration and file reading. No inference, no tensors, no numpy: the
 runtime that actually evaluates a model lives in the Live Twin, and this module
 is what tells it, and the operator, what is available.
 """
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -90,12 +89,3 @@ def describe_models(root=MODELS_DIRECTORY):
 
 def find_model(model_id, root=MODELS_DIRECTORY):
     return next((model for model in describe_models(root) if model["model_id"] == model_id), None)
-
-
-def weights_digest(path):
-    """SHA-256 of a weights file, for recording which checkpoint was run."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for block in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()

@@ -38,6 +38,7 @@ engine/dynamics/vdt/vendor/missions/sample_vtol.plan text eol=crlf
 
 # Runtime binary assets are versioned through Git LFS in clean AeroDT snapshots.
 *.glb filter=lfs diff=lfs merge=lfs -text
+*.mp4 filter=lfs diff=lfs merge=lfs -text
 *.onnx filter=lfs diff=lfs merge=lfs -text
 *.pt filter=lfs diff=lfs merge=lfs -text
 data/workspace/terrain/*/package/*.bin filter=lfs diff=lfs merge=lfs -text

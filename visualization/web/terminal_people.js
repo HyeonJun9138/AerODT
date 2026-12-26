@@ -18,7 +18,7 @@ export const PEOPLE_BUDGET = 40;
 // The Kenney figures are 2.7 m tall as authored, and people are not all one
 // height: each slot is a little taller or shorter than 1.75 m, so a queue
 // reads as people rather than as copies of one person.
-const MODEL_M = 2.7, NOMINAL_M = 1.75;
+const NOMINAL_M = 1.75;
 // A blocky figure has no sitting pose. Sunk by this much at a seat its head
 // lands at about the height a seated head is, which is what reads as seated
 // from across a concourse; standing it on the bench would not.

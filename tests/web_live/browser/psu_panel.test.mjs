@@ -73,7 +73,7 @@ function areaPanel(){
 test('one region dropdown aggregates site groups and changes chart, queues and approach scope together',()=>{
   const {panel,m}=areaPanel();
   assert.equal(panel.areaSelect.tagName,'SELECT');
-  assert.deepEqual(panel.areaSelect.children.map(option=>option.textContent),['수도권 · 대기 3대','울산 · 대기 1대']);
+  assert.deepEqual(panel.areaSelect.children.map(option=>option.textContent),['수도권, 대기 3대','울산, 대기 1대']);
   assert.equal(panel.areaSelect.value,'수도권');
   assert.equal(m.scope.children.length,3);
   assert.deepEqual(m.filters.map(f=>f.value.textContent),['3','1','2','0','1']);

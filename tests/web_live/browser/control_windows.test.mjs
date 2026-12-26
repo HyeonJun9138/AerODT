@@ -1,16 +1,5 @@
 import {readFileSync} from 'node:fs';
 import test from 'node:test';import assert from 'node:assert/strict';
-import {repeatControlViews} from '../../../platform/web/control_windows.js';
-test('reopening a scenario control adds views without restarting or stopping the scenario',async()=>{
- let opens=0,views=0,stops=0;const source={root:null,async open(){opens++;this.root={dataset:{}};},close(){stops++;}};
- const group=repeatControlViews({source,createViews:()=>({open(){views++;},destroy(){}})});await source.open();await source.open();assert.equal(opens,1);assert.equal(views,2);group.destroy();assert.equal(stops,0);
-});
-
-test('scenario mirror owners all dispose after the native root changes',async()=>{
- let disposed=0;const source={root:null,async open(){this.root={dataset:{}};}};
- const group=repeatControlViews({source,createViews:()=>({open(){},destroy(){disposed++;}})});
- await source.open();source.root=null;await source.open();group.destroy();assert.equal(disposed,2);
-});
 
 test('both replay consoles stay on the map, not in a floating window',()=>{
  // SettingsWindows hides the template it repeats, so repeating the single
@@ -19,7 +8,6 @@ test('both replay consoles stay on the map, not in a floating window',()=>{
  // one reads as the same control and belongs in the same place.
  const launchers=readFileSync(new URL('../../../platform/web/window_launchers.js',import.meta.url),'utf8');
  assert.doesNotMatch(launchers,/repeatFlightViews/,'the flight console is not repeated into a window');
- assert.doesNotMatch(launchers,/from '\.\/control_windows\.js'/,'and its module is not imported for that');
  // Each transport owns a map edge. The recorded clock and the live one are separate.
  const flight=readFileSync(new URL('../../../platform/web/flight_control_bar.css',import.meta.url),'utf8');
  const scenario=readFileSync(new URL('../../../platform/web/scenario_control.css',import.meta.url),'utf8');

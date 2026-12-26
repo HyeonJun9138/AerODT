@@ -10,27 +10,27 @@
 
 #include "aerodt/data/run_recorder.hpp"
 #include "aerodt/data/sensor_telemetry_writer.hpp"
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
-#include "aerodt/digital_twin/simulation/environment/flat_ground_contact_model.hpp"
-#include "aerodt/user_application/uam_mission/uam_mission_sequencer.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/simulation/environment/flat_ground_contact_model.hpp"
+#include "aerodt/solutions/aam/mission/uam_mission_sequencer.hpp"
 
 namespace {
 
 using aerodt::data::RunRecorder;
 using aerodt::data::RunStatus;
-using aerodt::digital_twin::contracts::StateSnapshot;
-using aerodt::digital_twin::runtime::LoadAeroDTAirTaxiRuntimeConfig;
-using aerodt::digital_twin::runtime::UamTickResult;
-using aerodt::digital_twin::runtime::UamVehicleRuntime;
-using aerodt::digital_twin::simulation::environment::FlatGroundContactModel;
-using aerodt::digital_twin::simulation::control::simple_flight::
+using aerodt::engine::contracts::StateSnapshot;
+using aerodt::engine::runtime::LoadAeroDTAirTaxiRuntimeConfig;
+using aerodt::engine::runtime::UamTickResult;
+using aerodt::engine::runtime::UamVehicleRuntime;
+using aerodt::engine::simulation::environment::FlatGroundContactModel;
+using aerodt::engine::simulation::control::simple_flight::
     PositionYawRateGoalNed;
-using aerodt::digital_twin::simulation::control::simple_flight::
+using aerodt::engine::simulation::control::simple_flight::
     VelocityYawAngleGoalNed;
-using aerodt::user_application::uam_mission::ToString;
-using aerodt::user_application::uam_mission::UamMissionProfile;
-using aerodt::user_application::uam_mission::UamMissionSequencer;
-using aerodt::user_application::uam_mission::UamMissionStage;
+using aerodt::solutions::aam::mission::ToString;
+using aerodt::solutions::aam::mission::UamMissionProfile;
+using aerodt::solutions::aam::mission::UamMissionSequencer;
+using aerodt::solutions::aam::mission::UamMissionStage;
 
 struct Arguments {
   bool short_mission{};
@@ -73,9 +73,9 @@ std::string StateMessage(const StateSnapshot& snapshot) {
 }
 
 UamTickResult ExecuteCommand(UamVehicleRuntime& runtime,
-                             const aerodt::user_application::uam_mission::
+                             const aerodt::solutions::aam::mission::
                                  UamMissionCommand& command,
-                             const aerodt::digital_twin::contracts::
+                             const aerodt::engine::contracts::
                                  ContactObservation& contact) {
   if (const auto* position = std::get_if<PositionYawRateGoalNed>(&command.goal)) {
     return runtime.AdvancePositionGoal(*position, contact);
@@ -100,7 +100,7 @@ int Run(const Arguments& arguments) {
           {"sensor_source", "aerodt-native"},
       });
   recorder.Write({
-      .component = "user_application.uam_native_demo",
+      .component = "platform.uam_native_demo",
       .event = "run_started",
       .message = "Native FastPhysics + SimpleFlight UAM run " + recorder.RunId(),
   });
@@ -117,10 +117,10 @@ int Run(const Arguments& arguments) {
       .ground_plane_down_m = 0.0,
       .body_ground_clearance_m = runtime.Config().body_ground_clearance_m,
   });
-  aerodt::digital_twin::contracts::ContactObservation pending_contact;
+  aerodt::engine::contracts::ContactObservation pending_contact;
   UamMissionSequencer mission(UamMissionProfile::Standard(arguments.short_mission));
   mission.Reset(snapshot);
-  aerodt::digital_twin::simulation::control::simple_flight::
+  aerodt::engine::simulation::control::simple_flight::
       FlightModeTransitionOutput transition;
   UamMissionStage logged_stage = UamMissionStage::completed;
   std::chrono::nanoseconds next_state_log{};
@@ -132,7 +132,7 @@ int Run(const Arguments& arguments) {
     if (command.stage != logged_stage) {
       logged_stage = command.stage;
       recorder.Write({
-          .component = "user_application.uam_mission",
+          .component = "solutions.uam_mission",
           .event = ToString(logged_stage),
           .message = StateMessage(snapshot),
       });
@@ -144,7 +144,7 @@ int Run(const Arguments& arguments) {
     pending_contact = flat_ground.Observe(snapshot.vehicle);
     if (snapshot.vehicle.time.elapsed >= next_state_log) {
       recorder.Write({
-          .component = "digital_twin.runtime",
+          .component = "engine.runtime",
           .event = "state_snapshot",
           .message = StateMessage(snapshot),
       });
@@ -164,14 +164,14 @@ int Run(const Arguments& arguments) {
       throw std::runtime_error("Native UAM mission produced incomplete sensor telemetry.");
     }
     recorder.Write({
-        .component = "digital_twin.sensors",
+        .component = "engine.sensors",
         .event = "native_sensor_publication_completed",
         .message = "imu=" + std::to_string(sensor_counts.imu) +
                    " gps=" + std::to_string(sensor_counts.gps) +
                    " cameras=" + std::to_string(sensor_counts.cameras),
     });
     recorder.Write({
-        .component = "user_application.uam_native_demo",
+        .component = "platform.uam_native_demo",
         .event = "uam_mission_passed",
         .message = StateMessage(snapshot),
     });
@@ -184,7 +184,7 @@ int Run(const Arguments& arguments) {
                               " " + StateMessage(snapshot);
   recorder.Write({
       .level = aerodt::foundation::diagnostics::LogLevel::error,
-      .component = "user_application.uam_native_demo",
+      .component = "platform.uam_native_demo",
       .event = "uam_mission_timeout",
       .message = failure,
   });

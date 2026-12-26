@@ -1,3 +1,4 @@
+import {covers} from './owned_files.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
@@ -361,7 +362,7 @@ test('near roofs follow the local sky and clock with one reusable draw, released
 
 test('the module that owns the map owns the materials and their test', () => {
   const spec = JSON.parse(readFileSync(new URL('../../../platform/modules/visualization.module.json', import.meta.url), 'utf8'));
-  assert.ok(spec.owns.includes('visualization/web'));
+  assert.ok(covers(spec.owns, 'visualization/web/vertiport_materials.js'));
   assert.ok(spec.owns.includes('tests/web_live/browser/vertiport_materials.test.mjs'));
 });
 

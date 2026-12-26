@@ -1,11 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <numbers>
 #include <stdexcept>
 #include "../../tiltrotor_uam/representative1600_v77/representative_config_v77.hpp"
 
-inline void ApplyFrontTiltrotorConfig(aerodt::digital_twin::runtime::UamRuntimeConfig& c) {
-  using namespace aerodt::digital_twin::simulation::control::simple_flight;
+inline void ApplyFrontTiltrotorConfig(aerodt::engine::runtime::UamRuntimeConfig& c) {
+  using namespace aerodt::engine::simulation::control::simple_flight;
   ApplyRepresentativeConfig(c);
   c.package_id = "front_tiltrotor_uam";
   c.package_version = "0.1.0";

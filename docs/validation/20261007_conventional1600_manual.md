@@ -98,21 +98,21 @@ H2는 전방 틸트용 반복 배분기의 잔차를 제공하지 않으므로 �
 ```powershell
 $cmake = 'C:/Program Files/Microsoft Visual Studio/2022/Preview/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
 $ctest = $cmake.Replace('cmake.exe','ctest.exe')
-$py = 'project_support/environment/web_venv/Scripts/python.exe'
-$plotpy = 'project_support/environment/front_tilt_validation/Scripts/python.exe'
-$native = 'project_support/build/front_tilt/bin/Release'
-& $cmake -S . -B project_support/build/front_tilt -G 'Visual Studio 17 2022' -A x64
-& $cmake --build project_support/build/front_tilt --config Release --parallel
-& $ctest --test-dir project_support/build/front_tilt -C Release --output-on-failure
-& $plotpy project_support/tools/run_front_tiltrotor_validation.py --model conventional1600 --executable project_support/build/front_tilt/user_application/apps/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe
-& $py project_support/tools/probe_conventional1600_manual.py --library "$native/aerodt_uam_manual_conventional1600.dll" --scenario hover
-& $py project_support/tools/probe_conventional1600_manual.py --library "$native/aerodt_uam_manual_conventional1600.dll" --scenario flight
-& $plotpy project_support/tools/evaluate_conventional1600_manual.py data/workspace/logs/runs/20261007T035934Z-f82ac973 data/workspace/logs/runs/20261007T035937Z-80001f92
-& $py project_support/tools/run_front_tiltrotor_saved_route.py --library "$native/aerodt_uam_pilot_conventional1600.dll" --speed 55 --run-name conventional1600_saved_route
-& $py project_support/tools/run_front_tiltrotor_saved_route.py --library "$native/aerodt_uam_pilot_conventional1600.dll" --speed 55 --from-port VP002 --to-port VP001 --run-name conventional1600_saved_route
-& $plotpy project_support/tools/evaluate_front_tiltrotor_mission.py data/workspace/logs/runs/20261007T035935Z-3d18a1d1 data/workspace/logs/runs/20261007T035941Z-9feea8a4
-& $py project_support/tests/validation/front_tiltrotor_operational_probe.py --library "$native/aerodt_uam_pilot_conventional1600.dll" --restrict
-& $py project_support/tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T035937Z-80001f92
+$py = 'data/workspace/environment/web_venv/Scripts/python.exe'
+$plotpy = 'data/workspace/environment/web_venv/Scripts/python.exe'
+$native = 'data/workspace/build/front_tilt/bin/Release'
+& $cmake -S . -B data/workspace/build/front_tilt -G 'Visual Studio 17 2022' -A x64
+& $cmake --build data/workspace/build/front_tilt --config Release --parallel
+& $ctest --test-dir data/workspace/build/front_tilt -C Release --output-on-failure
+& $plotpy tools/run_front_tiltrotor_validation.py --model conventional1600 --executable data/workspace/build/front_tilt/platform/server/uam_vehicle_probe/Release/aerodt_uam_vehicle_probe.exe
+& $py tools/probe_conventional1600_manual.py --library "$native/aerodt_uam_manual_conventional1600.dll" --scenario hover
+& $py tools/probe_conventional1600_manual.py --library "$native/aerodt_uam_manual_conventional1600.dll" --scenario flight
+& $plotpy tools/evaluate_conventional1600_manual.py data/workspace/logs/runs/20261007T035934Z-f82ac973 data/workspace/logs/runs/20261007T035937Z-80001f92
+& $py tools/run_front_tiltrotor_saved_route.py --library "$native/aerodt_uam_pilot_conventional1600.dll" --speed 55 --run-name conventional1600_saved_route
+& $py tools/run_front_tiltrotor_saved_route.py --library "$native/aerodt_uam_pilot_conventional1600.dll" --speed 55 --from-port VP002 --to-port VP001 --run-name conventional1600_saved_route
+& $plotpy tools/evaluate_front_tiltrotor_mission.py data/workspace/logs/runs/20261007T035935Z-3d18a1d1 data/workspace/logs/runs/20261007T035941Z-9feea8a4
+& $py tests/validation/front_tiltrotor_operational_probe.py --library "$native/aerodt_uam_pilot_conventional1600.dll" --restrict
+& $py tools/serve_front_tiltrotor_review.py --run data/workspace/logs/runs/20261007T035937Z-80001f92
 ```
 
 마지막 명령은 연구용 `http://127.0.0.1:18771/`에 실제 로그 재생을 연다.
@@ -122,7 +122,7 @@ $native = 'project_support/build/front_tilt/bin/Release'
 자동 개별 실행의 `response.png`/`actuators.png`, 항로 실행의 `route_response.png`는
 원시 JSONL에서 다시 생성한다. 실패 로그도 삭제하지 않았다.
 
-새 배포 DLL은 `project_support/build/aerodt/windows-release/bin`에 추가했다.
+새 배포 DLL은 `data/workspace/build/aerodt/windows-release/bin`에 추가했다.
 Desktop Physical에는 같은 자동 DLL과 호환 adapter만 추가/갱신했다.
 기존8770/8766 설정 및 사용자 운항 상태는 바꾸지 않았다.
 
@@ -130,7 +130,7 @@ Desktop Physical에는 같은 자동 DLL과 호환 adapter만 추가/갱신했�
 파일만 복사한다. 기존 버전 DLL은 유지한다.
 
 ```powershell
-$deploy = 'project_support/build/aerodt/windows-release/bin'
+$deploy = 'data/workspace/build/aerodt/windows-release/bin'
 Copy-Item -LiteralPath "$native/aerodt_uam_pilot_conventional1600.dll" -Destination $deploy
 Copy-Item -LiteralPath "$native/aerodt_uam_manual_conventional1600.dll" -Destination $deploy
 ```
@@ -139,8 +139,8 @@ Copy-Item -LiteralPath "$native/aerodt_uam_manual_conventional1600.dll" -Destina
 현재 프로세스에서만 적용되므로 새 창은 다시 기본1600을 선택한다.
 
 ```powershell
-$env:AERODT_UAM_PILOT_LIBRARY = (Resolve-Path 'project_support/build/aerodt/windows-release/bin/aerodt_uam_pilot_v9.dll').Path
-$env:AERODT_UAM_MANUAL_LIBRARY = (Resolve-Path 'project_support/build/aerodt/windows-release/bin/aerodt_uam_manual_v12.dll').Path
+$env:AERODT_UAM_PILOT_LIBRARY = (Resolve-Path 'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_pilot_v9.dll').Path
+$env:AERODT_UAM_MANUAL_LIBRARY = (Resolve-Path 'data/workspace/build/aerodt/windows-release/bin/aerodt_uam_manual_v12.dll').Path
 # 이 창에서 기존 AeroDT 실행기를 실행한다.
 ```
 

@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {liftBuildings,vworldHeightOffset,VWORLD_HEIGHT_OFFSET,liftVWorldDocument,installVWorldLift,VWORLD_LIFT_ANCHOR} from '../../../visualization/web/building_streaming.js';
-import {numberSetting} from '../../../platform/web/number_setting.js';
-import {fakeDocument} from './fake_dom.mjs';
 
 // Enough Cesium for a translation along the local vertical of a sphere.
 function cesium(){
@@ -53,20 +51,6 @@ test('stored or typed values are bounded, and anything unreadable is the default
   assert.equal(VWORLD_HEIGHT_OFFSET,32);
   for(const value of [undefined,null,NaN,'32','high'])assert.equal(vworldHeightOffset(value),32);
   assert.equal(vworldHeightOffset(-80),-50);assert.equal(vworldHeightOffset(150),100);assert.equal(vworldHeightOffset(35.5),35.5);
-});
-
-test('the settings row takes a typed number, applies it, and puts back a refused one',async()=>{
-  const applied=[];let accept=true;
-  const row=numberSetting({document:fakeDocument,id:'building-vworld-lift',label:'브이월드 정밀 3D 높이 보정',unit:'m',
-    min:-50,max:100,step:.5,fallback:32,apply:value=>{applied.push(value);return accept;}});
-  assert.equal(row.input.disabled,true,'inactive until the stored value arrives');
-  row.setValue(34);assert.equal(row.input.disabled,false);assert.equal(row.input.value,'34');
-  const commit=async value=>{row.input.value=value;row.input.onchange();await new Promise(resolve=>setTimeout(resolve,0));};
-  await commit('36.2');assert.deepEqual(applied,[36]);assert.equal(row.value,36,'the step is half a metre');
-  await commit('500');assert.deepEqual(applied,[36,100],'pulled into the range');
-  await commit('');await commit('abc');assert.deepEqual(applied,[36,100],'an emptied field is a slip');assert.equal(row.input.value,'100');
-  accept=false;await commit('20');assert.deepEqual(applied,[36,100,20]);assert.equal(row.value,100,'the server refused it');
-  assert.equal(row.row.querySelector('.setting-value').textContent,'m');
 });
 
 test('the lift is baked into the documents: raised regions and one root translation, no model matrix',()=>{

@@ -2,7 +2,7 @@
 from copy import deepcopy
 from models import route_network,uam_operating_profile
 from engine.simulation import decision_policy
-from solutions.aam.integrated_operations.mission.operating_revision import operating_revision,digest
+from solutions.aam.integrated_operations.mission.operating_revision import operating_revision
 from solutions.aam.integrated_operations.mission.operations_reports import OperationsReports
 
 
@@ -44,6 +44,14 @@ class OperatingContext:
         if self.physical.selected and self.physical.configuration('environment'):
             return {'revision':'physical:'+self.physical.records.run_id+':'+str(self.physical.configuration_revision or 'pending')}
         return self.local_revision()
+
+    def read_text(self,name,identifier=None):
+        """The answer of `read` as it is sent, or None when only `read` can give it."""
+        write=getattr(self.scenario,'panel_text',None)
+        if self.physical.selected or write is None:return None
+        panels={'decks':'vertiport','schedules':'schedule'}
+        return write(panels.get(name,name),identifier or '',
+                     {'source':'scenario','source_label':'Simulation','read_only':False}) or 'null'
 
     def read(self,name,identifier=None):
         if self.physical.selected:

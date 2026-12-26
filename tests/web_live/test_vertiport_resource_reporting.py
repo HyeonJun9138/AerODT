@@ -207,3 +207,44 @@ def test_operator_fato_closure_holds_departure_until_a_new_report_reopens_it():
         assert aircraft.phase != "parked"
     finally:
         engine.close()
+
+
+def test_a_new_day_knows_nothing_of_the_old_one_until_the_operators_report():
+    operators, psu = connected()
+    operators.observe_occupancy("VP1", "fato", "F1", "FLIGHT-1", now_s=101)
+    psu.reset()
+    assert psu.resource_monitor.report("VP1") is None and psu.fato_occupants() == {}
+    operators.reset_observations(50)
+    assert psu.resource_monitor.usable("VP1", "fato", "F1", "F", now_s=50)
+
+
+def test_a_day_that_begins_again_has_no_aircraft_in_the_waiting_bays():
+    from tests.web_live.test_fato_assignment import multi_engine
+    engine, flight = multi_engine()
+    try:
+        aircraft = engine.aircraft['A1']
+        aircraft.flight, aircraft.route = flight, engine.route(flight)
+        engine._prepare_waiting_route(aircraft, engine.time_s)
+        assert list(engine.psu.waiting.reservations) == ['F1']
+        engine.reset()
+        assert not engine.psu.waiting.reservations
+    finally:
+        engine.close()
+
+
+def test_the_reason_for_a_stand_with_a_charger_has_a_comma():
+    operators, _ = connected()
+    offer = {"stand": "G1", "exit_access": (False, 0), "charger_id": "C1"}
+    chosen = operators.recommend_arrival_gate("VP1", [offer], needs_charge=True, wants_charge=True, reserve_arrivals=0)
+    assert chosen["service_reason"] == "예비 잔량 기준 이하, 가용 충전기 C1"
+
+
+def test_a_function_on_the_table_that_only_cpp_asks_is_refused(monkeypatch):
+    from engine.simulation import psu_sequencing
+    monkeypatch.setattr(psu_sequencing.ReportedStandResources, "take", lambda *given: None)
+    with pytest.raises(AttributeError, match="ReportedStandResources.take cannot be replaced"):
+        connected()
+    monkeypatch.undo()
+    _, psu = connected()
+    with pytest.raises(AttributeError):
+        psu._stands.take = lambda *given: None

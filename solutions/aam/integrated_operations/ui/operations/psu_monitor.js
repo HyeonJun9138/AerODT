@@ -4,7 +4,7 @@ import {clock,blockingArrival,arrivalRisk} from './psu_operations.js';
 import {PsuNetwork} from './psu_network.js';
 import {regionOf} from '../route_studio/region.js';
 
-const filters=[['all','운항 전체'],['air','공중 대기'],['ground','지상 대기'],['approach','접근·착륙'],['alert','주의']];
+const filters=[['all','운항 전체'],['air','공중 대기'],['ground','지상 대기'],['approach','접근, 착륙'],['alert','주의']];
 const groundPhase=new Set(['gate_out','gate_in','parked','charge']);
 const duration=seconds=>seconds<60?Math.floor(seconds)+'초':Math.floor(seconds/60)+'분 '+Math.floor(seconds%60)+'초';
 const valid=n=>Number.isFinite(n)&&n>=0;
@@ -121,7 +121,7 @@ export class PsuMonitor {
     this.toMap=button('권역도 ↑',()=>this.jump(false),{class:'psu-jump','aria-label':'권역도로'});
     this.hotspots=e('div',{class:'psu-hotspots'});
     this.count=e('span',{class:'psu-list-count'});
-    this.search=e('input',{type:'search',placeholder:'기체·편명·버티포트 검색','aria-label':'권역 기체 검색',
+    this.search=e('input',{type:'search',placeholder:'기체, 편명, 버티포트 검색','aria-label':'권역 기체 검색',
       oninput:()=>{this.clearSelection();this.paint();}});
     this.list=e('div',{class:'psu-track-list','aria-label':'주의 및 대기 우선 운항 목록'});
     this.detail=e('div',{class:'psu-track-detail'});
@@ -138,7 +138,7 @@ export class PsuMonitor {
             e('span',{'data-tone':'approach',text:'접근'}),e('span',{'data-tone':'alert',text:'주의'})),
           this.hotspots),
         e('section',{class:'psu-region-list','aria-label':'운항 기체'},
-          e('div',{class:'psu-region-head'},e('strong',{text:'주의·대기 우선'}),this.count,this.toMap),
+          e('div',{class:'psu-region-head'},e('strong',{text:'주의, 대기 우선'}),this.count,this.toMap),
           this.search,this.detail,this.list)));
   }
   jump(list){
@@ -188,7 +188,7 @@ export class PsuMonitor {
     if(menuKey!==this.menuKey){
       this.menuKey=menuKey;
       this.scope.replaceChildren(e('option',{text:'전체 버티포트',value:''}),
-        ...names.map(([value,text])=>e('option',{value,text:text+' · '+value})));
+        ...names.map(([value,text])=>e('option',{value,text:text+', '+value})));
     }
     this.scope.value=this.portId;
     this.openPort.hidden=!scoped;
@@ -199,12 +199,12 @@ export class PsuMonitor {
       if(p&&row.wait){p.wait++;p[row.wait]++;}
     }
     const waiting=shown.filter(p=>p.wait).sort((a,b)=>b.wait-a.wait);
-    this.context.textContent=scoped?'공중 '+scoped.air+' · 지상 '+scoped.ground:
+    this.context.textContent=scoped?'공중 '+scoped.air+', 지상 '+scoped.ground:
       ports.length+'곳'+(this.data?' 중 '+waiting.length+'곳 대기':'');
     const notes=[];
-    if(this.stale)notes.push(this.data?'수신 지연 · 마지막 확인 상태':'수신 지연 · 재연결 중');
+    if(this.stale)notes.push(this.data?'수신 지연, 마지막 확인 상태':'수신 지연, 재연결 중');
     else if(!this.data)notes.push('운항 자료가 들어오면 대기 현황을 표시합니다.');
-    if(this.data&&!Array.isArray(this.data.traffic))notes.push('접근 접수편만 표시 · 전체 지상 대기 미집계');
+    if(this.data&&!Array.isArray(this.data.traffic))notes.push('접근 접수편만 표시, 전체 지상 대기 미집계');
     if(this.filter==='alert')notes.push('분리 대응, 허가 보류, 잔량 경고 또는 실행 오류가 있는 기체입니다. 대기와 겹칠 수 있습니다.');
     if(this.ended)notes.push('선택한 운항이 관측 목록에서 빠졌습니다.');
     updateReadout(this.notice,notes.join('  /  '));this.notice.hidden=!notes.length;
@@ -216,10 +216,10 @@ export class PsuMonitor {
     if(hotKey!==this.hotKey){
       this.hotKey=hotKey;
       if(scoped)this.hotspots.replaceChildren(this.button('전체 버티포트',()=>this.choosePort('')),
-        e('span',{text:'주기 '+(scoped.deck?.standing??'—')+'대 · FATO 예약 '+(scoped.deck?.pads_busy?.length??'—')+'건'}));
+        e('span',{text:'주기 '+(scoped.deck?.standing??'—')+'대, FATO 예약 '+(scoped.deck?.pads_busy?.length??'—')+'건'}));
       else this.hotspots.replaceChildren(...featured.map(p=>{
         const b=this.button('',()=>this.choosePort(p.id));
-        b.append(e('strong',{text:p.name}),e('span',{text:'공중 '+p.air+' · 지상 '+p.ground}));return b;
+        b.append(e('strong',{text:p.name}),e('span',{text:'공중 '+p.air+', 지상 '+p.ground}));return b;
       }));
     }
     updateReadout(this.count,this.data?filtered.length+'대':'—');
@@ -243,7 +243,7 @@ export class PsuMonitor {
       updateAttribute(item.button,'data-tone',row.tone);
       updateReadout(item.id,row.aircraft_id);
       updateReadout(item.state,row.title);
-      updateReadout(item.place,this.name(row.port)+(row.air&&row.arrival?.fato?' · '+row.arrival.fato:''));
+      updateReadout(item.place,this.name(row.port)+(row.air&&row.arrival?.fato?', '+row.arrival.fato:''));
       updateReadout(item.wait,valid(row.elapsed)?'누적 '+duration(row.elapsed):
         row.order?'예상 '+row.order+'번째':row.flight_id??'');
       const line=row.risk||row.forecast?.group_warning||(row.reason!=='상세 사유 미제공'?row.reason:'');
@@ -288,9 +288,9 @@ export class PsuMonitor {
     const focus=detail.getRootNode?.().activeElement?.getAttribute('data-psu-action');
     const action=(label,id,callback)=>this.button(label,callback,{'data-psu-action':id});
     const track=action('지도 추적','track',()=>this.onFocus(row));track.disabled=this.stale;
-    detail.replaceChildren(e('div',{class:'psu-detail-title'},e('strong',{text:row.aircraft_id+' · '+row.title}),
+    detail.replaceChildren(e('div',{class:'psu-detail-title'},e('strong',{text:row.aircraft_id+', '+row.title}),
       action('닫기','close',()=>{this.choose(row.key);this.items.get(row.key)?.button.focus?.();})),
-      e('div',{text:[row.flight_id,route].filter(Boolean).join(' · ')}),
+      e('div',{text:[row.flight_id,route].filter(Boolean).join(', ')}),
       e('p',{text:row.reason}),e('div',{class:'psu-detail-values'},...lines.map(text=>e('span',{text}))),
       e('div',{class:'psu-detail-actions'},track,
         row.air&&row.arrival?action('접근 상세','arrival',()=>this.onDetail(row.arrival)):null,

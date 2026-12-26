@@ -1,19 +1,22 @@
 // Mode 2 on two hands: left throttle/yaw, right pitch/roll. Pushing the right stick forward lowers the nose.
-const power = [['KeyW', 'KeyZ'], ['KeyS', 'KeyX']];
+// What each key is called stands in flight_views.js. Z and X climb and descend however the aircraft flies.
 const lateral = {right: [['ArrowRight'], ['ArrowLeft']], yaw: [['KeyD', 'KeyE'], ['KeyA', 'KeyQ']]};
 const HOVER_KEYS = {...lateral, forward: [['ArrowUp'], ['ArrowDown']],
-  climb: [[...power[0], 'KeyR'], [...power[1], 'KeyF']]};
-const WING_KEYS = {...lateral, forward: power, climb: [['ArrowDown', 'KeyR'], ['ArrowUp', 'KeyF']]};
+  climb: [['KeyW', 'KeyZ', 'KeyR'], ['KeyS', 'KeyX', 'KeyF']]};
+const WING_KEYS = {...lateral, forward: [['KeyW'], ['KeyS']],
+  climb: [['ArrowDown', 'KeyZ', 'KeyR'], ['ArrowUp', 'KeyX', 'KeyF']]};
 // Flown from a map with one hand, along the body's own axes: W and S forward and back, A and D left and right,
 // Q and E turn, Z up and X down. The arrows move it as W, A, S and D do.
 const DIRECT_KEYS = {forward: [['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']], right: [['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']],
   yaw: [['KeyE'], ['KeyQ']], climb: [['KeyZ'], ['KeyX']]};
 const PROFILES = {vdt: HOVER_KEYS, conventional: WING_KEYS, cruise: WING_KEYS, multirotor: HOVER_KEYS, direct: DIRECT_KEYS};
 const MOVEMENT_KEYS = new Set(Object.values(HOVER_KEYS).flat(2));
-const VIEW_KEYS = {Digit1: 'ground', Digit2: 'chase', Digit3: 'fpv', Digit4: 'top'};
+// Held with any of them: a quarter of the way, as in the seat over the map (manual_flight_input.js).
+const FINE_KEYS = ['ShiftLeft', 'ShiftRight'];
+const FINE = .25;
 
 export const movementKey = code => MOVEMENT_KEYS.has(code);
-export const viewKey = (code, family) => code === 'Digit5' && family === 'vdt' ? 'pilot' : VIEW_KEYS[code] ?? null;
+export const fineKey = code => FINE_KEYS.includes(code);
 
 export function canResumeVdtLanding(state) {
   return state?.phase === 'landing' && !state.grounded && !state.paused && state.battery_pct > 4;
@@ -155,6 +158,7 @@ export class FlightKeyboard {
       }
     }
     this.held = held;
+    if (FINE_KEYS.some(code => this.keys.has(code))) for (const axis of Object.keys(input)) input[axis] *= FINE;
     if (this.sticks) {
       const {lx,ly,rx,ry} = this.sticks;
       const wing = this.axes === WING_KEYS;

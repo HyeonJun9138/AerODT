@@ -7,11 +7,24 @@
   "summary": "Stand 배정, 지상 경로, 자원 보고",
   "requires": [
     "aircraft_model",
-    "environment_model"
+    "environment_model",
+    "foundation"
   ],
   "owns": [
     "solutions/aam/integrated_operations/mission/ground_control.py",
-    "solutions/aam/integrated_operations/mission/vertiport_operator.py"
+    "solutions/aam/integrated_operations/mission/vertiport_operator.py",
+    "solutions/aam/integrated_operations/mission/bindings/ground_control.cpp",
+    "solutions/aam/integrated_operations/mission/bindings/vertiport_operator.cpp",
+    "models/bindings/terminal_board.cpp",
+    "models/include/aerodt/models/terminal_board.hpp",
+    "models/src/terminal_board.cpp",
+    "models/terminal_board.py",
+    "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/ground_control.hpp",
+    "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/vertiport_operator.hpp",
+    "solutions/aam/integrated_operations/mission/src/ground_control.cpp",
+    "solutions/aam/integrated_operations/mission/src/vertiport_operator.cpp",
+    "solutions/aam/integrated_operations/ui/operations/deck_detail.js",
+    "solutions/aam/integrated_operations/ui/operations/vertiport_panel.js"
   ],
   "must_not_import": [
     "communication.web",

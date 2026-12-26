@@ -1,38 +1,15 @@
-#include "aerodt/digital_twin/simulation/control/simple_flight/multirotor_cascade_controller.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/multirotor_cascade_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <utility>
 
-#include "aerodt/digital_twin/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "axis_controllers.hpp"
 
-namespace aerodt::digital_twin::simulation::control::simple_flight {
+namespace aerodt::engine::simulation::control::simple_flight {
 namespace {
-
-constexpr double kPi = 3.141592653589793238462643383279502884;
-constexpr double kTwoPi = 2.0 * kPi;
-
-std::array<PidController, kControlAxisCount> MakeControllers(
-    const AxisPidGroup& group) {
-  return {
-      PidController(group.pid[0]), PidController(group.pid[1]),
-      PidController(group.pid[2]), PidController(group.pid[3]),
-  };
-}
-
-void AdjustToMinimumDistance(double& measured, double& goal) {
-  measured = std::fmod(measured, kTwoPi);
-  goal = std::fmod(goal, kTwoPi);
-  if (measured < 0.0) measured += kTwoPi;
-  if (goal < 0.0) goal += kTwoPi;
-  const double distance = measured - goal;
-  if (distance > kPi) {
-    measured -= kTwoPi;
-  } else if (distance < -kPi) {
-    goal -= kTwoPi;
-  }
-}
 
 void ValidateGoal(const PositionYawRateGoalNed& goal,
                   std::chrono::nanoseconds step) {
@@ -303,4 +280,4 @@ void MultirotorCascadeController::ResetYawControllers() {
   angle_rate_pid_[kYawAxis].Reset();
 }
 
-}  // namespace aerodt::digital_twin::simulation::control::simple_flight
+}  // namespace aerodt::engine::simulation::control::simple_flight

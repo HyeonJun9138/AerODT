@@ -20,9 +20,9 @@ function setup(){
     onHome:()=>events.push('home'),onPlanned:(item,stage,solution)=>events.push(['planned',item.id,stage.id,solution.id])});
   return {list,existing,rail,events};
 }
-const design={id:'design_analysis',label:'설계·분석',stages:[
-  {id:'compose',label:'구성',items:[{id:'environment',label:'환경·시설',opens:'environment',state:'ready'}]},
-  {id:'run',label:'실행',items:[{id:'simulation',label:'비행·운항',opens:'simulation',state:'ready'},{id:'prediction',label:'예측',opens:'prediction',state:'ready'}]},
+const design={id:'design_analysis',label:'설계, 분석',stages:[
+  {id:'compose',label:'구성',items:[{id:'environment',label:'환경, 시설',opens:'environment',state:'ready'}]},
+  {id:'run',label:'실행',items:[{id:'simulation',label:'비행, 운항',opens:'simulation',state:'ready'},{id:'prediction',label:'예측',opens:'prediction',state:'ready'}]},
   {id:'analyze',label:'분석',items:[{id:'analysis',label:'운항 분석',opens:'analysis',state:'ready'},{id:'compare',label:'실행 비교',icon:'compare',state:'planned',line:'실행 둘을 비교합니다'}]}]};
 const learning={id:'learning_lab',label:'AI 학습',stages:[
   {id:'data',label:'자료',items:[{id:'dataset',label:'학습 자료',state:'planned'}]},
@@ -34,8 +34,8 @@ test('the rail shows home, then each stage and its items, reusing the existing w
   const s=setup();s.rail.apply(design);
   assert.deepEqual(visible(s.list).map(text),['mode-home','구성','mode-environment','실행','mode-simulation','mode-prediction',
     '분석','mode-analysis','mode-planned-compare','mode-library']);
-  assert.equal(s.existing.environment.querySelector('span').textContent,'환경·시설');
-  assert.equal(s.existing.environment.getAttribute('aria-label'),'설계·분석 / 구성 / 환경·시설');
+  assert.equal(s.existing.environment.querySelector('span').textContent,'환경, 시설');
+  assert.equal(s.existing.environment.getAttribute('aria-label'),'설계, 분석 / 구성 / 환경, 시설');
   const planned=visible(s.list).find(li=>text(li)==='mode-planned-compare').children[0];
   assert.equal(planned.dataset.state,'planned');assert.match(planned.getAttribute('aria-label'),/준비 중$/);
   planned.onclick();visible(s.list)[0].children[0].onclick();
@@ -103,12 +103,12 @@ test('a planned page says what it will do, the module it needs and what to use n
   const workspace={create:options=>{const node=new FakeElement('div');created.push(options);return {node};},reveal:node=>revealed.push(node),release(){}};
   const pages=new PlannedPages({document:fakeDocument,workspace,moduleLabel:id=>({evaluation:'Evaluation'})[id]??id});
   const item={id:'compare',label:'실행 비교',module:'evaluation',line:'같은 시나리오의 실행 둘 이상을 나란히 봅니다',use_now:'운항 분석에서 기록을 바꿔 보세요'};
-  const node=pages.open(item,{id:'analyze',label:'분석'},{id:'design_analysis',label:'설계·분석'});
-  assert.equal(created[0].kind,'planned-compare');assert.equal(created[0].label,'설계·분석 / 실행 비교');
+  const node=pages.open(item,{id:'analyze',label:'분석'},{id:'design_analysis',label:'설계, 분석'});
+  assert.equal(created[0].kind,'planned-compare');assert.equal(created[0].label,'설계, 분석 / 실행 비교');
   const page=node.children[0];
   assert.match(page.textContent,/실행 비교준비 중같은 시나리오의 실행 둘 이상을 나란히 봅니다/);
   assert.match(page.textContent,/필요한 모듈Evaluation/);assert.match(page.textContent,/지금은운항 분석에서 기록을 바꿔 보세요/);
-  pages.open(item,{id:'analyze',label:'분석'},{id:'design_analysis',label:'설계·분석'});
+  pages.open(item,{id:'analyze',label:'분석'},{id:'design_analysis',label:'설계, 분석'});
   assert.equal(created.length,1);assert.deepEqual(revealed,[node]);
 });
 

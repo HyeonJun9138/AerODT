@@ -279,10 +279,10 @@ body[data-workspace-mode="operations"][data-app-surface="map"]:not([data-focus="
 .dm-plan-busy .adt-loader__bar{width:100%;height:4px}
 .dm-plan-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .dm-plan-cell{display:grid;gap:1px;padding:6px 8px;border-radius:var(--workspace-panel-radius,7px);background:var(--lt-bg-2d4b5c33,#2d4b5c33)}
-.dm-plan-cell span{font-size:9px;font-weight:650;letter-spacing:1.1px;color:var(--lt-text-94cddcff,#94cddc)}
+.dm-plan-cell span{font-size:11px;font-weight:600;color:var(--lt-text-94cddcff,#94cddc)}
 .dm-plan-cell strong{font-size:14px}
 .dm-plan-models{display:flex;flex-wrap:wrap;gap:4px}
-.dm-plan-model{font-size:10px;padding:3px 8px;border-radius:var(--workspace-tag-radius,999px);border:1px solid var(--lt-edge-9cbcca33,#9cbcca33);color:var(--lt-text-cfe2eaff,#cfe2ea)}
+.dm-plan-model{font-size:11px;padding:3px 8px;border-radius:var(--workspace-tag-radius,999px);border:1px solid var(--lt-edge-9cbcca33,#9cbcca33);color:var(--lt-text-cfe2eaff,#cfe2ea)}
 .dm-plan-warn{color:var(--lt-text-ffd166ff,#ffd166);font-size:11px}
 
 /* What the replayed day is doing at one deck, under that deck operator's own

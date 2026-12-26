@@ -1,15 +1,16 @@
-import {manualArrivalHolding} from '../operations/psu_pilot_guidance.js?v=20260921-pilot-arrival';
+import {manualArrivalHolding} from '../operations/psu_pilot_guidance.js';
 import {manualFlightTiming} from './cockpit_flight_progress.js';
-import {observedCockpit} from './cockpit_observed.js?v=20260917-multi-mfd';
-import {CockpitConsole,consoleSurface,CONSOLE_WIDTH,CONSOLE_HEIGHT,CONSOLE_FOCUS_WIDTH,CONSOLE_FOCUS_HEIGHT} from './cockpit_console.js?v=20260921-repeat-flight';
+import {observedCockpit} from './cockpit_observed.js';
+import {CockpitConsole,consoleSurface,CONSOLE_WIDTH,CONSOLE_HEIGHT,CONSOLE_FOCUS_WIDTH,CONSOLE_FOCUS_HEIGHT} from './cockpit_console.js';
 import {surfaceChart} from './cockpit_surface.js';
-import {SCREEN_WIDTH,SCREEN_HEIGHT} from './cockpit_instruments.js?v=20261121-displays';
-import {cockpitInstrumentState} from './cockpit_state.js?v=20261121-displays';
+import {SCREEN_WIDTH,SCREEN_HEIGHT} from './cockpit_instruments.js';
+import {cockpitInstrumentState} from './cockpit_state.js';
 import {cockpitWeather} from './cockpit_weather.js';
 import {CockpitFascia} from './cockpit_fascia.js';
 import {fittedCockpit} from '../../../../../platform/web/flight_instruments.js';
-import {CockpitPanel} from './cockpit_panel.js?v=20261121-displays';
+import {CockpitPanel} from './cockpit_panel.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
+import {lookThroughGlass,seatGlassShader,seatGlassUniforms,withSeatGlass} from '../../../flight_simulation/ui/seat_glass.js';
 const assignChanged=(object,key,value)=>{if(object[key]!==value)object[key]=value;};
 const SEAT_COVER_MS=150;
 // The eye and glass travel in the same rigid cabin frame. World translation or
@@ -153,6 +154,31 @@ export class CockpitView {
  presentSeat(){
   if(this.seatHandoff?.committed)this.clearSeat();
  }
+ // The outer shell as it is seen from the seat (seat_glass.js). The aircraft keeps its rotors' shader inside the one it
+ // wears for the time somebody sits there; KP-2A clears its own glass. The curtain covers the change.
+ wearSeatShell(inside){
+  const worn=this.seatShell,model=this.model,C=this.globe.C;
+  // Rotors that start to turn bring a shader of their own: it is taken in here with the next frame.
+  if(inside&&worn&&worn.model===model&&model.customShader===worn.shader)return;
+  if(worn&&!worn.model.isDestroyed?.()){
+   if(worn.model.customShader===worn.shader)worn.model.customShader=worn.before;
+   if(worn.sky)worn.model.imageBasedLighting.imageBasedLightingFactor=worn.sky;
+  }
+  this.seatShell=null;
+  const before=model?.customShader;
+  if(!inside||!model||model.isDestroyed?.()||!C?.CustomShader||before?.uniforms?.u_kp2Lamps)return;
+  const shader=before?new C.CustomShader({mode:before.mode,lightingModel:before.lightingModel,translucencyMode:before.translucencyMode,
+   // The uniforms are the same objects, so what turns the rotors goes on reaching them.
+   uniforms:{...before.uniforms,...seatGlassUniforms(C)},varyings:before.varyings,vertexShaderText:before.vertexShaderText,
+   fragmentShaderText:withSeatGlass(before.fragmentShaderText)}):seatGlassShader(C);
+  lookThroughGlass(shader,true);
+  model.customShader=shader;
+  // No light is baked into the cabin of an own design: the sky would shine on its panel as if it stood outside.
+  const light=this.single&&this.singlePlan?.aircraft?.electric_visual?model.imageBasedLighting:null;
+  const sky=light?C.Cartesian2.clone(light.imageBasedLightingFactor):null;
+  if(light)light.imageBasedLightingFactor=new C.Cartesian2(.25,.25);
+  this.seatShell={model,before,shader,sky};
+ }
  clearSeat(){
   if(!this.seatHandoff)return;
   this.seatHandoff=null;this.globe.finishCabinPreload?.();
@@ -203,7 +229,7 @@ export class CockpitView {
     // Drawn from the map's own scene rather than a second context: every tile,
     // building and aircraft the map holds is in the image, nothing is loaded
     // twice, and no program is linked twice (shared_view_camera.js).
-    this.externalModule??=import('/visualization/shared_view_camera.js?v=20260922-shared-view');
+    this.externalModule??=import('/visualization/shared_view_camera.js');
     const {SharedViewCamera}=await this.externalModule;
     if(!this.active||!this.panel.cameraEnabled)return;
     this.externalCamera??=new SharedViewCamera(this.globe,this.panel.cameraCanvas,state=>this.panel.setCameraStatus(state),{cockpit:true,cleanFrame:true});
@@ -344,7 +370,7 @@ export class CockpitView {
   g.stopTracking();
   const profile=fittedCockpit(l.asset().cockpit);
   if(!this.camera.enter({entityId:'preview:selected-flight',profile,spanMeters:l.asset().flight_visual?.size_m??l.asset().size_m}))return false;
-  this.button.disabled=false;this.button.textContent='외부 추적';this.button.setAttribute('aria-pressed','true');
+  this.button.disabled=false;this.button.textContent='추적';this.button.setAttribute('aria-pressed','true');
   this.single=true;this.singlePlan=l.plan;this.profile=profile;this.model=l.model;{const seatOf=this.model;if(seatOf)seatOf.aerodtPilotView=()=>this.active&&this.model===seatOf&&(this.camera.viewpoint??'pilot')==='pilot';}this.assetId=l.plan.aircraft?.asset_id;
   this.hideNameplates();this.panel.open();this.hideScreens();this.panel.setCabin?.(this.profile,this.assetId);this.showOccupants(false);this.lastState=-Infinity;this.document.body.classList.add('cockpit-active');this.updateSingle(performance.now());if(this.active)this.onViewChange?.();return this.active;
  }
@@ -354,7 +380,8 @@ export class CockpitView {
   if(this.seatHandoff?.readyAt<=now)this.applySeat();
   if(!this.active)return;
   this.matrix=l.model.modelMatrix;this.scale=l.model.scale??1;
-  if(!this.camera.update({matrix:this.matrix,scale:this.scale,epoch:this.singlePlan})){this.exit();return;}
+  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:this.singlePlan,windows:this.seatWindows(now)})){this.exit();return;}
+  this.wearSeatShell(true);
   this.updateHardware();
   const s=l.sample,p=s.position;
   this.paintConsole(now,{controls:s.manual?this.manualControls():null,dockControls:this.dockControls(),ground:s.ground_handling,telemetry:s,chart:this.lastChart,psu:this.manualControls()?this.readPsu?.():null});
@@ -383,12 +410,22 @@ export class CockpitView {
   this.returnOffset=g.operationsView?g.cabinReturnOffset(item):null;
   g.stopTracking();g.detailId=null;
   if(!this.camera.enter({entityId:g.selected,profile,spanMeters:g.entityScene.sizeOf?.(item.assetId,true)}))return false;
-  this.profile=profile;this.assetId=item.assetId;this.model=item.model;{const seatOf=this.model;if(seatOf)seatOf.aerodtPilotView=()=>this.active&&this.model===seatOf&&(this.camera.viewpoint??'pilot')==='pilot';}this.continuity=item.entity.continuity_id;this.hideNameplates();this.panel.open();this.hideScreens();this.panel.setCabin?.(this.profile,this.assetId);this.showOccupants(false);this.document.body.classList.add('cockpit-active');this.button.textContent='외부 추적';
+  this.profile=profile;this.assetId=item.assetId;this.model=item.model;{const seatOf=this.model;if(seatOf)seatOf.aerodtPilotView=()=>this.active&&this.model===seatOf&&(this.camera.viewpoint??'pilot')==='pilot';}this.continuity=item.entity.continuity_id;this.hideNameplates();this.panel.open();this.hideScreens();this.panel.setCabin?.(this.profile,this.assetId);this.showOccupants(false);this.document.body.classList.add('cockpit-active');this.button.textContent='추적';
   this.button.setAttribute('aria-pressed','true');this.update(performance.now());if(this.active)this.onViewChange?.();return this.active;
  }
  // The displays' turning parts (horizon, bank, heading rose) at this frame's pose, on the frames
  // their full repaint is held (CockpitPanel.paintMotion).
  paintMotion(id,pose){if(this.motionDue)this.panel.paintMotion?.(id,pose);}
+ // The window 수동 조종 where it covers the picture, measured seven times a second.
+ seatWindows(now){
+  if(now<this.windowsAt+150)return this.windows;
+  this.windowsAt=now;this.windows=[];
+  if(this.panel.dockExpanded){
+   const {left,right,bottom}=this.panel.dockBody.getBoundingClientRect(),at=this.globe.viewer.canvas.getBoundingClientRect();
+   this.windows.push({left:left-at.left,right:right-at.left,bottom:bottom-at.top});
+  }
+  return this.windows;
+ }
  update(now){
   // Asked on every frame so the cadence knows the display's pace.
   this.motionDue=this.motionCadence?this.motionCadence.due(now):true;
@@ -414,7 +451,8 @@ export class CockpitView {
   if(this.seatHandoff?.readyAt<=now)this.applySeat();
   if(!this.active)return;
   g.entityScene.refreshPosition(item,now);this.matrix=g.entityScene.matrix(item);this.scale=item.model.scale??1;
-  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:g.entityScene.samples.epoch})){this.exit();return;}
+  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:g.entityScene.samples.epoch,windows:this.seatWindows(now)})){this.exit();return;}
+  this.wearSeatShell(true);
   const manual=this.manualFrame();
   if(manual){
    this.updateHardware(controls);
@@ -560,7 +598,7 @@ export class CockpitView {
  exit(follow=false,keepPose=follow,track=true){
   if(this.seatPreview){this.globe.finishCabinPreload?.();this.seatPreview=null;}
   if(this.pendingEntry)this.cancelEntry();if(this.seatHandoff)this.clearSeat();
-  this.hideScreens();this.console?.close();this.showOccupants(false);if(this.model)this.model.aerodtOwnSeat=null;const id=this.entityId,single=this.single;this.single=false;this.singlePlan=null;this.camera.exit(keepPose);this.restoreNameplates();if(this.drag){try{this.globe.viewer.canvas.releasePointerCapture?.(this.drag.id);}catch{}}this.up?.();this.throttle3d?.remove();this.stick3d?.remove();this.lastState=-Infinity;this.panel.close();this.document.body.classList.remove('cockpit-active');
+  this.hideScreens();this.console?.close();this.showOccupants(false);this.wearSeatShell(false);if(this.model)this.model.aerodtOwnSeat=null;const id=this.entityId,single=this.single;this.single=false;this.singlePlan=null;this.camera.exit(keepPose);this.restoreNameplates();if(this.drag){try{this.globe.viewer.canvas.releasePointerCapture?.(this.drag.id);}catch{}}this.up?.();this.throttle3d?.remove();this.stick3d?.remove();this.lastState=-Infinity;this.panel.close();this.document.body.classList.remove('cockpit-active');
   this.button.textContent='조종석';this.button.setAttribute('aria-pressed','false');
   const item=this.globe.items.get(id);if(item)this.globe.entityScene.applyVisibility(item,true);
   const returned=follow&&this.globe.operationsView&&this.globe.leaveCabinForTracking(item,single?this.globe.flightLayer?.sample:null,this.returnOffset,

@@ -96,6 +96,7 @@ test('the simulation opens on the choice of mode and keeps the model desk under 
   const studio = await new FlightSimStudio({document, window, host, loading, openFlight: async () => null}).start();
   assert.equal(studio.view, 'mode');
   assert.equal(studio.root.dataset.view, 'mode');
+  assert.equal(studio.root.getAttribute('aria-label'), '비행 시뮬레이션', 'read aloud under the name it has in the side bar');
   assert.deepEqual(studio.pane.querySelectorAll('button.fs-mode').map(card => card.dataset.mode), ['manual', 'auto']);
   // One frame: the steps beside the page's name, the actions at the bar's end; nothing of either in the page.
   assert.deepEqual(frame.views.children, [studio.steps]);
@@ -103,6 +104,12 @@ test('the simulation opens on the choice of mode and keeps the model desk under 
   assert.deepEqual(studio.actions.children, []);
   assert.equal(studio.modelHost.querySelector('.vdt-card'), null, 'no hidden model editor on the mode page');
   assert.equal(asked.some(([,path]) => path === '/preview' || path.startsWith('/controllers')), false);
+  // The tests have one place, 검증 비행 of 설계: their card leads there.
+  const heard = [];
+  Object.assign(window, {sessionStorage: {setItem() {}}, CustomEvent: class {constructor(type, init) {Object.assign(this, {type}, init);}},
+    dispatchEvent(event) {heard.push(event.detail); return false;}});
+  studio.pane.querySelectorAll('button.fs-mode')[1].click();
+  assert.deepEqual([heard, studio.view], [[{target: 'test', id: 'KP2A'}], 'mode']);
   studio.pane.querySelector('button.fs-mode').click();
   assert.equal(studio.view, 'model');
   assert.deepEqual([studio.modelHost.hidden, studio.pane.hidden], [false, true]);
@@ -182,11 +189,38 @@ test('an auto plan changes the selected phase and condition without rebuilding t
   studio.destroy();
 });
 
-test('late controller data cannot replace the newer selection or wake a suspended tuning dialog', async () => {
+test('a flight begun in 비행 시뮬레이션 goes straight into the room with the kept configurations at hand', async () => {
+  const cfg = {...catalog, models: [{...catalog.models[0], exteriors: [{exterior: 'wheels', name: 'KP2A'}, {exterior: 'skid', name: 'KP2A-SKID'}]}]};
+  const {document, window, host, loading} = page({'GET /config': cfg});
+  let given, configure = 'not asked', fail = false;
+  const studio = await new FlightSimStudio({document, window, host, loading, openFlight: async (stage, prepared, onConfigure) => {
+    given = prepared; configure = onConfigure;
+    return {prepare: async () => {if (fail) throw new Error('load failed');}, destroy() {}};
+  }}).start();
+  studio.models.setups = () => [{name: '', setup: {model: 'kp2a_v04'}}, {name: '경량', setup: {model: 'kp2a_v04', mass_kg: 9}}];
+  assert.ok(studio.configureFlight({mode: 'manual', id: 'kp2a_v04', exterior: 'skid', start: true}));
+  // No page of settings in between, and none to go back to from the menu of the room.
+  assert.equal(studio.view, 'ready');
+  assert.equal(studio.pane.querySelectorAll('.fs-step').length, 0);
+  await settle(); await settle();
+  assert.equal(studio.view, 'flight');
+  assert.equal(configure, null);
+  assert.deepEqual([given.exterior, given.setups.map(row => row.name), given.setupName, typeof given.preview], ['skid', ['', '경량'], '', 'function']);
+  // What failed can be opened again from the page that stands there.
+  studio.leaveFlight(); studio.show('ready'); fail = true;
+  await studio.startManual();
+  assert.deepEqual([studio.view, studio.models.status.textContent], ['ready', 'load failed']);
+  assert.deepEqual(words(studio.actions).at(-1), '비행 화면 열기');
+  studio.destroy();
+});
+
+test('late controller data cannot replace the newer selection or wake a suspended tuning', async () => {
   const delayed = Promise.withResolvers();
   let calls = 0;
+  const options = {segments:[{id:'hover', name:'호버'}], winds:[{id:'calm', name:'무풍'}], efforts:[{id:'standard', name:'표준', evaluations:7}],
+    default:{segments:['hover'], winds:['calm'], effort:'standard'}};
   const {document, window, host, timers} = page({
-    'GET /controllers': () => ++calls === 1 ? delayed.promise : {controllers:[{id:'second', name:'Current'}]},
+    'GET /controllers': () => ++calls === 1 ? delayed.promise : {controllers:[{id:'second', name:'Current'}], options},
     'POST /controllers/tune': {id:'job'},
     'GET /controllers/tune/job': {status:'running', progress:0},
   });
@@ -200,12 +234,13 @@ test('late controller data cannot replace the newer selection or wake a suspende
   delayed.resolve({controllers:[{id:'first', name:'Stale'}]});
   await old;
   assert.equal(panel.list[0].id, 'second');
-  const dialog = panel.dialog('시험');
-  dialog.showModal();
+  // The tuning stands on the page itself, beside the gains. Nothing is asked in a window over it.
+  const card = panel.tuning();
+  assert.equal(card.tagName, 'SECTION');
   let resume;
   document.hidden = true;
   document.addEventListener = (_, callback) => {resume = callback;};
-  await panel.tune(dialog, {});
+  await panel.tune({});
   assert.equal(timers.length, 0);
   document.hidden = false;
   await resume();
@@ -213,8 +248,67 @@ test('late controller data cannot replace the newer selection or wake a suspende
   studio.deactivate();
   await timers[0]();
   assert.equal(timers.length, 1);
-  assert.equal(dialog.open, false);
   studio.destroy();
+});
+
+test('a tuning goes on while the page is away and is found again on the way back, also from another desk of the tab', async () => {
+  const options = {segments:[{id:'hover', name:'호버'}], winds:[{id:'calm', name:'무풍'}], efforts:[{id:'standard', name:'표준'}],
+    default:{segments:['hover'], winds:['calm'], effort:'standard'}};
+  let now = {status:'running', stage:'search', stage_name:'탐색', generation:1, generations:5, share:.3};
+  const begun = Promise.withResolvers();
+  const {document, window, host, asked, timers} = page({
+    'GET /controllers': {controllers:[{id:'C1', name:'시험', score:{improvement_pct:12}}], options},
+    'POST /controllers/tune': () => begun.promise, 'GET /controllers/tune/job': () => now, 'POST /controllers/tune/job/stop': {},
+  });
+  const kept = new Map();
+  window.sessionStorage = {getItem:key => kept.get(key) ?? null, setItem:(key, value) => kept.set(key, value), removeItem:key => kept.delete(key)};
+  const desk = async () => {
+    const studio = await new FlightSimStudio({document, window, host}).start();
+    studio.choose('manual'); await studio.controllerPanel.load();
+    return studio;
+  };
+  const studio = await desk(), card = desk => desk.controllerPanel.tuning().textContent;
+  assert.match(card(studio), /튜닝 시작/);
+  // Left before the server has answered, and again while it tunes.
+  const pressed = studio.controllerPanel.tune({});
+  studio.deactivate(); begun.resolve({id:'job'}); await pressed;
+  for (const _ of [1, 2]) {
+    studio.activate(); card(studio); await settle();
+    assert.match(card(studio), /제어기 튜닝 중.*2 \/ 5세대/);
+    studio.deactivate();
+  }
+  studio.activate();
+  [...studio.controllerPanel.tuning().walk()].find(node => node.tagName === 'BUTTON' && node.textContent === '중단').click(); await settle();
+  assert.ok(asked.some(([method, path]) => method === 'POST' && path === '/controllers/tune/job/stop'));
+  studio.destroy();
+  const next = await desk();
+  assert.match(card(next), /제어기 튜닝 중/);
+  now = {status:'done', name:'시험 튜닝', controller:'C1'};
+  next.deactivate(); next.activate(); card(next); await settle(); await settle();
+  assert.match(card(next), /시험 튜닝.*이 제어기 사용/, 'what it found while nobody looked');
+  assert.deepEqual([kept.size, asked.filter(([method]) => method === 'POST').map(([, path]) => path).filter(path => path.endsWith('/tune'))], [0, ['/controllers/tune']]);
+  next.destroy();
+});
+
+test('one controller is chosen for an aircraft, whichever of the two open desks it was chosen on', async () => {
+  const kept = new Map(), localStorage = {getItem:key => kept.get(key) ?? null, setItem:(key, value) => kept.set(key, value), removeItem:key => kept.delete(key)};
+  const desk = async () => {
+    const {document, window, host} = page({'GET /controllers': {controllers:[{id:'C1', name:'첫째', matches:true}, {id:'C2', name:'둘째', matches:true}], options:null}});
+    return new FlightSimStudio({document, window:Object.assign(window, {localStorage}), host}).start();
+  };
+  const design = await desk(), room = await desk();
+  assert.deepEqual([design.controllerFor(), room.controllerFor()], [null, null]);
+  design.useController('kp2a_v04', 'C1');
+  assert.equal(room.controllerFor(), 'C1');
+  // 시험 조건 chooses it for the flights by hand as well.
+  room.choose('auto'); room.show('test'); await settle(); await settle();
+  const select = [...room.pane.walk()].find(node => node.tagName === 'SELECT' && node.getAttribute('aria-label') === '제어기');
+  assert.equal(select.value, 'C1');
+  select.value = 'C2'; select.onchange();
+  assert.equal(design.controllerFor(), 'C2');
+  room.useController('kp2a_v04', null);
+  assert.equal(design.controllerFor(), null);
+  design.destroy(); room.destroy();
 });
 
 test('a donor AeroDB keeps the airframe until the pilot chooses the other aircraft', async () => {
@@ -375,7 +469,7 @@ test('a flight test counts every combination, asks the server for what was set u
   const setup = studio.testSetup;
   assert.equal(setup.plan.cruise_speed_mps, 59, "the aircraft's own cruise speed to begin with");
   assert.equal(setup.total(), 1);
-  assert.match(studio.testMeta.textContent, /^시험 1건, 약 /);
+  assert.equal(studio.testMeta.textContent, '시험 1건', 'some seconds of calculation are not announced');
   assert.deepEqual(words(studio.actions), ['시험 시작']);
   // The route is named from the site; the plan's parts stand under the profile.
   assert.deepEqual(studio.pane.querySelectorAll('.fs-part').map(part => part.querySelector('h3').textContent), ['수직 이륙', '순항 전환', '순항', '착륙 전환', '수직 착륙']);
@@ -387,7 +481,7 @@ test('a flight test counts every combination, asks the server for what was set u
   setup.selected.repeats = 3;
   setup.repaint();
   assert.equal(setup.total(), 12);
-  assert.match(studio.testMeta.textContent, /^시험 12건, 약 /);
+  assert.match(studio.testMeta.textContent, /^시험 12건/);
   assert.ok(choice(studio.pane, 'height_change_m'));
   assert.equal(choice(studio.pane, 'height_shape').dataset.several, 'true');
   const body = setup.request();
@@ -586,6 +680,13 @@ test('small route diagrams keep real level coordinates and separate the altitude
     assert.equal(root.getAttribute('role'),'img');
     assert.match(root.querySelector('title').textContent,/순항 전환 T4.*순항 300 m.*착륙 전환 T4/);
   }
+  // A desk with room to spare gives the picture its height; a low one does not squeeze it.
+  const high=height=>Number(drawProfile(document,plan,{presets,width:942,height,onSpan:()=>{}}).getAttribute('viewBox').split(' ')[3]);
+  assert.deepEqual([high(undefined),high(410),high(100)],[292,410,292]);
+  let shown,least;
+  TestSetup.prototype.drawRoute.call({kit:{document},plan,options:{presets},figureWidth:942,figureHeight:410,
+    figure:{style:{setProperty:(_name,value)=>{least=value;}},replaceChildren:picture=>{shown=picture;}}});
+  assert.deepEqual([shown.getAttribute('viewBox'),least],['0 0 942 410','292px']);
 });
 
 test('the profile is drawn from the plan, and the graphs and times are worded one way', () => {
@@ -668,8 +769,8 @@ test('the model desk sorts a table by its shape, names both axes and cuts a port
   assert.deepEqual(coefficientFamilies({CL: table, Cm_lrv: line, CLq: number, Cmq: number}), {static: ['CL'], surface: ['Cm_lrv'], rate: ['CLq', 'Cmq']});
   assert.deepEqual(['CL', 'Cl', 'CL_lrv', 'CLq', 'C_THRUST', 'V_oc', 'other'].map(symbolParts),
     [['C', 'L'], ['C', 'l'], ['C', 'L'], ['C', 'Lq'], ['C', 'T'], ['V', 'oc'], ['other', '']]);
-  assert.deepEqual(curveAxes('aero', 'CL', table), {x: '받음각 α [°]', y: '양력계수 CL', xMark: 'α', xUnit: '°', yMark: 'CL'});
-  assert.equal(curveAxes('aero', 'Cm_lrv', line).x, '왼쪽 V꼬리 변위 [°]');
+  assert.deepEqual(curveAxes('aero', 'CL', table), {x: '받음각 α (°)', y: '양력계수 CL', xMark: 'α', xUnit: '°', yMark: 'CL'});
+  assert.equal(curveAxes('aero', 'Cm_lrv', line).x, '왼쪽 V꼬리 변위 (°)');
   assert.deepEqual([curveAxes('propeller', 'C_THRUST', table).x, curveAxes('propeller', 'C_THRUST', table).y], ['전진비 J', '추력계수 CT']);
   assert.equal(curveAxes('battery', 'V_oc', line).y, '개방회로 전압 [V]');
   // The height axis is the whole table's, an edit beyond it included.
@@ -801,7 +902,7 @@ test('a terminal status response stops automatic retries and offers a way back',
   studio.choose('auto');studio.testId='gone';studio.show('run');
   window.fetch=async()=>({status:404,ok:false,json:async()=>({})});
   const start=timers.length;studio.poll();await settle();
-  assert.equal(timers.length,start);assert.match(studio.status.textContent,/찾을 수 없/);
+  assert.equal(timers.length,start);assert.match(studio.status.textContent,/시험 없음/);
   assert.match(studio.actions.textContent,/시험 목록/);
   studio.destroy();
 });
@@ -854,8 +955,10 @@ test('result cache is bounded and a late delete or compute cannot change the new
   window.fetch=async()=>Response.json({columns:['time_s'],rows:[[1]]});
   for(let n=0;n<14;++n)await r.record(n);
   assert.equal(r.records.size,12);assert.ok(!r.records.has(0));assert.equal(r.cacheBytes,12*80);
-  const next=Promise.withResolvers();window.fetch=()=>next.promise;window.confirm=()=>true;
-  const result=r.remove();
+  const next=Promise.withResolvers();window.fetch=()=>next.promise;window.confirm=()=>assert.fail('no window of the browser');
+  let asked;r.ask=async(anchor,{text,answers})=>{asked=[text,...answers.map(([word])=>word)];return 0;};
+  const result=r.remove(r.root);await settle();
+  assert.deepEqual(asked,['시험과 기록 0건 영구 삭제','삭제','취소']);
   studio.testId='another';studio.show('run');
   next.resolve(new Response(null,{status:204}));await result;
   assert.equal(studio.testId,'another'); assert.equal(studio.view,'run');
@@ -934,12 +1037,30 @@ test('cancelling a change to a named configuration restores the loaded copy, and
   studio.destroy();
 });
 
+test('whoever stands around the desk hears when its set-up is changed, kept and opened',async()=>{
+  const heard=[];let desk=null;
+  const studio=await new FlightSimStudio({...page(),onView:()=>{if(desk)heard.push(desk.edited?'edited':desk.savedName||'default');}}).start();
+  studio.choose('manual');desk=studio.models;
+  const last=()=>heard.at(-1);
+  desk.setup.values.area=1.4;desk.changed();
+  assert.equal(last(),'edited','the bar offers to save it');
+  await desk.keep('wide wing');
+  assert.equal(last(),'wide wing');
+  desk.setup.values.area=1.5;desk.changed();
+  assert.equal(last(),'edited');
+  desk.root.querySelector('.vdt-undo-changes').click();
+  assert.equal(last(),'wide wing');
+  await desk.applyFile({...desk.setup,values:{}},'');
+  assert.equal(last(),'default');
+  studio.destroy();
+});
+
 test('KP-2 test history filters all returned checks and pages locally without starting a simulation',async()=>{
   const tests=Array.from({length:11},(_,i)=>({id:'id-'+i,name:'시험 '+i,status:i===3?'stopped':i===1?'running':'done',
     passed:1,failed:i%2===0?1:0,created_at:'2026-12-09T00:00:00Z',cases:i%2===0?2:1,aero_name:'Aero '+i,model:i===10?'kp2c':'kp2a_v04'}));
   const {document,window,host,loading,asked}=page({'GET /tests':{tests}});
   const studio=await new FlightSimStudio({document,window,host,loading,openFlight:async()=>null}).start();
-  await settle();
+  studio.openHistory();await settle();
   const list=()=>studio.recent.querySelectorAll('button.fs-recent__row');
   assert.equal(list().length,8);
   studio.recent.querySelector('button.fs-recent__more').click();
@@ -995,11 +1116,11 @@ test('one test opens on its saved figures, without an empty comparison pane or a
   assert.ok(r.root.querySelector('details.fs-files'));
   assert.match(r.root.querySelector('.fs-highlights').textContent,/83\.7/);
   assert.match(r.root.querySelector('.fs-highlights').textContent,/0\.00/);
-  assert.match(r.root.querySelector('.fs-figures').textContent,/—/);
+  assert.doesNotMatch(r.root.querySelector('.fs-figures').textContent,/건물 최소 이격/,'a quantity without a value is no row');
   assert.equal(asked.filter(([,path])=>path.includes('/cases/')).length,0);
   r.tab='graphs';r.paint();await settle();
   assert.equal(asked.filter(([,path])=>path.includes('/cases/')).length,1);
-  assert.match(r.root.textContent,/기록을 불러오지 못했습니다/);
+  assert.match(r.root.textContent,/기록 불러오기 실패/);
   studio.destroy();
 });
 test('old recordings fall back to their own fields and do not leave a blank results view',async()=>{
@@ -1014,7 +1135,7 @@ test('old recordings fall back to their own fields and do not leave a blank resu
   assert.match(r.root.textContent,/기록값6\.0/);
   assert.ok(words(r.root).includes('조건 비교'));
   r.prefer(1);r.paint();await settle();
-  assert.match(r.root.textContent,/기록을 불러오지 못했습니다/);
+  assert.match(r.root.textContent,/기록 불러오기 실패/);
   assert.ok(r.root.querySelector('.fs-retry'));
   assert.equal(asked.filter(([,path])=>path.includes('/cases/')).length,2);
   studio.destroy();
@@ -1094,7 +1215,7 @@ test('English chart labels use the recorded name where browser translation canno
   const a=new FlightAnalysis({kit:new Kit(document),window,columns:new Map([
     ['time_s',{name:'시간',name_en:'Time',unit:'s'}],['old',{name:'legacy'}]
   ])});
-  assert.equal(a.axisLabel('time_s'),'Time [s]');
+  assert.equal(a.axisLabel('time_s'),'Time (s)');
   assert.equal(a.name('old'),'legacy');
   document.documentElement.lang='ko';
   assert.equal(a.name('time_s'),'시간');
@@ -1171,7 +1292,7 @@ test('test creation failure frees the cover and a cancellation after creation ne
     assert.equal(env.loading.said.at(-1)[0],'hide');
     assert.equal(started,0);assert.equal(disposed,fail?0:1);assert.equal(studio.view,'test');
     assert.equal(studio.models.busy,false);
-    assert.match(studio.status.textContent,fail?/Could not create/:/최근 시험/);
+    assert.match(studio.status.textContent,fail?/Could not create/:/비행 화면 열기 취소, 시험 목록에 저장됨/);
     studio.destroy();
   }
 });
@@ -1240,9 +1361,22 @@ test('opening from the map selects the requested exterior and workflow before an
   assert.equal(studio.view,'model');assert.equal(studio.mode,'auto');assert.equal(studio.modelName,'KP2A');
   assert.equal(studio.configureFlight({mode:'auto',id:'gone'}),false);
   assert.equal(studio.configureFlight({mode:'manual',id:'kp2a_v04',exterior:'gone'}),false);
+  assert.equal(studio.configureFlight({mode:'plan',id:'kp2a_v04',exterior:'wheels'}),false,'계획 비행 has its own page');
   assert.equal(studio.modelName,'KP2A');
   assert.equal(asked.filter(([method])=>method!=='GET').length,0);
   studio.destroy();
+});
+
+test('in 설계 a new test begins with its conditions: the aircraft stands in the steps before',async()=>{
+  for(const key of ['flight_design','vehicle_vdt']){
+    const {document,window,host}=page();
+    host.studioFrame.key=key;
+    const studio=await new FlightSimStudio({document,window,host}).start();
+    await settle();studio.openHistory();
+    studio.pane.querySelectorAll('button').find(node=>node.textContent==='새 시험').click();
+    assert.deepEqual([studio.mode,studio.view],['auto',key==='flight_design'?'test':'model']);
+    studio.destroy();
+  }
 });
 
 test('the home results entry opens the saved test list directly, without starting a new test',async()=>{
@@ -1250,7 +1384,7 @@ test('the home results entry opens the saved test list directly, without startin
   const studio=await new FlightSimStudio({document,window,host}).start();
   await settle();studio.openHistory();
   assert.equal(studio.pane.querySelectorAll('.fs-mode').length,0);
-  assert.match(studio.pane.textContent,/저장된 성능 시험 결과가 없습니다/);
+  assert.match(studio.pane.textContent,/저장된 시험 없음/);
   studio.tests=[{id:'sample',name:'wind demo',model:'kp2a_v04',created_at:'2026-12-13',aero_name:'test',status:'done',cases:1,passed:1,failed:0}];
   studio.paintRecent();
   assert.equal(studio.pane.querySelectorAll('.fs-recent__row').length,1);
@@ -1268,7 +1402,7 @@ test('a failed test catalogue offers a retry instead of an empty or endlessly lo
   assert.ok(words(studio.recent).includes('다시 불러오기'));
   down=false;
   await studio.loadRecent();
-  assert.match(studio.pane.textContent,/저장된 성능 시험 결과가 없습니다/);
+  assert.match(studio.pane.textContent,/저장된 시험 없음/);
   studio.destroy();
 });
 

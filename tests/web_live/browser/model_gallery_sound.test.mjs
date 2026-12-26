@@ -29,7 +29,7 @@ test('only motion owns the wiper and automatic mode still follows the shoot weat
   Object.assign(studio.settings,{landscape:'city',weather:'snow'});
   studio.paintShoot();
   assert.equal(studio.motion.wiper.node.hidden,false);
-  assert.equal(studio.motion.wiper.auto.textContent,'자동 · 눈');
+  assert.equal(studio.motion.wiper.auto.textContent,'자동 (눈)');
   studio.motion.wiper.select.value='low';studio.motion.wiper.select.onchange();
   await studio.motionAction('cruise',{rpm:.65});
   assert.equal(studio.settings.wiper,'low');

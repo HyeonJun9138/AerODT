@@ -80,8 +80,10 @@ def test_rebound_aircraft_keep_a_plan_that_pinned_the_shared_quad():
 def test_identical_forecast_geometry_is_separated_by_physics_and_controller():
     a,b=route('quad_tilt1600'),route('front_tilt1600')
     joby=route('joby_tilt6')
-    assert len({ScenarioPilots._entry_key(r,0) for r in (a,b,joby)})==3
-    assert ScenarioPilots._entry_key(a,0)==ScenarioPilots._entry_key(route('quad_tilt1600'),0)
+    pilots=ScenarioPilots(object())
+    first=pilots.estimate_to_entry(a,0)
+    assert pilots.cached_entry_estimate(b,0) is None and pilots.cached_entry_estimate(joby,0) is None
+    assert pilots.cached_entry_estimate(route('quad_tilt1600'),0)==first
 
 
 def test_dispatch_uses_selected_model_but_operating_speed_is_not_clipped():
@@ -100,6 +102,18 @@ def test_dispatch_uses_selected_model_but_operating_speed_is_not_clipped():
     assert b.prediction_policy['max_speed_mps']==90
     assert c.prediction_policy['max_speed_mps']==90
     with pytest.raises(ValueError,match='cannot change'):b.replace_arrival(route('quad_tilt1600'))
+
+
+def test_an_arrival_that_is_refused_leaves_the_speed_of_the_flight_as_it_was():
+    class Libraries:
+        def for_model(self,identifier):
+            return SimpleNamespace(create=lambda points,*args:SimpleNamespace(guidance_status=lambda:{'waypoint_index':0},replace_arrival=lambda *given:False))
+    flight=FlightPilot(Libraries(),route('front_tilt1600'),0)
+    slower=Route('slower',[Phase(p.stage,p.label,[(a+.001,b,c) for a,b,c in p.points] if p.stage=='landing' else p.points,p.duration_s,
+                                 min(p.speed_mps,30),{}) for p in route('front_tilt1600').phases]+[Phase('gate_in','in',[(37.031,127.,0.),(37.032,127.,0.)],20,2,{})],
+                 {},{},'front_tilt1600')
+    assert not flight.replace_arrival(slower)
+    assert flight.prediction_policy['max_speed_mps']==90
 
 
 def test_missing_model_artifact_fails_without_other_model_fallback(tmp_path,monkeypatch):
@@ -131,15 +145,20 @@ def test_old_single_plan_requires_replanning_instead_of_loading_legacy_physics()
         native_flight_engine.run(saved)
 
 
-def test_deployed_bundle_precedes_previously_loaded_binaries(tmp_path,monkeypatch):
+def test_models_are_loaded_from_one_folder(tmp_path,monkeypatch):
     import os
-    from communication.python.native_model_artifacts import artifact_path
+    from communication.python.native_model_artifacts import artifact_path,model_folder
     monkeypatch.delenv('AERODT_NATIVE_MODEL_DIRECTORY',raising=False)
-    folder=tmp_path/'data/workspace/build/aerodt/windows-release/bin'
-    bundle=folder/'vehicle_models';bundle.mkdir(parents=True)
+    folder=model_folder(tmp_path)
+    assert folder==tmp_path/'data/workspace/build/aerodt'/('windows-release' if os.name=='nt' else 'linux-release')/'bin/vehicle_models'
     name='aerodt_uam_pilot_conventional1600.dll' if os.name=='nt' else 'libaerodt_uam_pilot_conventional1600.so'
-    (folder/name).touch();(bundle/name).touch()
-    assert artifact_path('pilot','conventional1600',tmp_path)==bundle/name
+    for other in (folder.parent,folder/'flight_weather_v1'):
+        other.mkdir(parents=True,exist_ok=True);(other/name).touch()
+    with pytest.raises(ValueError,match='conventional1600'):artifact_path('pilot','conventional1600',tmp_path)
+    (folder/name).touch()
+    assert artifact_path('pilot','conventional1600',tmp_path)==folder/name
+    monkeypatch.setenv('AERODT_NATIVE_MODEL_DIRECTORY',str(folder.parent))
+    assert model_folder(tmp_path)==folder.parent and artifact_path('pilot','conventional1600',tmp_path)==folder.parent/name
 
 
 def test_explicit_aircraft_identity_selects_model_independently_of_seats():
@@ -158,18 +177,3 @@ def test_explicit_aircraft_identity_selects_model_independently_of_seats():
         four=dict(engine.flights['F1'],asset_id=None,seats=4)
         assert engine.route(four).flight_model=='kp2a_tilt'
     finally:engine.close()
-
-def test_weather_variants_are_explicit_and_preserve_older_sessions(tmp_path, monkeypatch):
-    import os
-    from communication.python.native_model_artifacts import artifact_path
-    monkeypatch.delenv("AERODT_NATIVE_MODEL_DIRECTORY", raising=False)
-    folder = tmp_path / "data/workspace/build/aerodt/windows-release/bin/vehicle_models"
-    special = folder / "flight_weather_v1"
-    special.mkdir(parents=True)
-    name = "aerodt_uam_pilot_conventional1600.dll" if os.name == 'nt' else "libaerodt_uam_pilot_conventional1600.so"
-    (folder / name).touch()
-    (special / name).touch()
-    assert artifact_path("pilot", "conventional1600", tmp_path) == folder / name
-    assert artifact_path("pilot", "conventional1600", tmp_path, weather=True) == special / name
-    monkeypatch.setenv("AERODT_NATIVE_MODEL_DIRECTORY", str(folder))
-    assert artifact_path("pilot", "conventional1600", tmp_path, weather=True) == folder / name

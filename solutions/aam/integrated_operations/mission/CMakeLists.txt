@@ -14,3 +14,17 @@ if(AERODT_BUILD_TESTS)
   target_link_libraries(aerodt_uam_mission_tests PRIVATE AeroDT::UamMission)
   add_test(NAME aerodt_uam_mission_tests COMMAND aerodt_uam_mission_tests)
 endif()
+
+aerodt_calculations(integrated_operations LIBRARIES
+  AeroDT::ContractRecords
+  AeroDT::DaySimulation
+  AeroDT::FlightDynamics
+  AeroDT::FlightLinks
+  AeroDT::Foundation
+  AeroDT::Models
+  AeroDT::Simulation
+  AeroDT::SimulationRecords
+  AeroDT::UamPrediction
+  AeroDT::VehicleTwin
+  AeroDT::WebRecords
+)

@@ -1,4 +1,4 @@
-import {TrackingClient,snapshotAfter} from './tracking_client.js?v=20260911-epoch';
+import {TrackingClient,snapshotAfter} from './tracking_client.js';
 import {SnapshotEncoder,snapshotTransferables} from './snapshot_codec.js';
 
 // One in-flight transferable frame plus one latest pending value. Encoding is

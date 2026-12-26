@@ -2,6 +2,8 @@
 // detector the server uses (GET /api/v1/drone/urban/detectors), every installed version beside it, how well it reads
 // the way vehicles face, and the completion of photographed surfaces in the 3D scene.
 import {readStoredTheme,resolveTheme} from '../../../../../platform/web/design_system/theme.js';
+import {joinWorkspace} from '../../../../../platform/web/shell/simulation_workspace.js';
+joinWorkspace();
 document.documentElement.dataset.theme=resolveTheme({stored:readStoredTheme(),prefersLight:matchMedia('(prefers-color-scheme: light)').matches});
 const el=id=>document.getElementById(id);
 const percent=n=>Number.isFinite(n)?(100*n).toFixed(1)+'%':'—';
@@ -72,7 +74,7 @@ async function showDetectors(){
     }));
     el('detector-classes').hidden=false;
     // The newest four versions; an older one that repeats the newer one before it (same photographs and steps) is
-    // left out (v3 to v5 repeat v6).
+    // left out.
     const distinct=detectors.filter((d,i)=>{
       const newer=detectors[i-1];
       return !newer||!['train_images','test_images','steps'].every(key=>d[key]===newer[key]);

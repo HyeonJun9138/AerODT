@@ -100,12 +100,12 @@ test('labels stay hidden after async route/port creation and master cycling',()=
 });
 
 test('planned aircraft, path and passengers toggle independently and restore',()=>{
-  let passengers;const marker={label:{}},path={polyline:{}};
-  const layer=Object.create(FlightLayer.prototype);Object.assign(layer,{owned:[marker,path],model:{},vehicle:{marker},sample:{time_s:7},passengers:{update:(t,v)=>passengers=v}});
+  let passengers;const marker={},label={},path={polyline:{}};
+  const layer=Object.create(FlightLayer.prototype);Object.assign(layer,{owned:[marker,path],model:{},vehicle:{marker},flightName:{label},sample:{time_s:7},passengers:{update:(t,v)=>passengers=v}});
   layer.setDisplayOptions({all:true,aircraft:false,paths:true,passengers:true,labels:false});
   assert.equal(marker.show,false);assert.equal(path.show,true);assert.equal(layer.model.show,false);assert.equal(passengers,true);
   layer.setDisplayOptions({all:false});assert.equal(path.show,false);assert.equal(passengers,false);
-  layer.setDisplayOptions({all:true});assert.equal(marker.show,false);assert.equal(path.show,true);assert.equal(marker.label.show,false);
+  layer.setDisplayOptions({all:true});assert.equal(marker.show,false);assert.equal(path.show,true);assert.equal(label.show,false);
 });
 
 test('UAM, vertiport and route labels are independent and legacy choices migrate',()=>{

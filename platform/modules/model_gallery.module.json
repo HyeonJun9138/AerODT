@@ -4,7 +4,7 @@
   "label": "Cinema",
   "group": "presentation",
   "thesis_block": "시각 자산 라이브러리",
-  "summary": "Cinema에서 3D 모델 조작과 촬영 구도 정렬, 지구·달·우주 배경과 조명, 버티포트 배치, 모터 고장 연출, 투명 이미지와 시점별 캡처, 화면 녹화와 비행 영상 묶음 저장",
+  "summary": "Cinema에서 3D 모델 조작과 촬영 구도 정렬, 지구, 달, 우주 배경과 조명, 버티포트 배치, 모터 고장 연출, 투명 이미지와 시점별 캡처, 화면 녹화와 비행 영상 묶음 저장",
   "requires": [
     "visualization",
     "shell"
@@ -15,14 +15,14 @@
     "tests/web_live/browser/model_gallery.test.mjs",
     "tests/web_live/browser/model_gallery_motion.test.mjs",
     "tools/visual_assets/build_gallery_index.py",
-    "solutions/cinema/export/cinema_export.js",
-    "solutions/cinema/profiles/cinema/solution.json",
-    "solutions/aam/profiles/drone/solution.json",
-    "solutions/satellite/profiles/satellite/solution.json",
-    "solutions/aam/profiles/uam/solution.json",
     "solutions/cinema/studio/ui",
     "platform/web/shell/branding/domains/cinema.webp",
-    "platform/web/shell/branding/domains/library.webp"
+    "platform/web/shell/branding/domains/library.webp",
+    "solutions/aam/profiles/drone",
+    "solutions/aam/profiles/uam",
+    "solutions/cinema/export",
+    "solutions/cinema/profiles",
+    "solutions/satellite/profiles/satellite"
   ],
   "must_not_import": [
     "solutions.aam.integrated_operations.mission",

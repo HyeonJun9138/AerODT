@@ -1,8 +1,8 @@
 """Capture actual fleet operations using the same read views as Simulation."""
 import time
-from collections import defaultdict,deque
 from datetime import datetime,timezone,timedelta
-from solutions.aam.integrated_operations.mission.scenario_observation import ScenarioObservation
+from foundation.plain import plain
+from solutions.aam.integrated_operations.mission.scenario_observation import FleetRows,ScenarioObservation
 from solutions.aam.integrated_operations.mission.operations_analysis import capture
 from solutions.aam.integrated_operations.mission.operating_revision import operating_revision,digest
 
@@ -14,26 +14,17 @@ class FleetObservation(ScenarioObservation):
     def __init__(self,fleet,states):
         # Borrow only for this capture, after the native worker has completed.
         self.engine=fleet.engine;self.state=STATES.get(fleet.status['status'],'ready')
-        self.states={s['aircraft_id']:s for s in states}
-        self.flight_events=defaultdict(lambda:deque(maxlen=20))
-        for event in self.engine.events:self.flight_events[event['flight_id']].append(event)
+        self._rows=FleetRows(self.engine,states)
 
-    def state_for(self,aircraft):return self.states[aircraft.aircraft_id]
-
-    def flight_detail_for(self,flight_id):
-        flight=self.engine.flights.get(flight_id)
-        if flight is None:return None
-        clearance=self.engine.psu.clearance(flight_id)
-        return {'flight':dict(flight),'clearance':clearance.as_dict() if clearance else None,
-                'events':list(self.flight_events.get(flight_id,()))}
+    def _fleet_rows(self):return self._rows  # read once for all panels of this capture
 
 
 def configuration(fleet):
     analysis=capture(fleet.engine,fleet.active['schedule'],fleet.operation_run,events=[])
-    return {'environment':fleet.active['environment'],'policy':fleet.engine.policy,'profile':fleet.active['profile'],
+    return {'environment':fleet.active['environment'],'policy':plain(fleet.engine.policy),'profile':fleet.active['profile'],
         'execution':{k:fleet.active['settings'].get(k) for k in ('terrain','flat_height_m','time_mode','start_at','seed','repeat')},
         'profile_revision':digest(fleet.active['profile']),
-        'rules':operating_revision(),'policy_revision':digest(fleet.engine.policy),
+        'rules':operating_revision(),'policy_revision':digest(plain(fleet.engine.policy)),
         'environment_revision':digest(fleet.active['environment']),
         'analysis_base':{k:v for k,v in analysis.items() if k not in ('events','active','meta')}}
 

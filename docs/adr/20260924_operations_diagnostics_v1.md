@@ -1,8 +1,8 @@
 # 기록 기반 운항 진단 v1
 
 상태: 읽기 전용 1차 구현 및 격리 검증 완료. 운영 서버 미적용.
-설계는 `architecture/20260924_uam_operations_diagnostics_design.md`, 검증과 제한은
-`architecture/20260924_uam_operations_diagnostics_delivery.md`에 기록한다.
+설계는 `plans/20260924_uam_operations_diagnostics_design.md`, 검증과 제한은
+`validation/20260924_uam_operations_diagnostics_delivery.md`에 기록한다.
 
 기존 분석 API와 terminal 누적 정의를 보존하고 별도 읽기 전용 diagnostics API를 추가한다.
 새 응답은 schema_version=1/analysis_version=1이며 시나리오, 자료 종류, 관측 시각과 사건 digest로

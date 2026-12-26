@@ -162,7 +162,7 @@ test('an aircraft standing on a pad outranks whatever the pad was booked for', (
   assert.equal(stateOf(occupancy, 'taxiway', 'E1'), 'free');
   assert.match(describeMovement(state.movements[0]), /^FPL000004, F1, 이륙$/);
   assert.match(describeMovement({aircraft_id: 'A', phase: 'gate_in', from: 'F2', to: 'G1'}),
-    /^A, F2 → G1, 지상 이동 \(FATO → 주기장\)$/);
+    /^A, F2 → G1, 도착 지상이동$/);
   assert.equal(summarise(state, RESOURCES).moving, 1);
 });
 
@@ -224,7 +224,7 @@ test('the destination board follows a landing through taxi even between ground c
   const stages = ['parked','landing','gate_in','charge'];
   const inbound = stages.map(phase => ({flight_id:phase,phase,airborne:phase==='landing'}));
   assert.deepEqual(boardFrom({inbound}).map(row => row.status),
-    ['출발지 지상','착륙','지상 이동 (FATO → 주기장)','충전']);
+    ['출발지 지상','착륙','도착 지상이동','충전']);
 });
 
 test('the panels read the occupancy from the server, so every screen sees one answer', () => {

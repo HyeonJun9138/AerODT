@@ -36,7 +36,7 @@ async function refresh() {
     const user = await get('/api/v1/host/session');
     field('name').textContent = user.username;
     field('monitor').hidden = !user.monitor;
-    field('monitor').textContent=user.master?'관리자 센터 열기':'접속·성능 모니터 열기';
+    field('monitor').textContent=user.master?'관리자 센터 열기':'접속과 성능 모니터 열기';
     const minutes = Math.ceil(user.remaining_seconds / 60);
     field('time').textContent = '자동 로그아웃까지 ' + Math.floor(minutes / 60) + '시간 ' + (minutes % 60) + '분';
     const [{usage,workspaces,graphics},recent] = await Promise.all([

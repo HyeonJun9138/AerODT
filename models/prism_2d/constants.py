@@ -32,8 +32,6 @@ F_DIM = len(FEATURES)   # 13
 # PlatformType enum of dataGen/core/types.py. Order is load-bearing.
 TYPE_NAMES = ["Bird", "Multirotor", "FixedWingUAS", "eVTOL", "GA", "Debris", "Unknown"]
 N_TYPES = len(TYPE_NAMES)
-INTENT_NAMES = ["CorridorTransit", "DeliveryWP", "LoiterHover",
-                "SearchWander", "ReactiveAvoid", "PassiveDrift"]
 
 # ------------------------------------------------------------------- outputs
 # Per mode, per step: (mu_x, mu_y, log_sigma_x, log_sigma_y, rho_raw)

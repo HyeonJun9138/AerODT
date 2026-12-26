@@ -220,7 +220,7 @@ def test_native_congested_arrivals_complete_without_bypassing_ground_authority()
     from test_scenario_engine import schedule_of, VERTIPORTS, NETWORK
     try:
         library = NativePilotLibrary()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         pytest.skip('native pilot library unavailable')
     schedule = schedule_of(*(row(f'F{i}', f'A{i}', 'VP1', 'VP2', '06:30:00',
         stand=f'G{i}', arrival_stand=f'G{i}') for i in range(1, 5)))

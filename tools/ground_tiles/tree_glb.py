@@ -141,45 +141,11 @@ def _align(blob):
         blob.append(0)
 
 
-def kit_binary(shapes, kinds, lods=("near", "far", "distant")):
-    """Every shape's geometry at every level in one buffer (the kind's leaf tint baked into the vertex colour), and
-    where each piece is. Tiles point into it; the browser loads it once and every tile shares it."""
-    blob = bytearray()
-    catalogue = {}
-    for name, shape in shapes.items():
-        tint = kinds[name.rsplit("_", 1)[0]]["tint"]
-        for lod in lods:
-            for part, arrays in shape[lod].items():
-                if arrays is None:
-                    continue
-                col = arrays["color"].copy()
-                if part != "wood":
-                    col[:, :3] *= np.asarray(tint, np.float32)
-                col = (np.clip(col, 0, 1) * 255).round().astype(np.uint8)
-                entry = {}
-                for key, data, kind, comp, norm in (("POSITION", arrays["position"].astype(np.float32), "VEC3", 5126, False),
-                                                    ("NORMAL", arrays["normal"].astype(np.float32), "VEC3", 5126, False),
-                                                    ("TEXCOORD_0", arrays["uv"].astype(np.float32), "VEC2", 5126, False),
-                                                    ("COLOR_0", col, "VEC4", 5121, True)):
-                    _align(blob)
-                    entry[key] = {"offset": len(blob), "length": data.nbytes, "count": int(len(data)), "type": kind,
-                                  "componentType": comp, "normalized": norm,
-                                  **({"min": data.min(axis=0).tolist(), "max": data.max(axis=0).tolist()} if key == "POSITION" else {})}
-                    blob.extend(np.ascontiguousarray(data).tobytes())
-                index = arrays["index"]
-                index = index.astype(np.uint16) if index.max() < 65535 else index.astype(np.uint32)
-                _align(blob)
-                entry["indices"] = {"offset": len(blob), "length": index.nbytes, "count": int(len(index)), "type": "SCALAR",
-                                    "componentType": 5123 if index.dtype == np.uint16 else 5125, "normalized": False}
-                blob.extend(index.tobytes())
-                catalogue[f"{name}/{lod}/{part}"] = entry
-    _align(blob)
-    return bytes(blob), catalogue
-
-
 def kit_binary_merged(shapes, kinds, lods=("near", "far", "distant")):
-    """As kit_binary, with the parts of a shape at a level joined into one piece that reads the atlas: a tree shape
-    is then one draw, not three (bark, leaves, inner clumps). The catalogue is keyed "<shape>/<level>"."""
+    """Every shape's geometry at every level in one buffer (the kind's leaf tint baked into the vertex colour), and
+    where each piece is, keyed "<shape>/<level>". Tiles point into it; the browser loads it once and every tile shares it.
+    The parts of a shape at a level are joined into one piece that reads the atlas: a tree shape is then one draw, not
+    three (bark, leaves, inner clumps)."""
     blob = bytearray()
     catalogue = {}
     for name, shape in shapes.items():
@@ -275,79 +241,6 @@ def tile_glb_merged(nodes, catalogue, kit_uri, kit_length, texture_prefix, path)
         mat = {"name": name, "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": m["roughness"]}}
         if m["mask"]:
             mat.update({"alphaMode": "MASK", "alphaCutoff": m.get("cutoff", 0.4)})
-        materials.append(mat)
-    _align(blob)
-    doc = {"asset": {"version": "2.0", "generator": "AeroDT ground_tiles/tree_tiles"}, "scene": 0,
-           "scenes": [{"nodes": list(range(len(gnodes)))}], "nodes": gnodes, "meshes": meshes, "materials": materials,
-           "textures": textures, "images": images, "samplers": samplers, "accessors": accessors, "bufferViews": views,
-           "buffers": [{"byteLength": len(blob)}, {"uri": kit_uri, "byteLength": kit_length}],
-           "extensionsUsed": ["EXT_mesh_gpu_instancing"], "extensionsRequired": ["EXT_mesh_gpu_instancing"]}
-    js = json.dumps(doc, separators=(",", ":")).encode()
-    js += b" " * (-len(js) % 4)
-    out = struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(js) + 8 + len(blob))
-    out += struct.pack("<I4s", len(js), b"JSON") + js + struct.pack("<I4s", len(blob), b"BIN" + bytes(1)) + bytes(blob)
-    with open(path, "wb") as f:
-        f.write(out)
-    return len(out)
-
-
-def tile_glb(nodes, catalogue, kit_uri, kit_length, texture_prefix, path):
-    """nodes: [{"name": shape, "lod": lod, "parts": [(part, material)], "instances": (T, R, S)}]."""
-    blob = bytearray()
-    views, accessors, meshes, gnodes = [], [], [], []
-    kit_views = {}
-
-    def kit_accessor(spec):
-        key = (spec["offset"], spec["length"])
-        if key not in kit_views:
-            view = {"buffer": 1, "byteOffset": spec["offset"], "byteLength": spec["length"]}
-            view["target"] = 34963 if spec["type"] == "SCALAR" else 34962
-            views.append(view)
-            kit_views[key] = len(views) - 1
-        acc = {"bufferView": kit_views[key], "componentType": spec["componentType"], "count": spec["count"], "type": spec["type"]}
-        if spec.get("normalized"):
-            acc["normalized"] = True
-        if "min" in spec:
-            acc["min"], acc["max"] = spec["min"], spec["max"]
-        accessors.append(acc)
-        return len(accessors) - 1
-
-    def own_accessor(array, kind):
-        _align(blob)
-        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": array.nbytes})
-        blob.extend(np.ascontiguousarray(array).tobytes())
-        accessors.append({"bufferView": len(views) - 1, "componentType": 5126, "count": int(array.shape[0]), "type": kind})
-        return len(accessors) - 1
-
-    used = []
-    for node in nodes:
-        prims = []
-        for part, material in node["parts"]:
-            spec = catalogue.get(f"{node['name']}/{node['lod']}/{part}")
-            if spec is None:
-                continue
-            if material not in used:
-                used.append(material)
-            attrs = {k: kit_accessor(spec[k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0", "COLOR_0")}
-            prims.append({"attributes": attrs, "indices": kit_accessor(spec["indices"]), "material": used.index(material), "mode": 4})
-        if not prims:
-            continue
-        meshes.append({"primitives": prims})
-        T, R, S = node["instances"]
-        gnodes.append({"mesh": len(meshes) - 1, "name": node["name"], "extensions": {"EXT_mesh_gpu_instancing": {"attributes": {
-            "TRANSLATION": own_accessor(np.asarray(T, np.float32), "VEC3"),
-            "ROTATION": own_accessor(np.asarray(R, np.float32), "VEC4"),
-            "SCALE": own_accessor(np.asarray(S, np.float32), "VEC3")}}}})
-    images, textures, materials, samplers = [], [], [], []
-    for name in used:
-        m = MATERIALS[name]
-        samplers.append({"magFilter": 9729, "minFilter": 9987, "wrapS": m["wrap"], "wrapT": m["wrap"]})
-        images.append({"uri": texture_prefix + m["image"]})
-        textures.append({"sampler": len(samplers) - 1, "source": len(images) - 1})
-        mat = {"name": name, "pbrMetallicRoughness": {"baseColorTexture": {"index": len(textures) - 1}, "metallicFactor": 0.0,
-                                                       "roughnessFactor": m["roughness"]}}
-        if m["mask"]:
-            mat.update({"alphaMode": "MASK", "alphaCutoff": {"leaves": 0.5, "grass": 0.4}.get(name, 0.35)})
         materials.append(mat)
     _align(blob)
     doc = {"asset": {"version": "2.0", "generator": "AeroDT ground_tiles/tree_tiles"}, "scene": 0,

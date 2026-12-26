@@ -23,9 +23,19 @@ test('single cockpit closes when the aircraft is hidden or the model is replaced
  for(const change of [l=>l.visible=false,l=>l.display={aircraft:false},l=>l.model={...l.model}]){const {v,layer}=fixture();v.enterSingle();change(layer);v.update(300);assert.equal(v.active,false);}
 });
 
+test('the open window 수동 조종 is told to the camera of the seat, measured seven times a second',()=>{
+ const {v}=fixture();let read=0;
+ v.enterSingle();
+ v.globe.viewer={canvas:{getBoundingClientRect:()=>({left:60,top:40})}};
+ v.panel.dockBody={getBoundingClientRect:()=>(read++,{left:900,right:1260,top:200,bottom:700})};v.panel.dockExpanded=true;
+ v.update(1000);assert.deepEqual(v.camera.frame.windows,[{left:840,right:1200,bottom:660}]);
+ v.update(1016);assert.equal(read,1);assert.equal(v.camera.frame.now,1016);
+ v.panel.dockExpanded=false;v.update(1200);assert.deepEqual(v.camera.frame.windows,[]);
+});
+
 import {FlightLayer} from '../../../visualization/web/flight_layer.js';
 test('single replay label stays hidden through display refresh and restores user label preference',()=>{
- const label={show:true},layer={vehicle:{marker:{label}},owned:[],visible:true,labelHasText:true,scene:{requestRender(){}},updateLabelText(){},updateCabin(){},display:{}};
+ const label={show:true},layer={vehicle:{marker:{}},flightName:{label},owned:[],visible:true,labelHasText:true,scene:{requestRender(){}},updateLabelText(){},updateCabin(){},display:{}};
  FlightLayer.prototype.setCockpitLabelsHidden.call(layer,true);assert.equal(label.show,false);
  FlightLayer.prototype.applyDisplay.call(layer);assert.equal(label.show,false);
  FlightLayer.prototype.setCockpitLabelsHidden.call(layer,false);assert.equal(label.show,true);

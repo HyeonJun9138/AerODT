@@ -1,15 +1,15 @@
 # 지면 타일 도구 (ground_tiles)
 
-> 2026-12-17 사용자 결정: 드론 시뮬레이터는 브이월드 사진 바닥과 브이월드 건물을 쓰고, 그 사이에 AeroDT 3D 나무를 세운다(`ground_trees` 켜짐). `ground_fit`은 `building_fit.py --trees-only`로 만든 판이라 브이월드 광장 모델 속 나무만 숨기고 건물은 옮기지 않는다. 자체 바닥 타일(`ground_tiles`)과 건물까지 내리는 판(`ground_fit/gwanghwamun_square_buildings`)은 `parked`에 보관돼 있다. 다시 켜려면 `parked`의 항목을 `places`로 옮긴다.
+> 2026-12-17 사용자 결정: 드론 시뮬레이터는 브이월드 사진 바닥과 브이월드 건물을 쓰고, 그 사이에 AeroDT 3D 나무를 세운다(`ground_trees` 켜짐). `ground_fit`은 `building_fit.py --trees-only`로 만든 판이라 브이월드 광장 모델 속 나무만 숨기고 건물은 옮기지 않는다. 자체 바닥 타일(`ground_tiles`)과 건물까지 내리는 판(`ground_fit/gwanghwamun_square_buildings`)은 `parked`에 보관돼 있다. 다시 켜려면 `parked`의 항목을 `places`로 옮긴다. 자체 바닥 타일 그림 19,029장은 2026-12-24 정리 때 `data/workspace/archive/gwanghwamun_square_tiles.zip` 하나로 묶었으므로, 켜기 전에 그 압축을 AerODT 폴더 맨 위에 먼저 푼다.
 
 장소의 지면을 사진 대신 AeroDT가 직접 그린다. OSM을 규칙으로 읽고 항공사진과 대조해 **지면 DB**를 만들고, 그 DB로 Web Mercator 타일을 그려 드론 시뮬레이터에 붙인다. 첫 장소는 드론 시뮬레이터의 광화문광장(2026-12-17). AI 모델 설계(학습은 아직)는 바탕화면 `2_프로젝트/AerODT_지면인식AI/00_방법론`.
 
 ## 드론과 AAM 운항 지도의 3D 구조물
 
-드론, AAM 운항, 기체 카메라, 모니터링의 3D 지도에서 `ground_trees.js`의 `GroundPlaces`가 같은 목록을 읽는다. `models/visual_assets/environment` 아래 `ground_structures/index.json`은 구조물, `ground_trees/index.json`은 수목 목록이다. 각 항목에 `center`를 경도·위도 순으로, `version`을 모델과 변환 행렬이 바뀔 때 갱신한다. 같은 조사 원점에 여러 구조물을 등록할 수 있다.
+드론, AAM 운항, 기체 카메라, 모니터링의 3D 지도에서 `ground_trees.js`의 `GroundPlaces`가 같은 목록을 읽는다. `models/visual_assets/environment` 아래 `ground_structures/index.json`은 구조물, `ground_trees/index.json`은 수목 목록이다. 각 항목에 `center`를 경도, 위도 순으로, `version`을 모델과 변환 행렬이 바뀔 때 갱신한다. 같은 조사 원점에 여러 구조물을 등록할 수 있다.
 
-- 구조물은 카메라에서 4.8 km 이내의 묶음을 미리 읽는다. 단일 GLB는 타일의 위치·방향 변환을 적용해 바로 올린다. 수목은 인접 조사 범위가 겹쳐 1.55 km 안의 한 곳을 선택한다. 드론 출발지 자료는 멀어져도 유지할 수 있다.
-- 저장소 루트에서 NumPy와 Pillow가 있는 Python으로 아래 명령을 실행한다. 두 도구 모두 외부 다운로드 없이 모델과 색인까지 만든다. 위치·지면 높이는 비행 장소 파일, 재구성 근거는 각 묶음의 `structures.json`에서 확인한다.
+- 구조물은 카메라에서 4.8 km 이내의 묶음을 미리 읽는다. 단일 GLB는 타일의 위치, 방향 변환을 적용해 바로 올린다. 수목은 인접 조사 범위가 겹쳐 1.55 km 안의 한 곳을 선택한다. 드론 출발지 자료는 멀어져도 유지할 수 있다.
+- 저장소 루트에서 NumPy와 Pillow가 있는 Python으로 아래 명령을 실행한다. 두 도구 모두 외부 다운로드 없이 모델과 색인까지 만든다. 위치, 지면 높이는 비행 장소 파일, 재구성 근거는 각 묶음의 `structures.json`에서 확인한다.
 
 ```powershell
 python -I tools/ground_tiles/peace_gate.py
@@ -132,7 +132,7 @@ python -I finish_tiles.py models/visual_assets/environment/ground_tiles/gwanghwa
 ```
 node capture_vworld_tiles.mjs http://localhost:<내 포트> <작업 폴더>/vworld gwanghwamun_square
 python -I building_fit.py <작업 폴더>/vworld/b3dm <DB 폴더> models/visual_assets/environment/ground_fit/gwanghwamun_square
-python -I tree_db.py <DB 폴더> vworld_area_z19.png            (PYTHONPATH=C:/AeroDT)
+python -I tree_db.py <DB 폴더> vworld_area_z19.png            (PYTHONPATH=저장소 폴더)
 python -I make_trees.py <작업 폴더>/kit
 python -I tree_tiles.py <DB 폴더> <작업 폴더>/kit models/visual_assets/environment/ground_trees/gwanghwamun_square
 ```

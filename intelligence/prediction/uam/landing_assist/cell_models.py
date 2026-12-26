@@ -11,32 +11,12 @@ from pathlib import Path
 
 import numpy as np
 
+from foundation.native import load
+
 from .mlp import Mlp
-from .observation_grid import FEATURES
 
-F = {name: k for k, name in enumerate(FEATURES)}
-
-
-class RuleCellModel:
-    """Elevated returns (above 0.3 m) at least twice, in at least two frames, and back in half the frames the
-    cell was seen in (dust and rain are raised returns that do not come back)."""
-    id = "rule"
-    label = "규칙"
-    kind = "rule"
-
-    def __init__(self, height_m=.3, returns=2, frames=2):
-        self.height_m, self.returns, self.frames = height_m, returns, frames
-
-    def predict(self, features):
-        frames = features[:, F["frames_seen"]] * 10 * features[:, F["persistence"]]
-        count = np.expm1(features[:, F["returns_log"]])
-        elevated = features[:, F["elevated_share"]] * count
-        hit = ((features[:, F["z_max"]] >= self.height_m) & (elevated >= self.returns) & (frames >= self.frames - 1e-6)
-               & (features[:, F["persistence"]] >= .5))
-        return np.where(hit, .95, .05).astype(np.float32)
-
-    def describe(self):
-        return {"id": self.id, "label": self.label, "kind": self.kind}
+# Elevated returns at least twice, in at least two frames, and back in half the frames the cell was seen in. In C++: src/obstacle_cells.cpp.
+RuleCellModel = load('observation_grid').RuleCellModel
 
 
 class LearnedCellModel:

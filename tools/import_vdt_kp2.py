@@ -34,7 +34,8 @@ def import_models(source, destination):
     def write(relative, root):
         path = destination / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+        with path.open("wb") as file:  # by name it would write the line ends of Windows, which the package does not have
+            ET.ElementTree(root).write(file, encoding="utf-8", xml_declaration=True)
 
     for name in MODELS:
         aircraft = f"aircraft/{name}/{name}.xml"
@@ -75,7 +76,7 @@ def import_models(source, destination):
     (destination / "sources.json").write_text(
         json.dumps({"source": "KADA VDT/kfds/kfds_xml", "sha256": dict(sorted(sources.items()))}, indent=2)
         + "\n",
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
 
 

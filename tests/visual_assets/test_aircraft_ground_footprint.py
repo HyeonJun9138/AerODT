@@ -110,22 +110,18 @@ def test_a_ring_is_crossed_through_its_inside_and_not_along_its_edge():
     assert boarding.route((-1, 1), (3, 1), [], (-5, -5, 5, 5), (ring,)) != [(-1, 1), (3, 1)], 'goes round'
 
 
-def test_a_walk_boxed_in_by_the_aircraft_keeps_the_walk_it_had(monkeypatch):
+def test_a_walk_boxed_in_by_the_aircraft_keeps_the_walk_it_had():
     """A deck too tight to walk round the aircraft is not refused: the walk is the one it was before."""
     layout, gate, leg, alighting, spec = next(_walks('projectairsim_airtaxi'))
-    plain = boarding.route
+    wall = [[[-7, -7], [7, -7], [7, -6.5], [-7, -6.5]], [[-7, 6.5], [7, 6.5], [7, 7], [-7, 7]],       # all round the aircraft
+            [[-7, -7], [-6.5, -7], [-6.5, 7], [-7, 7]], [[6.5, -7], [7, -7], [7, 7], [6.5, 7]]]
+    boxed_in = {**spec, 'ground_footprint': {'pieces': spec['ground_footprint']['pieces'] + wall}}
+    bare = {k: v for k, v in spec.items() if k != 'ground_footprint'}
+    enclosed, round_it, before = (boarding.prepare(layout, gate['id'], 4, copy.deepcopy(leg), alighting=alighting, door=door)['path']
+                                  for door in (boxed_in, spec, bare))
+    assert enclosed == before
+    assert round_it != before, 'without the wall there is a way round the aircraft'
 
-    def boxed_in(start, end, obstacles, bounds, rings=()):
-        if rings:
-            raise ValueError('boxed in')
-        return plain(start, end, obstacles, bounds)
-    monkeypatch.setattr(boarding, 'route', boxed_in)
-    boarding._WALKS.clear()
-    schedule = boarding.prepare(layout, gate['id'], 4, copy.deepcopy(leg), alighting=alighting, door=spec)
-    bare = boarding.prepare(layout, gate['id'], 4, copy.deepcopy(leg), alighting=alighting,
-                            door={k: v for k, v in spec.items() if k != 'ground_footprint'})
-    assert schedule['path'] == bare['path']
-    boarding._WALKS.clear()                               # the boxed-in walk is not left for anyone else
 
 def test_walker_slab_intersects_long_sloping_triangles_without_including_their_high_endpoints():
     sys.path.insert(0, str(ROOT / 'tools/visual_assets'))

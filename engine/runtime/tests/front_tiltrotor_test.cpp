@@ -3,29 +3,42 @@
 #include "../../../models/packages/vehicles/air/joby_tiltrotor_uam/0.1.0/joby_tiltrotor_config.hpp"
 #include "../../../models/packages/vehicles/air/amvlab_tiltrotor_uam/0.1.0/amvlab_tiltrotor_config.hpp"
 #include "../../../models/packages/vehicles/air/tiltrotor_uam/conventional1600/0.1.0/conventional1600_config.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/simple_flight_mixer.hpp"
-#include "aerodt/digital_twin/simulation/control/simple_flight/bounded_wrench.hpp"
-#include "aerodt/digital_twin/runtime/uam_vehicle_runtime.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/simple_flight_mixer.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/bounded_wrench.hpp"
+#include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <future>
 #include <iostream>
+#include <limits>
+#include <numbers>
+#include <random>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
-using namespace aerodt::digital_twin::runtime;
-using namespace aerodt::digital_twin::simulation::control::simple_flight;
+using namespace aerodt::engine::runtime;
+using namespace aerodt::engine::simulation::control::simple_flight;
 using aerodt::foundation::math::Quaternion;
 void Require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
 
 void CheckFlightAllocationStorage() {
   // Normal four-, six- and eight-rotor airframes have up to four extra
   // surface channels. They must work without asking the fallback allocator.
+  // The checked containers of a Windows debug build ask it even while they are empty.
+#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0
+  constexpr std::size_t kWithoutFallback = 0;
+#else
+  constexpr std::size_t kWithoutFallback = 12;
+#endif
   for (std::size_t n : {7, 9, 12, 17}) {
     std::vector<bounded_wrench::Six> columns(n);
     std::vector<double> lower(n, 0.), upper(n, 1.), command(n);
     for (std::size_t i = 0; i < n; ++i) columns[i][i % 6] = 1.;
     std::pmr::monotonic_buffer_resource fallback;
-    auto* arena = n <= 12 ? std::pmr::null_memory_resource() : &fallback;
+    auto* arena = n <= kWithoutFallback ? std::pmr::null_memory_resource() : &fallback;
     const bounded_wrench::Six target{100., -1., .5, .7, .1, .6};
     Require(bounded_wrench::Allocate(columns, target, lower, upper, command, *arena),
             "bounded allocation did not converge");
@@ -49,7 +62,7 @@ void CheckTrimSweep(const WrenchMixer& mixer) {
     for (const auto& t : model.tilts)
       feedback.rotor_rotations[t.rotor_index] = Quaternion::FromAxisAngle(t.parameters.axis, tilt);
     feedback.velocity_ned_mps = {12. + 24.*tilt, 3., -2.};
-    const aerodt::digital_twin::contracts::Wrench request{
+    const aerodt::engine::contracts::Wrench request{
         .force_ned_n={300., -200., -model.force_scale_n}, .torque_body_nm={15., -90., 5.}};
     WrenchMixer varied(model);
     WrenchMixer::TrimSweep sweep(varied, request, feedback);
@@ -78,14 +91,125 @@ void CheckTrimSweep(const WrenchMixer& mixer) {
   }
 }
 
+bool Same(const aerodt::engine::contracts::Wrench& a, const aerodt::engine::contracts::Wrench& b) {
+  using aerodt::foundation::math::SameBits;
+  return SameBits(a.force_ned_n.x, b.force_ned_n.x) && SameBits(a.force_ned_n.y, b.force_ned_n.y) && SameBits(a.force_ned_n.z, b.force_ned_n.z) &&
+         SameBits(a.torque_body_nm.x, b.torque_body_nm.x) && SameBits(a.torque_body_nm.y, b.torque_body_nm.y) && SameBits(a.torque_body_nm.z, b.torque_body_nm.z);
+}
+bool SameCommands(const std::vector<double>& a, const std::vector<double>& b) {
+  return std::equal(a.begin(), a.end(), b.begin(), [](double x, double y) { return aerodt::foundation::math::SameBits(x, y); });
+}
+
+// An airframe with more than four surfaces is worked out by the general code. Surfaces without area change
+// nothing else in its answer, so the compact code has to agree with it in every bit.
+void CheckCompactAllocation(const WrenchMixerModel& model, bool right_angles) {
+  auto larger = model;
+  while (larger.surfaces.size() < 5) {
+    auto extra = model.surfaces.front();
+    extra.id = "surface_without_area_" + std::to_string(larger.surfaces.size());
+    extra.command_index = larger.limits.actuator_count++;
+    extra.surface.parameters.area_m2 = 0.;
+    larger.surfaces.push_back(extra);
+  }
+  WrenchMixer compact(model), general(larger);
+  std::mt19937_64 random(20);
+  const auto within = [&](double low, double high) { return low + (high - low) * static_cast<double>(random() >> 11) / 9007199254740992.; };
+  WrenchAllocation whole, sample;
+  int sharp = 0, sharp_and_small = 0;
+  for (int round = 0; round < 600; ++round) {
+    // Nacelles on their way back to the vertical: angles down to the smallest numbers, sometimes in still air with a level
+    // aircraft, where a sum may be nothing but what such an angle adds.
+    const bool settling = round >= 400, still = settling && round % 4 == 0;
+    // As in the refinement of a search: one attitude at which the request can be met, and the next ones ever closer to it.
+    const bool closing_in = !still && random() % 2;
+    auto air = model.environment;
+    if (round % 3) air = {.air_density_kgpm3 = within(.7, 1.4), .wind_velocity_ned_mps = {within(-12., 12.), within(-12., 12.), within(-2., 2.)}};
+    if (round % 3 == 2) air.rain_mm_h = within(0., 100.), air.snow_water_mm_h = within(0., 15.);
+    if (still) air = model.environment;
+    compact.SetEnvironment(air);
+    general.SetEnvironment(air);
+    MixerFeedback feedback;
+    feedback.rotor_rotations.resize(model.rotors.size());
+    const double nacelles = within(0., 1.6), apart = round % 4 < 2 ? .02 : 0.;
+    for (const auto& t : model.tilts)
+      feedback.rotor_rotations[t.rotor_index] = Quaternion::FromAxisAngle(t.parameters.axis,
+          settling ? std::ldexp(within(-1., 1.), -static_cast<int>(within(round % 3 ? 500. : 1000., 1074.))) : nacelles + within(-apart, apart));
+    if (round % 7 && !still) feedback.velocity_ned_mps = {within(-10., 80.), within(-20., 20.), within(-9., 9.)};
+    const double push = within(0., 1.5) * model.force_scale_n;
+    aerodt::engine::contracts::Wrench request{
+        .force_ned_n = {within(-.4, .4) * push, within(-.4, .4) * push, -push},
+        .torque_body_nm = {within(-3000., 3000.), within(-6000., 6000.), still ? 0. : within(-2000., 2000.)}};
+    const double roll = within(-.4, .4), pitch = within(-.4, .4), yaw = within(-3.1, 3.1);
+    if (closing_in) {
+      std::vector<double> commands(model.limits.actuator_count, 0.);
+      for (const auto& r : model.rotors) commands[r.command_index] = within(model.limits.minimum_rotor_output, model.limits.maximum_rotor_output);
+      for (const auto& s : model.surfaces) commands[s.command_index] = within(-1., 1.);
+      feedback.body_to_ned = Quaternion::FromRollPitchYaw(roll, pitch, yaw);
+      // Sometimes the air comes straight from ahead there: near zero the angle of the flow is known least.
+      if (round % 5 == 0) feedback.velocity_ned_mps = air.wind_velocity_ned_mps + feedback.body_to_ned.Rotate({within(20., 80.), 0., 0.});
+      request = compact.Predict(commands, feedback);
+    }
+    WrenchMixer::TrimSweep sweep(compact, request, feedback, air, {5., 5.});
+    std::vector<WrenchMixer::TrimSweep::View> views;
+    for (int k = 0; k < 12; ++k) {
+      feedback.body_to_ned = Quaternion::FromRollPitchYaw(within(-.7, .7), within(-.7, .7), within(-3.1, 3.1));
+      if (still) feedback.body_to_ned = Quaternion::FromRollPitchYaw(k % 3 ? 0. : .1, k % 4 ? 0. : -.2, k % 5 ? within(-3.1, 3.1) : 0.);
+      const double away = k == 11 ? 0. : std::pow(10., -.7 * k);  // the last one is that attitude itself
+      if (closing_in) feedback.body_to_ned = Quaternion::FromRollPitchYaw(roll + away * within(-1., 1.), pitch + away * within(-1., 1.), yaw);
+      const double tilt = within(0., 1.);
+      const bool cutoff = random() % 8 == 0;
+      const auto actual = compact.Allocate(request, feedback, tilt, cutoff);
+      const auto expected = general.Allocate(request, feedback, tilt, cutoff);
+      Require(SameCommands(actual.commands, expected.commands) &&
+              std::equal(actual.lower_saturated.begin(), actual.lower_saturated.end(), expected.lower_saturated.begin()) &&
+              std::equal(actual.upper_saturated.begin(), actual.upper_saturated.end(), expected.upper_saturated.begin()) &&
+              actual.solver_converged == expected.solver_converged && Same(actual.requested, expected.requested) &&
+              Same(actual.predicted, expected.predicted) && Same(actual.residual, expected.residual),
+              "the compact allocation is the general one");
+      views.push_back(sweep.LookAt(feedback.body_to_ned));
+    }
+    // The search relies on the least residuals: none may be more than the allocation leaves in the end.
+    for (std::size_t k = 0; k < views.size(); ++k) {
+      const auto& view = views[k];
+      sweep.At(view.attitude, whole);
+      const bool told = sweep.At(view, sample);
+      Require(SameCommands(sample.commands, whole.commands) && sample.solver_converged == whole.solver_converged &&
+              Same(sample.predicted, whole.predicted) && Same(sample.residual, whole.residual), "a search sees the same allocation");
+      const double residual = std::max(whole.residual.force_ned_n.NormSquared(), whole.residual.torque_body_nm.NormSquared()) / 25.;
+      Require(view.least_residual_squared <= residual, "no allocation leaves less than the least residual");
+      if (view.least_residual_squared > .25 * residual) ++(residual > 1e-3 ? sharp : sharp_and_small);
+      if (told) for (std::size_t later = k + 1; later < views.size(); ++later) sweep.Reconsider(views[later]);
+    }
+  }
+  Require(right_angles ? sharp > 1000 && sharp_and_small > 300 : sharp + sharp_and_small == 0, "the least residual says something");
+  // In a unit that is no positive number residuals cannot be compared.
+  MixerFeedback level;
+  level.rotor_rotations.resize(model.rotors.size());
+  const auto judges = [&](double force_unit) {
+    return WrenchMixer::TrimSweep(compact, {.force_ned_n = {0., 0., -model.force_scale_n}}, level, model.environment, {force_unit, 5.}).Judges();
+  };
+  Require(judges(5.) == right_angles && !judges(-5.) && !judges(0.) && !judges(std::numeric_limits<double>::quiet_NaN()),
+          "a sweep knows whether it can judge");
+}
+// A package may also name an upward direction that leans forward. The angle of the flow at such a surface jumps where the
+// air comes from straight ahead, so that no least residual can be told.
+void CheckCompactAllocation(const WrenchMixerModel& model) {
+  CheckCompactAllocation(model, true);
+  auto leaning = model;
+  for (auto& s : leaning.surfaces)
+    s.surface.parameters.upward_surface = s.surface.parameters.upward_surface + s.surface.parameters.forward_surface * .3;
+  CheckCompactAllocation(leaning, false);
+}
+
 void CheckJobyTiltGeometry() {
-  using namespace aerodt::digital_twin::simulation::actuation;
+  using namespace aerodt::engine::simulation::actuation;
   auto config = LoadAeroDTAirTaxiRuntimeConfig();
   ApplyJobyTiltrotorConfig(config);
   Require(ParseAirframe(config.airframe_id) == Airframe::vtol_joby_tiltrotor, "Joby airframe identity");
   Require(config.rotors.size() == 6 && config.tilts.size() == 6, "six Joby rotor and hinge pairs");
   const WrenchMixer mixer(BuildWrenchMixerModel(config));
   CheckTrimSweep(mixer);
+  CheckCompactAllocation(mixer.Model());
   MixerFeedback feedback;
   feedback.rotor_rotations.resize(6);
   const auto hover = mixer.Allocate({.force_ned_n={0,0,-2400*9.80665}},feedback,0);
@@ -107,7 +231,7 @@ void CheckJobyTiltGeometry() {
 }
 
 void CheckAmvlabTiltGeometry() {
-  using namespace aerodt::digital_twin::simulation::actuation;
+  using namespace aerodt::engine::simulation::actuation;
   auto config = LoadAeroDTAirTaxiRuntimeConfig();
   ApplyAmvlabTiltrotorConfig(config);
   Require(ParseAirframe(config.airframe_id) == Airframe::vtol_octo_tiltrotor, "AMVLab airframe identity");
@@ -116,6 +240,7 @@ void CheckAmvlabTiltGeometry() {
   Require(config.rotors.size() == 8 && config.tilts.size() == 8, "eight AMVLab rotor and hinge pairs");
   const WrenchMixer mixer(BuildWrenchMixerModel(config));
   CheckTrimSweep(mixer);
+  CheckCompactAllocation(mixer.Model());
   MixerFeedback feedback;
   feedback.rotor_rotations.resize(8);
   const auto hover = mixer.Allocate({.force_ned_n={0,0,-3200*9.80665}},feedback,0);
@@ -142,7 +267,7 @@ void CheckAmvlabTiltGeometry() {
 void CheckConcurrentAllocation(const WrenchMixerModel& model) {
   const WrenchMixer mixer(model);
   std::vector<MixerFeedback> feedback(8);
-  std::vector<aerodt::digital_twin::contracts::Wrench> requests(8);
+  std::vector<aerodt::engine::contracts::Wrench> requests(8);
   std::vector<WrenchAllocation> expected;
   for (std::size_t k=0;k<feedback.size();++k) {
     auto& f=feedback[k];
@@ -223,6 +348,91 @@ void CheckVelocitySamples(UamRuntimeConfig config, UamTickResult& output) {
           "a retained sample owns its values");
 }
 
+// The libraries of the server leave out what they hold no output for, and a trim search what cannot change its answer.
+// Nothing of the flight may depend on that: here it goes forward, back to a hover, and on until the nacelles have settled
+// at one of the smallest angles there are. Hinges as quick as these get there within seconds.
+void CheckUnreadAnswers(UamRuntimeConfig config) {
+  config.initial_position_ned_m = {0., 0., -150.};
+  for (auto& tilt : config.tilts) {
+    tilt.parameters.smoothing_time_constant_s = .02;
+    tilt.parameters.maximum_acceleration_radps2 = std::numeric_limits<double>::infinity();
+  }
+  auto brief = config;
+  brief.sensors.sampled = false;
+  brief.front_tilt_control.report_wing_lift = false;
+  brief.report_rotor_vectors = false;
+  config.front_tilt_control.exhaustive_search = true;
+  UamVehicleRuntime complete(config), lean(brief);
+  UamTickResult expected, actual;
+  double forward = 0.;
+  for (int i = 0; i < 20000; ++i) {
+    const bool cruise = i < 9000;
+    const VelocityYawAngleGoalNed goal{.velocity_ned_mps = {cruise ? 45. : 0., 0., 0.}, .yaw_angle_ned_rad = .3};
+    complete.AdvanceVelocityGoalInto(expected, goal, cruise);
+    lean.AdvanceVelocityGoalInto(actual, goal, cruise);
+    const auto &a = actual.state.vehicle, &b = expected.state.vehicle;
+    Require(SameCommands(actual.actuator_commands, expected.actuator_commands) && Same(actual.next_step_wrench, expected.next_step_wrench) &&
+            SameBits(a.orientation_body_to_ned, b.orientation_body_to_ned) &&
+            Same({a.position_ned_m, a.linear_velocity_ned_mps}, {b.position_ned_m, b.linear_velocity_ned_mps}),
+            "a flight does not depend on what is reported");
+    forward = std::max(forward, std::abs(actual.tilts.front().value.angle_rad));
+  }
+  const double left = std::abs(actual.tilts.front().value.angle_rad);
+  Require(forward > .3 && left > 0. && left < 1e-300, "the nacelles went forward and settled");
+}
+
+// A search that may refuse an attitude is not put off. At rest no surface feels a load; a quarter of a second ahead one
+// whose directions span no plane does, and the first tick says so although the nacelles are to stay where they are.
+void CheckRefusalAhead(UamRuntimeConfig config) {
+  auto& surface = config.lifting_surfaces.back().surface;
+  surface.parameters.upward_surface = surface.parameters.forward_surface;
+  config.fast_physics.lifting_surfaces.back() = surface;
+  UamVehicleRuntime vehicle(config);
+  UamTickResult output;
+  std::string said;
+  try {
+    vehicle.AdvanceVelocityGoalInto(output, VelocityYawAngleGoalNed{.velocity_ned_mps = {0., 0., 3.}}, false);
+  } catch (const std::invalid_argument& error) {
+    said = error.what();
+  }
+  Require(said == "Lifting-surface forward and upward directions must not align.", "a surface without a plane is named at once");
+}
+
+// In air so fast that the load of the wing is no number the controller refuses the tick, whether or not somebody reads
+// that lift, and the ticks after it go on from the same state.
+void CheckRefusedLift(const UamRuntimeConfig& config) {
+  using aerodt::foundation::math::SameBits;
+  const auto model = BuildWrenchMixerModel(config);
+  const SimpleFlightMixer mixer(config.airframe, config.mixer, model);
+  std::vector<FrontTiltrotorController> controllers;
+  for (const bool reported : {true, false}) {
+    auto parameters = config.front_tilt_control;
+    parameters.report_wing_lift = reported;
+    controllers.emplace_back(config.fast_physics.mass_kg, config.fast_physics.inertia_body_kg_m2, config.fast_physics.gravity_ned_mps2,
+                             config.simple_flight, parameters);
+  }
+  int refused = 0;
+  for (int tick = 0; tick < 60; ++tick) {
+    aerodt::engine::contracts::VehicleState state;
+    state.linear_velocity_ned_mps = {tick % 10 == 5 ? 1e160 : 20., 0., 0.};  // between two trim searches
+    MixerFeedback feedback{.velocity_ned_mps = state.linear_velocity_ned_mps, .surface_angles_rad = std::vector<double>(model.surfaces.size())};
+    feedback.rotor_rotations.resize(model.rotors.size());
+    std::string said[2];
+    FrontTiltrotorOutput output[2];
+    for (int k : {0, 1}) try {
+      output[k] = controllers[k].Update({.velocity_ned_mps = {40., 0., 0.}}, true, state, feedback, std::chrono::milliseconds(4), mixer);
+    } catch (const std::exception& error) {
+      said[k] = error.what();
+    }
+    refused += !said[0].empty();
+    Require(said[0] == said[1] && SameBits(output[0].controls.tilt, output[1].controls.tilt) &&
+            Same(output[0].controls.wrench_request.value_or(aerodt::engine::contracts::Wrench{}),
+                 output[1].controls.wrench_request.value_or(aerodt::engine::contracts::Wrench{})),
+            "a refusal does not depend on what is reported");
+  }
+  Require(refused == 6, "a lift that is no number is refused");
+}
+
 int main() {
   try {
     CheckFlightAllocationStorage();
@@ -233,22 +443,30 @@ int main() {
     for (const auto& tilt : h2.tilts)
       Require(std::isinf(tilt.parameters.maximum_acceleration_radps2), "keep the H2 reference response");
     UamTickResult reusable;
+    std::vector<std::future<void>> flights;
     for (auto apply : {ApplyConventional1600Config, ApplyFrontTiltrotorOperationalConfig,
                        ApplyJobyTiltrotorConfig, ApplyAmvlabTiltrotorConfig}) {
       auto aircraft = config;
       apply(aircraft);
       CheckVelocitySamples(aircraft, reusable);
+      if (UsesWrenchAllocation(aircraft.airframe)) {
+        CheckRefusalAhead(aircraft);
+        CheckRefusedLift(aircraft);
+      }
+      flights.push_back(std::async(std::launch::async, CheckUnreadAnswers, aircraft));
       for (const auto& tilt : aircraft.tilts)
         Require(std::isfinite(tilt.parameters.maximum_rate_radps) &&
                 std::isfinite(tilt.parameters.maximum_acceleration_radps2),
                 "operational tilt hinges need rate and acceleration limits");
     }
+    for (auto& flight : flights) flight.get();
     ApplyFrontTiltrotorConfig(config);
     Require(config.fast_physics.mass_kg == h2.fast_physics.mass_kg, "preserve calibrated mass");
     Require(config.tilts.size() == 2 && config.rotors.size() == 4, "four rotors, two tilts");
     Require(ParseAirframe(config.airframe_id) == config.airframe, "package airframe spelling");
     auto model = BuildWrenchMixerModel(config);
     CheckTrimSweep(WrenchMixer(model));
+    CheckCompactAllocation(model);
     CheckConcurrentAllocation(model);
     {
       auto expanded=model;
@@ -265,7 +483,7 @@ int main() {
     }
     SimpleFlightMixer mixer(config.airframe, config.mixer, model);
     MixerFeedback feedback; feedback.rotor_rotations.resize(4);
-    const aerodt::digital_twin::contracts::Wrench hover{.force_ned_n = {0,0,-1600*9.80665}};
+    const aerodt::engine::contracts::Wrench hover{.force_ned_n = {0,0,-1600*9.80665}};
     auto allocation = mixer.AllocateWrench(hover, feedback, 0);
     Require(allocation.solver_converged && allocation.residual.force_ned_n.Norm() < 0.01 &&
             allocation.residual.torque_body_nm.Norm() < 0.01, "hover allocation balances all six axes");
@@ -282,7 +500,7 @@ int main() {
       auto transient=feedback;transient.velocity_ned_mps={12,0,0};
       for (const auto& t:model.tilts) transient.rotor_rotations[t.rotor_index]=
           Quaternion::FromAxisAngle(t.parameters.axis,10*std::numbers::pi/180);
-      const aerodt::digital_twin::contracts::Wrench demand{
+      const aerodt::engine::contracts::Wrench demand{
           .force_ned_n={1000,0,-1600*9.80665},.torque_body_nm={0,1000,0}};
       const auto before=unprioritized.AllocateWrench(demand,transient,0);
       const auto after=mixer.AllocateWrench(demand,transient,0);
@@ -297,16 +515,16 @@ int main() {
     for (const auto& t : model.tilts) feedback.rotor_rotations[t.rotor_index] =
         Quaternion::FromAxisAngle(t.parameters.axis, std::numbers::pi/3);
     auto predicted = mixer.Geometry().Predict(original, feedback);
-    std::vector<aerodt::digital_twin::simulation::actuation::RotorOutput> actual;
+    std::vector<aerodt::engine::simulation::actuation::RotorOutput> actual;
     for (std::size_t i = 0; i < 4; ++i) {
       auto p = model.rotors[i].parameters; p.smoothing_time_constant_s = 0;
-      aerodt::digital_twin::simulation::actuation::RotorActuator rotor(p);
+      aerodt::engine::simulation::actuation::RotorActuator rotor(p);
       rotor.SetTilt(feedback.rotor_rotations[i]);
       auto output = rotor.Update(original[model.rotors[i].command_index], std::chrono::milliseconds(4));
       Require(p.position_body_m.x > 0 || std::abs(output.force_body_n.x) < 1e-10, "rear thrust stays vertical");
       actual.push_back(output);
     }
-    auto wrench = aerodt::digital_twin::simulation::actuation::AggregateRotorWrench(actual.data(), actual.size(), {});
+    auto wrench = aerodt::engine::simulation::actuation::AggregateRotorWrench(actual.data(), actual.size(), {});
     Require((predicted.force_ned_n - wrench.force_ned_n).Norm() < 1e-9 &&
             (predicted.torque_body_nm - wrench.torque_body_nm).Norm() < 1e-9, "prediction equals actual actuator wrench");
     Require(std::abs(wrench.torque_body_nm.x) < 1e-9 && std::abs(wrench.torque_body_nm.z) < 1e-9,
@@ -329,13 +547,13 @@ int main() {
     double previous_angle=0;
     for (int k=0;k<100;++k) {
       auto tick=runtime.Advance({.tilt=1,.wrench_request=hover});
-      std::vector<aerodt::digital_twin::simulation::actuation::RotorOutput> values;
+      std::vector<aerodt::engine::simulation::actuation::RotorOutput> values;
       for (const auto& r:tick.rotors) {
         values.push_back(r.value);
         if (r.id=="Prop_RL_actuator" || r.id=="Prop_RR_actuator")
           Require(std::abs(r.value.force_body_n.x)<1e-10,"runtime rear axes stay fixed under front command");
       }
-      const auto sum=aerodt::digital_twin::simulation::actuation::AggregateRotorWrench(values.data(),values.size(),tick.state.vehicle.orientation_body_to_ned);
+      const auto sum=aerodt::engine::simulation::actuation::AggregateRotorWrench(values.data(),values.size(),tick.state.vehicle.orientation_body_to_ned);
       Require((sum.force_ned_n-runtime.PendingWrench().force_ned_n).Norm()<1e-9 &&
               (sum.torque_body_nm-runtime.PendingWrench().torque_body_nm).Norm()<1e-9,
               "actual per-rotor forces are exactly the pending physics wrench");
@@ -365,7 +583,7 @@ int main() {
       measured.velocity_ned_mps={40,0,0};
       for (const auto& t:geometry.tilts)
         measured.rotor_rotations[t.rotor_index]=Quaternion::FromAxisAngle(t.parameters.axis,1.4);
-      aerodt::digital_twin::contracts::VehicleState state;
+      aerodt::engine::contracts::VehicleState state;
       state.linear_velocity_ned_mps=measured.velocity_ned_mps;
       const VelocityYawAngleGoalNed goal{.velocity_ned_mps=measured.velocity_ned_mps};
       for (std::size_t i=0;i<geometry.surfaces.size();++i)

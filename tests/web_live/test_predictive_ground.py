@@ -52,6 +52,7 @@ def fixture():
     from copy import deepcopy
     e._vertiports['VP2']=deepcopy(e._vertiports['VP2'])
     next(p for p in e._layout('VP2')['fatos'] if p['id']=='F1')['center_m']=[-10,-243]
+    e._vertiports=e._vertiports  # written inside: the engine reads it again
     return e,a,d
 
 

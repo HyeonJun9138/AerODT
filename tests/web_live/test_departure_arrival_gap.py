@@ -1,7 +1,8 @@
 """Future approach reservations must leave provably usable departure gaps."""
 from types import SimpleNamespace
 import pytest
-from engine.simulation.scenario_engine import ScenarioEngine, Phase, Route
+from engine.simulation.psu_sequencing import ARRIVAL, Clearance
+from engine.simulation.scenario_engine import Aircraft, ScenarioEngine, Phase, Route
 from test_psu_sequencing import sequencer
 from test_predictive_ground import entry_fixture
 
@@ -40,19 +41,27 @@ def test_initial_prefix_does_not_claim_fato_until_final_grant():
 def test_gap_includes_taxi_takeoff_climb_and_safety_margin(remaining,fits):
     route=Route('out',[Phase(s,s,[(0,0,0),(0,0,0)],t,1)
         for s,t in [('gate_out',60),('takeoff',40),('climb',10)]],{}, {})
-    arrival=SimpleNamespace(flight={'flight_id':'A'},clearance=SimpleNamespace(approach_mode='initial'),
-        external=None,failed=False,airborne=True,speed_mps=10)
-    e=SimpleNamespace(_terminal=SimpleNamespace(claims={('A','arrival'):{'route':'prefix'}}),
-        aircraft={'D':SimpleNamespace(external=None)},pilots=True,time_s=100,
-        _remaining_native=lambda a:remaining,_native_leg_seconds=lambda *args:0,
-        policy={'psu':{'final_guard_s':45,'prediction_buffer_s':12}},
-        psu=SimpleNamespace(tuning=SimpleNamespace(mixed_separation_s=45)))
-    result=ScenarioEngine._departure_arrival_window(e,{'aircraft_id':'D'},route,arrival)
+    approach=Route('in',[Phase('descent','descent',[(0,0,50),(0,.01,50)],60,1)],{}, {})
+    arrival,departure=(Aircraft(dict(aircraft_id=name,seats=4,type_id='a4',home='V',stand='S',flights=[]))
+                       for name in ('A','D'))
+    arrival.flight={'flight_id':'A','origin':'W','destination':'V','arrival_fato':'F1'}
+    arrival.clearance=Clearance(flight_id='A',kind=ARRIVAL,approach_mode='initial')
+    arrival.phase,arrival.speed_mps='descent',10
+    psu=sequencer()
+    psu.tuning.mixed_separation_s=45
+    e=ScenarioEngine.bare(pilots=SimpleNamespace(),psu=psu,
+                          policy={'psu':{'final_guard_s':45,'prediction_buffer_s':12}})
+    e.aircraft={'A':arrival,'D':departure}
+    e.time_s=100
+    e._remaining_native=lambda a:remaining
+    e._route_leg_eta=lambda a,b,phase:0
+    assert not e._terminal.acquire(arrival.flight,approach,'arrival')
+    result=e._departure_arrival_window({'aircraft_id':'D'},route,arrival)
     assert result['fits'] is fits
     assert result['departure_clear_s']==210
     assert result['arrival_guard_s']==100+remaining-57
     arrival.external={"manual":True}
-    assert not ScenarioEngine._departure_arrival_window(e,{'aircraft_id':'D'},route,arrival)['fits']
+    assert not e._departure_arrival_window({'aircraft_id':'D'},route,arrival)['fits']
 
 
 def test_valid_gap_never_erases_actual_pad_or_terminal_occupancy():

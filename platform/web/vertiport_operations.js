@@ -26,7 +26,7 @@ export function carrierCard(e, record, live, control=null) {
     const elapsed=waiting?r.wait_s:r.busy_s;
     const canFollow=Boolean(!waiting&&control&&r.position_m),selected=control?.selected===r.equipment&&!waiting;
     const name=waiting?'#'+(index+1):r.equipment.split('-').at(-1);
-    const action=selected?'추적 해제':'3D 추적';
+    const action=selected?'추적 중':'추적';
     const pad=r.fato??'FATO',start=r.inbound?pad:r.gate,end=r.inbound?r.gate:pad;
     const journey=r.phase==='approach'?'→ '+start:r.phase==='clear'?'→ 주기 위치':r.gate?start+' → '+end:'—';
     return e(canFollow?'button':'div',{class:'vp-carrier-row','data-phase':state,

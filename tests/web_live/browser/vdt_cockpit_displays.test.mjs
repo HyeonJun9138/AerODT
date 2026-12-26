@@ -133,7 +133,7 @@ test('the seated NAV distinguishes the next taxi junction from the final stand',
   const state={north_m:0,east_m:0,north_mps:0,east_mps:0,heading_deg:0,
     ground_service:{stage:'taxi_in',gate:'G5',drive}};
   const {words}=readouts(state,'si');
-  for(const w of ['TAXI TO','G5 · 35 m','10 m','MANUAL TAXI']) assert.ok(words.includes(w),w);
+  for(const w of ['TAXI TO','G5, 35 m','10 m','MANUAL TAXI']) assert.ok(words.includes(w),w);
   assert.ok(!words.includes('HOME PAD'));
 });
 
@@ -158,7 +158,7 @@ test('screens distinguish airspeed, groundspeed, height and actual surfaces from
   assert.ok(!words.includes('30.0°'));
   assert.ok(Math.abs(turns[0] + 17*Math.PI/180) < 1e-10);
   const aviation = readouts(state).words;
-  for (const value of ['62','243','10 KT','−300 FPM','KT · FT']) assert.ok(aviation.includes(value),value);
+  for (const value of ['62','243','10 KT','−300 FPM','KT, FT']) assert.ok(aviation.includes(value),value);
   const standby = readouts(null).words;
   assert.ok(standby.includes('STBY') && standby.includes('ATT DATA') && standby.includes('— %'));
   assert.ok(!standby.includes('000°') && !standby.includes('0.0°'));

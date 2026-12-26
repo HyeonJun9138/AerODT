@@ -37,7 +37,8 @@ export async function resolvePlan(plan, {groundHeights = async () => null, deckT
   const points = [];
   for (const leg of plan.legs) for (const point of leg.path ?? []) points.push({longitude: point[0], latitude: point[1]});
   let grounds = null;
-  try {grounds = await groundHeights(points);} catch {grounds = null;}
+  // Who needs the ground hears why it is not there (the map that could not be opened), not only that it is unknown.
+  try {grounds = await groundHeights(points);} catch (error) {if (requireTerrain) throw error;}
   const deckHeights = new Map();
   for (const end of [plan.departure, plan.arrival]) {
     if (end?.vertiport) deckHeights.set(end.vertiport, Number(end.deck_height_m) || 0);
@@ -262,7 +263,8 @@ export function sampleRun(recorded, seconds) {
     battery_pct: mix(before.battery_pct, after.battery_pct),
     distance_done_m: mix(before.distance_done_m, after.distance_done_m),
     remaining_s: Math.max(0, total - time),
-    done: time >= total,
+    // The clock of a replay ends with the plan's total, which is rounded to a tenth of a second.
+    done: time >= total - .051,
   };
 }
 
@@ -351,3 +353,9 @@ export function metres(value) {
 }
 
 export const speedKph = mps => `${Math.round((Number(mps) || 0) * 3.6)} km/h`;
+
+// A record that can be played: the flight of one saved plan, flown to its end.
+export const replayable = run => {
+  const execution = run?.summary?.execution;
+  return Boolean(run?.run_id && (execution?.mode === 'batch_precleared' || (!execution?.mode && execution?.plan_id)));
+};

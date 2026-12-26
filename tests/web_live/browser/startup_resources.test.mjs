@@ -139,3 +139,22 @@ test('a stylesheet insertion error cleans its timer and leaves no late success p
   assert.equal(h.link.onload,null);assert.equal(h.link.onerror,null);
   assert.deepEqual(h.state(),{cleared:1,appended:0,removed:1,created:1});
 });
+
+// What the page needs before its first line runs: every module app.js reaches by `import ... from`. The parts of AAM were
+// not to make it heavier (docs/adr/20261226_aam_frame.md); before them it was 181 modules and 2,366,153 bytes.
+test('the start of the page is not heavier than before AAM had three parts, and the seat of the map comes beside the engine',()=>{
+  const root=new URL('../../../',import.meta.url),seen=new Map(),open=['platform/web/app.js'];
+  while(open.length){
+    const path=open.pop();
+    if(seen.has(path))continue;
+    const text=readFileSync(new URL(path,root),'utf8');seen.set(path,Buffer.byteLength(text));
+    for(const [,to] of text.matchAll(/(?:^|[;\n}])\s*(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?['"](\.{1,2}\/[^'"]+)['"]/g))
+      open.push(new URL(to.split('?')[0],new URL(path,root)).href.slice(root.href.length));
+  }
+  assert.ok(seen.size>100&&seen.size<=181,seen.size+' modules');
+  assert.ok([...seen.values()].reduce((sum,size)=>sum+size,0)<=2366153,'bytes');
+  assert.ok(![...seen.keys()].some(path=>path.endsWith('/cockpit_view.js')));
+  const app=readFileSync(new URL('platform/web/app.js',root),'utf8');
+  assert.ok(app.indexOf("import('../../solutions/aam/integrated_operations/ui/cockpit/cockpit_view.js')")<app.indexOf('await loadCesium()'));
+  assert.ok(app.indexOf('await cockpitSeat')<app.indexOf('new CockpitView('));
+});
