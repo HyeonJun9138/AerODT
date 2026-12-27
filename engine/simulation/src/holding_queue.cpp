@@ -62,7 +62,7 @@ class LocalFrame {
 [[nodiscard]] std::vector<BayCandidate> OrderedSites(const std::vector<SurveyedSite>& sites, double anchor_height_m,
                                                      std::int64_t rank) {
   struct Choice {
-    bool other_ring;
+    int later;  // 0 the ring of its rank, 1 the other one, 2 the ring farther out
     double score;
     const SurveyedSite* site;
     double altitude_m;
@@ -73,11 +73,12 @@ class LocalFrame {
   for (const SurveyedSite& site : sites) {
     const double altitude = MaxOf(site.point.altitude_m, anchor_height_m + level * 10.0);
     const double score = site.detour_m + 6.0 * MaxOf(0.0, altitude - anchor_height_m);
-    choices.push_back({site.ring != std::min<std::int64_t>(rank, 2), score, &site, altitude});
+    const int later = site.ring > 2 ? 2 : site.ring != std::min<std::int64_t>(rank, 2) ? 1 : 0;
+    choices.push_back({later, score, &site, altitude});
   }
   std::stable_sort(choices.begin(), choices.end(), [](const Choice& a, const Choice& b) {
-    return std::tuple(a.other_ring, a.score, a.site->bearing_deg, a.site->ring) <
-           std::tuple(b.other_ring, b.score, b.site->bearing_deg, b.site->ring);
+    return std::tuple(a.later, a.score, a.site->bearing_deg, a.site->ring) <
+           std::tuple(b.later, b.score, b.site->bearing_deg, b.site->ring);
   });
   std::vector<BayCandidate> bays;
   bays.reserve(choices.size());
@@ -85,7 +86,8 @@ class LocalFrame {
     std::string bearing = std::to_string(choice.site->bearing_deg);
     bearing.insert(0, 3 - bearing.size(), '0');
     bays.push_back({"Q" + std::to_string(rank) + "-R" + std::to_string(choice.site->ring) + "-" + bearing,
-                    {choice.site->point.latitude_deg, choice.site->point.longitude_deg, choice.altitude_m}});
+                    {choice.site->point.latitude_deg, choice.site->point.longitude_deg, choice.altitude_m},
+                    choice.site->ring});
   }
   return bays;
 }
@@ -228,11 +230,12 @@ double RequiredBayHeight(const Geodetic& fixed, const Geodetic& bay, const Holdi
 }
 
 std::vector<SurveyedSite> SurveyedSites(const HoldingArea& area, const HoldingFloor& floor) {
-  const auto& [anchor, entry, rejoin, inner_m, outer_m, side_m] = area;
+  const auto& [anchor, entry, rejoin, inner_m, outer_m, side_m, farther_m] = area;
   const double scale = kMetresPerDegree * ParallelOf(anchor);
   std::vector<SurveyedSite> sites;
   std::vector<double> rings{inner_m};
-  if (outer_m != inner_m) rings.push_back(outer_m);
+  if (outer_m != inner_m || farther_m > 0) rings.push_back(outer_m);
+  if (farther_m > 0) rings.push_back(farther_m);
   for (std::size_t ring = 0; ring < rings.size(); ++ring) {
     const double radius = rings[ring];
     for (int bearing = 0; bearing < 360; bearing += 30) {
@@ -310,12 +313,12 @@ const BayReservation* HoldingQueue::Find(const std::string& owner) const {
 std::vector<BayCandidate> HoldingQueue::SurveyedCandidates(const std::string& port, const std::string& fato,
                                                            const HoldingArea& area, std::int64_t rank,
                                                            const HoldingFloor& floor) {
-  const auto& [anchor, entry, rejoin, inner_m, outer_m, side_m] = area;
+  const auto& [anchor, entry, rejoin, inner_m, outer_m, side_m, farther_m] = area;
   const SurveyedPlace place{
       port,
       fato,
       {anchor.latitude_deg, anchor.longitude_deg, anchor.altitude_m, entry.latitude_deg, entry.longitude_deg, entry.altitude_m,
-       rejoin.latitude_deg, rejoin.longitude_deg, rejoin.altitude_m, inner_m, outer_m, side_m}};
+       rejoin.latitude_deg, rejoin.longitude_deg, rejoin.altitude_m, inner_m, outer_m, side_m, farther_m}};
   auto known = sites_.find(place);
   if (known == sites_.end()) known = sites_.emplace(place, SurveyedSites(area, floor)).first;
   // Nearer flights use the inner ring first. Followers prefer the outer ring. Within the ring minimise extra travel and climb

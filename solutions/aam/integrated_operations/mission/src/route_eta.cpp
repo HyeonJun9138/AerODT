@@ -66,9 +66,6 @@ std::vector<const Phase*> WayToTheQueue(const Route& route) {
   return way;
 }
 
-bool SamePlace(const Geodetic& a, const Geodetic& b) {
-  return a.latitude_deg == b.latitude_deg && a.longitude_deg == b.longitude_deg && a.altitude_m == b.altitude_m;
-}
 bool SamePhase(const Phase* a, const Phase* b) {
   return a == b || (a->stage_name == b->stage_name && a->speed_mps == b->speed_mps &&
                     std::ranges::equal(a->points, b->points, SamePlace));
@@ -106,8 +103,11 @@ LegTime TravelTime(double distance_m, double initial_speed_mps, double target_sp
   return {std::abs(target - initial) / acceleration_mps2 + (distance_m - ramp_distance) / target, target};
 }
 
-double RemainingSeconds(const Route& route, const PilotPolicy& policy, const models::EtaPerformance& timing,
-                        const EtaObservation& observed) {
+namespace {
+
+// `path`, when somebody wants it, gets the end of every leg.
+double SecondsAlong(const Route& route, const PilotPolicy& policy, const models::EtaPerformance& timing,
+                    const EtaObservation& observed, std::vector<TimedPoint>* path) {
   const double acceleration = MinOf(timing.acceleration_mps2, MaxOf(0.1, policy.approach_brake_mps2));
   const double turn_limit = timing.turn_speed_mps;
   const auto& velocity = observed.velocity_ned_mps;
@@ -165,12 +165,36 @@ double RemainingSeconds(const Route& route, const PilotPolicy& policy, const mod
         total += timing.transition_s * share_left;
         on_the_wing = true;
       }
+      if (path) path->push_back({total, points[to]});
     }
   }
   // The queue comes after the rotors have turned up again. That time counts once, also for an aircraft that is seen in
   // cruise already.
   if (on_the_wing) total += MaxOf(timing.transition_s, policy.reverse_transition_s);
   return MaxOf(0.0, total);
+}
+
+}  // namespace
+
+double RemainingSeconds(const Route& route, const PilotPolicy& policy, const models::EtaPerformance& timing,
+                        const EtaObservation& observed) {
+  return SecondsAlong(route, policy, timing, observed, nullptr);
+}
+
+std::vector<TimedPoint> TimedPath(const Route& route, const PilotPolicy& policy, const models::EtaPerformance& timing,
+                                  const EtaObservation& observed, const Geodetic& from) {
+  std::vector<TimedPoint> path{{0.0, from}};
+  SecondsAlong(route, policy, timing, observed, &path);
+  return path;
+}
+
+std::vector<TimedPoint> EntryPath(const Route& route, const PilotPolicy& policy, const models::EtaPerformance& timing,
+                                  EtaObservation observed) {
+  if (!route.descent_index || observed.first_index >= static_cast<std::int64_t>(*route.descent_index)) return {};
+  observed.end_index = static_cast<std::int64_t>(*route.descent_index);
+  const Geodetic from =
+      observed.position ? *observed.position : route.phases.at(static_cast<std::size_t>(observed.first_index))->points.at(0);
+  return TimedPath(route, policy, timing, observed, from);
 }
 
 bool EntryEstimates::Question::operator==(const Question& other) const {

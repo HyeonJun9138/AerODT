@@ -114,7 +114,9 @@ def test_reset_from_the_air_and_after_the_landing_returns_the_opening_and_the_sa
         assert row['longitude_deg'] == pytest.approx(126.98, abs=.001)
         assert {'climb', 'cruise', 'descent', 'landing'} <= phases
         assert modes[:3] == ['multirotor', 'transition', 'fixed_wing']
-        assert modes[-3:] == ['fixed_wing', 'transition', 'multirotor']
+        # On the way down its rotors stand near the border between the two names for a while.
+        slows_down = modes[len(modes)-1-modes[::-1].index('fixed_wing'):]
+        assert slows_down[:2] == ['fixed_wing', 'transition'] and slows_down[-1] == 'multirotor'
 
         engine.reset()
         assert seen(engine) == opening, 'reset after the landing'

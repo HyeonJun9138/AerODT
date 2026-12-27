@@ -80,6 +80,16 @@ std::vector<PermitBlocker> PsuSequencer::DepartureBlockers(const DepartureSituat
   }
   if (!situation.predictive_arrivals || !situation.terminal_enabled) return blocked;
 
+  for (const auto& [key, permit] : unreleased_) {
+    if (permit->kind != PadOperation::kArrival) continue;
+    const auto reason = ProtectedArrival(*permit, situation);
+    if (!reason) continue;
+    PermitBlocker& arriving = blocked.emplace_back();
+    arriving.reason = *reason;
+    arriving.flight_id = permit->flight_id;
+    arriving.vertiport = vertiport;
+    arriving.fato = fato;
+  }
   const double minimum_hold_s = MaxOf(tuning_->landing_separation_s, tuning_->mixed_separation_s);
   for (const ArrivalConflict& arrival : situation.arrival_conflicts) {
     const Clearance& permit = *arrival.permit;
@@ -105,10 +115,28 @@ std::vector<PermitBlocker> PsuSequencer::DepartureBlockers(const DepartureSituat
   return blocked;
 }
 
+// An arrival without a stand has none on purpose until it has touched down. Its pad is protected all the same, also where
+// departures and arrivals are taken as separated: a departure that taxies there now could shut it out.
+std::optional<BlockerReason> PsuSequencer::ProtectedArrival(const Clearance& arrival, const DepartureSituation& situation) const {
+  if (!arrival.deferred_stand.value_or(false) || arrival.vertiport != situation.pad.vertiport ||
+      arrival.fato != situation.pad.fato || arrival.flight_id == situation.flight_id || arrival.used_s || arrival.released_s) {
+    return std::nullopt;
+  }
+  const double clear_by_s = situation.now_s + MaxOf(0.0, situation.taxi_s) + tuning_->mixed_separation_s;
+  if (reserve_->LevelOf(arrival.flight_id) != ReserveLevel::kNone) return BlockerReason::kReserveArrivalPriority;
+  if (reserve_->NeedsPad(arrival.flight_id, clear_by_s)) return BlockerReason::kArrivalWaitBudget;
+  // On one pad the departure has to be through its climb as well before the other one lands.
+  const bool comes_down =
+      arrival.approach_started_s && arrival.eta_s && *arrival.eta_s <= clear_by_s + MaxOf(0.0, situation.climb_s);
+  if (arrival.final_authorized_s || comes_down) return BlockerReason::kArrivalOnApproach;
+  return std::nullopt;
+}
+
 DepartureDecision PsuSequencer::AssessDeparture(std::span<const PermitBlocker> blockers) const {
   if (blockers.empty()) return {PermitState::kGranted, "출발 검토 통과", nullptr};
   const auto any = [&](BlockerReason reason) { return HasReason(blockers, reason); };
   const char* const reason = any(BlockerReason::kFatoUnavailable)           ? "버티포트 보고상 출발 FATO 사용 불가"
+                             : any(BlockerReason::kArrivalOnApproach)       ? "같은 패드 접근편 도착 전 이륙, 상승 시간 부족"
                              : any(BlockerReason::kArrivalWindowTooShort)   ? "도착 전 지상이동과 이륙 완료 시간 부족"
                              : any(BlockerReason::kDepartureWindowUnproven) ? "도착 전 출발 완료 예측 확인 대기"
                              : any(BlockerReason::kWaitingArrivalPriority)  ? "대기 도착편 우선, 지상 출발 순서 조정"
@@ -363,6 +391,11 @@ ArrivalCapacityDecision PsuSequencer::ProtectDepartureCapacity(const CapacityQue
   const std::string share = std::to_string(decision.available_after) + "/" + std::to_string(decision.required);
   if (!committed && simultaneous == 0 && taken_already) {
     decision.reason = "해당 FATO 선행 운항 종료 대기, 순차 이착륙";
+  } else if (decision.available_after < decision.required && reserve_->LevelOf(question.arrival_id) == ReserveLevel::kEmergency) {
+    // Only the share for departures that are still to come is given up. An aircraft on the pad, closed pads, final clearances
+    // and paths that come too close stop the landing as before.
+    decision.state = PermitState::kGranted;
+    decision.reason = "비상 착륙을 위해 겸용 이착륙장의 출발 예비분 사용";
   } else if (decision.available_after < decision.required) {
     decision.reason = "이륙 FATO 보호 대기, " + share + "개만 유지";
   } else {

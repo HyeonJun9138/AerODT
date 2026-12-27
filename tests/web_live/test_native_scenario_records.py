@@ -156,7 +156,7 @@ def test_the_intentions_of_the_day(aircraft):
     assert booking == {'key': ('VP1', 'F1'), 'entry_s': 1., 'departure_s': 2.}
     booking['landing_offset_s'] = 3.
     assert booking == {'key': ('VP1', 'F1'), 'entry_s': 1., 'departure_s': 2., 'landing_offset_s': 3.}
-    review, known = ArrivalReview(), ('F1', 'G1', (1., 2., 3.), (4., 5., 6.))
+    review, known = ArrivalReview(), ('F1', 'G1', (1., 2., 3.), (4., 5., 6.), ((4., 5., 6.), (1., 2., 3.)))
     assert review == {'next_s': -math.inf, 'routes': {}}
     review['routes'][known] = None  # looked at, and there is no way
     assert known in review['routes'] and review['routes'][known] is None and review['routes'].get(('F2', *known[1:]), 'new') == 'new'
@@ -171,7 +171,7 @@ def test_a_copy_of_a_record_is_its_own(aircraft):
     copied = deepcopy(aircraft.instruction)
     aircraft.instruction['action'] = 'go'
     assert copied == {'action': 'hold', 'blocked_by': ['A']}
-    review, known = ArrivalReview(), ('F1', 'G1', (1., 2., 3.), (4., 5., 6.))
+    review, known = ArrivalReview(), ('F1', 'G1', (1., 2., 3.), (4., 5., 6.), ((4., 5., 6.), (1., 2., 3.)))
     copied = deepcopy(review)
     review['routes'][known] = None
     assert len(copied['routes']) == 0 and len(review['routes']) == 1

@@ -43,6 +43,8 @@ struct FrontTiltControlParameters {
   double rotor_supported_turn_tilt_rad{};
   // Reduce propulsive tilt as the rotor-assisted turn falls behind its braking demand.
   bool coordinate_turn_braking{};
+  // Where the aircraft cannot both turn and slow down it turns, and slows down as far as that leaves room.
+  bool turn_before_braking{};
   // A tail fin weathercocks the airframe. Above this horizontal airspeed, while
   // the route asks for more than 0.5 m/s of travel, the nose follows the relative
   // wind in rotor-borne flight too; zero keeps the rotor heading loop.
@@ -115,7 +117,10 @@ class FrontTiltrotorController final {
   std::vector<NacelleAngle> nacelle_angles_;
   bool surface_reserve_limited_{};
   double surface_recovery_s_{};
+  double climb_share_{1.0};  // of the upward acceleration asked for
   double acceleration_fraction_{1.0};
+  // The acceleration flown while the turn is kept and the braking given up; empty otherwise.
+  std::optional<foundation::math::Vector3> turn_kept_;
   FlightMode mode_{FlightMode::multirotor};
 };
 }

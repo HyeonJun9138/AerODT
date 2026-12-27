@@ -198,6 +198,7 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
     if (captured && !r->settled_target) {
       r->settled_target = position;
       destination = position;
+      if (SharesDeckAir()) GoOnFromBay(aircraft);
     }
   }
   if (!waiting && captured) {
@@ -228,9 +229,17 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
     return {};
   }
 
-  bool clear = paused || captured || QueueTransferClear(aircraft, destination);
-  Geodetic movement_target = destination;
-  if (!clear && std::abs(delta[2]) > 1 && Across(delta) > 8) {
+  // Where the ways of all are foreseen, that decides whether it stands and waits. Elsewhere it looks for a way round.
+  const bool foresees = waiting && SharesDeckAir() && QueueTransferOverGround(aircraft, destination);
+  const bool looks = !paused && foresees && (!captured || !psu->Deck().StopOf(owner).lets_go.empty());
+  const OnTheWayToBay way = looks ? GoesOnToBay(aircraft, destination, now_s) : OnTheWayToBay::kGoesOn;
+  const bool stands = way == OnTheWayToBay::kWaits;
+  const bool moves_over = way == OnTheWayToBay::kMovesOver;  // out of its bay as well, for a departure
+  captured = captured && !moves_over;
+  bool clear =
+      paused || captured || (foresees ? way == OnTheWayToBay::kGoesOn || moves_over : QueueTransferClear(aircraft, destination));
+  Geodetic movement_target = moves_over ? *psu->Deck().StopOf(owner).moves_to : destination;
+  if (!clear && !stands && std::abs(delta[2]) > 1 && Across(delta) > 8) {
     // First vacate laterally at the observed level; change altitude only once clear of the close neighbour's volume.
     const Geodetic level{destination.latitude_deg, destination.longitude_deg, position.altitude_m};
     if (QueueTransferClear(aircraft, level)) {
@@ -238,7 +247,7 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
       movement_target = level;
     }
   }
-  if (!clear) {
+  if (!clear && !stands) {
     // A two-leg lateral route can bypass an occupied neighbouring bay.
     for (const Geodetic& via : {Geodetic{destination.latitude_deg, position.longitude_deg, position.altitude_m},
                                 Geodetic{position.latitude_deg, destination.longitude_deg, position.altitude_m}}) {
@@ -252,10 +261,12 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
   if (clear) {
     r->via.reset();
   } else if (const std::optional<Geodetic> previous = r->via;
-             previous && GreatCircleDistance(position, *previous) > 8 && QueueTransferClear(aircraft, *previous)) {
+             !stands && previous &&
+             (GreatCircleDistance(position, *previous) > 8 || std::abs(position.altitude_m - previous->altitude_m) > 5) &&
+             QueueTransferClear(aircraft, *previous)) {
     movement_target = *previous;
     clear = true;
-  } else if (now_s >= r->retry_s.value_or(0.)) {
+  } else if (!stands && now_s >= r->retry_s.value_or(0.)) {
     r->retry_s = now_s + 2.;
     using Option = std::tuple<bool, double, int, Geodetic>;  // does not lead on, how far is left, which way
     std::optional<Option> best;
@@ -266,6 +277,12 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
       Option option{!complete, GreatCircleDistance(via, destination), angle, via};
       const auto order = [](const Option& one) { return std::tuple(std::get<0>(one), std::get<1>(one), std::get<2>(one)); };
       if (!best || order(option) < order(*best)) best = std::move(option);
+    }
+    // The ground is in the way all round. Up first, until the way from there is free.
+    for (double up_m = 30.; !best && up_m <= 300.; up_m += 30.) {
+      const Geodetic above{position.latitude_deg, position.longitude_deg, position.altitude_m + up_m};
+      if (!QueueTransferClear(aircraft, above)) break;
+      if (QueueTransferClear(aircraft, destination, above)) best = {false, 0., 0, above};
     }
     if (best) {
       movement_target = std::get<3>(*best);

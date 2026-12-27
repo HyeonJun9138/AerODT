@@ -73,11 +73,12 @@ def test_kp2a_brakes_through_descending_bends_without_missing_the_turn(east_wind
         pilot.close()
     assert s[16] and s[13], "complete and grounded"
     assert math.dist(s[1:3], DESCENDING_BENDS[-1][:2]) < 1.
-    assert sum(s[10] > 85 for s in samples) * .2 >= 20, "use the available wing-borne span"
+    # It speeds up wherever a leg is long enough, and brakes for the next bend early: it does not come to the steep leg on its wing.
+    assert max(math.hypot(*s[4:6]) for s in samples) > 50. and s[0] < 820., "use the span between the bends"
     assert {int(s[14]) for s in samples} >= set(range(len(DESCENDING_BENDS)))
-    # The original controller froze near 30 degrees and accelerated into the bend.
+    # The original controller froze near 30 degrees and accelerated into the bend. It is slow by now, and stays so.
     before_turn = [s for s in samples if s[14] == 8]
-    assert before_turn[-1][12] < before_turn[0][12] - 5.
+    assert max(s[12] for s in before_turn) < 28. and before_turn[-1][12] < before_turn[0][12] + 1.
     corner = [s for s in samples if int(s[14]) == 9]
     assert corner and math.dist(corner[-1][1:3], DESCENDING_BENDS[9][:2]) < DESCENDING_BENDS[9][5]
     assert math.hypot(*corner[-1][4:6]) < 20., "slow before the right-angle bend"

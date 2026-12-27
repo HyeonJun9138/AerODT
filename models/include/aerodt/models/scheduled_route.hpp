@@ -35,4 +35,20 @@ inline constexpr double kMergeLengthM = 300.0;
 [[nodiscard]] std::vector<foundation::geodesy::Geodetic> RightCruise(std::span<const foundation::geodesy::Geodetic> points,
                                                                      double offset_m = kRightOffsetM);
 
+// The lane from deck to deck: what climbs away from a port and what descends to it use the same corridor in both directions,
+// and on its centreline each would keep the other waiting. The climb comes into the lane, and the descent leaves it, over the
+// last stretch at the deck. Round a bend it keeps as far from both stretches. The cruise does not depend on the pads: where a
+// climb or a descent of one stretch meets it, that one counts as if it came from the middle of the deck.
+inline constexpr double kDeckMergeLengthM = 500.0;
+struct AirLegs {
+  std::vector<foundation::geodesy::Geodetic> climb;
+  std::vector<foundation::geodesy::Geodetic> cruise;
+  std::vector<foundation::geodesy::Geodetic> descent;
+};
+struct DeckPair {
+  foundation::geodesy::Geodetic departure;
+  foundation::geodesy::Geodetic arrival;
+};
+[[nodiscard]] AirLegs RightLane(const AirLegs& centreline, const DeckPair& decks, double offset_m = kRightOffsetM);
+
 }  // namespace aerodt::models

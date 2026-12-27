@@ -119,11 +119,13 @@ void ScenarioEngine::StepObservations(double now_s, double step_s) {
   }
   std::ranges::stable_sort(pending, {}, [](const Next& next) { return std::tie(next.off_block_s, next.flight); });
   dispatch.emplace();
+  terminal->rules.departures_in_turn = SharesDeckAir();
   for (const Next& next : pending)
     if (next.off_block_s <= now_s) dispatch->due.push_back(next.aircraft);
   if (ground_control) dispatch_ground = GroundObservations();
   for (const Next& next : pending)  // one that left may have started another one with it
     if (next.aircraft->IsParked() && !next.aircraft->IsFinished()) MaybeDepart(next.aircraft, now_s);
+  gate_line = std::move(dispatch->waits);
   dispatch.reset();
   const ObservationsPtr ground = std::exchange(dispatch_ground, nullptr);  // a departure has renewed it
   if (ground_control) GroundPermissions(now_s, ground);
@@ -132,6 +134,7 @@ void ScenarioEngine::StepObservations(double now_s, double step_s) {
     if (!one->IsParked() && !stays.contains(one.get()) && !one->failed) Fly(one, now_s, step_s, ground);
   ObserveHandedOver(now_s);
   AuditClearances(now_s);
+  LookForCircularWaits(now_s);
 }
 
 }  // namespace aerodt::engine::simulation

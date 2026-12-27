@@ -233,7 +233,7 @@ def prepare(module_path, case_file, seed, count):
     spec.loader.exec_module(helper)
     spec = importlib.util.spec_from_file_location('parity_cases', case_file)
     cases = importlib.util.module_from_spec(spec)
-    cases.captured, cases.rebuild = (lambda *a: []), helper.rebuild
+    cases.captured, cases.rebuild, cases.turning_point = (lambda *a: []), helper.rebuild, helper.turning_point
     spec.loader.exec_module(cases)
     shape = helper.plain if getattr(cases, 'STRICT_NUMBERS', False) else lambda value: helper.by_value(helper.plain(value))
     inputs = list(itertools.islice(cases.cases(random.Random(seed), count), count))

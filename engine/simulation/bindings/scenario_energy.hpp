@@ -34,24 +34,33 @@ inline void DefineScenarioEnergy(py::module_& module) {
     return connection ? communication::python::FromJson(connection->ToRecord()) : py::none();
   }, py::arg("engine"), py::arg("aircraft").none(false));
 
-  module.def("arrival_observation", [](Engine& engine, const AircraftPtr& aircraft, double remaining_s) {
-    const contracts::ArrivalObservation seen = energy::Observe(engine, aircraft, remaining_s);
-    return py::dict(py::arg("unimpeded_touchdown_soc_pct") = seen.unimpeded_touchdown_soc_pct,
-                    py::arg("hold_soc_pct_per_s") = seen.hold_soc_pct_per_s, py::arg("final_descent_s") = seen.final_descent_s,
-                    py::arg("pad_vacate_s") = seen.pad_vacate_s, py::arg("unimpeded_duration_s") = seen.unimpeded_duration_s,
-                    py::arg("reserve_soc_pct") = seen.reserve_soc_pct, py::arg("critical_soc_pct") = seen.critical_soc_pct);
-  }, py::arg("engine"), py::arg("aircraft").none(false), py::arg("remaining_s"));
+  module.def(
+      "arrival_observation",
+      [](Engine& engine, const AircraftPtr& aircraft, double remaining_s, const RoutePtr& route) {
+        const contracts::ArrivalObservation seen = energy::Observe(engine, aircraft, remaining_s, route);
+        return py::dict(py::arg("gate_cost_pct") = seen.gate_cost_pct,
+                        py::arg("unimpeded_touchdown_soc_pct") = seen.unimpeded_touchdown_soc_pct,
+                        py::arg("hold_soc_pct_per_s") = seen.hold_soc_pct_per_s,
+                        py::arg("final_descent_s") = seen.final_descent_s, py::arg("pad_vacate_s") = seen.pad_vacate_s,
+                        py::arg("unimpeded_duration_s") = seen.unimpeded_duration_s,
+                        py::arg("reserve_soc_pct") = seen.reserve_soc_pct, py::arg("critical_soc_pct") = seen.critical_soc_pct);
+      },
+      py::arg("engine"), py::arg("aircraft").none(false), py::arg("remaining_s"), py::kw_only(), py::arg("route") = py::none());
   module.def("pad_vacate_s", [](const std::vector<std::pair<double, double>>& points, double speed_mps, double radius_m,
                                 bool early_release) {
     std::vector<Geodetic> path;
     for (const auto& [latitude_deg, longitude_deg] : points) path.push_back({latitude_deg, longitude_deg, 0.0});
     return energy::PadVacateSeconds(path, speed_mps, radius_m, early_release);
   }, py::arg("points"), py::arg("speed"), py::arg("radius"), py::arg("early_release"));
-  module.def("terminal_times", [](const AircraftPtr& aircraft, const PilotPolicy& pilot, const PhasePtr& landing,
-                                  const PhasePtr& ground, double height_m, double rate_mps, double route_s) {
-    return energy::TerminalSeconds(*aircraft, pilot, *landing, ground.get(), height_m, rate_mps, route_s);
-  }, py::arg("aircraft").none(false), py::arg("pilot"), py::arg("landing").none(false), py::arg("ground"), py::arg("height"),
-             py::arg("rate"), py::arg("route_s"));
+  module.def(
+      "terminal_times",
+      [](const AircraftPtr& aircraft, const PilotPolicy& pilot, const PhasePtr& landing, const PhasePtr& ground, double height_m,
+         double rate_mps, double route_s, const RoutePtr& route) {
+        return energy::TerminalSeconds(*aircraft, route ? *route : *aircraft->route, pilot, *landing, ground.get(), height_m,
+                                       rate_mps, route_s);
+      },
+      py::arg("aircraft").none(false), py::arg("pilot"), py::arg("landing").none(false), py::arg("ground"), py::arg("height"),
+      py::arg("rate"), py::arg("route_s"), py::kw_only(), py::arg("route") = py::none());
 }
 
 }  // namespace aerodt::engine::simulation

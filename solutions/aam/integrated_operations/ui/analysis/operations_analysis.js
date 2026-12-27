@@ -34,7 +34,7 @@ const MILESTONES=new Set(['off_block','takeoff','hold','hold_released','touchdow
 const EVENT_NAMES={
   ground_route_proposals:'지상 경로 후보',holding_route_assigned:'대기 경로 배정',taxi_requested:'지상 이동 요청',
   ground_decision:'지상 이동 판단',stand_cleared:'주기장 출발 확인',pilot_guidance:'비행 유도',
-  pilot_energy_advisory:'도착 배터리 예측',holding_movement:'대기 위치 이동',holding_rejoin_complete:'접근 경로 복귀',
+  pilot_energy_advisory:'도착 배터리 예측',holding_movement:'대기 위치 이동',holding_rejoin_complete:'접근 경로 복귀',circular_wait:'순환 대기',circular_wait_ended:'순환 대기 해소',
   final_arrival_authorized:'최종 착륙 허가',gate_reassigned:'주기장 변경',arrival_gate_assigned:'도착 주기장 배정',
   approach_suspended:'접근 일시 중단',battery_low:'배터리 잔량 낮음 (기록만)',battery_critical:'배터리 임계 잔량 (기록만)',battery_depleted:'배터리 소진 (가상 비행 유지)',battery_flight_start:'출발 배터리',battery_flight_end:'도착 배터리',battery_sample:'에너지 표본',charging_connected:'충전기 연결',charging_disconnected:'충전기 분리',charging_complete:'충전 완료',charging_unavailable:'충전기 없음',psu_decision:'운항 판단',takeoff:'이륙 개시',off_block:'주기장 출발',touchdown:'착륙',in_block:'주기장 도착',hold:'대기 지시',hold_released:'대기 해제',cancelled:'취소',pilot_failed:'비행 오류',arrival_request:'접근 요청',traffic_advisory:'교통 안내'};
 // An analysis the viewer waited longer than this for is heard arriving (2026-12-09 sound plan, 10.10).

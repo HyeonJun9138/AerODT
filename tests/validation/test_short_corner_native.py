@@ -45,7 +45,8 @@ def test_ordered_short_corner_route_lands_without_capture_timeout(variant, mirro
                 course_overshoot = max(course_overshoot, mirror * course_error)
                 yaw_overshoot = max(yaw_overshoot, mirror * math.remainder(state[7] - math.degrees(exit_heading), 360.))
                 dn, de = state[1] - corner[0], state[2] - corner[1]
-                if index == 5 and .2 * exit_length < dn*north + de*east < .8 * exit_length:
+                # The gentle bend at its end takes all of the leg that the sharp corner before it leaves over.
+                if index == 5 and .2 * exit_length < dn*north + de*east < .6 * exit_length:
                     exit_track_errors.append((abs(course_error), abs(de*north - dn*east)))
             assert previous<=index<=previous+1, 'Must preserve ordered waypoint acquisition'
             assert all(math.isfinite(v) for v in state)

@@ -61,6 +61,13 @@
 | `scenario_engine_report.cpp` | 화면과 기록에 보이는 행, 요약, 비행편 상세 |
 | `scenario_engine_tick.cpp` | 두 시계와 틱의 순서 |
 | `fato_assignment.cpp`, `arrival_allocation.cpp` | 출발 전 패드 짝, 비행 중 패드와 주기장 재배정 |
+| `reserve_priority.cpp` | 잔량이 부족한 도착편의 우선, 비상 단계와 착륙 양보, 공중에서 기다릴 수 있는 시각의 예측. PSU가 하나를 들고 있다 |
+| `deck_order.cpp`, `deck_plan.cpp`, `deck_line.hpp` | 데크 위 공역의 순서. 누가 순서를 기다리고 받았는지, 이륙과 착륙을 한 줄로 세우는 계획과 비용 |
+| `flown_way.cpp` | 앞으로 날 두 길이 언제 얼마나 가까워지는지 |
+| `scenario_engine_deck.cpp` | 순서 부여와 순서 전의 양보(비켜나기, 멈추기, 감속, 앞선 기체와의 간격) |
+| `deck_load.cpp`, `scenario_engine_deck_load.cpp` | 도착할 때 데크가 얼마나 붐비는지와 그에 맞춘 출발 시각 |
+| `wait_cycles.cpp`, `scenario_engine_waits.cpp` | 서로 물고 기다리는 고리 찾기와 풀기 |
+| `scenario_engine_gate_line.cpp` | 주기장에서 오래 기다린 출발편의 순서 |
 | `terminal_visits.cpp`, `scenario_energy.cpp` | 경유편의 주기장 수요, 충전과 에너지 판단 |
 | `manual_takeover.cpp`, `manual_procedure.cpp`, `manual_altitude.cpp` | 사람이 한 대를 직접 조종할 때의 절차 |
 
@@ -101,7 +108,7 @@
 - 좌석: 생성자 인자 `pilots`, `ground_control`, `vertiport_operators`, `sequencer`(엔진에서는 `psu`). `sequencer`에는 `PsuSequencer`나 그 파생 클래스만 들어가고, 다른 객체는 TypeError가 난다.
 - 지형과 건물: 생성자 인자 `elevation`, `obstacles`. 건물 없음(`None`)과 빈 건물 목록은 다르게 난다.
 - 규칙: 생성자 인자 `policy`. PSU는 만들 때 사본을 가지므로 새 규칙은 새 하루에 넣는다.
-- 메서드: 하루를 만들기 전에는 클래스에, 만든 뒤에는 객체에 함수를 놓는다. 아래 57개만 되고 나머지는 `cannot be replaced`라는 AttributeError가 난다. 본보기는 `tests/web_live/test_study_of_a_day.py`다.
+- 메서드: 하루를 만들기 전에는 클래스에, 만든 뒤에는 객체에 함수를 놓는다. 아래 58개만 되고 나머지는 `cannot be replaced`라는 AttributeError가 난다. 본보기는 `tests/web_live/test_study_of_a_day.py`다.
   - 하루, 시계, 항로: `advance_playback`, `_step`, `_step_observations`, `close`, `_layout`, `_ground_height`, `_stand_place`,
     `route`, `_build_route`, `_warm_entry_estimates`
   - 기록, 보고: `_record`, `_audit_clearances`, `states`, `_state`, `summary`, `flight_detail`
@@ -112,8 +119,8 @@
   - 예측, 남은 시간: `_refresh_predictions`, `_ask_psu`, `_review_arrival_allocation`, `_at_final_gate`, `_remaining_native`,
     `_compute_remaining_native`, `_route_leg_eta`
   - 지상, 비행: `_ground_xy`, `_ground_observations_now`, `_pushback_fits`, `_fly`, `_observe_native`, `_native_failed`, `_arrive`
-  - 대기: `_build_waiting_route`, `_near_queue_entry`, `_queue_anchor`, `_arrival_queue_rank`, `_holding_places`,
-    `_queue_candidates`, `_queue_instruction`, `_queue_observations`, `_queue_transfer_clear`, `_queue_return_clear`
+  - 대기: `_build_waiting_route`, `_near_queue_entry`, `_queue_anchor`, `_arrival_queue_rank`, `_holding_leg_clear`,
+    `_holding_places`, `_queue_candidates`, `_queue_instruction`, `_queue_observations`, `_queue_transfer_clear`, `_queue_return_clear`
   - 주기장: `_arrival_entry_route`, `_gate_path_blockers`, `_assign_landed_gates`, `_ensure_arrival_gate`
 
 **연구용 스크립트.** 엔진과 조종사가 돌려주는 기록과 목록은 사전과 목록처럼 읽히고 `json.dumps`도 그대로 받는다. `isinstance(값, dict)`만 받지 않으므로
@@ -132,7 +139,7 @@
 - 화면에서 돌리는 하루는 `scenario_session.py`가 좌석을 고른다. 조종사는 `pilots_factory`, 운영자는 `VertiportOperators(records)`로 만드는 두 곳이다.
 
 ## 5. 규칙을 더하거나 고칠 때
-1. 2절의 표에서 파일을 찾는다. 허가와 도착 순서는 `psu_sequencing*.cpp`, 회피와 접근 요청은 조종사 쪽 `traffic_awareness.cpp`다.
+1. 2절의 표에서 파일을 찾는다. 허가와 도착 순서는 `psu_sequencing*.cpp`, 회피와 접근 요청은 조종사 쪽 `traffic_awareness.cpp`, 이륙 직전 충돌 예측은 `departure_conflict.cpp`다.
 2. 조절할 수 있는 값이면 `decision_policy.hpp`의 구조체, `bindings/`의 `decision_policy.cpp`, 기본값과 설명이 있는 `decision_policy.py`에 함께 더한다.
    PSU의 이착륙 간격과 대기 한도처럼 `PsuSequencer`가 읽는 값은 `pad_timeline.hpp`의 `Tuning`과 `psu_sequencing.cpp`의 `TuningOf`에도 더한다.
 3. 고친 규칙의 시험을 쓴다. 자리는 `tests/web_live/`이고, 짧은 하루를 만드는 틀은 `test_scenario_engine.py`의 `engine_of`에 있다. 동작을 바꾸는 수정이면 이 시험이 먼저다.
@@ -162,7 +169,7 @@ $env:AERODT_REAL_DAY = 'D:\real_day'      # day107.csv, vertiports.json, routes.
 `tests/native_parity/records/days/`의 답을 새로 적는다. `--record`도 남아 있는 결과를 쓰므로 `reference/`에 있는 그 하루의 파일을 먼저 지운다.
 
 ## 6. 속도
-107대의 실제 하루에서 30분 뒤부터 잰 300틱의 중앙값은 비행 모델이 없으면 0.14 ms(9대 비행 중), 있으면 2.3 ms(28대 비행 중)다(2026-12-26, 다른 일을 멈춘 i9-14900K). 앞의 것이
+107대의 실제 하루에서 30분 뒤부터 잰 300틱의 중앙값은 비행 모델이 없으면 0.14 ms(13대 비행 중), 있으면 2.0 ms(25대 비행 중)다(2026-12-27, 다른 일을 멈춘 i9-14900K). 앞의 것이
 결정과 기록의 비용이고, 뒤의 것은 대부분 비행 물리다. 컴퓨터가 바쁘면 값이 몇 배 커지므로, 고치기 전과 뒤를 같은 컴퓨터에서 이어서 재어 비교한다. 저장소 최상위에서 돌리며, 비행 모델까지 재려면
 `physical=True`로 바꾼다. 여러 하루가 바쁜 Python 스레드 옆에서 속도를 지키는지는 `AERODT_MEASURE=1`을 주고 `tests/web_live/test_day_speed.py`로 잰다.
 ```python
@@ -171,3 +178,25 @@ engine = real_day.engine_of(real_day.use('.'), physical=False); engine.advance_p
 spent = sorted(timeit.repeat(lambda: engine.advance_playback(engine.time_s + .2), number=1, repeat=300))
 print(spent[150] * 1000., 'ms', engine._python_parts())
 ```
+
+## 7. 데크 순서와 양보
+이륙과 착륙이 서로 어떻게 기다리는지는 `scenario_engine_deck.cpp`에 있다. 정한 까닭은 [데크 위 공역의 순서와 양보](../adr/20261227_turn_over_the_deck.md)에 있다. `SharesDeckAir()`가
+참인 하루에만 돈다. 거짓이면 PSU의 시간 칸과 패드 간격만으로 난다.
+
+**앞으로 날 길.** `Foresee`가 조종사에게 항로를 주고 시각이 붙은 길(`FlownWay`)을 받는다. 계산은 `solutions/aam/integrated_operations/mission/src/flown_path.cpp`에 있고 `route_pilot.cpp`의 규칙을
+되풀이한다. 조종사가 나는 방식을 바꾸면 이 파일도 함께 바꾸고 실제 비행과 비교한다. `GoesOn`은 지금 하던 대로 갈 때의 길, `Released`는 순서를 받았을 때의 길, `Stops`는 지금 멈출 때의 길이다. 다른 기체에 보이는 길은 `SeenFromOthers`가
+정한다. 로터로 천천히 날며 양보하는 기체는 그동안 서 있다가 가는 것으로 본다.
+`GapBetween`은 두 길을 비교해, 한쪽이 얼마나 늦게 가면 떨어지는지 초로 답한다.
+
+**순서.** `DeckBlockers`가 차례를 답한다. 버티포트마다 많아야 1초에 한 번 `PlanDeckAt`으로 새로 계획하고, `LookOverDeck`이 그때 상관있는 움직임을 셋으로 나눈다. 순서를 기다리는 편(`jobs`), 순서를 받아 정해진 편(`settled`), 대기 장소로 가거나 지나가는
+편(`coming`)이다. 계획은 `jobs`의 순서를 정하고, 각 편이 기다리는 상대를 `Port::keeps`에 남긴다. 빈 칸이면 그 편의 차례다. 출발편은 `DepartureMergeClear`에서, 도착편은 `Fly`에서 차례를 묻고
+받으면 `Leave`나 `Finish`로 알린다. 묻는 편은 틱마다 다시 물어야 한다. 1.5초 동안 묻지 않으면 기다리지 않는 것으로 본다. 내려오던 편의 패드가 닫히면 `GiveTurnBack`이 순서를 거두고 `ReviewArrival`이 다른 패드를 찾는다. 내려도 되는지는 `PadTakes` 한곳에서 답한다.
+
+**양보.** 차례가 아닌 도착편은 `StopsBefore`와 `StopsOnItsWay`가 멈출 자리를, `GoesAside`와 `BayAside`가 대기 장소로 곧게 갈지를, `PaceFor`가 감속을 정한다. 멈춰도 가도
+가까워지면 `PlaceBeside`가 옆의 빈 자리를 찾는다. 같은 길의 앞뒤에서는 뒤의 기체만 움직인다. `FollowsAt`이 따라가도 되는 속도를 답하고, 그 속도로 줄일 수 없으면 `ComesPastAt`이 항로 오른쪽으로 지나가게 한다. 조종사가 스스로 오른쪽으로 비키려 할 때는 `MovesIntoTheWay`가 두 길을 따라 재서 막는다. 지나가기 전에 자기 접근이 시작되면 `StopsBehind`가 그 뒤에 멈추게 한다. 멈추는 것보다 접근을 이어 가는 편이 먼저 느려지면 `SlowsBetter`가 접근을 택한다. 오래 기다린 이륙편에 길을 내주는 동안에는 `LetsGo`가 그 편의 길을 함께 본다. 서로 겹치지 않게 물어보는 순서는 `Fly`에
+있다. 판단은 1초 동안 `DeckOrder::Stop`에 남으므로, 새 규칙은 앞의 판단을 이어 갈지 먼저 정한다. 이어 가지 않으면 멈추고 가기를 되풀이한다.
+
+**출발 시각.** `PreviewArrivalEntry`가 도착할 때 데크에서 기다릴 시간을 예측해 출발을 늦춘다. 데크의 움직임은 `ComingOver`가 모으고 `deck_load.cpp`가 기다릴 시간을 센다. 떠날 시각이 된 편은 목적지 주기장에 서 있는 출발편을 세지 않는다. 세면 주기장이 가득 찬 두 버티포트의 편이 서로 먼저 떠나기를 기다린다. 자리를 맞바꾸며 함께 떠나는 편(`leaves_together`)도 서로 세지 않는다. `WaitsOnItsPad`는 지금 주기장을 떠나면
+패드에서 얼마나 서 있을지 답한다. `TakesOtherPad`는 떠나기 전에 목적지의 다른 착륙장이 더 나은지 5초마다 다시 본다.
+
+**고칠 때.** 한 쌍만 보고 고친 규칙이 하루 전체에서는 기다림을 늘리는 일이 많다. 서울과 울산의 하루를 통째로 날려 출발 지연, 공중 대기, 이격 미달, 가장 낮은 잔량을 함께 비교한다.

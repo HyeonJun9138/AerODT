@@ -44,6 +44,24 @@ struct LegTime {
 [[nodiscard]] double RemainingSeconds(const Route& route, const PilotPolicy& policy, const models::EtaPerformance& timing,
                                       const EtaObservation& observed = {});
 
+[[nodiscard]] inline bool SamePlace(const engine::contracts::Geodetic& a, const engine::contracts::Geodetic& b) {
+  return a.latitude_deg == b.latitude_deg && a.longitude_deg == b.longitude_deg && a.altitude_m == b.altitude_m;
+}
+
+// A point of a route and when it is reached, in seconds from the observation.
+struct TimedPoint {
+  double seconds{};
+  engine::contracts::Geodetic place;
+};
+// The points of `RemainingSeconds` one after the other: `from`, then the end of every leg.
+[[nodiscard]] std::vector<TimedPoint> TimedPath(const Route& route, const PilotPolicy& policy,
+                                                const models::EtaPerformance& timing, const EtaObservation& observed,
+                                                const engine::contracts::Geodetic& from);
+// The same up to the beginning of the descent, from the place that is observed or from the start of the phase. Empty once the
+// descent has begun.
+[[nodiscard]] std::vector<TimedPoint> EntryPath(const Route& route, const PilotPolicy& policy,
+                                                const models::EtaPerformance& timing, EtaObservation observed);
+
 // Flying times from the pad to the queue at the other end, kept for everybody who asks the same question again. Whoever
 // decides about departures owns one.
 //

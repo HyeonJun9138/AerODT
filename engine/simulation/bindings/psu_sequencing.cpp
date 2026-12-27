@@ -64,8 +64,10 @@ using contracts::ResourceType;
   row["remaining_s"] = seen.remaining_s;
   row["approach_ready"] = seen.approach_ready.value_or(true);
   row["approach_wait_reason"] = seen.approach_wait_reason;
+  row["holding"] = seen.holding;
   row["manual"] = seen.manual;
   put("pad_available_s", seen.pad_available_s);
+  put("gate_cost_pct", seen.gate_cost_pct);
   put("unimpeded_duration_s", seen.unimpeded_duration_s);
   put("final_descent_s", seen.final_descent_s);
   put("pad_vacate_s", seen.pad_vacate_s);
@@ -389,11 +391,18 @@ using Sequencer = ReplaceablePsuSequencer;
   return row;
 }
 
+// Whether a blocker comes from a row of `arrival_conflicts`, which has more to say about it. Its `flight_id` is the place of
+// that row.
+[[nodiscard]] bool IsAboutPath(BlockerReason reason) {
+  return reason == BlockerReason::kArrivalWindowTooShort || reason == BlockerReason::kDepartureWindowUnproven ||
+         reason == BlockerReason::kWaitingArrivalPriority;
+}
+
 [[nodiscard]] py::list DepartureBlockers(const Sequencer& self, const std::string& flight_id, const std::string& origin,
                                          const std::string& fato, double now_s, const py::object& terminal_conflicts,
                                          const py::object& pad_occupants, const py::object& adjacent_fatos,
                                          const py::object& arrival_conflicts, bool predictive_arrivals, bool terminal_enabled,
-                                         bool distinct_fatos_separated) {
+                                         bool distinct_fatos_separated, double taxi_s, double climb_s) {
   py::list rows;  // what the engine says about the paths at the pads comes first and stays as it is
   for (const py::handle claim : terminal_conflicts) rows.append(CopyOf(py::reinterpret_borrow<py::object>(claim)));
 
@@ -418,25 +427,28 @@ using Sequencer = ReplaceablePsuSequencer;
                                                               .arrival_conflicts = conflicts,
                                                               .predictive_arrivals = predictive_arrivals,
                                                               .terminal_enabled = terminal_enabled,
-                                                              .distinct_fatos_separated = distinct_fatos_separated})) {
-    if (blocker.reason == BlockerReason::kFatoUnavailable || blocker.reason == BlockerReason::kPadOccupied) {
-      rows.append(FromJson(blocker.ToRecord()));
-    } else {
+                                                              .distinct_fatos_separated = distinct_fatos_separated,
+                                                              .taxi_s = taxi_s,
+                                                              .climb_s = climb_s})) {
+    if (IsAboutPath(blocker.reason)) {
       rows.append(BlockerRow(blocker, observed[std::stoul(blocker.flight_id)]));
+    } else {
+      rows.append(FromJson(blocker.ToRecord()));
     }
   }
   return rows;
 }
 
-// Four reasons decide what the answer says; whatever else a row gives counts like a pad in use.
+// Five reasons decide what the answer says; whatever else a row gives counts like a pad in use.
 [[nodiscard]] std::vector<PermitBlocker> BlockersOf(const py::handle& rows) {
   static const Key kReason("reason");
   std::vector<PermitBlocker> blockers;
   for (const py::handle row : rows) {
     PermitBlocker& blocker = blockers.emplace_back();
     const py::object reason = FieldIf(row, kReason);
-    for (const BlockerReason known : {BlockerReason::kFatoUnavailable, BlockerReason::kArrivalWindowTooShort,
-                                      BlockerReason::kDepartureWindowUnproven, BlockerReason::kWaitingArrivalPriority}) {
+    for (const BlockerReason known :
+         {BlockerReason::kFatoUnavailable, BlockerReason::kArrivalWindowTooShort, BlockerReason::kDepartureWindowUnproven,
+          BlockerReason::kWaitingArrivalPriority, BlockerReason::kArrivalOnApproach}) {
       if (IsText(reason, NameOf(known))) blocker.reason = known;
     }
   }
@@ -518,11 +530,14 @@ using Sequencer = ReplaceablePsuSequencer;
 }
 
 // The members of the decision in their order.
-[[nodiscard]] py::tuple ProtectDepartureCapacity(
-    const Sequencer& self, const py::object& takeoff_fatos, const py::object& dedicated_takeoff_fatos,
-    const py::object& unavailable_fatos, const py::object& currently_blocked_fatos, const py::object& candidate_blocked_fatos,
-    const py::object& pending_departures, double reserve_ratio, const py::object& enabled,
-    std::optional<std::int64_t> simultaneous_departure_capacity, const py::object& candidate_already_committed) {
+[[nodiscard]] py::tuple ProtectDepartureCapacity(const Sequencer& self, const py::object& takeoff_fatos,
+                                                 const py::object& dedicated_takeoff_fatos, const py::object& unavailable_fatos,
+                                                 const py::object& currently_blocked_fatos,
+                                                 const py::object& candidate_blocked_fatos, const py::object& pending_departures,
+                                                 double reserve_ratio, const py::object& enabled,
+                                                 std::optional<std::int64_t> simultaneous_departure_capacity,
+                                                 const py::object& candidate_already_committed,
+                                                 const std::optional<std::string>& arrival_id) {
   const auto takeoff = NamesOf(takeoff_fatos), dedicated = NamesOf(dedicated_takeoff_fatos);
   const auto unavailable = NamesOf(unavailable_fatos), blocked = NamesOf(currently_blocked_fatos);
   const auto candidate = NamesOf(candidate_blocked_fatos), pending = NamesOf(pending_departures);
@@ -536,7 +551,8 @@ using Sequencer = ReplaceablePsuSequencer;
                                      .reserve_ratio = reserve_ratio,
                                      .enabled = Truthy(enabled),
                                      .simultaneous_departure_capacity = simultaneous_departure_capacity,
-                                     .candidate_already_committed = Truthy(candidate_already_committed)});
+                                     .candidate_already_committed = Truthy(candidate_already_committed),
+                                     .arrival_id = arrival_id.value_or("")});
   return py::make_tuple(decision.state, decision.reason, decision.required, decision.available_before, decision.available_after,
                         py::tuple(py::cast(decision.pending_departures)), py::tuple(py::cast(decision.blocked_fatos)));
 }
@@ -564,7 +580,7 @@ template <typename Map>
 
 }  // namespace
 
-AERODT_PYTHON_BINDING(psu_sequencing, "pad_timeline", "stand_tables", "psu_permits", "holding_queue") {
+AERODT_PYTHON_BINDING(psu_sequencing, "pad_timeline", "stand_tables", "psu_permits", "holding_queue", "reserve_priority") {
   module.def("bundle_order", &BundleOrder);
   module.def("departure_bundle", &DepartureBundle);
 
@@ -576,6 +592,7 @@ AERODT_PYTHON_BINDING(psu_sequencing, "pad_timeline", "stand_tables", "psu_permi
       .def_property_readonly("tuning", &Sequencer::SharedTuning)
       .def_property_readonly("resource_monitor", &Sequencer::SharedMonitor)
       .def_property_readonly("_stands", &Sequencer::SharedStands)
+      .def_property_readonly("reserve_priority", &Sequencer::SharedReserve)
       .def_property("_clearances", &Sequencer::SharedPermits, &WritePermits)
       .def_property_readonly("_unreleased_clearances", [](const Sequencer& self) { return DictOf(self.UnreleasedPermits()); })
       .def_property_readonly("_pads", [](const Sequencer& self) { return DictOf(self.Pads()); })
@@ -586,98 +603,101 @@ AERODT_PYTHON_BINDING(psu_sequencing, "pad_timeline", "stand_tables", "psu_permi
       .def("_attach_vertiports", &Sequencer::AttachPython)
       .def("_reset", &Sequencer::Reset)
       .def("_statistics", [](const Sequencer& self) { return self.Statistics().ToRecord(); })
-      .def("holds", [](const Sequencer& self) {
-        py::list rows;
-        for (const Permit& permit : self.Holds()) rows.append(py::cast(permit).attr("as_dict")());
-        return rows;
-      })
-      .def("_clearance", [](const Sequencer& self, const std::optional<std::string>& flight_id, PadOperation kind) {
-        return flight_id ? self.FindClearance(*flight_id, kind) : nullptr;
-      })
-      .def("_clearances_of", [](const Sequencer& self, std::optional<PadOperation> kind, bool active_only,
-                                bool unreleased_only) {
-        return py::tuple(py::cast(self.Clearances(kind, ScopeOf(active_only, unreleased_only))));
-      })
+      .def("holds",
+           [](const Sequencer& self) {
+             py::list rows;
+             for (const Permit& permit : self.Holds()) rows.append(py::cast(permit).attr("as_dict")());
+             return rows;
+           })
+      .def("_clearance", [](const Sequencer& self, const std::optional<std::string>& flight_id,
+                            PadOperation kind) { return flight_id ? self.FindClearance(*flight_id, kind) : nullptr; })
+      .def("_clearances_of",
+           [](const Sequencer& self, std::optional<PadOperation> kind, bool active_only, bool unreleased_only) {
+             return py::tuple(py::cast(self.Clearances(kind, ScopeOf(active_only, unreleased_only))));
+           })
       .def("_mark_used", &Sequencer::MarkUsed)
       .def("_complete", &Sequencer::Complete)
       .def("forget", &Sequencer::Forget, py::arg("flight_id"))
 
       .def("_departure_blockers", &DepartureBlockers)
-      .def("_assess_departure", [](const Sequencer& self, const py::object& blockers) {
-        const DepartureDecision decision = self.AssessDeparture(BlockersOf(blockers));
-        return py::make_tuple(decision.state, decision.reason);
-      })
-      .def("_authorize_departure", [](Sequencer& self, const std::string& flight_id, const std::string& vertiport,
-                                      const std::string& fato, double earliest_s, double now_s, const py::object& blockers,
-                                      bool committed_arrival) {
-        const DepartureDecision decision = self.AuthorizeDeparture({flight_id, {vertiport, fato}, earliest_s, now_s},
-                                                                   BlockersOf(blockers), committed_arrival);
-        return py::make_tuple(decision.state, decision.reason, decision.clearance);
-      })
-      .def("_request_departure", [](Sequencer& self, const std::string& flight_id, const std::string& vertiport,
-                                    const std::string& fato, double earliest_s, double now_s) {
-        return self.RequestDeparture({flight_id, {vertiport, fato}, earliest_s, now_s});
-      })
-      .def("_defer_departure", [](Sequencer& self, const std::string& flight_id, const py::str& reason) {
-        return self.DeferDeparture(flight_id, reason);
-      })
+      .def("_assess_departure",
+           [](const Sequencer& self, const py::object& blockers) {
+             const DepartureDecision decision = self.AssessDeparture(BlockersOf(blockers));
+             return py::make_tuple(decision.state, decision.reason);
+           })
+      .def("_authorize_departure",
+           [](Sequencer& self, const std::string& flight_id, const std::string& vertiport, const std::string& fato,
+              double earliest_s, double now_s, const py::object& blockers, bool committed_arrival) {
+             const DepartureDecision decision = self.AuthorizeDeparture({flight_id, {vertiport, fato}, earliest_s, now_s},
+                                                                        BlockersOf(blockers), committed_arrival);
+             return py::make_tuple(decision.state, decision.reason, decision.clearance);
+           })
+      .def("_request_departure",
+           [](Sequencer& self, const std::string& flight_id, const std::string& vertiport, const std::string& fato,
+              double earliest_s,
+              double now_s) { return self.RequestDeparture({flight_id, {vertiport, fato}, earliest_s, now_s}); })
+      .def("_defer_departure", [](Sequencer& self, const std::string& flight_id,
+                                  const py::str& reason) { return self.DeferDeparture(flight_id, reason); })
       .def("_select_departure_plan", &SelectDeparturePlan)
       .def("_protect_departure_capacity", &ProtectDepartureCapacity)
 
-      .def("_request_arrival", [](Sequencer& self, const std::string& flight_id, const std::string& vertiport,
-                                  const std::string& fato, const std::optional<std::string>& stand, double earliest_s,
-                                  double now_s, const py::object& stands, bool defer_stand) {
-        ArrivalRequest request{flight_id, {vertiport, fato}, stand, earliest_s, now_s, std::nullopt, defer_stand};
-        if (!stands.is_none()) request.stands = NamesOf(stands);
-        return self.RequestArrival(request);
-      })
-      .def("_refresh_arrivals", [](Sequencer& self, const py::object& observations, double now_s, double buffer_s) {
-        const py::dict rows(observations);
-        ArrivalObservations seen;
-        seen.reserve(rows.size());
-        for (const auto& [flight_id, row] : rows) seen.emplace(Name(flight_id), ArrivalObservationOf(row));
-        self.PsuSequencer::RefreshArrivals(seen, now_s, buffer_s);
-      })
+      .def("_request_arrival",
+           [](Sequencer& self, const std::string& flight_id, const std::string& vertiport, const std::string& fato,
+              const std::optional<std::string>& stand, double earliest_s, double now_s, const py::object& stands,
+              bool defer_stand) {
+             ArrivalRequest request{flight_id, {vertiport, fato}, stand, earliest_s, now_s, std::nullopt, defer_stand};
+             if (!stands.is_none()) request.stands = NamesOf(stands);
+             return self.RequestArrival(request);
+           })
+      .def("_refresh_arrivals",
+           [](Sequencer& self, const py::object& observations, double now_s, double buffer_s) {
+             const py::dict rows(observations);
+             ArrivalObservations seen;
+             seen.reserve(rows.size());
+             for (const auto& [flight_id, row] : rows) seen.emplace(Name(flight_id), ArrivalObservationOf(row));
+             self.PsuSequencer::RefreshArrivals(seen, now_s, buffer_s);
+           })
       .def("_reconsider_arrival", &Sequencer::ReconsiderArrival)
-      .def("_begin_approach", [](Sequencer& self, const std::string& flight_id, double now_s, double headway_s,
-                                 double capacity) {  // a number of the operator's policy, such as 3.0
-        return self.BeginApproach(flight_id, now_s, headway_s, static_cast<std::int64_t>(capacity));
-      })
-      .def("_commit_final_arrival", &Sequencer::CommitFinalArrival)
-      .def("_committed_arrival_conflict", [](const Sequencer& self, const std::string& vertiport,
-                                             const py::object& adjacent_fatos, double needed_by_s) {
-        return self.CommittedArrivalConflict(vertiport, NamesOf(adjacent_fatos), needed_by_s);
-      })
-      .def("_committed_arrival_earliest", [](const Sequencer& self, const std::string& vertiport,
-                                             const py::object& adjacent_fatos) -> py::object {
-        const auto earliest_s = self.CommittedArrivalEarliest(vertiport, NamesOf(adjacent_fatos));
-        if (!earliest_s) return py::none();
-        return *earliest_s == *earliest_s ? py::object(py::float_(*earliest_s)) : py::object(py::bool_(false));
-      })
-      .def("_assign_arrival_stand", [](Sequencer& self, const std::string& flight_id, const std::string& stand,
-                                       const py::str& reason, const std::optional<std::string>& expected_departure) {
-        return self.AssignArrivalStand(flight_id, stand, reason, expected_departure);
-      })
-      .def("_reassign_arrival", [](Sequencer& self, const std::string& flight_id, const std::string& fato,
-                                   const std::string& stand, double eta_s, double now_s, const py::object& apply_route) {
-        const auto apply = [&apply_route] { return Truthy(apply_route()); };
-        return self.ReassignArrival(flight_id, fato, stand, eta_s, now_s, apply);
-      })
+      .def("_begin_approach",
+           [](Sequencer& self, const std::string& flight_id, double now_s, double headway_s,
+              double capacity) {  // a number of the operator's policy, such as 3.0
+             return self.BeginApproach(flight_id, now_s, headway_s, static_cast<std::int64_t>(capacity));
+           })
+      .def("_commit_final_arrival", &Sequencer::CommitFinalArrival, py::arg("flight_id"), py::arg("now_s"),
+           py::arg("by_turn") = false)
+      .def("_committed_arrival_conflict",
+           [](const Sequencer& self, const std::string& vertiport, const py::object& adjacent_fatos, double needed_by_s) {
+             return self.CommittedArrivalConflict(vertiport, NamesOf(adjacent_fatos), needed_by_s);
+           })
+      .def("_committed_arrival_earliest",
+           [](const Sequencer& self, const std::string& vertiport, const py::object& adjacent_fatos) -> py::object {
+             const auto earliest_s = self.CommittedArrivalEarliest(vertiport, NamesOf(adjacent_fatos));
+             if (!earliest_s) return py::none();
+             return *earliest_s == *earliest_s ? py::object(py::float_(*earliest_s)) : py::object(py::bool_(false));
+           })
+      .def("_assign_arrival_stand",
+           [](Sequencer& self, const std::string& flight_id, const std::string& stand, const py::str& reason,
+              const std::optional<std::string>& expected_departure) {
+             return self.AssignArrivalStand(flight_id, stand, reason, expected_departure);
+           })
+      .def("_reassign_arrival",
+           [](Sequencer& self, const std::string& flight_id, const std::string& fato, const std::optional<std::string>& stand,
+              double eta_s, double now_s, const py::object& apply_route) {
+             const auto apply = [&apply_route] { return Truthy(apply_route()); };
+             return self.ReassignArrival(flight_id, fato, stand, eta_s, now_s, apply);
+           })
       .def("_release_uncommitted_stand", &Sequencer::ReleaseUncommittedStand)
       .def("_issue_approach_time", &Sequencer::IssueApproachTime)
 
       .def("_fato_usable", [](const Sequencer& self, const std::string& vertiport, const std::string& fato,
-                              const std::optional<std::string>& flight_id, std::optional<double> now_s) {
-        return self.FatoUsable({vertiport, fato}, flight_id, now_s);
-      })
-      .def("_fato_occupants", [](const Sequencer& self, std::optional<double> now_s) {
-        return HoldersOf(self.FatoOccupants(now_s));
-      })
+                              const std::optional<std::string>& flight_id,
+                              std::optional<double> now_s) { return self.FatoUsable({vertiport, fato}, flight_id, now_s); })
+      .def("_fato_occupants",
+           [](const Sequencer& self, std::optional<double> now_s) { return HoldersOf(self.FatoOccupants(now_s)); })
       .def("_take_stand", &Sequencer::TakeStand)
-      .def("_leave_stand", [](Sequencer& self, const std::string& vertiport, const std::string& stand,
-                              const std::optional<std::string>& aircraft_id) {
-        self.PsuSequencer::LeaveStand(vertiport, stand, aircraft_id);
-      })
+      .def("_leave_stand",
+           [](Sequencer& self, const std::string& vertiport, const std::string& stand,
+              const std::optional<std::string>& aircraft_id) { self.PsuSequencer::LeaveStand(vertiport, stand, aircraft_id); })
       .def("_pad", [](Sequencer& self, const std::string& vertiport, const std::string& fato) {
         const PadKey pad{vertiport, fato};
         self.Pad(pad);

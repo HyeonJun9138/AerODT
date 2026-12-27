@@ -88,6 +88,7 @@ struct TrafficObservation {
 struct BayCandidate {
   std::string slot;
   Geodetic point;
+  int ring{};  // of a surveyed place
 };
 
 // Bays in the order they should be tried, made one by one. Whether a place is good can take many terrain probes, so none is
@@ -150,7 +151,8 @@ using HoldingFloor = std::function<double(double latitude_deg, double longitude_
 // Least bay altitude clearing each sampled strip on the straight transfer; infinite when there is none.
 [[nodiscard]] double RequiredBayHeight(const Geodetic& fixed, const Geodetic& bay, const HoldingFloor& floor, double side_m);
 
-// The operator's annulus around a pad, the two ends of the transfer through it, and the half width of a transfer.
+// The operator's annulus around a pad, the two ends of the transfer through it, and the half width of a transfer. Where the
+// annulus has no place left, a ring farther out may have one.
 struct HoldingArea {
   Geodetic anchor;
   Geodetic entry;
@@ -158,10 +160,11 @@ struct HoldingArea {
   double inner_m{};
   double outer_m{};
   double side_m{};
+  double farther_m{};  // 0: no third ring
 };
 
 struct SurveyedSite {
-  int ring{};  // 1 inner, 2 outer
+  int ring{};  // 1 inner, 2 outer, 3 farther out
   int bearing_deg{};
   Geodetic point;  // at the lowest whole metre that clears both transfers
   double detour_m{};
@@ -254,7 +257,7 @@ class HoldingQueue {
   const std::shared_ptr<Reservations> reservations = std::make_shared<Reservations>();  // one table for the life of the queue
 
  private:
-  using SurveyedPlace = std::tuple<std::string, std::string, std::array<double, 12>>;
+  using SurveyedPlace = std::tuple<std::string, std::string, std::array<double, 13>>;
 
   [[nodiscard]] const BayReservation* Find(const std::string& owner) const;
   std::shared_ptr<BayReservation> Assign(const std::string& owner, const std::string& port, const BayCandidate& bay,

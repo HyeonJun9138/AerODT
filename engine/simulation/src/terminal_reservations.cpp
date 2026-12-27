@@ -43,7 +43,7 @@ std::size_t TerminalReservations::Hash::operator()(const Question& question) con
   seed = MixedHash(seed, text(movement.vertiport));
   seed = MixedHash(seed, movement.fato ? text(*movement.fato) : 0);
   return MixedHash(seed, static_cast<std::size_t>(movement.operation) * 4 + (question.assume_mixed_separated ? 2 : 0) +
-                       (question.assume_distinct_fatos_separated ? 1 : 0));
+                             (question.assume_distinct_fatos_separated ? 1 : 0) + (question.departures_in_turn ? 8 : 0));
 }
 
 std::optional<TerminalConflict> TerminalReservations::Overlap(const Route& route, TerminalOperation operation,
@@ -61,7 +61,8 @@ std::optional<TerminalConflict> TerminalReservations::Overlap(const Route& route
 std::vector<TerminalBlocker> TerminalReservations::Blockers(const TerminalMovement& movement,
                                                             const std::shared_ptr<const Route>& route) const {
   if (!rules.enabled) return {};
-  Question question{movement, route->key, rules.assume_mixed_separated, rules.assume_distinct_fatos_separated};
+  Question question{movement, route->key, rules.assume_mixed_separated, rules.assume_distinct_fatos_separated,
+                    rules.departures_in_turn};
   if (const auto known = answers_.find(question); known != answers_.end()) return known->second;
   std::vector<TerminalBlocker> blockers;
   for (const auto& [key, claim] : *claims_) {
@@ -73,6 +74,8 @@ std::vector<TerminalBlocker> TerminalReservations::Blockers(const TerminalMoveme
     // arbitrate.
     if (rules.assume_distinct_fatos_separated && same_port && !same_pad) continue;
     if (rules.assume_mixed_separated && movement.operation != key.operation) continue;
+    const bool both_leave = movement.operation == TerminalOperation::kDeparture && key.operation == TerminalOperation::kDeparture;
+    if (rules.departures_in_turn && same_port && both_leave) continue;
     if (!claim->route) throw foundation::records::MissingField("route");
     if (auto conflict = Overlap(*route, movement.operation, *claim->route, key.operation)) {
       blockers.push_back({*conflict, {key.flight_id, key.operation, claim->vertiport, claim->fato}});

@@ -40,16 +40,19 @@ void Advance(ScenarioEngine& engine, const AircraftPtr& aircraft, double now_s, 
 // When an arrival would touch down if it was cleared now, what is left in its battery then, and what every further second in a
 // bay costs. `remaining_s` is the flying time as it was observed, with the way to and from a bay and without the wait there: only
 // the PSU knows the slot it is about to propose. A battery that would be more than empty has less than 0 %, so that two such
-// arrivals can still be told apart. `eta_s` and `remaining_s` of the answer are left to the caller.
-[[nodiscard]] contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr& aircraft, double remaining_s);
+// arrivals can still be told apart. `eta_s` and `remaining_s` of the answer are left to the caller. With `route` it is asked
+// about that way instead of the one the aircraft flies.
+[[nodiscard]] contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr& aircraft, double remaining_s,
+                                                    RoutePtr route = nullptr);
 
 // Seconds from the touchdown until the aircraft is this far from the pad, on its way to the stand; with `early_release` off,
 // until it is there.
 [[nodiscard]] double PadVacateSeconds(std::span<const Geodetic> points, double speed_mps, double radius_m, bool early_release);
 
 // The seconds of the last descent, and those to the touchdown, as the pilot flies them: it stops over the pad, turns to the
-// taxiway and comes down. `ground` is the taxi after it, null for none.
-[[nodiscard]] std::pair<double, double> TerminalSeconds(const Aircraft& aircraft, const PilotPolicy& pilot, const Phase& landing,
-                                                        const Phase* ground, double height_m, double rate_mps, double route_s);
+// taxiway and comes down. `route` is the way it takes there, `ground` the taxi after it, null for none.
+[[nodiscard]] std::pair<double, double> TerminalSeconds(const Aircraft& aircraft, const Route& route, const PilotPolicy& pilot,
+                                                        const Phase& landing, const Phase* ground, double height_m,
+                                                        double rate_mps, double route_s);
 
 }  // namespace aerodt::engine::simulation::scenario_energy

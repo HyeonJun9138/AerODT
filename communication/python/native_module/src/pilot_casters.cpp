@@ -207,7 +207,8 @@ contracts::TrafficRow TrafficRowOf(py::handle row) {
       kDestination("destination"), kFato("arrival_fato"), kActive("terminal_arrival_active"), kStarted("approach_started_s"),
       kAuthorized("final_authorized_s"), kRequested("requested_s"), kOrder("psu_order"), kUnavailable("psu_slot_unavailable"),
       kAssigned("psu_holding_assigned"), kRoom("right_room_m"), kOffset("right_offset_m"), kResume("resume_target"),
-      kForecast("psu_forecast"), kManual("manual"), kUnimpeded("unimpeded_soc_pct"), kBurn("hold_soc_pct_per_s");
+      kForecast("psu_forecast"), kManual("manual"), kUnimpeded("unimpeded_soc_pct"), kBurn("hold_soc_pct_per_s"),
+      kReserveLevel("reserve_level"), kReserveDeadline("reserve_deadline_s");
   contracts::TrafficRow result;
   result.aircraft_id = Text(Field(row, kIdentifier));
   result.phase = Text(Field(row, kPhase));
@@ -223,6 +224,8 @@ contracts::TrafficRow TrafficRowOf(py::handle row) {
   result.requested_s = RealIf(row, kRequested);
   result.psu_order = WholeIf(row, kOrder);
   result.psu_slot_unavailable = Truthy(FieldIf(row, kUnavailable));
+  result.reserve_level = WholeIf(row, kReserveLevel).value_or(0);
+  result.reserve_deadline_s = NumberIf(row, kReserveDeadline);
   result.psu_holding_assigned = Truthy(FieldIf(row, kAssigned));
   result.right_room_m = RealIf(row, kRoom).value_or(0.0);
   result.right_offset_m = RealIf(row, kOffset).value_or(0.0);
@@ -354,6 +357,107 @@ py::dict FromSample(const contracts::PilotSample& sample) {
   result["physics_time_s"] = sample.physics_time_s;
   result["guidance"] = sample.guidance ? py::object(FromGuidanceStatus(*sample.guidance)) : py::none();
   return result;
+}
+
+// ---- what a pilot on the pad sees ----
+
+namespace {
+
+[[nodiscard]] contracts::OutboundFlight OutboundFlightOf(py::handle row, const Key& route) {
+  static const Key kTakeoff("takeoff_index"), kHeading("departure_heading");
+  return {RouteOf(Field(row, route)), Whole(Field(row, kTakeoff)), RealIf(row, kHeading)};
+}
+
+[[nodiscard]] std::vector<contracts::Geodetic> LineOf(py::handle points) {
+  const Items items(points);
+  std::vector<contracts::Geodetic> line;
+  line.reserve(items.Size());
+  for (std::size_t at = 0; at < items.Size(); ++at) line.push_back(items[at].cast<contracts::Geodetic>());
+  return line;
+}
+
+[[nodiscard]] py::object Shown(const std::shared_ptr<const engine::simulation::Route>& route) {
+  return py::cast(std::const_pointer_cast<engine::simulation::Route>(route));
+}
+
+}  // namespace
+
+contracts::TrafficInSight TrafficInSightOf(py::handle row) {
+  static const Key kIdentifier("aircraft_id"), kFlight("flight_id"), kPosition("position"), kEnd("climb_end"),
+      kInbound("inbound"), kHolding("holding"), kApproach("approach"), kApproachHeading("approach_heading"),
+      kVacating("vacating"), kSpacing("entry_spacing_s"), kClimb("climb"), kBayVelocity("bay_velocity"), kOutbound("outbound"),
+      kDeparture("departure_route"), kSameOrigin("same_origin"), kSameFato("same_fato"), kSharedEntry("shared_entry"),
+      kRoute("route"), kFirst("first_index"), kSegment("segment_index"), kHeading("heading"), kVelocity("velocity"),
+      kTilt("tilt_deg");
+  contracts::TrafficInSight seen;
+  seen.aircraft_id = Text(Field(row, kIdentifier));
+  seen.flight_id = Text(Field(row, kFlight));
+  seen.position = Field(row, kPosition).cast<contracts::Geodetic>();
+  if (const py::object end = Field(row, kEnd); !end.is_none()) seen.climb_end = end.cast<contracts::Geodetic>();
+  seen.inbound = Truthy(FieldIf(row, kInbound));
+  seen.holding = Truthy(FieldIf(row, kHolding));
+  if (const py::object way = FieldIf(row, kApproach); Truthy(way)) {
+    contracts::DescentInSight& descent = seen.descent.emplace();
+    descent.way = LineOf(way);
+    descent.heading_deg = RealIf(row, kApproachHeading);
+    if (Truthy(FieldIf(row, kOutbound))) descent.to_bay = {RealsIf<3>(row, kBayVelocity), OutboundFlightOf(row, kOutbound)};
+    descent.vacating = Truthy(FieldIf(row, kVacating));
+    descent.entry_spacing_s = Real(Field(row, kSpacing));
+    descent.climb = LineOf(Field(row, kClimb));
+  }
+  if (Truthy(FieldIf(row, kDeparture))) {
+    contracts::FlightInSight& flight = seen.flight.emplace();
+    flight.departure = OutboundFlightOf(row, kDeparture);
+    flight.same_origin = Truthy(FieldIf(row, kSameOrigin));
+    flight.same_fato = Truthy(FieldIf(row, kSameFato));
+    flight.shared_entry = Truthy(Field(row, kSharedEntry));
+    flight.entry_spacing_s = Real(Field(row, kSpacing));
+    flight.route = RouteOf(Field(row, kRoute));
+    flight.observed = {.first_index = Whole(Field(row, kFirst)),
+                       .segment_index = Whole(Field(row, kSegment)),
+                       .position = seen.position,
+                       .velocity_ned_mps = RealsIf<3>(row, kVelocity),
+                       .heading_deg = RealIf(row, kHeading),
+                       .tilt_deg = RealIf(row, kTilt),
+                       .end_index = std::nullopt};
+  }
+  return seen;
+}
+
+py::dict FromTrafficInSight(const contracts::TrafficInSight& seen) {
+  py::dict row(py::arg("aircraft_id") = seen.aircraft_id, py::arg("flight_id") = seen.flight_id,
+               py::arg("position") = seen.position, py::arg("climb_end") = seen.climb_end, py::arg("inbound") = seen.inbound,
+               py::arg("holding") = seen.holding);
+  const auto tell_departure = [&row](const char* route, const contracts::OutboundFlight& departure) {
+    row[route] = Shown(departure.route);
+    row["takeoff_index"] = departure.takeoff_index;
+    row["departure_heading"] = departure.heading_deg;
+  };
+  if (const auto& descent = seen.descent) {
+    row["approach"] = descent->way;
+    row["approach_heading"] = descent->heading_deg;
+    if (const auto& turn = descent->to_bay) {
+      row["bay_velocity"] = TupleOf(turn->velocity_ned_mps);
+      tell_departure("outbound", turn->departure);
+    }
+    row["vacating"] = descent->vacating;
+    row["entry_spacing_s"] = descent->entry_spacing_s;
+    row["climb"] = descent->climb;
+  }
+  if (const auto& flight = seen.flight) {
+    row["same_origin"] = flight->same_origin;
+    row["same_fato"] = flight->same_fato;
+    tell_departure("departure_route", flight->departure);
+    row["entry_spacing_s"] = flight->entry_spacing_s;
+    row["shared_entry"] = flight->shared_entry;
+    row["route"] = Shown(flight->route);
+    row["first_index"] = flight->observed.first_index;
+    row["heading"] = flight->observed.heading_deg;
+    row["segment_index"] = flight->observed.segment_index;
+    row["velocity"] = TupleOf(flight->observed.velocity_ned_mps);
+    row["tilt_deg"] = flight->observed.tilt_deg;
+  }
+  return row;
 }
 
 }  // namespace aerodt::communication::python

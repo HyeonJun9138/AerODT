@@ -12,7 +12,22 @@ using foundation::math::Vector3;
 constexpr double kLandedRadiusM = 20.0;
 constexpr double kGroundIdleThrottle = 0.08;
 constexpr double kVerticalLiftRateMps = 2.0;
+// How much faster than its planned slope a wing sinks to be back on it while it has to lose speed as well.
+constexpr double kCatchUpWhileSlowingMps = 0.5;
+// Drag, and no thrust; an airframe that has less says so with `coordinate_turn_braking`.
+constexpr double kBrakesOnASlopeMps2 = 1.1;
+// For the sake of others in the cruise: it hardly moves, but never stands in their way for good.
+constexpr double kSlowestOnRotorsMps = 2.0;
+constexpr double kAboveWingRecoveryMps = 3.0;
+constexpr double kFacesElsewhereRad = 0.7;
+constexpr double kHasCourseMps = 3.0;
+constexpr double kBendTakesWingRad = 0.14;  // a smaller one is over before anything is missed
+constexpr double kGainsMps2 = 0.8;          // of speed, while its rotors tilt forward
+constexpr double kRotorsUpS = 9.0;          // from the tilt of a slow wing to the tilt of a turn on the rotors
+constexpr double kNoseAcrossMps = 4.0;      // above the speed of a turn on the rotors
+constexpr double kNoseAcrossRad = 1.05;
 constexpr double kPi = 3.14159265358979323846;
+constexpr double kGravityMps2 = 9.80665;
 // Preview distance and waypoint tolerance are different: speed determines
 // the former, the caller's capture_m determines the latter (normally 150 m).
 constexpr double kPreviewSeconds = 7.0;
@@ -22,6 +37,7 @@ constexpr double kSharpTurnExtraPreviewM = 200.0;
 constexpr double kLateralDampingSeconds = 3.0;
 constexpr double kYawRateRadps = 10.0 * kPi / 180.0;
 constexpr double kTurnThresholdRad = 0.35;
+constexpr double kLevelsOffM = 15.0;  // before a waiting place it is at the height of it
 constexpr double kTurnWingMarginMps = 6.0;
 // A wing that is not moving is not flying: the operating figures put the stall
 // at 45 kt. Below that, sinking, the rotors have to have it back — whatever the
@@ -83,8 +99,8 @@ constexpr double kCaptureGain = 0.10;
   const auto available_radius = [&](double length, double neighbor, std::size_t adjacent) {
     const double budget = .9 * length;
     const double shared = budget / (tangent + neighbor);
-    if (!profile.coordinate_turn_braking || neighbor < 1e-6) return shared;
-    // A sharp neighbor is itself bounded by its capture radius. Reuse only
+    if (neighbor < 1e-6) return shared;
+    // A sharp neighbor, a reversal for one, is itself bounded by its capture radius. Reuse only
     // the part of its tangent allocation it cannot occupy, so the two arcs
     // still fit and a gentle bend need not trigger a needless rotor transition.
     const double max_tangent = .8 * profile.waypoints[adjacent].capture_m * neighbor /
@@ -200,8 +216,9 @@ bool RoutePilot::ReplaceArrival(std::size_t expected_index, std::size_t first,
   const auto column = suffix.back().position_ned_m - suffix[suffix.size()-2].position_ned_m;
   if (std::hypot(column.x, column.y) > 0.01 || column.z <= 0)
     throw std::invalid_argument("arrival must end with a vertical landing column");
-  if (index != expected_index || first <= index || first >= options.waypoints.size() ||
-      !LandingYawMutable()) return false;
+  // As long as it stands in its waiting place it does not fly to its next point yet: that one may change as well.
+  const bool ahead = first > index || (first == index && hold_position && !braking_on_wing_for_hold);
+  if (index != expected_index || !ahead || first >= options.waypoints.size() || !LandingYawMutable()) return false;
   if (std::any_of(options.waypoints.begin()+first, options.waypoints.end(),
                   [](const auto& point) { return point.fixed_wing; })) return false;
   // Allocate/validate before mutation: allocation failure leaves the old route.
@@ -210,6 +227,22 @@ bool RoutePilot::ReplaceArrival(std::size_t expected_index, std::size_t first,
   options.waypoints.swap(replacement);
   known_turns.clear();
   options.landing_yaw_deg = std::remainder(landing_yaw, 360.0);
+  return true;
+}
+
+bool RoutePilot::ContinueFrom(std::size_t expected_index, std::size_t next) {
+  if (index != expected_index || next <= index || next + 2 > options.waypoints.size() || !hold_position ||
+      braking_on_wing_for_hold ||
+      std::any_of(options.waypoints.begin() + static_cast<std::ptrdiff_t>(next), options.waypoints.end(),
+                  [](const auto& point) { return point.fixed_wing; })) {
+    return false;
+  }
+  index = next;
+  known_turns.clear();
+  settled_s = 0.0;
+  reverse_for_approach = true;  // it is on its rotors already
+  rotor_turn_requested = recovering_missed_turn = false;
+  traffic_right_m = 0.0;
   return true;
 }
 
@@ -226,6 +259,7 @@ void RoutePilot::SetHold(std::optional<Vector3> position) {
   if (hold_position && !position) {
     hold_entry_down_m.reset();
     hold_descent_ready = false;
+    hold_way.reset();
     approach_hold_down_m.reset();
     descent_ready = false;
     descent_settled_s = 0.0;
@@ -263,8 +297,15 @@ RoutePilotCommand RoutePilot::Update(
     const double measured_speed = std::hypot(state.linear_velocity_ned_mps.x, state.linear_velocity_ned_mps.y);
     if (!hold_entry_down_m) hold_entry_down_m = state.position_ned_m.z;
     if (rotor_ready && measured_speed <= tune.hold_speed_mps) hold_descent_ready = true;
-    const double target_down = hold_descent_ready ? hold_position->z
-                                                 : std::min(hold_position->z, *hold_entry_down_m);
+    double target_down = hold_descent_ready ? hold_position->z : std::min(hold_position->z, *hold_entry_down_m);
+    // Down to a fix farther away it goes along the straight way there, the one whose ground has been looked at. Down first and
+    // across afterwards, it could come too low over a hill.
+    if (hold_descent_ready && distance > kLevelsOffM) {
+      if (!hold_way || Length(hold_way->to - *hold_position) > 1.0) hold_way = {state.position_ned_m, *hold_position};
+      const double whole = std::hypot(hold_way->to.x - hold_way->from.x, hold_way->to.y - hold_way->from.y);
+      const double left = std::clamp((distance - kLevelsOffM) / std::max(whole - kLevelsOffM, 1.0), 0.0, 1.0);
+      target_down = std::min(target_down, hold_way->to.z + (hold_way->from.z - hold_way->to.z) * left);
+    }
     Vector3 wanted{distance > 1e-6 ? error.x / distance * speed : 0.0,
                          distance > 1e-6 ? error.y / distance * speed : 0.0,
                          std::clamp(tune.approach_gain * (target_down - state.position_ned_m.z), -2.0, 2.0)};
@@ -424,13 +465,18 @@ RoutePilotCommand RoutePilot::Update(
         reached = reached || ((index != 1 || departure_aligned) &&
             std::hypot(bx, by) > 0.2 && passed >= 0.0 && horizontal_range <= flyby_envelope);
         const double next_along = (-to_target.x*outgoing.x-to_target.y*outgoing.y)/outgoing_length;
-        if (rounded_passage && !reached && passed >= 0 && next_along > current_turn.tangent &&
-            horizontal_range > flyby_envelope) {
+        const double next_cross = std::abs(-to_target.x * outgoing.y + to_target.y * outgoing.x) / outgoing_length;
+        if (rounded_passage && !reached && passed >= 0 && horizontal_range > flyby_envelope) {
           // A clearance interruption can leave an uncaptured corner behind
-          // the aircraft. Its outgoing tangent is an infinite forward line:
+          // the aircraft. It goes on where it is beside the first part of the
+          // next leg, no farther from it than it may pass the corner itself.
+          // Otherwise the outgoing tangent is an infinite forward line:
           // following it can never re-enter the bounded capture envelope.
           // Latch recovery of this waypoint, rather than silently skipping it.
-          recovering_missed_turn = true;
+          if (next_along > 0 && next_along < outgoing_length * .45 && next_cross <= flyby_envelope)
+            reached = index != 1 || departure_aligned;
+          else if (next_along > current_turn.tangent)
+            recovering_missed_turn = true;
         }
       }
       if (current_turn.StopsAtVertex()) {
@@ -520,13 +566,14 @@ RoutePilotCommand RoutePilot::Update(
     const bool vertical =
         std::hypot(target.position_ned_m.x - previous.x,
                    target.position_ned_m.y - previous.y) < 1.0;
-    double stopping_range = horizontal_range;
+    double stopping_range = horizontal_range, stopping_down_m = target.position_ned_m.z;
     if (target.fixed_wing) {
       for (std::size_t next = index + 1;
            next < options.waypoints.size() && options.waypoints[next].fixed_wing; ++next) {
         const auto fixed_wing_leg = options.waypoints[next].position_ned_m -
                                      options.waypoints[next - 1].position_ned_m;
         stopping_range += std::hypot(fixed_wing_leg.x, fixed_wing_leg.y);
+        stopping_down_m = options.waypoints[next].position_ned_m.z;
       }
     }
     // Look ahead along the existing route, not a straight-line shortcut.
@@ -627,6 +674,13 @@ RoutePilotCommand RoutePilot::Update(
     }
     if (aligning_at_vertex) desired_yaw = std::atan2(outgoing.y, outgoing.x);
     constexpr double pi = 3.14159265358979323846;
+    // Back to a bend it has missed: it brakes on its course first and turns then. With the nose across a fast flow neither the
+    // wing nor the rotors hold it.
+    if (target.fixed_wing && !vertical && options.rotor_supported_turn_speed_mps > 0 &&
+        horizontal_speed > options.rotor_supported_turn_speed_mps + kNoseAcrossMps) {
+      const double track = std::atan2(state.linear_velocity_ned_mps.y, state.linear_velocity_ned_mps.x);
+      if (std::abs(std::remainder(desired_yaw - track, 2.0 * pi)) > kNoseAcrossRad) desired_yaw = track;
+    }
     // Only turn for taxi once settled in the arrival column, with reverse
     // transition complete. Keep the descent altitude until actual yaw settles.
     if (landing && options.landing_yaw_deg && horizontal_range < 0.6 &&
@@ -648,6 +702,16 @@ RoutePilotCommand RoutePilot::Update(
     const double limit = vertical ? 1.5 :
         (approaching ? std::min(tune.approach_horizontal_speed_mps, target.speed_mps) : reverse_for_approach
              ? std::min(tune.reverse_speed_mps, target.speed_mps) : target.speed_mps);
+    // The speed from which a slower place ahead is still reached in time: what the brakes take on the way there, less what the
+    // way down gives back. Below the speed at which the rotors carry it an aircraft no longer gathers speed on a slope.
+    const auto speed_before = [&](double then_mps, double left_m, double altitude_down_m) {
+      const double able_mps2 =
+          options.coordinate_turn_braking ? tune.approach_brake_mps2 : std::max(tune.approach_brake_mps2, kBrakesOnASlopeMps2);
+      const double level = then_mps * then_mps + 2.0 * tune.approach_brake_mps2 * std::max(0.0, left_m);
+      const double down = then_mps * then_mps + 2.0 * able_mps2 * std::max(0.0, left_m) -
+                          2.0 * kGravityMps2 * std::max(0.0, altitude_down_m - state.position_ned_m.z);
+      return std::sqrt(std::min(level, std::max(down, std::max(then_mps * then_mps, reverse_entry_speed * reverse_entry_speed))));
+    };
     double horizontal_limit = std::min(
         limit, std::sqrt(2.0 * std::max(1e-3, tune.approach_brake_mps2) * stopping_range));
     if (reverse_for_approach && current_turn.StopsAtVertex())
@@ -656,9 +720,8 @@ RoutePilotCommand RoutePilot::Update(
     if (target.fixed_wing && !reverse_for_approach && tune.reverse_brake_span) {
       // Decelerate on the wing before reversing. Requesting multirotor at full
       // cruise speed dumps forward thrust into lift and balloons the aircraft.
-      horizontal_limit = std::min(horizontal_limit, std::sqrt(
-          reverse_entry_speed * reverse_entry_speed + 2.0 * tune.approach_brake_mps2 *
-          std::max(0.0, stopping_range - transition_room)));
+      horizontal_limit =
+          std::min(horizontal_limit, speed_before(reverse_entry_speed, stopping_range - transition_room, stopping_down_m));
     }
     horizontal_limit = std::min(horizontal_limit, tune.approach_gain * stopping_range);
     const bool terminal_capture = approaching && !approach_through;
@@ -674,6 +737,7 @@ RoutePilotCommand RoutePilot::Update(
     }
     bool prepare_rotor_turn=false, retain_rotor_turn=false;
     double next_rotor_entry = std::numeric_limits<double>::infinity();
+    double next_wing_bend = std::numeric_limits<double>::infinity();  // to where its arc begins, 0 within one
     if (fly_through && !reverse_for_approach) {
       // Slow before a bend, including one just beyond a short merge segment.
       // Keep a wing-speed margin; the flight-mode controller still owns tilt.
@@ -701,6 +765,8 @@ RoutePilotCommand RoutePilot::Update(
               next_rotor_entry = std::min(next_rotor_entry, distance - turn.tangent);
               prepare_rotor_turn |= distance<transition_room;
               retain_rotor_turn |= distance<2*transition_room;
+            } else if (angle > kBendTakesWingRad) {
+              next_wing_bend = std::min(next_wing_bend, std::max(0.0, distance - turn.tangent));
             }
             // A rotor-supported turn needs both steering preview and distance
             // to achieve its braking command before crossing the waypoint.
@@ -714,8 +780,8 @@ RoutePilotCommand RoutePilot::Update(
                 lead = std::max(turn.tangent,lookahead_distance) + horizontal_speed * options.horizontal_braking_response_s;
               else if (turn.radius > 0)
                 lead = turn.tangent + horizontal_speed * kLateralDampingSeconds;
-              horizontal_limit = std::min(horizontal_limit, std::sqrt(turn_speed * turn_speed +
-                  2.0 * tune.approach_brake_mps2 * std::max(0.0, distance - lead)));
+              horizontal_limit = std::min(horizontal_limit,
+                                          speed_before(turn_speed, distance - lead, options.waypoints[corner].position_ned_m.z));
             }
           }
         }
@@ -733,6 +799,7 @@ RoutePilotCommand RoutePilot::Update(
           if (angle > (options.turn_lateral_acceleration_mps2>0 ? .01 : kTurnThresholdRad)) {
             const auto turn = PlannedTurn(index-1,target.speed_mps);
             const double turn_speed = turn.speed;
+            if (!turn.rotor_supported && angle > kBendTakesWingRad && along < turn.tangent) next_wing_bend = 0.0;
             const double recovery_distance = turn.radius>0 ? turn.tangent+horizontal_speed*kLateralDampingSeconds
                 : std::min(900.0, horizontal_speed*(7.0+5.0*std::tan(std::min(angle,2.8)*.5)));
             if (!turn.StopsAtVertex())
@@ -745,9 +812,14 @@ RoutePilotCommand RoutePilot::Update(
     if (target.fixed_wing && !reverse_for_approach && traffic_speed_factor < 1.0)
       // A route request can exceed the vehicle's achieved speed. Scaling that
       // request alone can leave a tactical slowdown above the current speed.
-      horizontal_limit = std::min(horizontal_limit,
-          std::max(tune.wing_recover_mps+3.0,
-                   std::min(target.speed_mps, horizontal_speed)*traffic_speed_factor));
+      // On its rotors it may be slower still; it does not slow down from its wing to there. In between, the wing has nothing
+      // left for a bend and the rotors do not carry it yet: it would fly straight on.
+      horizontal_limit =
+          std::min(horizontal_limit,
+                   std::max(horizontal_speed < tune.wing_stall_mps
+                                ? kSlowestOnRotorsMps
+                                : std::max(tune.wing_recover_mps + kAboveWingRecoveryMps, options.minimum_wing_turn_speed_mps),
+                            std::min(target.speed_mps, horizontal_speed) * traffic_speed_factor));
     if (recovering_missed_turn)
       horizontal_limit = std::min(horizontal_limit, options.rotor_supported_turn_speed_mps);
     if (options.rotor_supported_turn_speed_mps > 0) {
@@ -758,7 +830,22 @@ RoutePilotCommand RoutePilot::Update(
       const double rotor = options.rotor_supported_turn_speed_mps;
       const bool coordinated = options.coordinate_turn_braking && target.fixed_wing;
       const bool braking = coordinated && horizontal_limit < wing && horizontal_limit < horizontal_speed;
-      const bool need_rotors = horizontal_limit < tune.wing_stall_mps || braking ||
+      // Below its lowest speed for a turn, because it has just begun to fly, or because a slope or the end of its cruise holds it
+      // back, the wing has nothing left for a bend. The rotors carry it round.
+      const double at_the_bend =
+          std::min(horizontal_limit, horizontal_speed + kGainsMps2 * next_wing_bend / std::max(horizontal_speed, 1.0));
+      const bool too_slow_for_bend = options.turn_lateral_acceleration_mps2 > 0 && horizontal_speed < wing &&
+                                     at_the_bend < wing && next_wing_bend < horizontal_speed * kRotorsUpS;
+      // Nor does it take to the wing before its course points along its way, after it was held or has come back to a bend: it
+      // would gather speed the way it happens to fly and be carried far off before it can turn.
+      const double course = horizontal_speed > kHasCourseMps
+                                ? std::atan2(state.linear_velocity_ned_mps.y, state.linear_velocity_ned_mps.x)
+                                : actual_yaw;
+      const bool faces_elsewhere =
+          target.fixed_wing && !vertical && horizontal_speed < wing && steering_range > 1e-6 &&
+          std::abs(std::remainder(std::atan2(steering.y, steering.x) - course, 2.0 * pi)) > kFacesElsewhereRad;
+      if (faces_elsewhere) horizontal_limit = std::min(horizontal_limit, rotor);
+      const bool need_rotors = horizontal_limit < tune.wing_stall_mps || braking || too_slow_for_bend || faces_elsewhere ||
                                (prepare_rotor_turn && horizontal_speed <= reverse_entry_speed);
       bool short_gap = false;
       if (coordinated && (rotor_turn_requested || need_rotors || horizontal_speed <= rotor)) {
@@ -795,6 +882,16 @@ RoutePilotCommand RoutePilot::Update(
     const double altitude_gain = target.fixed_wing && !reverse_for_approach
         ? tune.wing_altitude_gain : tune.approach_gain;
     wanted.z = std::clamp(altitude_gain * to_target.z, -altitude_limit, altitude_limit);
+    if (target.fixed_wing && !reverse_for_approach && index > 0 && leg_length > 1.0 && leg.z > 1.0 && to_target.z > 0.0) {
+      // Down along the line between the two waypoints, not down to the lower one at once: a dive gathers speed where the next
+      // bend wants it gone, and passes below the planned way over the ground in between.
+      const double slope = leg.z / leg_length;
+      const double above_line = previous.z + slope * std::clamp(along, 0.0, leg_length) - state.position_ned_m.z;
+      const double back =
+          std::copysign(std::min(altitude_gain * std::abs(above_line), std::sqrt(2.0 * 0.3 * std::abs(above_line))), above_line);
+      const bool slowing = horizontal_limit < horizontal_speed;
+      wanted.z = std::clamp(slope * horizontal_speed + (slowing ? std::min(back, kCatchUpWhileSlowingMps) : back), 0.0, wanted.z);
+    }
     if (options.coordinate_turn_braking && target.fixed_wing && horizontal_speed > reverse_entry_speed &&
         horizontal_limit < options.minimum_wing_turn_speed_mps) {
       // A descending corridor is still a wing leg. Reserve pitch authority

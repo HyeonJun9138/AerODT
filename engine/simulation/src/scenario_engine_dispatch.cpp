@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <set>
@@ -35,6 +36,7 @@ using foundation::records::OrNull;
 using foundation::records::ProblemKind;
 
 constexpr const char* kInterrupted = "연계 출발 준비 중단";
+constexpr double kWaitsOnThePadS = 45.0;
 
 // It stays where it is, and says why. What else there is to say goes into the answer.
 Instruction& TellToWait(Aircraft& aircraft, std::string reason) {
@@ -60,6 +62,15 @@ Instruction& TellToWait(Aircraft& aircraft, std::string reason) {
 [[nodiscard]] double TaxiSeconds(const Route& route) {
   const Phase& first = *route.phases.at(0);
   return first.stage_name == "gate_out" ? first.duration_s : 0.0;
+}
+
+// The take-off and the climb as they are planned.
+[[nodiscard]] double OutboundSeconds(const Route& route) {
+  foundation::numeric::CompensatedSum seconds;
+  for (const PhasePtr& phase : route.phases) {
+    if (phase->stage_name == "takeoff" || phase->stage_name == "climb") seconds.Add(phase->duration_s);
+  }
+  return seconds.Value();
 }
 
 [[nodiscard]] TerminalMovement DepartureOf(const models::FlightRow& flight) {
@@ -104,11 +115,15 @@ Instruction& TellToWait(Aircraft& aircraft, std::string reason) {
 
 // ---- what is in the way ------------------------------------------------------------------------
 
-std::vector<PermitBlocker> ScenarioEngine::ResourceDepartureBlockers(const FlightPtr& flight) {
+std::vector<PermitBlocker> ScenarioEngine::ResourceDepartureBlockers(const FlightPtr& flight, const RoutePtr& route) {
   DepartureSituation situation;
   situation.flight_id = flight->flight_id;
   situation.pad = {flight->origin, flight->departure_fato};
   situation.now_s = time_s;
+  situation.predictive_arrivals = policy->psu.predictive_arrivals;
+  situation.terminal_enabled = terminal->rules.enabled;
+  situation.taxi_s = TaxiSeconds(*route);
+  situation.climb_s = OutboundSeconds(*route);
   return psu->DepartureBlockers(situation);
 }
 
@@ -189,6 +204,8 @@ std::vector<PermitBlocker> ScenarioEngine::DepartureBlockers(const FlightPtr& fl
   situation.predictive_arrivals = policy->psu.predictive_arrivals;
   situation.terminal_enabled = terminal->rules.enabled;
   situation.distinct_fatos_separated = terminal->rules.assume_distinct_fatos_separated;
+  situation.taxi_s = TaxiSeconds(*route);
+  situation.climb_s = OutboundSeconds(*route);
   return psu->DepartureBlockers(situation);
 }
 
@@ -218,7 +235,8 @@ PlannedFlight ScenarioEngine::SelectFatos(const FlightPtr& flight, double now_s)
     const auto meets_a_departure = [&](const RoutePtr& route) {
       return std::ranges::any_of(terminal->claims(), [&](const auto& claim) {
         const auto& [key, claimed] = claim;
-        return key.flight_id != identifier && key.operation == TerminalOperation::kDeparture &&
+        return !terminal->rules.departures_in_turn && key.flight_id != identifier &&
+               key.operation == TerminalOperation::kDeparture &&
                terminal->Overlap(*route, TerminalOperation::kDeparture, *claimed->route, TerminalOperation::kDeparture);
       });
     };
@@ -265,7 +283,7 @@ PlannedFlight ScenarioEngine::SelectFatos(const FlightPtr& flight, double now_s)
   std::vector<std::vector<PermitBlocker>> blockers(available.size());
   const auto is_blocked = [&](std::size_t index) {
     const auto& [row, route] = available[index];
-    blockers[index] = pilots ? DepartureBlockers(row, route) : ResourceDepartureBlockers(row);
+    blockers[index] = pilots ? DepartureBlockers(row, route) : ResourceDepartureBlockers(row, route);
     return !blockers[index].empty();
   };
   const PsuSeat::EntryWait entry_wait = pilots ? PsuSeat::EntryWait(entry_wait_of(available)) : nullptr;
@@ -424,6 +442,7 @@ void ScenarioEngine::MaybeDepart(const AircraftPtr& aircraft, double now_s) {
       for (const auto& item : std::views::reverse(prepared)) DeferDeparture(item, now_s, reason);
     };
     std::optional<std::string> failed;
+    leaves_together = bundle;
     try {
       for (const std::string& identifier : bundle) {
         const AircraftPtr member = fleet->At(ready->flights.At(identifier)->aircraft_id);
@@ -436,9 +455,11 @@ void ScenarioEngine::MaybeDepart(const AircraftPtr& aircraft, double now_s) {
         prepared.push_back(std::move(item));
       }
     } catch (...) {
+      leaves_together.clear();
       give_back(kInterrupted);
       throw;
     }
+    leaves_together.clear();
     if (!failed) {
       for (const auto& item : prepared) {
         RecordDecision(now_s, item->flight, "gate_admission", "granted", "실제 기체의 도착 수요와 연계 출발 준비 확인",
@@ -544,13 +565,14 @@ std::shared_ptr<PreparedDeparture> ScenarioEngine::PrepareDeparture(const Aircra
     // Nobody can fly it. The flight goes, and the aircraft waits for its next one.
     problems->push_back(flight->flight_id + ": " + problem.what());
     Record(now_s, "cancelled", flight, {{"reason", problem.what()}});
+    psu->Waiting().Release(flight->flight_id);
     ++aircraft->next_flight;
     ++aircraft->cancelled;
     ForgetReadyDepartures();
     return nullptr;
   }
 
-  const std::vector<PermitBlocker> on_resources = ResourceDepartureBlockers(flight);
+  const std::vector<PermitBlocker> on_resources = ResourceDepartureBlockers(flight, route);
   if (const DepartureDecision review = psu->AssessDeparture(on_resources); !review.Granted()) {
     TellToWait(*aircraft, review.reason);
     RecordDecision(now_s, flight, "departure_slot", "hold", review.reason,
@@ -563,10 +585,17 @@ std::shared_ptr<PreparedDeparture> ScenarioEngine::PrepareDeparture(const Aircra
     if (!in_the_way || !in_the_way->empty()) {
       const std::string reason = "출발 지상이동 경로 확보 대기 (GATE 유지)";
       const std::vector<std::string> blocked_by = in_the_way.value_or(std::vector<std::string>());
+      StandInLine(aircraft, flight, route, std::nullopt, blocked_by, now_s);
       TellToWait(*aircraft, reason).blocked_by = blocked_by;
       RecordDecision(now_s, flight, "departure_ground", "hold", reason, {{"blocked_by", TextsOf(blocked_by)}});
       return nullptr;
     }
+  }
+  if (const GateWait* const first = FirstInLine(aircraft, flight, route)) {
+    const std::string reason = kWaitsInLine;
+    TellToWait(*aircraft, reason).blocked_by = {first->aircraft_id};
+    RecordDecision(now_s, flight, "departure_ground", "hold", reason, {{"blocked_by", TextsOf(std::vector{first->aircraft_id})}});
+    return nullptr;
   }
   auto prepared = std::make_shared<PreparedDeparture>();
   prepared->aircraft = aircraft;
@@ -601,11 +630,19 @@ bool ScenarioEngine::PromiseDeparture(PreparedDeparture& prepared, double now_s)
     }
     committed_arrival = psu->CommittedArrivalConflict(pad.vertiport, adjacent, clear_s);
   }
+  if (blockers.empty() && !committed_arrival && SharesDeckAir() && !aircraft->external &&
+      !psu->Deck().GoesFirst(flight->flight_id, now_s) && WaitsOnItsPad(*aircraft, *flight, pad.fato, taxi_s) > kWaitsOnThePadS) {
+    const std::string reason = "이륙 순서 대기 (GATE 유지)";
+    TellToWait(*aircraft, reason);
+    RecordDecision(now_s, flight, "departure_slot", "hold", reason, {{"vertiport", pad.vertiport}, {"fato", pad.fato}});
+    return false;
+  }
   // Without a place to wait at the destination nobody leaves its stand: found out later, on the pad, the aircraft would block
   // that pad for the others too. The bay can be given back until the departure is committed.
   if (blockers.empty() && !committed_arrival) {
     const auto waiting = BuildWaitingRoute(aircraft, flight, base_route, now_s);
     if (!waiting) {
+      TakesOtherPad(aircraft, flight, base_route, std::numeric_limits<double>::infinity(), now_s);
       const std::string reason = HoldingWaitReason();
       TellToWait(*aircraft, reason);
       RecordDecision(now_s, flight, "departure_slot", "hold", reason, {{"vertiport", pad.vertiport}, {"fato", pad.fato}});
@@ -629,6 +666,7 @@ bool ScenarioEngine::PromiseDeparture(PreparedDeparture& prepared, double now_s)
         in_the_way.insert(other ? (*other)->aircraft_id : blocker.flight_id);
       }
       told.blocked_by.emplace(in_the_way.begin(), in_the_way.end());
+      StandInLine(aircraft, flight, base_route, pad.fato, *told.blocked_by, now_s);
       detail.Set("blockers", RecordsOf(blockers));
     }
     RecordDecision(now_s, flight, blockers.empty() ? "departure_slot" : "terminal_departure", "hold", authority.reason,

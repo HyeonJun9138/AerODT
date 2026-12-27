@@ -17,10 +17,14 @@ inline void ApplyConventional1600Config(aerodt::engine::runtime::UamRuntimeConfi
     p.maximum_acceleration_radps2 = p.maximum_rate_radps / .25;
   }
   c.rotor_supported_turn_speed_mps=15.;
+  c.turn_lateral_acceleration_mps2 = 1.3;
+  c.minimum_wing_turn_speed_mps = 30.;
+  c.horizontal_braking_response_s = 4.;
   c.hold_velocity_damping=1.0;
   c.contact.physical_impulse_units=true;
   c.simple_flight.model_based.wing_attitude_frequency_radps=.9;
   c.simple_flight.model_based.horizontal_acceleration_limit_mps2=1.5;
+  c.simple_flight.model_based.course_limit_speed_mps = 6.;
   auto& p=c.simple_flight.manual_control;
   p.physical_attitude=true;
   p.collective_slew_per_s=.3;

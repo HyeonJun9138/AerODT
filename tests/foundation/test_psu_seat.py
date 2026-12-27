@@ -97,7 +97,7 @@ def test_a_replaced_refresh_gets_the_rows_the_engine_used_to_hand_over(psu, monk
 
     monkeypatch.setattr(psu, 'refresh_arrivals', note)
     caller.refresh_arrivals({'K1': (160., 150.)}, 10., 30.)
-    assert told == [({'K1': dict(eta_s=160., remaining_s=150., approach_ready=True, approach_wait_reason='', manual=False,
+    assert told == [({'K1': dict(eta_s=160., remaining_s=150., approach_ready=True, approach_wait_reason='', holding=False, manual=False,
                                  hold_soc_pct_per_s=.05)}, 10., dict(buffer_s=30.))]
     assert permit.eta_s == 160. and permit.prediction_s == 10.
     monkeypatch.undo()

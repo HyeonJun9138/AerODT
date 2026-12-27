@@ -1,11 +1,12 @@
 # How a calculation written in C++ becomes one extension module that Python imports.
 #
-#   aerodt_calculations(<name> [LIBRARIES <targets>...])
+#   aerodt_calculations(<name> [LIBRARIES <targets>...] [TESTS <names>...])
 #     The calculations of the folder whose CMakeLists.txt calls it, without a list of files to keep:
 #       src/       each source that no other target of the folder names goes into the library aerodt_<name> (AeroDT::<Name>)
 #       include/   its headers, for whoever links the library
 #       bindings/  each file becomes the submodule `aerodt_native.<file name>`; those called *_checks exist for the tests
 #     LIBRARIES are the folders whose headers these files include. A new file is seen by the next build.
+#     Each of TESTS stands in tests/<name>_test.cpp and becomes the test aerodt_<name>_tests of a build with tests.
 #
 #   aerodt_exact_arithmetic(<target>)
 #     Compiles a library so that its floating point results do not depend on the
@@ -47,9 +48,9 @@ function(aerodt_python_binding name)
 endfunction()
 
 function(aerodt_calculations name)
-  cmake_parse_arguments(FOLDER "" "" "LIBRARIES" ${ARGN})
+  cmake_parse_arguments(FOLDER "" "" "LIBRARIES;TESTS" ${ARGN})
   if(FOLDER_UNPARSED_ARGUMENTS)
-    message(FATAL_ERROR "aerodt_calculations(${name}): only LIBRARIES may follow the name")
+    message(FATAL_ERROR "aerodt_calculations(${name}): only LIBRARIES and TESTS may follow the name")
   endif()
   set(folder "${CMAKE_CURRENT_SOURCE_DIR}")
   file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${folder}/src/*.cpp")
@@ -91,4 +92,12 @@ function(aerodt_calculations name)
       aerodt_python_binding(${submodule} SOURCES "${binding}" LIBRARIES AeroDT::${alias})
     endif()
   endforeach()
+
+  if(AERODT_BUILD_TESTS)
+    foreach(test IN LISTS FOLDER_TESTS)
+      add_executable(aerodt_${test}_tests "${folder}/tests/${test}_test.cpp")
+      target_link_libraries(aerodt_${test}_tests PRIVATE AeroDT::${alias})
+      add_test(NAME aerodt_${test}_tests COMMAND aerodt_${test}_tests)
+    endforeach()
+  endif()
 endfunction()

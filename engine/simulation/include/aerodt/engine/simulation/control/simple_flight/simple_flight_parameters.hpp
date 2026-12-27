@@ -57,14 +57,18 @@ struct ModelBasedControlParameters {
   double horizontal_velocity_gain_per_s{0.35};
   double vertical_velocity_gain_per_s{0.8};
   double horizontal_acceleration_limit_mps2{2.5};
+  // Above this speed the horizontal limit holds along and across the way flown; zero keeps it along the axes of the map.
+  double course_limit_speed_mps{};
+  // Across the way flown, where the airframe turns harder than it changes its speed; zero takes the same limit for both.
+  double turn_acceleration_limit_mps2{};
   double vertical_acceleration_limit_mps2{3.0};
   double hover_attitude_frequency_radps{2.0};
   double wing_attitude_frequency_radps{0.7};
   double yaw_frequency_radps{1.0};
   double damping_ratio{1.0};
   double reference_rate_limit_radps{0.3};
-  // When the rotors begin to tilt: by the speed over the ground (the automatic flights) or by the air over the wing. Against a wind
-  // of 10 m/s the ground speed comes so late that the wing, still nose down on the rotors, pushes the aircraft 7 m down.
+  // When the rotors begin to tilt: by the speed over the ground (the automatic flights) or by the air over the wing. Against a
+  // wind of 10 m/s the ground speed comes so late that the wing, still nose down on the rotors, pushes the aircraft 7 m down.
   bool transition_by_air_speed{false};
 };
 struct SimpleFlightParameters {

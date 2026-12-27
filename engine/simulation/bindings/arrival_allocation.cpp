@@ -15,4 +15,16 @@ AERODT_PYTHON_BINDING(arrival_allocation, "scenario_engine") {
         return simulation::ReviewArrival(engine, aircraft, now_s, observations);
       },
       py::arg("engine"), py::arg("aircraft").none(false), py::arg("now"), py::arg("ground_observations") = py::none());
+  // Without the answers that a review keeps.
+  module.def(
+      "candidate_route",
+      [](simulation::ReplaceableEngine& engine, const simulation::AircraftPtr& aircraft, const std::string& fato,
+         const std::string& stand) -> py::object {
+        engine.CheckThread();
+        simulation::ArrivalReview::Routes known;
+        const auto plan = simulation::ReroutedArrival(engine, *aircraft, fato, stand, known);
+        if (!plan) return py::none();
+        return py::make_tuple(plan->flight, plan->route);
+      },
+      py::arg("engine"), py::arg("aircraft").none(false), py::arg("fato"), py::arg("stand"));
 }

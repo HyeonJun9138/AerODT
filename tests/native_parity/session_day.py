@@ -27,6 +27,7 @@ What the reference answered is kept beside the real day (--keep FOLDER), as dige
 program, and at the first difference both fly again up to that place to show the two texts.
 """
 import argparse
+from collections import Counter
 import csv
 import dataclasses
 import gzip
@@ -54,13 +55,16 @@ sys.path.insert(0, str(HERE))
 import day as engine_day  # noqa: E402
 from flight_models import root_of_models  # noqa: E402
 from plain import by_value, differences, plain, with_commas  # noqa: E402
+from reserve_day import drain  # noqa: E402
 
 RECORDS = HERE/'records'/'sessions'
 LAYOUT = 1  # another number when the kept digests are made of something else
 ROWS = 25  # heartbeats per block
+CHARGES = (24., 32., 28., None, 36., 21., 17.)  # percent left when an arrival has asked for its landing, in `running_low`
 SHORT_DAY = 2  # flights of the day that is flown to its end
 PARTS = ('without_a_day', 'opened', 'watched_all_morning', 'stopped_for_a_while', 'slow_computer', 'flown_by_hand', 'failures',
          'over_and_again', 'short_day_and_the_next', 'put_away')  # methods of Side: the story, in this order
+APART = ('running_low',)  # only when they are named
 NEVER = ('OPERATORS', 'GROUND_CONTROL', 'CLOCK', 'RESET_S', 'TICK_S', 'given', 'act')  # a session makes its engine itself
 # What the clock of the computer writes: times, the size of the file that holds one, and the names of folders that are made of them.
 WALL = re.compile(r'((?:"(?:recorded_at|loaded_at|started_at|finished_at|saved_at|generated_at|received_at|timestamp|duration_seconds'
@@ -410,6 +414,32 @@ class Side:
             self.beat()
             yield f'at x6 {index}'
 
+    def running_low(self):
+        """--minutes of the day at x10; arrivals lose their charge as in the days reserve_*, and somebody wants each one that gets another pad.
+        The names in the record of a bay have one order here, in the reference the one in which they came: --same-values."""
+        session, engine, drained, wanted, turn = self.session, self.session.engine, {}, 0, 0
+        until = engine.time_s+self.minutes*60.
+        self.ask('speed', session.set_speed, 10)
+        while engine.time_s < until-1e-6 and session.state == 'playing':
+            drain(engine, CHARGES, drained, lambda *told: self.row.update({f'{told[0]} {told[1]}': str(told[2])}))
+            self.beat(.2, .02)
+            for event in engine.events[wanted:]:
+                if event['kind'] == 'arrival_reassigned':
+                    self.ask(f'take {event["aircraft_id"]}', session.assign_manual, event['aircraft_id'])
+                    self.ask(f'flight of {event["flight_id"]}', session.flight, event['flight_id'])
+            wanted, turn = len(engine.events), turn+1
+            if turn % 15 == 0:
+                self.questions(turn//15)
+            if turn % 150 == 0:
+                self.ask('pause', session.pause)
+                self.beat(.7)
+                self.ask('play', session.play)
+            yield f'{engine.time_s:.1f} s'
+        counts = Counter(event['kind'] for event in engine.events)
+        if not (counts['arrival_priority'] and counts['arrival_reassigned']):
+            raise RuntimeError('nobody ran low or got another pad: more minutes, or another day')
+        yield ', '.join(f'{kind} {counts[kind]}' for kind in ('arrival_priority', 'arrival_reassigned', 'touchdown'))
+
     def slow_computer(self):
         """x8 with late heartbeats and an engine that needs long: larger slices, down to x1, up to x1.5 again, and x10 asked."""
         session, self.work_clock.cost_s = self.session, .3
@@ -523,6 +553,7 @@ class Side:
         self.beat()
         self.ask('status', session.status)
         self.ask('play when finished', session.play)
+        session.engine.psu.waiting.reservations.clear()  # changed on purpose (repair 8): the reference kept them over a reset
         self.ask('reset', session.reset)
         self.beat()
         yield 'reset'
@@ -741,7 +772,7 @@ def same_values(one, other):
 
 def kept_file(folder, name, reference, arguments):
     key = hashlib.sha256(repr((LAYOUT, ROWS, arguments.minutes, arguments.every, arguments.only, str(reference))).encode()
-                         + (HERE/'days'/f'{name}.py').read_bytes() + (HERE/'session_day.py').read_bytes()).hexdigest()[:12]
+                         + engine_day.text_of_day(engine_day.day_path(name)[0]) + (HERE/'session_day.py').read_bytes()).hexdigest()[:12]
     return Path(folder)/f'session-{name}-{key}.pickle'
 
 
@@ -930,7 +961,7 @@ def main():
     parser.add_argument('days', nargs='*', default=['example'])
     parser.add_argument('--minutes', type=float, default=6., help='of the day at x4 with all windows open')
     parser.add_argument('--every', type=float, default=2., help='simulated seconds between two rounds of questions')
-    parser.add_argument('--only', nargs='+', default=[], choices=PARTS, metavar='PART', help='most parts need `opened` before them')
+    parser.add_argument('--only', nargs='+', default=[], choices=(*PARTS, *APART), metavar='PART', help='most parts need `opened` before them')
     parser.add_argument('--reference', default=REFERENCE)
     parser.add_argument('--root', default=str(ROOT))
     parser.add_argument('--keep', default=str(DAY/'reference'), help='folder for what the reference answered')
@@ -945,7 +976,7 @@ def main():
     parser.add_argument('--list', action='store_true')
     arguments = parser.parse_args()
     if arguments.list:
-        print('\n'.join(f'{part}: {getattr(Side, part).__doc__.strip()}' for part in PARTS))
+        print('\n'.join(f'{part}: {getattr(Side, part).__doc__.strip().splitlines()[0]}' for part in (*PARTS, *APART)))
         return 0
     if arguments.thread:
         return 0 if all([by_its_thread(name, arguments.minutes) for name in arguments.days]) else 1

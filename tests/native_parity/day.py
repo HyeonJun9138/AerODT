@@ -3,6 +3,7 @@
     python tests/native_parity/day.py [DAY ...] [--minutes 20] [--from-s 0] [--block-s 5] [--no-closer-look]
     python tests/native_parity/day.py DAY --prepare       only fly the reference and keep what it did
     python tests/native_parity/day.py DAY --record        put the reference's digests into records/ for test_recorded_day.py
+    python tests/native_parity/day.py DAY --lines engine/simulation/x.py    only fly the reference and show the lines it did not reach
     python tests/native_parity/day.py --list
 
 DAY is a file in days/. It says which day is flown, with which seats, and what is done to it on the way
@@ -14,6 +15,9 @@ answers: aircraft records, permits, waiting bays, bookings, claims, facilities, 
 gets, and which of these names hold one and the same object. At the first difference both stop, the day is
 flown again up to that block, and every tick of it is looked at closely.
 
+A day may name in MUST_HAPPEN the events and decisions (node:outcome:rule) it was made for, and with `seen(engine)` tell others that
+leave no event. It is not equal when one is missing.
+
 What the reference did is kept beside the real day (AERODT_REAL_DAY/reference), so that the next comparison of the
 same day only flies this program. --fly-both flies the reference again.
 
@@ -21,6 +25,7 @@ Equal means equal bits. 0, 0.0 and -0.0 are one number, a list and a tuple with 
 and the order of the names in a record does not count.
 """
 import argparse
+from collections import Counter
 from collections.abc import Sequence
 import gzip
 import hashlib
@@ -78,7 +83,11 @@ def day_file(name):
     module = importlib.util.module_from_spec(spec)
     if number:
         module.NUMBER = int(number)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(HERE))  # real_day.use has taken it out
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(HERE))
     return module
 
 
@@ -206,7 +215,11 @@ class Side:
         self.notes, self.act, self.error = [], getattr(day, 'act', None), None
         self.tick_s, self.with_advance = tick_of(day), getattr(day, 'CLOCK', 'playback') == 'advance'
         self.flown, self.reset_at = 0, round(getattr(day, 'RESET_S', 0)/self.tick_s)
-        self.kept, self.kept_event = {}, None
+        self.kept, self.kept_event, self.seen = {}, None, Counter()
+
+    def happened(self):
+        """How often each kind of event and decision came."""
+        return dict(self.seen)
 
     def light(self):
         """What moves: one row per aircraft."""
@@ -297,6 +310,9 @@ class Side:
         }
         if getattr(self.day, 'LOOKS_BACK', False):
             found['kept records'] = self.kept_records()
+        reserve = getattr(psu, 'reserve_priority', None)
+        if reserve is not None:
+            found['reserve priority'] = ('list', *((name, reserve.level(name), of(reserve.deadline(name))) for name in engine.flights))
         monitor = getattr(psu, 'resource_monitor', None)
         if monitor is not None:
             for kind in ('fato', 'stand', 'charger'):
@@ -304,6 +320,15 @@ class Side:
         flights = [aircraft.flight['flight_id'] for aircraft in engine.aircraft.values() if aircraft.flight][:3]
         found['details'] = of([engine.flight_detail(name) for name in flights])
         found['tracks'] = of([engine.track(name) for name in list(engine.aircraft)[:3]])
+        for event in engine.events[self.marks[0]:]:
+            self.seen[event['kind']] += 1
+            for name in ('level', 'initial_approach'):
+                if name in event:
+                    self.seen[f'{event["kind"]}:{event[name]}'] += 1
+            if event['kind'] == 'psu_decision':
+                self.seen[':'.join(event[name] for name in ('node', 'outcome', 'rule') if event.get(name))] += 1
+        for name in getattr(self.day, 'seen', lambda _: ())(engine):
+            self.seen[name] += 1
         self.marks = [len(engine.events), len(engine.diagnostics)]
         self.notes = []
         return found
@@ -354,6 +379,10 @@ def fly(root, address, name, whole):
     from real_day import use
     with Client(address, authkey=os.environ['PARITY_KEY'].encode()) as line:
         began = time.perf_counter()
+        watched = [root/name for name in os.environ.get('PARITY_LINES', '').split(os.pathsep) if name]
+        if watched:
+            import worker
+            passed = worker.watch_lines(watched)
         try:
             side = Side(use(root), day_file(name), whole == 'whole')
         except Exception as error:
@@ -366,6 +395,9 @@ def fly(root, address, name, whole):
             order, *arguments = line.recv()
             if order == 'stop':
                 break
+            if order == 'missed':
+                line.send([(str(path), sorted(worker.lines_of(path)-passed[path])) for path in watched])
+                continue
             line.send(getattr(side, order)(*arguments))
         side.engine.close()
 
@@ -470,9 +502,17 @@ def closer_look(roots, name, from_s, block_ticks):
         pair.close()
 
 
+def text_of_day(path):
+    """The file of a day with those it takes something from: day_file('another') and the helpers beside this program."""
+    text = path.read_bytes()
+    others = [DAYS/f'{name.decode()}.py' for name in re.findall(rb"day_file\('(\w+)'\)", text)]
+    others += [HERE/f'{name.decode()}.py' for name in re.findall(rb'^(?:from|import) (\w+_day)\b', text, re.M)]
+    return b''.join([text, *(text_of_day(other) for other in others)])
+
+
 def kept_file(name, reference, block_ticks):
     from real_day import DAY
-    key = hashlib.sha256(repr((LAYOUT, block_ticks, str(reference))).encode()+day_path(name)[0].read_bytes()).hexdigest()[:12]
+    key = hashlib.sha256(repr((LAYOUT, block_ticks, str(reference))).encode()+text_of_day(day_path(name)[0])).hexdigest()[:12]
     return DAY/'reference'/f'{name}-{key}.pickle'
 
 
@@ -546,12 +586,23 @@ def compare(name, arguments):
             now = other[3]
         if not alone and not arguments.from_s:
             keep_rows(kept, flown)
+        if hasattr(day, 'MUST_HAPPEN') and tell_what_happened(name, pair.ask('happened')[-1]):
+            return False
         seconds = blocks*block_s
         print(f'{name}: equal, {seconds/60:.1f} minutes in {blocks} blocks; the reference {seconds/max(spent[0], 1e-9):.1f} times real '
               f'time, this program {seconds/max(spent[1], 1e-9):.1f} times ({spent[0]/max(spent[1], 1e-9):.2f} times faster)', flush=True)
         return True
     finally:
         pair.close()
+
+
+def tell_what_happened(name, happened):
+    """The counts, and what the day was made for but did not come."""
+    print(f'{name}: ' + ', '.join(f'{kind} {count}' for kind, count in sorted(happened.items())))
+    missing = [kind for kind in day_file(name).MUST_HAPPEN if not any(found == kind or found.startswith(f'{kind}:') for found in happened)]
+    if missing:
+        print(f'{name}: it NEVER HAPPENED: {", ".join(missing)}')
+    return missing
 
 
 def fly_alone(root, name, minutes, block_ticks):
@@ -564,6 +615,12 @@ def fly_alone(root, name, minutes, block_ticks):
         wanted = math.ceil(min(closes_s-opens_s, minutes*60.)/(block_ticks*tick_of(day_file(name)))-1e-6)
         while len(rows) < wanted and not (rows and rows[-1][4]):
             rows.append(pair.ask('block', block_ticks)[0])
+        if hasattr(day_file(name), 'MUST_HAPPEN'):
+            tell_what_happened(name, pair.ask('happened')[0])
+        if os.environ.get('PARITY_LINES'):
+            from compare import show_missed
+            for path, missed in pair.ask('missed')[0]:
+                show_missed(Path(path), missed)
         return opens_s, rows
     finally:
         pair.close()
@@ -614,11 +671,19 @@ def main():
     parser.add_argument('--fly-both', action='store_true')
     parser.add_argument('--record', action='store_true')
     parser.add_argument('--prepare', action='store_true', help='only fly the reference and keep what it did')
+    parser.add_argument('--lines', nargs='+', default=[], help='files of the reference')
     parser.add_argument('--list', action='store_true')
     arguments = parser.parse_args()
     if arguments.list:
         for path in sorted(DAYS.glob('*.py')):
             print(f'{path.stem}: {(day_file(path.stem).__doc__ or "").strip().splitlines()[0]}')
+        return 0
+    if arguments.lines:
+        os.environ['PARITY_LINES'] = os.pathsep.join(arguments.lines)
+        for name in arguments.days:
+            day = day_file(name)
+            fly_alone(Path(arguments.reference).resolve(), name, arguments.minutes or getattr(day, 'MINUTES', 10),
+                      max(1, round(arguments.block_s/tick_of(day))))
         return 0
     if arguments.record or arguments.prepare:
         for name in arguments.days:

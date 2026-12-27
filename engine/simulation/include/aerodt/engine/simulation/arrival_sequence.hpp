@@ -13,6 +13,18 @@
 
 namespace aerodt::engine::simulation {
 
+// The battery of an arrival as far as the order of landing needs it.
+struct ArrivalBattery {
+  double direct_pct{};  // at touchdown when there is no wait
+  double burn_pct_per_s{};
+  double reserve_pct{};
+  double critical_pct{};
+};
+// Nothing when a number is missing or cannot be.
+[[nodiscard]] std::optional<ArrivalBattery> BatteryOf(const contracts::ArrivalObservation& observed);
+// `otherwise` when it is missing, not finite or negative.
+[[nodiscard]] double DurationOr(const std::optional<double>& seconds, double otherwise);
+
 // What the order of landing depends on: the arrival as it is observed now, and what its permit says.
 struct WaitingArrival {
   const contracts::ArrivalObservation* observed{};

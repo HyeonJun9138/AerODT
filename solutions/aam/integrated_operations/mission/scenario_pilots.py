@@ -123,6 +123,18 @@ class ScenarioPilots:
     def replace_arrival(self, aircraft_id, route):
         return self._fleet.replace_arrival(aircraft_id, route)
 
+    def continue_from(self, aircraft_id, phase_index, segment_index):
+        return self._fleet.continue_from(aircraft_id, phase_index, segment_index)
+
+    def flown_way(self, ahead, horizon_s, policy):
+        """Where it will be and when, seconds from now. `ahead`: its route, what was observed on it, and where it waits."""
+        observed = dict(ahead)
+        route, waits_at = observed.pop('route'), observed.pop('waits_at', None)
+        return route_eta.flown_path(route, policy, horizon_s, stops_at=waits_at, **observed)
+
+    def slowest_on_wing(self, route, policy):
+        return self._fleet.slowest_on_wing(route, policy)
+
     def finish(self, aircraft_id):
         self._fleet.finish(aircraft_id)
 
@@ -142,8 +154,8 @@ class ScenarioPilots:
 
     @staticmethod
     def departure_traffic(start, climb_end, observations, policy):
-        """The departures ahead that share the exit of this climb and still stand in its column."""
-        return _native.departure_traffic(start, climb_end, observations, policy)
+        """The aircraft in the air that a take-off now would come too close to, each with the reason."""
+        return _native.departure_traffic(start, climb_end, observations, policy, vehicle_flight_models.catalog())
 
     def traffic_commands(self, observations, policy, now_s):
         return _native.traffic_commands(self.awareness, observations, policy, now_s)

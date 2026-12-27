@@ -85,7 +85,7 @@ using Crossing = std::tuple<std::shared_ptr<Clearance>, Overlap, bool, bool, dou
 [[nodiscard]] py::list DepartureBlockers(PsuCaller& self, double now_s, const std::vector<Claim>& claims,
                                          const std::vector<std::tuple<std::string, std::string, std::string>>& occupied,
                                          const std::vector<std::string>& adjacent, const std::vector<Crossing>& crossings,
-                                         bool distinct_fatos_separated) {
+                                         bool distinct_fatos_separated, double taxi_s, double climb_s) {
   std::vector<TerminalBlocker> terminal;
   for (const auto& [overlap, flight_id, operation, vertiport, fato] : claims) {
     terminal.push_back({ConflictOf(overlap), {flight_id, PadOperationOf(operation), vertiport, fato}});
@@ -115,7 +115,9 @@ using Crossing = std::tuple<std::shared_ptr<Clearance>, Overlap, bool, bool, dou
                                      .pad_occupants = occupants,
                                      .adjacent_fatos = adjacent,
                                      .arrival_conflicts = arrivals,
-                                     .distinct_fatos_separated = distinct_fatos_separated};
+                                     .distinct_fatos_separated = distinct_fatos_separated,
+                                     .taxi_s = taxi_s,
+                                     .climb_s = climb_s};
   py::list rows;
   for (const PermitBlocker& blocker : self.Without([&](PsuSeat& psu) { return psu.DepartureBlockers(situation); })) {
     rows.append(FromJson(blocker.ToRecord()));
@@ -128,48 +130,53 @@ using Crossing = std::tuple<std::shared_ptr<Clearance>, Overlap, bool, bool, dou
 AERODT_PYTHON_BINDING(psu_seat_checks, "psu_sequencing") {
   py::class_<PsuCaller, std::shared_ptr<PsuCaller>>(module, "PsuCaller", CollectsCycles<PsuCaller>())
       .def(py::init<const py::object&>())
-      .def("request_arrival", [](PsuCaller& self, const std::string& flight_id, const std::string& vertiport,
-                                 const std::string& fato, const std::optional<std::string>& stand, double earliest_s,
-                                 double now_s) {
-        const ArrivalRequest request{flight_id, {vertiport, fato}, stand, earliest_s, now_s, std::nullopt, false};
-        return self.Without([&](PsuSeat& psu) { return psu.RequestArrival(request); });
-      })
-      .def("request_departure", [](PsuCaller& self, const std::string& flight_id, const std::string& vertiport,
-                                   const std::string& fato, double earliest_s, double now_s) {
-        return self.Without([&](PsuSeat& psu) {
-          return psu.RequestDeparture({flight_id, {vertiport, fato}, earliest_s, now_s});
-        });
-      })
-      .def("clearance", [](PsuCaller& self, const std::string& flight_id, const std::string& kind) {
-        return self.Without([&](PsuSeat& psu) { return psu.FindClearance(flight_id, PadOperationOf(kind)); });
-      })
-      .def("refresh_arrivals", [](PsuCaller& self, const std::unordered_map<std::string, std::pair<double, double>>& given,
-                                  double now_s, double buffer_s) {
-        ArrivalObservations seen;
-        for (const auto& [flight_id, times] : given) {
-          seen[flight_id].eta_s = times.first;
-          seen[flight_id].remaining_s = times.second;
-          seen[flight_id].hold_soc_pct_per_s = 0.05;
-        }
-        self.Without([&](PsuSeat& psu) { psu.RefreshArrivals(seen, now_s, buffer_s); });
-      })
+      .def("request_arrival",
+           [](PsuCaller& self, const std::string& flight_id, const std::string& vertiport, const std::string& fato,
+              const std::optional<std::string>& stand, double earliest_s, double now_s) {
+             const ArrivalRequest request{flight_id, {vertiport, fato}, stand, earliest_s, now_s, std::nullopt, false};
+             return self.Without([&](PsuSeat& psu) { return psu.RequestArrival(request); });
+           })
+      .def("request_departure",
+           [](PsuCaller& self, const std::string& flight_id, const std::string& vertiport, const std::string& fato,
+              double earliest_s, double now_s) {
+             return self.Without(
+                 [&](PsuSeat& psu) { return psu.RequestDeparture({flight_id, {vertiport, fato}, earliest_s, now_s}); });
+           })
+      .def("clearance",
+           [](PsuCaller& self, const std::string& flight_id, const std::string& kind) {
+             return self.Without([&](PsuSeat& psu) { return psu.FindClearance(flight_id, PadOperationOf(kind)); });
+           })
+      .def("refresh_arrivals",
+           [](PsuCaller& self, const std::unordered_map<std::string, std::pair<double, double>>& given, double now_s,
+              double buffer_s) {
+             ArrivalObservations seen;
+             for (const auto& [flight_id, times] : given) {
+               seen[flight_id].eta_s = times.first;
+               seen[flight_id].remaining_s = times.second;
+               seen[flight_id].hold_soc_pct_per_s = 0.05;
+             }
+             self.Without([&](PsuSeat& psu) { psu.RefreshArrivals(seen, now_s, buffer_s); });
+           })
       .def("select_departure_plan", &SelectDeparturePlan)
-      .def("departure_blockers", &DepartureBlockers)
+      .def("departure_blockers", &DepartureBlockers, py::arg("now_s"), py::arg("claims"), py::arg("occupied"),
+           py::arg("adjacent"), py::arg("crossings"), py::arg("distinct_fatos_separated"), py::arg("taxi_s") = 0.0,
+           py::arg("climb_s") = 0.0)
       .def_static("record_of", [](const Clearance& permit) { return FromJson(permit.ToRecord()); })
-      .def("take_stand", [](PsuCaller& self, const std::string& vertiport, const std::string& stand, const std::string& who) {
-        self.Without([&](PsuSeat& psu) { psu.TakeStand(vertiport, stand, who); });
-      })
-      .def("leave_stand", [](PsuCaller& self, const std::string& vertiport, const std::string& stand,
-                             const std::optional<std::string>& who) {
-        self.Without([&](PsuSeat& psu) { psu.LeaveStand(vertiport, stand, who); });
-      })
-      .def("occupant", [](PsuCaller& self, const std::string& vertiport, const std::string& stand) {
-        return self.Without([&](PsuSeat& psu) { return psu.Stands().Occupant(vertiport, stand); });
-      })
-      .def("fato_usable", [](PsuCaller& self, const std::string& vertiport, const std::string& fato) {
-        return self.Without([&](PsuSeat& psu) { return psu.FatoUsable({vertiport, fato}, std::nullopt, std::nullopt); });
-      })
-      .def("bays", [](PsuCaller& self) {
-        return self.Without([](PsuSeat& psu) { return psu.Waiting().reservations->Size(); });
-      });
+      .def("take_stand",
+           [](PsuCaller& self, const std::string& vertiport, const std::string& stand, const std::string& who) {
+             self.Without([&](PsuSeat& psu) { psu.TakeStand(vertiport, stand, who); });
+           })
+      .def("leave_stand",
+           [](PsuCaller& self, const std::string& vertiport, const std::string& stand, const std::optional<std::string>& who) {
+             self.Without([&](PsuSeat& psu) { psu.LeaveStand(vertiport, stand, who); });
+           })
+      .def("occupant",
+           [](PsuCaller& self, const std::string& vertiport, const std::string& stand) {
+             return self.Without([&](PsuSeat& psu) { return psu.Stands().Occupant(vertiport, stand); });
+           })
+      .def("fato_usable",
+           [](PsuCaller& self, const std::string& vertiport, const std::string& fato) {
+             return self.Without([&](PsuSeat& psu) { return psu.FatoUsable({vertiport, fato}, std::nullopt, std::nullopt); });
+           })
+      .def("bays", [](PsuCaller& self) { return self.Without([](PsuSeat& psu) { return psu.Waiting().reservations->Size(); }); });
 }

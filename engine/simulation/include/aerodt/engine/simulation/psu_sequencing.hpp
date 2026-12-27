@@ -119,7 +119,7 @@ class PsuSequencer : public PsuSeat {
   void RefreshArrivals(const ArrivalObservations& observations, double now_s, double buffer_s) override;
   Permit ReconsiderArrival(const std::string& flight_id, double now_s) override;
   bool BeginApproach(const std::string& flight_id, double now_s, double headway_s, std::int64_t capacity) override;
-  bool CommitFinalArrival(const std::string& flight_id, double now_s) override;
+  bool CommitFinalArrival(const std::string& flight_id, double now_s, bool by_turn) override;
   [[nodiscard]] bool CommittedArrivalConflict(const std::string& vertiport, std::span<const std::string> adjacent_fatos,
                                               double needed_by_s) const override;
   // The earliest time such a landing is due, so that one question about a pad answers many departures. None without one; not a
@@ -128,8 +128,8 @@ class PsuSequencer : public PsuSeat {
                                                                std::span<const std::string> adjacent_fatos) const;
   Permit AssignArrivalStand(const std::string& flight_id, const std::string& stand, const std::string& reason,
                             const std::optional<std::string>& expected_departure = std::nullopt) override;
-  bool ReassignArrival(const std::string& flight_id, const std::string& fato, const std::string& stand, double eta_s,
-                       double now_s, const ApplyRoute& apply_route) override;
+  bool ReassignArrival(const std::string& flight_id, const std::string& fato, const std::optional<std::string>& stand,
+                       double eta_s, double now_s, const ApplyRoute& apply_route) override;
   bool ReleaseUncommittedStand(const std::string& flight_id) override;
 
   // Without operators every pad is usable.
@@ -144,6 +144,8 @@ class PsuSequencer : public PsuSeat {
   [[nodiscard]] const PadCalendars& Pads() const override { return pads_; }
   [[nodiscard]] HoldingQueue& Waiting() override { return *waiting_; }
   [[nodiscard]] StandTable& Stands() override { return *stands_; }
+  [[nodiscard]] ReservePriority& Reserve() override { return *reserve_; }
+  [[nodiscard]] DeckOrder& Deck() override { return deck_; }
   [[nodiscard]] VertiportResourceMonitor* ResourceMonitor() override { return monitor_.get(); }
   [[nodiscard]] const Tuning& CurrentTuning() const override { return *tuning_; }
 
@@ -162,6 +164,7 @@ class PsuSequencer : public PsuSeat {
   [[nodiscard]] const std::shared_ptr<Tuning>& SharedTuning() const { return tuning_; }
   [[nodiscard]] const std::shared_ptr<StandTable>& SharedStands() const { return stands_; }
   [[nodiscard]] const std::shared_ptr<VertiportResourceMonitor>& SharedMonitor() const { return monitor_; }
+  [[nodiscard]] const std::shared_ptr<ReservePriority>& SharedReserve() const { return reserve_; }
   void UseWaiting(std::shared_ptr<HoldingQueue> waiting) { waiting_ = std::move(waiting); }
   [[nodiscard]] const std::shared_ptr<Permits>& SharedPermits() const { return permits_; }
   void UsePermits(std::shared_ptr<Permits> permits) { permits_ = std::move(permits); }
@@ -181,12 +184,17 @@ class PsuSequencer : public PsuSeat {
   // It keeps its number and gives up its slot.
   void Suspend(Clearance& permit, double now_s, std::string reason);
   void Book(Clearance& permit, double cleared_s, double remaining_s, double now_s, double buffer_s);
+  // Why an arrival to the pad of the departure keeps it on its stand; nothing when it does not.
+  [[nodiscard]] std::optional<BlockerReason> ProtectedArrival(const Clearance& arrival,
+                                                              const DepartureSituation& situation) const;
   // The order in which they are booked.
   void SortExpected(std::vector<Expected>& arrivals, double now_s, double buffer_s) const;
 
   StandsOf stands_of_;
   std::shared_ptr<Tuning> tuning_;
   std::shared_ptr<HoldingQueue> waiting_;
+  std::shared_ptr<ReservePriority> reserve_ = std::make_shared<ReservePriority>();  // never replaced
+  DeckOrder deck_;
   std::shared_ptr<StandTable> stands_;
   std::shared_ptr<VertiportResourceMonitor> monitor_;
   PadCalendars pads_;

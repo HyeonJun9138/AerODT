@@ -3,5 +3,11 @@
   "acceleration_mps2": 2.2,
   "turn_acceleration_mps2": 2.0,
   "turn_speed_mps": 16,
-  "transition_s": 13
+  "transition_s": 13,
+  "corners": {
+    "rotor_mps": 16,
+    "wing_mps": 39,
+    "lateral_mps2": 2.0,
+    "braking_response_s": 7.0
+  }
 }

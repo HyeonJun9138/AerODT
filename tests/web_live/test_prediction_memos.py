@@ -248,7 +248,7 @@ def test_refresh_predictions_reads_the_final_flag_only_through_the_deadline(monk
 
 # --------------------------------------------------------------------------
 # TrafficAwareness: the pair terms are computed once per commands() call.
-# The original algorithm, frozen on 2026-11-23, is the exactness oracle.
+# Use the uncached solver, including checked deceleration past slow arrivals.
 
 def reference_closest(a, b, horizon, own_velocity=None):
     p = relative(a, b)
@@ -400,6 +400,21 @@ class ReferenceTrafficAwareness:
                             for other in rows if other is not own and other is not threat)
                 if offset > 0 and speed > policy.get('wing_recover_mps', 26) and improved and clear:
                     command.update(action='avoid_right', right_m=offset, reason='예상 조우, 우측 여유 내 회피')
+                    if (not arriving(own) and arriving(threat) and n*vn + e*ve < 0
+                            and math.hypot(vn, ve) < policy.get('wing_recover_mps', 26)
+                            and factor < 1.):
+                        braked = (candidate[0] - n*(1. - factor), candidate[1] - e*(1. - factor), z)
+                        # Independently solve all closest approaches with the new velocity.
+                        for neighbor in rows:
+                            if neighbor is own:
+                                continue
+                            need = horizontal if neighbor is threat else min(
+                                horizontal, reference_closest(own, neighbor, horizon)[1])
+                            _, h, v = reference_closest(own, neighbor, horizon, braked)
+                            if h < need and v < vertical:
+                                break
+                        else:
+                            command.update(speed_factor=factor, reason='저속 접근편과 마주침, 우측 회피와 감속 병행')
                 else:
                     # Speed reduction is also checked; do not blindly slow into
                     # traffic following behind or below the wing recovery speed.

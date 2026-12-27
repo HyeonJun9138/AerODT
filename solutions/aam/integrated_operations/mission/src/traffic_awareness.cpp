@@ -36,18 +36,20 @@ using Rows = std::vector<const TrafficRow*>;
 // comparable positions keeps one acyclic order even where three aircraft approach two
 // different pads. A current refusal ranks behind a usable slot. An aircraft without an update
 // retains its place.
-[[nodiscard]] std::vector<ArrivalPriority> MergePriorities(const Rows& rows) {
+[[nodiscard]] std::vector<ArrivalPriority> PrioritiesOf(const Rows& rows) {
   std::vector<ArrivalPriority> priorities;
   priorities.reserve(rows.size());
   for (const TrafficRow* const row : rows) priorities.push_back(PriorityOfArrival(*row));
-  std::map<std::pair<std::string, std::string>, std::vector<std::size_t>> pads;
+  // By pad, and among emergencies by deadline: their order is the PSU's reason for the slots and must not be turned round by
+  // them.
+  std::map<std::tuple<std::string, std::string, std::int64_t, double>, std::vector<std::size_t>> pads;
   for (std::size_t index = 0; index < rows.size(); ++index) {
     const TrafficRow& row = *rows[index];
     if (row.destination.empty() || row.arrival_fato.empty() || !Arriving(row) || row.approach_started_s ||
         std::get<0>(priorities[index]) <= 0 || (!row.psu_order && !row.psu_slot_unavailable)) {
       continue;
     }
-    pads[{row.destination, row.arrival_fato}].push_back(index);
+    pads[{row.destination, row.arrival_fato, std::get<1>(priorities[index]), std::get<2>(priorities[index])}].push_back(index);
   }
   for (const auto& [pad, indices] : pads) {
     std::vector<ArrivalPriority> slots;
@@ -134,7 +136,7 @@ struct Conflict {
 
 // Cruise: keep right, slow down, or say why neither is possible.
 void DecideInCruise(TrafficCommand& command, const Pairs& pairs, const TrafficRow& own, std::size_t i, std::size_t threat,
-                    double time_s, const PilotPolicy& policy, double previous_right_m) {
+                    double time_s, const PilotPolicy& policy, double previous_right_m, bool meets_arrival) {
   const double horizon = policy.traffic_lookahead_s;
   const double offset = MinOf(policy.traffic_right_m, MaxOf(0, own.right_room_m));
   // Do not return through a conflict just because its bearing or classification changed.
@@ -186,6 +188,17 @@ void DecideInCruise(TrafficCommand& command, const Pairs& pairs, const TrafficRo
     command.action = TrafficAction::kAvoidRight;
     command.right_m = offset;
     command.reason = "예상 조우, 우측 여유 내 회피";
+    // A slow arrival that comes the other way can leave too little room to turn back after the offset. The closing speed is
+    // eased as well, but only when the offset with less speed stays clear of everybody.
+    if (meets_arrival && n * vn + e * ve < 0 && Hypot(vn, ve) < policy.wing_recover_mps && factor < 1.) {
+      const Velocity combined{candidate[0] - n * (1. - factor), candidate[1] - e * (1. - factor), z};
+      const ClosestApproach eased = pairs.Moved(threat, horizon, combined);
+      if ((eased.horizontal_m >= policy.traffic_horizontal_m || eased.vertical_m >= policy.traffic_vertical_m) &&
+          pairs.KeepsClearOfAll(combined, is_threat)) {
+        command.speed_factor = factor;
+        command.reason = "저속 접근편과 마주침, 우측 회피와 감속 병행";
+      }
+    }
     return;
   }
   // Speed reduction is also checked; do not blindly slow into traffic following behind or
@@ -230,12 +243,36 @@ ArrivalPriority PriorityOfArrival(const TrafficRow& row) {
   // Reaching the native alignment waypoint does not transfer the pad. A paused aircraft
   // without a grant must still yield to its actual owner.
   const double sequence = row.sequence.value_or(0);
-  return {row.final_authorized_s ? -1 : row.route_phase == "landing" ? 0 : 1,
+  // Between two final clearances the earlier one counts: the PSU gave the later one behind it.
+  if (row.final_authorized_s) {
+    return {-1,
+            0,
+            kInfinity,
+            false,
+            *row.final_authorized_s,
+            row.requested_s.value_or(0),
+            sequence != 0 ? sequence : kInfinity,
+            row.aircraft_id};
+  }
+  // The deadline of an emergency has the charge for the touchdown and the taxi in it. It is compared across the paths that
+  // merge, before the age of an approach.
+  const bool emergency =
+      row.reserve_level == 2 && row.reserve_deadline_s && std::isfinite(*row.reserve_deadline_s) && row.route_phase != "landing";
+  return {row.route_phase == "landing" ? 0 : 1,
+          -row.reserve_level,
+          emergency ? *row.reserve_deadline_s : kInfinity,
           !row.approach_started_s,
           row.approach_started_s.value_or(kInfinity),
           row.requested_s.value_or(0),
           sequence != 0 ? sequence : kInfinity,
           row.aircraft_id};
+}
+
+std::vector<ArrivalPriority> MergePriorities(std::span<const TrafficRow> observations) {
+  Rows rows;
+  rows.reserve(observations.size());
+  for (const TrafficRow& row : observations) rows.push_back(&row);
+  return PrioritiesOf(rows);
 }
 
 std::optional<ResumedApproach> ResumeOfApproach(const Geodetic& position, const std::optional<Geodetic>& target,
@@ -267,7 +304,7 @@ TrafficAwareness::Commands TrafficAwareness::Decide(std::span<const TrafficRow> 
   std::stable_sort(rows.begin(), rows.end(),
                    [](const TrafficRow* a, const TrafficRow* b) { return a->aircraft_id < b->aircraft_id; });
   Pairs pairs(rows, policy);
-  const std::vector<ArrivalPriority> priority = MergePriorities(rows);
+  const std::vector<ArrivalPriority> priority = PrioritiesOf(rows);
   std::vector<char> arriving(rows.size());
   for (std::size_t i = 0; i < rows.size(); ++i) arriving[i] = Arriving(*rows[i]);
 
@@ -368,7 +405,8 @@ TrafficAwareness::Commands TrafficAwareness::Decide(std::span<const TrafficRow> 
         command.traffic_order = {own.arrival_fato, *own.psu_order, *threat.psu_order};
       }
     } else if (own.phase == "cruise") {
-      DecideInCruise(command, pairs, own, i, k, nearest.time_s, policy, old ? old->right_m.value_or(0.0) : 0.0);
+      DecideInCruise(command, pairs, own, i, k, nearest.time_s, policy, old ? old->right_m.value_or(0.0) : 0.0,
+                     !arriving[i] && arriving[k]);
       const auto& [n, e, z] = pairs.Motion(i);
       const auto& [vn, ve, vz] = pairs.Motion(k);
       if ((n * vn + e * ve) > 0.98 * MaxOf(1, Hypot(n, e) * Hypot(vn, ve))) {

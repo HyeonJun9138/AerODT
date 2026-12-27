@@ -56,6 +56,9 @@ class VertiportResourceMonitor final : public contracts::VertiportReportListener
   [[nodiscard]] const contracts::VertiportResourceState* Resource(const std::string& vertiport, contracts::ResourceType type,
                                                                   const std::string& resource_id,
                                                                   std::optional<double> now_s = std::nullopt) const;
+  // Whether its operator has taken it out of service.
+  [[nodiscard]] bool OutOfService(const std::string& vertiport, contracts::ResourceType type, const std::string& resource_id,
+                                  std::optional<double> now_s) const;
   // It works, and nobody but `owner` is on it or has reserved it.
   [[nodiscard]] bool Usable(const std::string& vertiport, contracts::ResourceType type, const std::string& resource_id,
                             const std::optional<std::string>& owner = std::nullopt,

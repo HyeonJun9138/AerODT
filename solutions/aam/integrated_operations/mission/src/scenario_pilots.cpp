@@ -14,6 +14,8 @@
 #include "aerodt/foundation/records/json.hpp"
 #include "aerodt/foundation/records/problem.hpp"
 #include "aerodt/solutions/aam/mission/approach_separation.hpp"
+#include "aerodt/solutions/aam/mission/departure_conflict.hpp"
+#include "aerodt/solutions/aam/mission/flown_path.hpp"
 
 namespace aerodt::solutions::aam::mission {
 
@@ -21,11 +23,11 @@ using engine::contracts::ArrivalEnergyLevel;
 using engine::contracts::ArrivalReadback;
 using engine::contracts::ArrivalRequestDecision;
 using engine::contracts::ArrivalRequestSituation;
-using engine::contracts::DepartingAircraft;
 using engine::contracts::DepartureBlocker;
 using engine::contracts::PilotProblem;
 using engine::contracts::PilotProblemKind;
 using engine::contracts::SeparationRow;
+using engine::contracts::TrafficInSight;
 using foundation::geodesy::GreatCircleDistance;
 using foundation::numeric::CeilToInteger;
 using foundation::numeric::MaxOf;
@@ -39,6 +41,7 @@ using foundation::records::ProblemKind;
 namespace {
 
 constexpr double kLeftOverS = 1e-8;  // of a step that is flown in pieces
+constexpr double kAboveWingRecoveryMps = 3.0;  // as route_pilot.cpp has it
 
 [[nodiscard]] std::optional<double> Finite(const std::optional<double>& value) {
   return value && std::isfinite(*value) ? value : std::nullopt;
@@ -302,6 +305,11 @@ bool PilotFleet::ReplaceArrival(const std::string& aircraft_id, std::shared_ptr<
   return flight && flight->ReplaceArrival(*route);
 }
 
+bool PilotFleet::ContinueFrom(const std::string& aircraft_id, std::int64_t phase_index, std::int64_t segment_index) {
+  const auto flight = Find(aircraft_id);
+  return flight && flight->ContinueFrom(phase_index, segment_index);
+}
+
 std::optional<engine::contracts::PredictionPlan> PilotFleet::PlanOf(const std::string& aircraft_id) const {
   const auto flight = Find(aircraft_id);
   if (!flight) return std::nullopt;
@@ -393,17 +401,30 @@ ArrivalRequestDecision ArrivalRequestDecisionOf(const ArrivalRequestSituation& s
   return decision;
 }
 
-std::vector<DepartureBlocker> DepartureTrafficOf(const Geodetic& start, const Geodetic& climb_end, std::span<const DepartingAircraft> others,
-                                                 const PilotPolicy& policy) {
+std::vector<DepartureBlocker> DepartureTrafficOf(const Geodetic& start, const Geodetic& climb_end,
+                                                 std::span<const TrafficInSight> others, const PilotPolicy& policy,
+                                                 const models::FlightModelCatalog& models) {
   std::vector<DepartureBlocker> blockers;
   if (!policy.traffic_avoidance || !policy.pilot_self_hold) return blockers;
-  for (const DepartingAircraft& other : others) {
-    if (std::abs(other.climb_end.altitude_m - climb_end.altitude_m) >= policy.traffic_vertical_m ||
-        GreatCircleDistance(other.climb_end, climb_end) >= policy.traffic_horizontal_m ||
-        GreatCircleDistance(start, other.position) >= policy.traffic_horizontal_m) {
-      continue;
+  const auto near = [&policy](const Geodetic& a, const Geodetic& b) {
+    return std::abs(a.altitude_m - b.altitude_m) < policy.traffic_vertical_m &&
+           GreatCircleDistance(a, b) < policy.traffic_horizontal_m;
+  };
+  DepartureOutlook outlook(start, climb_end, policy, models);
+  for (const TrafficInSight& other : others) {
+    std::optional<DepartureRisk> risk;
+    if (other.climb_end && near(*other.climb_end, climb_end) &&
+        GreatCircleDistance(start, other.position) < policy.traffic_horizontal_m) {
+      risk = DepartureRisk::kClimbMerge;
+    } else if (other.inbound && other.holding && near(other.position, climb_end)) {
+      risk = DepartureRisk::kArrivalFix;
+    } else if (other.descent && !other.descent->vacating && outlook.MeetsDescent(*other.descent)) {
+      if (!outlook.LeavesBehind(*other.descent)) risk = DepartureRisk::kApproachCrossing;
+    } else if (other.flight) {
+      risk = outlook.RiskWith(*other.flight, other.inbound);
     }
-    blockers.push_back({.flight_id = other.flight_id, .aircraft_id = other.aircraft_id});
+    if (risk)
+      blockers.push_back({.flight_id = other.flight_id, .aircraft_id = other.aircraft_id, .reason = std::string(NameOf(*risk))});
   }
   std::ranges::stable_sort(blockers, {}, &DepartureBlocker::flight_id);
   return blockers;
@@ -459,8 +480,18 @@ ArrivalRequestDecision PilotFleet::DecideArrivalRequest(const ArrivalRequestSitu
 }
 
 std::vector<DepartureBlocker> PilotFleet::DepartureTraffic(const Geodetic& start, const Geodetic& climb_end,
-                                                           std::span<const DepartingAircraft> others, const PilotPolicy& policy) const {
-  return DepartureTrafficOf(start, climb_end, others, policy);
+                                                           std::span<const TrafficInSight> others,
+                                                           const PilotPolicy& policy) const {
+  return DepartureTrafficOf(start, climb_end, others, policy, *models_);
+}
+
+std::vector<engine::contracts::FlownPlace> PilotFleet::FlownWay(const engine::contracts::WayAhead& ahead, double horizon_s,
+                                                                const PilotPolicy& policy) const {
+  return FlownPath(*ahead.route, policy, models_->TimingOf(ahead.route->flight_model), ahead.observed, horizon_s, ahead.waits_at);
+}
+
+double PilotFleet::SlowestOnWing(const engine::simulation::Route& route, const PilotPolicy& policy) const {
+  return std::max(policy.wing_recover_mps + kAboveWingRecoveryMps, models_->TimingOf(route.flight_model).corners.wing_mps);
 }
 
 std::vector<Geodetic> PilotFleet::SeparationCandidates(const SeparationRow& own, std::span<const SeparationRow> rows,

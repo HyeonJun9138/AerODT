@@ -16,9 +16,11 @@
 #include <vector>
 
 #include "aerodt/engine/contracts/vertiport_operator_seat.hpp"
+#include "aerodt/engine/simulation/deck_order.hpp"
 #include "aerodt/engine/simulation/holding_queue.hpp"
 #include "aerodt/engine/simulation/pad_timeline.hpp"
 #include "aerodt/engine/simulation/psu_permits.hpp"
+#include "aerodt/engine/simulation/reserve_priority.hpp"
 #include "aerodt/engine/simulation/stand_tables.hpp"
 #include "aerodt/foundation/records/ordered_map.hpp"
 
@@ -99,16 +101,17 @@ class PsuSeat {
   virtual Permit ReconsiderArrival(const std::string& flight_id, double now_s) = 0;
   virtual bool BeginApproach(const std::string& flight_id, double now_s, double headway_s, std::int64_t capacity) = 0;
   // From here on the pad is kept for this landing.
-  virtual bool CommitFinalArrival(const std::string& flight_id, double now_s) = 0;
+  virtual bool CommitFinalArrival(const std::string& flight_id, double now_s, bool by_turn) = 0;
   // Whether such a landing is due on one of the pads until then.
   [[nodiscard]] virtual bool CommittedArrivalConflict(const std::string& vertiport, std::span<const std::string> adjacent_fatos,
                                                       double needed_by_s) const = 0;
   // `expected_departure` is the aircraft that still stands there and will have left.
   virtual Permit AssignArrivalStand(const std::string& flight_id, const std::string& stand, const std::string& reason,
                                     const std::optional<std::string>& expected_departure = std::nullopt) = 0;
-  // Another pad and stand of the same vertiport, or nothing at all.
-  virtual bool ReassignArrival(const std::string& flight_id, const std::string& fato, const std::string& stand, double eta_s,
-                               double now_s, const ApplyRoute& apply_route) = 0;
+  // Another pad and stand of the same vertiport, or nothing at all. Without a stand: an arrival that gets its stand after the
+  // touchdown keeps none, and only a low charge gives it another pad.
+  virtual bool ReassignArrival(const std::string& flight_id, const std::string& fato, const std::optional<std::string>& stand,
+                               double eta_s, double now_s, const ApplyRoute& apply_route) = 0;
   // Takes back a stand the arrival cannot use at present, so that another one can.
   virtual bool ReleaseUncommittedStand(const std::string& flight_id) = 0;
 
@@ -127,6 +130,10 @@ class PsuSeat {
   [[nodiscard]] virtual const PadCalendars& Pads() const = 0;
   [[nodiscard]] virtual HoldingQueue& Waiting() = 0;
   [[nodiscard]] virtual StandTable& Stands() = 0;
+  // The arrivals that land first because their charge runs low.
+  [[nodiscard]] virtual ReservePriority& Reserve() = 0;
+  // Who uses the air over a deck next.
+  [[nodiscard]] virtual DeckOrder& Deck() = 0;
   // Null without operators.
   [[nodiscard]] virtual VertiportResourceMonitor* ResourceMonitor() = 0;
   [[nodiscard]] virtual const Tuning& CurrentTuning() const = 0;

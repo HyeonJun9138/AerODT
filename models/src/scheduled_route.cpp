@@ -181,4 +181,92 @@ std::vector<Geodetic> RightCruise(std::span<const Geodetic> points, double offse
   return lane;
 }
 
+namespace {
+
+// One of the legs on the plane that touches the earth at `origin`.
+class PlaneLeg {
+ public:
+  PlaneLeg(std::span<const Geodetic> points, const Geodetic& origin)
+      : origin_(origin), cosine_(std::cos(Radians(origin.latitude_deg))) {
+    line_.reserve(points.size());
+    for (const Geodetic& point : points) {
+      line_.push_back({(point.longitude_deg - origin.longitude_deg) * kMetresPerDegree * cosine_,
+                       (point.latitude_deg - origin.latitude_deg) * kMetresPerDegree, point.altitude_m});
+    }
+    for (std::size_t i = 1; i < line_.size(); ++i) {
+      if (!(LengthOf(i) > kShortestStretchM)) throw std::invalid_argument("항로에 중복 좌표가 있습니다");
+    }
+  }
+
+  // To the right of the stretch that ends at place i, for i = 1 and on.
+  [[nodiscard]] Direction Right(std::size_t i) const { return RightOf(line_[i - 1], line_[i], LengthOf(i)); }
+  [[nodiscard]] std::size_t Last() const { return line_.size() - 1; }
+  [[nodiscard]] double LengthOf(std::size_t i) const {
+    return Hypot(line_[i].east_m - line_[i - 1].east_m, line_[i].north_m - line_[i - 1].north_m);
+  }
+  [[nodiscard]] Geodetic Beside(std::size_t i, const Direction& right, double offset_m) const {
+    return Shifted(line_[i], right, offset_m);
+  }
+  // Beside the corner at place i, as far from both stretches; no farther than twice the offset.
+  [[nodiscard]] Geodetic BesideCorner(std::size_t i, double offset_m) const {
+    return BesideCorner(i, Right(i), Right(i + 1), offset_m);
+  }
+  [[nodiscard]] Geodetic BesideCorner(std::size_t i, const Direction& before, const Direction& after, double offset_m) const {
+    const double norm = Hypot(before.east + after.east, before.north + after.north);
+    if (!(norm > 0.1)) return Beside(i, before, offset_m);
+    const Direction right{(before.east + after.east) / norm, (before.north + after.north) / norm};
+    return Beside(i, right, offset_m * MinOf(2.0, 1 / MaxOf(0.5, right.east * after.east + right.north * after.north)));
+  }
+  // Beside the stretch that ends at place i, `share` of the way along it.
+  [[nodiscard]] Geodetic BesideStretch(std::size_t i, double share, double offset_m) const {
+    const LocalPoint &a = line_[i - 1], &b = line_[i];
+    return Shifted({a.east_m + (b.east_m - a.east_m) * share, a.north_m + (b.north_m - a.north_m) * share,
+                    a.altitude_m + (b.altitude_m - a.altitude_m) * share},
+                   Right(i), offset_m);
+  }
+
+ private:
+  [[nodiscard]] Geodetic Shifted(const LocalPoint& place, const Direction& right, double offset_m) const {
+    return {origin_.latitude_deg + (place.north_m + right.north * offset_m) / kMetresPerDegree,
+            origin_.longitude_deg + (place.east_m + right.east * offset_m) / (kMetresPerDegree * cosine_), place.altitude_m};
+  }
+
+  Geodetic origin_;
+  double cosine_;
+  std::vector<LocalPoint> line_;
+};
+
+}  // namespace
+
+AirLegs RightLane(const AirLegs& centreline, const DeckPair& decks, double offset_m) {
+  const bool whole = centreline.climb.size() > 1 && centreline.cruise.size() > 1 && centreline.descent.size() > 1;
+  if (!whole || offset_m <= 0) return centreline;
+  const Geodetic& origin = centreline.cruise.front();
+  const PlaneLeg climb(centreline.climb, origin), cruise(centreline.cruise, origin), descent(centreline.descent, origin);
+  const auto right_between = [&](const Geodetic& from, const Geodetic& to) {
+    return PlaneLeg(std::vector{from, to}, origin).Right(1);
+  };
+  const Direction into_cruise =
+      climb.Last() > 1 ? climb.Right(climb.Last()) : right_between(decks.departure, centreline.climb.back());
+  const Direction out_of_cruise =
+      descent.Last() > 1 ? descent.Right(1) : right_between(centreline.descent.front(), decks.arrival);
+  AirLegs lane;
+  lane.cruise.push_back(cruise.BesideCorner(0, into_cruise, cruise.Right(1), offset_m));
+  for (std::size_t i = 1; i < cruise.Last(); ++i) lane.cruise.push_back(cruise.BesideCorner(i, offset_m));
+  lane.cruise.push_back(cruise.BesideCorner(cruise.Last(), cruise.Right(cruise.Last()), out_of_cruise, offset_m));
+
+  const auto merge_share = [](double length_m) { return MinOf(0.5, kDeckMergeLengthM / length_m); };
+  lane.climb = {centreline.climb.front(), climb.BesideStretch(1, merge_share(climb.LengthOf(1)), offset_m)};
+  for (std::size_t i = 1; i < climb.Last(); ++i) lane.climb.push_back(climb.BesideCorner(i, offset_m));
+  lane.climb.push_back(lane.cruise.front());
+  lane.climb.back().altitude_m = centreline.climb.back().altitude_m;
+
+  lane.descent = {lane.cruise.back()};
+  lane.descent.front().altitude_m = centreline.descent.front().altitude_m;
+  for (std::size_t i = 1; i < descent.Last(); ++i) lane.descent.push_back(descent.BesideCorner(i, offset_m));
+  lane.descent.push_back(descent.BesideStretch(descent.Last(), 1.0 - merge_share(descent.LengthOf(descent.Last())), offset_m));
+  lane.descent.push_back(centreline.descent.back());
+  return lane;
+}
+
 }  // namespace aerodt::models

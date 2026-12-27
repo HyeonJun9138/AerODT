@@ -74,6 +74,8 @@ class RouteFlight {
   PilotSample Advance(double seconds, const std::optional<Geodetic>& hold = {});
   // Flies the end of this route from now on. What has been flown and the leg under way stay as they are. False: refused.
   bool ReplaceArrival(const Route& route);
+  // While it waits beside its route: goes on with this leg of it. False: refused.
+  bool ContinueFrom(std::int64_t phase_index, std::int64_t segment_index);
   void Close() { physics_->Close(); }
 
   [[nodiscard]] const std::shared_ptr<FlightPhysics>& Physics() const { return physics_; }

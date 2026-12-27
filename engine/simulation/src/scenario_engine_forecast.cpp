@@ -196,6 +196,9 @@ contracts::ArrivalObservation ScenarioEngine::ObserveArrival(const AircraftPtr& 
   observed.remaining_s = remaining_s;
   observed.approach_ready = ready;
   observed.approach_wait_reason = std::move(wait_reason);
+  const auto& descent = aircraft->route->descent_index;
+  observed.holding = aircraft->phase == "hold" ||
+                     (aircraft->hold_seconds > 0.0 && descent && aircraft->index >= static_cast<std::int64_t>(*descent));
   observed.manual = aircraft->external != nullptr;
   return observed;
 }
@@ -217,6 +220,12 @@ void ScenarioEngine::RefreshPredictions(double now_s) {
     const double remaining_s = Remaining(aircraft);
     if (aircraft->clearance) {
       contracts::ArrivalObservation observed = ObserveArrival(aircraft, remaining_s, now_s, on_ground);
+      if (const auto report = psu->Reserve().Assess(*aircraft->clearance, observed, now_s)) {
+        DetailRecord detail{{"role", "psu"}};
+        const Json told = report->ToRecord();
+        for (const auto& [name, value] : told.AsRecord().Members()) detail.Set(name, value);
+        Record(now_s, "arrival_priority", aircraft->flight, std::move(detail));
+      }
       expected.insert_or_assign(aircraft->flight->flight_id, std::move(observed));
     }
     const RoutePtr route = aircraft->route;
@@ -225,6 +234,8 @@ void ScenarioEngine::RefreshPredictions(double now_s) {
         traffic.emplace_back(TrafficRowOf(*aircraft, *route->phases.at(static_cast<std::size_t>(std::min(aircraft->index, last)))));
     const auto* const bay = psu->Waiting().reservations->Find(aircraft->flight->flight_id);
     row.psu_holding_assigned = bay != nullptr;
+    row.reserve_level = static_cast<std::int64_t>(psu->Reserve().LevelOf(aircraft->flight->flight_id));
+    row.reserve_deadline_s = psu->Reserve().DeadlineOf(aircraft->flight->flight_id);
     if (aircraft->clearance) {
       // An entry of 0 cannot be: the descent comes after the take-off.
       const auto entry = static_cast<std::int64_t>(route->descent_index.value_or(0) ? *route->descent_index
@@ -278,6 +289,40 @@ void ScenarioEngine::InstructPilots(const std::vector<TrafficRow>& traffic, doub
     const std::shared_ptr<Instruction> before = aircraft->instruction;
     const auto* const command = commands.Find(id);
     const std::shared_ptr<Instruction> told = command ? Instruction::Of(*command) : std::make_shared<Instruction>();
+    if (told->Yields()) {
+      if (const GivingWay way = GivesWay(aircraft, now_s); way != GivingWay::kStops) {
+        told->action = "monitor";
+        told->reason = way == GivingWay::kPasses ? "항로를 따라 본 예측상 간격 유지, 비행 계속"
+                                                 : "멈출 자리로 다른 기체 통과 예상, 비행 계속";
+      }
+    }
+    // Its pilot, who sees straight ahead only, moves over to the right. Along the ways of both that may lead nearer.
+    if (told->action == "avoid_right" && told->traffic_id &&
+        MovesIntoTheWay(aircraft, *told->traffic_id, *told->right_m, now_s)) {
+      told->action = "monitor";
+      told->right_m.reset();
+      told->reason = "우측 이동 때 간격 감소 예상, 항로 유지";
+    }
+    const double pace = PaceFor(aircraft, now_s);
+    // Of two only one slows down: beside each other on the same way both would, and creep along like that for the rest of it.
+    if (told->action == "slow" && told->traffic_id && pace == 1.0 && SlowsFor(*told->traffic_id, aircraft->aircraft_id, now_s)) {
+      told->action = "monitor";
+      told->speed_factor.reset();
+      told->reason = "상대 기체 감속 중, 비행 계속";
+    }
+    // One that keeps to the right for somebody slows down all the same.
+    if (pace < 1.0 && !told->Yields()) told->speed_factor = foundation::numeric::MinOf(pace, told->speed_factor.value_or(1.0));
+    if (pace < 1.0 && !told->Yields() && told->action != "avoid_right") {
+      told->action = "slow";
+      told->traffic_id = psu->Deck().StopOf(aircraft->flight->flight_id).traffic_id;
+      told->reason = "항로 앞쪽 근접 예상, 미리 감속";
+    }
+    if (const double right_m = ComesPastAt(aircraft, now_s); !told->Yields() && right_m > told->right_m.value_or(0.0)) {
+      told->action = "avoid_right";
+      told->traffic_id = psu->Deck().StopOf(aircraft->flight->flight_id).comes_past;
+      told->right_m = right_m;
+      told->reason = "감속만으로 간격 부족, 항로 우측으로 통과";
+    }
     aircraft->instruction = told;
     const FlightPtr flight = aircraft->flight;
     const auto said = [](const Instruction& one) { return one.action.value_or(""); };

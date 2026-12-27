@@ -76,7 +76,7 @@ def without(value, part):
 def show_missed(path, missed):
     text = path.read_text(encoding='utf-8-sig').splitlines()
     print(f'  {path.name}: {len(missed)} lines no case reached')
-    for number in missed[:80]:
+    for number in missed[:400]:
         print(f'    {number}: {text[number - 1].strip()[:140]}')
 
 

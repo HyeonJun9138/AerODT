@@ -118,9 +118,26 @@ double ScenarioEngine::Tilt(const AircraftPtr& aircraft) const {
   return models::TiltFor(models::StageOf(aircraft->phase), PhaseShare(aircraft));
 }
 
-// The flight against its plan. `progress` is how far it has come with its holds, `plan_share` how much of the planned time is
-// over: the two together say whether it keeps up.
-Json ScenarioEngine::Adherence(const AircraftPtr& aircraft, double now_s) const {
+// The times of a route are those of its legs alone, they leave out that an aircraft gains and loses speed. With pilots it is
+// their forecast of the flight, and before the take-off the way to the pad as well.
+double ScenarioEngine::TimeToTouchdown(const AircraftPtr& aircraft) {
+  const RoutePtr route = aircraft->route;
+  const double on_route_s = route->RemainingToTouchdown(aircraft->index, aircraft->elapsed);
+  if (!pilots || aircraft->external || !route->landing_index || !pilots->Abilities().remaining_route_estimate) return on_route_s;
+  if (aircraft->IsAirborne()) return UnimpededRemaining(aircraft);
+  const auto leaves = std::ranges::find(route->phases, models::FlightStage::kTakeoff, &Phase::stage);
+  if (leaves == route->phases.end() || aircraft->index >= leaves - route->phases.begin()) return on_route_s;
+  const std::int64_t first = leaves - route->phases.begin();
+  const auto landing = static_cast<std::int64_t>(*route->landing_index);
+  return on_route_s - route->RemainingToTouchdown(first, 0.0) +
+         pilots->RemainingRouteEstimate(
+             *route, policy->pilot,
+             {first, 0, (*leaves)->points.front(), std::nullopt, aircraft->heading, std::nullopt, landing + 1});
+}
+
+// The flight against its plan. `progress` is how much of its time is over, with its holds, `plan_share` how much of the planned
+// time: the two together say whether it keeps up.
+Json ScenarioEngine::Adherence(const AircraftPtr& aircraft, double now_s) {
   const FlightPtr flight = aircraft->flight;
   const RoutePtr route = aircraft->route;
   if (!flight || !route) return {};
@@ -133,12 +150,20 @@ Json ScenarioEngine::Adherence(const AircraftPtr& aircraft, double now_s) const 
   if (planned_s && *planned_s != 0.0 && !(*planned_s <= 0.0)) {
     plan_share = MinOf(kMostPlanShare, MaxOf(0.0, since_s / *planned_s));
   }
-  const double remaining_s = route->RemainingToTouchdown(aircraft->index, aircraft->elapsed);
+  const double remaining_s = TimeToTouchdown(aircraft);
   const double expected_s = now_s + remaining_s;
+  double progress = route->ShareAt(aircraft->index, aircraft->elapsed);
+  if (pilots && !aircraft->external && route->landing_index) {
+    const auto lands = static_cast<std::int64_t>(*route->landing_index) + 1;
+    const double gone_s = aircraft->departed_s ? MaxOf(0.0, now_s - *aircraft->departed_s) : 0.0;
+    const double on_route_s = route->ElapsedAt(MaxOf(aircraft->index, lands), aircraft->index < lands ? 0.0 : aircraft->elapsed);
+    const double rest_s = remaining_s + MaxOf(0.0, route->duration_s - on_route_s);
+    progress = gone_s > 0.0 ? gone_s / (gone_s + rest_s) : 0.0;
+  }
   const std::optional<double> touchdown_s = flight->touchdown_s;
   // Late is positive, against the touchdown that the PSU and the deck were told.
   const std::optional<double> delay_s = touchdown_s ? std::optional(expected_s - *touchdown_s) : std::nullopt;
-  return Json::Object({{"progress", RoundToDigits(route->ShareAt(aircraft->index, aircraft->elapsed), 4)},
+  return Json::Object({{"progress", RoundToDigits(progress, 4)},
                        {"plan_share", Rounded(plan_share, 4)},
                        {"planned_block_s", Rounded(planned_s, 1)},
                        {"elapsed_s", RoundToDigits(MaxOf(0.0, since_s), 1)},

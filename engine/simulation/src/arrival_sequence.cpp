@@ -30,31 +30,6 @@ constexpr double kInfinity = std::numeric_limits<double>::infinity();
 constexpr std::size_t kAllOrdersUpTo = 4;
 constexpr std::size_t kMostExchanges = 32;
 
-struct Battery {
-  double direct_pct;  // at touchdown when there is no wait
-  double burn_pct_per_s;
-  double reserve_pct;
-  double critical_pct;
-};
-
-[[nodiscard]] std::optional<Battery> BatteryOf(const ArrivalObservation& observed) {
-  const auto& direct = observed.unimpeded_touchdown_soc_pct;
-  const auto& burn = observed.hold_soc_pct_per_s;
-  const auto& reserve = observed.reserve_soc_pct;
-  const auto& critical = observed.critical_soc_pct;
-  for (const auto* number : {&direct, &burn, &reserve, &critical}) {
-    if (!*number || !std::isfinite(**number)) return std::nullopt;
-  }
-  if (*direct <= 100 && *burn > 0 && 0 <= *critical && *critical <= *reserve && *reserve <= 100) {
-    return Battery{*direct, *burn, *reserve, *critical};
-  }
-  return std::nullopt;
-}
-
-[[nodiscard]] double DurationOr(const std::optional<double>& seconds, double otherwise) {
-  return seconds && std::isfinite(*seconds) && *seconds >= 0 ? *seconds : otherwise;
-}
-
 // One arrival with everything that does not depend on the order.
 struct Contender {
   const WaitingArrival* arrival;
@@ -65,7 +40,7 @@ struct Contender {
   double direct_s;    // the touchdown if it was cleared now
   double descent_s;
   double vacate_s;
-  std::optional<Battery> battery;
+  std::optional<ArrivalBattery> battery;
   double earliest_s{};  // the slot it gets when nobody else is waiting; only set when orders are compared
 
   [[nodiscard]] bool Fixed() const { return arrival->approach_started_s || arrival->final_authorized_s; }
@@ -135,7 +110,7 @@ class Contest {
     CompensatedSum all_reserve;
     CompensatedSum all_waits;
     for (const Booking& booking : bookings) {
-      const Battery& battery = *booking.contender->battery;
+      const ArrivalBattery& battery = *booking.contender->battery;
       const double critical = MaxOf(0.0, battery.critical_pct - *booking.soc_pct);
       const double reserve = battery.reserve_pct - *booking.soc_pct;
       // Count delay already experienced relative to the first requested touchdown, including this candidate's remaining slot
@@ -170,7 +145,7 @@ class Contest {
 
   // Time left to a limit of the battery depends on both the charge and the hold burn rate. Select the earliest deadline among
   // eligible flights so that a tail can advance several positions in one refresh.
-  [[nodiscard]] Order ByDeadline(const Order& pending, double Battery::* limit) const {
+  [[nodiscard]] Order ByDeadline(const Order& pending, double ArrivalBattery::* limit) const {
     const Order released = Sorted(pending, [](const Contender& c) { return std::tuple(c.earliest_s, c.arrival->sequence); });
     using Entry =
         std::tuple<double, double, std::int64_t, std::size_t>;  // deadline, earliest slot, number, place in `released`
@@ -207,7 +182,7 @@ class Contest {
 [[nodiscard]] GroupWarning WarningOf(const std::vector<Booking>& bookings) {
   GroupWarning worst = GroupWarning::kNone;
   for (const Booking& booking : bookings) {
-    const Battery& battery = *booking.contender->battery;
+    const ArrivalBattery& battery = *booking.contender->battery;
     worst = std::max(worst, *booking.soc_pct < battery.critical_pct  ? GroupWarning::kCritical
                             : *booking.soc_pct < battery.reserve_pct ? GroupWarning::kReserve
                                                                      : GroupWarning::kNone);
@@ -262,8 +237,8 @@ class Contest {
     consider(Sorted(pending, [](const Contender& c) {
       return std::tuple(c.battery->direct_pct - c.battery->reserve_pct, c.soonest_s, c.arrival->sequence);
     }));
-    consider(contest.ByDeadline(pending, &Battery::reserve_pct));
-    consider(contest.ByDeadline(pending, &Battery::critical_pct));
+    consider(contest.ByDeadline(pending, &ArrivalBattery::reserve_pct));
+    consider(contest.ByDeadline(pending, &ArrivalBattery::critical_pct));
     for (std::size_t i = 0; i < std::min(order.size() - 1, kMostExchanges); ++i) {
       std::swap(order[i], order[i + 1]);
       consider(order);
@@ -302,6 +277,24 @@ class Contest {
 }
 
 }  // namespace
+
+std::optional<ArrivalBattery> BatteryOf(const ArrivalObservation& observed) {
+  const auto& direct = observed.unimpeded_touchdown_soc_pct;
+  const auto& burn = observed.hold_soc_pct_per_s;
+  const auto& reserve = observed.reserve_soc_pct;
+  const auto& critical = observed.critical_soc_pct;
+  for (const auto* number : {&direct, &burn, &reserve, &critical}) {
+    if (!*number || !std::isfinite(**number)) return std::nullopt;
+  }
+  if (*direct <= 100 && *burn > 0 && 0 <= *critical && *critical <= *reserve && *reserve <= 100) {
+    return ArrivalBattery{*direct, *burn, *reserve, *critical};
+  }
+  return std::nullopt;
+}
+
+double DurationOr(const std::optional<double>& seconds, double otherwise) {
+  return seconds && std::isfinite(*seconds) && *seconds >= 0 ? *seconds : otherwise;
+}
 
 std::vector<PlannedArrival> PlanArrivals(std::span<const WaitingArrival> queue, const PadTimeline& pad, double now_s,
                                          double buffer_s, const Tuning& tuning, std::optional<double> occupied_until_s) {

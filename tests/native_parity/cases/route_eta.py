@@ -55,6 +55,11 @@ def cases(rng, count):
         else:
             spec = route(rng)
             yield 'remaining', (spec, rng.choice((POLICIES[0], *POLICIES)), observation(rng, spec))
+            seen = {name: value for name, value in observation(rng, spec).items() if name != 'end_index'}
+            index = seen.setdefault('first_index', 0)
+            if index < len(spec['phases']) and spec['phases'][index][0] == 'gate_out':
+                seen.pop('position', None)  # an aircraft on the ground asks from its pad
+            yield 'entry_path', (spec, rng.choice((POLICIES[0], *POLICIES)), seen)
 
 
 def route(rng, model=False):
@@ -279,6 +284,9 @@ def run(case):
         return route_eta.travel_time(*given)
     if name == 'real':
         return route_eta.remaining_seconds(*real(given[1]), **real(given[2]))
+    if name == 'entry_path':
+        spec, policy, seen = given
+        return [(seconds, tuple(place)) for seconds, place in route_eta.entry_path(built(spec), policy, **seen)]
     if name == 'remaining':
         spec, policy, seen = given
         return route_eta.remaining_seconds(built(spec), policy, **seen)

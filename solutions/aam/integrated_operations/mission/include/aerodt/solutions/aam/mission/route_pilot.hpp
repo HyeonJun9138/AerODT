@@ -112,6 +112,9 @@ class RoutePilot final {
   // The current target, controller and runtime observation remain unchanged.
   [[nodiscard]] bool ReplaceArrival(std::size_t expected_index, std::size_t first,
                                    std::vector<RouteWaypoint> suffix, double landing_yaw);
+  // An aircraft that waits beside its route goes on with a later point of the approach, not with the one it was flying to.
+  // The landing column is never left out. False: refused, nothing changed.
+  [[nodiscard]] bool ContinueFrom(std::size_t expected_index, std::size_t next);
   [[nodiscard]] const char* GuidanceReason() const noexcept {
     return IsComplete() ? "complete" : guidance_reason;
   }
@@ -149,6 +152,10 @@ class RoutePilot final {
   std::optional<foundation::math::Vector3> hold_position;
   std::optional<double> hold_entry_down_m;
   bool hold_descent_ready{};
+  struct HoldWay {
+    foundation::math::Vector3 from, to;
+  };
+  std::optional<HoldWay> hold_way;  // straight down to a waiting place farther away
   bool braking_on_wing_for_hold{};
   double traffic_right_m{}, traffic_right_target_m{}, traffic_speed_factor{1.0};
   // Hold reversal until speed recovers OR actual reverse tilt completes;

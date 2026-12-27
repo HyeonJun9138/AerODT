@@ -210,6 +210,9 @@ std::size_t ReviewedRouteKeyHash::operator()(const ReviewedRouteKey& key) const 
   for (const std::array<double, 3>* const place : {&key.rejoin, &key.descent_start}) {
     for (const double value : *place) seed = MixedHash(seed, std::hash<double>{}(value));
   }
+  for (const std::array<double, 3>& place : key.kept) {
+    for (const double value : place) seed = MixedHash(seed, std::hash<double>{}(value));
+  }
   return seed;
 }
 

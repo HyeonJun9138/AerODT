@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 
+#include "aerodt/engine/contracts/pilot_seat.hpp"
 #include "aerodt/engine/contracts/pilot_vehicle.hpp"
 #include "aerodt/engine/contracts/traffic.hpp"
 #include "aerodt/engine/simulation/decision_policy.hpp"
@@ -35,6 +36,9 @@ namespace aerodt::communication::python {
 [[nodiscard]] engine::contracts::TrafficRow TrafficRowWithoutPlaceOf(pybind11::handle row);
 // The row of an aircraft that waits: `instruction` and `guidance` as the engine has them, or nothing of them.
 [[nodiscard]] engine::contracts::SeparationRow SeparationRowOf(pybind11::handle row);
+// The row of an aircraft in the air for a pilot on the pad, and the dict such a pilot in Python is told.
+[[nodiscard]] engine::contracts::TrafficInSight TrafficInSightOf(pybind11::handle row);
+[[nodiscard]] pybind11::dict FromTrafficInSight(const engine::contracts::TrafficInSight& seen);
 
 // The answer of a pilot to one step. A pilot of the program gives all 24 names; a KeyError names one the engine cannot do
 // without.

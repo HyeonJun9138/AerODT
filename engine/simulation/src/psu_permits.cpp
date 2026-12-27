@@ -85,6 +85,12 @@ std::string_view NameOf(BlockerReason reason) {
     case BlockerReason::kArrivalWindowTooShort: return "arrival_window_too_short";
     case BlockerReason::kDepartureWindowUnproven: return "departure_window_unproven";
     case BlockerReason::kWaitingArrivalPriority: return "waiting_arrival_priority";
+    case BlockerReason::kReserveArrivalPriority:
+      return "reserve_arrival_priority";
+    case BlockerReason::kArrivalWaitBudget:
+      return "arrival_wait_budget";
+    case BlockerReason::kArrivalOnApproach:
+      return "arrival_on_approach";
   }
   return "";
 }

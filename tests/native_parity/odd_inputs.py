@@ -229,7 +229,7 @@ def load_cases(root, name):
         spec = importlib.util.spec_from_file_location(label, path)
         module = importlib.util.module_from_spec(spec)
         if loaded:
-            module.captured, module.rebuild = captured(name), loaded[0].rebuild
+            module.captured, module.rebuild, module.turning_point = captured(name), loaded[0].rebuild, loaded[0].turning_point
         spec.loader.exec_module(module)
         loaded.append(module)
     return loaded

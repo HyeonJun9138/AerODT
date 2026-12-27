@@ -70,9 +70,9 @@ inline void ApplyKp2aTiltrotorConfig(aerodt::engine::runtime::UamRuntimeConfig& 
   c.simple_flight.manual_control.cruise_reference_speed_mps = kp2a_vdt::kCruiseMps;
   c.simple_flight.model_based.horizontal_acceleration_limit_mps2 = kp2a_vdt::kAccelerationMps2;
   c.minimum_wing_turn_speed_mps = kp2a_vdt::kWingTurnMps;
-  // A corner on the fleet plant must be achievable by its velocity loop as well as the VDT airframe.
-  c.turn_lateral_acceleration_mps2 = std::min(kp2a_vdt::kTurnAccelerationMps2,
-                                             c.simple_flight.model_based.horizontal_acceleration_limit_mps2);
+  // What a corner of its route is planned with. Its wing turns harder; the rest is left for whatever leads it off its line.
+  c.simple_flight.model_based.turn_acceleration_limit_mps2 = kp2a_vdt::kTurnAccelerationMps2;
+  c.turn_lateral_acceleration_mps2 = 2.0;
   transition.coordinate_turn_braking = true;
   // Manual input policy, not VDT data: after a manual return the collective restarts from idle. At 0.3/s
   // (0.2.0) the 0.74 hover collective of this airframe took 2.5 s and it sank 36 m to the ground in the

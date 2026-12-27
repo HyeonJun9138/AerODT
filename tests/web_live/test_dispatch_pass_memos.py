@@ -202,7 +202,7 @@ def test_kept_answers_leave_every_dispatch_pass_unchanged(policy, seed, crowded)
         assert observed(kept) == observed(original)
         rng_kept, rng_original = random.Random(seed), random.Random(seed)
         now = kept.time_s
-        for index in range(60):
+        for index in range(72):
             now += 0.2 if index % 4 else 17.0
             dispatch_pass(kept, now, shared=True)
             dispatch_pass(original, now, shared=False)

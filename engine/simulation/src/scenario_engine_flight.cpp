@@ -41,11 +41,6 @@ constexpr double kSeparationEveryS = 2.0;  // between two searches for a place t
 
 [[nodiscard]] bool IsOver(const Route& route, std::int64_t index) { return index >= static_cast<std::int64_t>(route.phases.size()); }
 
-// The pad a route ends at, or the one the flight was given when the route names none.
-[[nodiscard]] std::string PadOf(const std::shared_ptr<const RouteEnd>& end, const std::string& planned) {
-  return end && end->fato && !end->fato->empty() ? *end->fato : planned;
-}
-
 // Near enough to the ground distance over the few hundred metres at a deck.
 [[nodiscard]] double Apart(const Geodetic& from, const Geodetic& to, double at_latitude_deg) {
   return Hypot((from.latitude_deg - to.latitude_deg) * kMetresPerDegree,
@@ -160,7 +155,8 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
   const bool predictive = rules.predictive_arrivals;
   const bool before_descent = aircraft->index < static_cast<std::int64_t>(route->descent_index.value_or(0));
   const bool approach_committed = clearance && !before_descent && clearance->approach_started_s;
-  const bool near_entry = NearQueueEntry(aircraft);
+  // Whoever has left its route for its bay is on its approach, however far the entry is from there.
+  const bool near_entry = NearQueueEntry(aircraft) || BayAside(*aircraft);
   // It has its place in the order many minutes ahead, but the approach begins at the entry. Sent there earlier, everybody who
   // is late would wait at the same far point.
   if (clearance && (!before_descent || near_entry)) {
@@ -181,7 +177,7 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
     const ArrivalCapacityDecision capacity = ArrivalDepartureCapacity(pad.vertiport, pad.fato, flight_id, now_s);
     bool occupied = false;
     if (psu->ResourceMonitor()) {
-      occupied = !psu->FatoUsable(pad, flight_id, now_s);
+      occupied = !PadTakes(*aircraft, pad, now_s);
     } else {
       const std::optional<std::string> owner = ActivePadOwner(pad);
       occupied = owner && *owner != flight_id;
@@ -197,7 +193,18 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
       });
     }
     remaining = Remaining(aircraft);
-    const bool final = AtFinalGate(aircraft) || (occupied && UnderActiveFinal(aircraft, pad));
+    // Where the air over the deck is shared it asks for its turn in its bay already. From then on nothing calls it back, and the
+    // pad has to be free only when it comes to its last seconds over it.
+    const bool shares = !aircraft->external && SharesDeckAir();
+    const bool out_of_service = shares && !landing_locked && PadClosed(pad, now_s);
+    const bool closed = out_of_service && PadClosedTo(*aircraft, pad, now_s);
+    if (closed && permit->final_authorized_s) GiveTurnBack(aircraft, now_s);
+    const bool in_turn = shares && permit->final_authorized_s;
+    occupied = occupied || (in_turn && LandsBehind(aircraft, pad));
+    bool pad_late = occupied && !(in_turn && PadFreeInTime(aircraft, pad, now_s));
+    const bool at_gate = AtFinalGate(aircraft);
+    const bool asks = shares && !in_turn && (at_gate || AtDeckEdge(aircraft));
+    const bool final = at_gate || asks || (occupied && !in_turn && UnderActiveFinal(aircraft, pad));
     const TerminalMovement movement{flight_id, TerminalOperation::kArrival, aircraft->flight->destination,
                                     aircraft->flight->arrival_fato};
     RoutePtr terminal_route = ArrivalAuthorityRoute(route);
@@ -215,15 +222,18 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
     bool waiting = false;
     if (predictive) {
       // A predicted time opens the entry only. At the final gate the pad itself has to be free.
-      ahead = !permit->final_authorized_s &&
+      ahead = !permit->final_authorized_s && !shares &&
               ArrivalAhead(permit, psu->Clearances(PadOperation::kArrival, PermitScope::kActive), pad.vertiport, pad.fato);
-      const bool pad_taken = final && (occupied || ahead || !capacity.Granted());
-      waiting = pad_taken || !egress || !blockers.empty() || aircraft->instruction->Yields() || !QueueReturnClear(aircraft) ||
-                !psu->BeginApproach(flight_id, now_s, rules.approach_headway_s, static_cast<std::int64_t>(rules.approach_capacity));
+      const bool pad_taken = final && ((pad_late && !asks) || ahead || !capacity.Granted());
+      // The slots order those who come in. Over the deck the turn does.
+      waiting =
+          closed || pad_taken || !egress || !blockers.empty() || aircraft->instruction->Yields() || !QueueReturnClear(aircraft) ||
+          (!asks && !in_turn &&
+           !psu->BeginApproach(flight_id, now_s, rules.approach_headway_s, static_cast<std::int64_t>(rules.approach_capacity)));
     } else {
       const double landing_s = route->phases.at(route->landing_index.value())->duration_s;
-      waiting = permit->state == PermitState::kRefused || !permit->stand || occupied ||
-                now_s < (permit->cleared_s != 0.0 ? permit->cleared_s : now_s) - landing_s;
+      waiting = permit->state == PermitState::kRefused || !(permit->stand || permit->deferred_stand.value_or(false)) ||
+                occupied || now_s < (permit->cleared_s != 0.0 ? permit->cleared_s : now_s) - landing_s;
     }
     bool traffic_wait = aircraft->instruction->Yields();
     bool separating = false;
@@ -236,21 +246,64 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
       separating = false;
     }
     traffic_wait = traffic_wait || separating;
-    waiting = waiting || traffic_wait || !blockers.empty() || !egress;
+    // Whoever has left its route for its bay goes all the way there, and from there on when it is its turn.
+    const bool goes_aside = shares && !in_turn && !asks && GoesAside(aircraft, now_s);
+    waiting = waiting || traffic_wait || !blockers.empty() || !egress || goes_aside;
     // Going straight down it owns the column: no bay calls it back.
-    if (landing_locked) waiting = occupied || !blockers.empty() || traffic_wait;
-    if (!waiting && final && !CommitFinalArrival(aircraft, pad, now_s)) waiting = occupied = true;
+    if (landing_locked) waiting = (pad_late && (at_gate || !in_turn)) || !blockers.empty() || traffic_wait;
+    std::vector<contracts::DepartureBlocker> over_deck;
+    if (!waiting && shares && !in_turn) {
+      // Whoever may land at once does not go to its bay at all. The others ask again there.
+      const RoutePtr past_bay = WayPastBay(aircraft, !asks);
+      if (asks || past_bay) {
+        over_deck = DeckBlockers(aircraft, PadOperation::kArrival, now_s, past_bay);
+        const bool lands = over_deck.empty() && GiveTurn(aircraft, pad, now_s);
+        if (lands) GoOnFromBay(aircraft);
+        if (asks) {
+          waiting = !lands;
+        } else {
+          over_deck.clear();
+        }
+        if (lands && past_bay && PassBay(aircraft, past_bay, now_s)) {
+          route = aircraft->route;
+          terminal_route = ArrivalAuthorityRoute(route);
+        }
+      }
+    }
+    std::optional<Geodetic> stop = shares && !permit->final_authorized_s ? StopsBefore(aircraft, now_s) : std::nullopt;
+    const bool crosses = stop.has_value();
+    const bool gives_way = shares && !stop && !permit->final_authorized_s && psu->Deck().StopOf(flight_id).to_bay;
+    waiting = waiting || gives_way;
+    if (!stop && shares && !in_turn && !asks && aircraft->instruction->Yields()) stop = StopsOnItsWay(aircraft, now_s);
+    if (stop) {
+      waiting = true;
+    } else if (aircraft->hold && aircraft->hold->stands_back) {
+      Unhold(*this, aircraft->flight->destination, aircraft->aircraft_id);
+      aircraft->hold = nullptr;
+      Record(now_s, "hold_released", aircraft->flight);
+    }
+    const bool takes_pad = shares ? permit->final_authorized_s && !occupied : final;
+    if (!waiting && takes_pad && !CommitFinalArrival(aircraft, pad, now_s)) waiting = pad_late = true;
     if (!waiting) terminal->Acquire(movement, terminal_route);
     const bool capacity_missing = final && !capacity.Granted();
-    const std::optional<std::string> wait_reason = !egress             ? permit->gate_reason
-                                                   : !blockers.empty() ? std::optional(TerminalWaitReason(blockers))
-                                                   : final && occupied ? std::optional<std::string>("최종 패드 점유 대기")
-                                                   : capacity_missing  ? std::optional(capacity.reason)
-                                                   : traffic_wait      ? std::optional<std::string>("주변 교통 분리 대기")
-                                                   : waiting           ? std::optional(permit->reason)
-                                                                       : std::optional<std::string>("접근 경로 확보");
+    const bool pad_wait = final && pad_late && !asks;
+    const std::optional<std::string> wait_reason = crosses   ? std::optional<std::string>("교차 교통 통과 대기")
+                                                   : closed  ? std::optional<std::string>("버티포트 보고상 FATO 사용 불가")
+                                                   : !egress ? permit->gate_reason
+                                                   : !blockers.empty()  ? std::optional(TerminalWaitReason(blockers))
+                                                   : pad_wait           ? std::optional<std::string>("최종 패드 점유 대기")
+                                                   : capacity_missing   ? std::optional(capacity.reason)
+                                                   : traffic_wait       ? std::optional<std::string>("주변 교통 분리 대기")
+                                                   : !over_deck.empty() ? std::optional<std::string>("데크 상공 이용 순서 대기")
+                                                   : gives_way  ? std::optional<std::string>("교차 교통 회피, 대기 장소로 이동")
+                                                   : goes_aside ? std::optional<std::string>("대기 장소에서 순서 대기")
+                                                   : waiting    ? std::optional(permit->reason)
+                                                   : out_of_service
+                                                       ? std::optional<std::string>("예비 잔량 도달, 사용 중지 FATO에 비상 착륙")
+                                                       : std::optional<std::string>("접근 경로 확보");
     Json::List blocking;
     for (const TerminalBlocker& blocker : blockers) blocking.push_back(blocker.ToRecord());
+    for (const contracts::DepartureBlocker& blocker : over_deck) blocking.push_back(blocker.ToRecord());
     RecordDecision(now_s, aircraft->flight, "terminal_arrival", waiting ? "hold" : "granted", wait_reason.value_or(""),
                    {{"vertiport", pad.vertiport},
                     {"fato", pad.fato},
@@ -263,8 +316,9 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
                     {"pending_departures", Json::List(capacity.pending_departures.begin(), capacity.pending_departures.end())}});
     // Somebody who crosses can interrupt a way back that was granted. Then it brakes where it is and keeps the permission: sent
     // back to the bay, it would fly to and fro. Without pad or exit it does go back.
-    const bool pause_return = waiting && traffic_wait && egress && blockers.empty() && !(final && (occupied || ahead));
-    const QueueAnswer queue = QueueInstruction(aircraft, waiting, now_s, step_s, wait_reason.value_or(""), pause_return);
+    const bool pause_return = waiting && traffic_wait && egress && blockers.empty() && !(pad_wait || (final && ahead));
+    const QueueAnswer queue = stop ? QueueAnswer{true, StandBack(aircraft, *stop, now_s, step_s)}
+                                   : QueueInstruction(aircraft, waiting, now_s, step_s, wait_reason.value_or(""), pause_return);
     if (queue.queued) {
       target = queue.target;
     } else if (waiting) {
@@ -324,9 +378,10 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
       told->clearance_reason = separating                     ? std::optional<std::string>("분리 지점 이동 완료 확인")
                                : !egress                      ? permit->gate_reason
                                : !blockers.empty()            ? std::optional(TerminalWaitReason(blockers))
-                               : final && occupied            ? std::optional<std::string>("최종 패드 점유 확인")
+                               : pad_wait                     ? std::optional<std::string>("최종 패드 점유 확인")
                                : capacity_missing             ? std::optional(capacity.reason)
                                : traffic_wait                 ? std::optional(told->reason.value_or("주변 교통 분리 대기"))
+                               : !over_deck.empty()           ? std::optional<std::string>("데크 상공 이용 순서 대기")
                                : predictive && final && ahead ? std::optional<std::string>("선행 착륙 완료 대기")
                                                               : std::optional(permit->reason);
       aircraft->instruction = std::move(told);
@@ -347,6 +402,12 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
         Record(now_s, "hold_released", aircraft->flight);
       }
     }
+  } else if (const std::optional<Geodetic> stop = StopsBehind(aircraft, now_s)) {
+    target = StandBack(aircraft, *stop, now_s, step_s);
+  } else if (aircraft->hold && aircraft->hold->stands_back) {
+    Unhold(*this, aircraft->flight->destination, aircraft->aircraft_id);
+    aircraft->hold = nullptr;
+    Record(now_s, "hold_released", aircraft->flight);
   }
   if (pilots->Abilities().traffic_intent) {
     const Instruction& told = *aircraft->instruction;
@@ -423,8 +484,12 @@ void ScenarioEngine::ObserveNative(const AircraftPtr& aircraft, const RoutePtr& 
                                     [](const PhasePtr& phase) { return phase->stage_name == "takeoff"; });
   if (takeoff == route->phases.end()) throw Problem(ProblemKind::kOther, "the route has no takeoff");
   const Geodetic start = (*takeoff)->points.at(0);
-  if (aircraft->phase != "takeoff" &&
-      Apart(aircraft->Position(), start, start.latitude_deg) >= policy->pilot.traffic_horizontal_m) {
+  // High above its pad it is out of the way of the next one that comes from its gate, where the turns keep the two apart.
+  const bool left_the_pad =
+      aircraft->phase != "takeoff"
+          ? Apart(aircraft->Position(), start, start.latitude_deg) >= policy->pilot.traffic_horizontal_m
+          : SharesDeckAir() && aircraft->Position().altitude_m - start.altitude_m >= policy->pilot.traffic_vertical_m;
+  if (left_the_pad) {
     const PadKey pad{aircraft->flight->origin, PadOf(route->departure, aircraft->flight->departure_fato)};
     if (ActivePadOwner(pad) == aircraft->flight->flight_id) {
       ReleasePadObservation(pad, aircraft->flight->flight_id, now_s);

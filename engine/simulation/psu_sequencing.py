@@ -130,10 +130,11 @@ class PsuSequencer(ReplaceableMethods, _native.PsuSequencer):
 
     def departure_blockers(self, *, flight_id, origin, fato, now_s, terminal_conflicts=(), pad_occupants=(),
                            adjacent_fatos=(), arrival_conflicts=(), predictive_arrivals=True, terminal_enabled=True,
-                           distinct_fatos_separated=False):
+                           distinct_fatos_separated=False, taxi_s=0., climb_s=0.):
         """What stands in the way of a departure, from what the engine has observed: new dicts, the caller's are not touched."""
         return self._departure_blockers(flight_id, origin, fato, now_s, terminal_conflicts, pad_occupants, adjacent_fatos,
-                                        arrival_conflicts, predictive_arrivals, terminal_enabled, distinct_fatos_separated)
+                                        arrival_conflicts, predictive_arrivals, terminal_enabled, distinct_fatos_separated,
+                                        taxi_s, climb_s)
 
     def assess_departure(self, *, flight_id, blockers=()):
         """The answer before a slot is asked for."""
@@ -173,11 +174,12 @@ class PsuSequencer(ReplaceableMethods, _native.PsuSequencer):
     def protect_departure_capacity(self, *, takeoff_fatos, dedicated_takeoff_fatos=(), unavailable_fatos=(),
                                    currently_blocked_fatos=(), candidate_blocked_fatos=(), pending_departures=(),
                                    reserve_ratio=.5, enabled=True, simultaneous_departure_capacity=None,
-                                   candidate_already_committed=False):
+                                   candidate_already_committed=False, arrival_id=None):
         """Whether one more landing leaves enough pads for the departures that are due."""
         return ArrivalCapacityDecision(*self._protect_departure_capacity(
             takeoff_fatos, dedicated_takeoff_fatos, unavailable_fatos, currently_blocked_fatos, candidate_blocked_fatos,
-            pending_departures, reserve_ratio, enabled, simultaneous_departure_capacity, candidate_already_committed))
+            pending_departures, reserve_ratio, enabled, simultaneous_departure_capacity, candidate_already_committed,
+            arrival_id))
 
     # ---- arrivals ----
 
@@ -215,7 +217,7 @@ class PsuSequencer(ReplaceableMethods, _native.PsuSequencer):
 
     def reassign_arrival(self, flight_id, fato, stand, eta_s, now_s, apply_route):
         """Another pad and stand of the same vertiport, or nothing at all: `apply_route()` tells whether the aircraft took the
-        new route."""
+        new route. No stand for an arrival that gets its stand after the touchdown."""
         return self._reassign_arrival(flight_id, fato, stand, eta_s, now_s, apply_route)
 
     def release_uncommitted_stand(self, flight_id):

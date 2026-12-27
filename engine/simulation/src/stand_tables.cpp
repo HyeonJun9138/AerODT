@@ -82,6 +82,12 @@ const VertiportResourceState* VertiportResourceMonitor::Resource(const std::stri
   return report ? report->Resource(type, resource_id) : nullptr;
 }
 
+bool VertiportResourceMonitor::OutOfService(const std::string& vertiport, ResourceType type, const std::string& resource_id,
+                                            std::optional<double> now_s) const {
+  const VertiportResourceState* const reported = Resource(vertiport, type, resource_id, now_s);
+  return reported && !reported->Usable();
+}
+
 bool VertiportResourceMonitor::Usable(const std::string& vertiport, ResourceType type, const std::string& resource_id,
                                       const std::optional<std::string>& owner, std::optional<double> now_s) const {
   const Report report = Latest(vertiport, now_s);

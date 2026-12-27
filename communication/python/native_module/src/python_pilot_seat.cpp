@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <exception>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -76,6 +77,8 @@ void TellPlace(py::dict& told, const Geodetic& position, const contracts::Observ
   told["approach_started_s"] = row.approach_started_s;
   told["final_authorized_s"] = row.final_authorized_s;
   told["terminal_arrival_active"] = row.terminal_arrival_active;
+  told["reserve_level"] = row.reserve_level;
+  told["reserve_deadline_s"] = row.reserve_deadline_s.value_or(std::numeric_limits<double>::infinity());
   told["psu_holding_assigned"] = row.psu_holding_assigned;
   if (row.psu_slot_unavailable) told["psu_slot_unavailable"] = true;
   if (row.psu_forecast) {
@@ -119,6 +122,19 @@ struct Surroundings {
   }
 };
 
+[[nodiscard]] py::dict WordsOf(const contracts::EtaObservation& observed) {
+  const auto& velocity = observed.velocity_ned_mps;
+  py::dict told;
+  told["first_index"] = observed.first_index;
+  told["segment_index"] = observed.segment_index;
+  told["position"] = observed.position;
+  told["velocity"] = velocity ? py::object(py::make_tuple((*velocity)[0], (*velocity)[1], (*velocity)[2])) : py::none();
+  told["heading"] = observed.heading_deg;
+  told["tilt_deg"] = observed.tilt_deg;
+  told["end_index"] = observed.end_index;
+  return told;
+}
+
 // ---- what it answers ----
 
 [[nodiscard]] contracts::PilotInstruction InstructionOf(py::handle command, double now_s) {
@@ -147,6 +163,13 @@ struct Surroundings {
 
 // ---- the seat ----
 
+[[nodiscard]] py::dict ShownWay(const contracts::WayAhead& ahead) {
+  py::dict told = WordsOf(ahead.observed);
+  told["route"] = Shown(*ahead.route);
+  told["waits_at"] = ahead.waits_at;
+  return told;
+}
+
 class PythonPilots final : public contracts::PilotSeat {
  public:
   explicit PythonPilots(py::handle pilots) : pilots_(pilots) {}
@@ -169,6 +192,7 @@ class PythonPilots final : public contracts::PilotSeat {
     return {.steps_in_background = can("submit"),
             .steps_in_batches = can("submit_many"),
             .departure_traffic = can("departure_traffic"),
+            .flown_ways = can("flown_way"),
             .separation = can("separation_candidates"),
             .traffic_intent = can("set_traffic"),
             .traffic_commands = can("traffic_commands"),
@@ -218,6 +242,11 @@ class PythonPilots final : public contracts::PilotSeat {
   bool ReplaceArrival(const std::string& aircraft_id, std::shared_ptr<const Route> route) override {
     const py::gil_scoped_acquire lock;
     return CallPython<bool>("replace_arrival", pilots_.attr("replace_arrival"), aircraft_id, Shown(route));
+  }
+  bool ContinueFrom(const std::string& aircraft_id, std::int64_t phase_index, std::int64_t segment_index) override {
+    const py::gil_scoped_acquire lock;
+    const py::object goes_on = Method("continue_from");
+    return !goes_on.is_none() && CallPython<bool>("continue_from", goes_on, aircraft_id, phase_index, segment_index);
   }
 
   // ---- the physics of a tick ----
@@ -311,14 +340,11 @@ class PythonPilots final : public contracts::PilotSeat {
     return decision;
   }
   [[nodiscard]] std::vector<contracts::DepartureBlocker> DepartureTraffic(const Geodetic& start, const Geodetic& climb_end,
-                                                                          std::span<const contracts::DepartingAircraft> others,
+                                                                          std::span<const contracts::TrafficInSight> others,
                                                                           const PilotPolicy& policy) const override {
     const py::gil_scoped_acquire lock;
     py::list told;
-    for (const contracts::DepartingAircraft& other : others) {
-      told.append(py::dict(py::arg("aircraft_id") = other.aircraft_id, py::arg("flight_id") = other.flight_id,
-                           py::arg("position") = other.position, py::arg("climb_end") = other.climb_end));
-    }
+    for (const contracts::TrafficInSight& other : others) told.append(FromTrafficInSight(other));
     std::vector<contracts::DepartureBlocker> blockers;
     static const Key kFlight("flight_id"), kAircraft("aircraft_id"), kOperation("operation"), kReason("reason");
     for (const py::handle blocker : CallPython<py::object>("departure_traffic", pilots_.attr("departure_traffic"), start, climb_end, told, Shown(policy))) {
@@ -329,6 +355,21 @@ class PythonPilots final : public contracts::PilotSeat {
       if (const py::object reason = FieldIf(blocker, kReason)) seen.reason = Text(reason);
     }
     return blockers;
+  }
+  [[nodiscard]] std::vector<contracts::FlownPlace> FlownWay(const contracts::WayAhead& ahead, double horizon_s,
+                                                            const PilotPolicy& policy) const override {
+    const py::gil_scoped_acquire lock;
+    std::vector<contracts::FlownPlace> way;
+    for (const auto& [seconds, place] : CallPython<std::vector<std::pair<double, Geodetic>>>(
+             "flown_way", pilots_.attr("flown_way"), ShownWay(ahead), horizon_s, Shown(policy))) {
+      way.push_back({seconds, place});
+    }
+    return way;
+  }
+  [[nodiscard]] double SlowestOnWing(const Route& route, const PilotPolicy& policy) const override {
+    const py::gil_scoped_acquire lock;
+    if (!py::hasattr(pilots_, "slowest_on_wing")) return policy.wing_recover_mps + 3.0;
+    return CallPython<double>("slowest_on_wing", pilots_.attr("slowest_on_wing"), Shown(route), Shown(policy));
   }
   [[nodiscard]] std::vector<Geodetic> SeparationCandidates(const contracts::SeparationRow& own, std::span<const contracts::SeparationRow> rows,
                                                            const PilotPolicy& policy) const override {
@@ -367,13 +408,8 @@ class PythonPilots final : public contracts::PilotSeat {
   [[nodiscard]] double RemainingRouteEstimate(const Route& route, const PilotPolicy& policy,
                                               const contracts::EtaObservation& observed) const override {
     const py::gil_scoped_acquire lock;
-    const auto& velocity = observed.velocity_ned_mps;
-    return Real(CallPython<py::object>(
-        "remaining_route_estimate", pilots_.attr("remaining_route_estimate"), Shown(route), py::arg("policy") = Shown(policy),
-        py::arg("first_index") = observed.first_index, py::arg("segment_index") = observed.segment_index,
-        py::arg("position") = observed.position,
-        py::arg("velocity") = velocity ? py::object(py::make_tuple((*velocity)[0], (*velocity)[1], (*velocity)[2])) : py::none(),
-        py::arg("heading") = observed.heading_deg, py::arg("tilt_deg") = observed.tilt_deg, py::arg("end_index") = observed.end_index));
+    return Real(CallPython<py::object>("remaining_route_estimate", pilots_.attr("remaining_route_estimate"), Shown(route),
+                                       py::arg("policy") = Shown(policy), **WordsOf(observed)));
   }
 
   // ---- a day and its screens ----

@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -22,6 +24,7 @@ using contracts::GroundObservation;
 using contracts::GroundPoint;
 using contracts::GroundRequest;
 using contracts::MovementAuthority;
+using foundation::geodesy::GreatCircleDistance;
 using foundation::numeric::Hypot;
 using foundation::numeric::MaxOf;
 using foundation::numeric::MinOf;
@@ -106,6 +109,16 @@ constexpr double kChargerRadiusM = 1.0;     // of a cabinet, whose radius nobody
     walk->duration_s = planned->duration_s;
   }
   return walk;
+}
+
+// What the operator reads for the reason a pilot gives.
+[[nodiscard]] const char* ReasonToWait(std::string_view reason) {
+  if (reason == "entry_merge") return "진입 지점 도착 간격 확보 대기";
+  if (reason == "pad_merge") return "같은 착륙장의 접지 간격 확보 대기";
+  if (reason == "approach_crossing") return "하강 중인 도착편의 상승 경로 이탈 대기";
+  if (reason == "arrival_fix") return "상승 종료 지점 도착 교통 분리 대기";
+  if (reason == "route_crossing" || reason == "shared_leg") return "비행경로 교차 시각 분리 대기";
+  return "공통 상승 경로 선행기 이탈 대기";
 }
 
 [[nodiscard]] std::optional<Geodetic> ClimbEnd(const Route& route) {
@@ -312,9 +325,13 @@ void ScenarioEngine::StartGround(const AircraftPtr& aircraft, double now_s) {
     }
     const double hold = boarding ? boarding->duration_s : 0.0;
     PhasePtr fresh;
+    // The corners are rounded once, from the centreline. Rounded again, a drawn bend becomes hundreds of tiny ones, each of them
+    // taken at a crawl.
+    const auto& nodes = phase->detail.taxi_waypoints;
+    const std::vector<Geodetic> centreline = nodes && !nodes->empty() ? FromHere(*aircraft, *nodes) : points;
     for (const double side : {1.0, -1.0}) {
       std::optional<models::PreparedTaxi> candidate =
-          models::PreparePushback(points, heading, MaxOf(0.1, phase->speed_mps), kPushbackHoldS, side);
+          models::PreparePushback(centreline, heading, MaxOf(0.1, phase->speed_mps), kPushbackHoldS, side);
       if (!candidate) break;
       if (!PushbackFits(aircraft, candidate->path, port)) continue;
       GroundMotionProfile& prepared = candidate->profile.value();
@@ -462,32 +479,159 @@ void ScenarioEngine::GroundPermissions(double now_s, const ObservationsPtr& give
   DispatchCarriers(now_s, observations);
 }
 
+// Only where departures and arrivals are taken as separated: there nobody else compares the two columns, and the taxi to the pad
+// can outlast the forecast the departure was cleared with. A landing on the pad the aircraft stands on is no reason to stay: it
+// has to vacate that one.
+std::vector<contracts::DepartureBlocker> ScenarioEngine::ArrivalColumnBlockers(const AircraftPtr& aircraft, const Geodetic& pad) {
+  std::vector<contracts::DepartureBlocker> blockers;
+  if (!terminal->rules.enabled || !terminal->rules.assume_mixed_separated || !policy->psu.assign_gate_after_touchdown) {
+    return blockers;
+  }
+  const PhaseList& phases = aircraft->route->phases;
+  const auto takeoff = std::ranges::find(phases, "takeoff", [](const PhasePtr& phase) { return phase->stage_name; });
+  if (takeoff == phases.end() || (*takeoff)->points.empty()) return blockers;
+  const std::string port = aircraft->flight->origin;
+  const double top_m = (*takeoff)->points.back().altitude_m;
+  const double horizontal_m = policy->pilot.traffic_horizontal_m;
+  const double vertical_m = policy->pilot.traffic_vertical_m;
+  for (const auto& [id, other] : *fleet) {
+    if (other == aircraft || !other->IsAirborne() || !other->flight || !other->route || other->external ||
+        other->flight->destination != port) {
+      continue;
+    }
+    const Permit permit = other->clearance;
+    const bool inside = pad.altitude_m - vertical_m < other->altitude && other->altitude < top_m + vertical_m &&
+                        GreatCircleDistance(pad, other->Position()) < horizontal_m;
+    if (!psu->Reserve().ProtectsApproach(permit.get(), inside) ||
+        SameFato(port, aircraft->flight->departure_fato, permit->fato) || !other->route->descent_index ||
+        other->index < static_cast<std::int64_t>(*other->route->descent_index)) {
+      continue;
+    }
+    const Geodetic& touchdown = other->route->phases.at(other->route->landing_index.value())->points.back();
+    if (!inside && (GreatCircleDistance(pad, touchdown) >= horizontal_m || touchdown.altitude_m >= top_m + vertical_m ||
+                    other->altitude <= pad.altitude_m - vertical_m)) {
+      continue;
+    }
+    blockers.push_back({.flight_id = permit->flight_id,
+                        .aircraft_id = other->aircraft_id,
+                        .operation = "arrival",
+                        .reason = inside ? "occupied_column" : "priority_arrival_column"});
+  }
+  return blockers;
+}
+
+// The other departures of the vertiport, and where the rules forecast arrivals and give stands after the touchdown also everybody
+// whose way leads across or into that of the departure.
+std::vector<contracts::TrafficInSight> ScenarioEngine::TrafficFor(const Aircraft& aircraft, const Geodetic& pad) const {
+  const PsuPolicy& rules = policy->psu;
+  const models::FlightRow& flight = *aircraft.flight;
+  const PhaseList& phases = aircraft.route->phases;
+  const auto takeoff = std::ranges::find(phases, FlightStage::kTakeoff, [](const PhasePtr& phase) { return phase->stage; });
+  const bool in_order = rules.arrival_sequence_policy == "balanced" || rules.arrival_sequence_policy == "reserve";
+  const bool forecast = terminal->rules.enabled && rules.predictive_arrivals && rules.assign_gate_after_touchdown && in_order &&
+                        aircraft.route->descent_index && takeoff != phases.end();
+  const contracts::OutboundFlight departure{aircraft.route, takeoff - phases.begin(), aircraft.heading};
+  double spacing_s = 0.0;
+  bool vacating = false;
+  std::vector<Geodetic> climb{pad};
+  if (forecast) {
+    spacing_s = EntrySpacing(rules, psu->CurrentTuning().landing_separation_s);
+    vacating = std::ranges::any_of(psu->Clearances(PadOperation::kArrival, PermitScope::kActive), [&](const Permit& permit) {
+      return permit->vertiport == flight.origin && permit->fato == flight.departure_fato && !permit->used_s &&
+             psu->Reserve().LevelOf(permit->flight_id) != ReserveLevel::kNone;
+    });
+    for (const PhasePtr& phase : phases) {
+      if (phase->stage == FlightStage::kClimb) climb.insert(climb.end(), phase->points.begin(), phase->points.end());
+    }
+  }
+  std::vector<contracts::TrafficInSight> traffic;
+  for (const auto& [id, other] : *fleet) {
+    if (other.get() == &aircraft || !other->flight || !other->route) continue;
+    const models::FlightRow& theirs = *other->flight;
+    const bool same_climb = (other->phase == "takeoff" || other->phase == "climb") && (other->pilot_active || other->external) &&
+                            theirs.origin == flight.origin;
+    const bool observed = forecast && other->IsAirborne() && !other->failed;
+    const bool inbound =
+        observed && theirs.destination == flight.origin && !SameFato(flight.origin, flight.departure_fato, theirs.arrival_fato);
+    const bool holding = inbound && other->phase == "hold";
+    const bool alone = observed && !other->external && other->route->descent_index;  // its route says where it goes on
+    const auto descent = static_cast<std::int64_t>(other->route->descent_index.value_or(0));
+    const bool before_descent = alone && other->index < descent;
+    const bool comes_down = alone && inbound && other->index == descent;
+    if (!same_climb && !before_descent && !holding && !comes_down) continue;
+
+    contracts::TrafficInSight& seen = traffic.emplace_back();
+    seen.aircraft_id = other->aircraft_id;
+    seen.flight_id = theirs.flight_id;
+    seen.position = other->Position();
+    if (same_climb) seen.climb_end = ClimbEnd(*other->route);
+    seen.inbound = inbound;
+    seen.holding = holding;
+    const std::int64_t segment = other->telemetry->segment_index.value_or(0);
+    if (comes_down) {
+      const Phase& phase = *other->route->phases.at(static_cast<std::size_t>(other->index));
+      const std::int64_t next = std::max<std::int64_t>(0, segment) + 1;  // the point it flies to
+      contracts::DescentInSight& approach = seen.descent.emplace();
+      approach.way.push_back(seen.position);
+      const auto rest = phase.points.begin() + std::min<std::int64_t>(next, std::ssize(phase.points));
+      approach.way.insert(approach.way.end(), rest, phase.points.end());
+      approach.heading_deg = other->heading;
+      if (!holding && phase.detail.psu_bay_leg == next && psu->Reserve().LevelOf(theirs.flight_id) == ReserveLevel::kNone) {
+        approach.to_bay = {other->telemetry->velocity_ned_mps, departure};
+      }
+      approach.vacating = vacating;
+      approach.entry_spacing_s = spacing_s;
+      approach.climb = climb;
+    }
+    if (before_descent) {
+      seen.flight = contracts::FlightInSight{.departure = departure,
+                                             .same_origin = theirs.origin == flight.origin,
+                                             .same_fato = theirs.arrival_fato == flight.arrival_fato,
+                                             .shared_entry = theirs.destination == flight.destination,
+                                             .entry_spacing_s = spacing_s,
+                                             .route = other->route,
+                                             .observed = {.first_index = other->index,
+                                                          .segment_index = segment,
+                                                          .position = seen.position,
+                                                          .velocity_ned_mps = other->telemetry->velocity_ned_mps,
+                                                          .heading_deg = other->heading,
+                                                          .tilt_deg = other->telemetry->tilt_deg,
+                                                          .end_index = std::nullopt}};
+    }
+  }
+  return traffic;
+}
+
 // Asks the pilot on the pad, before the take-off clearance is used up.
 bool ScenarioEngine::DepartureMergeClear(const AircraftPtr& aircraft, double now_s) {
   if (!pilots || !pilots->Abilities().departure_traffic || aircraft->external) return true;
   const std::optional<Geodetic> end = ClimbEnd(*aircraft->route);
   if (!end) return true;
   const Geodetic pad = PhaseNow(*aircraft)->points.back();
-  std::vector<contracts::DepartingAircraft> climbing;
-  for (const auto& [id, other] : *fleet) {
-    if (other == aircraft || (other->phase != "takeoff" && other->phase != "climb") || (!other->pilot_active && !other->external) ||
-        !other->flight || other->flight->origin != aircraft->flight->origin || !other->route) {
-      continue;
-    }
-    if (const auto climb_end = ClimbEnd(*other->route)) {
-      climbing.push_back({other->aircraft_id, other->flight->flight_id, other->Position(), *climb_end});
-    }
-  }
-  const std::vector<contracts::DepartureBlocker> blockers = pilots->DepartureTraffic(pad, *end, climbing, policy->pilot);
+  const bool in_turn = SharesDeckAir();
+  const std::vector<contracts::DepartureBlocker> landing =
+      in_turn ? DeckBlockers(aircraft, PadOperation::kDeparture, now_s) : ArrivalColumnBlockers(aircraft, pad);
+  const std::vector<contracts::DepartureBlocker> leaving =
+      in_turn ? std::vector<contracts::DepartureBlocker>()
+              : pilots->DepartureTraffic(pad, *end, TrafficFor(*aircraft, pad), policy->pilot);
   const std::shared_ptr<const Instruction> previous = aircraft->instruction;
-  if (!blockers.empty()) {
+  if (!landing.empty() || !leaving.empty()) {
     std::vector<std::string> ids;
     Json::List told;
-    for (const contracts::DepartureBlocker& blocker : blockers) {
+    for (const contracts::DepartureBlocker& blocker : landing) {
+      ids.push_back(blocker.aircraft_id);
+      told.push_back(Json::Object({{"aircraft_id", blocker.aircraft_id},
+                                   {"flight_id", blocker.flight_id},
+                                   {"operation", blocker.operation},
+                                   {"reason", blocker.reason}}));
+    }
+    for (const contracts::DepartureBlocker& blocker : leaving) {
       ids.push_back(blocker.aircraft_id);
       told.push_back(blocker.ToRecord());
     }
-    const std::string reason = "공통 상승 경로 선행기 이탈 대기";
+    const std::string reason = landing.empty() ? ReasonToWait(leaving.front().reason)
+                               : in_turn       ? "데크 상공 이용 순서 대기"
+                                               : "착륙편과 이륙 경로 분리 대기";
     if (previous->merge_traffic != ids) {
       Record(now_s, "traffic_advisory", aircraft->flight,
              {{"role", "pic"}, {"action", "yield"}, {"outcome", "hold"}, {"traffic_id", ids[0]}, {"reason", reason},
@@ -502,6 +646,7 @@ bool ScenarioEngine::DepartureMergeClear(const AircraftPtr& aircraft, double now
     aircraft->instruction = std::move(instruction);
     return false;
   }
+  if (in_turn) psu->Deck().Leave(aircraft->flight->flight_id, now_s);
   if (previous->merge_traffic && !previous->merge_traffic->empty()) {
     Record(now_s, "traffic_advisory", aircraft->flight,
            {{"role", "pic"}, {"action", "clear"}, {"reason", "공통 상승 경로 출발 간격 확보"}});
@@ -618,7 +763,7 @@ void ScenarioEngine::ObserveGroundDeparture(const AircraftPtr& aircraft, double 
   const auto gate = std::find_if(gates.begin(), gates.end(), [&](const models::DeckPlace& place) { return *place.id == stand; });
   if (gate == gates.end()) throw std::invalid_argument(port + ": Gate " + stand + "가 실제 레이아웃에 없습니다");
   const Geodetic centre = models::LocalToGlobal(*layout->boarding.frame, gate->center->east_m, gate->center->north_m);
-  const double distance = foundation::geodesy::GreatCircleDistance(centre, aircraft->Position());
+  const double distance = GreatCircleDistance(centre, aircraft->Position());
   if (!aircraft->departed_s && distance > 0.01) {
     aircraft->departed_s = now_s;
     DetailRecord detail{{"delay_s", RoundToDigits(now_s - flight->off_block_s, 1)}};

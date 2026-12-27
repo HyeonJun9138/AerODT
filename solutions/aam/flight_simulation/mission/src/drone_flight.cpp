@@ -501,8 +501,10 @@ DroneFlight::State DroneFlight::Step(double elapsed_s) {
   if (wing_ && comes_down && before.hovering && before.altitude_m < kOnTheGroundM) command = {.climb_mps = -kPressesDownMps};
   const State state = Advance(command, elapsed_s);
   EstimateBattery(state, command, elapsed_s);
+  // Its contact with the ground says so when it rests there. What falls onto it slides or jumps first.
+  const bool touches = state.grounded || (!before.grounded && state.altitude_m < kOnTheGroundM);
   const bool too_fast = !state.hovering && Hypot(before.north_mps, before.east_mps) > kTouchesDownMps;
-  if (state.grounded && wing_ && (too_fast || -before.climb_mps > kHardLandingSinkMps)) {
+  if (touches && wing_ && (too_fast || -before.climb_mps > kHardLandingSinkMps)) {
     Strike(state, "지면");
   } else if (!state.grounded) {
     CheckBuildings(state, before);

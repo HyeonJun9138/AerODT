@@ -147,6 +147,11 @@ void ScenarioEngine::Reset() {
     ConfigureGroundRoutes();
   }
   time_s = opens_s;
+  leaves_together.clear();
+  gate_line.clear();
+  circular_waits.clear();
+  circular_waits_looked_s = 0.0;
+  taxi_ways_meet.clear();
   Renew(events);
   Renew(diagnostics);
   Renew(problems);
@@ -224,8 +229,12 @@ std::shared_ptr<TerminalReservations> ScenarioEngine::MakeTerminal(const Termina
 // ---- functions of their own --------------------------------------------------------------------
 
 TerminalRules TerminalRulesOf(const PsuPolicy& rules) {
-  return {rules.terminal_horizontal_m, rules.terminal_vertical_m, rules.terminal_separation, rules.assume_mixed_separated,
-          rules.assume_distinct_fatos_separated};
+  return {rules.terminal_horizontal_m,
+          rules.terminal_vertical_m,
+          rules.terminal_separation,
+          rules.assume_mixed_separated,
+          rules.assume_distinct_fatos_separated,
+          false};
 }
 
 Geodetic Offset(const Geodetic& from, double bearing_deg, double distance_m) {

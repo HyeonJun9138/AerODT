@@ -37,6 +37,7 @@ struct TerminalRules {
   // Research assumptions: a separation in flight that is assumed, not computed here. Pad and ground checks stay.
   bool assume_mixed_separated{false};           // an arrival and a departure keep right of each other
   bool assume_distinct_fatos_separated{false};  // movements at different pads of one vertiport
+  bool departures_in_turn{false};               // turns keep the departures of one vertiport apart, no assumption
 };
 
 // One flight leaving or reaching one pad.
@@ -129,6 +130,7 @@ class TerminalReservations {
     RouteKey route;
     bool assume_mixed_separated;
     bool assume_distinct_fatos_separated;
+    bool departures_in_turn;
     friend bool operator==(const Question&, const Question&) = default;
   };
   struct Hash {

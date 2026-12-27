@@ -96,6 +96,9 @@ class FlightPhysics {
   // Everything from waypoint `first` on, when the flight still is on its way to `expected_waypoint`.
   virtual bool ReplaceArrival(int expected_waypoint, int first, std::span<const PilotWaypoint> waypoints, double landing_heading_deg) = 0;
   [[nodiscard]] virtual bool ReplacesArrival() const = 0;  // whether the library can do that
+  // While it waits beside its route: goes on with this waypoint, not with `expected_waypoint`. False as well when the library
+  // cannot.
+  virtual bool ContinueFrom(int expected_waypoint, int waypoint) = 0;
 
   virtual void Close() = 0;  // a second time does nothing
 };
@@ -123,6 +126,7 @@ struct PilotFunctions {
   LibraryFunction<const char*(void* flight, int* waypoint, int* landing_yaw_mutable)> guidance_status;
   LibraryFunction<int(void* flight, int expected_waypoint, int first, const double* waypoints, int count, double heading_deg)>
       replace_arrival;
+  LibraryFunction<int(void* flight, int expected_waypoint, int waypoint)> continue_from_v1;
 };
 
 // A flight model that flights can be made of: a compiled one, or what a test puts in its place.
@@ -194,6 +198,7 @@ class NativePilot final : public FlightPhysics {
   [[nodiscard]] bool GuidesLanding() const override { return library_->GuidesLanding(); }
   bool ReplaceArrival(int expected_waypoint, int first, std::span<const PilotWaypoint> waypoints, double landing_heading_deg) override;
   [[nodiscard]] bool ReplacesArrival() const override { return library_->ReplacesArrival(); }
+  bool ContinueFrom(int expected_waypoint, int waypoint) override;
   void Close() override;
 
   [[nodiscard]] const std::shared_ptr<const PilotLibrary>& Library() const { return library_; }

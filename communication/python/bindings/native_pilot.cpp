@@ -50,7 +50,8 @@ constexpr double kNoNumber = std::numeric_limits<double>::quiet_NaN();
   return result;
 }
 
-// Three numbers. No number when there are not three: the flight refuses that with its own words, after the closed flight and the time.
+// Three numbers. No number when there are not three: the flight refuses that with its own words, after the closed flight and
+// the time.
 [[nodiscard]] std::optional<NedPosition> HoldOf(const py::object& hold) {
   if (hold.is_none()) return std::nullopt;
   const auto numbers = Reals(hold);
@@ -95,6 +96,7 @@ void Take(LibraryFunction<Signature>& function, const Addresses& addresses, cons
   Take(functions.set_landing_yaw, addresses, "set_landing_yaw");
   Take(functions.guidance_status, addresses, "guidance_status");
   Take(functions.replace_arrival, addresses, "replace_arrival");
+  Take(functions.continue_from_v1, addresses, "continue_from_v1");
   return functions;
 }
 
@@ -129,43 +131,61 @@ AERODT_PYTHON_BINDING(native_pilot) {
            py::arg("flight_weather") = py::none());
 
   flight_class
-      .def(py::init(&Create), py::arg("library"), py::arg("waypoints"), py::arg("yaw"), py::arg("landing_yaw"), py::arg("tuning") = py::none(),
-           py::kw_only(), py::arg("flight_weather") = py::none())
-      .def_property_readonly("library", [](const NativePilot& flight) { return std::const_pointer_cast<PilotLibrary>(flight.Library()); })
-      .def_property_readonly("handle", [](const NativePilot& flight) -> py::object {
-        if (!flight.Handle()) return py::none();
-        return py::int_(reinterpret_cast<std::uintptr_t>(flight.Handle()));
-      }, "Where the library keeps the flight; None once it is closed.")
-      .def("advance", [](NativePilot& flight, double seconds, const py::object& hold) {
-        const auto place = HoldOf(hold);
-        PilotOutput output;
-        {
-          const py::gil_scoped_release release;
-          output = flight.Advance(seconds, place);
-        }
-        return TupleOf(output);
-      }, py::arg("seconds"), py::arg("hold") = py::none())
-      .def("control_surfaces", [](const NativePilot& flight) -> py::object {
-        const auto degrees = flight.ControlSurfaces();
-        if (!degrees) return py::none();
-        return py::make_tuple((*degrees)[0], (*degrees)[1], (*degrees)[2], (*degrees)[3]);
-      })
-      .def("actuator_observation", [](const NativePilot& flight) { return FromActuatorText(flight.ActuatorObservation()); },
-           "What the rotors, hinges and surfaces measured in the last step; None before the first one and with an older library.")
-      .def("guidance_status", [](const NativePilot& flight) { return FromGuidanceStatus(flight.Guidance()); },
-           "What the guidance is doing, as it says itself.")
-      .def("waypoint_start_s", [](const NativePilot& flight, const py::object& index) {
-        int overflow = 0;
-        const long long number = PyLong_CheckExact(index.ptr()) ? PyLong_AsLongLongAndOverflow(index.ptr(), &overflow) : -1;
-        return flight.WaypointStart(overflow || number > 2'147'483'647 ? -1 : static_cast<int>(std::max(number, -1LL)));
-      }, py::arg("index"), "When the guidance turned to this waypoint, in physics time. None when the library does not tell.")
+      .def(py::init(&Create), py::arg("library"), py::arg("waypoints"), py::arg("yaw"), py::arg("landing_yaw"),
+           py::arg("tuning") = py::none(), py::kw_only(), py::arg("flight_weather") = py::none())
+      .def_property_readonly("library",
+                             [](const NativePilot& flight) { return std::const_pointer_cast<PilotLibrary>(flight.Library()); })
+      .def_property_readonly(
+          "handle",
+          [](const NativePilot& flight) -> py::object {
+            if (!flight.Handle()) return py::none();
+            return py::int_(reinterpret_cast<std::uintptr_t>(flight.Handle()));
+          },
+          "Where the library keeps the flight; None once it is closed.")
+      .def(
+          "advance",
+          [](NativePilot& flight, double seconds, const py::object& hold) {
+            const auto place = HoldOf(hold);
+            PilotOutput output;
+            {
+              const py::gil_scoped_release release;
+              output = flight.Advance(seconds, place);
+            }
+            return TupleOf(output);
+          },
+          py::arg("seconds"), py::arg("hold") = py::none())
+      .def("control_surfaces",
+           [](const NativePilot& flight) -> py::object {
+             const auto degrees = flight.ControlSurfaces();
+             if (!degrees) return py::none();
+             return py::make_tuple((*degrees)[0], (*degrees)[1], (*degrees)[2], (*degrees)[3]);
+           })
+      .def(
+          "actuator_observation", [](const NativePilot& flight) { return FromActuatorText(flight.ActuatorObservation()); },
+          "What the rotors, hinges and surfaces measured in the last step; None before the first one and with an older library.")
+      .def(
+          "guidance_status", [](const NativePilot& flight) { return FromGuidanceStatus(flight.Guidance()); },
+          "What the guidance is doing, as it says itself.")
+      .def(
+          "waypoint_start_s",
+          [](const NativePilot& flight, const py::object& index) {
+            int overflow = 0;
+            const long long number = PyLong_CheckExact(index.ptr()) ? PyLong_AsLongLongAndOverflow(index.ptr(), &overflow) : -1;
+            return flight.WaypointStart(overflow || number > 2'147'483'647 ? -1 : static_cast<int>(std::max(number, -1LL)));
+          },
+          py::arg("index"), "When the guidance turned to this waypoint, in physics time. None when the library does not tell.")
       .def("traffic", &NativePilot::SetTraffic, py::arg("right_m") = 0.0, py::arg("speed_factor") = 1.0, WithoutLock())
       .def("set_landing_yaw", &NativePilot::SetLandingHeading, py::arg("degrees"), WithoutLock(),
            "Another heading for the landing, before the final alignment. False: too late.")
-      .def("replace_arrival", [](NativePilot& flight, int expected_index, int first, const py::object& rows, double landing_yaw) {
-        const auto waypoints = WaypointsOf(rows);
-        const py::gil_scoped_release release;
-        return flight.ReplaceArrival(expected_index, first, waypoints, landing_yaw);
-      }, py::arg("expected_index"), py::arg("first"), py::arg("waypoints"), py::arg("landing_yaw"))
+      .def(
+          "replace_arrival",
+          [](NativePilot& flight, int expected_index, int first, const py::object& rows, double landing_yaw) {
+            const auto waypoints = WaypointsOf(rows);
+            const py::gil_scoped_release release;
+            return flight.ReplaceArrival(expected_index, first, waypoints, landing_yaw);
+          },
+          py::arg("expected_index"), py::arg("first"), py::arg("waypoints"), py::arg("landing_yaw"))
+      .def("continue_from", &NativePilot::ContinueFrom, py::arg("expected_index"), py::arg("next"), WithoutLock(),
+           "While it waits beside its route: goes on with this waypoint. False: refused, or the library cannot do that.")
       .def("close", &NativePilot::Close, WithoutLock());
 }

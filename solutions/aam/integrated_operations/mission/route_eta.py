@@ -13,6 +13,22 @@ travel_time = _native.travel_time
 EntryEstimates = _native.EntryEstimates
 
 
+def entry_path(route, policy, **observation):
+    """[(seconds, (latitude, longitude, altitude)), ...] of the points up to the beginning of the descent, from the observed state on.
+
+    `observation` as for `remaining_seconds`, without `end_index`. Empty once the descent has begun.
+    """
+    return _native.entry_path(vehicle_flight_models.catalog(), route, policy, **observation)
+
+
+def flown_path(route, policy, horizon_s, **observation):
+    """[(seconds, (latitude, longitude, altitude)), ...] of the way its pilot will fly, second by second, for at most `horizon_s`.
+
+    `observation` as for `remaining_seconds`; with `stops_at` it goes on to that place only.
+    """
+    return _native.flown_path(vehicle_flight_models.catalog(), route, policy, horizon_s, **observation)
+
+
 def remaining_seconds(route, policy, **observation):
     """Seconds to an exclusive phase boundary, from plan or observed state.
 

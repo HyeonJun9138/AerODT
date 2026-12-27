@@ -109,14 +109,27 @@ std::shared_ptr<const FlightModel> ReadModel(const std::string& id, const Json& 
 EtaPerformance ReadTiming(const Json& entry, const std::filesystem::path& packages) {
   const Json values = ReadJson(FolderOf(packages, entry) / "eta_estimation.json");
   if (values.Get("schema_version") != Json(1)) throw std::invalid_argument("eta_estimation: unsupported schema");
-  const EtaPerformance timing{.acceleration_mps2 = values.At("acceleration_mps2").AsReal(),
-                              .turn_acceleration_mps2 = values.At("turn_acceleration_mps2").AsReal(),
-                              .turn_speed_mps = values.At("turn_speed_mps").AsReal(),
-                              .transition_s = values.At("transition_s").AsReal()};
+  EtaPerformance timing{.acceleration_mps2 = values.At("acceleration_mps2").AsReal(),
+                        .turn_acceleration_mps2 = values.At("turn_acceleration_mps2").AsReal(),
+                        .turn_speed_mps = values.At("turn_speed_mps").AsReal(),
+                        .transition_s = values.At("transition_s").AsReal(),
+                        .corners = {}};
   for (const double value :
        {timing.acceleration_mps2, timing.turn_acceleration_mps2, timing.turn_speed_mps, timing.transition_s}) {
     if (!std::isfinite(value) || value <= 0.0) {
       throw std::invalid_argument("eta_estimation: coefficients must be finite and positive");
+    }
+  }
+  if (const Json* const given = values.Find("corners")) {
+    EtaPerformance::Corners& corners = timing.corners;
+    corners = {.rotor_mps = given->At("rotor_mps").AsReal(),
+               .wing_mps = given->At("wing_mps").AsReal(),
+               .lateral_mps2 = given->At("lateral_mps2").AsReal(),
+               .braking_response_s = given->At("braking_response_s").AsReal(),
+               .budgets_braking = given->Find("budgets_braking") && given->At("budgets_braking").AsBool()};
+    for (const double value : {corners.rotor_mps, corners.wing_mps, corners.lateral_mps2, corners.braking_response_s}) {
+      if (!std::isfinite(value) || value < 0.0)
+        throw std::invalid_argument("eta_estimation: corners must be finite and not negative");
     }
   }
   return timing;

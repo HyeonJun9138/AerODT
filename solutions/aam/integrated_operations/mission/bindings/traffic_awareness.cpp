@@ -51,6 +51,14 @@ AERODT_PYTHON_BINDING(traffic_awareness) {
   module.def("arriving", [](const py::handle& row) { return mission::Arriving(TrafficRowWithoutPlaceOf(row)); });
   module.def("arrival_priority",
              [](const py::handle& row) { return mission::PriorityOfArrival(TrafficRowWithoutPlaceOf(row)); });
+  module.def(
+      "merge_priorities",
+      [](const py::handle& given) {
+        std::vector<mission::TrafficRow> rows;
+        for (const py::handle row : given) rows.push_back(TrafficRowWithoutPlaceOf(row));
+        return mission::MergePriorities(rows);
+      },
+      py::arg("rows"));
   module.def("resumed_approach", [](const py::handle& row, const py::handle& policy, double horizon)
       -> std::optional<std::tuple<std::tuple<double, double, double>, double>> {
     const auto observed = TrafficRowOf(row);

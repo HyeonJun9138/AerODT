@@ -2,14 +2,15 @@
 
 // The pilots of a scenario: every aircraft in the air has one that flies its route on physics of its own.
 //
-// The traffic manager gives the permissions. A pilot reads the state of its own aircraft, flies what it was given and decides what a
-// pilot decides: what it does about the traffic, when it asks for a landing, whether it lifts off behind somebody else.
+// The traffic manager gives the permissions. A pilot reads the state of its own aircraft, flies what it was given and decides
+// what a pilot decides: what it does about the traffic, when it asks for a landing, whether it lifts off behind somebody else.
 //
 //   auto libraries = std::make_shared<VehiclePilotLibraries>(root, models, dynamics);
 //   PilotFleet pilots(libraries, models, {.policy = policy, .tuning = TuningOf(*policy), .crew = PilotCrew::Of(16, 5, sets)});
 //   pilots.Start("A1", route, heading);
 //   for (every aircraft in the air) pilots.HandOver({"A1", 0.2, std::nullopt});
-//   for (const StepAnswer& answer : pilots.Collect()) ...  // flies them all at once; the answers in the order they were handed over
+//   for (const StepAnswer& answer : pilots.Collect()) ...  // flies them all at once; the answers in the order they were handed
+//   over
 
 #include <array>
 #include <cstddef>
@@ -43,9 +44,9 @@ using engine::contracts::StepRequest;
 // The flight models that cost several times a conventional airframe.
 inline constexpr std::array<std::string_view, 4> kHeavyVariants{"front_tiltrotor_operational", "joby_tiltrotor", "amvlab_tiltrotor",
                                                                 "kp2a_tiltrotor"};
-// Whether an aircraft model is flown by one of them. A front tilt-rotor takes 4 to 6 ms of a performance
-// core for a step of 0.2 s and twice that on an efficiency core, the lightest model about 1 ms. The dynamics decide, not a measured
-// step: on a busy computer light aircraft measured slow. A model nobody knows is not heavy.
+// Whether an aircraft model is flown by one of them. A front tilt-rotor takes 4 to 6 ms of a performance core for a step of 0.2
+// s and twice that on an efficiency core, the lightest model about 1 ms. The dynamics decide, not a measured step: on a busy
+// computer light aircraft measured slow. A model nobody knows is not heavy.
 [[nodiscard]] bool IsHeavy(const models::FlightModelCatalog& models, const std::optional<std::string>& model);
 
 // The states of a flight within one step, for a reader that wants them closer together than the steps are.
@@ -77,8 +78,9 @@ class PilotFleet final : public engine::contracts::PilotSeat {
   bool SetLandingYaw(const std::string& aircraft_id, double heading_deg) override;
   [[nodiscard]] bool CanReplaceArrival(const std::string& aircraft_id) const override;
   bool ReplaceArrival(const std::string& aircraft_id, std::shared_ptr<const Route> route) override;
-  // Every step flies in `Collect`, the longest first: a thread that begins with one when the others are done keeps everybody waiting.
-  // A defect of the program is thrown when all of them are flown.
+  bool ContinueFrom(const std::string& aircraft_id, std::int64_t phase_index, std::int64_t segment_index) override;
+  // Every step flies in `Collect`, the longest first: a thread that begins with one when the others are done keeps everybody
+  // waiting. A defect of the program is thrown when all of them are flown.
   void HandOver(StepRequest request) override;
   std::vector<StepAnswer> Collect() override;
   StepAnswer Advance(const StepRequest& request) override;
@@ -86,8 +88,12 @@ class PilotFleet final : public engine::contracts::PilotSeat {
   [[nodiscard]] engine::contracts::ArrivalRequestDecision DecideArrivalRequest(
       const engine::contracts::ArrivalRequestSituation& situation) const override;
   [[nodiscard]] std::vector<engine::contracts::DepartureBlocker> DepartureTraffic(
-      const Geodetic& start, const Geodetic& climb_end, std::span<const engine::contracts::DepartingAircraft> others,
+      const Geodetic& start, const Geodetic& climb_end, std::span<const engine::contracts::TrafficInSight> others,
       const PilotPolicy& policy) const override;
+  [[nodiscard]] double SlowestOnWing(const engine::simulation::Route& route,
+                                     const engine::simulation::PilotPolicy& policy) const override;
+  [[nodiscard]] std::vector<engine::contracts::FlownPlace> FlownWay(const engine::contracts::WayAhead& ahead, double horizon_s,
+                                                                    const PilotPolicy& policy) const override;
   [[nodiscard]] std::vector<Geodetic> SeparationCandidates(const engine::contracts::SeparationRow& own,
                                                            std::span<const engine::contracts::SeparationRow> rows,
                                                            const PilotPolicy& policy) const override;
@@ -135,8 +141,8 @@ class PilotFleet final : public engine::contracts::PilotSeat {
   struct Flight {
     std::shared_ptr<RouteFlight> route_flight;
     bool heavy{};
-    // How long the last two steps out of `Collect` were flown. The next one will take about as long as the shorter of them: the other
-    // may have waited for a processor.
+    // How long the last two steps out of `Collect` were flown. The next one will take about as long as the shorter of them: the
+    // other may have waited for a processor.
     std::array<double, 2> took_s{kNotFlownYet, kNotFlownYet};
     std::shared_ptr<Step> last_step{};  // that was asked for
   };
@@ -204,10 +210,14 @@ class PilotFleet::Step final : public FlightStep {
 [[nodiscard]] engine::contracts::ArrivalRequestDecision ArrivalRequestDecisionOf(const engine::contracts::ArrivalRequestSituation& situation,
                                                                                  double lead_s);
 
-// The departures a take-off would meet where the climbs end, by flight. A follower can catch up with its leader there while it turns
-// its rotors forward. A pad that is only reserved is no traffic yet, and corridors that lead apart are flown together.
+// The aircraft in the air that a take-off now would come too close to, by flight, each with the first reason found.
+//
+// A follower can catch up with its leader where the climbs end, while it turns its rotors forward. An arrival can wait in that
+// place, or come down through the climb. With everybody else the two paths up to the queue at the destination are compared in
+// time. A pad that is only reserved is no traffic yet, and corridors that lead apart are flown together.
 [[nodiscard]] std::vector<engine::contracts::DepartureBlocker> DepartureTrafficOf(
-    const Geodetic& start, const Geodetic& climb_end, std::span<const engine::contracts::DepartingAircraft> others, const PilotPolicy& policy);
+    const Geodetic& start, const Geodetic& climb_end, std::span<const engine::contracts::TrafficInSight> others,
+    const PilotPolicy& policy, const models::FlightModelCatalog& models);
 
 // What an automatic pilot reads back of the slot PSU gave it: whether the charge lasts, and how long it could still wait. Nothing
 // without a slot, and for an aircraft a person flies.

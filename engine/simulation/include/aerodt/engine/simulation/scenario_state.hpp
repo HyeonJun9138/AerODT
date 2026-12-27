@@ -74,6 +74,7 @@ struct Hold {
   bool separation{};  // it moved aside for somebody; this name and the next two are written only when they are true
   bool psu_queue{};
   bool manual{};
+  bool stands_back{};  // on its way, for somebody who crosses it; it goes on from there
   std::optional<Geodetic> rejoin;
   std::optional<double> seconds;         // rehearsal: the wait it is drawn for, and with it `sequence`, which may be null
   std::optional<std::int64_t> sequence;
@@ -333,6 +334,8 @@ struct ReviewedRouteKey {
   std::string stand;
   std::array<double, 3> rejoin{};         // where the approach goes on: latitude, longitude, altitude
   std::array<double, 3> descent_start{};  // the first point of the present descent
+  std::vector<std::array<double, 3>> kept;  // the points of it that stay, up to the bay; none without a bay to keep
+  bool any_way{};                           // also over places that the way to the old pad does not touch
   friend bool operator==(const ReviewedRouteKey&, const ReviewedRouteKey&) = default;
 };
 struct ReviewedRouteKeyHash {

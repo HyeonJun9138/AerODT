@@ -360,20 +360,48 @@ def situation(rng, now):
                 adjacent_fatos=rng.choice((['F1'], ['F1', 'F2'], ('F1', 'F2', 'F3'), [], {'F1', 'F2'})),
                 arrival_conflicts=[arrival_row(rng, now) for _ in range(rng.choice((0, 0, 1, 1, 2, 5)))],
                 predictive_arrivals=rng.random() < .9, terminal_enabled=rng.random() < .9,
-                distinct_fatos_separated=rng.random() < .3)
+                distinct_fatos_separated=rng.random() < .3, taxi_s=rng.choice((0., 0., 40., -5., rng.uniform(0., 200.))),
+                climb_s=rng.choice((0., 52., rng.uniform(0., 90.))))
 
 
 def blockers(rng):
     now = rng.choice((0., 500., 25000.5))
     named = situation(rng, now)
     if rng.random() < .2:
-        for name in rng.sample(list(named), 5):
+        for name in rng.sample(list(named), 6):
             del named[name]
     odd = [rng.choice((dict(flight_id='X', reason='terminal_overlap'), dict(flight_id='X'),
                        dict(flight_id='X', reason=None)))] if rng.random() < .15 else []
     return ('blockers', now, tuning(rng, .3), named, odd, rng.choice((None, 'open', 'closed', 'silent', 'unknown')),
             dict(needed=rng.choice((now, now+60., now-30., now+rng.uniform(0., 300.))), conflict=rng.random() < .15,
-                 booked=rng.choice((None, now, now+100.)), repeat=rng.random() < .5))
+                 booked=rng.choice((None, now, now+100.)), repeat=rng.random() < .5,
+                 arrivals=[deferred(rng, index) for index in range(rng.choice((0, 0, 1, 2, 3)))]))
+
+
+def deferred(rng, index):
+    """An arrival to the pad of the departure or the next one, its battery, and how far it has come."""
+    return dict(name=rng.choice((f'A{index}', f'A{index}', 'K1')), fato=rng.choice(('F1', 'F1', 'F1', 'F2')), defer=rng.random() < .85,
+                eta=rng.choice((30., 100., rng.uniform(0., 300.))), holding=rng.random() < .6,
+                soc=rng.choice((60., 22., 24., 12., rng.uniform(5., 60.))), stage=rng.choice(('asks', 'asks', 'comes down', 'comes down', 'may land', 'has landed')))
+
+
+def let_in(service, arrivals, now):
+    for row in arrivals:
+        service.request_arrival(flight_id=row['name'], vertiport='VP001', fato=row['fato'], stand='G1', earliest_s=now+row['eta'], now_s=now,
+                                defer_stand=row['defer'])
+    seen = {row['name']: dict(eta_s=now+row['eta'], remaining_s=row['eta'], unimpeded_touchdown_soc_pct=row['soc'],
+                              hold_soc_pct_per_s=.05, reserve_soc_pct=20., critical_soc_pct=10., holding=row['holding'], approach_ready=True,
+                              gate_cost_pct=.5) for row in arrivals}
+    service.refresh_arrivals(seen, now)
+    for name, row in seen.items():
+        service.reserve_priority.assess(service.clearance(name), row, now)
+    for row in arrivals:
+        if row['stage'] != 'asks':
+            attempt(service.begin_approach, row['name'], now)
+        if row['stage'] in ('may land', 'has landed'):
+            attempt(service.commit_final_arrival, row['name'], now)
+        if row['stage'] == 'has landed':
+            attempt(service.mark_used, row['name'], ARRIVAL, now)
 
 
 def run_blockers(psu, now, given, named, odd, facility, asked):
@@ -384,9 +412,15 @@ def run_blockers(psu, now, given, named, odd, facility, asked):
         service.attach_vertiports(operators, now_s=now - (60. if facility == 'silent' else 0.))
         if facility == 'closed':
             operators.set_operational_state('VP001', 'fato', 'F1', 'closed', now_s=now)
+    let_in(service, asked['arrivals'], now)
     found = attempt(service.departure_blockers, flight_id='K1', origin='VP001', fato='F1', now_s=now, **named)
     if not isinstance(found, list):
         return found
+    def told(**moved):
+        return [(row['flight_id'], row['reason']) for row in service.departure_blockers(
+            flight_id='K1', origin='VP001', fato='F1', now_s=now, **{**named, **moved}) if 'arrival' in str(row.get('reason'))]
+
+    limits = [turning_point(lambda seconds, name=name: told(**{name: seconds}), low, 600.) for name in ('taxi_s', 'climb_s') for low in (-50., 0.)]
     text, untouched = json.dumps(found, ensure_ascii=False), all(row is not given for row in found
                                                                  for given in named.get('terminal_conflicts', ()))
     rows = found + odd
@@ -399,7 +433,7 @@ def run_blockers(psu, now, given, named, odd, facility, asked):
     return (found, text, untouched, [(answer.state, answer.reason, answer.blockers, answer.granted,
                                       answer.clearance and answer.clearance.as_dict()) for answer in (first, *answers)],
             [answer.clearance is service.clearance('K1', DEPARTURE) for answer in answers], list(service.pad('VP001', 'F1').slots),
-            rows == found + odd)
+            rows == found + odd, limits)
 
 
 # ---- how many pads are kept for departures ----------------------------------------------------------------------------------
@@ -903,7 +937,7 @@ class Day:
     def observation(self, flight):
         rng, now = self.rng, self.now
         remaining = max(0., flight['remaining_s'] + rng.choice((0., 0., rng.uniform(-4., 4.), rng.uniform(-30., 60.))))
-        row = dict(eta_s=now+remaining, remaining_s=remaining, approach_ready=rng.random() < .92, manual=flight['manual'])
+        row = dict(eta_s=now+remaining, remaining_s=remaining, approach_ready=rng.random() < .92, manual=flight['manual'], holding=rng.random() < .3)
         if not row['approach_ready'] and rng.random() < .5:
             row['approach_wait_reason'] = rng.choice(('지상 이동 경로 대기', '', None))
         if rng.random() < .85:
@@ -941,7 +975,8 @@ class Day:
                          fato=flight['departure_fato'], now_s=now, terminal_conflicts=[terminal_row(rng)] if rng.random() < .05
                          else [], pad_occupants=occupants, adjacent_fatos=beside,
                          arrival_conflicts=[self.conflict(permit) for permit in service.clearances(kind=ARRIVAL, active_only=True)
-                                            if rng.random() < .3])
+                                            if rng.random() < .3],
+                         taxi_s=rng.choice((0., rng.uniform(0., 90.))), climb_s=rng.choice((0., 52.)))
         ready = now + rng.choice((0., 45., rng.uniform(0., 90.)))
         landing = self.call('committed_arrival_conflict', service.committed_arrival_conflict, vertiport=flight['origin'],
                             adjacent_fatos=beside, needed_by_s=ready+60.)

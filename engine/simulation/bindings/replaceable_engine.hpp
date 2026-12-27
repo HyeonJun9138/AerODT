@@ -83,15 +83,64 @@ class ReplaceableEngine final : public ScenarioEngine, public communication::pyt
   using ScenarioEngine::ScenarioEngine;
 
   enum Method : std::size_t {
-    kClose, kLayout, kGroundHeightAt, kStandPlaceOf, kRouteOf, kBuildRoute, kWarmEntryEstimates, kRecord, kAuditClearances,
-    kActivePadOwner, kCommitFinalArrival, kReleasePadsByOwner, kDepartureGroundProposals, kArrivalGroundProposals,
-    kPendingDepartureIds, kArrivalDepartureCapacity, kDepartureBlockers, kSelectFatos, kOptionsOf, kPrepareDeparture,
-    kRefreshPredictions, kAskPsu, kReviewArrivalAllocation, kPreviewArrivalEntry, kMeterArrivalEntry, kGroundXy,
-    kGroundObservationsNow, kPushbackFits, kFly, kObserveNative, kNativeFailed, kArrive, kBuildWaitingRoute, kNearQueueEntry,
-    kQueueObservations, kQueueTransferClear, kQueueReturnClear, kQueueAnchor, kArrivalQueueRank, kHoldingPlaces,
-    kQueueCandidates, kQueueInstruction, kAtFinalGate, kRemaining, kComputeRemaining, kRouteLegEta, kArrivalEntryRoute,
-    kGatePathBlockers, kAssignLandedGates, kEnsureArrivalGate, kStates, kState, kSummary, kFlightDetail, kAdvancePlayback,
-    kStep, kStepObservations,
+    kClose,
+    kLayout,
+    kGroundHeightAt,
+    kStandPlaceOf,
+    kRouteOf,
+    kBuildRoute,
+    kWarmEntryEstimates,
+    kRecord,
+    kAuditClearances,
+    kActivePadOwner,
+    kCommitFinalArrival,
+    kReleasePadsByOwner,
+    kDepartureGroundProposals,
+    kArrivalGroundProposals,
+    kPendingDepartureIds,
+    kArrivalDepartureCapacity,
+    kDepartureBlockers,
+    kSelectFatos,
+    kOptionsOf,
+    kPrepareDeparture,
+    kRefreshPredictions,
+    kAskPsu,
+    kReviewArrivalAllocation,
+    kPreviewArrivalEntry,
+    kMeterArrivalEntry,
+    kGroundXy,
+    kGroundObservationsNow,
+    kPushbackFits,
+    kFly,
+    kObserveNative,
+    kNativeFailed,
+    kArrive,
+    kBuildWaitingRoute,
+    kNearQueueEntry,
+    kQueueObservations,
+    kQueueTransferClear,
+    kQueueReturnClear,
+    kQueueAnchor,
+    kArrivalQueueRank,
+    kHoldingLegClear,
+    kHoldingPlaces,
+    kQueueCandidates,
+    kQueueInstruction,
+    kAtFinalGate,
+    kRemaining,
+    kComputeRemaining,
+    kRouteLegEta,
+    kArrivalEntryRoute,
+    kGatePathBlockers,
+    kAssignLandedGates,
+    kEnsureArrivalGate,
+    kStates,
+    kState,
+    kSummary,
+    kFlightDetail,
+    kAdvancePlayback,
+    kStep,
+    kStepObservations,
   };
 
   // ---- the day: scenario_engine.cpp ----
@@ -100,7 +149,8 @@ class ReplaceableEngine final : public ScenarioEngine, public communication::pyt
   }
   // A function in its place gives a dict. The last one it gave is kept with what was read from it.
   LayoutPtr Layout(const std::string& vertiport) const override {
-    if (!methods.Replaced(kLayout)) return ScenarioEngine::Layout(vertiport);  // before the lock: every deck of a picture asks here
+    // Before the lock: every deck of a picture asks here.
+    if (!methods.Replaced(kLayout)) return ScenarioEngine::Layout(vertiport);
     const py::gil_scoped_acquire lock;
     LayoutPtr own;
     const py::object given = methods.Call<py::object>(
@@ -297,6 +347,10 @@ class ReplaceableEngine final : public ScenarioEngine, public communication::pyt
   std::int64_t ArrivalQueueRank(const AircraftPtr& aircraft) override {
     const auto native = [&] { return ScenarioEngine::ArrivalQueueRank(aircraft); };
     return methods.Call<std::int64_t>(kArrivalQueueRank, *this, native, aircraft);
+  }
+  bool HoldingLegClear(const Geodetic& start, const Geodetic& target) const override {
+    return methods.Call<bool>(
+        kHoldingLegClear, *this, [&] { return ScenarioEngine::HoldingLegClear(start, target); }, start, target);
   }
   // A function in its place gives anything Python can walk through, like QueueCandidates.
   std::vector<BayCandidate> HoldingPlaces(const Geodetic& anchor, std::int64_t rank, double horizontal_m) const override {
@@ -590,18 +644,64 @@ class ReplaceableEngine final : public ScenarioEngine, public communication::pyt
   communication::python::SeatSlot<TerminalReservations> terminal_slot;
 
   // In the order of the enumeration.
-  mutable communication::python::Replacements methods{
-      "close", "_layout", "_ground_height", "_stand_place", "route", "_build_route", "_warm_entry_estimates", "_record",
-      "_audit_clearances", "_active_pad_owner", "_commit_final_arrival", "_release_pads_by_owner",
-      "_departure_ground_proposals", "_arrival_ground_proposals", "_pending_departure_ids", "_arrival_departure_capacity",
-      "_departure_blockers", "_select_fatos", "_departure_options", "_prepare_departure", "_refresh_predictions", "_ask_psu",
-      "_review_arrival_allocation", "_preview_arrival_entry", "_meter_arrival_entry", "_ground_xy",
-      "_ground_observations_now", "_pushback_fits", "_fly", "_observe_native", "_native_failed", "_arrive",
-      "_build_waiting_route", "_near_queue_entry", "_queue_observations", "_queue_transfer_clear", "_queue_return_clear",
-      "_queue_anchor", "_arrival_queue_rank", "_holding_places", "_queue_candidates", "_queue_instruction", "_at_final_gate",
-      "_remaining_native", "_compute_remaining_native", "_route_leg_eta", "_arrival_entry_route", "_gate_path_blockers",
-      "_assign_landed_gates", "_ensure_arrival_gate", "states", "_state", "summary", "flight_detail", "advance_playback",
-      "_step", "_step_observations"};
+  mutable communication::python::Replacements methods{"close",
+                                                      "_layout",
+                                                      "_ground_height",
+                                                      "_stand_place",
+                                                      "route",
+                                                      "_build_route",
+                                                      "_warm_entry_estimates",
+                                                      "_record",
+                                                      "_audit_clearances",
+                                                      "_active_pad_owner",
+                                                      "_commit_final_arrival",
+                                                      "_release_pads_by_owner",
+                                                      "_departure_ground_proposals",
+                                                      "_arrival_ground_proposals",
+                                                      "_pending_departure_ids",
+                                                      "_arrival_departure_capacity",
+                                                      "_departure_blockers",
+                                                      "_select_fatos",
+                                                      "_departure_options",
+                                                      "_prepare_departure",
+                                                      "_refresh_predictions",
+                                                      "_ask_psu",
+                                                      "_review_arrival_allocation",
+                                                      "_preview_arrival_entry",
+                                                      "_meter_arrival_entry",
+                                                      "_ground_xy",
+                                                      "_ground_observations_now",
+                                                      "_pushback_fits",
+                                                      "_fly",
+                                                      "_observe_native",
+                                                      "_native_failed",
+                                                      "_arrive",
+                                                      "_build_waiting_route",
+                                                      "_near_queue_entry",
+                                                      "_queue_observations",
+                                                      "_queue_transfer_clear",
+                                                      "_queue_return_clear",
+                                                      "_queue_anchor",
+                                                      "_arrival_queue_rank",
+                                                      "_holding_leg_clear",
+                                                      "_holding_places",
+                                                      "_queue_candidates",
+                                                      "_queue_instruction",
+                                                      "_at_final_gate",
+                                                      "_remaining_native",
+                                                      "_compute_remaining_native",
+                                                      "_route_leg_eta",
+                                                      "_arrival_entry_route",
+                                                      "_gate_path_blockers",
+                                                      "_assign_landed_gates",
+                                                      "_ensure_arrival_gate",
+                                                      "states",
+                                                      "_state",
+                                                      "summary",
+                                                      "flight_detail",
+                                                      "advance_playback",
+                                                      "_step",
+                                                      "_step_observations"};
 
  private:
   [[nodiscard]] std::vector<const communication::python::HoldsPython*> Parts() const {

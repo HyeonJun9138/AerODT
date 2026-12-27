@@ -104,6 +104,7 @@ namespace aerodt::engine::simulation {
   static const Key kReady("approach_ready"), kWaitReason("approach_wait_reason"), kDuration("unimpeded_duration_s");
   static const Key kDescent("final_descent_s"), kVacate("pad_vacate_s"), kTouchdownSoc("unimpeded_touchdown_soc_pct");
   static const Key kHoldSoc("hold_soc_pct_per_s"), kReserveSoc("reserve_soc_pct"), kCriticalSoc("critical_soc_pct");
+  static const Key kGateCost("gate_cost_pct"), kHolding("holding");
   constexpr double kNoNumber = std::numeric_limits<double>::quiet_NaN();
   contracts::ArrivalObservation seen;
   if (!IsMapping(row)) {
@@ -117,10 +118,12 @@ namespace aerodt::engine::simulation {
   }
   if (const auto ready = FieldIf(row, kReady); ready.ptr() == Py_False) seen.approach_ready = false;
   if (const auto reason = FieldIf(row, kWaitReason)) seen.approach_wait_reason = communication::python::Text(reason);
+  seen.holding = communication::python::Truthy(FieldIf(row, kHolding));
   seen.manual = communication::python::Truthy(FieldIf(row, kManual));
   seen.unimpeded_duration_s = NumberIf(row, kDuration);
   seen.final_descent_s = NumberIf(row, kDescent);
   seen.pad_vacate_s = NumberIf(row, kVacate);
+  seen.gate_cost_pct = NumberIf(row, kGateCost);
   seen.unimpeded_touchdown_soc_pct = NumberIf(row, kTouchdownSoc);
   seen.hold_soc_pct_per_s = NumberIf(row, kHoldSoc);
   seen.reserve_soc_pct = NumberIf(row, kReserveSoc);

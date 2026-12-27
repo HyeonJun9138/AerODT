@@ -20,6 +20,11 @@ namespace {
 
 using foundation::numeric::MaxOf;
 
+constexpr double kWaitsInTheAirS = 45.0;    // over its destination: a forecast that far ahead is no better than that
+constexpr double kWorthAnotherPadS = 30.0;  // earlier than on its own
+constexpr double kLeastStepS = 5.0;
+constexpr int kLooksForPlaces = 20;
+
 [[nodiscard]] PhasePtr GateOutOf(const Route& route) {
   const auto found = std::ranges::find(route.phases, "gate_out", [](const PhasePtr& phase) { return phase->stage_name; });
   return found != route.phases.end() ? *found : nullptr;
@@ -41,9 +46,8 @@ template <typename Counts>
 
 }  // namespace
 
-std::string ArrivalPadOf(const Route& route, const models::FlightRow& flight) {
-  const auto& fato = route.arrival->fato;
-  return fato && !fato->empty() ? *fato : flight.arrival_fato;
+std::string PadOf(const std::shared_ptr<const RouteEnd>& end, const std::string& planned) {
+  return end && end->fato && !end->fato->empty() ? *end->fato : planned;
 }
 
 std::string EntryWaitReason(const models::FlightRow& flight) {
@@ -149,11 +153,25 @@ std::shared_ptr<EntryBooking> ScenarioEngine::PreviewArrivalEntry(const Aircraft
   touchdowns.reserve(others.size());
   for (const auto& [owner, expected_s] : others) touchdowns.push_back(expected_s);
   std::ranges::sort(touchdowns);
-  double previous_s = -std::numeric_limits<double>::infinity();
-  for (const double expected_s : touchdowns) {
-    const double occupied_s = MaxOf(expected_s, previous_s + spacing_s);
-    previous_s = occupied_s;
-    if (std::abs(touchdown_s - occupied_s) < spacing_s) touchdown_s = occupied_s + spacing_s;
+  const auto keep_apart = [&] {
+    double previous_s = -std::numeric_limits<double>::infinity();
+    for (const double expected_s : touchdowns) {
+      const double occupied_s = MaxOf(expected_s, previous_s + spacing_s);
+      previous_s = occupied_s;
+      if (std::abs(touchdown_s - occupied_s) < spacing_s) touchdown_s = occupied_s + spacing_s;
+    }
+  };
+  keep_apart();
+  // Others take off and land there on the pads beside. It would have to let them go first in the air: it waits on its stand.
+  if (SharesDeckAir() && !aircraft->external) {
+    const double lands_in_s = psu->Deck().PortOf(key.vertiport).lands_in_s;
+    for (int again = 0; again < kLooksForPlaces; ++again) {
+      const DeckUse own{.from_s = touchdown_s - lands_in_s, .lands = true, .pad = key.fato.value_or("")};
+      const double waits_s = WaitsOverDeck(key.vertiport, own_id, own, mature_booking != nullptr);
+      if (waits_s <= kWaitsInTheAirS) break;
+      touchdown_s += MaxOf(waits_s - kWaitsInTheAirS, kLeastStepS);
+      keep_apart();
+    }
   }
   slot->entry_s = touchdown_s - offset_s;
   slot->departure_s = now_s + (touchdown_s - desired_s);
@@ -178,6 +196,7 @@ bool ScenarioEngine::MeterArrivalEntry(const AircraftPtr& aircraft, const Flight
     if (now_s + 1e-6 >= booked->departure_s) {
       const auto slot = PreviewArrivalEntry(aircraft, flight, route, now_s, true, booked);
       if (slot->departure_s <= now_s + 0.5) return true;  // the times it was promised stay as they are
+      if (TakesOtherPad(aircraft, flight, route, slot->departure_s - kWorthAnotherPadS, now_s)) return false;
       const auto landing_offset_s = slot->landing_offset_s ? slot->landing_offset_s : booked->landing_offset_s;
       *booked = *slot;
       booked->landing_offset_s = landing_offset_s;

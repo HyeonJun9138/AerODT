@@ -32,7 +32,7 @@ void DefineBaysMethods(EngineClass& engine) {
                &ScenarioEngine::PlannedHoldingRank, Given("aircraft"), Given("flight"), Given("route"));
   DefineMethod(engine, "_holding_floor", &ScenarioEngine::HoldingFloorAt, py::arg("latitude"), py::arg("longitude"),
                py::arg("radius"), py::arg("open_ground_margin_m") = 5.0);
-  DefineMethod(engine, "_holding_leg_clear", &ScenarioEngine::HoldingLegClear, py::arg("start"), py::arg("target"));
+  DefineReplaceable(engine, methods, "_holding_leg_clear", &ScenarioEngine::HoldingLegClear, py::arg("start"), py::arg("target"));
   DefineMethod(engine, "_holding_endpoint", &ScenarioEngine::HoldingEndpoint, py::arg("node"), py::arg("fallback"));
   DefineReplaceable(engine, methods, "_holding_places", &ScenarioEngine::HoldingPlaces, py::arg("anchor"), py::arg("rank"),
                     py::arg("horizontal_m"));

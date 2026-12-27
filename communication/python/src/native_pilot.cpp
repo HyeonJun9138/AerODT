@@ -54,6 +54,7 @@ PilotLibrary::PilotLibrary(const std::filesystem::path& file) : file_(Resolved(f
   exports.TakeIf(functions_.actuator_observation_v1, "actuator_observation_v1");
   exports.TakeIf(functions_.control_surfaces, "control_surfaces");
   if (ReplacesArrival()) exports.Take(functions_.replace_arrival, "replace_arrival");
+  exports.TakeIf(functions_.continue_from_v1, "continue_from_v1");
   if (GuidesLanding()) {
     exports.Take(functions_.set_landing_yaw, "set_landing_yaw");
     exports.Take(functions_.guidance_status, "guidance_status");
@@ -196,6 +197,14 @@ bool NativePilot::ReplaceArrival(int expected_waypoint, int first, std::span<con
   if (!AllFinite(numbers) || !std::isfinite(landing_heading_deg)) throw std::invalid_argument("non-finite arrival update");
   const int answer = library_->Functions().replace_arrival(flight_, expected_waypoint, first, numbers.data(),
                                                            static_cast<int>(waypoints.size()), landing_heading_deg);
+  if (answer < 0) throw library_->Problem();
+  return answer != 0;
+}
+
+bool NativePilot::ContinueFrom(int expected_waypoint, int waypoint) {
+  RequireOpen();
+  if (!library_->Functions().continue_from_v1) return false;
+  const int answer = library_->Functions().continue_from_v1(flight_, expected_waypoint, waypoint);
   if (answer < 0) throw library_->Problem();
   return answer != 0;
 }

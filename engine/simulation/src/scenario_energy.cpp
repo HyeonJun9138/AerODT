@@ -93,16 +93,18 @@ void ChargeAtStand(ScenarioEngine& engine, const AircraftPtr& aircraft, double n
   const auto is_same = [](const Geodetic& a, const Geodetic& b) {
     return a.latitude_deg == b.latitude_deg && a.longitude_deg == b.longitude_deg;
   };
+  const auto& centreline = ground.detail.taxi_waypoints;
+  const std::vector<Geodetic>& way = centreline && !centreline->empty() ? *centreline : ground.points;
   std::vector<PadVacate>& known = engine.pad_vacates;
   for (const PadVacate& answer : known) {
     if (answer.speed_mps == speed_mps && answer.radius_m == radius_m && answer.early_release == early_release &&
-        std::ranges::equal(answer.way, ground.points, is_same)) {
+        std::ranges::equal(answer.way, way, is_same)) {
       return answer.seconds;
     }
   }
   if (known.size() >= kPadVacatesKept) known.erase(known.begin());
-  const double seconds = PadVacateSeconds(ground.points, speed_mps, radius_m, early_release);
-  known.push_back({ground.points, speed_mps, radius_m, early_release, seconds});
+  const double seconds = PadVacateSeconds(way, speed_mps, radius_m, early_release);
+  known.push_back({way, speed_mps, radius_m, early_release, seconds});
   return seconds;
 }
 
@@ -255,10 +257,10 @@ double PadVacateSeconds(std::span<const Geodetic> points, double speed_mps, doub
   return taxi.duration_s;
 }
 
-std::pair<double, double> TerminalSeconds(const Aircraft& aircraft, const PilotPolicy& pilot, const Phase& landing,
-                                          const Phase* ground, double height_m, double rate_mps, double route_s) {
+std::pair<double, double> TerminalSeconds(const Aircraft& aircraft, const Route& route, const PilotPolicy& pilot,
+                                          const Phase& landing, const Phase* ground, double height_m, double rate_mps,
+                                          double route_s) {
   double final_s = VerticalLandingSeconds(height_m, rate_mps);
-  const Route& route = *aircraft.route;
   const double distance_m = GreatCircleDistance(aircraft.Position(), landing.points.front());
   const double capture_m = MaxOf(0.1, pilot.hover_capture_m);
   const auto& guidance = aircraft.telemetry->guidance;
@@ -284,13 +286,13 @@ std::pair<double, double> TerminalSeconds(const Aircraft& aircraft, const PilotP
   return {final_s, MaxOf(route_s, approach_s + final_s)};
 }
 
-contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr& aircraft, double remaining_s) {
+contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr& aircraft, double remaining_s, RoutePtr route) {
   const models::EnergyProfile& profile = *aircraft->energy->profile;
   const double pct_per_kw_s = 100.0 / (profile.capacity_kwh * 3600.0);
   const double load = static_cast<double>(aircraft->passengers);
   const double hover_kw = DemandKw(profile, models::FlightStage::kHold, 0.0, 0.0, 0.0, load);
   const double landing_kw = DemandKw(profile, models::FlightStage::kLanding, 0.0, 0.0, 0.0, load);
-  const RoutePtr route = aircraft->route;
+  if (!route) route = aircraft->route;
   const std::shared_ptr<const DecisionPolicy> policy = engine.policy;
   const std::size_t landing_index = route->landing_index.value();
   const Phase& landing = *route->phases[landing_index];
@@ -307,7 +309,7 @@ contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr&
   double final_s = height_m / rate_mps;
   if (engine.pilots && !aircraft->external) {
     std::tie(final_s, remaining_s) =
-        TerminalSeconds(*aircraft, policy->pilot, landing, ground, height_m, rate_mps, remaining_s);
+        TerminalSeconds(*aircraft, *route, policy->pilot, landing, ground, height_m, rate_mps, remaining_s);
   }
   const double landing_s = MinOf(final_s, remaining_s);
   double transit_s = 0.0;
@@ -321,6 +323,8 @@ contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr&
   const double transit_kw = Draw(engine, aircraft, route->phases.at(static_cast<std::size_t>(aircraft->index))->stage);
   const double drawn_kw_s =
       transit_kw * transit_s + landing_kw * landing_s + hover_kw * (remaining_s - landing_s - transit_s);
+  const double gate_kw = DemandKw(profile, models::FlightStage::kGateIn, 1.0, 0.0, 0.0, load);
+  seen.gate_cost_pct = ground ? gate_kw * ground->duration_s * pct_per_kw_s : 0.0;
   seen.unimpeded_touchdown_soc_pct = aircraft->energy->soc_pct - drawn_kw_s * pct_per_kw_s;
   seen.hold_soc_pct_per_s = hover_kw * pct_per_kw_s;
   seen.final_descent_s = final_s;

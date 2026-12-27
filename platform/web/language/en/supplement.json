@@ -52,6 +52,8 @@
   "{}-{}-{} {}:{}:{} UTC 재생": "{}-{}-{} {}:{}:{} UTC replay",
   "{}-{}-{} 예시 비행계획 FPL_all.csv": "{}-{}-{} example flight plan FPL_all.csv",
   "예시 비행계획 FPL_all.csv": "Example flight plan FPL_all.csv",
+  "{}-{}-{} 예시 비행계획": "{}-{}-{} example flight plan",
+  "예시 비행계획": "Example flight plan",
   "인천": "Incheon",
   "{}분 {}초 후": "in {} min {} s",
   "{}초 후": "in {} s",

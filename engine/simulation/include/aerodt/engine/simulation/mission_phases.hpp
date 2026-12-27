@@ -43,6 +43,7 @@ struct PhaseDetail {
   std::optional<std::string> segment;                                // the letter of the corridor section
   std::optional<double> right_offset_m;                              // how far right of the centreline it is flown
   std::optional<double> right_room_m;                                // and how much further right there is room to give way
+  std::vector<Geodetic> lane_merge;  // on a descent: where it leaves its lane, and what follows before the pad
   std::optional<std::vector<std::string>> supplied_waypoints;
   std::optional<std::vector<std::string>> taxi_nodes;
   std::optional<std::pair<double, double>> tilt_deg;  // where the rotors point at both ends

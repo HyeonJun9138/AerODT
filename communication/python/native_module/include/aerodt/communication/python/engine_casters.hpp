@@ -1,13 +1,14 @@
 #pragma once
 
-// The small keys and pairs of the day engine as Python knows them. For every binding that takes or gives records of scenario_state.hpp.
+// The small keys and pairs of the day engine as Python knows them. For every binding that takes or gives records of
+// scenario_state.hpp.
 //
 //   a planned flight        (row, route)                   a place in the rings    (bearing, tier, ring)
 //   a queue at an entry     ('VP1',) or ('VP1', 'F1')       a stretch of taxi way   (from_m, to_m)
 //   a point of a track      (time, latitude, longitude, altitude)
 //
-// A binding that uses this file names "flight_schedule", "mission_phases" and "skid_transport" among those that have to be loaded
-// before it.
+// A binding that uses this file names "flight_schedule", "mission_phases" and "skid_transport" among those that have to be
+// loaded before it.
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -144,22 +145,28 @@ struct type_caster<aerodt::engine::simulation::PlannedFlight> {
   }
 };
 
-// The key of an arrival review: (pad, stand, where the approach goes on, the first point of the present descent).
+// The key of an arrival review: (pad, stand, where the approach goes on, the first point of the present descent, the points of
+// it that stay).
 template <>
 struct type_caster<aerodt::engine::simulation::ReviewedRouteKey> {
-  PYBIND11_TYPE_CASTER(aerodt::engine::simulation::ReviewedRouteKey, const_name("tuple[str, str, tuple, tuple]"));
+  PYBIND11_TYPE_CASTER(aerodt::engine::simulation::ReviewedRouteKey, const_name("tuple[str, str, tuple, tuple, tuple]"));
   using Geodetic = aerodt::foundation::geodesy::Geodetic;
 
   bool load(handle source, bool convert) {
     Geodetic rejoin, descent_start;
-    if (!LoadTuple(source, convert, value.fato, value.stand, rejoin, descent_start)) return false;
+    std::vector<Geodetic> kept;
+    if (!LoadTuple(source, convert, value.fato, value.stand, rejoin, descent_start, kept)) return false;
     value.rejoin = {rejoin.latitude_deg, rejoin.longitude_deg, rejoin.altitude_m};
     value.descent_start = {descent_start.latitude_deg, descent_start.longitude_deg, descent_start.altitude_m};
+    value.kept.clear();
+    for (const Geodetic& point : kept) value.kept.push_back({point.latitude_deg, point.longitude_deg, point.altitude_m});
     return true;
   }
   static handle cast(const aerodt::engine::simulation::ReviewedRouteKey& key, return_value_policy, handle) {
     const auto place = [](const std::array<double, 3>& at) { return pybind11::make_tuple(at[0], at[1], at[2]); };
-    return pybind11::make_tuple(key.fato, key.stand, place(key.rejoin), place(key.descent_start)).release();
+    pybind11::tuple kept(key.kept.size());
+    for (std::size_t at = 0; at < key.kept.size(); ++at) kept[at] = place(key.kept[at]);
+    return pybind11::make_tuple(key.fato, key.stand, place(key.rejoin), place(key.descent_start), kept).release();
   }
 };
 

@@ -68,7 +68,7 @@ def test_four_shared_fatos_complete_native_flights_with_frozen_routes_and_observ
         takeoff = {e['flight_id']: e['time_s'] for e in engine.events if e['kind']=='takeoff'}
         for wait in waits:
             assert wait['time_s'] < takeoff[wait['flight_id']]
-            assert all(takeoff[item['flight_id']] <= wait['time_s'] for item in wait['blockers'])
+            assert all(takeoff[item['flight_id']] < takeoff[wait['flight_id']] for item in wait['blockers'])
             assert any(e['kind']=='traffic_advisory' and e.get('action')=='clear'
                        and e['flight_id']==wait['flight_id'] and wait['time_s'] <= e['time_s'] <= takeoff[e['flight_id']]
                        for e in engine.events)

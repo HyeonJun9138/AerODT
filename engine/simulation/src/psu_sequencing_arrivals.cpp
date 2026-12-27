@@ -128,15 +128,21 @@ Permit PsuSequencer::AssignArrivalStand(const std::string& flight_id, const std:
 
 // Reserves the replacement, commits the intent, then releases the old. `apply_route` is synchronous and must either accept
 // atomically or leave the flight as it is. No physics step runs inside this transaction.
-bool PsuSequencer::ReassignArrival(const std::string& flight_id, const std::string& fato, const std::string& stand,
+bool PsuSequencer::ReassignArrival(const std::string& flight_id, const std::string& fato, const std::optional<std::string>& stand,
                                    double eta_s, double now_s, const ApplyRoute& apply_route) {
   const Permit permit = FindClearance(flight_id);
-  if (!permit || !permit->Active() || permit->used_s || permit->approach_started_s || fato == permit->fato) return false;
+  if (!permit || !permit->Active() || permit->used_s || fato == permit->fato) return false;
+  const bool deferred = permit->deferred_stand.value_or(false);
+  if (permit->approach_started_s && !deferred) return false;
+  if (permit->final_authorized_s || deferred == stand.has_value()) return false;
+  const bool in_need = reserve_->LevelOf(flight_id) != ReserveLevel::kNone;
+  const bool closed = monitor_ && monitor_->OutOfService(permit->vertiport, contracts::ResourceType::kFato, permit->fato, now_s);
+  if (deferred && !in_need && !closed && !Deck().Asks(flight_id, now_s)) return false;
   const std::string vertiport = permit->vertiport;
   const std::string old_fato = permit->fato;
   const std::string old_stand = permit->stand.value_or("");
-  const bool had_reservation = stands_->Reservation(vertiport, stand) == flight_id;
-  stands_->Reserve(vertiport, stand, flight_id);
+  const bool had_reservation = stand && stands_->Reservation(vertiport, *stand) == flight_id;
+  if (stand) stands_->Reserve(vertiport, *stand, flight_id);
   PadTimeline& pad = Pad({vertiport, fato});
   std::vector<PadSlot> old_slots = pad.slots;
   const double cleared_s =
@@ -145,7 +151,7 @@ bool PsuSequencer::ReassignArrival(const std::string& flight_id, const std::stri
   pad.Hold(cleared_s, tuning_->landing_separation_s, flight_id, PadOperation::kArrival);
   const auto take_back = [&] {
     pad.slots = std::move(old_slots);
-    if (!had_reservation) stands_->Unreserve(vertiport, stand, flight_id);
+    if (stand && !had_reservation) stands_->Unreserve(vertiport, *stand, flight_id);
   };
   bool accepted = false;
   try {
@@ -175,10 +181,18 @@ bool PsuSequencer::ReassignArrival(const std::string& flight_id, const std::stri
   permit->gate_release_aircraft_id.reset();
   permit->gate_available_s.reset();
   permit->landing_staging.reset();
-  permit->reason = "착륙 자원 재배정 " + old_fato + "/" + FirstText(old_stand, "-") + " → " + fato + "/" + stand;
+  if (deferred) {
+    permit->reason = (in_need  ? "잔량 보호 착륙장 변경 "
+                      : closed ? "닫힌 착륙장 변경 "
+                               : "출발편이 있는 착륙장 변경 ") +
+                     old_fato + " → " + fato + ", 접지 후 주기장 배정";
+    permit->gate_reason = permit->reason;
+    return true;
+  }
+  permit->reason = "착륙 자원 재배정 " + old_fato + "/" + FirstText(old_stand, "-") + " → " + fato + "/" + *stand;
   permit->gate_reason = permit->reason;
   std::vector<std::string> choices = StandsAt(vertiport);
-  if (choices.empty()) choices.push_back(stand);
+  if (choices.empty()) choices.push_back(*stand);
   stand_choices_[flight_id] = std::move(choices);
   return true;
 }
@@ -292,12 +306,21 @@ void PsuSequencer::RefreshArrivals(const ArrivalObservations& observations, doub
   }
   SortExpected(expected, now_s, buffer_s);
 
+  std::vector<ObservedArrival> waiting_arrivals;
+  waiting_arrivals.reserve(expected.size());
+  for (const auto& [permit, observed] : expected) waiting_arrivals.push_back({permit.get(), observed});
+  const auto yields_to = reserve_->Precedence(waiting_arrivals, tuning_->landing_separation_s);
+
   // By pad, in the order the first of each comes.
   std::vector<std::pair<PadKey, std::vector<Expected>>> queues;
   for (const Expected& arrival : expected) {
     const auto& [permit, observed] = arrival;
     permit->eta_s = MaxOf(now_s, observed->eta_s);
     permit->prediction_s = now_s;
+    if (const auto leader = yields_to.find(permit->flight_id); leader != yields_to.end()) {
+      Suspend(*permit, now_s, "잔량 보호 우선 착륙 " + leader->second);
+      continue;
+    }
     // Initial approach keeps its place when it becomes ready again, but only final authority can override a departure reserve.
     if (!permit->final_authorized_s) {
       if (observed->approach_ready == false) {
@@ -416,16 +439,22 @@ bool PsuSequencer::BeginApproach(const std::string& flight_id, double now_s, dou
   return true;
 }
 
-// One final landing grant per pad, until the pad was observed to be free.
-bool PsuSequencer::CommitFinalArrival(const std::string& flight_id, double now_s) {
+// One final landing grant per pad, until the pad was observed to be free. Where the air over the deck is shared the turn there
+// is the order of the landings: neither a slot nor the start of the approach may keep somebody from it, else the one in its bay
+// would wait for the slot of one that cannot come past it.
+bool PsuSequencer::CommitFinalArrival(const std::string& flight_id, double now_s, bool by_turn) {
   const Permit permit = FindClearance(flight_id);
   if (!permit || !permit->Active()) return false;
   if (permit->final_authorized_s) return true;
-  const PadKey pad{permit->vertiport, permit->fato};
-  const bool booked = std::ranges::any_of(Pad(pad).slots, [&](const PadSlot& slot) {
-    return slot.flight_id == flight_id && slot.operation == PadOperation::kArrival;
-  });
-  if (!booked || PadCommitted(pad, flight_id)) return false;
+  if (by_turn) {
+    if (!permit->approach_started_s) permit->approach_started_s = now_s;
+  } else {
+    const PadKey pad{permit->vertiport, permit->fato};
+    const bool booked = std::ranges::any_of(Pad(pad).slots, [&](const PadSlot& slot) {
+      return slot.flight_id == flight_id && slot.operation == PadOperation::kArrival;
+    });
+    if (!booked || PadCommitted(pad, flight_id)) return false;
+  }
   permit->final_authorized_s = now_s;
   return true;
 }

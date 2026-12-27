@@ -172,9 +172,20 @@ RoutePtr ScenarioEngine::RouteOf(const FlightPtr& flight) {
   const auto& ground = row.departure_ground_route;
   // How many people board is part of the way: the aircraft stays on its stand until the last of them is aboard.
   const std::int64_t aboard = std::min(row.passengers, CabinOf(row));
-  const RouteKey key = RouteKey::Of({TypeOf(asset)->package, row.origin, row.destination, row.departure_stand, row.arrival_stand,
-                                     row.seat_class, KeyOf(row.route_path), row.departure_fato, row.arrival_fato, asset,
-                                     ground && ground->route_id ? RouteKey(*ground->route_id) : RouteKey(), aboard});
+  RouteKey::Parts parts{TypeOf(asset)->package,
+                        row.origin,
+                        row.destination,
+                        row.departure_stand,
+                        row.arrival_stand,
+                        row.seat_class,
+                        KeyOf(row.route_path),
+                        row.departure_fato,
+                        row.arrival_fato,
+                        asset,
+                        ground && ground->route_id ? RouteKey(*ground->route_id) : RouteKey(),
+                        aboard};
+  if (SharesDeckAir()) parts.push_back("lane-to-deck");
+  const RouteKey key = RouteKey::Of(std::move(parts));
   const auto known = routes.find(key);
   RoutePtr route;
   if (known != routes.end()) {
@@ -236,8 +247,13 @@ RoutePtr ScenarioEngine::BuildRoute(const FlightPtr& flight, const RouteKey& key
     return ResolvedHeight(point.altitude_m, point.datum, point.latitude_deg, point.longitude_deg, decks_m);
   };
   const auto deck_at = [this](const std::string& vertiport) { return DeckHeightOf(vertiport); };
+  const auto middle_of = [this](const std::string& vertiport) {
+    return models::LocalToGlobal(*Layout(vertiport)->boarding.frame, 0.0, 0.0);
+  };
+  const std::optional<models::DeckPair> decks =
+      SharesDeckAir() ? std::optional(models::DeckPair{middle_of(row.origin), middle_of(row.destination)}) : std::nullopt;
   PhaseList phases =
-      ProjectedPhases(plan, supplied.get(), altitude_of, deck_at, route_clearance ? &*route_clearance : nullptr);
+      ProjectedPhases(plan, supplied.get(), altitude_of, deck_at, route_clearance ? &*route_clearance : nullptr, decks);
   const auto route = std::make_shared<Route>(key, std::move(phases), EndOf(plan.arrival, true), EndOf(plan.departure, false),
                                              plan.choice.flight_model.At("id").AsText());
   route->boarding = WalkOf(plan.boarding);

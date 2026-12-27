@@ -12,11 +12,13 @@ import pytest
 
 from engine.contracts.prediction import PredictionWaypoint
 from engine.simulation import decision_policy
+from engine.simulation.scenario_engine import Phase, Route
 from engine.simulation.scenario_state import Aircraft
 from foundation.native import load
 from solutions.aam.integrated_operations.mission import scenario_pilots
 from solutions.aam.integrated_operations.mission.scenario_pilots import ScenarioPilots
 from tests.native_parity.pilots_through_cpp import ThroughCpp
+from tests.native_parity.plain import turning_point
 
 native = load('pilot_seat_checks')
 RULES = decision_policy.defaults()['pilot']
@@ -31,6 +33,7 @@ def cases():
     path = Path(__file__).resolve().parents[1] / 'native_parity/cases/scenario_pilots.py'
     spec = importlib.util.spec_from_file_location('cases_of_scenario_pilots', path)
     module = importlib.util.module_from_spec(spec)
+    module.turning_point = turning_point  # worker.py gives it to the cases
     spec.loader.exec_module(module)
     return module
 
@@ -220,7 +223,17 @@ def test_python_pilots_are_told_what_the_engine_always_told_them():
     parked = dict(aircraft_id='B', latitude_deg=37.6, longitude_deg=127.1, altitude_m=20., airborne=False)
     waiting = dict(aircraft_id='A', latitude_deg=37.5, longitude_deg=127., altitude_m=300., airborne=True, speed_mps=3., heading_deg=20.,
                    instruction={'traffic_id': 'B'}, guidance={'landing_yaw_mutable': True}, separation_target=PLACE)
-    departing = dict(aircraft_id='C', flight_id='F7', position=PLACE, climb_end=(37.51, 127., 300.))
+    departing = dict(aircraft_id='C', flight_id='F7', position=PLACE, climb_end=(37.51, 127., 300.), inbound=False, holding=False)
+    away, home = (Route(name, [Phase('takeoff', '', [PLACE, (37.5, 127., 200.)], 40., 2.5), Phase('climb', '', [(37.5, 127., 200.), (37.51, 127., 300.)], 60., 30.),
+                               Phase('descent', '', [(37.51, 127., 300.), (37.52, 127., 90.)], 60., 10.), Phase('landing', '', [(37.52, 127., 90.), (37.52, 127., 20.)], 50., 1.2)],
+                        {}, {}) for name in ('away', 'home'))
+    outbound = dict(takeoff_index=0, departure_heading=10.)
+    landing = dict(aircraft_id='D', flight_id='F8', position=PLACE, climb_end=None, inbound=True, holding=False, approach=[PLACE, (37.52, 127., 90.)],
+                   approach_heading=None, bay_velocity=None, outbound=away, **outbound, vacating=True, entry_spacing_s=150.,
+                   climb=[PLACE, (37.5, 127., 200.), (37.51, 127., 300.)])
+    crossing = dict(aircraft_id='E', flight_id='F9', position=PLACE, climb_end=None, inbound=False, holding=False, same_origin=False, same_fato=True,
+                    departure_route=away, **outbound, entry_spacing_s=150., shared_entry=True, route=home, first_index=1, heading=90., segment_index=0,
+                    velocity=(1., 2., -3.), tilt_deg=None)
     readback = dict(fato='F1', order=2, reported_s=12., expected_wait_s=30., touchdown_soc_pct=40., reserve_soc_pct=30., critical_soc_pct=20.,
                     level='reserve', reason='', reserve_hold_budget_s=5., critical_hold_budget_s=9.)
     pilots = SimpleNamespace(
@@ -241,9 +254,14 @@ def test_python_pilots_are_told_what_the_engine_always_told_them():
     assert own is rows[1] and own['guidance']['landing_yaw_mutable'] is True and own['separation_target'] == PLACE
     assert (own['instruction']['traffic_id'], rows[0]['airborne'], rows[0]['aircraft_id']) == ('B', False, 'B')
     assert caller.separation_clear(waiting, PLACE, [parked, waiting], RULES) is True and told['clear'][0][1] == PLACE
-    assert caller.departure_traffic(PLACE, (37.51, 127., 300.), [departing], RULES) == [
+    assert caller.departure_traffic(PLACE, (37.51, 127., 300.), [departing, landing, crossing], RULES) == [
         dict(flight_id='F7', aircraft_id='C', operation='departure', reason='climb_merge')]
-    assert told['departure'][0][:3] == (PLACE, (37.51, 127., 300.), [departing])
+    start, end, seen = told['departure'][0][:3]
+    assert (start, end, seen[0]) == (PLACE, (37.51, 127., 300.), departing)
+    assert [list(row) for row in seen] == [list(departing), list(landing), list(crossing)]
+    for row, given in zip(seen, (departing, landing, crossing)):
+        for name, value in given.items():
+            assert row[name] is value if isinstance(value, Route) else row[name] == value, name
     asked = dict(remaining_s=170., phase_index=2, descent_index=4, near_entry=False)
     assert caller.arrival_request_decision(**asked) == dict(due=True, lead_s=180., remaining_s=170., reason='lead_time', owner='pilot')
     assert told['asks'] == ((), asked)

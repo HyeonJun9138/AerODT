@@ -111,6 +111,12 @@ class PythonFlight final : public FlightPhysics {
   [[nodiscard]] bool ReplacesArrival() const override {
     return Asked([&] { return Truthy(py::getattr(Object().attr("library"), "arrival_reassignment_capable", py::none())); });
   }
+  bool ContinueFrom(int expected_waypoint, int waypoint) override {
+    return Asked([&] {
+      const py::object goes_on = flight_.Attribute("continue_from");
+      return !goes_on.is_none() && Truthy(goes_on(expected_waypoint, waypoint));
+    });
+  }
   void Close() override {
     Asked([&] { Object().attr("close")(); });
   }

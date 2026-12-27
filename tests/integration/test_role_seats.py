@@ -27,7 +27,7 @@ ADAPTER = {"pilots": ("python_pilot_seat.cpp", "PythonPilots"), "ground_control"
 # The PSU is asked in C++. Its methods have the names of the Protocol there, but for these.
 PSU_CALLERS = ("engine/simulation/src", "engine/simulation/bindings", "solutions/aam/integrated_operations/mission/src")
 PSU_NAMES = {"FindClearance": "clearance", "CurrentTuning": "tuning", "Stands": "_stands",
-             "Pad": "_pads", "Pads": "_pads"}
+             "Reserve": "reserve_priority", "Pad": "_pads", "Pads": "_pads"}
 # Declared for others than the engine.
 NOT_ASKED = {"psu": {"bundle_order", "committed_arrival_earliest"}, "ground_control": {"configure_routes"}}
 SEATS = {

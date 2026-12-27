@@ -12,6 +12,7 @@
 
 #include "aerodt/engine/simulation/scenario_engine.hpp"
 #include "aerodt/foundation/numeric/exact_math.hpp"
+#include "aerodt/models/scheduled_route.hpp"
 #include "aerodt/models/terminal_paths.hpp"
 
 namespace aerodt::engine::simulation {
@@ -24,6 +25,9 @@ using foundation::numeric::MinOf;
 using models::FlightStage;
 
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
+constexpr double kSamePlaceM = 1.0;
+constexpr double kSeeksEveryS = 5.0;
+constexpr double kFartherOutM = 400.0;  // than the outer ring of the operator
 
 [[nodiscard]] const Phase& DescentOf(const Route& route) { return *route.phases.at(route.descent_index.value()); }
 [[nodiscard]] const Geodetic& LandingStart(const Route& route) {
@@ -37,12 +41,6 @@ constexpr double kInfinity = std::numeric_limits<double>::infinity();
   return std::all_of(seen.begin(), seen.end(), [&](const TrafficObservation& other) {
     return other.owner == owner || !Nearby(point, other.position, apart);
   });
-}
-
-// The pad an arrival is for: that of its permit, else that of its route, else that of the plan.
-[[nodiscard]] std::string PadOfArrival(const Route& route, const models::FlightRow& flight) {
-  const std::optional<std::string>& planned = route.arrival->fato;
-  return planned && !planned->empty() ? *planned : flight.arrival_fato;
 }
 
 }  // namespace
@@ -120,6 +118,16 @@ bool SurveyedCorridorBlocked(const Geodetic& point, std::span<const CorridorEdge
   });
 }
 
+std::vector<Geodetic> WithoutMerge(const Phase& descent) {
+  std::vector<Geodetic> points = descent.points;
+  for (const Geodetic& turn : descent.detail.lane_merge) {
+    std::erase_if(points, [&](const Geodetic& point) {
+      return point.latitude_deg == turn.latitude_deg && point.longitude_deg == turn.longitude_deg;
+    });
+  }
+  return points;
+}
+
 std::size_t HoldingSegment(std::span<const Geodetic> points, const Geodetic& pad, double radius_m) {
   std::size_t nearest = 0;
   double least = kInfinity;
@@ -168,12 +176,13 @@ std::optional<WaitingRoute> ScenarioEngine::BuildWaitingRoute(const AircraftPtr&
   std::vector<Geodetic> approach;
   bool direct = true;
   if (obstacles) {
-    if (descent.points.size() < 2) return std::nullopt;
+    const std::vector<Geodetic> published = WithoutMerge(descent);
+    if (published.size() < 2) return std::nullopt;
     bay_leg = HoldingLegIndex(route);
-    const auto split = descent.points.begin() + bay_leg + 1;
-    prefix.assign(descent.points.begin(), split);
+    const auto split = published.begin() + bay_leg + 1;
+    prefix.assign(published.begin(), split);
     entry = prefix.back();
-    approach.assign(split, descent.points.end());
+    approach.assign(split, published.end());
   } else if (to_landing) {
     // The live queue is layered around the landing start. Release goes directly there instead of replaying the old entry.
     approach = {LandingStart(*route)};
@@ -183,6 +192,11 @@ std::optional<WaitingRoute> ScenarioEngine::BuildWaitingRoute(const AircraftPtr&
   }
   const Geodetic rejoin = approach.at(0);
   std::shared_ptr<BayReservation> r = existing;
+  if (r && !r->planned_route && GreatCircleDistance(r->rejoin, rejoin) > kSamePlaceM) {
+    queue.Release(owner);  // it was kept at the stand, for the approach to another pad
+    r = nullptr;
+  }
+  const bool kept = r != nullptr;
   if (!r) {
     const std::unique_ptr<BayCandidates> candidates = QueueCandidates(aircraft, flight, route);
     r = queue.Reserve(owner, flight->destination, *candidates, rejoin, now_s, Apart(rules),
@@ -222,7 +236,42 @@ std::optional<WaitingRoute> ScenarioEngine::BuildWaitingRoute(const AircraftPtr&
   prepared->boarding = route->boarding;
   prepared->alighting = route->alighting;
   prepared->direct = route->direct;
-  return WaitingRoute{std::move(prepared), std::move(r), !existing};
+  return WaitingRoute{std::move(prepared), std::move(r), !kept};
+}
+
+// Whether it comes to another pad of its destination, and keeps its place in the order of arrivals: every place to wait at its
+// own is taken, or it would leave later than `leaves_s` for that one.
+bool ScenarioEngine::TakesOtherPad(const AircraftPtr& aircraft, const FlightPtr& flight, const RoutePtr& route, double leaves_s,
+                                   double now_s) {
+  if (!SharesDeckAir() || aircraft->external) return false;
+  const std::string& flight_id = flight->flight_id;
+  double& sought_s = psu->Deck().StopOf(flight_id).sought_s;
+  if (now_s - sought_s < kSeeksEveryS) return false;
+  sought_s = now_s;
+  const auto options = OptionsOf(flight, ground_control && ground_control->Abilities().propose_routes);
+  const bool has_place = psu->Waiting().reservations->Contains(flight_id);
+  const PlannedFlight* best = nullptr;
+  for (const PlannedFlight& way : options->available) {
+    if (way.flight->arrival_fato == flight->arrival_fato || way.flight->departure_fato != flight->departure_fato) continue;
+    const double then_s = PreviewArrivalEntry(aircraft, way.flight, way.route, now_s, true)->departure_s;
+    if (then_s >= leaves_s || !BuildWaitingRoute(aircraft, way.flight, way.route, now_s)) continue;
+    psu->Waiting().Release(flight_id);  // this was a question only
+    leaves_s = then_s;
+    best = &way;
+  }
+  if (!best) {
+    if (has_place) BuildWaitingRoute(aircraft, flight, route, now_s);
+    return false;
+  }
+  const PlannedFlight chosen{std::make_shared<models::FlightRow>(*best->flight), best->route};
+  assigned_plans->Set(flight_id, chosen);
+  if (const auto* const booked = entry_forecasts->Find(flight_id)) {
+    **booked = *PreviewArrivalEntry(aircraft, chosen.flight, chosen.route, now_s, true);
+  }
+  RecordDecision(now_s, chosen.flight, "allocate", "selected", "먼저 내릴 수 있는 착륙장으로 변경, 도착 순서 유지",
+                 {{"previous_arrival_fato", flight->arrival_fato}, {"arrival_fato", chosen.flight->arrival_fato}});
+  ForgetReadyDepartures();
+  return true;
 }
 
 // Publishes a bay only with the departure it protects.
@@ -367,6 +416,14 @@ std::vector<TrafficObservation> ScenarioEngine::QueueObservations() {
 
 bool ScenarioEngine::QueueTransferClear(const AircraftPtr& aircraft, const Geodetic& target,
                                         const std::optional<Geodetic>& origin) {
+  return QueueTransferOverGround(aircraft, target, origin) &&
+         psu->Waiting().TransferClear(aircraft->flight->flight_id, origin.value_or(aircraft->Position()), target,
+                                      QueueObservations(), Apart(policy->pilot), policy->pilot.traffic_lookahead_s);
+}
+
+// The same without the traffic: buildings and ground.
+bool ScenarioEngine::QueueTransferOverGround(const AircraftPtr& aircraft, const Geodetic& target,
+                                             const std::optional<Geodetic>& origin) {
   RequireFlight(*aircraft);
   const PilotPolicy rules = policy->pilot;
   const Geodetic position = origin.value_or(aircraft->Position());
@@ -393,7 +450,7 @@ bool ScenarioEngine::QueueTransferClear(const AircraftPtr& aircraft, const Geode
     const double altitude = at(position.altitude_m, target.altitude_m);
     if (altitude < GroundHeightAt(latitude, longitude, unknown) + at(clearance, end_clearance) - 1e-6) return false;
   }
-  return queue.TransferClear(owner, position, target, QueueObservations(), Apart(rules), rules.traffic_lookahead_s);
+  return true;
 }
 
 bool ScenarioEngine::QueueReturnClear(const AircraftPtr& aircraft) {
@@ -412,6 +469,12 @@ bool ScenarioEngine::QueueReturnClear(const AircraftPtr& aircraft) {
   if (QueueTransferClear(aircraft, r->rejoin)) return true;
   const Geodetic level{r->rejoin.latitude_deg, r->rejoin.longitude_deg, aircraft->altitude};
   return GreatCircleDistance(aircraft->Position(), level) > 15 && QueueTransferClear(aircraft, level);
+}
+
+// Whether it is still on its route to the bay that lies on it. The last leg there counts as a return already.
+bool ScenarioEngine::FliesToBay(const AircraftPtr& aircraft, const std::shared_ptr<BayReservation>& reservation) {
+  return (reservation->state == BayState::kEnroute || reservation->state == BayState::kReturning) && reservation->planned_route &&
+         !PlannedBayPassed(aircraft, reservation);
 }
 
 bool ScenarioEngine::PlannedBayPassed(const AircraftPtr& aircraft, const std::shared_ptr<BayReservation>& reservation) {
@@ -465,7 +528,8 @@ Geodetic ScenarioEngine::QueueAnchor(const AircraftPtr& aircraft, const RoutePtr
   if (obstacles) {
     const Phase& descent = DescentOf(*asked);
     if (descent.detail.psu_rejoin) return *descent.detail.psu_rejoin;
-    return descent.points.at(std::min(descent.points.size() - 1, static_cast<std::size_t>(HoldingLegIndex(asked) + 1)));
+    const std::vector<Geodetic> published = WithoutMerge(descent);
+    return published.at(std::min(published.size() - 1, static_cast<std::size_t>(HoldingLegIndex(asked) + 1)));
   }
   if (policy->psu.assign_gate_after_touchdown) return LandingStart(*asked);
   if (aircraft->clearance && aircraft->clearance->approach_started_s &&
@@ -503,7 +567,9 @@ std::int64_t ScenarioEngine::ArrivalQueueRank(const AircraftPtr& aircraft) {
 std::int64_t ScenarioEngine::HoldingLegIndex(const RoutePtr& route) {
   const Phase& descent = DescentOf(*route);
   if (descent.detail.psu_bay_leg) return *descent.detail.psu_bay_leg;
-  return static_cast<std::int64_t>(HoldingSegment(descent.points, LandingStart(*route), policy->psu.hold_min_radius_m));
+  // From its lane an arrival goes to the pad or to its bay, whichever is free, and from the bay straight to the pad.
+  if (!descent.detail.lane_merge.empty()) return std::ssize(WithoutMerge(descent)) - 2;
+  return static_cast<std::int64_t>(HoldingSegment(WithoutMerge(descent), LandingStart(*route), policy->psu.hold_min_radius_m));
 }
 
 // Before it has a permit: how many with a bay at this pad are to land shortly before it.
@@ -511,7 +577,7 @@ std::int64_t ScenarioEngine::PlannedHoldingRank(const AircraftPtr& aircraft, con
   if (aircraft->clearance) return ArrivalQueueRank(aircraft);
   if (!flight->touchdown_s) return 1;
   const double eta = *flight->touchdown_s;
-  const std::string pad = flight->destination + "/" + PadOfArrival(*route, *flight) + "/";
+  const std::string pad = flight->destination + "/" + ArrivalPadOf(*route, *flight) + "/";
   const double horizon = policy->psu.approach_headway_s * policy->psu.approach_capacity;
   std::int64_t ahead = 0;
   for (const auto& [owner, claim] : *psu->Waiting().reservations) {
@@ -578,17 +644,20 @@ class ScenarioEngine::QueueBays final : public BayCandidates {
       const double clearance = to_landing_ ? 5. : rules.traffic_vertical_m;
       const double unknown = engine_.elevation ? kInfinity : 0.;
       if (point.altitude_m < engine_.GroundHeightAt(point.latitude_deg, point.longitude_deg, unknown) + clearance) continue;
-      if (!Blocked(point, rules)) return BayCandidate{name_ + place.slot, point};
+      if (!Blocked(point, rules, place.ring)) return BayCandidate{name_ + place.slot, point};
     }
     return std::nullopt;
   }
 
  private:
-  [[nodiscard]] bool Blocked(const Geodetic& point, const PilotPolicy& rules) const {
-    if (surveyed_) return SurveyedCorridorBlocked(point, edges_, rules.traffic_horizontal_m);
+  [[nodiscard]] bool Blocked(const Geodetic& point, const PilotPolicy& rules, int ring) const {
+    Separation apart = Apart(rules);
+    // The lanes lie beside the centreline. Without a survey the only places are those right beside the pad.
+    if (surveyed_ && engine_.SharesDeckAir()) apart.horizontal_m += models::kRightOffsetM;
+    if (surveyed_) return SurveyedCorridorBlocked(point, ring > 2 ? EdgesOf(corridors_->All()) : edges_, apart.horizontal_m);
     return std::any_of(protected_.begin(), protected_.end(), [&](const CorridorIndex::Corridor* corridor) {
       return HoldingCorridorBlocked(point, engine_.HoldingEndpoint(corridor->from, anchor_.altitude_m),
-                                    engine_.HoldingEndpoint(corridor->to, anchor_.altitude_m), Apart(rules), corridor->width_m);
+                                    engine_.HoldingEndpoint(corridor->to, anchor_.altitude_m), apart, corridor->width_m);
     });
   }
 
@@ -601,7 +670,7 @@ class ScenarioEngine::QueueBays final : public BayCandidates {
     surveyed_ = engine_.obstacles != nullptr;
     const std::string& port = flight.destination;
     const std::string fato =
-        aircraft_->clearance && !aircraft_->clearance->fato.empty() ? aircraft_->clearance->fato : PadOfArrival(route, flight);
+        aircraft_->clearance && !aircraft_->clearance->fato.empty() ? aircraft_->clearance->fato : ArrivalPadOf(route, flight);
     name_ = port + "/" + fato + "/";
     if (surveyed_) {
       const Phase& descent = DescentOf(route);
@@ -614,7 +683,8 @@ class ScenarioEngine::QueueBays final : public BayCandidates {
                              anchor_,
                              inner_m,
                              MaxOf(inner_m, engine_.policy->psu.hold_radius_m),
-                             engine_.route_clearance->SideM()};
+                             engine_.route_clearance->SideM(),
+                             engine_.SharesDeckAir() ? engine_.policy->psu.hold_radius_m + kFartherOutM : 0.0};
       const FlightPtr asked = flight_ ? flight_ : aircraft_->flight;
       const std::int64_t rank = engine_.PlannedHoldingRank(aircraft_, asked, route_);
       const HoldingFloor floor = [this](double latitude_deg, double longitude_deg, double radius_m,
@@ -639,13 +709,18 @@ class ScenarioEngine::QueueBays final : public BayCandidates {
     }
     to_landing_ = engine_.policy->psu.assign_gate_after_touchdown;
     protected_ = to_landing_ ? corridors_->Touching(pads) : corridors_->All();
-    if (surveyed_) {
-      for (const CorridorIndex::Corridor* const corridor : protected_) {
-        edges_.push_back({{corridor->from.latitude_deg, corridor->from.longitude_deg, 0.},
-                          {corridor->to.latitude_deg, corridor->to.longitude_deg, 0.},
-                          corridor->width_m});
-      }
+    if (surveyed_) edges_ = EdgesOf(protected_);
+  }
+
+  [[nodiscard]] static std::vector<CorridorEdge> EdgesOf(const std::vector<const CorridorIndex::Corridor*>& corridors) {
+    std::vector<CorridorEdge> edges;
+    edges.reserve(corridors.size());
+    for (const CorridorIndex::Corridor* const corridor : corridors) {
+      edges.push_back({{corridor->from.latitude_deg, corridor->from.longitude_deg, 0.},
+                       {corridor->to.latitude_deg, corridor->to.longitude_deg, 0.},
+                       corridor->width_m});
     }
+    return edges;
   }
 
   // Where the approach comes from: the last place before the entry.

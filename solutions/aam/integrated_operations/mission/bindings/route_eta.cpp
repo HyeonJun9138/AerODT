@@ -8,6 +8,7 @@
 #include "aerodt/communication/python/direct_values.hpp"
 #include "aerodt/communication/python/geodesy_casters.hpp"
 #include "aerodt/communication/python/pilot_casters.hpp"
+#include "aerodt/solutions/aam/mission/flown_path.hpp"
 
 namespace mission = aerodt::solutions::aam::mission;
 using aerodt::foundation::geodesy::Geodetic;
@@ -48,6 +49,44 @@ AERODT_PYTHON_BINDING(route_eta, "mission_phases", "vehicle_flight_models") {
   }, py::arg("models"), py::arg("route"), py::arg("policy"), py::kw_only(), py::arg("first_index") = 0,
              py::arg("segment_index") = 0, py::arg("position") = py::none(), py::arg("velocity") = py::none(),
              py::arg("heading") = 0.0, py::arg("tilt_deg") = py::none(), py::arg("end_index") = py::none());
+
+  module.def(
+      "flown_path",
+      [](const FlightModelCatalog& models, const py::object& route, const py::object& policy, double horizon_s,
+         std::int64_t first_index, std::int64_t segment_index, const std::optional<Geodetic>& position,
+         const py::object& velocity, const std::optional<double>& heading, const std::optional<double>& tilt_deg,
+         const std::optional<std::int64_t>& end_index, const std::optional<Geodetic>& stops_at) {
+        const auto flown = RouteOf(route);
+        const EtaObservation observed{first_index, segment_index, position, VelocityOf(velocity), heading, tilt_deg, end_index};
+        std::vector<std::pair<double, Geodetic>> path;
+        for (const auto& point : mission::FlownPath(*flown, PilotPolicyOf(policy), models.TimingOf(flown->flight_model), observed,
+                                                    horizon_s, stops_at)) {
+          path.emplace_back(point.seconds, point.place);
+        }
+        return path;
+      },
+      py::arg("models"), py::arg("route"), py::arg("policy"), py::arg("horizon_s"), py::kw_only(), py::arg("first_index") = 0,
+      py::arg("segment_index") = 0, py::arg("position") = py::none(), py::arg("velocity") = py::none(), py::arg("heading") = 0.0,
+      py::arg("tilt_deg") = py::none(), py::arg("end_index") = py::none(), py::arg("stops_at") = py::none());
+
+  module.def(
+      "entry_path",
+      [](const FlightModelCatalog& models, const py::object& route, const py::object& policy, std::int64_t first_index,
+         std::int64_t segment_index, const std::optional<Geodetic>& position, const py::object& velocity,
+         const std::optional<double>& heading, const std::optional<double>& tilt_deg) {
+        const auto flown = RouteOf(route);
+        const EtaObservation observed{first_index, segment_index, position,    VelocityOf(velocity),
+                                      heading,     tilt_deg,      std::nullopt};
+        std::vector<std::pair<double, Geodetic>> path;
+        for (const mission::TimedPoint& point :
+             mission::EntryPath(*flown, PilotPolicyOf(policy), models.TimingOf(flown->flight_model), observed)) {
+          path.emplace_back(point.seconds, point.place);
+        }
+        return path;
+      },
+      py::arg("models"), py::arg("route"), py::arg("policy"), py::kw_only(), py::arg("first_index"), py::arg("segment_index") = 0,
+      py::arg("position") = py::none(), py::arg("velocity") = py::none(), py::arg("heading") = 0.0,
+      py::arg("tilt_deg") = py::none());
 
   py::class_<EntryEstimates>(module, "EntryEstimates")
       .def(py::init([](std::shared_ptr<FlightModelCatalog> models, const py::object& policy) {

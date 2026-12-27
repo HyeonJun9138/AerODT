@@ -1,7 +1,4 @@
 #include "aerodt/engine/simulation/control/simple_flight/front_tiltrotor_controller.hpp"
-#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
-
-#include "aerodt/engine/simulation/control/simple_flight/attitude_tracking.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,11 +11,19 @@
 #include <utility>
 #include <vector>
 
+#include "aerodt/engine/simulation/control/simple_flight/attitude_tracking.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/velocity_tracking.hpp"
+
 namespace aerodt::engine::simulation::control::simple_flight {
 using foundation::math::Vector3;
 using foundation::math::Quaternion;
 using foundation::math::SameBits;
 namespace {
+// Kept between the deceleration asked for and the most the airframe gives, so that the surfaces are not spent on drag.
+constexpr double kBrakingMarginMps2 = 0.05;
+constexpr double kClimbFadesS = 0.3;
+constexpr double kClimbReturnsS = 2.0;
 double Limit(double v, double limit) { return std::clamp(v, -limit, limit); }
 double Wrap(double v) { return std::remainder(v, 2 * std::numbers::pi); }
 }
@@ -45,8 +50,14 @@ FrontTiltrotorController::FrontTiltrotorController(double mass, foundation::math
 void FrontTiltrotorController::Reset() {
   tilt_command_rad_ = 0; elapsed_since_trim_s_ = 1; trim_ = {};
   last_reference_ = {}; reference_rate_ = {}; has_reference_ = false;
-  tilt_permitted_ = false; acceleration_fraction_ = 1; mode_ = FlightMode::multirotor; next_angle_ = {};
-  surface_reserve_limited_=false; surface_recovery_s_=0;
+  tilt_permitted_ = false;
+  acceleration_fraction_ = 1;
+  turn_kept_.reset();
+  mode_ = FlightMode::multirotor;
+  next_angle_ = {};
+  surface_reserve_limited_ = false;
+  surface_recovery_s_ = 0;
+  climb_share_ = 1.;
 }
 ControlAxes FrontTiltrotorController::UpdateAttitude(const AttitudeThrottleGoal& goal,
     const contracts::VehicleState& state, const MixerFeedback& feedback,
@@ -254,10 +265,9 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
   const auto angles = GroundTruthStateEstimator(state).RollPitchYawRad();
   const auto v = state.linear_velocity_ned_mps;
   const auto& tuning = control_.model_based;
-  const Vector3 acceleration{
-    Limit(tuning.horizontal_velocity_gain_per_s * (goal.velocity_ned_mps.x - v.x), tuning.horizontal_acceleration_limit_mps2),
-    Limit(tuning.horizontal_velocity_gain_per_s * (goal.velocity_ned_mps.y - v.y), tuning.horizontal_acceleration_limit_mps2),
-    Limit(tuning.vertical_velocity_gain_per_s * (goal.velocity_ned_mps.z - v.z), tuning.vertical_acceleration_limit_mps2)};
+  Vector3 acceleration = TrackVelocity(tuning, goal.velocity_ned_mps, v);
+  // A descent is always ended.
+  if (acceleration.z < 0.) acceleration.z *= climb_share_ + (1. - climb_share_) * std::clamp(v.z, 0., 1.);
   const auto air_velocity = v-mixer.Geometry().Model().environment.wind_velocity_ned_mps;
   const double horizontal_airspeed = std::hypot(air_velocity.x,air_velocity.y);
   const double forward_airspeed = std::max(
@@ -355,6 +365,11 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
       const double scale=std::abs(model.surfaces[i].actuator.rotation_rate_rad_per_unit);
       if (scale>0) surface_use=std::max(surface_use,std::abs(feedback.surface_angles_rad[i])/scale);
     }
+    // While the attitude is still behind, the mixer makes up for the lift a climb lacks with the surfaces: the ailerons first
+    // and then the tail, which takes the nose down with it. With the elevator used up the climb waits until it has room again.
+    const bool used_up =
+        requested && actual_max > transition_.reserve_recovery_tilt_rad && surface_use > transition_.maximum_surface_use;
+    climb_share_ = std::clamp(climb_share_ + (used_up ? -dt / kClimbFadesS : dt / kClimbReturnsS), 0., 1.);
     if (!requested) { surface_reserve_limited_=false;surface_recovery_s_=0; }
     else if (actual_max>transition_.reserve_recovery_tilt_rad && surface_use>transition_.maximum_surface_use) {
       surface_reserve_limited_=true;surface_recovery_s_=0;
@@ -381,6 +396,12 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
     return contracts::Wrench{.force_ned_n =
         (Vector3{acceleration.x * fraction, acceleration.y * fraction, acceleration.z} - gravity_) * mass_};
   };
+  // The same with another acceleration along the course, and the turn as it is wanted.
+  const Vector3 ahead{std::cos(course), std::sin(course), 0.};
+  const auto with_speed_change = [&](double along) {
+    const double wanted = acceleration.x * ahead.x + acceleration.y * ahead.y;
+    return Vector3{acceleration.x + (along - wanted) * ahead.x, acceleration.y + (along - wanted) * ahead.y, acceleration.z};
+  };
   const auto reserve_shortfall = [&](const Trim& candidate) {
     double headroom = 1, surface_use = 0;
     for (const auto& r : model.rotors) headroom = std::min(headroom, 1 - candidate.allocation.commands[r.command_index]);
@@ -397,15 +418,25 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
     return balanced(candidate) && reserve_shortfall(candidate) <= 0;
   };
   const auto look_ahead = [&] {
-    NextAngle next{.open = true, .request = make_request(acceleration_fraction_), .roll = roll * acceleration_fraction_, .yaw = yaw,
-                   .angle = std::clamp(tilt_command_rad_ + Limit(target_tilt - tilt_command_rad_, transition_.tilt_rate_radps * 0.25),
-                                       0., transition_.maximum_tilt_rad),
-                   .feedback = feedback, .environment = model.environment, .require_attached_flow = !rotor_borne};
+    const contracts::Wrench wanted =
+        turn_kept_ ? contracts::Wrench{.force_ned_n = (*turn_kept_ - gravity_) * mass_} : make_request(acceleration_fraction_);
+    NextAngle next{
+        .open = true,
+        .request = wanted,
+        .roll = roll * acceleration_fraction_,
+        .yaw = yaw,
+        .angle = std::clamp(tilt_command_rad_ + Limit(target_tilt - tilt_command_rad_, transition_.tilt_rate_radps * 0.25), 0.,
+                            transition_.maximum_tilt_rad),
+        .feedback = feedback,
+        .environment = model.environment,
+        .require_attached_flow = !rotor_borne};
     for (const auto& t : model.tilts)
       next.feedback.rotor_rotations[t.rotor_index] = Quaternion::FromAxisAngle(
           t.parameters.axis, t.parameters.AngleForControl(next.angle / (std::numbers::pi/2)));
-    next.feedback.velocity_ned_mps = v +
-        Vector3{acceleration.x*acceleration_fraction_, acceleration.y*acceleration_fraction_, acceleration.z}*0.25;
+    next.feedback.velocity_ned_mps = v + (turn_kept_ ? *turn_kept_
+                                                     : Vector3{acceleration.x * acceleration_fraction_,
+                                                               acceleration.y * acceleration_fraction_, acceleration.z}) *
+                                             0.25;
     next.may_wait = !transition_.exhaustive_search && mixer.Geometry().IsCompact(next.request, next.feedback, next.environment);
     return next;
   };
@@ -418,13 +449,40 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
     // Govern intent, never the state: slow horizontal acceleration/deceleration
     // when this measured geometry cannot preserve lift and pitch authority.
     acceleration_fraction_ = 1;
+    turn_kept_.reset();
     trim_ = FindTrim(make_request(acceleration_fraction_), roll, yaw, feedback, mixer, !rotor_borne, model.environment);
     const auto relative = v-model.environment.wind_velocity_ned_mps;
     const bool transition_geometry = actual_max > 0.01 ||
         std::hypot(relative.x,relative.y) > transition_.transition_start_speed_mps;
-    for (int attempt = 0; attempt < 8 && transition_geometry && !has_authority(trim_); ++attempt) {
+    // A wing in a descent can hardly brake: with the rotors at idle its weight still pulls it on. The turn can be flown all
+    // the same. Giving up both together carries the aircraft straight past every bend until the descent is over.
+    if (transition_.turn_before_braking && transition_geometry && !has_authority(trim_)) {
+      double along = acceleration.x * ahead.x + acceleration.y * ahead.y;
+      Trim turning = trim_;
+      for (int attempt = 0; attempt < 3 && !turn_kept_; ++attempt) {
+        const auto& missing = turning.allocation.residual.force_ned_n;
+        const double too_fast = -(missing.x * ahead.x + missing.y * ahead.y) / mass_;
+        if (attempt == 0 && !(too_fast * mass_ > transition_.trim_force_tolerance_n)) break;
+        along += std::max(too_fast, 0.) + kBrakingMarginMps2;
+        const Vector3 kept = with_speed_change(along);
+        turning =
+            FindTrim({.force_ned_n = (kept - gravity_) * mass_}, roll, yaw, feedback, mixer, !rotor_borne, model.environment);
+        if (has_authority(turning)) {
+          trim_ = turning;
+          turn_kept_ = kept;
+        }
+      }
+    }
+    const Trim as_wanted = trim_;
+    for (int attempt = 0; attempt < 8 && transition_geometry && !turn_kept_ && !has_authority(trim_); ++attempt) {
       acceleration_fraction_ *= 0.5;
       trim_ = FindTrim(make_request(acceleration_fraction_), roll * acceleration_fraction_, yaw, feedback, mixer, !rotor_borne, model.environment);
+    }
+    // On the rotors, with the nose across the wind, the fin alone can use up the surfaces. Then the reserve does not come back
+    // when the acceleration is given up, and an aircraft that gives it up all the same drifts on like that for good.
+    if (rotor_borne && !turn_kept_ && transition_geometry && !has_authority(trim_) && balanced(as_wanted)) {
+      acceleration_fraction_ = 1.;
+      trim_ = as_wanted;
     }
     if (has_reference_) {
       reference_rate_.z = Limit(Wrap(yaw-last_reference_.z)/reference_dt, tuning.reference_rate_limit_radps);
@@ -475,7 +533,8 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
   };
   shape(trim_.angles.x,last_reference_.x,reference_rate_.x);
   shape(trim_.angles.y,last_reference_.y,reference_rate_.y);
-  auto request = make_request(acceleration_fraction_);
+  auto request =
+      turn_kept_ ? contracts::Wrench{.force_ned_n = (*turn_kept_ - gravity_) * mass_} : make_request(acceleration_fraction_);
   const bool attitude_ready = std::abs(Wrap(trim_.angles.x - angles.x)) < transition_.maximum_attitude_error_rad &&
       std::abs(Wrap(trim_.angles.y - angles.y)) < transition_.maximum_attitude_error_rad;
   std::optional<double> wing_lift;

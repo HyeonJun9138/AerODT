@@ -116,9 +116,9 @@ bool ScenarioEngine::CommitFinalArrival(const AircraftPtr& aircraft, const PadKe
       return false;
     }
   }
-  if (!psu->FatoUsable(pad, flight_id, now_s)) return false;
+  if (!PadTakes(*aircraft, pad, now_s)) return false;
   const bool first = !clearance->final_authorized_s;
-  if (!psu->CommitFinalArrival(flight_id, now_s)) return false;
+  if (!psu->CommitFinalArrival(flight_id, now_s, false)) return false;
   if (ActivePadOwner(pad) != flight_id) ObservePadOccupied(pad, flight_id, now_s);
   if (first) Record(now_s, "final_arrival_authorized", flight, {{"vertiport", pad.vertiport}, {"fato", pad.fato}});
   return true;
@@ -268,6 +268,7 @@ ArrivalCapacityDecision ScenarioEngine::ArrivalDepartureCapacity(const std::stri
 
   const Permit own = psu->FindClearance(flight_id, PadOperation::kArrival);
   question.candidate_already_committed = own && own->final_authorized_s;
+  question.arrival_id = flight_id;
   std::vector<std::string> unavailable;
   if (const VertiportResourceMonitor* const monitor = psu->ResourceMonitor()) {
     for (const std::string& pad : takeoff) {

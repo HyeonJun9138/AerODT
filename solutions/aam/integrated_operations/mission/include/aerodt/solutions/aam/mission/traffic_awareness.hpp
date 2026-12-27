@@ -7,10 +7,12 @@
 // again; unavailable lateral room leaves a warning and speed control.
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include "aerodt/engine/contracts/traffic.hpp"
 #include "aerodt/engine/simulation/decision_policy.hpp"
@@ -42,10 +44,12 @@ struct ClosestApproach {
 // One strict order for merging/paused arrivals, independent of heading.
 //
 // A stopped aircraft has no forward velocity. Retaining the old nearest neighbour there can
-// form A -> B -> A forever. PSU commitments precede uncommitted requests; identity breaks
-// ties without fleet iteration order.
-using ArrivalPriority = std::tuple<int, bool, double, double, double, std::string>;
+// form A -> B -> A forever. Low charge comes first, then PSU commitments precede uncommitted
+// requests; identity breaks ties without fleet iteration order.
+using ArrivalPriority = std::tuple<int, std::int64_t, double, bool, double, double, double, std::string>;
 [[nodiscard]] ArrivalPriority PriorityOfArrival(const TrafficRow& row);
+// The same for all of them together, with the slots PSU gave within one pad.
+[[nodiscard]] std::vector<ArrivalPriority> MergePriorities(std::span<const TrafficRow> observations);
 
 struct ResumedApproach {
   Velocity velocity{};

@@ -503,17 +503,17 @@ def test_an_amvlab_does_not_leave_into_a_wind_that_makes_it_fall(hand, profile, 
         h.flight.action("cruise", True)
 
 
-def test_a_steep_fall_is_a_crash_although_it_hardly_moves_over_the_ground(hand):
-    # Told that it may leave into every gust and fly slower than its wing carries, an AMVLab falls. It came down with 49 m/s, of
-    # which 2 m/s over the ground: that was a landing, and the screen said 이륙 대기.
-    to = math.radians(60.)
-    h = hand("amvlab_evtol", (15. * math.cos(to), 15. * math.sin(to), 0.), profile="gust", mode="sport",
-             figures=dict(slowest_mps=30., usual_mps=36., in_gusts=1.08))
-    h.take_off(0.)
-    h.fly(3)
-    h.flight.action("cruise", True)
-    fall = h.fly(110, until=lambda s: s["grounded"] or s["phase"] != "flying", climb=1., right=-1.)
-    assert fall[-2]["climb_mps"] < -20. and over_ground(fall[-2]) < 5.
+@pytest.mark.parametrize("craft", ["amvlab_evtol", "projectairsim_airtaxi", "joby_s4", "kp2a"])
+def test_a_steep_fall_is_a_crash_although_it_hardly_moves_over_the_ground(hand, craft):
+    # An AMVLab fell with 49 m/s in a gust, of which 2 m/s over the ground: that was a landing, and the screen said 이륙 대기. It
+    # keeps itself up in every wind now, so a downburst presses them down. They slide or jump before they rest: a crash as well.
+    h = hand(craft, (0., 0., 0.))
+    h.take_off()
+    h.to_the_wing()
+    h.back()
+    h.flight.runtime.set_wind((0., 0., 45.))
+    fall = h.fly(60, until=lambda s: s["grounded"] or s["phase"] != "flying", climb=1.)
+    assert fall[-2]["climb_mps"] < -8.
     assert fall.end["phase"] == "collision" and fall.end["obstacle"] == "지면"
 
 

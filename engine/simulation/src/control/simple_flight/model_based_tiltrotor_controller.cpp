@@ -1,10 +1,13 @@
 #include "aerodt/engine/simulation/control/simple_flight/model_based_tiltrotor_controller.hpp"
-#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
+
+#include "aerodt/engine/simulation/control/simple_flight/ground_truth_state_estimator.hpp"
+#include "aerodt/engine/simulation/control/simple_flight/velocity_tracking.hpp"
 namespace aerodt::engine::simulation::control::simple_flight {
 using foundation::math::Vector3;using foundation::math::Matrix3;using foundation::math::Quaternion;using foundation::math::UnitRotation;using lanes::Four;using lanes::Vector4;
 namespace {
@@ -108,7 +111,7 @@ ModelBasedTiltrotorOutput ModelBasedTiltrotorController::Update(const VelocityYa
  double assist=0;if(goal.allow_rotor_tilt_assist&&!requested&&b<.001){double forward=goal.velocity_ned_mps.x*std::cos(angles.z)+goal.velocity_ned_mps.y*std::sin(angles.z);assist=parameters_.rotor_assist_maximum_rad*std::clamp((forward-2)/8,0.,1.);}
  assist_command_rad_+=Limit(assist-assist_command_rad_,parameters_.rotor_assist_rate_radps*dt);
  const auto& tuning=parameters_.model_based;
- Vector3 a{Limit(tuning.horizontal_velocity_gain_per_s*(goal.velocity_ned_mps.x-v.x),tuning.horizontal_acceleration_limit_mps2),Limit(tuning.horizontal_velocity_gain_per_s*(goal.velocity_ned_mps.y-v.y),tuning.horizontal_acceleration_limit_mps2),Limit(tuning.vertical_velocity_gain_per_s*(goal.velocity_ned_mps.z-v.z),tuning.vertical_acceleration_limit_mps2)};
+ const Vector3 a = TrackVelocity(tuning, goal.velocity_ned_mps, v);
  const Vector3 desired_force=(a-model_.gravity_ned_mps2)*model_.mass_kg;
  // Bounded force balance; only actuator commands, never physical state, are changed.
  double roll=Limit(angles.x,.5),pitch=Limit(angles.y,.35),collective=.625;

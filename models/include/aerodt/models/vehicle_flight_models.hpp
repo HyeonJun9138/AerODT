@@ -100,6 +100,18 @@ struct EtaPerformance {
   double turn_acceleration_mps2{1.5};
   double turn_speed_mps{15.0};
   double transition_s{12.0};
+  // What the pilot of the model plans a corner of its route with, as its flight configuration has it. A corner that asks for more
+  // than the wing can do is flown on the rotors; without a sideways acceleration a corner goes by its angle alone.
+  struct Corners {
+    double rotor_mps{15.0};
+    double wing_mps{32.0};
+    double lateral_mps2{2.0};
+    double braking_response_s{6.0};
+    // Its pilot keeps room to brake: he reckons with the speed a way down gives back, and stays on the rotors through a short gap
+    // between two corners. For an airframe that has little to brake with.
+    bool budgets_braking{};
+  };
+  Corners corners;
 };
 
 class FlightModelCatalog {

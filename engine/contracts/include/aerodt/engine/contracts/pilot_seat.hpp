@@ -97,6 +97,66 @@ struct EntryRequest {
   std::optional<double> heading_deg;  // at the end of the taxi out
 };
 
+// ---- what a pilot on the pad sees before the take-off ----
+
+// The departure itself, as it would fly from now on.
+struct OutboundFlight {
+  foundation::records::PartPtr<const simulation::Route> route;
+  std::int64_t takeoff_index{};       // of the take-off among its phases
+  std::optional<double> heading_deg;  // on the pad
+};
+
+// An arrival that has begun its descent to another pad of the vertiport the departure leaves.
+struct DescentInSight {
+  // It flies the leg to its waiting bay and has not reported low charge: a gap may open behind it.
+  struct TurnToBay {
+    std::optional<std::array<double, 3>> velocity_ned_mps;
+    OutboundFlight departure;
+  };
+
+  std::vector<Geodetic> way;  // from where it is now to the end of the descent
+  std::optional<double> heading_deg;
+  std::optional<TurnToBay> to_bay;
+  bool vacating{};  // the departure stands on the pad of a low arrival and has to leave it
+  double entry_spacing_s{};
+  std::vector<Geodetic> climb;  // of the departure: its pad, then the points of its climb
+};
+
+// An aircraft that flies by itself and has not begun its descent.
+struct FlightInSight {
+  OutboundFlight departure;
+  bool same_origin{};
+  bool same_fato{};     // the pads they land on have one name
+  bool shared_entry{};  // they fly to the same vertiport
+  double entry_spacing_s{};
+  foundation::records::PartPtr<const simulation::Route> route;
+  EtaObservation observed;  // where it is on that route
+};
+
+// One aircraft in the air as the pilot on the pad sees it.
+struct TrafficInSight {
+  std::string aircraft_id;
+  std::string flight_id;
+  Geodetic position;
+  std::optional<Geodetic> climb_end;  // where its climb ends, when it climbs out of the same vertiport
+  bool inbound{};                     // it comes to this vertiport and to another pad
+  bool holding{};                     // and waits in the air now
+  std::optional<DescentInSight> descent;
+  std::optional<FlightInSight> flight;
+};
+
+// ---- the way it flies from now on ----
+
+struct WayAhead {
+  foundation::records::PartPtr<const simulation::Route> route;
+  EtaObservation observed;           // where it is on that route
+  std::optional<Geodetic> waits_at;  // it goes on to this place only
+};
+struct FlownPlace {
+  double seconds{};  // from now
+  Geodetic place;
+};
+
 // ---- what a prediction needs of a flight ----
 
 struct PredictionPlan {
@@ -112,6 +172,7 @@ struct PilotSeatAbilities {
   bool steps_in_background{true};       // `HandOver`; without it every aircraft is flown and observed before the next one
   bool steps_in_batches{true};          // a Python object that takes several aircraft at once
   bool departure_traffic{true};         // `DepartureTraffic`
+  bool flown_ways{true};                // `FlownWay`; without it nobody waits for a turn over a deck
   bool separation{true};                // `SeparationCandidates`, `SeparationClear`
   bool traffic_intent{true};            // `SetTraffic`
   bool traffic_commands{true};          // `CommandTraffic`
@@ -156,6 +217,8 @@ class PilotSeat {
   [[nodiscard]] virtual bool CanReplaceArrival(const std::string& aircraft_id) const = 0;
   // Flies the end of `route` from now on. False: refused, the old route goes on.
   virtual bool ReplaceArrival(const std::string& aircraft_id, std::shared_ptr<const simulation::Route> route) = 0;
+  // While it waits beside its route: goes on with this leg of it, not with the one it left. False: refused, or the seat cannot.
+  virtual bool ContinueFrom(const std::string& aircraft_id, std::int64_t phase_index, std::int64_t segment_index) = 0;
 
   // ---- the physics of a tick ----
   // Another thread flies the step, from now on or from `Collect` on: the seat decides which order is the quickest.
@@ -170,10 +233,15 @@ class PilotSeat {
   virtual Instructions CommandTraffic(std::span<const TrafficRow> rows, const simulation::PilotPolicy& policy,
                                       double now_s) = 0;
   [[nodiscard]] virtual ArrivalRequestDecision DecideArrivalRequest(const ArrivalRequestSituation& situation) const = 0;
-  // The aircraft that climb out of the same vertiport and are in the way, by flight.
+  // The aircraft a take-off from `start` now would come too close to, by flight.
   [[nodiscard]] virtual std::vector<DepartureBlocker> DepartureTraffic(const Geodetic& start, const Geodetic& climb_end,
-                                                                       std::span<const DepartingAircraft> others,
+                                                                       std::span<const TrafficInSight> others,
                                                                        const simulation::PilotPolicy& policy) const = 0;
+  // The way it flies, when nobody stops it: until it is at its end, or for `horizon_s`. The first place is where it is now.
+  [[nodiscard]] virtual std::vector<FlownPlace> FlownWay(const WayAhead& ahead, double horizon_s,
+                                                         const simulation::PilotPolicy& policy) const = 0;
+  // Down to this speed it slows on its wing for others (`SetTraffic`). Slower the wing no longer carries it round its bends.
+  [[nodiscard]] virtual double SlowestOnWing(const simulation::Route& route, const simulation::PilotPolicy& policy) const = 0;
   // Places a waiting aircraft could move to, the best one first; none when it may not move sideways. `rows` holds all
   // aircraft, the own one among them.
   [[nodiscard]] virtual std::vector<Geodetic> SeparationCandidates(const SeparationRow& own,

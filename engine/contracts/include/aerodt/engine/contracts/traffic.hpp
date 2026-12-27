@@ -31,11 +31,13 @@ struct ArrivalObservation {
   double remaining_s{};  // the flying time that is left until then
   std::optional<bool> approach_ready;  // false while it could not start the approach if it was cleared
   std::string approach_wait_reason;    // and why, for the pilot
+  bool holding{};                      // it waits in the air now, or has waited on this approach
   bool manual{};                       // flown by a person
   std::optional<double> pad_available_s;       // no touchdown before this time
   std::optional<double> unimpeded_duration_s;  // to the touchdown if it was cleared now
   std::optional<double> final_descent_s;       // the vertical part at the end of it
   std::optional<double> pad_vacate_s;          // from the touchdown until the pad is free again
+  std::optional<double> gate_cost_pct;         // the charge the planned taxi to the stand takes
   std::optional<double> unimpeded_touchdown_soc_pct;  // charge left if it was cleared now; negative when that is not enough
   std::optional<double> hold_soc_pct_per_s;           // and what every second of waiting costs
   std::optional<double> reserve_soc_pct;
@@ -96,6 +98,8 @@ struct TrafficRow {
   std::optional<double> requested_s;
   std::optional<std::int64_t> psu_order;  // 1 lands next on its pad
   bool psu_slot_unavailable{};
+  std::int64_t reserve_level{};              // 1 lands first for its low charge, 2 is an emergency
+  std::optional<double> reserve_deadline_s;  // how long it could still wait
   bool psu_holding_assigned{};
   double right_room_m{};    // how much further right of its path there is room to give way
   double right_offset_m{};  // and how far right of it the aircraft is now
@@ -175,19 +179,13 @@ struct PilotInstruction {
 
 // ---- questions a pilot is asked before it moves ----
 
-// An aircraft that climbs out of the same vertiport.
-struct DepartingAircraft {
-  std::string aircraft_id;
-  std::string flight_id;
-  Geodetic position;
-  Geodetic climb_end;  // the end of its climb
-};
-
 // Why a pilot does not lift off yet.
 struct DepartureBlocker {
   std::string flight_id;
   std::string aircraft_id;
   std::string operation{"departure"};
+  // climb_merge, arrival_fix, approach_crossing, entry_merge, pad_merge, shared_leg or route_crossing of the pilot;
+  // occupied_column or priority_arrival_column of the engine.
   std::string reason{"climb_merge"};
 
   [[nodiscard]] foundation::records::Json ToRecord() const;

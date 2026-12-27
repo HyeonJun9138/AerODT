@@ -105,6 +105,7 @@ struct PilotSample {
 struct Telemetry {
   Telemetry() = default;
   explicit Telemetry(const PilotSample& sample);
+  [[nodiscard]] bool IsEmpty() const;  // no pilot has said anything yet
 
   std::optional<double> latitude_deg;
   std::optional<double> longitude_deg;

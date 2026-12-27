@@ -48,6 +48,7 @@
 #include "aerodt/engine/simulation/skid_transport.hpp"
 #include "aerodt/engine/simulation/terminal_reservations.hpp"
 #include "aerodt/engine/simulation/terminal_visits.hpp"
+#include "aerodt/engine/simulation/wait_cycles.hpp"
 #include "aerodt/foundation/records/json.hpp"
 #include "aerodt/foundation/records/ordered_map.hpp"
 #include "aerodt/foundation/records/part_ptr.hpp"
@@ -241,12 +242,43 @@ struct ReadyDepartures {
   Table<models::FlightRow> flights;       // rows of the plan, in the order in which the aircraft were asked
   std::vector<BundleCandidate> in_order;  // the same in the order of LeavesBefore
 };
+// A departure that has waited long at its gate, and for what.
+struct GateWait {
+  std::string aircraft_id;
+  std::string vertiport;
+  double since_s{};
+  std::optional<std::string> fato;  // the pad it waits for. Without: its taxi way
+  std::string way_id;               // its taxi way
+  RoutePtr route;
+  std::vector<std::string> blocked_by;
+};
+
+// What a departure is told that waits only because another one has waited longer.
+inline constexpr const char* kWaitsInLine = "먼저 기다린 출발편 우선 (GATE 유지)";
+
+// Some who wait for each other, so that none of them would ever move.
+struct CircularWait {
+  std::vector<std::string> members;  // in alphabetical order
+  double since_s{};
+  double released_s{-1.0e9};  // when one of them was let go first the last time
+  std::string released;       // which one; empty: nobody's way was free
+};
+
+// Somebody who will use the air over a deck within the next minutes.
+struct DeckComing {
+  std::string flight_id;
+  DeckUse use;
+  bool moves{};  // without: it stands at its gate
+};
+
 // What the departures of one pass share. Nobody moves meanwhile.
 struct DispatchPass {
   std::vector<AircraftPtr> due;                   // those whose time has come
   std::shared_ptr<const ReadyDepartures> ready;   // null: to be asked again, somebody left or changed his mind
   std::shared_ptr<const ParkingBalances> parking;  // null: to be counted again
   std::uint64_t parking_reports{};                 // as of this many reports of the operators
+  std::vector<GateWait> waits;                     // who stands in line at the gates for the next pass
+  std::unordered_map<std::string, std::shared_ptr<const std::vector<DeckComing>>> coming;  // by port
 };
 
 using Proposals = std::vector<std::shared_ptr<const contracts::GroundRouteProposal>>;  // of the ground controller
@@ -278,7 +310,8 @@ class ScenarioEngine {
   [[nodiscard]] virtual LayoutPtr Layout(const std::string& vertiport) const;
   [[nodiscard]] std::vector<std::string> StandsOf(const std::string& vertiport) const;
   [[nodiscard]] bool SameFato(const std::string& vertiport, const std::string& first, const std::string& second) const;
-  // What is virtual below is answered by the bindings. A part on which tests put functions has to be an object of its Python class.
+  // What is virtual below is answered by the bindings. A part on which tests put functions has to be an object of its Python
+  // class.
   virtual std::shared_ptr<PsuSeat> MakePsu();
   // `StandsOf` for a part that may outlive the engine.
   [[nodiscard]] std::function<std::vector<std::string>(const std::string&)> StandsQuestion() const;
@@ -339,11 +372,21 @@ class ScenarioEngine {
   void ReleaseArrivalPad(const AircraftPtr& aircraft, double now_s);
 
   // ---- departures: dispatch ----
-  std::vector<PermitBlocker> ResourceDepartureBlockers(const FlightPtr& flight);
+  std::vector<PermitBlocker> ResourceDepartureBlockers(const FlightPtr& flight, const RoutePtr& route);
   std::optional<DepartureWindow> DepartureArrivalWindow(const FlightPtr& flight, const RoutePtr& route,
                                                         const AircraftPtr& arrival);
   virtual std::vector<PermitBlocker> DepartureBlockers(const FlightPtr& flight, const RoutePtr& route);
   virtual PlannedFlight SelectFatos(const FlightPtr& flight, double now_s);  // not a question: it decides and writes
+  void StandInLine(const AircraftPtr& aircraft, const FlightPtr& flight, const RoutePtr& route,
+                   const std::optional<std::string>& pad, std::vector<std::string> blocked_by, double now_s);
+  const GateWait* FirstInLine(const AircraftPtr& aircraft, const FlightPtr& flight, const RoutePtr& route);
+  bool TaxiWaysMeet(const GateWait& wait, const std::string& way_id, const Route& route, double clearance_m);
+
+  // ---- when to leave, by how busy the decks are: deck_load ----
+  // The traffic is always that of now, by the clock of the engine: whoever asks may mean to leave later.
+  std::shared_ptr<const std::vector<DeckComing>> ComingOver(const std::string& vertiport);
+  double WaitsOverDeck(const std::string& vertiport, const std::string& flight_id, const DeckUse& own, bool mature);
+  double WaitsOnItsPad(const Aircraft& aircraft, const models::FlightRow& flight, const std::string& pad, double taxi_s);
   ObservationsPtr DepartureObservations();
   std::optional<DeckStamp> GroundReviewStampOf(const std::string& vertiport);  // nothing: ask anew every time
   virtual std::shared_ptr<const DepartureOptions> OptionsOf(const FlightPtr& flight, bool dynamic_ground);
@@ -356,7 +399,9 @@ class ScenarioEngine {
   void CommitDeparture(const std::shared_ptr<PreparedDeparture>& prepared, double now_s);
   // For everybody who writes what a departure depends on: a booking, or the next flight of an aircraft.
   void ForgetReadyDepartures() {
-    if (dispatch) dispatch->ready = nullptr;
+    if (!dispatch) return;
+    dispatch->ready = nullptr;
+    dispatch->coming.clear();
   }
 
   // ---- predictions and the entry to a port: forecast ----
@@ -381,6 +426,10 @@ class ScenarioEngine {
   void ReplaceGroundPhase(const AircraftPtr& aircraft, const PhasePtr& phase);  // a new route with the OLD key
   void GroundPermissions(double now_s, const ObservationsPtr& observations = {});
   bool DepartureMergeClear(const AircraftPtr& aircraft, double now_s);  // not a question: it writes
+  // The arrivals at the other pads of its port that come down through the space it is about to climb in.
+  std::vector<contracts::DepartureBlocker> ArrivalColumnBlockers(const AircraftPtr& aircraft, const Geodetic& pad);
+  // Everybody in the air whom its pilot has to look at before the take-off.
+  [[nodiscard]] std::vector<contracts::TrafficInSight> TrafficFor(const Aircraft& aircraft, const Geodetic& pad) const;
   void FlyGround(const AircraftPtr& aircraft, double now_s, double step_s, const ObservationsPtr& observations = {});
   void ObserveGroundDeparture(const AircraftPtr& aircraft, double now_s);
 
@@ -413,7 +462,9 @@ class ScenarioEngine {
 
   // ---- places to wait: bays ----
   virtual std::optional<WaitingRoute> BuildWaitingRoute(const AircraftPtr& aircraft, const FlightPtr& flight,
-                                                        const RoutePtr& route, double now_s);  // nothing: every bay is taken
+                                                        const RoutePtr& route, double now_s);
+  // Nothing: every bay is taken.
+  bool TakesOtherPad(const AircraftPtr& aircraft, const FlightPtr& flight, const RoutePtr& route, double leaves_s, double now_s);
   void CommitWaitingRoute(const std::shared_ptr<BayReservation>& reservation, const FlightPtr& flight,
                           const RoutePtr& route, double now_s);
   bool PrepareWaitingRoute(const AircraftPtr& aircraft, double now_s);
@@ -422,9 +473,12 @@ class ScenarioEngine {
   virtual std::vector<TrafficObservation> QueueObservations();
   virtual bool QueueTransferClear(const AircraftPtr& aircraft, const Geodetic& target,
                                   const std::optional<Geodetic>& origin = std::nullopt);
+  bool QueueTransferOverGround(const AircraftPtr& aircraft, const Geodetic& target,
+                               const std::optional<Geodetic>& origin = std::nullopt);
   virtual bool QueueReturnClear(const AircraftPtr& aircraft);
   // Marks it for good.
   bool PlannedBayPassed(const AircraftPtr& aircraft, const std::shared_ptr<BayReservation>& reservation);
+  [[nodiscard]] bool FliesToBay(const AircraftPtr& aircraft, const std::shared_ptr<BayReservation>& reservation);
   RoutePtr ArrivalAuthorityRoute(const RoutePtr& route);  // the same route when nothing was cut off
   virtual Geodetic QueueAnchor(const AircraftPtr& aircraft, const RoutePtr& route = {});
   virtual std::int64_t ArrivalQueueRank(const AircraftPtr& aircraft);
@@ -433,7 +487,7 @@ class ScenarioEngine {
   [[nodiscard]] double HoldingFloorAt(double latitude_deg, double longitude_deg, double radius_m,
                                       double open_ground_margin_m = 5.0) const;
   [[nodiscard]] std::string HoldingWaitReason() const;
-  [[nodiscard]] bool HoldingLegClear(const Geodetic& start, const Geodetic& target) const;
+  [[nodiscard]] virtual bool HoldingLegClear(const Geodetic& start, const Geodetic& target) const;
   [[nodiscard]] Geodetic HoldingEndpoint(const models::RouteNode& node, double fallback) const;
   // The places above a pad where nobody has surveyed any: FatoPositions of the queue. A test gives places of its own here.
   [[nodiscard]] virtual std::vector<BayCandidate> HoldingPlaces(const Geodetic& anchor, std::int64_t rank,
@@ -449,6 +503,83 @@ class ScenarioEngine {
   SeparationPicture SeparationObservations(const AircraftPtr& aircraft);
   bool HoldingAboveFinal(const AircraftPtr& aircraft);
   std::optional<Geodetic> SeparationFix(const AircraftPtr& aircraft);
+
+  // ---- turns over a deck: deck ----
+  [[nodiscard]] bool SharesDeckAir() const;
+  bool AtDeckEdge(const AircraftPtr& aircraft);
+  [[nodiscard]] std::shared_ptr<const BayReservation> BayAside(const Aircraft& aircraft) const;
+  bool GoesAside(const AircraftPtr& aircraft, double now_s);
+  OnTheWayToBay GoesOnToBay(const AircraftPtr& aircraft, const Geodetic& bay, double now_s);
+  void GoOnFromBay(const AircraftPtr& aircraft);
+  [[nodiscard]] bool HasPadOf(const Aircraft& departure, const Aircraft& arrival) const;
+  [[nodiscard]] bool WaitsForDepartureOnItsPad(const Aircraft& arrival, double now_s) const;
+  [[nodiscard]] bool DepartureOnItsPad(const Aircraft& arrival, double now_s) const;
+  [[nodiscard]] RoutePtr WayPastBay(const AircraftPtr& aircraft, bool shortly_before) const;
+  bool PassBay(const AircraftPtr& aircraft, const RoutePtr& way, double now_s);
+  [[nodiscard]] FlownWayPtr Foresee(const contracts::WayAhead& ahead, bool stays = false) const;
+  [[nodiscard]] FlownWayPtr Stands(const Geodetic& place) const;
+  [[nodiscard]] FlownWayPtr Stops(const Aircraft& aircraft, double goes_on_s, const std::optional<Geodetic>& place = {}) const;
+  FlownWayPtr GoesOn(const AircraftPtr& aircraft, double now_s);
+  [[nodiscard]] FlownWayPtr Released(const AircraftPtr& aircraft) const;
+  double LandsIn(const AircraftPtr& aircraft, double now_s);
+  bool GiveTurn(const AircraftPtr& aircraft, const PadKey& pad, double now_s);
+  void GiveTurnBack(const AircraftPtr& aircraft, double now_s);
+  [[nodiscard]] bool PadClosed(const PadKey& pad, double now_s) const;
+  [[nodiscard]] bool PadClosedTo(const Aircraft& aircraft, const PadKey& pad, double now_s) const;
+  [[nodiscard]] bool PadTakes(const Aircraft& aircraft, const PadKey& pad, double now_s) const;
+  bool LandsBehind(const AircraftPtr& aircraft, const PadKey& pad) const;
+  std::vector<DeckNeighbour> PadKeepers(const AircraftPtr& aircraft, double now_s);
+  bool PadFreeInTime(const AircraftPtr& aircraft, const PadKey& pad, double now_s);
+  struct Neighbour {
+    AircraftPtr aircraft;
+    FlownWayPtr way;
+  };
+  std::vector<Neighbour> Around(const AircraftPtr& aircraft, double range_m, double now_s,
+                                const std::function<bool(const Aircraft&)>& matters);
+  struct Meeting {
+    double in_s{std::numeric_limits<double>::infinity()};
+    std::string aircraft_id;  // the first one
+    double nearness{};        // to all of them, 0 when it keeps the limits (NearnessOf)
+  };
+  bool WayIsFree(const AircraftPtr& aircraft, double now_s);
+  // Above zero: standing is clearly better than going on, by the meetings it brings. Below: it is clearly worse.
+  [[nodiscard]] static int StandsBetter(const Meeting& stands, const Meeting& goes);
+  [[nodiscard]] static Meeting FirstMeeting(const FlownWayPtr& own, const std::vector<Neighbour>& others,
+                                            const AirLimits& limits);
+  GivingWay GivesWay(const AircraftPtr& aircraft, double now_s);
+  std::optional<Geodetic> PlaceBeside(const AircraftPtr& aircraft, const std::vector<Neighbour>& others, const AirLimits& limits);
+  FlownWayPtr SeenFromOthers(const AircraftPtr& aircraft, double now_s);
+  std::optional<Neighbour> LetsGo(const AircraftPtr& aircraft, const FlownWayPtr& way, double now_s);
+  [[nodiscard]] bool SlowsBetter(const Aircraft& aircraft, const FlownWay& goes_on, const Meeting& stands,
+                                 const std::vector<Neighbour>& others, const AirLimits& limits) const;
+  [[nodiscard]] bool SlowsFor(const std::string& aircraft_id, const std::string& other_id, double now_s);
+  [[nodiscard]] std::optional<OnTheWay> AheadOnItsWay(const Neighbour& own, const Geodetic& place, double within_m,
+                                                      double beside_m) const;
+  double FollowsAt(const Neighbour& follower, const Neighbour& other, bool stands_too = false) const;
+  bool KeepsBehind(const Neighbour& follower, const Neighbour& other) const;
+  double ComesPastAt(const AircraftPtr& aircraft, double now_s);
+  bool MovesIntoTheWay(const AircraftPtr& aircraft, const std::string& other_id, double right_m, double now_s);
+  double PaceFor(const AircraftPtr& aircraft, double now_s);
+  [[nodiscard]] double BrakingWay(const Aircraft& aircraft) const;
+  [[nodiscard]] Geodetic Ahead(const Aircraft& aircraft, double distance_m) const;
+  std::optional<Geodetic> StopsOnItsWay(const AircraftPtr& aircraft, double now_s);
+  [[nodiscard]] contracts::WayAhead StraightToBay(const Aircraft& aircraft, const Geodetic& bay) const;
+  std::optional<Geodetic> StopsBefore(const AircraftPtr& aircraft, double now_s, bool on_its_way = false);
+  std::optional<Geodetic> StopsBehind(const AircraftPtr& aircraft, double now_s);
+  Geodetic StandBack(const AircraftPtr& aircraft, const Geodetic& stop, double now_s, double step_s);
+  struct DeckScene;
+  DeckScene LookOverDeck(const std::string& vertiport, double now_s);
+  void PlanDeckAt(const std::string& vertiport, DeckOrder::Port& port, double now_s);
+  [[nodiscard]] std::optional<double> TaxiesFor(const Aircraft& aircraft) const;
+  [[nodiscard]] contracts::WayAhead FromBay(const Aircraft& aircraft, bool from_here = false) const;
+  std::vector<contracts::DepartureBlocker> DeckBlockers(const AircraftPtr& aircraft, PadOperation operation, double now_s,
+                                                        const RoutePtr& way = nullptr);
+
+  // ---- waits that go round in a circle: waits ----
+  std::vector<Wait> WaitsNow(double now_s);
+  void LookForCircularWaits(double now_s);
+  void ReleaseOne(CircularWait& circle, const std::vector<Wait>& waits, double now_s);
+  [[nodiscard]] FlightPtr FlightOf(const AircraftPtr& aircraft) const;
 
   // ---- how long it still takes: time ----
   bool UnderActiveFinal(const AircraftPtr& aircraft, const PadKey& pad);
@@ -486,7 +617,8 @@ class ScenarioEngine {
   virtual std::vector<Json> States();
   [[nodiscard]] double PhaseShare(const AircraftPtr& aircraft) const;
   [[nodiscard]] double Tilt(const AircraftPtr& aircraft) const;
-  [[nodiscard]] Json Adherence(const AircraftPtr& aircraft, double now_s) const;  // null outside of a flight
+  double TimeToTouchdown(const AircraftPtr& aircraft);                                // from its stand on
+  [[nodiscard]] Json Adherence(const AircraftPtr& aircraft, double now_s);            // null outside of a flight
   [[nodiscard]] Json PassengerFlow(const AircraftPtr& aircraft, double now_s) const;  // null when nobody walks
   virtual Json State(const AircraftPtr& aircraft);
   [[nodiscard]] static Json GateAssignment(const AircraftPtr& aircraft);  // null outside of a flight
@@ -581,6 +713,11 @@ class ScenarioEngine {
   std::optional<RemainingTimes> remaining_times;  // nothing outside of one: then every question is worked out
   ObservationsPtr dispatch_ground;              // one picture for all departures of a pass; a departure renews it
   std::optional<DispatchPass> dispatch;         // nothing outside of a pass: then the whole fleet counts
+  std::vector<std::string> leaves_together;     // the flights that exchange places, while they are prepared
+  std::vector<GateWait> gate_line;              // as of the last pass
+  std::vector<CircularWait> circular_waits;     // as of the last look
+  double circular_waits_looked_s{};
+  std::unordered_map<std::string, bool> taxi_ways_meet;  // by the names of the two ways
   // What the pilots fly in this step, in the order of their answers. Nothing outside of one, or with a seat that cannot: then
   // an aircraft is flown and observed before the next one decides.
   std::optional<std::vector<HandedOver>> handed_over;
@@ -617,8 +754,12 @@ class ScenarioEngine {
 [[nodiscard]] TerminalRules TerminalRulesOf(const PsuPolicy& rules);
 // What an aircraft is told that has its place in the order of arrivals and is not up yet.
 [[nodiscard]] std::string EntryWaitReason(const models::FlightRow& flight);
-// The pad it will land on: the one of its route when that names one.
-[[nodiscard]] std::string ArrivalPadOf(const Route& route, const models::FlightRow& flight);
+// The pad at one end of a route, or the planned one when the route names none.
+[[nodiscard]] std::string PadOf(const std::shared_ptr<const RouteEnd>& end, const std::string& planned);
+// The pad it will land on.
+[[nodiscard]] inline std::string ArrivalPadOf(const Route& route, const models::FlightRow& flight) {
+  return PadOf(route.arrival, flight.arrival_fato);
+}
 // The place so far away on this bearing; the height stays.
 [[nodiscard]] Geodetic Offset(const Geodetic& from, double bearing_deg, double distance_m);
 [[nodiscard]] double AngleBetween(double first_deg, double second_deg);
@@ -638,6 +779,8 @@ struct CorridorEdge {
 // The same for a surveyed bay, which keeps out of the whole column of air over a corridor.
 [[nodiscard]] bool SurveyedCorridorBlocked(const Geodetic& point, std::span<const CorridorEdge> corridors, double horizontal_m);
 // The leg of a planned descent that comes closest to the ring of bays around the pad.
+// The descent as whoever comes from a bay flies it: straight to the pad, without the way out of the lane.
+[[nodiscard]] std::vector<Geodetic> WithoutMerge(const Phase& descent);
 [[nodiscard]] std::size_t HoldingSegment(std::span<const Geodetic> points, const Geodetic& pad, double radius_m);
 
 }  // namespace aerodt::engine::simulation

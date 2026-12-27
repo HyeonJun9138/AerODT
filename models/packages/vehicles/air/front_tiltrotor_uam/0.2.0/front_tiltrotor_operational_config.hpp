@@ -20,6 +20,8 @@ inline void ApplyFrontTiltrotorOperationalConfig(
   c.front_tilt_control.rotor_supported_turn_tilt_rad = 25. * std::numbers::pi/180.;
   c.front_tilt_control.speed_hysteresis_mps = 2.0;
   c.front_tilt_control.reserve_aware_trim = true;
+  c.front_tilt_control.turn_before_braking = true;
+  c.simple_flight.model_based.course_limit_speed_mps = 6.0;
   c.front_tilt_control.measured_reserve_governor = true;
   c.front_tilt_control.transition_reserve_surface_ids = {"Elevator_actuator"};
   c.front_tilt_control.reserve_recovery_tilt_rad = std::numbers::pi/3;

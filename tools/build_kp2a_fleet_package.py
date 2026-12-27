@@ -313,6 +313,9 @@ def eta(values):
         "turn_acceleration_mps2": values["turn_acceleration_mps2"],
         "turn_speed_mps": 15.0,
         "transition_s": round(90.0 / values["tilt_rate_deg_s"], 2),
+        # As kp2a_tiltrotor_config.hpp has them.
+        "corners": {"rotor_mps": 15.0, "wing_mps": values["wing_turn_mps"],
+                    "lateral_mps2": 2.0, "braking_response_s": 6.0, "budgets_braking": True},
         "notes": "ETA only, from the VDT KP-2A profile (acceleration_limit_mps2, handling.normal.turn_accel_mps2, "
                  "tilt_rate_deg_s); written by tools/build_kp2a_fleet_package.py.",
     }

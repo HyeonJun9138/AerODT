@@ -236,6 +236,25 @@ API int aerodt_pilot_replace_arrival(void* handle, int expected_index, int first
   } catch (const std::exception& e) { error=e.what(); return -1; }
   catch (...) { error="unknown native error"; return -1; }
 }
+// Optional versioned extension: the ABI stays as it is. 1: it goes on with waypoint `next`, 0: refused, -1: an error.
+API int aerodt_pilot_continue_from_v1(void* handle, int expected_index, int next) {
+  try {
+    if (!handle || expected_index < 0 || next < 1) throw std::invalid_argument("invalid waypoint");
+    auto& flight = *static_cast<Flight*>(handle);
+    if (flight.failed || !flight.pilot->ContinueFrom(static_cast<std::size_t>(expected_index), static_cast<std::size_t>(next)))
+      return 0;
+    // Those left out began and ended now.
+    flight.waypoint_starts.resize(static_cast<std::size_t>(next),
+                                  std::chrono::duration<double>(flight.runtime->State().time.elapsed).count());
+    return 1;
+  } catch (const std::exception& e) {
+    error = e.what();
+    return -1;
+  } catch (...) {
+    error = "unknown native error";
+    return -1;
+  }
+}
 API int aerodt_pilot_set_landing_yaw(void* handle, double degrees) {
   try {
     if (!handle) throw std::invalid_argument("null flight");

@@ -208,10 +208,19 @@ bool RouteFlight::ReplaceArrival(const Route& route) {
   }
   const double max_speed_mps = model_ ? FastestPhase(route) : max_speed_mps_;
   FlightProfile profile = ProfileOf(route, origin_, *policy_, max_speed_mps);
-  const auto [kept, replaced] = std::ranges::mismatch(profile_.waypoints, profile.waypoints);
-  const auto first = replaced - profile.waypoints.begin();
   const auto current = physics_->Guidance().waypoint_index;
-  if (!current || first <= *current || profile.waypoints.end() - replaced < 2) return false;
+  if (!current || *current < 0) return false;
+  // Of what is behind it only the places count: the speed there depends on the turn into the next leg, which may be a new one.
+  const std::size_t passed = std::min({static_cast<std::size_t>(*current), profile_.waypoints.size(), profile.waypoints.size()});
+  const auto same_place = [](const PilotWaypoint& one, const PilotWaypoint& other) {
+    return one.north_m == other.north_m && one.east_m == other.east_m && one.down_m == other.down_m;
+  };
+  const auto flown = profile_.waypoints.begin() + static_cast<std::ptrdiff_t>(passed);
+  if (!std::equal(profile_.waypoints.begin(), flown, profile.waypoints.begin(), same_place)) return false;
+  const auto [kept, replaced] = std::mismatch(
+      flown, profile_.waypoints.end(), profile.waypoints.begin() + static_cast<std::ptrdiff_t>(passed), profile.waypoints.end());
+  const auto first = replaced - profile.waypoints.begin();
+  if (first < *current || profile.waypoints.end() - replaced < 2) return false;
   const Phase* taxi = TaxiIn(route);
   if (!taxi) throw std::invalid_argument("flight_model: a route without a taxi in cannot replace an arrival");
   const auto heading_deg = taxi->AtFraction(0.0).heading_deg;
@@ -224,6 +233,17 @@ bool RouteFlight::ReplaceArrival(const Route& route) {
   timeout_s_ = MaxOf(timeout_s_, route.duration_s * kPlansOfTime);
   floor_m_ = MinOf(floor_m_, LowestPoint(route, PartOf::kWholeRoute) - kBelowPlanM);
   return true;
+}
+
+bool RouteFlight::ContinueFrom(std::int64_t phase_index, std::int64_t segment_index) {
+  const auto current = physics_->Guidance().waypoint_index;
+  if (!current) return false;
+  for (std::size_t leg = 0; leg < profile_.phases.size(); ++leg) {
+    if (profile_.phases[leg] == phase_index && profile_.segments[leg] == segment_index) {
+      return physics_->ContinueFrom(static_cast<int>(*current), static_cast<int>(leg));
+    }
+  }
+  return false;
 }
 
 }  // namespace aerodt::solutions::aam::mission

@@ -97,4 +97,12 @@ Telemetry::Telemetry(const PilotSample& sample)
       guidance(sample.guidance),
       whole(true) {}
 
+bool Telemetry::IsEmpty() const {
+  const auto nothing = [](const auto&... values) { return (!values && ...); };
+  return !whole &&
+         nothing(latitude_deg, longitude_deg, altitude_m, heading_deg, pitch_deg, roll_deg, tilt_deg, climb_mps, ground_speed_mps,
+                 velocity_ned_mps, route_target_index, control_surface_deg, actuator_observation, rotor_radps, speed_mps,
+                 grounded, north_mps, east_mps, segment_index, phase_index, phase_elapsed, done, physics_time_s, guidance);
+}
+
 }  // namespace aerodt::engine::contracts

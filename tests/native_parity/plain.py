@@ -191,3 +191,19 @@ def differences(old, new, path='', limit=12, *, order=True):
 
     walk(old, new, path)
     return found[:limit]
+
+
+def turning_point(ask, low, high):
+    """Where between two numbers the answer changes, to the last bit: (first answer, the next one, the last number that gives the first).
+    A yes or no hides the arithmetic behind it, this number shows it. Only the answer when both ends give the same."""
+    first = ask(low)
+    if ask(high) == first:
+        return first
+    while True:
+        middle = (low+high)/2
+        if middle in (low, high):
+            return first, ask(high), low
+        if ask(middle) == first:
+            low = middle
+        else:
+            high = middle

@@ -40,6 +40,8 @@ void DefineGroundMethods(EngineClass& engine) {
                py::arg("observations") = py::none());
   DefineMethod(engine, "_fly_ground", &ScenarioEngine::FlyGround, py::arg("aircraft").none(false), py::arg("now"),
                py::arg("step"), py::arg("ground_observations") = py::none());
+  DefineMethod(engine, "_departure_merge_clear", &ScenarioEngine::DepartureMergeClear, py::arg("aircraft").none(false),
+               py::arg("now"));
   DefineMethod(engine, "_observe_ground_departure", &ScenarioEngine::ObserveGroundDeparture, py::arg("aircraft").none(false),
                py::arg("now"));
 }

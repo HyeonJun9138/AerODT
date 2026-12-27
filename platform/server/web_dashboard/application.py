@@ -1625,10 +1625,12 @@ def create_app(config=None, *, sources=None, _shared=None):
     app.include_router(create_operating_context_router(operating_context))
     app.include_router(create_analysis_router(app.state.operations_reports))
     def load_example_scenario():
-        source = simulation_directory / "examples" / "fpl_all.csv"
+        # An example of the operator's own stands in for the delivered day.
+        own = simulation_directory / "examples" / "seoul_day.csv"
+        source = own if own.is_file() else ROOT / "data/simulation/examples/seoul_uam/examples/seoul_day.csv"
         if not source.is_file():
-            raise ValueError("예시 비행계획 FPL_all.csv 파일이 없습니다")
-        return scenario_session.load(source.read_bytes(), name="예시 비행계획 FPL_all.csv")
+            raise ValueError("예시 비행계획 파일이 없습니다")
+        return scenario_session.load(source.read_bytes(), name="예시 비행계획")
 
     app.include_router(create_scenario_router(scenario_session, load_example=load_example_scenario))
 

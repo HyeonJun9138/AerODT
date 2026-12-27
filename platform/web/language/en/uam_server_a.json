@@ -376,6 +376,7 @@
   "route_path의 처음/끝 FATO가 출발/도착 FATO와 다릅니다": "First/last FATO of route_path differs from the departure/arrival FATO",
   "경로 중간에 다른 FATO가 있습니다": "Another FATO in the middle of the path",
   "순항 경로에 중복 좌표가 있습니다": "Duplicate coordinates in the cruise path",
+  "항로에 중복 좌표가 있습니다": "Duplicate coordinates in the route",
   "인접 경유점이 중복됩니다": "Adjacent waypoints are duplicates",
   "경유점 {}:": "Waypoint {}:",
   "{} (임시 연결)": "{} (temporary link)",

@@ -43,6 +43,8 @@ void PsuSequencer::AttachVertiports(std::shared_ptr<contracts::VertiportOperator
 }
 
 void PsuSequencer::Reset() {
+  reserve_->Reset();
+  deck_.Reset();
   pads_.Clear();
   waiting_->reservations->Clear();
   // The operators report the new day by themselves (ResetObservations). A sequencer on its own owns its table of stands.
@@ -117,6 +119,7 @@ void PsuSequencer::MarkUsed(const std::string& flight_id, PadOperation operation
   const Permit permit = FindClearance(flight_id, operation);
   if (!permit || permit->used_s) return;
   permit->used_s = now_s;
+  if (operation == PadOperation::kArrival) reserve_->Finish(flight_id);
   std::vector<ObservedOperation>& observed = Pad({permit->vertiport, permit->fato}).observed;
   const double margin_s =
       MaxOf(MaxOf(tuning_->landing_separation_s, tuning_->departure_separation_s), tuning_->mixed_separation_s);
@@ -128,6 +131,7 @@ Permit PsuSequencer::Complete(const std::string& flight_id, PadOperation operati
   Permit permit = FindClearance(flight_id, operation);
   if (!permit) return nullptr;
   if (!permit->released_s) permit->released_s = now_s;
+  if (operation == PadOperation::kArrival) reserve_->Finish(flight_id);
   unreleased_.Erase({flight_id, operation});
   Pad({permit->vertiport, permit->fato}).Release(flight_id);
   return permit;

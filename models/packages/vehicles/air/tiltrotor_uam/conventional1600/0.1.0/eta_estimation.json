@@ -5,5 +5,11 @@
   "turn_acceleration_mps2": 1.5,
   "turn_speed_mps": 15.0,
   "transition_s": 12.0,
+  "corners": {
+    "rotor_mps": 15.0,
+    "wing_mps": 30.0,
+    "lateral_mps2": 1.3,
+    "braking_response_s": 4.0
+  },
   "notes": "ETA only. Nominal 12 s transition from the current pilot timing reference; 1.5 m/s2 acceleration from the operational horizontal limit. Lateral acceleration is an estimation assumption. These values do not command or limit flight."
 }

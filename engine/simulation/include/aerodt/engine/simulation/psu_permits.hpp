@@ -96,9 +96,11 @@ struct Clearance {
   std::optional<double> gate_available_s;
   std::optional<bool> landing_staging;
   std::optional<ApproachMode> approach_mode;
-  foundation::records::PartPtr<const BayReservation> holding_assignment;  // the waiting bay as it was when the engine wrote it here
+  // The waiting bay as it was when the engine wrote it here.
+  foundation::records::PartPtr<const BayReservation> holding_assignment;
   std::optional<bool> deferred_stand;                        // it gets its stand after the touchdown
-  foundation::records::PartPtr<const contracts::ArrivalForecast> arrival_forecast;  // a new one with every prediction, never edited
+  // A new one with every prediction, never edited.
+  foundation::records::PartPtr<const contracts::ArrivalForecast> arrival_forecast;
 
   [[nodiscard]] bool Holding() const { return state == PermitState::kHolding; }
   [[nodiscard]] bool Unreleased() const { return !released_s; }
@@ -119,6 +121,9 @@ enum class BlockerReason {
   kArrivalWindowTooShort,    // it would not be gone before an arrival needs the space
   kDepartureWindowUnproven,  // that could not be calculated
   kWaitingArrivalPriority,   // somebody has waited in the air long enough
+  kReserveArrivalPriority,   // an arrival on this pad has reported low charge
+  kArrivalWaitBudget,        // one that waits for this pad would run low while the departure uses it
+  kArrivalOnApproach,        // one comes down to this pad before the departure has climbed away
 };
 [[nodiscard]] std::string_view NameOf(BlockerReason reason);  // "pad_occupied"
 
@@ -175,6 +180,8 @@ struct DepartureSituation {
   bool predictive_arrivals{true};
   bool terminal_enabled{true};
   bool distinct_fatos_separated{};
+  double taxi_s{};   // planned, to the pad
+  double climb_s{};  // planned, for the take-off and the climb
 };
 
 // ---- decisions ---------------------------------------------------------------------------------------------------------
@@ -208,6 +215,7 @@ struct CapacityQuestion {
   // How many can take off at the same time at all, by the geometry of the deck.
   std::optional<std::int64_t> simultaneous_departure_capacity;
   bool candidate_already_committed{};
+  std::string arrival_id;  // the flight that wants to land; empty when it is not known
 };
 
 // The engine supplies the geometry of the deck, the reported availability and the departures that are due; the PSU owns the

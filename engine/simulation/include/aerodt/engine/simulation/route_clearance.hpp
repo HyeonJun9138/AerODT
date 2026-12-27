@@ -22,6 +22,7 @@
 #include "aerodt/engine/simulation/mission_phases.hpp"
 #include "aerodt/foundation/geodesy/geodesy.hpp"
 #include "aerodt/models/height_datum.hpp"
+#include "aerodt/models/scheduled_route.hpp"
 #include "aerodt/models/vertiport_layout.hpp"
 
 namespace aerodt::models {
@@ -155,10 +156,11 @@ using PlannedAltitude = std::function<double(const models::PlanPoint& point)>;
 
 // The phases of a planned flight, without the charge at its end: the turnaround is the schedule's business, not the plan's.
 // The cruise lies in the right-hand half of its corridor, at most a quarter of the narrowest one of `supplied` off the
-// centreline (null: the network's own way, corridors of the ordinary width). With a clearance the path is lifted before
-// anybody times either end of it.
+// centreline (null: the network's own way, corridors of the ordinary width). With `decks` the climb and the descent lie in theirs
+// as well. With a clearance the path is lifted before anybody times either end of it.
 [[nodiscard]] PhaseList ProjectedPhases(const models::FlightPlan& plan, const models::ResolvedAirPath* supplied,
                                         const PlannedAltitude& altitude_of, const DeckAltitude& deck_at,
-                                        const RouteClearance* clearance);
+                                        const RouteClearance* clearance,
+                                        const std::optional<models::DeckPair>& decks = std::nullopt);
 
 }  // namespace aerodt::engine::simulation

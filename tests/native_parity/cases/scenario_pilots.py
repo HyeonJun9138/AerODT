@@ -275,6 +275,72 @@ def traffic(rng):
     return rows
 
 
+def outlook(rng):
+    """A departure of an operating day and those in the air whom it could meet: as the engine tells it, with routes instead of names."""
+    pad = (37.5, 127., 20.)
+    hover, up = (*pad[:2], 50.), moved(pad, rng.choice((600, 900)), 40, 300.)
+    turn, entry = moved(up, 1500, rng.choice((40, 60)), 300.), moved(up, rng.uniform(2500, 5000), 40, 300.)
+
+    def flight(points, end, model):
+        """From a pad over these points down to `end`."""
+        low = moved(end, 40, 10, rng.choice((60., 60., 90., 140.)))
+        return dict(model=model, phases=[('gate_out', [moved(points[0], 60, 200), points[0]], 30., 2.5), ('takeoff', [points[0], (*points[0][:2], points[0][2]+30.)], 12., 2.5),
+                                         ('climb', [(*points[0][:2], points[0][2]+30.), points[1]], 40., 30.), ('cruise', points[1:], 100., rng.choice((45., 66.87772))),
+                                         ('descent', [points[-1], low], 60., 10.), ('landing', [low, end], 26., 1.2), ('gate_in', [end, moved(end, 30, 90)], 30., 3.)])
+
+    there = moved(entry, 500, 40, 20.)
+    own = flight([pad, up, *([turn] if rng.random() < .5 else ()), entry], there, rng.choice((None, 'quad_tilt1600', 'joby_tilt6')))
+    about = dict(takeoff_index=1, departure_heading=rng.choice((None, 40., 220.)))
+    spacing, others, vacating = rng.choice((60., 150.)), [], rng.random() < .1
+    for index in range(rng.randrange(1, 5)):
+        row = dict(flight_id=f'F{rng.randrange(9)}', aircraft_id=f'A{index}', climb_end=None, inbound=False, holding=False)
+        kind = rng.choice(('ahead', 'ahead', 'joins', 'crosses', 'comes', 'comes', 'waits', 'descends', 'descends', 'turns'))
+        if kind == 'waits':
+            row.update(position=moved(up, rng.uniform(0, 240), rng.uniform(0, 360), 300.+rng.choice((0., 30., 50.))), inbound=True, holding=True)
+        elif kind in ('descends', 'turns'):
+            here = moved(pad, rng.uniform(300, 1500), 40+rng.uniform(-8, 8), rng.choice((300., 200., 90.)))
+            side = moved(pad, rng.uniform(80, 200), 130, 20.)
+            row.update(inbound=True, position=here, approach=[here, moved(side, 100, 40, 90.), (*side[:2], 60.)], approach_heading=rng.choice((220., 180., None)),
+                       bay_velocity=None, outbound=None)
+            if kind == 'turns':
+                out, bay = rng.choice((130, -50)), rng.uniform(300, 900)
+                at = moved(here, rng.uniform(100, 400), out)
+                row.update(approach=[here, at, moved(here, bay, out+rng.uniform(-30, 30)), moved(pad, rng.uniform(100, 1200), 40, 150.)],
+                           outbound=own)
+                speed = rng.uniform(1, 20)
+                row['bay_velocity'] = (speed*math.cos(math.radians(out)), speed*math.sin(math.radians(out)), 0.)
+            row.update(**about, vacating=vacating, entry_spacing_s=spacing, climb=[pad, hover, up])
+        else:
+            shared, start = kind in ('ahead', 'joins'), moved(pad, rng.uniform(3000, 6000), rng.uniform(0, 360))
+            if kind == 'ahead':
+                way = [pad, up, *([moved(turn, 100, 0)] if rng.random() < .3 else ()), entry]
+            elif kind == 'joins':
+                way = [start, moved(start, 800, 120, 300.), rng.choice((turn, moved(entry, 700, 200))), rng.choice((entry, moved(entry, rng.choice((60, 400)), 0)))]
+            elif kind == 'crosses':
+                middle = moved(up, rng.uniform(200, 2000), 40, 300.)
+                way = [start, moved(middle, 1500, 130), moved(middle, 1500, -50)]
+            else:
+                way = [start, rng.choice((entry, turn, moved(turn, 60, 0))), rng.choice((turn, moved(up, 700, 40), moved(up, 300, 100))), moved(up, rng.choice((0, 90, 300)), 100)]
+            route = flight(way, rng.choice((there, moved(there, 60, 90))) if shared else moved(pad, 100, 130), rng.choice((None, 'quad_tilt1600', 'joby_tilt6')))
+            phase = rng.choice((1, 2, 2, 3, 3, 3))
+            points = route['phases'][phase][1]
+            segment = rng.randrange(max(1, len(points)-1))
+            a, b, share = points[segment], points[min(segment+1, len(points)-1)], rng.random()
+            row.update(position=tuple(u+(v-u)*share for u, v in zip(a, b)), same_origin=kind == 'ahead', same_fato=rng.random() < .5, departure_route=own, **about, entry_spacing_s=spacing,
+                       shared_entry=shared, route=route, first_index=phase, heading=rng.choice((40., rng.uniform(0, 360))), segment_index=segment,
+                       velocity=rng.choice(((rng.uniform(-50, 50), rng.uniform(-50, 50), 0.), None)), tilt_deg=rng.choice((None, 90., 0.)), inbound=kind == 'comes')
+            if kind == 'ahead' and phase < 3 and rng.random() < .7:
+                row['climb_end'] = up
+        others.append(row)
+    given = {} if rng.random() < .7 else rules(rng)
+    return dict(kind='departure', rules=given, start=pad, climb_end=up, others=others, edge=rng.choice(LIMITS))
+
+
+# What a pilot on the pad goes by, and how far it is moved to see where the answer changes.
+LIMITS = (('traffic_horizontal_m', 10., 600.), ('traffic_vertical_m', 5., 200.), ('traffic_lookahead_s', .5, 200.), ('max_speed_mps', 5., 200.),
+          ('traffic_clear_s', .5, 60.), ('approach_horizontal_speed_mps', 1., 40.), ('climb_rate_mps', 1., 20.), ('landing_rate_mps', .3, 4.))
+
+
 def decision(rng):
     kind = rng.choice(('ask', 'traffic', 'departure', 'separation'))
     if kind == 'ask':
@@ -292,6 +358,8 @@ def decision(rng):
                      for rows in ticks]
         return dict(kind=kind, rules=given, rows=ticks, now_s=rng.choice((25000., 30000.25, rng.uniform(0, 80000))))
     pad = (37.5, 127., 20.)
+    if kind == 'departure' and rng.random() < .8:
+        return outlook(rng)
     if kind == 'departure':
         up = moved(pad, 600, 40, 300.)
         others = [dict(flight_id=f'F{rng.randrange(5)}', aircraft_id=f'A{index}', position=moved(pad, rng.choice((0., rng.uniform(0, 400), rng.uniform(119, 121))), rng.uniform(0, 360), 90.),
@@ -651,7 +719,16 @@ def decided(case):
     if case['kind'] == 'ask':
         return [answered(pilots.arrival_request_decision, **asked) for asked in case['asked']]
     if case['kind'] == 'departure':
-        return pilots.departure_traffic(case['start'], case['climb_end'], case['others'], pilots.policy)
+        built = {}  # one route for all who name it, as in the engine
+        others = [{name: built.setdefault(id(value), None) or built.__setitem__(id(value), route_of(value)) or built[id(value)]
+                   if name in ('outbound', 'departure_route', 'route') and value else value for name, value in row.items()} for row in case['others']]
+        def told(policy):
+            return pilots.departure_traffic(case['start'], case['climb_end'], others, policy)
+
+        if 'edge' not in case:
+            return told(pilots.policy)
+        name, low, high = case['edge']
+        return told(pilots.policy), turning_point(lambda value: told({**pilots.policy, name: value}), low, high)
     if case['kind'] == 'separation':
         own = case['rows'][0]
         return (list(pilots.separation_candidates(own, case['rows'], pilots.policy)), pilots.separation_clear(own, case['target'], case['rows'], pilots.policy))

@@ -29,7 +29,7 @@ def main():
     spec.loader.exec_module(helper)
     spec = importlib.util.spec_from_file_location('parity_cases', cases_path)
     module = importlib.util.module_from_spec(spec)
-    module.captured, module.rebuild = captured(Path(cases_path).stem), helper.rebuild
+    module.captured, module.rebuild, module.turning_point = captured(Path(cases_path).stem), helper.rebuild, helper.turning_point
     spec.loader.exec_module(module)
     look_at_inputs = getattr(module, 'COMPARE_INPUTS', True)
     shape = helper.plain if getattr(module, 'STRICT_NUMBERS', False) else lambda value: helper.by_value(helper.plain(value))

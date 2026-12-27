@@ -118,6 +118,8 @@ int main() {
       holding.SetHold(lower_bay);
       airborne.linear_velocity_ned_mps.x = 2;
       for (int i = 0; i < 10; ++i) (void)hold_down(0, 0);
+      Require(hold_down(0, 0) == 0, "it does not go down before it goes across");
+      airborne.position_ned_m.y = 250;
       Require(hold_down(0, 0) > 0, "slow rotor flight may descend to the assigned bay");
       holding.SetHold(std::nullopt);
       holding.SetHold(lower_bay);

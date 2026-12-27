@@ -1,5 +1,7 @@
 """Gate placement, incremental pilot observations and source-route contracts."""
+import json
 import math
+from pathlib import Path
 import pytest
 from communication.python.native_pilot import NativePilotLibrary
 from models import flight_plan, flight_schedule, scheduled_route
@@ -211,7 +213,7 @@ def test_occupied_gate_is_not_overwritten_and_is_reconsidered_after_release():
     assert psu._stands.reservation("VP1", "G1") == "arrival"
 
 
-def test_example_reads_workspace_file_fresh_and_reports_missing(tmp_path, monkeypatch):
+def test_example_opens_the_delivered_day_or_the_operator_s_own(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from server.web_dashboard.application import create_app
     app = create_app({"workspace_directory": str(tmp_path), "cache_directory": str(tmp_path)}, sources=[])
@@ -220,19 +222,38 @@ def test_example_reads_workspace_file_fresh_and_reports_missing(tmp_path, monkey
         received.append(body)
         return {"loaded": True}
     monkeypatch.setattr(app.state.scenario_session, "load", load)
-    source = tmp_path / "simulation/examples/fpl_all.csv"
+    source = tmp_path / "simulation/examples/seoul_day.csv"
+    delivered = Path(__file__).resolve().parents[2] / "data/simulation/examples/seoul_uam/examples/seoul_day.csv"
     with TestClient(app) as client:
-        assert client.post('/api/simulation/scenario/example').status_code == 422
+        assert client.post('/api/simulation/scenario/example').status_code == 201
         source.parent.mkdir(parents=True, exist_ok=True)
         source.write_bytes(b'first')
         assert client.post('/api/simulation/scenario/example').status_code == 201
         source.write_bytes(b'replacement')
         assert client.post('/api/simulation/scenario/example').status_code == 201
-    assert received == [b'first', b'replacement']
+    assert received == [delivered.read_bytes(), b'first', b'replacement']
+
+
+def test_every_flight_of_the_example_can_be_flown_with_its_battery():
+    from models import flight_schedule
+    from models.vertiport_layout import generate_layout, validate_definition
+    folder = Path(__file__).resolve().parents[2] / "data/simulation/examples/seoul_uam"
+    ports = []
+    for record in json.loads((folder / "vertiports.json").read_text(encoding="utf-8"))["vertiports"]:
+        definition = validate_definition({key: value for key, value in record.items() if key not in ("id", "layout")})
+        ports.append({**definition, "id": record["id"], "layout": generate_layout(definition)})
+    network = json.loads((folder / "routes.json").read_text(encoding="utf-8"))
+    flights = flight_schedule.read_schedule((folder / "examples/seoul_day.csv").read_bytes(), vertiports=ports)["flights"]
+    assert len(flights) == 1159 and all(flight["resolved"] for flight in flights)
+    assert max(flight["required_departure_soc_pct"] for flight in flights) <= 100
+    ways = {(link["from"], link["to"]) for link in network["links"]}
+    port = lambda place: place.removeprefix("fato:").rpartition(":")[0] if place.startswith("fato:") else place  # noqa: E731
+    for flight in flights:
+        for leg in zip(flight["route_path"], flight["route_path"][1:]):
+            assert {leg, leg[::-1], tuple(map(port, leg)), tuple(map(port, leg[::-1]))} & ways, (flight["flight_id"], leg)
 
 
 def test_live_snapshot_removes_scenario_aircraft_even_if_synchronization_fails(tmp_path, monkeypatch):
-    import json
     import time
     from fastapi.testclient import TestClient
     from server.web_dashboard.application import create_app
