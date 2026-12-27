@@ -257,6 +257,9 @@ ArrivalCapacityDecision ScenarioEngine::ArrivalDepartureCapacity(const std::stri
     if (pad.role == models::PadRole::kTakeoff) dedicated.push_back(pad.id);
   }
   if (std::find(takeoff.begin(), takeoff.end(), fato) == takeoff.end()) return psu->ProtectDepartureCapacity({});
+  // Where one order holds for the whole deck, it gives departures their turns. A share kept for them on top of it leaves an
+  // arrival in the air whose turn has come.
+  if (SharesDeckAir()) return psu->ProtectDepartureCapacity({});
   const std::vector<std::string> pending = PendingDepartureIds(vertiport, now_s);
   CapacityQuestion question;
   question.takeoff_fatos = takeoff;

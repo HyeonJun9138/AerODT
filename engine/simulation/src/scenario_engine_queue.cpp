@@ -260,11 +260,11 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
     }
   }
   if (!clear && !stands) {
-    // A two-leg lateral route can bypass an occupied neighbouring bay.
+    // A two-leg lateral route can bypass an occupied neighbouring bay. Others will move away, a building will not.
     for (const Geodetic& via : {Geodetic{destination.latitude_deg, position.longitude_deg, position.altitude_m},
                                 Geodetic{position.latitude_deg, destination.longitude_deg, position.altitude_m}}) {
       if (GreatCircleDistance(position, via) > 15 && QueueTransferClear(aircraft, via) &&
-          (!goes_around || QueueTransferClear(aircraft, destination, via))) {
+          (goes_around ? QueueTransferClear(aircraft, destination, via) : QueueTransferOverGround(aircraft, destination, via))) {
         clear = true;
         movement_target = via;
         break;
@@ -289,11 +289,15 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
       const auto order = [](const Option& one) { return std::tuple(std::get<0>(one), std::get<1>(one), std::get<2>(one)); };
       if (!best || order(option) < order(*best)) best = std::move(option);
     }
-    // The ground is in the way all round. Up first, until the way from there is free.
-    for (double up_m = 30.; !best && up_m <= 300.; up_m += 30.) {
+    // The ground or a building is in the way at this height. Up first, until the way from there is free. To one side and back
+    // again would not lead past it.
+    const bool barred = !best || (std::get<0>(*best) && !QueueTransferOverGround(aircraft, destination));
+    for (double up_m = 30.; barred && up_m <= 300.; up_m += 30.) {
       const Geodetic above{position.latitude_deg, position.longitude_deg, position.altitude_m + up_m};
       if (!QueueTransferClear(aircraft, above)) break;
-      if (QueueTransferClear(aircraft, destination, above)) best = {false, 0., 0, above};
+      if (!QueueTransferClear(aircraft, destination, above)) continue;
+      best = {false, 0., 0, above};
+      break;
     }
     if (best) {
       movement_target = std::get<3>(*best);

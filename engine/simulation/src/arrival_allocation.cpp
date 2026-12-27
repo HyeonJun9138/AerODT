@@ -375,7 +375,10 @@ class Review {
       }
       if (!approach_checked) {
         approach_checked = true;
-        if (std::string reason = WhyNotFlown(*plan); !reason.empty()) {
+        // Off a closed pad it takes another one at once: the order over the deck says when it comes down there, and whoever
+        // passes now is gone by then.
+        const bool in_order = own_closed_ && engine_.SharesDeckAir();
+        if (std::string reason = in_order ? std::string() : WhyNotFlown(*plan); !reason.empty()) {
           pad.reason = std::move(reason);
           break;
         }
