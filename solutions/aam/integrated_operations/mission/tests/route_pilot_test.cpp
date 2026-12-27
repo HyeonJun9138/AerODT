@@ -609,6 +609,13 @@ int main() {
       (void)missed.Update(observed,false,0);
       Require(missed.WaypointIndex()==3,"only actual capture completes missed-corner recovery");
     }
+    {
+      using aerodt::solutions::aam::mission::WindFromBehind;
+      Require(WindFromBehind({0,0},{1,0},{0,1})==0,"still air leaves the speeds of the wing as they are");
+      Require(WindFromBehind({-5,0},{1,0},{1,0})==0,"nothing comes from behind against the wind");
+      Require(std::abs(WindFromBehind({3,4},{0,2},{0,7})-4)<1e-12,"part of the wind along the way");
+      Require(std::abs(WindFromBehind({0,5},{1,0},{-1,1})-5)<1e-12,"a course that turns through the wind has all of it from behind");
+    }
     std::cout << "RoutePilot typed goals, observation ownership and "
                  "independent progress PASS\n";
     return 0;

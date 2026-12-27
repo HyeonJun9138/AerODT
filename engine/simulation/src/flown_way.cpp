@@ -136,6 +136,12 @@ std::array<double, 2> FlownWay::VelocityAt(double at_s) const {
   return {(to->north_m - from->north_m) / kStepS, (to->east_m - from->east_m) / kStepS};
 }
 
+std::optional<std::array<double, 3>> FlownWay::PlaceAt(double at_s) const {
+  const Place* const place = At(static_cast<std::ptrdiff_t>(std::max(0.0, at_s) / kStepS));
+  if (!place) return std::nullopt;
+  return std::array<double, 3>{place->north_m, place->east_m, place->up_m};
+}
+
 FlownWay FlownWay::After(double seconds) const {
   FlownWay later = *this;
   if (places_.empty() || seconds <= 0.0) return later;

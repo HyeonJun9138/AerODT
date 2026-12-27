@@ -285,7 +285,9 @@ int main() {
                       .minimum_wing_turn_speed_mps = runtime.Config().minimum_wing_turn_speed_mps,
                       .hold_velocity_damping = runtime.Config().hold_velocity_damping,
                       .horizontal_braking_response_s = runtime.Config().horizontal_braking_response_s,
-                      .coordinate_turn_braking = runtime.Config().front_tilt_control.coordinate_turn_braking});
+                      .coordinate_turn_braking = runtime.Config().front_tilt_control.coordinate_turn_braking,
+                      .wind_mps = {options.flight_weather ? options.flight_weather->wind_north_mps : 0.0,
+                                   options.flight_weather ? options.flight_weather->wind_east_mps : 0.0}});
     const auto timeout = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(options.timeout_seconds));
 

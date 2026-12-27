@@ -25,6 +25,8 @@ inline void ApplyConventional1600Config(aerodt::engine::runtime::UamRuntimeConfi
   c.simple_flight.model_based.wing_attitude_frequency_radps=.9;
   c.simple_flight.model_based.horizontal_acceleration_limit_mps2=1.5;
   c.simple_flight.model_based.course_limit_speed_mps = 6.;
+  // The wing is carried by the air. Judged by its speed over the ground it would be left on the wing too slow in a wind from behind.
+  c.simple_flight.model_based.transition_by_air_speed = true;
   auto& p=c.simple_flight.manual_control;
   p.physical_attitude=true;
   p.collective_slew_per_s=.3;

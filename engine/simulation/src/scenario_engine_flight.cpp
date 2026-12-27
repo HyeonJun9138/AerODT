@@ -272,6 +272,9 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
     }
     std::optional<Geodetic> stop = shares && !permit->final_authorized_s ? StopsBefore(aircraft, now_s) : std::nullopt;
     const bool crosses = stop.has_value();
+    // It asks for its landing long before its approach begins. Until then it still flies behind the others.
+    if (!stop && shares && !permit->final_authorized_s) stop = StopsBehind(aircraft, now_s);
+    const bool behind = stop && !crosses;
     const bool gives_way = shares && !stop && !permit->final_authorized_s && psu->Deck().StopOf(flight_id).to_bay;
     waiting = waiting || gives_way;
     if (!stop && shares && !in_turn && !asks && aircraft->instruction->Yields()) stop = StopsOnItsWay(aircraft, now_s);
@@ -288,6 +291,7 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
     const bool capacity_missing = final && !capacity.Granted();
     const bool pad_wait = final && pad_late && !asks;
     const std::optional<std::string> wait_reason = crosses   ? std::optional<std::string>("교차 교통 통과 대기")
+                                                   : behind  ? std::optional<std::string>("주변 교통 분리 대기")
                                                    : closed  ? std::optional<std::string>("버티포트 보고상 FATO 사용 불가")
                                                    : !egress ? permit->gate_reason
                                                    : !blockers.empty()  ? std::optional(TerminalWaitReason(blockers))

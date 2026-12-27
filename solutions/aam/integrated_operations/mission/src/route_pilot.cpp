@@ -111,7 +111,9 @@ constexpr double kCaptureGain = 0.10;
       available_radius(std::hypot(incoming.x,incoming.y), before, index-1),
       available_radius(std::hypot(outgoing.x,outgoing.y), after, index+1)});
   const double wing_speed = std::sqrt(std::max(0.,radius*profile.turn_lateral_acceleration_mps2));
-  if (wing_speed < profile.minimum_wing_turn_speed_mps || requested_speed < profile.minimum_wing_turn_speed_mps) {
+  const double slowest = profile.minimum_wing_turn_speed_mps +
+      WindFromBehind(profile.wind_mps, {incoming.x, incoming.y}, {outgoing.x, outgoing.y});
+  if (wing_speed < slowest || requested_speed < slowest) {
     const double speed = std::min({requested_speed, profile.rotor_supported_turn_speed_mps, wing_speed});
     // A near reversal has no usable fly-by bisector. Brake at the vertex
     // and align there. Other tight turns use the space between neighbours.
@@ -278,7 +280,12 @@ RoutePilotCommand RoutePilot::Update(
   if (IsComplete()) return {};
   guidance_reason = "route_tracking";
   const double step_seconds = options.step_seconds;
-  const RoutePilotTuning& tune = options.tuning;
+  // The speeds of the wing are speeds through the air.
+  const GroundVector flies{state.linear_velocity_ned_mps.x, state.linear_velocity_ned_mps.y};
+  const double from_behind = WindFromBehind(options.wind_mps, flies, flies);
+  RoutePilotTuning tune = options.tuning;
+  tune.wing_stall_mps += from_behind;
+  tune.wing_recover_mps += from_behind;
   const double reverse_entry_speed = std::max(tune.reverse_speed_mps, tune.wing_recover_mps + 4.0);
   const bool rotor_ready = blend < 0.001 && std::abs(observed_tilt_deg) < 1.0;
   // A clearance changes intent, not vehicle position or mission progress.
@@ -738,6 +745,12 @@ RoutePilotCommand RoutePilot::Update(
     bool prepare_rotor_turn=false, retain_rotor_turn=false;
     double next_rotor_entry = std::numeric_limits<double>::infinity();
     double next_wing_bend = std::numeric_limits<double>::infinity();  // to where its arc begins, 0 within one
+    double slowest_in_bend = options.minimum_wing_turn_speed_mps;     // on the wing in that one, over the ground
+    const auto bends_on_wing = [&](double distance, const Vector3& before, const Vector3& after) {
+      if (distance >= next_wing_bend) return;
+      next_wing_bend = distance;
+      slowest_in_bend = options.minimum_wing_turn_speed_mps + WindFromBehind(options.wind_mps, {before.x, before.y}, {after.x, after.y});
+    };
     if (fly_through && !reverse_for_approach) {
       // Slow before a bend, including one just beyond a short merge segment.
       // Keep a wing-speed margin; the flight-mode controller still owns tilt.
@@ -766,7 +779,7 @@ RoutePilotCommand RoutePilot::Update(
               prepare_rotor_turn |= distance<transition_room;
               retain_rotor_turn |= distance<2*transition_room;
             } else if (angle > kBendTakesWingRad) {
-              next_wing_bend = std::min(next_wing_bend, std::max(0.0, distance - turn.tangent));
+              bends_on_wing(std::max(0.0, distance - turn.tangent), incoming, leaving);
             }
             // A rotor-supported turn needs both steering preview and distance
             // to achieve its braking command before crossing the waypoint.
@@ -799,7 +812,7 @@ RoutePilotCommand RoutePilot::Update(
           if (angle > (options.turn_lateral_acceleration_mps2>0 ? .01 : kTurnThresholdRad)) {
             const auto turn = PlannedTurn(index-1,target.speed_mps);
             const double turn_speed = turn.speed;
-            if (!turn.rotor_supported && angle > kBendTakesWingRad && along < turn.tangent) next_wing_bend = 0.0;
+            if (!turn.rotor_supported && angle > kBendTakesWingRad && along < turn.tangent) bends_on_wing(0.0, incoming, leg);
             const double recovery_distance = turn.radius>0 ? turn.tangent+horizontal_speed*kLateralDampingSeconds
                 : std::min(900.0, horizontal_speed*(7.0+5.0*std::tan(std::min(angle,2.8)*.5)));
             if (!turn.StopsAtVertex())
@@ -818,7 +831,8 @@ RoutePilotCommand RoutePilot::Update(
           std::min(horizontal_limit,
                    std::max(horizontal_speed < tune.wing_stall_mps
                                 ? kSlowestOnRotorsMps
-                                : std::max(tune.wing_recover_mps + kAboveWingRecoveryMps, options.minimum_wing_turn_speed_mps),
+                                : std::max(tune.wing_recover_mps + kAboveWingRecoveryMps,
+                                           options.minimum_wing_turn_speed_mps + from_behind),
                             std::min(target.speed_mps, horizontal_speed) * traffic_speed_factor));
     if (recovering_missed_turn)
       horizontal_limit = std::min(horizontal_limit, options.rotor_supported_turn_speed_mps);
@@ -826,7 +840,7 @@ RoutePilotCommand RoutePilot::Update(
       // Use the route's existing braking intent to request rotor support before
       // a tight turn. Keep hysteresis while accelerating out of it; SimpleFlight
       // still owns transition authority and the actual actuator angles.
-      const double wing = options.minimum_wing_turn_speed_mps;
+      const double wing = options.minimum_wing_turn_speed_mps + from_behind;
       const double rotor = options.rotor_supported_turn_speed_mps;
       const bool coordinated = options.coordinate_turn_braking && target.fixed_wing;
       const bool braking = coordinated && horizontal_limit < wing && horizontal_limit < horizontal_speed;
@@ -834,8 +848,8 @@ RoutePilotCommand RoutePilot::Update(
       // back, the wing has nothing left for a bend. The rotors carry it round.
       const double at_the_bend =
           std::min(horizontal_limit, horizontal_speed + kGainsMps2 * next_wing_bend / std::max(horizontal_speed, 1.0));
-      const bool too_slow_for_bend = options.turn_lateral_acceleration_mps2 > 0 && horizontal_speed < wing &&
-                                     at_the_bend < wing && next_wing_bend < horizontal_speed * kRotorsUpS;
+      const bool too_slow_for_bend = options.turn_lateral_acceleration_mps2 > 0 && horizontal_speed < slowest_in_bend &&
+                                     at_the_bend < slowest_in_bend && next_wing_bend < horizontal_speed * kRotorsUpS;
       // Nor does it take to the wing before its course points along its way, after it was held or has come back to a bend: it
       // would gather speed the way it happens to fly and be carried far off before it can turn.
       const double course = horizontal_speed > kHasCourseMps

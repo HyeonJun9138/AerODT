@@ -73,6 +73,7 @@ struct Leg {
   [[nodiscard]] bool OnTheWing() const { return stage == FlightStage::kClimb || stage == FlightStage::kCruise; }
   [[nodiscard]] bool IsColumn() const { return length_m < kColumnM; }
   [[nodiscard]] double Rise() const { return to.up_m - from.up_m; }
+  [[nodiscard]] GroundVector Heads() const { return {to.north_m - from.north_m, to.east_m - from.east_m}; }
   [[nodiscard]] double HeadingDeg() const {
     return std::atan2(to.east_m - from.east_m, to.north_m - from.north_m) * 180.0 / std::numbers::pi;
   }
@@ -86,6 +87,7 @@ struct Corner {
   bool rotors{};
   double angle{};
   double side{1.0};  // 1 to the right
+  double wing_mps{};  // the slowest it is flown on the wing, over the ground
   [[nodiscard]] bool Stops() const { return rotors && radius_m == 0.0; }
   [[nodiscard]] bool IsArc() const { return radius_m > 0.0 && tangent_m > 0.0 && angle > 0.0; }
   // Of the two legs, for every metre flown on the arc.
@@ -122,14 +124,14 @@ class Flight {
  public:
   // `legs` from two before the one it is on, `first`, where it is at `here`: the corners were planned from the whole legs.
   Flight(std::vector<Leg> legs, std::size_t first, const Place& here, const PilotPolicy& policy,
-         const models::EtaPerformance::Corners& turns, double horizon_s)
-      : legs_(std::move(legs)), first_(first), policy_(policy), turns_(turns), horizon_s_(horizon_s) {
-    reversal_mps_ = std::max(policy.reverse_speed_mps, policy.wing_recover_mps + 4.0);
-    reversal_m_ = reversal_mps_ * policy.reverse_transition_s + policy.reverse_margin_m;
+         const models::EtaPerformance::Corners& turns, const GroundVector& wind_mps, double horizon_s)
+      : legs_(std::move(legs)), first_(first), policy_(policy), turns_(turns), wind_mps_(wind_mps), horizon_s_(horizon_s) {
     for (std::size_t at = 0; at < legs_.size(); ++at) {
       if (legs_[at].OnTheWing()) wing_end_ = at + 1;
       legs_[at].climbs_in_descent = legs_[at].stage == FlightStage::kDescent && legs_[at].Rise() > kClimbsM;
     }
+    reversal_mps_ = std::max(policy.reverse_speed_mps, policy.wing_recover_mps + (wing_end_ ? Behind(legs_[wing_end_ - 1]) : 0.0) + 4.0);
+    reversal_m_ = reversal_mps_ * policy.reverse_transition_s + policy.reverse_margin_m;
     corners_.resize(legs_.size() + 1);
     for (std::size_t at = 1; at < legs_.size(); ++at) {
       const Leg &in = legs_[at - 1], &out = legs_[at];
@@ -137,6 +139,7 @@ class Flight {
       const double across = (in.to.north_m - in.from.north_m) * (out.to.east_m - out.from.east_m) -
                             (in.to.east_m - in.from.east_m) * (out.to.north_m - out.from.north_m);
       corners_[at].side = across >= 0.0 ? 1.0 : -1.0;
+      corners_[at].wing_mps = turns_.wing_mps + WindFromBehind(wind_mps_, in.Heads(), out.Heads());
     }
     for (std::size_t at = 1; at < legs_.size(); ++at) PlanCorner(at);
     Leg& now = legs_[first_];
@@ -155,7 +158,7 @@ class Flight {
     speed_mps_ = speed_mps;
     up_mps_ = up_mps;
     // Between two corners on its rotors it keeps just this speed.
-    on_rotors_ = std::abs(speed_mps - policy_.wing_recover_mps) < kKeepsWithinMps;
+    on_rotors_ = std::abs(speed_mps - policy_.wing_recover_mps - Behind(legs_[first_])) < kKeepsWithinMps;
     heading_deg_ = heading_deg;
     const Place here = legs_[first_].from;
     up_m_ = here.up_m;
@@ -173,6 +176,9 @@ class Flight {
   }
 
  private:
+  // The wind from behind on a leg. The speeds of the wing are speeds through the air.
+  [[nodiscard]] double Behind(const Leg& leg) const { return WindFromBehind(wind_mps_, leg.Heads(), leg.Heads()); }
+
   // The same geometry as `PlanTurn` of the pilot: an arc that fits the passage at the point and the room its neighbours leave.
   void PlanCorner(std::size_t at) {
     Corner& corner = corners_[at];
@@ -201,7 +207,7 @@ class Flight {
     const double radius = std::min({std::min(widest, 0.4 * in.length_m) / (1.0 / middle - 1.0), room(in.length_m, half(at - 1)),
                                     room(out.length_m, half(at + 1))});
     const double fastest = std::sqrt(std::max(0.0, radius * turns_.lateral_mps2));
-    if (fastest >= turns_.wing_mps && wanted >= turns_.wing_mps) {
+    if (fastest >= corner.wing_mps && wanted >= corner.wing_mps) {
       corner.speed_mps = std::min(wanted, fastest);
       corner.radius_m = corner.speed_mps * corner.speed_mps / turns_.lateral_mps2;
       corner.tangent_m = corner.radius_m * tangent;
@@ -265,6 +271,7 @@ class Flight {
     double wanted = std::min(leg.speed_mps, Before(reversal_mps_, stopping_m - reversal_m_, legs_[wing_end_ - 1].to.up_m));
     double rotor_corner_m = kInfinity;
     double wing_bend_m = kInfinity;  // to where its arc begins, 0 within one
+    double bend_mps = turns_.wing_mps;  // the slowest it is flown there on the wing
     double there_m = left_m;
     const double horizon_m = leg.speed_mps * leg.speed_mps / (2.0 * brake) + kBeyondPreviewM;
     for (std::size_t next = at + 1; next < wing_end_ && there_m < horizon_m; there_m += legs_[next].length_m, ++next) {
@@ -272,8 +279,9 @@ class Flight {
       if (corner.speed_mps == kInfinity) continue;
       if (corner.rotors) {
         rotor_corner_m = std::min(rotor_corner_m, there_m - corner.tangent_m);
-      } else if (corner.angle > kBendTakesWingRad) {
-        wing_bend_m = std::min(wing_bend_m, std::max(0.0, there_m - corner.tangent_m));
+      } else if (corner.angle > kBendTakesWingRad && std::max(0.0, there_m - corner.tangent_m) < wing_bend_m) {
+        wing_bend_m = std::max(0.0, there_m - corner.tangent_m);
+        bend_mps = corner.wing_mps;
       }
       if (corner.Stops()) {
         wanted = std::min(wanted, ClosingSpeed(there_m, brake, turns_.braking_response_s));
@@ -288,28 +296,33 @@ class Flight {
     // On its last leg on the wing it gathers speed as soon as it has the corner behind it.
     if (const Corner& behind = corners_[at]; at + 1 < wing_end_ && behind.speed_mps != kInfinity && !behind.Stops()) {
       const double from_corner_m = along_m + (at == first_ ? behind_m_ : 0.0);
-      if (!behind.rotors && behind.angle > kBendTakesWingRad && from_corner_m < behind.tangent_m) wing_bend_m = 0.0;
+      if (!behind.rotors && behind.angle > kBendTakesWingRad && from_corner_m < behind.tangent_m) {
+        wing_bend_m = 0.0;
+        bend_mps = behind.wing_mps;
+      }
       wanted =
           std::min(wanted, SpeedBefore(behind.speed_mps, brake, from_corner_m - behind.tangent_m - speed_mps_ * kSideDampingS));
     }
     // Too slow for a bend on the wing it is carried round by its rotors.
     const double at_the_bend_mps = std::min(wanted, speed_mps_ + kGainsMps2 * wing_bend_m / std::max(speed_mps_, 1.0));
-    const bool too_slow = turns_.lateral_mps2 > 0.0 && speed_mps_ < turns_.wing_mps && at_the_bend_mps < turns_.wing_mps &&
+    const bool too_slow = turns_.lateral_mps2 > 0.0 && speed_mps_ < bend_mps && at_the_bend_mps < bend_mps &&
                           wing_bend_m < speed_mps_ * kRotorsUpS;
+    const double from_behind = Behind(leg);
+    const double wing_mps = turns_.wing_mps + from_behind;
     // Between two corners on the rotors there is no use in tilting forward and back again.
-    const bool slow = too_slow || wanted < policy_.wing_stall_mps || (wanted < turns_.wing_mps && wanted < speed_mps_);
+    const bool slow = too_slow || wanted < policy_.wing_stall_mps + from_behind || (wanted < wing_mps && wanted < speed_mps_);
     bool short_gap = false;
     if (turns_.budgets_braking && (on_rotors_ || slow || speed_mps_ <= turns_.rotor_mps)) {
       const auto between = [&](double low_mps) {
-        return std::max(0.0, turns_.wing_mps * turns_.wing_mps - low_mps * low_mps) / (2.0 * brake);
+        return std::max(0.0, wing_mps * wing_mps - low_mps * low_mps) / (2.0 * brake);
       };
       const double up_m = between(turns_.rotor_mps);
       short_gap = rotor_corner_m < 2.0 * up_m || stopping_m < up_m + between(reversal_mps_) + reversal_m_;
     }
-    if (short_gap) wanted = std::min(wanted, policy_.wing_recover_mps);
+    if (short_gap) wanted = std::min(wanted, policy_.wing_recover_mps + from_behind);
     if (slow || short_gap) {
       on_rotors_ = true;
-    } else if (wanted > policy_.wing_recover_mps && wanted > speed_mps_) {
+    } else if (wanted > policy_.wing_recover_mps + from_behind && wanted > speed_mps_) {
       on_rotors_ = false;
     }
     return wanted;
@@ -397,6 +410,7 @@ class Flight {
   double behind_m_{};  // of the leg it is on
   const PilotPolicy& policy_;
   const models::EtaPerformance::Corners& turns_;
+  const GroundVector wind_mps_;
   double horizon_s_{};
   double reversal_mps_{};  // the speed it goes over to its rotors at, before the descent
   double reversal_m_{};    // and the way it keeps for that
@@ -418,7 +432,8 @@ class Flight {
 
 std::vector<engine::contracts::FlownPlace> FlownPath(const Route& route, const PilotPolicy& policy,
                                                      const models::EtaPerformance& timing, const EtaObservation& observed,
-                                                     double horizon_s, const std::optional<Geodetic>& stops_at) {
+                                                     double horizon_s, const std::optional<Geodetic>& stops_at,
+                                                     const GroundVector& wind_mps) {
   const auto first = static_cast<std::size_t>(observed.first_index);
   const std::size_t end =
       observed.end_index ? std::min(static_cast<std::size_t>(*observed.end_index), route.phases.size()) : route.phases.size();
@@ -462,7 +477,7 @@ std::vector<engine::contracts::FlownPlace> FlownPath(const Route& route, const P
   const bool on_the_pad = legs[now].stage == FlightStage::kTakeoff && !observed.velocity_ned_mps;
   std::vector<engine::contracts::FlownPlace> path;
   for (const auto& [seconds, place] :
-       Flight(std::move(legs), now, here, policy, timing.corners, horizon_s)
+       Flight(std::move(legs), now, here, policy, timing.corners, wind_mps, horizon_s)
            .Fly(std::hypot(velocity[0], velocity[1]), std::abs(velocity[2]), observed.heading_deg.value_or(0.0), on_the_pad)) {
     path.push_back(
         {seconds,

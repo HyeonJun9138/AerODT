@@ -115,7 +115,9 @@ struct Flight {
       .minimum_wing_turn_speed_mps=runtime->Config().minimum_wing_turn_speed_mps,
       .hold_velocity_damping=runtime->Config().hold_velocity_damping,
       .horizontal_braking_response_s=runtime->Config().horizontal_braking_response_s,
-      .coordinate_turn_braking=runtime->Config().front_tilt_control.coordinate_turn_braking});
+      .coordinate_turn_braking=runtime->Config().front_tilt_control.coordinate_turn_braking,
+      .wind_mps=weather ? aerodt::solutions::aam::mission::GroundVector{weather->wind_north_mps, weather->wind_east_mps}
+                        : aerodt::solutions::aam::mission::GroundVector{}});
   }
 
   void Advance(double seconds, const double* hold) {

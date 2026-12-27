@@ -235,10 +235,22 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
   const OnTheWayToBay way = looks ? GoesOnToBay(aircraft, destination, now_s) : OnTheWayToBay::kGoesOn;
   const bool stands = way == OnTheWayToBay::kWaits;
   const bool moves_over = way == OnTheWayToBay::kMovesOver;  // out of its bay as well, for a departure
+  // Somebody who stands there is seen where it is. Whether the way past it is free does not depend on a forecast.
+  const bool goes_around = way == OnTheWayToBay::kGoesAround;
   captured = captured && !moves_over;
-  bool clear =
-      paused || captured || (foresees ? way == OnTheWayToBay::kGoesOn || moves_over : QueueTransferClear(aircraft, destination));
+  const bool by_forecast = foresees && !goes_around;
+  bool clear = paused || captured ||
+               (by_forecast ? way == OnTheWayToBay::kGoesOn || moves_over : QueueTransferClear(aircraft, destination));
   Geodetic movement_target = moves_over ? *psu->Deck().StopOf(owner).moves_to : destination;
+  // The way round it has begun it flies to its end. Half way another one would look better, which leads back.
+  const auto has_reached = [&](const Geodetic& place) {
+    return GreatCircleDistance(position, place) <= 8 && std::abs(position.altitude_m - place.altitude_m) <= 5;
+  };
+  const bool keeps_on = goes_around && !clear && r->via && !has_reached(*r->via) && QueueTransferClear(aircraft, *r->via);
+  if (keeps_on) {
+    movement_target = *r->via;
+    clear = true;
+  }
   if (!clear && !stands && std::abs(delta[2]) > 1 && Across(delta) > 8) {
     // First vacate laterally at the observed level; change altitude only once clear of the close neighbour's volume.
     const Geodetic level{destination.latitude_deg, destination.longitude_deg, position.altitude_m};
@@ -251,7 +263,8 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
     // A two-leg lateral route can bypass an occupied neighbouring bay.
     for (const Geodetic& via : {Geodetic{destination.latitude_deg, position.longitude_deg, position.altitude_m},
                                 Geodetic{position.latitude_deg, destination.longitude_deg, position.altitude_m}}) {
-      if (GreatCircleDistance(position, via) > 15 && QueueTransferClear(aircraft, via)) {
+      if (GreatCircleDistance(position, via) > 15 && QueueTransferClear(aircraft, via) &&
+          (!goes_around || QueueTransferClear(aircraft, destination, via))) {
         clear = true;
         movement_target = via;
         break;
@@ -259,11 +272,9 @@ QueueAnswer ScenarioEngine::QueueInstruction(const AircraftPtr& aircraft, bool w
     }
   }
   if (clear) {
-    r->via.reset();
+    if (!keeps_on) r->via.reset();
   } else if (const std::optional<Geodetic> previous = r->via;
-             !stands && previous &&
-             (GreatCircleDistance(position, *previous) > 8 || std::abs(position.altitude_m - previous->altitude_m) > 5) &&
-             QueueTransferClear(aircraft, *previous)) {
+             !stands && previous && !has_reached(*previous) && QueueTransferClear(aircraft, *previous)) {
     movement_target = *previous;
     clear = true;
   } else if (!stands && now_s >= r->retry_s.value_or(0.)) {

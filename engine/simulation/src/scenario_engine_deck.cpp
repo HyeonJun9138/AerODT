@@ -387,9 +387,16 @@ double ScenarioEngine::LandsIn(const AircraftPtr& aircraft, double now_s) { retu
 
 // ---- turns ----
 
-// Its turn, and with it the pad: at once, or behind the one that lands there before it.
+// Its turn, and with it the pad: at once, or behind the one that lands there before it. A pad gives one turn at a time: by the
+// moments of their turns the aircraft tell who lands first, and of two that got theirs together each might wait for the other.
 bool ScenarioEngine::GiveTurn(const AircraftPtr& aircraft, const PadKey& pad, double now_s) {
-  if (!psu->CommitFinalArrival(aircraft->flight->flight_id, now_s, true)) return false;
+  const bool just_given = std::ranges::any_of(*fleet, [&](const auto& entry) {
+    const Aircraft& other = *entry.second;
+    const Permit permit = other.clearance;
+    return &other != aircraft.get() && other.flight && other.flight->destination == pad.vertiport && permit &&
+           !permit->released_s && permit->final_authorized_s == now_s && SameFato(pad.vertiport, pad.fato, permit->fato);
+  });
+  if (just_given || !psu->CommitFinalArrival(aircraft->flight->flight_id, now_s, true)) return false;
   psu->Deck().Finish(aircraft->flight->flight_id);
   const double lands_in_s = LandsIn(aircraft, now_s);
   double& usual_s = psu->Deck().PortOf(pad.vertiport).lands_in_s;
@@ -574,6 +581,10 @@ ScenarioEngine::DeckScene ScenarioEngine::LookOverDeck(const std::string& vertip
       }
     }
     if (is_job) continue;
+    // Whoever is still there after the usual time is held up. For how long nobody knows: as long again.
+    const auto leaves_pad_in_s = [&](double landed_s) {
+      return std::max(OnSkids(other->asset_id, other->aircraft_id) ? kCarriedOffS : kRollsOffS, now_s - landed_s);
+    };
     for (const HeldResource& item : held) {
       if (item.holder != their_id || item.vertiport != vertiport) continue;
       const bool stands = leaves && !landed && !airborne && !order.Leaves(their_id, now_s);
@@ -581,7 +592,7 @@ ScenarioEngine::DeckScene ScenarioEngine::LookOverDeck(const std::string& vertip
                                stands ? DeckStanding::kOnThePad : DeckStanding::kUnderWay, item.resource_id,
                                stands              ? kNeverS
                                : leaves && !landed ? kFliesOffS
-                               : landed            ? OnSkids(other->asset_id, other->aircraft_id) ? kCarriedOffS : kRollsOffS
+                               : landed            ? leaves_pad_in_s(*permit->used_s)
                                                    : -1.0,
                                nullptr});
     }
@@ -753,6 +764,18 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
       if (gap(other, job).from_s < kNeverS) gap(job, other).from_s = kNeverS;  // else this one is in the way of the other as well
     }
   }
+  // So does whoever stands in the way of somebody to its bay: that one is not there before, however soon it seems to be.
+  for (std::size_t job = 0; job < count; ++job) {
+    if (jobs[job].operation != PadOperation::kArrival || jobs[job].ready_s <= 0.0) continue;
+    const DeckOrder::Stop& told = order.StopOf(jobs[job].aircraft->flight->flight_id);
+    if (told.waits_for.empty() || now_s - told.to_bay_looked_s > 2.0 * kLooksEveryS) continue;
+    for (std::size_t other = 0; other < count; ++other) {
+      if (jobs[other].aircraft->aircraft_id == told.waits_for && jobs[other].operation == PadOperation::kArrival &&
+          jobs[other].ready_s <= 0.0 && gap(other, job).from_s < kNeverS) {
+        gap(job, other).from_s = kNeverS;
+      }
+    }
+  }
   std::vector<std::size_t> before;
   for (std::size_t job = 0; job < count; ++job) {
     const User& own = jobs[job];
@@ -768,6 +791,22 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
     if (lands) {
       one.low_s = reserve.KeepsReserveUntil(flight_id) - now_s;
       one.due_s = reserve.BeginsBy(flight_id) - now_s - kDueMarginS;
+      // Whoever would come down on its reserve has the next turn, even if somebody else would be faster.
+      if (level != ReserveLevel::kNone) one.due_s = std::min(one.due_s, 0.0);
+    }
+  }
+  // Two landings may begin shortly one after the other, or else the second has to wait until the first is down. Nobody takes
+  // that risk with one whose charge runs low: it begins first, however much time there seems to be until its pad is free.
+  const auto more_urgent = [&](std::size_t one, std::size_t other) {
+    const auto rank = [&](std::size_t job) {
+      const std::string& flight_id = jobs[job].aircraft->flight->flight_id;
+      return std::pair(static_cast<int>(reserve.LevelOf(flight_id)), -reserve.BeginsBy(flight_id));
+    };
+    return in_need(jobs[one]) && jobs[one].ready_s <= 0.0 && rank(one) > rank(other);
+  };
+  for (std::size_t job = 0; job < count; ++job) {
+    for (std::size_t other = 0; other < count; ++other) {
+      if (other != job && more_urgent(job, other)) gap(job, other).from_s = std::max(gap(job, other).from_s, 0.0);
     }
   }
   if (port.order.size() == count) {
@@ -1006,9 +1045,22 @@ double ScenarioEngine::FollowsAt(const Neighbour& follower, const Neighbour& oth
   const double same_way_mps = at->heads[0] * leads[0] + at->heads[1] * leads[1];
   if (!stands && same_way_mps < their_mps * std::cos(kFollowsWithinDeg * std::numbers::pi / 180.0)) return kFree;
   const double ahead_m = at->ahead_m;
+  // Above or below it, and not only now: the two ways may lead to the same height before it has come up to the other one.
   const double higher_m = leader.Position().altitude_m - own.Position().altitude_m;
-  const double then_m = higher_m - (leads[2] - flies[2]) * kFollowsHorizonS;
-  if (higher_m * then_m > 0.0 && std::min(std::abs(higher_m), std::abs(then_m)) >= rules.traffic_vertical_m) return kFree;
+  const double comes_up_s = std::clamp((ahead_m - rules.traffic_horizontal_m) / std::max(1.0, speed_mps - same_way_mps),
+                                       kFollowsHorizonS, kPacingHorizonS);
+  const auto keeps_above = [&] {
+    if (std::abs(higher_m) < rules.traffic_vertical_m) return false;
+    for (double at_s = kStillGoesOnS;; at_s += kStillGoesOnS) {
+      const auto mine = follower.way ? follower.way->PlaceAt(at_s) : std::nullopt;
+      const auto theirs = other.way ? other.way->PlaceAt(at_s) : std::nullopt;
+      const double then_m =
+          mine && theirs ? (*theirs)[2] - (*mine)[2] : higher_m - (leads[2] - flies[2]) * std::min(at_s, kFollowsHorizonS);
+      if (higher_m * then_m <= 0.0 || std::abs(then_m) < rules.traffic_vertical_m) return false;
+      if (at_s >= comes_up_s) return true;
+    }
+  };
+  if (keeps_above()) return kFree;
   const auto within = [&](double room_m) {
     return std::sqrt(2.0 * kSlowsMps2 * std::max(0.0, room_m - rules.traffic_horizontal_m));
   };

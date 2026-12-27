@@ -52,7 +52,9 @@ std::vector<Wait> ScenarioEngine::WaitsNow(double now_s) {
     }
     if (!aircraft->IsAirborne() || !aircraft->hold) continue;
     if (aircraft->hold->stands_back) add(deck.StopOf(flight_id).traffic_id);
-    if (const auto* const bay = psu->Waiting().reservations->Find(flight_id); bay && (*bay)->state == BayState::kBlocked)
+    // On the way to its bay it stands, or looks for a way round somebody who stands there: neither gets it on.
+    if (const auto* const bay = psu->Waiting().reservations->Find(flight_id);
+        bay && ((*bay)->state == BayState::kBlocked || (*bay)->state == BayState::kMoving))
       add(deck.StopOf(flight_id).waits_for);
     if (told.Yields() && told.traffic_id) add(*told.traffic_id);
     if (aircraft->clearance && aircraft->clearance->final_authorized_s && SharesDeckAir()) {

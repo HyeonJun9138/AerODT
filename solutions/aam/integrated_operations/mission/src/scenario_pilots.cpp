@@ -487,11 +487,19 @@ std::vector<DepartureBlocker> PilotFleet::DepartureTraffic(const Geodetic& start
 
 std::vector<engine::contracts::FlownPlace> PilotFleet::FlownWay(const engine::contracts::WayAhead& ahead, double horizon_s,
                                                                 const PilotPolicy& policy) const {
-  return FlownPath(*ahead.route, policy, models_->TimingOf(ahead.route->flight_model), ahead.observed, horizon_s, ahead.waits_at);
+  return FlownPath(*ahead.route, policy, models_->TimingOf(ahead.route->flight_model), ahead.observed, horizon_s, ahead.waits_at,
+                   Wind());
 }
 
+GroundVector PilotFleet::Wind() const {
+  return weather_ ? GroundVector{weather_->wind_north_mps, weather_->wind_east_mps} : GroundVector{};
+}
+
+// With the wind from behind; whoever counts on it does not ask where the aircraft flies.
 double PilotFleet::SlowestOnWing(const engine::simulation::Route& route, const PilotPolicy& policy) const {
-  return std::max(policy.wing_recover_mps + kAboveWingRecoveryMps, models_->TimingOf(route.flight_model).corners.wing_mps);
+  const auto [north_mps, east_mps] = Wind();
+  return std::max(policy.wing_recover_mps + kAboveWingRecoveryMps, models_->TimingOf(route.flight_model).corners.wing_mps) +
+         std::hypot(north_mps, east_mps);
 }
 
 std::vector<Geodetic> PilotFleet::SeparationCandidates(const SeparationRow& own, std::span<const SeparationRow> rows,

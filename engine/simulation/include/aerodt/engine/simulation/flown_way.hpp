@@ -51,6 +51,8 @@ class FlownWay {
   [[nodiscard]] double FasterFor(double speed_mps) const;     // seconds until it is slower than that for the first time
   [[nodiscard]] double MeanSpeed(double seconds) const;       // over the ground, from now until then or until it is at the end
   [[nodiscard]] std::array<double, 2> VelocityAt(double at_s) const;  // north and east, 0 where it stands or has ended
+  // North, east and up from the common origin. Nothing: it is gone by then.
+  [[nodiscard]] std::optional<std::array<double, 3>> PlaceAt(double at_s) const;
   // The place so far on along the way, for somebody who has left its beginning a moment ago and is at `here` now.
   [[nodiscard]] foundation::geodesy::Geodetic PlaceAfter(double distance_m, const foundation::geodesy::Geodetic& here,
                                                          const foundation::geodesy::Geodetic& origin) const;

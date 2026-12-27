@@ -14,6 +14,7 @@
 #include "aerodt/engine/contracts/pilot_seat.hpp"
 #include "aerodt/models/vehicle_flight_models.hpp"
 #include "aerodt/solutions/aam/mission/route_eta.hpp"
+#include "aerodt/solutions/aam/mission/wind_in_turns.hpp"
 
 namespace aerodt::solutions::aam::mission {
 
@@ -21,6 +22,6 @@ namespace aerodt::solutions::aam::mission {
 // there. It ends earlier at `horizon_s`. Only the place where it is when that place is not on its way.
 [[nodiscard]] std::vector<engine::contracts::FlownPlace> FlownPath(
     const Route& route, const PilotPolicy& policy, const models::EtaPerformance& timing, const EtaObservation& observed,
-    double horizon_s, const std::optional<engine::contracts::Geodetic>& stops_at = {});
+    double horizon_s, const std::optional<engine::contracts::Geodetic>& stops_at = {}, const GroundVector& wind_mps = {});
 
 }  // namespace aerodt::solutions::aam::mission

@@ -58,6 +58,7 @@
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/cockpit_motion.hpp",
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/departure_conflict.hpp",
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/flown_path.hpp",
+    "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/wind_in_turns.hpp",
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/leg_timings.hpp",
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/manual_autopilot.hpp",
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/manual_flight.hpp",

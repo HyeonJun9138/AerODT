@@ -217,7 +217,7 @@ export class DecisionPanel {
       e('strong', {text: parameter.label}), readout,
       moved ? e('em', {class: 'dc-was', text: `기본 ${readValue(parameter, parameter.default)}`}) : null));
     if (parameter.kind === 'choice') {
-      const select = e('select', {id, 'aria-label':parameter.label, onchange:event => this.set(parameter, event.target.value)},
+      const select = e('select', {id, class: 'adt-select dc-choice', 'aria-label':parameter.label, onchange:event => this.set(parameter, event.target.value)},
         ...Object.entries(parameter.choices).map(([key, text]) => e('option', {value:key, text})));
       select.value = value;
       select.disabled = Boolean(this.data?.read_only);

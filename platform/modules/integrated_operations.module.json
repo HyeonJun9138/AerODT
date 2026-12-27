@@ -78,6 +78,7 @@
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/stand_drawings.hpp",
     "solutions/aam/integrated_operations/mission/include/aerodt/solutions/aam/mission/vdt_route_runner.hpp",
     "solutions/aam/integrated_operations/mission/scenario_session.py",
+    "solutions/aam/integrated_operations/mission/needed_charge.py",
     "solutions/aam/integrated_operations/mission/src/day_lock.cpp",
     "solutions/aam/integrated_operations/mission/src/day_panels_flights.cpp",
     "solutions/aam/integrated_operations/mission/src/day_panels_passengers.cpp",

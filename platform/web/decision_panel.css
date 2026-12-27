@@ -134,6 +134,8 @@
   background: var(--lt-bg-0000004c,rgba(0, 0, 0, .3)); color: var(--lt-text-dbe8f2ff,#dbe8f2);
   font-size: var(--adt-text-small); font-variant-numeric: tabular-nums;
 }
+/* A choice is the shared select, as wide as the row. */
+.dc-choice { display: block; width: 100%; margin-top: 7px; }
 .dc-toggle { margin-top: 7px; accent-color: var(--lt-text-7fe9f5ff,#7fe9f5); width: 16px; height: 16px; }
 .dc-scope { margin: 6px 0 0; color: var(--adt-color-text-3); font-size: var(--adt-text-meta); line-height: 1.45; }
 

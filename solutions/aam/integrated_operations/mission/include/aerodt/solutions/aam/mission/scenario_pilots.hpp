@@ -35,6 +35,7 @@
 #include "aerodt/solutions/aam/mission/route_flight.hpp"
 #include "aerodt/solutions/aam/mission/traffic_awareness.hpp"
 #include "aerodt/solutions/aam/mission/vehicle_execution.hpp"
+#include "aerodt/solutions/aam/mission/wind_in_turns.hpp"
 
 namespace aerodt::solutions::aam::mission {
 
@@ -161,6 +162,8 @@ class PilotFleet final : public engine::contracts::PilotSeat {
   // What a flight starts with.
   std::shared_ptr<FlightLibraries> libraries_;
   std::shared_ptr<const PilotPolicy> policy_;
+  [[nodiscard]] GroundVector Wind() const;
+
   std::optional<FlightWeather> weather_;
   foundation::records::OrderedMap<std::string, Flight> flights_;
   TrafficAwareness awareness_;

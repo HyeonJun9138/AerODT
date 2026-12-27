@@ -1,11 +1,12 @@
 #pragma once
 
+#include <optional>
 #include <variant>
 #include <vector>
-#include <optional>
 
 #include "aerodt/engine/contracts/vehicle_state.hpp"
 #include "aerodt/engine/simulation/control/simple_flight/simple_flight_goal.hpp"
+#include "aerodt/solutions/aam/mission/wind_in_turns.hpp"
 
 namespace aerodt::solutions::aam::mission {
 
@@ -66,6 +67,7 @@ struct RoutePilotProfile {
   double horizontal_braking_response_s{};
   // Keep a rotor-assisted turn through short gaps and budget the descent during braking.
   bool coordinate_turn_braking{};
+  GroundVector wind_mps{};  // the steady wind it knows of
 };
 
 // A circular fly-by must fit both the waypoint's passage radius and the room
