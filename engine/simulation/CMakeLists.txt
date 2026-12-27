@@ -78,5 +78,5 @@ aerodt_calculations(day_simulation LIBRARIES
   AeroDT::Foundation
   AeroDT::Models
   AeroDT::Simulation
-  TESTS deck_load deck_order holding_area
+  TESTS carrier_leaves deck_load deck_order holding_area
 )

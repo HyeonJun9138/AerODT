@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "aerodt/engine/simulation/scenario_energy.hpp"
 #include "aerodt/engine/simulation/scenario_engine.hpp"
 #include "aerodt/foundation/numeric/exact_math.hpp"
 
@@ -80,8 +81,17 @@ std::shared_ptr<EntryBooking> ScenarioEngine::PreviewArrivalEntry(const Aircraft
     if (estimate_s) lead_s = (gate_out ? gate_out->duration_s : 0.0) + *estimate_s;
   }
   // The touchdowns are kept apart, not the entries: from two directions both can need the pad together.
-  const double offset_s = SecondsOf(
+  double offset_s = SecondsOf(
       route->phases, [](const Phase& phase) { return phase.stage_name == "descent" || phase.stage_name == "landing"; });
+  if (route->landing_index && CountsAsFlown(*aircraft)) {
+    // The others are counted as they fly. The nominal times of the approach are minutes short of that: with them it would leave
+    // behind somebody whom it follows in truth, and meet another one over the pad.
+    const PhasePtr gate_out = GateOutOf(*route);
+    const contracts::EtaObservation from_take_off{.heading_deg = HeadingAfterTaxi(gate_out, *aircraft),
+                                                  .end_index = static_cast<std::int64_t>(*route->landing_index) + 1};
+    offset_s = (gate_out ? gate_out->duration_s : 0.0) + pilots->RemainingRouteEstimate(*route, policy->pilot, from_take_off) +
+               scenario_energy::OverPadSeconds(*aircraft, *route, policy->pilot) - lead_s;
+  }
   const double desired_s = now_s + lead_s + offset_s;
   double touchdown_s = desired_s;
   const double spacing_s = EntrySpacing(rules, psu->CurrentTuning().landing_separation_s);
@@ -194,6 +204,10 @@ bool ScenarioEngine::MeterArrivalEntry(const AircraftPtr& aircraft, const Flight
   if (const auto* const known = entry_forecasts->Find(flight->flight_id)) {
     const std::shared_ptr<EntryBooking> booked = *known;
     if (now_s + 1e-6 >= booked->departure_s) {
+      if (PadClosed({flight->destination, flight->arrival_fato}, now_s) &&
+          TakesOtherPad(aircraft, flight, route, booked->departure_s, now_s)) {
+        return false;
+      }
       const auto slot = PreviewArrivalEntry(aircraft, flight, route, now_s, true, booked);
       if (slot->departure_s <= now_s + 0.5) return true;  // the times it was promised stay as they are
       if (TakesOtherPad(aircraft, flight, route, slot->departure_s - kWorthAnotherPadS, now_s)) return false;

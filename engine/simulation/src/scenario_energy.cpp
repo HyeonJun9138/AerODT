@@ -85,6 +85,27 @@ void ChargeAtStand(ScenarioEngine& engine, const AircraftPtr& aircraft, double n
   }
 }
 
+// The straight way to the pad, until the aircraft stands over it.
+[[nodiscard]] double StopsOverPadSeconds(double distance_m, const PilotPolicy& pilot) {
+  const double speed_mps = MaxOf(0.1, pilot.approach_horizontal_speed_mps);
+  const double gain = MinOf(kMostApproachGain, pilot.approach_gain);
+  const double slow_m = MinOf(distance_m, speed_mps / gain);
+  return (distance_m - slow_m) / speed_mps + std::log(MaxOf(1.0, slow_m / MaxOf(0.1, pilot.hover_capture_m))) / gain;
+}
+
+// What of it the times of a route leave out: they go up to the pad at one speed.
+[[nodiscard]] double SlowsDownSeconds(double distance_m, const PilotPolicy& pilot) {
+  return MaxOf(0.0, StopsOverPadSeconds(distance_m, pilot) - distance_m / MaxOf(0.1, pilot.approach_horizontal_speed_mps));
+}
+
+// The taxi after the landing; null for none.
+[[nodiscard]] const Phase* TaxiBehind(const Route& route) {
+  for (std::size_t at = *route.landing_index + 1; at < route.phases.size(); ++at) {
+    if (route.phases[at]->stage_name == "gate_in") return route.phases[at].get();
+  }
+  return nullptr;
+}
+
 // The time to clear the pad on this way, worked out once.
 [[nodiscard]] double PadVacateOf(ScenarioEngine& engine, const Phase& ground) {
   const double speed_mps = MaxOf(0.1, ground.speed_mps);
@@ -257,6 +278,17 @@ double PadVacateSeconds(std::span<const Geodetic> points, double speed_mps, doub
   return taxi.duration_s;
 }
 
+double OverPadSeconds(const Aircraft& aircraft, const Route& route, const PilotPolicy& pilot) {
+  const Phase& landing = *route.phases[*route.landing_index];
+  const bool landing_now = aircraft.route.get() == &route && aircraft.index == static_cast<std::int64_t>(*route.landing_index);
+  const double top_m = landing_now ? aircraft.altitude : landing.points.front().altitude_m;
+  const double height_m = MaxOf(0.0, top_m - landing.points.back().altitude_m);
+  const double rate_mps = MaxOf(0.1, MinOf(pilot.landing_rate_mps, landing.speed_mps));
+  const double distance_m = GreatCircleDistance(aircraft.Position(), landing.points.front());
+  const double final_s = TerminalSeconds(aircraft, route, pilot, landing, TaxiBehind(route), height_m, rate_mps, 0.0).first;
+  return SlowsDownSeconds(distance_m, pilot) + MaxOf(0.0, final_s - height_m / rate_mps);
+}
+
 std::pair<double, double> TerminalSeconds(const Aircraft& aircraft, const Route& route, const PilotPolicy& pilot,
                                           const Phase& landing, const Phase* ground, double height_m, double rate_mps,
                                           double route_s) {
@@ -279,11 +311,7 @@ std::pair<double, double> TerminalSeconds(const Aircraft& aircraft, const Route&
   // The observed time takes one speed for the whole approach. The pilot slows down to stop over the pad, at most as fast as a
   // share of the distance. This is the straight way to the pad: a part of it can be in `route_s` already, on the way out of a
   // bay, so it is the least it takes and not an addition.
-  const double speed_mps = MaxOf(0.1, pilot.approach_horizontal_speed_mps);
-  const double gain = MinOf(kMostApproachGain, pilot.approach_gain);
-  const double slow_m = MinOf(distance_m, speed_mps / gain);
-  const double approach_s = (distance_m - slow_m) / speed_mps + std::log(MaxOf(1.0, slow_m / capture_m)) / gain;
-  return {final_s, MaxOf(route_s, approach_s + final_s)};
+  return {final_s, MaxOf(route_s, StopsOverPadSeconds(distance_m, pilot) + final_s)};
 }
 
 contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr& aircraft, double remaining_s, RoutePtr route) {
@@ -296,10 +324,7 @@ contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr&
   const std::shared_ptr<const DecisionPolicy> policy = engine.policy;
   const std::size_t landing_index = route->landing_index.value();
   const Phase& landing = *route->phases[landing_index];
-  const Phase* ground = nullptr;
-  for (std::size_t at = landing_index + 1; at < route->phases.size() && !ground; ++at) {
-    if (route->phases[at]->stage_name == "gate_in") ground = route->phases[at].get();
-  }
+  const Phase* const ground = TaxiBehind(*route);
   contracts::ArrivalObservation seen;
   seen.pad_vacate_s = ground ? PadVacateOf(engine, *ground) : 0.0;
   const bool landing_now = aircraft->index == static_cast<std::int64_t>(landing_index);
@@ -317,7 +342,10 @@ contracts::ArrivalObservation Observe(ScenarioEngine& engine, const AircraftPtr&
       aircraft->phase != "hold_return") {
     // The approach is flown with the rotors up. Only what is left of the corridor draws what the aircraft draws now, at the
     // speed, climb and tilt that are observed: a slow cruise does not count as one on the wing.
-    const double approach_s = foundation::numeric::Sum(engine.PhaseLegEtas(route->phases[*route->descent_index]));
+    double approach_s = foundation::numeric::Sum(engine.PhaseLegEtas(route->phases[*route->descent_index]));
+    if (engine.CountsAsFlown(*aircraft)) {
+      approach_s += SlowsDownSeconds(GreatCircleDistance(aircraft->Position(), landing.points.front()), policy->pilot);
+    }
     transit_s = MaxOf(0.0, remaining_s - landing_s - approach_s);
   }
   const double transit_kw = Draw(engine, aircraft, route->phases.at(static_cast<std::size_t>(aircraft->index))->stage);

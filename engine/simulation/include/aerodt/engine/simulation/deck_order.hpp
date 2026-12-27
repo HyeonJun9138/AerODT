@@ -112,6 +112,7 @@ class DeckOrder {
     bool goes_on_from_bay{};  // it has been told so
     std::string lets_go;      // the departure that was given its turn because this one can stop for it, or move over
     double lets_go_s{-1.0e9};
+    std::string stood_back_for;  // the take-off it has stood back for on its way: it does so once
     double to_bay_looked_s{-1.0e9};
     OnTheWayToBay to_bay_now{OnTheWayToBay::kGoesOn};
     std::string waits_for;  // the aircraft it lets pass on that way
@@ -119,9 +120,19 @@ class DeckOrder {
     double paced_s{-1.0e9};
     double pace{1.0};        // of its speed, to come behind somebody farther on
     double loses_s{};        // by that
+    double loses_until_s{};  // and from when on
     std::string comes_past;  // the aircraft it passes on the right side of its corridor
     double comes_past_s{-1.0e9};
+    double comes_past_until_s{-1.0e9};  // when they are past each other
     double sought_s{-1.0e9};  // at its stand: another pad at its destination
+    double lane_looked_s{-1.0e9};
+    double lane_slow_s{-1.0e9};  // since when it is slow there
+    std::optional<foundation::geodesy::Geodetic> at_lane;  // where it stands while those on the other lane come past
+    double near_looked_s{-1.0e9};
+    std::optional<foundation::geodesy::Geodetic> steps_aside;  // out of the way of somebody who is about to come past too near
+    double steps_aside_s{-1.0e9};
+    double makes_room_until_s{-1.0e9};  // it stays there for somebody who waits for it
+    double over_looked_s{-1.0e9};  // whether it moves over for one that cannot get out of the way
   };
   Stop& StopOf(const std::string& flight_id) { return stops_[flight_id]; }
 
@@ -134,6 +145,21 @@ class DeckOrder {
     FlownWayPtr way;
   };
   Ahead& AheadOf(const std::string& flight_id) { return ahead_[flight_id]; }
+  // How it moves, as anybody sees it, and where that leads it in the next seconds.
+  struct Motion {
+    double looked_s{-1.0e9};
+    double course_deg{};
+    double speed_mps{};
+    double turns_dps{};  // to the right
+    double brakes_mps2{};
+    double asks_mps{};  // the speed its pilot asks for: it follows some seconds later
+    double tilt_deg{};  // of its nacelles, 0 is up
+    bool goes_over{};   // they come up
+    double up_since_s{1.0e9};
+    double right_m{};  // of the middle of its corridor, as its pilot moves over
+    FlownWayPtr way;
+  };
+  Motion& MotionOf(const std::string& flight_id) { return motions_[flight_id]; }
   // From where all ways are seen: the first place anybody asks about.
   const foundation::geodesy::Geodetic& Origin(const foundation::geodesy::Geodetic& place) {
     return origin_ ? *origin_ : origin_.emplace(place);
@@ -152,6 +178,7 @@ class DeckOrder {
   std::unordered_map<std::string, Stop> stops_;
   std::unordered_map<std::string, Port> ports_;
   std::unordered_map<std::string, Ahead> ahead_;
+  std::unordered_map<std::string, Motion> motions_;
   std::optional<foundation::geodesy::Geodetic> origin_;
 };
 

@@ -72,6 +72,9 @@ using CarrierHomes = foundation::records::OrderedMap<std::string, CarrierHome>;
 
 // ------------------------------------------------------------------------------------- the way of an empty robot
 
+// From its bay to the centre of a pad; nothing when the taxiways do not lead there.
+[[nodiscard]] models::RouteGeometryPtr WayToPad(const CarrierDeck& deck, const CarrierHome& home, const GroundPoint& pad_m);
+
 // Somebody on the deck whom a robot may not cross: the stretch of a route that is theirs, or a place (a route of one point).
 struct CarrierTraffic {
   std::string key;
@@ -177,6 +180,8 @@ class SkidTransfer {
 
   // Of the present phase; 0 for one that lasts until somebody ends it.
   [[nodiscard]] double DurationS() const;
+  // Until the robot is back in its bay, with nobody in its way: from now on, or from when the aircraft stands where it is taken to.
+  [[nodiscard]] double LeavesInS() const;
   // A step never passes the end of a phase. In an approach or a withdrawal the whole step is refused when it meets an
   // obstacle: the robot stands.
   void Advance(double seconds, std::span<const GroundObstacle> obstacles = {});

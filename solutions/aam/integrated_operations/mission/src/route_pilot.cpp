@@ -233,17 +233,20 @@ bool RoutePilot::ReplaceArrival(std::size_t expected_index, std::size_t first,
 }
 
 bool RoutePilot::ContinueFrom(std::size_t expected_index, std::size_t next) {
-  if (index != expected_index || next <= index || next + 2 > options.waypoints.size() || !hold_position ||
-      braking_on_wing_for_hold ||
-      std::any_of(options.waypoints.begin() + static_cast<std::ptrdiff_t>(next), options.waypoints.end(),
-                  [](const auto& point) { return point.fixed_wing; })) {
+  if (index != expected_index || next <= index || next + 2 > options.waypoints.size() || !hold_position) return false;
+  const bool still_cruises = options.waypoints[next].fixed_wing;
+  if (!still_cruises &&
+      (braking_on_wing_for_hold || std::any_of(options.waypoints.begin() + static_cast<std::ptrdiff_t>(next), options.waypoints.end(),
+                                               [](const auto& point) { return point.fixed_wing; }))) {
     return false;
   }
   index = next;
   known_turns.clear();
   settled_s = 0.0;
+  recovering_missed_turn = false;
+  if (still_cruises) return true;
   reverse_for_approach = true;  // it is on its rotors already
-  rotor_turn_requested = recovering_missed_turn = false;
+  rotor_turn_requested = false;
   traffic_right_m = 0.0;
   return true;
 }

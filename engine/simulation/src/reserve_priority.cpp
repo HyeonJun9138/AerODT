@@ -13,6 +13,8 @@ namespace aerodt::engine::simulation {
 namespace {
 
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
+constexpr double kRunsLowWithinS = 150.0;  // two turns over a deck take about that long
+constexpr double kNextTurnS = 75.0;        // one of them
 
 [[nodiscard]] bool Pending(const ObservedArrival& arrival) {
   const Clearance& permit = *arrival.permit;
@@ -65,6 +67,12 @@ double ReservePriority::BeginsBy(const std::string& flight_id) const {
 double ReservePriority::KeepsReserveUntil(const std::string& flight_id) const {
   const auto begins_by_s = begins_by_s_.find(flight_id);
   return begins_by_s == begins_by_s_.end() ? kInfinity : begins_by_s->second.reserve_s;
+}
+
+bool ReservePriority::RunsLow(const std::string& flight_id, double now_s) const {
+  // The report comes when it would touch its reserve. Until then somebody else may just have had the next turn.
+  const bool known = LevelOf(flight_id) != ReserveLevel::kNone || reserve_at_s_.contains(flight_id);
+  return KeepsReserveUntil(flight_id) - now_s <= (known ? kRunsLowWithinS : kNextTurnS);
 }
 
 bool ReservePriority::NeedsPad(const std::string& flight_id, double clear_by_s) const {

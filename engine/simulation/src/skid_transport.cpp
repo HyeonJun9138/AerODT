@@ -158,6 +158,16 @@ namespace {
 
 }  // namespace
 
+models::RouteGeometryPtr WayToPad(const CarrierDeck& deck, const CarrierHome& home, const GroundPoint& pad_m) {
+  try {
+    std::vector<GroundPoint> way = WayTo(deck, *deck.ground.fatos, home, pad_m, false);
+    way.push_back(pad_m);
+    return models::MakeRoute(way);
+  } catch (const CarrierRouteUnavailable&) {
+    return nullptr;
+  }
+}
+
 SkidTransfer::SkidTransfer(const SkidAssignment& assignment, const CarrierDeck& deck, const std::optional<CarrierHome>& home,
                            const CarrierSpeeds& speeds)
     : speeds_(speeds),
@@ -225,6 +235,28 @@ double SkidTransfer::DurationS() const {
       break;
   }
   return 0.0;
+}
+
+double SkidTransfer::LeavesInS() const {
+  switch (phase) {
+    case CarrierPhase::kLower:
+      return kCarrierLiftS - elapsed_s + kCarrierGripS + run_->DurationS();
+    case CarrierPhase::kRelease:
+      return kCarrierGripS - elapsed_s + run_->DurationS();
+    case CarrierPhase::kClear:
+      return run_->DurationS() - elapsed_s;
+    case CarrierPhase::kParked:
+      return 0.0;
+    case CarrierPhase::kApproach:
+    case CarrierPhase::kEngage:
+    case CarrierPhase::kSecured:
+    case CarrierPhase::kLift:
+    case CarrierPhase::kLoaded:
+      break;
+  }
+  const std::vector<GroundPoint>& line = line_;
+  const double along_deg = inbound_ ? Bearing(line[1], line[0]) : Bearing(line[line.size() - 2], line.back());
+  return kCarrierLiftS + kCarrierGripS + RunTo(!inbound_, along_deg + (reverse_ ? 180.0 : 0.0), true)->DurationS();
 }
 
 void SkidTransfer::Unload(double heading_deg, const std::optional<GroundPoint>& position) {

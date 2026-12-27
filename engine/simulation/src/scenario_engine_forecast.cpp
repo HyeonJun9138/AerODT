@@ -284,6 +284,11 @@ void ScenarioEngine::SequenceArrivals(const ArrivalObservations& expected, std::
 void ScenarioEngine::InstructPilots(const std::vector<TrafficRow>& traffic, double now_s) {
   contracts::PilotSeat::Instructions commands;
   if (pilots && pilots->Abilities().traffic_commands) commands = pilots->CommandTraffic(traffic, policy->pilot, now_s);
+  if (SharesDeckAir()) {
+    for (const auto& [id, aircraft] : *fleet) {
+      if (aircraft->IsAirborne() && aircraft->flight && !aircraft->external) MovesOn(*aircraft, now_s);
+    }
+  }
   for (const auto& [id, aircraft] : *fleet) {
     if (!aircraft->IsAirborne()) continue;
     const std::shared_ptr<Instruction> before = aircraft->instruction;
@@ -304,11 +309,14 @@ void ScenarioEngine::InstructPilots(const std::vector<TrafficRow>& traffic, doub
       told->reason = "우측 이동 때 간격 감소 예상, 항로 유지";
     }
     const double pace = PaceFor(aircraft, now_s);
-    // Of two only one slows down: beside each other on the same way both would, and creep along like that for the rest of it.
-    if (told->action == "slow" && told->traffic_id && pace == 1.0 && SlowsFor(*told->traffic_id, aircraft->aircraft_id, now_s)) {
+    MovesOver(aircraft, now_s);
+    // Of two only one slows down, and only when they come too close along their ways. Straight ahead both see the other one coming,
+    // and when both slow down they meet all the same, a little later. Nobody else knows of it either.
+    if (told->action == "slow" && told->traffic_id && pace == 1.0 &&
+        (SlowsFor(*told->traffic_id, aircraft->aircraft_id, now_s) || HasLookedAt(*aircraft, *told->traffic_id, now_s))) {
       told->action = "monitor";
       told->speed_factor.reset();
-      told->reason = "상대 기체 감속 중, 비행 계속";
+      told->reason = "항로를 따라 본 예측상 감속 불필요, 비행 계속";
     }
     // One that keeps to the right for somebody slows down all the same.
     if (pace < 1.0 && !told->Yields()) told->speed_factor = foundation::numeric::MinOf(pace, told->speed_factor.value_or(1.0));

@@ -140,6 +140,20 @@ void TestWhenTheSecondMayBegin() {
   Expect(!GapBetween(first, away, kLimits).InTheWay(), "beside each other there is no need to wait");
 }
 
+void TestWhoIsStillInTheWayIsFollowedOn() {
+  // The first one crosses at 8 m/s, and is in the way of the second one from 85 s to 115 s.
+  const FlownWay slow = Way({{0.0, Place(0.0, -800.0)}, {200.0, Place(0.0, 800.0)}});
+  const FlownWay fast = Way({{0.0, Place(-6000.0, 0.0)}, {200.0, Place(6000.0, 0.0)}});
+  AirLimits short_view = kLimits;
+  short_view.horizon_s = 102.0;
+  const double whole_s = GapBetween(slow, fast, kLimits).from_s, seen_s = GapBetween(slow, fast, short_view).from_s;
+  Expect(whole_s > 12.0 && seen_s < whole_s - 8.0, "a short view tells too little of how much later the second one has to come");
+  short_view.follows_on_s = 60.0;
+  Expect(std::abs(GapBetween(slow, fast, short_view).from_s - whole_s) < 0.1, "followed on until it is out of the way");
+  short_view.horizon_s = 60.0;
+  Expect(!GapBetween(slow, fast, short_view).InTheWay(), "nobody is followed who is not in the way by then");
+}
+
 void TestHowLongItStaysFast() {
   const FlownWay way = Way({{0.0, Place(0.0, 0.0)}, {40.0, Place(2000.0, 0.0)}, {100.0, Place(2600.0, 0.0)}});
   Expect(std::abs(way.FasterFor(30.0) - 40.0) <= 4.0, "until it brakes");
@@ -176,13 +190,20 @@ void TestWhomItCanComePast() {
 
 void TestOnWhichSideItPasses() {
   const AirLimits limits{120.0, 45.0, 4.0, 0.04, 60.0};
+  constexpr RightSide kRight{.right_m = 55.0, .until_s = 60.0};
   const FlownWay north = Way({{0.0, Place(0.0, 0.0)}, {60.0, Place(2400.0, 0.0)}});
   const auto comes = [&](double east_m) { return Way({{0.0, Place(2400.0, east_m)}, {60.0, Place(0.0, east_m)}}); };
-  Expect(std::abs(ApartBeside(north, comes(-30.0), 0.0, limits) - 30.0) < 1.0, "as far apart as their ways");
-  Expect(std::abs(ApartBeside(north, comes(-30.0), 55.0, limits) - 85.0) < 1.0, "farther, away from the other one");
-  Expect(std::abs(ApartBeside(north, comes(60.0), 55.0, limits) - 5.0) < 1.0, "nearer, on its side");
+  Expect(std::abs(ApartFrom(north, comes(-30.0), limits) - 30.0) < 1.0, "as far apart as their ways");
+  Expect(std::abs(ApartFrom(north.ToTheRight(kRight), comes(-30.0), limits) - 85.0) < 1.0, "farther, away from the other one");
+  Expect(std::abs(ApartFrom(north.ToTheRight(kRight), comes(60.0), limits) - 5.0) < 1.0, "nearer, on its side");
+  // Its pilot moves over by two metres a second, and it takes half a minute to the other side of the corridor.
+  const auto right_at = [&](const RightSide& moves, double at_s) { return north.ToTheRight(moves).PlaceAt(at_s).value()[1]; };
+  Expect(std::abs(right_at(kRight, 10.0) - 20.0) < 1.0, "not there at once");
+  Expect(std::abs(right_at({.right_m = 55.0, .until_s = 30.0}, 40.0) - 35.0) < 1.0, "back again as slowly");
+  Expect(std::abs(right_at({.right_m = 55.0, .until_s = 60.0, .now_m = 30.0}, 10.0) - 20.0) < 1.0, "from where it is already");
+  Expect(std::abs(right_at({.now_m = 30.0}, 10.0) + 20.0) < 1.0, "and back from there");
   const FlownWay above = Way({{0.0, Place(2400.0, 0.0, 400.0)}, {60.0, Place(0.0, 0.0, 400.0)}});
-  Expect(std::isinf(ApartBeside(north, above, 0.0, limits)), "one far above does not matter");
+  Expect(std::isinf(ApartFrom(north, above, limits)), "one far above does not matter");
 }
 
 void TestItStandsFirstAndGoesOnThen() {
@@ -194,6 +215,19 @@ void TestItStandsFirstAndGoesOnThen() {
   Expect(MeetsIn(north, east, kLimits) < kNever && MeetsIn(later, east, kLimits) == kNever, "the other one has gone by");
   Expect(MeetsIn(north, past, kLimits) == kNever && MeetsIn(later, past, kLimits) < kNever,
          "but it is in the way where it stands");
+}
+
+void TestItLosesAFewSecondsAndGoesOn() {
+  // On its rotors, 60 s ahead of somebody on the same way. It meets one that crosses, unless it comes 20 s later.
+  const FlownWay own = Way({{0.0, Place(0.0, 0.0)}, {200.0, Place(3000.0, 0.0)}});
+  const FlownWay behind = Way({{0.0, Place(-900.0, 0.0)}, {200.0, Place(2100.0, 0.0)}});
+  const FlownWay across = Way({{0.0, Place(750.0, -1500.0)}, {120.0, Place(750.0, 2100.0)}});
+  const TurnGap gap = GapBetween(across, own, kLimits);
+  Expect(gap.InTheWay() && gap.from_s > 5.0 && gap.from_s < 25.0, "it has to lose a few seconds");
+  const FlownWay slower = own.Slower(gap.from_s + 5.0, gap.meets_s);
+  Expect(MeetsIn(slower, across, kLimits) == kNever, "and lets that one pass");
+  Expect(MeetsIn(slower, behind, kLimits) == kNever, "the one behind it is far enough for that");
+  Expect(MeetsIn(Way({{0.0, Place(0.0, 0.0)}}, true), behind, kLimits) < 60.0, "though it could not stay there");
 }
 
 // ---- the order over a deck ----
@@ -338,11 +372,13 @@ int main() try {
   TestHowNearTheyComeCountsWithHowLong();
   TestAPlaceFartherOnTheWayIsRoundItsCorner();
   TestWhenTheSecondMayBegin();
+  TestWhoIsStillInTheWayIsFollowedOn();
   TestHowLongItStaysFast();
   TestHowItFliesAtATime();
   TestWhomItCanComePast();
   TestOnWhichSideItPasses();
   TestItStandsFirstAndGoesOnThen();
+  TestItLosesAFewSecondsAndGoesOn();
   TestTheOrderIsTheBestOfAll();
   TestLandingsFollowEachOther();
   TestWhoRunsOutOfChargeGoesFirst();

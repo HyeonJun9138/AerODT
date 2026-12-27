@@ -67,6 +67,10 @@ class ReservePriority {
   // nothing is known of its battery.
   [[nodiscard]] double BeginsBy(const std::string& flight_id) const;
   [[nodiscard]] double KeepsReserveUntil(const std::string& flight_id) const;
+  // Whether one that waits in the air, or was reported, needs one of the next turns over the deck to come down with more than its
+  // reserve, or any other one the very next. A level stays, also when the queue it was reported for is gone: over the deck only
+  // what is left now decides.
+  [[nodiscard]] bool RunsLow(const std::string& flight_id, double now_s) const;
   // Whether it waits in the air and would fall to its reserve while its pad is taken until `clear_by_s`. Reports nothing.
   [[nodiscard]] bool NeedsPad(const std::string& flight_id, double clear_by_s) const;
   // Whether a departure beside its pad has to stay on the ground: it comes down, and it is in the climb space already

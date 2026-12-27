@@ -114,7 +114,7 @@ class RoutePilot final {
   // The current target, controller and runtime observation remain unchanged.
   [[nodiscard]] bool ReplaceArrival(std::size_t expected_index, std::size_t first,
                                    std::vector<RouteWaypoint> suffix, double landing_yaw);
-  // An aircraft that waits beside its route goes on with a later point of the approach, not with the one it was flying to.
+  // An aircraft that waits beside its route goes on with a later point of it, not with the one it was flying to.
   // The landing column is never left out. False: refused, nothing changed.
   [[nodiscard]] bool ContinueFrom(std::size_t expected_index, std::size_t next);
   [[nodiscard]] const char* GuidanceReason() const noexcept {

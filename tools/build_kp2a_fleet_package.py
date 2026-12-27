@@ -316,6 +316,9 @@ def eta(values):
         # As kp2a_tiltrotor_config.hpp has them.
         "corners": {"rotor_mps": 15.0, "wing_mps": values["wing_turn_mps"],
                     "lateral_mps2": 2.0, "braking_response_s": 6.0, "budgets_braking": True},
+        # From flown days: in level flight on its wing only its drag slows it down.
+        "slows_on_wing_mps2": 0.47,
+        "change_to_the_rotors": {"decides_in_s": 0.0, "answers_in_s": 4.6},
         "notes": "ETA only, from the VDT KP-2A profile (acceleration_limit_mps2, handling.normal.turn_accel_mps2, "
                  "tilt_rate_deg_s); written by tools/build_kp2a_fleet_package.py.",
     }

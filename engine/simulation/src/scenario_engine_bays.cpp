@@ -240,19 +240,26 @@ std::optional<WaitingRoute> ScenarioEngine::BuildWaitingRoute(const AircraftPtr&
 }
 
 // Whether it comes to another pad of its destination, and keeps its place in the order of arrivals: every place to wait at its
-// own is taken, or it would leave later than `leaves_s` for that one.
+// own is taken, or it would leave later than `leaves_s` for that one, or its own is out of service.
 bool ScenarioEngine::TakesOtherPad(const AircraftPtr& aircraft, const FlightPtr& flight, const RoutePtr& route, double leaves_s,
                                    double now_s) {
   if (!SharesDeckAir() || aircraft->external) return false;
   const std::string& flight_id = flight->flight_id;
   double& sought_s = psu->Deck().StopOf(flight_id).sought_s;
-  if (now_s - sought_s < kSeeksEveryS) return false;
+  if (PadClosed({flight->destination, flight->arrival_fato}, now_s)) {
+    leaves_s = kInfinity;
+  } else if (now_s - sought_s < kSeeksEveryS) {
+    return false;
+  }
   sought_s = now_s;
   const auto options = OptionsOf(flight, ground_control && ground_control->Abilities().propose_routes);
   const bool has_place = psu->Waiting().reservations->Contains(flight_id);
   const PlannedFlight* best = nullptr;
   for (const PlannedFlight& way : options->available) {
-    if (way.flight->arrival_fato == flight->arrival_fato || way.flight->departure_fato != flight->departure_fato) continue;
+    if (way.flight->arrival_fato == flight->arrival_fato || way.flight->departure_fato != flight->departure_fato ||
+        PadClosed({way.flight->destination, way.flight->arrival_fato}, now_s)) {
+      continue;
+    }
     const double then_s = PreviewArrivalEntry(aircraft, way.flight, way.route, now_s, true)->departure_s;
     if (then_s >= leaves_s || !BuildWaitingRoute(aircraft, way.flight, way.route, now_s)) continue;
     psu->Waiting().Release(flight_id);  // this was a question only

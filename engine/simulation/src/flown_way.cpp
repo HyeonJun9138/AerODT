@@ -152,6 +152,27 @@ FlownWay FlownWay::After(double seconds) const {
   return later;
 }
 
+FlownWay FlownWay::Slower(double loses_s, double until_s) const {
+  const double lost_s = std::min(loses_s, until_s / 2.0);
+  FlownWay slower = *this;
+  if (places_.size() < 2 || lost_s < kStepS) return slower;
+  const auto steps = static_cast<std::size_t>(std::lround(lost_s / kStepS));
+  slower.places_.resize(places_.size() + steps);
+  for (std::size_t at = 0; at < slower.places_.size(); ++at) {
+    const double at_s = static_cast<double>(at) * kStepS;
+    const double was_s = at_s < until_s ? at_s * (1.0 - lost_s / until_s) : at_s - lost_s;
+    const double place = std::min(was_s / kStepS, static_cast<double>(places_.size() - 1));
+    const auto before = std::min(static_cast<std::size_t>(place), places_.size() - 2);
+    const double share = place - static_cast<double>(before);
+    const Place &from = places_[before], &to = places_[before + 1];
+    slower.places_[at] = {std::lerp(from.north_m, to.north_m, share), std::lerp(from.east_m, to.east_m, share),
+                          std::lerp(from.up_m, to.up_m, share)};
+  }
+  slower.lasts_s_ += lost_s;
+  slower.MeasureStretches();
+  return slower;
+}
+
 FlownWay FlownWay::Until(double seconds) const {
   FlownWay part = *this;
   const auto steps = static_cast<std::size_t>(std::lround(std::max(0.0, seconds) / kStepS));
@@ -220,7 +241,24 @@ double NearnessOf(const FlownWay& own, const FlownWay& other, const AirLimits& l
   return lasts + kNearest * worst;
 }
 
-double ApartBeside(const FlownWay& own, const FlownWay& other, double right_m, const AirLimits& limits) {
+FlownWay FlownWay::ToTheRight(const RightSide& moves) const {
+  FlownWay moved = *this;
+  for (std::size_t at = 0; at < places_.size(); ++at) {
+    const double at_s = static_cast<double>(at) * kStepS;
+    const double over_m = kMovesOverMps * std::min(at_s, std::max(0.0, moves.until_s));
+    const double back_m = kMovesOverMps * std::max(0.0, at_s - std::max(0.0, moves.until_s));
+    const double there_m = std::max(0.0, moves.now_m + std::clamp(moves.right_m - moves.now_m, -over_m, over_m) - back_m);
+    const double foreseen_m = moves.now_m * std::max(0.0, 1.0 - at_s / moves.back_s);
+    const auto [north, east] = VelocityAt(at_s);
+    const double aside = (there_m - foreseen_m) / std::max(1.0, std::hypot(north, east));
+    moved.places_[at].north_m -= aside * east;
+    moved.places_[at].east_m += aside * north;
+  }
+  moved.MeasureStretches();
+  return moved;
+}
+
+double ApartFrom(const FlownWay& own, const FlownWay& other, const AirLimits& limits) {
   constexpr int kParts = 8;  // of a step: they may pass within a second
   const auto last = static_cast<std::ptrdiff_t>(limits.horizon_s / kStepS);
   double nearest_m = std::numeric_limits<double>::infinity();
@@ -228,9 +266,7 @@ double ApartBeside(const FlownWay& own, const FlownWay& other, double right_m, c
   for (std::ptrdiff_t i = 0; i <= last; ++i) {
     const FlownWay::Place *const a = own.At(i), *const b = other.At(i);
     if (!a || !b) break;
-    const auto [north, east] = own.VelocityAt(static_cast<double>(i) * kStepS);
-    const double aside = right_m / std::max(1.0, std::hypot(north, east));
-    const FlownWay::Place apart{a->north_m - aside * east - b->north_m, a->east_m + aside * north - b->east_m, a->up_m - b->up_m};
+    const FlownWay::Place apart{a->north_m - b->north_m, a->east_m - b->east_m, a->up_m - b->up_m};
     for (int part = 1; before && part <= kParts; ++part) {
       const double share = static_cast<double>(part) / kParts;
       if (std::abs(std::lerp(before->up_m, apart.up_m, share)) >= limits.vertical_m) continue;
@@ -257,6 +293,44 @@ bool PassesAlong(const FlownWay& own, const FlownWay& other, double meets_s, dou
   const auto [north, east] = own.VelocityAt(meets_s);
   const auto [their_north, their_east] = other.VelocityAt(meets_s);
   return along(meets_s + past_m / std::max(1.0, std::hypot(north - their_north, east - their_east)));
+}
+
+double WayToLane(const FlownWay& own, const FlownWay& other, const AirLimits& limits) {
+  constexpr double kPartM = 25.0;
+  using Place = FlownWay::Place;
+  const auto seen = [&](const FlownWay& way) {
+    return std::min(way.places_.size(), static_cast<std::size_t>(limits.horizon_s / kStepS) + 1);
+  };
+  const std::size_t lane = seen(other);
+  const auto in_the_lane = [&](const Place& here) {
+    for (std::size_t at = 1; at < lane; ++at) {
+      const Place &from = other.places_[at - 1], &to = other.places_[at];
+      const double north_m = to.north_m - from.north_m, east_m = to.east_m - from.east_m;
+      const double squared = north_m * north_m + east_m * east_m;
+      const double share = squared > 0.0 ? std::clamp(((here.north_m - from.north_m) * north_m + (here.east_m - from.east_m) * east_m) / squared, 0.0, 1.0)
+                                         : 0.0;
+      if (std::hypot(here.north_m - from.north_m - share * north_m, here.east_m - from.east_m - share * east_m) < limits.horizontal_m &&
+          std::abs(here.up_m - from.up_m - share * (to.up_m - from.up_m)) < limits.vertical_m) {
+        return true;
+      }
+    }
+    return false;
+  };
+  double way_m = 0.0;
+  for (std::size_t at = 1; at < seen(own); ++at) {
+    const Place &from = own.places_[at - 1], &to = own.places_[at];
+    const double length_m = std::hypot(to.north_m - from.north_m, to.east_m - from.east_m);
+    const int parts = std::max(1, static_cast<int>(std::ceil(length_m / kPartM)));
+    for (int part = 0; part < parts; ++part) {
+      const double share = static_cast<double>(part) / parts;
+      if (in_the_lane({from.north_m + share * (to.north_m - from.north_m), from.east_m + share * (to.east_m - from.east_m),
+                       from.up_m + share * (to.up_m - from.up_m)})) {
+        return way_m + share * length_m;
+      }
+    }
+    way_m += length_m;
+  }
+  return std::numeric_limits<double>::infinity();
 }
 
 TurnGap GapBetween(const FlownWay& first, const FlownWay& second, const AirLimits& limits, bool with_stays) {
@@ -289,6 +363,27 @@ TurnGap GapBetween(const FlownWay& first, const FlownWay& second, const AirLimit
           gap.from_s = std::max(gap.from_s, after + slack);
           if (std::abs(after) <= slack) gap.meets_s = std::min(gap.meets_s, static_cast<double>(j) * kStepS);
         }
+      }
+    }
+  }
+  // Of one that is in the way when the view ends nobody could tell how much later the other one has to come.
+  if (const auto on = static_cast<std::size_t>(limits.follows_on_s / kStepS); on > 0 && !std::isinf(gap.meets_s)) {
+    bool in_the_way = true;
+    for (std::size_t i = first_end; in_the_way && i < std::min(first.places_.size(), last + 1 + on); ++i) {
+      in_the_way = false;
+      for (std::size_t j = 0; j < second_end; ++j) {
+        if (!close(first.places_[i], second.places_[j])) continue;
+        in_the_way = true;
+        gap.from_s = std::max(gap.from_s, after_s(i, j) + slack_s(i, j));
+      }
+    }
+    in_the_way = true;
+    for (std::size_t j = second_end; in_the_way && j < std::min(second.places_.size(), last + 1 + on); ++j) {
+      in_the_way = false;
+      for (std::size_t i = 0; i < first_end; ++i) {
+        if (!close(first.places_[i], second.places_[j])) continue;
+        in_the_way = true;
+        gap.until_s = std::min(gap.until_s, after_s(i, j) - slack_s(i, j));
       }
     }
   }

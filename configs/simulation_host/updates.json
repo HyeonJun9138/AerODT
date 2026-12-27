@@ -724,5 +724,23 @@
       "Ground moves that start with a pushback now run at normal speed.",
       "Time to landing and the difference from the plan come from a forecast of the actual flight, from takeoff on."
     ]
+  },
+  {
+    "ko": [
+      "착륙장이 닫히면 그곳으로 가려던 편은 출발 전에 열려 있는 착륙장으로 바꿉니다.",
+      "내린 기체가 착륙장을 먼저 비우도록 GATE까지의 지상 이동로와 이동장비가 올 길을 접지할 때부터 비워 둡니다.",
+      "착륙까지 남은 시간과 그때의 배터리 잔량을 실제 비행에 맞게 예측하고, 잔량이 급한 편부터 착륙 순서를 줍니다.",
+      "기다리는 기체는 가까이 지나갈 기체에게 옆으로 비켜 줍니다. 서로 기다리다 멈추면 먼저 갈 기체에게 길을 내줍니다.",
+      "갈림길에서는 먼저 지나갈 기체가 그대로 가고, 뒤에 지날 기체가 미리 속도를 줄여 그 뒤로 들어갑니다.",
+      "비행 중에 잠깐 기다린 기체는 지나온 지점으로 되돌아가지 않고 다음 구간으로 이어 날아갑니다."
+    ],
+    "en": [
+      "When a pad closes, flights that have not left yet are given an open pad before departure.",
+      "From touchdown on, a landed aircraft has its taxi route and the way of the robot that moves it kept clear, so that it leaves the pad first.",
+      "The time to the landing and the charge left by then are foreseen as really flown. The flight with the most urgent charge lands first.",
+      "Waiting aircraft move aside for traffic that will pass close by. When aircraft wait for each other, they make room for the one that goes first.",
+      "Where routes meet, the aircraft that gets there first keeps its speed. The other slows down early and falls in behind it.",
+      "After a wait in the air an aircraft goes on along its route instead of turning back to a point it has passed."
+    ]
   }
 ]

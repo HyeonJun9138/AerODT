@@ -132,6 +132,26 @@ EtaPerformance ReadTiming(const Json& entry, const std::filesystem::path& packag
         throw std::invalid_argument("eta_estimation: corners must be finite and not negative");
     }
   }
+  if (const Json* const given = values.Find("change_to_the_wing")) {
+    timing.climbs_slowly_below_mps = given->At("below_mps").AsReal();
+    timing.climbs_slowly_mps = given->At("climb_mps").AsReal();
+    if (!(timing.climbs_slowly_below_mps > 0.0) || !(timing.climbs_slowly_mps > 0.0))
+      throw std::invalid_argument("eta_estimation: change_to_the_wing must be positive");
+  }
+  if (const Json* const given = values.Find("slows_on_wing_mps2")) {
+    timing.slows_on_wing_mps2 = given->AsReal();
+    if (!std::isfinite(timing.slows_on_wing_mps2) || timing.slows_on_wing_mps2 <= 0.0)
+      throw std::invalid_argument("eta_estimation: slows_on_wing_mps2 must be finite and positive");
+  }
+  if (const Json* const given = values.Find("change_to_the_rotors")) {
+    timing.to_the_rotors = {.decides_in_s = given->At("decides_in_s").AsReal(),
+                            .answers_in_s = given->At("answers_in_s").AsReal(),
+                            .levels_off_m = given->Find("levels_off_m") ? given->At("levels_off_m").AsReal() : 0.0};
+    for (const double value : {timing.to_the_rotors->decides_in_s, timing.to_the_rotors->answers_in_s, timing.to_the_rotors->levels_off_m}) {
+      if (!std::isfinite(value) || value < 0.0)
+        throw std::invalid_argument("eta_estimation: change_to_the_rotors must be finite and not negative");
+    }
+  }
   return timing;
 }
 

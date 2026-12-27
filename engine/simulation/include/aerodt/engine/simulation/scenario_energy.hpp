@@ -55,4 +55,8 @@ void Advance(ScenarioEngine& engine, const AircraftPtr& aircraft, double now_s, 
                                                         const Phase& landing, const Phase* ground, double height_m,
                                                         double rate_mps, double route_s);
 
+// What the times of a route leave out at its end: the pilot slows down before the pad, turns to the taxiway over it and stands
+// still for a moment before it comes down. `route` is the way it takes there.
+[[nodiscard]] double OverPadSeconds(const Aircraft& aircraft, const Route& route, const PilotPolicy& pilot);
+
 }  // namespace aerodt::engine::simulation::scenario_energy

@@ -9,6 +9,7 @@
 #include <span>
 #include <utility>
 
+#include "aerodt/engine/simulation/scenario_energy.hpp"
 #include "aerodt/engine/simulation/scenario_engine.hpp"
 #include "aerodt/foundation/numeric/exact_math.hpp"
 
@@ -66,6 +67,10 @@ bool ScenarioEngine::AtFinalGate(const AircraftPtr& aircraft) {
   return UnimpededRemaining(aircraft) <= policy->psu.final_guard_s;
 }
 
+bool ScenarioEngine::CountsAsFlown(const Aircraft& aircraft) const {
+  return !aircraft.external && SharesDeckAir() && pilots->Abilities().remaining_route_estimate;
+}
+
 double ScenarioEngine::UnimpededRemaining(const AircraftPtr& aircraft) { return KeptRemaining(aircraft, false); }
 
 double ScenarioEngine::Remaining(const AircraftPtr& aircraft, bool include_queue) {
@@ -84,12 +89,13 @@ double ScenarioEngine::KeptRemaining(const AircraftPtr& aircraft, bool include_q
                              observed.segment_index.value_or(0), observed.velocity_ned_mps, observed.tilt_deg,
                              aircraft->heading,         policy->pilot,           pilots,
                              rejoin};
-  const auto& kept = (*remaining_times)[aircraft->aircraft_id][rejoin ? 1 : 0];
+  const std::size_t place = rejoin || (include_queue && CountsAsFlown(*aircraft)) ? 1 : 0;
+  const auto& kept = (*remaining_times)[aircraft->aircraft_id][place];
   if (kept && kept->question == question) return kept->seconds;
   const double seconds = ComputeRemaining(aircraft, include_queue);
   // Looked up again: a function in the place of the calculation may have asked for other aircraft or ended the step.
   if (remaining_times) {
-    (*remaining_times)[aircraft->aircraft_id][rejoin ? 1 : 0] = RemainingAnswer{std::move(question), seconds};
+    (*remaining_times)[aircraft->aircraft_id][place] = RemainingAnswer{std::move(question), seconds};
   }
   return seconds;
 }
@@ -99,6 +105,17 @@ double ScenarioEngine::ComputeRemaining(const AircraftPtr& aircraft, bool includ
   if (!route || !route->landing_index || aircraft->index > static_cast<std::int64_t>(*route->landing_index)) return 0.0;
   const auto landing = static_cast<std::int64_t>(*route->landing_index);
   Geodetic current = aircraft->Position();
+  const contracts::Telemetry& observed = *aircraft->telemetry;
+  const std::int64_t segment = observed.segment_index.value_or(0);
+  const auto along_the_route = [&] {
+    return pilots->RemainingRouteEstimate(*route, policy->pilot,
+                                          {aircraft->index, segment, aircraft->Position(), observed.velocity_ned_mps,
+                                           aircraft->heading, observed.tilt_deg, landing + 1});
+  };
+  // The route leads through its bay already: neither the way back from there nor the approach behind it comes on top.
+  if (include_queue && CountsAsFlown(*aircraft)) {
+    return along_the_route() + scenario_energy::OverPadSeconds(*aircraft, *route, policy->pilot);
+  }
   double total = 0.0;
   std::int64_t first_index = aircraft->index;
   std::shared_ptr<const BayReservation> bay;
@@ -118,13 +135,7 @@ double ScenarioEngine::ComputeRemaining(const AircraftPtr& aircraft, bool includ
   } else if (aircraft->external && aircraft->IsAirborne()) {
     return ManualRemainingRouteEta(aircraft);
   }
-  const contracts::Telemetry& observed = *aircraft->telemetry;
-  const std::int64_t segment = observed.segment_index.value_or(0);
-  if (!bay && pilots && pilots->Abilities().remaining_route_estimate) {
-    return pilots->RemainingRouteEstimate(*route, policy->pilot,
-                                          {first_index, segment, current, observed.velocity_ned_mps, aircraft->heading,
-                                           observed.tilt_deg, landing + 1});
-  }
+  if (!bay && pilots && pilots->Abilities().remaining_route_estimate) return along_the_route();
   for (std::int64_t index = first_index; index <= landing; ++index) {
     const PhasePtr& phase = route->phases.at(static_cast<std::size_t>(index));
     const std::vector<double> legs = PhaseLegEtas(phase);

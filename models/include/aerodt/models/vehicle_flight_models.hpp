@@ -112,6 +112,18 @@ struct EtaPerformance {
     bool budgets_braking{};
   };
   Corners corners;
+  // Some models hardly climb while they change to the wing: below that speed no faster than that. 0: as fast as they are told.
+  double climbs_slowly_below_mps{};
+  double climbs_slowly_mps{};
+  // How fast it slows down on its wing in level flight, from flown days. On a way down it is less, on a climb more. 0: as its pilot asks.
+  double slows_on_wing_mps2{};
+  // How a model goes over to its rotors before the approach, from flown days.
+  struct ToTheRotors {
+    double decides_in_s{};  // it comes there a little faster than told, and goes over as soon as it is as slow as it should be
+    double answers_in_s{};  // from then on until it becomes slower
+    double levels_off_m{};  // some do not become that slow on a steep way down: only so far before its end. 0: they do
+  };
+  std::optional<ToTheRotors> to_the_rotors;  // none: at the place its pilot keeps free for it, and `braking_response_s` later
 };
 
 class FlightModelCatalog {

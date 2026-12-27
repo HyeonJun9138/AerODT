@@ -20,6 +20,7 @@ void DeckOrder::Finish(const std::string& flight_id) {
   requests_.erase(flight_id);
   stops_.erase(flight_id);
   ahead_.erase(flight_id);
+  motions_.erase(flight_id);
   goes_first_until_s_.erase(flight_id);
   for (auto& [vertiport, port] : ports_) port.looked_s = -1.0e9;
 }

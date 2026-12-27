@@ -1,8 +1,9 @@
 // Waits that never end. Every few seconds all who wait are asked for whom, and where that goes round in a circle for longer
 // than a wait takes by itself, one of them goes first: the one with the least charge, or else the longest wait, among those
-// whose way is free. The others then have nobody to wait for.
+// whose way is free. The others then have nobody to wait for. When nobody's way is free, those who stand in one move over.
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -74,7 +75,9 @@ void ScenarioEngine::LookForCircularWaits(double now_s) {
         std::ranges::find_if(circular_waits, [&](const CircularWait& one) { return ShareTwo(one.members, members); });
     CircularWait one = known != circular_waits.end() ? *known : CircularWait{.members = {}, .since_s = now_s};
     one.members = std::move(members);
-    if (now_s - one.since_s >= kCircularS && now_s - one.released_s >= kGoesFirstS) ReleaseOne(one, waits, now_s);
+    // When nobody's way was free it is looked at again at once.
+    const bool in_vain = SharesDeckAir() && one.released.empty();
+    if (now_s - one.since_s >= kCircularS && (in_vain || now_s - one.released_s >= kGoesFirstS)) ReleaseOne(one, waits, now_s);
     still.push_back(std::move(one));
   }
   for (const CircularWait& before : circular_waits) {
@@ -99,8 +102,10 @@ void ScenarioEngine::ReleaseOne(CircularWait& circle, const std::vector<Wait>& w
   const auto inside = [&](const Wait& wait) {
     return std::ranges::binary_search(circle.members, wait.who) && std::ranges::binary_search(circle.members, wait.for_whom);
   };
+  using Rank = std::tuple<bool, int, double>;
   AircraftPtr first;
-  std::tuple<bool, int, double> best;
+  Rank best;
+  std::vector<std::pair<Rank, AircraftPtr>> kept;  // their ways are not free
   for (const std::string& id : circle.members) {
     const AircraftPtr& aircraft = fleet->At(id);
     const FlightPtr flight = FlightOf(aircraft);
@@ -108,14 +113,25 @@ void ScenarioEngine::ReleaseOne(CircularWait& circle, const std::vector<Wait>& w
     const bool may_go =
         stands ? std::ranges::all_of(waits, [&](const Wait& wait) { return wait.who != id || !inside(wait) || wait.by_order; })
                : WayIsFree(aircraft, now_s) && !(aircraft->IsAirborne() && DepartureOnItsPad(*aircraft, now_s));
-    if (!flight || !may_go) continue;
+    if (!flight) continue;
     // Whoever was sent first already and is still here cannot go, whatever its way looks like.
     const double waited_s = stands           ? now_s - std::max(flight->off_block_s, aircraft->ready_s)
                             : aircraft->hold ? now_s - aircraft->hold->entered_s
                                              : psu->Deck().WaitedFor(flight->flight_id, now_s);
-    const std::tuple rank(id != circle.released, static_cast<int>(psu->Reserve().LevelOf(flight->flight_id)), waited_s);
-    if (!first || rank > best) std::tie(first, best) = std::pair(aircraft, rank);
+    const Rank rank(id != circle.released, static_cast<int>(psu->Reserve().LevelOf(flight->flight_id)), waited_s);
+    if (!may_go) {
+      if (!stands) kept.emplace_back(rank, aircraft);
+    } else if (!first || rank > best) {
+      std::tie(first, best) = std::pair(aircraft, rank);
+    }
   }
+  bool makes_room = false;
+  if (!first && SharesDeckAir() && now_s - circle.room_s >= kGoesFirstS) {
+    std::ranges::sort(kept, std::greater{}, [](const auto& one) { return one.first; });
+    makes_room = std::ranges::any_of(kept, [&](const auto& one) { return MakesRoomFor(one.second, circle.members, now_s); });
+    if (makes_room) circle.room_s = now_s;
+  }
+  if (!first && !makes_room && now_s - circle.released_s < kGoesFirstS) return;  // nothing new
   circle.released_s = now_s;
   circle.released = first ? first->aircraft_id : std::string();
   if (first) psu->Deck().LetGoFirst(FlightOf(first)->flight_id, now_s + kGoesFirstS);
@@ -128,7 +144,9 @@ void ScenarioEngine::ReleaseOne(CircularWait& circle, const std::vector<Wait>& w
           {"waits", std::move(edges)},
           {"lasted_s", RoundToDigits(now_s - circle.since_s, 1)},
           {"goes_first", first ? Json(first->aircraft_id) : Json()},
-          {"reason", first ? "순환 대기 해소, 길이 빈 기체 우선" : "순환 대기, 길이 빈 기체 없음"}});
+          {"reason", first        ? "순환 대기 해소, 길이 빈 기체 우선"
+                     : makes_room ? "순환 대기 해소, 옆에 선 기체가 길을 비움"
+                                  : "순환 대기, 길이 빈 기체 없음"}});
 }
 
 }  // namespace aerodt::engine::simulation

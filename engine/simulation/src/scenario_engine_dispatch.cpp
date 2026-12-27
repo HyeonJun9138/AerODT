@@ -265,7 +265,14 @@ PlannedFlight ScenarioEngine::SelectFatos(const FlightPtr& flight, double now_s)
   }
 
   const auto options = OptionsOf(flight, dynamic_ground);
-  const std::vector<PlannedFlight>& available = options->available;
+  // A pad that is out of service is no place to set out for while another one of that port takes arrivals.
+  std::vector<PlannedFlight> open;
+  if (SharesDeckAir()) {
+    std::ranges::copy_if(options->available, std::back_inserter(open), [&](const PlannedFlight& way) {
+      return !PadClosed({way.flight->destination, way.flight->arrival_fato}, now_s);
+    });
+  }
+  const std::vector<PlannedFlight>& available = open.empty() ? options->available : open;
   AuditGroundRouteProposals(now_s, flight, *options);
   // The PSU compares a pair only with the arrivals at its own pad.
   std::unordered_set<PadKey> pads;

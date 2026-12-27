@@ -697,6 +697,7 @@ bool ScenarioEngine::RetargetArrivalGate(const AircraftPtr& aircraft, const std:
   if (aircraft->clearance) psu->AssignArrivalStand(flight->flight_id, stand, reason, change.expected_departure);
   // A stand may change early, while the aircraft still taxies out: only the way in was replaced, and what it has done of its
   // departure stays.
+  const PartPtr<GroundJob> before = rolls_in ? aircraft->ground : nullptr;
   if (rolls_in) {
     if (ground_control && aircraft->ground) ground_control->Release(aircraft->aircraft_id, aircraft->ground->route_id);
     aircraft->ground = nullptr;
@@ -705,6 +706,7 @@ bool ScenarioEngine::RetargetArrivalGate(const AircraftPtr& aircraft, const std:
   if (aircraft->clearance) aircraft->clearance->gate_reason = reason;
   aircraft->route = std::move(rebuilt);
   if (rolls_in) aircraft->elapsed = 0.0;
+  if (before) GoOnWithCarrier(aircraft, *before);
   Record(time_s, "gate_reassigned", flight,
          {{"stand", stand},
           {"planned_stand", flight->arrival_stand},

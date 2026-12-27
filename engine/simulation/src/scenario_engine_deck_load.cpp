@@ -3,6 +3,7 @@
 // An aircraft that would have to wait over its destination waits on its stand instead, where that costs no charge. And it stays
 // there as long as others would take off and land before it: standing on its pad it would keep the landings from it.
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -15,6 +16,7 @@ namespace {
 
 constexpr double kTaxiS = 90.0;      // from a stand to a pad, for those who have not chosen their pad yet
 constexpr double kLiftsOffS = 30.0;  // a take-off that is under way began about that long ago
+constexpr double kKeptWaitingS = 15.0;  // an arrival that has asked for so long is not on its way down in a moment
 
 [[nodiscard]] std::vector<DeckUse> InOrder(std::vector<DeckUse> uses) {
   std::ranges::stable_sort(uses, {}, &DeckUse::from_s);
@@ -103,13 +105,20 @@ double ScenarioEngine::WaitsOverDeck(const std::string& vertiport, const std::st
 }
 
 // How long a departure would stand on its pad if it left its stand now. Whoever was ready after it does not go before it, so its
-// time comes.
+// time comes. The pad is its own from then on: while an arrival waits in the air for that very pad, longer than it does itself, it
+// stays on its stand until that one is down, however soon its own time seems to come.
 double ScenarioEngine::WaitsOnItsPad(const Aircraft& aircraft, const models::FlightRow& flight, const std::string& pad,
                                      double taxi_s) {
   const DeckUse own{.from_s = std::max(flight.off_block_s, aircraft.ready_s) + taxi_s, .pad = pad};
+  const DeckOrder& order = psu->Deck();
   std::vector<DeckUse> before;
   for (const DeckComing& other : *ComingOver(flight.origin)) {
-    if (other.moves && other.flight_id != flight.flight_id && other.use.from_s < own.from_s) before.push_back(other.use);
+    if (!other.moves || other.flight_id == flight.flight_id || other.use.from_s >= own.from_s) continue;
+    if (other.use.lands && order.Asks(other.flight_id, time_s) && order.WaitedFor(other.flight_id, time_s) >= kKeptWaitingS &&
+        SameFato(flight.origin, other.use.pad, pad)) {
+      return std::numeric_limits<double>::infinity();
+    }
+    before.push_back(other.use);
   }
   return BeginsBehind(InOrder(std::move(before)), own, psu->Deck().PortOf(flight.origin).spacing, time_s) - time_s - taxi_s;
 }

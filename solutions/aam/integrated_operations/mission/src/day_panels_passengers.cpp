@@ -168,7 +168,7 @@ class EngineCrewDay final : public CrewDay {
 [[nodiscard]] Json::List ParkedCarriers(ScenarioEngine& engine) {
   std::set<std::string> busy;
   for (const auto& [id, aircraft] : *engine.fleet) {
-    if (aircraft->ground && aircraft->ground->carrier) busy.insert(aircraft->ground->equipment.value_or(""));
+    if (engine.HasRobotAtWork(*aircraft)) busy.insert(aircraft->ground->equipment.value_or(""));
   }
   Json::List parked;
   for (const auto& [port, record] : *engine.vertiports) {

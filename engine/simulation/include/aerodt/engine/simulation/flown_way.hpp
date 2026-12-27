@@ -24,6 +24,7 @@ struct AirLimits {
   double slack_s{};         // by which the times of two ways may be wrong against each other
   double slack_growth{};    // and by how much more for every second ahead
   double horizon_s{600.0};  // most flights are at their destination by then
+  double follows_on_s{};    // whoever is in the way at that time is followed on for so long, until it is out of it
 };
 
 // When the second of two movements may begin, counted from the beginning of the first, so that the two never come too close.
@@ -41,6 +42,16 @@ struct OnTheWay {
   double beside_m{};              // to its side
   std::array<double, 2> heads{};  // north and east: the direction of the way there
 };
+
+// A move to the right side of the corridor until then, and back again. It is `now_m` to the right already, and its way as
+// foreseen leads back from there within `back_s`.
+struct RightSide {
+  double right_m{};
+  double until_s{};
+  double now_m{};
+  double back_s{std::numeric_limits<double>::infinity()};
+};
+inline constexpr double kMovesOverMps = 2.0;  // as its pilot does (route_pilot.cpp)
 
 class FlownWay {
  public:
@@ -61,7 +72,10 @@ class FlownWay {
                                                const foundation::geodesy::Geodetic& origin, double within_m,
                                                double beside_m) const;
   [[nodiscard]] FlownWay After(double seconds) const;  // the same way, when it stands where it is for so long before
+  // The same way, flown so much more slowly at first that it is behind by `loses_s` from then on.
+  [[nodiscard]] FlownWay Slower(double loses_s, double until_s) const;
   [[nodiscard]] FlownWay Until(double seconds) const;  // the same way up to then, and from then on it stays there
+  [[nodiscard]] FlownWay ToTheRight(const RightSide& moves) const;  // the same way with such a move
 
  private:
   struct Place {
@@ -84,7 +98,8 @@ class FlownWay {
 
   friend double MeetsIn(const FlownWay& own, const FlownWay& other, const AirLimits& limits);
   friend double NearnessOf(const FlownWay& own, const FlownWay& other, const AirLimits& limits);
-  friend double ApartBeside(const FlownWay& own, const FlownWay& other, double right_m, const AirLimits& limits);
+  friend double ApartFrom(const FlownWay& own, const FlownWay& other, const AirLimits& limits);
+  friend double WayToLane(const FlownWay& own, const FlownWay& other, const AirLimits& limits);
   friend TurnGap GapBetween(const FlownWay& first, const FlownWay& second, const AirLimits& limits, bool with_stays);
 };
 using FlownWayPtr = std::shared_ptr<const FlownWay>;
@@ -97,9 +112,10 @@ using FlownWayPtr = std::shared_ptr<const FlownWay>;
 // Whether the first can come past the other one beside it where they meet, and until it is that far past: the other one stands
 // there or as good as, comes the other way or is slower on the same way. In a bend one of them would cut across.
 [[nodiscard]] bool PassesAlong(const FlownWay& own, const FlownWay& other, double meets_s, double past_m);
-// How far apart the two are where they pass each other at about the same height, when the first one flies that far to the right
-// of its way. Infinite: they do not.
-[[nodiscard]] double ApartBeside(const FlownWay& own, const FlownWay& other, double right_m, const AirLimits& limits);
+// How far apart the two are where they pass each other at about the same height. Infinite: they do not.
+[[nodiscard]] double ApartFrom(const FlownWay& own, const FlownWay& other, const AirLimits& limits);
+// How far it still is along its way to where the other one comes by, whenever that is. Infinite: their ways do not come together.
+[[nodiscard]] double WayToLane(const FlownWay& own, const FlownWay& other, const AirLimits& limits);
 // `with_stays`: false when nobody asks what they do at the end of their ways.
 [[nodiscard]] TurnGap GapBetween(const FlownWay& first, const FlownWay& second, const AirLimits& limits, bool with_stays = true);
 

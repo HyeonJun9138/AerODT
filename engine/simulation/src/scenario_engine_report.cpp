@@ -76,7 +76,7 @@ constexpr double kMostPlanShare = 1.5;  // of the planned time: a flight can be 
 
 [[nodiscard]] std::optional<contracts::SkidCarrierPose> CarrierOf(const ScenarioEngine& engine, const Aircraft& aircraft) {
   const PartPtr<GroundJob> job = aircraft.ground;
-  if (!job || !job->carrier) return std::nullopt;
+  if (!engine.HasRobotAtWork(aircraft)) return std::nullopt;
   const contracts::GroundPoint place = engine.GroundXy(job->vertiport, {aircraft.latitude, aircraft.longitude, 0.0});
   return job->carrier->Sample(place, aircraft.heading.value_or(0.0), job->distance_m);
 }
@@ -291,7 +291,7 @@ Json ScenarioEngine::State(const AircraftPtr& aircraft) {
   const std::optional<contracts::SkidCarrierPose> carrier = CarrierOf(*this, *aircraft);
   if (job && job->carrier_gate) {
     row.Append("carrier_wait_s", RoundToDigits(job->carrier_wait_s.value_or(0.0), 1));
-    row.Append("carrier_pending", !carrier);
+    row.Append("carrier_pending", !job->carrier);
   }
   if (carrier) row.Append("skid_carrier", RecordOf(*carrier));
   row.Append("ground_waiting", WaitsOnGround(*aircraft));

@@ -270,7 +270,9 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
         }
       }
     }
-    std::optional<Geodetic> stop = shares && !permit->final_authorized_s ? StopsBefore(aircraft, now_s) : std::nullopt;
+    std::optional<Geodetic> stop = shares && !permit->final_authorized_s ? StepsAside(aircraft, now_s) : std::nullopt;
+    const bool steps_aside = stop.has_value();
+    if (!stop && shares && !permit->final_authorized_s) stop = StopsBefore(aircraft, now_s);
     const bool crosses = stop.has_value();
     // It asks for its landing long before its approach begins. Until then it still flies behind the others.
     if (!stop && shares && !permit->final_authorized_s) stop = StopsBehind(aircraft, now_s);
@@ -290,7 +292,8 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
     if (!waiting) terminal->Acquire(movement, terminal_route);
     const bool capacity_missing = final && !capacity.Granted();
     const bool pad_wait = final && pad_late && !asks;
-    const std::optional<std::string> wait_reason = crosses   ? std::optional<std::string>("교차 교통 통과 대기")
+    const std::optional<std::string> wait_reason = steps_aside ? std::optional<std::string>("가까이 지나갈 기체를 피해 옆으로 이동")
+                                                   : crosses   ? std::optional<std::string>("교차 교통 통과 대기")
                                                    : behind  ? std::optional<std::string>("주변 교통 분리 대기")
                                                    : closed  ? std::optional<std::string>("버티포트 보고상 FATO 사용 불가")
                                                    : !egress ? permit->gate_reason
@@ -413,6 +416,7 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
     aircraft->hold = nullptr;
     Record(now_s, "hold_released", aircraft->flight);
   }
+  if (aircraft->hold && !aircraft->external && SharesDeckAir()) GoOnPastCorner(aircraft);
   if (pilots->Abilities().traffic_intent) {
     const Instruction& told = *aircraft->instruction;
     pilots->SetTraffic(aircraft->aircraft_id, told.right_m.value_or(0.0), told.speed_factor.value_or(1.0));

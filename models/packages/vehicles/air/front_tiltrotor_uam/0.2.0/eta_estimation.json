@@ -11,5 +11,9 @@
     "lateral_mps2": 2.0,
     "braking_response_s": 6.0
   },
+  "change_to_the_rotors": {
+    "decides_in_s": 4.0,
+    "answers_in_s": 5.9
+  },
   "notes": "ETA only. 18 s is 90 degrees at the configured 5 deg/s actuator rate; feasibility gating can take longer. Acceleration values are nominal estimation assumptions, not changes to physics or control."
 }

@@ -100,6 +100,17 @@ std::shared_ptr<const CarrierHomes> ScenarioEngine::CarrierHomesOf(const std::st
   return homes;
 }
 
+models::RouteGeometryPtr ScenarioEngine::RobotWay(const std::string& vertiport, const std::string& equipment,
+                                                  const Aircraft& arrival) {
+  const auto [known, is_new] = robot_ways_.try_emplace({equipment, arrival.clearance->fato});
+  if (is_new) {
+    const LayoutPtr layout = Layout(vertiport);
+    const Geodetic& pad = arrival.route->phases.at(arrival.route->landing_index.value())->points.back();
+    known->second = WayToPad({layout->ground, layout->taxiways}, CarrierHomesOf(vertiport)->At(equipment), GroundXy(vertiport, pad));
+  }
+  return known->second;
+}
+
 // Those on a pad first, then those on a stand, each in the order in which they asked.
 std::vector<AircraftPtr> ScenarioEngine::CarrierRequests(const std::optional<std::string>& vertiport) const {
   std::vector<AircraftPtr> requests;
@@ -119,7 +130,7 @@ void ScenarioEngine::DispatchCarriers(double now_s, const ObservationsPtr& obser
   const std::vector<AircraftPtr> requests = CarrierRequests();
   std::set<std::string> busy;
   for (const AircraftPtr& aircraft : requests) {
-    if (aircraft->ground->carrier) busy.insert(aircraft->ground->equipment.value());
+    if (HasRobotAtWork(*aircraft)) busy.insert(aircraft->ground->equipment.value());
   }
   for (const AircraftPtr& aircraft : requests) {
     const PartPtr<GroundJob> ground = aircraft->ground;
@@ -185,12 +196,47 @@ void ScenarioEngine::DispatchCarriers(double now_s, const ObservationsPtr& obser
   }
 }
 
+// The robot that is on its way to a landed aircraft, or holds it already, takes it to the other stand. Sent home, it would leave
+// the aircraft on the pad for another minute.
+void ScenarioEngine::GoOnWithCarrier(const AircraftPtr& aircraft, const GroundJob& before) {
+  const PartPtr<SkidTransfer>& held = before.carrier;
+  if (!held || held->phase > CarrierPhase::kLoaded || !SharesDeckAir()) return;
+  const std::string port = before.vertiport;
+  const std::shared_ptr<const CarrierHomes> homes = CarrierHomesOf(port);
+  const auto* const home = homes->Find(*before.equipment);
+  if (!home) return;
+  StartGround(aircraft, time_s);
+  const PartPtr<GroundJob> ground = aircraft->ground;
+  std::shared_ptr<SkidTransfer> job;
+  try {
+    const LayoutPtr layout = Layout(port);
+    job = std::make_shared<SkidTransfer>(
+        SkidAssignment{*before.equipment, ground->path_m, true, aircraft->heading.value_or(0.0), false},
+        CarrierDeck{layout->ground, layout->taxiways}, *home);
+  } catch (const std::exception& problem) {
+    if (!foundation::records::IsOneOf(problem, {foundation::records::ProblemKind::kValue})) throw;
+    return;  // it has no way to that stand: another one is sent
+  }
+  job->phase = held->phase;
+  job->elapsed_s = held->phase == CarrierPhase::kApproach ? MinOf(held->elapsed_s, job->Run()->DurationS()) : held->elapsed_s;
+  ground->equipment = before.equipment;
+  ground->carrier = std::move(job);
+  ground->carrier_assigned_s = before.carrier_assigned_s;
+  ground->carrier_wait_s = before.carrier_wait_s;
+}
+
+bool ScenarioEngine::HasRobotAtWork(const Aircraft& aircraft) const {
+  const PartPtr<GroundJob>& ground = aircraft.ground;
+  return ground && ground->carrier && (ground->carrier->phase != CarrierPhase::kParked || !SharesDeckAir());
+}
+
 // The robots of a deck for the screens, read from the same jobs that move the aircraft.
 Json ScenarioEngine::CarrierStatus(const std::string& vertiport) {
   Json::List waiting;
   std::map<std::string, Json::Record> working;
   for (const AircraftPtr& aircraft : CarrierRequests(vertiport)) {
     const PartPtr<GroundJob> ground = aircraft->ground;
+    if (ground->carrier && !HasRobotAtWork(*aircraft)) continue;
     const bool inbound = aircraft->phase == "gate_in";
     const PartPtr<const RouteEnd>& end = inbound ? aircraft->route->arrival : aircraft->route->departure;
     const std::string& planned = inbound ? aircraft->flight->arrival_fato : aircraft->flight->departure_fato;

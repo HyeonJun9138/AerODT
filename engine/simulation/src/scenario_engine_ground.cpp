@@ -4,7 +4,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -36,6 +39,10 @@ using models::GroundMotionProfile;
 constexpr double kBesideTheDeckM = 20.0;    // an aircraft in the air this far outside of a platform still counts as on it
 constexpr double kOverTheDeckM = 15.0;      // and this far above or below
 constexpr double kPushbackHoldS = 8.0;
+constexpr double kPadFirstS = 240.0;        // so much longer a departure has to have waited to roll before somebody who has landed
+constexpr double kShutInS = 60.0;           // so long after a touchdown a departure may still be in the way
+constexpr double kRobotWaitsS = 15.0;       // the same in the way of the robot that comes for it: it sets out only when all of it is clear
+constexpr double kSoonOverPadM = 8000.0;    // the next one for a pad is on its way there: about four minutes of flight
 constexpr double kTurnedDeg = 0.1;          // parked otherwise than the plan thought
 constexpr double kStandRadiusM = 7.2;       // of a stand, and
 constexpr double kChargerRadiusM = 1.0;     // of a cabinet, whose radius nobody drew
@@ -375,6 +382,9 @@ void ScenarioEngine::StartGround(const AircraftPtr& aircraft, double now_s) {
   ground->SetPath(std::move(path));
   ground->length_m = ground->Geometry()->LengthM();
   ground->requested_s = now_s;
+  if (inbound && aircraft->clearance && aircraft->clearance->used_s && SharesDeckAir()) {
+    ground->requested_s = *aircraft->clearance->used_s;  // another stand is no new request: it asks since it has landed
+  }
   if (OnSkids(aircraft->asset_id, aircraft->aircraft_id)) {
     if (!inbound) {
       ground->carrier_gate = aircraft->flight->departure_stand;
@@ -396,11 +406,100 @@ void ScenarioEngine::ReplaceGroundPhase(const AircraftPtr& aircraft, const Phase
 
 // ---- how far it may go -------------------------------------------------------------------------
 
+// Who stands on its pad, or comes down onto it now, and could not leave it for the next one if this departure rolled now. The
+// departure waits on its stand and uses no charge; over a pad that is not cleared the next arrival uses up its own.
+std::optional<std::string> ScenarioEngine::ShutsIn(const AircraftPtr& departure, double now_s) {
+  const PartPtr<GroundJob> ground = departure->ground;
+  const auto& motion = PhaseNow(*departure)->detail.ground_motion;
+  if (!motion || ground->length_m <= 0.0) return std::nullopt;
+  const std::string& port = ground->vertiport;
+  const models::RouteGeometryPtr& way = ground->Geometry();
+  // Until when it is in that part of the way of the other one, counted from now; nothing when they never meet.
+  const auto in_the_way_s = [&](const models::RouteGeometryPtr& theirs, double from_m,
+                                double their_radius_m) -> std::optional<double> {
+    const double radius_m = GroundRadius(departure) + their_radius_m;
+    const std::vector<models::ArcInterval> shared =
+        carrier_overlaps_.OccupiedIntervals(way, theirs, radius_m, way->Whole(), {from_m, theirs->LengthM()});
+    if (shared.empty()) return std::nullopt;
+    const double end_m = std::ranges::max(shared, {}, &models::ArcInterval::high_m).high_m;
+    return motion->TimeAtDistance(end_m / way->LengthM() * motion->distances_m.back()) - motion->times_s.at(0);
+  };
+  std::set<std::string> busy;
+  for (const auto& [id, other] : *fleet) {
+    if (HasRobotAtWork(*other) && other->ground->vertiport == port) busy.insert(other->ground->equipment.value());
+  }
+  const auto robots_left = [&] { return busy.size() < CarrierHomesOf(port)->size(); };
+  // Until when it keeps every free robot in its bay that could come for that one.
+  const auto robots_wait_s = [&](const Aircraft& lands) {
+    std::optional<double> least_s;
+    for (const auto& [equipment, home] : *CarrierHomesOf(port)) {
+      if (busy.contains(equipment)) continue;
+      const models::RouteGeometryPtr robots = RobotWay(port, equipment, lands);
+      if (!robots) continue;
+      const double until_s = in_the_way_s(robots, 0.0, kEmptyCarrierRadiusM).value_or(0.0);
+      least_s = least_s ? MinOf(*least_s, until_s) : until_s;
+    }
+    return least_s.value_or(0.0);
+  };
+  const auto is_awaited = [&](const AircraftPtr& holder) {
+    const Geodetic& pad = holder->route->phases.at(holder->route->landing_index.value())->points.back();
+    return std::ranges::any_of(*fleet, [&](const auto& entry) {
+      const AircraftPtr& next = entry.second;
+      return next != holder && next->IsAirborne() && next->flight && next->clearance && next->flight->destination == port &&
+             SameFato(port, next->clearance->fato, holder->clearance->fato) &&
+             GreatCircleDistance(next->Position(), pad) < kSoonOverPadM;
+    });
+  };
+  for (const auto& [id, other] : *fleet) {
+    const Permit& permit = other->clearance;
+    if (other == departure || other->failed || other->external || !other->flight || !other->route || !permit ||
+        permit->released_s || other->flight->destination != port) {
+      continue;
+    }
+    if (other->phase == "gate_in" && permit->used_s && !other->ground) {
+      // It has touched down in this step.
+      if (OnSkids(other->asset_id, other->aircraft_id) && robots_wait_s(*other) > kRobotWaitsS && is_awaited(other)) {
+        return other->aircraft_id;
+      }
+    } else if (other->phase == "gate_in" && permit->used_s) {
+      const PartPtr<GroundJob>& theirs = other->ground;
+      if (ground->requested_s < *permit->used_s - kPadFirstS) continue;
+      const bool carried = theirs->carrier_gate && !theirs->carrier_gate->empty();
+      if (carried && !theirs->carrier && !robots_left()) continue;  // the robot it needs is under somebody who has to roll first
+      const auto& rolls = PhaseNow(*other)->detail.ground_motion;
+      const double total = rolls ? rolls->distances_m.back() : 0.0;
+      const double from_m = total != 0.0 ? theirs->distance_m / total * theirs->length_m : 0.0;
+      const bool in_the_way = in_the_way_s(theirs->Geometry(), from_m, GroundRadius(other)) ||
+                              (carried && !theirs->carrier && robots_wait_s(*other) > kRobotWaitsS);
+      if (in_the_way && is_awaited(other)) return other->aircraft_id;
+    } else if (other->phase == "landing" && other->IsAirborne()) {
+      const Phase& down = *PhaseNow(*other);
+      const double above_m = down.points.front().altitude_m - down.points.back().altitude_m;
+      const double left_m = MaxOf(0.0, other->altitude - down.points.back().altitude_m);
+      const double lands_in_s = above_m > 0.0 ? left_m / above_m * down.duration_s : 0.0;
+      if (ground->requested_s < now_s + lands_in_s - kPadFirstS) continue;
+      bool shut = false;
+      for (const std::string& stand : StandsOf(port)) {
+        if (!psu->Stands().Free(port, stand, other->flight->flight_id)) continue;
+        const PhasePtr candidate = ArrivalCandidate(other, stand);
+        if (!candidate) continue;
+        const std::optional<double> until_s = in_the_way_s(PhaseGroundGeometry(port, candidate), 0.0, GroundRadius(other));
+        shut = until_s && *until_s > lands_in_s + kShutInS;
+        if (!shut) break;
+      }
+      if (!shut && OnSkids(other->asset_id, other->aircraft_id)) shut = robots_wait_s(*other) > lands_in_s + kRobotWaitsS;
+      if (shut && is_awaited(other)) return other->aircraft_id;
+    }
+  }
+  return std::nullopt;
+}
+
 void ScenarioEngine::GroundPermissions(double now_s, const ObservationsPtr& given) {
   ObservationsPtr observations = given ? given : GroundObservations();
   AssignLandedGates(now_s, observations);
   const std::shared_ptr<AircraftTable> everybody = fleet;
   std::vector<GroundRequest> requests;
+  std::map<std::string, std::string> kept;  // departures at their stand, and for whom
   for (const auto& [id, aircraft] : *everybody) {
     // Where a person flies it is not how far it is along the way of the plan. It is seen, but gets no authority.
     if (aircraft->external) {
@@ -426,9 +525,22 @@ void ScenarioEngine::GroundPermissions(double now_s, const ObservationsPtr& give
     const double total = motion ? motion->distances_m.back() : 0.0;
     bool ready = !motion || ground->ready_s >= motion->times_s.at(0);
     double limit = phase->speed_mps;
-    if (ground->carrier_gate && !ground->carrier_gate->empty()) {
+    double requested_s = ground->requested_s;
+    const bool carried = ground->carrier_gate && !ground->carrier_gate->empty();
+    if (carried) {
       ready = ready && ground->carrier && ground->carrier->phase == CarrierPhase::kLoaded;
       limit = MinOf(limit, kCarryMps);
+    }
+    if (arrives && SharesDeckAir()) {
+      // The next one in the air wants the pad, and nobody the stand: its lane is kept from the touchdown on, so that no departure
+      // rolls into it while the robot is on the way. Without a robot it keeps nothing, or it would shut out the one it needs.
+      ready = !carried || ground->carrier != nullptr;
+      requested_s -= kPadFirstS;
+    } else if (ready && ground->distance_m <= 0.0 && SharesDeckAir()) {
+      if (std::optional<std::string> whom = ShutsIn(aircraft, now_s)) {
+        ready = false;
+        kept.emplace(aircraft->aircraft_id, *std::move(whom));
+      }
     }
     GroundRequest& request = requests.emplace_back();
     request.aircraft_id = aircraft->aircraft_id;
@@ -440,7 +552,7 @@ void ScenarioEngine::GroundPermissions(double now_s, const ObservationsPtr& give
     request.speed_mps = aircraft->speed_mps;
     request.max_speed_mps = ready ? limit : 0.0;
     request.radius_m = GroundRadius(aircraft);
-    request.requested_s = ground->requested_s;
+    request.requested_s = requested_s;
     request.arrival = arrives;
     request.Validate();
   }
@@ -475,6 +587,12 @@ void ScenarioEngine::GroundPermissions(double now_s, const ObservationsPtr& give
     if (!aircraft->ground) continue;
     const MovementAuthority* const authority = authorities.Find(aircraft->aircraft_id);
     aircraft->ground->authority = authority ? std::optional(*authority) : std::nullopt;
+    if (const auto whom = kept.find(aircraft->aircraft_id); authority && whom != kept.end()) {
+      MovementAuthority& stays = *aircraft->ground->authority;
+      stays.stop_distance_m = 0.0;
+      stays.blocked_by = {whom->second};
+      stays.reason = "지상 경로 막힘: " + whom->second;
+    }
   }
   DispatchCarriers(now_s, observations);
 }

@@ -67,6 +67,7 @@ ScenarioEngine::ScenarioEngine(DaySetup setup)
   Renew(deck_heights);
   Renew(supplied_routes);
   Renew(carrier_bays);
+  robot_ways_.clear();
   Renew(events);
   Renew(diagnostics);
   Renew(problems);
@@ -158,6 +159,7 @@ void ScenarioEngine::Reset() {
   direct_flights = 0;
   Renew(holds);
   Renew(carrier_bays);
+  robot_ways_.clear();
   Renew(entry_forecasts);
   Renew(arrival_reviews);
   pilot_energy_reports.clear();

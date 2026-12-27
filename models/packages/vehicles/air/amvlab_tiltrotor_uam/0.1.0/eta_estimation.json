@@ -9,5 +9,11 @@
     "wing_mps": 36,
     "lateral_mps2": 1.8,
     "braking_response_s": 7.5
+  },
+  "slows_on_wing_mps2": 1.4,
+  "change_to_the_rotors": {
+    "decides_in_s": 2.9,
+    "answers_in_s": 6.1,
+    "levels_off_m": 320
   }
 }

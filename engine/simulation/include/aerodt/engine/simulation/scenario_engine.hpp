@@ -262,6 +262,7 @@ struct CircularWait {
   double since_s{};
   double released_s{-1.0e9};  // when one of them was let go first the last time
   std::string released;       // which one; empty: nobody's way was free
+  double room_s{-1.0e9};      // when somebody was told to make room for one of them
 };
 
 // Somebody who will use the air over a deck within the next minutes.
@@ -423,6 +424,7 @@ class ScenarioEngine {
   virtual ObservationsPtr GroundObservationsNow();
   virtual bool PushbackFits(const AircraftPtr& aircraft, const std::vector<Geodetic>& path, const std::string& vertiport);
   void StartGround(const AircraftPtr& aircraft, double now_s);
+  [[nodiscard]] std::optional<std::string> ShutsIn(const AircraftPtr& departure, double now_s);
   void ReplaceGroundPhase(const AircraftPtr& aircraft, const PhasePtr& phase);  // a new route with the OLD key
   void GroundPermissions(double now_s, const ObservationsPtr& observations = {});
   bool DepartureMergeClear(const AircraftPtr& aircraft, double now_s);  // not a question: it writes
@@ -436,8 +438,13 @@ class ScenarioEngine {
   // ---- the robots that carry aircraft on skids: carriers ----
   std::unique_ptr<CarrierTrafficSource> CarrierTrafficOf(const AircraftPtr& aircraft, const ObservationsPtr& observations);
   std::shared_ptr<const CarrierHomes> CarrierHomesOf(const std::string& vertiport);
+  // The way of a robot to the pad of an arrival; null when there is none.
+  models::RouteGeometryPtr RobotWay(const std::string& vertiport, const std::string& equipment, const Aircraft& arrival);
   [[nodiscard]] std::vector<AircraftPtr> CarrierRequests(const std::optional<std::string>& vertiport = std::nullopt) const;
   void DispatchCarriers(double now_s, const ObservationsPtr& observations);
+  void GoOnWithCarrier(const AircraftPtr& aircraft, const GroundJob& before);
+  // Whether a robot works for it. One that has brought it to its pad and stands in its bay again is free for the next one.
+  [[nodiscard]] bool HasRobotAtWork(const Aircraft& aircraft) const;
   Json CarrierStatus(const std::string& vertiport);
   bool ServiceSkids(const AircraftPtr& aircraft, double now_s, double step_s, const ObservationsPtr& observations);
 
@@ -511,6 +518,7 @@ class ScenarioEngine {
   bool GoesAside(const AircraftPtr& aircraft, double now_s);
   OnTheWayToBay GoesOnToBay(const AircraftPtr& aircraft, const Geodetic& bay, double now_s);
   void GoOnFromBay(const AircraftPtr& aircraft);
+  void GoOnPastCorner(const AircraftPtr& aircraft);
   [[nodiscard]] bool HasPadOf(const Aircraft& departure, const Aircraft& arrival) const;
   [[nodiscard]] bool WaitsForDepartureOnItsPad(const Aircraft& arrival, double now_s) const;
   [[nodiscard]] bool DepartureOnItsPad(const Aircraft& arrival, double now_s) const;
@@ -521,6 +529,10 @@ class ScenarioEngine {
   [[nodiscard]] FlownWayPtr Stops(const Aircraft& aircraft, double goes_on_s, const std::optional<Geodetic>& place = {}) const;
   FlownWayPtr GoesOn(const AircraftPtr& aircraft, double now_s);
   [[nodiscard]] FlownWayPtr Released(const AircraftPtr& aircraft) const;
+  [[nodiscard]] FlownWayPtr ComesDown(const Aircraft& aircraft) const;
+  [[nodiscard]] double WaitsOverPadFor(const Aircraft& aircraft, double now_s) const;
+  [[nodiscard]] std::optional<double> StandsBackFor(const AircraftPtr& aircraft, double now_s);
+  [[nodiscard]] bool CanStandBackFor(const Aircraft& arrival, const Aircraft& departure, double waits_s, double now_s);
   double LandsIn(const AircraftPtr& aircraft, double now_s);
   bool GiveTurn(const AircraftPtr& aircraft, const PadKey& pad, double now_s);
   void GiveTurnBack(const AircraftPtr& aircraft, double now_s);
@@ -541,14 +553,17 @@ class ScenarioEngine {
     std::string aircraft_id;  // the first one
     double nearness{};        // to all of them, 0 when it keeps the limits (NearnessOf)
   };
+  [[nodiscard]] FlownWayPtr GoesFirstOn(const AircraftPtr& aircraft, double now_s) const;
+  std::vector<Neighbour> InTheWayOf(const AircraftPtr& aircraft, double now_s);
   bool WayIsFree(const AircraftPtr& aircraft, double now_s);
+  bool MakesRoomFor(const AircraftPtr& aircraft, const std::vector<std::string>& members, double now_s);
   // Above zero: standing is clearly better than going on, by the meetings it brings. Below: it is clearly worse.
   [[nodiscard]] static int StandsBetter(const Meeting& stands, const Meeting& goes);
   [[nodiscard]] static Meeting FirstMeeting(const FlownWayPtr& own, const std::vector<Neighbour>& others,
                                             const AirLimits& limits);
   GivingWay GivesWay(const AircraftPtr& aircraft, double now_s);
   std::optional<Geodetic> PlaceBeside(const AircraftPtr& aircraft, const std::vector<Neighbour>& others, const AirLimits& limits);
-  FlownWayPtr SeenFromOthers(const AircraftPtr& aircraft, double now_s);
+  FlownWayPtr SeenFromOthers(const AircraftPtr& aircraft, const Aircraft& by, double now_s);
   std::optional<Neighbour> LetsGo(const AircraftPtr& aircraft, const FlownWayPtr& way, double now_s);
   [[nodiscard]] bool SlowsBetter(const Aircraft& aircraft, const FlownWay& goes_on, const Meeting& stands,
                                  const std::vector<Neighbour>& others, const AirLimits& limits) const;
@@ -560,12 +575,28 @@ class ScenarioEngine {
   double ComesPastAt(const AircraftPtr& aircraft, double now_s);
   bool MovesIntoTheWay(const AircraftPtr& aircraft, const std::string& other_id, double right_m, double now_s);
   double PaceFor(const AircraftPtr& aircraft, double now_s);
-  [[nodiscard]] double BrakingWay(const Aircraft& aircraft) const;
+  // Whether that took the other one into account.
+  bool HasLookedAt(const Aircraft& aircraft, const std::string& other_id, double now_s);
+  [[nodiscard]] double BrakingWay(const Aircraft& aircraft, bool at_most = false) const;
   [[nodiscard]] Geodetic Ahead(const Aircraft& aircraft, double distance_m) const;
   std::optional<Geodetic> StopsOnItsWay(const AircraftPtr& aircraft, double now_s);
-  [[nodiscard]] contracts::WayAhead StraightToBay(const Aircraft& aircraft, const Geodetic& bay) const;
   std::optional<Geodetic> StopsBefore(const AircraftPtr& aircraft, double now_s, bool on_its_way = false);
   std::optional<Geodetic> StopsBehind(const AircraftPtr& aircraft, double now_s);
+  std::optional<Geodetic> StopsAtLane(const AircraftPtr& aircraft, double now_s);
+  std::optional<Geodetic> StepsAside(const AircraftPtr& aircraft, double now_s);
+  FlownWayPtr ComesToStand(const Aircraft& aircraft) const;
+  FlownWayPtr FliesToWait(const Aircraft& aircraft, const Geodetic& place, double goes_on_s = 0.0) const;
+  [[nodiscard]] double AskedSpeed(const Aircraft& aircraft) const;
+  [[nodiscard]] double RotorsUpIn(const Aircraft& aircraft) const;
+  FlownWayPtr MovesOn(const Aircraft& aircraft, double now_s) const;
+  struct Pass {
+    double apart_m{std::numeric_limits<double>::infinity()};
+    std::string aircraft_id;
+    bool on_its_wing{};
+  };
+  Pass NearestPass(const FlownWay& flies, const std::vector<Neighbour>& others, double now_s);
+  void MovesOver(const AircraftPtr& aircraft, double now_s);
+  RightSide KeepsRight(const Aircraft& aircraft, double right_m, double until_s) const;
   Geodetic StandBack(const AircraftPtr& aircraft, const Geodetic& stop, double now_s, double step_s);
   struct DeckScene;
   DeckScene LookOverDeck(const std::string& vertiport, double now_s);
@@ -584,6 +615,9 @@ class ScenarioEngine {
   // ---- how long it still takes: time ----
   bool UnderActiveFinal(const AircraftPtr& aircraft, const PadKey& pad);
   virtual bool AtFinalGate(const AircraftPtr& aircraft);
+  // Whether `Remaining` counts for it what the flight really takes. The order over a shared deck and the reports on the charge
+  // hang on that time.
+  [[nodiscard]] bool CountsAsFlown(const Aircraft& aircraft) const;
   double UnimpededRemaining(const AircraftPtr& aircraft);  // ComputeRemaining without the queue, never Remaining
   virtual double Remaining(const AircraftPtr& aircraft, bool include_queue = true);
   virtual double ComputeRemaining(const AircraftPtr& aircraft, bool include_queue = true);
@@ -747,6 +781,7 @@ class ScenarioEngine {
   std::shared_ptr<const GroundPicture> ground_picture_;
   std::unordered_map<const Phase*, std::shared_ptr<const ProjectedPhase>> projected_phases_;
   models::RouteOverlapTable carrier_overlaps_;
+  std::map<std::pair<std::string, std::string>, models::RouteGeometryPtr> robot_ways_;  // by robot and pad; with carrier_bays
 };
 
 // ---- functions of their own --------------------------------------------------------------------
