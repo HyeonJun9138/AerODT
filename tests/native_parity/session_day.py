@@ -151,6 +151,10 @@ def composed(root, day, directory, clock, work_clock):
     fit = rotation_parking.fit_parking
     rotation_parking.fit_parking = lambda schedule, given: fit(
         rotation_parking.balance_parking(schedule, {port['id']: port for port in ports}, network), given)
+    # Most flights of the example go beyond their battery and would stay on their stands. Here they fly: this is about the session.
+    if (root/'solutions/aam/integrated_operations/mission/needed_charge.py').is_file():
+        from solutions.aam.integrated_operations.mission import needed_charge
+        needed_charge.state_needed_charge = lambda schedule, *_: schedule
     rules = decision_policy.defaults()
     for group, values in (getattr(day, 'POLICY', None) or {}).items():
         rules[group].update(values)

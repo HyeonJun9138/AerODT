@@ -24,7 +24,7 @@ import io
 import json
 from copy import deepcopy
 from engine.simulation import manual_takeover
-from solutions.aam.integrated_operations.mission import twin_custody
+from solutions.aam.integrated_operations.mission import needed_charge, twin_custody
 from solutions.aam.integrated_operations.mission.scenario_observation import ScenarioObservation
 from functools import wraps
 import inspect
@@ -702,7 +702,7 @@ class ScenarioSession(ReplaceableMethods, _days.PlayedDay, ScenarioObservation):
                       (record.get("layout") or {}).get("gates") or ()] for record in records}
             layouts = {record["id"]: record.get("layout") or {} for record in records}
             _include_idle_aircraft(schedule, _fleet_rows(daily_request, stands, layouts))
-        schedule = rotation_parking.fit_parking(schedule, records)
+        schedule = needed_charge.state_needed_charge(rotation_parking.fit_parking(schedule, records), records, self._network())
         policy = self.policy_now()
         operating_system()  # the recording names it when the day begins, and the day would stand still for the answer
         operators = VertiportOperators(records)

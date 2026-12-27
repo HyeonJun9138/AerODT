@@ -700,7 +700,7 @@
       "이륙과 착륙을 버티포트마다 한 줄로 세워 순서를 정합니다. 앞선 기체가 비키면 바로 다음 편이 움직입니다.",
       "기체가 앞으로 날 길을 비교해, 실제로 가까워지는 상대에게만 비켜나거나 멈추거나 속도를 줄입니다.",
       "순환 대기를 찾아 한 편을 먼저 보냅니다.",
-      "잔량이 부족해질 시각을 예측해 그 전에 착륙 순서를 확보합니다.",
+      "잔량이 부족해질 시각을 예측해 그 전에 착륙 순서를 확보합니다. 배터리로 갈 수 없는 편은 이유와 함께 주기장에 남습니다.",
       "도착할 때 데크가 붐빌 편은 하늘 대신 주기장에서 기다리도록 출발 시각을 정합니다. 더 일찍 내릴 수 있거나 내릴 착륙장이 닫히면 다른 착륙장으로 바꿉니다.",
       "항로의 오른쪽 차선을 이착륙 구간까지 이어, 나가는 편과 들어오는 편이 떨어져 지납니다."
     ],
@@ -708,7 +708,7 @@
       "Take-offs and landings at a vertiport now share one order. The next aircraft moves as soon as the one before it is clear.",
       "Aircraft compare the paths they will actually fly, and move aside, stop or slow down only for traffic that will really come close.",
       "Circular waits are found, and one of the aircraft goes first.",
-      "Arrivals get their landing turn before their charge is expected to run low.",
+      "Arrivals get their landing turn before their charge is expected to run low. A flight its battery cannot make stays on its stand with the reason.",
       "Departure times allow for a busy deck at the destination, so aircraft wait at the stand, not in the air. They switch pads to land earlier or if theirs closes.",
       "The right-hand lane now runs down to the deck and keeps departures and arrivals apart."
     ]
