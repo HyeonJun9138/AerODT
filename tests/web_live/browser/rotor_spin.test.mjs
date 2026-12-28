@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ASSUMED_RADPS, FULL_SCALE_RADPS, MAX_STEP_S, RotorSpin, VISIBLE_MAX_RADPS, rateOf, tiltOf,
-  visibleRate, FLIGHT_MAX_RADPS, flightSpinOf}
+  visibleRate, FLIGHT_MAX_RADPS, flightSpinOf, prepareRotorExposure}
   from '../../../visualization/web/rotor_spin.js';
 import {linkEndpoints} from '../../../visualization/web/rotor_linkage.js';
 import {RotorObservationPose} from '../../../visualization/web/rotor_observation_pose.js';
@@ -628,6 +628,24 @@ test('a staged flight rig keeps one material from parked to full speed, while sc
     spin.detach();
     assert.equal(model.customShader,undefined);assert.ok(hot.destroyed);
   }
+});
+
+test('a rig given its shader before its first draw keeps that one shader when its rotors attach',()=>{
+  const names=['shaft','blade','disc'],spec={nodes:[{name:'shaft',turn:-1,blade_node:'blade',blur_node:'disc',exposure_channel:0}]};
+  const model=fakeModel(names.map(name=>({name})));
+  let shader,given=0;
+  Object.defineProperty(model,'customShader',{get:()=>shader,set(value){shader=value;given++;}});
+  assert.equal(prepareRotorExposure(C,model,spec,new Set(['shaft','disc'])),false,'without the blade node there is no sweep to blend');
+  assert.equal(prepareRotorExposure(C,model,spec,new Set(names)),true);
+  assert.equal(prepareRotorExposure(C,model,spec,new Set(names)),false);
+  assert.equal(given,1);
+  const first=shader,spin=new RotorObservationPose(C,spec);
+  spin.attach(model,{prepareExposure:true});spin.advance(0,220,0,true);
+  assert.equal(given,1,'every further shader would build all draw commands again');
+  assert.equal(first.uniforms.u_rotorExposure.value.x,1,'the rotors turn the uniforms of the shader the model came with');
+  spin.detach();assert.equal(shader,undefined);assert.ok(first.destroyed);
+  spin.attach(model,{prepareExposure:true});
+  assert.ok(shader&&shader!==first&&!shader.destroyed,'attached again it is not left with the destroyed one');
 });
 
 test('KP2A transfers exposure continuously between blades and sweep across spool-up, slowdown and restart',()=>{

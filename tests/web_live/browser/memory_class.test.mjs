@@ -251,10 +251,10 @@ test('a far pick on a handheld page is covered by a still until the new place ha
   assert.ok(HANDHELD_FRAME.pickHoldMs[0]>=500&&HANDHELD_FRAME.pickHoldMs[1]<=5000&&HANDHELD_FRAME.annotationHz<=15);
   assert.match(globe,/if\(this\.handheld&&operationsAircraft&&far&&!map&&this\.holdPicture\(item\)\)/);
   // An aircraft's still waits for its model (needsModel defaults on; only a satellite drawn as a dot skips it).
-  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true\}=\{\}\)/);
-  assert.match(globe,/const arrived=age>=least&&v\.scene\.globe\.tilesLoaded&&this\.destinationSettled\(\)&&\(!needsModel\|\|!target\|\|aircraftReady\(target\)\|\|target\.failed\);/);
-  assert.match(globe,/if\(arrived\|\|age>=most\)this\.releasePicture\(\);/);
-  assert.match(globe,/if\(this\.heldPicture&&state\?\.phase==='ready'\)return;/,'nothing else calls the place ready while the still is up');
+  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null\}=\{\}\)/);
+  assert.match(globe,/return performance\.now\(\)-since>=least&&this\.groundStands\(\)&&this\.destinationSettled\(\)&&\(!needsModel\|\|!target\|\|aircraftReady\(target\)\|\|target\.failed\);/);
+  assert.match(globe,/if\(reasons\.every\(reason=>now>=reason\.until\|\|reason\.met\(\)\)\)this\.releasePicture\(\);/);
+  assert.match(globe,/if\(this\.heldPicture&&this\.heldPicture\.report!==false&&state\?\.phase==='ready'\)return;/,'nothing else calls the place ready while its still is up');
   assert.match(globe,/destroy\(\) \{this\.releasePicture\(true\);/);
 });
 

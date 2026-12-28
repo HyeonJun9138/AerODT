@@ -113,3 +113,29 @@ test('every drone viewer, ground and onboard, steadies its credits', () => {
   assert.match(create.slice(0, create.indexOf('return viewer;')), /steadyCredits\(scene\.frameState\.creditDisplay\)/,
     'createViewer builds both viewers');
 });
+
+test('the main map steadies its credits before anything is asked of its scene', () => {
+  const source = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
+  assert.match(source, /import \{steadyCredits\} from '\.\/steady_credits\.js'/);
+  const made = source.slice(source.indexOf('this.viewer = new C.Viewer('));
+  assert.match(made.slice(0, made.indexOf('prepareTranslucency(C,v.scene)')), /steadyCredits\(v\.scene\.frameState\.creditDisplay\)/);
+});
+
+test('a held list hands the display the same credits in every frame, so it has nothing to write', () => {
+  // Cesium compares what it shows with what the frame asked for, credit by credit, and writes the difference.
+  const display = fakeDisplay();
+  let time = 0, written = 0, before = [];
+  const end = display.endFrame;
+  display.endFrame = function() {
+    end.call(this);
+    if (this.shown.length !== before.length || this.shown.some((credit, index) => credit !== before[index])) written++;
+    before = this.shown;
+  };
+  const turn = [[vworld], [vworld, ion, osm], [ion, ion, vworld], [osm, osm, osm, vworld], [vworld, vworld, ion], [vworld]];
+  const run = () => {written = 0; for (let k = 0; k < 60; k++) {time += 33; render(display, turn[k % turn.length]);} return written;};
+  const loose = run(), release = steadyCredits(display, {now: () => time});
+  run();
+  assert.equal(run(), 0, 'a second round of the same turn');
+  assert.ok(loose > 40, `written ${loose} times in 60 frames without it`);
+  release();
+});

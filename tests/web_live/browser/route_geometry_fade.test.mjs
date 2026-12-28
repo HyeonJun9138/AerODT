@@ -119,7 +119,7 @@ function announced(entity, fields, log, tag) {
     set: value => {values[key] = value; log.push(`${tag}.${key}`); entity.definitionChanged.raiseEvent();}});
   return graphics;
 }
-function network(seed, log) {
+function network(seed, log, counted) {
   const r = seeded(seed), owned = [], fadeMeshes = [], store = new Map(), casingCalls = [];
   for (let i = 0; i < 120; i++) {
     const e = {definitionChanged: new Announcing(), show: true, aerodtCased: i % 3 === 1 ? `c${i}` : undefined};
@@ -143,7 +143,7 @@ function network(seed, log) {
     if (!attributes.has(id)) {const o = {}; Object.defineProperty(o, 'color', {get: () => Uint8Array.from(store.get(id)), set: v => {store.get(id).set(v);}}); attributes.set(id, o);}
     return attributes.get(id);
   }};
-  return {store, casingCalls, layer: {visible: true, owned, fadeMeshes, primitive,
+  return {store, casingCalls, layer: {visible: true, owned, fadeMeshes, primitive, ...(counted ? {revision: 1, fillRevision: 0} : {}),
     casings: {setStrong: (id, strong) => {casingCalls.push(`${id}:${strong}`);}}}};
 }
 // The pass before 2026-11-23, verbatim apart from its name.
@@ -227,8 +227,9 @@ class FullReadingGeometryFade {
 const colours = layer => layer.owned.flatMap(e => [e.point?.color, e.point?.outlineColor, e.polyline?.material?.color].map(c => c ? `${c.red},${c.green},${c.blue},${c.alpha}` : '-'));
 
 test('kept inputs, skipped no-op tints and steady meshes leave every colour exactly as a full reading does', () => {
-  for (const seed of [1, 2, 3]) {
-    const logs = {kept: [], full: []}, worlds = {kept: network(seed, logs.kept), full: network(seed, logs.full)};
+  // A layer that counts what it writes on its meshes, as RouteLayer does, lets the far ones rest as well.
+  for (const [seed, counted] of [[1, false], [2, false], [3, false], [4, true], [5, true], [6, true]]) {
+    const logs = {kept: [], full: []}, worlds = {kept: network(seed, logs.kept, counted), full: network(seed, logs.full)};
     const fades = {kept: new RouteGeometryFade(C3), full: new FullReadingGeometryFade(C3)}, r = seeded(seed * 17);
     let x = 0, y = 0, z = 800, now = 0, enabled = true;
     for (let pass = 0; pass < 600; pass++) {
@@ -250,7 +251,10 @@ test('kept inputs, skipped no-op tints and steady meshes leave every colour exac
           else if (kind === 1) e.polyline.material = announced(e, {color: color(b)}, logs[which], 'restyled');
           else if (kind === 2 && e.point) e.point.distanceDisplayCondition = constant({near: b < .3 ? 500 : 0, far: 1000 + b * 100000});
           else if (kind === 3 && e.position) {e.position = constant({x: (b - .5) * 200000, y: 0, z: 300}); e.definitionChanged.raiseEvent();}
-          else if (kind === 4) layer.primitive.getGeometryInstanceAttributes(mesh.id).color = new Uint8Array([200, 255 * b, 0, 40 + 100 * b]);
+          else if (kind === 4) {
+            layer.primitive.getGeometryInstanceAttributes(mesh.id).color = new Uint8Array([200, 255 * b, 0, 40 + 100 * b]);
+            if (counted && which === 'kept') layer.fillRevision++;
+          }
           else if (kind === 5) layer.visible = !layer.visible;
           else if (kind === 6) layer.primitive = {...layer.primitive};
         }
@@ -314,6 +318,46 @@ test('an unchanged corridor group skips the per-mesh pass only inside its shorte
   layer.visible=true;frame(3200);assert.equal(values[0][3],0);
   frame(5100);frame(5200);assert.equal(values[0][3],200);
   fade.restart();frame(5300);assert.equal(values[0][3],0);
+});
+
+test('a line the layer colours anew keeps the property Cesium holds, at the strength the fade has reached', () => {
+  class CallbackProperty {constructor(read, isConstant) {Object.assign(this, {read, isConstant});} getValue(t, result) {return this.read(t, result);}}
+  class ColorMaterialProperty {constructor(held) {this.color = held;}}
+  const engine = {...C3, CallbackProperty, ColorMaterialProperty, Color: {clone: (c, result = {}) => Object.assign(result, {red: c.red, green: c.green, blue: c.blue, alpha: c.alpha})}};
+  const fade = new RouteGeometryFade(engine), material = new ColorMaterialProperty(color(1)), other = {red: 1, green: .3, blue: .2, alpha: .8};
+  fade.tint(material, 'color', .25, 0, true);
+  const live = material.color;
+  assert.equal(live.getValue(0).alpha, .25);
+  assert.equal(live.repaint(other), true);
+  assert.deepEqual(live.getValue(0), {...other, alpha: .2});
+  assert.equal(other.alpha, .8, 'the colour handed in is not kept');
+  fade.tint(material, 'color', 1, 0, true);
+  assert.equal(material.color, live);
+  assert.deepEqual(live.getValue(0), other, 'and the fade goes on from it');
+  fade.tint(material, 'color', 0, 0, true); live.repaint(color(1)); assert.equal(live.getValue(0).alpha, 0, 'out of sight it stays there');
+});
+
+test('the corridors of a city out of sight do not keep the pass awake, and come back when the camera could see them', () => {
+  const values = [0, 400000].map(() => new Uint8Array([22, 45, 69, 200])), attributes = values.map((value, i) =>
+    ({get color() {reads[i]++; return Uint8Array.from(value);}, set color(next) {value.set(next);}})), reads = [0, 0];
+  const layer = {visible: true, revision: 1, fillRevision: 1, primitive: {ready: true, getGeometryInstanceAttributes: i => attributes[i]},
+    fadeMeshes: [0, 400000].map((x, id) => ({id, position: {x, y: 0, z: 0}}))};
+  let visits = 0;
+  const list = layer.fadeMeshes[Symbol.iterator].bind(layer.fadeMeshes);
+  layer.fadeMeshes[Symbol.iterator] = () => {visits++; return list();};
+  const fade = new RouteGeometryFade(C3), frame = (now, x = 0) => fade.updateMeshes(layer, camera3(x, 0, 300), now);
+  for (let now = 0; now <= 2000; now += 50) frame(now);
+  assert.deepEqual([values[0][3], values[1][3]], [200, 0]);
+  const settled = [visits, ...reads];
+  for (let now = 2050; now <= 12000; now += 50) frame(now, now * 5);
+  assert.deepEqual([visits, ...reads], settled, 'sixty kilometres nearer it is still out of sight: not one mesh is looked at');
+  // Coloured anew while out of sight: brought to nothing again, and that is the colour it returns in.
+  values[1].set([255, 77, 77, 120]); layer.fillRevision++;
+  frame(12050, 60000); assert.equal(values[1][3], 0);
+  frame(12100, 200000); assert.equal(values[1][3], 0, 'within reach its fade begins');
+  for (let now = 12150; now <= 14000; now += 50) frame(now, 200000);
+  assert.deepEqual([...values[1]], [255, 77, 77, 120]);
+  frame(14050, 0); assert.equal(values[1][3], 0);
 });
 
 test('a steady mesh is not read while it stays whole, and a restyle meanwhile is its new full strength', () => {

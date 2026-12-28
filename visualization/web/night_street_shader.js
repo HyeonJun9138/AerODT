@@ -14,6 +14,15 @@ uniform vec3 u_streetRiverEast;
 uniform vec3 u_streetRiverNorth;
 uniform vec3 u_streetField;
 uniform vec3 u_streetLevels;
+// What one pixel covers of the surface seen in it, across and up the
+// picture: in metres on the axes of the world, and on the street grid.
+// main() takes them once for every pixel, before its first branch. No
+// function here may take a derivative, nor call texture(), which takes one
+// to choose its level: below a branch either makes ANGLE's Direct3D compiler
+// run every branch and every turn of the loops for every pixel. The maps have
+// one level, so textureLod(...,0.) reads the same texels.
+vec3 surfaceAcross,surfaceAlong;
+vec2 streetAcross,streetAlong;
 
 vec3 waterAt(vec3 ec,float altitude,out float ground){
     ground=-1000.;
@@ -26,7 +35,7 @@ vec3 waterAt(vec3 ec,float altitude,out float ground){
     // that same mask shares a corner of the street atlas.
     vec2 size=vec2(textureSize(u_streetAtlas,0));
     vec2 st=size.x>512.?(vec2(1536.,1024.)+local)/size:local/size;
-    vec3 told=texture(u_streetAtlas,st).rgb;
+    vec3 told=textureLod(u_streetAtlas,st,0.).rgb;
     if(told.b>.003)ground=u_streetLevels.x+255.*told.b-16.;
     float level=u_streetLevels.x+told.r*u_streetLevels.y;
     float above=altitude-level;
@@ -49,7 +58,7 @@ float floatingPhoto(vec3 photo,float d,float shallows){
     float hold=smoothstep(cutoff,cutoff+.13,light);
     if(light>cutoff-.22&&light<cutoff+.13){
         vec2 stepUV=vec2(4.5,1.7)/czm_viewport.zw;
-        vec3 nearby=max(texture(colorTexture,v_textureCoordinates-stepUV).rgb,texture(colorTexture,v_textureCoordinates+stepUV).rgb);
+        vec3 nearby=max(textureLod(colorTexture,v_textureCoordinates-stepUV,0.).rgb,textureLod(colorTexture,v_textureCoordinates+stepUV,0.).rgb);
         float white=smoothstep(cutoff+.032,cutoff+.19,dot(nearby,vec3(.24,.65,.11)));
         hold=max(hold,white*smoothstep(cutoff-.22,cutoff-.01,light));
     }
@@ -74,7 +83,7 @@ bool litCell(float mask,vec2 cell,float columns){
   return (int(mask)&(1<<index))!=0;
 }
 vec4 streetRead(vec2 pixel){
-    vec4 encoded=texture(u_streetAtlas,pixel/vec2(2048.0,4096.0));
+    vec4 encoded=textureLod(u_streetAtlas,pixel/vec2(2048.0,4096.0),0.);
     return encoded*encoded;
 }
 vec4 streetCity(vec2 site){
@@ -129,7 +138,7 @@ float contactShade(vec3 ec,float d,vec3 n,float wet){
       vec2 border=min(uv,1.-uv);
       float edge=min(border.x,border.y);
       if(edge<.002)break;
-      float raw=texture(depthTexture,uv).r;
+      float raw=textureLod(depthTexture,uv,0.).r;
       if(raw<.9999999){
           vec4 other=czm_windowToEyeCoordinates(uv*czm_viewport.zw,raw);
           float gap=other.z/other.w-(ec.z+dist*ray.z);
@@ -151,7 +160,7 @@ vec3 citySurface(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
     vec3 up=cross(u_east,u_north);
     float dz=dot(delta,up);
     float altitude=cameraHeight+dz+(d*d-dz*dz)/12742000.;
-    vec3 across=dFdx(delta),along=dFdy(delta);
+    vec3 across=surfaceAcross,along=surfaceAlong;
     vec3 normal=cross(across,along);
     float facing=dot(normal,up)/max(1.e-6,length(normal));
     // Rain and snow lie on any slope a hill has. A narrow band here gave
@@ -229,7 +238,7 @@ vec3 daylightCity(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
     vec3 up=cross(u_east,u_north);
     float dz=dot(delta,up);
     float wet=survey.x;
-    vec3 slopeAxis=cross(dFdx(delta),dFdy(delta));
+    vec3 slopeAxis=cross(surfaceAcross,surfaceAlong);
     float slope=abs(dot(slopeAxis,up))/max(length(slopeAxis),1.e-6);
     wet*=max(survey.w,smoothstep(.7,.96,slope));
     float shade=contactShade(ec,d,slopeAxis,wet);
@@ -276,7 +285,7 @@ vec3 roadLights(vec2 site,vec2 view,float span,float pixel){
     vec2 slot=mod(cell,2.);
     if(!litCell(floor(u_streetReady.x/256.),slot,2.))return vec3(0.);
     vec2 texel=vec2(1538.,1538.+512.*(slot.x+slot.y*2.))+mod(site/3.,508.);
-    vec4 data=(texture(u_streetAtlas,texel/vec2(2048.,4096.))*255.-128.)/127.;
+    vec4 data=(textureLod(u_streetAtlas,texel/vec2(2048.,4096.),0.)*255.-128.)/127.;
     float amplitude=length(data.rg);
     if(amplitude<.068||dot(data.ba,data.ba)<.005)return vec3(0.);
     float toward=-dot(data.rg,view)/max(1.,amplitude*span);
@@ -300,11 +309,11 @@ vec3 streetLighting(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
     vec3 up=normalize(czm_viewerPositionWC*vec3(1.,1.,1.0067395));
     float dz=dot(delta,up);
     float altitude=cameraHeight+dz+(d*d-dz*dz)/12742000.;
-    vec3 slope=cross(dFdx(delta),dFdy(delta));
+    vec3 slope=cross(surfaceAcross,surfaceAlong);
     vec2 dir=vec2(dot(ec,u_streetEast),dot(ec,u_streetNorth));
     float span=length(dir);
     vec2 site=u_streetEye.xy+dir;
-    float footprint=max(length(dFdx(dir)),length(dFdy(dir)));
+    float footprint=max(length(streetAcross),length(streetAlong));
     // Exclude vertical walls and high aircraft. Across depth discontinuities
     // a divergent footprint must not turn a foreground roof into a light strip.
     float deck=smoothstep(.52,.90,abs(dot(slope,up))/max(length(slope),1.e-6));
@@ -394,7 +403,7 @@ vec3 streetLighting(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
 // A short lens glow, sampled off the same color buffer before the grade.
 // Threshold above ordinary facade albedo. No additional render target.
 vec3 cityGlow(vec2 uv){
-    vec3 c=texture(colorTexture,uv).rgb;
+    vec3 c=textureLod(colorTexture,uv,0.).rgb;
     return c*smoothstep(.35,.90,max(c.r,max(c.g,c.b)));
 }
 vec3 cityHalo(){

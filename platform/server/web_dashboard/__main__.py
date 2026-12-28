@@ -7,7 +7,7 @@ if __name__ == '__main__' and not native.prepare():  # the imports below load th
 from communication.web.domains.drone.camera_websocket import CameraWebSocketProtocol
 from server.web_dashboard.application import ROOT, create_app, load_config
 from server.simulation_host.desktop import local_portal
-from server.simulation_host.network_access import add_network_options, serve_dashboard
+from server.simulation_host.network_access import KEEP_ALIVE_SECONDS, add_network_options, serve_dashboard
 from server.simulation_host.release import NoticeServer
 from server.simulation_host.desktop_storage import check_desktop_port, desktop_paths, desktop_storage
 
@@ -63,7 +63,8 @@ def run_dashboard(args, config):
         config["fixture_satellite_count"] = args.fixture_satellite_count
     app = local_portal(create_app(config), ROOT, config["port"])
     server = NoticeServer(uvicorn.Config(app, host="127.0.0.1", port=config["port"], proxy_headers=False,
-                                          workers=1, ws=CameraWebSocketProtocol, timeout_graceful_shutdown=5))
+                                          workers=1, ws=CameraWebSocketProtocol, timeout_graceful_shutdown=5,
+                                          timeout_keep_alive=KEEP_ALIVE_SECONDS))
     serve_dashboard(server, ROOT, args)
 
 

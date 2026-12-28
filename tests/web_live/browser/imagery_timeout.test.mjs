@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadImageryProvider,recoverImageryTiles} from '../../../visualization/web/visual_asset_loader.js';
+import {LATE_PICTURE_MS,loadImageryProvider,onlyLatePictures,recoverImageryTiles} from '../../../visualization/web/visual_asset_loader.js';
 import {DroneGround} from '../../../visualization/web/drone_sky.js';
 
 async function openField(t,{longitude=126.98,world={},sheet=true}={}) {
@@ -41,6 +41,68 @@ async function openField(t,{longitude=126.98,world={},sheet=true}={}) {
   }
   return {cameras,requests,signals,ground,source,world,fail};
 }
+
+// A ground of a few tiles that wait for pictures of one provider, as Cesium 1.143 keeps them.
+function waitingGround(t,options={}) {
+  const C={TerrainState:{RECEIVING:2,READY:6},ImageryState:{TRANSITIONING:1,FAILED:5,INVALID:6}},listeners=new Set(),answers=[];
+  let now=1000;
+  const provider={errorEvent:{addEventListener(f){listeners.add(f);return ()=>listeners.delete(f);}},
+    requestImage(x,y,level,request){return new Promise((resolve,reject)=>answers.push({x,y,level,request,resolve,reject}));}};
+  const stop=recoverImageryTiles(provider,{clock:()=>now,...options});
+  t.after(stop);
+  const picture=(x,layer={imageryProvider:provider})=>({loadingImagery:{x,y:1,level:9,imageryLayer:layer}});
+  const tile=(...pictures)=>({renderable:true,data:{terrainState:C.TerrainState.READY,imagery:pictures}});
+  const surface={_tileLoadQueueHigh:[],_tileLoadQueueMedium:[],_tileLoadQueueLow:[]};
+  return {C,provider,answers,stop,picture,tile,surface,globe:{_surface:surface},wait:ms=>{now+=ms;},
+    ask:x=>provider.requestImage(x,1,9,{cancel(){},cancelled:false}),
+    fail:x=>{const event={x,y:1,level:9,error:{statusCode:503}};for(const f of listeners)f(event);},
+    late:()=>onlyLatePictures(C,{_surface:surface})};
+}
+
+test('a view waits for its pictures, but not for one that the provider is silent about',async t=>{
+  const {ask,answers,wait,late,surface,tile,picture,C}=waitingGround(t);
+  assert.equal(late(),false,'nothing is missing: the engine itself says so');
+  void ask(1).catch(()=>{});const second=ask(2);
+  surface._tileLoadQueueHigh.push(tile(picture(1),{readyImagery:{}}));surface._tileLoadQueueLow.push(tile(picture(2)));
+  wait(LATE_PICTURE_MS-1);assert.equal(late(),false,'on their way');
+  wait(1);assert.equal(late(),true);
+  // Whatever else is still coming is waited for.
+  surface._tileLoadQueueMedium.push(tile(picture(3)));assert.equal(late(),false,'a picture that has not been asked for yet');
+  void ask(3).catch(()=>{});assert.equal(late(),false,'one that has just been asked for');
+  surface._tileLoadQueueMedium.length=0;assert.equal(late(),true);
+  const bare=tile(picture(1));bare.renderable=false;surface._tileLoadQueueMedium.push(bare);
+  assert.equal(late(),false,'a tile with nothing to show meanwhile');
+  bare.renderable=true;bare.data.terrainState=C.TerrainState.RECEIVING;assert.equal(late(),false,'a tile without its relief');
+  surface._tileLoadQueueMedium[0]=tile({readyImagery:{}});assert.equal(late(),false,'a tile that waits for something else');
+  surface._tileLoadQueueMedium[0]=tile(picture(1),picture(1,{imageryProvider:{}}));
+  assert.equal(late(),false,'a picture of a provider nobody keeps an eye on');
+  const elsewhere=(x,state)=>{const p=picture(x);p.loadingImagery.state=state;return p;};
+  surface._tileLoadQueueMedium[0]=tile(picture(1),elsewhere(8,C.ImageryState.FAILED),elsewhere(9,C.ImageryState.INVALID));
+  assert.equal(late(),true,'pictures that will never come are not waited for');
+  surface._tileLoadQueueMedium[0]=tile(elsewhere(8,C.ImageryState.FAILED));
+  assert.equal(late(),false,'a tile whose picture failed waits for a coarser one');
+  surface._tileLoadQueueMedium[0]=tile(picture(1),elsewhere(8,C.ImageryState.TRANSITIONING));assert.equal(late(),false);
+  surface._tileLoadQueueMedium.length=0;
+  // It has come after all: asked for again later, it is not late from the start.
+  answers[1].resolve({});await second;surface._tileLoadQueueHigh.length=0;void ask(2).catch(()=>{});
+  assert.equal(late(),false);
+});
+
+test('a picture that failed is late once its first new try has had its chance, also while a further one is on its way',t=>{
+  const {ask,fail,wait,late,surface,tile,picture,stop}=waitingGround(t,{fallbackDelayMs:1000});
+  surface._tileLoadQueueHigh.push(tile(picture(1)));
+  void ask(1).catch(()=>{});fail(1);
+  assert.equal(late(),false);wait(1400);
+  void ask(1)?.catch(()=>{});assert.equal(late(),false,'the new try is a moment old');
+  wait(600);assert.equal(late(),true,'a second silent request does not begin the wait again');
+  stop();assert.equal(late(),false,'a layer that was taken away says nothing any more');
+});
+
+test('without the engine\u2019s own lists the ground is asked in the old way',()=>{
+  assert.equal(onlyLatePictures({TerrainState:{READY:6}},{}),false);
+  assert.equal(onlyLatePictures({TerrainState:{READY:6}},undefined),false);
+  assert.equal(onlyLatePictures({},{_surface:{_tileLoadQueueHigh:[{}]}}),false);
+});
 
 test('a burst of unavailable tiles during field entry replaces only the photo, once for both cameras',async t=>{
   const {cameras,requests,source,world,fail}=await openField(t);

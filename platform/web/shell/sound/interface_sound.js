@@ -35,6 +35,9 @@ const IDLE_SLEEP_MS = 4000;
 const MOST_AT_ONCE = Object.freeze({ui: 2, ntf: 2, trn: 1});
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const family = kind => kind.slice(0, kind.indexOf('.'));
+const isPicture = target => target?.tagName === 'CANVAS';
+const DRAG_PX = 5;   // from here on the map takes a press for a drag (Cesium's own tolerance of a click)
+const REST_MS = 2000;   // by then a map that was let go of has come to rest
 
 // How soon the same sound may be heard again, in milliseconds.
 export function repeatGap(kind) {
@@ -63,7 +66,8 @@ export class InterfaceSound {
     this.recent = new Map();
     this.lastAny = this.lastAsked = this.lastPick = -Infinity;
     this.active = {ui: 0, ntf: 0, trn: 0};
-    this.started = this.destroyed = false;
+    this.started = this.destroyed = this.dragged = false;
+    this.pressed = null;
     if (settings) {
       this.level = settings.value.interface;
       this.stopWatching = settings.watch(() => this.followSettings());
@@ -96,7 +100,24 @@ export class InterfaceSound {
     this.started = true;
     const d = this.document;
     this.listeners = [
-      ['pointerdown', event => {if (event.isTrusted) {this.lastAsked = this.clock(); this.wake();}}, true],
+      ['pointerdown', event => {
+        if (!event.isTrusted) return;
+        this.lastAsked = this.clock();
+        // Opening the device holds the page for 55 ms and more. A press on a picture is mostly the start of a drag,
+        // which makes no sound and would begin with that stall: there it is opened when the press ends where it began.
+        this.pressed = isPicture(event.target) ? {x: event.clientX, y: event.clientY} : null;
+        clearTimeout(this.restTimer);
+        if (this.context || !this.pressed) this.wake();
+      }, true],
+      // The map answers what was picked with this event, before the click: the sound of the first pick needs the device.
+      // After a drag, which the browser ends with a click as well, it is opened once the map rests: a warning that
+      // comes later is to be heard.
+      ['pointerup', event => {
+        if (!event.isTrusted || !this.pressed || this.context) return;
+        this.dragged = Math.hypot(event.clientX - this.pressed.x, event.clientY - this.pressed.y) >= DRAG_PX;
+        if (!this.dragged) this.wake();
+        else {this.restTimer = setTimeout(() => this.wake(), REST_MS); this.restTimer?.unref?.();}
+      }, true],
       ['keydown', event => {
         if (!event.isTrusted || event.repeat) return;
         this.lastAsked = this.clock();
@@ -142,7 +163,7 @@ export class InterfaceSound {
     if (this.silent) this.sleep();
   }
 
-  // Called from a press or an activation key: the only place the audio device is opened.
+  // Called from a press, from an activation key and at rest after a drag: the only place the audio device is opened.
   wake() {
     if (this.silent || this.destroyed || this.document.hidden) return false;
     if (!this.context) {
@@ -182,7 +203,7 @@ export class InterfaceSound {
     // Touch and accessibility activation can deliver a trusted click without
     // pointerdown. The click is also a chance to resume after an iOS interruption.
     this.lastAsked = this.clock();
-    if (this.context?.state !== 'running') this.wake();
+    if (this.context ? this.context.state !== 'running' : !this.dragged || !isPicture(event.target)) this.wake();
     const found = pressCue(event.target, this.document);
     if (!found) return;
     if (found.kind) {this.cue(found.kind, found.detail); return;}
@@ -315,6 +336,7 @@ export class InterfaceSound {
     this.destroyed = true;
     this.stopWatching?.();
     clearTimeout(this.sleepTimer);
+    clearTimeout(this.restTimer);
     for (const [type, listener, capture] of this.listeners ?? []) this.document.removeEventListener(type, listener, capture);
     this.listeners = [];
     if (this.slider) this.slider.oninput = null;

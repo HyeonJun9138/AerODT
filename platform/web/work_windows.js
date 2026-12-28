@@ -23,23 +23,61 @@ const SHADOW_BASE=':host{display:block;height:100%;min-height:0;color:inherit;fo
 // window stood on its loading line for seconds (이해관계자, 2026-11-23). Null when a sheet cannot be read
 // here; the window then links the sheets as before.
 export function adoptedCopies(document,sources){
- const Sheet=document.defaultView?.CSSStyleSheet;
- if(typeof Sheet!=='function'||!sources.length)return null;
- const copies=[];
- const copy=sheet=>{
+ const Sheet=document.defaultView?.CSSStyleSheet,sheets=typeof Sheet==='function'&&sources.length?sheetsOf(sources):null;
+ if(!sheets)return null;
+ try{
+  for(const sheet of sheets)for(const steps=copying(Sheet,sheet);!steps.next().done;);
+ }catch{return null;}
+ return sheets.every(sheet=>copied.has(sheet))?sheets.flatMap(sheet=>copied.get(sheet)):null;
+}
+// The copies are made ahead of the first window, a slice whenever the page has nothing to do. All in one, some 450 kB
+// of rules written out and read again, they were one task of the press that opens the window.
+const COPY_SLICE=32000;
+export function prepareCopies(document,sources,{idle=run=>{const view=document.defaultView;
+  if(view.requestIdleCallback)view.requestIdleCallback(run,{timeout:500});else view.setTimeout(run,40);}}={}){
+ const Sheet=document.defaultView?.CSSStyleSheet,sheets=typeof Sheet==='function'?sheetsOf(sources):null;
+ if(!sheets)return;
+ const next=()=>{
+  const sheet=sheets.find(sheet=>!copied.has(sheet));
+  if(!sheet)return;
+  // Done without a copy: an earlier try failed (a browser without sheets of its own), and so would every other.
+  try{if(copying(Sheet,sheet).next().done&&!copied.has(sheet))return;}catch{return;}
+  idle(next);
+ };
+ idle(next);
+}
+const imported=rule=>'styleSheet' in rule&&'media' in rule&&'href' in rule;
+// The sheets behind the links in the order they apply. An imported sheet comes first, as a sheet of its own so its
+// relative addresses keep their base. Null when one cannot be read here.
+function sheetsOf(sources){
+ const found=[];
+ const add=sheet=>{
   let rules;try{rules=sheet?.cssRules;}catch{return false;}
   if(!rules)return false;
-  let text='';
-  for(const rule of rules){
-   // An imported sheet comes first, as a sheet of its own so its relative addresses keep their base.
-   if('styleSheet' in rule&&'media' in rule&&'href' in rule){if(rule.media?.mediaText||!copy(rule.styleSheet))return false;continue;}
-   text+=rule.cssText+'\n';
-  }
-  try{const made=new Sheet(sheet.href?{baseURL:sheet.href}:{});made.replaceSync(text);copies.push(made);}catch{return false;}
-  return true;
+  for(const rule of rules)if(imported(rule)&&(rule.media?.mediaText||!add(rule.styleSheet)))return false;
+  found.push(sheet);return true;
  };
- for(const link of sources)if(!copy(link.sheet))return null;
- return copies;
+ return sources.every(link=>add(link.sheet))?found:null;
+}
+// Each sheet is copied once for all windows, in pieces of whole rules. A window opened meanwhile goes on where the
+// slices are.
+const copied=new WeakMap(),begun=new WeakMap();
+function copying(Sheet,sheet){
+ let steps=begun.get(sheet);
+ if(!steps)begun.set(sheet,steps=copy());
+ return steps;
+ function* copy(){
+  const pieces=[];
+  let text='';
+  const piece=()=>{const made=new Sheet(sheet.href?{baseURL:sheet.href}:{});made.replaceSync(text);pieces.push(made);text='';};
+  for(const rule of sheet.cssRules){
+   if(imported(rule))continue;
+   text+=rule.cssText+'\n';
+   if(text.length>COPY_SLICE){piece();yield;}
+  }
+  if(text||!pieces.length)piece();
+  copied.set(sheet,pieces);
+ }
 }
 export function workPanelStyles(document,kind){
  const base=document.baseURI??'http://localhost/';
@@ -58,6 +96,8 @@ export function workPanelStyles(document,kind){
 }
 export class WorkWindows {
  constructor({document=globalThis.document,workspace,factories,labelPrefix='',singleton=false,activeOnly=false,onActivate=()=>{}}){Object.assign(this,{document,workspace,factories,labelPrefix,singleton,activeOnly,onActivate});this.rows=new Set();this.retained=new Set();}
+ // Asked for while a loading cover stands, before the first window is.
+ prepareStyles(){prepareCopies(this.document,workPanelStyles(this.document));}
  open(kind,view){
   const existing=this.singleton?[...this.rows].find(row=>row.kind===kind&&!row.closed):null;
   if(existing){if(view)existing.controller.selectView?.(view);this.workspace.reveal?.(existing.node);this.active=existing;this.onActivate(kind,existing.controller);return existing;}
@@ -72,11 +112,8 @@ export class WorkWindows {
   const body=this.document.createElement('div');body.setAttribute('id','drawer-body');
   const sources=workPanelStyles(this.document,kind);
   // The page's own sheets, adopted at once: the window opens styled, with nothing to wait for.
-  const key=sources.map(source=>source.getAttribute('href')).join('\n');
-  this.sheets??=new Map();
-  let adopted=this.sheets.get(key)??null;
-  if(!adopted&&'adoptedStyleSheets' in host){adopted=adoptedCopies(this.document,sources);if(adopted)this.sheets.set(key,adopted);}
-  if(adopted){host.adoptedStyleSheets=[...adopted];host.append(body);}
+  const adopted='adoptedStyleSheets' in host?adoptedCopies(this.document,sources):null;
+  if(adopted){host.adoptedStyleSheets=adopted;host.append(body);}
   else{
    // Shadow-root links do not block first paint. Keep layout measurable while
    // preventing the unstyled controls from flashing before their CSS arrives.

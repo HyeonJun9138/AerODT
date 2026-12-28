@@ -22,6 +22,7 @@ import asyncio
 import copy
 import gzip
 import hashlib
+import heapq
 import itertools
 import math
 import json
@@ -51,23 +52,74 @@ IMAGERY_CACHE_ENTRIES = 2048
 IMAGERY_CACHE_SECONDS = 3600
 IMAGERY_EMPTY_SECONDS = 300
 IMAGERY_RETRY_SECONDS = 10
+# How long a photo that was lost on its way is left alone, longer each time in a row. Nearly every
+# failure is one broken connection, and ten seconds for the first of them was ten seconds of
+# blur for a picture the provider sends in a tenth of a second. One the provider turned away
+# (403, a page or a notice instead of a picture) rests IMAGERY_RETRY_SECONDS from the first.
+IMAGERY_PAUSES = (1, 3, IMAGERY_RETRY_SECONDS)
+# A photo comes in about a tenth of a second. One that is not here after this long is asked for once more
+# beside the first request, and whichever brings it first is taken: now and then the provider never answers
+# a request, and its patch stayed blurred for the twenty seconds of the limit (a first view that waited for
+# one opened after 29 s instead of 9, 2026-12-29). Only so many at a time, and the place of one goes to the next
+# only when the second request brought the photo: a provider that is slow with everything is not asked for twice
+# as much.
+SILENT_PHOTO_SECONDS = 3.0
+SILENT_PHOTOS_AT_ONCE = 2
+# One more try inside the same request, for a photo as for a 3D tile, comes after this long.
+SECOND_TRY_SECONDS = .35
+# How many meshes and how many documents may be on their way at once, and how long one more
+# request waits for a place among them. The page takes the first refusal of a tile as final,
+# so a refused mesh is a hole for the rest of the visit and a refused document one with all
+# its buildings; the lanes empty a full line of cold tiles in a few seconds.
+TILE_LINE = 64
+DOCUMENT_LINE = 16
+TILE_PATIENCE_SECONDS = 8.0
+TILE_BUSY_SECONDS = 2
+# How long a 3D tile is left alone after its second try failed too, longer each time in a row.
+# Each pause ends before the page asks again by itself (city_requests.js RETRY_AFTER_MS): one
+# that did not would only turn that question away, and the building would come a turn later.
+TILE_PAUSES = (1, 5, 40)
+# A tile that is not there, or cannot be read, does not come by asking.
+TILE_MISSING_SECONDS = 60
+# How long the idle preparation at least leaves the provider alone after it has asked for a pause.
+PREPARATION_REST_SECONDS = 300
+# A connection to the provider stays open over the pauses between two turns of the map: a new
+# one costs two or three round trips (TCP, TLS) before the first byte. One it closed itself
+# meanwhile is noticed before it is used again, or costs the second try.
+PROVIDER_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=60.0)
+# The provider's file of a coarsest mesh is wanted twice within moments: the page draws its stand-in
+# first and asks for the photo copy of the same file once that is there. It is kept this long and
+# within this many bytes for the second form, instead of 0.2-1.5 MB over the line once more.
+SOURCE_SECONDS = 120.0
+SOURCE_BYTES = 32 * 1024 * 1024
+# The documents of a first view that are fetched ahead of the page, as many as one bundle holds,
+# and how long after a walk the same place is not walked again: what it lacks then is not there.
+WALK_DOCUMENTS = 48
+WALK_AGAIN_SECONDS = 600
 TILE_REPRESENTATION_VERSION = "v5-gzip1"
 TILE_METADATA_VERSION = "v9-far-split-gzip1"
 # Block-compressed facade atlases (KTX2 BC1/BC3) for S3TC browsers.
-TILE_BC_REPRESENTATION_VERSION = "v2-bc-gzip1"
-TILE_BC_METADATA_VERSION = "v5-bc-meta-far-split-gzip1"
-TILE_ASTC_REPRESENTATION_VERSION = "v1-astc4-gzip1"
-TILE_ASTC_METADATA_VERSION = "v1-astc4-meta-far-split-gzip1"
+TILE_BC_REPRESENTATION_VERSION = "v3-bc-joined-gzip1"
+TILE_BC_METADATA_VERSION = "v6-bc-meta-joined-gzip1"
+TILE_ASTC_REPRESENTATION_VERSION = "v2-astc4-joined-gzip1"
+TILE_ASTC_METADATA_VERSION = "v2-astc4-meta-joined-gzip1"
+# What a disk holds from before the pictures and meshes of a tile were joined
+# (vworld_join): (documents, meshes). Each is made into today's form when it is first
+# asked for, so a place once visited never needs its provider again.
+TILE_APART_VERSIONS = {"bc": ("v5-bc-meta-far-split-gzip1", "v2-bc-gzip1"),
+                       "astc": ("v1-astc4-meta-far-split-gzip1", "v1-astc4-gzip1")}
 # The far stand-in of a mesh tile (vworld_far): prisms with no texture, so one saved
 # file serves every codec.
 TILE_FAR_REPRESENTATION_VERSION = "v4-far-gzip1"
 TILE_WORKER_IDLE_SECONDS = 90.0
 # BC documents and meshes get their own URL versions, so no browser keeps a
 # cached answer across representation changes (up to one day for meshes).
-TILE_BC_URL_VERSIONS = {"json": "9", "mesh": "6"}
+TILE_BC_URL_VERSIONS = {"json": "9", "mesh": "8"}
 TILE_WEBP_URL_VERSIONS = {"json": "7", "mesh": "4"}
-TILE_ASTC_URL_VERSIONS = {"json": "10", "mesh": "7"}
+TILE_ASTC_URL_VERSIONS = {"json": "10", "mesh": "9"}
 TILE_URL_VERSIONS = {"bc": TILE_BC_URL_VERSIONS, "webp": TILE_WEBP_URL_VERSIONS, "astc": TILE_ASTC_URL_VERSIONS}
+# How a document from before names its meshes, and how today's does.
+TILE_APART_MESHES = {b"6": TILE_BC_URL_VERSIONS["mesh"].encode(), b"7": TILE_ASTC_URL_VERSIONS["mesh"].encode()}
 # The coarsest mesh the provider has (B_0, a few hundred metres square) still draws
 # every wall of every building in it, in ten to twenty draws. Each one is put under a
 # new tile of its own that holds its far stand-in instead, with this error (and never
@@ -220,9 +272,11 @@ def tile_kind(path):
     return 'application/octet-stream'
 
 
-def _tile_record_key(path, texture, codec="webp"):
+def _tile_record_key(path, texture, codec="webp", apart=False):
     if texture == "far":
         return f"{TILE_FAR_REPRESENTATION_VERSION}:{path}:far"
+    if apart:
+        return f"{TILE_APART_VERSIONS[codec][not path.endswith('.json')]}:{path}:{texture}:{codec}"
     # Updating display metadata must not discard already converted mesh photos.
     if codec == "webp":
         version = TILE_METADATA_VERSION if path.endswith('.json') else TILE_REPRESENTATION_VERSION
@@ -237,6 +291,25 @@ def _tile_record_key(path, texture, codec="webp"):
 def _tile_cache_key(path, texture, codec):
     # WebP keys stay two-part: saved and in-memory entries keep their identity.
     return (path, texture) if codec == "webp" else (path, texture, codec)
+
+
+def _document_of_joined_meshes(record):
+    """A document saved before the meshes were joined, under today's mesh addresses.
+
+    Nothing else in it changed: the tree, its errors and regions are the same.
+    """
+    if not record:
+        return None
+    packed, ttl = record
+    try:
+        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        raw = decoder.decompress(packed, MAX_TILE_BYTES + 1)
+    except zlib.error:
+        return None
+    if not decoder.eof or len(raw) > MAX_TILE_BYTES:
+        return None
+    raw = re.sub(rb'\?v=([67])(?=["&])', lambda found: b'?v=' + TILE_APART_MESHES[found[1]], raw)
+    return gzip.compress(raw, compresslevel=1, mtime=0), ttl
 
 
 def _astc_document_from_bc(record):
@@ -284,6 +357,18 @@ class ImageryUnavailable(RuntimeError):
         self.retry_after = max(1, math.ceil(retry_after))
 
 
+class TileUnavailable(RuntimeError):
+    """A 3D tile or document that cannot be had now, and when it is worth asking again."""
+
+    def __init__(self, retry_after, message="3D tile provider unavailable"):
+        super().__init__(message)
+        self.retry_after = max(1, math.ceil(retry_after))
+
+
+class ProviderHiccup(RuntimeError):
+    """The provider was overloaded twice, or its photo came without its end: this passes, it is no refusal."""
+
+
 def _upstream_retry_seconds(header):
     if header:
         if re.fullmatch(r"[0-9]{1,12}", header):
@@ -301,6 +386,8 @@ def _imagery_value(content, kind):
         return bytes(content), kind
     if kind == "image/jpeg" and content.startswith(b"\xff\xd8\xff") and content.endswith(b"\xff\xd9"):
         return bytes(content), kind
+    if kind.startswith("image/") and (not content or content.startswith((b"\x89PNG", b"\xff\xd8\xff"))):
+        raise ProviderHiccup("photo without its end")
     if "xml" in kind and len(content) <= 65536:
         document = ElementTree.fromstring(content)
         codes = {item.get("exceptionCode") for item in document.iter() if item.tag.rsplit("}", 1)[-1] == "Exception"}
@@ -384,7 +471,7 @@ class VWorldClient:
     def __init__(self, key, domain, *, transport=None, timeout_seconds=20.0, clock=time.monotonic,
                  cell_cache_size=160, cell_ttl_seconds=6 * 3600, tiles_cache_bytes=96 * 1024 * 1024,
                  public_tiles_only=False, tile_records=None, imagery_cache_bytes=24 * 1024 * 1024,
-                 texture_workers=None, imagery_cache_entries=None):
+                 texture_workers=None, imagery_cache_entries=None, attended=None):
         if not public_tiles_only and (not isinstance(key, str) or not key.strip()):
             raise ValueError("V-World credential not configured")
         self._key = None if public_tiles_only else key.strip()
@@ -401,11 +488,19 @@ class VWorldClient:
         self.tiles_cache_bytes = 0
         self._tiles_budget = tiles_cache_bytes
         self._tiles_pending = {}
+        # A place among the requests on their way (`_tiles_pending`), held until its tile is there.
+        self._tile_line = asyncio.Semaphore(TILE_LINE)
+        self._document_line = asyncio.Semaphore(DOCUMENT_LINE)
+        self._closing = False
         self._index_pending = {}
+        self._walks = {}
+        self._walked = OrderedDict()
         # Relayed documents of recent upstream documents ({path: gzip bytes} by
         # (upstream, codec)), so a part needs no second download or split even
         # without a disk cache. A dozen district documents at most.
         self._split_documents = OrderedDict()
+        self._sources = OrderedDict()
+        self._sources_bytes = 0
         self._tile_slots = asyncio.Semaphore(8)
         # Traversal metadata must not wait behind mesh downloads/conversion.
         self._metadata_slots = asyncio.Semaphore(2)
@@ -414,16 +509,21 @@ class VWorldClient:
         # worker pool each lane is a real core; in-process two lanes suffice.
         self._texture_workers = texture_workers
         self._workers_warming = None
+        self._workers_first = None
         self._workers_retiring = None
         self._workers_busy = 0
         self._workers_deadline = 0
+        # Whether somebody has a map open; the application says (None: nobody is known to).
+        self.attended = attended
         lanes = texture_workers.size if texture_workers is not None else 2
         self._texture_slots = asyncio.Semaphore(lanes)
         # BC and WebP pages must not wait on each other's conversions.
         self._bc_texture_slots = asyncio.Semaphore(lanes)
         self._cell_slots = asyncio.Semaphore(3)
         self._tiles_retry = OrderedDict()
+        self._preparation_rests_until = 0
         self._tile_records = tile_records
+        self._saving = None
         # Keyed imagery is kept only in this client's bounded memory. Browsers
         # that revisit an evicted GPU tile, or share the same view, should not
         # download it from the provider again. This is independent of 3D slots.
@@ -433,27 +533,38 @@ class VWorldClient:
         self._imagery_entry_budget = max(1, int(IMAGERY_CACHE_ENTRIES if imagery_cache_entries is None else imagery_cache_entries))
         self._imagery_pending = {}
         self._imagery_slots = asyncio.Semaphore(8)
+        self._photos_asked_again, self._second_request_helps = 0, False
         self._imagery_retry = OrderedDict()
         self._imagery_resume_at = 0
 
     def _http(self):
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport,
+            self._client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport, limits=PROVIDER_LIMITS,
                                              headers={"User-Agent": USER_AGENT}, follow_redirects=False)
         return self._client
 
     async def aclose(self):
-        pending = (list(self._pending.values()) + list(self._tiles_pending.values()) + list(self._index_pending.values())
-                   + list(self._imagery_pending.values()))
+        self._closing = True
+        pending = (list(self._walks.values()) + list(self._pending.values()) + list(self._tiles_pending.values())
+                   + list(self._index_pending.values()) + list(self._imagery_pending.values()))
         for task in pending:
             task.cancel()
         if pending:
             await asyncio.gather(*pending, return_exceptions=True)
+        if self._tile_records is not None:
+            # Tiles that visitors already have and the disk does not.
+            if self._saving is not None:
+                await asyncio.gather(self._saving, return_exceptions=True)
+                self._saving = None
+            await asyncio.to_thread(self._tile_records.write_waiting)
+        self._walks.clear()
         self._pending.clear()
         self._tiles_pending.clear()
         self._index_pending.clear()
         self._tiles.clear()
         self._split_documents.clear()
+        self._sources.clear()
+        self._sources_bytes = 0
         self._tiles_retry.clear()
         self.tiles_cache_bytes = 0
         self._imagery_pending.clear()
@@ -470,9 +581,10 @@ class VWorldClient:
                 await asyncio.gather(self._workers_retiring, return_exceptions=True)
                 self._workers_retiring = None
             await asyncio.to_thread(self._texture_workers.close)
-            if self._workers_warming is not None:
-                await asyncio.gather(self._workers_warming, return_exceptions=True)
-                self._workers_warming = None
+            for name in ("_workers_warming", "_workers_first"):
+                if getattr(self, name) is not None:
+                    await asyncio.gather(getattr(self, name), return_exceptions=True)
+                    setattr(self, name, None)
 
     # ---------------------------------------------------------------- tiles
     async def tile(self, layer, level, row, column):
@@ -493,7 +605,7 @@ class VWorldClient:
                 self._imagery.move_to_end(key)
                 return cached[1]
             self._forget_imagery(key)
-        remaining = max(self._imagery_resume_at, self._imagery_retry.get(key, 0)) - now
+        remaining = max(self._imagery_resume_at, self._imagery_retry.get(key, (0, 0))[0]) - now
         if remaining > 0:
             raise ImageryUnavailable(remaining)
         if key not in self._imagery_pending:
@@ -531,36 +643,90 @@ class VWorldClient:
         layer, level, row, column = key
         try:
             async with self._imagery_slots:
-                remaining = self._imagery_resume_at - self._clock()
-                if remaining > 0:
-                    raise ImageryUnavailable(remaining)
-                url = f"{WMTS_URL}/{self._key}/{layer}/{level}/{row}/{column}.{extension}"
+                value = await self._first_photo(f"{WMTS_URL}/{self._key}/{layer}/{level}/{row}/{column}.{extension}")
+                self._remember_imagery(key, value)
+                self._imagery_retry.pop(key, None)
+                return value
+        except ImageryUnavailable:
+            raise
+        except Exception as error:
+            passing = isinstance(error, (httpx.TransportError, ProviderHiccup))
+            failures = self._imagery_retry.get(key, (0, 0))[1] + 1
+            pause = IMAGERY_PAUSES[min(failures, len(IMAGERY_PAUSES)) - 1] if passing else IMAGERY_RETRY_SECONDS
+            self._imagery_retry[key] = (self._clock() + pause, failures)
+            self._imagery_retry.move_to_end(key)
+            while len(self._imagery_retry) > 256:
+                self._imagery_retry.popitem(last=False)
+            raise ImageryUnavailable(pause) from None
+
+    async def _first_photo(self, url):
+        """The photo from whichever of two requests brings it, the second sent only when the first stays silent."""
+        tries, second, waited = {asyncio.create_task(self._download_imagery(url))}, None, False
+        try:
+            done, tries = await asyncio.wait(tries, timeout=SILENT_PHOTO_SECONDS)
+            while not done and second is None:
+                free = self._photos_asked_again < SILENT_PHOTOS_AT_ONCE and self._imagery_resume_at <= self._clock()
+                if free and (self._second_request_helps or not waited):
+                    self._photos_asked_again += 1
+                    second = asyncio.create_task(self._download_imagery(url))
+                    tries.add(second)
+                else:
+                    waited = True
+                    done, tries = await asyncio.wait(tries, timeout=SILENT_PHOTO_SECONDS / 10)
+            while True:
+                if not done:
+                    done, tries = await asyncio.wait(tries, return_when=asyncio.FIRST_COMPLETED)
+                failures = [task.exception() for task in done]
+                for task, failure in zip(done, failures):
+                    if failure is None:
+                        if second is not None:
+                            self._second_request_helps = task is second
+                        return task.result()
+                # The provider asked everybody to wait, or nobody is left to wait for.
+                asked_to_wait = [failure for failure in failures if isinstance(failure, ImageryUnavailable)]
+                if asked_to_wait or not tries:
+                    raise (asked_to_wait or failures)[0]
+                done = ()
+        finally:
+            if second is not None:
+                self._photos_asked_again -= 1
+            for task in tries:
+                task.cancel()
+            if tries:
+                await asyncio.gather(*tries, return_exceptions=True)
+
+    async def _download_imagery(self, url):
+        """One photo, asked for once more when the line broke or the provider was overloaded."""
+        for attempt in range(2):
+            remaining = self._imagery_resume_at - self._clock()
+            if remaining > 0:
+                raise ImageryUnavailable(remaining)
+            try:
                 async with self._http().stream("GET", url) as response:
                     header = response.headers.get("retry-after")
                     if response.status_code == 429 or (response.status_code == 503 and header is not None):
                         delay = _upstream_retry_seconds(header)
                         self._imagery_resume_at = max(self._imagery_resume_at, self._clock() + delay)
                         raise ImageryUnavailable(self._imagery_resume_at - self._clock())
-                    kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
-                    if response.status_code != 200 or not (kind.startswith("image/") or "xml" in kind):
-                        raise RuntimeError("tile provider unavailable")
-                    content = bytearray()
-                    async for chunk in response.aiter_bytes():
-                        content.extend(chunk)
-                        if len(content) > MAX_IMAGERY_BYTES:
-                            raise RuntimeError("tile exceeds transfer budget")
-                value = _imagery_value(content, kind)
-                self._remember_imagery(key, value)
-                self._imagery_retry.pop(key, None)
-                return value
-        except ImageryUnavailable:
-            raise
-        except Exception:
-            self._imagery_retry[key] = self._clock() + IMAGERY_RETRY_SECONDS
-            self._imagery_retry.move_to_end(key)
-            while len(self._imagery_retry) > 256:
-                self._imagery_retry.popitem(last=False)
-            raise ImageryUnavailable(IMAGERY_RETRY_SECONDS) from None
+                    overloaded = response.status_code in {502, 503, 504} and header is None
+                    if attempt or not overloaded:
+                        if overloaded:
+                            raise ProviderHiccup("tile provider unavailable")
+                        kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
+                        if response.status_code != 200 or not (kind.startswith("image/") or "xml" in kind):
+                            raise RuntimeError("tile provider unavailable")
+                        content = bytearray()
+                        async for chunk in response.aiter_bytes():
+                            content.extend(chunk)
+                            if len(content) > MAX_IMAGERY_BYTES:
+                                raise RuntimeError("tile exceeds transfer budget")
+                        return _imagery_value(content, kind)
+            except httpx.TransportError as error:
+                # One that was silent for the whole time limit has kept its lane long enough: the
+                # page has given up on it by then (15 s) and asks again by itself.
+                if attempt or isinstance(error, httpx.TimeoutException):
+                    raise
+            await asyncio.sleep(SECOND_TRY_SECONDS)
 
     # ------------------------------------------------------------ buildings
     async def buildings(self, column, row):
@@ -653,7 +819,8 @@ class VWorldClient:
         content = await asyncio.to_thread(gzip.decompress, payload.content)
         return content, payload.kind
 
-    async def tiles3d_payload(self, path, *, texture="full", codec="webp"):
+    async def tiles3d_payload(self, path, *, texture="full", codec="webp", gone=None):
+        """One tile as it goes to the page. `gone` (async) says whether the asker has left meanwhile."""
         path = self._tile_path(path)
         if texture not in TEXTURES or (texture != "full" and not path.endswith(".b3dm")):
             raise ValueError("Unknown texture detail")
@@ -664,26 +831,59 @@ class VWorldClient:
         if texture == "far" or not path.endswith((".json", ".b3dm")):
             codec = "webp"  # Only metadata and textured meshes differ by texture codec.
         key = _tile_cache_key(path, texture, codec)
+        found = self._tile_at_hand(key)
+        if found is None:
+            line = self._document_line if path.endswith('.json') else self._tile_line
+            await self._place_in_line(line, gone)
+            try:
+                found = self._tile_at_hand(key)  # another viewer may have brought it during the wait
+                if found is None:
+                    found = asyncio.create_task(self._fetch_tile3d(path, texture, codec))
+                    self._tiles_pending[key] = found
+                    place, line = line, None
+                    # A disconnected browser cannot leave a completed task held forever.
+                    def done(task):
+                        self._tiles_pending.pop(key, None)
+                        place.release()
+                        if not task.cancelled():
+                            task.exception()
+                    found.add_done_callback(done)
+            finally:
+                if line is not None:
+                    line.release()
+        return found if isinstance(found, TilePayload) else await asyncio.shield(found)
+
+    def _tile_at_hand(self, key):
+        """A tile from memory, or the request that is bringing it, or None when it must be asked for."""
         cached = self._tiles.get(key)
         if cached and cached[0] > self._clock():
             self._tiles.move_to_end(key)
             return cached[1]
-        if self._tiles_retry.get(key, 0) > self._clock():
-            raise RuntimeError("3D tile provider unavailable")
-        if key not in self._tiles_pending:
-            metadata = path.endswith('.json')
-            pending = sum(waiting[0].endswith('.json') == metadata for waiting in self._tiles_pending)
-            if pending >= (16 if metadata else 64):
-                raise RuntimeError("3D tile provider busy")
-            task = asyncio.create_task(self._fetch_tile3d(path, texture, codec))
-            self._tiles_pending[key] = task
-            # A disconnected browser cannot leave a completed task held forever.
-            def done(task):
-                self._tiles_pending.pop(key, None)
-                if not task.cancelled():
-                    task.exception()
-            task.add_done_callback(done)
-        return await asyncio.shield(self._tiles_pending[key])
+        remaining = self._tiles_retry.get(key, (0, 0))[0] - self._clock()
+        if remaining > 0:
+            raise TileUnavailable(remaining)
+        return self._tiles_pending.get(key)
+
+    async def _place_in_line(self, line, gone):
+        """Take a place among the requests on their way, waiting for one if they are all taken."""
+        if not line.locked():
+            await line.acquire()
+            return
+        try:
+            async with asyncio.timeout(TILE_PATIENCE_SECONDS):
+                await line.acquire()
+        except TimeoutError:
+            raise TileUnavailable(TILE_BUSY_SECONDS, "3D tile provider busy") from None
+        # A camera that turned on has cancelled what it asked for. The place goes to somebody
+        # who is still looking, and the provider is not asked for a tile nobody wants.
+        wanted = False
+        try:
+            wanted = not self._closing and not (gone is not None and await gone())
+        finally:  # cancelled in the middle of the question too: a place lost is lost for good
+            if not wanted:
+                line.release()
+        if not wanted:
+            raise TileUnavailable(TILE_BUSY_SECONDS, "3D tile no longer wanted")
 
     @staticmethod
     def _relay_document(document, path, codec="webp", far=True):
@@ -838,23 +1038,75 @@ class VWorldClient:
 
     def _saved_tile(self, path, texture, codec):
         saved = self._tile_records.get(_tile_record_key(path, texture, codec))
-        if not saved and codec == 'astc' and path.endswith('.json'):
-            return _astc_document_from_bc(self._tile_records.get(_tile_record_key(path, texture, 'bc')))
+        if not saved and codec != 'webp' and path.endswith('.json'):
+            saved = _document_of_joined_meshes(self._tile_records.get(_tile_record_key(path, texture, codec, apart=True)))
+            if saved:
+                self._tile_records.put(_tile_record_key(path, texture, codec), *saved)
+            elif codec == 'astc':
+                return _astc_document_from_bc(self._saved_tile(path, texture, 'bc'))
         return saved
 
     def _local_index(self, east, north, codec):
         from communication.external.vworld_prefetch import local_traversal_index
+        missing = []
 
         def read(path):
-            return self._saved_tile(self._tile_path(path), 'full', codec)
+            saved = self._saved_tile(self._tile_path(path), 'full', codec)
+            if not saved:
+                missing.append(path)
+            return saved
 
         suffix = '?v=' + TILE_URL_VERSIONS[codec]['json']
         if codec != 'webp':
             suffix += '&codec=' + codec
         documents, ttl = local_traversal_index(read, east / 100, north / 100, suffix)
         if not documents:
-            return None, 0
-        return tile_payload(json.dumps(documents, separators=(',', ':')).encode(), 'application/json'), ttl
+            return None, 0, missing
+        return tile_payload(json.dumps(documents, separators=(',', ':')).encode(), 'application/json'), ttl, missing
+
+    def _walk_ahead(self, east, north, codec):
+        """Fetch the documents of a new place before the page has found out their names.
+
+        The page learns a document's name from the one before it: root, district, block, part, each
+        a turn between page and server on top of the provider's own time. Asked for from here only
+        the provider's time remains. The page's requests find theirs done or on the way, in the
+        same table and the same lanes; one at a time, so a walk leaves the other lane to them. All of
+        it is a guess: once the provider has asked for a pause, a walk asks for nothing more.
+        False when there is nothing to expect of a walk: this place has just had one."""
+        key = (east, north, codec)
+        if self._walked.get(key, 0) > self._clock():
+            return False
+        if self._closing or key in self._walks or len(self._walks) >= 2:
+            return True
+
+        async def walk():
+            from communication.external.vworld_prefetch import ROOT, documents_near
+            queue, seen = [(0, 0, ROOT)], {ROOT}
+            for _ in range(WALK_DOCUMENTS):
+                if not queue or self.provider_wants_rest():
+                    return
+                _, depth, path = heapq.heappop(queue)  # the nearest first, down to its last part
+                try:
+                    payload = await self.tiles3d_payload(path, codec=codec)
+                    named = await asyncio.to_thread(documents_near, payload.content, east / 100, north / 100)
+                except (RuntimeError, ValueError, KeyError, TypeError, OSError, zlib.error):
+                    continue  # the page meets the same refusal and has its own rules for it
+                for metres, child in named:
+                    if child not in seen:
+                        seen.add(child)
+                        heapq.heappush(queue, (metres, depth + 1, child))
+
+        def done(task):
+            self._walks.pop(key, None)
+            if not task.cancelled():
+                task.exception()
+                self._walked[key] = self._clock() + WALK_AGAIN_SECONDS
+                while len(self._walked) > 256:
+                    self._walked.popitem(last=False)
+
+        task = self._walks[key] = asyncio.create_task(walk())
+        task.add_done_callback(done)
+        return True
 
     async def tile_index(self, east, north, codec):
         """Optional, bounded first-view metadata shared across fresh clients."""
@@ -864,6 +1116,7 @@ class VWorldClient:
             return None
         if self._tile_records is None:
             return None
+        self._first_worker()
         key = (f'index:{east}:{north}', 'index', codec)
         cached = self._tiles.get(key)
         if cached and cached[0] > self._clock():
@@ -872,8 +1125,10 @@ class VWorldClient:
 
         async def prepare():
             try:
-                payload, ttl = await asyncio.to_thread(self._local_index, east, north, codec)
-                if payload:
+                payload, ttl, missing = await asyncio.to_thread(self._local_index, east, north, codec)
+                # What a walk brings belongs in the next answer: one with gaps is not kept.
+                growing = bool(missing) and self._walk_ahead(east, north, codec)
+                if payload and not growing:
                     self._remember_tile(key, payload, ttl)
                 return payload
             except (ValueError, TypeError, ArithmeticError, OSError, AttributeError):
@@ -951,6 +1206,24 @@ class VWorldClient:
         """Foreground 3D and imagery requests, excluding the caller's own."""
         return max(0, len(self._tiles_pending) - own) + len(self._imagery_pending) + len(self._index_pending)
 
+    def provider_wants_rest(self):
+        """Whether the provider has asked for a pause that the idle preparation still keeps."""
+        return self._preparation_rests_until > self._clock()
+
+    async def saved_tiles(self, wanted):
+        """For each (path, texture, codec) whether the disk has it, in one visit to a worker for all."""
+        if self._tile_records is None:
+            return [False] * len(wanted)
+        keys = [_tile_record_key(path, texture, codec) for path, texture, codec in wanted]
+        return await asyncio.to_thread(lambda: [self._tile_records.has(key) for key in keys])
+
+    async def saved_document(self, path, codec):
+        """A document's saved copy as it is sent, or None. It takes no place in memory or in a line."""
+        if self._tile_records is None:
+            return None
+        saved = await asyncio.to_thread(self._saved_tile, self._tile_path(path), "full", codec)
+        return saved[0] if saved else None
+
     async def prefetch_tile3d(self, path, *, texture="full", codec="webp", local_only=False):
         """Fetch, convert and save one tile to disk ahead of any browser.
 
@@ -999,11 +1272,49 @@ class VWorldClient:
                 pass  # no worker could start, one died, or the document is bad: the same work here decides
         return await asyncio.to_thread(relay_documents, content, upstream, codec)
 
-    def _save_documents(self, documents, texture, codec, skip):
+    async def _save(self, path, texture, codec, content, *, now=False):
+        """Keep a copy on disk without letting the visitor wait for it.
+
+        The store answers for the copy from the moment it has it, so nobody fetches the tile again
+        meanwhile. Only with too many waiting already, or `now`, does the caller wait for the disk."""
+        key = _tile_record_key(path, texture, codec)
+        if now or not self._tile_records.put_later(key, content):
+            await asyncio.to_thread(self._tile_records.put, key, content)
+        elif self._saving is None or self._saving.done():
+            self._saving = asyncio.create_task(self._write_copies())
+
+    async def _write_copies(self):
+        # One writer. Copies are handed over on this loop, so none can slip in unseen at its end.
+        while self._tile_records.waiting():
+            await asyncio.to_thread(self._tile_records.write_waiting)
+
+    async def _save_documents(self, documents, texture, codec, skip, *, now=False):
         # A part asked for later is then a disk read, never a second download.
         for path, encoded in documents.items():
             if path != skip:
-                self._tile_records.put(_tile_record_key(path, texture, codec), encoded)
+                await self._save(path, texture, codec, encoded, now=now)
+
+    def _take_source(self, upstream):
+        """A provider file kept for its second form, or None. It is kept no longer after that."""
+        while self._sources and next(iter(self._sources.values()))[0] <= self._clock():
+            self._sources_bytes -= len(self._sources.popitem(last=False)[1][1])  # the oldest is the first
+        held = self._sources.pop(upstream, None)
+        if held is None:
+            return None
+        self._sources_bytes -= len(held[1])
+        return held[1]
+
+    async def _source_tile3d(self, upstream):
+        content = self._take_source(upstream)
+        if content is None:
+            content = await self._download_tile3d(upstream)
+            if FAR_TILE.search(upstream + "?"):
+                self._take_source(upstream)
+                self._sources[upstream] = (self._clock() + SOURCE_SECONDS, content)
+                self._sources_bytes += len(content)
+                while self._sources_bytes > SOURCE_BYTES:
+                    self._sources_bytes -= len(self._sources.popitem(last=False)[1][1])
+        return content
 
     async def _download_tile3d(self, upstream):
         """Keep a selected mesh or index alive through one interrupted transfer."""
@@ -1017,15 +1328,22 @@ class VWorldClient:
                             if len(content) > MAX_TILE_BYTES:
                                 raise RuntimeError("3D tile exceeds transfer budget")
                         return bytes(content)
-                    if (attempt or response.status_code not in {408, 502, 503, 504}
-                            or response.headers.get("retry-after") is not None):
+                    header = response.headers.get("retry-after")
+                    if response.status_code == 429 or header is not None:
+                        # For a visitor this one tile rests. The idle preparation has thousands more
+                        # to ask for, each refused in its turn: it stops altogether for a while.
+                        rest = max(PREPARATION_REST_SECONDS, _upstream_retry_seconds(header))
+                        self._preparation_rests_until = max(self._preparation_rests_until, self._clock() + rest)
+                    if response.status_code not in {408, 502, 503, 504} or header is not None:
                         raise RuntimeError("3D tile provider unavailable")
+                    if attempt:
+                        raise ProviderHiccup("3D tile provider unavailable")
             except httpx.TransportError:
                 if attempt:
                     raise
             # The shared request keeps its existing lane. Waiting viewers cannot
             # start parallel retries or duplicate texture conversion.
-            await asyncio.sleep(.35)
+            await asyncio.sleep(SECOND_TRY_SECONDS)
 
     async def _retire_workers(self):
         # One timer for a whole burst, even when thousands of tiles arrive.
@@ -1033,31 +1351,55 @@ class VWorldClient:
         loop = asyncio.get_running_loop()
         while True:
             await asyncio.sleep(max(0, self._workers_deadline - loop.time()))
-            if self._workers_busy or not self._workers_warming.done():
+            if self._workers_busy or not (self._workers_warming is None or self._workers_warming.done()):
                 self._workers_deadline = loop.time() + TILE_WORKER_IDLE_SECONDS
             elif loop.time() >= self._workers_deadline:
-                drained = await asyncio.to_thread(self._texture_workers.retire_idle)
+                # While somebody has a map open one converter stays: the next place they fly to
+                # needs it at once, and its first building waited for an interpreter to start.
+                keep = 1 if self.attended is not None and self.attended() else 0
+                drained = await asyncio.to_thread(self._texture_workers.retire_idle, keep)
                 if drained and not self._workers_busy and loop.time() >= self._workers_deadline:
-                    self._workers_warming = None
-                    return
+                    self._workers_warming = None  # the next miss starts what is missing
+                    if not keep:
+                        return
                 self._workers_deadline = loop.time() + TILE_WORKER_IDLE_SECONDS
 
-    def _saved_facade(self, path, texture):
-        saved = self._tile_records.get(_tile_record_key(path, texture, 'bc'))
-        if not saved:
-            return None
-        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
-        data = decoder.decompress(saved[0], MAX_TILE_BYTES + 1)
-        return data if decoder.eof and len(data) <= MAX_TILE_BYTES and data.startswith(b'b3dm') else None
+    def _watch_workers(self):
+        self._workers_deadline = asyncio.get_running_loop().time() + TILE_WORKER_IDLE_SECONDS
+        if self._workers_retiring is None or self._workers_retiring.done():
+            self._workers_retiring = asyncio.create_task(self._retire_workers())
+
+    def _first_worker(self):
+        """One converter for a page that has just come: starting it takes a quarter of a second,
+        which the first building of a new place spent waiting. The others start with that building."""
+        if self._closing or self._texture_workers is None or self.attended is None:
+            return
+        if self._workers_first is None or self._workers_first.done():
+            self._workers_first = asyncio.create_task(asyncio.to_thread(self._texture_workers.warm, 1))
+            self._watch_workers()
+
+    def _saved_facade(self, path, texture, codec):
+        # The same form with its meshes still apart needs only the join. For another
+        # device, whole pictures come before the ones the join has cut.
+        sources = {'bc': [('bc', True)], 'astc': [('astc', True), ('bc', True), ('bc', False)], 'webp': [('bc', True), ('bc', False)]}
+        for source, apart in sources[codec]:
+            saved = self._tile_records.get(_tile_record_key(path, texture, source, apart))
+            if not saved:
+                continue
+            decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            data = decoder.decompress(saved[0], MAX_TILE_BYTES + 1)
+            if decoder.eof and len(data) <= MAX_TILE_BYTES and data.startswith(b'b3dm'):
+                return data
+        return None
 
     async def _facade_from_disk(self, path, texture, codec):
         # Same public mesh, different GPU. Avoid downloading Crunch again.
         # Failed or unsupported local inputs still have the provider path.
         try:
             async with self._tile_read_slots:
-                source = await asyncio.to_thread(self._saved_facade, path, texture)
+                source = await asyncio.to_thread(self._saved_facade, path, texture, codec)
             if source is not None:
-                async with self._texture_slots:
+                async with (self._bc_texture_slots if codec == 'bc' else self._texture_slots):
                     return await self._convert_tile(source, overview=texture == 'overview', codec=codec)
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError, zlib.error):
             pass
@@ -1080,7 +1422,7 @@ class VWorldClient:
                 if remember:
                     self._remember_tile(key, payload)
                 if self._tile_records:
-                    await asyncio.to_thread(self._tile_records.put, _tile_record_key(path, texture, codec), payload.content)
+                    await self._save(path, texture, codec, payload.content, now=not remember)
                 self._tiles_retry.pop(key, None)
                 return payload
             # A saved flight often needs no conversion at all. Only a miss
@@ -1092,11 +1434,11 @@ class VWorldClient:
                 if self._workers_warming is None:
                     self._workers_warming = asyncio.create_task(asyncio.to_thread(self._texture_workers.warm))
             local = None
-            if codec in ('webp', 'astc') and texture != 'far' and path.endswith('.b3dm') and self._tile_records:
+            if texture != 'far' and path.endswith('.b3dm') and self._tile_records:
                 local = await self._facade_from_disk(path, texture, codec)
             if local_only and local is None:
                 return None
-            content = local if local is not None else await self._download_tile3d(upstream)
+            content = local if local is not None else await self._source_tile3d(upstream)
             kind = "application/octet-stream"
             encoded = False
             if path.endswith(".json"):
@@ -1105,7 +1447,7 @@ class VWorldClient:
                     raise RuntimeError("Unknown tileset part")
                 self._remember_documents(upstream, codec, documents)
                 if self._tile_records:
-                    await asyncio.to_thread(self._save_documents, documents, texture, codec, path)
+                    await self._save_documents(documents, texture, codec, path, now=not remember)
                 content, kind, encoded = documents[path], "application/json", True
             elif path.endswith(".b3dm") and texture == "far":
                 async with self._texture_slots:
@@ -1123,17 +1465,20 @@ class VWorldClient:
             if remember:
                 self._remember_tile(key, payload)
             if self._tile_records:
-                await asyncio.to_thread(self._tile_records.put, _tile_record_key(path, texture, codec), payload.content)
+                await self._save(path, texture, codec, payload.content, now=not remember)
             self._tiles_retry.pop(key, None)
             return payload
-        except Exception:
-            self._tiles_retry[key] = self._clock() + 60
+        except Exception as error:
+            self._take_source(upstream)  # whatever was wrong with it, the next try gets a new one
+            failures = self._tiles_retry.get(key, (0, 0))[1] + 1
+            passing = isinstance(error, (httpx.TransportError, ProviderHiccup))
+            pause = TILE_PAUSES[min(failures, len(TILE_PAUSES)) - 1] if passing else TILE_MISSING_SECONDS
+            self._tiles_retry[key] = (self._clock() + pause, failures)
+            self._tiles_retry.move_to_end(key)
             while len(self._tiles_retry) > 256:
                 self._tiles_retry.popitem(last=False)
-            raise RuntimeError("3D tile provider unavailable") from None
+            raise TileUnavailable(pause) from None
         finally:
             if needs_worker:
                 self._workers_busy -= 1
-                self._workers_deadline = asyncio.get_running_loop().time() + TILE_WORKER_IDLE_SECONDS
-                if self._workers_retiring is None or self._workers_retiring.done():
-                    self._workers_retiring = asyncio.create_task(self._retire_workers())
+                self._watch_workers()

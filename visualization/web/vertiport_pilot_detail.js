@@ -1,6 +1,7 @@
 // Close-range presentation only. Never changes stands, taxi paths or contact heights.
 import {COVERAGE_GLSL} from './building_streaming.js';
 import {ApronUpload,APRON_PIXELS} from './apron_upload.js';
+import {heldBack} from './parallel_shader_compile.js';
 import {skyVector} from './kp2_optics.js';
 import {paintApron, rotateLayout} from './vertiport_paint.js';
 import {shellMesh, rotatePoint, rotationOf, boundsOf, cornerRadius, roundedOutline} from './vertiport_shell.js';
@@ -239,8 +240,18 @@ export class VertiportPilotDetail {
   const f=record.layout.frame;
   this.records.set(id,{record,shell,top,centre:this.C.Cartesian3.fromDegrees(f.longitude,f.latitude,top)});
  }
+ // What a close deck needs besides its picture: where its signs stand, their boards and the deck's outline. Worked out
+ // one piece a tick while the picture is on its way, so that the frame that puts the deck up only has to do that.
+ prepare(entry,whole=false){
+  const parts=entry.parts??={},{layout}=entry.record,{points,texture}=entry.shell;
+  const pieces={signs:()=>pilotSigns(layout),
+   cap:()=>shellMesh(points,texture,{rows:[[-1,0],[0,1]],capHeight:0}).cap,
+   boards:()=>parts.signs.length?{mesh:signMesh(parts.signs,layout.frame.heading_deg),canvas:signAtlas(parts.signs,this.createCanvas)}:null};
+  for(const [name,make] of Object.entries(pieces))if(!(name in parts)){parts[name]=make();if(!whole)break;}
+  return parts;
+ }
  build(id,entry,prepared){
-  const {C,scene,createCanvas}=this,{record,shell,top}=entry,f=record.layout.frame;
+  const {C,scene,createCanvas}=this,{record,top}=entry,f=record.layout.frame;
   // At most two close ports, 4096 px each. No high-resolution canvas for distant ports.
   const painted=prepared??paintApron(record.layout,record.name,createCanvas,{maxPixels:APRON_PIXELS,maxPixelsPerMetre:48});
   const matrix=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(f.longitude,f.latitude,top+.028));
@@ -251,13 +262,14 @@ export class VertiportPilotDetail {
   const material=pavement(C,painted.width_m,painted.depth_m);
   material.uniforms.deckShare=0;material.uniforms.deckWeather=skyVector(C,scene);
   material.uniforms.image=painted.texture??painted.canvas;material.uniforms.lit=this.lit?1:0;
-  const cap=shellMesh(shell.points,shell.texture,{rows:[[-1,0],[0,1]],capHeight:0}).cap;
   let deck,sign,signMaterial;
   try {
-   deck=primitive(C,scene,cap,matrix,material,`vertiport:${id}:pilot-deck`);const signs=pilotSigns(record.layout);
-   if(signs.length){
+   const {cap,signs,boards}=this.prepare(entry,true);
+   entry.parts=null;
+   deck=primitive(C,scene,cap,matrix,material,`vertiport:${id}:pilot-deck`);
+   if(boards){
     signMaterial=signFace(C);
-    signMaterial.uniforms.image=signAtlas(signs,createCanvas);sign=primitive(C,scene,signMesh(signs,f.heading_deg),matrix,signMaterial,`vertiport:${id}:pilot-signs`);
+    signMaterial.uniforms.image=boards.canvas;sign=primitive(C,scene,boards.mesh,matrix,signMaterial,`vertiport:${id}:pilot-signs`);
    }
    return {deck,sign,painted,signs,centre:entry.centre,worldToDeck:C.Matrix4.inverseTransformation(matrix,new C.Matrix4()),
      turn:rotationOf(-(f.heading_deg??0)),local:new C.Cartesian3(),forward:new C.Cartesian3()};
@@ -270,7 +282,7 @@ export class VertiportPilotDetail {
   if(!p||!this.ready.size)return;
   const now=performance.now();
   for(const r of this.ready.values()){
-   if(!r.centre||!r.deck.ready)continue;
+   if(!r.centre||!r.deck.ready||r.since===undefined&&heldBack(this.C,this.scene,r.deck))continue;
    r.since??=now;
    const age=(now-r.since)*.001;
    const share=apronCoverage(this.C.Cartesian3.distance(p,r.centre),age);
@@ -362,6 +374,7 @@ export class VertiportPilotDetail {
     this.beginUpload=null;
     job=null;
    }
+   if(job&&!job.finished){try{this.prepare(e);}catch{/* building it says what is wrong */}}
    if(d>=650||job&&!job.finished)continue;
    const painted=job?.take();
    this.uploads.delete(id);
@@ -377,6 +390,9 @@ export class VertiportPilotDetail {
  cancelUpload(id){
   this.uploads.get(id)?.destroy();
   this.uploads.delete(id);
+  // An approach that was given up: what `prepare` had ready for it (the picture of the signs) goes as well.
+  const entry=this.records.get(id);
+  if(entry)entry.parts=null;
  }
  freeImage(painted){
   // A material takes ownership on update. A deck removed before its first

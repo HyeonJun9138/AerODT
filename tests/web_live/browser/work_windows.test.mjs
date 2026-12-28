@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {WorkWindows,workPanelStyles} from '../../../platform/web/work_windows.js';
+import {WorkWindows,workPanelStyles,adoptedCopies,prepareCopies} from '../../../platform/web/work_windows.js';
+import {readFileSync} from 'node:fs';
 import {FakeElement} from './fake_dom.mjs';
 const fixture=()=>{const entries=[];const document={createElement:t=>new FakeElement(t),querySelectorAll:()=>[]};const workspace={create(o){const node=new FakeElement('section'),entry={...o,node};entries.push(entry);return {node,entry};},raise(){}};return {entries,document,workspace};};
 test('the map launcher and setup window cover both plans and schedules',async()=>{
@@ -73,6 +74,37 @@ test('a window adopts copies of the page\'s own sheets and asks the server for n
  assert.equal(other.node.shadow.querySelector('div').getAttribute('class'),'adt-loader');
 });
 
+test('the copies are made ahead in slices of whole rules, once a sheet, and a window that comes first finishes them',()=>{
+ const rules=(name,count)=>Array.from({length:count},(_,i)=>({cssText:`.${name}${i}{color:red;padding:${'0'.repeat(1000)}}`}));
+ const sheet=(href,cssRules)=>({href:'http://localhost'+href,cssRules}),link=(href,cssRules)=>{const n=new FakeElement('link');n.setAttribute('href',href);n.sheet=sheet(href,cssRules);return n;};
+ const page=link('/static/styles.css',rules('page',90)),panels=link('/static/design_system/panels.css',rules('panel',40)),live=link('/static/live_twinning_panel.css',rules('live',3));
+ const waiting=[];let read=0;
+ class Sheet{replaceSync(text){this.text=text;read+=text.length;}}
+ const document={createElement:t=>new FakeElement(t),querySelectorAll:()=>[page,panels,live],baseURI:'http://localhost/',defaultView:{CSSStyleSheet:Sheet}};
+ prepareCopies(document,[page,panels],{idle:run=>waiting.push(run)});
+ assert.equal(read,0,'nothing in the task that asks for it');
+ const slices=[];
+ for(let k=0;k<2;k++){const before=read;waiting.shift()();slices.push(read-before);}
+ assert.ok(slices.every(size=>size>30000&&size<36000),`each slice is short: ${slices}`);
+ // The first window opens now: it gets everything, in the order of the page, and what was made is not made again.
+ const text=adoptedCopies(document,[page,panels]).map(copy=>copy.text).join('');
+ assert.equal(text,[...page.sheet.cssRules,...panels.sheet.cssRules].map(rule=>rule.cssText+'\n').join(''));
+ assert.equal(read,text.length);
+ const before=read,withLive=adoptedCopies(document,[page,panels,live]);
+ assert.equal(read-before,withLive.at(-1).text.length,'the live window adds only its own sheet');
+ while(waiting.length)waiting.shift()();
+ assert.equal(read,before+withLive.at(-1).text.length,'the slices find nothing left to do');
+ // A sheet that cannot be copied is linked instead, the second time as the first.
+ class Broken{replaceSync(){throw new Error('no');}}
+ const other={...document,defaultView:{CSSStyleSheet:Broken}},fresh=link('/static/other.css',rules('other',2));
+ assert.equal(adoptedCopies(other,[fresh]),null);assert.equal(adoptedCopies(other,[fresh]),null);
+ for(let covers=0;covers<2;covers++)prepareCopies(other,[fresh],{idle:run=>waiting.push(run)});
+ for(let k=0;k<9&&waiting.length;k++)waiting.shift()();
+ assert.equal(waiting.length,0,'and it is not asked for again and again');
+ const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8'),open=app.slice(app.indexOf("cover=covers.open('operations',{language,title:task"));
+ assert.ok(open.indexOf('workWindows.prepareStyles()')<open.indexOf('await readyMap('),'asked for under the loading cover');
+});
+
 test('a work panel copies only its own local styles, not Cesium or every page stylesheet',()=>{
  const links=['/static/styles.css?v=2','/static/main_workspace.css?v=2','/static/live_twinning_panel.css','https://cesium.com/widgets.css'].map(href=>{
   const link=new FakeElement('link');link.setAttribute('href',href);return link;
@@ -82,7 +114,6 @@ test('a work panel copies only its own local styles, not Cesium or every page st
  assert.deepEqual(workPanelStyles(document,'live').map(link=>link.getAttribute('href')),['/static/styles.css?v=2','/static/live_twinning_panel.css']);
 });
 
-import {readFileSync} from 'node:fs';
 test('inside the work windows: folds look like folds, sections are not boxes in a box, the route mode reads as a state',()=>{
  const css=readFileSync(new URL('../../../platform/web/design_system/panels.css',import.meta.url),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
  const rule=selector=>{const at=css.indexOf(selector+'{');assert.ok(at>=0,`${selector} has a rule`);return css.slice(at+selector.length+1,css.indexOf('}',at));};

@@ -277,7 +277,7 @@ export class FlightLayer {
     try {
       const model = await loadVisualModel(this.C, asset, {aerodtFlight: {kind: 'vehicle', plan: this.plan?.vehicle?.id}},
         this.matrixFor(this.sample),undefined,
-        visualModelScale(this.assets(this.plan?.aircraft?.asset_id),{flight:true}));
+        visualModelScale(this.assets(this.plan?.aircraft?.asset_id),{flight:true}),{scene:this.scene,rotors:asset.rotors});
       if (!this.plan || this.plan !== loadingPlan || this.modelLoadGeneration !== loadingGeneration) {
         model.destroy(); return;
       }
@@ -345,12 +345,16 @@ export class FlightLayer {
     // height over the city reads at a glance.
     const start = this.plan.legs?.[0]?.path?.[0] ?? [0, 0, 0];
     const at = C.Cartesian3.fromDegrees(start[0], start[1], start[2]);
-    this.vehicle = {
+    // The line down to the ground moves with every sample. Another pair of points is another shape to Cesium: the line
+    // is taken out of its batch, made anew by a worker and put back, in every frame of a flight that plays. Under a
+    // property that says it may change it is drawn as a line that moves, and only its two points are sent.
+    const ends = C.CallbackProperty ? [at, at] : null;
+    this.vehicle = {ends,
       marker: this.add({position: at, aerodtFlight: {kind: 'vehicle', plan: this.plan.vehicle?.id},
         point: {pixelSize: VEHICLE_PIXELS, color: this.color('#ffffff', 1),
           outlineColor: this.color('#06121a', .9), outlineWidth: 2,
           disableDepthTestDistance: 0, distanceDisplayCondition: this.within()}}),
-      drop: this.add({polyline: {positions: [at, at], width: 1.5,
+      drop: this.add({polyline: {positions: ends ? new C.CallbackProperty(() => ends, false) : [at, at], width: 1.5,
         material: C.PolylineDashMaterialProperty
           ? new C.PolylineDashMaterialProperty({color: this.color('#ffffff', .5), dashLength: 10})
           : this.color('#ffffff', .5),
@@ -407,9 +411,10 @@ export class FlightLayer {
     if(this.markerColor!==color){this.vehicle.marker.point.color=this.color(color,1);this.markerColor=color;}
     this.updateLabelText();
     this.vehicle.drop.show = this.visible && !sample.manual && this.display?.paths!==false;
-    if (!sample.manual) this.vehicle.drop.polyline.positions = [
-      C.Cartesian3.fromDegrees(longitude, latitude, 0),
-      position];
+    if (!sample.manual) {
+      const ends = [C.Cartesian3.fromDegrees(longitude, latitude, 0), position];
+      if (this.vehicle.ends) Object.assign(this.vehicle.ends, ends); else this.vehicle.drop.polyline.positions = ends;
+    }
     return true;
   }
   // The aircraft by its name on the shelf, as the bar says it; a plan's own id stands there only without one.

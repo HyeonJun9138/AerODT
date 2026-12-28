@@ -742,5 +742,23 @@
       "Where routes meet, the aircraft that gets there first keeps its speed. The other slows down early and falls in behind it.",
       "After a wait in the air an aircraft goes on along its route instead of turning back to a point it has passed."
     ]
+  },
+  {
+    "ko": [
+      "지도를 돌리고 확대할 때 끊기는 순간을 줄였습니다. 한꺼번에 몰리던 일을 나누고, 지면과 건물 계산을 가볍게 했습니다.",
+      "처음 가는 지역은 건물 윤곽이 먼저 서고 사진 건물이 블록별로 나타납니다. 지면은 멈춘 뒤 약 1초 안에 선명해집니다.",
+      "사무용 노트북 같은 내장 그래픽에서도 지도가 더 선명하고 부드럽습니다. 건물을 묶어 그려 그래픽 메모리도 줄였습니다.",
+      "지도는 가벼운 기체 모델로 먼저 열리고, 객실까지 담은 정밀 모델은 필요할 때 받습니다.",
+      "지도가 더 빨리 열립니다. 다시 방문할 때 바뀌지 않은 파일을 다시 확인하지 않고, 늦게 오는 지면 사진 한 장을 기다리지 않습니다.",
+      "실시간 모니터링에서 지도를 끌 때 기체 점이 지도와 함께 움직입니다."
+    ],
+    "en": [
+      "The map stutters less when it is turned or zoomed. Work that fell into single frames is spread out, and ground and building calculations are lighter.",
+      "At a place seen for the first time building outlines stand first, then photo buildings appear block by block. The ground is sharp about a second after stopping.",
+      "The map is also sharper and smoother on built-in laptop graphics. Buildings are drawn in joined pieces and take less graphics memory.",
+      "The map opens with light aircraft models first. Detailed models with cabins are fetched when needed.",
+      "The map opens sooner. Unchanged files are not checked again on later visits, and a single late ground photo is not waited for.",
+      "In live monitoring the aircraft dots move together with the map while it is dragged."
+    ]
   }
 ]

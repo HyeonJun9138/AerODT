@@ -105,8 +105,9 @@ export class MapRequestGate {
   }
 
   // Cesium normally issues a batch per frame. Fast cached replies can
-  // finish well before the next frame. Queue one more batch only during a
-  // city load, leaving actual HTTP connections and the global cap alone.
+  // finish well before the next frame. Queue one more batch only while a
+  // view is loading and nobody flies by hand (the map says when, globe.js
+  // frame), leaving actual HTTP connections and the global cap alone.
   prepareCity(active) {
     const {scheduler, key, settings} = this;
     const limits = scheduler?.requestsByServer;

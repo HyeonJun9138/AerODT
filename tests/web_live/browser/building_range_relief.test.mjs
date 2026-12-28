@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BuildingTileFocus,EXTRA_ERROR_CEILING,RANGE_RELIEF_AFTER_MS,RANGE_RELIEF_FLOOR,buildingRange} from '../../../visualization/web/building_streaming.js';
+import {BuildingTileFocus,EXTRA_ERROR_CEILING,RANGE_RELIEF_AFTER_MS,RANGE_RELIEF_FLOOR,RECOVERY_STEP,RECOVERY_ENDS_MS,buildingRange} from '../../../visualization/web/building_streaming.js';
 
 function cesium(){
   return {Cartesian3:class{constructor(x,y,z){Object.assign(this,{x,y,z});}static fromRadians(x,y,z){return {x,y,z};}static fromDegrees(x,y,z){return {x,y,z};}},
@@ -45,10 +45,64 @@ test('a smaller circle is not let out because the frames recovered, only because
   run(14,30000);
   assert.equal(focus.rangeRelief,held,'fast frames are what the smaller circle bought');
   assert.ok(focus.extraError<EXTRA_ERROR_CEILING,'sharpness does come back');
-  // Coming down to the city is a new view: it gets its whole circle and a fresh judgement.
+  // Coming down to the city is a new view: it gets its whole circle and a fresh judgement, a little at a time.
   camera.positionCartographic.height=900;
-  for(let i=0;i<20;i++)focus.update(camera,{height:900,frameMs:14,now:200000+i*200});
+  const seen=[held];
+  for(let i=0;i<30;i++){focus.update(camera,{height:900,frameMs:14,now:200000+i*200});seen.push(focus.rangeRelief);}
   assert.equal(focus.rangeRelief,1);
+  for(let i=1;i<seen.length;i++)assert.ok(seen[i]>=seen[i-1]&&seen[i]<=seen[i-1]*RECOVERY_STEP+1e-9,`pass ${i}: ${seen[i-1]} to ${seen[i]}`);
+});
+
+test('a circle on its way out stops where the frames stop holding, and stays there',()=>{
+  const {focus,camera,run}=overview();
+  run(57,30000);const held=focus.rangeRelief;
+  camera.positionCartographic.height=900;let now=200000;
+  const pass=frameMs=>focus.update(camera,{height:900,frameMs,now:now+=200});
+  for(let i=0;i<6;i++)pass(33);
+  let reached=focus.rangeRelief;assert.ok(reached>held&&reached<1);
+  // The median still speaks of the heavier view before: the circle waits and goes on.
+  for(let i=0;i<8;i++)pass(57);
+  assert.equal(focus.rangeRelief,reached);
+  for(let i=0;i<3;i++)pass(33);
+  assert.ok(focus.rangeRelief>reached&&focus.rangeRelief<1);reached=focus.rangeRelief;
+  for(let t=0;t<=RECOVERY_ENDS_MS+200;t+=200)pass(57);
+  for(let i=0;i<100;i++)pass(33);
+  assert.equal(focus.rangeRelief,reached,'good frames alone do not start it again');
+});
+
+test('a memory floor that ran away in the view before is no debt of the next one, nor is its last frame of pressure',()=>{
+  // Cesium's rule: two per cent a frame while a tile waits for room, taken back by whoever sets the limit.
+  const {focus,tiles,camera}=overview();let limit=10,adjusted=10,now=0;
+  Object.defineProperty(tiles,'maximumScreenSpaceError',{get:()=>limit,set:value=>{limit=adjusted=value;}});
+  Object.defineProperty(tiles,'memoryAdjustedScreenSpaceError',{get:()=>adjusted});
+  const pass=()=>focus.update(camera,{height:camera.positionCartographic.height,frameMs:33,targetFps:30,now:now+=200});
+  pass();const wanted=()=>focus.baseError()+focus.extraError+Math.floor(camera.positionCartographic.height/6000)*2;
+  for(let i=0;i<100;i++){for(let k=0;k<6;k++)adjusted*=1.02;pass();}
+  assert.ok(limit>1000,'twenty seconds in which nothing fitted');
+  camera.positionCartographic.height=900;pass();
+  assert.ok(limit<=wanted()/RANGE_RELIEF_FLOOR,`${limit}: as far as a step at a pass brings back in five seconds`);
+  adjusted*=1.02;pass();adjusted*=1.02;pass();           // the tiles of the view before are still going
+  for(let i=0;i<25;i++)pass();
+  assert.equal(limit,wanted(),'the new view fits and is sharp');
+  // A view that does not fit itself keeps the first error that does.
+  camera.positionCartographic.height=6500;now+=4000;for(let i=0;i<20;i++)pass();
+  assert.equal(limit,wanted());
+  adjusted*=1.1;pass();const held=limit;assert.ok(held>wanted());
+  for(let i=0;i<50;i++){adjusted=Math.max(adjusted/1.02,limit);pass();}
+  assert.equal(limit,held);
+});
+
+test('sharpness gives way before the circle on its way out does',()=>{
+  const {focus,camera,run}=overview();
+  run(57,30000);focus.extraError=4;
+  camera.positionCartographic.height=900;let now=200000;
+  const pass=frameMs=>focus.update(camera,{height:900,frameMs,now:now+=200});
+  for(let i=0;i<4;i++)pass(33);
+  const reached=focus.rangeRelief;
+  for(let t=0;t<RECOVERY_ENDS_MS+2000;t+=200)pass(57);
+  assert.ok(focus.extraError>4&&focus.extraError<EXTRA_ERROR_CEILING);assert.equal(focus.rangeRelief,reached);
+  for(let i=0;i<40;i++)pass(33);
+  assert.equal(focus.rangeRelief,1,'coarser photos bought the whole circle back');
 });
 
 test('frames that are slow for another reason do not cost any city',()=>{

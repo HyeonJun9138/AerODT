@@ -8,9 +8,9 @@ const valid=point=>point&&Number.isFinite(point.latitude)&&Math.abs(point.latitu
 // Presentation only. Coordinates never wait for the network; approximate
 // locality names use the same half-kilometre cells as the existing place API.
 export class EditorLocationHint {
-  constructor({document=globalThis.document,lookup,viewport=()=>({width:innerWidth,height:innerHeight}),
+  constructor({document=globalThis.document,lookup,loadCities,viewport=()=>({width:innerWidth,height:innerHeight}),
     clock=()=>performance.now(),setTimer=globalThis.setTimeout.bind(globalThis),clearTimer=globalThis.clearTimeout.bind(globalThis)}={}) {
-    Object.assign(this,{document,lookup,viewport,clock,setTimer,clearTimer});
+    Object.assign(this,{document,lookup,loadCities,viewport,clock,setTimer,clearTimer});
     const el=(tag,props,...children)=>buildElement(document,tag,props,...children);
     this.place=el('strong',{class:'editor-location-place',text:'주변 지역 확인 중…'});
     this.coordinates=el('span',{class:'editor-location-coordinates'});
@@ -27,6 +27,14 @@ export class EditorLocationHint {
     if(item&&item.until>this.clock())return item;
     this.cache.delete(key);return null;
   }
+  // The city boundaries come when the hint is first wanted. A failed read is tried again the next time it is.
+  async askCities() {
+    if(this.cityIndex||this.asking||!this.loadCities)return;
+    this.asking=true;
+    let index=null;
+    try{index=await this.loadCities();}catch{/* The place name and the coordinates remain. */}
+    this.asking=false;this.setCityIndex(index);
+  }
   setCityIndex(index) {
     if(this.destroyed)return;
     this.cityIndex=index;this.cityStatus=index?'ready':'unavailable';
@@ -34,6 +42,7 @@ export class EditorLocationHint {
   }
   update(point,screen) {
     if(this.destroyed||this.document.hidden||!valid(point)||!Number.isFinite(screen?.x)||!Number.isFinite(screen?.y)){this.hide();return;}
+    if(this.root.hidden)void this.askCities();
     const text=`위도 ${point.latitude.toFixed(6)}°  경도 ${point.longitude.toFixed(6)}°`;
     this.city=this.cityIndex?.lookup(point)??null;
     // Separate neighbouring cities even when the detail cache grid overlaps.

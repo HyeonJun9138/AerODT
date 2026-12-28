@@ -8,7 +8,7 @@
 // converts to world positions and draws. It holds no definitions of its own:
 // the network it is shown is the truth. Hover and selection change colours in
 // place rather than redrawing, so pointing at things costs nothing.
-import {bearing, corridorMesh, distanceMetres, hubMesh, hubRadius, neighbourClips, profilePositions, terminalFan} from './route_geometry.js';
+import {bearing, corridorSurface, distanceMetres, hubMesh, hubRadius, neighbourClips, profilePositions, terminalFan} from './route_geometry.js';
 import {groundMarkerPixels} from './render_policy.js';
 import {corridorAppearance, corridorEdged, corridorFadeBegin, setCorridorReach} from './corridor_appearance.js';
 import {GEOMETRY_REACH} from './overlay_reach.js';
@@ -149,6 +149,10 @@ function mixColors(colors) {
 
 // How much of itself the network keeps while another tool owns the map.
 export const QUIET_ALPHA = 0.22;
+// While the view zooms, the markers follow in steps of this share of their size, 0.4 of a pixel at most; the rest is
+// made up once the camera has been still for this long. A smaller difference than the second is never made up.
+export const NODE_STEP = .05, NODE_STEP_SEEN = .02;
+export const NODE_SETTLE_MS = 200;
 
 export class RouteLayer {
   // `groundHeights` answers terrain heights for a list of {longitude, latitude};
@@ -183,8 +187,10 @@ export class RouteLayer {
     // How much ground one pixel covers where the network is, so the markers can
     // be drawn at a size on the ground instead of a size on the screen. Zero
     // until the camera has said, which draws them at their symbol size.
-    this.metresPerPixel = 0;
+    this.metresPerPixel = 0; this.scaleOwed = null;
     this.phaseCodes = true;
+    // What each marker and line was last given (give), and each corridor of the primitive that is drawn.
+    this.given = new WeakMap(); this.filled = null;
     // A corridor's colour attribute can only be written once the primitive has
     // been through a frame, so a restyle that came too early is finished after
     // the next render rather than lost.
@@ -196,6 +202,10 @@ export class RouteLayer {
     // The casings of the links drawn as lines, where this engine can draw them.
     this.casings = casingReady(C) && this.scene?.primitives ? new LinkCasings(C, this.scene) : null;
     this.onRendered = () => {
+      if (this.scaleOwed && performance.now() - this.scaleOwed.at >= NODE_SETTLE_MS) {
+        this.resizeMarkers(this.scaleOwed.value);
+        this.scene.requestRender?.();
+      }
       // A casing's colour and whether it is shown are written once its
       // primitive has been through a frame.
       if (this.casings?.flush()) this.scene.requestRender?.();
@@ -212,6 +222,22 @@ export class RouteLayer {
     this.scene.postRender?.addEventListener?.(this.onRendered);
   }
   color(css, alpha) {return this.C.Color.fromCssColorString(css).withAlpha(alpha * (this.quiet ? QUIET_ALPHA : 1));}
+  // Writes one property of a marker or a line, unless it was given just that the last time (`key` stands for the
+  // value). Cesium takes every write for a change: it tells each of its visualizers, and one line written anew has
+  // all of them built again.
+  give(graphics, field, key, value = () => key) {
+    let held = this.given.get(graphics);
+    if (!held) this.given.set(graphics, held = {});
+    if (held[field] === key) return;
+    held[field] = key;
+    graphics[field] = value();
+  }
+  giveColor(graphics, field, css, alpha) {this.give(graphics, field, `${css} ${alpha} ${this.quiet}`, () => this.color(css, alpha));}
+  // Many writes, told to the visualizers as one change.
+  together(write) {
+    this.entities.suspendEvents?.();
+    try {write();} finally {this.entities.resumeEvents?.();}
+  }
   // The camera moved: the markers are re-sized where they stand. A change too
   // small to see is not worth the restyle, so drifting costs nothing.
   setPixelScale(metresPerPixel) {
@@ -219,9 +245,18 @@ export class RouteLayer {
     // Nothing to measure with — a hidden tab has no canvas — so the markers
     // keep the size they had rather than snapping back to their symbol size.
     if (!value) return false;
-    if (Math.abs(value - this.metresPerPixel) <= this.metresPerPixel * .02) return false;
+    this.scaleOwed = null;
+    if (Math.abs(value - this.metresPerPixel) <= this.metresPerPixel * NODE_STEP_SEEN) return false;
+    const previous = this.nodeScale(), scale = this.nodeScale(value);
+    if (this.metresPerPixel && scale !== previous && Math.abs(scale - previous) < previous * NODE_STEP) {
+      this.scaleOwed = {value, at: performance.now()};
+      return false;
+    }
+    return this.resizeMarkers(value);
+  }
+  resizeMarkers(metresPerPixel) {
     const previous=this.nodeScale();
-    this.metresPerPixel = value;
+    this.metresPerPixel = metresPerPixel; this.scaleOwed = null;
     if(this.nodeScale()===previous)return false;
     // Zoom changes pixel dimensions, not materials, conflict geometry or picks.
     // Full restyle here rebuilt annotations throughout every camera approach.
@@ -229,14 +264,20 @@ export class RouteLayer {
     // A ring too small to be a ring becomes a dot, and back: the one case
     // where a zoom changes what a marker is drawn in as well as its size.
     const turned=(previous>=NODE_HOLLOW_FROM)!==(scale>=NODE_HOLLOW_FROM);
-    for(const [id,{entity,css}] of this.markers){
-      const state=this.markerState(id);
-      const {selected,hovered,leaving,blocked}=state;
-      entity.point.pixelSize=scale*(leaving||blocked?NODE_PIXELS-2:selected||hovered?NODE_PIXELS_HOVER:NODE_PIXELS);
-      entity.point.outlineWidth=scale*(!leaving&&!blocked&&selected?4:2);
-      if(turned)this.paintMarker(entity,css,state,scale);
-    }
+    this.together(()=>{
+      for(const [id,{entity,css}] of this.markers){
+        const state=this.markerState(id);
+        this.sizeMarker(entity,state,scale);
+        if(turned)this.paintMarker(entity,css,state,scale);
+      }
+    });
     return true;
+  }
+  // The ring is part of the marker: at a distance it thins with it rather
+  // than swallowing the dot it is drawn around.
+  sizeMarker(entity,{selected,hovered,leaving,blocked},scale) {
+    this.give(entity.point,'pixelSize',scale*(leaving||blocked?NODE_PIXELS-2:selected||hovered?NODE_PIXELS_HOVER:NODE_PIXELS));
+    this.give(entity.point,'outlineWidth',scale*(!leaving&&!blocked&&selected?4:2));
   }
   // What a marker is being asked to show: chosen, pointed at, on its way
   // somewhere else, or unavailable to the selection.
@@ -254,20 +295,15 @@ export class RouteLayer {
   paintMarker(entity,css,{selected,hovered,leaving,blocked},scale) {
     const color=leaving?css:selected?SELECTED_COLOR:hovered?HOVER_COLOR:css;
     const alpha=leaving?MOVING_ALPHA:blocked?BLOCKED_ALPHA:1;
-    if(scale>=NODE_HOLLOW_FROM&&!hovered){
-      entity.point.color=selected&&!leaving?this.color(SELECTED_COLOR,.34*alpha):this.color(NODE_CORE,NODE_CORE_ALPHA*alpha);
-      entity.point.outlineColor=this.color(color,alpha);
-    }else{
-      entity.point.color=this.color(color,alpha);
-      entity.point.outlineColor=leaving||blocked?this.color(EDGE_COLOR,.3):selected?this.color(SELECTED_COLOR,.55)
-        :hovered?this.color(HOVER_COLOR,.42):this.color(EDGE_COLOR,EDGE_ALPHA);
-    }
-    return this.color(color,alpha);
+    const paint=(core,ring)=>{this.giveColor(entity.point,'color',...core);this.giveColor(entity.point,'outlineColor',...ring);};
+    if(scale>=NODE_HOLLOW_FROM&&!hovered)paint(selected&&!leaving?[SELECTED_COLOR,.34*alpha]:[NODE_CORE,NODE_CORE_ALPHA*alpha],[color,alpha]);
+    else paint([color,alpha],leaving||blocked?[EDGE_COLOR,.3]:selected?[SELECTED_COLOR,.55]:hovered?[HOVER_COLOR,.42]:[EDGE_COLOR,EDGE_ALPHA]);
+    return [color,alpha];
   }
   // How wide a waypoint marker is now, and how much of its symbol size that is:
   // hover, selection and the faint states keep their proportions as it shrinks.
-  nodePixels() {return groundMarkerPixels(NODE_GROUND_METRES, this.metresPerPixel, {min: NODE_PIXELS_MIN, max: NODE_PIXELS});}
-  nodeScale() {return this.nodePixels() / NODE_PIXELS;}
+  nodePixels(metresPerPixel = this.metresPerPixel) {return groundMarkerPixels(NODE_GROUND_METRES, metresPerPixel, {min: NODE_PIXELS_MIN, max: NODE_PIXELS});}
+  nodeScale(metresPerPixel) {return this.nodePixels(metresPerPixel) / NODE_PIXELS;}
   // How near the camera must be for something to be drawn at all.
   within(far = VISIBLE_METRES) {return new this.C.DistanceDisplayCondition(0, far);}
   // The same limit for a geometry instance inside the shared primitive.
@@ -517,7 +553,7 @@ export class RouteLayer {
   }
   world(points) {return points.map(([lon, lat, h]) => this.C.Cartesian3.fromDegrees(lon, lat, h));}
   meshInstance(mesh, css, alpha, id) {
-    const mid=mesh.positions[Math.floor(mesh.positions.length/2)];
+    const mid=mesh.middle??mesh.positions[Math.floor(mesh.positions.length/2)];
     const C = this.C;
     const color = C.ColorGeometryInstanceAttribute.fromColor(this.color(css, alpha));
     const item = {id,position:C.Cartesian3.fromDegrees(...mid)};
@@ -540,10 +576,9 @@ export class RouteLayer {
       // x counts intervals along the strip. y distinguishes outward / inward
       // terminal paths from through corridors. Round hubs get neither marking.
       const guide = new Float32Array(mesh.positions.length * 2);
-      const stride = mesh.stride ?? mesh.columns?.length;
-      const intervals = stride ? Math.max(2, Math.round(mesh.length / (mesh.direction ? 190 : 160))) : 0;
+      const intervals = mesh.along ? Math.max(2, Math.round(mesh.length / (mesh.direction ? 190 : 160))) : 0;
       for (let i = 0; i < mesh.positions.length; i++) {
-        guide[i * 2] = stride ? Math.floor(i / stride) * intervals / mesh.alongSamples : -1;
+        guide[i * 2] = mesh.along ? mesh.along[i] * intervals : -1;
         guide[i * 2 + 1] = (mesh.direction ?? 0) * intervals;
       }
       attributes.guide = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 2, values: guide});
@@ -601,16 +636,13 @@ export class RouteLayer {
     const cased = [];
     for (const link of corridors) {
       const {from, to} = this.linkEndpoints(link);
-      const mesh = corridorMesh(from, to, corridorWidth(link), {fromHub: hubs.get(link.from), toHub: hubs.get(link.to),
+      const mesh = corridorSurface(from, to, corridorWidth(link), {fromHub: hubs.get(link.from), toHub: hubs.get(link.to),
         fromClip: clips.get(`${link.id}@${link.from}`), toClip: clips.get(`${link.id}@${link.to}`)});
       if (!mesh) continue;
-      // -1 along one long edge of the ribbon, 1 along the other.
-      const half = Math.max(Math.abs(mesh.columns[0]), Math.abs(mesh.columns.at(-1))) || 1, stride = mesh.columns.length;
-      mesh.edge = mesh.positions.map((_, index) => mesh.columns[index % stride] / half);
       const css = this.segmentColor(link.segment);
       instances.push(this.meshInstance(mesh, css, FILL_ALPHA, `link:${link.id}`));
       this.fills.set(link.id, {id: `link:${link.id}`, css});
-      const mid = mesh.positions[Math.floor(mesh.positions.length / 2)];
+      const mid = mesh.middle;
       this.add({...this.label(C.Cartesian3.fromDegrees(mid[0], mid[1], mid[2] + 4), `${link.segment} ${link.name}`, {size: 11, color: css, far: LINK_LABEL_FAR_METRES, plate: LINK_PLATE_ALPHA}),
         aerodtRoute: {kind: 'link', id: link.id}});
     }
@@ -640,7 +672,9 @@ export class RouteLayer {
       // A line that arrives by fading in gets its casing when it has arrived.
       cased.push({id: link.id, positions: world, css: casingColor(css), strong: !this.fadeIn});
       this.lines.set(link.id, {entity: line, css, positions, world});
-      const mid = positions[Math.floor(positions.length / 2)];
+      // Half way along. A fan's path has the pad in front of its rows, so its own middle is one off from the other end,
+      // and with the few rows of a slight climb one row is a long way.
+      const mid = fan ? fan.middle : positions[Math.floor(positions.length / 2)];
       this.add({...this.label(C.Cartesian3.fromDegrees(mid[0], mid[1], mid[2] + 4), `${link.segment} ${link.name}`, {size: 11, color: css, far: LINK_LABEL_FAR_METRES, plate: LINK_PLATE_ALPHA}),
         aerodtRoute: {kind: 'link', id: link.id}});
     }
@@ -763,42 +797,53 @@ export class RouteLayer {
     this.markers.set(node.id, {entity: marker, css: NODE_COLOR, position, junction, texts: {full, brief: node.name}, detailed: true});
   }
   // The colours of everything, from the hovered and selected ids. Cheap enough
-  // to run on every hover change: nothing is rebuilt.
+  // to run on every hover change: only what now looks different is written.
   restyle({refreshHelpers = true} = {}) {
     const C = this.C;
     const scale = this.nodeScale();
-    for (const [id, {entity, css, role}] of this.markers) {
-      const state = this.markerState(id);
-      const {selected, hovered, leaving, blocked} = state;
-      entity.point.pixelSize = scale * (leaving || blocked ? NODE_PIXELS - 2 : (selected || hovered) ? NODE_PIXELS_HOVER : NODE_PIXELS);
-      const named = this.paintMarker(entity, css, state, scale);
-      // The ring is part of the marker: at a distance it thins with it rather
-      // than swallowing the dot it is drawn around.
-      entity.point.outlineWidth = scale * (!leaving && !blocked && selected ? 4 : 2);
-      const segment = role === 'takeoff' ? 'C' : role === 'landing' ? 'G' : null;
-      if (entity.label) entity.label.fillColor = segment && !selected && !hovered && !leaving && !blocked ?
-        this.color(this.segmentColor(segment), 1) : named;
-    }
-    for (const [id, {entity, css}] of this.lines) {
-      const hovered = this.hovered?.kind === 'link' && this.hovered.id === id;
-      const shown = this.linkColor(id, css);
-      entity.polyline.width = hovered ? LINE_WIDTH + 2 : LINE_WIDTH;
-      const color = this.color(hovered ? HOVER_COLOR : shown, hovered ? 1 : LINE_ALPHA);
-      // A link that no longer fits its FATO is dashed, so it reads as a question rather than a route.
-      const dashed = Boolean(this.problems?.has(id) && C.PolylineDashMaterialProperty);
-      entity.polyline.material = dashed ? new C.PolylineDashMaterialProperty({color, dashLength: 16}) : color;
-      // A dashed line has gaps, and a casing would fill them in.
-      this.casings?.style(id, casingColor(hovered ? css : shown), !dashed);
-    }
+    this.together(() => {
+      for (const [id, {entity, css, role}] of this.markers) {
+        const state = this.markerState(id);
+        const {selected, hovered, leaving, blocked} = state;
+        this.sizeMarker(entity, state, scale);
+        const named = this.paintMarker(entity, css, state, scale);
+        const segment = role === 'takeoff' ? 'C' : role === 'landing' ? 'G' : null;
+        if (entity.label) this.giveColor(entity.label, 'fillColor', ...(segment && !selected && !hovered && !leaving && !blocked ?
+          [this.segmentColor(segment), 1] : named));
+      }
+      for (const [id, {entity, css}] of this.lines) {
+        const hovered = this.hovered?.kind === 'link' && this.hovered.id === id;
+        const shown = this.linkColor(id, css), drawn = hovered ? HOVER_COLOR : shown, alpha = hovered ? 1 : LINE_ALPHA;
+        this.give(entity.polyline, 'width', hovered ? LINE_WIDTH + 2 : LINE_WIDTH);
+        // A link that no longer fits its FATO is dashed, so it reads as a question rather than a route.
+        const dashed = Boolean(this.problems?.has(id) && C.PolylineDashMaterialProperty);
+        this.give(entity.polyline, 'material', `${drawn} ${alpha} ${this.quiet} ${dashed}`, () => {
+          const color = this.color(drawn, alpha), held = entity.polyline.material;
+          if (dashed) return new C.PolylineDashMaterialProperty({color, dashLength: 16});
+          // The colour the fade keeps for this line is changed where it is (route_geometry_fade.js): a new one would
+          // have all 210 lines built again.
+          return held?.color?.repaint?.(color) ? held : color;
+        });
+        // A dashed line has gaps, and a casing would fill them in.
+        this.casings?.style(id, casingColor(hovered ? css : shown), !dashed);
+      }
+    });
     if (this.primitive?.ready !== false && this.primitive?.getGeometryInstanceAttributes) {
       this.fillsPending = false;
-      // Hover and selection can write colours even when the primitive is hidden.
-      this.fillRevision++;
+      if (this.filled?.primitive !== this.primitive) this.filled = {primitive: this.primitive, looks: new Map()};
+      const {looks} = this.filled;
+      let written = false;
       for (const [id, {id: instanceId, css}] of this.fills) {
         const hovered = this.hovered?.kind === 'link' && this.hovered.id === id;
+        const drawn = this.linkColor(id, css), look = `${drawn} ${hovered} ${this.quiet}`;
+        if (looks.get(instanceId) === look) continue;
         const attributes = this.primitive.getGeometryInstanceAttributes(instanceId);
-        if (attributes) attributes.color = C.ColorGeometryInstanceAttribute.toValue(this.color(this.linkColor(id, css), hovered ? FILL_ALPHA_HOVER : FILL_ALPHA), attributes.color);
+        if (!attributes) continue;
+        looks.set(instanceId, look); written = true;
+        attributes.color = C.ColorGeometryInstanceAttribute.toValue(this.color(drawn, hovered ? FILL_ALPHA_HOVER : FILL_ALPHA), attributes.color);
       }
+      // Hover and selection can write colours even when the primitive is hidden.
+      if (written) this.fillRevision++;
     } else if (this.primitive) {
       this.fillsPending = true;
     }

@@ -47,7 +47,7 @@ VARIANTS = {
     "detailed_cabin_model": "객실 상세",
     "boarding_model": "탑승 동작",
 }
-PATTERNS = (("exterior_lod", "원거리 형상"), ("refined", "정밀 형상"), ("batched", "묶음 형상"), ("cabin", "객실 형상"))
+PATTERNS = (("exterior_lod", "원거리 형상"), ("compact", "간략 형상"), ("refined", "정밀 형상"), ("batched", "묶음 형상"), ("cabin", "객실 형상"))
 FLOWN = "운용 형상"
 PROCEDURAL_SETS = {
     "luggage": ("수하물", "items"),

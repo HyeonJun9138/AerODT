@@ -15,7 +15,6 @@
   box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
   color: var(--lt-text-dbe8f2ff,#dbe8f2);
   font-size: 12px;
-  backdrop-filter: blur(8px);
 }
 /* The window's title bar names it; the head row is the charts' tabs, standing on the drawing's top line,
    and when a save applies. */

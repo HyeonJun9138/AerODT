@@ -3,7 +3,7 @@
    Tokens only (design_system/DESIGN.md). */
 .mw-root{position:fixed;z-index:7;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
   border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under);
   color:var(--adt-color-text-1);box-shadow:var(--adt-shadow-overlay);
   font-family:var(--adt-font);
   /* 지도와 함께 ↔ 크게 보기, another task's width, the sidebar folding: the window grows from the right edge it keeps,

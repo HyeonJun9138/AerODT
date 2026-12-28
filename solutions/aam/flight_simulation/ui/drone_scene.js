@@ -23,6 +23,9 @@ import {waitForInitialView} from '/visualization/initial_view.js';
 import {steadyCredits} from '/visualization/steady_credits.js';
 import {SurroundPreload} from '/visualization/surround_preload.js';
 import {budgetTileProcessing} from '/visualization/tile_processing_budget.js';
+import {installOutlineStarts} from '/visualization/clip_tileset.js';
+import {installNearRegions} from '/visualization/clip_regions_near.js';
+import {installGridPick} from '/visualization/terrain_grid_pick.js';
 import {MapRequestGate} from '/visualization/map_request_gate.js';
 import {configureTileLoadSlice, warmTerrainQueue, TERRAIN_SCREEN_SPACE_ERROR} from '/visualization/terrain_layer.js';
 import {handheld, HANDHELD} from '/visualization/memory_class.js';
@@ -222,6 +225,9 @@ export class DroneScene {
     // Two scenes on one page: the light worked out for one's buildings and aircraft must not be run in
     // the other (environment_map_queue.js).
     keepEnvironmentMapWorkInItsScene(C);
+    // The same three savings as on the map: a tile looks only at the cut-outs near it, their picture is drawn
+    // from each region's own outlines, and the height of the ground is read from the triangles under a place.
+    installNearRegions(C); installOutlineStarts(C); installGridPick(C);
     // Buildings that arrive are finished a few milliseconds' worth a frame, not all in the frame they
     // land in (tile_processing_budget.js): the look round and a moving camera bring them in batches.
     budgetTileProcessing(C);

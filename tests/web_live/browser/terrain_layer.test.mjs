@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TerrainLayer, loadWorldTerrain, configureTerrainStreaming, configureRequestBudget, motionScreenSpaceError, TERRAIN_SCREEN_SPACE_ERROR} from '../../../visualization/web/terrain_layer.js';
+import {readFileSync} from 'node:fs';
+import {TerrainLayer, loadWorldTerrain, configureTerrainStreaming, configureRequestBudget, motionScreenSpaceError, EyeRest, GROUND_QUEUE, GroundQueuePace, TERRAIN_SCREEN_SPACE_ERROR} from '../../../visualization/web/terrain_layer.js';
 
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function event() {
@@ -200,4 +201,89 @@ test('detail relaxes through the middle of an approach and is back to full befor
   for(let i=0;i<=10;i++){const value=motionScreenSpaceError(i/20);assert.ok(value>=previous-1e-12);previous=value;}
   previous=Infinity;
   for(let i=10;i<=20;i++){const value=motionScreenSpaceError(i/20);assert.ok(value<=previous+1e-12);previous=value;}
+});
+
+test('the ground queue gets a share of the time and of what a picture has left over, but one millisecond while the view moves',()=>{
+  const surface={_loadQueueTimeSlice:1},pace=new GroundQueuePace({_surface:surface});
+  let now=1000;
+  const slice=(passed,options)=>{now+=passed;pace.update(now,options);return surface._loadQueueTimeSlice;};
+  slice(33);
+  // Room in the picture: as much as the settings allow, and it stays there with its own time in the measurement.
+  for(let i=0;i<5;i++)assert.equal(slice(33,{resting:true,cpuMs:12+(i?GROUND_QUEUE.mostMs:0)}),GROUND_QUEUE.mostMs);
+  assert.equal(slice(33,{resting:false,cpuMs:12}),1,'the first moving picture already has the usual millisecond');
+  assert.equal(slice(125,{resting:false,cpuMs:90}),1,'however late it is');
+  // A picture without room: a share of the time that has passed, so eight pictures a second load as much as thirty.
+  const quick=slice(33,{resting:true,cpuMs:40})/33;slice(33);
+  const slow=slice(90,{resting:true,cpuMs:85})/90;
+  assert.ok(Math.abs(quick-GROUND_QUEUE.share)<.002&&Math.abs(slow-GROUND_QUEUE.share)<.002,`${quick} and ${slow}`);
+  assert.equal(slice(2000,{resting:true,cpuMs:85}),GROUND_QUEUE.mostMs,'one long pause is not made up for at once');
+  assert.equal(slice(0,{resting:true}),1,'nothing measured yet: the usual');
+  // A picture and its queue together stay inside the time a picture has.
+  for(let cpu=0;cpu<40;cpu++){
+    slice(33);
+    const ms=slice(33,{resting:true,cpuMs:cpu});
+    assert.ok(ms<=GROUND_QUEUE.share*33+1e-9||cpu-1+ms<=GROUND_QUEUE.pictureMs-GROUND_QUEUE.spareMs+1e-9,`${cpu} ms and ${ms}`);
+  }
+});
+
+test('behind a cover the ground queue takes the warm share, and another owner\'s number is never changed',()=>{
+  const surface={_loadQueueTimeSlice:1},pace=new GroundQueuePace({_surface:surface});
+  pace.update(0,{resting:true,cpuMs:10});
+  assert.equal(surface._loadQueueTimeSlice,5);
+  pace.update(33,{covered:true,cpuMs:10});
+  assert.equal(surface._loadQueueTimeSlice,6,'nobody sees a long picture there');
+  pace.update(66,{covered:true,resting:true,cpuMs:10});
+  assert.equal(surface._loadQueueTimeSlice,6);
+  pace.update(99,{resting:false});
+  assert.equal(surface._loadQueueTimeSlice,1,'the cover lifts on a moving view');
+  // A stricter number, or an engine without the field.
+  surface._loadQueueTimeSlice=.5;
+  pace.update(132,{resting:true,cpuMs:10});pace.update(165,{covered:true});pace.update(198,{});
+  assert.equal(surface._loadQueueTimeSlice,.5);
+  // Set back to the usual by whoever set it: taken up again.
+  surface._loadQueueTimeSlice=1;pace.update(231,{resting:true,cpuMs:10});
+  assert.equal(surface._loadQueueTimeSlice,5);
+  for(const globe of [undefined,{},{_surface:{}}]){
+    const other=new GroundQueuePace(globe);
+    other.update(0,{resting:true,cpuMs:5});other.update(33,{covered:true});other.update(66);
+    assert.equal(globe?._surface?._loadQueueTimeSlice,undefined);
+  }
+});
+
+test('the eye is at rest beside a parked aircraft and not behind a flying one',()=>{
+  const eye=new EyeRest(),camera={positionWC:{x:0,y:0,z:0},directionWC:{x:1,y:0,z:0},positionCartographic:{height:200}};
+  let now=0;
+  const step=({x=0,turn=0}={})=>{
+    now+=33;camera.positionWC.x+=x;
+    const angle=Math.atan2(camera.directionWC.y,camera.directionWC.x)+turn;
+    camera.directionWC={x:Math.cos(angle),y:Math.sin(angle),z:0};
+    return eye.observe(camera,now);
+  };
+  assert.equal(step(),false,'the first look tells nothing');
+  assert.equal(step(),true);
+  assert.equal(step({x:.02}),true,'an aircraft creeping on its stand');
+  assert.equal(step({x:2}),false,'60 m/s, two metres a picture');
+  assert.equal(step(),true);
+  assert.equal(step({turn:.01}),false,'a turn on the spot moves the whole ground');
+  // The same speed from far above is no motion the eye can see.
+  camera.positionCartographic={height:9000};
+  assert.equal(step({x:2}),true);
+  // A long picture does not disturb a view that stands still, and hides no jump to another place.
+  now+=900;assert.equal(step(),true);
+  now+=900;assert.equal(step({x:200}),false);assert.equal(step(),true);
+  assert.equal(eye.observe(camera,now),true,'asked twice in one picture');
+  assert.equal(eye.observe({},now+33),false,'a camera without a pose is no resting one');
+});
+
+test('the map tells the ground queue, the detail and the request window when its view is at rest',()=>{
+  const globe=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
+  const frame=globe.slice(globe.indexOf('\n  frame() {'));
+  const at=text=>{const index=frame.indexOf(text);assert.ok(index>0,text);return index;};
+  assert.match(frame,/const resting=this\.eyeRest\?\.observe\(v\.camera,now\)===true&&!moving&&!this\.approach&&!this\.entryActive&&!this\.transitioning;/);
+  // Before the arrival's early return: the number of a resting view must not stay behind in a flight.
+  assert.ok(at('this.groundPace?.update(now,{resting,covered:this.covers>0,cpuMs:info.cpuMs});')<at('if(this.entryActive){'));
+  assert.match(frame,/this\.detail\.observe\(this\.pendingTiles \?\? 0,this\.viewHeight\(\),now,\s*\{resting,onTime:/);
+  // Nobody who flies by hand waits behind twelve tiles.
+  assert.match(frame,/const arriving=resting && !this\.resting && !this\.cockpit\?\.active && !this\.entityScene\.manualDisplay && !this\.flightLayer\?\.sample\?\.manual &&/);
+  assert.match(frame,/this\.portRequests\?\.prepareCity\(atPort && !portTiles\?\.tilesLoaded \|\| arriving\);/);
 });

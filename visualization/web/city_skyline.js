@@ -8,6 +8,7 @@ import {LANDMARKS,towerFrame,skylineMesh,validCatalog} from './skyline_mesh.js';
 import {DistrictSilhouettes} from './district_silhouettes.js';
 import {SKY_VERTEX,SKY_FRAGMENT,SKY_MATERIAL} from './skyline_shader.js';
 import {residentHeight} from './resident_terrain.js';
+import {heldBack} from './parallel_shader_compile.js';
 
 const rad=180/Math.PI;
 const anchors=Object.fromEntries(Object.keys(LANDMARKS).map(k=>[k,towerFrame(k).point]));
@@ -30,6 +31,26 @@ async function loadCatalog(region,signal){
   if(!res.ok)throw Error('Skyline data unavailable');
   return res.json();
 }
+function skylineGeometry(C,mesh){
+  const attr=(values,componentsPerAttribute,componentDatatype=C.ComponentDatatype.FLOAT)=>
+    new C.GeometryAttribute({values,componentsPerAttribute,componentDatatype});
+  return new C.Geometry({attributes:{
+    position:attr(mesh.positions,3,C.ComponentDatatype.DOUBLE),towerProfile:attr(mesh.details,4),towerSide:attr(mesh.face,2)},
+    indices:mesh.indices,primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(mesh.positions)});
+}
+function skylineAppearance(C){
+  const uniforms={skyBlend:new C.Cartesian4(),skyClip:new C.Cartesian4(),skyStyle:new C.Cartesian3()};
+  const material=new C.Material({translucent:false,fabric:{type:'AeroCitySkyline',uniforms,source:COVERAGE_GLSL+SKY_MATERIAL}});
+  return new C.Appearance({translucent:false,closed:true,material,
+    vertexShaderSource:SKY_VERTEX,fragmentShaderSource:SKY_FRAGMENT,
+    renderState:C.Appearance.getDefaultRenderState(false,true,{depthMask:true,depthTest:{enabled:true}})});
+}
+// The skyline's program on one small face, for the warm-up behind the loading screen (shader_warmup.js).
+export function skylineSample(C){
+  return {name:'skyline',allowPicking:false,attributes:()=>undefined,appearance:()=>skylineAppearance(C),
+    geometry:({edge})=>skylineGeometry(C,{positions:new Float64Array([0,0,0,edge,0,0,0,edge,0]),
+      details:new Float32Array(12),face:new Float32Array(6),indices:new Uint16Array([0,1,2])})};
+}
 function drawCity(C,viewer,data){
   const scene=viewer.scene;
   const sample=new C.Cartographic();
@@ -39,23 +60,15 @@ function drawCity(C,viewer,data){
     C.Cartographic.fromDegrees(lon,lat,0,sample);
     return residentHeight(C,scene.globe,sample);
   });
-  const attr=(values,componentsPerAttribute,componentDatatype=C.ComponentDatatype.FLOAT)=>
-    new C.GeometryAttribute({values,componentsPerAttribute,componentDatatype});
-  const geometry=new C.Geometry({attributes:{
-    position:attr(mesh.positions,3,C.ComponentDatatype.DOUBLE),towerProfile:attr(mesh.details,4),towerSide:attr(mesh.face,2)},
-    indices:mesh.indices,primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(mesh.positions)});
-  const uniforms={skyBlend:new C.Cartesian4(),skyClip:new C.Cartesian4(),skyStyle:new C.Cartesian3()};
-  const material=new C.Material({translucent:false,fabric:{type:'AeroCitySkyline',uniforms,source:COVERAGE_GLSL+SKY_MATERIAL}});
+  const geometry=skylineGeometry(C,mesh),appearance=skylineAppearance(C),{material}=appearance;
   try{
-    const appearance=new C.Appearance({translucent:false,closed:true,material,
-      vertexShaderSource:SKY_VERTEX,fragmentShaderSource:SKY_FRAGMENT,
-      renderState:C.Appearance.getDefaultRenderState(false,true,{depthMask:true,depthTest:{enabled:true}})});
     const primitive=scene.primitives.add(new C.Primitive({geometryInstances:new C.GeometryInstance({geometry}),appearance,
       allowPicking:false,shadows:C.ShadowMode.DISABLED,compressVertices:false,asynchronous:false}));
     const triangles=mesh.indices.length/3;
     return {
       triangles,
-      get ready(){return primitive.ready;},
+      // Its geometry is there and it is being drawn: the photographed towers fade out as this comes in.
+      get ready(){return primitive.ready&&!heldBack(C,scene,primitive);},
       show(value){primitive.show=value;},
       draw({eye,center,range,namsan,lotte,reach,level,share,parameters}){
         const {skyClip,skyBlend,skyStyle}=material.uniforms;
@@ -139,9 +152,10 @@ export class CitySkyline{
     }
     if(!this.mesh)return;
     const ready=this.mesh.ready;
-    if(ready&&this.started==null){
+    if(!ready)this.started=null;
+    else if(this.started==null){
       this.started=now;
-      this.releaseCredit=claimMapCredit(this.C,this.viewer.scene);
+      this.releaseCredit??=claimMapCredit(this.C,this.viewer.scene);
     }
     const visible=ready?ramp(0,540,now-this.started)*(1-ramp(13000,24000,p.height)):0;
     if(!ready||now-this.started<550)this.viewer.scene.requestRender();

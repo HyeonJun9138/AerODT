@@ -32,6 +32,8 @@ NUMBERS = {
     "city_texture_mib": 32768, "city_paced_frames": 36000,
     "model_peak": 10000, "model_ready": 10000, "model_failed": 10000, "model_p95": 60000,
     "commands": 1000000, "rested": 36000,
+    # What the longest frame of the report was made of (frame_probe.js LongestFrame).
+    "long_ms": 60000, "long_draw": 60000, "long_script": 60000, "long_style": 60000, "long_tiles": 1000000,
 }
 ASSETS = {"model", "imagery", "terrain", "city", "texture"}
 TIMINGS = {"count": 1000000, "bytes": 2**40, "cached": 1000000, "errors": 1000000,
@@ -45,6 +47,8 @@ STEP_LIMITS = {**{k: NUMBERS[k] for k in ("duration", "frames", "render_width", 
                "end_ago_ms": 60000}
 REQUIRED = {"version", "page", "scene", "standalone", "active", "duration", "frames", "width", "height", "dpr"}
 CODE = re.compile("[0-9a-f]{16}")
+# The file name of a script of the page: no address, no parameters.
+SCRIPT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}\.m?js")
 DB_ERRORS = (sqlite3.Error, OSError)
 
 
@@ -143,6 +147,8 @@ async def read_sample(request):
             valid = "quality_steps" in values and type(value) is int and 0 < value <= 1000000
         elif field in CHOICES:
             valid = isinstance(value, str) and value in CHOICES[field]
+        elif field == "long_file":
+            valid = isinstance(value, str) and bool(SCRIPT.fullmatch(value))
         else:
             valid = field in NUMBERS and number(value, NUMBERS[field])
         if not valid:
@@ -251,7 +257,7 @@ class PerformanceMonitor:
             visit.pages[page] = (identity, now, sample["active"])
             await asyncio.to_thread(self.history.record, identity, visit.id,
                                     {**visit.environment, "ip": peer(conn)}, sample)
-        return Response(status_code=204, headers={**PRIVATE, "X-AeroDT-City-Stats": "1"})
+        return Response(status_code=204, headers={**PRIVATE, "X-AeroDT-City-Stats": "1", "X-AeroDT-Longest-Frame": "1"})
 
     async def route(self, conn, receive, session, network):
         path = conn.scope["path"]

@@ -16,7 +16,7 @@ from typing import Awaitable, Callable
 
 import httpx
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 
 from foundation.steady_clock import steady_seconds
 from communication.web.response_compression import TileAwareGZipMiddleware
@@ -817,13 +817,24 @@ def create_app(config=None, *, sources=None, _shared=None):
         jobs.append(asyncio.create_task(physical_input.run()))
         jobs.append(asyncio.create_task(physical_operations.run()))
         # The shared relay prepares both flight choosers once, after startup.
-        # platform.json: vworld_prefetch_radius_m (0 turns it off), _delay_s.
+        # platform.json: vworld_prefetch_radius_m (0 turns it off), _delay_s, and _routes: also the city along the
+        # saved routes, tens of gigabytes and hours of requests to the provider, so only where the operator wants it.
         prefetch_radius = float(settings.get('vworld_prefetch_radius_m', 1500) or 0)
         if prefetch_radius > 0:
-            from communication.external.vworld_prefetch import VWorldPrefetch
+            from communication.external.vworld_prefetch import PREFETCH_LEAVES_FREE, VWorldPrefetch, points_along
             from communication.external.vworld_texture import ASTC_INSTALLED
             app.state.vworld_prefetch = VWorldPrefetch(vworld_tiles, codec='bc', radius_m=prefetch_radius,
                                                        webp_radius_m=500, astc_radius_m=500 if ASTC_INSTALLED else 0)
+            prefetch_routes = bool(settings.get('vworld_prefetch_routes', False))
+
+            def network_state():
+                return vertiport_records.version, route_records.version
+
+            def flight_ways():
+                """The two ends (degrees) of every saved link."""
+                network = route_network.network(route_records.nodes(), route_records.links(), vertiports.list())
+                ends = {end['id']: (end['longitude'], end['latitude']) for end in (*network['nodes'], *network['fatos'])}
+                return [(ends[link['from']], ends[link['to']]) for link in network['links']]
 
             def flight_places():
                 from solutions.aam.flight_simulation.mission.places import place_summaries
@@ -833,18 +844,23 @@ def create_app(config=None, *, sources=None, _shared=None):
                 except (OSError, ValueError, KeyError, TypeError):
                     LOGGER.warning('Drone sites unavailable for V-World prefetch')
                     fields = []
+                try:
+                    ways = points_along(flight_ways()) if prefetch_routes else []
+                except (OSError, ValueError, KeyError, TypeError):
+                    LOGGER.warning('Routes unavailable for V-World prefetch')
+                    ways = []
                 return list(dict.fromkeys(
                     (r['longitude'], r['latitude']) for r in [*ports, *fields]
-                    if isinstance(r.get('longitude'), (int, float)) and isinstance(r.get('latitude'), (int, float))))
+                    if isinstance(r.get('longitude'), (int, float)) and isinstance(r.get('latitude'), (int, float)))), ways
 
             async def prefetch_flight_places():
                 await asyncio.sleep(float(settings.get('vworld_prefetch_delay_s', 60)))
-                places = await asyncio.to_thread(flight_places)
-                await asyncio.to_thread(run_log.log, 'vworld_prefetch_started', 'V-World 3D around vertiports and flight sites',
-                                        data={'places': len(places), 'radius_m': prefetch_radius})
-                status = await app.state.vworld_prefetch.run(places)
-                await asyncio.to_thread(run_log.log, 'vworld_prefetch_finished', 'V-World 3D around vertiports and flight sites',
-                                        data=dict(status))
+                # Counted now, in a quiet moment, or the first new tile a visitor asks for waits for it.
+                await asyncio.to_thread(vworld_tile_records.learn_usage)
+                await app.state.vworld_prefetch.follow(network_state, flight_places,
+                    room=lambda: vworld_tile_records.free_bytes() > PREFETCH_LEAVES_FREE,
+                    report=lambda event, data: asyncio.to_thread(run_log.log, 'vworld_prefetch_' + event,
+                                                                 'V-World 3D around vertiports, flight sites and routes', data=data))
 
             jobs.append(asyncio.create_task(prefetch_flight_places()))
         if not _shared:
@@ -889,7 +905,7 @@ def create_app(config=None, *, sources=None, _shared=None):
     if _shared is None:
         module_cache = budgets['module_cache_bytes'] // 3
         from .solution_assets import mount_solution_assets
-        mount_solution_assets(app, ROOT, module_cache)
+        script_addresses = mount_solution_assets(app, ROOT, module_cache)
         for route, directory in (("/visualization", "visualization/web"),
                 ("/communication", "communication/browser"),
                 ("/visual-assets", "models/visual_assets"),
@@ -1001,7 +1017,12 @@ def create_app(config=None, *, sources=None, _shared=None):
         # in this process it stalled the event loop and the simulation per tile.
         vworld_texture_workers = TextureWorkerPool()
         vworld_key = os.environ.get('AERODT_VWORLD_API_KEY')
-        tile_options = dict(tile_records=vworld_tile_records, texture_workers=vworld_texture_workers,
+
+        def map_open():
+            # A page on this server's own stream, or in one of the visitors' own simulations.
+            return bool(presence.scopes()) or (workspaces is not None and workspaces.describe()["in_use"] > 0)
+
+        tile_options = dict(tile_records=vworld_tile_records, texture_workers=vworld_texture_workers, attended=map_open,
                             tiles_cache_bytes=budgets['tile_cache_bytes'],
                             imagery_cache_bytes=budgets['imagery_cache_bytes'],
                             imagery_cache_entries=budgets['imagery_cache_entries'])
@@ -1754,12 +1775,12 @@ def create_app(config=None, *, sources=None, _shared=None):
 
     @app.get("/", include_in_schema=False)
     async def index(request: Request):
-        # Style sheets carry a revision in their address, modules are asked for
-        # again on every load. Reusing an old HTML document with fresh modules
-        # produces a half-styled, unusable workspace.
-        response = FileResponse(ROOT / "platform/web/index.html",
-                                headers={"Cache-Control": "no-store"})
-        return set_dashboard_profile(request, response)
+        # Style sheets carry a revision in their address, modules the mark of their
+        # content (script_addresses.py). Reusing an old HTML document with fresh
+        # modules produces a half-styled, unusable workspace.
+        page = await asyncio.to_thread(
+            lambda: script_addresses.page((ROOT / "platform/web/index.html").read_text(encoding="utf-8")))
+        return set_dashboard_profile(request, HTMLResponse(page, headers={"Cache-Control": "no-store"}))
 
     app.state.resource_budgets = budgets
     return app

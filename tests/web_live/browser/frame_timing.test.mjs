@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FrameTiming} from '../../../visualization/web/frame_timing.js';
+import {FrameTiming,SteadyFrames} from '../../../visualization/web/frame_timing.js';
 test('long draws distinguish the interval outside Cesium from the new render and stay bounded',()=>{
  const t=new FrameTiming();
  t.complete(90,95,100,31.25,3);
@@ -56,4 +56,22 @@ test('navigation load signal responds to recent frames and ignores a background 
  for(let i=0;i<6;i++){now+=33;t.record(now);}
  assert.ok(t.recentMs>29);assert.equal(t.summary().p50Ms,16);
  const recent=t.recentMs;t.record(now+1000);assert.equal(t.recentMs,recent);
+});
+test('the last interval is given as it was, next to the smoothed one',()=>{
+ const t=new FrameTiming();t.record(100);assert.equal(t.lastMs,0,'no frame before it');
+ t.record(133);assert.equal(t.lastMs,33);t.record(183);assert.equal(t.lastMs,50);
+ assert.ok(t.recentMs<50);
+});
+test('steady frames give the cost between two refresh counts and leave out the odd long one',()=>{
+ const middle=list=>{const s=new SteadyFrames();for(const ms of list)s.add(ms);return s.middle();};
+ const mix=share=>Array.from({length:20},(_,i)=>i<20*share?50:34);
+ assert.equal(middle(mix(0)),34);assert.equal(middle(mix(1)),50);
+ assert.ok(middle(mix(.4))>middle(mix(.3))&&middle(mix(.5))>middle(mix(.4)),'where a median jumps from one to the other');
+ assert.equal(middle([...Array(17).fill(40),300,400,500]),40,'three stalls in twenty are not the cost of a frame');
+ const s=new SteadyFrames(10);assert.ok(Number.isNaN(s.middle()));
+ for(const ms of [0,-3,NaN,1000,4000])s.add(ms);
+ assert.equal(s.count,0,'a pause or a first frame is no interval');
+ for(let i=0;i<25;i++)s.add(i<15?80:40);
+ assert.equal(s.count,10);assert.equal(s.middle(),40,'the newest frames only');
+ s.clear();assert.equal(s.count,0);
 });

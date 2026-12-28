@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {darkCss} from './css_text.mjs';
-import {BuildingTileFocus,BuildingViewCache,BUILDING_PROFILES,buildingCacheBytes,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT} from '../../../visualization/web/building_streaming.js';
+import {BuildingTileFocus,BuildingViewCache,littleMemory,BUILDING_PROFILES,buildingCacheBytes,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT} from '../../../visualization/web/building_streaming.js';
 import {BuildingLayer} from '../../../visualization/web/building_layer.js';
 import {detailFactor} from '../../../visualization/web/height_aware_detail.js';
 
@@ -232,8 +232,12 @@ test('textured cache pressure converges instead of repeatedly refining and evict
   floor=Math.max(floor/1.02,value);focus.update(camera,{height:2000,now});
  }
  assert.equal(writes,1);assert.equal(value,10.824);
- focus.update(camera,{height:500,now:21000});assert.equal(value,10,'a new close-up retries desired detail');
- floor=11;focus.update(camera,{height:500,now:21200});assert.equal(value,11);
+ focus.update(camera,{height:500,now:21000});assert.ok(value<10.824&&value>10,'a new close-up gets its detail back in steps');
+ let now=21000;for(;value>10&&now<23000;)focus.update(camera,{height:500,now:now+=200});
+ assert.equal(value,10,'a new close-up retries desired detail');
+ floor=11;focus.update(camera,{height:500,now:now+=200});assert.equal(value,11);
+ for(let i=0;i<40;i++){floor=Math.max(floor/1.02,value);focus.update(camera,{height:500,now:now+=200});}
+ assert.equal(value,11,'what did not fit is not tried again by a view that stands still');
  focus.setAppearance({quality:'wide'});assert.equal(value,8,'explicit quality clears the held floor');
 });
 
@@ -333,12 +337,14 @@ test('visible ground pick prefers centre then lower screen, not a distant view r
 });
 
 test('12/20 km overview retains native tiles, but orbital view stops requesting',async()=>{
- const tiles={show:false,trimLoadedTiles(){this.trimmed=true;}};let calls=0;
+ const mb=1024*1024,tiles={show:false,cacheBytes:192*mb,totalMemoryUsageInBytes:300*mb};let calls=0;
+ const frame=()=>{tiles.totalMemoryUsageInBytes=Math.min(tiles.totalMemoryUsageInBytes,tiles.cacheBytes);};
  const layer=new BuildingLayer({load:async()=>{calls++;return tiles;},attach:()=>{},nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT});
  layer.update(20000);await new Promise(setImmediate);assert.equal(tiles.show,true);
  for(const h of [8000,12000,20000,60000]){layer.update(h);assert.equal(tiles.show,true);}
- assert.equal(calls,1);layer.update(130000,0);assert.equal(tiles.show,false);assert.equal(tiles.trimmed,undefined);
- layer.update(130000,15001);assert.equal(tiles.trimmed,true,'sustained orbital views eventually release the cache');
+ assert.equal(calls,1);layer.update(130000,0);assert.equal(tiles.show,false);assert.equal(tiles.cacheBytes,192*mb);
+ for(let now=15001;now<20000;now+=200){layer.update(130000,now);frame();}
+ assert.equal(tiles.totalMemoryUsageInBytes,0,'sustained orbital views eventually release the cache');
 });
 
 test('ground-space shader and clip box share the same forward focus; height alone never hides the city',()=>{
@@ -444,6 +450,32 @@ test('BC keeps a smaller cold city without shrinking the budget for the current 
   focus.setAppearance({quality,opacity:.8});
   assert.equal(tiles.cacheBytes+tiles.maximumCacheOverflowBytes,total);
  }
+});
+test('about one place the BC city keeps what a turn needs, a flight or a lean display only the cold amount',()=>{
+ const mb=1024*1024,total=896*mb,at=(lon,lat)=>({positionCartographic:{longitude:lon*Math.PI/180,latitude:lat*Math.PI/180}});
+ const run=(extra={},fly=0)=>{
+  const tiles={...buildingTileOptions(cesium(),{textured:true}),aerodtTextureCodec:'bc',
+   _selectedTiles:Array.from({length:100},()=>({content:{geometryByteLength:.4*mb,texturesByteLength:1.6*mb,batchTableByteLength:0}}))};
+  const focus=new BuildingTileFocus(cesium(),tiles,{textured:true});focus.setAppearance();
+  let now=0;const pass=seconds=>{for(const end=now+seconds*1000;now<end;now+=200){
+   focus.update(at(127+fly*now/1000,37.5),{height:900,frameMs:33,targetFps:30,now,...extra});
+   assert.equal(tiles.cacheBytes+tiles.maximumCacheOverflowBytes,total);}};
+  return {tiles,focus,pass};
+ };
+ const still=run();still.pass(4);assert.equal(still.tiles.cacheBytes,192*mb,'a short stop changes nothing');
+ still.pass(20);assert.equal(still.tiles.cacheBytes,500*mb);
+ still.focus.setAppearance({opacity:.8});assert.equal(still.tiles.cacheBytes,500*mb,'a saved setting that comes again drops nothing');
+ const flight=run({},60/88000);flight.pass(60);assert.equal(flight.tiles.cacheBytes,192*mb);
+ const lean=run({efficient:true});lean.pass(60);assert.equal(lean.tiles.cacheBytes,192*mb);
+ const hybrid=run({rangeOverride:2000});hybrid.pass(60);assert.equal(hybrid.tiles.cacheBytes,192*mb);
+});
+test('a small computer keeps no more of the city than before, also where the browser does not say how much memory it has',()=>{
+ const pc=(navigator,isSecureContext)=>littleMemory({navigator,isSecureContext});
+ assert.equal(pc({deviceMemory:4,hardwareConcurrency:8},true),true);assert.equal(pc({deviceMemory:8,hardwareConcurrency:4},true),false);
+ // Another computer on the network has the page by http: no `deviceMemory` there (Edge 2026-12-29).
+ assert.equal(pc({hardwareConcurrency:4},false),true);assert.equal(pc({hardwareConcurrency:16},false),false);
+ // A browser that never says (Firefox, Safari), and no browser at all.
+ assert.equal(pc({hardwareConcurrency:4},true),false);assert.equal(littleMemory({}),false);
 });
 test('the BC idle policy leaves plain and WebP loading budgets alone',()=>{
  for(const textured of [false,true]){

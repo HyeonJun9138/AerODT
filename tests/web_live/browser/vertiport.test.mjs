@@ -416,10 +416,8 @@ test('the globe gives that ground to the building layers and takes it back', () 
   assert.match(globeSource, /this\.clipTilesets\(footprintsOf\(layouts\)\)/,
     'while clipping keeps the pushed-out outline, so no wall shows a sliver');
   assert.match(globeSource, /ClippingPolygonCollection/, 'and a streamed tileset is clipped to the same outlines');
-  // The outlines themselves, not how many: a deck cleared further out, or a
-  // building found under it, is a new set of the same size.
-  assert.match(globeSource, /if \(tileset\.aerodtClippedRings === rings\) continue;/,
-    'a tileset already carrying these outlines is left alone, so its tiles are not dropped every pass');
+  assert.match(globeSource, /cutTileset\(C, tileset, rings\)/,
+    'a tileset already carrying these outlines is left alone, so its tiles are not dropped every pass (clip_tileset.test.mjs)');
 });
 
 test('a deck is lit the way an aerodrome is: green where you touch down, green and blue on the taxi routes', () => {
@@ -2227,6 +2225,166 @@ test('a city-wide camera jump builds the closest deck and structure first, at mo
   layer.destroy();assert.equal(listeners.size,0);
 });
 
+// `paced` is the main map: parts come up while somebody turns it, so they take turns with the pictures.
+const pacedCity=async(ports,{pictures=null,platform=layout.platform}={})=>{
+  const entities=new Entities(),v=viewerWith(entities),listeners=new Set();
+  const camera=v.scene.camera={positionWC:{x:127000,y:37500,z:120000}};
+  v.scene.preUpdate={addEventListener:f=>{listeners.add(f);return ()=>listeners.delete(f);}};
+  v.scene.frameState={frameNumber:0};
+  const layer=new VertiportLayer(C,v,layerOptions({groundHeights:async pts=>pts.map(()=>24),paced:true}));
+  if(pictures)layer.aprons.ready=pictures;
+  const sites=ports.map(dx=>({...record,id:'port-'+dx,layout:{...layout,platform:{...platform},frame:{...layout.frame,longitude:127+dx}}}));
+  await layer.show(sites);
+  const has=(id,suffix)=>Boolean(byId(entities,'vertiport:'+id+':'+suffix));
+  return {layer,camera,sites,entities,listeners,tick(){v.scene.frameState.frameNumber++;for(const fn of listeners)fn(v.scene);},
+    built:()=>sites.flatMap(r=>['platform','deck'].filter(part=>has(r.id,part)).map(part=>r.id.slice(5)+' '+part))};
+};
+
+test('while somebody watches, one part of one vertiport is built a frame, the nearest first and its walls before its deck',async()=>{
+  const city=await pacedCity([2,0,1]);
+  assert.deepEqual(city.built(),[]);
+  city.camera.positionWC.z=600;
+  const order=[];
+  let last=[];
+  for(let frame=0;frame<8;frame++){
+    city.tick();
+    const now=city.built(),added=now.filter(part=>!last.includes(part));
+    assert.ok(added.length<=1,`frame ${frame}: ${added}`);
+    order.push(...added);last=now;
+  }
+  assert.deepEqual(order,['0 platform','0 deck','1 platform','1 deck','2 platform','2 deck']);
+  assert.equal(city.layer.decksPending,0);
+  city.layer.destroy();assert.equal(city.listeners.size,0);
+});
+
+test('a deck waits for its picture without holding up the vertiports behind it',async()=>{
+  const painted=new Set(),asked=[];
+  const city=await pacedCity([0,1],{pictures:(l,name,options,ask)=>{const id=String(l.frame.longitude-127);if(ask)asked.push(id);return painted.has(id);}});
+  city.camera.positionWC.z=600;
+  for(let frame=0;frame<4;frame++)city.tick();
+  assert.deepEqual(city.built(),['0 platform','1 platform']);
+  assert.equal(city.layer.decksPending,2,'the first view still waits for them');
+  assert.deepEqual([...new Set(asked)],['0'],'only the nearest is asked for');
+  painted.add('1');city.tick();
+  assert.deepEqual(city.built(),['0 platform','1 platform','1 deck']);
+  painted.add('0');city.tick();city.tick();
+  assert.equal(city.built().length,4);assert.equal(city.layer.decksPending,0);
+  city.layer.destroy();
+});
+
+test('what a camera leaves behind goes one part at a time, the farthest first, and nothing is built in such a frame',async t=>{
+  t.mock.timers.enable({apis:['Date']});
+  let now=5000;t.mock.method(performance,'now',()=>now);
+  const city=await pacedCity([0,0.1,0.2]);
+  city.camera.positionWC.z=600;
+  for(let frame=0;frame<8;frame++)city.tick();
+  assert.equal(city.built().length,6);
+  city.camera.positionWC.x=70000;
+  const gone=[];
+  let last=city.built();
+  for(let frame=0;frame<40&&last.length;frame++){
+    now+=33;city.tick();
+    const left=city.built(),went=last.filter(part=>!left.includes(part));
+    assert.ok(went.length<=1,`frame ${frame}: ${went}`);
+    gone.push(...went);last=left;
+  }
+  assert.equal(gone.length,6);
+  assert.deepEqual(gone.slice(0,3).map(part=>part.split(' ')[1]),['deck','deck','deck'],'the decks are the farther out of their range');
+  // Back at once: what still stands stays, what went comes up again in its turn, not in a frame that lets go.
+  city.camera.positionWC.x=127000;
+  for(let frame=0;frame<8;frame++){now+=33;city.tick();}
+  assert.equal(city.built().length,6);
+  // While something nearer is still to be put up, letting go waits longer.
+  city.camera.positionWC.x=70000;now+=5000;city.tick();
+  assert.equal(city.built().length,5);
+  city.layer.destroy();
+});
+
+test('a building whose ground is measured again is moved, not built again',async()=>{
+  const city=await pacedCity([0],{platform:{...layout.platform,height_m:30}});
+  city.camera.positionWC.z=600;
+  for(let beat=0;beat<8;beat++){city.tick();city.layer.tickLights(beat);}
+  const {layer,sites}=city,id=sites[0].id;
+  const {primitive,extras}=layer.bases.byId.get(id);
+  assert.equal(primitive.modelMatrix.origin.z,24);
+  layer.groundCache.clear();layer.groundHeights=async points=>points.map(()=>31);
+  await layer.place(id,layer.records.get(id));
+  for(let beat=8;beat<12;beat++){city.tick();layer.tickLights(beat);}
+  const after=layer.bases.byId.get(id);
+  assert.equal(after.primitive,primitive,'the same geometry');
+  assert.deepEqual(after.extras.map(extra=>extra.primitive),extras.map(extra=>extra.primitive),'and the finer parts round it');
+  assert.equal(after.primitive.modelMatrix.origin.z,31,'on the new ground');
+  assert.equal(layer.deckTop(id),61);
+  layer.destroy();
+});
+
+test('under a cover as many are built as fit into a frame, and pictures are not waited for',async()=>{
+  const city=await pacedCity([0,1,2],{pictures:()=>false});
+  city.layer.covered=true;
+  city.camera.positionWC.z=600;
+  for(let frame=0;frame<3;frame++)city.tick();
+  assert.equal(city.built().length,6);
+  city.layer.destroy();
+});
+
+test('a vertiport replaced in view is there again in the same frame, a new one waits for its turn',async()=>{
+  const city=await pacedCity([0]);
+  city.camera.positionWC.z=600;
+  city.tick();city.tick();city.tick();
+  assert.deepEqual(city.built(),['0 platform','0 deck']);
+  const {layer,sites,entities}=city;
+  const renamed={...sites[0],name:'새 이름'};
+  await layer.show([renamed,{...record,id:'port-3',layout:{...layout,frame:{...layout.frame,longitude:127.001}}}]);
+  assert.ok(byId(entities,'vertiport:port-0:platform')&&byId(entities,'vertiport:port-0:deck'),'nothing blinks');
+  assert.equal(byId(entities,'vertiport:port-3:platform'),undefined);
+  city.tick();
+  assert.ok(byId(entities,'vertiport:port-3:platform'));
+  layer.destroy();
+});
+
+test('a part that cannot be drawn is left out, and neither the frame nor the vertiports behind it stop for it',async t=>{
+  const warned=t.mock.method(console,'warn',()=>{});
+  const city=await pacedCity([0,.001],{pictures:()=>true}),{layer}=city,painting=layer.painting;
+  let canvases=false;
+  layer.painting=function(record){if(!canvases&&record.id==='port-0')throw new TypeError('no 2D context');return painting.call(this,record);};
+  city.camera.positionWC.z=600;
+  // The engine calls this inside its own frame: whatever is thrown there ends its loop.
+  for(let frame=0;frame<8;frame++)assert.doesNotThrow(()=>city.tick());
+  assert.deepEqual(city.built(),['0 platform','0.001 platform','0.001 deck']);
+  assert.equal(warned.mock.callCount(),1,'said once, not every frame');
+  assert.equal(layer.decksPending,0,'and the first view does not wait for it');
+  // The next time the camera comes, it is tried again.
+  canvases=true;layer.releaseParts('port-0',layer.deckDetails.get('port-0'),'deck');
+  city.tick();
+  assert.equal(city.built().length,4);
+  // A part that cannot be let go cleanly does not stop the frame either, and is not tried again in every frame.
+  layer.releaseParts=()=>{throw new TypeError('gone already');};
+  city.camera.positionWC.z=1e6;layer.lastRelease=undefined;
+  for(let frame=0;frame<4;frame++)assert.doesNotThrow(()=>{layer.lastRelease=undefined;city.tick();});
+  assert.equal(warned.mock.callCount(),5,'each of the four parts once');
+  layer.destroy();
+});
+
+test('on a handheld page a preview, which no finer deck takes over from close by, is painted in full',async()=>{
+  globalThis.matchMedia=query=>({matches:query==='(pointer: coarse)'});
+  let Phone;
+  try{({VertiportLayer:Phone}=await import('../../../visualization/web/vertiport_layer.js?handheld'));}
+  finally{delete globalThis.matchMedia;}
+  const layer=new Phone(C,viewerWith(new Entities()),layerOptions({groundHeights:async p=>p.map(()=>24)}));
+  const saved={...record,name:'손안의 허브'};
+  assert.equal(layer.painting(saved).pixelsPerMetre,6);
+  assert.equal(layer.painting({...saved,id:'__preview__'}).pixelsPerMetre,12);
+  layer.destroy();
+});
+
+test('a layer that is not paced, or has no frames to wait for, builds everything in range at once',async()=>{
+  const still=new VertiportLayer(C,viewerWith(new Entities()),layerOptions({groundHeights:async p=>p.map(()=>24),paced:true}));
+  assert.equal(still.paced,false);assert.equal(still.aprons,null);
+  await still.show([record]);
+  assert.ok(byId(still.entities,'vertiport:vp-1:deck'));
+  still.destroy();
+});
+
 test('landing panels cover taxi paint only inside the touchdown circle and leave its legend on top',()=>{
  const cfg={...layout,edges:[{id:'lane',from:'F1',to:'F2',width_m:8.4,points_m:[[-18,15],[18,15]]}]};
  const {canvas,pixelsPerMetre:ppm}=paintApron(cfg,'기준',createCanvas);
@@ -2279,4 +2437,43 @@ test('a displayed terminal keeps its construction inputs and no duplicate arrays
     assert.deepEqual([...shape.attributes.position.values],g.positions);
     assert.deepEqual([...shape.indices],g.indices);
   }
+});
+
+test('what stands round a deck leaves a frame with a deck part alone, for six frames in a row at most', async () => {
+  const entities=new Entities(),v=viewerWith(entities);
+  v.scene.camera={positionWC:{x:0,y:0,z:0}};
+  const layer=new VertiportLayer(C,v,layerOptions({groundHeights:async p=>p.map(()=>24)}));
+  await layer.show([record]);
+  const asked=[];layer.bases.tick=admit=>{asked.push(admit);return 0;};
+  layer.paced=true;layer.covered=false;v.scene.frameState={frameNumber:20};
+  layer.lastDeckFrame=undefined;layer.tickLights(1);
+  layer.lastDeckFrame=20;v.scene.frameState.frameNumber=21;layer.tickLights(2);   // the engine has counted on since
+  v.scene.frameState.frameNumber=22;layer.tickLights(3);
+  assert.deepEqual(asked,[true,false,true]);
+  asked.length=0;
+  for(let frame=30;frame<44;frame++){layer.lastDeckFrame=frame;v.scene.frameState.frameNumber=frame+1;layer.tickLights(frame);}
+  assert.deepEqual(asked.map(Number).join(''),'00000010000001');
+  asked.length=0;layer.covered=true;layer.lastDeckFrame=50;v.scene.frameState.frameNumber=51;layer.tickLights(60);
+  assert.deepEqual(asked,[true],'behind a cover everything is built at once');
+  layer.destroy();
+});
+test('a display found slow keeps the decks that stand as they were built, and nothing leaves its batch', async () => {
+  const entities=new Entities(),v=viewerWith(entities),fns=new Set();
+  const camera=v.scene.camera={positionWC:{x:129000,y:37500,z:10}};
+  v.scene.preUpdate={addEventListener:f=>{fns.add(f);return ()=>fns.delete(f)}};
+  const tick=()=>{for(const f of fns)f(v.scene)};
+  const a=new VertiportLayer(C,v,layerOptions({groundHeights:async p=>p.map(()=>24)}));
+  await a.show([record]);tick();
+  const part=s=>byId(entities,'vertiport:vp-1:'+s),range=(s,kind)=>part(s)[kind].distanceDisplayCondition;
+  const ranges=()=>[range('deck','polygon'),range('platform','polygon'),range('facade:0','wall'),range('charger:C1','box')];
+  const built=ranges();
+  assert.equal(a.setPerformanceOptions({detailDistance:3000,structureDistance:6000}),true);
+  assert.ok(ranges().every((r,i)=>r===built[i]),'the very same ranges, for an equal new one is a change to the engine');
+  assert.equal(range('marker','point').near,3000);assert.equal(range('name','label').far,3000);
+  // Out of reach it is let go, and what comes back has the new range.
+  camera.positionWC.x=140000;tick();assert.equal(part('deck'),undefined);
+  camera.positionWC.x=129000;tick();assert.equal(range('deck','polygon').far,3000);
+  // More is asked for by a person, and is seen at once.
+  a.setPerformanceOptions({detailDistance:8000});assert.equal(range('deck','polygon').far,8000);
+  a.destroy();
 });

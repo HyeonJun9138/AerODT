@@ -3,6 +3,7 @@ import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.
 import {aircraftState,watchSnapshot,watchSchedule,watchDeck,watchSky,watchSurfaces} from './watch_projection.js';
 import {nearestWeather,weatherSymbol} from '../../../../../platform/web/vertiport_operations.js';
 import {DAY,WatchClock,WatchSlices,trafficAt,parkedAt,clockText,regionalDay,watchBounds} from './watch_day.js';
+import {TrackReader,trackOf} from './watch_tracks.js';
 import {portName,watchPanel} from './watch_panel.js';
 
 const base='/api/v1/aam-watch/';
@@ -18,6 +19,22 @@ async function read(url,signal,cache='no-store'){
   const response=await fetch(url,{cache,signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
   if(!response.ok)throw new Error(String(response.status));
   return response.json();
+}
+
+const tracks=new TrackReader();
+// The server's clock and, unless it is the day already `known`, that day with its tracks. The minute on the clock is
+// asked for at once. The page calls this while the loading cover still stands (`ahead`), so that the map is uncovered
+// with its aircraft on it.
+export async function openWatchDay(signal,known){
+  const before=Date.now(),{utc_ms,revision}=await read(base+'clock',signal),after=Date.now();
+  const found={utc_ms,revision,before,after};
+  if(revision===known)return found;
+  const path=base+revision+'/',day=await read(path+'day',signal,'default');
+  const clock=new WatchClock(day.start,day.playback_seconds);
+  clock.calibrate(utc_ms,before,after);
+  const slices=new WatchSlices(day,(key,request)=>tracks.read(path+key,AbortSignal.any([request,AbortSignal.timeout(12000)])));
+  slices.at(clock.seconds(after),after);
+  return {...found,day,clock,slices};
 }
 
 export class OperationsWatch{
@@ -118,8 +135,28 @@ export class OperationsWatch{
       if(e.key==='Escape'&&this.view&&!this.document.querySelector('dialog[open]')){this.hide();e.preventDefault();}
     },{signal:this.session.signal,capture:true});
     this.window.addEventListener('pagehide',()=>this.destroy(),{signal:this.session.signal});
+    // This is the engine's own frame: a fault that left it would stop the map for good. After one the tick places them.
+    this.unfollow=this.globe.viewer.scene.postRender?.addEventListener(()=>{
+      try{this.follow();}catch(error){this.unfollow?.();this.unfollow=null;console.warn('Watch marks left to the tick',error);}
+    });
     this.tick();
     return this;
+  }
+  // The dots and the city plates are placed in the frame that moves the map. Placed by the tick alone they stood still
+  // for two or three pictures of a turn or a zoom and then jumped.
+  follow(){
+    if(!this.day)return;
+    const {Matrix4}=this.globe.C,{viewMatrix,frustum:{projectionMatrix}}=this.globe.viewer.camera,seen=this.seen??={};
+    if(Matrix4.equals(viewMatrix,seen.view)&&Matrix4.equals(projectionMatrix,seen.lens))return;
+    seen.view=Matrix4.clone(viewMatrix,seen.view);seen.lens=Matrix4.clone(projectionMatrix,seen.lens);
+    this.panel.overview(this.globe,this.day,this.traffic);
+  }
+  // Answers when the aircraft of the minute stand on the map, when the day cannot be had, or after `limitMs`.
+  drawn(limitMs){
+    return new Promise(resolve=>{
+      const late=setTimeout(resolve,limitMs);
+      this.shown=()=>{this.shown=null;clearTimeout(late);resolve();};
+    });
   }
   setResting(rested){
     this.rested=rested;
@@ -130,7 +167,7 @@ export class OperationsWatch{
   resume(){
     clearTimeout(this.timer);
     if(this.rested||this.document.hidden){
-      this.slices?.close();this.syncRequest?.abort();this.weatherRequest?.abort();
+      this.slices?.rest();this.syncRequest?.abort();this.weatherRequest?.abort();
     }else{this.nextClock=this.nextWeather=this.lastUI=0;this.epoch=--nextEpoch;this.tick();}
   }
   toggle(id){
@@ -236,11 +273,11 @@ export class OperationsWatch{
   track(id){
     const row=this.find(id);
     if(!row||row.phase==='parked')return null;
-    const points=[];
-    for(let i=row.index;i>=0;i--){
-      const [t,x,y,z]=row.points[i];
-      if(this.time-t/10>40||row.points[i+1]?.[0]-t>30)break;
-      points.push([x/1e7,y/1e7,z/10,t/10]);
+    const points=[],{columns:c,from,length}=trackOf(row.points);
+    for(let at=from+row.index;at>=from;at--){
+      const t=c.time[at];
+      if(this.time-t/10>40||(at+1<from+length&&c.time[at+1]-t>30))break;
+      points.push([c.lon[at]/1e7,c.lat[at]/1e7,c.alt[at]/10,t/10]);
     }
     return {entity_id:id,flight_id:row.flight.id,flying:!row.ground,points:points.reverse(),
       surface_references:watchSurfaces(this.day,row.flight)};
@@ -290,26 +327,23 @@ export class OperationsWatch{
   async refreshClock(){
     this.syncRequest?.abort();
     this.syncRequest=new AbortController();
-    const {signal}=this.syncRequest,before=Date.now();
-    this.nextClock=before+60000;
+    const {signal}=this.syncRequest,{ahead}=this;
+    this.ahead=null;
+    this.nextClock=Date.now()+60000;
     try{
-      const {utc_ms,revision}=await read(base+'clock',signal);
-      const after=Date.now();
-      if(signal.aborted)return;
-      if(this.revision!==revision){
-        const path=base+revision+'/';
-        const day=await read(path+'day',signal,'default');
-        if(signal.aborted)return;
+      const {day,revision,clock,slices,utc_ms,before,after}=await (ahead??openWatchDay(signal,this.revision));
+      if(signal.aborted){slices?.close();return;}
+      if(day){
         for(const port of Object.values(day.ports))port.name=portName(port.name,this.english);
         this.slices?.close();this.epoch=--nextEpoch;
-        this.day=day;this.revision=revision;this.clock=new WatchClock(day.start,day.playback_seconds);
-        this.slices=new WatchSlices(day,(key,request)=>read(path+key,request,'default'));
+        this.day=day;this.revision=revision;this.clock=clock;this.slices=slices;
         this.traffic=[];this.parked=[];this.showRegion(this.region,true);this.skyKey='';this.nextWeather=0;
       }
       this.clock.calibrate(utc_ms,before,after);this.connected=true;
     }catch{
       if(signal.aborted)return;
       this.connected=false;this.nextClock=Date.now()+5000;
+      this.shown?.();
     }
   }
   async refreshWeather(){
@@ -357,7 +391,8 @@ export class OperationsWatch{
     }else{
       const rollover=this.checkDay(now);
       if(now>=this.nextWeather)this.refreshWeather();
-      const time=this.clock.seconds(now),slot=this.slices.at(time,now);
+      const time=this.clock.seconds(now),slot=this.slices.at(time,now,{speed:this.clock.speed,
+        runsOn:this.traffic.some(row=>row.interval&&row.interval.end===undefined)});
       if(!slot.rows)message=slot.failed?t('항적 연결 실패. 재시도 중','Track unavailable. Retrying'):t('항적 불러오는 중','Loading tracks');
       else if(!this.connected)message=t('서버 연결 확인 중. 마지막 시각 기준','Reconnecting. Using last clock offset');
       if(time<this.time-1||Math.abs(time-this.time)>Math.max(25,this.clock.speed))this.epoch=--nextEpoch;
@@ -380,6 +415,7 @@ export class OperationsWatch{
         this.panel.regions(this.traffic);
         const snapshot=watchSnapshot(this.globe.C,this.day,this.traffic.concat(this.parked),time,this.speed,this.epoch,++this.sequence);
         this.globe.replace(snapshot);this.onFrame(snapshot);this.globe.viewer.scene.requestRender();
+        if(slot.rows)this.shown?.();
       }
       this.resizeCountryView();
       this.panel.overview(this.globe,this.day,this.traffic);
@@ -408,8 +444,8 @@ export class OperationsWatch{
   }
   destroy(){
     if(this.session.signal.aborted)return;
-    this.session.abort();clearTimeout(this.timer);
-    this.syncRequest?.abort();this.weatherRequest?.abort();this.slices?.close();
+    this.session.abort();clearTimeout(this.timer);this.unfollow?.();
+    this.syncRequest?.abort();this.weatherRequest?.abort();this.slices?.close();tracks.close();
     if(this.sceneControl){
       // Return the planner's own controls so it retains its departure conditions.
       this.settingsHome?.append(this.settings);

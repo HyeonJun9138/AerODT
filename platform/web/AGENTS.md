@@ -173,11 +173,10 @@ AeroDT 웹 GUI는 지도 위에 놓이는 저채도 청회색 항공, 관제 인
   background: var(--panel-glass);
   border: 1px solid var(--glass-border);
   border-radius: 12px;
-  backdrop-filter: blur(var(--display-panel-blur, 14px)) saturate(.8);
 }
 ```
 
-텍스트가 흐려질 정도로 투명도를 낮추거나, 배경 blur를 컴포넌트별 애니메이션으로 바꾸지 않는다. 저사양 환경과 reduced motion에서도 읽을 수 있어야 한다.
+텍스트가 흐려질 정도로 투명도를 낮추지 않는다. 움직이는 지도 위의 면에는 `backdrop-filter`를 쓰지 않는다. 지도가 그려질 때마다 다시 흐려지기 때문이다. 유리 밑에는 지도의 평균색 `--adt-color-surface-under`가 깔려 색조를 지킨다. 저사양 환경과 reduced motion에서도 읽을 수 있어야 한다.
 
 ### 모서리와 크기
 

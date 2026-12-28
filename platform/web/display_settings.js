@@ -4,10 +4,11 @@
 // What a browser kept under the old row's key is not read.
 export function displayQualitySetting({document,applyLabels=()=>{}}={}) {
   let mode='auto',resolution;
+  // The size of the text only. A custom property that changes on <html> restyles every element of the page, 13 ms on
+  // a desktop and 45 ms on a slowed phone, so nothing that follows the map's own grade is written there: that grade
+  // changes in the middle of a turn.
   const update=profile=>{
-    const root=document?.documentElement;
-    root?.style.setProperty('--display-text-scale',String(profile.textScale));
-    root?.style.setProperty('--display-panel-blur',profile.mode==='efficient'||profile.tier==='constrained'?'6px':'14px');
+    document?.documentElement.style.setProperty('--display-text-scale',String(profile.textScale));
     applyLabels(profile.labelPercent);
   };
   const calibrate=async options=>resolution?.calibrate(options);

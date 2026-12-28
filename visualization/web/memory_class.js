@@ -58,4 +58,7 @@ export const HANDHELD=Object.freeze({
   // The longest side of a painted texture (a vertiport apron 4096) and of an Earth picture (the city lights 8192,
   // clouds and water 4096).
   paintedPixels:2048,earthPixels:2048,
+  // Painted decks kept as canvases (vertiport_paint.js: 48 on a desktop) and how finely one is painted, in pixels a
+  // metre (12): where the close deck takes over, 420 to 640 m away, a phone shows three of its pixels to the metre.
+  paintings:4,paintedPerMetre:6,
 });

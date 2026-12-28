@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {airframeShadowWeight,compileShadersInParallel,stageAirframe} from '../../../visualization/web/parallel_shader_compile.js';
+import {readFileSync} from 'node:fs';
+import {airframeShadowWeight,compileShadersInParallel,prelinkEnvironment,stageAirframe,heldBack} from '../../../visualization/web/parallel_shader_compile.js';
 
 // A WebGL stand-in that records calls and completes background links on demand.
 function glWith({extension = true} = {}) {
@@ -148,8 +149,8 @@ test('outside the globe pass one finished program a frame is handed to Cesium; t
   handle.release();
 });
 
-test('the flight room starts BRDF, radiance, diffuse and reflection links on its own context without blocking its cameras',async()=>{
-  const {prelinkEnvironment}=await import('../../../visualization/web/parallel_shader_compile.js');
+// A scene whose engine works out the light round its models, and every program it took from the cache for that.
+function lightScene(){
   const {C}=cesium(),context={_gl:glWith()},warmed=[],owned=[],done=new Set(),ticks=[];
   Object.assign(C,{_shadersBrdfLutGeneratorFS:'brdf',_shadersAtmosphereCommon:'atmo',
     _shadersComputeRadianceMapFS:'radiance',_shadersComputeIrradianceFS:'irradiance',
@@ -166,6 +167,10 @@ test('the flight room starts BRDF, radiance, diffuse and reflection links on its
     return acquire(options.fragmentShaderSource);
   }};
   const scene={context,frameState:{frameNumber:5},preUpdate:{addEventListener:f=>{ticks.push(f);return ()=>ticks.splice(ticks.indexOf(f),1);}}};
+  return {C,scene,owned,warmed,done,ticks};
+}
+test('the flight room starts BRDF, radiance, diffuse and reflection links on its own context without blocking its cameras',()=>{
+  const {C,scene,owned,warmed,done,ticks}=lightScene();
   const dispose=prelinkEnvironment(C,scene);
   assert.equal(owned.length,4);
   assert.deepEqual(owned.map(p=>p.s.sources??p.s).sort(),[['atmo','radiance'],'brdf',['irradiance'],'reflectF']);
@@ -174,6 +179,44 @@ test('the flight room starts BRDF, radiance, diffuse and reflection links on its
   assert.equal(owned[0].refs,0);assert.equal(owned[2].refs,1);
   dispose();assert.equal(ticks.length,0);assert.ok(owned.every(p=>p.refs===0));
   assert.equal(prelinkEnvironment(C,{}),null);
+});
+
+test('a page that keeps no unused programs holds those of its light, linked or not, until it lets go of them',()=>{
+  const {C,scene,owned,done,ticks}=lightScene();
+  const dispose=prelinkEnvironment(C,scene,{hold:true});
+  for(const program of owned.slice(0,3))done.add(program);
+  scene.frameState.frameNumber++;ticks[0]();
+  assert.ok(owned.every(p=>p.refs===1),'the trees that need them come minutes later');
+  assert.equal(dispose.pending(),true);
+  done.add(owned[3]);scene.frameState.frameNumber++;ticks[0]();
+  assert.equal(ticks.length,0,'nothing is asked for in the frames after');assert.equal(dispose.pending(),false);
+  assert.ok(owned.every(p=>p.refs===1));
+  dispose();dispose();assert.ok(owned.every(p=>p.refs===0),'once each');
+  const linked=lightScene();
+  linked.C.DrawCommand.prototype.aerodtParallelCompile={warm:()=>true};
+  const release=prelinkEnvironment(linked.C,linked.scene,{hold:true});
+  assert.equal(linked.ticks.length,0);assert.ok(linked.owned.every(p=>p.refs===1));
+  release();assert.ok(linked.owned.every(p=>p.refs===0));
+});
+
+test('a program of the light that fails to link, as in a lost context, does not stop the frame it was tried in',()=>{
+  const {C,scene,owned,done,ticks}=lightScene(),compiler=C.DrawCommand.prototype.aerodtParallelCompile,warm=compiler.warm;
+  const dispose=prelinkEnvironment(C,scene,{hold:true});
+  compiler.warm=(gl,shader,frame)=>{if(shader===owned[1])throw new Error('Program failed to link.');return warm(gl,shader,frame);};
+  done.add(owned[0]);scene.frameState.frameNumber++;
+  assert.doesNotThrow(()=>ticks[0](),'the engine stops drawing for good when a frame throws');
+  assert.deepEqual(owned.map(p=>p.refs),[1,0,1,1],'left to the pass that uses it, if one ever does');
+  done.add(owned[2]);done.add(owned[3]);scene.frameState.frameNumber++;ticks[0]();
+  assert.equal(ticks.length,0);dispose();assert.ok(owned.every(p=>p.refs===0));
+});
+
+test('the map links the same programs of its light beside its frames, on every device, once its compiler is there',()=>{
+  // Left to the engine they were linked inside the frames that first ran them: 0.25 to 0.4 s with the first aircraft on a
+  // phone, which has no warm-up, and 0.06, 0.1 and 0.3 to 0.5 s at the first vertiport beside surveyed trees everywhere.
+  // A handheld page throws an unused program away in the next frame (shader_retention.js, no programs kept).
+  const globe=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
+  const compiler=globe.indexOf('\n    this.parallelCompile=compileShadersInParallel(C);'),light=globe.indexOf('\n    prelinkEnvironment(C,v.scene,{hold:this.handheld});');
+  assert.ok(compiler>0&&light>compiler&&light<globe.indexOf('warmUpShaders() {'));
 });
 
 test('heavy material links share an in-flight limit across staging and first draw, independent of simple terrain', () => {
@@ -636,3 +679,72 @@ test('where a person waits for the aircraft a frame links as many finished progr
   assert.deepEqual(frame(3),[true,true,true,true,false,false],'without a time it is one a frame');
   compiler.release();
 });
+
+test('the plain program of a new shape is not linked for a check that compares nothing',()=>{
+  const {C,executed}=cesium(),gl=glWith();
+  C.VERSION='1.143.0';
+  const made=[];
+  C.ShaderProgram={replaceCache(){const s=reflectingShaderOf(gl);made.push(s);return s;}};
+  const own=C.ShaderProgram.replaceCache,compiler=compileShadersInParallel(C);
+  const links=()=>gl.calls.filter(c=>c[0]==='link').length;
+  // what a Primitive does when it is made: the program, then the look at its attributes
+  const plain=C.ShaderProgram.replaceCache({});
+  void plain.vertexAttributes;
+  assert.equal(links(),0,'made and looked at without a link');
+  assert.equal(plain._program,undefined);
+  assert.equal(Object.hasOwn(plain,'vertexAttributes'),false,'that one time only');
+  // if it is drawn after all it takes the way of every other program
+  const draw=new C.DrawCommand({_shaderProgram:plain,pass:C.Pass.OPAQUE}),context={_gl:gl};
+  draw.execute(context);
+  assert.equal(executed.length,0);assert.equal(links(),1);
+  gl.done.add(gl.calls.find(c=>c[0]==='link')[1]);
+  draw.execute(context);
+  assert.equal(executed.length,1);assert.equal(links(),1,'the background link itself');
+  assert.equal(plain._program,gl.calls.find(c=>c[0]==='link')[1]);
+  // a program warmed before anybody looked at it is reflected in full, not answered with nothing
+  const warmed=C.ShaderProgram.replaceCache({});
+  assert.equal(compiler.warm(gl,warmed,20),false);
+  gl.done.add(gl.calls.filter(c=>c[0]==='link').at(-1)[1]);
+  assert.equal(compiler.warm(gl,warmed,21),true);
+  assert.ok(warmed._program);assert.equal(warmed.vertexAttributes,warmed._vertexAttributes);
+  // one that is linked already answers for itself
+  C.ShaderProgram.replaceCache({});
+  compiler.release();
+  assert.equal(C.ShaderProgram.replaceCache,own);
+});
+
+test('without background links, or on another engine, a new shape is checked as before',()=>{
+  for(const [version,extension] of [['1.144.0',true],['1.143.0',false]]){
+    const {C}=cesium(),gl=glWith({extension});
+    C.VERSION=version;
+    C.ShaderProgram={replaceCache:()=>reflectingShaderOf(gl)};
+    const compiler=compileShadersInParallel(C),shader=C.ShaderProgram.replaceCache({});
+    void shader.vertexAttributes;
+    assert.ok(shader._program,`${version} ${extension}`);
+    compiler.release();
+  }
+});
+
+test('a shape whose draw was put off says so until it has been drawn',()=>{
+  const {C,executed}=cesium(),gl=glWith(),compiler=compileShadersInParallel(C);
+  const shape={},scene={frameState:{frameNumber:7}},context={_gl:gl,uniformState:{frameState:scene.frameState}};
+  const draw=new C.DrawCommand({_shaderProgram:shaderProgram(),pass:C.Pass.OPAQUE,owner:shape});
+  assert.equal(heldBack(C,scene,shape),false,'never drawn, never held');
+  draw.execute(context);
+  assert.equal(heldBack(C,scene,shape),true);
+  scene.frameState.frameNumber=8;
+  assert.equal(heldBack(C,scene,shape),true,'asked before the next frame is drawn');
+  gl.done.add(gl.calls.find(c=>c[0]==='link')[1]);
+  draw.execute(context);assert.equal(executed.length,1);
+  scene.frameState.frameNumber=9;
+  assert.equal(heldBack(C,scene,shape),false);
+  assert.equal(heldBack(C,scene,null),false);assert.equal(heldBack({},scene,shape),false);
+  compiler.release();
+});
+
+// Cesium's getter sits on the prototype, where it cannot be redefined.
+function reflectingShaderOf(gl){
+  const seed=reflectingShader(gl),getter=Object.getOwnPropertyDescriptor(seed,'vertexAttributes');
+  const kind=Object.defineProperty({},'vertexAttributes',{get:getter.get});
+  return Object.assign(Object.create(kind),shaderProgram(),{_gl:gl});
+}

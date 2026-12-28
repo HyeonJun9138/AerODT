@@ -177,6 +177,57 @@ export class AssetSample {
   }
 }
 
+// What the longest frame of a report was made of, so that a stutter seen on another computer can be traced: the time
+// between two pictures, the drawing of the second, other script, style and layout, and the tiles then waiting. A
+// browser with long-animation-frame entries (Chromium) takes frames of 50 ms or more apart itself; a script of 5 ms or
+// more is one row of theirs. Without them there is the drawing and the rest is unknown.
+const SCRIPT = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}\.m?js$/;
+const shared = (from,to,start,end) => Math.max(0,Math.min(to,end)-Math.max(from,start));
+export class LongestFrame {
+  constructor(origin){this.origin=origin;this.offered=false;this.reset();}
+  reset(){this.longest=null;this.entries=[];}
+  // `since` is the end of the picture before. Style and layout of a frame follow its picture, so they count for the next.
+  picture(since,start,end,tiles){
+    const total=end-since;
+    if(total>50 && !(total<=this.longest?.total))this.longest={since,start,end,total,tiles};
+  }
+  // Entries come after their frame, and a frame may pass without a picture: kept until the report is made.
+  observe(entry){
+    if(this.entries.length>=120)this.entries.shift();
+    this.entries.push({end:entry.startTime+entry.duration,style:entry.styleAndLayoutStart||Infinity,
+      scripts:Array.from(entry.scripts??[],script=>({start:script.startTime,end:script.startTime+script.duration,
+        forced:script.forcedStyleAndLayoutDuration||0,file:this.file(script.sourceURL)}))});
+  }
+  // The name of the page's own file only: an address can carry a token, a place or an account.
+  file(url){
+    if(typeof url!=='string'||!url.startsWith(this.origin+'/'))return;
+    const name=url.split(/[?#]/,1)[0].split('/').pop();
+    return SCRIPT.test(name)?name:undefined;
+  }
+  take(){
+    const f=this.longest;
+    this.longest=null;
+    if(!f)return;
+    const out={long_ms:round(Math.min(60000,f.total)),long_draw:round(Math.min(60000,f.end-f.start)),long_tiles:f.tiles};
+    if(!this.offered)return out;
+    let script=0,style=0,most=5;
+    for(const entry of this.entries){
+      style+=shared(entry.style,entry.end,f.since,f.end);
+      for(const s of entry.scripts){
+        const time=shared(s.start,s.end,f.since,f.end);
+        if(!time)continue;
+        const beside=time-shared(s.start,s.end,f.start,f.end);
+        script+=beside;
+        style+=s.forced*time/(s.end-s.start);
+        if(s.file && beside>=most){most=beside;out.long_file=s.file;}
+      }
+    }
+    out.long_script=round(Math.min(60000,script));
+    out.long_style=round(Math.min(60000,style));
+    return out;
+  }
+}
+
 // Watch the displayed camera only. Swapping a scene or changing providers
 // detaches old Cesium events even if the model itself is kept warm.
 function watchScene(assets,now){
@@ -233,6 +284,7 @@ export function installFrameProbe(win, initial='home') {
   const sample = new FrameSample(now());
   const assets = initial==='stream' ? null : new AssetSample(win.location?.origin);
   const watch = assets && watchScene(assets,now);
+  const longest = assets && new LongestFrame(win.location?.origin);
   const listeners = new AbortController();
   const options = {signal:listeners.signal, passive:true, capture:true};
   let scene = initial, timer, stopped = false, hidden = doc.hidden, request, rtt, lost=0;
@@ -263,6 +315,16 @@ export function installFrameProbe(win, initial='home') {
       observer.observe({type:'resource',buffered:true});
     } catch { observer?.disconnect();observer=null; }
   }
+  let longFrames, reportLongest=false;
+  if (longest && win.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) {
+    try {
+      longFrames=new win.PerformanceObserver(list=>{
+        if (!hidden && !stopped) for (const entry of list.getEntries()) longest.observe(entry);
+      });
+      longFrames.observe({type:'long-animation-frame'});
+      longest.offered=true;
+    } catch { longFrames?.disconnect();longFrames=null; }
+  }
   function switchView(name) {
     if (scene === name) return;
     const at=now();
@@ -270,6 +332,7 @@ export function installFrameProbe(win, initial='home') {
     scene = name;
     width = height = quality = tiles = undefined;
     sample.reset(at);
+    longest?.reset();
   }
   function schedule(ms) {
     win.clearTimeout(timer);
@@ -279,6 +342,7 @@ export function installFrameProbe(win, initial='home') {
     stopped=true;
     listeners.abort();
     observer?.disconnect();
+    longFrames?.disconnect();
     watch?.();
     win.clearTimeout(timer);
     request?.abort();
@@ -293,6 +357,9 @@ export function installFrameProbe(win, initial='home') {
     if (assets) {
       Object.assign(stats,assets.take(started));
       if (!observer) delete stats.resources;
+      for (const entry of longFrames?.takeRecords() ?? []) longest.observe(entry);
+      const made=longest.take();
+      if (reportLongest) Object.assign(stats,made);
     }
     const payload = {
       version:1, page, scene, ...stats, active:!hidden, rtt, lost,
@@ -321,6 +388,7 @@ export function installFrameProbe(win, initial='home') {
       if (!response.ok) throw Object.assign(new Error(),{status:response.status});
       // An older host rejects unknown fields. Negotiate on the existing report.
       if (assets) assets.reportCity=response.headers?.get?.('X-AeroDT-City-Stats')==='1';
+      reportLongest=response.headers?.get?.('X-AeroDT-Longest-Frame')==='1';
       rtt = Math.min(60000,round(now()-started));
       acknowledged=sent;
       while(steps.length && steps[0].number<=sent) steps.shift();
@@ -346,7 +414,7 @@ export function installFrameProbe(win, initial='home') {
     win.clearTimeout(timer);
     request?.abort(); request=null;
     if (hidden) {void send();watch?.();}
-    else {sample.reset(now()); assets?.reset(); rtt=undefined; schedule(REPORT_MS);}
+    else {sample.reset(now()); assets?.reset(); longest?.reset(); rtt=undefined; schedule(REPORT_MS);}
   }
   const input = e => {if (!hidden && scene!=='home') sample.input(e.timeStamp, now());};
   for (const type of ['pointerdown','pointermove','wheel']) doc.addEventListener(type,input,options);
@@ -377,7 +445,7 @@ export function installFrameProbe(win, initial='home') {
     frame(name, start, shown, rate, canvas, mode, pending, stamp, resting, preset) {
       if (hidden || stopped) return;
       switchView(name);
-      const end=now();
+      const end=now(),before=sample.lastEnd,rested=resting||sample.lastResting;
       sample.frame(start,end,shown,rate,stamp,resting);
       width=canvas?.width; height=canvas?.height;
       quality=qualityOf(mode);
@@ -389,6 +457,7 @@ export function installFrameProbe(win, initial='home') {
         step.render_width=width;step.render_height=height;
       }
       tiles=finite(pending)?Math.min(1000000,Math.max(0,Math.round(pending))):undefined;
+      if (before!==null && !rested && finite(start) && start<=end) longest?.picture(before,start,end,tiles);
     },
   };
 }

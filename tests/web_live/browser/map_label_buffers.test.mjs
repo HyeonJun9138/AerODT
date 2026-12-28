@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mapLabelBuffers} from '../../../visualization/web/map_label_buffers.js';
+import {keepUsage, mapLabelBuffers} from '../../../visualization/web/map_label_buffers.js';
 
 const engine = {VERSION: '1.143.0'};
 class Batch {
@@ -39,6 +39,59 @@ test('label fades retain both buffers without touching dirty glyphs or other sce
   for (const batch of Object.values(pair)) assert.equal(Object.hasOwn(batch, 'computeNewBuffersUsage'), false);
 });
 
+test('a property written all the time gets a stream buffer of its own, whatever the size of the collection', () => {
+  const C = {VERSION: '1.143.0', WebGLConstants: {STREAM_DRAW: 35040, STATIC_DRAW: 35044}, PointPrimitive: {POSITION_INDEX: 1, COLOR_INDEX: 2}};
+  const points = new Batch(12);
+  Object.assign(points, {_buffersUsage: Array(11).fill(35044), _pointPrimitivesToUpdateIndex: 12});
+  const undo = keepUsage(C, points, ['COLOR_INDEX']);
+  assert.deepEqual(points._buffersUsage.map(usage => usage === 35040), Array.from({length: 11}, (_, index) => index === 2));
+  assert.equal(points.computeNewBuffersUsage(), false, 'a dozen points keep their buffers too');
+  points._vaf = undefined;
+  assert.equal(points.computeNewBuffersUsage(), true, 'the first buffer is made with this layout');
+  points._pointPrimitivesToUpdateIndex = 0;
+  assert.equal(points.computeNewBuffersUsage(), false, 'and not before there is a point');
+  assert.equal(points.calls, 0, 'the engine never flips it back');
+  undo();
+  assert.equal(points.computeNewBuffersUsage(), true);
+  assert.equal(points.calls, 1);
+
+  // Without the names, or on an engine where they are not found, only the size decides.
+  const large = new Batch(6462);
+  keepUsage({...C, PointPrimitive: undefined}, large, ['COLOR_INDEX']);
+  assert.equal(large.computeNewBuffersUsage(), false);
+  for (const engineLike of [{...C, VERSION: 'next'}, undefined]) assert.equal(keepUsage(engineLike, new Batch(6462)), undefined);
+  assert.equal(keepUsage(C, undefined), undefined);
+});
+
+test('one lamp grown smaller does not have every later step of the colours send its size too', () => {
+  const POSITION = 1, COLOR = 2, SIZE = 4;
+  // PointPrimitiveCollection of 1.143: it writes, for every dirty point, all that was counted since its last new buffer.
+  class Points {
+    _buffersUsage = Array(11).fill(35044); _propertiesChanged = new Uint32Array(11); _pointPrimitivesToUpdateIndex = 0; _vaf = {}; length = 6462;
+    computeNewBuffersUsage() { return true; }
+    _updatePointPrimitive(point, property) { this._pointPrimitivesToUpdateIndex++; ++this._propertiesChanged[property]; }
+    update() {
+      if (this.computeNewBuffersUsage() || !this._pointPrimitivesToUpdateIndex) return [];
+      this._pointPrimitivesToUpdateIndex = 0;
+      return [...this._propertiesChanged.keys()].filter(property => this._propertiesChanged[property]);
+    }
+  }
+  const C = {VERSION: '1.143.0', WebGLConstants: {STREAM_DRAW: 35040}, PointPrimitive: {POSITION_INDEX: POSITION, COLOR_INDEX: COLOR}};
+  const points = new Points(), undo = keepUsage(C, points, ['COLOR_INDEX']);
+  points._updatePointPrimitive({}, COLOR);
+  assert.deepEqual(points.update(), [COLOR]);
+  points._updatePointPrimitive({}, SIZE);
+  points._updatePointPrimitive({}, COLOR);
+  assert.deepEqual(points.update(), [COLOR, SIZE], 'both changes of one frame are written');
+  for (let step = 0; step < 3; step++) {
+    points._updatePointPrimitive({}, COLOR);
+    points._updatePointPrimitive({}, COLOR);
+    assert.deepEqual(points.update(), [COLOR], 'and the size is not written again');
+  }
+  undo();
+  assert.equal(Object.hasOwn(points, '_updatePointPrimitive'), false);
+});
+
 test('a new map cluster drops the old hooks and release respects replacement methods', () => {
   const {clustering, viewer} = setup(), handle = mapLabelBuffers(engine, viewer);
   const first = clustering._labelCollection = labels();
@@ -68,16 +121,17 @@ function annotationMap() {
   const source = viewer.dataSourceDisplay.defaultDataSource;
   const events = new Set();
   const collection = {collectionChanged: {addEventListener(cb) {events.add(cb); return () => events.delete(cb);}}};
-  const entries = Array.from({length: 180}, () => ({entity: {
+  const entries = Array.from({length: 180}, (_, id) => ({entity: {id,
     position: {isConstant: true}, label: {text: {isConstant: true}, fillColor: {isConstant: true}},
   }}));
   class LabelVisualizer {
     _entityCollection = collection;
-    _items = {values: entries};
+    _items = {values: entries, get: id => entries.find(row => row.entity.id === id)};
     _cluster = clustering;
     calls = 0;
+    read = 0;
     ready = true;
-    update() {this.calls++; if (this.failure) throw this.failure; return this.ready;}
+    update() {this.calls++; this.read = this._items.values.length; if (this.failure) throw this.failure; return this.ready;}
   }
   const visualizer = new LabelVisualizer();
   source._visualizers = [{}, visualizer];
@@ -92,17 +146,20 @@ test('constant map labels rest together, changes and a new cluster wake them wit
   const {visualizer: v, events, entries, change, clustering, handle} = annotationMap();
   assert.equal(events.size, 1);
   assert.equal(v.update(1), true);
+  assert.equal(v.read, 180);
   assert.equal(v.update(2), true);
-  change({model: {}});
+  change({id: 'elsewhere', model: {}});
   v.update(3);
   assert.equal(v.calls, 1);
   change(entries[12].entity);
   v.update(4);
   v.update(5);
   assert.equal(v.calls, 2);
+  assert.equal(v.read, 1, 'one name that changed is read, not the 179 others');
   entries.pop();
   v.update(6);
   assert.equal(v.calls, 3);
+  assert.equal(v.read, 179, 'a list that is not as it was left is read whole');
   clustering._labelCollection = labels();
   handle.sync();
   assert.equal(events.size, 1);

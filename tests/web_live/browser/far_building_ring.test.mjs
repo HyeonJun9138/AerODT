@@ -301,6 +301,28 @@ test('V-World requests foreground photos before distant blocks while keeping Ces
   }
 });
 
+test('at a place seen for the first time the arrival says what goes first, and the photos of a block come together',()=>{
+  const C=engine(),render=1e10,order=[];
+  C.Cesium3DTile.prototype.updatePriority=function(){this._priority=this.input;};
+  C.Cesium3DTile.prototype.updateVisibility=function(){order.push('judged');};
+  installFarBuildingRing(C);
+  const arrival={records:new Map(),ahead:tile=>tile.first,blockOf:tile=>tile.block??null,keep(){order.push('kept');}};
+  const city={aerodtPhotoRequests:true,aerodtArrival:arrival};
+  const make=(name,distance,rank,more)=>new C.Cesium3DTile({_tileset:city,name,_distanceToCamera:distance,input:render+rank,...more});
+  const middle={_distanceToCamera:1700,_foveatedFactor:.01},side={_distanceToCamera:1650,_foveatedFactor:.1},near={_distanceToCamera:900,_foveatedFactor:.2};
+  const list=[make('side 1',1700,1,{block:side}),make('middle 1',2100,9,{block:middle}),make('side 2',1650,1.9e9,{block:side}),make('middle 2',1750,1.8e9,{block:middle}),
+    make('near',1650,1e9,{block:near}),make('names more',1900,1.9e9,{block:side,_contentResource:{url:RELAY+'side/3.json'}}),
+    make('stand-in',5000,1.9e9,{first:-1.95})];
+  for(const tile of list)tile.updatePriority();
+  assert.equal(list.at(-1)._priority,-1.95);
+  assert.deepEqual(list.sort((a,b)=>a._priority-b._priority).map(tile=>tile.name),['stand-in','near','names more','middle 1','middle 2','side 1','side 2']);
+  for(const tile of list.slice(1))assert.ok(tile._priority>=render&&tile._priority<render+2e9,'inside the native render pass');
+  // The mark is put on a stand-in while its photo tile is judged, and only while there is one on duty.
+  list[1].updateVisibility({camera:{}});assert.deepEqual(order,['judged']);
+  arrival.records.set({},{});order.length=0;
+  list[1].updateVisibility({camera:{}});assert.deepEqual(order,['kept','judged']);
+});
+
 test('a vertiport approach shares two requests with the ground and leaves distant meshes behind it',()=>{
   const C=engine();
   C.Cesium3DTile.prototype.updatePriority=function(){this._priority=1e10;};

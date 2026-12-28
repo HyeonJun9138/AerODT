@@ -181,6 +181,11 @@ export class SharedViewCamera {
     const ownShown=hideOwn?own.show:undefined;
     const silenced=this.silence(scene,camera);
     const resumeGlobeTiles=g.globeTileRetention?.pauseForAuxiliary?.();
+    // At the end of a frame Cesium cancels every request of the photo city whose tile that frame did not see. The lens
+    // must not judge what the map's own eye has asked for (on a slow line the city below a cockpit was asked for again
+    // after every picture of the lens and hardly came): that list is laid aside while the lens is drawn.
+    const city=g.vworld3d?.tileset,flying=Array.isArray(city?._requestedTilesInFlight)?city._requestedTilesInFlight:null;
+    if(flying)city._requestedTilesInFlight=[];
     let ok=false,restoreTraffic=null;
     try{
       if(hideOwn)own.show=false;
@@ -204,6 +209,7 @@ export class SharedViewCamera {
       console.warn('[SharedViewCamera]',error);
       this.onStatus({text:'영상 오류: '+String(error?.message??error),age:'NO VIDEO'});
     }finally{
+      if(flying&&!city.isDestroyed?.())city._requestedTilesInFlight=flying.concat(city._requestedTilesInFlight);
       resumeGlobeTiles?.();
       try{restoreTraffic?.();}catch(error){console.warn('[SharedViewCamera] traffic cleanup',error);}
       try{

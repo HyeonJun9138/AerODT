@@ -223,14 +223,14 @@ def test_every_coarsest_mesh_gets_a_stand_in_above_it_and_keeps_everything_it_ha
     document = json.loads(client._relay_document(district(), "Seoul/Jung-gu/tileset.json", "bc"))
     assert document["extras"] == {"aerodtFarError": FAR_GEOMETRIC_ERROR, "aerodtTextureCodec": "bc"}, "the page learns the ring exists"
     far = document["root"]["children"][0]["children"][0]
-    assert far["content"] == {"uri": "/api/visualization/vworld/3d/Seoul/Jung-gu/B_0_16_32.b3dm?v=6&codec=bc&texture=far"}
+    assert far["content"] == {"uri": "/api/visualization/vworld/3d/Seoul/Jung-gu/B_0_16_32.b3dm?v=8&codec=bc&texture=far"}
     assert far["geometricError"] == FAR_GEOMETRIC_ERROR == 60 and far["refine"] == "REPLACE" and far["boundingVolume"] == {"region": REGION}
     assert far["extras"] == {"aerodtFar": True, "aerodtCoverageRegion": REGION}, "simple fallback buildings are not drawn through it"
     (mesh,) = far["children"]
     assert mesh["geometricError"] == 40 and mesh["refine"] == "REPLACE" and mesh["boundingVolume"] == {"region": REGION}
-    assert mesh["content"]["uri"].endswith("/B_0_16_32.b3dm?v=6&codec=bc&texture=overview")
+    assert mesh["content"]["uri"].endswith("/B_0_16_32.b3dm?v=8&codec=bc&texture=overview")
     assert mesh["extras"] == {"source": "kept", "aerodtCoverageRegion": REGION}
-    assert mesh["children"][0]["content"]["uri"].endswith("/B_1_32_64.b3dm?v=6&codec=bc") and "extras" not in mesh["children"][0] or \
+    assert mesh["children"][0]["content"]["uri"].endswith("/B_1_32_64.b3dm?v=8&codec=bc") and "extras" not in mesh["children"][0] or \
         mesh["children"][0]["extras"] == {"aerodtCoverageRegion": REGION}
     assert json.dumps(document).count("texture=far") == 1, "only the first mesh on the way down"
     # A mesh with a larger error of its own still refines after its stand-in.
@@ -271,7 +271,7 @@ def test_the_relay_builds_a_stand_in_once_and_serves_it_to_every_codec(tmp_path,
     client = VWorldClient(None, "", public_tiles_only=True, transport=httpx.MockTransport(handle), tile_records=records)
     with TestClient(app_with(client)) as web:
         url = "/api/visualization/vworld/3d/Seoul/B_0_16_32.b3dm"
-        first = web.get(url + "?v=6&codec=bc&texture=far")
+        first = web.get(url + "?v=8&codec=bc&texture=far")
         assert first.status_code == 200 and first.content[:4] == b"b3dm"
         doc, _ = read(first.content)
         assert doc["asset"]["generator"] == "AeroDT far stand-in" and "images" not in doc

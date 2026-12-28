@@ -1,19 +1,25 @@
 import {displayAssetId} from './visual_variants.js';
+import {gltfNodeNames,prepareRotorExposure} from './rotor_spin.js';
 // Network asset loading belongs to visualization, never to authoritative state.
-// Only aircraft in the initial snapshot, one URI per rig. Do not download the
-// entire library just because a map was opened. These are temporary warm-up
-// models in the MAIN scene; no GPU object is shared with another context.
+// Only aircraft in the initial snapshot, and of those the files a map draws
+// first: the exterior of every type, then the compact models. The cabin rigs
+// (15 to 40 MB each) are not drawn before somebody is with an aircraft, so
+// the loading screen neither fetches them nor compiles their materials. These
+// are temporary warm-up models in the MAIN scene; no GPU object is shared
+// with another context.
 export function flightShaderModels(assets,items,scaleOf=()=>1) {
-  const seen=new Set(),models=[];
+  const types=new Map(),seen=new Set(),models=[];
   for(const item of items){
     const entity=item.entity;
     if(entity?.kind!=='uam' || !['scenario','physical_uam'].includes(entity.source))continue;
-    const id=displayAssetId(entity,assets),base=assets.get(id);
-    const asset=base?.flight_visual?{...base,...base.flight_visual}:base;
-    if(!asset?.uri || seen.has(asset.uri))continue;
-    seen.add(asset.uri);
-    models.push({name:`flight:${id}`,url:asset.uri,scale:scaleOf(id),flight:true});
-    if(models.length>=6)break;
+    const id=displayAssetId(entity,assets);
+    if(!types.has(id))types.set(id,assets.get(id));
+  }
+  for(const compact of [false,true])for(const [id,asset] of types){
+    const visual=visualModelChoice(asset,{flight:true,distant:true,compact});
+    if(!visual.uri || seen.has(visual.uri) || models.length>=6)continue;
+    seen.add(visual.uri);
+    models.push({name:`flight:${id}`,url:visual.uri,scale:scaleOf(id),flight:true,rotors:visualRotors(asset,visual)});
   }
   return models;
 }
@@ -43,6 +49,18 @@ export function visualModelChoice(asset,{flight=false,span,distant=false,compact
     scale:visualModelScale(asset,{flight,span}),flight:Boolean(rig),...(light?{distant:true}:{}),...(fleet?{compact:true}:{})};
 }
 
+// The moving parts of the file that is drawn. Earlier catalogue readers project
+// the exposure channel but omit both surface names on an exterior. They name
+// the same shafts in the full rig; attaching still checks both surfaces exist
+// in this file.
+export function visualRotors(asset,visual){
+  const rig=visual.flight?asset?.flight_visual:null;
+  if(!visual.distant)return rig?.rotors??asset?.rotors??null;
+  const record=rig?.distant_rotors??null;
+  return record?.nodes?.some(node=>node.exposure_channel!=null && !node.blur_node) && rig.rotors?.nodes
+    ? {...record,nodes:rig.rotors.nodes} : record;
+}
+
 export async function loadImageryProvider(primary, fallback, timeoutMs = 8000) {
   async function bounded(load) {
     let timer;
@@ -55,34 +73,79 @@ export async function loadImageryProvider(primary, fallback, timeoutMs = 8000) {
   try { return {provider:await bounded(primary),fallback:false}; }
   catch { return {provider:await bounded(fallback),fallback:true}; }
 }
+// One download serves every model of a file that is asked for while it runs:
+// Cesium shares them by address. So it is given up only when nobody is left
+// waiting for it, and a moment later: an aircraft that is back in view, or the
+// next try five seconds after a time-out, takes over the running transfer. Cut
+// off at the time-out itself, a 37 MB cabin on a slow line would begin again
+// from nothing at every try and never arrive.
+const STALE_GRACE_MS=1500,LATE_GRACE_MS=12000;
+const transfers=new Map();
+function joinTransfer(C,url) {
+  if(typeof url!=='string'||typeof C.Resource!=='function'||typeof C.Request!=='function')return null;
+  let transfer=transfers.get(url);
+  if(!transfer){
+    const request=new C.Request();
+    transfer={url,request,address:new C.Resource({url,request}),waiting:0,timer:null};
+    transfers.set(url,transfer);
+  }
+  clearTimeout(transfer.timer);transfer.waiting++;
+  return transfer;
+}
+function endTransfer(transfer) {
+  clearTimeout(transfer.timer);
+  if(transfers.get(transfer.url)===transfer)transfers.delete(transfer.url);
+}
+function leaveTransfer(transfer,graceMs) {
+  if(--transfer.waiting>0 || transfers.get(transfer.url)!==transfer)return;
+  transfer.timer=setTimeout(()=>{endTransfer(transfer);transfer.request.cancel();},graceMs);
+}
 // `scale` draws an acquired model at a size somebody decided on rather than at
 // whatever size its author left it. The library's models come in at wildly
 // different scales and a few carry no real-world extent at all, so a caller that
 // knows how big the thing should be says so. 1 keeps the model as it came.
-export async function loadVisualModel(C, asset, id, matrix,timeoutMs=20000,scale=1) {
-  let expired=false,timer;
+// `signal` ends the wait for a model nobody wants any more. `rotors`, the
+// record of the moving parts of this file (visualRotors), gives a flight model
+// in this `scene` its shader before its first draw (rotor_spin.js
+// prepareRotorExposure).
+export async function loadVisualModel(C, asset, id, matrix,timeoutMs=20000,scale=1,{signal,rotors,scene}={}) {
+  if(signal?.aborted)throw new Error('model no longer wanted');
+  let expired=false,timer,stop,nodes=null,graceMs=0;
   const drawn=Number.isFinite(scale)&&scale>0?scale:1;
+  const transfer=joinTransfer(C,asset.uri);
   // No dynamic environment map per aircraft: Cesium would render a six-face
   // cube map around each model and convolve it (a program that measured
   // 1.2 s to compile the first time a UAM appeared, and a re-render whenever a
   // model has moved on). The lighting falls back to the procedural sky and
   // ground, which on an aircraft-sized model reads the same.
-  const pending=Promise.resolve(C.Model.fromGltfAsync({url:asset.uri,modelMatrix:matrix,scale:drawn,
+  const pending=Promise.resolve(C.Model.fromGltfAsync({url:transfer?.address??asset.uri,modelMatrix:matrix,scale:drawn,
     forwardAxis:C.Axis.X,upAxis:C.Axis.Y,environmentMapOptions:{enabled:false},
+    // Ready with its textures. Filled in one after another they reset the draw commands when the last has arrived,
+    // and all of them were built twice (43 ms each time for a KP-2A cabin).
+    incrementallyLoadTextures:false,
+    ...(rotors&&scene?{gltfCallback:gltf=>{nodes=gltfNodeNames(gltf);}}:{}),
     minimumPixelSize:0,maximumScale:drawn,id,show:false})).then(model=>{
-      if(expired)model.destroy();
-      else if((asset.flight||id?.aerodtFlight||asset.flight_visual)&&model.imageBasedLighting&&C.Cartesian2){
+      if(expired){model.destroy();return model;}
+      if((asset.flight||id?.aerodtFlight||asset.flight_visual)&&model.imageBasedLighting&&C.Cartesian2){
         // Diffuse skylight for the underside of the wings, cabin and nacelles.
         // The cockpit temporarily takes over these factors and restores them on exit.
         model.imageBasedLighting.imageBasedLightingFactor=new C.Cartesian2(2.6,1.2);
       }
+      if(nodes)prepareRotorExposure(C,model,rotors,nodes,scene);
       return model;
     });
+  if(transfer){const over=()=>endTransfer(transfer);pending.then(over,over);}
   try {
-    return await Promise.race([pending,new Promise((_,reject)=>{timer=setTimeout(()=>{
-      expired=true;reject(new Error('model timeout'));
-    },timeoutMs);})]);
-  } finally {clearTimeout(timer);}
+    return await Promise.race([pending,new Promise((_,reject)=>{
+      const giveUp=(reason,grace)=>{expired=true;graceMs=grace;reject(new Error(reason));};
+      timer=setTimeout(()=>giveUp('model timeout',LATE_GRACE_MS),timeoutMs);
+      stop=()=>giveUp('model no longer wanted',STALE_GRACE_MS);
+      signal?.addEventListener('abort',stop,{once:true});
+    })]);
+  } finally {
+    clearTimeout(timer);signal?.removeEventListener('abort',stop);
+    if(transfer)leaveTransfer(transfer,graceMs);
+  }
 }
 
 function transientTileFailure(details) {
@@ -95,6 +158,34 @@ export function retryTile(error,maximumRetries=2) {
   if(!transientTileFailure(error.error))return false;
   error.retry=true;
   return true;
+}
+
+// Now and then a provider never answers one request. A picture on its way for longer than LATE_PICTURE_MS is late (it
+// comes in a tenth of a second otherwise), and so is one that failed and has had its first new try.
+export const LATE_PICTURE_MS=3000;
+const LATE_RETRY_MS=2000;
+const lateness=new WeakMap();   // provider: whether its picture of a tile is late
+// Whether the ground stands and nothing but late pictures is missing: every tile that is still being loaded has its
+// relief and something to show meanwhile (the picture of a coarser tile, or the world photo under the national one).
+// A first view that waited for one silent photo opened after 25 to 39 s instead of 9 (measured 2026-12-29).
+export function onlyLatePictures(C,globe) {
+  const surface=globe?._surface,ready=C?.TerrainState?.READY,{FAILED,INVALID}=C?.ImageryState??{};
+  if(!surface||ready===undefined)return false;
+  let missing=0;
+  for(const queue of [surface._tileLoadQueueHigh,surface._tileLoadQueueMedium,surface._tileLoadQueueLow]) {
+    for(const tile of queue??[]) {
+      const ground=tile.data,before=missing;
+      if(!tile.renderable || ground?.terrainState!==ready)return false;
+      for(const {loadingImagery:picture} of ground.imagery) {
+        // The engine keeps a picture that failed for good here too: that one is not waited for.
+        if(!picture||picture.state!==undefined&&(picture.state===FAILED||picture.state===INVALID))continue;
+        if(!lateness.get(picture.imageryLayer?.imageryProvider)?.(picture.x,picture.y,picture.level))return false;
+        missing++;
+      }
+      if(missing===before)return false;
+    }
+  }
+  return missing>0;
 }
 
 // One deadline timer per provider. Only transfers which Cesium actually admitted
@@ -163,6 +254,11 @@ export function recoverImageryTiles(provider, {requestRender, onFailure, onRootG
     timer=setTimeout(()=>{wakeAt=Infinity;requestRender();},Math.min(2147483647,Math.max(0,at-clock())));
   }
   function key(x,y,level) {return level+'/'+x+'/'+y;}
+  const asked=new Map(); // when each picture on its way was asked for
+  lateness.set(provider,(x,y,level)=>{
+    const id=key(x,y,level), entry=waiting.get(id), now=clock();
+    return entry ? now-entry.since>=LATE_RETRY_MS : now-(asked.get(id)??now)>=LATE_PICTURE_MS;
+  });
   function failed(error) {
     const {x,y,level,error:details}=error;
     if (level===0) onRootGap?.();
@@ -215,7 +311,10 @@ export function recoverImageryTiles(provider, {requestRender, onFailure, onRootG
   function fetchTile(x,y,level,request,attempt=0) {
     const image=original.call(provider,x,y,level,request);
     if (!image || !request?.cancel) return image;
-    return deadlines.track(image,request,timeoutMs*Math.min(4,1+attempt),()=>failed({x,y,level}));
+    const id=key(x,y,level), began=clock();
+    asked.set(id,began);
+    return deadlines.track(image,request,timeoutMs*Math.min(4,1+attempt),()=>failed({x,y,level}))
+      .finally(()=>{if (asked.get(id)===began) asked.delete(id);});
   }
   provider.requestImage=function(x,y,level,request) {
     if (!waiting.size) return fetchTile(x,y,level,request);
@@ -240,7 +339,7 @@ export function recoverImageryTiles(provider, {requestRender, onFailure, onRootG
     }).finally(()=>{entry.inFlight=false;active--;if(waiting.size)wake(clock());});
   };
   const stop=()=>{
-    disposed=true;clearTimeout(timer);deadlines.stop();remove();waiting.clear();
+    disposed=true;clearTimeout(timer);deadlines.stop();remove();waiting.clear();lateness.delete(provider);
     globalThis.removeEventListener?.('online',online);
     if (own) provider.requestImage=original;
     else delete provider.requestImage;

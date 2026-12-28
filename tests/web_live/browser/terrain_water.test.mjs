@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TERRAIN_WATER, TerrainWater, flatCells, sampleFieldHeights, waterLevelField} from '../../../visualization/web/terrain_water.js';
+import {TERRAIN_WATER, TerrainWater, flatCells, sampleFieldHeights, waterLevelField, waterLevels} from '../../../visualization/web/terrain_water.js';
+import {waterLevelSteps} from '../../../visualization/web/terrain_water_levels.js';
 import {GROUND_DETAIL, GROUND_DETAIL_SOURCE, GroundDetail} from '../../../visualization/web/ground_detail.js';
 
 const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
@@ -95,7 +96,8 @@ test('only the packaged terrain is read, and only where it covers', async () => 
   const points = [[127.05, 37.52], [127.06, 37.52], [133.5, 37.5], [127.07, 41]].map(([lon, lat]) => ({longitude: lon * Math.PI / 180, latitude: lat * Math.PI / 180}));
   const asked = [];
   const C = {sampleTerrain: async (provider, tiles, inside) => {asked.push([tiles, inside.length]); inside.forEach((point, k) => {point.height = 27 + k;}); inside[1].height = undefined; return inside;}};
-  const packaged = {metadata: {bounds: [[126, 37, 127, 38], [127, 37, 128, 38]], min_level: 6, max_level: 14}};
+  const packaged = {metadata: {bounds: [[126, 37, 127, 38], [127, 37, 128, 38]], min_level: 6, max_level: 14},
+    tilingScheme: {positionToTileXY: (point, level, at) => Object.assign(at, {x: 1, y: 1})}};
   const heights = await sampleFieldHeights(C, packaged, points, {level: 12, wait: async () => {}});
   assert.deepEqual(asked, [[12, 2]], 'the two inside its bounds, at the level asked');
   assert.equal(heights[0], 27);
@@ -103,11 +105,91 @@ test('only the packaged terrain is read, and only where it covers', async () => 
   assert.ok(Number.isNaN(heights[2]) && Number.isNaN(heights[3]), 'outside what it covers');
   // The level is kept within what the package holds.
   asked.length = 0;
-  await sampleFieldHeights(C, {metadata: {...packaged.metadata, max_level: 10}}, points, {level: 12, wait: async () => {}});
+  await sampleFieldHeights(C, {...packaged, metadata: {...packaged.metadata, max_level: 10}}, points, {level: 12, wait: async () => {}});
   assert.equal(asked[0][0], 10);
   // World Terrain alone, an ellipsoid, or nothing: not read at all.
   for (const other of [{}, {metadata: {}}, {metadata: {bounds: []}}, null]) assert.equal(await sampleFieldHeights(C, other, points), null);
   assert.equal(asked.length, 1);
+});
+
+test('the heights are read tile by tile, a few at a time, and not for a survey nobody wants any more', async () => {
+  // Forty points over ten tiles, two of them side by side in the list but not in the same tile.
+  const points = Array.from({length: 40}, (_, i) => ({longitude: (127 + (i % 10) * .01) * Math.PI / 180, latitude: 37.5 * Math.PI / 180, i}));
+  const provider = {metadata: {bounds: [[126, 37, 128, 38]], min_level: 6, max_level: 14},
+    tilingScheme: {positionToTileXY: (point, level, at) => Object.assign(at, {x: point.i % 10, y: 3})}};
+  let out = 0, most = 0;
+  const asked = [], open = [];
+  const C = {sampleTerrain: (from, level, inside) => {
+    asked.push(inside.map(point => point.i)); out++; most = Math.max(most, out);
+    return new Promise(resolve => open.push(() => {out--; for (const point of inside) point.height = 100 + point.i; resolve(inside);}));
+  }};
+  const step = async () => {for (let k = 0; k < 20; k++) await Promise.resolve();};
+  const reading = sampleFieldHeights(C, provider, points, {level: 12, wait: async () => {}});
+  await step();
+  assert.equal(out, TERRAIN_WATER.places, 'half of the places the packaged terrain works on are left to the view');
+  while (open.length) {open.shift()(); await step();}
+  const heights = await reading;
+  assert.equal(most, TERRAIN_WATER.places);
+  assert.equal(asked.length, 10, 'each tile once');
+  for (const tile of asked) assert.equal(new Set(tile.map(i => i % 10)).size, 1, 'with the points that lie in it');
+  assert.deepEqual([...heights], points.map(point => 100 + point.i), 'each height at its own place');
+  // Other terrain came meanwhile: what is on its way finishes, and no more is asked for.
+  asked.length = 0;
+  let wanted = true;
+  const given = sampleFieldHeights(C, provider, points, {level: 12, wait: async () => {}, current: () => wanted});
+  await step();
+  wanted = false;
+  while (open.length) {open.shift()(); await step();}
+  await given;
+  assert.equal(asked.length, TERRAIN_WATER.places);
+});
+
+test('the levels are the same numbers whoever works them out: in one piece, in turns, or a worker', async () => {
+  // Hills with a river, a lake in them and a hole: enough that every branch has its say.
+  const side = 96, heights = new Float32Array(side * side);
+  for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
+    const bank = Math.abs(row - 40 - 9 * Math.sin(col / 11));
+    heights[row * side + col] = bank < 5 ? 25.1 + Math.floor(col / 24) * .53 : 26 + bank * .7 + ((row * 31 + col * 17) % 13) * .21;
+  }
+  for (let row = 70; row < 80; row++) for (let col = 60; col < 75; col++) heights[row * side + col] = 47.33;
+  heights[45 * side + 30] = NaN;
+  const whole = waterLevelField(heights, side, side);
+  assert.ok(whole.water > 300 && whole.pixels.some((value, i) => i % 4 === 1 && !value), 'water, and land beside it');
+  let turns = 0;
+  const steps = waterLevelSteps(heights, side, side);
+  let last = steps.next();
+  for (; !last.done; last = steps.next()) turns++;
+  assert.ok(turns >= 6 * side / 8 - 6, `it may be left ${turns} times`);
+  assert.deepEqual(last.value, whole);
+  // The worker itself, with the page's side of it: arrays handed over, the page's own grid kept.
+  const page = {}, sent = [];
+  globalThis.self = page;
+  await import('../../../visualization/web/terrain_water_worker.js');
+  const workers = [];
+  const create = () => {
+    const worker = {ended: 0, terminate() {this.ended++;}, postMessage(data, transfer) {
+      sent.push(transfer);
+      page.postMessage = (answer, back) => {sent.push(back); queueMicrotask(() => worker.onmessage({data: structuredClone(answer, {transfer: back})}));};
+      page.onmessage({data: structuredClone(data, {transfer})});
+    }};
+    workers.push(worker);
+    return worker;
+  };
+  try {
+    assert.deepEqual(await waterLevels(heights, side, side, TERRAIN_WATER, {create}), whole);
+    assert.deepEqual(sent.map(list => list.length), [1, 1], 'nothing of either grid is copied on the way');
+    assert.equal(heights.length, side * side, 'the page still has the heights: the street lamps stand on them');
+    assert.equal(workers[0].ended, 1, 'and the worker is let go');
+    // Dry land has no picture to hand over.
+    assert.equal((await waterLevels(new Float32Array(side * side).fill(NaN), side, side, TERRAIN_WATER, {create})).pixels, null);
+  } finally {delete globalThis.self;}
+  // No worker, one that cannot start and one that fails: the same steps are taken here.
+  const refused = () => {throw new Error('blocked');};
+  const broken = () => ({terminate() {}, postMessage() {queueMicrotask(() => this.onerror({}));}});
+  const failed = () => ({terminate() {}, postMessage() {queueMicrotask(() => this.onmessage({data: {error: true}}));}});
+  for (const other of [null, refused, broken, failed]) {
+    assert.deepEqual(await waterLevels(heights, side, side, TERRAIN_WATER, {create: other, wait: async () => {}}), whole);
+  }
 });
 
 // Enough of Cesium for the layer: a world that is a plane (a radian is R metres), frames that are
@@ -125,7 +207,7 @@ const fakeC = {Cartesian3,
 const SETTINGS = {...TERRAIN_WATER, cells: 16, cellM: 125, snapM: 250, recentreM: 600, rebaseM: 20000};
 // The river runs east and west through the world's origin, 700 m wide, 27.16 m.
 const worldHeight = point => (Math.abs(point.latitude * R) <= 350 ? 27.16 : 33 + ((Math.round(point.longitude * R / 125) * 7 + Math.round(point.latitude * R / 125) * 3) % 5 + 5) % 5 * .5);
-function layer({sample, settings = SETTINGS} = {}) {
+function layer({sample, settings = SETTINGS, busy, levels} = {}) {
   const made = [], asked = [];
   class Surface {
     constructor(C, viewer, frame, options) {Object.assign(this, {viewer, frame, options, fields: [], updates: [], lights: [], winds: [], destroyed: false}); made.push(this);}
@@ -138,14 +220,14 @@ function layer({sample, settings = SETTINGS} = {}) {
   const viewer = {terrainProvider: {name: 'packaged'}, scene: {mode: 3},
     camera: {positionWC: new Cartesian3(0, 0, 300), positionCartographic: {longitude: 0, latitude: 0, height: 300}}};
   let time = 0;
-  const water = new TerrainWater(fakeC, viewer, {settings, Surface, wait: async () => {}, clock: () => time,
+  const water = new TerrainWater(fakeC, viewer, {settings, Surface, busy, levels, wait: async () => {}, clock: () => time,
     picture: (pixels, columns, rows) => ({pixels, columns, rows}),
     sample: sample ?? (async (C, provider, points) => {asked.push(points.length); return Float32Array.from(points, worldHeight);})});
   const eye = (east, north, height = 300) => {
     viewer.camera.positionWC = new Cartesian3(east, north, height);
     viewer.camera.positionCartographic = {longitude: east / R, latitude: north / R, height};
   };
-  const settle = async () => {for (let k = 0; k < 40; k++) await Promise.resolve();};
+  const settle = async () => {for (let k = 0; k < 60; k++) await Promise.resolve();};
   return {water, viewer, made, asked, eye, settle, at: ms => {time = ms; water.update(ms);}};
 }
 
@@ -175,10 +257,10 @@ test('nothing is sampled or drawn until the page asks for the water, and it is p
   assert.deepEqual(surface.winds, [SETTINGS.wind]);
   const field = surface.fields.at(-1);
   assert.deepEqual([field.west, field.south, field.size], [-1000, -1000, 2000], 'centred on the eye, in metres over the frame');
-  assert.ok(field.base <= 27.16 && field.base > 27 && field.span === 255 * SETTINGS.stepM);
   assert.deepEqual([field.image.columns, field.image.rows], [16, 16]);
   // Each picture of the map tells it the time.
-  at(5000);
+  at(5000 - SETTINGS.riseMs); at(5000);
+  assert.ok(field.base <= 27.16 && field.base > 27 && field.span === 255 * SETTINGS.stepM);
   assert.equal(surface.updates.at(-1), 5);
   water.setEnabled(false);
   assert.equal(surface.destroyed, true);
@@ -213,6 +295,87 @@ test('another picture is made when the eye has moved off the one it has, and not
   eye(9000, 0, SETTINGS.maxEyeM + 1);
   at(60000); await settle();
   assert.equal(asked.length, 3);
+});
+
+test('a survey waits for the view to rest and its ground to come, and comes in the end whatever the view does', async () => {
+  let working = true;
+  const {water, asked, eye, settle, at} = layer({busy: () => working});
+  water.setEnabled(true);
+  at(0); at(SETTINGS.settleMs);
+  for (let ms = 1300; ms < 4000; ms += 100) at(ms);
+  await settle();
+  assert.equal(asked.length, 0, 'in the middle of an arrival the ground in view has the height tiles to itself');
+  working = false;
+  at(4000); at(3900 + SETTINGS.restMs - 1); await settle();
+  assert.equal(asked.length, 0, 'a moment without work is not rest');
+  at(3900 + SETTINGS.restMs); await settle();
+  assert.equal(asked.length, 1);
+  // Within reach of the middle of the one it has nothing is wanted, however long the view is at work.
+  working = true;
+  for (let ms = 10000; ms < 40000; ms += 500) at(ms);
+  await settle();
+  assert.equal(asked.length, 1);
+  // Off it, a view that never rests is given another after a while.
+  eye(900, 0);
+  at(40000); at(40000 + SETTINGS.longestMs - 1); await settle();
+  assert.equal(asked.length, 1);
+  at(40000 + SETTINGS.longestMs); await settle();
+  assert.equal(asked.length, 2);
+  // Time spent high up, where nothing is wanted, is not waiting: a view that comes down at work is given its while.
+  eye(1900, 0);
+  at(60000);
+  eye(1900, 0, SETTINGS.maxEyeM + 1);
+  at(60100);
+  eye(1900, 0);
+  at(90000); await settle();
+  assert.equal(asked.length, 2, 'not in the middle of the way down');
+  at(90000 + SETTINGS.longestMs); await settle();
+  assert.equal(asked.length, 3);
+});
+
+test('the first water fades in, and the picture it has stays whole until the next is finished', async () => {
+  const answers = [];
+  const levels = (heights, columns, rows, settings) => new Promise(resolve => answers.push(() => resolve(waterLevelField(heights, columns, rows, settings))));
+  const {water, made, eye, settle, at} = layer({levels});
+  water.setEnabled(true);
+  at(0); at(SETTINGS.settleMs); await settle();
+  assert.equal(water.laid, null);
+  assert.equal(water.survey, null, 'the lamps have nothing until there is all of it');
+  answers.shift()(); await settle();
+  const surface = made[0], first = water.laid, level = water.survey.base;
+  // What is drawn as water stands less than 5.1 m above the level (terrain_water.js riseM): at first nothing does.
+  const above = () => level - surface.fields.at(-1).base;
+  assert.ok(above() > 5.1, 'nor in a picture drawn before the next update: it would come, go and come again');
+  at(3000);
+  assert.ok(Math.abs(above() - SETTINGS.riseM) < 1e-9 && above() > 5.1);
+  let before = above();
+  for (let ms = 3040; ms < 3000 + SETTINGS.riseMs; ms += 40) {
+    at(ms);
+    assert.ok(above() < before && before - above() < 1, 'a little in each picture');
+    before = above();
+  }
+  at(3000 + SETTINGS.riseMs);
+  assert.equal(above(), 0);
+  assert.equal(water.survey.base, level, 'the lamps are told the true level all along');
+  const told = surface.fields.length;
+  at(4000);
+  assert.equal(surface.fields.length, told, 'and then nothing more is told');
+  assert.ok(SETTINGS.riseMs >= 120 && SETTINGS.riseMs <= 320);
+  // The next one: what the surface and the lamps have is untouched until it is finished, then all of it is new at once.
+  const grid = water.survey;
+  eye(900, 0);
+  at(20000); await settle();
+  assert.equal(answers.length, 1, 'it is being worked out');
+  at(20033);
+  assert.equal(water.laid, first);
+  assert.equal(water.survey, grid);
+  assert.equal(surface.fields.at(-1), first);
+  answers.shift()(); await settle();
+  assert.notEqual(water.laid, first);
+  assert.notEqual(water.survey, grid);
+  assert.equal(surface.fields.at(-1), water.laid);
+  at(20066);
+  assert.equal(water.laid.base, water.survey.base, 'the water was there already: it does not come up again');
 });
 
 test('a second eye on the same scene is told to the surface, and nothing is looked for from it', async () => {
@@ -387,7 +550,7 @@ test('far-off water is rough water, not a mirror of the horizon, and a tile\'s s
 test('the UAM map has the layer, lights it with its sky, updates it each frame and lets go of it', () => {
   const globe = read('visualization/web/globe.js');
   assert.match(globe, /import \{TerrainWater\} from '\.\/terrain_water\.js';/);
-  assert.match(globe, /this\.water=new TerrainWater\(C,v,\{still:reducedMotion\}\);/);
+  assert.match(globe, /this\.water=new TerrainWater\(C,v,\{still:reducedMotion,busy:\(\)=>Boolean\(this\.approach\|\|this\.renderBudget\?\.moving\|\|this\.cameraGlide\?\.gliding\|\|\s+v\.camera\._currentFlight\|\|this\.pendingTiles>=this\.detail\.drained\)\}\);/);
   assert.match(globe, /const parameters=this\.sceneAtmosphere\.apply\([^\n]+\n\s+\/\/[^\n]+\n\s+this\.water\?\.setLight\(parameters\);/);
   assert.match(globe, /setTerrainWater\(enabled\) \{\s*this\.water\?\.setEnabled\(enabled\);\s*this\.cityLights\?\.setLight\(enabled\?this\.sceneAtmosphere\?\.parameters:null\);\s*this\.viewer\.scene\.requestRender\(\);\s*\}/);
   // After the arrival's early return: nothing is sampled while the camera is flown in.

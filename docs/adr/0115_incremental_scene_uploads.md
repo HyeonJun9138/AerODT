@@ -20,7 +20,8 @@
   진행하며, 취소나 폐기에서는 소유한 모든 자원을 해제한다.
 - 건물 응답 정리와 geometry 준비를 작은 task로 나누고, 정확한 지형 샘플 요청은
   최대96개씩 수행한다. 원래 해상도, 정점, 건물 quota, 착륙 판정은 바꾸지 않는다.
-- Cesium1.143 QuadtreePrimitive의 `_loadQueueTimeSlice`를 기존5ms에서1ms로 제한한다.
+- Cesium1.143 QuadtreePrimitive의 `_loadQueueTimeSlice`를 기존5ms에서1ms로 제한한다. 2026-12-28부터 1ms는
+  움직이는 화면의 값이고, 멈춘 화면은 1~5ms, 로딩 화면 아래는 6ms다(`terrain_layer.js`의 GroundQueuePace).
   이 큐는 지형과 지도 영상 처리를 함께 진행한다. public 설정이 없어
   `terrain_layer.configureTileLoadSlice` 하나에 필드 존재 및 숫자 검사를 둔다.
   메인 지도와 external camera 모두 적용하며, 없는 버전에서는 아무것도 하지 않는다.

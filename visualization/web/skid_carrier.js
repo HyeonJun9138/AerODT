@@ -13,7 +13,39 @@ const movingByScene=new WeakMap();
 const leanScenes=new WeakSet();
 export function leanCarriers(scene,lean){if(!scene)return;if(lean)leanScenes.add(scene);else leanScenes.delete(scene);}
 export function carrierReach(scene){return handheld()||leanScenes.has(scene)?HANDHELD_FRAME.deckLife:DESKTOP_FRAME.deckLife;}
-export function carrierOnDuty(scene,id){return movingByScene.get(scene)?.has(id);}
+export function carrierOnDuty(scene,id){return Boolean(movingByScene.get(scene)?.get(id)?.model);}
+
+// A deck keeps several carriers, and each is 45 draw commands built in the frame that makes it ready: over a whole map
+// one is prepared at a time, the nearest of those asking first. A unit that sets off or comes home is the same unit
+// drawn by another layer, so its model goes over as it stands. Loaded anew it was missing for the frames in between.
+const standsByScene=new WeakMap();
+const PREPARE_LIMIT_MS=8000, HANDOVER_MS=400;
+function standOf(scene) {
+  let stand=standsByScene.get(scene);
+  if(!stand)standsByScene.set(scene,stand={frame:null,building:null,since:0,next:null,distance:Infinity,parked:new Map(),left:new Map()});
+  return stand;
+}
+function nextToPrepare(unit,distance) {
+  const stand=standOf(unit.scene),frame=unit.scene.frameState?.frameNumber;
+  if(stand.building&&performance.now()-stand.since>PREPARE_LIMIT_MS)stand.building=null;
+  if(frame===undefined||frame!==stand.frame){
+    // All who asked in the frame before have been heard.
+    const next=stand.next;stand.frame=frame;stand.next=null;stand.distance=Infinity;
+    if(next&&!stand.building&&!next.closed&&!next.model&&!next.loading)next.load();
+  }
+  if(!unit.loading&&!unit.failed&&distance<stand.distance){stand.next=unit;stand.distance=distance;}
+}
+
+// A new unit comes in through a raster of the pixels it covers. Alpha would have all its commands built again when the
+// fade begins and when it ends, with a second set of programs.
+export const CARRIER_FADE_MS=240;
+const RASTER=`void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){
+  if(u_shown<1.){
+    mat4 order=mat4(0.,12.,3.,15.,8.,4.,11.,7.,2.,14.,1.,13.,10.,6.,9.,5.);
+    ivec2 cell=ivec2(mod(floor(gl_FragCoord.xy),4.));
+    if(u_shown<=(order[cell.x][cell.y]+.5)/16.)discard;
+  }
+}`;
 
 const GRIP_S=2, LIFT_S=3, CLEAR_M=7, DOCK_S=1.5*CLEAR_M/1.2;
 // A single replay records only the taxi profile.
@@ -65,30 +97,64 @@ export class SkidCarrier {
     this.orientation=new C.HeadingPitchRoll();
     this.size=new C.Cartesian3();
     this.rotation=new C.Matrix3();
-    this.load();
   }
 
   async load() {
-    const C=this.C;
+    const C=this.C,stand=standOf(this.scene);
+    stand.building=this;stand.since=performance.now();this.loading=true;
+    const done=()=>{this.loading=false;if(stand.building===this)stand.building=null;};
     try {
-      // A carrier is ninety draw commands: it is drawn only from where it can be seen (900 m on a desktop page, where
+      const shader=C.CustomShader&&C.UniformType?new C.CustomShader({uniforms:{u_shown:{type:C.UniformType.FLOAT,value:0}},
+        fragmentShaderText:RASTER}):null;
+      // A carrier is 45 draw commands: it is drawn only from where it can be seen (900 m on a desktop page, where
       // it is four pixels long; from close by on a handheld one).
       const model=await C.Model.fromGltfAsync({url:URL_GLTF,show:false,allowPicking:false,
         distanceDisplayCondition:new C.DistanceDisplayCondition(0,this.reach=carrierReach(this.scene)),
-        upAxis:C.Axis.Y,forwardAxis:C.Axis.X,environmentMapOptions:{enabled:false},
-        minimumPixelSize:0,shadows:C.ShadowMode.DISABLED});
-      if(this.closed || this.scene.isDestroyed?.()){model.destroy();return;}
+        upAxis:C.Axis.Y,forwardAxis:C.Axis.X,environmentMapOptions:{enabled:false},incrementallyLoadTextures:false,
+        minimumPixelSize:0,shadows:C.ShadowMode.DISABLED,...(shader?{customShader:shader}:{})});
+      if(this.closed || this.scene.isDestroyed?.()){model.destroy();done();return;}
       if(model.imageBasedLighting)model.imageBasedLighting.imageBasedLightingFactor=new C.Cartesian2(2.3,1.2);
-      this.model=this.scene.primitives.add(model);
+      this.model=this.scene.primitives.add(model);this.shader=this.unseen=shader;
+      if(model.ready===false)model.readyEvent?.addEventListener(done);else done();
       this.scene.requestRender?.();
     } catch(error) {
+      this.failed=true;done();
       if(!this.closed)console.warn('KADA carrier',error);
     }
   }
 
+  // The model of the same unit, from the layer that drew it until now. If it is still coming in, that goes on here.
+  takeOver(unit) {
+    if(unit.stopFade){unit.stopFade();unit.stopFade=null;unit.unseen=unit.shader;}
+    for(const part of ['model','shader','unseen','lights','lamps','shoes','wheels','reach']){this[part]=unit[part];unit[part]=null;}
+    this.grip=this.lift=this.travel=null;unit.loading=false;
+  }
+
+  prepare(id,origin,parked) {
+    const stand=standOf(this.scene),known=id&&(parked?stand.left:stand.parked).get(id);
+    if(known?.model&&known.model.ready!==false){this.takeOver(known);if(parked)known.destroy();return;}
+    if(known?.loading)return;
+    const eye=this.scene.camera?.positionWC;
+    nextToPrepare(this,eye&&origin?this.C.Cartesian3.distance(eye,origin):0);
+  }
+
+  fadeIn() {
+    const shader=this.unseen,from=performance.now()-shader.uniforms.u_shown.value*CARRIER_FADE_MS;this.unseen=null;
+    const step=()=>{
+      const shown=Math.min(1,(performance.now()-from)/CARRIER_FADE_MS);
+      shader.setUniform('u_shown',shown);
+      if(shown<1){this.scene.requestRender?.();return;}
+      stop?.();this.stopFade=null;
+      if(this.lights)this.lights.show=this.model.show;
+    };
+    const stop=this.stopFade=this.scene.preRender?.addEventListener(step)??null;
+    if(stop)step();else shader.setUniform('u_shown',1);
+  }
+
   update(pose, origin, gear, scale, aircraftMatrix=null, assetId, seconds=0) {
-    const {C,model,translation:v,matrix:m}=this;
-    if(assetId!=='parked' && pose?.equipment!==this.activeId){
+    const {C,translation:v,matrix:m}=this,home=assetId==='parked';
+    if(home&&pose?.equipment&&!this.homeId)standOf(this.scene).parked.set(this.homeId=pose.equipment,this);
+    if(!home && pose?.equipment!==this.activeId){
       this.release();
       if(pose?.equipment){
         if(!movingByScene.has(this.scene))movingByScene.set(this.scene,new Map());
@@ -96,6 +162,8 @@ export class SkidCarrier {
         movingByScene.get(this.scene).set(this.activeId,this);
       }
     }
+    if(!this.model&&pose)this.prepare(pose.equipment,origin,home);
+    const model=this.model;
     if (!model) return;
     const reach=carrierReach(this.scene);
     if(reach!==this.reach){this.reach=reach;model.distanceDisplayCondition=new C.DistanceDisplayCondition(0,reach);}
@@ -126,6 +194,7 @@ export class SkidCarrier {
     C.Matrix4.multiplyByScale(m,C.Cartesian3.fromElements(length,track,1,this.size),m);
     model.modelMatrix=m;
     if (!model.ready) return;
+    if(this.unseen)this.fadeIn();
     this.lightRig(pose,seconds);
     if (!this.shoes) {
       this.shoes=['L','R'].map(side=>model.getNode('Shoes_'+side));
@@ -156,7 +225,7 @@ export class SkidCarrier {
         this.lamps.push({x,y,beacon:add(2.156,1.398,.717,6),beam:add(2.483,1.398,.32,4)});
       }
     }
-    this.lights.show=true;
+    this.lights.show=!this.stopFade;   // no lamps in the air before the unit is there (fadeIn)
     C.Matrix4.clone(this.matrix,this.lights.modelMatrix);
     const parked=pose.phase==='parked', locked=pose.phase==='secured';
     const reverse=pose.phase==='clear'||(pose.phase==='loaded'&&pose.reverse);
@@ -174,12 +243,27 @@ export class SkidCarrier {
     this.activeId=null;
   }
 
+  // Its aircraft no longer needs it. It stands where it is until the layer of the parked units, which is asked less
+  // often, has taken its model over, and for a moment at most.
+  leave() {
+    const id=this.activeId,{left}=standOf(this.scene);
+    if(!id||!this.model?.ready||this.scene.isDestroyed?.()){this.destroy();return;}
+    this.release();left.get(id)?.destroy();
+    left.set(this.leftId=id,this);this.leaving=setTimeout(()=>this.destroy(),HANDOVER_MS);
+  }
+
   destroy() {
-    this.release();
+    this.release();clearTimeout(this.leaving);
+    const stand=standOf(this.scene),{parked,left}=stand;
+    if(parked.get(this.homeId)===this)parked.delete(this.homeId);
+    if(left.get(this.leftId)===this)left.delete(this.leftId);
+    if(stand.building===this)stand.building=null;
+    this.stopFade?.();this.stopFade=null;
     this.closed=true;
     if(this.lights&&!this.scene.isDestroyed?.())this.scene.primitives.remove(this.lights);
     this.lights=null;
     if(this.model && !this.scene.isDestroyed?.())this.scene.primitives.remove(this.model);
-    this.model=null;
+    this.shader?.destroy?.();
+    this.model=this.shader=this.unseen=null;
   }
 }

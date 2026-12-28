@@ -235,7 +235,33 @@ function tiltSpeedShare(part, tilt) {
   return t * t * (3 - 2 * t);
 }
 
-function attachExposure(C, model, scene, wide = false) {
+// The node only the full KP-2A rigs have: their glass, cabin and paint need the detailed finish.
+const DETAILED_NODE = 'KP2A_cabin_precision_trim';
+const needsWideSet = spinning => spinning.some(spec => spec.blur_node && Number(spec.exposure_channel) > 3);
+// Models that were given their shader before their first draw, and the handle that turns its uniforms.
+const early = new WeakMap();
+export const gltfNodeNames = gltf => new Set((gltf?.nodes ?? []).map(node => node.name));
+
+// A flight model gets its shader before Cesium has built anything of it. Given later, once the nodes can be looked
+// up, the shader throws every draw command away and builds it again (218 for a KP-2A), and the programs of the bare
+// materials are linked although nobody ever sees them. `rotors` is the catalogue's record for this file and `names`
+// the nodes the file has: one without sweeps keeps its plain materials, exactly as RotorSpin.attach would leave it.
+export function prepareRotorExposure(C, model, rotors, names, scene = null) {
+  if (!C.CustomShader || !model || !names?.size || early.has(model)) return false;
+  const spinning = (rotors?.nodes ?? []).filter(node => node?.name);
+  const wide = needsWideSet(spinning), held = wide ? WIDE_ROTOR_CHANNELS : channels.length;
+  if (!spinning.some(({name, blur_node: blur, blade_node: blade, exposure_channel: channel}) =>
+    blur && blur !== name && names.has(blur) && blade && blade !== name && blade !== blur && names.has(blade) &&
+    Number.isInteger(channel) && channel >= 0 && channel < held)) return false;
+  const exposure = attachExposure(C, model, scene, wide, names.has(DETAILED_NODE));
+  exposure.prepare();
+  early.set(model, exposure);
+  return true;
+}
+
+function attachExposure(C, model, scene, wide = false, finish = null) {
+  const given = early.get(model);
+  if (given?.wide === wide) return given;
   const weights = new C.Cartesian4();
   // Channels four and up, in the order the wide shader reads the matrix.
   const more = wide ? new C.Matrix4() : null;
@@ -243,7 +269,7 @@ function attachExposure(C, model, scene, wide = false) {
   let shader;
   const prepare = () => {
     if (shader) return;
-    const detailed=Boolean(model.getNode?.('KP2A_cabin_precision_trim'));
+    const detailed=finish??Boolean(model.getNode?.(DETAILED_NODE));
     const uniforms=detailed?airframeUniforms(C,scene):{};
     uniforms.u_rotorExposure={type:C.UniformType.VEC4,value:weights};
     if (more) uniforms[WIDE_EXPOSURE_UNIFORM]={type:C.UniformType.MAT4,value:more};
@@ -253,7 +279,7 @@ function attachExposure(C, model, scene, wide = false) {
     model.customShader = shader;
   };
   return {
-    prepare,
+    prepare, wide,
     set(channel, value) {
       if (channel > 3) {
         if (!more || more[channel - 4] === value) return false;
@@ -271,6 +297,7 @@ function attachExposure(C, model, scene, wide = false) {
     },
     destroy() {
       if (!shader) return;
+      early.delete(model);
       if (!model.isDestroyed?.() && model.customShader === shader) model.customShader = undefined;
       shader.destroy();
     }
@@ -397,7 +424,7 @@ export class RotorSpin {
     if (this.parts.length) this.write();
     this.linkage.attach(model);
     // More than four sweeps take the wide channel set.
-    const wide = this.spinning.some(spec => spec.blur_node && Number(spec.exposure_channel) > 3);
+    const wide = needsWideSet(this.spinning);
     const held = wide ? WIDE_ROTOR_CHANNELS : channels.length;
     for (const spec of this.spinning) {
       if (!spec.blur_node || spec.blur_node === spec.name) continue;

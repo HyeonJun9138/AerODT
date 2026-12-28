@@ -1,6 +1,7 @@
 import {LABEL_FADE_MS,labelFadeAlpha,labelDistanceAlpha} from './label_fade.js';
 import {GroundHeight,reachFor,NAME_REACH,DETAIL_SHARE} from './overlay_reach.js';
 import {entityInputs,constantProperty,CameraTravel,TRAVEL_MARGIN_M} from './infrastructure_label_fade.js';
+import {liveColour,liveColourChanged} from './settled_annotations.js';
 const read=(p,t)=>p?.getValue?p.getValue(t):p;
 const same=(a,b)=>a&&b&&['red','green','blue','alpha'].every(k=>a[k]===b[k]);
 const differs=(a,b)=>a[0]!==b[0]||a[1]!==b[1]||a[2]!==b[2]||a[3]!==b[3];
@@ -68,13 +69,14 @@ export class RouteGeometryFade {
   // was 47 batches built in six seconds and 1,500 messages from the geometry workers to the main thread
   // (2026-12-17). A colour that says it may change is read by the batch every frame and written into that line's
   // own colour attribute, and nothing is built: the property is handed over once and its colour is changed in place.
+  // Each change is counted (settled_annotations.js), so that a batch none of whose colours changed is not read at all.
   tint(owner,field,alpha,time,live=false) {
     let fields=this.colors.get(owner);
     if(live&&this.C.CallbackProperty&&this.C.ColorMaterialProperty&&owner instanceof this.C.ColorMaterialProperty){
       const held=fields?.get(field);
       // Still the property handed over: its colour is brought to this strength where it is.
       if(held?.property&&owner[field]===held.property){
-        if(held.alpha!==alpha){held.applied.alpha=held.base.alpha*alpha;held.alpha=alpha;}
+        if(held.alpha!==alpha){held.applied.alpha=held.base.alpha*alpha;held.alpha=alpha;liveColourChanged();}
         return;
       }
       const current=read(owner[field],time);if(!current||!Number.isFinite(current.alpha))return;
@@ -82,9 +84,16 @@ export class RouteGeometryFade {
       // A colour the layer gave since is the new full strength; the one left here is still the old one faded.
       const base=held&&same(current,held.applied)?held.base:this.C.Color.clone(current);
       const applied=this.C.Color.clone(base);applied.alpha*=alpha;
-      const property=new this.C.CallbackProperty((_time,result)=>this.C.Color.clone(applied,result),false);
+      const property=liveColour(new this.C.CallbackProperty((_time,result)=>this.C.Color.clone(state.applied,result),false));
+      const state={base,applied,alpha,property};
+      // Another full strength from the layer (RouteLayer.restyle), at the strength the fade has reached.
+      property.repaint=color=>{
+        state.base=this.C.Color.clone(color);state.applied=this.C.Color.clone(color);state.applied.alpha*=state.alpha;
+        liveColourChanged();
+        return true;
+      };
       owner[field]=property;
-      fields.set(field,{base,applied,alpha,property});
+      fields.set(field,state);
       return;
     }
     const current=read(owner?.[field],time);if(!current||!Number.isFinite(current.alpha))return;
@@ -207,15 +216,22 @@ export class RouteGeometryFade {
       // A mesh brought whole, whose fade has finished and which the camera
       // cannot yet have left the whole part of its range: nothing to read.
       const kept=this.meshInputs.get(item);
-      if(kept?.primitive===layer.primitive&&bounded&&visible&&kept.generation===generation&&
-        (now-kept.start)/Math.max(1,kept.duration)>=1&&kept.distance+(this.travel.length-kept.at)<=MESH_WHOLE_WITHIN){
-        until=Math.min(until,kept.at+MESH_WHOLE_WITHIN-kept.distance);
-        continue;
+      if(kept?.primitive===layer.primitive&&bounded&&visible&&kept.generation===generation){
+        if(!kept.gone&&(now-kept.start)/Math.max(1,kept.duration)>=1&&kept.distance+(this.travel.length-kept.at)<=MESH_WHOLE_WITHIN){
+          until=Math.min(until,kept.at+MESH_WHOLE_WITHIN-kept.distance);
+          continue;
+        }
+        // The same for one out of its range and brought to nothing. The network of another city kept the whole pass
+        // awake over this one: 731 meshes looked at in every frame, still or not.
+        if(kept.gone&&kept.fill===fillRevision&&this.travel.outside(kept.distance,kept.at,WHOLE_RANGE.near,WHOLE_RANGE.far)){
+          until=Math.min(until,kept.at+kept.distance-WHOLE_RANGE.far-TRAVEL_MARGIN_M);
+          continue;
+        }
       }
       until=-Infinity;
       let alpha;
       // Whole last time: the fade decides first whether there is anything to do.
-      if(kept?.primitive===layer.primitive){
+      if(kept?.primitive===layer.primitive&&!kept.gone){
         alpha=this.alphaIn(pass,item,item.position,WHOLE_RANGE,viewer,now,visible,fadeMs,item.preserveFade&&!this.ignorePreservedMeshes);
         item.preserveFade=false;
         if(alpha===1){this.keepMesh(layer,item,bounded,generation);continue;}
@@ -237,7 +253,10 @@ export class RouteGeometryFade {
       // the fade changes it, a pass would only read it and (after a restyle)
       // take it as the new full strength, which is what the next pass that
       // has something to write does first anyway.
-      if(alpha===1)this.keepMesh(layer,item,bounded,generation);else this.meshInputs.delete(item);
+      if(alpha===1)this.keepMesh(layer,item,bounded,generation);
+      else if(bounded&&visible&&this.measured>WHOLE_RANGE.far&&Number.isFinite(fillRevision))
+        this.meshInputs.set(item,{primitive:layer.primitive,generation,gone:true,fill:fillRevision,distance:this.measured,at:this.travel.length});
+      else this.meshInputs.delete(item);
     }
     if(Number.isFinite(until)&&Number.isFinite(layer.revision)&&Number.isFinite(fillRevision)){
       this.wholeGroups.set(primitive,{generation,revision:layer.revision,fill:fillRevision,meshes,

@@ -4,12 +4,34 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+# The version in the address stands for the height files and for the calculation, so an answer
+# under it never changes. For an hour only, every visit fetched the ground of its city again:
+# 34 KB a tile, a few hundred of them.
+KEPT = {'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff'}
+UNVERSIONED = {'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff'}
+
 
 def create_local_terrain_router(tiles, *, source='local'):
     if source not in ('local', 'conditioned', 'bare_earth'):
         raise ValueError('Unknown terrain source')
     router = APIRouter()
     prefix = '/api/visualization/terrain/' + source
+
+    def described():
+        """What the map is told, its version standing for the files and for the calculation."""
+        meta = tiles.metadata()
+        form = getattr(tiles, 'tile_format', None)
+        return meta if form is None else {**meta, 'version': f"{meta['version']}-t{form}"}
+
+    def policy(version):
+        """How long an answer under this version may be kept, None for one that is not to be answered."""
+        if version == described()['version']:
+            return KEPT
+        # A page that was open while the server changed names the files alone. They gave it the first
+        # calculation, so it goes on with that. Refused, it draws the world's surface model under the city.
+        if getattr(tiles, 'tile_format', None) == 1 and version == tiles.metadata()['version']:
+            return UNVERSIONED
+        return None
 
     def forbidden(request):
         origin = request.headers.get('origin')
@@ -20,7 +42,7 @@ def create_local_terrain_router(tiles, *, source='local'):
     def metadata(request: Request):
         if forbidden(request):
             return JSONResponse({'error': 'Same-origin access required'}, 403)
-        body = {**tiles.metadata(), 'sample_batch': 1} if tiles else {'schema_version': 1, 'enabled': False}
+        body = {**described(), 'sample_batch': 1} if tiles else {'schema_version': 1, 'enabled': False}
         if callable(getattr(tiles, 'cells', None)):
             body['sample_cells'] = 1
         return JSONResponse(body,
@@ -32,8 +54,8 @@ def create_local_terrain_router(tiles, *, source='local'):
             return Response(status_code=403)
         if tiles is None or not callable(getattr(tiles, 'cells', None)):
             return Response(status_code=404)
-        meta = tiles.metadata()
-        if request.query_params.get('v') != meta['version']:
+        meta, headers = described(), policy(request.query_params.get('v'))
+        if headers is None:
             return Response(status_code=409, headers={'Cache-Control': 'no-store'})
         # Four corner heights and four blend weights per cell. Endpoints
         # never submit a path or a floating-point geographic coordinate.
@@ -53,8 +75,7 @@ def create_local_terrain_router(tiles, *, source='local'):
             return Response(status_code=503)
         if len(data) != 32 * len(coords):
             return Response(status_code=503)
-        return Response(data, media_type='application/octet-stream',
-                        headers={'Cache-Control':'private, max-age=3600', 'X-Content-Type-Options':'nosniff'})
+        return Response(data, media_type='application/octet-stream', headers=headers)
 
     @router.get(prefix + '/samples/1', include_in_schema=False)
     def samples(request: Request):
@@ -62,8 +83,8 @@ def create_local_terrain_router(tiles, *, source='local'):
             return Response(status_code=403)
         if tiles is None:
             return Response(status_code=404)
-        meta = tiles.metadata()
-        if request.query_params.get('v') != meta['version']:
+        meta, headers = described(), policy(request.query_params.get('v'))
+        if headers is None:
             return Response(status_code=409, headers={'Cache-Control': 'no-store'})
         # Only maximum-detail point reads share a transfer. Validate the whole
         # request before any work. Each native tile is exactly 33,800 bytes.
@@ -86,8 +107,7 @@ def create_local_terrain_router(tiles, *, source='local'):
             return Response(status_code=400)
         except (OSError, RuntimeError):
             return Response(status_code=503)
-        return Response(b''.join(parts), media_type='application/octet-stream',
-                        headers={'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff'})
+        return Response(b''.join(parts), media_type='application/octet-stream', headers=headers)
 
     @router.get(prefix + '/{level}/{x}/{y}', include_in_schema=False)
     def tile(request: Request, level: int, x: int, y: int):
@@ -96,7 +116,8 @@ def create_local_terrain_router(tiles, *, source='local'):
         if tiles is None:
             return Response(status_code=404)
         version = request.query_params.get('v')
-        if version is not None and version != tiles.metadata()['version']:
+        headers = UNVERSIONED if version is None else policy(version)
+        if headers is None:
             # Never put new heights into the browser cache under an old dataset key.
             return Response(status_code=409, headers={'Cache-Control': 'no-store'})
         try:
@@ -107,6 +128,5 @@ def create_local_terrain_router(tiles, *, source='local'):
             return Response(status_code=503)
         if result is None:
             return Response(status_code=204)
-        return Response(result, media_type='application/octet-stream',
-                        headers={'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff'})
+        return Response(result, media_type='application/octet-stream', headers=headers)
     return router

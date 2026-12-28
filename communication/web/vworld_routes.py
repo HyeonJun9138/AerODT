@@ -7,8 +7,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from communication.external.vworld import (
-    IMAGERY_EMPTY_SECONDS, IMAGERY_RETRY_SECONDS, TILE_LAYERS, TILE_LEVELS, TRANSPARENT_PNG, ImageryUnavailable,
-    TILE_URL_VERSIONS,
+    IMAGERY_EMPTY_SECONDS, IMAGERY_RETRY_SECONDS, TILE_LAYERS, TILE_LEVELS, TILE_MISSING_SECONDS, TRANSPARENT_PNG,
+    ImageryUnavailable, TILE_URL_VERSIONS, TileUnavailable,
 )
 
 TILE_CACHE = "public, max-age=86400"
@@ -20,6 +20,12 @@ NO_STORE = {"Cache-Control": "no-store"}
 def _cross_origin(request):
     origin = request.headers.get("origin")
     return (origin and origin != str(request.base_url).rstrip("/")) or request.headers.get("sec-fetch-site") == "cross-site"
+
+
+def holds_copy(request, etag):
+    """Whether the browser says it still has exactly this answer (If-None-Match)."""
+    tags = [tag.strip().removeprefix('W/') for tag in request.headers.get('if-none-match', '').split(',')]
+    return '*' in tags or etag.removeprefix('W/') in tags
 
 
 def accepts_gzip(header):
@@ -64,6 +70,8 @@ def create_vworld_router(client, *, tiles_client=None):
             return Response(TRANSPARENT_PNG, media_type="image/png",
                             headers={"Cache-Control": f"public, max-age={IMAGERY_EMPTY_SECONDS}"})
         content, kind = answer
+        # No ETag: with one a browser would keep the same copy day after day, and the provider's
+        # photos are to be stored no longer than this day.
         return Response(content, media_type=kind, headers={"Cache-Control": TILE_CACHE})
 
     @router.get("/api/visualization/vworld/buildings/{column}/{row}", include_in_schema=False)
@@ -97,11 +105,13 @@ def create_vworld_router(client, *, tiles_client=None):
         if tiles_client is None:
             return JSONResponse({"error": "V-World not configured"}, 404, headers=NO_STORE)
         try:
-            payload = await tiles_client.tiles3d_payload(path, texture=texture, codec=codec)
+            payload = await tiles_client.tiles3d_payload(path, texture=texture, codec=codec, gone=request.is_disconnected)
         except ValueError:
             return JSONResponse({"error": "Unknown 3D tile"}, 404, headers=NO_STORE)
-        except Exception:
-            return JSONResponse({"error": "3D tile provider unavailable"}, 503, headers=NO_STORE)
+        except Exception as error:
+            delay = error.retry_after if isinstance(error, TileUnavailable) else TILE_MISSING_SECONDS
+            return JSONResponse({"error": "3D tile provider unavailable"}, 503,
+                                headers={**NO_STORE, "Retry-After": str(delay)})
         # Reuse today's facade bytes across visits. Traversal documents and
         # clients without the current mesh version still revalidate hourly.
         versions = TILE_URL_VERSIONS[codec]
@@ -111,8 +121,7 @@ def create_vworld_router(client, *, tiles_client=None):
     async def encoded_response(request, payload, policy):
         headers = {"Cache-Control": policy, "X-Content-Type-Options": "nosniff",
                    "Vary": "Accept-Encoding", "ETag": payload.etag}
-        tags = [tag.strip().removeprefix('W/') for tag in request.headers.get('if-none-match', '').split(',')]
-        if '*' in tags or payload.etag.removeprefix('W/') in tags:
+        if holds_copy(request, payload.etag):
             return Response(status_code=304, headers=headers)
         content = payload.content
         if accepts_gzip(request.headers.get('accept-encoding', '')):

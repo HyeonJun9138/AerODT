@@ -10,6 +10,7 @@ from starlette.datastructures import Headers
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles, NotModifiedResponse
 
+from communication.web.script_addresses import KEPT, names_its_content
 from communication.web.vworld_routes import accepts_gzip
 
 
@@ -42,7 +43,8 @@ def _local_identity(scope, headers):
 class RevalidatedStaticFiles(StaticFiles):
     """Browser modules import each other by bare path, so every file must be
     revalidated on load: a heuristically cached importer next to a freshly edited
-    dependency fails the whole boot. The ETag keeps a revalidation a 304."""
+    dependency fails the whole boot. The ETag keeps a revalidation a 304. Only an
+    address that names the content (script_addresses.py) needs no second question."""
 
     def __init__(self, *args, cache_bytes=0, mounted_directories=None, mounted_files=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -119,7 +121,7 @@ class RevalidatedStaticFiles(StaticFiles):
         response = await super().get_response(path, scope)
         if (scope['method'] != 'GET' or not isinstance(response, FileResponse)
                 or not path.lower().endswith(('.js', '.css', '.json', '.svg'))
-                or response.stat_result.st_size > _STREAM_SIZE
+                or (response.stat_result.st_size > _STREAM_SIZE and response.headers['cache-control'] != KEPT)
                 or 'range' in Headers(scope=scope)):
             return response
         if (self.cache_bytes and response.stat_result.st_size >= 1000
@@ -135,9 +137,9 @@ class RevalidatedStaticFiles(StaticFiles):
             return await super().get_response(path, scope)
         return Response(data, status_code=response.status_code, headers=response.headers)
 
-    def file_response(self, *args, **kwargs):
-        response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "no-cache"
+    def file_response(self, full_path, stat_result, scope, *args, **kwargs):
+        response = super().file_response(full_path, stat_result, scope, *args, **kwargs)
+        response.headers["Cache-Control"] = KEPT if names_its_content(scope, full_path, stat_result) else "no-cache"
         return response
 
 

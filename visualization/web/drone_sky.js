@@ -3,7 +3,7 @@
 // V-World layer standing in when World Imagery cannot be reached, and the same sky, haze,
 // cloud and sun (scene_look.js, atmosphere_pass.js) in every view of the field.
 // Presentation only: a flight keeps its own flat local ground and is not lifted by this.
-import {createProvider} from './vworld_imagery.js';
+import {createProvider, PHOTO_RETRY_MS} from './vworld_imagery.js';
 import {loadOrthophotoProvider} from './orthophoto_imagery.js';
 import {loadGroundTiles} from './ground_tiles.js';
 import {GroundPlaces, treeDetail} from './ground_trees.js';
@@ -108,7 +108,7 @@ export class DroneGround {
       ]);
       if (this.closed) return null;
       const images = imagery ?? createProvider(C, 'Satellite', 'jpeg');
-      this.stopRecovery = recoverImageryTiles(images, {fallbackDelayMs: imagery ? 0 : 10000,
+      this.stopRecovery = recoverImageryTiles(images, {fallbackDelayMs: imagery ? 0 : PHOTO_RETRY_MS,
         requestRender: () => {for (const viewer of this.viewers) viewer.scene.requestRender();}});
       this.stopTerrainRetry = ground?.provider.errorEvent?.addEventListener(retryTerrainTile);
       const photos = [];

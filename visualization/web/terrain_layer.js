@@ -130,6 +130,70 @@ export function warmTerrainQueue(globe,{slowFrames=false}={}){
   };
 }
 
+// How long that queue works after each picture of a map somebody looks at.
+//
+// Heights and photographs are asked for, unpacked and handed to the GPU only there, once per picture. A fixed
+// millisecond therefore makes a place load slower the slower it is drawn: 30 ms of every second at 30 pictures, 8 ms
+// at eight. So a view at rest gives the queue a share of the time that has passed since the last picture, and more
+// where the picture leaves the main thread room. A view that moves gives it the millisecond and no more, from the
+// first moving picture on: one texture upload cannot be interrupted, and in a turning picture each is felt.
+// The ground of a whole view, all of it in the browser's cache, was there in 0.8 to 0.9 s instead of 1.8 to 2.1 (with
+// the wider request window, map_request_gate.js), and no picture of it took longer.
+export const GROUND_QUEUE=Object.freeze({
+  usualMs:1,
+  mostMs:5,             // at rest, whatever the room
+  share:.05,            // of the time since the last picture: 1.7 ms at 30 pictures a second, 5 ms at ten
+  pictureMs:1000/30,    // a picture is due this often,
+  spareMs:8,            // and this much of it stays free of drawing and queue together
+});
+export class GroundQueuePace {
+  constructor(globe,settings=GROUND_QUEUE) {
+    Object.assign(this,{globe,settings,ms:settings.usualMs,at:undefined,uncover:null});
+  }
+  // `cpuMs`: the main thread's time for the last picture, the queue's own included. `covered`: a loading cover stands
+  // over the map, nobody sees a long picture.
+  update(now,{resting=false,covered=false,cpuMs}={}) {
+    const {settings}=this,passed=Math.max(0,Math.min(250,now-(this.at??now)));
+    this.at=now;
+    if(covered){
+      if(!this.uncover){this.set(settings.usualMs);this.uncover=warmTerrainQueue(this.globe,{slowFrames:true});}
+      return;
+    }
+    if(this.uncover){this.uncover();this.uncover=null;}
+    let ms=settings.usualMs;
+    if(resting){
+      const room=Number.isFinite(cpuMs)?settings.pictureMs-settings.spareMs-(cpuMs-this.ms):0;
+      ms=Math.max(ms,Math.min(settings.mostMs,Math.max(settings.share*passed,room)));
+    }
+    this.set(ms);
+  }
+  // Only the usual number and the one this has put there itself are changed, never a stricter one or another owner's.
+  set(ms) {
+    const surface=this.globe?._surface,held=surface?._loadQueueTimeSlice;
+    if(held===this.ms||held===this.settings.usualMs)this.ms=surface._loadQueueTimeSlice=ms;
+  }
+}
+
+// Whether the eye stands still over the ground, whoever moves it: a hand, a flight or the aircraft it follows. Beside
+// a parked aircraft the view is at rest although it is anchored to it. Judged against the height, as the eye does:
+// two hundredths of it a second, or two degrees of turning a second, cannot be seen as motion of the ground.
+export class EyeRest {
+  constructor({share=.02,least=1,turn=.035}={}) {Object.assign(this,{share,least,turn,position:null,direction:null,at:0,still:false});}
+  observe(camera,now) {
+    const position=camera?.positionWC,direction=camera?.directionWC,height=camera?.positionCartographic?.height;
+    if(!position||!direction)return this.still=false;
+    // A view found where it was left after a long picture has stood still all along.
+    const gone=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),passed=Math.min(.5,(now-this.at)/1000);
+    if(this.position&&passed>0){
+      const slow=Math.max(this.least,this.share*(Number.isFinite(height)?height:0));
+      this.still=gone(position,this.position)<=slow*passed&&gone(direction,this.direction)<=this.turn*passed;
+    }else if(!this.position)this.still=false;
+    this.position={x:position.x,y:position.y,z:position.z};this.direction={x:direction.x,y:direction.y,z:direction.z};
+    this.at=now;
+    return this.still;
+  }
+}
+
 // Bound tile work before the browser's transport queue; leave relay capacity
 // for live APIs and aircraft assets. Direct provider hosts have their own cap.
 export function configureRequestBudget(scheduler,origin=globalThis.location?.origin) {
@@ -142,7 +206,8 @@ export function configureRequestBudget(scheduler,origin=globalThis.location?.ori
   // this count times the relay's per-tile latency (measured 2026-09-23: 4 -> 6
   // cut a cold turn from 16.9 s to 13.2 s); the live stream and manual flight
   // are WebSockets and do not share these connections, and a GLB or API reply
-  // waits for one tile at most. Provider HTTP/2 hosts keep Cesium's own limit.
+  // waits for one tile at most (for two while a view at rest is filled: map_request_gate.js prepareCity). Provider
+  // HTTP/2 hosts keep Cesium's own limit.
   if(origin){
     const url=new URL(origin);
     const key=`${url.hostname}:${url.port||(url.protocol==='https:'?'443':'80')}`;

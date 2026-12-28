@@ -7,6 +7,8 @@ import {VertiportFacilityDetail} from './vertiport_facility_detail.js';
 // layer only resolves the ground height, converts to world positions and
 // draws. It holds no definitions of its own.
 import {cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './vertiport_paint.js';
+import {ApronAhead} from './apron_ahead.js';
+import {handheld, HANDHELD} from './memory_class.js';
 import {DeckLights, elevationOf, lampsFor} from './deck_lights.js';
 import {boundsOf, cornerRadius, offsetOutline, outlineTexture,
   roundedOutline, rotatePoints, shellMesh} from './vertiport_shell.js';
@@ -31,6 +33,14 @@ const SCOPE_COLOR = '#8af2b8';
 const PREVIEW_ID = '__preview__';
 // Markings are readable up to here; beyond it only the marker and name remain.
 const NEAR_METRES = 8000;
+// How finely a deck is painted here: the painter's own measure, coarser on a handheld page.
+const DECK_PAINT = Object.freeze(handheld() ? {maxPixelsPerMetre: HANDHELD.paintedPerMetre} : {});
+// What a frame under a cover may spend on putting vertiports up.
+const COVERED_STAGING_MS = 24;
+// How soon after one part the next one out of range is let go while somebody is watching, and how soon while something
+// nearer is still to be put up.
+const RELEASE_MS = 120, RELEASE_BUSY_MS = 1500;
+const BASE_WAIT_FRAMES=6;
 const NAME_BILLBOARD_FROM = 350;
 // How far the slab reaches below its deck, so a slope shows no gap under it.
 const SKIRT_METRES = 8;
@@ -558,8 +568,11 @@ export class VertiportLayer {
   // `groundHeights` answers terrain heights for a list of {longitude, latitude};
   // `heightAt` answers one height from loaded tiles without a request;
   // `onPlaced(id, {reference, top, min, max, mean})` hears where a deck ended up.
+  // `paced`: somebody is watching while vertiports come up, so their parts take turns with the pictures and a deck is
+  // painted ahead of its use (prepareDecks). Without it everything in range is there after one frame, which is what a
+  // caller that takes a single picture needs.
   constructor(C, viewer, {groundHeights = async points => points.map(() => 0), heightAt = () => undefined,
-    onPlaced = () => {}, onRemeasured = () => {}, createCanvas = defaultCanvas} = {}) {
+    onPlaced = () => {}, onRemeasured = () => {}, createCanvas = defaultCanvas, paced = false} = {}) {
     this.C = C; this.entities = viewer.entities; this.scene = viewer.scene;
     this.groundHeights = groundHeights; this.heightAt = heightAt; this.onPlaced = onPlaced; this.createCanvas = createCanvas;
     this.owned = new Map(); this.annotations = new Map(); this.records = new Map(); this.versions = new Map(); this.visible = true;
@@ -571,6 +584,12 @@ export class VertiportLayer {
     this.leanStaging = false;
     this.deckDetails=new Map();
     this.removeDeckCheck=this.scene?.preUpdate?.addEventListener?.(()=>this.prepareDecks());
+    this.paced=Boolean(paced&&this.removeDeckCheck);
+    // Under a cover nobody sees a long frame, and the sooner everything stands the sooner the cover lifts.
+    this.covered=false;
+    // How many vertiports in range still wait for parts of theirs.
+    this.decksPending=0;
+    this.aprons=this.paced?new ApronAhead({createCanvas,arrived:()=>this.scene.requestRender?.()}):null;
     this.recordSignatures = new Map(); this.placements = new Map(); this.loadingMarkers = new Set();
     // How much larger than its design size each name is drawn, from the display
     // setting. Every label carries the size it was designed at, so a change is a
@@ -602,7 +621,7 @@ export class VertiportLayer {
     this.lights = viewer.scene?.primitives && C.PointPrimitiveCollection
       ? new DeckLights(C, viewer.scene) : null;
     // The colonnade, terrace and steps of every placed building.
-    this.bases = viewer.scene?.primitives && C.Primitive ? new BaseStructures(C, viewer.scene) : null;
+    this.bases = viewer.scene?.primitives && C.Primitive ? new BaseStructures(C, viewer.scene, {paced: this.paced}) : null;
     this.pilotDetail = viewer.scene?.primitives && typeof C.Material === 'function' ? new VertiportPilotDetail(C, viewer.scene, createCanvas) : null;
     this.facilityDetail = viewer.scene?.primitives ? new VertiportFacilityDetail(C, viewer.scene) : null;
     // The storey under each deck, stood up only while somebody is there to walk it.
@@ -847,15 +866,22 @@ export class VertiportLayer {
     if (!Number.isFinite(value)) return false;
     const next = Math.max(1000, Math.min(NEAR_METRES, value));
     if (next === this.detailDistance) return false;
+    // A shorter range is what a display found slow is given, in the middle of its slow frames. The parts already
+    // standing keep the range they were built with: a new one, even one with the same number in it, takes an entity
+    // out of its batch and has the whole batch built again, for every deck and wall of every vertiport at once.
+    // What is out of reach now is let go by prepareDecks, a group a frame, and is built with the new range when it
+    // comes back. A longer range is asked for by a person, and its parts have to be seen from further away at once.
+    const standing = next < this.detailDistance && Boolean(this.removeDeckCheck);
     this.detailDistance = next;
     this.facilityDetail?.setDetailDistance(next);
     const C = this.C;
     for (const [id, entities] of this.owned) for (const entity of entities) {
       const part = String(entity.id).slice(`vertiport:${id}:`.length);
       const range = far => new C.DistanceDisplayCondition(0, far);
-      if (part === 'platform' && entity.polygon) entity.polygon.distanceDisplayCondition = range(NEAR_METRES * 4);
-      else if (part === 'mass' && entity.polygon) entity.polygon.distanceDisplayCondition = range(NEAR_METRES * 4);
-      else if (part.startsWith('facade:') && entity.wall) entity.wall.distanceDisplayCondition = range(next * 2);
+      // Seen from as far as ever, whatever the range of a deck.
+      if (part === 'platform' || part === 'mass') continue;
+      if (standing && id !== PREVIEW_ID && part !== 'name' && part !== 'marker') continue;
+      if (part.startsWith('facade:') && entity.wall) entity.wall.distanceDisplayCondition = range(next * 2);
       else if (part === 'deck' && entity.polygon) entity.polygon.distanceDisplayCondition = range(next);
       else if (part === 'name' && entity.label) entity.label.distanceDisplayCondition = new C.DistanceDisplayCondition(NAME_BILLBOARD_FROM, next);
       else if (part === 'marker') {
@@ -882,7 +908,8 @@ export class VertiportLayer {
   // the same design or a list refresh all hand back the same canvas.
   painting(record) {
     const layout = record.layout;
-    return cachedApron(layout, record.name ?? '', this.createCanvas);
+    // Nothing finer takes over from a preview close by (`pilotDetail` is for saved decks): it is painted in full.
+    return cachedApron(layout, record.name ?? '', this.createCanvas, record.id === PREVIEW_ID ? {} : DECK_PAINT);
   }
   // Ground under the platform, sampled over a grid and every marking, then
   // reduced by the layout's ground reference: the deck clears the highest
@@ -1012,7 +1039,8 @@ export class VertiportLayer {
         const mesh = baseSource(record.layout)?.build;
         const frame = record.layout.frame;
         this.bases.set(id, mesh ? {
-          mesh, key: `${state.top}:${fade}`,
+          // Not the height: a deck whose ground is measured again is moved with everything on it, not built again.
+          mesh, key: `${fade}`,
           matrix: C.Transforms.eastNorthUpToFixedFrame(
             C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, state.top - (Number(record.layout.platform?.height_m) || 0)),
             undefined, new C.Matrix4()),
@@ -1022,7 +1050,7 @@ export class VertiportLayer {
     }
     return descriptions;
   }
-  build(id, record, ground) {
+  build(id, record, ground, stood = null) {
     const C = this.C;
     const fixed = this.geometryState(record.layout, ground);
     const S = () => fixed;
@@ -1046,7 +1074,7 @@ export class VertiportLayer {
           lamps.map(lamp => [...lamp.point, elevationOf(lamp.kind)]), state.surface) : [],
         state.surface, id===PREVIEW_ID ? null : shellOf(record.layout)?.points);
     }
-    descriptions.push(...this.stageDeck(id,record,state));
+    descriptions.push(...this.stageDeck(id,record,state,stood));
     if (record.name) {
       // Close up the painted name reads on the deck; further out a billboard takes over, then the marker.
       descriptions.push({id: prefix + 'name', ...this.label(val(() => this.raise(S().world.origin, 1)), record.name, {size: 13, offsetY: -34, color: NAME_COLOR, near: NAME_BILLBOARD_FROM, alpha: fade})});
@@ -1071,7 +1099,9 @@ export class VertiportLayer {
     const p=entry.state.world.origin;
     return Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)-entry.radius;
   }
-  stageDeck(id,record,state){
+  // `stood`: what was drawn of this vertiport until now, where one is replaced. It comes back in the same frame, so
+  // that nothing blinks; one that is new waits for its turn.
+  stageDeck(id,record,state,stood=null){
     if(id===PREVIEW_ID||!this.removeDeckCheck)
       return [...this.platformDrawings(id,record,state),...this.deckDrawings(id,record,state)];
     const p=state.world.origin;
@@ -1079,10 +1109,10 @@ export class VertiportLayer {
     for(const q of state.world.outline)radius=Math.max(radius,Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z));
     const entry={state,record,radius,deck:null,structure:null};
     this.deckDetails.set(id,entry);
-    const distance=this.deckDistance(entry);
+    const distance=this.deckDistance(entry),now=group=>!this.paced||Boolean(stood?.[group]);
     const visible=[];
-    if(distance<=this.structureDistance+this.stagingMargin(this.structureDistance,2000))visible.push(...this.loadParts(id,entry,'structure'));
-    if(distance<=this.detailDistance+this.stagingMargin(this.detailDistance,1000))visible.push(...this.loadParts(id,entry,'deck'));
+    if(now('structure')&&distance<=this.structureDistance+this.stagingMargin(this.structureDistance,2000))visible.push(...this.loadParts(id,entry,'structure'));
+    if(now('deck')&&distance<=this.detailDistance+this.stagingMargin(this.detailDistance,1000))visible.push(...this.loadParts(id,entry,'deck'));
     return visible;
   }
   loadParts(id,entry,group){
@@ -1094,27 +1124,23 @@ export class VertiportLayer {
   // The lead in which parts are prepared before their range and the slack before they are let go. Where parts
   // are kept only close by (leanStaging), both shrink with the range so the slack does not undo it.
   stagingMargin(limit,metres){return this.leanStaging?Math.min(metres,limit*(metres>2000?.5:.25)):metres;}
-  stageParts(id,entry,group,distance,limit,lead,release,releaseOnly){
-    if(entry[group]){
-      if(distance<=limit+release)return false;
-      this.entities.suspendEvents?.();
-      try{
-        if(group==='structure')this.bases?.clear(id);
-        else this.facilityDetail?.clearPort(id);
-        const keep=[];
-        for(const e of this.owned.get(id))if(entry[group].has(e.id))this.entities.remove(e);else keep.push(e);
-        this.owned.set(id,keep);
-        entry[group]=null;
-        this.revision++;
-      }finally{this.entities.resumeEvents?.();}
-      return false;
-    }
-    if(releaseOnly||distance>limit+lead)return false;
+  stageParts(id,entry,group){
     this.entities.suspendEvents?.();
     try{this.add(id,this.loadParts(id,entry,group),true);}
     finally{this.entities.resumeEvents?.();}
     this.scene.requestRender?.();
-    return true;
+  }
+  releaseParts(id,entry,group){
+    this.entities.suspendEvents?.();
+    try{
+      if(group==='structure')this.bases?.clear(id);
+      else this.facilityDetail?.clearPort(id);
+      const keep=[];
+      for(const e of this.owned.get(id))if(entry[group].has(e.id))this.entities.remove(e);else keep.push(e);
+      this.owned.set(id,keep);
+      entry[group]=null;
+      this.revision++;
+    }finally{this.entities.resumeEvents?.();}
   }
   prepareDecks(){
     if(!this.visible)return;
@@ -1123,23 +1149,64 @@ export class VertiportLayer {
     // Never queue old records or destinations across a camera move.
     const frame=this.scene.frameState?.frameNumber;
     if(Number.isFinite(frame)&&this.lastDeckFrame===frame)return;
-    const structureLimit=this.structureDistance,margin=(limit,metres)=>this.stagingMargin(limit,metres);
-    let nearest=null,metres=Infinity;
+    const structureLimit=this.structureDistance,deckLimit=this.detailDistance,margin=(limit,metres)=>this.stagingMargin(limit,metres);
+    const wanting=[],leaving=[];
     for(const [id,entry] of this.deckDetails){
       if(!this.owned.has(id))continue;
       const d=this.deckDistance(entry);
-      if(entry.structure)this.stageParts(id,entry,'structure',d,structureLimit,margin(structureLimit,2000),margin(structureLimit,6500),true);
-      if(entry.deck)this.stageParts(id,entry,'deck',d,this.detailDistance,margin(this.detailDistance,1000),margin(this.detailDistance,3500),true);
-      if(d<metres&&((!entry.structure&&d<=structureLimit+margin(structureLimit,2000))||
-                    (!entry.deck&&d<=this.detailDistance+margin(this.detailDistance,1000)))){
-        nearest=id;metres=d;
-      }
+      if(entry.structure&&d>structureLimit+margin(structureLimit,6500))leaving.push({id,entry,group:'structure',metres:d-structureLimit});
+      if(entry.deck&&d>deckLimit+margin(deckLimit,3500))leaving.push({id,entry,group:'deck',metres:d-deckLimit});
+      const structure=!entry.structure&&d<=structureLimit+margin(structureLimit,2000);
+      const deck=!entry.deck&&d<=deckLimit+margin(deckLimit,1000);
+      if(structure||deck)wanting.push({id,entry,metres:d,structure,deck});
     }
-    if(nearest===null)return;
-    this.lastDeckFrame=frame;
-    const entry=this.deckDetails.get(nearest);
-    if(!entry.structure)this.stageParts(nearest,entry,'structure',metres,structureLimit,margin(structureLimit,2000),margin(structureLimit,6500),false);
-    if(!entry.deck)this.stageParts(nearest,entry,'deck',metres,this.detailDistance,margin(this.detailDistance,1000),margin(this.detailDistance,3500),false);
+    this.decksPending=wanting.length+(this.bases?.pending??0);
+    // A frame that lets something go does not build as well.
+    if(this.releaseLeft(leaving,wanting.length>0)&&this.paced&&!this.covered){this.lastDeckFrame=frame;return;}
+    if(!wanting.length)return;
+    wanting.sort((a,b)=>a.metres-b.metres);
+    const stage=(port,group)=>{
+      this.lastDeckFrame=frame;
+      // This is the engine's own frame: a fault that leaves it stops the whole map for good. A part that cannot be
+      // drawn (no canvas to be had on a phone) is left out until the camera comes back to it, and the others go on.
+      try{this.stageParts(port.id,port.entry,group);}
+      catch(error){port.entry[group]??=new Set();console.warn('Vertiport part left out',port.id,group,error);}
+    };
+    if(!this.paced||this.covered){
+      const until=performance.now()+(this.covered?COVERED_STAGING_MS:0);
+      for(const port of wanting){
+        if(port.structure)stage(port,'structure');
+        if(port.deck)stage(port,'deck');
+        if(!(performance.now()<until))return;
+      }
+      return;
+    }
+    // Watched: one group of one vertiport in a frame, the nearest first, its walls before its deck. A deck comes up
+    // when its picture is there; until then the frame goes to the next in line.
+    let asked=false;
+    for(const port of wanting){
+      if(port.structure){stage(port,'structure');return;}
+      if(this.aprons.ready(port.entry.record.layout,port.entry.record.name??'',DECK_PAINT,!asked)){stage(port,'deck');return;}
+      asked=true;
+    }
+  }
+  // What is out of range is not drawn, so letting it go is only a matter of memory. All of it in the frame in which a
+  // camera leaves for another aircraft was 80 to 100 ms of taking entities out of the engine's lists (measured
+  // 2026-12-28). Watched, the farthest goes first, one at a time and not while something nearer is still to be put up.
+  // Answers whether anything went.
+  releaseLeft(leaving,busy){
+    if(!leaving.length)return false;
+    // As for a part that is put up: a fault must not leave the engine's own frame, nor come again in the next one.
+    const letGo=({id,entry,group})=>{
+      try{this.releaseParts(id,entry,group);}
+      catch(error){entry[group]=null;console.warn('Vertiport part not let go cleanly',id,group,error);}
+    };
+    if(!this.paced||this.covered){leaving.forEach(letGo);return true;}
+    const now=performance.now();
+    if(now-(this.lastRelease??-Infinity)<(busy?RELEASE_BUSY_MS:RELEASE_MS))return false;
+    this.lastRelease=now;
+    letGo(leaving.reduce((a,b)=>b.metres>a.metres?b:a));
+    return true;
   }
   // These entities stop at the detail distance or earlier. Ground, deck
   // reference, base, marker, lights and terminal have independent lifetimes.
@@ -1252,15 +1319,18 @@ export class VertiportLayer {
     // followed by an addition with the same id inside one suspended transaction.
     // That leaves visualizers bound to the discarded entity (or pending marker).
     // Two notifications retain batching without losing replacement identities.
+    const stood = this.deckDetails.get(id);
     this.entities.suspendEvents?.();
     try {
-      this.remove(id, {keepRecord: true});
+      this.remove(id, {keepRecord: true, keepBase: true});
     } finally {
       this.entities.resumeEvents?.();
     }
     this.entities.suspendEvents?.();
-    try {this.add(id, this.build(id, record, ground));}
+    try {this.add(id, this.build(id, record, ground, stood));}
     finally {this.entities.resumeEvents?.();}
+    // The building's base was left standing to be moved (BaseStructures.set). Not where its walls stay down this time.
+    if (this.deckDetails.has(id) && !this.deckDetails.get(id).structure) this.bases?.clear(id);
   }
   // A preview at a cursor pose {latitude, longitude, height}. The deck sits on
   // the highest ground under the whole footprint (measured from loaded tiles),
@@ -1524,7 +1594,12 @@ export class VertiportLayer {
     // enough to is a distance each, for at most a couple of dozen buildings.
     this.sunLit = sunLit(this.C, this.scene);
     this.remeasureGrounds(seconds);
-    this.bases?.tick();
+    // Not in a frame that has just built a vertiport's walls or its deck, which was noted before the engine
+    // counted the frame on. A long run of such frames keeps the bases waiting for BASE_WAIT_FRAMES at most.
+    const frame = this.paced && !this.covered ? this.scene?.frameState?.frameNumber : undefined;
+    const busy = Number.isFinite(frame) && this.lastDeckFrame >= frame - 1 && (this.basesWaited ?? 0) < BASE_WAIT_FRAMES;
+    this.basesWaited = busy ? (this.basesWaited ?? 0) + 1 : 0;
+    this.bases?.tick(!busy, this.covered ? COVERED_STAGING_MS : 0);
     this.followPreview?.bases?.tick();
     this.pilotDetail?.setLit(this.sunLit);
     this.pilotDetail?.tick();
@@ -1541,7 +1616,7 @@ export class VertiportLayer {
     this.groundCache.clear();
     return Promise.all([...this.records.entries()].map(([id, record]) => this.place(id, record)));
   }
-  remove(id, {keepRecord = false} = {}) {
+  remove(id, {keepRecord = false, keepBase = false} = {}) {
     if (this.owned.has(id)) this.revision = (this.revision ?? 0) + 1;
     for (const entity of this.owned.get(id) ?? []) this.entities.remove(entity);
     this.deckDetails.delete(id);
@@ -1549,7 +1624,7 @@ export class VertiportLayer {
     this.annotations.delete(id);
     if(!keepRecord)this.facilityDetail?.clearPort(id);
     this.lights?.clear(id);
-    this.bases?.clear(id);
+    if (!keepBase) this.bases?.clear(id);
     this.pilotDetail?.clear(id);
     this.terminals?.clear(id);
     if (!keepRecord) {
@@ -1562,5 +1637,5 @@ export class VertiportLayer {
     if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   clear() {for (const id of [...new Set([...this.owned.keys(), ...this.records.keys()])]) this.remove(id);}
-  destroy() {this.removeDeckCheck?.();this.removeDeckCheck=null;this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
+  destroy() {this.removeDeckCheck?.();this.removeDeckCheck=null;this.aprons?.destroy();this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
 }

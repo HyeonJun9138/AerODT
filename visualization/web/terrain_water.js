@@ -16,7 +16,15 @@
 //
 // Presentation only. Nothing here knows a river from a reservoir, and nothing that flies reads it.
 // Terrain that cannot be sampled cheaply (anything but the packaged terrain) is given no water.
+//
+// Nobody waits for it, so it keeps out of the way of what somebody does wait for. It starts once the view is at rest
+// and its ground has come (or after a while, whatever the view does), reads its heights a few tiles at a time, works
+// between pictures and hands the levels to a worker (terrain_water_worker.js). The picture it has stays, whole, until
+// the next one is finished: the street lamps stand on it too (night_roads.js).
 import {GROUND_DETAIL, GroundDetail} from './ground_detail.js';
+import {inTurns} from './in_turns.js';
+import {WATER_LEVELS, waterLevelSteps} from './terrain_water_levels.js';
+export {flatCells, waterLevelField} from './terrain_water_levels.js';
 
 export const TERRAIN_WATER = Object.freeze({
   cellM: 125,          // one sample, and one texel of the picture
@@ -31,131 +39,89 @@ export const TERRAIN_WATER = Object.freeze({
   // Wider than beside a drone field: the terrain's bank is a mesh some 20 to 40 m to a side that
   // starts inside the river the photograph shows, and a hard line up its first triangles is a saw.
   shoreM: Object.freeze([.25, 2.2]),
-  flatM: .06,          // a sample and its eight neighbours within this are water
-  mostlyFlat: .6,      // more of the grid flat than this is no terrain at all (an ellipsoid): no water
-  reachCells: 3,       // the bank this many samples from water is still told the water's level
-  stepM: .1,           // one step of the picture's red
+  ...WATER_LEVELS,     // what counts as water, how far its bank reaches and the step of the picture's red
   sampleLevel: 12,     // terrain tiles the samples are read from (76 m between heights)
   rebaseM: 60000,      // the frame the ripples are fixed to is moved once the eye is this far from it
   settleMs: 1200,      // after a picture, or a change of terrain, before another is started
   retryMs: 8000,       // after one that failed
+  restMs: 1000,        // the view at rest and its ground loaded for this long before one is started
+  longestMs: 8000,     // or this long after it was first wanted: a view that never rests has water too
+  places: 3,           // terrain tiles read at once: half of what the packaged terrain works on (local_terrain_provider.js)
+  // The first water comes up to its level in this time, from this far below it: past the highest ground either surface
+  // takes for water (shoreM above; han_banks.js 5.1 m), so it starts from none. What is drawn depends on how far the
+  // ground stands above the level, which makes the rise a fade, alike everywhere.
+  riseMs: 320, riseM: 5.2,
   // Fallback for a scene without a supplied station or preset.
   wind: Object.freeze({from_deg: 270, speed_mps: 3}),
 });
 
-// Which samples of a grid of heights (row by row from the south-west) are water: those that are
-// level with all eight of their neighbours. The edge of the grid has no neighbours to ask.
-export function flatCells(heights, columns, rows, flatM = TERRAIN_WATER.flatM) {
-  const water = new Uint8Array(columns * rows);
-  let count = 0;
-  for (let row = 1; row < rows - 1; row++) {
-    for (let col = 1; col < columns - 1; col++) {
-      let low = Infinity, high = -Infinity, known = true;
-      for (let dr = -1; dr <= 1 && known; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const height = heights[(row + dr) * columns + col + dc];
-          if (!Number.isFinite(height)) {known = false; break;}
-          if (height < low) low = height;
-          if (height > high) high = height;
-        }
-      }
-      if (known && high - low <= flatM) {water[row * columns + col] = 1; count++;}
-    }
-  }
-  return {water, count};
-}
-
-// The picture of water levels for a grid of heights: {columns, rows, water, base, span, pixels}.
-// `water` is how many samples are water; with none, or with terrain that is flat everywhere,
-// `pixels` is null. Otherwise `pixels` is RGBA, the top row the grid's northernmost:
-//   red    the water's level there, in steps of `stepM` above `base`;
-//   green  255 on the water and on the bank within `reachCells` of it, 0 elsewhere.
-//   blue   metres above base - 16 (0 is unknown) for the city light projection.
-// A sample that is not water is told the highest level of the water within reach of it. Highest,
-// because where the river steps down the samples on both sides of the step are not flat, and the
-// ground there may be at either level: told the higher one, the lower side is water a little below
-// its level, which the surface takes for water; told the lower one, the upper side would be dry land.
-export function waterLevelField(heights, columns, rows,
-  {flatM = TERRAIN_WATER.flatM, reachCells = TERRAIN_WATER.reachCells, stepM = TERRAIN_WATER.stepM, mostlyFlat = TERRAIN_WATER.mostlyFlat} = {}) {
-  const none = {columns, rows, water: 0, base: 0, span: 255 * stepM, pixels: null};
-  if (!(columns >= 3) || !(rows >= 3) || !heights || heights.length < columns * rows) return none;
-  const {water, count} = flatCells(heights, columns, rows, flatM);
-  if (!count || count > (columns - 2) * (rows - 2) * mostlyFlat) return none;
-  const total = columns * rows;
-  let levels = new Float32Array(total).fill(NaN);
-  const near = new Uint8Array(total);   // 1 on the water and within reach of it
-  let lowest = Infinity;
-  for (let i = 0; i < total; i++) if (water[i]) {levels[i] = heights[i]; near[i] = 1; if (heights[i] < lowest) lowest = heights[i];}
-  // One pass more than the reach, so the picture has a level to blend towards past where water is near.
-  for (let pass = 1; pass <= reachCells + 1; pass++) {
-    const next = Float32Array.from(levels);
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < columns; col++) {
-        const i = row * columns + col;
-        if (water[i]) continue;
-        let best = levels[i];
-        for (let dr = -1; dr <= 1; dr++) {
-          const r = row + dr;
-          if (r < 0 || r >= rows) continue;
-          for (let dc = -1; dc <= 1; dc++) {
-            const c = col + dc;
-            if (c < 0 || c >= columns) continue;
-            const level = levels[r * columns + c];
-            if (level > best || (Number.isNaN(best) && Number.isFinite(level))) best = level;
-          }
-        }
-        if (Number.isFinite(best)) {
-          next[i] = best;
-          if (pass <= reachCells && Number.isNaN(levels[i])) near[i] = 1;
-        }
-      }
-    }
-    levels = next;
-  }
-  const base = Math.floor(lowest / stepM) * stepM, span = 255 * stepM;
-  const pixels = new Uint8ClampedArray(total * 4);
-  let shown = 0;
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < columns; col++) {
-      const i = row * columns + col, o = ((rows - 1 - row) * columns + col) * 4;
-      const step = Number.isFinite(levels[i]) ? Math.round((levels[i] - base) / stepM) : 0;
-      // Water too far above the lowest to be told in one picture (a reservoir in the hills) is left out.
-      const told = near[i] && step <= 255;
-      pixels[o] = Math.min(255, Math.max(0, step));
-      pixels[o + 1] = told ? 255 : 0;
-      pixels[o + 2] = Number.isFinite(heights[i]) ? Math.max(1, Math.round(heights[i] - base) + 16) : 0;
-      pixels[o + 3] = 255;
-      if (told && water[i]) shown++;
-    }
-  }
-  return {columns, rows, water: shown, base, span, pixels: shown ? pixels : null};
-}
-
-const pause = () => new Promise(resolve => setTimeout(resolve, 0));
 const inBounds = (bounds, longitude, latitude) => bounds.some(([west, south, east, north]) =>
   longitude >= west && longitude <= east && latitude >= south && latitude <= north);
+
+// The points inside the bounds by the terrain tile each lies in: [{points, where}], `where` their places in the list.
+function* byTile(scheme, bounds, points, level) {
+  const degrees = 180 / Math.PI, tiles = new Map(), at = {x: 0, y: 0};
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    if (inBounds(bounds, point.longitude * degrees, point.latitude * degrees) && scheme.positionToTileXY(point, level, at)) {
+      const key = at.y * 2 ** 26 + at.x;
+      let tile = tiles.get(key);
+      if (!tile) tiles.set(key, tile = {points: [], where: []});
+      tile.points.push(point); tile.where.push(i);
+    }
+    if (i % 512 === 511) yield;
+  }
+  return [...tiles.values()];
+}
 
 // Heights of the terrain at `points` (Cartographic), or null from terrain this cannot read cheaply.
 // Only the packaged terrain is read (local_terrain_provider.js): its tiles are grids of heights from
 // this server. Outside what it covers, and from World Terrain alone, each height would be a search
 // through a mesh, and the samples are left unknown instead.
-export async function sampleFieldHeights(C, provider, points, {level = TERRAIN_WATER.sampleLevel, wait = pause} = {}) {
+// Asked in one go, the engine's sampler sorts all points and takes every place the terrain has, and the ground in view
+// waits behind some 56 tiles. So it is asked tile by tile, `places` of them at once, for as long as `current` says that
+// the answer is still wanted.
+export async function sampleFieldHeights(C, provider, points,
+  {level = TERRAIN_WATER.sampleLevel, places = TERRAIN_WATER.places, wait, current = () => true} = {}) {
   const metadata = provider?.metadata, bounds = metadata?.bounds;
   if (!Array.isArray(bounds) || !bounds.length || typeof C.sampleTerrain !== 'function') return null;
-  const degrees = 180 / Math.PI, inside = [], where = [];
-  for (let i = 0; i < points.length; i++) {
-    if (inBounds(bounds, points[i].longitude * degrees, points[i].latitude * degrees)) {inside.push(points[i]); where.push(i);}
-    if (i % 8192 === 8191) await wait();
-  }
   const heights = new Float32Array(points.length).fill(NaN);
-  if (!inside.length) return heights;
-  const tiles = Math.max(metadata.min_level ?? 0, Math.min(level, metadata.max_level ?? level));
-  const sampled = await C.sampleTerrain(provider, tiles, inside);
-  for (let k = 0; k < where.length; k++) {
-    const height = sampled[k]?.height;
-    if (Number.isFinite(height)) heights[where[k]] = height;
-  }
+  const at = Math.max(metadata.min_level ?? 0, Math.min(level, metadata.max_level ?? level));
+  const waiting = await inTurns(byTile(provider.tilingScheme, bounds, points, at), {rest: wait});
+  const read = async () => {
+    for (let tile; current() && (tile = waiting.shift());) {
+      const sampled = await C.sampleTerrain(provider, at, tile.points);
+      for (let k = 0; k < tile.where.length; k++) {
+        const height = sampled[k]?.height;
+        if (Number.isFinite(height)) heights[tile.where[k]] = height;
+      }
+    }
+  };
+  try {await Promise.all(Array.from({length: places}, read));}
+  finally {waiting.length = 0;}   // one that failed: the others stop as well
   return heights;
+}
+
+const createWorker = () => new Worker(new URL('./terrain_water_worker.js', import.meta.url), {type: 'module'});
+// The levels of a grid from a worker of its own, let go of with its answer: a survey is made every few kilometres.
+function levelsAway(create, heights, columns, rows, {flatM, reachCells, stepM, mostlyFlat}, patienceMs = 10000) {
+  let worker, timer;
+  return new Promise((resolve, reject) => {
+    worker = create();
+    timer = setTimeout(() => reject(new Error('No answer from the water worker')), patienceMs);
+    worker.onmessage = ({data}) => (data?.field ? resolve(data.field) : reject(new Error('Water worker failed')));
+    worker.onerror = event => {event.preventDefault?.(); reject(new Error('Water worker unavailable'));};
+    // The page keeps its own grid: the lamps read it, and the steps can still be taken here if the worker fails.
+    const sent = heights.slice();
+    worker.postMessage({heights: sent, columns, rows, settings: {flatM, reachCells, stepM, mostlyFlat}}, [sent.buffer]);
+  }).finally(() => {clearTimeout(timer); worker?.terminate();});
+}
+export async function waterLevels(heights, columns, rows, settings = TERRAIN_WATER,
+  {create = typeof Worker === 'function' ? createWorker : null, wait} = {}) {
+  if (create) {
+    try {return await levelsAway(create, heights, columns, rows, settings);} catch {/* the same steps, here */}
+  }
+  return inTurns(waterLevelSteps(heights, columns, rows, settings), {rest: wait});
 }
 
 function canvasPicture(pixels, columns, rows) {
@@ -166,12 +132,13 @@ function canvasPicture(pixels, columns, rows) {
 }
 
 export class TerrainWater {
-  // `still` keeps the ripples from moving (the page's reduced motion). `sample`, `picture`, `wait`,
-  // `clock` and `Surface` are how the terrain is read, the picture made, a turn given up, the time
-  // told and the surface drawn; they are given so this can be run without a browser.
-  constructor(C, viewer, {still = false, settings = TERRAIN_WATER, sample = sampleFieldHeights, picture = canvasPicture,
-    wait = pause, clock = () => performance.now(), Surface = GroundDetail} = {}) {
-    Object.assign(this, {C, viewer, still, settings, sample, picture, wait, clock, Surface});
+  // `still` keeps the ripples from moving (the page's reduced motion). `busy` says whether the view is moving or still
+  // waits for its ground. `sample`, `levels`, `picture`, `wait`, `clock` and `Surface` are how the terrain is read, the
+  // levels worked out, the picture made, a turn given up (in_turns.js), the time told and the surface drawn; they are
+  // given so this can be run without a browser.
+  constructor(C, viewer, {still = false, busy = () => false, settings = TERRAIN_WATER, sample = sampleFieldHeights, levels = waterLevels,
+    picture = canvasPicture, wait, clock = () => performance.now(), Surface = GroundDetail} = {}) {
+    Object.assign(this, {C, viewer, still, busy, settings, sample, levels, picture, wait, clock, Surface});
     this.enabled = false;
     this.surface = null;      // the enabled scene's material; its water mask arrives independently
     this.frame = null;        // the east-north-up frame the ripples and the picture are fixed to
@@ -180,6 +147,9 @@ export class TerrainWater {
     this.laid = null;         // what the surface was last told
     this.provider = null;
     this.building = false; this.token = 0; this.readyAt = 0;
+    this.restAt = 0;          // when the view will have been at rest for long enough
+    this.wantedAt = null;     // since when another picture is wanted
+    this.rising = null;       // {base, from}: the first water on its way up to its level
     this.light = null; this.wind = settings.wind;
     this.flatMap = false;
     this.last = null;         // {ms, water, samples} of the last picture made, for whoever measures
@@ -231,7 +201,19 @@ export class TerrainWater {
     this.token++;
     this.building = false;
     this.field = null; this.laid = null; this.survey = null;
+    this.wantedAt = null; this.rising = null;
     this.surface?.setWaterField(null);
+  }
+
+  // The first water on its way up to its level (settings.riseM); the surface reads where it is.
+  rise(now) {
+    const {rising, laid, settings} = this;
+    if (!rising || !laid) return;
+    const left = Math.max(0, Math.min(1, 1 - (now - (rising.from ??= now)) / settings.riseMs));
+    laid.base = rising.base - settings.riseM * left;
+    this.surface?.setWaterField(laid);
+    if (!left) this.rising = null;
+    this.viewer.scene.requestRender?.();
   }
 
   // Where the eye is over the frame, metres east and north of its origin.
@@ -256,15 +238,18 @@ export class TerrainWater {
   update(now = this.clock(), seconds = this.viewer.scene.aerodtAtmosphere?.values?.view?.z) {
     if (!this.enabled) return;
     const {C, viewer, settings} = this, scene = viewer.scene, camera = viewer.camera;
+    if (this.busy()) this.restAt = now + settings.restMs;
     // The surface is worked out for a globe: on the flat map it is put away.
     const flatMap = Boolean(C.SceneMode) && scene.mode !== C.SceneMode.SCENE3D;
     if (flatMap !== this.flatMap) {
       this.flatMap = flatMap;
       this.surface?.setWaterField(flatMap ? null : this.laid);
     }
+    if (!flatMap) this.rise(now);
     if (this.laid && this.frame && !flatMap) this.surface.update(Number.isFinite(seconds) ? seconds : now / 1000);
     const eye = camera.positionCartographic;
-    if (flatMap || !eye || !(eye.height < settings.maxEyeM)) return;
+    // Nothing is wanted here, and what was wanted before counts from its return again (longestMs).
+    if (flatMap || !eye || !(eye.height < settings.maxEyeM)) {this.wantedAt = null; return;}
     const provider = viewer.terrainProvider;
     if (provider !== this.provider) {
       // Other ground: what was found in the old one says nothing about it.
@@ -282,7 +267,11 @@ export class TerrainWater {
       this.frame = C.Transforms.eastNorthUpToFixedFrame(this.origin);
     }
     const [east, north] = this.eyeOverFrame(camera.positionWC);
-    if (this.field && Math.hypot(east - this.field.east, north - this.field.north) < settings.recentreM) return;
+    if (this.field && Math.hypot(east - this.field.east, north - this.field.north) < settings.recentreM) {this.wantedAt = null; return;}
+    // Wanted, but the view's own ground and the hand on it come first.
+    this.wantedAt ??= now;
+    if (now < this.restAt && now - this.wantedAt < settings.longestMs) return;
+    this.wantedAt = null;
     const snap = value => Math.round(value / settings.snapM) * settings.snapM;
     const centre = {east: snap(east), north: snap(north)}, token = ++this.token, frame = this.frame;
     this.building = true;
@@ -298,26 +287,32 @@ export class TerrainWater {
     }).finally(() => {if (token === this.token) this.building = false;});
   }
 
-  // Sample the terrain round `centre` and lay what water is found. Resolves to the field made, or
-  // null when another build has taken its place or the terrain cannot be read.
-  async build(token, centre, frame, provider) {
-    const {C, settings} = this, {cells, cellM} = settings, size = cells * cellM;
-    const west = centre.east - size / 2, south = centre.north - size / 2;
-    const {point, world} = this.scratch, points = [];
+  // The points of the survey, row by row from its south-west corner.
+  * points(frame, west, south) {
+    const {C} = this, {cells, cellM} = this.settings, {point, world} = this.scratch, points = [];
     for (let row = 0; row < cells; row++) {
       for (let col = 0; col < cells; col++) {
         point.x = west + (col + .5) * cellM; point.y = south + (row + .5) * cellM; point.z = 0;
         C.Matrix4.multiplyByPoint(frame, point, world);
         points.push(C.Cartographic.fromCartesian(world));
       }
-      // A sixteenth of the grid at a time, so no picture of the map waits on this.
-      if (row % 16 === 15) {await this.wait(); if (token !== this.token) return null;}
+      yield;
     }
-    const heights = await this.sample(C, provider, points, {level: settings.sampleLevel, wait: this.wait});
-    if (token !== this.token || !heights) return null;
-    await this.wait();
-    const field = waterLevelField(heights, cells, cells, settings);
-    if (token !== this.token) return null;
+    return points;
+  }
+
+  // Sample the terrain round `centre` and lay what water is found. Resolves to the field made, or
+  // null when another build has taken its place or the terrain cannot be read.
+  async build(token, centre, frame, provider) {
+    const {C, settings, wait} = this, {cells, cellM} = settings, size = cells * cellM;
+    const west = centre.east - size / 2, south = centre.north - size / 2;
+    const current = () => token === this.token;
+    const points = await inTurns(this.points(frame, west, south), {rest: wait});
+    if (!current()) return null;
+    const heights = await this.sample(C, provider, points, {level: settings.sampleLevel, places: settings.places, wait, current});
+    if (!current() || !heights) return null;
+    const field = await this.levels(heights, cells, cells, settings, {wait});
+    if (!current()) return null;
     // A nearby luminaire can query this completed grid without requesting
     // another tile or synchronously reading depth from the rendered scene.
     this.survey = {frame, cells, cellM, west, south, heights, pixels: field.pixels, base: field.base, span: field.span};
@@ -326,7 +321,10 @@ export class TerrainWater {
       this.surface?.setWaterField(null);
       return field;
     }
-    this.laid = {image: this.picture(field.pixels, cells, cells), west, south, size, base: field.base, span: field.span};
+    // The picture before it had the same water where the two overlap. Only where there was none does it come up, and it
+    // is laid where its way up begins: a picture may be drawn before the next update (globe.js, on the way to the flat map).
+    this.rising = !this.laid && this.enabled ? {base: field.base} : null;
+    this.laid = {image: this.picture(field.pixels, cells, cells), west, south, size, base: field.base - (this.rising ? settings.riseM : 0), span: field.span};
     if (!this.flatMap) this.surface?.setWaterField(this.laid);
     return field;
   }

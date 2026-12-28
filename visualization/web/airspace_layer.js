@@ -101,13 +101,17 @@ export function airspaceBoundaryOf(picked) {return picked?.id?.airspaceBoundary 
 // is plainly aimed at without reaching past it to something else.
 export const PICK_SLACK_PX = 15;
 
+// Every further thing a drill finds is one more picking pass, drawn and waited for. Zones lie a few deep; without a
+// limit a pick over the city went on through whatever stood behind them.
+const DRILL_LIMIT = 8;
+
 // Drill when an airspace boundary or its faint interior covers a normal pick.
 // Never route hatch polygons into picking: their transparent gaps would still
 // participate in Cesium's geometry pick pass if allowPicking were enabled.
 export function pickThroughAirspace(scene, position,
   picked = scene.pick(position, PICK_SLACK_PX, PICK_SLACK_PX)) {
   if (!airspaceBoundaryOf(picked)) return picked;
-  return scene.drillPick(position, undefined, PICK_SLACK_PX, PICK_SLACK_PX)
+  return scene.drillPick(position, DRILL_LIMIT, PICK_SLACK_PX, PICK_SLACK_PX)
     .find(hit => !airspaceBoundaryOf(hit)) ?? null;
 }
 

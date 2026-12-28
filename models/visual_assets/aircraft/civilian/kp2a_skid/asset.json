@@ -159,6 +159,10 @@
     "distant_path": "flight_kp2a_skid_exterior_lod_model.glb",
     "distant_sha256": "ebd1cbb73657628480b276505f6009842aaa2c1188f51fe8a9df76ae6c4b9d97",
     "distant_bytes": 9203108,
+    "compact_path": "flight_kp2a_skid_compact_model.glb",
+    "compact_bytes": 891832,
+    "compact_sha256": "1037d472078897d4b52239d6f889705fb6028ed723ac7e89623db850fac73421",
+    "compact_source_sha256": "ebd1cbb73657628480b276505f6009842aaa2c1188f51fe8a9df76ae6c4b9d97",
     "source_sha256": "86ed3f279648204da03017b02f9907ec45f994052434b5ffe122f6b665814c90",
     "rotors": {
       "axis": "y",

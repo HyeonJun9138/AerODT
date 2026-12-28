@@ -93,8 +93,9 @@ export function exactRegion(bounds, pad = REGION_PAD) {
 // From the bounds of every outline, the regions the engine is to make of them:
 // which outlines each holds (`members`, indices into `bounds`), the bounds its
 // pinning polygon states (`pin`), and how many far-off polygons make the count
-// up to one the texture has cells for (`fillers`).
-export function planRegions(bounds, {pad = REGION_PAD, slack = PIN_SLACK, limit = REGIONS_MAX} = {}) {
+// up to one the texture has cells for (`fillers`). `keep`: how many regions the city has now. The count is made up to that
+// where it can be, because as long as it stays the same the city's tiles need not be built again (clip_tileset.js).
+export function planRegions(bounds, {pad = REGION_PAD, slack = PIN_SLACK, limit = REGIONS_MAX, keep = 0} = {}) {
   let groups = (bounds ?? []).map((each, index) => ({members: [index], held: grown(each, pad)}));
   // Regions that meet are joined by the engine, and the joined one is no
   // longer the pinned size: they are joined here first, until none meet.
@@ -128,7 +129,7 @@ export function planRegions(bounds, {pad = REGION_PAD, slack = PIN_SLACK, limit 
     groups.splice(b, 1);
     settle();
   }
-  const count = heldCount(groups.length) ?? groups.length;
+  const count = keep >= groups.length && keep <= limit && regionsHeld(keep) ? keep : heldCount(groups.length) ?? groups.length;
   return {regions: groups.map(group => ({members: group.members, region: group.region, pin: pinBounds(group.region, pad)})), fillers: count - groups.length};
 }
 
@@ -157,14 +158,14 @@ export function installStatedBounds(C) {
 // degrees each): one per outline, then one pinning polygon per region and the
 // fillers. `regions` is how many regions the engine will make of them (null
 // where the engine cannot be told bounds: the outlines alone, as before).
-export function clipPolygons(C, rings) {
-  // Never edited once built (a changed outline is a new collection), so each
+export function clipPolygons(C, rings, {regions: keep} = {}) {
+  // Never edited once built (a changed outline is a new polygon), so each
   // keeps the rectangle it first computes (clipping_memo.js).
   const polygonOf = ring => Object.assign(new C.ClippingPolygon({
     positions: ring.map(point => C.Cartesian3.fromDegrees(point.longitude, point.latitude))}), {aerodtFrozen: true});
   const polygons = rings.map(polygonOf);
   if (!polygons.length || !installStatedBounds(C)) return {polygons, regions: null, fillers: 0};
-  const plan = planRegions(polygons.map(polygon => polygon.computeSphericalExtents()));
+  const plan = planRegions(polygons.map(polygon => polygon.computeSphericalExtents()), {keep: keep ?? 0});
   let far = 0, pinned = 0;
   for (const {pin} of plan.regions) {
     if (!exactRegion(pin)) continue;

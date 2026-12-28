@@ -8,6 +8,10 @@ import socket
 import time
 
 MAINTENANCE_PORT = 8766
+# How long a page's connection stays open with nothing to carry. A map is quiet while somebody
+# looks at it: after uvicorn's own five seconds every turn began with six new connections, a round
+# trip each before the first tile. An idle one costs a socket and no work.
+KEEP_ALIVE_SECONDS = 120
 
 
 def add_network_options(parser):

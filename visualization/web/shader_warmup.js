@@ -22,6 +22,7 @@
 // entry that cannot be built is skipped and reported, a scene that never
 // renders settles on a timeout.
 import {prelinkViewport} from './parallel_shader_compile.js';
+import {gltfNodeNames,prepareRotorExposure} from './rotor_spin.js';
 
 export const WARM_UP_FRAMES = 2;
 // A model's textures are uploaded and its draw commands built over the frames
@@ -48,7 +49,10 @@ export function warmUpImage(createCanvas = defaultCanvas) {
 }
 
 // `views` are camera poses ({longitude, latitude, height, heading, pitch}).
-// `models` are {url, color, scale} glTF files drawn once they are ready.
+// `models` are {url, color, scale} glTF files drawn once they are ready. One
+// with `rotors` (visual_asset_loader.js flightShaderModels) gets the shader the
+// aircraft of the map carry: without it the programs linked here are not the
+// ones that are drawn.
 // `collections` are {name, collection({edge})} factories for point, billboard
 // and label collections: a collection's program is chosen by what its members
 // use (translucency by distance, a display distance, a rotation), so each is
@@ -167,6 +171,7 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
   if (lut?.warm()) releaseLut();
   if (models.length && typeof C.Model?.fromGltfAsync === 'function') for (const entry of models) {
     const token = {};
+    let nodes = null;
     pending.add(token);
     // The same environment-map setting as the layers' own models: it is part
     // of the program (a model lit by a rendered cube map is one shader, a
@@ -175,8 +180,10 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
     Promise.resolve().then(() => C.Model.fromGltfAsync({url: entry.url, modelMatrix, scale: entry.scale ?? 1, color: entry.color, show: true,
       ...(entry.flight?{forwardAxis:C.Axis?.X,upAxis:C.Axis?.Y}:{}),
       customShader:entry.customShader,
+      ...(entry.rotors?{gltfCallback:gltf=>{nodes=gltfNodeNames(gltf);}}:{}),
       environmentMapOptions: entry.environmentMapOptions ?? {enabled: false}}))
       .then(async model => {
+        if (nodes) prepareRotorExposure(C, model, entry.rotors, nodes, scene);
         if (lighting) await lighting;
         if (!pending.has(token)) {model.destroy?.(); return;}
         try {scene.primitives.add(model); objects.push(model); result.models++;} catch {pending.delete(token); result.failed.push(entry.name ?? entry.url); return;}

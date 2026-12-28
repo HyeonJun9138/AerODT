@@ -18,6 +18,51 @@ test('distant flight visual shares full-rig scale but never replaces a selected 
  assert.equal(visualModelChoice(asset,{flight:false,distant:true}).uri,'/base.glb');
 });
 
+test('on a lean page a rig nobody is with any more stands until its exterior can take its place',async()=>{
+ const loads=[];
+ const engine={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:async option=>{
+   loads.push(option.url.split('/').pop());
+   return {url:option.url,ready:true,show:false,destroy(){this.destroyed=true;},errorEvent:{addEventListener(){return()=>{}}}};
+ }}};
+ const scene=new EntityScene(engine,{scene:{primitives:new Collection(),requestRender(){}}});
+ scene.matrix=()=>({});scene.warmAsset=()=>{};
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',
+   flight_visual:{uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb',compact_uri:'/visual-assets/fleet.glb',rotors:{nodes:[]}}}]});
+ scene.replace({sequence:1,state_time:1,entities:[{...entity,kind:'uam',source:'scenario'}]});
+ Object.assign(scene.performance,{fullRigPixels:1e6,watchedRigPixels:200});
+ const item=scene.items.get('a');Object.assign(item,{lod:'model',pixels:300,selected:true});
+ await scene.loadModel(item,true);await scene.requestDetailedModel(item);scene.promoteDetailedModels();
+ const rig=item.model;assert.equal(item.modelVariant,'full');assert.equal(rig.show,true);
+ // Another aircraft is picked: the one left behind is drawn in every frame of the exchange.
+ item.selected=false;item.modelHeldUntil=0;loads.length=0;
+ scene.trimModels(performance.now());scene.trimModels(performance.now());
+ assert.equal(item.model,rig);assert.equal(rig.show,true);
+ // Picked again before the exterior has come, it keeps its rig.
+ item.selected=true;await new Promise(resolve=>setImmediate(resolve));scene.promoteDetailedModels();
+ assert.equal(item.model,rig);assert.equal(item.upgrade,null);assert.equal(rig.show,true);
+ for(const [pixels,file,compact] of [[300,'light.glb',false],[90,'fleet.glb',true]]){
+   Object.assign(item,{selected:false,pixels,modelVariant:'full'});loads.length=0;const before=item.model;
+   scene.trimModels(performance.now());await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(item.model,before);scene.promoteDetailedModels();
+   assert.notEqual(item.model,before);assert.equal(item.model.show,true);assert.equal(item.modelVariant,'distant');
+   assert.deepEqual(loads,[file]);assert.equal(item.compact,compact);
+ }
+ // A compact model that will not come is not asked for again: the exterior is next.
+ Object.assign(item,{modelVariant:'full',pixels:90});item.model.url='/visual-assets/full.glb';loads.length=0;
+ scene.trimModels(performance.now());await new Promise(resolve=>setImmediate(resolve));
+ item.upgrade.error=true;scene.promoteDetailedModels();assert.equal(item.model.show,true);assert.equal(item.upgrade,null);
+ item.upgradeRetryAt=0;scene.trimModels(performance.now());await new Promise(resolve=>setImmediate(resolve));scene.promoteDetailedModels();
+ assert.deepEqual(loads,['fleet.glb','light.glb']);assert.equal(item.compact,false);assert.equal(item.model.show,true);
+ // One whose only model is its full rig keeps it: there is nothing to go back to.
+ const light=scene.visualOf;scene.visualOf=(target,options)=>({...light.call(scene,target,options),distant:false});
+ item.modelVariant='full';loads.length=0;const only=item.model;
+ scene.trimModels(performance.now());assert.equal(item.model,only);assert.equal(item.upgrade,null);assert.deepEqual(loads,[]);
+ scene.visualOf=light;
+ // Out of the view there is nothing to keep up.
+ item.lod='hidden';scene.trimModels(performance.now());assert.equal(item.model,null);
+ scene.destroy();
+});
+
 test('detailed rig budget stays independent of the lightweight 3D fleet budget',async()=>{
  const loads=[];
  const engine={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:async option=>{
@@ -45,6 +90,7 @@ test('detailed rig budget stays independent of the lightweight 3D fleet budget',
  c.selected=true;assert.equal(await scene.requestDetailedModel(c),true,'selection must not be trapped behind the fleet cap');
  scene.promoteDetailedModels();assert.equal(c.modelVariant,'full');
  assert.equal(b.model,null,'selection reclaims the least important previous full rig');
+ assert.ok(b.billboard?.show||b.point.show,'and leaves its mark in the same frame');
  assert.equal(scene.modelStats().detailedResidentModels,1,'selection churn must not grow full-rig residency');
  scene.destroy();
 });
@@ -80,12 +126,41 @@ test('in-flight full loads reserve a detailed slot while another airframe falls 
  scene.replace({sequence:1,state_time:1,entities:['a','b'].map(id=>({...entity,entity_id:id,kind:'uam',source:'scenario'}))});
  scene.setPerformanceOptions({maxModels:2,maxDetailedModels:1,modelLoads:3});
  const a=scene.items.get('a'),b=scene.items.get('b');
- for(const item of [a,b]){item.lod='model';item.pixels=200;}
+ for(const item of [a,b]){item.lod='model';item.pixels=200;item.seatWantedUntil=Infinity;}   // both seats asked for: the cabin itself, by the shortest way
  const first=scene.loadModel(a);await scene.loadModel(b);
  assert.deepEqual(loads,['/visual-assets/full.glb','/visual-assets/light.glb']);
  assert.equal(b.modelVariant,'distant');
  finishFull();await first;assert.equal(a.modelVariant,'full');
  assert.equal(scene.modelStats().detailedResidentModels,1);scene.destroy();
+});
+
+test('a picked aircraft without a model gets its exterior at once and the cabin rig after it, unless one is at hand',async()=>{
+ const loads=[];
+ const engine={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:async option=>{
+   loads.push(option.url.split('/').pop());
+   return {url:option.url,ready:true,show:false,destroy(){},errorEvent:{addEventListener(){return()=>{}}}};
+ }}};
+ const scene=new EntityScene(engine,{scene:{primitives:new Collection(),requestRender(){}}});
+ scene.matrix=()=>({});scene.warmAsset=()=>{};
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',
+   flight_visual:{uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb',compact_uri:'/visual-assets/fleet.glb'}},
+   {asset_id:'single',uri:'/visual-assets/single.glb',flight_visual:{uri:'/visual-assets/only.glb'}}]});
+ scene.replace({sequence:1,state_time:1,entities:[...['a','b','c','e'].map(id=>({...entity,entity_id:id,kind:'uam',source:'scenario'})),
+   {...entity,entity_id:'d',kind:'uam',source:'scenario',visual_asset_id:'single'}]});
+ const [a,b,c,d,e]=['a','b','c','d','e'].map(id=>scene.items.get(id));
+ for(const item of [a,b,c,d]){item.lod='model';item.pixels=200;item.selected=true;}
+ e.lod='model';a.pixels=e.pixels=40;
+ await scene.loadModel(e);assert.deepEqual(loads.splice(0),['fleet.glb'],'one of the many, far away');scene.releaseModel(e);
+ await scene.loadModel(a,true);
+ assert.deepEqual(loads,['light.glb'],'the glyph gives way to a small file, not to 40 MB, and to one that bears a closer look');
+ await scene.upgradeForSize(a);assert.equal(a.model.url,'/visual-assets/light.glb','drawn until the rig can be');
+ scene.promoteDetailedModels();assert.equal(a.model.url,'/visual-assets/full.glb');
+ await scene.loadModel(b,true);assert.equal(loads.pop(),'full.glb','the rig on the map has its file and materials resident');
+ scene.releaseModel(a);scene.releaseModel(b);loads.length=0;
+ await scene.prepareFocus(c,performance.now(),true);await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(loads,['full.glb'],'someone taking the seat waits for the cabin itself');
+ await scene.loadModel(d,true);assert.equal(loads.pop(),'only.glb','a type without an exterior has one file');
+ scene.destroy();
 });
 
 test('selected KP2A keeps its existing exterior visible until detailed GPU model is ready',async()=>{
@@ -1550,15 +1625,38 @@ test('a scenario airframe is prepared once when the day first shows it, drawn ou
  assert.equal(loads[0].url,'/visual-assets/joby_flight.glb','the articulated flight model, the one they will fly as');
  assert.equal(loads[0].id,'warm:joby_s4');
  assert.equal(loads[0].modelMatrix.t.height,40-200,'drawn under the ground, where the terrain hides it');
- const anchor=models[0];
+ const anchor=models[0];anchor.destroy=()=>{anchor.destroyed=true;};
  assert.equal(uam.values.includes(anchor),true);assert.equal(anchor.show,true,'drawn for a moment so its programs compile');
  scene.updatePositions(performance.now()+1000);
  assert.equal(anchor.show,false,'then hidden, but kept: buffers, textures and programs stay resident');
+ assert.equal(uam.values.includes(anchor),false,'outside the rendered collection, where it costs no frame anything');
  scene.replace({sequence:2,state_time:2,entities:fleet});
  scene.trimModels(performance.now()+60000);
- assert.equal(uam.values.includes(anchor),true,'a trim of unused aircraft models leaves the anchor alone');
+ assert.equal(scene.warmed.get('joby_s4').model,anchor);
+ assert.ok(!anchor.destroyed,'a trim of unused aircraft models leaves the anchor alone');
  assert.equal(loads.length,1,'the next snapshot does not ask again');
- scene.destroy();assert.equal(uam.values.includes(anchor),false);
+ scene.destroy();assert.equal(anchor.destroyed,true);
+});
+
+test('an anchor whose file fails inside a frame is taken away before the next frame, never within its own update',async()=>{
+ // The engine reports the failure in the middle of the update and then goes on with what the model owns.
+ const model={ready:false,show:true,destroy(){this.destroyed=true;},errorEvent:{addEventListener(fn){model.fail=fn;return()=>{model.fail=null;};}},
+  update(){this.fail?.();if(this.destroyed)throw new TypeError('the map is not drawn again');}};
+ const engine={...C,Axis:{X:0,Y:1},Matrix4:{fromTranslation:t=>({t})},Model:{fromGltfAsync:async()=>model}};
+ const uam=new class extends Collection {remove(item){super.remove(item);item.destroy();}}();
+ const scene=new EntityScene(engine,{scene:{primitives:new Collection(),camera:{positionWC:{x:0,y:0,z:7e6},directionWC:{x:0,y:0,z:-1}}}});
+ scene.layers.uam.models=uam;
+ scene.setAssets({assets:[{asset_id:'joby_s4',uri:'/visual-assets/joby.glb',size_m:8}]});
+ scene.replace({sequence:1,state_time:1,entities:[{...entity,entity_id:'uam-1',kind:'uam',source:'scenario',visual_asset_id:'joby_s4',flight_phase:'parked'}]});
+ for(let i=0;i<4;i++)await new Promise(resolve=>setImmediate(resolve));
+ const entry=scene.warmed.get('joby_s4');assert.equal(entry.model,model);
+ assert.doesNotThrow(()=>model.update());
+ assert.ok(!model.destroyed);assert.deepEqual(uam.values,[model]);
+ scene.rigs=new Map([['joby_s4',{...entry,uri:'/rig.glb',scale:1}]]);
+ assert.equal(scene.takeWarmAsset('joby_s4',{uri:'/rig.glb',scale:1}),null,'nor does the aircraft picked in that moment inherit it');
+ scene.rigs=null;scene.updatePositions(performance.now());
+ assert.equal(model.destroyed,true);assert.deepEqual(uam.values,[]);assert.equal(entry.model,null);assert.equal(entry.pending,false);
+ scene.destroy();
 });
 
 
@@ -1716,7 +1814,7 @@ test('resident KP2A crosses 48px and 160px without a blank, repeated downloads o
  assert.deepEqual(loads.map(url=>url.split('/').pop()),['fleet.glb','light.glb','full.glb']);
  await scene.loadModel(b);assert.equal(b.failed,true);
  await scene.loadModel(b);assert.equal(b.model.url,'/visual-assets/light.glb');
- c.selected=true;await scene.loadModel(c);assert.equal(c.model.url,'/visual-assets/full.glb');
+ c.selected=true;await scene.loadModel(c);assert.equal(c.model.url,'/visual-assets/full.glb','the rig of the first is on the map');
  scene.destroy();
 });
 

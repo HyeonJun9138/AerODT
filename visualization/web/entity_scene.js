@@ -5,7 +5,7 @@ import {ManualTurnaround} from './manual_turnaround.js';
 import {manualCabinAt,showCabin} from './cabin_passengers.js';
 import {WholeLabelOcclusion} from './whole_label_occlusion.js';
 import {DisplaySamples,chooseLod,displayHeading} from './display_samples.js';
-import {loadVisualModel,visualModelScale,visualModelChoice} from './visual_asset_loader.js';
+import {loadVisualModel,visualModelScale,visualModelChoice,visualRotors} from './visual_asset_loader.js';
 import {stageAirframe} from './parallel_shader_compile.js';
 import {projectView,projectMap,categoryRange,drawsSymbol,screenCell,nearLabelPolicy,inLabelBand} from './render_policy.js';
 import {RotorObservationPose as RotorSpin} from './rotor_observation_pose.js';
@@ -17,6 +17,7 @@ import {NameplateCollection} from './entity_nameplates.js';
 import {handheld} from './memory_class.js';
 import {ICON_SIZE_PX,headingAxis,iconRotation,paintIcon,turns} from './entity_icon.js';
 import {ChargingCables,chargingInlet} from './charging_cables.js';
+import {keepUsage} from './map_label_buffers.js';
 
 // What emphasis looks like. Hovering is the brighter of the two because it
 // answers "this is the one I am about to click"; a selection is already spoken
@@ -77,15 +78,31 @@ const glyphCell = (x, y, width) => screenCell(x, y, width, ICON_SIZE_PX);
 export const ENTITY_PERFORMANCE_DEFAULTS = Object.freeze({maxModels:24,maxDetailedModels:10,maxResidentModels:48,
   modelCacheSeconds:20,modelLoads:2,movingModelLoads:1,rotorMinPixels:12});
 export const MODEL_PREPARATION_TIMEOUT_MS=10000;
+// Longer than this between two frames, and the map was not drawn: a hidden tab, a page that covers it.
+const STILL_MS=1000;
 // How long one `prepareFocus` keeps an unready model from being retired for
 // being invisible. Refreshed by whoever keeps asking, so it covers a camera
 // glide of any length, and short enough that an abandoned arrival stops
 // holding the slot within a beat or two of giving up.
 export const MODEL_PREPARATION_HOLD_MS=2000;
+// Cabin rigs made ready ahead of a pick (prepareRigs): how many are kept, how long the view has to have stood
+// complete and still first, and how often that is looked at.
+const RIGS_KEPT=2;
+export const RIG_REST_MS=2000;
+const RIG_CHECK_MS=250;
 const CAMERA_TRAFFIC_LIMIT=8;
 const CAMERA_TRAFFIC_RANGE_M=4000;
 const CAMERA_TRAFFIC_TAN_HALF=Math.tan(95*Math.PI/360);
 const CAMERA_TRAFFIC_ASPECT=576/360;
+
+// The collection's public ownership flag hands a model back without destroying its shared GLB and GPU buffers.
+function withdrawModel(collection,model) {
+  const destroy=collection.destroyPrimitives;collection.destroyPrimitives=false;
+  try{collection.remove(model);}finally{collection.destroyPrimitives=destroy;}
+}
+
+// A model asked for with its textures (visual_asset_loader.js) is not ready before they are and has no event for them.
+const texturesComeWithModel=model=>model.incrementallyLoadTextures===false||!model.texturesReadyEvent;
 
 export class EntityScene {
   constructor(C,viewer,onWarning=()=>{},{surfaceOffset=()=>0}={}) {
@@ -129,6 +146,7 @@ export class EntityScene {
         billboards:C.BillboardCollection?viewer.scene.primitives.add(new C.BillboardCollection()):null,
         labels:plates??viewer.scene.primitives.add(new C.LabelCollection()),models:viewer.scene.primitives.add(new C.PrimitiveCollection())};
       layer.points.show=layer.labels.show=layer.models.show=true;
+      keepUsage(C,layer.points,['POSITION_INDEX']);
       if(layer.billboards)layer.billboards.show=true;
       this.layers[kind]=layer;
     }
@@ -241,6 +259,7 @@ export class EntityScene {
     item.hiddenInterior=null;
     this.modelPromotionQueue?.delete(item);
     item.modelRevision=(item.modelRevision??0)+1;
+    item.loadAbort?.abort();item.loadAbort=null;
     this.discardDetailedUpgrade(item);
     this.detailedLoadItems?.delete(item);
     item.removeModelReady?.();item.removeModelReady=null;
@@ -260,6 +279,7 @@ export class EntityScene {
     const upgrade=item.upgrade;if(!upgrade)return;
     item.upgrade=null;
     this.upgradingModels?.delete(item);
+    upgrade.abort?.abort();
     upgrade.removeReady?.();upgrade.removeError?.();upgrade.removeTextures?.();
     upgrade.rotors?.detach();
     if(upgrade.model)this.layers[item.entity.kind]?.models.remove(upgrade.model);
@@ -275,10 +295,8 @@ export class EntityScene {
     }else{
       // Model.show=false still updates Cesium's scene graph and environment map.
       // Retain ready offscreen models outside the render collection so the warm
-      // cache costs memory only. PrimitiveCollection's public ownership flag
-      // transfers the resource without destroying shared GLB/GPU buffers.
-      const destroy=collection.destroyPrimitives;collection.destroyPrimitives=false;
-      try{collection.remove(item.model);}finally{collection.destroyPrimitives=destroy;}
+      // cache costs memory only.
+      withdrawModel(collection,item.model);
     }
     item.modelAttached=active;
   }
@@ -301,6 +319,16 @@ export class EntityScene {
       if(item.upgrade?.model && (item.upgrade.model.ready===false || !item.upgrade.texturesReady))count++;
     }
     return count;
+  }
+  // No model gets ready without frames, so a time without them is not held against any. Back from another tab after
+  // more than ten seconds, every model that had arrived meanwhile was given up as late: a warning and a dot for five
+  // seconds, and an anchor or a cabin rig was not prepared again at all.
+  allowForStillness(now) {
+    const still=now-(this.drawnAt??now);this.drawnAt=now;
+    if(!(still>STILL_MS))return;
+    for(const item of this.residentModels)if(item.modelPreparedAt!==undefined)item.modelPreparedAt=Math.min(now,item.modelPreparedAt+still);
+    for(const {upgrade} of this.upgradingModels??[])if(upgrade?.arrivedAt!==undefined)upgrade.arrivedAt=Math.min(now,upgrade.arrivedAt+still);
+    for(const kept of [this.warmed,this.rigs])for(const entry of kept?.values()??[])if(entry.pending&&entry.wait){clearTimeout(entry.timer);entry.wait();}
   }
   retirePreparation(now=performance.now()) {
     for(const item of this.residentModels){
@@ -356,7 +384,7 @@ export class EntityScene {
     const visible=[...this.residentModels].filter(other=>other!==item && other.modelVariant==='full' &&
       !other.selected && !this.pilotOwned(other));
     visible.sort((a,b)=>(a.pixels??0)-(b.pixels??0)||(a.lastModelUse??0)-(b.lastModelUse??0));
-    if(visible.length){this.releaseModel(visible[0]);return this.detailedSlotCount()<max;}
+    if(visible.length){this.releaseModel(visible[0]);this.applyVisibility(visible[0]);return this.detailedSlotCount()<max;}
     // A selected aircraft and a different manually piloted one can coexist.
     return true;
   }
@@ -372,7 +400,12 @@ export class EntityScene {
     // between the two places a name has, with and without a model (2026-12-17, a phone in 실시간 모니터링).
     if(this.leanRigs())for(const item of [...this.residentModels])
       if(item.modelVariant==='full'&&!this.wantsFullRig(item)&&!item.upgrade&&!item.loading&&
-         !this.destinationItems?.has(item)&&now>=(item.modelHeldUntil??0)&&this.hasLighterModel(item))this.releaseModel(item);
+         !this.destinationItems?.has(item)&&now>=(item.modelHeldUntil??0)&&this.hasLighterModel(item)){
+        // One that is drawn stands until its exterior can take its place. Let go at once, the aircraft was missing for
+        // three to six frames, then a mark, and only then its exterior.
+        if(item.lod!=='model'||item.failed||!item.model?.show||item.model.ready===false)this.releaseModel(item);
+        else if(!reserve)void this.requestDetailedModel(item,true);
+      }
     const unused=[];
     for(const item of this.residentModels)if(item.lod!=='model' && !item.selected && !this.destinationItems?.has(item))unused.push(item);
     unused.sort((a,b)=>a.lastModelUse-b.lastModelUse);
@@ -612,30 +645,35 @@ export class EntityScene {
     this.warmQueue=Promise.allSettled([this.warmQueue,details]).then(()=>{});
   }
   // A scenario's airframes are prepared when the day first shows them parked,
-  // not when the first one takes off in front of the camera. One anchor model
-  // per asset is loaded, drawn once under the ground (so nothing flashes) and
-  // then hidden but kept: its glTF buffers, textures and every program stay
-  // resident, so the aircraft that later appear are cache hits instead of a
-  // 1-2 s parse, upload and Direct3D link wait each (measured 3.6-5.2 s for
-  // two). One at a time, so the map does not stall for all of them at once.
+  // not when the first one takes off in front of the camera. What is prepared
+  // is the file the map draws them from: the exterior of a type, on a handheld
+  // or lean page its compact model (four types are 23 MB of files; their cabin
+  // rigs, 113 MB of files and 820 MB of textures, follow in prepareRigs). One
+  // anchor model per type is loaded, its programs are linked without it ever
+  // being drawn, and it is then kept outside the rendered collection: its glTF
+  // buffers, textures and every program stay resident, so the aircraft that
+  // later appear are cache hits instead of a 1-2 s parse, upload and Direct3D
+  // link wait each (measured 3.6-5.2 s for two). One at a time, so the map
+  // does not stall for all of them at once.
   warmAsset(assetId) {
     if(!assetId || this.disposed || !this.viewer?.scene?.camera)return false;
     this.warmed??=new Map();
     if(this.warmed.has(assetId))return false;
     const base=this.assets.get(assetId);
     if(!(base?.flight_visual?.uri||base?.uri))return false;
-    const entry={model:null,pending:true,showUntil:0};
+    const entry={model:null,pending:true,showUntil:0,abort:new AbortController()};
     this.warmed.set(assetId,entry);
-    this.warmQueue=(this.warmQueue??Promise.resolve()).then(()=>{
-      const asset=base.flight_visual?{...base,...base.flight_visual}:base;
-      return this.loadWarmAsset(assetId,asset,entry);
-    }).catch(()=>this.finishWarmAsset(entry,true));
+    this.warmQueue=(this.warmQueue??Promise.resolve()).then(()=>this.loadWarmAsset(assetId,entry,true))
+      .catch(()=>this.finishWarmAsset(entry,true));
     return true;
   }
-  async loadWarmAsset(assetId,asset,entry) {
+  async loadWarmAsset(assetId,entry,light) {
     const C=this.C,scene=this.viewer.scene,camera=scene.camera;
     if(this.disposed)return;
     try {
+      const asset=this.assets.get(assetId);
+      const visual=visualModelChoice(asset,{flight:true,span:this.scales?.get(assetId),
+        distant:light,compact:light&&(handheld()||this.leanRigs())});
       // Ahead of the camera and below the ground there: inside the frustum, so
       // it is drawn and its programs compiled, and behind the terrain, so it
       // is not seen.
@@ -649,28 +687,41 @@ export class EntityScene {
         if(at){const ground=scene.globe.getHeight(at);at.height=(Number.isFinite(ground)?ground:0)-200;
           matrix=C.Matrix4.fromTranslation(C.Cartographic.toCartesian?.(at)??C.Cartesian3.fromRadians(at.longitude,at.latitude,at.height));}
       }
-      entry.uri=asset.uri;
-      entry.scale=this.scaleOf(assetId,Boolean(this.assets.get(assetId)?.flight_visual));
-      const model=await loadVisualModel(C,asset,`warm:${assetId}`,matrix,undefined,entry.scale);
-      if(this.disposed){model.destroy();return;}
-      // Hidden while it loads (Cesium still prepares a hidden model), shown
-      // for a moment once it is ready, hidden again by settleWarmAssets().
+      entry.uri=visual.uri;
+      entry.scale=visual.scale;
+      const model=await loadVisualModel(C,visual,`warm:${assetId}`,matrix,undefined,visual.scale,
+        {signal:entry.abort.signal,rotors:visualRotors(asset,visual),scene});
+      if(this.disposed||!entry.pending){model.destroy();return;}
+      // Hidden while it loads (Cesium still prepares a hidden model).
       model.show=false;
       entry.model=this.layers.uam.models.add(model);
       // fromGltfAsync returns before GPU preparation. Keep the queue occupied
-      // through readyEvent and the short shader warm-up, not merely the fetch.
+      // through readyEvent and the linking of its programs, not merely the fetch.
       await new Promise(resolve=>{
         entry.complete=resolve;
         entry.listeners=[];
-        entry.textureReady=model.texturesReady===true||!model.texturesReadyEvent;
+        entry.textureReady=model.texturesReady===true||texturesComeWithModel(model);
         entry.listeners.push(model.texturesReadyEvent?.addEventListener(()=>{
-          entry.textureReady=true;scene.requestRender?.();
+          // Cesium builds the draw commands once more with them, in the update after this event.
+          entry.textureReady=entry.rebuilding=true;scene.requestRender?.();
         }));
-        entry.timer=setTimeout(()=>this.finishWarmAsset(entry,true),MODEL_PREPARATION_TIMEOUT_MS);
+        // An anchor taken out of the frames while a hand moves the map (settleWarmAssets) is not late, nor is one that
+        // no frame was drawn for (allowForStillness).
+        const wait=entry.wait=()=>{entry.timer=setTimeout(()=>entry.apart||performance.now()-(this.drawnAt??Infinity)>STILL_MS?
+          wait():this.finishWarmAsset(entry,true),MODEL_PREPARATION_TIMEOUT_MS);};
+        wait();
+        // Its programs are linked beside the frames and its draws withheld (parallel_shader_compile.js). Where the
+        // driver cannot do that, it is drawn for a moment under the ground instead.
+        entry.staged=stageAirframe(C,scene,model,()=>{entry.linked=true;model.show=false;return false;});
+        model.show=entry.staged;
         const shown=()=>{if(this.disposed || !entry.pending || entry.model!==model)return;
-          model.show=true;entry.showUntil=performance.now()+250;scene.requestRender?.();};
+          clearTimeout(entry.timer);wait();
+          if(!entry.staged){model.show=true;entry.showUntil=performance.now()+250;}
+          scene.requestRender?.();};
         if(model.ready===true)shown();else entry.listeners.push(model.readyEvent?.addEventListener(shown));
-        entry.listeners.push(model.errorEvent?.addEventListener(()=>this.finishWarmAsset(entry,true)));
+        // Only noted here. The event comes out of the model's own update: taken away in it, the model throws in the
+        // rest of that update, and after a frame that throws the map is not drawn again (settleWarmAsset removes it).
+        entry.listeners.push(model.errorEvent?.addEventListener(()=>{entry.broken=true;scene.requestRender?.();}));
         scene.requestRender?.();
       });
     } catch {this.finishWarmAsset(entry,true);}
@@ -679,26 +730,100 @@ export class EntityScene {
     clearTimeout(entry.timer);
     for(const remove of entry.listeners??[])remove?.();
     entry.listeners=[];entry.pending=false;entry.showUntil=0;
-    if(entry.model){entry.model.show=false;
-      if(failed){this.layers.uam.models.remove(entry.model);entry.model=null;}}
+    if(entry.model){
+      entry.model.show=false;
+      if(!failed)this.setApart(entry,true);
+      else{
+        if(entry.apart)entry.model.destroy();else this.layers.uam.models.remove(entry.model);
+        entry.model=null;
+      }
+    }
+    if(failed)entry.abort?.abort();
     const complete=entry.complete;entry.complete=null;complete?.();
   }
-  // The anchors drawn for their moment are hidden again here, every frame.
-  settleWarmAssets(now) {
-    if(!this.warmed)return;
-    for(const entry of this.warmed.values()){
-      if(entry.model && entry.showUntil && now>=entry.showUntil&&
-         (entry.textureReady||entry.model.texturesReady===true))this.finishWarmAsset(entry);
-    }
+  // Outside the rendered collection a model is memory only: no update, no upload and no link in any frame.
+  setApart(entry,apart) {
+    if(!entry.model || Boolean(entry.apart)===apart)return;
+    const models=this.layers.uam.models;
+    if(apart)withdrawModel(models,entry.model);else models.add(entry.model);
+    entry.apart=apart;
   }
-  // The anchor is already in the UAM collection. Transfer ownership exactly
-  // once. A compact exterior, different scale or revised URI needs its own rig.
+  // Every frame: finished anchors are put aside, and the work on the others stops while a hand moves the map.
+  settleWarmAssets(now) {
+    for(const entry of this.warmed?.values()??[])this.settleWarmAsset(entry,now);
+    for(const entry of this.rigs?.values()??[])this.settleWarmAsset(entry,now);
+    this.prepareRigs(now);
+  }
+  settleWarmAsset(entry,now) {
+    if(!entry.pending || !entry.model)return;
+    if(entry.broken){entry.broken=false;this.finishWarmAsset(entry,true);return;}
+    if(entry.rebuilding){entry.rebuilding=false;return;}
+    if((entry.linked || entry.showUntil && now>=entry.showUntil) &&
+       (entry.textureReady||entry.model.texturesReady===true))this.finishWarmAsset(entry);
+    else this.setApart(entry,this.modelsMoving===true);
+  }
+  // The aircraft a cabin rig could be wanted for next: those drawn as models in this view, the selected one
+  // first and then the largest. A type with a full rig on the map already has its files and programs resident.
+  rigTypes() {
+    const near=this.frameItems.filter(item=>item.lod==='model'&&!item.failed&&item.entity.kind==='uam'&&articulatedFlight(item.entity));
+    near.sort((a,b)=>Number(Boolean(b.selected))-Number(Boolean(a.selected))||b.pixels-a.pixels);
+    return [...new Set(near.map(item=>item.assetId))].filter(id=>this.assets.get(id)?.flight_visual?.distant_uri).slice(0,RIGS_KEPT);
+  }
+  hasResidentRig(assetId) {
+    for(const item of this.residentModels)if(item.assetId===assetId&&(item.modelVariant==='full'||item.upgrade&&!item.upgrade.exterior))return true;
+    return false;
+  }
+  // The cabin rigs (6 to 40 MB of file and 16 to 370 MB of textures each) come after everything the view itself
+  // needs. Never on a handheld or lean page, which draws one only for the aircraft somebody is with. Elsewhere one
+  // at a time, for the types near the camera, and only once no cover stands over the map, its tiles are loaded
+  // and the camera has rested (`viewLoaded` is the map's answer to the first two). The first aircraft of the type
+  // to be picked or approached takes the finished rig over (takeWarmAsset); until then its exterior is drawn.
+  prepareRigs(now) {
+    if(!this.viewLoaded || this.disposed || now-(this.rigsCheckedAt??-Infinity)<RIG_CHECK_MS)return;
+    this.rigsCheckedAt=now;
+    const layer=this.layers.uam,rigs=this.rigs??=new Map();
+    const types=handheld()||this.leanRigs()||!layer.visible||layer.showModels===false?[]:this.rigTypes();
+    let busy=false;
+    for(const [id,entry] of rigs){
+      if(!entry.pending)continue;
+      if(types.includes(id))busy=true;
+      else{rigs.delete(id);this.finishWarmAsset(entry,true);}   // the view has moved on: so does the line
+    }
+    const next=busy?undefined:types.find(id=>!rigs.has(id)&&!this.hasResidentRig(id));
+    if(!next || this.modelsMoving || this.preparingModels() || !this.viewLoaded()){this.restingSince=null;return;}
+    this.restingSince??=now;
+    if(now-this.restingSince<RIG_REST_MS)return;
+    for(const [id,entry] of rigs)if(rigs.size>=RIGS_KEPT&&!types.includes(id)){rigs.delete(id);this.finishWarmAsset(entry,true);}
+    if(rigs.size>=RIGS_KEPT)return;
+    const entry={model:null,pending:true,showUntil:0,abort:new AbortController()};
+    rigs.set(next,entry);
+    void this.loadWarmAsset(next,entry,false);
+  }
+  // Ownership of a prepared rig passes exactly once, to the first aircraft that is drawn in full. One still on
+  // its way passes too: its download or its uploads go on as that aircraft's own. The light anchors stay.
   takeWarmAsset(assetId,visual) {
-    const entry=this.warmed?.get(assetId),model=entry?.model;
-    if(!model||entry.pending||!model.ready||model.isDestroyed?.()||visual.distant||
-       entry.uri!==visual.uri||entry.scale!==visual.scale)return null;
-    entry.model=null;
+    const entry=this.rigs?.get(assetId);
+    if(!entry || entry.broken || visual.distant || entry.uri!==visual.uri || entry.scale!==visual.scale)return null;
+    let model=entry.model;
+    if(model?.isDestroyed?.())model=null;
+    if(model && entry.pending && model.ready!==false)return null;
+    if(model && !entry.apart)withdrawModel(this.layers.uam.models,model);
+    entry.model=null;this.rigs.delete(assetId);
+    this.finishWarmAsset(entry,true);
+    if(!model)return null;
+    // The aircraft stages the rig again with its own rotors and light. All its programs are linked by then.
+    if(entry.staged)delete model.update;
+    model.show=false;
     return model;
+  }
+  // Whether a full rig could be on the map in a moment: prepared, or its files and materials resident with another
+  // aircraft of the type. If not, the exterior comes first and is drawn until the rig is ready. Someone taking the
+  // seat waits for the cabin itself, and gets it by the shortest way.
+  rigAtHand(item) {
+    const entry=this.rigs?.get(item.assetId);
+    if(entry?.model&&!entry.pending || performance.now()<(item.seatWantedUntil??0))return true;
+    for(const other of this.residentModels)if(other.assetId===item.assetId&&other.modelVariant==='full'&&other.model?.ready!==false)return true;
+    return false;
   }
   replace(snapshot) {
     snapshot=this.withoutDisowned(snapshot);
@@ -821,8 +946,8 @@ export class EntityScene {
     // One decision for the file and the size it is drawn at: visual.flight is
     // the same test the merge used to make on its own, and visual.scale is the
     // scale that goes with the file it chose.
-    let visual=this.visualOf(item,{distant:(this.leanRigs()||!priority)&&!this.wantsFullRig(item),
-      compact:!item.compactFailed&&item.pixels>0&&item.pixels<this.compactBelow(item)});
+    let visual=this.visualOf(item,{distant:(this.leanRigs()||!priority)&&!this.wantsFullRig(item)||!this.rigAtHand(item),
+      compact:!item.compactFailed&&!this.wantsFullRig(item)&&item.pixels>0&&item.pixels<this.compactBelow(item)});
     // Destination preparation reorders the queue; it does not increase GPU
     // concurrency. An explicitly selected single aircraft keeps its own slot.
     if(!priority&&this.destinationItems?.size&&!this.destinationItems.has(item)&&
@@ -839,31 +964,27 @@ export class EntityScene {
       if(!visual.distant)return;
     }
     const asset=visual.flight?{...base,...base.flight_visual}:base;
+    const rotors=articulatedFlight(item.entity)?visualRotors(base,visual):null;
     this.trimModels(performance.now(),1);
     if(this.residentModels.size+this.pendingModels>=this.performance.maxResidentModels)return;
     item.compact=Boolean(visual.compact);
     if(this.onModelPrepared)item.loadBegan=performance.now();
     item.loading=true;this.pendingModels++;if(!visual.distant)this.detailedLoadItems.add(item);
-    const assetId=item.assetId,revision=item.modelRevision;
+    const assetId=item.assetId,revision=item.modelRevision,abort=item.loadAbort=new AbortController();
     try {
       const matrix=this.matrix(item);
       const warm=item.entity.kind==='uam'&&this.takeWarmAsset(assetId,visual);
-      const model=warm||await loadVisualModel(this.C,visual,item.entity.entity_id,matrix,undefined,visual.scale);
+      const model=warm||await loadVisualModel(this.C,visual,item.entity.entity_id,matrix,undefined,visual.scale,
+        {signal:abort.signal,rotors,scene:this.viewer.scene});
       const layer=this.layers[item.entity.kind];
       if(this.disposed || this.items.get(item.entity.entity_id)!==item || item.assetId!==assetId || item.modelRevision!==revision || !layer.visible || layer.showModels===false){
-        if(warm)layer.models.remove(model);else model.destroy();return;
+        model.destroy();return;
       }
       if(warm){model.id=item.entity.entity_id;model.modelMatrix=matrix;}
-      item.rotorSpec=articulatedFlight(item.entity)?(visual.distant?asset.distant_rotors??null:asset.rotors):null;
-      // Earlier catalog readers project the exposure channel but omit both
-      // surface names on an exterior. They name the same shafts in the full
-      // rig; attach still checks both surfaces exist on this loaded model.
-      if(visual.distant && item.rotorSpec?.nodes.some(node=>node.exposure_channel!=null && !node.blur_node)){
-        item.rotorSpec={...item.rotorSpec,nodes:asset.rotors.nodes};
-      }
+      item.rotorSpec=rotors;
       item.controlSurfaceSpec=item.rotorSpec?.control_surfaces;
       item.gearSpec=!visual.distant&&articulatedFlight(item.entity)?asset.landing_gear??null:null;item.gear=null;item.gearChecked=false;
-      item.model=warm||layer.models.add(model);item.modelVariant=visual.distant?'distant':'full';item.modelAttached=true;this.residentModels.add(item);item.lastModelUse=performance.now();
+      item.model=layer.models.add(model);item.modelVariant=visual.distant?'distant':'full';item.modelAttached=true;this.residentModels.add(item);item.lastModelUse=performance.now();
       item.modelPartsPending=articulatedFlight(item.entity)&&stageAirframe(this.C,this.viewer.scene,model,()=>{
         item.modelPartsPending=false;item.modelAttachmentDirty=true;
       },{transparentParts:()=>item.rotors?.stagingSweeps(),
@@ -871,7 +992,7 @@ export class EntityScene {
          // environment map finishes. Still wait for the airframe's materials.
          reflectionWaitMs:item.entity.monitor_replay&&item.selected?120:undefined});
       item.modelPreparedAt=item.lastModelUse;item.modelUnusedSince=null;item.modelPriority=priority===true;
-      item.modelTexturesReady=model.ready!==false || !model.texturesReadyEvent;
+      item.modelTexturesReady=model.ready!==false || texturesComeWithModel(model);
       this.applyVisibility(item,item.selected);
       item.removeModelReady=model.readyEvent?.addEventListener(()=>{
         if(this.disposed || item.model!==model)return;
@@ -889,7 +1010,7 @@ export class EntityScene {
       });
       this.viewer.scene.requestRender?.();
     }catch{if(!this.disposed && this.items.get(item.entity.entity_id)===item && item.assetId===assetId && item.modelRevision===revision)this.modelFailed(item);}
-    finally{item.loading=false;this.pendingModels--;this.detailedLoadItems?.delete(item);this.needsLod=true;
+    finally{item.loading=false;if(item.loadAbort===abort)item.loadAbort=null;this.pendingModels--;this.detailedLoadItems?.delete(item);this.needsLod=true;
       if(!this.disposed)this.viewer.scene.requestRender?.();}
   }
   // While following a neighbour, a small parked aircraft can keep its
@@ -934,17 +1055,25 @@ export class EntityScene {
     const priority=item.selected||this.pilotOwned(item);
     const limit=priority?this.performance.modelLoads+1:
       this.modelsMoving?this.performance.movingModelLoads:this.performance.modelLoads;
-    if(item.modelVariant!=='distant'||!item.model||item.upgrade||item.loading||this.disposed||
+    // `back`: the one way down, for a rig nobody is with any more on a lean page (trimModels).
+    const from=item.modelVariant,back=exterior&&from==='full';
+    if(from!=='distant'&&!back||!item.model||item.upgrade||item.loading||this.disposed||
       performance.now()<(item.upgradeRetryAt??0)||this.preparingModels()>=limit)return false;
     if(!exterior&&!this.claimDetailedSlot(item,priority))return false;
-    const visual=this.visualOf(item,{distant:exterior});
+    const visual=this.visualOf(item,{distant:exterior,
+      compact:back&&!item.compactFailed&&item.pixels>0&&item.pixels<this.compactBelow(item)});
     if(exterior&&!visual.distant)return false;
     if(!visual.uri || visual.uri===item.model.url)return false;
-    const upgrade={model:null,startedAt:performance.now(),texturesReady:false,error:false,exterior};
+    const upgrade={model:null,startedAt:performance.now(),texturesReady:false,error:false,exterior,compact:Boolean(visual.compact),abort:new AbortController()};
     item.upgrade=upgrade;(this.upgradingModels??=new Set()).add(item);this.pendingModels++;
+    const rotors=articulatedFlight(item.entity)?visualRotors(this.assets.get(item.assetId),visual):null;
     try{
-      const model=await loadVisualModel(this.C,visual,item.entity.entity_id,this.matrix(item),undefined,visual.scale);
-      if(this.disposed||item.upgrade!==upgrade||this.items.get(item.entity.entity_id)!==item||item.modelVariant!=='distant'){
+      const warm=item.entity.kind==='uam'&&this.takeWarmAsset(item.assetId,visual);
+      const model=warm||await loadVisualModel(this.C,visual,item.entity.entity_id,this.matrix(item),undefined,visual.scale,
+        {signal:upgrade.abort.signal,rotors,scene:this.viewer.scene});
+      if(warm)model.id=item.entity.entity_id;
+      upgrade.arrivedAt=performance.now();
+      if(this.disposed||item.upgrade!==upgrade||this.items.get(item.entity.entity_id)!==item||item.modelVariant!==from){
         model.destroy();return false;
       }
       // Prepare the replacement at the aircraft's current attitude with the
@@ -957,11 +1086,10 @@ export class EntityScene {
       upgrade.model=this.layers[item.entity.kind].models.add(model);
       // The exposure shader changes every material on the airframe. Attach it
       // on the staged model so the GPU warms the programs we actually reveal.
-      const asset=this.assets.get(item.assetId),rig=asset?.flight_visual;
       upgrade.entity=item.entity;
-      upgrade.rotorSpec=articulatedFlight(item.entity)?(exterior?rig?.distant_rotors:rig?.rotors??asset?.rotors):null;
+      upgrade.rotorSpec=rotors;
       if(model.ready)this.attachRotors(upgrade);
-      upgrade.texturesReady=model.ready!==false||!model.texturesReadyEvent;
+      upgrade.texturesReady=model.ready!==false||texturesComeWithModel(model);
       upgrade.removeReady=model.readyEvent?.addEventListener(()=>{if(item.upgrade!==upgrade)return;
         try{this.attachRotors(upgrade);}catch{upgrade.error=true;}
         this.needsLod=true;this.viewer.scene.requestRender?.();});
@@ -970,16 +1098,25 @@ export class EntityScene {
       upgrade.removeError=model.errorEvent?.addEventListener(()=>{if(item.upgrade!==upgrade)return;
         upgrade.error=true;this.needsLod=true;this.viewer.scene.requestRender?.();});
       this.viewer.scene.requestRender?.();return true;
-    }catch{if(item.upgrade===upgrade){this.onModelPrepared?.(0,true);this.discardDetailedUpgrade(item);item.upgradeRetryAt=performance.now()+5000;}return false;}
+    }catch{if(item.upgrade===upgrade){this.onModelPrepared?.(0,true);this.discardDetailedUpgrade(item);item.upgradeRetryAt=performance.now()+5000;if(upgrade.compact)item.compactFailed=true;}return false;}
     finally{this.pendingModels--;}
   }
   promoteDetailedModels(now=performance.now()) {
     if(!this.upgradingModels?.size)return;
     for(const item of [...this.upgradingModels]){
       const upgrade=item.upgrade;if(!upgrade)continue;
-      if(upgrade.error||now-upgrade.startedAt>=MODEL_PREPARATION_TIMEOUT_MS){
+      // Somebody is with the aircraft again: it keeps the rig it still has.
+      if(upgrade.exterior&&item.modelVariant==='full'&&this.wantsFullRig(item)){this.discardDetailedUpgrade(item);continue;}
+      // The file has its own, longer limit (loadVisualModel). Ended here with it, a 40 MB cabin that needs more than
+      // ten seconds of the line would be cut off and begun again for ever. One nobody is with any more is let go.
+      if(!upgrade.model&&!upgrade.exterior&&!this.wantsFullRig(item)&&now>=(item.modelHeldUntil??0)&&!this.destinationItems?.has(item)){
+        this.discardDetailedUpgrade(item);continue;
+      }
+      if(upgrade.error||now-(upgrade.arrivedAt??now)>=MODEL_PREPARATION_TIMEOUT_MS){
         this.onModelPrepared?.(0,true);
-        this.discardDetailedUpgrade(item);item.upgradeRetryAt=now+5000;continue;
+        this.discardDetailedUpgrade(item);item.upgradeRetryAt=now+5000;
+        if(upgrade.compact)item.compactFailed=true;
+        continue;
       }
       if(!upgrade.model||upgrade.model.ready===false||!upgrade.texturesReady||upgrade.staging)continue;
       this.onModelPrepared?.(performance.now()-upgrade.startedAt,false);
@@ -988,6 +1125,7 @@ export class EntityScene {
       const angles=item.rotors?.displayAngles?.()??item.rotorAngles,spunAt=item.spunAt;
       item.upgrade=null;this.upgradingModels.delete(item);this.releaseModel(item);
       item.model=model;item.modelVariant=upgrade.exterior?'distant':'full';item.modelAttached=true;this.residentModels.add(item);
+      item.compact=upgrade.compact===true;
       item.rotorAngles=angles;item.spunAt=spunAt;
       item.modelPartsPending=false;
       if(this.C.Transforms)model.modelMatrix=this.matrix(item);
@@ -1131,6 +1269,7 @@ export class EntityScene {
   updatePositions(now,actuatorMs=0,cockpitModel=null) {
     this.cockpitModel=cockpitModel;
     for(const unit of this.carriers?.values()??[])unit.visible=false;
+    this.allowForStillness(now);
     this.promoteDetailedModels(now);
     this.drainModelPromotions();
     this.settleWarmAssets(now);
@@ -1192,7 +1331,7 @@ export class EntityScene {
         }
       }
     }
-    for(const [item,unit] of this.carriers??[])if(!unit.visible){unit.destroy();this.carriers.delete(item);}
+    for(const [item,unit] of this.carriers??[])if(!unit.visible){unit.leave();this.carriers.delete(item);}
   }
   attachRotors(item) {
     if(item.rotorsChecked||!item.rotorSpec||!item.model?.ready||!item.model.getNode)return;
@@ -1586,5 +1725,6 @@ export class EntityScene {
     for(const unit of this.carriers?.values()??[])unit.destroy();
     this.carriers?.clear();
     this.manualTurnaround?.destroy();this.removeLabelOcclusion?.();this.labelOcclusion?.dispose();this.chargingCables?.destroy();this.disposed=true;this.fadingLabels.clear();this.lodScan=null;for(const item of this.residentModels)this.releaseModel(item);this.frameItems.length=0;
-    for(const entry of this.warmed?.values()??[])this.finishWarmAsset(entry,true);this.warmed?.clear();}
+    for(const item of this.items?.values()??[])item.loadAbort?.abort();
+    for(const kept of [this.warmed,this.rigs]){for(const entry of kept?.values()??[])this.finishWarmAsset(entry,true);kept?.clear();}}
 }

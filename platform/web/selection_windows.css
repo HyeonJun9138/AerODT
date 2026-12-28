@@ -1,5 +1,5 @@
 /* Inspection content only. WindowWorkspace owns position, size and chrome. */
-.selection-window{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden;background:var(--panel-glass);font-size:calc(11px * var(--display-text-scale,1));-webkit-backdrop-filter:blur(var(--display-panel-blur,14px)) saturate(.8);backdrop-filter:blur(var(--display-panel-blur,14px)) saturate(.8)}
+.selection-window{display:flex;flex-direction:column;min-height:0;padding:0;overflow:hidden;background:var(--panel-glass);font-size:calc(11px * var(--display-text-scale,1))}
 .selection-window[hidden]{display:none!important}
 .selection-window p{font-size:11px;line-height:1.8;color:var(--lt-text-adc1ccff,#adc1cc);white-space:pre-line;overflow-wrap:anywhere}
 .selection-window .selection-body{flex:1 1 auto}

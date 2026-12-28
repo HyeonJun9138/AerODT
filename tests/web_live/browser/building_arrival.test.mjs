@@ -61,6 +61,15 @@ test('refining a visible block or returning to a parent never punches a hole thr
   assert.equal(view(sharper,2240),1);
   assert.equal(view(first,2250),1);
 });
+test('a mesh that comes in above photos drawn a moment ago takes their place at once, whichever of them came last',()=>{
+  const {view,tile}=fixture(),above=tile(2000),coarse=tile(2000,above),fine=tile(1990,coarse);
+  above.children=[coarse];coarse.children=[fine];
+  for(let ms=0;ms<820;ms+=33)view(coarse,ms);
+  for(let ms=840;ms<1700;ms+=33)view(fine,ms);
+  // The camera draws back: the coarse one again, for longer than the fine one is remembered.
+  for(let ms=1710;ms<3200;ms+=33)assert.equal(view(coarse,ms),1);
+  assert.equal(view(above,3210),1);
+});
 test('an unseen span arriving beside a visible bridge does not inherit its sibling through an undrawn parent',()=>{
   const {view,tile}=fixture();
   const block=tile(1100),east=tile(990,block),empty=tile(770,block),west=tile(505,empty);
@@ -100,4 +109,39 @@ test('stationary re-entry stays sharp but a truly unloaded and newly streamed me
   view(same,100);assert.equal(view(same,1200),1);assert.equal(view(same,5000),1);
   Object.assign(same,tile());assert.ok(view(same,6800)<.03);
   same._distanceToCamera=120;assert.equal(view(same,6820),1);
+});
+test('over a stand-in a photo waits for its block and then fades in however near, and the stand-in fades out after it',()=>{
+  const {view,tile,tileset}=fixture(),block=tile(200),photo=tile(200,block),family={start:Infinity,duration:320},calls=[];
+  let left;
+  tileset.aerodtArrival={records:new Map([[block,{}]]),begin:t=>t===photo?family:undefined,drawn:(t,now,seen)=>calls.push([t===photo,seen]),leaving:t=>t===block?left:undefined};
+  assert.equal(view(photo,0),0);assert.equal(view(photo,900),0);
+  assert.equal(view(block,900),1);
+  family.start=1000;
+  assert.equal(view(photo,1000),0);
+  assert.ok(Math.abs(view(photo,1160)-.5)<.001);
+  assert.equal(view(photo,1330),1);
+  assert.equal(photo.maps[0].u_buildingAltitudeFade,tileset.customShader.uniformMap.u_buildingAltitudeFade);
+  left=.4;assert.ok(Math.abs(view(block,1400)-.4)<1e-9);
+  assert.ok(Math.abs(block.maps[1].u_buildingAltitudeFade()/.84-.4)<1e-9,'the depth of its back faces goes with it');
+  left=0;assert.equal(view(block,1500),0);
+  // Wanted for itself again: at full strength in the same frame.
+  left=undefined;assert.equal(view(block,1533),1);
+  assert.equal(block.maps[0].u_buildingAltitudeFade,tileset.customShader.uniformMap.u_buildingAltitudeFade);
+  assert.deepEqual(calls.slice(0,2),[[true,false],[true,false]]);
+  view(photo,1600);assert.deepEqual(calls.at(-1),[true,true]);
+});
+test('a stand-in first drawn in the frame its photos arrive in does not wait with them, and hands back at full strength',()=>{
+  const {view,tile,tileset}=fixture(),block=tile(1500),photo=tile(1500,block),family={start:Infinity,duration:480};
+  tileset.aerodtArrival={records:new Map([[block,{}]]),begin:t=>t===photo?family:undefined,drawn(){},leaving:()=>undefined};
+  block.hasRenderableContent=true;
+  view(photo,0);view(block,0);
+  for(let ms=33;ms<700;ms+=33){assert.equal(view(photo,ms),0);view(block,ms);}
+  assert.equal(view(block,700),1);
+  family.start=700;for(let ms=700;ms<1300;ms+=33)view(photo,ms);
+  assert.equal(view(photo,1300),1);
+  // Given back, and loaded again when the camera draws back: the photos were there a moment ago.
+  tileset.aerodtArrival.records.clear();
+  block.content=tile().content;const maps=block.content._model.sceneGraph._runtimeNodes[0].runtimePrimitives[0].drawCommand;
+  view(block,1333);
+  assert.equal(maps.command.uniformMap.u_buildingAltitudeFade()/.84,1);
 });

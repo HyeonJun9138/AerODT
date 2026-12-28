@@ -324,6 +324,23 @@ def test_compatible_monitor_advertises_only_bounded_city_texture_measurements(po
         assert {k: result[k] for k in fields} == fields
 
 
+def test_longest_frame_is_told_in_numbers_and_one_bare_file_name(portal):
+    with site(portal, True) as phone:
+        sign_in(phone)
+        for fields in ({"long_ms": -1}, {"long_draw": True}, {"long_script": "12"}, {"long_style": 60001},
+                       {"long_tiles": 1000001}, {"long_file": 3}, {"long_file": []}, {"long_file": "a" * 60 + ".js"},
+                       *({"long_file": name} for name in (
+                           "/visualization/globe.js", "globe.js?at=126.97", "http://host/globe.js", "..js/x.js", "globe",
+                           "globe.js\n", "=globe.js", "globe.js,1", "지도.js", "globe.css", ".js", ""))):
+            assert phone.post(MONITOR, json={**SAMPLE, **fields}).status_code == 400, fields
+        fields = {"long_ms": 118.4, "long_draw": 41, "long_script": 52.5, "long_style": 12, "long_tiles": 7,
+                  "long_file": "three.module.min.js"}
+        response = phone.post(MONITOR, json={**SAMPLE, **fields})
+        assert response.status_code == 204 and response.headers["x-aerodt-longest-frame"] == "1"
+        result = phone.get(MONITOR).json()["connections"][0]["latest"]
+        assert {k: result[k] for k in fields} == fields
+
+
 def test_sample_is_small_typed_and_not_a_client_chosen_identity(portal):
     with site(portal) as phone:
         sign_in(phone)

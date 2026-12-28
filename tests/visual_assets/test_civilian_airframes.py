@@ -357,18 +357,19 @@ def test_vdt_kp2c_is_drawn_as_the_built_test_vehicle():
         rear = world[index["DRONE_ROTOR_R" + ("L" if sign > 0 else "R")]][:3, 3]
         assert side[:, 2].min() < rear[2] - .03 and side[:, 2].max() > .45
 
-def test_kp2a_fleet_variant_is_bound_to_the_published_exterior():
+@pytest.mark.parametrize('asset_id', ['kp2a', 'kp2a_skid'])
+def test_kp2a_fleet_variant_is_bound_to_the_published_exterior(asset_id):
     from models.visual_catalog import read_visual_catalog
-    directory = LIBRARY / 'kp2a'
+    directory = LIBRARY / asset_id
     rig = json.loads((directory/'asset.json').read_text(encoding='utf-8'))['flight_visual']
     binary = (directory/rig['compact_path']).read_bytes()
     assert hashlib.sha256(binary).hexdigest() == rig['compact_sha256']
     assert len(binary) == rig['compact_bytes'] < rig['distant_bytes'] / 4
     assert rig['compact_source_sha256'] == rig['distant_sha256']
     catalog = read_visual_catalog(LIBRARY.parents[1])
-    record = next(r for r in catalog['assets'] if r['asset_id']=='kp2a')
-    assert record['flight_visual']['compact_uri'].endswith('/kp2a/'+rig['compact_path'])
-    assert record['flight_visual']['distant_uri'].endswith('/kp2a/'+rig['distant_path'])
+    record = next(r for r in catalog['assets'] if r['asset_id']==asset_id)
+    assert record['flight_visual']['compact_uri'].endswith(f'/{asset_id}/'+rig['compact_path'])
+    assert record['flight_visual']['distant_uri'].endswith(f'/{asset_id}/'+rig['distant_path'])
     assert record['flight_visual']['size_m'] == rig['display_extent_m']
 
 

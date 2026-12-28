@@ -265,6 +265,45 @@ test('a stalled national image yields to a visible base and returns only for the
   maps.destroy();
 });
 
+test('a photo that failed is asked for again after about 1, 3 and 10 s, or when the relay says',async()=>{
+  const {C,viewer,layers}=imageryHarness(),asked=[];
+  let now=0,failed;
+  C.UrlTemplateImageryProvider=class{
+    constructor(){this.errorEvent={addEventListener(fn){failed=fn;return ()=>{};}};}
+    requestImage(x,y,level){asked.push(now);return Promise.reject(Error('line'));}
+  };
+  const clock=performance.now;performance.now=()=>now;
+  try{
+    layers.add({aerodtRole:'world_imagery'});
+    const maps=new VWorldImagery(C,viewer);maps.apply('vworld_satellite');
+    const {provider}=maps.layers[0];
+    // One tile of the view, asked for in every picture as the engine does, for as long as it is missing.
+    const wait=async(headers)=>{
+      const since=now,count=asked.length;
+      failed({x:3,y:4,level:16,error:{statusCode:503,responseHeaders:headers}});
+      while(asked.length===count&&now<since+60000){now+=20;await provider.requestImage(3,4,16)?.catch(()=>{});}
+      return (now-since)/1000;
+    };
+    for(const [from,to] of [[1,1.3],[2.5,3.3],[10,10.3]]){
+      const s=await wait();
+      assert.ok(s>=from&&s<=to,`${s} s`);
+    }
+    maps.apply('vworld_satellite',{force:true});
+    const again=maps.layers[0].provider;assert.notEqual(again,provider);
+    // The relay's word: a second pause of three seconds, or a provider that wants to be left alone for a minute.
+    const told=async(seconds)=>{
+      const since=now,count=asked.length;
+      failed({x:3,y:4,level:16,error:{statusCode:503,responseHeaders:{'retry-after':String(seconds)}}});
+      while(asked.length===count&&now<since+90000){now+=20;await again.requestImage(3,4,16)?.catch(()=>{});}
+      return (now-since)/1000;
+    };
+    let s=await told(1);assert.ok(s>=1&&s<=1.3,`${s} s`);
+    s=await told(3);assert.ok(s>=3&&s<=3.3,`${s} s`);
+    s=await told(60);assert.ok(s>=60&&s<=60.3,`${s} s`);
+    maps.destroy();
+  }finally{performance.now=clock;}
+});
+
 test('the chosen layers sit right above the base imagery and below what came after it', () => {
   const {C, viewer, layers} = imageryHarness();
   const styled = [];

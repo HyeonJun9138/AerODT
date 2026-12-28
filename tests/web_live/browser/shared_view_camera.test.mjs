@@ -59,6 +59,24 @@ test('the extra render waits for room in the frame, and never for longer than th
   assert.equal(shouldRenderNow({...base,mainRenderMs:33.3-FIT_MARGIN_MS-10,costMs:10}),true,'exactly fits');
 });
 
+test('the lens does not cancel what the map has asked for of the photo city',()=>{
+  const {globe,sc,panel}=scene(),mine={name:'below the cockpit'},its={name:'behind the aircraft'};
+  let now=0;
+  const city={_requestedTilesInFlight:[mine]};globe.vworld3d={tileset:city};
+  const cam=new SharedViewCamera(globe,panel,()=>{},{cockpit:true,cleanFrame:true,now:()=>now});
+  cam.set({enabled:true,mode:'rear'});
+  // The engine ends a frame by cancelling what that frame did not see, and keeps the rest in a new or the same list.
+  let judged;const render=sc.render;
+  sc.render=time=>{render(time);judged=[...city._requestedTilesInFlight];city._requestedTilesInFlight.push(its);};
+  now=10;cam.update({matrix,profile,entityId:'own',radius:5},now);sc.preUpdateListener?.(sc,'t1');
+  assert.deepEqual(judged,[],'the lens judges only its own');
+  assert.deepEqual(city._requestedTilesInFlight,[mine,its],'and both are on their way afterwards');
+  // Also when the picture fails, and never on a city that was taken down meanwhile.
+  city._requestedTilesInFlight=[mine];sc.fail='lost';now=2000;cam.update({matrix,profile,entityId:'own',radius:5},now);sc.preUpdateListener?.(sc,'t2');
+  assert.deepEqual(city._requestedTilesInFlight,[mine]);
+  cam.destroy();
+});
+
 test('a camera frame renders the map scene from the lens with listeners silenced, then puts everything back',()=>{
   const {globe,sc,camera,panel,calls,drawn}=scene();
   globe.globeTileRetention={pauseForAuxiliary(){calls.push('tiles:pause');return ()=>calls.push('tiles:resume');}};

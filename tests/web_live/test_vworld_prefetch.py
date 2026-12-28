@@ -5,12 +5,15 @@ import gzip
 import json
 import math
 import threading
+import time
 
 import httpx
+import pytest
 
 from communication.external.vworld import VWorldClient, _tile_record_key
-from communication.external.vworld_prefetch import RELAY, VWorldPrefetch, region_distance_m
+from communication.external.vworld_prefetch import RELAY, VWorldPrefetch, _Nearest, points_along, region_distance_m
 from data.ingestion.vworld_tiles import VWorldTileRecords
+from tests.web_live.test_vworld_texture import make_tile
 
 SEOUL = (126.98, 37.56)
 
@@ -23,8 +26,9 @@ def test_dashboard_prepares_places_from_both_flight_choosers(tmp_path, monkeypat
 
     captured, ready = [], threading.Event()
 
-    async def record(self, places):
+    async def record(self, places, ways=(), *, go_on=None):
         captured.extend(places)
+        assert not ways and go_on(), 'no routes are saved here, and nothing has changed'
         ready.set()
         return self.status
 
@@ -38,6 +42,51 @@ def test_dashboard_prepares_places_from_both_flight_choosers(tmp_path, monkeypat
         assert ready.wait(5)
     assert len(set(captured)) == len(captured)
     assert set(captured) == {(r['longitude'], r['latitude']) for r in [*ports, *fields]}
+
+
+@pytest.mark.parametrize('routes', (True, False))
+def test_the_dashboard_prepares_a_new_route_without_a_restart_where_routes_are_asked_for(tmp_path, monkeypatch, routes):
+    from fastapi.testclient import TestClient
+    from server.web_dashboard.application import create_app
+    passes, map_open = [], []
+
+    async def record(self, places, ways=(), *, go_on=None):
+        self.sleep = lambda seconds: asyncio.sleep(.01)
+        map_open.append(self.client.attended())
+        passes.append((len(places), list(ways)))
+        return self.status
+
+    def next_pass(wanted):
+        for _ in range(500):
+            if passes and wanted(*passes[-1]):
+                return passes[-1]
+            time.sleep(.01)
+        raise AssertionError(passes[-3:])
+
+    monkeypatch.setattr(VWorldPrefetch, 'run', record)
+    app = create_app({'workspace_directory': str(tmp_path), 'cache_directory': str(tmp_path), 'vworld_prefetch_delay_s': 0,
+                      'place_names_enabled': False, 'saved_satellites': '', **({'vworld_prefetch_routes': True} if routes else {})}, sources=[])
+    with TestClient(app) as web:
+        sites, ways = next_pass(lambda places, ways: True)
+        assert not ways and map_open == [False], 'no route yet, and nobody has a map open'
+        port = web.post('/api/simulation/vertiports', json={'name': '여의도', 'latitude': 37.53, 'longitude': 126.93, 'gates': 2,
+                                                            'fatos': [{'role': 'takeoff'}, {'role': 'landing'}]}).json()['vertiport']
+        next_pass(lambda places, ways: places == sites + 1)
+        with web.websocket_connect('/ws/live?scope=uam') as page:
+            page.receive_text()
+            point = web.post('/api/simulation/routes/nodes', json={'latitude': 37.53, 'longitude': 126.98, 'place_name': '이촌동'}).json()['node']
+            link = web.post('/api/simulation/routes/links', json={'from': f"fato:{port['id']}:F1", 'to': point['id'], 'segment': 'C'})
+            assert link.status_code == 201
+            if not routes:  # hours of requests and tens of gigabytes: nobody has it by default
+                time.sleep(.3)
+                assert not any(ways for _, ways in passes)
+                return
+            _, ways = next_pass(lambda places, ways: ways)
+            assert map_open[-1] is True
+        assert (126.98, 37.53) in ways and 5 <= len(ways) <= 7, 'a point a kilometre from the deck to the waypoint'
+        assert all(126.92 < lon <= 126.98 for lon, _ in ways)
+        time.sleep(.3)  # thirty looks at a network that rests
+        assert len(passes) <= 4, 'one pass after the start and one for the vertiport, the waypoint and the link'
 
 
 def test_background_work_also_yields_to_live_imagery():
@@ -94,9 +143,11 @@ def test_an_empty_browser_can_get_a_small_local_traversal_index_in_one_response(
     from tests.web_live.test_vworld import app_with
     from communication.external.vworld import TILE_BC_URL_VERSIONS
     from communication.external.vworld_prefetch import ROOT
+    asked = []
 
     def upstream(request):
-        raise AssertionError('an index may only read the disk cache')
+        asked.append(request.url.path.rsplit('/', 1)[1])
+        return httpx.Response(404)
 
     records = VWorldTileRecords(tmp_path)
     client = VWorldClient(None, '', public_tiles_only=True, tile_records=records, transport=httpx.MockTransport(upstream))
@@ -125,6 +176,9 @@ def test_an_empty_browser_can_get_a_small_local_traversal_index_in_one_response(
                                 [(ROOT, root), ('Seoul/near.json', child), ('Seoul/next.json', last)]}
         assert web.get(url, headers={'Accept-Encoding': 'identity'}).json() == ready.json()
         assert web.get(url, headers={'If-None-Match': ready.headers['etag']}).status_code == 304
+    # The answer holds what the disk has and waits for nothing else. Behind it the documents it had
+    # to leave out are asked for, once: no mesh, and nothing of the district out of reach.
+    assert sorted(set(asked)) == sorted(asked) and set(asked) <= {'missing.json', ROOT}
 
 
 def offset(lon, lat, east_m):
@@ -143,6 +197,15 @@ class FakeClient:
     async def tiles3d_payload(self, path, *, texture="full", codec="webp"):
         self.asked.append((path, codec))
         return Payload(self.documents[path])
+
+    async def saved_document(self, path, codec):
+        return None
+
+    async def saved_tiles(self, wanted):
+        return [False] * len(wanted)
+
+    def provider_wants_rest(self):
+        return False
 
     def live_tile_requests(self, own=0):
         return self.busy.pop(0) if self.busy else 0
@@ -267,7 +330,195 @@ def test_further_out_only_the_far_stand_ins_are_saved_and_nothing_under_them_is_
         ("Seoul/B_0_1_1.b3dm", "far", "bc"), ("Seoul/B_0_1_1.b3dm", "overview", "bc"), ("Seoul/B_4_near.b3dm", "full", "bc"), ("Seoul/B_0_2_2.b3dm", "far", "bc")])
     assert client.saved[-1] == ("Seoul/B_0_2_2.b3dm", "far", "bc"), "nearest first: the ring comes after the circle"
     assert status["tiles"] == 4
-    assert VWorldPrefetch(client, radius_m=1500).far_radius_m == 6000 and VWorldPrefetch(client, radius_m=1500, far_radius_m=0).far_radius_m == 1500
+    assert VWorldPrefetch(client, radius_m=1500, far_radius_m=0).far_radius_m == 1500
+
+
+class Saved(FakeClient):
+    """A client whose disk holds some tiles already."""
+
+    def __init__(self, documents, there=()):
+        super().__init__(documents)
+        self.there, self.looked = set(there), []
+
+    async def saved_document(self, path, codec):
+        self.asked.append((path, codec))
+        return Payload(self.documents[path]).content
+
+    async def tiles3d_payload(self, path, *, texture="full", codec="webp"):
+        raise AssertionError('a saved document takes no place among the visitors requests')
+
+    async def saved_tiles(self, wanted):
+        self.looked.append(len(wanted))
+        return [tile in self.there for tile in wanted]
+
+    async def prefetch_tile3d(self, path, *, texture="full", codec="webp", local_only=False):
+        assert (path, texture, codec) not in self.there, 'a tile that is there costs one look, no more'
+        self.saved.append((path, texture, codec))
+        self.there.add((path, texture, codec))
+        return "fetched"
+
+
+def quick(client, **options):
+    return VWorldPrefetch(client, concurrency=1, pace_s=0, sleep=lambda _: asyncio.sleep(0), **options)
+
+
+def test_the_ways_come_after_the_places_and_their_stand_ins_and_the_copies_for_phones_stay_round_the_places():
+    beside, way, beyond, ring = offset(*SEOUL, 100), offset(*SEOUL, 6000), offset(*SEOUL, 4000), offset(*SEOUL, 15000)
+    client = Saved({"vworld_3d_facility.json": {"root": {"children": [
+        mesh("Seoul/way_far_end.b3dm?v=6&codec=bc", *offset(*SEOUL, 9000)),
+        mesh("Seoul/way.b3dm?v=6&codec=bc", *way),
+        mesh("Seoul/beside_no_way.b3dm?v=6&codec=bc", *offset(SEOUL[0], SEOUL[1] + .05, 5000)),
+        mesh("Seoul/B_0_7_7.b3dm?v=6&codec=bc&texture=far", *ring),
+        mesh("Seoul/before_the_way.b3dm?v=6&codec=bc", *beyond),
+        mesh("Seoul/place.b3dm?v=6&codec=bc", *beside)]}}})
+    status = asyncio.run(quick(client, radius_m=1500, webp_radius_m=1500, astc_radius_m=1500).run(
+        [SEOUL], points_along([(SEOUL, offset(*SEOUL, 10000))])))
+    assert client.saved == [
+        ("Seoul/place.b3dm", "full", "bc"), ("Seoul/B_0_7_7.b3dm", "far", "bc"),
+        ("Seoul/place.b3dm", "full", "astc"), ("Seoul/place.b3dm", "full", "webp"),
+        ("Seoul/before_the_way.b3dm", "full", "bc"), ("Seoul/way.b3dm", "full", "bc"), ("Seoul/way_far_end.b3dm", "full", "bc")]
+    assert status["state"] == "done" and status["tiles"] == 5 and status["way_points"] == 11
+    assert status["astc_converted"] == status["webp_converted"] == 1
+    # The next pass finds all of it: a few looks at the disk, and nothing is asked for or made again.
+    client.saved.clear()
+    client.looked.clear()
+    status = asyncio.run(quick(client, radius_m=1500, webp_radius_m=1500, astc_radius_m=1500).run(
+        [SEOUL], points_along([(SEOUL, offset(*SEOUL, 10000))])))
+    assert not client.saved and status["cached"] == 5 and status["astc_cached"] == status["webp_cached"] == 1
+    assert client.looked == [2, 2, 3], 'many tiles to a look'
+
+
+def test_points_lie_along_every_way_once_and_close_enough_to_leave_no_gap():
+    a, b, c = SEOUL, offset(*SEOUL, 4300), offset(*SEOUL, 300)
+    points = points_along([(a, b), (b, a), (a, c)])
+    assert len(points) == len(set(points)) == 6 + 1 and {a, b, c} <= set(points), 'there and back is one way'
+    line = sorted(point[0] for point in points if point != c)
+    steps = [(east - west) * math.radians(1) * 6378137.0 * math.cos(math.radians(SEOUL[1])) for west, east in zip(line, line[1:])]
+    assert all(800 < step <= 1000 for step in steps)
+    assert points_along([]) == [] and points_along([(a, a)]) == [a]
+
+
+def test_the_nearest_of_many_points_is_what_the_distance_to_each_says():
+    points = [offset(*SEOUL, 700 * step) for step in range(-9, 10)] + [(127.3, 37.2), (129.3, 35.5)]
+    nearest = _Nearest(points)
+    for place in (SEOUL, (127.1, 37.4), (128.0, 36.4), (129.31, 35.52)):
+        region = region_around(*place, 150)
+        assert math.isclose(nearest(region), min(region_distance_m(region, *point) for point in points), abs_tol=1e-6)
+    assert nearest(None) == 0.0 and _Nearest([])(region) == math.inf
+
+
+def test_an_edit_ends_the_pass_and_starts_the_next_one_when_the_network_rests():
+    client = Saved({"vworld_3d_facility.json": {"root": {"children": [
+        mesh(f"Seoul/{index}.b3dm?v=6&codec=bc", *offset(*SEOUL, 10 * index)) for index in range(40)]}}})
+    version, reports, waits = [0], [], []
+
+    class Edited(Exception):
+        pass
+
+    async def run():
+        async def report(event, data):
+            reports.append((event, data.get('state'), data['places']))
+
+        async def sleep(seconds):
+            if seconds != 60:
+                return
+            waits.append(version[0])
+            if len(waits) == 3:
+                version[0] = 2
+            if len(waits) == 5:
+                raise Edited
+
+        fetch = client.prefetch_tile3d
+
+        async def edited_meanwhile(*args, **options):
+            if len(client.saved) == 5:
+                version[0] = 1
+            return await fetch(*args, **options)
+
+        client.prefetch_tile3d = edited_meanwhile
+        prefetch = VWorldPrefetch(client, concurrency=1, pace_s=0, sleep=sleep)
+        try:
+            await prefetch.follow(lambda: version[0], lambda: ([SEOUL] * (1 + version[0]), []), report=report)
+        except Edited:
+            pass
+
+    asyncio.run(run())
+    assert reports == [('started', None, 1), ('finished', 'stopped', 1), ('started', None, 2), ('finished', 'done', 2),
+                       ('started', None, 3), ('finished', 'done', 3)]
+    assert waits == [1, 1, 1, 2, 2], 'and while nothing changes it only looks'
+    assert len(client.saved) == 40, 'what the first pass had saved is not fetched again'
+
+
+def test_the_preparation_leaves_the_last_of_the_disk_alone(tmp_path):
+    client = Saved({"vworld_3d_facility.json": {"root": {"children": [
+        mesh(f"Seoul/{index}.b3dm?v=6&codec=bc", *SEOUL) for index in range(40)]}}})
+    status = asyncio.run(quick(client).run([SEOUL], go_on=lambda: len(client.saved) < 7))
+    assert status["state"] == "stopped" and len(client.saved) == 7
+    records = VWorldTileRecords(tmp_path / 'not' / 'there yet')
+    assert records.free_bytes() > 0 and not (tmp_path / 'not').exists()
+
+
+def places_of(count):
+    """A district document with as many houses round SEOUL."""
+    return {'asset': {'version': '1.0'}, 'geometricError': 10, 'root': {
+        'boundingVolume': {'region': region_around(*SEOUL, 900)}, 'geometricError': 10, 'children': [
+            {'boundingVolume': {'region': region_around(*offset(*SEOUL, 10 * index), 5)}, 'geometricError': 0,
+             'content': {'uri': f'Seoul/{index}.b3dm'}} for index in range(count)]}}
+
+
+def test_a_quota_stops_the_whole_preparation_and_not_one_tile_after_the_other(tmp_path):
+    from communication.external import vworld
+    now, asked, waits = [1000], [], []
+
+    def upstream(request):
+        asked.append(request.url.path.rsplit('/', 1)[1])
+        if asked[-1] == 'vworld_3d_facility.json':
+            return httpx.Response(200, json=places_of(20))
+        if len(asked) == 4:
+            return httpx.Response(429, headers={'Retry-After': '45'})
+        return httpx.Response(200, content=make_tile())
+
+    async def run():
+        client = VWorldClient(None, '', public_tiles_only=True, clock=lambda: now[0], tile_records=VWorldTileRecords(tmp_path),
+                              transport=httpx.MockTransport(upstream))
+
+        async def sleep(seconds):
+            waits.append((seconds, len(asked)))
+            now[0] += seconds
+
+        status = await VWorldPrefetch(client, concurrency=1, pace_s=0, idle_wait_s=5, sleep=sleep).run([SEOUL])
+        await client.aclose()
+        return status
+
+    status = asyncio.run(run())
+    assert status['failed'] == 1 and status['fetched'] == 19 and len(asked) == 21
+    resting = [count for seconds, count in waits if seconds == 5]
+    assert resting == [4] * (vworld.PREPARATION_REST_SECONDS // 5), 'not one more tile while the provider rests'
+
+
+def test_a_provider_that_is_away_is_not_asked_for_everything_in_vain():
+    class Away(FakeClient):
+        async def prefetch_tile3d(self, path, *, texture="full", codec="webp"):
+            self.saved.append(path)
+            return "failed" if len(self.saved) <= 20 else "fetched"
+
+    client, waits = Away({"vworld_3d_facility.json": {"root": {"children": [
+        mesh(f"Seoul/{index}.b3dm?v=6&codec=bc", *SEOUL) for index in range(40)]}}}), []
+
+    async def sleep(seconds):
+        waits.append((seconds, len(client.saved)))
+
+    status = asyncio.run(VWorldPrefetch(client, concurrency=1, pace_s=0, sleep=sleep).run([SEOUL]))
+    assert [count for seconds, count in waits if seconds == 60] == [8, 16], 'eight tiles a minute until it is back'
+    assert status['failed'] == 20 and status['fetched'] == 20
+
+
+def test_the_stand_ins_are_saved_as_far_out_as_the_page_draws_them():
+    import re
+    from pathlib import Path
+    source = (Path(__file__).parents[2] / 'visualization/web/building_streaming.js').read_text(encoding='utf-8')
+    drawn = float(re.search(r'FAR_RANGE_CEILING=(\d+)', source).group(1))
+    assert VWorldPrefetch(FakeClient({}), radius_m=1500).far_radius_m == drawn
 
 
 def test_a_stand_in_is_saved_once_whatever_codec_the_page_carries(tmp_path):

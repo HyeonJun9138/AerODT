@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EntityScene,MODEL_PREPARATION_TIMEOUT_MS} from '../../../visualization/web/entity_scene.js';
+import {EntityScene,MODEL_PREPARATION_TIMEOUT_MS,RIG_REST_MS} from '../../../visualization/web/entity_scene.js';
 import {terrainWorkQueue,yieldTerrainWork} from '../../../visualization/web/terrain_work_yield.js';
 
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
@@ -17,9 +17,11 @@ function fixture(t,{load}={}) {
       calls.push(options.url);const model=makeModel();models.push(model);return load?load(model):Promise.resolve(model);
     }}},
     viewer:{scene:{camera:{positionWC:{x:0,y:0,z:0},directionWC:{x:1,y:0,z:0}},requestRender(){}}},
-    assets:new Map(['a','b','c'].map(id=>[id,{uri:`/${id}.glb`}])) ,scaleOf:()=>1,
-    layers:{uam:{models:{add:m=>m,remove:m=>m.destroy()}}},
-    fadingLabels:new Set(),residentModels:[],frameItems:[]});
+    assets:new Map(['a','b','c'].map(id=>[id,{uri:`/${id}.glb`}])) ,scaleOf:()=>1,performance:{},
+    // Like Cesium's collection: what is removed is destroyed unless its owner takes it back.
+    layers:{uam:{visible:true,models:{destroyPrimitives:true,drawn:new Set(),add(m){this.drawn.add(m);return m;},
+      remove(m){if(this.drawn.delete(m)&&this.destroyPrimitives)m.destroy();}}}},
+    fadingLabels:new Set(),residentModels:new Set(),pendingModels:0,frameItems:[]});
   t.after(()=>scene.destroy());
   return {scene,calls,models};
 }
@@ -33,25 +35,100 @@ test('prewarm serializes fetch, GPU readiness and warm drawing, not just a resol
   assert.equal(models[0].show,true);assert.equal(calls.length,1);
   scene.settleWarmAssets(Infinity);await flush();
   assert.deepEqual(calls,['/a.glb','/b.glb']);assert.equal(models[0].show,false);
+  assert.ok(!scene.layers.uam.models.drawn.has(models[0])&&!models[0].destroyed,'kept, but no longer part of any frame');
   assert.equal(models[0].readyEvent.listeners.size,0);
   assert.equal(models[0].errorEvent.listeners.size,0);
   models[1].readyEvent.raise();scene.settleWarmAssets(Infinity);await scene.warmQueue;
 });
 
-test('only the first matching full aircraft can take a warmed model, after its textures arrive',async t=>{
-  const {scene,models}=fixture(t);
-  scene.warmAsset('a');await flush();
-  const model=models[0],file={uri:'/a.glb',scale:1},entry=scene.warmed.get('a');
-  model.ready=true;model.readyEvent.raise();entry.textureReady=false;
-  scene.settleWarmAssets(Infinity);
-  assert.equal(scene.takeWarmAsset('a',file),null);
-  entry.textureReady=true;scene.settleWarmAssets(Infinity);await scene.warmQueue;
+const rigged=id=>[id,{uri:`/${id}.glb`,flight_visual:{uri:`/${id}-full.glb`,distant_uri:`/${id}-light.glb`,compact_uri:`/${id}-fleet.glb`}}];
+const parked=(assetId,pixels,selected=false)=>({assetId,pixels,selected,lod:'model',entity:{kind:'uam',source:'scenario'}});
+// The view has everything it draws and the camera stands: one look now and one after the rest it takes.
+const rest=(scene,at)=>{scene.settleWarmAssets(at);scene.settleWarmAssets(at+RIG_REST_MS);};
+
+test('a day prepares the file its map draws: the exterior, on a lean page the compact model, never a cabin rig',async t=>{
+  for(const [performance,suffix] of [[{},'light'],[{fullRigPixels:1e6},'fleet']]){
+    const {scene,calls,models}=fixture(t);
+    Object.assign(scene,{assets:new Map(['a','b'].map(rigged)),performance,frameItems:[parked('a',90)],viewLoaded:()=>performance.fullRigPixels!==undefined});
+    scene.warmAsset('a');scene.warmAsset('b');await flush();
+    models[0].readyEvent.raise();rest(scene,1e6);await flush();
+    models[1].readyEvent.raise();rest(scene,2e6);await flush();
+    assert.deepEqual(calls,[`/a-${suffix}.glb`,`/b-${suffix}.glb`]);
+  }
+});
+
+test('cabin rigs follow one at a time once the open view is complete and at rest, for the aircraft nearest to it',async t=>{
+  const {scene,calls,models}=fixture(t),drawn=scene.layers.uam.models.drawn;
+  let loaded=false;
+  Object.assign(scene,{assets:new Map(['a','b','c'].map(rigged)),viewLoaded:()=>loaded,
+    frameItems:[parked('a',60),parked('b',90),parked('c',40,true)]});
+  rest(scene,0);assert.equal(calls.length,0,'the cover still stands, or tiles are on their way');
+  loaded=true;scene.modelsMoving=true;rest(scene,10000);assert.equal(calls.length,0);
+  scene.modelsMoving=false;
+  scene.settleWarmAssets(20000);scene.settleWarmAssets(21000);assert.equal(calls.length,0,'not in the first pause of a hand');
+  scene.settleWarmAssets(20000+RIG_REST_MS);await flush();
+  assert.deepEqual(calls,['/c-full.glb'],'the selected type first');
+  rest(scene,30000);await flush();assert.equal(calls.length,1,'one at a time');
+  assert.ok(drawn.has(models[0]));
+  scene.modelsMoving=true;scene.settleWarmAssets(31000);
+  assert.ok(!drawn.has(models[0])&&!models[0].destroyed,'nothing is uploaded for later while a hand moves the map');
+  scene.modelsMoving=false;scene.settleWarmAssets(31100);assert.ok(drawn.has(models[0]));
+  models[0].ready=true;models[0].readyEvent.raise();scene.settleWarmAssets(Infinity);await flush();
+  assert.ok(!drawn.has(models[0])&&!models[0].destroyed);
+  scene.rigsCheckedAt=0;rest(scene,40000);await flush();
+  assert.deepEqual(calls.slice(1),['/b-full.glb'],'then the largest');
+  models[1].ready=true;models[1].readyEvent.raise();scene.settleWarmAssets(Infinity);await flush();
+  scene.rigsCheckedAt=0;rest(scene,50000);await flush();
+  assert.equal(calls.length,2,'two are kept: their textures take hundreds of megabytes');
+  scene.frameItems=[parked('a',60),parked('b',90)];rest(scene,60000);await flush();
+  assert.equal(models[0].destroyed,true,'the one nobody is near any more makes room');
+  assert.deepEqual(calls.slice(2),['/a-full.glb']);
+  scene.frameItems=[];scene.settleWarmAssets(70000);
+  assert.equal(models[2].destroyed,true,'and one still on its way is given up when the view moves on');
+  assert.deepEqual([...scene.rigs.keys()],['b']);
+});
+
+test('a type whose cabin is already on the map, and a page that never draws one unasked, prepare no rig',async t=>{
+  const {scene,calls}=fixture(t);
+  Object.assign(scene,{assets:new Map(['a'].map(rigged)),viewLoaded:()=>true,frameItems:[parked('a',90)]});
+  scene.residentModels.add({assetId:'a',modelVariant:'full',model:{ready:true}});rest(scene,0);
+  scene.residentModels.clear();scene.performance={fullRigPixels:1e6};rest(scene,10000);
+  await flush();assert.deepEqual(calls,[]);
+});
+
+test('a model that comes with its textures is finished with its ready signal, without a texture signal of its own',async t=>{
+  const {scene,models}=fixture(t),{fromGltfAsync}=scene.C.Model;
+  scene.C.Model.fromGltfAsync=async options=>{
+    assert.equal(options.incrementallyLoadTextures,false,'draw commands built once, with the textures');
+    // Cesium has the event on every model and raises it only where textures are filled in later.
+    return Object.assign(await fromGltfAsync(options),{texturesReady:false,texturesReadyEvent:event(),
+      ...(options.url==='/a.glb'?{incrementallyLoadTextures:false}:{})});};
+  scene.warmAsset('a');scene.warmAsset('b');await flush();
+  models[0].ready=true;models[0].readyEvent.raise();scene.settleWarmAssets(Infinity);await flush();
+  assert.equal(scene.warmed.get('a').pending,false);assert.ok(!models[0].destroyed);
+  models[1].ready=true;models[1].readyEvent.raise();scene.settleWarmAssets(Infinity);await flush();
+  assert.equal(scene.warmed.get('b').pending,true,'one that fills its textures in later is waited for');
+});
+
+test('a prepared rig passes once to the first aircraft drawn in full, and one on its way goes on as its own',async t=>{
+  const {scene,models}=fixture(t),drawn=scene.layers.uam.models.drawn,file={uri:'/a-full.glb',scale:1};
+  Object.assign(scene,{assets:new Map(['a'].map(rigged)),viewLoaded:()=>true,frameItems:[parked('a',90)]});
+  rest(scene,0);await flush();
+  const first=models[0];
   assert.equal(scene.takeWarmAsset('a',{...file,distant:true}),null);
   assert.equal(scene.takeWarmAsset('a',{...file,scale:2}),null);
   assert.equal(scene.takeWarmAsset('a',{...file,uri:'/other.glb'}),null);
-  assert.equal(scene.takeWarmAsset('a',file),model);
+  assert.equal(scene.takeWarmAsset('a',file),first,'its uploads go on under the aircraft');
   assert.equal(scene.takeWarmAsset('a',file),null);
-  scene.destroy();assert.ok(!model.destroyed,'ownership moved to the visible layer');
+  assert.ok(!drawn.has(first)&&!first.destroyed&&!first.show,'the aircraft adds it to the map itself');
+  assert.equal(first.readyEvent.listeners.size+first.errorEvent.listeners.size,0);
+  scene.rigsCheckedAt=0;rest(scene,10000);await flush();
+  const second=models[1];second.ready=true;second.readyEvent.raise();
+  scene.rigs.get('a').textureReady=false;scene.settleWarmAssets(20000);
+  assert.equal(scene.takeWarmAsset('a',file),null,'ready without its textures it is neither one nor the other');
+  scene.rigs.get('a').textureReady=true;scene.settleWarmAssets(Infinity);await flush();
+  assert.equal(scene.takeWarmAsset('a',file),second);
+  scene.destroy();assert.ok(!first.destroyed&&!second.destroyed,'ownership moved to the aircraft');
 });
 
 test('scenario warm-up resolves the versioned cockpit URI before fetching a rig',async t=>{
@@ -69,6 +146,8 @@ test('failed GPU preparation releases its model and advances the queue',async t=
   const {scene,calls,models}=fixture(t);
   scene.warmAsset('a');scene.warmAsset('b');await flush();
   models[0].errorEvent.raise();await flush();
+  assert.ok(!models[0].destroyed,'the event comes out of its own update, which still needs what it owns');
+  scene.settleWarmAssets(0);await flush();
   assert.equal(models[0].destroyed,true);assert.equal(calls.length,2);
   assert.equal(models[0].readyEvent.listeners.size,0);
 });
@@ -79,6 +158,26 @@ test('GPU readiness timeout cannot permanently block later prewarm assets',async
   scene.warmAsset('a');scene.warmAsset('b');await flush();
   t.mock.timers.tick(MODEL_PREPARATION_TIMEOUT_MS);await flush();
   assert.equal(models[0].destroyed,true);assert.equal(calls.length,2);
+});
+
+test('a time without frames is held against no model: hidden for a minute, it still has its ten seconds',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let now=1000;t.mock.method(performance,'now',()=>now);
+  const {scene,models}=fixture(t),failed=[];
+  scene.modelFailed=item=>{failed.push(item);item.failed=true;};scene.releaseModel=item=>{item.model=null;};scene.applyVisibility=()=>{};
+  scene.discardDetailedUpgrade=item=>{failed.push(item);item.upgrade=null;scene.upgradingModels.delete(item);};
+  // What globe.js does with every frame.
+  const frame=()=>{scene.allowForStillness(now);scene.promoteDetailedModels(now);scene.retirePreparation(now);};
+  const pass=(ms,frames)=>{for(let done=0;done<ms;done+=500){now+=500;if(frames)frame();t.mock.timers.tick(500);}};
+  const arrived={lod:'model',model:{ready:false},modelPreparedAt:now,entity:{kind:'uam'}};
+  const refined={lod:'model',model:{ready:true},entity:{kind:'uam'},upgrade:{model:{ready:false},exterior:true,arrivedAt:now}};
+  scene.residentModels.add(arrived);scene.upgradingModels=new Set([refined]);
+  scene.warmAsset('a');await flush();frame();
+  pass(60000,false);frame();pass(9000,true);
+  assert.deepEqual(failed,[]);assert.ok(!models[0].destroyed);
+  pass(2000,true);
+  assert.deepEqual(failed,[refined,arrived],'with frames it is late after ten seconds, as before');
+  assert.equal(models[0].destroyed,true);
 });
 
 test('destroy cancels ready waits and no queued asset starts on a dead scene',async t=>{

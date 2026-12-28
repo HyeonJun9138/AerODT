@@ -8,6 +8,7 @@ from urllib.parse import quote
 from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse
 
+from communication.web.script_addresses import ScriptAddresses
 from communication.web.visual_static import RevalidatedStaticFiles
 
 
@@ -91,3 +92,8 @@ def mount_solution_assets(app, root, cache_bytes):
     # imports are normalized to /static by the dashboard import map.
     app.mount("/platform/web", LegacySolutionAssets(web_files, routes), name="web_resources")
     app.mount("/solutions", SolutionAssets(web_files, routes), name="solution_resources")
+    # /static comes first: it is the address the import map gives the files of /platform/web.
+    return ScriptAddresses(
+        {"/static": web, "/platform/web": web, "/visualization": root / "visualization/web",
+         "/communication": root / "communication/browser", **{route.current: root / route.current[1:] for route in routes if not route.file}},
+        {route.current: root / route.current[1:] for route in routes if route.file})

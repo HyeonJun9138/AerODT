@@ -24,6 +24,11 @@
 // Display only: every tile retains its detail. Deferred tiles get FIFO turns
 // so a partially processed head cannot monopolize the allowance indefinitely.
 export const DEFAULT_TILE_PROCESS_BUDGET_MS = 3;
+// While the picture stands still and nothing is followed, nobody sees a frame that took a little longer, as long as
+// the next one is on time: tiles that have arrived may then use up to this much of a frame. How much of it is found
+// out by trying, a millisecond a frame more while the main thread is done within two thirds of the frame's
+// interval and the frames come on time, two less when they are not. The first movement takes it back.
+export const RESTING_TILE_MS = 8, REST_HOLDS_MS = 250;
 
 // The map and the drone share the handheld request window and FIFO below.
 // A camera turn can expose many cached tiles in one frame. Give input and
@@ -52,7 +57,8 @@ export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_
   if (proto.aerodtTileBudget) return proto.aerodtTileBudget;
   const original = proto.process;
   const usual = Math.max(0, Number(budgetMs) || 0);
-  let allowance = usual;
+  let allowance = usual, cover = null, spare = 0, toldAt = 0;
+  const settle = () => {allowance = cover ?? usual + spare;};
   const frames = new WeakMap(), fallbackContext = {};
   const stats = {processed: 0, deferred: 0, frames: 0};
   proto.process = function (tileset, frameState) {
@@ -66,6 +72,8 @@ export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_
       for (const [tile, seen] of frame.pending) if (seen < frame.serial) frame.pending.delete(tile);
       frame.turn = frame.pending.keys().next().value;
       frame.key = key; frame.spent = 0; frame.calls = 0; frame.serial++; stats.frames++;
+      // A map that has fallen silent (another 3D view has the screen) does not speak for the one that draws now.
+      if (spare && clock() - toldAt > REST_HOLDS_MS) {spare = 0; settle();}
     }
     // A partially processed first tile can spend the allowance EVERY frame.
     // FIFO debt gives later tiles their turn instead of starving forever.
@@ -88,12 +96,23 @@ export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_
   };
   const budget = {
     get budgetMs() {return allowance;},
+    // Whether a cover stands over the picture: nothing that arrives needs to wait then (document_turns.js).
+    get covered() {return cover !== null && cover > usual;},
     stats() {return {...stats};},
     // Another allowance for a while (behind a loading screen nobody is watching frames, and the
     // tiles are wanted sooner); with nothing, the usual one again.
     allow(ms) {
       const wanted = Number(ms);
-      allowance = Number.isFinite(wanted) && wanted >= 0 ? wanted : usual;
+      cover = Number.isFinite(wanted) && wanted >= 0 ? wanted : null;
+      settle();
+    },
+    // Told once a frame whether the picture stands still, and how the frames are doing (see RESTING_TILE_MS).
+    rest({still = false, recentMs, cpuMs, periodMs} = {}) {
+      const interval = Math.max(1000 / 30, periodMs || 0);
+      const fits = recentMs <= interval * 1.25 && cpuMs <= interval * .66;
+      toldAt = clock();
+      spare = still ? Math.max(0, Math.min(RESTING_TILE_MS - usual, spare + (fits ? 1 : -2))) : 0;
+      settle();
     },
     // Back to Cesium's own loop; nothing that was deferred is lost, it is
     // simply finished the next time the queue is walked.

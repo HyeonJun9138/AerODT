@@ -22,7 +22,7 @@ vec3 lunarSurface(vec3 sky,vec3 dir,vec3 ray,vec3 up,float range,float pixel){
     float albedo=.84;
     if(textureSize(u_lunarMap,0).x>1){
         vec2 uv=vec2(.5+atan(xy.x,max(.0001,z))*.15915494,.5-asin(clamp(xy.y,-1.,1.))*.31830989);
-        float surface=dot(texture(u_lunarMap,uv).rgb,vec3(.30,.58,.12));
+        float surface=dot(textureLod(u_lunarMap,uv,0.).rgb,vec3(.30,.58,.12));
         float textureDetail=1.-smoothstep(.0004,.0019,pixel);
         albedo=clamp(.86+(surface-.56)*mix(.30,1.24,textureDetail),.49,1.11);
     }

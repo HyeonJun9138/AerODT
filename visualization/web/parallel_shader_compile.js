@@ -59,6 +59,7 @@ function useCompletedProgram(C, gl, state, shader, entry) {
   if (Object.keys(current).length !== names.length || names.some(k => current[k] !== entry.layout[k])) return;
   const facade = state.reflector ??= reflectionContext(gl);
   if (facade.entry) return;
+  forgetFirstLook(shader);
   facade.entry = entry;
   try {
     shader._gl = facade;
@@ -67,6 +68,33 @@ function useCompletedProgram(C, gl, state, shader, entry) {
     shader._gl = gl;
     facade.entry = null;
   }
+}
+
+// Cesium 1.143 links the plain program of every new Primitive the moment it makes it. Its check that the shape has the
+// attributes the program asks for (validateShaderMatching) compares nothing in the release build, but it still reads
+// `vertexAttributes`, and that getter links and waits. The draw mostly uses another program made from this one (for
+// logarithmic depth, or the two passes of glass), so the wait is for nothing: 46 ms of one frame on a fast desktop,
+// 80 ms on an office computer, when the far skyline first came up (measured 2026-12-28), and the same again for the
+// first base, deck and corridor on a phone, which has no warm-up.
+//
+// So the first look at a program that has just been made is answered without linking, that one time. If the program is
+// drawn after all, it is linked beside the frame like every other.
+const unasked = new WeakSet();   // programs whose first look is still to come
+function forgetFirstLook(shader) {
+  if (unasked.delete(shader)) delete shader.vertexAttributes;
+}
+function leaveUnlinked(C, stateOf) {
+  const Program = C.ShaderProgram, replace = Program?.replaceCache;
+  if (typeof C.VERSION !== 'string' || !C.VERSION.startsWith('1.143.') || typeof replace !== 'function') return () => {};
+  Program.replaceCache = function (options) {
+    const shader = replace.apply(this, arguments);
+    if (shader && !shader._program && Object.isExtensible(shader) && !Object.hasOwn(shader, 'vertexAttributes') && stateOf(shader._gl)) {
+      Object.defineProperty(shader, 'vertexAttributes', {configurable: true, get() {forgetFirstLook(shader); return {};}});
+      unasked.add(shader);
+    }
+    return shader;
+  };
+  return () => {Program.replaceCache = replace;};
 }
 
 const LONGEST_TURN_FRAMES = 6;   // how many frames a finished program may wait for its turn to be linked
@@ -151,6 +179,12 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
     stats.completed++; stats.longestMs = Math.max(stats.longestMs, ms);
     return true;
   };
+  // Whose draws were put off, and in which frame the last one was (heldBack).
+  const held = new WeakMap();
+  const putOff = (command, frame) => {
+    if (frame !== undefined && command.owner && typeof command.owner === 'object') held.set(command.owner, frame);
+  };
+  const linkAgain = leaveUnlinked(C, stateOf);
   const original = proto.execute;
   proto.execute = function (context, passState) {
     const shader = this._shaderProgram, gl = context?._gl;
@@ -158,13 +192,13 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
       const state = stateOf(gl);
       if (state) {
         const frame = context.uniformState?.frameState?.frameNumber;
-        if (!ready(gl, state, shader, false, frame)) {state.deferred++;stats.deferredDraws++; return undefined;}
+        if (!ready(gl, state, shader, false, frame)) {state.deferred++;stats.deferredDraws++; putOff(this, frame); return undefined;}
         // One of Cesium's own links a frame, outside the globe pass (see above).
         if (this.pass !== pass.GLOBE && frame !== undefined) {
           // ...but none waits more than a few frames for its turn: what it draws is missing until then.
           const entry = state.pending.get(shader);
           if (entry) entry.readyFrame ??= frame;
-          if (state.linkedFrame === frame && !(entry && frame - entry.readyFrame >= LONGEST_TURN_FRAMES)) {state.deferred++;stats.spreadDraws++; return undefined;}
+          if (state.linkedFrame === frame && !(entry && frame - entry.readyFrame >= LONGEST_TURN_FRAMES)) {state.deferred++;stats.spreadDraws++; putOff(this, frame); return undefined;}
           state.linkedFrame = frame;
         }
         ready(gl, state, shader);
@@ -175,6 +209,10 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
   const handle = {
     stats() {return {...stats};},
     deferred(gl) {return contexts.get(gl)?.deferred??0;},
+    heldBack(owner, frame) {
+      const last = held.get(owner);
+      return last !== undefined && frame - last <= 1;
+    },
     // One link a frame, or as many as fit into `spendMs`: where a person waits for the aircraft and nothing moves.
     warm(gl,shader,frame,spendMs=0){
       if(!shader||shader._program)return true;
@@ -184,6 +222,7 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
       if(!ready(gl,state,shader,false,frame)||again&&!(state.linkedMs<spendMs))return false;
       const began=now();
       ready(gl,state,shader);
+      forgetFirstLook(shader);
       // Cesium's public getter initializes and reflects the native program.
       // Share the native link slot with geometry already on screen.
       void shader.vertexAttributes;
@@ -215,11 +254,19 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
     },
     release() {
       if (proto.execute !== original) proto.execute = original;
+      linkAgain();
       delete proto.aerodtParallelCompile;
     },
   };
   proto.aerodtParallelCompile = handle;
   return handle;
+}
+
+// Whether this shape was left out of the last frame because its program is still being linked. `primitive.ready` only
+// says that its geometry is there: whoever fades one thing out as this comes in has to ask this as well.
+export function heldBack(C, scene, primitive) {
+  const compiler = C?.DrawCommand?.prototype?.aerodtParallelCompile;
+  return Boolean(primitive && compiler?.heldBack?.(primitive, scene?.frameState?.frameNumber));
 }
 
 // Acquire the exact ShaderCache entry Cesium uses to draw a full-screen
@@ -245,7 +292,9 @@ function ownLink(compiler,scene,gl,shader){
 // for radiance and diffuse irradiance, then a distinct positions-only
 // vertex layout for the specular convolution. Prime these exact programs
 // as the field loads. Compute passes themselves always execute in full.
-export function prelinkEnvironment(C,scene){
+// With `hold` they stay until the answer is called: a page that keeps no unused programs (memory_class.js) would
+// otherwise throw each away in the frame after it was linked.
+export function prelinkEnvironment(C,scene,{hold=false}={}){
   const context=scene.context,gl=context?._gl;
   const compiler=C.DrawCommand?.prototype?.aerodtParallelCompile;
   if(!compiler?.warm||!C.ShaderSource||!C.ShaderProgram?.fromCache||
@@ -268,18 +317,23 @@ export function prelinkEnvironment(C,scene){
   }
   if(!pending.size)return null;
   let stop;
+  const held=[];
   const advance=()=>{
     for(const link of pending){
-      if(link.warm()){link.release();pending.delete(link);}
+      // Nothing needs them yet, so none may stop a frame: one that fails is left to the pass that uses it.
+      let keep=hold;
+      try{if(!link.warm())continue;}catch{keep=false;}
+      pending.delete(link);
+      if(keep)held.push(link);else link.release();
     }
     if(!pending.size){stop?.();stop=null;}
   };
   advance();
-  if(!pending.size)return null;
-  stop=scene.preUpdate.addEventListener(advance);
+  if(!pending.size&&!held.length)return null;
+  if(pending.size)stop=scene.preUpdate.addEventListener(advance);
   const dispose=()=>{
     stop?.();stop=null;
-    for(const link of pending)link.release();
+    for(const link of [...pending,...held.splice(0)])link.release();
     pending.clear();
   };
   dispose.pending=()=>pending.size!==0;

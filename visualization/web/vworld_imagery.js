@@ -21,6 +21,11 @@ export const VWORLD_SOURCES = {
 // Sources that also draw a layer of this computer's own above their V-World layers.
 // Each loader resolves to a provider, or null when there is nothing to draw.
 export const LOCAL_OVERLAYS = {ngii_ortho: loadOrthophotoProvider};
+// A photo that failed without word from the relay when to ask again (a broken line, a silent one, a picture that
+// cannot be read) is asked for again after this long, then after 2.5 and 10 s: most of these pass at once, and until
+// then its patch is drawn blurred. The relay's own Retry-After (1, 3 and 10 s for a photo lost on its way, 10 s for
+// a refused one, longer when the provider asks for it) always counts more.
+export const PHOTO_RETRY_MS = 1000;
 
 export function tileUrl(layer, extension) {
   // Old responses may contain a day-long cached transparent service error.
@@ -196,7 +201,7 @@ export class VWorldImagery {
       this.worldLayer=base;
       this.restoreWorld ??= reduceWorldUnderPhoto(base,()=>this.layers[0]);
     }else this.releaseWorld();
-    for (const [layer, extension] of specs) this.place(createProvider(this.C, layer, extension), 10000, layer === 'Satellite');
+    for (const [layer, extension] of specs) this.place(createProvider(this.C, layer, extension), PHOTO_RETRY_MS, layer === 'Satellite');
     const overlay = this.overlays[wanted];
     if (overlay) void this.placeOverlay(overlay, this.turn);
     this.viewer.scene.requestRender();

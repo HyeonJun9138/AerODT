@@ -183,13 +183,15 @@ function pipeline(row){
 
 function exportRange(){
   if(!history.length)return;
-  // The API accepts only enumerations, booleans and numeric fields. Export
-  // measurements for this window alone, never connection metadata or IPs.
+  // The API accepts only enumerations, booleans, numeric fields and the bare
+  // file name of a script. Export measurements for this window alone, never
+  // connection metadata or IPs.
   const fields=['time_utc','scene','active','duration','width','height','dpr','render_width','render_height','quality',
     'fps','frames','frame_p95','frame_max','gaps','rested','draw_p95','input_p95','commands','packets','packet_p95',
     'packet_max','rtt','lost','network','downlink','stops','jumps','model_peak','model_ready','model_p95','model_failed',
     'ground_peak','ground_ms','city_peak','city_ms','processing_peak','city_ready','city_evicted','city_failed',
-    'city_codec','city_texture_mib','city_paced_frames'];
+    'city_codec','city_texture_mib','city_paced_frames',
+    'long_ms','long_draw','long_script','long_style','long_file','long_tiles'];
   const keys=['count','bytes','cached','errors','slow','p95','maximum','ttfb','body'];
   const columns=[...fields.map(k=>k==='model_p95'?'model_ready_p95':k),
     ...Object.keys(groups).flatMap(g=>keys.map(k=>g+'_'+k)),
@@ -241,6 +243,9 @@ function paint(){
     if(data.rested)notes.push('일시정지 절전 '+data.rested+'프레임');
     if(data.packets)notes.push((streaming?'화면':'상태')+' 수신 '+data.packets+'회, 수신 간격 p95 '+ms(data.packet_p95));
     if(data.tiles>0)notes.push('대기 타일 '+data.tiles+'개');
+    if(data.long_ms)notes.push('최장 프레임 '+ms(data.long_ms)+': 그리기 '+ms(data.long_draw)+
+      (data.long_script==null?'':', 스크립트 '+ms(data.long_script)+(data.long_file?' '+data.long_file:'')+', 스타일 '+ms(data.long_style))+
+      (data.long_tiles?', 대기 타일 '+data.long_tiles+'개':''));
     if(data.stops||data.jumps)notes.push('표시 시계 정지 '+data.stops+'회, 도약 '+data.jumps+'회');
   }
   write('observation',notes.join('   /   '));

@@ -1,4 +1,7 @@
 import {buildingTileOptions} from './building_streaming.js';
+// A city left behind is given back this much at a pass (five a second). Taken down whole, the 257 tiles of a view over
+// Gwanghwamun were 11 ms of one frame on a fast PC, in the middle of the flight away from them (2026-12-28).
+export const LEAVING_BYTES=24*1024*1024;
 // Rendering lifecycle only. Geometry is not a Live Twin observation.
 export class BuildingLayer {
   constructor({load,attach,onStatus=()=>{},nearMetres=20000,farMetres=25000,retentionMs=15000}) {
@@ -14,17 +17,29 @@ export class BuildingLayer {
     if(this.tileset){
       // A brief orbital overview must not evict the city just loaded for the
       // return. Explicitly disabling a provider still releases it immediately;
-      // sustained distant viewing trims once after a short retention interval.
-      if(visible){this.hiddenAt=null;this.trimmed=false;}
+      // sustained distant viewing lets go of it step by step after a short
+      // retention interval.
+      if(visible){this.hiddenAt=null;this.trimmed=false;this.stay();}
       else if(!this.enabled||!this.near){
         this.hiddenAt??=this.now;
-        if(!this.trimmed&&(!this.enabled||this.now-this.hiddenAt>=this.retentionMs)){
-          this.tileset.trimLoadedTiles?.();this.trimmed=true;
-        }
+        if(!this.enabled){if(!this.trimmed){this.tileset.trimLoadedTiles?.();this.trimmed=true;}}
+        else if(this.now-this.hiddenAt>=this.retentionMs)this.leave();
       }
       this.tileset.show=visible;
     }
     this.status(!this.enabled?'off':!this.near?'distant':!this.surfaceReady?'terrain':this.tileset?'ready':this.pending?'loading':this.unavailable?'unavailable':'waiting');
+  }
+  // One step of leaving: Cesium frees what weighs more than `cacheBytes`, the longest unseen first.
+  leave() {
+    const tiles=this.tileset,held=Math.min(tiles.cacheBytes,tiles.totalMemoryUsageInBytes);
+    if(!(held>0))return;
+    if(this.leaving?.now!==tiles.cacheBytes)this.leaving={before:tiles.cacheBytes};
+    tiles.cacheBytes=this.leaving.now=Math.max(0,held-LEAVING_BYTES);
+  }
+  // Back in time: what is left of the city stays, unless its amount was set anew in between.
+  stay() {
+    if(this.leaving&&this.tileset.cacheBytes===this.leaving.now)this.tileset.cacheBytes=this.leaving.before;
+    this.leaving=null;
   }
   update(altitude,now=performance.now()) {
     if(this.disposed)return;

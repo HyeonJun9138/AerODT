@@ -308,3 +308,17 @@ test('flight rate transitions keep the proxy until the first detailed frame and 
  assert.ok(values.every((v,i)=>!i||values[i-1]-v>=0&&values[i-1]-v<20));
  assert.equal(values.at(-1),0);
 });
+
+test('the photographed towers stand until the far ones are really drawn, also when a link holds them back later',async()=>{
+  const {layer,queue,phases,tick}=harness();
+  tick(0);queue[0].f(capital);await settle();tick(50);
+  layer.mesh.ready=true;tick(100);tick(900);
+  assert.deepEqual(phases.at(-1),[1,1]);
+  layer.mesh.ready=false;tick(930);
+  assert.deepEqual(phases.at(-1),[0,0],'the photographs again, not a gap');
+  layer.mesh.ready=true;tick(960);
+  assert.deepEqual(phases.at(-1),[0,0],'and faded over again from the start');
+  tick(1230);assert.ok(phases.at(-1)[0]>.3&&phases.at(-1)[0]<.7);
+  tick(1700);assert.deepEqual(phases.at(-1),[1,1]);
+  layer.destroy();
+});

@@ -950,6 +950,31 @@ test('an ordinary hover asks the GPU without waiting and shows the answer at the
  }finally{performance.now=realNow;}
 });
 
+test('no hover question right after a press or in a frame that has built a part of a deck, and neither puts it off for long',()=>{
+ const {globe}=cameraHarness({tracking:false,selected:null}),asked=[],realNow=performance.now;let now=1000;
+ performance.now=()=>now;
+ try{
+  globe.renderBudget={moving:false,update(){return 1;}};
+  globe.routeLayer={hovered:null,hover:()=>false,pick:()=>null};globe.vertiportLayer={hovered:null,setHovered:()=>false,pick:()=>null};
+  const state=globe.viewer.scene.frameState={frameNumber:10};
+  globe.viewer.scene.pickAsync=()=>{asked.push(now);return new Promise(()=>{});};
+  const frame=(at,built=false)=>{
+   now=at;if(built)globe.vertiportLayer.lastDeckFrame=state.frameNumber;   // before the engine counts the frame
+   state.frameNumber++;Object.assign(globe,{hoverAsk:null,hoverPointer:{x:10,y:10},hoverDirty:true,lastHoverPick:-Infinity});globe.frame();
+  };
+  globe.takeTouch({pointerType:'mouse'});globe.hoverMovedAt=1100;   // pressed, let go and moved a little
+  frame(1200);frame(1290);assert.deepEqual(asked,[]);
+  frame(1310);assert.deepEqual(asked,[1310]);
+  globe.hoverMovedAt=2000;
+  frame(2090,true);frame(2120);assert.deepEqual(asked,[1310,2120],'the frame after asks');
+  globe.hoverMovedAt=3000;
+  frame(3300,true);frame(3410,true);assert.deepEqual(asked,[1310,2120,3410],'while deck after deck is built the pointer still gets its answer');
+  // An armed editor is answered at once.
+  globe.routeEditor={};globe.viewer.scene.pick=()=>{asked.push('now');return null;};globe.pickInteraction=(_p,picked)=>picked;globe.pickEntity=()=>null;
+  globe.takeTouch({pointerType:'mouse'});frame(3420,true);assert.equal(asked.at(-1),'now');
+ }finally{performance.now=realNow;}
+});
+
 test('a replay sample handed over between frames neither moves nor snaps the follow arm',async t=>{
   const {FrameClock}=await import('../../../visualization/web/frame_clock.js');
   let raw=0,vsync=0;t.mock.method(performance,'now',()=>raw);

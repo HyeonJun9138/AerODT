@@ -182,6 +182,9 @@ test('two neighbouring aprons keep their own map and continuously trade brightne
  let uploads=0;
  pass.build=()=>{uploads++;return {copyFrom(){uploads++;},destroy(){}}};
  pass.upload=()=>{uploads++;};
+ // One picture a frame: the second deck's light begins with the next one.
+ pass.update(lamps,{x:-310,y:0,z:120},0);
+ assert.equal(uploads,1);assert.equal(pass.slots.filter(s=>s.eye.w>0).length,1);
  let previous;
  for(let x=-310;x<=310;x+=10){
    pass.update(lamps,{x,y:0,z:120},0);
@@ -196,6 +199,63 @@ test('two neighbouring aprons keep their own map and continuously trade brightne
  pass.update(lamps,{x:0,y:0,z:100},1);
  assert.ok(pass.slots.every(s=>s.eye.w===0));
 });
+test('the picture of a deck is painted before its light is due, a little in a frame, and kept',async()=>{
+ const {ApronLighting}=await import('../../../visualization/web/deck_lights.js');
+ let painted=0,clock=0;
+ const ctx=new Proxy({},{get:(_,name)=>name==='createRadialGradient'?()=>{painted++;clock+=.1;return {addColorStop(){}};}:()=>{},set:()=>true});
+ const before={document:globalThis.document,now:performance.now};
+ globalThis.document={createElement:()=>({getContext:()=>ctx})};performance.now=()=>clock;
+ try{
+   const pass=new ApronLighting({Cartesian4:class{},Cartesian3:class{}},{context:{}}),sent=[];
+   pass.build=field=>{sent.push(pass.picture(field));return {destroy(){}};};
+   pass.upload=field=>{sent.push(pass.picture(field));};
+   const long={...layout,edges:[{id:'E1',width_m:8.4,points_m:[[-10,-900],[-10,900]]}]};
+   const field=x=>({matrix:[1,0,0,0,0,1,0,0,0,0,1,0,x,0,0,1],radius:100,layout:long,outline:[[-50,-50],[50,-50],[50,50]]});
+   const near=field(0),far=field(9000),third=field(18000);
+   const lamps={enabled:true,visible:true,byId:new Map([near,far,third].map((f,i)=>[i,{field:f}]))};
+   const at=x=>pass.update(lamps,{x,y:0,z:100},0);
+   at(4000);assert.equal(painted,0,'nothing is within reach');
+   at(3000);
+   const share=painted;
+   assert.ok(share>0&&share<=32,`a small part of the picture in one frame: ${share} lamps`);
+   for(let i=0;i<40;i++)at(3000-i);
+   const whole=painted;
+   assert.ok(whole>2*share,'the rest in the frames after');
+   assert.equal(sent.length,0,'no light yet, nothing for the GPU');
+   at(2000);
+   assert.equal(painted,whole,'painted already when its light begins');
+   assert.equal(sent.length,1);assert.ok(pass.slots.some(s=>s.eye.w>0));
+   // A jump to a deck nobody painted ahead: lit in that very frame, as ever.
+   at(9100);
+   assert.equal(sent.length,2);assert.equal(painted,2*whole);assert.ok(pass.slots.some(s=>s.field===far&&s.eye.w>0));
+   at(18100);at(100);
+   assert.equal(painted,3*whole,'back at the first deck its picture is still there');
+   assert.equal(sent.length,4);assert.equal(sent[3],sent[0]);
+   pass.clear();assert.equal(pass.pictures.size,0);
+ }finally{globalThis.document=before.document;performance.now=before.now;}
+});
+
+test('a deck whose picture cannot be painted ahead is left alone until its light is due',async()=>{
+ const {ApronLighting}=await import('../../../visualization/web/deck_lights.js');
+ const pass=new ApronLighting({Cartesian4:class{},Cartesian3:class{}},{context:{}});
+ const field={matrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],radius:100,layout:{}};
+ const lamps={enabled:true,visible:true,byId:new Map([['A',{field}]])};
+ for(let i=0;i<3;i++)pass.update(lamps,{x:2500,y:0,z:0},0);
+ assert.equal(pass.pictures.get(field).steps,null,'tried once, not in every frame');
+ assert.equal(pass.pictures.get(field).canvas,null);
+});
+
+test('stepping the lamps keeps the buffers of all decks, and their colours have a buffer of their own',()=>{
+ const STATIC=35044,STREAM=35040;
+ class Lamps extends Points {_buffersUsage=Array(9).fill(STATIC);_vaf={};_pointPrimitivesToUpdateIndex=3;get length(){return this.items.length;}
+   computeNewBuffersUsage(){return true;}}
+ const engine={...C,VERSION:'1.143.0',PointPrimitiveCollection:Lamps,PointPrimitive:{COLOR_INDEX:2},WebGLConstants:{STREAM_DRAW:STREAM}};
+ const scene={primitives:{add:p=>p,remove(){}}},{points}=new DeckLights(engine,scene);
+ assert.equal(points.computeNewBuffersUsage(),false,'also for the few lamps of a single deck');
+ assert.deepEqual(points._buffersUsage.map(u=>u===STREAM),[false,false,true,false,false,false,false,false,false]);
+ assert.equal(new DeckLights({...engine,VERSION:'next'},scene).points.computeNewBuffersUsage(),true,'an engine nobody has read keeps its own way');
+});
+
 test('the distant lights of every site overlap the detailed apron and fade with range and visibility',async()=>{
  const {approachGlow}=await import('../../../visualization/web/deck_lights.js');
  const at=(d,w='clear',time='night')=>approachGlow(d,air(w,time),320,60);

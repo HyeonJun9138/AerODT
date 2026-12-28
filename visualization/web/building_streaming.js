@@ -5,6 +5,9 @@ import {facadeQuery,facadeTextureCodec} from './vworld_compressed_textures.js';
 import {VWORLD_DETAIL_SHAPE,VWORLD_BALANCED_DETAIL} from './height_aware_detail.js';
 import {groundHazeReach} from './scene_look.js';
 import {installFarBuildingRing} from './far_building_ring.js';
+import {takeDocumentTurns} from './document_turns.js';
+import {tendCityRequests} from './city_requests.js';
+import {KeptCity,pictureBytes,unloadInTurns} from './kept_city.js';
 import {beginBuildingArrivals} from './building_arrival.js';
 import {cityEye,FACADE_LIGHTS} from './night_facades.js';
 import {TOWER_CUT} from './skyline_shader.js';
@@ -13,6 +16,14 @@ import {handheld,HANDHELD} from './memory_class.js';
 // Settled once for the visit. A handheld page (a phone or tablet browser, which closes a page that keeps a
 // desktop's city) keeps a small budget of building tiles, asks for them coarser and draws them less far.
 const HAND=handheld()?HANDHELD:null;
+// A computer with less than 8 GB has no room to keep more than a flight needs. A browser says how much there is only to
+// a page opened by https or on the computer itself. Everybody else on the network opens the map by http: there a
+// computer of four processors or fewer is taken for a small one.
+export function littleMemory(view=globalThis){
+  const {deviceMemory,hardwareConcurrency}=view.navigator??{};
+  return (deviceMemory??(view.isSecureContext===false&&hardwareConcurrency<=4?4:8))<8;
+}
+const LITTLE_MEMORY=littleMemory();
 const MIB=1024*1024;
 export const BUILDING_PROFILES={compact:{error:16,cache:96,cells:32},balanced:{error:10,cache:192,cells:48},wide:{error:8,cache:256,cells:64}};
 export const BUILDING_DISTANCES={near:8000,city:20000,metro:40000};
@@ -230,7 +241,20 @@ export class BuildingViewCache{
 // by as much as the frame is over, never below this share of it. It is let out again
 // when the view changes, not when the frames recover: recovering is what the smaller
 // circle did, and letting it out on that would breathe in and out for ever.
-export const RANGE_RELIEF_FLOOR=.4,RANGE_RELIEF_AFTER_MS=2500,EXTRA_ERROR_CEILING=14;
+// Nor does a changed view get everything back at once: the whole circle and the finest
+// photos asked for in one step stalled the slow computer that had to give them up. They
+// come back over about five seconds, a twenty-fifth at a pass, as long as the frames hold.
+// Slow ones only make it wait: the median still speaks of the view before for a second or
+// two, and sharpness gives way before the circle does. Once it has given all it can and the
+// frames have been slow for five seconds more, the view keeps what it has reached.
+//
+// The error a full memory asked for in the view before comes back the same way, and from no further away: Cesium adds
+// two per cent a frame for as long as a tile waits for room, without an end where even the coarsest do not fit, and
+// what ten seconds of that add would take steps alone half a minute to undo. And for a moment after the change the
+// memory is still full of the view before, whose tiles go over the next frames: that says nothing about the new one
+// and does not end its recovery.
+export const RANGE_RELIEF_FLOOR=.4,RANGE_RELIEF_AFTER_MS=2500,EXTRA_ERROR_CEILING=14,RECOVERY_STEP=1.04,RECOVERY_ENDS_MS=5000,
+  RECOVERY_SETTLES_MS=1000;
 export class BuildingTileFocus{
   constructor(C,tileset,{textured=false}={}){
     Object.assign(this,{C,tileset,textured});this.quality='balanced';this.opacity=DEFAULT_OPACITY;this.distance='auto';
@@ -238,7 +262,7 @@ export class BuildingTileFocus{
     // its 132 uniforms were set on every draw of every tile (13% of the main
     // thread in a cockpit turn at 3440x1271), whatever the provider.
     this.extraError=0;this.slowSince=null;this.fastSince=null;this.hybridValues=null;
-    this.rangeRelief=1;this.reliefSince=null;
+    this.rangeRelief=1;this.reliefSince=null;this.recovering=false;this.heldSince=null;
     this.lastOptions={};
     this.facade=new FacadeLight(C);this.citySwap=new C.Cartesian3();
     this.ground={origin:new C.Cartesian3(),eye:new C.Cartesian3(),local:new C.Matrix4(),inverse:new C.Matrix4()};
@@ -325,16 +349,23 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     this.visibleBudget=buildingCacheBytes(this.quality,this.textured);
     const compressed=this.textured&&this.tileset.aerodtTextureCodec==='bc';
     const cacheBytes=compressed?buildingCacheBytes(this.quality):this.visibleBudget;
+    // Around one place more of it stays (kept_city.js). A saved setting that comes again does not drop that.
+    if(!compressed||HAND||LITTLE_MEMORY)this.kept=null;
+    else if(this.kept?.least!==cacheBytes)this.kept=new KeptCity(cacheBytes,this.visibleBudget);
+    this.holdCity(this.kept?.bytes??cacheBytes);
+    // An explicit quality change gets one fresh LOD decision. Repeated saved
+    // settings/status updates do not reset Cesium's adaptive memory floor.
+    if(previousQuality!==this.quality||previousDistance!==this.distance){this.extraError=0;this.residentError=0;this.recovering=false;this.lodAnchor=null;this.tileset.maximumScreenSpaceError=this.baseError(this.lastOptions.efficient);}
+    this.shader.setUniform('u_buildingOpacity',this.solid?1:this.textured?Math.min(1,this.opacity+.08):this.opacity);
+    if(this.lastCamera)this.update(this.lastCamera,this.lastOptions);
+  }
+  // What stays loaded outside the picture. What the picture may use beyond it makes up the rest of the same total.
+  holdCity(cacheBytes){
     if(this.textured){
       const overflow=buildingOverflowBytes(true)+this.visibleBudget-cacheBytes;
       if(this.tileset.maximumCacheOverflowBytes!==overflow)this.tileset.maximumCacheOverflowBytes=overflow;
     }
     if(this.tileset.cacheBytes!==cacheBytes)this.tileset.cacheBytes=cacheBytes;
-    // An explicit quality change gets one fresh LOD decision. Repeated saved
-    // settings/status updates do not reset Cesium's adaptive memory floor.
-    if(previousQuality!==this.quality||previousDistance!==this.distance){this.extraError=0;this.residentError=0;this.lodAnchor=null;this.tileset.maximumScreenSpaceError=this.baseError(this.lastOptions.efficient);}
-    this.shader.setUniform('u_buildingOpacity',this.solid?1:this.textured?Math.min(1,this.opacity+.08):this.opacity);
-    if(this.lastCamera)this.update(this.lastCamera,this.lastOptions);
   }
   // V-World's LOD levels carry the same meshes and differ only in facade
   // texel density. A BC tile (codec=bc) holds one level's worth more texels
@@ -427,6 +458,8 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     // taking error back overflowed the cache and thrashed (measured).
     const compressed=this.textured&&(this.tileset.aerodtTextureCodec==='bc'||this.tileset.aerodtTextureCodec==='astc');
     const loading=compressed&&this.tileset.tilesLoaded===false&&!(this.tileset.totalMemoryUsageInBytes>(this.visibleBudget??this.tileset.cacheBytes));
+    if(this.kept)this.holdCity(this.kept.step({now,range:outerRange,used:pictureBytes(this.tileset),loading:this.tileset.tilesLoaded===false,
+      tight:efficient||Number.isFinite(rangeOverride),focus,eye:{longitude:C.Math.toDegrees(p.longitude),latitude:C.Math.toDegrees(p.latitude)}}));
     if(compressed&&!loading&&frameMs>0&&frameMs<250)this.displayMs=Math.min(this.displayMs??Infinity,frameMs);
     const cadence=Math.min(targetFps,compressed&&this.displayMs>=28&&this.displayMs<=34?1000/this.displayMs:Infinity);
     const slowFrame=Math.max(35,1000/cadence*1.5),fastFrame=Math.max(23,1000/cadence*1.1);
@@ -447,8 +480,17 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     // A huge memory floor from a previous city overview must not keep the
     // next close-up permanently coarse. Re-evaluate ONCE per substantial zoom
     // or relocation, never on a stationary frame or small orbit jitter.
+    const pressed=Number.isFinite(memoryFloor)&&memoryFloor>this.tileset.maximumScreenSpaceError+1e-6;
+    const slow=frameMs>slowFrame&&frameMs<250;
+    if(changedView){this.recovering=true;this.heldSince=null;}
+    else if(this.recovering){
+      // A view that does not fit the memory, or stays slow with its tiles there, would try again for ever.
+      if(slow&&!loading&&this.extraError>=EXTRA_ERROR_CEILING)this.heldSince??=now;else this.heldSince=null;
+      if(pressed&&now-anchor.at>RECOVERY_SETTLES_MS||(this.heldSince!==null&&now-this.heldSince>RECOVERY_ENDS_MS))this.recovering=false;
+    }
+    const recover=this.recovering&&!slow;
     if(this.textured&&!Number.isFinite(rangeOverride)){
-      if(changedView){this.rangeRelief=1;this.reliefSince=null;}
+      if(this.recovering){this.reliefSince=null;if(recover)this.rangeRelief=Math.min(1,this.rangeRelief*RECOVERY_STEP);}
       else if(this.extraError>=EXTRA_ERROR_CEILING&&frameMs>slowFrame&&frameMs<250&&!loading){
         this.reliefSince??=now;
         if(now-this.reliefSince>RANGE_RELIEF_AFTER_MS){
@@ -463,15 +505,20 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
       // coarse replacement evicts its children this can immediately request
       // those SAME children again, overflow, evict and repeat indefinitely.
       // Retain the actual memory-driven floor for this view, not an arbitrary
-      // lower quality preset. A new view/explicit setting gets a fresh try.
-      if(changedView)this.residentError=0;
-      else if(Number.isFinite(memoryFloor)&&memoryFloor>this.tileset.maximumScreenSpaceError+1e-6)
-        this.residentError=Math.max(this.residentError??0,memoryFloor);
+      // lower quality preset. A new view gets a fresh try, step by step; an
+      // explicit setting at once.
+      if(pressed)this.residentError=Math.max(this.residentError??0,memoryFloor);
+      if(changedView)this.residentError=Math.min(this.residentError??0,error/RANGE_RELIEF_FLOOR);
+      if(recover&&this.residentError>0){
+        this.residentError/=RECOVERY_STEP;
+        if(this.residentError<=error)this.residentError=0;
+      }
       const stableError=Math.max(error,this.residentError??0);
       if(this.tileset.maximumScreenSpaceError!==stableError)this.tileset.maximumScreenSpaceError=stableError;
     }
     else if(changedView&&Number.isFinite(memoryFloor)&&memoryFloor>error*2)this.tileset.maximumScreenSpaceError=error;
     else if(this.tileset.maximumScreenSpaceError!==error&&(!Number.isFinite(memoryFloor)||memoryFloor<=Math.max(error,this.tileset.maximumScreenSpaceError??0)))this.tileset.maximumScreenSpaceError=error;
+    if(this.recovering&&this.rangeRelief===1&&!(this.residentError>0))this.recovering=false;
     if(!anchor||changedView)this.lodAnchor={height,longitude:focus.longitude,latitude:focus.latitude,at:now};
   }
   destroy(){this.endArrivals?.();this.endArrivals=null;if(!this.shader.isDestroyed())this.shader.destroy();}
@@ -581,7 +628,7 @@ export function followingBuildingBox({limit,follow,away,east=0,north=0,wide=true
   return {reach,toEast:reach+Math.max(0,east),toWest:reach-Math.min(0,east),toNorth:reach+Math.max(0,north),toSouth:reach-Math.min(0,north)};
 }
 export async function loadVWorldBuildings(C,{scene=null,lift=VWORLD_HEIGHT_OFFSET,codec=scene?facadeTextureCodec(C,scene):'webp'}={}){
-  installVWorldLift(C);installFarBuildingRing(C);
+  installVWorldLift(C);installFarBuildingRing(C);takeDocumentTurns(C);tendCityRequests(C);unloadInTurns(C);
   // Only the native BC variant has extra resolution. ASTC retains WebP's
   // dimensions, view distance and screen-space error.
   const load=variant=>{

@@ -88,3 +88,22 @@ test('default browser timers keep their required global receiver',()=>{
     assert.equal(scheduled,1);assert.ok(cleared>=2);
   }finally{globalThis.setTimeout=originalSet;globalThis.clearTimeout=originalClear;}
 });
+
+test('the city boundaries are asked for once, when an editor first points at the map, and again after a failure',async()=>{
+  const answers=[];
+  const hint=new module.EditorLocationHint({document:{...fakeDocument,body:new FakeElement('body')},viewport:()=>({width:800,height:500}),
+    setTimer:()=>1,clearTimer(){},lookup:async()=>null,
+    loadCities:()=>new Promise((resolve,reject)=>answers.push({resolve,reject}))});
+  assert.equal(answers.length,0,'nothing is read for a visitor who edits nothing');
+  hint.update(null);assert.equal(answers.length,0);
+  hint.update(A,pointer);hint.update(B,pointer);
+  assert.equal(answers.length,1);assert.match(hint.place.textContent,/시 확인 중/);
+  answers[0].reject(new Error('HTTP 500'));await new Promise(done=>setImmediate(done));
+  assert.match(hint.place.textContent,/시 확인 불가/);
+  hint.update(A,pointer);assert.equal(answers.length,1,'not at every move of the pointer');
+  hint.hide();hint.update(A,pointer);assert.equal(answers.length,2);
+  answers[1].resolve({lookup:()=>({id:'a',name:'서울특별시'})});await new Promise(done=>setImmediate(done));
+  assert.match(hint.place.textContent,/서울특별시/);
+  hint.hide();hint.update(B,pointer);assert.equal(answers.length,2);
+  hint.destroy();
+});

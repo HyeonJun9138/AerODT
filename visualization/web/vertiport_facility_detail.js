@@ -12,7 +12,24 @@ export class VertiportFacilityDetail {
     this.shader=facilityShader(C,scene);
     this.loadModel=loadModel??(descriptor=>this.load(descriptor));
     this.records=new Map();this.ports=new Map();this.detailDistance=8000;this.visible=true;this.lastStartFrame=null;this.lastAttachedFrame=null;
-    this.lens=null;this.disposed=false;
+    this.lens=null;this.disposed=false;this.kept=null;
+  }
+  // One hidden model of each kind for as long as the map is open. The engine shares a file's pictures between its models
+  // and lets them go with the last one, so every return to a vertiport after RESIDENCE_MS uploaded all 66 again in one
+  // frame: 16 to 21 ms on a fast desktop, 48 to 79 on an office laptop (measured 2026-12-28). About 12 MB of graphics
+  // memory, which is why a handheld page does without (globe.js warmUpShaders asks for it, behind the loading screen).
+  keepKinds() {
+    if(this.kept||this.disposed||typeof this.C.Model?.fromGltfAsync!=='function')return;
+    const kept=this.kept=[],C=this.C;
+    // Hidden, but somewhere on the Earth: the flat map asks every model, a hidden one too, for its longitude, and one
+    // left at the centre of the Earth has none. The engine then throws in the middle of its frame and draws no more.
+    const somewhere=C.Matrix4.fromTranslation(C.Cartesian3.fromDegrees(127,37));
+    for(const kind of Object.keys(ASSETS))
+      Promise.resolve(C.Model.fromGltfAsync({url:facilityUrl(kind),modelMatrix:somewhere,customShader:this.shader,show:false,allowPicking:false,
+        runAnimations:false,environmentMapOptions:{enabled:false},incrementallyLoadTextures:false})).then(model=>{
+        if(this.disposed){model?.destroy?.();return;}
+        kept.push(this.scene.primitives.add(model));this.scene.requestRender?.();
+      }).catch(()=>{/* its models load it themselves, as before */});
   }
   // `lifeDistance`: how near the camera must be for a deck's furniture to be drawn where a frame is counted in draw
   // commands (a handheld page, performance_profile.js HANDHELD_FRAME); unlimited elsewhere.
@@ -194,6 +211,8 @@ export class VertiportFacilityDetail {
   destroy() {
     if(this.disposed)return;
     this.disposed=true;
+    for(const model of this.kept??[])this.scene.primitives.remove(model);
+    this.kept=null;
     for(const record of [...this.records.values()])this.drop(record);
     this.ports.clear();this.lens=null;
     this.shader?.destroy();

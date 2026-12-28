@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {PIN_SLACK, REGIONS_MAX, REGION_PAD, clipPolygons, exactRegion, farRing, heldCount, installStatedBounds, pinBounds, planRegions, regionsHeld}
   from '../../../visualization/web/clip_regions.js';
 
@@ -205,15 +204,10 @@ test('bounds are stated once per engine, and other polygons are left to it', () 
   assert.deepEqual({...plain.computeSphericalExtents()}, {...measure.call(plain)});
 });
 
-test('the globe hands the engine the planned polygons, on every tile', () => {
-  const globeSource = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
-  assert.match(globeSource, /import \{clipPolygons,CLIP_QUALITY\} from '\.\/clip_regions\.js';/);
-  assert.match(globeSource, /const \{polygons, regions\} = clipPolygons\(C, rings\);/);
-  // The engine's distance texture is 4096 a side times `quality` (64 MB at 1): a handheld page asks for half the side
-  // (2026-12-16, memory_class.js), everything else for all of it. Both places that make a collection pass it.
-  assert.match(globeSource, /new C\.ClippingPolygonCollection\(\{polygons, quality: CLIP_QUALITY\}\), \{aerodtAlwaysClip: true\}/);
-  const drone = readFileSync(new URL('../../../solutions/aam/flight_simulation/ui/drone_buildings.js', import.meta.url), 'utf8');
-  assert.match(drone, /new C\.ClippingPolygonCollection\(\{polygons, quality: CLIP_QUALITY\}\), \{aerodtAlwaysClip: true\}/);
-  const regions = readFileSync(new URL('../../../visualization/web/clip_regions.js', import.meta.url), 'utf8');
-  assert.match(regions, /export const CLIP_QUALITY = handheld\(\) \? \.5 : 1;/);
+test('the count a city has already is kept where the texture has a cell for every region', () => {
+  const spread = count => Array.from({length: count}, (_, index) => boundsOf(square(126.80 + (index % 7) * 0.05, 37.40 + Math.floor(index / 7) * 0.05, 60)));
+  assert.equal(planRegions(spread(9), {keep: 33}).fillers, 24, 'its tiles are built for 33 regions');
+  assert.equal(planRegions(spread(9), {keep: 28}).fillers, 0, '28 regions have no cell each: as if nothing had been said');
+  assert.equal(planRegions(spread(9), {keep: 4}).fillers, 0, 'more regions than before');
+  assert.equal(planRegions(spread(28), {keep: 33}).fillers, 5);
 });

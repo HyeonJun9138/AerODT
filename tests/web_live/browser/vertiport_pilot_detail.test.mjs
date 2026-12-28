@@ -128,6 +128,35 @@ test('a camera approaching the apron warms it before 650 m and never sees an inc
   assert.equal(layer.pendingVisible,false);
   layer.destroy();assert.equal(freed,2);
 });
+test('signs and outline of a close deck are worked out a piece a tick while its picture is on the way',()=>{
+  const p={x:1100,y:0,z:0},scene={camera:{positionWC:p},primitives:{remove(){}},requestRender(){}};
+  const C={Cartesian3:{fromDegrees:(x,y,z)=>({x,y,z}),distance:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)}};
+  const ctx=new Proxy({},{get:(_,k)=>k==='canvas'?null:()=>{},set:()=>true}),canvases=[];
+  const layer=new VertiportPilotDetail(C,scene,(width,height)=>{const canvas={width,height,getContext:()=>ctx};canvases.push(canvas);return canvas;});
+  const job={finished:false,advance(){},destroy(){},take:()=>({texture:null})};
+  layer.beginUpload=()=>job;
+  const corners=layout.platform.corners_m;
+  layer.set('VP',{layout:{...layout,frame:{longitude:0,latitude:0,heading_deg:0}}},{points:corners,texture:corners.map(([x,y])=>[(x+45)/90,(y+45)/90])},0);
+  const entry=layer.records.get('VP'),have=()=>Object.keys(entry.parts??{});
+  p.x=1150;layer.tick();p.x=1100;layer.tick();
+  assert.equal(layer.uploads.get('VP'),job);assert.deepEqual(have(),[],'this tick has started the picture');
+  p.x=1050;layer.tick();assert.deepEqual(have(),['signs']);
+  p.x=1000;layer.tick();assert.deepEqual(have(),['signs','cap']);
+  assert.equal(canvases.length,0);
+  p.x=950;layer.tick();assert.deepEqual(have(),['signs','cap','boards']);
+  assert.equal(canvases.length,1);assert.equal(entry.parts.boards.canvas,canvases[0]);
+  const held=entry.parts;
+  p.x=900;layer.tick();assert.equal(entry.parts,held);
+  // Needed before that, everything is there in one go and the same as worked out piece by piece.
+  const now=layer.prepare({record:entry.record,shell:entry.shell},true);
+  assert.deepEqual(now.signs,held.signs);assert.deepEqual(now.cap,held.cap);assert.deepEqual(now.boards.mesh,held.boards.mesh);
+  // Flown past before the picture was there: nothing of it is kept, neither the picture nor the boards.
+  p.x=5000;layer.tick();
+  assert.equal(layer.uploads.size,0);assert.ok(!entry.parts?.boards,'the canvas of the signs is let go');
+  p.x=1300;layer.tick();p.x=1250;layer.tick();
+  assert.deepEqual(have(),['signs'],'and worked out again for the next approach');
+  layer.destroy();
+});
 test('an approaching pilot sees the base deck through the distance and first-paint transition',async()=>{
  const {apronCoverage}=await import('../../../visualization/web/vertiport_pilot_detail.js');
  assert.equal(apronCoverage(640,1),0);

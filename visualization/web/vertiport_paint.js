@@ -6,6 +6,7 @@
 // layout's local metres; nothing about the shape is decided here.
 import {cornerRadius, roundedOutline, rotatePoint, rotationOf} from './vertiport_shell.js';
 import {taxiDisplay} from './taxi_display.js';
+import {handheld, HANDHELD} from './memory_class.js';
 
 export const PAINT = {
   deck: '#999b96', speckleDark: 'rgba(60,64,68,0.028)', speckleLight: 'rgba(255,255,255,0.035)', joint: 'rgba(72,79,80,.28)',
@@ -134,20 +135,33 @@ export function apronSignature(layout, name = '') {
 // map, the placement preview, the camera lens and the form's thumbnail each
 // ask for the same design many times over, and a deck at map resolution is
 // 50-70 ms to paint plus a texture upload. Bounded so a long session of
-// designs does not keep every canvas it ever drew.
-export const APRON_CACHE_LIMIT = 48;
+// designs does not keep every canvas it ever drew: a canvas is 9 MB on average
+// and 16 at most, all of it in the page's memory, so a handheld page
+// (memory_class.js) keeps only the last few.
+export const APRON_CACHE_LIMIT = handheld() ? HANDHELD.paintings : 48;
 const paintings = new Map();
-export function cachedApron(layout, name = '', createCanvas, options = {}) {
+export function apronKey(layout, name = '', options = {}) {
   const signature = apronSignature(layout, name);
-  if (signature === null) return null;
-  const key = `${options.maxPixels ?? ''}|${options.maxPixelsPerMetre ?? ''}|${signature}`;
+  return signature === null ? null : `${options.maxPixels ?? ''}|${options.maxPixelsPerMetre ?? ''}|${signature}`;
+}
+// A painting that is kept, or nothing. Asking for it counts as using it.
+export function heldApron(key) {
   const hit = paintings.get(key);
-  if (hit) {paintings.delete(key); paintings.set(key, hit); return hit;}
-  const painted = paintApron(layout, name ?? '', createCanvas, options);
-  if (!painted) return null;
-  paintings.set(key, painted);
+  if (hit) {paintings.delete(key); paintings.set(key, hit);}
+  return hit ?? null;
+}
+export function holdApron(key, painted) {
+  paintings.delete(key); paintings.set(key, painted);
   while (paintings.size > APRON_CACHE_LIMIT) paintings.delete(paintings.keys().next().value);
   return painted;
+}
+export function cachedApron(layout, name = '', createCanvas, options = {}) {
+  const key = apronKey(layout, name, options);
+  if (key === null) return null;
+  const hit = heldApron(key);
+  if (hit) return hit;
+  const painted = paintApron(layout, name ?? '', createCanvas, options);
+  return painted ? holdApron(key, painted) : null;
 }
 
 // A tile of dots the canvas repeats, where it can: seventy thousand rectangles

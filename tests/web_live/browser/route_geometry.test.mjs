@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ACROSS_SAMPLES, bearing, carveDepth, corridorMesh, distanceMetres, heightProfile, hubArcPositions, hubArcs, hubMesh, hubRadius,
-  localVector, neighbourClips, profilePositions, yieldDepth} from '../../../visualization/web/route_geometry.js';
+import {ACROSS_SAMPLES, bearing, carveDepth, corridorMesh, corridorSurface, distanceMetres, heightProfile, hubArcPositions, hubArcs, hubMesh, hubRadius,
+  localVector, neighbourClips, profilePositions, rowsFor, yieldDepth} from '../../../visualization/web/route_geometry.js';
 const geometryExtras = {yieldDepth, neighbourClips, profilePositions};
 
 const A = {longitude: 126.93, latitude: 37.53, height: 400};
@@ -140,25 +140,89 @@ test('a terminal fan seats on the hover ring, widens outwards and retains the fl
   assert.equal(terminalFan(A, {...A, longitude: A.longitude + .0001}, radius), null);
   for (const [pad, other] of [[A, B], [B, A]]) {
     const fan = terminalFan(pad, other, radius);
-    const width = fan.stride, last = fan.positions.length - width;
+    // The corners row by row: a row is as far along as its share says.
+    const rows = [...new Set(fan.along)].map(share => fan.along.flatMap((value, index) => (value === share ? [index] : [])));
     const local = ([longitude, latitude]) => localVector(pad, {longitude, latitude});
-    const span = i => Math.abs(local(fan.positions[i]).north - local(fan.positions[i + width - 1]).north);
-    assert.ok(span(last) > span(0) * 2 && span(last) < 200);
-    for (const point of fan.positions.slice(0, width)) {
-      const {east, north} = local(point);
+    const span = row => Math.abs(local(fan.positions[row[0]]).north - local(fan.positions[row.at(-1)]).north);
+    assert.ok(span(rows.at(-1)) > span(rows[0]) * 2 && span(rows.at(-1)) < 200);
+    assert.equal(rows[0].length, 11, 'the arc on the ring is finely divided');
+    assert.ok(rows.slice(1).every(row => row.length === 5) && rows.length % 2 === 1, 'the rest is not, and has a row half way');
+    for (const index of rows[0]) {
+      const {east, north} = local(fan.positions[index]);
       close(Math.hypot(east, north), radius, .001);
-      close(point[2], pad.height);
+      close(fan.positions[index][2], pad.height);
     }
     assert.deepEqual(fan.path[0], [pad.longitude, pad.latitude, pad.height]);
     assert.deepEqual(fan.path.at(-1), [other.longitude, other.latitude, other.height]);
-    for (let i = 0; i <= last; i += width) {
-      const centre = fan.positions[i + (width - 1) / 2];
-      assert.deepEqual(centre, fan.path[1 + i / width]);
+    assert.equal(fan.path.length, rows.length + 1);
+    for (const [i, row] of rows.entries()) {
+      const centre = fan.positions[row[(row.length - 1) / 2]];
+      assert.deepEqual(centre, fan.path[1 + i]);
       if (i) close(centre[2], pad.height + (other.height - pad.height) * heightProfile(Math.abs(local(centre).east) / 3000), .001);
-      assert.equal(fan.edge[i], -1);
-      assert.equal(fan.edge[i + width - 1], 1);
+      assert.equal(fan.edge[row[0]], -1);
+      assert.equal(fan.edge[row.at(-1)], 1);
     }
     assert.ok(fan.indices.every(i => i >= 0 && i < fan.positions.length));
     assert.ok(fan.positions.flat().every(Number.isFinite));
   }
+});
+
+// The area a set of triangles covers in plan, and every way two of them could disagree with a flat ribbon.
+function planArea(mesh, origin) {
+  let area = 0, turned = 0;
+  for (let k = 0; k < mesh.indices.length; k += 3) {
+    const [a, b, c] = [0, 1, 2].map(n => {const p = mesh.positions[mesh.indices[k + n]]; return localVector(origin, {longitude: p[0], latitude: p[1]});});
+    const twice = (b.east - a.east) * (c.north - a.north) - (c.east - a.east) * (b.north - a.north);
+    area += Math.abs(twice) / 2; if (twice < -1e-3) turned++;
+  }
+  return {area, turned};
+}
+// Every edge of a triangle belongs to one or two triangles; the ones with a single owner are the outline.
+function outline(mesh) {
+  const owners = new Map();
+  for (let k = 0; k < mesh.indices.length; k += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+    const x = mesh.indices[k + a], y = mesh.indices[k + b], key = x < y ? `${x},${y}` : `${y},${x}`;
+    owners.set(key, (owners.get(key) ?? 0) + 1);
+  }
+  assert.ok([...owners.values()].every(n => n <= 2), 'no edge has three triangles');
+  return [...owners.values()].filter(n => n === 1).length;
+}
+
+test('the drawn corridor is the grid with fewer corners: same cover, same climb, no seam', () => {
+  const clip = {left: {angle: Math.PI / 2, halfWidth: 150}, right: {angle: .7, halfWidth: 100}};
+  const near = {longitude: A.longitude + 420 / (111320 * Math.cos(37.53 * Math.PI / 180)), latitude: 37.532, height: 460};
+  for (const [name, to, options] of [['plain', B, {}], ['hubs', B, {fromHub: 150, toHub: 150}], ['neighbours', B, {fromHub: 150, toHub: 150, fromClip: clip, toClip: {left: null, right: clip.left}}],
+    ['level', {...B, height: A.height}, {fromHub: 150, toHub: 150}], ['short', near, {fromHub: 150, toHub: 150}]]) {
+    const grid = corridorMesh(A, to, 300, options), mesh = corridorSurface(A, to, 300, options);
+    assert.ok(mesh.indices.length < grid.indices.length / (name === 'plain' || name === 'short' ? 2 : 4), `${name}: ${mesh.indices.length / 3} triangles for ${grid.indices.length / 3}`);
+    assert.equal(mesh.positions.length, mesh.edge.length); assert.equal(mesh.positions.length, mesh.along.length);
+    const one = planArea(grid, A), other = planArea(mesh, A);
+    assert.equal(other.turned, 0, `${name}: every triangle faces the same way, so none lies over another`);
+    assert.ok(Math.abs(one.area - other.area) < one.area * 1e-4 + 210, `${name}: covers ${other.area} for ${one.area}`);
+    // One closed outline and nothing open inside it: corners of the outline = its sides.
+    const sides = outline(mesh), left = mesh.edge.filter(value => value === -1).length, right = mesh.edge.filter(value => value === 1).length;
+    assert.ok(sides >= left - 1 + right - 1, name);
+    // Heights: a corner is where the grid's own profile has it, and between two rows the climb is off by a hand.
+    for (const [index, [longitude, latitude, height]] of mesh.positions.entries()) {
+      assert.ok(height >= Math.min(A.height, to.height) - 1e-6 && height <= Math.max(A.height, to.height) + 1e-6, name);
+      assert.ok(mesh.along[index] >= 0 && mesh.along[index] <= 1, name);
+      assert.ok(Number.isFinite(longitude) && Number.isFinite(latitude), name);
+    }
+    close(mesh.middle[2], (A.height + to.height) / 2, Math.abs(to.height - A.height) * .02 + 1e-6);
+  }
+  assert.equal(corridorSurface(A, A, 300), null);
+});
+
+test('rows are as far apart as the climb allows, never closer than the grid', () => {
+  assert.equal(rowsFor(3000, 0), 2, 'level: only the curve of the Earth');
+  const rows = rowsFor(3000, 300);
+  // The straight line between two rows leaves the profile by at most a quarter of a metre.
+  let worst = 0;
+  for (let i = 0; i < rows; i++) for (let k = 1; k < 8; k++) {
+    const u = (i + k / 8) / rows, chord = heightProfile(i / rows) + (heightProfile((i + 1) / rows) - heightProfile(i / rows)) * k / 8;
+    worst = Math.max(worst, Math.abs(heightProfile(u) - chord) * 300);
+  }
+  assert.ok(worst <= .25, `${worst} m`);
+  assert.equal(rowsFor(3000, 300, 12), 12);
+  assert.equal(rowsFor(50, 0), 1);
 });

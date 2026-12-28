@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AssetSample, FrameSample, installFrameProbe} from '../../../platform/web/shell/frame_probe.js';
+import {AssetSample, FrameSample, LongestFrame, installFrameProbe} from '../../../platform/web/shell/frame_probe.js';
 
 test('resource accounting separates tile families and carries no filenames, coordinates, or query values',()=>{
   const origin='https://portal.example',a=new AssetSample(origin);
@@ -190,6 +190,63 @@ test('failed posts retain bounded quality history even after the scene closes',a
   assert.equal(last.quality_omitted,12);assert.equal(last.report_error,undefined);
   assert.equal(last.quality_steps.at(-1).quality,'low');
   probe.stop();
+});
+
+const longEntry=(startTime,duration,styleAndLayoutStart,scripts=[])=>({startTime,duration,styleAndLayoutStart,scripts:scripts.map(([startTime,duration,sourceURL,forcedStyleAndLayoutDuration=0])=>
+  ({startTime,duration,sourceURL,forcedStyleAndLayoutDuration,invoker:'https://portal.example/private?key=1',sourceCharPosition:77}))});
+test('the longest frame is told as drawing, other script, style and layout and waiting tiles, with a bare file name',()=>{
+  const f=new LongestFrame('https://portal.example');f.offered=true;
+  f.picture(1000,1090,1120,3);
+  // Style after the picture before, a task of the page, a script from elsewhere, then the frame that draws.
+  f.observe(longEntry(940,75,990,[]));
+  f.observe(longEntry(1015,110,1121,[[1016,40,'https://portal.example/solutions/a/plan_panel.js?token=secret#126.97,37.5',6],
+    [1058,12,'https://elsewhere.example/other.js'],[1072,48,'https://portal.example/visualization/globe.js',4]]));
+  f.picture(1120,1125,1160,9);
+  const out=f.take();
+  assert.deepEqual(out,{long_ms:120,long_draw:30,long_tiles:3,long_script:70,long_style:25,long_file:'plan_panel.js'},
+    'script outside the drawing: 40 + 12 + 18; style: 15 after the picture before, 10 forced in scripts');
+  assert.equal(f.take(),undefined,'told once');
+  f.picture(2000,2005,2049);assert.equal(f.take(),undefined,'a frame of 50 ms or less needs no explanation');
+  f.picture(3000,3080,3100,0);
+  assert.deepEqual(f.take(),{long_ms:100,long_draw:20,long_tiles:0,long_script:0,long_style:0},'nothing on the main thread: the wait was elsewhere');
+  for(const url of ['','https://portal.example/','https://portal.example/a/b','https://portal.example.evil/x.js','blob:https://portal.example/1.js',
+    'https://portal.example/a/%ED%95%9C.js','https://portal.example/'+'x'.repeat(60)+'.js',null])assert.equal(f.file(url),undefined,String(url));
+  assert.equal(f.file('https://portal.example/vendor/three.module.min.js?v=1'),'three.module.min.js');
+});
+test('without entries of the browser only the drawing and the tiles are told',()=>{
+  const f=new LongestFrame('https://portal.example');f.picture(0,60,90,2);
+  assert.deepEqual(f.take(),{long_ms:90,long_draw:30,long_tiles:2});
+});
+test('what made the longest frame goes only to a host that asks for it, and not across a change of view',async()=>{
+  const {win,requests,advance,tick}=fixture(),post=win.fetch,observers=[];
+  let asks=null;
+  win.location={origin:'https://portal.example'};
+  win.fetch=async(...args)=>({...await post(...args),headers:{get:key=>key==='X-AeroDT-Longest-Frame'?asks:null}});
+  win.PerformanceObserver=class{
+    static supportedEntryTypes=['long-animation-frame','resource'];
+    constructor(run){this.run=run;this.records=[];observers.push(this);}
+    observe(options){this.type=options.type;}
+    takeRecords(){return this.records.splice(0);}
+    disconnect(){this.ended=true;}
+  };
+  const probe=installFrameProbe(win),paint=(gap,draw,name='map',resting=false)=>{advance(gap);probe.frame(name,win.performance.now()-draw,1,0,null,'auto',4,undefined,resting);};
+  const long=observers.find(o=>o.type==='long-animation-frame');
+  paint(20,5);paint(130,30);
+  await tick();
+  assert.ok(!Object.keys(requests[0][1]).some(key=>key.startsWith('long_')),'an older host refuses fields it does not know');
+  asks='1';paint(100,20);await tick();
+  // Another view in between: what was measured before it does not count for the map.
+  paint(30,5,'drone');paint(30,5);const at=win.performance.now();
+  // Still with the browser when the report is made.
+  long.records.push(longEntry(at,90,at+89,[[at+2,50,'https://portal.example/platform/web/app.js']]));
+  paint(90,20);
+  await tick();
+  const told=requests.at(-1)[1];
+  assert.deepEqual([told.long_ms,told.long_draw,told.long_script,told.long_file,told.long_tiles],[90,20,50,'app.js',4]);
+  assert.doesNotMatch(JSON.stringify(told),/portal|private|token/);
+  paint(3000,20,'drone');paint(40,5,'drone');paint(400,5,'drone',true);paint(400,5,'drone');await tick();
+  assert.equal(requests.at(-1)[1].long_ms,undefined,'the wait for another view and pictures held back on purpose are no stutter');
+  probe.stop();assert.ok(observers.every(o=>o.ended));
 });
 
 test('no browser probe runs inside a server renderer',()=>{

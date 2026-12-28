@@ -16,6 +16,8 @@
 import {screenRuns,MAST_EVERY,MAST_M} from './vertiport_massing.js';
 import {taxiDisplay} from './taxi_display.js';
 import {hazeAmount} from './scene_look.js';
+import {keepUsage} from './map_label_buffers.js';
+import {atOnce} from './in_turns.js';
 
 export const LIGHT_COLOUR = {
   // Aerodrome colours: green marks where you may touch down and where the
@@ -206,7 +208,11 @@ function eachMast({layout,outline},place){
 function makeGlows(layer,field){
   const {C,scene}=layer;
   if(!C.BillboardCollection||!C.Matrix4?.multiplyByPoint||typeof document==='undefined')return [];
-  const batch=layer.glows??=scene.primitives.add(new C.BillboardCollection({scene,blendOption:C.BlendOption?.TRANSLUCENT}));
+  if(!layer.glows){
+    layer.glows=scene.primitives.add(new C.BillboardCollection({scene,blendOption:C.BlendOption?.TRANSLUCENT}));
+    keepUsage(C,layer.glows);
+  }
+  const batch=layer.glows;
   const image=layer.glowImage??=glowImage(),lights=[];
   function add(x,y,z,hex,width){
     const position=C.Matrix4.multiplyByPoint(field.matrix,new C.Cartesian3(x,y,z),new C.Cartesian3());
@@ -258,6 +264,10 @@ export class DeckLights {
     this.scratchColour = typeof C?.Color === 'function' ? new C.Color() : undefined;
     this.scene = scene;
     this.points = scene.primitives.add(new C.PointPrimitiveCollection());
+    // A lamp's colour is stepped every second frame. Left to itself the engine
+    // changes its mind about the buffers each time, and rewrote the 6,462 lamps
+    // of all the decks in one frame of four, by day and with the camera still.
+    keepUsage(C, this.points, ['COLOR_INDEX']);
     this.byId = new Map();
     this.visible = true;
     this.enabled = true;
@@ -389,7 +399,8 @@ export class DeckLights {
 // and circular decks. Red is overhead light, green is warm shelter spill,
 // blue is the small pool around each inset fitting. Inverse alpha marks
 // only the high mast heads, so taxi lamps never light a rotor overhead.
-function apronMap({layout,outline,radius}){
+// One gradient a lamp, some 250 for a deck: it may be left between two of them.
+function* apronMap({layout,outline,radius}){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=512;
   const ctx=canvas.getContext('2d');
@@ -412,15 +423,20 @@ function apronMap({layout,outline,radius}){
     const door=b.lounge?.door_m??b.center_m;
     if(door)pool(...door,6,'#00ff00',.58);
   }
+  yield;
+  let count=0;
   for(const lamp of lampsFor(layout)){
     if(lamp.kind!=='beacon')pool(...lamp.point,lamp.kind==='fato'?2.1:1.38,'#0000ff',.86);
+    if(++count%12===0)yield;
   }
-  eachMast({layout,outline},(x,y,dx,dy)=>{
+  const masts=[];
+  eachMast({layout,outline},(...mast)=>masts.push(mast));
+  for(const [x,y,dx,dy] of masts){
     pool(x-dx*9,y-dy*9,25,'#ff0000',.75);
     ctx.globalCompositeOperation='destination-out';
     pool(x-dx*.5,y-dy*.5,2,'#000000',.94);
     ctx.globalCompositeOperation='lighter';
-  });
+  }
   // The roof intercepts the floodlights. Let the indoor finish light the
   // room and keep the warm patch on the pavement outside its actual door.
   ctx.globalCompositeOperation='source-over';
@@ -438,6 +454,10 @@ function apronMap({layout,outline,radius}){
 // Two fixed slots share one sampler. Swapping the order by distance never
 // uploads either map again. The wider, cheaper lights cover all other sites.
 const SPILL_END=2150;
+// The picture of a deck is painted before its light reaches the eye: from this
+// far out, for at most this long in a frame. The last few are kept (1 MB each),
+// so that passing to and fro between decks paints nothing.
+const PAINT_END=3100,PAINT_MS=1.5,PICTURES=5;
 // How many floodlight heads of one deck the pass is told of, for their image
 // on wet paving. The installed decks carry 8 to 20 (measured 2026-12-17).
 export const APRON_MASTS=24;
@@ -454,6 +474,7 @@ export class ApronLighting {
     const slot=()=>({eye:new C.Cartesian4(),east:new C.Cartesian4(),north:new C.Cartesian3()});
     const a=slot(),b=slot();
     this.slots=[a,b];this.eye=a.eye;
+    this.pictures=new Map();
     a.eye.w=b.eye.w=0;
     // One list for both slots: x and y on the deck, the height of the lamp,
     // and 1 for a lamp that is there. A slot's lamps come first in its half.
@@ -477,32 +498,65 @@ export class ApronLighting {
   }
   build(field){
     const texture=new this.C.Texture({context:this.scene.context,width:512,height:1024,flipY:false,preMultiplyAlpha:false});
-    try{texture.copyFrom({source:apronMap(field)});return texture;}
+    try{texture.copyFrom({source:this.picture(field)});return texture;}
     catch(e){texture.destroy();throw e;}
   }
-  upload(field,index){this.texture.copyFrom({source:apronMap(field),yOffset:index*512});}
+  upload(field,index){this.texture.copyFrom({source:this.picture(field),yOffset:index*512});}
+  // The finished picture of a deck, brought to its end here if it was only begun.
+  picture(field){
+    const entry=this.entry(field);
+    entry.canvas??=atOnce(entry.steps??=apronMap(field));
+    entry.steps=null;
+    return entry.canvas;
+  }
+  entry(field){
+    const entry=this.pictures.get(field)??{canvas:null,steps:apronMap(field)};
+    this.pictures.delete(field);this.pictures.set(field,entry);
+    if(this.pictures.size>PICTURES)this.pictures.delete(this.pictures.keys().next().value);
+    return entry;
+  }
+  // A part of a picture not wanted yet. One that cannot be painted is left for `place` to say so.
+  paintAhead(field){
+    const entry=this.entry(field);
+    try{
+      const until=performance.now()+PAINT_MS;
+      do{
+        const step=entry.steps.next();
+        if(step.done){entry.canvas=step.value;entry.steps=null;return;}
+      }while(performance.now()<until);
+    }catch{entry.steps=null;}
+  }
   clear(){
     for(const slot of this.slots){slot.eye.w=0;slot.share=0;slot.field=null;}
     for(const head of this.masts)head.w=0;
+    this.pictures.clear();
     this.texture?.destroy();this.texture=null;
   }
   update(lamps,position,day){
     const [a,b]=this.slots;
     a.eye.w=b.eye.w=0;a.share=b.share=0;
     if(!lamps?.enabled||!lamps.visible||!position||!(day<.9))return;
-    let first,second,d1=Infinity,d2=Infinity,d3=Infinity;
+    let first,second,next,d1=Infinity,d2=Infinity,d3=Infinity;
     for(const {field:f} of lamps.byId.values()){
       if(!f)continue;
       const m=f.matrix;
       const d=Math.hypot(position.x-m[12],position.y-m[13],position.z-m[14]);
-      if(d<d1){d3=d2;d2=d1;second=first;d1=d;first=f;}
-      else if(d<d2){d3=d2;d2=d;second=f;}
-      else if(d<d3)d3=d;
+      if(d<d1){d3=d2;d2=d1;next=second;second=first;d1=d;first=f;}
+      else if(d<d2){d3=d2;d2=d;next=second;second=f;}
+      else if(d<d3){d3=d;next=f;}
     }
-    if(d1>=SPILL_END)return;
-    const swap=b.field===first||(a.field===second&&second!==undefined);
-    this.place(swap?1:0,first,position,day,d1,d3);
-    if(d2<SPILL_END)this.place(swap?0:1,second,position,day,d2,d3);
+    this.placed=false;
+    if(d1<SPILL_END){
+      const swap=b.field===first||(a.field===second&&second!==undefined);
+      this.place(swap?1:0,first,position,day,d1,d3);
+      if(d2<SPILL_END)this.place(swap?0:1,second,position,day,d2,d3);
+    }
+    if(this.placed)return;
+    const coming=[[first,d1],[second,d2],[next,d3]].find(([field,distance])=>{
+      const entry=field&&this.pictures.get(field);
+      return field&&distance<PAINT_END&&(!entry||entry.steps);
+    });
+    if(coming)this.paintAhead(coming[0]);
   }
   place(index,field,position,day,distance,third){
     const slot=this.slots[index],{east,north}=slot,m=field.matrix;
@@ -511,6 +565,9 @@ export class ApronLighting {
     const share=smooth(0,180,third-distance);
     if((1-smooth(630,SPILL_END,distance))*share<=0)return;
     if(slot.field!==field){
+      // One deck a frame is painted and sent to the GPU; a second one lights up with the next.
+      if(this.placed)return;
+      this.placed=true;
       slot.field=field;slot.valid=false;
       try{
         if(!this.texture)this.texture=this.build(field);
@@ -563,7 +620,7 @@ uniform vec4 u_apronMasts[${2*APRON_MASTS}];
 // The pool of light round the inset fittings at a place on a deck's map.
 float apronPool(vec2 uv,float slot){
   if(any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))return 0.;
-  return texture(u_apronMap,vec2(uv.x,.5*(slot+clamp(uv.y,.001,.999)))).b;
+  return textureLod(u_apronMap,vec2(uv.x,.5*(slot+clamp(uv.y,.001,.999))),0.).b;
 }
 // What a wet deck shows of its own lamps, worked from where the lamps
 // stand and not from the picture: the light stays with its lamp while the
@@ -613,7 +670,7 @@ vec3 apronLighting(vec3 color,vec3 rayM,float wet,vec4 observer,vec4 axis,vec3 n
   vec2 uv=p.xy*axis.w+.5;
   if(p.z<-.38 || p.z>11. || any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))return color;
   uv.y=.5*(slot+clamp(uv.y,.001,.999));
-  vec4 map=texture(u_apronMap,uv);
+  vec4 map=textureLod(u_apronMap,uv,0.);
   float receive=smoothstep(-.38,-.08,p.z)*(1.-smoothstep(5.8,10.5,p.z));
   float floorLight=1.-smoothstep(.07,.55,p.z);
   vec3 white=vec3(1.,.96,.89)*map.r;

@@ -15,6 +15,10 @@
   --adt-color-surface-page-hover:rgba(33,49,61,.82);
   --adt-color-surface-overlay:linear-gradient(145deg,rgba(55,69,79,.86),rgba(31,44,54,.9));
   --adt-color-surface-overlay-solid:#24323d;
+  /* Under a see-through surface over the map, in place of the map itself: the mean colour of a city view, halfway
+     between day and night (104 and 48 of 255), so the surface keeps the tone it has over the map and nothing moves
+     behind its text. The map is the same in both themes, and so is this. */
+  --adt-color-surface-under:#424d50;
   /* The tooltip: the inverse of the theme, so it reads over any panel */
   --adt-color-tip:#edf3f6;--adt-color-on-tip:#14212b;
   /* Three steps over the scene (DESIGN.md "색의 높낮이"): the outside (sidebar, bar) one step above the ground, a floating
@@ -131,6 +135,7 @@
   --adt-color-surface-page-hover:rgba(255,255,255,.94);
   --adt-color-surface-overlay:linear-gradient(145deg,rgba(255,255,255,.88),rgba(243,247,250,.9));
   --adt-color-surface-overlay-solid:#f6f9fb;
+  --adt-color-surface-under:#424d50;
   --adt-color-tip:#1b2731;--adt-color-on-tip:#f2f6f8;
   --adt-color-frame:#f6f9fb;
   --adt-color-surface-float:rgba(255,255,255,.95);

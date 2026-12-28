@@ -39,7 +39,7 @@ function fixture({height=400}={}){
     globe:{enableLighting:false,dynamicAtmosphereLighting:false,dynamicAtmosphereLightingFromSun:true,vertexShadowDarkness:.3,
       imageryLayers:{get length(){return layers.length;},get:index=>layers[index]}},
     atmosphere:{dynamicLighting:0},sun:{show:false},moon:{show:false},
-    skyAtmosphere:{perFragmentAtmosphere:false,atmosphereLightIntensity:50},fog:{visualDensityScalar:.15}};
+    skyAtmosphere:{perFragmentAtmosphere:false,atmosphereLightIntensity:50},fog:{enabled:true,renderable:true,visualDensityScalar:.15}};
   let clock=1000;const restored=[];
   const air=new SceneAtmosphere(C,scene,{now:()=>clock,restoreImagery:layer=>restored.push(layer)});
   return {C,scene,stages,ticks,layers,sun,restored,air,advance:ms=>{clock+=ms;}};
@@ -75,6 +75,22 @@ test('a cloud layer skips fine noise only where the full five octaves saturate i
   assert.ok(layer.includes('return cloudDensity(n+detail*.23,lift,large);'));
 });
 
+// Direct3D (every Windows browser, through ANGLE) has to run a branch or a loop for all pixels
+// when a derivative is taken inside it, and texture() takes one to choose its level. One such
+// call below `if(solid)` made the whole picture pay for river reflections, wet paving and lamps.
+test('a pixel pays only for the branches it enters: derivatives and plain texture() stand above the first of them',()=>{
+  for(const options of [{streets:true},{streets:true,groundDepth:true,...SCENE_QUALITY.high},{...SCENE_QUALITY.high},{...SCENE_QUALITY.low,groundDepth:true}]){
+    const text=atmosphereShader(options).replace(/\/\/.*$/gm,'');
+    const at=text.indexOf('void main(){'),helpers=text.slice(0,at),main=text.slice(at),branches=main.indexOf('if(solid){');
+    assert.ok(at>0&&branches>0);
+    const automatic=/(?:^|[^\w])(?:texture|dFdx|dFdy|fwidth)\(/;
+    assert.doesNotMatch(helpers,automatic,'no function below main takes a derivative');
+    assert.doesNotMatch(main.slice(branches),automatic,'nor does main once the pixels part ways');
+    if(options.streets)assert.match(main.slice(0,branches),/surfaceAcross=dFdx\(seenWorld\);surfaceAlong=dFdy\(seenWorld\);/);
+    else assert.doesNotMatch(text,/#define CITY_NIGHT/,'a scene without streets does not work them out');
+  }
+});
+
 test('the pass belongs to the air: whole near the ground, gone before orbit',()=>{
   assert.equal(atmosphereFade(0),1);assert.equal(atmosphereFade(ATMOSPHERE_FADE_HEIGHTS[0]),1);
   assert.equal(atmosphereFade(ATMOSPHERE_FADE_HEIGHTS[1]),0);assert.equal(atmosphereFade(2e7),0);
@@ -95,6 +111,8 @@ test('entering gives the scene one light for sky, ground and cloud and leaving p
   assert.equal(scene.atmosphere.dynamicLighting,C.DynamicAtmosphereLightingType.SCENE_LIGHT);
   assert.equal(scene.skyAtmosphere.perFragmentAtmosphere,true);
   assert.equal(scene.light.intensity,parameters.light.intensity);
+  assert.deepEqual([scene.fog.enabled,scene.fog.renderable],[true,false],'the engine\'s fog still chooses tiles, and is not worked out for a picture it has no weight in');
+  assert.equal(air.fog({density:.0006,fogError:4},400).visualDensity,0);
   // The light comes down from where the sun stands: south-south-west and high at noon.
   const up=V3.normalize(V3.fromRadians(scene.camera.positionCartographic.longitude,scene.camera.positionCartographic.latitude,0),new V3());
   assert.ok(Math.abs(-V3.dot(scene.light.direction,up)-Math.sin(55*Math.PI/180))<1e-6);
@@ -377,7 +395,7 @@ test('one UAM atmosphere pass lights the road atlas on actual frame depth withou
  // Reflections use only the displayed geometry/depth, bounded by the screen.
  assert.match(shader,/reflect\(normalize\(ec\),/);
  assert.match(shader,/czm_projection\s*\*/);
- assert.match(shader,/texture\(depthTexture,uv\)/);
+ assert.match(shader,/textureLod\(depthTexture,uv,0\.\)/);
  assert.match(shader,/if\(wet>/);
  assert.match(shader,/waterAt\(ec,altitude,ground\)/);
  assert.match(shader,/float lift=altitude-ground/);
@@ -405,7 +423,7 @@ test('day and night share an advected footprint-filtered water normal, without t
   assert.match(shader,/contactShade\(ec,d,slopeAxis,wet\)/);
   const contact=shader.slice(shader.indexOf('float contactShade'),shader.indexOf('vec3 citySurface'));
   assert.match(contact,/direct=\(1\.-wet\)\*/);
-  assert.ok(contact.indexOf('if(direct<=')<contact.indexOf('texture(depthTexture'));
+  assert.ok(contact.includes('textureLod(depthTexture')&&contact.indexOf('if(direct<=')<contact.indexOf('textureLod(depthTexture'));
   const water=shader.slice(shader.indexOf('vec3 daylightCity'),shader.indexOf('vec3 streetLighting'));
   assert.match(water,/fresnel/);
   assert.equal((water.match(/cityReflection\(/g)??[]).length,1);
@@ -428,7 +446,7 @@ test('the coarse city contact ray has no weight on glazing, blades or the apron 
  const text=atmosphereShader({streets:true});
  const ray=text.slice(text.indexOf('float contactShade'),text.indexOf('vec3 daylightCity'));
  assert.match(ray,/smoothstep\(32\.,92\.,d\)/);
- assert.ok(ray.indexOf('if(direct<=')<ray.indexOf('texture(depthTexture'),'no depth reads inside the aircraft');
+ assert.ok(ray.includes('textureLod(depthTexture')&&ray.indexOf('if(direct<=')<ray.indexOf('textureLod(depthTexture'),'no depth reads inside the aircraft');
  assert.match(ray,/smoothstep\(760\.,1920\.,d\)/);
 });
 
@@ -783,7 +801,7 @@ test('a sub-metre terrain seam cannot punch a hole in the middle of the river at
     'only near-level, fully wet interior pixels can override slope rejection');
   assert.match(src,/wet\*=max\(survey\.w,smoothstep\(\.7,\.96,slope\)\)/);
   assert.match(src,/deck=max\(deck,survey\.w\)/);
-  assert.equal((src.match(/texture\(u_bankDistances,/g)??[]).length,1);
+  assert.equal((src.match(/textureLod\(u_bankDistances,/g)??[]).length,1);
 });
 
 // Found live 2026-12-17 (runs/20261217-night-rain-deck): on a wet night, seen from a standing eye or a camera on

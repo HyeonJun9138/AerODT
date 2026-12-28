@@ -53,7 +53,7 @@ export const HANDHELD_FRAME=Object.freeze({targetFps:FRAME_RATE,models:8,detaile
   people:8});
 // What a desktop page stops drawing because it is too small to be seen (2026-12-17, "느릿느릿, 버벅이지 않게": a
 // desktop frame is counted in draw commands too, and multi flight spent 1,100 to 1,250 of them). On a 900-pixel-high
-// view a parked carrier (4 m, ninety commands) is under four pixels beyond 900 m and a vertiport's building faces
+// view a parked carrier (4 m, 45 commands) is under four pixels beyond 900 m and a vertiport's building faces
 // (a face a material, 170 commands a port) are a pixel or two beyond 12 km: past those the deck keeps its marker
 // and name. People already stop at 900 m (scenario_passengers.js).
 export const DESKTOP_FRAME=Object.freeze({deckLife:900,deckStructure:12000});

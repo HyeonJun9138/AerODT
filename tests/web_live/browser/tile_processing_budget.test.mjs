@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {budgetTileProcessing, DEFAULT_TILE_PROCESS_BUDGET_MS, paceMapUploads} from '../../../visualization/web/tile_processing_budget.js';
+import {readFileSync} from 'node:fs';
+import {budgetTileProcessing, DEFAULT_TILE_PROCESS_BUDGET_MS, RESTING_TILE_MS, paceMapUploads} from '../../../visualization/web/tile_processing_budget.js';
 
 test('a slow handheld map turn paces uploads briefly without changing the view, recording or other scenes',()=>{
   const t={aerodtTileWindow:24,show:true,maximumScreenSpaceError:24};
@@ -78,6 +79,46 @@ test('one tile dearer than the whole allowance is still finished, every frame it
   const tile = new C.Cesium3DTile(120, {waiting: true});
   for (let frame = 1; frame <= 3; frame++) assert.equal(tile.process({}, {frameNumber: frame}), 'done');
   assert.deepEqual(tile.runs, [1, 2, 3]);
+  budget.release();
+});
+
+test('a view at rest finishes more tiles a frame, only as far as the frames leave room, and none more once it moves', () => {
+  const {C, clock} = cesium(), budget = budgetTileProcessing(C, {clock: () => clock.now});
+  const usual = DEFAULT_TILE_PROCESS_BUDGET_MS, good = {still: true, recentMs: 33.4, cpuMs: 12, periodMs: 16.7};
+  budget.rest(good); assert.ok(budget.budgetMs > usual && budget.budgetMs < RESTING_TILE_MS, 'not all of it at once');
+  for (let i = 0; i < 40; i++) budget.rest(good);
+  assert.equal(budget.budgetMs, RESTING_TILE_MS);
+  const tiles = Array.from({length: 12}, () => new C.Cesium3DTile(1));
+  walk(tiles, 1); assert.equal(tiles.filter(tile => tile.runs.length).length, RESTING_TILE_MS);
+  budget.rest({...good, still: false}); assert.equal(budget.budgetMs, usual);
+  // The main thread is nearly full, or the frames already come late: back to the usual amount and no further.
+  for (const poor of [{cpuMs: 29}, {recentMs: 48}, {cpuMs: undefined}, {recentMs: undefined}]) {
+    for (let i = 0; i < 40; i++) budget.rest(good);
+    for (let i = 0; i < 4; i++) budget.rest({...good, ...poor});
+    assert.equal(budget.budgetMs, usual, JSON.stringify(poor));
+  }
+  // Another 3D view takes the screen while the map stands still: its word does not outlive it.
+  for (let i = 0; i < 40; i++) budget.rest(good);
+  clock.now += 1000; new C.Cesium3DTile(0).process({}, {frameNumber: 9});
+  assert.equal(budget.budgetMs, usual);
+  budget.release();
+});
+
+test('the map says every frame whether it rests: nothing followed, no hand on it, no film being taken', () => {
+  const globe = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
+  assert.match(globe, /this\.tileBudget\?\.rest\(\{still:resting&&!this\.recorder,recentMs:this\.timing\.recentMs,cpuMs:info\.cpuMs,periodMs:info\.periodMs\}\);/);
+  assert.match(globe, /const resting=this\.eyeRest\?\.observe\(v\.camera,now\)===true&&!moving/);
+});
+
+test('a loading cover stands above all of it and is known to whoever asks', () => {
+  const {C, clock} = cesium(), budget = budgetTileProcessing(C, {clock: () => clock.now});
+  assert.equal(budget.covered, false);
+  budget.allow(14); budget.rest({still: true, recentMs: 200, cpuMs: 150});
+  assert.deepEqual([budget.covered, budget.budgetMs], [true, 14]);
+  budget.rest({still: false}); assert.equal(budget.budgetMs, 14);
+  budget.allow(); assert.deepEqual([budget.covered, budget.budgetMs], [false, DEFAULT_TILE_PROCESS_BUDGET_MS]);
+  // Less than usual is no cover: documents still take turns (document_turns.js).
+  budget.allow(1); assert.deepEqual([budget.covered, budget.budgetMs], [false, 1]);
   budget.release();
 });
 

@@ -586,7 +586,7 @@ test('steering exactly overhead eases into the engine\'s north-up view', () => {
 test('the map reads input with the camera at its goal and draws it gliding', async () => {
   const source = await readFile(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
   assert.match(source, /import \{CameraGlide\} from '\.\/camera_glide\.js'/);
-  assert.match(source, /scene\.initializeFrame=function\(\.\.\.args\)\{glide\.restore\(this\.camera\);return initializeFrame\.apply\(this,args\);\}/,
+  assert.match(source, /scene\.initializeFrame=function\(\.\.\.args\)\{glide\.restore\(this\.camera\);pointer\?\.arrive\(\);return initializeFrame\.apply\(this,args\);\}/,
     'Cesium reads the mouse at the start of a frame: the camera is back at its goal by then');
   assert.match(source, /this\.keepAboveGround\(\);\s*\n\s*this\.glideCamera\(now\);/, 'the glide is the last thing to touch the camera before it is drawn');
   const owner = source.slice(source.indexOf('  glideCamera(now) {'), source.indexOf('  glideCamera(now) {') + 1400);

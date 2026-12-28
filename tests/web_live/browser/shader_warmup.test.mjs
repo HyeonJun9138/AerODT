@@ -203,8 +203,22 @@ test('flight shader warm-up uses only observed UAM rigs, deduplicated with their
  const assets=new Map([['rig',{uri:'/original.glb',flight_visual:{uri:'/flight.glb'}}],['idle',{uri:'/idle.glb'}]]);
  const item=(source,kind='uam',asset='rig')=>({entity:{source,kind,visual_asset_id:asset}});
  const models=flightShaderModels(assets,[item('scenario'),item('scenario'),item('physical_uam'),item('live','aircraft'),item('scenario','uam','missing')],()=>2);
- assert.deepEqual(models,[{name:'flight:rig',url:'/flight.glb',scale:2,flight:true}]);
+ assert.deepEqual(models,[{name:'flight:rig',url:'/flight.glb',scale:2,flight:true,rotors:null}]);
  assert.deepEqual(flightShaderModels(assets,[]),[],'an idle map does not load the whole aircraft library');
+});
+
+test('an aircraft is warmed with the shader it carries on the map, taken from its own file',async()=>{
+ const C=engine(),{scene,render}=sceneStub(),made=[];
+ C.CustomShader=class {constructor(options){Object.assign(this,options);}setUniform(){}};C.UniformType={VEC4:'vec4'};C.Cartesian4=class {};
+ C.Model={fromGltfAsync:async options=>{
+  options.gltfCallback?.({nodes:['r1','r1_blur','r1_blade'].map(name=>({name}))});
+  const model={ready:true,url:options.url,destroy(){}};made.push(model);return model;}};
+ const rotors={nodes:[{name:'r1',blur_node:'r1_blur',blade_node:'r1_blade',exposure_channel:0}]};
+ const run=warmUpShaders({C,scene,models:[{url:'/light.glb',flight:true,rotors},{url:'/plain.glb',flight:true,rotors:null}],createCanvas:canvas});
+ for(let i=0;i<12;i++){await settle();render();}
+ await run;
+ assert.ok(made.find(m=>m.url==='/light.glb').customShader?.uniforms.u_rotorExposure);
+ assert.equal(made.find(m=>m.url==='/plain.glb').customShader,undefined);
 });
 
 test('warm-up spreads synchronous material checks while a real glTF loads and the BRDF program links',async()=>{

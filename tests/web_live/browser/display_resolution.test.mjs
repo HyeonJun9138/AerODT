@@ -423,3 +423,14 @@ test('startup really waits for display preparation before releasing the intro, n
   const source=readFileSync(new URL('visualization/web/display_resolution.js',root),'utf8');
   assert.doesNotMatch(source,/fetch\(|localStorage|hardwareConcurrency|deviceMemory|WEBGL_debug_renderer_info/);
 });
+test('a moving view is told how many pixels it has to give: none where they are held or owed',()=>{
+  const h=resolutionHarness(),{r,viewer}=h;
+  r.tier='balanced';r.refresh();
+  const full=r.profile.width*r.profile.height*r.profile.pixelRatio**2;
+  near(r.motionPixels,full);
+  // The floor takes pixels of its own; what is known of this window stays known through its steps.
+  r.floor.scale=.8;r.refresh();near(r.motionPixels,full);r.liftFloor();r.refresh();
+  r.applyMotion(.7);near(r.motionPixels,full);r.applyMotion(1);
+  r.setCapture(960,4);assert.equal(r.motionPixels,0,'a recording holds its size');r.setCapture();
+  for(const mode of ['sharp','efficient']){r.setMode(mode);r.applyMotion(.7);assert.equal(r.motionPixels,0,mode);near(viewer.resolutionScale,r.profile.pixelRatio);}
+});

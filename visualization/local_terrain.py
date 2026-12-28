@@ -9,6 +9,11 @@ SIZE, MIN_LEVEL, MAX_LEVEL = _native.SIZE, _native.MIN_LEVEL, _native.MAX_LEVEL
 class LocalTerrainTiles(_native.LocalTerrainTiles):
     """`tile(level, x, y)` and `cells(requests)` of the C++ class, and what the map is told about them."""
 
+    # Browsers keep a tile for a year under `version` and this number. The version follows the files
+    # (their checksums); raise the number whenever the same files give other tiles, that is with every
+    # change to what src/local_terrain.cpp or the river banks calculate, or to the layout of an answer.
+    tile_format = 1
+
     def __init__(self, dem, *, shore_path=None):
         self.dem = dem
         self.shore = None

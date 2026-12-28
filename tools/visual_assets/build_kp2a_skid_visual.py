@@ -366,7 +366,8 @@ def build(out_folder):
                           note="KP-2A airframe on skids in the KP-2A digital twin report livery; derived by "
                                "tools/visual_assets/build_kp2a_skid_visual.py, KP-2A files unchanged.")
     flight = meta["flight_visual"]
-    # The far-fleet model (build_kp2a_compact.cjs, 2026-12-12) is the KP-2A's own; the SKID has none.
+    # The far-fleet model (build_kp2a_compact.cjs) is reduced from a finished exterior: this one is the KP-2A's. The
+    # SKID's own is built from the exterior made below, and its four entries are written after that.
     for key in ("compact_path", "compact_bytes", "compact_sha256", "compact_source_sha256"):
         flight.pop(key, None)
     unbatched = out_folder / "_unbatched_kp2a_skid.glb"

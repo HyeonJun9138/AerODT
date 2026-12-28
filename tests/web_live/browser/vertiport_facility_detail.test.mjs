@@ -9,8 +9,10 @@ class Event {
   raise() {for(const fn of [...this.listeners])fn();}
 }
 const C={
-  Cartesian3:{distance:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)},
-  Matrix4:{fromTranslationQuaternionRotationScale:(position,orientation,scale)=>({position,orientation,scale})},
+  Cartesian3:{distance:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),
+    fromDegrees:(longitude,latitude)=>{const [l,p]=[longitude,latitude].map(d=>d*Math.PI/180),r=6378137;
+      return {x:r*Math.cos(p)*Math.cos(l),y:r*Math.cos(p)*Math.sin(l),z:r*Math.sin(p)};}},
+  Matrix4:{fromTranslationQuaternionRotationScale:(position,orientation,scale)=>({position,orientation,scale}),fromTranslation:position=>({position})},
   DistanceDisplayCondition:class {constructor(near,far){Object.assign(this,{near,far});}},
   Color:{fromCssColorString:()=>({withAlpha:alpha=>({alpha})})},
 };
@@ -177,4 +179,27 @@ test('charger, shelter and lounge preserve the given footprint, deck and up axis
    assert.equal(model.incrementallyLoadTextures,false);
    assert.equal(model.show,false);
  }
+});
+
+test('one hidden model of each kind stays for as long as the map is open, so its pictures are uploaded once',async()=>{
+  const {detail,attached}=fixture(),asked=[];
+  detail.C={...C,Model:{fromGltfAsync:async options=>{asked.push(options);return {url:options.url,show:options.show,destroyed:false,destroy(){this.destroyed=true;}};}}};
+  detail.keepKinds();detail.keepKinds();await flush();await flush();
+  assert.equal(asked.length,3,'asked for once');
+  assert.deepEqual(asked.map(o=>o.url.match(/(\w+)\.glb/)[1]).sort(),['boarding_pavilion','charging_station','gate_lounge']);
+  assert.ok(asked.every(o=>o.show===false&&o.allowPicking===false));
+  // On the flat map the engine projects a model whose matrix leaves it at the centre of the Earth by the middle of its
+  // own shape (Cesium 1.143 Transforms.ellipsoidTo2DModelMatrix). The shelter's is 0, 0, 0, which has no longitude: the
+  // frame threw and the map stopped for good as soon as 2D was chosen.
+  assert.ok(asked.every(o=>o.modelMatrix&&Math.abs(Math.hypot(o.modelMatrix.position.x,o.modelMatrix.position.y,o.modelMatrix.position.z)-6378137)<50000),
+    'each stands somewhere on the Earth, hidden or not');
+  assert.equal(attached.length,3);
+  const kept=[...attached];
+  detail.destroy();
+  assert.equal(attached.length,0);assert.ok(kept.every(model=>model.destroyed));
+  // A map closed before they arrive keeps none of them.
+  const late=fixture();let arrive;const model={destroyed:false,destroy(){this.destroyed=true;}};
+  late.detail.C={...C,Model:{fromGltfAsync:()=>new Promise(resolve=>{arrive=()=>resolve(model);})}};
+  late.detail.keepKinds();late.detail.destroy();arrive();await flush();
+  assert.ok(model.destroyed);assert.equal(late.attached.length,0);
 });

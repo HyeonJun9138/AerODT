@@ -67,6 +67,8 @@ const CHILD_BODIES = 4;
 // Budget one pair of new glTFs per visible update. Cached files can resolve
 // in the same microtask turn, leaving all their GPU work for one frame.
 const BODIES_PER_UPDATE = 2;
+// How long a stair that is already open takes to fold out when its deck comes into view.
+const STAIR_ARRIVAL_MS = 240;
 export const REFRESH_MS = 1500;
 // Legacy responses without an absolute timestamp use bounded carry-forward.
 // Timestamped responses use the same display clock as the aircraft instead.
@@ -247,6 +249,7 @@ export class ScenarioPassengerLayer {
     this.models = scene.primitives.add(new C.PrimitiveCollection());
     this.chargingCrew=new Map();this.lifts=[];
     this.parkedCarriers=new Map();
+    this.foldedStairs=new Map();
     this.steps=new Map();
     this.props=new TravellerProps(C, scene);this.parties=new Map();
     this.held=new Map();           // who had which body last frame: a person keeps theirs while they are drawn
@@ -299,7 +302,7 @@ export class ScenarioPassengerLayer {
         const scale = figureScale(figure, 1.75 + ((index * 7) % 11 - 5) * 0.02, index);
         const model = await this.C.Model.fromGltfAsync({url: figure.uri, show: false,
           modelMatrix: this.C.Matrix4.IDENTITY.clone(),
-          scale, minimumPixelSize: 0, maximumScale: Math.max(1,scale), ...FIGURE_LIGHT,
+          scale, minimumPixelSize: 0, maximumScale: Math.max(1,scale), incrementallyLoadTextures: false, ...FIGURE_LIGHT,
           forwardAxis: this.C.Axis.Z, upAxis: this.C.Axis.Y,
           id: {aerodtScenarioPassenger: {index}}});
         if (this.disposed) {model.destroy(); return;}
@@ -552,7 +555,7 @@ export class ScenarioPassengerLayer {
       if(C.Cartesian3.distance(scene.camera.positionWC,point)>Math.min(450,this.visible_m))continue;
       wanted.add(id);
       if(!parkedCarriers.has(id))parkedCarriers.set(id,new SkidCarrier(C,scene));
-      parkedCarriers.get(id).update({phase:'parked',north_m:0,east_m:0,grip:0,lift_m:0,
+      parkedCarriers.get(id).update({phase:'parked',equipment:id,north_m:0,east_m:0,grip:0,lift_m:0,
         heading_deg:home.heading_deg,travel_m:0},point,null,1,null,'parked');
     }
     for(const [id,unit] of parkedCarriers)if(!wanted.has(id)){unit.destroy();parkedCarriers.delete(id);}
@@ -579,15 +582,24 @@ export class ScenarioPassengerLayer {
     }
     stairs.sort((a,b)=>a.distance-b.distance);
     const visible=stairs.slice(0,8);
-    let stairsChanged=false;
+    let stairsChanged=false,turn=true;
     for (const [id,steps] of this.steps) if (!visible.some(item=>item.id===id)) {
       steps.destroy();this.steps.delete(id);stairsChanged=true;
     }
+    // One stair is built a turn, the nearest first. On a deck reached in the middle of a boarding a stair is long
+    // open: it folds out in a moment then, instead of being there all at once.
+    const clock=this.now();
     for (const item of visible) {
-      if (!this.steps.has(item.id)) this.steps.set(item.id,new BoardingSteps(this.C,this.scene));
-      const steps=this.steps.get(item.id),previous=steps.primitive;
-      steps.update(item.schedule,item.deck,true,item.unfold??1);
-      if(previous!==steps.primitive)stairsChanged=true;
+      let steps=this.steps.get(item.id);
+      if (!steps) this.steps.set(item.id,steps=new BoardingSteps(this.C,this.scene,this.foldedStairs));
+      const previous=steps.primitive,out=previous?Math.min(1,(clock-steps.standsSince)/STAIR_ARRIVAL_MS):0;
+      const built=steps.update(item.schedule,item.deck,true,Math.min(item.unfold??1,out),turn);
+      if (built) turn=false;
+      if (steps.primitive!==previous) {
+        steps.standsSince=clock;
+        if (previous && steps.primitive) steps.update(item.schedule,item.deck,true,0);
+      }
+      if (built===false || steps.primitive!==previous || out<1) stairsChanged=true;
     }
     const given = assignBodies(this.slots, walking, this.held);
     this.handlingCable=false;
@@ -686,6 +698,8 @@ export class ScenarioPassengerLayer {
     for(const unit of this.parkedCarriers.values())unit.destroy();
     this.parkedCarriers.clear();
     this.hideAll();
+    for(const kept of this.foldedStairs.values())for(const stair of kept)this.scene.primitives.remove(stair);
+    this.foldedStairs.clear();
     this.scene.primitives.remove(this.models);
     this.props.destroy();
     this.slots = []; this.walks = [];

@@ -65,9 +65,16 @@ function gangway(C,run,rise,count,side,frame) {
     allowPicking:false,appearance:new C.PerInstanceColorAppearance({translucent:false,closed:true})});
 }
 
+// A busy deck opens and shuts its stairs all day, and a stair is 85 parts turned into triangles in the frame in which
+// it is first drawn. Folded away it is kept for the next hatch of the same height, as many as are ever drawn at once.
+const FOLDED_STAIRS = 8;
+
 export class BoardingSteps {
-  constructor(C,scene) {this.C=C;this.scene=scene;}
-  update(schedule, deck, shown, unfold=1) {
+  // `folded`: the kept stairs of a layer, shape -> primitives.
+  constructor(C,scene,folded=null) {this.C=C;this.scene=scene;this.folded=folded;}
+  // True when this call built a stair, false when one is needed and it is not the turn for it (`build`).
+  update(schedule, deck, shown, unfold=1, build=true) {
+    let built;
     if (!shown || !(schedule?.path?.length>=2) || !this.C.BoxGeometry) {
       if (this.primitive) this.primitive.show=false;
       return;
@@ -82,8 +89,13 @@ export class BoardingSteps {
       if (key!==this.key) {
         this.destroy();
         this.count=count;
-        if (rise>0 && (sill[0]!==foot[0] || sill[1]!==foot[1]))
-          this.primitive=this.scene.primitives.add(this.build(sill,foot,rise,deck,side));
+        if (rise>0 && (sill[0]!==foot[0] || sill[1]!==foot[1])) {
+          this.primitive=this.kept(sill,foot,rise,deck,side);
+          if (!this.primitive) {
+            if (!build) {this.frame=null;return false;}
+            this.primitive=this.scene.primitives.add(this.build(sill,foot,rise,deck,side));built=true;
+          }
+        }
         this.key=key;
       }
       this.schedule=schedule;this.deck=deck;
@@ -96,7 +108,7 @@ export class BoardingSteps {
           const t=Math.max(0,Math.min(1,unfold)),f=Math.max(.002,t*t*(3-2*t));
           this.C.Matrix4.multiplyByScale(this.frame,new this.C.Cartesian3(f,1,f),this.primitive.modelMatrix);
         }
-        return;
+        return built;
       }
       // From the sill down: a tread shows once the stair has unfolded that far (stepsUnfold).
       const treads=Math.ceil(Math.max(0,Math.min(1,unfold))*TREADS);
@@ -108,8 +120,18 @@ export class BoardingSteps {
         this.treads=treads;
       }
     }
+    return built;
   }
-  build(sill,foot,rise,deck,side) {
+  // A folded stair of this shape, set up at this hatch.
+  kept(sill,foot,rise,deck,side) {
+    if (this.count===TREADS || !this.folded) return null;
+    const {run,frame}=this.place(sill,foot,rise,deck,side);
+    this.frame=frame;this.shape=[run,rise,this.count,side].map(value=>value.toFixed(3)).join();
+    const stair=this.folded.get(this.shape)?.pop();
+    if (stair) this.C.Matrix4.clone(frame,stair.modelMatrix);
+    return stair ?? null;
+  }
+  place(sill,foot,rise,deck,side) {
     const C=this.C,dx=foot[0]-sill[0],dy=foot[1]-sill[1];
     const lonScale=Math.cos(sill[1]*Math.PI/180)*111320;
     const east=dx*lonScale,north=dy*111320,run=Math.hypot(east,north);
@@ -118,9 +140,14 @@ export class BoardingSteps {
     const shift=side*(this.count===TREADS ? STAIR_FORWARD_OFFSET_M : rail.offset)/run;
     const lon=sill[0]-north*shift/lonScale,lat=sill[1]+east*shift/111320;
     const orientation=new C.HeadingPitchRoll(Math.atan2(east,north)-Math.PI/2,0,0);
-    if(this.count!==TREADS){
-      this.frame=C.Transforms.headingPitchRollToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,deck+rise),orientation);
-      return gangway(C,run,rise,this.count,side,this.frame);
+    return {run,dx,dy,lon,lat,orientation,
+      frame:this.count===TREADS?null:C.Transforms.headingPitchRollToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,deck+rise),orientation)};
+  }
+  build(sill,foot,rise,deck,side) {
+    const C=this.C,{run,dx,dy,lon,lat,orientation,frame}=this.place(sill,foot,rise,deck,side);
+    if(frame){
+      this.frame=frame;
+      return gangway(C,run,rise,this.count,side,frame);
     }
     const count=TREADS,depth=run/count;
     const color=C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromCssColorString('#707f86'));
@@ -135,8 +162,16 @@ export class BoardingSteps {
       appearance:new C.PerInstanceColorAppearance({translucent:false,closed:true})});
   }
   destroy() {
-    if (this.primitive) this.scene.primitives.remove(this.primitive);
+    if (this.primitive && !this.foldAway()) this.scene.primitives.remove(this.primitive);
     this.primitive=null;this.key=null;this.schedule=null;this.treads=null;this.frame=null;this.unfold=null;
+  }
+  foldAway() {
+    const {folded,primitive}=this;
+    if (!folded || !this.frame || [...folded.values()].reduce((sum,kept)=>sum+kept.length,0)>=FOLDED_STAIRS) return false;
+    primitive.show=false;
+    if (!folded.has(this.shape)) folded.set(this.shape,[]);
+    folded.get(this.shape).push(primitive);
+    return true;
   }
 }
 
@@ -477,7 +512,7 @@ export class PassengerBoardingLayer {
     try {
       const scale=pilot?1:figureScale(figure,1.75,3);
       const model=await this.C.Model.fromGltfAsync({url:figure.uri,show:false,modelMatrix:this.C.Transforms.eastNorthUpToFixedFrame(this.anchor),
-        scale,minimumPixelSize:0,maximumScale:scale,...FIGURE_LIGHT,forwardAxis:this.C.Axis.Z,upAxis:this.C.Axis.Y,
+        scale,minimumPixelSize:0,maximumScale:scale,incrementallyLoadTextures:false,...FIGURE_LIGHT,forwardAxis:this.C.Axis.Z,upAxis:this.C.Axis.Y,
         id:{aerodtGroundCrew:{vehicle:this.plan.vehicle.id,role}}});
       if(this.disposed){model.destroy();return;}
       this[role]={model:this.models.add(model),figure:figure.asset_id,index:pilot?98:99,elapsed:0,matrix:new this.C.Matrix4()};
@@ -500,7 +535,7 @@ export class PassengerBoardingLayer {
         const scale=assigned?.uri?1:figureScale(figure,b.height_m,i);
         const model=await this.C.Model.fromGltfAsync({url:figure.uri,show:false,
           modelMatrix:this.C.Transforms.eastNorthUpToFixedFrame(this.anchor),
-          scale,minimumPixelSize:0,maximumScale:scale,...FIGURE_LIGHT,
+          scale,minimumPixelSize:0,maximumScale:scale,incrementallyLoadTextures:false,...FIGURE_LIGHT,
           forwardAxis:this.C.Axis.Z,upAxis:this.C.Axis.Y,
           id:{aerodtPassenger:{vehicle:this.plan.vehicle.id,index:i+1}}});
         if(this.disposed){model.destroy();return;}

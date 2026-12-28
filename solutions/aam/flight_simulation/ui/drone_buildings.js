@@ -3,7 +3,7 @@ import {beginBuildingArrivals} from '/visualization/building_arrival.js';
 import {facadeTextureCodec} from '/visualization/vworld_compressed_textures.js';
 import {CitySkyline} from '/visualization/city_skyline.js';
 import {TOWER_CUT} from '/visualization/skyline_shader.js';
-import {clipPolygons, CLIP_QUALITY} from '/visualization/clip_regions.js';
+import {cutTileset} from '/visualization/clip_tileset.js';
 import {groundFitShader, loadGroundFit} from '/visualization/ground_fit.js';
 
 const READY_TIMEOUT_MS = 28000;
@@ -97,14 +97,9 @@ export class DroneBuildings {
   setDeckFootprints(rings) {
     this.deckFootprints = rings;
     const {C, tileset} = this;
-    if (!tileset || tileset.aerodtClippedRings === rings) return;
     // The two viewers have separate WebGL contexts. Each tileset owns its collection,
     // alongside the moving clipping planes that keep the city around the flight.
-    const {polygons, regions} = clipPolygons(C, rings);
-    tileset.clippingPolygons = Object.assign(new C.ClippingPolygonCollection({polygons, quality: CLIP_QUALITY}), {aerodtAlwaysClip: true});
-    tileset.aerodtClippedRings = rings;
-    tileset.aerodtClipRegions = regions;
-    this.viewer.scene.requestRender();
+    if (tileset && cutTileset(C, tileset, rings) !== 'same') this.viewer.scene.requestRender();
   }
 
   async load() {

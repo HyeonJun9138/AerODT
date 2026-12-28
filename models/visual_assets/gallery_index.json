@@ -1098,7 +1098,7 @@
     },
     {
      "id": "flight_kp2a_compact_model",
-     "label": "flight kp2a compact",
+     "label": "간략 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a/flight_kp2a_compact_model.glb",
      "bytes": 776072,
      "triangles": 23369,
@@ -1777,6 +1777,17 @@
      "triangles": 883496,
      "materials": 89,
      "textures": 81,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_kp2a_skid_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/kp2a_skid/flight_kp2a_skid_compact_model.glb",
+     "bytes": 891832,
+     "triangles": 26840,
+     "materials": 5,
+     "textures": 2,
      "clips": [],
      "draco": false
     },

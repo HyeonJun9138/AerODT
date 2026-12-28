@@ -100,7 +100,7 @@ body[data-workspace-mode="operations"] #rail #theme-toggle {margin-top:0}
 
 body[data-workspace-mode="operations"] :is(#layers,#clock,#domain-badge,#camera,#attribution):not(.app-topbar *) {
   --glass-border:var(--adt-color-border-strong);
-  background:var(--adt-color-surface-float); box-shadow:var(--adt-shadow-overlay);
+  background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under); box-shadow:var(--adt-shadow-overlay);
 }
 body[data-workspace-mode="operations"] :is(#camera,.attribution-popover,#selection,#hover-card) {border-radius:var(--adt-radius-panel)}
 body[data-workspace-mode="operations"] :is(#focus-exit,#selection-restore,.mw-context-action) {border-radius:var(--adt-radius-control)}

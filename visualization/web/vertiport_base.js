@@ -609,10 +609,15 @@ function surfaceAlpha(group) {
 // compiled program; the whole base is placed by one matrix, and a design that
 // has not changed is not rebuilt. The finer tiers are a primitive each beside
 // it, so the building far away costs only its mass.
+//
+// `paced` where somebody is watching: the mass of one building, or one of its
+// finer tiers, is built in a frame, the nearest first. Each tier is built about
+// a kilometre before it is shown and not when the mass is, 17 km away: of the
+// 10 to 20 ms a building takes on a fast desktop the finer two are half.
 export class BaseStructures {
-  constructor(C, scene) {
+  constructor(C, scene, {paced = false} = {}) {
     this.C = C; this.scene = scene; this.byId = new Map(); this.visible = true;
-    this.waiting = new Map();
+    this.waiting = new Map(); this.paced = paced;
     // Whether the scene's light is a sun somebody chose (vertiport_materials.js).
     this.lit = sunLit(C, scene);
   }
@@ -655,6 +660,8 @@ export class BaseStructures {
       held.origin = originOf(this.C, matrix);
       return held.primitive;
     }
+    // What stood here comes back whole in the same frame: nothing blinks.
+    const stood = new Set(held?.extras.map(extra => extra.tier));
     this.clear(id);
     if (!matrix || (typeof source !== 'function' && !source?.groups?.length)) return null;
     // Cesium also combines geometry for show=false primitives. Leave bases
@@ -697,21 +704,23 @@ export class BaseStructures {
       geometryInstances: mass.map(group => instance(group, BASE_ID(id))), modelMatrix: matrix,
       appearance: this.appearance('mass', fade),
       asynchronous: false, allowPicking: true, show: this.visible}));
-    const extras = [];
+    const extras = [], later = [];
     for (const {tier, reach, translucent} of TIERS) {
       const groups = mesh.groups.filter(group => group.tier === tier);
       if (!groups.length) continue;
-      extras.push({reach, tier, primitive: this.scene.primitives.add(new C.Primitive({
-        geometryInstances: groups.map(group => instance(group, `${BASE_ID(id)}:${tier}`)), modelMatrix: C_clone(C, matrix),
+      const make = at => ({reach, tier, primitive: this.scene.primitives.add(new C.Primitive({
+        geometryInstances: groups.map(group => instance(group, `${BASE_ID(id)}:${tier}`)), modelMatrix: C_clone(C, at),
         // A see-through sheet is one face seen from either side; everything
         // else here is a closed solid or a plate drawn on both of its sides.
         appearance: this.appearance(tier, fade),
         asynchronous: false, allowPicking: !translucent, show: this.visible}))});
+      if (this.paced && Number.isFinite(far) && !stood.has(tier)) later.push({reach, make});
+      else extras.push(make(matrix));
     }
     const mount = mesh.massing?.windsock;
     const windsock = mount && this.scene.preRender && C.Matrix4?.multiplyByTranslation
       ? new RoofWindsock(C, this.scene, mount, fade) : null;
-    const heldBase = {primitive, extras, windsock, key, mesh: source, far, fade, origin};
+    const heldBase = {primitive, extras, later, windsock, key, mesh: source, far, fade, origin};
     this.byId.set(id, heldBase);
     if (windsock) this.showWindsock(heldBase, eye && origin ? distanceBetween(eye, origin) : 0);
     return primitive;
@@ -723,11 +732,18 @@ export class BaseStructures {
   // Which bases the camera is near enough to. A base is the size of a doorway
   // and there are at most a couple of dozen of them, so this is one distance
   // each, on the frame the lamps are already being walked on.
-  tick() {
+  //
+  // A base that comes near enough is built in that frame: one of them, the nearest, and none where `admit` says the
+  // frame already has its share of building to do. Built a kilometre before it is shown, it can wait its turn. Behind a
+  // cover nobody waits for a frame: `spendMs` is how long such a frame may go on building.
+  tick(admit = true, spendMs = 0) {
     const camera = this.scene?.camera?.positionWC;
     this.setLit(sunLit(this.C, this.scene));
-    if (this.visible) for (const [id, item] of this.waiting) {
-      if (!camera || distanceBetween(camera, item.origin) <= item.far + 1000) this.set(id, item);
+    if (this.visible && admit) {
+      const until = spendMs > 0 ? performance.now() + spendMs : 0;
+      let built = false;
+      while (this.buildNext(camera)) {built = true; if (!(performance.now() < until)) break;}
+      if (built) this.scene.requestRender?.();
     }
     let shown = 0;
     for (const held of this.byId.values()) {
@@ -743,6 +759,29 @@ export class BaseStructures {
     }
     return shown;
   }
+  // The nearest thing that is near enough to be built: a building's mass, or a finer tier of one that stands. `count`
+  // answers how many there are instead.
+  buildNext(camera, count = false) {
+    let next = null, least = Infinity, due = 0;
+    const offer = (reach, origin, build) => {
+      const away = camera && origin ? distanceBetween(camera, origin) : 0;
+      if (away > reach + 1000) return;
+      due++;
+      if (away < least) {next = build; least = away;}
+    };
+    for (const [id, item] of this.waiting) offer(item.far, item.origin, () => this.set(id, this.waiting.get(id)));
+    for (const held of this.byId.values()) for (const part of held.later) {
+      offer(Math.min(part.reach, held.far), held.origin, () => {
+        held.later.splice(held.later.indexOf(part), 1);
+        held.extras.push(part.make(held.primitive.modelMatrix));
+      });
+    }
+    if (count) return due;
+    next?.();
+    return next !== null;
+  }
+  // What is near enough and not built yet: the first view waits for it (initial_view.js).
+  get pending() {return this.visible ? this.buildNext(this.scene?.camera?.positionWC, true) : 0;}
   clear(id) {
     if (this.waiting.delete(id)) return true;
     const held = this.byId.get(id);

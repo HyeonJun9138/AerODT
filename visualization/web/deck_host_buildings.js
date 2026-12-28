@@ -13,6 +13,7 @@
 // deck's own outline, so only the ones that reach outside it are returned.
 // Presentation only. Nothing is removed from any data; take the vertiport away
 // and its buildings are back.
+import {atOnce, inTurns} from './in_turns.js';
 
 // One cell of the building service, in degrees (the extruded city's own).
 export const CELL_DEGREES = 0.01;
@@ -105,9 +106,13 @@ export function hostOutline(outer, {metres = HOST_OUTSET_M, limit = HOST_POINTS_
 // stands in. `decks` are the decks' own outlines ([{longitude, latitude}, ...]
 // each); `clips` the same decks as the mesh is already cut to them. `overlaps`
 // and `inside` are the footprint tests the map uses everywhere else.
-export function hostOutlines(decks, clips, buildings, {overlaps, inside, limit = HOSTS_MAX} = {}) {
+export function hostOutlines(decks, clips, buildings, tests) {return atOnce(outlineSteps(decks, clips, buildings, tests));}
+// The same search as steps: it may be left after every few buildings.
+function* outlineSteps(decks, clips, buildings, {overlaps, inside, limit = HOSTS_MAX} = {}) {
   const hosts = [], seen = new Set();
+  let at = 0;
   for (const building of buildings ?? []) {
+    if ((++at & 15) === 0) yield;
     for (const part of building?.rings ?? []) {
       const outer = part?.outer;
       if (!Array.isArray(outer) || outer.length < 4 || !overlaps(decks, outer)) continue;
@@ -177,7 +182,8 @@ function* nearby(cells,middle,east,north,span) {
 // How far beyond its own outline the mesh round one deck may be cleared: 0 for
 // a deck that stands in no building; otherwise out to the nearest neighbour
 // left standing, less a gap, and at most `HOST_REACH_M`.
-export function hostReach(deck, buildings, {overlaps, limit = HOST_REACH_M, cells} = {}) {
+export function hostReach(deck, buildings, tests) {return atOnce(reachSteps(deck, buildings, tests));}
+function* reachSteps(deck, buildings, {overlaps, limit = HOST_REACH_M, cells} = {}) {
   const middle = deck.reduce((sum, point) => [sum[0] + point.longitude / deck.length, sum[1] + point.latitude / deck.length], [0, 0]);
   const east = METRES_PER_DEGREE * (Math.cos(middle[1] * Math.PI / 180) || 1e-9), north = METRES_PER_DEGREE;
   const local = (longitude, latitude) => [(longitude - middle[0]) * east, (latitude - middle[1]) * north];
@@ -185,7 +191,9 @@ export function hostReach(deck, buildings, {overlaps, limit = HOST_REACH_M, cell
   const span = Math.max(...ring.map(([x, y]) => Math.hypot(x, y))) + limit + NEIGHBOUR_GAP_M;
   let hosted = false, nearest = Infinity;
   const candidates = cells ? nearby(cells,middle,east,north,span) : buildings;
+  let at = 0;
   for (const building of candidates ?? []) {
+    if ((++at & 15) === 0) yield;
     for (const part of building?.rings ?? []) {
       const outer = part?.outer;
       if (!Array.isArray(outer) || outer.length < 4) continue;
@@ -258,8 +266,14 @@ export class HostBuildings {
       try {await this.cell(key, column, row, signal);}
       catch {failed.push(key);}
     }));
+    // From here on it is arithmetic over every building of some fifty cells: 88 ms in one piece on a fast desktop, in
+    // the middle of the first gesture. It takes turns with the pictures instead (in_turns.js).
+    return inTurns(this.surveySteps(decks ?? [], clips, wanted, failed));
+  }
+  * surveySteps(decks, clips, wanted, failed) {
     const buildings = [], cells = [];
     for (const key of wanted.keys()) {
+      yield;
       const items=this.cells.get(key);
       if(!items?.length)continue;
       let box=this.extents.get(items);
@@ -267,9 +281,10 @@ export class HostBuildings {
       cells.push({items,box});
       for(const building of items)buildings.push(building);
     }
-    const hosts = hostOutlines(decks, clips, buildings, {overlaps: this.overlaps, inside: this.inside});
+    const hosts = yield* outlineSteps(decks, clips, buildings, {overlaps: this.overlaps, inside: this.inside});
     // One answer per deck, in the order the decks were given.
-    const reaches = (decks ?? []).map(deck => hostReach(deck, buildings, {overlaps: this.overlaps, cells}));
+    const reaches = [];
+    for (const deck of decks) {reaches.push(yield* reachSteps(deck, buildings, {overlaps: this.overlaps, cells})); yield;}
     return {hosts, reaches, failed, cells: wanted.size};
   }
 }

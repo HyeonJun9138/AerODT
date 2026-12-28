@@ -242,6 +242,23 @@ test('the map draws the whole plan once and then only moves the aircraft', () =>
   assert.equal(entities.values.length, 0, 'clearing the plan takes it all off');
 });
 
+test('the line down to the ground is moved with the aircraft, never handed to Cesium as a new shape', () => {
+  class CallbackProperty {constructor(read, isConstant) {Object.assign(this, {read, isConstant});} getValue() {return this.read();}}
+  const entities = new Entities(), layer = new FlightLayer({...C, CallbackProperty}, {entities, scene: {primitives: new Primitives()}});
+  layer.show(PLAN);
+  const {polyline} = entities.values.find(e => e.polyline && !e.aerodtFlight), {positions} = polyline;
+  assert.equal(positions.isConstant, false, 'a line that may move is not put in a batch');
+  let written = 0;
+  Object.defineProperty(polyline, 'positions', {get: () => positions, set: () => {written++;}});
+  for (const seconds of [55, 80, 105]) {
+    const {position} = sampleFlight(PLAN, seconds);
+    layer.moveTo(sampleFlight(PLAN, seconds));
+    assert.deepEqual(positions.getValue().map(p => [p.x, p.y, p.z]),
+      [[position.longitude, position.latitude, 0], [position.longitude, position.latitude, position.altitude_m]]);
+  }
+  assert.equal(written, 0);
+});
+
 test('the model is turned to fly the path it is on, not ninety degrees across it', () => {
   const entities = new Entities();
   const layer = new FlightLayer(C, {entities, scene: {primitives: new Primitives()}},

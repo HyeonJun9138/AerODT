@@ -20,7 +20,7 @@
 .fs-steps { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .fs-steps select.fs-jump { display: none; }
 @container studio-bar (max-width: 510px) {
-  .fs-steps:has(.fs-jump) > :not(.fs-jump) { display: none; }
+  .fs-steps:has(.fs-jump) > :is(.fs-step, .fs-steps__gap) { display: none; }
   .fs-steps select.fs-jump { display: block; width: 100%; min-width: 0; max-width: 136px; }
   .studio-shell__views:has(.fs-jump), .studio-shell__views:has(.fs-jump) .studio-shell__slot { min-width: 0; flex: 1 1 100px; }
 }

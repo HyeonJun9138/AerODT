@@ -25,7 +25,9 @@ test('arrival needs the attached airframe, its parts, then two settled view samp
  const token=h.prep.start(a.position);h.prep.arrive(token);
  assert.equal(h.events.at(-1).ready,0);
  a.modelPartsPending=false;a.modelAttached=false;h.prep.update(true);assert.equal(h.events.at(-1).ready,0);
- a.modelAttached=true;a.upgrade={};h.prep.update(true);assert.equal(h.events.at(-1).ready,0);
+ // The cabin's file is here: the exchange is moments away. While it is on the line the exterior stands, and the view is ready.
+ a.modelAttached=true;a.upgrade={model:{}};h.prep.update(true);assert.equal(h.events.at(-1).ready,0);
+ a.upgrade={};h.prep.update(true);assert.equal(h.events.at(-1).phase,'facilities');
  a.upgrade=null;h.prep.update(true);assert.equal(h.events.at(-1).phase,'facilities');
  waiting=null;h.time(180);h.prep.update();assert.ok(h.prep.active);
  waiting='terrain';h.time(350);h.prep.update();assert.equal(h.events.at(-1).phase,'terrain');

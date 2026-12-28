@@ -18,11 +18,14 @@
     "communication/external/satellite",
     "communication/external/vworld.py",
     "communication/external/vworld_far.py",
+    "communication/external/vworld_join.py",
     "communication/external/vworld_prefetch.py",
     "communication/external/vworld_texture.py",
     "communication/external/vworld_texture_worker.py",
     "communication/external/weather_source.py",
-    "data/imagery"
+    "data/imagery",
+    "tests/web_live/test_vworld_background_work.py",
+    "tests/web_live/test_vworld_join.py"
   ],
   "must_not_import": [
     "server",

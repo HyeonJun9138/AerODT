@@ -28,3 +28,16 @@ test('the server-bundled national data identifies major operating regions offlin
   assert.equal(map.lookup({longitude:125,latitude:35}),null);
   assert.ok(data.features.length>150);assert.ok(data.source.url.startsWith('https://'));
 });
+
+test('the national file is read in two tasks, by the editors only, and not by an entry to the map',async()=>{
+  const steps=[],asked=[];
+  const answer={ok:true,json:async()=>{steps.push('read');return {type:'FeatureCollection',features:[feature('a','첫시',[square(126,37,1)])]};}};
+  const map=await module.loadCityBoundaries({fetch:async url=>{asked.push(url);return answer;},pause:async()=>steps.push('pause')});
+  assert.deepEqual(steps,['read','pause']);
+  assert.match(asked[0],/\/planning\/geography\/korea_cities_\d{8}\.json$/);
+  assert.equal(map.lookup({longitude:126.5,latitude:37.5})?.name,'첫시');
+  await assert.rejects(module.loadCityBoundaries({fetch:async()=>({ok:false,status:404}),pause:async()=>{}}),/404/);
+  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
+  assert.equal(app.match(/loadCityBoundaries\(/g).length,1);
+  assert.match(app,/new EditorLocationHint\(\{[^}]*\}\)\)\.name,\s*loadCities:\(\)=>loadCityBoundaries\(/);
+});

@@ -1,11 +1,16 @@
 // A parsed GLB may still be detached or compiling the rotor/tilt materials.
+// A cabin rig whose file is still on the line is not waited for: its aircraft
+// is drawn by the exterior until then. Once the file is here the exchange is
+// moments away, and a view that opens before it would show it.
 export function aircraftReady(item){
   return Boolean(item.model&&item.model.ready!==false&&!item.loading&&item.modelTexturesReady!==false&&
-    !item.modelPartsPending&&item.modelAttached!==false&&!item.upgrade);
+    !item.modelPartsPending&&item.modelAttached!==false&&!(item.upgrade&&(item.upgrade.model||item.upgrade.exterior)));
 }
 
 // Only the models requested at this camera's LOD can delay the view.
-// Hidden, distant, disabled and failed assets retain their normal fallbacks.
+// Hidden, distant, disabled and failed assets retain their normal fallbacks,
+// and what is prepared for later (entity_scene.js warmAsset, prepareRigs) goes
+// on behind the open map: nothing of it is in the picture.
 export function pendingView(globe,{includeFleet=false,scenarioEntry=false,expectAircraft=false}={}){
   const entities=globe.entityScene,ports=globe.vertiportLayer;
   // Publishing and opening the clock can both finish before the first fleet
@@ -24,16 +29,13 @@ export function pendingView(globe,{includeFleet=false,scenarioEntry=false,expect
     // frustum. Its own readView does not opt into this outer entry check.
     if(destination)return 'preparing';
   }
-  if(includeFleet&&entities?.layers?.uam?.visible&&entities.layers.uam.showModels!==false){
-    for(const entry of entities.warmed?.values()??[])if(entry.pending)return 'preparing';
-  }
   if(entities?.stats?.models||entities?.pendingModels){
     for(const item of entities.frameItems){
       if(item.lod==='model'&&!item.failed&&entities.assets.has(item.assetId)&&
          entities.layers[item.entity.kind]?.visible&&entities.layers[item.entity.kind].showModels!==false&&!aircraftReady(item))return 'preparing';
     }
   }
-  if(ports?.visible!==false&&(ports?.placements?.size||ports?.facilityDetail?.pendingVisible||ports?.pilotDetail?.pendingVisible))return 'facilities';
+  if(ports?.visible!==false&&(ports?.placements?.size||ports?.decksPending||ports?.facilityDetail?.pendingVisible||ports?.pilotDetail?.pendingVisible))return 'facilities';
   const routes=globe.routeLayer;
   if(includeFleet&&routes&&routes.visible!==false){
     if(routes.pendingPlacement&&!routes.owned.length)return 'routes';

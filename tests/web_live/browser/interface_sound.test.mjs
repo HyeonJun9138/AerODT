@@ -86,6 +86,41 @@ test('nothing is opened by loading or constructing; the first press makes the co
   assert.equal(p.context.started[0].buffer.length, Math.round(.9 * 48000));
 });
 
+test('a drag on the map does not open the audio device; the click after a plain press does', () => {
+  const p = page(), map = p.add(['canvas']);
+  const press = () => map.dispatchEvent(miniEvent('pointerdown', {isTrusted: true}));
+  press();
+  assert.equal(p.sound.context, null, 'opening it takes a frame or two, and a drag has just begun');
+  p.press(map);
+  assert.equal(p.sound.context, p.context);
+  // Once it is open, a press may wake it again: that costs nothing.
+  p.context.state = 'suspended';
+  press();
+  assert.equal(p.context.state, 'running');
+});
+
+// The map answers a pick at the end of the press, before the browser sends the click (Cesium's LEFT_CLICK, in the browser
+// 2026-12-29), and the browser sends a click after a drag as well.
+test('the first pick on the map is heard, and after a drag the device is opened once the map rests', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const p = page(), map = p.add(['canvas']);
+  const at = (type, x) => map.dispatchEvent(miniEvent(type, {isTrusted: true, clientX: x, clientY: 40}));
+  at('pointerdown', 10); at('pointerup', 190); p.press(map);
+  t.mock.timers.tick(500);
+  assert.equal(p.sound.context, null, 'the map still glides when a drag ends');
+  at('pointerdown', 10); t.mock.timers.tick(5000);
+  assert.equal(p.sound.context, null, 'nor in the next drag');
+  at('pointerup', 12);
+  soundCue('ui.pick', {variant: 'aircraft'}, p.document);
+  assert.equal(p.context.started.length, 1);
+  const q = page();
+  q.add(['canvas']).dispatchEvent(miniEvent('pointerdown', {isTrusted: true, clientX: 0, clientY: 0}));
+  q.document.body.children.at(-1).dispatchEvent(miniEvent('pointerup', {isTrusted: true, clientX: 90, clientY: 0}));
+  t.mock.timers.tick(2000);
+  soundCue('ntf.warning', {}, q.document);
+  assert.equal(q.context.started.length, 1, 'a warning is heard though the map was only dragged');
+});
+
 test('a press sounds by what was pressed: primary, segment, switch, card, and silence for the rest', () => {
   const p = page();
   const primary = p.add(['button.adt-btn.adt-btn--primary']), plain = p.add(['button.adt-btn']), icon = p.add(['button.adt-btn.adt-icon-btn']);

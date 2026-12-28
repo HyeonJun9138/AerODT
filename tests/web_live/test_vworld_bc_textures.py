@@ -166,7 +166,7 @@ def test_astc_worker_converts_only_local_bc_and_preserves_cached_metadata(tmp_pa
             assert not records.has(_tile_record_key('Seoul/leaf.b3dm', 'full', 'webp'))
             metadata, _ = await client.tiles3d(root, codec='astc')
             assert metadata == direct
-            assert b'leaf.b3dm?v=7&codec=astc' in metadata and b'tileset.json?v=10&codec=astc' in metadata
+            assert b'leaf.b3dm?v=9&codec=astc' in metadata and b'tileset.json?v=10&codec=astc' in metadata
             assert json.loads(metadata)['extras']['aerodtTextureCodec'] == 'astc'
             index = await client.tile_index(12698, 3757, 'astc')
             key = '/api/visualization/vworld/3d/' + root + '?v=10&codec=astc'
@@ -193,7 +193,7 @@ def test_astc_public_relay_uses_own_cache_and_downgrades_without_native_encoder(
         return httpx.Response(200, content=tile)
     client = VWorldClient(None, "", public_tiles_only=True, transport=httpx.MockTransport(handle))
     with TestClient(app_with(client)) as web:
-        url = '/api/visualization/vworld/3d/a.b3dm?v=7&codec=astc'
+        url = '/api/visualization/vworld/3d/a.b3dm?v=9&codec=astc'
         res = web.get(url)
         assert res.status_code == 200 and '86400' in res.headers['cache-control']
         doc, binary = parts(res.content)
@@ -272,10 +272,10 @@ def test_bc_tileset_carries_the_codec_to_every_mesh_and_nested_tileset():
     client = VWorldClient(None, "", public_tiles_only=True)
     bc = json.loads(client._relay_document(json.loads(json.dumps(document)), "Seoul/tileset.json", "bc"))
     root = bc["root"]
-    assert root["content"]["uri"].endswith("/Seoul/parent.b3dm?v=6&codec=bc&texture=overview")
-    assert root["children"][0]["content"]["uri"].endswith("/Seoul/leaf.b3dm?v=6&codec=bc")
+    assert root["content"]["uri"].endswith("/Seoul/parent.b3dm?v=8&codec=bc&texture=overview")
+    assert root["children"][0]["content"]["uri"].endswith("/Seoul/leaf.b3dm?v=8&codec=bc")
     assert root["children"][1]["content"]["uri"].endswith("/Seoul/$S_from_tileset.json?v=9&codec=bc")
-    assert root["children"][2]["content"]["uri"].endswith("/Seoul/photo.jpg?v=6"), "codec-free files are not re-encoded"
+    assert root["children"][2]["content"]["uri"].endswith("/Seoul/photo.jpg?v=8"), "codec-free files are not re-encoded"
     assert bc["extras"]["aerodtTextureCodec"] == "bc", "the page learns what it was served"
     webp = json.loads(client._relay_document(json.loads(json.dumps(document)), "Seoul/tileset.json"))
     assert "codec=" not in json.dumps(webp) and "aerodtTextureCodec" not in webp["extras"]
@@ -300,8 +300,8 @@ def test_codecs_are_cached_and_saved_separately_and_unknown_codecs_are_refused(t
         assert records.get(_tile_record_key("a.b3dm", "full", "bc")) is not None
         assert records.get(_tile_record_key("a.b3dm", "full")) is None
         assert _tile_record_key("a.b3dm", "full") == "v5-gzip1:a.b3dm:full", "saved WebP entries keep their keys"
-        assert _tile_record_key("a.b3dm", "full", "bc") == "v2-bc-gzip1:a.b3dm:full:bc"
-        assert _tile_record_key("t.json", "full", "bc") == "v5-bc-meta-far-split-gzip1:t.json:full:bc", "no BC document from before the codec marker, the split or the far level"
+        assert _tile_record_key("a.b3dm", "full", "bc") == "v3-bc-joined-gzip1:a.b3dm:full:bc"
+        assert _tile_record_key("t.json", "full", "bc") == "v6-bc-meta-joined-gzip1:t.json:full:bc", "no BC document from before the codec marker, the split, the far level or the joined meshes"
     assert len(seen) == 1
 
 

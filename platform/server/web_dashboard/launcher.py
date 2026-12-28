@@ -19,7 +19,7 @@ if __name__ == '__main__' and not native.prepare():  # the imports below load th
 from communication.web.domains.drone.camera_websocket import CameraWebSocketProtocol
 from data.ingestion.saved_gp import load_saved_gp
 from server.web_dashboard.application import ROOT, create_app, load_config
-from server.simulation_host.network_access import add_network_options, serve_dashboard
+from server.simulation_host.network_access import KEEP_ALIVE_SECONDS, add_network_options, serve_dashboard
 from server.simulation_host.release import NoticeServer
 from server.simulation_host.desktop_storage import check_desktop_port, desktop_paths, desktop_storage
 from server.web_dashboard.credentials import configure_airspace, configure_cesium, configure_opensky, configure_vworld
@@ -252,7 +252,8 @@ def run_dashboard(args, host, url, open_dashboard):
         # On Windows an abruptly closed browser can leave wait_closed()
         # pending even after the listening socket and requests are gone.
         # Allow workspace teardown after the update countdown.
-        host='127.0.0.1',port=args.port,workers=1,ws=CameraWebSocketProtocol,timeout_graceful_shutdown=4))
+        host='127.0.0.1',port=args.port,workers=1,ws=CameraWebSocketProtocol,timeout_graceful_shutdown=4,
+        timeout_keep_alive=KEEP_ALIVE_SECONDS))
     stopped = threading.Event()
 
     def open_when_ready():

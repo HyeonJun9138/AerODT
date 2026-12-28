@@ -104,15 +104,17 @@ test('KP2 source logo PNGs are embedded without repainting and only bounded surf
   assert.equal(layout.marks.filter(m=>m.surface==='Top').length,2);
 });
 
-test('KP-2A compact exterior respects draw budget, articulated pivots, rotor exposure and wheel datum',async()=>{
-  const {flight_visual:rig}=JSON.parse(readFileSync(new URL('kp2a/asset.json',lib),'utf8'));
-  const doc=await load('kp2a','flight_kp2a_compact_model.glb'),base=await load('kp2a',rig.distant_path);
+for(const id of ['kp2a','kp2a_skid'])test(`${id} compact exterior respects draw budget, articulated pivots, rotor exposure and ground datum`,async()=>{
+  const {flight_visual:rig}=JSON.parse(readFileSync(new URL(`${id}/asset.json`,lib),'utf8'));
+  const doc=await load(id,rig.compact_path),base=await load(id,rig.distant_path);
   const root=doc.getRoot(),primitives=root.listMeshes().flatMap(m=>m.listPrimitives());
   assert.ok(primitives.length<=20);
   const triangles=primitives.reduce((n,p)=>n+p.getIndices().getCount()/3,0);
   assert.ok(triangles>0 && triangles<=30000);
   const bounds=getBounds(root.listScenes()[0]);
-  assert.ok(Math.abs(bounds.min[1])<.002);
+  // On the wheels or skids of the exterior it takes turns with, and those on the deck.
+  const ground=getBounds(base.getRoot().listScenes()[0]).min[1];
+  assert.ok(Math.abs(bounds.min[1]-ground)<.002 && Math.abs(ground)<.003);
   assert.ok(Math.abs(extent(doc)-rig.measured_extent_m)<.01);
   const node=(d,id)=>d.getRoot().listNodes().find(n=>n.getName()===id);
   for(const part of [...rig.rotors.nodes,...rig.rotors.tilt.nodes]){

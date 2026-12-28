@@ -32,7 +32,7 @@
 | 묶음 | 토큰 |
 |---|---|
 | 바탕 | `--adt-color-bg`, `--adt-ambient-1, 2, 3` |
-| 면 | `--adt-color-surface-page`(지도 없는 페이지의 카드), `-overlay`(지도 위 유리), `-overlay-solid`, `-raised`, `-raised-hover`, `-pressed` |
+| 면 | `--adt-color-surface-page`(지도 없는 페이지의 카드), `-overlay`(지도 위 유리), `-overlay-solid`, `-under`(지도 위 유리의 밑색. 도시 화면의 낮과 밤 평균색이라 색조가 그대로다. 움직이는 지도 위의 면에는 `backdrop-filter`를 쓰지 않는다), `-raised`, `-raised-hover`, `-pressed` |
 | 입력, 선택 | `--adt-color-field`, `-field-border`(입력칸), `--adt-color-track`, `-thumb`, `--adt-shadow-thumb`(구분 선택과 스위치) |
 | 선 | `--adt-color-border`, `--adt-color-border-strong` |
 | 글자 | `--adt-color-text-1, 2, 3`. 어느 면 위에서도 4.5:1 이상 |

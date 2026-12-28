@@ -1,4 +1,5 @@
 import {updateReadout,updateAttribute} from './dom_builder.js';
+import {afterPaint} from './after_paint.js';
 import {arriveAtManualAircraft} from '../../solutions/aam/integrated_operations/ui/cockpit/manual_assignment_arrival.js';
 import {CockpitEntryScreen} from '../../solutions/aam/integrated_operations/ui/cockpit/cockpit_entry_screen.js';
 import {ManualFlightSession} from '../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_session.js';
@@ -100,7 +101,7 @@ import {paintThumbnail} from '/visualization/vertiport_thumbnail.js';
 import {PlaceMenu} from './place_menu.js';
 import {RoutePanel} from '../../solutions/aam/integrated_operations/ui/planning/route_panel.js';
 import {EditorLocationHint} from '../../solutions/aam/integrated_operations/ui/planning/editor_location_hint.js';
-import {CityBoundaryIndex} from '../../solutions/aam/integrated_operations/ui/planning/city_boundaries.js';
+import {loadCityBoundaries} from '../../solutions/aam/integrated_operations/ui/planning/city_boundaries.js';
 import {PlanPanel} from '../../solutions/aam/integrated_operations/ui/planning/plan_panel.js';
 import {SingleFlightBar} from '../../solutions/aam/integrated_operations/ui/planning/single_flight_bar.js';
 import {DemandPanel} from '../../solutions/aam/integrated_operations/ui/planning/demand_panel.js';
@@ -1046,10 +1047,11 @@ let planPanel=createPanel(PlanPanel,{api:planApi,demandPanel,departure,onManual:
     return liveGlobe?liveGlobe.groundHeights(points,{failed:null,signal}):null;
   },
   requireTerrain:true,
+  // A record shown again on the open map has no cover over it, a flight started from its page does (flightOnMap).
   waitForScene:async({signal})=>{
     const globe=liveGlobe,flight=globe.flightLayer,generation=flight.modelLoadGeneration;
     await flight.waitForFrame({signal});
-    await globe.waitForActiveView({signal,isCurrent:()=>globe===liveGlobe&&flight.plan&&
+    await globe.waitForActiveView({signal,inView:!mapForFlight,isCurrent:()=>globe===liveGlobe&&flight.plan&&
       generation===flight.modelLoadGeneration});
   },
   deckTop:id=>liveGlobe?.deckTopOf(id) ?? null});
@@ -1459,11 +1461,8 @@ try {
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const destinationLoading=new DestinationLoading({document});
   const editorLocationHint=new EditorLocationHint({document,
-    lookup:async(point,signal)=>(await routeApi.place(point.latitude,point.longitude,{signal})).name});
-  let cityBoundariesLoading=null;
-  const preloadCityBoundaries=()=>cityBoundariesLoading??=getJSON('/solutions/aam/integrated_operations/ui/planning/geography/korea_cities_20260701.json',
-    {signal:startupController.signal}).then(data=>editorLocationHint.setCityIndex(new CityBoundaryIndex(data)))
-    .catch(()=>editorLocationHint.setCityIndex(null));
+    lookup:async(point,signal)=>(await routeApi.place(point.latitude,point.longitude,{signal})).name,
+    loadCities:()=>loadCityBoundaries({signal:startupController.signal})});
   window.addEventListener('pagehide',()=>editorLocationHint.destroy(),{once:true});
   const globe=new LiveGlobe(globalThis.Cesium,'globe',{reducedMotion,onHover:(entity,pointer,airspace)=>selectionPanel.hover(entity,pointer,airspace),opening:browserDisplay.opening,
     loadFlightTrack:id=>operationsWatch?operationsWatch.track(id):defaultFlightTrack(id),
@@ -1932,7 +1931,6 @@ try {
     watchWhileVisible();
     await libraryPanel.sync();
     if(uam){
-      void preloadCityBoundaries();
       // What only the page knows about the moment: how fast the day is being run, whether the
       // pilot is out on the deck on foot, and the door of the aircraft being flown by hand.
       const soundMoment=()=>{
@@ -2449,6 +2447,10 @@ try {
     if($('loading').dataset.phase==='leaving')$('loading').hidden=true;
     // The shared map is prepared behind the loading screen: it is drawn throughout.
     const releaseMap=mapRest.hold();
+    // While the map is made ready: the styles of the first window, and for monitoring the day and its tracks.
+    workWindows.prepareStyles();
+    const watchDay=monitoring?pageModules.operations_watch().then(page=>page.openWatchDay(startupController.signal)):null;
+    watchDay?.catch(()=>{});
     try{
       studioShell.close();
       await readyMap(solution.domain,(stage,state)=>cover.mapStage(stage,state));
@@ -2460,13 +2462,14 @@ try {
         await planPanel.setReplayVisible(false);
         scenarioControl.setAside(true);
         globe.setSingleReplay(false);
-        operationsWatch=new OperationsWatch({document,window,globe,applySceneLook,
+        operationsWatch=new OperationsWatch({document,window,globe,applySceneLook,ahead:watchDay,
           openPort:id=>vertiportPanel.showInfo(id),
           choices:mapSceneChoices,normalize:sceneLook,settings:sceneLookControl.row,
           readLook:()=>sceneLookControl.value,rested:mapRested,
           focus:id=>operationsFocus.aircraft(id),onFrame:snapshot=>selectionWindows?.observe(snapshot)});
         operationsWatch.start();
         stageRail.showTools(operationsWatch.tools);
+        await operationsWatch.drawn(1500);
       }
       applySolution(solution,item,shown);
       if(panel)selectOperationsPanel(panel);
@@ -2592,7 +2595,6 @@ try {
   // meanwhile (the operator, 2026-11-19): the code of every page it can open, and its own data
   // (shell/domain_loading.js). The globes of the satellite pages draw from the space pictures.
   const domainExtras={
-    uam:{map:()=>preloadCityBoundaries()},
     satellite:{space:()=>Promise.all([import('/visualization/orbit_scene.js'),
       preloadSpaceAssets({loadScene:()=>import('/visualization/space_scene.js')})])},
   };
@@ -2881,6 +2883,7 @@ try {
     }
     globe.setFollowCover(top,bottom);
   }
+  const readFollowCover=afterPaint(measureFollowCover);
   function syncCameraHeight(){
     const height=globe.followCameraHeight(),group=$('camera-height'),hidden=height===null;
     if(group.hidden!==hidden)group.hidden=hidden;
@@ -2957,7 +2960,7 @@ try {
   const interval=setInterval(()=>{
     if(mapRested)return;
     if(document.activeElement!==$('zoom'))$('zoom').value=100*Math.log(globe.range()/zoomFloor())/Math.log(globe.maximumZoomDistance/zoomFloor());
-    syncCameraHeight();measureFollowCover();
+    syncCameraHeight();readFollowCover();
     if(lastReceived && Date.now()-lastReceived>5000 && transportStatus==='ready')connectionStatus('stale','새 상태 수신 지연, 마지막 위치 유지');
     updateAttribute($('track'),'aria-pressed',replayPresentation?.selected?planPanel.following:globe.detailsTracked());
     if(manualFlight.running)manualFlight.panel.setInView(Boolean(globe.cockpit?.active)||mapViews.followed());

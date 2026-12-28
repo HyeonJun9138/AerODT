@@ -111,8 +111,9 @@
 .adt-docks[data-right="open"] .adt-dock--bottom{right:calc(var(--adt-dock-right,var(--adt-dock-side)) + 12px)}
 .adt-dock--bottom>.adt-float{width:min(100%,var(--adt-float-width,720px));max-height:min(44%,360px)}
 .adt-float{pointer-events:auto;box-sizing:border-box;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;max-height:100%;min-width:0;
-  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under);
+  box-shadow:var(--adt-shadow-overlay);
   color:var(--adt-color-text-1);font-size:var(--adt-text-small);line-height:var(--adt-leading)}
 .adt-float[hidden]{display:none}
 /* A panel of one line (an empty state) never gives way to a longer one in its dock: the long one scrolls instead.

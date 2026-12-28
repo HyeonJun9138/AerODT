@@ -129,8 +129,8 @@ vec3 softenDistance(vec3 color,float d){
   if(amount<.001)return color;
   vec2 uv=v_textureCoordinates,px=1.0/czm_viewport.zw;
   vec2 dx=vec2(px.x,0.0),dy=vec2(0.0,px.y);
-  vec3 l=texture(colorTexture,uv-dx).rgb,r=texture(colorTexture,uv+dx).rgb;
-  vec3 b=texture(colorTexture,uv-dy).rgb,t=texture(colorTexture,uv+dy).rgb;
+  vec3 l=textureLod(colorTexture,uv-dx,0.).rgb,r=textureLod(colorTexture,uv+dx,0.).rgb;
+  vec3 b=textureLod(colorTexture,uv-dy,0.).rgb,t=textureLod(colorTexture,uv+dy,0.).rgb;
   const vec3 y=vec3(.2126,.7152,.0722);
   float centre=dot(color,y);
   vec4 taps=vec4(dot(l,y),dot(r,y),dot(b,y),dot(t,y));
@@ -138,8 +138,8 @@ vec3 softenDistance(vec3 color,float d){
   float lo=min(centre,min(min(taps.x,taps.y),min(taps.z,taps.w)));
   amount*=smoothstep(.035,.17,hi-lo);
   if(amount<.001)return color;
-  float nearestDepth=min(min(texture(depthTexture,uv-dx).r,texture(depthTexture,uv+dx).r),
-                         min(texture(depthTexture,uv-dy).r,texture(depthTexture,uv+dy).r));
+  float nearestDepth=min(min(textureLod(depthTexture,uv-dx,0.).r,textureLod(depthTexture,uv+dx,0.).r),
+                         min(textureLod(depthTexture,uv-dy,0.).r,textureLod(depthTexture,uv+dy,0.).r));
   if(nearestDepth<.9999999){
     vec4 nearest=czm_windowToEyeCoordinates(gl_FragCoord.xy,nearestDepth);
     amount*=smoothstep(100.0,150.0,length(nearest.xyz)/max(nearest.w,.000001));
@@ -155,10 +155,10 @@ vec3 softenDistance(vec3 color,float d){
 // MRT and two-pass paths. This uses its existing textures, no extra draw.
 vec4 frontLayer(vec3 pixel){
   if(u_frontMode<=0.)return vec4(0.);
-  vec4 accum=texture(u_frontColor,v_textureCoordinates);
+  vec4 accum=textureLod(u_frontColor,v_textureCoordinates,0.);
   bool twoPass=u_frontMode>1.5;
   if(twoPass?accum.a<=0.:accum.a>=.9999)return vec4(0.);
-  float other=texture(u_frontWeight,v_textureCoordinates).r;
+  float other=textureLod(u_frontWeight,v_textureCoordinates,0.).r;
   float alpha=1.-clamp(twoPass?other:accum.a,0.,1.);
   float weight=twoPass?accum.a:other;
   if(weight<=0.||alpha<=.0001)return vec4(0.);
@@ -188,6 +188,15 @@ void main(){
     if(!solid||length(ground.xyz)/ground.w<length(eye.xyz)/eye.w)eye=ground;
     solid=true;
   }
+#endif
+#ifdef CITY_NIGHT
+  // Once, here, for every pixel (see night_street_shader.js). Taken where they are used, below
+  // four branches, they cost built-in graphics 16.9 ms a picture; from here 4.1 ms, and every
+  // pixel comes out the same.
+  vec3 seen=eye.xyz/eye.w,seenWorld=czm_inverseViewRotation*seen;
+  vec2 seenStreet=vec2(dot(seen,u_streetEast),dot(seen,u_streetNorth));
+  surfaceAcross=dFdx(seenWorld);surfaceAlong=dFdy(seenWorld);
+  streetAcross=dFdx(seenStreet);streetAlong=dFdy(seenStreet);
 #endif
   vec3 ray=normalize(czm_inverseViewRotation*normalize(eye.xyz));
   vec3 up=normalize(czm_viewerPositionWC);
@@ -494,7 +503,13 @@ export class SceneAtmosphere {
       fromSun:globe?.dynamicAtmosphereLightingFromSun,shadowDarkness:globe?.vertexShadowDarkness,
       atmosphere:scene.atmosphere?.dynamicLighting,sun:scene.sun?.show,moon:scene.moon?.show,
       skyPerFragment:sky?.perFragmentAtmosphere,skyIntensity:sky?.atmosphereLightIntensity,
-      fogVisual:scene.fog?.visualDensityScalar};
+      fogVisual:scene.fog?.visualDensityScalar,fogDrawn:scene.fog?.renderable};
+    // This pass draws the air, so terrainFog() below gives the engine's fog no weight in the picture.
+    // The engine worked it out all the same: light scattered along a ray for every corner of the
+    // city and the aircraft, then a colour for every pixel. On built-in graphics that was 5.7 ms
+    // of a 42.5 ms picture. (The ground does the same for its own haze and goes on doing so.)
+    // `enabled` stays: it decides which far tiles are worth loading.
+    if(scene.fog)scene.fog.renderable=false;
     this.active=true;
   }
   leave(){
@@ -522,6 +537,7 @@ export class SceneAtmosphere {
       if(saved.skyIntensity!==undefined)sky.atmosphereLightIntensity=saved.skyIntensity;
     }
     if(scene.fog&&saved.fogVisual!==undefined)scene.fog.visualDensityScalar=saved.fogVisual;
+    if(scene.fog&&saved.fogDrawn!==undefined)scene.fog.renderable=saved.fogDrawn;
     this.saved=null;
     scene.requestRender?.();
   }

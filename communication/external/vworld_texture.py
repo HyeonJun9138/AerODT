@@ -17,6 +17,10 @@ vworld_compressed_textures.js); the KTX2 files are not Basis-supercompressed
 and are understood only by that page adapter. ``astc`` encodes the same
 Lanczos samples as WebP directly into 4x4 LDR blocks in the worker. The
 phone uploads these blocks without decoding or transcoding them.
+
+Both GPU forms then leave as one picture and one mesh a tile (vworld_join). A
+saved tile of either form is a source too: of itself while its meshes are still
+apart, and of the forms for other devices.
 """
 import io
 import json
@@ -109,6 +113,13 @@ def _saved_blocks(data):
     if offset < 104 or offset + size != len(data) or raw != size or size != width * height // (1 if alpha else 2):
         raise ValueError("Invalid saved BC level")
     return (data[offset:], alpha), width, height
+
+
+def _saved_as_astc(glb, length, doc, saved):
+    """Whether a saved tile holds the phone's own blocks."""
+    starts = (28 + length + doc["bufferViews"][image["bufferView"]].get("byteOffset", 0) for _, image in saved)
+    return any(glb[start:start + 12] == KTX2_IDENTIFIER
+               and glb[start + 12:start + 16] == struct.pack("<I", VK_FORMAT_ASTC_4X4_UNORM_BLOCK) for start in starts)
 
 
 # ------------------------------------------------------------ BC (S3TC) codec
@@ -226,9 +237,34 @@ def _atlas_to_ktx2(crn, factor):
 
 
 # ------------------------------------------------------------------- b3dm
+def _joined(content):
+    """One picture and one mesh where the tile allows it (vworld_join)."""
+    try:
+        from communication.external.vworld_join import join_b3dm
+        return join_b3dm(content)
+    except Exception:
+        return content  # A layout nobody foresaw is shown as the provider cut it.
+
+
+def _apart(content):
+    """A saved tile as it was before its meshes were joined."""
+    if b'"aerodtPieces"' not in content:
+        return content
+    from communication.external.vworld_join import split_b3dm
+    return split_b3dm(content)
+
+
 def modernize_b3dm(content, *, decoder=decode_atlas, overview=False, codec="webp"):
     if codec not in CODECS:
         raise ValueError("Unknown texture codec")
+    if codec == "webp":
+        return _modern_b3dm(_apart(content), decoder, overview, codec)
+    if codec == "astc":
+        content = _apart(content)
+    return _joined(_modern_b3dm(content, decoder, overview, codec))
+
+
+def _modern_b3dm(content, decoder, overview, codec):
     if len(content) < 28 or content[:4] != b"b3dm":
         raise ValueError("Invalid b3dm")
     header = list(struct.unpack_from("<7I", content))
@@ -250,6 +286,8 @@ def modernize_b3dm(content, *, decoder=decode_atlas, overview=False, codec="webp
     saved = not legacy and codec in ('webp', 'astc')
     if saved:
         legacy = [(i, image) for i, image in enumerate(images) if image.get('mimeType') == 'image/ktx2']
+        if codec == 'astc' and _saved_as_astc(glb, length, doc, legacy):
+            return content  # Its pictures are what this phone needs already.
     if not legacy:
         return content
     if len(legacy) > MAX_ATLASES:

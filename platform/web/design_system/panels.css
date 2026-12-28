@@ -869,7 +869,10 @@ html:lang(en) :is(#main-workspace,.ww-content) .ww-settings-window .scene-look .
 :host #drawer-body[data-flight-setup=multi] .sim-flow-detail{padding-block:var(--adt-space-3);scrollbar-gutter:auto}
 :host #drawer-body[data-flight-setup=multi] :is(#plan-slot,#plan-multi,#demand-slot){height:100%;min-height:0;box-sizing:border-box}
 :host #demand-slot:has(.dm-guided){display:flex;flex-direction:column;gap:var(--adt-space-2);container:setup/inline-size}
-:host #demand-slot:has(.dm-guided)>:empty{display:none}
+/* Its empty lines hide themselves (.sim-error, .dm-note above). A rule that goes on after :has() must end in a class, an id
+   or a tag: one ending in a bare :empty here made the browser restyle every element of the page (814, for 4.4 ms instead
+   of 1.1 on a fast desktop, 36 ms on a phone) whenever anything on it was shown, hidden, added or emptied
+   (has_selectors.test.mjs). */
 :host .dm-guided{flex:1 1 auto;min-height:0;gap:var(--adt-space-3);overflow-y:auto;overscroll-behavior:contain}
 :host .dm-wizard{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:auto 1fr;flex:1 0 auto;min-width:0}
 :host .dm-wizard>.dm-step{display:contents}

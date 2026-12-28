@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {LiveGlobe} from '../../../visualization/web/globe.js';
+
+// A map that is asked for another look. `left` counts the draws left out for want of a program, as the compiler does.
+function map({look='realistic',covers=0,resting=false,space=false,...more}={}) {
+  const left={count:0},held=[],globe=Object.create(LiveGlobe.prototype);
+  class Cartesian3 {
+    static clone(p) {return {...p};}
+    static distance(a,b) {return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);}
+    static dot(a,b) {return a.x*b.x+a.y*b.y+a.z*b.z;}
+  }
+  class DrawCommand {}
+  DrawCommand.prototype.aerodtParallelCompile={deferred:()=>left.count};
+  const camera={positionWC:{x:0,y:0,z:0},directionWC:{x:1,y:0,z:0},positionCartographic:{height:300}};
+  const hands=new Map(),canvas={addEventListener(kind,f) {hands.set(kind,f);}};
+  Object.assign(globe,{C:{Cartesian3,DrawCommand},covers,resting,spaceScene:{active:space,leave() {this.active=false;},enter() {}},
+    sceneAtmosphere:{active:true,parameters:{look:{style:look}},pendingProgram:null},
+    viewer:{canvas,scene:{camera,context:{_gl:{}},requestRender() {}}},
+    holdPicture(item,options) {held.push(options);this.heldPicture={report:options.report};return true;},...more});
+  return {globe,held,left,camera,hands};
+}
+
+test('a change of the look keeps the old picture until nothing is left out of the new one', () => {
+  const m=map();m.globe.holdLook('classic');
+  assert.equal(m.held.length,1);
+  const {arrived,bounds}=m.held[0],atmosphere=m.globe.sceneAtmosphere;
+  // The ground and the city are left out of the first pictures, and come back as their programs are linked.
+  for(const count of [345,690,1031,1040]){m.left.count=count;assert.equal(arrived(),false);}
+  assert.equal(arrived(),false,'one whole picture');
+  atmosphere.pendingProgram={};assert.equal(arrived(),false,'whole but for the sky');
+  atmosphere.pendingProgram=null;assert.equal(arrived(),false);assert.equal(arrived(),true);
+  assert.ok(bounds[1]<=4000,'a program that never comes does not hold it for ever');
+});
+
+test('a view that has gone elsewhere meanwhile is not covered by the picture of the old one', () => {
+  const m=map({tracking:{}});m.globe.holdLook('classic');
+  const {arrived}=m.held[0];let left=0;
+  const next=()=>{m.left.count=left+=300;return arrived();}; // programs are still missing in every picture
+  // An aircraft that is followed moves on, and turns; the monitoring view goes to another place.
+  m.camera.positionWC={x:130,y:0,z:0};m.camera.directionWC={x:0,y:1,z:0};assert.equal(next(),false);
+  m.camera.positionWC={x:20000,y:0,z:0};assert.equal(next(),true);
+});
+
+test('whoever moves the map sees it move: a hand, a key, a journey to another place', () => {
+  const free=()=>{const m=map();m.globe.holdLook('classic');let left=0;return {...m,next:()=>{m.left.count=left+=300;return m.held[0].arrived();}};};
+  for(const kind of ['pointerdown','wheel']){const m=free();assert.equal(m.next(),false);m.hands.get(kind)();assert.equal(m.next(),true,kind);}
+  const turned=free();turned.camera.directionWC={x:Math.cos(.05),y:Math.sin(.05),z:0};assert.equal(turned.next(),true,'turned in place by a key');
+  const nudged=free();nudged.camera.positionWC={x:3,y:0,z:0};assert.equal(nudged.next(),true,'moved by a key');
+  const cut=free();cut.globe.watchNotice=true;assert.equal(cut.next(),true,'a place of the monitoring view');
+  const flight=free();flight.globe.approach={};assert.equal(flight.next(),true,'an approach');
+  const seat=free();seat.globe.cockpit={active:true};assert.equal(seat.next(),true,'the seat of an aircraft');
+  // With a loading card of its own the picture belongs to the place as well, and only the programs count here.
+  const both=free();both.globe.heldPicture={report:true};both.hands.get('wheel')();both.globe.approach={};assert.equal(both.next(),false);
+});
+
+// A page that can hold a picture, frame by frame.
+function page() {
+  const frames=new Set(),parts=[],cards=[];
+  const part=()=>({style:{},setAttribute() {},getContext:()=>({drawImage() {}}),remove() {parts.splice(parts.indexOf(this),1);}});
+  const plate=()=>({still:part});
+  const globe=Object.assign(Object.create(LiveGlobe.prototype),{items:new Map(),destinationReport:state=>cards.push(state.phase),handheld:true,
+    groundStands:()=>true,destinationSettled() {return this.settled;},settled:false,
+    entityScene:{layers:{uam:{labels:plate()}}},flightLayer:{names:plate()},
+    viewer:{canvas:{width:800,height:600,ownerDocument:{createElement:part}},container:{append:p=>parts.push(p)},
+      scene:{render() {},requestRender() {},postRender:{addEventListener(f) {frames.add(f);return ()=>frames.delete(f);}}}}});
+  return {globe,parts,cards,frame:()=>{for(const f of [...frames])f();},watchers:()=>frames.size};
+}
+
+test('a picture held for the look and one held for a place are one picture, which waits for both', () => {
+  for(const order of ['look first','place first']){
+    const p=page(),look={met:false},holdLook=()=>p.globe.holdPicture(null,{bounds:[0,4000],report:false,arrived:()=>look.met});
+    const holdPlace=()=>p.globe.holdPicture({entity:{entity_id:'a'}},{bounds:[0,4000]});
+    if(order==='look first')holdLook();else holdPlace();
+    const [still]=p.parts;assert.equal(p.parts.length,3,'the picture, the names of the day and the name of a planned flight');
+    if(order==='look first')holdPlace();else holdLook();
+    assert.equal(p.parts[0],still,'not one of a map without its programs');assert.equal(p.parts.length,3);assert.equal(p.watchers(),1);
+    assert.deepEqual(p.cards,['watch-aircraft'],'the card of the place stays: '+order);
+    look.met=true;p.frame();assert.ok(p.globe.heldPicture);
+    look.met=false;p.globe.settled=true;p.frame();assert.ok(p.globe.heldPicture);
+    look.met=true;p.frame();assert.equal(p.globe.heldPicture,null);assert.equal(p.watchers(),0);
+    assert.deepEqual(p.cards,['watch-aircraft','ready']);
+  }
+});
+
+test('a loading card is taken down while the picture of a look is up, and two looks in a row keep the first picture', () => {
+  const p=page(),met=[false,false];
+  p.globe.holdPicture(null,{bounds:[0,4000],report:false,arrived:()=>met[0]});
+  p.globe.reportDestination({phase:'ready'});assert.deepEqual(p.cards,['ready'],'somebody else\u2019s card');
+  const [still]=p.parts;p.globe.holdPicture(null,{bounds:[0,4000],report:false,arrived:()=>met[1]});
+  assert.equal(p.parts[0],still);met[0]=true;p.frame();assert.ok(p.globe.heldPicture);
+  met[1]=true;p.frame();assert.equal(p.globe.heldPicture,null);
+  // Two places in a row are two pictures, as before.
+  p.globe.holdPicture({entity:{entity_id:'a'}});const first=p.parts.at(-3);p.globe.holdPicture({entity:{entity_id:'b'}});
+  assert.ok(!p.parts.includes(first));p.globe.releasePicture(true);
+});
+
+test('nothing is held where nothing changes, or where a cover stands over the map already', () => {
+  for(const [given,next] of [[{},'realistic'],[{look:'classic'},'classic'],[{},'space'],[{look:'classic',space:true},'realistic'],
+    [{covers:1},'classic'],[{resting:true},'classic'],
+    [{cockpit:{active:true}},'classic'],[{entityScene:{manualDisplay:true}},'classic'],[{flightLayer:{sample:{manual:true}}},'classic']]){
+    const m=map(given);m.globe.holdLook(next);assert.equal(m.held.length,0,JSON.stringify([given,next]));
+  }
+  const first=map();first.globe.sceneAtmosphere.parameters=null;first.globe.holdLook('classic');
+  assert.equal(first.held.length,0,'the first look of the session');
+});
+
+test('the picture is taken before the look is changed', () => {
+  const m=map(),order=[];
+  m.globe.holdPicture=()=>{order.push('held');return true;};
+  m.globe.sceneAtmosphere.apply=look=>{order.push(look.style);return {look};};
+  m.globe.setSceneLook({style:'classic'},'medium');
+  assert.deepEqual(order,['held','classic']);
+  order.length=0;m.globe.setSceneLook({style:'space'},'medium');
+  assert.deepEqual(order,['classic'],'the satellite view has a cover of its own');
+});

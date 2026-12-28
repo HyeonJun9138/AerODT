@@ -11,7 +11,12 @@ function create(width,height){
 }
 self.onmessage=({data})=>{
   try{
-    if(data.layout){
+    if(data.picture){
+      // A deck for the map, whole (apron_ahead.js).
+      const {canvas:image,...painted}=paintApron(data.layout,data.name,(width,height)=>new OffscreenCanvas(width,height),data.options);
+      const bitmap=image.transferToImageBitmap();
+      self.postMessage({painted,bitmap},[bitmap]);
+    }else if(data.layout){
       // The page says how large (apron_upload.js APRON_PIXELS): a worker cannot tell a phone from a desktop.
       const {canvas:image,...painted}=paintApron(data.layout,data.name,create,
         {maxPixels:Number.isInteger(data.maxPixels)&&data.maxPixels>0?Math.min(data.maxPixels,4096):4096,maxPixelsPerMetre:48});

@@ -92,7 +92,7 @@ vec3 cityReflection(vec3 ec,vec3 normal,float rough,out float visibility) {
         vec2 uv=.5+.5*clip.xy/clip.w;
         vec2 border=min(uv,1.-uv);
         if(min(border.x,border.y)<.002)break;
-        float raw=texture(depthTexture,uv).r;
+        float raw=textureLod(depthTexture,uv,0.).r;
         float gap=-1.;
         if(raw<.9999999){
             vec4 q=czm_windowToEyeCoordinates(uv*czm_viewport.zw,raw);
@@ -116,13 +116,13 @@ vec3 cityReflection(vec3 ec,vec3 normal,float rough,out float visibility) {
     if(rough>1.)confidence*=1.-smoothstep(45.,190.,hi);
     // A small footprint softens individual panes in the moving reflection.
     vec2 stepY=vec2(.54*rough,1.17+rough*(1.04+1.66*smoothstep(100.,1260.,hi)))/czm_viewport.zw;
-    vec3 c=texture(colorTexture,hit).rgb*.42;
-    c+=.29*(texture(colorTexture,hit-stepY).rgb+texture(colorTexture,hit+stepY).rgb);
+    vec3 c=textureLod(colorTexture,hit,0.).rgb*.42;
+    c+=.29*(textureLod(colorTexture,hit-stepY,0.).rgb+textureLod(colorTexture,hit+stepY,0.).rgb);
     // Wet paving (rough above 1) is rougher than any water: draw the image
     // out further along the ray, so rows of windows merge into one streak.
     if(rough>1.){
         vec2 wide=stepY*2.6;
-        c=c*.6+.2*(texture(colorTexture,hit-wide).rgb+texture(colorTexture,hit+wide).rgb);
+        c=c*.6+.2*(textureLod(colorTexture,hit-wide,0.).rgb+textureLod(colorTexture,hit+wide,0.).rgb);
     }
     visibility=confidence;
     if(u_sun.z>0.)return c;

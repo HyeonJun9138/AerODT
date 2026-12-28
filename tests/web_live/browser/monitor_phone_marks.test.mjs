@@ -121,13 +121,13 @@ test('a watched aircraft whose only model is its full rig keeps it, and a mark t
   // The lean page gave back every full rig under the watched size, the air taxi's too, which has no exterior to go
   // back to: it was loaded and thrown away on alternate scans and its name jumped between two places.
   assert.match(scene, /hasLighterModel\(item\) \{return Boolean\(this\.visualOf\(item,\{distant:true\}\)\?\.distant\);\}/);
-  assert.match(scene, /!this\.destinationItems\?\.has\(item\)&&now>=\(item\.modelHeldUntil\?\?0\)&&this\.hasLighterModel\(item\)\)this\.releaseModel\(item\);/);
+  assert.match(scene, /!this\.destinationItems\?\.has\(item\)&&now>=\(item\.modelHeldUntil\?\?0\)&&this\.hasLighterModel\(item\)\)\{/);
   // The mark is not cut away when its model comes in.
   assert.match(scene, /const GLYPH_DISSOLVE_MS = 320;/);
   assert.match(scene, /else if\(glyph\.show && modelVisible && item\.glyphFade===undefined && this\.C\.Color\)\{/);
   assert.match(scene, /glyph\.show=wantsGlyph \|\| item\.glyphFade!==undefined;/);
   assert.match(scene, /if\(item\.glyphFade===undefined\)item\.billboard\.color=marked\?colour:this\.C\.Color\.WHITE;/);
   // The held picture of a far pick carries the names with it and lets them go with it.
-  assert.match(globe, /const names=this\.entityScene\.layers\?\.uam\?\.labels\?\.still\?\.\(\)\?\?null;/);
-  assert.match(globe, /if\(immediate\)\{held\.still\.remove\(\);held\.names\?\.remove\(\);return;\}/);
+  assert.match(globe, /names=\[this\.entityScene\.layers\?\.uam\?\.labels,this\.flightLayer\?\.names\]\.map\(plates=>plates\?\.still\?\.\(\)\)\.filter\(Boolean\);/);
+  assert.match(globe, /const parts=\[held\.still,\.\.\.held\.names\?\?\[\]\];\s*if\(immediate\)\{for\(const part of parts\)part\.remove\(\);return;\}/);
 });

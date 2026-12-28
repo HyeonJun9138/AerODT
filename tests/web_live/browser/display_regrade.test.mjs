@@ -91,3 +91,311 @@ test('the timing the grader reads is the same ring the readout does', () => {
   assert.ok(summary.p50Ms <= summary.p75Ms && summary.p75Ms <= summary.p95Ms, '같은 표본에서 정렬된 값');
   assert.equal(summary.samples, 59);
 });
+
+// A map gives every frame it draws. `cost(scale)` is what one of this display's frames costs at a buffer scale,
+// `lean`, `look` and `samples` note when each part of a change came.
+function drawn({mode = 'auto', tier = 'constrained', cost, width = 1118, height = 716}) {
+  const log = [], canvas = {style: {}, getContext: () => null};
+  let samples = 4, scale = 1, frame = 0;
+  const viewer = {canvas, container: {clientWidth: width, clientHeight: height}, useBrowserRecommendedResolution: true,
+    get resolutionScale() {return scale;}, set resolutionScale(value) {scale = value; log.push([frame, 'size', value]);},
+    scene: {requestRender() {}, get msaaSamples() {return samples;}, set msaaSamples(value) {samples = value; log.push([frame, 'samples', value]);}}};
+  const environment = {devicePixelRatio: 1, innerWidth: width, innerHeight: height,
+    addEventListener() {}, removeEventListener() {}, setTimeout() {}, clearTimeout() {},
+    matchMedia: () => ({addEventListener() {}, removeEventListener() {}}), document: null};
+  const display = new DisplayResolution(viewer, {environment, mode, onChange: () => log.push([frame, 'look'])});
+  display.tier = tier; display.result = {status: 'measured', samples: 30}; display.refresh({notify: false});
+  log.length = 0;
+  const timing = new FrameTiming();
+  let now = 0, lean = display.lean;
+  const run = (seconds, {moving = false, arrived = false, motion = 1} = {}) => {
+    for (const end = now + seconds * 1000; now < end;) {
+      now += cost(scale, now); frame++; timing.record(now);
+      display.observe({...timing.summary(), recentMs: timing.recentMs, lastMs: timing.lastMs, now, moving, arrived});
+      if (display.lean !== lean) {lean = display.lean; log.push([frame, 'layers', lean]);}
+      display.applyMotion(motion);
+    }
+  };
+  return {display, viewer, log, run, get frame() {return frame;}, get now() {return now;}, sizes: () => log.filter(([, kind]) => kind === 'size').map(([, , value]) => +value.toFixed(3))};
+}
+
+test('a floor step that shortens nothing is taken back within seconds and leaves the picture sharp', () => {
+  for (const mode of ['auto', 'sharp', 'efficient']) {
+    const d = drawn({mode, cost: () => 50});
+    d.run(20);
+    assert.deepEqual(d.sizes(), [.8, .64, 1], `${mode}: two sizes tried, then the whole buffer again`);
+    assert.equal(d.display.floor.stuck, true);
+    const [first, , last] = d.log.filter(([, kind]) => kind === 'size').map(([at]) => at);
+    assert.ok((last - first) * 50 < 3000, `${(last - first) * 50} ms of softer picture`);
+    d.run(120); assert.equal(d.sizes().length, 3, 'and not tried again');
+  }
+});
+
+test('a step kept is one that helps in both directions, and the steps after it are believed', () => {
+  // 20 ms of other work and 60 of pixels: 80 ms at the full size, 58 a step down, 45 two down, 36 three down.
+  const d = drawn({mode: 'sharp', cost: scale => 20 + 60 * scale ** 2});
+  d.run(30);
+  assert.deepEqual(d.sizes(), [.8, 1, .8, .64], 'taken back once to be sure');
+  assert.equal(d.display.floor.stuck, false); assert.ok(20 + 60 * d.viewer.resolutionScale ** 2 < 45);
+});
+
+test('frames that got shorter by themselves do not keep a step', () => {
+  // The machine was busy with something else until just after the step.
+  let step = null;
+  const d = drawn({cost: (scale, now) => {if (scale < 1) step ??= now; return step === null || now < step + 100 ? 60 : 48;}});
+  d.run(30);
+  assert.equal(d.viewer.resolutionScale, 1); assert.equal(d.display.floor.stuck, true);
+  assert.deepEqual(d.sizes(), [.8, 1]);
+});
+
+test('the floor is tried only on a view at rest, and a view that moved away is judged from both sizes', () => {
+  const cost = scale => 20 + 40 * scale ** 2;
+  const d = drawn({cost});
+  d.run(30, {moving: true}); assert.deepEqual(d.sizes(), [], 'a moving view has its own budget');
+  d.run(30, {arrived: true}); assert.deepEqual(d.sizes(), [], 'frames long with what arrived are no slow drawing');
+  while (!d.display.floor.trial) d.run(.05);
+  d.run(2, {moving: true}); assert.deepEqual(d.sizes(), [.8], 'nothing is resized under the hand');
+  d.run(5); assert.deepEqual(d.sizes(), [.8, 1, .8]); assert.equal(d.display.floor.proven, true);
+  // Moved while it was back at its full size: nothing is owed, and it is tried again from the start.
+  const again = drawn({cost});
+  while (again.display.floor.trial?.small === undefined) again.run(.05);
+  again.run(1, {moving: true});
+  assert.equal(again.display.floor.trial, null); assert.equal(again.viewer.resolutionScale, 1);
+  again.run(8); assert.equal(again.display.floor.proven, true); assert.equal(+again.viewer.resolutionScale.toFixed(3), .8);
+  // A changed motion scale is a changed size: the frames before it are not compared with those after.
+  const cut = drawn({cost}); cut.run(3, {motion: .7}); cut.run(.5);
+  assert.equal(cut.display.floor.trial, null); assert.equal(cut.display.still.count < 20, true);
+  // In a cockpit no hand is on the view when the motion's budget gives back its pixels: a step is not judged across that.
+  const seat = drawn({cost: scale => 40 + 60 * scale ** 2});
+  while (!seat.display.floor.trial) seat.run(.05, {motion: .7});
+  seat.run(.1); assert.equal(seat.display.floor.trial.moved, true);
+  while (seat.display.floor.trial?.small === undefined) seat.run(.05);
+  seat.run(.1, {motion: .7}); assert.equal(seat.display.floor.trial, null);
+});
+
+test('a grade that comes down waits for the view to rest and comes in parts, the size and its samples in one rebuilding', () => {
+  const d = drawn({tier: 'fast', cost: () => 60, width: 3440, height: 1440});
+  assert.equal(d.viewer.scene.msaaSamples, 4);
+  d.run(10, {moving: true}); assert.equal(d.display.tier, 'fast'); assert.deepEqual(d.log, [], 'not under the hand');
+  d.run(3);
+  assert.equal(d.display.tier, 'constrained');
+  const [size, samples, layers, look, ...rest] = d.log;
+  assert.deepEqual([size[1], samples[1], layers[1], look[1]], ['size', 'samples', 'layers', 'look']); assert.deepEqual(rest, []);
+  assert.equal(samples[0], size[0] + 1, 'the frame drawn at the new size is the first with the new samples');
+  assert.ok(layers[0] > samples[0] + 1 && look[0] > layers[0] + 1, 'and the frames they cost are apart');
+  assert.equal(samples[2], 1); assert.equal(layers[2], true);
+  // A hand on the view again puts off what is left.
+  const held = drawn({tier: 'fast', cost: () => 60, width: 3440, height: 1440});
+  while (held.display.tier === 'fast') held.run(.05);
+  held.run(3, {moving: true}); assert.deepEqual(held.log.map(([, kind]) => kind), ['size', 'samples']);
+  held.run(1); assert.deepEqual(held.log.map(([, kind]) => kind), ['size', 'samples', 'layers', 'look']);
+  // A view that never rests is not left at a grade it cannot hold.
+  const cockpit = drawn({tier: 'fast', cost: () => 60, width: 3440, height: 1440});
+  cockpit.run(25, {moving: true}); assert.equal(cockpit.display.tier, 'constrained'); assert.equal(cockpit.display.lean, true);
+});
+
+// The card's own clock (graphics_time.js). `ms(display)` is what it takes for the picture in hand, `frames` are the
+// intervals a person sees.
+function timed({display, ms, seconds, from = 0, frame = 62.5, ...rest}) {
+  let now = from; const waiting = [];
+  if (from) now += frame;
+  for (; now < from + seconds * 1000; now += frame) {
+    waiting.push({ms: ms(display), mark: {display: display.mark}});
+    display.observe({samples: 40, p50Ms: 40, p75Ms: 41, recentMs: frame, lastMs: frame, now, timed: true,
+      graphics: waiting.length > 2 ? waiting.shift() : null, ...rest});
+  }
+  return now;
+}
+
+test('a card that needs longer than a frame has gives up samples, then the grade, one at a time, moving or not', () => {
+  for (const moving of [false, true]) {
+    const {display} = resolution();
+    // Four samples 60 ms, two 40, one 28: the last of these fits. But it has been quick with an empty globe.
+    const cost = d => ({4: 60, 2: 40, 1: 28})[d.profile.msaa];
+    let now = timed({display, ms: () => 8, seconds: 2, frame: 1000 / 30, moving});
+    now = timed({display, ms: cost, seconds: 6, from: now, moving});
+    assert.equal(display.tier, 'fast', 'a moment is not a grade');
+    now = timed({display, ms: cost, seconds: 1.5, from: now, moving});
+    assert.equal(display.tier, 'balanced'); assert.equal(display.profile.msaa, 2);
+    now = timed({display, ms: cost, seconds: 3.5, from: now, moving});
+    assert.equal(display.profile.msaa, 1); assert.equal(display.viewer.scene.msaaSamples ?? 1, 1);
+    const {renderWidth} = display.profile;
+    timed({display, ms: cost, seconds: 20, from: now, moving});
+    assert.equal(display.tier, 'balanced', 'one sample a pixel was enough: the layers draw what they drew');
+    assert.equal(display.lean, false); assert.equal(display.floor.scale, 1); assert.equal(display.profile.renderWidth, renderWidth);
+    // A window of another size is graded on, not from the start; asking for it again is.
+    display.refresh({notify: false}); assert.equal(display.profile.msaa, 1);
+    display.setMode('auto'); assert.equal(display.profile.msaa, 2);
+  }
+  // A quick card on which something else runs for five seconds (a video being written) keeps what it had, whatever
+  // the first view was graded: a remote display shows 32 frames a second and is never called fast.
+  for (const tier of ['fast', 'balanced']) {
+    const lent = resolution({tier}).display, {msaa} = lent.profile;
+    let at = timed({display: lent, ms: () => 6, seconds: 3, frame: 1000 / 30});
+    at = timed({display: lent, ms: () => 50, seconds: 5, from: at});
+    timed({display: lent, ms: () => 6, seconds: 10, from: at, frame: 1000 / 30});
+    assert.equal(lent.tier, tier); assert.equal(lent.profile.msaa, msaa);
+  }
+  // One that has never been quick is not waited for.
+  const never = resolution().display; timed({display: never, ms: () => 60, seconds: 3.5}); assert.equal(never.tier, 'balanced');
+  const heavy = resolution({tier: 'balanced'}).display;
+  timed({display: heavy, ms: d => d.lean ? 30 : 50 - (d.profile.msaa > 1 ? 0 : 8), seconds: 12});
+  assert.equal(heavy.tier, 'constrained'); assert.equal(heavy.lean, true); assert.equal(heavy.floor.scale, 1);
+  const {display} = resolution();
+  timed({display, ms: () => 30, seconds: 20});
+  assert.equal(display.tier, 'fast', 'a card that is done in time keeps its grade');
+  timed({display, ms: () => 60, seconds: 20, from: 20000, frame: 1000 / 30});
+  assert.equal(display.tier, 'fast', 'and so does one whose clock says otherwise while its frames come in time');
+});
+
+test('neither a flight of the camera nor a picture made smaller for a moving view grades the display, unless that is late too', () => {
+  const {display} = resolution({tier: 'balanced'});
+  let now = timed({display, ms: () => 60, seconds: 10, scripted: true});
+  assert.equal(display.moving, true); assert.equal(display.profile.msaa, 2);
+  // 47 ms whole, 24 at seven tenths: the budget holds the smaller one, and nothing is known of the whole.
+  display.applyMotion(.7);
+  now = timed({display, ms: () => 24, seconds: 10, from: now});
+  assert.equal(display.profile.msaa, 2);
+  // Once the budget has seen what the pixels take it can say what the whole would (render_budget.js wholeMs).
+  now = timed({display, ms: () => 24, seconds: 10, from: now, wholeMs: 29});
+  assert.equal(display.profile.msaa, 2);
+  timed({display, ms: () => 24, seconds: 3, from: now, frame: 1000 / 30, wholeMs: 47});
+  assert.equal(display.profile.msaa, 1, 'the frames of the smaller one are in time, and it is behind all the same');
+});
+
+test('a hand that nudges the view every second brings the display to its decision as a long turn does', () => {
+  const nudged = whole => {
+    const {display} = resolution({tier: 'balanced'});
+    let now = 0;
+    for (let k = 0; k < 6 && display.profile.msaa > 1; k++) {
+      display.applyMotion(.7); now = timed({display, ms: () => whole / 2, seconds: 1, from: now, frame: 1000 / 30, wholeMs: whole, moving: true});
+      display.applyMotion(1); now = timed({display, ms: () => whole, seconds: 1, from: now, frame: whole});
+    }
+    return [display.profile.msaa, now];
+  };
+  const [samples, at] = nudged(47); assert.equal(samples, 1); assert.ok(at <= 4500, `${at} ms`);
+  assert.equal(nudged(30)[0], 2);
+});
+
+test('what was read before a flight, a hidden tab or a stream of arrivals does not decide after it', () => {
+  const dense = (display, from) => timed({display, ms: () => 60, seconds: 1.5, from});
+  const between = {
+    'a flight of the camera': (display, from) => timed({display, ms: () => 10, seconds: 5, from, scripted: true, moving: true}),
+    'a hidden tab': (display, from) => from + 10000,
+    'a cut to where tiles arrive in every frame': (display, from) => timed({display, ms: () => 10, seconds: 5, from, arrived: true})
+  };
+  for (const [name, then] of Object.entries(between)) {
+    const {display} = resolution({tier: 'balanced'});
+    const now = then(display, dense(display, 0));
+    assert.equal(display.profile.msaa, 2, name);
+    if (!name.includes('arrive')) dense(display, now);
+    else timed({display, ms: () => 10, seconds: 4, from: now, frame: 1000 / 30});
+    assert.equal(display.profile.msaa, 2, `${name}: the time before it is not counted either`);
+  }
+  // Nor do pictures from before a long turn, whose own were smaller.
+  const {display} = resolution({tier: 'balanced'});
+  let now = dense(display, 0); display.applyMotion(.7);
+  now = timed({display, ms: () => 12, seconds: 5, from: now, frame: 1000 / 30, moving: true}); display.applyMotion(1);
+  timed({display, ms: () => 25, seconds: 5, from: now}); assert.equal(display.profile.msaa, 2);
+});
+
+test('a card is behind by the pace of its own display, and by frames that are late only now and then', () => {
+  const samples = (options, seconds = 6) => {const {display} = resolution({tier: 'balanced'}); timed({display, ms: () => 36, seconds, ...options}); return display.profile.msaa;};
+  assert.equal(samples({frame: 40}), 1); assert.equal(samples({frame: 40, paceMs: 40}), 2, '75 Hz shows a frame every 40 ms');
+  // 33 and 50 ms by turns: the smoothed interval swings about the line.
+  const {display} = resolution({tier: 'balanced'}); let now = 0;
+  for (let k = 0; k < 14; k++) {
+    now = timed({display, ms: () => 36, seconds: .2, from: now, frame: 1000 / 30, recentMs: 34});
+    now = timed({display, ms: () => 36, seconds: .1, from: now, frame: 50, recentMs: 38});
+  }
+  assert.equal(display.profile.msaa, 1);
+  assert.equal(samples({frame: 1000 / 30}), 2, 'and never late is not behind');
+});
+
+test('where the main thread is what is late the layers draw less for it, and the picture keeps its pixels and samples', () => {
+  const late = {p50Ms: 45, p75Ms: 50, frame: 45};
+  const {display} = resolution(), {renderWidth} = display.profile;
+  let now = timed({display, ms: () => 6, seconds: 5, ...late}); assert.equal(display.lean, false);
+  now = timed({display, ms: () => 6, seconds: 60, from: now, ...late});
+  assert.equal(display.lean, true); assert.equal(display.tier, 'fast'); assert.equal(display.profile.msaa, 4); assert.equal(display.profile.renderWidth, renderWidth);
+  display.setMode('auto'); assert.equal(display.lean, false, 'asked for again, it is graded afresh');
+  // Three frames of four in time are no reason for less where the card has time left; without its clock they are.
+  const uneven = {p50Ms: 33, p75Ms: 48, frame: 40, seconds: 8};
+  for (const [ms, tier] of [[6, 'fast'], [20, 'balanced']]) {
+    const other = resolution().display; timed({display: other, ms: () => ms, ...uneven});
+    assert.equal(other.tier, tier); assert.equal(other.lean, false);
+  }
+  // A card that is in time but not by much gives up one thing after another, the decoration first.
+  const near = resolution({tier: 'balanced'}).display, seen = [];
+  for (now = 0; now < 30000;) {
+    now = timed({display: near, ms: () => 25, seconds: .5, from: now, ...late});
+    const state = `${near.lean ? 'lean' : 'full'} ${near.profile.msaa} ${near.tier}`; if (seen.at(-1) !== state) seen.push(state);
+  }
+  assert.deepEqual(seen, ['full 2 balanced', 'lean 2 balanced', 'lean 1 balanced', 'lean 1 constrained']);
+});
+
+test('a moving view under twenty frames a second is not kept waiting for less to draw, one above it is', () => {
+  const after = (seconds, frame, rest = {}, ms = 6) => {
+    const {display} = resolution({tier: 'balanced'});
+    timed({display, ms: () => ms, seconds, p50Ms: frame, p75Ms: frame + 6, frame, moving: true, ...rest}); return display;
+  };
+  assert.equal(after(5, 60).lean, false, 'a hitch is no grade there either');
+  const under = after(8, 60);
+  assert.equal(under.lean, true); assert.equal(under.tier, 'balanced'); assert.equal(under.profile.msaa, 2);
+  assert.equal(after(12, 45).lean, false, 'not under the hand'); assert.equal(after(16, 45).lean, true);
+  assert.equal(after(12, 60, {scripted: true}).lean, false, 'a flight of the camera is no picture to be graded by');
+  // What rebuilds the framebuffers still waits for the hand to rest.
+  assert.equal(after(18, 60, {}, 25).profile.msaa, 2); assert.equal(after(24, 60, {}, 25).profile.msaa, 1);
+});
+
+test('what the display can still give before pixels is said to the budget of the moving view', () => {
+  for (const [tier, mode, spare] of [['fast', 'auto', true], ['balanced', 'auto', true], ['constrained', 'auto', false], ['balanced', 'sharp', false]])
+    assert.equal(resolution({tier, mode}).display.spare, spare, `${tier} ${mode}`);
+  const {display} = resolution({tier: 'balanced'}); display.lowerTo('constrained', 0); assert.equal(display.spare, true, 'the decoration is still to come');
+  display.pointer = {matches: true}; display.refresh({notify: false}); assert.equal(display.spare, false);
+});
+
+test('a touch display, whose pixels are promised, is not graded by the clock of its card', () => {
+  const {display} = resolution({tier: 'balanced'});
+  display.pointer = {matches: true}; display.refresh({notify: false}); assert.equal(display.profile.touch, true);
+  const {renderWidth} = display.profile;
+  timed({display, ms: () => 60, seconds: 20, frame: 40});
+  assert.equal(display.tier, 'balanced'); assert.equal(display.profile.renderWidth, renderWidth);
+});
+
+test('the floor goes by the card where it tells its time: no step for a view that is slow without it, one where it helps', () => {
+  const slowMain = resolution({tier: 'constrained'}).display;
+  const sizes = new Set();
+  timed({display: slowMain, ms: d => {sizes.add(d.floor.scale); return 12;}, seconds: 30, frame: 125});
+  assert.deepEqual([...sizes], [1], 'eight frames a second, none of it for pixels');
+  // 60 ms at the full size, less with fewer pixels; the frames are two refreshes of 31 ms before and after.
+  const weighed = (options, seconds = 16) => {
+    const {display} = resolution({tier: 'constrained'}), seen = [];
+    timed({display, ms: d => {if (seen.at(-1) !== d.floor.scale) seen.push(d.floor.scale); return 20 + 40 * d.floor.scale ** 2;}, seconds, ...options});
+    return [display, seen.map(scale => +scale.toFixed(2))];
+  };
+  const [display, steps] = weighed();
+  assert.deepEqual(steps, [1, .8, 1, .8, .64, .51], 'taken back once to be sure, and on until it is in time');
+  assert.equal(display.floor.stuck, false, 'whole refreshes would have hidden it');
+  // The main thread takes longer still: the card is quicker for fewer pixels and no frame is shorter.
+  const [busy, tried] = weighed({cpuMs: 62});
+  assert.equal(busy.floor.scale, 1); assert.equal(busy.floor.stuck, true); assert.ok(tried.length > 1);
+  // A view that got lighter by itself just after the step is no proof of it.
+  const lighter = resolution({tier: 'constrained'}).display; let since = 0;
+  timed({display: lighter, ms: d => {if (d.floor.scale < 1) since++; return since > 2 ? 48 : 60;}, seconds: 16});
+  assert.equal(lighter.floor.scale, 1);
+  const stubborn = resolution({tier: 'constrained'}).display;
+  timed({display: stubborn, ms: () => 60, seconds: 12});
+  assert.equal(stubborn.floor.scale, 1);assert.equal(stubborn.floor.stuck, true);
+});
+
+test('a change the person makes, or a new window size, settles at once whatever was still to come', () => {
+  const d = drawn({tier: 'fast', cost: () => 60, width: 3440, height: 1440});
+  while (d.display.tier === 'fast') d.run(.05);
+  assert.equal(d.display.lean, false); assert.equal(d.viewer.scene.msaaSamples, 4, 'its samples come with the next frame');
+  d.display.refresh();
+  assert.equal(d.display.lean, true); assert.equal(d.viewer.scene.msaaSamples, 1); assert.equal(d.log.at(-1)[1], 'look');
+  const count = d.log.length; d.run(3); assert.deepEqual(d.log.slice(count).filter(([, kind]) => kind === 'samples' || kind === 'look'), [], 'nothing comes twice');
+  d.display.setMode('sharp'); assert.equal(d.display.lean, false); assert.equal(d.viewer.scene.msaaSamples, 4);
+});
+

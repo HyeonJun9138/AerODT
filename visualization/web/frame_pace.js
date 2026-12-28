@@ -20,7 +20,7 @@
 // and it changes only when the measured period says so by a clear margin (a display on the line would flicker
 // between two paces).
 export const FRAME_RATE = 30;
-const FASTEST = 36, WINDOW = 31, FIRST = 6, LONGEST_MS = 250;
+const FASTEST = 36, WINDOW = 31, FIRST = 6, LONGEST_MS = 250, SHORTEST_MS = 2, LONGEST_PACE_MS = 42;
 
 // How many refreshes of a display with this period (ms) make one frame.
 export function refreshesPerFrame(periodMs, rate = FRAME_RATE) {
@@ -46,6 +46,7 @@ export class FramePace {
     this.drawn = -Infinity;
     this.period = null;
     this.refreshes = null;
+    this.shortest = Infinity;
     this.reads = 0;
     // Every refresh is drawn while this is set: the display's own speed is being measured (display_resolution.js
     // calibrate), and paced frames would all read a thirtieth of a second.
@@ -61,9 +62,12 @@ export class FramePace {
         // A display's pace does not change from frame to frame: read now and then.
         if (this.gaps.length >= FIRST && ++this.reads % 8 === 1) {
           const period = this.period = [...this.gaps].sort((a, b) => a - b)[this.gaps.length >> 1];
+          if (period >= SHORTEST_MS && period < this.shortest) this.shortest = period;
           const low = refreshesPerFrame(period * .97, this.rate), high = refreshesPerFrame(period * 1.03, this.rate);
           if (low === high) this.refreshes = low;
-          else this.refreshes ??= refreshesPerFrame(period, this.rate);
+          // On the line between two (165 Hz) the one in hand is kept, but not one from before the display was known: a
+          // slow start read as 30 Hz drew every refresh of a 165 Hz display from then on (found 2026-12-29).
+          else if (this.refreshes !== low && this.refreshes !== high) this.refreshes = refreshesPerFrame(period, this.rate);
         }
       } else if (gap < 0 || gap >= LONGEST_MS) {
         // A tab that was put away, or another clock: measured again.
@@ -78,6 +82,12 @@ export class FramePace {
     return true;
   }
   restart() {this.drawn = -Infinity;}
+  // How far apart (ms) this display shows its frames at this pace, and so what a picture has to be drawn in: 33 at 60
+  // Hz, 40 at 75 and 50, 31 at 32. By the shortest period read, for in a slow view the refreshes come as slowly as the
+  // frames do. No display is paced further apart than LONGEST_PACE_MS; one that seems so has not shown its own yet.
+  get interval() {
+    return this.shortest < Infinity ? Math.min(LONGEST_PACE_MS, refreshesPerFrame(this.shortest, this.rate) * this.shortest) : undefined;
+  }
 }
 
 // A Cesium widget asks its canvas for its size on every refresh (and a viewer its container), and when anything in
@@ -92,6 +102,13 @@ export class FramePace {
 // the canvas's size in the frame (the ground scale, the labels' layout, the viewer's own container). So the canvas
 // and its containers answer `clientWidth` and `clientHeight` from what the ResizeObserver last saw: the same numbers,
 // read once when they change instead of by everyone on every frame.
+//
+// A canvas given another size is an empty one until it is drawn again. The widget's loop asks on every refresh and a
+// paced widget draws on every second to eighth, so each new size (a window dragged wider, a buffer made smaller for a
+// moving view) stood black on the screen for the refreshes between. A paced widget therefore takes its new size in
+// the frame that draws it (`settle`), and until then the browser stretches the picture it has. A frame asked for
+// through the scene itself settles the same way, before it is drawn. A widget whose loop is off, or that nobody
+// paces, resizes when it is asked to, as Cesium does.
 function rememberSize(element, view, changed) {
   const proto = view.Element?.prototype;
   const width = proto && Object.getOwnPropertyDescriptor(proto, 'clientWidth')?.get;
@@ -123,27 +140,44 @@ export function calmResize(target, {view = globalThis} = {}) {
   const due = () => dirty || widget._forceResize === true || widget._lastDevicePixelRatio !== view.devicePixelRatio;
   const inner = widget.resize, outer = target !== widget && typeof target.resize === 'function' ? target.resize : null;
   const own = [Object.hasOwn(widget, 'resize'), outer !== null && Object.hasOwn(target, 'resize')];
+  let settling = false;
+  const held = () => {
+    if (settling || !widget.aerodtPace || widget.useDefaultRenderLoop === false) return false;
+    // Whoever asked for the size may place the camera by it next (a preview fitting its model): the view's shape is
+    // that of the element from here on, whatever the picture still shown was drawn at.
+    const {clientWidth: width, clientHeight: height} = widget.canvas ?? {}, frustum = widget.scene?.camera?.frustum;
+    if (width > 0 && height > 0 && frustum?.aspectRatio !== undefined) frustum.aspectRatio = width / height;
+    return true;
+  };
   widget.resize = function () {
-    if (!due()) return undefined;
+    if (!due() || held()) return undefined;
     dirty = false;
     return inner.call(this);
   };
-  if (outer) target.resize = function () {return due() ? outer.call(this) : undefined;};
+  if (outer) target.resize = function () {return due() && !held() ? outer.call(this) : undefined;};
+  const settle = () => {
+    if (settling || !due()) return;
+    settling = true;
+    try {widget.resize();} finally {settling = false;}
+  };
+  const unhook = widget.scene?.preUpdate?.addEventListener?.(settle);
   const release = () => {
     for (const undo of forget) undo();
+    unhook?.();
     view.removeEventListener?.('resize', mark);
     view.removeEventListener?.('orientationchange', mark);
     if (own[0]) widget.resize = inner; else delete widget.resize;
     if (outer) {if (own[1]) target.resize = outer; else delete target.resize;}
     widget.aerodtCalm = null;
   };
-  widget.aerodtCalm = {mark, release};
+  widget.aerodtCalm = {mark, settle, release};
   return release;
 }
 
 // A Cesium widget or viewer whose own loop draws on every refresh is let through about thirty times a second. Its
-// loop still runs every refresh (it is how the widget notices a resized canvas); only the draw is held. A frame asked
-// for through the scene itself (`scene.render()`, a capture) is never held. Returns what undoes it.
+// loop still runs every refresh (it is how the widget notices a resized canvas); only the draw is held, and a new
+// size with it. A frame asked for through the scene itself (`scene.render()`, a capture) is never held. Returns what
+// undoes it.
 export function paceWidget(target, {view = globalThis, rate = FRAME_RATE} = {}) {
   const widget = target?.cesiumWidget ?? target;
   if (!widget || typeof widget.render !== 'function') return () => {};
@@ -152,6 +186,7 @@ export function paceWidget(target, {view = globalThis, rate = FRAME_RATE} = {}) 
   const pace = new FramePace(rate), render = widget.render, own = Object.hasOwn(widget, 'render');
   widget.render = function (...args) {
     if (!pace.due(frameTime(view))) return undefined;
+    widget.aerodtCalm?.settle();
     return render.apply(this, args);
   };
   const calm = calmResize(target, {view});

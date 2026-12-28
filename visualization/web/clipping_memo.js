@@ -8,7 +8,7 @@
 //   comparing every position against a copy (equalsArrayCartesian3), for each
 //   of the tileset's clipping polygons (the vertiport deck outlines) - 1.8 s.
 //   The outlines this app creates are never edited (a changed outline is a new
-//   ClippingPolygonCollection), so polygons marked `aerodtFrozen` keep the
+//   ClippingPolygon, clip_tileset.js), so polygons marked `aerodtFrozen` keep the
 //   rectangle they first computed. Unmarked polygons use Cesium unchanged.
 // * ClippingPlaneCollection.computeIntersectionWithBoundingVolume transforms
 //   every plane into the tileset frame, a 4x4 inverse-transpose per plane per

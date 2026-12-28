@@ -30,19 +30,34 @@ function bind(content,shared,phase,release){
     }
   }
 }
-function firstExposure(tile,now,drawn,coarser){
+// A finer mesh of the same ground that was drawn a moment ago.
+function seenBelow(tile,now,drawn){
+  for(const child of tile.children??[]){
+    const seen=drawn.get(child),recent=seen&&now-seen.at<=950?seen:seenBelow(child,now,drawn);
+    if(recent)return recent;
+  }
+  return null;
+}
+// `over`: the fade a photo shares with its block over a stand-in. `standing`: this is that stand-in, which must not
+// wait with the photos that came in the same frame (city_arrival.js).
+function firstExposure(tile,now,drawn,coarser,over,standing,stands){
   // A visible child can hand coverage back to its own coarser mesh. Never
   // treat that as proof that the parent was drawn: skip-LOD can leave a
   // neighbouring bridge span entirely empty until its first fine mesh.
   let prior=drawn.get(tile);
-  if(!prior||now-prior.at>950)prior=coarser.get(tile);
+  if((!prior||now-prior.at>950)&&!standing){
+    // `coarser` knows the last of them that came in. It may be gone while an older one is still in the picture.
+    prior=coarser.get(tile);
+    if(!prior||now-prior.at>950)prior=seenBelow(tile,now,drawn);
+  }
   if(!prior||now-prior.at>950){
-    for(let parent=tile.parent;parent;parent=parent.parent){
+    for(let parent=tile.parent;parent&&!(over&&stands.records.has(parent));parent=parent.parent){
       prior=drawn.get(parent);
       if(prior&&now-prior.at<=950)break;
     }
   }
-  let family=prior&&now-prior.at<=950?prior.family:null;
+  // Over a stand-in a photo fades in, but not where it takes the place of another one: that would be a blink of grey.
+  let family=prior&&now-prior.at<=950&&!(over&&prior.family.start===Infinity)?prior.family:over??null;
   if(!family){
     const distance=tile._distanceToCamera;
     const duration=distance>NEAR?Math.min(680,Math.max(320,140+(distance-NEAR)*.29)):0;
@@ -75,30 +90,49 @@ export function beginBuildingArrivals(C,tileset,enabled,time){
     const content=tile.content;
     if(!content)return;
     let phase=arrivals.get(content);
+    const stands=tileset.aerodtArrival?.records.size?tileset.aerodtArrival:null,shared=tileset.customShader?.uniformMap;
+    // A stand-in whose photos are in goes out by the same screen door they came in by (city_arrival.js).
+    const left=enabled()?stands?.leaving(tile,clock()):undefined;
+    if(left!==undefined&&content._model&&typeof shared?.[KEY]==='function'){
+      if(!phase?.out||phase.base!==shared[KEY]){
+        if(phase&&phase!==COMPLETE)bind(content,shared,phase,true);
+        const out=phase={out:true,base:shared[KEY],fraction:1};
+        phase.read=()=>out.base()*out.fraction;
+        arrivals.set(content,phase);
+      }
+      phase.fraction=left;
+      drawn.delete(tile);
+      bind(content,shared,phase,false);
+      return;
+    }
+    if(phase?.out){bind(content,shared,phase,true);phase=COMPLETE;arrivals.set(content,phase);}
     if(phase===COMPLETE){
       const f=drawn.get(tile);
       if(f)f.at=clock();
+      stands?.drawn(tile,clock(),true);
       return;
     }
-    const shared=tileset.customShader?.uniformMap;
     if(!phase){
       if(!content._model||typeof shared?.[KEY]!=='function'){
         arrivals.set(content,COMPLETE);
         return;
       }
-      const now=clock(),sighting=firstExposure(tile,now,drawn,coarser),{family}=sighting;
+      const now=clock(),over=enabled()?stands?.begin(tile,now):undefined;
+      const sighting=firstExposure(tile,now,drawn,coarser,over,stands?.records.has(tile),stands),{family}=sighting;
       if(!enabled()||!family.duration||now-family.start>=family.duration){
         family.duration=0;
         arrivals.set(content,COMPLETE);
         return;
       }
-      phase={sighting,base:shared[KEY],fraction:0};
+      phase={sighting,base:shared[KEY],fraction:0,over:Boolean(over)};
       phase.read=()=>phase.base()*phase.fraction;
       arrivals.set(content,phase);
     }
     const f=phase.sighting.family,now=phase.sighting.at=clock();
-    const t=f.duration>0?(now-f.start)/f.duration:1;
-    const done=t>=1||!enabled()||!(tile._distanceToCamera>NEAR)||shared?.[KEY]!==phase.base;
+    // Over a stand-in it waits for the rest of its block, and fades in however near: nothing is missing meanwhile.
+    if(phase.over)stands?.drawn(tile,now,f.start!==Infinity);
+    const t=f.duration>0?Math.max(0,(now-f.start)/f.duration):1;
+    const done=t>=1||!enabled()||!(tile._distanceToCamera>NEAR||phase.over)||shared?.[KEY]!==phase.base;
     phase.fraction=done?1:t*t*(3-2*t);
     bind(content,shared,phase,done);
     if(done){f.duration=0;arrivals.set(content,COMPLETE);}

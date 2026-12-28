@@ -101,7 +101,7 @@ test('speckle and asphalt grain are tiled patterns where a canvas can tile, and 
 
 test('the layer and the thumbnail paint through the shared cache',()=>{
  const layer=readFileSync(new URL('../../../visualization/web/vertiport_layer.js',import.meta.url),'utf8');
- assert.match(layer,/cachedApron\(layout,\s*record\.name\s*\?\?\s*'',\s*this\.createCanvas\)/);
+ assert.match(layer,/cachedApron\(layout,\s*record\.name\s*\?\?\s*'',\s*this\.createCanvas,[^;]*\bDECK_PAINT\)/);
  const thumbnail=readFileSync(new URL('../../../visualization/web/vertiport_thumbnail.js',import.meta.url),'utf8');
  assert.match(thumbnail,/cachedApron\(layout,\s*name\s*\?\?\s*'',\s*createCanvas,\s*\{maxPixels:\s*DECK_PIXELS\}\)/);
 });

@@ -1,5 +1,7 @@
 // A service day starts with the first scheduled off-block, not necessarily midnight.
 // All times below are seconds of that day, extended past 24:00 for overnight trips.
+import {poseAt,trackOf} from './watch_tracks.js';
+
 export const DAY=86400;
 const KST=9*3600;
 const wrap=(value,period)=>((value%period)+period)%period;
@@ -81,34 +83,38 @@ function replayPose(a,b,f){
 // lookahead across the overlap keeps a boundary from becoming a false stop.
 const intervals=new WeakMap();
 function stageInterval(points,index,next){
-  let cache=intervals.get(points);
+  const track=trackOf(points);
+  let cache=intervals.get(track);
   if(!cache||cache.next!==next){
     const stages=[];
-    let span,last,previous;
-    const visit=(point,i)=>{
-      const t=point[0]/10;
-      if(!span||span.phase!==point[7]||t-last>3){
+    let span,last,past,before;
+    const visit=(c,at,i)=>{
+      const t=c.time[at]/10;
+      if(!span||span.phase!==c.phase[at]||t-last>3){
         if(span)span.end=t-last<=3?t:last+1;
-        span={phase:point[7],start:t};
+        span={phase:c.phase[at],start:t};
       }
       if(i>=0)stages[i]=span;
-      if(point[5]>0){
+      if(c.speed[at]>0){
         span.first??=t;span.last=t;
-        if(previous&&span.reverse==null&&previous[7]===point[7]){
-          const hdg=previous[4]*Math.PI/1800;
-          const north=point[2]-previous[2],east=(point[1]-previous[1])*Math.cos(point[2]*Math.PI/1.8e9);
+        if(past&&span.reverse==null&&past.phase[before]===c.phase[at]){
+          const hdg=past.hdg[before]*Math.PI/1800;
+          const north=c.lat[at]-past.lat[before],east=(c.lon[at]-past.lon[before])*Math.cos(c.lat[at]*Math.PI/1.8e9);
           if(Math.hypot(north,east)>5)span.reverse=north*Math.cos(hdg)+east*Math.sin(hdg)<0;
         }
       }
-      previous=point;last=t;
+      past=c;before=at;last=t;
     };
-    points.forEach(visit);
-    if(next)for(const point of next){
-      if(point[0]<=last*10)continue;
-      visit(point,-1);
-      if(span!==stages.at(-1))break;
+    for(let i=0;i<track.length;i++)visit(track.columns,track.from+i,i);
+    if(next){
+      const {columns,from,length}=trackOf(next);
+      for(let at=from;at<from+length;at++){
+        if(columns.time[at]<=last*10)continue;
+        visit(columns,at,-1);
+        if(span!==stages.at(-1))break;
+      }
     }
-    cache={stages,next};intervals.set(points,cache);
+    cache={stages,next};intervals.set(track,cache);
   }
   return cache.stages[index];
 }
@@ -116,20 +122,20 @@ function stageInterval(points,index,next){
 // Per-flight binary lookup makes reverse scrubbing independent of previous frames.
 // Do not bridge missing samples, an arrival or a change to a new flight.
 export function projectTrack(points,time){
-  const t=time*10;
-  let lo=0,hi=points.length;
+  const track=trackOf(points),{columns:c,from}=track,end=from+track.length,t=time*10;
+  let lo=from,hi=end;
   while(lo<hi){
     const mid=(lo+hi)>>1;
-    if(points[mid][0]<=t)lo=mid+1;else hi=mid;
+    if(c.time[mid]<=t)lo=mid+1;else hi=mid;
   }
-  const a=points[lo-1],b=points[lo];
-  if(!a||t-a[0]>20)return null;
-  const ratio=b&&b[0]-a[0]<=30?(t-a[0])/(b[0]-a[0]):0;
-  const lerp=i=>a[i]+(ratio?(b[i]-a[i])*ratio:0);
-  const heading=a[4]+(ratio?(wrap(b[4]-a[4]+1800,3600)-1800)*ratio:0);
-  return {lon:lerp(1)/1e7,lat:lerp(2)/1e7,alt:lerp(3)/10,hdg:wrap(heading,3600)/10,
-    speed:lerp(5)/10,battery:lerp(6)/10,phase:a[7],points,index:lo-1,
-    pose:replayPose(a[8],b?.[8],ratio)};
+  const a=lo-1,b=lo;
+  if(a<from||t-c.time[a]>20)return null;
+  const ratio=b<end&&c.time[b]-c.time[a]<=30?(t-c.time[a])/(c.time[b]-c.time[a]):0;
+  const lerp=column=>column[a]+(ratio?(column[b]-column[a])*ratio:0);
+  const heading=c.hdg[a]+(ratio?(wrap(c.hdg[b]-c.hdg[a]+1800,3600)-1800)*ratio:0);
+  return {lon:lerp(c.lon)/1e7,lat:lerp(c.lat)/1e7,alt:lerp(c.alt)/10,hdg:wrap(heading,3600)/10,
+    speed:lerp(c.speed)/10,battery:lerp(c.charge)/10,phase:c.phase[a],points,index:a-from,
+    pose:replayPose(poseAt(track,a),ratio?poseAt(track,b):undefined,ratio)};
 }
 
 export function trafficAt(day,rows,time,following){
@@ -192,15 +198,23 @@ export function totalsAt(day,time){
     delayMinutes:reported?lateSeconds/60/reported:null,ports:[...counts].sort((a,b)=>b[1]-a[1])};
 }
 
+// The following chunk is at hand as soon as the current one is there: a step of five minutes or a faster pace needs it.
+// Only until the first view has settled, where it would compete with the first tiles of the map, is it asked for
+// no sooner than this long before the clock comes to it. Real seconds, and milliseconds.
+export const AHEAD_S=30;
+const SETTLE_MS=10000;
 // Only this screen's current chunk and its successor are needed. A seek cancels
 // obsolete requests. Old responses can never replace a newer view.
 export class WatchSlices{
   constructor(day,read){
     this.day=day;this.read=read;this.slots=new Map();
   }
-  at(time,now){
+  // `speed` is the clock's. `runsOn`: a stage without a recorded attitude is not over with this chunk, and how far
+  // it has come (its tilt, its carrier) can only be told from the next.
+  at(time,now,{speed=1,runsOn=false}={}){
     const index=Math.floor((time-this.day.start)/this.day.step);
     const next=(index+1)%((this.day.playback_seconds??DAY)/this.day.step);
+    const left=this.day.start+(index+1)*this.day.step-time;
     const end=this.day.last_in_block??Infinity,closed=time>=end;
     const prefetch=next===0||this.day.start+next*this.day.step<end;
     for(const [key,slot] of this.slots){
@@ -212,7 +226,9 @@ export class WatchSlices{
       return {rows:{}};
     }
     const current=this.load(index,now);
-    if(current.rows&&prefetch)current.following=this.load(next,now).rows;
+    if(current.rows)this.since??=now;
+    const due=now-this.since>=SETTLE_MS||runsOn||left<=AHEAD_S*speed||this.slots.has(next);
+    if(current.rows&&prefetch&&due)current.following=this.load(next,now).rows;
     return current;
   }
   load(key,now){
@@ -225,6 +241,8 @@ export class WatchSlices{
     });
     return slot;
   }
+  // Out of sight: what is still on its way is dropped, what has come stays for the return.
+  rest(){for(const [key,slot] of this.slots)if(!slot.rows){slot.controller.abort();this.slots.delete(key);}}
   close(){for(const slot of this.slots.values())slot.controller.abort();this.slots.clear();}
 }
 

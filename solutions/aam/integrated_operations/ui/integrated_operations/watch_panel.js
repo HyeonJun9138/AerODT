@@ -1,3 +1,4 @@
+import {updateReadout} from '../../../../../platform/web/dom_builder.js';
 import {iconSvg} from '../../../../../platform/web/shell/icons.js';
 import {DAY,clockText,totalsAt} from './watch_day.js';
 import {schedulePanel} from './watch_schedule.js';
@@ -25,7 +26,7 @@ const cityNames={'여의도':'Yeouido','잠실':'Jamsil','상암':'Sangam','용�
 export const portName=(name,english)=>english?cityNames[name]??name:name;
 const icon=name=>iconSvg(name,{size:16});
 const number=n=>n.toLocaleString('en-US');
-const set=(node,value)=>{if(node.textContent!==String(value))node.textContent=value;};
+const set=updateReadout;
 
 // Port coordinates are relative to the map, the camera controls to the viewport.
 export function cityLabelPosition({left,right,cy},width,height,box,available,camera){
@@ -55,7 +56,7 @@ export function watchPanel(document,english){
       ${btn('openSchedule','calendar',t('운항 일정','Schedule'))}
     </div>
     <div class="aw-overview" data-w="overview" hidden>
-      <svg aria-hidden="true"><path data-w="surface"/><path data-w="aloft"/></svg>
+      <svg aria-hidden="true">${['surface','aloft'].flatMap(state=>['seoul','ulsan'].map(id=>`<path data-dots="${id}-${state}"/>`)).join('')}</svg>
       ${['seoul','ulsan'].map(id=>`<button type="button" class="adt-btn aw-city" data-city="${id}">
         <strong>${names[id]}</strong><span></span><span></span><small data-w="${id}Weather"></small></button>`).join('')}
     </div>
@@ -116,7 +117,7 @@ export function watchPanel(document,english){
   const actions=Object.fromEntries([...root.querySelectorAll('[data-do]')].map(n=>[n.dataset.do,n]));
   const show=(key,text)=>set(w[key],text);
   const route=(day,f)=>day.ports[f.origin].name+' → '+day.ports[f.destination].name;
-  const cities=[...w.overview.querySelectorAll('[data-city]')];
+  const cities=[...w.overview.querySelectorAll('[data-city]')],lines=[...w.overview.querySelectorAll('[data-dots]')];
   let lastFleet='',lastTotals='',lastTraffic='',lastState='';
   function regions(traffic){
     if(w.regions.hidden)return;
@@ -149,15 +150,14 @@ export function watchPanel(document,english){
     const project=({lon,lat,alt=0})=>{
       const p=C.SceneTransforms.worldToWindowCoordinates(scene,C.Cartesian3.fromDegrees(lon,lat,alt));
       if(!p)return null;
-      const x=Math.round(p.x+canvas.left-box.left),y=Math.round(p.y+canvas.top-box.top);
+      // Tenths of a pixel: whole ones would step against a slowly moving map.
+      const x=Math.round((p.x+canvas.left-box.left)*10)/10,y=Math.round((p.y+canvas.top-box.top)*10)/10;
       return x<0||y<0||x>box.width||y>box.height?null:{x,y};
     };
-    let air='',ground='';
+    const dots={};
     for(const row of traffic){
-      const p=project(row);
-      if(!p)continue;
-      const d='M'+p.x+' '+p.y+'h.1';
-      if(row.ground)ground+=d;else air+=d;
+      const p=project(row),line=row.flight.region+(row.ground?'-surface':'-aloft');
+      if(p)dots[line]=(dots[line]??'')+'M'+p.x+' '+p.y+'h.1';
     }
     const available=w.drawer.hidden?box.width:w.drawer.getBoundingClientRect().left-box.left;
     const camera=document.getElementById('camera')?.getBoundingClientRect();
@@ -174,7 +174,10 @@ export function watchPanel(document,english){
       const {button}=label;
       label.position=cityLabelPosition(label,button.offsetWidth,button.offsetHeight,box,available,camera);
     }
-    for(const [path,d] of [[w.aloft,air],[w.surface,ground]]){
+    // A line for each city: the shadow of a line is worked out over all it spans, and one line for both spanned the
+    // country between them (4.6 ms of an integrated graphics chip a picture, 2.3 with these).
+    for(const path of lines){
+      const d=dots[path.dataset.dots]??'';
       if(path.getAttribute('d')!==d)path.setAttribute('d',d);
     }
     for(const {button,position:{x,y,side}} of labels){

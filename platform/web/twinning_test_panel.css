@@ -49,8 +49,8 @@
   gap:var(--adt-space-3);pointer-events:none}
 .tt-dialog .tt-map-tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--adt-space-2);min-width:0;max-width:100%}
 .tt-dialog .tt-map-tools>*{pointer-events:auto}
-.tt-dialog .tt-map-tools :is(.adt-btn,.adt-select),.tt-dialog .tt-map-state,.tt-dialog .tt-device{background:var(--adt-color-surface-overlay);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+.tt-dialog .tt-map-tools :is(.adt-btn,.adt-select),.tt-dialog .tt-map-state,.tt-dialog .tt-device{background:var(--adt-color-surface-overlay),var(--adt-color-surface-under);
+  box-shadow:var(--adt-shadow-overlay)}
 .tt-dialog .tt-map-tools .adt-btn:hover{border-color:var(--adt-color-accent)}
 .tt-dialog .tt-map-tools .adt-select{width:auto}
 .tt-dialog .tt-map-state{display:inline-flex;align-items:center;min-height:var(--adt-control-s);padding:0 var(--adt-space-3);border:1px solid var(--adt-color-border);

@@ -268,6 +268,7 @@ export function installFarBuildingRing(C){
   const judge=proto.updateVisibility;
   if(typeof judge==='function')proto.updateVisibility=function(frameState){
     const set=this._tileset;
+    if(set?.aerodtArrival?.records.size)set.aerodtArrival.keep(this);
     if(renderPass!==undefined&&set?.aerodtPhotoRequests&&Number.isFinite(set._updatedVisibilityFrame)){
       const pass=set._updatedVisibilityFrame;
       if(this._updatedVisibilityFrame===pass)return;
@@ -317,7 +318,10 @@ export function installFarBuildingRing(C){
     priority.call(this);
     const tileset=this._tileset;
     if(!tileset?.aerodtPhotoRequests)return;
-    const rank=this._priority-1e10,metres=this._distanceToCamera;
+    // At a place seen for the first time the stand-ins and the documents go first (city_arrival.js).
+    const arrival=tileset.aerodtArrival,ahead=arrival?.ahead(this);
+    if(ahead!==undefined){this._priority=ahead;return;}
+    let rank=this._priority-1e10,metres=this._distanceToCamera;
     // The ground's nonnegative priorities can otherwise occupy every
     // connection until the camera has stopped. Keep Cesium's order within
     // the two requests per frame allowed by LiveGlobe during a deck visit.
@@ -328,6 +332,13 @@ export function installFarBuildingRing(C){
       return;
     }
     if(!(rank>=0&&rank<2e9&&Number.isFinite(metres)))return;
+    // There the photos of one block are asked for together, the block nearest the middle of the picture first. A
+    // document that names more of them (about 5 KB) goes before them all: nothing below it can be asked for until then.
+    const block=arrival?.blockOf(this);
+    if(block){
+      metres=block._distanceToCamera;
+      rank=this._contentResource?.url?.includes('.json')?0:Math.min(1,block._foveatedFactor||0)*1.9e9+rank*.05;
+    }
     const band=metres<800?0:metres<1600?1:metres<3500?2:3;
     this._priority=1e10+(band*2e9+rank)*.25;
   };

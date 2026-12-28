@@ -42,3 +42,13 @@ export class CityBoundaryIndex {
     return null;
   }
 }
+// 2.9 MB that only the place hint of an editor reads: asked for when one first points at the map, not on every entry.
+// The file is named by its date, so the browser keeps it. Reading it and indexing it take some 20 ms each on a fast
+// computer: they are two tasks, so that the map is drawn between them.
+export async function loadCityBoundaries({signal,fetch=globalThis.fetch,pause=()=>new Promise(done=>setTimeout(done))}={}){
+  const response=await fetch(new URL('./geography/korea_cities_20260701.json',import.meta.url).href,{signal});
+  if(!response.ok)throw new Error(`HTTP ${response.status}`);
+  const data=await response.json();
+  await pause();
+  return new CityBoundaryIndex(data);
+}

@@ -59,7 +59,7 @@ float bankCoverage(vec3 ec,float source,float aboveLevel,float footprint,out flo
     vec2 margin=size*.5-abs(coord);
     float edge=min(margin.x,margin.y);
     if(edge<=0.)return source;
-    float bank=(texture(u_bankDistances,coord/size+.5).r*255.-128.)*.5;
+    float bank=(textureLod(u_bankDistances,coord/size+.5,0.).r*255.-128.)*.5;
     // Blend away before the edge of the local asset. Channel mouths and
     // unrelated lakes keep their DEM water beyond the signed-distance band.
     float useBank=u_bankEye.z*smoothstep(0.,240.,edge)*smoothstep(-63.,-49.,bank);

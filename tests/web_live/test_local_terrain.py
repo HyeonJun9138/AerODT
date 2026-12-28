@@ -51,7 +51,7 @@ def test_router_bounds_payload_cache_and_same_origin(tmp_path):
     assert all(130<h<160 for h in heights[:4225])
     assert all(w==1 for w in heights[4225:])
     assert client.get(path).content==response.content
-    assert client.get(path+'?v=test').content==response.content
+    assert client.get(path+'?v='+meta['version']).content==response.content
     stale=client.get(path+'?v=old-dataset')
     assert stale.status_code==409 and stale.headers['cache-control']=='no-store'
     assert tiles.tile(level,x,y)==response.content
@@ -154,21 +154,68 @@ def test_sample_batch_round_trips_same_highest_detail_heights_and_weights(tmp_pa
         url = base + '/samples/1'
         pairs = [(x + i, y - 1) for i in reversed(range(12))]
         xy = ','.join(f'{a}.{b}' for a, b in pairs)
-        assert client.get(base).json()['sample_batch'] == 1
-        response = client.get(url, params={'v': 'test', 'xy': xy})
+        meta = client.get(base).json()
+        assert meta['sample_batch'] == 1
+        version = meta['version']
+        response = client.get(url, params={'v': version, 'xy': xy})
         assert response.status_code == 200
-        assert response.headers['cache-control'] == 'private, max-age=3600'
+        assert response.headers['cache-control'] == 'private, max-age=31536000, immutable'
         assert response.headers['x-content-type-options'] == 'nosniff'
         assert response.content == b''.join(client.get(f'{base}/14/{a}/{b}').content for a, b in pairs)
         assert len(response.content) == 12 * 65 * 65 * 8
-        assert client.get(url, params={'v': 'v0', 'xy': xy}).status_code == 409
+        stale = client.get(url, params={'v': 'v0', 'xy': xy})
+        assert stale.status_code == 409 and stale.headers['cache-control'] == 'no-store'
         assert client.get(url, params={'xy': xy}).status_code == 409
         for bad in ['', xy+f',{x}.{y}', '0.0,', '../0.0', '1.2.3', '-1.0', '32768.0', '1.16384',
                     '1.2,1.2', '1.0,1.2,foo', '1.5/1', '1.'+'9'*210]:
-            assert client.get(url, params={'v': 'test', 'xy': bad}).status_code == 400, bad
-        assert client.get(url, params={'v': 'test', 'xy': f'{x}.{y},0.0'}).status_code == 204
+            assert client.get(url, params={'v': version, 'xy': bad}).status_code == 400, bad
+        assert client.get(url, params={'v': version, 'xy': f'{x}.{y},0.0'}).status_code == 204
         for headers in ({'Origin': 'https://elsewhere.test'}, {'Sec-Fetch-Site': 'cross-site'}):
-            assert client.get(url, params={'v': 'test', 'xy': xy}, headers=headers).status_code == 403
+            assert client.get(url, params={'v': version, 'xy': xy}, headers=headers).status_code == 403
+    finally:
+        dem.close()
+
+
+def test_a_page_opened_before_the_version_named_the_calculation_keeps_its_ground(tmp_path, monkeypatch):
+    """Such a page goes on asking for the files alone; refused, it draws the world's surface model under the city."""
+    dem = package(tmp_path)
+    try:
+        app = FastAPI()
+        app.include_router(create_local_terrain_router(LocalTerrainTiles(dem)))
+        client = TestClient(app)
+        base = '/api/visualization/terrain/local'
+        x, y = int(306.5 / (180 / 2**14)), int(52.5 / (180 / 2**14))
+        version = client.get(base).json()['version']
+        addresses = [f'{base}/14/{x}/{y}?v=', f'{base}/samples/1?xy={x}.{y}&v=', f'{base}/cells/1?xy={x}.{y}.3.4&v=']
+        for address in addresses:
+            old, new = client.get(address + 'test'), client.get(address + version)
+            assert old.status_code == new.status_code == 200 and old.content == new.content, address
+            assert old.headers['cache-control'] == 'private, max-age=3600', 'as long as it was kept then'
+        # Another calculation is not what that page was shown.
+        monkeypatch.setattr(LocalTerrainTiles, 'tile_format', 2)
+        assert [client.get(address + 'test').status_code for address in addresses] == [409] * 3
+    finally:
+        dem.close()
+
+
+def test_a_browser_keeps_a_ground_tile_for_good_only_under_the_version_of_files_and_calculation(tmp_path, monkeypatch):
+    dem = package(tmp_path)
+    try:
+        app = FastAPI()
+        app.include_router(create_local_terrain_router(LocalTerrainTiles(dem)))
+        client = TestClient(app)
+        base = '/api/visualization/terrain/local'
+        x, y = int(306.5 / (180 / 2**12)), int(52.5 / (180 / 2**12))
+        version = client.get(base).json()['version']
+        assert version == f'test-t{LocalTerrainTiles.tile_format}'
+        kept = client.get(f'{base}/12/{x}/{y}?v={version}')
+        assert kept.status_code == 200 and kept.headers['cache-control'] == 'private, max-age=31536000, immutable'
+        assert client.get(f'{base}/12/{x}/{y}').headers['cache-control'] == 'private, max-age=3600', 'nothing says what it is'
+        # The same files, calculated in another way: another address, so the old copies are never shown again.
+        monkeypatch.setattr(LocalTerrainTiles, 'tile_format', LocalTerrainTiles.tile_format + 1)
+        assert client.get(base).json()['version'] != version
+        stale = client.get(f'{base}/12/{x}/{y}?v={version}')
+        assert stale.status_code == 409 and stale.headers['cache-control'] == 'no-store'
     finally:
         dem.close()
 
@@ -262,17 +309,18 @@ def test_sparse_route_cells_are_byte_identical_to_their_north_west_tile_grid(tmp
         app.include_router(create_local_terrain_router(tiles, source='bare_earth'))
         client = TestClient(app)
         base = '/api/visualization/terrain/bare_earth'
-        assert client.get(base).json()['sample_cells'] == 1
+        described = client.get(base).json()
+        assert described['sample_cells'] == 1
         x, y = int(306.5 / (180 / 2**14)), int(52.5 / (180 / 2**14))
         cells = [(x, y, 3, 54), (x, y, 0, 63), (x, y, 63, 0), (x-14, y-13, 34, 21), (x-45, y-35, 18, 0)]
         cells.extend((x+i//5, y-19, i, 63-i) for i in range(59))
         url = base+'/cells/1'
         seq = ','.join('.'.join(map(str,c)) for c in cells)
-        def request(xy=seq, version='test', **kwargs):
+        def request(xy=seq, version=described['version'], **kwargs):
             return client.get(url, params={'v':version,'xy':xy}, **kwargs)
         response = request()
         assert response.status_code == 200
-        assert response.headers['cache-control'] == 'private, max-age=3600'
+        assert response.headers['cache-control'] == 'private, max-age=31536000, immutable'
         assert response.headers['x-content-type-options'] == 'nosniff'
         assert len(response.content) == 64*32
         for i,(a,b,c,r) in enumerate(cells):

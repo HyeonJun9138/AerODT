@@ -53,6 +53,7 @@ def serve(stdin, stdout):
     from communication.external.vworld_texture import modernize_b3dm
     import texture2ddecoder  # noqa: F401  (loaded before the first tile arrives)
     from PIL import Image  # noqa: F401
+    from communication.external import vworld_join  # noqa: F401  (numpy takes 0.12 s to load)
     while True:
         head = _read_exact(stdin, REQUEST.size)
         if head is None:
@@ -171,13 +172,13 @@ class TextureWorkerPool:
         worker.close()
         raise RuntimeError("texture worker pool closed")
 
-    def warm(self):
-        """Start every worker now, so the first tiles of a view do not each
-        wait for an interpreter to start."""
+    def warm(self, most=None):
+        """Start every worker now (or as many as make `most`), so the first tiles
+        of a view do not each wait for an interpreter to start."""
         started = 0
         while True:
             with self._lock:
-                if self._closed or self._created >= self.size:
+                if self._closed or self._created >= (most or self.size):
                     break
                 self._created += 1
             try:
@@ -232,18 +233,19 @@ class TextureWorkerPool:
         self._release(worker)
         return result
 
-    def retire_idle(self):
-        """Release idle processes. Return True if none are in use or starting."""
+    def retire_idle(self, keep=0):
+        """Release idle processes beyond `keep`. Return True if none are in use or starting."""
         retired = []
         with self._lock:
-            while not self._idle.empty():
+            while self._idle.qsize() > keep:
                 retired.append(self._idle.get_nowait())
             self._created -= len(retired)
             self._lock.notify_all()
         for worker in retired:
             worker.close()
         with self._lock:
-            return self._created == 0
+            idle = self._idle.qsize()
+            return self._created == idle and idle <= keep
 
     def close(self):
         with self._lock:

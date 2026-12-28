@@ -138,7 +138,8 @@ test('the window comes in from the right edge it stands at, and stands still for
   const css=readFileSync(new URL('../../../platform/web/main_workspace.css',import.meta.url),'utf8');
   assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{\.mw-root:not\(\[hidden\]\)\{animation:mw-enter var\(--adt-motion-panel\) var\(--adt-ease\)\}\}/);
   assert.match(css,/@keyframes mw-enter\{from\{opacity:0;transform:translateX\(16px\)\}/);
-  assert.match(css,/\.mw-root\{[^}]*border-radius:var\(--adt-radius-panel\)[^}]*background:var\(--adt-color-surface-float\)[^}]*box-shadow:var\(--adt-shadow-overlay\)/);
+  assert.match(css,/\.mw-root\{[^}]*border-radius:var\(--adt-radius-panel\)[^}]*background:linear-gradient\(var\(--adt-color-surface-float\),var\(--adt-color-surface-float\)\),var\(--adt-color-surface-under\);[^}]*box-shadow:var\(--adt-shadow-overlay\)/,
+    'the floating tone, and nothing of the moving map behind the text');
   // Changing its width (크게 보기, another task, the sidebar folding) glides at the panels' pace, not in a jump.
   assert.match(css,/\.mw-root\{[^}]*transition:width var\(--adt-motion-panel\) var\(--adt-ease\),height var\(--adt-motion-panel\) var\(--adt-ease\),top var\(--adt-motion-panel\) var\(--adt-ease\)\}/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.mw-root,\.mw-root \*\{transition:none!important\}\}/);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FATO_NODE_RADIUS_M, FILL_ALPHA, FILL_ALPHA_HOVER, LABEL_FAR_METRES, LINE_WIDTH, LINK_LABEL_FAR_METRES,
-  NODE_GROUND_METRES, NODE_PIXELS, NODE_PIXELS_HOVER, NODE_PIXELS_MIN, RouteLayer, VISIBLE_METRES,
+  NODE_GROUND_METRES, NODE_PIXELS, NODE_PIXELS_HOVER, NODE_PIXELS_MIN, NODE_SETTLE_MS, RouteLayer, VISIBLE_METRES,
   altitudeText, corridorWidth, hubRadiusAt, nodeHeight}
   from '../../../visualization/web/route_layer.js';
 
@@ -315,6 +315,19 @@ test('nothing of a route is drawn from far away: every part carries the same nea
   assert.ok(VISIBLE_METRES >= 210000, 'a 200 km view reaches further than 200 km');
 });
 
+test('the name of a link to a pad stands half way along it, whichever way it is flown', async () => {
+  const {layer, entities} = setup(), own = class {constructor(o) {Object.assign(this, o);}};
+  layer.C = {...C, _shadersPerInstanceFlatColorAppearanceVS: ' ', Material: own, Appearance: Object.assign(class extends own {}, {getDefaultRenderState: () => ({})})};
+  // 3 km out and no more than 60 m up.
+  const pad = {...fatos[0], role: 'both'}, out = {...nodes[0], id: 'far', latitude: pad.latitude + 3000 / 111320, longitude: pad.longitude, altitude_m: 92};
+  await layer.show({nodes: [out], fatos: [pad], links: [{id: 'up', name: '출발', from: pad.id, to: 'far', segment: 'C', width_m: null},
+    {id: 'down', name: '도착', from: 'far', to: pad.id, segment: 'G', width_m: null}]});
+  assert.equal(layer.fills.size, 2, 'both are drawn as fans');
+  const along = entities.values.filter(e => e.label && e.aerodtRoute?.kind === 'link').map(e => Math.round((e.position.y - pad.latitude) * 111320));
+  assert.equal(along.length, 2);
+  assert.ok(along.every(metres => Math.abs(metres - 1500) < 25), `${along} m from the pad`);
+});
+
 test('a link whose endpoint is missing is skipped rather than drawn to nowhere', async () => {
   const {layer, scene, entities} = setup();
   await layer.show({nodes: [nodes[0]], fatos: [], links});
@@ -381,8 +394,11 @@ test('hidden route restyling invalidates the last corridor colour pass',async()=
   await layer.show({nodes,fatos,links});
   layer.setVisible(false);
   const old=layer.fillRevision;
+  assert.ok(Number.isFinite(old)&&old>0,'the first colours of a new primitive are a pass of their own');
   layer.restyle({refreshHelpers:false});
-  assert.ok(Number.isFinite(old)&&layer.fillRevision>old);
+  assert.equal(layer.fillRevision,old,'nothing was written, nothing to look at again');
+  layer.hover({kind:'link',id:'rl-2'});
+  assert.ok(layer.fillRevision>old);
 });
 
 test('hover and selection restyle in place: nothing is rebuilt, the selected waypoint gets its drop line', async () => {
@@ -466,6 +482,96 @@ test('hovering route links does not rebuild stable conflict, selection and previ
   assert.deepEqual(layer.conflictEntities,conflicts);
   assert.deepEqual(layer.previewEntities,preview);
   assert.equal(layer.drop,drop);
+});
+
+// Cesium takes every write for a change: each marker written is told to all of its visualizers, and one line written
+// has all the lines of the network built again.
+function watched(layer) {
+  const log = [];
+  const watch = (graphics, name) => {
+    const values = {...graphics};
+    for (const key of Object.keys(values)) Object.defineProperty(graphics, key, {get: () => values[key], set: value => {log.push(`${name}.${key}`); values[key] = value;}});
+  };
+  for (const [id, {entity}] of layer.markers) {watch(entity.point, id); watch(entity.label, `${id} name`);}
+  for (const [id, {entity}] of layer.lines) watch(entity.polyline, id);
+  for (const [id, {id: instance}] of layer.fills) watch(layer.primitive.getGeometryInstanceAttributes(instance), `${id} corridor`);
+  return act => {log.length = 0; act(); return [...log].sort();};
+}
+
+test('pointing at the network, leaving it and choosing in it write only what looks different, and once', async () => {
+  const {layer, entities} = setup();
+  await layer.show({nodes, fatos, links});
+  let held = 0, told = 0;
+  entities.suspendEvents = () => {held++;}; entities.resumeEvents = () => {held--; told++;};
+  const written = watched(layer), node = id => [`${id} name.fillColor`, `${id}.color`, `${id}.outlineColor`, `${id}.pixelSize`];
+  assert.deepEqual(written(() => layer.restyle({refreshHelpers: false})), [], 'as it is already');
+  assert.deepEqual(written(() => layer.hover({kind: 'link', id: 'rl-1'})), ['rl-1.material', 'rl-1.width']);
+  assert.deepEqual(written(() => layer.hover({kind: 'link', id: 'rl-2'})), ['rl-1.material', 'rl-1.width', 'rl-2 corridor.color']);
+  assert.deepEqual(written(() => layer.hover({kind: 'node', id: 'rn-b'})), ['rl-2 corridor.color', ...node('rn-b')]);
+  assert.deepEqual(written(() => layer.hover(null)), node('rn-b'), 'a drag that begins over a marker starts with this and no more');
+  assert.deepEqual(written(() => layer.select('rn-a')), ['rn-a name.fillColor', 'rn-a.color', 'rn-a.outlineColor', 'rn-a.outlineWidth', 'rn-a.pixelSize']);
+  assert.deepEqual(written(() => layer.select('rn-a', ['rn-c'])), node('rn-c'));
+  assert.deepEqual(written(() => layer.setConflicts({'rl-3': {collisions: 1}})), ['rl-3 corridor.color']);
+  assert.equal(layer.primitive.getGeometryInstanceAttributes('link:rl-3').color.value.css, '#ff4d4d');
+  const quiet = written(() => layer.setQuiet(true));
+  for (const name of ['rn-a.color', 'rn-b.color', 'rl-1.material', 'rl-2 corridor.color', 'rl-3 corridor.color']) assert.ok(quiet.includes(name), name);
+  assert.equal(new Set(quiet).size, quiet.length);
+  assert.equal(held, 0); assert.ok(told > 0, 'and all of one change is told at once');
+  // Drawn again, everything is given its look again.
+  await layer.show({nodes, fatos, links});
+  assert.equal(layer.primitive.getGeometryInstanceAttributes('link:rl-3').color.value.css, '#ff4d4d');
+  assert.equal([...layer.lines.values()][0].entity.polyline.width, LINE_WIDTH);
+});
+
+test('a line whose colour a fade holds is coloured where it is, not given another material', async () => {
+  const {layer} = setup();
+  await layer.show({nodes, fatos, links});
+  const {entity} = layer.lines.get('rl-1'), painted = [];
+  // As route_geometry_fade.js leaves it.
+  const material = entity.polyline.material = {color: {repaint(color) {painted.push(color); return true;}}};
+  layer.setConflicts({'rl-1': {collisions: 1}});
+  layer.hover({kind: 'link', id: 'rl-1'});
+  layer.hover(null);
+  layer.clearConflicts();
+  assert.equal(entity.polyline.material, material);
+  assert.deepEqual(painted, [{css: '#ff4d4d', alpha: 1}, {css: '#ffffff', alpha: 1}, {css: '#ff4d4d', alpha: 1}, {css: layer.segmentColor('C'), alpha: 1}]);
+  // A dashed line is another material, whatever holds the colour.
+  layer.problems = new Set(['rl-1']); layer.restyle();
+  assert.equal(entity.polyline.material.dashed, true);
+  layer.problems = new Set(); layer.restyle();
+  assert.deepEqual(entity.polyline.material, {css: layer.segmentColor('C'), alpha: 1});
+});
+
+test('a zoom re-sizes the markers in steps of a twentieth, and to the pixel once the camera rests', async () => {
+  const {layer, entities} = setup(), {now} = performance;
+  await layer.show({nodes, fatos, links});
+  let clock = 1000, changes = 0;
+  entities.suspendEvents = () => {}; entities.resumeEvents = () => {changes++;};
+  performance.now = () => clock;
+  try {
+    const size = () => layer.markers.get('rn-a').entity.point.pixelSize, metres = pixels => NODE_GROUND_METRES / pixels;
+    layer.setPixelScale(metres(7));
+    assert.ok(Math.abs(size() - 7) < 1e-9);
+    const drawn = [];
+    changes = 0;
+    for (let pixels = 7; pixels > 4; pixels *= .99) {
+      clock += 33; layer.setPixelScale(metres(pixels)); layer.onRendered(); drawn.push(size() / pixels);
+    }
+    assert.ok(drawn.every(ratio => ratio > .999 && ratio < 1.065), `never far from its size: ${Math.max(...drawn)}`);
+    assert.ok(changes >= 8 && changes <= 12, `a step each twentieth: ${changes}`);
+    // The camera stops between two steps: what is owed is made up, once.
+    layer.setPixelScale(metres(4)); const stepped = size();
+    assert.ok(Math.abs(layer.setPixelScale(metres(stepped * .97)) - 0) === 0 && size() === stepped);
+    clock += NODE_SETTLE_MS - 1; layer.onRendered(); assert.equal(size(), stepped);
+    clock += 1; changes = 0; layer.onRendered(); layer.onRendered();
+    assert.ok(Math.abs(size() - stepped * .97) < 1e-9); assert.equal(changes, 1);
+    // Less than can be seen is left, however long the camera stays.
+    layer.setPixelScale(metres(stepped * .96)); clock += 5000; layer.onRendered();
+    assert.ok(Math.abs(size() - stepped * .97) < 1e-9);
+    // Out and back again owes nothing.
+    layer.setPixelScale(metres(stepped * .94)); layer.setPixelScale(metres(stepped * .97)); clock += 5000; changes = 0; layer.onRendered();
+    assert.equal(changes, 0);
+  } finally {performance.now = now;}
 });
 
 // A waypoint is a place in the air, not a dot on a screen. Drawn at a size on

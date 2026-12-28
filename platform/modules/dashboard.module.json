@@ -195,7 +195,8 @@
     "platform/web/window_workspace.js",
     "platform/web/work_panel.js",
     "platform/web/work_windows.js",
-    "tools/web_visualization/space_view_check.py"
+    "tools/web_visualization/space_view_check.py",
+    "platform/web/after_paint.js"
   ],
   "must_not_import": [],
   "status": "available"

@@ -397,3 +397,39 @@ test('a distant vertiport does no synchronous primitive work until approached, u
   eye.z=0;
   assert.equal(bases.tick(),0);assert.deepEqual(scene.primitives.values,[]);
 });
+
+test('watched, a building comes up a part at a time, the nearest first and each finer tier near its own distance', () => {
+  const C=cesium(), scene=sceneWith(null), eye={x:0,y:0,z:40000};
+  scene.camera={positionWC:eye};
+  const bases=new BaseStructures(C,scene,{paced:true}), at=z=>({origin:{x:0,y:0,z}}), count=()=>scene.primitives.values.length;
+  bases.set('far',{mesh:building,matrix:at(-9000),key:'k',far:16000});
+  bases.set('near',{mesh:building,matrix:at(0),key:'k',far:16000});
+  assert.equal(count(),0);assert.equal(bases.pending,0,'neither is near enough yet');
+  eye.z=7500;
+  assert.equal(bases.pending,2);
+  bases.tick();
+  assert.deepEqual([...bases.byId.keys()],['near'],'the nearest mass first');
+  assert.equal(count(),1,'and only its mass: the finer tiers stop at 2.5 and 5 km');
+  assert.equal(bases.byId.get('near').later.length,2);
+  bases.tick(false);assert.equal(count(),1,'not in a frame that has built already');
+  bases.tick();assert.deepEqual([...bases.byId.keys()],['near','far']);
+  for(let k=0;k<4;k++)bases.tick();
+  assert.equal(count(),2);assert.equal(bases.pending,0);
+  eye.z=5800;assert.equal(bases.pending,1);bases.tick();
+  const near=bases.byId.get('near');
+  assert.deepEqual(near.extras.map(e=>e.tier),['sheer']);assert.equal(near.extras[0].primitive.show,false,'ready before its distance');
+  eye.z=4900;bases.tick();assert.equal(near.extras[0].primitive.show,true);
+  eye.z=3400;bases.tick();
+  assert.deepEqual(near.extras.map(e=>e.tier),['sheer','detail']);assert.equal(near.later.length,0);
+  // Moved, every part goes along, also one still to come; replaced, it is whole again in the same frame.
+  const far=bases.byId.get('far');
+  bases.set('far',{mesh:building,matrix:at(-9100),key:'k',far:16000});
+  assert.equal(bases.byId.get('far'),far);assert.equal(far.primitive.modelMatrix.origin.z,-9100);
+  const before=count();
+  bases.set('near',{mesh:building,matrix:at(0),key:'other',far:16000});
+  assert.equal(count(),before);assert.equal(bases.byId.get('near').extras.length,2,'nothing blinks');
+  // Behind a cover a frame goes on for as long as it is given.
+  eye.z=-8000;bases.tick(true,1000);
+  assert.equal(bases.byId.get('far').extras.length,2);assert.equal(bases.pending,0);
+  bases.destroy();assert.equal(count(),0);
+});

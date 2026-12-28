@@ -65,7 +65,7 @@ test('slow landing tiles allow a warned entry, but a rendering failure stops it'
    const scene={globe:{maximumScreenSpaceError:8},screenSpaceCameraController:{enableInputs:true},requestRender(){}};
    const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{}},
     viewer:{camera:{},scene},startArrivalFade(){},onWarning(){warnings++;},
-    waitForInitialView:()=>Promise.reject(new Error(timeout?'초기 지도 준비 시간이 초과되었습니다.':'지구 렌더링에 실패했습니다.'))};
+    waitForInitialView:()=>Promise.reject(timeout?Object.assign(new Error('초기 지도 준비 시간 초과'),{name:'TimeoutError'}):new Error('지구 렌더링에 실패했습니다.'))};
    ENTRY.fly=async()=>{flights++;return 'complete';};
    const flight=LiveGlobe.prototype.entry.call(g,{prepare:true});
    if(timeout)await flight;else await assert.rejects(flight,/렌더링/);

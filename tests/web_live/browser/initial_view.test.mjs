@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pendingView,waitForInitialView} from '../../../visualization/web/initial_view.js';
+import {aircraftReady,pendingView,waitForInitialView} from '../../../visualization/web/initial_view.js';
+import {LiveGlobe} from '../../../visualization/web/globe.js';
+import {recoverImageryTiles} from '../../../visualization/web/visual_asset_loader.js';
 
 test('the view gate ignores parked, hidden and failed work and follows only active building tiles',()=>{
   const a={entity:{kind:'uam'},assetId:'rig',lod:'model',model:{ready:true},modelPartsPending:true};
@@ -14,12 +16,22 @@ test('the view gate ignores parked, hidden and failed work and follows only acti
   globe.vworld3d.near=false;assert.equal(pendingView(globe),null);
   a.failed=false;globe.entityScene.layers.uam.visible=false;assert.equal(pendingView(globe),null);
   a.lod='hidden';globe.entityScene.layers.uam.visible=true;
-  const warm={pending:true};globe.entityScene.warmed=new Map([['rig',warm]]);
-  assert.equal(pendingView(globe),null);
-  assert.equal(pendingView(globe,{includeFleet:true}),'preparing');
-  warm.pending=false;assert.equal(pendingView(globe,{includeFleet:true}),null);
+  globe.entityScene.warmed=globe.entityScene.rigs=new Map([['rig',{pending:true}]]);
+  assert.equal(pendingView(globe,{includeFleet:true}),null,'what is prepared for later is not in the picture');
+  a.lod='model';assert.equal(pendingView(globe,{includeFleet:true}),'preparing','what the view draws is waited for');
+  a.modelPartsPending=false;assert.equal(pendingView(globe,{includeFleet:true}),null);
+  a.lod='hidden';
   globe.vertiportLayer.pilotDetail={pendingVisible:true};
   assert.equal(pendingView(globe),'facilities');
+});
+
+test('an aircraft drawn by its exterior is ready while its cabin rig is on the line, not while the two are exchanged',()=>{
+  const item={model:{ready:true}};
+  assert.equal(aircraftReady(item),true);
+  item.upgrade={model:null};assert.equal(aircraftReady(item),true,'40 MB may still be on their way');
+  item.upgrade.model={};assert.equal(aircraftReady(item),false,'the exchange would be seen');
+  item.upgrade={model:null,exterior:true};assert.equal(aircraftReady(item),false,'an exterior is a small file');
+  item.upgrade=null;item.loading=true;assert.equal(aircraftReady(item),false);
 });
 
 test('opening the operations map waits for the first visible corridors even with names disabled',()=>{
@@ -105,6 +117,45 @@ test('hidden tabs pause the deadline without any postRender and recheck fresh fr
   s.frame();await Promise.resolve();assert.equal(done,false);
   s.frame(300);s.frame(300);await s.promise;assert.equal(s.visibility.listeners.size,0);
 });
+test('the long frames of a covered map are for a view behind a cover, not for one that somebody looks at meanwhile',async()=>{
+  const allowed=[],globe=Object.assign(Object.create(LiveGlobe.prototype),{vertiportLayer:{covered:false},tileBudget:{allow(ms){allowed.push(ms);}},
+    viewer:{scene:{postRender:event(),renderError:event(),camera:{changed:event()},requestRender(){}}}});
+  const waiting=async options=>{
+    const controller=new AbortController(),view=globe.waitForActiveView({signal:controller.signal,...options}),covered=globe.vertiportLayer.covered;
+    controller.abort();await assert.rejects(view,/취소/);
+    assert.equal(globe.vertiportLayer.covered,false);
+    return covered;
+  };
+  assert.equal(await waiting(),true);
+  assert.equal(allowed.length,2);assert.ok(allowed[0]>3);assert.equal(allowed[1],undefined,'and the usual allowance after it');
+  assert.equal(await waiting({inView:true}),false);
+  assert.equal(allowed.length,2,'the open map keeps its short frames');
+  // A record opened or shown again from the map's own window has nothing over it; a flight started from its page has.
+  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
+  const scene=app.slice(app.indexOf('waitForScene:async'),app.indexOf('deckTop:id=>'));
+  assert.match(scene,/globe\.waitForActiveView\(\{signal,inView:!mapForFlight,/);
+  assert.match(app,/mapForFlight=opening;[\s\S]*finally\{mapForFlight=null;cover\.close\(\);/);
+});
+test('one late picture neither holds the first view nor takes the photo layer away',async()=>{
+  const queue=[],terrain={READY:6},hidden=[];
+  const provider={errorEvent:{addEventListener:()=>()=>{}},requestImage:()=>new Promise(()=>{})};
+  let now=0;const stop=recoverImageryTiles(provider,{clock:()=>now});
+  void provider.requestImage(1,2,3,{cancel(){}}).catch(()=>{});
+  queue.push({renderable:true,data:{terrainState:6,imagery:[{loadingImagery:{x:1,y:2,level:3,imageryLayer:{imageryProvider:provider}}}]}});
+  const listeners=new Set(),event={addEventListener:f=>{listeners.add(f);return ()=>listeners.delete(f);}};
+  const scene={globe:{tilesLoaded:false,_surface:{_tileLoadQueueHigh:queue,_tileLoadQueueMedium:[],_tileLoadQueueLow:[]}},
+    postRender:event,renderError:{addEventListener:()=>()=>{}},requestRender(){}};
+  const map=Object.assign(Object.create(LiveGlobe.prototype),{C:{TerrainState:terrain},viewer:{scene},imageryStatus:'ready',coverMap(){},
+    vworldImagery:{deferStalledTiles(){hidden.push(now);}}});
+  let opened=false;const wait=map.waitForInitialView({stableMs:0,isVisible:()=>true,onVisibilityChange:()=>()=>{}}).then(()=>{opened=true;});
+  const frame=async()=>{for(const f of [...listeners])f();await new Promise(done=>setImmediate(done));};
+  for(let k=0;k<5;k++)await frame();
+  assert.equal(opened,false);assert.equal(map.groundStands(),false);assert.equal(hidden.length,5);
+  now=3000;for(let k=0;k<4;k++)await frame();
+  await wait;assert.equal(opened,true);assert.equal(hidden.length,5,'the photo stays, its one patch is blurred until it comes');
+  stop();
+});
+
 test('boot waits for view readiness before marking globe ready, without timeout-success escape',()=>{
   const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
   assert.match(app,/await globe\.waitForInitialView\(/);
@@ -158,7 +209,10 @@ test('a schedule entry waits for its snapshot, destination and GPU work even ove
   assert.equal(pendingView(globe),null,'the destination check itself is independent');
   globe.destinationPreparation.active=null;
   scene.warmed.set('rig',{pending:true});
+  assert.equal(pendingView(globe,entry),null,'the types nobody sees yet are prepared behind the open map');
+  const seen={entity:{kind:'uam'},assetId:'rig',lod:'model',model:{ready:false}};
+  Object.assign(scene,{frameItems:[seen],assets:new Map([['rig',{}]]),pendingModels:1});
   assert.equal(pendingView(globe,entry),'preparing');
-  scene.warmed.clear();
+  seen.model.ready=true;
   assert.equal(pendingView(globe,entry),null);
 });

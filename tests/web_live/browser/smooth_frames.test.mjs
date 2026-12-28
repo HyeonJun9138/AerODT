@@ -35,6 +35,30 @@ test('the pace is about thirty a second on every display, even between frames', 
   assert.ok(drawn(32).longest < 33);
 });
 
+test('a display is known by its quickest refreshes: neither a slow view nor a slow start changes its pace', () => {
+  const refreshes = (pace, ms, seconds) => {for (const end = pace.at + seconds * 1000; pace.at < end;) pace.due(pace.at += ms);};
+  const display = hz => {const pace = new FramePace(); pace.at = 1000; if (hz) refreshes(pace, 1000 / hz, 3); return pace;};
+  for (const [hz, ms] of [[32, 31.25], [50, 40], [60, 33.3], [75, 40], [90, 33.3], [120, 33.3], [144, 34.7], [165, 36.4], [240, 33.3]]) {
+    const pace = display(hz); assert.ok(Math.abs(pace.interval - ms) < .1, `${hz} Hz: ${pace.interval}`);
+    // The main thread holds every refresh for 66 ms from here on, and then the tab is put away for a while.
+    refreshes(pace, 66, 5); assert.ok(Math.abs(pace.interval - ms) < .1, `${hz} Hz in a slow view: ${pace.interval}`);
+    pace.at += 60000; refreshes(pace, 66, 3); assert.ok(Math.abs(pace.interval - ms) < .1);
+  }
+  assert.equal(display().interval, undefined, 'nothing is known yet');
+  const slow = display(); refreshes(slow, 66, 3); assert.equal(slow.interval, 42, 'no display is as slow as this view');
+  const loose = display(); refreshes(loose, .1, .1); assert.equal(loose.interval, undefined, 'callbacks of a page that nothing paces');
+  // 165 Hz lies between five refreshes and six. A slow start had left it at one, 165 frames a second.
+  const late = display(); refreshes(late, 60, 3); assert.equal(late.refreshes, 1);
+  refreshes(late, 1000 / 165, 3); assert.equal(late.refreshes, 6);
+});
+
+test('the map tells both of its rules the pace of its display, and each what the other knows', () => {
+  const frame = read('visualization/web/globe.js').replaceAll('\r', '');
+  assert.match(frame, /paceMs=\(v\.cesiumWidget\?\?v\)\.aerodtPace\?\.pace\?\.interval;/);
+  assert.match(frame, /this\.renderBudget\?\.update\(v\.camera,\{[^}]*graphics,timed,[^}]*paceMs,spare:this\.displayResolution\?\.spare===true/);
+  assert.match(frame, /this\.displayResolution\.observe\(\{[^}]*graphics,timed,\s*paceMs,cpuMs:this\.renderBudget\?\.recentCpuMs,wholeMs:this\.renderBudget\?\.wholeMs/);
+});
+
 test('a paced widget draws on its due refreshes only, keeps its own loop, and nothing sets Cesium’s own gate', () => {
   let renders = 0, now = 0;
   const widget = {targetFrameRate: 30, render() {renders++;}, resize() {}, canvas: {}, container: {}};
@@ -86,6 +110,105 @@ test('a canvas asked for its size answers from the last layout seen, and the wid
   view.devicePixelRatio = 2; widget.resize(); assert.equal(resized, 4, 'and on a new pixel ratio');
   release();
   assert.equal(Object.hasOwn(canvas, 'clientWidth'), false);
+});
+
+// A map on a page, as the engine works it: its loop asks for a resize and then a draw on every refresh, a new size
+// empties the canvas, and a viewer asks for a resize once more inside every draw. `hz` is the display's.
+function mapOnPage({hz = 60, clientWidth = 1000, clientHeight = 500, paced = true, viewer = true} = {}) {
+  let now = 1000;
+  const css = {width: clientWidth, height: clientHeight}, observers = [], events = [], page = {};
+  class Element {}
+  Object.defineProperty(Element.prototype, 'clientWidth', {configurable: true, get: () => css.width});
+  Object.defineProperty(Element.prototype, 'clientHeight', {configurable: true, get: () => css.height});
+  const view = {Element, devicePixelRatio: 1, addEventListener() {}, removeEventListener() {}, performance: {now: () => now},
+    document: {timeline: {get currentTime() {return now;}}},
+    ResizeObserver: class {constructor(fn) {this.fn = fn; observers.push(this);} observe() {} disconnect() {this.fn = () => {};}}};
+  const event = () => {const list = new Set(); return {list, addEventListener(fn) {list.add(fn); return () => list.delete(fn);}, raise() {for (const fn of [...list]) fn();}};};
+  const canvas = Object.assign(new Element(), {width: clientWidth, height: clientHeight});
+  const scene = {preUpdate: event(), postUpdate: event(), preRender: event(), camera: {frustum: {aspectRatio: 2}},
+    render() {
+      scene.preUpdate.raise(); scene.postUpdate.raise(); scene.preRender.raise();
+      page.empty = false; page.draws++; events.push(['draw', canvas.width, now]);
+    }};
+  const widget = {canvas, container: new Element(), scene, resolutionScale: 1, useDefaultRenderLoop: true, _forceResize: false, _lastDevicePixelRatio: 1,
+    resize() {
+      this._forceResize = false; this._lastDevicePixelRatio = view.devicePixelRatio;
+      canvas.width = Math.floor(css.width * this.resolutionScale); canvas.height = Math.floor(css.height * this.resolutionScale);
+      this.canRender = canvas.width > 0 && canvas.height > 0;
+      if (this.canRender) scene.camera.frustum.aspectRatio = canvas.width / canvas.height;
+      page.empty = true; page.resizes++; events.push(['resize', canvas.width, now]);
+    },
+    canRender: clientWidth > 0 && clientHeight > 0,
+    render() {if (this.canRender) scene.render();}};
+  class Viewer {resize() {widget.resize();}}
+  const target = viewer ? Object.assign(new Viewer(), {cesiumWidget: widget, container: widget.container}) : widget;
+  if (viewer) scene.postUpdate.addEventListener(() => Viewer.prototype.resize.call(target));
+  Object.assign(page, {canvas, scene, widget, target, view, events, empty: false, draws: 0, resizes: 0, blank: 0, get now() {return now;},
+    scale(value) {widget.resolutionScale = value; widget._forceResize = true;},
+    window(width, height) {css.width = width; css.height = height; for (const o of observers) o.fn(); target.resize();},
+    // One refresh of the display: the loop, then what is on the screen afterwards.
+    refresh() {now += 1000 / hz; if (widget.useDefaultRenderLoop) {widget.resize(); widget.render();} if (page.empty) page.blank++;},
+    run(seconds, each = () => {}) {for (let k = 0; k < hz * seconds; k++) {each(k); page.refresh();}}});
+  page.release = paced ? paceWidget(target, {view}) : calmResize(target, {view});
+  page.run(1); page.draws = page.resizes = page.blank = 0; events.length = 0;
+  return page;
+}
+
+test('a canvas takes a new size only in the refresh that draws it, so none is ever shown empty', () => {
+  for (const hz of [32, 60, 120, 144]) for (const viewer of [true, false]) {
+    const page = mapOnPage({hz, viewer});
+    // The map sets its resolution while a frame is being drawn (preRender), after that frame's own resize.
+    const wanted = [.7, 1, .8, 1], steps = [];
+    page.scene.preRender.addEventListener(() => {if (page.draws % 5 === 4 && wanted.length) {steps.push(wanted[0]); page.scale(wanted.shift());}});
+    page.run(2);
+    assert.equal(steps.length, 4); assert.equal(page.resizes, 4, `${hz} Hz: one resize for one change`);
+    assert.equal(page.blank, 0, `${hz} Hz`); assert.equal(page.canvas.width, 1000);
+    const at = page.events.map(([kind]) => kind);
+    for (const [k, kind] of at.entries()) if (kind === 'resize') assert.equal(at[k + 1], 'draw');
+    // The frame after the change is drawn at its size, not one later.
+    const widths = page.events.filter(([kind]) => kind === 'draw').map(([, width]) => width);
+    assert.equal(widths[5], 700); assert.equal(widths[4], 1000);
+  }
+});
+
+test('a dragged window is followed at the pace of the frames, and never empty between them', () => {
+  const page = mapOnPage({hz: 144});
+  page.run(1, k => page.window(1000 + k, 500));
+  assert.equal(page.blank, 0); assert.ok(page.resizes <= 31, `${page.resizes} resizes in a second`);
+  page.run(.1);
+  assert.equal(page.canvas.width, 1143, 'and it ends at the size of the window');
+  // Asked for by the page itself, the view has its new shape at once: a preview places its camera by it.
+  page.window(500, 500);
+  assert.equal(page.scene.camera.frustum.aspectRatio, 1); assert.equal(page.canvas.width, 1143); assert.equal(page.empty, false);
+  page.run(.1); assert.equal(page.canvas.width, 500);
+});
+
+test('a frame asked for through the scene has its own size, and a widget that does not run its loop resizes when asked', () => {
+  for (const viewer of [true, false]) {
+    const page = mapOnPage({hz: 144, viewer});
+    page.scale(2); page.scene.render();
+    assert.deepEqual(page.events.at(-1).slice(0, 2), ['draw', 2000], 'a capture at twice the size');
+    page.scale(1); page.scene.render(); assert.deepEqual(page.events.at(-1).slice(0, 2), ['draw', 1000]);
+    // A map put away: whoever draws it next, the size is right.
+    page.widget.useDefaultRenderLoop = false;
+    page.window(800, 400); assert.equal(page.canvas.width, 800);
+    page.scale(.5); page.target.resize(); assert.equal(page.canvas.width, 400);
+    page.widget.useDefaultRenderLoop = true; page.run(.1); assert.equal(page.canvas.width, 400);
+    page.release();
+    assert.equal(page.scene.preUpdate.list.size, 0, 'nothing is left on the scene');
+    page.scale(1); page.widget.resize(); assert.equal(page.canvas.width, 800, 'the engine’s own way again');
+  }
+  // Calmed only: whoever draws this widget paces it, and resizes it right before a draw.
+  const own = mapOnPage({paced: false});
+  own.scale(.5); own.target.resize(); assert.equal(own.canvas.width, 500);
+});
+
+test('a map that starts without a size is drawn as soon as it has one', () => {
+  // The engine draws nothing into a canvas of no size, so the size cannot wait for the scene's own events.
+  const page = mapOnPage({clientWidth: 0, clientHeight: 0});
+  assert.equal(page.draws, 0);
+  page.window(640, 480); page.run(.1);
+  assert.equal(page.canvas.width, 640); assert.ok(page.draws > 0); assert.equal(page.blank, 0);
 });
 
 // `touch`: whether the display's main pointer is a finger (a phone unfolded, 867x669 at 3x) or a mouse.

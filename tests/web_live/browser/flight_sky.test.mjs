@@ -76,7 +76,7 @@ test('only the operations sky contains the celestial optics. The cloud and atmos
   const draw=main.indexOf('sky=flightSky(');
   assert.ok(draw>0&&draw<main.indexOf('sky=mix(sky,cloud,cover)'));
   assert.ok(main.indexOf('sky=mix(sky,cloud,cover)')<main.indexOf('color=foreground.rgb'));
-  assert.match(main,/texture\(u_lunarMap/);
+  assert.match(main,/textureLod\(u_lunarMap,uv,0\.\)/);
   assert.match(main,/czm_projection\[1\]\[1\]/);
   assert.doesNotMatch(atmosphereShader(),/u_lunarMap|vec3 flightSky\(/);
 });
