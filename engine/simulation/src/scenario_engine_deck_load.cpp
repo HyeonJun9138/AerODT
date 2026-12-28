@@ -111,8 +111,9 @@ double ScenarioEngine::WaitsOnItsPad(const Aircraft& aircraft, const models::Fli
                                      double taxi_s) {
   const DeckUse own{.from_s = std::max(flight.off_block_s, aircraft.ready_s) + taxi_s, .pad = pad};
   const DeckOrder& order = psu->Deck();
+  const auto coming = ComingOver(flight.origin);  // held here: outside of a pass nobody else keeps the list
   std::vector<DeckUse> before;
-  for (const DeckComing& other : *ComingOver(flight.origin)) {
+  for (const DeckComing& other : *coming) {
     if (!other.moves || other.flight_id == flight.flight_id || other.use.from_s >= own.from_s) continue;
     if (other.use.lands && order.Asks(other.flight_id, time_s) && order.WaitedFor(other.flight_id, time_s) >= kKeptWaitingS &&
         SameFato(flight.origin, other.use.pad, pad)) {

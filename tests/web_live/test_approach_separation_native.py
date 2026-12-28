@@ -79,7 +79,8 @@ def test_short_final_eta_yield_moves_and_both_native_flights_finish(step, guard_
     e = _native_approach_pair(guard_s, [(0, 124.5, 30, 0), (84, 80.5, 30, 10)])
     minimum=math.inf;max_move=0;previous={};escaped=False
     try:
-        inside = e._remaining_native(e.aircraft['B']) < e.policy['psu']['final_guard_s']
+        # The guard asks for the way alone. Over a shared deck the time that is left counts the stop over the pad as well.
+        inside = e._unimpeded_remaining(e.aircraft['B']) < e.policy['psu']['final_guard_s']
         assert inside == (guard_s == 75.)
         for _ in range(math.ceil(2000/step)):
             e.advance(e.time_s+step)

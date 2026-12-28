@@ -87,6 +87,8 @@ constexpr double kAtLaneRangeM = 8000.0;
 constexpr double kLastCornerM = 2000.0;
 constexpr double kLastLegM = 4000.0;  // on its wing it needs that much to stop
 constexpr double kStraightOnDeg = 10.0;
+constexpr double kBendsDeg = 40.0;  // once it has slowed down for its approach: it stops beside such a corner, not far behind it
+constexpr double kSlowedDownMps = 40.0;
 constexpr double kBesideLegM = 300.0;
 constexpr double kBeforeLaneM = 50.0;  // more room than the two need: a forecast changes a little
 constexpr double kLetsPassForS = 90.0;  // then those who come have seen it for long enough
@@ -1864,7 +1866,7 @@ std::optional<Geodetic> ScenarioEngine::StopsBehind(const AircraftPtr& aircraft,
 namespace {
 
 // Whether its approach begins shortly. On its wing its way there has to be straight as well: while it brakes for a stop it keeps
-// its course, and a corner it has missed it would fly back to.
+// its course, and a corner it has missed it would fly back to. The slower it is the less far off it gets.
 [[nodiscard]] bool IsRoundItsLastCorner(const Aircraft& aircraft, bool on_its_wing) {
   const std::size_t descent = aircraft.route->descent_index.value_or(0);
   if (descent == 0 || aircraft.index >= static_cast<std::int64_t>(descent)) return false;
@@ -1873,10 +1875,12 @@ namespace {
   if (!on_its_wing) return true;
   const auto flies = aircraft.telemetry->velocity_ned_mps.value_or(std::array<double, 3>{});
   const double speed_mps = std::hypot(flies[0], flies[1]);
+  const double turns_at_most_deg = speed_mps < kSlowedDownMps ? kBendsDeg : kStraightOnDeg;
+  const double along_mps = speed_mps * std::cos(turns_at_most_deg * std::numbers::pi / 180.0);
   const auto leads_straight_on = [&](const Geodetic& from, const Geodetic& to) {
     const LocalOffset leg = Relative(from, to);
     const double length_m = std::hypot(leg[0], leg[1]);
-    return length_m < 1.0 || leg[0] * flies[0] + leg[1] * flies[1] >= length_m * speed_mps * std::cos(kStraightOnDeg * std::numbers::pi / 180.0);
+    return length_m < 1.0 || leg[0] * flies[0] + leg[1] * flies[1] >= length_m * along_mps;
   };
   for (std::size_t at = static_cast<std::size_t>(aircraft.index); at < descent; ++at) {
     const std::vector<Geodetic>& points = aircraft.route->phases[at]->points;
@@ -1909,7 +1913,8 @@ std::optional<Geodetic> ScenarioEngine::StopsAtLane(const AircraftPtr& aircraft,
   const bool on_its_wing = !before && aircraft->speed_mps >= policy->pilot.wing_stall_mps;
   if (!before && !IsRoundItsLastCorner(*aircraft, on_its_wing)) return std::nullopt;
   const std::vector<Neighbour> coming = Around(aircraft, kAtLaneRangeM, now_s, [&](const Aircraft& one) {
-    return !one.hold && StageNow(one) == FlightStage::kCruise && GroundSpeed(one) >= policy->pilot.wing_stall_mps;
+    return !one.hold && (StageNow(one) == FlightStage::kCruise || StageNow(one) == FlightStage::kClimb) &&
+           GroundSpeed(one) >= policy->pilot.wing_stall_mps;
   });
   // Whoever stops already goes on only when it clearly comes past.
   const AirLimits limits = LimitsOf(policy->pilot, before ? kSlackS : kPassingSlackS, kAtLaneHorizonS);

@@ -254,3 +254,35 @@ def test_they_land_by_the_clock_too():
     finally:
         engine.close()
     pytest.fail(f'{len(left)} left and nobody came down')
+
+
+@pytest.mark.parametrize('later_s', [0, 2, 3])
+def test_who_comes_round_the_last_corner_waits_for_who_climbs_before_it(later_s):
+    """Two flights alone, days/last_corner.py: 21, 30 and 38 m apart before 2026-12-28."""
+    scene = day.day_file('last_corner')
+    given = scene.given
+
+    def later(arguments):
+        arguments = given(arguments)
+        climbs = next(flight for flight in arguments['schedule']['flights'] if flight['origin'] == scene.CLIMBS_FROM)
+        climbs.update({name: value+later_s for name, value in climbs.items() if name in scene.TIMES})
+        return arguments
+
+    scene.given = later
+    try:
+        engine = day.compose(day.ROOT, scene)
+    except (OSError, RuntimeError) as error:
+        pytest.skip(f'the flight libraries are not built: {error}')
+    opens, nearest = engine.time_s, math.inf
+    try:
+        for second in range(1, scene.MINUTES*60+1):
+            engine.advance_playback(opens+second)
+            assert not any(aircraft.failed for aircraft in engine.aircraft.values()), engine.problems
+            air = [(one.latitude, one.longitude, one.altitude) for one in engine.aircraft.values() if one.airborne]
+            if len(air) == 2:
+                nearest = min(nearest, math.hypot(across(*air), air[0][2]-air[1][2]))
+    finally:
+        engine.close()
+    print(f'{nearest:.0f} m')
+    assert nearest < 400, 'they do not meet at all'
+    assert nearest > 60, 'two came too near'
