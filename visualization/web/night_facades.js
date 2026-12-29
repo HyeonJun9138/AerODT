@@ -87,7 +87,8 @@ vec3 dayFacade(vec3 photo,vec3 base,vec3 positionEC,vec3 normalEC,float direct,v
     vec2 side=vec2(dot(normal,streetE),dot(normal,streetN));
     float along=abs(side.x)>abs(side.y)?site.y:site.x;
     vec2 point=vec2(along/1.65,z/3.52);
-    vec2 fw=clamp(fwidth(point)*.5,vec2(.005),vec2(.5));
+    vec2 footprint=fwidth(point);
+    vec2 fw=clamp(footprint*.5,vec2(.005),vec2(.5));
     vec2 frame=fract(point);
     float clear=paneBand(frame.x,.033,.967,fw.x)*paneBand(frame.y,.17,.95,fw.y);
     float variation=.83+.37*paneNoise(floor(point)).b;
@@ -104,6 +105,12 @@ vec3 dayFacade(vec3 photo,vec3 base,vec3 positionEC,vec3 normalEC,float direct,v
     float amount=min(.23,(.028+fresnel*.35)*glass*variation*mix(.50,clear,nearShare));
     color=mix(color,sky,amount*(1.+.48*rain));
     color+=tint*spec*glass*nearShare*variation*clear*.28;
+    // The distant prisms carry one colour per wall. Break up flat faces only
+    // where the source lacks detail. Average the glazing below one floor/pixel.
+    float flatWall=wall*(1.-smoothstep(.001,.035,fwidth(grey)))*(1.-nearShare);
+    float floors=1.-smoothstep(.42,1.14,footprint.y);
+    float opening=mix(.5,clear*variation,floors);
+    color=mix(color,sky*.52+color*.14,flatWall*(.10+.28*opening)*neutral);
     return color;
 }
 // Broad spill from recessed lights between bays. In elevation, a grazing

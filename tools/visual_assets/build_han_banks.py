@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "models/visual_assets/environment/street_lights"
 LON, LAT, WIDTH, HEIGHT, METRES = 127., 37.56, 3072, 1280, 12.5
 RELATIONS = {152336, 3769500}
+DISPLAY_RELATIONS = RELATIONS | {9035438}  # Tancheon Stream, presentation only
 METRES_PER_CODE = .5
 RANGE_M = 128 * METRES_PER_CODE
 
@@ -32,21 +33,21 @@ def ground(lon, lat):
     return east, north
 
 
-def boundaries(pbf):
+def boundaries(pbf, relations=RELATIONS):
     import osmium as osm
     from shapely import from_wkb, union_all
     factory = osm.geom.WKBFactory()
     water = {}
-    areas = (osm.FileProcessor(str(pbf)).with_areas(osm.filter.IdFilter(sorted(RELATIONS)))
+    areas = (osm.FileProcessor(str(pbf)).with_areas(osm.filter.IdFilter(sorted(relations)))
              .with_filter(osm.filter.EntityFilter(osm.osm.AREA))
              .with_filter(osm.filter.KeyFilter('water', 'natural')))
     for area in areas:
-        if area.from_way() or area.orig_id() not in RELATIONS:
+        if area.from_way() or area.orig_id() not in relations:
             continue
         if area.tags.get("natural") != "water" or area.tags.get("water") != "river":
             raise ValueError("Han river tagging changed")
         water[area.orig_id()] = from_wkb(factory.create_multipolygon(area))
-    if water.keys() != RELATIONS:
+    if water.keys() != relations:
         raise ValueError("Han river boundaries unavailable")
     river = union_all(list(water.values()))
     if not river.is_valid:
@@ -110,27 +111,31 @@ def encode(pixels):
     return bytes(out)
 
 
-def build(pbf, destination):
+def build(pbf, destination, *, display=False):
     source = json.loads((destination / "sources.json").read_text(encoding="utf8"))
     with pbf.open("rb") as file:
         digest = hashlib.file_digest(file, "sha256").hexdigest()
     if digest != source["input_sha256"]:
         raise ValueError("The street and river extracts must have the same reference date")
-    polygons = boundaries(pbf)
+    relations = DISPLAY_RELATIONS if display else RELATIONS
+    polygons = boundaries(pbf, relations)
     field = shore_field(polygons, WIDTH, HEIGHT, METRES)
     packed = encode(field)
     header = struct.pack("<4sHHfddI", b"HBR1", WIDTH, HEIGHT, METRES, LON, LAT, zlib.crc32(packed))
     raw = header + packed
     info = {k: source[k] for k in ("input", "input_sha256", "attribution", "license", "copyright")}
-    info.update(relations=sorted(RELATIONS), centre_deg=[LON, LAT], metres_per_pixel=METRES, metres_per_code=METRES_PER_CODE,
+    info.update(relations=sorted(relations), centre_deg=[LON, LAT], metres_per_pixel=METRES, metres_per_code=METRES_PER_CODE,
                 columns=WIDTH, rows=HEIGHT, islands=sum(len(poly)-1 for poly in polygons),
                 sha256=hashlib.sha256(raw).hexdigest())
-    (destination / "han_banks.bin").write_bytes(raw)
-    (destination / "han_sources.json").write_text(json.dumps(info, ensure_ascii=False, indent=2)+"\n", encoding="utf8")
+    name = "seoul" if display else "han"
+    (destination / f"{name}_banks.bin").write_bytes(raw)
+    (destination / f"{name}_sources.json").write_text(json.dumps(info, ensure_ascii=False, indent=2)+"\n", encoding="utf8")
     print("bytes", len(raw), "pixels", field.size, "wet", int((field > 128).sum()), info["sha256"])
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pbf", type=Path)
-    build(parser.parse_args().pbf, DEST)
+    parser.add_argument("--display", action="store_true", help="Build the display-only shoreline including Tancheon.")
+    args = parser.parse_args()
+    build(args.pbf, DEST, display=args.display)

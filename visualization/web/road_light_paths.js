@@ -1,5 +1,6 @@
 // Road-aligned light streaks on the integrated map, never vehicle detections.
-// RL01 stores WGS84 tangent-plane segments. Only the night worker reads it.
+// RL01 stores WGS84 tangent-plane segments. The pavement worker reuses
+// the same cell index to read a fuller set of streets.
 // A 2x2 rolling field fits beside the street and river blocks without adding
 // any GPU storage. Its nearest edge is always at least 762 metres away.
 export const LIGHT_SPAN=1524;
@@ -69,19 +70,23 @@ export function paintLightPaths(map,patch){
   const bytes=new Uint8Array(512*512*4).fill(128);
   if(!map)return bytes;
   const priority=new Uint8Array(512*512);
+  eachRoad(map,patch,1536,(x,y,ex,ey,distance,flags)=>draw(bytes,priority,x,y,ex,ey,distance,flags));
+  return bytes;
+}
+
+export function eachRoad(map,patch,extent,visit){
   const {cols,rows,segments:s,offsets}=map;
   const west=patch.west+cols*2048,south=patch.south+rows*2048;
   // Each segment's midpoint owns it; the longest half plus light spill
   // extends by less than 160 m. Read the gutter from both sides of a seam.
-  for(let j=Math.max(0,Math.floor((south-160)/4096));j<rows&&j*4096<south+1696;j++){
-    for(let i=Math.max(0,Math.floor((west-160)/4096));i<cols&&i*4096<west+1696;i++){
+  for(let j=Math.max(0,Math.floor((south-160)/4096));j<rows&&j*4096<south+extent+160;j++){
+    for(let i=Math.max(0,Math.floor((west-160)/4096));i<cols&&i*4096<west+extent+160;i++){
       const cell=j*cols+i,dx=i*4096-west,dy=j*4096-south;
       for(let k=offsets[cell]*6;k<offsets[cell+1]*6;k+=6){
         const x=dx+s[k]*.25,y=dy+s[k+1]*.25;
-        if(x< -280||x>1816||y< -280||y>1816)continue;
-        draw(bytes,priority,x,y,dx+s[k+2]*.25,dy+s[k+3]*.25,(s[k+4]&65535)/256,s[k+5]);
+        if(x< -284||x>extent+284||y< -284||y>extent+284)continue;
+        visit(x,y,dx+s[k+2]*.25,dy+s[k+3]*.25,(s[k+4]&65535)/256,s[k+5]);
       }
     }
   }
-  return bytes;
 }

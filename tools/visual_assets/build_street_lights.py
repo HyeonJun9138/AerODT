@@ -56,11 +56,11 @@ class Road:
     reverse: bool = False
 
 
-def road_type(tags) -> Road | None:
+def road_type(tags, *, lighting=True) -> Road | None:
     rank = RANKS.get(tags.get("highway"))
     if (rank is None or tags.get("area") == "yes" or tags.get("access") in ("no", "private")
             or tags.get("tunnel", "no") not in ("no", "false", "0") or tags.get("covered") == "yes"
-            or tags.get("location") == "underground" or tags.get("lit") == "no"):
+            or tags.get("location") == "underground" or (lighting and tags.get("lit") == "no")):
         return None
     one = tags.get("oneway") in ("yes", "1", "true", "-1") or tags.get("highway") == "motorway"
     try:
@@ -135,6 +135,11 @@ def light_paths(points, road):
         return
     if road.rank < 3 and not road.bridge and road.lanes < (2 if road.one_way else 4):
         return
+    yield from road_segments(points, road)
+
+
+def road_segments(points, road):
+    """Shared RL01 travel direction, bend tolerance and maximum segment length."""
     code = road.lanes | (16 if road.bridge else 0) | (32 if road.one_way else 0) | (road.rank << 6)
     path = points[::-1] if road.reverse else points
     at = 0.

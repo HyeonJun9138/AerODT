@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ICON_KINDS, ICON_PIXELS, ICON_SIZE_PX, iconRotation, paintIcon, turns}
+import {ICON_KINDS, ICON_PIXELS, ICON_SIZE_PX, iconRotation, paintIcon, paintProfile, profileAspect, turns}
   from '../../../visualization/web/entity_icon.js';
 import {BILLBOARD_PIXELS, chooseLod} from '../../../visualization/web/display_samples.js';
 import {SYMBOL_HEIGHTS, drawsSymbol} from '../../../visualization/web/render_policy.js';
@@ -116,4 +116,32 @@ test('a kind gives up its shape before the view gets crowded, by camera height',
   // are small, low things over a city, and an injected one has to be a shape
   // in the camera image, not a dot.
   assert.deepEqual(Object.keys(SYMBOL_HEIGHTS).sort(), ['aircraft', 'bird', 'drone', 'satellite', 'uam']);
+});
+
+test('distant traffic shows two wings and a distinct tail or two nacelles',()=>{
+  for(const kind of ['aircraft','uam']){
+    const lines=painted(kind).ctx.ops.filter(o=>o.op==='lineTo').map(o=>o.args);
+    const wing=lines.filter(([x])=>x<7||x>ICON_PIXELS-7);
+    assert.ok(wing.length>=4);
+    assert.ok(lines.some(([x,y])=>x>38&&y>50));
+    assert.ok(lines.some(([x,y])=>x<26&&y>50));
+    assert.ok(lines.length>=16);
+  }
+});
+
+test('a low view shows aircraft in profile and a steep view returns to the plan',()=>{
+  const p={x:6378000,y:0,z:0},camera={positionWC:{...p,z:450},rightWC:{x:0,y:1,z:0}};
+  const at=(y,prev)=>profileAspect(p,{x:0,y,z:Math.sqrt(1-y*y)},camera,prev);
+  assert.equal(at(1),3);
+  assert.equal(at(-1),-3);
+  assert.equal(at(0),0);
+  assert.equal(at(.19,0),0);
+  assert.equal(at(.25,0),1);
+  camera.positionWC.x+=1000;
+  assert.equal(at(1,3),null);
+  for(let i=-3;i<=3;i++){
+    const {ctx}=paintProfile(i,'#aaccdd',createCanvas);
+    assert.ok(ctx.ops.some(o=>o.op==='fill' && o.fill==='#aaccdd'));
+    assert.ok(ctx.ops.every(o=>o.args.every(p=>p>=0 && p<=ICON_PIXELS)));
+  }
 });

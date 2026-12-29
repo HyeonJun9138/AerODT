@@ -2,7 +2,29 @@
 // domain is tied to the earth, not the current camera or DEM survey.
 // Cloud motion integrates the station wind and freezes when paused. A
 // little long-wave motion remains on a calm river, but no racing chop.
+// Cross-section centroids of the packaged HBR1 shoreline every kilometre
+// west to east, in local north metres (see han_banks.test.mjs). This
+// guides visible streaks only. It is not a flow or tide observation.
+export const HAN_CENTRES_M=Object.freeze([
+  6366,5769,4705,3564,2940,2347,1611,892,18,-583,-1317,-2249,-2369,-2728,-3579,-4600,-5136,-5493,-5357,
+  -4743,-3783,-2595,-2532,-2924,-3354,-3947,-4154,-3988,-3134,-1417,446,1159,1269,1824,2444,3024,3106,2538,1224,
+]);
 export const RIVER_LIGHT_GLSL=`
+#ifdef CITY_NIGHT
+// A smooth transverse coordinate follows the river's bends. Only the
+// along-river phase advances, avoiding ever-increasing shear at each bend.
+const float hanCentres[39]=float[39](${HAN_CENTRES_M.map(y=>y.toFixed(1)).join(',')});
+vec2 hanBend(float east){
+    float sampleX=clamp(east*.001+19.,0.,37.9999);
+    int i=int(sampleX);
+    float f=fract(sampleX);
+    float a=hanCentres[max(i-1,0)],b=hanCentres[i],c=hanCentres[i+1],d=hanCentres[min(i+2,38)];
+    vec3 v=.5*vec3(c-a,2.*a-5.*b+4.*c-d,-a+3.*b-3.*c+d);
+    float middle=b+f*(v.x+f*(v.y+f*v.z));
+    float tangent=.001*(v.x+f*(2.*v.y+3.*f*v.z));
+    return vec2(middle,tangent);
+}
+#endif
 vec3 waterWind(vec2 position,float time,float pixel){
     vec2 breeze=u_climate.zw;
     float speed=length(breeze);
@@ -13,7 +35,7 @@ vec3 waterWind(vec2 position,float time,float pixel){
     float wind=smoothstep(0.,10.,speed);
     float gust=noise((p+2.1*drift)*vec2(.014,.030));
     float rough=clamp(.18+.68*wind+.38*u_weather.z+.13*u_weather.w+.41*(gust-.48),.12,1.);
-    vec2 along=p+drift+vec2(1.8,4.4)*gust+vec2(-time*.13,.0);
+    vec2 along=p+drift+vec2(1.8,4.4)*gust+vec2(-time*.31,.0);
     vec2 crossWind=mat2(.82,-.57,.57,.82)*(p-.35*drift);
     float swell=(noise(along*vec2(.196,.053))-.5)*(1.-smoothstep(3.5,13.,pixel));
     float wave=(noise(crossWind*vec2(.41,.131))-.5)*(1.-smoothstep(1.4,6.,pixel));
@@ -24,6 +46,33 @@ vec3 waterWind(vec2 position,float time,float pixel){
         chop+=u_weather.z*drops*(1.-smoothstep(.46,1.8,pixel));
     }
     vec2 slopes=frame*vec2(1.21*swell+.69*wave+.67*chop,.67*wave+.47*chop-.26*swell);
+#ifdef CITY_NIGHT
+    if(flowingHan>.001&&pixel<14.){
+        vec2 bend=hanBend(position.x);
+        vec2 current=normalize(vec2(-1.,-bend.y));
+        // East increases upstream, hence the positive phase moves west.
+        // Long slicks are visible from the air. Shorter capillaries are
+        // progressively filtered out before the grazing view can shimmer.
+        vec2 water=vec2(position.x+time*.74,position.y-bend.x);
+        // The mapped Tancheon enters from the south at east 5.9 km.
+        // Follow its northbound reach at Jamsil and turn northwest above
+        // the bend near east 6.2 km. Fade the current at the confluence.
+        float reach=flowingHan*(1.-smoothstep(4.,14.,pixel));
+        // Phase coordinates change at the mouth. Subdue the streaks in
+        // that short mixing zone instead of stretching them between arms.
+        reach*=abs(2.*tancheonArm-1.);
+        if(tancheonArm>.5){
+            vec2 reachM=position-vec2(6206.,-6250.);
+            float turn=smoothstep(-120.,160.,reachM.x-reachM.y);
+            current=normalize(mix(vec2(-.13,1.),vec2(-1.,.4),turn));
+            water=vec2(-dot(reachM,current)+time*.56,dot(reachM,vec2(current.y,-current.x)));
+        }
+        float streak=noise(water*vec2(.031,.117))-.5;
+        float riffle=(noise(water*vec2(.224,.43)+1.83*streak)-.5)*(1.-smoothstep(.66,3.7,pixel));
+        slopes+=reach*(current*(.38*streak+.69*riffle)+vec2(-current.y,current.x)*(.51*riffle-.16*streak));
+        rough=clamp(rough+reach*(.16+.48*streak+.15*riffle),.12,1.);
+    }
+#endif
     return vec3(slopes*(.28+rough),rough);
 }
 vec3 riverNormal(vec3 up,vec3 wind){
@@ -40,7 +89,7 @@ vec3 riverLight(vec3 view,vec3 normal,vec3 up,vec3 wind,float shallows,float pix
     float cloud=u_climate.x,rough=wind.z;
     float rain=u_weather.z;
     float glint=wind.x*.61+wind.y;
-    float bands=.88+.16*rough+.17*glint;
+    float bands=.857+.198*rough+.225*glint;
     float sun=smoothstep(.04,.68,u_sun.z);
     vec3 light=u_sun.z>.01?u_sunDirection:nightKey();
     vec3 radiance=mix(vec3(.51,.72,1.),u_sunColor,sun);

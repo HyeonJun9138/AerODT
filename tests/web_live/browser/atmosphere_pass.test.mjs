@@ -5,6 +5,7 @@ import {ATMOSPHERE_FADE_HEIGHTS,ATMOSPHERE_SHADER,ATMOSPHERE_STAGE,SceneAtmosphe
 import {CockpitEnvironment} from '../../../visualization/web/cockpit_environment.js';
 import {PHOTO_SHADE_GLSL} from '../../../visualization/web/building_streaming.js';
 import {SCENE_QUALITY} from '../../../visualization/web/scene_look.js';
+import {NightRoads} from '../../../visualization/web/night_roads.js';
 
 // Enough of the engine's vectors to place a sun over a point on a round earth.
 class V3{constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;}}
@@ -249,6 +250,22 @@ test('a frame with no ground drawn yet hands the haze a texture, not nothing',()
   assert.equal(stages[0].uniforms.u_groundDepth(),white);
 });
 
+test('the terrain has one source of air in flight and returns its own atmosphere above the pass',()=>{
+  const {air,scene,ticks}=fixture();
+  const globe=scene.globe;
+  for(const enabled of [true,false]){
+    globe.showGroundAtmosphere=enabled;
+    air.apply({style:'realistic',weather:'fair'});
+    assert.equal(globe.showGroundAtmosphere,false);
+    scene.camera.positionCartographic.height=180000;ticks[0]();
+    assert.equal(globe.showGroundAtmosphere,enabled);
+    scene.camera.positionCartographic.height=400;ticks[0]();
+    assert.equal(globe.showGroundAtmosphere,false);
+    air.apply({style:'classic'});
+    assert.equal(globe.showGroundAtmosphere,enabled);
+  }
+});
+
 test('the engine fog is taken over only while the look is on',()=>{
   const {air}=fixture(),environment={density:.0006,visualDensity:.15,fogError:4};
   assert.equal(air.fog(environment,400),null,'the plain look leaves the map\'s own fog alone');
@@ -325,6 +342,24 @@ test('a stable 32Hz desktop is not a sustained cloud overload, nor is a fixed 30
   assert.equal(air.stage.uniforms.u_cloudSteps(),3);
 });
 
+test('an overloaded display reuses one cloud sample and keeps the station and colour grade',()=>{
+  const {air}=fixture();
+  air.apply({weather:'fair',quality:'auto'},'medium');
+  const stage=air.stage,u=stage.uniforms;
+  const projection=()=>[{...u.u_cloud()},{...u.u_weather()},{...u.u_haze()},{...u.u_grade()},u.u_exposure()];
+  const before=projection();
+  for(let t=0;t<2500;t+=46)air.observeFrame(t,60);
+  assert.equal(air.stage,stage);
+  assert.equal(u.u_cloudSteps(),1);
+  assert.deepEqual(projection(),before);
+  const shader=stage.fragmentShader;
+  const march=shader.indexOf('for(int i=0;i<int(steps);i++)');
+  const reuse=shader.indexOf('else if(u_cloudSteps>1.)');
+  assert.ok(reuse>0&&reuse<march,'a single sample bypasses the full density loop');
+  assert.ok(shader.indexOf('cloudDensity(here',march)>march,'the fallback uses the field already sampled');
+  air.destroy();
+});
+
 test('visibility and exposure survive a sheet to volume switch and manual quality overrides',()=>{
  const {air}=fixture();
  for(const quality of ['high','low','medium','auto']){
@@ -378,7 +413,7 @@ test('one UAM atmosphere pass lights the road atlas on actual frame depth withou
  air.apply({style:'realistic',time:'night'},'medium');
  assert.doesNotMatch(air.stage.fragmentShader, /uniform sampler2D u_streetAtlas|cityReflection/);
  air.destroy();
- const streets={stageUniforms:()=>Object.fromEntries(['Atlas','Ready','Eye','East','North','Field','Levels','RiverEast','RiverNorth','Motion'].map(k=>['u_street'+k,()=>null]))};
+ const streets=new NightRoads(C,{scene});
  const main=new SceneAtmosphere(C,scene,{streets});
  main.apply({style:'realistic',time:'noon'},'medium');
  const stage=main.stage;
@@ -405,6 +440,7 @@ test('one UAM atmosphere pass lights the road atlas on actual frame depth withou
  assert.match(shader,/1\.-wet/);
  assert.doesNotMatch(shader,/uniform sampler2D u_(?:roads|traffic)/);
  main.destroy();
+ streets.destroy();
 });
 
 test('the shared drone and flight-test photo shader works without the operations city uniforms',()=>{
@@ -547,6 +583,9 @@ test('rain and snow vary in fall speed without frame-by-frame mesh rewrites',asy
  const {RAIN_VERTEX}=await import('../../../visualization/web/precipitation_volume.js');
  assert.match(RAIN_VERTEX,/pos\.z-=rateOffset/);
  assert.match(RAIN_VERTEX,/speed=vec3\(.*rateOffset/);
+ assert.match(RAIN_VERTEX,/speed=vec3\(.*\+flutter-u_particleEye/);
+ assert.ok(RAIN_VERTEX.indexOf('if(activeAmount<.003)return;')>0);
+ assert.ok(RAIN_VERTEX.indexOf('if(activeAmount<.003)return;')<RAIN_VERTEX.indexOf('if(flake>.5)'));
 });
 
 test('a nearby transparent surface stays in front of the sky and haze, including on buffer replacement',()=>{

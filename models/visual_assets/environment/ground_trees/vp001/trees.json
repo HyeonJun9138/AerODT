@@ -1,0 +1,23 @@
+{
+ "schema_version": 1,
+ "version": "625d31964f46",
+ "trees": 1072,
+ "forest_trees": 1006,
+ "hill_mounds": 0,
+ "draws": 72,
+ "tiles": 17,
+ "bytes": 209036,
+ "kit": "shared/kit_4f14c751ba.bin",
+ "kit_bytes": 5458176,
+ "kinds": {
+  "zelkova": 0,
+  "broadleaf": 502,
+  "ginkgo": 19,
+  "pine": 144,
+  "small": 0,
+  "shrub": 407,
+  "grass": 0,
+  "mound": 0
+ },
+ "credit": "(c) OpenStreetMap contributors (ODbL 1.0), simulated planting, Poly Haven CC0 bark"
+}

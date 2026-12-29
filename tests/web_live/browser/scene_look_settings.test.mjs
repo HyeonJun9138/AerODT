@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sceneLookSetting} from '../../../platform/web/scene_look_settings.js';
-import {DEFAULT_SCENE_LOOK,SCENE_STYLES,SCENE_TIMES,SCENE_WEATHER,sceneLook} from '../../../visualization/web/scene_look.js';
+import {DEFAULT_SCENE_LOOK,SCENE_STYLES,SCENE_TIMES,SCENE_WEATHER,SCENE_SEASONS,sceneLook} from '../../../visualization/web/scene_look.js';
 import {fakeDocument} from './fake_dom.mjs';
 
 const args=()=>({document:fakeDocument,choices:{style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER},normalize:sceneLook,defaults:DEFAULT_SCENE_LOOK});
@@ -138,4 +138,18 @@ test('flight and operations use the same weather radios without passing wind or 
   assert.equal(calls.at(-1).station,undefined);
   assert.equal(JSON.parse(storage.saved.get('aerodt.scene-look.v1')).time,'morning');
   assert.deepEqual(chosen(map,'time'),['아침']);
+});
+
+test('the seasonal look is optional, can be stored or reset, and leaves flight weather alone',()=>{
+  const settings=args(),storage=store();
+  settings.choices.season=SCENE_SEASONS;
+  const ui=sceneLookSetting({...settings,storage});
+  assert.deepEqual(chosen(ui,'season'),['자동']);
+  press(ui,'season','가을');
+  assert.deepEqual(ui.value,{...DEFAULT_SCENE_LOOK,season:'autumn'});
+  const fresh=sceneLookSetting({...settings,storage});
+  assert.deepEqual(chosen(fresh,'season'),['가을']);
+  press(fresh,'season','자동');
+  assert.deepEqual(fresh.value,DEFAULT_SCENE_LOOK);
+  assert.deepEqual(sceneLook({season:'invalid'}),DEFAULT_SCENE_LOOK);
 });

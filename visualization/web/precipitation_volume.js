@@ -61,6 +61,10 @@ void main(){
   float flake=step(rain/max(.0001,rain+snow),fract(seed.y*77.87+seed.x*35.73));
   float amount=mix(rain,snow,flake);
   float activeAmount=smoothstep(seed.w-.12,seed.w+.035,.16+amount*.98);
+  v_drop=vec4(weatherCorner,0.,0.);
+  v_shape=vec4(0.);
+  gl_Position=vec4(2.,2.,2.,1.);
+  if(activeAmount<.003)return;
   float nearField=step(.64,fract(seed.z*8.31+seed.w));
   float span=48.-24.*nearField;
   float phase=seed.w*6.2831853+seed.z*4.8;
@@ -72,9 +76,16 @@ void main(){
   // per second wraps exactly once in either of the nested grids.
   float rateOffset=.25*floor(.5+(size-.5)*mix(14.,4.,flake));
   pos.z-=rateOffset*u_particleLight.z;
+  vec3 flutter=vec3(0.);
   if(flake>.5){
-    pos.xy+=vec2(sin(clock+phase),cos(clock*1.25+phase))*(.13+size*.34);
-    pos.z+=.18*cos(clock*1.5+phase);
+    // The same flutter moves the flake and tilts its short exposure.
+    // Quarter-frequency steps keep the path and its tangent continuous
+    // across the eight-pi wrap, without synchronising all the flakes.
+    float rate=.75+.25*floor(4.*seed.y);
+    vec3 angle=clock*vec3(rate,rate+.25,rate+.5)+vec3(phase,phase+size*4.,phase);
+    float drift=.09+size*.26;
+    pos+=vec3(drift*sin(angle.x),drift*cos(angle.y),.12*cos(angle.z));
+    flutter=vec3(rate*drift*cos(angle.x),-(rate+.25)*drift*sin(angle.y),-.12*(rate+.5)*sin(angle.z));
   }else{
     pos.xy+=vec2(.03*sin(clock+phase),.017*cos(clock+phase));
   }
@@ -82,29 +93,21 @@ void main(){
   float d=length(pos);
   float edge=(1.-smoothstep(.37,.497,d/span))*smoothstep(1.65,3.8,d);
   float alpha=activeAmount*edge*sqrt(amount)*u_particleLight.x;
-  v_drop=vec4(weatherCorner,0.,0.);
-  v_shape=vec4(0.);
-  if(alpha<.003){
-    gl_Position=vec4(2.,2.,2.,1.);
-    return;
-  }
+  if(alpha<.003)return;
   vec4 clipPos=czm_projection*vec4(localToEye*pos,1.);
-  if(clipPos.w<.08||any(greaterThan(abs(clipPos.xy),vec2(clipPos.w*1.08)))){
-    gl_Position=vec4(2.,2.,2.,1.);
-    return;
-  }
+  if(clipPos.w<.08||any(greaterThan(abs(clipPos.xy),vec2(clipPos.w*1.08))))return;
   v_beam=precipitationBeam(pos);
-  vec3 speed=vec3(u_particleFlow.xy,-mix(6.5,1.2,flake)-rateOffset)-u_particleEye.xyz;
+  vec3 speed=vec3(u_particleFlow.xy,-mix(6.5,1.2,flake)-rateOffset)+flutter-u_particleEye.xyz;
   vec4 shift=czm_projection*vec4(localToEye*speed,0.);
   vec2 flow=(clipPos.w*shift.xy-shift.w*clipPos.xy)*czm_viewport.zw/(2.*clipPos.w*clipPos.w);
   float defocus=1.-smoothstep(1.8,5.8,d);
   float pixelsPerMeter=czm_viewport.w*czm_projection[1][1]/(2.*clipPos.w);
   float pixelScale=clamp(czm_viewport.w/850.,.78,2.4);
-  float r=mix(.00088+.00075*size,.004+.011*size,flake)*pixelsPerMeter;
-  float softness=mix(1.17,1.04,flake)*pixelScale;
+  float r=mix(.00068+.00092*size,.0022+.011*size*size,flake)*pixelsPerMeter;
+  float softness=mix(1.13,.99,flake)*pixelScale;
   float radius=clamp(r+softness*(1.+defocus*1.75),.76,mix(2.25,6.,flake)*pixelScale);
   // A short shutter at high speed keeps rain fine instead of drawing a fan.
-  float exposure=mix(.0165,.006,flake)/(1.+.023*length(u_particleEye.xyz));
+  float exposure=mix(.018,.0045,flake)/(1.+.025*length(u_particleEye.xyz));
   float trail=min(26.*pixelScale,length(flow)*exposure*(.53+seed.x*.44));
   vec2 along=length(flow)>.01?normalize(flow):vec2(0.,1.);
   vec2 across=vec2(-along.y,along.x);
@@ -112,9 +115,13 @@ void main(){
   vec2 px=across*weatherCorner.x*radius+along*(weatherCorner.y*halfLength-trail*.5);
   clipPos.xy+=px*clipPos.w*2./czm_viewport.zw;
   gl_Position=clipPos;
-  float glint=.84+.16*sin(phase*17.+clock*(1.5+flake));
-  float weight=mix(.39+.19*size,.50+.41*size,flake)*glint;
-  v_drop=vec4(weatherCorner,alpha*weight*(1.-.64*defocus),flake);
+  // A wide, defocused particle and a fast streak spread their light
+  // over more pixels. Distant drops contribute to the curtain instead.
+  float glint=.86+.14*sin(phase*17.+clock*(1.5+flake));
+  float weight=mix(.44+.27*size,.49+.48*size,flake)*glint;
+  weight*=1.-mix(.44,.29,flake)*smoothstep(7.,22.,d);
+  weight*=inversesqrt(1.+.036*trail/pixelScale);
+  v_drop=vec4(weatherCorner,alpha*weight*(1.-.58*defocus),flake);
   v_shape=vec4(halfLength/radius,size,d,defocus);
 }`;
 
@@ -129,8 +136,10 @@ void main(){
   float r2=dot(q,q);
   float core=1.-smoothstep(.03,1.,r2);
   float fringe=1.-smoothstep(.0,.87,abs(v_drop.x));
-  float taper=.66+.34*v_drop.y;
-  float a=v_drop.z*mix(core*(.51+.49*fringe)*taper,core,v_drop.w);
+  float taper=.48+.52*smoothstep(-1.,.88,v_drop.y);
+  float drop=core*(.34+.66*fringe)*taper;
+  float flake=core*(.67+.33*core);
+  float a=v_drop.z*mix(drop,flake,v_drop.w);
   if(v_shape.w>1.) {
     float grain=sin(v_drop.x*7.+v_shape.y*17.)*sin(v_drop.y*5.+v_shape.y*35.);
     a=v_drop.z*core*core*(.92+.15*grain);
@@ -138,7 +147,7 @@ void main(){
   a*=1.+v_beam*.8;
   if(a<.007)discard;
   vec3 sky=mix(vec3(.54,.68,.84),vec3(.82,.89,.96),u_particleLight.y);
-  vec3 tint=mix(sky,vec3(1.,.98,.957),v_drop.w*.64+v_shape.y*.27);
+  vec3 tint=mix(sky,vec3(1.,.992,.985),v_drop.w*.72+v_shape.y*.23);
   tint*=mix(.68,1.,u_particleLight.y);
   tint=mix(tint,vec3(1.,.97,.90),v_beam);
   out_FragColor=vec4(tint,min(a,.87));

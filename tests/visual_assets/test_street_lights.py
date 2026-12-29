@@ -11,6 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/visual_assets"))
 import build_street_lights as lamps  # noqa: E402
+import build_road_pavement as roads  # noqa: E402
 
 ASSETS = ROOT / "models/visual_assets/environment/street_lights"
 
@@ -23,6 +24,40 @@ ASSETS = ROOT / "models/visual_assets/environment/street_lights"
 ])
 def test_dark_tunnels_building_passages_and_non_roads_are_out(tags):
     assert lamps.road_type(tags) is None
+
+
+def test_ground_pavement_includes_unlit_links_and_excludes_buried_or_unpaved_ways():
+    street = {"highway": "residential", "lit": "no"}
+    assert roads.pavement(street)[1] == 21
+    assert roads.pavement({**street, "width": "6.5 m"})[1] == 26
+    assert roads.pavement({**street, "width": "NaN"}) == roads.pavement(street)
+    for attr in ({"surface": "dirt"}, {"tunnel": "yes"}, {"covered": "yes"}, {"layer": "-1"},
+                 {"location": "underground"}, {"access": "private"}, {"indoor": "yes"}):
+        assert roads.pavement({**street, **attr}) is None
+    road, width = roads.pavement({"highway": "tertiary_link", "lanes": "2", "bridge": "yes"})
+    assert road.bridge and 22 <= width <= 28
+
+
+def test_capital_pavement_asset_covers_local_streets_and_preserves_bridge_flags():
+    meta = json.loads((ASSETS / "pavement_sources.json").read_bytes())
+    lamps_meta = json.loads((ASSETS / "sources.json").read_bytes())
+    for key in ("license", "input_sha256", "attribution"):
+        assert meta[key] == lamps_meta[key]
+    data = (ASSETS / "capital_pavement.bin").read_bytes()
+    magic, cols, rows, size, lon, lat = struct.unpack_from("<4sIIIdd", data)
+    assert (magic, cols, rows, lon, lat) == (b"RL01", 20, 10, 126.85, 37.55)
+    assert hashlib.sha256(data).hexdigest() == meta["capital"]["sha256"]
+    assert size == meta["capital"]["count"]
+    assert len(data) == 32 + 4 * (cols * rows + 1) + 12 * size < 6 * 1024 * 1024
+    local = bridges = 0
+    for _, _, _, _, _, flags in struct.iter_unpack("<hhhhHH", data[32 + 4 * (cols * rows + 1):]):
+        assert 8 <= flags >> 8 <= 168
+        local += (flags & 192) == 0
+        bridges += bool(flags & 16)
+    assert local > 100000 and bridges > 1000
+    stone = (ASSETS / "road_stone.bin").read_bytes()
+    assert len(stone) == 256 * 256 and meta["stone"]["license"] == "CC0"
+    assert hashlib.sha256(stone).hexdigest() == meta["stone"]["sha256"]
 
 
 def test_enu_matches_east_and_north_on_wgs84():

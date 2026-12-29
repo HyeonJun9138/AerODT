@@ -2,6 +2,7 @@
 // onto a visible road or a raised deck at its world position. It never adds
 // a pickable object or changes terrain height, network geometry or imagery.
 import {RIVER_GLSL} from './river_surface.js';
+import {PAVEMENT_GLSL} from './road_pavement.js';
 
 export const STREET_GLSL=`
 uniform vec3 u_streetEast;
@@ -40,7 +41,16 @@ vec3 waterAt(vec3 ec,float altitude,out float ground){
     float level=u_streetLevels.x+told.r*u_streetLevels.y;
     float above=altitude-level;
     float source=(1.-smoothstep(.18,1.94,above))*smoothstep(.38,.68,told.g);
-    if(told.g<.015||above>5.2)return vec3(source,0.,0.);
+    // Behind Yeouido the narrow arm sometimes has no flat 3 x 3 group of
+    // 125 m posts. The old green-channel cutoff exposed a dark rectangle
+    // of aerial photo. Only the 12.5 m Han shoreline may restore water
+    // there, using the same survey's ground up to the highest Han reach
+    // (28.3 m ellipsoidal, terrain_water.js). Raised decks stay dry.
+    if(told.g<.015){
+        if(u_bankEye.z<=0.||ground< -999.||altitude>33.5)return vec3(0.);
+        above=altitude-min(ground,28.3);
+    }
+    if(above>5.2)return vec3(source,0.,0.);
     float shallow;
     float footprint=2.*length(ec)/max(1.,czm_viewport.w*czm_projection[1][1]);
     float wet=bankCoverage(ec,source,above,footprint,shallow);
@@ -82,6 +92,7 @@ bool litCell(float mask,vec2 cell,float columns){
   int index=int(cell.y*columns+cell.x);
   return (int(mask)&(1<<index))!=0;
 }
+${PAVEMENT_GLSL}
 vec4 streetRead(vec2 pixel){
     vec4 encoded=textureLod(u_streetAtlas,pixel/vec2(2048.0,4096.0),0.);
     return encoded*encoded;
@@ -269,6 +280,14 @@ vec3 daylightCity(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
             color=mix(color,reflection,weight*(.96-.25*wind.z));
         }
     }
+    // Deep shadows baked into the orthophoto survive every change of
+    // daylight. Restore some diffuse skylight on low, level ground while
+    // keeping the mapped water, elevated decks and roofs out of the lift.
+    float height=cameraHeight+dz+(d*d-dz*dz)/12742000.;
+    float ground=1.-smoothstep(2.,8.,abs(height-survey.y));
+    float dim=1.-smoothstep(.055,.33,dot(color,vec3(.21,.72,.07)));
+    float fill=dim*ground*smoothstep(.86,.97,slope)*(1.-wet)*u_sun.z;
+    color+=vec3(.044,.046,.052)*fill;
     return color*(1.-shade*vec3(.31,.275,.221));
 }
 

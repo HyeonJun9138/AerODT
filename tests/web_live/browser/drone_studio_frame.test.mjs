@@ -1823,13 +1823,13 @@ test('only one flight tool group opens at a time and it never passes a key to th
     assert.deepEqual(top.filter(b=>b.dataset.flightMenu).map(b=>b.dataset.flightMenu),['capture','data','environment']);
     assert.equal(top[2],p.skyButton,'weather opens directly beside settings');
     assert.equal(p.skyButton.getAttribute('aria-label'),'날씨와 시간');
-    // The weather window holds the time of day and the weather; the quality choice is in the graphics window.
-    assert.deepEqual(p.skyDialog.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['time','weather']);
+    // The weather window holds time of day, weather and season; the quality choice is in the graphics window.
+    assert.deepEqual(p.skyDialog.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['time','weather','season']);
     assert.deepEqual(p.graphicsDialog.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['quality']);
     assert.ok(p.graphicsDialog.contains(p.buildings),'the buildings switch sits with the other graphics choices');
-    assert.deepEqual(p.lookButtons.filter(b=>['auto','high','medium','low'].includes(b.getAttribute('data-choice'))).map(b=>b.textContent),
+    assert.deepEqual(p.lookButtons.filter(b=>p.graphicsDialog.contains(b)).map(b=>b.textContent),
       ['자동','고화질','균형','경량'],'the same four words in the same order as on the map');
-    assert.equal(p.lookButtons.filter(b=>['auto','high','medium','low'].includes(b.getAttribute('data-choice'))).length,4);
+    assert.equal(p.lookButtons.filter(b=>p.graphicsDialog.contains(b)).length,4);
     const menus=s.flightMenus;
     menus.view.button.click();
     assert.equal(menus.view.body.hidden,false);

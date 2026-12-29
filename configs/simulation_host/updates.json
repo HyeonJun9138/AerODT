@@ -786,5 +786,19 @@
       "Close to a vertiport, a press on its floor selects it too. The view stays where it is when the vertiport is already large.",
       "The day in live monitoring is new: 2,944 flights until 23:30, 1,126 of them with the KP-2A."
     ]
+  },
+  {
+    "ko": [
+      "수도권과 울산 버티포트 주변에 나무와 관목을 보강했습니다. 날씨와 시간에서 자동 또는 봄, 여름, 가을, 겨울을 선택할 수 있습니다.",
+      "수도권 도로에 아스팔트 질감을 추가하고 한강과 탄천 수면의 물결, 물가와 반사를 다듬었습니다.",
+      "맑음과 구름 조금의 시야를 밝히고 구름 가장자리와 비, 눈, 먼 산과 건물의 표현을 개선했습니다.",
+      "멀리 있는 비행체가 시야에 맞는 윤곽으로 보입니다. 여유가 있는 PC에서는 비행 중 가까운 배경에 속도에 따른 흐림을 적용합니다."
+    ],
+    "en": [
+      "Added trees and shrubs around vertiports in the capital region and Ulsan. Choose Auto, Spring, Summer, Autumn or Winter under Weather and time.",
+      "Added asphalt to mapped roads in the capital region and refined ripples, shorelines and reflections on the Han River and Tancheon.",
+      "Clear and partly cloudy skies are brighter. Cloud edges, rain, snow, distant hills and buildings have more natural detail.",
+      "Distant aircraft now show silhouettes from your viewing angle. On PCs with capacity to spare, nearby scenery blurs slightly with flight speed."
+    ]
   }
 ]

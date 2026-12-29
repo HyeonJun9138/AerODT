@@ -51,6 +51,8 @@ uniform vec4 u_weather;        // cloud drift in m, visual rain, visual snow
 uniform vec3 u_grade;          // contrast, saturation, vignette
 uniform float u_exposure;
 uniform float u_farEdges;
+uniform vec4 u_travel; // shutter displacement in ECEF metres, clear distance round the aircraft
+uniform float u_hillSeason;
 uniform float u_frontMode;
 uniform sampler2D u_frontColor;
 uniform sampler2D u_frontWeight;
@@ -98,11 +100,11 @@ vec2 windAt(float lift){return u_weather.xy/CLOUD_SCALE+CLOUD_SHEAR*lift;}
 // How much cloud there is at a place on the sheet and a height in the deck (0 base, 1 top).
 // A cumulus is widest just above its flat base and closes towards its top.
 float cloudEdge(float lift){
-  return .88-.78*u_cloud.x+.04*(1.0-smoothstep(0.0,.18,lift))+.26*lift*lift;
+  return .864-.77*u_cloud.x+.06*(1.0-smoothstep(.0,.23,lift))+.285*lift*lift;
 }
 float cloudDensity(float field,float lift,float large){
   float edge=cloudEdge(lift);
-  return smoothstep(edge-.04,edge+.07,field+(large-.46)*.28);
+  return smoothstep(edge-.049,edge+.082,field+(large-.46)*.28);
 }
 #if CLOUD_STEPS > 0
 // The last three octaves of fbm(p,5) can only add 0..7/32. Keep a little
@@ -113,7 +115,7 @@ float boundedLayer(vec2 p,float lift,float large,float detail){
   p=m*p+vec2(13.7,9.2);n+=.25*noise(p);
   float edge=cloudEdge(lift);
   float approx=n+detail*.23+(large-.46)*.28;
-  if(approx>edge-.260 && approx<edge+.072){
+  if(approx>edge-.270 && approx<edge+.084){
     p=m*p+vec2(13.7,9.2);n+=.125*noise(p);
     p=m*p+vec2(13.7,9.2);n+=.0625*noise(p);
     p=m*p+vec2(13.7,9.2);n+=.03125*noise(p);
@@ -124,6 +126,60 @@ float boundedLayer(vec2 p,float lift,float large,float detail){
 // Subpixel windows and roof lines flash as the view moves. Keep a one-pixel
 // footprint in the existing air pass. Reject flat surfaces and the outline
 // of a nearby subject, even when the centre pixel belongs to the skyline.
+// Project a short exposure of the moving eye. Skip the protected near
+// volume and reject depth edges so the rotor and cockpit stay in focus.
+vec3 flightExposure(vec3 color,vec3 ec,float d){
+  if(u_travel.w<=0. || d<u_travel.w || d>1050.)return color;
+  vec3 shift=czm_viewRotation*u_travel.xyz;
+  float z=max(-ec.z,1.);
+  vec2 px=.25*czm_viewport.zw*vec2(czm_projection[0][0],czm_projection[1][1])
+           *(shift.xy+ec.xy*shift.z/z)/z;
+  float extent=length(px);
+  if(extent<.42)return color;
+  vec2 delta=px*min(1.,2.3/extent);
+  vec2 uv=delta/czm_viewport.zw;
+  float weight=.23*smoothstep(.42,1.9,extent)*smoothstep(0.,14.,d-u_travel.w)
+               *(1.-smoothstep(740.,1050.,d));
+  vec3 original=color;
+  for(int i=-1;i<=1;i+=2){
+    vec2 at=v_textureCoordinates+float(i)*uv;
+    float depth=textureLod(depthTexture,at,0.).r;
+    vec4 other=czm_windowToEyeCoordinates(gl_FragCoord.xy+float(i)*delta,depth);
+    if(abs(other.z+z*other.w)<.075*z*other.w)
+      color+=weight*(textureLod(colorTexture,at,0.).rgb-original);
+  }
+  return color;
+}
+
+#ifdef CITY_NIGHT
+// Shade existing wooded slopes in the photograph. A green roof or sports
+// field lacks the relief of a hillside. Keep neutral rock, streets and water.
+vec3 woodedSlope(vec3 photo,vec3 up,vec3 world,float height,float d,vec4 survey){
+  if(height<44.||d<100.||d>24000.||survey.x>.01||u_sun.z<.01)return photo;
+  vec3 normal=cross(surfaceAcross,surfaceAlong);
+  normal*=inversesqrt(max(1.e-12,dot(normal,normal)));
+  float slope=dot(normal,up);
+  float leaves=photo.g-max(photo.r*.95,photo.b);
+  float wood=smoothstep(.008,.057,leaves)*smoothstep(.48,.85,slope)
+            *(1.-smoothstep(.982,.9998,slope))*smoothstep(44.,135.,height)
+            *(1.-smoothstep(15500.,24000.,d));
+  if(wood<.004)return photo;
+  // Fixed in the earth frame, with fine variations removed at a distance.
+  vec2 pos=(czm_viewerPositionWC+world).xy;
+  float patchTone=noise(pos*.0085);
+  float grain=d<4400.?(noise(pos*.084)-.5)*(1.-smoothstep(1900.,4400.,d)):0.;
+  vec3 foliage=mix(vec3(.96,1.08,.91),vec3(.83,.98,.84),step(.5,u_hillSeason));
+  if(u_hillSeason>1.5){
+    vec3 autumn=mix(vec3(1.22,.97,.68),vec3(1.69,.8,.51),patchTone);
+    vec3 winter=vec3(1.08,.87,.89);
+    foliage=mix(foliage,mix(autumn,winter,step(2.5,u_hillSeason)),smoothstep(.16,.69,patchTone));
+  }
+  float relief=clamp(dot(normal-up,u_sunDirection),-.48,.48);
+  vec3 lit=photo*foliage*(.985+.36*relief+.10*grain+.065*(patchTone-.5));
+  return mix(photo,lit,wood);
+}
+#endif
+
 vec3 softenDistance(vec3 color,float d){
   float amount=u_farEdges*smoothstep(120.0,520.0,d)*(1.0-smoothstep(6500.0,16000.0,d));
   if(amount<.001)return color;
@@ -199,7 +255,7 @@ void main(){
   streetAcross=dFdx(seenStreet);streetAlong=dFdy(seenStreet);
 #endif
   vec3 ray=normalize(czm_inverseViewRotation*normalize(eye.xyz));
-  vec3 up=normalize(czm_viewerPositionWC);
+  vec3 up=cross(u_east,u_north);
   float h0=czm_eyeHeight,mu=dot(ray,up);
   vec4 foreground=frontLayer(base.rgb);
   vec3 color=clamp((base.rgb-foreground.rgb)/max(.001,1.-foreground.a),0.,1.);
@@ -211,9 +267,13 @@ void main(){
   haze+=urbanGlow*vec3(.108,.091,.141)*exp(-abs(mu)*2.7);
   haze+=urbanGlow*vec3(.073,.038,.012)*exp(-abs(mu)*13.);
 #endif
-  if(u_weather.z>0.){
-    haze=mix(haze,mix(vec3(.12,.14,.19),vec3(.49,.59,.665),u_sun.z),u_weather.z*.63);
-    color*=mix(vec3(1.),vec3(.82,.898,.968),u_weather.z*u_sun.z);
+  if(u_weather.z+u_weather.w>0.){
+    // Rain cools and darkens the distant hills. Snow scatters more of
+    // the diffuse light back into view, with a hint of blue in shadow.
+    vec3 rainLight=mix(vec3(.085,.117,.17),vec3(.48,.578,.669),u_sun.z);
+    vec3 snowLight=mix(vec3(.143,.17,.23),vec3(.846,.894,.935),u_sun.z);
+    haze=mix(mix(haze,rainLight,u_weather.z*.79),snowLight,u_weather.w*.87);
+    color*=mix(vec3(1.),vec3(.859,.912,.949),u_weather.z*u_sun.z);
   }
   float deckBase=u_cloud.y,deckTop=u_cloud.y+u_cloud.z;
   // The deck is something looked up at: it thins away as the camera climbs to it.
@@ -221,6 +281,7 @@ void main(){
   float sunUp=max(dot(u_sunDirection,up),0.0);
   if(solid){
     float d=length(eye.xyz)/eye.w;
+    if(u_travel.w>0.&&foreground.a<.01)color=flightExposure(color,eye.xyz/eye.w,d);
     color=softenDistance(color,d);
     float h1=h0+mu*d+d*d/(2.0*EARTH);
 #ifdef CITY_NIGHT
@@ -228,6 +289,8 @@ void main(){
     // snow and street lamps. They all see the closest depth surface.
     vec4 survey=vec4(0.,-1000.,0.,0.); // water, ground height, shallows, level water
     if(u_streetField.z>0.&&d<22500.)survey=surfaceField(eye.xyz/eye.w,h0,d,color);
+    color=woodedSlope(color,up,seenWorld,h1,d,survey);
+    if(d<1650.)color=roadPavement(color,eye.xyz/eye.w,h0,d,survey);
     if(u_streetField.z>0.&&u_sun.z>0.&&d<7500.){
       color=daylightCity(color,eye.xyz/eye.w,h0,d,survey);
     }
@@ -250,16 +313,25 @@ void main(){
     if(under>0.001&&sunUp>0.0&&u_cloud.x>0.001&&u_sun.w>0.001&&h1<deckBase){
       // What the deck puts between this ground and the sun. Far off, where the pattern
       // would only shimmer, the ground takes the deck's average instead.
-      float shade=u_cloud.x*.55;
-      if(d<26000.0){
+      // In overcast weather the light is diffuse already.
+      float shade=u_cloud.x*.48;
+      if(d<26000.0&&u_cloud.x<.8){
         vec2 uv=sheet(ray*d+u_sunDirection*((deckBase+u_cloud.z*.35-h1)/max(sunUp,.12)))+windAt(.35);
         float localShade=cloudDensity(fbm(uv,3)+.05,.35,fbm(uv*.23+31.7,2));
         shade=mix(localShade,shade,smoothstep(9000.0,26000.0,d));
       }
-      color*=1.0-u_sun.w*shade*smoothstep(0.0,.12,sunUp)*fade*under;
+      color*=1.0-u_sun.w*.49*shade*smoothstep(0.0,.12,sunUp)*fade*under;
     }
 #endif
     float airOpacity=(1.0-exp(-opticalDepth(h0,h1,d)))*u_haze.z*fade;
+    // Beyond the particle volume the falling water has depth rather
+    // than individual streaks. Keep these bands fixed to the wind field.
+    if(u_weather.z+u_weather.w>0.&&d>140.&&airOpacity<.995){
+      vec2 column=sheet(ray*min(d*.6,1550.))+windAt(.0);
+      float curtain=noise(column*3.8)-.5;
+      float water=max(u_weather.z,u_weather.w)*smoothstep(140.,840.,d);
+      airOpacity+=airOpacity*(1.-airOpacity)*water*curtain*.62;
+    }
     color=mix(color,haze,airOpacity);
   }else{
     float open=(1.0-exp(-opticalDepthSky(h0,mu)))*u_haze.z*u_haze.w*fade;
@@ -272,12 +344,12 @@ void main(){
     vec3 sky=color+u_sunColor*(disc*u_sun.x+glow*u_sun.y)*fade*smoothstep(-.02,.03,mu);
 #endif
     float cover=0.0,coverHaze=open;vec3 cloud=vec3(0.0);
-    if(u_cloud.x>0.001&&mu>0.01&&h0<8000.0){
+    if(u_cloud.x>0.001&&u_cloud.x<.8&&mu>.08&&h0<8000.0){
       // A thin high veil, drawn out along the wind.
       vec3 at=ray*toShell(EARTH+h0,mu,EARTH+${HIGH_VEIL_M}.0);
       vec2 uv=(vec2(dot(at,u_east),dot(at,u_north))+u_view.xy)/9000.0+u_weather.xy*(1.31/9000.0);
-      float streak=fbm(uv*vec2(.55,2.4)+fbm(uv*.6,3)*1.4,5);
-      float veil=smoothstep(.50,.80,streak)*(.10+.30*u_cloud.x)*smoothstep(.01,.12,mu)*fade*(1.0-smoothstep(5000.0,8000.0,h0));
+      float streak=fbm(uv*vec2(.55,2.4)+fbm(uv*.6,2)*1.4,3);
+      float veil=smoothstep(.48,.78,streak)*.13*smoothstep(.08,.3,mu)*fade*(1.0-smoothstep(5000.0,8000.0,h0));
       sky=mix(sky,mix(u_cloudLit,vec3(1.0),.2*u_sun.z),veil);
     }
     if(u_cloud.x>0.001&&under>0.001&&mu>0.028){
@@ -289,44 +361,66 @@ void main(){
       float centre=mix(t0,t1,.35);
       centre*=inversesqrt(1.0+centre*centre/(11800.0*11800.0));
       vec2 middle=sheet(ray*centre)+windAt(.35);
-      float large=fbm(middle*.23+31.7,3);
+      float large=fbm(middle*.23+31.7,2)+.0625;
       vec2 sunOnSheet=normalize(vec2(dot(u_sunDirection,u_east),dot(u_sunDirection,u_north))+1e-4);
-      // Small billows break up the edge and share the wind. Fade their fine
-      // features into the base field where they would shimmer near the horizon.
-      float detail=(fbm(middle*8.0+vec2(16.2,2.3),4)-.47)*smoothstep(.05,.27,mu);
-#if CLOUD_STEPS > 0
-      float span=min(t1-t0,900.0);
-      vec2 stepUV=vec2(dot(ray,u_east),dot(ray,u_north))*(span/CLOUD_SCALE)+CLOUD_SHEAR;
-      // One look towards the sun tells which side of the cloud this is.
-      float here=fbm(middle,4),sunward=fbm(middle+sunOnSheet*.17,4);
-      float sunSide=clamp(.5+(here-sunward)*3.8,0.0,1.0);
-      float seen=1.0;vec3 sum=vec3(0.0);
-      float steps=clamp(u_cloudSteps,1.0,float(CLOUD_STEPS));
-      float opticalStep=3.4*sqrt(clamp((t1-t0)/u_cloud.z,1.0,4.0))/steps;
-      for(int i=0;i<int(steps);i++){
-        float lift=(float(i)+.5)/steps;
-        vec2 point=middle+stepUV*(lift-.35);
-        float density=boundedLayer(point,lift,large,detail);
-        if(density<=0.001)continue;
-        float a=1.0-exp(-density*opticalStep);
-        // A base sits in its own shade; tops and sunward sides catch the light.
-        float light=clamp(.50+.56*lift+.67*sunSide-.68*density*(1.0-lift)-.98*detail,0.0,1.0);
-        sum+=seen*a*mix(u_cloudShade,u_cloudLit,light);seen*=1.0-a;
-        if(seen<.03)break;
+      // A grazing ray or small display can span several curls per pixel.
+      // Estimate its footprint on the deck without derivatives inside a
+      // branch. Share the curls along each column to keep one outline.
+      float footprint=2.*centre/max(1.,czm_viewport.w*czm_projection[1][1]*max(mu,.17));
+      float detailWeight=1.-smoothstep(17.,106.,footprint);
+      float detail=.0;
+      if(detailWeight>.001){
+        detail=(fbm(middle*10.5+vec2(16.2,2.3),4)-.46875)*detailWeight;
+        middle+=vec2(.0,detail*.11);
       }
-      cover=1.0-seen;
-      cloud=cover>0.001?sum/cover:vec3(0.0);
-      cloud+=u_sunColor*pow(facing,14.0)*seen*.5*u_sun.z*cover;
-#else
-      float here=fbm(middle,5),sunward=fbm(middle+sunOnSheet*.16,4);
-      float density=cloudDensity(here+detail*.23,.3,large);
-      float thick=smoothstep(.15,.95,density);
-      cloud=mix(u_cloudShade,u_cloudLit,clamp(.62+(here-sunward)*3.4,0.0,1.0)*(1.0-thick*.55));
-      cloud+=u_sunColor*pow(facing,14.0)*(1.0-thick)*.35*u_sun.z;
-      cover=density;
+      middle.x+=(large-.4375)*.145;
+      detail*=.74;
+      float here=fbm(middle,4),sunward=fbm(middle+sunOnSheet*.21,3)+.03125;
+      float sunSide=clamp(.5+(here-sunward)*3.8,0.0,1.0);
+      // The dense, continuous underside of a rain deck needs no internal
+      // ray march. Its slower variations follow the same wind and sun.
+      if(u_cloud.x>.9){
+        float bounce=.35+.27*sunSide+1.19*(.47-here)-.27*detail;
+        bounce+=.28*u_weather.w-.18*u_weather.z;
+        cloud=mix(u_cloudShade,u_cloudLit,clamp(bounce,.02,.99));
+        cloud*=mix(vec3(1.),vec3(.72,.8,.88),u_weather.z*u_sun.z);
+        cover=.975;
+#if CLOUD_STEPS > 0
+      }else if(u_cloudSteps>1.){
+        // Keep neighbouring samples overlapping at grazing angles.
+        float span=min(t1-t0,mix(360.,740.,smoothstep(.08,.55,mu)));
+        vec2 stepUV=vec2(dot(ray,u_east),dot(ray,u_north))*(span/CLOUD_SCALE)+CLOUD_SHEAR;
+        float seen=1.0;vec3 sum=vec3(0.0);
+        float steps=min(u_cloudSteps,float(CLOUD_STEPS));
+        float opticalStep=4.1*sqrt(clamp((t1-t0)/u_cloud.z,1.0,3.0))/steps;
+        for(int i=0;i<int(steps);i++){
+          float lift=(float(i)+.5)/steps;
+          vec2 point=middle+stepUV*(lift-.35);
+          float density=boundedLayer(point,lift,large,detail);
+          if(density<=0.001)continue;
+          float a=1.0-exp(-density*opticalStep);
+          // A base sits in its own shade; tops and sunward sides catch the light.
+          float light=clamp(.58+.59*lift+.67*sunSide-.70*density*(1.0-lift)-.93*detail,0.0,1.0);
+          sum+=seen*a*mix(u_cloudShade,u_cloudLit,light);seen*=1.0-a;
+          if(seen<.03)break;
+        }
+        cover=1.0-seen;
+        cloud=cover>0.001?sum/cover:vec3(0.0);
+        cloud+=u_sunColor*pow(facing,14.0)*seen*.5*u_sun.z*cover;
 #endif
+      }else{
+        // Low and the automatic one-sample fallback reuse the centre.
+        float density=cloudDensity(here+.015625+detail*.23,.35,large);
+        float thick=smoothstep(.15,.95,density);
+        cloud=mix(u_cloudShade,u_cloudLit,clamp(.74+.65*sunSide-.58*thick-.91*detail,.0,1.0));
+        cloud+=u_sunColor*pow(facing,14.0)*(1.0-thick)*.35*u_sun.z;
+        cover=density;
+      }
       cover*=u_cloud.w*under*smoothstep(.028,.13,mu)*fade;
       coverHaze=(1.0-exp(-opticalDepth(h0,deckBase,t0)))*u_haze.z*fade;
+      // The illuminated underside and the precipitation blend into a
+      // single horizon. Overhead, light still reaches the eye locally.
+      coverHaze*=1.-.58*max(u_weather.z,u_weather.w)*smoothstep(.08,.5,mu);
     }
 #ifdef CITY_NIGHT
     cloud+=urbanGlow*vec3(.144,.089,.056)*(1.-smoothstep(.10,.92,mu));
@@ -426,6 +520,7 @@ function prepareAirProgram(C,scene,fragmentShader){
   return prelinkViewport(C,scene,source);
 }
 
+const HILL_SEASONS=Object.freeze({spring:0,summer:1,autumn:2,winter:3});
 export class SceneAtmosphere {
   // `restoreImagery(layer)` puts a ground layer back to the look it has without this.
   constructor(C,scene,{now=()=>performance.now(),restoreImagery=()=>{},distanceEdges=false,streets=null}={}){
@@ -440,7 +535,7 @@ export class SceneAtmosphere {
     this.precipitation=new PrecipitationVolume(C,scene,distanceEdges?15360:8192);
     const c3=()=>new C.Cartesian3(),c4=()=>new C.Cartesian4();
     this.values={sun:new C.Cartesian3(0,0,1),east:new C.Cartesian3(1,0,0),north:new C.Cartesian3(0,1,0),
-      haze:c4(),hazeHorizon:c3(),hazeSun:c3(),cloud:c4(),cloudLit:c3(),cloudShade:c3(),sunColor:c3(),sunDisc:c4(),view:c4(),weather:c4(),grade:c3()};
+      travel:c4(),haze:c4(),hazeHorizon:c3(),hazeSun:c3(),cloud:c4(),cloudLit:c3(),cloudShade:c3(),sunColor:c3(),sunDisc:c4(),view:c4(),weather:c4(),grade:c3()};
     this.scratch={origin:c3(),frame:new C.Matrix4(),local:c3(),toLight:c3()};
     this.light=C.DirectionalLight?new C.DirectionalLight({direction:new C.Cartesian3(0,0,-1),intensity:2}):null;
     this.removeTick=scene.preUpdate?.addEventListener?.(()=>this.tick());
@@ -501,13 +596,14 @@ export class SceneAtmosphere {
     const scene=this.scene,globe=scene.globe,sky=scene.skyAtmosphere;
     this.saved={light:scene.light,lighting:globe?.enableLighting,dynamic:globe?.dynamicAtmosphereLighting,
       fromSun:globe?.dynamicAtmosphereLightingFromSun,shadowDarkness:globe?.vertexShadowDarkness,
+      groundAtmosphere:globe?.showGroundAtmosphere,
       atmosphere:scene.atmosphere?.dynamicLighting,sun:scene.sun?.show,moon:scene.moon?.show,
       skyPerFragment:sky?.perFragmentAtmosphere,skyIntensity:sky?.atmosphereLightIntensity,
       fogVisual:scene.fog?.visualDensityScalar,fogDrawn:scene.fog?.renderable};
     // This pass draws the air, so terrainFog() below gives the engine's fog no weight in the picture.
     // The engine worked it out all the same: light scattered along a ray for every corner of the
     // city and the aircraft, then a colour for every pixel. On built-in graphics that was 5.7 ms
-    // of a 42.5 ms picture. (The ground does the same for its own haze and goes on doing so.)
+    // of a 42.5 ms picture. The globe has a separate ground atmosphere, handled in tick().
     // `enabled` stays: it decides which far tiles are worth loading.
     if(scene.fog)scene.fog.renderable=false;
     this.active=true;
@@ -525,6 +621,7 @@ export class SceneAtmosphere {
     if(globe){
       globe.enableLighting=Boolean(saved.lighting);globe.dynamicAtmosphereLighting=Boolean(saved.dynamic);
       if(saved.fromSun!==undefined)globe.dynamicAtmosphereLightingFromSun=saved.fromSun;
+      if(saved.groundAtmosphere!==undefined)globe.showGroundAtmosphere=saved.groundAtmosphere;
       if(saved.shadowDarkness!==undefined)globe.vertexShadowDarkness=saved.shadowDarkness;
       const layers=globe.imageryLayers;
       for(let i=0;i<(layers?.length??0);i++){const layer=layers.get(i);if(!OWN_LOOK.has(layer.aerodtRole))this.restoreImagery(layer);}
@@ -616,6 +713,8 @@ export class SceneAtmosphere {
       u_frontWeight:()=>frontLayers(this.scene)?._revealageTexture??this.scene.context?.defaultTexture,
       u_groundDepth:()=>groundDepthTexture(this.scene.context),
       u_exposure:()=>this.parameters.grade.exposure,
+      u_travel:()=>v.travel,
+      u_hillSeason:()=>HILL_SEASONS[this.hillSeason?.()??this.parameters.look.season]??1,
       u_farEdges:()=>this.distanceEdges&&this.parameters.look.softEdges!==false?this.edgeWeight:0,
       u_cloud:()=>v.cloud,u_cloudLit:()=>v.cloudLit,u_cloudShade:()=>v.cloudShade,
       u_sunColor:()=>v.sunColor,u_sun:()=>v.sunDisc,u_view:()=>v.view,u_grade:()=>v.grade}}));
@@ -683,6 +782,10 @@ export class SceneAtmosphere {
       if(globe.enableLighting!==threeD)globe.enableLighting=threeD;
       if(globe.dynamicAtmosphereLighting!==threeD)globe.dynamicAtmosphereLighting=threeD;
       if(globe.dynamicAtmosphereLightingFromSun!==false)globe.dynamicAtmosphereLightingFromSun=false;
+      // The globe's own scattering would haze only terrain a second time.
+      // Keep the original setting in orbit and while the stage is linking.
+      const groundAir=fade===1&&this.stage?.enabled?false:this.saved.groundAtmosphere;
+      if(this.saved.groundAtmosphere!==undefined&&globe.showGroundAtmosphere!==groundAir)globe.showGroundAtmosphere=groundAir;
       if(globe.vertexShadowDarkness!==p.terrain.vertexShadowDarkness)globe.vertexShadowDarkness=p.terrain.vertexShadowDarkness;
     }
     const lit=C.DynamicAtmosphereLightingType?.SCENE_LIGHT;

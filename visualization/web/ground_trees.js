@@ -7,6 +7,83 @@ export const GROUND_TREES_ROOT = '/visual-assets/environment/ground_trees';
 const PLACE = /^[a-z0-9_]{1,64}$/;
 const MIB = 1024 * 1024;
 
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const seasonOverrides = new WeakMap();
+
+// A viewer can be replaying a different date from the other windows. Use Seoul's
+// calendar day, including the nine hours before the UTC date changes.
+export function vegetationSeason(C, viewer) {
+  const choice = seasonOverrides.get(viewer);
+  if (choice) return choice;
+  const time = viewer?.clock?.currentTime;
+  const date = time && C?.JulianDate?.toDate ? C.JulianDate.toDate(time) : new Date();
+  const month = new Date(date.getTime() + 9 * 3600000).getUTCMonth();
+  return SEASONS[Math.floor(((month + 10) % 12) / 3)];
+}
+
+export function setVegetationSeason(viewer, season) {
+  if (!viewer || viewer.isDestroyed?.()) return;
+  if (SEASONS.includes(season)) seasonOverrides.set(viewer, season);
+  else seasonOverrides.delete(viewer);
+  viewer.scene?.requestRender?.();
+}
+
+// tree_glb.py packs the leaf sprays, clumps, ground cover and wood into four
+// quadrants. A spray's column and a clump's quadrant both identify the species.
+// Keep the bark, evergreen needles and the opaque hill canopy distinct. Vary
+// pigments across each crown without another texture or a draw per tree.
+const FOLIAGE = `
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial m) {
+    vec3 worldOffset = mat3(czm_model) * fsInput.attributes.positionMC;
+    // Only a supplementary stand has a non-zero exclusion square. Keep the
+    // original aerial survey inside it, including its trunks and undergrowth.
+    if (u_treeSurvey.w > 0.) {
+        vec3 delta = (czm_model[3].xyz - u_treeSurvey.xyz) + worldOffset;
+        vec3 east = normalize(vec3(-u_treeSurvey.y, u_treeSurvey.x, 0.));
+        vec3 north = cross(normalize(u_treeSurvey.xyz), east);
+        vec2 local = abs(vec2(dot(delta, east), dot(delta, north)));
+        if (max(local.x, local.y) < u_treeSurvey.w) discard;
+    }
+    vec2 uv = fsInput.attributes.texCoord_0;
+    if (uv.x >= .5 && uv.y >= .5) return;
+    bool grass = uv.y >= .5;
+    bool spray = uv.x < .5 && !grass;
+    float kind = spray ? floor(uv.x * 8.) : step(.75, uv.x) + 2. * step(.25, uv.y);
+    bool needles = !grass && kind > 2.5;
+    bool ginkgo = !grass && kind == 2.;
+    // Offset by the tile origin before folding the coordinates, so successive
+    // levels of the same stand keep the same variation when the view moves.
+    vec3 p = worldOffset + mod(czm_model[3].xyz, 128.);
+    vec3 q = fract(vec3(p.x + p.z, p.y - p.x, p.z - p.y) * vec3(3., 2., 5.) / 128.);
+    q = q * (1. - q) * 4.;
+    float patchTone = dot(q, vec3(.43, .18, .39));
+    float lightness = dot(m.diffuse, vec3(.27, .65, .08));
+    vec3 leaves = m.diffuse * mix(vec3(.73, .82, .92), vec3(1.19, 1.09, .93), patchTone);
+    if (needles) {
+        leaves *= vec3(.85, .96, 1.08);
+    } else if (u_leafSeason < .5) {
+        leaves = mix(leaves, lightness * vec3(1.25, 1.54, .44), .34 + .25 * patchTone);
+    } else if (u_leafSeason > 2.5) {
+        // The close meshes have real limbs. Shed their sprays, leaving sparse
+        // russet inner clumps. Distant woods keep a muted canopy silhouette.
+        if (spray || (!grass && m.roughness < .9 && m.alpha < .84)) discard;
+        leaves = lightness * (grass ? vec3(1.42, 1.06, .57) : vec3(.83, .71, .56));
+    } else if (u_leafSeason > 1.5) {
+        vec3 russet = mix(vec3(1.47, .36, .11), vec3(2.15, 1.03, .17), patchTone);
+        vec3 fall = ginkgo ? vec3(2.33, 1.68, .13) : grass ? vec3(1.41, 1.14, .45) : russet;
+        leaves = mix(leaves, lightness * fall, ginkgo ? .96 : smoothstep(.18, .77, patchTone));
+    }
+    // Light passing through thin leaves on the side facing away from the key.
+    float back = max(0., -dot(normalize(fsInput.attributes.normalEC), czm_lightDirectionEC));
+    // Small sunlit sprays alternate with shaded ones. Anchor the variation
+    // in the atlas so a camera pan does not move the highlights.
+    vec2 leafPhase = uv * vec2(73., 91.);
+    float fleck = sin(leafPhase.x) * sin(leafPhase.y + 2. * patchTone);
+    leaves *= 1. + .115 * fleck * (1. - smoothstep(55., 175., length(fsInput.attributes.positionEC)));
+    m.diffuse = leaves;
+    m.emissive += leaves * (.12 * back) * min(vec3(1.), czm_lightColor);
+}`;
+
 // The structures AeroDT modelled itself where the provider's buildings are older than the place (2026-12-17:
 // 광화문광장's 감사의 정원 and others), as static 3D Tiles the same way as the trees.
 export const GROUND_STRUCTURES_ROOT = '/visual-assets/environment/ground_structures';
@@ -57,14 +134,26 @@ export function treeDetail(quality = 'auto', {handheld = false} = {}) {
 
 // The tileset for one viewer (each WebGL context holds its own). A drone's views turn all the time: like the photo
 // buildings, the trees are asked for at the level a picture wants, whether or not the camera is moving.
-export async function addGroundTrees(C, viewer, trees, {cacheMiB = 96, error = TREE_DETAIL.auto} = {}) {
+export async function addGroundTrees(C, viewer, trees, {cacheMiB = 96, error = TREE_DETAIL.auto, foliage = true} = {}) {
   const tileset = await C.Cesium3DTileset.fromUrl(new C.Resource({url: trees.url}), {
-    maximumScreenSpaceError: error, cacheBytes: cacheMiB * MIB, maximumCacheOverflowBytes: 32 * MIB,
+    maximumScreenSpaceError: error, cacheBytes: cacheMiB * MIB, maximumCacheOverflowBytes: (trees.supplement ? 6 : 32) * MIB,
     foveatedScreenSpaceError: false, cullRequestsWhileMoving: false, dynamicScreenSpaceError: false,
-    preloadFlightDestinations: true, enableCollision: false,
+    preloadFlightDestinations: !trees.supplement, enableCollision: false,
   });
   if (viewer.isDestroyed?.()) {tileset.destroy(); return null;}
-  tileset.aerodtGroundTrees = trees.place;
+  if (foliage && C.CustomShader && C.UniformType?.VEC4 && C.Cartesian4) {
+    const season = vegetationSeason(C, viewer);
+    tileset.customShader = new C.CustomShader({
+      uniforms: {
+        u_leafSeason: {type: C.UniformType.FLOAT, value: SEASONS.indexOf(season)},
+        u_treeSurvey: {type: C.UniformType.VEC4, value: new C.Cartesian4()},
+      },
+      fragmentShaderText: FOLIAGE,
+    });
+    tileset.aerodtSeason = season;
+  }
+  if (foliage) tileset.aerodtGroundTrees = trees.place;
+  else tileset.aerodtGroundStructure = trees.place;
   viewer.scene.primitives.add(tileset);
   viewer.scene.requestRender();
   return tileset;
@@ -96,12 +185,18 @@ export async function addGroundStructure(C, viewer, site, options = {}) {
       if (viewer.isDestroyed?.()) return null;
     }
   }
-  return addGroundTrees(C, viewer, site, options);
+  return addGroundTrees(C, viewer, site, {...options, foliage: false});
 }
 
 // Every Cesium context has its own primitives. Only the two small indices are shared by
 // simultaneous viewers, never a WebGL resource. Failed reads may retry on a later update.
 const pendingIndices = new Map();
+function releaseGroundTiles(viewer, tileset) {
+  const shader = tileset.aerodtSeason && tileset.customShader;
+  if (!viewer.isDestroyed?.()) viewer.scene.primitives.remove(tileset);
+  if (shader && !shader.isDestroyed?.()) shader.destroy?.();
+}
+
 function requestIndex(root) {
   if (!pendingIndices.has(root)) {
     pendingIndices.set(root, readIndex(root).finally(() => pendingIndices.delete(root)));
@@ -130,7 +225,9 @@ export class GroundPlaces {
         const tile = entry(layer.root, place, record);
         const [lon, lat] = Array.isArray(record?.center) ? record.center : [];
         if (!tile || !Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) continue;
-        layer.sites.push({...tile, forest: layer.forest, center: this.C.Cartesian3.fromDegrees(lon, lat)});
+        const supplement = layer.forest && /^vp[0-9]+$/.test(place);
+        const half = Number.isFinite(record.coverage_half_m) ? record.coverage_half_m : 950;
+        layer.sites.push({...tile, forest: layer.forest, supplement, half, center: this.C.Cartesian3.fromDegrees(lon, lat)});
       }
       this.next = 0;
       this.viewer.scene.requestRender();
@@ -146,38 +243,62 @@ export class GroundPlaces {
     for (const layer of this.layers) {
       if (!visible) break;
       if (!layer.sites) {this.read(layer, now); continue;}
-      let nearest, best = Infinity;
+      let nearest, best = Infinity, port, portBest = Infinity;
       for (const site of layer.sites) {
         const distance = eye ? this.C.Cartesian3.distance(eye, site.center) : Infinity;
         const held = this.active.has(site.url);
         const home = site.place === this.home;
         if (!home && distance > layer.range * (held ? 1.18 : 1)) continue;
-        if (layer.forest) {
+        if (site.supplement) {
+          const score = distance - (held ? 120 : 0);
+          if (score < portBest) {portBest = score; port = site;}
+        } else if (layer.forest) {
           // Adjacent surveys include some of the same trees and hills. Keep one, with hysteresis.
           const score = (home && distance > 2200 ? 2200 : distance) - (held ? 120 : 0);
           if (score < best) {best = score; nearest = site;}
         } else wanted.add(site);
       }
       if (nearest) wanted.add(nearest);
+      if (layer.forest) {
+        this.survey = nearest;
+        // Keep the aerial survey's hills, islands and waterfront. Its smaller
+        // neighbour adds only the missing edge, and only on close approach.
+        const reach = this.error >= TREE_DETAIL.handheld ? 600 : 1050;
+        if (port && (!nearest || portBest < reach)) wanted.add(port);
+      }
     }
     for (const item of this.active.values()) {
-      if (wanted.has(item.site)) continue;
+      if (wanted.has(item.site)) {
+        if (item.site.supplement && item.tileset && item.survey !== this.survey) this.fitStand(item);
+        if (item.tileset?.aerodtSeason) {
+          const season = vegetationSeason(this.C, this.viewer);
+          if (item.tileset.aerodtSeason !== season) {
+            item.tileset.customShader.setUniform('u_leafSeason', SEASONS.indexOf(season));
+            item.tileset.aerodtSeason = season;
+            this.viewer.scene.requestRender();
+          }
+        }
+        continue;
+      }
       this.active.delete(item.site.url);
-      if (item.tileset) this.viewer.scene.primitives.remove(item.tileset);
+      if (item.tileset) releaseGroundTiles(this.viewer, item.tileset);
     }
     for (const site of wanted) {
       if (this.active.has(site.url) || now < this.retry.get(site.url)) continue;
       const item = {site};
       this.active.set(site.url, item);
       const attach = site.forest ? addGroundTrees : addGroundStructure;
-      attach(this.C, this.viewer, site, {error: this.error, cacheMiB: 48}).then(tileset => {
+      attach(this.C, this.viewer, site, {error: this.error, cacheMiB: site.supplement ? 12 : 48}).then(tileset => {
         if (!tileset || this.viewer.isDestroyed?.()) return;
         if (this.active.get(site.url) !== item) {
-          this.viewer.scene.primitives.remove(tileset);
+          releaseGroundTiles(this.viewer, tileset);
           return;
         }
         item.tileset = tileset;
-        if (site.forest) tileset.maximumScreenSpaceError = this.error;
+        if (site.forest) this.fitStand(item);
+        if (site === this.survey) {
+          for (const other of this.active.values()) if (other.site.supplement && other.tileset) this.fitStand(other);
+        }
       }).catch(() => {
         if (this.active.get(site.url) !== item) return;
         this.active.delete(site.url);
@@ -186,17 +307,28 @@ export class GroundPlaces {
     }
   }
 
+  fitStand(item) {
+    // A failed or still-pending survey must not cut a hole in the available stand.
+    const survey = item.site.supplement && this.active.get(this.survey?.url)?.tileset ? this.survey : undefined;
+    item.tileset.maximumScreenSpaceError = survey ? this.error * 1.5 : this.error;
+    if (item.survey === survey) return;
+    item.survey = survey;
+    if (!item.tileset.customShader) return;
+    const origin = survey?.center;
+    const square = origin ? new this.C.Cartesian4(origin.x, origin.y, origin.z, survey.half) : new this.C.Cartesian4();
+    item.tileset.customShader.setUniform('u_treeSurvey', square);
+    this.viewer.scene.requestRender();
+  }
+
   setDetail(error) {
     this.error = error;
-    for (const {site, tileset} of this.active.values()) if (site.forest && tileset) tileset.maximumScreenSpaceError = error;
+    for (const item of this.active.values()) if (item.site.forest && item.tileset) this.fitStand(item);
   }
 
   destroy() {
     this.closed = true;
     this.stop?.();
-    if (!this.viewer.isDestroyed?.()) {
-      for (const {tileset} of this.active.values()) if (tileset) this.viewer.scene.primitives.remove(tileset);
-    }
+    for (const {tileset} of this.active.values()) if (tileset) releaseGroundTiles(this.viewer, tileset);
     this.active.clear();
   }
 }

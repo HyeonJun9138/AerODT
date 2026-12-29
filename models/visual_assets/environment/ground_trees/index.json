@@ -2,6 +2,7 @@
  "schema_version": 1,
  "places": {
   "gwanghwamun_square": {
+   "coverage_half_m": 1000,
    "version": "155fff7d7f32",
    "center": [
     126.9768,
@@ -9,6 +10,7 @@
    ]
   },
   "banpo_hangang": {
+   "coverage_half_m": 970,
    "version": "5802d4a28c22",
    "center": [
     126.994767,
@@ -16,6 +18,7 @@
    ]
   },
   "ddp": {
+   "coverage_half_m": 1000,
    "version": "a478667b26c9",
    "center": [
     127.0108,
@@ -23,6 +26,7 @@
    ]
   },
   "haneul_park": {
+   "coverage_half_m": 1180,
    "version": "7f676183d691",
    "center": [
     126.8855,
@@ -30,6 +34,7 @@
    ]
   },
   "jamsil_hangang": {
+   "coverage_half_m": 1150,
    "version": "913f355eb680",
    "center": [
     127.091852,
@@ -37,6 +42,7 @@
    ]
   },
   "namsan_baekbeom": {
+   "coverage_half_m": 1150,
    "version": "ed85946dc233",
    "center": [
     126.979319,
@@ -44,6 +50,7 @@
    ]
   },
   "nodeul_island": {
+   "coverage_half_m": 990,
    "version": "39366522a50c",
    "center": [
     126.955528,
@@ -51,6 +58,7 @@
    ]
   },
   "olympic_park": {
+   "coverage_half_m": 1000,
    "version": "e47e74ae960a",
    "center": [
     127.11638,
@@ -58,6 +66,7 @@
    ]
   },
   "seoul_plaza": {
+   "coverage_half_m": 890,
    "version": "40c6506542f8",
    "center": [
     126.978,
@@ -65,6 +74,7 @@
    ]
   },
   "yeouido_hangang": {
+   "coverage_half_m": 960,
    "version": "12a2ab177b92",
    "center": [
     126.932318,
@@ -72,12 +82,210 @@
    ]
   },
   "gwangnaru_rotor": {
+   "coverage_half_m": 780,
    "version": "4b7e1f79473d",
    "center": [
     127.1193925,
     37.5473334
    ]
+  },
+  "vp001": {
+   "version": "625d31964f46",
+   "center": [
+    126.920426,
+    37.52479
+   ]
+  },
+  "vp002": {
+   "version": "338e79329c57",
+   "center": [
+    127.07181,
+    37.512246
+   ]
+  },
+  "vp003": {
+   "version": "918362cbfc00",
+   "center": [
+    126.890764,
+    37.561906
+   ]
+  },
+  "vp004": {
+   "version": "20b5726158b3",
+   "center": [
+    126.959954,
+    37.529999
+   ]
+  },
+  "vp005": {
+   "version": "f0b680d2c00b",
+   "center": [
+    126.880798,
+    37.519372
+   ]
+  },
+  "vp006": {
+   "version": "4782007c4168",
+   "center": [
+    127.026852,
+    37.628118
+   ]
+  },
+  "vp007": {
+   "version": "e4f8998162f6",
+   "center": [
+    126.940025,
+    37.483626
+   ]
+  },
+  "vp008": {
+   "version": "8290e891e1c5",
+   "center": [
+    126.983381,
+    37.475337
+   ]
+  },
+  "vp009": {
+   "version": "9a4df65c1eff",
+   "center": [
+    127.042222,
+    37.539621
+   ]
+  },
+  "vp010": {
+   "version": "ccaa749f651c",
+   "center": [
+    126.903715,
+    37.619197
+   ]
+  },
+  "vp012": {
+   "version": "ab1d33d9a6ca",
+   "center": [
+    126.970144,
+    37.55833
+   ]
+  },
+  "vp013": {
+   "version": "acc68e33b02a",
+   "center": [
+    127.022469,
+    37.489791
+   ]
+  },
+  "vp014": {
+   "version": "672a61d4a301",
+   "center": [
+    126.8735,
+    37.490126
+   ]
+  },
+  "vp015": {
+   "version": "330033fa4f1c",
+   "center": [
+    126.790939,
+    37.564262
+   ]
+  },
+  "vp016": {
+   "version": "989069c48099",
+   "center": [
+    127.080699,
+    37.600617
+   ]
+  },
+  "vp017": {
+   "version": "a8a94289a979",
+   "center": [
+    127.099741,
+    37.496853
+   ]
+  },
+  "vp018": {
+   "version": "862f8cefa457",
+   "center": [
+    126.465438,
+    37.47895
+   ]
+  },
+  "vp021": {
+   "version": "8ea650e4666f",
+   "center": [
+    129.35643,
+    35.538984
+   ]
+  },
+  "vp022": {
+   "version": "5a6bd720a074",
+   "center": [
+    129.13158,
+    35.555614
+   ]
+  },
+  "vp023": {
+   "version": "06b11c17286a",
+   "center": [
+    129.079274,
+    35.606612
+   ]
+  },
+  "vp024": {
+   "version": "1cc86c0e05c1",
+   "center": [
+    129.30946,
+    35.563006
+   ]
+  },
+  "vp025": {
+   "version": "1d36e0bbd3e7",
+   "center": [
+    129.362591,
+    35.57084
+   ]
+  },
+  "vp026": {
+   "version": "294e3cfe7c58",
+   "center": [
+    129.43052,
+    35.503404
+   ]
+  },
+  "vp031": {
+   "version": "96b69a6fae1b",
+   "center": [
+    129.301952,
+    35.494468
+   ]
+  },
+  "vp032": {
+   "version": "00fcc5e87b9d",
+   "center": [
+    129.307566,
+    35.529858
+   ]
+  },
+  "vp034": {
+   "version": "eef0a338798f",
+   "center": [
+    129.432331,
+    35.636549
+   ]
+  },
+  "vp035": {
+   "version": "ad73553ea36b",
+   "center": [
+    129.284194,
+    35.418345
+   ]
   }
+ },
+ "vertiport_planting": {
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "description": "The vp* sites are ODbL 1.0 derived databases. Trees, shrub groups and reeds approximate mapped green spaces. Positions, species and heights are simulated for display. VP011 uses the existing Gwangnaru survey."
  },
  "note": "2026-12-17 사용자 결정: 드론 시뮬레이터는 브이월드 사진 바닥과 브이월드 건물을 쓰고, AeroDT 3D 나무를 그 사이에 세운다. ground_fit 은 브이월드 광장 모델 속 나무만 숨기는 판(건물은 옮기지 않음). 자체 바닥 타일과 건물까지 내리는 판은 parked 에 보관."
 }

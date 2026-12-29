@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
-import {GroundPlaces, GROUND_STRUCTURES_ROOT, GROUND_TREES_ROOT, addGroundStructure, addGroundTrees, loadGroundStructures, loadGroundTrees} from '../../../visualization/web/ground_trees.js';
+import {GroundPlaces, GROUND_STRUCTURES_ROOT, GROUND_TREES_ROOT, addGroundStructure, addGroundTrees, loadGroundStructures,
+  loadGroundTrees, setVegetationSeason, vegetationSeason} from '../../../visualization/web/ground_trees.js';
 import {GROUND_FIT_ROOT, groundFitShader, loadGroundFit} from '../../../visualization/web/ground_fit.js';
 
 const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
@@ -12,6 +13,166 @@ const answers = table => async url => {
   const key = Object.keys(table).find(k => url.startsWith(k));
   return key ? {ok: true, json: async () => table[key]} : {ok: false};
 };
+
+test('automatic season follows the Seoul date in each simulation, including month boundaries', () => {
+  const C = {JulianDate: {toDate: time => new Date(time)}};
+  const view = {clock: {}};
+  for (const [time, season] of [['2026-02-28T14:59:59Z', 'winter'], ['2026-02-28T15:00:00Z', 'spring'],
+    ['2026-05-31T15:00:00Z', 'summer'], ['2026-08-31T15:00:00Z', 'autumn'], ['2026-11-30T15:00:00Z', 'winter']]) {
+    view.clock.currentTime = time;
+    assert.equal(vegetationSeason(C, view), season);
+  }
+  setVegetationSeason(view, 'spring');
+  assert.equal(vegetationSeason(C, view), 'spring');
+  assert.equal(vegetationSeason(C, {clock: view.clock}), 'winter');
+  setVegetationSeason(view, 'auto');
+  assert.equal(vegetationSeason(C, view), 'winter');
+  setVegetationSeason(null, 'winter');
+});
+
+test('a change of season updates one uniform without downloading another survey or tinting landmarks', async () => {
+  const active = [], updates = [];
+  let released = false;
+  const C = {
+    Resource: class {}, UniformType: {FLOAT: 'float', VEC4: 'vec4'}, Cartesian4: class {},
+    CustomShader: class {
+      constructor(options) {Object.assign(this, options);}
+      setUniform(name, value) {updates.push([name, value]);}
+      destroy() {released = true;}
+    },
+    Cartesian3: {fromDegrees: () => 1, distance: () => 1},
+    Cesium3DTileset: {fromUrl: async () => ({})},
+  };
+  const viewer = {scene: {camera: {positionWC: 1}, requestRender() {},
+    primitives: {add(t) {active.push(t);}, remove() {}}}};
+  setVegetationSeason(viewer, 'summer');
+  const layer = new GroundPlaces(C, viewer, {index: async () => ({park: {version: 'test', center: [127, 37]}})});
+  await new Promise(resolve => setImmediate(resolve));
+  layer.update(1000);
+  await new Promise(resolve => setImmediate(resolve));
+  const trees = active.find(t => t.aerodtGroundTrees);
+  assert.equal(trees.customShader.uniforms.u_leafSeason.value, 1);
+  assert.equal(active.find(t => t.aerodtGroundStructure).customShader, undefined);
+  setVegetationSeason(viewer, 'autumn');
+  layer.update(1400);
+  layer.update(1800);
+  assert.deepEqual(updates, [['u_leafSeason', 2]]);
+  assert.equal(active.length, 2);
+  layer.destroy();
+  assert.equal(released, true);
+});
+
+test('Yeouido keeps Bamseom and the riverfront when a closer vertiport adds a bounded stand', async () => {
+  const source = json('models/visual_assets/environment/ground_trees/index.json').places;
+  const records = {yeouido_hangang: source.yeouido_hangang, vp001: source.vp001};
+  const active = new Set();
+  const C = {
+    Resource: class {}, UniformType: {FLOAT: 'float', VEC4: 'vec4'},
+    Cartesian3: {
+      fromDegrees: (lon, lat) => ({x: lon * 88100, y: lat * 111000, z: 0}),
+      distance: (a, b) => Math.hypot(a.x-b.x, a.y-b.y, a.z-b.z),
+    },
+    Cartesian4: class {constructor(x=0, y=0, z=0, w=0) {Object.assign(this, {x,y,z,w});}},
+    CustomShader: class {
+      constructor(options) {Object.assign(this, options);}
+      setUniform(name, value) {this.uniforms[name].value = value;}
+    },
+    Cesium3DTileset: {fromUrl: async (_, options) => ({...options})},
+  };
+  const park = C.Cartesian3.fromDegrees(...records.yeouido_hangang.center);
+  const port = C.Cartesian3.fromDegrees(...records.vp001.center);
+  const scene = {camera: {positionWC: park}, requestRender() {},
+    primitives: {add(t) {active.add(t);}, remove(t) {active.delete(t);}}};
+  const layer = new GroundPlaces(C, {scene}, {error: 16, index: async root => root === GROUND_TREES_ROOT ? records : {}});
+  const advance = async (t, eye) => {
+    scene.camera.positionWC = eye;
+    await new Promise(resolve => setImmediate(resolve));
+    layer.update(t);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await advance(1000, park);
+  const [survey] = active;
+  assert.equal(survey.aerodtGroundTrees, 'yeouido_hangang');
+  assert.equal(active.size, 1);
+  await advance(1500, {...port, z:230});
+  assert.ok(active.has(survey), 'the original survey stays resident above the vertiport');
+  const extra = [...active].find(t => t.aerodtGroundTrees === 'vp001');
+  assert.equal(active.size, 2);
+  assert.ok(extra.maximumScreenSpaceError > survey.maximumScreenSpaceError);
+  assert.ok(extra.cacheBytes + extra.maximumCacheOverflowBytes <= 18 * 1024 * 1024);
+  assert.equal(extra.preloadFlightDestinations, false);
+  assert.equal(extra.customShader.uniforms.u_treeSurvey.value.x, park.x);
+  assert.equal(extra.customShader.uniforms.u_treeSurvey.value.w, records.yeouido_hangang.coverage_half_m);
+  assert.equal(survey.customShader.uniforms.u_treeSurvey.value.w, 0);
+  layer.setDetail(28);
+  assert.equal(extra.maximumScreenSpaceError, 42);
+  await advance(2000, {...port, x: port.x - 850});
+  assert.equal(active.size, 1, 'beyond the aerial survey only the port remains');
+  assert.ok(active.has(extra));
+  assert.equal(extra.customShader.uniforms.u_treeSurvey.value.w, 0, 'all planting returns when the survey is absent');
+  assert.equal(extra.maximumScreenSpaceError, 28);
+  await advance(2500, {...park, x: park.x - 275});
+  assert.deepEqual([...active].map(t => t.aerodtGroundTrees), ['yeouido_hangang'], 'a phone draws the supplement only close by');
+  await advance(3000, {...port, x: port.x - 850});
+  C.Cesium3DTileset.fromUrl = async () => {throw Error('survey unavailable');};
+  await advance(3500, port);
+  assert.deepEqual([...active].map(t => t.aerodtGroundTrees), ['vp001']);
+  assert.equal([...active][0].customShader.uniforms.u_treeSurvey.value.w, 0, 'a failed survey never hides the fallback');
+  layer.destroy();
+  assert.equal(active.size, 0);
+});
+
+test('vertiport vegetation uses the shared kit with bounded detail and no missing instances', () => {
+  const root = 'models/visual_assets/environment/ground_trees';
+  const sites = json(root + '/index.json').places;
+  const ports = json('data/simulation/examples/seoul_uam/vertiports.json').vertiports;
+  for (const port of ports.filter(port => port.group === '수도권')) {
+    const [lon, lat] = sites[port.id === 'VP011' ? 'gwangnaru_rotor' : port.id.toLowerCase()].center;
+    assert.ok(Math.hypot((lon - port.longitude) * 88100, (lat - port.latitude) * 111000) < 25, port.id);
+  }
+  const stands = Object.keys(sites).filter(site => /^vp\d+$/.test(site));
+  assert.ok(stands.length >= 27);
+  const kit = json(root + '/gwanghwamun_square/trees.json').kit;
+  for (const id of ['vp021', 'vp022', 'vp023', 'vp024', 'vp025', 'vp026', 'vp031', 'vp032', 'vp034', 'vp035']) {
+    assert.ok(sites[id], id);
+  }
+  for (const site of stands) {
+    const meta = json(`${root}/${site}/trees.json`);
+    assert.equal(meta.version, sites[site].version);
+    assert.equal(meta.kit, kit);
+    assert.ok(meta.kinds.shrub > 0 && meta.trees > 0);
+    assert.ok(meta.tiles <= 21 && meta.bytes < 300000, site);
+    if (site === 'vp018') assert.equal(meta.kinds.grass + meta.kinds.shrub, meta.trees, 'wetland only');
+    let count = 0, files = 0;
+    function visit(tile) {
+      tile.children?.forEach(visit);
+      if (!tile.content) return;
+      files++;
+      const glb = readFileSync(new URL(`../../../${root}/${site}/${tile.content.uri}`, import.meta.url));
+      const jsonEnd = 20 + glb.readUInt32LE(12);
+      const doc = JSON.parse(glb.subarray(20, jsonEnd).toString());
+      assert.equal(doc.buffers[1].uri, '../' + meta.kit);
+      assert.equal(doc.images[0].uri, '../shared/textures/atlas.png');
+      if (tile.geometricError === 0) {
+        const [, east, north] = /^near_(-?\d+)_(-?\d+)\.glb$/.exec(tile.content.uri);
+        for (const node of doc.nodes) {
+          const attrs = node.extensions.EXT_mesh_gpu_instancing.attributes;
+          const position = doc.accessors[attrs.TRANSLATION];
+          const start = jsonEnd + 8 + doc.bufferViews[position.bufferView].byteOffset;
+          count += position.count;
+          for (let i = start; i < start + 12 * position.count; i += 12) {
+            // Tile axes follow glTF east/up/south. The station centre and apron must stay clear.
+            const distance = Math.hypot(Number(east) + glb.readFloatLE(i), Number(north) - glb.readFloatLE(i + 8));
+            assert.ok(distance > 150 && Number.isFinite(glb.readFloatLE(i + 4)), site);
+          }
+        }
+      }
+    }
+    visit(json(`${root}/${site}/tileset.json`).root);
+    assert.equal(count, meta.trees, site);
+    assert.equal(files, meta.tiles, site);
+  }
+});
 
 test('only a place the trees index lists has trees, at an address carrying its version', async () => {
   const fetch = answers({[`${GROUND_TREES_ROOT}/index.json`]: {places: {gwanghwamun_square: {version: 'abc123'}}}});

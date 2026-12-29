@@ -47,10 +47,10 @@ vec3 flightSky(vec3 base,vec3 ray,float mu,float facing,float fade){
         float forward=facing*facing;forward*=forward;
         float halo=forward*forward*forward;
         float beam=halo*halo*halo;
-        vec3 blue=mix(vec3(.19,.417,.73),vec3(.144,.245,.455),evening);
+        vec3 blue=mix(vec3(.153,.403,.728),vec3(.144,.245,.455),evening);
         vec3 amber=mix(vec3(.798,.876,.957),vec3(.976,.579,.311),evening);
         vec3 horizon=mix(u_hazeHorizon,amber,.27+.69*forward);
-        float air=exp(-height*mix(3.45,6.65,evening));
+        float air=exp(-height*mix(4.32,6.65,evening));
         vec3 scatter=mix(blue,horizon,air);
         vec3 aureole=mix(vec3(.81,.876,.94),vec3(.99,.73,.441),evening);
         scatter=mix(scatter,aureole,(.16*forward+.28*halo+.24*beam)*(1.-.70*cloud));
@@ -58,7 +58,8 @@ vec3 flightSky(vec3 base,vec3 ray,float mu,float facing,float fade){
         scatter=mix(scatter,overcast,.86*cloud);
         // Cesium's native sky is already clipped close to the light.
         // Recover a colour gradient there before the small solar disc.
-        float blend=min(.992,.23+.23*cloud+.25*evening+.66*forward+.20*halo);
+        float blend=min(.992,.23+.23*cloud+.25*evening+.66*forward+.20*halo+
+          .39*(1.-cloud)*(1.-evening));
         sky=mix(base,scatter,blend);
         if(facing>.928&&cloud<.99){
             vec3 delta=ray-u_sunDirection;

@@ -2,7 +2,7 @@ import {workspaceUrl} from '../../../../platform/web/shell/simulation_workspace.
 import {updateReadout as write, updateField as writeField} from '../../../../platform/web/dom_builder.js';
 import {iconNode} from '../../../../platform/web/shell/icons.js';
 import {sceneLookSetting, weatherDialog} from '../../../../platform/web/scene_look_settings.js';
-import {sceneLook} from '/visualization/scene_look.js';
+import {sceneLook, SCENE_SEASONS} from '/visualization/scene_look.js';
 import {FramePace} from '/visualization/frame_pace.js';
 import {FLIGHT_QUALITY, precipitationSetting, skyReadout, weatherReadout} from './drone_weather.js';
 import {readHomeLanguage} from '../../../../platform/web/shell/home_language.js';
@@ -128,6 +128,7 @@ const WIND_WORDS = {calm: ['무풍', 'Calm'], light: ['약함', 'Light'], modera
 // The shared sky table names its times and weather in Korean only; these are their English twins.
 const LOOK_WORDS_EN = {morning: 'Morning', noon: 'Midday', afternoon: 'Afternoon', sunset: 'Dusk', night: 'Night',
   clear: 'Clear', fair: 'Few clouds', cloudy: 'Overcast', haze: 'Haze', fog: 'Low visibility', rain: 'Rain', snow: 'Snow',
+  spring:'Spring', summer:'Summer', autumn:'Autumn', winter:'Winter',
   auto:'Auto', high:'High', medium:'Balanced', low:'Low'};
 
 // The sky a viewer last chose (time of day and weather), kept in this browser only.
@@ -138,6 +139,7 @@ function readLook(storage) {
     if (saved && (saved.schema_version === undefined || saved.schema_version === 1) &&
         Object.hasOwn(SCENE_TIMES, saved.time) && Object.hasOwn(SCENE_WEATHER, saved.weather)) {
       return {...DRONE_DEFAULT_LOOK, time: saved.time, weather: saved.weather,
+        ...(Object.hasOwn(SCENE_SEASONS,saved.season)?{season:saved.season}:{}),
         ...(Object.hasOwn(FLIGHT_QUALITY,saved.quality)?{quality:saved.quality}:{}),
         ...(saved.softEdges === false ? {softEdges: false} : {})};
     }
@@ -148,7 +150,7 @@ function readLook(storage) {
 }
 function saveLook(storage, look) {
   try {storage?.setItem(LOOK_KEY, JSON.stringify({schema_version: 1, time: look.time, weather: look.weather,
-    quality:look.quality,
+    quality:look.quality, ...(look.season?{season:look.season}:{}),
     ...(look.softEdges === false ? {softEdges: false} : {})}));} catch {/* not kept */}
 }
 
@@ -939,7 +941,7 @@ export class DroneStudio {
   // ---- the sky: time of day and weather, the UAM map's looks (scene_look.js)
   buildSky() {
     const control = sceneLookSetting({
-      document: this.document, choices: {time: SCENE_TIMES, weather: SCENE_WEATHER, quality:FLIGHT_QUALITY},
+      document: this.document, choices: {time: SCENE_TIMES, weather: SCENE_WEATHER, season:SCENE_SEASONS, quality:FLIGHT_QUALITY},
       normalize: sceneLook, defaults: this.look, visualOnly: true, language: this.language,
       extension: precipitationSetting(this.document,this.language),
       choiceLabel: (id,item) => this.lookWord(id,item), apply: look => this.chooseLook(look),

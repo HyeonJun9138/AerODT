@@ -39,7 +39,7 @@ import {MapRequestGate} from './map_request_gate.js';
 import {facadeTextureCodec} from './vworld_compressed_textures.js';
 import {shapeTileDetail} from './height_aware_detail.js';
 import {BuildingStreamingDiagnostics} from './building_streaming_diagnostics.js';
-import {GroundPlaces} from './ground_trees.js';
+import {GroundPlaces,setVegetationSeason,vegetationSeason,treeDetail} from './ground_trees.js';
 import {warmUpShaders, warmUpImage} from './shader_warmup.js';
 import {FACILITY_VERSION} from './vertiport_facilities.js';
 import {pilotAppearance,pilotSignAppearance} from './vertiport_pilot_detail.js';
@@ -334,6 +334,7 @@ export class LiveGlobe {
     this.cityLights=new NightRoads(C,v,{still:reducedMotion});
     this.skyline=new CitySkyline(C,v);
     this.sceneAtmosphere=new SceneAtmosphere(C,v.scene,{distanceEdges:true,streets:this.cityLights,restoreImagery:layer=>applyImageryStyle(layer,v.scene.globe.enableLighting)});
+    this.sceneAtmosphere.hillSeason=()=>vegetationSeason(C,v);
     this.airflow=new FlightAirflow(C,v.scene,this.handheld);
     // The whole-Earth look (satellite view): star sky, monthly Earth, light and air over it.
     this.spaceScene=new SpaceScene(C,v,{onWarning,restoreImagery:layer=>applyImageryStyle(layer,v.scene.globe.enableLighting),
@@ -348,7 +349,7 @@ export class LiveGlobe {
     // arrive - everything loaded by then was thrown away and loaded again on the other ground (2026-11-25).
     this.buildingProvider=['vworld','vworld_3d','vworld_hybrid'].includes(opening?.buildings)?opening.buildings:'osm';
     this.buildingsEnabled=opening?.buildingsEnabled!==false;
-    this.groundPlaces=new GroundPlaces(C,v,{enabled:()=>this.buildingsEnabled && !this.is2D()
+    this.groundPlaces=new GroundPlaces(C,v,{error:treeDetail('auto',{handheld:this.handheld}),enabled:()=>this.buildingsEnabled && !this.is2D()
       && this.terrain?.ready && !this.terrainFlat && this.viewHeight()<6500});
     this.buildingAppearance={quality:'balanced',opacity:.9,distance:'auto',tint:'neutral',brightness:1,vworld_height_offset:VWORLD_HEIGHT_OFFSET};
     this.buildings=new BuildingLayer({load:()=>loadOsmBuildings(C),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
@@ -862,11 +863,13 @@ export class LiveGlobe {
   setSceneLook(look,tier) {
     // What the sky shows is what the place sounds like (birds by day, insects at night): the
     // sound sample reads it from here.
+    setVegetationSeason(this.viewer,look?.season??'auto');
     this.soundLook={time:look?.time,weather:look?.weather};
     const space=look?.style==='space';
     this.holdLook(space?'space':look?.style==='realistic'?'realistic':'classic');
     if(!space)this.spaceScene?.leave();
     const efficient=Boolean(this.displayResolution?.lean);
+    this.groundPlaces?.setDetail(treeDetail(look?.quality,{handheld:this.handheld||efficient}));
     const parameters=this.sceneAtmosphere.apply(space?{...look,style:'classic'}:look,tier,{efficient});
     // The water mirrors the same sky and glitters with the same sun.
     this.water?.setLight(parameters);

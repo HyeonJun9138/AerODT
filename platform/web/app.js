@@ -115,7 +115,7 @@ import {PilotPanel} from '../../solutions/aam/integrated_operations/ui/operation
 import {labelSizeSetting} from './label_size.js';
 import {displayQualitySetting} from './display_settings.js';
 import {sceneLookSetting,weatherDialog} from './scene_look_settings.js';
-import {SCENE_STYLES,QUALITY_CHOICES,qualityGrade,SCENE_TIMES,SCENE_WEATHER,DEFAULT_SCENE_LOOK,sceneLook,departureSample,skyConditions} from '/visualization/scene_look.js';
+import {SCENE_STYLES,QUALITY_CHOICES,qualityGrade,SCENE_TIMES,SCENE_WEATHER,SCENE_SEASONS,DEFAULT_SCENE_LOOK,sceneLook,departureSample,skyConditions} from '/visualization/scene_look.js';
 import {flightWeatherSetting} from '../../solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js';
 import {performanceSettings} from './performance_settings.js';
 import {performanceProfile} from '/visualization/performance_profile.js';
@@ -1401,7 +1401,7 @@ const performanceControls=performanceSettings({profile:performanceProfile});
 flightWeather=flightWeatherSetting({document,presets:SCENE_WEATHER,validate:departureSample,conditions:skyConditions,
   onMotion:moving=>liveGlobe?.sceneAtmosphere?.setMotion(moving),
   onChange:()=>{if(planPanel?.prepared&&!planPanel.building)planPanel.invalidatePrepared();}});
-const mapSceneChoices={style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER,quality:QUALITY_CHOICES};
+const mapSceneChoices={style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER,season:SCENE_SEASONS,quality:QUALITY_CHOICES};
 const sceneLookControl=sceneLookSetting({document,extension:flightWeather,choices:mapSceneChoices,
   normalize:sceneLook,defaults:DEFAULT_SCENE_LOOK});
 $('scene-settings').append(sceneLookControl.row);

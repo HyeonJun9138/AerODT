@@ -347,6 +347,9 @@ test('a daylight river reuses the water field without opening a worker or alloca
 });
 
 import {readLightPaths,lightBlocks,paintLightPaths} from '../../../visualization/web/road_light_paths.js';
+import {RoadPavement,pavementBlocks,roadOffset,PAVEMENT_GLSL} from '../../../visualization/web/road_pavement.js';
+import {paintPavement} from '../../../visualization/web/road_pavement_worker.js';
+import {siteFrame} from '../../../visualization/web/skyline_mesh.js';
 function lightData(lines){
   const b=new ArrayBuffer(52+12*lines.length),d=new DataView(b);
   d.setUint32(0,0x524c3031);d.setUint32(4,2,true);d.setUint32(8,2,true);d.setUint32(12,lines.length,true);
@@ -392,4 +395,74 @@ test('road data agree with the street origin and are optional when missing or da
     tweak(new DataView(b));assert.throws(()=>readLightPaths(b));
  }
  assert.throws(()=>readLightPaths(new ArrayBuffer(11)));
+});
+
+test('pavement follows road widths through a junction, skips raised spans and agrees on both sides of the origin',()=>{
+  const blocks=pavementBlocks(0,0);
+  assert.equal(new Set(blocks.map(b=>b.slot)).size,16);
+  const east=blocks.find(p=>p.id==='0/0'),west=blocks.find(p=>p.id==='-1/0');
+  const code=(32<<8)|2;
+  const map=readLightPaths(lightData([[-95,91,99,91,0,code],[31,65,31,95,0,code],[55,121,155,121,0,code|16]]));
+  const a=paintPavement(map,east),b=paintPavement(map,west);
+  const at=(x,y)=>a[((y+3)/2)*512+(x+3)/2];
+  assert.equal(at(31,91),255,'one unbroken surface at the crossing');
+  assert.equal(at(61,91),255);
+  assert.equal(at(61,95),128,'4 m from centre is the road edge');
+  assert.equal(at(61,99),0);
+  assert.equal(at(61,121),0,'no asphalt beneath a bridge');
+  for(let j=0;j<512;j++)for(let i=0;i<4;i++)assert.equal(a[j*512+i],b[j*512+508+i]);
+  assert.match(PAVEMENT_GLSL,/czm_unpackDepth\(textureLod\(u_groundDepth/);
+  assert.match(PAVEMENT_GLSL,/survey.x>\.04/);
+});
+
+test('the pavement atlas has real mapped roads near Seoul vertiports in the OSM tangent frame',async()=>{
+  const bytes=await readFile(new URL('../../../models/visual_assets/environment/street_lights/capital_pavement.bin',import.meta.url));
+  const map=readLightPaths(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+  for(const [lon,lat] of [[126.9258,37.525],[126.979,37.566],[127.1026,37.5125],[127.04,37.516]]){
+    const point=new C.Cartesian3(...siteFrame(lon,lat).point),p={};
+    roadOffset(point,p);
+    const [block]=pavementBlocks(p.x,p.y);
+    const image=paintPavement(map,block);
+    const fraction=image.reduce((sum,value)=>sum+(value>128),0)/image.length;
+    assert.ok(fraction>.015&&fraction<.5,'reasonable paved fraction '+fraction+' near '+lon);
+  }
+});
+
+test('a single pavement worker covers daylight and night, rejects stale slots, and releases everything on departure',async()=>{
+  const {viewer}=fakeStreet(),frame=siteFrame(126.85,37.55);
+  const at=x=>new C.Cartesian3(...frame.point.map((v,i)=>v+frame.east[i]*x));
+  viewer.camera.positionWC=at(25);
+  let free=0,uploads=0,credits=0;
+  const queue=[],workers=[];
+  const pavement=new RoadPavement(C,viewer,()=>{credits++;return ()=>credits--;},{
+    createWorker:()=>{
+      const worker={postMessage:p=>queue.push(p),terminate(){this.ended=true;}};
+      workers.push(worker);return worker;
+    },
+    createField:()=>({destroy(){free++;},copyFrom(){uploads++;}}),
+    stone:async()=>({destroy(){free++;}}),
+  });
+  const update=()=>pavement.update(true);
+  pavement.update(false);assert.equal(workers.length,0);
+  update();update();
+  const complete=()=>{
+    assert.equal(queue.length,1);
+    workers.at(-1).onmessage({data:{id:queue.shift().id,pixels:new Uint8Array(512*512)}});
+  };
+  for(let i=0;i<16;i++){complete();update();}
+  await Promise.resolve();
+  assert.equal(credits,1);assert.equal(uploads,16);
+  assert.equal(pavement.uniforms.u_roadEye().z,65535);
+  viewer.camera.positionWC=at(1141);update();
+  assert.equal(pavement.eye.z.toString(2).replaceAll('0','').length,12,'only the new strip is empty');
+  complete();viewer.camera.positionWC=at(12123);update();
+  assert.equal(uploads,16,'no stale upload');
+  assert.equal(pavement.eye.z,0);
+  const old=workers[0];
+  pavement.update(false);pavement.update(false);
+  assert.equal(free,2);assert.equal(credits,0);assert.ok(old.ended);
+  old.onmessage({data:{id:queue.shift().id,pixels:new Uint8Array(512*512)}});
+  update();assert.equal(uploads,16);
+  workers.at(-1).onerror({});update();
+  assert.equal(workers.length,2,'failure never triggers a per-frame retry');
 });

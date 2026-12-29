@@ -166,10 +166,10 @@ void main(){
   float h=abs(anchor.w);
   float extent=length(offset-u_focus.xyz);
   float outside=smoothstep(.90*u_focus.w,.99*u_focus.w,extent);
-  float reach=min(u_eye.w,12000.+17000.*smoothstep(18.,92.,h));
+  float reach=min(u_eye.w,13600.+16300.*smoothstep(18.,92.,h));
   float pixels=h*u_look.x/max(1.,distanceM);
   float show=u_look.z*max(outside,missing)*smoothstep(1350.,2850.,distanceM)
-      *smoothstep(1.2,3.8,pixels)*(1.-smoothstep(.76*reach,reach,distanceM));
+      *smoothstep(1.15,3.35,pixels)*(1.-smoothstep(.76*reach,reach,distanceM));
   if(show<=.02){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 up=normalize(czm_viewerPositionWC+offset);
   vec3 east=normalize(cross(vec3(0.,0.,1.),up)),north=cross(up,east);
@@ -207,6 +207,15 @@ void main(){
   float glass=smoothstep(.08,.3,fract(cell.y))*(1.-smoothstep(.8,.98,fract(cell.y)));
   float windowLight=smoothstep(.36,.84,occupied)*glass;
   float band=mix(windowLight,.26+.09*seed,smoothstep(1.1,5.2,size));
+  // Sunlit glazing, slab edges and a recessed plinth. Filter bands into
+  // one facade colour before they alias. Reuse the night window cadence.
+  float bays=smoothstep(.025,.16,fract(cell.x))*(1.-smoothstep(.84,.975,fract(cell.x)));
+  float detail=1.-smoothstep(.9,3.1,size);
+  float pane=mix(.37,glass*bays,detail)*(.54+.36*seed)*(1.-roof);
+  float grazing=1.-abs(dot(normal,normalize(v_delta)));
+  vec3 glazing=mix(vec3(.27,.36,.43),vec3(.65,.74,.8),grazing*grazing);
+  day=mix(day,glazing*(.74+.2*sun),pane);
+  day*=.86+.14*smoothstep(0.,13.,v_block.y);
   vec3 amber=mix(vec3(1.,.69,.41),vec3(.55,.78,1.),smoothstep(.2,.84,seed));
   vec3 night=vec3(.056,.07,.106)+amber*band*(.42+.24*seed)*(.6+.4*rise)*(1.-roof);
   out_FragColor=vec4(mix(day,night,u_look.y),1.);

@@ -19,11 +19,11 @@ export const SCENE_TIMES={
 };
 // Visibility is the distance at which the haze has taken all but 2% of the contrast.
 // `overcast` greys the light and hides the sun; `coverage` is how much of the sky is cloud.
-// These are twice the distances the looks were first drawn with: at those a clear day
-// had already taken a third of the picture five kilometres out, and read as mist.
+// Clear skips the veil, cloud mass and shadow. Fair has the same direct
+// light with scattered cloud. Both keep most of the contrast at 5 km.
 export const SCENE_WEATHER={
-  clear:{label:'맑음',visibility:96000,coverage:.14,overcast:0},
-  fair:{label:'구름 조금',visibility:60000,coverage:.42,overcast:0},
+  clear:{label:'맑음',visibility:160000,coverage:0,overcast:0},
+  fair:{label:'구름 조금',visibility:110000,coverage:.36,overcast:0},
   cloudy:{label:'흐림',visibility:32000,coverage:.82,overcast:1},
   haze:{label:'연무',visibility:14000,coverage:.28,overcast:.35},
   fog:{label:'저시정',visibility:2000,coverage:.92,overcast:1},
@@ -54,6 +54,10 @@ export const QUALITY_GRADES=Object.freeze({
   low:Object.freeze({display:'efficient',preset:'fleet',buildings:'compact'}),
 });
 export function qualityGrade(quality){return QUALITY_GRADES[Object.hasOwn(QUALITY_GRADES,quality)?quality:'auto'];}
+// Display only. Omit the default from persisted looks for older viewers.
+export const SCENE_SEASONS=Object.freeze({
+  auto:{label:'자동'},spring:{label:'봄'},summer:{label:'여름'},autumn:{label:'가을'},winter:{label:'겨울'},
+});
 export const DEFAULT_SCENE_LOOK=Object.freeze({style:'realistic',time:'noon',weather:'fair',quality:'auto'});
 // How thick the haze layer is: what is in it halves about every kilometre up.
 export const HAZE_SCALE_HEIGHT_M=1400;
@@ -98,6 +102,7 @@ export function sceneLook(input={}){
     weather:own(SCENE_WEATHER,given.weather)?given.weather:DEFAULT_SCENE_LOOK.weather,
     quality:given.quality==='auto'||own(SCENE_QUALITY,given.quality)?given.quality:DEFAULT_SCENE_LOOK.quality,
     ...(station?{station}:{}),
+    ...(given.season!=='auto'&&own(SCENE_SEASONS,given.season)?{season:given.season}:{}),
     ...(given.softEdges===false?{softEdges:false}:{}),
   };
 }
@@ -159,10 +164,11 @@ export function skyTones(elevation,overcast=0){
 function photoGrade(time,weather,daylight){
   const {overcast,precipitation:{rain,snow}}=weather;
   const night=1-daylight,low=(1-smooth(6,28,time.elevation))*daylight;
+  const sunshine=(1-overcast)*daylight;
   return {
-    brightness:clamp(.985-.043*night-.015*overcast-.037*rain+.023*snow,.86,.995),
+    brightness:clamp(.985+.046*sunshine-.043*night-.015*overcast-.037*rain+.023*snow,.86,1.04),
     contrast:1.044-.078*overcast-.017*night-.023*snow-.012*low,
-    saturation:clamp(.953-.116*overcast-.18*night-.027*low-.045*rain-.21*snow,.5,.986),
+    saturation:clamp(.953+.025*sunshine-.116*overcast-.18*night-.027*low-.045*rain-.21*snow,.5,.986),
     gamma:1,
   };
 }
@@ -183,20 +189,22 @@ export function lookParameters(input,tier='medium'){
   // Diffuse sky on shaded faces, strongest under a cloud deck. Keep the
   // night view dark. This is independent of the number of cloud samples.
   const fill=1+tones.daylight*(.55+.42*weather.overcast);
+  const sunshine=tones.daylight*(1-smooth(0,.35,weather.overcast));
   return {
     look,precipitation:weather.precipitation,overcast:weather.overcast,
     photo:photoGrade(time,weather,tones.daylight),
     sun:{azimuth:time.azimuth,elevation:time.elevation,vector:localVector(time.azimuth,time.elevation)},
     light:{azimuth:light.azimuth,elevation:light.elevation,vector:localVector(light.azimuth,light.elevation),
       direct:sunDisc,fill,intensity:2*mix(.36,1,tones.daylight)*mix(1,.78,weather.overcast),color:tones.lightColor},
-    haze:{visibility:weather.visibility,extinction:3.912/weather.visibility,scaleHeight:HAZE_SCALE_HEIGHT_M,strength:1,skyShare:.8},
+    haze:{visibility:weather.visibility,extinction:3.912/weather.visibility,scaleHeight:HAZE_SCALE_HEIGHT_M,
+      strength:1,skyShare:.8-.22*sunshine},
     cloud:{coverage:weather.coverage,base:weather.base??mix(2100,1500,weather.overcast),thickness:mix(900,1300,weather.overcast),
       opacity:.92,shadow:.34*direct},
     sunDisc,sunGlow:mix(.25,1,direct),
     tones,
     // A low sun already colours everything it touches: the grade adds less on top of it.
-    grade:{contrast:mix(1.06,1.02,weather.overcast),exposure:mix(1.055,1,tones.daylight),
-      saturation:mix(1.08,.96,weather.overcast)*mix(.9,1,smooth(4,20,Math.abs(time.elevation))),vignette:.18},
+    grade:{contrast:mix(1.06,1.02,weather.overcast)-.015*sunshine,exposure:mix(1.055,1,tones.daylight)+.064*sunshine,
+      saturation:mix(1.08,.96,weather.overcast)*mix(.9,1,smooth(4,20,Math.abs(time.elevation))),vignette:.18-.11*sunshine},
     // Photographs of the ground already carry their own light: shown as they are, lifted a touch.
     imagery:{brightness:1,contrast:1.02,saturation:1.05,gamma:1},
     // The share of light a slope turned away from the sun still gets. More at low sun and

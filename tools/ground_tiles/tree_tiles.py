@@ -46,7 +46,7 @@ def enu_frame(lon, lat):
     return east, north, up
 
 
-def main(db_folder, kit_folder, out):
+def main(db_folder, kit_folder, out, *, levels=LEVELS):
     db_folder, kit_folder, out = Path(db_folder), Path(kit_folder), Path(out)
     trees = json.loads((db_folder / "trees3d.json").read_text(encoding="utf-8"))
     kit = pickle.loads((kit_folder / "kit.pkl").read_bytes())
@@ -84,7 +84,7 @@ def main(db_folder, kit_folder, out):
     total = {"tiles": 0, "bytes": 0}
 
     def write_tile(level, members, cx, cy, size, extent):
-        lod = LEVELS[level][2]
+        lod = levels[level][2]
         clon, clat = lon0 + cx / kx, lat0 + cy / ky
         east, north, up = enu_frame(clon, clat)
         origin = ecef(clon, clat, 0.0)
@@ -141,7 +141,7 @@ def main(db_folder, kit_folder, out):
         frame = np.eye(4)
         frame[:3, 0], frame[:3, 1], frame[:3, 2], frame[:3, 3] = east, north, up, origin
         tile = {"boundingVolume": {"region": [math.radians(west), math.radians(south), math.radians(eastl), math.radians(northl), min(hs) - 1, top]},
-                "geometricError": LEVELS[level][1], "refine": "REPLACE", "frame": frame}
+                "geometricError": levels[level][1], "refine": "REPLACE", "frame": frame}
         if nodes:
             tile["content"] = {"uri": name}
         return tile
@@ -161,8 +161,8 @@ def main(db_folder, kit_folder, out):
         # A tile's transform is relative to its parent's (3D Tiles): the parent's frame is taken out of the child's.
         frame = tile.pop("frame")
         tile["transform"] = (frame if parent is None else np.linalg.inv(parent) @ frame).T.ravel().tolist()
-        if level + 1 < len(LEVELS):
-            child_size = LEVELS[level + 1][0]
+        if level + 1 < len(levels):
+            child_size = levels[level + 1][0]
             kids = []
             for dx in (-0.5, 0.5):
                 for dy in (-0.5, 0.5):
@@ -174,7 +174,7 @@ def main(db_folder, kit_folder, out):
             tile["children"] = kids
         return tile
 
-    size0 = LEVELS[0][0]
+    size0 = levels[0][0]
     n0 = int(math.ceil(2 * half / size0))
     start = -n0 * size0 / 2
     roots = []
@@ -270,7 +270,7 @@ def main(db_folder, kit_folder, out):
             "hill_mounds": total.get("mounds", 0), "draws": total.get("draws", 0),
             "tiles": total["tiles"], "bytes": total["bytes"], "kit": "shared/" + kit_name, "kit_bytes": len(kit_bytes),
             "kinds": {k: sum(1 for t in records if t["kind"] == k) for k in kinds},
-            "credit": "AeroDT 나무 (OSM, 항공사진, 브이월드 3D), 껍질 Poly Haven CC0"}
+            "credit": trees.get("credit", "AeroDT 나무 (OSM, 항공사진, 브이월드 3D), 껍질 Poly Haven CC0")}
     (out / "trees.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     index_path = out.parent / "index.json"
     index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.exists() else {"schema_version": 1, "places": {}}

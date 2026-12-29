@@ -175,7 +175,7 @@ test('shell/sound reads each press of the studio as the plan says, and the keys\
   assert.deepEqual(p.windSpeeds.map(press), ['ui.tab', null, 'ui.tab', 'ui.tab']);
   assert.deepEqual(p.launchButtons.map(press), ['ui.tab', 'ui.tab']);
   assert.deepEqual(p.setup.querySelectorAll('[data-flight-mode]').map(press), [null, 'ui.tab']);
-  assert.deepEqual(p.lookButtons.map(press).filter(Boolean).length, p.lookButtons.length - 3, 'only the selected time, weather and quality stay silent');
+  assert.deepEqual(p.lookButtons.map(press).filter(Boolean).length, p.lookButtons.length - 4, 'only the selected time, weather, season and quality stay silent');
   assert.ok(p.lookButtons.map(press).every(sound => sound === null || sound === 'ui.tab'));
   // Holding a stick is flying, not a press; the studio's sound switch is a switch.
   assert.deepEqual([...p.pilotButtons.values()].map(press), Array(8).fill(null));

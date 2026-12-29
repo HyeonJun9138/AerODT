@@ -6,7 +6,7 @@
 import {createProvider, PHOTO_RETRY_MS} from './vworld_imagery.js';
 import {loadOrthophotoProvider} from './orthophoto_imagery.js';
 import {loadGroundTiles} from './ground_tiles.js';
-import {GroundPlaces, treeDetail} from './ground_trees.js';
+import {GroundPlaces, treeDetail, setVegetationSeason, vegetationSeason} from './ground_trees.js';
 import {LocalTerrainProvider, loadLocalTerrain} from './local_terrain_provider.js';
 import {loadWorldTerrain, retryTerrainTile} from './terrain_layer.js';
 import {coarseWorldImagery, recoverImageryTiles} from './visual_asset_loader.js';
@@ -243,6 +243,8 @@ export class DroneGround {
   setLook(look, tier = 'medium') {
     this.look = sceneLook(look);
     for (const [index, atmosphere] of this.atmospheres.entries()) {
+      atmosphere.hillSeason = () => vegetationSeason(this.C, this.viewers[index]);
+      setVegetationSeason(this.viewers[index], this.look.season ?? 'auto');
       this.parameters = atmosphere.apply(this.look, tier);
       atmosphere.streets?.setLight(atmosphere.active ? this.parameters : null);
       if (!atmosphere.active) this.viewers[index].scene.globe.enableLighting = false;

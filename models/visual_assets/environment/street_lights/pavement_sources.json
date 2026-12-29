@@ -1,0 +1,18 @@
+{
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "description": "Mapped carriageways. Widths estimated from lanes or road class where missing.",
+  "capital": {
+    "count": 428689,
+    "sha256": "66f8c146cf0663e70ab26e84eaca4fb55a5a3baf9112a4bad0a8d3616d7b7d2c"
+  },
+  "stone": {
+    "input": "road_detail.webp",
+    "license": "CC0",
+    "source": "https://polyhaven.com/a/asphalt_04",
+    "sha256": "c7462591894bba5e4e83d6d7632ee80aab28e3ad558c507f82427a8cd8d8f7ce"
+  }
+}

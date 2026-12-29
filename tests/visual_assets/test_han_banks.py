@@ -74,3 +74,22 @@ def test_shipped_data_and_credit():
     assert "odbl" in info["license"]
     assert info["sha256"] == hashlib.sha256(raw).hexdigest()
     assert info["input_sha256"] == json.loads((banks.DEST / "sources.json").read_text(encoding="utf8"))["input_sha256"]
+
+
+def test_display_shoreline_keeps_both_rivers_but_never_alters_the_native_height_source():
+    raw = (banks.DEST / "seoul_banks.bin").read_bytes()
+    native = (banks.DEST / "han_banks.bin").read_bytes()
+    assert raw[:28] == native[:28]
+    assert zlib.crc32(raw[32:]) == struct.unpack_from("<I", raw, 28)[0]
+    meta = json.loads((banks.DEST / "seoul_sources.json").read_bytes())
+    assert set(meta["relations"]) == banks.RELATIONS | {9035438}
+    assert meta["sha256"] == hashlib.sha256(raw).hexdigest()
+    original, display = [np.frombuffer(unpack(d[32:]), dtype=np.uint8).reshape(banks.HEIGHT, banks.WIDTH)
+                         for d in (native, raw)]
+    for lon, lat in [(127.06835, 37.51222), (127.06794, 37.51435), (127.06752, 37.51726)]:
+        e, n = banks.ground(lon, lat)
+        index = int(banks.HEIGHT / 2 + n / banks.METRES), int(banks.WIDTH / 2 + e / banks.METRES)
+        assert original[index] == 0 and display[index] > 175
+    # The paved strip east of the stream remains land.
+    e, n = banks.ground(127.06951, 37.51389)
+    assert display[int(banks.HEIGHT / 2 + n / banks.METRES), int(banks.WIDTH / 2 + e / banks.METRES)] < 128

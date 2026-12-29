@@ -105,9 +105,23 @@ test('the weathers thin in order, and a clear day does not read as mist',()=>{
   const reach=name=>SCENE_WEATHER[name].visibility;
   assert.ok(reach('clear')>reach('fair')&&reach('fair')>reach('cloudy')&&reach('cloudy')>reach('haze'));
   const taken=(name,distance)=>hazeAmount({distance,extinction:lookParameters({weather:name}).haze.extinction});
-  assert.ok(taken('clear',5000)<.2,'a clear day keeps four fifths of the picture five kilometres out');
-  assert.ok(taken('fair',5000)<.3);
+  assert.ok(taken('clear',5000)<.12,'a clear day keeps at least 88% contrast five kilometres out');
+  assert.ok(taken('fair',5000)<.17);
+  assert.ok(taken('clear',40000)>.55,'the skyline still merges into the horizon');
   assert.ok(taken('haze',5000)>.6,'and the haze is still a haze');
+});
+
+test('clear skips both cloud layers, fair keeps sunshine and scattered cumulus at every tier',()=>{
+  for(const quality of Object.keys(SCENE_QUALITY)){
+    const clear=lookParameters({quality,weather:'clear'}),fair=lookParameters({quality,weather:'fair'});
+    assert.equal(clear.cloud.coverage,0);
+    assert.ok(fair.cloud.coverage>0&&fair.cloud.coverage<.4);
+    assert.equal(clear.light.direct,1);
+    assert.deepEqual(fair.light,clear.light);
+    assert.equal(fair.photo.brightness,clear.photo.brightness);
+    assert.ok(fair.grade.exposure>1&&fair.grade.vignette<.1);
+    assert.ok(fair.haze.skyShare<lookParameters({weather:'haze'}).haze.skyShare);
+  }
 });
 
 test('the engine fog is kept for what it loads and never for what it shows',()=>{
@@ -157,6 +171,10 @@ test('precipitation presets supply an optical rate and local wind, and custom st
   assert.deepEqual(light.precipitation.wind,[3,-1]);
   assert.ok(light.haze.visibility>rain.haze.visibility);
   assert.equal(lookParameters({weather:'clear'}).precipitation.rain,0);
+  const observed=lookParameters({weather:'clear',station:sample});
+  assert.deepEqual(observed.precipitation,light.precipitation,'a clear display preset still respects departure rain');
+  assert.deepEqual(observed.cloud,light.cloud);
+  assert.deepEqual(observed.haze,light.haze);
   assert.ok(!sceneLook({station:{...sample,wind_north_mps:Infinity}}).station);
   assert.deepEqual(sceneLook({weather:'rain',station:sample}).station,sample);
   assert.notEqual(sceneLook({station:sample}).station,sample);

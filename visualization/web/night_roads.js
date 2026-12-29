@@ -2,6 +2,7 @@
 // including raised bridge decks. Only a realistic UAM scene
 // after dusk in a covered area owns a web worker and one 32 MiB texture.
 import {LIGHT_SPAN,lightBlocks} from './road_light_paths.js';
+import {RoadPavement} from './road_pavement.js';
 import {StreetFixtures} from './street_fixtures.js';
 import {patchesAround,STREET_INNER,STREET_LEVELS} from './night_road_raster.js';
 
@@ -60,16 +61,18 @@ export class NightRoads{
     this.level=0;this.offset=new C.Cartesian3();
     this.loaded=new Set();
     this.fixtures=new StreetFixtures(C,viewer.scene);
+    this.pavement=new RoadPavement(C,viewer,()=>claimMapCredit(C,viewer.scene));
   }
   stageUniforms(){
     const u=this.uniforms;
-    return {u_streetMotion:()=>this.still?0:1,u_streetEast:()=>u.streetEast,u_streetNorth:()=>u.streetNorth,u_streetEye:()=>u.streetEye,
+    return {...this.pavement.uniforms,u_streetMotion:()=>this.still?0:1,u_streetEast:()=>u.streetEast,u_streetNorth:()=>u.streetNorth,u_streetEye:()=>u.streetEye,
       u_streetField:()=>u.streetField,u_streetLevels:()=>u.streetLevels,
       u_streetRiverEast:()=>u.riverEast,u_streetRiverNorth:()=>u.riverNorth,
       u_streetReady:()=>u.streetReady,u_streetAtlas:()=>this.texture??this.dayImage??this.viewer.scene.context.defaultTexture};
   }
   setLight(parameters){
     this.realistic=parameters?.look?.style==='realistic';
+    if(!this.realistic)this.pavement.clear();
     const next=streetNight(parameters);
     if(!this.realistic||Boolean(this.level)!==Boolean(next))this.release();
     this.level=next;
@@ -228,6 +231,7 @@ export class NightRoads{
   update(now,flat=false,water=null){
     if(this.closed)return;
     const {C,viewer,uniforms:u}=this,camera=viewer.camera,position=camera.positionCartographic;
+    this.pavement.update(this.realistic&&!flat);
     if(!this.level){
       if(!this.realistic||flat||!(position?.height<5200)||!water?.laid){
         if(this.dayImage)this.clearDay();
@@ -272,7 +276,7 @@ export class NightRoads{
     }
   }
   destroy(){
-    if(!this.closed)this.release();
+    if(!this.closed){this.pavement.clear();this.release();}
     this.closed=true;
   }
 }

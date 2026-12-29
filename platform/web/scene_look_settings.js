@@ -13,7 +13,7 @@ import {buildElement} from './dom_builder.js';
 import {iconNode} from './shell/icons.js';
 
 const KEY='aerodt.scene-look.v1';
-const ROWS=[['style','표현'],['time','시간대'],['weather','날씨'],['quality','화질']];
+const ROWS=[['style','표현'],['time','시간대'],['weather','날씨'],['season','계절'],['quality','화질']];
 const NOTES={
   realistic:'하늘, 빛, 먼 거리 흐림을 함께 표현 (표시만 변경, 비행과 시뮬레이션 시각은 그대로)',
   classic:'대기 표현 없이 지도를 또렷하게, 조명은 아래 태양 조명에서 선택',
@@ -34,12 +34,13 @@ export function sceneLookSetting({document,storage,choices,normalize,defaults,ap
   if(extension||visualOnly)delete value.station;
   const groups=new Map();
   const visual=()=>extension?.visual(value)??value;
+  const selected=(look,key)=>key==='season'?(look.season??'auto'):look[key];
   const refresh=()=>{paint();apply({...visual()});};
   const set=(key,id)=>{
     if(key==='weather'&&extension?.locked)return false;
     if(key==='softEdges'){
       if(typeof id!=='boolean'||id===(value.softEdges!==false))return false;
-    }else if(visual()[key]===id||!Object.hasOwn(choices[key]??{},id))return false;
+    }else if(selected(visual(),key)===id||!Object.hasOwn(choices[key]??{},id))return false;
     if(key==='weather')extension?.select(id);
     value=normalize({...value,[key]:id});
     try {storage?.setItem(KEY,JSON.stringify(value));} catch { /* still applied to this tab */ }
@@ -51,14 +52,14 @@ export function sceneLookSetting({document,storage,choices,normalize,defaults,ap
   const step=(key,event)=>{
     const move={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[event.key];
     if(!move)return;
-    const ids=Object.keys(choices[key]),next=ids[(ids.indexOf(visual()[key])+move+ids.length)%ids.length];
+    const ids=Object.keys(choices[key]),next=ids[(ids.indexOf(selected(visual(),key))+move+ids.length)%ids.length];
     event.preventDefault?.();
     if(set(key,next))groups.get(key).buttons.find(button=>button.getAttribute('data-choice')===next)?.focus?.();
   };
   // What a look does is said on hover over its choice, not as a line under the rows.
   for(const [key,ko] of ROWS){
     if(!choices[key]||(visualOnly&&key==='style'))continue;
-    const label=en?({style:'Style',time:'Time of day',weather:'Weather',quality:'Quality'})[key]:ko;
+    const label=en?({style:'Style',time:'Time of day',weather:'Weather',season:'Season',quality:'Quality'})[key]:ko;
     const buttons=Object.entries(choices[key]).map(([id,item])=>el('button',
       {type:'button',role:'radio','data-choice':id,text:choiceLabel(id,item),title:key==='style'?(extension&&id==='realistic'?'도시의 빛, 구름과 시정을 함께 표현':NOTES[id]):undefined,onclick:()=>set(key,id),onkeydown:event=>step(key,event)}));
     const row=el('div',{class:'scene-row','data-scene-row':key},el('span',{class:'scene-row-label',text:label}),
@@ -72,7 +73,7 @@ export function sceneLookSetting({document,storage,choices,normalize,defaults,ap
     el('span',{text:en?'Smooth distant edges':'원거리 윤곽 보정'}),el('i'));
   const rowOf=key=>groups.get(key)?.row;
   const environment=el('section',{class:'scene-look scene-look-part','data-scene-part':'environment','aria-label':en?'Weather and time':'날씨와 시간'},
-    rowOf('time'),rowOf('weather'),note,extension?.row);
+    rowOf('time'),rowOf('weather'),rowOf('season'),note,extension?.row);
   const graphics=el('section',{class:'scene-look scene-look-part','data-scene-part':'graphics','aria-label':en?'Graphics':'그래픽'},
     rowOf('quality'),rowOf('style'),edges);
   const row=el('section',{class:'scene-look','aria-label':en?'Scene appearance':'장면 표현'},environment,graphics);
@@ -90,12 +91,12 @@ export function sceneLookSetting({document,storage,choices,normalize,defaults,ap
     for(const [key,{row,buttons}] of groups){
       // A time of day and a weather are only something to choose while the air is drawn.
       const locked=key==='weather'&&!!extension?.locked;
-      const idle=locked||(plain&&key!=='style');
+      const idle=locked||(plain&&key!=='style'&&key!=='season');
       row.setAttribute('data-idle',String(idle));
       // A switched-off row says why on hover.
       if(idle)row.setAttribute('title',locked?'비행에 적용된 기상': '사실적 표현에서 고름');else row.removeAttribute('title');
       for(const button of buttons){
-        const chosen=button.getAttribute('data-choice')===drawn[key];
+        const chosen=button.getAttribute('data-choice')===selected(drawn,key);
         button.setAttribute('aria-checked',String(chosen));
         if(visualOnly)button.setAttribute('data-sound',chosen?'none':'ui.tab');
         button.setAttribute('tabindex',chosen&&!idle?'0':'-1');

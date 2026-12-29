@@ -158,3 +158,24 @@ test('map air follows the selected UAM or the single flight clock, never the res
   }
   globe.is2D=()=>true;assert.equal(visible(),0);
 });
+
+test('background exposure follows ground velocity and clears on slow frames, pause and mobile',()=>{
+  for(const mobile of [false,true]){
+    const {flow,step}=rig(mobile), travel={w:0};
+    flow.scene.aerodtAtmosphere={values:{travel}};
+    const crosswind={range:28,wind:[12,0]};
+    step(0,flying,crosswind);
+    assert.equal(travel.w,0);
+    step(.05,flying,crosswind);
+    assert.equal(travel.w,mobile?0:42);
+    if(!mobile){
+      assert.equal(travel.y,0);
+      assert.ok(Math.abs(travel.z-15/85)<1e-6);
+    }
+    step(.1,flying,{lean:true});
+    assert.equal(travel.w,0);
+    step(.15,flying);
+    step(.2,{...flying,paused:true});
+    assert.equal(travel.w,0);
+  }
+});

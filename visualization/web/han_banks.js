@@ -48,6 +48,9 @@ const vec=axis=>'vec3('+axis.map(v=>v.toFixed(9)).join(',')+')';
 export const BANK_GLSL=`
 uniform vec3 u_bankEye;
 uniform sampler2D u_bankDistances;
+// The river and the city lights share this pixel's one bank sample.
+float flowingHan=0.;
+float tancheonArm=0.;
 vec2 riverMetres(vec3 delta){
     return u_bankEye.xy+vec2(dot(delta,${vec(frame.east)}),dot(delta,${vec(frame.north)}));
 }
@@ -64,16 +67,24 @@ float bankCoverage(vec3 ec,float source,float aboveLevel,float footprint,out flo
     // unrelated lakes keep their DEM water beyond the signed-distance band.
     float useBank=u_bankEye.z*smoothstep(0.,240.,edge)*smoothstep(-63.,-49.,bank);
     float aa=clamp(.63*footprint,.85,5.);
-    float shore=smoothstep(-aa,aa+1.2,bank);
+    // Tancheon enters from the south near x=5.9 km. In the narrower
+    // channel a half-cell of registration error shows as a black fringe.
+    // Blend that half cell only at low ground beside the mapped edge.
+    tancheonArm=smoothstep(4300.,4510.,-coord.y)*smoothstep(5480.,5750.,coord.x);
+    float fringe=tancheonArm*6.25*(1.-smoothstep(.1,1.1,aboveLevel));
+    float shore=smoothstep(-aa-fringe,aa+1.2,bank);
     // A coarse bank triangle can rise a few metres inside the mapped
     // channel. Restore water there, still below the actual bridge deck.
     float inside=smoothstep(3.,17.,bank);
+    flowingHan=useBank*shore*(.28+.72*inside);
     float depth=1.-smoothstep(.42+2.52*inside,2.35+2.71*inside,aboveLevel);
     shallows=useBank*shore*(1.-smoothstep(4.,62.,bank));
     return mix(source,shore*depth,useBank);
 }`;
 async function fetchBanks(signal){
-  const response=await fetch('/visual-assets/environment/street_lights/han_banks.bin',{signal});
+  // Includes Tancheon. The native terrain keeps its original Han-only
+  // profile and checksum, independent of the display shoreline.
+  const response=await fetch('/visual-assets/environment/street_lights/seoul_banks.bin',{signal});
   if(!response.ok)throw Error('Shoreline unavailable');
   return response.arrayBuffer();
 }

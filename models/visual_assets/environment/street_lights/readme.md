@@ -1,4 +1,4 @@
-# 통합 운용 야간 도로 조명
+# 통합 운용 도로, 야간 조명과 한강
 
 도로선은 [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 [한국 추출본](https://download.geofabrik.de/asia/south-korea.html)을 이용했다. 이 폴더의 `capital.bin`, `capital_roads.bin` 및 `ulsan.bin`, `ulsan_roads.bin`은 각각 수도권과 울산권에서 추출한 파생 데이터베이스이며 [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/)으로 제공한다. 원본 및 파생 파일의 출처와 해시는 [sources.json](sources.json)에 있다.
 
@@ -16,6 +16,22 @@ python -m pytest -q tests/visual_assets/test_street_lights.py
 NL01은 이 폴더 안에서만 쓰는 리틀 엔디언 자산 형식이다. 32바이트 헤더는 식별자, 가로 칸 수, 세로 칸 수, 조명 수, 중심 경도·위도를 담는다. 이어지는 32비트 정수 배열은 남서쪽에서 동쪽으로, 다음 줄은 북쪽으로 읽는 4096m 격자의 시작 인덱스이며 맨 뒤에 전체 개수를 둔다. 각 점의 하위 12비트는 동쪽, 다음 12비트는 북쪽 거리(m)이며 상위 8비트는 도로 등급(2), 교량(1), 색상 그룹(3), 점등 태그(1), 예약(1) 순이다.
 
 RL01은 야간 조명에만 쓰는 간선도로 선분이다. 조명의 방향과 도로의 굽음을 결정한다. 일방통행 역방향 태그도 반영한다. 차량 위치나 운행 데이터를 포함하지 않는다. NL01과 동일한 중심·격자·인덱스를 쓰며 각 선분은 12바이트다. 중심점이 속한 칸의 남서쪽을 기준으로 시작과 끝의 동·북 좌표를 25cm 단위 부호 있는 16비트 정수 네 개로 기록한다. 이어서 선을 따라 이동한 거리(256m 주기, 1/256m 단위)와 차로 수(4비트)·교량(1)·일방통행(1)·도로 등급(2)을 담은 16비트 정수 두 개가 온다. 한 선분은 양자화 전 최대 256m 길이로 나눈다.
+
+## 수도권 도로 포장
+
+`capital_pavement.bin`에는 위와 동일한 한국 추출본에서 얻은 일반 도로와 연결로, 주택가 이면도로가 들어 있다. [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 자료를 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)으로 제공한다. 원본과 출력 파일의 해시는 [pavement_sources.json](pavement_sources.json)에 있다. 야간 조명용 RL01과 형식 및 좌표를 공유한다. 마지막 정수의 상위 8비트는 도로 전체 폭을 25 cm 단위로 표시한다. 폭이 없으면 차로 수와 도로 등급으로 추정한다.
+
+무조명 도로도 포함한다. 비포장으로 명시된 도로와 터널, 지하, 건물 내부, 출입 제한 구간은 제외한다. 교량 선분은 기존 입체 교량 재질을 유지하기 위해 지면에 칠하지 않는다. 교차로는 겹친 도로를 하나로 합친다. 3D 실사 화면은 카메라에서 약 1.5 km 이내의 노면에만 재질을 입힌다. 지형, 차선, 통행 가능 여부와 충돌 판정에는 영향이 없다. 도로 태그에 누락이나 오류가 있을 수 있고 위성 사진의 촬영 시점과 다를 수 있다.
+
+`road_stone.bin`은 [Asphalt 04](https://polyhaven.com/a/asphalt_04) 사진의 휘도 표본 256×256개를 1바이트씩 담았다. CC0 자료이며 촬영은 Sergej Majboroda, 처리는 Jenelle van Heerden이 담당했다. 저장소에 있는 [도로 질감 원본](../urban_photography/attribution.md)을 사용했다. 브라우저가 별도 사진 자료를 요청할 필요가 없다.
+
+재생성에는 Python 3.12, osmium 4.4와 Pillow를 사용한다.
+
+```powershell
+python tools/visual_assets/build_road_pavement.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q tests/visual_assets/test_street_lights.py
+node --test tests/web_live/browser/night_roads.test.mjs
+```
 
 ## 주야간 원거리 고층 건물
 
@@ -45,10 +61,15 @@ HBR1은 경도 127°, 위도 37.56°의 WGS84 접평면에 맞춘 부호 있는 
 
 현장 수위 변동이나 홍수 범람을 표현하지 않는다. 수면 높이는 기존 지형 표본에서 가져온다. 교량과 지붕은 보이는 표면의 깊이와 방향으로 걸러 낸다. 수면 그림자와 반사는 화면 안의 기하에 한정되며 경계에서 서서히 약해진다. 원본 자료 범위 바깥이나 자료 오류가 생겼을 때는 기존 지형 기반 판정을 유지한다.
 
+화면 속 물결은 관측 바람과 별개로 한강의 굽이를 따라 서쪽으로 이동한다. `river_surface.js`의 `HAN_CENTRES_M`은 위 한강 경계의 동서 1 km 간격 단면에서 각 250 m 폭 안쪽 수면의 평균 북쪽 좌표를 추린 값이다. 동일한 ODbL 1.0 조건을 적용한다. 물결 속도는 시각적 추정값이며 수문 관측 자료가 아니다. `han_banks.test.mjs`가 각 단면과 원본 거리장의 일치를 확인한다.
+
+화면용 `seoul_banks.bin`은 한강 경계에 [탄천 다중폴리곤 9035438](https://www.openstreetmap.org/relation/9035438)을 더했다. 출처와 ODbL 1.0 적용 범위는 [seoul_sources.json](seoul_sources.json)에 있다. 탄천 물결은 잠실에서 북쪽으로 이어진다. 지형을 만드는 계산에는 기존 `han_banks.bin`만 사용한다.
+
 오프라인 재생성에는 Python 3.12, NumPy, osmium 4.4, Shapely 2를 쓴다.
 
 ```powershell
 python tools/visual_assets/build_han_banks.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python tools/visual_assets/build_han_banks.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf --display
 python -m pytest -q tests/visual_assets/test_han_banks.py
 node --test tests/web_live/browser/han_banks.test.mjs
 ```

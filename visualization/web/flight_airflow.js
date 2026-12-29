@@ -145,7 +145,13 @@ export class FlightAirflow {
     this.reset();
   }
 
+  clearExposure() {
+    const exposure = this.scene.aerodtAtmosphere?.values?.travel;
+    if (exposure) exposure.w = 0;
+  }
+
   reset() {
+    this.clearExposure();
     this.armed = false;
     this.source = null;
     this.scatter.x = 0;
@@ -156,6 +162,7 @@ export class FlightAirflow {
   // flight time but limits large steps after a slow frame or in fast replay.
   present(state, p, now, {source, seconds, wind, range = 0, lean = false, cockpit = false}) {
     this.armed = false;
+    this.clearExposure();
     if (!state || state.grounded || state.airborne === false || state.kind === 'ground' || state.kind === 'vertical' ||
         state.stale || state.quality === 'stale' || state.done || state.paused ||
         !finite(seconds) || !p || !(range < 180)) return this.reset();
@@ -191,6 +198,15 @@ export class FlightAirflow {
       this.scatter.w = p.tones.daylight;
     }
     if (this.scatter.x < .01 || (elapsed === 0 && wall > .18)) return;
+    // The shutter follows ground velocity, not wind or a camera orbit.
+    // Use the sky pass already in flight. No extra fullscreen pass on phones.
+    const exposure = this.scene.aerodtAtmosphere?.values?.travel;
+    if (exposure && !this.handheld && !lean && p.look.quality !== 'low' && elapsed > 0) {
+      const distance = Math.min(90,airTravel(state,place,null,exposure)) / 85;
+      exposure.x *= distance; exposure.y *= distance; exposure.z *= distance;
+      // Protect the complete tracked airframe, including its far wingtip.
+      exposure.w = Math.max(12,range + (cockpit ? 6 : 14));
+    }
     this.count = lean || p.look.quality === 'low' ? 8 : this.handheld ? 16 : MAX_WISPS;
     if (!this.primitive) this.attach();
     this.armed = true;

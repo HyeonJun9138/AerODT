@@ -626,6 +626,11 @@ def main(out):
     bark_picture().save(out / "textures/bark.jpg", quality=88)
     grass_atlas().save(out / "textures/grass.png", optimize=True)
     atlas(out / "textures").save(out / "textures/atlas.png", optimize=True)
+    write_kit(out)
+
+
+def write_kit(out):
+    """Regenerate the geometry alone when the shared atlas is already installed."""
     kit = {}
     for kind, k in KINDS.items():
         for v, aspect in enumerate(k["aspect"]):

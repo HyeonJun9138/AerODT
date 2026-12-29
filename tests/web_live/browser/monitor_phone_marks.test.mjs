@@ -35,23 +35,19 @@ test('the far mark points along the heading over the ground, in the world', () =
   assert.equal(iconRotation('uam', 90), -Math.PI / 2, 'the flat map keeps the turn on the screen');
 });
 
-test('the UAM mark is a drop drawn with curves, round at the tail and pointed at the nose', () => {
-  const ops = [];
-  const context = new Proxy({}, {get: (_, name) => typeof name === 'string' && !['fillStyle', 'strokeStyle', 'lineWidth', 'lineJoin'].includes(name)
-    ? (...args) => ops.push([name, ...args]) : undefined, set: () => true});
-  paintIcon('uam', '#ffffff', (width, height) => ({width, height, getContext: () => context}));
-  const curves = ops.filter(([name]) => name === 'bezierCurveTo');
-  assert.equal(curves.length, 4);
-  assert.equal(ops.filter(([name]) => name === 'lineTo').length, 0, 'no straight edge is left on it');
-  const start = ops.find(([name]) => name === 'moveTo'), end = curves.at(-1);
-  assert.deepEqual([end[5], end[6]], [start[1], start[2]], 'the outline closes on its nose');
-  assert.ok(start[2] < 8, 'the nose is at the top of the picture');
-  // The other kinds keep their corners; a context without curves still gets a mark.
-  const plain = [];
-  const basic = {clearRect() {}, beginPath() {}, moveTo(...a) {plain.push(['moveTo', ...a]);}, lineTo(...a) {plain.push(['lineTo', ...a]);},
-    closePath() {}, fill() {}, stroke() {}};
-  paintIcon('uam', '#ffffff', (width, height) => ({width, height, getContext: () => basic}));
-  assert.equal(plain.filter(([name]) => name === 'lineTo').length, 4);
+test('the small UAM silhouette is balanced about its heading with a visible wing and tail', () => {
+  const path=[];
+  const ctx={clearRect(){},beginPath(){},moveTo(x,y){path.push([x,y]);},lineTo(x,y){path.push([x,y]);},
+    closePath(){},fill(){},stroke(){}};
+  paintIcon('uam','#ffffff',()=>({getContext:()=>ctx}));
+  const [[centre,nose],...sides]=path;
+  assert.ok(nose < 9);
+  for (const [x,y] of sides) {
+    assert.ok(y>nose);
+    assert.ok(sides.some(([a,b])=>Math.abs(a+x-2*centre)<.01&&b===y));
+  }
+  assert.ok(sides.some(([x,y])=>x>centre+23&&Math.abs(y-centre)<5));
+  assert.ok(sides.some(([x,y])=>x>centre+11&&y>centre+19));
 });
 
 class Billboards {

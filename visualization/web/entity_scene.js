@@ -15,7 +15,7 @@ import {LABEL_FADE_MS,labelFadeAlpha} from './label_fade.js';
 import {mapEntityLabel} from './entity_labels.js';
 import {NameplateCollection} from './entity_nameplates.js';
 import {handheld} from './memory_class.js';
-import {ICON_SIZE_PX,headingAxis,iconRotation,paintIcon,turns} from './entity_icon.js';
+import {ICON_SIZE_PX,headingAxis,iconRotation,paintIcon,paintProfile,profileAspect,turns} from './entity_icon.js';
 import {ChargingCables,chargingInlet} from './charging_cables.js';
 import {keepUsage} from './map_label_buffers.js';
 
@@ -175,7 +175,7 @@ export class EntityScene {
     // to take the map down with it.
     if(!this.icons.has(kind)){
       let painted=null;
-      // The open tail of the aircraft symbol reads as a heading over a route.
+      // The shared plan view keeps the nose and tail legible over a route.
       try{painted=paintIcon(kind==='scheduled'?'aircraft':kind,this.iconColors[kind] ?? '#ffffff',this.createCanvas);}catch{painted=null;}
       this.icons.set(kind,painted);
     }
@@ -193,10 +193,22 @@ export class EntityScene {
     item.billboardAlpha=undefined;
     return item.billboard;
   }
+  // Named atlas entries are shared, even after a turn back to a previous
+  // aspect. Never assign a fresh Cesium image id per aircraft or per frame.
+  setTrafficAspect(item,aspect) {
+    const billboard=item.billboard;
+    if((item.aspect??null)===aspect||!billboard?.setImage)return;
+    const kind=scheduled(item.entity)?'scheduled':item.entity.kind;
+    const key=kind+'-'+(aspect??'plan');
+    if(!this.icons.has(key))this.icons.set(key,aspect==null?this.icon(kind):
+      paintProfile(aspect,this.iconColors[kind],this.createCanvas));
+    billboard.setImage(key,this.icons.get(key));
+    item.aspect=aspect;
+  }
   releaseBillboard(item) {
     if(!item.billboard)return;
     this.layers[item.entity.kind]?.billboards?.remove(item.billboard);
-    item.billboard=null;
+    item.billboard=null;item.aspect=null;
   }
   pilotOwned(item){return this.manualDisplay?.id===item.entity.entity_id;}
   labelText(item,layer){
@@ -1343,8 +1355,17 @@ export class EntityScene {
         // and the turn on the screen is the heading itself.
         if(this.C.Cartesian3 && this.viewer.scene.mode===this.C.SceneMode?.SCENE3D && turns(kind) && Number.isFinite(heading)){
           const axis=headingAxis(item.position,heading,item.headingAxis??=new this.C.Cartesian3());
+          const aspect=kind==='uam'||kind==='aircraft'?
+            profileAspect(item.position,axis,this.viewer.scene.camera,item.aspect):null;
+          this.setTrafficAspect(item,aspect);
+          if(item.aspect!=null){
+            item.billboard.alignedAxis=this.C.Cartesian3.ZERO;
+            item.billboard.rotation=0;item.billboardAligned=false;
+            continue;
+          }
           item.billboard.alignedAxis=axis;item.billboard.rotation=0;item.billboardAligned=true;
         }else{
+          this.setTrafficAspect(item,null);
           if(item.billboardAligned){item.billboard.alignedAxis=this.C.Cartesian3.ZERO;item.billboardAligned=false;}
           item.billboard.rotation=iconRotation(kind,heading);
         }
