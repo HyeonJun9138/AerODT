@@ -189,6 +189,15 @@ def test_the_room_socket_seats_relays_and_frees(flights):
             if packet["type"] == "peers" and packet["peers"] and packet["peers"][0]["pose"]:
                 break
         assert packet["peers"][0]["nickname"] == "현준" and packet["peers"][0]["pose"]["north_m"] == 17.5
+        assert packet["peers"][0]["exterior"] == "skid"
+        # Another exterior chosen at the gate reaches the others; one that does not exist changes nothing.
+        a.send_json(dict(type="look", model="kp2a_v04", exterior="wheels"))
+        a.send_json(dict(type="look", model="kp2a_v04", exterior="floats"))
+        for _ in range(40):
+            packet = b.receive_json()
+            if packet["type"] == "peers" and packet["peers"] and packet["peers"][0]["exterior"] == "wheels":
+                break
+        assert packet["peers"][0]["exterior"] == "wheels" and room.summary()["pilots"][0]["exterior"] == "wheels"
         a.send_json(dict(type="leave"))
     assert client.get(path).json()["count"] == 0
     with client.websocket_connect(path) as c:

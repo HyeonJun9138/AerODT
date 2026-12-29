@@ -149,6 +149,9 @@ test('the link joins with the nickname and aircraft, sends at most ten poses a s
   assert.equal(link.sendPose(pose(10), 1050), false);
   assert.equal(link.sendPose(pose(20), 1100), true);
   assert.deepEqual(socket.sent.slice(1).map(packet => packet.type), ['pose', 'pose']);
+  assert.equal(link.sendLook('kp2a_v04', 'skid'), false, 'the exterior it joined with is known');
+  assert.equal(link.sendLook('kp2a_v04', 'wheels'), true);
+  assert.deepEqual(socket.sent.at(-1), {type: 'look', model: 'kp2a_v04', exterior: 'wheels'});
   socket.answer({type: 'peers', count: 2, capacity: 12, peers: [{id: 'p', nickname: '민수'}]});
   assert.equal(heard.length, 1);
   assert.equal(link.count, 2);
@@ -157,6 +160,24 @@ test('the link joins with the nickname and aircraft, sends at most ten poses a s
   assert.equal(socket.closed, true);
   assert.equal(link.sendPose(pose(30), 5000), false);
   assert.deepEqual(lost, []);
+});
+
+test('a pilot who chooses another exterior at the gate is drawn anew, where and how they were', () => {
+  const made = [], gone = [], view = Object.create(peers.PeerAircraft.prototype);
+  Object.assign(view, {peers: new Map(), add(row) {
+    const peer = {id: row.id, row, track: new peers.PoseTrack(), walks: {}};
+    this.peers.set(row.id, peer); made.push(row.exterior); return peer;
+  }, remove(id) {gone.push(this.peers.get(id).row.exterior); this.peers.delete(id);}});
+  const row = {id: 'p', nickname: '민수', model: 'kp2a_v04', exterior: 'wheels'};
+  view.update({peers: [{...row, pose: pose(0)}]}, 1000);
+  view.update({peers: [{...row, pose: pose(100)}]}, 1100);
+  const track = view.peers.get('p').track;
+  assert.deepEqual([made, gone, track.samples.length], [['wheels'], [], 2]);
+  view.update({peers: [{...row, exterior: 'skid', pose: null}]}, 1200);
+  assert.deepEqual([made, gone], [['wheels', 'skid'], ['wheels']]);
+  assert.equal(view.peers.get('p').track, track);
+  view.update({peers: []}, 1300);
+  assert.equal(view.peers.size, 0);
 });
 
 test('a room that refuses is said in its own words, and one lost after joining is reported once', async () => {

@@ -181,6 +181,13 @@ class TogetherRoom:
         with self.lock:
             return self.seats.pop(seat_id, None) is not None
 
+    def look(self, seat_id, model, exterior):
+        """Another exterior chosen at the gate: the others draw this pilot's aircraft anew."""
+        with self.lock:
+            seat = self.seats.get(seat_id)
+            if seat is not None:
+                seat.model, seat.exterior = model, exterior
+
     def pose(self, seat_id, raw):
         pose = clean_pose(raw)
         with self.lock:

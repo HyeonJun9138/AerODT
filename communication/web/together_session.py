@@ -2,7 +2,7 @@
 
 A pilot's seat lasts as long as this socket. The browser sends `join` once (nickname, aircraft), is answered with its
 seat and the gate it starts from, then sends its drawn aircraft's pose (`pose`) and is sent the others' (`peers`)
-about ten times a second. Only where the aircraft are is carried; each screen keeps its own settings.
+about ten times a second. Another exterior chosen at the gate is told once (`look`). Only where the aircraft are is carried; each screen keeps its own settings.
 """
 
 import asyncio
@@ -48,6 +48,8 @@ async def serve_together(socket: WebSocket, room, look):
                     packet = message(reader.result())
                     if packet.get("type") == "pose":
                         here.pose(seat.id, packet.get("pose"))
+                    elif packet.get("type") == "look":
+                        here.look(seat.id, *look(packet.get("model"), packet.get("exterior")))
                     elif packet.get("type") == "leave":
                         break
                 except (ValueError, TypeError, JSONDecodeError):

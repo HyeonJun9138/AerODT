@@ -85,6 +85,15 @@ export class TogetherLink {
     return true;
   }
 
+  // Another exterior chosen at the gate, which the others draw from then on.
+  sendLook(model, exterior = null) {
+    if (model === this.model && exterior === this.exterior) return false;
+    Object.assign(this, {model, exterior});
+    if (!this.seat || !this.open) return false;
+    this.socket.send(JSON.stringify({type: 'look', model, exterior}));
+    return true;
+  }
+
   close() {
     if (this.closed) return;
     this.closed = true;

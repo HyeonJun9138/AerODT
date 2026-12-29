@@ -165,10 +165,15 @@ export class PeerAircraft {
     for (const row of peers) {
       here.add(row.id);
       let peer = this.peers.get(row.id);
-      if (!peer) {
+      if (peer && (peer.row.model !== row.model || (peer.row.exterior ?? null) !== (row.exterior ?? null))) {
+        // Another exterior was chosen at the gate: a new airframe where the old one stood.
+        const {track, walks} = peer;
+        this.remove(row.id);
         peer = this.add(row);
-        if (!peer) continue;
+        if (peer) Object.assign(peer, {track, walks});
       }
+      peer ??= this.add(row);
+      if (!peer) continue;
       // The way their passengers walk, sent once as they set off.
       if (row.walk) (peer.walks[row.walk.vertiport] ??= {})[row.walk.stage] = row.walk.schedule;
       if (row.pose) peer.track.push(row.pose, now);

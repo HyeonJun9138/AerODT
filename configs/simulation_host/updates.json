@@ -902,5 +902,13 @@
       "The same shape, motion, effects and sound of aircraft in operations and in flight simulation, also for the aircraft of other pilots in shared flights",
       "Boarding, alighting, charging and ground crew for every aircraft that takes off from a vertiport, passenger seat and cabin views in flight simulation"
     ]
+  },
+  {
+    "ko": [
+      "동시 접속 비행에서 게이트에서 바꾼 바퀴형, 스키드형을 다른 조종사 화면에도 바로 표시"
+    ],
+    "en": [
+      "In flights together, wheels or skids chosen at the gate now show at once on the other pilots' screens"
+    ]
   }
 ]

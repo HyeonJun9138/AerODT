@@ -2670,6 +2670,7 @@ export class DroneStudio {
     if (this.socket || (!this.previewFailed && id === this.modelId && look === (this.model.exterior ?? null))) return;
     this.modelId = id;
     this.exterior = look;
+    this.togetherLink?.sendLook(id, look);
     this.updateSetup();
     this.paintWind();
     if (this.scene) {
