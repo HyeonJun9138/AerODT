@@ -9,6 +9,7 @@ uniform vec3 u_streetEast;
 uniform vec3 u_streetNorth;
 uniform vec3 u_streetEye;
 uniform float u_streetMotion;
+uniform float u_carRange;
 uniform vec3 u_streetReady;
 uniform sampler2D u_streetAtlas;
 uniform vec3 u_streetRiverEast;
@@ -297,6 +298,8 @@ vec3 daylightCity(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
 // A cell hand-off occurs beyond the fade, including in negative quadrants.
 vec3 roadLights(vec2 site,vec2 view,float span,float pixel){
     float fade=(1.-smoothstep(550.,745.,span))*(1.-smoothstep(3.3,8.,pixel));
+    // Hand near-field illumination over to the moving model headlights.
+    if(u_carRange>0.)fade*=smoothstep(.67*u_carRange,u_carRange,span);
     if(fade<=.001)return vec3(0.);
     vec2 cell=floor(site/1524.);
     vec2 centre=floor(u_streetEye.xy/1524.+.5);

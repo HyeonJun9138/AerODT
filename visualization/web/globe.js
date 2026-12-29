@@ -7,6 +7,7 @@ import {CameraRangeMotion,cameraEase} from './camera_motion.js';
 import {CameraGlide} from './camera_glide.js';
 import {TouchHand,TOUCH_FLICK_INERTIA} from './touch_hand.js';
 import {FrameClock} from './frame_clock.js';
+import {StreetTraffic,trafficClock} from './street_traffic.js';
 import {updateAirframeLights,bindAirframeView} from './airframe_lighting.js';
 import {updatePilotHands} from './kp2_optics.js';
 import {KeyboardNavigation} from './keyboard_navigation.js';
@@ -332,6 +333,7 @@ export class LiveGlobe {
     // says which look it wants. The sun switch is remembered for the look that uses it.
     this.sunEnabled=false;
     this.cityLights=new NightRoads(C,v,{still:reducedMotion});
+    this.streetTraffic=new StreetTraffic(C,v,{small:this.handheld,still:reducedMotion});
     this.skyline=new CitySkyline(C,v);
     this.sceneAtmosphere=new SceneAtmosphere(C,v.scene,{distanceEdges:true,streets:this.cityLights,restoreImagery:layer=>applyImageryStyle(layer,v.scene.globe.enableLighting)});
     this.sceneAtmosphere.hillSeason=()=>vegetationSeason(C,v);
@@ -2908,6 +2910,9 @@ export class LiveGlobe {
     if(this.cityLights){
       const flat=this.cityLights.realistic&&this.is2D();
       this.cityLights.update(now,flat,this.water);
+      this.streetTraffic?.update(now,trafficClock(this.entityScene?.samples,shown,this.streetTraffic.still),
+        this.cityLights,!flat&&this.activeTerrainSource==='bare_earth_dem'&&!this.terrainFlat&&
+        this.sceneAtmosphere?.stage?.ready&&this.sceneAtmosphere.stage.enabled);
       const air=this.sceneAtmosphere,layer=this.cityLights;
       const covered=air?.active&&air.stage?.enabled&&air.stage?.ready&&layer.uniforms?.streetField.z>0;
       const postReach=covered&&(air.parameters?.tones?.daylight>.93||layer.uniforms.streetEye.z>.985);
@@ -4202,6 +4207,6 @@ export class LiveGlobe {
     window.removeEventListener('pointercancel',this.onCameraDragEnd,true);
     this.viewer.canvas.removeEventListener('lostpointercapture',this.onCameraDragEnd);
     window.removeEventListener('blur',this.onCameraDragEnd);
-    this.terrainDisposed=true;this.terrainRevision++;clearTimeout(this.terrainRetryTimer);this.placeLabels?.destroy();this.terrain?.destroy();this.cockpitEnvironment?.destroy();this.spaceScene?.destroy();this.water?.destroy();this.sceneAtmosphere?.destroy();this.cityLights?.destroy();this.buildings.destroy();this.vworldBuildings?.destroy();this.vworld3d?.destroy();this.osmBuildingFocus?.destroy();this.vworld3dFocus?.destroy();this.vworldImagery?.destroy();this.trajectory.destroy();this.flightTrack?.destroy();this.scenarioPassengers?.destroy();this.pairLayer.clear();this.routeLayer.destroy();this.airspaceLayer?.destroy();this.flightLayer?.destroy();this.vertiportLayer.destroy();this.entityScene.destroy();this.viewer.destroy();
+    this.terrainDisposed=true;this.terrainRevision++;clearTimeout(this.terrainRetryTimer);this.placeLabels?.destroy();this.terrain?.destroy();this.cockpitEnvironment?.destroy();this.spaceScene?.destroy();this.water?.destroy();this.sceneAtmosphere?.destroy();this.streetTraffic?.destroy();this.cityLights?.destroy();this.buildings.destroy();this.vworldBuildings?.destroy();this.vworld3d?.destroy();this.osmBuildingFocus?.destroy();this.vworld3dFocus?.destroy();this.vworldImagery?.destroy();this.trajectory.destroy();this.flightTrack?.destroy();this.scenarioPassengers?.destroy();this.pairLayer.clear();this.routeLayer.destroy();this.airspaceLayer?.destroy();this.flightLayer?.destroy();this.vertiportLayer.destroy();this.entityScene.destroy();this.viewer.destroy();
   }
 }

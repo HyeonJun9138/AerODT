@@ -53,6 +53,22 @@ node --test tests/web_live/browser/road_markings.test.mjs
 
 브라우저는 카메라 근처의 4,096 m 구역만 범위 요청으로 읽고, 아스팔트 작업 스레드에서 1,016 m 단위로 표시할 선분을 고른다. 2 m 격자에는 선분 번호만 둔다. 실사 화면에서 실제 선분까지의 거리를 픽셀마다 구해 페인트 폭을 유지한다. 한 격자에 겹친 대각선 두 개도 각각 표시할 수 있다. 전용 텍스처는 PC 기준 3 × 3장(9.56 MiB), 휴대폰은 2 × 2장(4.25 MiB)이다. 높이 올라가면 해제한다. 표시용 자료를 받지 못해도 아스팔트는 계속 그린다.
 
+## 수도권 모의 도로 교통
+
+`capital_traffic.bin`은 같은 한국 OpenStreetMap 추출본으로 만든 ODbL 1.0 파생 데이터베이스다. © OpenStreetMap contributors, via Geofabrik. 출처, 원본 및 노면·횡단보도 자료의 해시, 구간 수는 [traffic_sources.json](traffic_sources.json)에 기록한다. 포장과 노면 표시 자료를 먼저 만들고 같은 원본으로 교통 자료를 생성한다.
+
+ST01은 수도권 포장과 같은 동경 126.85°, 북위 37.55° 기준 4,096m 격자(20×10)를 쓴다. 앞 2,156바이트는 헤더, 셀 색인, 회전 마스크, 경부고속도로 교량 두 상판의 접속점 및 높이다. 물리 구간당 24바이트에 0.25m 단위 양 끝 좌표, 연결점 번호, 방향별 차로·회전·버스 정보, 폭, 속도, 신호 및 교량 구분을 저장한다. 평면 좌표가 겹쳐도 연결점 번호가 다르면 합류하지 않는다.
+
+실사 3D 지형에서 Web Worker가 시점 주변 구간만 읽고, 기존 횡단보도와 정지선을 차로별 경로에 대응시킨다. 차로 수와 속도가 빠진 곳에는 도로 등급별 추정값을 쓴다. 회전은 지도에 있는 차로별 방향과 연결 형태를 따른다. 각 교차로는 시작 시각을 달리한 96초 모의 신호를 쓰며 직진·우회전과 보호 좌회전, 보행 시간을 분리한다. 실시간 신호·교통량이나 실제 차량의 궤적을 제공하지 않는다. 노면과 연결 정보가 부족한 도로, 터널, 상판이 없는 고가 구간에서는 표시가 제한된다.
+
+표시 상한은 차량·보행자·신호등 순으로 PC 230·72·100개, 모바일 78·26·40개다. 거리별로 형태를 단순화하고 같은 종류를 묶어 그린다. 교통은 장면 연출에만 사용한다. 비행 물리, 센서, 충돌 판정, 녹화된 비행 상태를 변경하지 않는다. 재생 위치를 크게 건너뛰면 주변 차량을 다시 배치한다.
+
+```powershell
+python tools/visual_assets/build_street_traffic.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q tests/visual_assets/test_street_traffic.py
+node --test tests/web_live/browser/street_traffic*.test.mjs tests/web_live/browser/street_crossings.test.mjs
+```
+
 ## 주야간 원거리 고층 건물
 
 `capital_skyline.json`과 `ulsan_skyline.json`도 동일한 한국 추출본으로 만든 ODbL 1.0 파생 데이터베이스다. [skyline_sources.json](skyline_sources.json)에 원본과 출력 해시, 열 이름, 추정 건수를 기록한다. 바닥 윤곽을 감싸는 직사각형 중심을 경위도로 담고 장축의 회전은 동쪽에서 북쪽이 양수다. 음수 ID는 노드, 양수 ID는 웨이다. 지상 높이가 96~590m인 폐합 건물 윤곽 중 면적과 폭 조건을 통과한 것을 담았다. 원본 높이가 없으면 주거 등은 층당 3m, 업무·상업은 3.6m로 추정한다. 이 값은 마지막 열이 1이다.

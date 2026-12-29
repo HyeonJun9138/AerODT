@@ -826,5 +826,17 @@
       "Crosswalks follow mapped positions and paths. Stop bars and turn arrows reflect traffic direction on intersection approaches.",
       "Gyeongbu bridge markings in Gangnam connect to the approaches. Phones load markings over a shorter range around the camera."
     ]
+  },
+  {
+    "ko": [
+      "수도권 실사 지도에서 승용차·승합차·버스가 차로를 따라 주행하고 교차로에서 신호에 맞춰 정차하거나 회전합니다.",
+      "횡단보도에 보행자와 신호등을 추가했습니다. 차량과 보행자는 교차로별 모의 신호 주기에 맞춰 움직입니다.",
+      "야간에는 차량 불빛을 표시합니다. 모바일에서는 주변 교통의 표시 거리와 수량을 줄여 그래픽 부하를 낮췄습니다."
+    ],
+    "en": [
+      "Cars, vans and buses follow lanes on the realistic capital region map and stop or turn at signals.",
+      "Pedestrians and signals now appear at crosswalks. Vehicles and pedestrians share a simulated signal cycle at each junction.",
+      "Vehicle lights appear at night. Mobile devices use shorter viewing distances and fewer traffic models to reduce graphics load."
+    ]
   }
 ]

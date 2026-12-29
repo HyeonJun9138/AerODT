@@ -65,7 +65,7 @@ export class NightRoads{
   }
   stageUniforms(){
     const u=this.uniforms;
-    return {...this.pavement.uniforms,u_streetMotion:()=>this.still?0:1,u_streetEast:()=>u.streetEast,u_streetNorth:()=>u.streetNorth,u_streetEye:()=>u.streetEye,
+    return {...this.pavement.uniforms,u_carRange:()=>this.carRange??0,u_streetMotion:()=>this.still?0:1,u_streetEast:()=>u.streetEast,u_streetNorth:()=>u.streetNorth,u_streetEye:()=>u.streetEye,
       u_streetField:()=>u.streetField,u_streetLevels:()=>u.streetLevels,
       u_streetRiverEast:()=>u.riverEast,u_streetRiverNorth:()=>u.riverNorth,
       u_streetReady:()=>u.streetReady,u_streetAtlas:()=>this.texture??this.dayImage??this.viewer.scene.context.defaultTexture};
