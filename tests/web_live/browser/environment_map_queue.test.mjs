@@ -41,6 +41,17 @@ function draw(M, frameState) {
   return ran;
 }
 
+test('steps of what is gone are not kept for a scene that may never draw again', () => {
+  const C = cesium(), M = C.DynamicEnvironmentMapManager;
+  keepEnvironmentMapWorkInItsScene(C);
+  const pilot = scene('pilot'), camera = scene('camera'), steps = Array.from({length: 5}, (_, k) => step(`pilot ${k}`));
+  for (const made of steps) M._queueCommand(made, pilot);
+  M._activeComputeCommandCount -= pilot.commandList.length;
+  steps[3].canceled = true; steps[4].owner.isDestroyed = () => true;
+  assert.deepEqual(draw(M, camera), []);
+  assert.deepEqual(M._nextFrameCommandQueue.map(command => command.name), ['pilot 2']);
+});
+
 test('a step that waited is run in the scene it was made in, whichever scene draws next', () => {
   const C = cesium(), M = C.DynamicEnvironmentMapManager;
   const kept = keepEnvironmentMapWorkInItsScene(C);

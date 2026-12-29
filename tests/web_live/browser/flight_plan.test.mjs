@@ -553,7 +553,7 @@ test('the page and the globe carry the flight plan through to the map', () => {
   assert.match(globe, /deckTopOf\(id\)/, 'and the deck heights a plan is resolved against');
   assert.match(globe, /this\.flightLayer\?\.pick\(/, 'a click on the aircraft is answered');
   assert.match(app, /groundHeights:async\(points,\{signal\}=\{\}\)=>\{[\s\S]{0,160}liveGlobe\?liveGlobe\.groundHeights\(points,\{failed:null,signal\}\)/);
-  assert.match(app,/waitForScene:async[\s\S]{0,130}flight=globe\.flightLayer[\s\S]{0,90}await flight\.waitForFrame\(\{signal\}\);\s*await globe\.waitForActiveView\(\{signal/);
+  assert.match(app,/waitForScene:async[\s\S]{0,130}flight=globe\.flightLayer[\s\S]{0,140}await flight\.waitForFrame\(\{signal\}\);\}finally\{globe\.coverMap\(-cover\);\}\s*await globe\.waitForActiveView\(\{signal/);
   assert.match(app, /deckTop:id=>liveGlobe\?\.deckTopOf\(id\)/);
   assert.match(app, /onFlightPick:/, 'the page hears the click');
   assert.match(globe, /showFlightPlan\(plan\)/);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EntityScene,MODEL_PREPARATION_TIMEOUT_MS,RIG_REST_MS} from '../../../visualization/web/entity_scene.js';
+import {EntityScene,MODEL_PREPARATION_TIMEOUT_MS,MODEL_PROGRAMS_TIMEOUT_MS,RIG_REST_MS} from '../../../visualization/web/entity_scene.js';
 import {terrainWorkQueue,yieldTerrainWork} from '../../../visualization/web/terrain_work_yield.js';
 
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
@@ -158,6 +158,65 @@ test('GPU readiness timeout cannot permanently block later prewarm assets',async
   scene.warmAsset('a');scene.warmAsset('b');await flush();
   t.mock.timers.tick(MODEL_PREPARATION_TIMEOUT_MS);await flush();
   assert.equal(models[0].destroyed,true);assert.equal(calls.length,2);
+});
+
+test('a model that only waits for its programs is not given up with those that never get ready',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {scene}=fixture(t),given=[];
+  scene.discardDetailedUpgrade=item=>{given.push(item);item.upgrade=null;scene.upgradingModels.delete(item);};
+  const upgrade=state=>({lod:'model',pixels:0,entity:{kind:'uam',entity_id:'A1'},upgrade:{exterior:true,arrivedAt:0,...state}});
+  const linking=upgrade({model:{ready:true},texturesReady:true,staging:true}),loading=upgrade({model:{ready:false},staging:true});
+  scene.upgradingModels=new Set([linking,loading]);
+  scene.promoteDetailedModels(MODEL_PREPARATION_TIMEOUT_MS);assert.deepEqual(given,[loading]);
+  // The programs are there after 15 s, a texture is not yet: the ten seconds do not come back.
+  linking.upgrade.staging=false;linking.upgrade.texturesReady=false;
+  scene.promoteDetailedModels(1.5*MODEL_PREPARATION_TIMEOUT_MS);assert.deepEqual(given,[loading]);
+  scene.promoteDetailedModels(MODEL_PROGRAMS_TIMEOUT_MS-1);assert.deepEqual(given,[loading]);
+  scene.promoteDetailedModels(MODEL_PROGRAMS_TIMEOUT_MS);assert.deepEqual(given,[loading,linking],'nor kept for ever');
+  // Somebody picks another aircraft: its programs come first, and the others have the ten seconds they always had.
+  const near=upgrade({model:{ready:true},texturesReady:true,staging:true}),chosen=upgrade({exterior:false,model:{ready:true},texturesReady:true,staging:true});
+  chosen.selected=true;given.length=0;scene.upgradingModels=new Set([near,chosen]);
+  scene.promoteDetailedModels(MODEL_PREPARATION_TIMEOUT_MS-1);assert.deepEqual(given,[]);
+  scene.promoteDetailedModels(MODEL_PREPARATION_TIMEOUT_MS);assert.deepEqual(given,[near]);
+  scene.promoteDetailedModels(MODEL_PROGRAMS_TIMEOUT_MS-1);assert.deepEqual(given,[near]);
+  // One that nobody is with any more is not held longer either.
+  const left=upgrade({exterior:false,model:{ready:true},texturesReady:true,staging:true});
+  given.length=0;scene.upgradingModels=new Set([left]);
+  scene.promoteDetailedModels(MODEL_PREPARATION_TIMEOUT_MS);assert.deepEqual(given,[left]);
+  // One prepared ahead of a pick has the same time, from the moment it is ready.
+  const ahead=fixture(t,{load:model=>Promise.resolve(Object.assign(model,{update(){}}))});
+  ahead.scene.C.DrawCommand=class {};ahead.scene.C.DrawCommand.prototype.aerodtParallelCompile={warm:()=>false};
+  ahead.scene.viewer.scene.context={_gl:{getExtension:()=>({})}};
+  ahead.scene.warmAsset('a');await flush();
+  const [model]=ahead.models;
+  t.mock.timers.tick(MODEL_PREPARATION_TIMEOUT_MS-1);model.ready=true;model.readyEvent.raise();
+  t.mock.timers.tick(MODEL_PROGRAMS_TIMEOUT_MS-1);await flush();assert.ok(!model.destroyed);
+  t.mock.timers.tick(1);await flush();assert.equal(model.destroyed,true);
+});
+
+test('what is kept ready for later stands aside while the programs of the picked aircraft are linked',async t=>{
+  const {scene,models}=fixture(t),{models:drawn}=scene.layers.uam;
+  scene.warmAsset('a');await flush();
+  scene.settleWarmAssets(0);assert.ok(drawn.drawn.has(models[0]));
+  const other={lod:'model',pixels:500,entity:{kind:'uam',entity_id:'A1'},upgrade:{exterior:false,model:{ready:true},staging:true}};
+  scene.upgradingModels=new Set([other]);
+  scene.settleWarmAssets(1);assert.ok(drawn.drawn.has(models[0]),'a near one is not picked');
+  other.selected=true;scene.settleWarmAssets(2);assert.ok(!drawn.drawn.has(models[0]));assert.ok(!models[0].destroyed);
+  other.upgrade.staging=false;scene.settleWarmAssets(3);assert.ok(drawn.drawn.has(models[0]));
+  scene.upgradingModels.clear();
+});
+
+test('the time a model kept ready stood aside is not taken from it',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {scene,models}=fixture(t);
+  scene.warmAsset('a');await flush();
+  const picked={lod:'model',pixels:500,selected:true,entity:{kind:'uam',entity_id:'A1'},upgrade:{exterior:false,model:{ready:true},staging:true}};
+  t.mock.timers.tick(3000);scene.upgradingModels=new Set([picked]);scene.settleWarmAssets(0);
+  t.mock.timers.tick(MODEL_PREPARATION_TIMEOUT_MS*2.5);
+  picked.upgrade.staging=false;scene.settleWarmAssets(1);assert.ok(scene.layers.uam.models.drawn.has(models[0]));
+  t.mock.timers.tick(MODEL_PREPARATION_TIMEOUT_MS-1);await flush();assert.ok(!models[0].destroyed);
+  t.mock.timers.tick(1);await flush();assert.equal(models[0].destroyed,true);
+  scene.upgradingModels.clear();
 });
 
 test('a time without frames is held against no model: hidden for a minute, it still has its ten seconds',async t=>{

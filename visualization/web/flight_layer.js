@@ -578,7 +578,8 @@ export class FlightLayer {
   }
   // A resolved glTF promise precedes GPU preparation. Only a rendered frame
   // of this plan may unlock the transport, even if two flights use one GLB.
-  waitForFrame({signal,timeout=20000}={}){
+  // As long as a model may wait for its programs (entity_scene.js): on a slow computer they are most of the time.
+  waitForFrame({signal,timeout=60000}={}){
     const generation=this.modelLoadGeneration;
     return new Promise((resolve,reject)=>{
       let remove,timer;

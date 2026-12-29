@@ -21,7 +21,7 @@ import {VertiportLayer, localToWorld, loungeStations, footprintsOf, insideFootpr
 import {HOST_RETRIES, HOST_RETRY_MS, HostBuildings} from './deck_host_buildings.js';
 import {cutTileset,installOutlineStarts} from './clip_tileset.js';
 import {compactShaderKeys, retainShaderPrograms} from './shader_retention.js';
-import {compileShadersInParallel,prelinkEnvironment,prepareTranslucency} from './parallel_shader_compile.js';
+import {compileShadersInParallel,prelinkEnvironment,prepareShadowTarget,prepareTranslucency,rehearseEnvironment} from './parallel_shader_compile.js';
 import {retainGlobeTiles} from './globe_tile_retention.js';
 import {keepLocalGeometryWhole} from './local_geometry.js';
 import {budgetTileProcessing,paceMapUploads} from './tile_processing_budget.js';
@@ -247,6 +247,7 @@ export class LiveGlobe {
     // pick variant that comes back after its last user went is a cache hit,
     // not a 50-1000 ms Direct3D link wait in the middle of a zoom or an edit.
     prepareTranslucency(C,v.scene);
+    prepareShadowTarget(C,v.scene);
     compactShaderKeys(C,v.scene);
     // A phone or tablet browser closes a page that keeps what a desktop page keeps (memory_class.js): there
     // the map keeps less of everything, and lets go of what it holds while something covers it (setResting).
@@ -259,7 +260,8 @@ export class LiveGlobe {
     // the frame that first runs it: with the first aircraft on a phone, which has no warm-up, and in three frames of 0.06,
     // 0.1 and 0.3 to 0.5 s at the first vertiport beside such trees on every device (measured 2026-12-29). A handheld page
     // keeps no unused programs, so there these four, 33 KB of source, are held.
-    prelinkEnvironment(C,v.scene,{hold:this.handheld});
+    const environment=prelinkEnvironment(C,v.scene,{hold:this.handheld});
+    rehearseEnvironment(C,v.scene,environment);
     this.globeTileRetention=retainGlobeTiles(v.scene,this.parallelCompile);
     v.scene.postRender.addEventListener(()=>this.parallelCompile?.sweep(v.scene.context?._gl));
     // A batch of city tiles is finished one per frame rather than all in the
@@ -787,6 +789,7 @@ export class LiveGlobe {
     this.covers=Math.max(0,(this.covers??0)+change);
     const covered=this.covers>0;
     if(this.vertiportLayer)this.vertiportLayer.covered=covered;
+    if(this.viewer?.scene)this.viewer.scene.aerodtCovered=covered;   // aircraft then appear without small turns (stageAirframe)
     this.tileBudget?.allow(covered?COVERED_TILE_MS:undefined);
   }
   // A live camera keeps following the aircraft. Do not reset the stability

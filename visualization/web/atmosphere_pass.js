@@ -13,7 +13,7 @@
 import {EARTH_RADIUS_M,SCENE_QUALITY,lookParameters,terrainFog} from './scene_look.js';
 import {updateAircraftLight} from './kp2_optics.js';
 import {PrecipitationVolume} from './precipitation_volume.js';
-import {prelinkViewport} from './parallel_shader_compile.js';
+import {direct3D11,prelinkViewport} from './parallel_shader_compile.js';
 import {AirframeLamps,AIRFRAME_LIGHT_GLSL} from './airframe_lighting.js';
 import {HanBanks,BANK_GLSL} from './han_banks.js';
 import {FlightSky} from './flight_sky.js';
@@ -513,7 +513,7 @@ export class SceneAtmosphere {
     this.active=true;
   }
   leave(){
-    this.cancelPreparation();
+    this.cancelPreparation();this.dropAhead();
     this.precipitation.destroy();
     this.flightSky?.clear();this.banks?.clear();this.apronLighting?.clear();
     updateAircraftLight(this.C,this.scene,null,0);
@@ -557,23 +557,47 @@ export class SceneAtmosphere {
       this.light.color=new this.C.Color(r,g,b,1);
     }
   }
+  programOf(quality){
+    const cloudSteps=quality.cloudSteps>0?SCENE_QUALITY.high.cloudSteps:0,ground=groundDepthCleared(this.scene.globe);
+    return {key:`${cloudSteps}|${quality.cloudShadows}|${ground}`,ground,
+      source:()=>atmosphereShader({...quality,cloudSteps,groundDepth:ground,streets:Boolean(this.streets)})};
+  }
   build(quality){
     // Medium and high differ only in the number of samples along each ray.
     // Keep one program when switching between them (300+ ms to link on ANGLE).
     // Medium still executes only three steps. Low has no loop or ground shadows.
-    const cloudSteps=quality.cloudSteps>0?SCENE_QUALITY.high.cloudSteps:0;
-    const ground=groundDepthCleared(this.scene.globe),key=`${cloudSteps}|${quality.cloudShadows}|${ground}`;
+    const {key,ground,source}=this.programOf(quality);
     if(this.pendingProgram?.key===key)return;
     this.cancelPreparation();
     this.stageGround=ground;
     if(this.stage&&this.stageKey===key)return;
-    const fragmentShader=atmosphereShader({...quality,cloudSteps,groundDepth:ground,streets:Boolean(this.streets)});
+    const fragmentShader=source();
     const prep=prepareAirProgram(this.C,this.scene,fragmentShader);
     if(prep){
       this.pendingProgram={...prep,fragmentShader,key};
       return;
     }
     this.install(key,fragmentShader);
+  }
+  // The automatic quality takes the light sky when the display falls behind: the worst moment to translate a program as long
+  // as this one, for the frame that draws it first waits for the graphics driver. It is linked one level ahead, once the
+  // sky in use stands, and kept until it is drawn.
+  linkAhead(){
+    if(this.pendingProgram)return;
+    if(this.ahead&&this.ahead.key===this.stageKey&&this.stage?.ready===false)return;   // in use, but not drawn yet
+    const {look,quality}=this.parameters;
+    const next=look.quality==='auto'&&quality.cloudSteps===SCENE_QUALITY.medium.cloudSteps&&this.stage&&direct3D11(this.scene.context?._gl)
+      ?this.programOf(SCENE_QUALITY.low):null;
+    if(this.ahead&&this.ahead.key!==next?.key)this.dropAhead();
+    if(next&&!this.ahead)this.ahead={...prepareAirProgram(this.C,this.scene,next.source()),key:next.key};
+    const {ahead}=this;
+    if(!ahead?.warm||ahead.linked)return;
+    try{ahead.linked=ahead.warm();}
+    catch{ahead.release?.();this.ahead={key:ahead.key};}   // nothing shows it yet: left to the change itself
+  }
+  dropAhead(){
+    this.ahead?.release?.();
+    this.ahead=null;
   }
   cancelPreparation(){
     this.pendingProgram?.release();
@@ -626,6 +650,7 @@ export class SceneAtmosphere {
       }
       this.scene.requestRender?.();
     }
+    this.linkAhead();
     const C=this.C,scene=this.scene,p=this.parameters,v=this.values,s=this.scratch;
     const place=scene.camera?.positionCartographic;
     if(!place||!Number.isFinite(place.longitude)||!Number.isFinite(place.latitude))return;

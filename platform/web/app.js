@@ -814,18 +814,22 @@ const manualFlight=new ManualFlightSession({
      await liveGlobe?.flyToFlightSmoothly(manualFlight.sample);
      liveGlobe?.flyToFlight(manualFlight.sample);
    }
-   const deadline=performance.now()+15000;
-   while(performance.now()<deadline){
-     if(liveGlobe?.cockpit?.singleUsable()){
-       if(!liveGlobe.cockpit.enterSingle())throw new Error('조종석 진입 불가, 3D 시점과 기체 모델 확인 필요');
-       replayPresentation?.pick();
-       // Folded in the seat, whole outside it, where there are no instruments. On a phone the sticks need the place.
-       if(!matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)').matches)aircraftDashboard?.setSeated(true);
-       aircraftDashboard?.setMinimised(true);manualFlight.panel.mountDashboard(aircraftDashboard);
-       return;
+   // As long as a model may wait for its programs (entity_scene.js). The map is told of the page that still covers it.
+   const deadline=performance.now()+60000,globe=liveGlobe,cover=mapForFlight?1:0;
+   globe?.coverMap(cover);
+   try{
+     while(performance.now()<deadline){
+       if(liveGlobe?.cockpit?.singleUsable()){
+         if(!liveGlobe.cockpit.enterSingle())throw new Error('조종석 진입 불가, 3D 시점과 기체 모델 확인 필요');
+         replayPresentation?.pick();
+         // Folded in the seat, whole outside it, where there are no instruments. On a phone the sticks need the place.
+         if(!matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)').matches)aircraftDashboard?.setSeated(true);
+         aircraftDashboard?.setMinimised(true);manualFlight.panel.mountDashboard(aircraftDashboard);
+         return;
+       }
+       await new Promise(resolve=>setTimeout(resolve,100));
      }
-     await new Promise(resolve=>setTimeout(resolve,100));
-   }
+   }finally{globe?.coverMap(-cover);}
    throw new Error('조종석 모델 준비 시간 초과, 수동 세션 종료');
  },
  // 종료 ends the whole thing, because a manual flight is the single flight:
@@ -1049,8 +1053,9 @@ let planPanel=createPanel(PlanPanel,{api:planApi,demandPanel,departure,onManual:
   requireTerrain:true,
   // A record shown again on the open map has no cover over it, a flight started from its page does (flightOnMap).
   waitForScene:async({signal})=>{
-    const globe=liveGlobe,flight=globe.flightLayer,generation=flight.modelLoadGeneration;
-    await flight.waitForFrame({signal});
+    const globe=liveGlobe,flight=globe.flightLayer,generation=flight.modelLoadGeneration,cover=mapForFlight?1:0;
+    globe.coverMap(cover);
+    try{await flight.waitForFrame({signal});}finally{globe.coverMap(-cover);}
     await globe.waitForActiveView({signal,inView:!mapForFlight,isCurrent:()=>globe===liveGlobe&&flight.plan&&
       generation===flight.modelLoadGeneration});
   },

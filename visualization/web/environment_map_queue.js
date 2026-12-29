@@ -29,7 +29,9 @@ export function keepEnvironmentMapWorkInItsScene(C) {
   };
   manager._updateCommandQueue = frameState => {
     const context = frameState?.context, waiting = manager._nextFrameCommandQueue;
-    const elsewhere = context ? waiting.filter(command => home.has(command) && home.get(command) !== context) : [];
+    // What was cancelled, or belongs to something that is gone, goes to Cesium, which drops it: its scene may never draw again.
+    const elsewhere = context ? waiting.filter(command => home.has(command) && home.get(command) !== context &&
+      !command.canceled && !command.owner?.isDestroyed?.()) : [];
     if (!elsewhere.length) return update(frameState);
     // Only this scene's steps are offered to it; the others wait behind what it leaves.
     const own = waiting.filter(command => !elsewhere.includes(command));

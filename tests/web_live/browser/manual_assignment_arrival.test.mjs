@@ -25,6 +25,13 @@ test('a late fleet snapshot is waited for, and after that only the model is',asy
  assert.ok(stats.time>=1000,'객체와 모델은 기다린다');
  assert.ok(stats.time<1300,'그 위에 카메라 이동 시간이 더 붙지 않는다');
 });
+test('the map knows of the loading screen in front of it from the first moment to the seat, and also when nobody gets in',async()=>{
+ const covered=f=>{const log=[];let n=0;f.g.coverMap=change=>{n+=change;log.push(n);};return {log,now:()=>n};};
+ const f=fixture({late:700}),map=covered(f),enter=f.g.cockpit.enter;f.g.cockpit.enter=()=>{assert.equal(map.now(),1);return enter();};
+ await arriveAtManualAircraft(f.args);assert.deepEqual(map.log,[1,0]);
+ const g=fixture({late:700,cancelAt:300}),left=covered(g);
+ await assert.rejects(arriveAtManualAircraft(g.args),/취소/);assert.deepEqual(left.log,[1,0]);
+});
 test('the loading screen waits for the actual cockpit camera after entering',async()=>{
  const f=fixture(),messages=[];let rendered=false;
  f.g.waitForActiveView=async options=>{

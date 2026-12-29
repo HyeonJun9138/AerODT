@@ -99,13 +99,122 @@ function leaveUnlinked(C, stateOf) {
 
 const LONGEST_TURN_FRAMES = 6;   // how many frames a finished program may wait for its turn to be linked
 
+// The first draw of a program waits until the graphics driver has done its own half of the translation, on the thread that
+// puts the frames on the screen. The driver begins when the program is linked and works at a low priority: when the last
+// program of a detailed aircraft reports complete, many still stand in the driver's queue. Drawn together in one frame they
+// held the picture for 4 to 12 s, on built-in graphics with eight slow processors (2026-12-29).
+//
+// Nothing tells when the driver is through. The programs are left to it for half as long as their links took, which says how
+// busy this computer is. Then every program is drawn once before the aircraft appears, clipped to one pixel in the corner,
+// and a fence says how long that frame took. The first fence goes with a frame that has none of them: its answer is what
+// this screen needs anyway at this moment, and a slow computer is not taken for a busy driver. Then one program is drawn,
+// and two at once while the answers stay about as quick: with more the one that catches up with the driver waits for all of
+// them. A late answer means that the driver is still busy: it is left alone for twice the delay, and it begins again. One
+// batch a frame, one aircraft after the other.
+class FirstDraw {
+  constructor(program, kind) {this.program = program; this.kind = kind;}
+}
+const drawnOnce = new WeakMap();   // program -> the kinds of draw it has been tried in, by any aircraft
+const MOST_FIRST_DRAWS = 2, QUICK_ANSWER_MS = 40, LATE_ANSWER_MS = 100, LONGEST_REST_MS = 5000, LONGEST_LEAVE_MS = 10000;
+const LONG_FRAME_MS = 250;   // a frame without any that takes longer may be the driver's doing too: the shortest of three counts
+const AWAY_FRAMES = 4;       // nobody has looked for so many frames: other views of the scene may lie between two
+// A new scissor for every draw: it is switched off after each, and the engine leaves out one it takes to be on already.
+function inTheCorner(passState) {
+  return Object.assign(Object.create(Object.getPrototypeOf(passState)), passState,
+    {scissorTest: {enabled: true, rectangle: {x: 0, y: 0, width: 1, height: 1}}});
+}
+
+// The engine leaves out what is not in view. A copy stands in front of the camera, wherever its aircraft is: one that is kept
+// ready for a selection would otherwise be drawn for the first time, all at once, when the camera has reached it.
+function straightAhead(C, camera) {
+  const at = C.Cartesian3.multiplyByScalar(camera.directionWC, 1000, new C.Cartesian3());
+  return new C.BoundingSphere(C.Cartesian3.add(camera.positionWC, at, at), 1);
+}
+
+const paces = new WeakMap();   // WebGL context -> the answer that is awaited, by whom, and how long this screen takes anyway
+function readAnswer(gl, pace, time, frameNumber) {
+  const missed = frameNumber > pace.looked + AWAY_FRAMES;   // it came while nobody looked: says nothing
+  pace.looked = frameNumber;
+  if (pace.sent === undefined || !missed && pace.fence && gl.getSyncParameter(pace.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return;
+  const {by} = pace, took = time - pace.sent, extra = took - pace.ordinary;
+  if (pace.fence) gl.deleteSync(pace.fence);
+  pace.fence = pace.sent = undefined;
+  if (missed) by.count = 0;
+  else if (!pace.tried) {
+    by.empty.push(took);
+    if (took <= LONG_FRAME_MS || by.empty.length === 3) {pace.ordinary = Math.min(...by.empty); by.empty = []; by.count = 1;}
+  } else if (extra > Math.max(LATE_ANSWER_MS, pace.ordinary)) {
+    pace.restUntil = time + Math.min(LONGEST_REST_MS, 2 * extra); by.count = 0;
+  } else if (extra <= Math.max(QUICK_ANSWER_MS, pace.ordinary / 2)) by.count = MOST_FIRST_DRAWS;
+}
+function firstDraws(C, gl, now) {
+  const asked = [new Set(), new Set(), new Set(), new Set()];
+  const me = {count: 0, empty: []};   // how many at once (0: the frame without any), and what frames without any took
+  if (!paces.has(gl)) paces.set(gl, {restUntil: 0});
+  const pace = paces.get(gl);
+  let stage, since, seen, leftUntil = 0;   // when the links under way began, and until when their programs are left to the driver
+  const enter = lit => {if (stage !== lit) {stage = lit; since = undefined; me.count = 0;}};
+  return {
+    // Not every program is there yet, and `translating` those under way: how far the driver is with them nobody knows.
+    linked(lit, translating) {
+      enter(lit); me.count = 0;
+      const time = now();
+      if (time - seen > LONGEST_REST_MS) since = undefined;   // nobody drew it in between
+      seen = time;
+      if (!translating) return;   // finished ones that wait for their turn say nothing about this computer
+      since ??= time; leftUntil = time + Math.min(LONGEST_LEAVE_MS, (time - since) / 2);
+    },
+    // Copies of the draws to try in this frame, none while it has to wait, null once every program had its turn.
+    next(frame, start, lit) {
+      const time = now(), left = [], list = frame.commandList, {frameNumber} = frame;
+      readAnswer(gl, pace, time, frameNumber);
+      enter(lit);
+      let room = Math.max(1, me.count);
+      for (let i = start; i < list.length && room > 0; i++) {
+        const draw = list[i], program = draw.shaderProgram;
+        if (!program || draw.pass !== C.Pass.OPAQUE && draw.pass !== C.Pass.TRANSLUCENT) continue;
+        const translucent = draw.pass === C.Pass.TRANSLUCENT, kind = (translucent ? 1 : 0) + (lit ? 2 : 0);
+        if (asked[kind].has(program) || drawnOnce.get(program) >> kind & 1 || left.some(l => l.program === program && l.kind === kind)) continue;
+        if (translucent && room < 2 && left.length) continue;   // the engine draws it with two programs
+        left.push({draw, program, kind}); room -= translucent ? 2 : 1;
+      }
+      const awaited = pace.sent !== undefined;
+      if (!left.length) return awaited && pace.by === me ? [] : null;
+      if (awaited || pace.frame === frameNumber || time < Math.max(pace.restUntil, leftUntil)) return [];
+      since = undefined;
+      pace.by = me; pace.frame = frameNumber; pace.tried = me.count;
+      const here = me.count ? straightAhead(C, frame.camera) : null;
+      return !me.count ? [] : left.map(({draw, program, kind}) => {
+        asked[kind].add(program);
+        const copy = C.DrawCommand.shallowClone(draw);
+        copy.owner = new FirstDraw(program, kind); copy.boundingVolume = here; copy.occlude = false;
+        return copy;
+      });
+    },
+    // After the aircraft's own draws have been taken out of the frame.
+    draw(frame, copies) {
+      if (pace.by !== me || pace.frame !== frame.frameNumber) return;
+      frame.commandList.push(...copies);
+      frame.afterRender.push(() => {pace.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); pace.sent = now();});
+    },
+  };
+}
+
 // A single KP-2 can enqueue 49 expensive pixel programs in one frame.
 // ANGLE's compiler then occupies every CPU worker, starving even unrelated
 // frame and GC work. Bound *unfinished* material links per context. A camera
 // turn can stop asking about a shader, so poll those links too when full.
+//
+// Seven suits a computer with many processors. Where seven take them all, the graphics driver's own compiler, which
+// runs at a low priority, gets none, and the first draw of a finished program waits for it on the thread that puts the
+// frames on the screen. Half of the processors are left free for it.
 const MAX_MATERIAL_LINKS = 7;
-function availableMaterialSlot(state, gl, frame) {
-  if (state.materials.size < MAX_MATERIAL_LINKS) return true;
+function materialLinks(gl, processors) {
+  if (!(processors > 0) || !direct3D11(gl)) return MAX_MATERIAL_LINKS;
+  return Math.max(2, Math.min(MAX_MATERIAL_LINKS, processors >> 1));
+}
+function availableMaterialSlot(state, gl, frame, links) {
+  if (state.materials.size < links) return true;
   if (Number.isFinite(frame) && state.inspected === frame) return false;
   state.inspected = frame;
   for (const entry of state.materials) {
@@ -114,10 +223,10 @@ function availableMaterialSlot(state, gl, frame) {
       state.materials.delete(entry);
     }
   }
-  return state.materials.size < MAX_MATERIAL_LINKS;
+  return state.materials.size < links;
 }
 
-export function compileShadersInParallel(C, {now = () => performance.now()} = {}) {
+export function compileShadersInParallel(C, {now = () => performance.now(), processors = globalThis.navigator?.hardwareConcurrency} = {}) {
   const proto = C?.DrawCommand?.prototype;
   if (!proto || typeof proto.execute !== 'function') return null;
   if (proto.aerodtParallelCompile) return proto.aerodtParallelCompile;
@@ -130,20 +239,20 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
     let state = contexts.get(gl);
     if (state === undefined) {
       const ext = gl?.getExtension?.('KHR_parallel_shader_compile') ?? null;
-      state = ext ? {ext, pending: new Map(), materials:new Set(), deferred:0} : null;
+      state = ext ? {ext, pending: new Map(), materials:new Set(), links:materialLinks(gl, processors), deferred:0} : null;
       contexts.set(gl, state);
     }
     return state;
   };
   // True when Cesium may link now (already linked, background link done, or a
   // program this cannot mirror); false while the background link runs.
-  const ready = (gl, state, shader, consume = true, frame) => {
+  const ready = (gl, state, shader, consume = true, frame, links = state.links) => {
     let entry = state.pending.get(shader);
     if (!entry) {
       const vs = shader._vertexShaderText, fs = shader._fragmentShaderText;
       if (typeof vs !== 'string' || typeof fs !== 'string') return true;
       const material=fs.length>26000 && fs.includes('#define LIGHTING_PBR');
-      if (material && !availableMaterialSlot(state,gl,frame)) return false;
+      if (material && !availableMaterialSlot(state,gl,frame,links)) return false;
       const vertex = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vertex, vs); gl.compileShader(vertex);
       const fragment = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fragment, fs); gl.compileShader(fragment);
       const program = gl.createProgram();
@@ -204,7 +313,12 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
         ready(gl, state, shader);
       }
     }
-    return original.call(this, context, passState);
+    const trial = this.owner;
+    if (!passState || !(trial instanceof FirstDraw)) return original.call(this, context, passState);
+    drawnOnce.set(trial.program, drawnOnce.get(trial.program) | 1 << trial.kind);
+    const drawn = original.call(this, context, inTheCorner(passState));
+    gl.disable(gl.SCISSOR_TEST);   // the engine may copy the whole picture next (its samples resolved), and would copy one pixel
+    return drawn;
   };
   const handle = {
     stats() {return {...stats};},
@@ -214,12 +328,13 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
       return last !== undefined && frame - last <= 1;
     },
     // One link a frame, or as many as fit into `spendMs`: where a person waits for the aircraft and nothing moves.
-    warm(gl,shader,frame,spendMs=0){
+    // `covered`: a loading screen stands in front, no stop can be seen.
+    warm(gl,shader,frame,spendMs=0,covered=spendMs>0){
       if(!shader||shader._program)return true;
       const state=stateOf(gl);
       if(!state)return true;
       const again=state.linkedFrame===frame;
-      if(!ready(gl,state,shader,false,frame)||again&&!(state.linkedMs<spendMs))return false;
+      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined)||again&&!(state.linkedMs<spendMs))return false;
       const began=now();
       ready(gl,state,shader);
       forgetFirstLook(shader);
@@ -229,6 +344,11 @@ export function compileShadersInParallel(C, {now = () => performance.now()} = {}
       state.linkedMs=(again?state.linkedMs:0)+now()-began;
       state.linkedFrame=frame;
       return true;
+    },
+    // Whether a large program is still being linked, for whatever it is.
+    translating(gl) {
+      const state=contexts.get(gl);
+      return Boolean(state)&&[...state.materials].some(({program})=>!gl.getProgramParameter(program,state.ext.COMPLETION_STATUS_KHR));
     },
     // Tile selection may ask whether this shader can draw before Cesium runs
     // its command. Keep a finished background program until execute consumes
@@ -316,13 +436,13 @@ export function prelinkEnvironment(C,scene,{hold=false}={}){
     if(shader)pending.add(ownLink(compiler,scene,gl,shader));
   }
   if(!pending.size)return null;
-  let stop;
+  let stop,failed=false;
   const held=[];
   const advance=()=>{
     for(const link of pending){
       // Nothing needs them yet, so none may stop a frame: one that fails is left to the pass that uses it.
       let keep=hold;
-      try{if(!link.warm())continue;}catch{keep=false;}
+      try{if(!link.warm())continue;}catch{keep=false;failed=true;}
       pending.delete(link);
       if(keep)held.push(link);else link.release();
     }
@@ -337,7 +457,48 @@ export function prelinkEnvironment(C,scene,{hold=false}={}){
     pending.clear();
   };
   dispose.pending=()=>pending.size!==0;
+  dispose.failed=()=>failed;
   return dispose;
+}
+
+// Three of them wait for the graphics driver at their first draw like any other program (see firstDraws), and Cesium reads
+// their result back, so the page waits too: on a slow computer map and page stood still for 0.4 to 4 s just after an
+// aircraft had been picked, when its surroundings were worked out for the first time (2026-12-29). So they run once for
+// nobody, where Cesium's own manager runs them, while the loading screen still covers the map. `links` is what
+// prelinkEnvironment gave.
+export function rehearseEnvironment(C,scene,links){
+  if(!C.DynamicEnvironmentMapManager||!scene.primitives?.add||!direct3D11(scene.context?._gl))return false;
+  const probe=new C.DynamicEnvironmentMapManager();
+  let covered=false,read=false,over=false;
+  const once=scene.primitives.add({
+    update(frame){
+      if(over||!frame.passes.render||!covered&&!scene.aerodtCovered)return;
+      covered=true;
+      const done=read&&!probe._irradianceTextureDirty&&!probe._sphericalHarmonicCoefficientsDirty;
+      if(scene.aerodtCovered&&!done&&!links?.failed()){
+        if(links?.pending()||frame.mode!==C.SceneMode.SCENE3D)return;   // a flat map that is drawn in two halves loses such steps
+        probe.position??=C.Cartesian3.clone(scene.camera.positionWC);
+        probe.update(frame);
+        read||=probe._irradianceTextureDirty===true;   // the last of the draws; its result is read in one of the next frames
+        return;
+      }
+      over=true;frame.afterRender.push(()=>{scene.primitives.remove(once);});
+    },
+    isDestroyed:()=>false,
+    destroy(){probe.destroy();},
+  });
+  return true;
+}
+
+// Asked once per context: the browser fetches the name from its graphics process, and the page waits for it.
+const direct3D = new WeakMap();
+export function direct3D11(gl) {
+  if(!gl) return false;
+  if(!direct3D.has(gl)) {
+    const info=gl.getExtension?.('WEBGL_debug_renderer_info');
+    direct3D.set(gl,Boolean(info && /Direct3D11/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))));
+  }
+  return direct3D.get(gl);
 }
 
 // In ANGLE/D3D11, KHR completion covers the default single target. The
@@ -351,8 +512,7 @@ export function prepareTranslucency(C, scene) {
   if(!C.VERSION?.startsWith?.('1.143.') || !context?.webgl2 || !original?._translucentMRTSupport ||
       original._opaqueFBO || original._accumulationTexture || typeof original.destroy!=='function' ||
       typeof cache?.createDerivedShaderProgram!=='function') return false;
-  const info=gl?.getExtension?.('WEBGL_debug_renderer_info');
-  if(!info || !/Direct3D11/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) return false;
+  if(!direct3D11(gl)) return false;
   const {colorBufferFloat,depthTexture,floatBlend}=context;
   const layers=new original.constructor({colorBufferFloat,depthTexture,floatBlend,drawBuffers:false});
   if(!layers._translucentMultipassSupport) {layers.destroy();return false;}
@@ -370,6 +530,41 @@ export function prepareTranslucency(C, scene) {
   };
   view.oit=layers;
   original.destroy();
+  return true;
+}
+
+// The same holds for a target without any colour side, and Cesium's sun shadow map is one: every program was translated
+// a second time at its first draw into it, on the one thread that also puts finished frames on the screen. That thread
+// then waits behind whatever is being compiled beside the frame, and a detailed aircraft brings large programs of its
+// own and of the ground around it. On a visitor's computer the picture stood still for 1 to 2.5 s while an aircraft was
+// being followed (2026-12-29). In a test with 24 large programs under way on built-in graphics, seven of eight runs had
+// such a draw that waited 4 to 10 s, in whatever order they came; with a colour side none waited 0.1 s.
+//
+// So the shadow map gets a colour side as well, of the smallest kind. Nothing is written to it (the casters' own colour
+// mask is off) and nothing reads it: the shadow comes from the same depth texture, to the last bit. It costs a quarter
+// of what the depth side takes. Cesium destroys it together with the other when the size changes.
+export function prepareShadowTarget(C, scene) {
+  const shadow=scene.shadowMap, context=scene.context, gl=context?._gl;
+  if(!C.VERSION?.startsWith?.('1.143.') || !context?.webgl2 || typeof shadow?.update!=='function' ||
+      !shadow._passes?.length || !C.Framebuffer || !C.Texture || !direct3D11(gl)) return false;
+  const update=shadow.update;
+  shadow.update=function(frame) {
+    update.call(this,frame);
+    const target=this._passes[0].framebuffer;
+    if(!target || this._colorAttachment || !this._usesDepthTexture || this._isPointLight) return;
+    const {width,height}=this._depthAttachment;
+    const colour=new C.Texture({context,width,height,pixelFormat:C.PixelFormat.RED,
+      pixelDatatype:C.PixelDatatype.UNSIGNED_BYTE,sampler:C.Sampler.NEAREST});
+    const both=new C.Framebuffer({context,colorTextures:[colour],depthStencilTexture:this._depthAttachment,destroyAttachments:false});
+    if(both.status!==gl.FRAMEBUFFER_COMPLETE) {
+      both.destroy();colour.destroy();
+      shadow.update=update;
+      return;
+    }
+    for(const pass of this._passes) pass.framebuffer=pass.passState.framebuffer=both;
+    target.destroy();
+    this._colorAttachment=colour;
+  };
   return true;
 }
 
@@ -488,10 +683,13 @@ function collectParts(model,update,frame,transparentParts){
 
 // Stage the whole airframe in the main context. The low-detail exterior or glyph
 // remains visible until all material programs for this view can draw together.
-export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs,spendMs}={}){
+export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs,spendMs,aside=false}={}){
   const compiler=C?.DrawCommand?.prototype.aerodtParallelCompile,gl=scene?.context?._gl;
   if(!compiler?.warm||!gl?.getExtension?.('KHR_parallel_shader_compile')||typeof model.update!=='function')return false;
   const update=model.update,programs=new Set();
+  // Not where a person waits for it in front of a loading screen: nothing moves there, and it lifts the sooner. Nobody waits
+  // for an aircraft that is only kept ready (`aside`).
+  const trial=!(spendMs>0)&&C.VERSION?.startsWith?.('1.143.')&&gl.fenceSync&&direct3D11(gl)?firstDraws(C,gl,now):null;
   let firstFrame,through=0,visible=false,receivers=false,primed;
   model.update=function(frame){
     const list=frame.commandList,start=list.length;
@@ -559,7 +757,10 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
     }
     if(!programs.size)return;
     let ready=!next;
-    for(const program of programs)if(!compiler.warm(gl,program,frame.frameNumber,spendMs))ready=false;
+    for(const program of programs)if(!compiler.warm(gl,program,frame.frameNumber,spendMs,spendMs>0||scene.aerodtCovered===true))ready=false;
+    if(!ready)trial?.linked(visible,compiler.translating(gl));
+    const tries=ready&&trial&&dual&&(aside||!scene.aerodtCovered)?trial.next(frame,start,visible):null;
+    if(tries)ready=false;
     if(ready&&visible&&scene.shadowMap?.enabled&&scene.shadowMap.darkness>=.999){
       primed??=new Set();
       ready=primeDepth(C,list,start,primed);
@@ -567,6 +768,7 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
     if(!ready){
       if(visible)deferSun(C,frame,start,primed);
       else withholdGeometry(C,list,start);
+      if(tries)trial.draw(frame,tries);
       scene.requestRender();return;
     }
     if(receivers)sunlightReady.set(this,visible?now():Infinity);

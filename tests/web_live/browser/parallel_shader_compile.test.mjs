@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {airframeShadowWeight,compileShadersInParallel,prelinkEnvironment,stageAirframe,heldBack} from '../../../visualization/web/parallel_shader_compile.js';
+import {airframeShadowWeight,compileShadersInParallel,prelinkEnvironment,rehearseEnvironment,stageAirframe,heldBack} from '../../../visualization/web/parallel_shader_compile.js';
 
 // A WebGL stand-in that records calls and completes background links on demand.
 function glWith({extension = true} = {}) {
@@ -215,8 +215,9 @@ test('the map links the same programs of its light beside its frames, on every d
   // phone, which has no warm-up, and 0.06, 0.1 and 0.3 to 0.5 s at the first vertiport beside surveyed trees everywhere.
   // A handheld page throws an unused program away in the next frame (shader_retention.js, no programs kept).
   const globe=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
-  const compiler=globe.indexOf('\n    this.parallelCompile=compileShadersInParallel(C);'),light=globe.indexOf('\n    prelinkEnvironment(C,v.scene,{hold:this.handheld});');
+  const compiler=globe.indexOf('\n    this.parallelCompile=compileShadersInParallel(C);'),light=globe.indexOf('\n    const environment=prelinkEnvironment(C,v.scene,{hold:this.handheld});');
   assert.ok(compiler>0&&light>compiler&&light<globe.indexOf('warmUpShaders() {'));
+  assert.ok(globe.includes('\n    rehearseEnvironment(C,v.scene,environment);'),'they are linked before they run');
 });
 
 test('heavy material links share an in-flight limit across staging and first draw, independent of simple terrain', () => {
@@ -248,6 +249,23 @@ test('heavy material links share an in-flight limit across staging and first dra
   }
   assert.ok(materials.every(m=>m._program));
   assert.equal(linked().length,materials.length+1);
+});
+
+test('on Direct3D 11 no more than half of the processors link materials: the driver needs some for the first draws',()=>{
+  const started=(renderer,processors)=>{
+    const {C}=cesium(),gl=glWith(),known=gl.getExtension;
+    gl.getExtension=name=>name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:9}:known(name);
+    gl.getParameter=()=>renderer;
+    const compiler=compileShadersInParallel(C,{processors}),context={_gl:gl,uniformState:{frameState:{frameNumber:1}}};
+    for(let i=0;i<32;i++)new C.DrawCommand({pass:C.Pass.OPAQUE,_shaderProgram:{...shaderProgram(),
+      _fragmentShaderText:'#define LIGHTING_PBR\n'+'x'.repeat(30000)+i}}).execute(context);
+    compiler.release();
+    return gl.calls.filter(call=>call[0]==='link').length;
+  };
+  const card='ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  assert.deepEqual([2,4,8,12,16,32].map(processors=>started(card,processors)),[2,2,4,6,7,7]);
+  assert.equal(started(card,0),7,'a browser that does not say how many');
+  assert.equal(started('ANGLE (Apple, ANGLE Metal Renderer: Apple GPU)',4),7,'other drivers keep what they had');
 });
 
 test('a scene with an uninitialized Direct3D 11 MRT uses the two native OIT passes and retains single target outputs',async()=>{
@@ -289,6 +307,71 @@ test('other drivers, other versions and active buffers preserve their native OIT
     assert.equal(prepareTranslucency({VERSION:version},scene),false);
     assert.equal(shaderCache.createDerivedShaderProgram,native);
   }
+});
+
+// Cesium's shadow map: a depth side only, made at the first update and again whenever its size changes.
+function shadowScene({renderer='ANGLE (Direct3D11)',complete=true,cascades=4}={}){
+  const made=[],destroyed=[];
+  const gl={FRAMEBUFFER_COMPLETE:7,getExtension:()=>({UNMASKED_RENDERER_WEBGL:9}),getParameter:()=>renderer};
+  class Texture{constructor(o){Object.assign(this,o);made.push(this);}destroy(){destroyed.push(this);}}
+  class Framebuffer{
+    constructor(o){Object.assign(this,o);this.status=o.colorTextures&&!complete?0:7;made.push(this);}
+    destroy(){destroyed.push(this);assert.equal(this.destroyAttachments,false,'its textures belong to the shadow map');}
+  }
+  const C={VERSION:'1.143.0',Texture,Framebuffer,PixelFormat:{RED:'red',DEPTH:'depth'},PixelDatatype:{UNSIGNED_BYTE:'byte'},Sampler:{NEAREST:'nearest'}};
+  const context={_gl:gl,webgl2:true};
+  class ShadowMap{
+    constructor(){this.size=1024;this._usesDepthTexture=true;this._isPointLight=false;this._passes=Array.from({length:cascades},()=>({passState:{}}));}
+    update(frame){
+      if(this._depthAttachment?.width===this.size*2)return;
+      for(const pass of this._passes){if(pass.framebuffer&&!destroyed.includes(pass.framebuffer))pass.framebuffer.destroy();pass.framebuffer=undefined;}
+      this._depthAttachment&&=this._depthAttachment.destroy();
+      this._colorAttachment&&=this._colorAttachment.destroy();
+      this._depthAttachment=new Texture({context:frame.context,width:this.size*2,height:this.size*2,pixelFormat:'depth'});
+      const only=new Framebuffer({context:frame.context,depthStencilTexture:this._depthAttachment,destroyAttachments:false});
+      for(const pass of this._passes)pass.framebuffer=pass.passState.framebuffer=only;
+    }
+  }
+  return {C,scene:{context,shadowMap:new ShadowMap()},made,destroyed,frame:{context}};
+}
+
+test('the sun shadow map gets a colour side, so that no program is translated again at its first draw into it',async()=>{
+  const {prepareShadowTarget}=await import('../../../visualization/web/parallel_shader_compile.js');
+  const {C,scene,made,destroyed,frame}=shadowScene(),shadow=scene.shadowMap;
+  assert.equal(prepareShadowTarget(C,scene),true);
+  assert.equal(made.length,0,'nothing is made while there is no shadow');
+  shadow.update(frame);
+  const depth=shadow._depthAttachment,target=shadow._passes[0].framebuffer,[colour]=target.colorTextures;
+  assert.equal(target.depthStencilTexture,depth,'the shadow is read from the same depth texture');
+  assert.deepEqual([colour.width,colour.height,colour.pixelFormat,colour.pixelDatatype],[2048,2048,'red','byte']);
+  for(const pass of shadow._passes){assert.equal(pass.framebuffer,target);assert.equal(pass.passState.framebuffer,target);}
+  assert.equal(destroyed.length,1,'only the target without a colour side goes');
+  const count=made.length;
+  shadow.update(frame);
+  assert.equal(made.length,count,'and it stays: nothing is made in the frames after');
+  shadow.size=2048;
+  shadow.update(frame);
+  const next=shadow._passes[0].framebuffer;
+  assert.ok(destroyed.includes(colour)&&destroyed.includes(depth)&&destroyed.includes(target),'the old size leaves nothing behind');
+  assert.equal(next.colorTextures[0].width,4096);
+  assert.equal(next.depthStencilTexture,shadow._depthAttachment);
+});
+
+test('a shadow map keeps its own target on other drivers and versions, and where the colour side does not fit',async()=>{
+  const {prepareShadowTarget}=await import('../../../visualization/web/parallel_shader_compile.js');
+  for(const [options,version]of [[{renderer:'Metal'},'1.143.0'],[{},'1.144.0']]){
+    const {C,scene}=shadowScene(options),native=scene.shadowMap.update;
+    assert.equal(prepareShadowTarget({...C,VERSION:version},scene),false);
+    assert.equal(scene.shadowMap.update,native);
+  }
+  const {C,scene,made,destroyed,frame}=shadowScene({complete:false}),shadow=scene.shadowMap,native=shadow.update;
+  assert.equal(prepareShadowTarget(C,scene),true);
+  shadow.update(frame);
+  assert.equal(shadow._passes[0].framebuffer.colorTextures,undefined);
+  assert.equal(shadow._colorAttachment,undefined);
+  assert.equal(destroyed.length,2,'the refused pair is given back');
+  assert.equal(shadow.update,native,'and it is not tried again every frame');
+  assert.equal(prepareShadowTarget(C,{context:scene.context}),false,'a scene without a shadow map');
 });
 
 test('initial material staging waits for local reflections but has a bounded fallback for an unavailable probe',async()=>{
@@ -637,6 +720,251 @@ test('only an adopted program detaches pending-deletion source handles after ref
  gl.done.add(gl.calls.at(-1)[1]);
  assert.ok(compiler.warm(gl,changed,9));
  assert.deepEqual(removed,[[gl.VERTEX_SHADER,'vs'],[gl.FRAGMENT_SHADER,'fs']]);
+});
+
+// A card whose driver is still busy: the fence after a frame with first draws is answered `answer()` ms later.
+function firstDrawScene({renderer='ANGLE (Direct3D11)',answer=()=>30,parts=9,linked=()=>true,translating=()=>true}={}){
+  const {C}=cesium(),gl=glWith(),known=gl.getExtension,fences=[],drawn=[];
+  C.VERSION='1.143.0';
+  C.Cartesian3=class {
+    constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}
+    static multiplyByScalar(v,s,o){return Object.assign(o,{x:v.x*s,y:v.y*s,z:v.z*s});}
+    static add(a,b,o){return Object.assign(o,{x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});}
+  };
+  C.BoundingSphere=class {constructor(center,radius){Object.assign(this,{center,radius});}};
+  let clock=0,frames=0;
+  gl.getExtension=name=>name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:9}:known(name);
+  Object.assign(gl,{SYNC_STATUS:20,SIGNALED:1,SYNC_GPU_COMMANDS_COMPLETE:21,getParameter:()=>renderer,flush(){},
+    fenceSync:()=>{const fence={until:clock+answer(fences.length,drawn.filter(d=>d.passState!==passState).length)};fences.push(fence);return fence;},
+    getSyncParameter:fence=>clock>=fence.until?1:0,deleteSync:fence=>{assert.ok(!fence.gone);fence.gone=true;}});
+  C.DrawCommand.shallowClone=draw=>Object.assign(new C.DrawCommand({}),draw);
+  // The engine's own state: a scissor it takes to be on already is not switched on again (RenderState.partialApply).
+  let scissor=false,applied;
+  Object.assign(gl,{SCISSOR_TEST:22,disable(what){if(what===22)scissor=false;}});
+  C.DrawCommand.prototype.execute=function(context,passState){
+    if(passState.scissorTest!==applied){applied=passState.scissorTest;scissor=Boolean(applied?.enabled);}
+    drawn.push({draw:this,passState,scissor});
+  };
+  const compiler=compileShadersInParallel(C);
+  C.DrawCommand.prototype.aerodtParallelCompile={warm:linked,translating};
+  const scene={context:{_gl:gl},shadowMap:{enabled:true,darkness:.5},requestRender(){},updateDerivedCommands(){}},passState={framebuffer:'picture',viewport:'whole'};
+  const type=()=>Array.from({length:parts},(_,i)=>({_program:{},name:i})),kp2=type();
+  const camera={positionWC:new C.Cartesian3(10,20,30),directionWC:new C.Cartesian3(0,1,0)};
+  const airframe=(programs=kp2,options={})=>{
+    const list=programs.map((shaderProgram,i)=>new C.DrawCommand({pass:i%4===3?9:8,shaderProgram,receiveShadows:true,castShadows:true,derivedCommands:{}}));
+    const model={ready:true,update(frame){frame.commandList.push(...list);}},original=model.update;
+    let complete=0;
+    stageAirframe(C,scene,model,()=>{complete++;},{now:()=>clock,...options});
+    // One frame: what the engine is given, the draws it then makes of it, and what they were clipped to.
+    return {list,done:()=>model.update===original,complete:()=>complete,frame(sun=false,{first=true,last=true}={}){
+      const frame={commandList:['ground'],passes:{render:true},frameNumber:first?++frames:frames,shadowState:{lightShadowsEnabled:sun},afterRender:[],camera};
+      model.update(frame);drawn.length=0;
+      const draws=frame.commandList.slice(1),whole=draws.filter(d=>list.includes(d)),tries=draws.filter(d=>!list.includes(d));
+      for(const d of draws)d.execute(scene.context,passState);
+      const lit=draws.map(d=>d.receiveShadows),places=tries.map(({boundingVolume:b,occlude})=>[b.center.x,b.center.y,b.center.z,b.radius,occlude]);
+      frame.afterRender.forEach(f=>f());if(last)clock+=33;
+      return {whole:whole.length,tries:tries.map(d=>d.shaderProgram.name),lit,places,clipped:drawn.filter(d=>d.passState!==passState),drawn:drawn.length,scissor};
+    }};
+  };
+  assert.ok(compiler);
+  return {C,airframe,type,fences,passState,scene,wait:ms=>{clock+=ms;},now:()=>clock,elsewhere:n=>{frames+=n;clock+=33*n;}};
+}
+
+test('every program of an aircraft is drawn once in the corner, a few a frame, before the aircraft appears',()=>{
+  const {airframe,passState,fences}=firstDrawScene(),kp2=airframe();
+  const seen=[];
+  for(let n=0;n<20&&!kp2.complete();n++){
+    const f=kp2.frame();
+    if(kp2.complete()){assert.equal(f.whole,9);assert.equal(f.clipped.length,0);break;}
+    assert.equal(f.whole,0,'the lighter exterior still stands');
+    assert.equal(f.clipped.length,f.tries.length);
+    for(const {passState:own} of f.clipped){
+      assert.deepEqual({...own},{...passState,scissorTest:{enabled:true,rectangle:{x:0,y:0,width:1,height:1}}});
+    }
+    assert.ok(f.clipped.every(d=>d.scissor),'each of them, also the second in a row');
+    assert.equal(f.scissor,false,'and the scissor is off again: the engine may resolve the whole picture next');
+    assert.ok(f.lit.every(lit=>!lit),'in the light it will appear in');
+    seen.push(f.tries);
+  }
+  assert.deepEqual(seen[0],[],'first a frame without any, to know what this screen needs anyway');
+  assert.deepEqual(seen.filter(t=>t.length),[[0],[1,2],[3],[4,5],[6,8],[7]],'3 and 7 are glass, which the engine draws with two programs');
+  assert.equal(passState.scissorTest,undefined);assert.ok(fences.every(f=>f.gone));
+  // The sun: the same programs in their lit kind, beside the aircraft that is already there.
+  const lit=[];
+  for(let n=0;n<20&&!kp2.done();n++){const f=kp2.frame(true);assert.equal(f.whole,9);if(f.tries.length)lit.push(f.tries);}
+  assert.equal(lit.flat().length,9);assert.ok(kp2.done());
+  assert.ok(kp2.list.every(d=>d.receiveShadows&&d.castShadows));
+  // The next aircraft of this type has nothing left to try.
+  const next=airframe();next.frame(true);assert.equal(next.complete(),1);
+  next.frame(true);assert.ok(next.done());
+});
+
+// The numbers of programs an aircraft tries, frame by frame, until it appears. NINE: those of nine parts, two of them glass,
+// on a screen that answers every time as quickly as without any.
+const NINE=[1,2,1,2,2,1];
+const triesOf=(aircraft,most=400)=>{const n=[];for(let k=0;k<most&&!aircraft.complete();k++){const {tries}=aircraft.frame();if(tries.length)n.push(tries.length);}return n;};
+
+test('of aircraft prepared at the same time one follows the other, each begins with one program, and one with nothing left does not wait',()=>{
+  const {airframe,type}=firstDrawScene(),first=airframe(type()),picked=airframe(type()),turns=[],through=[],counts={first:[],picked:[]};
+  for(let n=0;n<60&&through.length<2;n++){
+    const a=first.frame(false,{last:false}).tries.length,b=picked.frame(false,{first:false}).tries.length;
+    assert.ok(!(a&&b),'one batch a frame, whoever it belongs to');
+    if(a||b){turns.push(a?'first':'picked');counts[turns.at(-1)].push(a||b);}
+    for(const [name,x] of [['first',first],['picked',picked]])if(x.complete()&&!through.includes(name))through.push(name);
+  }
+  assert.equal(through.length,2);
+  assert.deepEqual(counts,{first:NINE,picked:NINE});
+  assert.deepEqual(turns.slice(0,4),Array(4).fill('first'),'both at once would make the first as late as the last');
+  const c=airframe(type()),known=airframe();assert.ok(triesOf(known).length);
+  const again=airframe();c.frame(false,{last:false});again.frame(false,{first:false});
+  assert.equal(c.complete(),0);assert.equal(again.complete(),1);
+});
+
+test('a screen on which a single program is noticed in the answer never gets two',()=>{
+  assert.deepEqual(triesOf(firstDrawScene({answer:(n,draws)=>5+70*draws}).airframe()),Array(9).fill(1));
+});
+
+test('a late answer leaves the driver alone for twice the delay, and it begins again with one',()=>{
+  const {airframe,now}=firstDrawScene({answer:n=>n===2?630:30}),kp2=airframe(),log=[];
+  for(let n=0;n<80&&!kp2.complete();n++){const at=now(),{tries}=kp2.frame();if(tries.length)log.push([at,tries.length]);}
+  assert.deepEqual(log.map(l=>l[1]),[1,2,1,2,2,1]);
+  const pause=log[2][0]-log[1][0];
+  assert.ok(pause>=3*(630-33)&&pause<3*700,String(pause));
+  assert.equal(kp2.complete(),1);
+});
+
+test('a program is tried in front of the camera wherever the aircraft stands, and behind a loading screen only for one kept ready',()=>{
+  const {airframe,scene,type}=firstDrawScene(),far=airframe(),places=[];
+  for(const draw of far.list)draw.boundingVolume={center:{x:9e6,y:0,z:0},radius:12};
+  for(let n=0;n<40&&!far.complete();n++)places.push(...far.frame().places);
+  assert.equal(places.length,9);
+  for(const place of places)assert.deepEqual(place,[10,1020,30,1,false]);
+  assert.ok(far.list.every(d=>d.boundingVolume.center.x===9e6),'the aircraft itself stays where it is');
+  scene.aerodtCovered=true;
+  assert.deepEqual(triesOf(airframe(type())),[],'one that a flight waits for appears at once');
+  assert.deepEqual(triesOf(airframe(type(),{aside:true})),NINE,'nobody waits for one that is kept ready');
+});
+
+test('the programs are left to the graphics driver for half as long as their links took, at most ten seconds',()=>{
+  // The time from the last link to the first draw of a program, when the links took so long.
+  const waits=(ms,translating)=>{
+    let linking=true;
+    const scene=firstDrawScene({answer:()=>30,linked:()=>!linking,translating}),plane=scene.airframe(),from=scene.now();
+    while(scene.now()-from<ms)assert.deepEqual(plane.frame().tries,[]);
+    linking=false;const linked=scene.now();
+    for(let k=0;k<4000;k++)if(plane.frame().tries.length)return scene.now()-linked;
+  };
+  for(const [links,least,most] of [[0,0,300],[4000,1900,2400],[60000,9900,10400]]){
+    const wait=waits(links);assert.ok(wait>=least&&wait<=most,`${links} ms of links, then ${wait} ms`);
+  }
+  assert.ok(waits(4000,()=>false)<300,'finished links that only wait for their turn say nothing about the driver');
+  // A hidden tab, or an aircraft that stood aside for a minute: only the links since then are counted.
+  let linking=true;
+  const scene=firstDrawScene({linked:()=>!linking}),plane=scene.airframe(),frames=ms=>{for(const end=scene.now()+ms;scene.now()<end;)plane.frame();};
+  frames(2000);scene.wait(60000);frames(2000);
+  linking=false;const linked=scene.now();while(!plane.frame().tries.length);
+  assert.ok(scene.now()-linked<1400,`${scene.now()-linked} ms`);
+});
+
+test('a finished link is not under way any more, also when nobody has asked about it since',()=>{
+  const {C}=cesium(),gl=glWith(),compiler=compileShadersInParallel(C);
+  assert.equal(compiler.translating(gl),false);
+  compiler.warm(gl,{...shaderProgram(),_fragmentShaderText:'#define LIGHTING_PBR\n'+'x'.repeat(30000)},8);
+  assert.equal(compiler.translating(gl),true);
+  for(const [call,program] of [...gl.calls])if(call==='link')gl.done.add(program);
+  assert.equal(compiler.translating(gl),false);
+});
+
+test('the light round an aircraft is worked out once behind the loading screen, on Direct3D only',()=>{
+  const stage=(card='ANGLE (Direct3D11)')=>{
+    const gl=glWith(),known=gl.getExtension,made=[],primitives=[],after=[];
+    gl.getExtension=name=>name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:9}:known(name);gl.getParameter=()=>card;
+    // As the engine: the six sides, their blurred copies, then the light, which is read back in the next frame.
+    class Manager {
+      constructor(){this.steps=[];made.push(this);}
+      update(){
+        assert.ok(this.position);const n=this.steps.push(scene.aerodtCovered);
+        this._irradianceTextureDirty=n===4;this._sphericalHarmonicCoefficientsDirty=n===5;
+      }
+      destroy(){this.gone=true;}
+    }
+    const C={DynamicEnvironmentMapManager:Manager,Cartesian3:{clone:v=>({...v})},SceneMode:{SCENE2D:2,SCENE3D:3}};
+    const scene={context:{_gl:gl},camera:{positionWC:{x:1,y:2,z:3}},primitives:{add(p){primitives.push(p);return p;},
+      remove(p){primitives.splice(primitives.indexOf(p),1);p.destroy();}}};
+    const links={pending:true,failed:false},on=rehearseEnvironment(C,scene,{pending:()=>links.pending,failed:()=>links.failed});
+    const frame=({passes={render:true},mode=3}={})=>{for(const p of [...primitives])p.update({passes,mode,afterRender:after});after.splice(0).forEach(f=>f());};
+    return {on,scene,links,made,primitives,frame};
+  };
+  const map=stage();assert.equal(map.on,true);
+  map.frame();map.scene.aerodtCovered=true;map.frame();assert.equal(map.made[0].steps.length,0,'its programs come first');
+  map.links.pending=false;map.frame({passes:{pick:true}});map.frame({mode:2});assert.equal(map.made[0].steps.length,0);
+  for(let n=0;n<12;n++)map.frame();
+  assert.deepEqual(map.made[0].steps,Array(6).fill(true),'until the light has been read back, and no longer');
+  assert.ok(map.made[0].gone);assert.equal(map.primitives.length,0);
+  // The loading screen went before the programs were there: nothing is done in front of anybody's eyes.
+  const late=stage();late.scene.aerodtCovered=true;late.frame();late.scene.aerodtCovered=false;late.links.pending=false;late.frame();late.frame();
+  assert.equal(late.made[0].steps.length,0);assert.ok(late.made[0].gone);assert.equal(late.primitives.length,0);
+  // One of its programs cannot be linked: whatever needs it will tell, not the loading of the map.
+  const broken=stage();broken.scene.aerodtCovered=true;Object.assign(broken.links,{pending:false,failed:true});broken.frame();broken.frame();
+  assert.equal(broken.made[0].steps.length,0);assert.equal(broken.primitives.length,0);
+  const other=stage('Apple GPU');assert.equal(other.on,false);assert.equal(other.primitives.length+other.made.length,0);
+});
+
+test('a slow screen is no busy driver, also when it was quick before',()=>{
+  for(const ms of [180,300,400,600])assert.deepEqual(triesOf(firstDrawScene({answer:()=>ms}).airframe()),NINE,`${ms} ms`);
+  // One long answer to a frame without any is the driver's doing: the next ones show what the screen needs.
+  assert.deepEqual(triesOf(firstDrawScene({answer:n=>n?30:900}).airframe()),NINE);
+  assert.deepEqual(triesOf(firstDrawScene({answer:n=>n===0?900:n===2?500:30}).airframe()),[1,1,2,1,2,1,1],'500 ms is late on a quick screen');
+  // The first aircraft in a light view, the next one when the city stands: its answers take six frames, whatever is drawn.
+  const later=firstDrawScene({answer:n=>n<7?30:180});
+  assert.deepEqual(triesOf(later.airframe()),NINE);
+  assert.deepEqual(triesOf(later.airframe(later.type())),NINE);
+  // Slower in the middle of an aircraft: once taken for a busy driver, then measured again.
+  const middle=firstDrawScene({parts:33,answer:n=>n<3?30:200}),from=middle.now();
+  triesOf(middle.airframe());
+  assert.ok(middle.now()-from<6000,String(middle.now()-from));
+});
+
+test('every aircraft begins with one program, however quick the last one was, and so do programs that were linked since',()=>{
+  const scene=firstDrawScene(),{C}=scene;
+  assert.deepEqual(triesOf(scene.airframe()),NINE);
+  assert.deepEqual(triesOf(scene.airframe(scene.type())),NINE);
+  // Pictures arrive: the draws are made anew with programs that are not linked yet.
+  const s4=scene.airframe(scene.type()),n=[];let linking;
+  C.DrawCommand.prototype.aerodtParallelCompile.warm=(_,program)=>!(linking>0&&String(program.name).startsWith('new'));
+  for(let k=0;k<200&&!s4.complete();k++){
+    if(n.length===3&&linking===undefined){linking=20;s4.list.forEach((d,i)=>{d.shaderProgram={_program:{},name:'new '+i};});}
+    const {tries}=s4.frame();if(tries.length)n.push(tries.length);
+    if(linking)linking--;
+  }
+  assert.deepEqual(n,[1,2,1,...NINE]);
+});
+
+test('frames that belong to another view of the scene lie between two of the aircraft',()=>{
+  const scene=firstDrawScene(),kp2=scene.airframe(),n=[];
+  for(let k=0;k<60&&!kp2.complete();k++){const {tries}=kp2.frame();if(tries.length)n.push(tries.length);scene.elsewhere(2);}
+  assert.deepEqual(n,NINE);
+});
+
+test('nobody pays for an answer that nobody looked for, a minute in the background costs five seconds at most',()=>{
+  const scene=firstDrawScene(),gone=scene.airframe(scene.type());
+  gone.frame();gone.frame();   // away while its answer is on the way
+  scene.elsewhere(300);
+  const from=scene.now(),next=scene.airframe();let tries=[];
+  while(!tries.length)tries=next.frame().tries;
+  assert.ok(scene.now()-from<200,String(scene.now()-from));
+  const hidden=firstDrawScene(),s4=hidden.airframe();s4.frame();s4.frame();hidden.wait(60000);
+  const back=hidden.now();tries=[];
+  while(!tries.length)tries=s4.frame().tries;
+  assert.ok(hidden.now()-back<5300,String(hidden.now()-back));
+});
+
+test('other drivers draw as before, and so does an aircraft behind the loading screen',()=>{
+  const metal=firstDrawScene({renderer:'ANGLE (Apple, ANGLE Metal Renderer: Apple GPU)'}),x=metal.airframe();
+  assert.equal(x.frame().whole,9);assert.equal(x.complete(),1);
+  // Nobody sees a long frame there, and it lifts the sooner.
+  const behind=firstDrawScene(),first=behind.airframe();behind.scene.aerodtCovered=true;
+  assert.equal(first.frame().whole,9);assert.equal(first.complete(),1);
 });
 
 test('stage the pick shader for the active view and follow a depth change during loading',()=>{

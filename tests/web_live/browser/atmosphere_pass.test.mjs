@@ -615,6 +615,57 @@ test('the city air pass links off the draw path and keeps its old program throug
   assert.deepEqual(releases,shaders);assert.equal(stages.length,0);
 });
 
+const d3d='ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0)',lightSky=shader=>/CLOUD_STEPS 0/.test(shader.text);
+// Every program of the sky that was asked for, and how often each is still held.
+function skyPrograms({card=d3d,warm=()=>true}={}){
+  const made=fixture(),{air,C,scene}=made,shaders=[];
+  air.streets={stageUniforms:()=>({})};
+  scene.context={_gl:{getExtension:name=>name==='KHR_parallel_shader_compile'||name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:1}:null,getParameter:()=>card},
+    createViewportQuadCommand(source){
+      const shaderProgram={text:source.sources[0],held:1,destroy(){this.held--;}};
+      shaders.push(shaderProgram);return {shaderProgram};
+    }};
+  C.ShaderSource=class {constructor(options){Object.assign(this,options);}};
+  C.DrawCommand=class {};
+  C.DrawCommand.prototype.aerodtParallelCompile={warm:(gl,shader)=>warm(shader)};
+  scene.frameState={frameNumber:4};
+  return {...made,shaders};
+}
+
+test('the automatic quality links the light sky one level ahead, on Direct3D only',()=>{
+  const skies=(card,...looks)=>{
+    const {air,ticks,shaders}=skyPrograms({card}),steps=[];
+    for(const [quality,tier] of looks){
+      air.apply({style:'realistic',quality},tier);ticks[0]();
+      steps.push(shaders.map(s=>lightSky(s)?'light':'full').join(' ')+`, kept ${shaders.filter(s=>s.held).length}`);
+    }
+    air.destroy();
+    assert.ok(shaders.every(s=>s.held===0),'nothing is kept after the end');
+    return steps;
+  };
+  // Balanced: the light one follows the full one, once. Falling behind draws it, and nothing is held any longer.
+  assert.deepEqual(skies(d3d,['auto','medium'],['auto','medium'],['auto','low']),['full light, kept 1','full light, kept 1','full light light, kept 0']);
+  assert.deepEqual(skies(d3d,['auto','high']),['full, kept 0'],'a display that is well ahead does not need it yet');
+  assert.deepEqual(skies(d3d,['medium','medium']),['full, kept 0'],'a level that was chosen stays');
+  assert.deepEqual(skies('Apple GPU',['auto','medium']),['full, kept 0']);
+});
+
+test('a light sky that fails to link stops nothing, and one in use is held until it has been drawn',()=>{
+  const broken=skyPrograms({warm(shader){if(lightSky(shader))throw new Error('Program failed to link.');return true;}});
+  broken.air.apply({style:'realistic',quality:'auto'},'medium');
+  assert.doesNotThrow(()=>{for(let n=0;n<3;n++)broken.ticks[0]();},'the engine stops drawing for good when a frame throws');
+  assert.deepEqual(broken.shaders.map(s=>s.held),[0,0],'nor is it asked for again in every frame');
+  broken.air.destroy();
+  const {air,C,ticks,stages,shaders}=skyPrograms();
+  C.PostProcessStage=class extends C.PostProcessStage {ready=false;};   // until the engine has drawn with it
+  air.apply({style:'realistic',quality:'auto'},'medium');ticks[0]();
+  air.apply({style:'realistic',quality:'auto'},'low');ticks[0]();ticks[0]();
+  assert.deepEqual(shaders.filter(lightSky).map(s=>s.held),[1,0],'a page that keeps no unused programs would lose it');
+  stages[0].ready=true;ticks[0]();
+  assert.ok(shaders.every(s=>s.held===0));
+  air.destroy();
+});
+
 test('an unsupported driver keeps Cesium in charge of linking',()=>{
   const {air,C,scene,stages}=fixture();
   air.streets={stageUniforms:()=>({})};

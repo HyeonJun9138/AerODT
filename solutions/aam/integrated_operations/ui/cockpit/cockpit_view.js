@@ -13,6 +13,8 @@ import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {lookThroughGlass,seatGlassShader,seatGlassUniforms,withSeatGlass} from '../../../flight_simulation/ui/seat_glass.js';
 const assignChanged=(object,key,value)=>{if(object[key]!==value)object[key]=value;};
 const SEAT_COVER_MS=150;
+// How long the seat may be waited for: as long as a model may wait for its programs (entity_scene.js). It can be cancelled.
+const SEAT_WAIT_MS=60000;
 // The eye and glass travel in the same rigid cabin frame. World translation or
 // aircraft yaw does not change their CSS projection. Unknown/non-rigid cameras
 // keep the ordinary projection path rather than guessing their geometry.
@@ -288,7 +290,7 @@ export class CockpitView {
   }
   const live=Boolean(item);if(live?!this.eligible(item):!this.singleEligible())return false;
   this.pendingEntry={item:live?item:null,plan:live?null:l.plan,assetId:live?item.assetId:l.plan.aircraft?.asset_id,
-   selected:g.selected,continuity:live?item.entity.continuity_id:null,deadline:now+20000,nextPrepare:now};
+   selected:g.selected,continuity:live?item.entity.continuity_id:null,deadline:now+SEAT_WAIT_MS,nextPrepare:now};
   this.button.textContent='조종석 준비 중 (취소)';this.button.setAttribute('aria-busy','true');this.button.disabled=false;this.advanceEntry(now);return true;
  }
  cancelEntry(){

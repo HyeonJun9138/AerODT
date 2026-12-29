@@ -85,7 +85,7 @@ test('cold cockpit intent prepares the selected detailed rig and waits for its t
  item.modelTexturesReady=true;v.update(120);assert.equal(v.active,true);
 });
 test('a cancelled, failed, expired or reselected cockpit intent cannot enter later',()=>{
- for(const change of [(v,g)=>g.selected='else',(v,g,i)=>i.failed=true,(v,g,i)=>i.entity.continuity_id++,v=>v.exit(),v=>v.requestEntry(12),v=>v.update(30000)]){
+ for(const change of [(v,g)=>g.selected='else',(v,g,i)=>i.failed=true,(v,g,i)=>i.entity.continuity_id++,v=>v.exit(),v=>v.requestEntry(12),v=>v.update(61000)]){
   const {v,g,item}=fixture();item.modelVariant='distant';v.requestEntry(10);
   change(v,g,item);item.modelVariant='full';v.update(100);assert.equal(v.active,false);assert.ok(!v.pendingEntry);
  }

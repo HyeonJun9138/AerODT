@@ -78,6 +78,11 @@ const glyphCell = (x, y, width) => screenCell(x, y, width, ICON_SIZE_PX);
 export const ENTITY_PERFORMANCE_DEFAULTS = Object.freeze({maxModels:24,maxDetailedModels:10,maxResidentModels:48,
   modelCacheSeconds:20,modelLoads:2,movingModelLoads:1,rotorMinPixels:12});
 export const MODEL_PREPARATION_TIMEOUT_MS=10000;
+// A model that is ready and only waits for its programs has longer, if somebody is with the aircraft or it is prepared
+// for later. They are linked a few at a time beside the frames (parallel_shader_compile.js): on four slow processors a
+// KP-2A took more than ten seconds, was given up and begun again five seconds later, and only its light exterior was
+// ever seen (2026-12-29).
+export const MODEL_PROGRAMS_TIMEOUT_MS=60000;
 // Longer than this between two frames, and the map was not drawn: a hidden tab, a page that covers it.
 const STILL_MS=1000;
 // How long one `prepareFocus` keeps an unready model from being retired for
@@ -708,11 +713,11 @@ export class EntityScene {
         // An anchor taken out of the frames while a hand moves the map (settleWarmAssets) is not late, nor is one that
         // no frame was drawn for (allowForStillness).
         const wait=entry.wait=()=>{entry.timer=setTimeout(()=>entry.apart||performance.now()-(this.drawnAt??Infinity)>STILL_MS?
-          wait():this.finishWarmAsset(entry,true),MODEL_PREPARATION_TIMEOUT_MS);};
+          wait():this.finishWarmAsset(entry,true),entry.staged&&model.ready===true?MODEL_PROGRAMS_TIMEOUT_MS:MODEL_PREPARATION_TIMEOUT_MS);};
         wait();
         // Its programs are linked beside the frames and its draws withheld (parallel_shader_compile.js). Where the
         // driver cannot do that, it is drawn for a moment under the ground instead.
-        entry.staged=stageAirframe(C,scene,model,()=>{entry.linked=true;model.show=false;return false;});
+        entry.staged=stageAirframe(C,scene,model,()=>{entry.linked=true;model.show=false;return false;},{aside:true});
         model.show=entry.staged;
         const shown=()=>{if(this.disposed || !entry.pending || entry.model!==model)return;
           clearTimeout(entry.timer);wait();
@@ -747,20 +752,30 @@ export class EntityScene {
     const models=this.layers.uam.models;
     if(apart)withdrawModel(models,entry.model);else models.add(entry.model);
     entry.apart=apart;
+    if(!apart&&entry.pending&&entry.wait){clearTimeout(entry.timer);entry.wait();}   // the time it stood aside does not count
   }
   // Every frame: finished anchors are put aside, and the work on the others stops while a hand moves the map.
   settleWarmAssets(now) {
-    for(const entry of this.warmed?.values()??[])this.settleWarmAsset(entry,now);
-    for(const entry of this.rigs?.values()??[])this.settleWarmAsset(entry,now);
+    const aside=this.modelsMoving===true||Boolean(this.pickedOnItsWay());
+    for(const entry of this.warmed?.values()??[])this.settleWarmAsset(entry,now,aside);
+    for(const entry of this.rigs?.values()??[])this.settleWarmAsset(entry,now,aside);
     this.prepareRigs(now);
   }
-  settleWarmAsset(entry,now) {
+  // The aircraft somebody has picked or flies, while its programs are being linked. They are linked a few at a time,
+  // and the first in the collection takes every place that gets free: what is only kept ready for later stands aside,
+  // and the others have no longer than they had.
+  pickedOnItsWay() {
+    for(const item of this.upgradingModels??[])
+      if((item.selected||this.pilotOwned(item))&&item.upgrade?.staging&&!item.upgrade.exterior&&item.upgrade.model?.ready!==false)return item;
+    return null;
+  }
+  settleWarmAsset(entry,now,aside=this.modelsMoving===true) {
     if(!entry.pending || !entry.model)return;
     if(entry.broken){entry.broken=false;this.finishWarmAsset(entry,true);return;}
     if(entry.rebuilding){entry.rebuilding=false;return;}
     if((entry.linked || entry.showUntil && now>=entry.showUntil) &&
        (entry.textureReady||entry.model.texturesReady===true))this.finishWarmAsset(entry);
-    else this.setApart(entry,this.modelsMoving===true);
+    else this.setApart(entry,aside);
   }
   // The aircraft a cabin rig could be wanted for next: those drawn as models in this view, the selected one
   // first and then the largest. A type with a full rig on the map already has its files and programs resident.
@@ -1103,16 +1118,20 @@ export class EntityScene {
   }
   promoteDetailedModels(now=performance.now()) {
     if(!this.upgradingModels?.size)return;
+    const picked=this.pickedOnItsWay();
     for(const item of [...this.upgradingModels]){
       const upgrade=item.upgrade;if(!upgrade)continue;
       // Somebody is with the aircraft again: it keeps the rig it still has.
       if(upgrade.exterior&&item.modelVariant==='full'&&this.wantsFullRig(item)){this.discardDetailedUpgrade(item);continue;}
       // The file has its own, longer limit (loadVisualModel). Ended here with it, a 40 MB cabin that needs more than
       // ten seconds of the line would be cut off and begun again for ever. One nobody is with any more is let go.
-      if(!upgrade.model&&!upgrade.exterior&&!this.wantsFullRig(item)&&now>=(item.modelHeldUntil??0)&&!this.destinationItems?.has(item)){
+      const awaited=upgrade.exterior||this.wantsFullRig(item)||now<(item.modelHeldUntil??0)||this.destinationItems?.has(item);
+      if(!upgrade.model&&!awaited){
         this.discardDetailedUpgrade(item);continue;
       }
-      if(upgrade.error||now-(upgrade.arrivedAt??now)>=MODEL_PREPARATION_TIMEOUT_MS){
+      const linking=awaited&&upgrade.model&&upgrade.model.ready!==false&&(!picked||picked===item);
+      const limit=linking?MODEL_PROGRAMS_TIMEOUT_MS:MODEL_PREPARATION_TIMEOUT_MS;
+      if(upgrade.error||now-(upgrade.arrivedAt??now)>=limit){
         this.onModelPrepared?.(0,true);
         this.discardDetailedUpgrade(item);item.upgradeRetryAt=now+5000;
         if(upgrade.compact)item.compactFailed=true;

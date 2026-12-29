@@ -760,5 +760,15 @@
       "The map opens sooner. Unchanged files are not checked again on later visits, and a single late ground photo is not waited for.",
       "In live monitoring the aircraft dots move together with the map while it is dragged."
     ]
+  },
+  {
+    "ko": [
+      "기체를 따라가기 시작할 때 화면이 1~2초 멈출 수 있던 것을 줄였습니다. 그림자를 처음 그릴 때 셰이더를 다시 번역하지 않습니다.",
+      "처음 보는 기체의 정밀 모델은 셰이더를 조금씩 나눠 준비한 뒤에 나타납니다. 느린 PC에서 여러 초 멈추던 것을 줄였고, 가벼운 외형만 계속 보이던 것을 고쳤습니다."
+    ],
+    "en": [
+      "Fewer stops of one to two seconds when the map begins to follow an aircraft. Shaders are no longer translated again when a shadow is first drawn.",
+      "The detailed model of an aircraft seen for the first time is prepared in small steps before it appears. On slow computers this shortens stops of several seconds, and the light exterior no longer stays for good."
+    ]
   }
 ]
