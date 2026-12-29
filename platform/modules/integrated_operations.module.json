@@ -32,10 +32,12 @@
   "owns": [
     "communication/web/domains/uam/operations_watch_routes.py",
     "tools/build_aam_watch.py",
+    "tools/plan_aam_watch.py",
     "tools/record_aam_region.py",
     "docs/adr/20261217_aam_watch.md",
     "tests/web_live/browser/operations_watch.test.mjs",
     "tests/web_live/test_operations_watch.py",
+    "tests/web_live/test_plan_aam_watch.py",
     "solutions/aam/integrated_operations/ui/operations/vertiport_schedule.js",
     "docs/adr/20261217_vertiport_actual_times.md",
     "tests/web_live/test_skid_transport.py",

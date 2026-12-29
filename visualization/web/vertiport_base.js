@@ -18,6 +18,7 @@
 import {facadeWall} from './vertiport_shell.js';
 import {RoofWindsock} from './vertiport_windsock.js';
 import {GLASS_ALPHA, LIGHT_ALPHA, structureFragment, sunLit, surfaceWeather} from './vertiport_materials.js';
+import {displayOnly} from './display_only.js';
 
 // A building shorter than this keeps the plain clad wall it has today: below
 // about three storeys there is no room for a colonnade under the deck, and a
@@ -708,12 +709,13 @@ export class BaseStructures {
     for (const {tier, reach, translucent} of TIERS) {
       const groups = mesh.groups.filter(group => group.tier === tier);
       if (!groups.length) continue;
-      const make = at => ({reach, tier, primitive: this.scene.primitives.add(new C.Primitive({
+      const make = at => {const part = new C.Primitive({
         geometryInstances: groups.map(group => instance(group, `${BASE_ID(id)}:${tier}`)), modelMatrix: C_clone(C, at),
         // A see-through sheet is one face seen from either side; everything
         // else here is a closed solid or a plate drawn on both of its sides.
         appearance: this.appearance(tier, fade),
-        asynchronous: false, allowPicking: !translucent, show: this.visible}))});
+        asynchronous: false, allowPicking: !translucent, show: this.visible});
+        return {reach, tier, primitive: this.scene.primitives.add(translucent ? displayOnly(part) : part)};};
       if (this.paced && Number.isFinite(far) && !stood.has(tier)) later.push({reach, make});
       else extras.push(make(matrix));
     }

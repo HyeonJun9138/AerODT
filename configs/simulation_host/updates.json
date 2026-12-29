@@ -770,5 +770,19 @@
       "Fewer stops of one to two seconds when the map begins to follow an aircraft. Shaders are no longer translated again when a shadow is first drawn.",
       "Detailed models seen for the first time are prepared in small steps. Slow computers stop for less time and no longer keep showing only the light exterior."
     ]
+  },
+  {
+    "ko": [
+      "기체를 누르면 다가가면서 진행 방향 뒤로 함께 돌아 들어갑니다. 도착한 뒤에 한 번 더 돌지 않습니다.",
+      "단일 비행, 조종석에서 나올 때, 홈 단추도 한 동작으로 움직입니다. 가는 도중에 화면을 만지면 그 자리에서 부드럽게 멈춥니다.",
+      "버티포트 가까이에서 바닥을 눌러도 그 버티포트가 선택됩니다. 이미 크게 보일 때는 시야가 그대로 있습니다.",
+      "실시간 모니터링의 하루를 새로 계산했습니다. 밤 11시 30분까지 모두 2,944편이고 그중 1,126편이 KP-2A입니다."
+    ],
+    "en": [
+      "The view turns in behind a pressed aircraft while it comes closer. Nothing turns once more after the arrival.",
+      "A single flight, leaving the cockpit and the home button move in one go as well. A hand on the way stops the view gently where it is.",
+      "Close to a vertiport, a press on its floor selects it too. The view stays where it is when the vertiport is already large.",
+      "The day in live monitoring is new: 2,944 flights until 23:30, 1,126 of them with the KP-2A."
+    ]
   }
 ]

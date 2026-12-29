@@ -142,7 +142,7 @@ test('the map reads the frame time where a frame begins and places what moves at
   assert.match(frame,/const shown=this\.frameShown\?\?\(this\.frameClock\?\?=new FrameClock\(\)\)\.read\(now\);this\.frameShown=null;\s*\n\s*this\.entityScene\?\.samples\?\.beginFrame\?\.\(shown\);/,
     'one step of the display cursor per frame, at the frame time');
   for(const call of ['this.cockpit?.update(shown);','this.stepApproach(shown,{maxStep:50})','this.entityScene.refreshPosition(centred,shown);',
-    'this.springTarget(this.fleetTarget(centred),this.selected,shown,','this.followFlight(this.followedFlightSample,{now:shown});','this.entityScene.updateLod(this.selected,shown,'])
+    'this.springTarget(this.fleetTarget(centred,this.hullShare(centred,shown)),this.selected,shown,','this.followFlight(this.followedFlightSample,{now:shown});','this.entityScene.updateLod(this.selected,shown,'])
     assert.ok(frame.includes(call),call);
   // The frame timing and the glide keep the moment the code runs.
   for(const call of ['this.timing.record(now);','this.glideCamera(now);'])assert.ok(frame.includes(call),call);

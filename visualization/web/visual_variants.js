@@ -15,10 +15,11 @@ function fnv1a(text) {
 }
 
 // The asset to draw for a scenario aircraft; any other entity, or a variant the library does not list, keeps
-// the entity's own asset.
+// the entity's own asset. A replay that shows an aircraft under another name also gives the one it was simulated
+// under (variant_id), because a carrier came only for those that stood on skids there.
 export function displayAssetId(entity, assets) {
   const id = entity?.visual_asset_id, variants = VARIANTS[id];
   if (!variants || entity?.source !== 'scenario') return id;
-  const pick = variants[fnv1a(String(entity.entity_id ?? '')) % variants.length];
+  const pick = variants[fnv1a(String(entity.variant_id ?? entity.entity_id ?? '')) % variants.length];
   return !assets || assets.has?.(pick) ? pick : id;
 }

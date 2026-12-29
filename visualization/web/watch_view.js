@@ -74,6 +74,8 @@ export class WatchView {
     if (!WATCH_VIEWS.includes(view)) return this.end();
     if (view !== this.view) {this.stand = null; this.at = null; this.glass = NaN;}
     if (view === 'top' && this.view !== 'top') {this.height = NaN; this.shown = NaN;}
+    // On its way to a single flight: this view takes over from where that move ends.
+    if (this.globe.exteriorPullback?.ride) this.globe.exteriorPullback.ride.duration = 0;
     this.view = view;
     this.globe.cameraGlide?.reset();
     this.globe.viewer.scene.requestRender?.();

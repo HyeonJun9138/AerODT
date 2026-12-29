@@ -3,6 +3,7 @@
 import {FULL_WIND_MPS, SOCK, sockSegments} from './drone_windsock.js';
 import {DEFAULT_SCENE_LOOK, skyConditions} from './scene_look.js';
 import {structureFragment, surfaceWeather} from './vertiport_materials.js';
+import {displayOnly} from './display_only.js';
 
 const SCALE = 1.2, BRIDLE = 0.5, SIDES = 24;
 const STEP = SCALE * SOCK.length / SOCK.stripes;
@@ -201,11 +202,11 @@ export class RoofWindsock {
       indices: new Uint16Array(indices), primitiveType: C.PrimitiveType.TRIANGLES,
       boundingSphere: new C.BoundingSphere(C.Cartesian3.ZERO, 3),
     });
-    this.primitive = scene.primitives.add(new C.Primitive({
+    this.primitive = scene.primitives.add(displayOnly(new C.Primitive({
       geometryInstances: new C.GeometryInstance({geometry}), appearance: this.appearance(lit),
       modelMatrix: C.Matrix4.multiplyByTranslation(matrix, this.offset, new C.Matrix4()),
       asynchronous: false, allowPicking: false,
-    }));
+    })));
   }
 
   draw() {

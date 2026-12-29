@@ -45,7 +45,8 @@ export class VertiportPanel {
     this.scheduleError=schedule.status==='rejected';
     this.updateLive();
   }
-  async showInfo(id){
+  // `pressed`: opened by a press on the map, on a vertiport that is in view.
+  async showInfo(id,{pressed=false}={}){
     this.closeInfo();
     const token=this.infoToken=(this.infoToken??0)+1;
     this.info=this.el('section',{class:'vp-selection-info',role:'dialog','aria-label':'버티포트 실시간 정보'});
@@ -58,7 +59,7 @@ export class VertiportPanel {
     this.start();
     await this.refresh();
     if(token!==this.infoToken||!this.info)return;
-    if(this.record?.id===id)this.onFocus(this.record);
+    if(this.record?.id===id)this.onFocus(this.record,{pressed});
   }
   closeInfo(){
     this.infoToken=(this.infoToken??0)+1;

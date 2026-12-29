@@ -193,7 +193,7 @@ test('the display switch and source loading remain; airspace no longer steals ho
  assert.match(globe,/setAirspaceEnabled\(enabled\)/);assert.match(globe,/this\.airspaceLayer\?\.destroy\(\)/);
  assert.doesNotMatch(app+globe+selection,/onAirspace|hoverZone|airspaceLayer\??\.hover|airspaceLayer\.pickBest|tooltip\.dataset\.zone/);
  assert.match(globe,/!picked && !editing && !this.groundPick\?airspaceBoundaryOf/);
- assert.match(globe,/routeLayer.pick\(pickThroughAirspace/);assert.match(globe,/vertiportLayer.pick\(pickThroughAirspace/);
+ assert.match(globe,/routeLayer.pick\(pickThroughAirspace/);assert.match(globe,/this\.portAt\(position,pickThroughAirspace/);
  assert.match(app,/selectionPanel.hover\(entity,pointer,airspace\)/);
  assert.match(css,/button#airspace\[aria-pressed=true\]/);
 });

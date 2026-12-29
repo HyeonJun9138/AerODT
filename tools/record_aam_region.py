@@ -7,7 +7,6 @@ import io
 import json
 import os
 import time
-from collections import Counter
 from pathlib import Path
 import sys
 
@@ -18,12 +17,11 @@ if __name__ == "__main__":
 from communication.python import processor_classes
 from data.simulation.operations_records import OperationsHistory
 from data.simulation.storage_layout import operator_workspace
-from data.settings.decision_settings import DecisionSettings
 from data.settings.operating_profile_settings import OperatingProfileSettings
 from data.terrain.local_dem import LocalDem
 from models import flight_schedule, route_network, vertiport_layout
 from models.operations_buildings import OperationsBuildings
-from engine.simulation import rotation_parking
+from engine.simulation import decision_policy, rotation_parking
 from engine.simulation.scenario_engine import HOLD_PHASES, ScenarioEngine
 from solutions.aam.integrated_operations.mission.ground_control import VertiportGroundControl
 from solutions.aam.integrated_operations.mission.integrated_operations_plan import OperationsPlanner, EXISTING_REGIONS
@@ -116,56 +114,18 @@ def write_dispatch(directory, schedule):
         json.dumps(dict(schedule_id=schedule['schedule_id'], legs=legs)), encoding='utf8')
 
 
-SEOUL_ENTRY_SPACING_S = 240
-
-
-def recording_policy(policy, region, *, recover=False, spacing_s=SEOUL_ENTRY_SPACING_S):
-    """Meter the Seoul recording at the stand before sharing congested approach paths."""
-    if region != "seoul" or recover:
-        return policy
-    # Separate pad queues let converging arrivals compete with departures at
-    # mixed-use ports. Apply the existing PSU rules to the offline run only.
-    psu = policy.get("psu", {})
-    return {**policy, "psu": {**psu, "entry_per_fato": False,
-            "entry_spacing_s": max(spacing_s, psu.get("entry_spacing_s", 0.)),
-            "arrival_sequence_policy": "reserve"}}
-
-
-def recording_ports(ports, network, schedule):
-    """Keep long outbound taxis off the inbound pads at fully connected mixed hubs."""
-    links = {(edge["from"], edge["to"]) for edge in network["links"]}
-    result = []
-    for port in ports:
-        result.append(port)
-        pads = port["layout"]["fatos"]
-        if len(pads) < 4 or any(pad["role"] != "both" for pad in pads):
-            continue
-        place = port["id"]
-        outgoing = [f for f in schedule["flights"] if f["origin"] == place]
-        incoming = [f for f in schedule["flights"] if f["destination"] == place]
-        if not outgoing or not incoming or any(len(f.get("route_path") or ()) < 3 for f in outgoing+incoming):
-            continue
-        # Retain the scheduled corridors. Never split a hub if an endpoint
-        # would lose its link to a scheduled first or last waypoint.
-        nodes = {f"fato:{place}:{pad['id']}" for pad in pads}
-        if (any((n, f["route_path"][1]) not in links for n in nodes for f in outgoing)
-                or any((f["route_path"][-2], n) not in links for n in nodes for f in incoming)):
-            continue
-        departures = Counter(f["departure_fato"] for f in outgoing)
-        arrivals = Counter(f["arrival_fato"] for f in incoming)
-        order = sorted((p["id"] for p in pads), key=lambda p: (arrivals[p]-departures[p], p))
-        takeoff = set(order[:len(order)//2])
-        assigned = [dict(p, role="takeoff" if p["id"] in takeoff else "landing") for p in pads]
-        result[-1] = dict(port, layout=dict(port["layout"], fatos=assigned))
-    return result
+def day_rules():
+    """The traffic rules of the program, for the plan of the day that everybody watches and for its flights. What the
+    operator has set for a trial of their own is no part of it."""
+    return decision_policy.validate(None)
 
 
 def recording_planner(routes, policy, survey):
-    """Use the recording's actual PSU queue and spacing during slot allocation."""
+    """Allocate the slots with the PSU rules that the day is then flown with."""
     return OperationsPlanner(routes, PsuLab(None, policy=lambda: policy), survey_factory=survey)
 
 
-def record(workspace, output, region, requests, seats, *, recover=None, plan_file=None, spacing_s=SEOUL_ENTRY_SPACING_S):
+def record(workspace, output, region, requests, seats, *, recover=None, plan_file=None):
     started = time.monotonic()
     def load(name):
         return json.loads((workspace / "simulation" / name).read_text(encoding="utf8"))
@@ -176,8 +136,7 @@ def record(workspace, output, region, requests, seats, *, recover=None, plan_fil
         local = LocalDem(Path(settings.get('local_dem_directory') or workspace / 'terrain/user_dem'))
     except (OSError, ValueError, KeyError, TypeError):
         local = None
-    policy = recording_policy(DecisionSettings(workspace / 'settings/decisions.json').read(), region,
-                              recover=bool(recover), spacing_s=spacing_s)
+    policy = day_rules()
     profile = OperatingProfileSettings(workspace / 'simulation/operating_profile.json')
     elevation = OperationsElevation(local, bare)
 
@@ -209,11 +168,7 @@ def record(workspace, output, region, requests, seats, *, recover=None, plan_fil
         schedule, ports, network = plan["schedule"], plan["scenario_vertiports"], plan["scenario_network"]
     if not schedule:
         raise ValueError("No executable flights in the selected region")
-    if region == "seoul" and not recover and policy["psu"].get("allocate_fatos", True):
-        ports = recording_ports(ports, network, schedule)
     print('scheduled', len(schedule['flights']), flush=True)
-    if not recover and region == 'seoul':
-        print('Shared arrival queue, spacing (s)', policy['psu']['entry_spacing_s'], flush=True)
     workers = settings.get('scenario_physics_workers')
     if workers == 'auto':
         workers = None
@@ -349,14 +304,12 @@ def main(argv=None):
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--requests", type=int, default=480)
     parser.add_argument("--seats", type=int, choices=(4, 6), default=6)
-    parser.add_argument("--entry-spacing-s", type=int, choices=(150, 180, 240, 300), default=SEOUL_ENTRY_SPACING_S,
-                        help="Minimum Seoul arrival and observed departure gap in seconds")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--recover", type=Path, help="Rehearse all rotations from an archived operations directory")
     source.add_argument("--plan", type=Path, help="Record an already surveyed plan including mixed fleet assignments")
     args = parser.parse_args(argv)
     record(args.workspace or operator_workspace(ROOT), args.output, args.region, args.requests, args.seats, recover=args.recover,
-           plan_file=args.plan, spacing_s=args.entry_spacing_s)
+           plan_file=args.plan)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ export {STAIR_OPEN_S,stairHold,stairTimes} from './boarding_staff.js';
 import {movement,boardingBody,stairCount,pathHeading,turnFromRest} from './boarding_motion.js';
 import {castAsset,figureScale,nativeHeight,playClip,walkSeconds,ambientSeconds,FIGURE_LIGHT} from './people_cast.js';
 import {partyOf,TravellerProps} from './traveller_kit.js';
+import {displayOnly} from './display_only.js';
 // Render-only replay of a plan-owned schedule. No crowd simulation or polling.
 export const BOARDING_VISIBLE_M = 650;
 const TREADS = 5;
@@ -61,8 +62,8 @@ function gangway(C,run,rise,count,side,frame) {
   }
   tube(.12,aft,rail.height-rise*.12/run,run-.11,rail.height-rise*(run-.11)/run,.023,dark);
   tube(.14,aft,.468-rise*.14/run,run-.13,.468-rise*(run-.13)/run,.012,metal);
-  return new C.Primitive({geometryInstances:boxes,modelMatrix:matrices.clone(frame),asynchronous:false,
-    allowPicking:false,appearance:new C.PerInstanceColorAppearance({translucent:false,closed:true})});
+  return displayOnly(new C.Primitive({geometryInstances:boxes,modelMatrix:matrices.clone(frame),asynchronous:false,
+    allowPicking:false,appearance:new C.PerInstanceColorAppearance({translucent:false,closed:true})}));
 }
 
 // A busy deck opens and shuts its stairs all day, and a stair is 85 parts turned into triangles in the frame in which
@@ -158,8 +159,8 @@ export class BoardingSteps {
         geometry:C.BoxGeometry.fromDimensions({dimensions:new C.Cartesian3(depth+.01,STAIR_WIDTH_M,height),
           vertexFormat:C.PerInstanceColorAppearance.VERTEX_FORMAT}),attributes:{color,show:new C.ShowGeometryInstanceAttribute(true)}});
     });
-    return new C.Primitive({geometryInstances:boxes,asynchronous:false,allowPicking:false,
-      appearance:new C.PerInstanceColorAppearance({translucent:false,closed:true})});
+    return displayOnly(new C.Primitive({geometryInstances:boxes,asynchronous:false,allowPicking:false,
+      appearance:new C.PerInstanceColorAppearance({translucent:false,closed:true})}));
   }
   destroy() {
     if (this.primitive && !this.foldAway()) this.scene.primitives.remove(this.primitive);

@@ -343,7 +343,9 @@ def register_ground(ports, flight, points):
         if point[7] in (0, 7):
             port = ports[flight["origin"] if point[7] == 0 else flight["destination"]]
             port.setdefault("deck_m", point[3] / 10)
-    last = points[-1]
+    first, last = points[0], points[-1]
+    if first[7] == 0:
+        flight.setdefault("first_pose", [first[1] / 1e7, first[2] / 1e7, first[4] / 10, first[6] / 10, first[0] / 10])
     if (last[7] == 7 and flight.get("stand") and
             0 <= flight["in_block"] * 10 - last[0] <= 20):
         flight["stand_pose"] = [last[1] / 1e7, last[2] / 1e7, last[4] / 10]
@@ -415,6 +417,12 @@ def publish(source, facilities, output, *, ulsan=None):
                 raise ValueError(f"Nonexistent stand for {flight['id']}")
             if "stand_pose" not in flight:
                 raise ValueError(f"Missing recorded gate-in position for {flight['id']}")
+        # Before its first flight an aircraft stands where that flight begins, later where the last one ended.
+        begun = set()
+        for flight in sorted(flights, key=lambda f: f["scheduled"]):
+            if flight["aircraft"] in begun:
+                flight.pop("first_pose", None)
+            begun.add(flight["aircraft"])
         manifest["playback_seconds"] = len(manifest["airborne"]) * 60
         write("day.json.gz", manifest)
         revision = digest.hexdigest()[:20]

@@ -2,6 +2,7 @@
 // The fixed dimensions are those of build_kada_carrier.py at KP-2A's ten-metre display span.
 import {handheld} from './memory_class.js';
 import {HANDHELD_FRAME,DESKTOP_FRAME} from './performance_profile.js';
+import {displayOnly} from './display_only.js';
 const URL_GLTF = new URL('./kada_skid_carrier.glb',import.meta.url).href;
 const HALF_TRACK = .952, SHOE_X = 1.02;
 // The passenger layer polls less often than the live aircraft layer. Suppress
@@ -114,7 +115,7 @@ export class SkidCarrier {
         minimumPixelSize:0,shadows:C.ShadowMode.DISABLED,...(shader?{customShader:shader}:{})});
       if(this.closed || this.scene.isDestroyed?.()){model.destroy();done();return;}
       if(model.imageBasedLighting)model.imageBasedLighting.imageBasedLightingFactor=new C.Cartesian2(2.3,1.2);
-      this.model=this.scene.primitives.add(model);this.shader=this.unseen=shader;
+      this.model=this.scene.primitives.add(displayOnly(model));this.shader=this.unseen=shader;
       if(model.ready===false)model.readyEvent?.addEventListener(done);else done();
       this.scene.requestRender?.();
     } catch(error) {
@@ -217,7 +218,7 @@ export class SkidCarrier {
   lightRig(pose,seconds) {
     const C=this.C;
     if(!this.lights) {
-      const points=this.lights=this.scene.primitives.add(new C.PointPrimitiveCollection());
+      const points=this.lights=this.scene.primitives.add(displayOnly(new C.PointPrimitiveCollection()));
       this.lamps=[];
       for(const x of [-1,1])for(const y of [-1,1]){
         const add=(a,b,z,size)=>points.add({position:new C.Cartesian3(a*x,b*y,z),pixelSize:size,

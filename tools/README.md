@@ -72,7 +72,7 @@ $python = ".\data\workspace\environment\web_venv\Scripts\python.exe"
 | `verify_operations_diagnostics.py` | 운항 진단 계산의 재현과 속도 확인 |
 | `calibrate_uam_schedule.py`, `calibrate_uam_energy.py`, `calibrate_native_uam.py` | 운항표의 단계 시간과 에너지 값을 비행에서 측정 |
 | `calibrate_vehicle_twin_braking.py` | KP-2의 감속 거리 측정 |
-| `record_aam_region.py`, `build_aam_watch.py` | 지역 대표 하루 기록과 실시간 모니터링 자료 생성 |
+| `plan_aam_watch.py`, `record_aam_region.py`, `build_aam_watch.py` | 실시간 모니터링이 재생하는 지역별 대표 하루의 편성, 기록, 게시 |
 
 ## 개별 연구와 조사
 

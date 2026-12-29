@@ -790,11 +790,10 @@ const manualFlight=new ManualFlightSession({
        manualStowed.push(entry.node);windowWorkspace.minimize(entry);
      }
 
-   // Glide in, then settle. flyToFlight on its own arrives as fast as the range
-   // motion allows, which from far out is a lurch; the glide takes a second or
-   // two and the settle only re-establishes the follow anchor, with no motion
-   // left to make. The aircraft is parked at this point, so aiming at the
-   // sample that has arrived by the end keeps the framing honest.
+   // Glide in, then settle. The glide takes a second or two and ends in the
+   // follow camera's own place, so the settle only re-establishes the follow
+   // anchor, with no motion left to make. The aircraft is parked at this point,
+   // so aiming at the sample that has arrived by the end keeps the framing honest.
    // An airframe of the day is an ordinary scenario entity, and the cockpit
    // already knows how to enter one of those. The single-flight preview is for
    // a flight of its own; using it here would draw a second aircraft.
@@ -918,8 +917,9 @@ const mapViews=(()=>{
     const seated=globe.cockpit?.active;
     if(id==='chase'){
       globe.watchView.end();
+      // Out of the seat the camera goes out behind the aircraft and follows it: nothing else may take it there.
       if(seated)globe.cockpit.requestExterior(undefined,{track:true});
-      follow();
+      if(!seated||single())follow();
     }else if(id==='map'){
       globe.watchView.end();
       if(seated)globe.cockpit.requestExterior(undefined,{track:false});
@@ -1199,12 +1199,13 @@ window.addEventListener('pagehide',()=>livePanel.destroy(),{once:true});
 const operationsSession=new OperationsSession();
 const operationsFocus=new OperationsFocus({globe:()=>liveGlobe,readDeck:id=>operatingApi.get(id),
   notice:message=>notify('operations-focus','warning',message)});
+const PRESSED_ON_THE_MAP={pressed:true};   // one object: a second press on the same vertiport is no new request (panel_instances.js)
 const vertiportPanel=createPanel(VertiportPanel,{document,carrierFocus:operationsFocus,onFocusAircraft:id=>operationsFocus.aircraft(id),api:{list:operatingApi.list,vertiportSchedule:operatingApi.schedule,
   showSchedule:id=>operationsWatch?.showSchedule(id),
   // What the day being flown says this deck is doing. It is the server's own
   // answer, so every screen watching the same server sees the same occupancy.
   scenarioVertiport:operatingApi.vertiport},
-  selectInView:records=>liveGlobe?.vertiportInView(records),onFocus:record=>liveGlobe?.flyToVertiport(record.layout.frame),
+  selectInView:records=>liveGlobe?.vertiportInView(records),onFocus:(record,{pressed=false}={})=>liveGlobe?.flyToVertiport(record.layout.frame,undefined,{pressed}),
   onOpen:()=>{focusMode.set(false);}});
 // The rules the day is flown by, drawn as the decisions they are with the
 // numbers they turn on beside them. Each party opens it at its own chart from
@@ -1590,6 +1591,7 @@ try {
       {cache:'no-store'});return answer.ok?answer.json():null;},
     showLife:(id,board,waiting)=>globe.vertiportLayer?.showTerminalLife?.(id,board,waiting)??0,
     notify:message=>notify('deck-walk','ready',message)});
+  globe.onFoot=()=>deckWalk.walking;
   globe.cockpit=new CockpitView({weather:{validate:departureSample,presets:SCENE_WEATHER},setPanelState:applyPanelState,onViewChange:()=>{syncCameraHeight();manualFlight.panel.focusControls();},globe,Camera:CockpitCamera,Cadence:FrameCadence,Throttle:CockpitThrottle,Stick:CockpitStick,screenCorners,screenTransform,readMission:id=>id===missionId?missionDetail:null,readClock:id=>id?.startsWith('scenario:')?scenarioControl.status:null,readControls:()=>manualFlight.readControls(),readManual:()=>({sample:manualFlight.sample,plan:manualFlight.plan}),readPsu:()=>manualFlight.readPsu(),onPsu:kind=>manualFlight.requestPsu(kind),onControl:(action,value)=>manualFlight.control(action,value),onGround:action=>action==='crew_in'?deckWalk.board():manualFlight.ground(action)});
   aircraftDashboard.setControls(globe.cockpit.panel.toolbar,{view:globe.cockpit.panel.viewControls,display:globe.cockpit.panel.displayControls,onMenuOpen:()=>globe.cockpit.panel.setDockExpanded(false)});
   globe.cockpit.panel.onDockOpen=()=>aircraftDashboard.closeMenus();
@@ -1651,7 +1653,7 @@ try {
   let entitySound=null;
   window.addEventListener('pagehide',()=>void entitySound?.destroy(),{once:true});
   globe.onSoundCue=(kind,detail)=>soundCue(kind,detail);
-  globe.onVertiportPick=id=>{void vertiportPanel.showInfo(id);};globe.onVertiportPlaced=(id,info)=>simulationPanel.groundPlaced(id,info);
+  globe.onVertiportPick=id=>{void vertiportPanel.showInfo(id,PRESSED_ON_THE_MAP);};globe.onVertiportPlaced=(id,info)=>simulationPanel.groundPlaced(id,info);
   // A deck that moved took its host building out from under one route and put
   // it under another: the building reports are about a city that has gone.
   globe.onClearedGround=()=>routePanel.dropConflicts();
@@ -2889,6 +2891,8 @@ try {
     globe.setFollowCover(top,bottom);
   }
   const readFollowCover=afterPaint(measureFollowCover);
+  // The strip that opens for a pressed aircraft is part of the picture the camera is on its way to.
+  if(globalThis.ResizeObserver&&$('aircraft-dashboard'))new ResizeObserver(()=>readFollowCover()).observe($('aircraft-dashboard'));
   function syncCameraHeight(){
     const height=globe.followCameraHeight(),group=$('camera-height'),hidden=height===null;
     if(group.hidden!==hidden)group.hidden=hidden;

@@ -23,13 +23,17 @@ export const CHASE = Object.freeze({
   omega: 4,            // rad/s: a 1 Hz yaw ripple is kept to 0.29 of itself and 2 Hz to 0.09; a 10°/s turn lags 5°
   elevation_deg: 15,   // the chase view looks at the aircraft from this far above level
   below: 1 / 3,        // the aircraft sits this share of the way from the middle to the bottom of the uncovered view
-  settle_s: 0.8,       // easing in behind the aircraft
+  settle_s: 0.8,       // easing in behind the aircraft, and settle_turn_s more for coming half way round: three
+  settle_turn_s: 2.2,  // seconds in all, as the move to a pressed aircraft takes (approach_path.js turnDuration)
   lift_s: 0.25,        // time constant of the look point rising, or settling back on the aircraft
+  aside_s: 0.8,        // an aircraft whose approach was cut short glides to its place in the picture
   step_s: 0.1,         // the longest step taken at once: after a stall the spring and the lift catch up gradually
+  gap_s: 1,            // after a longer one the view is round with the aircraft at once
 });
-const RAD = Math.PI / 180;
+const RAD = Math.PI / 180, NOWHERE = Object.freeze({x: 0, y: 0, z: 0});
 export const followStyle = chaseWay;
 const wrap = degrees => degrees - 360 * Math.round(degrees / 360);
+const scaled = (a, k) => ({x: a.x * k, y: a.y * k, z: a.z * k});
 const near = (a, b) => Boolean(a && b) && Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.y - b.y) < 1e-3 && Math.abs(a.z - b.z) < 1e-3;
 
 // A heading (compass degrees) followed by a critically damped spring. The value is unwrapped: it keeps counting past
@@ -37,6 +41,8 @@ const near = (a, b) => Boolean(a && b) && Math.abs(a.x - b.x) < 1e-3 && Math.abs
 export class HeadingSpring {
   constructor(omega = CHASE.omega, step = CHASE.step_s) {this.omega = omega; this.step = step; this.reset();}
   reset() {this.at = null; this.value = NaN; this.rate = 0;}
+  // Round with it at once, counting on.
+  snap(degrees, now) {this.value = Number.isFinite(this.value) ? this.value + wrap(degrees - this.value) : degrees; this.rate = 0; this.at = now;}
   update(degrees, now) {
     if (!Number.isFinite(degrees) || !Number.isFinite(now)) return this.value;
     if (this.at === null || !Number.isFinite(this.value)) {this.value = degrees; this.rate = 0; this.at = now; return this.value;}
@@ -74,12 +80,20 @@ export function placeOffset(bearing, elevation, range, result = {x: 0, y: 0, z: 
 // up) in a picture `fovy` radians tall. Looking steeply down or up there is no lower middle to keep, so the shift
 // fades out between 45° and 75°.
 export function lookLift(offset, fovy, below = CHASE.below) {
-  const range = Math.hypot(offset.x, offset.y, offset.z);
-  if (!(range > 0) || !(fovy > 0 && fovy < Math.PI) || !Number.isFinite(below) || below === 0) return 0;
-  const elevation = Math.atan2(offset.z, Math.hypot(offset.x, offset.y)), steep = Math.abs(elevation) / RAD;
+  const elevation = Math.atan2(offset.z, Math.hypot(offset.x, offset.y));
+  return liftFor(offset, lookTilt(elevation, fovy, below));
+}
+// The same as the angle (radians) the camera looks over the aircraft, for a camera `elevation` radians above level.
+export function lookTilt(elevation, fovy, below = CHASE.below) {
+  if (!(fovy > 0 && fovy < Math.PI) || !Number.isFinite(below) || below === 0) return 0;
+  const steep = Math.abs(elevation) / RAD;
   const fade = steep <= 45 ? 1 : steep >= 75 ? 0 : (1 + Math.cos((steep - 45) / 30 * Math.PI)) / 2;
-  const theta = Math.atan(Math.max(-.6, Math.min(.6, below)) * fade * Math.tan(fovy / 2));
-  return theta ? range * Math.sin(theta) / Math.cos(elevation - theta) : 0;
+  return Math.atan(Math.max(-.6, Math.min(.6, below)) * fade * Math.tan(fovy / 2));
+}
+// The height above the aircraft of the point that a camera at `offset` sees `tilt` radians over it.
+export function liftFor(offset, tilt) {
+  const range = Math.hypot(offset.x, offset.y, offset.z), elevation = Math.atan2(offset.z, Math.hypot(offset.x, offset.y));
+  return range > 0 && tilt ? range * Math.sin(tilt) / Math.cos(elevation - tilt) : 0;
 }
 
 // The share of the whole picture's half-height below its middle that puts the aircraft `below` of the way down the
@@ -96,8 +110,9 @@ export function uncoveredBelow(height, top = 0, bottom = 0, below = CHASE.below)
 // The same move made to an offset held as an array (the camera glide's poses): carried round with the aircraft, then
 // re-measured from the look point after its rise.
 export function carryOffset(p, move) {
-  const a = (move.turn || 0) * RAD, c = Math.cos(a), s = Math.sin(a);
-  return [p[0] * c + p[1] * s, p[1] * c - p[0] * s, p[2] + (move.from || 0) - (move.to || 0)];
+  const a = (move.turn || 0) * RAD, c = Math.cos(a), s = Math.sin(a), held = move.held ?? NOWHERE, left = move.left ?? NOWHERE;
+  const x = p[0] + held.x, y = p[1] + held.y;
+  return [x * c + y * s - left.x, y * c - x * s - left.y, p[2] + (move.from || 0) + held.z - (move.to || 0) - left.z];
 }
 
 // The heading an aircraft of the map's entity scene is drawn with now (compass degrees), or NaN when its orientation
@@ -119,7 +134,15 @@ export class ChaseFollow {
     this.reset();
   }
   // A new follow: the spring starts from the heading then and, in the heading style, the camera eases in behind.
-  reset() {this.spring.reset(); this.key = null; this.at = null; this.heading = NaN; this.lift = 0; this.origin = null; this.settle = null;}
+  reset() {this.spring.reset(); this.key = null; this.at = null; this.heading = NaN; this.lift = 0; this.aside = null; this.origin = null; this.settle = null; this.leapt = false;}
+  // The aircraft is at another time of its flight than a moment ago (a day played from elsewhere, a slider): that is no
+  // turn to follow. The view goes round with it in that very frame and keeps its place.
+  leap() {this.leapt = true;}
+  turned(heading, now) {
+    const {spring} = this, leapt = this.leapt || spring.at !== null && now - spring.at > this.settings.gap_s * 1000;
+    if (leapt && Number.isFinite(heading)) {spring.snap(heading, now); this.leapt = false;}
+    return spring.update(heading, now);
+  }
   setStyle(style) {
     const next = followStyle(style);
     if (next !== this.style) {this.style = next; this.settle = next === 'heading' ? {} : null;}
@@ -133,8 +156,29 @@ export class ChaseFollow {
   }
   // The operator moved the view: an easing in progress stops where it has got to.
   handTaken() {this.settle = null;}
+  // A move that ends riding with this aircraft (globe.js focus) asks every frame where that is now: the heading the
+  // camera turns with (degrees, counting on past 360) and its height above level. The move so ends behind an aircraft
+  // that has been turning meanwhile, on the very spring that then keeps it there. Null in the free way, and while the
+  // heading is not known.
+  seat({heading, now, key}) {
+    if (this.style !== 'heading') return null;
+    if (key !== this.key) {this.reset(); this.key = key;}
+    const smooth = this.turned(heading, now);
+    return Number.isFinite(smooth) ? {heading: smooth, elevation: this.settings.elevation_deg} : null;
+  }
+  // The move is over: the camera rides on from where it stands, looking `lift` metres over the aircraft at `origin`, with
+  // nothing left to ease in. Where a hand has stopped it on the way, it looks `aside` (metres east, north and up) past
+  // that as well, and the aircraft glides to its place in the picture from there.
+  take({key, now, origin, lift = 0, aside = null}) {
+    if (key !== this.key) {this.reset(); this.key = key;}
+    this.heading = this.spring.value; this.at = now; this.settle = null;
+    this.lift = lift; this.origin = {x: origin.x, y: origin.y, z: origin.z};
+    this.aside = aside && Math.hypot(aside.x, aside.y, aside.z) > 1e-3 ? {from: {...aside}, now: {...aside}, began: now} : null;
+  }
   // How far the camera's frame stands above the aircraft: only while it is still the frame the last step set.
   liftAt(origin) {return this.lift && near(origin, this.origin) ? this.lift : 0;}
+  // How far beside the aircraft and that height it stands while a move that a hand has stopped glides to its end (take).
+  asideAt(origin) {return this.aside && near(origin, this.origin) ? this.aside.now : NOWHERE;}
 
   /**
    * One frame of following. `offset` is the camera's offset from the frame it rides in now (east, north, up metres:
@@ -143,18 +187,18 @@ export class ChaseFollow {
    * time (ms), `key` who is followed, `fovy` the picture's vertical angle (radians), `height` its height (CSS px).
    * `hold` leaves the camera as it is (the free way) for this frame. Rewrites `offset` to the camera's offset from the
    * point to look at, written to `aim` and returned with the move made (degrees turned, the lift before and after) and
-   * whether an easing set the pose.
+   * whether an easing set the pose, and whether the point is `off` the aircraft.
    */
   step({offset, origin, anchor, up, heading, now, key, fovy, height, aim = {x: 0, y: 0, z: 0}, hold = false}) {
-    const s = this.settings, from = this.liftAt(origin);
-    const c = {x: offset.x, y: offset.y, z: offset.z + from};
+    const s = this.settings, from = this.liftAt(origin), held = this.asideAt(origin);
+    const c = {x: offset.x + held.x, y: offset.y + held.y, z: offset.z + from + held.z};
     if (key !== this.key) {
-      this.spring.reset(); this.heading = NaN; this.key = key;
+      this.spring.reset(); this.leapt = false; this.heading = NaN; this.key = key;
       if (this.style === 'heading') this.settle = {};
     }
     const dt = this.at === null || !(now > this.at) ? 0 : Math.min(s.step_s, (now - this.at) / 1000);
     if (this.at === null || now > this.at) this.at = now;
-    const smooth = this.spring.update(heading, now);
+    const smooth = this.turned(heading, now);
     const chase = this.style === 'heading' && !hold;
     let turn = 0, settling = false;
     if (chase && Number.isFinite(smooth)) {
@@ -163,8 +207,9 @@ export class ChaseFollow {
       if (settle) {
         if (settle.started === undefined) {
           settle.started = now; settle.bearing = wrap(bearingOf(c) - smooth - 180); settle.elevation = elevationOf(c);
+          settle.ms = 1000 * (s.settle_s + s.settle_turn_s * Math.abs(settle.bearing) / 180);
         }
-        const t = Math.min(1, Math.max(0, (now - settle.started) / (s.settle_s * 1000))), k = t * t * (3 - 2 * t);
+        const t = Math.min(1, Math.max(0, (now - settle.started) / settle.ms)), k = t * t * (3 - 2 * t);
         placeOffset(smooth + 180 + settle.bearing * (1 - k), settle.elevation + (s.elevation_deg - settle.elevation) * k,
           Math.hypot(c.x, c.y, c.z), c);
         settling = true;
@@ -176,9 +221,17 @@ export class ChaseFollow {
     let lift = hold ? 0 : dt > 0 ? from + (want - from) * -Math.expm1(-dt / s.lift_s) : from;
     if (!want && Math.abs(lift) < 1e-3) lift = 0;
     this.lift = lift;
-    offset.x = c.x; offset.y = c.y; offset.z = c.z - lift;
-    aim.x = anchor.x + up.x * lift; aim.y = anchor.y + up.y * lift; aim.z = anchor.z + up.z * lift;
+    const gone = held === NOWHERE || hold ? 1 : Math.min(1, Math.max(0, (now - this.aside.began) / (s.aside_s * 1000)));
+    const share = 1 - gone * gone * (3 - 2 * gone), left = share > 0 ? this.aside.now = scaled(this.aside.from, share) : NOWHERE;
+    if (left === NOWHERE) this.aside = null;
+    offset.x = c.x - left.x; offset.y = c.y - left.y; offset.z = c.z - lift - left.z;
+    const rise = lift + left.z;
+    aim.x = anchor.x + up.x * rise; aim.y = anchor.y + up.y * rise; aim.z = anchor.z + up.z * rise;
+    if (left !== NOWHERE) {
+      const flat = Math.hypot(up.x, up.y), ex = flat ? -up.y / flat : 1, ey = flat ? up.x / flat : 0;   // east; north is up × east
+      aim.x += ex * left.x - up.z * ey * left.y; aim.y += ey * left.x + up.z * ex * left.y; aim.z += (up.x * ey - up.y * ex) * left.y;
+    }
     this.origin = {x: aim.x, y: aim.y, z: aim.z};
-    return {aim, turn, from, to: lift, settling};
+    return {aim, turn, from, to: lift, held, left, settling, off: Boolean(lift) || left !== NOWHERE};
   }
 }

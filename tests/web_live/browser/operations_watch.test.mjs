@@ -160,6 +160,24 @@ test('last arrival stays active until the stand, then only its parked pose remai
   assert.deepEqual(reads,[0]);
 });
 
+test('before its first flight of the day an aircraft stands where that flight begins',()=>{
+  // Until 2026-12-29 every deck was empty at the start of a day, and each aircraft came up on its stand with its first flight.
+  const trip={...flight,departure_stand:'G2',stand_cleared:412,stand_pose:[127,37,90],released_at:600,first_pose:[126.9,37.5,45,95,340]};
+  const daily={...day,ports:{A:{deck_m:30,lat:37.5,lon:126.9},B:{deck_m:25,lat:37,lon:127}},flights:[trip]};
+  const at=(t,traffic=[])=>parkedAt(daily,t,traffic);
+  const [stands]=at(0),state=aircraftState(daily,stands);
+  assert.deepEqual([state.latitude,state.longitude,state.altitude_m,state.heading_deg,state.battery_pct],[37.5,126.9,30,45,95]);
+  assert.deepEqual([state.flight_id,state.vertiport,state.stand,state.airborne],[null,'A','G2',false]);
+  assert.equal(at(100)[0].flight,stands.flight,'the same one in every picture');
+  assert.equal(trip.destination,'B','the flight itself is left as it is');
+  assert.equal(at(339,[{flight:trip}]).length,0,'its own track comes first');
+  assert.equal(at(340).length,0);assert.equal(at(520).length,1);
+  const deck=(id,t)=>watchDeck(daily,id,t,[]).standing.map(r=>r.aircraft_id+' '+r.stand);
+  assert.deepEqual(deck('A',0),['UAM11 G2']);assert.deepEqual(deck('A',411),['UAM11 G2']);
+  assert.deepEqual(deck('A',412),[]);assert.deepEqual(deck('B',516),['UAM11 G4']);
+  assert.equal(parkedAt({...daily,flights:[{...trip,first_pose:undefined}]},0,[]).length,0,'a day recorded before knows nothing of it');
+});
+
 test('watch battery follows the parked charging record through a seek and the next departure',()=>{
   const trip={...flight,stand_pose:[127,37,90],released_at:720,stand_energy:[
     [516,33,'connecting'],[546,33,'charging'],[606,39,'charging'],[690,45,'complete']]};
@@ -298,6 +316,9 @@ test('watch uses shared scenario identifiers and the simulator flight track form
   assert.equal(snapshot.entities[0].entity_id,'scenario:UAM11');
   assert.equal(snapshot.entities[0].visual_asset_id,'kp2a');
   assert.equal(snapshot.entities[0].source,'scenario');
+  assert.equal(snapshot.entities[0].variant_id,'scenario:UAM11');
+  const [ulsan]=watchSnapshot(C,day,[{...row,flight:{...flight,region:'ulsan',aircraft:'USN-UAM11'}}],441,15,-1,1).entities;
+  assert.deepEqual([ulsan.entity_id,ulsan.variant_id],['scenario:USN-UAM11','scenario:UAM11']);
   const project=(r,time)=>watchSnapshot(C,day,[r],time,1,-1,1).entities[0];
   const raw=project({...row,pose:{rotor_radps:0,tilt_deg:28,pitch_deg:1,roll_deg:2}},441);
   assert.equal(raw.orientation_source,'attitude');assert.equal(raw.tilt_deg,28);

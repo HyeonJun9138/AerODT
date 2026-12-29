@@ -3,17 +3,20 @@ import {airspaceBoundaryOf} from './airspace_layer.js';
 export const UAM_PICK_RADIUS_PX = 25;
 const MODEL_PICK_WIDTH = UAM_PICK_RADIUS_PX * 2 + 1;
 const MAX_CENTRE_PROBES = 3;
+// A route's band, the marks of a pad, a floor and what it rests on can lie in line before the aircraft is reached.
+const DRILL_LIMIT = 6;
 
-function deckBackground(picked) {
-  const id=typeof picked?.id==='string'?picked.id:picked?.id?.id;
-  return typeof id==='string' && /^vertiport:[^:]+:(deck|platform|base)$/.test(id);
-}
+const idOf = picked => typeof picked?.id==='string'?picked.id:picked?.id?.id;
+const deckBackground = picked => /^vertiport:[^:]+:(deck|platform|base)$/.test(idOf(picked)??'');
+// The band of a route and the marks of a pad (route_layer.js) are seen through, and nothing to press themselves while no
+// editor is open. An aircraft in its corridor or on its stand keeps the reach it has anywhere else.
+const seenThrough = picked => Boolean(airspaceBoundaryOf(picked)) || /^(link|hub):/.test(idOf(picked)??'');
 
 // CSS/window coordinates match Cesium mouse events, regardless of render scale.
 // Only visible UAMs gain slack. Do not create invisible pick geometry or drill
 // through buildings: a centre/edge must still win a real depth-tested GPU pick.
 export function pickNearbyUam(C, scene, pointer, picked, entityScene, flightLayer) {
-  if(picked && !deckBackground(picked))return picked;
+  if(picked && !deckBackground(picked) && !seenThrough(picked))return picked;
   const project=C.SceneTransforms?.worldToWindowCoordinates;
   const canvas=scene.canvas,width=canvas?.clientWidth,height=canvas?.clientHeight;
   if(!project || !(width>0&&height>0))return picked;
@@ -22,24 +25,29 @@ export function pickNearbyUam(C, scene, pointer, picked, entityScene, flightLaye
   function rasterPick(p,size,throughDeck=false) {
     const w=Math.max(1,Math.ceil(size*bufferWidth/width)),h=Math.max(1,Math.ceil(size*bufferHeight/height));
     const hit=scene.pick(p,w,h);
-    const background=hit=>airspaceBoundaryOf(hit)||(throughDeck&&deckBackground(hit));
+    const background=hit=>seenThrough(hit)||(throughDeck&&deckBackground(hit));
     if(!background(hit))return hit;
     // Only skip these known map overlays. Any other geometry stops the search.
-    return scene.drillPick(p,4,w,h).find(hit=>!background(hit));
+    return scene.drillPick(p,DRILL_LIMIT,w,h).find(hit=>!background(hit));
   }
   function consider(position,model,matches) {
     if(!position)return;
     const p=project(scene,position);
     if(!p || !Number.isFinite(p.x+p.y) || p.x<0||p.y<0||p.x>width||p.y>height)return;
-    const distance=Math.hypot(p.x-pointer.x,p.y-pointer.y);
-    let edge=false;
+    let distance=Math.hypot(p.x-pointer.x,p.y-pointer.y),edge=false;
+    const looks=[p];
     if(model?.show && model.ready!==false && model.boundingSphere){
       const sphere=model.boundingSphere,centre=project(scene,sphere.center);
       const metres=scene.camera.getPixelSize(sphere,bufferWidth,bufferHeight);
-      if(centre && metres>0 && Math.hypot(centre.x-pointer.x,centre.y-pointer.y)<=sphere.radius/metres+MODEL_PICK_WIDTH)
-        edge=true;
+      if(centre && metres>0){
+        // An aircraft is placed by the ground under it, and between the skids of a parked one the deck is seen there:
+        // the middle of its hull says whether it is in sight.
+        const middle=Math.hypot(centre.x-pointer.x,centre.y-pointer.y);
+        edge=middle<=sphere.radius/metres+MODEL_PICK_WIDTH;distance=Math.min(distance,middle);
+        if(centre.x!==p.x||centre.y!==p.y)looks.unshift(centre);
+      }
     }
-    if(distance<=UAM_PICK_RADIUS_PX||edge)nearby.push({p,distance,matches,edge});
+    if(distance<=UAM_PICK_RADIUS_PX||edge)nearby.push({looks,distance,matches,edge});
   }
   if(entityScene?.layers?.uam?.visible){
     for(const item of entityScene.frameItems ?? []){
@@ -56,8 +64,8 @@ export function pickNearbyUam(C, scene, pointer, picked, entityScene, flightLaye
   nearby.sort((a,b)=>a.distance-b.distance);
   const edges=[];
   for(const candidate of nearby.slice(0,MAX_CENTRE_PROBES)){
-    const hit=rasterPick(candidate.p,3);
-    if(!candidate.matches(hit))continue;
+    let hit;
+    if(!candidate.looks.some(p=>candidate.matches(hit=rasterPick(p,3))))continue;
     if(candidate.distance<=UAM_PICK_RADIUS_PX)return hit;
     if(candidate.edge)edges.push(candidate.matches);
   }

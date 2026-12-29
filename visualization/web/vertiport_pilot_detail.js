@@ -6,6 +6,7 @@ import {skyVector} from './kp2_optics.js';
 import {paintApron, rotateLayout} from './vertiport_paint.js';
 import {shellMesh, rotatePoint, rotationOf, boundsOf, cornerRadius, roundedOutline} from './vertiport_shell.js';
 import {SUN_SHADING} from './vertiport_materials.js';
+import {displayOnly} from './display_only.js';
 
 const segmentDistance=(p,a,b)=>{const x=b[0]-a[0],y=b[1]-a[1],n=x*x+y*y,t=n?Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/n)):0;return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y);};
 function inside(p,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;}
@@ -90,10 +91,12 @@ function signAtlas(signs,createCanvas){
 }
 function primitive(C,scene,m,matrix,material,id){
  const attr=(values,size,type)=>new C.GeometryAttribute({componentDatatype:type,componentsPerAttribute:size,values});
- return scene.primitives.add(new C.Primitive({geometryInstances:new C.GeometryInstance({id,geometry:new C.Geometry({attributes:{
+ const made=new C.Primitive({geometryInstances:new C.GeometryInstance({id,geometry:new C.Geometry({attributes:{
   position:attr(new Float64Array(m.positions),3,C.ComponentDatatype.DOUBLE),normal:attr(new Float32Array(m.normals),3,C.ComponentDatatype.FLOAT),st:attr(new Float32Array(m.st),2,C.ComponentDatatype.FLOAT)},
   indices:new Uint16Array(m.indices),primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(m.positions)})}),
-  modelMatrix:matrix,shadows:id.endsWith(':pilot-deck')?C.ShadowMode?.RECEIVE_ONLY:C.ShadowMode?.ENABLED,allowPicking:!id.endsWith(':pilot-deck'),appearance:pilotAppearance(C,material),asynchronous:false}));
+  modelMatrix:matrix,shadows:id.endsWith(':pilot-deck')?C.ShadowMode?.RECEIVE_ONLY:C.ShadowMode?.ENABLED,allowPicking:!id.endsWith(':pilot-deck'),appearance:pilotAppearance(C,material),asynchronous:false});
+ // The deck a few millimetres under the pavement is what a press on it finds (VertiportLayer.pick).
+ return scene.primitives.add(id.endsWith(':pilot-deck')?displayOnly(made):made);
 }
 // Filter both the markings and the aggregate in deck metres. A narrow
 // stripe covers several texels even when a shallow view gives it one pixel.

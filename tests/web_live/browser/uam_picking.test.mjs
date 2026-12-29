@@ -71,7 +71,7 @@ test('enlargement is disabled for all editing/placement modes',()=>{
 });
 test('click and externally supplied hover picks use the same enlarged target',()=>{
   const {g}=harness();let selected;
-  g.select=id=>selected=id;
+  g.select=id=>selected=id;g.motion={now:()=>0};
   assert.equal(g.pickEntity({x:120,y:100},null),'u0');
   g.handleClick({x:120,y:100});assert.equal(selected,'u0');
 });
@@ -98,10 +98,30 @@ test('model edge can pass a deck backdrop, never an opaque building or hidden ce
   const modelHit={id:'u0',primitive:items[0].model},deck={id:{id:'vertiport:vp:deck'}},building={id:'building'};
   let centre=modelHit,middle=deck;
   scene.pick=p=>p.x===100?centre:deck;
-  scene.drillPick=(_p,limit,w,h)=>{assert.equal(limit,4);assert.equal(w,51);assert.equal(h,51);return [deck,middle,modelHit];};
+  scene.drillPick=(_p,limit,w,h)=>{assert.equal(limit,6);assert.equal(w,51);assert.equal(h,51);return [deck,middle,modelHit];};
   assert.equal(g.pickEntity({x:215,y:100}),'u0');
   middle=building;assert.equal(g.pickEntity({x:215,y:100}),null);
   centre=deck;middle=deck;assert.equal(g.pickEntity({x:215,y:100}),null);
+});
+test('the band of a route and the marks of a pad take no press from the aircraft beside or under them',()=>{
+  // 2026-12-29: a press between the skids of a parked KP-2A met a route's band, and opened the vertiport.
+  for(const id of ['link:rl-1','hub:fato:vp:F3']){
+    const {g,scene,items}=harness([{billboard:{show:false},lod:'model',model:{show:true,ready:true,boundingSphere:{center:{x:100,y:100},radius:20}}}]);
+    const modelHit={id:'u0',primitive:items[0].model},band={id},deck={id:{id:'vertiport:vp:deck'}};
+    let before=[band];
+    scene.pick=()=>before[0]??modelHit;scene.drillPick=()=>[...before,modelHit];
+    assert.equal(g.pickEntity({x:100,y:100}),'u0','flying in its corridor, seen through the band');
+    // Parked: under the point it is placed by, the deck is seen between the skids, 22 pixels below the hull.
+    items[0].model.boundingSphere.center={x:100,y:78};
+    const line=(p,w)=>[band,...(w===51||p.y===78?[]:[deck]),modelHit];
+    scene.pick=()=>band;scene.drillPick=(p,_limit,w)=>line(p,w);
+    assert.equal(g.pickEntity({x:100,y:100}),'u0','between the skids');
+    assert.equal(g.pickEntity({x:100,y:118}),'u0','beside them');
+    scene.drillPick=()=>[band,{id:'building'},modelHit];
+    assert.equal(g.pickEntity({x:100,y:100}),null,'not behind a building');
+    assert.equal(g.pickEntity({x:400,y:100}),null,'nor from afar');
+    assert.equal(g.pickInteraction({x:400,y:100}),band,'what was hit is told as it is');
+  }
 });
 test('a floating label with the same ID is not proof that a UAM is visible',()=>{
   const {g,scene}=harness();scene.pick=(p,w)=>w===3?{id:'u0',primitive:{isLabel:true}}:undefined;

@@ -55,13 +55,14 @@ test('held to the heading: it eases in behind and a little above, then stays beh
   const r = rig({heading: 40, offset: {x: 300, y: 0, z: 30}});
   const range = Math.hypot(300, 0, 30);
   const path = [];
-  run(r, 60, () => path.push(r.fromAircraft()));
+  // Half way round the ship: as long as a turn of that size takes, not a swing of a fraction of a second.
+  run(r, 145, () => path.push(r.fromAircraft()));
   const c = r.fromAircraft();
   assert.ok(Math.abs(wrap(bearingOf(c) - 220)) < 1e-6, `behind an aircraft heading 40°: ${bearingOf(c)}`);
   assert.ok(Math.abs(elevationOf(c) - CHASE.elevation_deg) < 1e-6);
   assert.ok(Math.abs(Math.hypot(c.x, c.y, c.z) - range) < 1e-6, 'at the distance the operator had');
   const steps = path.slice(1).map((p, i) => angle(p, path[i]));
-  assert.ok(Math.max(...steps) < 6 && steps[0] < steps[20], 'eased in, not cut');
+  assert.ok(Math.max(...steps) < 1.5 && steps[0] < steps[20] / 5, `eased in, not cut: ${Math.max(...steps).toFixed(2)}° a frame at most`);
   // A steady 10°/s turn: still behind, a few degrees late; when it stops, the camera arrives without overshooting.
   run(r, 180, () => {r.heading += 10 / 60;});
   const late = wrap(r.heading + 180 - bearingOf(r.fromAircraft()));
@@ -142,7 +143,7 @@ test('a hand stops the easing; another frame, a hold or a new aircraft each star
   assert.ok(Math.abs(wrap(bearingOf(r.fromAircraft()) - 210) - kept) < .01, 'and kept relative to the aircraft through a turn');
   // 기본: back behind.
   assert.equal(r.chase.settleBehind(), true);
-  run(r, 60);
+  run(r, 160);
   assert.ok(Math.abs(wrap(bearingOf(r.fromAircraft()) - 210)) < 1e-3, 'behind the heading the camera turns with');
   // Something else moving the camera (the pull back out of the cockpit) holds it free, the camera where it stands.
   const before = r.camera();
@@ -156,7 +157,7 @@ test('a hand stops the easing; another frame, a hold or a new aircraft each star
   assert.equal(r.chase.liftAt(r.origin), r.chase.lift);
   // A new aircraft eases in behind it.
   r.offset = {x: 0, y: 300, z: 40};
-  run(r, 60, () => {}, {key: 'UAM8'});
+  run(r, 165, () => {}, {key: 'UAM8'});
   assert.ok(Math.abs(wrap(bearingOf(r.fromAircraft()) - 210)) < 1e-6);
   // Free does not ease anything in.
   const free = rig({style: 'free', offset: {x: 300, y: 0, z: 30}});
@@ -218,7 +219,7 @@ test('the summary strip offers the two under 추적 for UAM aircraft, and a choi
 test('the map follows with it and the view menu offers it, in noun words', async () => {
   const read = path => readFile(new URL(`../../../${path}`, import.meta.url), 'utf8');
   const globe = await read('visualization/web/globe.js');
-  assert.equal(globe.match(/camera\.lookAt\([^;]*this\.chaseAim\(/g)?.length, 2, 'the tracked aircraft and the flight being flown');
+  assert.equal(globe.match(/camera\.lookAt\([^;]*this\.chaseAim\(/g)?.length, 3, 'the tracked aircraft, the flight being flown and one that was only looked for');
   assert.match(globe, /this\.chase\?\.handTaken\(\)/);
   const page = await read('platform/web/index.html');
   assert.match(page, /id="camera-follow" class="adt-seg"[^>]*>\s*<button type="button" data-follow="heading" aria-pressed="(?:true|false)">진행 방향 고정<\/button>\s*<button type="button" data-follow="free" aria-pressed="(?:true|false)">자유 시점<\/button>/);

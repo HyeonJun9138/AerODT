@@ -164,11 +164,25 @@ function standEnergy(samples,time){
   return {battery,chargeState};
 }
 
-// Only a recorded arrival can put an aircraft on a stand. During the next
+// Before its first flight of the day an aircraft waits where that flight begins (tools/build_aam_watch.py first_pose), as
+// one that has arrived there. The scene holds on to what it is given, so it is the same object every time.
+const waits=new WeakMap();
+function waiting(flight){
+  let stay=waits.get(flight);
+  if(!stay)waits.set(flight,stay={...flight,destination:flight.origin,stand:flight.departure_stand});
+  return stay;
+}
+
+// Only a recorded arrival, or the start of its first flight, can put an aircraft on a stand. During the next
 // boarding/taxi its live track takes precedence, even before stand clearance.
 export function parkedAt(day,time,traffic){
   const moving=new Set(traffic.map(r=>r.flight.aircraft)),parked=[];
   for(const flight of day.flights){
+    if(flight.first_pose&&time<flight.first_pose[4]&&!moving.has(flight.aircraft)){
+      const [lon,lat,hdg,battery]=flight.first_pose,alt=day.ports[flight.origin]?.deck_m;
+      if(Number.isFinite(alt))parked.push({flight:waiting(flight),phase:'parked',ground:true,lon,lat,alt,hdg,speed:0,battery});
+      continue;
+    }
     if(!flight.stand_pose||flight.in_block==null||time<flight.in_block||
        (flight.released_at!=null&&time>=flight.released_at)||moving.has(flight.aircraft))continue;
     const [lon,lat,hdg]=flight.stand_pose,alt=day.ports[flight.destination]?.deck_m;

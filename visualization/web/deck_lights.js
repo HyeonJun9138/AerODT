@@ -18,6 +18,7 @@ import {taxiDisplay} from './taxi_display.js';
 import {hazeAmount} from './scene_look.js';
 import {keepUsage} from './map_label_buffers.js';
 import {atOnce} from './in_turns.js';
+import {displayOnly} from './display_only.js';
 
 export const LIGHT_COLOUR = {
   // Aerodrome colours: green marks where you may touch down and where the
@@ -209,7 +210,7 @@ function makeGlows(layer,field){
   const {C,scene}=layer;
   if(!C.BillboardCollection||!C.Matrix4?.multiplyByPoint||typeof document==='undefined')return [];
   if(!layer.glows){
-    layer.glows=scene.primitives.add(new C.BillboardCollection({scene,blendOption:C.BlendOption?.TRANSLUCENT}));
+    layer.glows=scene.primitives.add(displayOnly(new C.BillboardCollection({scene,blendOption:C.BlendOption?.TRANSLUCENT})));
     keepUsage(C,layer.glows);
   }
   const batch=layer.glows;
@@ -263,7 +264,7 @@ export class DeckLights {
     // colour each before.
     this.scratchColour = typeof C?.Color === 'function' ? new C.Color() : undefined;
     this.scene = scene;
-    this.points = scene.primitives.add(new C.PointPrimitiveCollection());
+    this.points = scene.primitives.add(displayOnly(new C.PointPrimitiveCollection()));
     // A lamp's colour is stepped every second frame. Left to itself the engine
     // changes its mind about the buffers each time, and rewrote the 6,462 lamps
     // of all the decks in one frame of four, by day and with the camera still.

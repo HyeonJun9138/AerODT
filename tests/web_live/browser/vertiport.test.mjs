@@ -1282,7 +1282,7 @@ function globeHarness() {
     C: {Cartographic: {fromCartesian: p => ({latitude: p.y / 1000, longitude: p.x / 1000, height: p.z})}, Math: {toDegrees: r => r * 180 / Math.PI}},
     viewer: {canvas: {style: {cursor: ''}, clientWidth: 100, clientHeight: 100},
       camera: {getPickRay: () => 'ray'}, scene: {pick:()=>undefined,globe: {pick: (_ray, _scene, r) => Object.assign(r, {x: 2000, y: 1000, z: 0})}, requestRender() {}}},
-    scratch: {}, center: {}, items: new Map(), selected: null, groundPick: null, hoverPointer: null, pickMoveDirty: false,
+    scratch: {}, center: {}, items: new Map(), selected: null, groundPick: null, hoverPointer: null, pickMoveDirty: false, motion: {now: () => 0},
     select: id => selections.push(id), pickEntity: () => 'a',
   });
   return {globe, selections};

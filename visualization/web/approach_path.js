@@ -60,6 +60,12 @@ export function approachDuration(startRange,endRange) {
   return Math.min(3200,1200+300*ratio);
 }
 
+// A move that turns the picture as well (rideView below) takes as long as the turn needs when that is longer: half way
+// round in three seconds, never faster than about 90 degrees a second in its middle.
+export function turnDuration(degrees) {
+  return Math.min(3060,900+12*Math.abs(Number.isFinite(degrees)?degrees:0));
+}
+
 // Plain {x,y,z} vector helpers: no engine objects, no allocation beyond result.
 const sub=(a,b,r)=>{r.x=a.x-b.x;r.y=a.y-b.y;r.z=a.z-b.z;return r;};
 const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
@@ -124,3 +130,58 @@ export function approachPose(approach,t,target,toWorld,upReference,result) {
   const up=orthonormal(blend(approach.up0,upAtAim,t,result.up),direction,result.up);
   return {position,direction,up};
 }
+
+// The way to an aircraft that the camera then rides with (globe.js focus). It carries the view itself, not only the
+// camera's place: the way it looks, how steeply, how far off the aircraft is and where in the picture it stands all go
+// from where they are to where they end together, and the place follows from them. So the picture turns once, the short
+// way round and no more abruptly than the distance closes, the aircraft crosses it in a straight line, the horizon
+// stays level, and the last frame is the one the follow camera goes on from. (Blending the two places instead turned the
+// picture in a moment where they lay on opposite sides, and left the turn in behind the aircraft for after the arrival.)
+//
+// Measured east, north and up from the aircraft, which goes on flying and turning meanwhile. Angles are in radians:
+// `heading` clockwise from north, `pitch` above level, `across` and `above` where the aircraft stands in the picture,
+// to the right of its middle and over it.
+const level=(heading,pitch)=>{
+  const s=Math.sin(heading),c=Math.cos(heading),k=Math.cos(pitch),h=Math.sin(pitch);
+  return {direction:{x:s*k,y:c*k,z:h},up:{x:-s*h,y:-c*h,z:k}};
+};
+export function rideView(offset,direction,up) {
+  const range=Math.max(1,Math.hypot(offset.x,offset.y,offset.z)),flat=Math.hypot(direction.x,direction.y);
+  // Looking straight down (or up) the top of the picture says which way it faces.
+  const steep=flat<.02,sign=direction.z>0?-1:1;
+  const heading=steep?Math.atan2(sign*up.x,sign*up.y):Math.atan2(direction.x,direction.y),pitch=Math.atan2(direction.z,flat);
+  // What a level view of that heading and pitch leaves over (a tilted horizon, the hair's breadth from straight down).
+  const flush=level(heading,pitch),right=cross(direction,up,{});
+  const toward={x:-offset.x/range,y:-offset.y/range,z:-offset.z/range};
+  const side=dot(toward,right),over=dot(toward,up),aside=Math.hypot(side,over),angle=Math.atan2(aside,dot(toward,direction));
+  const scale=aside>1e-9?angle/aside:0;
+  return {range,heading,pitch,across:side*scale,above:over*scale,
+    rest:{direction:sub(direction,flush.direction,{}),up:sub(up,flush.up,{})}};
+}
+// The view at progress t from `start` (rideView) to `end`: {range, turn (from the start's heading, the way round it
+// goes), pitch, above}. The camera's offset from the aircraft, and the directions it looks and holds up.
+export function ridePose(start,end,t,result={}) {
+  const left=1-t,view=level(start.heading+end.turn*t,start.pitch+(end.pitch-start.pitch)*t);
+  const direction=normalize(blendIn(view.direction,start.rest.direction,left),result.direction??={},view.direction);
+  const up=orthonormal(blendIn(view.up,start.rest.up,left),direction,result.up??={});
+  const right=cross(direction,up,{}),across=start.across*left,above=start.above*left+(end.above??0)*t;
+  const angle=Math.hypot(across,above),share=angle>1e-9?Math.sin(angle)/angle:1,ahead=Math.cos(angle);
+  const range=Math.exp(Math.log(start.range)+(Math.log(Math.max(1,end.range))-Math.log(start.range))*t);
+  const offset=result.offset??={};
+  offset.x=-range*(direction.x*ahead+(right.x*across+up.x*above)*share);
+  offset.y=-range*(direction.y*ahead+(right.y*across+up.y*above)*share);
+  offset.z=-range*(direction.z*ahead+(right.z*across+up.z*above)*share);
+  return {offset,direction,up,above};
+}
+// Where a line of sight passes an aircraft, measured from it: a camera at `offset` that looks along `direction` can turn
+// round that point without the picture moving. It is the place on the line straight above or below the aircraft or, looking
+// steeply, the nearest one. Null where the aircraft is out of the picture altogether.
+export function sightPast(offset,direction) {
+  const flat=Math.hypot(direction.x,direction.y),range=Math.hypot(offset.x,offset.y,offset.z);
+  const seen=ahead=>ahead>range*.3&&ahead<range*3;
+  let ahead=flat>.5?-(offset.x*direction.x+offset.y*direction.y)/(flat*flat):NaN;
+  if(!seen(ahead))ahead=-dot(offset,direction);
+  if(!seen(ahead))return null;
+  return {x:offset.x+direction.x*ahead,y:offset.y+direction.y*ahead,z:offset.z+direction.z*ahead};
+}
+const blendIn=(a,b,w)=>({x:a.x+b.x*w,y:a.y+b.y*w,z:a.z+b.z*w});

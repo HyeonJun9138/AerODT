@@ -13,65 +13,22 @@ from communication.web.domains.uam.operations_watch_routes import create_operati
 from communication.web.simulation_workspace import _simulation_path
 from models.uam_energy import energy_profile
 from tools.build_aam_watch import DAY, publish
-from tools.record_aam_region import recording_policy, recording_ports, write_dispatch
+from tools.record_aam_region import write_dispatch
 
 
-def test_watch_separates_connected_mixed_pads_without_rewriting_facilities_or_routes():
-    pads = [dict(id=f"F{i}", role="both") for i in range(1, 5)]
-    hub = dict(id="H", layout=dict(fatos=pads))
-    schedule = dict(flights=[
-        dict(origin="H", destination="B", departure_fato="F2", route_path=["fato:H:F2", "X", "B"]),
-        dict(origin="H", destination="C", departure_fato="F3", route_path=["fato:H:F3", "X", "C"]),
-        dict(origin="A", destination="H", arrival_fato="F4", route_path=["A", "Y", "fato:H:F4"]),
-    ])
-    links = [{"from": f"fato:H:{p['id']}", "to": "X"} for p in pads]
-    links.extend({"from": "Y", "to": f"fato:H:{p['id']}"} for p in pads)
-    assigned = recording_ports([hub], dict(links=links), schedule)[0]["layout"]["fatos"]
-    assert [p['role'] for p in assigned] == ["landing", "takeoff", "takeoff", "landing"]
-    assert all(p['role'] == 'both' for p in pads)
-    assert recording_ports([hub], dict(links=links[:-1]), schedule) == [hub]
-    assert schedule["flights"][-1]["route_path"] == ["A", "Y", "fato:H:F4"]
+def test_the_day_is_planned_and_flown_with_the_traffic_rules_of_the_program():
+    from tools.record_aam_region import day_rules, recording_planner
 
-
-def test_seoul_watch_holds_the_second_arrival_on_stand_even_for_a_different_pad():
-    from tests.web_live.test_entry_meter_per_fato import engine, two_pads
-
-    original = dict(psu=dict(entry_per_fato=True, entry_spacing_s=150., arrival_sequence_policy="balanced"))
-    e = engine(policy=recording_policy(original, "seoul"))
-    try:
-        a, b, f, g, first, second = two_pads(e)
-        assert e.policy["psu"]["arrival_sequence_policy"] == "reserve"
-        assert e.policy["psu"]["terminal_separation"]
-        assert e._meter_arrival_entry(a, f, first, e.time_s)
-        assert not e._meter_arrival_entry(b, g, second, e.time_s)
-        # Taxi times differ by stand. It is the predicted landing gap that matters.
-        slots = e._entry_forecasts
-        touchdown = {k: v["entry_s"] + v["landing_offset_s"] for k, v in slots.items()}
-        assert touchdown["G"] - touchdown["F"] >= 240
-        assert slots["G"]["departure_s"] > e.time_s
-        assert b.phase == "parked"
-    finally:
-        e.close()
-    assert original["psu"]["entry_per_fato"] and original["psu"]["entry_spacing_s"] == 150.
-    assert recording_policy(original, "ulsan") == recording_policy(original, "seoul", recover=True) == original
-    assert recording_policy(dict(psu=dict(entry_spacing_s=450.)), "seoul")["psu"]["entry_spacing_s"] == 450.
-
-
-def test_watch_plans_the_shared_gate_release_and_arrival_spacing_before_dispatch():
-    from tools.record_aam_region import recording_planner
-
-    policy = recording_policy({}, "seoul")
-    planner = recording_planner(None, policy, None)
-    plan = planner.plan(dict(route_study="example", traffic=dict(
+    policy = day_rules()
+    plan = recording_planner(None, policy, None).plan(dict(route_study="example", traffic=dict(
         demand_mode="flights", daily_flights=180, seats=6, seed=7, start_minutes=390, end_minutes=920)))
     arrivals = {}
     for leg in plan["schedule"]["flights"]:
-        arrivals.setdefault(leg["destination"], []).append(leg)
-    assert any(len(legs) > 1 for legs in arrivals.values())
+        arrivals.setdefault((leg["destination"], leg["arrival_fato"]), []).append(leg)
+    assert policy["psu"]["entry_per_fato"] and any(len(legs) > 1 for legs in arrivals.values())
     for legs in arrivals.values():
-        for field in ("off_block_s", "touchdown_s"):
-            times = sorted(leg[field] for leg in legs)
-            assert all(b - a >= policy["psu"]["entry_spacing_s"] for a, b in zip(times, times[1:]))
+        times = sorted(leg["touchdown_s"] for leg in legs)
+        assert all(b - a >= policy["psu"]["entry_spacing_s"] for a, b in zip(times, times[1:]))
 
 
 def recorded_fleet(source, region, ids, rows):
@@ -296,6 +253,8 @@ def test_end_of_service_requires_in_block_and_keeps_late_ground_moves(tmp_path):
     assert day["flights"][0]["released_at"] == DAY + 1810
     assert day["flights"][0]["transfers"]["gate_out"] == dict(equipment="A-K01", start=79130, end=79214)
     assert day["flights"][0]["stand_pose"] == [127, 37, 90]
+    # Where the first flight of an aircraft begins is where it stands until then. F3 is A1's second.
+    assert [f.get("first_pose") for f in day["flights"]] == [[127, 37, 90, 68, 79141], None, None, None]
     assert read((DAY + 60 - start)//300)["0"][-1][-1] == 7
     assert read((DAY + 7800 - start)//300) == {}
     assert not any(day["airborne"][(DAY+7300-start)//60:])

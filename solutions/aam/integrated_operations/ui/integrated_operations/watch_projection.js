@@ -95,11 +95,14 @@ function displayEntity(C,craft,time){
   };
 }
 
+// The published day puts USN- before the names of Ulsan (tools/build_aam_watch.py). They flew without it.
+const flownAs=flight=>'scenario:'+(flight.region==='ulsan'?flight.aircraft.replace(/^USN-/,''):flight.aircraft);
+
 export function watchSnapshot(C,day,traffic,time,speed,epoch,sequence){
   const entities=traffic.map(row=>{
     const state=aircraftState(day,row);
     const entity=displayEntity(C,state,time);
-    return {...entity,entity_id:'scenario:'+state.id,continuity_id:row.flight.id,monitor_replay:true,
+    return {...entity,entity_id:'scenario:'+state.id,variant_id:flownAs(row.flight),continuity_id:row.flight.id,monitor_replay:true,
       received_time:time,orientation_source:state.airborne&&Number.isFinite(state.pitch_deg)&&Number.isFinite(state.roll_deg)
         ?'attitude':'ground_track',visual_match:'representative',
       motion_estimated:state.airborne?!(Number.isFinite(state.rotor_radps)&&Number.isFinite(state.tilt_deg)):
@@ -134,10 +137,11 @@ export function watchSchedule(day,id,time){
 export function watchDeck(day,id,time,traffic){
   const deck={source:'scenario',vertiport_id:id,time_s:time,clock:clockText(time),
     standing:[],inbound:[],outbound:[],holding:[],pads:{},movements:[]};
-  // A stand stays occupied from in-block until that aircraft clears it.
-  // No location is inferred for unobserved aircraft at the start of the day.
+  // A stand stays occupied from in-block until that aircraft clears it, and at the start of the day by the aircraft
+  // whose first flight begins there. Without that record no location is inferred.
   const last=new Map();
   for(const f of day?.flights??[]){
+    if(f.first_pose&&!last.has(f.aircraft))last.set(f.aircraft,{stamp:-1,stand:f.departure_stand,port:f.origin});
     for(const [stamp,stand] of [[f.stand_cleared,null],[f.in_block,f.stand],[f.released_at,null]]){
       if(stamp==null||stamp>time||stamp<=(last.get(f.aircraft)?.stamp??-1))continue;
       last.set(f.aircraft,{stamp,stand,port:f.destination});

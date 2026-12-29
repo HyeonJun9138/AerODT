@@ -19,6 +19,13 @@ test('an aircraft keeps its variant: the choice depends only on its id', () => {
   }
 });
 
+test('a replay under another name keeps the variant that was simulated', () => {
+  for (const [name, asset] of [['S1', 'kp2a_skid'], ['S2', 'kp2a'], ['S3', 'kp2a_skid']]) {
+    const shown = {...aircraft('scenario:USN-' + name), variant_id: 'scenario:' + name};
+    assert.equal(displayAssetId(shown, library), asset);
+  }
+});
+
 test('other airframes, other sources and a library without the variant keep the entity asset', () => {
   assert.equal(displayAssetId(aircraft('uam:UAM0001', 'joby_s4'), library), 'joby_s4');
   for (const source of ['physical_uam', 'replay', 'live']) {

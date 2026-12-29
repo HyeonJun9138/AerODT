@@ -325,6 +325,7 @@ test('picking the already orbited object toggles the orbit off instead of flying
  const {globe}=cameraHarness({tracking:false,selected:null});
  globe.select('a',{focus:true});land(globe);
  assert.equal(globe.tracking,true);
+ globe.rideAskedAt-=1000;   // no second press of a double click
  globe.select('a',{focus:true});
  assert.equal(globe.approach,null);assert.equal(globe.tracking,false);
  assert.equal(globe.selected,'a','the detail selection is kept');
@@ -842,7 +843,7 @@ test('normal hover separates deck, aircraft and single flight without highlighti
  globe.routeLayer={hovered:null,hover:()=>false};
  globe.vertiportLayer={hovered:null,pick:p=>p?.id==='deck'?{id:'VP1'}:null,setHovered:id=>{portHover=id;return false;}};
  globe.viewer.scene.pick=()=>picked;
- globe.pickInteraction=(_p,p)=>{assert.notEqual(p?.id,'deck','nearby UAM selection must not steal a direct deck hover');return p;};
+ let near=null;globe.pickInteraction=(_p,p)=>near??p;
  globe.pickEntity=()=>entity;
  globe.entityScene.setHovered=id=>{aircraftHover=id;};
  globe.flightLayer={pick:()=>flight};
@@ -850,6 +851,9 @@ test('normal hover separates deck, aircraft and single flight without highlighti
  globe.frame();assert.equal(portHover,'VP1');assert.equal(aircraftHover,null);assert.equal(globe.viewer.canvas.style.cursor,'pointer');
  picked={id:'plane'};entity='UAM1';globe.items.set('UAM1',{entity:{}});globe.lastHoverPick=-Infinity;globe.hoverDirty=true;
  globe.frame();assert.equal(aircraftHover,'UAM1');assert.equal(portHover,null);
+ // On the deck, but within reach of an aircraft: a press takes the aircraft, so it is what lights up.
+ picked={id:'deck'};near={id:'plane'};globe.lastHoverPick=-Infinity;globe.hoverDirty=true;
+ globe.frame();assert.equal(aircraftHover,'UAM1');assert.equal(portHover,null);near=null;
  entity=null;flight={};globe.lastHoverPick=-Infinity;globe.hoverDirty=true;globe.frame();assert.equal(portHover,null);
  flight=null;picked=null;globe.lastHoverPick=-Infinity;globe.hoverDirty=true;globe.frame();assert.equal(portHover,null);assert.equal(globe.viewer.canvas.style.cursor,'');
 });

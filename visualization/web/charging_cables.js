@@ -8,6 +8,8 @@
 // the socket is (`charging_connection`), the vertiport layer says where that
 // cabinet's body stands and how tall it is, and the aircraft's own package
 // says where its port is. Nothing here decides any of it.
+import {displayOnly} from './display_only.js';
+
 const METRES_PER_DEGREE = 111319.49;
 export const CABLE_RADIUS_M = .024;
 export const CABLE_SIDES = 8;
@@ -240,7 +242,7 @@ export function cablePrimitive(C, geometry) {
   const [length, width, height] = PLUG_SIZE_M;
   const plug = boxMesh(sub(port, scale(along, length / 2 - .01)), [along, across, up], [length, width, height]);
   const colour = rgb => C.ColorGeometryInstanceAttribute.fromColor(new C.Color(rgb[0], rgb[1], rgb[2], 1));
-  return new C.Primitive({
+  return displayOnly(new C.Primitive({
     geometryInstances: [
       new C.GeometryInstance({geometry: toGeometry(C, tube), attributes: {color: colour(RUBBER)}}),
       new C.GeometryInstance({geometry: toGeometry(C, plug), attributes: {color: colour(PLUG)}}),
@@ -251,7 +253,7 @@ export function cablePrimitive(C, geometry) {
     // the hover for nothing at all. The warm-up draws this same unpicked
     // program (globe.js, 'cable') so the first cable compiles nothing.
     asynchronous: false, allowPicking: false,
-  });
+  }));
 }
 
 const keyOf = geometry => JSON.stringify(geometry.points.map(p => p.map(v => Number(v.toFixed(KEY_DIGITS)))));

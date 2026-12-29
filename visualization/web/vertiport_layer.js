@@ -314,6 +314,25 @@ export function insideFootprint(rings, longitude, latitude) {
   return false;
 }
 
+// Whether `at` lies inside `outline`: points on the earth round `centre`, `at` measured from it, `up` the vertical there.
+function withinOutline(outline, centre, up, at) {
+  // Two directions along the ground, whichever way they point.
+  const flat = Math.hypot(up.x, up.y), ex = flat ? -up.y / flat : 1, ey = flat ? up.x / flat : 0;
+  const nx = -up.z * ey, ny = up.z * ex, nz = up.x * ey - up.y * ex;
+  const east = q => q.x * ex + q.y * ey, north = q => q.x * nx + q.y * ny + q.z * nz;
+  const x = east(at), y = north(at), corner = q => {
+    const from = {x: q.x - centre.x, y: q.y - centre.y, z: q.z - centre.z};
+    return [east(from), north(from)];
+  };
+  let inside = false, [bx, by] = corner(outline.at(-1));
+  for (const q of outline) {
+    const [ax, ay] = corner(q);
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+    bx = ax; by = ay;
+  }
+  return inside;
+}
+
 // Where the ground matters for a platform: its origin, a grid over the slab
 // (corners included) and every marking centre, so a bump inside the outline
 // is not missed.
@@ -695,6 +714,28 @@ export class VertiportLayer {
       const hit = this.pick(candidate); if (hit) return hit;
     }
     return null;
+  }
+  // The vertiport whose floor a line of sight ({origin, direction}, on the earth) comes to first, or null: for what the
+  // pointer means where something lies over a deck that is nothing to press itself. Arithmetic only, so a moving pointer
+  // can ask as often as it likes. A floor is seen from above, and not from as low as `lowest` (the sine of the angle),
+  // where a hair's breadth on the screen is most of a deck.
+  floorUnder(ray, {lowest = .05} = {}) {
+    if (this.visible === false || !ray) return null;
+    const {origin: o, direction: d} = ray;
+    let nearest = null;
+    for (const [id, {state, radius}] of this.deckDetails) {
+      if (!this.owned.has(id)) continue;
+      const {origin: p, outline} = state.world, height = Math.hypot(p.x, p.y, p.z);
+      if (outline.length < 3 || !(height > 0)) continue;
+      const u = {x: p.x / height, y: p.y / height, z: p.z / height}, down = -(d.x * u.x + d.y * u.y + d.z * u.z);
+      if (!(down > lowest)) continue;
+      const metres = ((o.x - p.x) * u.x + (o.y - p.y) * u.y + (o.z - p.z) * u.z) / down;
+      if (!(metres > 0) || nearest && metres >= nearest.metres) continue;
+      const at = {x: o.x + d.x * metres - p.x, y: o.y + d.y * metres - p.y, z: o.z + d.z * metres - p.z};
+      if (Math.hypot(at.x, at.y, at.z) > radius) continue;
+      if (withinOutline(outline, p, u, at)) nearest = {kind: 'vertiport', id, metres};
+    }
+    return nearest;
   }
   setSelected(id = null) {
     if (this.selected === id) return false;
