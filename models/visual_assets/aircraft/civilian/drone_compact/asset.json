@@ -4,14 +4,14 @@
     "provider": "aerodt",
     "url": "",
     "original_file": null,
-    "note": "tools/visual_assets/build_civilian_drones.py"
+    "note": "tools/visual_assets/build_multirotor_drones.py"
   },
   "rights": {
     "label": "AeroDT own work",
     "credit": "AeroDT",
     "url": "",
     "public_export": true,
-    "note": "Original parametric geometry, markings and materials authored for AeroDT."
+    "note": "Original geometry, markings and finishes authored for AeroDT."
   },
   "representation": "mission_visualization",
   "aliases": [],
@@ -30,7 +30,7 @@
     "motor_diagonal_m": 0.35,
     "ground_clearance_m": 0.0525,
     "rotor_diameter_m": 0.182,
-    "browser_measured_extent": 0.462539
+    "browser_measured_extent": 0.461994
   },
   "rotors": {
     "axis": "y",
@@ -111,9 +111,14 @@
     }
   },
   "conversion": {
-    "operation": "procedural_build",
-    "tool": "tools/visual_assets/build_civilian_drones.py",
-    "note": "Moulded airframes, brushless motors, swept propellers and suspended optics."
+    "operation": "blender_parts",
+    "tool": "tools/visual_assets/build_multirotor_drones.py",
+    "note": "Blender-made airframe, external-rotor motors with turning bells, folding propellers, three-axis camera mount and one shared finish atlas, assembled on the drone rig.",
+    "parts": {
+      "path": "source/parts.glb",
+      "bytes": 1827792,
+      "sha256": "5bcaa95b74bd661a2e5190c63d27adbfa3fa8ed5007bfb13d3fe9da3ded53fe2"
+    }
   },
   "schema_version": 1,
   "asset_id": "drone_compact",
@@ -121,32 +126,32 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 483912,
-    "sha256": "0c605bc8bfdec4955d236e77ef2f1fe5fbe3eb38f59a2423867a65abc868d68c"
+    "bytes": 1967736,
+    "sha256": "1ada22dcd753606969a1d738c272db0b1b791fe333edc348424f58ec723386fe"
   },
   "geometry": {
     "meshes": 6,
-    "materials": 16,
+    "materials": 3,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "triangles": 17082
+    "triangles": 50121
   },
   "validation": {
     "container": "passed",
     "gltf_validator": "passed",
     "browser": "passed",
-    "browser_sha256": "0c605bc8bfdec4955d236e77ef2f1fe5fbe3eb38f59a2423867a65abc868d68c",
+    "browser_sha256": "1ada22dcd753606969a1d738c272db0b1b791fe333edc348424f58ec723386fe",
     "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 0
+    "gltf_warnings": 10
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 11855,
-    "sha256": "1c27b050844c8c37ce23d55ed142d3d3436e4c711b33694126af32777a0abbe2"
+    "bytes": 10880,
+    "sha256": "8bc5f9caaf036b24213e6ecb7b14c9735c70c40dce4fbc4f033582af22013fab"
   }
 }

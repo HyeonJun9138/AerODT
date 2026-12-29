@@ -1,4 +1,6 @@
-"""Authored display-only terminal and charging equipment, normalized to a unit envelope.
+"""Authored display-only boarding pavilion, normalized to a unit envelope: the shelter of a stand without a lounge.
+
+The charging station and the lounges are Blender models (blender/facility_*.py, publish_deck_facilities.py).
 
 Mesh parts are merged by material, keeping repeated facilities inexpensive. Layout
 dimensions/operational footprints remain server-owned. No downloaded textures.
@@ -10,19 +12,17 @@ from facility_textures import surface
 ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/'models/visual_assets/procedural/vertiport_facilities'
 MATERIALS=[('limestone',[.69,.675,.64,1],.81,0),('cladding',[.80,.82,.81,1],.39,.29),('anodized',[.34,.39,.42,1],.33,.65),('glass',[.36,.56,.63,.39],.16,.25),('rubber',[.115,.137,.15,1],.93,0),('timber',[.68,.46,.27,1],.59,0),('signal',[.96,.88,.73,1],.35,.12),('screen',[.035,.08,.095,1],.28,.1),
- ('wayfinding',[.035,.08,.095,1],.28,.1),
- # a room people are seen in through its walls (build_gate_lounge.py): far lighter than the shelters' tinted panes
- ('clear',[.66,.78,.82,.17],.10,.2)]
-GLASS=('glass','clear')
+ ('wayfinding',[.035,.08,.095,1],.28,.1)]
+GLASS=('glass',)
 # TEXCOORD_1 is a constant surface and building identifier for the shared
 # Cesium finish. These do not depend on the order of the merged primitives.
 FINISH={'cladding':1,'anodized':2,'limestone':3,'timber':4,'rubber':5,
-        'clear':6,'glass':6,'signal':7,'screen':8,'wayfinding':8}
+        'glass':6,'signal':7,'screen':8,'wayfinding':8}
 
 class Model:
  def __init__(self,kind):
   self.parts=defaultdict(lambda:[[],[],[],[]])
-  self.kind={'charger':0,'boarding':1,'lounge':2}[kind]
+  self.kind={'boarding':1}[kind]
  def face(self,mat,points,normal,tex=None):
   v,n,uv,ix=self.parts[mat];i=len(v);v.extend(points);n.extend([normal]*4);uv.extend(tex or [[0,0],[1,0],[1,1],[0,1]]);ix.extend([i,i+1,i+2,i,i+2,i+3])
  def display(self,mat,center,width,height,front=-1,rows=(0,1)):
@@ -56,21 +56,6 @@ class Model:
     pts=[[x+dx,y+sign*h,z+dz] for dx,dz in [ring[0],*ring[start:start+3]]]
     if sign>0:pts.reverse()
     self.face(mat,pts,[0,sign,0])
- def socket_face(self,mat,x,y,z,r):
-  # Matching end face for a ten-sided tube, looking towards -Z.
-  ring=[[x+r*math.cos(i*math.pi/5),y-r*math.sin(i*math.pi/5),z] for i in range(10)]
-  for start in (1,3,5,7):
-   self.face(mat,[ring[0],*ring[start:start+3]],[0,0,-1])
- def tube(self,mat,points,radius,sides=8):
-  for a,b in zip(points,points[1:]):
-   d=[b[i]-a[i] for i in range(3)];length=math.sqrt(sum(x*x for x in d));d=[x/length for x in d]
-   helper=[0,1,0] if abs(d[1])<.9 else [1,0,0]
-   cross=lambda a,b:[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
-   u=cross(d,helper);norm=math.sqrt(sum(x*x for x in u));u=[x/norm for x in u];v=cross(d,u)
-   ring=lambda p,t:[p[i]+radius*(u[i]*math.cos(t)+v[i]*math.sin(t)) for i in range(3)]
-   for j in range(sides):
-    t=j*2*math.pi/sides;s=(j+1)*2*math.pi/sides
-    self.face(mat,[ring(a,t),ring(a,s),ring(b,s),ring(b,t)],[u[i]*math.cos((t+s)/2)+v[i]*math.sin((t+s)/2) for i in range(3)])
  def save(self,path):
   doc={'asset':{'version':'2.0','generator':'AeroDT build_vertiport_facilities.py'},'scene':0,'scenes':[{'nodes':[0]}],'nodes':[{'name':'Facility','mesh':0}],'meshes':[{'primitives':[]}],'materials':[],'buffers':[{}],'bufferViews':[],'accessors':[]};buf=bytearray()
   def append(raw):
@@ -146,54 +131,8 @@ def terminal():
  for x in [-.29,0,.29]:b('signal',[x,.365,-.405],[.09,.008,.018])
  return m
 
-def charger():
- m=Model('charger');b=m.box
- b('limestone',[0,-.46,0],[.93,.08,.93]);b('anodized',[-.10,-.37,.05],[.59,.1,.59]);m.bevel('cladding',[-.10,.055,.05],[.57,.75,.56],.025);b('anodized',[-.10,.446,.05],[.60,.032,.59])
- # Back service panel, inset fasteners and low casing seam.
- b('rubber',[-.10,.055,.333],[.45,.62,.008]);m.bevel('cladding',[-.10,.055,.34],[.435,.60,.012],.006)
- for x in [-.288,.088]:
-  for y in [-.21,.32]:b('anodized',[x,y,.349],[.012,.012,.006])
- # Recessed front instrument area and separate service door, not a logo cube.
- b('anodized',[-.10,.21,-.239],[.44,.33,.018])
- b('rubber',[-.10,.235,-.256],[.36,.19,.02])
- m.display('screen',[-.10,.235,-.267],.33,.17)
- b('signal',[-.10,.345,-.258],[.32,.009,.025])
- # Sun hood, paired recessed sockets and card reader.
- b('cladding',[-.10,.39,-.27],[.49,.018,.105])
- for x in [-.238,-.155]:
-  m.tube('rubber',[[x,.096,-.248],[x,.096,-.277]],.033,10)
-  m.tube('cladding',[[x,.096,-.27],[x,.096,-.275]],.035,10)
-  m.socket_face('rubber',x,.096,-.277,.033)
-  m.socket_face('anodized',x,.096,-.279,.023)
-  m.socket_face('rubber',x,.096,-.281,.016)
- b('rubber',[.033,.094,-.258],[.102,.066,.026])
- b('signal',[.033,.103,-.272],[.066,.006,.004])
- b('anodized',[-.10,-.18,-.24],[.44,.30,.018]);b('cladding',[-.10,-.18,-.254],[.39,.26,.012]);b('anodized',[.045,-.16,-.266],[.012,.085,.012])
- for y in (-.107,-.253):b('anodized',[-.293,y,-.264],[.021,.049,.014])
- for side in [-1,1]:
-  x=-.10+side*.289
-  for i in range(9):b('anodized',[x,.098+i*.026,.055],[.012,.012,.36])
-  b('rubber',[x,-.18,.055],[.011,.165,.36])
-  for i in range(4):b('anodized',[x+side*.009,-.24+i*.04,.055],[.017,.018,.367])
- # Both the stand and the vehicle approach can see the station identifier.
- b('anodized',[-.10,.205,.358],[.365,.187,.018])
- m.display('screen',[-.10,.205,.369],.34,.163,1)
- for i in range(5):b('anodized',[-.10,-.195+i*.032,.351],[.346,.014,.025])
- # A cable track at mid-height right round the body (rubber gasket between
- # two anodized lips): the stand cable leaves it on whichever face looks at
- # the stand, and the display draws that cable (charging_cables.js). No loop
- # hangs on the side: a coil scaled to the footprint read as a hose in the air.
- # Proud of the side rails (outer faces at +/-.295 from the body centre), so
- # nothing shares a plane with the band.
- b('rubber',[-.10,0,.05],[.61,.05,.60]);b('anodized',[-.10,.031,.05],[.62,.012,.61]);b('anodized',[-.10,-.031,.05],[.62,.012,.61])
- for x in [-.40,.40]:
-  m.tube('anodized',[[x,-.42,-.39],[x,-.13,-.39]],.021,10)
-  b('rubber',[x,-.404,-.39],[.088,.031,.088])
-  b('cladding',[x,-.131,-.39],[.046,.02,.046])
-  for y in (-.168,-.205):b('signal',[x,y,-.39],[.043,.018,.043])
- return m
-
 if __name__=='__main__':
- OUT.mkdir(parents=True,exist_ok=True);reports=[terminal().save(OUT/'boarding_pavilion.glb'),charger().save(OUT/'charging_station.glb')]
- (OUT/'manifest.json').write_text(json.dumps({'visual_only':True,'bounds':[-.5,.5],'node':'Facility','assets':reports},indent=2)+'\n')
- print(json.dumps(reports))
+ import publish_deck_facilities
+ OUT.mkdir(parents=True,exist_ok=True);report=terminal().save(OUT/'boarding_pavilion.glb')
+ publish_deck_facilities.record([report])
+ print(json.dumps(report))

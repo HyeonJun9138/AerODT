@@ -323,7 +323,7 @@ test('the rectangle is one small primitive: never culled by a sphere its shear w
   const source = read('visualization/web/drone_shadow.js');
   assert.match(source, /asynchronous: false, allowPicking: false, allow3DOnly: true, cull: false, show: false, compressVertices: false,/);
   assert.match(source, /depthTest: \{enabled: true\}, depthMask: false/, 'hidden by what stands in front of it, and hides nothing');
-  assert.match(source, /new C\.Material\(\{translucent: true, fabric: \{type: TYPE, source: SOURCE,/, 'made by its fabric, not asked for by a name the release build may not know');
+  assert.match(source, /new C\.Material\(\{translucent: true, fabric: \{type: deck \? TYPE \+ 'OnDeck' : TYPE, source: deck \? DECK_SOURCE : SOURCE,/, 'made by its fabric, not asked for by a name the release build may not know');
   assert.match(source, /this\.material\.uniforms\.outline = canvas;/);
   assert.doesNotMatch(source, /scene\.render\(|pickFromRay|shadowMap/, 'nothing that draws the scene again');
   // The module is one of the drone field's.

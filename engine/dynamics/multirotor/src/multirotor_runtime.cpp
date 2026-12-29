@@ -121,6 +121,13 @@ void MultirotorRuntime::Close() {
   plant_.reset();
 }
 
+void MultirotorRuntime::ChargeOnDeck(double share) {
+  const std::lock_guard lock(one_at_a_time_);
+  RequireOpen();
+  Battery& pack = plant_->Pack();
+  pack.SetStateOfCharge(std::max(pack.State().soc, std::clamp(share, 0.0, 1.0)));
+}
+
 void MultirotorRuntime::SetCruise(bool enabled) {
   const std::lock_guard lock(one_at_a_time_);
   RequireOpen();

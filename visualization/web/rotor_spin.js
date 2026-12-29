@@ -259,7 +259,20 @@ export function prepareRotorExposure(C, model, rotors, names, scene = null) {
   return true;
 }
 
-function attachExposure(C, model, scene, wide = false, finish = null) {
+// The exposure of an aircraft whose shader is given to its entity before there is a model (the flight room). An entity
+// puts its own shader back on its model every frame, so it must be this one. `dress` puts the caller's own look round
+// the rotors' code, with its `uniforms`. `adopt` hands it to the rig of a model the entity draws, before the rig attaches.
+export function entityRotorExposure(C, rotors, {dress = null, uniforms = null} = {}) {
+  const spinning = (rotors?.nodes ?? []).filter(node => node?.blur_node && node.blade_node && Number.isInteger(node.exposure_channel));
+  if (!C.CustomShader || !spinning.length) return null;
+  const exposure = attachExposure(C, null, null, needsWideSet(spinning), false, {dress, uniforms});
+  exposure.prepare();
+  // The shader outlives the models that wear it; only its owner destroys it.
+  exposure.adopt = model => {early.set(model, {...exposure, destroy: () => early.delete(model)});};
+  return exposure;
+}
+
+function attachExposure(C, model, scene, wide = false, finish = null, own = null) {
   const given = early.get(model);
   if (given?.wide === wide) return given;
   const weights = new C.Cartesian4();
@@ -270,16 +283,17 @@ function attachExposure(C, model, scene, wide = false, finish = null) {
   const prepare = () => {
     if (shader) return;
     const detailed=finish??Boolean(model.getNode?.(DETAILED_NODE));
-    const uniforms=detailed?airframeUniforms(C,scene):{};
+    const uniforms=detailed?airframeUniforms(C,scene):{...own?.uniforms};
     uniforms.u_rotorExposure={type:C.UniformType.VEC4,value:weights};
     if (more) uniforms[WIDE_EXPOSURE_UNIFORM]={type:C.UniformType.MAT4,value:more};
+    const text = detailed ? detailedRotorShader : more ? wideRotorExposureShader : rotorExposureShader;
     shader = new C.CustomShader({uniforms,
       vertexShaderText:detailed?overheadVertexShader:undefined,
-      fragmentShaderText:detailed?detailedRotorShader:more?wideRotorExposureShader:rotorExposureShader});
-    model.customShader = shader;
+      fragmentShaderText:own?.dress?.(text) ?? text});
+    if (model) model.customShader = shader;
   };
   return {
-    prepare, wide,
+    prepare, wide, get shader() {return shader;},
     set(channel, value) {
       if (channel > 3) {
         if (!more || more[channel - 4] === value) return false;
@@ -297,8 +311,8 @@ function attachExposure(C, model, scene, wide = false, finish = null) {
     },
     destroy() {
       if (!shader) return;
-      early.delete(model);
-      if (!model.isDestroyed?.() && model.customShader === shader) model.customShader = undefined;
+      if (model) early.delete(model);
+      if (model && !model.isDestroyed?.() && model.customShader === shader) model.customShader = undefined;
       shader.destroy();
     }
   };

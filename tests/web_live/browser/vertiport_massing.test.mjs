@@ -202,7 +202,9 @@ for (const [name, layout, shell, profile] of [
     const {plan, mesh, shell: used} = built(layout, shell ?? shellOf(layout), profile);
     const ring = ringOf(used.points), top = plan.height_m;
     assert.equal(mesh.form, name);
-    assert.ok(mesh.triangles > 1500 && mesh.triangles < 16000, `${mesh.triangles} triangles`);
+    const walked = mesh.groups.filter(group => group.tier === 'near').reduce((sum, group) => sum + group.triangles, 0);
+    assert.ok(mesh.triangles - walked > 1500 && mesh.triangles - walked < 21000, `${mesh.triangles - walked} triangles`);
+    assert.ok(walked < 45000, `${walked} triangles drawn only from close by`);
     let farthest = 0, highest = 0;
     for (const group of mesh.groups) {
       assert.equal(group.positions.length, group.normals.length);
@@ -296,7 +298,8 @@ test('every part has a colour in every character, and the layer wires the finer 
   assert.equal(massingColour('nonsense', 'fascia'), massingColour('terminal', 'fascia'));
   assert.ok(DETAIL_REACH_M < SHEER_REACH_M, 'a post goes before the tint of a screen does');
   const layer = readFileSync(new URL('../../../visualization/web/vertiport_layer.js', import.meta.url), 'utf8');
-  assert.match(layer, /joinMeshes\(ground, massing \? massingMesh\(layout, shell, massing\.plan\) : null, profile\)/);
+  const building = readFileSync(new URL('../../../visualization/web/vertiport_building.js', import.meta.url), 'utf8');
+  assert.match(building, /joinMeshes\(ground, massing \? yield\* massingSteps\(layout, shell, massing\.plan, \{open\}\) : null, profile, siteMeasures\(layout, massing, ground\?\.hall\)\)/);
   assert.match(layer, /id: prefix \+ 'mass', polygon/);
   const spec = JSON.parse(readFileSync(new URL('../../../platform/modules/visualization.module.json', import.meta.url), 'utf8'));
   assert.ok(covers(spec.owns, 'visualization/web/vertiport_massing.js'), 'the module that owns the map owns this');

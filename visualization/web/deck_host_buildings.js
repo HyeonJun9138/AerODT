@@ -217,6 +217,34 @@ function* reachSteps(deck, buildings, {overlaps, limit = HOST_REACH_M, cells} = 
   return Math.max(0, Math.min(limit, Math.floor((nearest - NEIGHBOUR_GAP_M) * 10) / 10));
 }
 
+// The neighbours that stand on a deck's plot, the few metres round it a forecourt is laid on: outlines that do not run
+// into the deck and come nearer to it than `metres`. A shed counts: nobody paves through one.
+export const PLOT_M = 3, SHED_MIN_M2 = 12;
+export function plotNeighbours(deck, buildings, tests) {return atOnce(besideSteps(deck, buildings, tests));}
+function* besideSteps(deck, buildings, {overlaps, metres = PLOT_M, cells} = {}) {
+  const middle = deck.reduce((sum, point) => [sum[0] + point.longitude / deck.length, sum[1] + point.latitude / deck.length], [0, 0]);
+  const east = METRES_PER_DEGREE * (Math.cos(middle[1] * Math.PI / 180) || 1e-9), north = METRES_PER_DEGREE;
+  const local = (longitude, latitude) => [(longitude - middle[0]) * east, (latitude - middle[1]) * north];
+  const ring = deck.map(point => local(point.longitude, point.latitude)), found = [];
+  const low = [0, 1].map(k => Math.min(...ring.map(p => p[k])) - metres), high = [0, 1].map(k => Math.max(...ring.map(p => p[k])) + metres);
+  let at = 0;
+  for (const building of (cells ? nearby(cells, middle, east, north, Math.max(...ring.map(([x, y]) => Math.hypot(x, y))) + metres) : buildings) ?? []) {
+    if ((++at & 15) === 0) yield;
+    for (const part of building?.rings ?? []) {
+      const outer = part?.outer;
+      if (!Array.isArray(outer) || outer.length < 4) continue;
+      let west = Infinity, south = Infinity, most = -Infinity, top = -Infinity;
+      for (const [x, y] of outer) {west = Math.min(west, x); most = Math.max(most, x); south = Math.min(south, y); top = Math.max(top, y);}
+      const [a, b] = local(west, south), [c, d] = local(most, top);
+      if (a > high[0] || c < low[0] || b > high[1] || d < low[1]) continue;
+      const points = outer.slice(0, -1).map(([longitude, latitude]) => local(longitude, latitude));
+      if (footprintArea(points) < SHED_MIN_M2 || outlineGap(points, ring) >= metres || overlaps([deck], outer)) continue;
+      found.push(outer.slice(0, -1).map(([x, y]) => [x, y]));
+    }
+  }
+  return found;
+}
+
 export class HostBuildings {
   constructor({load = fetchBuildings, overlaps, inside} = {}) {
     Object.assign(this, {load, overlaps, inside});
@@ -285,6 +313,8 @@ export class HostBuildings {
     // One answer per deck, in the order the decks were given.
     const reaches = [];
     for (const deck of decks) {reaches.push(yield* reachSteps(deck, buildings, {overlaps: this.overlaps, cells})); yield;}
-    return {hosts, reaches, failed, cells: wanted.size};
+    const beside = [];
+    for (const deck of decks) {beside.push(yield* besideSteps(deck, buildings, {overlaps: this.overlaps, cells})); yield;}
+    return {hosts, reaches, beside, failed, cells: wanted.size};
   }
 }

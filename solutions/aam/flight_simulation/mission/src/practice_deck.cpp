@@ -49,8 +49,8 @@ template <typename Turn>
 }  // namespace
 
 PracticeDeck::PracticeDeck(std::shared_ptr<engine::contracts::VelocityRuntime> aircraft,
-                           std::shared_ptr<engine::runtime::FlownKp2> charged)
-    : aircraft_(std::move(aircraft)), charged_(std::move(charged)) {
+                           std::shared_ptr<engine::runtime::FlownKp2> charged, Charge charge)
+    : aircraft_(std::move(aircraft)), charged_(std::move(charged)), charge_(std::move(charge)) {
   if (!aircraft_->HasLiveWind()) return;
   if (const std::optional<AircraftWind> wind = aircraft_->Wind()) site_wind_mps_ = wind->ned_mps;
 }

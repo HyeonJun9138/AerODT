@@ -1,5 +1,7 @@
-// Perceptual sonification, NOT an acoustic/noise certification model. Timbre
-// presets describe the visual family, not measured blade counts or motor specs.
+import {aircraftVoice,heardRotor,HOVER_LOUDNESS} from './aircraft_voice.js';
+
+// Perceptual sonification, NOT an acoustic/noise certification model. An air taxi is heard by the flight room's
+// sound model (aircraft_voice.js); the presets of the rest describe the visual family, not measured motors.
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ground=new Set(['parked','charge','gate_in','gate_out','arrived','complete']);
@@ -10,6 +12,10 @@ const silent=()=>({level:0,frequency:100,cruise:0,speed:0,timbre:'electric',esti
 // 400 m (drone_sound_model.js propagation). `cutoff` stays the duller figure the neighbours are
 // heard through; the one aircraft being listened to is heard through this (2026-12-09 plan, G1).
 const clarityAt=distance=>clamp(22000/(1+distance/45),900,8000);
+// An air taxi's level is one for KP-2A at the hover from the flight room's chase camera, and halves with every
+// doubling of the distance as it does there.
+const ROOM_RANGE_M=25;
+const roomShare=distance=>ROOM_RANGE_M/Math.max(ROOM_RANGE_M/2,distance);
 
 // `motion` carries what a single observation cannot say. A tilt angle tells you
 // where the nacelles are; only its rate tells you whether anything is driving
@@ -37,11 +43,12 @@ export function entitySoundProfile(entity,distance,motion={}) {
   const stopped=['off','shutdown'].includes(entity.motor_state)||phase==='charge';
   const assumed=ground.has(phase)||entity.grounded===true?0:cruise?.82:1;
   // Missing Physical actuator observations must not invent a running motor.
-  const rpm=uam?(measured?clamp(entity.rotor_radps,0,1000):entity.source==='physical_uam'?0:300*assumed):0;
-  const load=uam?clamp(rpm/400,0,1):entity.grounded===true?.25:clamp(.4+speed/300,.4,1);
+  const voice=uam?aircraftVoice(entity.visual_asset_id,motion.rig):null;
+  const rpm=uam?(measured?clamp(entity.rotor_radps,0,1000):entity.source==='physical_uam'?0:voice.hoverRpm*Math.PI/30*assumed):0;
+  const load=uam?0:entity.grounded===true?.25:clamp(.4+speed/300,.4,1);
   const running=!stopped&&(!uam||rpm>0);
-  const character=/x[_-]?57/.test(asset)?4.1:/joby/.test(asset)?3.2:/lilium/.test(asset)?6:2.7;
-  const frequency=uam?clamp(rpm/(2*Math.PI)*character,25,700):propeller?65+load*55:48+load*40;
+  const heard=uam?heardRotor(voice,rpm,entity.tilt_deg,speed):null;
+  const frequency=uam?clamp(heard.frequency,25,700):propeller?65+load*55:48+load*40;
   // Wheels on a deck. An aircraft taxiing under its own rotors at idle made no
   // sound at all before this -- `running` is false at zero rpm, so moving across
   // a vertiport was silent -- and rolling is the one thing that is obviously
@@ -65,10 +72,11 @@ export function entitySoundProfile(entity,distance,motion={}) {
   // arrives rounded and would otherwise whine faintly forever.
   const driven=Math.abs(finite(motion.tiltRate)?motion.tiltRate:0)-.15;
   const servoRate=driven<=0?0:clamp(driven/(driven+1.1),0,1);
-  return {level:running?attenuation*(uam?Math.pow(load,.8):load):0,frequency,cruise,
+  return {level:running?uam?heard.level/HOVER_LOUDNESS*roomShare(distance)*clamp((limit-distance)/(limit*.3),0,1):attenuation*load:0,frequency,cruise,
+    heard:heard?.level>0?heard:null,rotorRadps:running?rpm:0,
     roll,servo:attenuation*servoRate,servoRate,
     speed:clamp(speed/(uam?80:260),0,1),timbre,estimated:uam?!measured:true,
     cutoff:clamp((timbre==='jet'?2200:1800)/(1+distance/(reference*3)),220,2400),
     clarity:uam?clarityAt(distance):clamp((timbre==='jet'?2200:1800)/(1+distance/(reference*3)),220,2400),
-    pulse:uam?clamp(rpm/(2*Math.PI)*.28,2,24):propeller?18:3};
+    pulse:uam?1.3:propeller?18:3};
 }

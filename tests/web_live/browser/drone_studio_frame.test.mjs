@@ -563,6 +563,22 @@ test('the gear is driven by the flight model\'s four contacts: the nose by the f
   // Without the report a leg carries its static share (gear_pose.js), and a touchdown presses it by the sink.
   scene.updateGear({grounded: true, phase: 'ready'}, .02);
   assert.equal(inputs[3].loads, null);
+  // Nor its turn rate: the nose wheel is steered by how the heading goes, over north as anywhere.
+  for (let i = 0; i < 100; i++) scene.updateGear({grounded: true, phase: 'ready', north_mps: 2, heading_deg: (359 + i * .4) % 360}, .02);
+  assert.ok(Math.abs(inputs.at(-1).yaw_rate_rad_s * 180 / Math.PI - 20) < .2);
+  // Backing up its speed is negative, whichever way it stands, and the taxi light stays on.
+  scene.updateGear({grounded: true, phase: 'ready', north_mps: -1.5, east_mps: 0, heading_deg: 20}, .02);
+  assert.ok(inputs.at(-1).speed_mps === -1.5 && inputs.at(-1).light);
+  scene.updateGear({grounded: true, phase: 'ready', north_mps: -1.5, east_mps: 0, heading_deg: 160}, .02);
+  assert.equal(inputs.at(-1).speed_mps, 1.5);
+  // With the step drawn since the last frame, along the nose, and the turn made in it.
+  const drive = (north_m, east_m, heading_deg, dt) => scene.updateGear({grounded: true, phase: 'ready', north_m, east_m, heading_deg}, dt);
+  drive(10, 5, 359, .02);drive(10.03, 5, 1, .02);
+  assert.ok(Math.abs(inputs.at(-1).drawn.ahead_m - .03) < 1e-9 && Math.abs(inputs.at(-1).drawn.turn_rad * 180 / Math.PI - 2) < 1e-9);
+  drive(10.03, 5, 1, 0);
+  assert.ok(!inputs.at(-1).drawn, 'a pause draws no step');
+  drive(10, 5, 1, .02);
+  assert.ok(inputs.at(-1).drawn.ahead_m < -.029);
 });
 
 // The parts of an element the studio and the panels use beyond what the shared fake has: tags with a digit (h2),
@@ -1233,6 +1249,27 @@ test('automatic VDT missions explain who is flying and resume manual through the
   s.state = {...s.state, mission:{test_phase:'manual'}};
   s.syncPilot();
   assert.equal(s.panel.pilotPad.disabled, false);
+});
+
+test('the view menu lists the places of the cabin that is drawn, and Home comes back from each', () => {
+  const {s} = studio({family:'vdt'}), p = s.panel, seats = [], homes = [];
+  const head = new PilotHead(10, -20);
+  const profile = {eye:[2,1,0], forward:[1,0,0], up:[0,1,0], viewpoints:[{id:'seat_01', label:'승객석 1', eye:[1,1,.5]}, {id:'seat_02', label:'승객석 2', eye:[0,1,-.5]}]};
+  s.scene = {reducedMotion:true, setView() {}, pilotHead:head, cockpitSeat:{profile},
+    chaseOrbit:Object.assign(new ChaseOrbit({span_m:10}), {settleBehind:() => homes.push('chase')}), setSeat:id => {seats.push(id); head.take(id, profile);}};
+  s.view = 'pilot'; s.cabinDisplays = ['pfd'];
+  const adjust = s.viewAdjust();
+  assert.deepEqual([adjust.read().looks, adjust.read().at], [['pilot','cabin','seat'], 'pilot']);
+  // The instruments are looked at from the pilot's seat, and 승객석 pressed again is the next one, as on the map.
+  assert.deepEqual([adjust.read().panels, Boolean(adjust.read().eye)], [['pfd'], true]);
+  adjust.look('seat'); assert.deepEqual([adjust.read().at, adjust.read().panels, adjust.read().eye], ['seat', [], null]);
+  adjust.look('seat'); adjust.look('seat'); adjust.look('cabin'); assert.equal(adjust.read().at, 'cabin');
+  assert.deepEqual(seats, ['seat_01','seat_02','seat_01','cabin']);
+  const key = code => s.keydown({code, target:p.map, preventDefault(){}, stopPropagation(){}});
+  const rest = head.pitch; head.drag(200, 60); key('Home'); assert.deepEqual([head.yaw, head.pitch, head.place], [0, rest, 'cabin']);
+  adjust.look('pilot'); assert.deepEqual([seats.at(-1), head.entry], ['pilot', true]);
+  head.drag(200, 0); adjust.look('pilot'); assert.deepEqual([seats.length, head.entry, head.yaw], [5, true, 0]);
+  assert.deepEqual(homes, []); key('Digit2'); key('Home'); assert.deepEqual(homes, ['chase']);
 });
 
 test('only the chase field captures drags, wheel and two-finger zoom, and releases them when leaving', () => {
@@ -2176,7 +2213,14 @@ test('manual gate uses the same ground action on touch and desktop and keeps Spa
   const {s}=studio({family:'vdt'}),p=s.panel;
   s.manualVdt=true;
   s.config.site.manual_gate={gate:'G5',fato:'F1',seats:4,north_m:17,east_m:-41,heading_deg:113};
-  s.buildSetup();
+  // The seats are the aircraft's own; one without a cabin is offered nobody, and nothing is said about it.
+  const choices=()=>(p.passengers=null,s.buildSetup(),p.passengers?.querySelectorAll('option').length);
+  assert.equal(choices(),undefined);
+  Object.assign(s.model,{passenger_seats:1});
+  assert.equal(choices(),2);
+  assert.equal(p.passengers.value,'1');
+  Object.assign(s.model,{passenger_seats:4});
+  assert.equal(choices(),5);
   assert.equal(p.passengers.value,'2');
   assert.equal(s.pose(0).east_m,-41);
   s.buildFlight();

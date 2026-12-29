@@ -99,6 +99,16 @@ test('timeouts never resolve as successful map readiness',async()=>{
   const s=setup();s.state.tilesLoaded=false;s.frame();const rejected=assert.rejects(s.promise,/시간/);s.timeout();await rejected;
   assert.equal(s.scene.postRender.listeners.size,0);assert.equal(s.scene.renderError.listeners.size,0);
 });
+test('the seconds in which a busy browser draws nothing are not held against the map, and only up to a point',async()=>{
+  const s=setup();let failed=false;s.promise.catch(()=>failed=true);s.state.tilesLoaded=false;
+  s.frame();s.frame(9000);s.frame(12000);s.timeout();await Promise.resolve();
+  assert.equal(failed,false,'two long gaps are given back');assert.notEqual(s.timer,null);
+  s.elapse(20000);s.timeout();await Promise.resolve();assert.equal(failed,false,'a gap that still lasts as well');
+  s.frame();s.state.tilesLoaded=true;s.frame();s.frame();s.frame(400);await s.promise;
+  const slow=setup();const rejected=assert.rejects(slow.promise,/시간/);slow.state.tilesLoaded=false;
+  slow.frame();for(let k=0;k<12&&slow.timer;k++){slow.frame(20000);slow.timeout();}
+  await rejected;assert.equal(slow.scene.postRender.listeners.size,0);
+});
 test('provider failure, imagery tile failure and WebGL failure cannot claim completion',async()=>{
   for(const bad of [{imagery:'error'},{terrain:'error'},{terrain:'unavailable'}]){
     const s=setup();Object.assign(s.state,bad);const rejected=assert.rejects(s.promise);s.frame();await rejected;assert.equal(s.timer,null);

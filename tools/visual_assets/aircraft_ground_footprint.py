@@ -171,6 +171,24 @@ def _support_ring(points):
     return [list(pt) for pt in _hull(corners)]
 
 
+def _duct_rings(doc, blob, visual, scale, deck):
+    """Hull of every duct that reaches the walking band, without the boss that carries it to its arm."""
+    worlds, rings = glb_scene.world_matrices(doc), []
+    for index, node in enumerate(doc['nodes']):
+        if node.get('name') not in visual['rotors']['tilt']['nodes'] or 'Shroud' not in node['name']:
+            continue
+        points = glb_scene.triangles(doc, blob, lambda name, material: name == node['name']).reshape(-1, 3) * scale
+        points = points[(points[:, 1] > deck + BAND_M[0]) & (points[:, 1] < deck + BAND_M[1])]
+        if not len(points):
+            continue
+        centre = worlds[index][:3, 3] * scale
+        away = np.hypot(*(points - centre)[:, [0, 2]].T)
+        far_side = (points - centre)[:, 2] * np.sign(centre[2]) > 0      # the half with no boss on it
+        ring = points[away <= away[far_side].max() + .001][:, [0, 2]] * [1., -1.]
+        rings.append(_hull([tuple(p) for p in ring.round(3).tolist()]))
+    return rings
+
+
 def footprint(asset_id):
     folder = FLEET / asset_id
     meta = json.loads((folder / 'asset.json').read_text(encoding='utf-8'))
@@ -247,6 +265,9 @@ def footprint(asset_id):
                     break
             if joined:
                 break
+    if asset_id == 'projectairsim_airtaxi':
+        # Its ducts are nodes of their own, so each is outlined by itself, whole; the raster only finds the body.
+        pieces = [body] + _duct_rings(doc, blob, visual, scale, low)
     pieces = [[[round(x, 3), round(y, 3)] for x, y in _simplify(ring)] for ring in pieces]
     pieces.sort(key=lambda ring: (round(sum(p[0] for p in ring) / len(ring), 1), round(sum(p[1] for p in ring) / len(ring), 1)))
     result = {'version': VERSION, 'tool': 'tools/visual_assets/aircraft_ground_footprint.py',

@@ -157,6 +157,111 @@ test('recorded takeoff, taxi, turn, pause and seek apply the gear once to the sa
   assert.equal(model.getNode(spec.light.on).matrix[0],spec.light.collapsed_scale);
 });
 
+// The AMVLab eVTOL and the Joby S4 record where each wheel stands (evtol_running_gear.py).
+const evtols=['amvlab_evtol','joby_s4'].map(id=>{
+  const {flight_visual:f}=JSON.parse(readFileSync(new URL(`../../../models/visual_assets/aircraft/civilian/${id}/asset.json`,import.meta.url)));
+  return {id,spec:f.landing_gear,scale:f.display_extent_m/f.measured_extent_m};
+});
+function rolling({spec,scale}){
+  const nodes=new Map(),gear=new GearPose(C,spec,scale);
+  const model={getNode:name=>{if(!nodes.has(name)){const rest=translation(nodes.size,0,0);nodes.set(name,{originalMatrix:rest,matrix:rest});}return nodes.get(name);}};
+  assert.equal(gear.attach(model),3);gear.update(0,{wow:true});
+  const wheel=name=>gear.legs.find(leg=>leg.spec.name===name).wheels[0];
+  return {gear,wheel,passed:name=>-wheel(name).angle*wheel(name).radius*scale};       // metres rolled forward (under one turn)
+}
+
+test('backing up, the wheels turn backwards and the nose leg steers the other way',()=>{
+  // The same metre at Seoul in ECEF and on a flat map, along the nose and against it, at any heading.
+  const lat=37.52*Math.PI/180,lon=127.07*Math.PI/180,R=6371000;
+  const east=[-Math.sin(lon),Math.cos(lon),0],north=[-Math.sin(lat)*Math.cos(lon),-Math.sin(lat)*Math.sin(lon),Math.cos(lat)];
+  const up=[Math.cos(lat)*Math.cos(lon),Math.cos(lat)*Math.sin(lon),Math.sin(lat)];
+  for(const heading of [0,.7,2.1,3.6,5.5])for(const way of [1,-1])for(const globe of [true,false]){
+    const state={};let input;
+    for(let i=0;i<60;i++){
+      const n=way*i*.05*Math.cos(heading),e=way*i*.05*Math.sin(heading);
+      const [x,y,z]=globe?up.map((u,k)=>u*R+north[k]*n+east[k]*e):[n,e,0];
+      input=gearInput(state,{dt:.05,airborne:false,height_m:0,x,y,z,heading_rad:heading});
+    }
+    assert.ok(Math.abs(input.speed_mps-way)<.01,`${heading} ${way} ${globe}: ${input.speed_mps}`);
+    assert.ok(input.light,'a taxi light either way');
+  }
+  for(const evtol of evtols){
+    const {gear,passed}=rolling(evtol);
+    for(let t=0;t<.5;t+=1/60)gear.update(1/60,{wow:true,speed_mps:-1,yaw_rate_rad_s:0});
+    for(const name of ['main_R','main_L','nose'])assert.ok(Math.abs(passed(name)+.5)<.02,`${evtol.id} ${name}: ${passed(name)} m`);
+    for(let t=0;t<2;t+=1/60)gear.update(1/60,{wow:true,speed_mps:-1,yaw_rate_rad_s:.1});
+    const back=gear.state.legs.find(leg=>leg.steer_deg!==null).steer_deg;
+    for(let t=0;t<4;t+=1/60)gear.update(1/60,{wow:true,speed_mps:1,yaw_rate_rad_s:.1});
+    const ahead=gear.state.legs.find(leg=>leg.steer_deg!==null).steer_deg;
+    assert.ok(back>10&&Math.abs(back+ahead)<1e-6,`${evtol.id}: ${back} backing, ${ahead} ahead, both swinging the nose to starboard`);
+  }
+});
+
+test('in a turn every wheel of the eVTOLs rolls by the ground it passes over itself',()=>{
+  for(const evtol of evtols){
+    const {spec,scale,id}=evtol,at=Object.fromEntries(spec.legs.map(leg=>[leg.name,leg.wheels[0].at]));
+    assert.ok(at.main_R[0]===0&&at.main_R[1]>.5&&at.main_L[1]===-at.main_R[1]&&at.nose[0]===spec.wheelbase_file&&at.nose[1]===0,id);
+    // a right turn: the port wheel is outside, and the nose wheel runs on a wider circle than the axle's middle
+    const {gear,passed}=rolling(evtol),speed=1,yaw=.12,track=at.main_R[1]*scale,base=spec.wheelbase_file*scale;
+    for(let t=0;t<2;t+=1/60)gear.update(1/60,{wow:true,speed_mps:speed,yaw_rate_rad_s:yaw});       // the nose leg comes round
+    for(const leg of gear.legs)leg.wheels[0].angle=0;
+    const dt=.25;gear.update(dt,{wow:true,speed_mps:speed,yaw_rate_rad_s:yaw});
+    assert.ok(Math.abs(passed('main_R')-(speed-yaw*track)*dt)<1e-9&&Math.abs(passed('main_L')-(speed+yaw*track)*dt)<1e-9,id);
+    assert.ok(Math.abs(passed('nose')-Math.hypot(speed,yaw*base)*dt)<1e-9,`${id}: ${passed('nose')}`);
+    assert.ok(Math.abs(gear.legs.find(leg=>leg.steer).steerAngle+Math.atan(yaw*base/speed))<1e-9,id);
+    // on the spot: the main wheels against each other, the nose leg at its limit and rolling round
+    const spot=rolling(evtol);
+    for(let t=0;t<2;t+=1/60)spot.gear.update(1/60,{wow:true,speed_mps:0,yaw_rate_rad_s:.2});
+    for(const leg of spot.gear.legs)leg.wheels[0].angle=0;
+    spot.gear.update(dt,{wow:true,speed_mps:0,yaw_rate_rad_s:.2});
+    assert.ok(Math.abs(spot.passed('main_R')+.2*track*dt)<1e-9&&Math.abs(spot.passed('main_L')-.2*track*dt)<1e-9,id);
+    assert.equal(Math.round(spot.gear.legs.find(leg=>leg.steer).steerAngle*180/Math.PI),-spec.legs.find(leg=>leg.steer).steer.max_deg);
+    assert.ok(spot.passed('nose')>.5*.2*base*dt,id);
+  }
+});
+
+test('the wheels of the eVTOLs roll by the step that was drawn, however fast it is played',()=>{
+  for(const evtol of evtols){
+    const {spec,scale,id}=evtol,track=spec.legs.find(leg=>leg.name==='main_L').wheels[0].at[1]*scale;
+    for(const play of [1,4]){
+      // round a circle of 8 m with frames of uneven length and a picture that stands still for one of them
+      const {gear,wheel}=rolling(evtol),state={},rolled={main_R:0,main_L:0,nose:0},last={},yaw=.1;let heading=.4,way=0;
+      const frame=(dt,moved)=>{
+        way+=moved;heading=.4+way/8;
+        const x=8*Math.sin(heading),y=-8*Math.cos(heading),input=gearInput(state,{dt,airborne:false,height_m:0,x,y,z:0,heading_rad:heading,speed_mps:yaw*8,yaw_rate_rad_s:yaw});
+        for(const name in rolled)last[name]=wheel(name).angle;
+        gear.update(dt,input);
+        for(const name in rolled){let by=last[name]-wheel(name).angle;by-=2*Math.PI*Math.round(by/2/Math.PI);rolled[name]+=by*wheel(name).radius*scale;}
+      };
+      frame(0,0);
+      for(let i=0;i<120;i++)frame(i%3?.02:.05,i%7?yaw*8*(i%3?.02:.05)*play:0);
+      assert.ok(way>1.5*play&&Math.abs(rolled.main_R-way*(1-Math.abs(track)/8))<2e-4*way&&Math.abs(rolled.main_L-way*(1+Math.abs(track)/8))<2e-4*way,`${id} ${play}: ${way} m, ${JSON.stringify(rolled)}`);
+    }
+  }
+});
+
+import {EntityScene} from '../../../visualization/web/entity_scene.js';
+
+test('on the operations map the wheels roll the way the aircraft goes',()=>{
+  const {spec,scale}=evtols[0],lat=37.52*Math.PI/180,lon=127.07*Math.PI/180,R=6371000;
+  const map={...C,Ellipsoid:{},Cartographic:Object.assign(class{},{fromCartesian:(p,_,r)=>{r.height=Math.hypot(p.x,p.y,p.z)-R;return r;}}),
+    Cartesian3:Object.assign(class extends V3{},C.Cartesian3,{fromElements:(x,y,z,r)=>Object.assign(r,{x,y,z})}),
+    Matrix4:Object.assign(class extends C.Matrix4{},C.Matrix4,{multiplyByTranslation:(m,v,r)=>r})};
+  const scene=Object.assign(Object.create(EntityScene.prototype),{C:map});
+  for(const way of [1,-1]){
+    const nodes=new Map(),heading=2.4;                                   // clockwise from north; the scene keeps it from east
+    const model={ready:true,scale,getNode:name=>{if(!nodes.has(name)){const rest=translation(nodes.size,0,0);nodes.set(name,{originalMatrix:rest,matrix:rest});}return nodes.get(name);}};
+    const item={gearSpec:spec,model,entity:{entity_id:'one',flight_phase:'taxi_out'},hpr:{heading:heading-Math.PI/2},matrix:new C.Matrix4()};
+    for(let i=0;i<40;i++){
+      const n=way*i*.04*Math.cos(heading),e=way*i*.04*Math.sin(heading);
+      item.position={x:Math.cos(lat)*Math.cos(lon)*R-Math.sin(lat)*Math.cos(lon)*n-Math.sin(lon)*e,
+        y:Math.cos(lat)*Math.sin(lon)*R-Math.sin(lat)*Math.sin(lon)*n+Math.cos(lon)*e,z:Math.sin(lat)*R+Math.cos(lat)*n};
+      scene.updateGear(item,1000+i*40);
+    }
+    for(const leg of item.gear.legs)assert.ok(Math.abs(leg.wheels[0].rate*leg.wheels[0].radius*scale-way)<.02,`${leg.spec.name} ${way}: ${leg.wheels[0].rate}`);
+  }
+});
+
 test('overhead switch positions, defaults and independent selected rig survive a stopped replay',()=>{
   const m=fakeModel(),n=fakeModel(),g=new GearPose(C,spec,1.8),h=new GearPose(C,spec,1.8);
   g.attach(m);h.attach(n);

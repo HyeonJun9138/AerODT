@@ -1,0 +1,32 @@
+{
+ "version": "kp2a_cockpit_20261229",
+ "tool": "tools/visual_assets/cockpit_module.py",
+ "model": "tools/visual_assets/blender/cockpit_parts.py",
+ "units": "metres; origin at the NAV display; +x forward, +y up, +z right",
+ "sha256": "87700c20d617a22f8235eb7a74ffa8690c426d93e98b7b5adcb7ebd3bd0eff1e",
+ "bytes": 2537396,
+ "parts_sha256": "0924f35f876eadf0ffe24c5dbda041110300677347006b3da5732e1b58f225d7",
+ "inceptor_script_sha256": "ebaacdb44c4807c319992a854b737a0e8d37d679f6a6ca0acc995e485badb9cd",
+ "triangles": {
+  "core": 22068,
+  "overhead": 5276,
+  "pedal_mount": 368,
+  "pedestal": 1022,
+  "deck": 524
+ },
+ "inceptor_triangles": {
+  "stick_base": 810,
+  "stick_grip": 1302,
+  "throttle_base": 1214,
+  "throttle_grip": 894
+ },
+ "draws_when_fitted": 3,
+ "pictures": {
+  "panel_base": 194242,
+  "panel_normal": 33402,
+  "panel_orm": 36063,
+  "panel_emit": 20580,
+  "soft_base": 8337,
+  "soft_normal": 54165
+ }
+}

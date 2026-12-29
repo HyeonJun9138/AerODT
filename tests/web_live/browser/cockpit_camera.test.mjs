@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CockpitCamera, firstLook, fixedPilotView, freeMiddle, PilotHead, shiftLens,SEAT,hasOverhead} from '../../../visualization/web/cockpit_camera.js';
+import {cabinPlaces, CockpitCamera, firstLook, fixedPilotView, freeMiddle, PilotHead, shiftLens,SEAT,hasOverhead} from '../../../visualization/web/cockpit_camera.js';
 const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 class V {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});} static clone(p){return new V(p.x,p.y,p.z);}}
 const C={Cartesian3:V,SceneMode:{SCENE3D:3},Matrix4:{IDENTITY:identity,clone:m=>[...m]}};
@@ -260,7 +260,35 @@ test('the seat of the flight room and of the map is one: the lens, the turn of t
  head.drag(100,0,.5);f.cockpit.setLens(SEAT.fov/2);f.cockpit.look(100,0);near(head.yaw,f.cockpit.yaw);
  f.cockpit.setLens(200);near(f.camera.frustum.fov,SEAT.max*Math.PI/180);f.cockpit.setLens(1);near(f.camera.frustum.fov,SEAT.min*Math.PI/180);
  head.lookAhead();assert.deepEqual([head.yaw,head.entry],[0,true],'정면 is the first look again: instruments and horizon');
- head.lookOverhead();near(head.pitch,SEAT.overhead.pitch*Math.PI/180);assert.equal(head.fov,SEAT.overhead.fov);
- const module=version=>({cockpit_module:{version}});
+  const module=version=>({cockpit_module:{version}});
  assert.deepEqual([hasOverhead(module('kp2a_v3')),hasOverhead(module('joby')),hasOverhead({cockpit_module:{version:'kp2a_v3',transplant:true}}),hasOverhead(null)],[true,false,false,false]);
+});
+
+test('the look at the overhead panel goes to where the record has the panel',()=>{
+ const kp={eye:[1.776,1.3628,0],forward:[1,0,0],up:[0,1,0],cockpit_module:{version:'kp2a_cockpit_1',overhead_shift:[.13,.105,0]}};
+ const f=fixture();f.cockpit.enter({entityId:'flight',profile:kp});
+ near(f.cockpit.poseForViewpoint('overhead',identity,1).direction.z,Math.sin(Math.atan2(1.342+.105-1.3628,1.842+.13-1.776)));
+});
+
+test('the places of a cabin are the map cockpit\'s own, and the flight room\'s head takes each as the map does',()=>{
+ const kp={eye:[2,1,0],forward:[1,0,0],up:[0,1,0],cockpit_module:{version:'kp2a_v1'},
+  viewpoints:[{id:'seat_01',label:'승객석 1',eye:[1,1,.5]},{id:'seat_02',eye:[0,1,-.5]}]};
+ assert.deepEqual(cabinPlaces(kp).map(place=>place.id),['pilot','overhead','seat_01','seat_02','cabin']);
+ assert.deepEqual(cabinPlaces(kp).map(place=>place.ko),['조종석','천장 패널','승객석 1','승객석 2','객실 뒤쪽']);
+ assert.ok(!cabinPlaces({...kp,cockpit_module:{version:'kp2a_v1',transplant:{}}}).some(place=>place.id==='overhead'));
+ assert.deepEqual(cabinPlaces(null),[]);
+ const f=fixture();f.cockpit.enter({entityId:'flight',profile:kp});
+ const head=new PilotHead(10,-20);
+ for(const {id} of cabinPlaces(kp).slice(1)){
+  assert.equal(head.take(id,kp),true);
+  const mine=fixedPilotView(C,kp,1,0,id==='overhead'?'pilot':id)(identity,head),map=f.cockpit.poseForViewpoint(id,identity,1);
+  for(const key of ['position','direction','up'])for(const axis of ['x','y','z'])near(mine[key][axis],map[key][axis]);
+  assert.equal(head.entry,false,'no first look at the displays from there');
+ }
+ // Looked round from a passenger's seat, Home faces its own way ahead again.
+ head.take('seat_01',kp);const rest=head.pitch;head.drag(300,40);head.raise(2);head.lookAhead();
+ assert.deepEqual([head.yaw,head.pitch,head.place],[0,rest,'seat_01']);
+ // From the panel over the windscreen it is the way ahead of the pilot, in the ordinary lens.
+ head.take('overhead',kp);near(head.fov,SEAT.overhead.fov);head.lookAhead();assert.deepEqual([head.place,head.fov,head.entry],['pilot',0,true]);
+ assert.equal(head.take('seat_09',kp),false);assert.equal(head.place,'pilot');
 });

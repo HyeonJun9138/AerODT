@@ -4,54 +4,12 @@ import {ApronUpload,APRON_PIXELS} from './apron_upload.js';
 import {heldBack} from './parallel_shader_compile.js';
 import {skyVector} from './kp2_optics.js';
 import {paintApron, rotateLayout} from './vertiport_paint.js';
+import {pilotSigns, signsAwaited, signsOf} from './vertiport_signs.js';
 import {shellMesh, rotatePoint, rotationOf, boundsOf, cornerRadius, roundedOutline} from './vertiport_shell.js';
 import {SUN_SHADING} from './vertiport_materials.js';
 import {displayOnly} from './display_only.js';
 
-const segmentDistance=(p,a,b)=>{const x=b[0]-a[0],y=b[1]-a[1],n=x*x+y*y,t=n?Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/n)):0;return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y);};
-function inside(p,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;}
-
-// Signs occupy only verified free strips outside every operational circle and lane.
-// Dense custom layouts may have no free strip: omit the physical sign in that case.
-export function pilotSigns(layout){
- const l=rotateLayout(layout,0),corners=l.platform?.corners_m??[],placed=[];
- if(corners.length<3)return placed;
- const bounds=boundsOf(corners),ring=l.platform?.outline_m?.length>=3?l.platform.outline_m:roundedOutline(corners,cornerRadius(bounds.max[0]-bounds.min[0],bounds.max[1]-bounds.min[1],l.platform?.corner_radius_m));
- const zones=[...(l.fatos??[]).map(f=>({...f,kind:'FATO',clearance:f.safety_radius_m??f.radius_m})),...(l.gates??[]).map(g=>({...g,kind:'GATE',clearance:g.radius_m}))];
- const obstacles=[...(l.chargers??[]),...(l.boarding_points??[])];
- for(const zone of zones){
-  const radius=.95;
-  const access=(l.edges??[]).find(e=>e.from===zone.id||e.to===zone.id);
-  const other=access?.from===zone.id?access.points_m?.[1]:access?.points_m?.at(-2);
-  const approach=other?Math.atan2(other[1]-zone.center_m[1],other[0]-zone.center_m[0]):Math.atan2(-zone.center_m[1],-zone.center_m[0]);
-  let best=null;
-  for(const extra of [1.55,2.5,3.5,5])for(let k=0;k<32;k++){
-   const a=k*Math.PI/16,p=[zone.center_m[0]+(zone.clearance+extra)*Math.cos(a),zone.center_m[1]+(zone.clearance+extra)*Math.sin(a)];
-   if(!inside(p,ring)||ring.some((v,i)=>segmentDistance(p,v,ring[(i+1)%ring.length])<radius+.5))continue;
-   if(zones.some(z=>Math.hypot(p[0]-z.center_m[0],p[1]-z.center_m[1])<z.clearance+radius))continue;
-   if((l.edges??[]).some(e=>e.points_m.some((v,i)=>i&&segmentDistance(p,e.points_m[i-1],v)<e.width_m/2+radius+.5)))continue;
-   if((l.terminal?.deck_walkways_m??[]).some(path=>path.some((v,i)=>i&&segmentDistance(p,path[i-1],v)<radius+1.5)))continue;
-   if(obstacles.some(b=>{
-    const wall=b.lounge?.corners_m;
-    if(wall?.length>=3)return inside(p,wall)||wall.some((v,i)=>segmentDistance(p,v,wall[(i+1)%wall.length])<radius+.5);
-    const side=l.dimensions?.charger_size_m??3;
-    return Math.hypot(p[0]-b.center_m[0],p[1]-b.center_m[1])<Math.hypot(...(b.size_m??[side,side]))/2+radius+.5;
-   }))continue;
-   if(placed.some(s=>Math.hypot(p[0]-s.design[0],p[1]-s.design[1])<radius*2+.5))continue;
-   // The side of the access lane is legible to an arriving pilot; neither a
-   // random compass bearing nor a nearby unrelated stand is an anchor.
-   const delta=Math.atan2(Math.sin(a-approach),Math.cos(a-approach));
-   const side=Math.abs(Math.abs(delta)-Math.PI/2);
-   const score=side*8+extra*2+Math.hypot(...p)*.001;
-   if(!best||score<best.score)best={p,score};
-  }
-  if(best){const toward=[zone.center_m[0]-best.p[0],zone.center_m[1]-best.p[1]],n=Math.hypot(...toward)||1;
-   placed.push({id:String(zone.id??zone.marking),kind:zone.kind,role:zone.role,design:best.p,
-    center:rotatePoint(best.p,rotationOf(Number(layout.frame?.heading_deg)||0)),
-    normal:rotatePoint(toward.map(v=>v/n),rotationOf(Number(layout.frame?.heading_deg)||0)),radius});}
- }
- return placed;
-}
+export {pilotSigns, signsOf};
 
 function mesh(){return {positions:[],normals:[],st:[],indices:[]};}
 function quad(m,points,uv=[[0,0],[1,0],[1,1],[0,1]]){
@@ -63,6 +21,7 @@ export function signMesh(signs,heading=0){
  const m=mesh(),columns=Math.max(1,Math.ceil(signs.length/16)),rows=Math.ceil(signs.length/columns);
  signs.forEach((s,index)=>{
   const normal=s.normal??rotatePoint([0,1],rotationOf(heading)),tangent=[-normal[1],normal[0]],radius=s.radius??.95;
+  // The faces only: frame, lid and posts are the deck kit's (vertiport_deck_kit.js 'sign_frame').
   // One triangular prism shows the same ID from three approach directions.
   // Its front side faces the access lane; the position and safety envelope
   // come unchanged from pilotSigns().
@@ -72,17 +31,9 @@ export function signMesh(signs,heading=0){
     point(radius*.5,radius*Math.sqrt(3)/2),point(-radius,0)];
   const row=Math.floor(index/columns),column=index%columns,u0=column/columns,u1=(column+1)/columns,v0=1-(row+1)/rows,v1=1-row/rows;
   vertices.forEach((p,i)=>{const q=vertices[(i+1)%3];quad(m,[[...p,.48],[...q,.48],[...q,1.28],[...p,1.28]],[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);});
-  const solid=Array.from({length:4},()=>[u0+.002/columns,(v0+v1)/2]);
-  const cap=m.positions.length/3;
-  vertices.forEach(p=>{m.positions.push(...p,1.28);m.normals.push(0,0,1);m.st.push(...solid[0]);});
-  m.indices.push(cap,cap+1,cap+2);
-  for(const vertex of vertices){const inset=vertex.map((v,k)=>s.center[k]+(v-s.center[k])*.83);
-   const foot=[[-.055,-.055],[.055,-.055],[.055,.055],[-.055,.055]]
-    .map(([x,y])=>[inset[0]+x,inset[1]+y]);
-   foot.forEach((v,i)=>quad(m,[[...v,0],[...foot[(i+1)%4],0],[...foot[(i+1)%4],.48],[...v,.48]],solid));}
  });return m;
 }
-function signAtlas(signs,createCanvas){
+export function signAtlas(signs,createCanvas){
  const columns=Math.max(1,Math.ceil(signs.length/16)),rows=Math.ceil(signs.length/columns);
  const canvas=createCanvas(256*columns,128*rows),ctx=canvas.getContext('2d');
  signs.forEach((s,i)=>{const x=i%columns*256,y=Math.floor(i/columns)*128;ctx.fillStyle='#121c21';ctx.fillRect(x,y,256,128);ctx.strokeStyle=s.kind==='GATE'?'#f4ce59':'#f4f6ed';ctx.lineWidth=3;ctx.strokeRect(x+3,y+3,250,122);
@@ -208,16 +159,37 @@ czm_material czm_getMaterial(czm_materialInput i){
   float wing=exp2(-dot(point*point,vec2(126.0,10.0)));
   c*=1.-footprint.w*(.32*hull+.13*wing);
  }
+ // The others standing on this deck, the same shade: (x, y, bearing of the nose, span in decimetres + strength).
+ vec4 others[8]=vec4[8](parked0,parked1,parked2,parked3,parked4,parked5,parked6,parked7);
+ for(int k=0;k<8;k++){
+  vec4 other=others[k];
+  if(other.w<=0.)break;
+  float size=floor(other.w)*.1;
+  vec2 delta=q-other.xy;
+  if(dot(delta,delta)>size*size*.36)continue;
+  vec2 ahead=vec2(cos(other.z),sin(other.z));
+  vec2 point=vec2(dot(delta,ahead),dot(delta,vec2(-ahead.y,ahead.x)))/size;
+  c*=1.-fract(other.w)/.9*(.32*exp2(-dot(point*point,vec2(15.,80.)))+.13*exp2(-dot(point*point,vec2(126.,10.))));
+ }
  if(lit>0.5){vec3 up=normalize(czm_normal*vec3(0.0,0.0,1.0));c=aerodtSunLit(c,up,up,normalize(czm_lightDirectionEC));}
  m.diffuse=c;m.alpha=1.;return m;}`;
 
 // Share the exact fabric and vertex layout with the loading-screen sample.
 // No 4096 pixel apron, worker, canvas or sign atlas is needed for that draw.
+const PARKED=Array.from({length:8},(_,i)=>`parked${i}`);
 function pavement(C,width,depth){
- return new C.Material({translucent:false,fabric:{type:'PilotPavementV7',uniforms:{deckShare:1,
+ // Cesium merges the fabric of a second material into the kept one and loses the arrays doing so: that one is named only.
+ if(C.Material._materialCache?.getMaterial?.('PilotPavementV8')){
+  const again=new C.Material({translucent:false,fabric:{type:'PilotPavementV8'}});
+  again.uniforms.metres=new C.Cartesian2(width,depth);
+  return again;
+ }
+ return new C.Material({translucent:false,fabric:{type:'PilotPavementV8',uniforms:{deckShare:1,
    image:C.Material.DefaultImageId,metres:new C.Cartesian2(width,depth),lit:0,
    deckWeather:new C.Cartesian4(1,0,0,0),
-   footprint:new C.Cartesian4(0,0,1,0),nose:new C.Cartesian2(1,0)},source:PAVEMENT}});
+   footprint:new C.Cartesian4(0,0,1,0),nose:new C.Cartesian2(1,0),
+   // One vector each: a list or a matrix does not survive Cesium's copy of the fabric for the next deck.
+   ...Object.fromEntries(PARKED.map(key=>[key,new C.Cartesian4(0,0,0,0)]))},source:PAVEMENT}});
 }
 function signFace(C){
  return new C.Material({translucent:false,fabric:{type:'PilotSignV2',uniforms:{image:C.Material.DefaultImageId},source:'czm_material czm_getMaterial(czm_materialInput i){if(imageDimensions.x<=1)discard;czm_material m=czm_getDefaultMaterial(i);m.diffuse=texture(image,i.st).rgb;m.alpha=1.0;return m;}'}});
@@ -252,7 +224,7 @@ export class VertiportPilotDetail {
  // one piece a tick while the picture is on its way, so that the frame that puts the deck up only has to do that.
  prepare(entry,whole=false){
   const parts=entry.parts??={},{layout}=entry.record,{points,texture}=entry.shell;
-  const pieces={signs:()=>pilotSigns(layout),
+  const pieces={signs:()=>signsOf(layout),
    cap:()=>shellMesh(points,texture,{rows:[[-1,0],[0,1]],capHeight:0}).cap,
    boards:()=>parts.signs.length?{mesh:signMesh(parts.signs,layout.frame.heading_deg),canvas:signAtlas(parts.signs,this.createCanvas)}:null};
   for(const [name,make] of Object.entries(pieces))if(!(name in parts)){parts[name]=make();if(!whole)break;}
@@ -303,28 +275,48 @@ export class VertiportPilotDetail {
  // position. Work in this deck's design frame, including rotated/radial layouts.
  contact(model,span){
   this.updateCoverage();
-  if(!this.ready.size)return;
-  const {C}=this;
-  const active=model&&!model.isDestroyed?.()&&model.show&&model.ready&&span>0;
-  for(const {deck,painted,turn,worldToDeck,local,forward} of this.ready.values()){
-   const uniforms=deck.appearance.material.uniforms,{footprint,nose}=uniforms;
-   if(!active){footprint.w=0;continue;}
-   const pose=model.modelMatrix;
-   C.Matrix4.getTranslation(pose,local);
-   C.Matrix4.multiplyByPoint(worldToDeck,local,local);
-   const lift=Math.max(0,local.z)/span;
-   if(local.z<-.5||lift>=.55){footprint.w=0;continue;}
-   const {cos,sin}=turn;
-   footprint.x=local.x*cos+local.y*sin-painted.origin_m[0];
-   footprint.y=local.y*cos-local.x*sin-painted.origin_m[1];
-   footprint.z=span*(1+lift);
-   footprint.w=(1-lift/.55)**2;
-   C.Matrix4.multiplyByPointAsVector(pose,C.Cartesian3.UNIT_X,forward);
-   C.Matrix4.multiplyByPointAsVector(worldToDeck,forward,forward);
-   const length=Math.hypot(forward.x,forward.y)||1;
-   nose.x=(forward.x*cos+forward.y*sin)/length;
-   nose.y=(forward.y*cos-forward.x*sin)/length;
+  for(const record of this.ready.values()){
+   const {footprint,nose}=record.deck.appearance.material.uniforms,at=this.footprintOn(record,model,span);
+   if(!at){footprint.w=0;continue;}
+   footprint.x=at.x;footprint.y=at.y;footprint.z=at.size;footprint.w=at.strength;
+   nose.x=at.ahead;nose.y=at.aside;
   }
+ }
+ // The aircraft that are not the followed one, `others` as [{model,span}]: up to eight on each deck, part of the deck's
+ // own drawing (no draw of their own).
+ contacts(others){
+  for(const record of this.ready.values()){
+   const uniforms=record.deck.appearance.material.uniforms;
+   let n=0;
+   for(const {model,span} of others){
+    const at=n<8?this.footprintOn(record,model,span):null;
+    if(!at)continue;
+    const into=uniforms[PARKED[n++]];
+    into.x=at.x;into.y=at.y;into.z=Math.atan2(at.aside,at.ahead);into.w=Math.floor(at.size*10)+.9*at.strength;
+   }
+   for(;n<8;n++)uniforms[PARKED[n]].w=0;
+  }
+ }
+ // Where an aircraft stands over a deck, in the deck's design frame, or nothing for one that is not over it.
+ footprintOn({painted,turn,worldToDeck,local,forward},model,span){
+  if(!model||model.isDestroyed?.()||!model.show||!model.ready||!(span>0))return null;
+  const {C}=this,{cos,sin}=turn,pose=model.modelMatrix;
+  C.Matrix4.getTranslation(pose,local);
+  C.Matrix4.multiplyByPoint(worldToDeck,local,local);
+  const lift=Math.max(0,local.z)/span;
+  if(local.z<-.5||lift>=.55)return null;
+  const at=this.standing??={};
+  at.x=local.x*cos+local.y*sin-painted.origin_m[0];
+  at.y=local.y*cos-local.x*sin-painted.origin_m[1];
+  if(painted.width_m&&!(at.x>-span&&at.y>-span&&at.x<painted.width_m+span&&at.y<painted.depth_m+span))return null;
+  at.size=span*(1+lift);
+  at.strength=(1-lift/.55)**2;
+  C.Matrix4.multiplyByPointAsVector(pose,C.Cartesian3.UNIT_X,forward);
+  C.Matrix4.multiplyByPointAsVector(worldToDeck,forward,forward);
+  const length=Math.hypot(forward.x,forward.y)||1;
+  at.ahead=(forward.x*cos+forward.y*sin)/length;
+  at.aside=(forward.y*cos-forward.x*sin)/length;
+  return at;
  }
  // A high-speed pass can travel 700 m while a 4096² image arrives.
  // Only approaching decks get this lead. The visible 650/850 m hysteresis
@@ -382,8 +374,10 @@ export class VertiportPilotDetail {
     this.beginUpload=null;
     job=null;
    }
-   if(job&&!job.finished){try{this.prepare(e);}catch{/* building it says what is wrong */}}
-   if(d>=650||job&&!job.finished)continue;
+   // The deck's kit is on its way from the worker and brings the places of the signs with it.
+   const waits=signsAwaited(e.record.layout);
+   if(job&&!job.finished&&!waits){try{this.prepare(e);}catch{/* building it says what is wrong */}}
+   if(d>=650||job&&!job.finished||waits)continue;
    const painted=job?.take();
    this.uploads.delete(id);
    try{this.ready.set(id,this.build(id,e,painted));}

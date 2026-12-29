@@ -110,7 +110,12 @@
     "solutions/aam/integrated_operations/ui/cockpit/manual_flight_session.js",
     "solutions/aam/integrated_operations/ui/operations/pilot_decision.js",
     "solutions/aam/integrated_operations/ui/operations/pilot_operations.js",
-    "solutions/aam/integrated_operations/ui/operations/pilot_panel.js"
+    "solutions/aam/integrated_operations/ui/operations/pilot_panel.js",
+    "tests/web_live/browser/cockpit_airframes.test.mjs",
+    "tests/web_live/browser/cockpit_tape.test.mjs",
+    "solutions/aam/integrated_operations/ui/cockpit/cockpit_airframe_outlines.js",
+    "solutions/aam/integrated_operations/ui/cockpit/cockpit_airframes.js",
+    "solutions/aam/integrated_operations/ui/cockpit/cockpit_tape.js"
   ],
   "must_not_import": [
     "communication.web",

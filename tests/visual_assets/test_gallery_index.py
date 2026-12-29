@@ -55,7 +55,7 @@ def test_groups_follow_the_category_and_the_kind_of_airframe():
     assert builder.group_of("aerodt_pilot_01", "people/civilian") == "people"
     assert builder.group_of("kf21_like", "aircraft/military") == "military"
     assert builder.variant_label("flight_kp2a_refined_model") == "정밀 형상"
-    assert builder.variant_label("model") == "원본"
+    assert builder.variant_label("model") == "원본 자료"
 
 
 def test_kp2_gallery_opens_the_public_rigs_and_their_current_geometry():

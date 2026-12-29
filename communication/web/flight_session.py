@@ -24,7 +24,9 @@ OWNER_WORK_S = PERIOD_S * .95
 def _boundary(state):
     mission = state.get("mission", {})
     return (state["phase"], state.get("grounded"), mission.get("test_phase"),
-            mission.get("index"), mission.get("complete"))
+            mission.get("index"), mission.get("complete"),
+            # The step after an order at the gate carries the walks of the passengers, once.
+            state.get("ground_service", {}).get("stage"))
 
 
 async def _accelerated_state(flight, previous, speed, *, budget_s=PLAYBACK_WORK_S):

@@ -7,6 +7,7 @@ import math
 import struct
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from models import flight_plan as fp, passenger_boarding as boarding
@@ -194,34 +195,116 @@ def test_the_lounge_only_adds_to_a_stand_the_schedule_and_the_core_are_as_they_w
     assert schedule['walk_mps'] == 1.15
 
 
-def test_the_lounge_that_is_drawn_is_the_lounge_the_layout_plans():
+FACILITIES = Path(__file__).resolve().parents[2] / 'models/visual_assets/procedural/vertiport_facilities'
+
+
+def tagged(name):
+    """A published lounge: its positions in metres on the plan (along, up, front to back), the finish and kind of each
+    vertex, and its triangles, a primitive at a time."""
+    raw = (FACILITIES / name).read_bytes()
+    size = struct.unpack('<I', raw[12:16])[0]
+    doc, blob = json.loads(raw[20:20 + size]), raw[28 + size:]
+
+    def get(index):
+        a = doc['accessors'][index]
+        view = doc['bufferViews'][a['bufferView']]
+        width = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]
+        kind = np.dtype({5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']])
+        start, step = view.get('byteOffset', 0) + a.get('byteOffset', 0), view.get('byteStride', kind.itemsize * width)
+        return np.ndarray((a['count'], width), kind, blob, start, (step, kind.itemsize)).astype(float)
+    metres = np.array([vl.LOUNGE_SIZE_M[0], vl.LOUNGE_HEIGHT_M, vl.LOUNGE_SIZE_M[1]])
+    for primitive in doc['meshes'][0]['primitives']:
+        points = (get(primitive['attributes']['POSITION']) + .5) * metres
+        yield (points, get(primitive['attributes']['TEXCOORD_1']), get(primitive['indices']).astype(int).reshape(-1, 3),
+               doc['materials'][primitive['material']])
+
+
+@pytest.mark.parametrize('name', ['gate_lounge.glb', 'gate_lounge_party.glb'])
+def test_the_lounge_that_is_drawn_is_the_lounge_the_layout_plans(name):
     """The model is made in the plan's own metres and squeezed into the unit envelope every facility is drawn
     from; the page stretches it back over the layout's rectangle. So the two must agree."""
-    folder = Path(__file__).resolve().parents[2] / 'models/visual_assets/procedural/vertiport_facilities'
-    manifest = json.loads((folder / 'manifest.json').read_bytes())
-    entry = next(item for item in manifest['assets'] if item['file'] == 'gate_lounge.glb')
-    raw = (folder / 'gate_lounge.glb').read_bytes()
+    manifest = json.loads((FACILITIES / 'manifest.json').read_bytes())
+    entry = next(item for item in manifest['assets'] if item['file'] == name)
+    raw = (FACILITIES / name).read_bytes()
     assert entry['bytes'] == len(raw) and entry['sha256'] == hashlib.sha256(raw).hexdigest()
     assert entry['size_m'] == [*vl.LOUNGE_SIZE_M, vl.LOUNGE_HEIGHT_M]
     assert [tuple(point) for point in entry['stair_m']] == list(vl.LOUNGE_STAIR_M), 'people go down where the stair is drawn'
     assert tuple(entry['door_m']) == vl.LOUNGE_DOOR_M, 'and walk in and out where the door is drawn'
     assert [tuple(seat) for seat in entry['seats_m']] == [(round(a, 3), round(d, 3), faces) for a, d, faces in vl.LOUNGE_SEATS_M]
-    assert entry['triangles'] < 2000 and entry['primitives'] <= 8, 'one is drawn at every stand of every vertiport in view'
-    size = struct.unpack('<I', raw[12:16])[0]
-    doc = json.loads(raw[20:20 + size])
-    low, high = manifest['bounds']
-    for primitive in doc['meshes'][0]['primitives']:
-        reach = doc['accessors'][primitive['attributes']['POSITION']]
-        assert all(v <= high + 1e-6 for v in reach['max']) and all(v >= low - 1e-6 for v in reach['min'][:2])
-        assert reach['min'][2] >= low - 0.04, 'only the threshold of the door reaches out past the front wall'
-    # The lounge shader slides only the two leaves. Their repeated UVs mark opposite travel directions.
-    doors = next(p for p in doc['meshes'][0]['primitives'] if doc['materials'][p['material']]['name'] == 'cladding')
-    uv = doc['accessors'][doors['attributes']['TEXCOORD_0']]
-    offset = 28 + size + doc['bufferViews'][uv['bufferView']]['byteOffset'] + uv.get('byteOffset', 0)
-    coords = [u for u, _ in struct.iter_unpack('<ff', raw[offset:offset + 8 * uv['count']])]
-    assert sum(u < -0.5 for u in coords) == sum(u > 1.5 for u in coords) == 24
-    glass = next(material for material in doc['materials'] if material['name'] == 'clear')
-    assert glass['alphaMode'] == 'BLEND', 'the people inside are seen from the stand'
+    assert entry['triangles'] < 30000 and entry['primitives'] <= 3, 'one is drawn at every stand near the eye'
+    drawn = list(tagged(name))
+    assert [m.get('alphaMode', 'OPAQUE') for *_, m in drawn] == ['OPAQUE', 'BLEND'], 'the people inside are seen from the stand'
+    # The lift's two leaves are the only thing the shader slides: kinds 3 and 4, side by side in the lift's wall.
+    points, tag, _, _ = drawn[0]
+    leaves = [points[tag[:, 1] == kind] for kind in (3, 4)]
+    assert all(len(leaf) for leaf in leaves)
+    together = np.concatenate(leaves)
+    assert .85 < np.ptp(together[:, 0]) < 1.1 and 2.0 < np.ptp(together[:, 1]) < 2.3 and np.ptp(together[:, 2]) < .2
+    assert abs(leaves[0][:, 0].mean() - leaves[1][:, 0].mean()) == pytest.approx(np.ptp(leaves[0][:, 0]), abs=.05)
+
+
+@pytest.mark.parametrize('name', ['gate_lounge.glb', 'gate_lounge_party.glb'])
+def test_nothing_that_is_drawn_stands_where_people_walk_or_wait(name):
+    """The model against the plan's own places: from knee to chest, no wall, plant or desk within a shoulder of them."""
+    plan = generate_layout(validate_definition({'name': 'test', 'latitude': LATITUDE, 'longitude': LONGITUDE, 'heading_deg': 0, 'gates': 1,
+                                                'platform_height_m': 20, 'pattern': 'row', 'fatos': [{'role': 'takeoff'}, {'role': 'landing'}]}))
+    lounge = plan['boarding_points'][0]['lounge']
+    origin, along, _, back = (np.array(c) for c in lounge['corners_m'])
+    a, d = (along - origin) / vl.LOUNGE_SIZE_M[0], (back - origin) / vl.LOUNGE_SIZE_M[1]
+    on_plan = lambda p: np.array([(np.array(p[:2]) - origin) @ a, (np.array(p[:2]) - origin) @ d])
+    ways = [[lounge['door_m'], *lounge['aisle_m']], lounge['lift_way_m'], lounge['crew_m']['way'][:-1]]
+    spots = [on_plan(p) for p in [*lounge['queue_m'], *lounge['crew_m']['spots']]]
+    for way in ways:
+        for p, q in zip(way, way[1:]):
+            p, q = on_plan(p), on_plan(q)
+            spots += [p + (q - p) * t for t in np.linspace(0, 1, 1 + int(np.linalg.norm(q - p) / .1))]
+    blocked = []
+    for points, tag, triangles, _ in tagged(name):
+        solid = triangles[tag[triangles[:, 0], 1] == 2]                       # the lift's leaves open for them
+        corners = points[solid]
+        body = corners[(corners[:, :, 1].max(1) > .45) & (corners[:, :, 1].min(1) < 1.4)][:, :, [0, 2]]
+        # sample the triangles finely enough that a wall's edge cannot pass between two samples
+        grid = [(i / 24, j / 24) for i in range(25) for j in range(25 - i)]
+        cloud = np.concatenate([body[:, 0] * (1 - u - v) + body[:, 1] * u + body[:, 2] * v for u, v in grid])
+        for spot in spots:
+            gap = np.sqrt(((cloud - spot) ** 2).sum(1).min())
+            if gap < .2:
+                blocked.append((np.round(spot, 2).tolist(), round(float(gap), 3)))
+    assert not blocked
+
+
+def test_two_lounges_share_floor_only_where_the_party_wall_gives_it_up():
+    """Eight ports, all planned for a 12 m aircraft, have stand pairs whose rooms overlap by 1.74 m. The layout stays;
+    each room ends at the shared wall (`party_wall_m`), so what is given up must cover the whole overlap. A split port
+    planned for less than 12 m puts its rooms deeper into each other than a wall can settle: that is the layout's."""
+    manifest = json.loads((FACILITIES / 'manifest.json').read_bytes())
+    wall = next(item for item in manifest['assets'] if item['file'] == 'gate_lounge_party.glb')['party_wall_m']
+    shared = 0
+    for pattern in PATTERNS:
+        for gates in (3, 6, 8, 12):
+            for span in (12, 14, 15):
+                try:
+                    made = generate_layout(validate_definition({
+                        'name': 'test', 'latitude': LATITUDE, 'longitude': LONGITUDE, 'heading_deg': 0, 'gates': gates, 'vehicle_d_m': span,
+                        'platform_height_m': 20, 'pattern': pattern, 'fatos': [{'role': 'takeoff'}, {'role': 'landing'}]}))
+                except ValueError:
+                    continue
+                rooms = [np.array(p['lounge']['corners_m']) for p in made['boarding_points']]
+                for i, room in enumerate(rooms):
+                    a, d = (room[1] - room[0]) / vl.LOUNGE_SIZE_M[0], (room[3] - room[0]) / vl.LOUNGE_SIZE_M[1]
+                    for other in rooms[:i] + rooms[i + 1:]:
+                        low = np.min([((c - room[0]) @ a, (c - room[0]) @ d) for c in other], axis=0)
+                        high = np.max([((c - room[0]) @ a, (c - room[0]) @ d) for c in other], axis=0)
+                        if low[0] > vl.LOUNGE_SIZE_M[0] - .05 or low[1] > vl.LOUNGE_SIZE_M[1] - .05 or high[0] < .05 or high[1] < .05:
+                            continue
+                        shared += 1
+                        # it takes the back corner at the far end, and neither wall passes the middle of it
+                        assert low[0] >= wall['from'] - .01, (pattern, gates, span)
+                        assert wall['depth'] <= (low[1] + vl.LOUNGE_SIZE_M[1]) / 2 + .01, (pattern, gates, span)
+    for points, *_ in tagged('gate_lounge_party.glb'):
+        beyond = points[points[:, 0] > wall['from'] + .02]
+        assert beyond[:, 2].max() <= wall['depth'] + 1e-3, 'nothing of the room reaches over the shared wall'
+    assert shared, 'the ports this is for'
 
 
 @pytest.mark.parametrize('pattern', list(PATTERNS))

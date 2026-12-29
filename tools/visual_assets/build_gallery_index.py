@@ -38,7 +38,7 @@ FACILITY = {"poly_flying_gull"}
 
 # What a second GLB beside model.glb is, by file name. The one the dashboard flies is named apart (FLOWN).
 VARIANTS = {
-    "model": "원본",
+    "model": "원본 자료",
     "flight_model": "비행 리그",
     "turnaround_model": "지상 조업",
     "control_surface_model": "조종면",
@@ -193,6 +193,21 @@ def motion_of(asset: dict, flight: dict) -> dict:
     return motion
 
 
+def parts_of(asset: dict) -> dict:
+    """The panels and wheels of a small drone (asset.json moving_parts), for the rigs that move the flown airframes'.
+    A nose wheel the gear rig steers is left to it."""
+    parts, motion = asset.get("moving_parts") or {}, {}
+    gear = parts.get("landing_gear") or {}
+    if gear.get("legs"):
+        motion["gear"] = gear
+    steered = {leg["steer"]["node"] for leg in gear.get("legs", []) if leg.get("steer")}
+    surfaces = [{key: node[key] for key in ("name", "axis", "mix", "limit_deg")}
+                for node in (parts.get("control_surfaces") or {}).get("nodes", []) if node.get("mix") and node["name"] not in steered]
+    if surfaces:
+        motion["surfaces"] = surfaces
+    return motion
+
+
 def catalogue_entry(folder: Path, relative: str, public: set[str]) -> dict:
     asset = json.loads((folder / "asset.json").read_text(encoding="utf-8"))
     display, rights, source = asset.get("display", {}), asset.get("rights", {}), asset.get("source", {})
@@ -200,7 +215,9 @@ def catalogue_entry(folder: Path, relative: str, public: set[str]) -> dict:
     flight = asset.get("flight_visual", {})
     flown = bool(flight.get("path")) and (folder / flight["path"]).exists()
     mesh, picture = display_files(asset)
-    first = flight["path"] if flown else mesh["path"]
+    # An aircraft the live map draws by the dozen keeps a light model there; the Library opens on its close one.
+    close = {} if flown else asset.get("library_first") or {}
+    first = flight["path"] if flown else close.get("path") or mesh["path"]
     if asset["asset_id"] == "drone_kp2_mini":
         # The five-blade source is a build input. Saved selections of that variant
         # fall back to the two-blade model using the gallery's normal first variant.
@@ -208,6 +225,10 @@ def catalogue_entry(folder: Path, relative: str, public: set[str]) -> dict:
         variants = [{"id": path.stem, "label": FLOWN, "uri": f"{URL}/{relative}/{first}", **glb_facts(path)}]
     else:
         variants = variants_of(folder, relative, first, flown)
+        if close:
+            for variant in variants:
+                if variant["id"] == Path(mesh["path"]).stem:
+                    variant["label"] = FLOWN
     extent = (flight.get("display_extent_m") if flown else None) or display.get("reference_extent_m") \
         or display.get("reference_height_m")
     thumbnail = picture.get("path")
@@ -238,7 +259,7 @@ def catalogue_entry(folder: Path, relative: str, public: set[str]) -> dict:
         entry["spin"] = {"axis": rotors.get("axis", "y"), "nodes": spin}
     # A model that is not flown still tilts if its own record says which parts do (the KP-2 Mini, NASA's tiltrotors).
     hinges = [] if flown else hinges_of(rotors.get("tilt") or {})
-    motion = motion_of(asset, flight) if flown else {"tilt": hinges} if hinges else {}
+    motion = motion_of(asset, flight) if flown else {**({"tilt": hinges} if hinges else {}), **parts_of(asset)}
     if motion:
         entry["motion"] = motion
     return entry

@@ -377,8 +377,8 @@ def fit_cockpit(kit):
         rail = [[x,.797,sign*.254] for x in (1.73,1.78,1.85,2.03,2.127,2.149)]
         kit.tube(rail,[.002,.003,.004,.004,.004,.002],"5f696e",.48)
 
-def fit_footwell(scene, kit):
-    """Restore the pedal mounts over the finished inner nose, preserving the eye and panel."""
+def _old_pedals(scene, kit):
+    """Pedals and switch guards of the 2026-11-21 cockpit, set right on the finished nose."""
     pedal = scene.one("ck_tread")
     # On the original design the pedal tops leaned back towards the pilot
     # and projected edge-on at the fitted eye. Rotate the entire hinged group
@@ -419,6 +419,12 @@ def fit_footwell(scene, kit):
             piece.cols['POSITION'][mask] += [-.018,.007,.014]
     kit.plate(face(-.18,-.301,.009),RIGHT,UP,.083,.025,.018,.003,"242932",.16)
 
+
+def fit_footwell(scene, kit, module=False):
+    """Restore the pedal mounts over the finished inner nose, preserving the eye and panel."""
+    if not module:
+        _old_pedals(scene, kit)
+
     # A continuous raised heel board climbs over the seam between the two
     # pressure shell liners. Fore and aft returns keep the edges embedded.
     across, forward = RIGHT, unit(np.array([1.,.196,0.]))
@@ -444,7 +450,7 @@ def fit_footwell(scene, kit):
         angle = np.radians(30.)
         toe = np.array([np.sin(angle),np.cos(angle),0.])
         toward = unit(np.cross(across,toe))
-        for y in np.linspace(.688,.751,8):
+        for y in () if module else np.linspace(.688,.751,8):          # ribs of the old pads
             plate = [2.067+np.tan(angle)*(y-.675),y,z]
             kit.plate(plate+.0043*toward,across,toe,.041,.0036,.0018,.001,"505860",.27,steps=1)
     for z in (-.199,.199):

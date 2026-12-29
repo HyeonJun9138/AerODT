@@ -151,13 +151,13 @@ export class CockpitConsole{
  }
  setFocused(value){
   this.focusScreen=value===true?'turnaround':value==='weather'&&this.weatherAvailable?'weather':
-    ['turnaround','psu'].includes(value)?value:null;
+    value==='psu'&&this.psuless?null:['turnaround','psu'].includes(value)?value:null;
   this.focused=Boolean(this.focusScreen);if(this.focused)this.onFocus();
   // Select the actual display as well as its layout. Never rely on the
   // cached stylesheet alone to decide which MFD is enlarged.
   this.weather.root.hidden=!this.weatherAvailable||(this.focused&&this.focusScreen!=='weather');
   this.turnaroundScreen.hidden=this.focused&&this.focusScreen!=='turnaround';
-  this.psuScreen.hidden=this.focused&&this.focusScreen!=='psu';
+  this.psuScreen.hidden=this.psuless||this.focused&&this.focusScreen!=='psu';
   attribute(this.root,'data-focused',String(this.focused));attribute(this.root,'data-focus-screen',this.focusScreen??'');
   for(const [key,button] of Object.entries(this.focusButtons)){const active=key===this.focusScreen;set(button,active?'원위치':'확대');attribute(button,'aria-pressed',String(active));}
  }
@@ -248,9 +248,14 @@ export class CockpitConsole{
   this.findAircraft.hidden=!manual;this.findAircraft.disabled=!manual;
   attribute(this.pause,'aria-pressed',String(manual&&controls?.active===false));
  }
- update({controls=null,dockControls=controls,ground=null,chart=null,stale=false,telemetry=null,psu=null,weather=null}={}){
+ update({controls=null,dockControls=controls,ground=null,chart=null,stale=false,telemetry=null,psu=null,weather=null,psuless=false}={}){
+  // A flight that no PSU serves has no PSU page: the others take its room (cockpit_console.css).
+  if(Boolean(this.psuless)!==psuless){
+   this.psuless=psuless;attribute(this.root,'data-psuless',String(psuless));
+   this.setFocused(psuless&&this.focusScreen==='psu'?null:this.focusScreen);
+  }
   if(this.weatherAvailable!==Boolean(weather)){
-   this.weatherAvailable=Boolean(weather);
+   this.weatherAvailable=Boolean(weather);attribute(this.root,'data-weather',String(this.weatherAvailable));
    if(weather)this.root.append(this.weather.root);
    else this.weather.root.remove();
    if(!weather&&this.focusScreen==='weather')this.setFocused(false);
@@ -258,13 +263,14 @@ export class CockpitConsole{
   }
   if(weather)this.weather.paint(weather,stale);
   const ap=telemetry?.autopilot??controls?.autopilot;
-  this.apEnabled=Boolean(ap?.enabled);
+  this.apEnabled=Boolean(ap?.enabled);this.targets={speed:this.apEnabled?ap.target_speed_mps:null,altitude:null};
   updateField(this.autopilotButton,'hidden',!controls);
   updateField(this.autopilotButton,'disabled',!controls?.autopilotSupported||Boolean(controls?.autopilotPending)||(!this.apEnabled&&(!controls?.active||!telemetry?.airborne)));
   set(this.autopilotButton,controls?.autopilotPending?'AP ...':this.apEnabled?'AP ON':'AP OFF');
   updateField(this.autopilotButton,'title',(ap?.message??'NAV / ALT / SPEED')+(this.apEnabled?' | '+ap.target_speed_mps+' m/s':''));
   attribute(this.autopilotButton,'aria-pressed',String(this.apEnabled));
   const hold=telemetry?.hold??controls?.hold,holdMode=hold?.mode??'off';
+  if(hold?.engaged)this.targets.altitude=hold.altitude_m;
   for(const [node,mode,label,title] of [[this.holdAltitudeButton,'altitude','ALT','고도 유지: 현재 높이 고정'],
                                         [this.holdPositionButton,'position','POS','위치 유지: 현재 자리 고정 (멀티로터)']]){
     updateField(node,'hidden',!controls);
@@ -283,7 +289,7 @@ export class CockpitConsole{
   // airborne telemetry owns the display; never offer ground actions in air.
   if(telemetry?.airborne===true)ground={...ground,phase:'airborne',readOnly:true,available:false,
    door_state:ground?.door_state??'CLOSED',charger_state:'NOT IN USE',
-   reason:'비행 중, 착륙 후 주기장 도착 보고 뒤 지상 절차 시작'};
+   reason:ground?.airborne_reason??'비행 중, 착륙 후 주기장 도착 보고 뒤 지상 절차 시작'};
   this.updateControls(dockControls);const manual=Boolean(controls);
   const phase=ground?.phase;
   const doorState=ground?.door_state;
@@ -307,8 +313,8 @@ export class CockpitConsole{
   updateField(this.releaseButton,'hidden',!ground?.turnaround_complete);
   updateField(this.releaseButton,'disabled',commonDisabled||!continuing||controls?.nextFlightSupported===false||!charged);
   const phases={airborne:'비행 중',boarding:'승객 탑승',taxi:'지상 이동',parked:'주기',unknown:'운항 상태 미수신',idle:'지상 절차 대기',opening:'출입문 개방',door_open:'문 열림',door_closed:'문 닫힘',alighting:'승객 하차',awaiting_charge:'충전 요청 대기',connecting:'충전기 연결',charging:'충전 중',complete:'하차 완료',disconnecting:'충전기 분리',closing:'출입문 작동',released:'지상 절차 완료'};
-  set(this.groundStatus,stale?'관측 지연':phases[ground?.phase]??'상태 미수신');set(this.phase,stale?'STALE':ground?.phase?.toUpperCase()??'STANDBY');
-  const index=ground?.readOnly?-1:phaseIndex(ground?.phase);
+  set(this.groundStatus,stale?'관측 지연':ground?.phase!=='airborne'&&ground?.status||phases[ground?.phase]||'상태 미수신');set(this.phase,stale?'STALE':ground?.phase?.toUpperCase().replace('_',' ')??'STANDBY');
+  const index=telemetry?.airborne!==true&&Number.isInteger(ground?.step)?ground.step:ground?.readOnly?-1:phaseIndex(ground?.phase);
   [...this.progress.children].forEach((node,i)=>{attribute(node,'data-done',String(index>=0&&i<index));attribute(node,'data-active',String(i===Math.min(index,3)));});
   set(this.door,ground?.readOnly?ground.door_state:ground?({open:'OPEN',opening:'OPENING',closing:'CLOSING',closed:'CLOSED'}[ground.door_state]??(['door_open','alighting','awaiting_charge','connecting','charging','complete','disconnecting'].includes(ground.phase)?'OPEN':ground.phase==='opening'?'OPENING':ground.phase==='closing'?'CLOSING':'CLOSED')):'—');
   set(this.passengers,Number.isFinite(ground?.passengers_remaining)?String(ground.passengers_remaining):Number.isFinite(telemetry?.passengers)?String(telemetry.passengers):'—');
@@ -319,6 +325,6 @@ export class CockpitConsole{
   const chargeNote=continuing&&!charged&&Number.isFinite(target)?`, 다음 비행은 배터리 ${target.toFixed(0)}% 이상에서 준비 가능`:'';
   set(this.groundNote,stale?'마지막 수신 상태':controls?.error??(controls?.groundSupported===false?'서버 재시작 후 지상 조작 사용':controls?.pending?'서버 확인 중…':ground?.reason?ground.reason+neutralDetail+chargeNote:(ground?.label??'지상 상태 미수신')+chargeNote));
  }
- close(){this.release();this.weather.root.remove();this.weatherAvailable=false;this.setFocused(false);this.root.hidden=true;this.state=null;}
+ close(){this.release();this.weather.root.remove();this.weatherAvailable=false;attribute(this.root,'data-weather','false');this.setFocused(false);this.root.hidden=true;this.state=null;}
  destroy(){this.close();this.root.remove();this.controlsRoot.remove();}
 }

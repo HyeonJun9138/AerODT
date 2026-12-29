@@ -8,6 +8,7 @@ from models.vdt_kp2 import definition, PROFILES
 from engine.simulation.control.simple_flight.vdt_transition import transition_options
 from models.visual_catalog import KP2_NAMES
 from .catalog import MODES, kp2c_appearance
+from .manual_gate import turnaround_facts
 from .vdt_turn_course import plot_path, turn_waypoints
 
 _native = load('vdt_flight')
@@ -188,6 +189,7 @@ def vdt_catalog(field, assets):
                 camera_hfov_deg=78,
                 **drawn,
                 **({"exteriors": looks} if looks else {}),
+                **turnaround_facts(ident),
                 cruise_supported=True,
                 front_tilt_default_deg=90.0,
                 heading_deg=250.0,

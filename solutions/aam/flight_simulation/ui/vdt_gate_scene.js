@@ -2,7 +2,8 @@
 // All positions and times come from this manual connection and its measured vertiport deck.
 import {PassengerBoardingLayer} from '/visualization/passenger_boarding.js';
 import {cabinAt, showCabin, showDoors} from '/visualization/cabin_passengers.js';
-import {cableGeometry, cablePrimitive} from '/visualization/charging_cables.js';
+import {pilotRun} from '/visualization/boarding_staff.js';
+import {StandCable} from '/visualization/charging_cables.js';
 import {SkidCarrier} from '/visualization/skid_carrier.js';
 
 // Keep the lounge and steps on the visible side. The tug can turn under this bearing without
@@ -19,20 +20,44 @@ export function gateCamera(orbit,gate,state) {
   return state.grounded && stage !== 'air';
 }
 
+const PLUGGED = new Set(['charging','charged']);
+// The pilot comes out of the lounge with the passengers: until then the seat is empty.
+const BEFORE_BOARDING = new Set(['gate','service','requested','charging','charged']);
+
 export class GateScene {
-  constructor(view,walks,bays=[]) {
+  // `peer`: the deck of another pilot's aircraft, on the screen of this one.
+  constructor(view,walks,bays=[],{peer=false}={}) {
     this.view = view;
+    this.peer = peer;
+    // The doors of the lift open for the passengers, as on the operations map (globe.js).
+    const detail = !peer && view.vertiports?.layers?.[0]?.facilityDetail;
+    if (detail) {
+      detail.liftAt = position => {
+        for (const {gate} of [{gate:this},...view.peers?.peers?.values() ?? []]) {
+          const lift = gate?.walkers?.lift;
+          if (lift && view.C.Cartesian3.distance(lift.position,position) < 6) return lift.opening;
+        }
+        return 0;
+      };
+      this.liftDoors = detail;
+    }
     this.units = new Map(bays.map(bay=>[bay.equipment, {
       bay, rig:new SkidCarrier(view.C,view.map.scene),
       idle:{...bay,phase:'parked',north_m:0,east_m:0,lift_m:0,travel_m:0,grip:0,reverse:false},
     }]));
     this.walks = walks;
+    // The carrier fits its shoes to the skids of the airframe (carrierFit); a KP-2A keeps those of its skid version.
+    this.liftedAs = view.model?.on_skids && !/^kp2/.test(view.model.id) ? view.model.id : 'kp2a_skid';
+    this.cable = new StandCable(view.C,view.map.scene,connection=>this.view.vertiports?.layers[0]?.chargerCabinet(connection));
     this.request = new AbortController();
-    if (Object.keys(walks).length) {
-      fetch('/api/visual-assets',{signal:this.request.signal}).then(r=>r.json()).then(({assets})=>{
-        this.people = new Map(assets.map(item=>[item.asset_id,item]));
-      }).catch(error=>{if (!this.request.signal.aborted) console.warn('VDT passenger assets',error);});
-    }
+    if (Object.keys(walks).length) this.loadPeople();
+  }
+
+  // Once, when there is a walk to show; another pilot's comes after the scene was made (peer_aircraft.js).
+  loadPeople() {
+    this.peopleLoading ??= fetch('/api/visual-assets',{signal:this.request.signal}).then(r=>r.json()).then(({assets})=>{
+      this.people = new Map(assets.map(item=>[item.asset_id,item]));
+    }).catch(error=>{if (!this.request.signal.aborted) console.warn('VDT passenger assets',error);});
   }
 
   // Pull back around the midpoint while the unladen rig is travelling.
@@ -86,7 +111,7 @@ export class GateScene {
       const deck=this.view.toWorld(n,e,0);
       const alignment=active ? Math.max(0,1-Math.hypot(pose.north_m,pose.east_m)/7) : 0;
       unit.rig.update({...pose,north_m:0,east_m:0,alignment},deck,
-        this.view.gearSpec,this.view.model.visual_scale,null,'kp2a_skid',state.time_s);
+        this.view.gearSpec,this.view.model.visual_scale,null,this.liftedAs,state.time_s);
       unit.parked=!active && unit.rig.model?.ready;
       unit.height=frameHeight;
       unit.destination=destination;
@@ -106,40 +131,34 @@ export class GateScene {
       }
     }
     this.walkers?.update(seconds,true);
+    this.crew?.atStair(this,this.walkers?.crew?.model.show ? g.vertiport : null,g.gate);
     if (gateProfile) {
       const model = this.view.droneModel();
       if (model) {
         model.aerodtPilotView ??= () => this.view.view === 'pilot';
         const cabin = cabinAt(g,schedule && {walk:schedule,phase:g.stage,elapsed_s:seconds});
-        showCabin(C,model,gateProfile,cabin.seats,{seconds:state.time_s,doorOpen:cabin.open});
+        const pilotAboard = cabin.pilotAboard ??
+          !(BEFORE_BOARDING.has(g.stage) && !g.on_board && pilotRun(this.walks[g.vertiport]?.boarding));
+        showCabin(C,model,gateProfile,cabin.seats,{seconds:state.time_s,doorOpen:cabin.open,pilotAboard});
         showDoors(C,model,gateProfile,cabin);
       }
     }
-    if (g.stage === 'charging' || g.stage === 'charged') {
-      if (!this.cable || this.cableTop !== top) this.attach(g,state,top);
-    } else this.unplug();
+    if (!this.peer) this.crew?.at(state.time_s);
+    this.lead(g,state,top);
   }
 
-  attach(g,state,top) {
-    const {C,vertiports,dronePosition,map,gateProfile,model} = this.view;
-    const cabinet = vertiports.layers[0].chargerCabinet({vertiport_id:g.vertiport,charger_id:g.charger});
-    if (!cabinet) return;
-    const spot = C.Cartographic.fromCartesian(dronePosition);
-    const connection = {longitude_deg:cabinet.longitude,latitude_deg:cabinet.latitude,altitude_m:cabinet.altitude,
-      port_height_m:model.clearance_m,port_right_m:gateProfile?.ground_door?.right_m ?? model.span_m * .04};
-    const entity = {source:'scenario',flight_phase:'parked',heading_deg:state.heading_deg,altitude_m:top,
-      longitude_deg:C.Math.toDegrees(spot.longitude),latitude_deg:C.Math.toDegrees(spot.latitude),charging_connection:connection};
-    const geometry = cableGeometry(entity,0,cabinet,null,gateProfile?.charging_port);
-    if (geometry) {
-      this.unplug();
-      this.cable = map.scene.primitives.add(cablePrimitive(C,geometry));
-      this.cableTop = top;
-    }
-  }
+  // The crew of the decks, once they are drawn (site_vertiports.js).
+  get crew() {return this.view.vertiports?.crew ?? null;}
 
-  unplug() {
-    if (this.cable) this.view.map.scene.primitives.remove(this.cable);
-    this.cable = null;
+  // The charging cable, from the hand of the worker who brings it to the port and back.
+  lead(g,state,top) {
+    const plugged = PLUGGED.has(g.stage), hand = !this.peer && this.crew?.cable() || null;
+    if (!plugged && !hand) {this.cable.update(null);return;}
+    const {C,dronePosition,gateProfile} = this.view, spot = C.Cartographic.fromCartesian(dronePosition);
+    this.cable.update({vertiport_id:g.vertiport,charger_id:hand?.row.charger_id ?? g.charger,
+      state:g.stage === 'charged' ? 'complete' : g.stage === 'charging' && g.plugged !== false ? 'charging' : 'connecting',
+      longitude_deg:C.Math.toDegrees(spot.longitude),latitude_deg:C.Math.toDegrees(spot.latitude),
+      heading_deg:state.heading_deg,deck_m:top,profile:gateProfile?.charging_port},hand);
   }
 
   destroy() {
@@ -147,7 +166,10 @@ export class GateScene {
     for (const {rig} of this.units.values()) rig.destroy();
     this.units.clear();
     this.walkers?.destroy();
-    this.unplug();
+    this.crew?.atStair(this,null);
+    if (!this.peer) this.crew?.tell([],0);
+    this.cable.destroy();
+    if (this.liftDoors) this.liftDoors.liftAt = null;
     if (this.view.gateProfile) {
       const {C,gateProfile} = this.view, model = this.view.droneModel();
       if (model) {

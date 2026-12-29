@@ -1,9 +1,9 @@
-// Physical switches on the KP-2A panel. The 3D mounts match build_kp2a_cockpit.py.
+// Physical switches on the shared instrument panel. The 3D mounts match cockpit_layout.py.
 // All commands go through the existing console, including its live permission checks.
-import {buildElement,updateReadout,updateAttribute as set} from '../../../../../platform/web/dom_builder.js';
-import {batteryLevel, panelPoint} from '../../../../../platform/web/flight_instruments.js';
+import {buildElement,buildSvg,updateReadout,updateAttribute as set} from '../../../../../platform/web/dom_builder.js';
+import {BANK_MARKS, batteryLevel, formatAltitude, formatSpeed, panelPoint} from '../../../../../platform/web/flight_instruments.js';
 import {navClock} from './cockpit_flight_progress.js';
-const {PANEL_KEYS}=await import(import.meta.url.startsWith('file:')
+const {panelKeys,selectorWindows,SELECTOR_WINDOWS,masterLamps,MASTER_LAMPS}=await import(import.meta.url.startsWith('file:')
   ? '../../../../../visualization/web/cockpit_keys.js' : '/visualization/cockpit_keys.js');
 
 const finite=Number.isFinite;
@@ -11,6 +11,7 @@ const update=(object,key,value)=>{if(object[key]!==value)object[key]=value;};
 const TILT=12*Math.PI/180, UP=[Math.sin(TILT),Math.cos(TILT),0], RIGHT=[0,0,1];
 // The panel's NAV display centre and the overhead panel's offset come with the cockpit module; records
 // written before 2026-12-14 carry neither and keep the layout these numbers had then.
+const CLOCK_DEPTH=.0034;
 const levels=[1,.84,.68,.52,.36];
 const commandKeys={ap:'autopilotButton',hover:'holdPositionButton',alt:'holdAltitudeButton'};
 
@@ -30,6 +31,8 @@ function surface(id,node,geometry,pixelWidth,pixelHeight){
   return {...geometry,id,node,pixelWidth,pixelHeight};
 }
 
+// The pitch rungs of the standby horizon, in degrees.
+const RUNGS=[-30,-25,-20,-15,-10,-5,5,10,15,20,25,30];
 export class CockpitFascia {
   constructor(panel,controls,onLight){
     this.panel=panel;this.controls=controls;this.onLight=onLight;
@@ -42,11 +45,22 @@ export class CockpitFascia {
     this.clock=el('span',{text:'--:--:--'});
     this.mode=el('small',{text:'SIM'});
     this.clockGlass=el('div',{class:'kp2-clock'},this.mode,this.clock);
-    this.horizon=el('div',{class:'kp2-horizon'},...[-20,-10,10,20].map(deg=>
-      el('i',{style:'top:'+(50-deg*.69)+'%',text:String(Math.abs(deg))})));
+    this.rungs=RUNGS.map(deg=>el('i',{style:'top:'+(50-deg*.69)+'%',class:deg%10?'kp2-half':'',text:deg%10?'':String(Math.abs(deg))}));
+    this.horizon=el('div',{class:'kp2-horizon'},...this.rungs);
+    // The bank scale stands still and its pointer turns with the horizon, as on the primary display.
+    const s=(tag,props,...children)=>buildSvg(p.document,tag,props,...children),R=93;
+    const mark=(angle,r)=>[124+r*Math.sin(angle*Math.PI/180),112-r*Math.cos(angle*Math.PI/180)].map(n=>n.toFixed(1)).join(' ');
+    // The pointer has a drawing of its own, turned as a whole: a turn inside one is laid out again every frame.
+    this.bank=s('svg',{class:'kp2-bank-turn',viewBox:'0 0 248 232',visibility:'hidden'},s('path',{class:'kp2-bank-pointer',d:'M124 '+(113-R)+'l-7 12h14z'}));
+    const scale=s('svg',{class:'kp2-bank',viewBox:'0 0 248 232'},s('path',{class:'kp2-bank-scale',
+      d:'M'+mark(-60,R)+'A'+R+' '+R+' 0 0 1 '+mark(60,R)+BANK_MARKS.map(a=>'M'+mark(a,R)+'L'+mark(a,R+(a%30?6:11))).join('')}),
+      s('path',{class:'kp2-bank-index',d:'M124 '+(111-R)+'l-6 -11h12z'}));
+    this.standbySpeed=el('b',{class:'kp2-standby-box kp2-standby-speed',text:'—'});
+    this.standbyAltitude=el('b',{class:'kp2-standby-box kp2-standby-altitude',text:'—'});
+    this.standbyBasis=[el('span',{class:'kp2-standby-speed',text:'GS'}),el('span',{class:'kp2-standby-altitude',text:'ALT'})];
     this.invalid=el('b',{class:'kp2-att-invalid',text:'ATT'});
     this.standby=el('div',{class:'kp2-attitude','aria-label':'예비 자세계'},
-      this.horizon,el('div',{class:'kp2-reticle'}),el('small',{text:'STBY'}),this.invalid);
+      this.horizon,scale,this.bank,el('div',{class:'kp2-reticle'}),this.standbySpeed,this.standbyAltitude,...this.standbyBasis,el('small',{text:'STBY'}),this.invalid);
     this.lights=el('div',{class:'kp2-face kp2-lamps','aria-label':'외부 조명'});
     this.demister=el('div',{class:'kp2-face kp2-lamps'});
     p.root.append(this.root,this.standby,this.clockGlass,this.lights,this.demister);
@@ -102,14 +116,15 @@ export class CockpitFascia {
     dial('fan','송풍 세기',.085,0,4,'');
     dial('temperature','객실 설정 온도',.115,16,28,'°C');
 
+    const place=this.place=(item,{a,b,width,height})=>Object.assign(item.style,{left:((b+.37-width/2)*4000)+'px',
+      top:((.113-a-height/2)*4000)+'px',width:width*4000+'px',height:height*4000+'px'});
     const key=(id,label,a,b,width,height,action,kind='key')=>{
       const item=el('button',{type:'button',class:'kp2-hit kp2-'+kind,'aria-label':label,
         title:label,'data-knob':id,onclick:event=>{
           event.preventDefault?.();event.stopPropagation?.();
           if(this.active&&!item.disabled)action();
         }});
-      Object.assign(item.style,{left:((b+.37-width/2)*4000)+'px',
-        top:((.113-a-height/2)*4000)+'px',width:width*4000+'px',height:height*4000+'px'});
+      place(item,{a,b,width,height});
       this.keys[id]=item;
       this.root.append(item);
       return item;
@@ -117,7 +132,7 @@ export class CockpitFascia {
     // Place and name come from the list every cockpit of this panel shares; what a
     // switch does on the displays is the panel's own panelAction. None of them
     // enlarges a display or opens another window (2026-12-17).
-    const places=Object.fromEntries(PANEL_KEYS.map(item=>[item.id,item]));
+    const places=Object.fromEntries(panelKeys(this.profile?.cockpit_module?.version).map(item=>[item.id,item]));
     const shared=(id,action,kind='key')=>{
       const {ko,a,b,width,height}=places[id];
       return key(id,ko,a,b,width,height,action,kind);
@@ -151,6 +166,19 @@ export class CockpitFascia {
       this.lampTest(true);
     };
     test.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();this.lampTest(true);}};
+    // The selector windows: dashes until a hold or the autopilot has a value of its own to fly to.
+    this.windows=Object.fromEntries(SELECTOR_WINDOWS.map(item=>{
+      const node=el('span',{class:'kp2-window',text:'---'});
+      place(node,item);this.root.append(node);
+      return [item.id,node];
+    }));
+    // A master lamp that is lit. Only the KP-2 airframes' own material can light the printed lens, so the lit one is
+    // live glass over it on every aircraft; unlit, the printed lens is what shows.
+    this.masters=Object.fromEntries(MASTER_LAMPS.map(item=>{
+      const node=el('span',{class:'kp2-master','data-lamp':item.id,hidden:true},el('b',{text:'MASTER'}),el('b',{text:item.id.toUpperCase()}));
+      place(node,item);this.root.append(node);
+      return [item.id,node];
+    }));
     test.onpointerup=test.onpointercancel=test.onlostpointercapture=test.onkeyup=test.onblur=()=>this.lampTest(false);
   }
   mount(profile){
@@ -160,6 +188,10 @@ export class CockpitFascia {
     const standby=profile?.cockpit_module?.standby_display;
     if(!standby||!profile.cockpit_module.version?.startsWith('kp2a_'))return;
     if(!this.root)this.build();
+    const version=profile.cockpit_module.version;
+    for(const item of panelKeys(version))this.place(this.keys[item.id],item);
+    const windows=selectorWindows(version).length>0;
+    for(const node of Object.values(this.windows))update(node,'hidden',!windows);
     this.active=true;this.lamps=annunciation();this.stale=true;
     this.invalid.hidden=false;this.clock.textContent='--:--:--';
     const module=profile.cockpit_module, scale=module.transplant?.scale??[1,1,1];
@@ -172,9 +204,9 @@ export class CockpitFascia {
       ...module.transplant ? [] : [
         surface('lights',this.lights,{center:[1.842+ox,1.342+oy,-.105],right:RIGHT,up:[-1,0,0],width:.194,height:.046},970,230),
         surface('demist',this.demister,{center:[1.842+ox,1.342+oy,.115],right:RIGHT,up:[-1,0,0],width:.094,height:.046},470,230)],
-      // Same panel coordinates as the printed clock and the GLB rim (CLOCK_A, CLOCK_B).
-      // Project at the rim's own depth, just inside the 0.0274 x 0.0294 opening.
-      surface('clock',this.clockGlass,{center:face(.024,.3375,.0012),right:RIGHT,up:UP,width:.0266*scale[2],height:.028*scale[1]},140,145)
+      // The clock's glass (cockpit_layout.CLOCK), as deep in its bezel as the model has it; the panel before
+      // 2026-12-29 carried it on the face.
+      surface('clock',this.clockGlass,{center:face(.024,.3375,windows?CLOCK_DEPTH:.0012),right:RIGHT,up:UP,width:.0266*scale[2],height:.028*scale[1]},140,145)
     ];
     this.panel.root.style.setProperty('--cockpit-brightness',String(levels[this.levels.dim]));
     this.refresh();this.light();
@@ -201,6 +233,9 @@ export class CockpitFascia {
       update(item,'disabled',disabled);
       set(item,'aria-pressed',!disabled&&Boolean(status[control]));
     }
+    const targets=this.stale?null:this.controls.targets,units=this.panel.units;
+    updateReadout(this.windows.altitude,finite(targets?.altitude)?formatAltitude(targets.altitude,units):'-----');
+    updateReadout(this.windows.speed,finite(targets?.speed)?formatSpeed(targets.speed,units):'---');
     const climate=bank?.climate?.();
     for(const {id,item,value,suffix} of this.dials){
       const disabled=!climate||!bank.adjust;
@@ -224,12 +259,16 @@ export class CockpitFascia {
       const sys=this.panel.propulsion;
       // A page key with no page behind it does not answer, so it wears no ring.
       update(this.keys[id],'disabled',!sys?.enabled);
+      if(id==='tilt')update(this.keys[id],'hidden',sys?.tilts===false);
       set(this.keys[id],'aria-pressed',Boolean(sys?.enabled&&!this.panel.cameraEnabled&&sys.page===id));
     }
   }
   light(){
-    if(this.active)this.onLight?.({inside:true,brightness:levels[this.levels.panel],
-      warning:this.lamps.warning||this.test,caution:this.lamps.caution||this.test});
+    if(!this.active)return;
+    const lit={warning:Boolean(this.lamps.warning||this.test),caution:Boolean(this.lamps.caution||this.test)};
+    const lenses=masterLamps(this.profile?.cockpit_module?.version).length>0;
+    for(const [id,node] of Object.entries(this.masters))update(node,'hidden',!lenses||!lit[id]);
+    this.onLight?.({inside:true,brightness:levels[this.levels.panel],...lit});
   }
   lampTest(held){
     if(!this.active||this.test===held)return;
@@ -251,16 +290,25 @@ export class CockpitFascia {
     if(!this.active)return;
     this.lamps=annunciation(state);this.stale=this.lamps.stale;
     const timing=state.mission?.timing;
+    // The same numbers as the primary display's, on glass of their own.
+    const shown=this.panel.readouts;
+    updateReadout(this.standbySpeed,shown?.speed?.textContent??'—');updateReadout(this.standbyAltitude,shown?.altitude?.textContent??'—');
+    updateReadout(this.standbyBasis[0],(this.panel.speedLabel?.textContent??'').replace('SPD ','')||'SPD');
+    set(this.standby,'data-stale',this.stale);
     const stamp=navClock(timing?.now_s,timing?.elapsed_clock);
     updateReadout(this.mode,timing?.elapsed_clock?'ET':'KST');
     updateReadout(this.clock,stamp==='—'?'--:--:--':stamp.slice(-8));
     set(this.clockGlass,'data-stale',this.stale);
     this.light();this.refresh();
   }
-  attitude(pitch,roll){
+  attitude(pitch,roll,between=false){
     if(!this.active)return;
     const valid=finite(pitch)&&finite(roll)&&!this.stale;
-    update(this.invalid,'hidden',valid);update(this.horizon,'hidden',!valid);
+    update(this.invalid,'hidden',valid);update(this.horizon,'hidden',!valid);set(this.bank,'visibility',valid?'visible':'hidden');
+    if(valid)update(this.bank.style,'transform','rotate('+(-roll)+'deg)');
+    // Rungs that would run into the bank scale above or the names below are left off, and a number the boxes would cut.
+    if(valid&&!between)this.rungs.forEach((rung,i)=>{
+      const off=Math.abs(RUNGS[i]-pitch);set(rung,'data-rung',off>12?'out':off<4.5?'near':'in');});
     if(valid)update(this.horizon.style,'transform',
       'rotate('+(-roll)+'deg) translateY('+Math.max(-300,Math.min(300,pitch*5.52))+'px)');
   }

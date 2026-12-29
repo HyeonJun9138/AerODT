@@ -16,64 +16,64 @@
   "amvlab_a320": {
    "colour": "amvlab_a320.webp",
    "normal": "amvlab_a320_normal.webp",
-   "version": "22d6c90b38",
-   "size_m": 37.68139961627681,
+   "version": "2e36ca4106",
+   "size_m": 37.57,
    "states": 1,
    "rotors": 0,
-   "span_m": 41.301,
+   "span_m": 39.965,
    "centre_m": [
-    -3.056,
-    0.037,
-    2.84
+    -3,
+    0,
+    2.32
    ],
    "lamps_m": {
     "port": [
-     -7.262,
-     17.777,
-     3.457
+     -6.697,
+     17.917,
+     2.823
     ],
     "starboard": [
-     -7.262,
-     -17.702,
-     3.457
+     -6.697,
+     -17.917,
+     2.823
     ],
     "tail": [
-     -21.896,
-     -0.059,
-     8.48
+     -21.785,
+     0,
+     1.399
     ],
     "top": [
-     0.296,
-     -0.049,
-     2.665
+     -1.953,
+     0,
+     2.07
     ]
    },
    "source": {
     "file": "aircraft/civilian/amvlab_a320/model.glb",
-    "sha256": "8271176c4aaa423446466cb789f83a7c27210690f1fb44dc03fb66ca9056e3d0"
+    "sha256": "b2cf41ac0f7a96cfd9d388308a304ebfa6a42e6796bbad190032e8235d755f14"
    }
   },
   "amvlab_evtol": {
    "colour": "amvlab_evtol.webp",
    "normal": "amvlab_evtol_normal.webp",
-   "version": "4afc479e93",
+   "version": "23fc3a557f",
    "size_m": 15.8,
    "states": 2,
    "rotors": 8,
-   "span_m": 19.071,
+   "span_m": 19.07,
    "centre_m": [
     0.161,
     0,
-    2.188
+    2.191
    ],
    "lamps_m": {
     "port": [
-     0.327,
+     0.323,
      7.5,
      3.188
     ],
     "starboard": [
-     0.327,
+     0.323,
      -7.5,
      3.188
     ],
@@ -83,24 +83,24 @@
      3.956
     ],
     "top": [
-     0.089,
-     -0.009,
-     2.909
+     0.023,
+     0,
+     2.914
     ]
    },
    "source": {
     "file": "aircraft/civilian/amvlab_evtol/flight_amvlab_evtol_exterior_lod_model.glb",
-    "sha256": "a24723d7de31b4275a1f27a7b61f87c1cdff47d97e97c73858bce5880ba47a7e"
+    "sha256": "64d4c71c6d5c51b9495d40a29a51a7e8548638151cb444dc06202307923021f9"
    }
   },
   "joby_s4": {
    "colour": "joby_s4.webp",
    "normal": "joby_s4_normal.webp",
-   "version": "c124aace37",
+   "version": "9b7e671c37",
    "size_m": 13.9,
    "states": 2,
    "rotors": 6,
-   "span_m": 14.957,
+   "span_m": 14.956,
    "centre_m": [
     -0.114,
     0,
@@ -109,13 +109,13 @@
    "lamps_m": {
     "port": [
      0.465,
-     5.526,
-     2.158
+     5.521,
+     2.14
     ],
     "starboard": [
      0.465,
-     -5.526,
-     2.254
+     -5.521,
+     2.272
     ],
     "tail": [
      -3.729,
@@ -123,174 +123,174 @@
      1.628
     ],
     "top": [
-     -0.124,
+     -0.15,
      0,
-     2.191
+     2.186
     ]
    },
    "source": {
-    "file": "aircraft/civilian/joby_s4/flight_joby_s4_exterior_lod_model.glb",
-    "sha256": "bdb4129219ffae19da7326e2d8e030436d83c29ecbf98b42d5761105feedc12b"
+    "file": "aircraft/civilian/joby_s4/flight_joby_s4_compact_model.glb",
+    "sha256": "4a12296582767ce6d682cfbced36d3ae973e17e8ea3b81a8aa639acd73650f85"
    }
   },
   "kp2a": {
    "colour": "kp2a.webp",
    "normal": "kp2a_normal.webp",
-   "version": "91eed2cfd7",
+   "version": "d09f5cb433",
    "size_m": 10,
    "states": 2,
    "rotors": 4,
-   "span_m": 11.264,
+   "span_m": 11.204,
    "centre_m": [
-    0.164,
-    0,
-    2.026
+    0.165,
+    0.001,
+    2.02
    ],
    "lamps_m": {
     "port": [
-     -0.428,
-     5,
-     3.582
+     -0.422,
+     4.999,
+     3.495
     ],
     "starboard": [
-     -0.379,
-     -5,
-     3.544
+     -0.478,
+     -4.998,
+     3.496
     ],
     "tail": [
-     -3.806,
-     1.364,
-     3.815
+     -3.804,
+     1.467,
+     3.882
     ],
     "top": [
      0.305,
-     -0.013,
+     -0.014,
      2.313
     ]
    },
    "source": {
     "file": "aircraft/civilian/kp2a/flight_kp2a_compact_model.glb",
-    "sha256": "7ca7c43d816b4059b72e47e9fbcee743767a2d15f116be21e8d8a4e89a905c2a"
+    "sha256": "76de7428f44faa6b2d417b3a616d03c572b8267b3dc95b1c530412f719b4fc49"
    }
   },
   "kp2a_skid": {
    "colour": "kp2a_skid.webp",
    "normal": "kp2a_skid_normal.webp",
-   "version": "f606fb62ab",
+   "version": "4d7b1be07a",
    "size_m": 10,
    "states": 2,
    "rotors": 4,
-   "span_m": 11.266,
+   "span_m": 11.207,
    "centre_m": [
-    0.164,
+    0.165,
     0,
-    2.024
+    2.017
    ],
    "lamps_m": {
     "port": [
-     -0.428,
-     5,
-     3.582
+     -0.478,
+     4.998,
+     3.496
     ],
     "starboard": [
-     -0.379,
-     -5,
-     3.544
+     -0.35,
+     -4.998,
+     3.466
     ],
     "tail": [
-     -3.806,
-     1.364,
-     3.815
+     -3.804,
+     1.467,
+     3.882
     ],
     "top": [
-     0.098,
-     -0.317,
-     2.302
+     -0.042,
+     0.093,
+     2.311
     ]
    },
    "source": {
     "file": "aircraft/civilian/kp2a_skid/flight_kp2a_skid_compact_model.glb",
-    "sha256": "1037d472078897d4b52239d6f889705fb6028ed723ac7e89623db850fac73421"
+    "sha256": "7103639a18b62e4329496acf876e749fb6bcf8b481ed5cbcadda21652a788076"
    }
   },
   "projectairsim_airtaxi": {
    "colour": "projectairsim_airtaxi.webp",
    "normal": "projectairsim_airtaxi_normal.webp",
-   "version": "c89042b83b",
+   "version": "c5baeb523b",
    "size_m": 10.86064,
    "states": 2,
    "rotors": 4,
-   "span_m": 13.805,
+   "span_m": 13.808,
    "centre_m": [
-    -0.087,
+    -0.088,
     0,
     2.252
    ],
    "lamps_m": {
     "port": [
-     -2.217,
+     -2.201,
      5.43,
      3.538
     ],
     "starboard": [
-     -2.215,
+     -2.201,
      -5.43,
      3.538
     ],
     "tail": [
-     -4.685,
-     0,
-     4.037
+     -4.686,
+     -0.003,
+     4.136
     ],
     "top": [
-     -0.16,
-     0,
-     3.685
+     -0.083,
+     0.001,
+     3.803
     ]
    },
    "source": {
     "file": "aircraft/civilian/projectairsim_airtaxi/flight_projectairsim_airtaxi_exterior_lod_model.glb",
-    "sha256": "05b90aeafa926f9a84f30a917a3cffcbd4f03940c171b9b8a050dc386b25904a"
+    "sha256": "1474b702296f44449aa9a4f92f7ffb6385b3da691a08de09ac69efad2f8ef2f7"
    }
   },
   "volocity": {
    "colour": "volocity.webp",
    "normal": "volocity_normal.webp",
-   "version": "460a058766",
+   "version": "3b11e311dd",
    "size_m": 10.9186,
    "states": 1,
    "rotors": 18,
-   "span_m": 12.138,
+   "span_m": 12.136,
    "centre_m": [
     0,
     0,
-    1.219
+    1.215
    ],
    "lamps_m": {
     "port": [
      0,
-     4.605,
-     2.27
+     4.627,
+     2.263
     ],
     "starboard": [
      0,
-     -4.605,
-     2.27
+     -4.627,
+     2.278
     ],
     "tail": [
-     -4.605,
+     -4.628,
      0,
      2.27
     ],
     "top": [
      0,
      0,
-     2.378
+     2.43
     ]
    },
    "source": {
     "file": "aircraft/civilian/volocity/flight_volocity_exterior_lod_model.glb",
-    "sha256": "a2582186207ab97166fd3b0239fef463100ce629fbd6ac612a04d1697ec4c10d"
+    "sha256": "c93cf221908f65a3f2cf46dc633d264f3381c01b203a9d88704e6caafdebde54"
    }
   }
  }

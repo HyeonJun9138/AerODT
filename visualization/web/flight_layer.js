@@ -16,6 +16,7 @@
 import {showCabin,showDoors,cabinAt,manualCabinAt} from './cabin_passengers.js';
 import {ManualTurnaround} from './manual_turnaround.js';
 import {plannedSkidPose,SkidCarrier} from './skid_carrier.js';
+import {StandCable} from './charging_cables.js';
 import {loadVisualModel,visualModelScale} from './visual_asset_loader.js';
 import {stageAirframe} from './parallel_shader_compile.js';
 import {rateOf, tiltOf, flightSpinOf} from './rotor_spin.js';
@@ -144,11 +145,13 @@ function alignFlightName(C,scene,label,position,offset,scratch,active) {
 }
 
 export class FlightLayer {
-  constructor(C, viewer, {assets = () => null, onWarning = () => {}, deferLabelLayout = false,
+  // `chargerCabinet(connection)` answers where a charging station stands (VertiportLayer.chargerCabinet).
+  constructor(C, viewer, {assets = () => null, onWarning = () => {}, deferLabelLayout = false, chargerCabinet = () => null,
     clock = () => (globalThis.performance?.now?.() ?? Date.now())} = {}) {
     this.C = C; this.entities = viewer.entities; this.scene = viewer.scene;
     this.plateHost=handheld()?viewer.container??null:null;
     this.assets = assets; this.onWarning = onWarning;this.turnaround=new ManualTurnaround(C,viewer,{assets,warning:onWarning});
+    this.cable=new StandCable(C,viewer.scene,chargerCabinet);
     this.plan = null; this.owned = []; this.vehicle = null; this.visible = true;
     this.model = null; this.modelLoading = false; this.modelFailed = false;
     this.far = undefined; this.farMark = null;
@@ -178,7 +181,24 @@ export class FlightLayer {
       this.passengers?.update(this.sample?.time_s,!this.sample?.manual&&this.visible&&this.display?.passengers!==false);
       this.turnaround?.update(this.sample,this.model,this.assets(this.plan?.aircraft?.asset_id),this.plan,this.visible&&this.display?.passengers!==false);
       this.updateCabin();
+      this.updateCable();
     });
+  }
+  // The place at a stand whose stair hand is drawn at work with the passengers of this flight, or null.
+  get stairHand() {
+    const {plan,sample}=this;
+    if(!this.passengers?.crew?.model.show||!sample)return null;
+    const end=plan.alighting&&!(sample.time_s<=plan.legs[0].end_s)?plan.arrival:plan.departure;
+    return end?`stair:${end.vertiport}:${end.gate}`:null;
+  }
+  // Plugged in while the plan charges, its light white once the battery is as full as planned.
+  updateCable() {
+    const at=this.sample?.position,leg=this.plan?.legs?.[this.sample?.leg_index],port=this.plan?.arrival?.vertiport;
+    const shown=at&&!this.sample.manual&&this.sample.stage==='charge'&&leg?.charger&&port&&this.model?.ready&&this.model.show;
+    if(!shown&&!this.cable.key)return;
+    this.cable.update(shown?{vertiport_id:port,charger_id:leg.charger,state:this.sample.time_s<leg.end_s?'charging':'complete',
+      longitude_deg:at.longitude,latitude_deg:at.latitude,heading_deg:this.sample.heading_deg??0,deck_m:at.altitude_m,
+      profile:this.assets(this.plan.aircraft?.asset_id)?.cockpit?.charging_port}:null);
   }
   color(css, alpha) {return this.C.Color.fromCssColorString(css).withAlpha(alpha);}
   within(far = VISIBLE_METRES) {return new this.C.DistanceDisplayCondition(0, far);}
@@ -193,7 +213,7 @@ export class FlightLayer {
     // Give the next plan its own load slot without letting that result attach.
     this.modelLoadGeneration++;
     this.modelLoading = false;
-    this.turnaround?.clear();
+    this.turnaround?.clear();this.cable?.destroy();
     this.carrier?.destroy();this.carrier=null;this.carrierPose=null;this.carrierFrame=null;
     this.surfaces=null;this.surfaceSpec=null;
     this.gear=this.gearSpec=this.gearState=null;this.gearChecked=false;this.gearTime=null;this.gearDropM=0;
@@ -385,11 +405,13 @@ export class FlightLayer {
     const ground=this.sample.ground_handling;
     const b=this.sample.manual?null:boardingWindow(this.plan,this.sample.time_s);
     let seats=[],state;
+    this.cabinNow=null; // for the ground page of the pilot's seat (cockpit_observed.js plannedGround)
     if(ground?.walk){
       state=manualCabinAt(ground,this.sample.time_s);seats=state.seats;
     }else if(this.sample.manual){seats=Array.from({length:this.plan?.vehicle?.passengers??0},(_,i)=>i);}
     else if(b){
       state=cabinAt(null,{walk:b.schedule,phase:b.phase,elapsed_s:b.elapsed_s});seats=state.seats;
+      this.cabinNow={phase:b.phase,active:b.active,open:state.open,seats:seats.length};
     }
     showCabin(this.C,this.model,profile,seats,{seconds:this.sample.time_s,doorOpen:state?.open,pilotAboard:state?.pilotAboard});
     if(!ground&&state)showDoors(this.C,this.model,profile,state);

@@ -106,6 +106,51 @@ def kp2c_panel_hinges(asset):
     return [dict(node=name, axis=axes[name], channel=channel, sign=1) for channel, name in enumerate(KP2C_PANELS)]
 
 
+# Its wheels and steered nose leg take the two places the page adds after the panels' (ui/panel_angles.js 'reported'):
+# the nose leg goes with the flight model's rudder, the wheels with the ground under them.
+KP2C_GEAR_CHANNELS = ("nose_steer", "wheels")
+
+
+def kp2c_running_gear(asset):
+    """The display's hinges for the nose leg and the wheels, and where the page takes their angles from."""
+    nodes = asset["vdt_visual"]["running_gear"]["nodes"]
+    radius = max(part["radius_m"] for part in nodes if "radius_m" in part)
+    hinges = [dict(node=part["name"], axis=part["axis"], channel=len(KP2C_PANELS) + KP2C_GEAR_CHANNELS.index(part["channel"]),
+                   sign=radius / part.get("radius_m", radius)) for part in nodes]
+    return hinges, {"source": "reported", "panels": len(KP2C_PANELS), "wheel_radius_m": radius}
+
+
+# The panels of the fixed-wing drones turn by angles the page works out from each report (ui/panel_angles.js), in the
+# channels their asset names. The conventional flights report their aileron, elevator and rudder. The lift and pusher
+# aircraft is turned by its lift rotors at every speed and its flight model commands no surface, so its panels show the
+# deflection that would make the turn it reports. Mass moments: its model package. Moment coefficients: the high-wing
+# trainer's (civil_fixed_wing profiles.json).
+PANEL_CHANNELS = ("left_aileron", "right_aileron", "elevator", "rudder", "wheels")
+PANEL_ANGLES = {
+    "high_wing": {"source": "runway_loads"},
+    "powered_glider": {"source": "runway_loads"},
+    "vtol_pusher": {
+        "source": "motion", "wing_area_m2": .58, "span_m": 2.2, "chord_m": .264, "reference_speed_mps": 14.,
+        "inertia_kgm2": [.19, .92, .93], "limit_deg": 20., "servo_response_s": .12,
+        "roll": {"damping": -.56, "sideslip": -.10, "control": .26},
+        "pitch": {"damping": -7.5, "alpha": -.42, "control": .86},
+        "yaw": {"damping": -.28, "sideslip": .14, "control": .22},
+    },
+}
+
+
+def panel_angles(identifier, parts):
+    """Where a drawn aircraft's panel angles come from, and the hinge of each panel, rod and wheel in the display's form."""
+    if identifier not in PANEL_ANGLES:
+        return {}
+    wheels = {wheel["node"]: wheel["radius"] for leg in parts.get("landing_gear", {}).get("legs", []) for wheel in leg["wheels"]}
+    radius = max(wheels.values(), default=None)
+    hinges = [dict(node=part["name"], axis=part["axis"], channel=PANEL_CHANNELS.index(part["channel"]),
+                   sign=radius / wheels[part["name"]] if part["name"] in wheels else 1)
+              for part in parts["control_surfaces"]["nodes"]]
+    return {"panel_angles": {**PANEL_ANGLES[identifier], **({"wheel_radius_m": radius} if radius else {}), "hinges": hinges}}
+
+
 def _aircraft(asset_root, identifier, settings, physical, family):
     folder = f"drone_{identifier}"
     asset = json.loads((asset_root / folder / "asset.json").read_text(encoding="utf-8"))
@@ -120,16 +165,18 @@ def _aircraft(asset_root, identifier, settings, physical, family):
     if identifier in ("compact", "camera", "utility"):
         # The original quad assets store blade handedness rather than render rotation.
         propellers = [dict(propeller, turn=-propeller["turn"]) for propeller in propellers]
-    look = (dict(kp2c_appearance(asset), rotor_blades=2, control_surfaces=kp2c_panel_hinges(asset))
-            if identifier == "kp2_mini" else
-            {"model_url": f"{assets}/{asset['model']['path']}", "preview_url": f"{assets}/preview.webp"})
+    if identifier == "kp2_mini":
+        gear, angles = kp2c_running_gear(asset)
+        look = dict(kp2c_appearance(asset), rotor_blades=2, control_surfaces=kp2c_panel_hinges(asset) + gear, panel_angles=angles)
+    else:
+        look = {"model_url": f"{assets}/{asset['model']['path']}?v={asset['model']['sha256'][:12]}", "preview_url": f"{assets}/preview.webp"}
     if "attached_flow_speed_mps" in physical:
         # From this airspeed the field flight draws its control surfaces as the flight model holds them.
         look["wing_speed_mps"] = physical["attached_flow_speed_mps"]
     return {"id": identifier, **settings, "dynamics": dynamics.reference(),
             "mass_kg": physical["mass_kg"], "clearance_m": physical["body_clearance_m"],
             "span_m": asset["display"]["extent"]["width_x"],
-            **look, "propellers": propellers, "tilt": parts.get("tilt"), "gimbal_node": parts.get("camera", {}).get("node"),
+            **look, **panel_angles(identifier, parts), "propellers": propellers, "tilt": parts.get("tilt"), "gimbal_node": parts.get("camera", {}).get("node"),
             "camera_offset_m": CAMERA_OFFSETS[identifier]}
 
 

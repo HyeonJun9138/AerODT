@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "aerodt/engine/runtime/flown_kp2.hpp"
+#include "aerodt/foundation/numeric/exact_math.hpp"
 #include "aerodt/solutions/aam/flight_simulation/drone_flight.hpp"
 #include "aerodt/solutions/aam/flight_simulation/ground_procedure.hpp"
 #include "aerodt/solutions/aam/flight_simulation/practice_deck.hpp"
@@ -77,7 +78,7 @@ class FromGate : public Flight, protected GroundHandled {
   [[nodiscard]] const PilotInput& Sticks() const final { return this->controls_; }
   void ReleaseSticks() final { this->ClearInput(); }
   [[nodiscard]] bool WaitsOnGround() const final { return !this->paused_ && this->phase_ == FlightPhase::kReady; }
-  [[nodiscard]] double ChargePct() const final { return this->battery_pct_; }
+  [[nodiscard]] double ChargePct() const override { return this->battery_pct_; }
   void Note(std::string_view event, const std::function<void(foundation::records::RecordWriter&)>& fill) final {
     this->Event(event, fill);
   }
@@ -108,11 +109,18 @@ class PracticeGateFlight final : public FromGate<DroneFlight> {
  private:
   [[nodiscard]] double GroundTimeS() override { return deck_->Observe().time_s; }
   [[nodiscard]] DeckCharging Charging() const override;
-  void ChargeTo(double share) override { deck_->Charged()->ChargeOnDeck(share); }
+  // On the cable the station carries what the aircraft uses: the estimate of a step takes nothing off the charge.
+  [[nodiscard]] double ChargePct() const override { return foundation::numeric::MaxOf(battery_pct_, plugged_pct_); }
+  void ChargeTo(double share) override;
   void StandOn(std::shared_ptr<engine::runtime::DeckFrame> deck) override { deck_->SetDeck(std::move(deck)); }
-  void LeaveDeck() override { deck_->DepartDeck(); }
+  void LeaveDeck() override {
+    plugged_pct_ = 0.0;
+    deck_->DepartDeck();
+  }
 
   std::shared_ptr<PracticeDeck> deck_;
+  bool estimates_battery_{};  // the aircraft says nothing about its own, the flight counts it (DroneFlight::EstimateBattery)
+  double plugged_pct_{};      // what the station has filled it to since the aircraft came to the deck
 };
 
 }  // namespace aerodt::solutions::aam::flight_simulation

@@ -1,36 +1,64 @@
 {
-  "title": "A320 (logo-free)",
+  "title": "A320",
   "source": {
-    "provider": "amvlab",
-    "url": "https://raw.githubusercontent.com/amvlab/aircraft-models/91d835e8e851b2317fe79af291c9fed6153fd525/models/A320_nologo.glb",
-    "revision": "91d835e8e851b2317fe79af291c9fed6153fd525",
-    "original_file": "models/A320_nologo.glb"
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "tools/visual_assets/airliner_types.py, tools/visual_assets/blender/airliner_parts.py, tools/visual_assets/airliner_textures.py, tools/visual_assets/build_airliners.py"
   },
   "rights": {
-    "label": "CC-BY-4.0",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
-    "credit": "amvlab / aircraft-models",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "public_export": true,
-    "note": "Retain attribution, license link and modification notice. No manufacturer endorsement or accuracy certification."
+    "note": "Geometry, textures and livery made for this library; nothing is taken from the model that stood here before. The type name says what the shape represents. No manufacturer, operator or agency marks, and no endorsement."
   },
   "representation": "type_visualization",
   "aliases": [],
   "display": {
-    "native_extent": null,
-    "reference_extent_m": null,
-    "scale_basis": "unverified; preview auto-fit only",
-    "forward_axis": "unverified",
-    "browser_measured_extent": 37.68139961627681
+    "native_extent": [
+      37.57,
+      11.14,
+      35.833
+    ],
+    "reference_extent_m": 37.57,
+    "browser_measured_extent": 37.57,
+    "forward_axis": "+X",
+    "up_axis": "+Y",
+    "right_axis": "+Z",
+    "scale_basis": "Metres. Overall dimensions follow the published figures of the type.",
+    "length_m": 37.57,
+    "span_m": 35.8,
+    "height_m": 11.76,
+    "ground_y": -3.87,
+    "gear": "retracted"
   },
   "conversion": {
-    "operation": "web_compatibility_repair",
-    "tool": "asset_library.py",
-    "source_sha256": "08cc60caafe3d0937f3e12e72c28bcb96dfdb39763ac124bcd4da8adaea11ab9",
-    "removed_uris": [],
-    "changes": [
-      "normal accessor 1: normalized 40, undefined +Y lighting fallback 0"
-    ],
-    "note": "Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. normal accessor 1: normalized 40, undefined +Y lighting fallback 0"
+    "operation": "authored",
+    "tool": "tools/visual_assets/build_airliners.py",
+    "note": "Sharklets, two high-bypass engines, four overwing exits.",
+    "sources": {
+      "far_body_ao.png": {
+        "bytes": 102888,
+        "sha256": "eacfdadc497f68fe79c2f9e9c5cbbee660c80fcc14aa2c77f4e6daf1a282bccf"
+      },
+      "near_body_ao.png": {
+        "bytes": 346075,
+        "sha256": "37a9caeedca335faeddf22d11ed9e03757b1d211b9fe987f7954bd5bac6cf68a"
+      },
+      "near_wing_ao.png": {
+        "bytes": 418818,
+        "sha256": "4f12dab45532d53b7f8d10d754416458f2b6e9b4d37f35dbfe46d3e953c6b2c0"
+      },
+      "parts_far.glb": {
+        "bytes": 303600,
+        "sha256": "5b89db5b85033768ea923e1782f51a8c9d0df66886cad68944f74baade36a2b0"
+      },
+      "parts_near.glb": {
+        "bytes": 1570156,
+        "sha256": "9ac8cb8c49eea44d464778a6f76c5e50b3e83742e4cafa8c58f634d31d8d3ef9"
+      }
+    }
   },
   "schema_version": 1,
   "asset_id": "amvlab_a320",
@@ -38,18 +66,19 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 250472,
-    "sha256": "8271176c4aaa423446466cb789f83a7c27210690f1fb44dc03fb66ca9056e3d0"
+    "bytes": 415288,
+    "sha256": "b2cf41ac0f7a96cfd9d388308a304ebfa6a42e6796bbad190032e8235d755f14"
   },
   "geometry": {
     "meshes": 1,
+    "primitives": 1,
     "materials": 1,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
-    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
-    "physical_dimensions_verified": false,
-    "rendered_triangles": 5229
+    "native_coordinates": "glTF right-handed, +Y up, nose +X, metres",
+    "physical_dimensions_verified": true,
+    "rendered_triangles": 8785
   },
   "validation": {
     "container": "passed",
@@ -58,12 +87,18 @@
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
     "gltf_warnings": 0,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "8271176c4aaa423446466cb789f83a7c27210690f1fb44dc03fb66ca9056e3d0"
+    "browser_scope": "Default scene load, shader compilation and one rendered frame.",
+    "browser_sha256": "b2cf41ac0f7a96cfd9d388308a304ebfa6a42e6796bbad190032e8235d755f14"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 8142,
-    "sha256": "1cce0bf64e7701ab83367915c4178790562744c9a3dadfd4c7d3b0b549f2060d"
+    "bytes": 7910,
+    "sha256": "7fdf8dc24152a198779579832d763d1521f3b24cd57d8349c616aada58bb669b"
+  },
+  "library_first": {
+    "path": "refined_model.glb",
+    "bytes": 2079616,
+    "sha256": "805d579bac7054698c7516df3eee0ba27aad6b739aaac681b7ae35229e3cba5f",
+    "rendered_triangles": 53627
   }
 }

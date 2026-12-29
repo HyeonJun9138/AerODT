@@ -285,3 +285,12 @@ test('pilot hands follow just the model owning live inceptors and release it on 
   input=signals;updatePilotHands(scene);assert.deepEqual(grip(other),driven);
   input=null;updatePilotHands(scene);assert.deepEqual(grip(other),rest);
 });
+
+test('the flight room moves the hands of its own aircraft through the same pose',async()=>{
+  const {poseHands}=await import('../../../visualization/web/kp2_optics.js');
+  const model={customShader:{uniforms:airframeUniforms(C,{})}},grip=model.customShader.uniforms.u_kp2Hands.value;
+  poseHands(model,{pitch:-1,roll:.5,yaw:0,throttle:1});
+  assert.ok(grip.x!==0&&grip.y!==0&&grip.w!==0);assert.ok(grip.z===0);
+  poseHands(model,null);assert.ok(Object.values(grip).every(x=>x===0));
+  poseHands({},{pitch:1});poseHands(null,{pitch:1});
+});

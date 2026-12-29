@@ -4,63 +4,63 @@
   "assets": [
     {
       "asset_id": "amvlab_a320",
-      "title": "A320 (logo-free)",
+      "title": "A320",
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/amvlab_a320/asset.json",
       "model": "aircraft/civilian/amvlab_a320/model.glb",
       "thumbnail": "aircraft/civilian/amvlab_a320/thumbnail.jpg",
       "attribution": "aircraft/civilian/amvlab_a320/attribution.txt",
-      "sha256": "8271176c4aaa423446466cb789f83a7c27210690f1fb44dc03fb66ca9056e3d0"
+      "sha256": "b2cf41ac0f7a96cfd9d388308a304ebfa6a42e6796bbad190032e8235d755f14"
     },
     {
       "asset_id": "amvlab_a350",
-      "title": "A350 (logo-free)",
+      "title": "A350-900",
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/amvlab_a350/asset.json",
       "model": "aircraft/civilian/amvlab_a350/model.glb",
       "thumbnail": "aircraft/civilian/amvlab_a350/thumbnail.jpg",
       "attribution": "aircraft/civilian/amvlab_a350/attribution.txt",
-      "sha256": "d91061ecff300c4e8951b571a476d6fcacd4d50dceb8e1d9a80cde7fa86b19f5"
+      "sha256": "48ed894f2aa86f1ad8e629ddb29a1edc77e4bc0270662e7398e1ba8ccf730312"
     },
     {
       "asset_id": "amvlab_a380",
-      "title": "A380 (logo-free)",
+      "title": "A380-800",
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/amvlab_a380/asset.json",
       "model": "aircraft/civilian/amvlab_a380/model.glb",
       "thumbnail": "aircraft/civilian/amvlab_a380/thumbnail.jpg",
       "attribution": "aircraft/civilian/amvlab_a380/attribution.txt",
-      "sha256": "785045c8467e8db10ba3b89a01a2d3c0184669b977964487a3a57825fa7c4619"
+      "sha256": "367059fe5f8fa312107b117a3eda706a640229336f0604acadf5da37d9dc7054"
     },
     {
       "asset_id": "amvlab_b737",
-      "title": "B737 (logo-free)",
+      "title": "B737-800",
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/amvlab_b737/asset.json",
       "model": "aircraft/civilian/amvlab_b737/model.glb",
       "thumbnail": "aircraft/civilian/amvlab_b737/thumbnail.jpg",
       "attribution": "aircraft/civilian/amvlab_b737/attribution.txt",
-      "sha256": "fa1f96261ac9e29d0c7c9ce239fde72f1109029527e1540794e237d581435d2d"
+      "sha256": "5b9892a5f6aa820a6596b2333c46c2b9fb3c9c0f2a6b8bb2c0cd4c5c99ceac5f"
     },
     {
       "asset_id": "amvlab_b787",
-      "title": "B787 (logo-free)",
+      "title": "B787-8",
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/amvlab_b787/asset.json",
       "model": "aircraft/civilian/amvlab_b787/model.glb",
       "thumbnail": "aircraft/civilian/amvlab_b787/thumbnail.jpg",
       "attribution": "aircraft/civilian/amvlab_b787/attribution.txt",
-      "sha256": "3d7e235d73f071fee1c93bd751fc537416cac26540152464bd584133f0afc2d8"
+      "sha256": "7599a89c22820c92742bc9a10368baa6040782ba471dec560d2c47c3400c1cc2"
     },
     {
       "asset_id": "amvlab_drone",
-      "title": "drone (logo-free)",
+      "title": "Parcel quadcopter",
       "category": "aircraft/civilian",
       "metadata": "aircraft/civilian/amvlab_drone/asset.json",
       "model": "aircraft/civilian/amvlab_drone/model.glb",
       "thumbnail": "aircraft/civilian/amvlab_drone/thumbnail.jpg",
       "attribution": "aircraft/civilian/amvlab_drone/attribution.txt",
-      "sha256": "b3b1089986443bec395c57852c68e1dbf5bf990e28472656d9b9ad6c377931d1"
+      "sha256": "029500ea25aea93d58cb863a8195454817adb99bd1a797f161a2a867f7c1fb7f"
     },
     {
       "asset_id": "amvlab_evtol",
@@ -80,7 +80,7 @@
       "model": "aircraft/civilian/drone_hex_pro/model.glb",
       "thumbnail": "aircraft/civilian/drone_hex_pro/thumbnail.jpg",
       "attribution": "aircraft/civilian/drone_hex_pro/attribution.txt",
-      "sha256": "2d150fa5397946df3a5c85302557b14048e65c07cb27eb6ec57588374a827d29"
+      "sha256": "0e59c1c1dcee39115db82737578f4259e705e0b9f97dbce743512aa87d846473"
     },
     {
       "asset_id": "drone_high_wing",
@@ -90,7 +90,7 @@
       "model": "aircraft/civilian/drone_high_wing/model.glb",
       "thumbnail": "aircraft/civilian/drone_high_wing/thumbnail.jpg",
       "attribution": "aircraft/civilian/drone_high_wing/attribution.txt",
-      "sha256": "152f3331dc45bad2afad28c9bd25083371f87bb9a2eeead99fe7299fd873c383"
+      "sha256": "4a7a682c6b5ca71cdabcec7ab1a7038873288e281468a9971bf6151510760228"
     },
     {
       "asset_id": "drone_kp2_mini",
@@ -100,7 +100,7 @@
       "model": "aircraft/civilian/drone_kp2_mini/model.glb",
       "thumbnail": "aircraft/civilian/drone_kp2_mini/thumbnail.jpg",
       "attribution": "aircraft/civilian/drone_kp2_mini/attribution.txt",
-      "sha256": "52ce063fd2aefce7a8f9d1dccb7a38b28079e65c5eb88fd7e72640eb7789cc80"
+      "sha256": "bd2980321f00f5da27472ab518d99fc7f9efb373067a979a035420deb0263dd9"
     },
     {
       "asset_id": "drone_powered_glider",
@@ -110,7 +110,7 @@
       "model": "aircraft/civilian/drone_powered_glider/model.glb",
       "thumbnail": "aircraft/civilian/drone_powered_glider/thumbnail.jpg",
       "attribution": "aircraft/civilian/drone_powered_glider/attribution.txt",
-      "sha256": "05bea1756c65cb11dd075fde94a44a03c1cfd0d821ea139ff2e4fda31f167dbb"
+      "sha256": "02f9a527bd675fbc31d2b5c506e7f151335705cbd2824b942b759e2fa317a368"
     },
     {
       "asset_id": "drone_vtol_pusher",
@@ -120,7 +120,7 @@
       "model": "aircraft/civilian/drone_vtol_pusher/model.glb",
       "thumbnail": "aircraft/civilian/drone_vtol_pusher/thumbnail.jpg",
       "attribution": "aircraft/civilian/drone_vtol_pusher/attribution.txt",
-      "sha256": "12be70c2278f6b80c2ce290fb3179313394e72e6555dad3efde477e6a1f8ffa9"
+      "sha256": "df24e44c823ece82eb66fead01c7be41347f2586cb723db14ffad30d1f3b789b"
     },
     {
       "asset_id": "joby_s4",
@@ -150,7 +150,7 @@
       "model": "aircraft/civilian/kp2a_skid/flight_kp2a_skid_model.glb",
       "thumbnail": "aircraft/civilian/kp2a_skid/thumbnail_flight_8b7a09ec2108.jpg",
       "attribution": "aircraft/civilian/kp2a_skid/attribution.txt",
-      "sha256": "7b43d0eba3cafa97284c78d0c81dd420eccdab875db58abae07d72e7f3bda286"
+      "sha256": "bf770955b9c11453f1dafdbf54bfab38b11d76d1d11bd686a6b6fb31977060b8"
     },
     {
       "asset_id": "projectairsim_airtaxi",
@@ -170,7 +170,7 @@
       "model": "aircraft/civilian/volocity/flight_volocity_batched_model.glb",
       "thumbnail": "aircraft/civilian/volocity/thumbnail_flight_52aa7661d7aa.jpg",
       "attribution": "aircraft/civilian/volocity/attribution.txt",
-      "sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043"
+      "sha256": "6596cb63fdd2931ecf6fd268706aeddb1b57b601f0c875900c48b705fe650f49"
     },
     {
       "asset_id": "x_57",
@@ -190,7 +190,7 @@
       "model": "aircraft/military/global_hawk/model.glb",
       "thumbnail": "aircraft/military/global_hawk/thumbnail.jpg",
       "attribution": "aircraft/military/global_hawk/attribution.txt",
-      "sha256": "75b62cc2fa101fc517b8be4ebe79a7cc5206bcce38efbf104dde7414c810b667"
+      "sha256": "c1a7f8ac61a393fc1ae483728b22dbde5104e03da655f814b164e728942500c6"
     },
     {
       "asset_id": "ace",

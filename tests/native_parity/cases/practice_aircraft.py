@@ -13,7 +13,8 @@ LOOPS['install'](
 COMPARE_INPUTS = False
 FLOWN = ('kp2a', 'volocity', 'projectairsim_airtaxi', 'joby_s4', 'amvlab_evtol')
 STEPS = {'kp2a': .04, 'volocity': .04}
-DATED = ('magnetometer',)  # follows the date of the computer
+# surface_deg and control_surface_deg are told since 2026-12-30 only (tests/web_live/test_practice_gate.py).
+DATED = ('surface_deg', 'control_surface_deg', 'magnetometer')  # the last follows the date of the computer
 
 
 def wind(rng, high=8.):

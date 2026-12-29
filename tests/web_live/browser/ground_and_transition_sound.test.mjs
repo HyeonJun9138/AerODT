@@ -158,7 +158,7 @@ test('a voice whose rotors are stopped still sounds when it rolls, and its rotor
   await audio.destroy();
 });
 
-test('an aircraft in the air is mixed exactly as it was before any of this', async () => {
+test('rolling and the nacelle drive add nothing to an aircraft that does neither', async () => {
   // The share arithmetic has to be an identity when there is nothing else
   // happening, or every flight in the fleet quietly changes tone.
   const {audio, context, voice} = await engine();
@@ -166,9 +166,9 @@ test('an aircraft in the air is mixed exactly as it was before any of this', asy
   const v = voice(), profile = entitySoundProfile(flying, 100, {tiltRate: 0});
   assert.ok(profile.level > 0);
   assert.equal(v.output.gain.value, profile.level, '출력은 예전 그대로 level 이다');
-  // The cruise share of the blades is the 2026-12-09 plan's (G6: eight decibels down at a full
-  // cruise); what this test guards is that rolling and the nacelle drive add nothing to it.
-  assert.equal(v.rotor.gain.value, .065 * (1 - .6 * profile.cruise), '회전익 경로에 다른 몫이 섞이지 않는다');
+  // The level of the blades is the flight room's (2026-12-30, one propeller note on both screens), in `profile.level`;
+  // what this test guards is that rolling and the nacelle drive add nothing to it.
+  assert.equal(v.rotor.gain.value, .6, '회전익 경로에 다른 몫이 섞이지 않는다');
   assert.equal(v.rollGain.gain.value, 0);
   assert.equal(v.servoGain.gain.value, 0);
   assert.equal(context.nodes.filter(n => n.started).length > 0, true);

@@ -182,7 +182,7 @@ export class AirframeMotion{
   }
   signature(){
     let text=String(this.gear.light?.on);
-    for(const leg of this.gear.legs)text+=`|${leg.c.toFixed(5)}|${leg.steerAngle.toFixed(4)}`;
+    for(const leg of this.gear.legs)text+=`|${leg.c.toFixed(5)}|${leg.steerAngle.toFixed(4)}|${leg.wheels.map(wheel=>wheel.angle.toFixed(4))}`;
     return text+`|${this.lift.toFixed(4)}`;
   }
 }

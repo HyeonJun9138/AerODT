@@ -48,7 +48,9 @@ const rad = Math.PI / 180;
 
 // The flight model's rotor speed at hover, per airframe (measured 2026-11-21 by flying each in
 // the model). A flight corrects it from what it sees (HoverEstimate); this is where it starts.
-export const MODEL_HOVER_RPM = Object.freeze({compact: 4090, camera: 2439, utility: 1051, hex_pro: 1859, vtol_pusher: 2434, kp2_mini: 1746});
+export const MODEL_HOVER_RPM = Object.freeze({compact: 4090, camera: 2439, utility: 1051, hex_pro: 1859, vtol_pusher: 2434, kp2_mini: 1746,
+  // The air taxis whose rotors are sized from their weight (measured 2026-12-30 on the same libraries the operations map flies).
+  projectairsim_airtaxi: 1265, joby_s4: 1138, amvlab_evtol: 1055});
 // Blades per rotor where it is not two.
 const BLADES = Object.freeze({kp2_mini: 5});
 // A crewed aircraft whose catalogue does not say: most have five (the Library's stage takes the same); the
@@ -116,14 +118,17 @@ export function hoverRotor(massKg, liftRotors, blades = 2) {
 export function acousticProfile(model, family = 'multirotor') {
   const givenBlades = model.rotor_blades ?? BLADES[model.id] ?? null;
   let blades = givenBlades ?? 2;
-  const tilting = new Set(model.tilt?.nodes ?? []);
+  // The practice aircraft name their nacelles in the rig they are drawn with, as the operations map does.
+  const rig = model.tilt ? null : model.aam_rotors?.tilt?.nodes;
+  const tilting = new Set(model.tilt?.nodes ?? (rig ?? []).map(node => node?.name ?? node));
   // An aircraft whose catalogue gives its rotor reports the speed that rotor really turns at: every aircraft of the
   // VDT room, and a practice aircraft flown on a plant of its own (the VoloCity). The others' speeds are the flight
   // model's own arithmetic, and their pitch comes from their weight.
   const measured = family !== 'conventional' && model.hover_rpm > 0 && model.rotor_diameter_m > 0;
   // The VDT aircraft report their tilting pair first, and their pictures name the nacelle that tilts,
   // not the propeller on it: the first rotors, as many as there are nacelles, are the ones that tilt.
-  const front = measured && family === 'vdt' ? tilting.size : 0;
+  // A rig that names a propeller among its tilting parts has said which ones; one that names hinges is read the same way.
+  const front = (measured && family === 'vdt') || (rig && !(model.propellers ?? []).some(propeller => tilting.has(propeller.node))) ? tilting.size : 0;
   const rotors = (model.propellers ?? []).map((propeller, index) => {
     const upright = Math.abs(propeller.axis?.[1] ?? 0) > .5;
     const role = family === 'conventional' ? 'thrust' : index < front || tilting.has(propeller.node) ? 'tilt' : upright || measured ? 'lift' : 'thrust';
@@ -184,7 +189,8 @@ export function acousticProfile(model, family = 'multirotor') {
     spool_s: measured ? clamp(.5 * model.rotor_diameter_m, .15, 1.5) : 0,
     // The speed its airframe noise is sized for, where the aircraft has a wing and a cruise of its own. A
     // multicopter at its ninety kilometres an hour is still heard by its rotors.
-    cruise_mps: measured && winged && model.speed_mps > 0 ? model.speed_mps : null,
+    // (`speed_mps` of a practice aircraft is what its stick asks for on the rotors, not its cruise.)
+    cruise_mps: measured && winged && model.speed_mps > 0 ? model.cruise_speed_mps ?? model.speed_mps : null,
     // Where the onboard microphone is from the rotors, and whether the pilot sits inside.
     near_m: sized ? Math.max(NEAR_DISTANCE_M, .3 * span) : NEAR_DISTANCE_M, crewed: mass >= CREWED_KG,
     // An aircraft whose onboard camera is the pilot's own eye is heard from inside in that view too.
@@ -277,7 +283,7 @@ export function tiltActuator(profile, rateDegS) {
 // microphone; the onboard view is the aircraft's.
 export function listenerPlace(view, site, state, model, chaseEye) {
   const pilot = site?.pilot ?? {north_m: 0, east_m: 0, height_m: 1.6};
-  if (view === 'fpv' || view === 'pilot') return {north_m: state.north_m, east_m: state.east_m, up_m: state.altitude_m + .1, facing_deg: state.heading_deg ?? 0, onboard: true};
+  if (view === 'fpv' || view === 'pilot' || view === 'cabin') return {north_m: state.north_m, east_m: state.east_m, up_m: state.altitude_m + .1, facing_deg: state.heading_deg ?? 0, onboard: true};
   if (view === 'chase') return chaseEye ?? new ChaseOrbit(model).eye(state);
   const facing = Math.atan2(state.east_m - pilot.east_m, state.north_m - pilot.north_m) / rad;
   return {north_m: pilot.north_m, east_m: pilot.east_m, up_m: pilot.height_m ?? 1.6, facing_deg: (facing + 360) % 360, onboard: false};
@@ -293,7 +299,9 @@ export function propagation(state, listener) {
   if (listener.onboard) {
     // On the airframe the rotors are as far off as the airframe is big; in the cabin there is a wall between.
     const near = Math.max(NEAR_DISTANCE_M, listener.near_m ?? NEAR_DISTANCE_M);
-    return {distance_m: near, gain: REFERENCE_DISTANCE_M / near * .28 * (listener.cabin ? .5 : 1), lowpass_hz: listener.cabin ? 1400 : 5200,
+    // A passenger sits further from the rotors than the pilot, behind more of the cabin.
+    const seat = listener.cabin ? (listener.rear ? .36 : .5) : 1;
+    return {distance_m: near, gain: REFERENCE_DISTANCE_M / near * .28 * seat, lowpass_hz: listener.cabin ? (listener.rear ? 1050 : 1400) : 5200,
       delay_s: 0, pan: 0, radial_mps: 0, onboard: true};
   }
   const range = Math.max(NEAR_DISTANCE_M, distance);
@@ -385,6 +393,12 @@ export function flightEvents(previous, state, {gear = null, seconds = 0} = {}) {
     const sink = Math.max(0, -(previous.climb_mps ?? 0));
     events.push({type: 'touchdown', strength: clamp(.25 + sink / 2.5 + Math.hypot(previous.north_mps ?? 0, previous.east_mps ?? 0) / 30, .2, 1.4)});
   }
+  // The same clunk of the struts as it leaves the ground, for a flight that reports no wheel of its own.
+  if (!wheels && gear) {
+    if (state.grounded && !previous.grounded) gear.groundAt = seconds;
+    if (state.grounded && !finite(gear.groundAt)) gear.groundAt = seconds;
+    if (previous.grounded && !state.grounded && finite(gear.groundAt) && seconds - gear.groundAt >= GROUNDED_BEFORE_TOPOUT_S) events.push({type: 'topout', strength: .35});
+  }
   if (previous.phase !== 'collision' && state.phase === 'collision') events.push({type: 'collision', strength: 1.3});
   return events;
 }
@@ -448,6 +462,21 @@ export function ambience({windMps = 0, time = 'afternoon', weather = 'fair', onb
   };
 }
 
+// How far the nacelles are from flat in the stream (90 with the rotors upright). A practice aircraft reports each of its
+// hinges, measured from upright.
+export function nacelleAngle(state) {
+  if (finite(state.front_tilt_deg)) return state.front_tilt_deg;
+  const hinges = Object.values(state.actuator_observation?.tilts ?? {}).map(hinge => hinge?.actual_rad).filter(finite);
+  return hinges.length ? 90 - hinges.reduce((sum, angle) => sum + Math.abs(angle), 0) / hinges.length / rad : null;
+}
+
+// The speed through the air of a flight that reports only its speed over the ground: that, less the wind it flies in.
+export function airspeedOf(state, wind) {
+  if (finite(state.airspeed_mps)) return state.airspeed_mps;
+  const from = (wind?.from_deg ?? 0) * rad, blow = finite(wind?.speed_mps) ? wind.speed_mps : 0;
+  return Math.hypot((state.north_mps ?? 0) + blow * Math.cos(from), (state.east_mps ?? 0) + blow * Math.sin(from), state.climb_mps ?? 0);
+}
+
 // Everything the engine needs for one moment. `memory` carries what must persist between moments
 // (the hover estimate and the last state); make one per flight with soundMemory().
 export const soundMemory = profile => ({hover: new HoverEstimate(profile.model_hover_rpm), previous: null, time: null, tilt: null, tiltRate: 0, heard: [],
@@ -455,6 +484,9 @@ export const soundMemory = profile => ({hover: new HoverEstimate(profile.model_h
 
 export function soundFrame({profile, state, view = 'ground', site, model, chaseEye, wind = {speed_mps: 0}, look = {}, memory, seconds = 0, place = null, deckDistanceM}) {
   const elapsed = memory.time === null ? 0 : Math.max(0, seconds - memory.time);
+  // An aircraft whose sound goes with its airspeed is given one where its flight reports none.
+  if (profile.cruise_mps && !finite(state.airspeed_mps)) state = {...state, airspeed_mps: airspeedOf(state, wind)};
+  const nacelles = nacelleAngle(state);
   const hoverRpm = memory.hover.observe(state, elapsed);
   const rpms = state.rotors_rpm ?? [];
   const rotors = profile.rotors.map(rotor => {
@@ -466,10 +498,10 @@ export function soundFrame({profile, state, view = 'ground', site, model, chaseE
       (profile.model_hover_rpm ?? reported) * elapsed / profile.spool_s : Infinity;
     const rpm = most < Infinity ? before + clamp(reported - before, -most, most) : reported;
     memory.heard[rotor.index] = rpm;
-    return rotorVoice(profile, rotor, state.paused ? 0 : rpm, {hoverRpm, tiltDeg: state.front_tilt_deg, airspeedMps: state.airspeed_mps});
+    return rotorVoice(profile, rotor, state.paused ? 0 : rpm, {hoverRpm, tiltDeg: nacelles, airspeedMps: state.airspeed_mps});
   });
   // How fast the nacelles are being driven, measured between moments. A long gap is not one movement.
-  const tilt = finite(state.front_tilt_deg) && profile.rotors.some(rotor => rotor.role === 'tilt') ? state.front_tilt_deg : null;
+  const tilt = finite(nacelles) && profile.rotors.some(rotor => rotor.role === 'tilt') ? nacelles : null;
   if (elapsed > 0) {
     const rate = tilt !== null && memory.tilt !== null && elapsed < .5 && !state.paused ? Math.abs(tilt - memory.tilt) / elapsed : 0;
     memory.tiltRate += (rate - memory.tiltRate) * (1 - Math.exp(-elapsed / .15));
@@ -477,7 +509,7 @@ export function soundFrame({profile, state, view = 'ground', site, model, chaseE
   memory.tilt = tilt;
   const ears = listenerPlace(view, site, state, model, chaseEye);
   const listener = ears.onboard && (profile.measured || profile.large) ? {...ears, near_m: profile.near_m,
-    cabin: profile.crewed && (view === 'pilot' || (view === 'fpv' && profile.cabin_camera))} : ears;
+    cabin: profile.crewed && (view === 'pilot' || view === 'cabin' || (view === 'fpv' && profile.cabin_camera)), rear: view === 'cabin'} : ears;
   const stream = streamNoise(profile, state, listener);
   // The stream covers part of the rotors, as wind in a microphone does.
   const path = stream.mask ? (spread => ({...spread, gain: spread.gain * (1 - stream.mask)}))(propagation(state, listener)) : propagation(state, listener);

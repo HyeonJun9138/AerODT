@@ -59,19 +59,24 @@ function hingeAt(a,b,rateA,rateB,seconds,t) {
   return a+delta*Math.max(0,Math.min(1,progress));
 }
 
-function numberedRotorGroups(spec,propPrefix,hingePrefix,count,signedHinges) {
+function numberedRotorGroups(spec,propPrefix,hingePrefix,count,negativeFrom=Infinity) {
   const groups = [];
   for (let index = 1; index <= count; index++) {
     const prop = spec?.nodes?.find(node=>node.name===propPrefix+index);
     const hinge = spec?.tilt?.nodes?.find(node=>node.name===hingePrefix+index);
     if (!prop || !hinge) return [];
 
-    // Joby's historical scalar animation encodes rear reversal in each node.
-    // A native observation already carries the signed hinge angle, so all six
-    // use the rig's common direction from body axes to local node axes.
-    const measuredHinge=signedHinges?{...hinge,sign:spec.tilt.sign}:hinge;
+    // Every Joby pod swings forward for the cruise, and the record's sign says
+    // which way that is. The flight model hangs its tail hinges (from the fifth
+    // on) on the opposite axis and reads them negative, 0 to -90 degrees with
+    // the thrust forward (joby_tiltrotor_config.hpp), so a tail reading turns
+    // its node against the record's sign.
+    const measuredHinge=index>=negativeFrom?{...hinge,sign:-(hinge.sign??spec.tilt.sign)}:hinge;
+    // Each hinge takes its own tilt actuator along, so the rod's eye stays on
+    // the horn pin the measured angle has carried round (AMVLab: one of eight).
+    const links=(spec.tilt.links??[]).filter(link=>String(link.side??link.id)===String(index));
     groups.push({id:`Prop_${index}_actuator`,spec:{...spec,nodes:[prop],
-      tilt:{...spec.tilt,nodes:[measuredHinge],links:[]}}});
+      tilt:{...spec.tilt,nodes:[measuredHinge],links}}});
   }
   return groups;
 }
@@ -83,8 +88,8 @@ export function measuredRotorGroups(spec,airframe='vtol-front-tiltrotor') {
       return {id:node.name,spec:{...spec,nodes:[node],tilt:hinge?{...spec.tilt,nodes:[hinge],links:[]}:null}};
     });
   }
-  if (airframe===jobyAirframe) return numberedRotorGroups(spec,'AeroDT_Rotor_','Joby_hinge_',6,true);
-  if (airframe===octoAirframe) return numberedRotorGroups(spec,'EVTOL_rotor_','EVTOL_hinge_',8,false);
+  if (airframe===jobyAirframe) return numberedRotorGroups(spec,'AeroDT_Rotor_','Joby_hinge_',6,5);
+  if (airframe===octoAirframe) return numberedRotorGroups(spec,'EVTOL_rotor_','EVTOL_hinge_',8);
   if(airframe==='vtol-quad-tiltrotor'){
     if(!Object.values(quadBindings).every(b=>spec?.nodes?.some(n=>n.name===b.prop)))return [];
     return Object.entries(quadBindings).map(([id,b])=>({id,spec:{...spec,
@@ -144,6 +149,9 @@ export class RotorObservationPose {
       g.pose.angle=previous?.angle??this.legacy.angle;
       g.pose.tilt=this.legacy.tilt;
       g.pose.attach(this.model,this.legacy.exposure);
+      // Attaching poses the linkage at hover; put it where the hinge already is, in case
+      // the first reading finds nothing to move (a paused replay in cruise).
+      g.pose.linkage.pose(g.pose.tilt);
     }
     this.airframe=airframe;this.measured=true;
     return true;

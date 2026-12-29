@@ -221,11 +221,14 @@ export function bindAirframeView(globe,now){
 // extra camera. The street/atmosphere pass already knows the nearest depth.
 // Axes below are the GLB's (+X nose, +Y up, +Z starboard), before Cesium's
 // up-axis rotation. All dimensions in the shader are in those file units.
+// `slot` names the uniforms of one of the two aircraft the pass can light: '' the one flown or in focus, 'B' another
+// pilot's beside it (peer_aircraft.js). A slot nobody lights costs the pass one comparison.
 export class AirframeLamps {
-  constructor(C){
+  constructor(C,slot=''){
     const eye=this.eye=new C.Cartesian4(),nose=this.nose=new C.Cartesian4(),top=this.top=new C.Cartesian4();
     const bank=this.bank=new C.Cartesian4(1,1,0,0);
-    this.uniforms={u_lampLift:()=>this.skid ? .15364 : 0,u_lampEye:()=>eye,u_lampNose:()=>nose,u_lampTop:()=>top,u_lampBank:()=>bank};
+    const values={u_lampLift:()=>this.skid ? .15364 : 0,u_lampEye:()=>eye,u_lampNose:()=>nose,u_lampTop:()=>top,u_lampBank:()=>bank};
+    this.uniforms=Object.fromEntries(Object.entries(values).map(([name,value])=>[name+slot,value]));
   }
   update(rig,camera,daylight,now=liveClock(),precipitation){
     const {eye,nose,top,projector}=this;
@@ -301,6 +304,11 @@ uniform vec4 u_lampBank;   // NAV, STROBE, LDG, TAXI
 uniform vec4 u_lampEye;    // local camera, range and night attenuation
 uniform vec4 u_lampNose;   // world-space longitudinal axis, gear light switch
 uniform vec4 u_lampTop;    // world-space body up, reciprocal model scale
+uniform float u_lampLiftB;
+uniform vec4 u_lampBankB;
+uniform vec4 u_lampEyeB;
+uniform vec4 u_lampNoseB;
+uniform vec4 u_lampTopB;
 
 float lampHalo(vec3 toLens,vec3 ray,float depth,float radius){
   float d=dot(toLens,ray);
@@ -312,11 +320,11 @@ float lampHalo(vec3 toLens,vec3 ray,float depth,float radius){
   float f=r2/(core*core);
   return pass*(1.-smoothstep(30.,78.,f))*(.23/(1.+f)+.30/(1.+4.*f));
 }
-vec3 applyAirframeLights(vec3 color,vec3 rayW,float distanceM){
-  vec3 f=u_lampNose.xyz,h=u_lampTop.xyz;
+vec3 lightAirframe(vec3 color,vec3 rayW,float distanceM,float lift,vec4 bank,vec4 eye,vec4 nose,vec4 top){
+  vec3 f=nose.xyz,h=top.xyz;
   vec3 ray=vec3(dot(rayW,f),dot(rayW,h),dot(rayW,cross(f,h)));
-  vec3 observer=u_lampEye.xyz;
-  float depth=min(400.,distanceM*u_lampTop.w);
+  vec3 observer=eye.xyz;
+  float depth=min(400.,distanceM*top.w);
   vec3 position=observer+ray*depth;
   vec3 red=vec3(1.,.059,.011),green=vec3(.006,1.,.321);
   vec3 port=vec3(.564,1.6009,-3.54565);
@@ -331,7 +339,7 @@ vec3 applyAirframeLights(vec3 color,vec3 rayW,float distanceM){
     white+=lampHalo(tail-observer,ray,depth,.035);
     glow+=aft*white*vec3(.76,.846,.98);
   }
-  glow*=u_lampBank.x;
+  glow*=bank.x;
   // Phase is the same scene clock as the two actual emissive caps.
   float flash=1.-smoothstep(.024,.173,abs(fract(u_view.z*.89)-.52));
   if(flash>.0){
@@ -339,22 +347,22 @@ vec3 applyAirframeLights(vec3 color,vec3 rayW,float distanceM){
     float blink=lampHalo(upper-observer,ray,depth,.061)+lampHalo(lower-observer,ray,depth,.061);
     vec3 belly=position-lower;
     float bounce=(1.-smoothstep(.08,1.24,dot(belly,belly)))*smoothstep(.017,.28,-belly.y);
-    glow+=red*u_lampBank.y*flash*(1.48*blink+.152*bounce);
+    glow+=red*bank.y*flash*(1.48*blink+.152*bounce);
   }
-  if(u_lampNose.w>.0){
+  if(nose.w>.0){
     // Centre and optical slope of the fixed reflector in kp2_outer_skin.
-    vec3 lens=gearLens+vec3(0.,u_lampLift,0.);
+    vec3 lens=gearLens+vec3(0.,lift,0.);
     vec3 source=lens-observer;
     vec3 beam=position-lens;
     vec3 axis=normalize(vec3(1.,-.14,0.));
     float toward=dot(-ray,axis);
-    vec3 white=vec3(1.,.94,.819)*u_lampNose.w;
+    vec3 white=vec3(1.,.94,.819)*nose.w;
     float corona=lampHalo(source,ray,depth,.064);
     glow+=white*corona*(.47+1.93*smoothstep(.39,.992,toward));
     // A wide fan below the cutoff. The inner lobe lights the centreline,
     // the softer shoulders reach off-axis markings without bleaching them.
     if(beam.x>.04&&beam.x<31.&&beam.y<.02){
-      float irradiance=gearBeam(beam,u_lampBank.z);
+      float irradiance=gearBeam(beam,bank.z);
       vec3 albedo=sqrt(clamp(color,vec3(.018),vec3(.88)));
       float sheen=0.;
       if(u_weather.z>.01){
@@ -375,6 +383,11 @@ vec3 applyAirframeLights(vec3 color,vec3 rayW,float distanceM){
     }
   }
   // Shoulder in display light, preserving the bright white pad markings.
-  return color+(1.-color)*(1.-exp2(-glow*(2.45*u_lampEye.w)));
+  return color+(1.-color)*(1.-exp2(-glow*(2.45*eye.w)));
+}
+vec3 applyAirframeLights(vec3 color,vec3 rayW,float distanceM){
+  if(u_lampEye.w>0.)color=lightAirframe(color,rayW,distanceM,u_lampLift,u_lampBank,u_lampEye,u_lampNose,u_lampTop);
+  if(u_lampEyeB.w>0.)color=lightAirframe(color,rayW,distanceM,u_lampLiftB,u_lampBankB,u_lampEyeB,u_lampNoseB,u_lampTopB);
+  return color;
 }
 `;

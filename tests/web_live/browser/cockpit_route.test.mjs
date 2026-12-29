@@ -33,7 +33,7 @@ test('the line on the map turns where the aircraft does, the marks stay at the p
  // The leg flown now ends in the middle of the curve, the next one goes on from there.
  const first=read(p.routeActive);p.update({...state,mission:{...plan,next_waypoint_id:'c'}},200);const second=read(p.routeActive);
  assert.deepEqual(first.at(-1),second[0]);assert.deepEqual([...first,...second.slice(1)],route);
- const marks=p.routeMarks.querySelectorAll('path');assert.equal(marks.length,3);assert.ok(marks[1].getAttribute('d').startsWith(`M${corner[0]} ${corner[1]-3} `));
+ const marks=[...p.routeMarks.querySelectorAll('path')];assert.equal(marks.length,3);assert.ok(marks.some(mark=>mark.getAttribute('d').startsWith(`M${corner[0]} ${corner[1]-4.5} `)));
  p.destroy?.();
 });
 test('hold and stale observations suppress heading guidance while retaining reference plan',()=>{

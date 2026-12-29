@@ -33,6 +33,7 @@ import {TogetherLink} from './together_link.js';
 import {PeerAircraft, peerStatus} from './peer_aircraft.js';
 import {OwnName} from './flight_names.js';
 import {FlightTimeline} from './flight_timeline.js';
+import {PanelAngles, hingePanels} from './panel_angles.js';
 import {DroneScene} from './drone_scene.js';
 import {FlightMedia} from './drone_media.js';
 import {VdtInstruments, TEST_PHASES, TILT_LIMITS} from './vdt_instruments.js';
@@ -44,8 +45,10 @@ import {GROUND_FOV_DEG, GROUND_FOV_MAX, GROUND_FOV_MIN, GROUND_FOV_STEP, ORBIT_L
   clampGroundFov, wheelAngle, wheelPixels, readChaseWay, saveChaseWay} from '/visualization/drone_view_angle.js';
 import {TouchHand} from '/visualization/touch_hand.js';
 import {WATCH} from '/visualization/watch_view.js';
-import {SEAT, SEAT_LENS_KEY, clampLens, freeMiddle, hasOverhead} from '/visualization/cockpit_camera.js';
+import {SEAT, SEAT_LENS_KEY, cabinPlaces, clampLens, freeMiddle} from '/visualization/cockpit_camera.js';
 import {ViewCapture, saveFile} from '/visualization/view_capture.js';
+import {pilotSounds} from '/visualization/neighbour_sounds.js';
+import {doorShare} from '/visualization/cabin_passengers.js';
 
 import {aamPlace, flightCatalogUrl, placeArea, placePreview} from './flight_choices.js';
 // One press of the buttons for the distance, as on the map (app.js zoom-in).
@@ -212,7 +215,7 @@ export class DroneStudio {
     Object.assign(this, {document, window, host, family, switchLaunch, switchPlace, prepared, onConfigure});
     this.language = readHomeLanguage(window.localStorage);
     this.panel = {};
-    this.keyboard = new FlightKeyboard(window, input => this.send({type: 'input', input}),
+    this.keyboard = new FlightKeyboard(window, input => {if (this.scene) this.scene.stick = input; this.send({type: 'input', input});},
       {family, onChange: () => this.paintPilotKeys()});
     // The aircraft is drawn by the flight's own clock, not by when its reports arrive (flight_timeline.js).
     this.timeline = new FlightTimeline();
@@ -325,6 +328,7 @@ export class DroneStudio {
         'Check your connection and try loading the aircraft list again.'), error);
     }
     if (!catalog?.site || !Array.isArray(catalog.models) || !catalog.models.length) throw setupError(unavailable);
+    catalog.models.forEach(hingePanels);
     return catalog.vertiport_sites?.length ? {...catalog, sites:[...catalog.sites,...catalog.vertiport_sites]} : catalog;
   }
 
@@ -1192,6 +1196,7 @@ export class DroneStudio {
   viewAdjust() {
     const orbit = () => this.scene?.chaseOrbit, head = () => this.scene?.pilotHead, altitude = () => this.scene?.pose?.altitude_m;
     const cabin = () => this.scene?.cockpitSeat?.profile;
+    const seats = () => cabinPlaces(cabin()).map(place => place.id).filter(id => !['pilot', 'overhead', 'cabin'].includes(id));
     return {
       read: () => {
         const eye = head(), around = orbit();
@@ -1199,12 +1204,16 @@ export class DroneStudio {
           const min = around.minimumElevation(altitude());
           return {sides: true, angle: {value: Math.max(min, around.targetElevation), min, max: ORBIT_LIMIT_DEG}};
         }
-        if (this.view === 'pilot' && eye) return {
-          looks: hasOverhead(cabin()) ? ['pilot', 'overhead'] : ['pilot'],
-          at: eye.entry ? 'pilot' : eye.pitch > 1 ? 'overhead' : null,
-          panels: this.cabinDisplays, units: this.cabinDisplays?.length ? this.instrumentUnits : null,
-          eye: {value: eye.heightCm, min: -eye.limitCm, max: eye.limitCm}, lens: {value: this.seatFov, min: SEAT.min, max: SEAT.max},
-        };
+        if (this.view === 'pilot' && eye) {
+          const places = cabinPlaces(cabin()).map(place => place.id), front = eye.place === 'pilot' || eye.place === 'overhead';
+          return {
+            looks: ['pilot', ...['overhead', 'cabin'].filter(id => places.includes(id)), ...(seats().length ? ['seat'] : [])],
+            at: seats().includes(eye.place) ? 'seat' : eye.place,
+            panels: front ? this.cabinDisplays : [], units: front && this.cabinDisplays?.length ? this.instrumentUnits : null,
+            eye: front ? {value: eye.heightCm, min: -eye.limitCm, max: eye.limitCm} : null,
+            lens: {value: this.seatFov, min: SEAT.min, max: SEAT.max},
+          };
+        }
         const glass = this.view === 'ground' && this.scene?.glass;
         if (glass) return glass.row && {lens: glass.row};
         if (this.view === 'ground') return {lens: {value: this.fov, min: Number(this.panel.fov.min), max: Number(this.panel.fov.max)}};
@@ -1216,8 +1225,10 @@ export class DroneStudio {
         else orbit()?.settleBehind();
       },
       look: id => {
-        if (id === 'overhead') head()?.lookOverhead();
-        else this.lookAhead();
+        // 승객석 pressed again is the next seat, as on the map.
+        const all = seats(), place = id === 'seat' ? all[(all.indexOf(head()?.place) + 1) % all.length] : id;
+        if (place === 'pilot' && head()?.place === 'pilot') this.lookAhead();
+        else if (place) this.scene?.setSeat(place, this.window.performance.now());
       },
       panel: id => {
         if (this.scene?.cockpit) this.scene.cockpit.focus = null;
@@ -1286,7 +1297,8 @@ export class DroneStudio {
     this.panel.paintViews?.();
   }
 
-  // Both observer views use their own saved angle. A forward wheel turn narrows the current view.
+  // Both observer views use their own saved angle. A forward wheel turn narrows the current view; over the aircraft it
+  // brings the eye down, as on the map.
   // Left to the browser: Ctrl + wheel (its own zoom), an open dialog, a panel with something to scroll.
   wheel(event) {
     if (this.flightMenus?.current || event.ctrlKey || (this.view !== 'ground' && this.view !== 'pilot')) return;
@@ -2585,7 +2597,7 @@ export class DroneStudio {
     if (this.conventional) p.flightSub.textContent += ', ' + this.text('이륙 ', 'Rotate ') + num(this.model.rotation_speed_mps) + ' m/s';
     p.vtolControls.hidden = !this.model.cruise_supported;
     p.helpCruise.hidden = !this.model.cruise_supported;
-    write(p.setupGuide, this.manualGate && this.model.exterior === 'skid' ?
+    write(p.setupGuide, this.manualGate && (this.model.exterior === 'skid' || this.model.on_skids) ?
       this.text('장비 호출 후 FATO까지 직접 조종','Call the carrier and drive to the FATO') :
       this.manualGate ? this.text('게이트 출발, 유도로 따라 FATO까지 이동',
       'Start at the gate, taxi to the FATO') : this.touchMode ? (this.conventional
@@ -2727,6 +2739,7 @@ export class DroneStudio {
         reducedMotion: this.window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         // The names of places stand where the operations map shows them.
         placeNames: this.viewSet.value.marks.places !== false,
+        onSeat: () => this.panel.paintViews?.(),
         onCabin: displays => {
           const ready = displays.length > 0;
           this.root.classList.toggle('drs-physical-cockpit', ready);
@@ -2808,6 +2821,7 @@ export class DroneStudio {
       if (packet.type === 'ready') {
         this.runId = packet.run_id;
         this.timeline.reset();
+        this.panelAngles = new PanelAngles(this.model);
         this.flightScenario = packet.instruments?.scenario ?? null;
         this.configureTransition(packet.instruments?.transition_modes);
         if (packet.instruments?.setup) this.root.dataset.setupRevision = packet.instruments.setup.revision;
@@ -2847,11 +2861,13 @@ export class DroneStudio {
         const ground=packet.state.ground_service;
         if (ground?.walk && this.scene?.gateScene)
           this.scene.gateScene.walks[ground.vertiport][ground.stage]=ground.walk;
+        if (ground?.crew) this.scene?.gateScene?.crew?.tell(ground.crew,packet.state.time_s);
         const wind=packet.state.vdt?.wind??packet.state.wind;
         if (wind) this.scene?.setWind(wind);
         this.instruments?.sample(packet.state);
         this.previousState = this.state;
         this.state = packet.state;
+        this.panelAngles?.observe(this.state);
         if(!this.previousState){
           if(ticket)this.useWind(this.state.wind_target);
           this.paintWeather(this.state);
@@ -3341,7 +3357,8 @@ export class DroneStudio {
     }
     this.sound.update(state, {view: this.view, site: this.scene?.site ?? this.config.site, chaseEye: this.scene.chaseEye,
       wind: state.vdt?.wind ?? state.wind ?? this.windSetting(), look: this.look, milliseconds: time,
-      deckDistanceM: () => this.scene?.deckDistance?.()});
+      deckDistanceM: () => this.scene?.deckDistance?.(),
+      others: pilotSounds(this.scene.peers), door: doorShare(this.scene.droneModel?.())});
     if (time - this.lastHud > 80) {
       this.lastHud = time;
       this.paintHud(state);

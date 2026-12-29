@@ -4,8 +4,9 @@ A separate asset (aircraft/civilian/kp2a_skid). The KP-2A asset is only read, ne
 people, rotors, tilt joint and every rigged node are the KP-2A's own: the airframe is composed exactly as
 build_kp2a_cockpit.py composes it (refined model + cockpit + interior finish) and only then changed:
 
-- landing gear: the wheeled gear is removed; two tubular skids (upturned toes, wear strips) stand on four splayed
-  struts with belly fairings and clamp saddles, the skid bottoms on the same ground datum as the wheels were;
+- landing gear: the wheeled gear is removed; two tubular skids (upturned toes, replaceable shoes) hang on two
+  continuous cross-tubes in belly fairings, with leg fairings and bolted saddles (blender/kp2a_skid_parts.py), the
+  skid bottoms on the same ground datum as the wheels were;
 - livery (KP-2A Digital Twin Model report, 2026-09-22, KADA): pearl white overall with no blue panels, a dark
   slate lower fuselage under a thin teal stripe, white spinners and nacelle cowls;
 - then the same static batching (static_mesh_batch.py) and, by build_kp2a_exterior_lod.cjs, the distant model.
@@ -31,8 +32,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from kp2a_detail_geometry import MeshBatch, unit                                  # noqa: E402
-from kp2a_tilt_joint import _curve, _tube                                          # noqa: E402
+
+import kp2a_skid_gear as gear                                                      # noqa: E402
 from split_rotor_nodes import add_accessor, read_accessor, read_glb, write_glb    # noqa: E402
 from kp2a_surface_finish import occluder_triangles, planar_uvs, world_matrices    # noqa: E402
 
@@ -55,14 +56,7 @@ STRIPE = .016                          # cheat line width above the boundary (ab
 FUSELAGE_HALF = .62                    # only paint within the fuselage's half width ...
 FUSELAGE_TOP = 1.30                    # ... and below this height (wings, booms and fairings keep white)
 
-# Skids (file units; the display is about 1.795 x these).
-SKID_Z = .700                          # track +-.700 (2.51 m displayed)
-SKID_R = .030
-WEAR_R = .010
-SKID_AFT, SKID_FWD, TOE_X, TOE_RISE = -.360, 1.980, 2.230, .135
-STRUT_X = (1.520, .080)                # front and rear cross-tube legs
-STRUT_TOP_Z = .395                     # leg attachment on the belly
-STRUT_R = .021
+# Skids: lines in kp2a_skid_gear.py (file units), fittings modelled in Blender and kept in source/parts.glb.
 SKID_STROKE = {"static": .008, "max": .018}   # skid and cross-tube deflection: 1.4 cm static, 3.2 cm full (displayed)
 
 
@@ -119,63 +113,32 @@ def remove_wheels(doc):
     return removed
 
 
-def belly_height(body_tri, x, z):
-    """Lowest fuselage skin height at (x, z) from the body's world triangles."""
-    from kp2a_boom_fairing import WingSurface
-    normals = np.broadcast_to([0., 1., 0.], body_tri.shape).copy()
-    heights = WingSurface(body_tri, normals, np.zeros(body_tri.shape[:2] + (2,))).hits(x, z)[0]
-    if not len(heights):
-        raise ValueError(f"no fuselage belly at x={x}, z={z}")
-    return float(heights.min())
-
-
-def add_skids(doc, binary, worlds, datum, mats, body_tri):
-    """Two skids on four legs, built in world coordinates and hung under the static ground datum."""
+def add_skids(doc, binary, worlds, datum, mats, parts):
+    """Two skids on two cross-tubes, built in world coordinates and hung under the static ground datum."""
     to_local = np.linalg.inv(worlds[datum])
+    from kp2a_remodel import digest, splice
     from kp2a_surface_finish import uv_tube, write_primitive
-    tubes, rubber = [], []
+    tubes = [uv_tube(gear.skid_path(side), gear.SKID_R, segments=28) for side in (-1.0, 1.0)]
+    tubes += [uv_tube(gear.cross_tube(x), gear.CROSS_R, segments=24) for x in gear.STRUT_X]
     legs = []
     for side in (-1.0, 1.0):
-        z = side * SKID_Z
-        # skid: straight run, then a toe curving up (Catmull-Rom through the bend)
-        path = [[SKID_AFT, SKID_R, z], [SKID_AFT + .3, SKID_R, z], [SKID_FWD - .4, SKID_R, z], [SKID_FWD, SKID_R, z],
-                [SKID_FWD + .14, SKID_R + .035, z], [TOE_X, SKID_R + TOE_RISE, z]]
-        tubes.append(uv_tube(_curve(path, samples=8), SKID_R, segments=28))
-        # wear strip along the bottom of the straight run (the skid's lowest line sits on the ground datum)
-        strip = [[x, WEAR_R, z] for x in np.linspace(SKID_AFT + .04, SKID_FWD - .05, 24)]
-        rubber.append(uv_tube(strip, WEAR_R, segments=12, metres_per_u=.10))
-        for x in STRUT_X:
-            top_y = belly_height(body_tri, x, side * STRUT_TOP_Z)
-            top = np.array([x, top_y + .004, side * STRUT_TOP_Z])
-            foot = np.array([x + (.03 if x > 1 else -.03), 2 * SKID_R - .004, z])
-            knee = top + np.array([0, -.10, side * .05])
-            tubes.append(uv_tube(_curve([top + [0, .02, 0], knee, foot + [0, .10, -side * .06], foot], samples=8),
-                                 STRUT_R, segments=20))
-            saddle = [foot + [dx, -.012, 0] for dx in np.linspace(-.045, .045, 4)]
-            rubber.append(uv_tube(saddle, SKID_R + .006, segments=28, metres_per_u=.05))        # clamp saddle
+        for x in gear.STRUT_X:
+            path = gear.leg_path(x, side)
+            top = path[np.argmin(np.abs(np.abs(path[:, 2]) - gear.FAIRING_HALF))]
             legs.append({"x": round(float(x), 3), "side": "L" if side < 0 else "R",
-                         "top": [round(float(v), 4) for v in top], "foot": [round(float(v), 4) for v in foot]})
-    # skids, legs and strips hang from one node the runtime (gear_pose.js) lifts as the skids take the weight; the
-    # legs slide into their belly fairings by at most SKID_STROKE["max"] (2026-11-25)
+                         "top": [round(float(v), 4) for v in top], "foot": [round(float(v), 4) for v in path[-1]]})
+    # skids, cross-tubes and their fittings hang from one node the runtime (gear_pose.js) lifts as the skids take the
+    # weight; the cross-tubes flex inside their belly fairings by at most SKID_STROKE["max"] (2026-11-25)
     doc["nodes"].append({"name": "KP2A_SKID_gear"})
-    gear = len(doc["nodes"]) - 1
-    doc["nodes"][datum].setdefault("children", []).append(gear)
-    write_primitive(doc, binary, "KP2A_SKID_skids_and_legs", mats["skid"], tubes, gear, to_local)
-    write_primitive(doc, binary, "KP2A_SKID_wear_strips_and_saddles", mats["rubber"], rubber, gear, to_local)
-    # belly fairings: a low dome where each leg meets the skin, hanging under the belly
-    dome = MeshBatch()
-    dome.rounded_spinner(0, .030, .052, segments=40, rings=10)
-    points, normals = np.asarray(dome.points), np.asarray(dome.normals)
-    mirror = np.array([1., -1., 1.])
-    shell = MeshBatch()
-    for leg in legs:
-        base = np.array(leg["top"]) + [0, .010, 0]
-        for t in range(0, len(points), 3):                     # mirrored, so each triangle is re-wound
-            a, b, c = (points[t + k] * mirror + base for k in (0, 2, 1))
-            shell.tri(a, b, c, normals=[normals[t + k] * mirror for k in (0, 2, 1)])
-    shell.write(doc, binary, "KP2A_SKID_leg_fairings", mats["pearl"], parent=datum, world_to_local=to_local)
-    return {"skid_track_m_file": round(2 * SKID_Z, 3), "skid_radius_file": SKID_R, "skid_x_file": [SKID_AFT, TOE_X],
-            "toe_rise_file": TOE_RISE, "struts": legs, "ground_datum_y": 0.0, "units": "file",
+    rig = len(doc["nodes"]) - 1
+    doc["nodes"][datum].setdefault("children", []).append(rig)
+    write_primitive(doc, binary, "KP2A_SKID_skids_and_legs", mats["skid"], tubes, rig, to_local)
+    fittings = splice(doc, binary, world_matrices(doc), parts, False)
+    return {"skid_track_m_file": round(2 * gear.SKID_Z, 3), "skid_radius_file": gear.SKID_R,
+            "skid_x_file": [gear.SKID_AFT, gear.TOE_X], "toe_rise_file": gear.TOE_RISE, "struts": legs,
+            "cross_tubes": {"x_file": list(gear.STRUT_X), "y_file": gear.CROSS_Y, "radius_file": gear.CROSS_R},
+            "fittings": fittings, "parts": "source/parts.glb", "parts_sha256": digest(parts),
+            "ground_datum_y": 0.0, "units": "file",
             "legs": [{"name": "skids", "piston": "KP2A_SKID_gear", "axis": [0, 1, 0], "static": SKID_STROKE["static"],
                       "max": SKID_STROKE["max"], "wheels": [], "links": {}}],
             "modelled": "unloaded, skids on the ground datum; the runtime lifts the skid node and lowers the body"}
@@ -357,7 +320,7 @@ def build(out_folder):
             "pearl": {m.get("name"): i for i, m in enumerate(doc["materials"])}["MI_CarPaint_White"]}
     removed = remove_wheels(doc)
     livery = apply_livery(doc, binary, worlds)
-    skids = add_skids(doc, binary, worlds, datum, mats, body_tri)
+    skids = add_skids(doc, binary, worlds, datum, mats, TARGET / "source/parts.glb")
     finish = apply_surface_finish(doc, binary, datum, body_tri)
 
     meta = copy.deepcopy(source_meta)
@@ -380,8 +343,8 @@ def build(out_folder):
                   landing_gear=dict(skids, kind="skid", removed_nodes=removed), surface_finish=finish,
                   livery=livery, distant_path=DISTANT_NAME,
                   visual_refinement=flight.get("visual_refinement", "") + "; KP2A-SKID: skids and report livery (" + VERSION + ")")
-    flight["note"] = flight.get("note", "").replace("retained KADA/VIBUM marks.", "KADA/VIBUM marks not drawn on KP2A-SKID.").rstrip() + (" KP2A-SKID: wheeled gear replaced by tubular skids on four "
-                                                        "struts; pearl white without blue, slate lower fuselage, teal "
+    flight["note"] = flight.get("note", "").replace("retained KADA/VIBUM marks.", "KADA/VIBUM marks not drawn on KP2A-SKID.").rstrip() + (" KP2A-SKID: wheeled gear replaced by tubular skids on two "
+                                                        "faired cross-tubes; pearl white without blue, slate lower fuselage, teal "
                                                         "cheat line, white spinners and cowls; cabin and rig are the KP-2A's.")
     meta["model"] = {"path": FLIGHT_NAME, "bytes": flight["bytes"], "sha256": flight["sha256"]}
     unbatched.unlink()

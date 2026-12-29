@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CELL_DEGREES, HOSTS_MAX, HOST_OUTSET_M, HOST_POINTS_MAX, HOST_REACH_M, HostBuildings, NEIGHBOUR_GAP_M, cellsUnder, hostOutline, hostOutlines, hostReach}
+import {CELL_DEGREES, HOSTS_MAX, HOST_OUTSET_M, HOST_POINTS_MAX, HOST_REACH_M, HostBuildings, NEIGHBOUR_GAP_M, cellsUnder, hostOutline, hostOutlines, hostReach, plotNeighbours}
   from '../../../visualization/web/deck_host_buildings.js';
 import {insideFootprint, overlapsFootprint} from '../../../visualization/web/vertiport_layer.js';
 
@@ -178,4 +178,11 @@ test('a city survey tests footprint vertices only near their own decks, even if 
   assert.ok(reads<all.length*7,`revisited ${reads} rings across ${decks.length} decks`);
   const again=await view.under(decks,decks);
   assert.deepEqual(again,result);
+});
+
+test('a neighbour on the plot is told to the forecourt; one in the deck or further off is not', () => {
+  const deck = deckAt(0, 0, 30);
+  const beside = building('beside', 42, 0, 10), through = building('through', 30, 0, 10), away = building('away', 0, 60, 10), hut = building('hut', -32, 0, 1);
+  const found = plotNeighbours(deck, [beside, through, away, hut], tests);
+  assert.deepEqual(found, [beside.rings[0].outer.slice(0, -1)]);
 });

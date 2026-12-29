@@ -1,5 +1,5 @@
 AeroDT
 
 
-Original parametric geometry, finishes and markings authored for AeroDT.
-Changes: Original airframe, articulated propulsion and civil livery.
+Original geometry, markings and finishes authored for AeroDT.
+Changes: Blender-made powered glider: slender fuselage with one-piece canopy, winglet wing with flaps and ailerons, T-tail, faired wheels and folding propeller; hinged ailerons, elevators and rudder with their pushrods, steered nose wheel; one shared finish atlas, assembled on the drone rig.

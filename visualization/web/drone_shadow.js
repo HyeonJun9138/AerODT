@@ -345,6 +345,20 @@ export function contactGain(height) {
   return 1-t*t*(3-2*t);
 }
 
+// How dark the shade under the wheels is: most under cloud, where the sun's own shadow is faint.
+export const contactShade = light => .42 - .10 * light.direct;
+
+// The shade under the wheels as a rectangle in the field's frame (east, north, up), straight below however low the sun
+// is, on the surface at `up`. `forward` and `left` are the aircraft's own axes there.
+export function contactOnGround(contact, {forward, left, east, north, up}, m) {
+  const [a, b] = contact.centreM, side = contact.extentM;
+  m[0] = forward[0] * side; m[1] = forward[1] * side; m[2] = 0;
+  m[4] = left[0] * side; m[5] = left[1] * side; m[6] = 0;
+  m[8] = 0; m[9] = 0; m[10] = 1;
+  m[12] = east + forward[0] * a + left[0] * b; m[13] = north + forward[1] * a + left[1] * b; m[14] = up;
+  return m;
+}
+
 // The outline of an aircraft from its model file. `propellers`: [{node, axis}] as the catalogue
 // gives them; `turns` as glbParts takes them (a tilting rotor at the angle it starts in).
 export function maskFromGlb(buffer, {propellers = [], turns = {}} = {}, settings = SHADOW_MASK) {
@@ -483,6 +497,23 @@ export function thickened(a, b, c, d, least) {
   return [wide * co * ci - kept * so * si, -wide * co * si - kept * so * ci, wide * so * ci + kept * co * si, -wide * so * si + kept * co * ci];
 }
 
+// The unit rectangle of the shadow picture on a level ground at `up` (east, north, up), written into `m` as a column-major
+// matrix, and how soft and how much of it is drawn. `at` is the model's origin and `axes` its nose-ward, left-ward and
+// upward directions (unit lengths). Nothing when no shadow falls there.
+export function outlineOnGround(mask, {at, axes: [forward, left, above]}, light, up, m) {
+  const [ahead, aside] = mask.centreM, height = mask.heightM;
+  const middle = [0, 1, 2].map(k => at[k] + forward[k] * ahead + left[k] * aside + above[k] * height);
+  const cast = castOnGround({at: middle, forward, left}, light.vector, {point: [middle[0], middle[1], up], normal: [0, 0, 1]});
+  if (!cast) return null;
+  const {forward: along, left: across, centre, distance} = cast, side = mask.extentM;
+  if (!(Math.abs(along[0] * across[1] - along[1] * across[0]) > 1e-3)) return null;
+  m[0] = along[0] * side; m[1] = along[1] * side; m[2] = 0; m[3] = 0;
+  m[4] = across[0] * side; m[5] = across[1] * side; m[6] = 0; m[7] = 0;
+  m[8] = 0; m[9] = 0; m[10] = 1; m[11] = 0;
+  m[12] = centre[0]; m[13] = centre[1]; m[14] = up; m[15] = 1;
+  return softness(distance, mask, light);
+}
+
 // How soft and how dark the shadow is drawn: `level` 0 (the outline) to 2 (its softest copy) and
 // `gain`, less than 1 once the edge is wider than the softest copy can show (the same shade spread
 // over more ground). `mask` is planformMask's; `light` is shadowLight's.
@@ -507,6 +538,16 @@ czm_material czm_getMaterial(czm_materialInput materialInput)
   material.alpha = clamp(cover * softM.y, 0.0, 1.0);
   return material;
 }`;
+// The same on a roof deck of the operations map: nothing of it hangs in the air past the deck's edge. Each `edge` is one
+// side of the deck in the picture's own coordinates: (x, y) the way in, z the way in from its corner, and w 1 for a side
+// that is there, all in metres. One vector each: a list or a matrix does not survive Cesium's copy of the fabric for the
+// next shadow.
+export const DECK_EDGES = Object.freeze(Array.from({length: 8}, (_, i) => `edge${i}`));
+const DECK_SOURCE = SOURCE.replace('  material.diffuse', `  vec4 edges[8] = vec4[8](${DECK_EDGES});
+  for (int side = 0; side < 8; side++) {
+    if (edges[side].w > 0.0) cover *= smoothstep(0.0, .12, dot(edges[side].xy, materialInput.st - .5) + edges[side].z);
+  }
+  material.diffuse`);
 // The shadow is drawn this share of the way from the ground to the eye nearer than it lies. It
 // stays where it is on the screen and is not lost under ground drawn a little coarser than the
 // ground it was measured on.
@@ -514,9 +555,10 @@ const TOWARD_EYE = .003;
 
 // One viewer's shadow: a rectangle with the outline on it. `document` makes the outline's canvas.
 export class AircraftShadow {
-  constructor(C, viewer, {document = globalThis.document} = {}) {
+  constructor(C, viewer, {document = globalThis.document, deck = false} = {}) {
     Object.assign(this, {C, viewer, document});
-    this.material = new C.Material({translucent: true, fabric: {type: TYPE, source: SOURCE, uniforms: {
+    this.material = new C.Material({translucent: true, fabric: {type: deck ? TYPE + 'OnDeck' : TYPE, source: deck ? DECK_SOURCE : SOURCE, uniforms: {
+      ...(deck ? Object.fromEntries(DECK_EDGES.map(key => [key, new C.Cartesian4(0, 0, 0, 0)])) : {}),
       outline: C.Material.DefaultImageId,
       // How soft (x: 0 the outline, 2 its softest copy) and how dark (y).
       softM: new C.Cartesian3(0, 0, 0),

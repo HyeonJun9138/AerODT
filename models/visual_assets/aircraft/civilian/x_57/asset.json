@@ -58,20 +58,20 @@
     "browser_sha256": "f7e36ef23425ab2aae808a2f19883b8d52a5c8b46fb7d92deb3449431f04333a"
   },
   "thumbnail": {
-    "path": "thumbnail_flight_72869e4224d9.jpg",
-    "bytes": 25936,
-    "sha256": "72869e4224d955e6ad9bc42b6c3ea41edb5a9e99249f3b5fa2451e13929e2479",
-    "source_model_sha256": "3cfe9708cdd29416ab1a4baf6636803ae8f6813a59504ff75edcb4683a14d319",
+    "path": "thumbnail_flight_138196e64a11.jpg",
+    "bytes": 49864,
+    "sha256": "138196e64a1161bc318d49095c385c919761944b47c954ad47f3e353dd41abe6",
+    "source_model_sha256": "7e585d4aaa93cf2084c6b75625e177fb4b67004cd843a78bf1a8e360b482b7ae",
     "variant": "flight",
     "width": 960,
     "height": 640,
-    "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
+    "view": "tip rotors up, front three-quarter, fitted"
   },
   "flight_visual": {
     "path": "turnaround_model.glb",
     "display_extent_m": 10.987743,
     "measured_extent_m": 10.987743,
-    "sha256": "0c24cfe5d4bcdbbd4038ee48463cf8ee8bacb06d1f3e346b8b687156e8eb0e84",
+    "sha256": "7e585d4aaa93cf2084c6b75625e177fb4b67004cd843a78bf1a8e360b482b7ae",
     "source_sha256": "f7e36ef23425ab2aae808a2f19883b8d52a5c8b46fb7d92deb3449431f04333a",
     "rotors": {
       "axis": "y",
@@ -79,84 +79,126 @@
         {
           "name": "X57_tip_rotor_1",
           "turn": -1,
-          "axis": "x"
+          "axis": "x",
+          "blade_node": "X57_tip_blades_1",
+          "blur_node": "X57_tip_sweep_1",
+          "exposure_channel": 0
         },
         {
           "name": "X57_tip_rotor_2",
           "turn": 1,
-          "axis": "x"
+          "axis": "x",
+          "blade_node": "X57_tip_blades_2",
+          "blur_node": "X57_tip_sweep_2",
+          "exposure_channel": 1
         },
         {
           "name": "X57_inboard_rotor_-1_1",
           "axis": "x",
           "turn": -1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_-1_1",
+          "blur_node": "X57_inboard_sweep_-1_1",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_-1_2",
           "axis": "x",
           "turn": -1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_-1_2",
+          "blur_node": "X57_inboard_sweep_-1_2",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_-1_3",
           "axis": "x",
           "turn": -1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_-1_3",
+          "blur_node": "X57_inboard_sweep_-1_3",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_-1_4",
           "axis": "x",
           "turn": -1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_-1_4",
+          "blur_node": "X57_inboard_sweep_-1_4",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_-1_5",
           "axis": "x",
           "turn": -1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_-1_5",
+          "blur_node": "X57_inboard_sweep_-1_5",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_-1_6",
           "axis": "x",
           "turn": -1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_-1_6",
+          "blur_node": "X57_inboard_sweep_-1_6",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_1_1",
           "axis": "x",
           "turn": 1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_1_1",
+          "blur_node": "X57_inboard_sweep_1_1",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_1_2",
           "axis": "x",
           "turn": 1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_1_2",
+          "blur_node": "X57_inboard_sweep_1_2",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_1_3",
           "axis": "x",
           "turn": 1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_1_3",
+          "blur_node": "X57_inboard_sweep_1_3",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_1_4",
           "axis": "x",
           "turn": 1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_1_4",
+          "blur_node": "X57_inboard_sweep_1_4",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_1_5",
           "axis": "x",
           "turn": 1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_1_5",
+          "blur_node": "X57_inboard_sweep_1_5",
+          "exposure_channel": 2
         },
         {
           "name": "X57_inboard_rotor_1_6",
           "axis": "x",
           "turn": 1,
-          "start_at_tilt_deg": 85
+          "start_at_tilt_deg": 85,
+          "blade_node": "X57_inboard_blades_1_6",
+          "blur_node": "X57_inboard_sweep_1_6",
+          "exposure_channel": 2
         }
       ],
       "tilt": {
@@ -244,10 +286,10 @@
         ]
       }
     },
-    "note": "Hypothetical wing-tip VTOL conversion, not real X-57 capability. Twelve inboard propellers rotate only at tilt >=85 deg by user display policy; not actual X-57 high-lift operation. Synthetic pearl-white livery and dark cabin glazing. Original NASA model preserved; .0254 visual scale retained. Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
+    "note": "Hypothetical wing-tip VTOL conversion, not real X-57 capability: the whole tip nacelle turns on a trunnion at the wing tip. The twelve inboard propellers turn only at tilt >=85 deg by user display policy, not actual X-57 high-lift operation, and are drawn unfolded. Airframe modelled anew on the sections of NASA's own model.glb, which is kept as it is; .0254 scale, rig nodes and pivots retained. The belly below y .75 m is raised (by .22 m at the lowest line, .33 m at the nose) to stand on wheels within the recorded height. Own neutral white scheme; clear glazing, alpha .12. Cabin at the recorded size, about a third of life size. In the near model the legs give under load, the wheels roll and the nose wheel steers; from afar they stand still.",
     "purpose": "AirTaxi dynamics visual substitute; not manufacturer simulation",
     "validation": "gltf-passed",
-    "bytes": 6204960,
+    "bytes": 5925904,
     "cabin_people": {
       "version": "cabin_people_20261123",
       "tool": "tools/visual_assets/cabin_people.py",
@@ -273,8 +315,249 @@
       },
       "figure_scale": 0.339,
       "seat_top_units": 0.1525,
+      "source": "source/rig.glb",
+      "source_sha256": "69906bfe6f7262cf7307362357c5d4f341f461b52acc03caf3162fa49951b63e"
+    },
+    "distant_path": "flight_x_exterior_lod_model.glb",
+    "distant_sha256": "284750f6e4cb9bfeb6d484ed16b36a2684e5b0778cd640ab57cb12ccbcb2a446",
+    "distant_bytes": 404248,
+    "distant_articulated": true,
+    "distant_rotor_exposure": true,
+    "compact_path": "flight_x_compact_model.glb",
+    "compact_sha256": "eefdab9f51ac8e4d200f78f7b887fc57089da3e8210aa13570f9923ac60c3ce6",
+    "compact_bytes": 161184,
+    "compact_source_sha256": "284750f6e4cb9bfeb6d484ed16b36a2684e5b0778cd640ab57cb12ccbcb2a446",
+    "exterior": {
+      "version": "x57_airframe_20261229",
+      "tool": "tools/visual_assets/build_x57_airframe.py",
+      "modelled_by": "tools/visual_assets/blender/x57_parts.py",
+      "rig": "source/rig.glb",
+      "rig_sha256": "69906bfe6f7262cf7307362357c5d4f341f461b52acc03caf3162fa49951b63e",
+      "parts": "source/parts.glb",
+      "parts_sha256": "9a80782c3daf7912ae865eb4304779d619c6ce3bcb4ebe0247708739a88c0360",
+      "draws": 74,
+      "primitives": 40,
+      "triangles": 216970
+    },
+    "exterior_lod": {
+      "version": "x57_airframe_20261229",
+      "tool": "tools/visual_assets/build_x57_airframe.py",
       "source": "turnaround_model.glb",
-      "source_sha256": "33b62f9c52c97b7d69d020c74ae46be730e84e824cf2a69bf741be01241d3e08"
+      "source_sha256": "7e585d4aaa93cf2084c6b75625e177fb4b67004cd843a78bf1a8e360b482b7ae",
+      "parts": "source/parts_far.glb",
+      "parts_sha256": "b1d36e54f1f42d85e373fe5d64f3934025c7da890e97ecf3505b54027cfad986",
+      "draws": 17,
+      "primitives": 7,
+      "triangles": 17718,
+      "nodes": 48
+    },
+    "exterior_compact": {
+      "version": "x57_airframe_20261229",
+      "tool": "tools/visual_assets/build_x57_airframe.py",
+      "source": "flight_x_exterior_lod_model.glb",
+      "source_sha256": "284750f6e4cb9bfeb6d484ed16b36a2684e5b0778cd640ab57cb12ccbcb2a446",
+      "parts": "source/parts_far.glb",
+      "parts_sha256": "b1d36e54f1f42d85e373fe5d64f3934025c7da890e97ecf3505b54027cfad986",
+      "draws": 17,
+      "primitives": 7,
+      "triangles": 5898,
+      "nodes": 48
+    },
+    "landing_gear": {
+      "version": "x57_landing_gear_20261230",
+      "kind": "wheels",
+      "units": "file",
+      "display_scale": 1.0,
+      "legs": [
+        {
+          "name": "main",
+          "piston": "X57_gear_main_travel",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "static": 0.012,
+          "max": 0.028,
+          "wheels": [
+            {
+              "node": "X57_gear_main_wheels",
+              "axis": [
+                0,
+                0,
+                1
+              ],
+              "radius": 0.17964
+            }
+          ],
+          "links": {
+            "upper": "X57_gear_main_arms",
+            "lower": "X57_gear_main_rods",
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "table": [
+              [
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0028,
+                -0.592,
+                0.98
+              ],
+              [
+                0.0056,
+                -1.182,
+                1.972
+              ],
+              [
+                0.0084,
+                -1.767,
+                2.975
+              ],
+              [
+                0.0112,
+                -2.35,
+                3.99
+              ],
+              [
+                0.014,
+                -2.93,
+                5.018
+              ],
+              [
+                0.0168,
+                -3.507,
+                6.058
+              ],
+              [
+                0.0196,
+                -4.081,
+                7.112
+              ],
+              [
+                0.0224,
+                -4.652,
+                8.178
+              ],
+              [
+                0.0252,
+                -5.221,
+                9.259
+              ],
+              [
+                0.028,
+                -5.787,
+                10.353
+              ]
+            ]
+          }
+        },
+        {
+          "name": "nose",
+          "piston": "X57_gear_nose_piston",
+          "axis": [
+            0.099504,
+            0.995037,
+            0.0
+          ],
+          "static": 0.01206,
+          "max": 0.02814,
+          "wheels": [
+            {
+              "node": "X57_gear_nose_wheel",
+              "axis": [
+                0,
+                0,
+                1
+              ],
+              "radius": 0.13174
+            }
+          ],
+          "steer": {
+            "node": "X57_gear_nose_steer",
+            "axis": [
+              0.099504,
+              0.995037,
+              0.0
+            ],
+            "max_deg": 50
+          },
+          "links": {
+            "upper": "X57_gear_nose_link_upper",
+            "lower": "X57_gear_nose_link_lower",
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "table": [
+              [
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.00281,
+                -1.995,
+                1.725
+              ],
+              [
+                0.00563,
+                -3.974,
+                3.396
+              ],
+              [
+                0.00844,
+                -5.944,
+                5.015
+              ],
+              [
+                0.01126,
+                -7.913,
+                6.58
+              ],
+              [
+                0.01407,
+                -9.888,
+                8.088
+              ],
+              [
+                0.01688,
+                -11.879,
+                9.534
+              ],
+              [
+                0.0197,
+                -13.898,
+                10.911
+              ],
+              [
+                0.02251,
+                -15.961,
+                12.205
+              ],
+              [
+                0.02533,
+                -18.088,
+                13.4
+              ],
+              [
+                0.02814,
+                -20.308,
+                14.47
+              ]
+            ]
+          }
+        }
+      ],
+      "modelled": "legs without load, wheels on the ground",
+      "wheelbase_file": 2.785,
+      "note": "Own detail on the wheels of this model, not the X-57 gear. Strokes are display figures."
     }
   },
   "cockpit": {
@@ -406,7 +689,7 @@
         ]
       }
     ],
-    "interior": "flight_model.glb: AeroDT_Cabin; illustrative geometry fitted to glazing envelope, not certified dimensions",
+    "interior": "turnaround_model.glb: AeroDT_Cabin; own flight deck at the recorded display rectangles, illustrative, not certified dimensions",
     "coordinate_frame": "flight_glb_scene_before_display_scale",
     "seat_nodes": [
       "Cabin_passenger_01",
@@ -434,94 +717,56 @@
           2.0
         ],
         "frame": "[forward, right] in drawn metres from the model origin",
-        "source_sha256": "0c24cfe5d4bcdbbd4038ee48463cf8ee8bacb06d1f3e346b8b687156e8eb0e84",
+        "source_sha256": "7e585d4aaa93cf2084c6b75625e177fb4b67004cd843a78bf1a8e360b482b7ae",
         "pieces": [
           [
             [
-              -4.241,
-              -0.194
+              -4.203,
+              -1.646
             ],
             [
-              -4.191,
-              -1.644
+              0.301,
+              -4.999
             ],
             [
-              -3.341,
-              -1.644
+              1.202,
+              -5.1
             ],
             [
-              -3.191,
-              -0.144
+              1.553,
+              -5.099
             ],
             [
-              -3.191,
-              0.206
+              1.653,
+              -4.999
             ],
             [
-              -3.341,
-              1.656
+              4.358,
+              -0.244
             ],
             [
-              -4.141,
-              1.656
+              4.358,
+              0.256
             ],
             [
-              -4.191,
-              1.606
+              1.653,
+              5.011
             ],
             [
-              -4.241,
-              0.206
-            ]
-          ],
-          [
-            [
-              -3.484,
-              -0.196
+              1.603,
+              5.061
             ],
             [
-              0.305,
-              -5.037
+              0.852,
+              5.062
             ],
             [
-              0.708,
-              -5.087
+              0.352,
+              5.012
             ],
             [
-              1.565,
-              -5.087
-            ],
-            [
-              1.616,
-              -5.037
-            ],
-            [
-              4.402,
-              -0.247
-            ],
-            [
-              4.402,
-              0.259
-            ],
-            [
-              1.616,
-              5.049
-            ],
-            [
-              1.212,
-              5.099
-            ],
-            [
-              0.406,
-              5.049
-            ],
-            [
-              0.355,
-              4.999
-            ],
-            [
-              -3.484,
-              0.208
+              -4.203,
+              1.658
             ]
           ]
         ]

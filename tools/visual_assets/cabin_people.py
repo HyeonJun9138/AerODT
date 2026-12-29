@@ -23,12 +23,17 @@ CABIN_SHADE = 0.66                        # a figure indoors is drawn this much 
 PILOT_NODE = 'Cabin_occupant_pilot'
 
 
-def seated(asset_id, seat_m, reach_m, *, hands=None):
+def seated(asset_id, seat_m, reach_m, *, hands=None, grips=None, hip_forward_m=0.0):
     """A figure of the cast sitting on a seat `seat_m` high, ankles `reach_m` ahead of the hips: metres, hips over the
-    origin, facing +Z, with its texture."""
+    origin, facing +Z, with its texture. `grips` {'stick', 'throttle'}: the middles of the two controls, metres from the
+    seat node (x forward, y up, z right), closes a pilot's hands on them."""
     spec = dict(people.CAST[asset_id], extras=tuple(e for e in people.CAST[asset_id].get('extras', ()) if e in ('ear_defenders', 'cap')))
+    if grips: spec['holds_controls'] = True
     body = people.assemble(spec)
     pose = people.sit_pose(0.2, seat=seat_m, reach=reach_m, recline=9.0, hands=hands)
+    if grips:
+        from kp2a_cabin_people import pilot_pose
+        pose = pilot_pose(body, np.zeros(3), {k: np.asarray(v, float) for k, v in grips.items()}, pose=pose, unit=1.0, hip_forward=hip_forward_m)
     positions = people.skinned(body['positions'], body['weights'], body['joints'], pose, body['scale'])
     normals = people.skinned_normals(body['normals'], body['weights'], body['joints'], pose)
     return dict(positions=positions, normals=normals, colours=body['colours'] * CABIN_SHADE, uv=body['uv'], faces=body['faces'],

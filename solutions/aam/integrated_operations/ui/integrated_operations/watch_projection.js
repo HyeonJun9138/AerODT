@@ -98,6 +98,11 @@ function displayEntity(C,craft,time){
 // The published day puts USN- before the names of Ulsan (tools/build_aam_watch.py). They flew without it.
 const flownAs=flight=>'scenario:'+(flight.region==='ulsan'?flight.aircraft.replace(/^USN-/,''):flight.aircraft);
 
+// The day keeps how full the battery is at a stand, not its cable: the station of that stand feeds it (charging_cables.js).
+function chargingAt({phase,stand,vertiport,charge_state:state}){
+  return phase==='parked'&&stand&&(state==='charging'||state==='complete')?{vertiport_id:vertiport,gate:stand,state}:undefined;
+}
+
 export function watchSnapshot(C,day,traffic,time,speed,epoch,sequence){
   const entities=traffic.map(row=>{
     const state=aircraftState(day,row);
@@ -109,6 +114,7 @@ export function watchSnapshot(C,day,traffic,time,speed,epoch,sequence){
         row.phase!=='parked'&&!row.pose,
       tilt_visual_deg:state.tilt_deg??stageTilt(row,time),
       carrier_visual:row.ground&&!row.pose?transferVisual(row,time):undefined,
+      charging_connection:chargingAt(state),
       derivation:'simulated',quality:'nominal',model_id:'asset_states'};
   });
   return {epoch,sequence,state_time:time,clock_rate:speed,entities};

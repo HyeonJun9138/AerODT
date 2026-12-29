@@ -90,6 +90,15 @@ export function offsetPolyline(points, metres) {
   return out;
 }
 
+// The lamps of a layout as it stands: its deck kit, its lamps, their places and the light on the deck all ask in the
+// frames a vertiport opens in, and it is counted out once.
+const counted = new WeakMap();
+export function lampsOf(layout) {
+  if (!layout) return [];
+  if (!counted.has(layout)) counted.set(layout, lampsFor(layout));
+  return counted.get(layout);
+}
+
 // Every lamp a layout carries, in its own local metres. A layout with no
 // lighting design gets none, rather than a pattern invented here.
 export function lampsFor(layout) {
@@ -110,6 +119,13 @@ export function lampsFor(layout) {
       for (let step = 0; step < count; step++) {
         const angle = (step / count) * TAU;
         add([fato.center_m[0] + Math.cos(angle) * radius, fato.center_m[1] + Math.sin(angle) * radius], 'fato');
+      }
+      // The touchdown circle inside it, lit on its white ring: what a pilot puts the aircraft down on in the dark.
+      const inner = Number(fato.tlof_radius_m) || 0;
+      const lit = inner > 0 && inner < radius - 1 ? Math.max(8, Math.round((TAU * inner) / ring.spacing_m)) : 0;
+      for (let step = 0; step < lit; step++) {
+        const angle = ((step + .5) / lit) * TAU;
+        add([fato.center_m[0] + Math.cos(angle) * inner, fato.center_m[1] + Math.sin(angle) * inner], 'fato');
       }
     }
   }
@@ -281,7 +297,7 @@ export class DeckLights {
     if (!layout?.lighting || !positions?.length) return 0;
     const C = this.C;
     const design = layout.lighting;
-    const lamps = lampsFor(layout);
+    const lamps = lampsOf(layout);
     const held = [];
     lamps.forEach((lamp, index) => {
       const position = positions[index];
@@ -427,7 +443,7 @@ function* apronMap({layout,outline,radius}){
   }
   yield;
   let count=0;
-  for(const lamp of lampsFor(layout)){
+  for(const lamp of lampsOf(layout)){
     if(lamp.kind!=='beacon')pool(...lamp.point,lamp.kind==='fato'?2.1:1.38,'#0000ff',.86);
     if(++count%12===0)yield;
   }

@@ -146,10 +146,14 @@ template <typename Flight>
   if (!known) throw std::invalid_argument("비행 모드를 선택하세요.");
   std::shared_ptr<aerodt::engine::runtime::FlownKp2> charged;
   if (py::isinstance<VdtPractice>(runtime)) charged = runtime.cast<std::shared_ptr<VdtPractice>>()->Aircraft();
+  PracticeDeck::Charge charge;
+  if (py::isinstance<MultirotorPractice>(runtime)) {
+    charge = [plant = runtime.cast<std::shared_ptr<MultirotorPractice>>()->Aircraft()](double share) { plant->ChargeOnDeck(share); };
+  }
   const Json place = ToJson(site);
   FlightOptions options{.mode = *known, .log = FlightLogFrom(logger), .fixed_area = fixed_area, .surroundings = surroundings};
   auto flight = std::make_unique<PracticeGateFlight>(
-      std::make_shared<PracticeDeck>(VelocityRuntimeFrom(runtime), std::move(charged)), FlightSite::FromRecord(place),
+      std::make_shared<PracticeDeck>(VelocityRuntimeFrom(runtime), std::move(charged), std::move(charge)), FlightSite::FromRecord(place),
       ProfileFrom(profile), ScenarioFrom(scenario), std::move(options), GateSite::FromRecord(place), ServiceFrom(service));
   return HoldGateFlight(FlightObjects{runtime, site, profile, scenario, std::move(logger)}, std::move(flight));
 }

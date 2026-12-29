@@ -1,11 +1,13 @@
-"""The Volocopter VoloCity display airframe, drawn at its published size (build_volocity_airframe.py, 2026-12-14).
+"""The Volocopter VoloCity display airframe, drawn at its published size (build_volocity_airframe.py, 2026-12-14,
+joints and cabin 2026-12-29).
 
 No acquired model stands behind it: these tests hold that the drawn model is the published size (11.3 m across the
 rotors, 9.3 m rim, 2.3 m rotors, 2.5 m high), that its eighteen rotors are nodes that each turn about their own axis
 the way the shared spec says, that each rotor's blades dissolve into its own parked sweep for the flight views
 (2026-12-16), that the spec's rotor layout is the model's, that the two people aboard are full size and inside the
-cabin, that the far model has the same rotors, and that the tool writes the library's files byte for byte (in the
-environment the tests run in, web_venv: publish with it).
+cabin, that the far model has the same rotors, that the shared instrument panel stands on the centre line with its glass
+where the record says, and that the tool writes the library's files byte for byte from the parts pinned under source/
+(in the environment the tests run in, web_venv: publish with it).
 """
 import hashlib
 import json
@@ -20,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/visual_assets'))
 
 import build_volocity_airframe as tool  # noqa: E402
+import cockpit_layout as L  # noqa: E402
 import volocity_airframe_geometry as G  # noqa: E402
 from split_rotor_nodes import islands_of, read_accessor, read_glb  # noqa: E402
 
@@ -75,6 +78,10 @@ def test_the_record_names_the_files_that_are_there():
     assert META['validation']['gltf_validator'] == 'passed' and META['validation']['gltf_errors'] == 0
     people = FLIGHT['cabin_people']
     assert people['source'] == tool.PEOPLE and people['source_sha256'] == sha(FOLDER / tool.PEOPLE)
+    # what Blender modelled and what the cockpit module gave are pinned: the models are built from them without either
+    pinned = META['conversion']['parts']
+    assert [pinned[k]['path'] for k in ('near', 'far', 'panel')] == [tool.PARTS, tool.FAR_PARTS, tool.PANEL]
+    assert all(part['sha256'] == sha(FOLDER / part['path']) for part in pinned.values())
     # the only models the Library lists from the folder are the flown one and the far one (the figures are pinned
     # in a subfolder it does not list)
     assert sorted(p.name for p in FOLDER.glob('*.glb')) == sorted([tool.FAR_OUTPUT, tool.OUTPUT])
@@ -251,8 +258,8 @@ def test_the_people_aboard_are_full_size_and_inside_the_cabin():
         figure = points(doc, blob, worlds, lambda node, material, name=name: node == name)
         height = figure[:, 1].max() - G.FLOOR_Y
         assert 1.15 < height < 1.40, f'{name}: seated, {height:.2f} m from the floor to the top of the head'
-    inside = {'VoloCity | Cabin floor', 'VoloCity | Seat upholstery', 'VoloCity | Cabin trim', 'VoloCity | Control grip',
-              'VoloCity | Instrument screen'}
+    inside = {'VoloCity | Cabin mouldings', 'VoloCity | Seat upholstery', 'ck_panel', 'ck_soft', 'ck_screen'}
+    assert inside <= {m['name'] for m in doc['materials']}
     worst = min(float(G.cabin_inside(p).min()) for name, material, p, _ in drawn(doc, blob, worlds)
                 if material in inside or material.startswith('VOLOCITY_'))
     assert worst > 0, f'something inside reaches {-worst:.3f} m through the skin'
@@ -263,6 +270,57 @@ def test_the_people_aboard_are_full_size_and_inside_the_cabin():
     assert all(1.45 < eye[1] < 1.8 for eye in (cockpit['eye'], cockpit['viewpoints'][0]['eye']))
 
 
+def test_one_rotor_head_stands_in_all_eighteen_places():
+    """The motor bell, clamp and cap are one geometry: the same shape at every hub, its data shared by the rotors whose
+    blades rest on the same line, and one draw call each."""
+    doc, blob, _ = scene(FOLDER / FLIGHT['path'])
+    nodes = {node.get('name'): node for node in doc['nodes']}
+    turned, accessors = {}, set()
+    for rotor in ROTORS:
+        head, = doc['meshes'][nodes[rotor['node']]['mesh']]['primitives']
+        local = np.asarray(read_accessor(doc, blob, head['attributes']['POSITION']), float)
+        a = math.radians(rotor['azimuth_deg'] % 180)
+        turned[rotor['node']] = np.column_stack((local[:, 0] * math.cos(a) + local[:, 2] * math.sin(a), local[:, 1],
+                                                 local[:, 2] * math.cos(a) - local[:, 0] * math.sin(a)))
+        accessors.add(head['attributes']['POSITION'])
+        assert np.hypot(local[:, 0], local[:, 2]).max() < G.POD_RADIUS, 'the bell stands within its housing'
+    first = turned['AeroDT_Rotor_01']
+    assert len(accessors) == 9 and all(np.abs(np.abs(p) - np.abs(first)).max() < 1e-5 for p in turned.values())
+
+
+def test_the_shared_panel_stands_on_the_centre_line_with_its_glass_where_the_record_says():
+    cockpit = META['cockpit']
+    module, controls = cockpit['cockpit_module'], cockpit['controls']
+    assert module['version'] == L.VERSION and module['transplant']['scale'] == [L.M] * 3, 'true size'
+    assert module['panel_origin'] == list(G.PANEL_ORIGIN) and G.PANEL_ORIGIN[2] == 0
+    doc, blob, worlds = scene(FOLDER / FLIGHT['path'], shown=True)
+    glass = points(doc, blob, worlds, lambda name, material: material == 'ck_screen')
+    shown = [*cockpit['screens'], module['lower_display'], module['standby_display']]
+    assert [s['id'] for s in shown] == ['pfd', 'nav', 'system', 'console', 'standby']
+    for display in shown:
+        right, up, centre = (np.array(display[k], float) for k in ('right', 'up', 'center'))
+        off = glass - centre
+        on = (np.abs(off @ right) < display['width'] / 2 + .002) & (np.abs(off @ up) < display['height'] / 2 + .002) \
+            & (np.abs(off @ np.cross(right, up)) < .002)
+        assert np.ptp(off[on] @ right) == pytest.approx(display['width'], abs=.003), display['id']
+        assert np.ptp(off[on] @ up) == pytest.approx(display['height'], abs=.003), display['id']
+    # the stick between the seats and the lever outboard, each under the hand of the pilot's figure, and seen only with him
+    pilot = next(node for node in doc['nodes'] if node.get('name') == cockpit['pilot_node'])
+    held = {doc['nodes'][k]['name'] for k in pilot['children']}
+    assert {'Cockpit_stick', 'Cockpit_lever'} <= held
+    body = points(doc, blob, worlds, lambda name, material: name == 'Cabin_occupant_pilot_figure')
+    for name in ('stick', 'throttle'):
+        grip = np.array(controls[name]['anchor']) + [0, .062, 0]
+        assert np.linalg.norm(body - grip, axis=1).min() < .05, name + ': a hand is on it'
+    assert controls['stick']['anchor'][2] == 0 and controls['throttle']['anchor'][2] < cockpit['eye'][2]
+
+
+def test_what_it_costs_to_draw():
+    doc, blob, worlds = scene(FOLDER / FLIGHT['path'])
+    assert sum(len(doc['meshes'][n['mesh']]['primitives']) for n in doc['nodes'] if 'mesh' in n) <= 90
+    assert sum(len(faces) for _, _, _, faces in drawn(doc, blob, worlds)) <= 300_000
+
+
 def test_the_far_model_is_the_exterior_alone_with_the_same_rotors():
     near, near_blob, near_worlds = scene(FOLDER / FLIGHT['path'])
     far, far_blob, far_worlds = scene(FOLDER / FLIGHT['distant_path'])
@@ -271,7 +329,8 @@ def test_the_far_model_is_the_exterior_alone_with_the_same_rotors():
     for rotor in ROTORS:
         assert np.allclose(far_at[rotor['node']], near_at[rotor['node']], atol=1e-9), rotor['node']
     assert not any(str(name).startswith(('Cabin_', 'AeroDT_Cabin', 'Ground_door')) for name in far_at)
-    assert len(far['materials']) == 1 and not any('normalTexture' in m for m in far['materials'])
+    assert [m['name'] for m in far['materials']] == ['VoloCity | Far paint', 'VoloCity | Position lights'] and not any('normalTexture' in m for m in far['materials'])
+    assert far['extensionsUsed'] == ['KHR_materials_unlit'], 'the position lights are seen at night'
     primitives = sum(len(mesh['primitives']) for mesh in far['meshes'])
     triangles = sum(len(faces) for _, _, _, faces in drawn(far, far_blob, far_worlds))
     assert primitives <= 20 and triangles <= 40_000 and triangles == FLIGHT['airframe']['far']['triangles']

@@ -55,6 +55,9 @@ export function pendingView(globe,{includeFleet=false,scenarioEntry=false,expect
 }
 
 const messages={arriving:'출발지로 이동 중',awaiting:'기체 배치 수신 중',preparing:'기체 모델 준비 중',facilities:'버티포트 시설 준비 중',buildings:'주변 건물 준비 중',routes:'항로 준비 중',lights:'야간 불빛 준비 중'};
+// While a browser makes the programs of its first picture, or the computer is busy elsewhere, seconds pass between two
+// pictures. The map is not silent then: such a gap counts for one second of the time limit, up to this much in all.
+const GAP_MS=1000,EXCUSED_MS=150000;
 // Initial camera only, using public Cesium events. No tile prefetch or physics.
 // Provider attachment is not tile readiness. tilesLoaded can also be true after
 // failed requests, so provider errors must be checked independently.
@@ -70,7 +73,7 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
   setTimer=setTimeout,clearTimer=clearTimeout}) {
   return new Promise((resolve,reject)=>{
     let removeFrame,removeError,removeCamera,removeVisibility,timer=null,settled=false,start=null,frames=0,lastMessage='';
-    let remaining=timeoutMs,deadlineStarted=now();
+    let remaining=timeoutMs,deadlineStarted=now(),drawn=null,lost=0,excused=0;
     const finish=error=>{
       if(settled)return;settled=true;
       removeFrame?.();removeError?.();removeCamera?.();removeVisibility?.();clearTimer(timer);signal?.removeEventListener('abort',cancel);
@@ -81,9 +84,11 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
     signal?.addEventListener('abort',cancel,{once:true});
     removeError=scene.renderError.addEventListener(()=>finish('지구 렌더링 실패, WebGL 상태 확인 후 다시 시도'));
     const reset=()=>{start=null;frames=0;};
+    const closeGap=()=>{if(drawn!==null&&now()-drawn>GAP_MS){lost+=now()-drawn-GAP_MS;drawn=now()-GAP_MS;}};
     if(!follow)removeCamera=scene.camera?.changed?.addEventListener(reset);
     removeFrame=scene.postRender.addEventListener(()=>{
       if(settled || !isVisible())return;
+      closeGap();drawn=now();
       try{
         if(!isCurrent()){finish(new DOMException('Scene replaced','AbortError'));return;}
         const state=read();
@@ -108,12 +113,16 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
     });
     const schedule=()=>{
       deadlineStarted=now();
-      timer=setTimer(()=>finish(Object.assign(new Error('초기 지도 준비 시간 초과, 지도 또는 지형 수신 상태 확인 후 다시 시도'),
-        {name:'TimeoutError'})),Math.max(0,remaining));
+      timer=setTimer(()=>{
+        closeGap();
+        const more=Math.min(lost,EXCUSED_MS-excused);
+        if(more>0){lost=0;excused+=more;remaining=more;schedule();return;}
+        finish(Object.assign(new Error('초기 지도 준비 시간 초과, 지도 또는 지형 수신 상태 확인 후 다시 시도'),{name:'TimeoutError'}));
+      },Math.max(0,remaining));
     };
     removeVisibility=onVisibilityChange(()=>{
       if(settled)return;
-      reset();
+      reset();drawn=null;
       if(timer!==null){remaining-=Math.max(0,now()-deadlineStarted);clearTimer(timer);timer=null;}
       if(isVisible()){schedule();scene.requestRender();}
     });

@@ -123,6 +123,8 @@ class MultirotorRuntime final : public contracts::CameraDroneRuntime {
   void SetWind(const contracts::WindVelocity& ned_mps) override;
   void ChangeWind(const contracts::WindVelocity& ned_mps, const std::string& profile) override;
   void Close() override;
+  // The charger of a deck brought the pack to this share of its capacity. Never less than it has.
+  void ChargeOnDeck(double share);
 
   // The same answers with everything in them.
   [[nodiscard]] ObservationPointer Look();

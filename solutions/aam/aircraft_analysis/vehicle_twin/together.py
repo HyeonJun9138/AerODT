@@ -21,12 +21,18 @@ import threading
 from time import monotonic
 import unicodedata
 
+from models.passenger_boarding import cabin_profile, door_spec
+
 from .manual_gate import Stand, gate_choices, gate_preview
 
 NICKNAME_MAX = 20
 POSE_NUMBERS = ("t", "north_m", "east_m", "altitude_m", "body_m", "heading_deg", "pitch_deg", "roll_deg")
 CARRIER_NUMBERS = ("north_m", "east_m", "heading_deg", "lift_m", "grip", "travel_m")
 LISTS_MAX = 18
+SWITCHES = 4                                          # nav, strobe, landing, taxi
+# The stages with people on the way or about to be: until they board the seats are empty, the pilot's too.
+WALKING = ("alighting", "boarding", "gate", "service", "requested", "charging", "charged")
+STOPPED_ELSEWHERE_M = .05                             # nearer to the gate's own stand than this is on it
 
 
 def clean_nickname(text):
@@ -41,17 +47,33 @@ def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value)
 
 
+def _word(value):
+    return value if isinstance(value, str) and len(value) <= 24 else None
+
+
 def clean_pose(raw):
-    """The part of a pilot's drawn aircraft the others draw: where it is, how it sits, its rotors and its carrier."""
+    """The part of a pilot's drawn aircraft the others draw: where it is, how it sits, its moving parts, who is aboard
+    and its carrier. What an older page does not send is left out, not made up."""
     if not isinstance(raw, dict) or not all(_number(raw.get(key)) for key in POSE_NUMBERS):
         raise ValueError("기체 위치 형식이 올바르지 않습니다.")
     pose = {key: float(raw[key]) for key in POSE_NUMBERS}
     pose["grounded"] = bool(raw.get("grounded"))
-    stage = raw.get("stage")
-    pose["stage"] = stage if isinstance(stage, str) and len(stage) <= 24 else None
-    for key in ("tilt", "rpm"):
+    for key in ("stage", "phase"):
+        pose[key] = _word(raw.get(key))
+    for key in ("tilt", "rpm", "surfaces", "thrust", "hands"):
         values = raw.get(key)
         pose[key] = [float(v) for v in values[:LISTS_MAX] if _number(v)] if isinstance(values, list) else []
+    lamps = raw.get("lamps")
+    if isinstance(lamps, list) and len(lamps) == SWITCHES:
+        pose["lamps"] = [None if v is None else bool(v) for v in lamps]
+    service = raw.get("service")
+    if isinstance(service, dict) and _number(service.get("elapsed_s")):
+        people = {key: int(min(LISTS_MAX, max(0, service[key]))) if _number(service.get(key)) else 0
+                  for key in ("on_board", "passengers")}
+        pose["service"] = dict(people, elapsed_s=float(service["elapsed_s"]),
+                               **{key: _word(service.get(key)) for key in ("vertiport", "gate", "charger")})
+        if service.get("plugged") is False:
+            pose["service"]["plugged"] = False
     carrier = raw.get("carrier")
     if isinstance(carrier, dict) and isinstance(carrier.get("equipment"), str) and isinstance(carrier.get("phase"), str) \
             and all(_number(carrier.get(key)) for key in CARRIER_NUMBERS):
@@ -75,6 +97,9 @@ class Seat:
     pose: dict | None = None
     posed: float = 0.
     sent: dict = field(default_factory=dict)
+    walk: dict | None = None                          # {stage, vertiport, schedule}: the way of the passengers of now
+    walks: int = 0
+    walks_sent: dict = field(default_factory=dict)
 
     def public(self, decks=None):
         row = dict(id=self.id, nickname=self.nickname, model=self.model, exterior=self.exterior,
@@ -91,6 +116,7 @@ class TogetherRoom:
         self.site, self.clock = site, clock
         self.lock = threading.Lock()
         self.seats = {}
+        self.stands = {}                              # by (vertiport, gate), once somebody boards or gets off there
         self.decks = []
         for port in site["vertiports"]:
             if not port.get("record"):
@@ -159,11 +185,38 @@ class TogetherRoom:
         pose = clean_pose(raw)
         with self.lock:
             seat = self.seats.get(seat_id)
-            if seat is not None:
-                seat.pose, seat.posed = pose, self.clock()
+            if seat is None:
+                return
+            before, seat.pose, seat.posed = seat.pose, pose, self.clock()
+            if before is None or before["stage"] != pose["stage"]:
+                walk = self._walk(seat, pose)
+                if walk != seat.walk:
+                    seat.walk, seat.walks = walk, seat.walks + 1
+
+    def _walk(self, seat, pose):
+        """The way the passengers take who board next or are getting off, as the pilot's own flight has it (ground_procedure.cpp):
+        worked out here from the gate and the number of people, so no page is sent a path another page made up."""
+        service = pose.get("service")
+        if pose["stage"] not in WALKING or not service or not service["passengers"]:
+            return None
+        port = next((p for p in self.site["vertiports"] if p.get("record") and p["id"] == service["vertiport"]), None)
+        asset = "kp2a_skid" if seat.exterior == "skid" else "kp2a"
+        if port is None or service["passengers"] > len(cabin_profile(asset)["occupant_nodes"]):
+            return None
+        try:
+            key = port["id"], service["gate"]
+            stand = self.stands.get(key) or self.stands.setdefault(key, Stand(port, self.site["origin"], service["gate"]))
+        except ValueError:
+            return None
+        here = pose["north_m"], pose["east_m"], pose["heading_deg"]
+        parked = hypot(here[0] - stand.parked[0], here[1] - stand.parked[1]) < STOPPED_ELSEWHERE_M
+        stage = "alighting" if pose["stage"] == "alighting" else "boarding"
+        schedule = stand.walk(service["passengers"], door_spec(asset), stage == "alighting", None if parked else here)
+        return schedule and dict(stage=stage, vertiport=port["id"], schedule=schedule)
 
     def peers(self, seat_id):
-        """The others, and for each the pose not yet passed to `seat_id` (None when it has not moved since)."""
+        """The others, and for each the pose not yet passed to `seat_id` (None when it has not moved since). With it, once
+        for each boarding or alighting, the way its passengers walk."""
         with self.lock:
             me = self.seats.get(seat_id)
             if me is None:
@@ -175,9 +228,14 @@ class TogetherRoom:
                 fresh = seat.pose is not None and me.sent.get(seat.id) != seat.posed
                 if fresh:
                     me.sent[seat.id] = seat.posed
-                rows.append(dict(seat.public(self.names), pose=seat.pose if fresh else None))
+                row = dict(seat.public(self.names), pose=seat.pose if fresh else None)
+                if seat.walk and me.walks_sent.get(seat.id) != seat.walks:
+                    me.walks_sent[seat.id] = seat.walks
+                    row["walk"] = seat.walk
+                rows.append(row)
             for gone in set(me.sent) - {row["id"] for row in rows}:
                 del me.sent[gone]
+                me.walks_sent.pop(gone, None)
             return dict(count=len(self.seats), capacity=self.capacity, peers=rows)
 
     def place(self, service):

@@ -76,14 +76,14 @@
     "rendered_triangles": 51744
   },
   "thumbnail": {
-    "path": "thumbnail_flight_02d0e7922c96.jpg",
-    "bytes": 52042,
-    "sha256": "02d0e7922c96f7770d59bcdd3ead47964073f1ad870209cf9c9831c4b7e4c510",
-    "source_model_sha256": "2b980f4392284aa405ef23d029effc102f8c960e8652a2b2c6717e3d9c7316f7",
+    "path": "thumbnail_flight_7e69b4f7e542.jpg",
+    "bytes": 79137,
+    "sha256": "7e69b4f7e5426382f227bc8e61d69534ee91ca077444c8e6b3bc02ab10ef3142",
+    "source_model_sha256": "ec221b929e648a7588286edf8b8b05bd063c039cc42da5aea7f5bf22133b64c1",
     "variant": "flight",
     "width": 960,
     "height": 640,
-    "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
+    "view": "neutral VTOL front three-quarter, fitted framing, light studio background"
   },
   "rotors": {
     "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
@@ -137,55 +137,67 @@
     "purpose": "visual_only cabin and original AirTaxi rig",
     "validation": "pending",
     "path": "flight_projectairsim_airtaxi_cabin_model.glb",
-    "sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
-    "bytes": 15427552,
+    "sha256": "2230391902b858d7572b8a1ebd92be9aa8d8ddb21be7d7f30c93c55714616790",
+    "bytes": 14961852,
     "distant_path": "flight_projectairsim_airtaxi_exterior_lod_model.glb",
-    "distant_sha256": "05b90aeafa926f9a84f30a917a3cffcbd4f03940c171b9b8a050dc386b25904a",
-    "distant_bytes": 3625232,
+    "distant_sha256": "1474b702296f44449aa9a4f92f7ffb6385b3da691a08de09ac69efad2f8ef2f7",
+    "distant_bytes": 1085040,
     "distant_articulated": true,
     "exterior_lod": {
-      "version": "airtaxi_exterior_20261217",
-      "tool": "tools/visual_assets/build_airtaxi_exterior_lod.cjs",
+      "version": "airtaxi_exterior_20261229",
+      "tool": "tools/visual_assets/build_airtaxi_exterior.py",
       "source": "flight_projectairsim_airtaxi_cabin_model.glb",
-      "source_sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
-      "primitives": 10,
-      "primitives_removed": 126,
-      "nodes": 13,
+      "source_sha256": "2230391902b858d7572b8a1ebd92be9aa8d8ddb21be7d7f30c93c55714616790",
+      "parts": "source/exterior_parts_far.glb",
+      "parts_sha256": "2fcebc372f607dcbbbb75811731117ea06921444f41dcca306d9d164e5167a17",
+      "primitives": 18,
+      "triangles": 39505,
+      "nodes": 21,
       "materials": [
+        "AirTaxi_Blade",
         "AirTaxi_Glass",
-        "AirTaxi_Paint"
+        "AirTaxi_Paint",
+        "AirTaxi_Rotor_sweep"
       ],
-      "texture_sides": {
-        "base": 2048,
-        "other": 1024
-      },
-      "note": "Paint and glazing of the flight rig on its own nodes; the cabin, the people and the cockpit are left to the rig."
+      "note": "The same exterior from light parts, on the rig's own moving nodes; no cabin, people or cockpit."
     },
     "source_sha256": "f952934ade8037dd3df433159d531c829a8d5280ac0721ba1788ded6fbb4a1af",
     "rotors": {
-      "note": "The four tilting propellers. Each disc is thin along its own Y (rotor mesh 1.64 x 0.29 x 1.59 m), so a spin is a rotation about that axis applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc.",
+      "note": "The four tilting propellers: one row of five blades each, radius 0.872 (1.288 m drawn) in a duct of 0.880. A spin is a rotation about the disc's own Y applied inside the node, which leaves the node's own placement alone. Directions are the ones declared for the rotor actuators in the vehicle model package this was exported from, models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/model.jsonc. Blades and their shutter sweeps are children of their own (rotor_spin.js).",
       "axis": "y",
       "turn_sign": "1 turns the way a right hand turns about +Y, which reads counter-clock-wise from above; -1 is clock-wise.",
       "nodes": [
         {
           "name": "AeroDTExport_02_Prop_FL",
           "turn": -1,
-          "declared": "clock-wise"
+          "declared": "clock-wise",
+          "blade_node": "AeroDTExport_02_Prop_FL_blades",
+          "blur_node": "AeroDTExport_02_Prop_FL_motion_blur",
+          "exposure_channel": 0
         },
         {
           "name": "AeroDTExport_04_Prop_FR",
           "turn": 1,
-          "declared": "counter-clock-wise"
+          "declared": "counter-clock-wise",
+          "blade_node": "AeroDTExport_04_Prop_FR_blades",
+          "blur_node": "AeroDTExport_04_Prop_FR_motion_blur",
+          "exposure_channel": 1
         },
         {
           "name": "AeroDTExport_06_Prop_RL",
           "turn": 1,
-          "declared": "counter-clock-wise"
+          "declared": "counter-clock-wise",
+          "blade_node": "AeroDTExport_06_Prop_RL_blades",
+          "blur_node": "AeroDTExport_06_Prop_RL_motion_blur",
+          "exposure_channel": 2
         },
         {
           "name": "AeroDTExport_08_Prop_RR",
           "turn": -1,
-          "declared": "clock-wise"
+          "declared": "clock-wise",
+          "blade_node": "AeroDTExport_08_Prop_RR_blades",
+          "blur_node": "AeroDTExport_08_Prop_RR_motion_blur",
+          "exposure_channel": 3
         }
       ],
       "tilt": {
@@ -210,7 +222,7 @@
         ]
       }
     },
-    "note": "Cabin and KP2-reference glazing: build_uam_cabins.py; exterior vertex positions and rig nodes retained. Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Exterior and rig retained.",
+    "note": "Cabin and KP2-reference glazing: build_uam_cabins.py; rig nodes retained. Exterior modelled anew: build_airtaxi_exterior.py (see exterior). Clear cockpit glazing: clear_uam_glazing.py; pale cool tint, alpha 0.12, nonmetal. Rounded cabin supports; optional seated illustration and passenger viewpoints. Rig retained.",
     "display_extent_m": 10.86064,
     "measured_extent_m": 7.351877,
     "seats": 2,
@@ -233,7 +245,7 @@
       "pilot": {
         "node": "Cabin_occupant_pilot",
         "figure": "aerodt_pilot_01",
-        "triangles": 13992
+        "triangles": 16122
       },
       "seat_top_units": 0.2976,
       "seat_rule": "kp2a_cushion"
@@ -275,12 +287,65 @@
       },
       "written": {
         "path": "flight_projectairsim_airtaxi_cabin_model.glb",
-        "sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
-        "bytes": 15427552
+        "sha256": "2230391902b858d7572b8a1ebd92be9aa8d8ddb21be7d7f30c93c55714616790",
+        "bytes": 14961852,
+        "exterior_added_by": "tools/visual_assets/build_airtaxi_exterior.py"
       }
+    },
+    "distant_rotor_exposure": true,
+    "exterior": {
+      "version": "airtaxi_exterior_20261229",
+      "tool": "tools/visual_assets/build_airtaxi_exterior.py",
+      "modelled_by": "tools/visual_assets/blender/airtaxi_parts.py",
+      "parts": "source/exterior_parts.glb",
+      "parts_sha256": "1b38e43f2d329091a2160bf09261b89c9328dfb6c3b44ed5da919c4c05567aaf",
+      "primitives": 35,
+      "triangles": 358164,
+      "note": "Exterior modelled anew on the ProjectAirSim AirTaxi's proportions: fuselage skin fitted to the original, glazing frames, doors, roof cowl and inlet, aerofoil arms with bearing housings and rotary tilt actuators, four ducted fans of one five-blade row and seven vanes, fin with rudder line, skids, lights and services. Rig nodes, pivots, turning directions, door cut, skid contact and overall size are the original's."
+    },
+    "cabin_fit": {
+      "version": "cabin_fit_20261229",
+      "tool": "tools/visual_assets/fit_cockpit_module.py",
+      "liner_triangles": {
+        "floor": 448,
+        "cabin_liner": 42736,
+        "cabin_light": 216,
+        "right_liner": 5106,
+        "left_liner": 5071,
+        "seat": 11970
+      },
+      "pilot_grips_m": {
+        "stick": [
+          0.3286,
+          0.6622,
+          0.4149
+        ],
+        "throttle": [
+          0.3231,
+          0.6622,
+          -0.4149
+        ]
+      },
+      "nav_from_eye_m": [
+        0.7127,
+        -0.4751,
+        0.0
+      ],
+      "rig": "flight_projectairsim_airtaxi_cabin_model.glb",
+      "rig_sha256": "2230391902b858d7572b8a1ebd92be9aa8d8ddb21be7d7f30c93c55714616790",
+      "rig_bytes": 14961852
     }
   },
   "cockpit": {
+    "onboard_camera": {
+      "position_m": [
+        4.55,
+        1.3,
+        0
+      ],
+      "pitch_deg": -12,
+      "hfov_deg": 78
+    },
     "schema_version": 1,
     "viewpoints": [
       {
@@ -339,62 +404,65 @@
       {
         "id": "pfd",
         "center": [
-          2.13051,
-          1.29637,
-          -0.56767
+          1.777812,
+          1.379376,
+          -0.460597
         ],
-        "width": 0.2646,
-        "height": 0.23919,
+        "width": 0.169419,
+        "height": 0.132589,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.20791,
-          0.97815,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.000203
       },
       {
         "id": "nav",
         "center": [
-          2.13051,
-          1.29637,
+          1.777812,
+          1.379376,
           -0.27
         ],
-        "width": 0.2646,
-        "height": 0.23919,
+        "width": 0.169419,
+        "height": 0.132589,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.20791,
-          0.97815,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.000203
       },
       {
         "id": "system",
         "center": [
-          2.13051,
-          1.29637,
-          0.02767
+          1.777812,
+          1.379376,
+          -0.079403
         ],
-        "width": 0.2646,
-        "height": 0.23919,
+        "width": 0.169419,
+        "height": 0.132589,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.20791,
-          0.97815,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.000203
       }
     ],
     "interior": "Two-place illustrative cabin (the forward club row) fitted to the Project AirSim AirTaxi shell.",
@@ -444,198 +512,168 @@
           2.0
         ],
         "frame": "[forward, right] in drawn metres from the model origin",
-        "source_sha256": "380cc2854e67d4e8cf276772209e18369f4cdc198ae712afb635eb52a62b116b",
+        "source_sha256": "2230391902b858d7572b8a1ebd92be9aa8d8ddb21be7d7f30c93c55714616790",
         "pieces": [
           [
             [
-              -3.776,
-              -0.649
+              -3.788,
+              -0.545
             ],
             [
-              -3.573,
-              -1.11
+              -3.233,
+              -1.367
             ],
             [
-              -2.309,
-              -1.84
+              -2.221,
+              -1.891
             ],
             [
-              2.226,
-              -2.816
+              3.195,
+              -2.146
             ],
             [
-              3.849,
-              -2.795
+              4.414,
+              -1.007
             ],
             [
-              4.57,
-              -0.7
+              4.616,
+              -0.494
             ],
             [
-              4.621,
-              0.375
+              4.616,
+              0.48
             ],
             [
-              4.4,
-              3.28
+              4.414,
+              0.993
             ],
             [
-              4.047,
-              3.284
+              3.194,
+              2.183
             ],
             [
-              -2.311,
-              1.822
+              -2.221,
+              1.877
             ],
             [
-              -3.524,
-              1.196
+              -3.333,
+              1.301
             ],
             [
-              -3.776,
-              0.683
+              -3.788,
+              0.531
             ]
           ],
           [
             [
-              1.322,
-              -3.817
+              1.355,
+              3.399
             ],
             [
-              1.425,
-              -4.604
+              1.947,
+              2.512
             ],
             [
-              1.636,
-              -4.97
+              2.424,
+              2.258
             ],
             [
-              1.951,
-              -5.23
+              3.065,
+              2.175
             ],
             [
-              3.353,
-              -5.374
+              3.964,
+              2.514
             ],
             [
-              3.76,
-              -5.367
+              4.578,
+              3.506
             ],
             [
-              4.371,
-              -4.799
+              4.553,
+              4.256
             ],
             [
-              4.374,
-              -4.44
+              4.125,
+              4.997
             ],
             [
-              2.163,
-              -2.53
+              3.488,
+              5.393
             ],
             [
-              1.803,
-              -2.533
+              2.425,
+              5.394
             ],
             [
-              1.595,
-              -2.737
+              1.786,
+              4.999
             ],
             [
-              1.331,
-              -3.3
+              1.332,
+              4.151
             ]
           ],
           [
             [
-              1.441,
-              3.041
+              1.354,
+              -4.249
             ],
             [
-              1.648,
-              2.684
+              1.779,
+              -4.992
             ],
             [
-              1.956,
-              2.43
+              2.415,
+              -5.391
             ],
             [
-              2.364,
-              2.427
+              3.482,
+              -5.395
             ],
             [
-              4.514,
-              4.066
+              4.123,
+              -4.999
             ],
             [
-              4.513,
-              4.425
+              4.484,
+              -4.459
             ],
             [
-              4.259,
-              4.988
+              4.61,
+              -3.82
             ],
             [
-              3.647,
-              5.401
+              4.384,
+              -2.992
             ],
             [
-              2.568,
-              5.459
+              3.956,
+              -2.508
             ],
             [
-              2.31,
-              5.408
+              2.84,
+              -2.175
             ],
             [
-              1.64,
-              4.994
+              1.944,
+              -2.514
             ],
             [
-              1.331,
-              4.324
-            ]
-          ],
-          [
-            [
-              3.522,
-              -2.782
-            ],
-            [
-              3.972,
-              -3.232
-            ],
-            [
-              4.322,
-              -3.232
-            ],
-            [
-              4.322,
-              -2.882
-            ],
-            [
-              4.272,
-              -2.782
-            ],
-            [
-              3.922,
-              -2.432
-            ],
-            [
-              3.522,
-              -2.432
+              1.426,
+              -3.192
             ]
           ]
         ],
         "skids_m": [
           [
-            -2.549,
+            -2.548,
             -2.341,
             3.817,
             -2.121
           ],
           [
-            -2.549,
+            -2.548,
             2.121,
             3.817,
             2.341
@@ -647,9 +685,9 @@
     "controls": {
       "stick": {
         "anchor": [
-          1.47441,
-          1.15685,
-          0.2405
+          1.418748,
+          1.126319,
+          0.010831
         ],
         "right": [
           0,
@@ -664,9 +702,9 @@
       },
       "throttle": {
         "anchor": [
-          1.47441,
-          1.16017,
-          -0.7805
+          1.418748,
+          1.126319,
+          -0.550831
         ],
         "right": [
           0,
@@ -681,24 +719,71 @@
       }
     },
     "cockpit_module": {
-      "version": "kp2a_cockpit_20261121",
-      "tool": "tools/visual_assets/build_kp2a_cockpit.py",
-      "scale_m_per_unit": 1.79546,
-      "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
+      "version": "kp2a_cockpit_20261229",
+      "tool": "tools/visual_assets/fit_cockpit_module.py",
+      "scale_m_per_unit": 1.477261,
+      "metres_per_unit": 1.477261,
+      "panel_origin": [
+        1.782447,
+        1.378391,
+        -0.27
+      ],
+      "lower_display": {
+        "id": "console",
+        "center": [
+          1.749101,
+          1.244301,
+          -0.174702
+        ],
+        "width": 0.338838,
+        "height": 0.066294,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.207912,
+          0.978148,
+          0.0
+        ],
+        "overlay_offset": 0.000203
+      },
+      "standby_display": {
+        "id": "standby",
+        "center": [
+          1.749101,
+          1.244301,
+          -0.56311
+        ],
+        "width": 0.057087,
+        "height": 0.053404,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.207912,
+          0.978148,
+          0.0
+        ],
+        "overlay_offset": 0.000203
+      },
+      "note": "Single-pilot eVTOL cockpit, one module at its true size in every aircraft: displays lean back 12 degrees, 0.8 m from the design eye; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat. Illustrative layout, not a certified cockpit.",
       "transplant": {
-        "version": "realistic_cabins_20261123",
-        "tool": "tools/visual_assets/build_realistic_cabins.py",
+        "version": "cabin_fit_20261229",
+        "tool": "tools/visual_assets/fit_cockpit_module.py",
         "scale": [
-          1.66102,
-          1.66102,
-          1.43804
+          0.920756,
+          0.920756,
+          0.920756
         ],
         "translation": [
-          -1.68983,
-          -0.19356,
+          -0.335292,
+          0.377529,
           -0.27
         ],
-        "room_across_units": 0.6252,
         "from_eye": [
           1.3,
           1.7,
@@ -779,16 +864,7 @@
           }
         ]
       },
-      "cockpit_sha256": "fc5ffd3df1cfeee63f7dbc1debbcefa1b48712af7951c3d8442c8823b937b623",
-      "removed_meshes_of": [
-        "Cabin_screen_pfd",
-        "Cabin_screen_nav",
-        "Cabin_screen_system",
-        "Cabin_sidestic_base",
-        "Cabin_sidestick"
-      ],
-      "old_panel_triangles": 9662,
-      "overhead_left_out_triangles": 6566
+      "module_sha256": "87700c20d617a22f8235eb7a74ffa8690c426d93e98b7b5adcb7ebd3bd0eff1e"
     }
   }
 }

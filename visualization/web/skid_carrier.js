@@ -48,12 +48,16 @@ const RASTER=`void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial ma
   }
 }`;
 
+// The aircraft that stand on skids and are carried over a deck: those of OnSkids (engine/simulation/src/skid_transport.cpp).
+const ON_SKIDS=new Set(['kp2a_skid','projectairsim_airtaxi','volocity']);
+export const standsOnSkids=assetId=>ON_SKIDS.has(assetId);
+
 const GRIP_S=2, LIFT_S=3, CLEAR_M=7, DOCK_S=1.5*CLEAR_M/1.2;
 // A single replay records only the taxi profile.
 // Draw only the straight docking manoeuvre and ride, relative to the sampled
 // aircraft. Match skid_transport's grip (2 s), lift (3 s) and clearance (7 m).
 export function plannedSkidPose(plan,sample) {
-  if(plan?.aircraft?.asset_id!=='kp2a_skid'||!sample||sample.manual||sample.airborne||
+  if(!standsOnSkids(plan?.aircraft?.asset_id)||!sample||sample.manual||sample.airborne||
      (sample.stage!=='gate_out'&&sample.stage!=='gate_in'))return null;
   const leg=plan.legs?.[sample.leg_index],times=leg?.ground_motion?.times_s;
   if(leg?.stage!==sample.stage||!(times?.length>=2))return null;

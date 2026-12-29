@@ -276,6 +276,60 @@
 .cockpit-console:not([data-focused=true]) .cockpit-turnaround-mfd{grid-column:2;grid-row:1}
 .cockpit-console:not([data-focused=true]) .cockpit-psu-mfd{grid-column:3;grid-row:1}
 
+/* On the glass itself, not enlarged: one pixel is about 1.2 minutes of arc from the pilot's eye, so a word is
+   17 px or more and a reading 22 or more. Without weather the two pages take the whole width. */
+.cockpit-console:not([data-focused=true]){
+  &:not([data-weather=true]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  &:not([data-weather=true]) .cockpit-turnaround-mfd{grid-column:1}
+  &:not([data-weather=true]) .cockpit-psu-mfd{grid-column:2}
+  /* A flight no PSU serves: the ground page has its place too. */
+  &[data-psuless=true]{grid-template-columns:550px minmax(0,1fr)}
+  &[data-psuless=true]:not([data-weather=true]){grid-template-columns:minmax(0,1fr)}
+  & .cockpit-ground-mfd{padding:6px 14px 40px;font-family:Bahnschrift,'Segoe UI',Arial,'Noto Sans KR',sans-serif}
+  & .cockpit-ground-mfd :is(span,strong,b,li,button,p){font-family:inherit;letter-spacing:0}
+  & .cockpit-ground-heading{min-height:34px}
+  & .cockpit-ground-heading>strong,& .cockpit-psu-mfd .cockpit-ground-heading strong{font-size:26px;line-height:32px}
+  & .cockpit-ground-heading>span,& .cockpit-psu-mfd .cockpit-ground-heading>span{font-size:18px}
+  & .cockpit-ground-steps{margin:4px 0 6px}
+  & .cockpit-ground-steps>span{font-size:18px;font-weight:600;padding-bottom:3px;color:#a9bfcb}
+  & .cockpit-ground-steps>span[data-done=true]{color:#83ddc5}
+  & .cockpit-ground-steps>span[data-active=true]{color:#f9d283}
+  & .cockpit-turnaround-mfd .cockpit-ground-grid{flex:1;grid-template-columns:repeat(4,1fr);align-content:center;gap:4px 16px;margin:0}
+  & .cockpit-turnaround-mfd .cockpit-ground-grid .cockpit-ground-metric>span{font-size:18px}
+  & .cockpit-turnaround-mfd .cockpit-ground-grid .cockpit-ground-metric>strong{font-size:26px;font-weight:600}
+  &[data-weather=true] .cockpit-turnaround-mfd .cockpit-ground-grid{grid-template-columns:1fr 1.15fr}
+  &[data-weather=true] .cockpit-turnaround-mfd .cockpit-ground-metric{flex-direction:row;align-items:baseline;justify-content:space-between}
+  &[data-weather=true] .cockpit-turnaround-mfd .cockpit-ground-grid .cockpit-ground-metric>strong{font-size:22px}
+  &[data-weather=true] .cockpit-psu-steps{display:grid;grid-template-columns:repeat(4,1fr)}
+  & .cockpit-next-flight{padding:3px 0;gap:0 12px}
+  & .cockpit-next-flight>span{font-size:17px}
+  & .cockpit-next-flight>strong{font-size:20px}
+  & .cockpit-next-flight>span:last-child{font-size:17px}
+  & .cockpit-ground-footer{height:30px;min-height:30px;font-size:17px;line-height:23px;padding-top:3px;white-space:nowrap;text-overflow:ellipsis}
+  & .cockpit-mfd-actions{margin-top:4px}
+  & .cockpit-mfd-actions button{min-height:36px;font-size:18px;font-weight:600;padding:2px 8px}
+  & .cockpit-psu-tab-row{margin:0 0 4px}
+  & .cockpit-psu-tab-row button{font-size:17px;padding:3px 10px}
+  & .cockpit-psu-connection{font-size:18px}
+  & .cockpit-psu-steps li{font-size:17px;font-weight:600;padding:2px 0;color:#8fa6b3}
+  & .cockpit-psu-steps li[data-state=done]{color:#7cc7b2}
+  & .cockpit-psu-steps li[data-state=now]{color:#d8fbf2}
+  & :is(.cockpit-psu-section-label,.cockpit-psu-next>span,.cockpit-psu-times .cockpit-ground-metric>span){font-size:17px}
+  & .cockpit-psu-section-label{display:none}
+  & .cockpit-psu-mfd .cockpit-psu-directive{font-size:20px;line-height:1.3}
+  & .cockpit-psu-prompt{font-size:18px}
+  & .cockpit-psu-next{padding:3px 9px}
+  & .cockpit-psu-next strong{font-size:21px;line-height:1.3}
+  & .cockpit-psu-reason,& .cockpit-psu-mfd .cockpit-psu-clock{font-size:17px;line-height:1.3}
+  & .cockpit-psu-times .cockpit-ground-metric>strong{font-size:20px!important}
+  & .cockpit-psu-help,& .cockpit-psu-comms .cockpit-psu-help p,& .cockpit-psu-history{font-size:17px;font-family:inherit}
+  & .cockpit-psu-mfd .cockpit-mfd-actions:before{display:none}
+  & .cockpit-psu-mfd .cockpit-mfd-actions button{min-height:34px;font-size:18px}
+  & .cockpit-psu-mfd .cockpit-psu-aside button{min-height:28px;font-size:17px}
+  /* Nothing to ask of a service that is not connected. */
+  &:not([data-psu=true]) .cockpit-psu-aside{display:none}
+}
+
 /* 수동 조종 on the white window of the light theme: the text colours of the design system. */
 :root[data-theme="light"] .cockpit-operation-controls{
   & .cockpit-control-context{color:var(--adt-color-text-1)}

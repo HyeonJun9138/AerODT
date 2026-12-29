@@ -9,6 +9,7 @@
 // on any frame, and only then is the camera stood where the view stands. Going back to 추적 is therefore no move at
 // all, and nothing of the chase (its spring, the operator's own distance and side) has to know of these views.
 import {airframeCameraPose} from './airframe_camera.js';
+import {onboardMount} from './watch_lens.js';
 
 export const WATCH_VIEWS = Object.freeze(['fpv', 'ground', 'top']);
 export const WATCH = Object.freeze({
@@ -180,6 +181,8 @@ export class WatchView {
       const pose = airframeCameraPose(target.matrix, target.profile ?? {forward: [1, 0, 0], up: [0, 1, 0]}, 'front', target.radius);
       if (!pose) return false;
       keep();
+      const mount = onboardMount(target.profile);
+      if (mount) camera.frustum.fov = mount.hfov_deg * Math.PI / 180;
       const [x, z] = [pose.direction, pose.up], y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
       const at = pose.position.map((value, axis) => value + x[axis] * WATCH.ahead_m);
       camera.lookAtTransform(new C.Matrix4(x[0], y[0], z[0], at[0], x[1], y[1], z[1], at[1], x[2], y[2], z[2], at[2], 0, 0, 0, 1),

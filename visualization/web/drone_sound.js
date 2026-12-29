@@ -5,6 +5,8 @@
 // never by loading or constructing this), sleeping while the page is hidden, and letting go.
 import {acousticProfile, soundFrame, soundMemory, soundSettings} from './drone_sound_model.js';
 import {DroneSoundEngine} from './drone_sound_engine.js';
+import {NeighbourSounds} from './neighbour_sounds.js';
+import {doorListener} from './door_motion.js';
 
 const SETTINGS_KEY = 'aerodt.drone.sound';
 // The audio clock smooths between updates, so thirty a second is plenty.
@@ -73,15 +75,32 @@ export class DroneSound {
 
   // One moment of the flight. `seconds` is the page's clock; nothing is done without a context.
   // `place` names where it is flown when that is not the field or the deck (AI Labs: 'campus', 'street');
-  // `deckDistanceM()`: how far the nearest vertiport is from the eye, asked only when something is heard.
-  update(state, {view, site, chaseEye, wind, look, milliseconds, place = null, deckDistanceM = null}) {
+  // `deckDistanceM()`: how far the nearest vertiport is from the eye, asked only when something is heard;
+  // `others` are the aircraft of other pilots (neighbour_sounds.js), `door` how far this one's cabin door stands open (0 to 1).
+  update(state, {view, site, chaseEye, wind, look, milliseconds, place = null, deckDistanceM = null, others = null, door = null}) {
     if (!this.engine || !this.profile || !state || this.hidden) return false;
     if (milliseconds - this.last < UPDATE_MS && milliseconds >= this.last) return false;
     this.last = milliseconds;
     const frame = soundFrame({profile: this.profile, model: this.model, state, view, site, chaseEye, wind, look, memory: this.memory,
       seconds: milliseconds / 1000, place, deckDistanceM: deckDistanceM?.() ?? undefined});
     this.engine.update(frame, this.settings);
+    if (others?.length || this.neighbours) {
+      this.neighbours ??= new NeighbourSounds(() => new this.Engine(this.context, {createPlace: null, alone: true, destination: this.engine.master}));
+      this.neighbours.update(others ?? [], frame.listener, {level: this.settings.traffic ?? 1, wind, family: this.profile.family, site,
+        seconds: milliseconds / 1000, when: this.context.currentTime});
+    }
+    this.hearDoor(door, frame);
     return true;
+  }
+
+  // The cabin door as it starts to open and to close: beside the seat, or from the camera when it stands near.
+  hearDoor(door, frame) {
+    const heard = this.doorHeard ??= doorListener();
+    const moved = heard(door);
+    if (door === null) return;
+    this.engine.prepareDoor?.();
+    const inside = Boolean(frame.listener?.onboard), distance = frame.path.distance_m;
+    if (moved && (inside || distance <= 40)) this.engine.door?.(moved === 'opening', {gainDb: inside ? 0 : -20 * Math.log10(1 + distance / 15), pan: inside ? 0 : frame.path.pan});
   }
 
   // Change what the viewer chose; kept in this browser only.
@@ -94,9 +113,9 @@ export class DroneSound {
 
   // Levels decided elsewhere (the page's one set of sound settings, which every engine reads): taken as
   // they are given and not kept here. The overall and surroundings levels may pass one; the limiter is there.
-  apply({enabled = true, master = 1, aircraft = 1, ambient = 1} = {}) {
+  apply({enabled = true, master = 1, aircraft = 1, ambient = 1, traffic = 1} = {}) {
     const level = (value, most) => (Number.isFinite(value) ? Math.max(0, Math.min(most, value)) : 1);
-    this.settings = {enabled: Boolean(enabled), master: level(master, 2), aircraft: level(aircraft, 1), ambient: level(ambient, 2)};
+    this.settings = {enabled: Boolean(enabled), master: level(master, 2), aircraft: level(aircraft, 1), ambient: level(ambient, 2), traffic: level(traffic, 1)};
     this.rest();
     return this.settings;
   }
@@ -125,6 +144,8 @@ export class DroneSound {
 
   // Lets go of the audio device. The studio may be opened again later; the next click makes a new one.
   close() {
+    this.neighbours?.close();
+    this.neighbours = null;
     try {this.engine?.close();} catch {/* already gone */}
     void this.context?.close?.().catch?.(() => {});
     this.engine = this.context = null;

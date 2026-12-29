@@ -7,6 +7,7 @@ import {partyOf,TravellerProps} from './traveller_kit.js';
 import {displayOnly} from './display_only.js';
 // Render-only replay of a plan-owned schedule. No crowd simulation or polling.
 export const BOARDING_VISIBLE_M = 650;
+// The stair of an aircraft without one of its own to match: five treads, narrow, and a little forward of the walking line.
 const TREADS = 5;
 const STAIR_WIDTH_M = .52;
 const STAIR_FORWARD_OFFSET_M = .111;
@@ -14,8 +15,8 @@ const STAIR_FORWARD_OFFSET_M = .111;
 // Treads sit at their measured top faces. All parts are opaque instances in
 // one primitive, local to the threshold (X outboard, Z up). Only its root
 // transform moves while extending. The rail is aft, away from the door swing.
-function gangway(C,run,rise,count,side,frame) {
-  const depth=run/count,step=rise/count,width=rail.width,half=width/2;
+function gangway(C,run,rise,count,side,frame,width=rail.width) {
+  const depth=run/count,step=rise/count,half=width/2;
   const metal='#aeb9be', dark='#303c43', trim='#596a74', caution='#dba339', rubber='#232a2c';
   const boxes=[],matrices=C.Matrix4, Point=C.Cartesian3, Matrix=C.Matrix3;
   const basis=C.PerInstanceColorAppearance.VERTEX_FORMAT;
@@ -85,8 +86,9 @@ export class BoardingSteps {
       const sill=path[entry],foot=path[schedule.alighting?1:entry-1];
       const rise=schedule.path_height_offsets_m?.[entry] ?? schedule.door_height_m;
       const side=Math.sign(schedule.door_side??0);
-      const count=stairCount(schedule)??TREADS;
-      const key=[...sill.slice(0,2),...foot.slice(0,2),rise,deck,side,count].join(',');
+      const own=stairCount(schedule),count=own??TREADS;
+      this.width=own?rail.width:STAIR_WIDTH_M;this.forward=own?rail.offset:STAIR_FORWARD_OFFSET_M;
+      const key=[...sill.slice(0,2),...foot.slice(0,2),rise,deck,side,count,this.width].join(',');
       if (key!==this.key) {
         this.destroy();
         this.count=count;
@@ -109,25 +111,15 @@ export class BoardingSteps {
           const t=Math.max(0,Math.min(1,unfold)),f=Math.max(.002,t*t*(3-2*t));
           this.C.Matrix4.multiplyByScale(this.frame,new this.C.Cartesian3(f,1,f),this.primitive.modelMatrix);
         }
-        return built;
-      }
-      // From the sill down: a tread shows once the stair has unfolded that far (stepsUnfold).
-      const treads=Math.ceil(Math.max(0,Math.min(1,unfold))*TREADS);
-      if (this.primitive.ready && treads!==this.treads) {
-        for (let i=0;i<TREADS;i++) {
-          const attributes=this.primitive.getGeometryInstanceAttributes?.(`tread:${i}`);
-          if (attributes) attributes.show=this.C.ShowGeometryInstanceAttribute.toValue(i<treads);
-        }
-        this.treads=treads;
       }
     }
     return built;
   }
   // A folded stair of this shape, set up at this hatch.
   kept(sill,foot,rise,deck,side) {
-    if (this.count===TREADS || !this.folded) return null;
+    if (!this.folded) return null;
     const {run,frame}=this.place(sill,foot,rise,deck,side);
-    this.frame=frame;this.shape=[run,rise,this.count,side].map(value=>value.toFixed(3)).join();
+    this.frame=frame;this.shape=[run,rise,this.count,side,this.width].map(value=>value.toFixed(3)).join();
     const stair=this.folded.get(this.shape)?.pop();
     if (stair) this.C.Matrix4.clone(frame,stair.modelMatrix);
     return stair ?? null;
@@ -138,33 +130,19 @@ export class BoardingSteps {
     const east=dx*lonScale,north=dy*111320,run=Math.hypot(east,north);
     // Set the stair slightly forward of the walking line to clear the
     // undercarriage behind the hatch, keeping the tread beneath the walker.
-    const shift=side*(this.count===TREADS ? STAIR_FORWARD_OFFSET_M : rail.offset)/run;
+    const shift=side*this.forward/run;
     const lon=sill[0]-north*shift/lonScale,lat=sill[1]+east*shift/111320;
     const orientation=new C.HeadingPitchRoll(Math.atan2(east,north)-Math.PI/2,0,0);
-    return {run,dx,dy,lon,lat,orientation,
-      frame:this.count===TREADS?null:C.Transforms.headingPitchRollToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,deck+rise),orientation)};
+    return {run,frame:C.Transforms.headingPitchRollToFixedFrame(C.Cartesian3.fromDegrees(lon,lat,deck+rise),orientation)};
   }
   build(sill,foot,rise,deck,side) {
-    const C=this.C,{run,dx,dy,lon,lat,orientation,frame}=this.place(sill,foot,rise,deck,side);
-    if(frame){
-      this.frame=frame;
-      return gangway(C,run,rise,this.count,side,frame);
-    }
-    const count=TREADS,depth=run/count;
-    const color=C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromCssColorString('#707f86'));
-    const boxes=Array.from({length:count},(_,i)=>{
-      const f=(i+.5)/count,height=rise*(1-i/count);
-      const position=C.Cartesian3.fromDegrees(lon+dx*f,lat+dy*f,deck+height/2);
-      return new C.GeometryInstance({id:`tread:${i}`,modelMatrix:C.Transforms.headingPitchRollToFixedFrame(position,orientation),
-        geometry:C.BoxGeometry.fromDimensions({dimensions:new C.Cartesian3(depth+.01,STAIR_WIDTH_M,height),
-          vertexFormat:C.PerInstanceColorAppearance.VERTEX_FORMAT}),attributes:{color,show:new C.ShowGeometryInstanceAttribute(true)}});
-    });
-    return displayOnly(new C.Primitive({geometryInstances:boxes,asynchronous:false,allowPicking:false,
-      appearance:new C.PerInstanceColorAppearance({translucent:false,closed:true})}));
+    const {run,frame}=this.place(sill,foot,rise,deck,side);
+    this.frame=frame;
+    return gangway(this.C,run,rise,this.count,side,frame,this.width);
   }
   destroy() {
     if (this.primitive && !this.foldAway()) this.scene.primitives.remove(this.primitive);
-    this.primitive=null;this.key=null;this.schedule=null;this.treads=null;this.frame=null;this.unfold=null;
+    this.primitive=null;this.key=null;this.schedule=null;this.frame=null;this.unfold=null;
   }
   foldAway() {
     const {folded,primitive}=this;

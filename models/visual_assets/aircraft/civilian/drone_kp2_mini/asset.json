@@ -129,6 +129,66 @@
         0,
         0
       ]
+    },
+    "landing_gear": {
+      "kind": "wheels",
+      "units": "metres",
+      "wheelbase_file": 0.6544,
+      "legs": [
+        {
+          "name": "nose",
+          "piston": "Airframe",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "static": 0,
+          "max": 0,
+          "wheels": [
+            {
+              "node": "DRONE_NOSE_WHEEL",
+              "axis": [
+                -1,
+                0,
+                0
+              ],
+              "radius": 0.045
+            }
+          ],
+          "steer": {
+            "node": "DRONE_NOSE_STEER",
+            "axis": [
+              0.0,
+              0.965429083,
+              -0.260665852
+            ],
+            "max_deg": 24
+          }
+        },
+        {
+          "name": "main",
+          "piston": "Airframe",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "static": 0,
+          "max": 0,
+          "wheels": [
+            {
+              "node": "DRONE_WHEELS",
+              "axis": [
+                -1,
+                0,
+                0
+              ],
+              "radius": 0.0453
+            }
+          ]
+        }
+      ]
     }
   },
   "conversion": {
@@ -172,7 +232,12 @@
   },
   "vdt_visual": {
     "path": "vdt_model.glb",
-    "sha256": "07eb712189d3e9579c7d8be945d8594f0374d96b5344b2b27e529fcefce39b55",
+    "sha256": "29eb76a11c132955ff8471e42884acf1da19f90d164396f1f49bcb2052341989",
+    "parts": {
+      "path": "source/parts.glb",
+      "sha256": "744b54c924ba11a2b36cfb36335f8bdcc250fd472d2e93c09b014532a75609d8",
+      "modelled_by": "tools/visual_assets/blender/kp2c_parts.py"
+    },
     "control_surfaces": [
       {
         "name": "KP2_control_surface_0",
@@ -207,15 +272,50 @@
         ]
       }
     ],
+    "running_gear": {
+      "positive": "nose wheel to starboard, wheel rolling forward",
+      "nodes": [
+        {
+          "name": "DRONE_NOSE_STEER",
+          "axis": [
+            0.0,
+            -0.965429083,
+            0.260665852
+          ],
+          "channel": "nose_steer"
+        },
+        {
+          "name": "DRONE_NOSE_WHEEL",
+          "parent": "DRONE_NOSE_STEER",
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "channel": "wheels",
+          "radius_m": 0.045
+        },
+        {
+          "name": "DRONE_WHEELS",
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "channel": "wheels",
+          "radius_m": 0.0453
+        }
+      ]
+    },
     "preview": {
       "path": "vdt_preview.webp",
-      "sha256": "e03f2f646f6b20c7fa171ee5466ba7662bf8f44fefedbdf2c03b6a7d5c4b19a1"
+      "sha256": "201c88c5b772bdf01bae6ee7f37226b6bcf4d722293a9df4fe4cfd4c941e094a"
     },
     "validation": {
       "gltf_validator_version": "2.0.0-dev.3.10",
       "gltf_errors": 0,
       "gltf_warnings": 0,
-      "triangles": 54078
+      "triangles": 58969
     }
   }
 }

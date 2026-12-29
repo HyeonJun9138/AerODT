@@ -14,6 +14,7 @@ from models.visual_catalog import KP2_NAMES
 from .aam_practice_multirotor import is_python_multirotor, multirotor_practice
 from .aam_practice_multirotor import practice_model as multirotor_practice_model
 from .aam_practice_vdt import definition_of, is_vdt, vdt_practice
+from .manual_gate import turnaround_facts
 
 _native = load("practice_aircraft")
 
@@ -141,7 +142,7 @@ def practice_models(root):
             # A VDT airframe reports the speed its rotors really turn at: the field's sound takes the rotor from it,
             # as the VDT room does (drone_sound_model.js), so KP-2A is the same aircraft to the ear in both.
             **(_vdt_rotor(binding) if vdt else {}),
-            **look, **seat, "aam_rotors": rig, "propellers": propellers,
+            **look, **seat, **turnaround_facts(identifier), "aam_rotors": rig, "propellers": propellers,
             "clearance_m": 0., "span_m": span, "rotor_span_m": span,
             "visual_scale": scale, "model_yaw_offset_deg": -90, "minimum_pixel_size": 0,
             "collision_radius_m": span / 2,

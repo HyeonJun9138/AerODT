@@ -1,6 +1,13 @@
 import {soundMuted} from '../../../../../platform/web/shell/sound/cue.js';
 import {mapLevels} from '../../../../../platform/web/shell/sound/sound_settings.js';
 
+// The aircraft a planned flight is drawn with, as an entity of the map; the shape its sound is taken from beside it.
+const plannedEntity=(globe,sample)=>({...sample,entity_id:'preview:selected-flight',kind:'uam',flight_phase:sample.stage,
+  grounded:sample.airborne===false||sample.kind==='ground',visual_asset_id:typeof globe.flightLayer?.asset==='function'?globe.flightLayer.asset()?.asset_id:globe.flightLayer?.asset?.asset_id});
+// Rotors running down after a landing are heard as they are drawn (visualization/web/rotor_run_down.js).
+const runningDown=item=>item?.runDown?.shown>1&&!(item.entity?.rotor_radps>0)&&item.lod==='model';
+const rigOf=(globe,entity)=>globe.entityScene?.assets?.get?.(entity.visual_asset_id)?.flight_visual??null;
+
 // Application-side adaptation of the displayed object; never write back into
 // the live entity or display sample buffers.
 export function selectedSoundSample(globe){
@@ -17,8 +24,7 @@ export function selectedSoundSample(globe){
   }else if(globe.cockpit?.active&&globe.cockpit.single&&globe.flightLayer?.sample?.position || !globe.cockpit?.active&&globe.flightAnchor&&globe.followedFlightSample){
     const single=globe.cockpit?.active&&globe.cockpit.single;
     const sample=single?globe.flightLayer.sample:globe.followedFlightSample;
-    entity={...sample,entity_id:'preview:selected-flight',kind:'uam',flight_phase:sample.stage,
-      grounded:sample.airborne===false||sample.kind==='ground',visual_asset_id:typeof globe.flightLayer?.asset==='function'?globe.flightLayer.asset()?.asset_id:globe.flightLayer?.asset?.asset_id};
+    entity=plannedEntity(globe,sample);
     position=single?globe.C.Cartesian3.fromDegrees(sample.position.longitude,sample.position.latitude,sample.position.altitude_m):globe.flightAnchor;
   }else if(entity){
     if(globe.entityScene?.layers?.[entity.kind]?.visible===false)return null;
@@ -31,10 +37,12 @@ export function selectedSoundSample(globe){
       if(!Number.isFinite(entity[key]))continue;
       if(Number.isFinite(telemetry[key]))entity[key]=telemetry[key];
     }
+    if(runningDown(item))entity.rotor_radps=item.runDown.shown;
   }
   const camera=globe.viewer?.camera?.positionWC;
   if(!entity||!position||!camera)return null;
-  return {entity,cockpit:Boolean(globe.cockpit?.active),distance:Math.hypot(camera.x-position.x,camera.y-position.y,camera.z-position.z)};
+  const planned=entity.entity_id==='preview:selected-flight';
+  return {entity,rig:rigOf(globe,entity),doorModel:(planned?globe.flightLayer?.model:item?.model)??null,cockpit:Boolean(globe.cockpit?.active),distance:Math.hypot(camera.x-position.x,camera.y-position.y,camera.z-position.z)};
 }
 
 // Where the listener is, for the sound of the place (visualization/ambience_mix.js): how high
@@ -93,7 +101,7 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
   if(!cache||now-cache.time>=250||now<cache.time||cache.selectedId!==selectedId){
     const ranked=[];let aloft=0;
     for(const [id,item] of globe.items??[]){
-      if(!visible(item)||!running(item.entity))continue;
+      if(!visible(item)||!(running(item.entity)||runningDown(item)))continue;
       const {distance}=spatial(item.position);
       // Everything flying within three kilometres is counted for the far chorus of a busy sky;
       // only the nearest six, within two and a half, are given a voice of their own.
@@ -108,11 +116,12 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
   }
   const nearby=[];
   for(const id of cache.ids){
-    const item=globe.items.get(id);if(!visible(item)||!running(item.entity)||id===selectedId)continue;
+    const item=globe.items.get(id);if(!visible(item)||!(running(item.entity)||runningDown(item))||id===selectedId)continue;
     const entity={...item.entity},samples=globe.entityScene?.samples,time=samples?.renderTime(id);
     const telemetry=Number.isFinite(time)?samples.telemetryAt(id,time,{}):{};
     for(const key of ['rotor_radps','tilt_deg'])if(Number.isFinite(entity[key])&&Number.isFinite(telemetry[key]))entity[key]=telemetry[key];
-    nearby.push({entity,...spatial(item.position)});
+    if(runningDown(item))entity.rotor_radps=item.runDown.shown;
+    nearby.push({entity,...spatial(item.position),rig:rigOf(globe,entity)});
   }
   let pan=0;
   const selectedItem=globe.items?.get(selectedId);
@@ -140,6 +149,17 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
       speed:Number.isFinite(entity.speed_mps)?entity.speed_mps:entity.velocity_ecef_mps?Math.hypot(...entity.velocity_ecef_mps):null,...location});
   }
   carriers.sort((a,b)=>Number(b.own)-Number(a.own)||a.distance-b.distance);
+  // The aircraft of the planned flight is no part of the fleet: unless it is the one listened to, it is a neighbour.
+  const planned=globe.flightLayer,flown=planned?.sample;
+  if(flown?.position&&planned.visible!==false&&!flown.manual&&selectedId!=='preview:selected-flight'&&globe.C?.Cartesian3?.fromDegrees){
+    const at=spatial(globe.C.Cartesian3.fromDegrees(flown.position.longitude,flown.position.latitude,flown.position.altitude_m));
+    const entity=plannedEntity(globe,flown);
+    if(at.distance<=2500&&running(entity)){
+      nearby.push({entity,...at,rig:rigOf(globe,entity)});
+      nearby.sort((a,b)=>a.distance-b.distance);nearby.splice(6);
+      if(!rolling(entity)&&at.distance<rotorNearM)rotorNearM=at.distance;
+    }
+  }
   return {...selected,cockpit,pan,nearby,...(carriers.length?{carriers}:{}),
     environment:local&&e?.kind!=='satellite'?{speed:Math.min(1,Math.max(0,speed/80))}:null,place};
 }

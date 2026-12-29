@@ -35,7 +35,8 @@ test('all practice aircraft carry their glass faces, including the narrower dono
     assert.equal(displayMesh(p,1).indices.length,m?30:18,id);
     if(!m)continue;
     const scale=m.transplant?.scale??[1,1,1];
-    if(m.transplant){
+    // The shared module of 2026-12-29 stands at its true size and its record names its own glass.
+    if(m.transplant && !/2026122\d$/.test(m.version)){
       assert.equal(original.cockpit_module.lower_display,undefined);
       assert.ok(Math.abs(m.lower_display.height/scale[1]-.112)<1e-6);
       assert.ok(Math.abs(m.lower_display.width/scale[2]-.396)<1e-6);
@@ -47,7 +48,8 @@ test('the toe board and console returns fill the lower nose without covering the
   for (const id of ['kp2a','kp2a_skid','joby_s4','amvlab_evtol','projectairsim_airtaxi','volocity']) {
     const p=JSON.parse(readFileSync(new URL('../'+id+'/asset.json',asset),'utf8')).cockpit;
     const {positions,indices,uv}=footwellMesh(p,id);
-    const fit=p.cockpit_module?.transplant;
+    // The VoloCity's floor is drawn in its own metres, whatever panel stands in it.
+    const fit=id==='volocity' ? undefined : p.cockpit_module?.transplant;
     assert.ok(positions.every(Number.isFinite) && indices.length<1200);
     assert.equal(uv.length,positions.length/3*2);
     assert.ok(uv.every(n=>n>0 && n<1));
@@ -69,8 +71,10 @@ test('the toe board and console returns fill the lower nose without covering the
       }
       return hit;
     };
+    // The shared module's own consoles close the nose outside its toe board (cockpit_module.py, 2026-12-29).
+    const reach=fit&&p.cockpit_module.version>='kp2a_cockpit_20261229' ? 8 : 10;
     const twin=id==='volocity',bottom=twin ? .57:fit ? .60:.73;
-    for(let y=bottom;y<bottom+.12;y+=.017)for(let k=-10;k<=10;k++){
+    for(let y=bottom;y<bottom+.12;y+=.017)for(let k=-reach;k<=reach;k++){
       const x=first(y,k*(twin ? .048:.032));
       assert.ok(Number.isFinite(x),id+' opening at '+[y,k]);
       if(!twin && Math.abs(k)<=4)assert.ok(x>2.24,'pedal clearance');

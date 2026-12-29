@@ -1,7 +1,8 @@
 // The manual VehicleTwin connection owns the procedure. Never run a second clock in the controls.
 import {updateReadout as write, updateField as field} from '../../../../platform/web/dom_builder.js';
 
-const STAGES = {
+// Also the words of the lower glass in the cockpit (seat_reports.js).
+export const STAGES = {
   carrier:['지상 이동장비','Skid carrier'],
   gate:['게이트 대기','At gate'], boarding:['탑승 중','Boarding'], boarded:['탑승 완료','Boarded'],
   taxi_out:['출발 지상 이동','Taxi out'], departure:['이륙 준비','Ready for takeoff'],
@@ -29,17 +30,18 @@ export function gateSetup(studio, gate) {
   const t = (...pair) => studio.text(...pair);
   const row = studio.el('label','drs-row drs-gate-setup');
   row.append(studio.el('strong',null,t('출발 게이트 ', 'Gate ') + gate.gate));
-  if (['kp2a_v04','kp2a'].includes(studio.modelId) && gate.seats) {
+  const seats = studio.model?.passenger_seats ?? 0;
+  if (seats) {
     const select = studio.panel.passengers = studio.el('select','adt-select adt-select--s');
     select.setAttribute('aria-label', t('탑승 인원','Passengers'));
-    for (let i=0; i<=gate.seats; i++) {
+    for (let i=0; i<=seats; i++) {
       const option = studio.el('option',null,i ? t('승객 '+i+'명',i+(i===1?' passenger':' passengers')) : t('승객 없음','No passengers'));
       option.value = String(i);
       select.append(option);
     }
-    select.value = String(Math.min(2,gate.seats));
+    select.value = String(Math.min(2,seats));
     row.append(select);
-  } else row.append(studio.el('span',null,t('무인 비행','Uncrewed')));
+  }
   return row;
 }
 

@@ -166,7 +166,7 @@ test('a painted wall or deck takes the same light through a material of its own'
   assert.equal(C.Material._materialCache.added.length, 1, 'registered once');
   const {type, definition} = C.Material._materialCache.added[0];
   assert.equal(type, LIT_IMAGE);
-  assert.deepEqual(Object.keys(definition.fabric.uniforms), ['image', 'repeat', 'up', 'lit', 'vpClimate']);
+  assert.deepEqual(Object.keys(definition.fabric.uniforms), ['image', 'repeat', 'up', 'lit', 'vpClimate', 'rooms', 'relief', 'eave']);
   assert.equal(definition.fabric.uniforms.vpClimate.x, 1);
   assert.equal(definition.translucent, false);
   const source = definition.fabric.source;
@@ -189,7 +189,7 @@ test('a painted wall or deck takes the same light through a material of its own'
   assert.equal(property.equals(new LitImageMaterialProperty(C, {image, up})), false, 'each surface is its own batch');
   // The layer uses it for every wall and deck that is not being edited.
   const layer = read('vertiport_layer.js');
-  assert.match(layer, /material: this\.picture\(span\.canvas, tint, state\.world\.origin, new C\.Cartesian2\(1, 1\)\)/);
+  assert.match(layer, /material: this\.picture\(span\.canvas, tint, state\.world\.origin, new C\.Cartesian2\(1, 1\),\s+wallMeasures\(/);
   assert.match(layer, /material: this\.picture\(painted\.canvas, tint, state\.world\.origin\)/);
   assert.match(layer, /if \(tint\.transparent \|\| !litImageReady\(C\)/);
   // And the deck a pilot is close to takes it too, so coming into range is no change of brightness.

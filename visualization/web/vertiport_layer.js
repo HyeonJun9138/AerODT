@@ -9,21 +9,25 @@ import {VertiportFacilityDetail} from './vertiport_facility_detail.js';
 import {cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './vertiport_paint.js';
 import {ApronAhead} from './apron_ahead.js';
 import {handheld, HANDHELD} from './memory_class.js';
-import {DeckLights, elevationOf, lampsFor} from './deck_lights.js';
+import {DeckLights, elevationOf, lampsOf} from './deck_lights.js';
 import {VertiportLights} from './vertiport_lights.js';
 import {VertiportNames} from './vertiport_names.js';
-import {boundsOf, cornerRadius, offsetOutline, outlineTexture,
-  roundedOutline, rotatePoints, shellMesh} from './vertiport_shell.js';
-import {BaseStructures, baseMesh, basePlan, cladHeight, lowBaseMesh, pushRing} from './vertiport_base.js';
-import {buildingProfile, elevationAtlas, paintElevations} from './vertiport_architecture.js';
-import {massingColour, massingMesh, massingPlan, siteSeed} from './vertiport_massing.js';
+import {shellMesh} from './vertiport_shell.js';
+import {CHARGER_M, CHARGER_OUTLET_M, baseOf, baseSource, chargerBoxes, deckFurniture, deckKitOf, massingOf, rimPoints, shellOf, siteMeasures} from './vertiport_building.js';
+import {BaseStructures, cladHeight, pushRing} from './vertiport_base.js';
+import {elevationAtlas, paintElevations, wallMeasures} from './vertiport_architecture.js';
+import {massingColour} from './vertiport_massing.js';
+import {DECK_KIT_REACH_M, DeckKits} from './vertiport_deck_kit.js';
+import {MeshAhead} from './vertiport_mesh_ahead.js';
 import {LitImageMaterialProperty, litImageReady, sunLit} from './vertiport_materials.js';
 import {VertiportPilotDetail} from './vertiport_pilot_detail.js';
 import {TerminalShells} from './terminal_shell.js';
 import {gateSigns, paintBoard, peopleOn} from './terminal_board.js';
 import {TerminalPeople} from './terminal_people.js';
+import {TerminalInterior, concourse, interiorBlocks} from './terminal_interior.js';
+import {terminalKit} from './terminal_kit.js';
 
-export {rotateLayout};
+export {rotateLayout, baseOf, chargerBoxes, deckFurniture, massingOf, shellOf, siteMeasures};
 
 const PLATFORM_EDGE = '#3b464f';
 const MARKER_COLOR = '#7fe9f5';
@@ -60,6 +64,8 @@ export const GROUND_RETRY_S = 3, GROUND_RETRY_MAX_S = 30;
 // ground (measured), which is a worse guess than none.
 export const STAND_IN_REACH_M = 8000;
 const DECK_LIFT_METRES = 0.03;
+// How far the solid behind the walls is let down while the terminal floor above it is open: the escalators' well.
+const STOREY_OPEN_M = 5;
 // A vertiport is a landmark, not a city, so its marker does go eventually and
 // the map is the map again — but not before the network can be taken in whole:
 // 200 km up is the whole metropolitan area in one view, which is where an
@@ -72,114 +78,12 @@ const MARKER_FAR_METRES = 260000;
 // saved, so the preview of what it is becoming reads against what is there now
 // instead of against a second solid deck.
 const DIM_ALPHA = 0.3;
-// How far the cladding stands clear of the mass it covers, so the two never
-// fight for the same pixels.
-const FACADE_OFFSET_METRES = 0.08;
 // The people side: a glazed edge barrier with a metal rail.
 const BARRIER_GLASS = '#9fd8e6';
 const BARRIER_RAIL = '#dfe6ea';
 // The name beside the far marker, at the size it was designed at; the display
 // setting scales it and every other name together.
 const MARKER_LABEL_SIZE = 12;
-
-// The building outline a layout stands on: the platform rectangle with its
-// corners taken off. It is worked out in the design frame, where the deck
-// texture is painted, and then turned to the layout's heading, so the paint
-// stays attached to the shape. Cached against the platform it was built from,
-// because a preview moving with the cursor asks for it every frame.
-const shells = new WeakMap();
-// Fixed buildings keep the layout and a stable mesh factory. A preview
-// dragged by the cursor can keep one mesh, while the map drops the scratch
-// arrays once Cesium owns the geometry.
-const bases = new WeakMap();
-// The form of the building under a deck (vertiport_massing.js): its plan, and
-// the shell of the body the walls and the ground floor are built on, which
-// stands in from the deck edge. Null for a platform too low to be a building;
-// that one keeps the plain wall under its own outline.
-const massings = new WeakMap();
-export function massingOf(layout) {
-  const platform = layout?.platform;
-  const shell = shellOf(layout);
-  if (!shell) return null;
-  const height = Math.max(0, Number(platform?.height_m) || 0);
-  const heading = Number(layout?.frame?.heading_deg) || 0;
-  const profile = buildingProfile(layout, shell), seed = siteSeed(layout);
-  const cached = platform ? massings.get(platform) : null;
-  if (cached && cached.heading === heading && cached.height === height && cached.profile === profile
-      && cached.seed === seed && cached.layout === layout) return cached.massing;
-  const plan = massingPlan(layout, shell, profile);
-  const massing = plan ? {plan,
-    shell: {...shell, points: plan.body, cladding: offsetOutline(plan.body, FACADE_OFFSET_METRES)}} : null;
-  if (platform) massings.set(platform, {heading, height, profile, seed, layout, massing});
-  return massing;
-}
-// The ground floor and the structure above it as one mesh, so the building is
-// placed, shown, faded and taken away as one thing.
-const GROUND_GLASS = new Set(['glass', 'door']);
-function joinMeshes(ground, upper, profile) {
-  if (!upper) return ground;
-  // The ground floor's glazing mirrors the sky like the glazing above it.
-  const groups = [...(ground?.groups ?? []).map(group => (GROUND_GLASS.has(group.name) ? {...group, gloss: true} : group)),
-    ...upper.groups];
-  return {profile, podium_m: 0, columns: 0, entrance: null, ...ground,
-    massing: {form: upper.form, relief: upper.relief, towers: upper.towers, columns: upper.columns,
-      masts: upper.masts, screens: upper.screens, cone: upper.cone, windsock: upper.windsock},
-    groups, triangles: groups.reduce((sum, group) => sum + group.triangles, 0)};
-}
-function baseSource(layout) {
-  const platform = layout?.platform;
-  const height = Math.max(0, Number(platform?.height_m) || 0);
-  const heading = Number(layout?.frame?.heading_deg) || 0;
-  const shell = shellOf(layout);
-  if (!shell) return null;
-  const profile = buildingProfile(layout, shell);
-  const massing = massingOf(layout);
-  const cached = platform ? bases.get(platform) : null;
-  if (cached && cached.heading === heading && cached.height === height && cached.profile === profile
-      && cached.massing === massing) return cached;
-  const face = massing?.shell.cladding ?? shell.cladding;
-  const plan = basePlan(height, face);
-  const appearance = {headingDeg: heading, profile};
-  const build = () => {
-    const ground = plan ? baseMesh(face, plan, appearance) : lowBaseMesh(face, height, appearance);
-    return joinMeshes(ground, massing ? massingMesh(layout, shell, massing.plan) : null, profile);
-  };
-  const source = {heading, height, profile, massing, build};
-  if (platform) bases.set(platform, source);
-  return source;
-}
-
-export function baseOf(layout) {
-  const source = baseSource(layout);
-  if (!source) return null;
-  if (!Object.hasOwn(source, 'preview')) source.preview = source.build();
-  return source.preview;
-}
-
-export function shellOf(layout) {
-  const platform = layout?.platform;
-  const heading = Number(layout?.frame?.heading_deg) || 0;
-  const cached = platform ? shells.get(platform) : null;
-  if (cached && cached.heading === heading) return cached.shell;
-  const designPlatform = rotateLayout(layout, 0).platform;
-  const design = designPlatform?.corners_m ?? [];
-  if (design.length < 3) return null;
-  const outline = designPlatform?.outline_m?.length >= 3 ? designPlatform.outline_m
-    : roundedOutline(design, cornerRadius(boundsOf(design).max[0] - boundsOf(design).min[0],
-        boundsOf(design).max[1] - boundsOf(design).min[1], platform?.corner_radius_m));
-  const bounds = boundsOf(designPlatform?.outline_m?.length >= 3 ? outline : design);
-  const width = bounds.max[0] - bounds.min[0], depth = bounds.max[1] - bounds.min[1];
-  const points = rotatePoints(outline, heading);
-  let perimeter = 0;
-  for (let index = 0; index < points.length; index++) {
-    const from = points[index], to = points[(index + 1) % points.length];
-    perimeter += Math.hypot(to[0] - from[0], to[1] - from[1]);
-  }
-  const shell = {points, cladding: offsetOutline(points, FACADE_OFFSET_METRES), curved: designPlatform?.outline_m?.length >= 3,
-    texture: outlineTexture(outline, bounds), width_m: width, depth_m: depth, perimeter_m: perimeter};
-  if (platform) shells.set(platform, {heading, shell});
-  return shell;
-}
 
 export function localToWorld(C, frame, points, height = 0) {
   const origin = C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, height);
@@ -449,40 +353,6 @@ export function followGround(layout, pose, heightAt) {
   return {reference, top: reference === 'lowest' ? min : reference === 'mean' ? mean : max, bottom: min, min, max, mean};
 }
 
-// The charging cabinets a layout carries, in local metres: a square building
-// per stand, standing on the deck on the side the layout kept free of taxiways.
-// Returns null when a layout has none, which is how a vertiport saved before
-// them still draws.
-export function chargerBoxes(layout, deckLift = 0) {
-  const chargers = layout?.chargers ?? [];
-  const dims = layout?.dimensions ?? {};
-  const side = Number(dims.charger_size_m), height = Number(dims.charger_height_m);
-  if (!chargers.length || !(side > 0) || !(height > 0)) return null;
-  return {side, height, heading: Number(layout.frame?.heading_deg) || 0,
-    centres: chargers.map(charger => charger.center_m), lift: deckLift + height / 2};
-}
-
-// What the people side of a layout puts on the deck, in local metres: the runs
-// of edge protection right round it, and the boarding shelter beside each
-// stand's charging cabinet. The layout decided all of it; this only reports it
-// in the shape the scene draws.
-export function deckFurniture(layout) {
-  const barrier = layout?.barrier;
-  const runs = (barrier?.runs_m ?? []).filter(run => Array.isArray(run) && run.length >= 2);
-  const height = Number(barrier?.height_m) || 0;
-  const boarding = (layout?.boarding_points ?? []).filter(point => point?.center_m && point.size_m);
-  if (!runs.length && !boarding.length) return null;
-  return {
-    heading: Number(layout?.frame?.heading_deg) || 0,
-    barrier: height > 0 && runs.length ? {height, runs} : null,
-    // A stand with a lounge is drawn as its lounge (the core is inside it), turned the way the layout says.
-    boarding: boarding.map(point => (point.lounge?.center_m && point.lounge.size_m ? {id: point.id, gate: point.gate,
-      centre: point.lounge.center_m, size: point.lounge.size_m, height: Number(point.lounge.height_m) || 3.6,
-      kind: 'lounge', bearing: Number(point.lounge.bearing_deg) || 0} : {id: point.id, gate: point.gate,
-      centre: point.center_m, size: point.size_m, height: Number(point.height_m) || 2.8, kind: 'core'})),
-  };
-}
-
 // Local ENU surfaces used both by the moving Cesium preview and camera exports.
 export function deckSurfaces(layout, shell = shellOf(layout)) {
   // Rows from the buried foot to the top of the clad wall: the lowest band
@@ -511,8 +381,10 @@ class FollowPreview {
     const mesh = deckSurfaces(layout, shell);
     this.slab = scene.primitives.add(this.textured(mesh.sides, facade));
     this.deck = scene.primitives.add(this.textured(mesh.cap, painted.canvas));
-    // Every cabinet in one primitive: they share a face, so only their places differ.
-    const boxes = cabinets && chargerBoxes(layout, DECK_LIFT_METRES);
+    // What stands on the deck is the placed vertiport's own kit: charging stations, lounges, the net and the balustrade.
+    this.kits = DeckKits.able(C, scene) ? new DeckKits(C, scene) : null;
+    // Without it, every cabinet in one primitive: they share a face, so only their places differ.
+    const boxes = !this.kits && cabinets && chargerBoxes(layout, DECK_LIFT_METRES);
     this.boxes = boxes ? scene.primitives.add(new C.Primitive({
       geometryInstances: boxInstances(C, boxes),
       appearance: new C.MaterialAppearance({materialSupport: C.MaterialAppearance.MaterialSupport.TEXTURED,
@@ -549,6 +421,7 @@ class FollowPreview {
     this.slab.modelMatrix = matrix;
     this.deck.modelMatrix = C.Matrix4.clone(matrix, new C.Matrix4());
     if (this.boxes) this.boxes.modelMatrix = C.Matrix4.clone(matrix, new C.Matrix4());
+    this.kits?.set(PREVIEW_ID, () => deckKitOf(this.layout, `vertiport:${PREVIEW_ID}:`), {layout: this.layout, matrix});
     this.bases?.set(PREVIEW_ID, {mesh: this.base, key: 'preview',
       matrix: C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(pose.longitude, pose.latitude, ground.top), undefined, new C.Matrix4()),
       far: this.far ?? NEAR_METRES * 2});
@@ -558,11 +431,13 @@ class FollowPreview {
   setVisible(visible) {
     this.slab.show = visible; this.deck.show = visible;
     if (this.boxes) this.boxes.show = visible;
+    this.kits?.setVisible(visible);
     this.bases?.setVisible(visible);
   }
   destroy() {
     this.scene.primitives.remove(this.slab); this.scene.primitives.remove(this.deck);
     if (this.boxes) this.scene.primitives.remove(this.boxes);
+    this.kits?.destroy();
     this.bases?.destroy();
   }
 }
@@ -648,11 +523,19 @@ export class VertiportLayer {
     this.names = VertiportNames.fits(C, viewer.scene) ? new VertiportNames(C, viewer.scene, {near: () => this.detailDistance,
       changed: () => {this.revision = (this.revision ?? 0) + 1;}}) : null;
     // The colonnade, terrace and steps of every placed building.
-    this.bases = viewer.scene?.primitives && C.Primitive ? new BaseStructures(C, viewer.scene, {paced: this.paced}) : null;
+    // Their meshes, and what stands on the decks, are put together beside the frame.
+    this.meshes = this.paced ? new MeshAhead({arrived: () => this.scene.requestRender?.()}) : null;
+    this.bases = viewer.scene?.primitives && C.Primitive ? new BaseStructures(C, viewer.scene, {paced: this.paced, ahead: this.meshes}) : null;
+    // Outlines of the neighbouring buildings that stand on a plot, by its layout (setNeighbours).
+    this.neighbours = new WeakMap();
     this.pilotDetail = viewer.scene?.primitives && typeof C.Material === 'function' ? new VertiportPilotDetail(C, viewer.scene, createCanvas) : null;
     this.facilityDetail = viewer.scene?.primitives ? new VertiportFacilityDetail(C, viewer.scene) : null;
+    // The barrier, net arms, light bodies, fire equipment, sign frames and far facilities of every deck that is up.
+    this.deckKits = DeckKits.able(C, viewer.scene) ? new DeckKits(C, viewer.scene, {ahead: this.meshes}) : null;
     // The storey under each deck, stood up only while somebody is there to walk it.
-    this.terminals = new TerminalShells(C, this.entities);
+    this.terminals = new TerminalShells(C, this.entities, {
+      furnish: this.bases && C.DrawCommand && C.VertexArray && C.Texture ? (id, place, ready) => this.furnishTerminal(id, place, ready) : null,
+      opened: (id, open) => this.openStorey(id, open)});
     // ...and the life in it: the schedule on the wall and the people it puts
     // in the room. Both are fed from one answer, so they cannot disagree.
     this.terminalPeople = null; this.terminalBoard = null;
@@ -674,6 +557,56 @@ export class VertiportLayer {
     return up;
   }
 
+  // The finished interior of one deck: the kit is fetched once for the page, the floor put together off the frame.
+  furnishTerminal(id, {layout, deckTop}, ready) {
+    const held = {room: null, gone: false,
+      setVisible(value) {if (this.room) this.room.show = value;},
+      destroy: () => {held.gone = true; if (held.room) this.scene.primitives.remove(held.room); held.room = null;}};
+    terminalKit().then(kit => {
+      if (held.gone) return;
+      held.room = this.scene.primitives.add(new TerminalInterior(this.C, this.scene, {layout, kit, createCanvas: this.createCanvas,
+        floor: deckTop - (Number(layout.terminal?.floor_drop_m) || 0), near: handheld() ? .5 : 1, onReady: ready}));
+      held.room.show = this.visible !== false;
+      if (this.terminalSaid) held.room.tell(this.boardCanvas, gateSigns(this.terminalBoard));
+      this.scene.requestRender?.();
+    }).catch(error => console.warn('Terminal interior unavailable', id, error));
+    return held;
+  }
+  // While that interior stands, the building outside leaves its place free: the glazed storey, the ribs and the shaft
+  // that would run through the room, and the top of the solid behind the walls, where the escalators come up.
+  openStorey(id, open) {
+    const record = this.records.get(id), plan = record && massingOf(record.layout)?.plan, held = this.bases?.byId.get(id);
+    const mass = this.entities.getById(`vertiport:${id}:mass`);
+    if (!plan) return;
+    if (mass?.polygon) mass.polygon.extrudedHeight = this.deckTop(id) - (plan.height_m - plan.wall_top_m) - (open ? STOREY_OPEN_M : 0);
+    if (held) this.bases.set(id, {mesh: baseSource(record.layout, open, this.plotOf(id)).build, key: held.key, matrix: held.primitive.modelMatrix, far: held.far, fade: held.fade, now: true});
+    this.scene.requestRender?.();
+  }
+
+  // The ground a forecourt is made for: how far it falls below the doors, in all and place by place along the edge of the
+  // plot, and who stands on it. Whole and half metres: a terrain that comes in a little finer is the same forecourt.
+  plotOf(id, ground = this.grounds.get(id)) {
+    const taken = this.neighbours.get(this.records.get(id)?.layout);
+    return {drop: ground ? Math.max(0, Math.ceil(ground.top - ground.bottom - .3)) : 0,
+      rim: ground?.rim?.map(([x, y, height]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round((ground.top - height) * 2) / 2]) ?? null,
+      taken: taken?.length ? taken : null};
+  }
+  // The buildings that stand on the plots, once the map knows them (globe.js clipHostBuildings): `found` maps a layout to
+  // outlines in degrees. A forecourt that is up and has to give way is made anew beside the frame.
+  setNeighbours(found) {
+    for (const [id, record] of this.records) {
+      const {layout} = record, rings = found.get(layout);
+      if (!rings) continue;
+      const {longitude, latitude} = layout.frame, north = 111320, east = north * Math.cos(latitude * Math.PI / 180);
+      const local = rings.map(ring => ring.map(([x, y]) => [Math.round((x - longitude) * east * 10) / 10, Math.round((y - latitude) * north * 10) / 10]));
+      if (JSON.stringify(local) === JSON.stringify(this.neighbours.get(layout) ?? [])) continue;
+      this.neighbours.set(layout, local);
+      const held = this.bases?.byId.get(id) ?? this.bases?.waiting.get(id);
+      const mesh = held && baseSource(layout, this.terminals.rooms.get(id)?.ready === true, this.plotOf(id))?.build;
+      if (mesh) this.bases.set(id, {mesh, key: held.key, matrix: held.matrix ?? held.primitive.modelMatrix, far: held.far, fade: held.fade});
+    }
+  }
+
   // What the deck's board says, and therefore who is standing where. One
   // answer drives both: a second reading of 'who is waiting' would drift
   // from the first within a minute.
@@ -681,6 +614,14 @@ export class VertiportLayer {
     const record = this.records.get(id), plan = record?.layout?.terminal?.plan;
     if (!this.terminals.has(id) || !plan) return 0;
     this.terminalBoard = board ?? null;
+    const signs = gateSigns(board), room = this.terminals.rooms.get(id)?.held?.room;
+    const said = JSON.stringify([id, board?.clock, board?.departures, board?.arrivals]);
+    if (said !== this.terminalSaid) {
+      this.boardCanvas ??= this.createCanvas(1, 1);
+      paintBoard(this.boardCanvas, board, {title: record.name || '운항 시간표', now: board?.clock ?? ''});
+      this.terminalSaid = said;
+      room?.tell(this.boardCanvas, signs);
+    }
     const face = this.entities.getById(`vertiport:${id}:terminal:board:face`);
     if (face?.wall) {
       this.boardCanvas ??= this.createCanvas(1, 1);
@@ -692,12 +633,11 @@ export class VertiportLayer {
     }
     // Each gate says which flight it is boarding, so standing at one tells
     // you what the wall a hundred metres away would have.
-    const signs = gateSigns(board);
     for (const lounge of plan.lounges ?? []) {
       const sign = this.entities.getById(`vertiport:${id}:terminal:lounge:${lounge.id}:sign`);
       if (sign?.label) sign.label.text = signs.get(lounge.gate) ?? `${lounge.gate} 탑승 대기`;
     }
-    const people = peopleOn(plan, {waiting});
+    const people = peopleOn(concourse(record.layout.terminal), {waiting});
     return this.terminalPeople?.show(people, record.layout.frame, this.deckTop(id) - (Number(record.layout.terminal?.floor_drop_m) || 0)) ?? 0;
   }
   // The vertiport a scene pick landed on, or null for anything else. Entity
@@ -912,12 +852,12 @@ export class VertiportLayer {
   // The picture on a wall or a deck, taking the light the building takes.
   // A faint one (being edited) and a Cesium without custom materials keep the
   // plain image material.
-  picture(image, tint, at, repeat) {
+  picture(image, tint, at, repeat, wall = null) {
     const C = this.C;
     if (tint.transparent || !litImageReady(C) || !C.Ellipsoid?.WGS84?.geodeticSurfaceNormal) {
       return new C.ImageMaterialProperty({image, ...(repeat ? {repeat} : {}), ...tint});
     }
-    return new LitImageMaterialProperty(C, {image, repeat, scene: this.scene,
+    return new LitImageMaterialProperty(C, {image, repeat, scene: this.scene, wall,
       up: C.Ellipsoid.WGS84.geodeticSurfaceNormal(at, new C.Cartesian3()), lit: () => this.sunLit});
   }
   groundKey(frame) {return `${frame.latitude},${frame.longitude},${frame.altitude_m ?? ''}`;}
@@ -955,6 +895,7 @@ export class VertiportLayer {
     const standing = next < this.detailDistance && Boolean(this.removeDeckCheck);
     this.detailDistance = next;
     this.facilityDetail?.setDetailDistance(next);
+    this.deckKits?.setFar(Math.min(next, DECK_KIT_REACH_M));
     const C = this.C;
     for (const [id, entities] of this.owned) for (const entity of entities) {
       const part = String(entity.id).slice(`vertiport:${id}:`.length);
@@ -1011,9 +952,13 @@ export class VertiportLayer {
       return {reference, top: frame.altitude_m, bottom: frame.altitude_m, min: frame.altitude_m, max: frame.altitude_m, mean: frame.altitude_m};
     }
     const points = geographicPoints(frame, groundSamplePoints(layout));
-    let heights = [];
+    // The edge of the plot is asked for with them. It says how the forecourt meets the street, never where the deck goes.
+    const edge = rimPoints(layout);
+    let heights = [], rim = null;
     try {
-      heights = ((await this.groundHeights(points)) ?? []).filter(Number.isFinite);
+      const all = (await this.groundHeights([...points, ...geographicPoints(frame, edge)])) ?? [];
+      heights = all.slice(0, points.length).filter(Number.isFinite);
+      rim = edge.map(([x, y], index) => [x, y, all[points.length + index]]).filter(place => Number.isFinite(place[2]));
     } catch {heights = [];}
     const uncertain = heights.length * 2 < points.length;
     if (uncertain) heights = heights.concat(this.shownGround(frame, points));
@@ -1021,7 +966,7 @@ export class VertiportLayer {
     if (!heights.length) return {reference, top: 0, bottom: 0, min: 0, max: 0, mean: 0, uncertain: true};
     const min = Math.min(...heights), max = Math.max(...heights), mean = heights.reduce((a, b) => a + b, 0) / heights.length;
     const top = reference === 'lowest' ? min : reference === 'mean' ? mean : max;
-    return {reference, top, bottom: min, min, max, mean, ...(uncertain ? {uncertain: true} : {})};
+    return {reference, top, bottom: min, min, max, mean, ...(rim?.length > 8 ? {rim} : {}), ...(uncertain ? {uncertain: true} : {})};
   }
   // The ground the map is already showing under these points, or nothing when
   // the camera is too far from them for what it shows to be believed.
@@ -1059,7 +1004,7 @@ export class VertiportLayer {
   geometryState(layout, ground) {
     const thickness = Math.max(0, Number(layout.platform?.height_m) || 0);
     const top = ground.top + thickness, base = ground.bottom - Math.max(3, thickness);
-    return {top, base, surface: top + 0.02, world: layoutToWorld(this.C, layout, top)};
+    return {top, base, ground, surface: top + 0.02, world: layoutToWorld(this.C, layout, top)};
   }
   // Following: `dynamic` wraps every value in a callback so a moved pose is
   // picked up each frame without rebuilding the entities.
@@ -1074,6 +1019,7 @@ export class VertiportLayer {
       // How far below the deck the clad wall stops: nothing for a plain
       // platform, the glazed storey and the slab for a building.
       const crown = plan ? plan.height_m - plan.wall_top_m : 0;
+      const open = this.terminals.rooms.get(id)?.ready === true;
       const cladding = plan ? localToWorld(C, record.layout.frame, massing.shell.cladding, state.top) : state.world.cladding;
       if (plan) {
         // The deck is a slab of its own, oversailing the building: the edge
@@ -1088,7 +1034,7 @@ export class VertiportLayer {
         // what stays visible is the part of a slope they do not reach.
         descriptions.push({id: prefix + 'mass', polygon: {
           hierarchy: new C.PolygonHierarchy(localToWorld(C, record.layout.frame, plan.mass, state.top)),
-          height: state.base, extrudedHeight: state.top - crown, material: this.color(facade.foundation, fade),
+          height: state.base, extrudedHeight: state.top - crown - (open ? STOREY_OPEN_M : 0), material: this.color(facade.foundation, fade),
           distanceDisplayCondition: within(NEAR_METRES * 4)}});
       } else {
       // The mass: the rounded footprint from below the lowest ground to the
@@ -1111,13 +1057,14 @@ export class VertiportLayer {
           const positions = span.indices.map(at => cladding[at]);
           descriptions.push({id: `${prefix}facade:${index}`, wall: {positions,
             minimumHeights: positions.map(() => foot), maximumHeights: positions.map(() => head),
-            material: this.picture(span.canvas, tint, state.world.origin, new C.Cartesian2(1, 1)),
+            material: this.picture(span.canvas, tint, state.world.origin, new C.Cartesian2(1, 1),
+              wallMeasures(facade.profile, plan?.relief, span, facade.height, plan ? {over: plan.over_m, up: crown - plan.slab_m} : {})),
             distanceDisplayCondition: within(this.detailDistance * 2)}});
         });
       }
       // The building entrance and its forecourt share a batched ground mesh.
       if (this.bases) {
-        const mesh = baseSource(record.layout)?.build;
+        const mesh = baseSource(record.layout, open, this.plotOf(id, state.ground))?.build;
         const frame = record.layout.frame;
         this.bases.set(id, mesh ? {
           // Not the height: a deck whose ground is measured again is moved with everything on it, not built again.
@@ -1149,7 +1096,7 @@ export class VertiportLayer {
     // one point collection rather than as entities, because a lit field is
     // thousands of them.
     if (this.lights) {
-      const lamps = lampsFor(record.layout);
+      const lamps = lampsOf(record.layout);
       this.lights.set(id, record.layout,
         lamps.length ? localToWorld(C, record.layout.frame,
           lamps.map(lamp => [...lamp.point, elevationOf(lamp.kind)]), state.surface) : [],
@@ -1215,7 +1162,7 @@ export class VertiportLayer {
     this.entities.suspendEvents?.();
     try{
       if(group==='structure')this.bases?.clear(id);
-      else this.facilityDetail?.clearPort(id);
+      else {this.facilityDetail?.clearPort(id); this.deckKits?.clear(id);}
       const keep=[];
       for(const e of this.owned.get(id))if(entry[group].has(e.id))this.entities.remove(e);else keep.push(e);
       this.owned.set(id,keep);
@@ -1241,7 +1188,7 @@ export class VertiportLayer {
       const deck=!entry.deck&&d<=deckLimit+margin(deckLimit,1000);
       if(structure||deck)wanting.push({id,entry,metres:d,structure,deck});
     }
-    this.decksPending=wanting.length+(this.bases?.pending??0);
+    this.decksPending=wanting.length+(this.bases?.pending??0)+(this.deckKits?.pending??0);
     // A frame that lets something go does not build as well.
     if(this.releaseLeft(leaving,wanting.length>0)&&this.paced&&!this.covered){this.lastDeckFrame=frame;return;}
     if(!wanting.length)return;
@@ -1307,16 +1254,21 @@ export class VertiportLayer {
           distanceDisplayCondition: within(this.detailDistance)}});
       }
     }
-    const boxes = chargerBoxes(record.layout, 0.02);
+    const boxes = chargerBoxes(record.layout, 0.02), furniture = deckFurniture(record.layout), kits = this.deckKits;
+    if (kits) {
+      const {layout} = record, {frame} = layout;
+      kits.set(id, () => deckKitOf(layout, prefix), {layout, fade, now: !this.paced || kits.has(id), job: {part: 'kit', layout, prefix}, far: Math.min(this.detailDistance, DECK_KIT_REACH_M),
+        matrix: C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, state.top), undefined, new C.Matrix4())});
+    }
     if (boxes) {
       // Small square buildings standing on the deck beside their stands; the
       // layout already chose the side that keeps them off the taxiway.
-      const heading = C.Math.toRadians(boxes.heading);
       const positions = localToWorld(C, record.layout.frame, boxes.centres, state.top + boxes.lift);
       record.layout.chargers.forEach((charger, index) => {
         const position = positions[index];
-        const orientation=C.Transforms.headingPitchRollQuaternion(position,new C.HeadingPitchRoll(heading,0,0));
+        const orientation=C.Transforms.headingPitchRollQuaternion(position,new C.HeadingPitchRoll(C.Math.toRadians(boxes.headings[index]),0,0));
         const size=[boxes.side,boxes.side,boxes.height];
+        if(kits){descriptions.push({id:`${prefix}charger:${charger.id}`,position,orientation,aerodtFacility:{kind:'charger',size,fade,standIn:id}});return;}
         descriptions.push({id:`${prefix}charger:${charger.id}`,position,orientation,
           box:{dimensions:new C.Cartesian3(boxes.side*.84,boxes.side*.84,boxes.height*.9),
             material:this.color('#8aa9b1',.82*fade),outline:true,outlineColor:this.color('#344c56',fade),
@@ -1326,10 +1278,9 @@ export class VertiportLayer {
     }
     // The people side: edge protection right round the deck, and the shelter
     // people come out of beside each stand's cabinet.
-    const furniture = deckFurniture(record.layout);
     if (furniture) {
       const heading = C.Math.toRadians(furniture.heading);
-      if (furniture.barrier) {
+      if (furniture.barrier && !kits) {
         const {height, runs} = furniture.barrier;
         runs.forEach((run, index) => {
           const positions = localToWorld(C, record.layout.frame, run, state.top);
@@ -1352,11 +1303,13 @@ export class VertiportLayer {
         // A lounge's long side lies along its own bearing (east is a bearing of 90); a bare core turns with the deck.
         const turn=point.kind==='lounge'?C.Math.toRadians(point.bearing-90):heading;
         const orientation=C.Transforms.headingPitchRollQuaternion(position,new C.HeadingPitchRoll(turn,0,0));
+        const facility={kind:point.kind==='lounge'?(point.party?'party':'lounge'):'boarding',size:[point.size[0],point.size[1],point.height],fade};
+        if(kits&&point.kind==='lounge'){descriptions.push({id:`${prefix}boarding:${point.id}`,position,orientation,aerodtFacility:{...facility,standIn:id}});continue;}
         descriptions.push({id:`${prefix}boarding:${point.id}`,position,orientation,
           box:{dimensions:new C.Cartesian3(point.size[0]*.95,point.size[1]*.95,point.height*.78),
             material:this.color('#a9b9b2',.58*fade),outline:true,outlineColor:this.color('#567171',fade),
             distanceDisplayCondition:within(Math.min(this.detailDistance,3000))},
-          aerodtFacility:{kind:point.kind==='lounge'?'lounge':'boarding',size:[point.size[0],point.size[1],point.height],fade}});
+          aerodtFacility:facility});
       }
     }
     return descriptions;
@@ -1365,8 +1318,12 @@ export class VertiportLayer {
     // `revision` counts every change to what is drawn (see RouteLayer.add).
     this.revision = (this.revision ?? 0) + 1;
     const facilities=[];
-    const created = descriptions.map(description => {
+    const created = descriptions.flatMap(description => {
       const {aerodtFacility,...drawing}=description;
+      const facility=fallback=>facilities.push({id:drawing.id,kind:aerodtFacility.kind,position:drawing.position,
+        orientation:drawing.orientation,size:aerodtFacility.size,fade:aerodtFacility.fade,standIn:Boolean(aerodtFacility.standIn),fallback});
+      // What the deck kit already draws for the far view has no box of its own: the piece in the kit comes and goes.
+      if(aerodtFacility?.standIn){facility(this.deckKits.standIn(aerodtFacility.standIn,drawing.id));return [];}
       // A common nameplate across measured, pending and moving sites. Keep
       // the dark border on the pin itself, clear of bright satellite imagery.
       if (drawing.label && /:(marker|name)$/.test(drawing.id)) {
@@ -1380,8 +1337,7 @@ export class VertiportLayer {
       const entity = this.entities.add(drawing);
       entity.show = this.visible;
       if(entity.label)entity.label.show=this.labelsVisible!==false;
-      if(aerodtFacility)facilities.push({id:entity.id,kind:aerodtFacility.kind,position:drawing.position,
-        orientation:drawing.orientation,size:aerodtFacility.size,fade:aerodtFacility.fade,fallback:entity});
+      if(aerodtFacility)facility(entity);
       return entity;
     });
     if(append)this.owned.get(id).push(...created);
@@ -1418,6 +1374,7 @@ export class VertiportLayer {
     finally {this.entities.resumeEvents?.();}
     // The building's base was left standing to be moved (BaseStructures.set). Not where its walls stay down this time.
     if (this.deckDetails.has(id) && !this.deckDetails.get(id).structure) this.bases?.clear(id);
+    if (this.deckDetails.has(id) && !this.deckDetails.get(id).deck) this.deckKits?.clear(id);
   }
   // A preview at a cursor pose {latitude, longitude, height}. The deck sits on
   // the highest ground under the whole footprint (measured from loaded tiles),
@@ -1436,7 +1393,7 @@ export class VertiportLayer {
     this.following = layout;
     this.followPreview = painted && shell && this.scene?.primitives
       ? new FollowPreview(this.C, this.scene, layout, shell, painted,
-        elevationAtlas(this.facade(layout, shell).elevations, this.createCanvas), this.cabinets(), this.visible) : null;
+        elevationAtlas(this.facade(layout, shell).elevations, this.createCanvas), DeckKits.able(this.C, this.scene) ? null : this.cabinets(), this.visible) : null;
     this.add(PREVIEW_ID, this.followLabels(PREVIEW_ID, record));
     this.moveFollow(pose);
     // A following preview is measured too, so the panel can show the ground
@@ -1573,6 +1530,8 @@ export class VertiportLayer {
         if(!Array.isArray(outline)||outline.length<3)return;
         blocks.push({id:`${id}:block:${index}`,level:-1,outline:ring(outline,floor)});
       });
+      interiorBlocks(record.layout).forEach((outline,index)=>
+        blocks.push({id:`${id}:fitting:${index}`,level:-1,outline:ring(outline,floor)}));
       for(const core of terminal.cores??[]){
         if(!Array.isArray(core?.center_m)||!Array.isArray(core?.size_m))continue;
         // A square of the door's longer side, square to east and north. The
@@ -1602,13 +1561,13 @@ export class VertiportLayer {
   surfaceVersion(id) {
     return `${this.versions.get(id) ?? 0}:${this.deckTop(id) ?? 'unplaced'}`;
   }
-  // Where the cabinet a charging connection names stands, for the cable that
+  // Where the cabinet a charging connection names (or the stand it is at) stands, for the cable that
   // leaves it: its centre, the height of its cable track (mid-height, in the
   // displayed deck's frame), its footprint side and the heading it is turned
   // to. Null for a cabinet this layer has not placed.
   chargerCabinet(connection) {
     const record = this.records.get(connection?.vertiport_id);
-    const charger = record?.layout?.chargers?.find(item => item.id === connection?.charger_id);
+    const charger = record?.layout?.chargers?.find(item => connection?.charger_id ? item.id === connection.charger_id : item.gate === connection?.gate);
     const boxes = charger && chargerBoxes(record.layout, 0.02);
     const top = boxes ? this.deckTop(connection.vertiport_id) : null;
     const centre = charger?.center_m;
@@ -1620,7 +1579,8 @@ export class VertiportLayer {
       const carto = this.C.Cartographic.fromCartesian(localToWorld(this.C, record.layout.frame, [centre], 0)[0]);
       if (carto) {longitude = carto.longitude * 180 / Math.PI; latitude = carto.latitude * 180 / Math.PI;}
     }
-    return {longitude, latitude, altitude: top + boxes.lift, side: boxes.side, height: boxes.height, heading_deg: boxes.heading};
+    return {longitude, latitude, altitude: top + boxes.lift, side: boxes.side, height: boxes.height,
+      heading_deg: boxes.headings[record.layout.chargers.indexOf(charger)], outlet_m: CHARGER_OUTLET_M * boxes.side / CHARGER_M[0]};
   }
   surfaceOffset(reference,position) {
     if(!reference)return 0;
@@ -1674,6 +1634,7 @@ export class VertiportLayer {
     if (this.jewels) this.jewels.visible = this.visible;
     if (this.names) this.names.visible = this.visible;
     this.bases?.setVisible(this.visible);
+    this.deckKits?.setVisible(this.visible);
     this.pilotDetail?.setVisible(this.visible);
     this.terminals?.setVisible(this.visible);
     if (!this.visible) this.terminalPeople?.hide();
@@ -1691,6 +1652,8 @@ export class VertiportLayer {
     this.basesWaited = busy ? (this.basesWaited ?? 0) + 1 : 0;
     this.bases?.tick(!busy, this.covered ? COVERED_STAGING_MS : 0);
     this.followPreview?.bases?.tick();
+    this.followPreview?.kits?.tick();
+    this.deckKits?.tick();
     this.pilotDetail?.setLit(this.sunLit);
     this.pilotDetail?.tick();
     return Boolean(this.lights?.tick(seconds, atmosphere));
@@ -1714,7 +1677,7 @@ export class VertiportLayer {
     this.annotations.delete(id);
     if(!keepRecord)this.facilityDetail?.clearPort(id);
     this.lights?.clear(id);
-    if (!keepBase) this.bases?.clear(id);
+    if (!keepBase) {this.bases?.clear(id); this.deckKits?.clear(id);}
     this.pilotDetail?.clear(id);
     this.terminals?.clear(id);
     if (!keepRecord) {
@@ -1729,5 +1692,5 @@ export class VertiportLayer {
     if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   clear() {for (const id of [...new Set([...this.owned.keys(), ...this.records.keys()])]) this.remove(id);}
-  destroy() {this.removeDeckCheck?.();this.removeDeckCheck=null;this.aprons?.destroy();this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.jewels?.destroy(); this.names?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
+  destroy() {this.removeDeckCheck?.();this.removeDeckCheck=null;this.aprons?.destroy();this.meshes?.destroy();this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.jewels?.destroy(); this.names?.destroy(); this.bases?.destroy(); this.deckKits?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
 }

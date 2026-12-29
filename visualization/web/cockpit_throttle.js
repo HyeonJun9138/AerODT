@@ -9,24 +9,24 @@ export {leverAngle};
 // number -- so the lever is never a fourth opinion about the power setting, it
 // is the picture of the one that exists.
 //
-// Placement is derived from the NAV screen's own frame, not from metres: the
-// airframes differ in size and are unitless, and the screen is the one thing in
-// the profile that is already sized to the cabin it sits in.
+// Placement and size are derived from the NAV screen's own frame: the airframes
+// are unitless, and the screen is the one thing in the profile whose real size is
+// known in all of them.
 const ID = 'cockpit-throttle';
 const DIGITS=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'];
-// Geometry shares the stationary base batch: no floating HUD or extra draw call.
-function readoutMesh(C,m,w,h){
- const parts=[m.box([w*.32,h*.035,h*.15],[0,-h*.012,h*.285],'#303b42'),
-  m.box([w*.285,h*.006,h*.12],[0,h*.009,h*.285],'#07151b')];
- const segments={a:[0,-.035,.036,.007],b:[.019,-.018,.007,.027],c:[.019,.018,.007,.027],
-  d:[0,.035,.036,.007],e:[-.019,.018,.007,.027],f:[-.019,-.018,.007,.027],g:[0,0,.036,.007]};
+// The percentage beside the quadrant, in metres in the lever's own frame: a small lit
+// window on the console unit, painted dark there by cockpit_module.py.
+const WINDOW={x:-.0661,y:-.0062,z:.0700};
+function readoutMesh(m){
+ const {x:X,y:Y,z:Z}=WINDOW,parts=[m.box([.0440,.0050,.0240],[X,Y-.0022,Z],'#2b2f33'),m.box([.0400,.0010,.0200],[X,Y+.0004,Z],'#07151b')];
+ const segments={a:[0,-.0056,.0050,.0012],b:[.0031,-.0028,.0012,.0044],c:[.0031,.0028,.0012,.0044],
+  d:[0,.0056,.0050,.0012],e:[-.0031,.0028,.0012,.0044],f:[-.0031,-.0028,.0012,.0044],g:[0,0,.0050,.0012]};
  for(let digit=0;digit<3;digit++)for(const [segment,[x,z,dx,dz]] of Object.entries(segments)){
-  const part=m.box([w*dx,h*.004,h*dz],[w*(-.09+digit*.063+x),h*.015,h*(.285+z)],'#122b31');
+  const part=m.box([dx,.0006,dz],[X-.0135+digit*.0092+x,Y+.0011,Z+z],'#122b31');
   part.id=`${ID}-readout-${digit}-${segment}`;parts.push(part);
  }
- // Percent sign engraved as luminous pixels in the same panel plane.
- for(const [x,z] of [[.098,-.029],[.13,.029],[.128,-.03],[.12,-.015],[.112,0],[.104,.015],[.096,.03]])
-  parts.push(m.box([w*.009,h*.004,h*.011],[w*x,h*.015,h*(.285+z)],'#71e0c4'));
+ for(const [x,z] of [[.0120,-.0045],[.0170,.0045],[.0166,-.0046],[.0156,-.0023],[.0145,0],[.0134,.0023],[.0124,.0046]])
+  parts.push(m.box([.0014,.0006,.0018],[X+x,Y+.0011,Z+z],'#71e0c4'));
  return parts;
 }
 // Pixels of vertical drag for the full sweep. Measured against the console
@@ -71,6 +71,17 @@ export function throttleFrame(profile) {
   return {anchor, right, up, toward, span: screen.width, rise: screen.height};
 }
 
+// The same place with its size: `metre` is the cabin units one metre takes. The shared
+// cockpit's NAV glass is 0.250276 m wide in every aircraft (cockpit_layout.py). A cabin
+// that records no inceptors hangs them off its displays, where a full-size grip would
+// stand in front of the glass, so there they are drawn smaller.
+const NAV_GLASS_M = .250276, HUNG = .62;
+export function metricFrame(profile, which, fallback) {
+  const frame = inceptorFrame(profile, which, fallback);
+  if (!frame) return frame;
+  return {...frame, metre: frame.span / NAV_GLASS_M * (frame === fallback ? HUNG : 1)};
+}
+
 // Cabin frame -> the space the model matrix expects, with the model's scale
 // folded in, so geometry below can be written in plain cabin units.
 export function leverMatrix(C, frame, scale, angle) {
@@ -86,46 +97,17 @@ export function leverMatrix(C, frame, scale, angle) {
 export class CockpitThrottle {
   constructor(C, scene) {
     this.C = C; this.scene = scene; this.frame = null; this.drag = null;
-    this.base = null; this.lever = null; this.value = 0; this.shown = false;
+    this.base = null; this.lever = null; this.readout = null; this.value = 0; this.shown = false;
   }
-  // Boxes around the hinge at the origin. A GeometryInstance matrix is baked
-  // into the vertices when the primitive is built, which is exactly right here:
-  // these offsets are inside the lever's own frame and never move again. What
-  // moves is the primitive's own matrix, applied at draw time.
+  // The modelled parts stand round the hinge at the origin and never change; what moves
+  // is the primitive's own matrix, applied at draw time.
   // A cockpit that records its thrust lever (cockpit.controls.throttle) has it there, on the
   // left console; otherwise it hangs off the NAV display as before.
-  placement(profile){return inceptorFrame(profile,'throttle',throttleFrame(profile));}
+  placement(profile){return metricFrame(profile,'throttle',throttleFrame(profile));}
   build(frame) {
-    const C=this.C,w=frame.span,h=frame.rise,m=controlMesh(C,ID);
-    const base=[m.box([w*.32,h*.10,h*.40],[0,-h*.055,0],'#303b42'),
-      m.box([w*.30,h*.009,h*.38],[0,-h*.103,0],'#11191e'),
-      m.box([w*.21,h*.025,h*.38],[0,h*.002,0],'#10171b'),
-      m.box([w*.065,h*.006,h*.35],[0,h*.018,0],'#070e12')];
-    for(const x of [-1,1]){
-      // Rounded shoulders flank the travel slot. The flat inboard scale stays
-      // clear of the curved surface so ticks cannot flicker against the guide.
-      base.push(m.oval([w*.022,h*.041,h*.205],[x*w*.139,-h*.005,0],'#71838d'),
-        m.box([w*.043,h*.025,h*.38],[x*w*.100,h*.011,0],'#404f58'),
-        m.box([w*.012,h*.014,h*.33],[x*w*.045,h*.020,0],'#8b9da5'));
-      for(let i=0;i<7;i++)base.push(m.box([w*(i%3===0?.039:.025),h*.004,h*.007],
-        [x*w*.100,h*.0255,(i-3)*h*.052],i===0?'#71e0c4':'#d1dce1'));
-      for(const z of [-1,1])base.push(...m.screw(w*.010,[x*w*.139,h*.016,z*h*.175]));
-    }
-    base.push(...readoutMesh(C,m,w,h));
-    this.hasReadout=true;
-    const axle=C.Matrix3.fromRotationY(Math.PI/2);
-    const lever=[m.cylinder(h*.042,h*.042,w*.17,[0,h*.01,0],'#899ba4',axle),
-      m.box([w*.037,h*.25,w*.028],[0,h*.16,0],'#a5b5bf'),
-      m.box([w*.020,h*.20,w*.030],[0,h*.16,0],'#52636d'),
-      m.oval([w*.108,h*.059,h*.073],[0,h*.315,0],'#283239'),
-      // Curved overmould and metal end caps follow the same moving batch.
-      m.oval([w*.095,h*.022,h*.062],[0,h*.354,h*.002],'#192329')];
-    for(const x of [-1,1])lever.push(
-      m.cylinder(h*.036,h*.036,w*.012,[x*w*.087,h*.315,0],'#7e919a',axle),
-      m.oval([w*.008,h*.030,h*.032],[x*w*.096,h*.315,0],'#37464f'));
-    for(let i=0;i<3;i++)lever.push(m.oval([w*.075,h*.006,h*.009],
-      [0,h*(.29+i*.023),h*.064],'#131d23'));
-    return {base:m.primitive(base,false),lever:m.primitive(lever,true)};
+    const m=controlMesh(this.C,ID,frame.metre);
+    this.readout=m.primitive(readoutMesh(m),false);
+    return {base:m.primitive([m.part('throttle_base')],false),lever:m.primitive([m.part('throttle_grip')])};
   }
   // Called every cockpit frame: the aircraft has moved, and so may the lever.
   update({matrix, scale, profile, throttle, visible = true} = {}) {
@@ -138,19 +120,21 @@ export class CockpitThrottle {
       if (this.frame) {
         const built = this.build(this.frame);
         this.base = built.base; this.lever = built.lever;
-        this.scene?.primitives?.add(this.base); this.scene?.primitives?.add(this.lever);
+        for (const part of this.parts()) this.scene?.primitives?.add(part);
       }
     }
     if (!this.frame || !this.base) return this.hide();
     this.value = clamp(Number.isFinite(throttle) ? throttle : 0, 0, 1);
     C.Matrix4.multiply(matrix, leverMatrix(C, this.frame, scale), this.base.modelMatrix);
     C.Matrix4.multiply(matrix, leverMatrix(C, this.frame, scale, leverAngle(this.value)), this.lever.modelMatrix);
+    if (this.readout) C.Matrix4.clone(this.base.modelMatrix, this.readout.modelMatrix);
     this.updateReadout(throttle);
-    this.base.show = this.lever.show = true; this.shown = true;
+    for (const part of this.parts()) part.show = true;
+    this.shown = true;
     return true;
   }
   updateReadout(throttle){
-    if(!this.hasReadout||!this.base?.ready)return;
+    if(!this.readout?.ready)return;
     const text=Number.isFinite(throttle)?String(Math.round(this.value*100)).padStart(3,' '):'---';
     if(text===this.readoutText)return;
     const C=this.C,on=C.ColorGeometryInstanceAttribute.toValue(C.Color.fromCssColorString('#71e0c4')),
@@ -158,13 +142,14 @@ export class CockpitThrottle {
     for(let digit=0;digit<3;digit++){
       const lit=text[digit]==='-'?'g':DIGITS[Number(text[digit])]??'';
       for(const segment of 'abcdefg'){
-        const attributes=this.base.getGeometryInstanceAttributes(`${ID}-readout-${digit}-${segment}`);
+        const attributes=this.readout.getGeometryInstanceAttributes(`${ID}-readout-${digit}-${segment}`);
         attributes.color=text[digit]!==' '&&lit.includes(segment)?on:off;
       }
     }
     this.readoutText=text;
   }
-  hide() {if (this.base) this.base.show = false; if (this.lever) this.lever.show = false; this.shown = false; return false;}
+  parts() {return [this.base, this.lever, this.readout].filter(Boolean);}
+  hide() {for (const part of this.parts()) part.show = false; this.shown = false; return false;}
   // True when the pointer landed on the lever, which is when the camera must
   // not also start looking around.
   grab(position, throttle) {
@@ -180,9 +165,9 @@ export class CockpitThrottle {
   }
   release() {this.drag = null;}
   remove() {
-    for (const primitive of [this.base, this.lever]) if (primitive) this.scene?.primitives?.remove(primitive);
-    this.hasReadout=false;this.readoutText=null;
-    this.base = this.lever = null; this.shown = false; this.profile=null;this.frame=null;
+    for (const part of this.parts()) this.scene?.primitives?.remove(part);
+    this.readoutText = null;
+    this.base = this.lever = this.readout = null; this.shown = false; this.profile=null;this.frame=null;
   }
   destroy() {this.release(); this.remove(); this.profile = null; this.scene = null;}
 }

@@ -6,7 +6,11 @@ an aircraft away, before it is high and before it has landed.
 
 One thing is not as before: in the strong wind an aircraft that was told to go home or down drifted on for ever and never began. Since 26 December
 it leans against the wind after 15 s (kStopWithinS, drone_flight.cpp), so these flights are compared until then. The KP2A holds its place by itself:
-its flights are compared to the end."""
+its flights are compared to the end.
+
+Since 30 December the estimated battery is used no more once the rotors stand (below a turn a minute, practice_aircraft.cpp): the model lets
+them run down for ever, and at 1e-60 turns a minute they still used it. The five of these flights that end standing on the ground tell 0.15 to
+2.62 % more of it, and nothing else of them has changed. They were recorded anew for that."""
 import importlib.util
 from pathlib import Path
 

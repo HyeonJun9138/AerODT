@@ -46,3 +46,12 @@ test('successful cockpit and external-follow switches hand focus back without re
  v.exit(true);assert.equal(changes,2);assert.equal(v.active,false);assert.equal(layer.plan,plan);assert.equal(layer.model,model);
  layer.model.ready=false;assert.equal(v.enterSingle(),false);assert.equal(changes,2);
 });
+test('a plan that flies itself moves the stick and the lever, a planned flight by hand leaves them to the hands',()=>{
+ const {v,layer}=fixture(),seen=[];v.enterSingle();
+ v.updateHardware=controls=>seen.push(controls);
+ Object.assign(layer.sample,{pitch_deg:-6,roll_deg:15,rotor_radps:50});v.update(5000);
+ const held=seen.at(-1);assert.equal(held.pitch,-.2);assert.equal(held.roll,.5);assert.equal(held.source,'observation');
+ assert.ok(held.throttle>0&&held.throttle<1);
+ v.manualControls=()=>null;layer.sample.manual=true;v.update(6000);
+ assert.equal(v.active,true);assert.equal(seen.at(-1),null);
+});

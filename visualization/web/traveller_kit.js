@@ -23,6 +23,13 @@ export function hash(text) {
   for (let i=0;i<text.length;i++) {h^=text.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0)/4294967296;
 }
+// Two texts that differ in their last letter hash to nearly the same number: every traveller of a party would come with a
+// case, or none of them. Stirred once more, neighbours in a party are as different as strangers.
+const chance=text=>{
+  let h=Math.round(hash(text)*4294967296)|0;
+  h=Math.imul(h^(h>>>16),0x85ebca6b);h=Math.imul(h^(h>>>13),0xc2b2ae35);
+  return ((h^(h>>>16))>>>0)/4294967296;
+};
 
 /**
  * Who the `count` people of a walk are: [{role: 'passenger'|'child', luggage: kind or null, dog: bool}].
@@ -37,8 +44,8 @@ export function partyOf(key, count, kinds={pull:[],hand:[]}) {
   if (hash(`${key}:dog`)<0.15) out[family?count-2:0].dog=true;
   for (let i=0;i<count;i++) {
     if (out[i].role==='child' || out[i].dog) continue;
-    const r=hash(`${key}:bag:${i}`);
-    const pick=list=>list.length?list[Math.floor(hash(`${key}:which:${i}`)*list.length)%list.length]:null;
+    const r=chance(`${key}:bag:${i}`);
+    const pick=list=>list.length?list[Math.floor(chance(`${key}:which:${i}`)*list.length)%list.length]:null;
     out[i].luggage=r<0.5?pick(kinds.pull):r<0.68?pick(kinds.hand):null;
   }
   return out;

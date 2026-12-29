@@ -19,6 +19,8 @@
 
 import {entranceOf, perimeterOf, podiumHeight, pushRing, ringOf} from './vertiport_base.js';
 import {FACADE_BURY_M, facadePlan} from './vertiport_shell.js';
+import {RELIEF, elevationSpans, wallLines, windowGrid} from './vertiport_architecture.js';
+import {NEAR, madeOf, place} from './vertiport_kit.js';
 
 // The lowest deck that has a storey under it worth setting back: below this a
 // platform is a deck edge, and it keeps the plain clad wall it always had.
@@ -32,6 +34,8 @@ export const PAVILION_BELOW_M = 11;
 // How far the parts that stand outside the deck edge reach. The map clears
 // three metres round every outline; all of these stay inside it.
 export const NET_OUT_M = 1.6, TOWER_OUT_M = 2.6;
+// How far in from the deck edge the terminal floor's own glass stands (the layout's `terminal.inset_m`), less a hand.
+export const ROOM_IN_M = 2.85;
 export const TOWER_W_M = 7.2, TOWER_UP_M = 7.4, CAB_M = 2.8, TOWER_BURY_M = 3;
 // Clear of the flying: a tower keeps this far outside every FATO's safety
 // area, and a screen stands only where the deck edge is this far from one.
@@ -46,9 +50,10 @@ const RIB_PITCH_M = 6, MULLION_PITCH_M = 3.2, NET_PITCH_M = 3.1, FLAT_EDGE_M = 6
 // four the painted walls and the ground floor already use, so a warm stone
 // building does not get a cold steel deck edge.
 const SHARED = {
-  mullion: '#c2cacc', netFrame: '#8d969a', post: '#7a8589', rail: '#aab3b6', kick: '#8b959a',
+  mullion: '#c2cacc', post: '#7a8589', rail: '#aab3b6', kick: '#8b959a',
   mast: '#8b9499', lamp: '#f3efd2', net: '#2c3438', screen: '#bfe1ea', void: '#262d31',
   reveal: '#424e53', cap: '#a1b0b4', downlight: '#ffe5bd', batten: '#a47552',
+  window: '#8d999c', plinth: '#8f9490', shoeSteel: '#7c888d', cabWall: '#a9b1b2',
 };
 const STRUCTURE = {
   terminal: {...SHARED, fascia: '#dfe3e2', soffit: '#7f898c', rib: '#c9cfcf', glass: '#3d5a62', sill: '#cfd4d3',
@@ -68,7 +73,7 @@ const STRUCTURE = {
 // mullions and net arms are a few centimetres across: past a couple of
 // kilometres they are under a pixel and only cost triangles.
 const TIER = {
-  mullion: 'detail', netFrame: 'detail', post: 'detail', rail: 'detail', kick: 'detail',
+  mullion: 'detail', post: 'detail', rail: 'detail', kick: 'detail',
   mast: 'detail', lamp: 'detail', net: 'sheer', screen: 'sheer',
   reveal: 'detail', cap: 'detail', downlight: 'detail', batten: 'detail',
 };
@@ -313,10 +318,14 @@ class Parts {
     if (!this.groups.has(name)) this.groups.set(name, {positions: [], normals: [], indices: []});
     return this.groups.get(name);
   }
-  quad(name, a, b, c, d) {
+  // `light` is each corner's share of the sky below 1, and above 1 the lamplight on it (vertiport_materials.js).
+  quad(name, a, b, c, d, light = null) {
     const group = this.into(name), normal = unit(cross(sub(b, a), sub(d, a)));
     const base = group.positions.length / 3;
-    for (const point of [a, b, c, d]) {group.positions.push(point[0], point[1], point[2]); group.normals.push(normal[0], normal[1], normal[2]);}
+    [a, b, c, d].forEach((point, k) => {
+      const l = light ? light[k] : 1;
+      group.positions.push(point[0], point[1], point[2]); group.normals.push(normal[0] * l, normal[1] * l, normal[2] * l);
+    });
     group.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
   // A plate with no thickness, seen from both sides.
@@ -365,9 +374,26 @@ class Parts {
       this.quad(name, corner(from, a, b), corner(from, c, d), corner(to, c, d), corner(to, a, b));
     }
   }
+  // A round member that is thickest in the middle, as a tube worked for buckling is.
+  limb(name, from, to, thick, thin, sides = 14) {
+    const axis = unit(sub(to, from)), s = unit(cross(Math.abs(axis[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1], axis)), t = cross(axis, s), group = this.into(name);
+    const first = group.positions.length / 3, rings = thick === thin ? [[0, thin], [1, thin]]
+      : [[0, thin], [0.32, thick * 0.97], [0.68, thick * 0.97], [1, thin]];
+    for (const [along, radius] of rings) for (let k = 0; k <= sides; k++) {
+      const angle = k / sides * Math.PI * 2, c = Math.cos(angle), d = Math.sin(angle);
+      const n = [0, 1, 2].map(i => s[i] * c + t[i] * d);
+      for (let i = 0; i < 3; i++) {group.positions.push(from[i] + (to[i] - from[i]) * along + n[i] * radius); group.normals.push(n[i]);}
+    }
+    for (let r = 0; r + 1 < rings.length; r++) for (let k = 0; k < sides; k++) {
+      const a = first + r * (sides + 1) + k, b = a + 1, c = b + sides + 1, d = a + sides + 1;
+      group.indices.push(a, b, c, a, c, d);
+    }
+  }
+  kit(name, shape) {place(group => this.into(group), name, shape);}
   finish(meta) {
     const groups = [...this.groups.entries()].filter(([, group]) => group.indices.length).map(([name, group]) => ({
-      name, color: this.palette[name] ?? '#9aa2a8', ...(TIER[name] ? {tier: TIER[name]} : {}),
+      name, color: this.palette[madeOf(name)] ?? '#9aa2a8',
+      ...(name.endsWith(NEAR) ? {tier: 'near'} : TIER[name] ? {tier: TIER[name]} : {}),
       ...(ALPHA[name] ? {alpha: ALPHA[name]} : {}), ...(GLOSS.has(name) ? {gloss: true} : {}),
       positions: group.positions, normals: group.normals, indices: group.indices, triangles: group.indices.length / 3}));
     return {...meta, groups, triangles: groups.reduce((sum, group) => sum + group.triangles, 0)};
@@ -376,18 +402,18 @@ class Parts {
 
 // The deck edge from underneath: the fascia of the slab, its soffit back to
 // the glazed storey, and the ribs that carry the overhang.
-function deckEdge(parts, outline, lobby, plan, blocked) {
+function deckEdge(parts, outline, lobby, plan, blocked, open) {
   const top = plan.height_m, under = top - plan.slab_m;
   // A hand's width proud of the slab the layer draws, so the two never share
   // a pixel, and stopped short of the deck paint.
   parts.band('fascia', pushRing(outline, 0.12), under - 0.06, top - 0.02);
-  parts.flat('soffit', pushRing(outline, 0.12), lobby, under - 0.05, false);
+  parts.flat('soffit', pushRing(outline, 0.12), open ? pushRing(outline, -ROOM_IN_M) : lobby, under - 0.05, false);
   // Folded metal nosing and a recessed light under the drip edge. Both
   // stop below the safety net and leave the deck cap completely unchanged.
   ledge(parts, 'cap', pushRing(outline, .12), .15, under - .09, .18);
   parts.band('reveal', pushRing(outline, .135), under + .09, under + .24);
   parts.flat('downlight', pushRing(outline, .21), pushRing(outline, .025), under - .101, false);
-  const reach = plan.over_m + plan.recess_m - 0.06;
+  const reach = Math.min(plan.over_m + plan.recess_m - 0.06, open ? ROOM_IN_M : Infinity);
   const deep = clamp(0.7, reach * 0.26, 1.5), half = 0.16, crown = under - 0.06;
   for (const sample of trace(outline, RIB_PITCH_M)) {
     if (blocked(sample.point)) continue;
@@ -444,35 +470,109 @@ function ledge(parts, name, ring, out, lowZ, thick) {
   parts.flat(name, outer, ring, lowZ, false);
 }
 
-// Depth on the clad wall. The painted glazing is flat; what stands out from
-// it -- blades, sun shelves, a frame -- is what catches the light.
-function wallRelief(parts, body, plan) {
-  const low = plan.podium_m > 0 ? plan.podium_m + 0.25 : 0.4, high = plan.lobby_floor_m - 0.15;
+// One elevation as a path: a place on it for a fraction of its length, and the way out of the wall there.
+function alongWall(shell, span) {
+  const path = span.indices.map(index => shell.cladding[index]), walked = [0];
+  for (let i = 1; i < path.length; i++) walked.push(walked[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  const total = walked.at(-1);
+  return {flat: path.length === 2, on: fraction => {
+    const want = fraction * total;
+    let i = 1;
+    while (i < path.length - 1 && walked[i] < want) i++;
+    const a = path[i - 1], b = path[i], l = walked[i] - walked[i - 1] || 1, t = (want - walked[i - 1]) / l, way = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    return {point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], normal: [way[1], -way[0]], way};
+  }};
+}
+
+// Depth on the clad wall: a shelf at every floor and upright blades on the lines of the windows, so the glass lies in
+// a recess and a wall seen along its length closes up. A blade is darkest where it meets the wall and at its foot
+// takes the light of the ground floor's lamps.
+function wallRelief(parts, body, plan, heading) {
+  const low = plan.podium_m > 0 ? plan.podium_m + plan.garage_m + 0.05 : 0.4, high = plan.lobby_floor_m - 0.15;
   if (!(high - low >= 3) || plan.relief === 'plain') return;
   const face = facadePlan(plan.wall_m), foot = plan.wall_top_m - plan.wall_m;
   const floors = [];
-  for (let storey = 1; storey < face.storeys; storey++) floors.push(round3(foot + face.plinth_m + storey * face.band_m / face.storeys));
+  for (let storey = 1; storey <= face.storeys; storey++) floors.push(round3(foot + face.plinth_m + storey * face.band_m / face.storeys));
+  const {shelf, blade, every, half} = RELIEF[plan.relief], name = {fins: 'fin', frame: 'frame', garage: 'frame', ledges: 'ledge'}[plan.relief];
   // The cladding stands eight centimetres off the ring; everything here
   // starts from its face, not from inside it.
-  const skin = 0.09;
-  if (plan.relief === 'ledges') {
-    // A shelf on every floor up to five; past that every other one, which is
-    // also how a tall building is banded.
-    const every = floors.length > 5 ? 2 : 1;
-    floors.filter((_, index) => index % every === every - 1)
-      .forEach(z => ledge(parts, 'ledge', pushRing(body, skin), 0.62, z - 0.2, 0.2));
-  } else if (plan.relief === 'fins') {
-    for (const sample of trace(body, 3.6)) {
-      if (sample.room < 1.2) continue;
-      parts.box('fin', sample.point, sample.normal, {width: 0.2, depth: 0.78, offset: skin + 0.39, lowZ: low, highZ: high, back: false});
+  const skin = 0.09, thick = plan.relief === 'frame' ? 0.34 : 0.18, wall = pushRing(body, skin), lip = pushRing(wall, shelf);
+  for (const z of floors) {
+    if (z > high) continue;
+    for (let i = 0; i < lip.length; i++) {
+      const j = (i + 1) % lip.length, a = lip[i], b = lip[j], c = wall[j], d = wall[i];
+      const paint = plan.relief === 'fins' ? 'ledge' : name;
+      parts.quad(paint, up3(a, z - thick), up3(b, z - thick), up3(b, z), up3(a, z));
+      parts.quad(paint, up3(a, z), up3(b, z), up3(c, z), up3(d, z), [1, 1, .6, .6]);
+      parts.quad(paint, up3(d, z - thick), up3(c, z - thick), up3(b, z - thick), up3(a, z - thick), [.35, .35, .8, .8]);
     }
-  } else if (plan.relief === 'frame') {
-    for (const sample of trace(body, 10.5)) {
-      if (sample.room < 1.6) continue;
-      parts.box('frame', sample.point, sample.normal, {width: 1, depth: 0.6, offset: skin + 0.3, lowZ: low, highZ: high, back: false});
+  }
+  if (!plan.clad) return;
+  const upright = (point, normal, wide, deep, zs) => {
+    const way = tangentOf(normal), at = (across, out, z) => [point[0] + way[0] * across + normal[0] * out, point[1] + way[1] * across + normal[1] * out, z];
+    for (let k = 0; k + 1 < zs.length; k++) {
+      const [a, b] = [zs[k], zs[k + 1]], lamp = k === 0 ? 1.55 : 1;
+      parts.quad(name, at(-wide, deep, a), at(wide, deep, a), at(wide, deep, b), at(-wide, deep, b), [lamp, lamp, 1, 1]);
+      parts.quad(name, at(wide, deep, a), at(wide, 0, a), at(wide, 0, b), at(wide, deep, b), [lamp, k ? .5 : 1.3, .5, 1]);
+      parts.quad(name, at(-wide, 0, a), at(-wide, deep, a), at(-wide, deep, b), at(-wide, 0, b), [k ? .5 : 1.3, lamp, 1, .5]);
     }
-    floors.filter((_, index) => index % 2 === 1 || floors.length < 3)
-      .forEach(z => ledge(parts, 'frame', pushRing(body, skin), 0.5, z - 0.55, 0.55));
+  };
+  const zs = high - low > 6 ? [low, low + 3, high] : [low, high];
+  for (const span of elevationSpans(plan.clad, heading)) {
+    if (span.kind === 'corner') {
+      // Round the corner the blades close up into a fluted turn.
+      if (blade > 0) for (const index of span.indices.slice(1, -1)) {
+        const [x, y] = plan.clad.cladding[index], [bx, by] = plan.clad.points[index], l = Math.hypot(x - bx, y - by) || 1;
+        upright([x, y], [(x - bx) / l, (y - by) / l], Math.min(half, .12), blade * .6, zs);
+      }
+      continue;
+    }
+    const {on} = alongWall(plan.clad, span), lines = wallLines(plan.profile, span);
+    if (blade > 0) for (let k = 0; k <= lines; k += every) {
+      const {point, normal, way} = on(k / lines), inward = k === 0 ? half : k === lines ? -half : 0;
+      upright([point[0] + way[0] * inward, point[1] + way[1] * inward], normal, half, blade, zs);
+    }
+    // Shelves that reach this far are hung from one another by slim rods at their edge.
+    if (plan.relief === 'ledges') for (let k = 0; k < lines; k += every) {
+      const {point, normal} = on(k / lines), x = point[0] + normal[0] * (shelf - .10), y = point[1] + normal[1] * (shelf - .10);
+      parts.beam('mullion', [x, y, foot + face.plinth_m], [x, y, Math.min(high, floors.at(-1) - thick)], .07);
+    }
+  }
+}
+
+const near = name => name + NEAR;
+
+// Frames on the painted windows: a head, a sill and the uprights between the panes stand out from the glass.
+function windowFrames(parts, shell, plan, heading) {
+  if (!shell?.cladding) return;
+  const foot = plan.wall_top_m - plan.wall_m;
+  for (const span of elevationSpans(shell, heading)) {
+    const grid = windowGrid(plan.profile, span, plan.wall_m);
+    if (!grid.storeys.length) continue;
+    const {flat, on} = alongWall(shell, span);
+    const at = (from, out, z) => [from.point[0] + from.normal[0] * out, from.point[1] + from.normal[1] * out, z];
+    const group = 'window' + NEAR;
+    for (const {left, right, bays} of grid.groups) {
+      const stops = Array.from({length: bays + 1}, (_, bay) => on(left + (right - left) * bay / bays));
+      // On a straight wall a sill is one length; on a curved one it turns at every pane.
+      const runs = flat ? [[stops[0], stops[bays]]] : stops.slice(1).map((stop, bay) => [stops[bay], stop]);
+      for (const {bottom, top} of grid.storeys) {
+        const low = foot + bottom, high = foot + top;
+        stops.forEach((here, bay) => {
+          const wide = bay === 0 || bay === bays ? .05 : .028, out = bay === 0 || bay === bays ? .17 : .12;
+          const side = (way, reach, z) => {const [x, y] = at(here, reach, z); return [x + here.way[0] * way * wide, y + here.way[1] * way * wide, z];};
+          parts.quad(group, side(-1, out, low), side(1, out, low), side(1, out, high), side(-1, out, high));
+          parts.quad(group, side(1, out, low), side(1, 0, low), side(1, 0, high), side(1, out, high));
+          parts.quad(group, side(-1, 0, low), side(-1, out, low), side(-1, out, high), side(-1, 0, high));
+        });
+        for (const [from, to] of runs) {
+          for (const [z, out] of [[low - .08, .22], [high, .19]]) parts.quad(group, at(from, out, z), at(to, out, z), at(to, out, z + .08), at(from, out, z + .08));
+          parts.quad(group, at(from, .22, low), at(to, .22, low), at(to, 0, low), at(from, 0, low));
+          parts.quad(group, at(from, 0, high), at(to, 0, high), at(to, .19, high), at(from, .19, high));
+          parts.quad(group, at(from, .19, high + .08), at(to, .19, high + .08), at(to, 0, high + .08), at(from, 0, high + .08));
+        }
+      }
+    }
   }
 }
 
@@ -508,18 +608,23 @@ function rakingColumns(parts, outline, plan, blocked) {
   const spread = bowl ? 0.5 : 0.22, size = bowl ? clamp(0.55, plan.height_m * 0.028, 1.2) : clamp(0.3, plan.height_m * 0.034, 0.45);
   const feet = stations(outline, count), left = stations(outline, count, -spread), right = stations(outline, count, spread);
   let stood = 0;
+  const cast = name => (name === 'steel' ? 'shoeSteel' : name === 'shoe' ? 'plinth' : name) + NEAR;
   feet.forEach((foot, index) => {
     const base = off(foot, -footIn);
     if (blocked(foot.point, bowl ? pitch / 2 : 2)) return;
     for (const head of [left[index], right[index]]) {
       const bearing = off(head, -headIn);
-      parts.beam('strut', up3(base, 0.1), up3(bearing, under - 0.1), size);
-      // Steel bearing plate under the slab, wide enough to meet the
-      // inclined members without bringing anything above deck level.
-      parts.box('reveal', bearing, head.normal, {width:size * 1.6, depth:size * 1.6,
-        lowZ:under - .31, highZ:under - .04, top:false, bottom:true});
+      // Six-sided far away; close by a round skin stands around it.
+      const from = up3(base, 0.35), to = up3(bearing, under - 0.1);
+      parts.limb('strut', from, to, size * 0.54, size * 0.385, 6);
+      parts.limb('strut' + NEAR, from, to, size * 0.56, size * 0.4, 14);
+      // The bearing under the slab: a plate with its stiffeners and the housing of the pin.
+      parts.kit('strut_head', {at: up3(bearing, under - 0.05), out: head.normal, scale: [size * 1.05, size * 1.05, size * 1.05], rename: cast});
     }
-    parts.box('shoe', base, foot.normal, {width: size * 2, depth: size * 2, lowZ: -TOWER_BURY_M, highZ: 0.38});
+    // One casting takes both columns, on a plinth carried down to firm ground.
+    const cast_ = size / 0.9;
+    parts.box('shoe', base, foot.normal, {width: 2.36 * cast_, depth: 1.7 * cast_, lowZ: -TOWER_BURY_M, highZ: 0.02, top: false});
+    parts.kit('strut_foot', {at: up3(base, 0), out: foot.normal, scale: [cast_, cast_, cast_], rename: cast});
     stood++;
   });
   return stood;
@@ -528,19 +633,19 @@ function rakingColumns(parts, outline, plan, blocked) {
 // A lift and stair tower outside the deck edge: a shaft from the ground past
 // the deck, a glazed slot up its face, and a cab over the deck with the mast
 // the port's antennas hang on.
-function coreTower(parts, {point, normal}, plan) {
+function coreTower(parts, {point, normal}, plan, open) {
   const top = plan.height_m, under = top - plan.slab_m, head = top + TOWER_UP_M, cab = head - CAB_M;
   const side = tangentOf(normal), back = plan.over_m + plan.recess_m;
-  parts.box('core', point, normal, {width: TOWER_W_M, depth: back + TOWER_OUT_M, offset: (TOWER_OUT_M - back) / 2,
-    lowZ: -TOWER_BURY_M, highZ: under, top: false});
+  const shaft = (depth, lowZ, highZ) => parts.box('core', point, normal, {width: TOWER_W_M, depth: depth + TOWER_OUT_M,
+    offset: (TOWER_OUT_M - depth) / 2, lowZ, highZ, top: false});
+  if (open && back > ROOM_IN_M) {
+    shaft(back, -TOWER_BURY_M, plan.lobby_floor_m - 0.5);
+    shaft(ROOM_IN_M, plan.lobby_floor_m - 0.5, under);
+  } else shaft(back, -TOWER_BURY_M, under);
   parts.box('core', point, normal, {width: TOWER_W_M, depth: TOWER_OUT_M - 0.14, offset: (TOWER_OUT_M + 0.14) / 2,
     lowZ: under, highZ: cab, top: false});
-  parts.box('cab', point, normal, {width: TOWER_W_M + 0.7, depth: TOWER_OUT_M + 0.5, offset: TOWER_OUT_M / 2 - 0.05,
-    lowZ: cab, highZ: head, top: false});
-  parts.box('roof', point, normal, {width: TOWER_W_M + 1.7, depth: TOWER_OUT_M + 1.5, offset: TOWER_OUT_M / 2 - 0.05,
-    lowZ: head, highZ: head + 0.3, bottom: true});
-  parts.box('roof', point, normal, {width: TOWER_W_M + 0.9, depth: TOWER_OUT_M + 0.7, offset: TOWER_OUT_M / 2 - 0.05,
-    lowZ: cab - 0.22, highZ: cab, bottom: true});
+  const out = metres => [point[0] + normal[0] * metres, point[1] + normal[1] * metres];
+  parts.kit('tower_cab', {at: up3(out(TOWER_OUT_M / 2 - 0.05), cab), out: normal, scale: [1, 1, .92], rename: part => (part === 'core' ? 'cabWall' : part)});
   // On the outer face: the stair's glazing, and the one stripe of colour.
   const face = (name, centre, width, lowZ, highZ, proud) => {
     const at = (across, z) => [point[0] + normal[0] * (TOWER_OUT_M + proud) + side[0] * (centre + across),
@@ -549,33 +654,47 @@ function coreTower(parts, {point, normal}, plan) {
   };
   face('slot', -TOWER_W_M * 0.17, 1.5, 1.2, cab - 0.7, 0.04);
   face('coreTrim', TOWER_W_M * 0.33, 0.5, 0.3, cab - 0.22, 0.05);
-  for (let i = -2; i <= 2; i++) {
-    const x = i * (TOWER_W_M + .5) / 4;
-    face('mullion', x, .11, cab, head, .22);
+  // Joints between the storeys of cladding, the way in at the foot, the plant's louvre under the cab.
+  const flank = (way, z) => {
+    const at = (along, height) => [point[0] + normal[0] * along + side[0] * way * (TOWER_W_M / 2 + .012), point[1] + normal[1] * along + side[1] * way * (TOWER_W_M / 2 + .012), height];
+    const from = z > under ? .14 : -back, a = way > 0 ? TOWER_OUT_M : from, b = way > 0 ? from : TOWER_OUT_M;
+    parts.quad('reveal', at(a, z), at(b, z), at(b, z + .035), at(a, z + .035));
+  };
+  for (let z = 3.55; z < cab - 1.9; z += 1.6) {
+    face('reveal', 0, TOWER_W_M, z, z + .035, .012);
+    if (!open || z < plan.lobby_floor_m - .6 || z > under) for (const way of [-1, 1]) flank(way, z);
   }
-  face('downlight', 0, TOWER_W_M + .45, head - .15, head - .06, .235);
+  parts.kit('tower_door', {at: [...out(TOWER_OUT_M + .02).map((v, i) => v + side[i] * .78), 0.02], out: normal});
+  parts.kit('louvre', {at: [...out(TOWER_OUT_M + .02).map((v, i) => v + side[i] * .8), cab - 1.15], out: normal, scale: [.9, .9, 1]});
   for (let z = cab - 1.15; z > 1.4; z -= 3.2) face('mullion', -TOWER_W_M * .17, 1.57, z, z + .14, .065);
   const mast = [point[0] + normal[0] * TOWER_OUT_M / 2 + side[0] * TOWER_W_M * 0.3,
     point[1] + normal[1] * TOWER_OUT_M / 2 + side[1] * TOWER_W_M * 0.3];
-  parts.beam('mast', up3(mast, head + 0.3), up3(mast, head + 5.6), 0.2);
-  for (const [z, reach] of [[head + 3.4, 0.9], [head + 4.5, 0.6]]) {
-    parts.beam('mast', [mast[0] - side[0] * reach, mast[1] - side[1] * reach, z], [mast[0] + side[0] * reach, mast[1] + side[1] * reach, z], 0.1);
-  }
-  parts.box('lamp', mast, normal, {width: 0.34, depth: 0.34, lowZ: head + 5.6, highZ: head + 5.9});
+  parts.kit('antenna', {at: up3(mast, head + 0.29), out: normal});
+}
+
+// The bays of the safety net, each a pair of neighbouring stations of the
+// deck's edge: all the way round but for the towers.
+function netRuns(outline, blocked) {
+  const samples = trace(outline, NET_PITCH_M);
+  return samples.map((here, index) => [here, samples[(index + 1) % samples.length]])
+    .filter(([here, next]) => !blocked(here.point) && !blocked(next.point));
+}
+// The same bays for what holds the net, which is drawn with the deck's other
+// small equipment (vertiport_deck_kit.js).
+export function netBays(layout, shell, plan) {
+  if (!plan || !shell?.points) return [];
+  const {outline, atTower} = towersOf(layout, shell, plan);
+  return netRuns(outline, atTower);
 }
 
 // The safety net every raised deck carries: a strip of mesh standing out
-// from the edge, a little below it and rising outward, on arms.
+// from the edge, a little below it and rising outward. Its arms and edge tube
+// are the deck kit's.
 function safetyNet(parts, outline, plan, blocked) {
   const top = plan.height_m, low = top - 0.55, high = top - 0.18;
-  const samples = trace(outline, NET_PITCH_M);
-  samples.forEach((here, index) => {
-    const next = samples[(index + 1) % samples.length];
-    if (blocked(here.point) || blocked(next.point)) return;
+  netRuns(outline, blocked).forEach(([here, next]) => {
     const a0 = off(here, 0.14), a1 = off(here, NET_OUT_M), b0 = off(next, 0.14), b1 = off(next, NET_OUT_M);
     parts.quad('net', up3(a0, low), up3(a1, high), up3(b1, high), up3(b0, low));
-    parts.sheet('netFrame', up3(a1, high - 0.07), up3(b1, high - 0.07), up3(b1, high + 0.05), up3(a1, high + 0.05));
-    parts.sheet('netFrame', up3(a0, low - 0.1), up3(a1, high - 0.1), up3(a1, high + 0.02), up3(a0, low + 0.02));
   });
 }
 
@@ -594,9 +713,9 @@ function windScreens(parts, runs, layout, plan) {
       }
       if (index % MAST_EVERY !== 0 && index !== run.length - 1) return;
       // A mast: the pole on the screen line, its head turned in over the deck.
-      parts.beam('mast', up3(here.point, top), up3(here.point, top + MAST_M), 0.26);
-      parts.box('mast', here.point, here.normal, {width: 2.2, depth: 0.5, offset: -0.4, lowZ: top + MAST_M, highZ: top + MAST_M + 0.3, bottom: true});
-      parts.box('lamp', here.point, here.normal, {width: 1.9, depth: 0.36, offset: -0.42, lowZ: top + MAST_M - 0.06, highZ: top + MAST_M, top: false, bottom: true});
+      parts.limb('mast', up3(here.point, top), [here.point[0], here.point[1], top + MAST_M + .1], .125, .105, 8);
+      parts.kit('mast_foot', {at: up3(here.point, top), out: here.normal, rename: near});
+      parts.kit('floodlight', {at: up3(here.point, top + MAST_M), out: here.normal});
       masts.push(here.point);
     });
   }
@@ -641,15 +760,9 @@ function windsockMount(parts, outline, layout, plan, blocked, masts) {
   return up3(point, pivot);
 }
 
-// The whole of it as colour groups, in the shape the base of the building is
-// already drawn in: `groups` of positions, normals and indices in local
-// metres, each with its colour, and for the fine or see-through parts the
-// tier that says how far away it is still worth drawing.
-export function massingMesh(layout, shell, plan) {
-  if (!plan || !shell?.points) return null;
-  const parts = new Parts(STRUCTURE[plan.profile] ?? STRUCTURE.terminal);
-  const outline = ringOf(shell.points), body = ringOf(plan.body), lobby = ringOf(plan.lobby);
-  const heading = Number(layout?.frame?.heading_deg) || 0;
+// The outline of the deck, the towers on it and the ways in they keep clear of.
+function towersOf(layout, shell, plan) {
+  const outline = ringOf(shell.points), body = ringOf(plan.body), heading = Number(layout?.frame?.heading_deg) || 0;
   // The doors the ground floor has: the public way in on the design's front,
   // and the service door the busier characters carry on another side.
   const doors = [entranceOf(body, heading)];
@@ -662,16 +775,44 @@ export function massingMesh(layout, shell, plan) {
     const across = Math.abs(dx * -tower.normal[1] + dy * tower.normal[0]), along = dx * tower.normal[0] + dy * tower.normal[1];
     return across <= TOWER_W_M / 2 + margin && Math.abs(along) <= Math.max(plan.over_m, TOWER_OUT_M) + endMargin;
   });
+  return {outline, body, keepClear, towers, atTower};
+}
+
+// Where the lift towers stand: the forecourt goes round them.
+export const towerPlaces = (layout, shell, plan) => towersOf(layout, shell, plan).towers.map(tower => tower.point);
+
+// The whole of it as colour groups, in the shape the base of the building is
+// already drawn in: `groups` of positions, normals and indices in local
+// metres, each with its colour, and for the fine or see-through parts the
+// tier that says how far away it is still worth drawing.
+//
+// `open` leaves out what stands where the terminal floor is, for as long as somebody is on it and sees it from inside.
+export function massingMesh(...given) {
+  const steps = massingSteps(...given);
+  for (;;) {const {done, value} = steps.next(); if (done) return value;}
+}
+// The same in steps, so that a map somebody is turning gets a frame between them.
+export function* massingSteps(layout, shell, plan, {open = false} = {}) {
+  if (!plan || !shell?.points) return null;
+  const palette = STRUCTURE[plan.profile] ?? STRUCTURE.terminal, parts = new Parts(palette);
+  const lobby = ringOf(plan.lobby), {outline, body, keepClear, towers, atTower} = towersOf(layout, shell, plan);
   const atDoor = (point, margin) => keepClear.some(([x, y]) => Math.hypot(point[0] - x, point[1] - y) <= plan.over_m + 6 + margin);
 
-  deckEdge(parts, outline, lobby, plan, atTower);
-  lobbyStorey(parts, body, lobby, plan);
+  deckEdge(parts, outline, lobby, plan, atTower, open);
+  yield;
+  if (!open) lobbyStorey(parts, body, lobby, plan);
+  yield;
+  const heading = Number(layout?.frame?.heading_deg) || 0;
   if (plan.garage_m > 0) parkingDecks(parts, body, plan);
-  else if (plan.form === 'stack' || plan.form === 'bowl') wallRelief(parts, body, plan);
+  if (plan.form === 'stack' || plan.form === 'bowl') wallRelief(parts, body, plan, heading);
+  yield;
+  if (plan.wall_m > 0) windowFrames(parts, plan.clad, plan, heading);
+  yield;
   const columns = plan.form === 'stack' ? 0
     : rakingColumns(parts, outline, plan, (point, margin) => atTower(point, margin) || atDoor(point, margin));
-  for (const tower of towers) coreTower(parts, tower, plan);
+  for (const tower of towers) coreTower(parts, tower, plan, open);
   safetyNet(parts, outline, plan, atTower);
+  yield;
   const screens = screenRuns(layout, outline);
   const masts = windScreens(parts, screens, layout ?? {}, plan);
   const windsock = windsockMount(parts, outline, layout ?? {}, plan, atTower, masts);

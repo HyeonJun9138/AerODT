@@ -13,6 +13,8 @@
 platform/web/language/**/*.json text eol=lf
 models/visual_assets/**/asset.json text eol=lf
 models/visual_assets/**/attribution.txt text eol=lf
+models/visual_assets/procedural/**/manifest.json text eol=lf
+models/visual_assets/**/source/*.json text eol=lf
 models/visual_assets/**/thumbnail.svg text eol=lf
 
 # Preserve CR/LF line endings in Windows batch and cmd scripts to make sure they are executable

@@ -259,28 +259,38 @@ def kp2c_definition():
     return definition("kp2c_v21")
 
 
-def fit_vdt_blades(rotor, front, turn, radius, blade_count):
-    """Fit the VDT blades to the existing spinner at its authored blade root."""
-    old = np.concatenate([part.P for part in rotor.by_material.pop("Propeller")])
-    shaft = 2 if front else 1
-    planar = [0, 1] if front else [0, 2]
-    radii = np.linalg.norm(old[:, planar], axis=1)
-    tip = old[radii.argmax()]
-    clock = math.atan2(-tip[1] if front else tip[2], tip[0])
-    root = np.zeros(3)
-    root[shaft] = np.median(old[radii < .4 * radii.max(), shaft])
-    profile = replace(drone.PROFILES[-1], prop_radius=radius)
-    blades = drone.rotor(profile, -turn, clock, blade_count)
-    surfaces = [(mat, part) for mat in ("Propeller", "Blade tip") for part in blades.by_material[mat]]
-    # The measured diameter includes the swept tips, after scaling the exterior to the VDT wingspan.
-    extent = max(np.linalg.norm(part.P[:, [0, 2]], axis=1).max() for _, part in surfaces)
-    basis = (PROP_TO_Z if front else np.eye(3)) * (radius / extent)
-    for material, part in surfaces:
-        rotor.add(material, part.transformed(basis, root))
+def moulded_parts(body, surfaces, parts):
+    """Put the built vehicle's Blender parts on the airframe and on the hinged surfaces, about their own pivots.
+
+    Returns the skins by the blueprint's part names: kp2c_details.py finds joints and skin heights on them."""
+    shells = {"_KP2A_Body": [], "_KP2A_Wing": [], "_KP2A_FlightSurface": []}
+    moving = {name: (mesh, pivot) for name, mesh, pivot, _ in surfaces}
+    for mesh, _ in moving.values():
+        mesh.by_material.clear()                                   # the blueprint's own panel only gave the pivot
+    for name, pieces in parts.items():
+        owner, _, label = name.partition("__")
+        skin = shells["_KP2A_Body" if label == "hull" else "_KP2A_Wing" if label == "wing" else "_KP2A_FlightSurface"]
+        if owner not in moving and owner != "Airframe":
+            raise ValueError(f"KP-2C has no part {owner}")
+        for finish, surface in pieces:
+            if label in ("hull", "wing", "skin"):
+                skin.append(surface)
+            if owner in moving:
+                mesh, pivot = moving[owner]
+                mesh.add(finish, surface.transformed(t=-pivot))
+            else:
+                body.add(finish, surface)
+    if set(moving) != {name.partition("__")[0] for name in parts} - {"Airframe"}:
+        raise ValueError("KP-2C moving parts changed")
+    return shells
 
 
-def kp2(body, hinged=False, *, span=2.4):
-    """Transform the operator's original assembled KP-2A blueprint at uniform scale."""
+def kp2(body, hinged=False, *, span=2.4, folder=None, gear=()):
+    """Transform the operator's original assembled KP-2A blueprint at uniform scale.
+
+    The built vehicle (`hinged`) takes its moulded shell, gear and saddles from the Blender parts in `folder`.
+    `gear` takes the wheels and the steered leg (kp2c_details.running_gear).
+    """
     vdt_model = kp2c_definition() if hinged else None
     directory = LIBRARY / "aircraft/civilian/kp2a"
     source = json.loads((directory / "asset.json").read_text(encoding="utf-8"))
@@ -332,8 +342,6 @@ def kp2(body, hinged=False, *, span=2.4):
             i = glb_scene.accessor(doc, binary, primitive["indices"]).astype(int).reshape(-1, 3)
             if reduce_gear:
                 p, n, i = simplified_gear(p, n, i)
-            # The built detail (kp2c_details.py) finds joints and skin heights on the copied shell.
-            shells.setdefault(suffix, []).append(Surface(p, n, np.zeros((len(p), 2)), i))
             p = p - offset
             target = mesh
             if hinged and suffix == "_KP2A_FlightSurface":
@@ -355,14 +363,18 @@ def kp2(body, hinged=False, *, span=2.4):
     # tilt brackets, wooden propellers, an all-white airframe. The DroneSim miniature keeps
     # the blueprint's faired booms and nacelles.
     built = hinged
-    white = "Opaque white fuselage"
-    copy_part(body, "_KP2A_Body", {"MI_CarPaint_White": white, "MI_Plastic_Clean": white})
-    copy_part(body, "_KP2A_BodyWindow", white)
-    copy_part(body, "_KP2A_Wing", {"MI_CarPaint_White": "Porcelain", "MI_CarPaint_Blue": "Porcelain" if built else "Accent"})
-    copy_part(body, "_KP2A_FlightSurface", "Porcelain")
-    copy_part(body, "_KP2A_Gear", {"MI_CarPaint_White": "Gear leg" if built else "Porcelain", "MI_Rubber_Rough": "Elastomer",
-                                   "MI_Metal_Steel": "Machined metal", "MI_Plastic_Rough": "Graphite composite"},
-              reduce_gear=True)
+    if built:
+        copy_part(body, "_KP2A_FlightSurface", "Porcelain")
+        shells = moulded_parts(body, [*surfaces, *gear], details.parts(folder))
+    else:
+        white = "Opaque white fuselage"
+        copy_part(body, "_KP2A_Body", {"MI_CarPaint_White": white, "MI_Plastic_Clean": white})
+        copy_part(body, "_KP2A_BodyWindow", white)
+        copy_part(body, "_KP2A_Wing", {"MI_CarPaint_White": "Porcelain", "MI_CarPaint_Blue": "Accent"})
+        copy_part(body, "_KP2A_FlightSurface", "Porcelain")
+        copy_part(body, "_KP2A_Gear", {"MI_CarPaint_White": "Porcelain", "MI_Rubber_Rough": "Elastomer",
+                                       "MI_Metal_Steel": "Machined metal", "MI_Plastic_Rough": "Graphite composite"},
+                  reduce_gear=True)
     for colour, finish in (("Red", "Port light"), ("Green", "Navigation light"),
                            ("White_L", "Panel alloy"), ("White_R", "Panel alloy")):
         copy_part(body, "_PositionLight_" + colour, finish)
@@ -388,18 +400,14 @@ def kp2(body, hinged=False, *, span=2.4):
         copy_part(rot, suffix, {"MI_Plastic_Satin": "Graphite composite", "MI_Plastic_Clean": "Propeller"}, shaft)
         if built:
             details.seat_rotor(rot, front)
-        if hinged:
-            radius = vdt_model.diameter * span / (2 * vdt_model.span)
-            fit_vdt_blades(rot, front, turn, radius, vdt_model.blades)
-        if built:
-            details.wood_grain(rot, front)
+            details.wooden_blades(rot, front, turn, vdt_model.diameter * span / (2 * vdt_model.span), vdt_model.blades)
         if built and front:
             details.tilt_fittings(body, mount, rot, hinge, shaft, 1 if side == "L" else -1)
         elif built:
             details.rear_motor(body, rot, shaft)
         props.append(("DRONE_ROTOR_" + code, rot, shaft, "z" if front else "y", turn))
     if built:
-        details.booms(body, boom_x, shells["_KP2A_Wing"])
+        details.booms(body, boom_x)
         details.joints(body, shells)
         details.control_linkages(body, [(mesh, pivot, axis) for _, mesh, pivot, axis in surfaces], shells)
     return props, mounts, source, surfaces, shells
@@ -455,9 +463,11 @@ def build(aircraft, library, *, vdt_rig=False):
     body = Mesh()
     mounts = {}
     surfaces = []
+    gear = details.running_gear() if vdt_rig else []
     source = None
     if aircraft.name == "kp2_mini":
-        props, mounts, source, surfaces, _ = kp2(body, hinged=vdt_rig, span=aircraft.span)
+        props, mounts, source, surfaces, _ = kp2(body, hinged=vdt_rig, span=aircraft.span, gear=gear,
+                                               folder=library / "aircraft/civilian/drone_kp2_mini")
         camera = None
     else:
         props, camera = BUILDERS[aircraft.name](body)
@@ -485,6 +495,12 @@ def build(aircraft, library, *, vdt_rig=False):
         translation = at - mounts[parent][1] if parent else at
         node_indices[name] = doc.mesh(name, mesh, palette, translation=translation,
                                       parent=node_indices[parent] if parent else 0)
+    pivots = {name: at for name, _, at, _ in gear}
+    parents = {name: parent for name, parent, *_ in details.gear.MOVERS}
+    for name, mesh, at, _ in gear:
+        parent = parents[name]
+        node_indices[name] = details.gear_node(doc, name, mesh, palette, at - pivots[parent] if parent else at,
+                                               node_indices[parent] if parent else 0)
     blade_count = 5 if source else 2
     if vdt_rig:
         blade_count = kp2c_definition().blades
@@ -502,7 +518,9 @@ def build(aircraft, library, *, vdt_rig=False):
         path = "vdt_model.glb"
         (folder / path).write_bytes(raw)
         meta["vdt_visual"] = {"path": path, "sha256": hashlib.sha256(raw).hexdigest(),
+                              "parts": meta["vdt_visual"]["parts"],
                               "control_surfaces": [{"name": name, "axis": axis} for name, _, _, axis in surfaces]}
+        meta["vdt_visual"]["running_gear"], meta["moving_parts"]["landing_gear"] = details.gear_records()
         write_json(meta_path, meta)
         return
     vertices = np.concatenate([s.P + pos for _, mesh, pos in meshes
@@ -547,11 +565,15 @@ def build(aircraft, library, *, vdt_rig=False):
                                       "nodes": [{"name": name, "axis": "x", "sign": 1, "offset_deg": -90}
                                                 for name in mounts]}
     identifier = "drone_" + aircraft.name
+    if source:                                                    # the built vehicle's pinned Blender parts outlive a rebuild
+        kept = json.loads((library / "aircraft/civilian" / identifier / "asset.json").read_text(encoding="utf-8"))["vdt_visual"]["parts"]
     record = add_asset(library, identifier, "aircraft/civilian", doc.bytes(), metadata)
     record["geometry"]["triangles"] = sum(doc.doc["accessors"][p["indices"]]["count"] // 3
                                           for mesh in doc.doc["meshes"] for p in mesh["primitives"])
     write_json(library / "aircraft/civilian" / identifier / "asset.json", record)
     if source:
+        record["vdt_visual"] = {"parts": kept}
+        write_json(library / "aircraft/civilian" / identifier / "asset.json", record)
         build(aircraft, library, vdt_rig=True)
 
 

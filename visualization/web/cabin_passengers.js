@@ -57,6 +57,8 @@ export function showCabin(C,model,profile,seats,{ownSeat=null,preview=false,seco
  }
 }
 
+// How far the cabin door last shown on a model stands open, for those who hear it (0 to 1).
+export const doorShare=model=>{const share=Number(model?.aerodtDoorKey?.split(':')[1]);return Number.isFinite(share)?share:null;};
 export function showDoors(C,model,profile,state){
  const spec=profile?.ground_door;if(!model?.ready||!spec||model.isDestroyed?.())return;
  const key=`${state.side}:${state.open.toFixed(3)}`;if(model.aerodtDoorKey===key)return;model.aerodtDoorKey=key;

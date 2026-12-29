@@ -220,6 +220,27 @@ function fitFont(ctx, text, heightPx, maxWidthPx, weight = 'bold') {
 
 // Returns {canvas, pixelsPerMetre, width_m, depth_m, origin_m}. `createCanvas(width, height)`
 // supplies the drawing surface so the painter runs anywhere a 2D context exists.
+// How far the boarding path runs from a lounge's door toward its stand: up to a step before the stand circle, and never
+// onto a lane. At least the mat in front of the door.
+const BOARDING_MAT_M = 2.4, BOARDING_PATH_M = 9;
+export function boardingPathM(design, door, [ux, uy]) {
+  let far = BOARDING_PATH_M;
+  for (const {center_m: [x, y], radius_m} of [...(design.gates ?? []), ...(design.fatos ?? [])]) {
+    const along = (x - door[0]) * ux + (y - door[1]) * uy, aside = Math.abs((x - door[0]) * uy - (y - door[1]) * ux), reach = radius_m + .45;
+    if (along > 0 && aside < reach) far = Math.min(far, along - Math.sqrt(reach * reach - aside * aside));
+  }
+  for (const {points_m, width_m} of design.edges ?? []) for (let i = 1; i < points_m.length; i++) {
+    for (let at = BOARDING_MAT_M; at < far; at += .25) {
+      if (segmentGap([door[0] + ux * at, door[1] + uy * at], points_m[i - 1], points_m[i]) < width_m / 2 + 1.2) {far = at; break;}
+    }
+  }
+  return Math.max(BOARDING_MAT_M, far);
+}
+function segmentGap(p, a, b) {
+  const x = b[0] - a[0], y = b[1] - a[1], n = x * x + y * y, t = n ? Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / n)) : 0;
+  return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y);
+}
+
 export function paintApron(layout, name, createCanvas, {maxPixels = 2048, maxPixelsPerMetre = 12} = {}) {
   const design = rotateLayout(layout, 0);
   const corners = design.platform?.corners_m ?? [];
@@ -378,10 +399,18 @@ export function paintApron(layout, name, createCanvas, {maxPixels = 2048, maxPix
       const door = point.lounge.door_m, outside = point.lounge.outside_m;
       if (door && outside) {
         const ux = (outside[0] - door[0]) * 2, uy = (outside[1] - door[1]) * 2, w = (Number(point.lounge.door_width_m) || 1.8) / 2 + .3;
+        // The boarding path: from the door to the edge of the stand, where people wait to be waved on.
+        const far = boardingPathM(design, door, [ux, uy]);
         const strip = [[door[0] - uy * w, door[1] + ux * w], [door[0] + uy * w, door[1] - ux * w],
-          [door[0] + uy * w + ux * 2.4, door[1] - ux * w + uy * 2.4], [door[0] - uy * w + ux * 2.4, door[1] + ux * w + uy * 2.4]];
+          [door[0] + uy * w + ux * far, door[1] - ux * w + uy * far], [door[0] - uy * w + ux * far, door[1] + ux * w + uy * far]];
         ctx.beginPath(); strip.forEach((c, i) => (i ? ctx.lineTo(X(c[0]), Y(c[1])) : ctx.moveTo(X(c[0]), Y(c[1])))); ctx.closePath();
         ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        for (const at of [far - .75, far - 1.35]) if (at > 1.2) {
+          ctx.moveTo(X(door[0] - uy * w * .78 + ux * at), Y(door[1] + ux * w * .78 + uy * at));
+          ctx.lineTo(X(door[0] + uy * w * .78 + ux * at), Y(door[1] - ux * w * .78 + uy * at));
+        }
+        ctx.stroke();
       }
       continue;
     }
@@ -401,6 +430,21 @@ export function paintApron(layout, name, createCanvas, {maxPixels = 2048, maxPix
     for(const out of [1.1,.65,.28])ctx.fillRect(X(cx-sx/2-out),Y(cy+sy/2+out),M(sx+2*out),M(sy+2*out));
   };
   const cabinet=Number(design.dimensions?.charger_size_m)||0;
+  // The floor kept clear round a charging station: a yellow frame, hatched outside the station's own foot.
+  if(cabinet>0){
+    const half=cabinet/2+.35;
+    ctx.strokeStyle=PAINT.stand;ctx.setLineDash([]);
+    for(const {center_m:[cx,cy]} of design.chargers??[]){
+      ctx.beginPath();
+      for(let k=-half*2+.45;k<half*2;k+=.55){
+        // One 45 degree line across the square, from where it enters to where it leaves.
+        const x0=Math.max(-half,k-half),x1=Math.min(half,k+half);
+        ctx.moveTo(X(cx+x0),Y(cy+k-x0));ctx.lineTo(X(cx+x1),Y(cy+k-x1));
+      }
+      ctx.lineWidth=M(.09);ctx.stroke();
+      ctx.lineWidth=M(.12);ctx.strokeRect(X(cx-half),Y(cy+half),M(2*half),M(2*half));
+    }
+  }
   if(cabinet>0)for(const charger of design.chargers??[])footing(charger.center_m[0],charger.center_m[1],cabinet,cabinet);
   for(const point of design.boarding_points??[]){
     const ring=point.lounge?.corners_m;

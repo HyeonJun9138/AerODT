@@ -18,6 +18,7 @@ from glb_scene import cast, read_glb, triangles  # noqa: E402
 META = json.loads((tool.ASSET / 'asset.json').read_text(encoding='utf-8'))
 COCKPIT = META['cockpit']
 M = tool.SCALE  # metres per file unit
+SHARED = COCKPIT['cockpit_module']['version'] >= 'kp2a_cockpit_20261229'      # the shared module (fit_kp2a_cockpit.py)
 
 
 @pytest.fixture(scope='module')
@@ -37,6 +38,12 @@ def flight():
 
 
 def test_the_published_record_is_this_tool_s_cockpit(envelope):
+    if SHARED:
+        import fit_kp2a_cockpit
+        screens, controls, module = fit_kp2a_cockpit.record()
+        assert COCKPIT['screens'] == screens and COCKPIT['controls'] == controls
+        assert {**COCKPIT['cockpit_module'], **module} == COCKPIT['cockpit_module']
+        return
     g, _ = tool.build_cockpit(envelope)
     assert hashlib.sha256(g.bytes()).hexdigest() == COCKPIT['cockpit_module']['cockpit_sha256'], \
         'run build_kp2a_cockpit.py after changing it'
@@ -53,7 +60,7 @@ def test_the_flight_model_carries_the_cockpit_and_not_the_old_panel(flight):
     names = {n.get('name') for n in doc['nodes']}
     assert 'Cockpit_KP2A' in names
     root = next(n for n in doc['nodes'] if n.get('name') == 'Cockpit_KP2A')
-    assert root['extras']['aerodt_cockpit'] == tool.VERSION
+    assert root['extras']['aerodt_cockpit'] == COCKPIT['cockpit_module']['version']
     for node in doc['nodes']:
         if node.get('name') in tool.OLD_PARTS:
             assert 'mesh' not in node, node['name']
@@ -86,7 +93,7 @@ def test_lower_display_is_recessed_with_fascia_around_all_four_edges(flight):
     glass_distance = cast(glass, ray, -normal)
     assert abs(glass_distance - .05) < 2e-5, 'the display centre must be on the glass of the published GLB'
     assert cast(panel, ray, -normal) > glass_distance, 'an actual opening in the instrument panel'
-    dx, dy = hw + .008, hh + .008
+    dx, dy = (hw + .003, hh + .003) if SHARED else (hw + .008, hh + .008)      # on the bezel, whose sides are slimmer now
     perimeter = [(-dx, dy), (0, dy), (dx, dy), (dx, 0), (dx, -dy), (0, -dy), (-dx, -dy), (-dx, 0)]
     for x, y in perimeter:
         recess = glass_distance - cast(panel, ray + x * right + y * up, -normal)
@@ -148,7 +155,7 @@ def test_the_cockpit_stays_inside_the_airframe(envelope):
         assert p[1] < 1.2 + cast(envelope.skin, (p[0], 1.2, p[2]), (0, 1, 0)) and p[1] > envelope.floor(p[0], p[2]), p
 
 
-def shell_points(flight, materials=('ck_shell', 'ck_console_r', 'ck_console_l')):
+def shell_points(flight, materials=('ck_panel', 'ck_soft') if SHARED else ('ck_shell', 'ck_console_r', 'ck_console_l')):
     """The distinct vertices of the cockpit module's housings in the published flight model, beside the seat."""
     doc, blob = flight
     tris = triangles(doc, blob, lambda node, material: node == 'Cockpit_KP2A_static' and material in materials)

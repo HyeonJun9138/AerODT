@@ -317,7 +317,7 @@ def add_rivets(doc, binary, body_triangles, boundary, datum, to_local, materials
                 o = side_dir * .0045
                 w = side_dir * .00035
                 lift = n * .00012
-                seams.quad(p + o - w + lift, q + o - w + lift, q + o + w + lift, p + o + w + lift, normals=[n, m, m, n])
+                seams.quad(p + o + w + lift, q + o + w + lift, q + o - w + lift, p + o - w + lift, normals=[n, m, m, n])
     rivets.write(doc, binary, "KP2A_SKID_rivet_rows", materials["rivet"], parent=datum, world_to_local=to_local)
     seams.write(doc, binary, "KP2A_SKID_panel_seams", materials["seam"], parent=datum, world_to_local=to_local)
     return {"rivets": count, "rows": len(lines) * 2, "pitch_m": round(.022 * DISPLAY, 3)}
@@ -496,7 +496,10 @@ def planar_uvs(doc, binary, worlds, materials, per_unit=.43):
             if primitive.get("material") in materials and "TEXCOORD_0" not in primitive["attributes"]:
                 q = np.asarray(read_accessor(doc, binary, primitive["attributes"]["POSITION"]), float)
                 w = (np.c_[q, np.ones(len(q))] @ worlds[index].T)[:, :3]
-                uv = np.column_stack((w[:, 0] + w[:, 2], w[:, 1] + w[:, 2] * .5)) * per_unit
+                # x along, and across the way the part mostly faces: a slanted projection draws the flakes into streaks
+                facing = np.abs(np.asarray(read_accessor(doc, binary, primitive["attributes"]["NORMAL"]), float)
+                                @ np.linalg.inv(worlds[index][:3, :3])).mean(axis=0)
+                uv = np.column_stack((w[:, 0], w[:, 2] if facing[1] >= facing[2] else w[:, 1])) * per_unit
                 primitive["attributes"]["TEXCOORD_0"] = add_accessor(doc, binary, uv.tolist(), kind="VEC2",
                                                                      component=5126, target=34962)
 

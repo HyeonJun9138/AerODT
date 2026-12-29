@@ -7,20 +7,12 @@ import struct
 
 import numpy as np
 
-_ROOT = Path(__file__).parent / "visual_assets/aircraft/civilian"
-_FILES = {
-    "kp2a": "kp2a/flight_kp2a_exterior_lod_model.glb",
-    "interior": "kp2a/cabin_section_fitted_model.glb",
-    "kp2a_skid": "kp2a_skid/flight_kp2a_skid_exterior_lod_model.glb",
-    "kp2c": "drone_kp2_mini/vdt_model.glb",
-    "camera": "drone_camera/model.glb",
-    "compact": "drone_compact/model.glb",
-    "hex": "drone_hex_pro/model.glb",
-    "cruise": "nasa_lift_cruise/model.glb",
-    "tilt": "nasa_multi_tiltrotor/model.glb",
-    "urban": "nasa_quadrotor_rpm/model.glb",
-    "utility": "drone_vtol_pusher/model.glb",
-}
+# Frozen copies (2026-12-29) of the models the custom aircraft take their parts from: remodelling a library
+# aircraft must not change somebody's own design. Sources: custom_donors/readme.md.
+_ROOT = Path(__file__).parent / "visual_assets/custom_donors"
+_FILES = {form: f"{form}.glb" for form in (
+    "kp2a", "interior", "kp2a_skid", "kp2c", "camera", "compact",
+    "hex", "cruise", "tilt", "urban", "utility")}
 
 
 @lru_cache(maxsize=len(_FILES))

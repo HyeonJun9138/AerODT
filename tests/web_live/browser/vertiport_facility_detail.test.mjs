@@ -185,8 +185,11 @@ test('one hidden model of each kind stays for as long as the map is open, so its
   const {detail,attached}=fixture(),asked=[];
   detail.C={...C,Model:{fromGltfAsync:async options=>{asked.push(options);return {url:options.url,show:options.show,destroyed:false,destroy(){this.destroyed=true;}};}}};
   detail.keepKinds();detail.keepKinds();await flush();await flush();
-  assert.equal(asked.length,3,'asked for once');
-  assert.deepEqual(asked.map(o=>o.url.match(/(\w+)\.glb/)[1]).sort(),['boarding_pavilion','charging_station','gate_lounge']);
+  const names=()=>asked.map(o=>o.url.match(/(\w+)\.glb/)[1]);
+  assert.deepEqual(names(),['charging_station','gate_lounge'],'asked for once');
+  const {descriptor}=fixture();
+  detail.setPort('VP021',[{...descriptor('B1',9e6),kind:'party'},{...descriptor('B8',9e6),kind:'party'}]);await flush();await flush();
+  assert.deepEqual(names(),['charging_station','gate_lounge','gate_lounge_party'],'and a rarer kind from the first deck that has it');
   assert.ok(asked.every(o=>o.show===false&&o.allowPicking===false));
   // On the flat map the engine projects a model whose matrix leaves it at the centre of the Earth by the middle of its
   // own shape (Cesium 1.143 Transforms.ellipsoidTo2DModelMatrix). The shelter's is 0, 0, 0, which has no longitude: the
@@ -202,4 +205,24 @@ test('one hidden model of each kind stays for as long as the map is open, so its
   late.detail.C={...C,Model:{fromGltfAsync:()=>new Promise(resolve=>{arrive=()=>resolve(model);})}};
   late.detail.keepKinds();late.detail.destroy();arrive();await flush();
   assert.ok(model.destroyed);assert.equal(late.attached.length,0);
+});
+
+test('a facility the deck kit draws from afar is a model only close by, and one of the two is always there',async()=>{
+  const {detail,models,descriptor}=fixture(),d={...descriptor('C1',1000),standIn:true};
+  detail.setPort('VP001',[d]);
+  detail.tick({cameraPosition:point(0),now:0,frame:1});await flush();
+  assert.equal(models.length,0,'a kilometre away its far piece is enough');assert.equal(d.fallback.show,true);
+  detail.tick({cameraPosition:point(880),now:1,frame:2});await flush();
+  detail.tick({cameraPosition:point(880),now:2,frame:3});
+  const [model]=models;assert.ok(model,'close by it is fetched');
+  assert.equal(d.fallback.show,true,'and stays covered until its pictures are there');
+  model.ready=true;model.texturesReady=true;model.readyEvent.raise();model.texturesReadyEvent.raise();
+  detail.tick({cameraPosition:point(880),now:3,frame:4});
+  assert.equal(d.fallback.show,false);assert.equal(model.show,true);
+  detail.tick({cameraPosition:point(860),now:4,frame:5});
+  assert.equal(model.show,true,'no flicker on the edge: it lets go further out than it takes over');
+  detail.tick({cameraPosition:point(840),now:5,frame:6});
+  assert.equal(model.show,false);assert.equal(d.fallback.show,true);
+  detail.setVisible(false);assert.equal(d.fallback.show,false);assert.equal(model.show,false);
+  detail.setVisible(true);assert.equal(d.fallback.show,true);assert.equal(model.show,false);
 });

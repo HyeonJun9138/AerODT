@@ -394,7 +394,7 @@ test('five single-flight rigs have complete nodes and model-specific shaft direc
           const expected=(id==='x_57'&&s.start_at_tilt_deg!=null?90:aft?0:tilt)*Math.PI/180;
           assert.ok(Math.abs(Math.abs(v[1])-Math.cos(expected))<.002,`${id} rotor ${j} up at ${tilt}: ${v}`);
           assert.ok(Math.abs(Math.abs(v[0])-Math.sin(expected))<.002,`${id} rotor ${j} forward at ${tilt}: ${v}`);
-          if(id==='joby_s4'&&tilt===90)assert.ok(j<4?v[0]>.99:v[0]<-.99,'Joby front / rear oppose');
+          if(id==='joby_s4'&&tilt===90)assert.ok(v[0]>.99,'all six Joby shafts point forward in cruise, as the flight model thrusts');
         }
       }
     }
@@ -560,9 +560,11 @@ test('Joby six signed observations drive their own hinges and rotor speeds', () 
   // Saved four-rotor records had only one useful scalar angle for the Joby rig.
   rig.advance(0,0,.3,true,{airframe:'vtol-quad-tiltrotor',rotors:[]});
   assert.ok(Math.abs(hingeAngle('Joby_hinge_1')+.3)<1e-12);
-  assert.ok(Math.abs(hingeAngle('Joby_hinge_6')-.3)<1e-12);
+  assert.ok(Math.abs(hingeAngle('Joby_hinge_6')+.3)<1e-12,'the tail pods swing forward with the others');
 
+  // The tail hinges are read negative: their pods still swing the same way as the front four.
   const angles = [.24,.29,.37,.44,-.52,-.65];
+  const forward = angles.map(Math.abs);
   const speeds = [160,0,120,145,135,195];
   const records = angles.map((tilt_actual_rad,index)=>({
     id:`Prop_${index+1}_actuator`,tilt_actual_rad,speed_radps:speeds[index],
@@ -571,7 +573,7 @@ test('Joby six signed observations drive their own hinges and rotor speeds', () 
   const elapsed = 1/60;
   assert.equal(rig.advance(elapsed,0,0,true,observation),true);
   spec.tilt.nodes.forEach((node,index)=>{
-    assert.ok(Math.abs(hingeAngle(node.name)+angles[index])<1e-12,node.name);
+    assert.ok(Math.abs(hingeAngle(node.name)+forward[index])<1e-12,node.name);
     const prop = spec.nodes[index], matrix = model.getNode(prop.name).matrix;
     const phase = Math.atan2(matrix[8],matrix[0]);
     assert.ok(Math.abs(phase-visibleRate(speeds[index],true)*elapsed*prop.turn)<1e-12,prop.name);
@@ -581,11 +583,54 @@ test('Joby six signed observations drive their own hinges and rotor speeds', () 
     ...record,tilt_actual_rad:angles[index]*1.25,
   }))};
   assert.equal(rig.advance(0,0,0,true,observation,later,.4),true);
-  spec.tilt.nodes.forEach((node,index)=>assert.ok(Math.abs(hingeAngle(node.name)+angles[index]*1.1)<1e-12));
+  spec.tilt.nodes.forEach((node,index)=>assert.ok(Math.abs(hingeAngle(node.name)+forward[index]*1.1)<1e-12));
 
   // Missing telemetry preserves the most recent measured pose.
   assert.equal(rig.advance(elapsed,600,.9,true,null),false);
-  spec.tilt.nodes.forEach((node,index)=>assert.ok(Math.abs(hingeAngle(node.name)+angles[index]*1.1)<1e-12));
+  spec.tilt.nodes.forEach((node,index)=>assert.ok(Math.abs(hingeAngle(node.name)+forward[index]*1.1)<1e-12));
+});
+
+test('the measured Joby cruise points every shaft forward, exactly where the scalar tilt puts it', () => {
+  const spec = asset('joby_s4').flight_visual.rotors, quarter = Math.PI/2;
+  const shafts = rig => spec.tilt.nodes.map(node=>[...rig.getNode(node.name).matrix].slice(4,7));
+  const measured = fakeModel([...spec.tilt.nodes,...spec.nodes]), scalar = fakeModel([...spec.tilt.nodes,...spec.nodes]);
+  const flown = new RotorObservationPose(C,spec), planned = new RotorObservationPose(C,spec);
+  flown.attach(measured);planned.attach(scalar);
+  for (const share of [0,.5,1]) {
+    // joby_tiltrotor_config.hpp: angle_sign +1 on the first four hinges, -1 on the tail pair.
+    flown.advance(0,0,0,true,{airframe:'vtol-joby-tiltrotor',rotors:spec.nodes.map((_,index)=>({
+      id:`Prop_${index+1}_actuator`,tilt_actual_rad:(index<4?1:-1)*quarter*share,speed_radps:0}))});
+    planned.advance(0,0,quarter*share,true);
+    shafts(measured).forEach((shaft,index)=>shaft.forEach((value,axis)=>
+      assert.ok(Math.abs(value-shafts(scalar)[index][axis])<1e-12,`hinge ${index+1} at ${share}`)));
+  }
+});
+
+test('Joby inboard heads keep their actuator on the crank pin, by scalar and by measured tilt', () => {
+  const spec = asset('joby_s4').flight_visual.rotors, links = spec.tilt.links;
+  assert.deepEqual(links.map(link=>link.side),['1','2']);
+  const parts = links.flatMap(link=>[{name:link.barrel_node},{name:link.piston_node}]);
+  const make = () => {
+    const model = fakeModel([...spec.tilt.nodes,...spec.nodes,...parts]), rig = new RotorObservationPose(C,spec);
+    rig.attach(model);return {model,rig};
+  };
+  const seated = (model,tilt) => links.forEach((link,index) => {
+    const ends = linkEndpoints(link,tilt[index]);
+    for (const [name,end] of [[link.barrel_node,ends.fixed],[link.piston_node,ends.moving]]) {
+      const at = [...model.getNode(name).matrix].slice(12,15);
+      at.forEach((value,axis)=>assert.ok(Math.abs(value-end[axis])<1e-9,`${name} at ${tilt[index]}`));
+    }
+    // the rod stays inside the body's tube and never comes out of it
+    assert.ok(ends.rodInner>link.tube[0]&&ends.rodInner<link.tube[1],`${link.id} rod at ${tilt[index]}: ${ends.rodInner}`);
+  });
+  const scalar = make(), measured = make();
+  for (const degrees of [0,20,45,70,90]) {
+    const tilt = degrees*Math.PI/180, apart = [tilt,tilt*.8];
+    scalar.rig.advance(0,0,tilt,true);seated(scalar.model,[tilt,tilt]);
+    measured.rig.advance(0,0,0,true,{airframe:'vtol-joby-tiltrotor',rotors:spec.nodes.map((_,index)=>({
+      id:`Prop_${index+1}_actuator`,tilt_actual_rad:index<4?(apart[index]??tilt):-tilt,speed_radps:0}))});
+    seated(measured.model,apart);
+  }
 });
 
 test('AMVLab eight measured tilt angles rotate their numbered hinges from the authored cruise pose', () => {
@@ -604,6 +649,36 @@ test('AMVLab eight measured tilt angles rotate their numbered hinges from the au
     const prop=spec.nodes[index], matrix=model.getNode(prop.name).matrix;
     assert.ok(Math.abs(Math.atan2(matrix[8],matrix[0])-visibleRate(index*20,true)*dt*prop.turn)<1e-12);
   }
+});
+
+test('AMVLab tilt actuators stay on their horn pins under measured tilt, each at its own angle', () => {
+  const spec = asset('amvlab_evtol').flight_visual.rotors, links = spec.tilt.links;
+  assert.equal(links.length,8);
+  const parts = links.flatMap(link=>[{name:link.barrel_node},{name:link.piston_node}]);
+  const at = (model,name) => {const m=model.getNode(name).matrix;return [m[12],m[13],m[14]];};
+  const seated = (model,tilts) => links.forEach((link,index) => {
+    const ends = linkEndpoints(link,tilts[index]);
+    const body = at(model,link.barrel_node), rod = at(model,link.piston_node);
+    for (let k=0;k<3;k++) {
+      assert.ok(Math.abs(body[k]-ends.fixed[k])<1e-9,`${link.id} trunnion`);
+      assert.ok(Math.abs(rod[k]-ends.moving[k])<1e-9,`${link.id} rod eye`);
+    }
+  });
+  const observed = tilts => ({airframe:'vtol-octo-tiltrotor',rotors:Object.fromEntries(tilts.map((tilt,index)=>[
+    `Prop_${index+1}_actuator`,{tilt_actual_rad:tilt,speed_radps:0}]))});
+  const model = fakeModel([...spec.tilt.nodes,...spec.nodes,...parts]);
+  const rig = new RotorObservationPose(C,spec);
+  rig.attach(model);
+  for (const degrees of [0,45,90]) {
+    const tilts = links.map((_,index)=>Math.max(0,degrees-index)*Math.PI/180);
+    rig.advance(0,0,0,true,observed(tilts));
+    seated(model,tilts);
+  }
+  // A paused replay that opens in cruise moves nothing on its first frame.
+  const paused = fakeModel([...spec.tilt.nodes,...spec.nodes,...parts]), held = new RotorObservationPose(C,spec);
+  held.attach(paused);held.tilt=Math.PI/2;
+  held.advance(0,0,Math.PI/2,true,observed(links.map(()=>Math.PI/2)));
+  seated(paused,links.map(()=>Math.PI/2));
 });
 
 test('a staged flight rig keeps one material from parked to full speed, while scenery stays lazy',()=>{
@@ -805,7 +880,7 @@ test('paused Joby replay loads its individual recorded hinge angles even before 
   assert.equal(layer.attachRotors(),12);
   for(const [i,part] of spec.tilt.nodes.entries()) {
     const matrix=model.getNode(part.name).matrix;
-    assert.ok(Math.abs(Math.atan2(matrix[6],matrix[5])+angles[i])<1e-12,part.name);
+    assert.ok(Math.abs(Math.atan2(matrix[6],matrix[5])+Math.abs(angles[i]))<1e-12,`${part.name} swings forward`);
   }
   assert.equal(layer.rotors.angle,0);
 });

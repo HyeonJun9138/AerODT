@@ -8,29 +8,40 @@
 // the socket is (`charging_connection`), the vertiport layer says where that
 // cabinet's body stands and how tall it is, and the aircraft's own package
 // says where its port is. Nothing here decides any of it.
+import {deckPart} from './vertiport_deck_parts.js';
+import {LIGHT_ALPHA, structureFragment} from './vertiport_materials.js';
 import {displayOnly} from './display_only.js';
 
 const METRES_PER_DEGREE = 111319.49;
 export const CABLE_RADIUS_M = .024;
 export const CABLE_SIDES = 8;
-// The plug: along the cable, across, high (metres).
-export const PLUG_SIZE_M = [.14, .09, .07];
-// The cabinet body inside its footprint, as a half side in the model's unit
-// frame (see build_vertiport_facilities.py: the cladding spans x -.385..0.185
-// and z -.23..0.33 around its offset centre, and the cable track band stands
-// proud to +/-.205 of the body's own centre). A half side within the band
-// for every heading, so the cable leaves through the wall rather than from
-// the empty footprint edge.
+// The connector: how long its body is, from the seat in the port to the end
+// of its strain relief (tools/visual_assets/blender/facility_deck.py), and
+// how far its nose goes into the port.
+export const PLUG_LENGTH_M = .245, PLUG_SEAT_M = .01;
+// Where a hand holds it: the middle of the handle's bar, behind and above the nose.
+export const GRIP_BACK_M = .105, GRIP_UP_M = .098;
+// The light over the station's panel while an aircraft is on its cable: green while it charges, white when it is full.
+// Its place on the cabinet is the strip modelled there (charging_station.glb), in shares of the cabinet's size.
+const STATE_LIGHT = {charging: [.16, .78, .42], complete: [.86, .90, .92]};
+const STRIP = {out: .184, half: .303, low: .219, high: .232};
+// A cabinet that does not say where its cable leaves it: the half side of a
+// body inside its footprint, on the wall that looks at the port. The charging
+// station says so (`outlet_m`: that far in front of its middle), and its
+// cable comes a short way straight out before it turns.
 export const CABINET_BODY_HALF = .19;
+const OUTLET_LEAD_M = .35;
 const RUBBER = [.03, .032, .035];
-const PLUG = [.22, .25, .27];
+const PLUG = {plug_body: [.075, .08, .085], plug_grip: [.16, .18, .19], plug_metal: [.55, .57, .58]};
 const KEY_DIGITS = 8;
+const BESIDE_M = 60;
+const BESIDE_HIP_M = .46;
 
 // The cable's route as [longitude, latitude, altitude] points, with the port
 // it ends in and the deck it lies on, or null while there is nothing to draw.
 // `lift` is the terrain registration the aircraft is drawn with; `cabinet`
 // (optional) is where the cabinet body stands: {longitude, latitude,
-// altitude of its cable track, side, heading_deg}.
+// altitude of its cable track, side, heading_deg, outlet_m}.
 export function cableGeometry(entity, lift = 0, cabinet = null, handling = null, profile = null) {
   if (entity.source !== 'scenario' || handling?.extension === 0) return null;
   const row = handling?.row;
@@ -53,17 +64,24 @@ export function cableGeometry(entity, lift = 0, cabinet = null, handling = null,
   // The outlet: where the line from the cabinet's centre to the port leaves
   // the cabinet body, at the height of its cable track. Without the cabinet,
   // the server's socket on the footprint face.
+  let lead = null;
   let outlet = [c.longitude_deg, c.latitude_deg, row ? deck + (c.altitude_m-row.deck_m) : c.altitude_m + lift];
   if (cabinet && [cabinet.longitude, cabinet.latitude, cabinet.altitude, cabinet.side].every(Number.isFinite) && cabinet.side > 0) {
+    const turn = (Number(cabinet.heading_deg) || 0) * Math.PI / 180;
+    if (cabinet.outlet_m > 0) {
+      const ahead = metres => [cabinet.longitude + Math.sin(turn) * metres / eastScale, cabinet.latitude + Math.cos(turn) * metres / METRES_PER_DEGREE];
+      outlet = [...ahead(cabinet.outlet_m), cabinet.altitude];
+      lead = ahead(cabinet.outlet_m + OUTLET_LEAD_M);
+    } else {
     const east = (inlet[0] - cabinet.longitude) * eastScale, north = (inlet[1] - cabinet.latitude) * METRES_PER_DEGREE;
     // Into the cabinet's own frame (a heading turns the body clockwise from north).
-    const turn = (Number(cabinet.heading_deg) || 0) * Math.PI / 180;
     const bx = east * Math.cos(turn) - north * Math.sin(turn), by = east * Math.sin(turn) + north * Math.cos(turn);
     const half = CABINET_BODY_HALF * cabinet.side, reach = Math.hypot(east, north);
     // On the wall toward the port; a port inside the body (nothing real, but
     // a layout can say so) still leaves the cable a short way to run.
     const t = Math.min(half / Math.max(Math.abs(bx), Math.abs(by), .01), Math.max(0, 1 - .3 / Math.max(reach, .01)));
     outlet = [cabinet.longitude + east * t / eastScale, cabinet.latitude + north * t / METRES_PER_DEGREE, cabinet.altitude];
+    }
   }
   // The free end is the very same plug throughout pickup, insertion, removal and stowage.
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -76,22 +94,50 @@ export function cableGeometry(entity, lift = 0, cabinet = null, handling = null,
   }
   const east = (port[0] - outlet[0]) * eastScale, north = (port[1] - outlet[1]) * METRES_PER_DEGREE;
   const horizontal = Math.hypot(east, north);
-  const track = [outlet], marks = [0];
-  for (const p of handling?.laid ?? []) {
-    const xy = handling.extension < 1 ? mix(outlet.slice(0,2), p, handling.extension) : p;
-    const last = track.at(-1), span = Math.hypot((xy[0]-last[0])*eastScale, (xy[1]-last[1])*METRES_PER_DEGREE);
-    if (span < .04 || Math.hypot((xy[0]-port[0])*eastScale,(xy[1]-port[1])*METRES_PER_DEGREE)<.04) continue;
-    track.push(xy);marks.push(marks.at(-1)+span);
+  const flat = (a, b) => [(b[0]-a[0])*eastScale, (b[1]-a[1])*METRES_PER_DEGREE];
+  const track = [outlet];
+  for (const p of [...(lead && horizontal > 1 ? [lead] : []), ...(handling?.laid ?? [])]) {
+    const xy = handling?.extension < 1 ? mix(outlet.slice(0,2), p, handling.extension) : p;
+    if (Math.hypot(...flat(track.at(-1), xy)) < .04 || Math.hypot(...flat(xy, port)) < .04) continue;
+    track.push(xy);
   }
-  const last = track.at(-1);
-  const length = marks.at(-1) + Math.hypot((port[0]-last[0])*eastScale,(port[1]-last[1])*METRES_PER_DEGREE);
-  if (!(length > .05)) return null;
-  track.push(port);marks.push(length);
-  const along = horizontal > 0 ? [east / horizontal, north / horizontal] : [1,0];
+  if (!(horizontal > .05)) return null;
+  // Which way the connector points: the way the cable comes while it is carried, square to the aircraft's side once
+  // it is in the port.
+  const turn = Number.isFinite(handling?.heading) ? handling.heading * Math.PI / 180 : null;
+  const came = turn !== null && handling.insert < 1 ? [Math.sin(turn), Math.cos(turn)] : flat(track.at(-1), port), far = Math.hypot(...came);
+  const seated = !handling || handling.insert >= 1 ? 1 : Math.max(0, handling.insert);
+  const square = entity.flight_phase === 'parked' ? squareIn(entity, c) : null;
+  let along = [came[0]/far, came[1]/far];
+  if (square && horizontal > 1) {
+    const turned = [along[0]+(square[0]-along[0])*seated, along[1]+(square[1]-along[1])*seated], size = Math.hypot(...turned);
+    if (size > .2) along = [turned[0]/size, turned[1]/size];
+  }
+  // Held by its handle: the nose is that far in front of the hand and below it.
+  if (handling && handling.insert < 1 && handling.hand && horizontal > .5) {
+    const held = handling.extension * (1 - (handling.reaching ? Math.max(0,(handling.insert-.90)/.10) : handling.insert));
+    port = [port[0]+along[0]*GRIP_BACK_M*held/eastScale, port[1]+along[1]*GRIP_BACK_M*held/METRES_PER_DEGREE, port[2]-GRIP_UP_M*held];
+  }
+  if (horizontal > 1.2) {
+    // Room for the connector and a hand of cable behind it, in the connector's own line.
+    const behind = [port[0]-along[0]*.5/eastScale, port[1]-along[1]*.5/METRES_PER_DEGREE];
+    const at = handling?.laid?.at(-1);
+    while (track.length > 1 && (track.at(-1) === at || Math.hypot(...flat(track.at(-1), port)) < .75)) track.pop();
+    if (at) {
+      // Whoever holds it stands right behind the connector: the cable comes up beside them, by the hand that holds it.
+      const beside = (back, right) => [port[0]+(right*along[1]-back*along[0])/eastScale, port[1]-(right*along[0]+back*along[1])/METRES_PER_DEGREE];
+      const from = flat(track.at(-1), port), ahead = from[0]*along[0] + from[1]*along[1];       // less than nothing while it is taken back in
+      if (ahead > 1.3) track.push(beside(1.05, BESIDE_HIP_M));
+      track.push(beside(.55, BESIDE_HIP_M), beside(PLUG_LENGTH_M + .04, .02));
+    } else track.push(behind);
+  }
+  track.push(port);
+  const {line, marks} = laidLine(track, flat, eastScale, handling ? seated : 1);
+  const length = marks.at(-1);
   const radius = CABLE_RADIUS_M, low = deck + radius, high = outlet[2];
   // The route in two dimensions: distance along the cable's line, height.
   const route = [[0, high]];
-  const stub = Math.min(.3, length * .15);
+  const stub = Math.min(.12, length * .15);
   route.push([stub, high]);
   const curve = (a, b, c2, d, n) => {
     for (let i = 1; i <= n; i++) {
@@ -100,41 +146,100 @@ export function cableGeometry(entity, lift = 0, cabinet = null, handling = null,
         s * s * s * a[1] + 3 * s * s * t * b[1] + 3 * s * t * t * c2[1] + t * t * t * d[1]]);
     }
   };
-  // The last few centimetres run level into the port, so the plug sits square
-  // against the fuselage.
-  const entry = Math.min(.06, length * .1), end = length - entry;
-  const reach = Math.min(1.5, length * .4), run = Math.min(1.2, length * .35);
+  // The last stretch runs level into the port, inside the connector and a
+  // little behind it, so that the connector sits square against the fuselage.
+  const entry = Math.min(PLUG_LENGTH_M + .05, length * .1), end = length - entry;
+  const reach = Math.min(1.7, length * .4), run = Math.min(1.7, length * .35);
   if (stub + reach + run + .2 >= end) {
     // Too close for a run along the deck: one sag from the outlet to the port.
     const span = end - stub, sag = Math.min(high, port[2], low + .1);
-    curve([stub, high], [stub + span * .35, sag], [end - span * .35, sag], [end, port[2]], 10);
+    curve([stub, high], [stub + span * .35, sag], [end - span * .35, sag], [end, port[2]], 14);
   } else {
-    curve([stub, high], [stub + reach * .55, high], [stub + reach * .45, low], [stub + reach, low], 7);
+    curve([stub, high], [stub + reach * .42, high], [stub + reach * .40, low], [stub + reach, low], 14);
     route.push([end - run, low]);
-    curve([end - run, low], [end - run * .55, low], [end - run * .45, port[2]], [end, port[2]], 7);
+    curve([end - run, low], [end - run * .40, low], [end - run * .42, port[2]], [end, port[2]], 14);
   }
   route.push([length, port[2]]);
   // Sample both the vertical sag and every corner of the worker's path.
   for (const d of marks.slice(1,-1)) {
     const i=route.findIndex(([at])=>at>=d);
-    if(i<1 || Math.min(d-route[i-1][0],route[i][0]-d)<.001)continue;
+    if(i<1 || Math.min(d-route[i-1][0],route[i][0]-d)<.02)continue;
     const [a,h]=route[i-1],[b,k]=route[i];
     route.splice(i,0,[d,h+(k-h)*(d-a)/(b-a)]);
   }
   let leg=1;
   const points=route.map(([d,z])=>{
     while(leg<marks.length-1 && d>marks[leg])leg++;
-    const f=(d-marks[leg-1])/(marks[leg]-marks[leg-1]),a=track[leg-1],b=track[leg];
+    const f=(d-marks[leg-1])/(marks[leg]-marks[leg-1]),a=line[leg-1],b=line[leg];
     return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,z];
   });
-  return {points, port, inlet, along, outlet, deck, radius};
+  const light = seated >= 1 && cabinet?.outlet_m > 0 && cabinet.height > 0 ? STATE_LIGHT[connected?.state ?? (connected ? 'charging' : '')] : null;
+  return {points, port, inlet, along, outlet, deck, radius, ...(light ? {light: {color: light, corners: stripCorners(cabinet, eastScale)}} : {})};
+}
+
+// Into the aircraft's side, as [east, north]: the way a seated connector points.
+function squareIn(entity, c) {
+  const h = (entity.heading_deg ?? 0) * Math.PI / 180, side = sideOf(entity, c);
+  return [-side * Math.cos(h), side * Math.sin(h)];
+}
+function sideOf(entity, c) {
+  const h = (entity.heading_deg ?? 0) * Math.PI / 180, eastScale = METRES_PER_DEGREE * Math.cos(entity.latitude_deg * Math.PI / 180);
+  const east = (c.longitude_deg - entity.longitude_deg) * eastScale, north = (c.latitude_deg - entity.latitude_deg) * METRES_PER_DEGREE;
+  return east * Math.cos(h) - north * Math.sin(h) >= 0 ? 1 : -1;
+}
+
+// The line a cable takes on the deck: round every corner in a bend a cable of this thickness can make, and with a
+// little slack on a long straight. `slack` 0 to 1: drawn tight while it is being carried.
+const BEND_M = .7, SLACK_M = .13;
+function laidLine(track, flat, eastScale, slack) {
+  const line = [track[0]], move = (p, v, k) => [p[0] + v[0] * k / eastScale, p[1] + v[1] * k / METRES_PER_DEGREE];
+  for (let i = 1; i < track.length; i++) {
+    const a = track[i - 1], b = track[i], into = flat(a, b), l = Math.hypot(...into) || 1, u = [into[0] / l, into[1] / l];
+    if (i > 1 || l > 5) {
+      // The slack: two easy waves that die out at both ends of the straight.
+      const steps = l > 3 ? 12 : 0, wide = SLACK_M * slack * Math.min(1, l / 8);
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps, off = wide * Math.sin(Math.PI * t) ** 2 * Math.sin(3 * Math.PI * t + .6);
+        if (t * l < BEND_M || (1 - t) * l < BEND_M) continue;
+        const p = move(a, u, t * l);
+        line.push(move(p, [-u[1], u[0]], off));
+      }
+    }
+    if (i === track.length - 1) {line.push(b); break;}
+    const out = flat(b, track[i + 1]), m = Math.hypot(...out) || 1, v = [out[0] / m, out[1] / m];
+    if (u[0] * v[0] + u[1] * v[1] > .9995) {line.push(b); continue;}
+    const r = Math.min(BEND_M, l * .45, m * .45);
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6, p = move(b, u, -r * (1 - t) * (1 - t));
+      line.push(move(p, v, r * t * t));
+    }
+  }
+  const marks = [0];
+  for (let i = 1; i < line.length; i++) marks.push(marks[i - 1] + Math.hypot(...flat(line[i - 1], line[i])));
+  return {line, marks};
+}
+
+// The strip over the station's panel as four corners, [longitude, latitude, altitude], from its lower left as one faces it.
+function stripCorners(cabinet, eastScale) {
+  const turn = (Number(cabinet.heading_deg) || 0) * Math.PI / 180, {side, height} = cabinet;
+  const at = (right, up) => [
+    cabinet.longitude + (Math.sin(turn) * STRIP.out + Math.cos(turn) * right) * side / eastScale,
+    cabinet.latitude + (Math.cos(turn) * STRIP.out - Math.sin(turn) * right) * side / METRES_PER_DEGREE, cabinet.altitude + up * height];
+  return [at(STRIP.half, STRIP.low), at(-STRIP.half, STRIP.low), at(-STRIP.half, STRIP.high), at(STRIP.half, STRIP.high)];
+}
+
+// Where the hand goes to seat the connector or to take it out: the handle of one that sits in the port.
+export function chargingGrip(entity, c, deck, profile, row) {
+  const inlet = chargingInlet(entity, c, deck, profile, row);
+  if (entity.flight_phase !== 'parked') return inlet;
+  const [east, north] = squareIn(entity, c), eastScale = METRES_PER_DEGREE * Math.cos(entity.latitude_deg * Math.PI / 180);
+  return [inlet[0] - east * GRIP_BACK_M / eastScale, inlet[1] - north * GRIP_BACK_M / METRES_PER_DEGREE, inlet[2] + GRIP_UP_M];
 }
 
 export function chargingInlet(entity,c,deck,profile,row) {
   const eastScale=METRES_PER_DEGREE*Math.cos(entity.latitude_deg*Math.PI/180);
   const h=(entity.heading_deg??0)*Math.PI/180;
-  const east=(c.longitude_deg-entity.longitude_deg)*eastScale,north=(c.latitude_deg-entity.latitude_deg)*METRES_PER_DEGREE;
-  const side=east*Math.cos(h)-north*Math.sin(h)>=0?1:-1;
+  const side=sideOf(entity,c);
   const right=side*(profile?.right_m??c.port_right_m),forward=profile?.forward_m??c.port_forward_m??0;
   const current=[entity.longitude_deg+(Math.cos(h)*right+Math.sin(h)*forward)/eastScale,
     entity.latitude_deg+(Math.cos(h)*forward-Math.sin(h)*right)/METRES_PER_DEGREE,deck+(profile?.height_m??c.port_height_m)];
@@ -196,22 +301,19 @@ export function tubeMesh(points, radius, sides, mesh = new Mesh()) {
   return mesh;
 }
 
-// A box around `center` with its edges along the three unit `axes`.
-export function boxMesh(center, axes, size, mesh = new Mesh()) {
-  for (let axis = 0; axis < 3; axis++) {
-    const u = (axis + 1) % 3, v = (axis + 2) % 3;
-    for (const sign of [-1, 1]) {
-      const normal = scale(axes[axis], sign);
-      const corners = [];
-      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        corners.push(add(add(add(center, scale(axes[axis], sign * size[axis] / 2)), scale(axes[u], a * size[u] / 2)), scale(axes[v], b * size[v] / 2)));
-      }
-      if (sign < 0) corners.reverse();
-      const first = corners.map(p => mesh.vertex(p, normal));
-      mesh.indices.push(first[0], first[1], first[2], first[0], first[2], first[3]);
+// A line through `points` without corners, as a slack cable hangs between them; never lower than `floor`.
+export function easyLine(points, floor = -Infinity, steps = 7) {
+  const out = [points[0]];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const p0 = points[Math.max(0, i - 1)], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(points.length - 1, i + 2)];
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps, tt = t * t, ttt = tt * t;
+      const p = p1.map((v, j) => .5 * (2 * v + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * v + 4 * p2[j] - p3[j]) * tt + (3 * v - p0[j] - 3 * p2[j] + p3[j]) * ttt));
+      p[2] = Math.max(floor, p[2]);
+      out.push(p);
     }
   }
-  return mesh;
+  return out;
 }
 
 function toGeometry(C, mesh) {
@@ -226,8 +328,15 @@ function toGeometry(C, mesh) {
   });
 }
 
-// The cable and its plug as one primitive: the tube along the route, the plug
-// against the fuselage at the port, pointing the way the cable arrives.
+// Lit as the deck it lies on, but for the station's state light, which gives its own.
+export function cableAppearance(C) {
+  const fragmentShaderSource = structureFragment({}).replace(/\}\s*$/, `  if (abs(color.a - ${LIGHT_ALPHA}) < .025) out_FragColor = vec4(color.rgb * 1.3, 1.0);
+}`);
+  return new C.PerInstanceColorAppearance({translucent: false, closed: true, fragmentShaderSource});
+}
+
+// The cable and its connector as one primitive: the tube along the route, the
+// connector seated in the port, pointing the way the cable arrives.
 export function cablePrimitive(C, geometry) {
   const points = geometry.points.map(p => C.Cartesian3.fromDegrees(p[0], p[1], p[2]));
   const tube = tubeMesh(points, geometry.radius, CABLE_SIDES);
@@ -239,15 +348,29 @@ export function cablePrimitive(C, geometry) {
   along = norm(sub(along, scale(up, dot(along, up))));
   const across = norm(cross(up, along));
   up = cross(along, across);
-  const [length, width, height] = PLUG_SIZE_M;
-  const plug = boxMesh(sub(port, scale(along, length / 2 - .01)), [along, across, up], [length, width, height]);
-  const colour = rgb => C.ColorGeometryInstanceAttribute.fromColor(new C.Color(rgb[0], rgb[1], rgb[2], 1));
+  // The modelled connector, its x axis back along the cable.
+  const back = scale(along, -1), side = cross(back, up), nose = add(port, scale(along, PLUG_SEAT_M));
+  const connector = Object.keys(PLUG).map(name => {
+    const {positions: p, normals: n, indices} = deckPart(name), mesh = new Mesh();
+    const at = (v, i) => add(add(scale(back, v[i]), scale(up, v[i + 1])), scale(side, v[i + 2]));
+    for (let i = 0; i < p.length; i += 3) mesh.vertex(add(nose, at(p, i)), at(n, i));
+    mesh.indices.push(...indices);
+    return [name, mesh];
+  });
+  if (geometry.light) {
+    const lamp = new Mesh(), corners = geometry.light.corners.map(p => C.Cartesian3.fromDegrees(...p));
+    const out = norm(cross(sub(corners[1], corners[0]), sub(corners[3], corners[0])));
+    corners.forEach(p => lamp.vertex(p, out));
+    lamp.indices.push(0, 1, 2, 0, 2, 3);
+    connector.push(['light', lamp]);
+  }
+  const colour = (rgb, alpha = 1) => C.ColorGeometryInstanceAttribute.fromColor(new C.Color(rgb[0], rgb[1], rgb[2], alpha));
   return displayOnly(new C.Primitive({
     geometryInstances: [
       new C.GeometryInstance({geometry: toGeometry(C, tube), attributes: {color: colour(RUBBER)}}),
-      new C.GeometryInstance({geometry: toGeometry(C, plug), attributes: {color: colour(PLUG)}}),
+      ...connector.map(([name, mesh]) => new C.GeometryInstance({geometry: toGeometry(C, mesh), attributes: {color: name === 'light' ? colour(geometry.light.color, LIGHT_ALPHA) : colour(PLUG[name])}})),
     ],
-    appearance: new C.PerInstanceColorAppearance({translucent: false, closed: true}),
+    appearance: cableAppearance(C),
     // Never picked: a hit on the cable answers with no id, which the slack
     // pick around a small aircraft would take for 'something else here' and
     // the hover for nothing at all. The warm-up draws this same unpicked
@@ -256,7 +379,50 @@ export function cablePrimitive(C, geometry) {
   }));
 }
 
-const keyOf = geometry => JSON.stringify(geometry.points.map(p => p.map(v => Number(v.toFixed(KEY_DIGITS)))));
+// Where the connector of the airframes without a port of their own goes in (energy.json: connector_right_m, connector_height_m).
+const COMMON_PORT = {port_right_m: .9, port_height_m: 1.25};
+
+// The cable of the one aircraft a display turns round itself: the flight room's own and a planned flight. It has no
+// entity of the day, but the same station, port, connector and light (ChargingCables draws those of the day).
+export class StandCable {
+  // `cabinet(connection)` as for ChargingCables.
+  constructor(C, scene, cabinet) {this.C = C; this.scene = scene; this.cabinet = cabinet;}
+  // `stand`: {vertiport_id, charger_id, state, longitude_deg, latitude_deg, heading_deg, deck_m, profile}, `handling` the
+  // worker who has the cable in hand (scenario_passengers.js); nothing: no cable.
+  update(stand, handling = null) {
+    // An aircraft that stands with its cable in: worked out once, not in every picture.
+    const asked = stand && (!handling || handling.action === 'connected') ? [stand.vertiport_id, stand.charger_id, stand.state, stand.longitude_deg, stand.latitude_deg,
+      stand.heading_deg, stand.deck_m, handling?.row.owner].join() : null;
+    if (asked && asked === this.asked) return true;
+    this.asked = null;
+    const at = stand && {vertiport_id: stand.vertiport_id, charger_id: stand.charger_id};
+    const cabinet = at?.charger_id && this.cabinet?.(at);
+    const geometry = cabinet ? cableGeometry({source: 'scenario', flight_phase: 'parked', longitude_deg: stand.longitude_deg,
+      latitude_deg: stand.latitude_deg, altitude_m: stand.deck_m, heading_deg: stand.heading_deg,
+      charging_connection: {...at, ...COMMON_PORT, state: stand.state, longitude_deg: cabinet.longitude,
+        latitude_deg: cabinet.latitude, altitude_m: cabinet.altitude}}, 0, cabinet, handling, stand.profile) : null;
+    const key = geometry && keyOf(geometry);
+    if (key !== (this.key ?? null)) this.destroy();
+    if (geometry) this.asked = asked;
+    if (key === (this.key ?? null)) return Boolean(geometry);
+    if (geometry) {this.key = key; this.primitive = this.scene.primitives.add(cablePrimitive(this.C, geometry));}
+    return Boolean(geometry);
+  }
+  destroy() {
+    if (this.primitive && !this.scene.isDestroyed?.()) this.scene.primitives.remove(this.primitive);
+    this.primitive = this.key = this.asked = null;
+  }
+}
+
+const keyOf = geometry => (geometry.light?.color ?? '') + JSON.stringify(geometry.points.map(p => p.map(v => Number(v.toFixed(KEY_DIGITS)))));
+
+// A connection that only says where: the socket is the station's, the port where every other aircraft has it.
+function withSocket(entity, cabinet) {
+  const c = entity.charging_connection;
+  if (!c || !cabinet || Number.isFinite(c.longitude_deg)) return entity;
+  return {...entity, charging_connection: {...COMMON_PORT, ...c, longitude_deg: cabinet.longitude, latitude_deg: cabinet.latitude,
+    altitude_m: cabinet.altitude}};
+}
 
 export class ChargingCables {
   // `cabinet(connection)` answers where the cabinet body of a connection
@@ -266,6 +432,12 @@ export class ChargingCables {
     const active = new Set([...entities].filter(e => e.source === 'scenario' &&
       (this.items.get(e.entity_id)?.handled || (e.flight_phase === 'parked' && e.charging_connection))).map(e => e.entity_id));
     for (const id of this.items.keys()) if (!active.has(id)) this.remove(id);
+  }
+  // An aircraft out of the picture is not drawn, but the cable that goes to it from the station one looks at is.
+  beside(item, connection) {
+    const eye = this.viewer.camera?.positionWC, p = item.position;
+    return Boolean(connection && eye && p && item.lod === 'hidden' && item.entity.flight_phase === 'parked' &&
+      Math.hypot(eye.x - p.x, eye.y - p.y, eye.z - p.z) < BESIDE_M);
   }
   remove(id) {
     const item = this.items.get(id);
@@ -283,10 +455,10 @@ export class ChargingCables {
       let pose = crew?.get(item.passengerKey ?? id.replace(/^scenario:/, ''));
       if (pose && connection && (connection.charger_id !== pose.row.charger_id || connection.vertiport_id !== pose.row.vertiport)) pose = null;
       if (pose && e.flight_phase === 'parked' && e.surface_reference?.vertiport_id && pose.row.vertiport !== e.surface_reference.vertiport_id) pose = null;
-      if ((item.lod!=='model' || !item.model?.show) && !(pose?.hand && e.flight_phase!=='parked')) continue;
+      if ((item.lod!=='model' || !item.model?.show) && !(pose?.hand && e.flight_phase!=='parked') && !this.beside(item, connection)) continue;
       if ((!connection && !pose) || pose?.extension === 0) continue;
       const cabinet = this.cabinet?.(pose?.row.connection ?? connection ?? {vertiport_id:pose.row.vertiport, charger_id:pose.row.charger_id});
-      const geometry = cableGeometry(e, liftOf(item), cabinet, pose, profileOf?.(item));
+      const geometry = cableGeometry(withSocket(e, cabinet), liftOf(item), cabinet, pose, profileOf?.(item));
       if (!geometry) continue;
       active.add(id);
       const key = keyOf(geometry);

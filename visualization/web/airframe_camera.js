@@ -5,12 +5,14 @@ import {releaseWidgetContext} from './webgl_release.js';
 import {compactShaderKeys, retainShaderPrograms} from './shader_retention.js';
 import {configureTileLoadSlice} from './terrain_layer.js';
 import {WorldLayers} from './world_layers.js';
+import {onboardMount} from './watch_lens.js';
 const LABELS={front:'FWD',right:'RGT',rear:'AFT',left:'LFT',down:'DOWN',around:'TOP'};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=v=>{const n=Math.hypot(...v);return n>1e-9?v.map(x=>x/n):null;};
 const corrected=v=>[v[0],-v[2],v[1]];
 
-// Frame-relative mounts; around is one elevated, own-aircraft top view.
+// Frame-relative mounts; around is one elevated, own-aircraft top view. The forward camera of an aircraft that carries
+// one by its record stands there, on the map as in the flight room.
 export function airframeCameraPose(matrix,profile,mode,radius=6,surfaceUp=null){
   if(!matrix||!Array.from({length:16},(_,i)=>matrix[i]).every(Number.isFinite))return null;
   const f=profile?.forward&&unit(corrected(profile.forward)),u=profile?.up&&unit(corrected(profile.up));
@@ -20,6 +22,10 @@ export function airframeCameraPose(matrix,profile,mode,radius=6,surfaceUp=null){
   const side=mode==='left'?r.map(x=>-x):mode==='right'?r:mode==='rear'?f.map(x=>-x):f;
   if(mode==='around'){direction=u.map(x=>-x);up=f;offset=u.map(x=>x*radius*3);}
   else if(mode==='down'){direction=u.map(x=>-x);up=f;offset=u.map(x=>x*.5);}
+  else if(mode==='front'&&onboardMount(profile)){
+    const {position_m:[ahead,above,right],pitch_deg}=profile.onboard_camera,tilt=pitch_deg*Math.PI/180;
+    direction=f.map((x,i)=>x*Math.cos(tilt)+u[i]*Math.sin(tilt));offset=f.map((x,i)=>x*ahead+u[i]*above+r[i]*right);
+  }
   else{direction=unit(side.map((x,i)=>x*.94-u[i]*.342));offset=side.map((x,i)=>x*radius+u[i]*(mode==='front'?Math.max(1.2,radius*.35):.25));}
   const transform=(v,point)=>[0,1,2].map(i=>matrix[i]*v[0]+matrix[4+i]*v[1]+matrix[8+i]*v[2]+(point?matrix[12+i]:0));
   let worldDirection=unit(transform(direction,false)),worldUp=unit(transform(up,false)),position=transform(offset,true);

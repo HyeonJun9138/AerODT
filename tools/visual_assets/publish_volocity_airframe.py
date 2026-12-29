@@ -1,19 +1,20 @@
 """Publish the Volocopter VoloCity display airframe (2026-12-14): build, record, and list it in the library.
 
-    python publish_volocity_airframe.py [--views <folder>]
+    python publish_volocity_airframe.py [--views <folder>] [--own-folder-only]
 
 Run in web_venv (the tests rebuild the files there and compare bytes). Writes into
 models/visual_assets/aircraft/civilian/volocity/:
 
 - flight_volocity_batched_model.glb      the flown model: exterior, doors, cabin, people (folded), eighteen rotor
                                          nodes; everything fixed is one primitive per material;
-- flight_volocity_exterior_lod_model.glb the exterior alone at low detail, one material, for aircraft drawn far away;
+- flight_volocity_exterior_lod_model.glb the exterior alone at low detail, one paint and the position lights, for aircraft drawn far away;
 - asset.json, attribution.txt, and with --views a 960 x 640 thumbnail.
 
 `--views` is the folder render_aircraft_views.cjs wrote for the flown model (`--portrait fitted --validate yes`): its
 thumbnail.jpg becomes the library thumbnail and its render.json the validation record, after checking that it shows
 these very bytes. Then the ground footprint, the aircraft's rows in catalog.json and web_catalog.json (no other row
-changes) and the Library viewer's index. Run it again and the same files come out.
+changes) and the Library viewer's index; `--own-folder-only` leaves those shared files to whoever joins several
+aircraft at once. Run it again and the same files come out.
 """
 from __future__ import annotations
 
@@ -35,17 +36,21 @@ CATEGORY = "aircraft/civilian"
 LIBRARY = B.AIRCRAFT.parents[2]
 SPEC = "models/packages/vehicles/air/multirotor/volocity/volocity_spec.json"
 NOTE = ("Drawn by AeroDT at the published size of the 2019 design release (volocity_airframe_geometry.py, "
-        "build_volocity_airframe.py): egg-shaped two-seat cabin of superellipse sections with a wrap-round tinted canopy, "
-        "black upper shell and white lower body, a front-hinged door either side; rotor rim of an outer ring with twelve "
-        "motors and six arms forking at six inner motors, the hub on a swept pylon; eighteen two-blade fixed-pitch rotors "
-        "on motor housings, each its own node turning about its own +Y, neighbours opposite ways, with its blades and its "
+        "blender/volocity_parts.py, build_volocity_airframe.py): egg-shaped two-seat cabin of superellipse sections with a wrap-round tinted canopy, "
+        "black upper shell and white lower body, a front-hinged door either side with its jamb, seal, hinges and latch; "
+        "rotor rim of an outer ring with twelve motors and six arms forking at six inner motors, every beam filleted into "
+        "its housing and sleeved at the bonded joint, the hub on a swept pylon that stands on the roof structure; eighteen "
+        "two-blade fixed-pitch rotors: ventilated outrunner bells on cooled housings, blade roots between bolted clamp "
+        "plates, each its own node turning about its own +Y, neighbours opposite ways, with its blades and its "
         "parked sweep (what a camera sees of a turning rotor) under it; two canted fins under "
-        "the rear beams, skids on faired legs, position lights; floor, two seats (pilot to port), console and instrument "
-        "panel, the pilot and one passenger as full-size figures of the cast. Nothing tilts. A display model of a real "
+        "the rear beams, skids clamped to faired legs, steps, hatches, louvres, position lights; the shared instrument panel "
+        "(cockpit_module.py) on the centre line, side-stick on the console between the seats, thrust lever on the pilot's "
+        "outboard armrest, two harnessed seats (pilot to port), lined doors and bulkhead, "
+        "the pilot and one passenger as full-size figures of the cast. Nothing tilts. A display model of a real "
         "manufacturer's aircraft from public pictures, not manufacturer geometry.")
 ATTRIBUTION = """Volocopter VoloCity display model
-Drawn by AeroDT (procedural geometry: tools/visual_assets/volocity_airframe_geometry.py and
-build_volocity_airframe.py) from the published dimensions of the 2019 design release and public pictures. No
+Drawn by AeroDT (procedural geometry: tools/visual_assets/volocity_airframe_geometry.py,
+blender/volocity_parts.py and build_volocity_airframe.py) from the published dimensions of the 2019 design release and public pictures. No
 manufacturer or third-party model file was used, bought or downloaded.
 
 It depicts a real manufacturer's aircraft and carries its name as a livery detail. Volocopter and VoloCity are the
@@ -90,7 +95,7 @@ def dimensions(record):
     }
 
 
-def publish(folder: Path = B.AIRCRAFT, views: Path | None = None) -> dict:
+def publish(folder: Path = B.AIRCRAFT, views: Path | None = None, shared: bool = True) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     flown, far_path = folder / B.OUTPUT, folder / B.FAR_OUTPUT
     record = B.build(flown, far=False)
@@ -99,7 +104,7 @@ def publish(folder: Path = B.AIRCRAFT, views: Path | None = None) -> dict:
     meta_path = folder / "asset.json"
     previous = json.loads(meta_path.read_bytes()) if meta_path.exists() else {}
     rotors = B.rotor_records()
-    cockpit = B.cockpit_profile(record["eyes"])
+    cockpit = B.cockpit_profile(record["eyes"], record["panel"])
     model = {"path": B.OUTPUT, "bytes": flown.stat().st_size, "sha256": sha(flown)}
     validation = {"container": "passed", "gltf_validator": "pending", "browser": "pending"}
     thumbnail = previous.get("thumbnail") if (previous.get("thumbnail") or {}).get("source_model_sha256") == model["sha256"] else None
@@ -142,9 +147,14 @@ def publish(folder: Path = B.AIRCRAFT, views: Path | None = None) -> dict:
                     "forward_axis": "+X", "up_axis": "+Y",
                     "extent": dict(zip("xyz", (round(h - l, 4) for h, l in zip(record["box_max_m"], record["box_min_m"])))),
                     "part_count": record["primitives"]},
-        "conversion": {"operation": "procedural", "tool": B.TOOL, "geometry": record["geometry"],
-                       "note": "No source file: every surface is generated; the two people aboard are figures of the cast "
-                               "(cabin_people.py) seated once in python_venv and pinned in source/cabin_people.glb."},
+        "conversion": {"operation": "procedural", "tool": B.TOOL, "geometry": record["geometry"], "modelled": record["modelled"],
+                       "parts": {"near": record["parts"], "far": far["parts"], "panel": record["panel"]},
+                       "note": "No acquired source file: every surface is generated. The fixed airframe, the doors, the cabin and one "
+                               "rotor head are modelled in Blender and pinned in source/parts.glb and source/parts_far.glb; the "
+                               "instrument panel, the stick and the lever are the shared cockpit module's, pinned in "
+                               "source/cockpit_panel.glb; the two people aboard are figures of the cast (cabin_people.py) seated "
+                               "once in python_venv and pinned in source/cabin_people.glb. The models are built from these four "
+                               "without Blender."},
         "validation": validation,
         "schema_version": 1,
         "asset_id": ASSET_ID,
@@ -197,9 +207,11 @@ def publish(folder: Path = B.AIRCRAFT, views: Path | None = None) -> dict:
     write_json(meta_path, meta)
     (folder / "attribution.txt").write_bytes(ATTRIBUTION.encode("utf-8"))
     footprint = aircraft_ground_footprint.write(ASSET_ID)
-    rows = catalogue_rows()
-    # the Library viewer's index lists every model file of every folder: it belongs to another module, so it is run
-    subprocess.run([sys.executable, str(Path(__file__).with_name("build_gallery_index.py"))], check=True)
+    rows = "left as they are"
+    if shared:
+        rows = catalogue_rows()
+        # the Library viewer's index lists every model file of every folder: it belongs to another module, so it is run
+        subprocess.run([sys.executable, str(Path(__file__).with_name("build_gallery_index.py"))], check=True)
     return {"flight": {k: meta["flight_visual"][k] for k in ("path", "sha256", "bytes", "distant_path", "distant_sha256",
                                                              "distant_bytes", "display_extent_m")},
             "validation": validation, "thumbnail": (thumbnail or {}).get("path"),
@@ -251,4 +263,6 @@ def catalogue_rows():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--views", type=Path, help="render_aircraft_views.cjs output for the flown model")
-    print(json.dumps(publish(views=parser.parse_args().views), indent=1, ensure_ascii=False))
+    parser.add_argument("--own-folder-only", action="store_true", help="do not touch the shared catalogues and the gallery index")
+    args = parser.parse_args()
+    print(json.dumps(publish(views=args.views, shared=not args.own_folder_only), indent=1, ensure_ascii=False))

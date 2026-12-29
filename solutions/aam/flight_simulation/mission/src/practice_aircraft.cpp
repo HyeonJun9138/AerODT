@@ -186,6 +186,7 @@ class VdtReport final : public AircraftReport {
     record.Set("grounded", s.grounded);
     // As the rotors of the drawn aircraft are numbered (flown_kp2_observation.cpp).
     record.SetList("rotors_rpm", std::array{s.drives[2].rpm, s.drives[0].rpm, s.drives[1].rpm, s.drives[3].rpm});
+    record.SetList("surface_deg", s.surface_deg);  // as in the flight with every instrument: the aileron, the two ruddervators
     record.Set("flight_regime", regime_);
     record.Set("actuator_observation", Actuators());
     record.Set("wing_lift_n", s.aero.lift_n);
@@ -234,8 +235,15 @@ class MultirotorReport final : public AircraftReport {
 
 class StickReport final : public AircraftReport {
  public:
-  StickReport(const CockpitOutput& now, double time_s, const char* regime, Json actuators, std::vector<double> rotors_rpm)
-      : now_(now), time_s_(time_s), regime_(regime), actuators_(std::move(actuators)), rotors_rpm_(std::move(rotors_rpm)) {}
+  // `surfaces_deg` as the library moves them, if it says so: the two ailerons, the elevator, the rudder.
+  StickReport(const CockpitOutput& now, double time_s, const char* regime, Json actuators, std::vector<double> rotors_rpm,
+              const std::optional<std::array<double, 4>>& surfaces_deg)
+      : now_(now),
+        time_s_(time_s),
+        regime_(regime),
+        actuators_(std::move(actuators)),
+        rotors_rpm_(std::move(rotors_rpm)),
+        surfaces_deg_(surfaces_deg) {}
 
   void WriteTo(RecordWriter& record) const override {
     record.Set("time_s", time_s_);
@@ -257,6 +265,7 @@ class StickReport final : public AircraftReport {
     record.Set("sensors", Json::Object());
     record.Set("energy_estimated", true);
     if (!OnRotors()) record.Set("tilt_deg", now_.tilt_deg);
+    if (surfaces_deg_) record.SetList("control_surface_deg", *surfaces_deg_);
   }
 
  private:
@@ -267,6 +276,7 @@ class StickReport final : public AircraftReport {
   const char* regime_;
   Json actuators_;
   std::vector<double> rotors_rpm_;
+  std::optional<std::array<double, 4>> surfaces_deg_;
 };
 
 [[nodiscard]] Json ActuatorsOf(const StickPractice::Cockpit& cockpit) {
@@ -657,9 +667,11 @@ PracticeAircraft::State StickPractice::Report(const CockpitOutput& now) const {
   state.north_mps = now.north_mps;
   state.east_mps = now.east_mps;
   state.climb_mps = -now.down_mps;
-  state.rotors_turning = std::ranges::any_of(rpm, [](double speed) { return speed != 0.0; });
+  // They run down without ever reaching nothing: below a turn a minute they stand, and the battery is not used.
+  state.rotors_turning = std::ranges::any_of(rpm, [](double speed) { return speed >= 1.0; });
   state.hovering = change_.Hovering();
-  state.report = std::make_shared<StickReport>(now, state.time_s, change_.Regime(), std::move(actuators), std::move(rpm));
+  state.report = std::make_shared<StickReport>(now, state.time_s, change_.Regime(), std::move(actuators), std::move(rpm),
+                                               cockpit_->ControlSurfaces());
   return state;
 }
 

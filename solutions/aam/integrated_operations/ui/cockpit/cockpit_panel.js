@@ -1,4 +1,4 @@
-import {flightProgress,navClock,navDuration} from './cockpit_flight_progress.js';
+import {flightProgress,groundSpeed,navClock,navDuration} from './cockpit_flight_progress.js';
 import {routeGuidance,angleDelta} from './cockpit_route.js';
 import {fitGroundRangeKm,GROUND_RANGES_KM,surfaceOrigin,surfaceDistance} from './cockpit_surface.js';
 import {buildFlightDisplay,buildNavigationDisplay,buildCameraDisplay,paintAttitude,paintInstruments,paintScales,PFD} from './cockpit_instruments.js';
@@ -12,14 +12,18 @@ const {glassAction}=await import(import.meta.url.startsWith('file:')
 const {flownPath,spotsOn}=await import(import.meta.url.startsWith('file:')
   ? '../../../../../visualization/web/route_geometry.js' : '/visualization/route_geometry.js');
 const finite = value => typeof value === 'number' && Number.isFinite(value);
-const fmt = (value, digits = 0) => finite(value) ? value.toFixed(digits) : '—';
+const fmt = (value, digits = 0) => finite(value) ? value.toFixed(digits).replace(/^-(0\.?0*)$/, '$1') : '—';
 const degrees = Math.PI / 180;
 const stop = event => event.stopPropagation?.();
 // The unit set the pilot last chose stays with the browser, not with a flight.
 const UNITS_KEY = 'aerodt.cockpit.units';
 const savedUnits = document => {try {return document.defaultView?.localStorage?.getItem(UNITS_KEY) === 'si' ? 'si' : 'aviation';} catch {return 'aviation';}};
-// The model package's rotor speed at full power, the end of the rotor bar.
+// The end of the rotor bar where the aircraft's own full rotor speed is not known.
 const ROTOR_FULL_RPM = 1600;
+// The flight room names the flight regime by a code; the display has the words the map uses.
+const PHASES={hover:'호버',transition_to_cruise:'순항 전환',cruise:'순항',transition_to_hover:'수직 비행 전환'};
+// Below this airspeed (m/s) the angle the air comes from says nothing about the turn.
+const SLIP_MIN_MPS=8;
 
 // A read-only presentation of the caller's displayed snapshot. No timers,
 // requests, flight commands or second renderer; anchors belong to the scene.
@@ -95,7 +99,7 @@ export class CockpitPanel {
         if (!this.active || screen.hidden || event.target?.closest?.('button,input,select,a,[role="slider"]')) return;
         // A tap on the glass works the instrument that is on it, as in every cockpit
         // of this panel. Only the display's own 확대 button enlarges it.
-        const next=glassAction(id,{cameraOn:Boolean(this.cameraEnabled),page:this.propulsion?.enabled?this.propulsion.page:'batt'});
+        const next=glassAction(id,{cameraOn:Boolean(this.cameraEnabled),page:this.propulsion?.enabled?this.propulsion.page:'batt',tilt:this.propulsion?.tilts!==false});
         if(next)this.panelAction(next);
       };
     }
@@ -141,7 +145,7 @@ export class CockpitPanel {
   setCabin(profile,assetId){
     const rotorList=Boolean(profile?.cockpit_module?.transplant)||assetId==='volocity';
     if(rotorList||profile?.cockpit_module?.version?.startsWith('kp2a_'))this.propulsion??=new CockpitPropulsion(this);
-    this.propulsion?.mount(profile,rotorList);
+    this.propulsion?.mount(profile,assetId);
     this.cabinProfile=profile;this.seatIndex=-1;this.occupantsShown=false;
     this.rearButton=this.button('객실 보기','view-cabin',()=>this.onViewpoint('cabin'));
     this.pilotButton=this.button('조종석 정면','view-pilot',()=>this.onViewpoint('pilot'));
@@ -299,11 +303,16 @@ export class CockpitPanel {
     this.refreshDockVisibility();
   }
   open() { if(this.destroyed)return;this.active=true;this.root.hidden=false;this.toolbar.hidden=false;this.viewControls.hidden=this.displayControls.hidden=false;this.setDockExpanded(false);this.lastPaint=-Infinity; }
-  paintHorizon(pitch,roll) {
-    this.hardware?.attitude(pitch,roll);
+  // `between`: a frame between two full repaints, which only moves what is there. Which numbers of the ladder and of the
+  // standby horizon are shown changes the drawing itself, so that waits for the repaint, a tenth of a second at most.
+  paintHorizon(pitch,roll,between=false) {
+    this.hardware?.attitude(pitch,roll,between);
     const missing=!finite(pitch)||!finite(roll);updateField(this.attitude,'hidden',missing);
-    attr(this.attitude,'visibility',missing?'hidden':'visible');attr(this.horizonMissing,'visibility',missing?'visible':'hidden');
-    if(!missing)attr(this.attitude,'transform',`rotate(${-roll} ${PFD.cx} ${PFD.cy}) translate(0 ${pitch*PFD.k})`);
+    attr(this.horizonMissing,'visibility',missing?'visible':'hidden');
+    const pose=missing?'':`rotate(${-roll} ${PFD.cx} ${PFD.cy}) translate(0 ${pitch*PFD.k})`;
+    for(const node of [this.attitude,this.ladder]){attr(node,'visibility',missing?'hidden':'visible');if(!missing)attr(node,'transform',pose);}
+    // Numbers well outside the window are taken out, so the browser does not lay them out again on every frame of a turn.
+    if(!missing&&!between)for(const [angle,pair] of this.ladder._numbers)attr(pair,'display',Math.abs(angle-pitch)>25?'none':'inline');
   }
   // Between full repaints the aircraft goes on turning and tilting. The whole display is repainted
   // ten times a second (the NAV picture rebuilds its chart, and numbers read better held), which on
@@ -316,7 +325,7 @@ export class CockpitPanel {
     if(!this.active||this.destroyed||!kept||identity!==this.identity)return false;
     const heading=kept.headingKnown&&finite(pose.heading_deg)?((pose.heading_deg%360)+360)%360:null;
     const pitch=kept.attitude&&finite(pose.pitch_deg)?pose.pitch_deg:null,roll=kept.attitude&&finite(pose.roll_deg)?pose.roll_deg:null;
-    this.paintHorizon(pitch,roll);
+    this.paintHorizon(pitch,roll,true);
     paintAttitude(this,{heading,pitch,roll,velocity:kept.velocity,cue:kept.cue,guided:kept.steered&&finite(heading)});
     return true;
   }
@@ -328,6 +337,7 @@ export class CockpitPanel {
     if(identity===this.identity&&state.epoch===this.epoch&&stale===this.lastStale&&now>=this.lastPaint&&now-this.lastPaint<100)return false;
     this.lastStale=stale;
     this.propulsion?.update(state);
+    const craft=this.propulsion?.craft??null;
     this.identity=identity;this.epoch=state.epoch;this.lastPaint=now;
     const attitude=e.orientation_source==='attitude';
     const heading=(attitude||e.orientation_source==='ground_track')&&finite(e.heading_deg)?((e.heading_deg%360)+360)%360:null;
@@ -345,25 +355,24 @@ export class CockpitPanel {
     for(const [key,value] of Object.entries(values)){
       write(this.readouts[key],typeof value==='string'?value:'미수신');
     }
+    updateField(this.modeCell,'hidden',!t.mode);
     // PHASE is a status annunciator, not the turnaround instruction line.
     // Keep the complete received text available without crowding MODE/TIME.
-    const phase=String(t.flight_phase||m.phase||'미수신'),shortPhase=phase.split(/\s*[·•]\s*|, /)[0].trim()||phase;
+    const received=t.flight_phase||m.phase||'미수신',phase=String(PHASES[received]??received),shortPhase=phase.split(/\s*[·•]\s*|, /)[0].trim()||phase;
     write(this.readouts.phase,shortPhase);
     attr(this.readouts.phase,'title',phase);
     attr(this.readouts.phase,'aria-label',`운항 상태: ${phase}`);
-    // A long altitude or speed shrinks to stay inside its readout box.
-    this.readouts.altitude.style.fontSize=values.altitude.length>4?'19px':'';
-    this.readouts.speed.style.fontSize=values.speed.length>4?'21px':'';
-    write(this.speedLabel,finite(e.recorded_speed_mps)?'SPD REC':finite(e.ground_speed_mps)?'SPD GS':'SPD ECEF');
-    attr(this.speedLabel,'title',`Not airspeed${state.speedNote?`, ${state.speedNote}`:''}`);
+    const airspeed=finite(e.airspeed_mps)&&e.airspeed_mps===speed;
+    write(this.speedLabel,airspeed?'SPD TAS':finite(e.recorded_speed_mps)?'SPD REC':finite(e.ground_speed_mps)?'SPD GS':'SPD ECEF');
+    attr(this.speedLabel,'title',airspeed?'True airspeed':`Not airspeed${state.speedNote?`, ${state.speedNote}`:''}`);
     write(this.systemNote,state.systemNote||'AIRCRAFT SYSTEMS');
     attr(this.screens.pfd.querySelector('.cockpit-system-grid'),'title',this.systemNote.textContent);
-    write(this.altLabel,e.altitude_reference==='MSL'?'ALT MSL':e.altitude_reference==='ellipsoid'?'ALT ELLIPSOID':'ALT REF ?');
-    attr(this.altLabel,'title','Not AGL; ALT REF ? means altitude datum unavailable');
+    write(this.altLabel,e.altitude_reference==='MSL'?'ALT MSL':e.altitude_reference==='ellipsoid'?'ALT ELLIPS':e.altitude_reference==='field'?'ALT QFE':'ALT REF ?');
+    attr(this.altLabel,'title',e.altitude_reference==='field'?'Height above the takeoff point':'Not AGL; ALT REF ? means altitude datum unavailable');
     this.hardware?.paint(state);
     write(this.headingLabel,attitude?'HDG':'TRK');
     this.paintHorizon(pitch,roll);
-    write(this.status,stale?'오래된 상태, 마지막 수신값':identity?'관측 표시, 수신 시간 확인':'데이터 미수신');
+    write(this.status,stale?'오래된 상태':identity?'수신 중':'미수신');
     attr(this.status,'data-stale',String(Boolean(stale)));
     // Where the plan says to go, and where the aircraft is in fact going (track and flight path).
     this.routeCue=routeGuidance(e,m);
@@ -372,19 +381,66 @@ export class CockpitPanel {
     const guided=Boolean(this.routeCue&&!stale&&!m.holding&&finite(heading));
     // What this repaint decided, for the frames until the next one (paintMotion).
     this.motionFrame={attitude,headingKnown:attitude||e.orientation_source==='ground_track',velocity:motion,cue:this.routeCue,steered:Boolean(this.routeCue&&!stale&&!m.holding)};
-    paintInstruments(this,{speed,altitude:e.altitude_m,heading,pitch,roll,vertical,mission:m,entity:e,stateTime:state.stateTime??e.state_time,velocity:motion,cue:this.routeCue,guided});
+    paintInstruments(this,{speed,altitude:e.altitude_m,heading,pitch,roll,vertical,mission:m,entity:e,stateTime:state.stateTime??e.state_time,velocity:motion,cue:this.routeCue,guided,
+      speedRate:stale?null:this.speedTrend(identity,state.epoch,speed,state.stateTime??e.state_time??now/1000),
+      selected:stale?null:this.selectedValues(e),slip:finite(e.sideslip_deg)&&e.airspeed_mps>SLIP_MIN_MPS?e.sideslip_deg:null,
+      corridor:craft?.schedule&&finite(t.tilt_deg)?{...craft.schedule,airspeed}:null});
     this.paintSystemBars(t);
-    write(this.fma.children[0],stale?'STALE':'OBSERVED');
+    write(this.fma.children[0],stale?'STALE':'OBSERVED');attr(this.fma,'data-stale',stale);
+    this.paintAlert(t.battery_soc_pct);
+    if(identity&&!stale)this.hearBattery(identity,t.battery_soc_pct);
     this.paintNav(e,m,state.nearby,heading,state.nearbyNote,Boolean(stale));
-    write(this.pfdGuidance,this.guidanceText.textContent);
+    // Without a side the track is the path itself: the narrower column of this display says no more.
+    write(this.pfdGuidance,this.guidanceText.textContent.replace(' ON PATH',''));
+    write(this.readouts.pfd_next,this.routeCue?this.routeCue.target.name??this.routeCue.target.id??`WP ${this.routeCue.index+1}`:'—');
+    write(this.readouts.pfd_distance,this.routeCue?(this.routeCue.distanceM/1000).toFixed(2):'—');
     this.paintFlightPlan(e,m,Boolean(stale));
     return true;
   }
+  speedText(mps){return finite(mps)?`${formatSpeed(mps,this.units)} ${unitSet(this.units).speed.label}`:'—';}
+  // How fast the speed changes, from one received state to the next in the flight's own time, evened out over a second and a half.
+  speedTrend(identity,epoch,speed,at){
+    const kept=this.trend,dt=kept?at-kept.at:NaN;
+    if(!finite(speed)||!finite(at)){this.trend=null;return null;}
+    if(!kept||kept.identity!==identity||kept.epoch!==epoch||!(dt>=0&&dt<=2)){this.trend={identity,epoch,speed,at,rate:null};return null;}
+    if(dt===0)return kept.rate;
+    const measured=(speed-kept.speed)/dt;
+    kept.rate=kept.rate===null?measured:kept.rate+(measured-kept.rate)*(1-Math.exp(-dt/1.5));
+    kept.speed=speed;kept.at=at;
+    return kept.rate;
+  }
+  // The speed and the altitude a hold or the autopilot is flying to. None is shown without one.
+  selectedValues(entity){
+    const targets=this.hardware?.controls?.targets,packet=entity.actuator_observation;
+    return {speed:finite(targets?.speed)?targets.speed:finite(packet?.commanded_speed_mps)?packet.commanded_speed_mps:null,
+      altitude:finite(targets?.altitude)?targets.altitude:null};
+  }
+  // Heard once for an aircraft, at the charge the flight room says it (drone_studio.js flightCues). Charged again, it may be told again.
+  hearBattery(identity,soc){
+    const level=batteryLevel(soc);
+    if(this.batteryTold===identity){if(level==='ok')this.batteryTold=null;return;}
+    if(level!=='critical')return;
+    this.batteryTold=identity;this.onBatteryLow?.();
+  }
+  paintAlert(soc){
+    const level=batteryLevel(soc),active=level==='low'||level==='critical';
+    updateField(this.alert,'hidden',!active);
+    if(!active)return;
+    attr(this.alert,'data-level',level);write(this.alert,level==='critical'?'BATT CRITICAL':'BATT LOW');
+  }
   paintSystemBars(t){
+    const craft=this.propulsion?.craft,full=craft?.maxRpm??ROTOR_FULL_RPM;
+    // Rotors that do not tilt have no nacelle to show.
+    updateField(this.systemRows.tilt,'hidden',Boolean(craft&&!craft.tilting.length));
+    const power=craft&&!craft.tilting.length?this.propulsion.data?.energy.power:null;
+    updateField(this.systemRows.power,'hidden',!finite(power));write(this.readouts.power,fmt(power));
+    const target=this.propulsion?.data?.tiltTarget;
+    updateField(this.tiltTarget,'hidden',!finite(target));
+    if(finite(target)){const left=`${Math.round(Math.max(0,Math.min(90,target))/.9)}%`;if(this.tiltTarget.style.left!==left)this.tiltTarget.style.left=left;}
     const rpm=finite(t.rotor_rpm)?t.rotor_rpm:finite(t.rotor_radps)?t.rotor_radps*60/(2*Math.PI):null;
     const soc=finite(t.battery_soc_pct)?t.battery_soc_pct:null;
     // The level is also said in the bar's attribute, so colour is never the only cue.
-    const bars=[['battery',soc===null?null:soc/100,batteryLevel(soc)],['rpm',finite(rpm)?rpm/ROTOR_FULL_RPM:null,'ok'],['tilt',finite(t.tilt_deg)?t.tilt_deg/90:null,'ok']];
+    const bars=[['battery',soc===null?null:soc/100,batteryLevel(soc)],['rpm',finite(rpm)?rpm/full:null,'ok'],['tilt',finite(t.tilt_deg)?t.tilt_deg/90:null,'ok']];
     for(const [key,fraction,level] of bars){
       const bar=this.systemBars[key],fill=bar.children[0],width=fraction===null?'0%':`${Math.round(Math.max(0,Math.min(1,fraction))*100)}%`;
       if(fill.style.width!==width)fill.style.width=width;
@@ -418,7 +474,10 @@ export class CockpitPanel {
     write(this.originName,mission.origin_name||mission.origin||'—');write(this.originId,mission.origin_id||'');
     attr(this.originBox,'title',[this.originName.textContent,this.originId.textContent].filter(Boolean).join(' / '));
     const notes={'PSU ROUTE ETA':'접근 순번 활성화와 동일한 남은 항로 ETA, 감속과 하강 포함','DATA STALE':'수신 지연, 예상 시간 계산 보류','NO ROUTE':'경로 미수신, 예상 시간 계산 불가','HOLD':'대기 중, 예상 시간 계산 보류','GROUND / NO AIR DATA':'지상 / 비행 상태 미수신, 예상 시간 대기','NO GROUND SPEED':'지상속도 미수신, 예상 시간 대기','LOW GROUND SPEED':'지상속도 부족, 예상 시간 계산 보류'};
-    write(this.progressNote,notes[progress.note]??`현재 GS ${progress.speed.toFixed(1)} m/s 기준, 경로 끝까지, 착륙/대기 제외`);
+    // What a flight by hand does not have (a route, a stand) is said as absent, not as unreceived.
+    if(mission.hand_flown)notes['NO ROUTE']='항로 없는 비행, 예상 시간 없음';
+    if(entity.airborne===false)notes['GROUND / NO AIR DATA']='지상, 이륙 뒤 예상 시간 계산';
+    write(this.progressNote,notes[progress.note]??`${this.speedText(progress.speed)} 기준, 착륙과 대기 제외`);
     attr(this.progressNote,'title',progress.note==='PSU ROUTE ETA'?'접근 순번 요청 버튼도 이 ETA가 설정된 요청 시점 이하일 때 활성화':'남은 경로는 현재 위치부터 다음 WP와 이후 모든 경유점까지 재계산, ETA는 일정이나 허가가 아닌 현재 지상속도 기준 근사값');
     write(this.planClockLabel,mission.timing?(timing.elapsed_clock?'ELAPSED':'SIM KST'):'STATE');
     // Operational schedule seconds and native elapsed seconds must not be mixed.
@@ -434,7 +493,8 @@ export class CockpitPanel {
     return this.planned;
   }
   paintNav(entity,mission,nearby,heading,nearbyNote,stale=false) {
-    write(this.finalDestination,mission.destination_name||mission.destination||'미수신');
+    const free=Boolean(mission.hand_flown),unknown=free?'—':'미수신';
+    write(this.finalDestination,mission.destination_name||mission.destination||unknown);
     write(this.finalDestinationId,mission.destination_id&&mission.destination_id!==this.finalDestination.textContent?mission.destination_id:'');
     updateField(this.finalDestinationBox,'title',[this.finalDestination.textContent,this.finalDestinationId.textContent].filter(Boolean).join(' / '));
     const origin=this.groundMode?surfaceOrigin(mission.surface,entity):entity;
@@ -442,6 +502,8 @@ export class CockpitPanel {
     const validOrigin=finite(origin?.latitude_deg)&&finite(origin?.longitude_deg),angle=this.headingUp?(heading??(deckCentred?0:null)):0;
     const valid=validOrigin&&finite(angle);
     if(this.groundMode)this.fitGroundRange(mission.surface,origin);
+    attr(this.navRose,'transform',`rotate(${finite(angle)?+(-angle).toFixed(1):0} 100 100)`);
+    attr(this.navRose,'visibility',finite(angle)?'visible':'hidden');
     attr(this.ownship,'transform',`rotate(${this.headingUp?0:(heading??0)} 100 100)`);
     const project=point=>{
       if(!valid||!finite(point?.latitude_deg)||!finite(point?.longitude_deg))return null;
@@ -452,6 +514,12 @@ export class CockpitPanel {
     };
     const own=project(entity);
     attr(this.ownship,'visibility',!deckCentred&&finite(heading)?'visible':'hidden');
+    const trackDeg=this.motionFrame?.velocity.track??null,going=valid&&!deckCentred&&!this.groundMode&&finite(trackDeg);
+    attr(this.navTrack,'visibility',going?'visible':'hidden');
+    if(going)attr(this.navTrack,'transform',`rotate(${(trackDeg-angle).toFixed(1)} 100 100)`);
+    const around=value=>finite(value)?`${String(Math.round(value+360)%360).padStart(3,'0')}°`:'—';
+    write(this.navCorners.heading,around(heading));write(this.navCorners.track,around(trackDeg));
+    write(this.navCorners.speed,this.speedText(groundSpeed(entity)));write(this.navCorners.range,this.rangeButton.textContent);
     const points=(mission.route_points||[]).map(project).filter(Boolean);
     // The line turns where the aircraft does, along a curve; the marks stay at the places of the plan.
     const way=this.flownWay(mission.route_points),track=way.points.map(project),complete=track.every(Boolean)&&points.length===way.spots.length;
@@ -459,42 +527,49 @@ export class CockpitPanel {
     attr(this.route,'points',drawn(complete?track:points));
     const cue=this.routeCue;
     attr(this.routeActive,'points',!cue?'':drawn(complete?track.slice(way.spots[cue.index-1],way.spots[cue.index]+1):points.slice(cue.index-1,cue.index+1)));
-    const routeMarks=[];
-    if(valid)for(const [i,p] of points.entries()){
+    const routeMarks=[],names=[];
+    // A name that would lie on another is left off, the one flown to first of all.
+    const named=(x,y,text)=>{
+      const width=String(text).length*5.2;
+      if(names.some(n=>Math.abs(n.y-y)<8&&x<n.x+n.width&&n.x<x+width))return false;
+      names.push({x,y,width});return true;
+    };
+    if(valid)for(const [i,p] of [...points.entries()].sort((a,b)=>(b[0]===cue?.index)-(a[0]===cue?.index))){
       if(Math.hypot(p[0]-100,p[1]-100)>88)continue;
-      const active=i===cue?.index;
-      routeMarks.push(['path',{d:`M${p[0]} ${p[1]-3} l3 3 l-3 3 l-3 -3 Z`,fill:active?'#f1a6ff':'#07121d',stroke:'#e38bff','stroke-width':1}]);
-      routeMarks.push(['text',{x:p[0]+4,y:p[1]-4,fill:active?'#fff':'#d5a5e5',text:mission.route_points[i].name??String(i+1)}]);
+      const active=i===cue?.index,name=mission.route_points[i].name??String(i+1);
+      routeMarks.push(['path',{d:`M${p[0]} ${p[1]-4.5} l4.5 4.5 l-4.5 4.5 l-4.5 -4.5 Z`,fill:active?'#ff5cf0':'#07121d',stroke:active?'#ff5cf0':'#e6edf2','stroke-width':1.2}]);
+      if(named(p[0]+6,p[1]-4,name))routeMarks.push(['text',{class:'nav-name',x:p[0]+6,y:p[1]-4,fill:active?'#ff9cf6':'#e6edf2',text:name}]);
     }
     paintCockpitMarks(this.document,this.routeMarks,routeMarks);
     write(this.guidanceText,mission.holding?'HOLD / PLAN REFERENCE':!cue?'NO FLIGHT PLAN':stale?'PLAN STALE':`PLAN ${Math.round(cue.course).toString().padStart(3,'0')}°   XTK ${Math.abs(cue.crossTrackM).toFixed(0)} m ${cue.crossTrackM>5?'R':cue.crossTrackM< -5?'L':'ON PATH'}`);
     if(!this.groundMode){
-      write(this.routeInfo,cue?`${cue.explicit?'지정 구간':'최근접 계획 구간'} ${cue.index}/${mission.route_points.length-1}`:'항로 미수신');
-      const fallback=mission.next_waypoint||mission.destination||'미수신';
+      write(this.routeInfo,cue?`${cue.explicit?'지정 구간':'최근접 계획 구간'} ${cue.index}/${mission.route_points.length-1}`:free?'자유 비행':'항로 미수신');
+      const fallback=mission.next_waypoint||mission.destination||unknown;
       const destination=cue?cue.target.name??cue.target.id??mission.next_waypoint??`WP ${cue.index+1}`:fallback;
-      write(this.readouts.destination,typeof destination==='string'?destination:'미수신');
+      write(this.readouts.destination,typeof destination==='string'?destination:unknown);
       if(cue)write(this.readouts.distance,(cue.distanceM/1000).toFixed(2));
     }
     const contactMarks=[];
     const visibleContacts=(nearby||[]).filter(other=>other.entity_id!==entity.entity_id)
      .map(other=>({other,p:project(other)})).filter(({p})=>p&&Math.hypot(p[0]-100,p[1]-100)<=86)
      .sort((a,b)=>Math.hypot(a.p[0]-100,a.p[1]-100)-Math.hypot(b.p[0]-100,b.p[1]-100)).slice(0,80);
-    for(const {other,p} of visibleContacts){
+    for(const [order,{other,p}] of visibleContacts.entries()){
       const staleContact=other.stale===true||other.quality==='stale',color=staleContact?'#98a5aa':'#68e6e0';
       const bearing=finite(other.heading_deg)?other.heading_deg-angle:0;
-      contactMarks.push(['path',{class:'cockpit-contact',d:'M0 -4 L3 3 L0 1 L-3 3 Z',
+      contactMarks.push(['path',{class:'cockpit-contact',d:'M0 -5.4 L4 4 L0 1.4 L-4 4 Z',
        transform:`translate(${p[0]} ${p[1]}) rotate(${bearing})`,fill:staleContact?'none':color,stroke:color,'stroke-width':1,
        'data-contact-id':other.entity_id}]);
       const label=String(other.name??other.entity_id??'').split(':').pop();
-      contactMarks.push(['text',{x:p[0]+5,y:p[1]-4,fill:color,'font-size':5,text:label}]);
+      // Those the list beside the map names are named on it.
+      if(order<this.trafficRows.length&&named(p[0]+6,p[1]-4,label))contactMarks.push(['text',{class:'nav-name',x:p[0]+6,y:p[1]-4,fill:color,text:label}]);
     }
     paintCockpitMarks(this.document,this.contacts,contactMarks);
     this.paintTraffic(entity,nearby);
     // The inner ring is half the range; the rose edge is the range itself, which the range key names.
     write(this.ringLabels.children[0],this.groundMode?`${Math.round(this.rangeKm*500)} m`:`${+(this.rangeKm/2).toFixed(2)} km`);
-    if(!this.groundMode)write(this.navStatus,!valid?'위치 / 방위 미수신':!Array.isArray(nearby)?'주변 교통 미수신':`관측 교통 ${visibleContacts.length}${nearbyNote?' (최신 관측)':''}, ${points.length?'항로 표시':'항로 미수신'}`);
+    if(!this.groundMode)write(this.navStatus,!valid?'위치 / 방위 미수신':!Array.isArray(nearby)?free?`단독 비행, ${points.length?'항로 표시':'항로 없음'}`:'주변 교통 미수신':`관측 교통 ${visibleContacts.length}${nearbyNote?' (최신 관측)':''}, ${points.length?'항로 표시':free?'항로 없음':'항로 미수신'}`);
     const allocation=mission.surface;
-    write(this.navSurface,allocation?`${allocation.name??allocation.id??''} / ${allocation.stale?'수신 지연':allocation.assigned?'배정':'계획'}\nFATO ${allocation.fato??allocation.liveFato??allocation.plannedFato??'—'}  /  주기장 ${allocation.gate??allocation.liveGate??allocation.plannedGate??'—'}`:'지상 배정 미수신');
+    write(this.navSurface,allocation?`${allocation.name??allocation.id??''} / ${allocation.stale?'수신 지연':allocation.assigned?'배정':'계획'}\nFATO ${allocation.fato??allocation.liveFato??allocation.plannedFato??'—'}  /  주기장 ${allocation.gate??allocation.liveGate??allocation.plannedGate??'—'}`:free?'지상 배정 없음':'지상 배정 미수신');
     updateField(this.navSurface,'title',allocation?`계획 FATO ${allocation.plannedFato??'—'} / 주기장 ${allocation.plannedGate??'—'}, ${allocation.instruction??'배정은 이동 허가 아님'}`:'');
     for(const [key,label] of [['destination',this.groundMode?'주기장':'NEXT'],['distance',this.groundMode?'FATO':'TO WPT']]){
       const metric=this.screens.nav.querySelector(`.cockpit-metric-${key}`);
@@ -523,12 +598,12 @@ export class CockpitPanel {
         const assigned=place.id===(place.kind==='gate'?chart.gate:chart.fato),color=assigned?'#ffde78':place.kind==='gate'?'#70dbc1':'#8fcde8';
         const radius=Math.max(2,place.radius*90/(this.rangeKm*1000));
         surfaceMarks.push(['circle',{cx:p[0],cy:p[1],r:radius,fill:assigned?'#555035':'#142731',stroke:color,'stroke-width':assigned?1.6:.7}]);
-        surfaceMarks.push(['text',{x:p[0],y:p[1]-radius-1.6,'text-anchor':'middle',fill:color,'font-size':6,text:place.id}]);
+        surfaceMarks.push(['text',{x:p[0],y:p[1]-radius-1.6,'text-anchor':'middle',fill:color,class:'nav-name',text:place.id}]);
       }
       write(this.readouts.destination,chart?.gate??'미할당');
       write(this.readouts.distance,chart?.fato??'미할당');
       write(this.routeInfo,chart?`${chart.name}: ${chart.stale?'배정 수신 지연':chart.assigned?'관제 배정':chart.planned?'계획 배정':'배정 미수신'}`:'주변 지상 도면 없음');
-      if(!chart?.taxiPath?.length)write(this.navStatus,chart?.geometryAvailable?(deckCentred?`목적지 중심, 기체 ${(chart.distance_m/1000).toFixed(1)} km 밖, 노랑: 지정 위치`:'기체 중심, 노랑: 지정 위치, 이동 허가 아님'):'배정 도면 미수신');
+      if(!chart?.taxiPath?.length)write(this.navStatus,chart?.geometryAvailable?(deckCentred?`목적지 중심, 기체 ${(chart.distance_m/1000).toFixed(1)} km 밖, 노랑: 지정 위치`:'기체 중심, 노랑: 지정 위치, 이동 허가 아님'):free?'지상 도면 없음':'배정 도면 미수신');
       else write(this.navStatus,chart.taxiGranted?'초록: 배정 이동 경로, 주황: 기체 점유':'노랑: 배정 경로, 이동 허가 대기, 주황: 점유');
       if(deckCentred&&own){const dx=own[0]-100,dy=own[1]-100,n=Math.hypot(dx,dy)||1;surfaceMarks.push(['path',{d:'M0 -4 L4 4 L-4 4 Z',fill:'#fff',transform:`translate(${100+dx/n*84} ${100+dy/n*84}) rotate(${Math.atan2(dy,dx)*180/Math.PI+90})`}]);}
     }
@@ -556,13 +631,17 @@ export class CockpitPanel {
     this.setControlInputs(null);
     for(const node of [this.originName,this.finalDestination])node.textContent='—';
     this.originId.textContent=this.finalDestinationId.textContent='';
-    this.progressNote.textContent='경로 / 시간 미수신';
+    this.progressNote.textContent='경로와 시간 미수신';
     this.route.setAttribute('points','');this.routeActive.setAttribute('points','');this.routeMarks.replaceChildren();this.courseBug.setAttribute('visibility','hidden');this.contacts.replaceChildren();this.surface.replaceChildren();
-    this.attitude.setAttribute('visibility','hidden');this.horizonMissing.setAttribute('visibility','visible');
+    for(const node of [this.attitude,this.ladder])node.setAttribute('visibility','hidden');this.horizonMissing.setAttribute('visibility','visible');
     for(const node of [this.cdi,this.trackMark,this.fpm,this.vsiPointer,this.bankPointer])node.setAttribute('visibility','hidden');
-    this.pfdGuidance.textContent='NO FLIGHT PLAN';
+    this.pfdGuidance.textContent='NO FLIGHT PLAN';this.trend=null;this.alert.hidden=true;
+    for(const drum of [this.speedDrum,this.altDrum])drum.paint(NaN);
+    for(const node of [this.readouts.speed,this.readouts.altitude])node.setAttribute('data-rolled','false');
+    for(const node of [this.corridor,this.speedTape.trend,this.speedTape.bug,this.altTape.trend,this.altTape.bug])node.setAttribute('visibility','hidden');
+    this.speedTarget.textContent=this.altTarget.textContent='';
     for(const bar of Object.values(this.systemBars)){bar.children[0].style.width='0%';bar.setAttribute('data-level','none');}
-    this.status.textContent='데이터 미수신';
+    this.status.textContent='미수신';
   }
   destroy() {
     this.close();this.destroyed=true;

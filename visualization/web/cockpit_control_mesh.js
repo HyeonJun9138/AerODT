@@ -1,20 +1,40 @@
-// Small opaque cabin geometry, batched by the part that moves together.
-export function controlMesh(C,id){
+import {INCEPTOR_PARTS} from './cockpit_inceptor_mesh.js';
+
+// The modelled side-stick and thrust lever as Cesium geometry, batched by the part that
+// moves together. Vertices are in metres with the origin at the control's own pivot;
+// `metre` is how many cabin units one metre is in the aircraft that shows them.
+const bytes=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+const unpacked=new Map();
+export function inceptorPart(name){
+ if(!unpacked.has(name)){
+  const [vertices,faces]=INCEPTOR_PARTS[name].map(bytes),count=vertices.length/12,view=new DataView(vertices.buffer);
+  const metres=new Float64Array(count*3),normals=new Float32Array(count*3),colours=new Uint8Array(count*4);
+  for(let i=0;i<count;i++){
+   for(let k=0;k<3;k++){
+    metres[3*i+k]=view.getInt16(12*i+2*k,true)/10000;normals[3*i+k]=view.getInt8(12*i+6+k)/127;colours[4*i+k]=vertices[12*i+9+k];
+   }
+   colours[4*i+3]=255;
+  }
+  unpacked.set(name,{metres,normals,colours,indices:new Uint16Array(faces.buffer)});
+ }
+ return unpacked.get(name);
+}
+export function controlMesh(C,id,metre){
  const colour=hex=>C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromCssColorString(hex));
- const make=(geometry,at,hex,rotation)=>new C.GeometryInstance({geometry,id,modelMatrix:C.Matrix4.fromRotationTranslation(rotation??C.Matrix3.IDENTITY,new C.Cartesian3(...at),new C.Matrix4()),attributes:{color:colour(hex)}});
  const format=C.PerInstanceColorAppearance.VERTEX_FORMAT;
  return {
-  box:(size,at,hex)=>make(C.BoxGeometry.fromDimensions({dimensions:new C.Cartesian3(...size),vertexFormat:format}),at,hex),
-  cylinder:(bottom,top,length,at,hex,rotation)=>make(new C.CylinderGeometry({bottomRadius:bottom,topRadius:top,length,slices:24,vertexFormat:format}),at,hex,rotation??C.Matrix3.fromRotationX(Math.PI/2)),
-  oval:(size,at,hex,rotation)=>make(new C.EllipsoidGeometry({radii:new C.Cartesian3(...size),stackPartitions:12,slicePartitions:20,vertexFormat:format}),at,hex,rotation),
-  // A shallow head and dark slot on a mounting surface, in the existing batch.
-  // Small hardware uses fewer slices than hand-contact surfaces.
-  screw:(radius,at)=>[
-   make(new C.CylinderGeometry({bottomRadius:radius,topRadius:radius*.86,length:radius*.35,slices:12,vertexFormat:format}),
-    [at[0],at[1]+radius*.175,at[2]],'#9babb1',C.Matrix3.fromRotationX(-Math.PI/2)),
-   make(C.BoxGeometry.fromDimensions({dimensions:new C.Cartesian3(radius*1.25,radius*.08,radius*.22),vertexFormat:format}),
-    [at[0],at[1]+radius*.39,at[2]],'#263038')
-  ],
+  part(name){
+   const {metres,normals,colours,indices}=inceptorPart(name),values=metres.map(v=>v*metre);
+   const attribute=(componentDatatype,componentsPerAttribute,values,normalize=false)=>new C.GeometryAttribute({componentDatatype,componentsPerAttribute,values,normalize});
+   return new C.GeometryInstance({id,geometry:new C.Geometry({
+    attributes:{position:attribute(C.ComponentDatatype.DOUBLE,3,values),normal:attribute(C.ComponentDatatype.FLOAT,3,normals),
+     color:attribute(C.ComponentDatatype.UNSIGNED_BYTE,4,colours,true)},
+    indices,primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(values)})});
+  },
+  box:(size,at,hex)=>new C.GeometryInstance({id,
+   geometry:C.BoxGeometry.fromDimensions({dimensions:new C.Cartesian3(...size.map(v=>v*metre)),vertexFormat:format}),
+   modelMatrix:C.Matrix4.fromRotationTranslation(C.Matrix3.IDENTITY,new C.Cartesian3(...at.map(v=>v*metre)),new C.Matrix4()),
+   attributes:{color:colour(hex)}}),
   primitive:(parts,pick=true)=>new C.Primitive({geometryInstances:parts,appearance:new C.PerInstanceColorAppearance({closed:true,translucent:false}),modelMatrix:C.Matrix4.clone(C.Matrix4.IDENTITY,new C.Matrix4()),asynchronous:false,allowPicking:pick})
  };
 }

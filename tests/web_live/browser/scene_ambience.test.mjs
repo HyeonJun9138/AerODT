@@ -224,8 +224,11 @@ test('a small sound is played once when its file is there, and close lets everyt
 // ---- the map's engine ---------------------------------------------------------------------------
 
 const uam = {entity_id: 'u1', kind: 'uam', flight_phase: 'cruise', rotor_radps: 300, tilt_deg: 90, velocity_ecef_mps: [60, 0, 0]};
-async function engine() {
+// `plain`: a device that cannot build the flight room's engine, where the aircraft listened to keeps the voice its
+// neighbours have (the engine's own path is in aircraft_voice.test.mjs).
+async function engine({plain = false} = {}) {
   const context = new Context(), places = [];
+  if (plain) context.createDelay = undefined;
   const audio = new SelectedEntityAudio({createContext: () => context, createPlace: (c, destination) => {
     const place = {destination, mixes: [], update(mix) {this.mixes.push(mix);}, close() {this.closed = true;}};
     places.push(place);
@@ -259,20 +262,22 @@ test('the map plays the place it is told it is at, and the wind is the place\'s,
   assert.equal(e.places[0].closed, true);
 });
 
-test('the aircraft listened to is heard through clear air close by, its neighbours through the duller figure', async () => {
-  const e = await engine();
+test('an air taxi is heard through clear air, listened to or not; a passing airliner through the duller figure', async () => {
+  const e = await engine({plain: true});
   const close = entitySoundProfile(uam, 30), far = entitySoundProfile(uam, 400);
   assert.equal(close.clarity, 8000);
   near(far.clarity, 22000 / (1 + 400 / 45));
-  assert.ok(close.cutoff <= 2400, 'the neighbours\' figure is unchanged');
-  e.audio.update({entity: uam, distance: 30, nearby: [{entity: {...uam, entity_id: 'u2'}, distance: 30, pan: 0}]});
+  assert.ok(close.cutoff <= 2400, 'the airliners\' figure is unchanged');
+  const airliner = {entity_id: 'a1', kind: 'aircraft', speed_mps: 80};
+  e.audio.update({entity: uam, distance: 30, nearby: [{entity: {...uam, entity_id: 'u2'}, distance: 30, pan: 0}, {entity: airliner, distance: 30, pan: 0}]});
   assert.equal(e.voice().lowpass.frequency.value, 8000);
-  assert.equal(e.audio.traffic[0].lowpass.frequency.value, close.cutoff);
+  assert.equal(e.audio.traffic[0].lowpass.frequency.value, 8000, 'as in the flight room');
+  assert.equal(e.audio.traffic[1].lowpass.frequency.value, entitySoundProfile(airliner, 30).cutoff);
   await e.audio.destroy();
 });
 
 test('a passing aircraft falls in pitch, within eight parts in a hundred, and a jump of the camera is not a speed', async () => {
-  const e = await engine();
+  const e = await engine({plain: true});
   const pitch = () => e.voice().tones[0].frequency.value;
   e.audio.update({entity: uam, distance: 500});
   const still = pitch();
@@ -288,7 +293,7 @@ test('a passing aircraft falls in pitch, within eight parts in a hundred, and a 
 });
 
 test('rotors run down over seconds with their pitch falling; letting go of an aircraft is quick', async () => {
-  const e = await engine();
+  const e = await engine({plain: true});
   e.audio.update({entity: uam, distance: 100});
   const voice = e.voice();
   assert.equal(voice.output.gain.events.at(-1).at(-1), .5, 'up from nothing in about a second and a half');
@@ -302,7 +307,7 @@ test('rotors run down over seconds with their pitch falling; letting go of an ai
 });
 
 test('a touchdown and a lift-off are heard once, where they happen, and not when the day is run fast', async () => {
-  const e = await engine();
+  const e = await engine({plain: true});
   const landing = {...uam, flight_phase: 'landing', velocity_ecef_mps: [0, 0, -1]}, down = {...landing, flight_phase: 'gate_in'};
   const events = () => e.context.nodes.filter(node => node.kind === 'source' && node.started && node.buffer?.length < 48000 * .3 && node.buffer?.length > 0);
   e.audio.update({entity: landing, distance: 171.5, pan: -.4});
@@ -335,17 +340,17 @@ test('a touchdown and a lift-off are heard once, where they happen, and not when
   await e.audio.destroy();
 });
 
-test('from inside, the wall takes the highs: 650 Hz at the pilot\'s seat, 480 Hz and quieter in the cabin', async () => {
-  const e = await engine();
+test('from inside, the wall takes the highs: 1.4 kHz at the pilot\'s seat, 1.05 kHz and quieter in the cabin', async () => {
+  const e = await engine({plain: true});
   e.audio.update({entity: uam, distance: 3, environment: {speed: .5}});
   const outside = e.voice().output.gain.value;
   e.audio.update({entity: uam, distance: 3, cockpit: true, environment: {speed: .5}, place: {...here, inside: 'cockpit'}});
-  assert.equal(e.voice().lowpass.frequency.value, 650);
+  assert.equal(e.voice().lowpass.frequency.value, 1400, 'the wall the flight room\'s pilot sits behind');
   const pilot = e.voice().output.gain.value;
   assert.ok(pilot >= outside * .89, 'the pilot still hears the rotors (as before)');
   assert.deepEqual(e.places[0].mixes.at(-1).beds, {AMB_cabin: 1}, 'and the cabin\'s own floor of sound');
   e.audio.update({entity: uam, distance: 3, cockpit: true, environment: {speed: .5}, place: {...here, inside: 'cabin'}});
-  assert.equal(e.voice().lowpass.frequency.value, 480);
+  assert.equal(e.voice().lowpass.frequency.value, 1050);
   near(e.voice().output.gain.value / pilot, .51 / .72, 1e-9);
   await e.audio.destroy();
 });
@@ -388,7 +393,7 @@ async function walkingEngine() {
 }
 
 test('a day run fast is quieter, at eight times only the chosen aircraft is left, and a paused day is a stopped world', async () => {
-  const e = await engine();
+  const e = await engine({plain: true});
   const other = {entity: {...uam, entity_id: 'u2'}, distance: 200, pan: .2};
   e.audio.update({entity: uam, distance: 100, nearby: [other], place: here});
   const own = e.voice().output.gain.value, neighbour = e.audio.traffic[0].output.gain.value;

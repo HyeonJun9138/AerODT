@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {advancePropeller, DronePropellers, PracticePropellers} from '../../../solutions/aam/flight_simulation/ui/drone_propellers.js';
 import {interpolateFlight} from '../../../solutions/aam/flight_simulation/ui/drone_controls.js';
-import {rotorExposure, rotorExposureShader} from '../../../visualization/web/rotor_spin.js';
+import {entityRotorExposure, rotorExposure, rotorExposureShader} from '../../../visualization/web/rotor_spin.js';
 import {overheadVertexShader} from '../../../visualization/web/kp2_optics.js';
 
 test('a time discontinuity or incomplete packet cannot permanently poison all four shaft phases',()=>{
@@ -191,6 +191,37 @@ test('practice preserves the KP2A cockpit shader across entity updates and relea
   graphics.customShader=other;
   drive.destroy();
   assert.equal(graphics.customShader.getValue(),other);
+});
+
+test('the airframe\'s own switches take the wiper over from the practice rig',()=>{
+  let steps=0;
+  const drive=new PracticePropellers({attach(){},advance(){},detach(){}},()=>({}),{}, {follow(){steps++;}});
+  drive.advance([],.1,false);assert.equal(steps,1);
+  drive.yieldWiper();drive.advance([],.1,false);assert.equal(steps,1);
+});
+
+test('the exposure of a practice aircraft lives in the shader its entity wears, beside the caller\'s own look',()=>{
+  class Holder {constructor(){Object.assign(this,{x:0,y:0,z:0,w:0});}}
+  const C={UniformType:{VEC4:'vec4',MAT4:'mat4',FLOAT:'float'},Cartesian4:Holder,Matrix4:class {},CustomShader:class {
+    constructor(options){Object.assign(this,options);this.gone=false;}
+    setUniform(name,value){this.uniforms[name].value=value;}
+    destroy(){this.gone=true;}
+  }};
+  const nodes=n=>Array.from({length:n},(_,i)=>({name:'r'+i,blur_node:'b'+i,blade_node:'k'+i,exposure_channel:i}));
+  assert.equal(entityRotorExposure(C,{nodes:[{name:'r0'}]}),null,'solid blades need no shader');
+  for(const n of [4,6]){
+    const exposure=entityRotorExposure(C,{nodes:nodes(n)},{dress:text=>'glass '+text,uniforms:{u_seat:{type:'float',value:0}}});
+    const {shader}=exposure;
+    assert.match(shader.fragmentShaderText,/^glass /);
+    assert.deepEqual(Object.keys(shader.uniforms),['u_seat','u_rotorExposure',...(n>4?['u_rotorExposureWide']:[])]);
+    let worn=null;
+    const model={};
+    const drive=new PracticePropellers({attach(m){assert.equal(m,model);worn=m;},advance(){},detach(){}},()=>model,{},null,exposure);
+    assert.equal(drive.shader,shader,'given to the entity before there is a model');
+    drive.advance([],.1,false);assert.equal(worn,model);
+    drive.detach();assert.equal(drive.shader,shader);assert.equal(shader.gone,false,'the next model wears it too');
+    drive.destroy();assert.equal(shader.gone,true);
+  }
 });
 
 test('AAM practice passes both immutable rotor observations to the same pose used by operations', () => {

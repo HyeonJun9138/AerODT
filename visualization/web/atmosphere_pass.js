@@ -363,7 +363,7 @@ void main(){
 #endif
   color=color*(1.-bank.a)+bank.rgb;
 #ifdef CITY_NIGHT
-  if(u_lampEye.w>0.){
+  if(u_lampEye.w>0.||u_lampEyeB.w>0.){
     color=applyAirframeLights(color,ray,solid?length(eye.xyz)/eye.w:10000.);
   }
 #endif
@@ -461,6 +461,7 @@ export class SceneAtmosphere {
     this.active=false;this.parameters=null;this.stage=null;this.stageKey=null;this.saved=null;
     this.weatherAt=now();this.moving=true;this.styledAt=-Infinity;
     this.airframeLamps=streets?new AirframeLamps(C):null;
+    this.peerLamps=streets?new AirframeLamps(C,'B'):null;
     this.apronLighting=streets?new ApronLighting(C,scene):null;
     this.flightSky=new FlightSky(C,scene);
     this.dome=new SkyDome(C,scene);
@@ -650,7 +651,7 @@ export class SceneAtmosphere {
     this.handed=Boolean(this.stage);
     if(this.stage)stages.remove(this.stage);
     this.stage=stages.add(new this.C.PostProcessStage({name:ATMOSPHERE_STAGE,fragmentShader,uniforms:{
-      ...this.streets?.stageUniforms(),...this.airframeLamps?.uniforms,...this.apronLighting?.uniforms,...this.flightSky.uniforms,...this.dome.uniforms,...(this.streets?this.dome.overUniforms:null),...this.water?.uniforms,...this.detail?.uniforms,...(above?this.hillsBelow:this.sunShade)?.uniforms,
+      ...this.streets?.stageUniforms(),...this.airframeLamps?.uniforms,...this.peerLamps?.uniforms,...this.apronLighting?.uniforms,...this.flightSky.uniforms,...this.dome.uniforms,...(this.streets?this.dome.overUniforms:null),...this.water?.uniforms,...this.detail?.uniforms,...(above?this.hillsBelow:this.sunShade)?.uniforms,
       u_sunDirection:()=>v.sun,u_east:()=>v.east,u_north:()=>v.north,
       ...(this.streets&&{u_overview:()=>v.overview}),u_haze:()=>v.haze,u_hazeHorizon:()=>v.hazeHorizon,u_hazeSun:()=>v.hazeSun,
       u_weather:()=>v.weather,u_lean:()=>v.lean,u_backdrop:()=>v.backdrop,

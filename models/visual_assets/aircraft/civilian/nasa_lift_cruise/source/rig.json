@@ -1,0 +1,342 @@
+{
+ "source_sha256": "060caa7469b506a953fd82173d0046ac650e556236a54f365441b2797c48835c",
+ "nodes": [
+  {
+   "name": "AeroDT_Meter_Forward_Frame",
+   "parent": null,
+   "translation": [
+    4.901744680892945,
+    0.0381,
+    -3.0014529668465547e-16
+   ],
+   "rotation": [
+    0.0,
+    -0.7071067811865475,
+    0.0,
+    0.7071067811865476
+   ],
+   "scale": [
+    0.3048,
+    0.3048,
+    0.3048
+   ]
+  },
+  {
+   "name": "AeroDT_Light_Port",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -25.13478,
+    7.61194,
+    13.400243
+   ]
+  },
+  {
+   "name": "AeroDT_Light_Starboard",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    25.13478,
+    7.61194,
+    13.400243
+   ]
+  },
+  {
+   "name": "AeroDT_Light_Tail",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    0.0,
+    7.798137,
+    31.790216
+   ]
+  },
+  {
+   "name": "AeroDT_Beacon",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -0.0,
+    8.742185,
+    18.062624
+   ]
+  },
+  {
+   "name": "VSP_Fuselage_***.main",
+   "parent": "AeroDT_Meter_Forward_Frame"
+  },
+  {
+   "name": "AeroDT_Rotor_11",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -18.75,
+    6.73,
+    5.07
+   ],
+   "rotation": [
+    -0.0,
+    0.0,
+    -3.062559627553944e-16,
+    1.0
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_50",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -18.75,
+    9.01,
+    19.2
+   ],
+   "rotation": [
+    0.0,
+    -0.0,
+    -3.062559627553944e-16,
+    1.0
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_56",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -8.13,
+    7.04,
+    4.63
+   ],
+   "rotation": [
+    1.2454757220070585e-11,
+    -8.70921467149553e-13,
+    0.06975647384133374,
+    0.9975640502530269
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_62",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -8.45,
+    9.3,
+    18.76
+   ],
+   "rotation": [
+    -1.2454757220070585e-11,
+    8.70921467149553e-13,
+    0.06975647384133374,
+    0.9975640502530269
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_68",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    8.45,
+    7.04,
+    4.63
+   ],
+   "rotation": [
+    1.2454869060350215e-11,
+    8.709292877837644e-13,
+    -0.06975647384133368,
+    0.9975640502530267
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_74",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    8.45,
+    9.3,
+    18.76
+   ],
+   "rotation": [
+    -1.2454869060350215e-11,
+    -8.709292877837644e-13,
+    -0.06975647384133368,
+    0.9975640502530267
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_80",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    18.75,
+    6.73,
+    5.07
+   ],
+   "rotation": [
+    0.0,
+    -0.0,
+    -3.062559627553944e-16,
+    1.0
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_86",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    18.75,
+    9.01,
+    19.2
+   ],
+   "rotation": [
+    -0.0,
+    0.0,
+    -3.062559627553944e-16,
+    1.0
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_92",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    0.0,
+    7.79,
+    31.94
+   ],
+   "rotation": [
+    -0.7071067811903378,
+    -6.567482720713581e-19,
+    -6.567482720643174e-19,
+    0.7071067811827573
+   ]
+  },
+  {
+   "name": "AeroDT_Cabin",
+   "parent": "AeroDT_Meter_Forward_Frame"
+  },
+  {
+   "name": "Cabin_passenger_01",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    4.8484,
+    7.52864
+   ]
+  },
+  {
+   "name": "Cabin_occupant_01",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    5.96389,
+    7.46302
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_02",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    4.8484,
+    7.52864
+   ]
+  },
+  {
+   "name": "Cabin_occupant_02",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    5.96389,
+    7.46302
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_03",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    4.8484,
+    9.95646
+   ]
+  },
+  {
+   "name": "Cabin_occupant_03",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    5.96389,
+    9.89085
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_04",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    4.8484,
+    9.95646
+   ]
+  },
+  {
+   "name": "Cabin_occupant_04",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    5.96389,
+    9.89085
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_05",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    4.8484,
+    12.38428
+   ]
+  },
+  {
+   "name": "Cabin_occupant_05",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    5.96389,
+    12.31867
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_06",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    4.8484,
+    12.38428
+   ]
+  },
+  {
+   "name": "Cabin_occupant_06",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    5.96389,
+    12.31867
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  }
+ ]
+}

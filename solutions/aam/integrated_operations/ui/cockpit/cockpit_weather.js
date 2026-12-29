@@ -80,8 +80,8 @@ export class CockpitWeather {
   paint(report,stale){
     const {station:s,applied,condition,visibility,base}=report;
     const wind=windAtHeading(s,!stale&&applied?report.heading:null);
-    value(this.source,applied?'출발 조건':s?'화면 효과':'비행 기상 미입력');
-    value(this.condition,precipitation(s,condition));
+    value(this.source,report.source??(applied?'출발 조건':s?'화면 효과':'비행 기상 미입력'));
+    value(this.condition,report.sky??precipitation(s,condition));
     const mode=applied?'departure':s?'preview':'sky';
     if(this.root.getAttribute('data-sample')!==mode)this.root.setAttribute('data-sample',mode);
     value(this.from,wind?.from!=null?String(wind.from).padStart(3,'0')+'°':wind?'CALM':'—');

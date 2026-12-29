@@ -45,7 +45,7 @@ test('standby and clock use the physical KP-2 mounts, other airframes retain the
  const [x,y,z]=clock.center.map((n,i)=>n-origin[i]);
  assert.ok(Math.abs(z-.3375)<1e-7);
  assert.ok(Math.abs(x*Math.sin(tilt)+y*Math.cos(tilt)-.024)<1e-7);
- assert.ok(Math.abs(-x*Math.cos(tilt)+y*Math.sin(tilt)-.0012)<1e-7);
+ assert.ok(Math.abs(-x*Math.cos(tilt)+y*Math.sin(tilt)-.0034)<1e-7);
  assert.ok(clock.width<.031-2*.0018 && clock.height<.033-2*.0018);
  hardware.mount({screens:profile.screens});
  assert.equal(hardware.surfaces.length,0);
@@ -101,6 +101,19 @@ test('rotary panel and screen dimmers are independent, lamp test releases, thres
  }
 });
 
+test('a caution lights its master lamp on the glass itself, so an airframe without the KP-2 material shows it too',()=>{
+ const {hardware,panel}=rig(),lit=()=>Object.keys(hardware.masters).filter(id=>!hardware.masters[id].hidden);
+ hardware.hide();hardware.mount({cockpit_module:{version:'kp2a_shared_20261229',standby_display:{}}});
+ const at=(battery,now)=>{panel.update({entity:{entity_id:'own'},telemetry:{battery_soc_pct:battery}},now);return lit();};
+ assert.deepEqual(at(64,500),[]);
+ assert.deepEqual(at(28,700),['caution']);
+ assert.deepEqual(at(14,900),['warning']);
+ hardware.lampTest(true);assert.deepEqual(lit(),['warning','caution']);
+ hardware.lampTest(false);assert.deepEqual(at(64,1100),[]);
+ // An earlier panel has its lamps elsewhere: nothing is laid over it.
+ hardware.hide();hardware.mount({cockpit_module:{version:'kp2a_shared_20261216',standby_display:{}}});
+ assert.deepEqual(at(28,1300),[]);
+});
 test('losing the physical panel to a focused MFD releases held lights and showing it restores keys while paused',()=>{
  const {hardware,lights,panel}=rig();
  hardware.lampTest(true);
@@ -144,6 +157,29 @@ test('no bezel switch enlarges a display or opens a console pane, and none sends
  assert.deepEqual(focused,[]);assert.equal(panel.focusScreen,null);assert.deepEqual(calls,[]);
  assert.equal(ap.disabled,false);
  panel.close();
+});
+
+test('switches stand where the panel of the record has them, and only the shared panel has selector windows',()=>{
+ const {hardware,panel}=rig();
+ const place=id=>['left','top','width','height'].map(k=>parseFloat(hardware.keys[id].style[k]));
+ const at=(a,b,w,h)=>[(b+.37-w/2)*4000,(.113-a-h/2)*4000,w*4000,h*4000];
+ const same=(x,y)=>x.forEach((v,i)=>assert.ok(Math.abs(v-y[i])<1e-6,x+' '+y));
+ const on=version=>({...profile,cockpit_module:{...profile.cockpit_module,version}});
+ hardware.mount(on('kp2a_cockpit_20261121'));
+ same(place('ap'),at(.0885,-.262,.03,.018));same(place('test'),at(-.186,-.255,.026,.026));
+ assert.ok(Object.values(hardware.windows).every(n=>n.hidden===true));
+ const shallow=hardware.surfaces.find(s=>s.id==='clock').center;
+ hardware.mount(on('kp2a_cockpit_20261229'));
+ same(place('ap'),at(.0978,-.172,.03,.018));same(place('units'),at(-.0835,-.2535,.026,.012));
+ assert.ok(Object.values(hardware.windows).every(n=>n.hidden===false));
+ assert.ok(hardware.surfaces.find(s=>s.id==='clock').center[0]<shallow[0],'the clock lies on glass nearer the pilot');
+ // Dashes until something flies to a value of its own; never a value from a stale sample.
+ assert.equal(hardware.windows.altitude.textContent,'-----');
+ hardware.controls.targets={altitude:300,speed:45};hardware.paint({});
+ assert.equal(hardware.windows.altitude.textContent,panel.units==='si'?'300':'984');
+ assert.equal(hardware.windows.speed.textContent,panel.units==='si'?'45':'87');
+ assert.equal(hardware.windows.vertical.textContent,'---');
+ hardware.paint({stale:true});assert.equal(hardware.windows.altitude.textContent,'-----');
 });
 
 test('the overhead surface follows the roof, switches lamps independently and releases on exit',()=>{

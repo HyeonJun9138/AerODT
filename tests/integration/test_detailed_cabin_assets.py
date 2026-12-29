@@ -141,7 +141,7 @@ def test_new_static_geometry_does_not_cover_instrument_apertures(cabin):
 
 def test_lower_instrument_supports_remain_above_actual_nose_skin(cabin):
     asset, meta, old, blob, doc, binary = cabin
-    nav = next(p for p in meta['cockpit']['screens'] if p['id'] == 'nav')
+    nav = next(p for p in builder.kit_screens(meta) if p['id'] == 'nav')      # the kit's own panel, not the module's
     x, y, _ = nav['center']
     cutoff = y-nav['height']*.65
     skin = []

@@ -1,30 +1,56 @@
 {
   "title": "Global Hawk",
   "source": {
-    "provider": "nasa",
-    "url": "https://raw.githubusercontent.com/nasa/NASA-3D-Resources/11ebb4ee043715aefbba6aeec8a61746fad67fa7/3D%20Models/Global%20Hawk/Global%20Hawk.glb",
-    "revision": "11ebb4ee043715aefbba6aeec8a61746fad67fa7",
-    "original_file": "3D Models/Global Hawk/Global Hawk.glb"
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "tools/visual_assets/global_hawk_type.py, tools/visual_assets/blender/global_hawk_parts.py, tools/visual_assets/global_hawk_textures.py, tools/visual_assets/build_global_hawk.py"
   },
   "rights": {
-    "label": "NASA media guidelines",
-    "url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
-    "credit": "NASA 3D Resources; individual contributor credit should be retained where supplied",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "public_export": true,
-    "note": "NASA repository asset declaration applies; no endorsement. Logos and third-party rights remain separate. Repository meta.json also names NOSA 1.3; retained for review."
+    "note": "Geometry, textures and livery made for this library; nothing is taken from the model that stood here before. The type name says what the shape represents. No manufacturer, operator or agency marks, and no endorsement."
   },
-  "representation": "research_livery_military_origin",
-  "display": {
-    "native_extent": null,
-    "reference_extent_m": null,
-    "scale_basis": "unverified; preview auto-fit only",
-    "forward_axis": "unverified",
-    "browser_measured_extent": 417.45176696777344
-  },
+  "representation": "type_visualization",
   "aliases": [],
+  "display": {
+    "native_extent": [
+      14.547,
+      4.707,
+      39.9
+    ],
+    "reference_extent_m": 39.9,
+    "browser_measured_extent": 39.9,
+    "forward_axis": "+X",
+    "up_axis": "+Y",
+    "right_axis": "+Z",
+    "scale_basis": "Metres. Overall dimensions follow the published figures of the type.",
+    "length_m": 14.5,
+    "span_m": 39.9,
+    "height_m": 4.7,
+    "ground_y": -1.72,
+    "gear": "extended"
+  },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "authored",
+    "tool": "tools/visual_assets/build_global_hawk.py",
+    "note": "RQ-4B proportions: antenna dome over a low nose, radar bulge under the belly, engine housing standing off the spine, V tail with ruddervators, gear down.",
+    "sources": {
+      "near_body_ao.png": {
+        "bytes": 393120,
+        "sha256": "e701b9ee35ee47d1cbaca012dfeaa4d262495344b0205a76a00eb865e95642ff"
+      },
+      "near_wing_ao.png": {
+        "bytes": 190756,
+        "sha256": "c34eb4673f897eb28bf133153dbd09e354d231a8e8a643e391c20dd459e73c8e"
+      },
+      "parts_near.glb": {
+        "bytes": 1301960,
+        "sha256": "bef355c306633eb5f797953f140c4028b78829c41a339626fc3334c4455e8e89"
+      }
+    }
   },
   "schema_version": 1,
   "asset_id": "global_hawk",
@@ -32,20 +58,19 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 1184092,
-    "sha256": "75b62cc2fa101fc517b8be4ebe79a7cc5206bcce38efbf104dde7414c810b667"
+    "bytes": 1687848,
+    "sha256": "c1a7f8ac61a393fc1ae483728b22dbde5104e03da655f814b164e728942500c6"
   },
   "geometry": {
     "meshes": 1,
-    "materials": 6,
+    "primitives": 5,
+    "materials": 5,
     "animations": 0,
     "skins": 0,
-    "required_extensions": [
-      "KHR_draco_mesh_compression"
-    ],
-    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
-    "physical_dimensions_verified": false,
-    "rendered_triangles": 74240
+    "required_extensions": [],
+    "native_coordinates": "glTF right-handed, +Y up, nose +X, metres",
+    "physical_dimensions_verified": true,
+    "rendered_triangles": 42973
   },
   "validation": {
     "container": "passed",
@@ -53,13 +78,13 @@
     "browser": "passed",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 1,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "75b62cc2fa101fc517b8be4ebe79a7cc5206bcce38efbf104dde7414c810b667"
+    "gltf_warnings": 0,
+    "browser_scope": "Default scene load, shader compilation and one rendered frame.",
+    "browser_sha256": "c1a7f8ac61a393fc1ae483728b22dbde5104e03da655f814b164e728942500c6"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 5598,
-    "sha256": "2d7154232a1cfc4b46d7b7918c23bc23c23f2dbbd5679ad4e1f7d2828a83c32e"
+    "bytes": 4382,
+    "sha256": "72c8a549ac55ec07b8b532e8cb7039b9ce7007966871f33b18ccbd4e01c92b74"
   }
 }

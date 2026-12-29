@@ -1,10 +1,10 @@
 import {skyVector} from './kp2_optics.js';
 
-export const FACILITY_VERSION='20261219-lift';
+export const FACILITY_VERSION='20261229-remodel3';
 
 // A shared shader program for the layer, including warm-up. The second
-// UV set is authored by build_vertiport_facilities.py. The other UVs and
-// the PBR maps still work in a viewer without custom shaders.
+// UV set is authored in Blender (tools/visual_assets/facility_atlas.py: which
+// finish, and which facility or door leaf). The other UVs and the PBR maps still work in a viewer without custom shaders.
 export function facilityShader(C, scene, lift=false) {
   if (!C.CustomShader || !C.UniformType?.VEC4 || !C.Cartesian4) return undefined;
   const uniforms={u_facilitySky:{type:C.UniformType.VEC4,value:skyVector(C,scene)}};
@@ -15,13 +15,13 @@ export function facilityShader(C, scene, lift=false) {
   });
 }
 
-// The original UVs repeat identically on the two leaves. Only their
-// integer offsets differ (build_gate_lounge.py). Units here are model widths.
+// The two leaves of the lounge's lift say so in the second UV set (LIFT_LEAF
+// in facility_atlas.py). Units here are model widths: .45 m of travel each.
 const LIFT_DOOR = `
 void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
-  float u=vsInput.attributes.texCoord_0.x;
-  float side=step(1.5,u)-step(u,-.5);
-  vsOutput.positionMC.x+=side*(.53/9.6)*u_liftDoor;
+  float leaf=vsInput.attributes.texCoord_1.y;
+  float side=step(3.5,leaf)-step(2.5,leaf)*(1.-step(3.5,leaf));
+  vsOutput.positionMC.x+=side*(.45/9.6)*u_liftDoor;
 }`;
 
 const FACILITY_FINISH = `
@@ -61,15 +61,16 @@ void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial m) {
   vec3 q=(p+.5)*sizeM;
   vec3 pixel=max(fwidth(q),vec3(.0001));
   float nearView=1.-smoothstep(28.,105.,length(fsInput.attributes.positionEC));
-  if(id>7.5){
+  // 9 is cloth and leaves: matt, and shaded with the rest below.
+  if(id==8.){
     m.emissive=m.diffuse*(.92+.61*lamps);
     return;
   }
-  if(id>6.5){
-    m.emissive=(cabinet?vec3(.27,.92,.88):amber)*(.55+1.48*lamps+.22*cloud);
+  if(id==7.){
+    m.emissive=m.diffuse*(.62+1.55*lamps+.22*cloud);
     return;
   }
-  if(id>5.5){
+  if(id==6.){
     // Low-iron panes with a continuous safety band and rain in pane
     // coordinates. The marks stay in place as the camera turns.
     float strip=vpJoint((q.y-1.09)*.25,.008,pixel.y*.25);
@@ -92,60 +93,25 @@ void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial m) {
     return;
   }
   // Sheltered surfaces take the ceiling wash, never roof precipitation.
-  float roof=lounge?.363:.396;
-  bool inside=!cabinet && p.y<roof && abs(p.x)<.488 && abs(p.z)<.486;
+  // Under the lounge's ceiling (2.87 m) and within its walls' inner faces.
+  vec3 room=lounge?vec3(.481,.298,.467):vec3(.488,.396,.486);
+  bool inside=!cabinet && p.y<room.y && abs(p.x)<room.x && abs(p.z)<room.z;
   float exposed=inside?0.:1.;
   float top=exposed*smoothstep(.64,.94,horizontal);
   float wet=rain*exposed*(.25+.75*top);
   vec3 base=m.diffuse;
-  if(id==5. && !cabinet && p.y>.32 && horizontal>.8){
-    // Cool standing-seam roof. The seams follow the actual 1.22 m ribs.
-    // The two inset ventilation grilles are behind the lift overrun.
+  if(id==5. && !cabinet && !lounge && p.y>.32 && horizontal>.8){
+    // The pavilion's cool standing-seam roof. The lounge's is modelled.
     float pan=(q.x-2.72)/1.22;
     float rib=vpJoint(pan,.014,pixel.x/1.22);
     float fold=vpJoint(pan-.028,.011,pixel.x/1.22);
     float shade=.96+.085*vpGrain(vec2(floor(pan),1.))-.29*rib+.12*fold;
     base=vec3(.37,.422,.445)*shade+base*.48;
-    if(lounge){
-      vec2 vent=abs(q.xz-vec2(1.24,3.98));
-      float frame=1.-smoothstep(-.006,.007+max(pixel.x,pixel.z),max(vent.x-.85,vent.y-.68));
-      float slot=vpJoint(q.z/.117,.15,pixel.z/.117);
-      float blades=step(.05,vent.x)*step(vent.x,.79)*step(vent.y,.61);
-      base=mix(base,vec3(.12,.156,.17)*(.51+slot)*blades+vec3(.037),frame);
-    }
     m.roughness=.49;
   }
-  if(id==4.){
-    // The slats cut across different parts of the grain. Match each slat
-    // to the wall rather than resampling a pattern in screen coordinates.
-    float board=lounge && q.z<.10?floor((q.x-.27)/.196):floor(q.x/.62);
-    base*=vec3(.87,.96,1.)*(.87+.20*vpGrain(vec2(board,3.)));
-    if(lounge && q.y<.92 && (q.z>4.24 || q.x>8.68)){
-      // Woven seat inserts on the timber shell. Both runs use the same
-      // pitch and first seat as LOUNGE_SEATS_M in the authored model.
-      bool backRow=q.z>4.24;
-      float along=backRow?q.x-2.90:q.z-1.20;
-      float offset=abs(fract(along/.62+.5)-.5)*.62;
-      float across=q.y>.50 ? abs(q.y-.707) : abs(backRow?q.z-4.55:q.x-8.95);
-      float limitM=q.y>.50?.161:.221;
-      float border=length(max(vec2(offset-.210,across-limitM+.043),vec2(0.)));
-      float pad=1.-smoothstep(.037,.046+max(pixel.x,pixel.z),border);
-      float stitch=1.-smoothstep(.001,.004+pixel.y,abs(border-.03));
-      float weave=vpGrain(floor(vec2(along,across)*375.))-.5;
-      vec3 fabric=vec3(.062,.163,.199)*(.93+.4*stitch+.22*weave*(1.-smoothstep(.001,.006,pixel.y)));
-      base=mix(base,fabric,pad);
-      m.roughness=mix(m.roughness,.87,pad);
-    }
-  }
-  if(cabinet && id==3. && horizontal>.85){
-    vec2 gap=max(abs(p.xz-vec2(-.1,.05))-.295,vec2(0.));
-    base*=1.-.5*exp2(-length(gap)*28.);
-  }
-  if(id==3. && inside && horizontal>.85 && nearView>0.){
-    vec2 tile=q.xz/.8;
-    vec2 px=pixel.xz/.8;
-    float joint=max(vpJoint(tile.x,.003,px.x),vpJoint(tile.y,.003,px.y));
-    base*=1.+nearView*(.078*(vpGrain(floor(tile))-.5)-.37*joint);
+  if(id==4. && !lounge){
+    // The pavilion's slats cut across different parts of the grain.
+    base*=vec3(.87,.96,1.)*(.87+.20*vpGrain(vec2(floor(q.x/.62),3.)));
   }
   float edge=1.-.27*(1.-smoothstep(-.5,-.37,p.y));
   base*=edge*(1.-.27*wet);
@@ -160,14 +126,7 @@ void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial m) {
   if(inside){
     float delta=min(abs(q.z-1.76),abs(q.z-3.98));
     float pool=lounge?exp2(-delta*delta*1.2):.6;
-    fill+=amber*(.13+.35*lamps+.096*cloud)*(.39+.53*pool);
-    // Contact shade under the benches and at the edges of the room.
-    if(id==3. && horizontal>.85){
-      float wall=max(abs(p.x),abs(p.z));
-      float underSeat=lounge?max(smoothstep(.29,.41,p.z)*smoothstep(-.28,-.18,p.x),
-        smoothstep(.36,.425,p.x)*(1.-smoothstep(.12,.23,p.z))):0.;
-      fill*=1.-.46*max(underSeat,smoothstep(.39,.49,wall));
-    }
+    fill+=mix(amber,vec3(1.,.86,.68),lamps)*(.36+.50*lamps+.096*cloud)*(.44+.48*pool);
   }
   m.diffuse*=1.-lamps*(inside?.76:.62);
   m.specular*=1.-.47*lamps;

@@ -1,5 +1,7 @@
 const {interpolateSurfaceAngles}=await import(import.meta.url.startsWith('file:')
   ? '../../../../../visualization/web/control_surface_pose.js' : '/visualization/control_surface_pose.js');
+const {surfaceDemand}=await import(import.meta.url.startsWith('file:')
+  ? '../../../../../visualization/web/hand_flown_surfaces.js' : '/visualization/hand_flown_surfaces.js');
 // A bounded display projection of native snapshots, never a source of control or logs.
 const angles=['heading_deg','pitch_deg','roll_deg'];
 // How far past the newest sample the display may run: a multiple of the gap
@@ -86,9 +88,7 @@ export class ManualFlightDisplay {
   if(s.manual){
    const allowed=command&&age<=.5&&!s.ground_handling?.locked;
    const input=key=>allowed&&Number.isFinite(command[key])?Math.max(-1,Math.min(1,command[key])):0;
-   const demand=[-20*input('roll'),20*input('roll'),20*input('pitch'),20*input('yaw')];
-   const previous=from.manual_surface_display_deg??[0,0,0,0];
-   shown.manual_surface_display_deg=demand.map((v,i)=>previous[i]+Math.max(-90*elapsed,Math.min(90*elapsed,(v-previous[i])*(1-Math.exp(-elapsed/.08)))));
+   shown.manual_surface_display_deg=surfaceDemand(from.manual_surface_display_deg,{roll:input('roll'),pitch:input('pitch'),yaw:input('yaw')},elapsed);
    shown.control_surface_display_source='manual_input_visualization';
   }
   shown.heading_deg=(shown.heading_deg+360)%360;

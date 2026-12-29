@@ -111,12 +111,34 @@ function rotorWave(context, blades, brightness, family, seed, large = false, sof
   return context.createPeriodicWave(real, imag);
 }
 
+// The wave of one rotor of a profile (acousticProfile) as it is heard. The operations map gives it to its neighbours too.
+export function propellerWave(context, profile, blades = profile.blades) {
+  // The wave is that of the passage that is heard: a rotor heard at a multiple of its blade passage (the
+  // profile's `note`) has the shape of a propeller with as many passages in a turn.
+  const heard = blades * (profile.note ?? 1);
+  return rotorWave(context, heard, profile.brightness, profile.family, 17 + blades, profile.large, profile.softness ?? 0,
+    (profile.hover?.revs_per_s ?? 0) * heard);
+}
+
+// Nineteen seconds of noise serve every aircraft heard in one context.
+const noises = new WeakMap();
+function noisesOf(context, seed) {
+  let held = noises.get(context);
+  if (held?.seed !== seed) {
+    held = {seed, white: noiseBuffer(context, 4, seed + 1, false), pink: noiseBuffer(context, 6, seed + 2, true), wander: wanderBuffer(context, 9, seed + 3)};
+    noises.set(context, held);
+  }
+  return held;
+}
+
 export class DroneSoundEngine {
   // `createPlace` makes what plays the recorded beds and birds (ambience_player.js); pass null for
   // an engine that is rendered offline and measured, which is then drawn entirely as before.
   // `destination` is where the limited output goes: the device, or a room of its own (the flight lab's hall).
+  // `surroundings` false leaves out the field around (the operations map has its own); `alone` is an aircraft heard beside
+  // another: its rotors, wheels and nacelles only, into the bus of the engine it joins, which has the limiter.
   constructor(context, {seed = 20261121, createPlace = (audio, destination) => new AmbiencePlayer(audio, destination),
-    destination = context.destination} = {}) {
+    destination = context.destination, surroundings = true, alone = false} = {}) {
     this.context = context;
     this.createPlace = createPlace;
     this.place = null;
@@ -127,10 +149,16 @@ export class DroneSoundEngine {
     this.lastDelay = null;
     this.lastUpdate = null;
     const c = context;
-    this.white = noiseBuffer(c, 4, seed + 1, false);
-    this.pink = noiseBuffer(c, 6, seed + 2, true);
-    this.wander = wanderBuffer(c, 9, seed + 3);
+    Object.assign(this, (({white, pink, wander}) => ({white, pink, wander}))(noisesOf(c, seed)));
     this.master = this.gain(0);
+    this.aircraftOut = this.gain(AIRCRAFT_OUTPUT, this.master);
+    if (alone) {
+      this.master.connect(destination);
+      this.flowSwell = this.drift(.095, 1.9);
+      this.buildPath();
+      this.buildAirframe();
+      return;
+    }
     this.limiter = this.make(c.createDynamicsCompressor());
     this.limiter.threshold.value = -9; this.limiter.knee.value = 9; this.limiter.ratio.value = 10;
     this.limiter.attack.value = .004; this.limiter.release.value = .18;
@@ -139,12 +167,11 @@ export class DroneSoundEngine {
     // Unchanged where it is quiet (slope one at zero), and never past three quarters of full scale.
     this.ceiling.curve = Float32Array.from({length: 1025}, (_, i) => .98 * Math.tanh((i / 512 - 1) / .98));
     this.master.connect(this.limiter); this.limiter.connect(this.ceiling); this.ceiling.connect(destination);
-    this.aircraftOut = this.gain(AIRCRAFT_OUTPUT, this.master);
-    this.ambientOut = this.gain(AMBIENT_OUTPUT, this.master);
+    if (surroundings) this.ambientOut = this.gain(AMBIENT_OUTPUT, this.master);
     this.flowSwell = this.drift(.095, 1.9);
     this.buildPath();
     this.buildAirframe();
-    this.buildAmbient();
+    if (surroundings) this.buildAmbient();
     this.buildStream();
   }
 
@@ -323,11 +350,8 @@ export class DroneSoundEngine {
     this.rushFilter.Q.value = profile.large ? .5 : .7;
     const waves = new Map();
     this.rotors = profile.rotors.slice(0, MAX_ROTORS).map((rotor, index) => {
-      // The wave is that of the passage that is heard: a rotor heard at a multiple of its blade passage (the
-      // profile's `note`) has the shape of a propeller with as many passages in a turn.
-      const key = rotor.blades, heard = rotor.blades * (profile.note ?? 1);
-      if (!waves.has(key)) waves.set(key, rotorWave(this.context, heard, profile.brightness, profile.family, 17 + rotor.blades, profile.large,
-        profile.softness ?? 0, (profile.hover?.revs_per_s ?? 0) * heard));
+      const key = rotor.blades;
+      if (!waves.has(key)) waves.set(key, propellerWave(this.context, profile, rotor.blades));
       const c = this.context;
       const level = c.createGain(); level.gain.value = 0; level.connect(this.tone);
       const tone = c.createOscillator(); tone.setPeriodicWave(waves.get(key)); tone.frequency.value = 100; tone.connect(level); tone.start();
@@ -350,8 +374,8 @@ export class DroneSoundEngine {
     this.lastUpdate = when;
     set(this.master.gain, settings.enabled ? settings.master : 0, .08);
     set(this.aircraftOut.gain, AIRCRAFT_OUTPUT * settings.aircraft, .08);
-    set(this.ambientOut.gain, AMBIENT_OUTPUT * settings.ambient, .08);
-    set(this.streamOut.gain, AIRCRAFT_OUTPUT * settings.aircraft, .08);
+    if (this.ambientOut) set(this.ambientOut.gain, AMBIENT_OUTPUT * settings.ambient, .08);
+    if (this.streamOut) set(this.streamOut.gain, AIRCRAFT_OUTPUT * settings.aircraft, .08);
     if (frame.carrier && settings.enabled && settings.aircraft > 0 && settings.master > 0) {
       this.carrierAudio ??= new CarrierAudio(this.context, this.aircraftOut);
       this.carrierAudio.update([frame.carrier], when);
@@ -405,7 +429,7 @@ export class DroneSoundEngine {
     set(this.rattleDepth.gain, frame.airframe.roll_level * .3, .1);
 
     const stream = frame.stream ?? {level: 0, hz: 230, air_level: 0, air_hz: 820, buffet: 0};
-    for (const ear of this.stream) {
+    for (const ear of this.stream ?? []) {
       set(ear.out.gain, stream.level, .25);
       set(ear.body.frequency, stream.hz, .3);
       set(ear.airGain.gain, stream.air_level, .25);
@@ -416,7 +440,7 @@ export class DroneSoundEngine {
     }
 
     this.follow(frame.path, when);
-    this.surround(frame.ambience, when, elapsed);
+    if (this.ambientOut) this.surround(frame.ambience, when, elapsed);
     for (const event of frame.events ?? []) this.play(event, when);
   }
 
@@ -490,6 +514,10 @@ export class DroneSoundEngine {
     const end = c.createConstantSource?.();
     if (end) {end.onended = () => {far.disconnect(); pan.disconnect();}; end.start(when); end.stop(done);}
   }
+
+  // A cabin door, from the recordings of the place: at the aircraft, or beside the seat.
+  door(opening, {gainDb = 0, pan = 0} = {}) {return Boolean(this.place?.play?.(opening ? 'FOL_door_open' : 'FOL_door_close', {gainDb, pan}));}
+  prepareDoor() {this.place?.prepare?.('FOL_door_open', 'FOL_door_close');}
 
   // One-off sounds at the aircraft, so they arrive late and quiet from far away like the rest.
   play(event, when) {

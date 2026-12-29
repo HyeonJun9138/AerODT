@@ -1,7 +1,7 @@
 // Presentation of the manual session's server-owned ground procedure.
 // No wall-clock progress, polling or modification of aircraft state.
 import {PassengerBoardingLayer,BoardingSteps} from './passenger_boarding.js';
-import {cablePrimitive,CABLE_RADIUS_M} from './charging_cables.js';
+import {cablePrimitive,easyLine,CABLE_RADIUS_M} from './charging_cables.js';
 export function turnaroundVisual(sample){
  const g=sample?.ground_handling;if(!g?.position||!g.start_s&&g.start_s!==0)return null;
  const elapsed=Math.max(0,sample.time_s-g.start_s),release=g.release_s;
@@ -73,7 +73,7 @@ export class ManualTurnaround{
   const [a,b]=g.crew_path,z=g.position[2],end=[a[0]+(b[0]-a[0])*step,a[1]+(b[1]-a[1])*step,z+.9];
   const outlet=[a[0],a[1],z+.95],mid=[(outlet[0]+end[0])/2,(outlet[1]+end[1])/2,z+.05];
   if(Math.hypot(end[0]-outlet[0],end[1]-outlet[1])<1e-8)return;
-  const geometry={points:[outlet,[outlet[0],outlet[1],z+.08],mid,[end[0],end[1],z+.15],end],radius:CABLE_RADIUS_M};
+  const geometry={points:easyLine([outlet,[outlet[0],outlet[1],z+.08],mid,[end[0],end[1],z+.15],end],z+CABLE_RADIUS_M),radius:CABLE_RADIUS_M};
   if(this.cable)this.scene.primitives.remove(this.cable);
   this.cable=this.scene.primitives.add(cablePrimitive(C,geometry));this.cableKey=cableKey;
  }

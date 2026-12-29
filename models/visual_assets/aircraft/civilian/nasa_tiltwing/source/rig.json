@@ -1,0 +1,385 @@
+{
+ "source_sha256": "c2078afa0454f1b1442fe2e9d7444040077ef136dbd20d8c16157bf3931b860c",
+ "nodes": [
+  {
+   "name": "AeroDT_Meter_Forward_Frame",
+   "parent": null,
+   "translation": [
+    4.84961101641655,
+    0.06096000090837479,
+    -0.09262563257217438
+   ],
+   "rotation": [
+    0.0,
+    -0.7071067811865475,
+    0.0,
+    0.7071067811865476
+   ],
+   "scale": [
+    0.3048,
+    0.3048,
+    0.3048
+   ]
+  },
+  {
+   "name": "AeroDT_Light_Tail",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -0.0,
+    7.849367,
+    27.790216
+   ]
+  },
+  {
+   "name": "AeroDT_Beacon",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    0.0,
+    8.695209,
+    16.968641
+   ]
+  },
+  {
+   "name": "AeroDT_Tilt_MainWing_Tilt_saddle",
+   "parent": "AeroDT_Meter_Forward_Frame"
+  },
+  {
+   "name": "VSP_Fuselage",
+   "parent": "AeroDT_Meter_Forward_Frame"
+  },
+  {
+   "name": "AeroDT_Cabin",
+   "parent": "AeroDT_Meter_Forward_Frame"
+  },
+  {
+   "name": "AeroDT_MainWing_Tilt",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    0.0,
+    9.8779528,
+    11.3648622
+   ]
+  },
+  {
+   "name": "AeroDT_RearLeft_Tilt",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    5.04032,
+    13.1429,
+    25.6351032
+   ]
+  },
+  {
+   "name": "AeroDT_RearRight_Tilt",
+   "parent": "AeroDT_Meter_Forward_Frame",
+   "translation": [
+    -5.04032,
+    13.1429,
+    25.6351032
+   ]
+  },
+  {
+   "name": "AeroDT_Light_Port",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    -22.388507,
+    0.0,
+    -0.965251
+   ]
+  },
+  {
+   "name": "AeroDT_Light_Starboard",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    22.996286,
+    0.0,
+    -0.965251
+   ]
+  },
+  {
+   "name": "VSP_Wing_1",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    0.0,
+    -8.5,
+    -11.36486225
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_9",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    7.41036,
+    -0.3613099999999996,
+    -3.7969322500000002
+   ],
+   "rotation": [
+    -0.7071067811848673,
+    -2.434298572502471e-12,
+    -2.4342985725140394e-12,
+    0.7071067811882278
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_15",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    14.624,
+    -0.3613099999999996,
+    -2.4374322500000005
+   ],
+   "rotation": [
+    -0.7071067811848673,
+    -2.2942183831480665e-12,
+    -2.2942183831589692e-12,
+    0.7071067811882278
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_21",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    21.8595,
+    0.0,
+    -1.0749622500000005
+   ],
+   "rotation": [
+    -0.7071067811831956,
+    3.83210186098189e-12,
+    3.832101861018221e-12,
+    0.7071067811898994
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_27",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    -7.41036,
+    -0.3613099999999996,
+    -3.7969322500000002
+   ],
+   "rotation": [
+    -0.7071067811839077,
+    -5.13679724168725e-12,
+    -5.136797241725604e-12,
+    0.7071067811891874
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_33",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    -14.624,
+    -0.3613099999999996,
+    -2.4374322500000005
+   ],
+   "rotation": [
+    -0.7071067811839077,
+    3.943240460457489e-12,
+    3.9432404604869315e-12,
+    0.7071067811891874
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_39",
+   "parent": "AeroDT_MainWing_Tilt",
+   "translation": [
+    -21.8595,
+    0.0,
+    -1.0749622500000005
+   ],
+   "rotation": [
+    -0.7071067811905801,
+    -1.0372245042376955e-11,
+    -1.0372245042258648e-11,
+    0.7071067811825149
+   ]
+  },
+  {
+   "name": "VSP_Motor_7",
+   "parent": "AeroDT_RearLeft_Tilt",
+   "translation": [
+    -5.04032,
+    -13.1429,
+    -25.6351032
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_51",
+   "parent": "AeroDT_RearLeft_Tilt",
+   "translation": [
+    0.0,
+    0.0,
+    -1.1894032
+   ],
+   "rotation": [
+    -0.7071067811673579,
+    -3.705608541786331e-12,
+    -3.705608541987456e-12,
+    0.707106781205737
+   ]
+  },
+  {
+   "name": "VSP_Motor_8",
+   "parent": "AeroDT_RearRight_Tilt",
+   "translation": [
+    5.04032,
+    -13.1429,
+    -25.6351032
+   ]
+  },
+  {
+   "name": "AeroDT_Rotor_58",
+   "parent": "AeroDT_RearRight_Tilt",
+   "translation": [
+    -0.0,
+    -0.0,
+    -1.1894032
+   ],
+   "rotation": [
+    -0.7071067812033525,
+    1.5395371254915558e-12,
+    1.53953712541838e-12,
+    0.7071067811697428
+   ]
+  },
+  {
+   "name": "Cabin_passenger_01",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    4.30872,
+    7.34864
+   ]
+  },
+  {
+   "name": "Cabin_occupant_01",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    5.4242,
+    7.28302
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_02",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    4.30872,
+    7.34864
+   ]
+  },
+  {
+   "name": "Cabin_occupant_02",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    5.4242,
+    7.28302
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_03",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    4.30872,
+    9.77646
+   ]
+  },
+  {
+   "name": "Cabin_occupant_03",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    5.4242,
+    9.71085
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_04",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    4.30872,
+    9.77646
+   ]
+  },
+  {
+   "name": "Cabin_occupant_04",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    5.4242,
+    9.71085
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_05",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    4.30872,
+    12.20428
+   ]
+  },
+  {
+   "name": "Cabin_occupant_05",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    -1.04987,
+    5.4242,
+    12.13867
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  },
+  {
+   "name": "Cabin_passenger_06",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    4.30872,
+    12.20428
+   ]
+  },
+  {
+   "name": "Cabin_occupant_06",
+   "parent": "AeroDT_Cabin",
+   "translation": [
+    1.04987,
+    5.4242,
+    12.13867
+   ],
+   "scale": [
+    7.217850000000001e-05,
+    0.0001377953,
+    6.56168e-05
+   ]
+  }
+ ]
+}

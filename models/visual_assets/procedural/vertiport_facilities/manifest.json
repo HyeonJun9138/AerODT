@@ -15,17 +15,38 @@
     },
     {
       "file": "charging_station.glb",
-      "bytes": 557148,
-      "sha256": "a66f7519c98bc477849bcd8b83b025622efbbcb690a098fb14fcb41cd3acd37e",
-      "triangles": 996,
-      "primitives": 6
+      "bytes": 718408,
+      "sha256": "8a67d659efc121d78ea0ee02677e54d3b03b60beed80c499ce9d1d4a11019daa",
+      "triangles": 14598,
+      "vertices": 13952,
+      "primitives": 1,
+      "source": {
+        "file": "source/charging_station.glb",
+        "sha256": "f0229fe07872c568a0d5b4cae0282663414ab49a8f4987ec273330a578c95271"
+      },
+      "size_m": [
+        2.38,
+        2.38,
+        2.64
+      ],
+      "axes": "x: across; y: up; z: front (the stand) to back",
+      "outlet_m": [
+        0,
+        1.32,
+        -0.45
+      ]
     },
     {
       "file": "gate_lounge.glb",
-      "bytes": 861864,
-      "sha256": "4dd5706b8c9d475ac0a37dd74bdfa4e17d0ebe2e38cf458e9fa70356b13c6d78",
-      "triangles": 1990,
-      "primitives": 8,
+      "bytes": 1495504,
+      "sha256": "72fb367be61f9aed3f71fe122d0565f443f3e47c6e80f74a64edcb5f225b9045",
+      "triangles": 29410,
+      "vertices": 26781,
+      "primitives": 2,
+      "source": {
+        "file": "source/gate_lounge.glb",
+        "sha256": "ef2551bef5e5699483d721e888ddadcf44961c78428c9ec3dfa3d57ec52aa7d4"
+      },
       "size_m": [
         9.6,
         5.2,
@@ -118,6 +139,138 @@
           "row"
         ]
       ]
+    },
+    {
+      "file": "gate_lounge_party.glb",
+      "bytes": 1422652,
+      "sha256": "bbf8cb9886ab5763be7f6f39f7a8825f1287cf1e6ac0040195aa03c9c299e50f",
+      "triangles": 27692,
+      "vertices": 25214,
+      "primitives": 2,
+      "source": {
+        "file": "source/gate_lounge_party.glb",
+        "sha256": "421f9e8b11eb596abfcfd39e6f1e824c8287f8f67480df83e3cac1a8860a62a1"
+      },
+      "size_m": [
+        9.6,
+        5.2,
+        3.6
+      ],
+      "axes": "x: along the row from the cabinet's end; y: up; z: front (the stand) to back",
+      "stair_m": [
+        [
+          3.4,
+          3.2
+        ],
+        [
+          3.4,
+          0.55
+        ]
+      ],
+      "door_m": [
+        6.2,
+        1.8
+      ],
+      "seats_m": [
+        [
+          2.9,
+          4.55,
+          "front"
+        ],
+        [
+          3.52,
+          4.55,
+          "front"
+        ],
+        [
+          4.14,
+          4.55,
+          "front"
+        ],
+        [
+          4.76,
+          4.55,
+          "front"
+        ],
+        [
+          5.38,
+          4.55,
+          "front"
+        ],
+        [
+          6.0,
+          4.55,
+          "front"
+        ],
+        [
+          6.62,
+          4.55,
+          "front"
+        ],
+        [
+          7.24,
+          4.55,
+          "front"
+        ],
+        [
+          7.86,
+          4.55,
+          "front"
+        ],
+        [
+          8.48,
+          4.55,
+          "front"
+        ],
+        [
+          8.95,
+          1.2,
+          "row"
+        ],
+        [
+          8.95,
+          1.82,
+          "row"
+        ],
+        [
+          8.95,
+          2.44,
+          "row"
+        ],
+        [
+          8.95,
+          3.06,
+          "row"
+        ]
+      ],
+      "party_wall_m": {
+        "from": 5.54,
+        "depth": 4.33
+      }
     }
-  ]
+  ],
+  "deck_parts": {
+    "source": {
+      "file": "source/deck_parts.glb",
+      "sha256": "d8ae0555bad54ceb4b69afe746019eb5923e65ebe70110d839bc78a09bb86954"
+    },
+    "module": "visualization/web/vertiport_deck_parts.js",
+    "triangles": {
+      "barrier_post": 58,
+      "barrier_run": 24,
+      "beacon": 344,
+      "charger_far": 646,
+      "fire_cabinet": 544,
+      "foam_monitor": 2014,
+      "lamp": 90,
+      "lounge_far": 646,
+      "lounge_party_far": 634,
+      "net_arm": 38,
+      "net_edge": 24,
+      "plug_body": 736,
+      "plug_grip": 560,
+      "plug_metal": 184,
+      "sign_frame": 474
+    }
+  }
 }

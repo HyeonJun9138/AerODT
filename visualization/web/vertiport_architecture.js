@@ -30,7 +30,7 @@ function winding(points) {
 
 // The wall entities and the atlas for the moving preview share one walk around
 // the shell. This follows the same counter-clockwise order as shellMesh.
-function elevationSpans(shell, heading) {
+export function elevationSpans(shell, heading) {
   const order = Array.from(shell.points.keys());
   if (winding(shell.points) < 0) order.reverse();
   const points = order.map(index => shell.points[index]);
@@ -76,6 +76,51 @@ const PANEL_M = {terminal: 1.3, civic: 1.6, pavilion: 1.1, operations: 1.2};
 // drawn through a plain image material the wall is opaque either way.
 const GLAZE = 'rgba(0,0,0,0.5)';
 const SHADE = [18, 24, 26];
+
+// What stands out from the clad wall, by the building's relief: how far the shelf of every floor and the upright blades
+// reach, how many panes there are from one blade to the next, and half a blade's width. The modelled parts
+// (vertiport_massing.js) and the shade they cast in the wall's own shader are both laid out from this.
+export const RELIEF = {
+  fins: {shelf: .30, blade: .64, every: 1, half: .07},
+  frame: {shelf: .50, blade: .58, every: 3, half: .30},
+  ledges: {shelf: .95, blade: 0, every: 2, half: 0},
+  garage: {shelf: .42, blade: .42, every: 2, half: .10},
+  plain: {shelf: 0, blade: 0, every: 1, half: 0},
+};
+const BAY_METRES = {terminal:2.6, civic:3.1, pavilion:2.0, operations:2.35};
+// The lines the panes, the blades and the panels of one elevation all keep to.
+export const wallLines = (profile, span) => Math.max(1, Math.round(span.length / BAY_METRES[profile]));
+
+// What the wall's shader has to know (LitImageMaterialProperty): the elevation's size and floors, its relief, and the
+// deck that stands `over` metres out, `up` metres above its head.
+export function wallMeasures(profile, relief, span, heightM, {over = 0, up = 0} = {}) {
+  const plan = facadePlan(heightM), pitch = span.length / wallLines(profile, span), {shelf, blade, every, half} = RELIEF[relief] ?? RELIEF.plain;
+  const floor = plan.storeys ? plan.band_m / plan.storeys : plan.height_m, flat = span.kind !== 'corner';
+  return {rooms:[span.length, plan.height_m, plan.plinth_m, floor], relief:[plan.storeys ? shelf : 0, plan.storeys && flat ? blade : 0, pitch * every, half],
+    eave:[over, up, pitch, 0]};
+}
+
+// Where the panes of one elevation are: for each storey its sill and head in metres above the foot of the wall, for each
+// group of windows its two ends as fractions of the wall and the number of panes between them. The painter draws them
+// and vertiport_massing.js sets frames on them, so the two never drift apart.
+export function windowGrid(profile, span, heightM) {
+  const {height_m:height, band_m:wall, plinth_m:plinth, coping_m:coping, storeys} = facadePlan(heightM);
+  if (!storeys || heightM < 4.8 || span.kind === 'corner') return {storeys:[], groups:[]};
+  const lines = wallLines(profile, span), floorHeight = wall / storeys;
+  return {
+    groups: glazingRanges(profile, span.face).map(([left,right]) => {
+      const first = Math.round(left*lines), last = Math.min(lines, Math.max(first+1, Math.round(right*lines)));
+      return {left:first/lines, right:last/lines, bays:last-first};
+    }),
+    storeys: Array.from({length:storeys}, (_, floor) => {
+      const level = plinth + floor * floorHeight, high = level + floorHeight;
+      const lounge = (span.face === 'entry' || span.face === 'ring') && floor === storeys-1;
+      const bottom = level + Math.min(.62,floorHeight * (lounge ? .12 : .20));
+      const top = Math.min(high-.42,bottom + floorHeight*(lounge ? .72 : profile === 'operations' ? .56 : .66));
+      return {level, high, lounge, bottom, top};
+    }),
+  };
+}
 
 function elevationTexture(palette, profile, span, heightM, createCanvas) {
   const {height_m:height, band_m:wall, plinth_m:plinth, coping_m:coping, storeys} = facadePlan(heightM);
@@ -140,9 +185,7 @@ function elevationTexture(palette, profile, span, heightM, createCanvas) {
 
   const entry = span.face === 'entry';
   const ranges = glazingRanges(profile, span.face);
-  const bayMetres = {terminal:2.6, civic:3.1, pavilion:2.0, operations:2.35}[profile];
-  const bands = ranges.map(([left,right]) => ({left,right,bays:Math.max(1,Math.round((right-left)*span.length/bayMetres))}));
-  const floorHeight = wall / storeys;
+  const grid = windowGrid(profile, span, heightM), bands = grid.groups;
   const shadow = 'rgba(25,34,35,.24)';
   const reveal = 'rgba(25,34,35,.14)';
 
@@ -150,11 +193,7 @@ function elevationTexture(palette, profile, span, heightM, createCanvas) {
     fill(Math.max(.014,left-.012),Math.min(.986,right+.012),plinth,height-coping,palette.panel);
   }
   for (let floor=0; floor<storeys; floor++) {
-    const level = plinth + floor * floorHeight;
-    const high = level + floorHeight;
-    const lounge = (entry || span.face === 'ring') && floor === storeys-1;
-    const bottom = level + Math.min(.82,floorHeight * (lounge ? .14 : .27));
-    const top = Math.min(high-.15,bottom + floorHeight*(lounge ? .69 : profile === 'operations' ? .50 : .60));
+    const {high, lounge, bottom, top} = grid.storeys[floor];
     fill(0,1,high-.16,high-.06,palette.stone);
     // The floor band stands a little proud: a line of shade under it.
     fill(0,1,high-.36,high-.16,`rgba(${SHADE},.09)`);
@@ -175,15 +214,6 @@ function elevationTexture(palette, profile, span, heightM, createCanvas) {
       // it -- blinds, frames, shade -- is not, or is less so.
       ctx.globalCompositeOperation = 'destination-out';
       fill(left,right,bottom,top,GLAZE);
-      // An extra alpha step encodes occupied rooms and their ceiling
-      // fixtures on the same canvas. No repaint when daylight changes.
-      for (let bay=0; bay<bays; bay++) {
-        const room=Math.floor(bay/2);
-        if ((room*7 + floor*13 + bays) % 11 >= (lounge ? 9 : 5)) continue;
-        const at=left+bay*pitch;
-        fill(at+.04*pitch,at+.96*pitch,bottom+.08,top-.08,GLAZE);
-        fill(at+.16*pitch,at+.84*pitch,top-.43,top-.26,GLAZE);
-      }
       ctx.globalCompositeOperation = 'source-over';
       if (!lounge) for (let bay=0; bay<bays; bay++) {
         if (chance() >= .17) continue;
@@ -196,6 +226,8 @@ function elevationTexture(palette, profile, span, heightM, createCanvas) {
         fill(at,at+mullion,bottom,top,bay%3 === 0 ? palette.frame : shadow);
       }
       fill(left,right,top-.14,top,shadow);
+      // The wall turns in towards the glass at every end of a group: the dark of that corner.
+      for (const [a,b] of [[left-.22/span.length,left],[right,right+.22/span.length]]) fill(a,b,bottom-.12,top+.15,reveal);
       fill(left,right,bottom-.14,bottom,palette.stone);
       if (lounge) fill(left,right,bottom+.12,bottom+.22,palette.glass[2]);
     }
@@ -224,7 +256,7 @@ export function paintElevations(layout, shell, height, createCanvas) {
   const elevations = elevationSpans(shell, Number(layout.frame?.heading_deg) || 0)
     .filter(span => span.length > .01)
     .map(span => ({...span, canvas:elevationTexture(palette,profile,span,height,createCanvas)}));
-  return {height, elevations, foundation:palette.foundation};
+  return {height, profile, elevations, foundation:palette.foundation};
 }
 
 export function elevationAtlas(elevations, createCanvas) {

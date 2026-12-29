@@ -259,7 +259,10 @@ def test_gate_to_gate_with_people_and_pack_charge(catalog):
         flight.action("ground", "charge")
         for _ in range(250):
             charged = flight.step(.04)
-        assert charged["battery_pct"] > parked["battery_pct"]
+        assert charged["battery_pct"] <= parked["battery_pct"]  # the cable is still on its way (connect_delay_s, 30 s)
+        for _ in range(750):
+            charged = flight.step(.04)
+        assert charged["ground_service"]["plugged"] and charged["battery_pct"] > parked["battery_pct"]
         assert charged["battery_pct"] == pytest.approx(charged["vdt"]["battery"]["soc_pct"], abs=.01)
         with pytest.raises(ValueError):
             flight.action("ground", "next")

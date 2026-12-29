@@ -172,7 +172,7 @@ def drone_router(root, workspace, *, flights_only=False, elevation_msl=None, han
                         raise ValueError("지상 이동 설정을 다시 확인하세요.")
                     return PracticeGateFlight(native, site, model, scenario, mode=mode, logger=log,
                         surroundings=surroundings, service=dict(exterior=service.get("exterior"),
-                        passengers=service.get("passengers", 2 if selected == "kp2a" else 0)))
+                        passengers=service.get("passengers", min(2, model["passenger_seats"]))))
                 return DroneFlight(native, site, model, scenario, mode=mode, logger=log, surroundings=surroundings)
             native = DroneRuntime(model["id"], heading_deg=heading, home=origin, wind_ned_mps=wind_velocity)
             check_native(family, model, native, log)

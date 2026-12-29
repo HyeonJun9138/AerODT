@@ -7,12 +7,13 @@ import {DisplaySamples} from '../../../visualization/web/display_samples.js';
 
 const uam={entity_id:'u1',kind:'uam',flight_phase:'climb',rotor_radps:300,tilt_deg:0,velocity_ecef_mps:[40,0,0]};
 test('RPM drives pitch, zero is silent, tilt changes mix and distance attenuates',()=>{
-  const a=entitySoundProfile(uam,100),b=entitySoundProfile({...uam,rotor_radps:450},100);
+  // Speeds such rotors turn at: the flight model hovers near 130 rad/s.
+  const a=entitySoundProfile({...uam,rotor_radps:110},100),b=entitySoundProfile({...uam,rotor_radps:140},100);
   assert.ok(b.frequency>a.frequency);assert.ok(b.level>a.level);
   assert.equal(entitySoundProfile({...uam,rotor_radps:0},10).level,0);
   assert.equal(entitySoundProfile({...uam,motor_state:'off'},10).level,0);
   assert.ok(entitySoundProfile({...uam,tilt_deg:90},100).cruise>a.cruise);
-  assert.ok(entitySoundProfile(uam,3000).level<a.level/5);
+  assert.ok(entitySoundProfile({...uam,rotor_radps:110},3000).level<a.level/5);
   assert.equal(entitySoundProfile(uam,100000).level,0);
 });
 test('fallback never pretends missing Physical telemetry is measured',()=>{

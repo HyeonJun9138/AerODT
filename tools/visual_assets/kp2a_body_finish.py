@@ -17,6 +17,30 @@ _CAP_SEAM = .23
 _BODY_RISE = .005
 
 
+def white_shells(scene):
+    """The white batches holding the tail cone and the two boom ends: one shared batch, or one each."""
+    def holding(x, z):
+        found = []
+        for p in scene.select('MI_CarPaint_White'):
+            if p.name.startswith('AeroDTStaticBatch_'):
+                v = p.world
+                if np.any((v[:,0]<x)&(np.abs(v[:,2]-z)<.09)&(v[:,1]<1.78)):
+                    found.append(p)
+        if len(found) != 1:
+            raise ValueError(f"Expected one white shell at x {x}, z {z}, found {len(found)}")
+        return found[0]
+    booms = holding(-1.43, 1.626)
+    if holding(-1.43, -1.624) is not booms:
+        raise ValueError("The two booms are in different batches")
+    return holding(-2.31, .002), booms
+
+
+def _hull_triangles(part):
+    """The fuselage and fin feet out of a white batch that may also hold the booms and the wing."""
+    tri = part.world[part.faces]
+    return tri[np.abs(tri[:,:,2]).min(axis=1)<.9]
+
+
 def _clip_station(part, station, centre, radius):
     """Clip through the continuous skin forward of the faceted end plate.
 
@@ -161,6 +185,20 @@ def _fair_end(part, station, y, z, *, replace, boom=False):
     flip = np.sum(np.cross(b-a,c-a)*normal[triangles].mean(axis=1),axis=1)<0.
     triangles[flip] = triangles[flip,::-1]
     shade = np.clip(.905+.077*normal[:,1],.74,.995)
+    # The skin's own light bake runs on across the cut and gives way to the cap's over the first rings.
+    skin, bake = part.world, part.cols['COLOR_0'][:,0].astype(float)
+    if 'COLOR_0' in part.normalized:
+        bake = bake/np.iinfo(part.cols['COLOR_0'].dtype).max
+    near = np.flatnonzero(np.linalg.norm(skin[:,1:]-centre,axis=1)<.25)
+    near = near[np.abs(skin[near,0]-station)<.06]
+    at = np.array([bake[near[np.argmin(np.linalg.norm(skin[near]-p,axis=1))]] for p in rim])
+    around = np.interp(phase,angle,at,period=2*np.pi)
+    shade[:len(rim)] = at
+    for k,t in enumerate(stations[1:]):
+        i = slice(len(rim)+k*count,len(rim)+(k+1)*count)
+        ease = np.clip(t/.6,0,1)
+        ease = ease*ease*(3-2*ease)
+        shade[i] = (1-ease)*around+ease*shade[i]
     _append_paint(part,points,normal,triangles,shade)
 
 
@@ -168,7 +206,7 @@ def _fin_roots(body):
     """Blend the fixed V-tail feet into the dorsal shell below the control hinges."""
     from kp2_outer_skin import Projection
 
-    triangles = body.world[body.faces]
+    triangles = _hull_triangles(body)
     for sign in (1,-1):
         projection = Projection(triangles,2,sign)
         x = np.linspace(-2.220,-1.345,55)
@@ -204,10 +242,9 @@ def fit_body_joints(scene,kit):
 
     # Read a section from each new fairing. Keep a fine service break and
     # fastener heads out of the lower-detail meshes.
-    hull = scene.one('MI_CarPaint_White','AeroDTStaticBatch_010')
-    boom = scene.one('MI_CarPaint_White','AeroDTStaticBatch_012')
-    for part,x,y,z in ((hull,-2.306,1.59,.002),(boom,-1.427,1.656,1.626),(boom,-1.427,1.656,-1.624)):
-        length = _BODY_CAP if part is hull else _POD_CAP
+    hull,boom = white_shells(scene)
+    for part,x,y,z,length in ((hull,-2.306,1.59,.002,_BODY_CAP),(boom,-1.427,1.656,1.626,_POD_CAP),
+                              (boom,-1.427,1.656,-1.624,_POD_CAP)):
         xyz = part.world
         mask = (np.abs(xyz[:,0]-(x-_CAP_SEAM*length))<2e-6)&(np.abs(xyz[:,2]-z)<.16)&(xyz[:,1]<1.78)
         points = np.unique(xyz[mask],axis=0)
@@ -234,7 +271,7 @@ def fit_body_joints(scene,kit):
     kit.patch(point,unit(normal*[9.,1.,1.]),_strip(6,24),'cee2e4',.26)
     for sign in (-1,1):
         # The boot seam is well below the lowest moving root, on the fixed side.
-        skin = Projection(hull.world[hull.faces],2,sign)
+        skin = Projection(_hull_triangles(hull),2,sign)
         x = np.linspace(-2.218,-1.36,38)
         path = np.c_[x,1.656+.006*np.sin(np.linspace(0,np.pi,len(x)))]
         p,norm = skin.sample(path,.00015)
@@ -244,8 +281,7 @@ def fit_body_joints(scene,kit):
 
 
 def fair_tail(scene):
-    body = scene.one('MI_CarPaint_White','AeroDTStaticBatch_010')
-    booms = scene.one('MI_CarPaint_White','AeroDTStaticBatch_012')
+    body,booms = white_shells(scene)
     # The source can itself be the published GLB. Do not resample a loft or
     # move the inner moulding twice.
     revision = body.primitive.get('extras',{}).get('kp2aTail',0)
@@ -332,6 +368,7 @@ def clear_cabin_glazing(scene):
             # The back of each rail was a separate opaque rubber extrusion.
             bars = (((x>.89)&(x<.92))|((x>1.06)&(x<1.10))).all(1)
             rubber.faces = rubber.faces[~bars]
+    shade_header_return(scene)
     for seal in scene.select('KP2A_door_gasket'):
         # Keep the three returns along the glass cut. The later rounded
         # perimeter seal already follows the door leaf all the way around.
@@ -341,6 +378,28 @@ def clear_cabin_glazing(scene):
         if not returns.any():
             raise ValueError("Missing KP-2A glazing returns")
         seal.faces = seal.faces[returns]
+
+
+def shade_header_return(scene):
+    """One quiet shade on the headliner's outer return below the roof frame.
+
+    The light bake left every other corner of its narrow triangles dark, which read as saw teeth through the
+    windscreen. Its corners face outward and are not shared with the ceiling."""
+    for part in scene.select('KP2A_cabin_liner'):
+        if 'COLOR_0' not in part.cols:
+            continue
+        xyz = part.world
+        n = unit(part.cols['NORMAL'].astype(float)@np.linalg.inv(part.frame[:3,:3]))
+        out = np.where(xyz[:,0]>2.05, np.maximum(n[:,0],n[:,2]*np.sign(xyz[:,2])), n[:,2]*np.sign(xyz[:,2]))
+        edge = (xyz[:,0]>.72)&(xyz[:,1]>1.402)&(xyz[:,1]<1.474)&(out>.16)
+        if not edge.any():
+            continue
+        colour = part.cols['COLOR_0']
+        full = 65535. if colour.dtype==np.uint16 else 1.
+        tint = colour[edge,:3].astype(float)
+        level = .46-.16*np.clip((xyz[edge,1]-1.415)/.05,0,1)
+        tint = tint/np.maximum(tint.max(axis=1,keepdims=True),1e-6)*level[:,None]*full
+        colour[edge,:3] = (np.rint(tint) if full>1 else tint).astype(colour.dtype)
 
 
 def _round_path(x, y, width, height, radius, divisions=4):

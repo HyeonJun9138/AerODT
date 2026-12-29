@@ -170,22 +170,29 @@ def steer(flight, state, target):
                       'climb': max(-1, min(1, dz/5))})
 
 
-def fly(flight, plan):
+# An air taxi reports these since 2026-12-30 only (they are compared in the vdt_flight case). The drones always have: theirs stay in.
+LATER = ('surface_deg', 'control_surface_deg')
+
+
+def fly(flight, plan, model):
+    def told(state):
+        return {name: value for name, value in state.items() if name not in LATER} if model in PRACTICE else state
+
     seen, story, state, asked = hashlib.sha256(), [], flight.snapshot(), flight.scenario
-    seen.update(repr(state).encode())
+    seen.update(repr(told(state)).encode())
     for name, *rest in plan:
         try:
             if name == 'step':
                 for _ in range(rest[0]):
                     state = flight.step(rest[1])
-                    seen.update(repr(state).encode())
+                    seen.update(repr(told(state)).encode())
             elif name == 'to_the_point':
                 point = asked['waypoints'][rest[0] % len(asked['waypoints'])]
                 for _ in range(rest[1]):
                     steer(flight, state, point)
                     for _ in range(5):
                         state = flight.step(.04)
-                        seen.update(repr(state).encode())
+                        seen.update(repr(told(state)).encode())
                     if state['phase'] != 'flying' or math.hypot(point['north_m'] - state['north_m'], point['east_m'] - state['east_m']) < 4:
                         break
             elif name == 'aim':
@@ -197,7 +204,7 @@ def fly(flight, plan):
                     off = (math.degrees(math.atan2(de, dn)) - state['heading_deg'] + 180) % 360 - 180
                     flight.set_input({'yaw': max(-1, min(1, off/20))})
                     state = flight.step(.04)
-                    seen.update(repr(state).encode())
+                    seen.update(repr(told(state)).encode())
                 flight.action('gimbal', math.degrees(math.atan2(subject['height_m'] - state['altitude_m'], math.hypot(dn, de))))
             elif name == 'set':
                 setattr(flight, *rest)
@@ -206,17 +213,18 @@ def fly(flight, plan):
         except (ValueError, KeyError, TypeError, RuntimeError, AttributeError) as error:
             story.append((name, type(error).__name__, str(error) if not isinstance(error, AttributeError) else ''))
         story.append((name, flights.brief(state)))
-    return story, seen.hexdigest(), state
+    return story, seen.hexdigest(), told(state)
 
 
 def run(case):
     flight = opener()['open'](case['request'])
     folder = flight.logger.run_dir
     try:
-        answer = fly(flight, case['orders'])
+        answer = fly(flight, case['orders'], case['request'].get('model'))
     finally:
         flight.close()
-    lines = [re.sub(r'"timestamp":"[^"]*",', '', line) for line in (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()]
+    left_out = r'"timestamp":"[^"]*",' + (r'|,"(control_)?surface_deg":\[[^]]*\]' if case['request'].get('model') in PRACTICE else '')
+    lines = [re.sub(left_out, '', line) for line in (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()]
     manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
     shutil.rmtree(folder)
     return (*answer, type(flight).__name__, hashlib.sha256('\n'.join(lines).encode()).hexdigest(), len(lines),

@@ -10,5 +10,5 @@ def test_real_aircraft_asset_is_selected_instead_of_placeholder():
     catalog = read_visual_catalog(root)
     entry = next(a for a in catalog['assets'] if a['asset_id'] == asset_id)
     assert (root / entry['uri'].removeprefix('/visual-assets/')).is_file()
-    assert 'CC-BY-4.0' in entry['attribution']
+    assert 'AeroDT own work' in entry['attribution']
     assert entry['representative'] is True

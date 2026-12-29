@@ -23,6 +23,10 @@ Design basis
   axis): every rear joint is the front one turned half round about its tilt axis, so its actuator sits ahead of the
   pivot, under the wing's trailing edge.
 
+The parts themselves are modelled in Blender (blender/amvlab_evtol_parts.py, 2026-12-29: the fork forged onto the boom's
+end fitting, bearings with retainers, pocketed titanium yoke, horn, trunnion bracket, feeders through the bore) on the
+layout below, once each, and placed at the eight joints by build_amvlab_airframe.py.
+
 Visual engineering, not a certified design: the numbers size what is drawn and are recorded with it in asset.json
 (flight_visual.rotors.tilt.joint). Lengths here are drawn metres; the geometry module's `M` turns them into file units.
 """
@@ -33,7 +37,6 @@ import math
 import numpy as np
 
 import amvlab_airframe_geometry as G
-from amvlab_airframe_geometry import Mesh
 
 G0 = 9.80665
 # ---- design inputs (SI) -----------------------------------------------------------------------------------------
@@ -61,7 +64,6 @@ BEARING_C0_KN = 380.0            # PTFE-lined spherical plain bearing, bore 60 m
 # ---- layout (drawn metres): u along the nacelle in cruise, v up, w outboard from the boom's centre plane -----------
 BOSS = .062                      # bearing boss radius round the axis
 LUG = (.086, .127)               # inner and outer faces of each fork lug (inside the boom's round side)
-LUG_ROOT = ((-.150, -.050), (-.075, .075))      # (u0, u1), (v0, v1): where the lug grows out of the boom's end
 COVER = .079                     # half width of the nacelle's tang
 HORN = (.150, .165)              # the horn's plane, outside the boom's wall
 HORN_M = .170
@@ -71,9 +73,34 @@ EYE = .188                       # the actuator's plane
 EYE_HALF = .012
 SPINDLE = (-.150, .176)          # spindle ends: inboard (the RVDT) and outboard (the nut)
 TUBE = (.080, .433)              # the screw tube along the actuator body, from its trunnion pin
+ROD_RADIUS = .0135
 ROD_LENGTH = .388                # the rod, eye to inner end: inside the tube over the whole stroke
 EMA_DEAD = .235                  # pin to pin at full retraction minus stroke
-BOOM_END = .129                  # the boom's closed end, behind the axis
+BOOM_END = .129                  # the boom's closed end (its machined end fitting), behind the axis
+
+# What the machined parts are finished in: linear colour, metalness, roughness and, for a lamp, how brightly it glows.
+# Every exterior part that is not paint, glass or blade draws from this one palette (build_amvlab_airframe.py), so a
+# joint of a dozen finishes is one draw.
+FINISHES = {
+    'anodised': ((.115, .122, .132), .80, .38),         # hard-anodised 7075 forgings: fork, horn, trunnion bracket
+    'titanium': ((.300, .285, .262), 1.0, .36),         # nacelle yoke
+    'steel': ((.500, .510, .525), 1.0, .27),            # spindle, pins, nuts, bolts
+    'alloy': ((.420, .435, .450), .95, .34),            # clear-anodised covers, retainers, rims
+    'bearing': ((.090, .078, .060), .55, .42),          # PTFE-lined races and thrust washers
+    'chrome': ((.780, .785, .795), 1.0, .08),           # actuator rod, nose strut piston
+    'graphite': ((.034, .037, .042), .35, .44),         # motor and actuator housings
+    'spinner': ((.048, .053, .060), .45, .30),
+    'rubber': ((.013, .013, .014), 0., .78),            # seals, grommets, boots
+    'tyre': ((.022, .023, .024), 0., .88),
+    'cable': ((.640, .150, .012), 0., .48),             # high-voltage orange
+    'marking': ((.700, .420, .020), 0., .45),
+    'jamb': ((.075, .080, .086), .10, .55),             # primed structure in door reveals and coves
+    'void': ((.007, .0075, .008), 0., .85),             # recesses, panel gaps
+    'lens': ((.180, .190, .200), .90, .16),             # lamp reflectors
+    'lamp_red': ((.560, .012, .010), 0., .12, .30),
+    'lamp_green': ((.008, .420, .110), 0., .12, .30),
+    'lamp_white': ((.820, .800, .740), 0., .14, .45),
+}
 
 
 def design_loads(arms_m: dict, longest_m: float, bearing_spacing_m: float = 2 * (LUG[0] + LUG[1]) / 2) -> dict:
@@ -169,27 +196,6 @@ def frame(index):
     return place, along, up, out
 
 
-def cylinder(place, u, v, radius, w0, w1, segments=24):
-    """A capped cylinder across the joint (along w), crisp at its rims."""
-    a = np.linspace(0, 2 * math.pi, segments + 1)
-    ring = lambda w: place(u + radius * np.cos(a), v + radius * np.sin(a), np.full_like(a, w))
-    P = np.stack([ring(w0), ring(w1)])
-    P[:, -1] = P[:, 0]
-    side = G.grid(P, outward=place(u, v, (w0 + w1) / 2), closed_v=True)
-    axis = place(u, v, w1) - place(u, v, w0)
-    return Mesh.join([side, G.fan(P[0, :-1], -axis), G.fan(P[1, :-1], axis)])
-
-
-def prism(place, outline, w0, w1):
-    """A convex outline (u, v) extruded across the joint between w0 and w1."""
-    o = np.vstack((outline, outline[:1]))
-    P = np.stack([place(o[:, 0], o[:, 1], np.full(len(o), w)) for w in (w0, w1)])
-    centre = place(*np.mean(outline, axis=0), (w0 + w1) / 2)
-    side = G.grid(P, outward=centre, closed_v=True)
-    axis = place(0, 0, w1) - place(0, 0, w0)
-    return Mesh.join([side, G.fan(P[0, :-1], -axis), G.fan(P[1, :-1], axis)])
-
-
 def _hull(points):
     """Convex hull (counter-clockwise) of 2D points."""
     pts = sorted(map(tuple, np.round(points, 9)))
@@ -202,17 +208,6 @@ def _hull(points):
         return out
     lower, upper = half(pts), half(pts[::-1])
     return np.array(lower[:-1] + upper[:-1])
-
-
-def lug_outline():
-    a = np.linspace(0, 2 * math.pi, 48, endpoint=False)
-    pts = [np.column_stack((BOSS * np.cos(a), BOSS * np.sin(a)))]
-    (u0, u1), (v0, v1) = LUG_ROOT
-    c = .022
-    b = np.linspace(0, 2 * math.pi, 16, endpoint=False)
-    for cu, cv in ((u0 + c, v0 + c), (u1 - c, v0 + c), (u1 - c, v1 - c), (u0 + c, v1 - c)):
-        pts.append(np.column_stack((cu + c * np.cos(b), cv + c * np.sin(b))))
-    return _hull(np.vstack(pts))
 
 
 def horn_outline():
@@ -232,117 +227,17 @@ NACELLE = ((0.00, .079, .075, 6.0), (.06, .079, .084, 5.5), (.12, .081, .100, 4.
            (.30, .168, .166, 2.1), (.40, .178, .177, 2.0), (.50, .174, .173, 2.0), (.58, .160, .160, 2.0))
 
 
-def nacelle(index, stations=40, around=40):
-    """The tilting nacelle of joint `index` in the scene frame, drawn in cruise: the tang's rounded end round the axis,
-    the pod, and the lip under the spinner (front: 0.645 m ahead of the axis; rear: 0.408 m behind it)."""
+def link(index) -> dict:
+    """The record of joint `index`'s actuator (flight_visual.rotors.tilt.links): its pins in the scene at cruise, the
+    nodes rotor_linkage.js poses, and how the rod runs in its tube."""
     place, *_ = frame(index)
-    front = index in G.FRONT
-    base = ((G.HUB_FRONT if front else G.HUB_REAR) - .060) / G.M          # the spinner's base, drawn metres
-    table = [row for row in NACELLE if row[0] < base - .03]
-    table.append((base, .1415, .1415, 2.0))                                  # the lip, just over the spinner's base
-    table = np.array(table)
-    # the tang's end: a half round about the axis in side view, flat sided (between the lugs)
-    back = np.linspace(-.075, 0, 9)[:-1]
-    ss = np.concatenate((back, np.linspace(0, base, stations)))
-    w = np.where(ss < 0, COVER, G.pchip(table[:, 0], table[:, 1], np.maximum(ss, 0)))
-    h = np.where(ss < 0, np.sqrt(np.maximum(.075 ** 2 - ss ** 2, 0)), G.pchip(table[:, 0], table[:, 2], np.maximum(ss, 0)))
-    n = np.where(ss < 0, 6.0, G.pchip(table[:, 0], table[:, 3], np.maximum(ss, 0)))
-    a = np.linspace(0, 2 * math.pi, around + 1)
-    rows = []
-    for s, ww, hh, nn in zip(ss, w, h, n):
-        c, sn = np.cos(a), np.sin(a)
-        wz = ww * np.sign(c) * np.abs(c) ** (2 / nn)
-        vy = hh * np.sign(sn) * np.abs(sn) ** (2 / nn)
-        rows.append(place(np.full_like(a, s), vy, wz))
-    P = np.asarray(rows)
-    P[:, -1] = P[:, 0]
-    body = G.grid(P, outward=place(base / 2, 0, 0), closed_v=True)
-    lip = G.fan(P[-1, :-1], place(1, 0, 0) - place(0, 0, 0))
-    return Mesh.join([body, lip])
-
-
-# ---- one whole joint ------------------------------------------------------------------------------------------------
-def joint(index, detail=1.0):
-    """{'fixed': {material: Mesh}, 'tilting': {material: Mesh}, 'link': spec, 'body': {material: Mesh} (actuator, local),
-    'rod': {...}} for joint `index`. Fixed parts hang on the airframe, tilting ones on the nacelle node; the actuator's
-    body and rod are drawn in their own frames (origin at their pin, +Y toward the other pin)."""
-    place, along, up, out = frame(index)
-    seg = max(int(24 * detail), 10)
-    fixed, tilting = {}, {}
-
-    def put(where, material, mesh):
-        where.setdefault(material, []).append(mesh)
-
-    # fixed: the fork's two lugs, bearing races, the RVDT on the inboard end, the actuator's trunnion bracket and pin
-    outline = lug_outline()
-    for sign in (1, -1):
-        w0, w1 = sorted((sign * LUG[0], sign * LUG[1]))
-        put(fixed, 'fitting', prism(place, outline, w0, w1))
-        face = sign * (LUG[1] + .004)
-        put(fixed, 'bearing', cylinder(place, 0, 0, .040, *sorted((sign * LUG[1], face)), segments=seg))
-    put(fixed, 'steel', cylinder(place, 0, 0, .032, -.176, -LUG[1] - .003, segments=seg))         # RVDT
-    put(fixed, 'steel', cylinder(place, 0, .028, .006, -.168, -.150, segments=10))                # its connector
-    fu, fv = FIXED_M
-    ear = (EYE - EYE_HALF - .013, EYE - EYE_HALF - .001), (EYE + EYE_HALF + .001, EYE + EYE_HALF + .013)
-    bracket = np.array([(fu - .045, fv - .050), (fu + .045, fv - .050), (fu + .045, fv + .030), (fu - .045, fv + .030)])
-    put(fixed, 'fitting', prism(place, bracket, .140, ear[0][0]))                                  # web off the boom
-    for e0, e1 in ear:
-        lug = _hull(np.vstack([np.column_stack((fu + .024 * np.cos(t), fv + .024 * np.sin(t))) for t in [np.linspace(0, 2 * math.pi, 24, endpoint=False)]]
-                              + [np.array([(fu - .040, fv - .050), (fu + .040, fv - .050)])]))
-        put(fixed, 'fitting', prism(place, lug, e0, e1))
-    put(fixed, 'steel', cylinder(place, fu, fv, .0095, ear[0][0] - .004, ear[1][1] + .004, segments=14))
-    # tilting: the nacelle, the spindle with its washers and nut, the crank horn and its pin
-    put(tilting, 'white', nacelle(index, max(int(40 * detail), 14), max(int(40 * detail), 16)))
-    put(tilting, 'steel', cylinder(place, 0, 0, .030, SPINDLE[0], SPINDLE[1], segments=seg))
-    for sign in (1, -1):
-        put(tilting, 'steel', cylinder(place, 0, 0, .046, *sorted((sign * COVER, sign * (LUG[0] - .0005))), segments=seg))
-    put(tilting, 'steel', cylinder(place, 0, 0, .037, HORN[1], HORN[1] + .011, segments=6))             # castellated nut
-    put(tilting, 'fitting', prism(place, horn_outline(), *HORN))
     hu, hv = horn_at(90)
-    put(tilting, 'steel', cylinder(place, hu, hv, .0105, HORN[0], EYE + EYE_HALF + .006, segments=14))
-    put(tilting, 'steel', cylinder(place, hu, hv, .016, EYE + EYE_HALF + .006, EYE + EYE_HALF + .012, segments=6))
-
-    # the actuator: endpoints in the scene, parts in their own frames
-    trunnion = place(fu, fv, EYE)
-    pin = place(hu, hv, EYE)
-    spec = {"id": f"{index}", "side": f"{index}", "style": "ema",
+    trunnion, pin = place(*FIXED_M, EYE), place(hu, hv, EYE)
+    return {"id": f"{index}", "side": f"{index}", "style": "ema",
             "fixed": [round(float(v), 6) for v in trunnion], "moving_at_cruise": [round(float(v), 6) for v in pin],
             "pivot": [round(float(v), 6) for v in G.HINGES[index]], "tilt_sign": 1,
             "barrel_node": f"AMV_tilt_{index}_ema_body", "piston_node": f"AMV_tilt_{index}_ema_rod",
             "rod_length": round(ROD_LENGTH * G.M, 6), "tube": [round(TUBE[0] * G.M, 6), round(TUBE[1] * G.M, 6)]}
-    body, rod = actuator(seg)
-    return {'fixed': fixed, 'tilting': tilting, 'link': spec, 'body': body, 'rod': rod}
-
-
-def _local(u, v, z):
-    """Actuator-local point from drawn metres: x across in the tilt plane, +Y along the actuator, z along the pins."""
-    return np.array([u, v, z], float) * G.M
-
-
-def actuator(segments=24):
-    """Body (on the trunnion) and rod (on the horn pin) in their own frames: origin at the pin, +Y along the actuator."""
-    def cyl(c0, c1, r, seg=segments):
-        c0, c1 = np.asarray(c0, float), np.asarray(c1, float)
-        axis = c1 - c0
-        length = np.linalg.norm(axis)
-        mesh = G.revolve([(0, 0), (0, r * .999), (0, r), (length, r), (length, r * .999), (length, 0)], c0, axis, seg)
-        return mesh
-
-    body = {'actuator': []}                 # one material per moving part: one draw each
-    m = G.M
-    body['actuator'].append(cyl(_local(0, 0, -EYE_HALF), _local(0, 0, EYE_HALF), .022 * m))                  # eye
-    body['actuator'].append(cyl(_local(0, .012, 0), _local(0, .062, 0), .016 * m))                         # neck
-    body['actuator'].append(cyl(_local(.012, .060, 0), _local(.012, .118, 0), .036 * m))                   # gear head
-    body['actuator'].append(cyl(_local(0, TUBE[0], 0), _local(0, TUBE[1], 0), .026 * m))                   # screw tube
-    body['actuator'].append(cyl(_local(.044, .100, 0), _local(.044, .262, 0), .021 * m))                   # motors
-    body['actuator'].append(cyl(_local(0, TUBE[1] - .004, 0), _local(0, TUBE[1] + .006, 0), .0285 * m))    # rod wiper
-    for y in (.130, .165, .200, .235):
-        body['actuator'].append(cyl(_local(.044, y, 0), _local(.044, y + .006, 0), .0232 * m))            # fins
-    rod = {'chrome': [cyl(_local(0, .020, 0), _local(0, ROD_LENGTH, 0), .0135 * m),
-                      cyl(_local(0, 0, -EYE_HALF), _local(0, 0, EYE_HALF), .020 * m),           # rod end eye
-                      cyl(_local(0, .010, 0), _local(0, .024, 0), .016 * m),
-                      cyl(_local(0, .026, 0), _local(0, .036, 0), .019 * m, 6)]}                # jam nut
-    return ({k: Mesh.join(v) for k, v in body.items()}, {k: Mesh.join(v) for k, v in rod.items()})
 
 
 def rigid_matrix(origin, direction):

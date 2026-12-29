@@ -42,7 +42,7 @@ VISUAL_MODELS = [
     # concepts for analysis, not certified aircraft, and like every entry above
     # their research dynamics are selected by the aircraft binding catalog.
     {"id": "nasa_lift_cruise", "name": "NASA Lift+Cruise", "note": "양력 로터 8 + 추진 프로펠러, 6인승 기준기체"},
-    {"id": "nasa_tiltwing", "name": "NASA Tiltwing", "note": "주익 전체 틸트, 로터 8 (틸트 리그 미선언)"},
+    {"id": "nasa_tiltwing", "name": "NASA Tiltwing", "note": "주익 전체 틸트, 로터 8"},
     {"id": "nasa_multi_tiltrotor", "name": "NASA Multi-tiltrotor", "note": "틸트로터 8, 최신 eVTOL 배치"},
     {"id": "nasa_tiltduct_direct", "name": "NASA Tiltduct (직결)", "note": "덕티드 틸트 6, 베인 5"},
     {"id": "nasa_tiltduct_cross", "name": "NASA Tiltduct (교차축)", "note": "덕티드 틸트 6, 베인 없음"},

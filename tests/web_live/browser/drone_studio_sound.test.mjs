@@ -262,7 +262,7 @@ test('the studio\'s sound switch and levels are the page\'s one set (2026-12-09:
   const set = soundSettingsOf(s.document), kept = () => JSON.parse(s.window.localStorage.getItem(SETTINGS_KEY));
   assert.deepEqual(set.value, {enabled: true, master: .6, interface: .7, aircraft: 1, traffic: .65, ambient: .6});
   // At the set's defaults the field's engine plays as loud as it was made to.
-  assert.deepEqual(Object.values(s.sound.settings).map(value => typeof value === 'number' ? Math.round(value * 100) / 100 : value), [true, .8, 1, .7]);
+  assert.deepEqual(Object.values(s.sound.settings).map(value => typeof value === 'number' ? Math.round(value * 100) / 100 : value), [true, .8, 1, .7, .65]);
   s.activate();
   s.settings.sound.switch.click();
   assert.equal(set.value.enabled, false, 'switched off here is switched off everywhere');

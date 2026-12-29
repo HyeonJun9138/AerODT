@@ -16,6 +16,8 @@ import re
 from engine.dynamics.multirotor.runtime import WIND_PROFILES
 from foundation.native import load
 
+from .manual_gate import turnaround_facts
+
 ENGINES = ("multirotor_python",)
 
 
@@ -52,6 +54,7 @@ def practice_model(identifier, name, name_en, binding, root):
     cruise_kmh = round(sim["speed_mps"] * 3.6)
     return {
         "id": identifier, "name": name, "name_en": name_en, "aam_practice": True,
+        **turnaround_facts(identifier),
         "purpose": f"{airframe.rotor_count}로터 멀티로터, 순항 {cruise_kmh} km/h",
         "purpose_en": f"{airframe.rotor_count}-rotor multicopter, cruise {cruise_kmh} km/h",
         # Unlike the calm hover practice of the other AAM aircraft: it flies in the field's wind (base speed and

@@ -1,30 +1,56 @@
 {
-  "title": "B737 (logo-free)",
+  "title": "B737-800",
   "source": {
-    "provider": "amvlab",
-    "url": "https://raw.githubusercontent.com/amvlab/aircraft-models/91d835e8e851b2317fe79af291c9fed6153fd525/models/B737_nologo.glb",
-    "revision": "91d835e8e851b2317fe79af291c9fed6153fd525",
-    "original_file": "models/B737_nologo.glb"
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "tools/visual_assets/airliner_types.py, tools/visual_assets/blender/airliner_parts.py, tools/visual_assets/airliner_textures.py, tools/visual_assets/build_airliners.py"
   },
   "rights": {
-    "label": "CC-BY-4.0",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
-    "credit": "amvlab / aircraft-models",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "public_export": true,
-    "note": "Retain attribution, license link and modification notice. No manufacturer endorsement or accuracy certification."
+    "note": "Geometry, textures and livery made for this library; nothing is taken from the model that stood here before. The type name says what the shape represents. No manufacturer, operator or agency marks, and no endorsement."
   },
   "representation": "type_visualization",
   "aliases": [],
   "display": {
-    "native_extent": null,
-    "reference_extent_m": null,
-    "scale_basis": "unverified; preview auto-fit only",
-    "forward_axis": "unverified",
-    "browser_measured_extent": 37.8717489343586
+    "native_extent": [
+      39.47,
+      12.117,
+      35.818
+    ],
+    "reference_extent_m": 39.47,
+    "browser_measured_extent": 39.47,
+    "forward_axis": "+X",
+    "up_axis": "+Y",
+    "right_axis": "+Z",
+    "scale_basis": "Metres. Overall dimensions follow the published figures of the type.",
+    "length_m": 39.47,
+    "span_m": 35.79,
+    "height_m": 12.55,
+    "ground_y": -3.32,
+    "gear": "retracted"
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "authored",
+    "tool": "tools/visual_assets/build_airliners.py",
+    "note": "Blended winglets, flattened engine inlets, dorsal fin, open tail cone outlet.",
+    "sources": {
+      "near_body_ao.png": {
+        "bytes": 356025,
+        "sha256": "ed442900c66dc56f8903bc4614ace9ab83638aa8562f1d0bcd569578e49070cc"
+      },
+      "near_wing_ao.png": {
+        "bytes": 376901,
+        "sha256": "c0eda2bff6609cd6a7059053467f9323c5ade47dea179943bbcc5818d3414177"
+      },
+      "parts_near.glb": {
+        "bytes": 1501864,
+        "sha256": "934878f4fde88f5e123bc1ab3749e833e328a4135a76988bf4e1a7e7f2a4a683"
+      }
+    }
   },
   "schema_version": 1,
   "asset_id": "amvlab_b737",
@@ -32,18 +58,19 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 174108,
-    "sha256": "fa1f96261ac9e29d0c7c9ce239fde72f1109029527e1540794e237d581435d2d"
+    "bytes": 2011040,
+    "sha256": "5b9892a5f6aa820a6596b2333c46c2b9fb3c9c0f2a6b8bb2c0cd4c5c99ceac5f"
   },
   "geometry": {
     "meshes": 1,
-    "materials": 1,
+    "primitives": 5,
+    "materials": 5,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
-    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
-    "physical_dimensions_verified": false,
-    "rendered_triangles": 2670
+    "native_coordinates": "glTF right-handed, +Y up, nose +X, metres",
+    "physical_dimensions_verified": true,
+    "rendered_triangles": 51623
   },
   "validation": {
     "container": "passed",
@@ -51,13 +78,13 @@
     "browser": "passed",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 1,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "fa1f96261ac9e29d0c7c9ce239fde72f1109029527e1540794e237d581435d2d"
+    "gltf_warnings": 0,
+    "browser_scope": "Default scene load, shader compilation and one rendered frame.",
+    "browser_sha256": "5b9892a5f6aa820a6596b2333c46c2b9fb3c9c0f2a6b8bb2c0cd4c5c99ceac5f"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 7462,
-    "sha256": "3c7754224c2b240751ddbf6871e036ec14508274252a85ff29f976ddccc024aa"
+    "bytes": 7341,
+    "sha256": "4a244d5d258bc045e7f28afcb053436ae3c5dd3ef0b9b851df0d313cbefd5998"
   }
 }

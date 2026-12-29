@@ -1990,7 +1990,8 @@ try {
     await libraryPanel.sync();
     if(uam){
       // What only the page knows about the moment: how fast the day is being run, whether the
-      // pilot is out on the deck on foot, and the door of the aircraft being flown by hand.
+      // pilot is out on the deck on foot, and the door of the aircraft being flown by hand
+      // (any other's is heard as it is drawn).
       const soundMoment=()=>{
         const sample=sceneSoundSample(globe);
         if(!sample)return sample;

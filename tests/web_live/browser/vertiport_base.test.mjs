@@ -198,10 +198,12 @@ test('the four ground frontages fit within the clearance ring and use fewer repe
       const mesh = baseMesh(ring, plan, {headingDeg: 37, profile});
       assert.equal(mesh.profile, profile);
       assert.ok(mesh.columns < plan.columns, 'columns support the entrance instead of repeating on the perimeter');
-      assert.ok(mesh.triangles < 4600, 'the podium remains a lightweight static mesh');
+      const weight = near => mesh.groups.filter(group => (group.tier === 'near') === near).reduce((sum, group) => sum + group.triangles, 0);
+      assert.ok(weight(false) < 4600, `the podium remains a lightweight static mesh: ${weight(false)}`);
+      assert.ok(weight(true) > 5000 && weight(true) < 34000, `what is modelled to be walked past: ${weight(true)}`);
       assert.ok(groupOf(mesh, 'door') && groupOf(mesh, 'paving'), 'the public entrance has a door and approach');
       if (profile === 'operations' || profile === 'terminal') assert.ok(groupOf(mesh, 'serviceDoor'));
-      else assert.ok(groupOf(mesh, 'foliage'));
+      else assert.ok(groupOf(mesh, 'foliage:near'));
       palettes.add(groupOf(mesh, 'wall').color);
       for (const group of mesh.groups) {
         assert.equal(backwards(group), 0, group.name);
@@ -259,7 +261,9 @@ test('equal placement keys reuse only the same geometry after a style or footpri
   assert.equal(first.modelMatrix.x, 3);
   const changed = layer.set('VP', {mesh: terminal, matrix: {x: 3}, key});
   assert.notEqual(changed, first);
-  assert.deepEqual([...added], [changed]);
+  // Compared one by one: a failing deepEqual would print every corner of a building.
+  assert.ok(added.has(changed) && !added.has(first));
+  assert.equal(added.size, 1 + layer.byId.get('VP').extras.length, 'the mass and its finer tiers, and nothing of the old one');
 });
 
 test('only build the ground mesh on approach, then retain the source and the Cesium primitive',()=>{

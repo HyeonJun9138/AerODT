@@ -8,6 +8,7 @@ import {handheld} from '/visualization/memory_class.js';
 import {interiorText} from '../../../../platform/web/shell/interior_language.js';
 import {normalizeScale} from '../../../../platform/web/label_size.js';
 import {viewSettingsOf} from '../../../../platform/web/view_settings.js';
+import {DeckCrew} from './deck_crew.js';
 
 // Vertiports farther from the flight's origin than this belong to another region: nothing of them is seen from here.
 const REGION_M = 100000;
@@ -46,6 +47,8 @@ export class SiteVertiports {
     const {marks, names} = viewSettingsOf(globalThis.document, storage).value;
     this.setMarks(marks, normalizeScale(names.percent ?? 100) / 100);
     this.layers = this.worlds.map(world => world.layer);
+    // The crews of the stands, in the pilot's own picture.
+    if (!scenery && viewers[0]?.scene.primitives) this.crew = new DeckCrew(C, viewers[0].scene, this.layers[0]);
     this.asking = new AbortController();
     // The ground under the decks is cleared at once, the flight's own first: it depends on where they are, not on their height.
     if (this.own.length) this.worlds[0].clearGround(this.own);
@@ -62,8 +65,12 @@ export class SiteVertiports {
       .then(() => this.listed).then(() => {
         if (this.closed) return null;
         this.cameraPorts = null;
+        this.crew?.show();
         return this.worlds[0].show(this.records, {clear: false});
-      }).then(() => scenery ? null : routeNetwork(ask)).then(found => {
+      }).then(() => {
+        this.crew?.show();
+        return scenery ? null : routeNetwork(ask);
+      }).then(found => {
         if (found && !this.closed) void this.worlds[0].showRoutes(found.network, found.segments);
       }).catch(() => {});
   }
@@ -111,7 +118,10 @@ export class SiteVertiports {
   }
   // Before a viewer's picture, on every one of its pictures: its lamps, the furniture that is due and the deck the aircraft
   // ({model, size}) stands on. A camera that is not looked through asks for nothing. The time is in ms.
-  drawFacilities(index, time, aircraft) {this.worlds[index]?.frame(time, {aircraft});}
+  drawFacilities(index, time, aircraft) {
+    this.worlds[index]?.frame(time, {aircraft});
+    if (index === 0) this.crew?.update();
+  }
   // The names and the corridors of the main picture, before it is drawn. `position`: the aircraft, `taken()`: what lies over
   // the picture, where no name goes; `range`: how far the camera looks (m).
   drawNames(time, {position = null, taken = null, range = 0} = {}) {
@@ -140,6 +150,7 @@ export class SiteVertiports {
   destroy() {
     this.closed = true;
     this.asking.abort();
+    this.crew?.destroy();
     for (const world of this.worlds.splice(0)) world.destroy();
     this.layers.length = 0;
   }

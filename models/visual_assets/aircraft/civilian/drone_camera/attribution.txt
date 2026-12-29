@@ -1,5 +1,5 @@
 AeroDT
 
 
-Original parametric geometry, markings and materials authored for AeroDT.
-Changes: Moulded airframes, brushless motors, swept propellers and suspended optics.
+Original geometry, markings and finishes authored for AeroDT.
+Changes: Blender-made airframe, external-rotor motors with turning bells, folding propellers, three-axis camera mount and one shared finish atlas, assembled on the drone rig.

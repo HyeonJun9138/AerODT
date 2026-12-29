@@ -58,7 +58,7 @@ def test_rotors_keep_their_hubs_and_frames_and_have_their_blades(asset_id):
         world = src.world[i]
         assert world[:3, 3] == pytest.approx(spec['hub'], abs=1e-3), spec['name']
         scale = float(np.cbrt(np.linalg.det(world[:3, :3])))
-        local = np.concatenate([p for p, n, t, m in src.primitives(i)])
+        local = np.concatenate([p for p, n, t, m in src.primitives(src.index(spec.get('blade_node', spec['name'])))])
         r = np.hypot(local[:, 0], local[:, 2])
         radius = spec['declared_diameter'] / 2 / scale
         # the tip at the declared radius; a ducted fan's runs out to 0.5 % short of its duct wall

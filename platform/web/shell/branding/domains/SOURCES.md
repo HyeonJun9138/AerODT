@@ -10,7 +10,7 @@ AAM의 세 카드와 연구실은 KP-2A의 같은 시점을 사용한다. 설계
 
 | 파일 | 그린 모델 | 출처와 조건 |
 |---|---|---|
-| `uam.webp` | KP-2A 비행 리그 | 운영자 자산. `models/visual_assets/aircraft/civilian/kp2a/attribution.txt` |
+| `uam.webp` | KP-2A 비행 리그 | 운영자 자산. `tools/visual_assets/render_aircraft_views.cjs --views card`로 그린 투명 렌더를 기체에 맞춰 자르고 절반으로 줄였다(2026-12-29). `models/visual_assets/aircraft/civilian/kp2a/attribution.txt` |
 | `satellite.webp` | Landsat 8 | NASA 3D Resources. 출처 표기, 보증, 후원 표시 아님. `.../spacecraft/satellites/landsat_8/attribution.txt` |
 | `cinema.webp` | 두 개의 필름 릴이 달린 영화 카메라 | Three.js 기본 도형과 재질로 제작한 투명 렌더 |
 | `drone.webp` | AeroDT 중형 촬영 드론 | `tools/visual_assets/build_civilian_drones.py --review`로 만든 투명 렌더 |

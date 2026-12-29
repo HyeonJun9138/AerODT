@@ -22,7 +22,7 @@ class Projection:
         self.u = np.c_[self.c[:,self.j],-self.c[:,self.i]] / div
         self.v = np.c_[-self.b[:,self.j],self.b[:,self.i]] / div
         pts = triangles[keep][:,:,[self.i,self.j]]
-        self.low, self.high = pts.min(axis=1)-1.e-8, pts.max(axis=1)+1.e-8
+        self.low, self.high = pts.min(axis=1)-1.e-6, pts.max(axis=1)+1.e-6
 
     def sample(self, points, lift=0.):
         points = np.atleast_2d(points)
@@ -33,7 +33,8 @@ class Projection:
             s = group[((self.low[group]<=p)&(self.high[group]>=p)).all(axis=1)]
             d = p-self.base[s][:,[self.i,self.j]]
             u, v = (self.u[s]*d).sum(axis=1), (self.v[s]*d).sum(axis=1)
-            inside = (u>=-1.e-7)&(v>=-1.e-7)&(u+v<=1.0000001)
+            # single precision leaves hairlines between small faces that share an edge
+            inside = (u>=-3.e-5)&(v>=-3.e-5)&(u+v<=1.00003)
             if not inside.any():
                 raise ValueError(f"No skin below {p.tolist()} on axis {self.axis}")
             r = s[inside]
@@ -54,7 +55,66 @@ class Projection:
             kit.head(p,n,size,color=color,socket=socket)
 
 
-def _spinner(p, forward):
+class _Shell:
+    """World triangles of trim that is still being drawn, for tracing on it."""
+    def __init__(self, arrays):
+        self.world, self.faces = arrays[0]["POSITION"], arrays[1]
+
+
+def _blade_boots(kit, blades, shell, centre, axis):
+    """A lipped cut-out in the spinner and a dark seal round every blade shank.
+
+    The cut-out is traced on the shell itself, so it is an oval where the shell curves away from the blade."""
+    tri = np.concatenate([p.world[p.faces] for p in shell])
+    e1, e2 = tri[:,1]-tri[:,0], tri[:,2]-tri[:,0]
+    def leaves(origin, ray):
+        h = np.cross(ray, e2)
+        det = np.sum(e1*h, axis=1)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            s = origin-tri[:,0]
+            u = np.sum(s*h, axis=1)/det
+            q = np.cross(s, e1)
+            v, t = q@ray/det, np.sum(e2*q, axis=1)/det
+            t = t[(np.abs(det)>1e-14)&(u>-1e-5)&(v>-1e-5)&(u+v<1+1e-5)&(t>.02)&(t<.175)]
+        return t.max() if len(t) else np.nan
+    points = blades.world-centre
+    height = points@axis
+    flat = points-height[:,None]*axis
+    out = np.linalg.norm(flat, axis=1)
+    root = out<out.min()+.045
+    first = unit(flat[root][0])
+    second = np.cross(axis, first)
+    angle = np.arctan2(flat[root]@second, flat[root]@first)
+    phase = np.angle(np.exp(5j*angle).mean())/5
+    middle = (height[root].max()+height[root].min())/2*axis
+    for turn in phase+np.arange(5)*2*np.pi/5:
+        ray = np.cos(turn)*first+np.sin(turn)*second
+        across = np.cross(axis, ray)
+        off = points[root][np.abs(np.angle(np.exp(1j*(angle-turn))))<.45]-middle
+        shank = np.sqrt((off@axis)**2+(off@across)**2).max()
+        ring = _circle(24)@np.stack([across,axis])
+        def trace(radius, lift):
+            rows = []
+            for r in ring:
+                start = centre+middle+r*radius
+                t = leaves(start, ray)
+                rows.append(start+ray*(t+lift))
+            return np.array(rows)
+        foot = trace(shank*1.46, 0.)
+        if not np.isfinite(foot).all():
+            raise ValueError("A blade shank misses its spinner")
+        lip = [foot-ray*.0012, trace(shank*1.40,.0019), trace(shank*1.26,.0021)]
+        inner = trace(shank*1.24,-.0006)
+        top = np.nanmax((inner-centre)@ray)
+        seal = [inner, centre+middle+ring*shank*1.17+ray*(top+.0030), centre+middle+ring*shank*1.07+ray*(top+.0105),
+                centre+middle+ring*shank*.985+ray*(top+.0125)]
+        slope = unit(ring+ray*1.1)
+        kit.patch(lip, slope, _strip(3,24), '6d7782', .55)
+        kit.patch([lip[-1],inner], -ring, _strip(2,24), '15191d', .2)
+        kit.patch(seal, unit(ring+ray*.45), _strip(4,24), '14171b', .05)
+
+
+def _spinner(p, forward, blades=None, shell=()):
     """Revolve the measured profile about the existing shaft rather than the mesh bounds."""
     centre = p.frame[:3,3]
     a,b,c = unit(p.frame[:3,:3].T)
@@ -87,6 +147,9 @@ def _spinner(p, forward):
         kit.head(centre+b*.025+ray*.1666,ray,.0038,color="838b93",socket=False)
     # The little annulus above the inlet stays on the rotating cone as it tilts.
     kit.tube(centre+b*.064+radial*.1651,.0015,"616c78",.59,n=6,loop=True)
+    body = kit.arrays()
+    if blades is not None:
+        _blade_boots(kit, blades, [_Shell(body), *shell], centre, b)
     kit.fit(p,replace=True)
     if not pearl:
         p.material["pbrMetallicRoughness"] = dict(metallicFactor=.2,roughnessFactor=.34)
@@ -175,7 +238,11 @@ def fit_moving(scene):
     for p in scene.surfaces:
         if p.finish in ("MI_Plastic_Satin", "KP2A_SKID_pearl_trim"):
             if "_PublicParts_Propeller" in p.name:
-                _spinner(p, "_PropellerA_" in p.name)
+                rotor = p.name.split("_PublicParts_")[1]
+                blades, = [q for q in scene.select("KP2A_satin_carbon_blade") if rotor in q.name]
+                near = [q for q in scene.surfaces if q.name.endswith("_black_cap") and
+                        np.linalg.norm(q.world.mean(axis=0)-p.frame[:3,3])<.5]
+                _spinner(p, "_PropellerA_" in p.name, blades, near)
             elif p.name.endswith("_black_cap"):
                 if 'TEXCOORD_1' not in p.cols:
                     if p.finish == "MI_Plastic_Satin":
@@ -224,11 +291,28 @@ def _skid_lamp(kit):
     """Fixed pod on the belly of the skid airframe, independent of suspension travel."""
     axis = unit(np.array([1., -.14, 0.]))
     origin = np.array([2.18758, .510, 0.])
-    # A tapered fairing joins the upper housing to the underside of the fuselage.
-    kit.tube([[2.134, .577, 0.], [2.144, .549, 0.], [2.148, .520, 0.]],
-             [.041, .034, .026], '414e59', .36, n=24)
-    kit.tube([origin + axis*x for x in (-.083, -.067, -.023, -.007, -.001)],
-             [.019, .031, .032, .030, .027], '29363e', .43, n=32)
+    # A streamlined pylon flares out on the belly and carries a teardrop pod.
+    a = np.arange(28)*2*np.pi/28
+    rows = []
+    for y, chord, thick, x in ((.590,.098,.031,2.110), (.574,.080,.0215,2.112), (.560,.072,.0165,2.115),
+                               (.545,.070,.0150,2.119), (.528,.071,.0150,2.123)):
+        lead = np.cos(a)>0
+        rows.append(np.c_[x+chord*np.where(lead,.38,.62)*np.cos(a), np.full(28,y),
+                          thick*np.sin(a)*np.where(lead,1.,np.clip(1-np.abs(np.cos(a))**1.7,0,1)**.4)])
+    rows = np.array(rows)
+    across = np.roll(rows,-1,axis=1)-np.roll(rows,1,axis=1)
+    normal = unit(np.cross(across,np.gradient(rows,axis=0))+1e-12)
+    normal *= np.sign(np.sum(normal*(rows-rows.mean(axis=1,keepdims=True)),axis=2,keepdims=True)+1e-12)
+    ring = np.arange(5)[:,None]*28+np.arange(28)
+    p, q = ring[:-1], np.roll(ring,-1,axis=1)[:-1]
+    faces = np.stack([p,q,q+28,p,q+28,p+28],axis=-1).reshape(-1,3)
+    v = rows.reshape(-1,3)[faces]
+    if np.sum(np.cross(v[:,1]-v[:,0],v[:,2]-v[:,0])*normal.reshape(-1,3)[faces].mean(axis=1))<0:
+        faces = faces[:,::-1]
+    kit.patch(rows,normal,faces,'2b3a42',.30)
+    aft = np.array([-.172,-.166,-.150,-.125,-.095,-.065,-.038,-.018,-.007,-.001])
+    kit.tube([origin + axis*x for x in aft],
+             [.0010,.0052,.0114,.0186,.0250,.0294,.0316,.0318,.0302,.0270], '2b3a42', .30, n=32)
     rim = _circle(32) @ np.stack(([0., 0., 1.], np.cross([0., 0., 1.], axis)))
     kit.tube(origin + .026*rim, .0022, '8796a2', .62, n=6, loop=True)
     # A negative tone distinguishes the luminous face from the fixed housing.
@@ -415,7 +499,7 @@ def _rear_saddle(kit, roof, centre, skid):
     around = np.roll(rows, -1, axis=1) - np.roll(rows, 1, axis=1)
     normals = unit(np.cross(around, np.gradient(rows, axis=0)))
     for i, j, tone, gloss in [(0, 1, '242e36', .33), (1, 2, '949fa9', .62),
-                              (2, 3, '46535e', .40), (3, 9, 'd3d9de' if skid else '98a5b0', .44)]:
+                              (2, 3, '46535e', .40), (3, 9, 'dde1e5', .44)]:
         kit.patch(rows[i:j+1], normals[i:j+1], _strip(j-i+1, len(ring)), tone, gloss)
     kit.cap(rows[0], [0, 1, 0], '242e36', .33)
     kit.cap(foot, [0, -1, 0], '39454c', .17)
@@ -426,9 +510,21 @@ def _rear_saddle(kit, roof, centre, skid):
             kit.head(rows[6, j] - .00025*n, n, .0037, color='778692')
 
 
+def _side_glazing(kit):
+    """Carry the canopy frame aft along the fixed side glass to the door post, slimming as it goes."""
+    for sign in (1,-1):
+        for path in ([(.765,1.4673,.5542),(.90,1.4673,.5545),(1.02,1.4673,.5552),(1.115,1.4673,.5558)],
+                     [(.765,1.0262,.5838),(.90,1.0262,.5834),(1.045,1.0262,.5830),(1.16,1.0258,.5822),(1.275,1.0250,.5810)]):
+            rail = np.array(path)*[1.,1.,sign]+[0.,0.,.0013]
+            size = np.linspace(.0042,.0079,len(rail))
+            kit.tube(rail,size,"242c33",.08,n=10)
+            kit.tube(rail+np.c_[np.zeros(len(rail)),np.zeros(len(rail)),sign*size*.85],size*.24,"636d73",.56,n=6)
+
+
 def fit_airframe(scene, kit, skid):
     """Project access panels, skin joints and flush fittings onto the manufactured shell."""
-    static = [p for p in scene.surfaces if p.name.startswith('AeroDTStaticBatch_') and
+    # A paint that only one skin carries is not batched: that skin keeps its own node.
+    static = [p for p in scene.surfaces if ('_KP2A_Parts_KP2A_' in p.name or p.name.startswith('AeroDTStaticBatch_')) and
               p.finish in ('MI_CarPaint_White','MI_CarPaint_Blue','KP2A_SKID_lower_slate',
                            'KP2A_SKID_cheat_line_teal')]
     triangles = np.concatenate([p.world[p.faces] for p in static])
@@ -440,6 +536,7 @@ def fit_airframe(scene, kit, skid):
         _skid_lamp(kit)
     else:
         _taxi_lamp(scene, kit)
+    _side_glazing(kit)
     roof = Projection(triangles,1)
     for rotor in scene.surfaces:
         if '_PublicParts_PropellerB_' in rotor.name:
@@ -485,130 +582,6 @@ def fit_airframe(scene, kit, skid):
     # Shallow access contour just ahead of the wing.
     _access(kit,roof,[0.,1.694],[.166,.095],.029,.0032,.0037)
     roof.rivets(kit,_strip_points([-.129,1.769],[.129,1.769],5),.0027)
-
-
-def orient_mould(piece):
-    """Turn over isolated caps for which all three edges oppose the shell."""
-    cols = piece.cols
-    _,index = np.unique(cols["POSITION"],axis=0,return_inverse=True)
-    f = piece.faces.astype(np.int64)
-    ids = index.reshape(-1)[f]
-    e = np.c_[ids.ravel(),np.roll(ids,-1,axis=1).ravel()]
-    _,lookup,number = np.unique(e,axis=0,return_inverse=True,return_counts=True)
-    bad = (number[lookup.reshape(ids.shape)]==2).all(axis=1)
-    if not bad.any():
-        return
-    # Don't change the shading of any neighbour sharing those vertices.
-    fixed = f[bad,::-1].reshape(-1)
-    start = len(cols['POSITION'])
-    f[bad] = start+np.arange(len(fixed)).reshape(-1,3)
-    piece.faces = f
-    a,b,c = cols['POSITION'][fixed].astype(float).reshape(-1,3,3).transpose(1,0,2)
-    normal = np.repeat(unit(np.cross(b-a,c-a)),3,axis=0)
-    for name,data in cols.items():
-        extra = normal.astype(data.dtype) if name=='NORMAL' else data[fixed]
-        cols[name] = np.vstack([data,extra])
-
-
-def round_shell(piece):
-    """One Hermite midpoint per joined edge in the metre-scale moulding.
-
-    Keep all authored vertices. At an opening or a sharp joint adjacent
-    normal pairs differ, so the midpoint there stays exactly on the chord.
-    The altitude bound also prevents skinny patches from folding over.
-    """
-    extras = piece.primitive.setdefault('extras',{})
-    if extras.get('kp2Mould')==1:
-        return False
-    cols = piece.cols
-    if set(cols)-{'POSITION','NORMAL','TEXCOORD_0','TEXCOORD_1'}:
-        raise ValueError("Expected plain porcelain")
-    if not np.allclose(piece.frame[:3,:3].T @ piece.frame[:3,:3],np.eye(3)):
-        raise ValueError("Expected a rigid metre-scale shell")
-    orient_mould(piece)
-    f = piece.faces.astype(np.int64)
-    xyz = cols["POSITION"].astype(float)
-    n = unit(cols["NORMAL"].astype(float))
-    # Disconnected source vertices may share exactly the same surface.
-    _,key = np.unique(np.c_[xyz,n],axis=0,return_inverse=True)
-    a, b, c = f.ravel(), np.roll(f,-1,axis=1).ravel(), np.roll(f,-2,axis=1).ravel()
-    pair = np.sort(key.reshape(-1)[np.c_[a,b]],axis=1)
-    edges,lookup,count = np.unique(pair,axis=0,return_counts=True,return_inverse=True)
-    lookup = lookup.reshape(-1)
-    delta = xyz[b]-xyz[a]
-    normal_a, normal_b = n[a],n[b]
-    span = np.maximum(1.e-12,np.linalg.norm(delta,axis=1))
-    height = np.linalg.norm(np.cross(delta,xyz[c]-xyz[a]),axis=1)/span
-    limit = np.full(len(edges),.0025)
-    np.minimum.at(limit,lookup,.18*height)
-    same = (normal_a*normal_b).sum(axis=1)
-    # Cubic at t=1/2, tangents lie on their respective end planes.
-    s = (delta*normal_a).sum(axis=1,keepdims=True)
-    t = (delta*normal_b).sum(axis=1,keepdims=True)
-    shift = (normal_b*t-normal_a*s)/8.
-    smooth = (count[lookup]==2)&(same>.77)&(np.maximum(abs(s[:,0]),abs(t[:,0]))<span*.46)
-    shift *= (smooth*np.minimum(1.,limit[lookup]/np.maximum(1.e-12,np.linalg.norm(shift,axis=1))))[:,None]
-    mids = (xyz[a]+xyz[b])*.5+shift
-    mids[:,0] = np.clip(mids[:,0],xyz[:,0].min(),xyz[:,0].max())
-    ns = normal_a+normal_b
-    bad = np.linalg.norm(ns,axis=1)<1.e-7
-    ns[bad] = normal_a[bad]
-    for name, values in cols.items():
-        midpoint = mids if name=='POSITION' else unit(ns) if name=='NORMAL' else (values[a]+values[b])*.5
-        cols[name] = np.vstack([values,midpoint.astype(values.dtype)])
-    m = np.arange(len(a)).reshape(f.shape)+len(xyz)
-    outer = np.stack([f,m,np.roll(m,1,axis=1)],axis=2)
-    piece.faces = np.concatenate([outer,m[:,None]],axis=1).reshape(-1,3)
-    # A handful of bevel corners inherited inward shading normals from
-    # the insert. Split just those corners, keeping both seams watertight.
-    x,y,z = cols['POSITION'][piece.faces].astype(float).transpose(1,0,2)
-    face = unit(np.cross(y-x,z-x))
-    inward = np.einsum('ik,ijk->ij',face,cols['NORMAL'][piece.faces])<0.
-    if inward.any():
-        old = piece.faces[inward]
-        piece.faces[inward] = len(cols['POSITION'])+np.arange(len(old))
-        for key,data in cols.items():
-            extra = face[np.where(inward)[0]].astype(data.dtype) if key=='NORMAL' else data[old]
-            cols[key] = np.vstack([data,extra])
-    extras['kp2Mould'] = 1
-    return True
-
-
-def close_mould(hull):
-    """Close the *body* below the already solid white window insert.
-
-    Pick the mould's one remaining rim by incidence. Use the exact edge
-    endpoints for the return, with separate interior normals. A bead alone
-    cannot close an obliquely viewed gap between two different tessellations.
-    """
-    cols = hull.cols
-    xyz, index = np.unique(cols['POSITION'],axis=0,return_inverse=True)
-    t = index.reshape(-1)[hull.faces]
-    edges = np.c_[t.ravel(),np.roll(t,-1,axis=1).ravel()]
-    _, starts, count = np.unique(np.sort(edges,axis=1),axis=0,return_index=True,return_counts=True)
-    if np.all(count==2):
-        return False
-    rim = edges[starts[count==1]]
-    if len(rim)!=80 or set(rim[:,0])!=set(rim[:,1]) or count.max()!=2:
-        raise ValueError("Unexpected opening in the KP-2C shell")
-    # Internal return below the shoulder of the removable moulding.
-    a,b = xyz[rim[:,1]],xyz[rim[:,0]]
-    centre = np.broadcast_to([0.,.185,.215],a.shape)
-    backing = np.stack([a,b,centre],axis=1).reshape(-1,3)
-    n = np.repeat(unit(np.cross(b-a,centre-a)),3,axis=0)
-    size = len(cols['POSITION'])
-    for key,data in cols.items():
-        if key=='POSITION':
-            add = backing
-        elif key=='NORMAL':
-            add = n
-        elif key in ('TEXCOORD_0','TEXCOORD_1') and np.all(data==data[0]):
-            add = np.broadcast_to(data[0],(len(n),2))
-        else:
-            raise ValueError(f"Unexpected variable mould attribute {key}")
-        cols[key] = np.vstack([data,add.astype(data.dtype)])
-    hull.faces = np.vstack([hull.faces,size+np.arange(len(n)).reshape(-1,3)])
-    return True
 
 
 def sky_access(points,normals,triangles):
@@ -772,9 +745,6 @@ def fit_miniature(scene,kit):
     """Mechanical detailing of the 2.4 metre KP-2C. No full-size cabin or glazing on the prototype."""
     hull = scene.one("Opaque white fuselage")
     wing = scene.one("Porcelain","Airframe")
-    round_shell(hull)
-    close_mould(hull)
-    round_shell(wing)
     _indirect(scene,hull,wing)
     finish_motors(scene)
     # Front plates tilt with the hinge. The two rear seats stay on the boom.

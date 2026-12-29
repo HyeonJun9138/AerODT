@@ -2,9 +2,16 @@
 // Layout and flight state remain owned by the vertiport layer and runtime.
 import {facilityShader,FACILITY_VERSION} from './vertiport_facilities.js';
 const MODEL_ROOT='/visual-assets/procedural/vertiport_facilities/';
-const ASSETS={charger:'charging_station.glb',boarding:'boarding_pavilion.glb',lounge:'gate_lounge.glb'};
+const ASSETS={charger:'charging_station.glb',boarding:'boarding_pavilion.glb',lounge:'gate_lounge.glb',
+  // The room at a stand whose opposite neighbour stands in it: ends at the wall the two share.
+  party:'gate_lounge_party.glb'};
+// What nearly every deck has. The others are kept from the first deck that has one.
+const KEPT=['charger','lounge'];
 export const facilityUrl=kind=>`${MODEL_ROOT}${ASSETS[kind]}?v=${FACILITY_VERSION}`;
 const RESIDENCE_MS=20000,LENS_AGE_MS=1000;
+// How near a model takes over from its piece in the deck's kit (vertiport_deck_kit.js), and how much further away it is
+// let go again. At this distance a pixel is over a decimetre and the two look alike.
+const CLOSE_M=130,CLOSE_SLACK=1.15;
 
 export class VertiportFacilityDetail {
   constructor(C,scene,{loadModel,now=()=>performance.now()}={}) {
@@ -15,17 +22,22 @@ export class VertiportFacilityDetail {
     this.lens=null;this.disposed=false;this.kept=null;
   }
   // One hidden model of each kind for as long as the map is open. The engine shares a file's pictures between its models
-  // and lets them go with the last one, so every return to a vertiport after RESIDENCE_MS uploaded all 66 again in one
-  // frame: 16 to 21 ms on a fast desktop, 48 to 79 on an office laptop (measured 2026-12-28). About 12 MB of graphics
-  // memory, which is why a handheld page does without (globe.js warmUpShaders asks for it, behind the loading screen).
+  // and lets them go with the last one, so every return to a vertiport after RESIDENCE_MS uploaded them all again in
+  // one frame: 16 to 21 ms on a fast desktop, 48 to 79 on an office laptop (measured 2026-12-28, 66 pictures; now 8).
+  // About 9 MB of graphics memory, which is why a handheld page does without (globe.js warmUpShaders asks for it, behind the loading screen).
   keepKinds() {
     if(this.kept||this.disposed||typeof this.C.Model?.fromGltfAsync!=='function')return;
-    const kept=this.kept=[],C=this.C;
+    this.kept=[];this.keptKinds=new Set();
+    for(const kind of KEPT)this.keep(kind);
+  }
+  keep(kind) {
+    if(!this.kept||this.keptKinds.has(kind))return;
+    this.keptKinds.add(kind);
+    const {C,kept}=this;
     // Hidden, but somewhere on the Earth: the flat map asks every model, a hidden one too, for its longitude, and one
     // left at the centre of the Earth has none. The engine then throws in the middle of its frame and draws no more.
     const somewhere=C.Matrix4.fromTranslation(C.Cartesian3.fromDegrees(127,37));
-    for(const kind of Object.keys(ASSETS))
-      Promise.resolve(C.Model.fromGltfAsync({url:facilityUrl(kind),modelMatrix:somewhere,customShader:this.shader,show:false,allowPicking:false,
+    Promise.resolve(C.Model.fromGltfAsync({url:facilityUrl(kind),modelMatrix:somewhere,customShader:this.shader,show:false,allowPicking:false,
         runAnimations:false,environmentMapOptions:{enabled:false},incrementallyLoadTextures:false})).then(model=>{
         if(this.disposed){model?.destroy?.();return;}
         kept.push(this.scene.primitives.add(model));this.scene.requestRender?.();
@@ -53,6 +65,8 @@ export class VertiportFacilityDetail {
       // that measured 0.9 s the first time such a model came into view.
       environmentMapOptions:{enabled:false},incrementallyLoadTextures:false,show:false});
   }
+  // A facility with a far piece in the deck's kit is a model only close by.
+  reach(record) {return record.desc.standIn?Math.min(this.far,CLOSE_M*(record.close?CLOSE_SLACK:1)):this.far;}
   signature(d) {
     const p=d.position,q=d.orientation;
     return [d.kind,p.x,p.y,p.z,q.x,q.y,q.z,q.w,...d.size].join('|');
@@ -61,6 +75,7 @@ export class VertiportFacilityDetail {
     const keep=new Set();
     for(const desc of descriptors) {
       if(!ASSETS[desc.kind]||!desc.position||!desc.fallback)continue;
+      this.keep(desc.kind);
       keep.add(desc.id);
       const signature=this.signature(desc),old=this.records.get(desc.id);
       if(old?.signature===signature) {
@@ -89,9 +104,10 @@ export class VertiportFacilityDetail {
   }
   style(record) {
     const {desc,model}=record,show=this.visible;
-    desc.fallback.show=show&&!(record.readySeen&&record.textureReady);
+    const away=desc.standIn&&!record.close;
+    desc.fallback.show=show&&(away||!(record.readySeen&&record.textureReady));
     if(!model)return;
-    model.show=show;
+    model.show=show&&!away;
     model.color=this.C.Color.fromCssColorString('#ffffff').withAlpha(desc.fade??1);
     model.distanceDisplayCondition=new this.C.DistanceDisplayCondition(0,this.far);
   }
@@ -135,7 +151,7 @@ export class VertiportFacilityDetail {
         model.imageBasedLighting.imageBasedLightingFactor=new this.C.Cartesian2(2.35,1.1);
       // Each loaded lounge has an independent door fraction. They share
       // weather and the compiled shader. No per-rider draw commands.
-      if(record.desc.kind==='lounge' && this.C.UniformType?.FLOAT) {
+      if((record.desc.kind==='lounge'||record.desc.kind==='party') && this.C.UniformType?.FLOAT) {
         record.liftShader=facilityShader(this.C,this.scene,true);
         if(record.liftShader)model.customShader=record.liftShader;
       }
@@ -164,14 +180,15 @@ export class VertiportFacilityDetail {
         if(record.model?.ready===true&&record.attachedFrame!==frame)record.readySeen=true;
         if(record.model?.texturesReady===true)record.textureReady=true;
         const distance=this.distance(record.desc.position,cameraPosition,lens);
-        const relevant=distance<=far;
+        const relevant=distance<=this.reach(record);
+        if(record.desc.standIn&&record.close!==relevant){record.close=relevant;if(record.model)record.model.show=this.visible&&relevant;}
         if(record.liftShader && relevant){
           const open=this.liftAt?.(record.desc.position)??0;
           if(record.liftShader.uniforms.u_liftDoor.value!==open)record.liftShader.setUniform('u_liftDoor',open);
         }
         // A retained model is already culled outside its display range.
         const fallback=this.visible&&!(relevant&&record.readySeen&&record.textureReady);
-        if(record.desc.fallback.show!==fallback)record.desc.fallback.show=fallback;
+        if(record.desc.fallback.show!==fallback){record.desc.fallback.show=fallback;if(record.desc.standIn)this.scene.requestRender?.();}
         if(relevant)record.nearAt=now;
         if(record.pendingModel&&!relevant&&now-record.nearAt>RESIDENCE_MS) {
           record.pendingModel.destroy?.();record.pendingModel=null;record.loading=false;

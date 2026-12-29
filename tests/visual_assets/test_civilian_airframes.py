@@ -95,14 +95,23 @@ def test_kp2c_panels_of_the_field_and_runway_flights_turn_trailing_edge_down(fam
         from communication.python.drone_conventional_runtime import load_profiles
         catalog = read_runway_catalog(fields / "gwangnaru_runway.json", load_profiles(), LIBRARY)
     assert [m["id"] for m in catalog["models"] if "control_surfaces" in m] == ["kp2_mini"]
+    # The others' panels turn by angles the page works out (panel_angles.js). The flights must not take them for their own.
+    drawn = {m["id"]: m["panel_angles"] for m in catalog["models"] if "panel_angles" in m and "control_surfaces" not in m}
+    assert {name: spec["source"] for name, spec in drawn.items()} == (
+        {"vtol_pusher": "motion"} if family == "multirotor" else {"high_wing": "runway_loads", "powered_glider": "runway_loads"})
+    for spec in drawn.values():
+        assert {hinge["channel"] for hinge in spec["hinges"]} == ({0, 1, 2, 3, 4} if "wheel_radius_m" in spec else {0, 1, 2, 3})
     model = next(m for m in catalog["models"] if m["id"] == "kp2_mini")
     doc, binary = glb_scene.read_glb(LIBRARY.joinpath(*model["model_url"].split("?")[0].split("/")[-2:]))
     names = {n["name"]: i for i, n in enumerate(doc["nodes"])}
     world = glb_scene.world_matrices(doc)
     nose, port = np.array([0, 0, 1]), np.array([1, 0, 0])
-    assert [part["channel"] for part in model["control_surfaces"]] == [0, 1, 2, 3]
+    # After its own four panels the page adds the nose leg's angle and the wheels' roll.
+    assert [part["channel"] for part in model["control_surfaces"]] == [0, 1, 2, 3, 4, 5, 5]
+    assert model["panel_angles"] == {"source": "reported", "panels": 4, "wheel_radius_m": .0453}
+    assert all(part["node"] in names for part in model["control_surfaces"])
     places = []
-    for part in model["control_surfaces"]:
+    for part in model["control_surfaces"][:4]:
         i = names[part["node"]]
         matrix = world[i]
         surface = doc["meshes"][doc["nodes"][i]["mesh"]]["primitives"][0]
@@ -183,8 +192,13 @@ def test_exported_airframe_axes_and_contact_plane(name, codes, axes, turns, grou
         primitives = gltf["meshes"][node["mesh"]]["primitives"]
         return [gltf["accessors"][p["attributes"]["POSITION"]] for p in primitives]
 
-    # All five rigs store static landing gear in Airframe geometry.
-    floor = min(a["min"][1] for a in bounds(nodes["Airframe"]))
+    # The rigs store static landing gear in Airframe geometry. The trainer's wheels turn, on nodes of their own.
+    # The KP-2C's turn on the model it is flown as (test_kp2_exterior_remodel.py), not on this blueprint miniature.
+    legs = [] if name == "kp2_mini" else metadata["moving_parts"].get("landing_gear", {}).get("legs", [])
+    wheels = [nodes[leg["wheels"][0]["node"]] for leg in legs]
+    below = {child: node.get("translation", [0, 0, 0])[1] for node in gltf["nodes"] for child in node.get("children", [])}
+    floor = min(a["min"][1] + node.get("translation", [0, 0, 0])[1] + (below[gltf["nodes"].index(node)] if node in wheels else 0)
+                for node in (nodes["Airframe"], *wheels) for a in bounds(node))
     assert floor == pytest.approx(-ground, abs=.001)
     for control, axis in zip(controls, axes, strict=True):
         node = nodes[control["node"]]

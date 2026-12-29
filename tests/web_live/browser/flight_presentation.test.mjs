@@ -78,8 +78,9 @@ test('X57 published turnaround livery has white body, clear glazing and black ti
 
 test('KP2 source logo PNGs are embedded without repainting and only bounded surface patches are added',async()=>{
   // Two files carry the marks: the cabin stage the flight visual is built from, where they are the 296 triangles
-  // they were restored as, and the flight visual itself, where the build lays them on the curved skin in more.
-  for(const [file,count] of [['detailed_cabin_model.glb',n=>n===296],[kp2aFlight,n=>n>=296&&n<=2400]]){
+  // they were restored as, and the flight visual itself, where the build lays them on the curved skin in more:
+  // no piece of the two rows on the wing is longer than 45 mm (kp2a_remodel.py seat_top_marks).
+  for(const [file,count] of [['detailed_cabin_model.glb',n=>n===296],[kp2aFlight,n=>n>=296&&n<=32000]]){
     const doc=await load('kp2a',file);
     const materials=doc.getRoot().listMaterials();
     let triangles=0;

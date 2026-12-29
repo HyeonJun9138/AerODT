@@ -5,28 +5,36 @@ import {cabinAt,manualCabinAt} from '../../../visualization/web/cabin_passengers
 const plan={vehicle:{id:'test'},legs:[{path:[[127,37,100]]}],boarding:{count:3,path:[[127,37],[127.0001,37]],
   distances_m:[0,10],walk_mps:1,walk_s:10,enter_s:1,release_s:[1,3,5],duration_s:18,asset_id:'person',height_m:1.75}};
 
-test('five stable portable steps span deck to sill for boarding and reversed alighting',()=>{
+test('five open steps on stringers span deck to sill for boarding and reversed alighting',()=>{
   class Descriptor {constructor(object){Object.assign(this,object);}}
   class Point {constructor(x,y,z){Object.assign(this,{x,y,z});} static fromDegrees(...v){return new Point(...v);}}
   const C={Cartesian3:Point,Primitive:Descriptor,GeometryInstance:Descriptor,PerInstanceColorAppearance:Descriptor,
+    Matrix4:{clone:a=>({...a}),fromRotationTranslation:(rotation,p)=>p,multiplyByScale:(m,s,out)=>Object.assign(out,{s})},
+    Matrix3:{fromRotationY:x=>x},CylinderGeometry:Descriptor,
     Color:{fromCssColorString:s=>s},ColorGeometryInstanceAttribute:{fromColor:s=>s},BoxGeometry:{fromDimensions:o=>o},
-    HeadingPitchRoll:class{},Transforms:{headingPitchRollToFixedFrame:p=>p},
-    ShowGeometryInstanceAttribute:class{constructor(v){this.value=v;} static toValue(v){return v;}}};
+    HeadingPitchRoll:class{},Transforms:{headingPitchRollToFixedFrame:p=>p}};
   const draws=[],scene={primitives:{add(p){draws.push(p);return p;},remove(p){draws.splice(draws.indexOf(p),1);}}};
   const stairs=new BoardingSteps(C,scene),foot=[127,37],sill=[127+.000014,37],b={path:[foot,sill],path_height_offsets_m:[0,1.33],door_side:-1};
   stairs.update(b,80,true);
-  assert.equal(draws.length,1);const primitive=draws[0],boxes=primitive.geometryInstances;
-  assert.equal(boxes.length,5);assert.equal(boxes[0].geometry.dimensions.z,1.33);
-  assert.equal(boxes[0].geometry.dimensions.y,.52);
-  assert.ok(Math.abs((boxes[0].modelMatrix.y-sill[1])*111320-.111)<1e-8);
-  assert.ok(Math.abs(boxes[0].modelMatrix.z+boxes[0].geometry.dimensions.z/2-81.33)<1e-8);
-  assert.ok(boxes[4].modelMatrix.x<boxes[0].modelMatrix.x);
+  assert.equal(draws.length,1);const primitive=draws[0],treads=primitive.geometryInstances.filter(part=>part.id);
+  assert.deepEqual(treads.map(part=>part.id),[0,1,2,3,4].map(i=>`tread:${i}`));
+  assert.equal(treads[0].geometry.dimensions.y,.52);
+  // Its origin is the sill, set forward of the walking line to clear the undercarriage behind the hatch.
+  assert.ok(Math.abs((primitive.modelMatrix.y-sill[1])*111320-.111)<1e-8);
+  assert.ok(Math.abs(primitive.modelMatrix.z-81.33)<1e-8);
+  // The top faces are where the feet are put: a fifth of the rise lower with every step out.
+  const run=.000014*Math.cos(37*Math.PI/180)*111320;
+  treads.forEach((part,i)=>{
+    assert.ok(Math.abs(part.modelMatrix.z+part.geometry.dimensions.z/2+i*1.33/5)<.01,'top face');
+    assert.ok(Math.abs(part.modelMatrix.x-(i+.5)*run/5)<1e-6,'one behind the other');
+  });
+  const low=Math.min(...primitive.geometryInstances.filter(part=>part.geometry.dimensions).map(part=>part.modelMatrix.z-part.geometry.dimensions.z/2));
+  assert.ok(low>-1.33-.02,'and nothing goes into the deck');
   stairs.update({...b,alighting:true,path:[sill,foot],path_height_offsets_m:[1.33,0]},80,true);
   assert.equal(draws[0],primitive);
-  // the stair unfolds from the sill down, one tread at a time
-  const shown={};primitive.ready=true;primitive.getGeometryInstanceAttributes=id=>(shown[id]??={});
+  // it unfolds from the sill, whole
   stairs.update({...b,alighting:true,path:[sill,foot],path_height_offsets_m:[1.33,0]},80,true,.45);
-  assert.deepEqual([0,1,2,3,4].map(i=>shown[`tread:${i}`].show),[true,true,true,false,false]);
+  assert.ok(primitive.modelMatrix.s.x>.3&&primitive.modelMatrix.s.x<.5);assert.equal(primitive.modelMatrix.s.y,1);
   stairs.update(b,80,false);assert.equal(primitive.show,false);
   stairs.destroy();assert.equal(draws.length,0);
   const schedule={count:1,path:[foot,sill],distances_m:[0,1.3],path_height_offsets_m:[0,1.33],

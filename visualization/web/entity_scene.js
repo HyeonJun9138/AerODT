@@ -1,6 +1,7 @@
 import {displayAssetId} from './visual_variants.js';
-import {SkidCarrier} from './skid_carrier.js';
+import {SkidCarrier,standsOnSkids} from './skid_carrier.js';
 import {ASSUMED_RADPS} from './rotor_spin.js';
+import {runDown} from './rotor_run_down.js';
 import {ManualTurnaround} from './manual_turnaround.js';
 import {manualCabinAt,showCabin} from './cabin_passengers.js';
 import {WholeLabelOcclusion} from './whole_label_occlusion.js';
@@ -18,7 +19,7 @@ import {NameplateCollection} from './entity_nameplates.js';
 import {handheld} from './memory_class.js';
 import {ICON_SIZE_PX,headingAxis,iconRotation,paintIcon,paintProfile,profileAspect,turns} from './entity_icon.js';
 import {FarAircraft,FarMark} from './far_aircraft.js';
-import {ChargingCables,chargingInlet} from './charging_cables.js';
+import {ChargingCables,chargingGrip} from './charging_cables.js';
 import {keepUsage} from './map_label_buffers.js';
 
 // What emphasis looks like. Hovering is the brighter of the two because it
@@ -119,6 +120,11 @@ function withdrawModel(collection,model) {
 
 // A model asked for with its textures (visual_asset_loader.js) is not ready before they are and has no event for them.
 const texturesComeWithModel=model=>model.incrementallyLoadTextures===false||!model.texturesReadyEvent;
+
+// An aircraft this near reaches into the picture with its middle well outside it: one looks at its charging port, or
+// down its cabin. It is drawn, and the engine leaves out what is behind the camera.
+const BESIDE_M=30;
+const besideCamera=item=>item.entity.kind==='uam' && item.distance<BESIDE_M;
 
 export class EntityScene {
   constructor(C,viewer,onWarning=()=>{},{surfaceOffset=()=>0}={}) {
@@ -542,7 +548,7 @@ export class EntityScene {
       if(view){
         const dx=item.position.x-view.x,dy=item.position.y-view.y,dz=item.position.z-view.z;
         const distance=Math.hypot(dx,dy,dz);
-        if(!projectView(item.position,view,this.promotionProjection??={}) ||
+        if(!projectView(item.position,view,this.promotionProjection??={}) && !besideCamera({entity:item.entity,distance}) ||
           chooseLod({distance,previous:'model',selected:item.selected||this.pilotOwned(item),
             sizeM:this.sizeOf(item.assetId,articulatedFlight(item.entity)),viewportHeight:view.height,
             fov:camera.frustum.fovy,modelHoldPixels:this.modelSizes(item,false).hold})!=='model')continue;
@@ -1360,12 +1366,12 @@ export class EntityScene {
     // A geodetic normal, not an ECEF radial lift (which also shifts latitude).
     ellipsoid.cartographicToCartesian(carto,item.position);
   }
-  chargingInlet({row,deck}) {
+  chargingGrip({row,deck}) {
     const item=this.items.get('scenario:'+row.aircraft_id);
     if(!item)return null;
     const c=row.connection??item.entity.charging_connection,profile=this.assets.get(item.assetId)?.cockpit?.charging_port;
     if(!c && !(profile && row.cabinet))return null;
-    return chargingInlet(item.entity,c??{longitude_deg:row.cabinet[0],latitude_deg:row.cabinet[1]},deck,profile,row);
+    return chargingGrip(item.entity,c??{longitude_deg:row.cabinet[0],latitude_deg:row.cabinet[1]},deck,profile,row);
   }
   updateChargingCables(now,crew,handlingFrame) {
     if(now-(this.lastCableUpdate??-Infinity)<250 && !handlingFrame && !this.wasHandlingCable)return;
@@ -1399,7 +1405,7 @@ export class EntityScene {
       if(item.model && item.lod==='model'){
         item.matrix=this.matrix(item);
         const carrier=item.entity.skid_carrier??(item.entity.monitor_replay&&
-          ['kp2a_skid','projectairsim_airtaxi','volocity'].includes(item.assetId)?item.entity.carrier_visual:null);
+          standsOnSkids(item.assetId)?item.entity.carrier_visual:null);
         if(carrier && item.model.show && !this.manualSample(item)) {
           const units=this.carriers??=new Map(), C=this.C;
           if(!units.has(item))units.set(item,new SkidCarrier(C,this.viewer.scene));
@@ -1483,13 +1489,16 @@ export class EntityScene {
     const t=manual??this.samples.telemetryAt(item.entity.entity_id,stateTime,item.telemetry ?? {});
     const flying=manual?manual.airborne!==false:!['parked','gate_in','gate_out','charge'].includes(item.entity.flight_phase);
     const watch=item.entity.monitor_replay&&!physical;
-    const rate=watch&&!Number.isFinite(item.entity.rotor_radps)?(flying?ASSUMED_RADPS:0):
+    let rate=watch&&!Number.isFinite(item.entity.rotor_radps)?(flying?ASSUMED_RADPS:0):
       physical && (!Number.isFinite(item.entity.rotor_radps)||!Number.isFinite(t.rotor_radps))?0:t.rotor_radps ?? 0;
+    // Landed, the rotors run down instead of stopping with the report (rotor_run_down.js).
+    item.runDown=physical||manual?null:runDown(item.runDown??null,{time:stateTime,rate,flying});
+    if(item.runDown&&!flying)rate=item.runDown.shown;
     const degrees=watch&&!Number.isFinite(item.entity.tilt_deg)?item.entity.tilt_visual_deg:t.tilt_deg;
     const tilt=physical && (!Number.isFinite(item.entity.tilt_deg)||!Number.isFinite(degrees))?item.rotors.tilt:(degrees ?? 0)*Math.PI/180;
     const observed=manual?(manual.actuator_observation??item.entity.actuator_observation):t.actuator_observation;
     if(!physical && !observed && !flying && item.rotors.measured)item.rotors.groundSpeed(dt,rate,t.tilt_deg);
-    else item.rotors.advance(dt,rate,tilt,flying,observed,t.next_actuator_observation,t.actuator_fraction);
+    else item.rotors.advance(dt,rate,tilt,flying||item.runDown!=null,observed,t.next_actuator_observation,t.actuator_fraction);
   }
   // Landing gear (gear_pose.js): struts, links, wheels, nose steering and taxi light, and the body lowered onto the
   // compressed struts so the wheels stay on the ground.
@@ -1507,7 +1516,7 @@ export class EntityScene {
     const manual=this.manualSample?.(item);
     const input=gearInput(item.gearState??={},{dt,phase:item.entity.flight_phase,
       airborne:manual?(manual.airborne===false?false:manual.airborne===true?true:undefined):undefined,
-      height_m:carto.height,x:item.position.x,y:item.position.y,z:item.position.z,heading_rad:item.hpr?.heading});
+      height_m:carto.height,x:item.position.x,y:item.position.y,z:item.position.z,heading_rad:item.hpr?.heading+Math.PI/2});
     const drop=item.gear.update(dt,input)*(item.model.scale??1);
     if(drop>0)C.Matrix4.multiplyByTranslation(item.matrix,C.Cartesian3.fromElements(0,0,-drop,item.gearDrop??=new C.Cartesian3()),item.matrix);
   }
@@ -1600,7 +1609,7 @@ export class EntityScene {
         const dx=item.position.x-view.x,dy=item.position.y-view.y,dz=item.position.z-view.z;item.distance=Math.hypot(dx,dy,dz);
         projected=projectView(item.position,view,item.projection);
       }
-      const visible=view.map?projected:(item.distance<=ranges[item.entity.kind] && projected && this.occluder.isPointVisible(item.position));
+      const visible=view.map?projected:(item.distance<=ranges[item.entity.kind] && (projected || besideCamera(item)) && this.occluder.isPointVisible(item.position));
       // The selection is what the camera is anchored to, or what the operator
       // is reading about: a scan never culls it. Its view may be a few frames
       // old, and a pursued model would blink out for a whole scan at a time.
@@ -1617,7 +1626,7 @@ export class EntityScene {
       if(!item.selected && (!visible || tinyStand || decked)){
         item.lod='hidden';this.applyVisibility(item,item.selected);if(item.label){layer.labels.remove(item.label);item.label=null;}continue;
       }
-      if(!projected){item.projection.x=width/2;item.projection.y=screenHeight/2;item.projection.depth=Math.max(1,item.distance);}
+      if(!projected){item.projection.x=item.selected?width/2:-width;item.projection.y=screenHeight/2;item.projection.depth=Math.max(1,item.distance);}
       const sizes=item.handOver=this.modelSizes(item,view.map);
       item.candidateLod=chooseLod({distance:item.distance,previous:item.previousLod,
         selected:item.selected||this.pilotOwned(item),sizeM:size,viewportHeight:screenHeight,fov:scan.fov,

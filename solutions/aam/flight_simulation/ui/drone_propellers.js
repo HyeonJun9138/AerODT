@@ -175,7 +175,11 @@ export class DronePropellers {
 // The AAM exteriors share their hinges, sweep geometry and blur channels
 // with the operations viewer. Only its rotor rig writes their node matrices.
 export class PracticePropellers {
-  constructor(spin, getModel, scene, wiper = null) {
+  // `exposure` (rotor_spin.js entityRotorExposure): the shader the aircraft wears from the start, whose weights the rig
+  // writes. The entity puts its own shader back on the model every frame, so one the rig made later was never seen.
+  constructor(spin, getModel, scene, wiper = null, exposure = null) {
+    this.exposure = exposure;
+    this.shader = exposure?.shader;
     this.spin = spin;
     this.getModel = getModel;
     this.scene = scene;
@@ -193,6 +197,7 @@ export class PracticePropellers {
       if (this.model) this.detach();
       const options = {scene:this.scene};
       if (this.wiper) options.prepareExposure = true;
+      this.exposure?.adopt(model);
       this.spin.attach(model, options);
       this.model = model;
       // ModelVisualizer copies ModelGraphics.customShader back to the primitive
@@ -204,7 +209,7 @@ export class PracticePropellers {
       }
     }
     // Weather runs on display time even while a stopped rotor holds its pose.
-    this.wiper?.follow(model.customShader?.uniforms, elapsedS);
+    if (!this.wiperYielded) this.wiper?.follow(model.customShader?.uniforms, elapsedS);
     if (paused && !attaching) return;
     const dt = paused ? 0 : elapsedS * playbackSpeed;
     const {actuator_observation: current, rotorBlend: blend} = state ?? {};
@@ -233,6 +238,9 @@ export class PracticePropellers {
     this.spin.advance(dt, mean * TAU / 60, 0, mean > 1);
   }
 
+  // The airframe's own switches step the blade once its rig is on (OverheadLights): two hands on one arm doubled its speed.
+  yieldWiper() {this.wiperYielded = true;}
+
   reset() {
     this.lastObservation = null;
     if (!this.model) return;
@@ -244,12 +252,14 @@ export class PracticePropellers {
     if (this.graphics && (property === this.shader || property?.getValue?.() === this.shader)) {
       this.graphics.customShader = undefined;
     }
-    this.graphics = this.shader = null;
+    this.graphics = null;
+    this.shader = this.exposure?.shader ?? null;
     this.spin.detach();
     this.model = null;
   }
 
   destroy() {
     this.detach();
+    this.exposure?.destroy();
   }
 }

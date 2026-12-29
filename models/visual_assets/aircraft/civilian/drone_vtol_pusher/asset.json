@@ -4,14 +4,14 @@
     "provider": "aerodt",
     "url": "",
     "original_file": null,
-    "note": "tools/visual_assets/build_civilian_airframes.py"
+    "note": "tools/visual_assets/build_fixedwing_drones.py"
   },
   "rights": {
     "label": "AeroDT own work",
     "credit": "AeroDT",
     "url": "",
     "public_export": true,
-    "note": "Original parametric geometry, finishes and markings authored for AeroDT."
+    "note": "Original geometry, markings and finishes authored for AeroDT."
   },
   "representation": "mission_visualization",
   "aliases": [],
@@ -29,7 +29,7 @@
     "ground_clearance_m": 0.22,
     "scale_basis": "Original design dimensions in metres.",
     "wing_span_m": 2.2,
-    "browser_measured_extent": 2.206
+    "browser_measured_extent": 2.205307
   },
   "rotors": {
     "axis": "y",
@@ -126,12 +126,158 @@
         0,
         1
       ]
+    },
+    "control_surfaces": {
+      "source": "drawn_hinge_lines",
+      "positive": "trailing edge down, rudder and nose wheel to starboard, wheel rolling forward",
+      "nodes": [
+        {
+          "name": "DRONE_AILERON_L",
+          "axis": [
+            -0.996123,
+            -0.086131,
+            -0.017892
+          ],
+          "channel": "left_aileron",
+          "mix": {
+            "roll": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_AILERON_L_ROD",
+          "parent": "DRONE_AILERON_L",
+          "axis": [
+            0.996123,
+            0.086131,
+            0.017892
+          ],
+          "channel": "left_aileron",
+          "mix": {
+            "roll": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_AILERON_R",
+          "axis": [
+            -0.996123,
+            0.086131,
+            0.017892
+          ],
+          "channel": "right_aileron",
+          "mix": {
+            "roll": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_AILERON_R_ROD",
+          "parent": "DRONE_AILERON_R",
+          "axis": [
+            0.996123,
+            -0.086131,
+            -0.017892
+          ],
+          "channel": "right_aileron",
+          "mix": {
+            "roll": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_ELEVATOR",
+          "axis": [
+            -1,
+            0,
+            0
+          ],
+          "channel": "elevator",
+          "mix": {
+            "pitch": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_ELEVATOR_ROD",
+          "parent": "DRONE_ELEVATOR",
+          "axis": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "channel": "elevator",
+          "mix": {
+            "pitch": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_RUDDER_L",
+          "axis": [
+            0.282372,
+            0.947313,
+            -0.151206
+          ],
+          "channel": "rudder",
+          "mix": {
+            "yaw": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_RUDDER_L_ROD",
+          "parent": "DRONE_RUDDER_L",
+          "axis": [
+            -0.282372,
+            -0.947313,
+            0.151206
+          ],
+          "channel": "rudder",
+          "mix": {
+            "yaw": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_RUDDER_R",
+          "axis": [
+            -0.282372,
+            0.947313,
+            -0.151206
+          ],
+          "channel": "rudder",
+          "mix": {
+            "yaw": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_RUDDER_R_ROD",
+          "parent": "DRONE_RUDDER_R",
+          "axis": [
+            0.282372,
+            -0.947313,
+            0.151206
+          ],
+          "channel": "rudder",
+          "mix": {
+            "yaw": 1
+          },
+          "limit_deg": 20
+        }
+      ]
     }
   },
   "conversion": {
-    "operation": "procedural_build",
-    "tool": "tools/visual_assets/build_civilian_airframes.py",
-    "note": "Original airframe, articulated propulsion and civil livery."
+    "operation": "blender_parts",
+    "tool": "tools/visual_assets/build_fixedwing_drones.py",
+    "note": "Blender-made lift-and-cruise airframe: moulded fuselage, two-panel wing, clamped carbon booms, inverted-U tail, four lift motors, pusher motor, stabilised ball turret and hinged ailerons, elevator and rudders with their pushrods; one shared finish atlas, assembled on the drone rig.",
+    "parts": {
+      "path": "source/parts.glb",
+      "bytes": 3003144,
+      "sha256": "fecbd30a93ad48caab66b4c7445d281387330b16beb70b8a31d193dac30e732f"
+    }
   },
   "schema_version": 1,
   "asset_id": "drone_vtol_pusher",
@@ -139,32 +285,32 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 466812,
-    "sha256": "75a9f760a124e522b8ee8daf04e0bbb77e9ac7693ae3a63459c73ff40b9eb69b"
+    "bytes": 3045896,
+    "sha256": "df24e44c823ece82eb66fead01c7be41347f2586cb723db14ffad30d1f3b789b"
   },
   "geometry": {
-    "meshes": 7,
-    "materials": 17,
+    "meshes": 17,
+    "materials": 3,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "triangles": 16410
+    "triangles": 76315
   },
   "validation": {
     "container": "passed",
     "gltf_validator": "passed",
     "browser": "passed",
-    "browser_sha256": "75a9f760a124e522b8ee8daf04e0bbb77e9ac7693ae3a63459c73ff40b9eb69b",
+    "browser_sha256": "df24e44c823ece82eb66fead01c7be41347f2586cb723db14ffad30d1f3b789b",
     "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 0
+    "gltf_warnings": 22
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 13309,
-    "sha256": "ef06efd96cb4b193ffee4a247b7b02ecbb1418262b5c204f76f90aeb7ea4cde2"
+    "bytes": 14047,
+    "sha256": "547808421b1e748c296db7cdd2472bfa58f7d60d58e80dd5c44f8d4e3f472932"
   }
 }

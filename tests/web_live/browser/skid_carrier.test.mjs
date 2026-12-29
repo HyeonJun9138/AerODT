@@ -36,8 +36,15 @@ test('planned skid transport follows recorded taxi timing on either deck and whe
   assert.ok(at(45).east_m<0);
   assert.equal(at(79).phase,'release');
   assert.equal(at(60).reverse,true);
-  plan.aircraft.asset_id='kp2a';
-  assert.equal(at(60),null);
+  // Every aircraft without wheels is carried in a planned flight, as on a day of operations.
+  for(const id of ['projectairsim_airtaxi','volocity']){
+    plan.aircraft.asset_id=id;
+    assert.equal(at(60).phase,'loaded');
+  }
+  for(const id of ['kp2a','joby_s4','amvlab_evtol']){
+    plan.aircraft.asset_id=id;
+    assert.equal(at(60),null);
+  }
 });
 
 test('the carrier display uses the real AirTaxi track and VoloCity leg positions',()=>{

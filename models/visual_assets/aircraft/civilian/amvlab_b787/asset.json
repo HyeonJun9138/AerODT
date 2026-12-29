@@ -1,30 +1,56 @@
 {
-  "title": "B787 (logo-free)",
+  "title": "B787-8",
   "source": {
-    "provider": "amvlab",
-    "url": "https://raw.githubusercontent.com/amvlab/aircraft-models/91d835e8e851b2317fe79af291c9fed6153fd525/models/B787_nologo.glb",
-    "revision": "91d835e8e851b2317fe79af291c9fed6153fd525",
-    "original_file": "models/B787_nologo.glb"
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "tools/visual_assets/airliner_types.py, tools/visual_assets/blender/airliner_parts.py, tools/visual_assets/airliner_textures.py, tools/visual_assets/build_airliners.py"
   },
   "rights": {
-    "label": "CC-BY-4.0",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
-    "credit": "amvlab / aircraft-models",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "public_export": true,
-    "note": "Retain attribution, license link and modification notice. No manufacturer endorsement or accuracy certification."
+    "note": "Geometry, textures and livery made for this library; nothing is taken from the model that stood here before. The type name says what the shape represents. No manufacturer, operator or agency marks, and no endorsement."
   },
   "representation": "type_visualization",
   "aliases": [],
   "display": {
-    "native_extent": null,
-    "reference_extent_m": null,
-    "scale_basis": "unverified; preview auto-fit only",
-    "forward_axis": "unverified",
-    "browser_measured_extent": 58.00456227575576
+    "native_extent": [
+      56.72,
+      16.34,
+      60.121
+    ],
+    "reference_extent_m": 60.121,
+    "browser_measured_extent": 60.121,
+    "forward_axis": "+X",
+    "up_axis": "+Y",
+    "right_axis": "+Z",
+    "scale_basis": "Metres. Overall dimensions follow the published figures of the type.",
+    "length_m": 56.72,
+    "span_m": 60.12,
+    "height_m": 16.92,
+    "ground_y": -4.77,
+    "gear": "retracted"
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "authored",
+    "tool": "tools/visual_assets/build_airliners.py",
+    "note": "Four cockpit panes, raked tips, chevrons round the bypass nozzle.",
+    "sources": {
+      "near_body_ao.png": {
+        "bytes": 359803,
+        "sha256": "f6ae3998a57439c0699fd592d0de953a892d24b1e30ef22f52db9a2dd60623e1"
+      },
+      "near_wing_ao.png": {
+        "bytes": 400191,
+        "sha256": "00ccfeaf7954ff15b96d2f8fa58ca4d8078f395024aa4ef15798823f9f4ba3ce"
+      },
+      "parts_near.glb": {
+        "bytes": 1796812,
+        "sha256": "34434e7504f64eec29440c8e9e9b140f1a90c558a61c7b64b39816554540e51d"
+      }
+    }
   },
   "schema_version": 1,
   "asset_id": "amvlab_b787",
@@ -32,18 +58,19 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 200652,
-    "sha256": "3d7e235d73f071fee1c93bd751fc537416cac26540152464bd584133f0afc2d8"
+    "bytes": 2278628,
+    "sha256": "7599a89c22820c92742bc9a10368baa6040782ba471dec560d2c47c3400c1cc2"
   },
   "geometry": {
     "meshes": 1,
-    "materials": 1,
+    "primitives": 5,
+    "materials": 5,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
-    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
-    "physical_dimensions_verified": false,
-    "rendered_triangles": 3378
+    "native_coordinates": "glTF right-handed, +Y up, nose +X, metres",
+    "physical_dimensions_verified": true,
+    "rendered_triangles": 62273
   },
   "validation": {
     "container": "passed",
@@ -51,13 +78,13 @@
     "browser": "passed",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 1,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "3d7e235d73f071fee1c93bd751fc537416cac26540152464bd584133f0afc2d8"
+    "gltf_warnings": 0,
+    "browser_scope": "Default scene load, shader compilation and one rendered frame.",
+    "browser_sha256": "7599a89c22820c92742bc9a10368baa6040782ba471dec560d2c47c3400c1cc2"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 7567,
-    "sha256": "9d5b966f6e5f6102a1470d6bf7c26e92ab8982483d320c588115e1a9576a9bcf"
+    "bytes": 7089,
+    "sha256": "c6076c13dc4549b1fdd9590c2fa442bb2829bc7c698c3ffaa97e4fa999d2a4a1"
   }
 }

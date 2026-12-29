@@ -3,6 +3,7 @@
 // A practice aircraft on the deck of a vertiport: what it reports and is asked for is in the axes of the site, on the deck and
 // after it. There is no second state of the flight.
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,15 +19,19 @@ class PracticeDeck final : public engine::contracts::VelocityRuntime {
   using State = engine::contracts::VelocityState;
   using WindVelocity = engine::contracts::WindVelocity;
 
-  // `charged` is the plant of an aircraft whose battery a deck can charge.
+  // Brings the battery of the aircraft to a share of its capacity.
+  using Charge = std::function<void(double)>;
+
+  // `charged` is the plant of an aircraft whose battery a deck can charge, `charge` the way to it for one with another plant.
   explicit PracticeDeck(std::shared_ptr<engine::contracts::VelocityRuntime> aircraft,
-                        std::shared_ptr<engine::runtime::FlownKp2> charged = nullptr);
+                        std::shared_ptr<engine::runtime::FlownKp2> charged = nullptr, Charge charge = nullptr);
 
   // The deck is steered by the ground procedure, which keeps the same object. Without one everything passes unchanged.
   void SetDeck(std::shared_ptr<engine::runtime::DeckFrame> deck) { deck_ = std::move(deck); }
   void DepartDeck();  // liftoff
-  // Nothing for an aircraft that no deck charges.
+  // Nothing for an aircraft without such a plant.
   [[nodiscard]] const std::shared_ptr<engine::runtime::FlownKp2>& Charged() const { return charged_; }
+  [[nodiscard]] const Charge& ChargeWay() const { return charge_; }
 
   [[nodiscard]] State Observe() override { return Located(aircraft_->Observe()); }
   // The command is in the axes of the aircraft already.
@@ -46,6 +51,7 @@ class PracticeDeck final : public engine::contracts::VelocityRuntime {
 
   std::shared_ptr<engine::contracts::VelocityRuntime> aircraft_;
   std::shared_ptr<engine::runtime::FlownKp2> charged_;
+  Charge charge_;
   std::shared_ptr<engine::runtime::DeckFrame> deck_;
   std::optional<WindVelocity> site_wind_mps_;  // of an aircraft whose wind can change: turned again at the liftoff
 };

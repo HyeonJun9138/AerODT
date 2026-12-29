@@ -108,7 +108,33 @@ def test_every_person_aboard_is_full_size_and_seated_on_the_floor(asset_id):
         across = np.ptp(body[:, 2]) * scale
         assert 1.10 < head < 1.45, f'{name}: a seated head is {head:.2f} m over the floor'
         assert -0.03 < feet < 0.06, f'{name}: feet on the floor ({feet:.3f} m)'
-        assert 0.40 < across < 0.75, f'{name}: {across:.2f} m across'
+        if name == cockpit['pilot_node']:                       # arms out on the side-stick and the thrust lever: the next test
+            shoulders = body[(body[:, 1] > body[:, 1].max() - 0.47 / scale) & (body[:, 1] < body[:, 1].max() - 0.37 / scale)]
+            across = np.ptp(shoulders[:, 2]) * scale
+            assert 0.40 < across < 0.60, f'{name}: {across:.2f} m across the shoulders'
+        else:
+            assert 0.40 < across < 0.75, f'{name}: {across:.2f} m across'
+
+
+@pytest.mark.parametrize('asset_id', AIRCRAFT)
+def test_the_pilot_s_hands_are_on_the_grips_and_the_elbows_inside_the_hands(asset_id):
+    """The two grips stand 0.83 m apart at the armrest ends (cockpit_layout.py), so a pilot is as wide as the hands on
+    them. Nothing else of the arms may stand out: the widest point on either side is the hand, at its grip."""
+    import fit_cockpit_module as fit
+    record, (doc, blob) = model(asset_id, 'written')
+    cockpit = record['cockpit']
+    scale = record['flight_visual']['display_extent_m'] / record['flight_visual']['measured_extent_m']
+    body = person(doc, blob, cockpit['pilot_node'])
+    grips = {name: np.array(cockpit['controls'][name]['anchor']) + np.array(at) / scale for name, at in fit.GRIP.items()}
+    assert (grips['stick'] - grips['throttle'])[2] * scale == pytest.approx(0.83, abs=0.005)
+    for name, side in (('stick', 1), ('throttle', -1)):
+        reach = np.linalg.norm(body - grips[name], axis=1) * scale
+        assert reach.min() < 0.035 and (reach < 0.075).sum() > 200, f'{name}: the hand is {reach.min():.3f} m from the grip'
+        outer = body[np.argmax(side * body[:, 2])]
+        assert np.linalg.norm(outer - grips[name]) * scale < 0.14, f'{name}: the widest point is not the hand'
+        assert side * (outer - grips[name])[2] * scale < 0.055, f'{name}: the hand stands out past its grip'
+        behind = body[body[:, 0] < grips[name][0] - 0.13 / scale]                                # forearm, elbow, upper arm
+        assert (side * (behind - grips[name])[:, 2]).max() * scale < 0.015, f'{name}: the elbow is out past the grip'
 
 
 @pytest.mark.parametrize('asset_id', AIRCRAFT)
@@ -156,25 +182,24 @@ def test_nothing_aboard_the_joby_reaches_the_skin_drawn_round_it():
     any interior vertex that reaches it back inside. No seat or person is one of them."""
     record, (doc, blob) = model('joby_s4', 'written')
     flight, cockpit = record['flight_visual'], record['cockpit']
-    assert not [name for name in flight['airframe']['interior_vertices_drawn_inside_the_skin'] if name.startswith('Cabin_')]
+    assert not [name for name in flight['airframe']['interior_vertices_drawn_inside_the_skin'] if name.startswith('Cabin_') and not name.startswith('Cabin_liner_')], 'the lining may follow the skin, nobody may'
     skin = tool.JobySkin()
     for name in ['Cabin_pilot', *cockpit['seat_nodes'], *cockpit['occupant_nodes'], cockpit['pilot_node']]:
         points = tool.subtree_points(doc, blob, tool.index_of(doc)[name], tool.shown_matrices(doc))
         assert skin.clearance(points).min() > 0, name
 
 
-@pytest.mark.parametrize('asset_id', ['amvlab_evtol'])
-def test_nothing_aboard_stands_out_of_the_skin(asset_id):
-    """(The AirTaxi's seats did not move; its hatch panels are cabin parts by name, so a ray cast from its cabin
-    leaves through the hatch openings and this test cannot judge it.)"""
-    pytest.importorskip('open3d')
-    record, (doc, blob) = model(asset_id, 'written')
+def test_nothing_aboard_the_amvlab_stands_out_of_the_skin_drawn_round_it():
+    """As the Joby: judged by the lofted fuselage publish_amvlab_airframe.py draws, not the acquired one still in the rig.
+    (The AirTaxi's seats did not move; its hatch panels are cabin parts by name, so a ray cast from its cabin leaves
+    through the hatch openings and no such test can judge it.)"""
+    import amvlab_airframe_geometry as G
+    record, (doc, blob) = model('amvlab_evtol', 'written')
     cockpit = record['cockpit']
-    skin = tool.MeshSkin(doc, blob)
     scale = record['flight_visual']['display_extent_m'] / record['flight_visual']['measured_extent_m']
     for name in ['Cabin_pilot', *cockpit['seat_nodes'], *cockpit['occupant_nodes'], cockpit['pilot_node']]:
         points = tool.subtree_points(doc, blob, tool.index_of(doc)[name], tool.shown_matrices(doc))
-        assert skin.clearance(points).min() * scale > 0.005, name
+        assert G.fuselage_inside(points).min() * scale > 0.05, name
 
 
 def test_the_tool_does_not_refit_a_refitted_cabin():

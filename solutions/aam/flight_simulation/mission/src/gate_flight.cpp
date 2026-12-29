@@ -21,11 +21,23 @@ DeckCharging GateFlight::Charging() const { return ChargingOf(*kp2_); }
 PracticeGateFlight::PracticeGateFlight(std::shared_ptr<PracticeDeck> aircraft, FlightSite site, FlightProfile profile,
                                        FlightScenario scenario, FlightOptions options, const GateSite& gates, GateService service)
     : FromGate(aircraft, std::move(site), std::move(profile), std::move(scenario), std::move(options)), deck_(std::move(aircraft)) {
+  estimates_battery_ = !deck_->Observe().battery_pct;
   BeginAtGate(gates, std::move(service));
 }
 
 DeckCharging PracticeGateFlight::Charging() const {
-  return deck_->Charged() ? ChargingOf(*deck_->Charged()) : DeckCharging::kNone;
+  if (deck_->Charged()) return ChargingOf(*deck_->Charged());
+  return deck_->ChargeWay() || estimates_battery_ ? DeckCharging::kByDeck : DeckCharging::kNone;
+}
+
+void PracticeGateFlight::ChargeTo(double share) {
+  if (deck_->Charged()) {
+    deck_->Charged()->ChargeOnDeck(share);
+  } else if (deck_->ChargeWay()) {
+    deck_->ChargeWay()(share);
+  } else {
+    battery_pct_ = plugged_pct_ = foundation::numeric::MaxOf(battery_pct_, 100.0 * share);
+  }
 }
 
 }  // namespace aerodt::solutions::aam::flight_simulation

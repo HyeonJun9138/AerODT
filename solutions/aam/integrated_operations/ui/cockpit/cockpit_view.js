@@ -1,9 +1,10 @@
 import {manualArrivalHolding} from '../operations/psu_pilot_guidance.js';
 import {manualFlightTiming} from './cockpit_flight_progress.js';
-import {observedCockpit} from './cockpit_observed.js';
+import {observedCockpit,plannedGround,trackSpeed} from './cockpit_observed.js';
 import {CockpitConsole,consoleSurface,CONSOLE_WIDTH,CONSOLE_HEIGHT,CONSOLE_FOCUS_WIDTH,CONSOLE_FOCUS_HEIGHT} from './cockpit_console.js';
 import {surfaceChart} from './cockpit_surface.js';
 import {SCREEN_WIDTH,SCREEN_HEIGHT} from './cockpit_instruments.js';
+import {airframeFor} from './cockpit_airframes.js';
 import {cockpitInstrumentState} from './cockpit_state.js';
 import {cockpitWeather} from './cockpit_weather.js';
 import {CockpitFascia} from './cockpit_fascia.js';
@@ -71,6 +72,8 @@ export class CockpitView {
   this.panel.navAutopilot?.append(this.console.autopilotButton,this.console.holdAltitudeButton,this.console.holdPositionButton);
   this.panel.root.classList.add('cockpit-projected');
   if(this.embedded)this.panel.root.classList.add('cockpit-embedded');else document.body.append(this.panel.root);
+  // The flight room that embeds this seat gives the low-battery warning itself.
+  if(!this.embedded)this.panel.onBatteryLow=()=>soundCue('ntf.caution',{},document);
   for(const screen of Object.values(this.panel.screens))Object.assign(screen.style,{position:'absolute',width:`${SCREEN_WIDTH}px`,height:`${SCREEN_HEIGHT}px`,left:'0',top:'0',transformOrigin:'0 0',pointerEvents:'auto'});
   this.seatCurtain=document.createElement('div');this.seatCurtain.className='cockpit-seat-curtain';
   this.seatCurtain.setAttribute('aria-hidden','true');globe.viewer.container?.append(this.seatCurtain);
@@ -181,6 +184,8 @@ export class CockpitView {
   const sky=light?C.Cartesian2.clone(light.imageBasedLightingFactor):null;
   if(light)light.imageBasedLightingFactor=new C.Cartesian2(.25,.25);
   this.seatShell={model,before,shader,sky};
+  // A new shader starts at full panel light: the knob is read again.
+  this.hardware?.light?.();
  }
  clearSeat(){
   if(!this.seatHandoff)return;
@@ -394,9 +399,12 @@ export class CockpitView {
   this.matrix=l.model.modelMatrix;this.scale=l.model.scale??1;
   if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:this.singlePlan})){this.exit();return;}
   this.wearSeatShell(true);
-  this.updateHardware();
   const s=l.sample,p=s.position;
-  this.paintConsole(now,{controls:s.manual?this.manualControls():null,dockControls:this.dockControls(),ground:s.ground_handling,telemetry:s,chart:this.lastChart,psu:this.manualControls()?this.readPsu?.():null});
+  // No PSU serves a planned flight until one is connected: its page is not shown before.
+  const psu=this.manualControls()?this.readPsu?.():null;
+  // A plan that flies itself moves the stick and the lever as an observed aircraft does.
+  this.updateHardware(s.manual?null:observedCockpit(s,s,null,airframeFor(this.assetId)?.maxRpm).controls);
+  this.paintConsole(now,{controls:s.manual?this.manualControls():null,dockControls:this.dockControls(),ground:s.ground_handling??(s.manual?null:plannedGround(l.plan,s,l.cabinNow)),telemetry:s.manual?s:{...s,airborne:s.airborne??s.kind==='air'},chart:this.lastChart,psu,psuless:!psu});
   if(now>=this.lastState&&now-this.lastState<100&&s.time_s>=this.lastReplayTime){this.paintMotion('preview:selected-flight',s);return;}
   this.lastState=now;this.lastReplayTime=s.time_s;
   this.paintManual(s,l.plan,now,'preview:selected-flight');
@@ -405,7 +413,8 @@ export class CockpitView {
   if(this.lastManualId===id&&this.lastManualPlan===plan&&now>=this.lastManualPaint&&now-this.lastManualPaint<100&&s.time_s>=this.lastManualTime){this.paintMotion(id,s);return;}
   this.lastManualId=id;this.lastManualPlan=plan;this.lastManualPaint=now;this.lastManualTime=s.time_s;
   const g=this.globe,p=s.position,psu=s.manual&&this.manualControls()?this.readPsu?.():null;
-  this.panel.update({entity:{...s,entity_id:id,kind:'uam',
+  this.track=s.manual?null:trackSpeed(this.track,s);
+  this.panel.update({entity:{...s,entity_id:id,kind:'uam',ground_speed_mps:s.ground_speed_mps??this.track?.speed,
     orientation_source:Number.isFinite(s.pitch_deg)&&Number.isFinite(s.roll_deg)?'attitude':'ground_track',
     latitude_deg:p.latitude,longitude_deg:p.longitude,altitude_m:p.altitude_m,recorded_speed_mps:s.speed_mps,airborne:typeof s.airborne==='boolean'?s.airborne:s.kind==='air'?true:undefined},
    telemetry:{rotor_radps:s.rotor_radps,tilt_deg:s.tilt_deg,battery_soc_pct:s.battery_pct,mode:s.mode,flight_phase:s.stage_label??s.stage},
@@ -461,7 +470,7 @@ export class CockpitView {
    this.paintConsole(now,{controls,dockControls:this.dockControls(),ground:manual.sample.ground_handling,plan:manual.plan,telemetry:manual.sample,chart:this.lastChart,psu:this.manualControls()?this.readPsu?.():null});
    this.paintManual(manual.sample,manual.plan,now,this.entityId);return;
   }
-  const observed=observedCockpit(item.entity,g.entityScene.samples.telemetryAt(this.entityId,g.entityScene.samples.renderTime(this.entityId),{}),this.readMission(this.entityId));
+  const observed=observedCockpit(item.entity,g.entityScene.samples.telemetryAt(this.entityId,g.entityScene.samples.renderTime(this.entityId),{}),this.readMission(this.entityId),airframeFor(this.assetId)?.maxRpm);
   this.updateHardware(observed.controls);
   this.paintConsole(now,{controls:null,dockControls:this.dockControls(),ground:observed.ground,telemetry:observed.telemetry,attitude:item.entity,chart:this.lastChart,stale:item.entity.stale===true||item.entity.quality==='stale',psu:this.manualControls()?this.readPsu?.():null});
   if(now-(this.lastState??-Infinity)<100){
@@ -527,7 +536,8 @@ export class CockpitView {
   // The lever is placed from the cabin's own frame, so it rides the aircraft
   // the same way the screens do and needs no separate anchor.
   const held=observed??this.manualControls();
-  this.panel.setControlInputs?.(this.manualControls());
+  // An embedded seat is given its hands; it has no lease of its own to read them from.
+  this.panel.setControlInputs?.(this.embedded?held?.hands:this.manualControls());
   // A recorded mount is physical even on a run without inceptor samples.
   // Leave its lever at rest with the readout dashed. Never turn it into an input.
   const mounts=this.profile?.controls,visible=!this.console?.focused&&!this.camera?.viewpoint?.startsWith('seat_');
@@ -612,6 +622,6 @@ export class CockpitView {
   if(follow)this.onViewChange?.();
  }
  destroy(){
-  if(this.embedded){this.hideScreens();this.seatCurtain.remove();this.externalCamera?.destroy();this.removePost?.();this.console?.destroy();this.panel.destroy();this.camera.destroy();return;}
+  if(this.embedded){this.hideScreens();this.seatCurtain.remove();this.externalCamera?.destroy();this.removePost?.();this.stick3d?.destroy();this.throttle3d?.destroy();this.console?.destroy();this.panel.destroy();this.camera.destroy();return;}
   this.exit();this.seatCurtain.remove();this.externalCamera?.destroy();this.removePost?.();const c=this.globe.viewer.canvas;for(const [k,f] of [['pointerdown',this.down],['pointermove',this.move],['pointerup',this.up],['pointercancel',this.up],['lostpointercapture',this.up]])c.removeEventListener(k,f);this.button.onclick=null;this.stick3d?.destroy();this.throttle3d?.destroy();this.console?.destroy();this.panel.destroy();this.camera.destroy();}
 }

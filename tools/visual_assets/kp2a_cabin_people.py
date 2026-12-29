@@ -117,9 +117,10 @@ def _basis(axis, across):
     return np.stack([forward, np.cross(up,forward), up], axis=1)
 
 
-def pilot_pose(body, seat, grips):
-    """Inverse kinematics in the actor's frame. No length scaling or runtime IK."""
-    pose = _torso_pose()
+def pilot_pose(body, seat, grips, *, pose=None, unit=UNIT, hip_forward=HIP_FORWARD):
+    """Inverse kinematics in the actor's frame. No length scaling or runtime IK. Another aircraft (cabin_people.held)
+    gives its own seated `pose`, file `unit`s to a metre and hip place."""
+    pose = pose or _torso_pose()
     scale, joints = body['scale'], body['joints']
     world = people.world_matrices(joints, pose, scale)
     for side,sign,part in (('r',1,'stick'),('l',-1,'throttle')):
@@ -132,8 +133,8 @@ def pilot_pose(body, seat, grips):
         breadth = np.array([0,1,0]) if sign>0 else np.array([0,0,1.])
         hand = _basis(heading,breadth)
         along, inward = people.GRIP_IN_PALM[side]
-        wrist = grips[part] - scale*UNIT*(along*heading - sign*inward*hand[:,2])
-        goal = (wrist-seat) @ SEATED / UNIT - [0.,0.,HIP_FORWARD]
+        wrist = grips[part] - scale*unit*(along*heading - sign*inward*hand[:,2])
+        goal = (wrist-seat) @ SEATED / unit - [0.,0.,hip_forward]
         start = world[upper][:3,3]
         a,b = np.linalg.norm(arm)*scale, np.linalg.norm(forearm)*scale
         d = np.linalg.norm(goal-start)

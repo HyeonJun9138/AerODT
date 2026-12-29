@@ -298,6 +298,10 @@ test('who travels together is the same every time for a flight: families with a 
   const pulled = adults.filter(e => e.luggage === 'suitcase').length / adults.length;
   assert.ok(pulled > 0.4 && pulled < 0.6, `${pulled} pull a suitcase`);
   assert.ok(adults.some(e => e.luggage === 'bag') && adults.some(e => !e.luggage));
+  // Decided for each of them: six adults who all came with nothing were every third flight.
+  const sixes = Array.from({length: 200}, (_, i) => partyOf(`FPL${String(i).padStart(6, '0')}`, 6, kinds));
+  assert.ok(sixes.filter(p => p.every(e => !e.luggage)).length < 6, 'a party without any luggage is rare');
+  assert.ok(sixes.filter(p => new Set(p.map(e => e.luggage)).size > 1).length > 180, 'and so is one where all carry the same');
   assert.equal(partyOf('F1', 2, kinds).filter(e => e.role === 'child').length, 0, 'two travelling are two adults');
   assert.ok(partyOf('F1', 4).every(e => !e.luggage), 'no luggage until there are models of it');
 });

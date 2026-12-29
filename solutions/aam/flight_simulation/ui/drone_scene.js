@@ -12,6 +12,8 @@ import {CockpitCamera, easeMiddle, fixedPilotView, PilotHead, shiftLens, SEAT} f
 import {cabinLightFunction, CabinLight} from '/visualization/cockpit_displays.js';
 import {panelSurfaces, screenCorners, screenTransform} from '/visualization/cockpit_projection.js';
 import {EmbeddedCockpit} from '../../integrated_operations/ui/cockpit/embedded_cockpit.js';
+import {CockpitStick} from '/visualization/cockpit_stick.js';
+import {CockpitThrottle} from '/visualization/cockpit_throttle.js';
 import {fittedCockpit} from '../../../../platform/web/flight_instruments.js';
 import {onboardAttitude} from './drone_controls.js';
 import {DroneGround} from '/visualization/drone_sky.js';
@@ -20,7 +22,8 @@ import {DroneTrail} from '/visualization/drone_trail.js';
 import {CAMERA_FOV_DEG, ChaseOrbit, GROUND_FOV_DEG, GROUND_FOV_MAX, GROUND_FOV_MIN, clampGroundFov, cornerReach, easedFov} from '/visualization/drone_view_angle.js';
 import {outsideFit} from '/visualization/chase_follow.js';
 import {Glass, overEased, overHeight} from '/visualization/watch_view.js';
-import {AircraftShadow, SHADOW_MASK, castOnGround, contactGain, ellipseMask, maskFromGlb, prepareFlightShadow, shadowLight, softness} from '/visualization/drone_shadow.js';
+import {onboardMount} from '/visualization/watch_lens.js';
+import {AircraftShadow, SHADOW_MASK, castOnGround, contactGain, contactOnGround, contactShade, ellipseMask, maskFromGlb, prepareFlightShadow, shadowLight, softness} from '/visualization/drone_shadow.js';
 import {Windsock} from '/visualization/drone_windsock.js';
 import {RotorWash, sceneAir} from '/visualization/rotor_wash.js';
 import {FlightAirflow} from '/visualization/flight_airflow.js';
@@ -44,16 +47,19 @@ import {TerrainDetail} from '/visualization/terrain_detail.js';
 import {DroneBuildings} from './drone_buildings.js';
 import {DronePropellers, PracticePropellers} from './drone_propellers.js';
 import {RotorObservationPose} from '/visualization/rotor_observation_pose.js';
-import {airframeUniforms,applyPanelState,kp2FinishFunction,kp2cFinishFunction,overheadVertexShader} from '/visualization/kp2_optics.js';
+import {airframeUniforms,applyPanelState,kp2FinishFunction,kp2cFinishFunction,overheadVertexShader,poseHands} from '/visualization/kp2_optics.js';
 import {WindscreenWiper} from '/visualization/airframe_lighting.js';
-import {rotorExposure, rotorExposureFunction, rotorShutterFunction, WIDE_EXPOSURE_UNIFORM, WIDE_ROTOR_CHANNELS,
+import {entityRotorExposure, rotorExposure, rotorExposureFunction, rotorShutterFunction, WIDE_EXPOSURE_UNIFORM, WIDE_ROTOR_CHANNELS,
   wideRotorExposureShader} from '/visualization/rotor_spin.js';
 import {linkOffsets} from '/visualization/rotor_linkage.js';
-import {GearPose} from '/visualization/gear_pose.js';
+import {GearPose, alongNose} from '/visualization/gear_pose.js';
+import {HandFlownSurfaces} from '/visualization/hand_flown_surfaces.js';
 import {DECK_CONTACT_CLEARANCE_M} from '/visualization/vertiport_layer.js';
 import {SiteVertiports, deckDisc} from './site_vertiports.js';
 import {PATH_WIDTH, STAGE_COLORS, flightStages} from '/visualization/flight_stages.js';
 import {GateScene, gateCamera} from './vdt_gate_scene.js';
+import {OwnAircraftEffects} from './own_aircraft_effects.js';
+import {sharedPose} from './peer_aircraft.js';
 import {lookThroughGlass, seatGlassShader, seatGlassUniforms, withSeatGlass} from './seat_glass.js';
 
 // Cesium gives the aircraft one material shader in both exterior and pilot views.
@@ -176,7 +182,7 @@ export function fieldProgress({aircraft, ground, deck, features, feed, picture, 
 }
 
 export class DroneScene {
-  constructor(C, {map, feed, credits, feedCredits, site, reducedMotion, onBuildings, onCabin,
+  constructor(C, {map, feed, credits, feedCredits, site, reducedMotion, onBuildings, onCabin, onSeat,
     vdt = false, annotations = true, fullResolutionFeed = false, language = 'ko', framePace = null, placeNames = false}) {
     this.C = C;
     this.framePace = framePace;
@@ -184,6 +190,7 @@ export class DroneScene {
     this.fullResolutionFeed = fullResolutionFeed;
     this.vdt = vdt;
     this.onCabin = onCabin;
+    this.onSeat = onSeat;
     this.fieldSite = site;
     this.site = site;
     this.reducedMotion = reducedMotion;
@@ -317,6 +324,7 @@ export class DroneScene {
     this.shadowShown = false;
     this.wind = {from_deg: site.wind?.from_deg ?? 0, speed_mps: 0};
     this.wash = new RotorWash(C, this.map.scene);
+    this.effects = new OwnAircraftEffects(this);
     const sock = site.field?.windsock;
     this.windsocks = sock ? [this.map, this.feed].map(viewer => {
       const [north_m, east_m] = northEast(sock.at, [site.origin.latitude, site.origin.longitude]);
@@ -337,7 +345,8 @@ export class DroneScene {
         this.sky.worlds[index].update(performance.now(), this.worldView(index));
         air.apronLighting?.update(this.vertiports?.layers[index]?.lights, air.scene.camera.positionWC,
           air.active ? air.parameters?.tones.daylight ?? 1 : 1);
-        if (!index) this.lightAircraft(air);
+        this.effects.light(air, index, performance.now());
+        (index ? this.peers?.onboard : this.peers)?.light(air, performance.now());
       }));
     });
     this.view = 'ground';
@@ -350,8 +359,6 @@ export class DroneScene {
       this.pilotRotation = new C.Matrix3();
     }
     this.fovDeg = this.groundFov;
-    // An air taxi is watched through the glass of the map's 육안; a small drone at its true size, in the angle chosen.
-    this.glass = this.vdt ? new Glass({touch: handheld()}) : null;
     this.fovAt = null;
     this.map.camera.frustum.fov = C.Math.toRadians(this.fovDeg);
     this.renderedAt = null;
@@ -543,16 +550,8 @@ export class DroneScene {
   // the ground the height is the flight's own. The flight itself counts ground far above its level as a wall
   // (drone_mission/flight.py GROUND_RIDE_M), so the two agree about where a hillside is.
   shownOn(state) {
-    const altitude = state.altitude_m;
-    if (!Number.isFinite(altitude)) return state;
-    // Gwangnaru's level launch field joins the surface over the same 30 m
-    // interval as the simulator. Keep the original contact height on the pad.
-    const outside = this.flyingField && !this.site.terrain
-      ? Math.hypot(state.north_m, state.east_m) - this.site.range_m : Infinity;
-    if (outside <= 0) return state;
-    const t = Math.min(1, outside / 30);
-    const rise = this.groundRise(state.north_m, state.east_m) * t * t * (3 - 2 * t);
-    if (!Number.isFinite(rise) || Math.abs(rise) < .03) return state;
+    const altitude = state.altitude_m, rise = this.riseUnder(state);
+    if (!Number.isFinite(altitude) || !rise) return state;
     let shown = Math.max(altitude, rise);
     if (rise < 0) {
       const band = Math.min(LANDING_BAND_M[1], Math.max(LANDING_BAND_M[0], -rise / 2));
@@ -560,6 +559,19 @@ export class DroneScene {
       shown = altitude + rise * (1 - x * x * (3 - 2 * x));
     }
     return shown === altitude ? state : {...state, altitude_m: shown};
+  }
+
+  // How far the drawn ground under a flight lies above the flight's own level ground there (0 where they are one).
+  riseUnder(state) {
+    // Gwangnaru's level launch field joins the surface over the same 30 m
+    // interval as the simulator. Keep the original contact height on the pad.
+    const outside = this.flyingField && !this.site.terrain
+      ? Math.hypot(state.north_m, state.east_m) - this.site.range_m : Infinity;
+    if (outside <= 0) return 0;
+    const t = Math.min(1, outside / 30);
+    const rise = this.groundRise(state.north_m, state.east_m) * t * t * (3 - 2 * t);
+    if (!Number.isFinite(rise) || Math.abs(rise) < .03) return 0;
+    return rise;
   }
 
   // The destination deck's top: where it was drawn, and until it is, the ground there and the deck's design height.
@@ -849,7 +861,9 @@ export class DroneScene {
     const tilt = model.tilt, turns = tilt ? Object.fromEntries(tilt.nodes.map(node =>
       [node, {axis: tilt.axis, deg: (model.front_tilt_default_deg ?? 0) + (tilt.offset_deg ?? 0)}])) : {};
     const load = async () => {
-      if (this.vdt) {
+      // An aircraft of the operations map stands on the deck with the same dark under its wheels as there.
+      const contacts = this.vdt || model.aam_practice;
+      if (contacts) {
         const mask = await prepareFlightShadow({url:model.model_url, propellers:model.propellers, turns});
         if (mask || this.closed) return mask;
       }
@@ -857,7 +871,7 @@ export class DroneScene {
       if (!response.ok) return null;
       const buffer = await response.arrayBuffer();
       if (this.closed) return null;
-      return this.vdt
+      return contacts
         ? maskFromGlb(buffer, {propellers: model.propellers, turns}, {...SHADOW_MASK, contacts: true})
         : maskFromGlb(buffer, {propellers: model.propellers, turns});
     };
@@ -934,18 +948,13 @@ export class DroneScene {
     // Diffuse contact stays directly under the wheels even with a very low
     // sun. It uses the deck's height, never the distant point of the cast.
     if (mask.contact && this.gearMatrix) {
-      const gain = contactGain(state.grounded ? 0 : state.altitude_m - (this.gearRest ?? 0));
+      const rise = this.rides ? this.riseUnder(state) : 0;
+      const gain = contactGain(state.grounded ? 0 : state.altitude_m - rise - (this.gearRest ?? 0));
       if (gain > 0) {
-        const [a,b] = mask.contact.centreM, side = mask.contact.extentM;
-        const m = this.shadowLocal;
-        m[0] = forward[0]*side; m[1] = forward[1]*side; m[2] = 0;
-        m[4] = left[0]*side; m[5] = left[1]*side; m[6] = 0;
-        m[8] = 0; m[9] = 0; m[10] = 1;
-        m[12] = state.east_m + forward[0]*a + left[0]*b;
-        m[13] = state.north_m + forward[1]*a + left[1]*b;
-        m[14] = (this.aircraftLift ?? 0) + (this.decks ? this.shadowLiftAt(state.north_m, state.east_m) : FLAT_SHADOW_LIFT_M);
+        const m = contactOnGround(mask.contact, {forward, left, east: state.east_m, north: state.north_m,
+          up: (this.aircraftLift ?? 0) + rise + (this.decks ? this.shadowLiftAt(state.north_m, state.east_m) : FLAT_SHADOW_LIFT_M)}, this.shadowLocal);
         C.Matrix4.multiplyTransformation(this.frame, m, this.gearMatrix);
-        this.gearShade = gain * (.42 - .10 * light.direct);
+        this.gearShade = gain * contactShade(light);
       }
     }
     const [ahead, aside] = mask.centreM, above = mask.heightM;
@@ -1209,6 +1218,12 @@ export class DroneScene {
     if (this.prepared && this.displays && this.quality === 'auto') this.calibrateDisplay();
   }
 
+  // An aircraft of the operations map is watched here as it is watched there (watch_lens.js, chase_follow.js); a small
+  // drone keeps the distances and the lenses of its field.
+  get airTaxi() {return Boolean(this.vdt || this.model?.aam_practice);}
+  // An air taxi is watched through the glass of the map's 육안; a small drone at its true size, in the angle chosen.
+  get glass() {return this.airTaxi ? this.raised ??= new Glass({touch: handheld()}) : null;}
+
   selectModel(model) {
     const C = this.C;
     if (!this.chaseOrbit || this.model.id !== model.id) {
@@ -1287,6 +1302,9 @@ export class DroneScene {
       transforms[part.node] = {rotation: new C.CallbackProperty(() => C.Quaternion.fromAxisAngle(axis,
         C.Math.toRadians(((this.pose?.vdt ?? this.pose)?.surface_deg?.[part.channel] ?? 0) * part.sign)), false)};
     }
+    // An aircraft of the operations map whose flight reports no surfaces: moved on its rig, as the map moves it.
+    const hinges = !model.control_surfaces && model.aam_rotors?.control_surfaces;
+    this.surfaces = hinges?.nodes?.length ? new HandFlownSurfaces(C, hinges) : null;
     if (model.gimbal_node) transforms[model.gimbal_node] = {rotation: new C.CallbackProperty(() => C.Quaternion.fromAxisAngle(
       C.Cartesian3.UNIT_X, C.Math.toRadians((this.pose?.pitch_deg ?? 0) - (this.pose?.gimbal_deg ?? -12))), false)};
     // A practice aircraft listed without its sweeps carries no small-drone shafts either: solid blades, and no shader but the
@@ -1305,20 +1323,21 @@ export class DroneScene {
     });
     this.chooseShadow(model);
     if (this.vdt || model.cockpit) this.selectPilotEye(model);
-    if (this.vdt) this.loadAirframeRig(model);
+    this.loadAirframeRig(model);
   }
 
   // KP2C uses its wooden two-blade mesh in all three flight families. The full-size
   // exteriors carry the separate, phase-tagged sweeps used by Operations. Another pilot's aircraft
   // (동시 접속 비행, peer_aircraft.js) has rotors made the same way as this one's.
-  propellersFor(model, getModel) {
+  propellersFor(model, getModel, scene = this.map.scene) {
     const C = this.C;
     return model.aam_rotors
-      ? new PracticePropellers(new RotorObservationPose(C, model.aam_rotors), getModel, this.map.scene,
-        model.id === 'kp2a' ? new WindscreenWiper() : null)
+      ? new PracticePropellers(new RotorObservationPose(C, model.aam_rotors), getModel, scene,
+        model.id === 'kp2a' ? new WindscreenWiper() : null,
+        model.id === 'kp2a' ? null : entityRotorExposure(C, model.aam_rotors, model.cockpit ? {dress: withSeatGlass, uniforms: seatGlassUniforms(C)} : {}))
       : new DronePropellers(C, model.propellers, this.vdt || model.id === 'kp2_mini' ? {
       bladeCount: model.rotor_blades, exposure: rotorExposure,
-      airframeUniforms:airframeUniforms(C,this.map.scene),finishFunction:kp2cFinishFunction,
+      airframeUniforms:airframeUniforms(C,scene),finishFunction:kp2cFinishFunction,
       shutterFunction:rotorShutterFunction,
       vertexShader: model.rotor_blur === false ? overheadVertexShader : undefined,
       shader: model.rotor_blur === false ? KP2A_SHADER : undefined,
@@ -1329,14 +1348,16 @@ export class DroneScene {
   loadAirframeRig(model) {
     this.rigRequest?.abort();
     this.gear = this.gearSpec = null;
-    this.sweepSpec = this.sweepModel = null;
+    if (this.vdt) this.sweepSpec = this.sweepModel = null;
     this.gearDrop = 0;
     this.gearMemory = {};
+    if (!this.vdt && !model.aam_rotors) return;
     const request = this.rigRequest = new AbortController();
     const url = new URL('asset.json', new URL(model.model_url, document.baseURI));
     fetch(url, {signal: request.signal}).then(response => response.ok ? response.json() : null).then(asset => {
       if (request.signal.aborted || this.closed) return;
-      this.sweepSpec = asset?.flight_visual?.rotors?.nodes?.filter(part => part.blur_node);
+      // Flown elsewhere than at Jamsil the shared rig attaches its own sweeps (PracticePropellers).
+      if (this.vdt) this.sweepSpec = asset?.flight_visual?.rotors?.nodes?.filter(part => part.blur_node);
       const spec = asset?.flight_visual?.landing_gear;
       if (spec?.kind === 'wheels' || spec?.kind === 'skid') this.gearSpec = spec;
     }).catch(() => { /* The solid blades and the authored gear remain visible while the rig is unavailable. */ });
@@ -1366,6 +1387,7 @@ export class DroneScene {
       const gear = new GearPose(this.C, spec, this.model.visual_scale ?? 1);
       gear.model = model;
       this.gear = gear.attach(model) ? gear : null;
+      if (this.gear?.lamps) this.propellers?.yieldWiper?.();
       this.gearMemory = {};
     }
     if (!this.gear) return 0;
@@ -1381,11 +1403,21 @@ export class DroneScene {
           : leg.name === 'main_L' ? leftRear : all;
       }
     }
+    // The turn rate as reported, else off the heading: the nose wheel steers into a taxi turn either way.
+    const heading = state.heading_deg, nose = heading * Math.PI / 180, turned = (heading - memory.heading + 540) % 360 - 180;
+    if (dt > 0 && Number.isFinite(turned)) {
+      memory.yaw = (memory.yaw ?? 0) + (turned / dt - (memory.yaw ?? 0)) * (1 - Math.exp(-dt / .35));
+    }
+    // The step drawn since the last frame, for the wheels.
+    const turn_rad = turned * Math.PI / 180;
+    const drawn = dt > 0 && {ahead_m: alongNose(memory, state.north_m, state.east_m, 0, nose - turn_rad / 2), turn_rad};
+    if (dt > 0 || memory.heading === undefined) Object.assign(memory, {heading, x: state.north_m, y: state.east_m, z: 0});
+    const north = state.north_mps ?? 0, east = state.east_mps ?? 0;
     memory.wow = wow;
     memory.climb = state.climb_mps;
-    const speed = wow ? Math.hypot(state.north_mps ?? 0, state.east_mps ?? 0) : 0;
-    const drop = this.gear.update(dt, {wow, touchdown, sink_mps: sink, speed_mps: speed, loads,
-      yaw_rate_rad_s: (state.vdt?.rates_deg_s?.[2] ?? 0) * Math.PI / 180,
+    const speed = wow ? Math.hypot(north, east) : 0, backs = north * Math.cos(nose) + east * Math.sin(nose) < 0;
+    const drop = this.gear.update(dt, {wow, touchdown, sink_mps: sink, speed_mps: speed && backs ? -speed : speed, drawn, loads,
+      yaw_rate_rad_s: (state.vdt?.rates_deg_s?.[2] ?? memory.yaw ?? 0) * Math.PI / 180,
       light: wow ? speed > .4 : ['takeoff', 'landing', 'return_descend'].includes(state.phase)});
     return drop * (this.model.visual_scale ?? 1);
   }
@@ -1412,6 +1444,9 @@ export class DroneScene {
     const [forward, up] = model.camera_offset_m;
     // The uncrewed aircraft uses a level virtual eye at its camera mount, in flight-frame metres.
     this.pilotView = fixedPilotView(this.C, {eye: [forward, up, 0], forward: [1, 0, 0], up: [0, 1, 0]});
+    this.cockpitSeat = null;
+    this.mount = null;
+    this.pilotHead?.take('pilot', {eye: [forward, up, 0], forward: [1, 0, 0], up: [0, 1, 0]});
     this.drone.show = this.view !== 'pilot';
     if (model.id !== 'kp2a_v04' && !model.cockpit) return;
     // The record of the seat comes with an own design; an aircraft of the program has it in the asset.json beside its model.
@@ -1424,6 +1459,7 @@ export class DroneScene {
       if (request.signal.aborted || this.closed) return;
       this.setBodyBounds(asset?.display?.extent);
       this.gateProfile=asset?.cockpit;
+      this.mount = onboardMount(asset?.cockpit);
       const profile = fittedCockpit(asset?.cockpit);
       const seat = fixedPilotView(this.C, profile, model.visual_scale);
       if (seat) {
@@ -1433,7 +1469,7 @@ export class DroneScene {
         // AAM aircraft is flown (single flight, multi flight and this room). Only the cabin's
         // baked light is still switched here.
         this.cockpit = new EmbeddedCockpit({C: this.C, viewer: this.map, host: this.map.container,
-          Camera: CockpitCamera, screenCorners, screenTransform, document, setPanelState: applyPanelState});
+          Camera: CockpitCamera, Stick: CockpitStick, Throttle: CockpitThrottle, screenCorners, screenTransform, document, setPanelState: applyPanelState});
         this.cockpitSeat = {profile, assetId: model.id, scale: model.visual_scale ?? 1};
         this.seatAspect = null;
         this.cabinLight = new CabinLight(this.C, this.vdt ? this.propellers.shader : null);
@@ -1546,7 +1582,32 @@ export class DroneScene {
     this.scenarioIndex = index;
   }
 
-  setView(view, time) {
+  // Another place in the cabin (cockpit_camera.js cabinPlaces), behind the same curtain as the way in.
+  setSeat(place, time) {
+    const seat = this.cockpitSeat;
+    if (!seat || this.view !== 'pilot' || !this.pilotHead) return;
+    const take = () => {
+      if (this.closed || this.cockpitSeat !== seat) return;
+      const eye = fixedPilotView(this.C, seat.profile, seat.scale, 0, place === 'overhead' ? 'pilot' : place);
+      if (!eye || !this.pilotHead.take(place, seat.profile)) return;
+      this.pilotView = eye;
+      this.seatAspect = this.fovAt = null;
+      this.onSeat?.(place);
+    };
+    if (this.cockpit && this.renderedAt !== null && !this.reducedMotion) this.cockpit.cover(take, time);
+    else take();
+  }
+
+  setView(view, time, covered = false) {
+    if (this.cockpit && !covered) {
+      // To and from the seat behind the map cockpit's curtain; the onboard camera has a picture of its own.
+      if (this.view !== view && (view === 'pilot' || this.view === 'pilot') && view !== 'fpv' && this.view !== 'fpv' &&
+          this.renderedAt !== null && !this.preparing && !this.reducedMotion) {
+        this.cockpit.cover(() => this.closed || this.setView(view, time, true), time);
+        return;
+      }
+      this.cockpit.uncover();
+    }
     if (this.view === view) return;
     if (this.city) for (const layer of this.buildings) layer.releaseFlightView();
     this.viewAt = time;
@@ -1567,6 +1628,13 @@ export class DroneScene {
       if (this.cockpit) applyPanelState(this.droneModel(),{inside:false});
     }
     this.view = view;
+    // The way in is always to the pilot's own seat.
+    if (view === 'pilot' && this.cockpitSeat && this.pilotHead?.place !== 'pilot') {
+      this.pilotView = fixedPilotView(this.C, this.cockpitSeat.profile, this.cockpitSeat.scale);
+      this.pilotHead.take('pilot', this.cockpitSeat.profile);
+      this.seatAspect = null;
+      this.onSeat?.('pilot');
+    }
     this.airflow?.reset();
     if (this.drone) this.drone.show = view !== 'pilot' || this.hasCabin;
     // Cesium's default one-metre lift moves the eye after setView even with
@@ -1663,6 +1731,7 @@ export class DroneScene {
   fitAngle(time) {
     const seconds = this.fovAt === null ? 0 : Math.max(0, time - this.fovAt) / 1000;
     this.fovAt = time;
+    this.fovStep = seconds;
     this.fovDeg = easedFov(this.fovDeg, this.view, seconds, this.reducedMotion, this.groundFov,
       this.pilotHead?.fov || this.pilotFov, this.vdt);
     if (this.view !== 'ground') this.glass?.forget();
@@ -1674,7 +1743,7 @@ export class DroneScene {
     const lens=this.map.camera.frustum;
     lens.fov = this.C.Math.toRadians(this.fovDeg);
     // In the seat the screens stand beside an open window, not under it (drone_studio.js measures the free part).
-    const middle = this.view === 'pilot' ? this.seatMiddle ?? 0 : 0;
+    const middle = this.view === 'pilot' && (this.pilotHead?.place ?? 'pilot') === 'pilot' ? this.seatMiddle ?? 0 : 0;
     this.seatShift = easeMiddle(this.seatShift, middle, this.reducedMotion ? 0 : seconds);
     shiftLens(this.C, lens, this.seatShift);
   }
@@ -1703,10 +1772,10 @@ export class DroneScene {
       map.camera.setView({destination: eye.position, orientation: {direction: eye.direction, up: eye.up}});
       if (this.cockpit && this.aircraftReady()) {
         // Panel lighting and the warning lamps follow the cockpit's own switches and state.
-        this.cockpit.seat({...this.cockpitSeat, model: this.droneModel(), matrix: this.pilotMatrix});
+        this.cockpit.seat({...this.cockpitSeat, model: this.droneModel(), matrix: this.pilotMatrix, place: this.pilotHead.place});
         this.cabinLight.update(this.drone.model, this.cockpit.panelLight);
-        lookThroughGlass(this.aircraftShader, true);
-        this.cockpit.update(state, time);
+        lookThroughGlass(this.aircraftShader, true, 1);
+        this.cockpit.update(state, time, this.scenario, this);
       }
       return;
     }
@@ -1756,23 +1825,23 @@ export class DroneScene {
   }
 
   feedCamera(state) {
-    const {C, feed, model} = this;
-    feed.camera.frustum.fov = C.Math.toRadians(model.camera_hfov_deg);
-    if(this.vdt && state===this.pose && this.pilotMatrix) {
+    const {C, feed, model, mount} = this;
+    feed.camera.frustum.fov = C.Math.toRadians(mount?.hfov_deg ?? model.camera_hfov_deg);
+    const [forward, vertical] = mount?.position_m ?? model.camera_offset_m;
+    if((this.vdt || mount) && state===this.pose && this.pilotMatrix) {
       // The camera is attached to the corrected body, not the local surface
       // several metres ahead. Tilt the optical axis in body space before roll.
-      const [x,z]=model.camera_offset_m;
+      const x=forward,y=-(mount?.position_m[2]??0),z=vertical;
       const tilt=C.Math.toRadians(state.gimbal_deg??0),c=Math.cos(tilt),s=Math.sin(tilt);
       const frame=this.pilotMatrix;
-      const destination=C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(x,0,z),new C.Cartesian3());
+      const destination=C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(x,y,z),new C.Cartesian3());
       const direction=C.Matrix4.multiplyByPointAsVector(frame,new C.Cartesian3(c,0,s),new C.Cartesian3());
       const up=C.Matrix4.multiplyByPointAsVector(frame,new C.Cartesian3(-s,0,c),new C.Cartesian3());
       feed.camera.setView({destination,orientation:{direction,up}});
       return;
     }
     const heading = C.Math.toRadians(state.heading_deg);
-    const [forward, vertical] = model.camera_offset_m;
-    const bodyMounted = Boolean(this.site.runway || state.vdt);
+    const bodyMounted = Boolean(this.site.runway || state.vdt || mount);
     const attitude = onboardAttitude(state, bodyMounted);
     const nosePitch = bodyMounted ? C.Math.toRadians(state.pitch_deg) : 0;
     const effectiveForward = forward * Math.cos(nosePitch) - vertical * Math.sin(nosePitch);
@@ -1872,25 +1941,13 @@ export class DroneScene {
         if(p)boxes.push({left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r});
       }
     }
+    // Looked at through the cabin a name would stand on its wall or on somebody in it.
+    else if((this.pilotHead?.place??'pilot')!=='pilot')boxes.push({left:-1e5,top:-1e5,right:1e5,bottom:1e5});
     if(this.arrivalPoint){
       const p=project(scene,this.arrivalPoint,out);
       if(p)boxes.push({left:p.x-16,top:p.y-16,right:p.x+16,bottom:p.y+16});
     }
     return this.overlayBounds?boxes.concat(this.overlayBounds):boxes;
-  }
-
-  // The aircraft's own lamps on the ground and in the rain, the drops off its body and the spray and dust under its
-  // rotors, as beside the aircraft of the operations map (airframe_lighting.js).
-  lightAircraft(air) {
-    const model = this.view === 'fpv' || !air.active ? null : this.droneModel(), now = performance.now(), rig = this.rig ??= {};
-    rig.model = model;
-    rig.gear = this.gear;
-    rig.gearSpec = this.gearSpec;
-    rig.rotors = this.propellers;
-    const focus = air.lampFocus = model ? rig : null, p = air.parameters, wx = p?.precipitation;
-    if (this.gear?.model === model) this.gear?.lamps?.animate?.(now);
-    air.airframeLamps?.update(focus, this.map.camera, air.active ? p?.tones.daylight ?? 1 : 1, now, wx);
-    air.precipitation?.follow?.(wx?.rain || wx?.snow ? focus : null, this.vertiports?.layers[0]?.pilotDetail?.ready, air.airframeLamps);
   }
 
   // The first time on a computer a room opens with a plain air; the whole one takes over in one dissolve, as on the
@@ -2001,7 +2058,7 @@ export class DroneScene {
     // The chase camera is set on this same lift, not on the ground under its own eye (monitorCamera). The body is
     // lowered onto its struts by the gear (updateGear), over wheels as high as the flight model has them.
     this.aircraftLift = this.decks ? this.aircraftLiftAt(state) : this.liftAt(state.north_m, state.east_m);
-    this.gearDrop = this.vdt ? this.updateGear(state, state.paused ? 0 : Math.min(.25, dt)) : 0;
+    this.gearDrop = this.updateGear(state, state.paused ? 0 : Math.min(.25, dt));
     this.dronePosition = this.flatWorld(state.north_m, state.east_m,
       (this.vdt ? this.wheelHeight(state) : state.altitude_m) + model.clearance_m + this.aircraftLift - this.gearDrop
       + (state.ground_service?.carrier?.lift_m ?? 0));
@@ -2009,16 +2066,10 @@ export class DroneScene {
     this.droneOrientation = C.Transforms.headingPitchRollQuaternion(this.dronePosition, angles);
     this.castShadow(state, angles);
     this.gateScene?.update(state);
-    // What the other pilots of a 동시 접속 비행 draw of this aircraft (together_link.js): where it is drawn over the
-    // ground there, how it sits, its rotors and its carrier. Each of them stands it on their own ground.
-    this.sharedPose = {t: time, north_m: state.north_m, east_m: state.east_m, altitude_m: state.altitude_m,
-      body_m: (this.vdt ? this.wheelHeight(state) : state.altitude_m) + model.clearance_m - this.gearDrop
-        + (state.ground_service?.carrier?.lift_m ?? 0),
-      heading_deg: state.heading_deg, pitch_deg: state.pitch_deg, roll_deg: state.roll_deg, grounded: Boolean(state.grounded),
-      stage: state.ground_service?.stage ?? null,
-      tilt: (state.vdt ?? state.nacelles)?.tilt_from_vertical_deg ?? [], rpm: state.rotors_rpm ?? [],
-      carrier: state.ground_service?.carrier ?? null};
-    if (this.vdt || (model.cockpit && this.view === 'pilot')) {
+    this.effects.seatPilot(state);
+    // What the other pilots of a 동시 접속 비행 draw of this aircraft (peer_aircraft.js).
+    this.sharedPose = sharedPose(this, state, time);
+    if (this.vdt || this.mount || (model.cockpit && this.view === 'pilot')) {
       // The seat uses the flight frame (+X nose, +Z up). The entity's mount correction below is for its GLB.
       C.Matrix4.fromRotationTranslation(C.Matrix3.fromQuaternion(this.droneOrientation, this.pilotRotation),
         this.dronePosition, this.pilotMatrix);
@@ -2033,14 +2084,16 @@ export class DroneScene {
     }
     const spinRate = speed > 1 && Number.isFinite(deliveredRate) ? Math.min(deliveredRate, speed) : speed;
     this.propellers.advance(state.rotors_rpm, dt, state.paused, spinRate, state);
+    this.surfaces?.update(this.droneModel(), state, this.stick, state.paused ? 0 : Math.min(.25, dt) * spinRate);
+    if (this.cockpit) poseHands(this.droneModel(), this.cockpit.fly(state, this.stick, dt, model.id, this.gear?.lamps));
     const air = sceneAir(state, this.wind, time);
     if (this.city) {
       air.seconds = this.sky.advance(state, air.wind, time);
     }
     for (const sock of this.windsocks) sock.update(air.seconds, air.wind);
     for (const detail of this.detail) detail.setWind(air.wind);
-    this.wash?.update(state, this.flatWorld, this.aircraftLift,
-      this.vdt && !this.reducedMotion && !this.preparing && this.view !== 'fpv' && this.view !== 'pilot');
+    this.effects.downwash(state, air.wind,
+      !this.reducedMotion && !this.preparing && this.view !== 'fpv' && this.view !== 'pilot');
     // The naked eye sees the drone, not the line it has flown.
     this.trail.update(this.dronePosition, state,
       this.annotations && this.marks.paths !== false && this.view !== 'ground' && this.view !== 'pilot' && this.view !== 'fpv');
@@ -2088,6 +2141,7 @@ export class DroneScene {
       else this.feedCamera(state);
       this.showShadow(1);
       this.vertiports?.followCamera(this.dronePosition, time);
+      if (!this.warmingField) this.peers?.renderOnboard(time, state.time_s);
       this.vertiports?.drawFacilities(1, time);
       if (this.city) this.warmFlightView(1, state, warmCity && this.view === 'fpv', time);
       this.detail[1]?.update(air.seconds);
@@ -2132,6 +2186,7 @@ export class DroneScene {
     if (this.readyLooks >= 10 || time - this.readyFrom > 60000) this.feedReady = true;
     this.feedCamera(state);
     this.showShadow(1);
+    this.peers?.renderOnboard(time, state.time_s);
     this.detail[1]?.update(sceneAir(state, this.wind, time).seconds);
     feed.resize();
     feed.render();

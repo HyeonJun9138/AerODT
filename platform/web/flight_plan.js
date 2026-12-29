@@ -163,7 +163,7 @@ function designDrives(visual, state) {
     const tilts = visual.tilt?.nodes?.some(hinge => hinge.name === 'Tilt_' + i);
     rotors[id] = {speed_radps:rpm*Math.PI/30,tilt_actual_rad:tilts ? state.tilt_deg*Math.PI/180 : 0};
   }
-  return {airframe:visual.flight_model?.airframe,package_id:visual.id,
+  return {schema_version:1,airframe:visual.flight_model?.airframe,package_id:visual.id,
     package_version:visual.flight_model?.revision,physics_time_s:state.t,rotors};
 }
 

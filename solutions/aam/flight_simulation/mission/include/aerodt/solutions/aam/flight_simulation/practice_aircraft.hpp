@@ -109,6 +109,9 @@ class MultirotorPractice final : public PracticeAircraft {
   [[nodiscard]] bool HasLiveWind() const override { return true; }
   void Close() override { aircraft_->Close(); }
 
+  // For the deck it stands on, which charges its pack.
+  [[nodiscard]] const std::shared_ptr<Runtime>& Aircraft() const { return aircraft_; }
+
  private:
   State Fly(const Command& command, double elapsed_s, int ticks) override;
   void Blow(const WindVelocity& ned_mps, const std::string& profile) override { aircraft_->ChangeWind(ned_mps, profile); }

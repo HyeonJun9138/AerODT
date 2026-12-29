@@ -15,6 +15,10 @@ from glb_scene import accessor, read_glb, world_matrices  # noqa: E402
 
 ASSET = ROOT / 'models/visual_assets/aircraft/civilian/kp2a'
 META = json.loads((ASSET / 'asset.json').read_text(encoding='utf-8'))
+# The shared cockpit module (cockpit_module.py) stands in the published model where the KP-2A's own cockpit stood when
+# the cabin was finished. It brings its own three materials, with the light in eight bits, and the ck_ finishes are gone.
+MODULE = {'ck_panel', 'ck_soft', 'ck_screen'}
+CABIN = {name for name in finish.FINISHES if not name.startswith('ck_')}
 
 
 @pytest.fixture(scope='module')
@@ -33,7 +37,7 @@ def lit(flight):
             continue
         for prim in doc['meshes'][node['mesh']]['primitives']:
             name = doc['materials'][prim['material']]['name']
-            if 'COLOR_0' not in prim['attributes'] or name not in (*finish.FINISHES, *finish.LIGHT_ONLY):
+            if 'COLOR_0' not in prim['attributes'] or name not in CABIN | MODULE:
                 continue
             position = accessor(doc, blob, prim['attributes']['POSITION']) @ matrix[:3, :3].T + matrix[:3, 3]
             colour = accessor(doc, blob, prim['attributes']['COLOR_0'])[:, :3]
@@ -121,23 +125,21 @@ def test_the_cabin_wears_the_finishes_and_the_old_materials_are_gone(flight):
     record = META['flight_visual']['interior_finish']
     assert record['version'] == finish.VERSION and record['materials'] == sorted(finish.FINISHES)
     materials = {m['name']: m for m in doc['materials']}
-    assert set(finish.FINISHES) <= set(materials)
+    assert CABIN <= set(materials) and {name for name in materials if name.startswith('ck_')} == MODULE
     assert not set(materials) & {'KP2A_cabin_headliner', 'KP2A_cabin_stitch', 'Cabin_trim', 'detailed_cabin_20260923_liner',
                                  'detailed_cabin_20260923_carpet', 'detailed_cabin_20260923_metal', 'detailed_cabin_20260923_panel'}
     # Nothing is carried that is never drawn: every mesh belongs to a node of the scene.
     assert all(index in world_matrices(doc) for index, node in enumerate(doc['nodes']) if 'mesh' in node)
-    for name, spec in finish.FINISHES.items():
-        material = materials[name]
+    for name in sorted(CABIN):
+        spec, material = finish.FINISHES[name], materials[name]
         pbr = material['pbrMetallicRoughness']
         assert pbr['baseColorFactor'][:3] == pytest.approx(spec['colour'])
         assert {'baseColorTexture', 'metallicRoughnessTexture'} <= set(pbr) and 'normalTexture' in material
         assert pbr['roughnessFactor'] * maps.ROUGHNESS_MEAN == pytest.approx(min(spec['rough'], maps.ROUGHNESS_MEAN), abs=1e-3)
     # The display gives a model nothing to mirror but the sun: no cabin metal is left a pure metal.
     assert materials['KP2A_cabin_aluminium']['pbrMetallicRoughness']['metallicFactor'] == finish.INDOOR_METAL
-    for name, value in finish.SOFTENED_METALS.items():
-        assert materials[name]['pbrMetallicRoughness']['metallicFactor'] == value
     names = [image.get('name') or '' for image in doc['images']]
-    kinds = {spec['map'] for spec in finish.FINISHES.values()}
+    kinds = {finish.FINISHES[name]['map'] for name in CABIN}
     assert sum(name.startswith('KP2A_cabin_') for name in names) == 3 * len(kinds)
 
 
@@ -150,18 +152,18 @@ def test_cockpit_floodlights_reach_the_instruments_and_lining_but_stop_at_the_gl
             if index is None:
                 continue
             name = doc['materials'][part['material']]['name']
-            assert name in finish.FINISHES or name in finish.LIGHT_ONLY
+            assert name in CABIN | MODULE
             colours = accessor(doc, blob, index)
             if colours[:, :3].min() < .85:
                 lit_materials.add(name)
-    assert {'ck_panel', 'ck_console_l', 'ck_console_r', 'KP2A_cabin_liner', 'KP2A_cabin_lower'} <= lit_materials
+    assert {'ck_panel', 'ck_soft', 'KP2A_cabin_liner', 'KP2A_cabin_lower'} <= lit_materials
 
 
 def test_every_face_of_a_finish_carries_its_light_and_its_own_coordinates(flight):
     doc, blob = flight
     triangles = 0
-    finished = {i for i, m in enumerate(doc['materials']) if m['name'] in finish.FINISHES}
-    light_only = {i for i, m in enumerate(doc['materials']) if m['name'] in finish.LIGHT_ONLY}
+    finished = {i for i, m in enumerate(doc['materials']) if m['name'] in CABIN}
+    light_only = {i for i, m in enumerate(doc['materials']) if m['name'] in MODULE}
     seen = set()
     for node in doc['nodes']:
         if 'mesh' not in node:
@@ -171,7 +173,7 @@ def test_every_face_of_a_finish_carries_its_light_and_its_own_coordinates(flight
                 continue
             seen.add(prim['material'])
             colour = doc['accessors'][prim['attributes']['COLOR_0']]
-            assert (colour['componentType'], colour['type'], colour.get('normalized')) == (5123, 'VEC4', True)
+            assert (colour['componentType'], colour['type'], colour.get('normalized')) == (5123 if prim['material'] in finished else 5121, 'VEC4', True)
             attrs = prim['attributes']
             triangles += doc['accessors'][prim.get('indices', attrs['POSITION'])]['count']//3
             if prim['material'] in finished:

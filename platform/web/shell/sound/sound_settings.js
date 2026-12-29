@@ -51,6 +51,7 @@ export const droneLevels = settings => ({
   enabled: settings.enabled,
   master: settings.master * DRONE_MASTER / SOUND_DEFAULTS.master,
   aircraft: settings.aircraft,
+  traffic: settings.traffic,
   ambient: settings.ambient * DRONE_AMBIENT / SOUND_DEFAULTS.ambient,
 });
 // The interface's own sounds (InterfaceSound), as a gain on the level its tones are drawn at.

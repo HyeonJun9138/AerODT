@@ -1,30 +1,56 @@
 {
-  "title": "A350 (logo-free)",
+  "title": "A350-900",
   "source": {
-    "provider": "amvlab",
-    "url": "https://raw.githubusercontent.com/amvlab/aircraft-models/91d835e8e851b2317fe79af291c9fed6153fd525/models/A350_nologo.glb",
-    "revision": "91d835e8e851b2317fe79af291c9fed6153fd525",
-    "original_file": "models/A350_nologo.glb"
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "tools/visual_assets/airliner_types.py, tools/visual_assets/blender/airliner_parts.py, tools/visual_assets/airliner_textures.py, tools/visual_assets/build_airliners.py"
   },
   "rights": {
-    "label": "CC-BY-4.0",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
-    "credit": "amvlab / aircraft-models",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "public_export": true,
-    "note": "Retain attribution, license link and modification notice. No manufacturer endorsement or accuracy certification."
+    "note": "Geometry, textures and livery made for this library; nothing is taken from the model that stood here before. The type name says what the shape represents. No manufacturer, operator or agency marks, and no endorsement."
   },
   "representation": "type_visualization",
   "aliases": [],
   "display": {
-    "native_extent": null,
-    "reference_extent_m": null,
-    "scale_basis": "unverified; preview auto-fit only",
-    "forward_axis": "unverified",
-    "browser_measured_extent": 67.47106988192932
+    "native_extent": [
+      66.8,
+      16.48,
+      64.769
+    ],
+    "reference_extent_m": 66.8,
+    "browser_measured_extent": 66.8,
+    "forward_axis": "+X",
+    "up_axis": "+Y",
+    "right_axis": "+Z",
+    "scale_basis": "Metres. Overall dimensions follow the published figures of the type.",
+    "length_m": 66.8,
+    "span_m": 64.75,
+    "height_m": 17.05,
+    "ground_y": -5.1,
+    "gear": "retracted"
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "authored",
+    "tool": "tools/visual_assets/build_airliners.py",
+    "note": "Black surround of the six cockpit panes, curved wing tips, two high-bypass engines.",
+    "sources": {
+      "near_body_ao.png": {
+        "bytes": 329169,
+        "sha256": "19ece31d64738bf7a163c1c55da2b1f433d47fab1c266019bd0c60e8cb47fdc2"
+      },
+      "near_wing_ao.png": {
+        "bytes": 398476,
+        "sha256": "eb94c2d2c6c8feac4dc18fafd3e77f009b18b0d3cff07db82d8412bb0b018b15"
+      },
+      "parts_near.glb": {
+        "bytes": 1638792,
+        "sha256": "c155f627f921d41a253f6e4bb4aa721dafc0acf9cd00dc9873f6d69152f76131"
+      }
+    }
   },
   "schema_version": 1,
   "asset_id": "amvlab_a350",
@@ -32,18 +58,19 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 221828,
-    "sha256": "d91061ecff300c4e8951b571a476d6fcacd4d50dceb8e1d9a80cde7fa86b19f5"
+    "bytes": 2110352,
+    "sha256": "48ed894f2aa86f1ad8e629ddb29a1edc77e4bc0270662e7398e1ba8ccf730312"
   },
   "geometry": {
     "meshes": 1,
-    "materials": 1,
+    "primitives": 5,
+    "materials": 5,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
-    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
-    "physical_dimensions_verified": false,
-    "rendered_triangles": 3710
+    "native_coordinates": "glTF right-handed, +Y up, nose +X, metres",
+    "physical_dimensions_verified": true,
+    "rendered_triangles": 56829
   },
   "validation": {
     "container": "passed",
@@ -51,13 +78,13 @@
     "browser": "passed",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 1,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "d91061ecff300c4e8951b571a476d6fcacd4d50dceb8e1d9a80cde7fa86b19f5"
+    "gltf_warnings": 0,
+    "browser_scope": "Default scene load, shader compilation and one rendered frame.",
+    "browser_sha256": "48ed894f2aa86f1ad8e629ddb29a1edc77e4bc0270662e7398e1ba8ccf730312"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 6469,
-    "sha256": "45ca686c46e7300c6744848cc9a1d384777f485fa50930fa40b009f7886db45e"
+    "bytes": 6957,
+    "sha256": "a5caa0e21907a50040b694254578add30c3601fe576db794e0f59902de0e09f7"
   }
 }

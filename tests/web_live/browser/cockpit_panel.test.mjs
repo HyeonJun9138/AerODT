@@ -52,11 +52,14 @@ test('MFD focus toggles independently and resets on close without flight command
 
 test('altitude tape retains its SVG nodes across repeated and changing samples',()=>{const p=make();p.open();p.update(state(),0);const nodes=[...p.altTicks.children];p.update(state(),200);assert.deepEqual(p.altTicks.children,nodes);const changed=state();changed.entity.altitude_m=141;p.update(changed,400);assert.equal(p.altTicks.children.length,nodes.length);for(let i=0;i<nodes.length;i++)assert.equal(p.altTicks.children[i],nodes[i]);});
 
-test('speed and altitude readouts live in the display\'s own SVG space and shrink to stay in their boxes',()=>{
+test('speed and altitude readouts live in the display\'s own SVG space and roll like a counter, written out where the wheels run out',()=>{
  const p=make();p.open();p.setUnits('si');const s=state();s.entity.altitude_m=12345;s.entity.recorded_speed_mps=144.5;p.update(s,0);
  for(const key of ['speed','altitude','heading','vertical'])assert.equal(p.readouts[key].tagName.toLowerCase(),'text',key);
- assert.equal(p.readouts.altitude.style.fontSize,'19px');assert.equal(p.readouts.speed.style.fontSize,'21px');
- s.entity.altitude_m=120;s.entity.recorded_speed_mps=5;p.update(s,200);assert.equal(p.readouts.altitude.style.fontSize,'');assert.equal(p.readouts.speed.style.fontSize,'');
+ assert.equal(p.readouts.altitude.getAttribute('data-rolled'),'false');assert.equal(p.altDrum.group.getAttribute('visibility'),'hidden');
+ assert.equal(p.readouts.speed.getAttribute('data-rolled'),'true');assert.equal(p.readouts.speed.textContent,'144.5','the whole value stays readable to a screen reader');
+ s.entity.altitude_m=120;s.entity.recorded_speed_mps=null;s.entity.ground_speed_mps=null;s.entity.velocity_ecef_mps=null;p.update(s,200);
+ assert.equal(p.readouts.altitude.getAttribute('data-rolled'),'true');assert.equal(p.altDrum.group.getAttribute('visibility'),'visible');
+ assert.equal(p.readouts.speed.getAttribute('data-rolled'),'false');assert.equal(p.readouts.speed.textContent,'—');
  const boxes=[...p.horizon.walk()].filter(n=>n.getAttribute('class')==='pfd-box');assert.equal(boxes.length,3,'speed, altitude and heading boxes');
 });
 
@@ -139,7 +142,8 @@ test('PFD input monitor is fed owner-checked commands, not observed hardware est
 
 test('tape labels keep clear of the readout boxes and missing attitude hides the bank pointer',()=>{
  const p=make();p.open();const s=state();s.entity.recorded_speed_mps=144.5;s.entity.altitude_m=12345;p.update(s,0);
- for(const group of [p.speedTicks,p.altTicks])for(const {text} of group._tickRows)if(text.getAttribute('visibility')==='visible')assert.ok(Math.abs(Number(text.getAttribute('y'))-5-PFD.cy)>26);
+ for(const group of [p.speedTicks,p.altTicks]){const slid=Number(/translate\(0 ([-\d.]+)\)/.exec(group.getAttribute('transform'))[1]);
+  for(const {text} of group._tickRows)if(text.getAttribute('visibility')==='visible')assert.ok(Math.abs(slid+Number(text.getAttribute('y'))-6-PFD.cy)>26);}
  assert.equal(p.bankPointer.getAttribute('visibility'),'visible');
  p.update({entity:{entity_id:'other'}},1);assert.equal(p.bankPointer.getAttribute('visibility'),'hidden');p.destroy();
 });

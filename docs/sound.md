@@ -122,16 +122,21 @@ soundCue('trn.fly', {duration: 1.6, distanceM});
 
 | 항목 | 내용 |
 |---|---|
+| 프로펠러 음 | 비행실과 같은 모델과 같은 엔진(`drone_sound_model.js`, `drone_sound_engine.js`)을 기종별로 쓴다. 기종의 값은 `aircraft_voice.js`의 표 하나, 기준은 KP-2A |
+| 주변 기체 | 음 하나짜리 가벼운 소리. 음높이와 크기는 같은 모델에서 구한다 |
 | 고역 | 고른 기체는 22,000/(1+거리/45) Hz, 900 Hz~8 kHz. 주변 기체는 종전 값 |
 | 도플러 | 거리 변화로 음높이를 바꾼다. 8% 안. 카메라가 한 번에 뛴 것은 속도로 보지 않는다 |
-| 순항 | 날개 음 8 dB 감소, 기체 바람은 속도의 제곱 |
-| 시동과 정지 | 올라올 때 약 1.5초, 같은 기체가 조용해질 때 약 3초에 걸쳐 음이 내려가며 사라진다 |
+| 순항 | 비행실의 모델이 정한다. KP-2A는 뒤 로터가 멈추고 앞 로터만 남는다 |
+| 시동과 정지 | 착륙한 기체의 로터는 화면과 소리 모두 6초에 걸쳐 멈춘다(`rotor_run_down.js`) |
 | 착지와 떠오름 | 300 m 안의 기체. 거리만큼 작고 어둡고 늦게. 같은 기체는 4초 안에 다시 내지 않는다 |
 | 실내 | 조종석 650 Hz, 객실 480 Hz 위를 덜고 객실은 3 dB 작다 |
 | 배속 | 4배속 절반, 8배속 이상은 고른 기체만 약 3분의 1, 일시 정지는 0.3초에 무음. 장소의 소리는 그대로 흐른다 |
 | 걸음 | 데크 걷기에서 0.7 m에 한 번, 달리면 1.1 m에 한 번 |
-| 문 | 수동 비행 기체의 문이 열리기 시작할 때와 닫히기 시작할 때. 좌석에서나 40 m 안에서 |
+| 문 | 화면의 문이 열리기 시작할 때와 닫히기 시작할 때. 지도, 계획 비행, 비행실 모두 같다(`door_motion.js`) |
+| 배터리 부족 | 조종석에 앉은 기체의 잔량이 20 % 아래로 내려갈 때 한 번. 35 %까지 충전하면 다시 알린다 |
 | 한계 | 압축기 뒤에 부드러운 천장 |
+
+비행실에서는 다른 조종사의 기체도 들린다. 1,500 m 안의 가까운 셋까지이고, 소리의 크기는 거리로 정한다(`neighbour_sounds.js`).
 
 드론과 VDT 엔진은 종전의 합성 새와 벌레 대신 같은 녹음을 쓴다. 드론 시험장은 `AMB_field`, VDT의 데크는 `AMB_vertiport`다.
 
@@ -223,12 +228,13 @@ soundCue('trn.fly', {duration: 1.6, distanceM});
 - 높이 띠와 버티포트 거리는 `ambience_mix.js` 위쪽의 점 목록이다
 - 비행 시험실의 크기와 빠르기는 `lab_sound.js` 위쪽의 상수다(`TUNNEL_OUTPUT`, 네 소리의 크기, `ROTOR_GAIN`, `EAR_NEAR_M`, `SPOOL_UP_S`, `WET`)
 - 녹음을 바꾸려면 `sound/`의 파일을 같은 이름으로 바꾸고 `sound_manifest.json`의 길이를 맞춘다
-- 시험: `interface_sound.test.mjs`, `scene_ambience.test.mjs`, `entity_sound.test.mjs`, `ground_and_transition_sound.test.mjs`, `drone_sound*.test.mjs`, `manual_sound_cues.test.mjs`, `sound_settings.test.mjs`, `ai_labs_flight_sound.test.mjs`, `library_stage_sound.test.mjs`, `flight_lab_sound.test.mjs`
+- 시험: `interface_sound.test.mjs`, `scene_ambience.test.mjs`, `entity_sound.test.mjs`, `ground_and_transition_sound.test.mjs`, `drone_sound*.test.mjs`, `manual_sound_cues.test.mjs`, `sound_settings.test.mjs`, `ai_labs_flight_sound.test.mjs`, `library_stage_sound.test.mjs`, `flight_lab_sound.test.mjs`, `aircraft_voice.test.mjs`, `test_aircraft_voice_facts.py`
+- 두 화면의 음높이와 크기 견주기: `tools/web_visualization/map_voice_check.mjs`
 - 실제 지도에서 값 보기: 주소에 `?diagnostics=1`을 붙이면 `aerodtDiagnostics.globe`로 `placeFacts()`를 불러 볼 수 있다
 
 ## 아직 넣지 않은 것
 
-- 데크 가까이의 지면 반사와 하강풍, 로터 수만큼의 음, 날개 통과 주파수 표
+- 데크 가까이의 지면 반사와 하강풍, 로터 수만큼의 음
 - 탑승 계단, 충전 연결, 탑승객 걸음 (파일은 있다)
 - 지도 바람을 실황 바람 값에서 가져오기 (`globe.soundWindMps`를 채우면 쓴다. 지금은 초속 2 m)
 - Library의 틸트 구동 소리, 로터가 없는 기체(제트기 등)의 소리

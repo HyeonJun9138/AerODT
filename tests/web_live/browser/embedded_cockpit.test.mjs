@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {routeGuidance} from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_route.js';
 import {EmbeddedCockpit, seatState} from '../../../solutions/aam/integrated_operations/ui/cockpit/embedded_cockpit.js';
 
 test('the flight room state reaches the cockpit displays as measured, and what is missing stays missing', () => {
@@ -31,6 +32,37 @@ test('an air taxi flown by hand shows its seat the tilt it reports, and in the h
   assert.deepEqual([shown.tilt_deg, shown.flight_phase], [41, 'transition_to_cruise']);
   assert.ok(Math.abs(seatState({actuator_observation: {tilts}}).telemetry.tilt_deg - 42) < 1e-9);
   assert.equal(seatState({actuator_observation: {tilts: {}}}).telemetry.tilt_deg, undefined, 'rotors that do not tilt have none');
+});
+
+test('what each rotor does reaches the displays from whichever form the flight reports it in', () => {
+  const many = seatState({multirotor: {rotor_ids: ['R01', 'R02'], rotors: {rpm: [900, 910], thrust_n: [500, 505], failed: [false, true]},
+    battery: {soc_pct: 60, power_w: 131000, voltage_v: 700, current_a: 187}}, battery_pct: 60});
+  const packet = many.entity.actuator_observation;
+  assert.deepEqual([packet.schema_version, packet.rotors.R02.thrust_n, packet.rotors.R02.failed], [1, 505, true]);
+  assert.ok(Math.abs(packet.rotors.R01.speed_radps * 30 / Math.PI - 900) < 1e-9);
+  assert.equal(many.telemetry.energy.power_w, 131000);
+  // VehicleTwin wires its drives front right, rear left, front left, rear right.
+  const drives = [820, 700, 815, 705].map((rpm, i) => ({rpm, thrust_n: 1000 + i}));
+  const own = seatState({vdt: {drives, tilt_from_vertical_deg: [10, 12], tilt_target_from_vertical_deg: [15, 15], tilt_rate_deg_s: [2, 2],
+    aero: {tas_mps: 21, beta_deg: 3}}, north_mps: 20, east_mps: 0, climb_mps: 1});
+  const rotors = own.entity.actuator_observation.rotors;
+  assert.deepEqual(['FL', 'FR', 'RL', 'RR'].map(name => Math.round(rotors[`Prop_${name}_actuator`].speed_radps * 30 / Math.PI)), [815, 820, 700, 705]);
+  assert.ok(Math.abs(own.entity.actuator_observation.tilts.FR.actual_rad * 180 / Math.PI - 12) < 1e-9);
+  assert.deepEqual([own.entity.airspeed_mps, own.entity.recorded_speed_mps, own.entity.sideslip_deg], [21, 21, 3]);
+  assert.equal(seatState({rotors_rpm: [1, 2]}).entity.actuator_observation, undefined, 'an average alone is no reading of a rotor');
+});
+
+test('the flight room gives the map its own place, the way ahead and the time since the start', () => {
+  const scenario = {waypoints: [{id: 'a', north_m: 1000, east_m: 0}, {id: 'b', north_m: 1000, east_m: 1000}]};
+  const shown = seatState({time_s: 65, north_m: 500, east_m: 20, heading_deg: 0, north_mps: 30, east_mps: 0, mission: {index: 0}}, scenario);
+  assert.deepEqual(shown.mission.route_points.map(point => point.name), ['HOME', 'WP 1', 'WP 2']);
+  assert.equal(shown.mission.next_waypoint, 'WP 1');
+  const cue = routeGuidance(shown.entity, shown.mission);
+  assert.ok(Math.abs(cue.distanceM - Math.hypot(500, 20)) < .5, 'as far as it is in the room');
+  assert.ok(Math.abs(Math.abs(cue.crossTrackM) - 20) < .1);
+  assert.deepEqual(shown.mission.timing, {elapsed_clock: true, now_s: 65});
+  assert.equal(shown.nearby, undefined, 'no traffic is reported, which is not an empty sky');
+  assert.equal(seatState({time_s: 1}, scenario).entity.latitude_deg, undefined, 'no position is made up');
 });
 
 function rig() {
@@ -83,4 +115,18 @@ test('the drone flight room draws its pilot seat with the cockpit the map uses a
   assert.doesNotMatch(glass, /new C\.Texture|Material\.fromType|keyPositions/);
   const view = read('solutions/aam/integrated_operations/ui/cockpit/cockpit_view.js');
   assert.match(view, /embedded/);
+});
+
+test('a view asked for while the first picture after a change is still being drawn is not lost', () => {
+  const made = [], seat = Object.assign(Object.create(EmbeddedCockpit.prototype), {
+    view: {seatCurtain: {style: {}}, panel: {root: {style: {}}}}});
+  seat.cover(() => made.push('seat'));
+  seat.turn(0); seat.turn(10000);
+  assert.deepEqual(made, ['seat']);
+  seat.cover(() => made.push('chase'));
+  seat.turn(20000);
+  assert.equal(seat.view.seatCurtain.style.opacity, '1');
+  seat.turn(30000); seat.turn(30033);
+  assert.deepEqual(made, ['seat', 'chase']);
+  assert.equal(seat.view.seatCurtain.style.opacity, '0');
 });

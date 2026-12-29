@@ -15,7 +15,8 @@
 
 민간 9개: A320, A350, A380, B737, B787, 범용 eVTOL, 드론, NASA X-57, ProjectAirSim AirTaxi.
 AirTaxi는 AeroDT 시뮬레이터가 쓰는 model package의 링크 배치를 그대로 Unreal에서 내보낸 것이라 크기와 축이 측정값이다.
-Global Hawk는 NASA 연구용 외형이며 실제 작전용 도색이나 센서 구성을 보증하지 않는다.
+A320, A350, A380, B737, B787은 공개 제원(길이, 폭, 높이) 그대로 이 저장소에서 만든 형상이다(`tools/visual_assets/build_airliners.py`). 단위는 미터, 기수는 +X.
+Global Hawk도 RQ-4B의 공개 제원(폭 39.9 m, 길이 14.5 m, 높이 4.7 m)으로 직접 만든 형상이다(`tools/visual_assets/build_global_hawk.py`).
 위성/우주정거장 78개: ICDCDT 50개, 추가 NASA 27개, AeroDT 자체 제작 Starlink V2 Mini 1개. 동일 형상의 위성군 매핑은 aliases로 보존한다.
 위성의 exact/series/family는 이전 프로젝트의 식별 매핑이며 3D 형상의 정밀도 인증이 아니다.
 
@@ -31,11 +32,11 @@ Cluster II, CNOFS, Polar, Van Allen은 전체 장면에 맞춘 썸네일에서 �
 ## 권리 및 보정
 
 NASA는 공급처의 자료 이용 지침을 보존한다. 상표, 로고, 제3자 권리 및 보증 표현은 별도 검토한다.
-amvlab는 CC BY 4.0 출처표시, 라이선스 링크와 수정 이력 표시가 필요하다.
+amvlab의 드론과 eVTOL은 CC BY 4.0 출처표시, 라이선스 링크와 수정 이력 표시가 필요하다.
 SpaceTwin 자체 제작 4개 형상과 GOES-R 1개는 권리 재확인 전까지 공개 후보 색인에서 제외했다.
 Starlink V2 Mini는 공개 치수(몸체 4.1 m, 날개 폭 약 30 m, 면적 116 m²)로 이 저장소에서 직접 만든 형상이라 공개 후보에 넣었다(`tools/visual_assets/build_starlink_v2_mini.py`). 세부 부품 치수는 사진 기반 추정이다. 로고는 없고 상표는 소유자의 것이다.
 Fab 원본은 아직 미획득이며 EULA 동의/계정 절차 및 Unreal/FBX 변환이 남아 있다. No-AI 표시도 보존했다.
-Terra 외부 텍스처, A320/GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 문제는 원본을 보존하고 보정했다.
+Terra 외부 텍스처, GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 문제는 원본을 보존하고 보정했다.
 누락 texture/UV 면은 기본 색상을 사용한다. GOES-R의 정의되지 않은 법선은 조명용 대체값으로 처리했다.
 보정 후 형상 위치는 유지하지만 재질과 조명이 원본과 동일하다고 보장하지 않는다.
 
@@ -45,18 +46,18 @@ Terra 외부 텍스처, A320/GOES-R 법선과 색상, Jason/Jason-2/QuikSCAT UV 
 
 | ID | 이름 | 분류 | 표시 성격 |
 |---|---|---|---|
-| amvlab_a320 | A320 (logo-free) | aircraft/civilian | type_visualization |
-| amvlab_a350 | A350 (logo-free) | aircraft/civilian | type_visualization |
-| amvlab_a380 | A380 (logo-free) | aircraft/civilian | type_visualization |
-| amvlab_b737 | B737 (logo-free) | aircraft/civilian | type_visualization |
-| amvlab_b787 | B787 (logo-free) | aircraft/civilian | type_visualization |
+| amvlab_a320 | A320 | aircraft/civilian | type_visualization |
+| amvlab_a350 | A350-900 | aircraft/civilian | type_visualization |
+| amvlab_a380 | A380-800 | aircraft/civilian | type_visualization |
+| amvlab_b737 | B737-800 | aircraft/civilian | type_visualization |
+| amvlab_b787 | B787-8 | aircraft/civilian | type_visualization |
 | amvlab_drone | drone (logo-free) | aircraft/civilian | generic |
 | amvlab_evtol | EVTOL (logo-free) | aircraft/civilian | generic |
 | joby_s4 | Joby S4 eVTOL | aircraft/civilian | specific |
 | kp2a | KP-2A UAM airframe | aircraft/civilian | specific |
 | projectairsim_airtaxi | ProjectAirSim AirTaxi (quad tiltrotor UAM) | aircraft/civilian | specific |
 | x_57 | X-57 | aircraft/civilian | mission_visualization |
-| global_hawk | Global Hawk | aircraft/military | research_livery_military_origin |
+| global_hawk | Global Hawk | aircraft/military | type_visualization |
 | ace | Advanced Composition Explorer | spacecraft/satellites | mission_visualization |
 | acrimsat | Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A) | spacecraft/satellites | mission_visualization |
 | aim | Aeronomy of Ice in the Mesosphere | spacecraft/satellites | mission_visualization |

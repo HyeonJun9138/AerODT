@@ -41,15 +41,29 @@ export function airframeUniforms(C,scene){
 // vector needed to clear a released model. A replay without recorded
 // commands stays at the authored neutral pose.
 const heldHands=new WeakMap();
+const handsOf=model=>model&&!model.isDestroyed?.()?model.customShader?.uniforms?.u_kp2Hands?.value:undefined;
+// Puts the pilot's hands of this aircraft where the stick and the lever stand ({pitch, roll, yaw, throttle}). The one
+// writer of the pose: the map's flown aircraft (updatePilotHands) and the flight room's own come through here.
+export function poseHands(model,controls) {
+  const hands=handsOf(model);
+  if (!hands) return;
+  const angles=stickAngles(controls??{});
+  // All four stops are within +/-30 degrees. Send sine once per frame
+  // and recover the positive cosine, including on lower-precision GPUs.
+  hands.x=Math.sin(angles.pitch);
+  hands.y=Math.sin(angles.roll);
+  hands.z=Math.sin(angles.yaw);
+  hands.w=Number.isFinite(controls?.throttle)?Math.sin(leverAngle(controls.throttle)):0;
+}
 export function updatePilotHands(globe) {
   const state=globe.cockpit?.readControls?.();
-  let hands;
+  let hands,flown;
   if (state && state.active!==false) {
     const single=state.entity_id==='preview:selected-flight';
     const rig=single?globe.flightLayer:globe.items?.get(state.entity_id);
     const sample=single?rig?.sample:rig&&globe.entityScene?.manualSample?.(rig);
     const model=rig?.model;
-    if (sample?.manual && model && !model.isDestroyed?.()) hands=model.customShader?.uniforms?.u_kp2Hands?.value;
+    if (sample?.manual) hands=handsOf(flown=model);
   }
   const last=heldHands.get(globe);
   if (last!==hands) {
@@ -57,20 +71,19 @@ export function updatePilotHands(globe) {
     if (hands) heldHands.set(globe,hands);
     else heldHands.delete(globe);
   }
-  if (!hands) return;
-  const angles=stickAngles(state);
-  // All four stops are within +/-30 degrees. Send sine once per frame
-  // and recover the positive cosine, including on lower-precision GPUs.
-  hands.x=Math.sin(angles.pitch);
-  hands.y=Math.sin(angles.roll);
-  hands.z=Math.sin(angles.yaw);
-  hands.w=Number.isFinite(state.throttle)?Math.sin(leverAngle(state.throttle)):0;
+  if (hands) poseHands(flown,state);
 }
 
 export function applyPanelState(model,{brightness=1,warning=false,caution=false,inside=false}={}){
   if(!model||model.isDestroyed?.())return false;
-  const p=model.customShader?.uniforms?.u_kp2Panel?.value;
-  if(!p)return false;
+  const shader=model.customShader,p=shader?.uniforms?.u_kp2Panel?.value;
+  if(!p){
+    // The other aircraft wear the seat's shader (seat_glass.js): the panel's brightness is one number there.
+    const held=shader?.uniforms?.u_seatPanel,level=saturate(finite(brightness,1));
+    if(!held||!inside||held.value===level)return false;
+    shader.setUniform('u_seatPanel',level);
+    return true;
+  }
   const x=saturate(finite(brightness,1)), y=warning?1:0, z=caution?1:0, w=inside?1:0;
   if(p.x===x&&p.y===y&&p.z===z&&p.w===w)return false;
   p.x=x;p.y=y;p.z=z;p.w=w;
@@ -479,9 +492,10 @@ void applyKp2Finish(FragmentInput fsInput,inout czm_modelMaterial m,float inside
     // the inlaid legends and control surfaces receive the local night wash.
     float backlight=(1.-smoothstep(.04,.48,day))*power;
     // Small lettering occupies a fraction of a texel in the wider views.
-    // Recover the low end of the emissive mask without lifting black areas.
+    // Recover the low end of the emissive mask without lifting black areas: a painted face holds up to
+    // .006 of picture noise, which came out as a teal wash and as streaks across the lettering.
     if(backlight>0. && (id==26. || id==37.)){
-        m.emissive+=sqrt(max(m.emissive,vec3(0.)))*vec3(1.35,2.05,1.8)*backlight;
+        m.emissive+=sqrt(max(m.emissive-.006,vec3(0.)))*vec3(1.35,2.05,1.8)*backlight;
     }
     if(abs(id-26.)<.5 && tag.y>.5){
         // The faceplate is in the roof's shadow. Preserve the inlaid

@@ -26,11 +26,11 @@ from PIL import Image
 
 from build_ground_doors import matrix as node_matrix, split as split_at_plane, triangles as triangulate
 from kp2a_baggage_bay import fit_baggage_bay
-from kp2a_boom_fairing import fair_booms
 from kp2a_cabin_finish import finish_cabin
 from kp2a_cabin_liner import fit_liner
 from kp2a_cabin_lining import line_cabin
 from kp2a_propeller_blades import shape_blades
+from kp2a_remodel import boom_fairing_record, fit_parts, fit_skins, parts_path
 from kp2a_scale import LAYOUT_METRES_PER_UNIT
 from kp2a_tilt_nacelle import fit_nacelle
 from kp2a_detail_geometry import MeshBatch, blade_tip_overlay, link_endpoints, segment_matrix, unit
@@ -872,9 +872,11 @@ def build_refined(input_path, output_path, metadata_path, *, expected_sha256):
     mats = material_palette(doc, binary)
     flight = meta["flight_visual"]
     display_scale = flight["display_extent_m"] / flight["measured_extent_m"]
-    # Exterior surfaces (2026-11-24): booms in the wing's paint with fillets into the wing, and blades shaped from
-    # a hover rotor design. Both run before the rotor finish so tip paint, blur and exposure follow the new blades.
-    boom_fairing = fair_booms(doc, binary, worlds)
+    # The airframe's skins are modelled in Blender (2026-12-29, kp2a_remodel.py); every later step that seats something
+    # on the wing, a boom or the fuselage projects onto them. The blades are shaped from a hover rotor design before
+    # the rotor finish, so tip paint, blur and exposure follow them.
+    parts = parts_path(input_path.parent)
+    airframe_parts = fit_skins(doc, binary, worlds, parts)
     turns = {rotor["name"].split("PublicParts_")[-1]: rotor["turn"] for rotor in flight["rotors"]["nodes"]}
     # The blades keep the shape they were designed with for the 13.2 m display (tip radius 1.4946 m, 1,120 rpm); at
     # the true size they are drawn 0.758 as large (D 2.26 m, VDT DB rotor 2.288 m). Redesigning them for the VDT mass
@@ -903,6 +905,7 @@ def build_refined(input_path, output_path, metadata_path, *, expected_sha256):
     baggage_bay = fit_baggage_bay(doc, binary)
     remove_superseded_tilt_shafts(doc, binary)
     links, rotor_visuals, joint = add_mechanics(doc, binary, worlds, mats, display_scale)
+    airframe_parts["fittings"] = fit_parts(doc, binary, world_matrices(doc), parts)
     repaired_normals = normalize_legacy_normals(doc, binary)
     validate_doc(doc)
     if sha(input_path) != expected_sha256 or metadata_path.read_bytes() != metadata_before:
@@ -924,7 +927,8 @@ def build_refined(input_path, output_path, metadata_path, *, expected_sha256):
                       visual_refinement="kp2a_20261124; layered paint, booms painted like the wing with fillets into it, blades shaped from a hover rotor design (ideal twist, CT/sigma chord, cambered sections), a round front tilt cowl whose drum turns in a boom-tip cradle between rounded fork lugs, contoured cabin, painted hinge fairings and flush paddle handles on the doors, side marks aft of the doors, beacons, antennas, pitot and static ports, and an engineered front tilt joint (boom fork on spherical bearings, hollow Ti spindle, dual EMAs)",
                       inherited_normals_repaired=repaired_normals, cabin_lining=cabin_lining,
                       cabin_liner=cabin_liner, baggage_bay=baggage_bay, cabin_people=cabin_people,
-                      boom_fairing=boom_fairing, propeller_blades=propeller_blades, exterior_trim=exterior_trim,
+                      airframe_parts=airframe_parts, boom_fairing=boom_fairing_record(airframe_parts["fittings"]),
+                      propeller_blades=propeller_blades, exterior_trim=exterior_trim,
                       landing_gear=landing_gear)
         flight["rotors"]["tilt"]["links"] = links
         flight["rotors"]["tilt"]["joint"] = joint

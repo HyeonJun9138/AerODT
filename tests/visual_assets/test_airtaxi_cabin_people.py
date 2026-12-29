@@ -122,6 +122,15 @@ def test_aft_bulkhead_clears_both_occupied_seats(variant):
             assert (min(body[:, :, 0].min(), chair[:, :, 0].min()) - wall_x) * metres > .01, seat
             assert abs(wall_x - aft_edge) * metres < .03, 'the wall meets the aft end of the floor'
 
+    if variant == 'flight':
+        # The lining's own bulkhead (cabin_liner.py, 2026-12-29) closes the cabin at the aft end of the floor.
+        wall = glb_scene.triangles(doc, blob, lambda name, mat: name == 'Cabin_liner_cabin')
+        floor_y = nodes['Cabin_passenger_01']['translation'][1]
+        for y in (.2, .6, 1.0, 1.4):
+            for z in (-.25, 0, .25):
+                face_x = -glb_scene.cast(wall, [0, floor_y + y / metres, z / metres], [-1, 0, 0])
+                assert abs(face_x - aft_edge) * metres < .03, (y, z)
+        return
     # The centre access panel and its handle stay on the forward face of the wall.
     for name, material in [('Premium_rear_access_panel', 'shell'), ('Premium_rear_panel_grip', 'metal')]:
         _, y, z = nodes[name]['translation']

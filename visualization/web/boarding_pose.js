@@ -28,7 +28,7 @@ export function stepLegs(p,scale) {
   // Support both feet. The lowest reachable hip height wins in double stance.
   const maxHip=foot=>foot.y+Math.sqrt(Math.max(.001,reach**2-foot.z**2));
   const duck=p.duck, bend=p.sit;
-  const hip=Math.min(mix(.898-.311*duck-.011*Math.cos(2*Math.PI*p.step),p.seatHeight+.085,bend),
+  const hip=Math.min(mix(.898-.311*duck-.011*Math.cos(2*Math.PI*p.step),(p.seat_m?p.seat_m/scale:p.seatHeight)+.085,bend),
                      maxHip(l),maxHip(r));
   for(const a of [l,r]){
     const down=hip-a.y, d=Math.hypot(down,a.z);

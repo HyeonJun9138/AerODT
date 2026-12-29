@@ -12,7 +12,7 @@ from asset_library import LIBRARY, SOURCES, add_asset, prepare_model, rebuild_ca
 NASA_REV = "11ebb4ee043715aefbba6aeec8a61746fad67fa7"
 AMV_REV = "91d835e8e851b2317fe79af291c9fed6153fd525"
 NASA_FOLDERS = {
-    "global_hawk": "Global Hawk", "x_57": "X-57",
+    "x_57": "X-57",
     "ace": "Advanced Composition Explorer", "aim": "Aeronomy of Ice in the Mesosphere",
     "acrimsat": "Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A)",
     "cluster_ii": "Cluster II", "cnofs": "Communication and Navigation Outage Forecast System (CNOFS)",
@@ -78,13 +78,13 @@ def download_all():
             if git_hash != candidates[0]["sha"]:
                 raise ValueError("pinned Git blob hash mismatch")
             output, conversion = prepare_model(original, repair=asset_id in ("jason_2", "quikscat"))
-            category = "aircraft/military" if asset_id == "global_hawk" else "aircraft/civilian" if asset_id == "x_57" else "spacecraft/satellites"
+            category = "aircraft/civilian" if asset_id == "x_57" else "spacecraft/satellites"
             meta = {
                 "title": folder, "source": {"provider": "nasa", "url": url, "revision": NASA_REV, "original_file": path},
                 "rights": {"label": "NASA media guidelines", "url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
                     "credit": "NASA 3D Resources; individual contributor credit should be retained where supplied",
                     "public_export": True, "note": "NASA repository asset declaration applies; no endorsement. Logos and third-party rights remain separate. Repository meta.json also names NOSA 1.3; retained for review."},
-                "representation": "research_livery_military_origin" if asset_id == "global_hawk" else "generic" if asset_id == "cubesat_2u" else "mission_visualization",
+                "representation": "generic" if asset_id == "cubesat_2u" else "mission_visualization",
                 "display": {"native_extent": None, "reference_extent_m": None, "scale_basis": "unverified; preview auto-fit only", "forward_axis": "unverified"},
                 "aliases": [],
             }
@@ -93,7 +93,8 @@ def download_all():
             results.append(asset_id)
         except Exception as exc:
             pending.append({"asset_id": asset_id, "source": url, "reason": str(exc)})
-    for name in ["A320", "A350", "A380", "B737", "B787", "EVTOL", "drone"]:
+    # The airliners and the Global Hawk are made here (build_airliners.py, build_global_hawk.py) and are not collected.
+    for name in ["EVTOL", "drone"]:
         asset_id = "amvlab_" + name.lower()
         path = f"models/{name}_nologo.glb"
         url = raw_url("amvlab/aircraft-models", AMV_REV, path)
@@ -104,9 +105,9 @@ def download_all():
                 "rights": {"label": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/",
                     "credit": "amvlab / aircraft-models", "public_export": True,
                     "note": "Retain attribution, license link and modification notice. No manufacturer endorsement or accuracy certification."},
-                "representation": "generic" if name in ("EVTOL", "drone") else "type_visualization",
+                "representation": "generic",
                 "aliases": [], "display": {"native_extent": None, "reference_extent_m": None, "scale_basis": "unverified; preview auto-fit only", "forward_axis": "unverified"}}
-            output, conversion = prepare_model(original, repair=name == "A320")
+            output, conversion = prepare_model(original, repair=False)
             meta["conversion"] = conversion
             add_asset(LIBRARY, asset_id, "aircraft/civilian", output, meta)
             results.append(asset_id)

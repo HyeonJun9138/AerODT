@@ -179,7 +179,7 @@ class MeshBatch:
                     p = c.copy();p[axis] += sign * h[axis]
                     p[others[0]] += a * h[others[0]];p[others[1]] += b * h[others[1]]
                     corners.append(p)
-                if sign < 0: corners.reverse()
+                if (sign < 0) != (axis == 1): corners.reverse()      # across y the other two axes run the other way round
                 self.quad(*corners, normals=[normal] * 4)
 
     def polyline(self, points, radius, segments=10):

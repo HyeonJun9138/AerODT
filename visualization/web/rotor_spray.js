@@ -1,4 +1,6 @@
 import {GEAR_BEAM_GLSL} from './airframe_lighting.js';
+import {WIDE_ROTOR_CHANNELS} from './rotor_spin.js';
+import {deckUnder,rotorDisks,rotorNodes,rotorSmear} from './rotor_disks.js';
 
 export const SPRAY_SHADER=`
 ${GEAR_BEAM_GLSL}
@@ -15,15 +17,15 @@ float precipitationBeam(vec3 pos){
 // Only the extra quads are seeded above one. Keep the bound on the same
 // camera-relative sphere as falling precipitation. A short wet sheet and
 // lighter snow curls drift with the same wind as the surrounding drops.
-uniform vec4 u_washFL;
-uniform vec4 u_washFR;
-uniform vec4 u_washRL;
-uniform vec4 u_washRR;
+// One foot of a wash per rotor, however many: the quads are shared out between them.
+uniform vec4 u_washFoot[${WIDE_ROTOR_CHANNELS}];
+uniform vec3 u_washRotors;   // how many, and against KP-2A's: their size, and how far off the sheet is seen
 void sprayMotion(vec4 seed,mat3 localToEye) {
-  vec4 hub=seed.x<.5?(seed.x<.25?u_washFL:u_washFR):(seed.x<.75?u_washRL:u_washRR);
   gl_Position=vec4(2.,2.,2.,1.);
   v_drop=vec4(0.);
   v_shape=vec4(0.);
+  if(u_washRotors.x<1.)return;
+  vec4 hub=u_washFoot[int(min(seed.x*u_washRotors.x,u_washRotors.x-1.))];
   if(hub.w<.005)return;
   float rain=u_particleFlow.z,snow=u_particleFlow.w;
   float flake=step(rain/max(.0001,rain+snow),fract(seed.y*77.87+seed.x*35.73));
@@ -44,10 +46,10 @@ void sprayMotion(vec4 seed,mat3 localToEye) {
   vec2 drift=u_particleFlow.xy*mix(.09,.24,flake);
   float dt=age/rate;
   vec3 pos=hub.xyz;
-  pos.xy+=axis*(.48+lengthM*travel+seed.w*.92)+drift*dt;
+  pos.xy+=axis*((.48+seed.w*.92)*u_washRotors.y+lengthM*travel)+drift*dt;
   pos.z+=.025+heightM*(4.*age*(1.-age))*(.66+.34*age);
   float d=length(pos);
-  visibility*=(1.-smoothstep(18.,26.,d))*smoothstep(1.6,4.2,d);
+  visibility*=(1.-smoothstep(18.,26.,d/u_washRotors.z))*smoothstep(1.6,4.2,d);
   if(visibility<.018)return;
   vec3 velocity=vec3(drift+axis*(lengthM*(1.37-.74*age)*rate),heightM*(4.-8.*age)*rate);
   vec4 cp=czm_projection*vec4(localToEye*pos,1.);
@@ -76,53 +78,23 @@ void sprayMotion(vec4 seed,mat3 localToEye) {
 }
 `;
 
-// Rendering only. Position the near-surface sheet from the visible KP-2
-// hubs, the pitch of each shaft and the actual pilot-detail pavement.
+// Rendering only. Position the near-surface sheet from the visible hubs,
+// the pitch of each shaft and the actual pilot-detail pavement.
 // This is a visual cue, not a predicted wind field or a force on the vehicle.
-const CHANNEL=['x','y','z','w'];
+const KP2_RADIUS_M=1.133;   // as drawn; the sheet was drawn for it
+// A wider aircraft is looked at from further off, and its spray is seen from there. KP-2A's hubs lie 3.3 m round their middle.
+const KP2_ROUND_M=3.6,FAR_MOST=2.2;
 const smooth=(a,b,x)=>{
   const q=Math.min(1,Math.max(0,(x-a)/(b-a)));
   return q*q*(3-2*q);
 };
 
-function attach(rig) {
-  const {model,rotors}=rig;
-  const spec=(rotors?.legacy??rotors)?.spinning;
-  if(spec?.length!==4||!model.getNode)return null;
-  const datum=model.getNode('Flight_ground_datum');
-  const left=model.getNode('KP2_front_L'),right=model.getNode('KP2_front_R');
-  if(!datum||!left||!right)return null;
-  const hubs=[];
-  for(const {name,exposure_channel:i} of spec){
-    const blade=model.getNode(name);
-    if(!blade||!Number.isInteger(i)||i<0||i>3||hubs[i])return null;
-    hubs[i]={blade,mount:i===0?left:i===1?right:null};
-  }
-  return {datum,hubs};
+// How far the furthest hub is from the middle of them all (m).
+function roundOf(disks){
+  const n=disks.length||1,mid=k=>disks.reduce((sum,{hub})=>sum+hub[k],0)/n,x=mid('x'),y=mid('y'),z=mid('z');
+  return disks.reduce((most,{hub})=>Math.max(most,Math.hypot(hub.x-x,hub.y-y,hub.z-z)),0);
 }
 
-// The deck material is only alive for the two nearest ports. Guard both its
-// actual vertical plane and the bounds in the deck's own, possibly rotated,
-// texture coordinates. Never assume that ellipsoid height is AGL.
-export function surface(C,decks,m,local) {
-  for(const {deck,worldToDeck,turn,painted} of decks.values()){
-    if(!deck?.ready||deck.show===false||!worldToDeck||!painted)continue;
-    C.Matrix4.getTranslation(m,local);
-    C.Matrix4.multiplyByPoint(worldToDeck,local,local);
-    if(local.z<-.45||local.z>=8)continue;
-    const x=local.x*turn.cos+local.y*turn.sin-painted.origin_m[0];
-    const y=local.y*turn.cos-local.x*turn.sin-painted.origin_m[1];
-    const margin=Math.min(x,y,painted.width_m-x,painted.depth_m-y);
-    if(margin>3)return (1-smooth(.15,8,local.z))*smooth(3,10,margin);
-  }
-  return 0;
-}
-
-// glTF +Y is up and +Z is starboard. Cesium maps them to +Z and -Y.
-function intoBody(p,scale){
-  const z=p.z;
-  p.x*=scale;p.z=p.y*scale;p.y=-z*scale;
-}
 function intoENU(p,east,north,up){
   const x=p.x,y=p.y,z=p.z;
   p.x=x*east.x+y*east.y+z*east.z;
@@ -133,11 +105,10 @@ function intoENU(p,east,north,up){
 export class RotorSpray {
   constructor(C) {
     this.C=C;
-    this.sources=[new C.Cartesian4(),new C.Cartesian4(),new C.Cartesian4(),new C.Cartesian4()];
-    const [u_washFL,u_washFR,u_washRL,u_washRR]=this.sources;
-    this.uniforms={u_washFL,u_washFR,u_washRL,u_washRR,
+    this.sources=Array.from({length:WIDE_ROTOR_CHANNELS},()=>new C.Cartesian4());
+    this.rotors={x:0,y:1,z:1};
+    this.uniforms={u_washFoot:this.sources,u_washRotors:this.rotors,
       u_sprayEye:new C.Cartesian4(),u_sprayNose:new C.Cartesian4(),u_sprayTop:new C.Cartesian4()};
-    this.bindings=new WeakMap();
     this.point=new C.Cartesian3();this.axis=new C.Cartesian3();
     this.local=new C.Cartesian3();this.up=new C.Cartesian3();
   }
@@ -155,49 +126,42 @@ export class RotorSpray {
   }
 
   update(rig,decks,eye,east,north) {
-    for(const h of this.sources)h.w=0;
+    this.rotors.x=0;
     const model=rig?.model;
     if(!model?.show||!model.ready||!decks?.size||model.isDestroyed?.())return;
-    // Same four filtered per-shaft values as the actual motion-blur meshes.
-    const spin=model.customShader?.uniforms?.u_rotorExposure?.value;
-    const m=model.modelMatrix,scale=model.scale;
-    if(!spin||!m||!(scale>0)||Math.max(spin.x,spin.y,spin.z,spin.w)<=.15)return;
+    const nodes=rotorNodes(rig.rotors),m=model.modelMatrix;
+    // The filtered per-shaft values of the actual motion-blur meshes.
+    if(!m||nodes.length>WIDE_ROTOR_CHANNELS||!nodes.some(n=>rotorSmear(model,n.exposure_channel)>.15))return;
     const x=m[12]-eye.x,y=m[13]-eye.y,z=m[14]-eye.z;
-    const fade=1-smooth(22,40,Math.hypot(x,y,z));
-    if(!fade)return;
-    const {C,point:p,axis,local,up}=this,M=C.Matrix4;
-    const amount=fade*surface(C,decks,m,local);
-    if(!amount||!rig.rotors)return;
-    if(!this.bindings.has(model))this.bindings.set(model,attach(rig));
-    const attached=this.bindings.get(model);
-    if(!attached)return;
+    const away=Math.hypot(x,y,z);
+    if(away>40*FAR_MOST)return;
+    const {C,point:p,axis,local,up}=this;
+    const deck=deckUnder(C,decks,m,local);
+    if(!deck||deck.height>=8)return;
+    const drawn=rotorDisks(C,model,nodes),far=Math.min(FAR_MOST,Math.max(1,roundOf(drawn)/KP2_ROUND_M));
+    const amount=(1-smooth(22,40,away/far))*(1-smooth(.15,8,deck.height))*smooth(3,10,deck.margin);
+    if(!amount)return;
     up.x=east.y*north.z-east.z*north.y;
     up.y=east.z*north.x-east.x*north.z;
     up.z=east.x*north.y-east.y*north.x;
-    const ground=x*up.x+y*up.y+z*up.z-local.z;
-    for(let i=0;i<4;i++){
-      const intensity=smooth(.15,.87,spin[CHANNEL[i]]);
+    const ground=x*up.x+y*up.y+z*up.z-deck.height;
+    let count=0,radius=0;
+    for(const rotor of drawn){
+      const h=this.sources[count++];
+      h.w=0;radius=Math.max(radius,rotor.radius_m);
+      const intensity=smooth(.15,.87,rotorSmear(model,rotor.channel));
       if(!intensity)continue;
-      const {blade,mount}=attached.hubs[i],datum=attached.datum.matrix;
-      M.getTranslation(blade.matrix,p);
-      axis.x=blade.matrix[4];axis.y=blade.matrix[5];axis.z=blade.matrix[6];
-      if(mount) {
-        M.multiplyByPoint(mount.matrix,p,p);
-        M.multiplyByPointAsVector(mount.matrix,axis,axis);
-      }
-      M.multiplyByPoint(datum,p,p);
-      M.multiplyByPointAsVector(datum,axis,axis);
-      intoBody(p,scale);intoBody(axis,1);
-      M.multiplyByPointAsVector(m,p,p);
-      M.multiplyByPointAsVector(m,axis,axis);
-      // Subtract camera and model in double precision, upload metres only.
-      p.x+=x;p.y+=y;p.z+=z;
+      // Subtract the camera in double precision, upload metres only.
+      p.x=rotor.hub.x-eye.x;p.y=rotor.hub.y-eye.y;p.z=rotor.hub.z-eye.z;
+      axis.x=rotor.axis.x;axis.y=rotor.axis.y;axis.z=rotor.axis.z;
       intoENU(p,east,north,up);intoENU(axis,east,north,up);
-      const normal=axis.z/Math.hypot(axis.x,axis.y,axis.z);
-      if(!(normal>.72)||!(p.z>ground))continue;
-      const ray=(p.z-ground)/axis.z,h=this.sources[i];
+      if(!(axis.z>.72)||!(p.z>ground))continue;
+      const ray=(p.z-ground)/axis.z;
       h.x=p.x-ray*axis.x;h.y=p.y-ray*axis.y;h.z=ground;
-      h.w=amount*intensity*smooth(.72,.98,normal);
+      h.w=amount*intensity*smooth(.72,.98,axis.z);
     }
+    this.rotors.x=count;this.rotors.z=far;
+    const size=radius/KP2_RADIUS_M;
+    this.rotors.y=!(size>0)||Math.abs(size-1)<.02?1:Math.min(4,Math.max(.6,size));
   }
 }

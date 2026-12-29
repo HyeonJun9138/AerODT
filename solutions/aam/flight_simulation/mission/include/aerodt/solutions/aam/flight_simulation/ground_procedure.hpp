@@ -146,6 +146,7 @@ class GroundProcedure {
   // Where the pilot goes after a taxi or a robot: the pad, or the gate with or without people to get off.
   [[nodiscard]] GroundStage AfterTransport(bool inbound) const;
   [[nodiscard]] engine::runtime::DeckGuidance DriveGuidance(const State& state) const;
+  [[nodiscard]] bool Plugged() const;
 
   GroundHandled& flight_;
   std::vector<std::shared_ptr<GateStand>> stands_;

@@ -245,6 +245,24 @@ export function interpolateFlight(from, to, fraction) {
   }
   if (to.rotors_rpm) pose.rotors_rpm = jointAngles(from.rotors_rpm, to.rotors_rpm, t);
   if (to.surface_deg) pose.surface_deg = jointAngles(from.surface_deg, to.surface_deg, t);
+  if (to.control_surface_deg) pose.control_surface_deg = jointAngles(from.control_surface_deg, to.control_surface_deg, t);
+  // Everything on a deck moves by the clock of the flight: the walkers, the crew and the carrier.
+  if ((to.vdt || to.ground_service) && Number.isFinite(from.time_s) && Number.isFinite(to.time_s))
+    pose.time_s = from.time_s + t*(to.time_s-from.time_s);
+  // The empty carrier's wheel and motor speeds use distance per display second.
+  // The odometer changes reference when docking, so never blend across phases.
+  const a = from.ground_service?.carrier, b = to.ground_service?.carrier;
+  if (a && b && a.equipment === b.equipment && a.phase === b.phase && a.inbound === b.inbound) {
+    const carrier = {...b};
+    for (const key of ['north_m', 'east_m', 'travel_m', 'grip', 'lift_m']) {
+      if (Number.isFinite(a[key]) && Number.isFinite(b[key])) carrier[key] = a[key] + (b[key]-a[key])*t;
+    }
+    if (Number.isFinite(a.heading_deg) && Number.isFinite(b.heading_deg)) {
+      const turn = (b.heading_deg - a.heading_deg + 540) % 360 - 180;
+      carrier.heading_deg = (a.heading_deg + turn*t + 360) % 360;
+    }
+    pose.ground_service = {...to.ground_service, carrier};
+  }
   if (from.actuator_observation && to.actuator_observation) {
     // The shared AAM rig interpolates signed hinge angles and shaft speeds
     // by physical ID. Keep the two immutable samples until the render call.
@@ -256,22 +274,6 @@ export function interpolateFlight(from, to, fraction) {
     pose[channel] = {...to[channel], tilt_from_vertical_deg: hinges};
     if (to.vdt) {
       pose.vdt.surface_deg = jointAngles(from.vdt.surface_deg, to.vdt.surface_deg, t);
-      if (Number.isFinite(from.time_s) && Number.isFinite(to.time_s))
-        pose.time_s = from.time_s + t*(to.time_s-from.time_s);
-      // The empty carrier's wheel and motor speeds use distance per display second.
-      // The odometer changes reference when docking, so never blend across phases.
-      const a = from.ground_service?.carrier, b = to.ground_service?.carrier;
-      if (a && b && a.equipment === b.equipment && a.phase === b.phase && a.inbound === b.inbound) {
-        const carrier = {...b};
-        for (const key of ['north_m', 'east_m', 'travel_m', 'grip', 'lift_m']) {
-          if (Number.isFinite(a[key]) && Number.isFinite(b[key])) carrier[key] = a[key] + (b[key]-a[key])*t;
-        }
-        if (Number.isFinite(a.heading_deg) && Number.isFinite(b.heading_deg)) {
-          const turn = (b.heading_deg - a.heading_deg + 540) % 360 - 180;
-          carrier.heading_deg = (a.heading_deg + turn*t + 360) % 360;
-        }
-        pose.ground_service = {...to.ground_service, carrier};
-      }
       blendAir(from,to,pose,t);
     }
     if (hinges?.length === 2 && hinges.every(Number.isFinite)) pose.front_tilt_deg = 90 - (hinges[0] + hinges[1]) / 2;

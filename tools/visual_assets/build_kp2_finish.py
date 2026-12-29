@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from fit_kp2a_cockpit import fitted
 from kp2_cabin_trim import fit_coaming, fit_cockpit, fit_footwell, fit_overhead, fit_seals, fit_windows
 from kp2_finish_mesh import FinishMesh, normal_tangents
 from split_rotor_nodes import read_glb
@@ -190,10 +191,15 @@ def finish_model(asset_id, source, output, *, occupants=None, cast=None):
         fit_windows(scene)
         fit_moving(scene)
         fit_door_leaves(scene)
-        fit_cockpit(kit)
-        fit_coaming(kit)
-        fit_footwell(scene,kit)
-        fit_overhead(scene,kit)
+        # The shared cockpit module (fit_kp2a_cockpit.py, 2026-12-29) carries its own bezels, brow and overhead
+        # fittings. Only the pedal deck under it still belongs to this airframe.
+        module = fitted(scene.doc)
+        if not module:
+            fit_cockpit(kit)
+            fit_coaming(kit)
+        fit_footwell(scene,kit,module)
+        if not module:
+            fit_overhead(scene,kit)
         fit_seals(kit)
         finish_cabin(kit)
         fit_body_joints(scene,kit)

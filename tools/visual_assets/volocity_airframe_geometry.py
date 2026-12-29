@@ -1,4 +1,4 @@
-"""Shapes of the Volocopter VoloCity display airframe, drawn at its published size (2026-12-14).
+"""Shapes of the Volocopter VoloCity display airframe, drawn at its published size (2026-12-14, joints and cabin 2026-12-29).
 
 No acquired model stands behind this one. Everything is procedural, laid out on the published dimensions of the 2019
 design release (models/packages/vehicles/air/multirotor/volocity/volocity_spec.json: rotor rim 11.3 m across the rotors
@@ -13,6 +13,9 @@ pictures, which were looked at and not kept:
 - two canted fins under the rear beams, skids on faired legs, position lights;
 - the cabin's floor, two seats side by side (pilot to port), a console and an instrument panel.
 
+What is modelled in Blender (blender/volocity_parts.py: rim and its joints, pods, motors, hub, pylon, fins, skids, services,
+the flight deck and the seats) is laid out on the constants of this file, and so are the flight model and the records.
+
 Frame: the flight file's scene frame, +X nose, +Y up, +Z starboard, in metres; the origin is on the ground below the
 rim centre. The helpers are this module's own (not the Joby module's), so a change made there for the Joby does not
 change these files. A display model of a real manufacturer's aircraft drawn by AeroDT, not manufacturer geometry.
@@ -22,6 +25,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
+
+import cockpit_layout as L
 
 # ---- published dimensions (2019 design release) --------------------------------------------------------------
 OVERALL_DIAMETER = 11.3          # rotor rim including the rotors
@@ -51,7 +56,7 @@ BULKHEAD_X = -.62                # behind the seats: the equipment bay
 DOOR = (-.30, .66, .62, 1.72)    # x from, x to, y from, y to: the door outline on the side
 DOOR_CORNER = .12
 DOOR_GAP = .004
-INSET = .03                      # black border between the shell's edges and the glass
+INSET = .036                     # black border between the shell's edges and the glass
 
 
 def rotor_layout():
@@ -250,6 +255,48 @@ def split(mesh, field):
             F.append(np.asarray(extra_f, int))
         parts.append(Mesh(np.vstack(P), np.vstack(N), np.vstack(UV), np.vstack(F)).compact())
     return parts[0], parts[1]
+
+
+def refine(mesh, fields, tolerance=.0012, rounds=3):
+    """Divide the triangles that a cut would cross in a curve, so that split() draws round corners round. Every edge is
+    divided for both its triangles alike: no gaps. `fields` are functions of the points."""
+    for _ in range(rounds):
+        f = mesh.f
+        edges = np.sort(np.concatenate((f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]])), axis=1)
+        pair, back = np.unique(edges, axis=0, return_inverse=True)
+        back = back.reshape(3, -1).T
+        middle = (mesh.p[pair[:, 0]] + mesh.p[pair[:, 1]]) / 2
+        long = np.linalg.norm(mesh.p[pair[:, 0]] - mesh.p[pair[:, 1]], axis=1)
+        want = np.zeros(len(pair), bool)
+        for field in fields:
+            a, m = field(mesh.p), field(middle)
+            ends = a[pair]
+            want |= (np.abs(m - ends.mean(1)) > tolerance) & (np.minimum(np.abs(ends).min(1), np.abs(m)) < long * .75)
+        hit = want[back].any(1)
+        want[back[hit].reshape(-1)] = True                    # whole triangles in four, their neighbours to match
+        if not want.any():
+            break
+        number = np.full(len(pair), -1)
+        number[want] = len(mesh.p) + np.arange(want.sum())
+        n = mesh.n[pair[want, 0]] + mesh.n[pair[want, 1]]
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        out = []
+        for tri, mid in zip(f, number[back]):
+            k = int((mid >= 0).sum())
+            if k == 0:
+                out.append(tri)
+                continue
+            a, b, c = tri
+            ab, bc, ca = mid
+            if k == 3:
+                out += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+                continue
+            while not (ab >= 0 and (k == 1 or bc >= 0)):      # turn it so that the divided edges come first
+                a, b, c, ab, bc, ca = b, c, a, bc, ca, ab
+            out += [(a, ab, c), (ab, b, c)] if k == 1 else [(ab, b, bc), (a, ab, bc), (a, bc, c)]
+        mesh = Mesh(np.vstack((mesh.p, middle[want])), np.vstack((mesh.n, n)),
+                    np.vstack((mesh.uv, (mesh.uv[pair[want, 0]] + mesh.uv[pair[want, 1]]) / 2)), np.asarray(out, int))
+    return mesh
 
 
 def revolve(profile, origin, axis=(0, 1, 0), segments=48):
@@ -529,6 +576,7 @@ def cabin_skin(stations=120, around=96):
 SILL = ((-1.62, 1.215), (-1.40, 1.165), (-1.00, 1.100), (-.60, 1.070), (-.20, 1.055), (.20, 1.045), (.60, 1.025),
         (1.00, .975), (1.30, .910), (1.55, .845), (1.72, .800))
 GLASS_REAR = (-.28, -.44)        # x where the glass ends at the sill and at the roof
+PYLON_FOOT = (-.60, .575, .205)  # middle, half length and half width of the roof panel the pylon stands on
 
 
 def sill(x):
@@ -559,9 +607,11 @@ def glass_field(p):
     rise = np.clip((y - 1.05) / (1.95 - 1.05), 0, 1)
     rear = GLASS_REAR[0] + (GLASS_REAR[1] - GLASS_REAR[0]) * rise
     f = smooth_max(shell_field(p) + INSET, rear + INSET - x, .02)
+    # the roof runs forward under the hub's pylon, which stands on structure and not on glass
+    f = smooth_max(f, np.where(y > 1.5, (1 - np.hypot((x - PYLON_FOOT[0]) / PYLON_FOOT[1], p[:, 2] / PYLON_FOOT[2])) * PYLON_FOOT[2], -1.), .03)
     for side in (1, -1):
         f = np.maximum(f, INSET - np.abs(door_field(p, side)))
-    return f
+    return np.maximum(f, INSET - np.abs(x - DOOR[1]))         # the door posts run on over the roof as one arch
 
 
 def door_outline(grow=0., count=96):
@@ -623,99 +673,45 @@ def floor_panel(stations=24):
 
 
 # ---- the rotor rim ----------------------------------------------------------------------------------------------
-RING_SECTION = oval(.105, .058, 24, exponent=2.3)                 # radial, up: a broad flat tube
-ARM_SECTION = oval(.048, .072, 20, exponent=2.2, drop=.30)        # across, up: a teardrop into the downwash
-BRANCH_SECTION = oval(.042, .065, 20, exponent=2.2, drop=.30)
+RING_HALF = (.105, .058)         # radial, up: a broad flat tube
+ARM_HALF = ((.050, .078), (.045, .060))          # across, up: at the hub and at the fork, a teardrop into the downwash
+BRANCH_HALF = ((.043, .060), (.041, .058))
+HUB_RADIUS = .36
 
 
-def ring(segments=240):
-    return hoop(RING_SECTION, RIM_RADIUS, BEAM_Y, segments)
-
-
-def arms_and_branches(detail=1.0):
-    """Six arms from the hub to the inner motors, and from each two branches out to the ring."""
-    rotors = rotor_layout()
-    outer = {r["azimuth_deg"] % 360: r for r in rotors if r["ring"] == "outer"}
-    section = lambda s: s if detail >= 1 else s[::2] if len(s) > 13 else s           # noqa: E731
-    parts = []
-    for r in rotors:
-        if r["ring"] != "inner":
-            continue
-        a = math.radians(r["azimuth_deg"])
-        hub = np.array([.30 * math.cos(a), BEAM_Y, .30 * math.sin(a)])
-        fork = np.array([r["hub"][0], BEAM_Y, r["hub"][2]])
-        parts.append(beam(hub, fork, section(ARM_SECTION)))
-        for turn in (-15, 15):
-            tip = outer[(r["azimuth_deg"] + turn) % 360]
-            parts.append(beam(fork, [tip["hub"][0], BEAM_Y, tip["hub"][2]], section(BRANCH_SECTION)))
-    return Mesh.join(parts)
-
-
-def hub(segments=48):
-    profile = [(-.110, 0.), (-.106, .10), (-.096, .22), (-.078, .31), (-.050, .355), (-.010, .372), (.030, .365),
-               (.060, .330), (.080, .260), (.095, .170), (.104, .080), (.108, 0.)]
-    return revolve(profile, [0, BEAM_Y, 0], [0, 1, 0], segments)
-
-
-def pylon(rows=10, count=29):
-    """The swept fairing that carries the hub on the cabin roof: aerofoil sections from the roof (each point on the
-    skin) up to the hub's underside."""
-    sections = []
-    for s in np.linspace(0, 1, rows):
-        cx, chord, thick = -.82 + .76 * s, .80 - .36 * s, .19 - .06 * s
-        foil = naca(0, thick / chord, count)
-        x = cx + (.5 - foil[:, 0]) * chord
-        z = foil[:, 1] * chord
-        base = skin_top(x, z) - .012
-        y = base + (BEAM_Y - .075 - base) * s
-        sections.append(np.column_stack((x, y, z)))
-    return grid(np.asarray(sections), closed_v=True)
-
-
-def pod(centre, radius, segments=36):
-    """A motor housing round the beam joint, from under the beam to the motor's foot."""
-    r = radius
-    profile = [(POD_BOTTOM - .012, 0.), (POD_BOTTOM - .008, r * .55), (POD_BOTTOM, r * .86), (POD_BOTTOM + .02, r * .98),
-               (POD_BOTTOM + .05, r), (POD_TOP - .03, r), (POD_TOP - .012, r * .97), (POD_TOP - .002, r * .90),
-               (POD_TOP, r * .80), (POD_TOP, 0.)]
-    return revolve([(y - centre[1], rr) for y, rr in profile], centre, [0, 1, 0], segments)
-
-
-def motor(centre, segments=32):
-    """The motor's bell on top of its housing."""
-    profile = [(POD_TOP - .004, .108), (POD_TOP + .006, .110), (MOTOR_TOP - .012, .104), (MOTOR_TOP - .004, .098),
-               (MOTOR_TOP, .085), (MOTOR_TOP, 0.)]
-    return revolve([(y - centre[1], r) for y, r in profile], centre, [0, 1, 0], segments)
-
-
-def spinner(segments=28):
-    """The cap turning with the blades, about the rotor node's own origin (the blade plane)."""
-    low = MOTOR_TOP - ROTOR_PLANE
-    profile = [(low, .072), (low + .01, .074), (.0, .072), (.025, .066), (.045, .053), (.058, .037), (.066, .020),
-               (CAP_RISE, 0.)]
-    return revolve(profile, [0, 0, 0], [0, 1, 0], segments)
+BLADE_ROOT = (.115, .27)         # radii between which the flat root becomes the twisted aerofoil
+BLADE_SEAT = .010                # half thickness of the root in its clamp
+BLADE_CHORD = ((.03, .062), (.12, .066), (.17, .092), (.23, .117), (.32, .128), (.50, .121), (.75, .101), (.95, .080), (1.06, .064),
+               (1.11, .048), (1.14, .026), (1.15, .010))
 
 
 def blade_sections(turn, azimuth, stations=20, chord_points=13):
     """The sections of one blade: (station radii, points [station, around the foil, xyz]) about the origin."""
     R = ROTOR_RADIUS
-    r = .05 + (R - .05) * np.sin(np.linspace(0, 1, stations) * math.pi / 2) ** .85
+    root = (.030, .070, BLADE_ROOT[0])           # flat between the clamp's two plates, then twisting into the blade
+    turnout = max(4, round(stations * .30))      # stations through the root's twist; the rest close up toward the tip
+    rest = np.sin(np.linspace(0, 1, stations - 3 - turnout + 1)[1:] * math.pi / 2)
+    r = np.concatenate((root, np.linspace(*BLADE_ROOT, turnout + 1)[1:], BLADE_ROOT[1] + (R - BLADE_ROOT[1]) * rest))
+    if stations >= 20:                           # over the span, stations stand on the rings of the sweep they dissolve into
+        for ring in SWEEP_RINGS[9:-1]:
+            r[np.argmin(np.abs(r[:-1] - ring))] = ring
+        if np.any(np.diff(r) <= 0):
+            raise ValueError("two stations of the blade on one ring")
     radial = np.array([math.cos(azimuth), 0., math.sin(azimuth)])
     up = np.array([0., 1., 0.])
     motion = turn * np.cross(up, radial)
-    chord_table = ((.05, .060), (.10, .086), (.20, .118), (.32, .128), (.50, .121), (.75, .101), (.95, .080), (1.06, .064),
-                   (1.11, .048), (1.14, .026), (1.15, .010))
     rows = []
     for x in r:
-        chord = float(pchip(*zip(*chord_table), x))
-        pitch = math.atan2(.75, 2 * math.pi * max(x, .12)) + math.radians(2.0)
-        thick = float(np.interp(x, [.05, .14, .35, 1.15], [.30, .18, .12, .08]))
+        chord = float(pchip(*zip(*BLADE_CHORD), x))
+        w = float(smoothstep(*BLADE_ROOT, x))
+        pitch = w * (math.atan2(.75, 2 * math.pi * max(x, .12)) + math.radians(2.0))
+        thick = float(np.interp(x, [.20, .35, 1.15], [.17, .12, .08]))
         foil = naca(float(np.interp(x, [.14, .6], [.01, .04])), thick, chord_points)
-        if x < .14:                       # round cuff into the cap
-            w = smoothstep(.06, .14, x)
+        if w < 1:                         # the root is a flat bar as thick as the gap between the plates
             a = np.linspace(0, 2 * math.pi, len(foil))
-            circle = np.column_stack((.30 + .5 * .5 * np.cos(a), .5 * .5 * np.sin(a)))
-            foil = (1 - w) * circle + w * foil
+            bar = np.column_stack((.30 + .5 * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .30,
+                                   BLADE_SEAT / chord * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .30))
+            foil = (1 - w) * bar + w * foil
         chordwise = math.cos(pitch) * motion + math.sin(pitch) * up
         normal = -math.sin(pitch) * motion + math.cos(pitch) * up
         rows.append(radial * x + np.outer((.30 - foil[:, 0]) * chord, chordwise) + np.outer(foil[:, 1] * chord, normal))
@@ -736,12 +732,16 @@ def blade(turn, azimuth, stations=20, chord_points=13):
     return Mesh.join([skin, tip])
 
 
-def rotor(turn, azimuth, detail=1.0):
-    """Two blades at `azimuth` and opposite it, and the spinner: the rotor node's mesh about its own origin."""
+def blades(turn, azimuth, detail=1.0):
+    """Two blades at `azimuth` and opposite it, about the rotor node's own origin."""
     def n(count, least):
         return max(int(round(count * detail)), least)
-    blades = [blade(turn, azimuth + k * math.pi, n(20, 8), n(13, 7) | 1) for k in (0, 1)]
-    return Mesh.join(blades), spinner(n(28, 12))
+    return Mesh.join([blade(turn, azimuth + k * math.pi, n(20, 11), n(15, 7) | 1) for k in (0, 1)])
+
+
+BLADE_TIP, BLADE_STRIP = .065, (.40, 1.085)      # the light tip band, and from where to where the metal leading edge runs
+BLADE_STRIP_WIDTH = .011
+BLADE_TONES = {"carbon": (.026, .027, .030), "tip": (.62, .63, .62), "strip": (.20, .21, .22)}
 
 
 # ---- rotor sweeps --------------------------------------------------------------------------------------------------
@@ -809,126 +809,31 @@ def sweep_phase(turn, azimuth, points, centre):
     return turn * (BLADES * (theta - azimuth) - centre[ring])
 
 
-# ---- fins, skids, lights -----------------------------------------------------------------------------------------
-FIN_CANT = 12.0                   # degrees from vertical, lower edge outward
+# ---- the flight deck -------------------------------------------------------------------------------------------------
+# The shared instrument panel (cockpit_layout.py: metres about the glass of the middle display) stands on the aircraft's
+# centre line between the two seats, one arm's length ahead of the pilot's shoulder.
+PANEL_ORIGIN = (.771, 1.300, 0.)  # the panel's face at the middle display
+GLASS_LIFT = .0003                # the drawn instruments stand this far off the glass, metres
+STICK = (.300, .980, 0.)          # on the console between the seats, under the pilot's right hand
+THROTTLE = (.270, .980, -.612)    # on the armrest box outboard of the pilot's seat
 
 
-def fin(side, rows=10, count=29):
-    """A stabiliser hanging under the rear beam that runs fore and aft: a swept panel, canted a little outward."""
-    z0 = INNER_RADIUS * math.sin(math.radians(150))          # 1.165: the beam from the inner to the outer rear motor
-    span = .72
-    c = math.radians(FIN_CANT)
-    down = np.array([0, -math.cos(c), side * math.sin(c)])
-    thickness_axis = np.cross([1., 0, 0], down)
-    thickness_axis /= np.linalg.norm(thickness_axis)
-    sections = []
-    for s in np.linspace(0, 1, rows):
-        le = -2.30 - .62 * s ** 1.1                  # the leading edge sweeps back
-        te = -3.52 + .02 * s                         # the trailing edge stands nearly upright
-        shrink = 1.0 if s < .9 else math.sqrt(max(1 - ((s - .9) / .1) ** 2, .02))
-        chord = (le - te) * (.7 + .3 * shrink)
-        root = np.array([le, BEAM_Y - .04, side * z0]) + down * span * s
-        foil = naca(0, .06 * shrink + .008, count)
-        sections.append(root + np.outer(-foil[:, 0] * chord, [1, 0, 0]) + np.outer(foil[:, 1] * chord, thickness_axis))
-    skin = grid(np.asarray(sections), closed_v=True)
-    return Mesh.join([skin, fan(sections[-1][:-1], down)])
+def panel_point(a, b, d=0.):
+    """A place on the panel in metres: up its face, to the right, and out of it toward the seats."""
+    return np.asarray(PANEL_ORIGIN) + np.asarray(L.face(a, b, d))
 
 
-def skid(side, rows=28):
-    """One skid: a flat bar on the ground, the front turned up."""
-    x = np.concatenate((np.linspace(-1.05, 1.08, rows - 8), 1.08 + .30 * np.sin(np.linspace(0, 1, 9)[1:] * math.pi / 2)))
-    lift = .018 + .15 * smoothstep(1.06, 1.40, x) ** 1.6           # the section is 3.6 cm deep: it stands on y = 0
-    points = np.column_stack((x, lift, np.full_like(x, side * .62)))
-    # tube() lays a section's first column along `lean` (up) and its second across: 3.6 cm deep, 9.2 cm wide
-    return tube(points, 1.0, section=oval(.018, .046, 20, exponent=3.0), lean=[0, 1, 0])
-
-
-def leg(points, chord, thickness, count=17):
-    """A faired leg along a polyline, its chord along the airflow (+X)."""
-    foil = naca(0, thickness / chord, count)
-    section = np.column_stack(((.5 - foil[:, 0]) * chord, foil[:, 1] * chord))
-    return tube(points, 1.0, section=section, lean=[1, 0, 0])
-
-
-def legs(side):
-    """(front leg, rear leg) of one side: white front struts, black blade-like rear struts."""
-    front = leg([[.80, .03, side * .62], [.76, .25, side * .53], [.70, .47, side * .40]], .075, .034)
-    rear = leg([[-.62, .03, side * .62], [-.70, .22, side * .62], [-.80, .44, side * .58], [-.90, .66, side * .50]], .13, .030)
-    return front, rear
-
-
-def lights():
-    """{material: [Mesh]}: red to port and green to starboard on the ring abeam, white at the back of the ring, a
-    red beacon on the hub, a white landing light in the nose."""
-    edge = RIM_RADIUS + RING_SECTION[:, 0].max() + .004
-    return {"light_red": [lens([0, BEAM_Y, -edge], .022, (.9, .8, .6)), lens([0, BEAM_Y + .116, 0], .028, (1, .7, 1))],
-            "light_green": [lens([0, BEAM_Y, edge], .022, (.9, .8, .6))],
-            "light_white": [lens([-edge, BEAM_Y, 0], .020, (.6, .8, .9)), lens([1.700, .815, 0], .030, (.7, .45, 1.4))]}
-
-
-# ---- the interior -------------------------------------------------------------------------------------------------
-def seat(detail=1.0):
-    """{material: Mesh} of one seat in its node's frame: the origin on the floor under the hips, +X ahead."""
-    def n(count, least):
-        return max(int(round(count * detail)), least)
-    lean = rotation("z", 14.0)                     # the back reclines
-    upholstery = [blob([.06, SEAT_M - .045, 0], [.25, .05, .235], .25, rotation("z", 4.0), n(14, 8), n(28, 12)),
-                  blob([-.29, SEAT_M + .36, 0], [.055, .36, .225], .25, lean, n(14, 8), n(28, 12)),
-                  blob([-.40, SEAT_M + .82, 0], [.06, .115, .15], .35, lean, n(12, 8), n(24, 12))]
-    trim = [blob([-.02, .13, 0], [.20, .13, .16], .3, None, n(10, 6), n(24, 12))]
-    for z in (-.245, .245):
-        trim.append(blob([-.04, SEAT_M + .20, z], [.22, .028, .034], .3, None, n(8, 6), n(16, 10)))
-    return {"upholstery": Mesh.join(upholstery), "trim": Mesh.join(trim)}
-
-
-PANEL_TILT = 24.0                 # the instrument panel's face leans back from vertical
-PANEL = (.99, .99, .54)           # x, y of the face's middle, half width
-SCREENS = (("pfd", -SEAT_Z), ("nav", 0.), ("system", SEAT_Z))
-SCREEN_SIZE = (.19, .135)
-
-
-def panel_face_frame():
-    """(right, up, facing) unit vectors of the panel's face: it faces the seats (-X) and leans back."""
-    t = math.radians(PANEL_TILT)
-    up = np.array([math.sin(t), math.cos(t), 0.])
-    return np.array([0., 0., 1.]), up, np.array([-math.cos(t), math.sin(t), 0.])
+def display(name, a, b, width, height):
+    """One display of the cockpit record: the rectangle of its glass, which stands behind the front of its bezel."""
+    return {"id": name, "center": [round(float(v), 5) for v in panel_point(a, b, L.BEZEL - L.GLASS_DROP)], "width": round(width, 5),
+            "height": round(height, 5), "right": [0., 0., 1.], "up": [round(float(v), 5) for v in L.UP], "overlay_offset": GLASS_LIFT}
 
 
 def screens():
-    """The cockpit record's screens: centre, width, height, right and up, just in front of the panel's face."""
-    right, up, facing = panel_face_frame()
-    out = []
-    for name, z in SCREENS:
-        centre = np.array([PANEL[0], PANEL[1], z]) + facing * .004
-        out.append({"id": name, "center": [round(float(v), 5) for v in centre], "width": SCREEN_SIZE[0],
-                    "height": SCREEN_SIZE[1], "right": [round(float(v), 5) for v in right], "up": [round(float(v), 5) for v in up]})
-    return out
+    return [display(name, 0., b, *L.SCREEN) for name, b in L.SCREEN_B.items()]
 
 
-def interior(detail=1.0):
-    """{material: Mesh} of what is fixed in the cabin: floor, bulkhead, console, panel, screens, controls."""
-    def n(count, least):
-        return max(int(round(count * detail)), least)
-    right, up, facing = panel_face_frame()
-    frame = np.column_stack((-facing, up, right))          # the panel's own x (into it), y (up its face), z (right)
-    panel = blob([PANEL[0] - facing[0] * .07, PANEL[1] - facing[1] * .07, 0], [.07, .16, PANEL[2]], .28, frame, n(12, 8), n(40, 16))
-    hood = blob([PANEL[0] + .03, PANEL[1] + .17, 0], [.13, .025, PANEL[2] - .02], .3, rotation("z", -8.0), n(8, 6), n(36, 14))
-    console = blob([.28, FLOOR_Y + .20, 0], [.40, .20, .052], .28, None, n(10, 6), n(24, 12))
-    glass = []
-    for _, z in SCREENS:
-        w, h = SCREEN_SIZE
-        corners = np.array([[0, -h / 2, -w / 2], [0, -h / 2, w / 2], [0, h / 2, w / 2], [0, h / 2, -w / 2]])
-        world = corners @ frame.T + [PANEL[0], PANEL[1], z] + facing * .002
-        quad = Mesh(world, np.tile(facing, (4, 1)), [[0, 1], [1, 1], [1, 0], [0, 0]], [[0, 1, 2], [0, 2, 3]])
-        tri = quad.p[quad.f]
-        if np.sum(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) @ facing) < 0:
-            quad.f = quad.f[:, ::-1]
-        glass.append(quad)
-    controls = []
-    hand = np.array([SEAT_X + .20, FLOOR_Y + SEAT_M + .21, -SEAT_Z])
-    for side in (-1, 1):                                    # power lever outboard, side-stick inboard
-        foot = hand + [0, -.03, side * .245]
-        controls.append(tube([foot, foot + [.01, .08, 0]], .011, 12))
-        controls.append(blob(foot + [.012, .11, 0], [.022, .042, .020], .55, rotation("z", -8.0), n(10, 6), n(16, 10)))
-    return {"floor": floor_panel(n(24, 8)), "liner": bulkhead(n(48, 24)), "trim": Mesh.join([panel, hood, console]),
-            "screen": Mesh.join(glass), "control": Mesh.join(controls)}
+def lower_displays():
+    """(mission display, standby display) under the three."""
+    return tuple(display(name, k["a"], k["b"], 2 * k["half"][0], 2 * k["half"][1])
+                 for name, k in (("console", L.MISSION), ("standby", L.STANDBY)))

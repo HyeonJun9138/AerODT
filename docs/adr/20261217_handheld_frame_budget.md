@@ -108,3 +108,5 @@
 - 실제 아이폰 수치는 사용자가 다시 써 본 뒤 기록으로 확인한다.
 
 도구: `data/workspace/logs/runs/20261217-phone-sharp/tools`(`profile.mjs`: 프레임, 명령 내역, 문서 쓰기, 작업자 메시지, 스타일 재계산 원인. `phone_records.py`, `phone_timeline.py`: 아이폰 기록. `sharp_shots.mjs`, `compare.py`: 밀도별 비교 사진 `shots/compare.png`).
+
+2026-12-29: `build_airtaxi_exterior_lod.cjs` is replaced by `tools/visual_assets/build_airtaxi_exterior.py`, which puts the AirTaxi's near and far exterior together from parts modelled in Blender (`tools/visual_assets/blender/airtaxi_parts.py`). The far model stays one picture-light file on the rig's moving nodes (18 draws, 39,627 triangles, 1.10 MB).

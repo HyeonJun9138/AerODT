@@ -64,8 +64,10 @@ def _append(dst, src, transform=None):
     dst.indices.extend(i + offset for i in src.indices)
 
 
-def _revolve(profile, centre, axis, segments=48):
-    """Surface of revolution of a (radius, along) polyline about `axis` through `centre`, smooth normals."""
+def _revolve(profile, centre, axis, segments=48, side=0):
+    """Surface of revolution of a (radius, along) polyline about `axis` through `centre`, smooth normals.
+
+    It faces away from the axis, or, for a dished face, the way of `side` along the axis (+1 or -1)."""
     a, b, u = _frame(axis, (0., 1., 0.))
     out = MeshBatch()
     prof = np.asarray(profile, float)
@@ -73,7 +75,7 @@ def _revolve(profile, centre, axis, segments=48):
     # profile normal (outward from the axis for a convex tyre): rotate the tangent by -90 degrees in (r, along)
     pn = np.column_stack((d[:, 1], -d[:, 0]))
     pn /= np.maximum(np.linalg.norm(pn, axis=1, keepdims=True), 1e-12)
-    if np.mean(pn[:, 0]) < 0:
+    if (np.sum(pn[:, 1]) * side if side else np.mean(pn[:, 0])) < 0:
         pn = -pn
     angles = np.linspace(0, 2 * math.pi, segments + 1)
     for i in range(len(prof) - 1):
@@ -117,9 +119,11 @@ def wheel_rim(centre, axis, radius, width, outboard, bolts=6):
     side = outboard * w * .62
     face = [(rim * .96, side), (rim * .70, side * .92), (rim * .42, side * .80), (rim * .26, side * .86),
             (rim * .22, side * 1.08), (rim * .10, side * 1.16), (0.0005, side * 1.17)]
-    _append(m, _revolve(face, centre, axis, segments=40))
+    _append(m, _revolve(face, centre, axis, segments=40, side=outboard))
     inner = [(rim * .96, -side), (rim * .30, -side * .9), (rim * .22, -side * 1.05), (0.0005, -side * 1.06)]
-    _append(m, _revolve(inner, centre, axis, segments=32))
+    _append(m, _revolve(inner, centre, axis, segments=32, side=-outboard))
+    for end, dish in ((outboard, side), (-outboard, -side)):          # the barrel's inner face, from the lip down to the dish
+        _append(m, _revolve([(rim + .004, end * w * .82), (rim * .93, end * w * .775), (rim * .93, dish * .985)], centre, axis, segments=40, side=end))
     a, b, u = _frame(axis, (0., 1., 0.))
     for k in range(bolts):
         t = 2 * math.pi * k / bolts
@@ -139,9 +143,9 @@ def link_bar(p, q, axis, width, thickness):
     corners = [p + side * width / 2, q + side * width * .38, q - side * width * .38, p - side * width / 2]
     for s in (-1, 1):
         face = [c + n * s * thickness / 2 for c in corners]
-        m.quad(*(face if s > 0 else face[::-1]), normals=[n * s] * 4)
+        m.quad(*(face if s < 0 else face[::-1]), normals=[n * s] * 4)
     for a, b in zip(corners, corners[1:] + corners[:1]):
-        m.quad(a - n * thickness / 2, b - n * thickness / 2, b + n * thickness / 2, a + n * thickness / 2)
+        m.quad(a + n * thickness / 2, b + n * thickness / 2, b - n * thickness / 2, a - n * thickness / 2)
     return m
 
 

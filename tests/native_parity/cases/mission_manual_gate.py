@@ -205,7 +205,9 @@ class Log:
         self.events.append(('finish', status, error))
 
 
-DATED = ('magnetometer',)  # of the day the comparison is made; the flights without a gate compare it
+# Of the day the comparison is made; the flights without a gate compare it. The others are told since 2026-12-30 only: the
+# crew of the stand, whether the cable is in, and the surfaces (compared in the vdt_flight case).
+DATED = ('magnetometer', 'crew', 'plugged', 'surface_deg', 'control_surface_deg')
 
 
 def valued(value):
@@ -227,6 +229,10 @@ def gate_named(site, service):
 
 def open_flight(case, log):
     from solutions.aam.flight_simulation.mission import manual_gate
+    # Since 2026-12-30 it takes time to plug the cable in, as on a day. The reference charges at once.
+    if not hasattr(manual_gate, 'at_once'):
+        profile_of = manual_gate.energy_profile
+        manual_gate.energy_profile = manual_gate.at_once = lambda *seats: dict(profile_of(*seats), connect_delay_s=0.)
     site, craft = site_of(case['decks']), case['craft']
     service = gate_named(site, case['service'])
     profile = dict(id='kp2a', mass_kg=2192.76, speed_mps=12., climb_mps=3., descent_mps=2., yaw_rate_deg_s=40., rotor_span_m=10., collision_radius_m=5., takeoff_height_m=3.,
@@ -254,18 +260,22 @@ def turned(degrees):
 class Pilot:
     """Sees what the screen shows, and nothing else."""
 
-    def __init__(self, flight, site, fast):
+    def __init__(self, flight, site, fast, charges=True):
+        self.charges = charges
         self.flight, self.site, self.seen, self.story, self.fast = flight, site, hashlib.sha256(), [], fast
         self.last = flight.snapshot()
 
     def step(self, dt=None):
         dt = dt or (.2 if self.fast else .04)
         self.last = self.flight.step(dt)
-        self.seen.update(repr(valued(self.last)).encode())
+        told = self.last if self.charges else dict(self.last, ground_service=dict(self.last['ground_service'], charger=None))
+        self.seen.update(repr(valued(told)).encode())
         return self.last
 
     def note(self):
         s = self.last
+        left_out = DATED if self.charges else (*DATED, 'charger')
+        s = dict(s, ground_service={name: value for name, value in s['ground_service'].items() if name not in left_out})
         self.story.append([s[key] for key in ('time_s', 'north_m', 'east_m', 'altitude_m', 'heading_deg', 'phase', 'battery_pct', 'ground_service')])
 
     def until(self, ends, seconds):
@@ -276,6 +286,9 @@ class Pilot:
         return ends(self.last)
 
     def ground(self, request):
+        # An aircraft that only estimates its battery is charged since 2026-12-30 (test_practice_gate.py). Not in the reference.
+        if request == 'charge' and not self.charges:
+            return
         self.flight.action('ground', request)
         self.last = self.flight.snapshot()
 
@@ -411,7 +424,7 @@ def frame_of(flight):
 def fly(case):
     log = Log()
     flight, site = open_flight(case, log)
-    pilot = Pilot(flight, site, case['craft'] == 'simple')
+    pilot = Pilot(flight, site, case['craft'] == 'simple', case['craft'] != 'simple' or case['battery'] is not None)
     try:
         pilot.story.append((flight.stage, flight.skid, flight.stand.gate, flight.stand.parked, {k: dict(v) for k, v in flight.bays.items()}, frame_of(flight)))
         for order in case['orders']:
@@ -429,11 +442,20 @@ def fly(case):
     return pilot.seen.hexdigest(), pilot.story, log.events[-40:], len(log.events)
 
 
+# What the reference walks around: the outline of the Joby S4 before it was modelled again on 2026-12-29.
+OUTLINE = [[[-3.781, -0.161], [-3.28, -0.967], [-0.408, -1.033], [-0.051, -1.032], [2.365, -0.565], [2.715, -0.312],
+            [2.715, 0.342], [2.415, 0.544], [-0.051, 1.062], [-0.408, 1.063], [-3.28, 0.998], [-3.781, 0.191]],
+           [[0.192, 5.09], [0.642, 5.09], [0.642, 5.54], [0.192, 5.54]]]
+
+
 def door_of(asset):
     """The class in C++ is handed the door, the Python one read it."""
     from models.passenger_boarding import door_spec
     from solutions.aam.flight_simulation.mission import manual_gate
-    return asset if hasattr(manual_gate, 'GateProcedure') else door_spec(asset)
+    if hasattr(manual_gate, 'GateProcedure'):
+        return asset
+    door = door_spec(asset)
+    return dict(door, ground_footprint=dict(door['ground_footprint'], pieces=OUTLINE)) if asset == 'joby_s4' else door
 
 
 def look(case):

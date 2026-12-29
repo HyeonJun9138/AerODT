@@ -884,5 +884,23 @@
       "Operations map opening on a slanted view, with routes as paths of light and the number of aircraft now at each vertiport",
       "Shorter wait at the first opening, fewer stops on computers and phones"
     ]
+  },
+  {
+    "ko": [
+      "기체 31종의 외형을 실제 구조에 맞춰 새로 모델링, 틸트 관절과 로터 허브, 블레이드, 덕트, 조종면 힌지까지 표현",
+      "KP-2A, 조비 S4, AMVLab, 에어택시, VoloCity의 조종석과 좌석, 내장재를 새로 제작, 추진과 틸트, 배터리 계기 화면과 야간 계기 조명 추가",
+      "날개 비행 때 움직이는 조종면, 순항할 때 앞을 향하는 조비 S4 뒤쪽 로터, AMVLab과 조비 S4의 구르는 바퀴와 앞바퀴 조향 반영",
+      "버티포트 건물과 데크 라운지, 충전기, 터미널 실내를 새로 모델링, 정면 출입구와 승하차 도로, 유리 승강기, 보안 검색대, 야간 실내조명 추가",
+      "운용과 비행 시뮬레이션의 기체 형상, 움직임, 시각 효과, 소리 통일, 동시 접속 비행에서 다른 조종사의 기체도 같은 모습으로 표시",
+      "버티포트에서 이륙하는 모든 기체에 승객 탑승과 하차, 충전, 유도원과 충전 직원의 지상 지원 적용, 비행 시뮬레이션에 승객석과 객실 시점 추가"
+    ],
+    "en": [
+      "31 aircraft modelled anew after their real structure, down to tilt joints, rotor hubs, blades, ducts and control surface hinges",
+      "New cockpits, seats and trim for KP-2A, Joby S4, AMVLab, AirTaxi and VoloCity, with propulsion, tilt and battery displays and instrument lighting at night",
+      "Control surfaces moving in wing flight, Joby S4 rear rotors facing forward in cruise, rolling and steered wheels on AMVLab and Joby S4",
+      "Vertiport buildings, deck lounges, chargers and terminals modelled anew, with a front entrance, drop-off lane, glass lift, security lanes and night lighting",
+      "The same shape, motion, effects and sound of aircraft in operations and in flight simulation, also for the aircraft of other pilots in shared flights",
+      "Boarding, alighting, charging and ground crew for every aircraft that takes off from a vertiport, passenger seat and cabin views in flight simulation"
+    ]
   }
 ]

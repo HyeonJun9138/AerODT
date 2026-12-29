@@ -6,6 +6,9 @@ are and turn the way it turns them; each nacelle hangs on a fork it clears at ev
 whose rod stays on its horn pin and inside its tube; nothing aboard shows through the new skin; the drawn span is the
 record's; the far model has the same moving parts; and the tool writes the library's files byte for byte (in the
 environment the tests run in, web_venv: publish with it).
+
+2026-12-29: the joints, nacelles, actuators, hubs and gear are modelled in Blender (blender/amvlab_evtol_parts.py) and
+pinned in the asset's source/ folder; the propellers dissolve into a sweep with speed (rotor_spin.js).
 """
 import hashlib
 import json
@@ -69,6 +72,49 @@ def test_the_record_names_the_files_that_are_there():
     assert record['source_sha256'] == sha(FOLDER / record['source'])
     assert record['model_sha256'] == sha(FOLDER / record['model'])
     assert META['thumbnail']['source_model_sha256'] == FLIGHT['sha256']
+    parts = record['parts']
+    assert set(parts['sha256']) == {tool.PARTS, tool.PARTS_FAR, tool.OCCLUSION, tool.HIDDEN}
+    for name, digest in parts['sha256'].items():
+        assert digest == sha(FOLDER / name), name
+    for key in ('tool', 'occlusion_tool', 'hidden_faces_tool'):
+        assert (ROOT / parts[key]).is_file(), key
+
+
+def test_the_flown_model_keeps_its_budget(flown):
+    """The remodelled exterior pays for its detail with merged materials: no more draw calls or bytes than before."""
+    doc, _, worlds = flown
+    shown = [p for i in worlds if 'mesh' in doc['nodes'][i] for p in doc['meshes'][doc['nodes'][i]['mesh']]['primitives']]
+    assert len(shown) <= 185 and FLIGHT['bytes'] <= 21_000_000
+    assert sum(doc['accessors'][p['indices']]['count'] // 3 for p in shown) <= 550_000
+
+
+def test_the_list_of_faces_nothing_sees_is_of_these_shapes():
+    """amvlab_hidden_faces.py: backs and insides no eye reaches are left out; the list must be of the shapes built now."""
+    seen, shades = tool.read_hidden(FOLDER), tool.read_shades(FOLDER)
+    shapes = tool.bake_scenes(FOLDER)
+    dropped = 0
+    for key, mesh in shapes.items():
+        assert len(shades[key]) == len(mesh.p), key
+        assert len(seen[key]) == len(mesh.f), key
+        dropped += int((~seen[key]).sum())
+    assert dropped > 10_000
+
+
+@pytest.mark.parametrize('surface', [G.Wing, G.Tail])
+def test_a_moving_surface_is_closed_at_both_ends(surface):
+    """A rib set in from the skin's edge closes each end, 6 mm off the fixed rib beside it; no end is a hole or a step."""
+    spans = [surface.SURFACE] if surface is G.Tail else [surface.FLAP, surface.FLAPERON]
+    for t0, t1 in spans:
+        length = surface.LENGTH if surface is G.Tail else 1.
+        mesh = surface.movable(t0, t1, .05, G.END_GAP / length)[0]
+        tri = mesh.p[mesh.f]
+        area = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        assert np.linalg.norm(area.sum(axis=0)) < 2e-3 * np.linalg.norm(area, axis=1).sum()
+    assert .004 < G.END_GAP / G.M < .008
+
+
+def test_the_door_s_jamb_is_a_doors_thickness_deep():
+    assert .02 < G.JAMB / G.M < .032
 
 
 def test_the_rotors_stand_at_the_flight_model_s_stations_and_turn_its_way():
@@ -147,7 +193,7 @@ def test_each_propeller_has_five_blades_pitched_for_its_turn(flown):
     every blade's leading edge must lead in that direction and sit toward the thrust (+X in cruise)."""
     doc, blob, worlds = flown
     for k in range(1, 9):
-        points = np.vstack([p for name, material, p in drawn(doc, blob, worlds) if name == f'EVTOL_rotor_{k}' and 'propeller' in material])
+        points = np.vstack([p for name, material, p in drawn(doc, blob, worlds) if name == f'EVTOL_rotor_{k}_blades' and 'Carbon' in material])
         hub = G.hub_point(k)
         rel = points - hub
         radius = np.hypot(rel[:, 1], rel[:, 2])
@@ -213,29 +259,106 @@ def test_each_actuator_is_drawn_on_its_pins_at_cruise_and_follows_the_nacelle(fl
         assert np.allclose(hover, turned, atol=1e-9)
 
 
-def test_a_nacelle_clears_its_fork_and_its_boom_at_every_tilt():
-    """Swing each nacelle from cruise to hover: no point of it may enter the boom's end or pass between the fork's
-    lugs wider than the tang."""
-    for k in G.HINGES:
-        place, along, up, out = J.frame(k)
-        mesh = J.nacelle(k, 30, 24)
-        pivot = np.array(G.HINGES[k])
-        for degrees in range(0, 91, 10):
-            turn = G.rotation([0, 0, 1], 90 - degrees)
-            p = (mesh.p - pivot) @ turn.T
-            u, v, w = p @ along / G.M, p @ up / G.M, p @ out / G.M
-            inside_boom = (u < -J.BOOM_END) & (np.abs(v) < G.BOOM_HALF_HEIGHT / G.M) & (np.abs(w) < G.BOOM_HALF_WIDTH / G.M)
-            assert not inside_boom.any(), (k, degrees)
-            near = np.hypot(u, v) < J.BOSS + .012
-            assert (np.abs(w[near]) <= J.LUG[0] + 1e-9).all(), (k, degrees)
+def pieces(master):
+    """{part: (points, triangles)} of one joint master of the pinned Blender parts, in the joint's own frame."""
+    doc, blob = read_glb(FOLDER / tool.PARTS)
+    out = {}
+    for node in doc['nodes']:
+        if not node.get('name', '').startswith(master + '__'):
+            continue
+        points, faces, count = [], [], 0
+        for p in doc['meshes'][node['mesh']]['primitives']:
+            points.append(np.asarray(read_accessor(doc, blob, p['attributes']['POSITION']), float))
+            faces.append(np.asarray(read_accessor(doc, blob, p['indices'])).reshape(-1, 3) + count)
+            count += len(points[-1])
+        out[node['name'].split('__')[1]] = np.vstack(points), np.vstack(faces)
+    return out
+
+
+def winding(at, points, faces):
+    """How many times the closed surface winds round each place of `at`: 1 inside, 0 outside (Van Oosterom, Strackee)."""
+    out = np.zeros(len(at))
+    for i in range(0, len(at), 400):
+        q = points[faces][None] - at[i:i + 400, None, None]
+        size = np.linalg.norm(q, axis=3)
+        a, b, c = q[:, :, 0], q[:, :, 1], q[:, :, 2]
+        top = np.einsum('ijk,ijk->ij', a, np.cross(b, c))
+        low = size.prod(2) + (a * b).sum(2) * size[:, :, 2] + (b * c).sum(2) * size[:, :, 0] + (c * a).sum(2) * size[:, :, 1]
+        out[i:i + 400] = np.arctan2(top, low).sum(1) / (2 * np.pi)
+    return out
+
+
+@pytest.mark.parametrize('kind', ['nacelle_front', 'nacelle_rear'])
+def test_a_nacelle_clears_its_fork_and_its_boom_at_every_tilt(kind):
+    """Swing the nacelle, yoke, spindle and horn from cruise to hover: no point of them enters the fork, its bearings,
+    the power leads or the boom's end."""
+    fixed, moving = pieces('joint_fixed'), pieces(kind)
+    points, faces = fixed['fork']
+    lug = np.array([[-.10, 0., side * (J.LUG[0] + J.LUG[1]) / 2] for side in (-1, 1)])
+    assert (winding(lug, points, faces) > .5).all()                                             # the test sees metal
+    for degrees in range(0, 91, 15):
+        turn = G.rotation([0, 0, 1], degrees)      # a rear joint is a front one turned half round
+        for name, (p, _) in moving.items():
+            swung = p @ turn.T
+            section = (np.abs(swung[:, 1]) * G.M / G.BOOM_HALF_HEIGHT) ** G.BOOM_EXPONENT + (np.abs(swung[:, 2]) * G.M / G.BOOM_HALF_WIDTH) ** G.BOOM_EXPONENT
+            boom = (swung[:, 0] < -J.BOOM_END) & (section < 1)
+            assert not boom.any(), (name, degrees)
+            for against, (q, f) in fixed.items():
+                near = swung[((swung > q.min(0)) & (swung < q.max(0))).all(1)]
+                if len(near):
+                    assert winding(near, q, f).max() < .5, (name, against, degrees)
+
+
+@pytest.mark.parametrize('which', ['path', 'distant_path'])
+def test_each_propeller_dissolves_into_its_own_sweep(which):
+    """rotor_spin.js: a rotor's blades and its sweep hang under the rotor node, tagged with the rotor's channel; the file
+    parks the sweep at a millionth of its size, and at full size it covers the disc the blades sweep."""
+    doc, blob, worlds = scene(FOLDER / FLIGHT[which])
+    names = {node.get('name'): i for i, node in enumerate(doc['nodes'])}
+    assert FLIGHT['distant_rotor_exposure'] is True
+    assert FLIGHT['rotors']['exposure']['blades'] == G.BLADES
+    assert sorted(entry['exposure_channel'] for entry in FLIGHT['rotors']['nodes']) == list(range(8))
+    for entry in FLIGHT['rotors']['nodes']:
+        rotor, tag = doc['nodes'][names[entry['name']]], 2 * entry['exposure_channel'] + 3
+        assert {names[entry['blade_node']], names[entry['blur_node']]} <= set(rotor['children'])
+        blade, blur = doc['nodes'][names[entry['blade_node']]], doc['nodes'][names[entry['blur_node']]]
+        for node in (blade, blur):
+            for p in doc['meshes'][node['mesh']]['primitives']:
+                mark = np.asarray(read_accessor(doc, blob, p['attributes']['TEXCOORD_1']), float)
+                assert doc['materials'][p['material']]['alphaMode'] == 'BLEND'
+                if node is blade:
+                    assert (mark == [tag, -1]).all()
+                    # Cesium draws both faces of a blended blade: on a mirrored node one of them would shade inside out
+                    assert np.linalg.det(worlds[names[entry['blade_node']]][:3, :3]) > 0
+                    assert doc['materials'][p['material']]['doubleSided'] is True
+                else:
+                    assert np.hypot(mark[:, 0] - tag, mark[:, 1] - 1).max() == pytest.approx(.45, abs=1e-3)
+                    disc = np.asarray(read_accessor(doc, blob, p['attributes']['POSITION']), float)
+                    disc = disc @ worlds[names[entry['name']]][:3, :3].T
+                    assert np.hypot(disc[:, 1], disc[:, 2]).max() == pytest.approx(G.ROTOR_RADIUS, rel=.02)
+        assert max(blur['scale']) < 1e-5
+
+
+def test_what_moves_is_painted_on_one_side_only(flown):
+    """Cesium turns a double-sided material's normals over on a mirrored node, and the rig's hinges are mirrored: the
+    flaperons and nacelles came out another colour than the wing beside them."""
+    doc, _, worlds = flown
+    for i in worlds:
+        node = doc['nodes'][i]
+        if 'mesh' not in node or np.linalg.det(worlds[i][:3, :3]) > 0:
+            continue
+        for p in doc['meshes'][node['mesh']]['primitives']:
+            material = doc['materials'][p['material']]
+            if material['name'].startswith('AMV |') and 'sweep' not in material['name']:
+                assert not material.get('doubleSided'), (node['name'], material['name'])
 
 
 def test_nothing_aboard_reaches_the_new_skin(flown):
     doc, blob, worlds = flown
     cabin = ('Cabin_', 'Premium_', 'Cockpit_', 'detailed_cabin')
     for name, material, p in drawn(doc, blob, worlds, lambda node, material: node.startswith(cabin) and not node.startswith('Cabin_occupant')):
-        assert G.fuselage_inside(p).min() > 0, name
-    assert not [name for name in FLIGHT['airframe']['interior_vertices_drawn_inside_the_skin'] if name.startswith('Cabin_')]
+        assert G.fuselage_inside(p).min() > .0017, name                      # 4 mm; the cabin rig is cut from this same skin
+    assert not FLIGHT['airframe']['interior_vertices_drawn_inside_the_skin']   # so the build moves nothing of it
 
 
 def test_the_control_surfaces_turn_about_the_axes_the_record_gives(flown):
@@ -256,9 +379,9 @@ def test_the_far_model_has_the_same_moving_parts():
     assert draws <= 30
 
 
-@pytest.mark.parametrize('far', [False, True])
-def test_the_tool_writes_the_library_s_files_byte_for_byte(far, tmp_path):
+@pytest.mark.parametrize('level', ['near', 'far'])
+def test_the_tool_writes_the_library_s_files_byte_for_byte(level, tmp_path):
     out = tmp_path / 'out.glb'
-    tool.build(FOLDER / tool.SOURCE, out, far=far)
-    want = FLIGHT['distant_sha256'] if far else FLIGHT['airframe']['model_sha256']
+    tool.build(FOLDER / tool.SOURCE, out, level)
+    want = FLIGHT['distant_sha256'] if level == 'far' else FLIGHT['airframe']['model_sha256']
     assert sha(out) == want

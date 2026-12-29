@@ -23,36 +23,37 @@ export const PROJECTIONS=[
     "name": "KP-2A",
     "prefix": "kp2a",
     "file": "flight_kp2a_batched_model.glb",
-    "sourceSha256": "afe48090652441442942e879fe4671f12abfaacd626bdcc95212c9ae190e6d83",
+    "sourceSha256": "42fa9f23b75e7ea61fc1e77564a1d343a2a8b2b1b59806277c8651aaff6709fb",
     "useFlightRig": true,
     "displaySpan": 10,
     "frame": {
       "left": -4.0435326,
-      "top": -3.1916922,
+      "top": -3.1917677,
       "width": 8.0870651,
-      "height": 6.2754036
+      "height": 6.2733409
     },
     "span": 7.3518774,
     "bottom": 0,
-    "height": 2.978413,
-    "atlasExtent": 10.3258716
+    "height": 2.9694102,
+    "atlasExtent": 10.3232228
   },
   {
     "id": "nasa_lift_cruise",
     "name": "NASA Lift + Cruise",
     "prefix": "nasa_lift_cruise",
     "file": "model.glb",
+    "sourceSha256": "5d3e157feb546e237946b87e845665028298d1036a686d15e3dd0d58788af506",
     "useFlightRig": false,
     "displaySpan": 15.392162,
     "frame": {
-      "left": -8.4656889,
-      "top": -5.5465909,
-      "width": 16.9313778,
-      "height": 11.0931817
+      "left": -8.4656,
+      "top": -5.5000794,
+      "width": 16.9312,
+      "height": 11.0436299
     },
-    "span": 15.3921616,
+    "span": 15.392,
     "bottom": 0,
-    "height": 4.278131,
-    "atlasExtent": 19.8370104
+    "height": 4.277,
+    "atlasExtent": 19.83572
   }
 ];

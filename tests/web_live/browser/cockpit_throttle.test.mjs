@@ -48,8 +48,10 @@ function fakeCesium() {
       ColorGeometryInstanceAttribute: {fromColor: colour => colour},
       PerInstanceColorAppearance: Object.assign(
         class {constructor(options) {Object.assign(this, options);}}, {VERTEX_FORMAT: 'pic'}),
+      ComponentDatatype:{DOUBLE:5130,FLOAT:5126,UNSIGNED_BYTE:5121},PrimitiveType:{TRIANGLES:4},BoundingSphere:{fromVertices:()=>({})},
+      GeometryAttribute:class {constructor(o){Object.assign(this,o);}},Geometry:class {constructor(o){Object.assign(this,o);}},
       BoxGeometry: {fromDimensions: options => ({box: options.dimensions, vertexFormat: options.vertexFormat})},
-      GeometryInstance: class {constructor(options) {Object.assign(this, options);}},
+      GeometryInstance: class {constructor(options) {Object.assign(this, {attributes: {}}, options);}},
       Primitive: class {constructor(options) {Object.assign(this, options); built.push(this);}},
     },
   };
@@ -126,7 +128,7 @@ test('the lever draws the throttle it is given, and rides the aircraft', () => {
   assert.equal(lever.update({matrix: null, profile: PROFILE, throttle: 0.5}), false, 'no aircraft, no lever');
 
   assert.equal(lever.update({matrix: 'M', scale: 2, profile: PROFILE, throttle: 0.4}), true);
-  assert.equal(scene.primitives.list.length, 2, '고정 부분과 움직이는 부분');
+  assert.equal(scene.primitives.list.length, 3, '고정 부분, 움직이는 부분, 출력 표시창');
   assert.ok(built.every(p => p.asynchronous === false));
   // A per-instance distanceDisplayCondition is tested against a sphere fixed
   // at build time and is wrong under a model matrix: the whole thing vanishes.
@@ -136,13 +138,15 @@ test('the lever draws the throttle it is given, and rides the aircraft', () => {
   // Back faces are culled, so the boxes must be closed and opaque.
   assert.ok(built.every(p => p.appearance.closed === true && p.appearance.translucent === false));
   // Only the moving part answers a pick; the housing is not a control.
-  assert.equal(built[0].allowPicking, false);
-  assert.equal(built[1].allowPicking, true);
+  assert.equal(lever.base.allowPicking, false);
+  assert.equal(lever.readout.allowPicking, false);
+  assert.equal(lever.lever.allowPicking, true);
   // Each carries its own matrix to be written into. Cesium's default is the
   // frozen IDENTITY, and a result written there throws inside postRender.
-  assert.ok(built[0].modelMatrix && built[1].modelMatrix);
-  assert.notEqual(built[0].modelMatrix, built[1].modelMatrix, '두 부분이 같은 행렬을 쓰면 안 된다');
-  assert.ok(!Object.isFrozen(built[0].modelMatrix));
+  const matrices = built.map(p => p.modelMatrix);
+  assert.ok(matrices.every(Boolean));
+  assert.equal(new Set(matrices).size, built.length, '두 부분이 같은 행렬을 쓰면 안 된다');
+  assert.ok(matrices.every(m => !Object.isFrozen(m)));
 
   // The picture follows the number, and the number only.
   const angleOf = () => lever.lever.modelMatrix.product[1].product?.[1]?.rotation?.rotationX
@@ -157,7 +161,7 @@ test('the lever draws the throttle it is given, and rides the aircraft', () => {
   lever.update({matrix: 'M', scale: 2, profile: PROFILE, throttle: 0.4, visible: false});
   assert.equal(lever.base.show, false);
   assert.equal(lever.lever.show, false);
-  assert.equal(scene.primitives.list.length, 2, 'still there, just not drawn');
+  assert.equal(scene.primitives.list.length, 3, 'still there, just not drawn');
 
   // Leaving the cockpit takes it out of the scene.
   lever.destroy();

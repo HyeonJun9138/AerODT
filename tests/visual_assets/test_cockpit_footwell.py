@@ -38,9 +38,10 @@ def test_one_rigid_footwell_in_the_published_cockpit(asset_id):
         assert abs(local[:, 2].max() + local[:, 2].min()) < 1e-5
         assert local[:, 0].min() < -.8 < 0 < local[:, 0].max()
     else:
-        fit = profile.get("cockpit_module", {}).get("transplant", {})
+        # the VoloCity's floor is drawn in its own metres, whatever panel stands in it
+        fit = {} if asset_id == "volocity" else profile.get("cockpit_module", {}).get("transplant", {})
         local = (points - fit.get("translation", 0)) / fit.get("scale", 1)
-        expected_front = 1.032 if asset_id == "volocity" else 2.326 if fit else 2.328
+        expected_front = 1.032 if asset_id == "volocity" else 2.326 if fit else 2.323
         assert local[:, 0].max() == pytest.approx(expected_front, abs=1e-5)
         assert .49 < local[:, 1].min() < .55
     assert not bake(doc, blob, asset_id, profile)

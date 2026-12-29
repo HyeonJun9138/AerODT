@@ -5,7 +5,7 @@
 // while they turn close above the floor of a deck the eye is near to. One small mesh, one draw, nothing at all otherwise.
 //
 // A picture of the air and no measurement of it: nothing here acts on the aircraft.
-import {surface} from './rotor_spray.js';
+import {deckUnder} from './rotor_disks.js';
 import {FLIGHT_MAX_RADPS,MAX_STEP_S} from './rotor_spin.js';
 
 const PUFFS=22,LEAVES=10;
@@ -129,7 +129,8 @@ export class RotorDust{
     if(!eye||!east||!north)return 0;
     const x=m[12]-eye.x,y=m[13]-eye.y,z=m[14]-eye.z,near=1-smooth(NEAR.full,NEAR.gone,Math.hypot(x,y,z));
     if(!near)return 0;
-    const local=this.local??=new C.Cartesian3(),amount=surface(C,decks,m,local);
+    const local=this.local??=new C.Cartesian3(),deck=deckUnder(C,decks,m,local);
+    const amount=deck&&deck.height<8?(1-smooth(.15,8,deck.height))*smooth(3,10,deck.margin):0;
     if(!amount)return 0;
     const ux=east.y*north.z-east.z*north.y,uy=east.z*north.x-east.x*north.z,uz=east.x*north.y-east.y*north.x;
     this.under.x=x*east.x+y*east.y+z*east.z;this.under.y=x*north.x+y*north.y+z*north.z;this.under.z=x*ux+y*uy+z*uz-local.z;

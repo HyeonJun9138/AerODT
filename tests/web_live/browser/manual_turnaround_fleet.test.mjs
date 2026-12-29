@@ -33,7 +33,7 @@ test('fleet manual sample reaches the same renderer: alighting, waiting, crew, p
  const connected={...g,phase:'connecting',charge_requested_s:50,crew_start_s:40,crew_path:[[127.0001,37,80],[127,37,80.85]]};
  update(55,connected);await flush();update(55,connected);
  assert.equal(scene.manualTurnaround.worker.slots[0].model.show,true);
- assert.equal(scene.manualTurnaround.cable.geometryInstances.length,2,'cable tube and plug');
+ assert.equal(scene.manualTurnaround.cable.geometryInstances.length,4,'cable tube and connector');
  update(66,{...connected,phase:'charging'});assert.ok(scene.manualTurnaround.cable);
  scene.updateManualGround(false);assert.equal(scene.manualTurnaround.cable,null);
  assert.equal(scene.manualTurnaround.worker.slots[0].model.show,false);

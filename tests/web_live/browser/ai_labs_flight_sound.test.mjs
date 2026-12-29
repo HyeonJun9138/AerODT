@@ -97,7 +97,7 @@ test('the studio\'s sound: the scene names the aircraft and the place, the level
   real.setModel({id: 'camera'}, 'multirotor');
   assert.equal(real.profile.family, 'multirotor');
   assert.equal(real.update({altitude_m: 0}, {view: 'chase', milliseconds: 100, place: 'campus'}), false, 'no audio device yet');
-  assert.deepEqual(real.apply({enabled: true, master: 1.2, aircraft: .5, ambient: 3}), {enabled: true, master: 1.2, aircraft: .5, ambient: 2});
+  assert.deepEqual(real.apply({enabled: true, master: 1.2, aircraft: .5, ambient: 3}), {enabled: true, master: 1.2, aircraft: .5, ambient: 2, traffic: 1});
 });
 
 test('the studio is wired to it: armed by a press, heard from the scene\'s camera, let go on leaving', () => {

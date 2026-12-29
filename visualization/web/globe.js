@@ -1,3 +1,4 @@
+import {cableAppearance} from './charging_cables.js';
 import {CameraSpringArm} from './camera_spring_arm.js';
 import {SkidCarrier,leanCarriers} from './skid_carrier.js';
 import {CHASE,ChaseFollow,OUTSIDE,carryOffset,drawnHeading,liftFor,lookLift,lookTilt,outsideFit,outsideView,placeOffset,uncoveredBelow,SIDE_DEG} from './chase_follow.js';
@@ -109,6 +110,8 @@ import {MapOpening} from './map_opening.js';
 import {unveiled} from './overview_share.js';
 import {CockpitEnvironment} from './cockpit_environment.js';
 import {FlightAirflow} from './flight_airflow.js';
+import {RotorWash,updateRotorWash} from './rotor_wash.js';
+import {FleetShadows,OUTLINES,updateFleetShadows} from './fleet_shadows.js';
 import {SpaceScene} from './space_scene.js';
 
 // Where a session begins and where "처음 위치" returns to.
@@ -332,6 +335,9 @@ export class LiveGlobe {
       this.holdPicture(null,{...WHOLE_AIR,report:false,maxWidth:this.handheld?1024:4096,arrived:airIsWhole(()=>this.sceneAtmosphere)});
     };
     this.airflow=new FlightAirflow(C,v.scene,this.handheld);
+    // Some fifty short lines under one hovering aircraft: a phone's frame has no room for them.
+    this.rotorWash=this.handheld||reducedMotion?null:new RotorWash(C,v.scene);
+    this.fleetShadows=new FleetShadows(C,v,{limit:this.handheld?0:OUTLINES});
     // The whole-Earth look (satellite view): star sky, monthly Earth, light and air over it.
     this.spaceScene=new SpaceScene(C,v,{onWarning,restoreImagery:layer=>applyImageryStyle(layer,v.scene.globe.enableLighting),
       starDistance:()=>{
@@ -476,7 +482,7 @@ export class LiveGlobe {
     // The stand cable of a charging aircraft leaves the cabinet body the
     // vertiport layer placed, so the cable layer asks it where that is.
     this.entityScene.chargerCabinet=connection=>this.vertiportLayer.chargerCabinet(connection);
-    this.scenarioPassengers.chargingInlet=pose=>this.entityScene.chargingInlet(pose);
+    this.scenarioPassengers.chargingGrip=pose=>this.entityScene.chargingGrip(pose);
     // The origin-destination pairs a multi-flight setup is working with. They
     // are drawn well above the decks so they read as a network of demand
     // rather than as anything an aircraft would fly.
@@ -490,7 +496,8 @@ export class LiveGlobe {
     // Airspace is drawn only when switched on; the collection waits until then.
     this.airspaceLayer=new AirspaceLayer(C,v);
     // One planned flight and the aircraft flying it; empty until a plan is made.
-    this.flightLayer=new FlightLayer(C,v,{assets:id=>this.entityScene.assets?.get(id) ?? null,onWarning:this.onWarning,deferLabelLayout:true});
+    this.flightLayer=new FlightLayer(C,v,{assets:id=>this.entityScene.assets?.get(id) ?? null,onWarning:this.onWarning,deferLabelLayout:true,
+      chargerCabinet:connection=>this.vertiportLayer.chargerCabinet(connection)});
     if(this.vertiportLayer.facilityDetail)this.vertiportLayer.facilityDetail.liftAt=position=>{
       const layer=this.flightLayer, lift=layer?.passengers?.lift??layer?.turnaround?.people?.lift;
       if(lift && C.Cartesian3.distance(lift.position,position)<6)return lift.opening;
@@ -703,11 +710,13 @@ export class LiveGlobe {
       {name:'platform-faded',attributes:fill,appearance:()=>new C.PerInstanceColorAppearance({translucent:true,closed:true})},
       // The stand cable and its plug: a colour per instance, nothing else, and
       // never picked (charging_cables.js).
-      {name:'cable',allowPicking:false,attributes:()=>({color:white()}),appearance:()=>new C.PerInstanceColorAppearance({translucent:false,closed:true})},
+      {name:'cable',allowPicking:false,attributes:()=>({color:white()}),appearance:()=>cableAppearance(C)},
       // The colonnade, terrace and steps under a building: shown or not, and a
       // colour (vertiport_base.js). Faded for the building being edited.
       {name:'base',attributes:()=>({show:show(),color:white()}),appearance:()=>new C.PerInstanceColorAppearance({translucent:false,closed:true})},
       {name:'base-faded',attributes:()=>({show:show(),color:white()}),appearance:()=>new C.PerInstanceColorAppearance({translucent:true,closed:true})},
+      // What stands on a deck and its glass (vertiport_deck_kit.js).
+      ...(this.vertiportLayer?.deckKits&&!this.vertiportLayer.deckKits.direct?[false,true].map(sheer=>this.vertiportLayer.deckKits.sample(sheer)):[]),
       // An open (not closed) solid is lit face-forward: its own program.
       {name:'open',attributes:fill,appearance:()=>new C.PerInstanceColorAppearance({translucent:false,closed:false})},
       {name:'open-faded',attributes:fill,appearance:()=>new C.PerInstanceColorAppearance({translucent:true,closed:false})},
@@ -719,6 +728,9 @@ export class LiveGlobe {
       {name:'polyline',geometry:line(C.PolylineColorAppearance?.VERTEX_FORMAT),attributes:fill,appearance:()=>new C.PolylineColorAppearance({translucent:true})},
       {name:'polyline-dash',geometry:line(C.PolylineMaterialAppearance?.VERTEX_FORMAT),attributes:material,appearance:()=>new C.PolylineMaterialAppearance({translucent:true,material:C.Material.fromType('PolylineDash',{color:C.Color.WHITE,dashLength:16})})},
     ],collections:[
+      // A building, the kit on its deck and the kit's glass, as they go to the card (vertiport_solid.js).
+      ...(this.vertiportLayer?.bases?.direct?[{name:'building',collection:()=>this.vertiportLayer.bases.sample()}]:[]),
+      ...(this.vertiportLayer?.deckKits?.direct?[false,true].map(sheer=>({name:sheer?'deck-glass':'deck-kit',collection:()=>this.vertiportLayer.deckKits.sample(sheer)})):[]),
       // The entity layers' points and markers, opaque and translucent: an
       // aircraft point fades by distance (a fade that changes nothing would
       // leave the program without its fade: the values must differ from 1);
@@ -1026,7 +1038,15 @@ export class LiveGlobe {
   // twin has no schedule to say who is boarding.
   setScenarioPassengers(shown){
     this.scenarioPassengersRequested=Boolean(shown);
-    if(this.entityScene?.singleReplay)shown=false;
+    // One planned flight has no day behind it: its own passengers walk with it (flight_layer.js), and the crews of the
+    // stands wait in their places.
+    const alone=Boolean(this.entityScene?.singleReplay)&&!this.watchActive;
+    if(alone||this.crewAlone){
+      this.crewAlone=alone;
+      if(!this.watchActive)this.scenarioPassengers?.setWatchStations(alone?loungeStations(this.vertiportLayer.records.values()):null);
+      if(alone)shown=this.uamDisplay?.all!==false&&this.uamDisplay?.passengers!==false;
+      else if(this.scenarioPassengers)this.scenarioPassengers.away=null;
+    }
     if(Boolean(shown)!==this.scenarioPassengers?.shown)this.lastPassengerFrame=-Infinity;
     this.scenarioPassengers?.setShown(shown);this.viewer?.scene?.requestRender?.();
   }
@@ -2823,8 +2843,10 @@ export class LiveGlobe {
     // extra scene.render call. The deck an aircraft stands on is shaded by the one that is looked at.
     this.vertiports?.frame(now,{lampMs:focusDetail?LAMP_BEAT_MS:animation.lampMs,aircraft:this.watchedAircraft(),
       air:this.is2D()?null:this.sceneAtmosphere});
+    updateFleetShadows(this,now);
     updatePilotHands(this);
     updateAirframeLights(this,exterior&&exterior===airframe?.model?airframe:this.flightLayer,now);
+    updateRotorWash(this,exterior&&exterior===airframe?.model?airframe:this.flightLayer);
     // Terrain detail: the adaptive level, or the approach's coarser middle.
     const photoView=this.vworldImagery?.layers[0]?.show&&!this.spaceScene?.active&&!this.is2D();
     const surfaceView=photoView&&!this.cockpit?.active;
@@ -2877,6 +2899,7 @@ export class LiveGlobe {
     this.entityScene.updateManualGround(passengers?.shown!==false);
     if(passengers?.shown && passengersDue){
       this.lastPassengerFrame=now;
+      if(this.crewAlone){const hand=this.flightLayer.stairHand;passengers.away=hand?[hand]:null;}
       if(passengers.update())v.scene.requestRender();
       const carry=passengers.carriedSeconds();
       // The indexes are rebuilt when the layer has new answers, not every
@@ -3062,6 +3085,7 @@ export class LiveGlobe {
     return placement.then(({changed,stale})=>{
       if(stale||this.portsReady!==placement||this.viewer.isDestroyed?.())return;
       if(changed&&this.watchActive)this.setWatchCrew(true);
+      else if(changed&&this.crewAlone)this.setScenarioPassengers(this.scenarioPassengersRequested);
       this.clearGroundUnderVertiports(records);
       return changed?this.routeLayer.refresh():undefined;
     }).then(()=>{if(!this.viewer.isDestroyed?.())this.viewer.scene.requestRender();});
@@ -4012,6 +4036,8 @@ export class LiveGlobe {
     this.globeTileRetention?.release();
     this.buildingStreamingDiagnostics?.destroy();
     this.airflow?.destroy();
+    this.rotorWash?.destroy();
+    this.fleetShadows?.destroy();
     this.cockpit?.destroy();
     this.cancelScrap();
     this.destinationPreparation?.cancel();this.terrainNotice(false);

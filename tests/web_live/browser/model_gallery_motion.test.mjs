@@ -298,7 +298,7 @@ test('a model that is not flown still tilts as its own record says (2026-11-25)'
   const turned=(vector,axis,degrees)=>{const [a,b]={x:[1,2],y:[2,0],z:[0,1]}[axis],c=Math.cos(degrees*Math.PI/180),s=Math.sin(degrees*Math.PI/180),out=[...vector];
     out[a]=c*vector[a]-s*vector[b];out[b]=s*vector[a]+c*vector[b];return out;};
   const mini=index.assets.find(asset=>asset.id==='drone_kp2_mini');
-  assert.deepEqual(Object.keys(mini.motion),['tilt'],'the hinges and nothing a flown model alone has');
+  assert.deepEqual(Object.keys(mini.motion),['tilt','gear'],'the hinges, the wheels that roll and steer since 2026-12-30, and nothing a flown model alone has');
   assert.deepEqual(mini.motion.tilt.map(hinge=>hinge.node),['DRONE_TILT_FL','DRONE_TILT_FR']);
   // Its front rotors are authored pulling along the nose (+Z, the axis they turn about). The stage turns each hinge by
   // tilt*sign + offset: straight up at nought, the authored pose at ninety.
@@ -315,7 +315,13 @@ test('a model that is not flown still tilts as its own record says (2026-11-25)'
   assert.deepEqual(record.rotors.tilt.nodes.map(node=>[node.name,node.axis,node.sign,node.offset_deg]),mini.motion.tilt.map(hinge=>[hinge.node,hinge.axis,hinge.sign,hinge.offset_deg]));
   for(const [id,count] of [['nasa_multi_tiltrotor',6],['nasa_tiltduct_cross',6],['nasa_tiltduct_direct',6],['nasa_tiltwing',3]]){
     const asset=index.assets.find(entry=>entry.id===id);
-    assert.equal(asset.motion.tilt.length,count,id);assert.deepEqual(Object.keys(asset.motion),['tilt'],id);
+    assert.equal(asset.motion.tilt.length,count,id);
+    const own=JSON.parse(readFileSync(new URL(`../../../models/visual_assets/aircraft/civilian/${id}/asset.json`,import.meta.url)));
+    assert.deepEqual(asset.motion.tilt.map(hinge=>[hinge.node,hinge.axis,hinge.sign,hinge.offset_deg]),own.rotors.tilt.nodes.map(node=>[node.name,node.axis,node.sign,node.offset_deg]),id);
+    // with a flight model of their own since 2026-12-29 they show their seats, move their control surfaces and their landing gear, and still no doors
+    assert.deepEqual(Object.keys(asset.motion).filter(key=>key!=='links').sort(),['gear','occupants','surfaces','tilt','views'],id);
+    assert.deepEqual(asset.motion.gear,own.flight_visual.landing_gear,id);
+    assert.deepEqual(asset.motion.surfaces,own.flight_visual.rotors.control_surfaces.nodes,id);
   }
   // a flown model's hinges still come from the model it is flown as
   assert.equal(kp2a.motion.tilt.length,2);assert.ok(kp2a.motion.links.length===4);

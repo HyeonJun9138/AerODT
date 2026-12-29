@@ -26,9 +26,9 @@
   "display": {
     "reference_extent_m": 12.83605,
     "extent": {
-      "x": 12.83605022277832,
-      "y": 3.297432685518265,
-      "z": 9.402745834350586
+      "x": 12.861134158278203,
+      "y": 3.287036393252419,
+      "z": 9.479535333251956
     },
     "cabin_m": {
       "width": 1.937,
@@ -41,7 +41,7 @@
     "origin": "Visual footprint centre at ground level; not a mass-property or CG definition"
   },
   "geometry": {
-    "meshes": 45,
+    "meshes": 21,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
@@ -64,8 +64,8 @@
   },
   "model": {
     "path": "model.glb",
-    "bytes": 1050340,
-    "sha256": "d5aa16cc254877dc5d17627fc3addefc7588a79ae1bfff1a388fcb3354ec3bb1"
+    "bytes": 4775604,
+    "sha256": "9ce5e64711b72f98c4ed1045ef8b916f5c8441c27e6da3478f6e71f803cf75db"
   },
   "validation": {
     "container": "passed",
@@ -73,8 +73,8 @@
     "gltf_errors": 0,
     "gltf_warnings": 0,
     "browser": "passed",
-    "browser_sha256": "d5aa16cc254877dc5d17627fc3addefc7588a79ae1bfff1a388fcb3354ec3bb1",
-    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only.",
+    "browser_sha256": "9ce5e64711b72f98c4ed1045ef8b916f5c8441c27e6da3478f6e71f803cf75db",
+    "browser_scope": "Near, far and compact model rendered in three.js and in the application's Cesium at tilt 0, 45 and 90 in headless Edge. Visual check only.",
     "http_model_and_thumbnail_sha256": "passed",
     "physical_dimensions_verified": false,
     "gltf_validator_version": "2.0.0-dev.3.10"
@@ -102,9 +102,17 @@
           0.9986295347554478,
           -0.05233595622627185
         ],
-        "axis": "y"
+        "axis": "y",
+        "blade_node": "AeroDT_Rotor_0_blades",
+        "blur_node": "AeroDT_Rotor_0_motion_blur",
+        "exposure_channel": 0
       }
-    ]
+    ],
+    "exposure": {
+      "blades": 6,
+      "shutter_s": 0.0045,
+      "note": "The camera exposure the sweeps are drawn for (rotor_spin.js rotorExposure)."
+    }
   },
   "cockpit": {
     "schema_version": 1,
@@ -199,62 +207,65 @@
       {
         "id": "pfd",
         "center": [
-          3.0214235756835937,
-          1.5798088799999999,
-          -0.23500080000000018
+          2.866853,
+          1.552255,
+          -0.281561
         ],
-        "width": 0.20000976,
-        "height": 0.15998952000000002,
+        "width": 0.250276,
+        "height": 0.195868,
         "right": [
-          6.123233995736766e-17,
+          0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.0,
-          1.0,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.0003
       },
       {
         "id": "nav",
         "center": [
-          3.0214235756835937,
-          1.5798088799999999,
-          -1.850088355414632e-16
+          2.866853,
+          1.552255,
+          0.0
         ],
-        "width": 0.20000976,
-        "height": 0.15998952000000002,
+        "width": 0.250276,
+        "height": 0.195868,
         "right": [
-          6.123233995736766e-17,
+          0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.0,
-          1.0,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.0003
       },
       {
         "id": "system",
         "center": [
-          3.0214235756835937,
-          1.5798088799999999,
-          0.23500079999999984
+          2.866853,
+          1.552255,
+          0.281561
         ],
-        "width": 0.20000976,
-        "height": 0.15998952000000002,
+        "width": 0.250276,
+        "height": 0.195868,
         "right": [
-          6.123233995736766e-17,
+          0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.0,
-          1.0,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.0003
       }
     ],
     "seat_nodes": [
@@ -265,16 +276,107 @@
       "Cabin_passenger_05",
       "Cabin_passenger_06"
     ],
-    "interior": "AeroDT_Cabin: illustrative geometry fitted to the measured fuselage envelope, not certified cabin dimensions",
-    "coordinate_frame": "gltf_model_meters"
+    "interior": "AeroDT_Cabin: lining cut from the fuselage lines, shared cockpit panel, seats and consoles; an illustrative arrangement, not certified cabin dimensions",
+    "coordinate_frame": "gltf_model_meters",
+    "controls": {
+      "stick": {
+        "anchor": [
+          2.3737,
+          1.1788,
+          0.0
+        ],
+        "right": [
+          0,
+          0,
+          1
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "throttle": {
+        "anchor": [
+          2.4037,
+          1.1788,
+          -0.6
+        ],
+        "right": [
+          0,
+          0,
+          1
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    "cockpit_module": {
+      "version": "nasa_cockpit_20261229",
+      "module": "kp2a_cockpit_20261229",
+      "tool": "tools/visual_assets/build_nasa_aircraft.py",
+      "metres_per_unit": 1.0,
+      "panel_origin": [
+        2.8737,
+        1.5508,
+        0.0
+      ],
+      "module_sha256": "87700c20d617a22f8235eb7a74ffa8690c426d93e98b7b5adcb7ebd3bd0eff1e",
+      "lower_display": {
+        "id": "console",
+        "center": [
+          2.824439,
+          1.352713,
+          0.14078
+        ],
+        "width": 0.500552,
+        "height": 0.097934,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.207912,
+          0.978148,
+          0.0
+        ],
+        "overlay_offset": 0.0003
+      },
+      "standby_display": {
+        "id": "standby",
+        "center": [
+          2.824439,
+          1.352713,
+          -0.433
+        ],
+        "width": 0.084332,
+        "height": 0.078891,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.207912,
+          0.978148,
+          0.0
+        ],
+        "overlay_offset": 0.0003
+      },
+      "note": "The shared single-pilot panel at its true size on the centre line; the front left seat flies: side-stick on the centre console, thrust lever on the wall ledge, pedals ahead of that seat. Illustrative layout, not a certified cockpit."
+    }
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 23137,
-    "sha256": "6f760be5061134bcbf2ec5e8b4f3233f9d4759c5cc73edf504f653fc928d951b",
+    "bytes": 31675,
+    "sha256": "c4daa9a6cacac08bd89aed70ba5a1a48c093d24a30ec119cf25d7b957f02adb3",
     "width": 760,
     "height": 428,
-    "view": "Refined model (refine_nasa_airframes.py), front quarter, three.js studio light in headless Edge"
+    "view": "Front quarter, laid down for cruise, three.js studio light in headless Edge (nasa_pictures.py)"
   },
   "refine": {
     "tool": "tools/visual_assets/refine_nasa_airframes.py",
@@ -297,8 +399,282 @@
     "rotors": "Blades redrawn from blade count, declared diameter and the measured phase of the source blades; node names, frames and turn directions unchanged.",
     "triangles": {
       "before": 89122,
-      "after": 46102
+      "after": 46102,
+      "remodel": 114704
     },
     "tilt": []
+  },
+  "flight_visual": {
+    "path": "flight_nasa_qsmr_model.glb",
+    "sha256": "9ce5e64711b72f98c4ed1045ef8b916f5c8441c27e6da3478f6e71f803cf75db",
+    "bytes": 4775604,
+    "source_sha256": "9ce5e64711b72f98c4ed1045ef8b916f5c8441c27e6da3478f6e71f803cf75db",
+    "purpose": "NASA reference aircraft for the operations map and flight views; not manufacturer simulation",
+    "validation": "passed",
+    "display_extent_m": 12.83605,
+    "measured_extent_m": 12.83605,
+    "rotors": {
+      "axis": "y",
+      "turn_sign": "1 turns the way a right hand turns about +Y, counter-clock-wise from above.",
+      "direction_basis": "Inferred from the airframe, not declared by the source. OpenVSP records no rotation direction for these models, so each mirrored pair turns in opposite directions.",
+      "note": "Each rotor is re-based to its measured blade-plane normal with local +Y as its shaft. The rest geometry and hub are preserved.",
+      "nodes": [
+        {
+          "name": "AeroDT_Rotor_0",
+          "turn": -1,
+          "hub": [
+            1.0531775756835937,
+            3.0099,
+            -6.448852734973412e-17
+          ],
+          "side": "centre",
+          "blades": 6,
+          "declared_diameter": 10.75572144,
+          "measured_diameter": 10.759696032,
+          "source_shaft_axis": [
+            -2.5180059742965282e-14,
+            0.9986295347554478,
+            -0.05233595622627185
+          ],
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_0_blades",
+          "blur_node": "AeroDT_Rotor_0_motion_blur",
+          "exposure_channel": 0
+        }
+      ],
+      "exposure": {
+        "blades": 6,
+        "shutter_s": 0.0045,
+        "note": "The camera exposure the sweeps are drawn for (rotor_spin.js rotorExposure)."
+      },
+      "tilt": {
+        "axis": "x",
+        "sign": -1,
+        "frame": "parent",
+        "nodes": []
+      },
+      "control_surfaces": {
+        "source": "attitude_proxy_not_actuator_telemetry",
+        "nodes": [
+          {
+            "name": "NASA_elevator_S",
+            "axis": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "mix": {
+              "pitch": 1
+            },
+            "limit_deg": 20
+          },
+          {
+            "name": "NASA_elevator_P",
+            "axis": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "mix": {
+              "pitch": 1
+            },
+            "limit_deg": 20
+          },
+          {
+            "name": "NASA_rudder_S",
+            "axis": [
+              0.024198,
+              0.999693,
+              -0.0054
+            ],
+            "mix": {
+              "yaw": 1
+            },
+            "limit_deg": 15
+          },
+          {
+            "name": "NASA_rudder_P",
+            "axis": [
+              -0.024198,
+              0.999693,
+              -0.0054
+            ],
+            "mix": {
+              "yaw": 1
+            },
+            "limit_deg": 15
+          }
+        ],
+        "note": "Control surfaces of the near model, each on its hinge line. Their flight model reports no surface angles: control_surface_pose.js turns them from the observed attitude and its rates. Roles are ours, and a mix is degrees per degree of command, trailing edge up or to starboard."
+      }
+    },
+    "landing_gear": {
+      "version": "nasa_landing_gear_20261230",
+      "kind": "wheels",
+      "units": "file",
+      "display_scale": 1.0,
+      "legs": [
+        {
+          "name": "main",
+          "piston": "NASA_gear_main_travel",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "static": 0.03,
+          "max": 0.07,
+          "wheels": [
+            {
+              "node": "NASA_gear_main_wheels",
+              "axis": [
+                0,
+                0,
+                1
+              ],
+              "radius": 0.1905
+            }
+          ],
+          "links": {
+            "upper": "NASA_gear_main_arms",
+            "lower": "NASA_gear_main_rods",
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "table": [
+              [
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.007,
+                -1.382,
+                0.723
+              ],
+              [
+                0.014,
+                -2.744,
+                1.437
+              ],
+              [
+                0.021,
+                -4.088,
+                2.142
+              ],
+              [
+                0.028,
+                -5.415,
+                2.838
+              ],
+              [
+                0.035,
+                -6.726,
+                3.527
+              ],
+              [
+                0.042,
+                -8.023,
+                4.209
+              ],
+              [
+                0.049,
+                -9.306,
+                4.885
+              ],
+              [
+                0.056,
+                -10.577,
+                5.555
+              ],
+              [
+                0.063,
+                -11.837,
+                6.22
+              ],
+              [
+                0.07,
+                -13.086,
+                6.88
+              ]
+            ]
+          }
+        },
+        {
+          "name": "nose",
+          "piston": "NASA_gear_nose_piston",
+          "axis": [
+            -0.14643,
+            0.989221,
+            0.0
+          ],
+          "static": 0.03033,
+          "max": 0.07076,
+          "wheels": [
+            {
+              "node": "NASA_gear_nose_wheel",
+              "axis": [
+                0,
+                0,
+                1
+              ],
+              "radius": 0.1905
+            }
+          ],
+          "steer": {
+            "node": "NASA_gear_nose_steer",
+            "axis": [
+              -0.14643,
+              0.989221,
+              0.0
+            ],
+            "max_deg": 30
+          }
+        }
+      ],
+      "modelled": "legs without load, wheels on the ground",
+      "wheelbase_file": 3.413,
+      "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "distant_path": "flight_nasa_qsmr_exterior_lod_model.glb",
+    "distant_sha256": "c5f3b16408a1e4a1c1b2a0375f2585f56b1713dfd652e6a69766c4502e248530",
+    "distant_bytes": 527216,
+    "distant_articulated": true,
+    "distant_rotor_exposure": true,
+    "compact_path": "flight_nasa_qsmr_compact_model.glb",
+    "compact_sha256": "b482c51f5723b88014de35b8233089463849473052fdaa7dcccf087fd7813109",
+    "compact_bytes": 100556,
+    "compact_source_sha256": "c5f3b16408a1e4a1c1b2a0375f2585f56b1713dfd652e6a69766c4502e248530",
+    "remodel": {
+      "version": "nasa_remodel_20261229",
+      "tool": "tools/visual_assets/build_nasa_aircraft.py",
+      "modelled_by": "tools/visual_assets/blender/nasa_specs/nasa_qsmr.py",
+      "rig": "source/rig.json",
+      "parts": {
+        "source/parts.glb": "76105a328f8573e4e87a11bb562bcb5bbc759ffa7c097be849463ca09ed2b5d1",
+        "source/parts_far.glb": "b52ec00b7d4af69fe91725c1a0aff4c4dcbae4e73278efd41d0be3e3c1fc0c2f",
+        "source/parts_compact.glb": "5c01c0726a50b15271f53b79bc35e8f037822210f39680ccd5e27825d7cc7c59"
+      },
+      "drawn": {
+        "near": {
+          "bytes": 4775604,
+          "primitives": 30,
+          "triangles": 114704
+        },
+        "far": {
+          "bytes": 527216,
+          "primitives": 2,
+          "triangles": 13428
+        },
+        "compact": {
+          "bytes": 100556,
+          "primitives": 2,
+          "triangles": 2312
+        }
+      }
+    },
+    "note": "Drawn again on the lines of the published OpenVSP model: hull and aerofoil sections fitted to it (blender/nasa_shapes), rotor hubs, hinge axes, turning directions and overall size unchanged. Joints, ducts, blades, control surfaces, gear, glazing and cabin are our own detail. Control surfaces turn on their hinges in the near model and stand still in the far and compact ones, which carry the same rotors and tilting parts without cabin. In the near model the legs give under load, the wheels roll and the nose wheel steers."
   }
 }

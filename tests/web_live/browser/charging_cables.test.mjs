@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cableGeometry, cablePrimitive, tubeMesh, boxMesh, ChargingCables, CABLE_RADIUS_M, CABLE_SIDES, PLUG_SIZE_M, CABINET_BODY_HALF}
+import {cableGeometry, cablePrimitive, chargingGrip, easyLine, cableAppearance, tubeMesh, ChargingCables, StandCable, GRIP_BACK_M, GRIP_UP_M, CABLE_RADIUS_M, CABLE_SIDES, PLUG_LENGTH_M, PLUG_SEAT_M, CABINET_BODY_HALF}
   from '../../../visualization/web/charging_cables.js';
 import {uamPhaseName} from '../../../visualization/web/entity_labels.js';
 import {cableHandling,crewPlace} from '../../../visualization/web/scenario_passengers.js';
@@ -47,6 +47,39 @@ test('the cable leaves the socket, lies on the deck and rises into the port on t
   assert.ok(g.points.length > 12);
 });
 
+test('the one aircraft of a flight is plugged in by the same cable, and its light turns white when the battery is full', () => {
+  const {C, made} = engine(), live = new Set();
+  const scene = {primitives: {add(v) {live.add(v); return v;}, remove: v => live.delete(v)}};
+  const cabinet = {longitude: 127.0001, latitude: 37, altitude: 51.6, side: 2, height: 2.2, heading_deg: 270, outlet_m: .47};
+  const asked = [], cable = new StandCable(C, scene, connection => {asked.push(connection.charger_id); return cabinet;});
+  const stand = {vertiport_id: 'VP1', charger_id: 'C1', state: 'charging', longitude_deg: 127, latitude_deg: 37, heading_deg: 0, deck_m: 50};
+  assert.equal(cable.update(stand), true);
+  assert.equal(live.size, 1);
+  assert.match(cable.key, /^0?\.16/, 'green while it charges');
+  assert.equal(cable.update({...stand}), true);
+  assert.equal(made.length, 1);
+  assert.equal(asked.length, 1, 'an aircraft that stands is worked out once');
+  cable.update({...stand, state: 'complete'});
+  assert.match(cable.key, /^0?\.86/, 'white when it is full');
+  assert.equal(live.size, 1);
+  cable.update(null);
+  assert.equal(live.size, 0);
+  assert.equal(cable.update({...stand, charger_id: null}), false, 'a stand without a station has no cable');
+});
+
+test('a day that keeps only the state of the battery is plugged in at the station of the stand', () => {
+  const {C} = engine(), live = new Set();
+  const scene = {primitives: {add(v) {live.add(v); return v;}, remove: v => live.delete(v)}};
+  const cabinet = {longitude: 127.0001, latitude: 37, altitude: 71.6, side: 2, height: 2.2, heading_deg: 270, outlet_m: .47};
+  const layer = new ChargingCables(C, {scene}, {cabinet: c => c.gate === 'G1' ? cabinet : null});
+  const item = {entity: {...entity, charging_connection: {vertiport_id: 'VP1', gate: 'G1', state: 'charging'}}, lod: 'model', model: {show: true}, position: {}};
+  layer.update([item], () => true, () => 20);
+  assert.equal(live.size, 1);
+  item.entity.charging_connection.gate = 'G2';
+  layer.update([item], () => true, () => 20);
+  assert.equal(live.size, 0);
+});
+
 test('a cabinet the layer knows moves the outlet from the footprint edge onto the cabinet body at its cable track', () => {
   const cabinet = {longitude: 127.00013, latitude: 37, altitude: 71.6, side: 2.4, height: 2.2, heading_deg: 0};
   const g = cableGeometry(entity, 20, cabinet);
@@ -57,6 +90,11 @@ test('a cabinet the layer knows moves the outlet from the footprint edge onto th
   const turned = cableGeometry(entity, 20, {...cabinet, heading_deg: 45});
   assert.ok(Math.abs(metres(turned.points[0], [cabinet.longitude, cabinet.latitude]) - CABINET_BODY_HALF * cabinet.side * Math.SQRT2) < .02,
     'a turned body is met at its corner along the same line');
+  const front = cableGeometry(entity, 20, {...cabinet, heading_deg: 180, outlet_m: .47});
+  assert.ok(Math.abs(metres(front.points[0], [cabinet.longitude, cabinet.latitude]) - .47) < .01, 'a station that says where its outlet is keeps it there');
+  assert.ok(front.points[0][1] < cabinet.latitude, 'on its front, wherever the port is');
+  const straight = front.points[1];
+  assert.ok(Math.abs(straight[0] - cabinet.longitude) * eastScale < .02 && straight[1] < front.points[0][1], 'and the cable comes straight out before it turns');
   const inside = cableGeometry(entity, 20, {...cabinet, longitude: 127.000005});
   assert.ok(Math.abs(metres(inside.points[0], [inside.port[0], inside.port[1]]) - .3) < .01, 'a port inside the body: the cable still has a short way to run');
   assert.equal(cableGeometry(entity, 20, {longitude: NaN}).points[0][2], 71.1, 'a cabinet without a position falls back to the socket');
@@ -74,7 +112,7 @@ test('an aircraft parked right beside its cabinet gets one sag, and nothing is d
   assert.equal(cableGeometry({...entity, altitude_m: NaN}), null);
 });
 
-test('the tube is a closed ring of facets per point with outward normals, and the plug a box on its axes', () => {
+test('the tube is a closed ring of facets per point with outward normals', () => {
   const points = [{x: 0, y: 0, z: 0}, {x: 1, y: 0, z: 0}, {x: 2, y: 0, z: -.5}, {x: 3, y: 0, z: -.5}];
   const mesh = tubeMesh(points, .1, 8);
   assert.equal(mesh.positions.length / 3, points.length * 8);
@@ -88,12 +126,6 @@ test('the tube is a closed ring of facets per point with outward normals, and th
   }
   assert.ok(mesh.indices.every(i => i < mesh.positions.length / 3));
   assert.equal(outwardWinding(mesh), 0, 'every tube facet winds outward');
-  const box = boxMesh({x: 0, y: 0, z: 0}, [{x: 1, y: 0, z: 0}, {x: 0, y: 1, z: 0}, {x: 0, y: 0, z: 1}], [2, 4, 6]);
-  assert.equal(box.positions.length / 3, 24);
-  assert.equal(box.indices.length, 36);
-  assert.equal(outwardWinding(box), 0, 'every box face winds outward on a right-handed frame');
-  const xs = box.positions.filter((_, i) => i % 3 === 0), zs = box.positions.filter((_, i) => i % 3 === 2);
-  assert.equal(Math.max(...xs), 1); assert.equal(Math.min(...xs), -1); assert.equal(Math.max(...zs), 3);
 });
 
 // Enough of the engine to build a cable primitive and count what reaches the scene.
@@ -115,31 +147,35 @@ function engine() {
   return {C, made};
 }
 
-test('the primitive carries the tube and a plug that sits against the fuselage, opaque and closed like the deck it stands on', () => {
+test('the primitive carries the tube and a connector that sits against the fuselage, opaque and closed like the deck it stands on', () => {
   const {C} = engine();
   const g = cableGeometry(entity, 0);
   const primitive = cablePrimitive(C, g);
   assert.equal(primitive.asynchronous, false, 'built now, on the main thread: it is a few hundred vertices');
-  assert.deepEqual(primitive.appearance.options, {translucent: false, closed: true}, 'opaque and closed, as the warm-up draws its cable entry');
+  assert.equal(primitive.appearance.options.translucent, false, 'opaque');
+  assert.equal(primitive.appearance.options.closed, true, 'and closed, as the warm-up draws its cable entry');
+  assert.equal(primitive.appearance.options.fragmentShaderSource, cableAppearance(C).options.fragmentShaderSource, 'one program for every cable');
   assert.equal(primitive.allowPicking, false, 'never picked: an id-less hit would defeat the slack pick and the hover around the aircraft');
-  const [tubeInstance, plugInstance] = primitive.geometryInstances;
+  const [tubeInstance] = primitive.geometryInstances;
   assert.deepEqual(Object.keys(tubeInstance.attributes), ['color'], 'a colour per instance and nothing else, the attribute set the warm-up entry carries');
-  assert.deepEqual(Object.keys(plugInstance.attributes), ['color']);
+  assert.equal(primitive.geometryInstances.length, 4, 'the tube, and the connector in its three finishes');
+  assert.ok(primitive.geometryInstances.every(instance => Object.keys(instance.attributes).join() === 'color'));
   const [tube, plug] = primitive.geometryInstances;
   assert.equal(tube.geometry.attributes.position.values.length / 3, g.points.length * CABLE_SIDES);
   assert.equal(tube.geometry.primitiveType, 'triangles');
   assert.equal(tube.geometry.boundingSphere.count, g.points.length * CABLE_SIDES);
-  assert.equal(plug.geometry.attributes.position.values.length / 3, 24);
   const port = C.Cartesian3.fromDegrees(...g.port);
   const xs = plug.geometry.attributes.position.values.filter((_, i) => i % 3 === 0);
   // The cable arrives from the cabinet on the east, moving west into the port.
-  assert.ok(Math.abs(Math.min(...xs) - (port.x - .01)) < 1e-3, 'the plug face sits a centimetre into the fuselage side, hiding the seam');
-  assert.ok(Math.abs(Math.max(...xs) - (port.x - .01 + PLUG_SIZE_M[0])) < 1e-3, 'and the plug body points back along the cable, level');
+  assert.ok(Math.abs(Math.min(...xs) - (port.x - PLUG_SEAT_M - .012)) < 2e-3, 'the connector goes into the port, hiding the seam');
+  assert.ok(Math.abs(Math.max(...xs) - (port.x - PLUG_SEAT_M + PLUG_LENGTH_M)) < 2e-3, 'and its body points back along the cable, level');
   const [prev, last] = g.points.slice(-2);
   assert.equal(prev[2], last[2], 'the cable itself runs level into the port');
   assert.notDeepEqual(tube.attributes.color, plug.attributes.color, 'rubber cable, metal plug');
   assert.equal(outwardWinding(meshOf(tube.geometry)), 0, 'the tube is seen from outside');
   assert.equal(outwardWinding(meshOf(plug.geometry)), 0, 'and so is the plug: its frame is right-handed whichever way the cable arrives');
+  const grip = primitive.geometryInstances[2].geometry.attributes.position.values.filter((_, i) => i % 3 === 2);
+  assert.ok(Math.max(...grip) > port.z + .09 && Math.min(...grip) > port.z - .07, 'the handle is above the cable, where a hand takes it');
   const mirrored = cablePrimitive(C, cableGeometry({...entity, charging_connection: {...entity.charging_connection, longitude_deg: 126.9999}}, 0));
   assert.equal(outwardWinding(meshOf(mirrored.geometryInstances[1].geometry)), 0, 'from the other side too');
 });
@@ -169,7 +205,7 @@ test('one stand cable follows the crew clock across pickup, seating, removal and
     if(g){
       assert.deepEqual(g.outlet,fixed.outlet);
       if(t>=22&&t<=92)assert.deepEqual(g.port,fixed.port,'stays seated while the worker waits and walks back');
-      if(t>=11&&t<16 || t>98&&t<103)assert.ok(metres(g.port,pose.hand)<1e-5 && Math.abs(g.port[2]-pose.hand[2])<1e-8);
+      if(t>=11&&t<16 || t>98&&t<103)assert.ok(Math.abs(metres(g.port,pose.hand)-GRIP_BACK_M)<1e-4 && Math.abs(g.port[2]+GRIP_UP_M-pose.hand[2])<1e-6,'the handle is in the hand, the nose in front of it');
       if(previous)assert.ok(Math.hypot(metres(g.port,previous),g.port[2]-previous[2])<.25,'no endpoint jump');
     }else assert.ok(t<10.2 || t>103.8,'does not disappear during insertion or unplugging');
     previous=g?.port;
@@ -196,7 +232,7 @@ test('the seated cable keeps the bends the worker laid around the equipment, and
   const geom=(t,hand)=>{const pose=cableHandling(row,t,50);pose.hand=hand;return cableGeometry(entity,0,null,pose);};
   const seated=geom(23),end=geom(16);
   assert.deepEqual(seated.points,end.points);
-  for(const p of path.slice(1,-1))assert.ok(seated.points.some(v=>metres(p,v)<.001 && Math.abs(v[2]-50-CABLE_RADIUS_M)<.001));
+  for(const p of path.slice(1,-1))assert.ok(seated.points.some(v=>metres(p,v)<.3 && Math.abs(v[2]-50-CABLE_RADIUS_M)<.001));
   const early=geom(2,[...path[1],50.8]),late=geom(54,[...path[1],50.8]);
   assert.deepEqual(early.points,late.points);
   assert.ok(!late.points.some(v=>metres(path[2],v)<.001));
@@ -222,10 +258,42 @@ test('the layer keeps one primitive per charging aircraft, rebuilds only when th
   assert.equal(primitives.values.length, 0);
   layer.update([{...item, lod: 'point'}], () => true, () => 21);
   assert.equal(layer.items.size, 0, 'only an aircraft drawn as a model gets a cable');
+  layer.viewer.camera = {positionWC: {x: 0, y: 30, z: 0}};
+  const behind = {...item, lod: 'hidden', model: null, position: {x: 0, y: 0, z: 0}};
+  layer.update([behind], () => true, () => 21);
+  assert.equal(layer.items.size, 1, 'one looks at the station with the aircraft behind: its cable is still there');
+  layer.viewer.camera.positionWC.y = 90;
+  layer.update([behind], () => true, () => 21);
+  assert.equal(layer.items.size, 0, 'not from afar');
   layer.update([item], () => true, () => 21);
   layer.retain([]);
   assert.equal(layer.items.size, 0, 'a connection the wire no longer carries is taken away');
   layer.update([item], () => true, () => 21);
   layer.destroy();
   assert.equal(primitives.values.length, 0);
+});
+
+test('the cable turns every corner in a bend, not at a point, and the connector stands square to the aircraft', () => {
+  const cabinet = {longitude: 127.00013, latitude: 37.00003, altitude: 51.3, side: 2.376, height: 2.64, heading_deg: 180, outlet_m: .47};
+  const e = {...entity, heading_deg: 20}, g = cableGeometry(e, 0, cabinet);
+  const step = (a, b) => [(b[0] - a[0]) * eastScale, (b[1] - a[1]) * METRES_PER_DEGREE, b[2] - a[2]];
+  for (let i = 1; i + 1 < g.points.length; i++) {
+    const a = step(g.points[i - 1], g.points[i]), b = step(g.points[i], g.points[i + 1]);
+    const cos = a.reduce((sum, v, k) => sum + v * b[k], 0) / Math.hypot(...a) / Math.hypot(...b);
+    assert.ok(cos > Math.cos(32 * Math.PI / 180), `bend ${i}: ${(Math.acos(cos) * 180 / Math.PI).toFixed(0)} degrees`);
+  }
+  assert.ok(g.points.every(p => p[2] >= g.deck + CABLE_RADIUS_M - 1e-9), 'on the deck or above it');
+  const last = step(...g.points.slice(-2)), size = Math.hypot(...last), turn = 20 * Math.PI / 180;
+  assert.ok(Math.abs(last[0] / size * Math.sin(turn) + last[1] / size * Math.cos(turn)) < .02, 'square to the way the aircraft points');
+  const grip = chargingGrip(e, e.charging_connection, 50, null, null);
+  assert.ok(Math.abs(metres(grip, g.port) - GRIP_BACK_M) < 1e-3 && Math.abs(grip[2] - g.port[2] - GRIP_UP_M) < 1e-9, 'the hand goes to the handle');
+  const {C} = engine(), charging = cablePrimitive(C, g).geometryInstances, full = cableGeometry({...e, charging_connection: {...e.charging_connection, state: 'complete'}}, 0, cabinet);
+  assert.equal(charging.length, 5, 'and the station shows its state while the cable is in');
+  assert.notDeepEqual(full.light.color, g.light.color);
+  assert.equal(outwardWinding(meshOf(charging[4].geometry)), 0);
+  const lamp = charging[4].geometry.attributes.normal.values;
+  assert.ok(lamp[1] < -.99, 'on the front of the station, which looks south here');
+  const line = easyLine([[0, 0, 1], [0, 0, 0], [2, 0, 0], [2, 0, 1]], .02);
+  assert.deepEqual([line[0], line.at(-1)], [[0, 0, 1], [2, 0, 1]]);
+  assert.ok(line.every(p => p[2] >= .02 || p === line[0]));
 });

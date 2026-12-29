@@ -4,14 +4,14 @@
     "provider": "aerodt",
     "url": "",
     "original_file": null,
-    "note": "tools/visual_assets/build_civilian_airframes.py"
+    "note": "tools/visual_assets/build_fixedwing_drones.py"
   },
   "rights": {
     "label": "AeroDT own work",
     "credit": "AeroDT",
     "url": "",
     "public_export": true,
-    "note": "Original parametric geometry, finishes and markings authored for AeroDT."
+    "note": "Original geometry, markings and finishes authored for AeroDT."
   },
   "representation": "mission_visualization",
   "aliases": [],
@@ -29,7 +29,7 @@
     "ground_clearance_m": 0.13,
     "scale_basis": "Original design dimensions in metres.",
     "wing_span_m": 1.8,
-    "browser_measured_extent": 1.806
+    "browser_measured_extent": 1.805324
   },
   "rotors": {
     "axis": "z",
@@ -53,12 +53,236 @@
         "turn": 1,
         "role": "propeller"
       }
-    ]
+    ],
+    "control_surfaces": {
+      "source": "drawn_hinge_lines",
+      "positive": "trailing edge down, rudder and nose wheel to starboard, wheel rolling forward",
+      "nodes": [
+        {
+          "name": "DRONE_AILERON_L",
+          "axis": [
+            -0.999476,
+            -0.032385,
+            -0.000135
+          ],
+          "channel": "left_aileron",
+          "mix": {
+            "roll": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_AILERON_L_ROD",
+          "parent": "DRONE_AILERON_L",
+          "axis": [
+            0.999476,
+            0.032385,
+            0.000135
+          ],
+          "channel": "left_aileron",
+          "mix": {
+            "roll": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_AILERON_R",
+          "axis": [
+            -0.999476,
+            0.032385,
+            0.000135
+          ],
+          "channel": "right_aileron",
+          "mix": {
+            "roll": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_AILERON_R_ROD",
+          "parent": "DRONE_AILERON_R",
+          "axis": [
+            0.999476,
+            -0.032385,
+            -0.000135
+          ],
+          "channel": "right_aileron",
+          "mix": {
+            "roll": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_ELEVATOR_L",
+          "axis": [
+            -0.998149,
+            -0.060819,
+            0
+          ],
+          "channel": "elevator",
+          "mix": {
+            "pitch": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_ELEVATOR_R",
+          "axis": [
+            -0.998149,
+            0.060819,
+            0
+          ],
+          "channel": "elevator",
+          "mix": {
+            "pitch": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_ELEVATOR_L_ROD",
+          "parent": "DRONE_ELEVATOR_L",
+          "axis": [
+            0.998149,
+            0.060819,
+            0
+          ],
+          "channel": "elevator",
+          "mix": {
+            "pitch": -1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_RUDDER",
+          "axis": [
+            0,
+            0.982711,
+            -0.185149
+          ],
+          "channel": "rudder",
+          "mix": {
+            "yaw": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_RUDDER_ROD",
+          "parent": "DRONE_RUDDER",
+          "axis": [
+            0.0,
+            -0.982711,
+            0.185149
+          ],
+          "channel": "rudder",
+          "mix": {
+            "yaw": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_NOSE_STEER",
+          "axis": [
+            0,
+            -1,
+            0
+          ],
+          "channel": "rudder",
+          "mix": {
+            "yaw": 1
+          },
+          "limit_deg": 20
+        },
+        {
+          "name": "DRONE_NOSE_WHEEL",
+          "parent": "DRONE_NOSE_STEER",
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "channel": "wheels"
+        },
+        {
+          "name": "DRONE_WHEELS",
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "channel": "wheels"
+        }
+      ]
+    },
+    "landing_gear": {
+      "kind": "wheels",
+      "units": "metres",
+      "wheelbase_file": 0.431,
+      "legs": [
+        {
+          "name": "nose",
+          "piston": "Airframe",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "static": 0,
+          "max": 0,
+          "wheels": [
+            {
+              "node": "DRONE_NOSE_WHEEL",
+              "axis": [
+                -1,
+                0,
+                0
+              ],
+              "radius": 0.0398
+            }
+          ],
+          "steer": {
+            "node": "DRONE_NOSE_STEER",
+            "axis": [
+              0,
+              1,
+              0
+            ],
+            "max_deg": 24
+          }
+        },
+        {
+          "name": "main",
+          "piston": "Airframe",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "static": 0,
+          "max": 0,
+          "wheels": [
+            {
+              "node": "DRONE_WHEELS",
+              "axis": [
+                -1,
+                0,
+                0
+              ],
+              "radius": 0.051
+            }
+          ]
+        }
+      ]
+    }
   },
   "conversion": {
-    "operation": "procedural_build",
-    "tool": "tools/visual_assets/build_civilian_airframes.py",
-    "note": "Original airframe, articulated propulsion and civil livery."
+    "operation": "blender_parts",
+    "tool": "tools/visual_assets/build_fixedwing_drones.py",
+    "note": "Blender-made high-wing trainer: glazed cabin, strutted wing with flaps and ailerons, sprung wheel gear, cowled motor and folding propeller; hinged ailerons, elevators and rudder with their pushrods, steered nose wheel, turning wheels; one shared finish atlas, assembled on the drone rig.",
+    "parts": {
+      "path": "source/parts.glb",
+      "bytes": 2890292,
+      "sha256": "15e71c6180befcfd71ad0d7d4736fe4d04b1eff1cf4dc1e3246d9d631ce81c88"
+    }
   },
   "schema_version": 1,
   "asset_id": "drone_high_wing",
@@ -66,32 +290,32 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 187000,
-    "sha256": "3c596b88f41d8d7ab033f241f9cd205a387d2e33396da852198469e614dbbc8f"
+    "bytes": 2789952,
+    "sha256": "4a7a682c6b5ca71cdabcec7ab1a7038873288e281468a9971bf6151510760228"
   },
   "geometry": {
-    "meshes": 2,
-    "materials": 13,
+    "meshes": 14,
+    "materials": 3,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "triangles": 6816
+    "triangles": 75515
   },
   "validation": {
     "container": "passed",
     "gltf_validator": "passed",
     "browser": "passed",
-    "browser_sha256": "3c596b88f41d8d7ab033f241f9cd205a387d2e33396da852198469e614dbbc8f",
+    "browser_sha256": "4a7a682c6b5ca71cdabcec7ab1a7038873288e281468a9971bf6151510760228",
     "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 0
+    "gltf_warnings": 15
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 10065,
-    "sha256": "ecbfee3a43dfda90683f8c00a0bf9e4096bf9824724b725857f731fecbe6137a"
+    "bytes": 12011,
+    "sha256": "8fffa9d1b748e2d6e7b45d6970a523bb7c4f9ac7501410ad00046b3def89ab25"
   }
 }

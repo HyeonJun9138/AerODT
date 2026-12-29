@@ -23,10 +23,10 @@ NAME = "AeroDT_CockpitFootwell"
 def trim_atlas():
     """Seven tiles sharing one embedded texture, including sill, tread and vents."""
     palette = [
-        ("323c46", "222c37", "101720"), ("43505b", "2c3944", "19222c"),
-        ("151e28", "202b36", "0c121a"), ("697881", "48585f", "202c38"),
-        ("0c141b", "151e25", "0b1016"), ("090e15", "263340", "101820"),
-        ("24313c", "0a1016", "222c35"),
+        ("33363a", "25282c", "131517"), ("44484c", "2f3235", "1b1d20"),
+        ("181b1e", "23262a", "0e1012"), ("55595d", "3d4145", "23262a"),
+        ("101214", "191b1e", "0d0f11"), ("0c0e10", "292c30", "131517"),
+        ("282b2f", "0c0e10", "25282c"),
     ]
     pixels = np.zeros((256, 512, 3), dtype=np.int16)
     for i, ramp in enumerate(palette):
@@ -35,14 +35,14 @@ def trim_atlas():
         for channel, stops in enumerate(zip(*(bytes.fromhex(c) for c in ramp))):
             tile[:, :, channel] = np.interp(np.arange(128), [0, 64, 127], stops)[:, None]
         if i in (0, 5):
-            tile[14:16] = [14, 21, 30]
-            tile[16] = [65, 79, 91]
+            tile[14:16] = [17, 19, 21]
+            tile[16] = [72, 76, 80]
         if i in (4, 6):
             step = 8 if i == 4 else 17
             for row in range(6, 122, step):
                 edge = row + step // 2
-                tile[row:edge, 3:-3] = [16, 23, 29] if i == 4 else [6, 10, 15]
-                tile[edge:edge+step//6, 3:-3] = [27, 38, 46] if i == 4 else [65, 80, 90]
+                tile[row:edge, 3:-3] = [19, 21, 23] if i == 4 else [8, 10, 11]
+                tile[edge:edge+step//6, 3:-3] = [32, 35, 38] if i == 4 else [72, 76, 80]
     pixels += np.random.RandomState(397).randint(-2, 3, (256, 512, 1), dtype=np.int32)
     stream = BytesIO()
     Image.fromarray(pixels.clip(0, 255).astype("uint8")).save(stream, format="PNG")

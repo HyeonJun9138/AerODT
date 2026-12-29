@@ -1,7 +1,8 @@
 """Built detail for the KP-2C test airframe (the KP-2 miniature at its VDT span).
 
 The miniature copies the operator's KP-2A blueprint exterior: fuselage, wings, tail,
-control surfaces and landing gear. The flown KP-2C test vehicle differs from that
+control surfaces and landing gear. Those are modelled in Blender (blender/kp2c_parts.py) and
+kept in the asset at source/parts.glb; `parts` reads them. The flown KP-2C test vehicle differs from that
 blueprint where it was built rather than designed, and a photograph of it on the pad
 shows how: black carbon booms carried under the wing, bare outrunner motors on black
 mounts (the front pair on servo-driven tilt brackets at the boom ends), two-blade wooden
@@ -14,16 +15,22 @@ so the flight view turns the same nodes by the same angles.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 if __package__:
-    from . import build_civilian_drones as drone
-    from .aircraft_surfaces import Mesh, Surface, fan, grid, unit
+    from . import build_civilian_drones as drone, glb_scene, kp2c_gear_spec as gear
+    from .aircraft_surfaces import Mesh, Surface, encode_image, fan, grid, grid_normals, unit
 else:
     import build_civilian_drones as drone
-    from aircraft_surfaces import Mesh, Surface, fan, grid, unit
+    import glb_scene
+    import kp2c_gear_spec as gear
+    from aircraft_surfaces import Mesh, Surface, encode_image, fan, grid, grid_normals, unit
 
 X = np.array((1.0, 0, 0))
 Y = np.array((0, 1.0, 0))
@@ -220,7 +227,7 @@ def block(mesh, material, a, b):
 
 
 def cable(mesh, points, radius=.0016, steps=8):
-    """A flexible lead through control points (a quadratic B-spline), as short rods."""
+    """A flexible lead through control points (a quadratic B-spline), swept as one tube."""
     points = np.asarray(points, float)
     path = [points[0]]
     for i in range(1, len(points) - 1):
@@ -228,14 +235,28 @@ def cable(mesh, points, radius=.0016, steps=8):
         c = (points[i] + points[i + 1]) / 2 if i < len(points) - 2 else points[-1]
         for t in np.linspace(0, 1, steps + 1)[1:]:
             path.append((1 - t) ** 2 * a + 2 * (1 - t) * t * points[i] + t ** 2 * c)
-    for a, b in zip(path[:-1], path[1:]):
-        drone.rod(mesh, "Cable", a, b, radius, sides=8)
+    path = np.array(path)
+    along = unit(np.gradient(path, axis=0))
+    side = unit(np.cross(along[0], X if abs(along[0][0]) < .9 else Y))
+    rings, normals = [], []
+    a = np.linspace(0, math.tau, 8, endpoint=False)
+    for p, t in zip(path, along):
+        side = unit(side - t * (side @ t))                         # carried along, so the lead does not twist
+        n = np.outer(np.cos(a), side) + np.outer(np.sin(a), np.cross(t, side))
+        rings.append(p + radius * n)
+        normals.append(n)
+    mesh.add("Cable", grid(np.array(rings), np.zeros((len(path), 9, 2)), wrap=True, N=np.array(normals)))
 
 
 def screw(mesh, at, normal, radius=.0021, head=.0008):
     normal = unit(np.asarray(normal, float))
-    drone.turned(mesh, "Fastener", np.asarray(at, float) - normal * .0002, normal,
-                 [0, head * .55, head], [radius, radius * .92, radius * .55], 10)
+    first = unit(np.cross(normal, Z if abs(normal[2]) < .9 else X))
+    a = np.linspace(0, math.tau, 9, endpoint=False)
+    ring = np.outer(np.cos(a), first) + np.outer(np.sin(a), np.cross(normal, first))
+    at = np.asarray(at, float) - normal * .0002
+    rings = np.array([at + ring * r + normal * h for r, h in ((radius, 0), (radius * .92, head * .55), (radius * .55, head))])
+    mesh.add("Fastener", grid(rings, np.zeros((3, 10, 2)), wrap=True, N=unit(np.array([ring, ring + normal * .6, ring * .5 + normal]))),
+             fan(rings[-1], normal, np.zeros((9, 2))))
 
 
 def rounded_square(half, corner, per_corner=5):
@@ -261,6 +282,28 @@ def tube_z(mesh, material, centre, half, z0, z1, corner=.005, tile=.048):
     for z, n in ((z0, -Z), (z1, Z)):
         cap = np.column_stack((cx + section[:, 0], cy + section[:, 1], np.full(len(section), z)))
         mesh.add(material, fan(cap, n, section / tile))
+
+
+# --------------------------------------------------------------------------- moulded parts
+
+def parts(folder):
+    """The parts modelled in Blender, checked against the digest in the asset's record: {node: [(finish, Surface)]}."""
+    folder = Path(folder)
+    record = json.loads((folder / "asset.json").read_text(encoding="utf-8"))["vdt_visual"]["parts"]
+    path = folder / record["path"]
+    if hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
+        raise ValueError("KP-2C parts differ from their registered digest")
+    doc, blob = glb_scene.read_glb(path)
+    found = {}
+    for node in doc["nodes"]:
+        if "mesh" not in node:
+            continue
+        for p in doc["meshes"][node["mesh"]]["primitives"]:
+            xyz, normal = (glb_scene.accessor(doc, blob, p["attributes"][k]).astype(float) for k in ("POSITION", "NORMAL"))
+            faces = glb_scene.accessor(doc, blob, p["indices"]).astype(int).reshape(-1, 3)
+            found.setdefault(node["name"], []).append(
+                (doc["materials"][p["material"]]["name"], Surface(xyz, normal, np.zeros((len(xyz), 2)), faces)))
+    return found
 
 
 # --------------------------------------------------------------------------- finishes
@@ -292,10 +335,72 @@ def finishes(weave):
         "Gear leg": drone.mat((.10, .105, .11), .40, .35),
         # Lacquered beech propellers (the two-blade XOAR fixed-pitch set of the KP-2C package).
         "Propeller": drone.mat(wood, .42, .0),
-        "Blade tip": drone.mat(tuple(c * .92 for c in wood), .42, .0),
+        "Blade tip": drone.mat(wood, .42, .0),
         "Prop hub": drone.mat(tuple(c * .80 for c in wood), .45, .0),
         "Propeller sweep colour": drone.mat(wood, .55),
     }
+
+
+# --------------------------------------------------------------------------- running gear
+
+# The finishes of the parts that turn, with the label each carries for the flight view's light (build_kp2_finish.py: 29
+# machined metal, 31 rubber, composite and dark paint).
+GEAR_FINISH = {"Gear leg": 31, "Machined metal": 29, "Elastomer": 31, "Graphite composite": 31}
+
+
+def running_gear():
+    """The steered nose leg, its wheels and the main wheels, as (node, mesh, pivot, axis) for the moulded parts."""
+    return [(node, Mesh(), np.array(at), axis) for node, _, at, axis, _ in gear.MOVERS]
+
+
+def gear_node(doc, name, mesh, palette, pivot, parent):
+    """One draw call for one turning part. Its finishes are the rows of a picture of four by four points, picked by the
+    second number of the label, so each keeps the colour, metalness and roughness it has on the parts that stand still."""
+    label = "KP2C running gear"
+    if label not in doc.material_index:
+        rows = [palette[finish] for finish in GEAR_FINISH]
+        colour = np.array([[row["color"]] * 4 for row in rows])
+        orm = np.array([[(1., row["roughness"], row["metallic"])] * 4 for row in rows])
+        pictures = [encode_image(Image.fromarray(np.rint(a * 255).astype(np.uint8)), "png") for a in (colour, orm)]
+        doc.material(label, dict(color=(1, 1, 1), metallic=1, roughness=1))
+        doc.doc["samplers"].append({"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497})
+        pbr = doc.doc["materials"][-1]["pbrMetallicRoughness"]
+        for key, picture in zip(("baseColorTexture", "metallicRoughnessTexture"), pictures):
+            index = doc._texture(*picture)
+            doc.doc["textures"][index]["sampler"] = len(doc.doc["samplers"]) - 1
+            pbr[key] = {"index": index, "texCoord": 1}
+    P, N, tags, faces, count = [], [], [], [], 0
+    for finish, p, n, _, _, i in mesh.primitives():
+        P.append(p)
+        N.append(n)
+        tags.append(np.tile((-GEAR_FINISH[finish], (list(GEAR_FINISH).index(finish) + .5) / len(GEAR_FINISH)), (len(p), 1)))
+        faces.append(i + count)
+        count += len(p)
+    P, N, tags = (np.concatenate(a).astype(np.float32) for a in (P, N, tags))
+    faces = np.concatenate(faces).astype(np.uint16)
+    vertex = lambda a, kind, **more: doc._accessor(a, kind, 5126, 34962, **more)
+    attributes = {"POSITION": vertex(P, "VEC3", bounds=True), "NORMAL": vertex(N, "VEC3"),
+                  "TEXCOORD_0": vertex(np.zeros((count, 2), np.float32), "VEC2"), "TEXCOORD_1": vertex(tags, "VEC2")}
+    doc.doc["meshes"].append({"name": name, "primitives": [{"attributes": attributes, "mode": 4, "material": doc.material_index[label],
+                                                           "indices": doc._accessor(faces.ravel(), "SCALAR", 5123, 34963)}]})
+    doc.doc["nodes"].append({"name": name, "mesh": len(doc.doc["meshes"]) - 1, "translation": [float(x) for x in pivot]})
+    index = len(doc.doc["nodes"]) - 1
+    doc.doc["nodes"][parent].setdefault("children", []).append(index)
+    return index
+
+
+def gear_records():
+    """What the flights turn (axes in the nodes' frames), and the same legs for the Library (gear_pose.js)."""
+    still = {"piston": "Airframe", "axis": [0, 1, 0], "static": 0, "max": 0}           # drawn loaded, without a stroke
+    turning = {"positive": "nose wheel to starboard, wheel rolling forward",
+               "nodes": [{"name": node, **({"parent": parent} if parent else {}), "axis": list(axis), "channel": channel,
+                          **({"radius_m": gear.RADIUS[node]} if node in gear.RADIUS else {})}
+                         for node, parent, _, axis, channel in gear.MOVERS]}
+    legs = {"kind": "wheels", "units": "metres", "wheelbase_file": round(gear.NOSE_AXLE[2] - gear.MAIN_AXLE[2], 6), "legs": [
+        {"name": "nose", **still, "wheels": [{"node": gear.NOSE_WHEEL, "axis": [-1, 0, 0], "radius": gear.NOSE_RADIUS}],
+         "steer": {"node": gear.STEER, "axis": [0. - v for v in gear.RAKE], "max_deg": gear.STEER_LIMIT_DEG}},
+        {"name": "main", **still, "wheels": [{"node": gear.MAIN_WHEELS, "axis": [-1, 0, 0], "radius": gear.MAIN_RADIUS}]}]}
+    return turning, legs
 
 
 # --------------------------------------------------------------------------- booms
@@ -307,29 +412,17 @@ CHEEK = .0245        # inner face of the tilt-fork cheeks from the boom centre l
 CHEEK_T = .003
 
 
-def booms(body, centres, wing):
-    """The two square carbon booms with their end caps and the clamps under the wing."""
+def booms(body, centres):
+    """The two square carbon booms with their end caps and the bolts of the saddles under the wing."""
     for x in centres:
         tube_z(body, "Carbon boom", (x, BOOM_Y), BOOM_HALF, BOOM_REAR, BOOM_FRONT)
         cap = BOOM_HALF + .0012
         block(body, "Black anodised", (x - cap, BOOM_Y - cap, BOOM_REAR - .006), (x + cap, BOOM_Y + cap, BOOM_REAR + .004))
-        # Saddle straps that hold the boom up against the wing, each with a bolt each side.
-        for z in (-.045, .165):
-            section = rounded_square(BOOM_HALF + .0022, .006)
-            low = section[section[:, 1] < .004]
-            ring = np.column_stack((x + low[:, 0], BOOM_Y + low[:, 1]))
-            for z0, z1, n in ((z - .006, z + .006, None),):
-                rings = np.stack([np.column_stack((ring, np.full(len(ring), zz))) for zz in (z0, z1)])
-                normals = np.repeat(unit(np.column_stack((low, np.zeros(len(low)))))[None], 2, axis=0)
-                body.add("Black anodised", grid(rings, np.zeros(rings.shape[:2] + (2,)), N=normals))
+        # Each printed saddle (kp2c_parts.py) is held by two bolts up through its ears.
+        for z, y in ((.183, .3414), (-.078, .3364)):
             for side in (-1, 1):
-                # Each strap ends in a foot bolted up into the wing's lower skin.
-                fx = x + side * (BOOM_HALF + .0045)
-                hit = skin_hit(wing, (fx, BOOM_Y - .1, z), Y)
-                if hit is None or hit[0][1] < BOOM_Y + .002:
-                    continue
-                block(body, "Black anodised", (fx - .0035, BOOM_Y + .002, z - .006), (fx + .0035, hit[0][1] + .0004, z + .006))
-                screw(body, (fx, BOOM_Y + .002, z), -Y, .0022, .0009)
+                for dz in (-.012, .012):
+                    screw(body, (x + side * (BOOM_HALF + .0162), y, z + dz), -Y, .0026, .0014)
 
 
 # --------------------------------------------------------------------------- motors
@@ -372,15 +465,61 @@ FRONT_LIFT = .010    # the front blades sit this much further along the shaft, a
 REAR_LIFT = .018     # and the rear blades this much higher
 
 
-def wood_grain(rotor, front):
-    """Shade the blades' wood a little along and across the grain (vertex colours)."""
+def wooden_blades(rotor, front, turn, radius, count):
+    """Carve the two-blade propeller in place of the blueprint's blades: same shaft, clock and root plane.
+
+    One smooth twisted aerofoil from the hub boss to a rounded tip, at the packaged propeller's diameter. The pitch
+    line is that of a fixed 0.40 D pitch, washed into the boss where the blade thickens to the full depth of the wood.
+    """
     shaft = 2 if front else 1
-    for material in ("Propeller", "Blade tip"):
-        for s in rotor.by_material.get(material, []):
-            radius = np.linalg.norm(np.delete(s.P, shaft, axis=1), axis=1)
-            height = s.P[:, shaft]
-            grain = 1 + .055 * np.sin(radius * 260 + 3 * np.sin(radius * 40)) + .035 * np.sin(height * 900)
-            s.C = np.repeat(np.clip(grain, .85, 1.1)[:, None], 3, axis=1)
+    old = np.concatenate([part.P for part in rotor.by_material.pop("Propeller")])
+    planar = np.delete(old, shaft, axis=1)
+    tip = old[np.linalg.norm(planar, axis=1).argmax()]
+    clock = math.atan2(-tip[1] if front else tip[2], tip[0])
+    root = np.zeros(3)
+    root[shaft] = np.median(old[np.linalg.norm(planar, axis=1) < .4 * np.linalg.norm(planar, axis=1).max(), shaft])
+    # About +Y; the front pair is turned to pull along +Z.
+    basis = np.array(((1., 0, 0), (0, 0, -1.), (0, 1., 0))) if front else np.eye(3)
+    r = np.array([.055, .085, .12, .16, .21, .27, .34, .42, .51, .60, .69, .78, .86, .915, .95, .975, .991, 1.])
+    chord = np.interp(r, [.055, .10, .16, .22, .30, .38, .50, .65, .80, .92, .95, .975, .991, 1.],
+                      [.082, .088, .126, .170, .196, .200, .186, .160, .131, .105, .094, .073, .045, .018])
+    thick = np.interp(r, [.055, .12, .22, .35, .6, 1.], [.80, .62, .27, .165, .120, .105])
+    sweep = .012 * np.sin(np.pi * np.clip((r - .1) / .75, 0, 1)) - .030 * np.clip((r - .72) / .28, 0, 1) ** 2
+    pitch = np.arctan(.80 / (2 * math.pi * np.maximum(r, .20))) * np.interp(r, [.05, .24], [.45, 1.])
+    a = np.linspace(0, math.tau, 14, endpoint=False)
+    u = np.cos(a)                                                  # +1 at the leading edge
+    # A flat-bottomed section, deepest ahead of the middle, that becomes an oval at the boss.
+    upper = np.where(np.sin(a) >= 0, 1., 0.)
+    shape = np.sin(a) * (1 + .28 * u) * np.where(upper > 0, 1., .34)
+    oval = np.sin(a)
+    blend = np.clip((r - .08) / .16, 0, 1)
+    rows, layers = [], []
+    for i, t in enumerate(r):
+        w = blend[i] * blend[i] * (3 - 2 * blend[i])
+        along, up = (.5 * u + .06 * w) * chord[i], .5 * (w * shape * 1.35 + (1 - w) * oval) * thick[i] * chord[i]
+        c, s = math.cos(pitch[i]), math.sin(pitch[i])
+        rows.append(np.column_stack((np.full(len(a), t), along * c - up * s + sweep[i], along * s + up * c)))
+        layers.append(1 + .035 * np.sin(9 * t + 2.2 * u) - .05 * (1 - w))
+    rows, layers = np.array(rows), np.array(layers)
+    extent = np.linalg.norm(rows[..., :2], axis=-1).max()
+    rows *= radius / extent
+    split = 13                                                     # the lacquered tip is its own finish
+    for blade in range(count):
+        angle = clock + blade * math.tau / count
+        span = np.array((math.cos(angle), 0, math.sin(angle)))
+        ahead = -turn * np.array((-math.sin(angle), 0, math.cos(angle)))
+        points = rows[..., :1] * span + rows[..., 1:2] * ahead + rows[..., 2:] * Y
+        normals = grid_normals(points, wrap=True)
+        if np.sum(normals * (points - points.mean(axis=1, keepdims=True))) < 0:
+            normals = -normals
+        points, normals = points @ basis.T + root, normals @ basis.T
+        for material, part in (("Propeller", slice(None, split + 1)), ("Blade tip", slice(split, None))):
+            shape_uv = np.zeros((len(points[part]), len(a) + 1, 2))
+            rotor.add(material, grid(points[part], shape_uv, wrap=True, N=normals[part],
+                                     C=np.repeat(layers[part][..., None], 3, axis=2)))
+        end = fan(points[-1], basis @ span, np.zeros((len(a), 2)))
+        end.C = np.full((len(end.P), 3), layers[-1].mean())
+        rotor.add("Blade tip", end)
 
 
 def seat_rotor(rotor, front):
@@ -509,7 +648,7 @@ def tilt_fittings(body, mount, rotor, hinge, shaft, side):
 def joints(body, shells):
     """Panel joints of the shell, with the bolts and fasteners that close them."""
     wing = shells["_KP2A_Wing"]
-    hull_parts = shells["_KP2A_Body"] + shells["_KP2A_BodyWindow"]
+    hull_parts = shells["_KP2A_Body"]
     for side in (1, -1):
         # Outer wing panels at the fuselage; the rear wing on the V struts.
         for line in slice_surfaces(wing, X, side * .186):
@@ -522,10 +661,6 @@ def joints(body, shells):
             hit = skin_hit(wing, (side * .118, 1, z), -Y)
             if hit is not None:
                 screw(body, hit[0], hit[1], .0042, .0013)
-    for line in slice_surfaces(wing, Y, .402):
-        for run in clip(line, lambda p: p[2] < -.6 and abs(p[0]) < .2):
-            seam(body, run, Y)
-
     # Nose and tail joints, and the battery hatch ahead of the wing.
     for z in (.505, -.47):
         for line in slice_surfaces(hull_parts, Z, z):

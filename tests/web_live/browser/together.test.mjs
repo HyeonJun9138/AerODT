@@ -64,6 +64,56 @@ test('a pilot\'s status is said in the operations map\'s words, without a middle
       assert.ok(!peers.peerStatus(pose(0, {stage, carrier: {phase}})).includes('·'));
 });
 
+test('how far a stage is and what the rotors push are drawn between two reports, a stage that changes is not', () => {
+  const at = (t, stage, elapsed_s, thrust) => pose(t, {stage, thrust, service: {on_board: 1, passengers: 2, elapsed_s}});
+  const half = peers.blendPose(at(0, 'boarding', 4, [0]), at(100, 'boarding', 4.2, [100]), .5);
+  assert.ok(Math.abs(half.service.elapsed_s - 4.1) < 1e-9);
+  assert.deepEqual(half.thrust, [50]);
+  assert.equal(peers.blendPose(at(0, 'boarding', 40, []), at(100, 'boarded', 0, []), .8).service.elapsed_s, 0);
+  // a page of before 2026-12-30 sends none of it
+  assert.deepEqual(peers.blendPose(pose(0), pose(100), .5).thrust, []);
+});
+
+test('only switches set by hand go out, and they set the lamps of the drawn aircraft until they are automatic again', () => {
+  const lamps = () => ({values: [true, true, true, false, true], lockLanding: false, lockTaxi: false});
+  assert.equal(peers.switchesOf(null), null);
+  // a landing lamp lit by the dark of this screen is this screen's own affair
+  assert.equal(peers.switchesOf(lamps()), null);
+  const own = {...lamps(), lockTaxi: true};
+  own.values[1] = false;
+  assert.deepEqual(peers.switchesOf(own), [true, false, null, false]);
+  const drawn = lamps();
+  peers.setSwitches(drawn, [true, false, null, true]);
+  assert.deepEqual([drawn.values, drawn.lockLanding, drawn.lockTaxi], [[true, false, true, true, true], false, true]);
+  peers.setSwitches(drawn, undefined);
+  assert.deepEqual([drawn.values.slice(0, 2), drawn.lockLanding, drawn.lockTaxi], [[true, true], false, false]);
+});
+
+test('the struts of a drawn aircraft are pressed as far as its pilot\'s', () => {
+  const spec = {legs: [{name: 'main_R', static: .02, axis: [0, 1, 0]}, {name: 'main_L', static: .02, axis: [0, -1, 0]}]};
+  assert.ok(Math.abs(peers.legShare(spec, 1.36, .02 * 1.36) - 1) < 1e-9);
+  assert.equal(peers.legShare(spec, 1.36, 0), 0);
+  assert.equal(peers.legShare(spec, 1.36, -.4), 0);
+  assert.equal(peers.legShare(spec, 1.36, NaN), 1);
+});
+
+test('what goes out of this aircraft is where it is drawn, who is aboard and how far the stage is', () => {
+  const view = {vdt: true, wheelHeight: () => 0, model: {clearance_m: .4}, gearDrop: .03, gear: null};
+  const state = {north_m: 1, east_m: 2, altitude_m: 0, heading_deg: 3, pitch_deg: 0, roll_deg: 0, grounded: true, time_s: 12, phase: 'ready',
+    rotors_rpm: [1], vdt: {tilt_from_vertical_deg: [0, 0], surface_deg: [1], drives: [{thrust_n: 12.4}]},
+    ground_service: {stage: 'boarding', start_s: 10, on_board: 1, passengers: 2, vertiport: 'VP002', gate: 'G5', charger: null}};
+  const sent = peers.sharedPose(view, state, 77);
+  assert.ok(Math.abs(sent.body_m - .37) < 1e-9);
+  assert.deepEqual(sent.service, {on_board: 1, passengers: 2, elapsed_s: 2, vertiport: 'VP002', gate: 'G5', charger: null});
+  assert.deepEqual(sent.thrust, [0, 12, 0, 0]);
+  const flown = peers.sharedPose(view, {...state, grounded: false, altitude_m: 90, ground_service: {...state.ground_service, stage: 'air'}}, 78);
+  assert.deepEqual(flown.thrust, []);
+  assert.deepEqual(flown.service, {on_board: 1, passengers: 2, elapsed_s: 2});
+  const waits = peers.sharedPose(view, {...state, ground_service: {...state.ground_service, stage: 'charging', plugged: false}}, 79);
+  assert.equal(waits.service.plugged, false);
+  assert.ok(JSON.stringify(sent).length < 700);
+});
+
 // A WebSocket that records what it is sent and answers as the test says.
 function fakeWindow() {
   const sockets = [];

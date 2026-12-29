@@ -16,7 +16,7 @@
    "title": "EVTOL (logo-free)",
    "group": "uam",
    "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/amvlab_evtol/thumbnail_flight_d276306047d8.jpg",
+   "thumbnail": "/visual-assets/aircraft/civilian/amvlab_evtol/thumbnail_flight_cfedd7f0be9c.jpg",
    "extent_m": 15.8,
    "representation": "generic",
    "forward": "+X",
@@ -33,16 +33,16 @@
      "id": "flight_amvlab_evtol_batched_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/amvlab_evtol/flight_amvlab_evtol_batched_model.glb",
-     "bytes": 20210128,
-     "triangles": 455094,
-     "materials": 72,
-     "textures": 45,
+     "bytes": 18172604,
+     "triangles": 476125,
+     "materials": 26,
+     "textures": 21,
      "clips": [],
      "draco": false
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/amvlab_evtol/model.glb",
      "bytes": 212288,
      "triangles": 4084,
@@ -121,10 +121,10 @@
      "id": "flight_amvlab_evtol_airframe_model",
      "label": "flight amvlab evtol airframe",
      "uri": "/visual-assets/aircraft/civilian/amvlab_evtol/flight_amvlab_evtol_airframe_model.glb",
-     "bytes": 20105696,
-     "triangles": 454814,
-     "materials": 71,
-     "textures": 44,
+     "bytes": 18172604,
+     "triangles": 476125,
+     "materials": 26,
+     "textures": 21,
      "clips": [],
      "draco": false
     },
@@ -132,10 +132,10 @@
      "id": "flight_amvlab_evtol_cabin_model",
      "label": "객실 형상",
      "uri": "/visual-assets/aircraft/civilian/amvlab_evtol/flight_amvlab_evtol_cabin_model.glb",
-     "bytes": 12294532,
-     "triangles": 231929,
-     "materials": 64,
-     "textures": 44,
+     "bytes": 10060984,
+     "triangles": 207521,
+     "materials": 24,
+     "textures": 15,
      "clips": [],
      "draco": false
     },
@@ -143,10 +143,10 @@
      "id": "flight_amvlab_evtol_exterior_lod_model",
      "label": "원거리 형상",
      "uri": "/visual-assets/aircraft/civilian/amvlab_evtol/flight_amvlab_evtol_exterior_lod_model.glb",
-     "bytes": 1599316,
-     "triangles": 46244,
-     "materials": 4,
-     "textures": 2,
+     "bytes": 1420504,
+     "triangles": 45272,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -157,42 +157,50 @@
      {
       "node": "EVTOL_rotor_1",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_1_motion_blur"
      },
      {
       "node": "EVTOL_rotor_2",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_2_motion_blur"
      },
      {
       "node": "EVTOL_rotor_3",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_3_motion_blur"
      },
      {
       "node": "EVTOL_rotor_4",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_4_motion_blur"
      },
      {
       "node": "EVTOL_rotor_5",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_5_motion_blur"
      },
      {
       "node": "EVTOL_rotor_6",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_6_motion_blur"
      },
      {
       "node": "EVTOL_rotor_7",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_7_motion_blur"
      },
      {
       "node": "EVTOL_rotor_8",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "EVTOL_rotor_8_motion_blur"
      }
     ]
    },
@@ -559,6 +567,298 @@
       "hide": "Cabin_occupant_06"
      }
     ],
+    "gear": {
+     "version": "evtol_running_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "legs": [
+      {
+       "name": "main_R",
+       "piston": "AMV_gear_main_R_piston",
+       "axis": [
+        0.0,
+        1.0,
+        0.0
+       ],
+       "static": 0.003722,
+       "max": 0.008376,
+       "wheels": [
+        {
+         "node": "AMV_gear_main_R_wheel",
+         "axis": [
+          0.0,
+          0.0,
+          1.0
+         ],
+         "radius": 0.104,
+         "at": [
+          0.0,
+          0.66
+         ]
+        }
+       ],
+       "links": {
+        "upper": "AMV_gear_main_R_leg",
+        "axis": [
+         -1.0,
+         0.0,
+         0.0
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.000838,
+          0.1208,
+          0.0
+         ],
+         [
+          0.001675,
+          0.2416,
+          0.0
+         ],
+         [
+          0.002513,
+          0.3623,
+          0.0
+         ],
+         [
+          0.00335,
+          0.483,
+          0.0
+         ],
+         [
+          0.004188,
+          0.6036,
+          0.0
+         ],
+         [
+          0.005025,
+          0.7242,
+          0.0
+         ],
+         [
+          0.005863,
+          0.8447,
+          0.0
+         ],
+         [
+          0.0067,
+          0.9652,
+          0.0
+         ],
+         [
+          0.007538,
+          1.0856,
+          0.0
+         ],
+         [
+          0.008376,
+          1.206,
+          0.0
+         ]
+        ]
+       }
+      },
+      {
+       "name": "main_L",
+       "piston": "AMV_gear_main_L_piston",
+       "axis": [
+        0.0,
+        1.0,
+        0.0
+       ],
+       "static": 0.003722,
+       "max": 0.008376,
+       "wheels": [
+        {
+         "node": "AMV_gear_main_L_wheel",
+         "axis": [
+          0.0,
+          0.0,
+          1.0
+         ],
+         "radius": 0.104,
+         "at": [
+          0.0,
+          -0.66
+         ]
+        }
+       ],
+       "links": {
+        "upper": "AMV_gear_main_L_leg",
+        "axis": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.000838,
+          0.1208,
+          0.0
+         ],
+         [
+          0.001675,
+          0.2416,
+          0.0
+         ],
+         [
+          0.002513,
+          0.3623,
+          0.0
+         ],
+         [
+          0.00335,
+          0.483,
+          0.0
+         ],
+         [
+          0.004188,
+          0.6036,
+          0.0
+         ],
+         [
+          0.005025,
+          0.7242,
+          0.0
+         ],
+         [
+          0.005863,
+          0.8447,
+          0.0
+         ],
+         [
+          0.0067,
+          0.9652,
+          0.0
+         ],
+         [
+          0.007538,
+          1.0856,
+          0.0
+         ],
+         [
+          0.008376,
+          1.206,
+          0.0
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "AMV_gear_nose_piston",
+       "axis": [
+        0.0,
+        1.0,
+        0.0
+       ],
+       "static": 0.003722,
+       "max": 0.008376,
+       "wheels": [
+        {
+         "node": "AMV_gear_nose_wheel",
+         "axis": [
+          0.0,
+          0.0,
+          1.0
+         ],
+         "radius": 0.082,
+         "at": [
+          2.1,
+          0.0
+         ]
+        }
+       ],
+       "links": {
+        "upper": "AMV_gear_nose_link_upper",
+        "lower": "AMV_gear_nose_link_lower",
+        "axis": [
+         0.0,
+         0.0,
+         1.0
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.000838,
+          -0.934,
+          0.58
+         ],
+         [
+          0.001675,
+          -1.881,
+          1.141
+         ],
+         [
+          0.002513,
+          -2.844,
+          1.681
+         ],
+         [
+          0.00335,
+          -3.825,
+          2.199
+         ],
+         [
+          0.004188,
+          -4.828,
+          2.689
+         ],
+         [
+          0.005026,
+          -5.857,
+          3.15
+         ],
+         [
+          0.005863,
+          -6.918,
+          3.575
+         ],
+         [
+          0.006701,
+          -8.018,
+          3.958
+         ],
+         [
+          0.007538,
+          -9.165,
+          4.291
+         ],
+         [
+          0.008376,
+          -10.37,
+          4.563
+         ]
+        ]
+       },
+       "steer": {
+        "node": "AMV_gear_nose_steer",
+        "axis": [
+         0.0,
+         1.0,
+         0.0
+        ],
+        "max_deg": 50
+       }
+      }
+     ],
+     "modelled": "fully extended (unloaded), wheels on the ground datum",
+     "wheelbase_file": 2.1
+    },
     "surfaces": [
      {
       "name": "EVTOL_aileron_-1",
@@ -618,7 +918,7 @@
    "title": "Joby S4 eVTOL",
    "group": "uam",
    "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/joby_s4/thumbnail_flight_5ac0c3a2c4bc.jpg",
+   "thumbnail": "/visual-assets/aircraft/civilian/joby_s4/thumbnail_flight_682dc2d3b6cb.jpg",
    "extent_m": 13.9,
    "representation": "specific",
    "forward": "+X",
@@ -635,16 +935,16 @@
      "id": "flight_joby_s4_batched_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/joby_s4/flight_joby_s4_batched_model.glb",
-     "bytes": 12288060,
-     "triangles": 247342,
-     "materials": 65,
-     "textures": 44,
+     "bytes": 14968308,
+     "triangles": 348033,
+     "materials": 22,
+     "textures": 21,
      "clips": [],
      "draco": false
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/joby_s4/model.glb",
      "bytes": 733644,
      "triangles": 12840,
@@ -723,10 +1023,10 @@
      "id": "flight_joby_s4_airframe_model",
      "label": "flight joby s4 airframe",
      "uri": "/visual-assets/aircraft/civilian/joby_s4/flight_joby_s4_airframe_model.glb",
-     "bytes": 12183716,
-     "triangles": 247062,
-     "materials": 64,
-     "textures": 43,
+     "bytes": 14968308,
+     "triangles": 348033,
+     "materials": 22,
+     "textures": 21,
      "clips": [],
      "draco": false
     },
@@ -734,10 +1034,21 @@
      "id": "flight_joby_s4_cabin_model",
      "label": "객실 형상",
      "uri": "/visual-assets/aircraft/civilian/joby_s4/flight_joby_s4_cabin_model.glb",
-     "bytes": 9260172,
-     "triangles": 145690,
-     "materials": 73,
-     "textures": 47,
+     "bytes": 9048352,
+     "triangles": 163566,
+     "materials": 33,
+     "textures": 18,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_joby_s4_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/joby_s4/flight_joby_s4_compact_model.glb",
+     "bytes": 730632,
+     "triangles": 24648,
+     "materials": 3,
+     "textures": 5,
      "clips": [],
      "draco": false
     },
@@ -745,10 +1056,10 @@
      "id": "flight_joby_s4_exterior_lod_model",
      "label": "원거리 형상",
      "uri": "/visual-assets/aircraft/civilian/joby_s4/flight_joby_s4_exterior_lod_model.glb",
-     "bytes": 1133208,
-     "triangles": 30120,
-     "materials": 6,
-     "textures": 3,
+     "bytes": 974928,
+     "triangles": 34638,
+     "materials": 3,
+     "textures": 5,
      "clips": [],
      "draco": false
     },
@@ -770,32 +1081,38 @@
      {
       "node": "AeroDT_Rotor_1",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_1_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_2",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_2_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_3",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_3_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_4",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_4_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_5",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_5_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_6",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_6_motion_blur"
      }
     ]
    },
@@ -828,14 +1145,62 @@
      {
       "node": "Joby_hinge_5",
       "axis": "x",
-      "sign": 1,
+      "sign": -1,
       "offset_deg": 0.0
      },
      {
       "node": "Joby_hinge_6",
       "axis": "x",
-      "sign": 1,
+      "sign": -1,
       "offset_deg": 0.0
+     }
+    ],
+    "links": [
+     {
+      "id": "head_1",
+      "style": "ema",
+      "fixed": [
+       0.828,
+       1.245,
+       -1.298
+      ],
+      "moving_at_cruise": [
+       1.151033,
+       1.253033,
+       -1.298
+      ],
+      "pivot": [
+       1.098,
+       1.2,
+       -1.298
+      ],
+      "tilt_sign": 1,
+      "barrel_node": "Joby_tilt_1_ema_body",
+      "piston_node": "Joby_tilt_1_ema_rod",
+      "rod_length": 0.16
+     },
+     {
+      "id": "head_2",
+      "style": "ema",
+      "fixed": [
+       0.828,
+       1.245,
+       1.298
+      ],
+      "moving_at_cruise": [
+       1.151033,
+       1.253033,
+       1.298
+      ],
+      "pivot": [
+       1.098,
+       1.2,
+       1.298
+      ],
+      "tilt_sign": 1,
+      "barrel_node": "Joby_tilt_2_ema_body",
+      "piston_node": "Joby_tilt_2_ema_rod",
+      "rod_length": 0.16
      }
     ],
     "doors": {
@@ -932,6 +1297,168 @@
       "hide": "Cabin_occupant_04"
      }
     ],
+    "gear": {
+     "version": "evtol_running_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "legs": [
+      {
+       "name": "main_R",
+       "piston": "Joby_gear_main_R_piston",
+       "axis": [
+        0.092699,
+        0.757094,
+        -0.646695
+       ],
+       "static": 0.01585,
+       "max": 0.036983,
+       "wheels": [
+        {
+         "node": "Joby_gear_main_R_wheel",
+         "axis": [
+          0.0,
+          0.0,
+          1.0
+         ],
+         "radius": 0.087,
+         "at": [
+          0.0,
+          0.5625
+         ]
+        }
+       ]
+      },
+      {
+       "name": "main_L",
+       "piston": "Joby_gear_main_L_piston",
+       "axis": [
+        0.092699,
+        0.757094,
+        0.646695
+       ],
+       "static": 0.01585,
+       "max": 0.036983,
+       "wheels": [
+        {
+         "node": "Joby_gear_main_L_wheel",
+         "axis": [
+          0.0,
+          0.0,
+          1.0
+         ],
+         "radius": 0.087,
+         "at": [
+          0.0,
+          -0.5625
+         ]
+        }
+       ]
+      },
+      {
+       "name": "nose",
+       "piston": "Joby_gear_nose_piston",
+       "axis": [
+        -0.118677,
+        0.992933,
+        0.0
+       ],
+       "static": 0.012085,
+       "max": 0.028199,
+       "wheels": [
+        {
+         "node": "Joby_gear_nose_wheel",
+         "axis": [
+          0.0,
+          0.0,
+          1.0
+         ],
+         "radius": 0.083,
+         "at": [
+          1.448,
+          0.0
+         ]
+        }
+       ],
+       "links": {
+        "upper": "Joby_gear_nose_link_upper",
+        "lower": "Joby_gear_nose_link_lower",
+        "axis": [
+         0.0,
+         0.0,
+         1.0
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.00282,
+          -1.267,
+          2.579
+         ],
+         [
+          0.00564,
+          -2.452,
+          5.125
+         ],
+         [
+          0.00846,
+          -3.559,
+          7.648
+         ],
+         [
+          0.01128,
+          -4.588,
+          10.161
+         ],
+         [
+          0.014099,
+          -5.541,
+          12.673
+         ],
+         [
+          0.016919,
+          -6.416,
+          15.196
+         ],
+         [
+          0.019739,
+          -7.21,
+          17.739
+         ],
+         [
+          0.022559,
+          -7.919,
+          20.315
+         ],
+         [
+          0.025379,
+          -8.539,
+          22.936
+         ],
+         [
+          0.028199,
+          -9.061,
+          25.616
+         ]
+        ]
+       },
+       "steer": {
+        "node": "Joby_gear_nose_steer",
+        "axis": [
+         -0.118677,
+         0.992933,
+         0.0
+        ],
+        "max_deg": 50
+       }
+      }
+     ],
+     "modelled": "fully extended (unloaded), wheels on the ground datum",
+     "wheelbase_file": 1.448
+    },
     "surfaces": [
      {
       "name": "Joby_wing_surface_1",
@@ -1039,7 +1566,7 @@
    "title": "KP2A",
    "group": "uam",
    "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/kp2a/thumbnail_flight_105952eb048c.jpg",
+   "thumbnail": "/visual-assets/aircraft/civilian/kp2a/thumbnail_flight_ba3d84e080a9.jpg",
    "extent_m": 10.0,
    "representation": "specific",
    "forward": "+X",
@@ -1056,16 +1583,16 @@
      "id": "flight_kp2a_batched_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a/flight_kp2a_batched_model.glb",
-     "bytes": 37405148,
-     "triangles": 847432,
-     "materials": 82,
-     "textures": 78,
+     "bytes": 32698088,
+     "triangles": 722970,
+     "materials": 55,
+     "textures": 48,
      "clips": [],
      "draco": false
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/kp2a/model.glb",
      "bytes": 8343600,
      "triangles": 130089,
@@ -1100,8 +1627,8 @@
      "id": "flight_kp2a_compact_model",
      "label": "간략 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a/flight_kp2a_compact_model.glb",
-     "bytes": 776072,
-     "triangles": 23369,
+     "bytes": 963140,
+     "triangles": 25368,
      "materials": 7,
      "textures": 4,
      "clips": [],
@@ -1111,10 +1638,10 @@
      "id": "flight_kp2a_exterior_lod_model",
      "label": "원거리 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a/flight_kp2a_exterior_lod_model.glb",
-     "bytes": 8524484,
-     "triangles": 173285,
-     "materials": 24,
-     "textures": 16,
+     "bytes": 5737008,
+     "triangles": 108655,
+     "materials": 21,
+     "textures": 12,
      "clips": [],
      "draco": false
     },
@@ -1122,8 +1649,8 @@
      "id": "flight_kp2a_refined_model",
      "label": "정밀 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a/flight_kp2a_refined_model.glb",
-     "bytes": 31582468,
-     "triangles": 577266,
+     "bytes": 33328856,
+     "triangles": 635025,
      "materials": 91,
      "textures": 37,
      "clips": [],
@@ -1756,7 +2283,7 @@
    "title": "KP2A-SKID",
    "group": "uam",
    "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/kp2a_skid/thumbnail_flight_8b7a09ec2108.jpg",
+   "thumbnail": "/visual-assets/aircraft/civilian/kp2a_skid/thumbnail_flight_590c8b1b3e94.jpg",
    "extent_m": 10.0,
    "representation": "specific",
    "forward": "+X",
@@ -1773,10 +2300,10 @@
      "id": "flight_kp2a_skid_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a_skid/flight_kp2a_skid_model.glb",
-     "bytes": 39569628,
-     "triangles": 883496,
-     "materials": 89,
-     "textures": 81,
+     "bytes": 38292640,
+     "triangles": 803611,
+     "materials": 53,
+     "textures": 47,
      "clips": [],
      "draco": false
     },
@@ -1784,8 +2311,8 @@
      "id": "flight_kp2a_skid_compact_model",
      "label": "간략 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a_skid/flight_kp2a_skid_compact_model.glb",
-     "bytes": 891832,
-     "triangles": 26840,
+     "bytes": 719116,
+     "triangles": 22954,
      "materials": 5,
      "textures": 2,
      "clips": [],
@@ -1795,10 +2322,10 @@
      "id": "flight_kp2a_skid_exterior_lod_model",
      "label": "원거리 형상",
      "uri": "/visual-assets/aircraft/civilian/kp2a_skid/flight_kp2a_skid_exterior_lod_model.glb",
-     "bytes": 9203108,
-     "triangles": 181255,
-     "materials": 21,
-     "textures": 17,
+     "bytes": 7449432,
+     "triangles": 131136,
+     "materials": 18,
+     "textures": 13,
      "clips": [],
      "draco": false
     }
@@ -2045,13 +2572,13 @@
        "x": 1.52,
        "side": "L",
        "top": [
-        1.52,
-        0.5507,
-        -0.395
+        1.5229,
+        0.4264,
+        -0.4035
        ],
        "foot": [
         1.55,
-        0.056,
+        0.03,
         -0.7
        ]
       },
@@ -2059,13 +2586,13 @@
        "x": 0.08,
        "side": "L",
        "top": [
-        0.08,
-        0.5562,
-        -0.395
+        0.0771,
+        0.4264,
+        -0.4035
        ],
        "foot": [
         0.05,
-        0.056,
+        0.03,
         -0.7
        ]
       },
@@ -2073,13 +2600,13 @@
        "x": 1.52,
        "side": "R",
        "top": [
-        1.52,
-        0.5497,
-        0.395
+        1.5229,
+        0.4264,
+        0.4035
        ],
        "foot": [
         1.55,
-        0.056,
+        0.03,
         0.7
        ]
       },
@@ -2087,17 +2614,33 @@
        "x": 0.08,
        "side": "R",
        "top": [
-        0.08,
-        0.5562,
-        0.395
+        0.0771,
+        0.4264,
+        0.4035
        ],
        "foot": [
         0.05,
-        0.056,
+        0.03,
         0.7
        ]
       }
      ],
+     "cross_tubes": {
+      "x_file": [
+       1.52,
+       0.08
+      ],
+      "y_file": 0.4685,
+      "radius_file": 0.021
+     },
+     "fittings": {
+      "KP2A_SKID_leg_fairings": 3520,
+      "KP2A_SKID_leg_sleeves": 3512,
+      "KP2A_SKID_saddles": 5328,
+      "KP2A_SKID_wear_strips_and_saddles": 4476
+     },
+     "parts": "source/parts.glb",
+     "parts_sha256": "9799ffb8cb97ef36127bed9fa1968902f0f7e0a2a068ec4f37ee20f55caee844",
      "ground_datum_y": 0.0,
      "units": "file",
      "legs": [
@@ -2118,6 +2661,8 @@
      "modelled": "unloaded, skids on the ground datum; the runtime lifts the skid node and lowers the body",
      "kind": "skid",
      "removed_nodes": [
+      "KP2A_gear_root_fairings",
+      "KP2A_gear_fittings",
       "KP2A_gear_fairings",
       "KP2A_gear_nose_steering_collar",
       "KP2A_gear_nose_link_upper_bar",
@@ -2278,13 +2823,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_lift_cruise_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_lift_cruise/flight_nasa_lift_cruise_model.glb",
+     "bytes": 6025400,
+     "triangles": 147670,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_lift_cruise/model.glb",
-     "bytes": 1770460,
-     "triangles": 83180,
-     "materials": 21,
-     "textures": 1,
+     "bytes": 6025400,
+     "triangles": 147670,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_lift_cruise_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_lift_cruise/flight_nasa_lift_cruise_compact_model.glb",
+     "bytes": 255048,
+     "triangles": 5704,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_lift_cruise_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_lift_cruise/flight_nasa_lift_cruise_exterior_lod_model.glb",
+     "bytes": 796628,
+     "triangles": 22549,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2295,47 +2873,507 @@
      {
       "node": "AeroDT_Rotor_11",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_11_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_50",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_50_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_56",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_56_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_62",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_62_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_68",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_68_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_74",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_74_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_80",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_80_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_86",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_86_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_92",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_92_motion_blur"
+     }
+    ]
+   },
+   "motion": {
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       2.6070274008929446,
+       2.19590112,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       2.6070274008929446,
+       2.19590112,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       2.6070274008929446,
+       2.19590112,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       1.8670034808929448,
+       2.19590112,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       1.8670034808929448,
+       2.19590112,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       1.1270100408929449,
+       2.19590112,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       1.1270100408929449,
+       2.19590112,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
+     }
+    ],
+    "gear": {
+     "version": "nasa_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "main",
+       "piston": "NASA_gear_main_travel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0.03,
+       "max": 0.07,
+       "wheels": [
+        {
+         "node": "NASA_gear_main_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.265
+        }
+       ],
+       "links": {
+        "upper": "NASA_gear_main_arms",
+        "lower": "NASA_gear_main_rods",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.007,
+          -1.011,
+          0.364
+         ],
+         [
+          0.014,
+          -2.014,
+          0.724
+         ],
+         [
+          0.021,
+          -3.009,
+          1.079
+         ],
+         [
+          0.028,
+          -3.998,
+          1.429
+         ],
+         [
+          0.035,
+          -4.979,
+          1.776
+         ],
+         [
+          0.042,
+          -5.954,
+          2.118
+         ],
+         [
+          0.049,
+          -6.923,
+          2.456
+         ],
+         [
+          0.056,
+          -7.887,
+          2.79
+         ],
+         [
+          0.063,
+          -8.846,
+          3.121
+         ],
+         [
+          0.07,
+          -9.799,
+          3.448
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "NASA_gear_nose_piston",
+       "axis": [
+        0.36643,
+        0.930445,
+        0.0
+       ],
+       "static": 0.03224,
+       "max": 0.07523,
+       "wheels": [
+        {
+         "node": "NASA_gear_nose_wheel",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.265
+        }
+       ],
+       "steer": {
+        "node": "NASA_gear_nose_steer",
+        "axis": [
+         0.36643,
+         0.930445,
+         0.0
+        ],
+        "max_deg": 50
+       },
+       "links": {
+        "upper": "NASA_gear_nose_link_upper",
+        "lower": "NASA_gear_nose_link_lower",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.00752,
+          2.494,
+          -2.505
+         ],
+         [
+          0.01505,
+          4.91,
+          -4.957
+         ],
+         [
+          0.02257,
+          7.254,
+          -7.366
+         ],
+         [
+          0.03009,
+          9.532,
+          -9.744
+         ],
+         [
+          0.03762,
+          11.745,
+          -12.101
+         ],
+         [
+          0.04514,
+          13.892,
+          -14.449
+         ],
+         [
+          0.05266,
+          15.967,
+          -16.801
+         ],
+         [
+          0.06018,
+          17.96,
+          -19.178
+         ],
+         [
+          0.06771,
+          19.847,
+          -21.607
+         ],
+         [
+          0.07523,
+          21.587,
+          -24.133
+         ]
+        ]
+       }
+      }
+     ],
+     "modelled": "legs without load, wheels on the ground",
+     "wheelbase_file": 3.04,
+     "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "surfaces": [
+     {
+      "name": "NASA_flaperon_inner_S",
+      "axis": [
+       -0.999332,
+       0.036373,
+       0.003558
+      ],
+      "mix": {
+       "roll": 0.4
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_flaperon_inner_P",
+      "axis": [
+       -0.999332,
+       -0.036373,
+       -0.003558
+      ],
+      "mix": {
+       "roll": -0.4
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_flaperon_outer_S",
+      "axis": [
+       -0.999323,
+       0.03662,
+       0.003612
+      ],
+      "mix": {
+       "roll": 0.6
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_flaperon_outer_P",
+      "axis": [
+       -0.999323,
+       -0.03662,
+       -0.003612
+      ],
+      "mix": {
+       "roll": -0.6
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_inner_S",
+      "axis": [
+       -0.999313,
+       0.036788,
+       0.00447
+      ],
+      "mix": {
+       "roll": 0.8
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_inner_P",
+      "axis": [
+       -0.999313,
+       -0.036788,
+       -0.00447
+      ],
+      "mix": {
+       "roll": -0.8
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_outer_S",
+      "axis": [
+       -0.99892,
+       0.038242,
+       -0.026375
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_outer_P",
+      "axis": [
+       -0.99892,
+       -0.038242,
+       0.026375
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_elevator_S",
+      "axis": [
+       -0.995492,
+       0.0,
+       0.094847
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_elevator_P",
+      "axis": [
+       -0.995492,
+       0.0,
+       -0.094847
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_rudder",
+      "axis": [
+       0.0,
+       0.903464,
+       0.428664
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 15
      }
     ]
    }
@@ -2359,13 +3397,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_multi_tiltrotor_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_multi_tiltrotor/flight_nasa_multi_tiltrotor_model.glb",
+     "bytes": 6019388,
+     "triangles": 151468,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_multi_tiltrotor/model.glb",
-     "bytes": 2770016,
-     "triangles": 137776,
-     "materials": 21,
-     "textures": 1,
+     "bytes": 6019388,
+     "triangles": 151468,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_multi_tiltrotor_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_multi_tiltrotor/flight_nasa_multi_tiltrotor_compact_model.glb",
+     "bytes": 282700,
+     "triangles": 5910,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_multi_tiltrotor_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_multi_tiltrotor/flight_nasa_multi_tiltrotor_exterior_lod_model.glb",
+     "bytes": 775032,
+     "triangles": 21269,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2376,42 +3447,50 @@
      {
       "node": "AeroDT_Rotor_21",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_21_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_25",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_25_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_29",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_29_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_33",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_33_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_36",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_36_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_38",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_38_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_40",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_40_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_42",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_42_motion_blur"
      }
     ]
    },
@@ -2453,6 +3532,431 @@
       "sign": -1,
       "offset_deg": 0.0
      }
+    ],
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       2.5390877205992433,
+       1.9489314347534181,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       2.5390877205992433,
+       1.9489314347534181,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       2.5390877205992433,
+       1.9489314347534181,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       1.7990942805992434,
+       1.9489314347534181,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       1.7990942805992434,
+       1.9489314347534181,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       1.0590703605992433,
+       1.9489314347534181,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       1.0590703605992433,
+       1.9489314347534181,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
+     }
+    ],
+    "gear": {
+     "version": "nasa_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "main",
+       "piston": "NASA_gear_main_travel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0.03,
+       "max": 0.07,
+       "wheels": [
+        {
+         "node": "NASA_gear_main_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "links": {
+        "upper": "NASA_gear_main_arms",
+        "lower": "NASA_gear_main_rods",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.007,
+          -1.849,
+          1.215
+         ],
+         [
+          0.014,
+          -3.668,
+          2.414
+         ],
+         [
+          0.021,
+          -5.46,
+          3.598
+         ],
+         [
+          0.028,
+          -7.227,
+          4.769
+         ],
+         [
+          0.035,
+          -8.973,
+          5.93
+         ],
+         [
+          0.042,
+          -10.699,
+          7.081
+         ],
+         [
+          0.049,
+          -12.408,
+          8.224
+         ],
+         [
+          0.056,
+          -14.102,
+          9.361
+         ],
+         [
+          0.063,
+          -15.782,
+          10.493
+         ],
+         [
+          0.07,
+          -17.451,
+          11.621
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "NASA_gear_nose_piston",
+       "axis": [
+        0.475569,
+        0.879678,
+        0.0
+       ],
+       "static": 0.0341,
+       "max": 0.07957,
+       "wheels": [
+        {
+         "node": "NASA_gear_nose_wheel",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "steer": {
+        "node": "NASA_gear_nose_steer",
+        "axis": [
+         0.475569,
+         0.879678,
+         0.0
+        ],
+        "max_deg": 50
+       },
+       "links": {
+        "upper": "NASA_gear_nose_link_upper",
+        "lower": "NASA_gear_nose_link_lower",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.00796,
+          2.635,
+          -2.648
+         ],
+         [
+          0.01591,
+          5.184,
+          -5.238
+         ],
+         [
+          0.02387,
+          7.655,
+          -7.782
+         ],
+         [
+          0.03183,
+          10.051,
+          -10.294
+         ],
+         [
+          0.03979,
+          12.374,
+          -12.785
+         ],
+         [
+          0.04774,
+          14.622,
+          -15.271
+         ],
+         [
+          0.0557,
+          16.785,
+          -17.77
+         ],
+         [
+          0.06366,
+          18.846,
+          -20.31
+         ],
+         [
+          0.07161,
+          20.768,
+          -22.931
+         ],
+         [
+          0.07957,
+          22.476,
+          -25.71
+         ]
+        ]
+       }
+      }
+     ],
+     "modelled": "legs without load, wheels on the ground",
+     "wheelbase_file": 2.63,
+     "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "surfaces": [
+     {
+      "name": "NASA_flaperon_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_flaperon_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_inner_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 0.8
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_inner_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -0.8
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_outer_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_outer_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_elevator_S",
+      "axis": [
+       -0.998196,
+       1e-06,
+       0.060033
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_elevator_P",
+      "axis": [
+       -0.998196,
+       -1e-06,
+       -0.060033
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_rudder",
+      "axis": [
+       0.0,
+       0.934448,
+       0.356099
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 15
+     }
     ]
    }
   },
@@ -2475,13 +3979,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_quadrotor_rpm_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_rpm/flight_nasa_quadrotor_rpm_model.glb",
+     "bytes": 5313340,
+     "triangles": 124309,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_rpm/model.glb",
-     "bytes": 1211100,
-     "triangles": 53712,
-     "materials": 21,
-     "textures": 1,
+     "bytes": 5313340,
+     "triangles": 124309,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_quadrotor_rpm_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_rpm/flight_nasa_quadrotor_rpm_compact_model.glb",
+     "bytes": 197204,
+     "triangles": 4402,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_quadrotor_rpm_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_rpm/flight_nasa_quadrotor_rpm_exterior_lod_model.glb",
+     "bytes": 448944,
+     "triangles": 13438,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2492,22 +4029,147 @@
      {
       "node": "AeroDT_Rotor_28",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_28_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_30",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_30_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_32",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_32_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_34",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_34_motion_blur"
+     }
+    ]
+   },
+   "motion": {
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       1.2273259946960449,
+       1.962767113262329,
+       -0.3204179253039552
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       1.2273259946960449,
+       1.962767113262329,
+       -0.3204179253039552
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       1.2273259946960449,
+       1.962767113262329,
+       0.3196011146960449
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       0.487332554696045,
+       1.962767113262329,
+       -0.32041792530395513
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       0.487332554696045,
+       1.962767113262329,
+       0.31960111469604496
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       -0.25266088530395514,
+       1.962767113262329,
+       -0.32041792530395513
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       -0.2526608853039551,
+       1.962767113262329,
+       0.31960111469604496
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
      }
     ]
    }
@@ -2531,13 +4193,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_quadrotor_collflap_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_collflap/flight_nasa_quadrotor_collflap_model.glb",
+     "bytes": 5639956,
+     "triangles": 130965,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_collflap/model.glb",
-     "bytes": 1595100,
-     "triangles": 75026,
-     "materials": 21,
-     "textures": 1,
+     "bytes": 5639956,
+     "triangles": 130965,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_quadrotor_collflap_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_collflap/flight_nasa_quadrotor_collflap_compact_model.glb",
+     "bytes": 163920,
+     "triangles": 3738,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_quadrotor_collflap_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_quadrotor_collflap/flight_nasa_quadrotor_collflap_exterior_lod_model.glb",
+     "bytes": 954372,
+     "triangles": 22750,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2548,22 +4243,147 @@
      {
       "node": "AeroDT_Rotor_32",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_32_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_34",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_34_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_36",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_36_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_38",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_38_motion_blur"
+     }
+    ]
+   },
+   "motion": {
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       1.463135075010681,
+       1.962767113262329,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       1.463135075010681,
+       1.962767113262329,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       1.463135075010681,
+       1.962767113262329,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       0.7231416350106812,
+       1.962767113262329,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       0.7231416350106812,
+       1.962767113262329,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       -0.016851804989318868,
+       1.962767113262329,
+       -0.32000952000000005
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       -0.01685180498931883,
+       1.962767113262329,
+       0.32000952000000005
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
      }
     ]
    }
@@ -2587,13 +4407,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_side_by_side_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_side_by_side/flight_nasa_side_by_side_model.glb",
+     "bytes": 5380480,
+     "triangles": 122755,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_side_by_side/model.glb",
-     "bytes": 982516,
-     "triangles": 40812,
-     "materials": 21,
-     "textures": 1,
+     "bytes": 5380480,
+     "triangles": 122755,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_side_by_side_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_side_by_side/flight_nasa_side_by_side_compact_model.glb",
+     "bytes": 117336,
+     "triangles": 2748,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_side_by_side_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_side_by_side/flight_nasa_side_by_side_exterior_lod_model.glb",
+     "bytes": 586536,
+     "triangles": 15206,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2604,12 +4457,204 @@
      {
       "node": "AeroDT_Rotor_6",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_6_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_8",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_8_motion_blur"
+     }
+    ]
+   },
+   "motion": {
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       2.705126330718384,
+       1.4082097005010987,
+       0.1084843833508299
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       2.705126330718384,
+       1.4082097005010987,
+       0.1084843833508299
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       2.705126330718384,
+       1.4082097005010987,
+       0.74850342335083
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       1.9651328907183838,
+       1.4082097005010987,
+       0.10848438335082995
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       1.9651328907183838,
+       1.4082097005010987,
+       0.74850342335083
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       1.225139450718384,
+       1.4082097005010987,
+       0.10848438335083
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       1.225139450718384,
+       1.4082097005010987,
+       0.74850342335083
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
+     }
+    ],
+    "gear": {
+     "version": "nasa_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "keel",
+       "piston": "NASA_gear_keel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0,
+       "max": 0,
+       "wheels": [
+        {
+         "node": "NASA_gear_front_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.11
+        },
+        {
+         "node": "NASA_gear_rear_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.11
+        }
+       ]
+      }
+     ],
+     "modelled": "wheels set in the ends of the landing keels, no strut",
+     "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "surfaces": [
+     {
+      "name": "NASA_ruddervator_S",
+      "axis": [
+       -0.864395,
+       0.499061,
+       -0.061313
+      ],
+      "mix": {
+       "pitch": 1,
+       "yaw": 0.7
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_ruddervator_P",
+      "axis": [
+       -0.864395,
+       -0.499061,
+       0.061313
+      ],
+      "mix": {
+       "pitch": 1,
+       "yaw": -0.7
+      },
+      "limit_deg": 20
      }
     ]
    }
@@ -2633,13 +4678,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_tiltduct_cross_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_cross/flight_nasa_tiltduct_cross_model.glb",
+     "bytes": 5043644,
+     "triangles": 125826,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_cross/model.glb",
-     "bytes": 5732260,
-     "triangles": 299848,
-     "materials": 22,
-     "textures": 1,
+     "bytes": 5043644,
+     "triangles": 125826,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_tiltduct_cross_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_cross/flight_nasa_tiltduct_cross_compact_model.glb",
+     "bytes": 144192,
+     "triangles": 3202,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_tiltduct_cross_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_cross/flight_nasa_tiltduct_cross_exterior_lod_model.glb",
+     "bytes": 537504,
+     "triangles": 15110,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2650,32 +4728,38 @@
      {
       "node": "AeroDT_Rotor_4",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_4_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_10",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_10_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_17",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_17_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_23",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_23_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_30",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_30_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_36",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_36_motion_blur"
      }
     ]
    },
@@ -2716,6 +4800,383 @@
       "axis": "x",
       "sign": -1,
       "offset_deg": 90.0
+     }
+    ],
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       2.6613243575976564,
+       1.9487997832543946,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       2.6613243575976564,
+       1.9487997832543946,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       2.6613243575976564,
+       1.9487997832543946,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       1.9213309175976563,
+       1.9487997832543946,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       1.9213309175976563,
+       1.9487997832543946,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       1.1813374775976564,
+       1.9487997832543946,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       1.1813374775976564,
+       1.9487997832543946,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
+     }
+    ],
+    "gear": {
+     "version": "nasa_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "main",
+       "piston": "NASA_gear_main_travel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0.03,
+       "max": 0.07,
+       "wheels": [
+        {
+         "node": "NASA_gear_main_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "links": {
+        "upper": "NASA_gear_main_arms",
+        "lower": "NASA_gear_main_rods",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.007,
+          -1.849,
+          1.215
+         ],
+         [
+          0.014,
+          -3.668,
+          2.414
+         ],
+         [
+          0.021,
+          -5.46,
+          3.598
+         ],
+         [
+          0.028,
+          -7.227,
+          4.769
+         ],
+         [
+          0.035,
+          -8.973,
+          5.93
+         ],
+         [
+          0.042,
+          -10.699,
+          7.081
+         ],
+         [
+          0.049,
+          -12.408,
+          8.224
+         ],
+         [
+          0.056,
+          -14.102,
+          9.361
+         ],
+         [
+          0.063,
+          -15.782,
+          10.493
+         ],
+         [
+          0.07,
+          -17.451,
+          11.621
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "NASA_gear_nose_piston",
+       "axis": [
+        0.465215,
+        0.885198,
+        0.0
+       ],
+       "static": 0.03389,
+       "max": 0.07908,
+       "wheels": [
+        {
+         "node": "NASA_gear_nose_wheel",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "steer": {
+        "node": "NASA_gear_nose_steer",
+        "axis": [
+         0.465215,
+         0.885198,
+         0.0
+        ],
+        "max_deg": 50
+       },
+       "links": {
+        "upper": "NASA_gear_nose_link_upper",
+        "lower": "NASA_gear_nose_link_lower",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          -0.0,
+          -0.0
+         ],
+         [
+          0.00791,
+          2.619,
+          -2.631
+         ],
+         [
+          0.01582,
+          5.151,
+          -5.202
+         ],
+         [
+          0.02372,
+          7.604,
+          -7.725
+         ],
+         [
+          0.03163,
+          9.983,
+          -10.214
+         ],
+         [
+          0.03954,
+          12.291,
+          -12.68
+         ],
+         [
+          0.04745,
+          14.527,
+          -15.137
+         ],
+         [
+          0.05536,
+          16.682,
+          -17.601
+         ],
+         [
+          0.06326,
+          18.744,
+          -20.096
+         ],
+         [
+          0.07117,
+          20.684,
+          -22.655
+         ],
+         [
+          0.07908,
+          22.445,
+          -25.338
+         ]
+        ]
+       }
+      }
+     ],
+     "modelled": "legs without load, wheels on the ground",
+     "wheelbase_file": 2.875,
+     "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "surfaces": [
+     {
+      "name": "NASA_flaperon_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_flaperon_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_rudder",
+      "axis": [
+       0.0,
+       0.9305,
+       0.366291
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 15
      }
     ]
    }
@@ -2739,13 +5200,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_tiltduct_direct_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_direct/flight_nasa_tiltduct_direct_model.glb",
+     "bytes": 5066804,
+     "triangles": 126244,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_direct/model.glb",
-     "bytes": 6755256,
-     "triangles": 356352,
-     "materials": 22,
-     "textures": 1,
+     "bytes": 5066804,
+     "triangles": 126244,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_tiltduct_direct_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_direct/flight_nasa_tiltduct_direct_compact_model.glb",
+     "bytes": 140080,
+     "triangles": 3082,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_tiltduct_direct_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltduct_direct/flight_nasa_tiltduct_direct_exterior_lod_model.glb",
+     "bytes": 542248,
+     "triangles": 15074,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2756,32 +5250,38 @@
      {
       "node": "AeroDT_Rotor_4",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_4_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_12",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_12_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_21",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_21_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_29",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_29_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_38",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_38_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_46",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_46_motion_blur"
      }
     ]
    },
@@ -2823,6 +5323,455 @@
       "sign": -1,
       "offset_deg": 90.0
      }
+    ],
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       2.6613243575976564,
+       1.9487997832543946,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       2.6613243575976564,
+       1.9487997832543946,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       2.6613243575976564,
+       1.9487997832543946,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       1.9213309175976563,
+       1.9487997832543946,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       1.9213309175976563,
+       1.9487997832543946,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       1.1813374775976564,
+       1.9487997832543946,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       1.1813374775976564,
+       1.9487997832543946,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
+     }
+    ],
+    "gear": {
+     "version": "nasa_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "main",
+       "piston": "NASA_gear_main_travel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0.03,
+       "max": 0.07,
+       "wheels": [
+        {
+         "node": "NASA_gear_main_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "links": {
+        "upper": "NASA_gear_main_arms",
+        "lower": "NASA_gear_main_rods",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.007,
+          -1.849,
+          1.215
+         ],
+         [
+          0.014,
+          -3.668,
+          2.414
+         ],
+         [
+          0.021,
+          -5.46,
+          3.598
+         ],
+         [
+          0.028,
+          -7.227,
+          4.769
+         ],
+         [
+          0.035,
+          -8.973,
+          5.93
+         ],
+         [
+          0.042,
+          -10.699,
+          7.081
+         ],
+         [
+          0.049,
+          -12.408,
+          8.224
+         ],
+         [
+          0.056,
+          -14.102,
+          9.361
+         ],
+         [
+          0.063,
+          -15.782,
+          10.493
+         ],
+         [
+          0.07,
+          -17.451,
+          11.621
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "NASA_gear_nose_piston",
+       "axis": [
+        0.465222,
+        0.885194,
+        0.0
+       ],
+       "static": 0.03389,
+       "max": 0.07908,
+       "wheels": [
+        {
+         "node": "NASA_gear_nose_wheel",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "steer": {
+        "node": "NASA_gear_nose_steer",
+        "axis": [
+         0.465222,
+         0.885194,
+         0.0
+        ],
+        "max_deg": 50
+       },
+       "links": {
+        "upper": "NASA_gear_nose_link_upper",
+        "lower": "NASA_gear_nose_link_lower",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.00791,
+          2.619,
+          -2.631
+         ],
+         [
+          0.01582,
+          5.151,
+          -5.202
+         ],
+         [
+          0.02372,
+          7.604,
+          -7.725
+         ],
+         [
+          0.03163,
+          9.983,
+          -10.214
+         ],
+         [
+          0.03954,
+          12.292,
+          -12.68
+         ],
+         [
+          0.04745,
+          14.527,
+          -15.137
+         ],
+         [
+          0.05536,
+          16.682,
+          -17.601
+         ],
+         [
+          0.06326,
+          18.744,
+          -20.095
+         ],
+         [
+          0.07117,
+          20.684,
+          -22.655
+         ],
+         [
+          0.07908,
+          22.445,
+          -25.338
+         ]
+        ]
+       }
+      }
+     ],
+     "modelled": "legs without load, wheels on the ground",
+     "wheelbase_file": 2.875,
+     "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "surfaces": [
+     {
+      "name": "NASA_flaperon_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_flaperon_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_rudder",
+      "axis": [
+       0.0,
+       0.9305,
+       0.366291
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 15
+     },
+     {
+      "name": "VSP_HVane_0",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": 0.6
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "VSP_HVane_1",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "roll": -0.6
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "VSP_HVane_2",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "VSP_HVane_3",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "VSP_HVane_4",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "pitch": -0.6
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "VSP_HVane_5",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "pitch": -0.6
+      },
+      "limit_deg": 20
+     }
     ]
    }
   },
@@ -2845,13 +5794,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_tiltwing_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltwing/flight_nasa_tiltwing_model.glb",
+     "bytes": 5299924,
+     "triangles": 136536,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_tiltwing/model.glb",
-     "bytes": 2776952,
-     "triangles": 138728,
-     "materials": 23,
-     "textures": 1,
+     "bytes": 5299924,
+     "triangles": 136536,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_tiltwing_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltwing/flight_nasa_tiltwing_compact_model.glb",
+     "bytes": 258724,
+     "triangles": 5513,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_tiltwing_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_tiltwing/flight_nasa_tiltwing_exterior_lod_model.glb",
+     "bytes": 574840,
+     "triangles": 16246,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2862,42 +5844,50 @@
      {
       "node": "AeroDT_Rotor_9",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_9_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_15",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_15_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_21",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_21_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_27",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_27_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_33",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_33_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_39",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_39_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_51",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_51_motion_blur"
      },
      {
       "node": "AeroDT_Rotor_58",
       "turn": 1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_58_motion_blur"
      }
     ]
    },
@@ -2921,6 +5911,479 @@
       "sign": -1,
       "offset_deg": 90.0
      }
+    ],
+    "links": [
+     {
+      "id": "NASA_wing_actuator_S",
+      "style": "ema",
+      "fixed": [
+       1.5,
+       2.745,
+       0.047374
+      ],
+      "moving_at_cruise": [
+       1.986,
+       2.952,
+       0.047374
+      ],
+      "pivot": [
+       1.38557,
+       3.07176,
+       0.047374
+      ],
+      "tilt_sign": 1,
+      "barrel_node": "NASA_wing_actuator_S_body",
+      "piston_node": "NASA_wing_actuator_S_rod",
+      "rod_length": 0.462
+     },
+     {
+      "id": "NASA_wing_actuator_P",
+      "style": "ema",
+      "fixed": [
+       1.5,
+       2.745,
+       -0.232626
+      ],
+      "moving_at_cruise": [
+       1.986,
+       2.952,
+       -0.232626
+      ],
+      "pivot": [
+       1.38557,
+       3.07176,
+       -0.232626
+      ],
+      "tilt_sign": 1,
+      "barrel_node": "NASA_wing_actuator_P_body",
+      "piston_node": "NASA_wing_actuator_P_rod",
+      "rod_length": 0.462
+     }
+    ],
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       2.6097577364165496,
+       2.054260560908375,
+       -0.41263515257217426
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       2.6097577364165496,
+       2.054260560908375,
+       -0.41263515257217426
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       2.6097577364165496,
+       2.054260560908375,
+       0.22738388742782578
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       1.8697338164165496,
+       2.054260560908375,
+       -0.41263515257217426
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       1.8697338164165496,
+       2.054260560908375,
+       0.22738388742782586
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       1.1297403764165497,
+       2.054260560908375,
+       -0.4126351525721742
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       1.1297403764165497,
+       2.054260560908375,
+       0.2273838874278259
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
+     }
+    ],
+    "gear": {
+     "version": "nasa_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "main",
+       "piston": "NASA_gear_main_travel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0.03,
+       "max": 0.07,
+       "wheels": [
+        {
+         "node": "NASA_gear_main_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "links": {
+        "upper": "NASA_gear_main_arms",
+        "lower": "NASA_gear_main_rods",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.007,
+          -1.594,
+          0.932
+         ],
+         [
+          0.014,
+          -3.168,
+          1.855
+         ],
+         [
+          0.021,
+          -4.725,
+          2.768
+         ],
+         [
+          0.028,
+          -6.265,
+          3.673
+         ],
+         [
+          0.035,
+          -7.792,
+          4.571
+         ],
+         [
+          0.042,
+          -9.305,
+          5.463
+         ],
+         [
+          0.049,
+          -10.806,
+          6.349
+         ],
+         [
+          0.056,
+          -12.297,
+          7.231
+         ],
+         [
+          0.063,
+          -13.779,
+          8.109
+         ],
+         [
+          0.07,
+          -15.254,
+          8.984
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "NASA_gear_nose_piston",
+       "axis": [
+        0.426444,
+        0.904514,
+        0.0
+       ],
+       "static": 0.03317,
+       "max": 0.07739,
+       "wheels": [
+        {
+         "node": "NASA_gear_nose_wheel",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.185
+        }
+       ],
+       "steer": {
+        "node": "NASA_gear_nose_steer",
+        "axis": [
+         0.426444,
+         0.904514,
+         0.0
+        ],
+        "max_deg": 50
+       },
+       "links": {
+        "upper": "NASA_gear_nose_link_upper",
+        "lower": "NASA_gear_nose_link_lower",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.00774,
+          2.56,
+          -2.571
+         ],
+         [
+          0.01548,
+          5.032,
+          -5.075
+         ],
+         [
+          0.02322,
+          7.424,
+          -7.526
+         ],
+         [
+          0.03096,
+          9.744,
+          -9.934
+         ],
+         [
+          0.0387,
+          11.995,
+          -12.31
+         ],
+         [
+          0.04643,
+          14.18,
+          -14.665
+         ],
+         [
+          0.05417,
+          16.298,
+          -17.01
+         ],
+         [
+          0.06191,
+          18.343,
+          -19.36
+         ],
+         [
+          0.06965,
+          20.306,
+          -21.732
+         ],
+         [
+          0.07739,
+          22.166,
+          -24.154
+         ]
+        ]
+       }
+      }
+     ],
+     "modelled": "legs without load, wheels on the ground",
+     "wheelbase_file": 3.145,
+     "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "surfaces": [
+     {
+      "name": "NASA_flaperon_S",
+      "axis": [
+       -0.988164,
+       0.000811,
+       -0.153401
+      ],
+      "mix": {
+       "roll": 0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_flaperon_P",
+      "axis": [
+       -0.988164,
+       -0.000811,
+       0.153401
+      ],
+      "mix": {
+       "roll": -0.5
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_inner_S",
+      "axis": [
+       -0.988709,
+       0.000953,
+       -0.149845
+      ],
+      "mix": {
+       "roll": 0.8
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_inner_P",
+      "axis": [
+       -0.988709,
+       -0.000953,
+       0.149845
+      ],
+      "mix": {
+       "roll": -0.8
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_outer_S",
+      "axis": [
+       -0.9887,
+       0.000949,
+       -0.149905
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_aileron_outer_P",
+      "axis": [
+       -0.9887,
+       -0.000949,
+       0.149905
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_elevator_S",
+      "axis": [
+       -0.999143,
+       0.002918,
+       -0.041291
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_elevator_P",
+      "axis": [
+       -0.999143,
+       -0.002918,
+       0.041291
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_rudder",
+      "axis": [
+       0.0,
+       0.928647,
+       0.370963
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 15
+     }
     ]
    }
   },
@@ -2943,13 +6406,46 @@
    "public": false,
    "variants": [
     {
+     "id": "flight_nasa_qsmr_model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_qsmr/flight_nasa_qsmr_model.glb",
+     "bytes": 4775604,
+     "triangles": 105524,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/nasa_qsmr/model.glb",
-     "bytes": 1050340,
-     "triangles": 46102,
-     "materials": 21,
-     "textures": 1,
+     "bytes": 4775604,
+     "triangles": 105524,
+     "materials": 13,
+     "textures": 9,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_qsmr_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_qsmr/flight_nasa_qsmr_compact_model.glb",
+     "bytes": 100556,
+     "triangles": 2312,
+     "materials": 1,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_nasa_qsmr_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/nasa_qsmr/flight_nasa_qsmr_exterior_lod_model.glb",
+     "bytes": 527216,
+     "triangles": 13428,
+     "materials": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -2960,7 +6456,309 @@
      {
       "node": "AeroDT_Rotor_0",
       "turn": -1,
-      "axis": "y"
+      "axis": "y",
+      "blur": "AeroDT_Rotor_0_motion_blur"
+     }
+    ]
+   },
+   "motion": {
+    "occupants": {
+     "nodes": [
+      "Cabin_occupant_01",
+      "Cabin_occupant_02",
+      "Cabin_occupant_03",
+      "Cabin_occupant_04",
+      "Cabin_occupant_05",
+      "Cabin_occupant_06"
+     ],
+     "pilot": null,
+     "grow": 10000
+    },
+    "views": [
+     {
+      "id": "pilot",
+      "label": "조종사",
+      "eye": [
+       2.364701495683594,
+       1.8597981600000002,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": null
+     },
+     {
+      "id": "seat_01",
+      "label": "승객석 1",
+      "eye": [
+       2.364701495683594,
+       1.8597981600000002,
+       -0.32000952000000016
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_01"
+     },
+     {
+      "id": "seat_02",
+      "label": "승객석 2",
+      "eye": [
+       2.364701495683594,
+       1.8597981600000002,
+       0.3200095199999999
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_02"
+     },
+     {
+      "id": "seat_03",
+      "label": "승객석 3",
+      "eye": [
+       1.6247080556835938,
+       1.8597981600000002,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_03"
+     },
+     {
+      "id": "seat_04",
+      "label": "승객석 4",
+      "eye": [
+       1.6247080556835938,
+       1.8597981600000002,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_04"
+     },
+     {
+      "id": "seat_05",
+      "label": "승객석 5",
+      "eye": [
+       0.8847146156835939,
+       1.8597981600000002,
+       -0.3200095200000001
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_05"
+     },
+     {
+      "id": "seat_06",
+      "label": "승객석 6",
+      "eye": [
+       0.8847146156835939,
+       1.8597981600000002,
+       0.32000952
+      ],
+      "forward": [
+       1.0,
+       0.0,
+       -6.123233995736766e-17
+      ],
+      "hide": "Cabin_occupant_06"
+     }
+    ],
+    "gear": {
+     "version": "nasa_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "main",
+       "piston": "NASA_gear_main_travel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0.03,
+       "max": 0.07,
+       "wheels": [
+        {
+         "node": "NASA_gear_main_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.1905
+        }
+       ],
+       "links": {
+        "upper": "NASA_gear_main_arms",
+        "lower": "NASA_gear_main_rods",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.007,
+          -1.382,
+          0.723
+         ],
+         [
+          0.014,
+          -2.744,
+          1.437
+         ],
+         [
+          0.021,
+          -4.088,
+          2.142
+         ],
+         [
+          0.028,
+          -5.415,
+          2.838
+         ],
+         [
+          0.035,
+          -6.726,
+          3.527
+         ],
+         [
+          0.042,
+          -8.023,
+          4.209
+         ],
+         [
+          0.049,
+          -9.306,
+          4.885
+         ],
+         [
+          0.056,
+          -10.577,
+          5.555
+         ],
+         [
+          0.063,
+          -11.837,
+          6.22
+         ],
+         [
+          0.07,
+          -13.086,
+          6.88
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "NASA_gear_nose_piston",
+       "axis": [
+        -0.14643,
+        0.989221,
+        0.0
+       ],
+       "static": 0.03033,
+       "max": 0.07076,
+       "wheels": [
+        {
+         "node": "NASA_gear_nose_wheel",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.1905
+        }
+       ],
+       "steer": {
+        "node": "NASA_gear_nose_steer",
+        "axis": [
+         -0.14643,
+         0.989221,
+         0.0
+        ],
+        "max_deg": 30
+       }
+      }
+     ],
+     "modelled": "legs without load, wheels on the ground",
+     "wheelbase_file": 3.413,
+     "note": "Our own detail: the published model says nothing of how its gear moves. Strokes are display figures."
+    },
+    "surfaces": [
+     {
+      "name": "NASA_elevator_S",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_elevator_P",
+      "axis": [
+       -1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "pitch": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "NASA_rudder_S",
+      "axis": [
+       0.024198,
+       0.999693,
+       -0.0054
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 15
+     },
+     {
+      "name": "NASA_rudder_P",
+      "axis": [
+       -0.024198,
+       0.999693,
+       -0.0054
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 15
      }
     ]
    }
@@ -2970,7 +6768,7 @@
    "title": "ProjectAirSim AirTaxi (quad tiltrotor UAM)",
    "group": "uam",
    "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/projectairsim_airtaxi/thumbnail_flight_02d0e7922c96.jpg",
+   "thumbnail": "/visual-assets/aircraft/civilian/projectairsim_airtaxi/thumbnail_flight_7e69b4f7e542.jpg",
    "extent_m": 10.861,
    "representation": "specific",
    "forward": "+X",
@@ -2987,16 +6785,16 @@
      "id": "flight_projectairsim_airtaxi_cabin_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/projectairsim_airtaxi/flight_projectairsim_airtaxi_cabin_model.glb",
-     "bytes": 15427552,
-     "triangles": 158678,
-     "materials": 55,
-     "textures": 45,
+     "bytes": 14961852,
+     "triangles": 358164,
+     "materials": 16,
+     "textures": 12,
      "clips": [],
      "draco": false
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/projectairsim_airtaxi/model.glb",
      "bytes": 8154808,
      "triangles": 34848,
@@ -3053,10 +6851,10 @@
      "id": "flight_projectairsim_airtaxi_exterior_lod_model",
      "label": "원거리 형상",
      "uri": "/visual-assets/aircraft/civilian/projectairsim_airtaxi/flight_projectairsim_airtaxi_exterior_lod_model.glb",
-     "bytes": 3625232,
-     "triangles": 36848,
-     "materials": 2,
-     "textures": 5,
+     "bytes": 1085040,
+     "triangles": 39505,
+     "materials": 4,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -3066,19 +6864,23 @@
     "nodes": [
      {
       "node": "AeroDTExport_02_Prop_FL",
-      "turn": -1
+      "turn": -1,
+      "blur": "AeroDTExport_02_Prop_FL_motion_blur"
      },
      {
       "node": "AeroDTExport_04_Prop_FR",
-      "turn": 1
+      "turn": 1,
+      "blur": "AeroDTExport_04_Prop_FR_motion_blur"
      },
      {
       "node": "AeroDTExport_06_Prop_RL",
-      "turn": 1
+      "turn": 1,
+      "blur": "AeroDTExport_06_Prop_RL_motion_blur"
      },
      {
       "node": "AeroDTExport_08_Prop_RR",
-      "turn": -1
+      "turn": -1,
+      "blur": "AeroDTExport_08_Prop_RR_motion_blur"
      }
     ]
    },
@@ -3223,7 +7025,7 @@
    "title": "Volocopter VoloCity",
    "group": "uam",
    "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/volocity/thumbnail_flight_52aa7661d7aa.jpg",
+   "thumbnail": "/visual-assets/aircraft/civilian/volocity/thumbnail_flight_4fe6562e6aad.jpg",
    "extent_m": 10.919,
    "representation": "specific",
    "forward": "+X",
@@ -3240,10 +7042,10 @@
      "id": "flight_volocity_batched_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/volocity/flight_volocity_batched_model.glb",
-     "bytes": 6078288,
-     "triangles": 177950,
-     "materials": 21,
-     "textures": 7,
+     "bytes": 10855236,
+     "triangles": 288606,
+     "materials": 17,
+     "textures": 13,
      "clips": [],
      "draco": false
     },
@@ -3251,10 +7053,10 @@
      "id": "flight_volocity_exterior_lod_model",
      "label": "원거리 형상",
      "uri": "/visual-assets/aircraft/civilian/volocity/flight_volocity_exterior_lod_model.glb",
-     "bytes": 693388,
-     "triangles": 23964,
-     "materials": 1,
-     "textures": 1,
+     "bytes": 828936,
+     "triangles": 25534,
+     "materials": 2,
+     "textures": 0,
      "clips": [],
      "draco": false
     }
@@ -3456,12 +7258,12 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/drone_camera/model.glb",
-     "bytes": 520340,
-     "triangles": 18714,
-     "materials": 16,
-     "textures": 1,
+     "bytes": 2348756,
+     "triangles": 61084,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -3508,12 +7310,12 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/drone_compact/model.glb",
-     "bytes": 483912,
-     "triangles": 17082,
-     "materials": 16,
-     "textures": 1,
+     "bytes": 1967736,
+     "triangles": 50121,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -3541,37 +7343,6 @@
    }
   },
   {
-   "id": "amvlab_drone",
-   "title": "drone (logo-free)",
-   "group": "drone",
-   "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/amvlab_drone/thumbnail.jpg",
-   "extent_m": null,
-   "representation": "generic",
-   "forward": null,
-   "provider": "amvlab",
-   "rights": {
-    "label": "CC-BY-4.0",
-    "credit": "amvlab / aircraft-models",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
-    "attribution": "/visual-assets/aircraft/civilian/amvlab_drone/attribution.txt"
-   },
-   "public": true,
-   "variants": [
-    {
-     "id": "model",
-     "label": "원본",
-     "uri": "/visual-assets/aircraft/civilian/amvlab_drone/model.glb",
-     "bytes": 200704,
-     "triangles": 5170,
-     "materials": 1,
-     "textures": 1,
-     "clips": [],
-     "draco": false
-    }
-   ]
-  },
-  {
    "id": "drone_powered_glider",
    "title": "Electric touring glider",
    "group": "drone",
@@ -3591,12 +7362,12 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/drone_powered_glider/model.glb",
-     "bytes": 178016,
-     "triangles": 6656,
-     "materials": 13,
-     "textures": 0,
+     "bytes": 2192752,
+     "triangles": 60182,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -3608,6 +7379,130 @@
       "node": "DRONE_PROP_1",
       "turn": 1,
       "axis": "z"
+     }
+    ]
+   },
+   "motion": {
+    "surfaces": [
+     {
+      "name": "DRONE_AILERON_L",
+      "axis": [
+       -0.99633,
+       -0.079601,
+       0.031462
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_L_ROD",
+      "axis": [
+       0.99633,
+       0.079601,
+       -0.031462
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_R",
+      "axis": [
+       -0.99633,
+       0.079601,
+       -0.031462
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_R_ROD",
+      "axis": [
+       0.99633,
+       -0.079601,
+       0.031462
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR_L",
+      "axis": [
+       -0.999799,
+       -0.020075,
+       0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR_R",
+      "axis": [
+       -0.999799,
+       0.020075,
+       0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR_L_ROD",
+      "axis": [
+       0.999799,
+       0.020075,
+       0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER",
+      "axis": [
+       0,
+       0.971959,
+       -0.235152
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER_ROD",
+      "axis": [
+       0.0,
+       -0.971959,
+       0.235152
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_NOSE_STEER",
+      "axis": [
+       0,
+       -1,
+       0
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
      }
     ]
    }
@@ -3632,12 +7527,12 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/drone_high_wing/model.glb",
-     "bytes": 187000,
-     "triangles": 6816,
-     "materials": 13,
-     "textures": 0,
+     "bytes": 2789952,
+     "triangles": 75515,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -3649,6 +7544,178 @@
       "node": "DRONE_PROP_1",
       "turn": 1,
       "axis": "z"
+     }
+    ]
+   },
+   "motion": {
+    "gear": {
+     "kind": "wheels",
+     "units": "metres",
+     "wheelbase_file": 0.431,
+     "legs": [
+      {
+       "name": "nose",
+       "piston": "Airframe",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0,
+       "max": 0,
+       "wheels": [
+        {
+         "node": "DRONE_NOSE_WHEEL",
+         "axis": [
+          -1,
+          0,
+          0
+         ],
+         "radius": 0.0398
+        }
+       ],
+       "steer": {
+        "node": "DRONE_NOSE_STEER",
+        "axis": [
+         0,
+         1,
+         0
+        ],
+        "max_deg": 24
+       }
+      },
+      {
+       "name": "main",
+       "piston": "Airframe",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0,
+       "max": 0,
+       "wheels": [
+        {
+         "node": "DRONE_WHEELS",
+         "axis": [
+          -1,
+          0,
+          0
+         ],
+         "radius": 0.051
+        }
+       ]
+      }
+     ]
+    },
+    "surfaces": [
+     {
+      "name": "DRONE_AILERON_L",
+      "axis": [
+       -0.999476,
+       -0.032385,
+       -0.000135
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_L_ROD",
+      "axis": [
+       0.999476,
+       0.032385,
+       0.000135
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_R",
+      "axis": [
+       -0.999476,
+       0.032385,
+       0.000135
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_R_ROD",
+      "axis": [
+       0.999476,
+       -0.032385,
+       -0.000135
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR_L",
+      "axis": [
+       -0.998149,
+       -0.060819,
+       0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR_R",
+      "axis": [
+       -0.998149,
+       0.060819,
+       0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR_L_ROD",
+      "axis": [
+       0.998149,
+       0.060819,
+       0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER",
+      "axis": [
+       0,
+       0.982711,
+       -0.185149
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER_ROD",
+      "axis": [
+       0.0,
+       -0.982711,
+       0.185149
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
      }
     ]
    }
@@ -3675,10 +7742,10 @@
      "id": "vdt_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/drone_kp2_mini/vdt_model.glb",
-     "bytes": 1759428,
-     "triangles": 54078,
+     "bytes": 1830100,
+     "triangles": 58969,
      "materials": 26,
-     "textures": 1,
+     "textures": 3,
      "clips": [],
      "draco": false
     }
@@ -3722,7 +7789,67 @@
       "sign": 1,
       "offset_deg": -90.0
      }
-    ]
+    ],
+    "gear": {
+     "kind": "wheels",
+     "units": "metres",
+     "wheelbase_file": 0.6544,
+     "legs": [
+      {
+       "name": "nose",
+       "piston": "Airframe",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0,
+       "max": 0,
+       "wheels": [
+        {
+         "node": "DRONE_NOSE_WHEEL",
+         "axis": [
+          -1,
+          0,
+          0
+         ],
+         "radius": 0.045
+        }
+       ],
+       "steer": {
+        "node": "DRONE_NOSE_STEER",
+        "axis": [
+         0.0,
+         0.965429083,
+         -0.260665852
+        ],
+        "max_deg": 24
+       }
+      },
+      {
+       "name": "main",
+       "piston": "Airframe",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0,
+       "max": 0,
+       "wheels": [
+        {
+         "node": "DRONE_WHEELS",
+         "axis": [
+          -1,
+          0,
+          0
+         ],
+         "radius": 0.0453
+        }
+       ]
+      }
+     ]
+    }
    }
   },
   {
@@ -3745,12 +7872,12 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/drone_vtol_pusher/model.glb",
-     "bytes": 466812,
-     "triangles": 16410,
-     "materials": 17,
-     "textures": 2,
+     "bytes": 3045896,
+     "triangles": 76315,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -3784,6 +7911,197 @@
       "axis": "z"
      }
     ]
+   },
+   "motion": {
+    "surfaces": [
+     {
+      "name": "DRONE_AILERON_L",
+      "axis": [
+       -0.996123,
+       -0.086131,
+       -0.017892
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_L_ROD",
+      "axis": [
+       0.996123,
+       0.086131,
+       0.017892
+      ],
+      "mix": {
+       "roll": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_R",
+      "axis": [
+       -0.996123,
+       0.086131,
+       0.017892
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_AILERON_R_ROD",
+      "axis": [
+       0.996123,
+       -0.086131,
+       -0.017892
+      ],
+      "mix": {
+       "roll": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR",
+      "axis": [
+       -1,
+       0,
+       0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_ELEVATOR_ROD",
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "mix": {
+       "pitch": -1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER_L",
+      "axis": [
+       0.282372,
+       0.947313,
+       -0.151206
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER_L_ROD",
+      "axis": [
+       -0.282372,
+       -0.947313,
+       0.151206
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER_R",
+      "axis": [
+       -0.282372,
+       0.947313,
+       -0.151206
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
+     },
+     {
+      "name": "DRONE_RUDDER_R_ROD",
+      "axis": [
+       0.282372,
+       -0.947313,
+       0.151206
+      ],
+      "mix": {
+       "yaw": 1
+      },
+      "limit_deg": 20
+     }
+    ]
+   }
+  },
+  {
+   "id": "amvlab_drone",
+   "title": "Parcel quadcopter",
+   "group": "drone",
+   "category": "aircraft/civilian",
+   "thumbnail": "/visual-assets/aircraft/civilian/amvlab_drone/thumbnail.jpg",
+   "extent_m": 0.824,
+   "representation": "generic",
+   "forward": "+X",
+   "provider": "aerodt",
+   "rights": {
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
+    "attribution": "/visual-assets/aircraft/civilian/amvlab_drone/attribution.txt"
+   },
+   "public": true,
+   "variants": [
+    {
+     "id": "refined_model",
+     "label": "정밀 형상",
+     "uri": "/visual-assets/aircraft/civilian/amvlab_drone/refined_model.glb",
+     "bytes": 2061388,
+     "triangles": 51374,
+     "materials": 3,
+     "textures": 4,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "model",
+     "label": "운용 형상",
+     "uri": "/visual-assets/aircraft/civilian/amvlab_drone/model.glb",
+     "bytes": 152532,
+     "triangles": 4644,
+     "materials": 1,
+     "textures": 0,
+     "clips": [],
+     "draco": false
+    }
+   ],
+   "spin": {
+    "axis": "y",
+    "nodes": [
+     {
+      "node": "DRONE_ROTOR_FL",
+      "turn": -1,
+      "axis": "y"
+     },
+     {
+      "node": "DRONE_ROTOR_FR",
+      "turn": 1,
+      "axis": "y"
+     },
+     {
+      "node": "DRONE_ROTOR_RL",
+      "turn": 1,
+      "axis": "y"
+     },
+     {
+      "node": "DRONE_ROTOR_RR",
+      "turn": -1,
+      "axis": "y"
+     }
+    ]
    }
   },
   {
@@ -3806,12 +8124,12 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/drone_hex_pro/model.glb",
-     "bytes": 606064,
-     "triangles": 21530,
-     "materials": 17,
-     "textures": 2,
+     "bytes": 2981344,
+     "triangles": 75841,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     },
@@ -3819,10 +8137,10 @@
      "id": "model_traffic_lod",
      "label": "model traffic lod",
      "uri": "/visual-assets/aircraft/civilian/drone_hex_pro/model_traffic_lod.glb",
-     "bytes": 251312,
-     "triangles": 6877,
-     "materials": 5,
-     "textures": 4,
+     "bytes": 291548,
+     "triangles": 8362,
+     "materials": 1,
+     "textures": 0,
      "clips": [],
      "draco": false
     }
@@ -3883,12 +8201,12 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/drone_utility/model.glb",
-     "bytes": 596440,
-     "triangles": 21538,
-     "materials": 17,
-     "textures": 2,
+     "bytes": 2742552,
+     "triangles": 70899,
+     "materials": 3,
+     "textures": 4,
      "clips": [],
      "draco": false
     },
@@ -3896,10 +8214,10 @@
      "id": "model_traffic_lod",
      "label": "model traffic lod",
      "uri": "/visual-assets/aircraft/civilian/drone_utility/model_traffic_lod.glb",
-     "bytes": 238296,
-     "triangles": 6534,
-     "materials": 6,
-     "textures": 4,
+     "bytes": 223732,
+     "triangles": 6556,
+     "materials": 1,
+     "textures": 0,
      "clips": [],
      "draco": false
     }
@@ -3928,30 +8246,41 @@
   },
   {
    "id": "amvlab_a320",
-   "title": "A320 (logo-free)",
+   "title": "A320",
    "group": "aircraft",
    "category": "aircraft/civilian",
    "thumbnail": "/visual-assets/aircraft/civilian/amvlab_a320/thumbnail.jpg",
-   "extent_m": null,
+   "extent_m": 37.57,
    "representation": "type_visualization",
-   "forward": null,
-   "provider": "amvlab",
+   "forward": "+X",
+   "provider": "aerodt",
    "rights": {
-    "label": "CC-BY-4.0",
-    "credit": "amvlab / aircraft-models",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "attribution": "/visual-assets/aircraft/civilian/amvlab_a320/attribution.txt"
    },
    "public": true,
    "variants": [
     {
+     "id": "refined_model",
+     "label": "정밀 형상",
+     "uri": "/visual-assets/aircraft/civilian/amvlab_a320/refined_model.glb",
+     "bytes": 2079616,
+     "triangles": 53627,
+     "materials": 5,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
      "id": "model",
-     "label": "원본",
+     "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/amvlab_a320/model.glb",
-     "bytes": 250472,
-     "triangles": 5229,
+     "bytes": 415288,
+     "triangles": 8785,
      "materials": 1,
-     "textures": 1,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -3959,30 +8288,30 @@
   },
   {
    "id": "amvlab_a350",
-   "title": "A350 (logo-free)",
+   "title": "A350-900",
    "group": "aircraft",
    "category": "aircraft/civilian",
    "thumbnail": "/visual-assets/aircraft/civilian/amvlab_a350/thumbnail.jpg",
-   "extent_m": null,
+   "extent_m": 66.8,
    "representation": "type_visualization",
-   "forward": null,
-   "provider": "amvlab",
+   "forward": "+X",
+   "provider": "aerodt",
    "rights": {
-    "label": "CC-BY-4.0",
-    "credit": "amvlab / aircraft-models",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "attribution": "/visual-assets/aircraft/civilian/amvlab_a350/attribution.txt"
    },
    "public": true,
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/amvlab_a350/model.glb",
-     "bytes": 221828,
-     "triangles": 3710,
-     "materials": 1,
-     "textures": 1,
+     "bytes": 2110352,
+     "triangles": 56829,
+     "materials": 5,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -3990,30 +8319,30 @@
   },
   {
    "id": "amvlab_a380",
-   "title": "A380 (logo-free)",
+   "title": "A380-800",
    "group": "aircraft",
    "category": "aircraft/civilian",
    "thumbnail": "/visual-assets/aircraft/civilian/amvlab_a380/thumbnail.jpg",
-   "extent_m": null,
+   "extent_m": 79.642,
    "representation": "type_visualization",
-   "forward": null,
-   "provider": "amvlab",
+   "forward": "+X",
+   "provider": "aerodt",
    "rights": {
-    "label": "CC-BY-4.0",
-    "credit": "amvlab / aircraft-models",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "attribution": "/visual-assets/aircraft/civilian/amvlab_a380/attribution.txt"
    },
    "public": true,
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/amvlab_a380/model.glb",
-     "bytes": 239072,
-     "triangles": 3338,
-     "materials": 1,
-     "textures": 1,
+     "bytes": 2743664,
+     "triangles": 80201,
+     "materials": 5,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -4021,30 +8350,30 @@
   },
   {
    "id": "amvlab_b737",
-   "title": "B737 (logo-free)",
+   "title": "B737-800",
    "group": "aircraft",
    "category": "aircraft/civilian",
    "thumbnail": "/visual-assets/aircraft/civilian/amvlab_b737/thumbnail.jpg",
-   "extent_m": null,
+   "extent_m": 39.47,
    "representation": "type_visualization",
-   "forward": null,
-   "provider": "amvlab",
+   "forward": "+X",
+   "provider": "aerodt",
    "rights": {
-    "label": "CC-BY-4.0",
-    "credit": "amvlab / aircraft-models",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "attribution": "/visual-assets/aircraft/civilian/amvlab_b737/attribution.txt"
    },
    "public": true,
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/amvlab_b737/model.glb",
-     "bytes": 174108,
-     "triangles": 2670,
-     "materials": 1,
-     "textures": 1,
+     "bytes": 2011040,
+     "triangles": 51623,
+     "materials": 5,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -4052,30 +8381,30 @@
   },
   {
    "id": "amvlab_b787",
-   "title": "B787 (logo-free)",
+   "title": "B787-8",
    "group": "aircraft",
    "category": "aircraft/civilian",
    "thumbnail": "/visual-assets/aircraft/civilian/amvlab_b787/thumbnail.jpg",
-   "extent_m": null,
+   "extent_m": 60.121,
    "representation": "type_visualization",
-   "forward": null,
-   "provider": "amvlab",
+   "forward": "+X",
+   "provider": "aerodt",
    "rights": {
-    "label": "CC-BY-4.0",
-    "credit": "amvlab / aircraft-models",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "attribution": "/visual-assets/aircraft/civilian/amvlab_b787/attribution.txt"
    },
    "public": true,
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/amvlab_b787/model.glb",
-     "bytes": 200652,
-     "triangles": 3378,
-     "materials": 1,
-     "textures": 1,
+     "bytes": 2278628,
+     "triangles": 62273,
+     "materials": 5,
+     "textures": 2,
      "clips": [],
      "draco": false
     }
@@ -4086,7 +8415,7 @@
    "title": "X-57",
    "group": "aircraft",
    "category": "aircraft/civilian",
-   "thumbnail": "/visual-assets/aircraft/civilian/x_57/thumbnail_flight_72869e4224d9.jpg",
+   "thumbnail": "/visual-assets/aircraft/civilian/x_57/thumbnail_flight_138196e64a11.jpg",
    "extent_m": 10.988,
    "representation": "mission_visualization",
    "forward": "+X",
@@ -4103,16 +8432,16 @@
      "id": "turnaround_model",
      "label": "운용 형상",
      "uri": "/visual-assets/aircraft/civilian/x_57/turnaround_model.glb",
-     "bytes": 6204960,
-     "triangles": 221713,
-     "materials": 23,
-     "textures": 4,
+     "bytes": 5925904,
+     "triangles": 179796,
+     "materials": 10,
+     "textures": 6,
      "clips": [],
      "draco": false
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/x_57/model.glb",
      "bytes": 13302236,
      "triangles": 1369522,
@@ -4131,6 +8460,28 @@
      "textures": 0,
      "clips": [],
      "draco": false
+    },
+    {
+     "id": "flight_x_compact_model",
+     "label": "간략 형상",
+     "uri": "/visual-assets/aircraft/civilian/x_57/flight_x_compact_model.glb",
+     "bytes": 161184,
+     "triangles": 4298,
+     "materials": 2,
+     "textures": 2,
+     "clips": [],
+     "draco": false
+    },
+    {
+     "id": "flight_x_exterior_lod_model",
+     "label": "원거리 형상",
+     "uri": "/visual-assets/aircraft/civilian/x_57/flight_x_exterior_lod_model.glb",
+     "bytes": 404248,
+     "triangles": 13218,
+     "materials": 2,
+     "textures": 2,
+     "clips": [],
+     "draco": false
     }
    ],
    "spin": {
@@ -4139,72 +8490,86 @@
      {
       "node": "X57_tip_rotor_1",
       "turn": -1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_tip_sweep_1"
      },
      {
       "node": "X57_tip_rotor_2",
       "turn": 1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_tip_sweep_2"
      },
      {
       "node": "X57_inboard_rotor_-1_1",
       "turn": -1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_-1_1"
      },
      {
       "node": "X57_inboard_rotor_-1_2",
       "turn": -1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_-1_2"
      },
      {
       "node": "X57_inboard_rotor_-1_3",
       "turn": -1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_-1_3"
      },
      {
       "node": "X57_inboard_rotor_-1_4",
       "turn": -1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_-1_4"
      },
      {
       "node": "X57_inboard_rotor_-1_5",
       "turn": -1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_-1_5"
      },
      {
       "node": "X57_inboard_rotor_-1_6",
       "turn": -1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_-1_6"
      },
      {
       "node": "X57_inboard_rotor_1_1",
       "turn": 1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_1_1"
      },
      {
       "node": "X57_inboard_rotor_1_2",
       "turn": 1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_1_2"
      },
      {
       "node": "X57_inboard_rotor_1_3",
       "turn": 1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_1_3"
      },
      {
       "node": "X57_inboard_rotor_1_4",
       "turn": 1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_1_4"
      },
      {
       "node": "X57_inboard_rotor_1_5",
       "turn": 1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_1_5"
      },
      {
       "node": "X57_inboard_rotor_1_6",
       "turn": 1,
-      "axis": "x"
+      "axis": "x",
+      "blur": "X57_inboard_sweep_1_6"
      }
     ]
    },
@@ -4317,6 +8682,202 @@
       "hide": "Cabin_occupant_04"
      }
     ],
+    "gear": {
+     "version": "x57_landing_gear_20261230",
+     "kind": "wheels",
+     "units": "file",
+     "display_scale": 1.0,
+     "legs": [
+      {
+       "name": "main",
+       "piston": "X57_gear_main_travel",
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "static": 0.012,
+       "max": 0.028,
+       "wheels": [
+        {
+         "node": "X57_gear_main_wheels",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.17964
+        }
+       ],
+       "links": {
+        "upper": "X57_gear_main_arms",
+        "lower": "X57_gear_main_rods",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0028,
+          -0.592,
+          0.98
+         ],
+         [
+          0.0056,
+          -1.182,
+          1.972
+         ],
+         [
+          0.0084,
+          -1.767,
+          2.975
+         ],
+         [
+          0.0112,
+          -2.35,
+          3.99
+         ],
+         [
+          0.014,
+          -2.93,
+          5.018
+         ],
+         [
+          0.0168,
+          -3.507,
+          6.058
+         ],
+         [
+          0.0196,
+          -4.081,
+          7.112
+         ],
+         [
+          0.0224,
+          -4.652,
+          8.178
+         ],
+         [
+          0.0252,
+          -5.221,
+          9.259
+         ],
+         [
+          0.028,
+          -5.787,
+          10.353
+         ]
+        ]
+       }
+      },
+      {
+       "name": "nose",
+       "piston": "X57_gear_nose_piston",
+       "axis": [
+        0.099504,
+        0.995037,
+        0.0
+       ],
+       "static": 0.01206,
+       "max": 0.02814,
+       "wheels": [
+        {
+         "node": "X57_gear_nose_wheel",
+         "axis": [
+          0,
+          0,
+          1
+         ],
+         "radius": 0.13174
+        }
+       ],
+       "steer": {
+        "node": "X57_gear_nose_steer",
+        "axis": [
+         0.099504,
+         0.995037,
+         0.0
+        ],
+        "max_deg": 50
+       },
+       "links": {
+        "upper": "X57_gear_nose_link_upper",
+        "lower": "X57_gear_nose_link_lower",
+        "axis": [
+         0,
+         0,
+         1
+        ],
+        "table": [
+         [
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.00281,
+          -1.995,
+          1.725
+         ],
+         [
+          0.00563,
+          -3.974,
+          3.396
+         ],
+         [
+          0.00844,
+          -5.944,
+          5.015
+         ],
+         [
+          0.01126,
+          -7.913,
+          6.58
+         ],
+         [
+          0.01407,
+          -9.888,
+          8.088
+         ],
+         [
+          0.01688,
+          -11.879,
+          9.534
+         ],
+         [
+          0.0197,
+          -13.898,
+          10.911
+         ],
+         [
+          0.02251,
+          -15.961,
+          12.205
+         ],
+         [
+          0.02533,
+          -18.088,
+          13.4
+         ],
+         [
+          0.02814,
+          -20.308,
+          14.47
+         ]
+        ]
+       }
+      }
+     ],
+     "modelled": "legs without load, wheels on the ground",
+     "wheelbase_file": 2.785,
+     "note": "Own detail on the wheels of this model, not the X-57 gear. Strokes are display figures."
+    },
     "surfaces": [
      {
       "name": "X57_aileron_-1",
@@ -4401,7 +8962,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/cubesat_1u/model.glb",
      "bytes": 290728,
      "triangles": 23570,
@@ -4432,7 +8993,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/cubesat_3u/model.glb",
      "bytes": 134980,
      "triangles": 96,
@@ -4463,7 +9024,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/acrimsat/model.glb",
      "bytes": 2215676,
      "triangles": 11551,
@@ -4494,7 +9055,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/ace/model.glb",
      "bytes": 2845088,
      "triangles": 25778,
@@ -4525,7 +9086,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/aim/model.glb",
      "bytes": 683852,
      "triangles": 112755,
@@ -4556,7 +9117,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/aqua/model.glb",
      "bytes": 1190356,
      "triangles": 48662,
@@ -4587,7 +9148,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/aura/model.glb",
      "bytes": 413868,
      "triangles": 6135,
@@ -4618,7 +9179,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/calipso/model.glb",
      "bytes": 689344,
      "triangles": 97196,
@@ -4649,7 +9210,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/cloudsat/model.glb",
      "bytes": 592348,
      "triangles": 69153,
@@ -4680,7 +9241,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/cluster_ii/model.glb",
      "bytes": 833864,
      "triangles": 8898,
@@ -4711,7 +9272,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/cnofs/model.glb",
      "bytes": 567292,
      "triangles": 73792,
@@ -4742,7 +9303,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/cubesat_2u/model.glb",
      "bytes": 350868,
      "triangles": 36896,
@@ -4773,7 +9334,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/icecube/model.glb",
      "bytes": 444460,
      "triangles": 58118,
@@ -4804,7 +9365,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/mirata/model.glb",
      "bytes": 594100,
      "triangles": 84762,
@@ -4835,7 +9396,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/cygnss/model.glb",
      "bytes": 1701232,
      "triangles": 7338,
@@ -4866,7 +9427,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/dscovr/model.glb",
      "bytes": 173356,
      "triangles": 8786,
@@ -4897,7 +9458,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/eo_1/model.glb",
      "bytes": 463800,
      "triangles": 37775,
@@ -4928,7 +9489,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/fermi/model.glb",
      "bytes": 1260148,
      "triangles": 172518,
@@ -4959,7 +9520,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/fuse/model.glb",
      "bytes": 294112,
      "triangles": 19666,
@@ -4990,7 +9551,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/geotail/model.glb",
      "bytes": 139216,
      "triangles": 9416,
@@ -5021,7 +9582,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/gnss_bus/model.glb",
      "bytes": 167640,
      "triangles": 712,
@@ -5052,7 +9613,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/goes/model.glb",
      "bytes": 374704,
      "triangles": 40683,
@@ -5083,7 +9644,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/goes_r/model.glb",
      "bytes": 6765024,
      "triangles": 92193,
@@ -5114,7 +9675,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/gpm/model.glb",
      "bytes": 1300164,
      "triangles": 266133,
@@ -5145,7 +9706,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/grace/model.glb",
      "bytes": 103544,
      "triangles": 3439,
@@ -5176,7 +9737,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/rhessi/model.glb",
      "bytes": 237768,
      "triangles": 23320,
@@ -5207,7 +9768,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/hete_2/model.glb",
      "bytes": 133876,
      "triangles": 4452,
@@ -5238,7 +9799,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/hinode/model.glb",
      "bytes": 816520,
      "triangles": 123651,
@@ -5269,7 +9830,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/ibex/model.glb",
      "bytes": 1389608,
      "triangles": 8976,
@@ -5300,7 +9861,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/icesat/model.glb",
      "bytes": 1150636,
      "triangles": 976,
@@ -5331,7 +9892,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/icesat_2/model.glb",
      "bytes": 1224204,
      "triangles": 199216,
@@ -5362,7 +9923,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/jason/model.glb",
      "bytes": 979420,
      "triangles": 83099,
@@ -5393,7 +9954,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/kepler/model.glb",
      "bytes": 1978276,
      "triangles": 9042,
@@ -5424,7 +9985,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/landsat_1_3/model.glb",
      "bytes": 16351248,
      "triangles": 26738,
@@ -5455,7 +10016,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/landsat_4_5/model.glb",
      "bytes": 11213108,
      "triangles": 34169,
@@ -5486,7 +10047,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/landsat_7/model.glb",
      "bytes": 431616,
      "triangles": 40458,
@@ -5517,7 +10078,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/landsat_8/model.glb",
      "bytes": 1319452,
      "triangles": 84087,
@@ -5548,7 +10109,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/mir/model.glb",
      "bytes": 20232,
      "triangles": 5834,
@@ -5581,7 +10142,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/mms/model.glb",
      "bytes": 339824,
      "triangles": 121346,
@@ -5612,7 +10173,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/roman/model.glb",
      "bytes": 1539828,
      "triangles": 297612,
@@ -5643,7 +10204,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/poes/model.glb",
      "bytes": 610292,
      "triangles": 122839,
@@ -5674,7 +10235,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/jason_2/model.glb",
      "bytes": 1180324,
      "triangles": 65307,
@@ -5705,7 +10266,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/oco_2/model.glb",
      "bytes": 396384,
      "triangles": 41004,
@@ -5736,7 +10297,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/leo_comms_bus/model.glb",
      "bytes": 140092,
      "triangles": 212,
@@ -5767,7 +10328,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/polar/model.glb",
      "bytes": 137012,
      "triangles": 10328,
@@ -5798,7 +10359,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/quikscat/model.glb",
      "bytes": 4555732,
      "triangles": 67785,
@@ -5829,7 +10390,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/radarsat_1/model.glb",
      "bytes": 76108,
      "triangles": 6028,
@@ -5860,7 +10421,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/sac_c/model.glb",
      "bytes": 199996,
      "triangles": 14930,
@@ -5891,7 +10452,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/aquarius/model.glb",
      "bytes": 972996,
      "triangles": 118518,
@@ -5922,7 +10483,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/seastar/model.glb",
      "bytes": 164580,
      "triangles": 1839,
@@ -5953,7 +10514,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/sentinel_6/model.glb",
      "bytes": 2118296,
      "triangles": 22828,
@@ -5984,7 +10545,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/skylab/model.glb",
      "bytes": 240032,
      "triangles": 25149,
@@ -6017,7 +10578,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/soho/model.glb",
      "bytes": 223696,
      "triangles": 26539,
@@ -6048,7 +10609,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/sdo/model.glb",
      "bytes": 898652,
      "triangles": 259277,
@@ -6079,7 +10640,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/stereo/model.glb",
      "bytes": 342336,
      "triangles": 41147,
@@ -6110,7 +10671,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/sorce/model.glb",
      "bytes": 547376,
      "triangles": 115508,
@@ -6141,7 +10702,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/spitzer/model.glb",
      "bytes": 592080,
      "triangles": 62256,
@@ -6172,7 +10733,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/ssl_1300/model.glb",
      "bytes": 1163260,
      "triangles": 181048,
@@ -6203,7 +10764,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/starlink_v2_mini/model.glb",
      "bytes": 513468,
      "triangles": 8592,
@@ -6234,7 +10795,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/starlink_flat/model.glb",
      "bytes": 138332,
      "triangles": 132,
@@ -6265,7 +10826,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/suomi_npp/model.glb",
      "bytes": 2280200,
      "triangles": 4016,
@@ -6296,7 +10857,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/suzaku/model.glb",
      "bytes": 377648,
      "triangles": 40371,
@@ -6327,7 +10888,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/swas/model.glb",
      "bytes": 196084,
      "triangles": 12756,
@@ -6358,7 +10919,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/swift/model.glb",
      "bytes": 473380,
      "triangles": 38032,
@@ -6389,7 +10950,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/tdrs/model.glb",
      "bytes": 458236,
      "triangles": 66962,
@@ -6420,7 +10981,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/terra/model.glb",
      "bytes": 2190324,
      "triangles": 117120,
@@ -6451,7 +11012,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/tess/model.glb",
      "bytes": 218244,
      "triangles": 18314,
@@ -6482,7 +11043,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/themis/model.glb",
      "bytes": 677472,
      "triangles": 11424,
@@ -6513,7 +11074,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/toms/model.glb",
      "bytes": 256160,
      "triangles": 21056,
@@ -6544,7 +11105,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/topex/model.glb",
      "bytes": 287216,
      "triangles": 20926,
@@ -6575,7 +11136,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/trmm/model.glb",
      "bytes": 281904,
      "triangles": 51402,
@@ -6606,7 +11167,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/van_allen/model.glb",
      "bytes": 850020,
      "triangles": 112674,
@@ -6637,7 +11198,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/wmap/model.glb",
      "bytes": 709908,
      "triangles": 110253,
@@ -6668,7 +11229,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/wind/model.glb",
      "bytes": 233184,
      "triangles": 25828,
@@ -6699,7 +11260,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/wire/model.glb",
      "bytes": 321160,
      "triangles": 35482,
@@ -6730,7 +11291,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/iss/model.glb",
      "bytes": 551612,
      "triangles": 169571,
@@ -6766,7 +11327,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/chandra/model.glb",
      "bytes": 977688,
      "triangles": 29570,
@@ -6797,7 +11358,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/spacecraft/satellites/hubble/model.glb",
      "bytes": 1589484,
      "triangles": 7670,
@@ -6828,7 +11389,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_child_01/model.glb",
      "bytes": 671968,
      "triangles": 16451,
@@ -6863,7 +11424,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_child_03/model.glb",
      "bytes": 648780,
      "triangles": 16054,
@@ -6898,7 +11459,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_child_02/model.glb",
      "bytes": 666700,
      "triangles": 15926,
@@ -6933,7 +11494,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_dog_01/model.glb",
      "bytes": 367764,
      "triangles": 6912,
@@ -6968,7 +11529,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_ground_crew_02/model.glb",
      "bytes": 725524,
      "triangles": 16503,
@@ -7004,7 +11565,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_ground_crew_01/model.glb",
      "bytes": 744072,
      "triangles": 16780,
@@ -7040,7 +11601,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_pilot_01/model.glb",
      "bytes": 708896,
      "triangles": 16192,
@@ -7075,7 +11636,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_officer_01/model.glb",
      "bytes": 698728,
      "triangles": 15848,
@@ -7110,7 +11671,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_staff_01/model.glb",
      "bytes": 688460,
      "triangles": 15944,
@@ -7145,7 +11706,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_08/model.glb",
      "bytes": 712636,
      "triangles": 15880,
@@ -7180,7 +11741,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_02/model.glb",
      "bytes": 723300,
      "triangles": 16524,
@@ -7215,7 +11776,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_04/model.glb",
      "bytes": 688936,
      "triangles": 15932,
@@ -7250,7 +11811,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_03/model.glb",
      "bytes": 705140,
      "triangles": 16488,
@@ -7285,7 +11846,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_06/model.glb",
      "bytes": 692984,
      "triangles": 16124,
@@ -7320,7 +11881,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_01/model.glb",
      "bytes": 694464,
      "triangles": 15880,
@@ -7355,7 +11916,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_05/model.glb",
      "bytes": 678332,
      "triangles": 15744,
@@ -7390,7 +11951,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/aerodt_person_07/model.glb",
      "bytes": 693164,
      "triangles": 16060,
@@ -7464,7 +12025,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_a/model.glb",
      "bytes": 133632,
      "triangles": 72,
@@ -7562,7 +12123,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_b/model.glb",
      "bytes": 129068,
      "triangles": 72,
@@ -7660,7 +12221,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_c/model.glb",
      "bytes": 126276,
      "triangles": 72,
@@ -7758,7 +12319,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_e/model.glb",
      "bytes": 127972,
      "triangles": 72,
@@ -7856,7 +12417,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_f/model.glb",
      "bytes": 129348,
      "triangles": 72,
@@ -7954,7 +12515,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_i/model.glb",
      "bytes": 127892,
      "triangles": 72,
@@ -8052,7 +12613,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_j/model.glb",
      "bytes": 131020,
      "triangles": 72,
@@ -8150,7 +12711,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_k/model.glb",
      "bytes": 130900,
      "triangles": 72,
@@ -8248,7 +12809,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_m/model.glb",
      "bytes": 132804,
      "triangles": 72,
@@ -8346,7 +12907,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_p/model.glb",
      "bytes": 131444,
      "triangles": 72,
@@ -8444,7 +13005,7 @@
     },
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/people/civilian/kenney_blocky_person_q/model.glb",
      "bytes": 129564,
      "triangles": 72,
@@ -8503,7 +13064,7 @@
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/civilian/poly_flying_gull/model.glb",
      "bytes": 64244,
      "triangles": 410,
@@ -8553,7 +13114,7 @@
    "category": "procedural/vertiport_facilities",
    "set": "버티포트 시설",
    "thumbnail": null,
-   "extent_m": null,
+   "extent_m": 2.64,
    "metres": true,
    "representation": "generic",
    "provider": "AeroDT",
@@ -8569,10 +13130,10 @@
      "id": "charging_station",
      "label": "기본",
      "uri": "/visual-assets/procedural/vertiport_facilities/charging_station.glb",
-     "bytes": 557148,
-     "triangles": 996,
-     "materials": 6,
-     "textures": 18,
+     "bytes": 718408,
+     "triangles": 14598,
+     "materials": 1,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -8601,10 +13162,42 @@
      "id": "gate_lounge",
      "label": "기본",
      "uri": "/visual-assets/procedural/vertiport_facilities/gate_lounge.glb",
-     "bytes": 860748,
-     "triangles": 1978,
-     "materials": 8,
-     "textures": 24,
+     "bytes": 1495504,
+     "triangles": 29410,
+     "materials": 2,
+     "textures": 4,
+     "clips": [],
+     "draco": false
+    }
+   ]
+  },
+  {
+   "id": "vertiport_facilities_gate_lounge_party",
+   "title": "gate lounge party",
+   "group": "facility",
+   "category": "procedural/vertiport_facilities",
+   "set": "버티포트 시설",
+   "thumbnail": null,
+   "extent_m": 9.6,
+   "metres": true,
+   "representation": "generic",
+   "provider": "AeroDT",
+   "rights": {
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
+    "attribution": null
+   },
+   "public": false,
+   "variants": [
+    {
+     "id": "gate_lounge_party",
+     "label": "기본",
+     "uri": "/visual-assets/procedural/vertiport_facilities/gate_lounge_party.glb",
+     "bytes": 1422652,
+     "triangles": 27692,
+     "materials": 2,
+     "textures": 4,
      "clips": [],
      "draco": false
     }
@@ -9480,28 +14073,28 @@
    "group": "military",
    "category": "aircraft/military",
    "thumbnail": "/visual-assets/aircraft/military/global_hawk/thumbnail.jpg",
-   "extent_m": null,
-   "representation": "research_livery_military_origin",
-   "forward": null,
-   "provider": "nasa",
+   "extent_m": 39.9,
+   "representation": "type_visualization",
+   "forward": "+X",
+   "provider": "aerodt",
    "rights": {
-    "label": "NASA media guidelines",
-    "credit": "NASA 3D Resources; individual contributor credit should be retained where supplied",
-    "url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "attribution": "/visual-assets/aircraft/military/global_hawk/attribution.txt"
    },
    "public": true,
    "variants": [
     {
      "id": "model",
-     "label": "원본",
+     "label": "원본 자료",
      "uri": "/visual-assets/aircraft/military/global_hawk/model.glb",
-     "bytes": 1184092,
-     "triangles": 37120,
-     "materials": 6,
-     "textures": 4,
+     "bytes": 1687848,
+     "triangles": 42973,
+     "materials": 5,
+     "textures": 2,
      "clips": [],
-     "draco": true
+     "draco": false
     }
    ]
   }

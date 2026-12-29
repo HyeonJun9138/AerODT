@@ -188,7 +188,13 @@ export function terminalShell(C, {id, layout, deckTop}) {
 
 /** The terminal interiors currently standing, owned apart from the deck's own entities. */
 export class TerminalShells {
-  constructor(C, entities) {Object.assign(this, {C, entities}); this.built = new Map(); this.visible = true;}
+  // `furnish(id, {layout, deckTop}, ready)` starts the finished interior of a deck (terminal_interior.js) and answers
+  // with what `destroy()` takes away again. Until it says it is ready, and wherever it cannot be had, the plain parts
+  // above stand in for it.
+  constructor(C, entities, {furnish = null, opened = () => {}} = {}) {
+    Object.assign(this, {C, entities, furnish, opened});
+    this.built = new Map(); this.rooms = new Map(); this.visible = true;
+  }
 
   /** Stand this deck's interior up, or take it down. Answers whether it is up. */
   set(id, on, {layout, deckTop} = {}) {
@@ -206,7 +212,27 @@ export class TerminalShells {
         return entity;
       }));
     } finally {this.entities.resumeEvents?.();}
+    if (this.furnish) {
+      const room = {ready: false};
+      this.rooms.set(id, room);
+      room.held = this.furnish(id, {layout, deckTop}, () => this.furnished(id, room));
+    }
     return true;
+  }
+
+  furnished(id, room) {
+    if (this.rooms.get(id) !== room || room.ready) return;
+    room.ready = true;
+    this.empty(id);
+    this.opened(id, true);
+  }
+
+  // The plain parts go, the deck still counts as open.
+  empty(id) {
+    this.entities.suspendEvents?.();
+    try {for (const entity of this.built.get(id) ?? []) this.entities.remove(entity);}
+    finally {this.entities.resumeEvents?.();}
+    this.built.set(id, []);
   }
 
   has(id) {return this.built.has(id);}
@@ -216,12 +242,17 @@ export class TerminalShells {
     if (!parts) return false;
     for (const entity of parts) this.entities.remove(entity);
     this.built.delete(id);
+    const room = this.rooms.get(id);
+    this.rooms.delete(id);
+    room?.held?.destroy?.();
+    if (room?.ready) this.opened(id, false);
     return true;
   }
 
   setVisible(value) {
     this.visible = Boolean(value);
     for (const parts of this.built.values()) for (const entity of parts) entity.show = this.visible;
+    for (const room of this.rooms.values()) room.held?.setVisible?.(this.visible);
   }
 
   destroy() {for (const id of [...this.built.keys()]) this.clear(id);}

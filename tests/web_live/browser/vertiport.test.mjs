@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {rimPoints} from '../../../visualization/web/vertiport_building.js';
+import {GLASS_ALPHA, PANE_ALPHA, STONE_ALPHA} from '../../../visualization/web/vertiport_materials.js';
 import {readFileSync} from 'node:fs';
 import {VertiportLayer, baseOf, deckFurniture, followGround, footprintsOf, geographicPoints, groundSamplePoints, insideFootprint, layoutToWorld, overlapsFootprint, shellOf} from '../../../visualization/web/vertiport_layer.js';
 import {PAINT, paintApron, rotateLayout} from '../../../visualization/web/vertiport_paint.js';
@@ -427,7 +429,9 @@ test('a deck is lit the way an aerodrome is: green where you touch down, green a
   const kinds = lamps.reduce((count, lamp) => ({...count, [lamp.kind]: (count[lamp.kind] ?? 0) + 1}), {});
   // A lamp every few metres round each FATO, and never fewer than the minimum.
   const perRing = Math.max(8, Math.round(2 * Math.PI * layout.fatos[0].radius_m / 5));
-  assert.equal(kinds.fato, perRing * layout.fatos.length);
+  // And the touchdown circle inside it, by the same rule.
+  const inner = layout.fatos[0].tlof_radius_m, perCircle = Math.max(8, Math.round(2 * Math.PI * inner / 5));
+  assert.equal(kinds.fato, (perRing + perCircle) * layout.fatos.length);
   assert.ok(kinds.centreline > 0 && kinds.edge > 0, 'the taxi route is lit down the middle and along its edges');
   assert.ok(kinds.edge >= kinds.centreline / 2, 'both sides of a lane carry lamps');
   assert.equal(kinds.beacon, 1, 'one beacon over the site');
@@ -436,10 +440,10 @@ test('a deck is lit the way an aerodrome is: green where you touch down, green a
   assert.equal(colourOf('centreline', layout.lighting), LIGHT_COLOUR.green);
   assert.equal(colourOf('edge', layout.lighting), LIGHT_COLOUR.blue);
   assert.equal(colourOf('beacon', layout.lighting), LIGHT_COLOUR.white);
-  // The ring really is a ring: every FATO lamp sits on that FATO's edge.
+  // The ring really is a ring: every FATO lamp sits on that FATO's edge or on its touchdown circle.
   for (const lamp of lamps.filter(l => l.kind === 'fato')) {
     const near = layout.fatos.map(f => Math.hypot(lamp.point[0] - f.center_m[0], lamp.point[1] - f.center_m[1]));
-    assert.ok(near.some(d => Math.abs(d - layout.fatos[0].radius_m) < 0.01), 'on the FATO perimeter');
+    assert.ok(near.some(d => Math.abs(d - layout.fatos[0].radius_m) < 0.01 || Math.abs(d - inner) < 0.01), 'on the FATO or the TLOF perimeter');
   }
   // A layout with no lighting design is not lit by guesswork.
   const {lighting, ...dark} = layout;
@@ -615,7 +619,9 @@ test('the layer raises a platform slab over the highest ground beneath it and la
   const layer = new VertiportLayer(C, viewerWith(entities), layerOptions({groundHeights: async points => {sampled.push(points); return points.map((_, i) => (i === 7 ? 52 : i === 3 ? 48 : 50));}}));
   await layer.show([record]);
   assert.equal(sampled.length, 1, 'one sampling request per placement');
-  assert.equal(sampled[0].length, 30, 'origin, 5x5 grid and four marking centres');
+  const edge = rimPoints(record.layout).length;
+  assert.ok(edge > 8, 'the edge of the plot is asked for in the same request');
+  assert.equal(sampled[0].length, 30 + edge, 'origin, 5x5 grid, four marking centres and the edge');
   assert.deepEqual(sampled[0][0], {longitude: 127, latitude: 37.5});
   const platform = byId(entities, 'vertiport:vp-1:platform');
   assert.ok(platform, 'the slab exists');
@@ -935,15 +941,20 @@ test('a tall port has a distinct podium, a clad body and a glazed storey under i
   const mesh = baseOf(tall.layout);
   assert.equal(mesh.profile, 'operations');
   const colours = base.geometryInstances.map(instance => instance.attributes.color.color.css);
-  for (const part of ['paving', 'support', 'glass', 'canopy', 'door', 'curb']) {
+  // An operations building hangs its canopy from the wall, so it has no posts.
+  assert.equal(mesh.columns, 0);
+  assert.ok(mesh.groups.some(group => group.name === 'steel:near' && group.tier === 'near'), 'the ties of the canopy');
+  for (const part of ['paving', 'glass', 'canopy', 'door', 'curb']) {
     const group = mesh.groups.find(group => group.name === part);
     assert.ok(group && colours.includes(group.color), `the base carries its ${part}`);
   }
-  const glazing = mesh.groups.filter(group => group.gloss).map(group => group.color);
+  const glazing = mesh.groups.filter(group => group.gloss).map(group => group.color), group_stone = new Set(mesh.groups.filter(group => group.name === 'plinthWall').map(group => group.color));
   assert.ok(glazing.includes(mesh.groups.find(group => group.name === 'glass').color), 'the ground floor glazing is glass too');
   for (const instance of base.geometryInstances) {
     // Solid, and glass says so in the one channel an opaque building has to spare.
-    assert.equal(instance.attributes.color.color.alpha, glazing.includes(instance.attributes.color.color.css) ? 0.5 : 1);
+    // (A pane with nothing modelled behind it, a car's or a stair's, has a number of its own.)
+    const {css, alpha} = instance.attributes.color.color;
+    assert.ok(glazing.includes(css) ? [GLASS_ALPHA, PANE_ALPHA].includes(alpha) : group_stone.has(css) ? alpha === STONE_ALPHA : alpha === 1, `${css} ${alpha}`);
     assert.deepEqual(Object.keys(instance.attributes), ['show', 'color'],
       'shown or not, and a colour: Cesium cannot evaluate a per-instance distance condition under a model matrix, so how far a base is drawn is the layer’s own business');
     assert.equal(instance.geometry.primitiveType, 'triangles');
@@ -965,7 +976,7 @@ test('a tall port has a distinct podium, a clad body and a glazed storey under i
   assert.ok(mesh.groups.some(group => group.name === 'rib') && mesh.groups.some(group => group.tier === 'sheer'));
   assert.ok(base.geometryInstances.every(instance => instance.id === 'vertiport:vp-1:base'));
   const finer = viewer.scene.primitives.values.filter(item => String(item.geometryInstances?.[0]?.id).startsWith('vertiport:vp-1:base:'));
-  assert.deepEqual(finer.map(item => item.geometryInstances[0].id).sort(), ['vertiport:vp-1:base:detail', 'vertiport:vp-1:base:sheer']);
+  assert.deepEqual(finer.map(item => item.geometryInstances[0].id).sort(), ['vertiport:vp-1:base:detail', 'vertiport:vp-1:base:near', 'vertiport:vp-1:base:sheer']);
   const sheer = finer.find(item => item.geometryInstances[0].id.endsWith(':sheer'));
   assert.equal(sheer.appearance.translucent, true);
   assert.equal(sheer.appearance.closed, false, 'a net is one face seen from either side');
@@ -2243,6 +2254,8 @@ const pacedCity=async(ports,{pictures=null,platform=layout.platform}={})=>{
   await layer.show(sites);
   const has=(id,suffix)=>Boolean(byId(entities,'vertiport:'+id+':'+suffix));
   return {layer,camera,sites,entities,listeners,tick(){v.scene.frameState.frameNumber++;for(const fn of listeners)fn(v.scene);},
+    // The buildings themselves come on the beat of the lamps, each over a few of them.
+    raise(){for(let beat=0;beat<20*ports.length;beat++){this.tick();layer.tickLights(beat);}},
     built:()=>sites.flatMap(r=>['platform','deck'].filter(part=>has(r.id,part)).map(part=>r.id.slice(5)+' '+part))};
 };
 
@@ -2259,6 +2272,9 @@ test('while somebody watches, one part of one vertiport is built a frame, the ne
     order.push(...added);last=now;
   }
   assert.deepEqual(order,['0 platform','0 deck','1 platform','1 deck','2 platform','2 deck']);
+  assert.equal(city.layer.bases.waiting.size,3,'the buildings on them come after, not in the same frames');
+  city.raise();
+  assert.equal(city.layer.bases.waiting.size,0);
   assert.equal(city.layer.decksPending,0);
   city.layer.destroy();assert.equal(city.listeners.size,0);
 });
@@ -2269,6 +2285,7 @@ test('a deck waits for its picture without holding up the vertiports behind it',
   city.camera.positionWC.z=600;
   for(let frame=0;frame<4;frame++)city.tick();
   assert.deepEqual(city.built(),['0 platform','1 platform']);
+  city.raise();
   assert.equal(city.layer.decksPending,2,'the first view still waits for them');
   assert.deepEqual([...new Set(asked)],['0'],'only the nearest is asked for');
   painted.add('1');city.tick();
@@ -2306,10 +2323,24 @@ test('what a camera leaves behind goes one part at a time, the farthest first, a
   city.layer.destroy();
 });
 
+test('a building comes up over a few frames where somebody watches, and is the one that is made at once elsewhere',async()=>{
+  const city=await pacedCity([0],{platform:{...layout.platform,height_m:30}}),{layer,sites}=city,id=sites[0].id;
+  city.camera.positionWC.z=600;
+  let beats=0;
+  while(!layer.bases.byId.has(id)&&beats<40){city.tick();layer.tickLights(beats++);}
+  assert.ok(beats>=4&&beats<30,`made in ${beats} beats`);
+  const made=baseOf(sites[0].layout),drawn=layer.bases.byId.get(id).mesh.steps;
+  assert.equal(typeof drawn,'function');
+  const run=drawn();let step,stops=0;do{step=run.next();stops++;}while(!step.done);
+  assert.ok(stops>=3,'the ground floor, what lies before it, and the storeys');
+  assert.equal(step.value.triangles,made.triangles);
+  layer.destroy();
+});
+
 test('a building whose ground is measured again is moved, not built again',async()=>{
   const city=await pacedCity([0],{platform:{...layout.platform,height_m:30}});
   city.camera.positionWC.z=600;
-  for(let beat=0;beat<8;beat++){city.tick();city.layer.tickLights(beat);}
+  city.raise();
   const {layer,sites}=city,id=sites[0].id;
   const {primitive,extras}=layer.bases.byId.get(id);
   assert.equal(primitive.modelMatrix.origin.z,24);
@@ -2358,6 +2389,7 @@ test('a part that cannot be drawn is left out, and neither the frame nor the ver
   for(let frame=0;frame<8;frame++)assert.doesNotThrow(()=>city.tick());
   assert.deepEqual(city.built(),['0 platform','0.001 platform','0.001 deck']);
   assert.equal(warned.mock.callCount(),1,'said once, not every frame');
+  city.raise();
   assert.equal(layer.decksPending,0,'and the first view does not wait for it');
   // The next time the camera comes, it is tried again.
   canvases=true;layer.releaseParts('port-0',layer.deckDetails.get('port-0'),'deck');

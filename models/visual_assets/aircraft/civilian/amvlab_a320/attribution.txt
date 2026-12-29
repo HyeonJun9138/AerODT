@@ -1,5 +1,3 @@
-amvlab / aircraft-models
-https://raw.githubusercontent.com/amvlab/aircraft-models/91d835e8e851b2317fe79af291c9fed6153fd525/models/A320_nologo.glb
-https://creativecommons.org/licenses/by/4.0/
-Retain attribution, license link and modification notice. No manufacturer endorsement or accuracy certification.
-Changes: Vertex positions preserved. Missing texture/UV surfaces use base colours; undefined normals use a lighting fallback. Appearance is not guaranteed identical. normal accessor 1: normalized 40, undefined +Y lighting fallback 0
+AeroDT own work: A320
+Made by tools/visual_assets/airliner_types.py, tools/visual_assets/blender/airliner_parts.py, tools/visual_assets/airliner_textures.py, tools/visual_assets/build_airliners.py.
+Geometry, textures and livery made for this library; nothing is taken from the model that stood here before. The type name says what the shape represents. No manufacturer, operator or agency marks, and no endorsement.

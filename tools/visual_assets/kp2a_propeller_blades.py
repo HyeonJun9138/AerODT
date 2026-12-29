@@ -34,13 +34,14 @@ ZERO_LIFT_DEG = -3.0        # 4 % camber
 
 # Planform and sections, as fractions of the tip radius.
 SHANK_START = .13           # inside the spinner (spinner radius at the blade plane is about .19 R)
-SHANK_END = .21             # round cuff leaves the spinner
+SHANK_END = .20             # round shank, clear of the spinner's boot; the cuff starts here
 AIRFOIL_FROM = .30          # full airfoil outboard of here
 SHANK_DIAMETER = .052
 CHORD = ((.21, .066), (.30, .095), (.40, .105), (.95, .066))  # c/R breakpoints, linear between
-TIP_ROUND_FROM = .955       # elliptic tip rounding to the tip radius
+TIP_ROUND_FROM = .930       # elliptic tip rounding to the tip radius
 THICKNESS = ((.30, .20), (.70, .12), (1.0, .08))              # t/c
 CAMBER = ((.30, .045), (1.0, .02))                            # max camber, at 40 % chord
+CUFF_PITCH_FROM = .27        # inboard of here the pitch is held: a straight cuff, not a wrung neck
 PITCH_AXIS = .30            # fraction of chord from the leading edge
 
 
@@ -93,7 +94,7 @@ def chord_ratio(x):
     c = _interp(CHORD, min(x, .95))
     if x > TIP_ROUND_FROM:
         t = (x - TIP_ROUND_FROM) / (1 - TIP_ROUND_FROM)
-        c *= max(math.sqrt(max(1 - t * t, 0)) * .82 + .18 * (1 - t), .14)  # rounded tip, closed by a cap
+        c *= max(math.sqrt(max(1 - t ** 2.4, 0)), .10)  # rounded tip, closed by a cap
     return c
 
 
@@ -135,7 +136,7 @@ def blade_grid(tip_radius, axis_y, inflow, alpha, turn, azimuth, stations=34, ch
     rows = []
     for x in span:
         chord = chord_ratio(x) * tip_radius if x >= SHANK_END else CHORD[0][1] * tip_radius
-        theta = math.radians(pitch_deg(x, inflow, alpha))
+        theta = math.radians(pitch_deg(max(x, CUFF_PITCH_FROM), inflow, alpha))   # the cuff does not twist on
         foil = naca_section(_interp(CAMBER, x), _interp(THICKNESS, x), chord_points)
         if x < AIRFOIL_FROM:
             shank = shank_section(SHANK_DIAMETER * tip_radius / chord, chord_points)

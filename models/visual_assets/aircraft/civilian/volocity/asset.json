@@ -3,7 +3,7 @@
   "source": {
     "provider": "AeroDT",
     "url": "",
-    "revision": "volocity_airframe_20261214",
+    "revision": "volocity_airframe_20261229",
     "original_file": null,
     "note": "Procedural: drawn by AeroDT from the published dimensions of the 2019 design release and public pictures, which were looked at and not kept. No manufacturer or third-party model was used."
   },
@@ -31,13 +31,31 @@
       "y": 2.5,
       "z": 10.9186
     },
-    "part_count": 87
+    "part_count": 86
   },
   "conversion": {
     "operation": "procedural",
     "tool": "tools/visual_assets/build_volocity_airframe.py",
     "geometry": "tools/visual_assets/volocity_airframe_geometry.py",
-    "note": "No source file: every surface is generated; the two people aboard are figures of the cast (cabin_people.py) seated once in python_venv and pinned in source/cabin_people.glb."
+    "modelled": "tools/visual_assets/blender/volocity_parts.py",
+    "parts": {
+      "near": {
+        "path": "source/parts.glb",
+        "sha256": "1665f21330b9d65cc5c88a2641225a462673b84ef7a92f9f5285cfe6330bcac8"
+      },
+      "far": {
+        "path": "source/parts_far.glb",
+        "sha256": "9180cf8969a4cca66ded0cf9e7a1f26163879e69bfe7543cde58df5d19716e44"
+      },
+      "panel": {
+        "path": "source/cockpit_panel.glb",
+        "sha256": "3f7811f1311d43a3fef6be2f63dae49397eee422dc2c62a210d4766f9f68b117",
+        "version": "kp2a_cockpit_20261229",
+        "tool": "tools/visual_assets/cockpit_module.py",
+        "module_sha256": "87700c20d617a22f8235eb7a74ffa8690c426d93e98b7b5adcb7ebd3bd0eff1e"
+      }
+    },
+    "note": "No acquired source file: every surface is generated. The fixed airframe, the doors, the cabin and one rotor head are modelled in Blender and pinned in source/parts.glb and source/parts_far.glb; the instrument panel, the stick and the lever are the shared cockpit module's, pinned in source/cockpit_panel.glb; the two people aboard are figures of the cast (cabin_people.py) seated once in python_venv and pinned in source/cabin_people.glb. The models are built from these four without Blender."
   },
   "validation": {
     "container": "passed",
@@ -45,9 +63,9 @@
     "browser": "passed",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 0,
-    "browser_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
-    "browser_scope": "Published cockpit GLB loaded and rendered in Three.js ModelStage and Cesium 1.143 in headless Edge. One integrated lower cockpit liner. Visual check only."
+    "gltf_warnings": 26,
+    "browser_sha256": "6596cb63fdd2931ecf6fd268706aeddb1b57b601f0c875900c48b705fe650f49",
+    "browser_scope": "three.js in headless Edge (SwiftShader): scene load and rendered views, nothing failed; measured 10.916 x 2.500 x 10.919 m"
   },
   "schema_version": 1,
   "asset_id": "volocity",
@@ -55,18 +73,18 @@
   "purpose": "visual_only",
   "model": {
     "path": "flight_volocity_batched_model.glb",
-    "bytes": 6078288,
-    "sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043"
+    "bytes": 10855236,
+    "sha256": "6596cb63fdd2931ecf6fd268706aeddb1b57b601f0c875900c48b705fe650f49"
   },
   "geometry": {
-    "meshes": 62,
-    "materials": 21,
+    "meshes": 65,
+    "materials": 17,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
     "native_coordinates": "glTF right-handed, metres; +X nose, +Y up, +Z starboard; origin on the ground below the rotor rim centre",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 177950
+    "rendered_triangles": 288606
   },
   "dimensions": {
     "basis": "published figures of the 2019 design release (models/packages/vehicles/air/multirotor/volocity/volocity_spec.json); measured on the drawn model",
@@ -108,14 +126,14 @@
     }
   },
   "thumbnail": {
-    "path": "thumbnail_flight_52aa7661d7aa.jpg",
-    "bytes": 51368,
-    "sha256": "52aa7661d7aa2612a27a4b93b9385d74c432a3d048bb4c6c90fd3b3fcb9fa1ca",
-    "source_model_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+    "path": "thumbnail_flight_4fe6562e6aad.jpg",
+    "bytes": 52963,
+    "sha256": "4fe6562e6aad44c4c9cf2de85bbb2a07fae4f5a33a0ad7324e1bbd9a2b364b07",
+    "source_model_sha256": "6596cb63fdd2931ecf6fd268706aeddb1b57b601f0c875900c48b705fe650f49",
     "variant": "flight",
     "width": 960,
     "height": 640,
-    "view": "fitted front three-quarter"
+    "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
   },
   "rotors": {
     "axis": "y",
@@ -282,9 +300,9 @@
   },
   "flight_visual": {
     "path": "flight_volocity_batched_model.glb",
-    "sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
-    "bytes": 6078288,
-    "source_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+    "sha256": "6596cb63fdd2931ecf6fd268706aeddb1b57b601f0c875900c48b705fe650f49",
+    "bytes": 10855236,
+    "source_sha256": "6596cb63fdd2931ecf6fd268706aeddb1b57b601f0c875900c48b705fe650f49",
     "rotors": {
       "axis": "y",
       "nodes": [
@@ -447,7 +465,7 @@
       "turn_sign": "1 turns the way a right hand turns about +Y, which reads counter-clockwise from above; -1 is clockwise.",
       "layout": "twelve on the outer ring at 15 + 30k degrees from the nose toward starboard, six on the inner ring at 30 + 60k degrees; neighbours turn opposite ways round each ring, as do left and right mirror images; the same layout as volocity_spec.json rotors"
     },
-    "note": "Drawn by AeroDT at the published size of the 2019 design release (volocity_airframe_geometry.py, build_volocity_airframe.py): egg-shaped two-seat cabin of superellipse sections with a wrap-round tinted canopy, black upper shell and white lower body, a front-hinged door either side; rotor rim of an outer ring with twelve motors and six arms forking at six inner motors, the hub on a swept pylon; eighteen two-blade fixed-pitch rotors on motor housings, each its own node turning about its own +Y, neighbours opposite ways, with its blades and its parked sweep (what a camera sees of a turning rotor) under it; two canted fins under the rear beams, skids on faired legs, position lights; floor, two seats (pilot to port), console and instrument panel, the pilot and one passenger as full-size figures of the cast. Nothing tilts. A display model of a real manufacturer's aircraft from public pictures, not manufacturer geometry.",
+    "note": "Drawn by AeroDT at the published size of the 2019 design release (volocity_airframe_geometry.py, blender/volocity_parts.py, build_volocity_airframe.py): egg-shaped two-seat cabin of superellipse sections with a wrap-round tinted canopy, black upper shell and white lower body, a front-hinged door either side with its jamb, seal, hinges and latch; rotor rim of an outer ring with twelve motors and six arms forking at six inner motors, every beam filleted into its housing and sleeved at the bonded joint, the hub on a swept pylon that stands on the roof structure; eighteen two-blade fixed-pitch rotors: ventilated outrunner bells on cooled housings, blade roots between bolted clamp plates, each its own node turning about its own +Y, neighbours opposite ways, with its blades and its parked sweep (what a camera sees of a turning rotor) under it; two canted fins under the rear beams, skids clamped to faired legs, steps, hatches, louvres, position lights; the shared instrument panel (cockpit_module.py) on the centre line, side-stick on the console between the seats, thrust lever on the pilot's outboard armrest, two harnessed seats (pilot to port), lined doors and bulkhead, the pilot and one passenger as full-size figures of the cast. Nothing tilts. A display model of a real manufacturer's aircraft from public pictures, not manufacturer geometry.",
     "purpose": "VoloCity visual for the 18-rotor multicopter: Library, operations map and flight views",
     "validation": "passed",
     "display_extent_m": 10.9186,
@@ -455,22 +473,22 @@
     "seats": 2,
     "size_basis": "Real size, as published for the 2019 design release: rotor rim 11.3 m across the rotors and 9.3 m without them, 2.3 m rotors, 2.5 m high. display_extent_m equals measured_extent_m (no display factor): the box at rest is less than 11.3 m because no rotor stands straight ahead or abeam. People aboard are full size (pilot 1.78 m, passenger 1.68 m).",
     "distant_path": "flight_volocity_exterior_lod_model.glb",
-    "distant_sha256": "a2582186207ab97166fd3b0239fef463100ce629fbd6ac612a04d1697ec4c10d",
-    "distant_bytes": 693388,
+    "distant_sha256": "c93cf221908f65a3f2cf46dc633d264f3381c01b203a9d88704e6caafdebde54",
+    "distant_bytes": 828936,
     "distant_articulated": true,
     "airframe": {
-      "version": "volocity_airframe_20261214",
+      "version": "volocity_airframe_20261229",
       "tool": "tools/visual_assets/build_volocity_airframe.py",
       "geometry": "tools/visual_assets/volocity_airframe_geometry.py",
-      "exterior_triangles": 114186,
-      "materials": 21,
-      "primitives": 88,
+      "exterior_triangles": 198884,
+      "materials": 17,
+      "primitives": 86,
       "batched": "built batched: everything fixed is one primitive per material under its motion boundary",
       "far": {
         "detail": 0.4,
-        "triangles": 23964,
-        "materials": 1,
-        "primitives": 19
+        "triangles": 25534,
+        "materials": 2,
+        "primitives": 20
       },
       "glazing": "see-through (alpha 0.80) on the flown model, opaque on the far one",
       "sweeps": {
@@ -496,10 +514,22 @@
       "pilot": {
         "node": "Cabin_occupant_pilot",
         "figure": "aerodt_pilot_01",
-        "triangles": 16122
+        "triangles": 16122,
+        "grips_m": {
+          "stick": [
+            0.2055,
+            0.522,
+            0.33
+          ],
+          "throttle": [
+            0.17,
+            0.522,
+            -0.282
+          ]
+        }
       },
       "source": "source/cabin_people.glb",
-      "source_sha256": "e4a4ba414ffcab822d19dc92bff4ab00ed6e3bc88c74b12413c0926e2d20169c",
+      "source_sha256": "eec3d636bc1fab94ed0bef469defbe138047268cd59a69eb98d19c1174eb0378",
       "seat_rule": "own seats, cushion 0.34 m over the floor; figures at full size"
     }
   },
@@ -541,64 +571,173 @@
       {
         "id": "pfd",
         "center": [
-          0.98635,
-          0.99163,
-          -0.33
+          0.76415,
+          1.30146,
+          -0.28156
         ],
-        "width": 0.19,
-        "height": 0.135,
+        "width": 0.25028,
+        "height": 0.19587,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.40674,
-          0.91355,
+          0.20791,
+          0.97815,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.0003
       },
       {
         "id": "nav",
         "center": [
-          0.98635,
-          0.99163,
+          0.76415,
+          1.30146,
           0.0
         ],
-        "width": 0.19,
-        "height": 0.135,
+        "width": 0.25028,
+        "height": 0.19587,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.40674,
-          0.91355,
+          0.20791,
+          0.97815,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.0003
       },
       {
         "id": "system",
         "center": [
-          0.98635,
-          0.99163,
-          0.33
+          0.76415,
+          1.30146,
+          0.28156
         ],
-        "width": 0.19,
-        "height": 0.135,
+        "width": 0.25028,
+        "height": 0.19587,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.40674,
-          0.91355,
+          0.20791,
+          0.97815,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.0003
       }
     ],
+    "controls": {
+      "stick": {
+        "anchor": [
+          0.3,
+          0.98,
+          0.0
+        ],
+        "right": [
+          0,
+          0,
+          1
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      },
+      "throttle": {
+        "anchor": [
+          0.27,
+          0.98,
+          -0.612
+        ],
+        "right": [
+          0,
+          0,
+          1
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    "cockpit_module": {
+      "version": "kp2a_cockpit_20261229",
+      "tool": "tools/visual_assets/cockpit_module.py",
+      "module_sha256": "87700c20d617a22f8235eb7a74ffa8690c426d93e98b7b5adcb7ebd3bd0eff1e",
+      "source": "source/cockpit_panel.glb",
+      "scale_m_per_unit": 1.0,
+      "panel_origin": [
+        0.771,
+        1.3,
+        0.0
+      ],
+      "lower_display": {
+        "id": "console",
+        "center": [
+          0.72174,
+          1.10191,
+          0.14078
+        ],
+        "width": 0.50055,
+        "height": 0.09793,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ],
+        "overlay_offset": 0.0003
+      },
+      "standby_display": {
+        "id": "standby",
+        "center": [
+          0.72174,
+          1.10191,
+          -0.433
+        ],
+        "width": 0.08433,
+        "height": 0.07889,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.20791,
+          0.97815,
+          0.0
+        ],
+        "overlay_offset": 0.0003
+      },
+      "transplant": {
+        "version": "volocity_airframe_20261229",
+        "tool": "tools/visual_assets/build_volocity_airframe.py",
+        "scale": [
+          1.360197,
+          1.360197,
+          1.360197
+        ],
+        "translation": [
+          -2.35745,
+          -0.17853,
+          0.0
+        ],
+        "left_out": "side consoles, pedals and overhead panel"
+      },
+      "note": "The shared panel at its own true size on the aircraft's centre line, on a pedestal and two wings that reach the cabin's walls; the side-stick stands on the console between the seats, the thrust lever on the armrest outboard of the pilot. Illustrative layout, not a certified cockpit."
+    },
     "interior": "flight_volocity_batched_model.glb: AeroDT_Cabin; drawn round seated people of the cast at full size, not certified dimensions",
     "coordinate_frame": "flight_glb_scene_before_display_scale",
     "seat_nodes": [
@@ -634,56 +773,56 @@
           2.0
         ],
         "frame": "[forward, right] in drawn metres from the model origin",
-        "source_sha256": "1a89c841567ce5408d08b91683e260e952cc7748445634309974255742292043",
+        "source_sha256": "6596cb63fdd2931ecf6fd268706aeddb1b57b601f0c875900c48b705fe650f49",
         "pieces": [
           [
             [
-              -1.628,
+              -1.742,
+              -0.224
+            ],
+            [
+              -1.64,
               -0.486
             ],
             [
-              -0.969,
-              -0.755
+              -1.235,
+              -0.702
             ],
             [
-              -0.453,
-              -0.822
+              -0.512,
+              -0.83
             ],
             [
-              0.672,
-              -0.821
+              0.686,
+              -0.828
             ],
             [
-              1.542,
-              -0.696
+              1.559,
+              -0.698
             ],
             [
-              1.796,
-              -0.383
+              1.813,
+              -0.381
             ],
             [
-              1.796,
-              0.396
+              1.812,
+              0.403
             ],
             [
-              1.49,
-              0.71
+              1.555,
+              0.719
             ],
             [
-              1.083,
-              0.77
+              1.096,
+              0.783
             ],
             [
-              -0.916,
-              0.77
+              -0.923,
+              0.784
             ],
             [
-              -1.526,
-              0.552
-            ],
-            [
-              -1.729,
-              0.24
+              -1.69,
+              0.403
             ]
           ]
         ]

@@ -27,7 +27,7 @@ def room(flights):
 
 def pose(**changes):
     return dict(dict(t=1000., north_m=1., east_m=2., altitude_m=0., body_m=.4, heading_deg=90., pitch_deg=0.,
-                     roll_deg=0., grounded=True, stage="gate", tilt=[90., 90.], rpm=[0., 0.]), **changes)
+                     roll_deg=0., grounded=True, stage="gate", tilt=[90., 90.], rpm=[0., 0.], surfaces=[4., -2., 2.]), **changes)
 
 
 def test_the_first_pilot_has_the_free_flights_gate_and_the_next_ones_the_gates_beside_the_taken(flights, room):
@@ -66,8 +66,16 @@ def test_names_and_poses_carry_nothing_but_the_pilot_and_the_aircraft():
                            carrier=dict(equipment="VP002-K02", phase="approach", north_m=3, east_m=4, heading_deg=10,
                                         lift_m=0, grip=0, travel_m=1, reverse=False, extra=1)))
     assert set(sent) == {"t", "north_m", "east_m", "altitude_m", "body_m", "heading_deg", "pitch_deg", "roll_deg",
-                         "grounded", "stage", "tilt", "rpm", "carrier"}
+                         "grounded", "stage", "phase", "tilt", "rpm", "surfaces", "thrust", "hands", "carrier"}
     assert "extra" not in sent["carrier"]
+    # the switches set by hand, who is aboard and how far the stage is; a page that sends none of it is drawn without
+    sent = clean_pose(pose(lamps=[1, False, None, True], thrust=[5000, "x"], phase="landing",
+                           service=dict(on_board=2, passengers=1e9, elapsed_s=3, vertiport="VP002", gate="G5", charger=7, plugged=1, extra=1)))
+    assert sent["lamps"] == [True, False, None, True] and sent["thrust"] == [5000.] and sent["phase"] == "landing"
+    assert sent["service"] == dict(on_board=2, passengers=18, elapsed_s=3., vertiport="VP002", gate="G5", charger=None)
+    assert clean_pose(pose(service=dict(elapsed_s=0, plugged=False)))["service"]["plugged"] is False
+    odd = clean_pose(pose(lamps=[1], service=dict(on_board=1, elapsed_s=float("inf")), phase="x" * 40, stage=5))
+    assert "lamps" not in odd and "service" not in odd and odd["phase"] is None and odd["stage"] is None
     with pytest.raises(ValueError):
         clean_pose(dict(pose(), north_m=float("nan")))
     with pytest.raises(ValueError):
@@ -89,6 +97,34 @@ def test_each_pilot_hears_the_others_once_per_move_and_a_seat_becomes_its_gate(r
     with pytest.raises(ValueError, match="동시 접속이 끊겼습니다"):
         room.place(dict(seat=a.ticket))
     assert room.peers(b.id)["peers"] == []
+
+
+def test_the_others_are_told_once_how_the_passengers_of_a_boarding_walk(flights, room):
+    a, _ = room.join("A", "kp2a_v04", "skid")
+    b, preview = room.join("B", "kp2a_v04", "skid")
+    at = dict(north_m=preview["north_m"], east_m=preview["east_m"], heading_deg=preview["heading_deg"])
+    people = dict(on_board=0, passengers=2, elapsed_s=0., vertiport=b.vertiport, gate=b.gate, charger=None)
+    room.pose(b.id, pose(**at, service=people))
+    walk = room.peers(a.id)["peers"][0]["walk"]
+    room.pose(b.id, pose(**at, stage="boarding", service=people))
+    assert "walk" not in room.peers(a.id)["peers"][0]
+    # the pilot's own flight walks them the same way
+    flight = flights.open(dict(model="kp2a_v04", ground_service=room.place(dict(passengers=2, exterior="skid", seat=b.ticket))))
+    try:
+        assert walk == dict(stage="boarding", vertiport=b.vertiport, schedule=flight.walks[b.vertiport]["boarding"])
+    finally:
+        flight.close()
+    room.pose(b.id, pose(**at, stage="boarding", service=dict(people, elapsed_s=1.)))
+    assert "walk" not in room.peers(a.id)["peers"][0]
+    # somebody who comes in while they are walking sees them too; a gate or a crowd that is not there walks nobody
+    c, _ = room.join("C", "kp2a_v04", None)
+    assert [row.get("walk") for row in room.peers(c.id)["peers"]] == [None, walk]
+    room.pose(b.id, pose(**at, stage="boarded", service=people))
+    assert "walk" not in room.peers(a.id)["peers"][0]
+    for wrong in (dict(gate="G99"), dict(vertiport="VP999"), dict(passengers=9), dict(passengers=0)):
+        room.pose(b.id, pose(**at, stage="boarded", service=people))
+        room.pose(b.id, pose(**at, stage="alighting", service=dict(people, **wrong)))
+        assert "walk" not in room.peers(a.id)["peers"][0]
 
 
 def test_every_workspace_of_the_server_meets_in_one_room(flights, tmp_path):

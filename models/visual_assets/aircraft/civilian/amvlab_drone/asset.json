@@ -1,30 +1,74 @@
 {
-  "title": "drone (logo-free)",
+  "title": "Parcel quadcopter",
   "source": {
-    "provider": "amvlab",
-    "url": "https://raw.githubusercontent.com/amvlab/aircraft-models/91d835e8e851b2317fe79af291c9fed6153fd525/models/drone_nologo.glb",
-    "revision": "91d835e8e851b2317fe79af291c9fed6153fd525",
-    "original_file": "models/drone_nologo.glb"
+    "provider": "aerodt",
+    "url": "",
+    "original_file": null,
+    "note": "tools/visual_assets/build_fixedwing_drones.py, tools/visual_assets/blender/drone_parcel_parts.py"
   },
   "rights": {
-    "label": "CC-BY-4.0",
-    "url": "https://creativecommons.org/licenses/by/4.0/",
-    "credit": "amvlab / aircraft-models",
+    "label": "AeroDT own work",
+    "credit": "AeroDT",
+    "url": "",
     "public_export": true,
-    "note": "Retain attribution, license link and modification notice. No manufacturer endorsement or accuracy certification."
+    "note": "Original geometry, markings and finishes authored for AeroDT; nothing is taken from the model that stood here before."
   },
   "representation": "generic",
   "aliases": [],
   "display": {
-    "native_extent": null,
-    "reference_extent_m": null,
-    "scale_basis": "unverified; preview auto-fit only",
-    "forward_axis": "unverified",
-    "browser_measured_extent": 0.8235162238100815
+    "native_extent": [
+      0.8243,
+      0.3662,
+      0.6509
+    ],
+    "reference_extent_m": 0.8243,
+    "browser_measured_extent": 0.8243,
+    "forward_axis": "+X",
+    "up_axis": "+Y",
+    "right_axis": "+Z",
+    "ground_y": -0.184,
+    "scale_basis": "Metres. The traffic scales it to the size it reports."
+  },
+  "rotors": {
+    "axis": "y",
+    "note": "The propellers turn in refined_model.glb; model.glb is one mesh.",
+    "nodes": [
+      {
+        "name": "DRONE_ROTOR_FL",
+        "axis": "y",
+        "turn": -1
+      },
+      {
+        "name": "DRONE_ROTOR_FR",
+        "axis": "y",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_RL",
+        "axis": "y",
+        "turn": 1
+      },
+      {
+        "name": "DRONE_ROTOR_RR",
+        "axis": "y",
+        "turn": -1
+      }
+    ]
   },
   "conversion": {
-    "operation": "none",
-    "note": "Original GLB bytes preserved."
+    "operation": "blender_parts",
+    "tool": "tools/visual_assets/build_fixedwing_drones.py",
+    "note": "White cross-shaped shell, strapped parcel case, faired legs on skid tubes; traffic model in one draw call, close model with external-rotor motors and folding propellers.",
+    "parts": {
+      "path": "source/parts.glb",
+      "bytes": 1862244,
+      "sha256": "ab8b496ec4ad438b4db4ad8160cb91d72809fa3b0586f99f43b9677d7f98267d"
+    },
+    "parts_far": {
+      "path": "source/parts_far.glb",
+      "bytes": 230964,
+      "sha256": "db99baa60beeebd6d9f72688fb609587349657d138e7f2f108e4e03e5380274d"
+    }
   },
   "schema_version": 1,
   "asset_id": "amvlab_drone",
@@ -32,8 +76,14 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 200704,
-    "sha256": "b3b1089986443bec395c57852c68e1dbf5bf990e28472656d9b9ad6c377931d1"
+    "bytes": 152532,
+    "sha256": "029500ea25aea93d58cb863a8195454817adb99bd1a797f161a2a867f7c1fb7f"
+  },
+  "library_first": {
+    "path": "refined_model.glb",
+    "bytes": 2061388,
+    "sha256": "7343351c2e34801e5a5148db21bea6ae69c8c656db59d493c4ed5be856b00f40",
+    "rendered_triangles": 51374
   },
   "geometry": {
     "meshes": 1,
@@ -41,9 +91,9 @@
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
-    "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
+    "native_coordinates": "glTF right-handed, +Y up, nose +X, metres",
     "physical_dimensions_verified": false,
-    "rendered_triangles": 5170
+    "rendered_triangles": 4644
   },
   "validation": {
     "container": "passed",
@@ -51,13 +101,13 @@
     "browser": "passed",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 1,
-    "browser_scope": "Default scene load, shader compilation and one rendered frame. No animation/scale/flight-direction certification.",
-    "browser_sha256": "b3b1089986443bec395c57852c68e1dbf5bf990e28472656d9b9ad6c377931d1"
+    "gltf_warnings": 0,
+    "browser_scope": "Default scene load, shader compilation and one rendered frame, both files.",
+    "browser_sha256": "029500ea25aea93d58cb863a8195454817adb99bd1a797f161a2a867f7c1fb7f"
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 10752,
-    "sha256": "ff72e4b97b25e62e2e200008f9095cfcb23a2c120fb23de57e8b2718cafbf700"
+    "bytes": 17403,
+    "sha256": "76a57b19132e86c3fc931fc4d536bcf77b2873905ee242789ddc252020e9b92f"
   }
 }

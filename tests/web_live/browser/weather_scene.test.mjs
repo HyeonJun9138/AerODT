@@ -126,7 +126,7 @@ test('rain is one draw after the air pass, only in the picture itself, and waits
   host._view={globeDepth:{colorFramebufferManager:{getDepthStencilTexture:()=>depth}}};
   assert.equal(command.uniformMap.u_sceneDepth(),depth);
   // Every uniform the two programs declare is supplied, and nothing else.
-  const declared=new Set([...(RAIN_VERTEX+RAIN_FRAGMENT).matchAll(/^uniform \w+ (u_\w+);/gm)].map(m=>m[1]));
+  const declared=new Set([...(RAIN_VERTEX+RAIN_FRAGMENT).matchAll(/^uniform \w+ (u_\w+)(?:\[\d+\])?;/gm)].map(m=>m[1]));
   assert.deepEqual(Object.keys(command.uniformMap).sort(),[...declared].sort());
   primitive.update({...frame,useLogDepth:false});
   assert.deepEqual(gone,['array','program'],'another way to write the depth needs another way to read it');

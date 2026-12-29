@@ -4,14 +4,14 @@
     "provider": "aerodt",
     "url": "",
     "original_file": null,
-    "note": "tools/visual_assets/build_civilian_drones.py"
+    "note": "tools/visual_assets/build_multirotor_drones.py"
   },
   "rights": {
     "label": "AeroDT own work",
     "credit": "AeroDT",
     "url": "",
     "public_export": true,
-    "note": "Original parametric geometry, markings and materials authored for AeroDT."
+    "note": "Original geometry, markings and finishes authored for AeroDT."
   },
   "representation": "mission_visualization",
   "aliases": [],
@@ -30,7 +30,7 @@
     "motor_diagonal_m": 1.1,
     "ground_clearance_m": 0.24200000000000002,
     "rotor_diameter_m": 0.66,
-    "browser_measured_extent": 1.475954
+    "browser_measured_extent": 1.473977
   },
   "rotors": {
     "axis": "y",
@@ -111,9 +111,19 @@
     }
   },
   "conversion": {
-    "operation": "procedural_build",
-    "tool": "tools/visual_assets/build_civilian_drones.py",
-    "note": "Moulded airframes, brushless motors, swept propellers and suspended optics."
+    "operation": "blender_parts",
+    "tool": "tools/visual_assets/build_multirotor_drones.py",
+    "note": "Blender-made airframe, external-rotor motors with turning bells, folding propellers, three-axis camera mount and one shared finish atlas, assembled on the drone rig.",
+    "parts": {
+      "path": "source/parts.glb",
+      "bytes": 2750264,
+      "sha256": "4f594f0b2420fbcfaa193f3f3e3831318e5c19aeb7b91dd0637b064c416eb475"
+    },
+    "parts_far": {
+      "path": "source/parts_far.glb",
+      "bytes": 329632,
+      "sha256": "05b97fc6836e36cc8782b49f9f631cb8211bf96242e7c41e9774261ba01d8914"
+    }
   },
   "schema_version": 1,
   "asset_id": "drone_utility",
@@ -121,32 +131,32 @@
   "purpose": "visual_only",
   "model": {
     "path": "model.glb",
-    "bytes": 596440,
-    "sha256": "b4a01e4d8514e597949884bddc93796a4462c889efad38e96d1d59fbaaef3c9d"
+    "bytes": 2742552,
+    "sha256": "0af9c0d6942db822fc046292ba21acd00cd9dafe93fbccc9b63353ee5e255f6f"
   },
   "geometry": {
     "meshes": 6,
-    "materials": 17,
+    "materials": 3,
     "animations": 0,
     "skins": 0,
     "required_extensions": [],
     "native_coordinates": "glTF right-handed +Y up; forward axis is asset-specific",
     "physical_dimensions_verified": false,
-    "triangles": 21538
+    "triangles": 70899
   },
   "validation": {
     "container": "passed",
     "gltf_validator": "passed",
     "browser": "passed",
-    "browser_sha256": "b4a01e4d8514e597949884bddc93796a4462c889efad38e96d1d59fbaaef3c9d",
+    "browser_sha256": "0af9c0d6942db822fc046292ba21acd00cd9dafe93fbccc9b63353ee5e255f6f",
     "browser_scope": "Three.js in headless Edge loaded the complete scene, measured its bounds and rendered front and top views.",
     "gltf_validator_version": "2.0.0-dev.3.10",
     "gltf_errors": 0,
-    "gltf_warnings": 0
+    "gltf_warnings": 10
   },
   "thumbnail": {
     "path": "thumbnail.jpg",
-    "bytes": 14788,
-    "sha256": "68ec6464a34134261c731a75a34d7c4f6c530028368debdbba16915e5f4829d2"
+    "bytes": 13861,
+    "sha256": "983e87e51cb5d903f1f8a0042e9ca5e0b52f50a36a0d6ee16bcad199421d4483"
   }
 }

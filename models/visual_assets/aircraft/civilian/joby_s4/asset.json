@@ -79,14 +79,14 @@
     "rendered_triangles": 12840
   },
   "thumbnail": {
-    "path": "thumbnail_flight_5ac0c3a2c4bc.jpg",
-    "bytes": 45193,
-    "sha256": "5ac0c3a2c4bcb3eb63d75ddefc92f19dc4c8985797c74c5a8ebef596f891a165",
-    "source_model_sha256": "d96d1d70879ca6c6b0ebafdf694739c9af66b851b8093db6e3bbcc7e3267cc55",
+    "path": "thumbnail_flight_682dc2d3b6cb.jpg",
+    "bytes": 35553,
+    "sha256": "682dc2d3b6cbe9da56671661cd974da2623a114e2bafbe016577e556087ddcca",
+    "source_model_sha256": "e3a876bb12dd1d73efe5653f4ee0de10a41bfc6e6adb7088fa50e9356b66fa8d",
     "variant": "flight",
     "width": 960,
     "height": 640,
-    "view": "fitted front three-quarter"
+    "view": "neutral VTOL front three-quarter, model-specific framing, grey studio background"
   },
   "rotors": {
     "note": "The six lift/cruise propellers, each given its own node by split_rotor_nodes.py. Each rotor is five blades on one hub, found as connected geometry and confirmed to sit at a single radius (0.0496 in model units) about that hub. The blades are thin along their own Y, so the spin is a rotation about that axis inside the node.",
@@ -159,7 +159,7 @@
   },
   "flight_visual": {
     "path": "flight_joby_s4_batched_model.glb",
-    "sha256": "d96d1d70879ca6c6b0ebafdf694739c9af66b851b8093db6e3bbcc7e3267cc55",
+    "sha256": "e3a876bb12dd1d73efe5653f4ee0de10a41bfc6e6adb7088fa50e9356b66fa8d",
     "source_sha256": "0f73ce4a33c724dd80ee67e40eb8bdb7a1c0907f6b0e53eee470d1e3edd6a682",
     "rotors": {
       "axis": "y",
@@ -167,32 +167,50 @@
         {
           "name": "AeroDT_Rotor_1",
           "turn": -1,
-          "axis": "y"
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_1_blades",
+          "blur_node": "AeroDT_Rotor_1_motion_blur",
+          "exposure_channel": 0
         },
         {
           "name": "AeroDT_Rotor_2",
           "turn": 1,
-          "axis": "y"
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_2_blades",
+          "blur_node": "AeroDT_Rotor_2_motion_blur",
+          "exposure_channel": 1
         },
         {
           "name": "AeroDT_Rotor_3",
           "turn": -1,
-          "axis": "y"
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_3_blades",
+          "blur_node": "AeroDT_Rotor_3_motion_blur",
+          "exposure_channel": 2
         },
         {
           "name": "AeroDT_Rotor_4",
           "turn": 1,
-          "axis": "y"
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_4_blades",
+          "blur_node": "AeroDT_Rotor_4_motion_blur",
+          "exposure_channel": 3
         },
         {
           "name": "AeroDT_Rotor_5",
           "turn": -1,
-          "axis": "y"
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_5_blades",
+          "blur_node": "AeroDT_Rotor_5_motion_blur",
+          "exposure_channel": 4
         },
         {
           "name": "AeroDT_Rotor_6",
           "turn": 1,
-          "axis": "y"
+          "axis": "y",
+          "blade_node": "AeroDT_Rotor_6_blades",
+          "blur_node": "AeroDT_Rotor_6_motion_blur",
+          "exposure_channel": 5
         }
       ],
       "tilt": {
@@ -227,14 +245,72 @@
           {
             "name": "Joby_hinge_5",
             "axis": "x",
-            "sign": 1,
+            "sign": -1,
             "offset_deg": 0
           },
           {
             "name": "Joby_hinge_6",
             "axis": "x",
-            "sign": 1,
+            "sign": -1,
             "offset_deg": 0
+          }
+        ],
+        "links": [
+          {
+            "id": "head_1",
+            "side": "1",
+            "style": "ema",
+            "barrel_node": "Joby_tilt_1_ema_body",
+            "piston_node": "Joby_tilt_1_ema_rod",
+            "fixed": [
+              0.828,
+              1.245,
+              -1.298
+            ],
+            "moving_at_cruise": [
+              1.151033,
+              1.253033,
+              -1.298
+            ],
+            "pivot": [
+              1.098,
+              1.2,
+              -1.298
+            ],
+            "tilt_sign": 1,
+            "rod_length": 0.16,
+            "tube": [
+              0.014,
+              0.19
+            ]
+          },
+          {
+            "id": "head_2",
+            "side": "2",
+            "style": "ema",
+            "barrel_node": "Joby_tilt_2_ema_body",
+            "piston_node": "Joby_tilt_2_ema_rod",
+            "fixed": [
+              0.828,
+              1.245,
+              1.298
+            ],
+            "moving_at_cruise": [
+              1.151033,
+              1.253033,
+              1.298
+            ],
+            "pivot": [
+              1.098,
+              1.2,
+              1.298
+            ],
+            "tilt_sign": 1,
+            "rod_length": 0.16,
+            "tube": [
+              0.014,
+              0.19
+            ]
           }
         ]
       },
@@ -351,11 +427,11 @@
         "telemetry": "control_surface_deg: left/right aileron and elevator runtime angles; yaw is visual demand, not a measured rudder actuator. Older samples use attitude proxy."
       }
     },
-    "note": "Exterior drawn again as lofted surfaces on the acquired model's skeleton (build_joby_airframe.py, joby_airframe_geometry.py): superellipse fuselage on the acquired shell's envelope, gull wing and V tail with aerofoil sections and separate control surfaces, tilting pods and inboard heads as bodies of revolution, five-blade propellers with twist and drooped tips, faired tricycle gear, see-through tinted glazing in a black canopy band, pearl white over graphite, N542AJ-inspired lettering. The cabin, cockpit, occupants and every rig node are the cabin rig's (flight_joby_s4_cabin_model.glb). Rotors authored up (VTOL); the display tilts them. Static meshes are grouped by material and motion boundary for the flight display. A display model from public pictures, not manufacturer geometry.",
+    "note": "Exterior drawn again as lofted surfaces on the acquired model's skeleton (build_joby_airframe.py, joby_airframe_geometry.py): superellipse fuselage on the acquired shell's envelope, gull wing and V tail with aerofoil sections and separate control surfaces. Joints modelled in Blender (blender/joby_s4_parts.py): inboard heads in boom forks, each turned by a screw actuator on a crank; wing-tip and tail pods on ring bearings; spinners, hubs and pitch bearings that turn with five twisted blades; hinge brackets, coves, fairings, brakes, torque links. Legs that give, a steered nose leg and wheels that roll (evtol_running_gear.py). Motion-blur sweeps for the six propellers. See-through tinted glazing in a black canopy band, pearl white over graphite, N542AJ-inspired lettering. The cabin, cockpit, occupants and every rig node are the cabin rig's (flight_joby_s4_cabin_model.glb). Rotors authored up (VTOL); the display tilts them. Static meshes are grouped by material and motion boundary for the flight display. A display model from public pictures, not manufacturer geometry.",
     "purpose": "Joby S4 visual for dedicated six-rotor simulation and ground playback",
     "validation": "passed",
     "display_extent_m": 13.9,
-    "bytes": 12288060,
+    "bytes": 14968308,
     "measured_extent_m": 7.324883,
     "seats": 4,
     "size_basis": "4인승(조종사 1 + 승객 4) 운항 크기, 조비 S4 공개 제원(동체 길이 약 6.4 m, 날개 약 10.7 m)에 맞춤: 기체 6.44 x 10.64 m(길이 x 폭, 로터 제외), 전체 길이 7.67 m, 높이 3.72 m, 전체 폭 13.90 m(로터 원판 포함). GLB 실측 최대 변 7.324883 m에 균일 배율 1.897641 적용. 단일/수동/다중/Physical 화면 공통. 제조사 확정 형상이 아닌 표시용 모델이다. 탑승객은 키 1.65~1.85 m의 실물 크기로 앉는다; 카메라 거리에 따라 기체를 확대하지 않는다.",
@@ -409,30 +485,49 @@
       "note": "KP-2A contoured seats and the KP-2A cockpit module transplanted into the shared cabin kit of this airframe; exterior, glazing, rig and the kit floor and lining unchanged. Illustrative, not a certified interior."
     },
     "distant_path": "flight_joby_s4_exterior_lod_model.glb",
-    "distant_sha256": "bdb4129219ffae19da7326e2d8e030436d83c29ecbf98b42d5761105feedc12b",
-    "distant_bytes": 1133208,
+    "distant_sha256": "ad0b1c4aaa513fdb945dbb94ec7d2531a0aebeb4489762ddc76308185839d88b",
+    "distant_bytes": 974928,
     "distant_articulated": true,
     "airframe": {
-      "version": "joby_airframe_20261125",
+      "version": "joby_airframe_20261230",
       "tool": "tools/visual_assets/build_joby_airframe.py",
       "source": "flight_joby_s4_cabin_model.glb",
-      "source_sha256": "4905d5a8618d43f8b92c17916314b290930ac7054d1a7f90ff1083b886960e3b",
-      "exterior_triangles": 119400,
-      "old_exterior_primitives_removed": 81,
+      "source_sha256": "c4392a5e9bbacd3db2dee075aa5c0d822705d2745ddfd3fff7643a5fc315a7cf",
+      "exterior_triangles": 194095,
+      "old_exterior_primitives_removed": 76,
       "old_exterior_nodes_removed": 26,
       "interior_vertices_drawn_inside_the_skin": {
-        "Cockpit_KP2A_static": 22
+        "Cockpit_KP2A_static": 180,
+        "Cabin_liner_cabin": 2760,
+        "Cabin_liner_right": 1513,
+        "Cabin_liner_left": 1508
+      },
+      "sweep_triangles": 8400,
+      "unseen_triangles_left_out": 10372,
+      "unseen": {
+        "path": "source/unseen.json",
+        "sha256": "3c1343299af59f71c86ad5e8476d76652cf180594d6dc81abea758c4344b4f13",
+        "tool": "tools/visual_assets/unseen_joby_faces.py"
+      },
+      "parts": {
+        "path": "source/parts.glb",
+        "sha256": "b7b3091c86d2db32ee9adcd0c1e0fab1387aba440b255874a8e3250e5eab0f4b",
+        "tool": "tools/visual_assets/blender/joby_s4_parts.py"
       },
       "model": "flight_joby_s4_airframe_model.glb",
-      "model_sha256": "9ca66657da0eea42f7d74e60220d26445db2affe7194a94d4e8bd4dbd9a2c2df",
+      "model_sha256": "e3a876bb12dd1d73efe5653f4ee0de10a41bfc6e6adb7088fa50e9356b66fa8d",
       "batched": {
-        "active_before": 125,
-        "active_after": 123,
-        "groups": 1
+        "active_before": 85,
+        "active_after": 85,
+        "groups": 0
       },
       "far": {
         "detail": 0.42,
-        "triangles": 30120
+        "triangles": 34638
+      },
+      "compact": {
+        "detail": 0.26,
+        "triangles": 24648
       },
       "glazing": "see-through (alpha 0.80) on the flown model, opaque on the far one"
     },
@@ -499,12 +594,220 @@
       "skin": "joby_airframe_geometry (the exterior publish_joby_airframe.py draws)",
       "written": {
         "path": "flight_joby_s4_cabin_model.glb",
-        "sha256": "4905d5a8618d43f8b92c17916314b290930ac7054d1a7f90ff1083b886960e3b",
-        "bytes": 9260172
+        "sha256": "c4392a5e9bbacd3db2dee075aa5c0d822705d2745ddfd3fff7643a5fc315a7cf",
+        "bytes": 9048352
       }
+    },
+    "distant_rotor_exposure": true,
+    "compact_path": "flight_joby_s4_compact_model.glb",
+    "compact_bytes": 730632,
+    "compact_sha256": "4a12296582767ce6d682cfbced36d3ae973e17e8ea3b81a8aa639acd73650f85",
+    "compact_source_sha256": "ad0b1c4aaa513fdb945dbb94ec7d2531a0aebeb4489762ddc76308185839d88b",
+    "cabin_fit": {
+      "version": "cabin_fit_20261229",
+      "tool": "tools/visual_assets/fit_cockpit_module.py",
+      "liner_triangles": {
+        "floor": 240,
+        "cabin_liner": 16452,
+        "cabin_light": 160,
+        "right_liner": 4251,
+        "left_liner": 4367,
+        "seat": 11970
+      },
+      "pilot_grips_m": {
+        "stick": [
+          0.0842,
+          0.4483,
+          0.4149
+        ],
+        "throttle": [
+          0.0787,
+          0.4483,
+          -0.4149
+        ]
+      },
+      "nav_from_eye_m": [
+        0.6627,
+        -0.4251,
+        0.0
+      ],
+      "rig": "flight_joby_s4_cabin_model.glb",
+      "rig_sha256": "c4392a5e9bbacd3db2dee075aa5c0d822705d2745ddfd3fff7643a5fc315a7cf",
+      "rig_bytes": 9048352
+    },
+    "landing_gear": {
+      "version": "evtol_running_gear_20261230",
+      "kind": "wheels",
+      "units": "file",
+      "legs": [
+        {
+          "name": "main_R",
+          "piston": "Joby_gear_main_R_piston",
+          "axis": [
+            0.092699,
+            0.757094,
+            -0.646695
+          ],
+          "static": 0.01585,
+          "max": 0.036983,
+          "wheels": [
+            {
+              "node": "Joby_gear_main_R_wheel",
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "radius": 0.087,
+              "at": [
+                0.0,
+                0.5625
+              ]
+            }
+          ]
+        },
+        {
+          "name": "main_L",
+          "piston": "Joby_gear_main_L_piston",
+          "axis": [
+            0.092699,
+            0.757094,
+            0.646695
+          ],
+          "static": 0.01585,
+          "max": 0.036983,
+          "wheels": [
+            {
+              "node": "Joby_gear_main_L_wheel",
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "radius": 0.087,
+              "at": [
+                0.0,
+                -0.5625
+              ]
+            }
+          ]
+        },
+        {
+          "name": "nose",
+          "piston": "Joby_gear_nose_piston",
+          "axis": [
+            -0.118677,
+            0.992933,
+            0.0
+          ],
+          "static": 0.012085,
+          "max": 0.028199,
+          "wheels": [
+            {
+              "node": "Joby_gear_nose_wheel",
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "radius": 0.083,
+              "at": [
+                1.448,
+                0.0
+              ]
+            }
+          ],
+          "links": {
+            "upper": "Joby_gear_nose_link_upper",
+            "lower": "Joby_gear_nose_link_lower",
+            "axis": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "table": [
+              [
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.00282,
+                -1.267,
+                2.579
+              ],
+              [
+                0.00564,
+                -2.452,
+                5.125
+              ],
+              [
+                0.00846,
+                -3.559,
+                7.648
+              ],
+              [
+                0.01128,
+                -4.588,
+                10.161
+              ],
+              [
+                0.014099,
+                -5.541,
+                12.673
+              ],
+              [
+                0.016919,
+                -6.416,
+                15.196
+              ],
+              [
+                0.019739,
+                -7.21,
+                17.739
+              ],
+              [
+                0.022559,
+                -7.919,
+                20.315
+              ],
+              [
+                0.025379,
+                -8.539,
+                22.936
+              ],
+              [
+                0.028199,
+                -9.061,
+                25.616
+              ]
+            ]
+          },
+          "steer": {
+            "node": "Joby_gear_nose_steer",
+            "axis": [
+              -0.118677,
+              0.992933,
+              0.0
+            ],
+            "max_deg": 50
+          }
+        }
+      ],
+      "modelled": "fully extended (unloaded), wheels on the ground datum",
+      "wheelbase_file": 1.448
     }
   },
   "cockpit": {
+    "onboard_camera": {
+      "position_m": [
+        2.75,
+        0.75,
+        0
+      ],
+      "pitch_deg": -12,
+      "hfov_deg": 78
+    },
     "schema_version": 1,
     "viewpoints": [
       {
@@ -595,62 +898,65 @@
       {
         "id": "pfd",
         "center": [
-          0.8312,
-          0.61692,
-          -0.14731
+          0.821015,
+          0.770552,
+          -0.148374
         ],
-        "width": 0.13094,
-        "height": 0.10247,
+        "width": 0.131888,
+        "height": 0.103217,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.20791,
-          0.97815,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.000158
       },
       {
         "id": "nav",
         "center": [
-          0.8312,
-          0.61692,
+          0.821015,
+          0.770552,
           0.0
         ],
-        "width": 0.13094,
-        "height": 0.10247,
+        "width": 0.131888,
+        "height": 0.103217,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.20791,
-          0.97815,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.000158
       },
       {
         "id": "system",
         "center": [
-          0.8312,
-          0.61692,
-          0.14731
+          0.821015,
+          0.770552,
+          0.148374
         ],
-        "width": 0.13094,
-        "height": 0.10247,
+        "width": 0.131888,
+        "height": 0.103217,
         "right": [
           0.0,
           0.0,
           1.0
         ],
         "up": [
-          0.20791,
-          0.97815,
+          0.207912,
+          0.978148,
           0.0
-        ]
+        ],
+        "overlay_offset": 0.000158
       }
     ],
     "interior": "Pilot and four passengers in two forward-facing rows, full-size people, fitted to the redrawn Joby S4 fuselage. Illustrative, not the manufacturer's interior.",
@@ -682,73 +988,77 @@
           2.0
         ],
         "frame": "[forward, right] in drawn metres from the model origin",
-        "source_sha256": "d96d1d70879ca6c6b0ebafdf694739c9af66b851b8093db6e3bbcc7e3267cc55",
+        "source_sha256": "e3a876bb12dd1d73efe5653f4ee0de10a41bfc6e6adb7088fa50e9356b66fa8d",
         "pieces": [
           [
             [
-              -3.781,
-              -0.161
+              -3.804,
+              -0.163
             ],
             [
-              -3.28,
-              -0.967
+              -2.894,
+              -1.448
             ],
             [
-              -0.408,
-              -1.033
-            ],
-            [
-              -0.051,
-              -1.032
-            ],
-            [
-              2.365,
-              -0.565
-            ],
-            [
-              2.715,
-              -0.312
-            ],
-            [
-              2.715,
-              0.342
-            ],
-            [
-              2.415,
-              0.544
+              -2.389,
+              -1.455
             ],
             [
               -0.051,
-              1.062
+              -1.13
             ],
             [
-              -0.408,
-              1.063
+              2.445,
+              -0.574
             ],
             [
-              -3.28,
-              0.998
+              2.745,
+              -0.368
             ],
             [
-              -3.781,
-              0.191
+              2.796,
+              0.246
+            ],
+            [
+              2.444,
+              0.555
+            ],
+            [
+              1.842,
+              0.713
+            ],
+            [
+              -2.337,
+              1.488
+            ],
+            [
+              -2.842,
+              1.481
+            ],
+            [
+              -3.804,
+              0.195
             ]
           ],
           [
             [
-              0.192,
+              0.221,
               5.09
             ],
             [
-              0.642,
+              0.621,
               5.09
             ],
             [
-              0.642,
+              0.671,
+              5.14
+            ],
+            [
+              0.671,
               5.54
             ],
             [
-              0.192,
+              0.221,
               5.54
             ]
           ]
@@ -759,9 +1069,9 @@
     "controls": {
       "stick": {
         "anchor": [
-          0.55012,
-          0.55716,
-          0.25262
+          0.541494,
+          0.573554,
+          0.218619
         ],
         "right": [
           0,
@@ -776,9 +1086,9 @@
       },
       "throttle": {
         "anchor": [
-          0.55012,
-          0.55857,
-          -0.25262
+          0.541494,
+          0.573554,
+          -0.218619
         ],
         "right": [
           0,
@@ -793,24 +1103,71 @@
       }
     },
     "cockpit_module": {
-      "version": "kp2a_cockpit_20261121",
-      "tool": "tools/visual_assets/build_kp2a_cockpit.py",
-      "scale_m_per_unit": 1.79546,
-      "note": "Single-pilot eVTOL layout from the design eye: displays lean back 12 degrees within 15 degrees of square to the eye; the glareshield leaves 15 degrees over the nose; master warning and caution beside the primary display; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat; overhead power, propulsion, lights, environment and parachute. Illustrative layout fitted to this airframe, not a certified cockpit.",
-      "transplant": {
-        "version": "realistic_cabins_20261123",
-        "tool": "tools/visual_assets/build_realistic_cabins.py",
-        "scale": [
-          0.71161,
-          0.71161,
-          0.71161
+      "version": "kp2a_cockpit_20261229",
+      "tool": "tools/visual_assets/fit_cockpit_module.py",
+      "scale_m_per_unit": 1.897641,
+      "metres_per_unit": 1.897641,
+      "panel_origin": [
+        0.824623,
+        0.769785,
+        0.0
+      ],
+      "lower_display": {
+        "id": "console",
+        "center": [
+          0.798664,
+          0.665399,
+          0.074187
         ],
-        "translation": [
-          -0.8055,
-          -0.02138,
+        "width": 0.263776,
+        "height": 0.051608,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.207912,
+          0.978148,
           0.0
         ],
-        "room_across_units": 0.3204,
+        "overlay_offset": 0.000158
+      },
+      "standby_display": {
+        "id": "standby",
+        "center": [
+          0.798664,
+          0.665399,
+          -0.228178
+        ],
+        "width": 0.044441,
+        "height": 0.041573,
+        "right": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.207912,
+          0.978148,
+          0.0
+        ],
+        "overlay_offset": 0.000158
+      },
+      "note": "Single-pilot eVTOL cockpit, one module at its true size in every aircraft: displays lean back 12 degrees, 0.8 m from the design eye; right side-stick and left thrust lever at the armrest ends; pedals ahead of the seat. Illustrative layout, not a certified cockpit.",
+      "transplant": {
+        "version": "cabin_fit_20261229",
+        "tool": "tools/visual_assets/fit_cockpit_module.py",
+        "scale": [
+          0.716783,
+          0.716783,
+          0.716783
+        ],
+        "translation": [
+          -0.823978,
+          -0.009358,
+          0.0
+        ],
         "from_eye": [
           0.4754,
           0.9938,
@@ -889,83 +1246,9 @@
               0
             ]
           }
-        ],
-        "scale_by_eye": 1.05732,
-        "outside_share": 0.00139,
-        "fit_tried": [
-          [
-            1.0573,
-            0.4521
-          ],
-          [
-            1.0256,
-            0.4156
-          ],
-          [
-            0.9948,
-            0.4104
-          ],
-          [
-            0.965,
-            0.3989
-          ],
-          [
-            0.936,
-            0.3919
-          ],
-          [
-            0.908,
-            0.3853
-          ],
-          [
-            0.8807,
-            0.3846
-          ],
-          [
-            0.8543,
-            0.3463
-          ],
-          [
-            0.8287,
-            0.1208
-          ],
-          [
-            0.8038,
-            0.009
-          ],
-          [
-            0.7797,
-            0.0031
-          ],
-          [
-            0.7563,
-            0.0028
-          ],
-          [
-            0.7336,
-            0.0021
-          ],
-          [
-            0.7116,
-            0.0014
-          ]
-        ],
-        "placed_again": {
-          "version": "fleet_cabins_20261214",
-          "tool": "tools/visual_assets/refit_uam_cabins.py",
-          "skin": "JobySkin"
-        }
+        ]
       },
-      "cockpit_sha256": "fc5ffd3df1cfeee63f7dbc1debbcefa1b48712af7951c3d8442c8823b937b623",
-      "removed_meshes_of": [
-        "Cabin_screen_pfd",
-        "Cabin_screen_nav",
-        "Cabin_screen_system",
-        "Cabin_sidestic_base",
-        "Cabin_sidestick"
-      ],
-      "old_panel_triangles": 10054,
-      "overhead_left_out_triangles": 6566
+      "module_sha256": "87700c20d617a22f8235eb7a74ffa8690c426d93e98b7b5adcb7ebd3bd0eff1e"
     }
   }
 }

@@ -16,8 +16,6 @@ export const SEAT_LENS_KEY='aerodt.vdt.pilotFov';
 export const clampLens=degrees=>{const n=Number(degrees);return Number.isFinite(n)&&n>0?Math.max(SEAT.min,Math.min(SEAT.max,Math.round(n))):SEAT.fov;};
 const keptLens=()=>{try{return clampLens(globalThis.localStorage?.getItem(SEAT_LENS_KEY));}catch{return SEAT.fov;}};
 const keepLens=degrees=>{try{globalThis.localStorage?.setItem(SEAT_LENS_KEY,String(clampLens(degrees)));}catch{}};
-// The switches over the pilot's head are the KP-2A cockpit's own.
-export const hasOverhead=profile=>Boolean(profile?.cockpit_module?.version?.startsWith('kp2a_')&&!profile.cockpit_module.transplant);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const finite3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -30,13 +28,33 @@ function viewFrame(view,profile){
   const right=facing&&vertical&&unit(cross(facing,vertical));
   return right?{forward:facing,right,up:cross(right,facing)}:null;
 }
+const overheadPanel=profile=>Boolean(profile?.cockpit_module?.version?.startsWith('kp2a_'));
+// The switches over the pilot's head are the KP-2A cockpit's own.
+export const hasOverhead=profile=>overheadPanel(profile)&&!profile.cockpit_module.transplant;
+// Up to the middle of that panel, which stands where the record's shift puts it (cockpit_fascia.js); an older record
+// has it right over the head.
+const OVERHEAD_AT=[1.842,1.342];
+function overheadPitch({eye,cockpit_module:{overhead_shift:shift}}){
+  if(!finite3(shift))return SEAT.overhead.pitch*RAD;
+  const ahead=OVERHEAD_AT[0]+shift[0]-eye[0],above=OVERHEAD_AT[1]+shift[1]-eye[1];
+  return clamp(Math.atan2(above,ahead),0,SEAT.overhead.pitch*RAD);
+}
+// The places inside this aircraft that can be looked out of, by the names the cockpit has for them (cockpit_panel.js).
+export function cabinPlaces(profile){
+  if(!finite3(profile?.eye))return [];
+  const seats=(profile.viewpoints??[]).filter(seat=>finite3(seat.eye)&&seat.id);
+  return [{id:'pilot',ko:'조종석',en:'Pilot seat'},
+    ...hasOverhead(profile)?[{id:'overhead',ko:'천장 패널',en:'Overhead panel'}]:[],
+    ...seats.map((seat,i)=>({id:seat.id,ko:seat.label??`승객석 ${i+1}`,en:seats.length>1?`Passenger seat ${i+1}`:'Passenger seat'})),
+    {id:'cabin',ko:'객실 뒤쪽',en:'Rear cabin'}];
+}
 function seatFrame(id,profile){
-  const overhead=id==='overhead'&&profile?.cockpit_module?.version?.startsWith('kp2a_');
+  const overhead=id==='overhead'&&overheadPanel(profile);
   const view=overhead||id==='pilot'||id==='cabin'?profile:profile?.viewpoints?.find(v=>v.id===id);
   if(!finite3(view?.eye))return null;
   const frame=viewFrame(view,profile);
   return frame&&{...frame,eye:corrected(view.eye),yaw:id==='cabin'?Math.PI:0,
-    pitch:overhead?SEAT.overhead.pitch*RAD:id==='cabin'?-8*RAD:DEFAULT_PITCH,fov:overhead?SEAT.overhead.fov:DEFAULT_FOV};
+    pitch:overhead?overheadPitch(profile):id==='cabin'?-8*RAD:DEFAULT_PITCH,fov:overhead?SEAT.overhead.fov:DEFAULT_FOV};
 }
 function worldPose(C,frame,matrix,scale,heightCm=0){
   const {eye,forward,right,up,yaw,pitch}=frame;
@@ -156,12 +174,33 @@ export class PilotHead {
     this.faceForward();
     this.pitch = this.entryPitch = entryPitchDegrees * RAD;
     this.entry = true;
-    this.fov = this.reach = 0;
+    this.fov = this.reach = this.restPitch = 0;
+    this.place = 'pilot';
   }
-  faceForward() { this.yaw = 0; this.pitch = 0; this.entry = false; }
-  // 정면 and the Home key: the first look again, the instruments and the horizon.
-  lookAhead() { this.yaw = 0; this.pitch = this.entryPitch; this.entry = true; this.fov = 0; }
-  lookOverhead() { this.yaw = 0; this.pitch = SEAT.overhead.pitch * RAD; this.entry = false; this.fov = SEAT.overhead.fov; }
+  faceForward() {
+    if (this.place === 'overhead') {this.place = 'pilot'; this.fov = 0;}
+    this.yaw = 0; this.pitch = this.restPitch; this.entry = false;
+  }
+  // Another place in the cabin: looked round from anew, as from the map (CockpitCamera.setViewpoint). The panel over the
+  // windscreen is a look from the pilot's own seat.
+  take(place, profile) {
+    const frame = seatFrame(place, profile);
+    if (!frame) return false;
+    const pilot = place === 'pilot', overhead = place === 'overhead';
+    this.place = place;
+    this.heightCm = this.yaw = this.reach = 0;
+    this.entry = pilot;
+    this.pitch = pilot ? this.entryPitch : frame.pitch;
+    this.restPitch = pilot || overhead ? 0 : frame.pitch;
+    this.fov = overhead ? frame.fov : 0;
+    return true;
+  }
+  // 정면 and the Home key: the first look of this place again, in the pilot's seat the instruments and the horizon.
+  lookAhead() {
+    if (this.place === 'overhead') this.place = 'pilot';
+    const pilot = this.place === 'pilot';
+    this.yaw = 0; this.pitch = pilot ? this.entryPitch : this.restPitch; this.entry = pilot; this.fov = 0;
+  }
   // Until the pilot looks elsewhere the first look fits the picture, whatever its shape.
   showScreens(profile, aspect, fov) {
     if (!this.entry) return;
@@ -183,6 +222,7 @@ export class PilotHead {
     };
     const rays = selected.flatMap(surface => (screenCorners(surface) ?? []).map(fromEye));
     if (!rays.length) return null;
+    if (this.place === 'overhead') this.place = 'pilot';
     this.yaw = 0;
     this.pitch = DEFAULT_PITCH;
     this.entry = false;
@@ -213,15 +253,16 @@ export class PilotHead {
   }
 }
 
-// The mount stays on the airframe. Rebuild its local eye and look only when the pilot moves their head.
-export function fixedPilotView(C, profile, scale = 1, pitchDegrees = 0) {
-  const frame = seatFrame('pilot', profile);
+// The mount stays on the airframe. Rebuild its local eye and look only when the pilot moves their head. `place`: another
+// seat of the cabin (cabinPlaces), whose own way ahead the head then turns from.
+export function fixedPilotView(C, profile, scale = 1, pitchDegrees = 0, place = 'pilot') {
+  const frame = seatFrame(place, profile);
   if (!frame) return null;
-  const initialPitch = pitchDegrees * RAD;
+  const ahead = frame.yaw, initialPitch = pitchDegrees * RAD;
   let local, lastHeight;
   const pose = {position: new C.Cartesian3(), direction: new C.Cartesian3(), up: new C.Cartesian3()};
   return (matrix, head) => {
-    const yaw = head?.yaw ?? 0, pitch = head?.pitch ?? initialPitch, height = (head?.heightCm ?? 0) / 100;
+    const yaw = ahead + (head?.yaw ?? 0), pitch = head?.pitch ?? initialPitch, height = (head?.heightCm ?? 0) / 100;
     if (!local || frame.yaw !== yaw || frame.pitch !== pitch || lastHeight !== height) {
       frame.yaw = yaw;
       frame.pitch = pitch;

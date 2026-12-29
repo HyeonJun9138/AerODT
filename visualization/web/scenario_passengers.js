@@ -9,6 +9,8 @@
 // clock is the day's, and the only judgement made here is which walks are worth
 // drawing — nearest first, and never more people than the budget allows.
 import {boardingBody,pathHeading} from './boarding_motion.js';
+import {GRIP_UP_M} from './charging_cables.js';
+import {LOUNGE_AGENT,agentPlace,crewOutside,outsideRow,restingAt} from './lounge_rest.js';
 import {SkidCarrier,carrierOnDuty} from './skid_carrier.js';
 import {assistanceAt,PILOT_FIGURE} from './boarding_staff.js';
 import {applyAssistance,clearAssistance,applyBoardingPose,releasePose,luggageHand} from './boarding_pose.js';
@@ -31,7 +33,7 @@ export function assignBodies(slots, walking, held=new Map()) {
   const given = new Map(), taken = new Set();
   const available=new Map();
   for(const slot of slots)available.set(slot.role,(available.get(slot.role)??0)+1);
-  const role = item => item.figure===PILOT_FIGURE?'pilot':item.crew ? 'crew' : !item.figure && item.party?.role === 'child' ? 'child' : 'passenger';
+  const role = item => item.figure===PILOT_FIGURE?'pilot':item.figure===LOUNGE_AGENT?'staff':item.crew ? 'crew' : !item.figure && item.party?.role === 'child' ? 'child' : 'passenger';
   const waiting = [];
   for (const item of walking) {
     const want=role(item), remaining=available.get(want);
@@ -63,6 +65,9 @@ export function assignBodies(slots, walking, held=new Map()) {
 
 export const PASSENGER_BUDGET = 44;          // (from 36: each stand's three crew now wait in its lounge, 2026-11-25)
 export const CREW_BODIES = 12;
+// Gate agents: at the stands nearest the camera, and only where the pool is large enough to spare the bodies.
+export const AGENT_BODIES = 2;
+const AGENT_FROM_BUDGET = 36, AGENT_VISIBLE_M = 160;
 const CHILD_BODIES = 4;
 // Budget one pair of new glTFs per visible update. Cached files can resolve
 // in the same microtask turn, leaving all their GPU work for one frame.
@@ -97,8 +102,8 @@ const connected=(a,b)=>a && b && Math.abs(a.t1-b.t0)<1e-4 && atSpot(a.path.at(-1
 
 /**
  * Where a member of a stand's crew is at day time `t` on their timeline (ground_crew.py): walking along a segment's
- * path, standing in a segment's place, or - before their first job and after their walk back in - in their place in
- * the stand's lounge. Returns {longitude, latitude, heading, walking, action, stride_s, cable}.
+ * path, standing in a segment's place, or - before their first job and after their walk back - in their place in
+ * front of the stand's lounge (lounge_rest.js outsideRow). Returns {longitude, latitude, heading, walking, action, stride_s, cable}.
  */
 export function crewPlace(row, t) {
   const segments=Array.isArray(row?.segments)?row.segments:[];
@@ -212,7 +217,7 @@ function reachInlet(C,model,arm,target,fraction) {
   aimJoint(C,elbow,lower,forearm);
 }
 
-function chargerGrip(C,slot,pose,inletOf) {
+function chargerGrip(C,slot,pose,gripOf) {
   if(!pose || !['walk','plug','unplug','stow'].includes(pose.action)){
     if(slot.gripping){for(const node of slot.gripArm.slice(4,6))node.matrix=undefined;slot.gripping=false;}
     return;
@@ -229,7 +234,7 @@ function chargerGrip(C,slot,pose,inletOf) {
     joint.matrix=C.Matrix4.multiply(joint.originalMatrix,rotate,rotate);
   }
   if(pose.insert>0 && pose.row.port){
-    const target=inletOf?.(pose) ?? [...pose.row.port,pose.deck+(pose.row.connection?.port_height_m??1.25)];
+    const target=gripOf?.(pose) ?? [...pose.row.port,pose.deck+(pose.row.connection?.port_height_m??1.25)+GRIP_UP_M];
     reachInlet(C,model,slot.gripArm,target,pose.insert);
     pose.reaching=true;
   }
@@ -243,7 +248,7 @@ function chargerGrip(C,slot,pose,inletOf) {
 
 export class ScenarioPassengerLayer {
   constructor(C, scene, {load, assets, warning = () => {}, deckTop = () => null,
-      budget = PASSENGER_BUDGET, visible_m = PASSENGER_VISIBLE_M, displayAnchor = () => null,
+      budget = PASSENGER_BUDGET, visible_m = PASSENGER_VISIBLE_M, displayAnchor = () => null, roles = null,
       now = () => globalThis.performance?.now?.() ?? Date.now()} = {}) {
     Object.assign(this, {C, scene, load, assets, warning, deckTop, budget, visible_m, now, displayAnchor});
     this.models = scene.primitives.add(new C.PrimitiveCollection());
@@ -259,15 +264,23 @@ export class ScenarioPassengerLayer {
     const crewStart = budget - Math.min(CREW_BODIES, Math.floor(budget / 3));
     const childStart = Math.max(0, crewStart - CHILD_BODIES);
     this.bodyOrder = [];
+    this.agents = budget>=AGENT_FROM_BUDGET;
     // Retain each figure's cast index while introducing all roles in the first few frames.
     const pilotStart=childStart-Math.min(2,Math.floor(childStart/5));
-    const groups = [['passenger', 0, pilotStart], ['crew', crewStart, budget], ['child', childStart, crewStart],
+    const agentStart=pilotStart-(budget>=AGENT_FROM_BUDGET?AGENT_BODIES:0);
+    const groups = [['passenger', 0, agentStart], ['staff', agentStart, pilotStart], ['crew', crewStart, budget], ['child', childStart, crewStart],
       ['pilot',pilotStart,childStart]];
     for (let offset = 0; offset < budget; offset++) {
       for (const [role, first, end] of groups) {
         if (first + offset < end) this.bodyOrder.push({role, index: first + offset});
       }
     }
+    // Where the passengers are somebody else's to draw, no bodies are kept for them.
+    if (roles) {
+      this.bodyOrder = this.bodyOrder.filter(({role}) => roles.includes(role));
+      this.budget = this.bodyOrder.length;
+    }
+    this.away = null;           // whose place at a stand is empty: another layer draws them at work
     this.cabins = [];
     this.walks = [];            // what the server last said is happening
     this.crew = [];             // and who is out on the decks for the aircraft
@@ -334,6 +347,14 @@ export class ScenarioPassengerLayer {
     this.walkEpoch=undefined;
     this.stateTime=null;
     this.setShown(shown);
+  }
+
+  // One flight says who is out for it, at this second of its own clock (deck_crew.js).
+  tell(rows,time) {
+    this.crew=rows;
+    this.crewSchema=2;
+    this.walkTime=this.stateTime=time;
+    this.primed=true;
   }
 
   setShown(shown) {
@@ -465,18 +486,27 @@ export class ScenarioPassengerLayer {
         figure:PILOT_FIGURE,owner:'pilot:'+key});
       if(this.crewSchema>=2 && !schedule.gathering && (schedule.passenger_routes?.length||schedule.exterior_limit_m))
         assists.set(walk.aircraft_id,{schedule,elapsed});
-      for (const person of state.passengers) {
-        if (person.visible) out.push({person, schedule, distance, height:height+(person.height_offset_m??0),
-          figure:boardingBody(schedule,person.index),party:party[person.index],owner:`${key}:${person.index}`});
+      let seatNo=0;
+      for (const walker of state.passengers) {
+        const own=party[walker.index];
+        // A dog or a bag in the hand keeps one on one's feet. Everybody else sits until the flight is called, and a case stands by.
+        const sits=!own?.dog && (!own?.luggage || this.props.kinds?.pull.includes(own.luggage));
+        const person=sits && restingAt(schedule,walker.index,elapsed,seatNo++);
+        if (person && walker.visible) out.push({person:{...walker,...person}, schedule, distance, height, figure:boardingBody(schedule,walker.index),
+          party:own,owner:`${key}:${walker.index}`});
+        else if (walker.visible) out.push({person:walker, schedule, distance, height:height+(walker.height_offset_m??0),
+          figure:boardingBody(schedule,walker.index),party:own,owner:`${key}:${walker.index}`});
       }
       // The member of the ground crew who sees them on or off: out of the lounge and back in.
       const guide=this.crewSchema>=2?null:crewAt(schedule,elapsed);
       if (guide) out.push({person:{...guide,elapsed:guide.stride_s},walking:guide.walking,distance,height,crew:{role:'guide',action:guide.action},owner:`guide:${key}`});
     }
     const day=Number(this.walkTime)+carried;
-    const busy=new Set();
-    for(const crew of this.crew){
+    const busy=new Set(this.away);
+    for(const told of this.crew){
+      let crew=told;
       if(Array.isArray(crew.segments) && Array.isArray(crew.spot)){
+        crew=outsideRow(told,CREW_ROLES.indexOf(told.role));
         busy.add(crew.owner);
         // A stand's crew member on their timeline (ground_crew.py).
         if(!Number.isFinite(day))continue;
@@ -484,6 +514,7 @@ export class ScenarioPassengerLayer {
         const height=(this.deckTop(crew.vertiport)??crew.deck_m??0)+.03;
         const distance=C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(place.longitude,place.latitude,height));
         const handling=crew.role==='charger'?cableHandling(crew,time,height-.03):null;
+        if(handling)handling.heading=place.heading;
         this.rememberCable(handling);
         if(distance>=this.visible_m)continue;
         const work=crew.role==='stair' && place.action==='assist' && assists.get(crew.aircraft_id);
@@ -511,25 +542,30 @@ export class ScenarioPassengerLayer {
         owner:`${crew.role}:${crew.aircraft_id}:${crew.charger_id??crew.stand??''}`,
         person:{longitude,latitude,elapsed:path?Math.min(crew.walk_s,Math.max(0,Number(crew.elapsed_s)+carried)):0,heading}});
     }
-    // Everybody else of each stand's crew waits in their place in its lounge, facing the stand.
+    // Everybody else of each stand's crew waits in their place before its lounge, facing the stand.
     for(const [deck,station] of Object.entries(this.stations??{})){
       const height=(this.deckTop(deck)??station.deck_m??0)+.03,stands=Object.entries(station.stands??{});
       if(!stands.length)continue;
       const [lon0,lat0]=stands[0][1];
       if(C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(lon0,lat0,height))>=this.visible_m+500)continue;
-      for(const [stand,[lon,lat,dlon,dlat,bearing]] of stands)for(let k=0;k<CREW_ROLES.length;k++){
+      if(this.agents)for(const [stand,spots] of stands){
+        const person=agentPlace(spots),distance=C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(person.longitude,person.latitude,height));
+        if(distance<Math.min(AGENT_VISIBLE_M,this.visible_m))
+          out.push({distance,height,owner:`agent:${deck}:${stand}`,figure:LOUNGE_AGENT,walking:false,crew:{role:'agent',vertiport:deck,stand,action:'standby'},person});
+      }
+      for(const [stand,spots] of stands)for(let k=0;k<CREW_ROLES.length;k++){
         const owner=`${CREW_ROLES[k]}:${deck}:${stand}`;
         if(busy.has(owner))continue;
-        const longitude=lon+k*dlon,latitude=lat+k*dlat;
+        const [longitude,latitude]=crewOutside(spots,k);
         // where they were last, for when a job of theirs is first heard of after it began (crewTime)
         if(Number.isFinite(day))this.crewDrawn.set(owner,{p:[longitude,latitude],t:day});
         const distance=C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(longitude,latitude,height));
         if(distance>=this.visible_m)continue;
         out.push({distance,height,owner,walking:false,crew:{role:CREW_ROLES[k],vertiport:deck,stand,action:'standby'},
-          person:{longitude,latitude,heading:bearing,elapsed:0,stride_s:0}});
+          person:{longitude,latitude,heading:spots[4],elapsed:0,stride_s:0}});
       }
     }
-    // Active jobs get a uniform before anyone waiting in the lounge.
+    // Active jobs get a uniform before anyone waiting.
     out.sort((a,b)=>Number(a.crew?.action==='standby')-Number(b.crew?.action==='standby')||a.distance-b.distance);
     return out;
   }
@@ -630,8 +666,10 @@ export class ScenarioPassengerLayer {
         item.handling.hand=[item.person.longitude+(Math.sin(h)*grip.x-Math.cos(h)*grip.y)/(111320*Math.cos(lat*Math.PI/180)),
           lat+(Math.cos(h)*grip.x+Math.sin(h)*grip.y)/111320,item.height+grip.z];
       }
-      chargerGrip(this.C,slot,item.handling,this.chargingInlet);
-      if (item.party && !(item.person.pose?.weight>0)) this.props.dress(item.owner, slot.model.modelMatrix, item.party,
+      chargerGrip(this.C,slot,item.handling,this.chargingGrip);
+      const stood=item.person.luggage;
+      if (item.party && (stood || !(item.person.pose?.weight>0))) this.props.dress(item.owner,
+        stood?this.matrix({...stood,pose:item.person.pose}, item.height, slot.bagMatrix??=new this.C.Matrix4()):slot.model.modelMatrix, item.party,
         {walking: clip === 'walk', height:slot.model.scale*(slot.native??2.7), carrier:slot, person:item.person,
           stride_s: slot.elapsed, play: (s, c, t) => playClip(this.C, s, c, t)});
     }

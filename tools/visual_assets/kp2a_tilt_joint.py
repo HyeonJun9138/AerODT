@@ -264,7 +264,7 @@ def lug_outer_w(u, v):
 
 
 def _smooth_rows(batch, rows):
-    """Emit a grid (rows of equal-length closed rings) with smooth normals, oriented away from its own centre."""
+    """Emit a grid (rows of equal-length closed rings) with smooth normals, faces outward by the volume they enclose."""
     grid = np.asarray(rows)
     r, c = grid.shape[:2]
     pos = grid.reshape(-1, 3)
@@ -277,8 +277,7 @@ def _smooth_rows(batch, rows):
     faces = np.asarray(faces)
     tri = pos[faces]
     fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    centre = pos.mean(axis=0)
-    if np.sum(np.einsum("ij,ij->i", fn, tri.mean(axis=1) - centre) < 0) > len(faces) / 2:
+    if np.einsum("ij,ij->", fn, tri[:, 0] - pos.mean(axis=0)) < 0:       # a thin curved plate has faces on both sides of its centre
         faces = faces[:, ::-1]; fn = -fn
     normals = np.zeros_like(pos)
     for k in range(3):

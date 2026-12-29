@@ -87,6 +87,8 @@ const VIEWS=[
   {name:'tail_close',size:[1400,1000],from:[-.55,.35,.75],focus:[-.65,.2,0],reach:.45,margin:1.0},
   {name:'practice',size:[640,400],from:[1,.53,-.88],fov:23,transparent:true,fit:true,webp:true},
   {name:'cutout',size:[1440,1000],from:[1,.54,-.70],fov:23,margin:1.08,transparent:true},
+  // The home card's picture (shell/branding/domains/uam.webp), cut to the aircraft and halved.
+  {name:'card',size:[1910,886],from:[1,.40,-.92],fov:23,transparent:true,fit:true},
 ];
 
 (async()=>{

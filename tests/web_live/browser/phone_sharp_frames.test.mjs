@@ -81,7 +81,7 @@ test('the strip writes each of its route lines once a report, with what it will 
   assert.match(paint, /const replayed=Boolean\(this\.entity\?\.monitor_replay\)/);
 });
 
-test('the AirTaxi has an exterior of its own: paint and glass on the rig\'s moving nodes, a fraction of its draws', () => {
+test('the AirTaxi has an exterior of its own: paint, glass and turning blades on the rig\'s moving nodes, a fraction of its draws', () => {
   const folder = 'models/visual_assets/aircraft/civilian/projectairsim_airtaxi/';
   const flight = JSON.parse(read(folder + 'asset.json')).flight_visual;
   assert.equal(flight.distant_path, 'flight_projectairsim_airtaxi_exterior_lod_model.glb');
@@ -94,7 +94,7 @@ test('the AirTaxi has an exterior of its own: paint and glass on the rig\'s movi
   // The GLB's JSON chunk.
   assert.equal(bytes.toString('latin1', 0, 4), 'glTF');
   const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
-  assert.deepEqual(gltf.materials.map(m => m.name).sort(), ['AirTaxi_Glass', 'AirTaxi_Paint']);
+  assert.deepEqual(gltf.materials.map(m => m.name).sort(), ['AirTaxi_Blade', 'AirTaxi_Glass', 'AirTaxi_Paint', 'AirTaxi_Rotor_sweep']);
   const names = new Set(gltf.nodes.map(n => n.name));
   for (const name of [...flight.rotors.nodes.map(n => n.name), ...flight.rotors.tilt.nodes, 'Ground_door_right', 'Ground_door_left'])
     assert.ok(names.has(name), name);

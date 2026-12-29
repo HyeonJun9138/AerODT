@@ -1,5 +1,5 @@
 AeroDT
 
 
-Original parametric geometry, finishes and markings authored for AeroDT.
-Changes: Original airframe, articulated propulsion and civil livery.
+Original geometry, markings and finishes authored for AeroDT.
+Changes: Blender-made lift-and-cruise airframe: moulded fuselage, two-panel wing, clamped carbon booms, inverted-U tail, four lift motors, pusher motor, stabilised ball turret and hinged ailerons, elevator and rudders with their pushrods; one shared finish atlas, assembled on the drone rig.

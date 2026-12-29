@@ -184,7 +184,7 @@ test('the studio wires it: armed by a click, fed every frame, hidden with the pa
   assert.match(studio, /import \{DroneSound\} from '\/visualization\/drone_sound\.js';/);
   assert.match(studio, /this\.sound = new DroneSound\(\{window\}\);/);
   assert.match(studio, /for \(const kind of \['pointerdown', 'keydown'\]\) this\.window\.addEventListener\(kind, \(\) => this\.sound\.arm\(\), \{signal, capture: true\}\);/);
-  assert.match(studio, /this\.sound\.update\(state, \{view: this\.view, site: this\.scene\?\.site \?\? this\.config\.site, chaseEye: this\.scene\.chaseEye,\s*wind: state\.vdt\?\.wind \?\? state\.wind \?\? this\.windSetting\(\), look: this\.look, milliseconds: time,\s*deckDistanceM: \(\) => this\.scene\?\.deckDistance\?\.\(\)\}\);/);
+  assert.match(studio, /this\.sound\.update\(state, \{view: this\.view, site: this\.scene\?\.site \?\? this\.config\.site, chaseEye: this\.scene\.chaseEye,\s*wind: state\.vdt\?\.wind \?\? state\.wind \?\? this\.windSetting\(\), look: this\.look, milliseconds: time,\s*deckDistanceM: \(\) => this\.scene\?\.deckDistance\?\.\(\),\s*others: pilotSounds\(this\.scene\.peers\), door: doorShare\(/);
   assert.match(studio, /this\.sound\.setHidden\(this\.document\.hidden\);/);
   assert.match(studio, /this\.endFlight\(\);\s*this\.sound\.close\(\);/);
   assert.equal((studio.match(/this\.sound\.setModel\(this\.model, this\.family\)/g) ?? []).length, 2, 'on entering and on choosing an aircraft');

@@ -283,6 +283,11 @@ void GroundProcedure::Act(std::string_view request) {
 
 // --------------------------------------------------------------------------------------------------------- the steps
 
+// As on a day of operations: from the request on it takes that long to bring the cable and plug it in.
+bool GroundProcedure::Plugged() const {
+  return stage_ == GroundStage::kCharging && flight_.GroundTimeS() >= stage_start_s_ + service_.battery->connect_delay_s;
+}
+
 VelocityCommand GroundProcedure::Before(const VelocityCommand& command, double elapsed_s) {
   // The empty robot goes on along its way after the take-off too.
   if (carrier_ && carrier_->phase == CarrierPhase::kClear && stage_ != GroundStage::kCarrier) carrier_->Advance(elapsed_s);
@@ -290,7 +295,7 @@ VelocityCommand GroundProcedure::Before(const VelocityCommand& command, double e
     const PilotInput& sticks = flight_.Sticks();
     frame_->Advance(elapsed_s, sticks.forward + sticks.climb, sticks.yaw + sticks.right);
   }
-  if (stage_ == GroundStage::kCharging) {
+  if (Plugged()) {
     flight_.ChargeTo(models::ChargeStep(*service_.battery, flight_.ChargePct(), elapsed_s, 100.0).soc_pct / 100.0);
   }
   const LevelVector turned = frame_->ToNative({command.north_mps, command.east_mps});
@@ -365,6 +370,7 @@ Json GroundProcedure::Shown(const State& state) const {
   shown.Set("gate", stand_->Gate());
   shown.Set("fato", OrNull(pad_id_));
   shown.Set("charger", flight_.Charging() != DeckCharging::kNone ? Json(stand_->Charger()) : Json());
+  if (stage_ == kCharging) shown.Set("plugged", Plugged());
   shown.Set("passengers", service_.passengers);
   shown.Set("on_board", people);
   if (frame_->Driving()) {

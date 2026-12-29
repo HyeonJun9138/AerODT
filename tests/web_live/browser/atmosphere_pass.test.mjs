@@ -754,12 +754,16 @@ test('a selected KP-2 carries its beam in the rig frame without spherical-earth 
   a.update(null,scene.camera,0);assert.equal(eye().w,0);
   scene.camera.positionWC.x+=200;a.update(rig,scene.camera,0);assert.equal(eye().w,0);
   const shader=atmosphereShader({streets:true});
-  assert.match(shader,/if\(u_lampEye.w>0\.\)/);
+  assert.match(shader,/if\(u_lampEye.w>0\.\|\|u_lampEyeB.w>0\.\)/);
+  // The other pilot's aircraft has the same lamps in uniforms of its own, dark until it is given one.
+  assert.deepEqual(Object.keys(air.peerLamps.uniforms),Object.keys(a.uniforms).map(name=>name+'B'));
+  assert.equal(air.peerLamps.uniforms.u_lampEyeB().w,0);
+  for(const name of Object.keys(a.uniforms))assert.match(shader,new RegExp('uniform (?:vec4|float) '+name+'B;'));
   assert.ok(shader.indexOf('color=applyAirframeLights')<shader.indexOf('color=foreground.rgb'));
   assert.doesNotMatch(atmosphereShader({streets:false}),/uniform vec4 u_lampEye/);
 });
 
-test('wet pad spray follows four independent KP-2 shafts and the displayed deck, never an aircraft at altitude',async()=>{
+test('wet pad spray follows each drawn shaft and the displayed deck, never an aircraft at altitude',async()=>{
   const {RotorSpray}=await import('../../../visualization/web/rotor_spray.js');
   const C=engine(),transform=(x,y,z)=>[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1];
   const point=(m,p,r,w)=>{
@@ -773,27 +777,34 @@ test('wet pad spray follows four independent KP-2 shafts and the displayed deck,
   C.Matrix4.multiplyByPoint=(m,p,r)=>point(m,p,r,1);
   C.Matrix4.multiplyByPointAsVector=(m,p,r)=>point(m,p,r,0);
   const root=6234421,centre=transform(root,20,12);
-  const nodes={Flight_ground_datum:transform(.5,1,0),KP2_front_L:transform(1,.4,-2),KP2_front_R:transform(1,.4,2),
-    a:transform(.25,0,0),b:transform(.25,0,0),c:transform(-2,.45,-2),d:transform(-2,.45,2)};
+  C.Matrix4.multiply=(a,b,r)=>{
+    const out=[];
+    for(let c=0;c<4;c++)for(let i=0;i<4;i++)out[c*4+i]=a[i]*b[c*4]+a[4+i]*b[c*4+1]+a[8+i]*b[c*4+2]+a[12+i]*b[c*4+3];
+    return Object.assign(r,out);
+  };
+  // Where Cesium has each hub in the model, and the model in the world: nose +X, up +Y, twice its size.
+  const nodes={a:transform(1.75,1.4,-2),b:transform(1.75,1.4,2),c:transform(-1.5,1.45,-2),d:transform(-1.5,1.45,2)};
   const weights={x:1,y:.56,z:.9,w:0};
   const model={ready:true,show:true,scale:2,modelMatrix:centre,customShader:{uniforms:{u_rotorExposure:{value:weights}}},
-    getNode:name=>nodes[name]?{matrix:nodes[name]}:undefined};
+    sceneGraph:{get computedModelMatrix(){return [2,0,0,0,0,0,2,0,0,-2,0,0,centre[12],centre[13],centre[14],1];}},
+    getNode:name=>nodes[name]?{_runtimeNode:{computedTransform:nodes[name]}}:undefined};
   const rig={model,rotors:{legacy:{spinning:['a','b','c','d'].map((name,exposure_channel)=>({name,exposure_channel}))}}};
   const decks=new Map([['a',{deck:{show:true,ready:true},painted:{width_m:90,depth_m:70,origin_m:[-45,-35]},
     turn:{cos:1,sin:0},worldToDeck:transform(-root,-20,-12)}]]);
   const spray=new RotorSpray(C);
-  const {u_washFL:fl,u_washFR:fr,u_washRL:rl,u_washRR:rr}=spray.uniforms;
+  const [fl,fr,rl,rr]=spray.uniforms.u_washFoot,rotors=spray.uniforms.u_washRotors;
   const eye=new V3(root+8,19,17),east=new V3(1,0,0),north=new V3(0,1,0);
   const update=()=>spray.update(rig,decks,eye,east,north);
-  const silent=()=>assert.equal(fl.w+fr.w+rl.w+rr.w,0);
+  const silent=()=>assert.equal(rotors.x,0);
   update();
+  assert.deepEqual([rotors.x,rotors.y],[4,1]);assert.ok(rotors.z>1&&rotors.z<1.6,'the wider rig of this case is seen from further off');
   assert.ok(fl.w>fr.w&&fr.w>0&&rl.w>.9&&rr.w===0);
   assert.deepEqual([fl.x,fl.y,fl.z],[-4.5,5,-5],'real parent and root frame, camera relative in double precision');
   assert.deepEqual([rl.x,rl.y,rl.z],[-11,5,-5]);
   weights.w=1;centre[14]+=4;update();
   assert.ok(fl.w>0&&fl.w<.9&&rr.w>0&&fl.z===-5,'spray stays on the deck as the aircraft climbs');
   centre[14]+=9;update();silent();
-  centre[14]=12;nodes.KP2_front_L[4]=1;nodes.KP2_front_L[5]=0;update();
+  centre[14]=12;nodes.a[4]=1;nodes.a[5]=0;update();
   assert.equal(fl.w,0);assert.ok(rl.w>0,'one tilted rotor does not blank the whole effect');
   centre[12]+=67;update();silent();
   centre[12]=root;decks.get('a').deck.show=false;update();silent();
@@ -816,7 +827,7 @@ test('spray is drawn with the falling drops, leaves all of them unchanged and wr
    assert.ok(Math.abs(boxes-Math.round(boxes))<1e-9);
  }
  assert.equal(.125*PRECIPITATION_WRAP%1,0);
- assert.match(RAIN_VERTEX,/u_washFL/);
+ assert.match(RAIN_VERTEX,/uniform vec4 u_washFoot\[20\]/);
  assert.match(RAIN_VERTEX,/sprayMotion/);
 });
 

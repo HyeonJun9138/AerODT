@@ -1,6 +1,9 @@
 // The camera is Three.js Y-up. The geometry and all the placements belong to
 // the same saved ENU layout used by the Cesium vertiport designer and pilot.
-import {baseOf,chargerBoxes,deckFurniture,deckSurfaces,footprintsOf,insideFootprint,overlapsFootprint} from '/visualization/vertiport_layer.js';
+import {baseOf,chargerBoxes,deckFurniture,deckSurfaces,footprintsOf,insideFootprint,massingOf,overlapsFootprint,shellOf} from '/visualization/vertiport_layer.js';
+import {deckKit} from '/visualization/vertiport_deck_kit.js';
+import {netBays} from '/visualization/vertiport_massing.js';
+import {signAtlas,signMesh} from '/visualization/vertiport_pilot_detail.js';
 import {paintApron} from '/visualization/vertiport_paint.js';
 import {elevationAtlas,paintElevations} from '/visualization/vertiport_architecture.js';
 import {facilityUrl} from '/visualization/vertiport_facility_detail.js';
@@ -11,6 +14,8 @@ import {Sleeve,sleeveMesh,SLEEVE_VERTEX} from '/visualization/vertiport_windsock
 import {coverMaterial} from './film_cover.js';
 
 const DEG=Math.PI/180;
+// From here on a facility is its piece of the deck kit: the same outline in a fortieth of the triangles.
+const FAR_FACILITY_M=130;
 const hosts=new HostBuildings({overlaps:overlapsFootprint,inside:insideFootprint});
 
 // Cut the same deck margin, measured extension and intersecting host outlines
@@ -137,28 +142,58 @@ export async function filmVertiport(T,document,loader,site,signal,handheld){
     const painted=paintApron(layout,site.name,canvas,{maxPixels:handheld?1536:4096,maxPixelsPerMetre:32});
     const {elevations}=paintElevations(layout,facade,wall,canvas);
     const base=baseOf(layout);
-    for(const data of base?.groups??[])add(data,0);
+    // A net, a guard and a screen are seen through, as on the map.
+    // The rest is two meshes, one plain and one that shines: some ninety colours are not ninety draws.
+    const whole=new Map();
+    for(const data of base?.groups??[]){
+      if(data.alpha<1){add(data,0,{opacity:data.alpha}).material.depthWrite=false;continue;}
+      const kind=data.gloss?'building_glass':'building';
+      if(!whole.has(kind))whole.set(kind,{name:kind,color:'#ffffff',gloss:data.gloss,positions:[],normals:[],indices:[],tones:[]});
+      const into=whole.get(kind),first=into.positions.length/3,tone=new T.Color(data.color);
+      for(let i=0;i<data.positions.length;i+=3){
+        // The length of a normal says how much of the sky reaches the corner (vertiport_kit.js).
+        const n=[data.normals[i],data.normals[i+1],data.normals[i+2]],open=Math.min(1,Math.hypot(...n));
+        into.positions.push(data.positions[i],data.positions[i+1],data.positions[i+2]);into.normals.push(...n);
+        into.tones.push(tone.r*open,tone.g*open,tone.b*open);
+      }
+      for(const index of data.indices)into.indices.push(first+index);
+    }
+    for(const data of whole.values()){
+      const mesh=add(data,0);
+      mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(data.tones,3));mesh.material.vertexColors=true;
+    }
     const windsock=base?.massing?.windsock&&roofWindsock(T,group,base.massing.windsock);
     let wind;
     add(sides,top,{image:elevationAtlas(elevations,canvas)});
     add(cap,top,{image:painted.canvas}).name='apron';
     const boxes=chargerBoxes(layout,lift),furniture=deckFurniture(layout);
-    const barrier=furniture?.barrier;
-    for(const run of barrier?.runs??[]){
-      const positions=[],indices=[];
-      run.forEach(([e,n],i)=>{
-        positions.push(e,n,.02,e,n,barrier.height-.08);
-        const j=2*i;
-        if(i)indices.push(j-2,j,j+1,j-2,j+1,j-1);
-      });
-      add({positions,indices},top,{color:'#9fd8e6',opacity:.42});
-      const geometry=new T.BufferGeometry().setFromPoints(run.map(([e,n])=>new T.Vector3(e,top+barrier.height,-n)));
-      group.add(new T.Line(geometry,new T.LineBasicMaterial({color:'#dfe6ea'})));
+    // The barrier, the net's arms, the light bodies, the fire equipment and the sign frames: one mesh and its glass.
+    const plan=massingOf(layout)?.plan;
+    const kit=deckKit(layout,{boxes,furniture,net:plan?netBays(layout,shellOf(layout),plan):[],ids:()=>id=>id});
+    function coloured(mesh,name,sheer=false){
+      const g=new T.BufferGeometry(),tone=new T.Color(),linear=[];
+      for(let i=0;i<mesh.colours.length;i+=4){
+        tone.setRGB(mesh.colours[i]/255,mesh.colours[i+1]/255,mesh.colours[i+2]/255,T.SRGBColorSpace);
+        linear.push(tone.r,tone.g,tone.b);
+      }
+      g.setAttribute('position',new T.Float32BufferAttribute(mesh.positions,3));
+      g.setAttribute('normal',new T.Float32BufferAttribute(mesh.normals,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(linear,3));
+      g.setIndex(new T.Uint32BufferAttribute(mesh.indices,1));g.rotateX(-Math.PI/2);
+      const piece=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:sheer?.12:.55,metalness:0,
+        side:sheer?T.DoubleSide:T.FrontSide,transparent:sheer,opacity:sheer?.3:1,depthWrite:!sheer}));
+      piece.name=name;piece.castShadow=!sheer;piece.receiveShadow=true;
+      return piece;
     }
+    for(const [mesh,name,sheer] of [[kit.solid,'deck_kit'],[kit.sheer,'deck_glass',true]])if(!mesh.empty){
+      const piece=coloured(mesh,name,sheer);piece.position.y=top;group.add(piece);
+    }
+    if(kit.signs.length)add(signMesh(kit.signs,layout.frame.heading_deg),top+.028,{image:signAtlas(kit.signs,canvas)}).name='stand_signs';
+    const distant=new Map(kit.standIns.map(({id,mesh})=>[id,mesh]));
     const placements=[];
-    for(const centre of boxes?.centres??[])placements.push({kind:'charger',centre,
-      size:[boxes.side,boxes.side],height:boxes.height,bearing:boxes.heading,lift});
-    for(const p of furniture?.boarding??[])placements.push({...p,kind:p.kind==='lounge'?'lounge':'boarding',
+    for(const [i,centre] of (boxes?.centres??[]).entries())placements.push({id:layout.chargers[i].id,kind:'charger',centre,
+      size:[boxes.side,boxes.side],height:boxes.height,bearing:boxes.headings[i],lift});
+    for(const p of furniture?.boarding??[])placements.push({...p,kind:p.kind==='lounge'?(p.party?'party':'lounge'):'boarding',
       bearing:p.kind==='lounge'?p.bearing-90:furniture.heading,lift:.02});
     const kinds=[...new Set(placements.map(p=>p.kind))];
     const loaded=await Promise.allSettled(kinds.map(kind=>loader.loadAsync(facilityUrl(kind))));
@@ -172,7 +207,14 @@ export async function filmVertiport(T,document,loader,site,signal,handheld){
         piece.rotation.y=-p.bearing*DEG;
         piece.position.set(p.centre[0],top+p.lift+p.height/2,-p.centre[1]);
         piece.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true;});
-        group.add(piece);
+        const mesh=distant.get(p.id);
+        if(!mesh){group.add(piece);continue;}
+        // Its own level of detail, about its own place: the kit's piece is in the deck's metres.
+        const lod=new T.LOD(),away=coloured(mesh,piece.name);
+        lod.position.copy(piece.position);piece.position.set(0,0,0);
+        away.position.set(-lod.position.x,top-lod.position.y,-lod.position.z);
+        lod.addLevel(piece,0);lod.addLevel(away,FAR_FACILITY_M,.1);
+        group.add(lod);
       }
     }
     signal.throwIfAborted();
