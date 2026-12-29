@@ -6,6 +6,21 @@ export function pickGround(camera,scene,screen,result) {
 export function clearanceHeight(height,groundHeight,clearance=20) {
   return Math.max(height,(Number.isFinite(groundHeight)?groundHeight:0)+clearance);
 }
+// The engine keeps the camera off the ground as well, by the height it last looked up under it. It looks again when a
+// picture begins after one in which the camera had moved, so for a picture or two after a cut that is still the ground of
+// the place the camera has left: from over a mountain to an aircraft lower than its top, the camera was lifted off the
+// aircraft and stayed there, looking down on it (2026-12-29). With this it looks under the place where the camera is now,
+// before it moves the camera. One look a picture while the camera moves, as before, and none while it stands.
+export function lookBelowFirst(scene) {
+  const begin=scene?.initializeFrame;
+  if(typeof begin!=='function')return;
+  let x,y,z;
+  scene.initializeFrame=function(...args){
+    const at=this.camera?.positionWC;
+    if(at&&(at.x!==x||at.y!==y||at.z!==z)){({x,y,z}=at);this._globeHeightDirty=true;}
+    return begin.apply(this,args);
+  };
+}
 export class SurfaceReadiness {
   constructor(){this.anchor=null;this.radius=0;}
   update(providerReady,tilesLoaded,position,height) {

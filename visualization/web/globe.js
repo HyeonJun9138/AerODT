@@ -180,7 +180,7 @@ import {PlaceLabels} from './place_labels.js';
 import {InfrastructureLabelFade} from './infrastructure_label_fade.js';
 import {RouteGeometryFade} from './route_geometry_fade.js';
 import {ARRIVAL_FADE_MS,LABEL_FADE_MS} from './label_fade.js';
-import {pickGround,clearanceHeight,SurfaceReadiness} from './camera_surface.js';
+import {pickGround,clearanceHeight,lookBelowFirst,SurfaceReadiness} from './camera_surface.js';
 import {applySceneStyle, applyImageryStyle, setSunLighting, createStarSkyBox, buildingStyle} from './globe_style.js';
 import {handheld,HANDHELD} from './memory_class.js';
 
@@ -529,6 +529,9 @@ export class LiveGlobe {
     // What a drag takes hold of is known before it begins, so its first frame does not wait for the graphics card
     // (pointer_depth.js). A handheld page keeps no depth to ask, and no pointer rests on it.
     this.pointerDepth=this.handheld?null:new PointerDepth(v.scene);
+    // The engine keeps the camera off the ground where it is now, not where it was before a cut (camera_surface.js):
+    // asked right before the input is read, with the camera back at its goal by then.
+    lookBelowFirst(v.scene);
     {const glide=this.cameraGlide,pointer=this.pointerDepth,scene=v.scene,initializeFrame=scene.initializeFrame;
       if(typeof initializeFrame==='function')scene.initializeFrame=function(...args){glide.restore(this.camera);pointer?.arrive();return initializeFrame.apply(this,args);};}
     // The time a frame shows (frame_clock.js) is read where the frame begins, before the clock tick, the data sources
