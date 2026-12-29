@@ -768,7 +768,7 @@
     ],
     "en": [
       "Fewer stops of one to two seconds when the map begins to follow an aircraft. Shaders are no longer translated again when a shadow is first drawn.",
-      "The detailed model of an aircraft seen for the first time is prepared in small steps before it appears. On slow computers this shortens stops of several seconds, and the light exterior no longer stays for good."
+      "Detailed models seen for the first time are prepared in small steps. Slow computers stop for less time and no longer keep showing only the light exterior."
     ]
   }
 ]
